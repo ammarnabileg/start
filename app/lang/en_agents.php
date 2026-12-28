@@ -22,7 +22,7 @@ return [
     'اكتب خطة دلوقتي' => 'Write a plan now',
     'الخطة بتتكتب من ملف شركتك وبتستنى موافقتك في «خطة المحتوى». مفيش حاجة بتتنشر من غير ما توافق.' => 'The plan is written from your company profile and waits for your approval in "Content plan". Nothing is published without your approval.',
     'خطة الأسبوع %s' => 'Week plan %s',
-    'وكيل المحتوى كتب خطة الأسبوع (%s منشورات) وهي مستنية موافقتك.' => 'The content agent wrote this week\'s plan (%s posts). It is waiting for your approval.',
+    'وكيل المحتوى كتب خطة الأسبوع (%s منشورات) وهي مستنية موافقتك.' => 'The content agent wrote this week\'s plan. Posts: %s. It is waiting for your approval.',
     'وكيل المحتوى مستناك: ضيف معلومات الشركة في قاعدة المعرفة عشان يقدر يكتب خطة الأسبوع.' => 'The content agent is waiting for you: add your company info to the knowledge base so it can write the week plan.',
     'وكيل المحتوى وقف خطة الأسبوع: ميزانية الذكاء الاصطناعي للشهر خلصت.' => 'The content agent skipped this week\'s plan: the monthly AI budget is used up.',
     'وكيل المحتوى معرفش يعمل خطة الأسبوع: %s' => 'The content agent could not create this week\'s plan: %s',

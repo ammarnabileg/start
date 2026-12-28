@@ -85,8 +85,8 @@ window.adcAmt = function (s) {
     // الميزانية
     var amt = adcAmt(val('budget')), type = val('budget_type'), s = new Date(val('start') || X.today), e = val('end') ? new Date(val('end')) : null; // كلها أيام بتوقيت الشركة
     var days = e ? Math.max(1, Math.round((e - s) / 864e5) + 1) : 30, h = '';
-    if (type === 'daily') h = '<div class="text-2xl font-bold text-ink-900 tabular-nums">' + esc(fmt(X.perDay, money(amt, cur))) + '</div><div class="text-sm text-ink-600 mt-1">' + esc(fmt(X.estimate, money(amt * days, cur), fmt(X.days, days))) + '</div>' + (e ? '' : '<div class="text-[11px] text-ink-500 mt-1">' + esc(X.openEnd) + '</div>');
-    else h = '<div class="text-2xl font-bold text-ink-900 tabular-nums">' + esc(fmt(X.total, money(amt, cur))) + '</div>' + (e ? '<div class="text-sm text-ink-600 mt-1">' + esc(fmt(X.perDay, money(amt / days, cur))) + ' · ' + esc(fmt(X.days, days)) + '</div>' : '');
+    if (type === 'daily') h = '<div class="text-2xl font-bold text-ink-900 tabular-nums">' + esc(fmt(X.perDay, money(amt, cur))) + '</div><div class="text-sm text-ink-600 mt-1">' + esc(fmt(X.estimate, money(amt * days, cur), (window.en1 || String)(fmt(X.days, days)))) + '</div>' + (e ? '' : '<div class="text-[11px] text-ink-500 mt-1">' + esc(X.openEnd) + '</div>');
+    else h = '<div class="text-2xl font-bold text-ink-900 tabular-nums">' + esc(fmt(X.total, money(amt, cur))) + '</div>' + (e ? '<div class="text-sm text-ink-600 mt-1">' + esc(fmt(X.perDay, money(amt / days, cur))) + ' · ' + esc((window.en1 || String)(fmt(X.days, days))) + '</div>' : '');
     var cpm = (X.cpm || {})[cur], P = X.p || {}, spendTot = type === 'daily' ? amt * days : amt;
     h += '<div class="mt-3 pt-3 border-t border-ink-100"><div class="text-xs font-semibold text-ink-500">' + esc(P.reach) + '</div>' + (cpm > 0 && spendTot > 0
       ? '<div class="text-sm font-semibold text-ink-900 mt-1">' + esc(fmt(P.reachTxt, Math.round(spendTot / cpm * 700).toLocaleString('en-US'), Math.round(spendTot / cpm * 1300).toLocaleString('en-US'))) + '</div><div class="text-[11px] text-ink-500">' + esc(fmt(P.reachBase, money(cpm, cur))) + '</div>'

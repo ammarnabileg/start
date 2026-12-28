@@ -1,9 +1,9 @@
 <?php
 // English translations for Inbox Pro, Comment Automations and Workflows.
 return [
-    '%s تعليق' => '%s comments',
-    '%s خطوة' => '%s steps',
-    '%s نتيجة' => '%s matches',
+    '%s تعليق' => 'Comments: %s',
+    '%s خطوة' => 'Steps: %s',
+    '%s نتيجة' => 'Matches: %s',
     'Workflow بسيط: لما يحصل كذا، ابعت رسالة' => 'Simple workflow: when this happens, send a message',
     'Workflow جديد' => 'New workflow',
     'آخر التشغيلات' => 'Recent runs',

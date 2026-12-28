@@ -52,7 +52,24 @@ function t(string $s, ...$args): string
         }
     }
     $s = $maps[$l][$s] ?? $s;
+    if ($args && $l === 'en' && in_array('1', array_map(fn($a) => is_scalar($a) ? (string)$a : '', $args), true)) $s = en_one($s, array_values($args));
     return $args ? vsprintf($s, $args) : $s;
+}
+
+/** الإنجليزية: «%s posts were» تصير «%s post was» حين يكون العدد 1. يعمل على القالب قبل وضع القيم، فلا يمس نصوص المستخدم. */
+function en_one(string $tpl, array $args): string
+{
+    static $not = ['is', 'ms', 'accepts', 'sees', 'has', 'was', 'as', 'this', 'its', 'always', 'does', 'across', 'less', 'address', 'access', 'business', 'plus', 'minus', 'process', 'status', 'yes', 'us', 'vs', 'needs', 'uses', 'covers', 'series', 'news', 'sms', 'gets', 'allows', 'takes', 'wants', 'means', 'asks', 'works', 'starts', 'ends', 'previous', 'various', 'analytics', 'statistics', 'press', 'success', 'progress', 'class', 'pass'];
+    static $verb = ['were' => 'was', 'are' => 'is', 'have' => 'has', 'need' => 'needs', 'do' => 'does'];
+    $i = 0;
+    return preg_replace_callback('/%%|%(?:(\d+)\$)?[sd](?:( (?:(?!(?:of|in|by|to|from|and|or|for|with|on|at|the|a|per|only|is|was|has|you|it|that|over)\b)[a-z-]+ ){0,2}?)(people|[a-z-]+s)\b(?: (were|are|have|need|do)\b)?)?/', function ($m) use (&$i, $args, $not, $verb) {
+        if ($m[0] === '%%') return $m[0];
+        $n = ($m[1] ?? '') !== '' ? (int)$m[1] - 1 : $i++;
+        $w = $m[3] ?? '';
+        if ($w === '' || ($m[2] ?? '') === '' || in_array($w, $not, true) || !is_scalar($args[$n] ?? null) || (string)$args[$n] !== '1') return $m[0];
+        $one = $w === 'people' ? 'person' : (str_ends_with($w, 'ies') && $w !== 'movies' ? substr($w, 0, -3) . 'y' : (preg_match('/(ch|sh|ss|x)es$/', $w) ? substr($w, 0, -2) : substr($w, 0, -1)));
+        return substr($m[0], 0, strpos($m[0], $m[2]) + strlen($m[2])) . $one . (($m[4] ?? '') !== '' ? ' ' . $verb[$m[4]] : '');
+    }, $tpl) ?? $tpl;
 }
 
 /** رسالة محفوظة بلغة من أنشأها: تُعرض بلغة القارئ إن عرفنا أصلها، وإلا بنص عام بدل خلط اللغتين */

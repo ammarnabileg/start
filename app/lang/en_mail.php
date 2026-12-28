@@ -83,7 +83,7 @@ return [
     'رسمة فوق النص (اختياري)' => 'Illustration above the text (optional)',
     'استخدم النص نفسه كنص للمنشور' => 'Use the same text as the post caption',
     'ارفع الصور وأضفها للجدول' => 'Upload images and add to the table',
-    '%s بطاقة' => '%s cards',
+    '%s بطاقة' => 'Cards: %s',
     'جارٍ رفع %s من %s…' => 'Uploading %s of %s…',
     'تعذر رفع بعض الصور: %s' => 'Some images failed to upload: %s',
     'لم نجد نصوصًا في الملف.' => 'No text found in the file.',

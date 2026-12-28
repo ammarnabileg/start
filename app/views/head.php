@@ -13,7 +13,10 @@ function page_head(string $title): void
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
 <?= clean_script() ?>
 <meta name="ws-id" content="<?= (int)(function_exists('ws') && current_workspace() ? ws('id') : 0) ?>">
-<script>/* كل حفظ بيبعت رقم الشركة اللي الصفحة اتفتحت عليها: لو اتغيرت من تبويب تاني السيرفر بيرفض بدل ما يحفظ في الشركة الغلط */
+<script>
+// الإنجليزية: «1 days» تصير «1 day» في العدادات القصيرة التي تُبنى في المتصفح
+window.en1 = function (s) { return String(s).replace(/(^|[^\d.,])1 (people|days|hours|minutes|ads|ad sets|vendors|distributors)\b/g, function (m, a, w) { return a + '1 ' + (w === 'people' ? 'person' : w.slice(0, -1)); }); };
+/* كل حفظ بيبعت رقم الشركة اللي الصفحة اتفتحت عليها: لو اتغيرت من تبويب تاني السيرفر بيرفض بدل ما يحفظ في الشركة الغلط */
 (function () { var W = (document.querySelector('meta[name=ws-id]') || {}).content || ''; if (!W || W === '0') return;
   var same = function (u) { try { return new URL(u, location.href).origin === location.origin; } catch (e) { return true; } };
   var f0 = window.fetch; if (f0) window.fetch = function (input, init) { init = init || {}; var m = (init.method || (input && input.method) || 'GET').toUpperCase(); var u = typeof input === 'string' ? input : (input && input.url) || '';
