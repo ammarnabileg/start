@@ -316,6 +316,22 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     $stepsDone = count(array_filter($steps, function ($s) { return $s[1]; }));
     ?>
 
+    <!-- الترحيب -->
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <p class="text-sm text-ink-500"><?= e(dash_day($now->format('c'))) ?> · <?= e(ws('name')) ?></p>
+        <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900 mt-1"><?= e(t('%s، %s', $greet, $firstName)) ?></h1>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <?php $qa = array_filter([[t('منشور'), 'pencil', $go('compose')], [t('عميل'), 'user', ($u0 = $go('prospects')) !== '' ? $u0 . '#add' : ''], [t('حملة إعلانية'), 'target', can('ads.spend') ? $go('ad_builder', ['new' => 1]) : ''], [t('نموذج'), 'file', $go('forms')]], function ($x) { return $x[2] !== ''; });
+        if (count($qa) === 1): $q1 = reset($qa); ?><a href="<?= e($q1[2]) ?>" class="btn-primary">+ <?= e($q1[0]) ?></a>
+        <?php elseif ($qa): ?><details class="dqa"><summary class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة')) ?></summary><div><?php foreach ($qa as [$ql, $qi, $qu]): ?><a href="<?= e($qu) ?>"><?= ui_icon($qi, 'w-4 h-4') ?><?= e($ql) ?></a><?php endforeach; ?></div></details><?php endif; ?>
+        <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" id="dash-refresh" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
+        <?php if ($z && $ageM): ?><span class="self-center text-[11px] text-ink-500"><?= e(t('محدّثة منذ %s د', $ageM)) ?></span><?php endif; ?>
+        <button type="button" id="dash-edit" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
+      </div>
+    </div>
+
     <?php if (function_exists('ai_team_svg')): /* فريق الوكلاء: 8 وكلاء بيشتغلوا لحظيًا مع نشاط كل فانكشن */ ?>
       <details class="mb-6 dh-team" data-w="aiteam" open><summary><?= ui_icon('users', 'w-4 h-4') ?><b><?= e(t('فريق الوكلاء')) ?></b><?= ui_icon('chevron', 'w-4 h-4 dh-ch') ?></summary>
         <script>try { if (innerWidth < 768 && localStorage.getItem('dash_team_open') !== '1') document.currentScript.parentNode.open = false; } catch (e) {}</script>
@@ -338,22 +354,6 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       })();
       </script>
     <?php endif; ?>
-
-    <!-- الترحيب -->
-    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
-      <div>
-        <p class="text-sm text-ink-500"><?= e(dash_day($now->format('c'))) ?> · <?= e(ws('name')) ?></p>
-        <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900 mt-1"><?= e(t('%s، %s', $greet, $firstName)) ?></h1>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <?php $qa = array_filter([[t('منشور'), 'pencil', $go('compose')], [t('عميل'), 'user', ($u0 = $go('prospects')) !== '' ? $u0 . '#add' : ''], [t('حملة إعلانية'), 'target', can('ads.spend') ? $go('ad_builder', ['new' => 1]) : ''], [t('نموذج'), 'file', $go('forms')]], function ($x) { return $x[2] !== ''; });
-        if (count($qa) === 1): $q1 = reset($qa); ?><a href="<?= e($q1[2]) ?>" class="btn-primary">+ <?= e($q1[0]) ?></a>
-        <?php elseif ($qa): ?><details class="dqa"><summary class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة')) ?></summary><div><?php foreach ($qa as [$ql, $qi, $qu]): ?><a href="<?= e($qu) ?>"><?= ui_icon($qi, 'w-4 h-4') ?><?= e($ql) ?></a><?php endforeach; ?></div></details><?php endif; ?>
-        <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" id="dash-refresh" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
-        <?php if ($z && $ageM): ?><span class="self-center text-[11px] text-ink-500"><?= e(t('محدّثة منذ %s د', $ageM)) ?></span><?php endif; ?>
-        <button type="button" id="dash-edit" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
-      </div>
-    </div>
 
     <?= function_exists('dash_v2_style') ? dash_v2_style() : '' ?>
 

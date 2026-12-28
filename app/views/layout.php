@@ -415,16 +415,16 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
 <script>
 // إخفاء أي رابط بيودي لقسم مقفول (بما فيها اللي بيتضاف بعدين بالجافاسكربت)
 (function () { var OFF = <?= json_encode($offP) ?>;
-  function bad(h) { var m = /[?&]p=([a-z_]+)/.exec(h || ''); return m && OFF.indexOf(m[1]) > -1 && !(m[1] === 'media' && /[?&](file|ajax)=/.test(h)); }
-  function scan(root) { (root.querySelectorAll ? root : document).querySelectorAll('a[href*="p="],[data-href*="p="]').forEach(function (a) { if (bad(a.getAttribute('href') || a.getAttribute('data-href'))) { a.style.display = 'none'; a.setAttribute('data-off', ''); } }); }
-  scan(document); new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.matches && n.matches('a[href*="p="]') && bad(n.getAttribute('href'))) n.style.display = 'none'; scan(n); } }); }); }).observe(document.body, { childList: true, subtree: true });
+  function bad(h) { if (!h || h[0] === '#' || /^(https?:)?\/\/|^(mailto|tel|javascript):/.test(h) && h.indexOf(location.origin + '/') !== 0) return false; var m = pgOf(h); return OFF.indexOf(m) > -1 && !(m === 'media' && /[?&](file|ajax)=/.test(h)); }
+  function scan(root) { (root.querySelectorAll ? root : document).querySelectorAll('a[href],[data-href]').forEach(function (a) { if (bad(a.getAttribute('href') || a.getAttribute('data-href'))) { a.style.display = 'none'; a.setAttribute('data-off', ''); } }); }
+  scan(document); new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.matches && n.matches('a[href]') && bad(n.getAttribute('href'))) n.style.display = 'none'; scan(n); } }); }); }).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 <?php endif; ?>
 <?php if ($curWs): /* فريق الوكلاء: نبضة حضور تحافظ على إضاءة وكيل الصفحة طول ما أنت فيها */ ?>
 <script>
 (function () {
-  var p = new URLSearchParams(location.search).get('p') || 'dashboard';
+  var p = pgOf();
   function ping() { if (document.hidden) return; fetch('index.php?p=' + encodeURIComponent(p) + '&aiping=1', { cache: 'no-store' }).catch(function () {}); }
   ping(); setInterval(ping, 15000);
 })();

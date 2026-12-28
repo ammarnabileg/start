@@ -9,6 +9,7 @@ function render(string $title, string $active, callable $body, array $opts = [])
     ob_start();
     $body();
     $content = ob_get_clean();
+    if (clean_on()) ob_start('clean_links');
     require __DIR__ . (is_embed() ? '/embed.php' : '/layout.php');
     exit;
 }
@@ -87,6 +88,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
         ['chat', t('واتساب'), t('رسائل جماعية وقوالب ورسائل متتابعة وجهات اتصال.')],
         ['spark', t('المساعد الذكي'), t('يكتب ويحلّل ويجيب عن أسئلتك من بيانات شركتك.')],
     ];
+    if (clean_on()) ob_start('clean_links');
     ?><!doctype html>
 <?= html_open() ?>
 <head>

@@ -18,7 +18,7 @@ $lt = $left === null ? '' : ($over ? t('انتهى موعد التقديم') : (
 $ri = fn($v) => (new DateTime((string)$v))->setTimezone(new DateTimeZone('Asia/Riyadh'))->format('d/m/Y');
 $nm = (string)$t['name']; $V = ['agency' => (string)$t['agency'], 'type' => (string)$t['type'], 'activity' => (string)$t['activity']]; // بالإنجليزية: الترجمة المحفوظة إن وُجدت
 if (lang() === 'en') { $m = tnl_get(array_merge([$nm], array_values($V))); $nm = $m[$nm] ?? $nm; foreach ($V as $k => $v) $V[$k] = $m[$v] ?? $v; }
-$base = site_base() ?: base_url(); $self = $base . '/' . url('tender', ['id' => $id]);
+$base = site_base() ?: base_url(); $self = clean_url($base . '/' . url('tender', ['id' => $id]));
 $fake = function (int $len) { $w = lang() === 'en' ? ['project', 'supply', 'entity', 'delivery', 'works', 'services', 'phase', 'contract', 'scope', 'warranty', 'site'] : ['المشروع', 'توريد', 'الجهة', 'تنفيذ', 'أعمال', 'الخدمات', 'المرحلة', 'العقد', 'المواصفات', 'التسليم', 'الضمان', 'الكميات', 'الموقع', 'التشغيل', 'الصيانة']; $o = ''; while (mb_strlen($o) < $len) $o .= $w[random_int(0, count($w) - 1)] . ' '; return trim($o); };
 $reg = url('register'); $desc = mb_substr(($V['agency'] ? $V['agency'] . ' · ' : '') . $nm . ($lt !== '' ? ' · ' . $lt : ''), 0, 155);
 $wa = 'https://wa.me/?text=' . rawurlencode($nm . "\n" . $self);

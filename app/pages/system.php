@@ -35,6 +35,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $log = t('التسجيل: %s · الصيانة: %s', $su === '1' ? t('مفتوح') : t('مغلق'), $m === '1' ? t('مفعّلة') : t('متوقفة'));
             if ($m === '1') $msg = t('حُفظت الإعدادات، والمنصة الآن مغلقة أمام الجميع ما عدا مديري المنصة.');
             break;
+        case 'links': $sec = 'links'; $on = isset($_POST['clean_urls']) ? '1' : '0';
+            save_setting('clean_urls', $on); $log = $on === '1' ? t('مفعّلة') : t('متوقفة');
+            $msg = $on === '1' ? t('الروابط المختصرة مفعّلة الآن في كل الصفحات.') : t('عادت الروابط إلى الشكل الأصلي. الروابط المختصرة التي شاركتها تبقى تعمل.');
+            break;
         case 'announce': $sec = 'announce';
             save_setting('announcement', in_str($_POST, 'announcement', 1000)); save_setting('announcement_type', in_str($_POST, 'announcement_type', 10) === 'warning' ? 'warning' : 'info');
             $msg = in_str($_POST, 'announcement', 5) !== '' ? t('تظهر الرسالة الآن لكل المستخدمين.') : t('أُخفيت الرسالة العامة.');
@@ -105,7 +109,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
     $sec = function (string $n, string $l, bool $has) { return '<div><label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="' . e($has ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : t('غير محفوظ')) . '"></label>' . ($has ? '<label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="' . $n . '_del" value="1"> ' . e(t('حذف القيمة المحفوظة')) . '</label>' : '') . '</div>'; };
     $open = function (string $id, string $title, string $p, string $extra = '') { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24 adx-f" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
     $save = function (string $a) { return '<button name="action" value="' . $a . '" class="btn-primary">' . e(t('حفظ')) . '</button>'; };
-    $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
+    $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'links' => t('الروابط'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
     ?>
     <header class="ui-head"><div><h1><?= e(t('إعدادات المنصة')) ?></h1><p><?= e(t('تسري على كل الشركات. لكل قسم زر حفظ خاص به.')) ?></p></div><div><a href="setup.php" class="btn-ghost"><?= e(t('صفحة تحديث المنصة')) ?></a></div></header>
     <nav class="ui-tabs mb-5" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach ($secs as $k => $l): ?><a href="#<?= $k ?>"><?= e($l) ?></a><?php endforeach; ?></nav>
@@ -124,6 +128,19 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
       <?php foreach ([['allow_signup', '1', t('السماح لأي شخص بإنشاء حساب'), t('عند إغلاقه لا يسجّل إلا من لديه رابط دعوة.')], ['login_link', '0', t('السماح بالدخول برابط يصل إلى البريد'), smtp_platform_config() ? t('يظهر خياره في صفحة الدخول. الرابط صالح 15 دقيقة ولمرة واحدة، ويبقى رمز التحقق بخطوتين مطلوبًا.') : t('لا يعمل قبل إعداد بريد المنصة.')], ['maintenance', '0', t('وضع الصيانة'), t('تُغلق المنصة أمام الجميع ما عدا مديريها.')]] as [$n, $df, $l, $h]): ?>
         <label class="flex items-start gap-3"><input type="checkbox" name="<?= $n ?>" value="1" <?= $S($n, $df) === '1' ? 'checked' : '' ?> class="mt-1"><span><span class="font-medium text-sm"><?= e($l) ?></span><span class="block text-xs text-ink-500"><?= e($h) ?></span></span></label><?php endforeach; ?>
       <?= $in('maintenance_message', t('رسالة الصيانة (اختيارية)'), $S('maintenance_message'), 'maxlength="500" placeholder="' . e(t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) . '"') . $save('access') ?></form>
+
+    <?php $cu = $S('clean_urls', '0') === '1'; $host = preg_replace('#^https?://#', '', base_url());
+    $open('links', t('شكل الروابط'), t('يظهر في شريط العنوان وفي كل الروابط التي ينسخها المستخدمون.'), 'data-fx-reload'); ?>
+      <input type="hidden" name="action" value="links">
+      <label class="flex items-center gap-4 cursor-pointer"><span class="min-w-0 flex-1"><span class="font-medium text-sm"><?= t('إزالة %s من الروابط', '<bdi dir="ltr">index.php?p=</bdi>') ?></span><span class="block text-xs text-ink-500"><?= e(t('الروابط القديمة تبقى تعمل، ولا تتغير عناوين الربط مع الخدمات الخارجية.')) ?></span></span><input type="checkbox" role="switch" name="clean_urls" value="1" id="sys-cu" class="ui-switch" <?= $cu ? 'checked' : '' ?>></label>
+      <dl class="text-sm space-y-1.5"><?php foreach ([[t('قبل'), '/index.php?p=tenders'], [t('بعد'), '/tenders']] as [$l, $x]): ?><div class="flex gap-3"><dt class="w-10 shrink-0 text-ink-500"><?= e($l) ?></dt><dd class="min-w-0 break-all"><bdi dir="ltr"><?= e($host . $x) ?></bdi></dd></div><?php endforeach; ?></dl>
+      <p id="sys-cu-m" class="text-sm text-red-700" role="alert" hidden><?= e(t('خادمك لا يقبل الروابط المختصرة، فلم يُفعَّل الخيار. فعّل mod_rewrite وملف .htaccess ثم أعد المحاولة.')) ?></p>
+      </form>
+    <script>(function () { // نتأكد أن الخادم يقبل الشكل المختصر قبل السماح بتفعيله
+      var c = document.getElementById('sys-cu'), m = document.getElementById('sys-cu-m'), save = function () { c.form.requestSubmit(); };
+      c.addEventListener('change', function () { m.hidden = true; if (!c.checked) return save();
+        fetch('clean_check?k=1', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (x) { if (x !== 'clean-ok') throw 0; save(); }).catch(function () { c.checked = false; m.hidden = false; }); });
+    })();</script>
 
     <?php $open('announce', t('رسالة عامة لكل المستخدمين'), t('تظهر أعلى كل الصفحات. امسح النص لإخفائها.')); ?>
       <label class="block"><span class="label"><?= e(t('نص الرسالة')) ?></span><textarea name="announcement" dir="auto" data-ai="auto_msg,improve,shorten,translate_en,translate_ar" rows="3" maxlength="1000" class="input" placeholder="<?= e(t('مثال: تحديث للمنصة يوم الجمعة الساعة 10 مساءً.')) ?>"><?= e($S('announcement')) ?></textarea></label>

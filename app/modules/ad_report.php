@@ -83,7 +83,7 @@ function adr_create(Zernio $z, array $ids, string $range, string $title, int $da
     db()->prepare('INSERT INTO ad_report_links (workspace_id, token_hash, title, ids, rng, spend, snap, snap_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? DAY), ?)')
         ->execute([(int)ws('id'), hash('sha256', $tok), $title, json_encode($fix), $range, $spend ? 1 : 0, json_encode($snap, JSON_UNESCAPED_UNICODE), $days, $me]);
     log_activity('ads.report_link', $title . ' · ' . $days);
-    return rtrim(base_url(), '/') . '/' . url('ad_share', ['t' => $tok]);
+    return clean_url(rtrim(base_url(), '/') . '/' . url('ad_share', ['t' => $tok]));
 }
 
 function adr_revoke(int $id): bool
