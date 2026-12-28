@@ -30,9 +30,16 @@ window.msCopilot = function (W, reload) {
     var d = { action: 'ask', q: q, conv: conv }; if (web) d.web = 1;
     post(d).then(function (j) {
       busy = false; F.querySelector('button').disabled = false; a.textContent = '';
-      if (!j.ok) { a.className = 'mcp-a bad'; a.appendChild(el('p', '', j.error || T.err)); var r = el('button', 'btn-ghost', T.again); r.type = 'button'; r.onclick = function () { if (busy) return; a.remove(); u.remove(); ask(q, web); }; a.appendChild(r); L.scrollTop = L.scrollHeight; return; }
+      if (!j.ok) { a.appendChild(why(j, function () { if (busy) return; a.remove(); u.remove(); ask(q, web); })); L.scrollTop = L.scrollHeight; return; }
       conv = j.conv; H.push([q, j.text, j.src]); keep(); reply(a, j); L.scrollTop = u.offsetTop - L.offsetTop - 12;
     });
+  }
+  function why(j, again) { // بطاقة السبب: ما حدث، ولماذا، وما الحل
+    var k = el('section', 'mcp-y'), d = el('dl'), b = el('div', 'mcp-yb'); k.setAttribute('role', 'alert'); k.appendChild(el('h3', '', T.we));
+    function row(t, x) { d.appendChild(el('dt', '', t)); var v = el('dd', '', x); v.dir = 'auto'; d.appendChild(v); }
+    row(T.wr, j.error || T.err); if (j.lic) { row(T.wn, j.lic.length ? j.lic.join(document.documentElement.lang === 'ar' ? '، ' : ', ') : T.w0); row(T.wd, T.wl); }
+    k.appendChild(d); if (j.lic) { var m = el('button', 'btn-primary', T.wc); m.type = 'button'; m.onclick = function () { copy(T.wm, T.wcd); }; b.appendChild(m); }
+    var r = el('button', 'btn-ghost', T.again); r.type = 'button'; r.onclick = again; b.appendChild(r); k.appendChild(b); return k;
   }
   function reply(a, j) {
       var b = el('div', 'mcp-m'); b.dir = dirOf(j.text); b.innerHTML = md(j.text); a.appendChild(b);
