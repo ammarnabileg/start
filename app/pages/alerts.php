@@ -11,11 +11,11 @@ $catalog = rp_alert_rules();
 // قائمة الجرس المنسدلة: أحدث التنبيهات من كل المصادر (JSON)
 if (isset($_GET['feed'])) {
     $out = []; $ago = function ($ts) { $d = max(0, time() - $ts); return $d < 60 ? t('الآن') : ($d < 3600 ? t('منذ %s د', (int)($d / 60)) : ($d < 86400 ? t('منذ %s س', (int)($d / 3600)) : t('منذ %s ي', (int)($d / 86400)))); };
-    $sysT = ['team' => t('الفريق'), 'settings' => t('إعدادات الشركة'), 'approval' => t('الموافقات'), 'handoff' => t('الرسائل')]; $apU = !page_permission('approvals') || can(page_permission('approvals')) ? url('approvals') : url('dashboard');
-    if (!$canCrm && function_exists('sys_notifs')) foreach (sys_notifs($uid, 15) as $n) $out[] = ['t' => strtotime((string)$n['created_at']), 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => $sysT[$n['kind']], 'body' => $n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body'], 'new' => !(int)$n['seen'], 'href' => $n['kind'] === 'approval' ? $apU : ($n['kind'] === 'handoff' ? url(can('inbox.reply') ? 'inbox' : 'dashboard') : url($n['kind'] === 'team' ? (can('team.manage') ? 'team' : 'workspaces') : (can('settings.manage') ? 'settings' : 'workspaces')))]; // من تغيّر دوره قد لا يملك فتح صفحة الفريق
+    $sysT = ['team' => t('الفريق'), 'settings' => t('إعدادات الشركة'), 'approval' => t('الموافقات'), 'handoff' => t('الرسائل'), 'ads' => t('الإعلانات')]; $adU = can('ads.view') ? url('ad_builder', ['mine' => 1]) : url('dashboard'); $apU = !page_permission('approvals') || can(page_permission('approvals')) ? url('approvals') : url('dashboard');
+    if (!$canCrm && function_exists('sys_notifs')) foreach (sys_notifs($uid, 15) as $n) $out[] = ['t' => strtotime((string)$n['created_at']), 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => $sysT[$n['kind']], 'body' => $n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body'], 'new' => !(int)$n['seen'], 'href' => $n['kind'] === 'approval' ? $apU : ($n['kind'] === 'ads' ? $adU : ($n['kind'] === 'handoff' ? url(can('inbox.reply') ? 'inbox' : 'dashboard') : url($n['kind'] === 'team' ? (can('team.manage') ? 'team' : 'workspaces') : (can('settings.manage') ? 'settings' : 'workspaces'))))]; // من تغيّر دوره قد لا يملك فتح صفحة الفريق
     if ($canCrm) foreach (crm_notifs($uid, 15) as $n) { $ts = strtotime((string)$n['created_at']);
         $out[] = ['t' => $ts, 'k' => 'crm', 'kind' => (string)$n['kind'], 'title' => (string)($n['name'] ?: ($sysT[$n['kind']] ?? t('عميل'))), 'body' => $n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body'], 'new' => !(int)$n['seen'],
-            'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : ($n['kind'] === 'approval' ? $apU : ($n['kind'] === 'handoff' && can('inbox.reply') ? url('inbox') : ($n['kind'] === 'settings' && can('settings.manage') ? url('settings') : ($n['kind'] === 'team' && can('team.manage') ? url('team') : url('alerts')))))]; }
+            'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : ($n['kind'] === 'ads' ? $adU : ($n['kind'] === 'approval' ? $apU : ($n['kind'] === 'handoff' && can('inbox.reply') ? url('inbox') : ($n['kind'] === 'settings' && can('settings.manage') ? url('settings') : ($n['kind'] === 'team' && can('team.manage') ? url('team') : url('alerts'))))))]; }
     if ($canAn) {
         foreach (rp_alerts_list($wid, 15) as $a) { $ts = strtotime($a['created_at'] . ' UTC'); $d = $a['d'];
             $out[] = ['t' => $ts, 'k' => 'an', 'kind' => (string)$a['rule'], 'title' => rp_alert_label((string)$a['rule']), 'body' => rp_alert_text((string)$a['rule'], $d), 'new' => !(int)$a['seen'], 'href' => url('alerts')]; } }
@@ -38,13 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$canAn && !in_array($action, ['crm_seen', 'all_seen'], true)) redirect(url('alerts'));
     if ($action === 'all_seen') { // من قائمة الجرس: علّم الكل مقروءًا
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
-        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval','handoff')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
+        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval','handoff','ads')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
         if ($canAn) $seenAll();
         header('Content-Type: application/json'); echo json_encode(['ok' => true]); exit;
     }
     if ($action === 'crm_seen') {
         if ($canCrm) db()->prepare('UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ?')->execute([$wid, $uid]);
-        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval','handoff')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
+        if (!$canCrm) { try { db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval','handoff','ads')")->execute([$wid, $uid]); } catch (Throwable $e) {} }
     } elseif ($action === 'seen_all') {
         $seenAll();
     } elseif ($action === 'seen') {
