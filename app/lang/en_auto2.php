@@ -9852,4 +9852,8 @@ Here is your quote: %s
     "دور هذا المستخدم لم يعد موجودًا. أضفه من صفحة الفريق." => "This user's role no longer exists. Add them from the Team page.",
     "أوقفته الشركة" => "Stopped by the company",
     "عضو، ودخوله من النظام ممنوع" => "Member; system sign-in blocked",
+    "أعلى من صلاحياتك" => "above your access",
+    "بالبريد فقط" => "by email only",
+    "الأدوار التي تدير الفريق أو إعدادات الشركة لا تُمنح برابط عام، لأن أي شخص يصله الرابط سيصبح مديرًا." => "Roles that manage the team or company settings can't be given by a public link, because anyone who gets the link would become an admin.",
+    "ادعُه بالبريد" => "Invite by email",
 ];
