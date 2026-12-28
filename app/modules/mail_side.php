@@ -106,7 +106,7 @@ function ms_vendor_card(string $em, string $box, ?array $sig): ?array
 function ms_vc_mark(string $em): string { return substr(sha1(mb_strtolower($em)), 0, 12); }
 function ms_vc_seen(): array { return explode(',', (string)setting('mi_vc_' . (int)ws('id'), '')); }
 
-/** يضيف المرسل إلى أشخاص شركته، أو يكمل الناقص فقط: ما كتبه المستخدم لا يُستبدل. $auto مرة واحدة لكل شخص، فلا يعود من حُذف */
+/** يضيف المرسل إلى أشخاص شركته، أو يكمل الناقص فقط: ما كتبه المستخدم لا يُستبدل. $auto يضيف شخصًا جديدًا فقط ولا يمس مسجّلًا، فقد تكون الرسالة منتحلة. وهو مرة واحدة لكل شخص، فلا يعود من حُذف */
 function ms_vendor_add(array $p, string $box, bool $auto): array
 {
     if (!ms_crm()) throw new RuntimeException(t('لا تملك صلاحية فتح الموردين.')); $wid = (int)ws('id');
@@ -117,8 +117,8 @@ function ms_vendor_add(array $p, string $box, bool $auto): array
         $seen = array_filter(ms_vc_seen()); $mk = ms_vc_mark($em);
         if (!$auto || !in_array($mk, $seen, true)) {
             $st = db()->prepare('SELECT id, name, title, phone FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? AND LOWER(email) = ? ORDER BY id LIMIT 1'); $st->execute([$id, $wid, $em]);
-            if ($c = $st->fetch()) { $u = db()->prepare("UPDATE vendor_contacts SET name = IF(name IN ('', '-') AND ? <> '', ?, name), title = IF(COALESCE(title, '') = '', NULLIF(?, ''), title), phone = IF(COALESCE(phone, '') = '', NULLIF(?, ''), phone) WHERE id = ?"); $u->execute([$v('name', 160), $v('name', 160), $v('title', 160), $ph, (int)$c['id']]); $did = $u->rowCount() > 0; }
-            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone) VALUES (?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160) ?: '-', $v('title', 160) ?: null, $em, $ph ?: null]); $did = true; }
+            if ($c = $st->fetch()) { if (!$auto) { $u = db()->prepare("UPDATE vendor_contacts SET name = IF(name IN ('', '-') AND ? <> '', ?, name), title = IF(COALESCE(title, '') = '', NULLIF(?, ''), title), phone = IF(COALESCE(phone, '') = '', NULLIF(?, ''), phone) WHERE id = ?"); $u->execute([$v('name', 160), $v('name', 160), $v('title', 160), $ph, (int)$c['id']]); $did = $u->rowCount() > 0; } }
+            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160) ?: '-', $v('title', 160) ?: null, $em, $ph ?: null, $auto ? t('أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.') : null]); $did = true; }
             if (!in_array($mk, $seen, true)) { $seen[] = $mk; save_setting('mi_vc_' . $wid, implode(',', array_slice($seen, -3000))); }
             if ($did) log_activity('vendors.contact', '#' . $id . ' · ' . ($v('name', 160) ?: '-'));
         }
