@@ -50,7 +50,7 @@ function mg_access(int $uid, string $k, string $em): string
     $m = mg_get($uid, $k, $em); if (!$m) throw new RuntimeException($k === 'mail' ? t('فعّل إدارة الرسائل أولًا.') : t('فعّل إدارة المواعيد أولًا.'), 402);
     if ((int)$m['exp'] > time()) return $m['access'];
     try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh'], 'scope' => mg_scope($k)], (int)$m['ws']); }
-    catch (Throwable $e) { if (preg_match('/invalid_grant|AADSTS(?!700016)(50|65|70)\d{3,4}\b/', $e->getMessage())) { mg_off($uid, $k, $em); throw new RuntimeException(t('انتهى هذا الإذن. حدّث الصفحة ثم فعّله من جديد.'), 402); } throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
+    catch (Throwable $e) { if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w); if (preg_match('/invalid_grant|AADSTS(?!700016)(50|65|70)\d{3,4}\b/', $e->getMessage())) { mg_off($uid, $k, $em); throw new RuntimeException(t('انتهى هذا الإذن. حدّث الصفحة ثم فعّله من جديد.'), 402); } throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
     mg_edit($uid, $k, function ($l) use ($em, $t) { $e = mb_strtolower($em); if (isset($l[$e])) $l[$e] = ['access' => $t['access_token'], 'refresh' => $t['refresh_token'] ?? $l[$e]['refresh'], 'exp' => time() + (int)($t['expires_in'] ?? 3600) - 120] + $l[$e]; return $l; });
     return $t['access_token'];
 }

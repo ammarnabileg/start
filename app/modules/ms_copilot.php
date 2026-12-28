@@ -19,6 +19,7 @@ function mc_on(int $uid, string $em = ''): void
     $b = null; foreach (mc_boxes($uid) as $x) if ($em === '' || strcasecmp((string)$x['email'], $em) === 0) { $b = $x; break; } if (!$b) throw new RuntimeException(t('اربط حساب Microsoft أولًا.'), 2);
     try { $tok = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => mc_scope()], (int)($b['ws'] ?? 0)); }
     catch (Throwable $e) {
+        if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w);
         if (preg_match('/AADSTS(65001|65004|90094|90095|50105)|consent/i', $e->getMessage())) throw new RuntimeException(t('لم يوافق مسؤول Microsoft 365 على صلاحيات Copilot بعد.'), 1);
         if (preg_match('/invalid_grant|AADSTS(50|70)/', $e->getMessage())) throw new RuntimeException(t('انتهى ربط حساب Microsoft. اربطه من جديد.'), 2);
         throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.'));
@@ -33,7 +34,7 @@ function mc_access(int $uid): string
     $m = mc_get($uid); if (!$m) throw new RuntimeException(t('فعّل Copilot أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
     try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh'], 'scope' => mc_scope()], (int)$m['ws']); }
-    catch (Throwable $e) { throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى ربط Copilot. أوقفه من أعلى نافذته ثم فعّله من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
+    catch (Throwable $e) { if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w); throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى ربط Copilot. أوقفه من أعلى نافذته ثم فعّله من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
     unset($GLOBALS['__settings']); if (!mc_get($uid)) throw new RuntimeException(t('فعّل Copilot أولًا.')); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; mc_put($uid, $m); return $m['access'];
 }
