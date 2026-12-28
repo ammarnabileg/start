@@ -296,6 +296,12 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
         <form method="post" action="<?= e(url('impersonate_stop')) ?>" class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('رجوع لحسابي')) ?></button></form>
       </div>
     <?php endif; ?>
+    <?php if (($pv = pv_now()) && ws('__pv')): ?>
+      <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3" role="status">
+        <span style="flex:1 1 260px;min-width:0"><b><?= e(t('معاينة كما يرى %s الشركة (%s)', (string)$pv['name'], role_label((string)ws('my_role')))) ?></b><br><?= e(t('للتصفح فقط: لا يُحفظ شيء. القوائم التي تخص المستخدم نفسه، مثل «عملائي» وإشعاراته، تعرض بياناتك أنت. تنتهي وحدها بعد نصف ساعة.')) ?></span>
+        <form method="post" action="<?= e(url('preview_exit')) ?>" data-no-ajax class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('إنهاء المعاينة')) ?></button></form>
+      </div>
+    <?php endif; ?>
     <?php $ann = trim((string)setting('announcement', '')); if ($ann !== ''): $annType = setting('announcement_type', 'info'); ?>
       <div class="mb-4 rounded-xl border px-4 py-3 text-sm <?= $annType === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-brand-50 border-brand-200 text-brand-800' ?>"><?= nl2br(e($ann)) ?></div>
     <?php endif; ?>

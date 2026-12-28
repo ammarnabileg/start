@@ -18,7 +18,7 @@ function sec_try(callable $fn, $none = null)
 function sess_table(): void
 {
     if (sec_try(function () { db()->query('SELECT 1 FROM user_sessions LIMIT 1'); return true; }, false)) return;
-    db()->exec('CREATE TABLE IF NOT EXISTS user_sessions (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, tok CHAR(64) NOT NULL, ua VARCHAR(255) NOT NULL DEFAULT \'\', ip VARCHAR(64) NOT NULL DEFAULT \'\', created_at DATETIME NOT NULL, last_seen DATETIME NOT NULL, ended_at DATETIME NULL, UNIQUE KEY tok (tok), KEY usr (user_id, last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    db()->exec('CREATE TABLE IF NOT EXISTS user_sessions (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, tok CHAR(64) NOT NULL, ua VARCHAR(255) NOT NULL DEFAULT \'\', ip VARCHAR(64) NOT NULL DEFAULT \'\', created_at DATETIME NOT NULL, last_seen DATETIME NOT NULL, ended_at DATETIME NULL, UNIQUE KEY tok (tok), KEY usr (user_id, last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 }
 
 /** يسجّل الجلسة الحالية جهازًا مفتوحًا. المفتاح رمز عشوائي داخل الجلسة، ولا يُحفظ منه إلا بصمته */
@@ -148,7 +148,7 @@ function tfa_new_codes(int $uid): array
 function tfa_enable(int $uid, string $secret, int $step): array
 {
     if (!sec_try(function () { db()->query('SELECT 1 FROM user_2fa LIMIT 1'); return true; }, false))
-        db()->exec('CREATE TABLE IF NOT EXISTS user_2fa (user_id INT UNSIGNED PRIMARY KEY, secret TEXT NOT NULL, last_step BIGINT NOT NULL DEFAULT 0, codes TEXT NOT NULL, created_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+        db()->exec('CREATE TABLE IF NOT EXISTS user_2fa (user_id INT UNSIGNED PRIMARY KEY, secret TEXT NOT NULL, last_step BIGINT NOT NULL DEFAULT 0, codes TEXT NOT NULL, created_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
     [$t, $h] = tfa_new_codes($uid);
     db()->prepare('INSERT INTO user_2fa (user_id, secret, last_step, codes, created_at) VALUES (?,?,?,?,?)')->execute([$uid, encrypt_secret($secret), $step, json_encode($h), gmdate('Y-m-d H:i:s')]);
     return $t;

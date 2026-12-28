@@ -848,6 +848,7 @@ function rp_evaluate_client(int $wid, array $c, array $rules, array &$errors): i
     }
     if ($on('reconnect')) {
         $accs = $try(['reconnect'], function () use ($z, $pid) { return $z->request('GET', '/v1/accounts', array_filter(['profileId' => $pid]))['accounts'] ?? []; });
+        if (is_array($accs) && !Zernio::$lastStale) ach_record((int)$wid, $accs);
         foreach ((array)$accs as $a) {
             if (!empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive'])) $new += rp_add_alert($wid, 'reconnect', 'reconnect:' . ($a['_id'] ?? '') . ':' . $week, ['name' => rp_acc_name($a), 'platform' => (string)($a['platform'] ?? ''), 'acc' => (string)($a['_id'] ?? '')]);
         }

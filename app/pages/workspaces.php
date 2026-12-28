@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
                 $pdo->prepare('DELETE FROM workspace_invites WHERE workspace_id = ? AND created_by = ?')->execute([$id, $me['id']]); // دعواته وروابطه لا تبقى صالحة بعده
                 if (function_exists('mcp_tokens_delete_user')) mcp_tokens_delete_user($id, (int)$me['id']); // رموزه الخارجية: لا تعود للعمل إن انضم من جديد
-                $left = true;
+                $left = true; rt_clear($id, (int)$me['id']);
             }
             $pdo->commit();
         } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); $left = false; error_log('team.leave: ' . $ex->getMessage()); flash('error', t('تعذرت المغادرة، ولم يتغير شيء. حاول مرة أخرى.')); }

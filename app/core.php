@@ -339,7 +339,7 @@ function current_user(): ?array
 function is_admin(): bool
 {
     $u = current_user();
-    return $u && $u['role'] === 'admin';
+    return $u && $u['role'] === 'admin' && !(!empty($_SESSION['pv']) && function_exists('pv_now') && pv_now()); // المعاينة كعضو بلا صلاحيات المنصة
 }
 
 function log_activity(string $action, string $details = ''): void
@@ -386,7 +386,7 @@ function current_workspace(): ?array
     if ($id && !empty($_SESSION['admin_enter'][$id]) && time() - (int)$_SESSION['admin_enter'][$id] > 7200) unset($_SESSION['admin_enter'][$id]); // الدخول المؤقت للدعم ساعتان
     foreach ($list as $w) {
         if ((int)$w['id'] === $id) {
-            return $w;
+            return function_exists('pv_apply') ? pv_apply($w) : $w;
         }
     }
     // دخول مدير المنصة لشركة للدعم: وصول مؤقت من الجلسة، من غير ما يتحوّل لملكية دائمة في قاعدة البيانات

@@ -9,8 +9,9 @@ function acc_perm_map(): array
 /** null = كل الحسابات. المالك ومين عنده team.manage مش بيتقيّدوا */
 function acc_allowed(?int $uid = null): ?array
 {
-    $uid = $uid ?? (int)(current_user()['id'] ?? 0);
-    if ($uid === (int)(current_user()['id'] ?? 0) && (is_ws_owner() || can('team.manage'))) return null;
+    $self = (int)(current_user()['id'] ?? 0); $uid = $uid ?? $self;
+    if ($uid === $self && ($pv = (int)ws('__pv'))) { if (can('team.manage')) return null; $uid = $pv; } // معاينة كعضو: حساباته هو
+    elseif ($uid === $self && (is_ws_owner() || can('team.manage'))) return null;
     $m = acc_perm_map();
     return isset($m[$uid]) && is_array($m[$uid]) && $m[$uid] ? array_values(array_map('strval', $m[$uid])) : null;
 }

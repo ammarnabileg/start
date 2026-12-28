@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } catch (ZernioException $ex) {
                 if ((int)$ex->status !== 404) throw $ex; // 404: فُصل بين القراءة والحذف
             }
-            log_activity('account.disconnect', $lbl);
+            ach_record((int)ws('id'), [['_id' => $id, '__st' => 2]]); log_activity('account.disconnect', $lbl);
             flash('success', t('فُصل الحساب: %s', $lbl));
             redirect(url('accounts', ['refresh' => 1]));
         }
@@ -153,10 +153,12 @@ if ($fx) {
 } elseif ($z) {
     try {
         $accounts = $z->allAccounts(zernio_profile());
+        if (!Zernio::$lastStale) ach_record((int)ws('id'), $accounts); // لا نسجّل من نسخة قديمة عُرضت بسبب عطل
     } catch (ZernioException $ex) {
         $apiError = $ex->getMessage();
     }
 }
+$health = ach_map((int)ws('id'));
 $accounts = acc_filter($accounts); // العضو المقيَّد يرى حساباته فقط
 // توحيد اسم المنصة (Google Business يأتي أحيانًا باسم gmb)
 foreach ($accounts as &$__a) { if (isset($__a['platform'])) $__a['platform'] = plat_canon((string)$__a['platform']); } unset($__a);
@@ -174,7 +176,7 @@ if (isset($_GET['connected'])) {
     }
 }
 
-render(t('الحسابات المربوطة'), 'accounts', function () use ($z, $fx, $accounts, $apiError, $connectable, $limited, $fresh) {
+render(t('الحسابات المربوطة'), 'accounts', function () use ($z, $fx, $accounts, $apiError, $connectable, $limited, $fresh, $health) {
     $manage = can('accounts.manage'); $canAdd = $manage && !$limited;
     $head = function () use ($canAdd, $z, $apiError) { ?>
     <div class="ui-head">
@@ -256,6 +258,9 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
               <?php if (isset($a['followersCount'])): ?><span class="badge"><?= e(t('المتابعون: %s', number_format((int)$a['followersCount']))) ?></span><?php endif; ?>
               <?php if ($multi && !empty($a['_connection'])): ?><span class="badge"><?= e(strpos((string)$a['_connection'], '@') === false ? $a['_connection'] : t('اتصال: %s', strstr((string)$a['_connection'], '@', true))) ?></span><?php endif; ?>
             </div><?php endif; ?>
+            <?php if ($hl = $health[$aid] ?? []): $bad90 = count(array_filter($hl, function ($x) { return (int)$x['st'] === 0 && strtotime($x['at'] . ' UTC') > time() - 90 * 86400; })); ?><details class="mt-3 text-xs text-ink-600"><summary class="adx-sum"><?= e($bad90 ? t('سجل الاتصال: مرات التوقف في 90 يومًا %s', $bad90) : t('سجل الاتصال: لا توقف مسجَّل')) ?></summary>
+              <ul class="ach"><?php $hn0 = count($hl); foreach (array_slice($hl, 0, 8) as $hi => $x): $s0 = (int)$x['st']; ?><li class="s<?= $s0 ?>"><i></i><span><?= e($hi === $hn0 - 1 ? ($s0 === 1 ? t('بدأت المتابعة، وكان يعمل') : t('بدأت المتابعة، وكان متوقفًا')) : [t('توقف ويحتاج إعادة ربط'), t('عاد للعمل'), t('فُصل من المنصة')][$s0]) ?></span><bdi dir="ltr"><?= e(fmt_date($x['at'] . 'Z', 'd/m/Y h:i A')) ?></bdi></li><?php endforeach; ?></ul>
+              <p class="mt-1 text-ink-500"><?= e(t('الوقت هو وقت ملاحظة التغيّر، لا وقت حدوثه بالضبط.')) ?></p></details><?php endif; ?>
             <?php if (!$b && $pl === 'linkedin'): ?><details class="mt-3 text-xs text-ink-600"><summary class="adx-sum"><?= e(t('حدود لينكدإن')) ?></summary><p class="mt-1 leading-5"><?= e(t('لا يسمح لينكدإن لأي تطبيق خارجي بقراءة الرسائل الخاصة. وتصل التعليقات لصفحات الشركات فقط لا للحسابات الشخصية، وقد تتأخر 10 إلى 15 دقيقة.')) ?></p></details><?php endif; ?>
             <div class="flex flex-wrap items-center gap-2 mt-auto pt-4">
               <?php if ($b): $reForm($a); else: ?>

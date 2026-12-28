@@ -15,7 +15,7 @@ $dvRow = function (array $r, bool $live) use ($imp, $hid, $pwF) { ?>
           <?php if ($devs['past']): ?><details class="acx-more-d"><summary><?= e(t('الدخول السابق خلال 90 يومًا (%s)', count($devs['past']))) ?></summary><ul class="acx-dv"><?php foreach (array_slice($devs['past'], 0, 30) as $r) $dvRow($r, false); ?></ul></details><?php endif; ?>
           <p class="text-xs text-ink-500"><?= e(t('يبدأ السجل من تاريخ إضافة هذه الميزة. جهاز لم يُستخدم منذ 8 ساعات يخرج تلقائيًا.')) ?></p>
         </section>
-        <dialog id="dv-dlg" class="mk-dlg" aria-labelledby="dv-h"><form method="post" class="p-6 space-y-4"><?= $hid('sess_end') ?><input type="hidden" name="id">
+        <dialog id="dv-dlg" class="mk-dlg" aria-labelledby="dv-h"><form method="post" data-no-ajax class="p-6 space-y-4"><?= $hid('sess_end') ?><input type="hidden" name="id">
           <h3 class="font-bold text-lg" id="dv-h"><?= e(t('إخراج جهاز من حسابك')) ?></h3><p class="text-sm text-ink-600"><bdi id="dv-n"></bdi></p>
           <?= $pwF('dv-p') ?><div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('إخراج الجهاز')) ?></button></div></form></dialog>
 

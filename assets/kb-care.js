@@ -1,7 +1,7 @@
 /* قاعدة المعرفة: أسئلة بلا إجابة، تأكيد المراجعة، وفحص التعارض */
 (function () {
   var C = window.KBC, K = window.KB, box = document.querySelector('.kbc'); if (!C || !K || !box) return;
-  function say(m) { if (window.aiToast) aiToast(m); else if (window.fxToast) fxToast(m, 'info'); }
+  function say(m, ok) { if (window.aiToast) aiToast(m, ok ? 'ok' : ''); else if (window.fxToast) fxToast(m, ok ? 'success' : 'info'); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function post(o) { var fd = new FormData(); Object.keys(o).forEach(function (k) { fd.append(k, o[k]); });
     return fetch('index.php?p=knowledge', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': (document.querySelector('meta[name=csrf-token]') || {}).content || '' } })
@@ -29,7 +29,7 @@
         if (!row) { row = rows[rows.length - 1].cloneNode(true); rows[rows.length - 1].after(row); }
         val(row, 'q').value = q; val(row, 'a').value = an; form.__asked = ask; form.__askRow = row; btn.disabled = true;
         var t = setTimeout(function () { btn.disabled = false; }, 12000); // تعذّر الحفظ: رسالة السبب تظهر من النموذج، ويُعاد الضغط
-        form.__saved = []; K.saveNow(form, function () { clearTimeout(t); form.__asked = form.__askRow = null; post({ action: 'kb_ask_set', k: ask.dataset.k, st: 'done' }).then(function () { gone(ask); say(C.added); }); });
+        form.__saved = []; K.saveNow(form, function () { clearTimeout(t); form.__asked = form.__askRow = null; post({ action: 'kb_ask_set', k: ask.dataset.k, st: 'done' }).then(function () { gone(ask); say(C.added, 1); }); });
       }
       return;
     }

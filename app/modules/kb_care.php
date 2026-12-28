@@ -186,7 +186,8 @@ function kbx_scan(int $wid): array
             $ln = trim($ln); if ($ln === '' || !preg_match('/\p{N}/u', $ln)) continue; $ln = mb_substr($ln, 0, 600); $at = $src + ['text' => $ln];
             if ($pr = kbx_prices($ln)) {
                 $nl = ' ' . ai_norm_q($ln) . ' '; $hit = [];
-                foreach ($names as $n) if (mb_strpos($nl, ' ' . $n . ' ') !== false) { foreach ($hit as $h) if (mb_strpos(' ' . $h . ' ', ' ' . $n . ' ') !== false) continue 2; $hit[] = $n; }
+                foreach ($names as $n) if (mb_strpos($nl, ' ' . $n . ' ') !== false || mb_strpos($nl, ' و' . $n . ' ') !== false) { // «وباقة»: الواو الملتصقة
+                    foreach ($hit as $h) if (mb_strpos(' ' . $h . ' ', ' ' . $n . ' ') !== false) continue 2; $hit[] = $n; }
                 // سطر فيه أكثر من خدمة لا يُعرف أي سعر لأيها، فيُترك
                 if (count($hit) === 1) { $s = $svc[$hit[0]]; if (!array_intersect(array_map('strval', $pr), array_map('strval', $s['p']))) $add('price', $s['name'], $sec('services', $s['line']), $at, $hit[0] . implode(',', $s['p']) . $src['label'] . implode(',', $pr)); }
                 elseif (!$hit && $isFile && count($pr) === 1 && count($labels) < 5000 && preg_match('/^(.{4,80}?)[\s:|\-–—]+(?:' . KBX_CUR . ')?\s*[\d,.]+\s*(?:' . KBX_CUR . ')?\s*[|.]?$/iu', kbx_digits($ln), $m)) {
