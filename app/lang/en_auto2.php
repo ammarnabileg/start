@@ -9488,4 +9488,5 @@ Here is your quote: %s
     '⚠ يمنع فهرسة الموقع كله' => '⚠ Blocks indexing of the whole site',
     'تمنع ميتا جلب إعلانات الشركات تلقائيًا دون خدمة مدفوعة، لكن مكتبة الإعلانات نفسها مجانية: افتحها لترى إعلاناته على فيسبوك وإنستجرام.' => 'Meta does not allow fetching company ads automatically without a paid service, but its Ad Library is free: open it to see this company\'s Facebook and Instagram ads.',
     'لديك استهداف محدد (دول أو اهتمامات)، وسيستبدله الاقتراح الذكي. هل تريد المتابعة؟' => 'You already set targeting (countries or interests). The smart suggestion will replace it. Continue?',
+    'نقل المحدد (%s) إلى' => 'Move selected (%s) to',
 ];
