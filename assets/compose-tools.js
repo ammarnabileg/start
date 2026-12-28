@@ -127,6 +127,22 @@
     toast(n ? T.verDone.replace('%s', n) : T.verSame);
   }
 
+  /* النصوص جنبًا إلى جنب: كل خانة مربوطة بخانة «نص خاص» نفسها في إعدادات الحساب */
+  function sidePane() {
+    var s = selPlats().map(function (a) { var p = document.querySelector('.panel[data-acc="' + a.id + '"]'), c = p && p.querySelector('textarea[name$="[custom]"]'); return c ? { a: a, p: p, c: c } : null; }).filter(Boolean); if (!s.length) return toast(T.pickAcc);
+    show(head('layers', T.sdT) + '<p class="text-xs text-ink-500 -mt-2 mb-3">' + esc(T.sdH) + '</p><div class="cpt-side"><label class="cpt-sd is-base"><span class="cpt-sd-h"><b>' + esc(T.sdBase) + '</b><small data-n="b"></small></span><textarea class="input !mt-0 text-sm" rows="9" dir="auto" data-sd="b"></textarea></label>' +
+      s.map(function (o, i) { return '<div class="cpt-sd"><div class="cpt-sd-h"><b class="truncate"><bdi>' + esc((o.p.querySelector('summary b') || {}).textContent || '') + '</bdi></b><span class="badge">' + esc((o.p.querySelector('summary .badge') || {}).textContent || o.a.pf) + '</span><small data-n="' + i + '"></small></div><textarea class="input !mt-0 text-sm" rows="9" dir="auto" data-sd="' + i + '" aria-label="' + esc(T.sdOwn) + '"></textarea><div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs"><span data-st="' + i + '" class="text-ink-500 flex-1"></span><button type="button" class="link" data-fit="' + i + '">' + esc(T.sdFit) + '</button><button type="button" class="link" data-rs="' + i + '">' + esc(T.sdReset) + '</button></div></div>'; }).join('') +
+      '</div><div class="flex justify-end mt-4"><button type="button" class="btn-primary" data-x="close">' + esc(T.sdDone) + '</button></div>', 'side');
+    var root = pane.querySelector('.cpt-side'), q = function (x) { return root.querySelector(x); };
+    var set = function (el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    var draw = function (skip) { if (skip !== 'b') q('[data-sd="b"]').value = ta.value; q('[data-n="b"]').textContent = Array.from(ta.value).length;
+      s.forEach(function (o, i) { var own = o.c.value.trim() !== '', v = own ? o.c.value : ta.value, n = Array.from(v).length, l = LIM[o.a.pf] || 0, b = q('[data-n="' + i + '"]'); if (String(i) !== skip) q('[data-sd="' + i + '"]').value = v; b.textContent = n + (l ? ' / ' + l : ''); b.classList.toggle('is-over', !!l && n > l); q('[data-st="' + i + '"]').textContent = own ? T.sdOwn : T.sdSame; q('[data-rs="' + i + '"]').hidden = !own; }); };
+    root.addEventListener('input', function (e) { var k = e.target.dataset.sd; if (k === undefined) return; if (k === 'b') set(ta, e.target.value); else set(s[+k].c, e.target.value === ta.value ? '' : e.target.value); draw(k); });
+    root.addEventListener('focusout', function (e) { if (e.target.dataset.sd !== undefined) draw(); }); // خانة فارغة تعود إلى النص الأساسي
+    root.addEventListener('click', function (e) { var f = e.target.closest('[data-fit]'), r = e.target.closest('[data-rs]'); if (r) set(s[+r.dataset.rs].c, ''); else if (f) { if (!ta.value.trim()) return toast(T.empty); var o = s[+f.dataset.fit], src = o.c.value.trim() || ta.value, v = adapt(src, o.a.pf); set(o.c, v === ta.value.trim() ? '' : v); } else return; draw(); });
+    draw();
+  }
+
   /* ---------- #4 فحص قبل النشر (بيتحدّث وانت بتكتب) ---------- */
   var chk = document.getElementById('cpt-check');
   function check() {
@@ -252,6 +268,7 @@
     if (k === 'brand') return brandPane();
     if (k === 'tpl') return tplPane();
     if (k === 'tags') { tagEdit = -1; return tagsPane(); }
+    if (k === 'side') return sidePane();
     if (k === 'ver') return makeVersions();
     if (k === 'coupon') {
       return window.cptAsk({ title: b.dataset.q, value: '', ok: T.go }).then(function (code) { if (code === null) return;

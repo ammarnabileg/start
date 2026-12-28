@@ -706,6 +706,14 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           $allTags = array_keys($tagStats);
           sort($allTags);
           ?>
+          <?php // منشور قديم ناجح: أعلى معدل تفاعل بين ما مضى عليه 30 يومًا، وأعلى من متوسط الفترة بمرة ونصف على الأقل
+          $again = null; $rs = array_filter(array_column($rows, 'rate'), fn($v) => $v !== null);
+          if (count($rs) >= 5 && can('posts.create')) { $avR = array_sum($rs) / count($rs); foreach ($rows as $r) if ($r['rate'] !== null && $r['rate'] > 0 && $r['ts'] > 0 && $r['ts'] < time() - 30 * 86400 && trim($r['text']) !== '' && $r['rate'] >= $avR * 1.5 && (!$again || $r['rate'] > $again['rate'])) $again = $r; }
+          if ($again): $agT = ''; foreach ($posts as $p) if ((string)($p['_id'] ?? '') === $again['id']) { $agT = mb_substr(trim(an_plain_text((string)($p['content'] ?? ''))), 0, 1500); break; } ?>
+          <section class="card p-4 flex flex-wrap items-center gap-3" id="an-again"><span class="text-brand-700"><?= ui_icon('refresh', 'w-5 h-5') ?></span>
+            <div class="flex-1 min-w-[14rem]"><b class="block text-sm text-ink-900"><?= e(t('منشور قديم يستحق أن تعيد فكرته')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('معدل تفاعله %s، ومتوسط منشورات الفترة %s. نُشر %s على %s.', number_format($again['rate'], 2) . '%', number_format($avR, 2) . '%', date('d/m/Y', strtotime($again['date'])), $again['platformLabel'])) ?></p><p class="text-sm text-ink-800 mt-1 line-clamp-2" dir="auto"><?= e($again['text']) ?></p></div>
+            <a class="btn-ghost !text-sm" href="<?= e(url('compose', array_filter(['dup_text' => $agT, 'dup_acc' => $again['accountId']]))) ?>"><?= e(t('اكتب منه منشورًا جديدًا')) ?></a></section>
+          <?php endif; ?>
           <section class="card p-5">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h2 class="font-bold text-ink-900"><?= e(t('كل المنشورات')) ?></h2>
