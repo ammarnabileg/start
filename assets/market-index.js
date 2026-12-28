@@ -14,10 +14,11 @@
     if (ctl) ctl.abort(); var c = ctl = new AbortController(); root.classList.add('busy');
     fetch(u, { credentials: 'same-origin', signal: c.signal }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
       var n = new DOMParser().parseFromString(h, 'text/html').getElementById('mx'); if (!n) { location.href = u; return; }
-      var ky = keyOf(document.activeElement); root.innerHTML = n.innerHTML; root.classList.remove('busy'); ['say', 'st'].forEach(function (k) { root.dataset[k] = n.dataset[k] || ''; }); live.textContent = root.dataset.say || ''; back(ky); if (push) history.pushState({ mx: 1 }, '', u); spy();
+      var ky = keyOf(document.activeElement); root.innerHTML = n.innerHTML; root.classList.remove('busy'); ['say', 'st'].forEach(function (k) { root.dataset[k] = n.dataset[k] || ''; }); live.textContent = root.dataset.say || ''; back(ky); if (push) history.pushState({ mx: 1 }, '', u); spy(); if (window.home3dMap) window.home3dMap();
     }).catch(function (e) { if (e && e.name === 'AbortError') return; location.href = u; });
   }
   window.addEventListener('popstate', function () { if (document.getElementById('mx') === root && pgOf() === 'market_index') go(location.href, false); });
+  root.addEventListener('m3:pick', function (e) { var l = $('#mx-co a[data-c="' + e.detail + '"]'); if (l) { e.preventDefault(); go(l.href, true); } });
   root.addEventListener('change', function (e) {
     var f = e.target.closest('[data-f]'); if (!f) return; var q = new URLSearchParams();
     new FormData(f).forEach(function (v, k) { if (v && !(k === 'per' && v === '30') && !(k === 'cur' && v === 'sar')) q.append(k, v); }); go('index.php?' + q, true);
