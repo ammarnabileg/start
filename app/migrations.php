@@ -1559,4 +1559,68 @@ return [
     '100_notif_args' => [ // نص الإشعار الأصلي في body وقيمه هنا، فيُترجم بلغة القارئ
         "ALTER TABLE crm_notifs ADD COLUMN args TEXT NULL",
     ],
+    '102_partner_api' => [ // API الشركاء: نظام خارجي يفتح شركات لعملائه، ولكل شركة مفتاحها وحدودها
+        "CREATE TABLE IF NOT EXISTS partners (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(120) NOT NULL,
+            key_hash CHAR(64) NOT NULL,
+            credentials TEXT NOT NULL,
+            return_hosts VARCHAR(500) NOT NULL DEFAULT '',
+            active TINYINT(1) NOT NULL DEFAULT 0,
+            created_by INT UNSIGNED NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY kh (key_hash)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partner_companies (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            partner_id INT UNSIGNED NOT NULL,
+            ref VARCHAR(64) NOT NULL,
+            workspace_id INT UNSIGNED NOT NULL,
+            profile_id VARCHAR(64) NOT NULL DEFAULT '',
+            key_hash CHAR(64) NOT NULL,
+            active TINYINT(1) NOT NULL DEFAULT 1,
+            max_accounts INT UNSIGNED NOT NULL DEFAULT 3,
+            max_posts INT UNSIGNED NOT NULL DEFAULT 60,
+            max_ai INT UNSIGNED NOT NULL DEFAULT 100,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY pr (partner_id, ref),
+            UNIQUE KEY ws (workspace_id),
+            UNIQUE KEY kh (key_hash),
+            FOREIGN KEY (partner_id) REFERENCES partners(id),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partner_calls (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            partner_id INT UNSIGNED NOT NULL,
+            company_id INT UNSIGNED NULL,
+            op VARCHAR(40) NOT NULL,
+            request_id VARCHAR(80) NULL,
+            req_hash CHAR(64) NULL,
+            state VARCHAR(10) NOT NULL DEFAULT 'open',
+            code VARCHAR(40) NOT NULL DEFAULT '',
+            post_id VARCHAR(64) NULL,
+            response MEDIUMTEXT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY rq (company_id, request_id),
+            INDEX co (company_id, op, created_at),
+            INDEX pa (partner_id, created_at),
+            INDEX po (company_id, post_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partner_accounts (
+            company_id INT UNSIGNED NOT NULL,
+            account_id VARCHAR(64) NOT NULL,
+            seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            confirmed_at DATETIME NULL,
+            PRIMARY KEY (company_id, account_id),
+            FOREIGN KEY (company_id) REFERENCES partner_companies(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS partner_media (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            company_id INT UNSIGNED NOT NULL,
+            url VARCHAR(700) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX co (company_id),
+            FOREIGN KEY (company_id) REFERENCES partner_companies(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
