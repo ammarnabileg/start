@@ -23,7 +23,7 @@
   function must(d) { if (d && d.error) throw new Error(d.error); return d || {}; }
   function pageText() {
     var m = (main || document.body).cloneNode(true);
-    m.querySelectorAll('script,style,nav,#sidebar,dialog').forEach(function (x) { x.remove(); });
+    m.querySelectorAll('script,style,nav,#sidebar,dialog,[data-private]').forEach(function (x) { x.remove(); });
     return (m.innerText || m.textContent || '').replace(/\n{3,}/g, '\n\n').slice(0, 6000);
   }
   function scroll(force) { if (force || stick) thread.scrollTop = thread.scrollHeight; jump.classList.toggle('hidden', stick || thread.scrollHeight - thread.clientHeight < 40); }

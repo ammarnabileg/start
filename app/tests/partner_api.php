@@ -34,8 +34,9 @@ $is('connect b', $err($call($B, 'accounts.connect', ['platform' => 'instagram', 
 // الحساب الجديد مخفي ومقفول حتى يعود المتصفح برقمه
 $ids = array_keys($state()['accounts']); $is('hidden before confirming', count($call($A, 'accounts.list')['data']['accounts']), 0);
 $is('unusable before confirming', $err($call($A, 'posts.create', ['request_id' => 'c0', 'text' => 'x', 'account_ids' => [$ids[0]], 'when' => 'now'])), 'account_unknown');
-$is('confirm of another company', $err($call($B, 'accounts.confirm', ['account_id' => $ids[0]])), 'account_unknown');
-$is('confirm a', $call($A, 'accounts.confirm', ['account_id' => $ids[0]])['data']['account']['id'] ?? '', $ids[0]); $is('confirm again', $err($call($A, 'accounts.confirm', ['account_id' => $ids[0]])), 'ok'); $is('confirm b', $err($call($B, 'accounts.confirm', ['account_id' => $ids[1]])), 'ok');
+$is('confirm of another company', $err($call($B, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => $ids[0]])), 'account_unknown');
+$is('another platform', $err($call($A, 'accounts.confirm', ['platform' => 'instagram', 'account_id' => $ids[0]])), 'account_unknown');
+$is('confirm a', $call($A, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => $ids[0]])['data']['account']['id'] ?? '', $ids[0]); $is('confirm again', $err($call($A, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => $ids[0]])), 'ok'); $is('confirm b', $err($call($B, 'accounts.confirm', ['platform' => 'instagram', 'account_id' => $ids[1]])), 'ok');
 $la = $call($A, 'accounts.list')['data']['accounts']; $lb = $call($B, 'accounts.list')['data']['accounts']; $is('a sees one', count($la), 1); $is('b sees one', count($lb), 1); $ia = $la[0]['id']; $ib = $lb[0]['id']; $is('not the same', $ia !== $ib, true);
 $is('accounts limit', $err($call($A, 'accounts.connect', ['platform' => 'instagram', 'return_url' => 'https://kuw1.com/social'])), 'accounts_limit');
 $is('cannot disconnect b', $err($call($A, 'accounts.disconnect', ['account_id' => $ib])), 'account_unknown');
@@ -43,9 +44,18 @@ $is('cannot disconnect b', $err($call($A, 'accounts.disconnect', ['account_id' =
 // حساب لم يؤكده أحد: يُفصل بعد المهلة، ولا يمس المؤكَّد
 $call($B, 'accounts.connect', ['platform' => 'facebook', 'return_url' => 'https://salon.kuw1.com/dashboard/social']); $call($B, 'accounts.list'); $is('three at the provider', count($state()['accounts']), 3);
 db()->exec('UPDATE partner_accounts SET seen_at = DATE_SUB(NOW(), INTERVAL 5 HOUR)'); $is('still one', count($call($B, 'accounts.list')['data']['accounts']), 1); $is('stranger dropped', array_keys($state()['accounts']), $ids);
-for ($i = 0; $i < 10; $i++) $call($B, 'accounts.confirm', ['account_id' => 'guess' . $i]); $is('guessing stops', $err($call($B, 'accounts.confirm', ['account_id' => 'guess'])), 'too_many');
+for ($i = 0; $i < 10; $i++) $call($B, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => 'guess' . $i]); $is('guessing stops', $err($call($B, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => 'guess'])), 'too_many');
+
+// رابطان صدرا قبل بلوغ الحد: الثاني لا يمر
+$C = $call($P, 'company.create', ['ref' => 't3'] + $new)['data']['company_key']; $go = ['platform' => 'facebook', 'return_url' => 'https://kuw1.com/x']; $was = array_keys($state()['accounts']); $call($C, 'accounts.connect', $go); $call($C, 'accounts.connect', $go);
+$two = array_values(array_diff(array_keys($state()['accounts']), $was)); $is('first link', $err($call($C, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => $two[0]])), 'ok'); $is('second link', $err($call($C, 'accounts.confirm', ['platform' => 'facebook', 'account_id' => $two[1]])), 'accounts_limit');
+$is('extra dropped', isset($state()['accounts'][$two[1]]), false);
+$call($P, 'company.set', ['ref' => 't3', 'max_accounts' => 0]); $is('limit lowered', $err($call($C, 'posts.create', ['request_id' => 'l1', 'text' => 'x', 'account_ids' => [$two[0]], 'when' => 'now'])), 'accounts_limit');
+$call($P, 'company.set', ['ref' => 't3', 'active' => false]); $C = $call($P, 'company.create', ['ref' => 't3'] + $new); $is('create does not switch on', $C['data']['active'], false); $is('still off', $err($call($C['data']['company_key'], 'accounts.list')), 'company_off');
+$is('closed', $call($P, 'company.close', ['ref' => 't3'])['data']['disconnected'] ?? null, 1); $is('others keep theirs', array_keys($state()['accounts']), $ids);
 
 $post = ['text' => 'عرض اليوم', 'account_ids' => [$ia], 'when' => 'now'];
+$is('ids as an object', $err($call($A, 'posts.create', ['request_id' => 'o1', 'media_ids' => ['x' => 1]] + $post)), 'bad_media_ids');
 $is('post to b account', $err($call($A, 'posts.create', ['request_id' => 'r0', 'account_ids' => [$ib]] + $post)), 'account_unknown');
 $r1 = $call($A, 'posts.create', ['request_id' => 'r1'] + $post); $is('post', $err($r1), 'ok'); $sent = $state()['sent'];
 $is('same request', $call($A, 'posts.create', ['request_id' => 'r1'] + $post)['data'] ?? null, $r1['data']); $is('sent once', $state()['sent'], $sent);
@@ -72,6 +82,8 @@ $call($P, 'company.set', ['ref' => 't1', 'active' => true]); $at = gmdate('Y-m-d
 $call($A, 'posts.create', ['request_id' => 'z1', 'text' => 'one'] + $soon); $is('lost', $err($call($A, 'posts.create', ['request_id' => 'z2', 'text' => 'LOST two'] + $soon)), 'unconfirmed');
 $is('b plans', $err($call($B, 'posts.create', ['request_id' => 'z3', 'text' => 'b', 'media_ids' => [$mid], 'account_ids' => [$ib], 'when' => 'schedule', 'time' => $at])), 'ok');
 $pub = count(array_filter($state()['posts'], function ($p) { return $p['status'] === 'published'; }));
+$sid = array_column(array_filter($state()['posts'], function ($p) { return $p['content'] === 'one'; }), '_id')[0]; $call($A, 'posts.list'); file_put_contents($mock . '.down', '1');
+$is('service down: nothing decided on an old copy', $err($call($A, 'posts.delete', ['post_id' => $sid])), 'provider_error'); $is('stop says it is not finished', $err($call($P, 'company.set', ['ref' => 't1', 'active' => false])), 'provider_error'); unlink($mock . '.down');
 $is('both cancelled', $call($P, 'company.set', ['ref' => 't1', 'active' => false])['data']['cancelled_posts'] ?? null, 2); $is('again: none', $call($P, 'company.set', ['ref' => 't1', 'active' => false])['data']['cancelled_posts'] ?? null, 0);
 $left = array_values(array_filter($state()['posts'], function ($p) { return $p['status'] === 'scheduled'; })); $is('b keeps its post', array_column($left, 'content'), ['b']);
 $is('published untouched', count(array_filter($state()['posts'], function ($p) { return $p['status'] === 'published'; })), $pub);

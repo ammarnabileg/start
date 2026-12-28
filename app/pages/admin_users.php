@@ -79,6 +79,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', $action === 'suspend' ? t('أُوقف الحساب، وسيخرج من المنصة فورًا.') : t('عاد الحساب إلى العمل.'));
             if ($sole) flash('info', t('هذا الحساب هو المالك الوحيد في: %s. عيّن مالكًا آخر حتى لا تبقى بلا مسؤول.', implode('، ', $sole)));
             break;
+        case 'pass_link': // رابط لمرة واحدة يختار به صاحب الحساب كلمة مروره بنفسه. قوته قوة تغيير كلمة المرور، فيطلب التأكيد نفسه
+            $J = function (array $o) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
+            if ($self) $J(['error' => t('غيّر كلمة مرورك من صفحة حسابك.')]);
+            if (($u['status'] ?? 'active') === 'suspended') $J(['error' => t('الحساب موقوف، فلن يعمل الرابط. شغّل الحساب أولًا.')]);
+            if ($ae = admin_password_error()) $J(['error' => $ae, 'field' => 'admin_password']);
+            $tok = bin2hex(random_bytes(32));
+            $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$id]); // رابط واحد صالح في كل وقت
+            $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))')->execute([$id, hash('sha256', $tok)]);
+            log_activity('admin.user_pass_link', $u['email']);
+            $J(['ok' => true, 'link' => clean_url((site_base() ?: base_url()) . '/index.php?p=reset&t=' . $tok)]);
         case 'password':
             if ($self) { flash('error', t('غيّر كلمة مرورك من صفحة حسابك.')); break; }
             if ($ae = admin_password_error()) { flash('error', $ae); break; }
@@ -174,6 +184,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
               <details class="relative" data-dropdown><summary class="btn-ghost !py-1 text-xs cursor-pointer" aria-label="<?= e(t('إجراءات %s', $u['name'])) ?>">⋯</summary>
                 <div class="menu end-0 mt-2 !w-64 p-2">
                   <?php if (!$susp && !$adm): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-imp" <?= $d ?>><?= e(t('الدخول بحسابه')) ?></button><?php endif; ?>
+                  <?php if (!$susp): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-link" <?= $d ?>><?= e(t('رابط لتغيير كلمة المرور بنفسه')) ?></button><?php endif; ?>
                   <button type="button" class="menu-item w-full text-start" data-dlg="du-pass" <?= $d ?>><?= e(t('تعيين كلمة مرور جديدة')) ?></button>
                   <?php if (isset($tfaIds[(int)$u['id']])): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-tfa" <?= $d ?>><?= e(t('إيقاف التحقق بخطوتين')) ?></button><?php endif; ?>
                   <button type="button" class="menu-item w-full text-start" data-dlg="<?= $adm ? 'du-unadm' : 'du-adm' ?>" <?= $d ?>><?= e($adm ? t('إزالة صلاحية مدير المنصة') : t('منح صلاحية مدير المنصة')) ?></button>
@@ -197,6 +208,10 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
         . '<label class="block" for="un-r"><span class="label">' . e(t('دوره في الشركة')) . '</span><select id="un-r" name="ws_role" class="input" disabled title="' . e(t('اختر الشركة أولًا')) . '"><option value="editor">' . e(t('محرر')) . '</option><option value="owner">' . e(t('مالك الشركة')) . '</option></select></label>'
         . '<details><summary class="text-sm cursor-pointer text-ink-700">' . e(t('منحه صلاحية إدارة المنصة كلها')) . '</summary><div class="space-y-3 pt-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="admin" value="1"> ' . e(t('مدير منصة')) . '</label>' . str_replace(' required', '', admin_password_field('un-a')) . '</div></details>', t('إنشاء الحساب'));
     echo adm_dialog('du-imp', t('الدخول بحساب'), 'impersonate', $in('ui-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('سترى المنصة كما يراها هذا المستخدم. يُحفظ دخولك وسببه في سجل النشاط.'));
+    echo str_replace('<form method="post"', '<form method="post" data-no-ajax data-plink data-fail="' . e(t('تعذّر إنشاء الرابط. حاول مرة أخرى.')) . '"', adm_dialog('du-link', t('رابط تغيير كلمة المرور لحساب'), 'pass_link', admin_password_field('ul-a')
+        . '<p class="text-sm text-red-600" role="alert" data-err hidden></p><div data-out hidden class="space-y-2"><label class="block" for="ul-l"><span class="label">' . e(t('الرابط جاهز. أرسله إلى صاحب الحساب وحده')) . '</span><input id="ul-l" class="input" dir="ltr" readonly></label>'
+        . '<div class="flex flex-wrap gap-2"><button type="button" class="btn-primary" data-pcopy data-done="' . e(t('نُسخ')) . '">' . e(t('نسخ الرابط')) . '</button><a class="btn-ghost" data-pwa target="_blank" rel="noopener noreferrer" data-msg="' . e(t('اختر كلمة مرور جديدة لحسابك من هذا الرابط. يعمل مرة واحدة خلال 24 ساعة:')) . '">' . e(t('إرسال عبر واتساب')) . '</a></div><p class="text-xs text-ink-500">' . e(t('لن يظهر الرابط مرة أخرى بعد إغلاق النافذة.')) . '</p></div>',
+        t('إنشاء الرابط'), false, t('يفتح صاحب الحساب الرابط ويختار كلمة مروره بنفسه. يعمل مرة واحدة خلال 24 ساعة، ويلغي أي رابط سابق. لا تتغير كلمة المرور الحالية حتى يستخدمه.')));
     echo adm_dialog('du-pass', t('كلمة مرور جديدة لحساب'), 'password', $in('up-p', t('كلمة المرور الجديدة'), $np) . admin_password_field('up-a'), t('حفظ كلمة المرور'), false, t('سيخرج الحساب من كل الأجهزة، ويصل إلى صاحبه بريد يخبره بالتغيير.'));
     echo adm_dialog('du-tfa', t('إيقاف التحقق بخطوتين لحساب'), 'tfa_off', admin_password_field('ut-a'), t('إيقاف التحقق بخطوتين'), true, t('استخدمه فقط إذا فقد صاحب الحساب هاتفه ورموزه الاحتياطية، وبعد أن تتأكد من هويته. يصله بريد بذلك.'));
     echo adm_dialog('du-adm', t('منح صلاحية الإدارة إلى'), 'admin', admin_password_field('ua-a'), t('منح الصلاحية'), false, t('سيتمكن من رؤية كل الشركات والمستخدمين وتغيير إعدادات المنصة كلها.'));

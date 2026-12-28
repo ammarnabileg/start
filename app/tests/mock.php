@@ -1,7 +1,7 @@
 <?php
 // خدمة نشر وذكاء اصطناعي وهمية للاختبار (php -S). تتجاهل profileId عمدًا في قائمة الحسابات لتختبر أن الـ API يفصل الشركات بنفسه
 if (PHP_SAPI !== 'cli-server') exit;
-$f = getenv('MOCK_STATE'); $fh = fopen($f, 'c+'); flock($fh, LOCK_EX); $s = json_decode(stream_get_contents($fh), true) ?: ['profiles' => [], 'accounts' => [], 'posts' => [], 'n' => 0, 'sent' => 0];
+$f = getenv('MOCK_STATE'); if (is_file($f . '.down')) { http_response_code(503); exit('{}'); } $fh = fopen($f, 'c+'); flock($fh, LOCK_EX); $s = json_decode(stream_get_contents($fh), true) ?: ['profiles' => [], 'accounts' => [], 'posts' => [], 'n' => 0, 'sent' => 0];
 $m = $_SERVER['REQUEST_METHOD']; $u = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH); $b = json_decode(file_get_contents('php://input'), true) ?: []; $code = 200; $r = [];
 $id = function ($p) use (&$s) { return $p . (++$s['n']); };
 if ($u === '/v1/profiles' && $m === 'GET') $r = ['profiles' => array_values($s['profiles'])];
