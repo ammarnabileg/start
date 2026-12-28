@@ -40,6 +40,8 @@
   W.addEventListener('click', function (e) {
     var s = e.target.closest('[data-mc-s]'), c = e.target.closest('[data-mc-copy]'), l = e.target.closest('[data-mc-link]');
     if (s) ask(s.textContent.trim(), false); if (c) copy(c.dataset.mcCopy, T.lc);
+    var o = e.target.closest('[data-mc-on]');
+    if (o) { o.disabled = true; var sl = W.querySelector('.mcp-em'), er = W.querySelector('.mcp-er'); er.hidden = true; post({ action: 'on', em: sl ? sl.value : '' }).then(function (j) { if (j.ok) return location.reload(); o.disabled = false; er.textContent = j.error || T.err; er.hidden = false; if (j.need === 1) W.querySelector('.mcp-set details').open = true; if (j.need === 2) W.querySelector('.mcp-er+[data-mc-link]').hidden = false; }); }
     if (l) { l.disabled = true; post({ action: 'link' }).then(function (j) { if (j.url) location.href = j.url; else { l.disabled = false; say(j.error || T.err, 'error'); } }); }
   });
   if (OFF) OFF.onclick = function () { sure(T.off, T.offb, true).then(function (y) { if (y) post({ action: 'unlink' }).then(function (j) { if (j.ok) location.reload(); else say(j.error || T.err, 'error'); }); }); };

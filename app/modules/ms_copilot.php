@@ -5,40 +5,36 @@ function mc_scope(): string { return 'offline_access openid email User.Read ' . 
 function mc_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((string)setting('uc_cop_' . $uid, '')), true); return is_array($m) && !empty($m['refresh']) ? $m : null; }
 function mc_put(int $uid, array $m): void { save_setting('uc_cop_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
 function mc_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['uc_cop_' . $uid]); }
-function mc_auth_url(int $uid): string
-{
-    $st = bin2hex(random_bytes(16)); $_SESSION['ms_cop'] = ['st' => $st, 'uid' => $uid, 'ws' => (int)ws('id')]; $c = uc_ms_cfg(); $m = mc_get($uid) ?: uc_mail_get($uid);
-    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => mc_scope(), 'state' => $st, 'prompt' => 'select_account'] + (($m['type'] ?? 'ms') === 'ms' && !empty($m['email']) ? ['login_hint' => $m['email']] : []));
-}
+/** حسابات Microsoft التي ربطها العضو لبريده. الصندوق المشترك المفتوح بحساب آخر لا يُحسب */
+function mc_boxes(int $uid): array { return array_values(array_filter(uc_mail_all($uid), function ($m) { return ($m['type'] ?? '') === 'ms' && empty($m['via']) && !empty($m['refresh']); })); }
 /** رابط يفتحه مسؤول Microsoft 365 مرة واحدة ليوافق على الصلاحيات للشركة كلها. لا يحمل أي سر */
 function mc_admin_url(): string
 {
     $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, array_merge(['User.Read'], MC_PERMS))), 'redirect_uri' => uc_ms_redirect(), 'state' => 'copilot']);
 }
-/** الرجوع من Microsoft. يعيد رسالة الخطأ، أو نصًّا فارغًا عند النجاح */
-function mc_callback(int $uid, array $g): string
+/** تفعيل Copilot بربط البريد نفسه: يُطلب رمز بصلاحيات Copilot دون تسجيل دخول جديد، ولا يتغير ربط البريد. $code: 1 = تنقص موافقة المسؤول، 2 = يلزم ربط البريد من جديد */
+function mc_on(int $uid, string $em = ''): void
 {
-    $s = (array)($_SESSION['ms_cop'] ?? []); unset($_SESSION['ms_cop']);
-    if ((int)($s['uid'] ?? 0) !== $uid) return t('انتهت صلاحية طلب الربط. حاول مجددًا.');
-    if (!empty($g['error'])) return preg_match('/AADSTS(90094|90095|65001|50105)|admin/i', is_string($g['error_description'] ?? null) ? $g['error_description'] : '') ? t('شركتك تشترط موافقة مسؤول Microsoft 365. أرسل له رابط الموافقة من هذه الصفحة، ثم أعد المحاولة.') : t('لم يكتمل الربط: أُلغي الطلب أو رفضته Microsoft.');
-    if (!is_string($g['code'] ?? null) || $g['code'] === '') return t('انتهت صلاحية طلب الربط. حاول مجددًا.');
-    try {
-        $tok = uc_ms_token(['grant_type' => 'authorization_code', 'code' => $g['code'], 'scope' => mc_scope()], (int)$s['ws']); $have = preg_split('/\s+/', mb_strtolower((string)($tok['scope'] ?? '')));
-        foreach (MC_PERMS as $p) if (!in_array(mb_strtolower($p), array_map(function ($x) { return (string)preg_replace('#^https://graph\.microsoft\.com/#', '', $x); }, $have), true)) return t('لم تمنح Microsoft كل الصلاحيات التي يحتاج إليها Copilot. اطلب من المسؤول الموافقة ثم أعد المحاولة.');
-        if (empty($tok['refresh_token'])) return t('لم يكتمل الربط: أُلغي الطلب أو رفضته Microsoft.');
-        $me = uc_ms_graph('GET', '/me', $tok['access_token']);
-        mc_put($uid, ['ws' => (int)$s['ws'], 'email' => mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? '')), 'access' => $tok['access_token'], 'refresh' => $tok['refresh_token'], 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]);
-    } catch (Throwable $e) { return $e->getMessage(); }
-    log_activity('account.copilot_on', 'Microsoft Copilot'); return '';
+    $b = null; foreach (mc_boxes($uid) as $x) if ($em === '' || strcasecmp((string)$x['email'], $em) === 0) { $b = $x; break; } if (!$b) throw new RuntimeException(t('اربط حساب Microsoft أولًا.'), 2);
+    try { $tok = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => mc_scope()], (int)($b['ws'] ?? 0)); }
+    catch (Throwable $e) {
+        if (preg_match('/AADSTS(65001|65004|90094|90095|50105)|consent/i', $e->getMessage())) throw new RuntimeException(t('لم يوافق مسؤول Microsoft 365 على صلاحيات Copilot بعد.'), 1);
+        if (preg_match('/invalid_grant|AADSTS(50|70)/', $e->getMessage())) throw new RuntimeException(t('انتهى ربط حساب Microsoft. اربطه من جديد.'), 2);
+        throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.'));
+    }
+    $have = array_map(function ($x) { return (string)preg_replace('#^https://graph\.microsoft\.com/#', '', $x); }, preg_split('/\s+/', mb_strtolower((string)($tok['scope'] ?? ''))));
+    foreach (MC_PERMS as $p) if (!in_array(mb_strtolower($p), $have, true)) throw new RuntimeException(t('لم يوافق مسؤول Microsoft 365 على صلاحيات Copilot بعد.'), 1);
+    mc_put($uid, ['ws' => (int)($b['ws'] ?? 0), 'email' => (string)$b['email'], 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? $b['refresh']), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]);
+    log_activity('account.copilot_on', 'Microsoft Copilot');
 }
 function mc_access(int $uid): string
 {
-    $m = mc_get($uid); if (!$m) throw new RuntimeException(t('اربط حسابك بـ Copilot أولًا.'));
+    $m = mc_get($uid); if (!$m) throw new RuntimeException(t('فعّل Copilot أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
     try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']], (int)$m['ws']); }
-    catch (Throwable $e) { throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى الربط مع Microsoft. ألغِ الربط ثم اربط حسابك من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
-    unset($GLOBALS['__settings']); if (!mc_get($uid)) throw new RuntimeException(t('اربط حسابك بـ Copilot أولًا.')); // أُلغي الربط أثناء التجديد
+    catch (Throwable $e) { throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى ربط Copilot. أوقفه من هذه الصفحة ثم فعّله من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
+    unset($GLOBALS['__settings']); if (!mc_get($uid)) throw new RuntimeException(t('فعّل Copilot أولًا.')); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; mc_put($uid, $m); return $m['access'];
 }
 function mc_api(string $path, string $tok, array $body): array
@@ -48,7 +44,7 @@ function mc_api(string $path, string $tok, array $body): array
     $raw = (string)curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $eno = curl_errno($ch); curl_close($ch); $j = json_decode($raw, true) ?: [];
     if ($st >= 200 && $st < 300) return $j;
     $code = (string)($j['error']['code'] ?? ''); error_log('ms_copilot ' . $st . ' ' . mb_substr($code, 0, 60) . ' curl ' . $eno); // الرمز فقط، بلا نص السؤال أو الرد
-    if ($st === 401) throw new RuntimeException(t('انتهى الربط مع Microsoft. ألغِ الربط ثم اربط حسابك من جديد.'));
+    if ($st === 401) throw new RuntimeException(t('انتهى ربط Copilot. أوقفه من هذه الصفحة ثم فعّله من جديد.'));
     if (in_array($st, [402, 403], true)) throw new RuntimeException(t('رفضت Microsoft السؤال. تأكد أن رخصة Microsoft 365 Copilot مخصصة لحسابك أنت، وأن المسؤول وافق على الصلاحيات.'));
     if ($st === 404 && $path !== '') throw new RuntimeException(t('انتهت هذه المحادثة لدى Microsoft. ابدأ محادثة جديدة.'));
     if ($st === 429) throw new RuntimeException(t('وصلت إلى حد الأسئلة لدى Microsoft. انتظر قليلًا ثم حاول مرة أخرى.'));
