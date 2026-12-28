@@ -19,6 +19,7 @@ function act_label(string $a): array
         'account.others_out' => ['إخراج بقية الأجهزة من حسابك', 'Signed out your other devices', 'lock'],
         'mail.note_del' => ['حذف ملاحظة زميل على رسالة بريد', 'Deleted a colleague\'s email note', 'trash'], 'crm.quote_link' => ['إنشاء رابط عرض سعر', 'Created a quote link', 'link'], 'crm.quote_update' => ['تحديث عرض سعر', 'Updated a quote', 'file'], 'crm.quote_off' => ['إيقاف رابط عرض سعر', 'Turned off a quote link', 'link'],
         'account.teams_on' => ['ربط Teams بحسابك', 'Connected Teams to your account', 'plug'], 'account.teams_off' => ['إلغاء ربط Teams', 'Disconnected Teams', 'plug'],
+        'mail.tpl_save' => ['حفظ قالب بريد', 'Saved an email template', 'mail'], 'mail.tpl_del' => ['حذف قالب بريد', 'Deleted an email template', 'trash'],
         'mail.voice' => ['تشغيل ملخص البريد الصباحي أو إيقافه', 'Turned the morning email summary on or off', 'mail'],
         'mail.send' => ['إرسال رسالة بريد', 'Sent an email', 'mail'], 'mail.share' => ['إتاحة بريد لكل أعضاء الشركة', 'Shared an email with the whole company', 'mail'], 'mail.unshare' => ['إلغاء إتاحة بريد للشركة', 'Stopped sharing an email with the company', 'mail'],
         'account.mail_main' => ['غيّرت بريدك الرئيسي', 'Changed your primary email', 'mail'], 'my_wa.join' => ['دمجت محادثتين في واتساب', 'Merged two WhatsApp chats', 'chat'], 'my_wa.split' => ['فصلت محادثة في واتساب', 'Separated a WhatsApp chat', 'chat'], 'account.wa_main' => ['غيّرت رقم واتساب الرئيسي', 'Changed your primary WhatsApp number', 'chat'],
