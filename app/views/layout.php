@@ -319,7 +319,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
     <p class="mt-12 text-xs text-ink-400"><?= e(t('الإصدار')) ?> <?= e(APP_VERSION) ?></p>
   </div>
 </main>
-<dialog id="modal" class="w-[min(960px,95vw)] h-[min(760px,90vh)] p-0 rounded-2xl border border-ink-200 bg-ink-50 shadow-2xl backdrop:bg-black/50">
+<dialog id="modal" aria-labelledby="modalTitle" class="w-[min(960px,95vw)] h-[min(760px,90vh)] p-0 rounded-2xl border border-ink-200 bg-ink-50 shadow-2xl backdrop:bg-black/50">
   <div class="flex items-center justify-between px-5 h-14 border-b border-ink-200 bg-white">
     <b id="modalTitle" class="text-ink-900"></b>
     <button type="button" data-modal-close class="p-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>">✕</button>

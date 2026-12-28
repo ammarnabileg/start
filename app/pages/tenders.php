@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($_POST['co'] ?? $_POST['country'] ?? '')));
         $one = ''; if ($co === '' && ($s0 = preg_replace('/[^a-z_]/', '', (string)($_POST['src'] ?? ''))) !== '' && isset(tnd_sources()[$s0])) { $co = strtoupper((string)tnd_sources()[$s0]['country']); if ($co === '') $one = $s0; } // مصدر يغطي عدة دول يُطلب باسمه
         $srcs = array_filter(tnd_sources_on(), function ($s, $sk) use ($co, $one) { return $one !== '' ? $sk === $one : ($co !== '' && strtoupper((string)$s['country']) === $co); }, ARRAY_FILTER_USE_BOTH);
-        $feeds = $co !== '' && function_exists('tndf_list') ? array_filter(tndf_list(), fn($f) => strtoupper((string)$f['co']) === $co || in_array($co, (array)($f['cos'] ?? []), true)) : [];
+        $feeds = $co !== '' && function_exists('tndf_list') ? array_filter(tndf_list(), fn($f) => empty($f['paused']) && (strtoupper((string)$f['co']) === $co || in_array($co, (array)($f['cos'] ?? []), true))) : [];
         if (!$srcs && !$feeds) $J(['ok' => false, 'error' => t('المصدر غير متاح.')], 400);
         @set_time_limit(180);
         $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0]; $pulled = 0; $errs = [];
@@ -536,7 +536,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             if (!empty($src['multi'])) { $multi[$key] = $src; continue; }
             $c = strtoupper((string)$src['country']); $byCo[$c][] = $shortName[$key] ?? $src['name'];
           }
-          if (function_exists('tndf_list')) foreach (tndf_list() as $f) foreach (array_merge([(string)$f['co']], (array)($f['cos'] ?? [])) as $c) { $c = strtoupper($c); if (strlen($c) === 2) $byCo[$c][] = (string)$f['name']; }
+          if (function_exists('tndf_list')) foreach (tndf_list() as $f) if (empty($f['paused'])) foreach (array_merge([(string)$f['co']], (array)($f['cos'] ?? [])) as $c) { $c = strtoupper($c); if (strlen($c) === 2) $byCo[$c][] = (string)$f['name']; }
           foreach ($byCo as $code => $names): ?>
         <button type="button" class="tnd-src js-tnd-src" data-co="<?= e($code) ?>">
           <?= tnd_flag_svg($code) ?>

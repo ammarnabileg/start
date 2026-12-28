@@ -9,6 +9,7 @@
   var bar = document.getElementById('cpt-bar');
   // كل الأدوات بتفتح في نافذة واحدة شكلها موحد
   var dlg = document.createElement('dialog'); dlg.id = 'cpt-dlg'; dlg.className = 'mk-dlg !w-[min(880px,96vw)]'; dlg.innerHTML = '<div id="cpt-pane" class="p-5"></div>'; document.body.appendChild(dlg);
+  new MutationObserver(function () { var h = dlg.querySelector('h2,h3,b'); if (h && dlg.open) dlg.setAttribute('aria-label', h.textContent.trim()); }).observe(dlg, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
   var old = document.getElementById('cpt-pane'); if (old && old !== dlg.firstChild) old.remove();
   var pane = dlg.firstChild, kind = '';
   dlg.addEventListener('click', function (e) { if ((e.target === dlg && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(dlg.getBoundingClientRect()))) dlg.close(); });

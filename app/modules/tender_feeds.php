@@ -35,7 +35,7 @@ function tndf_curl(string $url, bool $plain = false)
     curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_ENCODING => '',
         CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
             'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language: ar,en;q=0.9,fr;q=0.8']]);
-    if ($plain) curl_setopt($c, CURLOPT_HTTPHEADER, ['User-Agent: Mozilla/5.0 (compatible; tender-monitor)', 'Accept-Language: en,ar;q=0.8']); // البوابات الرسمية: تعريف صريح لا يتنكر كمتصفح
+    if ($plain) curl_setopt($c, CURLOPT_HTTPHEADER, ['User-Agent: Mozilla/5.0 (compatible; tender-monitor)', 'Accept-Language: en,ar;q=0.8']); // المصادر الجدولية: تعريف صريح لا يتنكر كمتصفح
     return $c;
 }
 
@@ -128,13 +128,13 @@ function tndf_parse(array $f, string $body, string $base): array
         foreach ($m[1] as $tr) {
             if (!preg_match_all('#<td\b[^>]*>(.*?)</td>#isu', $tr, $td)) continue;
             $cell = array_map(fn($x) => tndf_txt((string)preg_replace('#<(script|style)\b.*?</\1>#isu', ' ', $x)), $td[1]);
-            $title = trim((string)($cell[(int)$c['title']] ?? '')); if (!empty($f['strip'])) $title = trim((string)preg_replace('#' . $f['strip'] . '#u', '', $title)); if (mb_strlen($title) < 6) continue;
+            $title = trim((string)($cell[(int)$c['title']] ?? '')); if (!empty($f['strip'])) $title = trim((string)preg_replace('#' . $f['strip'] . '#u', '', $title)); $ag = ''; if (!empty($f['cut']) && ($cp = mb_stripos($title, (string)$f['cut'])) !== false) { $ag = trim(mb_substr($title, $cp + mb_strlen((string)$f['cut']))); $title = trim(mb_substr($title, 0, $cp)); } if (mb_strlen($title) < 6) continue;
             $dl = tndf_tdate((string)($cell[(int)($c['dl'] ?? -1)] ?? ''), true); $pb = tndf_tdate((string)($cell[(int)($c['pub'] ?? -1)] ?? ''), false); if ($dl === null && $pb === null) continue; // صف عناوين أو صف بلا تواريخ
             $ref = isset($c['ref']) ? trim((string)preg_replace('/\s*View RFx details\s*/i', '', (string)($cell[(int)$c['ref']] ?? ''))) : '';
             $href = empty($f['nolink']) && preg_match('#<a\b[^>]*?href\s*=\s*["\']([^"\'\#][^"\']*)["\']#isu', $tr, $h) && stripos($h[1], 'javascript:') !== 0 ? tndf_abs(html_entity_decode($h[1]), $base) : '';
             $items[] = ['title' => mb_substr($title, 0, 480), 'ref' => mb_substr($ref, 0, 40), 'url' => $href !== '' ? $href : $base . ($ref !== '' ? '#' . rawurlencode($ref) : ''),
                 'deadline' => $dl, 'pub' => $pb,
-                'agency' => isset($c['agency']) ? preg_replace('/\s*-\s*\([\d\/]+\)\s*$/', '', (string)($cell[(int)$c['agency']] ?? '')) : ''];
+                'agency' => isset($c['agency']) ? preg_replace('/\s*-\s*\([\d\/]+\)\s*$/', '', (string)($cell[(int)$c['agency']] ?? '')) : mb_substr($ag, 0, 250)];
             if (count($items) >= 500) break;
         }
         return $items;
@@ -213,6 +213,7 @@ function tndf_parse(array $f, string $body, string $base): array
 /** سحب مصدر واحد (أو أكتر) وتخزين النتيجة. بيرجّع [key => status] */
 function tndf_run(array $feeds): array
 {
+    $feeds = array_filter($feeds, fn($f) => empty($f['paused'])); // موقع يرفض السحب الآلي: لا نطلبه، وتبقى منافساته السابقة باسمه
     $st = [];
     // دفعات بالتوازي، بس مش أكتر من طلبين لنفس الموقع في الدفعة (عشان HTTP 429)
     $chunks = []; foreach ($feeds as $k => $f) { $h = (string)parse_url((string)$f['url'], PHP_URL_HOST); $placed = false;
@@ -252,6 +253,7 @@ function tndf_tick(int $every = 21600, int $max = 40): string
     if (defined('DEMO_MODE') && DEMO_MODE) return '';
     $due = [];
     foreach (tndf_list() as $k => $f) {
+        if (!empty($f['paused'])) continue;
         $s = json_decode((string)setting('tndf_' . $k, ''), true);
         $ts = is_array($s) ? strtotime(($s['at'] ?? '') . ' UTC') : 0;
         if (!$ts || time() - $ts >= $every) $due[$k] = $f;

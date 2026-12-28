@@ -79,7 +79,7 @@ function lead_popup(): string
     @media (max-width:700px){#pr-dlg .pd-sec .pd-info{grid-template-columns:1fr}}
     @media (max-width:700px){#pr-dlg .pd-body.pd-split{grid-template-columns:1fr}#pr-dlg .pd-split>#pd-tabs{flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:1px solid rgb(var(--ink-100));padding:.4rem}#pr-dlg .pd-split>#pd-tabs>button{width:auto;white-space:nowrap}}
     </style>
-    <dialog id="pr-dlg" class="mk-dlg pd-dlg !w-[min(980px,96vw)] !p-0">
+    <dialog id="pr-dlg" aria-label="<?= e(t('ملف العميل')) ?>" class="mk-dlg pd-dlg !w-[min(980px,96vw)] !p-0">
       <div id="pd-queue" class="pd-qbar hidden"></div>
       <div class="pd-hero">
         <div class="flex items-start gap-4">

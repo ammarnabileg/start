@@ -214,77 +214,154 @@
   "co": "AE",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-uae-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_qa",
   "co": "QA",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-qatar-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_bh",
   "co": "BH",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-bahrain-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_om",
   "co": "OM",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-oman-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_jo",
   "co": "JO",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-jordan-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_lb",
   "co": "LB",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-lebanon-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_sy",
   "co": "SY",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-syria-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_ye",
   "co": "YE",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-yemen-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_ly",
   "co": "LY",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-libya-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_dz",
   "co": "DZ",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-algeria-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_ma",
   "co": "MA",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-morocco-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "wb_eg",
@@ -502,7 +579,8 @@
   "name": "TenderUAE",
   "url": "https://www.tenderuae.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "tc_om",
@@ -510,7 +588,8 @@
   "name": "TenderOman",
   "url": "https://www.tenderoman.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "tc_iq",
@@ -518,7 +597,8 @@
   "name": "TenderIraq",
   "url": "https://www.tenderiraq.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "tc_qa",
@@ -526,7 +606,8 @@
   "name": "TenderQatar",
   "url": "https://www.tenderqatar.com/",
   "match": "/tender/[0-9]",
-  "all": 1
+  "all": 1,
+  "paused": 1
  },
  {
   "key": "undp",
@@ -559,63 +640,126 @@
   "co": "KW",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-kuwait-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_sa",
   "co": "SA",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-saudi-arabia-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_eg",
   "co": "EG",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-egypt-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_tn",
   "co": "TN",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-tunisia-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_mr",
   "co": "MR",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-mauritania-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_sd",
   "co": "SD",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-sudan-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_so",
   "co": "SO",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-somalia-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_dj",
   "co": "DJ",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-djibouti-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "ti_km",
   "co": "KM",
   "name": "TendersInfo",
   "url": "https://www.tendersinfo.com/global-comoros-tenders.php",
-  "match": "tenders_details/"
+  "type": "table",
+  "cols": {
+   "ref": 0,
+   "pub": 2,
+   "title": 3,
+   "dl": 4
+  },
+  "cut": "Tender Authority:"
  },
  {
   "key": "cs_kw",
