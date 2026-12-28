@@ -143,7 +143,7 @@ function nav_items(): array
             // التقويم مش صفحة لوحده: هو طريقة عرض جوه «المنشورات». والموافقات وسجل النشر بيتفتحوا نافذة منبثقة من جوه الصفحة
             'also' => ['post_edit', 'queue', 'bulk', 'calendar', 'approvals', 'post_log']],
         // الإعلانات: بندين رئيسيين من غير قائمة منسدلة. منشئ الحملات والحملة السريعة جوه «الحملات الإعلانية»
-        ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_create', 'leads']],
+        ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_report', 'ad_create', 'leads']],
         ['key' => 'ad_audiences', 'label' => t('الجماهير'), 'section' => $s3, 'module' => 'ads'],
         ['key' => 'inbox', 'module' => 'inbox', 'label' => t('الرسائل'), 'section' => $s4],
         ['key' => 'comments', 'module' => 'inbox', 'label' => t('التعليقات'), 'section' => $s4],
@@ -206,7 +206,7 @@ function module_pages(): array
         'automations' => ['automations', 'workflows'],
         'whatsapp' => ['broadcasts', 'wa_templates', 'contacts', 'sequences', 'wa_profile'],
         'analytics' => ['analytics', 'inbox_analytics', 'reports', 'report_print', 'goals'],
-        'ads' => ['ads', 'ad_builder', 'ad_create', 'ad_audiences', 'leads', 'ad_campaign'],
+        'ads' => ['ads', 'ad_builder', 'ad_create', 'ad_audiences', 'leads', 'ad_campaign', 'ad_report'],
         'gmb' => ['gmb_reviews', 'gmb_location', 'gmb_media'],
         'phone' => ['phone_numbers', 'sms', 'calls', 'phone_kyc', 'sms_mine'],
         'tenders' => ['tenders', 'tender_awards', 'market_index'],

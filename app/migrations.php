@@ -1494,6 +1494,9 @@ return [
     '097_ad_camp_items' => [
         "CREATE TABLE IF NOT EXISTS ad_camp_items (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, cid VARCHAR(80) NOT NULL, kind VARCHAR(8) NOT NULL, day DATE NULL, user_id INT UNSIGNED NULL, body VARCHAR(1000) NOT NULL DEFAULT '', done_at DATETIME NULL, created_by INT UNSIGNED NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX camp (workspace_id, cid), INDEX mine (workspace_id, user_id, done_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    '098_ad_report_links' => [
+        "CREATE TABLE IF NOT EXISTS ad_report_links (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, token_hash CHAR(64) NOT NULL, title VARCHAR(120) NOT NULL, ids TEXT NOT NULL, rng VARCHAR(40) NOT NULL, spend TINYINT(1) NOT NULL DEFAULT 0, snap MEDIUMTEXT NULL, snap_at DATETIME NULL, tried_at DATETIME NULL, blocked TINYINT(1) NOT NULL DEFAULT 0, expires_at DATETIME NOT NULL, revoked_at DATETIME NULL, views INT UNSIGNED NOT NULL DEFAULT 0, last_view_at DATETIME NULL, created_by INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY tok (token_hash), KEY ws (workspace_id, revoked_at, expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

@@ -1,0 +1,23 @@
+<?php
+/** صفحة عامة: تقرير حملات للعميل من رابط. تعرض اللقطة المحفوظة فقط، ولا تطلب شيئًا من منصات الإعلان */
+$tok = in_str($_GET, 't', 80);
+header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
+if (throttle_count('arl', client_ip(), 15) >= 30) { header('Retry-After: 900'); media_msg_page(429, t('محاولات كثيرة. حاول بعد 15 دقيقة.')); }
+$l = adr_link($tok); if (!$l) { throttle_hit('arl', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
+$wst = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $wst->execute([(int)$l['workspace_id']]); $w = $wst->fetch();
+$gone = function () { media_msg_page(410, t('هذا الرابط لم يعد متاحًا. اطلب رابطًا جديدًا ممن أرسله.')); };
+if (!$w || ws_closed((int)$l['workspace_id']) || ($w['status'] ?? 'active') !== 'active' || $l['blocked'] || !($s = json_decode((string)$l['snap'], true))) $gone();
+if (!ai_as_workspace((int)$w['id'], function () use ($l, $w) { return module_enabled('ads') && adr_creator_ok((int)$l['created_by']) && connections('zernio', (int)$w['id']); })) $gone();
+$html = adr_html($s, (string)$l['title'], (string)$w['name']); // خارج سياق الشركة: لغة الزائر لا لغتها
+if (empty($_SESSION['arl_seen'][$l['id']])) { $_SESSION['arl_seen'][$l['id']] = 1; db()->prepare('UPDATE ad_report_links SET views = views + 1 WHERE id = ?')->execute([$l['id']]); }
+db()->prepare('UPDATE ad_report_links SET last_view_at = NOW() WHERE id = ?')->execute([$l['id']]);
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+?><!doctype html>
+<?= html_open() ?>
+<head><meta name="robots" content="noindex,nofollow">
+<?php page_head($l['title'] . ' · ' . $w['name']); ?>
+</head>
+<body class="font-sans bg-ink-50 min-h-screen">
+  <main class="max-w-5xl mx-auto px-4 py-6"><div class="flex items-center justify-end gap-2 mb-4"><?= pref_switch() ?><button type="button" class="btn-ghost" onclick="window.print()"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button></div><h1 class="sr-only"><?= e($l['title']) ?></h1><?= $html ?></main>
+</body></html>
+<?php exit;

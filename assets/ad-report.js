@@ -1,0 +1,15 @@
+/* رابط العميل: إنشاء ونسخ وإلغاء */
+(function () {
+  var X = window.ADL, d = document.getElementById('adl'), op = document.getElementById('adl-open'); if (!X || !d || !op) return; var T = X.T, f = document.getElementById('adl-f'), u = document.getElementById('adl-u'), L = document.getElementById('adl-l');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function F(s, v) { return s.replace('%s', function () { return v; }); }
+  function toast(m, k) { if (window.fxToast) fxToast(m, k); }
+  function draw() { L.innerHTML = X.l.length ? X.l.map(function (x) { return '<li class="flex items-center gap-2 py-2 border-b border-ink-100"><span class="flex-1 min-w-0"><b class="block truncate" dir="auto">' + esc(x.t) + '</b><small class="text-ink-600">' + esc([F(T.until, x.exp), F(T.views, x.v), x.s ? T.spend : '', x.u].filter(Boolean).join(' · ')) + '</small>' + (x.b ? '<small class="block text-red-700">' + esc(T.blk) + '</small>' : '') + '</span><button type="button" class="btn-ghost" data-off="' + x.id + '">' + esc(T.off) + '</button></li>'; }).join('') : '<li class="text-ink-600">' + esc(T.none) + '</li>'; }
+  function send(o, cb) { var b = new FormData(); b.append('_csrf', X.csrf); b.append('ajax', '1'); Object.keys(o).forEach(function (k) { b.append(k, o[k]); });
+    fetch(X.url, { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.links) { X.l = j.links; draw(); } toast(j.msg, j.ok ? 'success' : 'error'); cb(j); }).catch(function () { toast(T.err, 'error'); cb({}); }); }
+  op.addEventListener('click', function () { draw(); d.showModal(); }); d.querySelector('[data-x]').addEventListener('click', function () { d.close(); });
+  f.addEventListener('submit', function (e) { e.preventDefault(); var b = f.querySelector('button'); b.disabled = true; send({ action: 'link', title: f.title.value || f.elements.title.value, days: f.elements.days.value, spend: f.elements.spend.checked ? '1' : '' }, function (j) { b.disabled = false; if (j.url) { u.hidden = false; u.querySelector('input').value = j.url; u.querySelector('input').select(); } }); });
+  document.getElementById('adl-c').addEventListener('click', function () { var i = u.querySelector('input'); i.select(); if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(function () { toast(T.copied, 'success'); }, function () { if (document.execCommand('copy')) toast(T.copied, 'success'); }); else if (document.execCommand('copy')) toast(T.copied, 'success'); });
+  L.addEventListener('click', function (e) { var b = e.target.closest('[data-off]'); if (!b) return; var x = X.l.filter(function (y) { return String(y.id) === b.dataset.off; })[0]; if (!x) return;
+    Promise.resolve(window.fxAsk(F(T.q, x.t))).then(function (ok) { if (!ok) return; b.disabled = true; send({ action: 'revoke', id: x.id }, function (j) { b.disabled = false; if (j.ok) u.hidden = true; }); }); });
+})();

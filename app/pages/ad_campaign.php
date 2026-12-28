@@ -187,6 +187,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           <?php if ($cWhen !== ''): ?><span class="inline-flex items-center gap-1.5 text-ink-600"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e($cWhen) ?></span><?php endif; ?>
           <?php if ($lUrl): ?><a class="link inline-flex items-center gap-1.5 min-h-[32px]" href="<?= e($lUrl) ?>"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('عملاء هذه الحملة')) ?></a><?php endif; ?>
           <?php if ($mUrl): ?><a class="link inline-flex items-center gap-1.5 min-h-[32px]" target="_blank" rel="noopener" href="<?= e($mUrl) ?>"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('فتح في مدير الإعلانات')) ?></a><?php endif; ?>
+          <a href="<?= e(url('ad_report', ['ids' => $cid . '|' . $platform, 'r' => $range])) ?>" class="link inline-flex items-center gap-1.5 min-h-[32px]"><?= ui_icon('file', 'w-4 h-4') ?><span><?= e(t('تقرير')) ?></span></a>
           <?php if (can('ads.spend') && ads_can_copy($platform)): ?><button type="button" id="acp-copy" class="link inline-flex items-center gap-1.5 min-h-[32px]"><?= ui_icon('copy', 'w-4 h-4') ?><span><?= e(t('نسخ الحملة')) ?></span></button><?php endif; ?>
           <button type="button" data-cp-toggle class="link inline-flex items-center gap-1.5 min-h-[32px] cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
         </div>
