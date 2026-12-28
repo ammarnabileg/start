@@ -103,8 +103,16 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
     $len = (int)round((strtotime($t) - strtotime($f)) / 86400) + 1;
     $pto = gmdate('Y-m-d', strtotime($f) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
+    if ($kind === 'last_month') $pfrom = substr($pto, 0, 8) . '01'; // الشهر بالشهر السابق كاملًا، ولو اختلف عدد الأيام
     $today = $now->format('Y-m-d');
     return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len, 'today' => $today, 'cmp' => an_compare_range($f, $t, $pfrom, $pto, $today)];
+}
+
+/** شهران بعدد أيام مختلف: يُذكر تحت سطر المقارنة. فارغ إن تساويا */
+function rp_len_note(array $per): string
+{
+    $p = (int)round((strtotime($per['pto']) - strtotime($per['pfrom'])) / 86400) + 1;
+    return $per['kind'] === 'last_month' && $p !== (int)$per['len'] ? t('عدد أيام الشهر %s، والسابق %s.', (int)$per['len'], $p) : '';
 }
 
 /* ---------- جمع بيانات التقرير ---------- */
@@ -311,6 +319,7 @@ function rp_render(array $R, bool $email = false): string
         . '<td style="padding-bottom:10px;text-align:' . $ar . ';font-size:12px;color:#424E48;vertical-align:bottom">'
         . '<div><bdi dir="ltr">' . e($dmy($per['from']) . ' - ' . $dmy($per['to'])) . '</bdi></div>'
         . '<div>' . e(t('مقارنة بـ')) . ' <bdi dir="ltr">' . e($cmp ? $dmy($cmp['pfrom']) . ' - ' . $dmy($cmp['pto']) : '-') . '</bdi>' . ($cmp && $cmp['partial'] ? ' (' . e(t('المقارَن: حتى أمس')) . ')' : '') . '</div>'
+        . (($ln = rp_len_note($per)) !== '' ? '<div style="font-size:11px">' . e($ln) . '</div>' : '')
         . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : '')
         . '</td></tr></table>';
 
@@ -531,6 +540,9 @@ function rp_result_text(string $raw): string
     return $test ? t('التجربة: أُرسل إلى %s وفشل %s', (int)$m[1], (int)$m[2]) : t('أُرسل إلى %s وفشل %s', (int)$m[1], (int)$m[2]);
 }
 
+/** ما يُرسل في التقرير الدوري: full (الافتراضي) أو exec */
+function rp_mail_view(int $wid): string { return setting('rp_view_' . $wid, '') === 'exec' ? 'exec' : 'full'; }
+
 /** يبعت التقرير لكل المستلمين. بيرجع [عدد اللي اتبعتلهم, عدد اللي فشل] */
 function rp_send_report(int $wid, array $recipients, string $kind, string $lang): array
 {
@@ -544,7 +556,7 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang)
         $subject = t('%s: تقرير الأداء %s', $R['ws'], date('d/m/Y', strtotime($per['from'])) . ' - ' . date('d/m/Y', strtotime($per['to'])));
         $html = '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>'
             . '<body style="margin:0;padding:16px;background:#F0F4F1"><div style="max-width:720px;margin:0 auto;background:#ffffff;border-radius:12px;padding:20px">'
-            . rp_render($R, true) . '</div></body></html>';
+            . (rp_mail_view($wid) === 'exec' ? rpx_exec($wid, $R, true) : rp_render($R, true)) . '</div></body></html>';
     } finally {
         if ($oldLang === null) unset($_COOKIE['lang']); else $_COOKIE['lang'] = $oldLang;
     }

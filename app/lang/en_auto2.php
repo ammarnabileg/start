@@ -8072,4 +8072,9 @@ return [
     "%s تقييمات منخفضة تنتظر ردكم" => "%s low reviews are waiting for your reply",
     "%s تقييمًا منخفضًا تنتظر ردكم" => "%s low reviews are waiting for your reply",
     "فتح المكالمات" => "Open calls",
+    "عدد أيام الشهر %s، والسابق %s." => "This month has %s days, the previous one %s.",
+    "التقرير الكامل" => "Full report",
+    "ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة." => "The management summary also shows recipients your goals, new leads and deals won.",
+    "لا رسائل كافية" => "Not enough messages",
+    "تعذّرت المقارنة لأن أرقام إحدى الفترتين لم تصل." => "No comparison: the numbers for one of the periods did not arrive.",
 ];

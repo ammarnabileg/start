@@ -55,15 +55,15 @@ function rpx_why_table(string $head, array $rows, callable $name): string
 {
     if (!$rows) return ''; $max = max(1, max(array_map(function ($r) { return abs($r['d']); }, $rows)));
     $td = 'padding:5px 6px;border-bottom:1px solid #F0F4F1;'; $al = is_rtl() ? 'right' : 'left';
-    $o = '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="font-size:11px;color:#5C6862"><th scope="col" style="' . $td . 'text-align:' . $al . '">' . e($head) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة الحالية')) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة السابقة')) . '</th><th scope="col" style="' . $td . 'width:34%;text-align:' . $al . '">' . e(t('الفرق')) . '</th></tr>';
-    foreach (array_slice($rows, 0, 5) as $r) $o .= '<tr><td style="' . $td . 'font-weight:600">' . e($name($r['k'])) . '</td><td style="' . $td . 'text-align:center">' . rpx_dir(an_num($r['cur'])) . '</td><td style="' . $td . 'text-align:center">' . rpx_dir(an_num($r['prev'])) . '</td><td style="' . $td . '"><span style="display:inline-block;min-width:52px">' . rpx_dir(rpx_signed($r['d'])) . '</span><span style="display:inline-block;vertical-align:middle;height:8px;border-radius:4px;width:' . (int)round(abs($r['d']) / $max * 55) . '%;background:' . ($r['d'] < 0 ? '#dc2626' : '#078A4C') . '"></span></td></tr>';
+    $o = '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="font-size:11px;color:#5C6862"><th scope="col" style="' . $td . 'text-align:' . $al . '">' . e($head) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة الحالية')) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة السابقة')) . '</th><th scope="col" colspan="2" style="' . $td . 'text-align:' . $al . '">' . e(t('الفرق')) . '</th></tr>';
+    foreach (array_slice($rows, 0, 5) as $r) $o .= '<tr><td style="' . $td . 'font-weight:600">' . e($name($r['k'])) . '</td><td style="' . $td . 'text-align:center">' . rpx_dir(an_num($r['cur'])) . '</td><td style="' . $td . 'text-align:center">' . rpx_dir(an_num($r['prev'])) . '</td><td style="' . $td . 'white-space:nowrap">' . rpx_dir(rpx_signed($r['d'])) . '</td><td style="' . $td . 'width:22%"><div style="height:8px;border-radius:4px;width:' . (int)round(abs($r['d']) / $max * 100) . '%;background:' . ($r['d'] < 0 ? '#dc2626' : '#078A4C') . '"></div></td></tr>';
     return $o . '</table>';
 }
 
 /** عملاء جدد وصفقات رابحة في أي مدى بتوقيت الشركة */
-function rpx_crm(int $wid, string $from, string $to): ?array
+function rpx_crm(int $wid, string $from, string $to, bool $email = false): ?array
 {
-    if (!module_enabled('crm') || !can('crm.view')) return null;
+    if (!module_enabled('crm') || (!$email && !can('crm.view'))) return null; // البريد الدوري يعمل بلا عضو، ومحتواه يختاره مالك الشركة
     $db = new DateTimeZone(date_default_timezone_get()); $z = new DateTimeZone(rp_tz($wid));
     $f = (new DateTime($from, $z))->setTimezone($db)->format('Y-m-d H:i:s'); $t = (new DateTime($to, $z))->modify('+1 day')->setTimezone($db)->format('Y-m-d H:i:s');
     try { $q = db()->prepare("SELECT COALESCE(SUM(created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'), 0) n, COALESCE(SUM(stage = 'won' AND won_at >= ? AND won_at < ?), 0) w FROM crm_leads WHERE workspace_id = ?"); $q->execute([$f, $t, $f, $t, $wid]); $r = $q->fetch(); return ['n' => (int)$r['n'], 'w' => (int)$r['w']]; }
@@ -81,15 +81,15 @@ function rpx_h2(string $k, string $s): string { return '<h2 data-sec="' . $k . '
 function rpx_cells(array $cells, int $per): string
 {
     $o = '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="border-collapse:separate;table-layout:fixed"><tr>';
-    foreach ($cells as $i => $c) $o .= ($i && $i % $per === 0 ? '</tr><tr>' : '') . '<td style="border:1px solid #DDE5E0;border-radius:10px;padding:9px 11px;vertical-align:top"><div style="font-size:11px;color:#5C6862">' . e($c[0]) . '</div><div style="font-size:clamp(14px,4vw,19px);font-weight:800;overflow-wrap:anywhere">' . rpx_dir($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
+    foreach ($cells as $i => $c) $o .= ($i && $i % $per === 0 ? '</tr><tr>' : '') . '<td style="border:1px solid #DDE5E0;border-radius:10px;padding:9px 11px;vertical-align:top"><div style="font-size:11px;color:#5C6862">' . e($c[0]) . '</div><div style="font-size:18px;font-size:clamp(14px,4vw,19px);font-weight:800;overflow-wrap:anywhere">' . rpx_dir($c[1]) . '</div><div style="font-size:11px">' . $c[2] . '</div></td>';
     return $o . '</tr></table>';
 }
 
 /** تقرير الإدارة: صفحة A4 واحدة */
-function rpx_exec(int $wid, array $R): string
+function rpx_exec(int $wid, array $R, bool $email = false): string
 {
     $per = $R['per']; $cur = $R['cur']; $prev = $R['prev']; $cmp = $per['cmp']; $d = function ($x) { return date('d/m/Y', strtotime($x)); };
-    $h = rpx_head($R['ws'], $per['kind'] === 'last_month' ? t('ملخص الإدارة الشهري') : t('ملخص الإدارة'), rpx_dir($d($per['from']) . ' - ' . $d($per['to'])), ($cmp ? '<div>' . e(t('مقارنة بـ')) . ' ' . rpx_dir($d($cmp['pfrom']) . ' - ' . $d($cmp['pto'])) . '</div>' : '') . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : ''));
+    $h = rpx_head($R['ws'], $per['kind'] === 'last_month' ? t('ملخص الإدارة الشهري') : t('ملخص الإدارة'), rpx_dir($d($per['from']) . ' - ' . $d($per['to'])), ($cmp ? '<div>' . e(t('مقارنة بـ')) . ' ' . rpx_dir($d($cmp['pfrom']) . ' - ' . $d($cmp['pto'])) . '</div>' : '') . (($ln = rp_len_note($per)) !== '' ? '<div style="font-size:11px">' . e($ln) . '</div>' : '') . (!empty($R['accName']) ? '<div>' . e(t('الحساب: %s', $R['accName'])) . '</div>' : ''));
     if (!empty($cur['errors']['all'])) return rpx_wrap($h . '<p>' . e((string)$cur['errors']['all']) . '</p>');
     $er = $cur['errors']; $na = t('مش متاح'); $ct = $cur['totals'];
     if ($er) $h .= '<p style="font-size:12px;color:#991b1b;margin:0 0 8px">' . e(t('بعض الأرقام لم تصل من المنصات، وتظهر أدناه «غير متاح».')) . '</p>';
@@ -98,15 +98,16 @@ function rpx_exec(int $wid, array $R): string
     $k = [];
     foreach (['impressions' => t('مرات الظهور'), 'reach' => t('الوصول'), 'engagement' => t('التفاعل'), 'postCount' => t('منشورات اتنشرت')] as $m => $l) $k[] = [$l, $dl ? $na : an_num($ct[$m]), $dl ? '' : rp_pct_badge((float)$cc[$m], (float)$pt[$m], false, $okD)];
     $k[] = [t('متابعين جداد'), !empty($er['followers']) ? $na : rpx_signed((float)$cur['fol']['gain']), !empty($er['followers']) ? '' : rp_pct_badge((float)$cur['fol']['gain'], (float)$prev['fol']['gain'], false, $cmp && !$cmp['partial'] && empty($prev['errors']['followers']))];
-    if ($R['acc'] === '') $k[] = [t('وقت الرد المعتاد'), !empty($er['response']) ? $na : an_duration($cur['resp']['median']), $cur['resp']['median'] !== null && $prev['resp']['median'] !== null ? rp_pct_badge((float)$cur['resp']['median'], (float)$prev['resp']['median'], true) : ''];
+    if ($R['acc'] === '') $k[] = [t('وقت الرد المعتاد'), !empty($er['response']) ? $na : an_duration($cur['resp']['median']), $cur['resp']['median'] !== null && $prev['resp']['median'] !== null ? rp_pct_badge((float)$cur['resp']['median'], (float)$prev['resp']['median'], true) : ($cur['resp']['median'] === null && empty($er['response']) ? '<span style="color:#5C6862">' . e(t('لا رسائل كافية')) . '</span>' : '')];
     $h .= rpx_cells($k, 3);
 
     $w = rpx_why($wid, $R); $wt = $w ? rpx_why_text($w) : '';
     if ($wt !== '') {
         $h .= rpx_h2('why', t('ما الذي تغيّر ومن أين')) . '<p style="margin:0 0 6px">' . e($wt) . '</p>';
-        $h .= '<div style="display:flex;flex-wrap:wrap;gap:4px 16px"><div style="flex:1 1 290px;min-width:0">' . rpx_why_table(t('المنصة'), $w['pf'], 'platform_label') . '</div><div style="flex:1 1 290px;min-width:0">' . rpx_why_table(t('نوع المحتوى'), $w['ty'], 'strval') . '</div></div>';
+        $t1 = rpx_why_table(t('المنصة'), $w['pf'], 'platform_label'); $t2 = rpx_why_table(t('نوع المحتوى'), $w['ty'], 'strval');
+        $h .= $email ? $t1 . $t2 : '<div style="display:flex;flex-wrap:wrap;gap:4px 16px"><div style="flex:1 1 290px;min-width:0">' . $t1 . '</div><div style="flex:1 1 290px;min-width:0">' . $t2 . '</div></div>';
         $h .= '<div style="font-size:10px;color:#5C6862">' . e(t('الأرقام مرات ظهور.')) . ($w['cut'] ? ' ' . e(t('أنواع المحتوى محسوبة من أحدث 100 منشور في كل فترة.')) : '') . '</div>';
-    }
+    } elseif (!$w && $cmp) $h .= rpx_h2('why', t('ما الذي تغيّر ومن أين')) . '<p style="margin:0 0 6px;color:#5C6862">' . e(t('تعذّرت المقارنة لأن أرقام إحدى الفترتين لم تصل.')) . '</p>';
 
     $mon = $R['acc'] === '' && in_array($per['kind'], ['last_month', 'this_month'], true) ? substr($per['from'], 0, 7) : '';
     if ($mon !== '' && ($gs = array_intersect_key(rp_goals($wid, $mon), $gm = rp_goal_metrics()))) {
@@ -119,8 +120,8 @@ function rpx_exec(int $wid, array $R): string
         $h .= '</table>';
     }
 
-    $s = $R['acc'] === '' ? rpx_crm($wid, $per['from'], $per['to']) : null; $c2 = [];
-    if ($s) { $sp = $cmp && !$cmp['partial'] ? rpx_crm($wid, $cmp['pfrom'], $cmp['pto']) : null; $c2[] = [t('عملاء جدد'), an_num($s['n']), $sp ? rp_pct_badge($s['n'], $sp['n']) : '']; $c2[] = [t('صفقات رابحة'), an_num($s['w']), $sp ? rp_pct_badge($s['w'], $sp['w']) : '']; }
+    $s = $R['acc'] === '' ? rpx_crm($wid, $per['from'], $per['to'], $email) : null; $c2 = [];
+    if ($s) { $sp = $cmp && !$cmp['partial'] ? rpx_crm($wid, $cmp['pfrom'], $cmp['pto'], $email) : null; $c2[] = [t('عملاء جدد'), an_num($s['n']), $sp ? rp_pct_badge($s['n'], $sp['n']) : '']; $c2[] = [t('صفقات رابحة'), an_num($s['w']), $sp ? rp_pct_badge($s['w'], $sp['w']) : '']; }
     if (!empty($R['ads']['tot'])) foreach (array_slice($R['ads']['tot'], 0, 2, true) as $cu => $tt) { $pp = !empty($R['ads']['known']) ? ($R['ads']['prev'][$cu] ?? null) : null; $c2[] = [t('الصرف') . ' · ' . t('الإعلانات'), ads_money($tt['spend'], $cu ?: null), $pp && $pp['spend'] ? rp_pct_badge($tt['spend'], $pp['spend']) : '']; }
     if ($c2) $h .= rpx_h2('sales', t('المبيعات والإعلانات')) . rpx_cells($c2, 4);
 

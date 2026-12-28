@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect(url('reports'));
         }
         rp_save_schedule($wid, implode(', ', $emails), $freq, $lang);
+        save_setting('rp_view_' . $wid, ($_POST['view'] ?? '') === 'exec' ? 'exec' : 'full');
         log_activity('reports.schedule', $freq . ' ' . implode(',', $emails));
         flash('success', $freq === 'off' ? t('حُفظت الإعدادات. الإرسال الدوري متوقف.') : t('حُفظت إعدادات التقرير الدوري.'));
     } elseif ($action === 'send_test') {
@@ -161,6 +162,9 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
                     <option value="ar" <?= $sched['lang'] === 'ar' ? 'selected' : '' ?>>العربية</option>
                   </select></label>
               </div>
+              <label class="block"><span class="label"><?= e(t('المحتوى')) ?></span>
+                <select name="view" class="input"><option value="full"><?= e(t('التقرير الكامل')) ?></option><option value="exec" <?= rp_mail_view($wid) === 'exec' ? 'selected' : '' ?>><?= e(t('ملخص الإدارة')) ?></option></select>
+                <span class="text-xs text-ink-500"><?= e(t('ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة.')) ?></span></label>
               <?php
               $nx = rp_next_send($sched, $tz); $dueNow = (bool)rp_due($sched, $tz);
               ?>
