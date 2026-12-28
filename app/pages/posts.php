@@ -119,7 +119,9 @@ function ps_cal_scheduled(Zernio $z, int $from, int $to, ?array $fixture = null)
         // نكمّل لحد ما الصفحة تفضى أو كل اللي فيها بعد نهاية الفترة
         if (!$list) break;
         $minT = PHP_INT_MAX; foreach ($list as $p) { $t = strtotime((string)($p['scheduledFor'] ?? '')); if ($t && $t < $minT) $minT = $t; }
-        if ($minT > $to || (count($list) < 100 && !(method_exists($z, 'isMulti') && $z->isMulti()))) break; // اتصال واحد: صفحة ناقصة = آخر صفحة
+        // اتصال واحد: عدد الصفحات من الرد، وإن غاب فالصفحة الناقصة هي الأخيرة
+        $np = (int)($r['pagination']['pages'] ?? 0); $one = !(method_exists($z, 'isMulti') && $z->isMulti());
+        if ($minT > $to || ($one && ($np ? $pg >= $np : count($list) < 100))) break;
     }
     return $out;
 }

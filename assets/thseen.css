@@ -3409,3 +3409,4 @@ dialog .dlg-title{font-size:1.125rem!important;font-weight:700!important;line-he
 .rfq-steps li:not(.on):not(.ok){color:rgb(var(--ink-600))}dialog .text-ink-400,[popover] .text-ink-400,dialog ::placeholder{color:rgb(var(--ink-500))}
 .acp-pop{max-width:calc(100vw - 24px)}.acp-pop>form{max-width:100%;box-sizing:border-box}.vd-stars button:not(.on){color:rgb(var(--ink-400))}
 .dlg-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;grid-column:1/-1;width:100%}.dlg-foot>button{width:auto!important;margin:0!important}@media (max-width:480px){.dlg-foot>button{flex:1 1 auto}}
+#pr-dlg #pd-sub.hidden,.vd-p.vd-p2[hidden]{display:none!important}/* الإخفاء أقوى من قواعد العرض أعلاه */

@@ -44,7 +44,7 @@ window.MKList = function (root, o) {
     if (shown) shown.textContent = body.dataset.wait; body.setAttribute('aria-busy', 'true');
     if (!restP) restP = fetch(restUrl, { credentials: 'same-origin' }).then(function (r) { if (!r.ok || !r.headers.get('X-Rows')) throw 0; return r.text(); }).then(function (h) {
       var t = document.createElement('template'), have = {}; t.innerHTML = h; rows.forEach(function (r) { have[r.dataset.id] = 1; });
-      [].slice.call(t.content.querySelectorAll('[data-mk-row]')).forEach(function (r) { if (!have[r.dataset.id]) { r.style.display = 'none'; body.appendChild(r); rows.push(r); } }); restUrl = ''; body.removeAttribute('aria-busy'); return true; })
+      [].slice.call(t.content.querySelectorAll('[data-mk-row]')).forEach(function (r) { if (!have[r.dataset.id]) { r.style.setProperty('display', 'none', 'important'); body.appendChild(r); rows.push(r); } }); restUrl = ''; body.removeAttribute('aria-busy'); return true; })
       .catch(function () { restP = null; body.removeAttribute('aria-busy'); return false; });
     return restP;
   }
@@ -57,7 +57,7 @@ window.MKList = function (root, o) {
     var v = (q && q.value || '').trim().toLowerCase(), n = 0, PS = o.pageSize || 0, keep = arguments[0] === 'keep';
     if (!keep) pg = 0;
     var from = pg * PS, to = from + PS, hit = [];
-    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); r.style.display = ok && (!PS || (n >= from && n < to)) ? '' : 'none'; if (ok) n++; });
+    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); if (ok && (!PS || (n >= from && n < to))) r.style.display = ''; else r.style.setProperty('display', 'none', 'important'); /* أقوى من أي قاعدة عرض في البطاقات */ if (ok) n++; });
     if (restUrl) n = restN;
     if (PS) pager(n);
     var cn = root.querySelector('[data-capnote]'); if (cn) { if (pgEl && cn.previousElementSibling !== pgEl) pgEl.after(cn); cn.hidden = !!PS && pg < Math.ceil(n / PS) - 1; } // تنبيه الحد آخر القائمة فقط

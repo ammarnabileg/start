@@ -6,7 +6,8 @@
 function page_wait_on(string $title, string $active, string $key): void
 {
     $k = 'warm_' . $key . '_' . (int)ws('id');
-    if (($_SERVER['HTTP_X_WARM'] ?? '') !== '' || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') !== 'navigate' || is_embed() || isset($_GET['refresh'])) return;
+    if (($_SERVER['HTTP_X_WARM'] ?? '') !== '') { session_write_close(); return; } // الجلب قد يطول: لا يحبس بقية صفحات المستخدم
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') !== 'navigate' || is_embed() || isset($_GET['refresh'])) return;
     if ((int)($_SESSION[$k] ?? 0) > time() - 60) { unset($_SESSION[$k]); return; } // جُلبت للتو: لا هيكل مرة ثانية
     Zernio::$onMiss = function () use ($title, $active) {
         while (ob_get_level()) ob_end_clean();
@@ -27,7 +28,7 @@ function page_wait_done(string $key, ?string $error): void
 {
     Zernio::$onMiss = null;
     if (($_SERVER['HTTP_X_WARM'] ?? '') === '') return;
-    if ($error === null) $_SESSION['warm_' . $key . '_' . (int)ws('id')] = time();
+    if ($error === null) { session_start(); $_SESSION['warm_' . $key . '_' . (int)ws('id')] = time(); session_write_close(); }
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     exit(json_encode($error === null ? ['ok' => true] : ['ok' => false, 'error' => $error], JSON_UNESCAPED_UNICODE));
 }
