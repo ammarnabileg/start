@@ -114,7 +114,7 @@ function user_delete(int $uid): ?string
         $sole = array_column(user_sole_owner_of($uid), 'name');
         if ($sole) { $pdo->rollBack(); return t('لا يمكن حذف الحساب لأنه المالك الوحيد في: %s. عيّن مالكًا آخر من صفحة الشركات أولًا.', implode('، ', $sole)); }
         $pdo->prepare('DELETE FROM mcp_tokens WHERE user_id = ?')->execute([$uid]); // رموز المساعد الخارجي باسمه
-        $ucn = ['uc_mail_' . $uid, 'uc_mails_' . $uid, 'uc_mail0_' . $uid, 'uc_wa_main_' . $uid]; foreach (uc_wa_slots($uid) as $s1) { $ucn[] = 'uc_wa_num_' . $s1; $ucn[] = 'uc_wa_lid_' . $s1; } $pdo->prepare('DELETE FROM settings WHERE name IN (' . implode(',', array_fill(0, count($ucn), '?')) . ')')->execute($ucn); // بيانات دخول بريده الشخصي
+        $ucn = ['uc_cop_' . $uid, 'uc_mail_' . $uid, 'uc_mails_' . $uid, 'uc_mail0_' . $uid, 'uc_wa_main_' . $uid]; foreach (uc_wa_slots($uid) as $s1) { $ucn[] = 'uc_wa_num_' . $s1; $ucn[] = 'uc_wa_lid_' . $s1; } $pdo->prepare('DELETE FROM settings WHERE name IN (' . implode(',', array_fill(0, count($ucn), '?')) . ')')->execute($ucn); // بيانات دخول بريده الشخصي
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
         $pdo->commit();
         return null;
