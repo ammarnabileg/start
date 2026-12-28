@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // الجلسة طول الطلب، فلو سبناه مقفول بيجمّد باقي تبويبات وطلبات نفس المستخدم (اللي بتعمل poll
     // باستمرار) لحد ما العملية تخلص. بنقفل كتابة الجلسة بدري (الصلاحيات اتقرت فوق) فالموقع مايهنجش.
     session_write_close();
-    @set_time_limit(180);
+    @set_time_limit(180); $GLOBALS['ai_deadline'] = microtime(true) + 270; // خادم الويب يقطع الطلب بعد 300 ثانية، فننتهي قبله ويصل ما اكتمل
     $cutN = 0;
     $str = function ($v, $max = 4000) use (&$cutN) { $v = trim((string)$v); if (mb_strlen($v) > $max) $cutN++; return mb_substr($v, 0, $max); };
     $kbErr = function (Throwable $e, string $what) { error_log('knowledge ' . $what . ': ' . $e->getMessage()); $m = trim((string)preg_replace('~https?://\S+|\b(sk|key|pk)[-_][\w-]{8,}|\{.*\}~su', '', $e->getMessage())); return $m !== '' && mb_strlen($m) <= 180 && !preg_match('/cURL|SQLSTATE|Stack trace|line \d+/i', $m) ? $m : t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى بعد قليل.'); };
@@ -356,7 +356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = function () use (&$userTxt, $update, $cur, $wid, $mkFiles) { if ($userTxt !== null) return $userTxt; $files = $mkFiles(); return $userTxt = ($update ? "CURRENT CONTENT OF THIS SECTION (JSON):\n" . json_encode($cur, JSON_UNESCAPED_UNICODE) . "\n\n" : '') . "SOURCES\n\n## EXISTING KNOWLEDGE BASE\n" . (kb_compile($wid) ?: '-') . "\n\n## DOCUMENTS" . ($files ?: "\n-") . "\n\n## ACCOUNT DATA (posts, messages, metrics)\n" . assistant_context(true); };
         try {
             // طلب واحد للموديل بنفس محاولات الإصلاح (نموذج فاضي، أو JSON مقطوع)
-            $cost = 0.0;
+            $cost = 0.0; $part = false;
             $ask = function (string $sysX) use ($user, $type, $schema, $sec, &$cost) {
                 $msgs = [['role' => 'system', 'content' => $sysX], ['role' => 'user', 'content' => mb_substr($user(), 0, 75000)]];
                 $r = ai_chat($msgs, 6000, 'analyze'); $cost += (float)($r['cost'] ?? 0);
@@ -441,13 +441,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (count($names) > 6) {
                     $all = []; $r = null;
                     foreach (array_chunk(array_slice($names, 0, 60), 6) as $chunk) {
-                        [$dd, $r] = $ask($sys . ' ONLY these offerings, exactly one row each, using these exact names in "offer": ' . json_encode($chunk, JSON_UNESCAPED_UNICODE) . '.');
+                        try { [$dd, $r3] = $ask($sys . ' ONLY these offerings, exactly one row each, using these exact names in "offer": ' . json_encode($chunk, JSON_UNESCAPED_UNICODE) . '.'); $r = $r3; } catch (AiException $e) { if (!$all) throw $e; $part = true; break; } // ما اكتمل لا يضيع
                         foreach ((array)($dd['rows'] ?? []) as $row) if (is_array($row) && trim((string)($row['offer'] ?? '')) !== '') $all[mb_strtolower(trim((string)$row['offer']))] = $row;
                     }
                     // اللي رجع فاضي أو مارجعش خالص: طلب تاني ليهم بس
                     $miss = array_values(array_filter($names, function ($n) use ($all, $empty) { $k = mb_strtolower($n); return !isset($all[$k]) || $empty($all[$k]); }));
-                    foreach (array_chunk(array_slice($miss, 0, 18), 6) as $chunk) {
-                        [$dd, $r2] = $ask($sys . ' ONLY these offerings, exactly one row each, using these exact names in "offer". Every field must be filled with specific content (mark expert suggestions): ' . json_encode($chunk, JSON_UNESCAPED_UNICODE) . '.');
+                    foreach ($part ? [] : array_chunk(array_slice($miss, 0, 18), 6) as $chunk) {
+                        try { [$dd, $r2] = $ask($sys . ' ONLY these offerings, exactly one row each, using these exact names in "offer". Every field must be filled with specific content (mark expert suggestions): ' . json_encode($chunk, JSON_UNESCAPED_UNICODE) . '.'); } catch (AiException $e) { $part = true; break; }
                         if ($r2) $r = $r2;
                         foreach ((array)($dd['rows'] ?? []) as $row) if (is_array($row) && trim((string)($row['offer'] ?? '')) !== '' && !$empty($row)) $all[mb_strtolower(trim((string)$row['offer']))] = $row;
                     }
@@ -458,7 +458,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$d, $r] = $ask($sys);
                 for ($i = 0; $i < 3 && is_array($d) && count((array)($d['rows'] ?? [])) >= 12; $i++) {
                     $have = array_map(function ($x) { return (string)($x['name'] ?? ''); }, (array)$d['rows']);
-                    [$more, $r2] = $ask($sys . ' CONTINUE: these items are already listed, do NOT repeat them; return ONLY the remaining products/services from the sources (empty rows array if none): ' . json_encode(array_slice($have, 0, 120), JSON_UNESCAPED_UNICODE));
+                    try { [$more, $r2] = $ask($sys . ' CONTINUE: these items are already listed, do NOT repeat them; return ONLY the remaining products/services from the sources (empty rows array if none): ' . json_encode(array_slice($have, 0, 120), JSON_UNESCAPED_UNICODE)); } catch (AiException $e) { $part = true; break; }
                     $seenN = array_flip(array_map('mb_strtolower', $have)); $added = 0;
                     foreach ((array)($more['rows'] ?? []) as $row) { $n = mb_strtolower(trim((string)($row['name'] ?? ''))); if ($n !== '' && !isset($seenN[$n])) { $d['rows'][] = $row; $seenN[$n] = 1; $added++; } }
                     if (!$added) break;
@@ -473,7 +473,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (is_array($d) && !kb_fill_has($d)) $json(['error' => t('الموديل رجّع الخانات فاضية. غالبًا الموديل ضعيف على المهمة دي: جرّب موديل أقوى لمهمة "التحليل والتلخيص" من صفحة الذكاء الاصطناعي، أو ارفع ملفات عن الشركة الأول.') . ' (' . ($r['model'] ?? '') . ')'], 502);
         if (!is_array($d)) $json(['error' => t('الموديل لم يرجع اقتراحًا مفهومًا. جرّب مرة أخرى أو موديلًا أقوى.') . ' (' . ($r['model'] ?? '') . (trim((string)($r['text'] ?? '')) === '' ? ' · ' . t('رد فارغ') : '') . ')'], 502);
         $log = $r['model'] . ($cost > 0 ? ' · $' . rtrim(rtrim(number_format($cost, 5), '0'), '.') : '');
-        $json(['ok' => true, 'data' => $d, 'meta' => $log, 'mode' => $update ? 'update' : 'fill']);
+        $json(['ok' => true, 'data' => $d, 'meta' => $log . ($part ? ' · ' . t('اكتمل جزء من القائمة فقط. احفظه، ثم أعد التعبئة لإكمال الباقي.') : ''), 'mode' => $update ? 'update' : 'fill']);
     }
 
     if ($action === 'kb_test') {
