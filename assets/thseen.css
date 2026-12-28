@@ -3550,3 +3550,7 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .mcp-s{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.7rem 0;font-size:.82rem}.mcp-s a{border:1px solid rgb(var(--ink-200));border-radius:99px;padding:.3rem .8rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcp-s a:hover{border-color:rgb(var(--brand-500))}
 .mcp-f{border-top:1px solid rgb(var(--ink-200));padding:.8rem 1rem}.mcp-f textarea{resize:none}.mcp-f>div{display:flex;justify-content:space-between;align-items:center;margin-top:.5rem;gap:.6rem}.mcp-f label{display:flex;gap:.45rem;align-items:center;font-size:.85rem;min-height:44px}
 @media(max-width:640px){.mcp-e>div{grid-template-columns:1fr}.mcp-q{max-width:92%}}
+.mf .mf-hot{color:rgb(var(--ink-900));font-weight:700}
+.mf time::first-letter{text-transform:uppercase}
+@media(max-width:640px){.mi-s4{display:grid;grid-template-columns:1fr 1fr;width:100%}}
+.mf .mi-p{white-space:normal;overflow:visible;overflow-wrap:anywhere}

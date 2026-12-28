@@ -14,7 +14,7 @@
     return h + '<button type="button" class="mi-row' + (m.u ? ' un' : '') + '" data-ck="' + m.ck + '" data-id="' + e(m.id) + '"><span class="mi-top"><b dir="auto">' + e(m.f.n) + '</b>' + (m.u ? '<i class="mi-dot"><span class="sr-only">' + e(T.unread) + '</span></i>' : '') + '<time>' + e(m.t) + '</time></span><span class="mi-s" dir="auto">' + e(m.s || T.nosub) + '</span><span class="mi-p" dir="auto">' + e(m.p) + '</span>' + (m.a ? '<span class="mi-a">' + e(T.att) + '</span>' : '') + (m.nc ? '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', m.nc)) + '</span>' : '') + '</button>';
   }
   function press(b) { W.querySelectorAll('[data-r],[data-f]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); }
-  // متابعات: عروض بلا رد وعملاء توقفوا، بمراجعة واحدة للقائمتين
+  // متابعات: مراجعة واحدة لكل القوائم
   var fv = '', fd = null;
   function follow() {
     var s = ++seq; N.textContent = ''; L.setAttribute('aria-busy', 'true');
@@ -23,15 +23,15 @@
     get({ ajax: 'follow' }).then(function (j) { fd = j; if (s === seq) paint(); }).catch(function (x) { if (s !== seq) return; L.setAttribute('aria-busy', 'false'); fail(L, x.message, follow); });
   }
   function paint() {
-    var q = fv === 'quote', l = fd[fv], n = q ? fd.nq : fd.nv; L.setAttribute('aria-busy', 'false'); N.textContent = T.fn.replace('%s', n);
-    L.innerHTML = (l.length ? '<p class="mf-h">' + e(q ? T.fq : T.fv) + (n > l.length ? ' ' + e(T.f100) : '') + '</p>' : '<div class="ds-state"><div class="ds-state-text">' + e(q ? T.fq0 : T.fv0) + '</div></div>') + l.map(function (x, i) {
-      return '<article class="mf" data-i="' + i + '"><div class="mi-top"><b dir="auto">' + e(x.n) + '</b>' + (x.more > 0 ? '<small>' + e(T.fm.replace('%s', x.more)) + '</small>' : '') + (x.lead ? '<a class="mi-a" href="' + e(x.lead.u) + '"><bdi>' + e(T.fc.replace('%s', function () { return x.lead.n; })) + '</bdi></a>' : '') + '<time>' + e(x.ago) + '</time></div><span class="mi-s" dir="auto">' + e(x.s) + '</span><span class="mi-p"><bdi dir="ltr">' + e(x.e) + '</bdi> · ' + e(x.x) + '</span><div class="mi-ln"><button type="button" class="btn-primary" data-w>' + e(T.fw) + '</button>' + (x.id ? '<button type="button" class="btn-ghost" data-o>' + e(T.fo) + '</button>' : '') + '<button type="button" class="btn-ghost" data-s>' + e(T.fs) + '</button></div></article>'; }).join('') + '<p class="mf-h mf-e">' + e(fd.foot) + '</p>';
+    var H = { quote: [T.fq, T.fq0], gone: [T.fv, T.fv0], miss: [T.fm1, T.fm0], due: [T.fd1, T.fd0] }[fv], l = fd[fv], n = fd.n[fv]; L.setAttribute('aria-busy', 'false'); N.textContent = T.fn.replace('%s', n);
+    L.innerHTML = (l.length ? '<p class="mf-h">' + e(H[0]) + (n > l.length ? ' ' + e(T.f100) : '') + '</p>' : '<div class="ds-state"><div class="ds-state-text">' + e(H[1]) + '</div></div>') + l.map(function (x, i) {
+      return '<article class="mf" data-i="' + i + '"><div class="mi-top"><b dir="auto">' + e(x.n) + '</b>' + (x.more > 0 ? '<small>' + e(T.fm.replace('%s', x.more)) + '</small>' : '') + (x.lead ? '<a class="mi-a" href="' + e(x.lead.u) + '"><bdi>' + e(T.fc.replace('%s', function () { return x.lead.n; })) + '</bdi></a>' : '') + '<time' + (x.hot ? ' class="mf-hot"' : '') + '>' + e(x.ago) + '</time></div><span class="mi-s" dir="auto">' + e(x.s) + '</span><span class="mi-p"><bdi dir="ltr">' + e(x.e) + '</bdi> · ' + e(x.x) + '</span><div class="mi-ln">' + (x.pre ? '<button type="button" class="btn-primary" data-w>' + e(fv === 'miss' ? T.fr : T.fw) + '</button>' : '') + (x.id ? '<button type="button" class="btn-ghost" data-o>' + e(T.fo) + '</button>' : '') + '<button type="button" class="btn-ghost" data-s>' + e(T.fs) + '</button></div></article>'; }).join('') + '<p class="mf-h mf-e">' + e(fd.foot) + '</p>';
   }
   L.addEventListener('click', function (ev) {
     var a = ev.target.closest('.mf'), b = ev.target.closest('button'); if (!a || !b) return; var x = fd[fv][+a.dataset.i], v = fv;
     if (b.matches('[data-w]')) return compose({ pre: x.pre }); if (b.matches('[data-o]')) return open(x.id);
     var on = b.matches('[data-s]'); b.disabled = true;
-    post({ action: 'skip', k: x.k, on: on ? 1 : 0 }).then(function (j) { b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || T.err, 'error'); return; } fd[v === 'quote' ? 'nq' : 'nv'] += on ? -1 : 1; if (fv === v) N.textContent = T.fn.replace('%s', fd[v === 'quote' ? 'nq' : 'nv']); if (!on) { a.classList.remove('off'); a.querySelector('.mf-u').remove(); a.querySelector('[data-s]').focus(); return; } a.classList.add('off'); a.insertAdjacentHTML('beforeend', '<div class="mi-ln mf-u" role="status"><span>' + e(T.fu) + '</span><button type="button" class="btn-ghost" data-z>' + e(T.fun) + '</button></div>'); a.querySelector('[data-z]').focus(); });
+    post({ action: 'skip', k: x.k, on: on ? 1 : 0 }).then(function (j) { b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || T.err, 'error'); return; } fd.n[v] += on ? -1 : 1; if (fv === v) N.textContent = T.fn.replace('%s', fd.n[v]); if (!on) { a.classList.remove('off'); a.querySelector('.mf-u').remove(); a.querySelector('[data-s]').focus(); return; } a.classList.add('off'); a.insertAdjacentHTML('beforeend', '<div class="mi-ln mf-u" role="status"><span>' + e(T.fu) + '</span><button type="button" class="btn-ghost" data-z>' + e(T.fun) + '</button></div>'); a.querySelector('[data-z]').focus(); });
   });
   W.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { fv = b.dataset.f; press(b); follow(); }; });
   function load(skip) {
@@ -220,7 +220,7 @@
     busy = true; N.textContent = T.sending;
     fetch(W.dataset.u, { method: 'POST', body: d, headers: { Accept: 'application/json', 'X-CSRF-Token': T.csrf, 'X-WS-ID': T.ws } }).then(function (x) { return x.text(); }).then(function (t) { var j; try { j = JSON.parse(t); } catch (x) { throw 0; } return j; }).catch(function () { return { error: T.unsure }; }).then(function (j) {
       busy = false; N.textContent = ''; if (!j.ok) { if (j.maybe) nonce = rnd(); /* حُذّر المستخدم: ضغطه من جديد إرسال مقصود */ if (D.open) D.close(); if (!K.open) K.showModal(); return err(j.error || T.err); }
-      if (cur.pre && fd) ['quote', 'gone'].forEach(function (k) { var n = fd[k].length; fd[k] = fd[k].filter(function (x) { return x.pre !== cur.pre; }); if (fd[k].length < n) { fd[k === 'quote' ? 'nq' : 'nv']--; if (fv === k) paint(); } });
+      if (cur.pre && fd) ['quote', 'gone', 'miss', 'due'].forEach(function (k) { var n = fd[k].length; fd[k] = fd[k].filter(function (x) { return x.pre !== cur.pre; }); if (fd[k].length < n) { fd.n[k]--; if (fv === k) paint(); } });
       drop(); fs = []; say(at ? T.sch : T.sent);
     });
   }
