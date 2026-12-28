@@ -8582,4 +8582,5 @@ return [
     "هذا يبدو Secret ID. انسخ عمود Value الذي بجانبه." => "This looks like the Secret ID. Copy the Value column next to it.",
     "في صفحة Certificates & secrets: انسخ عمود Value، وليس Secret ID." => "On the Certificates & secrets page: copy the Value column, not Secret ID.",
     "من Certificates & secrets اضغط New client secret، ثم انسخ Value فورًا لأنه يظهر مرة واحدة" => "In Certificates & secrets click New client secret, then copy Value right away because it is shown only once",
+    "لم يكتمل تصحيح المنشور %s، فأبقيناه كما كُتب وأكملنا الخطة: %s" => "Post %s could not be corrected, so we kept it as written and continued the plan: %s",
 ];

@@ -400,10 +400,12 @@ function cpl_step(int $id): array
     register_shutdown_function(function () use (&$done, $id, $lk) { if ($done) return; $e = error_get_last();
         cpl_log($id, t('انتهت مهلة السيرفر أثناء الخطوة. سنعيد المحاولة.') . ($e ? ' (' . mb_substr((string)$e['message'], 0, 120) . ')' : ''), 'err');
         try { db()->prepare('UPDATE cp_plans SET error = ?, fails = fails + 1, status = IF(fails + 1 >= 3, "paused", status) WHERE id = ?')->execute([t('انتهت مهلة السيرفر أثناء هذه الخطوة. سنعيد المحاولة تلقائيًا.') . ($e ? ' (' . mb_substr((string)$e['message'], 0, 120) . ')' : ''), $id]); db()->query('SELECT RELEASE_LOCK(' . db()->quote($lk) . ')'); } catch (Throwable $x) {} });
-    $t0 = microtime(true); $keep = []; foreach (['ai_timeout', 'ai_deadline', 'ai_skip', '__kb_skip'] as $k) $keep[$k] = $GLOBALS[$k] ?? null;
+    $t0 = microtime(true); $keep = []; foreach (['ai_timeout', 'ai_deadline', 'ai_skip', '__kb_skip', 'ai_race', 'ai_race_gap', 'ai_race_ok'] as $k) $keep[$k] = $GLOBALS[$k] ?? null;
     try {
         // موعد نهائي للخطوة كلها مهما تعددت النماذج: الخادم يقطع طلب الصفحة بعد 5 دقائق
         @set_time_limit(420); $GLOBALS['ai_timeout'] = $sec; $GLOBALS['ai_deadline'] = $t0 + $sec; $GLOBALS['ai_skip'] = cpl_bad($id);
+        // OpenRouter: السريع الرخيص أولًا ضمن المستوى المختار، وإن تأخر 35 ثانية يبدأ بديله معه ويفوز أول رد (المجاني كان يستهلك مهلة الخطوة كلها)
+        $GLOBALS['ai_race'] = true; $GLOBALS['ai_race_gap'] = 35.0; $GLOBALS['ai_race_ok'] = null;
         $GLOBALS['__kb_skip'] = true; // الملخص المضغوط بيتبعت في البريف؛ ما نحقنش كل قاعدة المعرفة (توفير تكلفة)
         if ($p['stage'] === 'visual') cpl_do_visual($p);
         elseif ($p['stage'] === 'outline') cpl_do_outline($p);
@@ -551,7 +553,10 @@ function cpl_do_posts(array $p): void
     // اكتب ← فحص الجودة ← تصليح تلقائي للي فيه مشاكل (لحد محاولتين لكل منشور) ← المنشور اللي بعده
     // لو المستخدم قافل فحص الجودة، بنعدّي التصليح التلقائي خالص (بيوفّر استهلاك الكريدت)
     $one = (string)$p['stage'] === 'regen'; // إعادة كتابة منشور بعينه: مانصلّحش غيره ومانكتبش الأفكار الباقية
-    if (!$one && (cpl_opts($p)['qc'] ?? true)) foreach (cpl_items((int)$p['id']) as $it) if ($it['status'] === 'draft' && $it['qc'] && (int)$it['fix_tries'] < 2) { cpl_do_fix($p, $it); return; }
+    if (!$one && (cpl_opts($p)['qc'] ?? true)) foreach (cpl_items((int)$p['id']) as $it) if ($it['status'] === 'draft' && $it['qc'] && (int)$it['fix_tries'] < 2) {
+        // التصحيح تحسين اختياري: فشله لا يُحسب على الخطة ولا يوقف بقية المنشورات، إلا إن رُفض المفتاح أو نفد الرصيد
+        try { cpl_do_fix($p, $it); } catch (Throwable $e) { if (in_array((int)$e->getCode(), [401, 402, 403], true)) throw $e; cpl_log((int)$p['id'], t('لم يكتمل تصحيح المنشور %s، فأبقيناه كما كُتب وأكملنا الخطة: %s', $it['seq'], $e->getMessage()), 'warn'); }
+        return; }
     $st = db()->prepare('SELECT * FROM cp_items WHERE plan_id = ? AND ' . ($one ? '' : '(linkedin IS NULL AND status <> "skipped") OR (plan_id = ' . (int)$p['id'] . ' AND ') . 'status = "pending" AND fix_tries = ' . CPL_REWRITE . ($one ? '' : ')') . ' ORDER BY seq LIMIT ' . CPL_BATCH); $st->execute([(int)$p['id']]);
     $rows = $st->fetchAll();
     if (!$rows) { db()->prepare('UPDATE cp_plans SET status = "review", stage = "done" WHERE id = ?')->execute([(int)$p['id']]); cpl_log((int)$p['id'], $one ? t('انتهت إعادة الكتابة. راجع المنشور.') : t('اكتملت الخطة. جاهزة للمراجعة والموافقة.'), 'ok'); return; }
