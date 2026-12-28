@@ -7684,4 +7684,6 @@ return [
     "بلا كلمة مطابقة: %s" => "No matching keyword: %s",
     "عولجت من قبل: %s" => "Already handled: %s",
     "ردّ عليها الفريق: %s" => "Answered by the team: %s",
+    "انتهت المهلة، حدّث الأرقام" => "Timed out. Refresh the numbers",
+    "تعذّر الاتصال، حدّث الأرقام" => "Connection failed. Refresh the numbers",
 ];

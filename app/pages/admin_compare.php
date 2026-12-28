@@ -27,7 +27,7 @@ if (isset($_GET['one'])) {
             foreach ((array)$d as $row) { $m = (array)($row['metrics'] ?? []); $r['impressions'] += (float)($m['impressions'] ?? 0); $r['engagement'] += an_engagement($m); $r['posts'] += (int)($row['postCount'] ?? 0); } }
         [$cv, $e3] = an_try(function () use ($z, $pid) { return $z->conversations(array_filter(['limit' => 50, 'profileId' => $pid])); });
         if (!$e3) { $r['unread'] = (int)$r['unread']; $l = (array)($cv['data'] ?? []); foreach ($l as $x) $r['unread'] += (int)($x['unreadCount'] ?? 0); if (count($l) >= 50) $r['unread_min'] = true; } // أحدث 50 محادثة فقط: الرقم حد أدنى
-        if ($e1 || $e2 || $e3) $r['part'] = true;
+        if ($e1 || $e2 || $e3) { $r['part'] = true; $r['why'] = mb_substr((string)($e1 ?: ($e2 ?: $e3)), 0, 160); }
     }
     if (!$r['part']) mi_cache_put($key($wid), $r);
     $out($r);
@@ -58,14 +58,15 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
       <?php endforeach; ?></tbody></table></div>
     <script>
     (function () {
-      var tb = document.querySelector('#cm tbody'), st = document.getElementById('cm-st'), T = <?= json_encode(['none' => t('لا بيانات'), 'part' => t('بيانات ناقصة. حدّث الأرقام لاحقًا'), 'fail' => t('تعذّر جلب البيانات'), 'ok' => t('مكتملة'), 'load' => t('جارٍ التحميل…'), 'prog' => t('جُلبت بيانات %1 من %2 شركة'), 'min' => t('%s على الأقل')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var tb = document.querySelector('#cm tbody'), st = document.getElementById('cm-st'), T = <?= json_encode(['none' => t('لا بيانات'), 'part' => t('بيانات ناقصة. حدّث الأرقام لاحقًا'), 'fail' => t('تعذّر جلب البيانات'), 'ok' => t('مكتملة'), 'slow' => t('انتهت المهلة، حدّث الأرقام'), 'net' => t('تعذّر الاتصال، حدّث الأرقام'), 'load' => t('جارٍ التحميل…'), 'prog' => t('جُلبت بيانات %1 من %2 شركة'), 'min' => t('%s على الأقل')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var U = <?= json_encode(url('admin_compare'), JSON_HEX_TAG) ?>, F = ['accounts', 'posts', 'impressions', 'engagement', 'unread'], nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }), busy = 0;
       function one(tr, fresh) {
         var s = tr.querySelector('[data-st]'); s.textContent = T.load;
-        return fetch(U + '&one=' + tr.dataset.id + (fresh ? '&fresh=1' : ''), { headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+        var ac = window.AbortController ? new AbortController() : null, tm = ac && setTimeout(function () { ac.abort(); }, 75000);
+        return fetch(U + '&one=' + tr.dataset.id + (fresh ? '&fresh=1' : ''), { signal: ac ? ac.signal : undefined, headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' } }).then(function (r) { clearTimeout(tm); if (!r.ok) throw 0; return r.json(); }).then(function (d) {
           F.forEach(function (k) { var v = d[k], c = tr.querySelector('[data-c="' + k + '"]'); tr.dataset[k] = v == null ? '' : v; c.textContent = v == null ? T.none : (k === 'unread' && d.unread_min ? T.min.replace('%s', nf.format(v)) : nf.format(v)); });
-          s.textContent = d.part ? T.part : T.ok;
-        }).catch(function () { F.forEach(function (k) { tr.dataset[k] = ''; tr.querySelector('[data-c="' + k + '"]').textContent = T.none; }); s.textContent = T.fail; });
+          var none = F.every(function (k) { return d[k] == null; }); s.textContent = none ? T.fail + (d.why ? ': ' + d.why : '') : (d.part ? T.part + (d.why ? ' (' + d.why + ')' : '') : T.ok);
+        }).catch(function (e) { F.forEach(function (k) { tr.dataset[k] = ''; tr.querySelector('[data-c="' + k + '"]').textContent = T.none; }); s.textContent = T.fail + ': ' + (e && e.name === 'AbortError' ? T.slow : T.net); });
       }
       function all(fresh) {
         if (busy) return; var q = [].slice.call(tb.querySelectorAll('tr[data-on="1"]')), n = q.length, k = 0; if (!n) return; busy = 1; document.getElementById('cm-re').disabled = true;
