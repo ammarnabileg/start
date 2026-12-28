@@ -1,5 +1,7 @@
 <?php
 /* رابط معاينة منشور للعميل بلا حساب: لقطة محفوظة لا تنشر شيئًا. لا يُنشأ إلا بضغطة، وله مدة، ويُلغى في أي وقت. وذكر الزملاء في ملاحظات المنشور. */
+/** تاريخ ووقت بتوقيت الشركة، مع ص/م بالعربية */
+function ppv_at(?string $x): string { return $x ? strtr(fmt_date($x, 'd/m/Y h:i A'), ['AM' => t('ص'), 'PM' => t('م')]) : ''; }
 function ppv_table(): void
 {
     static $ok = false; if ($ok) return; $ok = true;
@@ -31,7 +33,7 @@ function ppv_list(string $id, array $snap): array
 {
     ppv_table(); $sig = ppv_sig($snap); $me = (int)(current_user()['id'] ?? 0); $boss = can('posts.manage');
     $st = db()->prepare('SELECT l.id, l.created_by, l.created_at, l.expires_at, l.views, l.snap, l.snap_at, u.name FROM post_links l LEFT JOIN users u ON u.id = l.created_by WHERE l.workspace_id = ? AND l.post_id = ? AND l.revoked_at IS NULL AND l.expires_at > ? ORDER BY l.id DESC'); $st->execute([(int)ws('id'), $id, date('Y-m-d H:i:s')]);
-    return array_map(fn($r) => ['id' => (int)$r['id'], 'by' => (string)$r['name'], 'at' => fmt_date($r['snap_at'], 'd/m/Y h:i A'), 'old' => ($o = json_decode((string)$r['snap'], true)) && ppv_sig($o) !== $sig ? 1 : 0, 'exp' => fmt_date($r['expires_at'], 'd/m/Y h:i A'), 'n' => (int)$r['views'], 'rv' => $boss || (int)$r['created_by'] === $me ? 1 : 0], $st->fetchAll(PDO::FETCH_ASSOC));
+    return array_map(fn($r) => ['id' => (int)$r['id'], 'by' => (string)$r['name'], 'at' => ppv_at($r['snap_at']), 'old' => ($o = json_decode((string)$r['snap'], true)) && ppv_sig($o) !== $sig ? 1 : 0, 'exp' => ppv_at($r['expires_at']), 'n' => (int)$r['views'], 'rv' => $boss || (int)$r['created_by'] === $me ? 1 : 0], $st->fetchAll(PDO::FETCH_ASSOC));
 }
 /** تحديث لقطة رابط قائم إلى ما عليه المنشور الآن */
 function ppv_refresh(string $pid, int $id, array $snap): bool
@@ -95,5 +97,5 @@ function pver_add(string $id, array $old, array $new): void
 function pver_list(string $id): array
 {
     pver_table(); $st = db()->prepare('SELECT v.id, v.body, v.created_at, u.name FROM post_versions v LEFT JOIN users u ON u.id = v.user_id WHERE v.workspace_id = ? AND v.post_id = ? ORDER BY v.id DESC'); $st->execute([(int)ws('id'), $id]);
-    return array_map(function ($r) { $b = (array)json_decode((string)$r['body'], true); return ['x' => (string)($b['x'] ?? ''), 'c' => array_map(fn($p) => [platform_label((string)$p[0]), (string)$p[1]], (array)($b['c'] ?? [])), 'by' => (string)($r['name'] ?? ''), 'at' => fmt_date($r['created_at'], 'd/m/Y h:i A')]; }, $st->fetchAll(PDO::FETCH_ASSOC));
+    return array_map(function ($r) { $b = (array)json_decode((string)$r['body'], true); return ['x' => (string)($b['x'] ?? ''), 'c' => array_map(fn($p) => [platform_label((string)$p[0]), (string)$p[1]], (array)($b['c'] ?? [])), 'by' => (string)($r['name'] ?? ''), 'at' => ppv_at($r['created_at'])]; }, $st->fetchAll(PDO::FETCH_ASSOC));
 }

@@ -320,8 +320,8 @@
     if (x.dataset.deltags !== undefined) { if (!(window.fxRe ? fxRe : confirm)(T.delQ)) return; X.tags.splice(+x.dataset.deltags, 1); return saveTags(T.deleted); }
     if (x.dataset.x === 'sigsave' || x.dataset.x === 'sigadd') { var sg = document.getElementById('cpt-sig').value.trim(), add = x.dataset.x === 'sigadd'; if (add && !sg) return document.getElementById('cpt-sig').focus();
       if (add && ta.value.indexOf(sg) >= 0) return toast(T.sigIn, 'error');
-      var fin = function () { if (add) { hide(); setText(ta.value.replace(/\s+$/, '') + (ta.value.trim() ? '\n\n' : '') + sg); } else toast(T.saved); }; if (sg === (X.sig || '')) return fin();
-      x.disabled = true; return void post({ action: 'cpt_save', kind: 'sig', data: sg }).then(function (r) { x.disabled = false; if (!r.ok) return toast(r.error, 'error'); X.sig = r.sig; fin(); }).catch(function () { x.disabled = false; toast(T.err || '✕', 'error'); }); }
+      if (add) { hide(); return setText(ta.value.replace(/\s+$/, '') + (ta.value.trim() ? '\n\n' : '') + sg); }
+      x.disabled = true; return void post({ action: 'cpt_save', kind: 'sig', data: sg }).then(function (r) { x.disabled = false; if (!r.ok) return toast(r.error, 'error'); X.sig = r.sig; toast(T.saved); }).catch(function () { x.disabled = false; toast(T.err || '✕', 'error'); }); }
     if (x.dataset.x === 'savetags') {
       var nm = document.getElementById('cpt-tn').value.trim(), tv = (document.getElementById('cpt-tv').value.match(/#[^\s#]+/g) || []).join(' ');
       if (!nm || !tv) return toast(T.tagNeed);

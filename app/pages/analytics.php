@@ -946,8 +946,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     $n = count($list); $imp = array_sum(array_column($list, 'impressions')); $rts = array_filter(array_column($list, 'rate'), function ($v) { return $v !== null; });
                     $ts[] = [$tg, $n, $imp / $n, $rts ? array_sum($rts) / count($rts) : 0];
                 }
-                usort($ts, function ($a, $b) { return $b[3] <=> $a[3]; });
-                $mxr = max(array_column($ts, 3)) ?: 1;
+                usort($ts, function ($a, $b) { return [$b[1] >= 5, $b[3]] <=> [$a[1] >= 5, $a[3]]; }); // أقل من 5 منشورات: لا يُقارن
+                $mxr = max(array_merge([0], array_map(fn($r) => $r[1] >= 5 ? $r[3] : 0, $ts))) ?: 1;
                 ?>
                 <div class="overflow-x-auto"><table class="w-full text-sm">
                   <thead><tr class="text-ink-500 text-xs border-b border-ink-200">
@@ -956,8 +956,8 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   </tr></thead><tbody>
                   <?php foreach ($ts as $r): ?>
                     <tr class="border-b border-ink-100"><td class="py-2 pe-2 font-medium text-ink-800">#<?= e($r[0]) ?></td><td class="py-2 px-2 tabular-nums"><?= (int)$r[1] ?></td>
-                      <td class="py-2 px-2 tabular-nums"><?= e(an_num($r[2])) ?></td>
-                      <td class="py-2 px-2"><div class="flex items-center gap-2"><div class="flex-1"><?= an_hbar($r[3], $mxr, 'bg-brand-500') ?></div><span class="text-xs tabular-nums w-14 text-end" dir="ltr"><?= e(number_format($r[3], 2)) ?>%</span></div></td></tr>
+                      <?php if ($r[1] < 5): ?><td colspan="2" class="py-2 px-2 text-xs text-ink-500"><?= e(t('تظهر المقارنة من 5 منشورات')) ?></td></tr><?php else: ?><td class="py-2 px-2 tabular-nums"><?= e(an_num($r[2])) ?></td>
+                      <td class="py-2 px-2"><div class="flex items-center gap-2"><div class="flex-1"><?= an_hbar($r[3], $mxr, 'bg-brand-500') ?></div><span class="text-xs tabular-nums w-14 text-end" dir="ltr"><?= e(number_format($r[3], 2)) ?>%</span></div></td></tr><?php endif; ?>
                   <?php endforeach; ?>
                 </tbody></table></div>
               <?php endif; ?>

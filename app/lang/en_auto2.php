@@ -8419,4 +8419,8 @@ return [
     "يستخدم الأساسي" => "Uses the main text",
     "ارجع إلى النص الأساسي" => "Back to the main text",
     "اضبطه للمنصة" => "Fit to platform",
+    "سطر ثابت تضيفه بضغطة إلى آخر أي منشور، مثل رقم التواصل والموقع. «حفظ» يغيّره لكل الفريق، و«أضفه» يضيف ما في الخانة إلى هذا المنشور فقط." => "A fixed line for the end of any post, such as a phone number and website. “Save” changes it for the whole team; “Add” only adds what is in the box to this post.",
+    "قبل تعديل %s" => "Before %s's edit",
+    "غيّر توقيع الشركة" => "Changed the company signature",
+    "تظهر المقارنة من 5 منشورات" => "Comparison starts at 5 posts",
 ];
