@@ -256,6 +256,11 @@ html{scroll-behavior:smooth}
 .h-stat{border-radius:16px;padding:12px;background:rgba(255,255,255,.7);border:1px solid #DDE5E0}.dark .h-stat{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
 .h-stat b{display:block;font-size:1.6rem;font-weight:800;color:var(--hfg);line-height:1.1}.h-stat span{font-size:12px;color:var(--hmute)}
 .h-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:2rem;align-items:center}@media(min-width:1024px){.h-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:1rem}}
+.hub3{position:relative;height:clamp(340px,38vw,470px)}.hub3[hidden]{display:none}.hub3 canvas{position:absolute;inset:0;width:100%;height:100%}.diag.is3d>svg{display:none}
+.h3-i,.h3-c{position:absolute;top:0;left:0}.h3-c{color:#fff;font-size:1.05rem;line-height:1.2;max-width:6rem;text-align:center;pointer-events:none;text-shadow:0 1px 6px rgba(0,50,25,.55)}
+.h3-i{display:grid;justify-items:center;gap:.3rem;color:#076B3C;text-align:center}.h3-i i{display:grid;place-items:center;width:2.4rem;height:2.4rem}.h3-i i svg{width:1.6rem;height:1.6rem}.h3-i span{font-size:.75rem;font-weight:700;color:#1B2A23;background:rgba(255,255,255,.9);border-radius:99px;padding:.1rem .6rem;white-space:nowrap}.h3-i.on span{background:#078A4C;color:#fff}.h3-i:focus-visible{outline:2px solid #078A4C;outline-offset:4px;border-radius:12px}
+@media(max-width:640px){.h3-i span{white-space:normal;max-width:6.2rem;font-size:.75rem;line-height:1.25;border-radius:10px}.h3-c{font-size:.85rem;max-width:4.5rem}.h3-i i{width:1.8rem;height:1.8rem}.h3-i i svg{width:1.2rem;height:1.2rem}}.dark .h3-i{color:#B9F5D6}.dark .h3-i.on{color:#06210A}.dark .h3-i span{background:rgba(6,34,20,.9);color:#E3F6EC}.dark .h3-i.on span{background:#0A7D45;color:#fff}
+[data-h3]{border-radius:12px;transition:background .25s}[data-h3].on{background:rgb(var(--brand-50))}
 .amap-box{height:clamp(360px,40vw,520px)}.amap-box canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
 @media(max-width:1023px){.amap-box{height:420px}}
 .sx-jump{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.sx-jump a{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;font-weight:600;padding:.45rem .9rem;border-radius:99px;border:1px solid #DDE5E0;background:#fff;color:#2C3A33}.sx-jump a:hover{border-color:#078A4C;color:#078A4C}.dark .sx-jump a{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12);color:#CCD7D0}
@@ -383,13 +388,14 @@ $lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
         <button class="btn-shine mag mt-3 w-full rounded-xl font-bold px-6 py-3.5 text-white text-base" style="background:linear-gradient(90deg,#147A4D,#0CD273)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
       </form><?php else: ?><a class="btn-primary mt-7" href="<?= e($start) ?>"><?= e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) ?></a><?php endif; ?>
     </div>
-    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
+    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" data-arab-map-data="assets/arab-map-data.js?v=<?= asset_v('assets/arab-map-data.js') ?>" data-arab-map="assets/arab-map.js?v=<?= asset_v('assets/arab-map.js') ?>" data-hint="<?= e(t('اسحب لتدوير الخريطة. كلما ارتفع العمود زادت المنافسات المفتوحة.')) ?>" data-none="<?= e(t('لا توجد منافسات مفتوحة الآن')) ?>" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
       </div>
   </div>
   <div class="hero-fade"></div>
 </section>
-<script src="assets/arab-map-data.js?v=<?= asset_v('assets/arab-map-data.js') ?>" defer></script>
-<script src="assets/arab-map.js?v=<?= asset_v('assets/arab-map.js') ?>" defer></script>
+<link rel="stylesheet" href="assets/home-3d.css?v=<?= asset_v('assets/home-3d.css') ?>">
+<script src="assets/home-3d-scene.js?v=<?= asset_v('assets/home-3d-scene.js') ?>" defer></script>
+<script src="assets/home-3d.js?v=<?= asset_v('assets/home-3d.js') ?>" defer></script>
 
 <!-- ============ إيه اللي هتاخده مجانًا (القيمة قبل التسجيل) ============ -->
 <?php if ($growOn): ?><section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20" style="padding-bottom:4.5rem">
@@ -552,7 +558,7 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
       <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('كل قسم يغذّي الباقي من نفس ملف الشركة ونفس البيانات: الفرص تتحوّل لعملاء، والعملاء لمحتوى ونشر، والنشر لرسائل ونتائج - بلا نسخ ولصق بين أدوات متفرقة.')) ?></p>
       <ul class="mt-6 grid sm:grid-cols-2 gap-3">
         <?php foreach ($groups as $g): ?>
-          <li class="flex items-center gap-3 text-sm text-ink-700"><span class="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 grid place-items-center shrink-0"><?= $ic($g[0], 'w-4 h-4') ?></span><b class="font-semibold"><?= e($g[1]) ?></b></li>
+          <li data-h3 class="flex items-center gap-3 text-sm text-ink-700"><span class="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 grid place-items-center shrink-0"><?= $ic($g[0], 'w-4 h-4') ?></span><b class="font-semibold"><?= e($g[1]) ?></b></li>
         <?php endforeach; ?>
       </ul>
     </div>
@@ -574,6 +580,7 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
           </g>
         <?php endforeach; ?>
       </svg>
+      <div id="hub3" class="hub3" hidden><canvas aria-hidden="true"></canvas><b class="h3-c"><?= e(t('شركتك')) ?></b><?php foreach ($groups as $gi => $g): ?><a class="h3-i" href="#sx-<?= $gi ?>"><i><?= $ic($g[0], 'w-5 h-5') ?></i><span><?= e($g[1]) ?></span></a><?php endforeach; ?></div>
     </div>
   </div>
 </section>

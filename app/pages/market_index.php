@@ -137,11 +137,17 @@ $kinds = function () use ($D, $head, $bars) {
 };
 
 /* ----- الدول والمناطق ----- */
+$map3 = function () use ($D) {
+    $op = []; $nm = []; foreach ($D['co'] as $k => $c) { if ($c['open']) $op[$k] = (int)$c['open']; }
+        foreach (['SA', 'AE', 'KW', 'QA', 'BH', 'OM', 'YE', 'IQ', 'SY', 'JO', 'LB', 'PS', 'EG', 'SD', 'LY', 'TN', 'DZ', 'MA', 'MR', 'SO', 'DJ', 'KM'] as $k) $nm[$k] = tnd_country_name($k, false);
+    if (!$op) return '';
+    return '<section class="mx-card mx-map"><div class="amap-box"><canvas id="amap" aria-label="' . e(t('خريطة المنافسات المفتوحة في الدول العربية')) . '" data-co="' . e((string)json_encode($op)) . '" data-names="' . e((string)json_encode($nm, JSON_UNESCAPED_UNICODE)) . '" data-u="' . e(t('منافسة مفتوحة')) . '" data-none="' . e(t('لا توجد منافسات مفتوحة الآن')) . '" data-hint="' . e(t('اسحب لتدوير الخريطة، واضغط على دولة لعرض مؤشراتها.')) . '"></canvas></div></section>';
+};
 $countries = function (int $lim = 10) use ($D, $f, $cur, $head, $flag, $link, $empty) {
     $tot = 0; $m = 0; foreach ($D['co'] as $c) { $tot += $c['open']; $m = max($m, $c['open']); } $win = $D['cmn'] <= $D['to'] ? ' ' . t('الجديدة محسوبة من %s إلى %s لكل الدول.', mi_date($D['cmn']), mi_date($D['to'])) : '';
     $h = '<section class="mx-card" id="mx-co">' . $head('mx-co', $f['co'] === '' ? t('الأسواق العربية') : t('مقارنة بالأسواق الأخرى'), ($f['sec'] ? t('المنافسات المفتوحة في قطاع %s لكل دولة.', mi_sectors()[$f['sec']][0]) : t('المنافسات المفتوحة الآن لكل دولة، وما أُعلن من عقودها في الفترة.')) . $win . ' ' . t('اختر دولة لعرض مؤشراتها الخاصة.')); if (!$tot) return $h . $empty(t('لا منافسات مفتوحة بهذه المرشحات.')) . '</section>';
     $h .= '<div class="mx-co" role="table" aria-label="' . e(t('الأسواق العربية')) . '"><div class="hd" role="row"><span role="columnheader">' . e(t('الدولة')) . '</span><span role="columnheader">' . e(t('الحصة')) . '</span><span role="columnheader">' . e(t('مفتوحة')) . '</span><span role="columnheader" class="x">' . e(t('تُغلق خلال 7 أيام')) . '</span><span role="columnheader" class="w">' . e(t('جديدة')) . '</span><span role="columnheader">' . e(t('عقود معلنة')) . '</span></div>'; $i = 0;
-    foreach ($D['co'] as $k => $c) { if (!$c['open'] && !$c['val']) continue; $i++; $on = $f['co'] === $k; $h .= '<div role="row" class="rw' . ($on ? ' on' : '') . ($i > $lim && !$on ? ' mx-more' : '') . '" style="--w:' . round($c['open'] / max(1, $m) * 100, 1) . '%"><span role="cell">' . $flag($k) . '<a data-mx href="' . e($link(['co' => $on ? '' : $k])) . '"' . ($on ? ' aria-current="true"' : '') . '>' . e(tnd_country_name($k, false)) . '</a></span><span role="cell" class="p">' . ($c['open'] ? (($pc = $c['open'] / $tot * 100) < 1 ? '<bdi dir="ltr">&lt;1%</bdi>' : round($pc) . '%') : '—') . '</span><span role="cell" class="n">' . number_format($c['open']) . '</span><span role="cell" class="x" data-l="' . e(t('تُغلق خلال 7 أيام')) . '">' . number_format($c['c7']) . '</span><span role="cell" class="w" data-l="' . e(t('جديدة')) . '">' . ($win !== '' ? number_format($c['new']) : '—') . '</span><span role="cell" class="m">' . e($c['val'] ? mi_money($c['val'], $cur) : '—') . '</span></div>'; }
+    foreach ($D['co'] as $k => $c) { if (!$c['open'] && !$c['val']) continue; $i++; $on = $f['co'] === $k; $h .= '<div role="row" class="rw' . ($on ? ' on' : '') . ($i > $lim && !$on ? ' mx-more' : '') . '" style="--w:' . round($c['open'] / max(1, $m) * 100, 1) . '%"><span role="cell">' . $flag($k) . '<a data-mx data-c="' . e($k) . '" href="' . e($link(['co' => $on ? '' : $k])) . '"' . ($on ? ' aria-current="true"' : '') . '>' . e(tnd_country_name($k, false)) . '</a></span><span role="cell" class="p">' . ($c['open'] ? (($pc = $c['open'] / $tot * 100) < 1 ? '<bdi dir="ltr">&lt;1%</bdi>' : round($pc) . '%') : '—') . '</span><span role="cell" class="n">' . number_format($c['open']) . '</span><span role="cell" class="x" data-l="' . e(t('تُغلق خلال 7 أيام')) . '">' . number_format($c['c7']) . '</span><span role="cell" class="w" data-l="' . e(t('جديدة')) . '">' . ($win !== '' ? number_format($c['new']) : '—') . '</span><span role="cell" class="m">' . e($c['val'] ? mi_money($c['val'], $cur) : '—') . '</span></div>'; }
     return $h . '</div>' . ($i > $lim ? '<button type="button" class="mx-all" data-more>' . e(t('عرض كل الدول (%s)', $i)) . '</button>' : '') . '</section>';
 };
 $regions = function () use ($ixT, $D, $f, $head, $bars) { if ($f['co'] === '' || count($D['rg']) < 2) return ''; $r = []; foreach (array_slice($D['rg'], 0, 13, true) as $k => $n) $r[] = [e(t($k)), $n, number_format($n), $ixT(['ixrg' => (string)$k])]; return '<section class="mx-card">' . $head('mx-rg', t('مناطق %s', tnd_country_name($f['co'], false)), t('المنافسات المفتوحة التي تذكر منطقتها، وعددها %s', number_format(array_sum($D['rg'])))) . $bars($r) . '</section>'; };
@@ -232,7 +238,7 @@ if ($rep) {
 }
 
 /* ===================== الصفحة ===================== */
-render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, $S, $M, $reports, $rgLabel, $age, $ago, $isOwner, $link, $kpis, $insights, $activity, $deadlines, $weekday, $kinds, $market, $official, $countries, $regions, $sectors, $buyers, $opp, $awards, $method, $css, $js) {
+render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, $S, $M, $reports, $rgLabel, $age, $ago, $isOwner, $link, $kpis, $insights, $activity, $deadlines, $weekday, $kinds, $market, $official, $countries, $map3, $regions, $sectors, $buyers, $opp, $awards, $method, $css, $js) {
     $opt = function (array $o, string $v) { $h = ''; foreach ($o as $k => $l) $h .= '<option value="' . e((string)$k) . '"' . ((string)$k === $v ? ' selected' : '') . '>' . e($l) . '</option>'; return $h; };
     $cos = ['' => t('كل الأسواق')]; foreach (mi_data(['co' => '', 'sec' => '', 'per' => $f['per'], 'cur' => $f['cur']])['co'] as $k => $c) if ($c['open'] || $c['val'] || $k === $f['co']) $cos[$k] = tnd_country_name($k, false); $secs = ['' => t('كل القطاعات')]; foreach ($S as $k => $s) $secs[$k] = $s[0]; ?>
   <link rel="stylesheet" href="<?= $css ?>?v=<?= asset_v($css) ?>">
@@ -259,6 +265,7 @@ render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, 
 
     <?php if ($all): /* الصورة العامة: كل الدول العربية معًا */ ?>
     <div id="mx-ov" class="mx-sec"><?= $kpis() . $insights() ?></div>
+    <?= $map3() ?>
     <div class="mx-g3 eq"><div class="mx-w2"><?= $countries(12) ?></div><?= $deadlines() ?></div>
     <?= $activity() . $sectors() . $bv ?>
     <div class="mx-g2" id="mx-opp"><?= $opp('fit') . $opp($o2) ?></div>
@@ -276,5 +283,7 @@ render(t('مركز المؤشرات'), 'market_index', function () use ($D, $f, 
       <ul class="mx-rl"><?php $ri = 0; foreach ($reports as $k => [$t1, $t2, $t3, $x, $ic]): ?><li class="<?= ++$ri > 10 ? 'mx-more' : ($ri > 4 ? 'mx-mm' : '') ?>"><a href="<?= e(url('market_index', array_filter(['r' => $k, 'cur' => $f['cur'] === 'sar' ? '' : $f['cur']]))) ?>"><span class="ic"><?= ui_icon($ic, 'w-5 h-5') ?></span><span class="n"><b><?= e($t1) ?></b><small><?= e($t2) ?></small></span><span class="k"><?= e($t3) ?></span><span class="go"><?= e(t('فتح التقرير')) ?></span></a></li><?php endforeach; ?></ul><?php if ($ri > 4): ?><button type="button" class="mx-all<?= $ri > 10 ? '' : ' mob' ?>" data-more><?= e(t('عرض كل التقارير (%s)', $ri)) ?></button><?php endif; ?></section>
     <?= $method() ?>
   </div>
+  <link rel="stylesheet" href="assets/home-3d.css?v=<?= asset_v('assets/home-3d.css') ?>">
+  <script src="assets/home-3d-scene.js?v=<?= asset_v('assets/home-3d-scene.js') ?>"></script><script src="assets/home-3d.js?v=<?= asset_v('assets/home-3d.js') ?>"></script>
   <script src="<?= $js ?>?v=<?= asset_v($js) ?>"></script>
 <?php });
