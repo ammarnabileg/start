@@ -85,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'tags') { $cur = media_get($wid, $id); if (!$cur || !empty($cur['deleted_at'])) $json(['ok' => false, 'error' => $mdGone]); db()->prepare('UPDATE media_files SET tags = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([mb_substr(trim((string)($_POST['tags'] ?? '')), 0, 500), $wid, $id]); $json(['ok' => true]); }
     if ($act === 'move') { if (mb_strlen($ffull($_POST['folder'] ?? '')) > 120) $json(['ok' => false, 'error' => $longMsg]);
         $f = $fclean($_POST['folder'] ?? ''); $n = media_move($wid, $ids, $f); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.move', $n . ' ← ' . ($f !== '' ? $f : t('من غير فولدر'))); $json(['ok' => true, 'n' => $n]); }
+    if ($act === 'used') $json(['ok' => true] + media_uses_sum($wid, explode(',', in_str($_POST, 'list', 60000)), (array)json_decode(in_str($_POST, 'dirs', 20000), true)));
     if ($act === 'delete') { $n = media_trash($wid, $ids); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.trash', (string)$n); $json(['ok' => true, 'n' => $n]); }
     if ($act === 'restore') { $n = media_restore($wid, $ids); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.restore', (string)$n); $json(['ok' => true, 'n' => $n]); }
     if (in_array($act, ['purge', 'empty_trash'], true) && !$mdBoss) $json(['ok' => false, 'error' => t('الحذف النهائي متاح للمدير فقط.')]);

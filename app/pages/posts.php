@@ -263,10 +263,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
         if (!ps_notes_ok()) exit(json_encode(['error' => t('هذه الميزة غير مفعّلة بعد. تواصل مع الدعم لتفعيلها.')], JSON_UNESCAPED_UNICODE));
         $pid = (string)($_POST['ids'][0] ?? ''); $body = trim(mb_substr((string)($_POST['body'] ?? ''), 0, 1000));
         if (!preg_match('/^[\w-]{1,64}$/', $pid) || $body === '') exit(json_encode(['error' => t('اكتب الملاحظة الأول.')], JSON_UNESCAPED_UNICODE));
-        try { ps_own($z, $pid, false); } catch (Throwable $e) { exit(json_encode(['error' => ps_err($e)], JSON_UNESCAPED_UNICODE)); }
+        try { $np = ps_own($z, $pid, false); } catch (Throwable $e) { exit(json_encode(['error' => ps_err($e)], JSON_UNESCAPED_UNICODE)); }
         db()->prepare('INSERT INTO post_notes (workspace_id, post_id, user_id, body) VALUES (?, ?, ?, ?)')->execute([(int)ws('id'), $pid, (int)(current_user()['id'] ?? 0) ?: null, $body]);
-        log_activity('post.note', $pid);
-        exit(json_encode(['ok' => [$pid], 'failed' => [], 'notes' => ps_notes([$pid])[$pid] ?? []], JSON_UNESCAPED_UNICODE));
+        log_activity('post.note', $pid); $nm = 0; try { $nm = pn_mentions($body, $pid, $np); } catch (Throwable $e) { error_log('post note mention: ' . $e->getMessage()); }
+        exit(json_encode(['ok' => [$pid], 'failed' => [], 'nm' => $nm, 'notes' => ps_notes([$pid])[$pid] ?? []], JSON_UNESCAPED_UNICODE));
+    }
+    if (in_array($op, ['plinks', 'plink', 'plink_up', 'plink_del'], true)) { // رابط معاينة للعميل
+        $pid = (string)($_POST['ids'][0] ?? ''); if (!can('posts.create')) { http_response_code(403); exit(json_encode(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], JSON_UNESCAPED_UNICODE)); }
+        try { if (!preg_match('/^[\w-]{1,64}$/', $pid)) throw new RuntimeException(t('المنشور غير موجود في هذه الشركة.')); Zernio::$noCache = true; $p = ps_own($z, $pid, true, true); $u = ''; // من يملك تعديل المنشور
+            $ac = []; foreach ($z->accounts(zernio_profile()) as $x) $ac[(string)$x['_id']] = [(string)($x['displayName'] ?? $x['username'] ?? ''), (string)($x['profilePicture'] ?? '')]; $sn = ppv_snap($p, $ac);
+            if ($op === 'plink') { $u = ppv_create($sn, $pid, (int)($_POST['days'] ?? 7), (int)(current_user()['id'] ?? 0)); log_activity('post.preview_link', $pid); }
+            if ($op === 'plink_up') { if (!ppv_refresh($pid, (int)($_POST['lid'] ?? 0), $sn)) throw new RuntimeException(t('هذا الرابط غير موجود أو لا تملك تعديله.')); log_activity('post.preview_link', $pid); }
+            if ($op === 'plink_del') { if (!ppv_revoke($pid, (int)($_POST['lid'] ?? 0))) throw new RuntimeException(t('هذا الرابط غير موجود أو لا تملك إلغاءه.')); log_activity('post.preview_revoke', $pid); }
+            exit(json_encode(['ok' => [$pid], 'failed' => new stdClass(), 'url' => $u, 'links' => ppv_list($pid, $sn)], JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) { exit(json_encode(['error' => $e instanceof PDOException ? t('حدث خطأ. حاول مرة أخرى.') : ps_err($e)], JSON_UNESCAPED_UNICODE)); }
     }
     if ($op === 'tags' || $op === 'tag_add') {
         if (!function_exists('an_tags_available') || !an_tags_available()) exit(json_encode(['error' => t('هذه الميزة غير مفعّلة بعد. تواصل مع الدعم لتفعيلها.')], JSON_UNESCAPED_UNICODE));
@@ -421,7 +430,7 @@ $sort = in_array($_GET['sort'] ?? '', ['new', 'old', 'soon', 'late', 'st', 'plat
 $deep = $q !== '' && !empty($_GET['deep']) && $view === 'list'; // البحث في كل المنشورات لا في المعروض فقط
 $full = $view === 'list' && ($sort !== '' || $deep || acc_allowed() !== null); // هذه الحالات تحتاج القائمة كاملة قبل التقسيم
 $capped = 0; $calPartial = false;
-$posts = [];
+$posts = []; $openP = preg_match('/^[\w-]{1,64}$/', in_str($_GET, 'open', 70)) ? in_str($_GET, 'open', 70) : '';
 $pages = 1;
 $total = null;
 $apiError = null;
@@ -543,7 +552,8 @@ if ($z && $fixture && is_file($fixture)) {
     }
 }
 
-render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q, $deep, $capped, $noNums, $topCut, $calPartial, $egMap) {
+if ($openP !== '' && $z && $view === 'list' && !in_array($openP, array_column($posts, '_id'), true)) { try { array_unshift($posts, ps_own($z, $openP, false)); } catch (Throwable $e) { flash('error', ps_err($e)); $openP = ''; } } // فتح منشور من إشعار ولو لم يكن في هذه الصفحة
+render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q, $deep, $capped, $noNums, $topCut, $calPartial, $egMap) {
     $may = function (string $pg) { $pr = page_permission($pg); return $pr === null || can($pr); }; $mk = can('posts.create');
     if (!$z) { no_api_box(); return; }
     if (!empty($z->partial)) echo '<div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 mb-4">' . e(t('خدمة Zernio مزدحمة الآن ولم تصل كل المنشورات، فالأرقام والتقويم ناقصة مؤقتًا (لم تُحذف). حدّث الصفحة بعد دقيقة.')) . '</div>';
@@ -882,7 +892,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
       'q' => ['canEg' => can('posts.manage'), 'open' => t('افتح على المنصة'), 'edit' => t('تعديل كامل'), 'retry' => t('أعد المحاولة'), 'dup' => t('نسخة كمسودة'), 'del' => t('حذف'), 'resched' => t('غيّر الميعاد'), 'save' => t('احفظ'), 'editT' => t('عدّل النص'), 'moved' => t('اتنقل لـ %s'), 'moving' => t('بننقله…'), 'pastDay' => t('مينفعش تنقله ليوم فات'),
         'csvH' => ['id', 'status', 'time', 'platforms', 'text', 'links', 'errors', 'impressions', 'likes', 'comments', 'shares', 'engagement_rate'],
         'mImp' => t('مرات الظهور'), 'mLikes' => t('إعجاب'), 'mCom' => t('تعليق'), 'mSh' => t('مشاركة'), 'mRate' => t('نسبة التفاعل'), 'perf' => t('الأداء'),
-        'notesL' => t('ملاحظات الفريق'), 'notePh' => t('ملاحظة داخلية للفريق (لن تُنشر)…'), 'noteAdd' => t('ضيف'), 'canNote' => ps_notes_ok() && can('posts.create'),
+        'openP' => $openP, 'ppl' => can('posts.create') ? array_column(pn_people(), 1) : [], 'nmT' => t('أُبلغ من ذكرتهم في الملاحظة.'), 'pvT' => t('معاينة للعميل'), 'pvH' => t('رابط يعرض المنشور كما هو الآن دون حساب. من معه الرابط يراه حتى تنتهي مدته أو تلغيه.'), 'pvGo' => t('أنشئ رابطًا'), 'pvD' => t('صالح لمدة'), 'pvDs' => [3 => act_days(3), 7 => act_days(7), 14 => act_days(14), 30 => act_days(30)], 'pvCopy' => t('نسخ الرابط'), 'pvCopied' => t('نُسخ الرابط'), 'pvOnce' => t('انسخ الرابط الآن. لن يظهر مرة أخرى.'), 'pvExp' => t('ينتهي %s'), 'pvN' => t('مرات الفتح: %s'), 'pvOld' => t('تغيّر المنشور بعد هذه النسخة.'), 'pvUp' => t('حدّث النسخة'), 'pvUpd' => t('حُدّثت النسخة. الرابط نفسه يعرض المنشور كما هو الآن.'), 'pvAt' => t('نسخة %s'), 'pvRv' => t('إلغاء الرابط'), 'pvRvQ' => t('إلغاء هذا الرابط؟ لن يفتح لدى من أرسلته إليه.'), 'notesL' => t('ملاحظات الفريق'), 'notePh' => t('ملاحظة داخلية للفريق (لن تُنشر)…'), 'noteAdd' => t('ضيف'), 'canNote' => ps_notes_ok() && can('posts.create'),
         'repost' => t('انشره مرة أخرى'), 'egT' => t('إعادة نشر تلقائية بصياغة جديدة (7 أيام على الأقل)'), 'rpGo' => t('جدولة نسخة'), 'egEvery' => t('كل كام يوم'), 'egOn2' => t('شغّل'), 'egOff' => t('وقّف'), 'egSaved' => t('اتحفظ ✓'), 'repostAt' => t('في ميعاد'), 'reposted' => t('النسخ التي جُدولت: %s'), 'rpQ' => t('عدد النسخ التي ستُجدول من المنشورات المحددة: %s. الأولى في %s، والفاصل بين النسخ بالأيام: %s. هل تريد المتابعة؟'), 'pickT' => t('اختار ميعاد'),
         'tagsL' => t('التاجات'), 'tagsPh' => t('مثلاً: رمضان، عروض، فرع الرياض'), 'tagged' => t('اتحط التاج على %s منشور'), 'tagSaved' => t('اتحفظت التاجات'), 'canTag' => function_exists('an_tags_available') && an_tags_available() && can('posts.create'),
         'loading' => t('بنحمّل…'), 'pageOf' => t('(صفحة %s من %s)'), 'keysExtra' => [['j / k', t('المنشور التالي / السابق')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')]],

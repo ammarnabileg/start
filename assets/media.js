@@ -244,7 +244,9 @@
       });
     }
     function ask(m, d) { return window.fxAsk ? fxAsk(m, { danger: d !== false }) : Promise.resolve(confirm(m)); }
-    function del(keys, hard) {
+    function del(keys, hard) { /* ملف مستخدم في منشور أو إعلان: ننبّه قبل حذفه */
+      if (!keys.length) return; post({ action: 'used', list: idsOf(keys).join(','), dirs: JSON.stringify(dirsOf(keys)) }).catch(function () { return {}; }).then(function (j) { var n = (j && j.ok && j.n) || 0; if (!n) return del1(keys, hard); ask(fmt(S.usedQ, n, (j.in || []).join(' · ')) + ' ' + (st.loc.t === 'trash' || hard ? S.usedH : S.usedS)).then(function (ok) { if (ok) del1(keys, hard); }); }); }
+    function del1(keys, hard) {
       var files = keys.filter(function (k) { return k[0] === 'f'; }).map(function (k) { return +k.slice(1); }), dirs = keys.filter(function (k) { return k[0] === 'd'; }).map(function (k) { return k.slice(1); });
       if (!files.length && !dirs.length) return;
       if (st.loc.t === 'trash' || hard) { if (!files.length) return; var pubN = st.all.filter(function (f) { return files.indexOf(f.id) >= 0 && f.public; }).length; return ask(fmt(S.purgeQ, files.length) + (pubN ? ' ' + S.pubKeep : '')).then(function (ok) { if (ok) postIds('purge', files).then(function () { st.sel = []; load(); }); }); }

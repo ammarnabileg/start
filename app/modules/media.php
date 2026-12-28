@@ -408,6 +408,23 @@ function media_uses(int $wid, int $id): array
     return array_map(function ($r) use ($lab) { return ['what' => $lab[$r['ctx']] ?? $r['ctx'], 'ref' => (string)($r['ref'] ?? ''), 'at' => (string)$r['used_at'], 'ts' => (int)strtotime((string)$r['used_at'])]; }, $st->fetchAll());
 }
 
+/** قبل الحذف: كم ملفًا مستخدم من هذه الملفات (وما داخل المجلدات)، وأين */
+function media_uses_sum(int $wid, array $ids, array $dirs): array
+{
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids)))), 0, 5000); $w = []; $a = [$wid];
+    if ($ids) { $w[] = 'f.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'; $a = array_merge($a, $ids); }
+    foreach (array_slice($dirs, 0, 50) as $d) { if (!is_string($d) || $d === '') continue; $w[] = '(BINARY f.folder = ? OR BINARY f.folder LIKE ?)'; $a[] = $d; $a[] = addcslashes($d, '%_\\') . '/%'; }
+    if (!$w) return ['n' => 0, 'in' => []];
+    $st = db()->prepare('SELECT f.id FROM media_files f WHERE f.workspace_id = ? AND (' . implode(' OR ', $w) . ') LIMIT 5000'); $st->execute($a); $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); if (!$ids) return ['n' => 0, 'in' => []];
+    $lab = ['post' => t('منشورات'), 'mcp_post' => t('منشورات'), 'message' => t('رسائل'), 'ad' => t('إعلانات'), 'gmb' => 'Google Business', 'builder' => t('منشئ الحملات'), 'wa_profile' => t('ملف واتساب'), 'plan' => t('خطط المحتوى'), 'design' => t('تصاميم')];
+    $f = []; $in = []; $add = function (string $k, int $fid, string $o) use (&$f, &$in, $lab) { $f[$fid] = 1; $in[$lab[$k] ?? $k][$o] = 1; }; $q = implode(',', array_fill(0, count($ids), '?')); $set = array_flip($ids);
+    $st = db()->prepare("SELECT ctx, file_id, COALESCE(ref, '') ref, used_at FROM media_usage WHERE workspace_id = ? AND ctx <> 'link' AND file_id IN ($q)"); $st->execute(array_merge([$wid], $ids)); foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $add((string)$r['ctx'], (int)$r['file_id'], $r['ref'] . '|' . $r['used_at']);
+    // عناصر الخطط والتصاميم المحفوظة تشير إلى الملف برقمه. العدد فقط، بلا أسماء قد لا يملك العضو فتحها
+    foreach (['plan' => "SELECT id, CONCAT_WS(',', media_id, media_ids, media_raw) x FROM cp_items WHERE workspace_id = ? AND (media_id IS NOT NULL OR media_ids IS NOT NULL OR media_raw IS NOT NULL)", 'design' => "SELECT id, data x FROM designs WHERE workspace_id = ? AND data LIKE '%file=%'"] as $k => $sql) try { $st = db()->prepare($sql); $st->execute([$wid]);
+        while ($r = $st->fetch(PDO::FETCH_ASSOC)) if (preg_match_all($k === 'plan' ? '/\d+/' : '/[?&;6]file=(\d+)/', (string)$r['x'], $mm)) foreach (array_unique($mm[$k === 'plan' ? 0 : 1]) as $x) if (isset($set[(int)$x])) $add($k, (int)$x, (string)$r['id']); } catch (Throwable $e) { error_log('media uses: ' . $e->getMessage()); }
+    $o = []; foreach ($in as $l => $c) $o[] = $l . ': ' . count($c); return ['n' => count($f), 'in' => $o];
+}
+
 /* ---------- مشاركة فولدر برابط ---------- */
 function media_share_create(int $wid, string $folder, int $days, bool $download): array
 {

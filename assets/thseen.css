@@ -3373,3 +3373,5 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 
 .rfq-pp{background:rgb(var(--brand-50));color:rgb(var(--brand-700));white-space:nowrap}.rfq-pp.sim{background:rgb(var(--ink-100));color:rgb(var(--ink-600))}.dark .rfq-pp{background:rgb(37 235 136/.12);color:rgb(var(--brand-200))}.dark .rfq-pp.sim{background:rgb(255 255 255/.08);color:rgb(var(--ink-600))}@media(max-width:640px){.rfq-row{flex-wrap:wrap}.rfq-pp{white-space:normal}}
 .td-aws{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.8rem;margin-top:.4rem}
+
+.ps-at,.dark .ps-at{background:none!important;border:0!important;padding:0!important}.ps-at{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}.ps-at[hidden]{display:none}.ps-at button{min-height:32px;padding:.2rem .65rem;border:1px solid rgb(var(--ink-200));border-radius:99px;background:rgb(var(--surface));font-size:.78rem;font-weight:600;color:rgb(var(--ink-800))}.ps-at button:first-child,.ps-at button:hover{border-color:rgb(var(--brand-500));color:rgb(var(--brand-700))}

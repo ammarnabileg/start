@@ -425,7 +425,7 @@ class Zernio
 
     public function deletePost(string $id): void
     {
-        $this->request('DELETE', '/v1/posts/' . rawurlencode($id));
+        $this->request('DELETE', '/v1/posts/' . rawurlencode($id)); if (function_exists('ppv_forget')) ppv_forget($id); // روابط المعاينة تتوقف مع المنشور
     }
 
     /* ---------- الميديا ---------- */
