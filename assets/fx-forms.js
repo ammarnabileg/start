@@ -57,23 +57,29 @@
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
   // النوافذ: اسم مقروء عند الفتح، وسؤال قبل إغلاق نافذة فيها نص لم يُحفظ (إلا ما له سؤاله الخاص)
   (function () {
-    var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#pr-dlg,#modal,[data-own-guard]', pass = null;
+    var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#modal,[data-own-guard]', pass = null;
     var txt = function (el) { return el.matches && el.matches('textarea,input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],input[type=password]') && !el.readOnly && !el.closest('.mk-search,[data-nodirty]') && !/^(ابحث|بحث|Search|Find)/i.test(el.placeholder || el.getAttribute('aria-label') || '') && el.name !== 'q'; };
     var box = function (el) { var d = el && el.closest && el.closest('dialog'); return d && !d.matches(OWN) ? d : null; };
-    var clean = function (d) { d.__v0 = new Map(); };
-    var dirty = function (d) { var y = false; if (d.__v0) d.__v0.forEach(function (v, el) { if (d.contains(el) && el.value !== v && el.value.trim() !== '') y = true; }); return y; };
-    var note = function (e) { var d = box(e.target); if (d && txt(e.target)) { if (!d.__v0) clean(d); if (!d.__v0.has(e.target)) d.__v0.set(e.target, e.target.value); } };
+    // v0 = آخر قيمة محفوظة، vu = ما كتبه المستخدم بنفسه. تتغير القيمة المحفوظة بنجاح طلب يحمل النص نفسه فقط
+    var clean = function (d) { d.__v0 = new Map(); d.__vu = new Map(); };
+    var dirty = function (d) { var y = false; if (d.__vu) d.__vu.forEach(function (v, el) { if (d.contains(el) && el.value === v && v.trim() !== '' && v !== d.__v0.get(el)) y = true; }); return y; };
+    var note = function (e) { var d = box(e.target); if (d && txt(e.target)) { if (!d.__v0) clean(d); if (!d.__v0.has(e.target) || (e.type === 'focusin' && d.__vu.get(e.target) !== e.target.value)) d.__v0.set(e.target, e.target.value); } };
     document.addEventListener('focusin', note, true); document.addEventListener('beforeinput', note, true);
-    document.addEventListener('submit', function (e) { var d = box(e.target); if (d) setTimeout(function () { if (e.target.matches(':valid')) clean(d); }, 0); }, true);
-    var ask = function (d, go) { window.fxAsk(AR ? 'النص الذي كتبته لم يُحفظ. هل تغلق النافذة؟' : "Your text hasn't been saved. Close this window?", { ok: AR ? 'إغلاق بلا حفظ' : 'Close without saving', cancel: AR ? 'متابعة الكتابة' : 'Keep writing', danger: true }).then(function (y) { if (y) { clean(d); go(); } }); };
+    document.addEventListener('input', function (e) { var d = box(e.target); if (d && d.__v0 && d.__v0.has(e.target)) d.__vu.set(e.target, e.target.value); }, true);
+    var f0 = window.fetch, has = function (b, v) { v = v.trim(); if (typeof b === 'string') { var u = ''; try { u = decodeURIComponent(b.replace(/\+/g, ' ')); } catch (e) {} return b.indexOf(JSON.stringify(v).slice(1, -1)) >= 0 || u.indexOf(v) >= 0; }
+      var y = false; if (b && b.forEach) b.forEach(function (x) { if (typeof x === 'string' && (x.trim() === v || x.indexOf(JSON.stringify(v).slice(1, -1)) >= 0)) y = true; }); return y; };
+    window.fetch = function (u, o) { var p = f0.apply(this, arguments), S = []; try { if (o && o.body && !/^get$/i.test(o.method || 'GET')) document.querySelectorAll('dialog[open]').forEach(function (d) { if (d.__vu) d.__vu.forEach(function (v, el) { if (v.trim() && v !== d.__v0.get(el) && has(o.body, v)) S.push([d, el, v]); }); }); } catch (e) {}
+      if (S.length) p.then(function (r) { if (!r.ok) return; return r.clone().text().then(function (t) { var j = null; try { j = JSON.parse(t.slice(t.indexOf('{'))); } catch (e) {} if (j ? j.ok === false || (j.error && !j.ok) : /data-flash="error"/.test(t)) return; S.forEach(function (x) { if (x[0].__v0) x[0].__v0.set(x[1], x[2]); }); }); }).catch(function () {});
+      return p; };
+    var ask = function (d, go, nav) { window.fxAsk(nav ? (AR ? 'النص الذي كتبته لم يُحفظ. هل تنتقل إلى عميل آخر؟' : "Your text hasn't been saved. Go to another customer?") : AR ? 'النص الذي كتبته لم يُحفظ. هل تغلق النافذة؟' : "Your text hasn't been saved. Close this window?", { ok: nav ? (AR ? 'انتقال بلا حفظ' : 'Leave without saving') : AR ? 'إغلاق بلا حفظ' : 'Close without saving', cancel: AR ? 'متابعة الكتابة' : 'Keep writing', danger: true }).then(function (y) { if (y) { clean(d); go(); } }); };
     document.addEventListener('cancel', function (e) { var d = e.target; if (d.tagName !== 'DIALOG' || d.matches(OWN) || !dirty(d)) return;
       d.addEventListener('cancel', function (x) { if (x.defaultPrevented) return; x.preventDefault(); ask(d, function () { d.close(); }); }, { once: true }); }, true);
-    var isX = function (b) { var n = (b.getAttribute('aria-label') || b.title || b.textContent || '').trim(); return b.type !== 'submit' && (/^[✕×]$/.test((b.textContent || '').trim()) || /^(إغلاق|إلغاء|Close|Cancel)/i.test(n)); };
+    var isX = function (b) { var n = (b.getAttribute('aria-label') || b.title || b.textContent || '').trim(); return b.type !== 'submit' && (b.matches('#pr-dlg [data-nav]') || /^[✕×]$/.test((b.textContent || '').trim()) || /^(إغلاق|إلغاء|Close|Cancel)/i.test(n)); };
     document.addEventListener('click', function (e) { if (pass) return; var d = box(e.target); if (!d || !d.open) return; var b = e.target.closest('button,a[role=button]'), r;
-      if (b) { if (b.matches('.btn-primary:not([type=submit])')) { setTimeout(function () { if (!d.querySelector(':invalid')) clean(d); }, 0); return; } if (!isX(b)) return; }
+      if (b) { if (!isX(b)) return; }
       else { if (e.target !== d) return; r = d.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return; }
       if (!dirty(d)) return; e.preventDefault(); e.stopImmediatePropagation(); var t = b || d, x = e.clientX, y = e.clientY;
-      ask(d, function () { pass = 1; try { if (b) b.click(); else t.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y })); } finally { pass = null; } }); }, true);
+      ask(d, function () { pass = 1; try { if (b) b.click(); else t.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y })); } finally { pass = null; } }, b && b.hasAttribute('data-nav')); }, true);
     // شكل واحد لزر الإغلاق وعنوان النافذة في كل الصفحات
     var look = function (d) { d.querySelectorAll('button').forEach(function (b) { if (b.closest('dialog') !== d || !/^(إغلاق|Close)$/i.test((b.getAttribute('aria-label') || '').trim())) return; var t = (b.textContent || '').trim(), sv = b.querySelector('svg'); if (/^[✕×]$/.test(t) && window.uic) b.innerHTML = uic('x', 'w-5 h-5'); else if (t || !sv) return; b.classList.add('dlg-x'); });
       (d.getAttribute('aria-labelledby') || '').split(/\s+/).forEach(function (i) { var h = i && document.getElementById(i); if (h && d.contains(h)) h.classList.add('dlg-title'); }); };

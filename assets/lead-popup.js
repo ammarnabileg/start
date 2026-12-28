@@ -81,8 +81,9 @@
   function nav(step) { var v = vis(), i = v.indexOf(cur), n = v[i + step]; if (n) open(n); }
   dl.addEventListener('click', function (e) { var b = e.target.closest('[data-nav]'); if (b) return nav(+b.dataset.nav); if (e.target.closest('[data-retry]') && cur) loadActs(cur, jd(cur));
     var s = e.target.closest('[data-stg]'); if (s && cur && s.dataset.stg !== $('pd-stage').value) { $('pd-stage').value = s.dataset.stg; stagesPaint(s.dataset.stg); $('pd-stage').dispatchEvent(new Event('change')); } });
+  function navK(d) { var b = document.querySelector('#pr-dlg [data-nav="' + d + '"]'); if (b) b.click(); } // عبر الزر ليمر بسؤال النص غير المحفوظ
   dl.addEventListener('keydown', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; var rtl = document.documentElement.dir === 'rtl';
-    if (e.key === 'ArrowLeft') { e.preventDefault(); nav(rtl ? 1 : -1); } if (e.key === 'ArrowRight') { e.preventDefault(); nav(rtl ? -1 : 1); } });
+    if (e.key === 'ArrowLeft') { e.preventDefault(); navK(rtl ? 1 : -1); } if (e.key === 'ArrowRight') { e.preventDefault(); navK(rtl ? -1 : 1); } });
   function cApply(r, k, j) { var d = jd(r); d[k + 's'] = j.list; upd(r, k + 's', j.list); upd(r, k, j.main); if (k === 'phone') upd(r, 'wa', j.wa); d = jd(r);
     r.dataset.phone = d.phone ? 1 : 0; r.dataset.email = d.email ? 1 : 0; r.dataset.none = d.phone || d.email ? 0 : 1; contactPaint(d); cDirty = true; }
   var cDirty = false; dl.addEventListener('close', function () { if (cDirty && window.PRList) { cDirty = false; window.PRList.reload(); } });
