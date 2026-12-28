@@ -76,7 +76,7 @@
     var ra = form.elements.ratio; if (ra) { var w2 = document.createElement('div'); w2.className = 'aud-sl col-span-full'; var cell = ra.closest('div'); cell.after(w2); cell.classList.add('abx-hide');
       w2.innerHTML = '<div class="flex items-center justify-between text-xs text-ink-500 mb-1"><span>' + esc(U.precise) + '</span><b class="text-sm text-ink-900 tabular-nums"></b><span>' + esc(U.wide) + '</span></div><input type="range" min="1" max="' + U.maxRatio + '" aria-label="' + esc(U.ratioL) + '" value="' + (+ra.value || 1) + '" class="w-full accent-brand-600"><p class="text-[11px] text-ink-500 mt-1"></p>';
       var r2 = w2.querySelector('input'), b2 = w2.querySelector('b'), p2 = w2.querySelector('p'), s2 = function () { ra.value = r2.value; b2.textContent = r2.value + '%'; p2.textContent = +r2.value <= 2 ? U.rTip1 : +r2.value <= 5 ? U.rTip2 : +r2.value <= 10 ? U.rTip3 : U.rTip4; }; ra.addEventListener('change', function () { if (r2.value !== ra.value) { r2.value = ra.value; s2(); } });
-      r2.addEventListener('input', s2); s2(); }
+      r2.addEventListener('input', s2); s2(); var th = form.elements.three; if (th) { var t3 = function () { w2.style.display = th.checked ? 'none' : ''; }; th.addEventListener('change', t3); t3(); } }
   }
   var api = function (v) { var fd = new FormData(); Object.keys(v).forEach(function (k) { fd.append(k, v[k]); }); fd.append('t', mk.dataset.t || ''); var k0 = document.querySelector('input[name=_csrf]'); if (k0) fd.append('_csrf', k0.value);
     return fetch(location.pathname + '?p=ad_audiences', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }).then(function (r) { return r.json(); }); };

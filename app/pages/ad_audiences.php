@@ -242,14 +242,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 elseif (!in_array($p['country'], ads_iso(), true)) $bad = t('اختر الدولة من القائمة.');
             }
             // بعد انقطاع قد يكون الجمهور أُنشئ: الاسم نفسه يمنع نسخة ثانية ورفع القائمة مرتين
-            if (!$bad && array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($name) { return mb_strtolower(trim((string)($a['name'] ?? ''))) === mb_strtolower($name); })) $bad = t('يوجد جمهور بالاسم نفسه على هذا الحساب. راجعه في القائمة أو اختر اسمًا آخر.');
+            $three = $type === 'lookalike' && isset($p['ratio']) && !empty($_POST['three']) ? [1, 3, 5] : []; // ثلاثة أحجام للمقارنة
+            $names = $three ? array_map(function ($k) use ($name) { return mb_substr($name, 0, 190) . ' ' . $k . '%'; }, $three) : [$name];
+            if (!$bad && array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($names) { return in_array(mb_strtolower(trim((string)($a['name'] ?? ''))), array_map('mb_strtolower', $names), true); })) $bad = t('يوجد جمهور بالاسم نفسه على هذا الحساب. راجعه في القائمة أو اختر اسمًا آخر.');
             if ($bad) throw new RuntimeException($bad);
-            [$s0, $res] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $p) { return ads_create_audience($z, $p); });
+            [$s0, $res] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $p, $three, $names) {
+                if (!$three) return ads_create_audience($z, $p);
+                $ok = []; foreach ($three as $i => $k) {
+                    try { $res = ads_create_audience($z, ['name' => $names[$i], 'ratio' => $k / 100] + $p); $ok[] = $k . '%'; }
+                    catch (Throwable $ex) { if (!$ok) throw $ex; return $res + ['_ok' => $ok, '_err' => ads_unknown($ex) ? t('انقطع الاتصال ولم نتأكد من الباقي. راجع القائمة قبل المحاولة مرة أخرى.') : ads_err($ex)]; }
+                }
+                return $res + ['_ok' => $ok];
+            });
             if ($s0 !== 'ok') throw new RuntimeException($s0 === 'unknown' ? t('لم نتأكد من نتيجة الإنشاء السابق. راجع القائمة قبل المحاولة مرة أخرى.') : ($s0 === 'bad' ? t('انتهت صلاحية هذا النموذج ولم يُرسل شيء. حدّث الصفحة ثم أعد الإرسال.') : t('أُرسل هذا الطلب من قبل. راجع القائمة.')));
             $_SESSION['aud_hl'] = [(string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''), time()];
             log_activity('ads.audience_create', $type . ': ' . $name . ($rows ? ' (' . count($rows) . ')' : ''));
             if (!empty($p['companies']) && !empty($_POST['co_sync']) && !empty($_POST['co_source']) && ($aid0 = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? '')) !== '') aud_sync_on($connId, $adAccId, $plat, $aid0, $name, aud_sync_co($_POST, $p['companies']), []);
             if (!empty($p['companies'])) flash('success', t('أُنشئ الجمهور وأُرسلت %s شركة. تستغرق المطابقة حتى 48 ساعة.', ads_num(count($p['companies']))) . (count($p['companies']) < 1000 ? ' ' . t('تنصح LinkedIn بألف شركة أو أكثر، فقد لا يكفي العدد لعرض الإعلان.') : ''));
+            elseif ($three) { if (empty($res['_err'])) flash('success', t('أُنشئت 3 جماهير مشابهة: %s. عند جاهزيتها اخترها معًا من «المزيد» وأنشئ حملة تقارن بينها.', implode(lang() === 'ar' ? '، ' : ', ', $res['_ok']))); else flash('error', t('أُنشئ %s فقط. %s', implode(lang() === 'ar' ? '، ' : ', ', $res['_ok']), $res['_err'])); }
             elseif (!$rows) flash('success', t('أُنشئ الجمهور. قد يستغرق امتلاؤه بعض الوقت.'));
             else {
                 $aid = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''); $sent = 0;
@@ -574,7 +584,8 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               <select id="aud-f10" name="source_audience" class="input"><?php foreach ($audiences as $a): if (empty($a['id'] ?? $a['platformAudienceId'] ?? null) || !aud_is_seed($a)) continue; ?><option value="<?= e($a['id'] ?? $a['platformAudienceId']) ?>"><?= e($a['name'] ?? '') ?></option><?php endforeach; ?></select></div>
             <div><label class="label" for="aud-cc"><?= e(t('الدولة')) ?></label><select id="aud-cc" name="country" class="input"><?php $ccs = []; foreach ($plat === 'pinterestads' ? AUD_PIN_LOOK : ads_iso() as $cc) $ccs[$cc] = ads_country_name($cc); asort($ccs); foreach ($ccs as $cc => $cn): ?><option value="<?= e($cc) ?>" <?= $cc === ws_country() ? 'selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?></select></div>
             <?php if (in_array($plat, ['tiktokads', 'googleads'], true)): ?><div><label class="label" for="aud-f12"><?= e(t('الحجم')) ?></label><select id="aud-f12" name="size" class="input"><option value="narrow"><?= e(t('ضيق (أدق)')) ?></option><option value="balanced"><?= e(t('متوازن')) ?></option><option value="broad"><?= e(t('واسع')) ?></option></select></div>
-            <?php else: ?><div><label class="label" for="aud-f13"><?= e(t('الحجم %')) ?></label><input id="aud-f13" name="ratio" type="number" min="1" max="<?= $plat === 'pinterestads' ? 10 : 20 ?>" value="1" class="input"></div><?php endif; ?>
+            <?php else: ?><div><label class="label" for="aud-f13"><?= e(t('الحجم %')) ?></label><input id="aud-f13" name="ratio" type="number" min="1" max="<?= $plat === 'pinterestads' ? 10 : 20 ?>" value="1" class="input"></div>
+            <label class="col-span-full flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" name="three" value="1" class="mt-0.5"><span><b class="font-medium"><?= e(t('أنشئ 3 أحجام للمقارنة: 1% و3% و5%')) ?></b><small class="block text-xs text-ink-600"><?= e(t('ثلاثة جماهير منفصلة من الأصل نفسه. الأوسع يشمل الأضيق، فقد يظهر الإعلان للشخص نفسه في أكثر من مجموعة.')) ?></small></span></label><?php endif; ?>
           </div>
           <p class="text-xs text-ink-500"><?= e(t('الجمهور بيتعمل على المنصة نفسها، ومش بيصرف فلوس لوحده.')) ?></p>
           <button class="btn-primary"><?= e(t('إنشاء الجمهور')) ?></button>

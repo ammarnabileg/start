@@ -7286,4 +7286,9 @@ return [
     'لكل ألف ظهور' => 'per 1,000 impressions',
     'ميزانية أعلى 20%' => '20% higher budget',
     'تعذّر الاتصال بالمنصة.' => 'Could not reach the platform.',
+    'أُنشئت 3 جماهير مشابهة: %s. عند جاهزيتها اخترها معًا من «المزيد» وأنشئ حملة تقارن بينها.' => '3 lookalike audiences created: %s. When they are ready, select them together from “More” and create a campaign that compares them.',
+    'أُنشئ %s فقط. %s' => 'Only %s created. %s',
+    'انقطع الاتصال ولم نتأكد من الباقي. راجع القائمة قبل المحاولة مرة أخرى.' => 'The connection dropped and the rest is unconfirmed. Check the list before trying again.',
+    'أنشئ 3 أحجام للمقارنة: 1% و3% و5%' => 'Create 3 sizes to compare: 1%, 3% and 5%',
+    'ثلاثة جماهير منفصلة من الأصل نفسه. الأوسع يشمل الأضيق، فقد يظهر الإعلان للشخص نفسه في أكثر من مجموعة.' => 'Three separate audiences from the same source. The wider one includes the narrower, so one person may see the ad from more than one ad set.',
 ];
