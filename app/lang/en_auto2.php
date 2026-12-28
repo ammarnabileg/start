@@ -7795,6 +7795,12 @@ return [
     "بلا حركة منذ %s" => "No activity for %s",
     "أكثر من دولة" => "Several countries",
     "منشورة أيضًا في:" => "Also published on:",
-    "اعرضها وابحث عن جهات تواصل" => "Show them and find contacts",
     "فتح القسم" => "Open section",
+    "اعرضها" => "Show them",
+    "منذ %s" => "%s ago",
+    "من الفتح إلى الإرسال" => "From open to submit",
+    "مرات الفتح" => "Opens",
+    "بدأ التعبئة" => "Started filling",
+    "العدّ منذ %s، ولا يشمل أعضاء فريقك." => "Counting since %s. Your team members are not included.",
+    "فتح المساعد الذكي" => "Open AI assistant",
 ];

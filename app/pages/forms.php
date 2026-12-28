@@ -229,6 +229,9 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
           <div class="ui-kpi"><b><?= number_format($st4['w']) ?></b><span><?= e(t('آخر 7 أيام')) ?></span></div>
           <div class="ui-kpi"><b><?= number_format($st4['l']) ?></b><span><?= e(t('سُجّلوا في العملاء (%s%%)', $st4['n'] ? round($st4['l'] / $st4['n'] * 100) : 0)) ?></span></div>
         </div>
+        <?php if ($ht = frm_hits($wid, (string)$f['id'])): $pc = function ($x) use ($ht) { return round($x / $ht['v'] * 100); }; ?><section class="fr-fun mb-3"><h3><?= e(t('من الفتح إلى الإرسال')) ?></h3>
+          <?php foreach ([[t('مرات الفتح'), $ht['v']], [t('بدأ التعبئة'), $ht['s']], [t('أُرسل'), $ht['d']]] as [$hl, $hn]): ?><div><span><?= e($hl) ?></span><i><u style="width:<?= max(1, $pc($hn)) ?>%"></u></i><b><?= number_format($hn) ?> <small><?= $pc($hn) ?>%</small></b></div><?php endforeach; ?>
+          <p><?= e(t('العدّ منذ %s، ولا يشمل أعضاء فريقك.', fmt_date($ht['from'] . ' 12:00:00', 'd/m/Y'))) ?></p></section><?php endif; ?>
         <?php if ($st4['n']): ?><div class="fr-k fr-spark mb-3"><small><?= e(t('الردود في آخر 14 يومًا')) ?></small><div role="img" aria-label="<?= e(t('الردود في آخر 14 يومًا: %s', implode('، ', $days))) ?>"><?php foreach ($days as $dk => $dn): ?><i style="height:<?= max(6, round($dn / $mx * 100)) ?>%" title="<?= e($dk . ': ' . $dn) ?>" class="<?= $dn ? 'on' : '' ?>"></i><?php endforeach; ?></div></div><?php endif; ?>
         <?php if (!$resp): ?>
         <div class="ds-state"><span class="ds-state-ico"><?= ui_icon('inbox', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('لا توجد ردود بعد')) ?></b><p class="ds-state-text"><?= e(t('شارك رابط النموذج أو رمز QR من قسم الإعدادات، وستظهر الردود هنا.')) ?></p><div class="ds-state-actions"><button type="button" class="btn-primary" data-copy="<?= e($u) ?>"><?= e(t('نسخ رابط النموذج')) ?></button></div></div>

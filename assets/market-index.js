@@ -92,12 +92,11 @@
     if (innerWidth > 640) return;
     [].slice.call(root.querySelectorAll('section.mx-card')).forEach(function (s, i) {
       var h = s.querySelector('.mx-h'); if (!h || s.dataset.fd || i < 2) return; s.dataset.fd = '1'; if (!open[key(s)]) s.classList.add('mx-fd');
-      var h2 = h.querySelector('h2'); h2.setAttribute('role', 'button'); h2.tabIndex = 0; h2.setAttribute('aria-expanded', String(!s.classList.contains('mx-fd')));
+      var h2 = h.querySelector('h2'), bt = document.createElement('button'); bt.type = 'button'; bt.className = 'mx-fb'; while (h2.firstChild) bt.appendChild(h2.firstChild); h2.appendChild(bt); bt.setAttribute('aria-expanded', String(!s.classList.contains('mx-fd')));
     });
   }
-  function toggle(s, on) { if (!s || !s.dataset.fd) return; s.classList.toggle('mx-fd', on === undefined ? !s.classList.contains('mx-fd') : !on); var o = !s.classList.contains('mx-fd'); open[key(s)] = o; s.querySelector('.mx-h h2').setAttribute('aria-expanded', String(o)); }
+  function toggle(s, on) { if (!s || !s.dataset.fd) return; s.classList.toggle('mx-fd', on === undefined ? !s.classList.contains('mx-fd') : !on); var o = !s.classList.contains('mx-fd'); open[key(s)] = o; s.querySelector('.mx-fb').setAttribute('aria-expanded', String(o)); }
   root.addEventListener('click', function (e) { var a = e.target.closest('a[href^="#mx-"]'); if (a) { var t = document.getElementById(a.getAttribute('href').slice(1)); if (t) toggle(t.closest('section[data-fd]') || t.querySelector('section[data-fd]'), true); return; }
-    var h = e.target.closest('.mx-h'); if (h && !e.target.closest('a,button,select,input')) toggle(h.closest('section[data-fd]')); }, true);
-  root.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.mx-h h2[role=button]')) { e.preventDefault(); toggle(e.target.closest('section')); } });
+    var h = e.target.closest('.mx-h'); if (h && (e.target.closest('.mx-fb') || !e.target.closest('a,button,select,input'))) toggle(h.closest('section[data-fd]')); }, true);
   paint(); new MutationObserver(paint).observe(root, { childList: true });
 })();

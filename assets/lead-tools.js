@@ -22,7 +22,8 @@
     k.style.width = br.width + 'px'; k.style.left = (br.left - pr.left + p.scrollLeft) + 'px'; }
   function setTab(k) { tab = k; try { localStorage.setItem('pd-tab', k); } catch (e) {}
     dl.querySelectorAll('#pd-tabs [data-pt]').forEach(function (b) { b.classList.toggle('on', b.dataset.pt === k); b.setAttribute('aria-selected', b.dataset.pt === k); }); var cb = dl.querySelector('#pd-tabs [data-pt].on'); if (cb && cb.scrollIntoView && dl.open) cb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    dl.querySelectorAll('.pd-pane').forEach(function (p) { var on = p.dataset.pane === k; p.classList.toggle('hidden', !on); if (on) { p.classList.remove('pd-in-a'); void p.offsetWidth; p.classList.add('pd-in-a'); } }); ink(); }
+    var duo = k === 'dt' && matchMedia('(min-width:1100px)').matches, wr = $('pd-p-info').parentNode; wr.classList.toggle('pd-duo', duo); // على الحاسوب: السجل بجانب البيانات
+    dl.querySelectorAll('.pd-pane').forEach(function (p) { var on = p.dataset.pane === k || duo && p.dataset.pane === 'ct'; p.classList.toggle('hidden', !on); if (on) { p.classList.remove('pd-in-a'); void p.offsetWidth; p.classList.add('pd-in-a'); } }); ink(); }
   $('pd-tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-pt]'); if (b) setTab(b.dataset.pt); });
   /* ---------- إشارات الشراء (Apollo): وظائف وأخبار الشركة ---------- */
   function sgPaint(j) { var p = $('pd-p-sg'); if (!p) return; var d = j && j.data;

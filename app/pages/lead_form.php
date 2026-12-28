@@ -30,6 +30,9 @@ if (function_exists('frm_all')) {
     if (!$F && !empty($_GET['f'])) $fail(404, t('هذا النموذج غير موجود.'));
 }
 if (!$F && setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, t('هذا النموذج غير متاح.'));
+// عدّاد الفتح والبدء يصل من المتصفح نفسه، فلا تُحسب روبوتات معاينة الروابط ولا أعضاء الفريق
+$count = $F && !current_user();
+if (isset($_GET['hit'])) { if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_GET['hit'], ['v', 's'], true)) ai_as_workspace($wid, function () use ($wid, $F) { frm_hit($wid, (string)$F['id'], (string)$_GET['hit']); }); http_response_code(204); exit; }
 $closed = $F ? ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }) : '';
 $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
 $cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0, 'budgets' => ''];
@@ -153,6 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $undo(); error_log('lead_form: ' . $e->getMessage()); $fail(500, t('تعذّر حفظ ردك الآن. لم يُرسل شيء، حاول مرة أخرى.')); }
     if ($err1 === 'slot') { $undo(); $fail(409, t('حُجز هذا الموعد قبل لحظات. اختر موعدًا آخر.')); }
     if ($flk !== '') { try { $g = db()->prepare('SELECT RELEASE_LOCK(?)'); $g->execute([$flk]); $g->fetchColumn(); } catch (Throwable $e) {} }
+    if ($count && !$isJson && isset($in['_ts'])) ai_as_workspace($wid, function () use ($wid, $F) { frm_hit($wid, (string)$F['id'], 'd'); });
     $thanks = trim((string)$cfg['thanks']) ?: ($phone === '' && $email === '' ? t('شكرًا لك. وصلنا ردك.') : t('شكرًا لك! سنتواصل معك قريبًا.'));
     if ($isJson || !empty($in['_ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'message' => $thanks], JSON_UNESCAPED_UNICODE); exit; }
     $done = $thanks;
@@ -261,6 +265,7 @@ body.fx.pv{background:#F6F8F6}
 <script>
 function H(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');}
 (function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_campaign=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
+<?php if ($count): ?>var ht=function(k){try{fetch(location.href.split('#')[0]+'&hit='+k,{method:'POST',keepalive:true});}catch(e){}};ht('v');f.addEventListener('input',function(){ht('s');},{once:true});<?php endif; ?>
 var dy=document.getElementById('days');if(dy)dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===d);x.setAttribute('aria-pressed',x===d?'true':'false');});f.querySelectorAll('.slots').forEach(function(x){x.hidden=x.dataset.for!==d.dataset.d;});});
 if(parent!==window&&window.ResizeObserver)new ResizeObserver(function(){try{parent.postMessage({aipushFormH:document.body.scrollHeight},'*');}catch(e){}}).observe(document.body);
 f.addEventListener('submit',function(e){e.preventDefault();var b=document.getElementById('sb'),er=document.getElementById('er');er.textContent='';

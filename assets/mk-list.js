@@ -44,6 +44,7 @@ window.MKList = function (root, o) {
     var from = pg * PS, to = from + PS, hit = [];
     rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); r.style.display = ok && (!PS || (n >= from && n < to)) ? '' : 'none'; if (ok) n++; });
     if (PS) pager(n);
+    var cn = root.querySelector('[data-capnote]'); if (cn) { if (pgEl && cn.previousElementSibling !== pgEl) pgEl.after(cn); cn.hidden = !!PS && pg < Math.ceil(n / PS) - 1; } // تنبيه الحد آخر القائمة فقط
     if (shown) { var all = Math.max(rows.length, +(shown.dataset.total || 0)); shown.textContent = n === all ? n.toLocaleString('en-US') : n.toLocaleString('en-US') + ' / ' + all.toLocaleString('en-US'); }
     if (empty) empty.classList.toggle('hidden', n > 0);
     cur = -1; focus(-1);

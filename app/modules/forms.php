@@ -63,6 +63,7 @@ function frm_purge(int $wid, string $id): int
     frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]);
     while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
     $d = db()->prepare('DELETE FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $d->execute([$wid, $id]);
+    try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
     frm_edit_list($wid, function (array $all) use ($id) { return array_filter($all, function ($x) use ($id) { return (string)($x['id'] ?? '') !== $id || empty($x['del']); }); });
     return $d->rowCount();
 }
@@ -112,6 +113,27 @@ function frm_count(int $wid, string $fid): int
 {
     try { frm_db(); $s = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $s->execute([$wid, $fid]); return (int)$s->fetchColumn(); }
     catch (Throwable $e) { error_log('frm count: ' . $e->getMessage()); return 0; }
+}
+/** عدّاد يومي للنموذج: فُتح (v) وبدأ التعبئة (s) وأُرسل (d). أعداد فقط، بلا أي بيانات عن الزائر. */
+function frm_hits_db(): void
+{
+    static $ok = false; if ($ok) return;
+    try { db()->query('SELECT 1 FROM frm_hits LIMIT 1'); } catch (Throwable $e) { db()->exec('CREATE TABLE IF NOT EXISTS frm_hits (workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, day DATE NOT NULL, v INT UNSIGNED NOT NULL DEFAULT 0, s INT UNSIGNED NOT NULL DEFAULT 0, d INT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, form_id, day)) DEFAULT CHARSET=utf8mb4'); }
+    $ok = true;
+}
+function frm_hit(int $wid, string $fid, string $k): void
+{
+    if (!in_array($k, ['v', 's', 'd'], true)) return;
+    try { frm_hits_db(); db()->prepare("INSERT INTO frm_hits (workspace_id, form_id, day, $k) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE $k = $k + 1")->execute([$wid, $fid, fmt_date(gmdate('Y-m-d H:i:s'), 'Y-m-d')]); }
+    catch (Throwable $e) { error_log('frm hit: ' . $e->getMessage()); }
+}
+/** @return array{v:int,s:int,d:int,from:string}|null */
+function frm_hits(int $wid, string $fid): ?array
+{
+    try { frm_hits_db(); $q = db()->prepare('SELECT SUM(v) v, SUM(s) s, SUM(d) d, MIN(day) f FROM frm_hits WHERE workspace_id = ? AND form_id = ?'); $q->execute([$wid, $fid]); $r = $q->fetch(); }
+    catch (Throwable $e) { return null; }
+    if (!$r || !(int)$r['v']) return null; $v = (int)$r['v']; $s = min($v, (int)$r['s']);
+    return ['v' => $v, 's' => $s, 'd' => min($v, (int)$r['d']), 'from' => (string)$r['f']];
 }
 /** عدد ردود كل النماذج باستعلام واحد */
 function frm_counts(int $wid): array
