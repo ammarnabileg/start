@@ -1231,10 +1231,10 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             </div>
             <div class="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl bg-ink-50 border border-ink-200 p-2 text-xs" id="cp-rep">
               <span class="font-medium text-ink-700"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 00-14.9-4M4 4v4h4M4 13a8 8 0 0014.9 4M20 20v-4h-4"/></svg> <?= e(t('كرّره')) ?></span>
-              <select id="cp-rep-k" class="input !mt-0 !h-8 !py-0 text-xs !w-auto"><option value="d"><?= e(t('كل كام يوم')) ?></option><option value="w"><?= e(t('كل أسبوع في نفس اليوم')) ?></option><option value="m"><?= e(t('كل شهر في نفس التاريخ')) ?></option><option value="mf"><?= e(t('أول يوم في كل شهر')) ?></option></select>
-              <input type="number" id="cp-rep-n" min="1" max="365" value="3" class="input !mt-0 !h-8 !py-0 text-xs !w-16">
+              <select id="cp-rep-k" aria-label="<?= e(t('نمط التكرار')) ?>" class="input !mt-0 !h-8 !py-0 text-xs !w-auto"><option value="d"><?= e(t('كل كام يوم')) ?></option><option value="w"><?= e(t('كل أسبوع في نفس اليوم')) ?></option><option value="m"><?= e(t('كل شهر في نفس التاريخ')) ?></option><option value="mf"><?= e(t('أول يوم في كل شهر')) ?></option></select>
+              <input type="number" id="cp-rep-n" aria-label="<?= e(t('كل كم يوم')) ?>" min="1" max="365" value="3" class="input !mt-0 !h-8 !py-0 text-xs !w-16">
               <span id="cp-rep-u"><?= e(t('يوم،')) ?></span>
-              <input type="number" id="cp-rep-c" min="1" max="60" value="10" class="input !mt-0 !h-8 !py-0 text-xs !w-16">
+              <input type="number" id="cp-rep-c" aria-label="<?= e(t('عدد مرات النشر')) ?>" min="1" max="60" value="10" class="input !mt-0 !h-8 !py-0 text-xs !w-16">
               <span><?= e(t('مرة')) ?></span>
               <button type="button" id="cp-rep-go" class="btn-primary !py-1 !text-xs"><?= e(t('طبّق')) ?></button>
               <span class="w-full text-[11px] text-ink-500"><?= e(t('كل مرة بتتعمل منشور منفصل في نفس الساعة، لحد 60 مرة. مش مربوط بحد Zernio لإعادة النشر.')) ?></span>
