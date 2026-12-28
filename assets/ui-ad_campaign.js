@@ -70,13 +70,24 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   // ما حدث في يوم من المنحنى: ملاحظات الفريق وتغييراته
   function evs(i) { var d = String((D[i] || {}).date || '').slice(0, 10); return (A.notes || []).filter(function (x) { return x.d === d; }).map(function (x) { return { n: 1, t: x.t }; }).concat((A.chg || []).filter(function (x) { return x.d === d; })); }
   document.addEventListener('acp-ev', function () { if (D.length) chart(); });
+  // الرسم نفسه على لوحة ثابتة المقاس، بعنوان الحملة والمؤشر، وخلفية تطابق المظهر
+  function png(label) {
+    var h = document.createElement('div'); h.style.cssText = 'position:fixed;left:-9999px;top:0;width:1200px;height:600px'; document.body.appendChild(h);
+    try {
+      var c = echarts.init(h, null, { renderer: 'canvas' }), o = ec.getOption(), nm = (($('acp-name') || document.querySelector('h1') || {}).textContent || '').trim(); o.animation = false; o.tooltip = undefined; o.series[0].showSymbol = D.length < 20;
+      o.title = [{ text: nm.length > 70 ? nm.slice(0, 70) + '…' : nm, subtext: label, left: 'center', top: 12, textStyle: { color: dark() ? '#F2F5F3' : '#081510', fontSize: 20 }, subtextStyle: { color: dark() ? '#8C9992' : '#5C6862', fontSize: 14 } }]; o.grid = [{ left: 30, right: 30, top: 90, bottom: 30, containLabel: true }];
+      c.setOption(o); var a = document.createElement('a'); a.href = c.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: dark() ? '#081510' : '#ffffff' }); a.download = 'chart-' + metric + '.png'; document.body.appendChild(a); a.click(); a.remove(); c.dispose();
+    } finally { h.remove(); }
+  }
   function chart() { var box = $('acp-chart'), none = !D.length || !MT.length || !window.echarts; box.classList.toggle('h-64', !none); $('acp-mt').classList.toggle('hidden', none || MT.length < 2); $('acp-mt').innerHTML = MT.map(function (x, i) { return '<button type="button" data-m="' + x[0] + '" class="' + (x[0] === metric ? 'on' : '') + '" title="' + (i + 1) + '">' + esc(x[1]) + '</button>'; }).join('');
     $('acp-kpi').querySelectorAll('[data-metric]').forEach(function (b) { b.classList.toggle('sel', b.dataset.metric === metric); });
     var evl = $('acp-evl'); if (evl) { evl.textContent = T.evL; evl.classList.toggle('hidden', none || !D.some(function (d, i) { return evs(i).length; })); }
+    if (none && $('acp-png')) $('acp-png').classList.add('hidden');
     if (none) { box.innerHTML = '<p class="text-sm text-ink-600 text-center py-6">' + esc(T.noData) + '</p>'; return; }
     var mt = MT.filter(function (x) { return x[0] === metric; })[0] || MT[0], v = series(mt[0]), avg = mt[0] === 'ctr' ? ctr(M) || 0 : mt[0] === 'cpc' ? cpc(M) || 0 : v.reduce(function (a, b) { return a + b; }, 0) / (v.length || 1), tc = dark() ? '#8C9992' : '#5C6862', gc = dark() ? '#1B2A24' : '#F0F4F1';
     var money1 = /spend|cpc/.test(mt[0]), fm = function (x) { return money1 ? money(x) : mt[0] === 'ctr' ? num(x, 2) + '%' : num(x); };
     ec = ec || echarts.init(box, null, { renderer: 'svg' });
+    var pb = $('acp-png'); if (pb) { pb.classList.remove('hidden'); pb.onclick = function () { png(mt[1] || mt[0]); }; }
     ec.setOption({ animationDuration: 600, grid: { left: 8, right: 8, top: 16, bottom: 24, containLabel: true },
       tooltip: { trigger: 'axis', backgroundColor: dark() ? '#081510' : '#fff', borderColor: dark() ? '#2C3A33' : '#DDE5E0', textStyle: { color: dark() ? '#DDE5E0' : '#081510' }, confine: true, extraCssText: 'max-width:280px;white-space:normal', formatter: function (p) { return p[0].axisValue + '<br><b>' + fm(p[0].value) + '</b>' + evs(p[0].dataIndex).slice(0, 5).map(function (x) { return '<div style="margin-top:4px;overflow-wrap:anywhere" dir="auto">' + esc(x.n ? T.evN : T.evC) + ': ' + esc(x.t.slice(0, 140)) + '</div>'; }).join(''); } },
       xAxis: { type: 'category', data: D.map(function (d) { return String(d.date || '').slice(5); }), axisLine: { lineStyle: { color: gc } }, axisLabel: { color: tc, fontSize: 10 }, axisTick: { show: false } },
