@@ -37,6 +37,11 @@ $payload = function () use ($host) {
     return ['week' => array_map(function ($c, $x) { return ['cid' => (int)$c, 'k' => array_map(null, array_keys($x), array_values($x))]; }, array_keys($wk), $wk), 'comps' => $C, 'events' => array_values(array_filter($E, function ($e) { return $e['kind'] !== 'first'; })), 'prices' => $P, 'saved' => cmp_saved_ids(),
         'k' => ['n' => count(array_filter($C, function ($x) { return empty($x['self']); })), 'changes' => count($rec), 'up' => count(array_filter($rec, function ($e) { return $e['kind'] === 'price_up'; })), 'down' => count(array_filter($rec, function ($e) { return $e['kind'] === 'price_down'; })), 'cheaper' => $cheaper]];
 };
+if (($_GET['ajax'] ?? '') === 'logo') { // شعار المنافس من موقعه، من المخزن نفسه المستخدم للموردين. رابط صفحة سوشيال ليس موقعه
+    if (session_status() === PHP_SESSION_ACTIVE) { csrf_token(); session_write_close(); }
+    $lc = comp_get((int)($_GET['id'] ?? 0)); $ld = $lc ? tg_domain((string)$lc['url']) : '';
+    co_logo_send(preg_match('/(^|\.)(facebook|fb|instagram|linkedin|tiktok|youtube|twitter|x|snapchat|threads|wa|t|linktr)\.(com|me|net|ee)$/', $ld) ? '' : $ld);
+}
 if (($_GET['export'] ?? '') === 'csv') { header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="competitors-' . fmt_date('now', 'Y-m-d') . '.csv"'); header('X-Content-Type-Options: nosniff'); log_activity('competitor.export', ''); echo cmp_csv(); exit; }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $GLOBALS['cw_no_psi'] = true; // PageSpeed بطيء (لحد دقيقة): بيتعمل من التشغيل الدوري بس
