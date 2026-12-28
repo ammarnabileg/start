@@ -47,7 +47,7 @@ function assistant_context(bool $extended = false): string
             return ['platform' => $p['platform'] ?? '', 'date' => substr((string)($p['publishedAt'] ?? ''), 0, 10), 'text' => mb_substr(trim((string)($p['content'] ?? '')), 0, 120),
                 'metrics' => array_intersect_key((array)($p['analytics'] ?? $p['metrics'] ?? []), array_flip(['impressions', 'reach', 'likes', 'comments', 'shares', 'clicks', 'engagementRate']))];
         }, $posts);
-        $best = $al !== null ? [] : ($g(function () use ($z, $pid) { return an_best_time($z, ['profileId' => $pid]); }) ?: []);
+        $best = $al !== null ? [] : ($g(function () use ($z, $pid) { return an_best_time($z, ['profileId' => $pid]); }) ?: []); if (array_sum(array_map(fn($s) => (int)($s['post_count'] ?? 0), $best)) < 10) $best = []; // بيانات قليلة
         $ctx['best_times_utc'] = array_slice($best, 0, 6);
         $okPost = function ($p) use ($al) { foreach ((array)($p['platforms'] ?? []) as $x) if (is_array($x) && in_array(pub_acc_id($x['accountId'] ?? ''), $al, true)) return true; return false; };
         $up = null;

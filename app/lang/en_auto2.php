@@ -8388,4 +8388,5 @@ return [
     "ملف واتساب" => "WhatsApp profile",
     "خطط المحتوى" => "content plans",
     "تصاميم" => "designs",
+    "لا نقترح وقتًا لهذه الحسابات قبل %s منشورات منشورة على الأقل:" => "No suggested time for these accounts until they have at least %s published posts:",
 ];

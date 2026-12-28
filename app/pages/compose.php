@@ -193,12 +193,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cpt_s
 // #16: أحسن وقت لكل حساب مختار لوحده (من تفاعله هو، مش متوسط كل الحسابات)
 if (($_GET['ajax'] ?? '') === 'best' && $z && function_exists('next_best_time')) {
     header('Content-Type: application/json; charset=utf-8');
-    $out = [];
+    $out = []; $few = [];
     $okAcc = acc_allowed(); foreach (array_slice(array_filter(array_map('strval', (array)($_GET['acc'] ?? []))), 0, 8) as $acc) { if ($okAcc !== null && !in_array($acc, $okAcc, true)) continue;
-        $nb = next_best_time($z, $acc);
-        if ($nb) $out[] = ['acc' => $acc, 'at' => $nb->format('Y-m-d\TH:i'), 'label' => weekday_name((int)$nb->format('w')) . ' ' . cp_hm($nb)];
+        $nn = null; $nb = next_best_time($z, $acc, $nn);
+        if ($nb) $out[] = ['acc' => $acc, 'at' => $nb->format('Y-m-d\TH:i'), 'label' => weekday_name((int)$nb->format('w')) . ' ' . cp_hm($nb)]; elseif ($nn !== null) $few[] = $acc;
     }
-    exit(json_encode(['ok' => true, 'items' => $out], JSON_UNESCAPED_UNICODE));
+    exit(json_encode(['ok' => true, 'items' => $out, 'few' => $few], JSON_UNESCAPED_UNICODE));
 }
 // أقرب موعد فارغ في الطابور، وهل له مواعيد مفعّلة أصلًا
 if (($_GET['ajax'] ?? '') === 'queue' && $z) {
@@ -1241,7 +1241,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
               <p class="text-[11px] text-ink-400 mt-1"><?= e(t('محسوب من تفاعل منشوراتك اللي فاتت.')) ?></p>
             <?php endif; ?>
             <?php if (module_enabled('analytics') && function_exists('next_best_time')): ?>
-            <div id="cp-best" class="hidden mt-2 rounded-xl border border-lime-200 bg-lime-50/50 p-2 space-y-1 text-xs"><div class="text-[11px] text-ink-500">⚡ <?= e(t('أفضل وقت لكل حساب على حدة:')) ?></div><div id="cp-best-l" class="flex flex-wrap gap-1.5"></div></div>
+            <div id="cp-best" class="hidden mt-2 rounded-xl border border-lime-200 bg-lime-50/50 p-2 space-y-1 text-xs"><div class="text-[11px] text-ink-500">⚡ <?= e(t('أفضل وقت لكل حساب على حدة:')) ?></div><div id="cp-best-l" class="flex flex-wrap gap-1.5"></div><p id="cp-best-f" class="text-[11px] text-ink-600" hidden></p></div>
             <script>(function () {
               var box = document.getElementById('cp-best'), lst = document.getElementById('cp-best-l'), tmr = null, names = {};
               document.querySelectorAll('input[name="accounts[]"]').forEach(function (c) { var l = c.closest('label'); var ls = l ? l.innerText.split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }) : []; names[c.value] = (c.dataset.plat ? c.dataset.plat.charAt(0).toUpperCase() + c.dataset.plat.slice(1) + ' · ' : '') + (ls[0] || '').slice(0, 24); });
@@ -1250,7 +1250,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                 if (acc.length < 1) { box.classList.add('hidden'); return; }
                 var q = acc.map(function (a) { return 'acc[]=' + encodeURIComponent(a); }).join('&');
                 fetch(location.pathname + '?p=compose&ajax=best&' + q).then(function (r) { return r.json(); }).then(function (r) {
-                  if (!r.ok || !r.items.length) { box.classList.add('hidden'); return; }
+                  var fw = document.getElementById('cp-best-f'), fl = (r.few || []).map(function (a) { return names[a] || ''; }).filter(Boolean); fw.hidden = !fl.length; fw.textContent = fl.length ? <?= json_encode(t('لا نقترح وقتًا لهذه الحسابات قبل %s منشورات منشورة على الأقل:', BEST_MIN), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?> + ' ' + fl.join(' · ') : ''; if (!r.ok || !(r.items.length || fl.length)) { box.classList.add('hidden'); return; }
                   lst.innerHTML = r.items.map(function (it) { return '<button type="button" class="chip text-xs" data-at="' + it.at + '" title="' + it.at.replace('T', ' ') + '">' + String(names[it.acc] || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + ': <b>' + it.label + '</b></button>'; /* اسم الحساب نص مش HTML */ }).join('');
                   box.classList.remove('hidden');
                 }).catch(function () {});
