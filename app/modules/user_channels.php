@@ -109,12 +109,18 @@ function uc_ms_test(array $c): string
 }
 /** عنوان الرجوع المسجّل عند Microsoft: ثابت مهما تغيّر شكل الروابط، ويجب أن يطابق المسجّل حرفيًّا */
 function uc_ms_redirect(): string { return base_url() . '/ms_oauth'; }
+const UC_MS_VIA = 'offline_access openid email User.Read Mail.Send Mail.Read Mail.Read.Shared Mail.Send.Shared';
+/** مسار الصندوق في Graph: بريد صاحب الجلسة نفسه، أو Shared mailbox يُفتح بصلاحيته */
+function uc_ms_root(?array $m): string { return !empty($m['via']) ? '/users/' . rawurlencode((string)$m['email']) : '/me'; }
+/** Microsoft تشترط ذكر المرسل صراحةً عند الإرسال باسم صندوق آخر */
+function uc_ms_from(?array $m): array { return !empty($m['via']) ? ['from' => ['emailAddress' => ['address' => (string)$m['email']]]] : []; }
 /** $share: الصندوق الذي سيُسجَّل الدخول به يصبح مشتركًا لكل أعضاء الشركة المفتوحة */
-function uc_ms_auth_url(int $uid, bool $share = false): string
+function uc_ms_auth_url(int $uid, bool $share = false, string $via = ''): string
 {
+    $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
     $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_share'] = $share ? 1 : 0; $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
-        'response_mode' => 'query', 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
+        'response_mode' => 'query', 'scope' => $via !== '' ? UC_MS_VIA : 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
 function uc_ms_token(array $post, ?int $wid = null): array
 {
@@ -133,10 +139,18 @@ function uc_ms_graph(string $method, string $path, string $tok, ?array $body = n
     if ($st < 200 || $st >= 300) throw new MailException('Microsoft ' . $st . ': ' . mb_substr((string)$raw, 0, 200));
     return json_decode((string)$raw, true) ?: [];
 }
-function uc_ms_save(int $uid, array $tok, int $wid): array
+function uc_ms_save(int $uid, array $tok, int $wid, string $via = ''): array
 {
     $me = uc_ms_graph('GET', '/me', $tok['access_token']); $em = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
     $m = ['type' => 'ms', 'ws' => $wid, 'email' => $em, 'name' => (string)($me['displayName'] ?? ''), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? ''), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120, 'scope' => (string)($tok['scope'] ?? '')];
+    if ($via !== '' && strcasecmp($via, $em) !== 0) { // نتأكد أن الحساب يفتح الصندوق فعلًا قبل حفظه، دون قراءة أي رسالة
+        $m['via'] = $em; $m['email'] = mb_strtolower($via); $m['name'] = '';
+        try { uc_ms_graph('GET', uc_ms_root($m) . '/mailFolders/inbox?$select=id', $tok['access_token']); }
+        catch (Throwable $e) {
+            if (preg_match('/^Microsoft (400|403|404)/', $e->getMessage())) throw new MailException(t('الحساب %s لا يستطيع فتح %s. اطلب من مسؤول Microsoft 365 منحه صلاحيتي Read and manage وSend as على هذا الصندوق، ثم حاول بعد ساعة.', $em, $m['email']));
+            throw new MailException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.'));
+        }
+    }
     uc_mail_put($uid, $m); return $m;
 }
 function uc_ms_access(int $uid, string $which = ''): string
