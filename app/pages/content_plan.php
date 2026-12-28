@@ -650,7 +650,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
     <?php if ($plan || !$plans): $cfg['media'] = url('media'); ?><script>window.CP = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script><?php endif; ?>
     <?php if (!$plan): ?><script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script><?php endif; ?>
     <?php if (!$plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><?php endif; ?>
-    <?php if ($plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><script src="assets/vendor/fabric-5.3.0.min.js"></script><?php endif; ?>
+    <?php if ($plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><script src="assets/vendor/fabric-5.3.0.min.js?v=5.3.0"></script><?php endif; ?>
     <script src="assets/content-plan.js?v=<?= asset_v('assets/content-plan.js') ?>.<?= (int)@filemtime(__DIR__ . "/../../assets/content-plan.js") ?>"></script>
     <?php
 });

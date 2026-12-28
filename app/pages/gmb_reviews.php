@@ -186,7 +186,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
       </div>
     </div></dialog>
     <script>window.GRL = <?= json_encode(['load' => t('نقرأ الرابط من Google...'), 'pick' => t('اختر الفرع أولًا.'), 'err' => t('تعذّر جلب الرابط. أعد المحاولة.'), 'ok' => t('نُسخ'), 'no' => t('تعذّر النسخ'), 'ask' => t('امسح الرمز وشاركنا رأيك على Google')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script src="assets/vendor/qrcode-generator-1.4.4.js"></script><script src="assets/gmb-rlink.js?v=<?= asset_v('assets/gmb-rlink.js') ?>"></script>
+    <script src="assets/vendor/qrcode-generator-1.4.4.js?v=1.4.4"></script><script src="assets/gmb-rlink.js?v=<?= asset_v('assets/gmb-rlink.js') ?>"></script>
     <?php endif;
     gmb_options_note($options);
     gmb_location_picker($options, $loc, 'gmb_reviews', true, ['stars' => $keep['stars'], 'replied' => $replied, 'platform' => $platform]);

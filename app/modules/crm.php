@@ -1616,7 +1616,7 @@ function crm_leads_per_post(): array
 function to_lead_script(): void
 {
     echo '<script>window.TOLEAD = ' . json_encode(['url' => url('crm_leads'), 'csrf' => csrf_token(), 'added' => t('اتضاف للـ Leads ✓'), 'merged' => t('كان موجود، ربطناه بنفس العميل'), 'open' => t('افتح'), 'err' => t('حصل خطأ، جرب تاني')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
-        . '<script src="assets/to-lead.js?v=' . e(APP_VERSION) . '"></script>';
+        . '<script src="assets/to-lead.js?v=' . asset_v('assets/to-lead.js') . '"></script>';
 }
 
 /** أنواع التواصل في سجل العميل */

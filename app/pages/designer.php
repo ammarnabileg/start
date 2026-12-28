@@ -451,7 +451,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
     wrap.addEventListener('click', function(e){ var b=e.target.closest('.dz-ailang'); if(!b) return; cur=b.getAttribute('data-lang')||''; try{ localStorage.setItem(KEY,cur); }catch(e2){} paint(); });
     paint();
   })();</script>
-  <script src="assets/vendor/fabric-5.3.0.min.js" defer></script>
+  <script src="assets/vendor/fabric-5.3.0.min.js?v=5.3.0" defer></script>
   <script src="assets/designer.js?v=<?= asset_v('assets/designer.js') ?>" defer></script>
   <script src="assets/designer-pro.js?v=<?= asset_v('assets/designer-pro.js') ?>" defer></script>
   <script src="assets/designer-plus.js?v=<?= asset_v('assets/designer-plus.js') ?>" defer></script>
