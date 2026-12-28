@@ -239,15 +239,18 @@
   function bars(o, nameF, den) { var t = den || 0; if (!t) Object.keys(o).forEach(function (k) { t += o[k]; }); return '<div class="cs-mix">' + Object.keys(o).map(function (k) { var pc = Math.round(o[k] / t * 100); return '<div><span>' + esc(nameF(k)) + '</span><i><b style="width:' + pc + '%"></b></i><em><bdi dir="ltr">' + o[k] + '</bdi></em></div>'; }).join('') + '</div>'; }
   function adsBody(c, r) {
     var busy = r.pending, h = '<div class="cs-head"><div>' + (r.checked ? '<small class="text-ink-400">' + esc(T.aChecked) + ' ' + esc(r.checked) + '</small>' : '') + '</div>' + (r.on && r.page ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-arefresh' + (busy ? ' disabled' : '') + '>' + ic('refresh') + '<span>' + esc(busy ? T.sReading : T.aRefresh) + '</span></button>' : '') + '</div>';
-    if (!r.on) { return h + '<div class="cs-sec" style="text-align:center;padding:1.6rem 1rem"><b class="block text-ink-900">' + esc(T.aLibT) + '</b><p class="cs-sub" style="margin:.4rem auto 1rem;max-width:520px">' + esc(T.aLibH) + '</p><a class="btn-primary inline-flex" href="' + hu(r.lib) + '" target="_blank" rel="noopener">' + esc(T.aLibB) + ' ↗</a>' +
+    var lib = '<div data-adlib>' + libBody(c.id) + '</div>', has = r.active.length || r.stopped.length;
+    if (!r.on && has) h += '<p class="cs-note">' + esc(T.lOff) + ' <a class="link" href="' + hu(r.lib) + '" target="_blank" rel="noopener">' + esc(T.aLibB) + '</a></p>';
+    else h += lib;
+    if (!r.on && !has) { return h + '<div class="cs-sec" style="text-align:center;padding:1.6rem 1rem"><b class="block text-ink-900">' + esc(T.aLibT) + '</b><p class="cs-sub" style="margin:.4rem auto 1rem;max-width:520px">' + esc(T.aLibH) + '</p><a class="btn-primary inline-flex" href="' + hu(r.lib) + '" target="_blank" rel="noopener">' + esc(T.aLibB) + ' ↗</a>' +
       '<details class="cs-links" style="text-align:start;margin-top:1rem"' + (r.pid ? '' : ' open') + '><summary>' + esc(T.aPidT) + (r.pid ? ' ✓' : '') + '</summary><p>' + esc(T.aPidH) + '</p><input class="input" data-apid dir="ltr" placeholder="https://www.facebook.com/ads/library/?...view_all_page_id=..." value="' + esc(r.pid) + '"><button type="button" class="btn-primary !py-1.5 !text-xs mt-2" data-apidsave>' + esc(T.aPidS) + '</button></details></div>'; }
-    if (!r.page) return h + '<div class="cs-note">' + esc(T.aNoPage) + '</div>';
+    if (!r.page && !has) return h + '<div class="cs-note">' + esc(T.aNoPage) + '</div>';
     if (r.err) h += '<p class="cs-err">' + esc(r.err) + '</p>';
     if (busy) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(T.aBusy) + '</p>';
     var k = r.k;
     h += '<div class="cs-kp">' + [[k.active, T.aActive, ''], [k.win, T.aWin, T.aWinH], [k.weak, T.aWeak, T.aWeakH], [k.new, T.aNew, T.aNewH], [k.avgDays, T.aAvg, T.aAvgH]].map(function (x) { return '<div><small>' + esc(x[1]) + '</small><b>' + x[0] + '</b>' + (x[2] ? '<i>' + esc(x[2]) + '</i>' : '') + '</div>'; }).join('') + '</div>';
     if (!r.checked && !busy) return h + '<p class="text-sm text-ink-400 mt-3">' + esc(T.aNever) + '</p>';
-    if (!k.active) return h + '<p class="text-sm text-ink-400 mt-3">' + esc(T.aNone) + '</p>' + stoppedHtml(r);
+    if (!k.active) return h + '<p class="text-sm text-ink-400 mt-3">' + esc(T.aNone) + '</p>' + stoppedHtml(r) + (!r.on && has ? lib : '');
     if (Object.keys(r.platforms).length) h += '<section class="cs-sec"><h4>' + esc(T.aPl) + '</h4>' + bars(r.platforms, function (p) { return APN[p] || p; }, r.k.active) + '</section>';
     if (Object.keys(r.formats).length > 1 || Object.keys(r.ctas).length) h += '<section class="cs-sec"><h4>' + esc(T.aFmt) + '</h4>' + bars(r.formats, function (x) { return T['f_' + x] || x; }) + (Object.keys(r.ctas).length ? '<p class="cs-sub" style="margin-top:.8rem">' + esc(T.aCtas) + '</p><div class="cs-chips">' + Object.keys(r.ctas).map(function (x) { return '<span class="cs-chip">' + esc(x) + ' <i>' + r.ctas[x] + '</i></span>'; }).join('') + '</div>' : '') + '</section>';
     // خلاصة: إيه اللي بيميّز الرابح عن الخاسر عنده (شكل + زر إجراء + متوسط العمر)
@@ -267,10 +270,22 @@
     var list = r.active.filter(function (a) { return (!adF.pl || a.platforms.indexOf(adF.pl) >= 0) && (!adF.q || ((a.body || '') + ' ' + (a.title || '')).toLowerCase().indexOf(adF.q) >= 0); });
     h += '<section class="cs-sec"><h4>' + esc(T.aAll) + ' <small>' + list.length + '</small></h4><div class="cs-ftr"><select data-afp class="cx-sel"><option value="">' + esc(T.sAllPl) + '</option>' + Object.keys(pls).map(function (p) { return '<option value="' + p + '"' + (adF.pl === p ? ' selected' : '') + '>' + esc(APN[p] || p) + '</option>'; }).join('') + '</select><input type="search" data-aq class="input !h-8 !text-xs flex-1" placeholder="' + esc(T.aFind) + '" value="' + esc(adF.q) + '"></div>' +
       list.slice(0, adF.more).map(adCard).join('') + (list.length > adF.more ? '<button type="button" class="btn-ghost w-full !text-xs" data-amore>' + esc(T.sMore) + '</button>' : '') + '</section>';
-    return h + stoppedHtml(r); }
+    return h + stoppedHtml(r) + (!r.on && has ? lib : ''); }
   function stoppedHtml(r) { return r.stopped.length ? '<details class="cs-links mt-3"><summary>' + esc(f(T.aStopped, r.k.stopped)) + '</summary>' + r.stopped.map(adCard).join('') + '</details>' : ''; }
+  // إعلانات المنافس من مكتبتي Meta وLinkedIn (المصدر نفسه في صفحات الحملات)
+  var LIB = {}, libBusy = {};
+  function libCard(a) { var ht = /^https:/.test(a.img || '');
+    return '<div class="ca-ad">' + (ht ? '<img src="' + esc(a.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '<span class="ca-noimg">' + ic('megaphone', 'w-5 h-5') + '</span>') + '<div class="min-w-0 flex-1"><b class="ca-t" dir="auto">' + esc(a.head || a.who) + '</b>' + (a.body ? '<p dir="auto">' + esc(a.body) + '</p>' : '') +
+      '<div class="ca-meta">' + (a.video ? '<span>' + esc(T.lVid) + '</span>' : a.kind ? '<span>' + esc(a.kind) + '</span>' : '') + (a.from ? '<span>' + esc(T.lFrom) + ' <bdi dir="ltr">' + esc(a.from) + '</bdi></span>' : '') + (a.to ? '<span>' + esc(T.lTo) + ' <bdi dir="ltr">' + esc(a.to) + '</bdi></span>' : '') + (a.imp ? '<span>' + esc(T.lImp) + ' <bdi dir="ltr">' + esc(a.imp) + '</bdi></span>' : '') + (a.host ? '<span dir="ltr">' + esc(a.host) + '</span>' : '') +
+      (a.url ? '<a class="link ms-auto" href="' + hu(a.url) + '" target="_blank" rel="noopener noreferrer">' + esc(T.lOpen) + '</a>' : '') + '</div></div></div>'; }
+  function libBody(id) { var L = LIB[id], h = '<section class="cs-sec"><div class="flex flex-wrap items-center gap-2"><h4 class="flex-1">' + esc(T.lT) + '</h4>' + (L ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-lre' + (libBusy[id] ? ' disabled' : '') + '>' + ic('refresh') + '<span>' + esc(T.lRe) + '</span></button>' : '') + '</div><p class="cs-sub">' + esc(T.lH) + '</p>';
+    if (!L) return h + '<p class="cs-pend" role="status"><span class="ai-spin"></span>' + esc(T.lBusy) + '</p></section>';
+    return h + [['meta', 'Meta'], ['linkedin', 'LinkedIn']].map(function (x) { var r = L[x[0]] || { rows: [] }; return '<h5 class="ca-libh">' + x[1] + ' <small>' + r.rows.length + '</small></h5>' + (r.err ? '<p class="cs-err">' + esc(r.err) + '</p>' : '') + (r.rows.length ? '<div class="ca-grid">' + r.rows.map(libCard).join('') + '</div>' : r.err ? '' : '<p class="cs-sub">' + esc(T.lNone) + '</p>'); }).join('') + '</section>'; }
+  function libPaint(id) { var b = openId === id && root.querySelector('[data-adlib]'); if (b) b.innerHTML = libBody(id); }
+  function libLoad(id, force) { if (libBusy[id] || (LIB[id] && !force)) return; libBusy[id] = 1; libPaint(id);
+    var bad = { rows: [], err: T.err }; post(force ? { action: 'ads_lib', id: id, force: 1 } : { action: 'ads_lib', id: id }).then(function (j) { LIB[id] = j && j.ok ? j.r : { meta: bad, linkedin: bad }; }, function () { LIB[id] = { meta: bad, linkedin: bad }; }).then(function () { libBusy[id] = 0; libPaint(id); }); }
   function adsPaint() { var a = root.querySelector('[data-ads]'), c = D.comps.filter(function (x) { return x.id === openId; })[0]; if (a && c && ADS[c.id]) a.innerHTML = adsBody(c, ADS[c.id]); }
-  function adsLoad(id, action) { return post({ action: action || 'ads', id: id }).then(function (j) { if (!j || !j.ok) { toast((j && j.error) || T.err, 'error'); if (openId === id) { if (ADS[id]) adsPaint(); else loadBad('[data-ads]', 'ads', j); } return j; } ADS[id] = j.r; D.comps.forEach(function (c) { if (c.id === id) c.ads = j.r.k.active; }); if (openId === id && sTab === 'ads') adsPaint(); clearTimeout(adT); if (j.r.pending && openId === id) adT = setTimeout(function () { adsLoad(id, 'ads_poll'); }, 8000); return j; }); }
+  function adsLoad(id, action) { return post({ action: action || 'ads', id: id }).then(function (j) { if (!j || !j.ok) { toast((j && j.error) || T.err, 'error'); if (openId === id) { if (ADS[id]) adsPaint(); else loadBad('[data-ads]', 'ads', j); } return j; } ADS[id] = j.r; D.comps.forEach(function (c) { if (c.id === id) c.ads = j.r.k.active; }); if (openId === id && sTab === 'ads') { adsPaint(); libLoad(id); } clearTimeout(adT); if (j.r.pending && openId === id) adT = setTimeout(function () { adsLoad(id, 'ads_poll'); }, 8000); return j; }); }
 
   /* ---------- الموقع ---------- */
   var SITE = {}, rkT = null;
@@ -514,6 +529,7 @@
     if (t.closest('[data-seocrawl]')) { seoCrawlRun(openId); return; }
     if ((b = t.closest('[data-wkwsave]'))) { b.disabled = true; var kwv = root.querySelector('[data-wkw]').value; siteLoad(openId, 'kw_save', { kw: kwv }).then(function (j) { b.disabled = false; if (j && j.ok) toast(j.msg || (j.started ? T.wRankStarted : T.sSaved)); }); return; }
     if ((b = t.closest('[data-apidsave]'))) { var iv = root.querySelector('[data-apid]'); b.disabled = true; post({ action: 'ads_pid', id: openId, v: iv ? iv.value : '' }).then(function (j) { b.disabled = false; if (!j || !j.ok) return toast((j && j.error) || T.err, 'error'); ADS[openId] = j.r; adsPaint(); toast(T.saved || '✓', true); }); return; }
+    if (t.closest('[data-lre]')) { libLoad(openId, true); return; }
     if ((b = t.closest('[data-arefresh]'))) { b.disabled = true; b.querySelector('span').textContent = T.sReading; adsLoad(openId, 'ads_refresh').then(function (j) { if (j && j.ok) toast(T.aStarted); }); return; }
     if (t.closest('[data-amore]')) { adF.more += 20; adsPaint(); return; }
     if ((b = t.closest('[data-srefresh]'))) { b.disabled = true; b.querySelector('span').textContent = T.sReading; socLoad(openId, 'social_refresh').then(function (j) { if (j && j.ok) toast(j.started ? f(T.sStarted, j.started) : T.sNoAcc); }); return; }

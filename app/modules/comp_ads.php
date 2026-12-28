@@ -175,7 +175,7 @@ function ca_report(array $c): array
 {
     $pdo = db(); $cid = (int)$c['id'];
     $st = $pdo->prepare('SELECT * FROM competitor_ads WHERE competitor_id = ? ORDER BY active DESC, COALESCE(started, DATE(first_seen)) ASC'); $st->execute([$cid]); $rows = $st->fetchAll();
-    $today = new DateTime('today');
+    $today = new DateTime('today'); $old = $c['ads_check'] && strtotime((string)$c['ads_check']) < time() - 2 * 86400; if ($old) $today = new DateTime(substr((string)$c['ads_check'], 0, 10)); // قراءة قديمة: لا نعدّ أيامًا لم نرَ الإعلان فيها
     $map = function ($r) use ($today) {
         $s = $r['started'] ?: substr((string)$r['first_seen'], 0, 10); $e = $r['active'] ? $today : new DateTime((string)($r['ended'] ?: $r['last_seen'] ?: $s));
         $days = max(1, (int)(new DateTime($s))->diff($e)->days + 1);
@@ -210,7 +210,7 @@ function ca_report(array $c): array
         return ['n' => count($set), 'fmt' => $topKey($f), 'cta' => $topKey($ct), 'avgDays' => $set ? (int)round(array_sum(array_column($set, 'days')) / count($set)) : 0];
     };
     $insight = ['win' => $mix($win), 'weak' => $mix($weak)];
-    return ['page' => ca_page($c), 'lib' => ca_lib_url($c), 'pid' => (string)setting('ca_pid_' . (int)$c['id'], ''), 'on' => function_exists('cs_on') && cs_on(), 'pending' => ca_pending($cid), 'err' => (string)setting('ca_err_' . $cid, ''), 'checked' => $c['ads_check'] ? fmt_date($c['ads_check'], 'd/m h:i A') : '',
+    return ['page' => ca_page($c), 'lib' => ca_lib_url($c), 'pid' => (string)setting('ca_pid_' . (int)$c['id'], ''), 'on' => function_exists('cs_on') && cs_on(), 'pending' => ca_pending($cid), 'err' => (string)setting('ca_err_' . $cid, ''), 'old' => $old ? 1 : 0, 'checked' => $c['ads_check'] ? fmt_date($c['ads_check'], 'd/m h:i A') : '',
         'k' => ['active' => count($act), 'win' => count($win), 'weak' => count($weak), 'new' => count($new), 'avgDays' => $act ? (int)round(array_sum(array_column($act, 'days')) / count($act)) : 0, 'started30' => $started30, 'stopped' => count($all) - count($act)],
         'active' => $act, 'win' => array_slice($win, 0, 20), 'weak' => array_slice($weak, 0, 20), 'new' => $new, 'insight' => $insight, 'platforms' => $pl, 'formats' => $fmt, 'ctas' => array_slice($cta, 0, 8, true), 'landing' => array_slice($lp, 0, 15),
         'stopped' => array_slice(array_values(array_filter($all, function ($a) { return !$a['active']; })), 0, 20)];
