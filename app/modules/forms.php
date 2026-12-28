@@ -127,13 +127,20 @@ function frm_hit(int $wid, string $fid, string $k): void
     try { frm_hits_db(); db()->prepare("INSERT INTO frm_hits (workspace_id, form_id, day, $k) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE $k = $k + 1")->execute([$wid, $fid, fmt_date(gmdate('Y-m-d H:i:s'), 'Y-m-d')]); }
     catch (Throwable $e) { error_log('frm hit: ' . $e->getMessage()); }
 }
+/** حد العدّ: 40 في الساعة لكل عنوان، بمفتاح مجزّأ مستقل عن حد الإرسال */
+function frm_hit_ok(int $wid): bool
+{
+    try { $k = 'h:' . substr(hash_hmac('sha256', client_ip(), (string)setting('crm_form_token_' . $wid, '')), 0, 40); $q = db()->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?'); $q->execute([$wid, $k, date('Y-m-d H:i:s', time() - 3600)]);
+        if ((int)$q->fetchColumn() >= 40) return false; db()->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)')->execute([$wid, $k]);
+        if (random_int(1, 50) === 1) db()->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); return true; } catch (Throwable $e) { return false; }
+}
 /** @return array{v:int,s:int,d:int,from:string}|null */
 function frm_hits(int $wid, string $fid): ?array
 {
     try { frm_hits_db(); $q = db()->prepare('SELECT SUM(v) v, SUM(s) s, SUM(d) d, MIN(day) f FROM frm_hits WHERE workspace_id = ? AND form_id = ?'); $q->execute([$wid, $fid]); $r = $q->fetch(); }
     catch (Throwable $e) { return null; }
-    if (!$r || !(int)$r['v']) return null; $v = (int)$r['v']; $s = min($v, (int)$r['s']);
-    return ['v' => $v, 's' => $s, 'd' => min($v, (int)$r['d']), 'from' => (string)$r['f']];
+    if (!$r || !(int)$r['v']) return null; $v = (int)$r['v']; $d = min($v, (int)$r['d']); $s = min($v, max($d, (int)$r['s'])); // من أرسل فقد بدأ
+    return ['v' => $v, 's' => $s, 'd' => $d, 'from' => (string)$r['f']];
 }
 /** عدد ردود كل النماذج باستعلام واحد */
 function frm_counts(int $wid): array
@@ -339,7 +346,7 @@ function pub_rate(int $wid, array $contacts, int $perIp = 8): bool
         $since = date('Y-m-d H:i:s', time() - 3600);
         $st = $pdo->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?');
         foreach ($keys as $k => $max) { $st->execute([$wid, (string)$k, $since]); if ((int)$st->fetchColumn() >= $max) return true; }
-        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
+        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%' AND ip NOT LIKE 'h:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
         $in = $pdo->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)'); foreach ($keys as $k => $_) $in->execute([$wid, (string)$k]);
         if (random_int(1, 50) === 1) $pdo->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); // السجل للحد فقط، ولا يلزم الاحتفاظ بعناوين الزوار
         return false;

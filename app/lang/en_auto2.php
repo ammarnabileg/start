@@ -7803,4 +7803,9 @@ return [
     "بدأ التعبئة" => "Started filling",
     "العدّ منذ %s، ولا يشمل أعضاء فريقك." => "Counting since %s. Your team members are not included.",
     "فتح المساعد الذكي" => "Open AI assistant",
+    "أضف سؤالًا واحدًا على الأقل، أو أوقف استقبال الردود." => "Add at least one question, or stop accepting responses.",
+    "النموذج مسودة: أضف سؤالًا واحدًا على الأقل ليبدأ استقبال الردود." => "This form is a draft. Add at least one question to start receiving responses.",
+    "المزيد من الأدوات" => "More tools",
+    "لا زيارات منذ %s. تأكد أن الكود ما زال في موقعك." => "No visits for %s. Check that the code is still on your site.",
+    "بلا تواصل منذ %s" => "No contact for %s",
 ];

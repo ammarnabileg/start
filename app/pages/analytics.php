@@ -544,7 +544,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           </section>
 
           <div class="grid lg:grid-cols-3 gap-5 [&>*]:min-w-0">
-            <section class="card p-5">
+            <section class="card p-5"<?= !empty($nil) ? ' hidden' : '' ?>>
               <h2 class="font-bold text-ink-900 mb-3"><?= e(t('حسب المنصة')) ?></h2>
               <?php
               $pb = (array)($D['cur']['platformBreakdown'] ?? []);
@@ -607,7 +607,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 <?php
             };
             ?>
-            <section class="card p-5">
+            <section class="card p-5"<?= !empty($nil) ? ' hidden' : '' ?>>
               <h2 class="font-bold text-ink-900 mb-3"><?= e(count($topList) >= 10 ? t('أفضل 10 منشورات') : t('أفضل المنشورات')) ?></h2>
               <?php if ($E['top']): ?><?= an_notice($E['top']) ?>
               <?php elseif (!$topList): ?><?= an_empty(t('مفيش منشورات في الفترة دي.')) ?>
@@ -640,7 +640,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 </div>
               <?php endif; ?>
             </section>
-            <section class="card p-5">
+            <section class="card p-5"<?= !empty($nil) ? ' hidden' : '' ?>>
               <h2 class="font-bold text-ink-900 mb-3"><?= e(t('أضعف 5 منشورات')) ?></h2>
               <?php if ($E['bottom']): ?><?= an_notice($E['bottom']) ?>
               <?php elseif (!$botList): ?><?= an_empty(t('مفيش منشورات كفاية للمقارنة.'), t('تظهر هذه القائمة عندما يزيد عدد منشورات الفترة على 10، وبعد يوم من النشر.')) ?>

@@ -174,7 +174,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
           </div>
         </details>
       <?php else: ?>
-      <a href="<?= e(nav_href($it)) ?>" class="nav-item <?= $isAct ? 'nav-on' : '' ?>"><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span></a>
+      <a href="<?= e(nav_href($it)) ?>" class="nav-item <?= $isAct ? 'nav-on' : '' ?>"<?= ($active ?? '') === 'designer' ? ' title="' . e($it['label']) . '"' : '' ?>><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span></a>
       <?php endif; ?>
     <?php endforeach; ?>
     <?php if (!$curWs): ?>

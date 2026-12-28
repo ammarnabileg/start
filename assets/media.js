@@ -99,12 +99,12 @@
       var q0 = $('.mx-q'), qOn = q0 && document.activeElement === q0, qv = qOn ? q0.value : st.q, qa = qOn ? [q0.selectionStart, q0.selectionEnd] : null; // لا يضيع ما يُكتب في البحث عند وصول النتائج
       var tbOn = !qOn && $('.mx-tb').contains(document.activeElement);
       $('.mx-tb').innerHTML = btn('mx-navt sm:hidden', '☰', S.foldersT) + (opt.picker && !opt.multiple ? '' : '<button type="button" class="mx-pick h-8 px-2.5 rounded-lg text-[13px] border [@media(hover:hover)]:hidden ' + (st.pick ? 'bg-brand-600 border-brand-600 text-white' : 'border-ink-200 bg-white text-ink-700') + '" aria-pressed="' + !!st.pick + '">' + esc(S.pickM) + '</button>') + btn('mx-back', flip(IC.back, rtl() ? -1 : 1), S.back, !st.hist.length) + btn('mx-fwd', flip(IC.back, rtl() ? 1 : -1), S.fwd, !st.fwd.length) + btn('mx-up', IC.up, S.up, L.t !== 'folder')
-        + '<div class="flex-1 min-w-[10rem] max-sm:order-last max-sm:basis-full flex items-center gap-0.5 h-8 rounded-lg border border-ink-200 bg-white px-2 overflow-x-auto whitespace-nowrap">' + crumbs + '</div>'
+        + '<div class="flex-1 min-w-[10rem] max-sm:order-last max-sm:basis-full flex items-center gap-0.5 h-8 rounded-lg border border-ink-200 bg-white px-2 overflow-x-auto whitespace-nowrap">' + (L.t === 'all' ? '<i hidden data-crumb0></i>' : '') + crumbs + '</div>'
         + '<input type="search" class="mx-q input !mt-0 !h-8 !py-0 w-48 max-sm:order-last max-sm:w-full text-[13px]" placeholder="' + esc(S.search) + '" aria-label="' + esc(S.search) + '" value="' + esc(qv) + '">'
         + '<span class="w-px h-6 bg-ink-200 mx-1"></span>' + (M.canEdit ? btn('mx-nf', IC.newf, S.newFolder) + '<button type="button" class="mx-upl h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-[13px] font-medium hover:bg-brand-700" aria-label="' + esc(S.upload) + '">' + IC.upl + '<span>' + esc(S.upload) + '</span></button>' + (stkK.length ? '<button type="button" class="mx-stk h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 text-brand-800 text-[13px] font-medium hover:bg-brand-100" aria-label="' + esc(stkT) + '">' + uic('image', 'w-4 h-4') + '<span>' + esc(stkT) + '</span></button>' : '') : '') + btn('mx-ref', IC.ref, S.refresh)
         + '<span class="w-px h-6 bg-ink-200 mx-1"></span><div class="flex rounded-lg bg-ink-100 p-0.5">' + btn('mx-v', IC.grid, S.vBig, false, st.view === 'big', 'data-v="big"') + btn('mx-v', IC.gridS, S.vIcons, false, st.view === 'icons', 'data-v="icons"') + btn('mx-v', IC.list, S.vList, false, st.view === 'list', 'data-v="list"') + '</div>'
         + btn('mx-pn hidden lg:grid', IC.pane, S.pane, false, st.pane)
-        + (!opt.picker && M.canEdit && ((L.t === 'folder' && L.f) || (bossAll && L.t === 'all')) ? btn('mx-share', uic('link', 'w-4 h-4'), S.shareT) : '') + (M.canAi && M.canEdit && L.t !== 'trash' ? btn('mx-ai', uic('spark', 'w-4 h-4'), S.aiOrg) : '') + btn('mx-help', '?', S.helpT);
+        + (!opt.picker && M.canEdit && ((L.t === 'folder' && L.f) || (bossAll && L.t === 'all')) ? btn('mx-share', uic('link', 'w-4 h-4'), S.shareT) : '') + (M.canAi && M.canEdit && L.t !== 'trash' ? btn('mx-ai', uic('spark', 'w-4 h-4'), S.aiOrg) : '') + btn('mx-help', '?', S.helpT) + btn('mx-mo', uic('dots', 'w-4 h-4'), S.moreT, false, $('.mx-tb').classList.contains('all'));
       if (qOn) { var q1 = $('.mx-q'); q1.focus(); try { q1.setSelectionRange(qa[0], qa[1]); } catch (er) {} } else if (tbOn) foc(); // إعادة الرسم لا تُضيع التركيز فتتوقف الاختصارات
     }
     function nav() {
@@ -480,6 +480,7 @@
       if (sort) { var k = sort.dataset.sort; st.sort = st.sort[0] === k ? [k, -st.sort[1]] : [k, k === 'name' || k === 'type' ? 1 : -1]; store.set('sort', st.sort); return load(); }
       if (cmd) return run(cmd.dataset.cmd);
       if (!c) return;
+      if (c.classList.contains('mx-mo')) { var ta = $('.mx-tb').classList.toggle('all'); c.setAttribute('aria-expanded', String(ta)); return; }
       if (c.classList.contains('mx-back') && st.hist.length) { st.fwd.push(st.loc); go(st.hist.pop(), true); }
       else if (c.classList.contains('mx-fwd') && st.fwd.length) { st.hist.push(st.loc); go(st.fwd.pop(), true); }
       else if (c.classList.contains('mx-up')) upFolder();

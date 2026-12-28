@@ -156,7 +156,7 @@ function aud_camp_options(Zernio $z, string $plat, string $adAccId): array
     }
     $l = []; foreach ($o as $k => $v) $l[] = [(string)$k, $v !== '' ? $v : (string)$k]; return $l;
 }
-function aud_px_last(string $lf): string { $d = (int)floor((time() - strtotime($lf)) / 86400); return t('آخر نشاط: %s', fmt_date($lf, 'd/m H:i')) . ($d >= 2 ? ' · ' . t('لا زيارات منذ %s يوم. تأكد أن الكود ما زال في موقعك.', $d) : ''); }
+function aud_px_last(string $lf): string { $d = (int)floor((time() - strtotime($lf)) / 86400); return t('آخر نشاط: %s', fmt_date($lf, 'd/m H:i')) . ($d >= 2 ? ' · ' . t('لا زيارات منذ %s. تأكد أن الكود ما زال في موقعك.', act_days($d)) : ''); }
 /** حجم كل جمهور عبر الوقت: قراءة واحدة في اليوم عند فتح الصفحة، وآخر 60 قراءة. يعيد [رقم الجمهور => [نسبة التغير، عدد الأيام]] */
 function aud_sizes(string $accKey, array $list): array
 {

@@ -7,7 +7,7 @@ function aud_sync_label(array $g): string
 {
     if (!empty($g['co_source'])) return (aud_company_sources()[$g['co_source']] ?? $g['co_source']) . (!empty($g['co_q']) ? ' (' . $g['co_q'] . ')' : '');
     $o = []; if (!empty($g['crm_stage'])) $o[] = crm_stages()[$g['crm_stage']] ?? $g['crm_stage']; if (!empty($g['crm_src'])) $o[] = crm_sources()[$g['crm_src']] ?? $g['crm_src'];
-    if (!empty($g['crm_new'])) $o[] = t('أُضيفوا خلال آخر %s يوم', (int)$g['crm_new']); if (!empty($g['crm_idle'])) $o[] = t('بلا تواصل منذ %s يوم', (int)$g['crm_idle']);
+    if (!empty($g['crm_new'])) $o[] = t('أُضيفوا خلال آخر %s يوم', (int)$g['crm_new']); if (!empty($g['crm_idle'])) $o[] = t('بلا تواصل منذ %s', act_days((int)$g['crm_idle']));
     return $o ? implode(lang() === 'ar' ? '، ' : ', ', $o) : t('كل العملاء');
 }
 /** @return array<string,array> رقم الجمهور => صف التحديث */

@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'delete') { frm_delete($wid, $tid); log_activity('form.delete', $tgt['title']); $out(true, t('حُذف النموذج «%s»، ويمكنك استعادته من النماذج المحذوفة.', $tgt['title'])); }
         if ($a === 'restore') { frm_restore($wid, $tid); log_activity('form.restore', $tgt['title']); $out(true, t('استُعيد النموذج «%s» مع ردوده.', $tgt['title'])); }
         if ($a === 'purge') { $n = frm_purge($wid, $tid); log_activity('form.purge', $tgt['title'] . ' (' . $n . ')'); $out(true, t('حُذف النموذج نهائيًا مع %s من ردوده.', $n)); }
-        if ($a === 'toggle') { $tgt['on'] = empty($tgt['on']) ? 1 : 0; unset($tgt['new']); frm_put($wid, $tgt, (int)$tgt['rev']); log_activity('form.update', $tgt['title']); $out(true, $tgt['on'] ? t('عاد النموذج «%s» لاستقبال الردود.', $tgt['title']) : t('توقف النموذج «%s» عن استقبال الردود.', $tgt['title'])); }
+        if ($a === 'toggle') { if (empty($tgt['on']) && empty($tgt['q'])) $out(false, t('أضف سؤالًا واحدًا على الأقل، أو أوقف استقبال الردود.')); $tgt['on'] = empty($tgt['on']) ? 1 : 0; unset($tgt['new']); frm_put($wid, $tgt, (int)$tgt['rev']); log_activity('form.update', $tgt['title']); $out(true, $tgt['on'] ? t('عاد النموذج «%s» لاستقبال الردود.', $tgt['title']) : t('توقف النموذج «%s» عن استقبال الردود.', $tgt['title'])); }
         // حفظ المحرر
         $f = $tgt; $back = url('forms', ['id' => $tid]);
         $q = json_decode((string)($P['questions'] ?? ''), true);
@@ -78,8 +78,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $f['limit'] = max(0, min(100000, (int)($P['limit'] ?? 0)));
         $cl = (string)($P['close_at'] ?? ''); if ($cl !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cl, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]))) $out(false, t('تاريخ الإغلاق غير صحيح.'), $back); $f['close_at'] = $cl;
         $new = !empty($f['new']); if ($new && $q) { $f['on'] = 1; unset($f['new']); }
+        if (!$q && $f['on']) { if (empty($f['new'])) $out(false, t('أضف سؤالًا واحدًا على الأقل، أو أوقف استقبال الردود.'), $back); $f['on'] = 0; }
         $f['q'] = $q; $f = frm_put($wid, $f, empty($P['force']) ? (int)($P['rev'] ?? 0) : null); log_activity('form.update', $f['title']);
-        $warn = $f['on'] ? frm_closed_reason($wid, $f) : '';
+        $warn = !$q ? t('النموذج مسودة: أضف سؤالًا واحدًا على الأقل ليبدأ استقبال الردود.') : ($f['on'] ? frm_closed_reason($wid, $f) : '');
         $out(true, $new && $f['on'] ? t('حُفظ النموذج، وبدأ استقبال الردود.') : t('تم حفظ النموذج.'), $back, ['live' => $new && $f['on'] ? 1 : 0, 'rev' => (int)$f['rev'], 'q' => $f['q'], 'warn' => $warn]);
     } catch (CrmException $e) { $out(false, $e->getMessage(), $a === 'save' ? url('forms', ['id' => $tid]) : '', ['conflict' => $e->getCode() === 409]); }
     catch (Throwable $e) { error_log('forms ' . $a . ': ' . $e->getMessage()); $out(false, t('تعذّر الحفظ الآن. حاول مرة أخرى.'), $a === 'save' ? url('forms', ['id' => $tid]) : ''); }

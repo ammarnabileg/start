@@ -254,6 +254,7 @@
     ['dl', 'tk', 'em', 'dt'].forEach(function (k) { var p = $('pd-p-' + k); if (!p.dataset.keep || p.dataset.keep !== String(d.id)) p.innerHTML = '<div class="h-16 mk-sk rounded-xl"></div><div class="h-16 mk-sk rounded-xl mt-2"></div>'; p.dataset.keep = d.id; });
     try { tkPaint(null, []); } catch (e) {} // الفورم يظهر فورًا، والمهام تتملى لما البيانات توصل
     setTab('dt'); if (Q.on && LP.cur() !== Q.list[Q.i]) { var k = Q.list.indexOf(LP.cur()); if (k < 0) { Q.on = false; } else Q.i = k; qBar(); } });
+  if (dl.open) setTab('dt'); // فُتحت من رابط قبل تحميل هذا الملف
   LP.onData(function (j, d) { data = j; intelPaint(j.intel, d); dealsPaint(j.deals || []); tkPaint(j.run, j.tasks || []); emPaint(j.mails || []); dtPaint(j); ink(); });
   window.addEventListener('resize', ink);
 })();

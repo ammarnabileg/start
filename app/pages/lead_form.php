@@ -32,7 +32,7 @@ if (function_exists('frm_all')) {
 if (!$F && setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, t('هذا النموذج غير متاح.'));
 // عدّاد الفتح والبدء يصل من المتصفح نفسه، فلا تُحسب روبوتات معاينة الروابط ولا أعضاء الفريق
 $count = $F && !current_user();
-if (isset($_GET['hit'])) { if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_GET['hit'], ['v', 's'], true)) ai_as_workspace($wid, function () use ($wid, $F) { frm_hit($wid, (string)$F['id'], (string)$_GET['hit']); }); http_response_code(204); exit; }
+if (isset($_GET['hit'])) { if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_GET['hit'], ['v', 's'], true)) ai_as_workspace($wid, function () use ($wid, $F) { if (frm_hit_ok($wid)) frm_hit($wid, (string)$F['id'], (string)$_GET['hit']); }); http_response_code(204); exit; }
 $closed = $F ? ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }) : '';
 $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
 $cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0, 'budgets' => ''];
@@ -265,7 +265,7 @@ body.fx.pv{background:#F6F8F6}
 <script>
 function H(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');}
 (function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_campaign=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
-<?php if ($count): ?>var ht=function(k){try{fetch(location.href.split('#')[0]+'&hit='+k,{method:'POST',keepalive:true});}catch(e){}};ht('v');f.addEventListener('input',function(){ht('s');},{once:true});<?php endif; ?>
+<?php if ($count): ?>var ht=function(k){try{var sk='lf_<?= e((string)$F['id']) ?>_'+k;try{if(sessionStorage.getItem(sk))return;sessionStorage.setItem(sk,'1');}catch(e){}fetch(location.href.split('#')[0]+'&hit='+k,{method:'POST',keepalive:true});}catch(e){}};ht('v');f.addEventListener('input',function(){ht('s');},{once:true});<?php endif; ?>
 var dy=document.getElementById('days');if(dy)dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===d);x.setAttribute('aria-pressed',x===d?'true':'false');});f.querySelectorAll('.slots').forEach(function(x){x.hidden=x.dataset.for!==d.dataset.d;});});
 if(parent!==window&&window.ResizeObserver)new ResizeObserver(function(){try{parent.postMessage({aipushFormH:document.body.scrollHeight},'*');}catch(e){}}).observe(document.body);
 f.addEventListener('submit',function(e){e.preventDefault();var b=document.getElementById('sb'),er=document.getElementById('er');er.textContent='';
