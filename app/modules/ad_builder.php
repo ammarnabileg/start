@@ -456,6 +456,7 @@ function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
         $real = (string)($tg['acc']['currency'] ?? ''); if ($real !== '' && $real !== (string)$d['currency']) return ['ok' => false, 'error' => t('عملة الحساب الآن %s بينما كُتبت الميزانية بـ %s. أنشئ مشروعًا جديدًا على هذا الحساب.', $real, (string)$d['currency'])];
     }
     else { $only = []; foreach (ab_plan($d) as $k => $x) if (!in_array($k, (array)$pr['done'], true) && isset($x['si'])) $only[] = $x['si']; if ($er = ab_errors($d, $only)) return ['ok' => false, 'error' => implode("\n", array_slice($er, 0, 5))]; }
+    if (($ab = ada_block($wid, $b)) !== '') return ['ok' => false, 'approval' => true, 'error' => $ab]; // اعتماد المالك إن فعّله، ومع كل خطوة: قد تُعدّل الحملة بعد توقف الإطلاق في منتصفه
     $plan = ab_plan($d); $i = null; foreach ($plan as $k => $x) if (!in_array($k, (array)$pr['done'], true)) { $i = $k; break; }
     if ($i === null) { ab_set_progress($wid, $id, 'launched', $pr); return ['ok' => true, 'finished' => true, 'progress' => $pr]; }
     $pr['inflight'] = $i; $pr['at'] = time(); if (empty($pr['key'][$i])) $pr['key'][$i] = bin2hex(random_bytes(8));

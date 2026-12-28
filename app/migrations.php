@@ -1497,6 +1497,9 @@ return [
     '098_ad_report_links' => [
         "CREATE TABLE IF NOT EXISTS ad_report_links (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, token_hash CHAR(64) NOT NULL, title VARCHAR(120) NOT NULL, ids TEXT NOT NULL, rng VARCHAR(40) NOT NULL, spend TINYINT(1) NOT NULL DEFAULT 0, snap MEDIUMTEXT NULL, snap_at DATETIME NULL, tried_at DATETIME NULL, due TINYINT(1) NOT NULL DEFAULT 0, blocked TINYINT(1) NOT NULL DEFAULT 0, expires_at DATETIME NOT NULL, revoked_at DATETIME NULL, views INT UNSIGNED NOT NULL DEFAULT 0, last_view_at DATETIME NULL, created_by INT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY tok (token_hash), KEY ws (workspace_id, revoked_at, expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    '099_ad_approvals' => [
+        "CREATE TABLE IF NOT EXISTS ad_approvals (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, build_id INT UNSIGNED NOT NULL, fp CHAR(32) NOT NULL, state VARCHAR(10) NOT NULL DEFAULT 'pending', note VARCHAR(300) NOT NULL DEFAULT '', asked_by INT UNSIGNED NOT NULL DEFAULT 0, decided_by INT UNSIGNED NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY b (workspace_id, build_id, id), KEY s (workspace_id, state)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '091_gcc_awards' => [
         "CREATE TABLE IF NOT EXISTS gcc_awards (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

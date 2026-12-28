@@ -46,6 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $say(false, t('هذه المجموعة ليست ضمن الحملة المعروضة. حدّث الصفحة.')); // معرّف فارغ كان يُطبَّق على الحملة كلها
         } elseif ($action === 'ad_status' && !isset($kid['a'][$aid])) {
             $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
+        } elseif ($toS === 'active' && $action !== 'budget' && $action !== 'copy' && ($ab = ada_block_run((int)ws('id'), $cid)) !== '') {
+            $say(false, $ab);
         } elseif ($action === 'copy') {
             if (!ads_can_copy((string)$k['p'])) throw new RuntimeException(t('لا تتيح هذه المنصة نسخ الحملات من هنا.'));
             $ck = 'ads_copy_' . (int)ws('id') . '_' . substr(md5($k['p'] . $cid), 0, 16); $msgU = t('لم يصلنا تأكيد من المنصة، وقد تكون النسخة أُنشئت. راجع قائمة الحملات بعد دقائق قبل أن تنسخ مرة أخرى.');
