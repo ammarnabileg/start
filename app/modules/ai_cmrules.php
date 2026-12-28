@@ -141,33 +141,76 @@ function acr_ai_text(int $wid, array $cfg, string $tx, string $channel, string $
 function acr_time($v): int { return function_exists('ai_ts') ? (int)ai_ts($v) : (int)strtotime((string)$v); }
 
 /** التشغيل: حتى $max رد في المرة (والباقي في المرة التالية) */
-function acr_tick(int $wid, Zernio $z, int $max = 15): int
+/**
+ * القاعدة المفعّلة التي تخص هذا التعليق أو هذه الرسالة، أو null: عندها يتولاها الرد الذكي العام كالمعتاد.
+ * المطابقة: الحساب، والمحفّز، والمنشور إن حُدّد، والكلمات، وبعد تشغيل القاعدة. ما تتولاه القاعدة لا يرد عليه الرد العام، ولو قررت التحويل أو عدم الرد.
+ */
+function acr_claim(int $wid, string $trig, string $acc, string $tx, int $ts, array $posts = [], ?Zernio $z = null, string $conv = ''): ?array
 {
-    if (function_exists('ai_lock') && !ai_lock('reply', $wid, 5)) return 0;
-    try { return acr_tick_run($wid, $z, $max); } finally { if (function_exists('ai_unlock')) ai_unlock('reply', $wid); }
+    $all = array_filter(acr_all($wid), function ($r) { return !empty($r['on']); });
+    $tx = trim($tx); if ($tx === '' || !$ts) return null; $c = array_filter($all, function ($r) use ($trig, $acc) { return (($r['trig'] ?? '') === 'dm') === ($trig === 'dm') && (string)$r['acc'] === $acc; });
+    if (!$c) return null; $posts = array_filter(array_map('strval', $posts), 'strlen');
+    if ($trig !== 'dm' && $z && array_filter($c, function ($r) use ($posts) { return !empty($r['post']) && !in_array((string)$r['post'], $posts, true); })) try { // رقم المنشور في الإشعار قد يكون رقم المنصة أو رقم الخدمة
+        foreach ((array)($z->commentedPosts(['limit' => 50, 'profileId' => zernio_profile()])['data'] ?? []) as $p) if (array_intersect($posts, $ids = [(string)($p['id'] ?? ''), (string)($p['platformPostId'] ?? '')])) { $posts = array_merge($posts, array_filter($ids, 'strlen')); break; }
+    } catch (Throwable $e) {}
+    usort($c, function ($a, $b) { return (int)empty($a['post']) <=> (int)empty($b['post']); });
+    $min = time() - ($trig === 'dm' ? 86400 : 3 * 86400);
+    foreach ($c as $r) {
+        if ($ts < max((int)($r['since'] ?? time()), $min) || ($trig !== 'dm' && !empty($r['post']) && !in_array((string)$r['post'], $posts, true)) || !acr_match($r, $tx)) continue;
+        // رسالة ترحيب ثابتة أُرسلت قبل قليل: ما بعدها ليس من شأن القاعدة
+        if ($trig === 'dm' && ($r['mode'] ?? 'ai') === 'fixed' && !array_filter((array)($r['kw'] ?? []))) { $d = json_decode((string)setting('acr_dm_done_' . $wid, ''), true) ?: []; if ((int)($d['q:' . $r['id'] . ':' . $conv] ?? 0) > time() - acr_dm_limits()[1]) return null; }
+        return $r;
+    }
+    return null;
+}
+/** آخر فحص لكل قاعدة: متى، وكم فُحص، ولماذا لم يُرد */
+function acr_seen(int $wid): array { return (array)(mi_cache_get('acr.' . $wid, 30 * 86400) ?: []); }
+function acr_seen_put(int $wid, array $rules, array $S): void
+{
+    $v = acr_seen($wid); foreach ($rules as $r) $v[$r['id']] = ['at' => time()] + ($S[$r['id']] ?? []);
+    mi_cache_put('acr.' . $wid, array_intersect_key($v, array_flip(array_column(acr_all($wid), 'id'))));
+}
+/** سطر «آخر فحص» كما يُعرض */
+function acr_seen_text(array $v, bool $dm): string
+{
+    if (empty($v['at'])) return t('لم تُفحص هذه القاعدة بعد.');
+    $n = (int)($v['n'] ?? 0); $o = [t('آخر فحص: %s', act_ago(gmdate('Y-m-d H:i:s', (int)$v['at'])))];
+    if (!empty($v['err'])) { $o[] = t('تعذّر جلب الجديد من المنصة'); return implode(' · ', $o); }
+    $o[] = $n ? ($dm ? t('الرسائل المفحوصة: %s', $n) : t('التعليقات المفحوصة: %s', $n)) : ($dm ? t('لا رسائل حديثة على هذا الحساب') : t('لا تعليقات حديثة على هذا الحساب'));
+    foreach (['old' => t('قبل تشغيل القاعدة أو أقدم من مدة الرد: %s'), 'word' => t('بلا كلمة مطابقة: %s'), 'done' => t('عولجت من قبل: %s'), 'team' => t('ردّ عليها الفريق: %s')] as $k => $l) if (!empty($v[$k])) $o[] = str_replace('%s', (string)(int)$v[$k], $l);
+    return implode(' · ', $o);
 }
 
-function acr_tick_run(int $wid, Zernio $z, int $max = 15): int
+function acr_tick(int $wid, Zernio $z, int $max = 15, ?array $msg = null, ?array $cmt = null): int
+{
+    if (function_exists('ai_lock') && !ai_lock('reply', $wid, $msg || $cmt ? 10 : 5)) return 0;
+    try { return acr_tick_run($wid, $z, $max, $msg, $cmt); } finally { if (function_exists('ai_unlock')) ai_unlock('reply', $wid); }
+}
+
+function acr_tick_run(int $wid, Zernio $z, int $max = 15, ?array $msg = null, ?array $cmt = null): int
 {
     $aiOk = function_exists('ai_decide') && function_exists('ai_reply_cfg');
     $all = array_values(array_filter(acr_all($wid), function ($r) use ($aiOk) {
         return !empty($r['on']) && ($aiOk || ($r['mode'] ?? 'ai') === 'fixed'); // قواعد النص الثابت لا تتوقف على الذكاء الاصطناعي
     }));
     $dm = []; $cm = []; foreach ($all as $r) if (($r['trig'] ?? '') === 'dm') $dm[] = $r; else $cm[] = $r;
+    if ($msg) $cm = []; if ($cmt) $dm = []; // إشعار فوري: العنصر نفسه فقط
     $cfg = $aiOk ? ai_reply_cfg($wid) : [];
-    $n = $dm ? acr_dm_run($wid, $z, $dm, $max, $cfg) : 0;
-    if ($cm && $n < $max) $n += acr_cm_run($wid, $z, $cm, $max - $n, $cfg, $aiOk);
+    $n = $dm ? acr_dm_run($wid, $z, $dm, $max, $cfg, $msg) : 0;
+    if ($cm && $n < $max) $n += acr_cm_run($wid, $z, $cm, $max - $n, $cfg, $aiOk, $cmt);
     return $n;
 }
 
 /** الرد على التعليقات */
-function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, bool $aiOk): int
+function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, bool $aiOk, ?array $cmt = null): int
 {
     $accs = array_flip(array_map(function ($r) { return (string)$r['acc']; }, $rules));
     $isPost = function (array $p, string $post): bool { return in_array($post, [(string)($p['platformPostId'] ?? ''), (string)($p['id'] ?? '')], true); };
-    try { $posts = (array)($z->commentedPosts(['limit' => 15, 'profileId' => zernio_profile()])['data'] ?? []); } catch (Throwable $e) { error_log('acr posts: ' . $e->getMessage()); return 0; }
+    $S = []; $hit = function (array $rs, string $k) use (&$S) { foreach ($rs as $r) $S[$r['id']][$k] = (int)($S[$r['id']][$k] ?? 0) + 1; };
+    if ($cmt) $posts = [['id' => $cmt['postId'], 'platformPostId' => $cmt['rulePost'] ?? '', 'accountId' => $cmt['accountId']]];
+    else try { $posts = (array)($z->commentedPosts(['limit' => 15, 'profileId' => zernio_profile()])['data'] ?? []); } catch (Throwable $e) { error_log('acr posts: ' . $e->getMessage()); $hit($rules, 'err'); acr_seen_put($wid, $rules, $S); return 0; }
     // قاعدة على منشور محدد وليس بين آخر 15 منشورًا: نبحث أبعد من أجلها فقط
-    $far = array_filter($rules, function ($r) use ($posts, $isPost) { if (empty($r['post'])) return false; foreach ($posts as $p) if ($isPost((array)$p, (string)$r['post'])) return false; return true; });
+    $far = $cmt ? [] : array_filter($rules, function ($r) use ($posts, $isPost) { if (empty($r['post'])) return false; foreach ($posts as $p) if ($isPost((array)$p, (string)$r['post'])) return false; return true; });
     if ($far) try {
         foreach ((array)($z->commentedPosts(['limit' => 50, 'profileId' => zernio_profile()])['data'] ?? []) as $p) foreach ($far as $r) if ($isPost((array)$p, (string)$r['post'])) { $posts[] = $p; break; }
     } catch (Throwable $e) { error_log('acr posts far: ' . $e->getMessage()); }
@@ -184,16 +227,18 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
         // قاعدة المنشور المحدد أولى من القاعدة العامة
         usort($mine, function ($a, $b) { return (int)empty($a['post']) <=> (int)empty($b['post']); });
         if (!$mine) continue;
-        try { $list = $z->comments($pid, $acc); } catch (Throwable $e) { continue; } // مرة واحدة لكل منشور مهما كان عدد القواعد
+        if ($cmt) $list = ['comments' => [['id' => $cmt['id'], 'message' => $cmt['text'], 'createdTime' => time(), 'from' => ['name' => $cmt['name'], 'id' => $cmt['name']]]]];
+        else try { $list = $z->comments($pid, $acc); } catch (Throwable $e) { continue; } // مرة واحدة لكل منشور مهما كان عدد القواعد
         foreach ((array)($list['comments'] ?? $list['data'] ?? []) as $c) {
             if ($n >= $max) break 2;
             $cid = (string)($c['id'] ?? ''); $tx = trim((string)($c['message'] ?? '')); $k = 'cm:' . $cid;
-            if ($cid === '' || $tx === '' || isset($done[$k]) || !empty($c['from']['isOwner']) || !($c['canReply'] ?? true)) continue;
+            if ($cid === '' || $tx === '' || !empty($c['from']['isOwner']) || !($c['canReply'] ?? true)) continue;
+            $hit($mine, 'n'); if (isset($done[$k])) { $hit($mine, 'done'); continue; }
             $ts = acr_time($c['createdTime'] ?? $c['createdAt'] ?? null); if (!$ts) continue;
             $rule = null;
-            foreach ($mine as $r) if ($ts >= max((int)($r['since'] ?? time()), time() - 3 * 86400) && acr_match($r, $tx)) { $rule = $r; break; }
+            foreach ($mine as $r) { if ($ts < max((int)($r['since'] ?? time()), time() - 3 * 86400)) { $hit([$r], 'old'); continue; } if (acr_match($r, $tx)) { $rule = $r; break; } $hit([$r], 'word'); }
             if (!$rule) continue;
-            if (array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) { $done[$k] = 1; $touched = true; continue; }
+            if (array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) { $done[$k] = 1; $touched = true; $hit([$rule], 'team'); continue; }
             $who = (string)($c['from']['name'] ?? ''); $contact = (string)($c['from']['id'] ?? $who); $rid = (string)$rule['id'];
             $link = url('comments', ['post' => $pid]); $pmDone = !empty($done['pm:' . $cid]);
             try {
@@ -231,7 +276,7 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
             $touched = true;
         }
     }
-    if ($touched) $save();
+    if ($touched) $save(); if (!$cmt) acr_seen_put($wid, $rules, $S);
     return $n;
 }
 
@@ -245,12 +290,13 @@ function acr_dm_platforms(): array
 function acr_dm_limits(): array { return [10, 43200]; }
 
 /** الرد على الرسائل الخاصة: إعدادات التعليقات نفسها (الحساب، الكلمات، طريقة المطابقة، نص ثابت أو ذكاء اصطناعي) */
-function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []): int
+function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = [], ?array $msg = null): int
 {
     $key = 'acr_dm_done_' . $wid;
     $done = json_decode((string)setting($key, ''), true) ?: [];
     $save = function () use (&$done, $key) { save_setting($key, json_encode(array_slice($done, -1500, null, true))); };
-    try { $conv = (array)($z->conversations(['limit' => 50, 'profileId' => zernio_profile()])['data'] ?? []); } catch (Throwable $e) { error_log('acr conv: ' . $e->getMessage()); return 0; }
+    $S = []; $hit = function (array $rs, string $k) use (&$S) { foreach ($rs as $r) $S[$r['id']][$k] = (int)($S[$r['id']][$k] ?? 0) + 1; };
+    if ($msg) $conv = [$msg]; else try { $conv = (array)($z->conversations(['limit' => 50, 'profileId' => zernio_profile()])['data'] ?? []); } catch (Throwable $e) { error_log('acr conv: ' . $e->getMessage()); $hit($rules, 'err'); acr_seen_put($wid, $rules, $S); return 0; }
     [$perHour, $quiet] = acr_dm_limits(); $n = 0; $fails = 0;
     foreach ($conv as $c) {
         if ($n >= $max || $fails >= 3) break;
@@ -258,9 +304,10 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
         $m = $c['lastMessage'] ?? ''; $m = trim(is_array($m) ? (string)($m['text'] ?? $m['message'] ?? '') : (string)$m);
         if ($id === '' || $acc === '' || $m === '') continue;
         $lt = acr_time($c['lastMessageAt'] ?? $c['updatedTime'] ?? null);
-        $k = $id . ':' . md5($m . '|' . $lt); if (isset($done[$k])) continue;
+        $k = $id . ':' . md5($m . '|' . $lt); $mine = array_filter($rules, function ($r) use ($acc) { return (string)$r['acc'] === $acc; }); if (!$mine) continue; $hit($mine, 'n');
+        if (isset($done[$k]) || ($lt && $lt <= (int)($done['t:' . $id] ?? 0))) { $hit($mine, 'done'); continue; } // t: وقت آخر رسالة عولجت في المحادثة، من الإشعار الفوري أو من الفحص
         $rule = null;
-        foreach ($rules as $r) if ((string)$r['acc'] === $acc && $lt && $lt >= max((int)($r['since'] ?? time()), time() - 86400) && acr_match($r, $m)) { $rule = $r; break; } // قاعدة واحدة لكل رسالة
+        foreach ($mine as $r) { if (!$lt || $lt < max((int)($r['since'] ?? time()), time() - 86400)) { $hit([$r], 'old'); continue; } if (acr_match($r, $m)) { $rule = $r; break; } $hit([$r], 'word'); } // قاعدة واحدة لكل رسالة
         if (!$rule) continue;
         $rid = (string)$rule['id']; $who = (string)($c['participantName'] ?? ''); $fixed = ($rule['mode'] ?? 'ai') === 'fixed';
         $h = array_values(array_filter((array)($done['h:' . $id] ?? []), function ($t) { return (int)$t > time() - 3600; }));
@@ -271,11 +318,12 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
             $mr = $z->messages($id, $acc); $ms = (array)($mr['messages'] ?? ($mr['data'] ?? []));
             $last = ''; $hist = [];
             foreach ($ms as $x) { $tx = trim((string)($x['message'] ?? $x['text'] ?? '')); if ($tx === '') continue; $last = (string)($x['direction'] ?? ''); $hist[] = ($last === 'outgoing' ? 'Us: ' : 'Customer: ') . mb_substr($tx, 0, 400); }
-            if ($last === 'outgoing') { $done[$k] = 1; $save(); continue; }
+            if ($msg) $hist[] = 'Customer: ' . mb_substr($m, 0, 400); // الإشعار يسبق سجل المحادثة
+            elseif ($last === 'outgoing') { $done[$k] = 1; $save(); $hit([$rule], 'team'); continue; }
             $hand = false; $why = '';
             if ($fixed) $rt = trim((string)($rule['text'] ?? ''));
             else [$rt, $hand, $why] = acr_ai_text($wid, $cfg, $m, 'message', (string)($rule['ins'] ?? ''), implode("\n", array_slice($hist, -7, 6)));
-            $done[$k] = 1; $save();
+            $done[$k] = 1; $done['t:' . $id] = max($lt, (int)($done['t:' . $id] ?? 0)); $save();
             if ($rt === '') {
                 if ($hand) acr_handoff($wid, $rule, $who, $m, $why, url('inbox', ['c' => $id, 'a' => $acc]));
                 acr_note($wid, $rid, $who, $id, $m, $why, $hand ? 'handoff' : 'skipped'); continue;
@@ -287,10 +335,11 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
             acr_note($wid, $rid, $who, $id, $m, $rt, 'sent', ['n' => 1, 'ds' => 1]);
         } catch (Throwable $e) {
             error_log('acr dm: ' . $e->getMessage()); $fk = 'f:' . $k; $done[$fk] = (int)($done[$fk] ?? 0) + 1; $fails++;
-            if ($done[$fk] >= 3) $done[$k] = 1; else unset($done[$k]);
+            if ($done[$fk] >= 3) $done[$k] = 1; else unset($done[$k], $done['t:' . $id]);
             $save(); acr_note($wid, $rid, $who, $id, $m, $e->getMessage(), 'failed', $done[$fk] >= 3 ? ['df' => 1] : []);
         }
     }
+    if (!$msg) acr_seen_put($wid, $rules, $S);
     return $n;
 }
 

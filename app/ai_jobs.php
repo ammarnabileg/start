@@ -415,6 +415,13 @@ function ai_auto_reply(int $wid, bool $force = false, ?array $hookMsg = null, ?a
         if ($force) throw new AiException(t('فيه تشغيل للرد الذكي شغال دلوقتي. جرّب بعد دقيقة.'));
         return 0;
     }
+    // إشعار فوري تخصه قاعدة مفعّلة في «الردود التلقائية»: ترد القاعدة الآن بدل الرد العام
+    $own = null; if (($hookMsg || $hookCmt) && function_exists('acr_claim') && ($z0 = zernio_or_null())) {
+        if ($hookMsg) $own = acr_claim($wid, 'dm', (string)$hookMsg['accountId'], (string)$hookMsg['lastMessage'], ai_ts($hookMsg['lastMessageAt'] ?? null) ?: time(), [], null, (string)$hookMsg['id']);
+        elseif ($own = acr_claim($wid, 'comment', (string)$hookCmt['accountId'], (string)$hookCmt['text'], time(), [(string)$hookCmt['postId']], $z0)) $hookCmt['rulePost'] = (string)($own['post'] ?? '');
+        if ($hookMsg && !ai_ts($hookMsg['lastMessageAt'] ?? null)) $hookMsg['lastMessageAt'] = time();
+    }
+    if ($own) { ai_unlock('reply', $wid); return acr_tick($wid, $z0, 1, $hookMsg, $hookCmt); }
     try { return ai_auto_reply_run($wid, $force, $hookMsg, $hookCmt); } finally { ai_unlock('reply', $wid); }
 }
 
@@ -450,6 +457,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
         // جديدة: مش مقروءة، أو آخر رسالة من أقل من ساعتين (حتى لو حد فتح المحادثة من غير ما يرد)
         $lt = ai_ts($c['lastMessageAt'] ?? $c['updatedTime'] ?? null);
         if ($id === '' || $acc === '' || $m === '' || ((int)($c['unreadCount'] ?? 0) < 1 && $lt < time() - 7200)) continue;
+        if (!$fresh && function_exists('acr_claim') && acr_claim($wid, 'dm', $acc, $m, $lt, [], null, $id)) continue; // لها قاعدة خاصة ترد عليها
         if (!$fresh && $lt && $lt < time() - 86400) continue; // رسالة مرّ عليها أكثر من يوم: لا يردّ التشغيل الدوري عليها متأخرًا
         if (!ai_platform_on($cfg, (string)($c['platform'] ?? ''))) { if ($fresh) ai_skip($wid, (string)($c['participantName'] ?? ''), (string)($c['platform'] ?? ''), $m, 'هذه المنصة غير مفعّلة في إعدادات الرد الذكي', []); continue; }
         $h = md5($m . '|' . ($c['lastMessageAt'] ?? $c['updatedTime'] ?? ''));
@@ -525,6 +533,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
                 if ($cid === '' || $tx === '' || !empty($c['from']['isOwner']) || !($c['canReply'] ?? true)) continue;
                 if (array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) continue; // اترد عليه
                 $k = 'cm:' . $cid; if (isset($done[$k])) continue;
+                if (function_exists('acr_claim') && acr_claim($wid, 'comment', $acc, $tx, ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null), [$pid, (string)($p['platformPostId'] ?? '')])) continue; // لها قاعدة خاصة ترد عليها
                 if (ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null) < $now - 3 * 86400) { $done[$k] = 1; continue; } // قديم: مانردش
                 try {
                     $d = ai_decide($wid, $cfg, $tx, 'comment');
