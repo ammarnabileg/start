@@ -290,7 +290,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
               <input id="dz-ai-car" aria-label="<?= e(t('مثلًا: 5 أسباب تطلب من عندنا')) ?>" class="input !mt-0 text-sm" dir="auto" maxlength="300" placeholder="<?= e(t('مثلًا: 5 أسباب تطلب من عندنا')) ?>">
               <button type="button" class="btn-primary w-full mt-3" data-cmd="aicarousel"><?= ui_icon('layers', 'w-4 h-4') ?><span><?= e(t('اعمل الكاروسيل')) ?></span></button></div>
             <div class="dz-aiform" data-aiform="img" hidden><b class="dz-aiform-t"><?= e(t('ولّد صورة')) ?></b><p class="dz-aiform-h"><?= e(t('تُوضع في مكان الصورة المحدد أو على اللوحة.')) ?></p>
-              <textarea id="dz-ai-img" aria-label="<?= e(t('صِف الصورة بالتفصيل')) ?>" data-ai="img_prompt,improve" rows="3" class="input !mt-0 text-sm" dir="auto" maxlength="1200" placeholder="<?= e(t('صِف الصورة بالتفصيل')) ?>"></textarea>
+              <textarea id="dz-ai-img" data-pre="<?= e(mb_substr((string)($_GET['idesc'] ?? ''), 0, 1200)) ?>" aria-label="<?= e(t('صِف الصورة بالتفصيل')) ?>" data-ai="img_prompt,improve" rows="3" class="input !mt-0 text-sm" dir="auto" maxlength="1200" placeholder="<?= e(t('صِف الصورة بالتفصيل')) ?>"></textarea>
               <button type="button" class="btn-primary w-full mt-3" data-cmd="aiimg"><?= ui_icon('image', 'w-4 h-4') ?><span><?= e(t('ولّد')) ?></span></button></div>
             <div class="dz-aiform" data-aiform="head" hidden><b class="dz-aiform-t"><?= e(t('عناوين جذابة')) ?></b><p class="dz-aiform-h"><?= e(t('حدّد نصًا على اللوحة، ثم اختر من العناوين المقترحة.')) ?></p>
               <button type="button" class="btn-primary w-full" data-cmd="aihead"><?= ui_icon('type', 'w-4 h-4') ?><span><?= e(t('اقترح عناوين')) ?></span></button><div id="dz-heads" class="space-y-1.5 mt-2"></div></div>
@@ -403,7 +403,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
             <button type="button" class="dz-ib2" data-cmd="center" title="<?= e(t('في النص')) ?>">⊕</button><button type="button" class="dz-ib2" data-cmd="lock" title="<?= e(t('قفل')) ?>"><?= ui_icon('lock', 'w-4 h-4') ?></button>
             <button type="button" class="dz-ib2 col-span-2" data-cmd="dup"><?= ui_icon('copy', 'w-4 h-4') ?><?= e(t('نسخة')) ?></button><button type="button" class="btn-danger-ghost !py-1.5 !px-3 !text-sm" data-cmd="del"><?= ui_icon('trash', 'w-4 h-4') ?><?= e(t('حذف')) ?></button></div>
         </div>
-        <div class="border-t border-ink-100 p-3 flex-1 min-h-0 flex flex-col"><b class="block text-xs text-ink-500 mb-2"><?= e(t('الطبقات')) ?></b><ol id="dz-layers" class="space-y-1 flex-1 min-h-[8rem] overflow-y-auto text-xs"></ol></div>
+        <details id="dz-lyd" class="border-t border-ink-100 p-3 min-h-0" open><summary class="text-xs text-ink-500 cursor-pointer font-bold"><?= e(t('الطبقات')) ?></summary><ol id="dz-layers" class="space-y-1 mt-2 max-h-[34vh] overflow-y-auto text-xs"></ol></details>
       </aside>
     </div>
   </div>
@@ -435,7 +435,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       'sizes' => ['1080x1080' => t('بوست'), '1080x1350' => t('طولي'), '1080x1920' => t('ستوري'), '1200x628' => t('عرضي')], 'nothing' => t('مفيش نتايج.'), 'kitSaved' => t('اتحفظت الهوية ✓'), 'kitApplied' => t('اتطبقت الهوية على التصميم ✓'), 'noLogo' => t('اختار اللوجو الأول.'), 'fontUp' => t('اترفع الخط ✓'), 'defFont' => t('افتراضي'),
       'stockAdding' => t('بنحفظ الصورة في المكتبة…'), 'addColor' => t('لون'),
       't1' => t('عرض'), 't2' => t('منتج'), 't3' => t('عن الشركة'), 't4' => t('ليه تختارنا'), 't5' => t('أسئلة شائعة'), 't6' => t('المواعيد والتواصل'), 't7' => t('قبل وبعد'), 't8' => t('فعالية'), 't9' => t('توظيف'), 't10' => t('جديد عندنا'), 't11' => t('خبر'), 't12' => t('ستوري عرض'), 't13' => t('ستوري تصويت'), 't14' => t('غلاف كاروسيل'), 't15' => t('تهنئة'), 't16' => t('قائمة الأسعار'),
-      'cAll' => t('الكل'), 'cOffer' => t('عروض'), 'cProduct' => t('منتجات'), 'cQuote' => t('الشركة'), 'cEdu' => t('معلومات'), 'cEvent' => t('فعاليات'), 'cStory' => t('ستوري'), 'cCarousel' => t('كاروسيل'), 'cSeason' => t('مناسبات')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+      'tplVar' => t('عرض %s نسخ أخرى من القالب'), 'cAll' => t('الكل'), 'cOffer' => t('عروض'), 'cProduct' => t('منتجات'), 'cQuote' => t('الشركة'), 'cEdu' => t('معلومات'), 'cEvent' => t('فعاليات'), 'cStory' => t('ستوري'), 'cCarousel' => t('كاروسيل'), 'cSeason' => t('مناسبات')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <?php // كل سكربتات المصمم defer: بتتحمّل بالتوازي من غير ما تعطّل رسم الصفحة، وبتتنفّذ بالترتيب
        // (fabric قبل designer.js قبل الإضافات) لأن defer بيحافظ على ترتيب المستند. window.DZ متعرّف قبلها. ?>
   <script>/* مبدّل لغة ذكاء المصمم: بيفتكر اختيار المستخدم، وبيوفّر window.dzAiLang لكل أدوات الذكاء */

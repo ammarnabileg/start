@@ -295,6 +295,7 @@
   var right = accBox && accBox.closest('.card'), pv = document.createElement('div'); pv.className = 'card p-0 overflow-hidden'; pv.id = 'cp-pv';
   pv.innerHTML = '<div class="flex items-center gap-2 px-4 h-11 border-b border-ink-100"><b class="text-sm text-ink-900 flex-1"></b><div class="flex gap-1 overflow-x-auto" id="cp-tabs" style="scrollbar-width:none"></div></div><div class="p-4 bg-gradient-to-b from-ink-50 to-white"><div class="mx-auto max-w-[340px] rounded-[2.2rem] border-[10px] border-[#0B1912] ring-1 ring-ink-200 bg-ink-100 shadow-2xl overflow-hidden"><div class="h-5 flex justify-center bg-[#0B1912]"><span class="w-20 h-3.5 rounded-b-xl bg-[#0B1912]"></span></div><div id="cp-card" class="p-3 max-h-[60vh] overflow-y-auto" style="scrollbar-width:thin"></div></div></div>';
   pv.querySelector('b').textContent = P.preview;
+  if ($('#cp-pvb')) $('#cp-pvb').onclick = function () { render(); pv.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   var rc = $('#cp-right'); if (rc) { pv.className += ' lg:sticky lg:top-4'; rc.appendChild(pv); } else content.closest('.card').after(pv);
   var tab = null;
   function fmt(t) { return esc(t).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-600">$1</span>').replace(/(https?:\/\/[^\s<]+)/g, '<span class="text-brand-600 underline">$1</span>').replace(/(@[\w.]+)/g, '<span class="text-brand-600">$1</span>'); }
@@ -587,7 +588,7 @@
     if (!xbox || $$('input', xbox).length >= 60) return;
     if (v && (v === (wi && wi.value) || $$('input', xbox).some(function (i) { return i.value === v; }))) return; // مفيش ميعاد مكرر
     var row = document.createElement('div'); row.className = 'cp-x flex items-center gap-1.5';
-    row.innerHTML = '<input type="datetime-local" name="extra_when[]" class="input !mt-0 !h-9 text-sm" dir="ltr" aria-label="' + esc(P.whenL) + '"><button type="button" class="cp-x-del w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" aria-label="' + esc(P.remove) + '">✕</button>';
+    row.innerHTML = '<input type="datetime-local" data-dp-now name="extra_when[]" class="input !mt-0 !h-9 text-sm" dir="ltr" aria-label="' + esc(P.whenL) + '"><button type="button" class="cp-x-del w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" aria-label="' + esc(P.remove) + '">✕</button>';
     $('input', row).value = v || ''; xbox.appendChild(row); if (!v) $('input', row).focus(); summary();
   }
   if (xbox) {

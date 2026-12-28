@@ -2446,13 +2446,12 @@ body:has(#ps-cal) .psx-st a>span:last-child{margin-top:0}
 .dark .mx-pane.mx-sheet{background:rgb(var(--ink-50))}
 }
 @media (max-width:639px){
-.mx-tb{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}.mx-tb::-webkit-scrollbar{display:none}
-.mx-tb>*{flex-shrink:0}.mx-tb .mx-upl{order:-1}.mx-tb .mx-upl span{display:none}.mx-tb .mx-q{width:9rem!important}
-.mx-tb>div.flex-1{min-width:8rem!important;flex:0 0 auto}
+.mx-tb .mx-upl{order:-1}.mx-tb .mx-upl span{display:none}.mx-tb .mx-q{width:auto!important;flex:1 1 9rem}
+.mx-tb>.w-px{display:none}
 }
 
 /* المصمم: مراجعة */
-@media (min-width:1024px){.dz-shell{height:calc(100dvh - 15rem)!important;min-height:500px}}
+@media (min-width:1024px){.dz-shell{height:calc(100dvh - 11rem)!important;min-height:500px}}
 .dz-name{width:15rem;border-color:rgb(var(--ink-200));background:rgb(var(--surface))}
 .dz-name:focus{border-color:rgb(var(--brand-500));outline:0}
 .dz-ib.dz-ibl{width:auto;display:inline-flex;align-items:center;gap:.3rem;padding:0 .55rem}
@@ -3244,3 +3243,17 @@ main .text-\[11px\],main .text-\[10px\],dialog .text-\[11px\],dialog .text-\[10p
 .anx-shut .anx-body{display:none}
 @media(max-width:767px){.anx-sec>.anx-h{cursor:pointer}.anx-sec>.anx-h::after{content:"";width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(225deg);margin-inline-start:auto;flex:none}.anx-shut>.anx-h::after{transform:rotate(45deg)}.anx-sec .anx-h small,.anx-sec .anx-open{display:none}}
 main :is(.kb-cnt-pill,.t-chip,.t-dl small,.t-co,.t-open,.tnd-ai span,.tnd-hbtn em,.msg-k small,.msg-top small,.msg-top b,.cap-ch-t small,.hub2-i em,.hub2-gt,.sl-src em,.dz-tpl span,.dz-chips button,.aw-tag,.aw-srcb,.aw-w em,.aw-sec,.aw-tags span,.vd-of,.vd-svc i,.vd-rl,.mk-pill,.cp-ok,.cp-ic,.tmx-tabs em){font-size:.75rem!important}
+
+/* المحتوى والنشر: الشريط السفلي بسطر واحد على الجوال، ومساحة أوسع للوحة المصمم */
+#cp-pv{scroll-margin-top:5rem}
+html:has(#cp-bar){scroll-padding-bottom:7rem}
+@media (max-width:639px){#cp-bar #cp-steps,#cp-bar #cp-draft{display:none}#cp-bar>*{padding:.5rem .6rem!important}#cp-bar .btn-ghost,#cp-bar .btn-primary{padding-inline:.5rem!important;white-space:nowrap}}
+.dz-tpl[hidden]{display:none!important}
+.dz-tpl em{position:absolute;top:4px;inset-inline-end:4px;min-width:26px;height:24px;padding:0 6px;border-radius:99px;display:grid;place-items:center;font:700 12px/1 inherit;font-style:normal;background:rgb(11 25 18/.78);color:#fff}
+.dz-tpl em.on{background:rgb(var(--brand-600))}
+@media (min-width:1024px){
+body:has(.dz-shell) #sidebar{width:4.25rem;overflow:hidden;transition:width .18s}
+body:has(.dz-shell) #sidebar:is(:hover,:focus-within){width:16rem;box-shadow:0 10px 40px rgb(0 0 0/.18)}
+body:has(.dz-shell) #sidebar:not(:hover):not(:focus-within) :is(.nav-label,.nav-item span,.nav-item svg:last-child:not(:first-child),details.nav-grp>div,[data-dropdown] summary>:not(:first-child)){display:none}
+body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
+}

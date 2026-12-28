@@ -1210,11 +1210,11 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             <label class="cp-mode" title="<?= e($tip) ?>"><input type="radio" name="mode" value="<?= $k ?>" <?= $old['mode'] === $k ? 'checked' : '' ?> class="mode sr-only"><?= ui_icon($ic, 'w-5 h-5') ?><span><?= e($l) ?></span></label>
           <?php endforeach; ?></div>
           <div id="whenBox">
-            <input type="datetime-local" name="when" id="whenInput" max="<?= e((new DateTime('+5 years'))->format('Y-m-d\TH:i')) ?>" aria-label="<?= e(t('الميعاد')) ?>" value="<?= e($old['when'] ?: $defaultWhen) ?>" class="input" dir="ltr">
+            <input type="datetime-local" data-dp-now name="when" id="whenInput" max="<?= e((new DateTime('+5 years'))->format('Y-m-d\TH:i')) ?>" aria-label="<?= e(t('الميعاد')) ?>" value="<?= e($old['when'] ?: $defaultWhen) ?>" class="input" dir="ltr">
             <p class="text-xs text-ink-500 mt-1"><?= e(t('بتوقيت:')) ?> <?php $tzN = site_timezone(); if (class_exists('IntlTimeZone')) { try { $tzD = IntlTimeZone::createTimeZone($tzN)->getDisplayName(false, IntlTimeZone::DISPLAY_GENERIC_LOCATION, lang() === 'ar' ? 'ar' : 'en'); if ($tzD) $tzN = $tzD; } catch (Throwable $e) {} } echo e($tzN); ?></p>
             <details class="mt-3 group/x rounded-xl border border-ink-200" <?= $old['extra'] ? 'open' : '' ?>><summary class="cursor-pointer select-none list-none flex items-center gap-2 px-3 py-2 text-xs font-medium text-ink-700"><?= ui_icon('refresh', 'w-4 h-4 text-ink-400') ?><?= e(t('مواعيد تانية وتكرار')) ?><svg class="w-3.5 h-3.5 ms-auto text-ink-400 transition group-open/x:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary><div class="px-3 pb-3">
             <div id="cp-extra" class="space-y-1.5">
-              <?php foreach ($old['extra'] as $x): ?><div class="cp-x flex items-center gap-1.5"><input type="datetime-local" name="extra_when[]" aria-label="<?= e(t('ميعاد تاني')) ?>" value="<?= e($x) ?>" class="input !mt-0 !h-9 text-sm" dir="ltr"><button type="button" class="cp-x-del w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" aria-label="<?= e(t('حذف')) ?>">✕</button></div><?php endforeach; ?>
+              <?php foreach ($old['extra'] as $x): ?><div class="cp-x flex items-center gap-1.5"><input type="datetime-local" data-dp-now name="extra_when[]" aria-label="<?= e(t('ميعاد تاني')) ?>" value="<?= e($x) ?>" class="input !mt-0 !h-9 text-sm" dir="ltr"><button type="button" class="cp-x-del w-8 h-8 rounded-lg text-ink-400 hover:bg-red-50 hover:text-red-600" aria-label="<?= e(t('حذف')) ?>">✕</button></div><?php endforeach; ?>
             </div>
             <div class="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
               <span class="text-ink-500"><?= e(t('انشره كمان:')) ?></span>
@@ -1307,6 +1307,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <div id="cp-sum" class="hidden md:block min-w-0 flex-1 text-xs text-ink-600"></div>
           <span id="cp-draft" class="text-[11px] text-ink-400"></span>
           <div class="flex items-center gap-2 ms-auto max-sm:w-full max-sm:[&>*]:flex-1">
+            <button type="button" class="btn-ghost !text-sm lg:hidden" id="cp-pvb"><?= e(t('معاينة')) ?></button>
             <button type="submit" name="action" value="validate" class="btn-ghost !text-sm"><?= e(t('افحص بس')) ?></button>
             <button type="submit" name="action" value="submit" id="submitBtn" class="btn-primary !text-sm !px-5"><span id="cp-go-t"><?= e(t('تنفيذ')) ?></span> <kbd class="hidden sm:inline text-[10px] opacity-70">Ctrl ↵</kbd></button>
           </div>

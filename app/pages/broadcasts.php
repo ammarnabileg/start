@@ -285,7 +285,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
               <h4 class="font-semibold"><?= e(t('إرسال الآن')) ?></h4><?= $chk ?><button class="btn-danger"><?= e(t('إرسال إلى %s شخص الآن', $count)) ?></button></form>
             <form method="post" data-no-ajax class="rounded-xl border border-ink-200 p-4 space-y-3" data-confirm="<?= e(t('جدولة الحملة إلى %s شخص؟ ستُرسل وحدها في الموعد.', $count)) ?>"><?= $f ?><input type="hidden" name="action" value="schedule">
               <h4 class="font-semibold"><?= e(t('جدولة لوقت لاحق')) ?></h4>
-              <label class="block"><span class="label"><?= e(t('الموعد (توقيت الشركة: %s)', site_timezone())) ?></span><input type="datetime-local" name="scheduledAt" required class="input" min="<?= e(fmt_date(gmdate('c', time() + 360), 'Y-m-d\TH:i')) ?>"></label>
+              <label class="block"><span class="label"><?= e(t('الموعد (توقيت الشركة: %s)', site_timezone())) ?></span><input type="datetime-local" data-dp-now name="scheduledAt" required class="input" min="<?= e(fmt_date(gmdate('c', time() + 360), 'Y-m-d\TH:i')) ?>"></label>
               <?= $chk ?><button class="btn-ghost"><?= e(t('جدولة')) ?></button></form>
           </div>
           <?php endif; ?>

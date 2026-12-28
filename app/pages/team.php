@@ -426,7 +426,8 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
               <div class="flex-1 min-w-[150px]">
                 <div class="font-semibold text-ink-900"><?= e($m['name']) ?> <?= $self ? '<span class="text-xs text-ink-400">' . e(t('(أنت)')) . '</span>' : '' ?>
                   <?php if ($m['role'] === 'owner'): ?><span class="ms-1 rounded-full bg-amber-50 text-amber-700 text-[11px] px-2 py-0.5"><?= e(t('المالك')) ?></span><?php endif; ?></div>
-                <div class="text-xs text-ink-500" dir="ltr" style="text-align:start"><?= e($m['email']) ?></div>
+                <div class="text-xs text-ink-500"><bdi dir="ltr"><?= e($m['email']) ?></bdi></div>
+                <div class="text-xs text-ink-500"><?php $pAll = count(role_permissions('owner', (int)$w['id'])); $pN = $m['role'] === 'owner' ? $pAll : count(array_intersect(role_permissions((string)$m['role'], (int)$w['id']), role_permissions('owner', (int)$w['id']))); echo e($pN >= $pAll ? t('كل الصلاحيات') : t('%s من %s صلاحية', $pN, $pAll)); ?></div>
                 <div class="text-[11px] text-ink-500 mt-0.5"><?= e($ago($a['last_at'] ?? null)) ?><?php if (!empty($a['n7'])): ?> · <?= e(t('%s في 7 أيام', $plu((int)$a['n7'], ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'action', 'actions']))) ?><?php endif; ?> · <?= e(!empty($m['last_login_at']) ? t('آخر دخول: %s', fmt_date($m['last_login_at'] . ' UTC', 'd/m/Y')) : t('لم يسجّل الدخول بعد')) ?></div>
               </div>
                 <form method="post" class="flex gap-1"><?= csrf_field() ?><input type="hidden" name="action" value="role"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>">

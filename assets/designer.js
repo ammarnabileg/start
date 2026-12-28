@@ -240,7 +240,9 @@
   var CATS = [['all', L.cAll], ['offer', L.cOffer], ['product', L.cProduct], ['quote', L.cQuote], ['edu', L.cEdu], ['event', L.cEvent], ['story', L.cStory], ['carousel', L.cCarousel], ['season', L.cSeason]];
   function thumbs() {
     $('dz-tcat').innerHTML = CATS.map(function (c, i) { return '<button type="button" data-cat="' + c[0] + '" class="dz-cat' + (i ? '' : ' on') + '">' + c[1] + '</button>'; }).join('');
-    $('dz-tpls').innerHTML = TPL.map(function (t, i) { var p = t.size.split('x'); return '<button type="button" class="dz-tpl" data-tpl="' + i + '" data-cat="' + t.cat + '" style="aspect-ratio:' + p[0] + '/' + p[1] + '"><span>' + t.n + '</span></button>'; }).join('');
+    // نسخ القالب (ألوان، فاتح أو داكن، مقاس) تُضم في بطاقته وتُفتح بالضغط على عددها
+    var kids = {}, ord = []; TPL.forEach(function (t, i) { var b = t.of ? TPL.indexOf(t.of) : -1; if (b >= 0) (kids[b] = kids[b] || []).push(i); else ord.push(i); }); ord = [].concat.apply([], ord.map(function (i) { return [i].concat(kids[i] || []); }));
+    $('dz-tpls').innerHTML = ord.map(function (i) { var t = TPL[i], of = t.of ? TPL.indexOf(t.of) : -1, p = t.size.split('x'); return '<button type="button" class="dz-tpl" data-tpl="' + i + '" data-cat="' + t.cat + '"' + (of >= 0 ? ' data-of="' + of + '" hidden' : '') + ' style="aspect-ratio:' + p[0] + '/' + p[1] + '"><span>' + t.n + '</span>' + (kids[i] ? '<em data-more="' + i + '" title="' + L.tplVar.replace('%s', kids[i].length) + '">+' + kids[i].length + '</em>' : '') + '</button>'; }).join('');
     var gen = thumbs.g = (thumbs.g || 0) + 1; // قائمة أحدث تلغي رسم القديمة
     TPL.forEach(function (t, i) { setTimeout(function () { if (gen !== thumbs.g) return; var ow = W, oh = H; try {
       var p = t.size.split('x'); W = +p[0]; H = +p[1]; var r = t.b(), sc = new fabric.StaticCanvas(null, { width: W, height: H, renderOnAddRemove: false });
@@ -248,8 +250,8 @@
       var b = document.querySelector('.dz-tpl[data-tpl="' + i + '"]'); if (b) { b.style.backgroundImage = 'url(' + u + ')'; b.classList.add('ready'); }
     } catch (e) {} finally { W = ow; H = oh; } }, 30 * i); });
   }
-  $('dz-tpls').addEventListener('click', function (e) { var b = e.target.closest('[data-tpl]'); if (b) useTpl(+b.dataset.tpl); });
-  $('dz-tcat').addEventListener('click', function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; document.querySelectorAll('.dz-cat').forEach(function (x) { x.classList.toggle('on', x === b); }); document.querySelectorAll('.dz-tpl').forEach(function (t) { t.hidden = b.dataset.cat !== 'all' && t.dataset.cat !== b.dataset.cat; }); });
+  $('dz-tpls').addEventListener('click', function (e) { var mr = e.target.closest('[data-more]'); if (mr) { mr.classList.toggle('on'); document.querySelectorAll('.dz-tpl[data-of="' + mr.dataset.more + '"]').forEach(function (x) { x.hidden = !mr.classList.contains('on'); }); return; } var b = e.target.closest('[data-tpl]'); if (b) useTpl(+b.dataset.tpl); });
+  $('dz-tcat').addEventListener('click', function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; document.querySelectorAll('.dz-cat').forEach(function (x) { x.classList.toggle('on', x === b); }); document.querySelectorAll('.dz-tpl [data-more].on').forEach(function (x) { x.classList.remove('on'); }); document.querySelectorAll('.dz-tpl').forEach(function (t) { t.hidden = !!t.dataset.of || b.dataset.cat !== 'all' && t.dataset.cat !== b.dataset.cat; }); });
   // تبديل مكان الصورة بصورة حقيقية مقصوصة على نفس الشكل
   function fillPh(g, url) { fabric.Image.fromURL(url, function (im) { if (!im || !im.width) return toast(L.err, 'error'); if (!cv.contains(g)) return addImg(url);
     var w = g.width * g.scaleX, h = g.height * g.scaleY, k = Math.max(w / im.width, h / im.height), ct = g.getCenterPoint();

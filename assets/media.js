@@ -98,9 +98,9 @@
       var flip = function (ic, f) { return '<span style="display:inline-block;transform:scaleX(' + f + ')">' + ic + '</span>'; };
       var q0 = $('.mx-q'), qOn = q0 && document.activeElement === q0, qv = qOn ? q0.value : st.q, qa = qOn ? [q0.selectionStart, q0.selectionEnd] : null; // لا يضيع ما يُكتب في البحث عند وصول النتائج
       var tbOn = !qOn && $('.mx-tb').contains(document.activeElement);
-      $('.mx-tb').innerHTML = btn('mx-navt sm:hidden', '☰', S.foldersT) + btn('mx-back', flip(IC.back, rtl() ? -1 : 1), S.back, !st.hist.length) + btn('mx-fwd', flip(IC.back, rtl() ? 1 : -1), S.fwd, !st.fwd.length) + btn('mx-up', IC.up, S.up, L.t !== 'folder')
-        + '<div class="flex-1 min-w-[10rem] flex items-center gap-0.5 h-8 rounded-lg border border-ink-200 bg-white px-2 overflow-x-auto whitespace-nowrap">' + crumbs + '</div>'
-        + '<input type="search" class="mx-q input !mt-0 !h-8 !py-0 w-48 text-[13px]" placeholder="' + esc(S.search) + '" aria-label="' + esc(S.search) + '" value="' + esc(qv) + '">'
+      $('.mx-tb').innerHTML = btn('mx-navt sm:hidden', '☰', S.foldersT) + (opt.picker && !opt.multiple ? '' : '<button type="button" class="mx-pick h-8 px-2.5 rounded-lg text-[13px] border [@media(hover:hover)]:hidden ' + (st.pick ? 'bg-brand-600 border-brand-600 text-white' : 'border-ink-200 bg-white text-ink-700') + '" aria-pressed="' + !!st.pick + '">' + esc(S.pickM) + '</button>') + btn('mx-back', flip(IC.back, rtl() ? -1 : 1), S.back, !st.hist.length) + btn('mx-fwd', flip(IC.back, rtl() ? 1 : -1), S.fwd, !st.fwd.length) + btn('mx-up', IC.up, S.up, L.t !== 'folder')
+        + '<div class="flex-1 min-w-[10rem] max-sm:order-last max-sm:basis-full flex items-center gap-0.5 h-8 rounded-lg border border-ink-200 bg-white px-2 overflow-x-auto whitespace-nowrap">' + crumbs + '</div>'
+        + '<input type="search" class="mx-q input !mt-0 !h-8 !py-0 w-48 max-sm:order-last max-sm:w-full text-[13px]" placeholder="' + esc(S.search) + '" aria-label="' + esc(S.search) + '" value="' + esc(qv) + '">'
         + '<span class="w-px h-6 bg-ink-200 mx-1"></span>' + (M.canEdit ? btn('mx-nf', IC.newf, S.newFolder) + '<button type="button" class="mx-upl h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 text-white text-[13px] font-medium hover:bg-brand-700" aria-label="' + esc(S.upload) + '">' + IC.upl + '<span>' + esc(S.upload) + '</span></button>' + (stkK.length ? '<button type="button" class="mx-stk h-8 px-3 inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 text-brand-800 text-[13px] font-medium hover:bg-brand-100" aria-label="' + esc(stkT) + '">' + uic('image', 'w-4 h-4') + '<span>' + esc(stkT) + '</span></button>' : '') : '') + btn('mx-ref', IC.ref, S.refresh)
         + '<span class="w-px h-6 bg-ink-200 mx-1"></span><div class="flex rounded-lg bg-ink-100 p-0.5">' + btn('mx-v', IC.grid, S.vBig, false, st.view === 'big', 'data-v="big"') + btn('mx-v', IC.gridS, S.vIcons, false, st.view === 'icons', 'data-v="icons"') + btn('mx-v', IC.list, S.vList, false, st.view === 'list', 'data-v="list"') + '</div>'
         + btn('mx-pn hidden lg:grid', IC.pane, S.pane, false, st.pane)
@@ -146,7 +146,7 @@
       }
       var big = st.view === 'big', z = st.zoom || 1, cw = Math.round((big ? 160 : 112) * z), bh = Math.round((big ? 128 : 80) * z), cut = st.clip && st.clip.keys || [];
       var groupOn = st.sort[0] === 'date' && st.loc.t !== 'trash', lastG = null, now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      var gOf = function (f) { var t = f.ts * 1000, days = (d0 - t) / 864e5; return t >= d0 ? S.gToday : days < 1 ? S.gYesterday : days < 7 ? S.gWeek : days < 30 ? S.gMonth : S.gOlder; };
+      var gOf = function (f) { var t = f.ts * 1000, days = (d0 - t) / 864e5; return t >= d0 ? S.gToday : days < 1 ? S.gYesterday : days < 7 ? S.gWeek : days < 30 ? S.gMonth : new Date(t).toLocaleDateString((document.documentElement.lang || 'ar') === 'ar' ? 'ar-u-nu-latn' : 'en', { month: 'long', year: 'numeric' }); };
       el.innerHTML = '<div class="flex flex-wrap gap-1 content-start">' + list.map(function (x) {
         var head = ''; if (groupOn) { var g = x.dir ? S.foldersT : gOf(x.f); if (g !== lastG) { lastG = g; head = '<div role="presentation" class="w-full flex items-center gap-2 pt-3 pb-1 text-[11px] font-semibold text-ink-500 first:pt-0"><span>' + esc(g) + '</span><span class="flex-1 h-px bg-ink-200"></span></div>'; } }
         var on = isSel(x.key), dim = x.f && !okKind(x.f.kind), rb = x.f ? ratioOf(x.f) : null;
@@ -154,7 +154,7 @@
           + '<span class="relative w-full grid place-items-center overflow-hidden" style="height:' + bh + 'px">' + (x.dir ? '<span class="' + (big ? 'w-24 h-20' : 'w-14 h-12') + '">' + IC.folder + '</span>' : thumb(x.f, big))
           + (x.f && big && rb ? '<span class="absolute bottom-0.5 end-0.5 rounded bg-black/60 text-white text-[11px] px-1" dir="ltr">' + rb + '</span>' : '') + (x.f && small(x.f) ? '<span class="absolute top-0.5 end-0.5 rounded bg-amber-500 text-white text-[11px] px-1">' + esc(S.small) + '</span>' : '') + (x.f && x.f.star ? '<span class="absolute top-0.5 start-0.5 text-[13px] drop-shadow">' + uic('star', 'w-4 h-4 inline-block align-[-3px]') + '</span>' : '') + '</span>'
           + '<span class="mx-nm mt-1 w-full text-[12px] leading-4 break-words line-clamp-2 ' + (on ? 'text-brand-900' : 'text-ink-800') + '">' + esc(x.dir ? x.name : x.f.name) + '</span>'
-          + '<span class="mx-tick absolute top-1 start-1 w-5 h-5 rounded-md border-2 grid place-items-center text-[11px] ' + (on ? 'bg-brand-600 border-brand-600 text-white' : 'bg-white/90 border-ink-300') + ' [@media(hover:hover)]:hidden">' + (on ? '✓' : '') + '</span></div>';
+          + '<span class="mx-tick absolute top-1 start-1 w-5 h-5 rounded-md border-2 grid place-items-center text-[11px] ' + (on ? 'bg-brand-600 border-brand-600 text-white' : 'bg-white/90 border-ink-300') + ' [@media(hover:hover)]:hidden' + (st.pick ? '' : ' hidden') + '">' + (on ? '✓' : '') + '</span></div>';
       }).join('') + '</div>';
     }
     function selFiles() { var src = st.all; return st.sel.filter(function (k) { return k[0] === 'f'; }).map(function (k) { var id = +k.slice(1); return src.filter(function (f) { return f.id === id; })[0]; }).filter(Boolean); }
@@ -376,7 +376,7 @@
     main.addEventListener('mousedown', function (e) {
       if (e.button !== 0 || e.target.closest('input, button, a, video, audio, th')) return; var it = e.target.closest('[data-k]');
       if (it) { var k = it.dataset.k;
-        if (e.target.closest('.mx-tick')) { var ti = st.sel.indexOf(k); if (ti >= 0) st.sel.splice(ti, 1); else st.sel.push(k); anchor = k; st.focus = k; refreshSel(); return; }
+        if (e.target.closest('.mx-tick') || st.pick) { var ti = st.sel.indexOf(k); if (ti >= 0) st.sel.splice(ti, 1); else st.sel.push(k); anchor = k; st.focus = k; refreshSel(); return; }
         if (e.shiftKey && anchor) { var keys = current().map(function (x) { return x.key; }), a = keys.indexOf(anchor), b = keys.indexOf(k); st.sel = keys.slice(Math.min(a, b), Math.max(a, b) + 1); }
         else if (e.ctrlKey || e.metaKey) { var i = st.sel.indexOf(k); if (i >= 0) st.sel.splice(i, 1); else st.sel.push(k); anchor = k; }
         else if (st.sel.indexOf(k) < 0 || (opt.picker && !opt.multiple)) { st.sel = [k]; anchor = k; }
@@ -397,7 +397,7 @@
     document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);
     main.addEventListener('scroll', function () { if (main.scrollTop + main.clientHeight > main.scrollHeight - 600) loadMore(); }, { passive: true });
     // نقرة على عنصر من تحديد متعدد (دون سحب) تُبقيه وحده محددًا
-    main.addEventListener('click', function (e) { var it = e.target.closest('[data-k]'); if (!it || e.ctrlKey || e.metaKey || e.shiftKey || st.sel.length < 2 || e.target.closest('.mx-tick, input')) return; st.sel = [it.dataset.k]; anchor = st.focus = it.dataset.k; refreshSel(); });
+    main.addEventListener('click', function (e) { var it = e.target.closest('[data-k]'); if (!it || e.ctrlKey || e.metaKey || e.shiftKey || st.pick || st.sel.length < 2 || e.target.closest('.mx-tick, input')) return; st.sel = [it.dataset.k]; anchor = st.focus = it.dataset.k; refreshSel(); });
     main.addEventListener('dblclick', function (e) { var it = e.target.closest('[data-k]'); if (it) openKey(it.dataset.k); });
 
     // ---- كليك يمين
@@ -489,6 +489,7 @@
       else if (c.classList.contains('mx-share')) run('share');
       else if (c.classList.contains('mx-ai')) { var un = current().filter(function (x) { return x.f && x.f.kind === 'image' && !x.f.ai; }).map(function (x) { return x.f.id; }); if (!un.length) toast(S.aiNone, 'ok'); else ask(fmt(S.aiOrgQ, un.length), false).then(function (ok) { if (ok) aiTag(un); }); }
       else if (c.classList.contains('mx-help')) helpDialog();
+      else if (c.classList.contains('mx-pick')) { st.pick = !st.pick; if (!st.pick) st.sel = []; toolbar(); items(); refreshSel(); }
       else if (c.classList.contains('mx-navt')) { var nv = $('.mx-nav'); ['hidden', 'absolute', 'z-30', 'inset-y-0', 'start-0', '!bg-white', 'shadow-2xl'].forEach(function (k) { nv.classList.toggle(k); }); }
       else if (c.classList.contains('mx-pn')) { st.pane = !st.pane; store.set('pane', st.pane); toolbar(); pane(); }
       else if (c.dataset.v) { st.view = c.dataset.v; store.set('view', st.view); toolbar(); items(); paintSel(); }

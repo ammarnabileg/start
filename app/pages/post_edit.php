@@ -232,7 +232,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
               <textarea name="custom[<?= e($aid) ?>]" data-cust="<?= e($aid) ?>" rows="3" maxlength="10000" class="input" dir="auto"><?= e($cc) ?></textarea></label>
           <?php endforeach; ?>
           <label class="block"><span class="label"><?= e(t('موعد النشر بتوقيت الشركة')) ?> (<bdi dir="ltr"><?= e(site_timezone()) ?></bdi>)</span>
-            <input type="datetime-local" name="when" id="pe-when" value="<?= e($whenVal) ?>" class="input" dir="ltr" aria-describedby="pe-rel pe-wh"></label>
+            <input type="datetime-local" data-dp-now name="when" id="pe-when" value="<?= e($whenVal) ?>" class="input" dir="ltr" aria-describedby="pe-rel pe-wh"></label>
           <div class="flex flex-wrap items-center gap-1.5 -mt-2">
             <?php foreach (['h1' => t('بعد ساعة'), 'tm10' => t('غدًا 10 صباحًا'), 'tm19' => t('غدًا 7 مساءً'), 'w' => t('بعد أسبوع')] as $k => $l): ?><button type="button" data-w="<?= $k ?>" class="chip text-xs"><?= e($l) ?></button><?php endforeach; ?>
             <span id="pe-rel" class="text-xs ms-auto" aria-live="polite"></span>

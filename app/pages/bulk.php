@@ -301,7 +301,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span><?= e(t('من')) ?></span><input type="datetime-local" id="bk-sp-start" aria-label="<?= e(t('موعد البداية')) ?>" class="input !h-8 !py-0 text-xs !w-auto">
+                    <span><?= e(t('من')) ?></span><input type="datetime-local" data-dp-now id="bk-sp-start" aria-label="<?= e(t('موعد البداية')) ?>" class="input !h-8 !py-0 text-xs !w-auto">
 
                   </div>
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">

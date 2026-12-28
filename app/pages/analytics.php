@@ -433,6 +433,11 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               </div>
             </div>
           <?php endif; ?>
+          <?php // لا رقم واحد في الفترتين: حالة واحدة بدل بطاقات أصفار ورسوم مسطحة
+            $nil = !array_filter($kpis, function ($k) { return !empty($k['err']) || (float)($k['cur'] ?? 0) != 0.0 || (float)($k['prev'] ?? 0) != 0.0; });
+            if ($nil): ?>
+          <div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('chart', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('لا أرقام في هذه الفترة بعد')) ?></div><div class="ds-state-text"><?= e(t('تظهر الأرقام هنا بعد نشر أول منشور وتفاعل الجمهور معه. جرّب فترة أطول إن كنت قد نشرت من قبل.')) ?></div></div></div>
+          <?php else: ?>
           <section class="card p-5 flex flex-col sm:flex-row gap-5 sm:items-start">
             <div class="flex items-center gap-4 shrink-0">
               <div class="relative w-20 h-20" role="img" aria-label="<?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : t('درجة صحة الحساب %s من 100', $hs)) ?>">
@@ -476,7 +481,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             <?php endforeach; ?>
           </div>
 
-          <?php /* الرسائل في النظرة العامة: نفس الفترة، وتفاصيلها في قسم الرسائل */
+          <?php endif; /* الرسائل في النظرة العامة: نفس الفترة، وتفاصيلها في قسم الرسائل */
           $fxd = getenv('UI_FIXTURES'); $mfx = $fxd && is_file($fxd . '/inbox_analytics.json') ? json_decode((string)file_get_contents($fxd . '/inbox_analytics.json'), true) : null;
           $mq = ['fromDate' => $per['from'], 'toDate' => $per['to'], 'profileId' => zernio_profile()];
           [$mv] = $mfx ? [$mfx['volume'] ?? null] : ($acc !== '' ? [null] : an_try(function () use ($z, $mq) { return an_inbox($z, 'volume', $mq); }));
@@ -491,7 +496,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <span class="ms-auto text-xs text-brand-700 flex items-center gap-1"><?= e(t('التفاصيل')) ?><?= ui_icon('chevron-left', 'w-3.5 h-3.5') ?></span>
         </a>
       <?php endif; ?>
-          <section class="card p-5">
+          <section class="card p-5"<?= $nil ? ' hidden' : '' ?>>
             <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
               <h2 class="font-bold text-ink-900 flex items-center gap-2"><?= e(t('الأداء يومًا بيوم')) ?>
                 <span class="flex gap-1 ms-2"><button type="button" data-export="csv" class="tb !h-7 px-2 text-[11px]" title="<?= e(t('تنزيل البيانات (CSV)')) ?>">CSV</button><button type="button" data-export="png" class="tb !h-7 px-2 text-[11px]" title="<?= e(t('تنزيل الرسم كصورة')) ?>">PNG</button></span></h2>

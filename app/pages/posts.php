@@ -410,7 +410,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
 
 $status = (string)($_GET['status'] ?? '');
 $q = trim((string)($_GET['q'] ?? '')); // نص البحث يُحمَل في الروابط ليبقى بعد التنقل (التطبيق على العميل)
-$validStatus = ['', 'scheduled', 'published', 'draft', 'failed', 'partial'];
+$validStatus = ['', 'scheduled', 'published', 'draft', 'failed', 'partial', 'cancelled'];
 if (!in_array($status, $validStatus, true)) $status = '';
 // صفحة واحدة بعرضين (قائمة / تقويم): بنفتكر آخر عرض اختاره المستخدم
 if (isset($_GET['view'])) $_SESSION['posts_view'] = $_GET['view'] === 'cal' ? 'cal' : 'list';
@@ -535,8 +535,8 @@ if ($z && $fixture && is_file($fixture)) {
     if (isset($_SESSION[$ck]) && ($_SESSION[$ck]['v'] ?? '') === $ckV && $_SESSION[$ck]['t'] > time() - 180 && !isset($_GET['refresh'])) $counts = $_SESSION[$ck]['d']; // بتتحدث مع أي نشر/تعديل
     else {
         if (acc_allowed() !== null) { // المقيَّد بحسابات: يُعد ما يراه فقط
-            try { foreach (['scheduled', 'failed', 'draft', 'published', 'partial'] as $k) $counts[$k] = 0; foreach (array_filter(ps_fetch_all($z, '', 'created-desc')[0], 'ps_allowed') as $p) { $k = (string)($p['status'] ?? ''); if (isset($counts[$k])) $counts[$k]++; } } catch (ZernioException $ex) { $counts = []; }
-        } else foreach (['scheduled', 'failed', 'draft', 'published', 'partial'] as $k) {
+            try { foreach (['scheduled', 'failed', 'draft', 'published', 'partial', 'cancelled'] as $k) $counts[$k] = 0; foreach (array_filter(ps_fetch_all($z, '', 'created-desc')[0], 'ps_allowed') as $p) { $k = (string)($p['status'] ?? ''); if (isset($counts[$k])) $counts[$k]++; } } catch (ZernioException $ex) { $counts = []; }
+        } else foreach (['scheduled', 'failed', 'draft', 'published', 'partial', 'cancelled'] as $k) {
             try { $r = $z->posts(['status' => $k, 'limit' => 1, 'page' => 1, 'profileId' => zernio_profile()]); $counts[$k] = (int)($r['pagination']['total'] ?? count($r['posts'] ?? [])); } catch (ZernioException $ex) { /* اختياري */ }
         }
         if (empty($z->partial)) $_SESSION[$ck] = ['t' => time(), 'v' => $ckV, 'd' => $counts]; // ناقص = مانخزّنش أرقام غلط 10 دقايق
@@ -549,7 +549,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
     if (!empty($z->partial)) echo '<div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 mb-4">' . e(t('خدمة Zernio مزدحمة الآن ولم تصل كل المنشورات، فالأرقام والتقويم ناقصة مؤقتًا (لم تُحذف). حدّث الصفحة بعد دقيقة.')) . '</div>';
     // رابط العودة من صفحة التعديل يحافظ على حالة القائمة (التبويب/الفرز/الفلاتر/الصفحة)
     $editRet = 'index.php?' . ($_SERVER['QUERY_STRING'] ?? '' ?: 'p=posts');
-    $tabs = ['' => t('الكل'), 'scheduled' => t('مجدول'), 'published' => t('تم النشر'), 'draft' => t('مسودات'), 'partial' => t('نُشر جزئيًّا'), 'failed' => t('فشل')];
+    $tabs = ['' => t('الكل'), 'scheduled' => t('مجدول'), 'published' => t('تم النشر'), 'draft' => t('مسودات'), 'partial' => t('نُشر جزئيًّا'), 'failed' => t('فشل'), 'cancelled' => t('ملغى')];
     $stCls = ['scheduled' => 'bg-brand-50 text-brand-700', 'published' => 'bg-lime-100 text-lime-700', 'draft' => 'bg-ink-100 text-ink-600', 'failed' => 'bg-red-100 text-red-700', 'partial' => 'bg-amber-100 text-amber-800', 'publishing' => 'bg-cyan-100 text-cyan-700', 'pending_approval' => 'bg-amber-100 text-amber-800', 'cancelled' => 'bg-ink-100 text-ink-500'];
     $plats = []; foreach ($posts as $p) foreach ($p['platforms'] ?? [] as $pl) { $k = (string)($pl['platform'] ?? ''); if ($k !== '') $plats[$k] = ($plats[$k] ?? 0) + 1; }
     $data = [];
@@ -558,6 +558,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
     <?php // شريط الحالات: العدد + الفلتر في نفس المكان (بدل الكروت والتابات والتنبيه المكرر)
       $stMeta = ['' => [t('الكل'), 'layers', 'text-ink-900'], 'scheduled' => [t('مجدول'), 'calendar', 'text-brand-700'], 'published' => [t('تم النشر'), 'check', 'text-lime-700'], 'draft' => [t('مسودات'), 'file', 'text-ink-700'], 'failed' => [t('فشل'), 'alert', 'text-red-600']];
       if (!empty($counts['partial']) || $status === 'partial') $stMeta['partial'] = [t('نُشر جزئيًّا'), 'alert', 'text-amber-800'];
+      if (!empty($counts['cancelled']) || $status === 'cancelled') $stMeta['cancelled'] = [t('ملغى'), 'x', 'text-ink-500'];
       $allN = $counts ? array_sum(array_map('intval', $counts)) : null; ?>
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('calendar', 'w-6 h-6') ?></div>
@@ -680,7 +681,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
         <?php if (can('posts.create')): ?>
           <span class="h-5 w-px bg-ink-200"></span>
           <span class="text-xs text-ink-500"><?= e(t('انشرها مرة أخرى من')) ?></span>
-          <input type="datetime-local" id="ps-rp-at" class="input !mt-0 !h-8 !py-0 text-xs !w-auto" dir="ltr">
+          <input type="datetime-local" data-dp-now id="ps-rp-at" class="input !mt-0 !h-8 !py-0 text-xs !w-auto" dir="ltr">
           <span class="text-xs text-ink-500"><?= e(t('بفاصل')) ?></span>
           <input type="number" id="ps-rp-gap" value="2" min="0" max="60" class="input !mt-0 !h-8 !py-0 text-xs !w-14">
           <span class="text-xs text-ink-500"><?= e(t('يوم')) ?></span>
@@ -730,10 +731,10 @@ render(t('المنشورات'), 'posts', function () use ($z, $posts, $pages, $p
           <?php $ptags = $tagsMap[$p['_id']] ?? []; $pdata[$p['_id']]['tags'] = $ptags; $pdata[$p['_id']]['eg'] = $egMap[$p['_id']] ?? 0; $pdata[$p['_id']]['acc'] = array_values(array_filter($accIds)); ?>
           <article data-tags="<?= e(implode('|', $ptags)) ?>" data-acc="<?= e(implode(' ', array_filter($accIds))) ?>" data-eng="<?= $mx ? (int)$mx['eng'] : -1 ?>" data-imp="<?= $mx ? (int)$mx['imp'] : -1 ?>" data-likes="<?= $mx ? (int)$mx['likes'] : -1 ?>" data-cm="<?= $mx ? (int)$mx['comments'] : -1 ?>" data-rate="<?= $mx && $mx['rate'] !== null ? $mx['rate'] : -1 ?>" data-st="<?= e((string)($p['status'] ?? '')) ?>" data-t="<?= e((string)($when ?? '')) ?>" class="ps-card group relative card p-0 overflow-hidden flex flex-col transition hover:shadow-lg hover:-translate-y-0.5" data-id="<?= e($p['_id']) ?>" data-pf="<?= e($pf) ?>">
             <?php if ($m && !empty($m['url'])): ?>
-              <a href="<?= e(url('post_edit', ['id' => $p['_id'], 'ret' => $editRet])) ?>" class="ps-media relative block aspect-[16/9] bg-ink-100 overflow-hidden">
-                <?php if ($mt === 'video'): ?><?php $thumb = (string)($m['thumbnail'] ?? $m['thumbnailUrl'] ?? $m['previewUrl'] ?? ''); ?><?php if ($thumb !== ''): ?><img src="<?= e(thumb_url($thumb)) ?>" class="w-full h-full object-cover" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer"><?php else: ?><span class="w-full h-full block bg-ink-900"></span><?php endif; ?><span class="absolute inset-0 flex items-center justify-center"><span class="w-10 h-10 rounded-full bg-ink-900/60 text-[#fff] flex items-center justify-center"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span></span>
+              <a href="<?= e(url('post_edit', ['id' => $p['_id'], 'ret' => $editRet])) ?>" class="ps-media relative block aspect-[4/3] bg-ink-100 overflow-hidden">
+                <?php if ($mt === 'video'): ?><?php $thumb = (string)($m['thumbnail'] ?? $m['thumbnailUrl'] ?? $m['previewUrl'] ?? ''); ?><?php if ($thumb !== ''): ?><img src="<?= e(thumb_url($thumb)) ?>" class="w-full h-full object-contain" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer"><?php else: ?><span class="w-full h-full block bg-ink-900"></span><?php endif; ?><span class="absolute inset-0 flex items-center justify-center"><span class="w-10 h-10 rounded-full bg-ink-900/60 text-[#fff] flex items-center justify-center"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></span></span>
                 <?php elseif ($mt === 'document'): ?><span class="w-full h-full flex items-center justify-center text-sm text-ink-500"><?= e(t('ملف')) ?></span>
-                <?php else: ?><img src="<?= e(thumb_url((string)$m['url'])) ?>" class="w-full h-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer"><?php endif; ?>
+                <?php else: ?><img src="<?= e(thumb_url((string)$m['url'])) ?>" class="w-full h-full object-contain" loading="lazy" decoding="async" alt="" referrerpolicy="no-referrer"><?php endif; ?>
                 <?php if (count($p['mediaItems']) > 1): ?><span class="absolute bottom-2 end-2 rounded-md bg-ink-900/70 text-[#fff] text-[10px] px-1.5 py-0.5">+<?= count($p['mediaItems']) - 1 ?></span><?php endif; ?>
               </a>
             <?php endif; ?>
