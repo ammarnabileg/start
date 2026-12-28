@@ -303,9 +303,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sys = 'Write a short, professional Request for Quotation email to vendors/distributors on behalf of the sender company. Language: ' . 'English' . '. Do NOT list the items (a table of items is appended automatically). Mention the attached RFQ document, ask for unit prices, availability/lead time, warranty and validity, and give the deadline if known. Sign with the sender name and company. Reply with JSON only: {"subject":"","body":"plain text with line breaks"}';
         $ctx = 'Sender: ' . ($u['name'] ?? '') . ' — ' . ws('name') . "\nRFQ: " . mb_substr((string)($_POST['title'] ?? ''), 0, 200) . "\nClient: " . mb_substr((string)($_POST['client'] ?? ''), 0, 200) . "\nDeadline: " . mb_substr((string)($_POST['deadline'] ?? ''), 0, 100) . "\nItems: " . mb_substr((string)($_POST['items'] ?? ''), 0, 3000);
         $GLOBALS['__kb_skip'] = 1;
-        try { $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $ctx]], 900, 'compose'); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        $ms = [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $ctx]];
+        try { $r = mc_chat((int)($u['id'] ?? 0), $ms, 'compose', fn() => ai_chat($ms, 900, 'compose')); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
         $d = agent_json_extract((string)($r['text'] ?? '')); if (!$d || empty($d['body'])) $J(['ok' => false, 'error' => t('تعذّرت الصياغة، حاول مرة أخرى.')]);
-        $J(['ok' => true, 'subject' => mb_substr((string)($d['subject'] ?? ''), 0, 200), 'body' => mb_substr((string)$d['body'], 0, 5000)]);
+        $J(['ok' => true, 'subject' => mb_substr((string)($d['subject'] ?? ''), 0, 200), 'body' => mb_substr((string)$d['body'], 0, 5000), 'note' => !empty($r['cop']) ? t('كتبها Copilot من حسابك في Microsoft، دون استهلاك رصيد المنصة.') : '']);
     }
     // تسعير RFQ: يُنشأ سجل الطلب أولًا، ثم تُرسل كل شركة في طلب مستقل (تقدّم ظاهر، وإعادة المحاولة لا تكرّر ما أُرسل)
     $rfqSh = ''; // بصمة البريد المشترك إن اختير للإرسال

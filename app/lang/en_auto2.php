@@ -9078,4 +9078,6 @@ Here is your quote: %s
     'تعذّرت قراءة نص الملف. قد يكون صورة ممسوحة أو تالفًا.' => 'Couldn\'t read the file\'s text. It may be a scanned image or damaged.',
     'الملف أكبر من الحد المسموح به للقراءة.' => 'The file is too large to read.',
     'هناك مقارنة جارية الآن. انتظر انتهاءها.' => 'A comparison is already running. Wait for it to finish.',
+    'لاستخدام رصيد المنصة بدلًا منه، أوقف Copilot من صفحة «اسأل Copilot».' => 'To use the platform\'s AI credit instead, turn Copilot off on the “Ask Copilot” page.',
+    'كتبها Copilot من حسابك في Microsoft، دون استهلاك رصيد المنصة.' => 'Written by Copilot from your Microsoft account, without using platform credit.',
 ];
