@@ -132,6 +132,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_al
 }
 
 // ---- توليد صورة/كاروسيل للإعلان من البرومبت، مع ختم اللوجو (نفس منطق مخزون المحتوى)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['img_sizes', 'img_check', 'img_design'], true)) { // صورة الإعلان: محليًا، ولا يصل شيء إلى المنصة
+    header('Content-Type: application/json; charset=utf-8'); $act = (string)$_POST['action']; $iu = is_string($_POST['url'] ?? null) ? trim($_POST['url']) : '';
+    if (!ab_get($wid, (int)($_POST['id'] ?? 0))) $abJ(['ok' => false, 'error' => t('المشروع مش موجود')]);
+    if ($iu === '') $abJ(['ok' => false, 'error' => t('أضف الصورة أولًا.')]);
+    if ($act === 'img_check' && !can('ai.use')) $abJ(['ok' => false, 'error' => t('مالكش صلاحية.')]);
+    if (!ai_lock('adimg' . (int)current_user()['id'], $wid, 1)) $abJ(['ok' => false, 'error' => t('تُجهَّز صورة أخرى الآن. انتظر لحظات.')]);
+    @set_time_limit(120); session_write_close();
+    try { $abJ(['ok' => true] + ($act === 'img_sizes' ? adi_sizes($wid, $iu) : ($act === 'img_check' ? ['r' => adi_check($wid, $iu)] : ['url' => url('designer', ['img' => 'index.php?p=media&file=' . adi_file($wid, $iu)[0]])]))); }
+    catch (RuntimeException $e) { $abJ(['ok' => false, 'error' => $e->getMessage()]); } catch (Throwable $e) { error_log('ad image: ' . $e->getMessage()); $abJ(['ok' => false, 'error' => adi_strings()['err']]); }
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_image') {
     header('Content-Type: application/json; charset=utf-8');
     $J = $abJ;

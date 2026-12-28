@@ -722,7 +722,7 @@ function ab_strings(): array
         'iNarrowAge' => t('السن ضيق جدًا، الإعلان ممكن ما يوصلش'), 'iNoAds' => t('ضيف إعلان واحد على الأقل'), 'iMaxAds' => t('المنصة دي بتقبل %s إعلان بس في المجموعة'), 'iBody' => t('اكتب نص الإعلان'),
         'iHeadLen' => t('العنوان أطول من %s حرف'), 'iImg' => t('حط رابط صورة يبدأ بـ https'), 'iVid' => t('حط رابط الفيديو'), 'iCards' => t('الكاروسيل محتاج كارتين على الأقل'), 'iLink' => t('حط رابط يبدأ بـ https://'),
         'iLeadForm' => t('هدف العملاء المحتملين محتاج رقم فورم'), 'iWa' => t('رقم واتساب لازم يكون بالصيغة الدولية'), 'iRisk' => t('كلمة ممكن تتسبب في رفض الإعلان: "%s"'), 'iOverlap' => t('"%s" و"%s" نفس الجمهور بالظبط، هيتنافسوا على نفس الناس'),
-        'pol' => abp_policy(), 'holes' => abp_holes(), 'iHole' => t('أكمل ما بين القوسين [ ] في نص الإعلان'),
+        'adi' => adi_strings(), 'pol' => abp_policy(), 'holes' => abp_holes(), 'iHole' => t('أكمل ما بين القوسين [ ] في نص الإعلان'),
         'riskWords' => ['الأفضل', 'الأرخص', 'أرخص', 'مضمون', '100%', 'هل أنت', 'هل انت', 'guaranteed', 'cheapest', 'best in', 'are you'],
         'ai' => ['build' => t('ابني الحملة بالذكاء الاصطناعي'), 'buildIntro' => t('قولّي عاوز إيه، والذكاء الاصطناعي هيصمم الهيكل كامل: مجموعات بجماهير مختلفة، وفي كل مجموعة إعلانات بزوايا مختلفة، والميزانية مقسمة. بتراجعه قبل ما يتطبق.'),
             'brief' => t('الهدف والتفاصيل'), 'briefPh' => t('مثلاً: عاوز عملاء محتملين لخدمة إدارة السوشيال للشركات الصغيرة في السعودية والإمارات، عرض أول شهر بخصم 20%'), 'product' => t('المنتج أو الخدمة'), 'anyProduct' => t('- من قاعدة المعرفة -'), 'productPh' => t('اسم المنتج'),
@@ -984,6 +984,7 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
     $own = !in_array($p, ['meta', 'google', 'reddit'], true); // هذه الثلاث تقبل اسم الحملة والمجموعة صراحة، وغيرها يشتق الأسماء من name وحده
     if ($step['k'] === 'ad') {
         $o = $base + ['adSetId' => (string)($ids['sets'][$step['si']] ?? ''), 'adStatus' => 'PAUSED', 'adName' => trim((string)($st['ads'][$step['ai']]['name'] ?? '')) ?: ($st['name'] ?: $c['name']) . ' - ' . t('إعلان %s', $step['ai'] + 1)] + ab_creative($st['ads'][$step['ai']], $C, $c['goal'], $p);
+        if ($p === 'meta' && $kind !== 'smart' && !in_array($c['goal'], ['app_promotion', 'messages', 'page_likes'], true)) $o += adi_url_tags($st['ads'][$step['ai']]);
         if ($c['goal'] === 'catalog_sales') $o['promotedObject'] = ['productSetId' => (string)($c['productSetId'] ?? '')];
         if ($kind === 'smart') { $o += ['smartPlus' => true, 'status' => 'PAUSED']; unset($o['adStatus']); }
         unset($o['name']); if ($own) $o['name'] = $o['adName']; return $o;
@@ -998,6 +999,7 @@ function ab_payload(array $d, array $step, array $ids, bool $validate = false): 
         $o['smartPlus'] = true; unset($o['optimizationGoal'], $o['campaignStatus'], $o['adSetStatus'], $o['adStatus']); $o['name'] = (string)$c['name'];
         $o['promotedObject'] = $c['goal'] === 'app_promotion' ? ['applicationId' => (string)$c['appId']] : ['pixelId' => (string)$c['pixelId'], 'customEventType' => (string)$c['event']];
     }
+    if ($p === 'meta' && !in_array($c['goal'], ['app_promotion', 'messages', 'page_likes'], true)) { $tk = array_map('adi_url_tags', $C['multiAds'] === 'creatives' && ab_batch($st, (string)$c['goal']) ? array_values($st['ads']) : [$st['ads'][0] ?? []]); if ($tk && !in_array([], $tk, true)) $o += $tk[0]; } // الوسم للطلب كله
     if ($p === 'meta' && trim((string)($c['beneficiary'] ?? '')) !== '' && ab_eu($st['targeting'])) $o += ['dsaBeneficiary' => trim((string)$c['beneficiary']), 'dsaPayor' => trim((string)$c['beneficiary'])];
     if (!empty($ids['campaign']) && !$validate) $o['existingCampaignId'] = (string)$ids['campaign'];
     else $o['campaignName'] = $C['campaignsEndpoint'] || $p === 'google' ? (string)$c['name'] : (count($d['adSets']) > 1 ? $c['name'] . ' - ' . $setName : (string)$c['name']);
