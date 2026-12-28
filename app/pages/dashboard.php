@@ -349,7 +349,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       <div class="flex flex-wrap items-center gap-2 mb-6 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 text-sm" role="status"><?= ui_icon('alert', 'w-4 h-4') ?><span class="flex-1"><?= e(t('تعذر تحديث هذه الأقسام الآن: %s. قد تظهر بآخر بيانات محفوظة أو تختفي مؤقتًا.', implode(lang() === 'ar' ? '، ' : ', ', $bads))) ?></span><a class="font-medium" href="<?= e(url('dashboard', ['refresh' => 1])) ?>"><?= e(t('إعادة المحاولة')) ?></a></div>
     <?php endif; ?>
 
-    <?php if ($z): ?>
+    <?php if ($z && $d['scheduled'] !== null): /* بلا جدول ولا شارات: البطاقة فارغة */ ?>
     <!-- ملخص اليوم + منشور سريع -->
     <div class="mb-6" data-w="brief">
       <div class="card p-5 relative overflow-hidden">
@@ -385,8 +385,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     <?php endif; ?>
 
     <!-- الأرقام -->
-    <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6" data-w="kpis">
-      <?php
+    <?php ob_start();
       $kpis = [];
       if ($d['accounts'] !== null) {
           $plats = array_unique(array_column($accounts, 'platform'));
@@ -403,7 +402,9 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
           $chg = $change === null ? ($last7 > 0 ? '<span class="text-xs font-medium text-lime-700">' . e(t('جديد')) . '</span>' : '') : '<span class="text-xs font-medium ' . ($change >= 0 ? 'text-lime-700' : 'text-red-600') . '">' . ($change >= 0 ? '▲ ' : '▼ ') . abs($change) . '%</span>';
           $kpis[] = [t('الظهور آخر 7 أيام'), (int)$last7, '<span class="flex items-center gap-2 text-brand-600">' . $spark($vals) . $chg . '</span>' . (!empty($e['daily']) && !empty($dashT['daily']) ? '<span class="block w-full text-[11px] text-amber-700">' . e(t('آخر تحديث ناجح: %s', fmt_date(gmdate('c', (int)$dashT['daily']), 'd/m h:i A'))) . '</span>' : ''), url('analytics')];
       }
-      foreach ($kpis as [$l, $v, $extra, $href]): ?>
+      ob_end_clean(); $kn = count($kpis); if ($kn): ?>
+    <div class="dash-k k<?= $kn ?> grid gap-4 mb-6" data-w="kpis">
+      <?php foreach ($kpis as [$l, $v, $extra, $href]): ?>
         <a href="<?= e($href) ?>" class="card p-5 hover:border-brand-300 hover:shadow-md hover:shadow-ink-900/5 hover:-translate-y-0.5 transition">
           <div class="text-sm text-ink-500"><?= e($l) ?></div>
           <div class="flex flex-wrap items-end justify-between gap-2 mt-3">
@@ -413,6 +414,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         </a>
       <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 
     <?php if (module_enabled('crm') && can('crm.view') && function_exists('crm_my_day')): $md = crm_my_day((int)(current_user()['id'] ?? 0), can('crm.manage')); if ($md['due'] || $md['new'] || $md['meet']): ?>
     <div class="card p-5 mb-6" data-w="myday">

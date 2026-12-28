@@ -37,7 +37,7 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
     if ($go('tenders') !== '') $try(function () use ($add, $line) {
         $ids = array_map('intval', array_column(mi_match()['ids'] ?? [], 0)); if (!$ids) return;
         foreach (db()->query('SELECT id, name, agency, deadline FROM tenders WHERE deadline > NOW() AND deadline < NOW() + INTERVAL 3 DAY AND id IN (' . implode(',', $ids) . ') ORDER BY deadline LIMIT 3')->fetchAll() as $r)
-            $add('tn:' . $r['id'], 'file', false, t('منافسة تناسبك تنتهي قريبًا: %s', $line((string)$r['name'], 80)), $line((string)$r['agency'], 50) . ' · ' . fmt_date($r['deadline'], 'd/m h:i A'), url('tender', ['id' => (int)$r['id']]), t('عرض')); });
+            $add('tn:' . $r['id'], 'file', false, t('منافسة تناسبك تنتهي قريبًا: %s', "\u{2068}" . $line((string)$r['name'], 80) . "\u{2069}"), "\u{2068}" . $line((string)$r['agency'], 50) . "\u{2069} · " . fmt_date($r['deadline'], 'd/m h:i A'), url('tender', ['id' => (int)$r['id']]), t('عرض')); });
 
     // الأهم أولًا، حسب نوع البند
     $rank = ['acc' => 0, 'ada' => 1, 'pa' => 2, 'ld' => 3, 'ldn' => 4, 'msg' => 5, 'pf' => 6, 'al' => 7, 'tn' => 8]; usort($o, function ($a, $b) use ($rank) { return $rank[strstr($a['k'], ':', true)] <=> $rank[strstr($b['k'], ':', true)]; });
@@ -48,7 +48,7 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
 /** «تم» يخفي البند حتى تتغيّر حالته (أو 30 يومًا)، و«غدًا» يعيده صباح الغد، و«تراجع» يعيده الآن */
 function home_todo_set(string $k, string $act): bool
 {
-    if (!preg_match('/^[a-z]{2,4}:[\w:]{1,60}$/', $k) || !in_array($act, ['done', 'later', 'undo'], true)) return false;
+    if (!preg_match('/^[a-z]{2,4}:[\w:]{1,60}$/', $k) || !in_array($act, ['done', 'later', 'undo'], true) || $act === 'done' && preg_match('/^(acc|ada|pa):/', $k)) return false; // ما زال معطلًا أو ينتظره غيره: يُؤجَّل ولا يُخفى
     $at = $act === 'done' ? time() + 30 * 86400 : (new DateTime('tomorrow 06:00', new DateTimeZone(site_timezone())))->getTimestamp();
     setting_json_edit(home_done_key(), function (array $v) use ($k, $act, $at) { foreach ($v as $x => $t) if ((int)$t < time()) unset($v[$x]); unset($v[$k]); if ($act !== 'undo') $v[$k] = $at; return array_slice($v, -60, null, true); });
     return true;
@@ -62,7 +62,7 @@ function home_todo_html(array $items): string
       <ul><?php foreach ($items as $i => $x): ?>
         <li data-k="<?= e($x['k']) ?>"<?= $i >= 7 ? ' hidden' : '' ?>><span class="ht-i<?= $x['red'] ? ' red' : '' ?>"><?= ui_icon($x['ic'], 'w-4 h-4') ?></span>
           <div class="ht-t"><b dir="auto"><?= e($x['l']) ?></b><?php if ($x['s'] !== ''): ?><small><?= e($x['s']) ?></small><?php endif; ?></div>
-          <div class="ht-b"><a class="btn-ghost" href="<?= e($x['u']) ?>"><?= e($x['b']) ?></a><button type="button" data-ht="later" title="<?= e(t('تأجيل إلى الغد')) ?>" aria-label="<?= e(t('تأجيل إلى الغد')) ?>"><?= ui_icon('clock', 'w-4 h-4') ?></button><button type="button" data-ht="done" title="<?= e(t('تم')) ?>" aria-label="<?= e(t('تم')) ?>"><?= ui_icon('check', 'w-4 h-4') ?></button></div></li><?php endforeach; ?></ul>
+          <div class="ht-b"><a class="btn-ghost" href="<?= e($x['u']) ?>"><?= e($x['b']) ?></a><button type="button" data-ht="later" title="<?= e(t('تأجيل إلى الغد')) ?>" aria-label="<?= e(t('تأجيل إلى الغد')) ?>"><?= ui_icon('clock', 'w-4 h-4') ?></button><?php if (!preg_match('/^(acc|ada|pa):/', $x['k'])): ?><button type="button" data-ht="done" title="<?= e(t('تم')) ?>" aria-label="<?= e(t('تم')) ?>"><?= ui_icon('check', 'w-4 h-4') ?></button><?php endif; ?></div></li><?php endforeach; ?></ul>
       <p class="ht-e"<?= $items ? ' hidden' : '' ?>><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('لا شيء عاجل.')) ?></p>
     </section>
     <?php return (string)ob_get_clean();

@@ -53,7 +53,7 @@ if (mb_strlen($q) >= 2) {
         return $o; });
     if ($may('ad_audiences')) $put(t('الجماهير'), 'users', function () use ($named) { $o = []; foreach ($named(true) as $x) $o[] = ['l' => $x[0], 's' => ads_platform_label((string)$x[1]), 'u' => url('ad_audiences')]; return $o; });
     if ($may('content_bank')) $put(t('مخزون المحتوى'), 'layers', function () use ($sWid, $like, $line) {
-        $st = db()->prepare('SELECT id, plan_id, topic, linkedin, status FROM cp_items WHERE workspace_id = ? AND (topic LIKE ? OR linkedin LIKE ? OR headline LIKE ?) ORDER BY updated_at DESC LIMIT 4'); $st->execute([$sWid, $like, $like, $like]);
+        $st = db()->prepare('SELECT id, plan_id, IF(JSON_VALID(topic), JSON_VALUE(topic, \'$.title\'), topic) topic, linkedin, status FROM cp_items WHERE workspace_id = ? AND (IF(JSON_VALID(topic), JSON_VALUE(topic, \'$.title\'), topic) LIKE ? OR linkedin LIKE ? OR headline LIKE ?) ORDER BY updated_at DESC LIMIT 4'); $st->execute([$sWid, $like, $like, $like]);
         return array_map(function ($r) use ($line) { return ['l' => $line((string)($r['topic'] ?: $r['linkedin'])), 's' => '', 'u' => url('content_bank') . '#q=' . rawurlencode(mb_substr((string)($r['topic'] ?: $r['linkedin']), 0, 40))]; }, $st->fetchAll()); });
     if ($may('approvals')) $put(t('الموافقات'), 'clock', function () use ($sWid, $sUid, $norm, $nq, $line) {
         $st = db()->prepare("SELECT payload FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . (can('posts.manage') ? acc_approvals_sql($sWid, 'id', true) : ' AND user_id = ' . $sUid) . ' ORDER BY id DESC LIMIT 100'); $st->execute([$sWid]); $o = [];

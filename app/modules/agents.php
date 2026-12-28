@@ -453,6 +453,7 @@ function dash_v2_style(): string
 .ht-e{display:flex;align-items:center;gap:8px;font-size:14px;color:rgb(var(--lime-700));padding:6px 0}.ht-e[hidden]{display:none}
 .ht-u{flex:1;font-size:13px;color:rgb(var(--ink-500))}
 @media(max-width:640px){.ht{padding:16px!important}.ht li{flex-wrap:wrap;gap:8px 12px}.ht-t{flex-basis:calc(100% - 48px)}.ht-t small{white-space:normal}.ht-b{width:100%;padding-inline-start:48px}.ht-b a{margin-inline-end:auto}.ht-b button{width:40px;height:40px}}
+.dash-k{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-k.k1{grid-template-columns:minmax(0,1fr)}@media(max-width:1279px){.dash-k.k3>:last-child{grid-column:1/-1}}@media(min-width:1280px){.dash-k.k3{grid-template-columns:repeat(3,minmax(0,1fr))}.dash-k.k4{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* فريق الوكلاء: مطوي على الجوال */
 .dh-team>summary{display:none;list-style:none}.dh-team>summary::-webkit-details-marker{display:none}
 @media(max-width:767px){.dh-team>summary{display:flex;align-items:center;gap:8px;padding:14px 16px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));cursor:pointer;margin-bottom:12px}.dh-ch{margin-inline-start:auto;transform:rotate(90deg);transition:transform .2s}.dh-team[open] .dh-ch{transform:rotate(-90deg)}}
