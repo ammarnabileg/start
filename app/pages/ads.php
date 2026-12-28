@@ -67,6 +67,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $keep['ord'] = array_values(array_unique(array_intersect(array_filter((array)($v['ord'] ?? []), 'is_string'), $ck)));
                 $keep['view'] = in_array($v['view'] ?? '', ['table', 'cards'], true) ? $v['view'] : ''; $keep['grp'] = in_array($v['grp'] ?? '', ['accn', 'pf', 'st'], true) ? $v['grp'] : ''; }
             save_setting('ads_ui_' . (int)($_SESSION['uid'] ?? 0), json_encode($keep)); $say(true, '');
+        } elseif ($action === 'stages_on' || $action === 'stages_off') { // إرسال مرحلة العميل إلى Meta
+            $back = url('ad_builder', ['view' => 'results']);
+            try { if ($action === 'stages_on') { adst_on($z, (int)ws('id'), is_string($_POST['pick'] ?? null) ? $_POST['pick'] : '', !empty($_POST['agree'])); $say(true, t('فُعّل الإرسال. تُرسل المراحل التي تتغيّر من الآن.')); } else { adst_off($z, (int)ws('id')); $say(true, t('أُوقف الإرسال.')); } }
+            catch (RuntimeException $ex) { $say(false, $ex->getMessage()); }
         } elseif ($action === 'fin') { // رصيد حساب Meta: قراءة فقط
             try { $say(true, '', ['fin' => ads_finance($z, is_string($_POST['conn'] ?? null) ? $_POST['conn'] : '', is_string($_POST['acc'] ?? null) ? $_POST['acc'] : '')]); }
             catch (RuntimeException $ex) { if ($ex instanceof ZernioException) throw $ex; $say(false, $ex->getMessage()); }
