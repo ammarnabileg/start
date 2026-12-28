@@ -70,7 +70,7 @@ if (($_GET['ajax'] ?? '') === 'ads') {
         $m = $c['metrics'] ?? []; $st = (string)($c['status'] ?? ''); $n = (string)($c['campaignName'] ?? '');
         if ($st === 'rejected') $iss[] = [$c, 'red', t('مرفوضة من المنصة')];
         elseif (isset($wst[$i])) $iss[] = [$c, 'red', t('صرفت %s.', ads_money($m['spend'], $c['currency'] ?? null)) . ' ' . $wst[$i]];
-        elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && (float)($m['ctr'] ?? 0) < $avgCtr * 0.6) $iss[] = [$c, 'amber', t('نسبة الضغط %s أقل من متوسط حساباتك %s', number_format((float)$m['ctr'], 2) . '%', number_format($avgCtr, 2) . '%')];
+        elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && ($ct = (float)($m['ctr'] ?? (int)($m['clicks'] ?? 0) / (int)$m['impressions'] * 100)) < $avgCtr * 0.6) $iss[] = [$c, 'amber', t('نسبة الضغط %s أقل من متوسط حساباتك %s', number_format($ct, 2) . '%', number_format($avgCtr, 2) . '%')];
         elseif ($st === 'pending_review') $iss[] = [$c, 'amber', t('لسه تحت المراجعة')];
     }
     $money = function (array $byCur) { return $byCur ? array_map(function ($v, $k) { return ads_money($v, $k ?: null); }, $byCur, array_keys($byCur)) : ['0']; };

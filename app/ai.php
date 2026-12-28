@@ -11,10 +11,29 @@ class AiException extends Exception
 
 const AI_BASE = 'https://openrouter.ai/api/v1';
 
+/**
+ * مهلة طلب واحد. ai_timeout يرفع المهلة للمهام الطويلة، وai_deadline (وقت نهائي) يحدّ المهمة كلها مهما تعددت نماذجها:
+ * ما دام هناك بديل بعد هذا الطلب (ai_more) فله 150 ثانية على الأكثر، ولا يبدأ طلب إن بقي أقل من 20 ثانية.
+ */
+function ai_limit(int $timeout): int
+{
+    if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']);
+    if (empty($GLOBALS['ai_deadline'])) return $timeout;
+    $left = (float)$GLOBALS['ai_deadline'] - microtime(true);
+    if ($left < 20) throw new AiException(t('انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد.'), AI_LATE);
+    return (int)max(1, min($timeout, !empty($GLOBALS['ai_more']) ? 150 : $left, $left));
+}
+const AI_LATE = -20;
+
+/** اسم النموذج بلا لاحقة المزود أو تاريخ الإصدار، للمقارنة بين الاسم المطلوب والاسم الذي ردّ */
+function ai_model_base(string $m): string { return preg_replace(['/:[a-z0-9_-]+$/i', '/-(\d{4}|\d{8}|\d{4}-\d{2}-\d{2})$/'], '', strtolower(trim($m))); }
+/** هل هذا النموذج مستبعد في المهمة الحالية (ai_skip)؟ */
+function ai_skipped(string $m): bool { return $m !== '' && !empty($GLOBALS['ai_skip']) && in_array(ai_model_base($m), array_map('ai_model_base', (array)$GLOBALS['ai_skip']), true); }
+
 function ai_http(string $method, string $path, ?string $key, $body = null, int $timeout = 60): array
 {
-    if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']); // مهام طويلة (خطة المحتوى) بتطلب مهلة أطول
-    $ch = net_curl_init(AI_BASE . $path);
+    $timeout = ai_limit($timeout);
+    $ch = net_curl_init(ai_base('openrouter') . $path);
     $headers = ['Accept: application/json', 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
     if ($key) $headers[] = 'Authorization: Bearer ' . $key;
     if ($body !== null) {
@@ -45,7 +64,7 @@ function ai_http_race(string $key, array $bodies, int $timeout, ?callable $ok = 
     // نبدأ بأول $first طلبات، وكل فشل أو تأخر عن $stagger ثانية يُطلق الطلب الاحتياطي التالي فورًا، وأول رد صالح يفوز
     $mh = curl_multi_init(); $hs = []; $last = null; $win = null; $q = array_values($bodies); $tL = 0.0;
     $headers = ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
-    $start = function () use (&$q, &$hs, &$tL, $mh, $timeout, $headers) { if (!$q) return; $b = array_shift($q); $ch = net_curl_init(AI_BASE . '/chat/completions');
+    $start = function () use (&$q, &$hs, &$tL, &$last, $mh, $timeout, $headers) { if (!$q) return; try { $timeout = ai_limit($timeout); } catch (AiException $e) { $q = []; $last = $last ?: $e; return; } $b = array_shift($q); $ch = net_curl_init(ai_base('openrouter') . '/chat/completions');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_HTTPHEADER => $headers]);
         curl_multi_add_handle($mh, $ch); $hs[spl_object_id($ch)] = [$ch, (string)($b['models'][0] ?? '')]; $tL = microtime(true); };
     for ($i = 0; $i < max(1, $first); $i++) $start();
@@ -402,7 +421,7 @@ function ai_base(string $p): string
 /** طلب HTTP لأي مزود */
 function ai_req(string $p, string $method, string $path, string $key, $body = null, int $timeout = 90): array
 {
-    if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']);
+    $timeout = ai_limit($timeout);
     $headers = ['Accept: application/json'];
     $url = ai_base($p) . $path;
     if ($p === 'anthropic') { $headers[] = 'x-api-key: ' . $key; $headers[] = 'anthropic-version: 2023-06-01'; }
@@ -608,8 +627,11 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
     $messages = ai_with_style(ai_with_kb($messages, $task), $task);
     $conns = ai_task_chain($task);
     if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'));
-    $errors = [];
-    foreach ($conns as $c) {
+    // نموذج أعاد ردًّا ناقصًا في هذه المهمة: لا نعود إليه ما دام هناك غيره مما اختاره المستخدم
+    if (!empty($GLOBALS['ai_skip'])) $conns = array_values(array_filter($conns, function ($c) { return !ai_skipped((string)($c['provider'] === 'openrouter' ? ($c['settings']['or_model'] ?? '') : ($c['settings']['model'] ?? ''))); })) ?: $conns;
+    $errors = []; $nC = count($conns);
+    foreach ($conns as $ci => $c) {
+        $GLOBALS['ai_more'] = $GLOBALS['ai_more_c'] = $ci < $nC - 1;
         try {
             $sent = false;
             if ($onDelta) {
@@ -622,6 +644,7 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
             $r['cost'] = ai_log_usage($wid, $task, $c['provider'], (string)$r['model'], (array)($r['usage'] ?? []));
             return $r;
         } catch (AiException $e) {
+            if ($e->getCode() === AI_LATE && $errors) break; // السبب الأول أوضح من «انتهى الوقت»
             $errors[] = ai_provider_name($c['provider']) . ': ' . $e->getMessage();
             // لو الرد بدأ يوصل للمستخدم، مينفعش نكمل بمزود تاني
             if (!empty($sent)) break;
@@ -641,6 +664,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
     $vision = ai_has_image($messages);
     $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
     if (!$models) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
+    if (!empty($GLOBALS['ai_skip'])) $models = array_values(array_filter($models, function ($m) { return !ai_skipped((string)$m); })) ?: $models;
     $last = null; $groups = array_slice(array_chunk($models, 3), 0, 6);
     // مهام ثقيلة (كتحليل ملف طويل): الموديل المدفوع السريع أولًا بلا تفكير (التفكير يستهلك حد الرد كله فيرجع فارغًا)، ثم بدائل عند الفشل أو التأخر
     if (!empty($GLOBALS['ai_race'])) {
@@ -658,7 +682,8 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
         if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
         $groups = [];
     }
-    foreach ($groups as $group) {
+    foreach ($groups as $gi => $group) {
+        $GLOBALS['ai_more'] = $gi < count($groups) - 1 || !empty($GLOBALS['ai_more_c']);
         try {
             $r = ai_http('POST', '/chat/completions', $c['credentials']['api_key'], [
                 'models' => $group,
@@ -672,6 +697,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
             if ($text === '') { $last = new AiException(t('الموديل رجع رد فاضي.')); continue; }
             return ['text' => $text, 'model' => (string)($r['model'] ?? $group[0]), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
         } catch (AiException $e) {
+            if ($e->getCode() === AI_LATE) { $last = $last ?: $e; break; }
             $last = $e;
             // مفتاح غلط أو رصيد خلص: مفيش فايدة نكمل
             if (in_array($e->getCode(), [401, 403], true)) break;
@@ -713,7 +739,7 @@ function ai_render(string $md): string
 /** طلب بيستقبل الرد على أجزاء (SSE). $onLine بتتنده لكل سطر "data:" */
 function ai_stream_request(string $url, array $headers, array $body, callable $onLine, int $timeout = 120): void
 {
-    $buf = ''; $raw = ''; $status = 0;
+    $buf = ''; $raw = ''; $status = 0; $timeout = ai_limit($timeout);
     $ch = net_curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE), CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 10,

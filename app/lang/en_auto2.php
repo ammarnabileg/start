@@ -8474,4 +8474,9 @@ return [
     "ملاحظة صوتية" => "Voice note",
     "تعذّر تحميل القائمة." => "Could not load the list.",
     "تعذّر التحميل. تحقق من اتصالك ثم أعد المحاولة." => "Could not load. Check your connection, then try again.",
+    "انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد." => "The time set for this step ran out before the reply was complete.",
+    "النموذج %s أعاد ردًّا ناقصًا. اختر نموذجًا أقوى لكتابة المنشورات." => "The model %s returned an incomplete reply. Choose a stronger model for writing posts.",
+    "لن نستخدم النموذج %s في المحاولات التالية لهذه الخطة ما دام هناك غيره." => "We won't use the model %s in the next attempts for this plan while another one is available.",
+    "النموذج %s أعاد ردًّا ناقصًا." => "The model %s returned an incomplete reply.",
+    "اختر نموذجًا أقوى" => "Choose a stronger model",
 ];
