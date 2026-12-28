@@ -88,7 +88,8 @@
       ((X.ptags || []).length ? '<div class="rounded-2xl border border-lime-200 bg-lime-50/50 p-3 mb-4"><div class="text-xs font-semibold text-lime-800 mb-2">' + esc(X.ptagsT) + '</div><div class="flex flex-wrap gap-1.5">' + X.ptags.map(chip).join('') + '</div></div>' : '') +
       (sets.length ? '<div class="grid sm:grid-cols-2 gap-3 max-h-[46vh] overflow-y-auto p-0.5">' + cards + '</div>' : '<div class="text-center py-8 text-sm text-ink-500">' + esc(T.noTags) + '</div>') +
       '<div class="mt-4 rounded-2xl border border-dashed border-ink-300 p-3"><div class="text-xs font-semibold text-ink-700 mb-2">' + esc(T.newSet) + '</div><div class="flex flex-wrap gap-2"><input id="cpt-tn" class="input !py-1.5 text-sm !mt-0 w-40" maxlength="30" placeholder="' + esc(T.tagName) + '"><input id="cpt-tv" class="input !py-1.5 text-sm !mt-0 flex-1 min-w-[200px]" dir="auto" placeholder="#عروض #خصومات" value="' + esc(cur) + '"><button type="button" class="btn-primary !py-1.5 !text-sm" data-x="savetags">' + esc(T.save) + '</button></div>' +
-      '<p class="text-[11px] text-ink-400 mt-2">' + esc(T.tagsHint) + '</p></div>', 'tags');
+      '<p class="text-[11px] text-ink-400 mt-2">' + esc(T.tagsHint) + '</p></div>' +
+      '<div class="mt-4 rounded-2xl border border-ink-200 p-3"><label for="cpt-sig" class="text-xs font-semibold text-ink-800">' + esc(T.sigT) + '</label><p class="text-[11px] text-ink-500 mt-1">' + esc(T.sigH) + '</p><textarea id="cpt-sig" rows="2" maxlength="600" dir="auto" class="input !mt-2 text-sm" placeholder="' + esc(T.sigPh) + '">' + esc(X.sig || '') + '</textarea><div class="flex justify-end gap-2 mt-2"><button type="button" class="btn-ghost !py-1.5 !text-sm" data-x="sigsave">' + esc(T.save) + '</button><button type="button" class="btn-primary !py-1.5 !text-sm" data-x="sigadd">' + esc(T.sigAdd) + '</button></div></div>', 'tags');
   }
   // الحفظ يرسل نسخة القائمة التي حُمّلت: لو غيّرها زميل يرفض الخادم بدل الكتابة فوقه
   function cptSave(kind, list) { var d = { action: 'cpt_save', kind: kind, data: JSON.stringify(list) }; if (X.ver && X.ver[kind]) d.base = X.ver[kind]; return post(d).then(function (r) { if (r && r.ok && r.ver && X.ver) X.ver[kind] = r.ver; else if (r && !r.ok && r.error) toast(r.error, 'error'); return r; }); }
@@ -300,6 +301,10 @@
       else ta.value = ta.value.replace(/\s*$/, '') + (ta.value.trim() ? ' ' : '') + h;
       ta.dispatchEvent(new Event('input', { bubbles: true })); return tagsPane(); }
     if (x.dataset.deltags !== undefined) { if (!(window.fxRe ? fxRe : confirm)(T.delQ)) return; X.tags.splice(+x.dataset.deltags, 1); return saveTags(T.deleted); }
+    if (x.dataset.x === 'sigsave' || x.dataset.x === 'sigadd') { var sg = document.getElementById('cpt-sig').value.trim(), add = x.dataset.x === 'sigadd'; if (add && !sg) return document.getElementById('cpt-sig').focus();
+      if (add && ta.value.indexOf(sg) >= 0) return toast(T.sigIn, 'error');
+      var fin = function () { if (add) { hide(); setText(ta.value.replace(/\s+$/, '') + (ta.value.trim() ? '\n\n' : '') + sg); } else toast(T.saved); }; if (sg === (X.sig || '')) return fin();
+      x.disabled = true; return void post({ action: 'cpt_save', kind: 'sig', data: sg }).then(function (r) { x.disabled = false; if (!r.ok) return toast(r.error, 'error'); X.sig = r.sig; fin(); }).catch(function () { x.disabled = false; toast(T.err || '✕', 'error'); }); }
     if (x.dataset.x === 'savetags') {
       var nm = document.getElementById('cpt-tn').value.trim(), tv = (document.getElementById('cpt-tv').value.match(/#[^\s#]+/g) || []).join(' ');
       if (!nm || !tv) return toast(T.tagNeed);

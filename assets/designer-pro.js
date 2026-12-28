@@ -168,11 +168,23 @@
       if (g0 === gen) { if (designId && j.id !== designId) { openBy = ''; canSave = true; } designId = j.id; rev = j.rev || ''; if (window.dzSeq === q0) { window.dzDirty = false; stamp(); X.clearDraft(); } else { $('dz-saved').textContent = L.unsaved; window.dzAuto(); } }
       if (!silent) X.toast(L.dsaved); mine(); }).catch(function () { end(); fail(); }); }
   var openSeq = 0;
-  function openDesign(id, force) { if (id === designId) return; if (busy) return X.toast(L.waitLoad, 'info'); if (!force && cv.getObjects().length) return window.dzAsk(L.openQ, { title: L.openT, ok: L.open, icon: '↗' }).then(function (ok) { if (ok) openDesign(id, true); }); var s0 = ++openSeq, blank = function (m) { X.toast(m || L.err, 'error'); if (!cv.getObjects().length) X.useTplNow(0); };
+  function openDesign(id, force, tpl) { if (id === designId && !tpl) return; if (busy) return X.toast(L.waitLoad, 'info'); if (!force && cv.getObjects().length) return window.dzAsk(L.openQ, { title: L.openT, ok: L.open, icon: '↗' }).then(function (ok) { if (ok) openDesign(id, true, tpl); }); var s0 = ++openSeq, blank = function (m) { X.toast(m || L.err, 'error'); if (!cv.getObjects().length) X.useTplNow(0); };
     post({ action: 'dget', id: id }).then(function (j) { if (s0 !== openSeq) return; if (!j.ok) return blank(j.error); var d = JSON.parse(j.data), ps = d.pages || [d];
-      fresh(); designId = j.id; rev = j.rev || ''; openBy = j.by || ''; canSave = j.canSave !== false; if (openBy && !canSave) X.toast(L.copyNote.replace('%s', openBy), 'info');
+      fresh(); if (!tpl) { designId = j.id; rev = j.rev || ''; openBy = j.by || ''; canSave = j.canSave !== false; } if (openBy && !canSave) X.toast(L.copyNote.replace('%s', openBy), 'info');
       pages = ps.map(function (s) { return pg(typeof s === 'string' ? s : JSON.stringify(s)); }); if (force !== 'link') X.clearDraft();
-      show(0, function () { $('dz-name').value = j.name; window.dzDirty = false; $('dz-saved').textContent = L.cloud; mineDraw(); fillThumbs(); }); }).catch(function () { if (s0 === openSeq) { busy = false; blank(); } }); }
+      show(0, function () { $('dz-name').value = j.name; window.dzDirty = !!tpl; $('dz-saved').textContent = tpl ? L.unsaved : L.cloud; mineDraw(); fillThumbs(); }); }).catch(function () { if (s0 === openSeq) { busy = false; blank(); } }); }
+  /* قوالب الشركة: نسخة مستقلة من التصميم، وفتحها يبدأ مشروعًا جديدًا */
+  var ctAll = [];
+  function ctLoad() { var box = $('dz-ct'); if (!box) return; post({ action: 'dlist', tpl: 1 }).then(function (j) { if (!j.ok) return; ctAll = j.items;
+    box.innerHTML = ctAll.length ? ctAll.map(function (d) { return '<div class="dz-pj"><div class="dz-pj-th" role="button" tabindex="0" data-ct="' + d.id + '" title="' + esc(L.ctUse) + '" aria-label="' + esc(L.ctUse + ': ' + d.name) + '" style="aspect-ratio:' + d.w + '/' + d.h + (d.thumb ? ';background-image:url(' + d.thumb + ')' : '') + '"></div><div class="dz-pj-b"><b title="' + esc(d.name) + '">' + esc(d.name) + '</b><small>' + d.w + '×' + d.h + '</small></div><div class="dz-pj-a"><button type="button" class="hover:!text-red-600" data-ctd="' + d.id + '" aria-label="' + esc(L.del + ': ' + d.name) + '">' + uic('trash', 'w-3.5 h-3.5') + '</button></div></div>'; }).join('') : '<p class="col-span-2 text-xs text-ink-500 leading-6">' + esc(L.ctNone) + '</p>'; }).catch(function () { box.innerHTML = '<p class="col-span-2 text-xs text-ink-500">' + esc(L.mineErr) + '</p>'; }); }
+  if ($('dz-ct')) { ctLoad();
+    $('dz-ct').addEventListener('click', function (e) { var d = e.target.closest('[data-ctd]'), u = e.target.closest('[data-ct]');
+      if (d) { var it = ctAll.filter(function (x) { return x.id === +d.dataset.ctd; })[0] || {}; return void window.dzAsk(L.ctDelQ.replace('%s', it.name), { danger: true, title: L.delT, ok: L.del }).then(function (ok) { if (!ok) return; d.disabled = true; post({ action: 'ddel', id: d.dataset.ctd }).then(function (j) { if (!j.ok) X.toast(j.error || L.err, 'error'); ctLoad(); }).catch(function () { d.disabled = false; X.toast(L.err, 'error'); }); }); }
+      if (u) openDesign(+u.dataset.ct, false, true); });
+    $('dz-ct').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.ct) { e.preventDefault(); e.target.click(); } });
+    $('dz-ct-add').addEventListener('click', function () { var b = this; if (busy) return X.toast(L.waitLoad, 'info'); if (!cv.getObjects().length) return X.toast(L.ctEmpty, 'info');
+      window.dzAsk(L.ctQ, { title: L.ctOk, ok: L.ctOk, input: $('dz-name').value }).then(function (v) { if (!v) return; b.disabled = true; var ps = allPages();
+        post({ action: 'dsave', tpl: 1, id: 0, name: v, w: X.W, h: X.H, pages: ps.length, data: JSON.stringify({ v: 2, pages: ps }), thumb: (pages[0] && pages[0].t) || '' }).then(function (j) { b.disabled = false; if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.ctDone); ctLoad(); }).catch(function () { b.disabled = false; X.toast(L.err, 'error'); }); }); }); }
   var mineAll = [], mineQ = '', mineMore = false, mineTotal = 0, pend = null;
   function mineDraw() { var it = mineAll.filter(function (d) { return !pend || d.id !== pend.id; });
     $('dz-mine').innerHTML = it.length ? it.map(function (d) { var on = d.id === designId;

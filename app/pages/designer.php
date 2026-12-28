@@ -87,7 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $revSql = "MD5(CONCAT(name, '|', data))"; // بصمة المحتوى بدل وقت التعديل: تكشف تعديلين في الثانية نفسها
     // تصميماتي: حفظ التصميم نفسه (كل الصفحات) عشان يتفتح ويتعدل تاني
+    $tplIds = function () use ($wid) { return array_values(array_filter(array_map('intval', (array)json_decode((string)setting('dz_tpls_' . $wid, '[]'), true)))); }; // قوالب الشركة: تصاميم محفوظة خارج «مشاريعي»
     if ($act === 'dsave') {
+        $asTpl = !empty($_POST['tpl']); if ($asTpl) { if (count($tplIds()) >= 60) $J(['ok' => false, 'error' => t('الحد 60 قالبًا للشركة. احذف قالبًا قديمًا أولًا.')]); $_POST['id'] = 0; }
         $data = (string)($_POST['data'] ?? ''); $thumb = (string)($_POST['thumb'] ?? '');
         if (strlen($data) > 12 * 1048576 || !is_array(json_decode($data, true))) $J(['error' => t('التصميم كبير أو مش سليم.')], 422);
         if ($thumb !== '' && (strlen($thumb) > 400000 || !preg_match('~^data:image/jpeg;base64,[A-Za-z0-9+/=]+$~', $thumb))) $thumb = ''; // من غير علامات تنصيص (بيتحط في style)
@@ -107,7 +109,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $pdo->prepare('UPDATE designs SET name = ?, w = ?, h = ?, pages = ?, data = ?, thumb = ? WHERE id = ? AND workspace_id = ?')->execute([$name, $w, $h, $pg, $data, $thumb ?: null, $id, $wid]);
             $rq = $pdo->prepare("SELECT $revSql FROM designs WHERE id = ?"); $rq->execute([$id]); $rv = (string)$rq->fetchColumn(); $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); $J(['ok' => false, 'error' => $dzErr($e, 'dsave')], 500); }
-        if ($new) log_activity('designer.create', $name);
+        if ($asTpl) setting_json_edit('dz_tpls_' . $wid, function (array $a) use ($id) { $a[] = $id; return $a; });
+        if ($new) log_activity($asTpl ? 'designer.template' : 'designer.create', $name);
         $J(['ok' => true, 'id' => $id, 'rev' => $rv]);
     }
     if ($act === 'drename' || $act === 'ddup') { // مشاريعي: إعادة تسمية ونسخة
@@ -130,7 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($act === 'dlist') {
         $q = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $off = max(0, (int)($_POST['offset'] ?? 0)); $per = 24;
-        $wq = 'd.workspace_id = ?' . ($q !== '' ? ' AND d.name LIKE ?' : ''); $wa = $q !== '' ? [$wid, '%' . addcslashes($q, '%_\\') . '%'] : [$wid];
+        $tIds = $tplIds(); $isT = !empty($_POST['tpl']); if ($isT && !$tIds) $J(['ok' => true, 'total' => 0, 'more' => false, 'items' => []]);
+        $wq = 'd.workspace_id = ?' . ($tIds ? ' AND d.id ' . ($isT ? '' : 'NOT ') . 'IN (' . implode(',', $tIds) . ')' : '') . ($q !== '' ? ' AND d.name LIKE ?' : ''); $wa = $q !== '' ? [$wid, '%' . addcslashes($q, '%_\\') . '%'] : [$wid];
         $tc = db()->prepare("SELECT COUNT(*) FROM designs d WHERE $wq"); $tc->execute($wa); $total = (int)$tc->fetchColumn();
         $st = db()->prepare("SELECT d.id, d.user_id, d.name, d.w, d.h, d.pages, d.thumb, d.updated_at, u.name uname FROM designs d LEFT JOIN users u ON u.id = d.user_id WHERE $wq ORDER BY d.updated_at DESC LIMIT $per OFFSET $off"); $st->execute($wa);
         $yNow = date('Y');
@@ -141,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($act === 'ddel') { $c = db()->prepare('SELECT user_id, name FROM designs WHERE id = ? AND workspace_id = ?'); $c->execute([$id, $wid]); $r = $c->fetch();
             if (!$r) $J(['ok' => true]); // محذوف مسبقًا: النتيجة المطلوبة متحققة
             if (!can('posts.manage') && (int)$r['user_id'] !== $uid) $J(['ok' => false, 'error' => t('يمكنك حذف تصاميمك فقط.')]);
-            db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); log_activity('designer.delete', (string)$r['name']); $J(['ok' => true]); }
+            db()->prepare('DELETE FROM designs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); if (in_array($id, $tplIds(), true)) setting_json_edit('dz_tpls_' . $wid, function (array $a) use ($id) { return array_values(array_diff(array_map('intval', $a), [$id])); }); log_activity('designer.delete', (string)$r['name']); $J(['ok' => true]); }
         $st = db()->prepare("SELECT d.id, d.user_id, d.name, d.data, MD5(CONCAT(d.name, '|', d.data)) AS rev, u.name uname FROM designs d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.workspace_id = ?"); $st->execute([$id, $wid]); $r = $st->fetch();
         if (!$r) $J(['error' => t('التصميم مش موجود.')], 404);
         $J(['ok' => true, 'id' => (int)$r['id'], 'name' => $r['name'], 'data' => $r['data'], 'rev' => (string)$r['rev'], 'by' => (int)$r['user_id'] === $uid ? '' : (string)($r['uname'] ?? ''), 'canSave' => (int)$r['user_id'] === $uid || can('posts.manage')]);
@@ -300,7 +304,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
             <script>(function () { var t = document.getElementById('dz-ai-tabs'); if (!t) return; function on(k) { t.querySelectorAll('[data-aitool]').forEach(function (b) { b.classList.toggle('on', b.dataset.aitool === k); b.setAttribute('aria-pressed', b.dataset.aitool === k ? 'true' : 'false'); }); document.querySelectorAll('[data-aiform]').forEach(function (f) { f.hidden = f.dataset.aiform !== k; }); }
               t.addEventListener('click', function (e) { var b = e.target.closest('[data-aitool]'); if (b) { on(b.dataset.aitool); var i = document.querySelector('[data-aiform="' + b.dataset.aitool + '"] textarea, [data-aiform="' + b.dataset.aitool + '"] input:not([type=checkbox])'); if (i) i.focus(); } }); on('layout'); })();</script>
           </section>
-          <section data-pane="tpl"><h3><?= e(t('قوالب من قاعدة المعرفة بألوانك')) ?></h3><div id="dz-tcat" class="dz-chips"></div><div id="dz-tpls" class="grid grid-cols-2 gap-2 items-start"></div></section>
+          <section data-pane="tpl"><div class="flex items-center justify-between gap-2 mb-2"><h3 class="!mb-0"><?= e(t('قوالب شركتك')) ?></h3><button type="button" id="dz-ct-add" class="btn-ghost !py-1 !text-xs"><?= ui_icon('plus', 'w-3.5 h-3.5') ?><?= e(t('احفظ التصميم قالبًا')) ?></button></div><div id="dz-ct" class="grid grid-cols-2 gap-2 items-start mb-5"></div><h3><?= e(t('قوالب من قاعدة المعرفة بألوانك')) ?></h3><div id="dz-tcat" class="dz-chips"></div><div id="dz-tpls" class="grid grid-cols-2 gap-2 items-start"></div></section>
           <section data-pane="el" hidden>
             <label class="mk-search !w-full mb-3"><?= ui_icon('search') ?><input type="search" id="dz-el-q" aria-label="<?= e(t('ابحث في العناصر…')) ?>" placeholder="<?= e(t('ابحث في العناصر…')) ?>"></label>
             <h3><?= e(t('ملصقات')) ?></h3><div id="dz-stk" class="grid grid-cols-2 gap-2 mb-4"></div>
@@ -420,7 +424,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       'before' => t('قبل'), 'after' => t('بعد'), 'month' => t('الشهر'), 'evTitle' => t('اسم الفعالية'), 'place' => t('المكان'), 'register' => t('سجّل دلوقتي'), 'hiring' => t('بنوظّف!'), 'role' => t('اسم الوظيفة'), 'full' => t('دوام كامل'), 'city' => t('المدينة'), 'apply' => t('قدّم الآن'),
       'new' => t('جديد'), 'from' => t('من'), 'news' => t('خبر جديد'), 'qday' => t('سؤال اليوم'), 'question' => t('رأيك يهمنا'), 'which' => t('أنهي تختار؟'), 'yes' => t('أيوه'), 'no' => t('لأ'), 'hook' => t('اكتب جملة تشد هنا'), 'whySvc' => t('ليه %s؟'), 'swipeSide' => t('اسحب للآخر'),
       'greet' => t('كل سنة وانتم طيبين'), 'greetSub' => t('من كل فريقنا'), 'menu' => t('قائمة الأسعار'), 'item' => t('صنف'), 'orderWa' => t('اطلب على واتساب'),
-      'delPage' => t('حذف الصفحة'), 'dupPage' => t('نسخة من الصفحة'), 'delPageQ' => t('تحذف الصفحة دي؟'), 'dsaved' => t('اتحفظ التصميم ✓'), 'pagesN' => t('صفحات'), 'noMine' => t('لا توجد مشاريع بعد. أي تصميم تحفظه يظهر هنا لتفتحه وتعدّله في أي وقت.'),
+      'delPage' => t('حذف الصفحة'), 'dupPage' => t('نسخة من الصفحة'), 'delPageQ' => t('تحذف الصفحة دي؟'), 'dsaved' => t('اتحفظ التصميم ✓'), 'ctQ' => t('اسم القالب'), 'ctOk' => t('احفظ القالب'), 'ctDone' => t('حُفظ القالب. يراه كل من يستخدم المصمم في شركتك.'), 'ctNone' => t('لا قوالب محفوظة بعد. صمّم ما يتكرر عندكم ثم اضغط «احفظ التصميم قالبًا».'), 'ctEmpty' => t('التصميم فارغ. أضف عناصر أولًا.'), 'ctUse' => t('ابدأ تصميمًا من هذا القالب'), 'ctDelQ' => t('حذف القالب «%s»؟ التصاميم التي أُنشئت منه لا تتأثر.'), 'pagesN' => t('صفحات'), 'noMine' => t('لا توجد مشاريع بعد. أي تصميم تحفظه يظهر هنا لتفتحه وتعدّله في أي وقت.'),
       'del' => t('حذف'), 'delQ' => t('سيتم حذف «%s» نهائيًا ولا يمكن استرجاعه.'), 'newQ' => t('سيتم إغلاق التصميم الحالي. أي تعديلات غير محفوظة ستُفقد.'), 'newT' => t('مشروع جديد'), 'waitLoad' => t('انتظر حتى يكتمل التحميل ثم احفظ.'), 'carQ' => t('سيحل الكاروسيل الجديد محل التصميم الحالي بكل صفحاته. احفظ تعديلاتك أولًا إن أردت الاحتفاظ بها.'), 'rembgDone' => t('تمت إزالة الخلفية ✓'), 'rembgBusy' => t('جارٍ إزالة الخلفية… قد يستغرق ذلك دقيقة.'), 'rembgNone' => t('الخلفية ليست سادة. استخدم الإزالة بالذكاء الاصطناعي.'), 'rembgCors' => t('تعذر قراءة الصورة. احفظها في المكتبة ثم أعد المحاولة.'), 'newOk' => t('ابدأ مشروعًا جديدًا'), 'ok' => t('تأكيد'), 'cancel' => t('إلغاء'), 'cont' => t('أكمل التصميم'), 'fresh' => t('ابدأ من جديد'), 'restoreT' => t('تصميم غير محفوظ'), 'tplT' => t('استبدال التصميم'), 'tplOk' => t('استخدم القالب'), 'openT' => t('فتح مشروع'), 'openQ' => t('سيتم فتح المشروع بدل التصميم الحالي. احفظ تعديلاتك أولًا إن أردت الاحتفاظ بها.'), 'open' => t('فتح'), 'delT' => t('حذف المشروع'), 'delPageT' => t('حذف الصفحة'), 'rename' => t('إعادة تسمية'), 'renameQ' => t('اكتب الاسم الجديد للمشروع:'), 'saveName' => t('حفظ الاسم'), 'dup' => t('نسخة'), 'duped' => t('تم إنشاء نسخة من المشروع.'), 'deleted' => t('تم حذف المشروع.'), 'nowEditing' => t('مفتوح الآن'), 'noMatch' => t('لا توجد مشاريع بهذا الاسم.'), 'untitled' => t('تصميم بدون اسم'), 'aiDone' => t('اتعمل التصميم ✓ عدّل اللي انت عاوزه'), 'pickText' => t('اختار نص على اللوحة الأول.'),
       'genBusy' => t('بنولّد الصورة… من 10 لـ 60 ثانية'), 'genDone' => t('اتولدت ✓'), 'watch' => t('شاهد'),
       'ramadan' => t('رمضان كريم'), 'ramadanSub' => t('كل عام وأنتم بخير'), 'eid' => t('عيد مبارك'), 'national' => t('اليوم الوطني'), 'nationalSub' => t('دام عزك يا وطن'), 'weekend' => t('عرض الويك إند'), 'fri' => t('الخميس والجمعة بس'),

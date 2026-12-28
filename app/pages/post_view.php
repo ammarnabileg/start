@@ -2,9 +2,8 @@
 /** صفحة عامة: معاينة منشور للعميل من رابط. تعرض اللقطة المحفوظة فقط، ولا تنشر ولا تعدّل شيئًا */
 $tok = in_str($_GET, 't', 80);
 header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
-if (throttle_count('ppv', client_ip(), 15) >= 30) { header('Retry-After: 900'); media_msg_page(429, t('محاولات كثيرة. حاول بعد 15 دقيقة.')); }
 $l = ppv_get($tok); $s = $l ? json_decode((string)$l['snap'], true) : null;
-if (!is_array($s)) { throttle_hit('ppv', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
+if (!is_array($s)) { if (throttle_count('ppv', client_ip(), 15) >= 30) { header('Retry-After: 900'); media_msg_page(429, t('محاولات كثيرة. حاول بعد 15 دقيقة.')); } throttle_hit('ppv', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
 if (isset($_GET['m'])) { // الوسائط عبر الرمز وبترتيبها في هذا المنشور وحده، فتتوقف مع الرابط
     $i = in_str($_GET, 'm', 5); $u = preg_match('/^a(\d{1,2})$/', $i, $x) ? (string)($s['p'][(int)$x[1]]['i'] ?? '') : (ctype_digit($i) ? (string)($s['m'][(int)$i]['u'] ?? '') : ''); if ($u === '') { http_response_code(404); exit; }
     $r = ctype_digit($i) && ($mid = media_by_public((int)$l['workspace_id'], $u)) ? media_get((int)$l['workspace_id'], $mid) : null;
@@ -15,8 +14,10 @@ if (isset($_GET['m'])) { // الوسائط عبر الرمز وبترتيبها 
     header('Content-Type: ' . $mt); header('Content-Length: ' . filesize($f)); header('Cache-Control: private, max-age=300'); readfile($f); @unlink($f); exit;
 }
 pref_here('post_view', ['t' => $tok]); $mu = fn($i) => url('post_view', ['t' => $tok, 'm' => $i]);
-if (empty($_SESSION['ppv_seen'][$l['id']])) { $_SESSION['ppv_seen'][$l['id']] = 1; db()->prepare('UPDATE post_links SET views = views + 1 WHERE id = ?')->execute([$l['id']]); }
-$at = ''; if (!empty($s['at'])) try { $d = new DateTime((string)$s['at']); $d->setTimezone(new DateTimeZone((string)($s['tz'] ?? 'UTC'))); $at = weekday_name((int)$d->format('w')) . ' ' . $d->format('d/m/Y h:i ') . ($d->format('A') === 'AM' ? t('ص') : t('م')); } catch (Throwable $e) {}
+if (empty($_SESSION['ppv_seen'][$l['id']]) && !preg_match('~bot|crawl|spider|preview|whatsapp|facebookexternalhit|telegram|slack|skype|teams|discord|curl|python|headless~i', (string)($_SERVER['HTTP_USER_AGENT'] ?? 'bot'))) { // زيارات معاينة الروابط لا تُحسب
+    $_SESSION['ppv_seen'][$l['id']] = 1; db()->prepare('UPDATE post_links SET views = views + 1 WHERE id = ?')->execute([$l['id']]); }
+$ft = function (string $x, bool $wd) use ($s): string { try { $d = new DateTime($x); $d->setTimezone(new DateTimeZone((string)($s['tz'] ?? 'UTC'))); return ($wd ? weekday_name((int)$d->format('w')) . ' ' : '') . $d->format('d/m/Y h:i ') . ($d->format('A') === 'AM' ? t('ص') : t('م')); } catch (Throwable $e) { return ''; } }; // توقيت الشركة صاحبة المنشور
+$at = !empty($s['at']) ? $ft((string)$s['at'], true) : '';
 $v = []; foreach ((array)$s['p'] as $xi => $x) { $tx = $x['c'] !== '' ? $x['c'] : (string)$s['x']; $k = md5($tx); $v[$k] = $v[$k] ?? ['x' => $tx, 'p' => []]; $v[$k]['p'][] = [$x['p'], $x['n'], $x['i'] !== '' ? 'a' . $xi : '']; } if (!$v) $v[] = ['x' => (string)$s['x'], 'p' => []]; // المنصات ذات النص الواحد في بطاقة واحدة
 header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; media-src 'self' https:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
@@ -36,7 +37,7 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; media
       <?php else: ?><img src="<?= e($mu($mi)) ?>" alt="" class="w-full bg-ink-100" loading="lazy" referrerpolicy="no-referrer"><?php endif; endforeach; ?>
     </article>
     <?php endforeach; ?>
-    <p class="text-xs text-ink-500 text-center"><?= e(t('هذه نسخة للاطلاع حُفظت يوم %s، ولا تتغير بتعديل المنشور بعدها. قد يختلف الشكل قليلًا على كل منصة.', "\u{2068}" . fmt_date($l['snap_at'], 'd/m/Y h:i A') . "\u{2069}")) ?></p>
+    <p class="text-xs text-ink-500 text-center"><?= e(t('هذه نسخة للاطلاع حُفظت يوم %s، ولا تتغير بتعديل المنشور بعدها. قد يختلف الشكل قليلًا على كل منصة.', "\u{2068}" . $ft((string)$l['snap_at'], false) . "\u{2069}")) ?></p>
   </main>
 </body></html>
 <?php exit;
