@@ -207,7 +207,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
     </div>
     <script>
     (function () {
-      var L = <?= json_encode(['ok' => t('نُسخ'), 'no' => t('تعذر النسخ التلقائي. حدّد النص وانسخه يدويًا.'), 'adm' => t('هذا الرمز سيطلق إعلانات بمصروف فعلي ويحذف المنشورات دون موافقة. هل تتابع؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var L = <?= json_encode(['ok' => t('نُسخ'), 'no' => t('تعذر النسخ التلقائي. حدّد النص وانسخه يدويًا.'), 'admT' => t('صلاحية إدارة كاملة'), 'admNew' => t('إنشاء الرمز'), 'admSave' => t('حفظ الصلاحية'), 'adm' => t('هذا الرمز سيطلق إعلانات بمصروف فعلي ويحذف المنشورات دون موافقة. هل تتابع؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
       function copy(txt, el) {
         function bad() { toast(L.no, 'error'); if (el) { var r = document.createRange(); r.selectNodeContents(el); var s = getSelection(); s.removeAllRanges(); s.addRange(r); } }
@@ -224,8 +224,9 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       document.querySelectorAll('dialog[id^=tkd-]').forEach(function (d) { d.addEventListener('mousedown', function (e) { if (e.target === d) d.close(); }); });
       var s = document.getElementById('ca-scope'), w = document.getElementById('ca-warn');
       if (s) s.addEventListener('change', function (e) { w.classList.toggle('hidden', e.target.value !== 'admin'); });
-      function ask(f, need) { f.addEventListener('submit', function (e) { if (need(f) && window.fxGate && !fxGate(e, L.adm, { danger: true })) e.preventDefault(); }); }
-      var nf = document.getElementById('ca-new'); if (nf) ask(nf, function (f) { return f.elements.scope.value === 'admin'; });
+      function isNew(f) { return f.elements.scope.value === 'admin'; }
+      function ask(f, need) { f.addEventListener('submit', function (e) { if (need(f) && window.fxGate && !fxGate(e, L.adm, { danger: true, title: L.admT, ok: need === isNew ? L.admNew : L.admSave })) e.preventDefault(); }); }
+      var nf = document.getElementById('ca-new'); if (nf) ask(nf, isNew);
       document.querySelectorAll('[data-scope-f]').forEach(function (f) { ask(f, function (x) { return x.elements.scope.value === 'admin' && x.dataset.cur !== 'admin'; }); });
       var g = document.getElementById('cax-apps'), tabs = [].slice.call(g.querySelectorAll('[role=tab]'));
       function pick(b, focus) { tabs.forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !on; }); if (focus) b.focus(); }
