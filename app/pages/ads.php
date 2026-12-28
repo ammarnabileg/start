@@ -46,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_an
     exit;
 }
 
+if (($_GET['view'] ?? '') === 'plan') { adg_plan_render($z, $err); return; } // خطة الإنفاق الشهرية
 if (($_GET['view'] ?? '') === 'approvals') { ada_render(); return; } // اعتماد الحملات قبل الإطلاق
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? ''); $ajax = !empty($_POST['ajax']); $out = ['ok' => false, 'msg' => t('طلب غير صحيح.')];
@@ -191,6 +192,7 @@ if (($_GET['syncs'] ?? '') === '1') { header('Content-Type: application/json; ch
 $connections = [];
 $adAccounts = [];   // [ ['conn'=>..., 'accounts'=>[...], 'error'=>?] ]
 $campaigns = [];
+if (($_GET['view'] ?? '') === 'results') { adg_results_render($z, $err, $range); return; } // العملاء من كل حملة
 if (($_GET['view'] ?? '') === 'library') { adlib_render($z, $err); return; } // مكتبة إعلانات المنافسين
 if (($_GET['view'] ?? '') === 'ads') { ad_gallery_render($z, $err, ['pf' => $platform, 'acc' => $accList, 'st' => $status, 'r' => $range]); return; } // معرض الإعلانات
 $prev = [];
@@ -306,6 +308,8 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
         <div class="flex flex-wrap gap-2">
           <?php if ($all): ?><a href="<?= e(url('ad_report', ['r' => $range])) ?>" class="btn-ghost"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('تقرير')) ?></a><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
           <?php if (ada_on((int)ws('id')) || ada_owner((int)ws('id'))): $apN = ada_on((int)ws('id')) ? ada_pending((int)ws('id')) : 0; ?><a href="<?= e(url('ad_builder', ['view' => 'approvals'])) ?>" class="btn-ghost"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('اعتماد الحملات')) ?><?php if ($apN): ?> <b class="rounded-full bg-amber-100 text-amber-900 px-2 text-xs"><?= $apN ?></b><?php endif; ?></a><?php endif; ?>
+          <a href="<?= e(url('ad_builder', ['view' => 'plan'])) ?>" class="btn-ghost"><?= ui_icon('money', 'w-4 h-4') ?><?= e(t('خطة الإنفاق')) ?></a>
+          <?php if ($all && ads_sales_ok()): ?><a href="<?= e(url('ad_builder', ['view' => 'results', 'r' => $range])) ?>" class="btn-ghost"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('العملاء من كل حملة')) ?></a><?php endif; ?>
           <a href="<?= e(url('ad_builder', ['view' => 'library'])) ?>" class="btn-ghost"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('إعلانات المنافسين')) ?></a>
           <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>

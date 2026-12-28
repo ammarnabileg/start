@@ -3621,6 +3621,13 @@ body:has(#tm.ta) .fixed.bottom-4.inset-x-0{bottom:auto;top:140px}
 @media(max-width:899px){#main:has(.od-m),main:has(.od-m){padding-bottom:5.5rem}}
 body:has(#tm.ta) .fixed.bottom-4.inset-x-0 *{pointer-events:none}
 
+/* نتائج الحملات وخطة الإنفاق */
+.ads-fn.adg-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.adg-why{margin-top:8px;display:grid;gap:8px}.adg-why li{display:grid;grid-template-columns:minmax(0,11rem) 1fr 2.5rem;gap:10px;align-items:center;font-size:.875rem;color:rgb(var(--ink-800))}.adg-why i{height:8px;border-radius:99px;background:linear-gradient(rgb(var(--brand-600)),rgb(var(--brand-600))) no-repeat rgb(var(--ink-100));background-size:var(--w) 100%}html[dir=rtl] .adg-why i{background-position:right}.adg-why b{text-align:end}
+.adg-pl{margin-top:16px;display:grid;gap:8px}.adg-pl-h{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:.875rem;color:rgb(var(--ink-600))}.adg-pl-h b,.adg-pl-h bdi{color:rgb(var(--ink-900));font-weight:600}.adg-bar{position:relative;height:10px;border-radius:99px;background:rgb(var(--ink-100))}.adg-bar i{display:block;height:100%;border-radius:99px;background:rgb(var(--brand-600))}.adg-bar u{position:absolute;top:-4px;height:18px;width:3px;border-radius:2px;background:rgb(var(--ink-900))}
+.adg-q{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.adg-q fieldset{border:1px solid rgb(var(--ink-200));border-radius:12px;padding:10px 14px 14px;min-width:0}.adg-q legend{font-weight:600;font-size:.875rem;padding:0 6px;color:rgb(var(--ink-900))}.adg-q label{display:block;font-size:.8125rem;color:rgb(var(--ink-600));margin-top:8px}
+.adg-t th,.adg-t td{padding:12px 14px;text-align:start;white-space:nowrap;border-bottom:1px solid rgb(var(--ink-100))}.adg-t thead th{font-size:.75rem;color:rgb(var(--ink-600));font-weight:500}.adg-t tbody th{font-weight:500;white-space:normal;min-width:14rem}.adg-t small{color:rgb(var(--ink-600));font-size:.75rem}.adg-t tbody th small{display:block}
+@media (max-width:640px){.ads-fn.adg-4{grid-template-columns:1fr 1fr}.adg-q{grid-template-columns:1fr}.adg-why li{grid-template-columns:minmax(0,8rem) 1fr 2rem}}
 .tl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);border:1px solid rgb(var(--ink-200));border-radius:20px;overflow:hidden;background:rgb(var(--surface));min-height:max(520px,calc(100dvh - 64px - 3rem));--ta:#5B5FC7;--tas:#E8EBFA}
 .dark .tl{--ta:#7F85F5;--tas:#2F3152}
 .tl-a{max-width:none;align-content:center;padding:clamp(1.4rem,3vw,2.6rem);gap:.85rem}
