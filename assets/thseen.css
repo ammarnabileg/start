@@ -3657,4 +3657,4 @@ body:has(#tm.ta) .fixed.bottom-4.inset-x-0 *{pointer-events:none}
 .add-dlg{width:min(520px,94vw)}.add-m{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:12px;font-size:.875rem}.add-d{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem auto 6.5rem;gap:10px;align-items:center;padding:6px 0;font-size:.875rem}.add-d .input{margin:0!important}
 @media (max-width:480px){.add-d{grid-template-columns:minmax(0,1fr) 5.4rem auto 5.4rem;gap:6px}}
 @media (max-width:480px){.add-d .input{padding-inline:8px 20px!important;font-size:.8125rem}}
-@media (max-width:480px){.add-d select.input{padding-inline:8px 20px;font-size:.8125rem;background-position-x:calc(100% - 4px)}html[dir=rtl] .add-d select.input{background-position-x:4px}}
+.add-dlg .add-d select.input{padding-inline:8px 4px!important}
