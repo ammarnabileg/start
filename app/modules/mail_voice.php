@@ -30,6 +30,21 @@ function mv_save(int $wid, int $uid, array $p): array
 }
 /** هل كتب صاحب الرقم أي رسالة بعد آخر ملخص؟ */
 function mv_replied(string $ph, int $sent): bool { $q = db()->prepare("SELECT 1 FROM wa_agent_msgs WHERE phone = ? AND role = 'user' AND created_at >= FROM_UNIXTIME(?) LIMIT 1"); $q->execute([$ph, $sent]); return (bool)$q->fetchColumn(); }
+/** قبل احتساب مرة بلا رد: هل كان استقبال واتساب يعمل؟ true = ردّ، false = لم يرد، null = لا نعرف فلا تُحسب عليه */
+function mv_heard(string $ph, int $sent): ?bool
+{
+    if (mv_replied($ph, $sent)) return true;
+    try {
+        $s = wa_agent_api('GET', '/instance/connectionState/{instance}'); if ((string)($s['instance']['state'] ?? $s['state'] ?? '') !== 'open') return null;
+        $w = wa_agent_api('GET', '/webhook/find/{instance}'); $w = isset($w['webhook']) && is_array($w['webhook']) ? $w['webhook'] : $w; parse_str((string)parse_url((string)($w['url'] ?? ''), PHP_URL_QUERY), $q); $k = wa_agent_cfg()['secret']; if (empty($w['enabled']) || ($q['p'] ?? '') !== 'wa_agent_hook' || $k === '' || !hash_equals($k, (string)($q['k'] ?? ''))) return null; // الصفحة والمفتاح يكفيان: شكل بداية الرابط قد يتغير
+    } catch (Throwable $e) { return null; }
+    // قد يكون الرد وصل إلى خادم واتساب ولم يصل إلينا
+    try {
+        $r = wa_agent_api('POST', '/chat/findMessages/{instance}', ['where' => ['key' => ['remoteJid' => $ph . '@s.whatsapp.net', 'fromMe' => false]], 'limit' => 20, 'offset' => 20]);
+        foreach ((array)($r['messages']['records'] ?? $r) as $m) if (is_array($m) && empty($m['key']['fromMe']) && strpos((string)($m['key']['remoteJid'] ?? ''), $ph . '@') === 0 && (int)($m['messageTimestamp'] ?? 0) >= $sent) return true;
+    } catch (Throwable $e) {}
+    return false;
+}
 function mv_state(int $wid, int $uid): array
 {
     $c = mv_get($wid, $uid); $l = wa_agent_ready() ? mv_link($wid, $uid) : null; $h = (int)($c['hour'] ?? 8);
@@ -85,7 +100,7 @@ function mv_run(int $wid, int $uid): string
         $l = mv_link($wid, $uid); $role = mcp_user_role($wid, $uid); if ($role === null) return $stop(''); if (!$l) return $stop('link'); $ph = (string)$l['phone']; $GLOBALS['__ws_override']['my_role'] = $role;
         $bx = null; foreach (mi_all($uid, $wid) as $b) if ($b['k'] === $c['box']) $bx = $b; if (!$bx) return $stop('box');
         $miss = (int)($c['miss'] ?? 0);
-        if ((int)($c['sent'] ?? 0) > 0) $miss = mv_replied($ph, (int)$c['sent']) ? 0 : $miss + 1;
+        if ((int)($c['sent'] ?? 0) > 0) { $hd = mv_heard($ph, (int)$c['sent']); $miss = $hd ? 0 : ($hd === false ? $miss + 1 : $miss); }
         if ($miss >= MV_MAX) { $stop('miss'); try { wa_agent_send($ph, mv_bye()); } catch (Throwable $e) { error_log('mail_voice bye'); } wa_agent_unlink((int)$l['id']); return 'off'; }
         $u = db()->prepare('SELECT name FROM users WHERE id = ?'); $u->execute([$uid]);
         try { $m = mv_build($wid, $uid, $bx, trim((string)$u->fetchColumn())); } catch (Throwable $e) { if (($c['note'] ?? '') !== 'read') mv_put($wid, $uid, ['on' => 1, 'note' => 'read'] + $c); return ''; } // نحاول في الدورة التالية ضمن موعد اليوم، ولا تُحسب على العضو
