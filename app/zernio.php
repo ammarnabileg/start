@@ -138,7 +138,7 @@ class Zernio
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
             if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && is_file($cacheFile)) {
                 $stale = json_decode((string)@file_get_contents($cacheFile), true);
-                if (is_array($stale)) { self::$lastStale = true; return $stale; }
+                if (is_array($stale)) { self::$lastStale = true; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $stale; }
             }
             throw $ex;
         }

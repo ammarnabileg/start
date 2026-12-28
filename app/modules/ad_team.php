@@ -13,14 +13,24 @@ function adt_members(): array
     return $o;
 }
 
+/** أي هذه الحسابات الإعلانية يصل إليه العضو الآن؟ acc => true. كشرط ads_allowed_ids: اتصالات الشركة القائمة فقط، لا معرّف بقي من اتصال أُزيل.
+ *  عطل المنصة لا يُفسَّر فقدًا للوصول: إن بقي حساب لم نجده وفشل اتصال، نرمي استثناءً */
+function adt_reach(Zernio $z, int $uid, array $accs): array
+{
+    $m = adt_members()[$uid] ?? null; $own = array_map('strval', (array)(acc_perm_map()[$uid] ?? [])); $accs = array_fill_keys(array_map('strval', $accs), true); $o = []; $fail = false; if (!$m) return []; if ($m['all'] && isset($accs[''])) $o[''] = true; // حملة لم تذكر المنصة حسابها
+    $down = function () { throw new RuntimeException(t('تعذّر التحقق من صلاحية هذا العضو الآن. حاول بعد قليل.')); };
+    try { $cs = (array)($z->request('GET', '/v1/accounts', ['profileId' => zernio_profile()])['accounts'] ?? []); } catch (ZernioException $e) { $down(); }
+    foreach ($cs as $x) { $c = (string)($x['_id'] ?? ''); if (count($o) === count($accs)) break;
+        if ((!$m['all'] && !in_array($c, $own, true)) || !in_array($x['platform'] ?? '', ads_connection_platforms(), true) || ($x['enabled'] ?? true) === false) continue;
+        try { foreach (ads_ad_accounts($z, $c) as $a) if (isset($accs[(string)($a['id'] ?? '')])) $o[(string)$a['id']] = true; } catch (ZernioException $e) { $fail = true; } }
+    if ($fail && count($o) < count($accs)) $down();
+    return $o;
+}
+
 /** هل يرى العضو حساب هذه الحملة؟ من صلاحيته محددة بحسابات لا تُسند إليه حملة لا يستطيع فتحها */
 function adt_can_see(Zernio $z, int $uid, string $acc): bool
 {
-    $m = adt_members()[$uid] ?? null; if (!$m) return false; if ($m['all']) return true;
-    $own = array_map('strval', (array)(acc_perm_map()[$uid] ?? [])); // كشرط ads_allowed_ids: اتصالات الشركة القائمة فقط، لا معرّف بقي من اتصال أُزيل
-    try { $cs = (array)($z->request('GET', '/v1/accounts', ['profileId' => zernio_profile()])['accounts'] ?? []); } catch (ZernioException $e) { throw new RuntimeException(t('تعذّر التحقق من صلاحية هذا العضو الآن. حاول بعد قليل.')); }
-    foreach ($cs as $x) if (in_array($c = (string)($x['_id'] ?? ''), $own, true) && in_array($x['platform'] ?? '', ads_connection_platforms(), true) && ($x['enabled'] ?? true) !== false) try { foreach (ads_ad_accounts($z, (string)$c) as $a) if ((string)($a['id'] ?? '') === $acc) return true; } catch (ZernioException $e) { continue; }
-    return false;
+    $m = adt_members()[$uid] ?? null; return $m && ($m['all'] || adt_reach($z, $uid, [$acc]));
 }
 
 /** كل ما كتبه الفريق على الحملة، جاهزًا للعرض */

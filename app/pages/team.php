@@ -127,6 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$ids) { flash('error', t('الحسابات المختارة لم تعد مربوطة. حدّث الصفحة واختر من جديد.')); redirect(url('team')); }
         }
         setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid, $ids) { if ($ids) $m[$uid] = $ids; else unset($m[$uid]); return $m; });
+        if (function_exists('adr_recheck')) adr_recheck($uid); // روابط تقارير الإعلانات تُفحص في أول تشغيل دوري
         log_activity('team.acc_perm', $uid . ' ' . count($ids));
         flash('success', t('اتحفظت الحسابات المسموحة.'));
         redirect(url('team'));
