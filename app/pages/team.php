@@ -74,10 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pwOk = function () use ($me) { if (!empty($_SESSION['impersonator'])) return false; $q = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); };
     // مفيش حد يدعو أو يعيّن بصلاحيات أكتر من صلاحياته (إلا المالك)
     $myPerms = array_filter(all_permissions(), 'can');
+    $myRt = is_ws_owner() ? null : (rt_map($wid)[(int)$me['id']] ?? null); if ($myRt) $myPerms = array_intersect($myPerms, role_permissions((string)$myRt['role_back'], $wid)); // حامل دور مؤقت لا يمنح أكثر من دوره الأصلي: ما يمنحه يبقى بعد انتهاء دوره
     if (!is_ws_owner() && in_array($action, ['invite_email', 'invite_link'], true) && array_diff(role_permissions($role, (int)ws('id')), $myPerms)) { flash('error', t('لا يمكنك منح دور فيه صلاحيات أكثر من صلاحياتك.')); redirect(url('team')); }
     if ($role === 'owner' && !is_ws_owner()) $role = 'editor'; // صلاحية المالك يديها المالك بس
     $uid = (int)($_POST['user_id'] ?? 0);
-    $above = function ($r) use ($wid) { return !is_ws_owner() && ($r === 'owner' || ($r !== false && array_diff(role_permissions((string)$r, $wid), role_permissions((string)ws('my_role'), $wid)))); };
+    $above = function ($r) use ($wid, $myPerms) { return !is_ws_owner() && ($r === 'owner' || ($r !== false && array_diff(role_permissions((string)$r, $wid), $myPerms))); };
     // حد أقصى للدعوات في الساعة حتى لا تُستعمل المنصة للإرسال العشوائي
     if (in_array($action, ['invite_email', 'resend'], true)) { // ما يرسل بريدًا فقط، ويُحسب للشركة ولصاحب الحساب معًا
         try { $rq = $pdo->prepare("SELECT COUNT(*) FROM activity_log WHERE (workspace_id = ? OR user_id = ?) AND action IN ('team.invite','team.resend') AND created_at > NOW() - INTERVAL 1 HOUR"); $rq->execute([$wid, (int)$me['id']]);
@@ -114,6 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // إنشاء أو تعديل دور مخصص
+    if (in_array($action, ['role_save', 'role_delete', 'invite_link', 'acc_perm'], true) && $myRt) { flash('error', t('دورك الحالي مؤقت: لا يمكنك تعديل الأدوار أو حسابات الأعضاء أو إنشاء رابط دعوة عام، حتى لا يبقى أثر الصلاحية بعد انتهائها.')); redirect(url('team')); }
     if ($action === 'acc_perm') {
         $uid = (int)($_POST['user_id'] ?? 0);
         if ($uid === (int)$me['id']) { flash('error', t('لا يمكنك تعديل الحسابات المسموحة لنفسك.')); redirect(url('team')); }
@@ -132,7 +134,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', t('اتحفظت الحسابات المسموحة.'));
         redirect(url('team'));
     }
-    if (in_array($action, ['role_save', 'role_delete', 'invite_link'], true) && isset(rt_map($wid)[(int)$me['id']])) { flash('error', t('دورك الحالي مؤقت: لا يمكنك تعديل الأدوار أو إنشاء رابط دعوة عام، حتى لا يبقى أثر الصلاحية بعد انتهائها.')); redirect(url('team')); }
     if ($action === 'role_save') {
         $name = trim((string)($_POST['name'] ?? ''));
         $perms = array_values(array_intersect(array_filter((array)($_POST['perms'] ?? []), 'is_string'), all_permissions()));
@@ -427,7 +428,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     $pend = array_values(array_filter($members, function ($m) { return $m['status'] !== 'active'; }));
     $mailInv = count(array_filter($links, function ($l) { return (bool)$l['email']; }));
     $pendN = count(array_filter($pend, function ($m) { return strtotime((string)$m['joined_at']) > time() - 30 * 86400; })) + $mailInv;
-    $myPermsV = array_filter(all_permissions(), 'can');
+    $myPermsV = array_filter(all_permissions(), 'can'); $myRtV = is_ws_owner() ? null : (rt_map((int)$w['id'])[(int)$me['id']] ?? null); if ($myRtV) $myPermsV = array_intersect($myPermsV, role_permissions((string)$myRtV['role_back']));
     $aboveV = function (string $r) use ($myPermsV) { return !is_ws_owner() && ($r === 'owner' || array_diff(role_permissions($r), $myPermsV)); };
     $live7 = count(array_filter($members, function ($m) use ($act) { return !empty($act[(int)$m['id']]['n7']); }));
     $plu = function (int $n, array $f) { // [مفرد، مثنى، جمع قلة، جمع كثرة، en one، en many]

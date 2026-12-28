@@ -8218,5 +8218,5 @@ return [
     "انتهى دورك المؤقت، وعدت إلى دورك: %s" => "Your temporary role ended, and you are back to your role: %s",
     "انتهى الدور المؤقت لأحد الأعضاء، وعاد إلى: %s" => "A member’s temporary role ended, back to: %s",
     "حصلت على دور مؤقت في الشركة: %s" => "You were given a temporary role in the company: %s",
-    "دورك الحالي مؤقت: لا يمكنك تعديل الأدوار أو إنشاء رابط دعوة عام، حتى لا يبقى أثر الصلاحية بعد انتهائها." => "Your current role is temporary: you cannot edit roles or create a public invite link, so the access does not outlast the role.",
+    "دورك الحالي مؤقت: لا يمكنك تعديل الأدوار أو حسابات الأعضاء أو إنشاء رابط دعوة عام، حتى لا يبقى أثر الصلاحية بعد انتهائها." => "Your current role is temporary: you cannot edit roles, change members’ accounts or create a public invite link, so the access does not outlast the role.",
 ];
