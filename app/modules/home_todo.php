@@ -50,7 +50,7 @@ function home_todo_set(string $k, string $act): bool
 {
     if (!preg_match('/^[a-z]{2,4}:[\w:]{1,60}$/', $k) || !in_array($act, ['done', 'later', 'undo'], true)) return false;
     $at = $act === 'done' ? time() + 30 * 86400 : (new DateTime('tomorrow 06:00', new DateTimeZone(site_timezone())))->getTimestamp();
-    setting_json_edit(home_done_key(), function (array $v) use ($k, $act, $at) { foreach ($v as $x => $t) if ((int)$t < time()) unset($v[$x]); unset($v[$k]); if ($act !== 'undo') $v[$k] = $at; return array_slice($v, -200, null, true); });
+    setting_json_edit(home_done_key(), function (array $v) use ($k, $act, $at) { foreach ($v as $x => $t) if ((int)$t < time()) unset($v[$x]); unset($v[$k]); if ($act !== 'undo') $v[$k] = $at; return array_slice($v, -60, null, true); });
     return true;
 }
 
