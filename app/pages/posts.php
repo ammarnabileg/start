@@ -4,59 +4,6 @@ $z = zernio_or_null($err);
 $fxd0 = getenv('UI_FIXTURES');
 if ($fxd0 && is_file($fxd0 . '/posts_fake_z.php')) $z = require $fxd0 . '/posts_fake_z.php'; // اختبارات بس: الكتابة بتتسجل بدل ما تتبعت
 
-/** ميعاد جديد لمنشور مجدول/مسودة.
- *  Zernio ممكن يرد 200 من غير ما يغير الميعاد، فبنتأكد بقراءة المنشور تاني. الميعاد بيتبعت UTC صريح (Z) عشان مايتفهمش بتوقيت تاني. */
-function ps_same_time(?string $got, DateTime $want): bool
-{
-    if (!$got) return false;
-    try { return abs((new DateTime($got))->getTimestamp() - $want->getTimestamp()) < 90; } catch (Throwable $e) { return false; }
-}
-/** سجل تشخيص لمحاولات تغيير الميعاد (آخر 10) - عشان نعرف Zernio بيرد بإيه فعلًا */
-function ps_diag_add(array $d): void
-{
-    $k = 'ps_diag_' . (int)ws('id');
-    $all = (array)json_decode((string)setting($k, '[]'), true);
-    array_unshift($all, $d + ['at' => gmdate('Y-m-d H:i:s') . 'Z']);
-    save_setting($k, json_encode(array_slice($all, 0, 10), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-}
-function ps_diag_post(array $p): array
-{
-    $pl = array_map(function ($x) { return ['pf' => $x['platform'] ?? '', 'st' => $x['status'] ?? '', 'sch' => $x['scheduledFor'] ?? null]; }, (array)($p['platforms'] ?? []));
-    $keys = array_values(array_intersect(array_keys($p), ['queuedFromProfile', 'queueId', 'queueSlot', 'isDraft', 'recycling', 'timezone', 'requiresApproval', 'approvalStatus']));
-    $extra = []; foreach ($keys as $k) $extra[$k] = is_scalar($p[$k]) || $p[$k] === null ? $p[$k] : '…';
-    return ['status' => $p['status'] ?? null, 'scheduledFor' => $p['scheduledFor'] ?? null, 'tz' => $p['timezone'] ?? null, 'platforms' => $pl] + $extra;
-}
-function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
-{
-    $p = pub_get_post($z, $id);
-    if (in_array((string)($p['status'] ?? ''), ['published', 'publishing'], true)) throw new ZernioException(t('نُشر المنشور بالفعل، فلا يمكن تغيير موعده.'));
-    $diag = ['post' => $id, 'want' => ps_utc($dt), 'before' => ps_diag_post($p), 'tries' => []];
-    $tries = [
-        'full' => function () use ($p, $dt) { $x = ['content' => (string)($p['content'] ?? ''), 'platforms' => ps_platforms($p), 'timezone' => site_timezone(), 'scheduledFor' => ps_utc($dt)]; if ($m = ps_media($p)) $x['mediaItems'] = $m; return $x; },
-        'time_only' => function () use ($dt) { return ['scheduledFor' => ps_utc($dt)]; },
-        'time_local_tz' => function () use ($dt) { $l = clone $dt; $l->setTimezone(new DateTimeZone(site_timezone())); return ['scheduledFor' => $l->format('Y-m-d\TH:i:s'), 'timezone' => site_timezone()]; },
-    ];
-    // لو المنشور متربط بطابور، Zernio ممكن يرجّعه لميعاد الطابور - بنفصله عن الطابور في المحاولة الأخيرة
-    if (!empty($p['queuedFromProfile']) || !empty($p['queueId'])) $tries['unqueue'] = function () use ($dt) { return ['scheduledFor' => ps_utc($dt), 'queuedFromProfile' => null, 'queueId' => null]; };
-    foreach ($tries as $name => $mk) {
-        $body = $mk(); $t = ['try' => $name, 'sent' => array_intersect_key($body, array_flip(['scheduledFor', 'timezone', 'queuedFromProfile', 'queueId'])) + ['fields' => array_keys($body)]];
-        try {
-            $r = pub_update_post($z, $id, $body);
-            $t['resp'] = ['message' => $r['message'] ?? null, 'warnings' => $r['warnings'] ?? null, 'scheduledFor' => $r['post']['scheduledFor'] ?? null, 'status' => $r['post']['status'] ?? null];
-        } catch (ZernioException $ex) { $t['error'] = mb_substr($ex->getMessage(), 0, 300); $diag['tries'][] = $t; continue; }
-        // التأكيد دايمًا بقراءة المنشور من جديد، مش من رد التعديل
-        $after = pub_get_post($z, $id); $t['after'] = ps_diag_post($after);
-        $diag['tries'][] = $t;
-        if (ps_same_time((string)($after['scheduledFor'] ?? ''), $dt)) { $diag['ok'] = $name; ps_diag_add($diag); return; }
-    }
-    $diag['ok'] = false; ps_diag_add($diag);
-    $got = (string)($diag['tries'] ? (end($diag['tries'])['after']['scheduledFor'] ?? '') : '');
-    $tz = new DateTimeZone(site_timezone()); $now = '-';
-    if ($got) { try { $g = new DateTime($got); $g->setTimezone($tz); $now = $g->format('Y-m-d H:i'); } catch (Throwable $e) {} }
-    $err = ''; foreach ($diag['tries'] as $t) if (!empty($t['error'])) { $err = $t['error']; break; }
-    log_activity('post.reschedule_failed', $id);
-    throw new ZernioException($err !== '' ? t('رفضت خدمة النشر تغيير الموعد: %s', pub_err_text($err)) : t('لم يتغير الموعد، وما زال المنشور مجدولًا في %s. حدّث الصفحة وحاول مرة أخرى، وإن تكرر ذلك فتواصل مع الدعم.', $now));
-}
 /** ملاحظات الفريق الداخلية (مابتتنشرش) */
 function ps_notes_ok(): bool { static $ok = null; if ($ok === null) { try { db()->query('SELECT 1 FROM post_notes LIMIT 1'); $ok = true; } catch (Throwable $e) { $ok = false; } } return $ok; }
 function ps_notes(array $ids): array
