@@ -39,6 +39,51 @@
   // أنواع الملفات في نافذة الاختيار من الجهاز
   var ACC = { image: 'image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,image/bmp,.heic', video: 'video/mp4,video/quicktime,video/webm,.mov', audio: 'audio/mpeg,.mp3', doc: '.pdf,.txt,.csv,.docx,.xlsx,.pptx,.zip' };
 
+  // ---- OneDrive: يُعرض كفولدر في المكتبة وفي مرفقات البريد. o = {add: نص الزر, max, maxT, one(ملف, رابط) → Promise, done(النتائج)}
+  function drive(M1, o) {
+    var O = M.od, path = [], pick = {}, skip = '', q = '', s = 0, tm = null, busyD = false, chn = null, dead = false;
+    M1.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });
+    function api(a) { var d = new FormData(); d.append('action', a); d.append('_csrf', M.csrf); return fetch(O.u, { method: 'POST', body: d, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-WS-ID': M.wid } }).then(function (x) { return x.json(); }).catch(function () { return { error: S.err }; }); }
+    function u(p) { var x = new URL(O.u, location.href); for (var k in p) if (p[k]) x.searchParams.set(k, p[k]); return x; }
+    function intro(m) {
+      O.on = false; s++; M1.innerHTML = '<div class="od-in"><p>' + esc(O.ask) + '</p><p class="mi-er" role="alert"' + (m ? '' : ' hidden') + '>' + esc(m || '') + '</p><p class="mi-mu" role="status"></p><button type="button" class="btn-primary">' + esc(O.go) + '</button></div>'; var b = M1.querySelector('button'), er = M1.querySelector('.mi-er'), sx = M1.querySelector('[role=status]');
+      function bad(t) { er.textContent = t; er.hidden = false; sx.textContent = ''; b.disabled = false; }
+      b.onclick = function () {
+        b.disabled = true; er.hidden = true; var w = window.open('about:blank', '_blank', 'width=560,height=720'); if (!chn && window.BroadcastChannel) { chn = new BroadcastChannel('ms_drive'); chn.onmessage = function (ev) { if (O.on || dead) return; if (ev.data) shell(); else bad(O.bad); }; }
+        api('on').then(function (j) { if (dead || !j.ok || !j.url) { if (w) w.close(); if (dead) return; return j.ok ? shell() : bad(j.error || S.err); } if (!w) return bad(O.pop); w.location.href = j.url; sx.textContent = O.wait; b.disabled = false; });
+      };
+    }
+    function shell() {
+      O.on = true; M1.innerHTML = '<div class="od-t"><input class="input" type="search" maxlength="80" dir="auto" placeholder="' + esc(O.find) + '" aria-label="' + esc(O.find) + '"><nav class="od-p" aria-label="OneDrive"></nav></div><div class="od-l" aria-live="polite"></div><p class="mi-er" role="alert" hidden></p><footer><button type="button" class="btn-primary" data-add></button><button type="button" class="btn-ghost" data-un>' + esc(O.off) + '</button><bdi class="mi-mu" dir="ltr"></bdi></footer>';
+      var F1 = M1.querySelector('input'); F1.oninput = function () { clearTimeout(tm); tm = setTimeout(function () { q = F1.value.trim(); load(); }, 400); }; F1.onkeydown = function (ev) { if (ev.key === 'Enter') ev.preventDefault(); };
+      M1.querySelector('[data-un]').onclick = function () { fxAsk(O.offq, { ok: O.off, danger: true }).then(function (y) { if (y) api('off').then(function (j) { if (dead) return; if (j.ok) { pick = {}; path = []; q = ''; intro(); } else toast(j.error || S.err, 'err'); }); }); }; M1.querySelector('[data-add]').onclick = take; count(); load();
+    }
+    function count() { var n = Object.keys(pick).length, b = M1.querySelector('[data-add]'); if (!b) return; b.textContent = fmt(o.add, n); b.disabled = !n; }
+    function load(more) {
+      var my = ++s, L1 = M1.querySelector('.od-l'), P1 = M1.querySelector('.od-p'); if (!more) { skip = ''; L1.innerHTML = '<div class="mi-sk"></div><div class="mi-sk"></div><div class="mi-sk"></div>'; }
+      P1.hidden = !!q; P1.innerHTML = [{ n: 'OneDrive' }].concat(path).map(function (x, i) { return '<button type="button" data-i="' + i + '"' + (i === path.length ? ' aria-current="page"' : '') + ' dir="auto">' + esc(x.n) + '</button>'; }).join('<i aria-hidden="true">/</i>'); [].forEach.call(P1.querySelectorAll('button'), function (b) { b.onclick = function () { path = path.slice(0, +b.dataset.i); load(); }; });
+      fetch(u({ ajax: 'list', id: q ? '' : (path[path.length - 1] || {}).i, q: q, skip: more ? skip : '' }), { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(function (x) { return x.json(); }).catch(function () { return { error: S.err }; }).then(function (j) {
+        if (my !== s || dead) return; if (j.off) return intro(j.error);
+        if (!j.ok) { if (more) { var ob = L1.querySelector('[data-more]'); if (ob) ob.disabled = false; return toast(j.error || S.err, 'err'); } L1.innerHTML = '<div class="ds-state"><div class="ds-state-text">' + esc(j.error || S.err) + '</div><button type="button" class="btn-ghost">' + esc(S.retry) + '</button></div>'; L1.querySelector('button').onclick = function () { load(); }; return; }
+        M1.querySelector('footer bdi').textContent = j.em || ''; skip = j.skip; if (!more) L1.innerHTML = ''; var om = L1.querySelector('[data-more]'); if (om) om.remove();
+        j.items.forEach(function (x) {
+          var b = document.createElement('button'), no = x.d ? '' : x.s > O.mx ? O.big : o.ok && !o.ok(x) ? O.typ : ''; b.type = 'button'; b.className = 'od-i' + (x.d ? ' dir' : ''); b.disabled = !!no; if (!x.d) b.setAttribute('aria-pressed', !!pick[x.i]);
+          b.innerHTML = '<i aria-hidden="true"></i><b dir="auto">' + esc(x.n) + '</b><small>' + (x.d || no ? esc(no || fmt(O.items, x.c)) : '<bdi dir="ltr">' + size(x.s) + '</bdi>') + (x.t ? ' · <bdi>' + esc(x.t) + '</bdi>' : '') + '</small>';
+          b.onclick = function () { if (busyD) return; if (x.d) { q = ''; M1.querySelector('input').value = ''; path.push({ i: x.i, n: x.n }); return load(); } if (pick[x.i]) delete pick[x.i]; else { if (Object.keys(pick).length >= o.max) return toast(o.maxT, 'err'); pick[x.i] = x; } b.setAttribute('aria-pressed', !!pick[x.i]); count(); }; L1.appendChild(b);
+        });
+        if (skip) { var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'btn-ghost'; mb.dataset.more = '1'; mb.textContent = S.stkMore; mb.onclick = function () { mb.disabled = true; load(true); }; L1.appendChild(mb); }
+        if (!L1.querySelector('.od-i')) L1.insertAdjacentHTML('afterbegin', '<div class="ds-state"><div class="ds-state-text">' + esc(q ? O.nof : O.none) + '</div></div>');
+      });
+    }
+    function take() {
+      var l = Object.keys(pick).map(function (k) { return pick[k]; }), got = [], b = M1.querySelector('[data-add]'), er = M1.querySelector('.mi-er'), was; if (!l.length || busyD) return; busyD = true; er.hidden = true; was = [].filter.call(M1.querySelectorAll('button,input'), function (x) { return !x.disabled; }); was.forEach(function (x) { x.disabled = true; });
+      l.reduce(function (p, x, i) { return p.then(function () { b.textContent = O.dl.replace('%1$s', i + 1).replace('%2$s', l.length); return o.one(x, u).then(function (z) { got.push(z); if (!o.keep) return; delete pick[x.i]; }, function (er1) { throw new Error(x.n + ': ' + (er1 instanceof TypeError || !er1.message ? S.err : er1.message)); }); }); }, Promise.resolve())
+        .then(function () { busyD = false; o.done(got); }, function (x) { busyD = false; if (dead) return; was.forEach(function (y) { y.disabled = false; }); count(); er.textContent = x.message; er.hidden = false; if (o.keep) load(); });
+    }
+    if (O.on) shell(); else intro();
+    return { busy: function () { return busyD; }, end: function () { dead = true; s++; clearTimeout(tm); if (chn) chn.close(); } };
+  }
+
   var Media_n = 1;
   function Explorer(host, opt) {
     opt = opt || {};
@@ -50,7 +95,7 @@
       + '<div class="mx-tb flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-ink-200 bg-ink-50"></div>'
       + '<div class="relative flex flex-1 min-h-0"><nav class="mx-nav w-52 shrink-0 border-e border-ink-200 bg-ink-50/60 overflow-y-auto py-2 hidden sm:block"></nav>'
       + '<div class="mx-main relative flex-1 min-w-0 overflow-auto"><div class="mx-items p-3 min-h-full outline-none" tabindex="0" aria-multiselectable="' + (opt.picker && !opt.multiple ? 'false' : 'true') + '" aria-label="' + esc(S.itemsL) + '"></div><div class="mx-band hidden absolute border border-brand-500 bg-brand-500/15 pointer-events-none"></div><div class="mx-dropov hidden absolute inset-2 rounded-xl border-2 border-dashed border-brand-500 bg-brand-50/80 grid place-items-center text-brand-800 font-semibold pointer-events-none">' + esc(S.dropHere) + '</div></div>'
-      + '<aside class="mx-pane w-72 shrink-0 border-s border-ink-200 overflow-y-auto hidden"></aside></div>'
+      + '<section class="mx-od od-m" aria-label="OneDrive" hidden></section><aside class="mx-pane w-72 shrink-0 border-s border-ink-200 overflow-y-auto hidden"></aside></div>'
       + '<div class="mx-prog"></div><div class="mx-sb flex items-center gap-3 px-3 h-7 border-t border-ink-200 bg-ink-50 text-[11px] text-ink-500"></div>'
       + (opt.picker ? '<div class="mx-foot flex flex-wrap items-center gap-2 px-3 py-2.5 border-t border-ink-200 bg-white"></div>' : '') + '<input type="file" multiple accept="' + (anyOk ? ['image', 'video', 'audio', 'doc'] : accept).map(function (k) { return ACC[k] || ''; }).join(',') + '" class="hidden mx-file"></div>';
     var win = host.querySelector('.mx-win'), $ = function (s) { return win.querySelector(s); };
@@ -59,13 +104,21 @@
     var bossAll = M.canPurge !== false; // المدير: حذف نهائي، ومشاركة المكتبة كلها، وروابط دائمة
 
     var PAGE = 200, reqId = 0, loadingMore = false, usesCache = {};
-    function qs(after, lim) { var L = st.loc; return M.list + '&loc=' + encodeURIComponent(L.t) + '&f=' + encodeURIComponent(L.f || '') + '&q=' + encodeURIComponent(st.q) + '&sort=' + st.sort[0] + '&dir=' + st.sort[1] + (after ? '&after=' + after : '') + '&limit=' + (lim || PAGE); }
+    function qs(after, lim) { var L = st.loc; return M.list + '&loc=' + encodeURIComponent(L.t === 'od' ? 'all' : L.t) + '&f=' + encodeURIComponent(L.f || '') + '&q=' + encodeURIComponent(st.q) + '&sort=' + st.sort[0] + '&dir=' + st.sort[1] + (after ? '&after=' + after : '') + '&limit=' + (L.t === 'od' ? 1 : lim || PAGE); }
     function getList(u) { return fetch(u, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || ''); return j; }); }
     function hasFolder(f) { return !f || Object.keys(st.folders).some(function (x) { return x === f || x.indexOf(f + '/') === 0; }); }
-    function load() { // الصفحة الأولى للمكان الحالي + الأعداد والفولدرات
-      var my = ++reqId; loadingMore = false; if (!st.all.length) skeleton();
+    // فولدر OneDrive: ملفات العضو نفسه من حسابه، تُعرض مباشرة ولا تدخل المكتبة إلا ما يضيفه
+    var odX = null;
+    function odPanel() {
+      var on = st.loc.t === 'od', el = $('.mx-od'); win.classList.toggle('mx-odon', on); el.hidden = !on; if (!on) { if (odX && !odX.busy()) { odX.end(); odX = null; el.innerHTML = ''; } return; } if (odX) return;
+      odX = drive(el, { add: M.od.lib, max: 20, maxT: M.od.max, keep: true, ok: function (x) { return /\.(jpe?g|png|gif|webp|mp4|mov|webm|pdf|txt|csv|docx|xlsx|pptx|zip|mp3)$/i.test(x.n) && (anyOk || okKind(x.m.split('/')[0]) || (okKind('doc') && !/^(image|video|audio)\//.test(x.m))); },
+        one: function (x) { var d = new FormData(); d.append('_csrf', M.csrf); d.append('action', 'add'); d.append('id', x.i); return fetch(M.od.u, { method: 'POST', body: d, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-WS-ID': M.wid } }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error || S.err); return j.id; }); },
+        done: function (l) { if (!win.isConnected) return; toast(fmt(M.od.added, l.length), 'ok'); if (st.loc.t !== 'od') { odPanel(); return load(); } go({ t: 'recent', f: '' }).then(function () { st.sel = l.map(function (i) { return 'f' + i; }).filter(function (k) { return st.all.some(function (f) { return 'f' + f.id === k; }); }); if (opt.picker && !opt.multiple) st.sel = st.sel.slice(0, 1); refreshSel(); }); } });
+    }
+    function load() { if (st.loc.t === 'od' && !M.od) st.loc = { t: 'all', f: '' }; odPanel(); // الصفحة الأولى للمكان الحالي + الأعداد والفولدرات
+      var my = ++reqId; loadingMore = false; if (!st.all.length && st.loc.t !== 'od') skeleton();
       return getList(qs(0)).then(function (j) {
-        if (my !== reqId) return; st.all = j.items || []; st.total = j.total || 0; st.more = !!j.more; st.folders = j.folders || {}; st.counts = j.counts || {}; st.usage = j.usage || 0; st.usageTrash = j.usageTrash || 0; st.free = j.free == null ? -1 : j.free; if (j.max) M.max = j.max; usesCache = {};
+        if (my !== reqId) return; st.all = j.items || []; st.total = j.total || 0; st.more = !!j.more; st.folders = j.folders || {}; st.counts = j.counts || {}; if (st.loc.t === 'od') { st.all = []; st.total = 0; st.more = false; } st.usage = j.usage || 0; st.usageTrash = j.usageTrash || 0; st.free = j.free == null ? -1 : j.free; if (j.max) M.max = j.max; usesCache = {};
         if (st.loc.t === 'folder' && !hasFolder(st.loc.f)) { toast(S.folderGone, 'err'); st.hist = st.hist.filter(function (h) { return h.t !== 'folder' || hasFolder(h.f); }); return go({ t: 'all', f: '' }, true); }
         st.sel = st.sel.filter(function (k) { return k[0] === 'd' ? hasFolder(k.slice(1)) : st.all.some(function (x) { return 'f' + x.id === k; }); }); draw(); fillIfShort();
       }).catch(function (er) { if (my !== reqId) return; if (window.console) console.error(er); if (st.all.length) return toast(er.message || S.loadErr, 'err'); // لا يبقى هيكل التحميل ظاهرًا إلى الأبد
@@ -86,10 +139,10 @@
       var files = st.all, showDirs = (L.t === 'folder' || L.t === 'all') && !st.q, base = L.t === 'folder' ? L.f : '', subs = showDirs ? subfolders(base) : {};
       return Object.keys(subs).sort(function (a, b) { return a.localeCompare(b); }).map(function (n) { return { dir: true, key: 'd' + (base ? base + '/' : '') + n, path: (base ? base + '/' : '') + n, name: n, n: subs[n] }; }).concat(files.map(function (f) { return { key: 'f' + f.id, f: f }; }));
     }
-    var locName = function (L) { return L.t === 'folder' ? (L.f.split('/').pop() || S.noFolder) : { all: S.allFolders, recent: S.recent, star: S.starred, dup: S.dups, trash: S.trash, image: S.images, video: S.videos, audio: S.audio, doc: S.docs }[L.t]; };
+    var locName = function (L) { return L.t === 'folder' ? (L.f.split('/').pop() || S.noFolder) : { all: S.allFolders, recent: S.recent, star: S.starred, dup: S.dups, trash: S.trash, od: 'OneDrive', image: S.images, video: S.videos, audio: S.audio, doc: S.docs }[L.t]; };
     function go(L, noHist) { if (!noHist) { st.hist.push(st.loc); st.fwd = []; } st.loc = L; st.sel = []; st.sheet = false; st.focus = null; st.edit = false; st.all = []; st.total = 0; st.more = false; if (!opt.picker) store.set('loc', L); toolbar(); nav(); var m = win.querySelector('.mx-main'); if (m) m.scrollTop = 0; mobBar(); return load(); }
 
-    function draw() { toolbar(); nav(); items(); paintSel(); pane(); status(); foot(); mobBar(); }
+    function draw() { toolbar(); nav(); items(); odTile(); paintSel(); pane(); status(); foot(); mobBar(); }
     function toolbar() {
       var L = st.loc, sep = '<span class="text-ink-400">' + (rtl() ? '‹' : '›') + '</span>', crumbs = '<button type="button" data-go="all" class="rounded px-1.5 py-0.5 hover:bg-ink-200/70">' + esc(S.title) + '</button>';
       if (L.t === 'folder') { var acc = ''; (L.f ? L.f.split('/') : ['']).forEach(function (p) { acc = acc ? acc + '/' + p : p; crumbs += sep + '<button type="button" data-gof="' + esc(acc) + '" class="rounded px-1.5 py-0.5 hover:bg-ink-200/70">' + esc(p || S.noFolder) + '</button>'; }); }
@@ -116,6 +169,7 @@
       var seen = {};
       Object.keys(st.folders).filter(Boolean).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (p) { var acc = ''; p.split('/').forEach(function (part, i) { var parent = acc; acc = acc ? acc + '/' + part : part; if (seen[acc]) return; if (i > 0 && !(L.t === 'folder' && (L.f === parent || L.f.indexOf(parent + '/') === 0))) return; seen[acc] = 1; var open = L.t === 'folder' && (L.f === acc || L.f.indexOf(acc + '/') === 0); h += row('data-gof="' + esc(acc) + '" data-drop="' + esc(acc) + '"', uic('folder', 'w-4 h-4' + (open ? ' text-brand-600' : '')), part, st.folders[acc] || null, L.t === 'folder' && L.f === acc, i); }); });
       if (st.folders[''] != null) h += row('data-gof="" data-drop=""', uic('folder', 'w-4 h-4'), S.noFolder, st.folders[''], L.t === 'folder' && L.f === '');
+      if (M.od && M.canEdit) h += row('data-go="od"', uic('cloud', 'w-4 h-4'), 'OneDrive', null, L.t === 'od');
       if (!opt.picker) h += '</div><div class="px-1.5 pt-3">' + row('data-go="trash"', uic('trash', 'w-4 h-4'), S.trash, counts.trash || null, L.t === 'trash');
       h += '</div><div class="px-3 pt-5 text-[11px] text-ink-500"><div>' + esc(fmt(S.usage, size(st.usage))) + (st.usageTrash ? ' <span class="text-ink-400">(' + esc(fmt(S.usageTrash, size(st.usageTrash))) + ')</span>' : '') + '</div>' + (st.free >= 0 ? '<div class="' + (st.free < 1073741824 ? 'text-red-600 font-medium' : 'text-ink-400') + '">' + esc(st.free < 1073741824 ? S.freeLow + ' · ' : '') + esc(fmt(S.freeL, size(st.free))) + '</div>' : '') + (M.canEdit ? '<label class="flex items-start gap-1.5 mt-2 cursor-pointer"><input type="checkbox" class="mx-orig mt-0.5"' + (store.get('orig', false) ? ' checked' : '') + '><span>' + esc(S.keepOrig) + '</span></label>' + (store.get('orig', false) ? '' : '<div class="text-ink-400 mt-1">' + esc(S.unlimited || '') + '</div>') : '') + '</div>';
       var nvOn = $('.mx-nav').contains(document.activeElement); $('.mx-nav').innerHTML = h; if (nvOn) foc();
@@ -181,9 +235,16 @@
       if (usesCache[f.id]) return paint(usesCache[f.id]);
       fetch(M.page + '&ajax=uses&id=' + f.id, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { usesCache[f.id] = j.uses || []; var c0 = selFiles(); if (c0.length === 1 && c0[0].id === f.id) { box = win.querySelector('.mx-uses'); if (box) paint(usesCache[f.id]); } }).catch(function () {});
     }
+    function odTile() { // يظهر OneDrive مع الفولدرات في الصفحة الأولى للمكتبة
+      var el = $('.mx-items'), g = el.firstElementChild; if (!M.od || !M.canEdit || st.loc.t !== 'all' || st.q || st.view === 'list' || !g || !st.all.length && !Object.keys(st.folders).length) return;
+      var big = st.view === 'big', z = st.zoom || 1, d = document.createElement('button'), l = g.querySelectorAll('[data-k^="d"]'), last = l[l.length - 1]; d.type = 'button'; d.dataset.go = 'od'; d.style.width = Math.round((big ? 160 : 112) * z) + 'px'; d.className = 'rounded-lg p-1.5 flex flex-col items-center text-center hover:bg-ink-100/70';
+      d.innerHTML = '<span class="mx-odt w-full grid place-items-center" style="height:' + Math.round((big ? 128 : 80) * z) + 'px">' + uic('cloud', big ? 'w-20 h-20' : 'w-12 h-12') + '</span><span class="mt-1 w-full text-[12px] leading-4 text-ink-800">OneDrive</span>';
+      if (last) last.after(d); else g.prepend(d);
+    }
     function status() {
       var list = current(), fs = selFiles();
       var dirsN = list.filter(function (x) { return x.dir; }).length;
+      if (st.loc.t === 'od') { $('.mx-sb').innerHTML = '<span class="truncate">' + esc(M.od.note) + '</span>'; return; }
       $('.mx-sb').innerHTML = '<span>' + esc(fmt(S.nItems, dirsN + (st.total || 0))) + (st.all.length < (st.total || 0) ? ' <span class="text-ink-400">(' + esc(fmt(S.loadedN, st.all.length)) + ')</span>' : '') + '</span>' + (st.sel.length ? '<span>' + esc(fmt(S.selected, st.sel.length)) + (fs.length ? ' · ' + esc(size(fs.reduce(function (n, f) { return n + f.size; }, 0))) : '') + '</span>' : '') + (st.clip ? '<span class="text-brand-700">' + uic('scissors', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(fmt(S.cutN, st.clip.keys.length)) + '</span>' : '') + '<span class="ms-auto ' + (st.loc.t === 'trash' ? '' : 'hidden lg:inline') + ' truncate">' + esc(st.loc.t === 'trash' ? S.trashNote : S.kbdHint) + '</span>'
         + (st.loc.t === 'trash' && (st.counts || {}).trash && M.canEdit && M.canPurge !== false ? '<button type="button" data-cmd="emptytrash" class="text-red-600 hover:underline">' + esc(S.emptyTrash) + '</button>' : '')
         + (st.view !== 'list' ? '<label class="hidden sm:flex items-center gap-1.5" title="' + esc(S.zoomT) + '">' + uic('search', 'w-4 h-4') + '<input type="range" aria-label="' + esc(S.zoomT) + '" class="mx-zoom w-20 accent-brand-600" min="0.7" max="2" step="0.05" value="' + (st.zoom || 1) + '"></label>' : '');
@@ -442,7 +503,7 @@
     });
     var onDown = function (e) { if (!win.isConnected) return off(); if (menu && !menu.contains(e.target)) closeMenu(); }; document.addEventListener('mousedown', onDown);
     // المستمعات العامة تُزال مع إغلاق النافذة أو مغادرة الصفحة
-    function off() { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); document.removeEventListener('mousedown', onDown); removeEventListener('resize', onSize); closeMenu(); if (bar) bar.remove(); bar = null; }
+    function off() { if (odX) { odX.end(); odX = null; } document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); document.removeEventListener('mousedown', onDown); removeEventListener('resize', onSize); closeMenu(); if (bar) bar.remove(); bar = null; }
 
     // ---- الكيبورد
     win.addEventListener('keydown', function (e) {
@@ -659,6 +720,7 @@
   }
 
   window.Media = {
+    drive: drive,
     page: function (el) { Explorer(el, {}); },
     pick: function (o) {
       return new Promise(function (res) {
