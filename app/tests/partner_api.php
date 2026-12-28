@@ -97,6 +97,11 @@ $is('b still planned', in_array('b', array_column($state()['posts'], 'content'),
 $was = array_keys($state()['accounts']); $call($P, 'company.set', ['ref' => 't2', 'max_accounts' => 5]); $is('new link', $err($call($B, 'accounts.connect', $go)), 'ok'); $nw = array_values(array_diff(array_keys($state()['accounts']), $was))[0]; partner_tick();
 $is('in time it stays', isset($state()['accounts'][$nw]), true); db()->exec("UPDATE partner_accounts SET seen_at = DATE_SUB(NOW(), INTERVAL 5 HOUR)"); partner_tick(); $is('late: disconnected', array_keys($state()['accounts']), $was);
 file_put_contents($mock . '.down', '1'); $is('job survives an outage', partner_tick(), 'partners cancelled=0 errors=3'); unlink($mock . '.down');
-$cb = (int)db()->query("SELECT id FROM partner_companies WHERE ref = 't2'")->fetchColumn(); db()->exec("UPDATE partner_companies SET profile_id = '' WHERE id = $cb"); $is('no profile, no answer', $err($call($B, 'accounts.list')), 'not_ready');
+// إيقاف الشركة من إدارة المنصة يلغي ما جُدول قبله بأيام، ولا يعيدها وحده
+$cb = (int)db()->query("SELECT id FROM partner_companies WHERE ref = 't2'")->fetchColumn(); db()->exec("UPDATE partner_calls SET created_at = DATE_SUB(NOW(), INTERVAL 9 DAY) WHERE op = 'posts.create'");
+$set2 = function (string $s) use ($cb) { db()->exec("UPDATE workspaces SET status = '$s' WHERE id = (SELECT workspace_id FROM partner_companies WHERE id = $cb)"); };
+$set2('suspended'); $is('platform stop', $err($call($B, 'accounts.list')), 'company_off'); $is('platform stop cancels', partner_tick(), 'partners cancelled=1 errors=0'); $is('b gone', in_array('b', array_column($state()['posts'], 'content'), true), false); $is('platform stop again', partner_tick(), '');
+$set2('active'); $is('stays off', $err($call($B, 'accounts.list')), 'company_off'); $call($P, 'company.set', ['ref' => 't2', 'active' => true]); $is('partner switches on', $err($call($B, 'accounts.list')), 'ok');
+ db()->exec("UPDATE partner_companies SET profile_id = '' WHERE id = $cb"); $is('no profile, no answer', $err($call($B, 'accounts.list')), 'not_ready');
 for ($i = 0; $i < 61; $i++) $last = $call($B, 'status'); $is('rate limit', $last['http'], 429);
 echo ($bad ? "$bad failed of $n\n" : "OK: $n checks\n"); exit($bad ? 1 : 0);
