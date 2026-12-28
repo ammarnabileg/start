@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (frm_all($wid) as $x) if ((int)($x['owner'] ?? 0) === $me && (int)($x['rev'] ?? 0) === 1 && time() - (int)($x['created'] ?? 0) < 10) redirect(url('forms', ['id' => $x['id']])); // ضغطتان متتاليتان لا تنشئان نموذجين
             // يبدأ متوقفًا (new)، ويستقبل الردود من أول حفظ
             $T = frm_templates(); $tp = (string)($P['tpl'] ?? ''); if (!isset($T[$tp])) $tp = '';
-            $f = frm_put($wid, ['owner' => $me, 'title' => $tp === '' ? t('نموذج بدون عنوان') : $T[$tp][0], 'q' => $T[$tp][1], 'on' => 0, 'new' => 1] + ($tp === 'rate' ? ['contact' => 'opt'] : []));
+            $f = frm_put($wid, ['owner' => $me, 'title' => $tp === '' ? t('نموذج بدون عنوان') : $T[$tp][0], 'q' => $T[$tp][1], 'on' => 0, 'new' => 1] + ($tp === 'rate' ? ['contact' => 'opt', 'thanks' => t('شكرًا لتقييمك.')] : []));
             log_activity('form.create', $f['title']); redirect(url('forms', ['id' => $f['id']]));
         }
         if ($a === 'dup') {
@@ -124,6 +124,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
     <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="new"><details class="fm-more"><summary class="btn-primary"><?= $IC('plus') ?> <?= e(t('نموذج جديد')) ?></summary><div class="fm-menu"><?php foreach (frm_templates() as $tk => $tv): ?><button class="fm-mi" name="tpl" value="<?= e($tk) ?>"><?= e($tv[0]) ?></button><?php endforeach; ?></div></details></form>
   </header>
   <?php if (!$forms): ?><div class="ds-state"><span class="ds-state-ico"><?= ui_icon('file', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('لا توجد نماذج بعد')) ?></b><p class="ds-state-text"><?= e(t('ابدأ نموذجًا فارغًا وأضف أسئلتك: استبيان، تسجيل فعالية، طلب عرض سعر، حجز موعد، أو أي استخدام آخر.')) ?></p><form method="post" data-no-ajax class="ds-state-actions"><?= csrf_field() ?><input type="hidden" name="action" value="new"><button class="btn-primary"><?= $IC('plus') ?> <?= e(t('نموذج جديد')) ?></button></form></div><?php endif; ?>
+  <?php $spN = count(array_filter(frm_spam_list($wid), function ($r) use ($wid) { return frm_spam_can($wid, $r); })); if ($spN): ?><p class="text-sm mb-3"><a href="#fm-spam" class="link inline-flex items-center gap-1.5" id="fm-spl"><?= ui_icon('alert', 'w-4 h-4') ?><?= e(t('ردود مشتبه بها تنتظر مراجعتك: %s', $spN)) ?></a></p><script>document.getElementById('fm-spl').addEventListener('click', function () { var d = document.getElementById('fm-spam'); if (d) d.open = true; });</script><?php endif; ?>
   <?php if (count($forms) > 6): ?><div class="sl-fbar"><label class="mk-search"><input type="search" id="fm-find" aria-label="<?= e(t('ابحث باسم النموذج أو المالك')) ?>" placeholder="<?= e(t('ابحث باسم النموذج أو المالك')) ?>"></label><span class="text-xs text-ink-500" id="fm-fn" role="status"><?= e(t('عدد النماذج: %s', count($forms))) ?></span></div>
   <div class="ds-state" id="fm-none" hidden><b class="ds-state-title"><?= e(t('لا توجد نتائج مطابقة.')) ?></b><div class="ds-state-actions"><button type="button" class="btn-ghost" id="fm-clr"><?= e(t('مسح البحث')) ?></button></div></div><?php endif; ?>
   <div class="fm-grid">

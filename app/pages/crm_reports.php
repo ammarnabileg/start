@@ -74,6 +74,8 @@ $st = db()->prepare("SELECT COUNT(*), COALESCE(SUM(d.value), 0) FROM crm_deals d
 $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
 $st = db()->prepare("SELECT d.title, d.value, d.close_at, l.name, l.id FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'open' AND d.close_at IS NOT NULL AND d.close_at <= ?$ownL ORDER BY d.close_at LIMIT 20");
 $st->execute([$wid, date('Y-m-d', strtotime($today . ' +14 days'))]); $closing = $st->fetchAll();
+// لم يُتواصل معهم بعد: يظهر بدل الشرطة في «سرعة أول رد»
+$noCon = []; $st = db()->prepare("SELECT COALESCE(l.owner_id, 0) o, COUNT(*) n FROM crm_leads l WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ?$ownL AND NOT EXISTS (SELECT 1 FROM crm_acts a WHERE a.lead_id = l.id AND a.kind IN ('call','wa','email','meet')) GROUP BY o"); $st->execute([$wid, $from, $to]); $noCon = array_column($st->fetchAll(), 'n', 'o');
 $limit = (int)(crm_prefs()['daily_limit'] ?? 0); $cur = (string)setting('crm_currency_' . $wid, '');
 // مصادر العملاء المسجلين في الفترة، ومن أصبح منهم عميلًا فعلًا
 $st = db()->prepare("SELECT source, COUNT(*) n, SUM(stage <> 'new') c, SUM(stage = 'won') w, COALESCE(SUM(CASE WHEN stage = 'won' THEN deal_value END), 0) v FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ?$own GROUP BY source ORDER BY n DESC");
@@ -103,7 +105,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     fclose($o); exit;
 }
 
-render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
+render(t('تقارير المبيعات'), 'crm_reports', function () use ($noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
     $periods = ['month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي'), '7d' => t('آخر 7 أيام'), '30d' => t('آخر 30 يومًا')];
     $money = function ($v, int $d = 0) use ($cur) { return '<bdi>' . e(trim(number_format((float)$v, $d) . ' ' . $cur)) . '</bdi>'; };
     $h2 = function (string $ic, string $t, string $sub = '') { return '<h2 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5">' . ui_icon($ic, 'w-4 h-4 shrink-0 text-brand-600') . e($t) . ($sub !== '' ? ' <span class="text-xs text-ink-500 font-normal">' . e($sub) . '</span>' : '') . '</h2>'; };
@@ -142,12 +144,16 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     </form>
     <?php endif; ?>
 
+    <?php if (!$tot['won'] && !$tot['value'] && !(int)$openDeals && !$cycle['n']): ?>
+    <section class="card p-5 mb-5 text-center"><b class="block text-ink-900"><?= e(t('لا توجد صفقات مسجلة في هذه الفترة')) ?></b><p class="text-sm text-ink-500 my-2"><?= e(t('افتح عميلًا وسجّل صفقته من تبويب «الصفقات»، فتظهر المبيعات والترتيب ومدة البيع هنا.')) ?></p><a class="btn-primary inline-flex" href="<?= e(url('prospects')) ?>"><?= ui_icon('wallet', 'w-4 h-4') ?><?= e(t('سجّل صفقة')) ?></a></section>
+    <?php endif; ?>
     <?php // #96 لوحة المتصدرين + #94 سرعة الدورة
       $lb = array_values(array_filter($rows, function ($r) { return (int)$r['id'] > 0; })); /* «بدون مسؤول» ليس متسابقًا */ usort($lb, function ($a, $b) { return $b['value'] <=> $a['value'] ?: $b['won'] <=> $a['won'] ?: $b['contacts'] <=> $a['contacts']; });
       $medal = ['text-amber-500 bg-amber-50 border-amber-200', 'text-ink-500 bg-ink-50 border-ink-200', 'text-orange-600 bg-orange-50 border-orange-200']; ?>
-    <div class="grid lg:grid-cols-[1.4fr_1fr] gap-4 mb-5">
+    <?php $rank = array_filter($lb, function ($r) { return (float)$r['value'] > 0 || (int)$r['won'] > 0 || (int)$r['contacts'] > 0; }); $twoC = $rank || $cycle['n']; // لا ترتيب والجميع عند الصفر ?>
+    <?php if ($twoC): ?><div class="grid lg:grid-cols-[1.4fr_1fr] gap-4 mb-5">
       <section class="card p-4" id="lb"><div class="flex items-center gap-2 mb-3"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('trophy', 'w-4 h-4 text-amber-500') ?><?= e(t('ترتيب الفريق')) ?></b><span class="text-xs text-ink-500"><?= e($periods[$period]) ?></span></div>
-        <?php if (!$lb): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد نشاط في هذه الفترة.')) ?></p><?php endif; ?>
+        <?php if (!$rank): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد نشاط في هذه الفترة.')) ?></p><?php $lb = []; endif; ?>
         <div class="space-y-2"><?php $mx = max(1, (float)($lb[0]['value'] ?? 0), 1); foreach (array_slice($lb, 0, 8) as $i => $r): $cup = $i < 3 && ((float)$r['value'] > 0 || (int)$r['won'] > 0); // لا كأس بلا بيع ?>
           <div class="flex items-center gap-3 rounded-xl border px-3 py-2 <?= $cup ? $medal[$i] : 'border-ink-100' ?>">
             <span class="w-7 h-7 rounded-full grid place-items-center text-sm font-bold <?= $cup ? 'bg-white' : 'bg-ink-100 text-ink-500' ?>"><?= $cup ? ui_icon('trophy', 'w-4 h-4') : $i + 1 ?></span>
@@ -161,7 +167,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
           <div class="grid grid-cols-3 gap-2 mb-3 text-center"><?php foreach ([[t('المتوسط'), round($cycle['avg'], 1)], [t('الوسيط'), $cycle['med']], [t('الأسرع / الأبطأ'), $cycle['min'] . ' / ' . $cycle['max']]] as [$k, $v]): ?><div class="rounded-xl bg-ink-50 p-2"><div class="text-[11px] text-ink-500"><?= e($k) ?></div><div class="text-xl font-bold text-ink-900"><?= e((string)$v) ?></div><div class="text-[10px] text-ink-500"><?= e(t('بالأيام')) ?></div></div><?php endforeach; ?></div>
           <div class="space-y-1 text-xs"><?php foreach ($cycle['src'] as $c): ?><div class="flex items-center gap-2"><span class="flex-1 truncate"><?= e(crm_sources()[$c['src']] ?? $c['src']) ?></span><span class="text-ink-500"><?= e(t('الصفقات: %s', $c['n'])) ?></span><b><?= e(t('%s يوم', round($c['avg'], 1))) ?></b></div><?php endforeach; ?></div>
         <?php endif; ?></section>
-    </div>
+    </div><?php endif; ?>
 
     <div class="card overflow-x-auto mb-5">
       <table class="t-stack sl-tb w-full text-sm min-w-[860px]" data-top="10">
@@ -175,7 +181,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
             <td data-l="<?= e(t('مكالمات (أُجيب عنها)')) ?>" class="text-center p-2"><?= (int)$r['calls'] ?> <span class="text-ink-500">(<?= (int)$r['answered'] ?>)</span></td>
             <td data-l="<?= e(t('صفقات مكسوبة')) ?>" class="text-center p-2 font-semibold text-lime-700"><?= (int)$r['won'] ?><?= $isMonth ? $bar($r['won'], $ug['won'] ?? 0) : '' ?></td>
             <td data-l="<?= e(t('القيمة')) ?>" class="text-center p-2"><?= $money($r['value']) ?><?= $isMonth ? $bar($r['value'], $ug['value'] ?? 0) : '' ?></td>
-            <td data-l="<?= e(t('سرعة أول رد')) ?>" class="text-center p-2 <?= $r['resp'] !== null && $r['resp'] > 1440 ? 'text-red-600' : '' ?>"><?= e(fmt_minutes($r['resp'])) ?></td>
+            <td data-l="<?= e(t('سرعة أول رد')) ?>" class="text-center p-2 <?= $r['resp'] !== null && $r['resp'] > 1440 ? 'text-red-600' : '' ?>"><?= $r['resp'] === null && !empty($noCon[$r['id']]) ? '<span class="text-xs text-ink-500">' . e(t('لم يُتواصل معهم: %s', number_format((int)$noCon[$r['id']]))) . '</span>' : e(fmt_minutes($r['resp'])) ?></td>
             <td data-l="<?= e(t('متأخرة')) ?>" class="text-center p-2 <?= $r['overdue'] ? 'text-amber-700 font-semibold' : 'text-ink-500' ?>"><?= (int)$r['overdue'] ?></td>
             <td data-l="<?= e(t('كشف Apollo')) ?>" class="text-center p-2"><?= (int)$r['reveals'] ?></td>
           </tr>
@@ -189,7 +195,8 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($rows
     <?php if ($srcRows): $srcL = crm_sources(); $best = 0; foreach ($srcRows as $r) if ($r['n'] >= 3) $best = max($best, $r['w'] / $r['n']); ?>
     <div class="card p-4 mb-5"><div class="font-semibold text-ink-900 mb-1"><?= e(t('مصادر العملاء')) ?></div>
       <p class="text-[11px] text-ink-500 mb-3"><?= e(t('من أين جاء العملاء المسجّلون في هذه الفترة، وكم منهم أصبح عميلًا فعليًا. ركّز على المصدر الأعلى نسبة.')) ?></p>
-      <div class="space-y-2"><?php $mx = max(array_column($srcRows, 'n')); foreach ($srcRows as $r): $conv = $r['n'] ? $r['w'] / $r['n'] : 0; ?>
+      <?php $ours = ['manual' => 1, 'import' => 1, 'reveal' => 1, 'tender' => 1]; usort($srcRows, function ($a, $b) use ($ours) { return isset($ours[$a['source']]) <=> isset($ours[$b['source']]) ?: $b['n'] <=> $a['n']; }); $grp = null; ?>
+      <div class="space-y-2"><?php $mx = max(array_column($srcRows, 'n')); foreach ($srcRows as $r): $g = isset($ours[$r['source']]) ? 1 : 0; if ($g !== $grp): $grp = $g; ?><b class="block text-xs text-ink-600 pt-1"><?= e($g ? t('أضفناهم نحن') : t('تواصلوا معنا')) ?> · <?= number_format(array_sum(array_map(function ($x) use ($ours, $g) { return (isset($ours[$x['source']]) ? 1 : 0) === $g ? (int)$x['n'] : 0; }, $srcRows))) ?></b><?php endif; $conv = $r['n'] ? $r['w'] / $r['n'] : 0; ?>
         <div class="sl-bar grid grid-cols-[120px_1fr_70px_70px] sm:grid-cols-[140px_1fr_90px_90px_110px] items-center gap-3 text-sm">
           <a class="truncate text-ink-800 hover:underline" href="<?= e(url('prospects', ['src' => $r['source']])) ?>"><?= e($srcL[$r['source']] ?? $r['source']) ?></a>
           <div class="h-2.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-brand-500/80" style="width:<?= max(3, round($r['n'] / $mx * 100)) ?>%"></div></div>

@@ -184,7 +184,7 @@
   var hit = 0; [['src', 'pf-src'], ['stage', 'pf-stage'], ['owner', 'pf-owner'], ['country', 'pf-country'], ['from', 'pf-from'], ['to', 'pf-to']].forEach(function (x) { var v = new URLSearchParams(location.search).get(x[0]), el = $(x[1]); if (v && el) { el.value = v; if (el.value) hit = 1; } }); if (hit) { fcount(); list.apply(); }
   // العناوين والأرقام: لوحة المفاتيح وحالة الاختيار للقارئ الآلي
   root.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-mk-sort]')) { e.preventDefault(); e.target.click(); } });
-  root.addEventListener('click', function (e) { if (e.target.closest('[data-mk-stat]')) setTimeout(function () { root.querySelectorAll('.ui-kpi').forEach(function (x) { x.setAttribute('aria-pressed', x.classList.contains('mk-on') ? 'true' : 'false'); }); }, 0); });
+  root.addEventListener('click', function (e) { if (e.target.closest('[data-mk-stat]')) setTimeout(function () { root.querySelectorAll('.ui-kpi,.pr-fq button').forEach(function (x) { x.setAttribute('aria-pressed', x.classList.contains('mk-on') ? 'true' : 'false'); }); }, 0); });
   window.PRList = list; var LPm = window.LeadPopup; LPm.host({ rows: function () { return list.rows().filter(function (x) { return x.style.display !== 'none'; }); } });
   var open = LPm.open, jd = LPm.jd, upd = LPm.upd, rowNext = LPm.rowNext, setNext = LPm.setNext, bulk = LPm.bulk;
   // فتح عميل من رابط التنبيه (?lead=ID)
