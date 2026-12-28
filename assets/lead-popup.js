@@ -64,7 +64,7 @@
   $('pd-sub').addEventListener('click', function (e) { if (!e.target.closest('.pd-colink')) return; var co = $('pd-co'); if (co && !co.classList.contains('hidden') && co.getAttribute('href') && co.getAttribute('href') !== '#') location.href = co.href; });
   $('pd-sub').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.closest('.pd-colink')) e.target.click(); });
   function open(r) {
-    cur = r; var d = jd(r);
+    cur = r; var d = jd(r); if (window.lastOpen && r.dataset.id) lastOpen(d.name, 'index.php?p=prospects&lead=' + r.dataset.id, 'lead');
     var av = $('pd-av'); av.textContent = (d.name || '?').trim().charAt(0).toUpperCase(); av.style.background = grad(d.name || '?');
     $('pd-name').textContent = d.name || '-'; subSet(d.title, d.company);
     $('pd-src-pill').textContent = d.src || ''; contactPaint(d); $('pd-addc').reset();

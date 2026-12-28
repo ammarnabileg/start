@@ -14,6 +14,14 @@
   function wsc(x, q) { x = norm(x); return (q.length > 1 && x.split(/\s+/).some(function (w) { return w.indexOf(q) === 0 || 'ال' + w === q; })) || (q.length > 3 && x.indexOf(q) > -1) ? 1 : 0; }
   function recent() { try { return JSON.parse(localStorage.getItem(RK) || '[]') || []; } catch (e) { return []; } }
   function remember(it) { try { var r = recent().filter(function (x) { return x.u !== it.u; }); r.unshift({ l: it.l, u: it.u, g: it.g || '' }); localStorage.setItem(RK, JSON.stringify(r.slice(0, 5))); } catch (e) {} }
+  // «آخر ما عملت عليه» في الرئيسية: آخر 5 عناصر فُتحت، لكل شركة ومستخدم في هذا المتصفح وحده
+  var LK = 'last-open-' + RK.slice(10) + '-' + (C.uid || 0);
+  window.lastOpen = function (l, u, g) { l = String(l || '').replace(/\s+/g, ' ').trim().slice(0, 90); if (!l || !/^index\.php\?/.test(u)) return; try { var r = (JSON.parse(localStorage.getItem(LK) || '[]') || []).filter(function (x) { return x.u !== u; }); r.unshift({ l: l, u: u, g: g }); localStorage.setItem(LK, JSON.stringify(r.slice(0, 5))); } catch (e) {} };
+  var lo = document.querySelector('[data-last]'); if (lo) lastOpen(lo.dataset.last, lo.dataset.lastU, lo.dataset.lastG);
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-last-l],.t-name'); if (!a) return; var w = a.closest('[data-mk-row]'), id = a.href ? (/[?&]id=(\d+)/.exec(a.href) || [])[1] : w && (/^\{"id":(\d+)/.exec(w.dataset.j || '') || [])[1];
+    if (id) { var c = a.cloneNode(true); c.querySelectorAll('.t-tag').forEach(function (x) { x.remove(); }); lastOpen(a.dataset.lastL || c.textContent, 'index.php?p=tender&id=' + id, 'tender'); }
+  }, true);
   function icon(d) { return '<svg class="w-4 h-4 shrink-0 text-ink-400" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' + esc(d) + '"/></svg>'; }
   function render(leads, keep, wait, more) {
     var pk = keep && items[idx] ? items[idx].u : null, q = norm(inp.value.trim()), html = '', groups = [];

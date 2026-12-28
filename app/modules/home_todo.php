@@ -67,3 +67,54 @@ function home_todo_html(array $items): string
     </section>
     <?php return (string)ob_get_clean();
 }
+
+/** لقطة إنفاق آخر 7 أيام، مرة كل يوم، لمقارنة الأسبوع بما قبله بلا طلب إضافي. تُحفظ من عضو يرى كل الحسابات فقط */
+function home_spend_snap(array $byCur, int $res): void
+{
+    if (acc_allowed() !== null || getenv('UI_FIXTURES') !== false) return;
+    $k = 'adsp.' . (int)ws('id'); $v = mi_cache_get($k, 90 * 86400) ?: []; $d = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
+    $v[$d] = ['s' => $byCur, 'r' => $res]; ksort($v); mi_cache_put($k, array_slice($v, -30, null, true));
+}
+
+/** «أسبوعك وأهدافك»: عملاء جدد وصفقات رابحة وإنفاق مقابل الأسبوع السابق، وتقدّم أهداف الشهر */
+function home_pulse_html(callable $go): string
+{
+    $wid = (int)ws('id'); $uid = (int)(current_user()['id'] ?? 0); $N = []; $tz = new DateTimeZone(site_timezone()); $day = (new DateTime('now', $tz))->format('Y-m-d');
+    if ($go('prospects') !== '') try {
+        $own = can('crm.manage') ? '' : " AND (owner_id = $uid OR owner_id IS NULL)";
+        $q = db()->prepare("SELECT SUM(created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'), SUM(created_at < NOW() - INTERVAL 7 DAY AND created_at >= NOW() - INTERVAL 14 DAY AND COALESCE(source, '') <> 'import'), SUM(stage = 'won' AND won_at >= NOW() - INTERVAL 7 DAY), SUM(stage = 'won' AND won_at < NOW() - INTERVAL 7 DAY AND won_at >= NOW() - INTERVAL 14 DAY), MIN(created_at) < NOW() - INTERVAL 14 DAY FROM crm_leads WHERE workspace_id = ?$own");
+        $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $old = (bool)$r[4]; // شركة أحدث من أسبوعين: لا أسبوع سابق للمقارنة
+        $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects'), true]; $N[] = [t('صفقات رابحة'), number_format((int)$r[2]), (float)$r[2], $old ? (float)$r[3] : null, $go('prospects'), true];
+    } catch (Throwable $e) { error_log('home pulse: ' . $e->getMessage()); }
+    if (can('ads.view') && module_enabled('ads') && acc_allowed() === null) {
+        $v = mi_cache_get('adsp.' . $wid, 90 * 86400) ?: []; $last = $v ? array_key_last($v) : ''; $cur = $v[$last]['s'] ?? []; $pv = $last !== '' ? ($v[date('Y-m-d', strtotime($last . ' -7 day'))]['s'] ?? null) : null;
+        if (!$cur && $pv && count($pv) === 1 && reset($pv) > 0) $cur = [array_key_first($pv) => 0.0]; // توقّف الإنفاق بعد أسبوع فيه إنفاق
+        if ($last >= date('Y-m-d', strtotime($day . ' -1 day')) && count($cur) === 1) { $c = (string)array_key_first($cur); $N[] = [t('إنفاق الإعلانات'), ads_money((float)$cur[$c], $c ?: null), (float)$cur[$c], $pv === null ? null : (float)($pv[$c] ?? 0), $go('ad_builder'), false]; }
+    }
+    $G = []; $gSet = false; $canG = can('analytics.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
+    if ($canG) { $mt = rp_goal_metrics(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
+        $el = max(0.0001, ((int)$m->format('j') - 1 + (int)$m->format('G') / 24) / (int)$m->format('t'));
+        foreach ($gs as $k => $g) { $x = $val[$k] ?? null; $x = $x === null ? null : (float)$x; $tg = (float)$g['target']; $st = rp_goal_state($mt[$k]['lower'], $tg, $x, $el); $G[] = [$mt[$k]['label'], $x, $tg, $x === null || $tg <= 0 ? 0 : ($mt[$k]['lower'] ? ($x <= $tg ? 100 : $tg / $x * 100) : min(100, $x / $tg * 100)), $st]; }
+        usort($G, function ($a, $b) { return ($a[1] === null) <=> ($b[1] === null) ?: ($b[4] === 'late') <=> ($a[4] === 'late'); }); $G = array_slice($G, 0, 3); }
+    if (!$N && !$gSet && !($canG && can('settings.manage'))) return '';
+    ob_start(); ?>
+    <section class="card mb-6 hp" data-w="pulse"><?php if ($N): ?>
+      <div class="hp-n"><b class="hp-h"><?= e(t('آخر 7 أيام')) ?></b><div><?php foreach ($N as [$l, $f, $a, $b, $u, $good]): $p = $b === null ? null : ($b > 0 ? (int)round(($a - $b) / $b * 100) : ($a > 0 ? 'new' : 0)); ?>
+        <a href="<?= e($u) ?>"><span><?= e($l) ?></span><strong dir="auto"><?= e($f) ?></strong><?php if ($p !== null): ?><small class="<?= $p === 'new' || $p > 0 ? ($good ? 'up' : '') : ($p < 0 && $good ? 'dn' : '') ?>"><?= e($p === 'new' ? t('لا شيء في الأسبوع السابق') : ($p === 0 ? t('مثل الأسبوع السابق') : t('%s عن الأسبوع السابق', "\u{2066}" . ($p > 0 ? '+' : '') . $p . "%\u{2069}"))) ?></small><?php endif; ?></a><?php endforeach; ?></div></div><?php endif; ?>
+      <?php if ($canG && ($G || can('settings.manage'))): ?><div class="hp-g"><div class="hp-h2"><b class="hp-h"><?= e(t('أهداف الشهر')) ?></b><?php if ($G): ?><a class="link text-sm" href="<?= e($go('goals')) ?>"><?= e(t('عرض الكل')) ?></a><?php endif; ?></div>
+      <?php if (!$G): ?><p><?= e(t('لم تُحدَّد أهداف لهذا الشهر.')) ?></p><a class="btn-ghost" href="<?= e($go('goals')) ?>"><?= ui_icon('target', 'w-4 h-4') ?><?= e(t('حدّد هدف الشهر')) ?></a><?php endif; ?>
+      <?php foreach ($G as [$l, $x, $tg, $p, $st]): ?><div class="hp-b"><span><?= e($l) ?></span><bdi><?= $x === null ? e(t('افتح الأهداف لتحديث الرقم')) : e(an_num($x) . ' / ' . an_num($tg)) ?></bdi><i role="progressbar" aria-label="<?= e($l) ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= (int)$p ?>"><u class="<?= $st === 'late' ? 'late' : '' ?>" style="width:<?= (int)$p ?>%"></u></i></div><?php endforeach; ?></div><?php endif; ?>
+    </section>
+    <?php return (string)ob_get_clean();
+}
+
+/** ثلاث منافسات مطابقة تنتهي قريبًا، من المخزن. ما ينتهي خلال 3 أيام مذكور في «ما يحتاجك الآن» */
+function home_tenders_html(): string
+{
+    try { $m = mi_match(); $ids = array_map('intval', array_column($m['ids'] ?? [], 0)); if (!$ids) return '';
+        $R = db()->query('SELECT id, name, agency, deadline FROM tenders WHERE deadline >= NOW() + INTERVAL 3 DAY AND id IN (' . implode(',', $ids) . ') ORDER BY deadline LIMIT 3')->fetchAll(); } catch (Throwable $e) { return ''; }
+    if (!$R) return ''; ob_start(); ?>
+      <div class="card" data-w="tenders"><div class="px-5 py-4 flex items-center justify-between"><b class="text-ink-900"><?= e(t('منافسات تناسبك')) ?></b><a class="link text-sm" href="<?= e(url('tenders')) ?>"><?= e(t('عرض الكل')) ?></a></div>
+        <?php foreach ($R as $r): ?><a class="block px-5 py-3 border-t border-ink-100" href="<?= e(url('tender', ['id' => (int)$r['id']])) ?>" data-last-l="<?= e(mb_substr((string)$r['name'], 0, 80)) ?>"><span class="block text-sm text-ink-900 line-clamp-2" dir="auto"><?= e((string)$r['name']) ?></span><small class="block text-xs text-ink-500 mt-1"><bdi><?= e(mb_substr((string)$r['agency'], 0, 50)) ?></bdi> · <?= e(t('آخر موعد: %s', fmt_date($r['deadline'], 'd/m'))) ?></small></a><?php endforeach; ?></div>
+    <?php return (string)ob_get_clean();
+}
