@@ -101,7 +101,7 @@ function ai_key_info(string $key): array
 function ai_ranked_models(): array
 {
     if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-text', 'name' => 'Demo model (محاكاة)', 'cost' => 0.0, 'free' => true, 'ctx' => 128000, 'in' => 0, 'out' => 0, 'vision' => true]]; // الديمو: مفيش طلب لـ OpenRouter
-    $file = UPLOADS_DIR . '/cache/openrouter_models3.json';
+    $file = UPLOADS_DIR . '/cache/openrouter_models4.json';
     if (is_file($file) && filemtime($file) > time() - 21600) {
         $c = json_decode((string)file_get_contents($file), true);
         if (is_array($c) && $c) return $c;
@@ -119,6 +119,8 @@ function ai_ranked_models(): array
         // لازم يكون موديل محادثة نصوص بس (مش صور ولا صوت) وبسياق كفاية للبيانات
         if ($id === '' || $ctx < 16000 || array_values($outMods) !== ['text'] || !in_array('text', $mods, true) || $in < 0 || $out < 0) continue;
         if (preg_match('#(summarize|embed|guard|moderation|rerank|legal)#i', $id) || substr($id, -6) === ':batch') continue;
+        // نسخ :tee تحتاج مفتاحًا خاصًّا وهي مكررة من نماذج موجودة، ونماذج الأدوات والاستخراج لا تكتب نصًّا
+        if (preg_match('#:tee$|/(toolcall|extract)\b#i', $id)) continue;
         if (strpos($id, 'openrouter/auto') === 0) continue;
         $cost = $in * 3000 + $out * 800; // تكلفة تقريبية لسؤال عادي (3000 كلمة داخلة، 800 خارجة)
         $rank[] = ['id' => $id, 'name' => (string)($m['name'] ?? $id), 'cost' => $cost, 'free' => $cost == 0.0, 'ctx' => $ctx, 'in' => round($in * 1e6, 4), 'out' => round($out * 1e6, 4), 'vision' => in_array('image', $mods, true)];
@@ -576,6 +578,12 @@ function ai_test_key(string $p, string $key): array
     return $models;
 }
 
+function ai_claude_thinks(string $model): bool
+{
+    // هذه النماذج تفكّر تلقائيًّا، والتفكير يُخصم من max_tokens، فنضيف مساحة له حتى لا يعود الرد فارغًا أو مقطوعًا
+    return (bool)preg_match('/^claude-(opus|sonnet|haiku|fable|mythos)-[5-9]/', $model);
+}
+
 /** سؤال لمزود مباشر (Anthropic / OpenAI / Gemini) */
 function ai_chat_direct(array $c, array $messages, int $maxTokens): array
 {
@@ -598,6 +606,7 @@ function ai_chat_direct(array $c, array $messages, int $maxTokens): array
         }
         unset($mm);
         $body = ['model' => $model, 'max_tokens' => $maxTokens, 'messages' => $msgs];
+        if (ai_claude_thinks($model)) { $body['max_tokens'] += 8000; $body['output_config'] = ['effort' => 'low']; }
         if ($system !== '') $body['system'] = $system;
         $r = ai_req($p, 'POST', '/messages', $key, $body);
         $text = '';
@@ -795,7 +804,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
             }, $mm['content']);
         }
         unset($mm);
-        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'messages' => $msgs, 'stream' => true];
+        $body = ['model' => $model, 'max_tokens' => $maxTokens + (ai_claude_thinks($model) ? 8000 : 0), 'messages' => $msgs, 'stream' => true];
         if ($system !== '') $body['system'] = $system;
         ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, $onDelta) {
             $e = json_decode($d, true); if (!$e) return;
