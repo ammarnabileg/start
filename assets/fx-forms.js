@@ -44,7 +44,7 @@
   window.fxOk = function (msg, fn, o) { (window.fxAsk ? window.fxAsk(msg, o || { danger: dz(msg) }) : Promise.resolve(confirm(msg))).then(function (ok) { if (ok) fn(); }); };
   window.fxAsk = function (msg, o) { o = o || {}; var es = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     return new Promise(function (res) { var d = document.createElement('dialog'), out = o.input != null ? null : false;
-      d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl';
+      d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.dataset.ownGuard = '1';
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7" style="white-space:pre-line">' + es(msg) + '</p>'
         + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="80" value="' + es(o.input) + '">' : '') + '</div></div>'
@@ -55,6 +55,33 @@
       d.addEventListener('close', function () { d.remove(); res(out); });
       d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector('[data-ok]'); setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
+  // النوافذ: اسم مقروء عند الفتح، وسؤال قبل إغلاق نافذة فيها نص لم يُحفظ (إلا ما له سؤاله الخاص)
+  (function () {
+    var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#pr-dlg,#modal,[data-own-guard]', pass = null;
+    var txt = function (el) { return el.matches && el.matches('textarea,input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],input[type=password]') && !el.readOnly && !el.closest('.mk-search,[data-nodirty]') && !/^(ابحث|بحث|Search|Find)/i.test(el.placeholder || el.getAttribute('aria-label') || '') && el.name !== 'q'; };
+    var box = function (el) { var d = el && el.closest && el.closest('dialog'); return d && !d.matches(OWN) ? d : null; };
+    var clean = function (d) { d.__v0 = new Map(); };
+    var dirty = function (d) { var y = false; if (d.__v0) d.__v0.forEach(function (v, el) { if (d.contains(el) && el.value !== v && el.value.trim() !== '') y = true; }); return y; };
+    var note = function (e) { var d = box(e.target); if (d && txt(e.target)) { if (!d.__v0) clean(d); if (!d.__v0.has(e.target)) d.__v0.set(e.target, e.target.value); } };
+    document.addEventListener('focusin', note, true); document.addEventListener('beforeinput', note, true);
+    document.addEventListener('submit', function (e) { var d = box(e.target); if (d) setTimeout(function () { if (e.target.matches(':valid')) clean(d); }, 0); }, true);
+    var ask = function (d, go) { window.fxAsk(AR ? 'النص الذي كتبته لم يُحفظ. هل تغلق النافذة؟' : "Your text hasn't been saved. Close this window?", { ok: AR ? 'إغلاق بلا حفظ' : 'Close without saving', cancel: AR ? 'متابعة الكتابة' : 'Keep writing', danger: true }).then(function (y) { if (y) { clean(d); go(); } }); };
+    document.addEventListener('cancel', function (e) { var d = e.target; if (d.tagName !== 'DIALOG' || d.matches(OWN) || !dirty(d)) return;
+      d.addEventListener('cancel', function (x) { if (x.defaultPrevented) return; x.preventDefault(); ask(d, function () { d.close(); }); }, { once: true }); }, true);
+    var isX = function (b) { var n = (b.getAttribute('aria-label') || b.title || b.textContent || '').trim(); return b.type !== 'submit' && (/^[✕×]$/.test((b.textContent || '').trim()) || /^(إغلاق|إلغاء|Close|Cancel)/i.test(n)); };
+    document.addEventListener('click', function (e) { if (pass) return; var d = box(e.target); if (!d || !d.open) return; var b = e.target.closest('button,a[role=button]'), r;
+      if (b) { if (b.matches('.btn-primary:not([type=submit])')) { setTimeout(function () { if (!d.querySelector(':invalid')) clean(d); }, 0); return; } if (!isX(b)) return; }
+      else { if (e.target !== d) return; r = d.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return; }
+      if (!dirty(d)) return; e.preventDefault(); e.stopImmediatePropagation(); var t = b || d, x = e.clientX, y = e.clientY;
+      ask(d, function () { pass = 1; try { if (b) b.click(); else t.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y })); } finally { pass = null; } }); }, true);
+    // شكل واحد لزر الإغلاق وعنوان النافذة في كل الصفحات
+    var look = function (d) { d.querySelectorAll('button').forEach(function (b) { if (b.closest('dialog') !== d || !/^(إغلاق|Close)$/i.test((b.getAttribute('aria-label') || '').trim())) return; var t = (b.textContent || '').trim(), sv = b.querySelector('svg'); if (/^[✕×]$/.test(t) && window.uic) b.innerHTML = uic('x', 'w-5 h-5'); else if (t || !sv) return; b.classList.add('dlg-x'); });
+      (d.getAttribute('aria-labelledby') || '').split(/\s+/).forEach(function (i) { var h = i && document.getElementById(i); if (h && d.contains(h)) h.classList.add('dlg-title'); }); };
+    // إن فقد المتصفح مكان التركيز بعد الإغلاق نعيده إلى الزر الذي فتح النافذة
+    var last = null; document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button,a,[tabindex],summary'); if (b && !b.closest('dialog,[popover]')) last = b; }, true);
+    var name = function (d) { look(d); var by = (d.getAttribute('aria-labelledby') || '').split(/\s+/).some(function (i) { var x = i && document.getElementById(i); return x && x.textContent.trim(); }); if (by || (d.getAttribute('aria-label') && !d.dataset.autoName)) return; var h = d.querySelector('h1,h2,h3,h4,[id$="-t"],[id$="Title"],p,b'), t = h && h.textContent.trim(); if (t) { d.setAttribute('aria-label', t.slice(0, 120)); d.dataset.autoName = '1'; } };
+    new MutationObserver(function (L) { L.forEach(function (m) { var d = m.target; if (d.tagName !== 'DIALOG') return; if (!d.open) { setTimeout(function () { if (last && last.isConnected && document.activeElement === document.body && !document.querySelector('dialog[open]')) last.focus({ preventScroll: true }); }, 60); return; } if (d.__v0) clean(d); name(d); setTimeout(function () { if (d.open) name(d); }, 700); }); }).observe(document.documentElement, { attributes: true, attributeFilter: ['open'], subtree: true });
+  })();
   // <form data-confirm="..."> أو <button data-confirm="..."> : تأكيد بنافذة المنصة قبل الإرسال
   document.addEventListener('submit', function (e) {
     var f = e.target, b = e.submitter, m = (b && b.getAttribute('data-confirm')) || f.getAttribute('data-confirm') || (f.hasAttribute('data-confirm-q') && f.dataset.q);

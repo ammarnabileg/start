@@ -48,9 +48,6 @@
       if (!t.trim()) { drop(); return toast(T.none, 'error'); }
       return post({ action: 'card_parse', text: t }).then(function (j) { if (!j.ok) throw 0; form(j); }); }).catch(function () { drop(); toast(T.err, 'error'); }); }
   function open() { var m = document.getElementById('pr-add-menu'); if (m && m.hidePopover) try { m.hidePopover(); } catch (e) {} try { if (!d.open) d.showModal(); } catch (e) { d.setAttribute('open', ''); } try { live(); } catch (e) { drop(); } }
-  var mn = document.getElementById('pr-add-menu'), mb = document.querySelector('[popovertarget="pr-add-menu"]');
-  if (mn && mb) mn.addEventListener('toggle', function (e) { if (e.newState !== 'open') return; var r = mb.getBoundingClientRect(), w = mn.offsetWidth;
-    mn.style.top = (r.bottom + 6) + 'px'; mn.style.left = Math.max(8, Math.min(innerWidth - w - 8, (document.dir === 'rtl' ? r.right - w : r.left))) + 'px'; });
   var cb = document.getElementById('pr-card-btn'); if (cb) cb.addEventListener('click', open);
   // اختيار الـ Pipelines (بعض/كل)
   var pm = document.getElementById('pr-plm'), pb = document.querySelector('[popovertarget="pr-plm"]');

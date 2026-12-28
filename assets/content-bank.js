@@ -71,7 +71,7 @@
     var d = document.createElement('dialog');
     d.className = 'cb-dlg w-[min(640px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl';
     document.body.appendChild(d);
-    d.setAttribute('aria-label', (it.topic || {}).title || T.viewBtn); var dirty = false; d.addEventListener('input', function () { if (edit) dirty = true; });
+    d.setAttribute('aria-label', (it.topic || {}).title || T.viewBtn); d.dataset.ownGuard = '1'; var dirty = false; d.addEventListener('input', function () { if (edit) dirty = true; });
     var shut = function () { try { d.close(); } catch (e) {} d.remove(); };
     var close = function () { if (edit && dirty) return ask(T.discard).then(function (y) { if (y) shut(); }); shut(); };
     function editBody() {
