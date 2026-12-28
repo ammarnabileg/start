@@ -271,6 +271,13 @@ function csrf_field(): string
     return '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';
 }
 
+/** trim لحروف غير لاتينية: trim العادية تعمل بالبايت فتكسر حروفًا عربية تشترك مع « أو · أو ؟ في بايت */
+function utrim(?string $s, string $chars): string
+{
+    $s = (string)$s; $c = '[' . preg_quote($chars, '/') . ']+';
+    return preg_replace('/^' . $c . '|' . $c . '$/u', '', $s) ?? trim($s);
+}
+
 function check_csrf(): void
 {
     $sent = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');

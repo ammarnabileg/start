@@ -928,7 +928,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
               <?php if ($hasBrand): preg_match_all('/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/i', (string)($vsK['colors'] ?? ''), $hx); if ($lgPalK) $hx[0] = $lgPalK; ?>
               <div class="flex flex-wrap items-center gap-2 rounded-xl bg-ink-50 px-3 py-2 text-xs text-ink-700"><b><?= e(t('تُطبَّق هوية الشركة:')) ?></b>
                 <?php foreach (array_slice(array_values(array_unique(array_map('strtoupper', $hx[0]))), 0, 6) as $c): ?><span class="w-5 h-5 rounded-full border-2 border-ink-300 shadow-sm" style="background:<?= e($c) ?>" title="<?= e($c) ?>"></span><?php endforeach; ?>
-                <span class="truncate max-w-[40ch]"><?= e($lgPalK ? t('ألوان الشعار') . (trim((string)($vsK['style'] ?? '')) !== '' ? ' · ' . mb_substr((string)$vsK['style'], 0, 60) : '') : mb_substr(trim((string)($vsK['colors'] ?? '') . ' · ' . ($vsK['style'] ?? ''), ' ·'), 0, 90)) ?></span>
+                <span class="truncate max-w-[40ch]"><?= e($lgPalK ? t('ألوان الشعار') . (trim((string)($vsK['style'] ?? '')) !== '' ? ' · ' . mb_substr((string)$vsK['style'], 0, 60) : '') : mb_substr(utrim((string)($vsK['colors'] ?? '') . ' · ' . ($vsK['style'] ?? ''), ' ·'), 0, 90)) ?></span>
                 <a href="<?= e(url('knowledge')) ?>#visual_style" target="_blank" class="link ms-auto"><?= e(t('تعديل')) ?></a></div>
               <?php else: ?>
               <p class="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800"><?= e(t('لا توجد هوية بصرية في قاعدة المعرفة، فالتصميم لن يلتزم بألوانك.')) ?> <a href="<?= e(url('knowledge')) ?>#visual_style" target="_blank" class="link"><?= e(t('أضف الألوان والأسلوب')) ?></a></p>

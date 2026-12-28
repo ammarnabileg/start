@@ -364,12 +364,12 @@ if ($task === 'preset') {
         $userMsg = $pr['needs'] === 'image' ? ['role' => 'user', 'content' => [['type' => 'text', 'text' => $text !== '' ? "Draft text:\n" . $text : 'Image:'], ['type' => 'image_url', 'image_url' => ['url' => $img]]]] : ['role' => 'user', 'content' => $user];
         if ($streaming) {
             $run([['role' => 'system', 'content' => str_replace('{lang}', lang() === 'ar' ? 'Arabic' : 'English', $sys)], $userMsg], (int)(ai_tasks()[$pr['group']]['max'] ?? 700), $pr['group'], function ($r) use ($pr) {
-                return ['text' => $pr['mode'] === 'show' ? trim($r['text']) : trim($r['text'], " \n\"'«»"), 'mode' => $pr['mode'], 'model' => $r['model'], 'cost' => $r['cost'] ?? null];
+                return ['text' => $pr['mode'] === 'show' ? trim($r['text']) : utrim($r['text'], " \n\"'«»"), 'mode' => $pr['mode'], 'model' => $r['model'], 'cost' => $r['cost'] ?? null];
             });
         }
         $free();
         $r = ai_chat([['role' => 'system', 'content' => str_replace('{lang}', lang() === 'ar' ? 'Arabic' : 'English', $sys)], $userMsg], (int)(ai_tasks()[$pr['group']]['max'] ?? 700), $pr['group']);
-        $out(['text' => $pr['mode'] === 'show' ? trim($r['text']) : trim($r['text'], " \n\"'«»"), 'mode' => $pr['mode'], 'model' => $r['model'], 'cost' => $r['cost'] ?? null]);
+        $out(['text' => $pr['mode'] === 'show' ? trim($r['text']) : utrim($r['text'], " \n\"'«»"), 'mode' => $pr['mode'], 'model' => $r['model'], 'cost' => $r['cost'] ?? null]);
     } catch (Throwable $e) {
         $out(['error' => $emsg($e)], 502);
     }
@@ -403,7 +403,7 @@ $free();
 try {
     $r = ai_chat($msgs, ai_tasks()[$task]['max'], $task);
     log_activity('ai.' . $task, $r['model'] . ' · ' . (int)($r['usage']['total_tokens'] ?? 0) . ' tokens');
-    $out(['text' => trim($r['text'], " \n\"'«»"), 'model' => $r['model']]);
+    $out(['text' => utrim($r['text'], " \n\"'«»"), 'model' => $r['model']]);
 } catch (Throwable $e) {
     $out(['error' => $emsg($e)], 502);
 }
