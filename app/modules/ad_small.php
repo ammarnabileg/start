@@ -21,7 +21,7 @@ function ads_why(array $list, array $prev, bool $cmpOk, callable $href, array $r
         }
         if ($cmpOk) { $r = array_filter($r, function ($x) { return abs($x[2] - $x[3]) > 0.004; }); usort($r, function ($x, $y) { return abs($y[2] - $y[3]) <=> abs($x[2] - $x[3]); }); }
         else { $r = array_filter($r, function ($x) { return $x[2] > 0; }); usort($r, function ($x, $y) { return $y[2] <=> $x[2]; }); }
-        $o[$k] = ['now' => $f($now), 'was' => $cmpOk ? $f($was) : '', 'rows' => array_map(function ($x) use ($f, $cmpOk) { $d = $x[2] - $x[3]; return ['n' => $x[0], 'h' => $x[1], 'v' => $cmpOk ? ($d > 0 ? '+' : '-') . $f(abs($d)) : $f($x[2]), 's' => $cmpOk ? $f($x[3]) . (lang() === 'en' ? ' → ' : ' ← ') . $f($x[2]) : '']; }, array_slice($r, 0, 3))];
+        $o[$k] = ['now' => $f($now), 'was' => $cmpOk ? $f($was) : '', 'rows' => array_map(function ($x) use ($f, $cmpOk) { $d = $x[2] - $x[3]; return ['n' => $x[0], 'h' => $x[1], 'v' => $cmpOk ? ($d > 0 ? '+' : '-') . $f(abs($d)) : $f($x[2]), 's' => $cmpOk ? "\u{2066}" . $f($x[3]) . "\u{2069}" . (lang() === 'en' ? ' → ' : ' ← ') . "\u{2066}" . $f($x[2]) . "\u{2069}" : '']; }, array_slice($r, 0, 3))];
     }
     $sp = $rs = []; $rows = [];
     foreach ($list as $c) {
