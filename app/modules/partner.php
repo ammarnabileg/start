@@ -79,13 +79,24 @@ function partner_drop_keys(Zernio $main, string $label): void
 function partner_issue_key(Zernio $main, string $label, string $pid): string
 {
     partner_drop_keys($main, $label);
-    $r = $main->request('POST', '/v1/api-keys', [], ['name' => $label, 'scope' => 'profiles', 'profileIds' => [$pid], 'permission' => 'read-write', 'disabledResourceGroups' => PARTNER_KEY_WITHOUT]);
+    $r = $main->request('POST', '/v1/api-keys', [], ['name' => $label, 'scope' => 'profiles', 'profileIds' => [$pid], 'permission' => 'read-write', 'canCreateProfiles' => false, 'disabledResourceGroups' => PARTNER_KEY_WITHOUT]);
     $k = (array)($r['apiKey'] ?? []); $ids = array_map(function ($x) { return (string)(is_array($x) ? ($x['_id'] ?? $x['id'] ?? '') : $x); }, (array)($k['profileIds'] ?? []));
-    if (($k['scope'] ?? '') !== 'profiles' || $ids !== [$pid] || !is_string($k['key'] ?? null) || strlen($k['key']) < 16) {
+    if (($k['scope'] ?? '') !== 'profiles' || $ids !== [$pid] || !empty($k['canCreateProfiles']) || !is_string($k['key'] ?? null) || strlen($k['key']) < 16) {
         if (!empty($k['id'])) $main->request('DELETE', '/v1/api-keys/' . rawurlencode((string)$k['id']));
         error_log('partner: company key is not limited to its profile'); throw new PartnerError('provider_error', 502);
     }
     return encrypt_secret($k['key']);
+}
+
+/** شركة فُتحت قبل مفاتيح الشركات: يصدر مفتاحها ويُحفظ، فلا يُعدّ إيقافها منتهيًا وحساباتها ومنشوراتها باقية. null: لا شيء عند الخدمة (لم تكتمل أو أُغلقت) */
+function partner_zernio_heal(array $partner, array $c): ?Zernio
+{
+    if ((string)$c['profile_id'] === '' || $c['closed_at'] !== null) return null;
+    if (partner_company_secret($c) === '') {
+        $c['zernio_key'] = partner_issue_key(partner_zernio_main($partner), partner_label($partner, $c['ref']), $c['profile_id']);
+        db()->prepare('UPDATE partner_companies SET zernio_key = ? WHERE id = ?')->execute([$c['zernio_key'], (int)$c['id']]);
+    }
+    return partner_zernio($c);
 }
 
 function partner_profile(array $company): string
@@ -187,7 +198,7 @@ function partner_op_company_create(array $partner, array $a): array
         $c = partner_company_by_ref((int)$partner['id'], $ref);
     }
     $first = $c['profile_id'] === ''; // شركة أُوقفت لا يعيدها هذا النداء: company.set وحده يشغّلها
-    $label = partner_label($partner, $ref);
+    $label = partner_label($partner, $c['ref']); // كما حُفظ: العمود لا يفرّق بين حالة الحروف
     if ($first) { // الاسم فريد لكل شركة: لو أُنشئ الملف وانقطع الرد نجده بدل إنشاء ثانٍ
         $find = function () use ($z, $label) {
             $old = Zernio::$noCache; Zernio::$noCache = true;
@@ -204,7 +215,7 @@ function partner_op_company_create(array $partner, array $a): array
         try { partner_accounts_all(partner_zernio($c), $c); } catch (ZernioException $e) { if ((int)$e->status !== 401) throw $e; $has = false; }
     }
     if (!$has) $c['zernio_key'] = partner_issue_key($z, $label, $c['profile_id']);
-    $pdo->prepare('UPDATE partner_companies SET profile_id = ?, zernio_key = ?, key_hash = ?, active = ? WHERE id = ?')->execute([$c['profile_id'], $c['zernio_key'], hash('sha256', $key), $first ? 1 : (int)$c['active'], (int)$c['id']]);
+    $pdo->prepare('UPDATE partner_companies SET profile_id = ?, zernio_key = ?, closed_at = NULL, key_hash = ?, active = ? WHERE id = ?')->execute([$c['profile_id'], $c['zernio_key'], hash('sha256', $key), $first ? 1 : (int)$c['active'], (int)$c['id']]);
     return partner_company_out(partner_company_by_ref((int)$partner['id'], $ref)) + ['company_key' => $key];
 }
 
@@ -214,7 +225,7 @@ function partner_op_company_set(array $partner, array $a): array
     $l = partner_limits($a, $c); $on = $a['active'] ?? (bool)$c['active']; if (!is_bool($on)) throw new PartnerError('bad_active');
     db()->prepare('UPDATE partner_companies SET active = ?, max_accounts = ?, max_posts = ?, max_ai = ? WHERE id = ?')->execute([$on ? 1 : 0, $l['max_accounts'], $l['max_posts'], $l['max_ai'], (int)$c['id']]);
     // الإيقاف يلغي ما جُدول: يُوقَف أولًا فلا يُجدول جديد، ثم نلغي. لو تعطلت الخدمة يعود خطأ، والنداء نفسه مرة أخرى يكمل
-    $n = !$on && $c['profile_id'] !== '' && $c['zernio_key'] !== '' ? partner_cancel_scheduled(partner_zernio($c), $c) : 0; // بلا مفتاح: أُغلقت أو لم تكتمل، فلا شيء مجدول
+    $z = $on ? null : partner_zernio_heal($partner, $c); $n = $z ? partner_cancel_scheduled($z, $c) : 0;
     return partner_company_out(partner_company_by_ref((int)$partner['id'], $c['ref'])) + ['cancelled_posts' => $n];
 }
 
@@ -238,8 +249,8 @@ function partner_cancel_scheduled(Zernio $z, array $c): int
 function partner_op_company_close(array $partner, array $a): array
 {
     $out = partner_op_company_set($partner, ['ref' => $a['ref'] ?? null, 'active' => false]); $c = partner_company_by_ref((int)$partner['id'], $out['ref']); $n = 0;
-    if ($c['profile_id'] !== '' && $c['zernio_key'] !== '') { $z = partner_zernio($c); foreach (array_keys(partner_accounts_all($z, $c)) as $id) { $z->disconnect((string)$id); $n++; } }
-    partner_drop_keys(partner_zernio_main($partner), partner_label($partner, $c['ref'])); db()->prepare("UPDATE partner_companies SET zernio_key = '' WHERE id = ?")->execute([(int)$c['id']]);
+    if ($z = partner_zernio_heal($partner, $c)) { foreach (array_keys(partner_accounts_all($z, $c)) as $id) { $z->disconnect((string)$id); $n++; } }
+    partner_drop_keys(partner_zernio_main($partner), partner_label($partner, $c['ref'])); db()->prepare("UPDATE partner_companies SET zernio_key = '', closed_at = NOW() WHERE id = ?")->execute([(int)$c['id']]);
     db()->prepare('DELETE FROM partner_accounts WHERE company_id = ?')->execute([(int)$c['id']]);
     return $out + ['disconnected' => $n];
 }
@@ -373,6 +384,16 @@ function partner_op_posts_create(array $partner, array $c, array $a): array
     return ['post' => $out];
 }
 
+function partner_tick_heal(array $c): ?Zernio
+{
+    // قفل عمليات الشريك نفسه: لا يصدر مفتاحان معًا فيحذف أحدهما الآخر
+    $lock = 'partner_p' . (int)$c['partner_id']; $q = db()->prepare('SELECT GET_LOCK(?, 5)'); $q->execute([$lock]); if ((int)$q->fetchColumn() !== 1) throw new PartnerError('busy', 429);
+    try {
+        $st = db()->prepare('SELECT * FROM partners WHERE id = ?'); $st->execute([(int)$c['partner_id']]); $p = $st->fetch();
+        return partner_zernio_heal($p, partner_company_by_ref((int)$c['partner_id'], $c['ref']));
+    } finally { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lock]); $q->fetchColumn(); }
+}
+
 /** مع الكرون: يفصل الحسابات التي لم تُؤكَّد، ويكمل إلغاء المجدول لشركة أُوقفت، من الشريك أو من إدارة المنصة */
 function partner_tick(): string
 {
@@ -380,12 +401,12 @@ function partner_tick(): string
             OR EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'accounts.connect' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS look,
             c.active = 0 AND EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'posts.create' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS stopped,
             c.active = 1 AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND " . ws_access_where('w') . ") AS shut
-        FROM partner_companies c WHERE c.profile_id <> '' AND c.zernio_key <> '' HAVING look OR stopped OR shut ORDER BY c.id")->fetchAll();
+        FROM partner_companies c WHERE c.profile_id <> '' AND c.closed_at IS NULL HAVING look OR stopped OR shut ORDER BY c.id")->fetchAll();
     $n = 0; $bad = 0; $on = db()->prepare('SELECT active FROM partner_companies WHERE id = ?');
     foreach ($rows as $c) {
         @set_time_limit(120); // آخر خطوات الكرون الطويل: وقتها لا يعتمد على ما استهلكه قبلها
         try {
-            $z = partner_zernio($c);
+            $z = partner_company_secret($c) !== '' ? partner_zernio($c) : partner_tick_heal($c); if (!$z) continue;
             if ($c['look']) partner_accounts($z, $c);
             if ($c['shut']) { // أوقفتها إدارة المنصة أو حذفتها: الـ API مقفول من لحظتها. يُلغى المجدول ثم تُوقف هنا، فلا يعيدها إلا company.set
                 $n += partner_cancel_scheduled($z, $c); db()->prepare('UPDATE partner_companies SET active = 0 WHERE id = ?')->execute([(int)$c['id']]);

@@ -19,7 +19,7 @@ elseif (strpos($u, '/v1/') === 0 && strpos($u, '/messages') === false) $s['main'
 if ($deny) { $code = 403; $r = ['error' => 'outside this key']; }
 elseif ($u === '/v1/api-keys' && $m === 'GET') $r = ['apiKeys' => array_map(function ($k) { unset($k['key']); return $k; }, array_values($s['keys'] ?? []))];
 elseif ($u === '/v1/api-keys') {
-    $wide = strpos($b['name'], 'wide') !== false; $k = ['id' => $id('key'), 'name' => $b['name'], 'scope' => $wide ? 'full' : $b['scope'], 'profileIds' => $wide ? [] : array_map(function ($x) { return ['_id' => $x, 'name' => 'x']; }, $b['profileIds']), 'disabledResourceGroups' => $b['disabledResourceGroups'], 'key' => 'zrk_' . bin2hex(random_bytes(24))];
+    $wide = strpos($b['name'], 'wide') !== false; $k = ['id' => $id('key'), 'name' => $b['name'], 'scope' => $wide ? 'full' : $b['scope'], 'canCreateProfiles' => strpos($b['name'], 'maker') !== false || !empty($b['canCreateProfiles']), 'profileIds' => $wide ? [] : array_map(function ($x) { return ['_id' => $x, 'name' => 'x']; }, $b['profileIds']), 'disabledResourceGroups' => $b['disabledResourceGroups'], 'key' => 'zrk_' . bin2hex(random_bytes(24))];
     $s['keys'][$k['id']] = $k; $r = ['apiKey' => $k]; if (strpos($b['name'], 'lostkey') !== false && empty($s['lost'])) { $s['lost'] = 1; $code = 502; $r = []; }
 }
 elseif (preg_match('#^/v1/api-keys/(\w+)$#', $u, $q)) { unset($s['keys'][$q[1]]); }
