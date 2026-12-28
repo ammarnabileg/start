@@ -583,6 +583,37 @@ function ads_targeting_search(Zernio $z, string $accountId, string $q, string $d
     return $r;
 }
 
+/** أسماء LinkedIn الرسمية لأشهر الكلمات: المنصة لا تعرف العربية، ولا الأسماء الشائعة مثل automotive */
+function ads_term_map(string $dim): array
+{
+    if ($dim === 'industry' || $dim === 'workIndustry') return ['سيارات|automotive|cars|vehicles' => 'motor vehicle', 'نفط|بترول|غاز|petroleum' => 'oil', 'بنوك|مصارف|banks' => 'banking', 'عقارات|property' => 'real estate', 'مقاولات|بناء|تشييد|انشاءات|contracting' => 'construction', 'تعليم|مدارس|schools' => 'education', 'جامعات|universities' => 'higher education',
+        'صحه|مستشفيات|رعايه صحيه|healthcare' => 'hospitals', 'عيادات|اطباء|clinics|doctors' => 'medical', 'اغذيه|طعام|مشروبات' => 'food', 'مطاعم' => 'restaurants', 'تجزئه|متاجر|محلات|shops' => 'retail', 'جمله|موزعون' => 'wholesale', 'اتصالات|telecom' => 'telecommunications', 'برمجيات|برامج|saas' => 'software', 'تقنيه معلومات|تكنولوجيا المعلومات|تقنيه|tech|it' => 'IT services', 'امن سيبراني|امن معلومات|cybersecurity|cyber security' => 'network security',
+        'امن|حراسه' => 'security', 'طاقه|كهرباء|energy' => 'electric power', 'مياه' => 'water', 'مرافق' => 'utilities', 'نقل|لوجستيات|شحن|logistics' => 'transportation', 'سياحه|سفر|tourism' => 'travel', 'فنادق|ضيافه|hotels' => 'hospitality', 'حكومه|جهات حكوميه' => 'government', 'تامين' => 'insurance', 'محاماه|قانون|lawyers' => 'legal', 'تسويق|marketing' => 'advertising', 'اعلانات|دعايه' => 'advertising', 'استشارات' => 'consulting',
+        'طيران|airlines' => 'aviation', 'زراعه|agriculture' => 'farming', 'كيماويات|كيميائيات' => 'chemical', 'ادويه|صيدله|pharma' => 'pharmaceutical', 'ملابس|ازياء|fashion' => 'apparel', 'تصنيع|مصانع|صناعه|factories' => 'manufacturing', 'تعدين|مناجم' => 'mining', 'خدمات ماليه|استثمار' => 'financial services', 'اثاث' => 'furniture', 'الات|معدات' => 'machinery', 'توظيف' => 'staffing', 'محاسبه' => 'accounting', 'رياضه' => 'sports', 'اعلام' => 'media', 'بلاستيك' => 'plastics', 'معادن|حديد' => 'metal'];
+    if ($dim === 'jobFunction') return ['مبيعات' => 'sales', 'تسويق' => 'marketing', 'هندسه' => 'engineering', 'تقنيه معلومات|تكنولوجيا المعلومات|تقنيه|it' => 'information technology', 'موارد بشريه|hr' => 'human resources', 'ماليه' => 'finance', 'محاسبه' => 'accounting', 'مشتريات|procurement' => 'purchasing', 'عمليات|تشغيل' => 'operations', 'قانون|شؤون قانونيه' => 'legal', 'جوده' => 'quality', 'ادارة مشاريع|مشاريع|project management' => 'program', 'خدمة عملاء|دعم' => 'support', 'تطوير الاعمال' => 'business development', 'تعليم' => 'education', 'صحه' => 'healthcare', 'اعلام' => 'media', 'بحوث|ابحاث' => 'research', 'منتجات' => 'product', 'اداره' => 'administrative', 'رياده اعمال' => 'entrepreneurship', 'استشارات' => 'consulting', 'عقارات' => 'real estate'];
+    if ($dim === 'seniority') return ['مدير|مدراء|مديرون' => 'manager', 'مدير اداره|مدير عام|head' => 'director', 'رئيس تنفيذي|تنفيذي|ceo|c-level|chief' => 'cxo', 'نائب رئيس|vice president' => 'vp', 'مالك|صاحب|اصحاب|founder' => 'owner', 'شريك' => 'partner', 'خبير|كبير' => 'senior', 'مبتدئ|موظف' => 'entry', 'متدرب' => 'training'];
+    if ($dim === 'skill') return ['مبيعات' => 'sales', 'تسويق' => 'marketing', 'امن سيبراني|امن معلومات' => 'cybersecurity', 'قياده' => 'leadership', 'اداره مشاريع|ادارة مشاريع' => 'project management', 'محاسبه' => 'accounting', 'مشتريات' => 'procurement', 'هندسه' => 'engineering', 'برمجه' => 'programming', 'تصميم' => 'design', 'موارد بشريه' => 'human resources', 'تفاوض' => 'negotiation', 'تحليل بيانات' => 'data analysis'];
+    return [];
+}
+function ads_term_norm(string $t): string
+{
+    $t = str_replace(['أ', 'إ', 'آ', 'ى', 'ة', 'ـ'], ['ا', 'ا', 'ا', 'ي', 'ه', ''], mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $t))));
+    return trim((string)preg_replace('/(^|\s)ال(?=\p{Arabic}{3,})/u', '$1', $t));
+}
+/** كلمات بديلة بالاسم الرسمي: القاموس فورًا، ثم الذكاء الاصطناعي لما لا يعرفه (تُحفظ فلا تُدفع مرتين) */
+function ads_targeting_terms(string $q, string $dim, bool $ai = true): array
+{
+    $n = ads_term_norm($q); if (mb_strlen($n) < 2) return []; $hit = [];
+    foreach (ads_term_map($dim) as $ks => $v) foreach (explode('|', $ks) as $k) { $k = ads_term_norm($k); if ($k === $n) $hit[$v] = 3; elseif (mb_strlen($n) >= 3 && mb_strpos($k, $n) === 0) $hit[$v] = max($hit[$v] ?? 0, 2); elseif (mb_strlen($k) >= 4 && mb_strpos(' ' . $n, ' ' . $k) !== false) $hit[$v] = max($hit[$v] ?? 0, 1); }
+    if ($hit) { arsort($hit); return array_slice(array_keys($hit), 0, 2); }
+    if (!$ai || mb_strlen($n) < 4 || !can('ai.use') || !ai_connection()) return [];
+    $key = 'adterm_' . md5($dim . '|' . $n); $c = json_decode((string)setting($key, ''), true); if (is_array($c)) return $c;
+    if (throttle_count('adterm', (string)ws('id'), 60) >= 60) return []; throttle_hit('adterm', (string)ws('id'));
+    try { $r = ext_ai_json('A user searches an ad platform targeting list (dimension: ' . $dim . ') that only matches words inside official English names, e.g. LinkedIn "Motor Vehicle Manufacturing", "Hospitals and Health Care", "IT Services and IT Consulting". Give up to 3 short English search words or phrases (1-2 words each) that appear inside the official names for what the user means. Shape: {"terms":["..."]}. Empty array if it is not a real term.', mb_substr($q, 0, 80), 120); }
+    catch (Throwable $e) { return []; }
+    $t = array_values(array_filter(ext_list($r['terms'] ?? [], 2, 40), function ($x) { return !preg_match('/\p{Arabic}/u', $x); })); save_setting($key, json_encode($t, JSON_UNESCAPED_UNICODE)); return $t;
+}
+
 /* ---------- الجماهير ---------- */
 
 /* ---------- البيكسل (Tracking tags): Meta Pixel، TikTok Pixel، LinkedIn Insight Tag، Google tag... ----------

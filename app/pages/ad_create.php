@@ -64,16 +64,18 @@ if (isset($_GET['ajax'])) {
     }
     if (mb_strlen($q) >= ($wholeTable ? 1 : 2) && $conn !== '') {
         try {
-            foreach (ads_targeting_search($z, $conn, mb_substr($q, 0, 100), $dim, (string)($_GET['acc'] ?? '') ?: null, ($_GET['pf'] ?? 'meta') === 'meta') as $r) {
-                $out[] = ['id' => (string)$r['id'], 'name' => (string)$r['name'], 'type' => (string)($r['type'] ?? ''),
-                    'size' => $r['audienceSize'] ?? null, 'path' => implode(' › ', (array)($r['path'] ?? [])), 'cc' => (string)($r['countryCode'] ?? '')];
-            }
+            $sq = mb_substr($q, 0, 100); $ac = (string)($_GET['acc'] ?? '') ?: null; $pf = (string)($_GET['pf'] ?? 'meta'); $via = []; $seen = [];
+            $add = function (array $rows) use (&$out, &$seen) { foreach ($rows as $r) { $i = (string)($r['id'] ?? ''); if ($i === '' || isset($seen[$i])) continue; $seen[$i] = 1;
+                $out[] = ['id' => $i, 'name' => (string)$r['name'], 'type' => (string)($r['type'] ?? ''), 'size' => $r['audienceSize'] ?? null, 'path' => implode(' › ', (array)($r['path'] ?? [])), 'cc' => (string)($r['countryCode'] ?? '')]; } };
+            $add(ads_targeting_search($z, $conn, $sq, $dim, $ac, $pf === 'meta'));
+            // لا نتيجة: نبحث بالاسم الرسمي عند المنصة. للكتابة اليدوية فقط (sug)
+            if (!$out && $dim !== 'geo' && !empty($_GET['sug'])) foreach (ads_targeting_terms($sq, $dim) as $tm) { $n0 = count($out); $add(ads_targeting_search($z, $conn, $tm, $dim, $ac, $pf === 'meta')); if (count($out) > $n0) $via[] = $tm; }
         } catch (Throwable $ex) {
             echo json_encode(['error' => (int)($ex->status ?? 0) === 404 ? t('حساب الإعلانات غير متاح، فتعذّر البحث. حدّث الصفحة.') : ads_err($ex)], JSON_UNESCAPED_UNICODE);
             exit;
         }
     }
-    echo json_encode(['results' => $out], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['results' => $out, 'via' => implode('، ', $via ?? [])], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
