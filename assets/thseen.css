@@ -3450,3 +3450,12 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .ai-now{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgb(var(--brand-50));font-size:.8125rem;line-height:1.7;color:rgb(var(--ink-900));min-height:3.6em;overflow-wrap:anywhere}
 .ai-hint{font-size:.75rem;color:#5C6862;margin-top:8px}
 @media (prefers-reduced-motion:reduce){.ai-live li.on i{animation:none}}
+
+/* المنافسون المقترحون */
+.cx-sug .cx-bh{align-items:flex-start;gap:.75rem;flex-wrap:wrap}
+.cx-sg{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));margin-top:.75rem}
+.cx-sg.is-busy{opacity:.5}
+.cx-sgc{display:flex;flex-direction:column;gap:.6rem;border:1px dashed rgb(var(--ink-200));border-radius:14px;padding:1rem;min-width:0}
+.cx-sgc p{font-size:.8125rem;line-height:1.7;color:rgb(var(--ink-600));margin:0}
+.cx-sgw{align-self:flex-start;font-size:.75rem;padding:.15rem .6rem;border-radius:99px;background:rgb(var(--brand-50));color:rgb(var(--brand-800))}
+.cx-sga{display:flex;gap:.5rem;margin-top:auto;flex-wrap:wrap}

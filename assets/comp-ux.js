@@ -65,6 +65,22 @@
       fm.url.classList.remove('cxm-bad'); cxmGo(fm, 2); fm.links.focus(); } });
   root.addEventListener('submit', function (e) { var fm = e.target.closest && e.target.closest('.cxm'); if (fm && fm.url.value.trim()) cxmGo(fm, 3); }, true);
 
+  /* منافسون مقترحون */
+  var sgBusy = false, sgErr = '';
+  function sugHtml() { var g = D.sug; if (!g || !X.can) return ''; var full = D.comps.filter(function (c) { return !c.self; }).length >= 15;
+    return '<div class="cx-bh"><div><b>' + esc(T.sgT) + '</b><p class="cs-sub !mb-0">' + esc(T.sgH) + '</p></div>' + (g.ready && g.ai ? '<button type="button" class="btn-ghost !py-1.5 !text-xs border border-ink-200" data-sggo' + (sgBusy ? ' disabled' : '') + '>' + ic('refresh') + esc(g.at ? T.sgMore : T.sgGo) + '</button>' : '') + '</div>' +
+      (sgBusy ? '<p class="cs-pend" role="status"><span class="ai-spin"></span>' + esc(T.sgBusy) + '</p>' : sgErr ? '<p class="cs-err" role="alert">' + esc(sgErr) + '</p>' : '') +
+      (!g.ready ? '<p class="cs-note">' + esc(T.sgKb) + ' <a class="link" href="' + esc(X.kb) + '">' + esc(T.kbL) + '</a></p>' : g.list.length ? '<div class="cx-sg' + (sgBusy ? ' is-busy' : '') + '">' + g.list.map(function (x) {
+        return '<article class="cx-sgc" data-sg="' + esc(x.host) + '"><div class="flex items-center gap-3"><span class="cx-av" style="background:' + grad(x.name) + '">' + esc(x.name.charAt(0)) + '<img class="co-lg" src="index.php?p=competitors&ajax=logo&sug=' + encodeURIComponent(x.host) + '" alt="" loading="lazy" decoding="async" onload="this.parentNode.classList.add(\'has-lg\')" onerror="this.remove()"></span><div class="min-w-0 flex-1"><b class="cx-nm text-ink-900" dir="auto">' + esc(x.name) + '</b><a class="text-xs link block" dir="ltr" href="' + hu(x.url) + '" target="_blank" rel="noopener">' + esc(x.host) + '</a></div></div>' +
+          (x.why ? '<p dir="auto">' + esc(x.why) + '</p>' : '') + (x.wins ? '<span class="cx-sgw">' + esc(f(T.sgWins, x.wins)) + '</span>' : '') +
+          '<div class="cx-sga"><button type="button" class="btn-primary !py-1.5 !text-xs" data-sgadd' + (full || sgBusy ? ' disabled' : '') + '>' + ic('plus') + esc(T.sgAdd) + '</button><button type="button" class="btn-ghost !py-1.5 !text-xs" data-sgno' + (sgBusy ? ' disabled' : '') + '>' + esc(T.sgNo) + '</button></div></article>'; }).join('') + '</div>' : !sgBusy && !sgErr && g.at ? '<p class="text-sm text-ink-500">' + esc(T.sgNone) + '</p>' : ''); }
+  function sugPaint() { var s = root.querySelector('[data-sug]'); if (s) s.innerHTML = sugHtml(); }
+  function sugRun(auto) { if (sgBusy) return; sgBusy = true; sgErr = ''; sugPaint(); post({ action: 'sug_run', auto: auto ? 1 : '' }).then(function (j) { sgBusy = false; if (j && j.sug) D.sug = j.sug; if (!j || !j.ok) sgErr = (j && j.error) || T.err; sugPaint(); }); }
+  root.addEventListener('click', function (e) { var b, card, h; if (e.target.closest('[data-sggo]')) { sugRun(false); return; }
+    if ((b = e.target.closest('[data-sgadd],[data-sgno]'))) { card = b.closest('[data-sg]'); h = card.dataset.sg; var x = D.sug.list.filter(function (y) { return y.host === h; })[0]; if (!x) return; card.querySelectorAll('button').forEach(function (z) { z.disabled = true; });
+      if (b.hasAttribute('data-sgno')) { post({ action: 'sug_no', host: h }).then(function (j) { if (j && j.ok) D.sug = j.sug; else toast((j && j.error) || T.err, 'error'); sugPaint(); }); return; }
+      b.textContent = T.sgAdding; post({ action: 'add', name: x.name, url: x.url, links: '', note: '' }).then(function (j) { if (!after(j)) sugPaint(); }); } });
+
   function paint() { var cs = D.comps;
     if (!cs.length) { headActs(null); root.innerHTML = '<div class="ds-state"><span class="ds-state-ico">' + ic('eye', 'w-7 h-7') + '</span><h2 class="ds-state-title">' + esc(T.emptyT) + '</h2><p class="ds-state-text">' + esc(T.emptyD) + '</p><div class="ds-state-actions"><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
     var k = D.k;
@@ -82,6 +98,7 @@
         '<div class="cx-acts" data-stop><button type="button" class="btn-ghost !py-1 !text-xs" data-check>' + ic('refresh') + '<span>' + esc(T.check) + '</span></button>' + c.links.map(lk).join('') +
         '<span class="cx-end">' + (c.self ? '' : '<button type="button" class="cx-lk" data-edit title="' + esc(T.edit) + '" aria-label="' + esc(T.edit) + '">' + ic('pencil') + '</button>') +
         (c.self ? '' : '<button type="button" class="cx-del" data-del title="' + esc(T.del) + '" aria-label="' + esc(T.del + ': ' + c.name) + '">' + ic('trash') + '</button>') + '</span></div></article>'; }).join('') + '</section>';
+    if (X.can) h += '<section class="cx-box cx-sug" data-sug>' + sugHtml() + '</section>';
     // السجل + المقارنة
     var base = D.events.filter(function (e) { return flt.old || e.recent; }), nOld = D.events.length - D.events.filter(function (e) { return e.recent; }).length;
     var evs = base.filter(function (e) { return (!flt.kind || e.kind === flt.kind) && (!flt.cid || e.cid === +flt.cid); }), used = {}; base.forEach(function (e) { used[e.kind] = (used[e.kind] || 0) + 1; });
@@ -163,12 +180,12 @@
   function socBody(c, r) {
     var h = '<div class="cs-head"><div>' + (r.accounts.length ? '<b>' + kfmt(r.total) + '</b> ' + esc(T.sFolAll) : esc(T.sNoAcc)) + '</div>' +
       (r.on ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-srefresh' + (r.accounts.some(function (a) { return a.pending; }) ? ' disabled' : '') + '>' + ic('refresh') + '<span>' + esc(r.accounts.some(function (a) { return a.pending; }) ? T.sReading : T.sRefresh) + '</span></button>' : '') + '</div>';
-    if (!r.on) h += '<div class="cs-note">' + esc(T.sNoApify) + '</div>';
+    if (!r.on && r.accounts.length) h += '<div class="cs-note">' + esc(T.sOff) + '</div>';
     if (r.fast) h += '<div class="cs-fast">' + ic('trend_up', 'w-4 h-4') + esc(f(T.sFast, r.fast.platform, (r.fast.pct > 0 ? '+' : '') + r.fast.pct + '%')) + '</div>';
     h += r.accounts.map(function (a) {
       return '<div class="cs-acc' + (a.ok || a.pending ? '' : ' bad') + '"><div class="cs-ah">' + plBadge(a.platform) + '<div class="min-w-0 flex-1"><a class="font-semibold text-ink-900 truncate block" href="' + hu(a.url) + '" target="_blank" rel="noopener" dir="ltr">' + esc(a.name || a.handle) + '</a><small dir="ltr">@' + esc(a.handle.replace(/^@/, '')) + '</small></div>' +
         (a.pending ? '<span class="cs-pend"><span class="ai-spin"></span>' + esc(T.sReading) + '</span>' : a.checked ? '<small class="text-ink-400">' + esc(a.checked) + '</small>' : '') + '</div>' +
-        (!a.ok && !a.pending && a.err ? '<p class="cs-err">' + esc(a.err) + '</p>' : '') + (!a.checked && !a.pending ? '<p class="cs-err">' + esc(r.on ? T.sNever : T.sNoApify) + '</p>' : '') +
+        (!a.ok && !a.pending && a.err ? '<p class="cs-err">' + esc(a.err) + '</p>' : '') + (!a.checked && !a.pending ? '<p class="cs-err">' + esc(r.on ? T.sNever : T.sNoRead) + '</p>' : '') +
         (a.followers != null ? '<div class="cs-am"><div><small>' + esc(T.sFol) + '</small><b>' + kfmt(a.followers) + '</b></div><div><small>' + esc(T.s7) + '</small>' + delta(a.g7) + '</div><div><small>' + esc(T.s30) + '</small>' + delta(a.g30) + '</div>' +
           '<div><small>' + esc(T.sPw) + '</small><b>' + a.perWeek + '</b></div><div><small>' + esc(T.sErAvg) + '</small><b><bdi dir="ltr">' + (a.er != null ? a.er + '%' : '-') + '</bdi></b></div></div>' + ((a.reach != null || a.v7) ? '<div class="cs-ax">' + (a.reach != null ? '<span>' + esc(T.sReach) + ': <b><bdi dir="ltr">' + a.reach + '%</bdi></b></span>' : '') + (a.v7 ? '<span>' + esc(T.sV7) + ': <b>' + kfmt(a.v7.avg) + '</b> <small>(' + esc(f(T.sV7n, a.v7.n)) + ')</small></span>' : '') + '</div>' : '') + spark(a.series) + (a.tracked ? '<small class="cs-since">' + esc(f(T.sSince, a.tracked)) + '</small>' : '') : '') + '</div>'; }).join('');
     // روابط
@@ -357,12 +374,13 @@
     if (dm) h += '<section class="cs-sec"><h4>' + esc(T.wDom) + '</h4><div class="cw-facts"><span dir="ltr"><b>' + esc(dm.domain) + '</b></span><span>' + esc(T.wCreated) + ': <b>' + esc(dm.created) + '</b></span>' + (dm.expires ? '<span>' + esc(T.wExp) + ': <b>' + esc(dm.expires) + '</b></span>' : '') + (dm.registrar ? '<span>' + esc(T.wReg) + ': <b>' + esc(dm.registrar) + '</b></span>' : '') + '</div></section>';
     // الترتيب في جوجل
     var rk = r.rank;
-    h += '<section class="cs-sec"><h4>' + esc(T.wRank) + (rk.at ? ' <small>' + esc(rk.at) + '</small>' : '') + '</h4><p class="cs-sub">' + esc(rk.on ? T.wRankH : T.sNoApify) + '</p>';
+    if (rk.on || rk.rows.length) {
+    h += '<section class="cs-sec"><h4>' + esc(T.wRank) + (rk.at ? ' <small>' + esc(rk.at) + '</small>' : '') + '</h4><p class="cs-sub">' + esc(T.wRankH) + '</p>';
     if (rk.rows.length) h += '<div class="ag-rtb cw-rk"><table><thead><tr><th>' + esc(T.wKw) + '</th><th dir="ltr">' + esc(rk.host) + '</th>' + (rk.mine ? '<th>' + esc(T.wYou) + '</th>' : '') + '</tr></thead><tbody>' + rk.rows.map(function (x) {
       var cell = function (d) { var v = x.cells[d] || {}; return '<td>' + (!x.read ? '<span class="text-ink-400">…</span>' : v.pos ? '<b>#' + v.pos + '</b>' + (v.move ? ' <em class="' + (v.move > 0 ? 'up' : 'dn') + '">' + (v.move > 0 ? '▲' : '▼') + Math.abs(v.move) + '</em>' : '') : '<span class="text-ink-400">' + esc(T.wNo30) + '</span>') + '</td>'; };
       return '<tr><td dir="auto">' + esc(x.kw) + '</td>' + cell(rk.host) + (rk.mine ? cell(rk.mine) : '') + '</tr>'; }).join('') + '</tbody></table></div>' + (!rk.mine ? '<p class="cs-sub">' + esc(T.wNoMine) + '</p>' : '');
     if (rk.pending) h += '<p class="cs-pend mb-2"><span class="ai-spin"></span>' + esc(T.wRankBusy) + '</p>';
-    h += '<details class="cs-links"' + (rk.kw.length ? '' : ' open') + '><summary>' + ic('search', 'w-3.5 h-3.5') + esc(T.wKwEdit) + '</summary><p>' + esc(T.wKwH) + '</p><textarea data-wkw rows="4" class="input" dir="auto">' + esc(rk.kw.join('\n')) + '</textarea><button type="button" class="btn-primary !py-1.5 !text-xs" data-wkwsave' + (rk.on ? '' : ' disabled') + '>' + esc(T.wKwSave) + '</button></details></section>';
+    h += '<details class="cs-links"' + (rk.kw.length ? '' : ' open') + '><summary>' + ic('search', 'w-3.5 h-3.5') + esc(T.wKwEdit) + '</summary><p>' + esc(T.wKwH) + '</p><textarea data-wkw rows="4" class="input" dir="auto">' + esc(rk.kw.join('\n')) + '</textarea><button type="button" class="btn-primary !py-1.5 !text-xs" data-wkwsave' + (rk.on ? '' : ' disabled') + '>' + esc(T.wKwSave) + '</button></details></section>'; }
     return h; }
   // SEO تقني متقدم: زحف كل صفحات الموقع
   function advSeo(sc) {
@@ -491,15 +509,9 @@
     // 49: المحفوظات
     if (o.saved.length) h += '<section class="cx-box"><div class="cx-bh"><b>' + esc(T.oSaved) + ' <small class="text-ink-400">' + o.saved.length + '</small></b></div>' + (o.saved.length ? '<div class="cx-saved">' + o.saved.map(function (v) { return '<div class="cx-sv">' + (v.thumb ? '<img src="' + esc(v.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '<div class="min-w-0 flex-1"><div class="cs-pm"><b>' + esc(v.cname) + '</b><span>' + esc(v.kind === 'ad' ? T.oAd : T.oPost) + '</span><span class="ms-auto">' + esc(v.at) + '</span></div><p dir="auto">' + esc(v.text || '-') + '</p>' +
       '<div class="ca-meta">' + (v.meta ? '<span>' + esc(v.meta) + '</span>' : '') + (v.url ? '<a class="link" href="' + hu(v.url) + '" target="_blank" rel="noopener">' + esc(T.oOpen) + ' ↗</a>' : '') + '<button type="button" class="link ms-auto" data-svdel="' + v.id + '">' + esc(T.oUnsave) + '</button></div><input class="input !h-8 !text-xs mt-1" data-svnote="' + v.id + '" value="' + esc(v.note) + '" placeholder="' + esc(T.oNote) + '"></div></div>'; }).join('') + '</div>' : '<p class="text-xs text-ink-400">' + esc(T.oSavedNone) + '</p>') + '</section>';
-    // 50: الاكتشاف
-    var ds = o.disc;
-    h += '<section class="cx-box"><div class="cx-bh"><b>' + esc(T.oDisc) + '</b>' + (ds.at ? '<small class="text-ink-400">' + esc(ds.at) + '</small>' : '') + '</div><p class="cs-sub">' + esc(ds.mode === 'maps' ? T.oDiscH : T.oDiscHW) + '</p><div class="cs-ftr"><select data-dmode class="cx-sel" aria-label="' + esc(T.oDisc) + '"><option value="web"' + (ds.mode !== 'maps' ? ' selected' : '') + '>' + esc(T.dWeb) + '</option><option value="maps"' + (ds.mode === 'maps' ? ' selected' : '') + '>' + esc(T.dMaps) + '</option></select><input class="input !h-9 !text-sm flex-1" dir="auto" maxlength="120" aria-label="' + esc(T.oDiscPh) + '" data-dq value="' + esc(ds.q || ds.suggest) + '" placeholder="' + esc(T.oDiscPh) + '"><button type="button" class="btn-primary !py-1.5 !text-xs" data-dgo' + (ds.pending || !o.apify ? ' disabled' : '') + (!o.apify ? ' title="' + esc(T.apOff) + '"' : '') + '>' + esc(ds.pending ? T.sReading : T.oDiscGo) + '</button></div>' +
-      (!o.apify ? '<div class="cs-note">' + esc(T.apOff) + ' <a class="link font-semibold" href="' + esc(T.conn) + '">' + esc(T.apGo) + '</a></div>' : '') + (ds.err && !ds.pending ? '<p class="cs-err">' + esc(ds.err) + '</p>' : '') + (ds.pending ? '<p class="cs-pend"><span class="ai-spin"></span>' + esc(T.oDiscBusy) + '</p>' : '') +
-      (ds.list.length ? '<div class="cx-disc">' + ds.list.map(function (x, i) { return '<div class="cx-dc"><div class="min-w-0 flex-1"><b dir="auto">' + esc(x.name) + '</b><small class="block text-ink-500" dir="auto">' + esc([x.cat, x.address].filter(Boolean).join(' · ')) + '</small><div class="ca-meta">' + (x.rating != null ? '<span>★ ' + x.rating + (x.reviews != null ? ' (' + kfmt(x.reviews) + ')' : '') + '</span>' : '') + (x.web ? '<a class="link" dir="ltr" href="' + hu(x.web) + '" target="_blank" rel="noopener">' + esc(x.web.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]) + '</a>' : '') + (x.maps ? '<a class="link" href="' + hu(x.maps) + '" target="_blank" rel="noopener">' + esc(T.gMap) + '</a>' : '') + '</div></div><button type="button" class="btn-ghost !py-1 !text-xs border border-ink-200" data-dadd="' + i + '">' + ic('plus') + esc(T.oAdd) + '</button></div>'; }).join('') + '</div>' : (ds.at && !ds.pending ? '<p class="text-xs text-ink-400 mt-2">' + esc(T.oDiscNone) + '</p>' : '')) + '</section>';
     // 44-45: التنبيهات
     var R = o.rules, row = function (k, label, extra) { return '<label class="cx-rule"><input type="checkbox" data-rk="' + k + '"' + (R[k].on ? ' checked' : '') + '><span>' + label + '</span>' + (extra || '') + '</label>'; }, num = function (k, f2, v, w) { return '<input type="number" class="input cx-rn" data-rk="' + k + '" data-rf="' + f2 + '" value="' + v + '" step="' + (w || 1) + '" min="0" aria-label="' + esc(num.L[k]) + '">'; }; num.L = { price_drop: T.rPriceDrop, price_up: T.rPriceUp, burst: T.rBurst, rating_drop: T.rRating };
     h += '<section class="cx-box"><details' + (ovOpen.rules ? ' open' : '') + ' data-rules><summary class="cx-bh cx-sumr"><b>' + esc(T.oRules) + '</b><small class="text-ink-400">' + esc(T.oRulesH) + '</small>' + ic('chevron-down', 'w-4 h-4 cx-chev') + '</summary><div class="cx-rules">' +
-      '<label class="cx-aa"><input type="checkbox" data-apifyauto' + (X.apifyAuto ? ' checked' : '') + '><span><b>' + esc(T.aaT) + '</b><small>' + esc(T.aaH) + '</small></span></label><hr>' +
       row('price_drop', esc(T.rPriceDrop), num('price_drop', 'pct', R.price_drop.pct) + '%') + row('price_up', esc(T.rPriceUp), num('price_up', 'pct', R.price_up.pct) + '%') + row('burst', esc(T.rBurst), num('burst', 'n', R.burst.n) + esc(T.rPerDay)) + row('ads_start', esc(T.rAdsStart)) + row('ad_new', esc(T.rAdNew)) +
       row('rating_drop', esc(T.rRating), num('rating_drop', 'd', R.rating_drop.d, 0.1)) + row('rev_bad', esc(T.rRevBad)) + row('code_new', esc(T.rCode)) + row('offer_new', esc(T.rOffer)) + row('tech_new', esc(T.rTech)) + row('page_new', esc(T.rPage)) + row('down', esc(T.rDown)) +
       '<hr><small class="text-ink-500 font-semibold">B2B</small>' + row('client_new', esc(T.rClient)) + row('project_new', esc(T.rProject)) + row('cert_new', esc(T.rCert)) + row('jobs_up', esc(T.rJobs)) +
@@ -519,8 +531,6 @@
     if ((b = t.closest('[data-star]'))) { e.preventDefault(); e.stopPropagation(); var sp = b.dataset.star.split(':'); post({ action: 'save_toggle', kind: sp[0], ref: sp[1] }).then(function (j) { if (!j || !j.ok) return toast((j && j.error) || T.err, 'error'); D.saved = j.ids; root.querySelectorAll('[data-star="' + b.dataset.star + '"]').forEach(function (x) { x.classList.toggle('on', j.on); x.setAttribute('aria-pressed', String(j.on)); }); toast(j.on ? T.oSavedT : T.oUnsavedT); if (OV) { OV.saved = j.saved; ovPaint(); } }); return; }
     if (t.closest('[data-print]')) { document.documentElement.classList.add('cx-printing'); window.print(); setTimeout(function () { document.documentElement.classList.remove('cx-printing'); }, 500); return; }
     if ((b = t.closest('[data-svdel]'))) { b.disabled = true; ovLoad('saved_del', { sid: b.dataset.svdel }).then(function (j) { if (j && j.ids) D.saved = j.ids; }); return; }
-    if ((b = t.closest('[data-dgo]'))) { b.disabled = true; ovLoad('disc_start', { q: root.querySelector('[data-dq]').value, mode: (root.querySelector('[data-dmode]') || {}).value || '' }); return; }
-    if ((b = t.closest('[data-dadd]'))) { var x = OV.disc.list[+b.dataset.dadd]; cxmOpen({ name: x.name, url: x.web || x.maps, note: x.maps && x.web ? x.maps : '' }); return; }
     if ((b = t.closest('[data-rsave]'))) { var R = {}; root.querySelectorAll('[data-rk]').forEach(function (i) { var k = i.dataset.rk; R[k] = R[k] || {}; if (i.type === 'checkbox') R[k].on = i.checked ? 1 : 0; else R[k][i.dataset.rf] = i.value; }); b.disabled = true;
       post({ action: 'rules_save', rules: JSON.stringify(R) }).then(function (j) { b.disabled = false; if (!j || !j.ok) return toast((j && j.error) || T.err, 'error'); OV.rules = j.rules; toast(T.sSaved); }); return; }
     if (t.closest('[data-open-add]')) { cxmOpen(null); return; }
@@ -566,10 +576,8 @@
     post(payload).then(function (j) { if (!after(j)) { cxmGo(fm, 2); bt.disabled = false; fm.querySelector('.cx-wait').classList.add('hidden'); return; } if (j && j.focus) { var c = root.querySelector('[data-cid="' + String(j.focus).replace('c', '') + '"]'); if (c) { c.classList.add('cx-new'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); } } })
       .catch(function () { cxmGo(fm, 2); bt.disabled = false; fm.querySelector('.cx-wait').classList.add('hidden'); toast(T.err, 'error'); }); });
   root.addEventListener('toggle', function (e) { if (e.target.matches && e.target.matches('[data-rules]')) ovOpen.rules = e.target.open; }, true);
-  root.addEventListener('change', function (e) { var cb = e.target.closest && e.target.closest('[data-apifyauto]'); if (!cb) return; cb.disabled = true;
-    post({ action: 'apify_auto_set', on: cb.checked ? 1 : 0 }).then(function (j) { cb.disabled = false; if (!j || !j.ok) { cb.checked = !cb.checked; return toast((j && j.error) || T.err, 'error'); } X.apifyAuto = j.on; toast(j.on ? T.aaOn : T.aaOff); }).catch(function () { cb.disabled = false; cb.checked = !cb.checked; toast(T.err, 'error'); }); });
   root.classList.toggle('cx-ro', !X.can);
-  paint(); ovLoad();
+  paint(); ovLoad(); if (X.can && D.sug && !D.sug.at && D.sug.ready && D.sug.ai && D.comps.length) sugRun(true);
   }
   boot();
   document.addEventListener('live:swapped', boot);
