@@ -298,6 +298,7 @@ if ($z) {
             if ($t['conn']['_id'] . '|' . $t['acc']['id'] === $sel) $current = $t;
         }
         if (!$current && $sel !== '') { [, $selAcc] = array_pad(explode('|', $sel), 2, ''); foreach ($targets as $t) if ((string)$t['acc']['id'] === $selAcc) $current = $t; }
+        if (!$current && $sel === '' && in_array($_GET['co'] ?? '', ['awards', 'agencies', 'competitors'], true)) foreach ($targets as $t) if (strpos((string)($t['conn']['platform'] ?? ''), 'linkedin') === 0 && (!$current || (!aud_ads_conn($current) && aud_ads_conn($t)))) $current = $t; // قوائم الشركات على LinkedIn وحده
         if (!$current && $targets) {
             $current = $targets[0];
             $sel = $current['conn']['_id'] . '|' . $current['acc']['id'];
@@ -325,12 +326,14 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
     $hl = (int)($_SESSION['aud_hl'][1] ?? 0) > time() - 60 ? (string)$_SESSION['aud_hl'][0] : ''; // جمهور أُنشئ الآن: نميّزه دقيقة، لأن الصفحة تُحمّل مرتين بعد الحفظ
     $old = $_SESSION['aud_old'] ?? null; unset($_SESSION['aud_old']); if (!is_array($old) || ($old['w'] ?? 0) !== (int)ws('id') || ($old['t'] ?? '') !== $sel) $old = null;
     $isMeta = $current && ads_is_meta($current['conn']['platform'] ?? '');
-    $plat = (string)($current['conn']['platform'] ?? ''); $allowed = aud_types_for($plat);
+    $plat = (string)($current['conn']['platform'] ?? ''); $allowed = aud_types_for($plat); $coSrc = is_string($_GET['co'] ?? null) && $_GET['co'] !== 'crm' ? (string)(aud_company_sources()[$_GET['co']] ?? '') : ''; // جاء من صفحة الترسيات: نفتح النموذج جاهزًا
+    if ($coSrc !== '' && !$old && can('ads.spend') && $current && !$needAds && in_array('company_list', $allowed, true)) $old = ['w' => (int)ws('id'), 't' => $sel, 'type' => 'company_list', 'co_source' => (string)$_GET['co'], 'co_months' => '12', 'name' => $coSrc]; elseif ($coSrc !== '' && $old === null && can('ads.spend')) $coNo = true;
     $crmN = 0; if (can('crm.manage') && can('ads.spend') && !$needAds) { [$sw, $sp] = aud_seg([], $plat); $st = db()->prepare("SELECT 1 FROM crm_leads WHERE $sw LIMIT 1"); $st->execute($sp); $crmN = (int)$st->fetchColumn(); } // وجود عملاء فقط؛ العدد يُحسب عند اختيارهم
     $use = $audiences ? aud_usage() : []; $syn = $audiences ? aud_syncs() : []; $grow = $audiences ? aud_sizes($sel, $audiences) : [];
     $unN = 0; if (can('crm.manage') && can('ads.spend') && array_filter($audiences, function ($a) { return ($a['type'] ?? '') === 'customer_list'; })) $unN = count(aud_unsub_rows($plat));
     ?>
     <div class="space-y-5">
+      <?php if (!empty($coNo)): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(t('استهداف موظفي شركات محددة متاح على LinkedIn Ads فقط. اربط حساب LinkedIn Ads أو اختره من الأعلى.')) ?></p><?php endif; ?>
 
       <?php if ($apiError) error_box($apiError); ?>
       <?php foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
