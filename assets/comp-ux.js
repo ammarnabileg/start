@@ -231,7 +231,7 @@
   var APN = { facebook: 'Facebook', instagram: 'Instagram', messenger: 'Messenger', audience_network: 'Audience Network', threads: 'Threads', whatsapp: 'WhatsApp' };
   function apl(p) { var x = APL[p] || ['#5C6862', p.slice(0, 2).toUpperCase()]; return '<i class="cs-pl" style="--c:' + x[0] + '" title="' + esc(APN[p] || p) + '">' + x[1] + '</i>'; }
   function adCard(a) {
-    return '<div class="ca-ad' + (a.active ? '' : ' off') + '">' + starBtn('ad', a.id) + (a.thumb ? '<img src="' + esc(a.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '<span class="ca-noimg">' + ic('megaphone', 'w-5 h-5') + '</span>') +
+    return '<div class="ca-ad' + (a.active ? '' : ' off') + '">' + starBtn('ad', a.id) + (a.thumb ? '<img src="' + esc(a.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="caNoImg(this)">' : '<span class="ca-noimg">' + ic('megaphone', 'w-5 h-5') + '</span>') +
       '<div class="min-w-0 flex-1"><div class="cs-pm"><span class="ca-days' + (a.days >= 30 ? ' win' : '') + '">' + (a.days >= 30 ? '🏆 ' : '') + esc(f(a.active ? T.aDays : T.aRan, a.days)) + '</span>' + (a.isNew && a.active ? '<span class="ca-new">' + esc(T.aNewB) + '</span>' : '') + '<span class="ca-pls">' + a.platforms.map(apl).join('') + '</span></div>' +
       (a.title ? '<b class="ca-t" dir="auto">' + esc(a.title) + '</b>' : '') + '<p dir="auto">' + esc(a.body || '-') + '</p>' +
       '<div class="ca-meta">' + (a.cta ? '<span class="ca-cta">' + esc(a.cta) + '</span>' : '') + '<span>' + esc(T['f_' + a.format] || a.format) + '</span>' + (a.variants > 1 ? '<span>' + esc(f(T.aVar, a.variants)) + '</span>' : '') + '<span>' + esc(a.start) + (a.end ? ' ← ' + esc(a.end) : '') + '</span>' +
@@ -274,8 +274,10 @@
   function stoppedHtml(r) { return r.stopped.length ? '<details class="cs-links mt-3"><summary>' + esc(f(T.aStopped, r.k.stopped)) + '</summary>' + r.stopped.map(adCard).join('') + '</details>' : ''; }
   // إعلانات المنافس من مكتبتي Meta وLinkedIn (المصدر نفسه في صفحات الحملات)
   var LIB = {}, libBusy = {};
+  // روابط صور Meta تنتهي بعد مدة: نضع أيقونة مكان الصورة بدل فراغ
+  window.caNoImg = function (i) { var x = document.createElement('span'); x.className = 'ca-noimg'; x.innerHTML = ic('megaphone', 'w-5 h-5'); i.replaceWith(x); };
   function libCard(a) { var ht = /^https:/.test(a.img || '');
-    return '<div class="ca-ad">' + (ht ? '<img src="' + esc(a.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '<span class="ca-noimg">' + ic('megaphone', 'w-5 h-5') + '</span>') + '<div class="min-w-0 flex-1"><b class="ca-t" dir="auto">' + esc(a.head || a.who) + '</b>' + (a.body ? '<p dir="auto">' + esc(a.body) + '</p>' : '') +
+    return '<div class="ca-ad">' + (ht ? '<img src="' + esc(a.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="caNoImg(this)">' : '<span class="ca-noimg">' + ic('megaphone', 'w-5 h-5') + '</span>') + '<div class="min-w-0 flex-1"><b class="ca-t" dir="auto">' + esc(a.head || a.who) + '</b>' + (a.body ? '<p dir="auto">' + esc(a.body) + '</p>' : '') +
       '<div class="ca-meta">' + (a.video ? '<span>' + esc(T.lVid) + '</span>' : a.kind ? '<span>' + esc(a.kind) + '</span>' : '') + (a.from ? '<span>' + esc(T.lFrom) + ' <bdi dir="ltr">' + esc(a.from) + '</bdi></span>' : '') + (a.to ? '<span>' + esc(T.lTo) + ' <bdi dir="ltr">' + esc(a.to) + '</bdi></span>' : '') + (a.imp ? '<span>' + esc(T.lImp) + ' <bdi dir="ltr">' + esc(a.imp) + '</bdi></span>' : '') + (a.host ? '<span dir="ltr">' + esc(a.host) + '</span>' : '') +
       (a.url ? '<a class="link ms-auto" href="' + hu(a.url) + '" target="_blank" rel="noopener noreferrer">' + esc(T.lOpen) + '</a>' : '') + '</div></div></div>'; }
   function libBody(id) { var L = LIB[id], h = '<section class="cs-sec"><div class="flex flex-wrap items-center gap-2"><h4 class="flex-1">' + esc(T.lT) + '</h4>' + (L ? '<button type="button" class="btn-ghost !py-1 !text-xs" data-lre' + (libBusy[id] ? ' disabled' : '') + '>' + ic('refresh') + '<span>' + esc(T.lRe) + '</span></button>' : '') + '</div><p class="cs-sub">' + esc(T.lH) + '</p>';
