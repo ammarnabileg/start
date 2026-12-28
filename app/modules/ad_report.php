@@ -114,13 +114,13 @@ function adr_tick(): int
     try { db()->prepare('UPDATE ad_report_links SET snap = NULL WHERE workspace_id = ? AND snap IS NOT NULL AND expires_at <= NOW()')->execute([$w]); } catch (PDOException $e) { return 0; } // لا نحتفظ بأرقام رابط انتهى
     try { $st = db()->prepare('SELECT * FROM ad_report_links WHERE workspace_id = ? AND revoked_at IS NULL AND expires_at > NOW() AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE) AND (due = 1 OR snap_at < NOW() - INTERVAL 1 DAY OR (last_view_at > NOW() - INTERVAL 2 DAY AND snap_at < NOW() - INTERVAL 50 MINUTE)) ORDER BY tried_at LIMIT 5'); $st->execute([$w]); $L = $st->fetchAll(); } catch (PDOException $e) { return 0; }
     foreach ($L as $l) {
-        $lock = db()->prepare('UPDATE ad_report_links SET tried_at = NOW(), due = 0 WHERE id = ? AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE)'); $lock->execute([$l['id']]); if (!$lock->rowCount()) continue;
+        $lock = db()->prepare('UPDATE ad_report_links SET tried_at = NOW() WHERE id = ? AND (tried_at IS NULL OR tried_at < NOW() - INTERVAL 50 MINUTE)'); $lock->execute([$l['id']]); if (!$lock->rowCount()) continue;
         try {
             if (!adr_creator_ok((int)$l['created_by'])) { $s = null; }
-            else { $z = $z ?? ZernioMulti::forWorkspace(); $ids = (array)json_decode((string)$l['ids'], true); $ok = adt_reach($z, (int)$l['created_by'], array_unique(array_column($ids, 2))); if (!$ok) $s = null; else {
-                $s = adr_build($z, $ids, (string)$l['rng'], (bool)$l['spend'], function ($a) use ($ok) { return isset($ok[$a]); }); if (!$s['rows']) { db()->prepare('UPDATE ad_report_links SET blocked = 0 WHERE id = ?')->execute([$l['id']]); continue; } } } // رد فارغ مع بقاء الوصول: تبقى آخر لقطة ووقتها
-            if ($s) { db()->prepare('UPDATE ad_report_links SET snap = ?, snap_at = NOW(), blocked = 0 WHERE id = ? AND revoked_at IS NULL')->execute([json_encode($s, JSON_UNESCAPED_UNICODE), $l['id']]); $n++; }
-            else db()->prepare('UPDATE ad_report_links SET blocked = 1 WHERE id = ?')->execute([$l['id']]); // يعود إن عاد الوصول في تحديث لاحق
+            else { $z = $z ?? ZernioMulti::forWorkspace(); $ids = (array)json_decode((string)$l['ids'], true); $acs = array_unique(array_column($ids, 2)); $ok = adt_reach($z, (int)$l['created_by'], $acs); if (!$ok) $s = null; else {
+                $s = adr_build($z, $ids, (string)$l['rng'], (bool)$l['spend'], function ($a) use ($ok) { return isset($ok[$a]); }); if (!$s['rows'] && count($ok) < count($acs)) $s = null; elseif (!$s['rows']) { db()->prepare('UPDATE ad_report_links SET blocked = 0, due = 0 WHERE id = ?')->execute([$l['id']]); continue; } } } // رد فارغ مع بقاء الوصول: تبقى آخر لقطة ووقتها
+            if ($s) { db()->prepare('UPDATE ad_report_links SET snap = ?, snap_at = NOW(), blocked = 0, due = 0 WHERE id = ? AND revoked_at IS NULL')->execute([json_encode($s, JSON_UNESCAPED_UNICODE), $l['id']]); $n++; }
+            else db()->prepare('UPDATE ad_report_links SET blocked = 1, due = 0 WHERE id = ?')->execute([$l['id']]); // يعود إن عاد الوصول في تحديث لاحق
         } catch (Throwable $e) { error_log('ad report link ' . $l['id'] . ': ' . $e->getMessage()); } // تبقى آخر لقطة مع وقتها
     }
     return $n;
