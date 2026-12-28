@@ -82,6 +82,26 @@ function ai_settings_post(string $action): void
     flash('error', t('طلب غير صحيح.'));
 }
 
+/** صفوف جدول الموديلات: تُطلب عند فتح التبويب، فقد تتجاوز 1.5 ميجابايت */
+function ai_model_rows(): void
+{
+    $registry = connector_registry(); $picks = ai_picks(); $canPick = ai_mode() === 'manual' && is_ws_owner(); $catalog = ai_catalog();
+    ?>
+                <?php foreach ($catalog as $row): $mine = $picks[$row['key']] ?? []; $fmt = function ($v) { return $v === null ? '-' : '$' . rtrim(rtrim(number_format($v, 3), '0'), '.'); }; ?>
+                <tr class="mdl-row border-t border-ink-100 hover:bg-ink-50/70 transition <?= $mine ? 'bg-brand-50/40' : '' ?>" data-p="<?= e($row['provider']) ?>" data-free="<?= $row['free'] ? 1 : 0 ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-q="<?= e(strtolower($row['model'] . ' ' . $row['name'])) ?>" data-cost="<?= (float)$row['cost'] ?>" data-name="<?= e(strtolower($row['name'])) ?>" data-prov="<?= e($registry[$row['provider']]['name']) ?>" data-in="<?= e($fmt($row['in'])) ?>" data-out="<?= e($fmt($row['out'])) ?>" data-qcost="<?= e(ai_fmt_cost($row['cost'])) ?>">
+                  <td class="px-4 py-2.5"><button type="button" class="mdl-info font-medium text-ink-900 text-start hover:text-brand-700 hover:underline" dir="ltr" style="text-align:start"><?= e($row['name']) ?></button><?php if ($row['name'] !== $row['model']): ?><div class="text-[11px] text-ink-400" dir="ltr" style="text-align:start"><?= e($row['model']) ?></div><?php endif; ?></td>
+                  <td class="px-3 py-2.5"><div class="flex items-center gap-1.5 whitespace-nowrap"><?= connector_logo($registry[$row['provider']], 'w-5 h-5 text-[9px] !rounded-md') ?><span class="text-xs text-ink-600"><?= e($registry[$row['provider']]['name']) ?></span></div></td>
+                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['in']) ?></td>
+                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['out']) ?></td>
+                  <td class="px-3 py-2.5 text-end whitespace-nowrap"><span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <?= $row['free'] ? 'bg-lime-100 text-lime-700' : 'bg-ink-100 text-ink-700' ?>" dir="ltr"><?= e(ai_fmt_cost($row['cost'])) ?></span></td>
+                  <?php foreach (ai_tasks() as $tk => $task): ?>
+                    <td class="px-3 py-2.5 text-center"><input type="checkbox" class="mdl-pick w-4 h-4 rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40" data-key="<?= e($row['key']) ?>" data-task="<?= $tk ?>" <?= in_array($tk, $mine, true) ? 'checked' : '' ?> <?= $canPick ? '' : 'disabled' ?> aria-label="<?= e($task['name'] . ' · ' . $row['model']) ?>"></td>
+                  <?php endforeach; ?>
+                </tr>
+                <?php endforeach; ?>
+    <?php
+}
+
 /** محتوى تبويب معين: models | usage */
 function ai_settings_render(string $tab): void
 {
@@ -338,18 +358,7 @@ function ai_settings_render(string $tab): void
                 </tr>
               </thead>
               <tbody id="mdl-body">
-                <?php foreach ($catalog as $row): $mine = $picks[$row['key']] ?? []; $fmt = function ($v) { return $v === null ? '-' : '$' . rtrim(rtrim(number_format($v, 3), '0'), '.'); }; ?>
-                <tr class="mdl-row border-t border-ink-100 hover:bg-ink-50/70 transition <?= $mine ? 'bg-brand-50/40' : '' ?>" data-p="<?= e($row['provider']) ?>" data-free="<?= $row['free'] ? 1 : 0 ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-q="<?= e(strtolower($row['model'] . ' ' . $row['name'])) ?>" data-cost="<?= (float)$row['cost'] ?>" data-name="<?= e(strtolower($row['name'])) ?>" data-prov="<?= e($registry[$row['provider']]['name']) ?>" data-in="<?= e($fmt($row['in'])) ?>" data-out="<?= e($fmt($row['out'])) ?>" data-qcost="<?= e(ai_fmt_cost($row['cost'])) ?>">
-                  <td class="px-4 py-2.5"><button type="button" class="mdl-info font-medium text-ink-900 text-start hover:text-brand-700 hover:underline" dir="ltr" style="text-align:start"><?= e($row['name']) ?></button><?php if ($row['name'] !== $row['model']): ?><div class="text-[11px] text-ink-400" dir="ltr" style="text-align:start"><?= e($row['model']) ?></div><?php endif; ?></td>
-                  <td class="px-3 py-2.5"><div class="flex items-center gap-1.5 whitespace-nowrap"><?= connector_logo($registry[$row['provider']], 'w-5 h-5 text-[9px] !rounded-md') ?><span class="text-xs text-ink-600"><?= e($registry[$row['provider']]['name']) ?></span></div></td>
-                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['in']) ?></td>
-                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['out']) ?></td>
-                  <td class="px-3 py-2.5 text-end whitespace-nowrap"><span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <?= $row['free'] ? 'bg-lime-100 text-lime-700' : 'bg-ink-100 text-ink-700' ?>" dir="ltr"><?= e(ai_fmt_cost($row['cost'])) ?></span></td>
-                  <?php foreach (ai_tasks() as $tk => $task): ?>
-                    <td class="px-3 py-2.5 text-center"><input type="checkbox" class="mdl-pick w-4 h-4 rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40" data-key="<?= e($row['key']) ?>" data-task="<?= $tk ?>" <?= in_array($tk, $mine, true) ? 'checked' : '' ?> <?= $canPick ? '' : 'disabled' ?> aria-label="<?= e($task['name'] . ' · ' . $row['model']) ?>"></td>
-                  <?php endforeach; ?>
-                </tr>
-                <?php endforeach; ?>
+                <tr><td colspan="<?= 5 + count(ai_tasks()) ?>" class="px-4 py-8 text-center text-sm text-ink-500" id="mdl-load" role="status"><?= e(t('جارٍ التحميل...')) ?></td></tr>
               </tbody>
             </table>
           </div>
@@ -380,9 +389,19 @@ function ai_settings_render(string $tab): void
       (function () {
         var ERR = <?= json_encode(t('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, chain = Promise.resolve();
         var body = document.getElementById('mdl-body'); if (!body) return;
-        var rows = [].slice.call(body.querySelectorAll('.mdl-row')), q = document.getElementById('mdl-q'), prov = '', limit = 50;
+        var rows = [], got = 0, LD = <?= json_encode([t('جارٍ التحميل...'), t('تعذّر تحميل القائمة.'), t('إعادة المحاولة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, q = document.getElementById('mdl-q'), prov = '', limit = 50;
         var free = document.getElementById('mdl-free'), mine = document.getElementById('mdl-mine'), more = document.getElementById('mdl-more');
+        // الصفوف تُجلب أول مرة يُفتح فيها التبويب
+        function load() {
+          if (got) return; got = 1; var box = document.getElementById('mdl-load'); if (box) box.textContent = LD[0];
+          fetch('index.php?p=assistant&ajax=models', { headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
+            if (h.indexOf('mdl-row') < 0 || h.indexOf('<html') > -1) throw 0;
+            body.innerHTML = h; rows = [].slice.call(body.querySelectorAll('.mdl-row')); doSort(); apply(true);
+          }).catch(function () { got = 0; if (!box) return; box.textContent = LD[1] + ' '; var b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = LD[2]; b.onclick = load; box.appendChild(b); });
+        }
+        document.addEventListener('ai-tab', function (e) { if (e.detail === 'models') load(); });
         function apply(reset) {
+          if (!rows.length) return;
           if (reset) limit = 50;
           var term = q.value.trim().toLowerCase(), n = 0, shown = 0;
           var none = document.getElementById('mdl-none');
@@ -419,7 +438,6 @@ function ai_settings_render(string $tab): void
         var sortSel = document.getElementById('mdl-sort');
         function doSort() { var v = sortSel.value; rows.sort(function (a, b) { if (v === 'name') return (a.dataset.name || '').localeCompare(b.dataset.name || ''); var d = parseFloat(a.dataset.cost || 0) - parseFloat(b.dataset.cost || 0); return v === 'costd' ? -d : d; }); rows.forEach(function (r) { body.appendChild(r); }); }
         sortSel.addEventListener('change', function () { doSort(); apply(true); });
-        doSort();
         // نافذة تفاصيل الموديل
         var dlg = document.getElementById('mdl-detail');
         if (dlg) {
