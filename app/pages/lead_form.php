@@ -33,7 +33,7 @@ if (!$F && setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, t('هذا ا�
 // عدّاد الفتح والبدء يصل من المتصفح نفسه، فلا تُحسب روبوتات معاينة الروابط ولا أعضاء الفريق
 $count = $F && !current_user();
 if (isset($_GET['hit'])) { if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_GET['hit'], ['v', 's'], true)) ai_as_workspace($wid, function () use ($wid, $F) { if (frm_hit_ok($wid)) frm_hit($wid, (string)$F['id'], (string)$_GET['hit']); });
-    if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && $_GET['hit'] === 'a') ai_as_workspace($wid, function () use ($wid, $F) { if (frm_hit_ok($wid)) frm_qhit($wid, $F, explode(',', pub_str($_POST, 'ks', 600)), !empty($_POST['first'])); }); http_response_code(204); exit; }
+    if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && $_GET['hit'] === 'a') ai_as_workspace($wid, function () use ($wid, $F) { if (frm_hit_ok($wid, 'a:')) frm_qhit($wid, $F, explode(',', pub_str($_POST, 'ks', 600)), !empty($_POST['first'])); }); http_response_code(204); exit; }
 $closed = $F ? ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }) : '';
 $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
 $cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0, 'budgets' => ''];

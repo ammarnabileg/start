@@ -35,15 +35,19 @@ function frm_edit_list(int $wid, callable $fn): void
 function frm_put(int $wid, array $f, ?int $rev = null): array
 {
     $f = frm_norm($f); $f['updated'] = time(); unset($f['del']);
-    frm_edit_list($wid, function (array $all) use (&$f, $rev) {
+    $reset = 0;
+    frm_edit_list($wid, function (array $all) use (&$f, $rev, &$reset) {
         foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $f['id']) {
             if (!empty($x['del'])) throw new CrmException(t('حُذف هذا النموذج. استعده من صفحة النماذج أولًا.'));
             if ($rev !== null && (int)($x['rev'] ?? 0) !== $rev) throw new CrmException(t('حفظ شخص آخر تعديلًا على هذا النموذج بعد أن فتحته.'), 409);
+            $sg = function (array $q) { return json_encode(array_map(function ($z) { return [$z['k'], $z['t'], $z['if'] ?? 0]; }, $q)); }; if ($sg(frm_norm($x)['q']) !== $sg($f['q'])) $reset = 1;
             $f['rev'] = (int)($x['rev'] ?? 0) + 1; $all[$i] = $f; return $all;
         }
         if (count(array_filter($all, function ($x) { return empty($x['del']); })) >= 100) throw new CrmException(t('وصلت إلى الحد الأقصى وهو 100 نموذج.'));
         $f['rev'] = 1; $all[] = $f; return $all;
     });
+    // تغيّرت الأسئلة أو ترتيبها أو شروطها: عدّ «أين يتوقف الزائر» يبدأ من جديد، فلا يُقارن سؤال جديد بزوار لم يروه
+    if ($reset) try { frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $f['id']]); } catch (Throwable $e) { error_log('frm qreset: ' . $e->getMessage()); }
     return $f;
 }
 
@@ -157,9 +161,9 @@ function frm_qhits(int $wid, string $fid): ?array
     return ['n' => $n, 'since' => (string)$r['_s']['since'], 'q' => $q];
 }
 /** حد العدّ: 40 في الساعة لكل عنوان، بمفتاح مجزّأ مستقل عن حد الإرسال */
-function frm_hit_ok(int $wid): bool
+function frm_hit_ok(int $wid, string $p = 'h:'): bool
 {
-    try { $k = 'h:' . substr(hash_hmac('sha256', client_ip(), (string)setting('crm_form_token_' . $wid, '')), 0, 40); $q = db()->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?'); $q->execute([$wid, $k, date('Y-m-d H:i:s', time() - 3600)]);
+    try { $k = $p . substr(hash_hmac('sha256', client_ip(), (string)setting('crm_form_token_' . $wid, '')), 0, 40); $q = db()->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?'); $q->execute([$wid, $k, date('Y-m-d H:i:s', time() - 3600)]);
         if ((int)$q->fetchColumn() >= 40) return false; db()->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)')->execute([$wid, $k]);
         if (random_int(1, 50) === 1) db()->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); return true; } catch (Throwable $e) { return false; }
 }

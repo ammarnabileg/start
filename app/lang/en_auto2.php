@@ -7838,7 +7838,6 @@ return [
     "يمكنك إدخال البنود يدويًا الآن، أو ربط مزود ذكاء اصطناعي لقراءة الملفات تلقائيًا." => "You can enter the items by hand now, or connect an AI provider to read files automatically.",
     "أين يتوقف الزائر" => "Where visitors stop",
     "مشروط" => "Conditional",
-    "نسبة من أجاب عن كل سؤال ممن بدؤوا الإجابة (%s) منذ %s. السؤال الذي تهبط عنده النسبة هو الأقرب لسبب التوقف." => "Share who answered each question, out of those who started answering (%s) since %s. The question where the share drops is the likeliest reason for stopping.",
     "يظهر دائمًا" => "Always shown",
     "يظهر إذا كانت إجابة: %s" => "Shown if the answer to: %s",
     "ظهور السؤال" => "Question visibility",
@@ -7849,4 +7848,5 @@ return [
     "تنبيه عند وصول رد" => "Alert when a response arrives",
     "يصل التنبيه إلى الجرس داخل المنصة لمن تختاره. اتركه فارغًا إن لم ترد تنبيهًا." => "The alert goes to the in-app bell of the people you pick. Leave empty for no alert.",
     "رد جديد على النموذج «%s»" => "New response to the form “%s”",
+    "نسبة من أجاب عن كل سؤال ممن بدؤوا الإجابة (%s) منذ %s. السؤال المشروط لا يراه الجميع، فيظهر عدده بلا نسبة. ويبدأ العدّ من جديد إذا غيّرت الأسئلة." => "Share who answered each question, out of those who started answering (%s) since %s. Not everyone sees a conditional question, so it shows a count without a share. Counting restarts when you change the questions.",
 ];

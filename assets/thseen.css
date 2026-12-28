@@ -3296,3 +3296,5 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 .fr-drop span bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fr-drop span{display:flex;gap:.35rem;align-items:center;min-width:0}.fr-drop span small{flex:none;font-size:.68rem;color:rgb(var(--ink-500))}
 .fr-fun.fr-drop>div{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 5rem}
 .pd-doc{display:inline-flex;align-items:center;gap:.35rem;margin-top:.5rem;min-height:32px;font-size:.78rem;font-weight:600;color:rgb(var(--brand-700))}.pd-doc:hover{text-decoration:underline}.fs-nt{border:0;padding:0;margin:.75rem 0 0;min-width:0}.fs-nt legend{font-size:.8rem;font-weight:600;color:rgb(var(--ink-700));margin-bottom:.4rem}
+.fr-fun i.nb{background:none}
+@media (max-width:640px){.fr-fun.fr-drop>div{grid-template-columns:minmax(0,1fr) 5rem}.fr-fun.fr-drop>div>span{grid-column:1/-1}}
