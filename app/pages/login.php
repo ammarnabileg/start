@@ -39,6 +39,48 @@ if (!empty($_SESSION['tfa'])) {
     }, ['sub' => t('افتح تطبيق المصادقة في هاتفك واكتب الرمز المكوّن من 6 أرقام.')]);
 }
 
+// رابط الدخول بالبريد: الرمز ينتقل إلى الجلسة، ولا يُستهلك إلا بضغطة زر، لأن بعض خوادم البريد تفتح الروابط لفحصها
+if (isset($_GET['lt'])) { header('Referrer-Policy: no-referrer'); $_SESSION['ll'] = preg_replace('/[^a-f0-9]/', '', in_str($_GET, 'lt', 80)); redirect(url('login', ['link' => 'open'])); }
+$ll = ll_on() ? in_str($_GET, 'link', 5) : '';
+if ($ll === 'open') {
+    $lu = ll_user((string)($_SESSION['ll'] ?? '')); if ($lu && $maint && $lu['role'] !== 'admin') $lu = null;
+    if ($lu && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        unset($_SESSION['ll']);
+        if (!ll_use($lu)) { flash('error', t('استُخدم هذا الرابط من قبل. اطلب رابطًا جديدًا.')); redirect(url('login', ['link' => 'ask'])); }
+        if (tfa_on((int)$lu['id'])) { session_regenerate_id(true); $_SESSION['tfa'] = ['uid' => (int)$lu['id'], 'at' => time(), 'fp' => hash('sha256', (string)$lu['password_hash'])]; redirect(url('login')); }
+        login_finish((int)$lu['id'], strtolower((string)$lu['email'])); after_login_redirect();
+    }
+    if (!$lu) unset($_SESSION['ll']);
+    auth_page($lu ? t('الدخول إلى حسابك') : t('الرابط غير صالح'), function () use ($lu) {
+        if ($lu): ?><form method="post"><?= csrf_field() ?><p class="auth-alt"><bdi dir="ltr"><?= e((string)$lu['email']) ?></bdi></p><button type="submit" class="btn-primary"><?= e(t('سجّل دخولك')) ?></button></form>
+        <?php else: ?><a href="<?= e(url('login', ['link' => 'ask'])) ?>" class="btn-primary"><?= e(t('اطلب رابطًا جديدًا')) ?></a><?php endif; ?>
+        <p class="auth-alt"><a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('الدخول بكلمة المرور')) ?></a></p><?php
+    }, ['sub' => $lu ? t('اضغط الزر لإكمال الدخول.') : t('انتهت صلاحية الرابط أو استُخدم من قبل أو تغيّرت كلمة المرور بعد إرساله.')]);
+}
+if ($ll === 'ask') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $email = strtolower(in_str($_POST, 'email', 200));
+        if (throttle_count('ll', client_ip(), 60) >= 5) flash('error', t('طلبات كثيرة. انتظر ساعة ثم حاول مرة أخرى.'));
+        elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) flash('error', t('اكتب بريدًا إلكترونيًا صحيحًا.'));
+        else { // الرد وزمنه واحد سواء كان البريد مسجّلًا أو لا
+            throttle_hit('ll', client_ip()); $many = throttle_count('llm', $email, 60) >= 3; throttle_hit('llm', $email);
+            $st = db()->prepare("SELECT id, email, password_hash, role, status FROM users WHERE email = ?"); $st->execute([$email]); $lu = $st->fetch() ?: null;
+            register_shutdown_function(function () use ($lu, $many, $maint) {
+                response_finish(); if (!$lu || $many || ($lu['status'] ?? 'active') !== 'active' || ($maint && $lu['role'] !== 'admin')) return;
+                try { ll_send($lu); } catch (Throwable $e) { error_log('login link: ' . $e->getMessage()); }
+            });
+            $_SESSION['ll_sent'] = 1;
+        }
+        redirect(url('login', ['link' => 'ask']));
+    }
+    $sent = !empty($_SESSION['ll_sent']); unset($_SESSION['ll_sent']);
+    auth_page($sent ? t('تحقّق من بريدك الإلكتروني') : t('الدخول برابط من بريدك'), function () use ($sent) {
+        if ($sent): ?><div class="auth-alert auth-alert--success" role="status"><?= ui_icon('mail', 'auth-alert-i') ?><p><?= e(t('إن كان هذا البريد مسجّلًا لدينا، فستصلك خلال دقائق رسالة فيها رابط صالح %s دقيقة. راجع مجلد الرسائل غير المرغوبة أيضًا.', LL_MIN)) ?></p></div>
+        <?php else: ?><form method="post"><?= csrf_field() ?><?= auth_input('email', t('الإيميل'), 'email', '', true) ?><button type="submit" class="btn-primary"><?= e(t('أرسل رابط الدخول')) ?></button></form><?php endif; ?>
+        <p class="auth-alt"><a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('الدخول بكلمة المرور')) ?></a></p><?php
+    }, ['sub' => $sent ? '' : t('نرسل إليك رابطًا تدخل به دون كتابة كلمة المرور. إن كان التحقق بخطوتين مفعّلًا فسنطلب الرمز أيضًا.')]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pdo = db();
     $email = strtolower(in_str($_POST, 'email', 190));
@@ -92,6 +134,7 @@ auth_page(t('سجّل دخولك'), function () use ($email, $canRegister) {
       <p class="auth-aux"><a href="<?= e(url('forgot')) ?>" class="auth-link"><?= e(t('نسيت كلمة المرور؟')) ?></a></p>
       <button type="submit" class="btn-primary"><?= e(t('سجّل دخولك')) ?></button>
     </form>
+    <?php if (ll_on()): ?><p class="auth-alt"><a href="<?= e(url('login', ['link' => 'ask'])) ?>" class="auth-link"><?= e(t('الدخول برابط من بريدك')) ?></a></p><?php endif; ?>
     <?php if ($canRegister): ?>
       <p class="auth-alt"><?= e(t('معندكش حساب؟')) ?> <a href="<?= e(url('register')) ?>" class="auth-link"><?= e(t('اعمل حساب')) ?></a></p>
     <?php endif;

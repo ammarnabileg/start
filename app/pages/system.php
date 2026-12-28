@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             break;
         case 'access': $sec = 'access';
             $m = isset($_POST['maintenance']) ? '1' : '0'; $su = isset($_POST['allow_signup']) ? '1' : '0';
-            save_setting('allow_signup', $su); save_setting('maintenance', $m); save_setting('maintenance_message', in_str($_POST, 'maintenance_message', 500));
+            save_setting('allow_signup', $su); save_setting('login_link', isset($_POST['login_link']) ? '1' : '0'); save_setting('maintenance', $m); save_setting('maintenance_message', in_str($_POST, 'maintenance_message', 500));
             $log = t('التسجيل: %s · الصيانة: %s', $su === '1' ? t('مفتوح') : t('مغلق'), $m === '1' ? t('مفعّلة') : t('متوقفة'));
             if ($m === '1') $msg = t('حُفظت الإعدادات، والمنصة الآن مغلقة أمام الجميع ما عدا مديري المنصة.');
             break;
@@ -121,7 +121,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
       <?= $save('brand') ?></form>
 
     <?php $open('access', t('الدخول والصيانة'), t('من يمكنه إنشاء حساب، ومتى تُغلق المنصة للتحديث.'), $S('maintenance', '0') === '1' ? '' : 'data-confirm="' . e(t('تفعيل وضع الصيانة؟ ستُغلق المنصة أمام كل المستخدمين فورًا، ما عدا مديري المنصة.')) . '" data-confirm-if="[name=maintenance]:checked"'); ?>
-      <?php foreach ([['allow_signup', '1', t('السماح لأي شخص بإنشاء حساب'), t('عند إغلاقه لا يسجّل إلا من لديه رابط دعوة.')], ['maintenance', '0', t('وضع الصيانة'), t('تُغلق المنصة أمام الجميع ما عدا مديريها.')]] as [$n, $df, $l, $h]): ?>
+      <?php foreach ([['allow_signup', '1', t('السماح لأي شخص بإنشاء حساب'), t('عند إغلاقه لا يسجّل إلا من لديه رابط دعوة.')], ['login_link', '0', t('السماح بالدخول برابط يصل إلى البريد'), smtp_platform_config() ? t('يظهر خياره في صفحة الدخول. الرابط صالح 15 دقيقة ولمرة واحدة، ويبقى رمز التحقق بخطوتين مطلوبًا.') : t('لا يعمل قبل إعداد بريد المنصة.')], ['maintenance', '0', t('وضع الصيانة'), t('تُغلق المنصة أمام الجميع ما عدا مديريها.')]] as [$n, $df, $l, $h]): ?>
         <label class="flex items-start gap-3"><input type="checkbox" name="<?= $n ?>" value="1" <?= $S($n, $df) === '1' ? 'checked' : '' ?> class="mt-1"><span><span class="font-medium text-sm"><?= e($l) ?></span><span class="block text-xs text-ink-500"><?= e($h) ?></span></span></label><?php endforeach; ?>
       <?= $in('maintenance_message', t('رسالة الصيانة (اختيارية)'), $S('maintenance_message'), 'maxlength="500" placeholder="' . e(t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) . '"') . $save('access') ?></form>
 

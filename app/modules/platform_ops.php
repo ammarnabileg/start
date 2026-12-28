@@ -18,12 +18,27 @@ function po_job_groups(): array
         'comp' => [t('متابعة المنافسين'), ['competitors']],
     ];
 }
+/** الخطوات التي فشلت في ناتج الجولة: [الخطوة => أرقام الشركات]، و0 لخطوات المنصة. الصيغ كما تكتبها الخطوات نفسها، ومصدر عاد فارغًا يعني أنه لم يُقرأ */
+function po_run_errors(array $out): array
+{
+    $err = [];
+    foreach ($out as $l) {
+        $l = (string)$l; $w = preg_match('/^ws (\d+)/', $l, $x) ? (int)$x[1] : 0;
+        if (preg_match_all('/([a-z_0-9]+)=error\b/', $l, $m)) foreach ($m[1] as $k) $err[$k][$w] = $w;
+        if ($w) continue;
+        if (preg_match('/^wa_sched\b.*\berrors=[1-9]/', $l)) $err['wa_sched'][0] = 0;
+        elseif (preg_match('/^(tenders_[a-z]+): .*(\berror\b|:empty\b)/', $l, $m)) $err[$m[1]][0] = 0;
+        elseif (preg_match('#^feeds: 0/[1-9]#', $l)) $err['tenders_feeds'][0] = 0;
+        elseif (preg_match('/^awards:(empty|error)/', $l)) $err['awards'][0] = 0;
+        elseif (preg_match('/^bids_bahrain: pages 0 .*\bfail [1-9]/', $l)) $err['bids_bahrain'][0] = 0;
+    }
+    return $err;
+}
 /** يُستدعى في نهاية كل جولة كاملة: آخر نجاح وآخر خطأ لكل مجموعة، وآخر 24 جولة */
 function po_jobs_record(array $out, int $sec): void
 {
     try {
-        $err = []; $now = gmdate('Y-m-d H:i:s');
-        foreach ($out as $l) if (preg_match_all('/([a-z_0-9]+)=error\b/', (string)$l, $m)) { $w = preg_match('/^ws (\d+)/', (string)$l, $x) ? (int)$x[1] : 0; foreach ($m[1] as $k) $err[$k][$w] = $w; }
+        $err = po_run_errors($out); $now = gmdate('Y-m-d H:i:s');
         $s = json_decode((string)setting('cron_jobs', ''), true) ?: []; $known = [];
         $put = function (string $g, array $bad) use (&$s, $now) { $o = $s['g'][$g] ?? []; if ($bad) { $o['err'] = $now; $o['bad'] = $bad; } else { $o['ok'] = $now; $o['bad'] = []; } $s['g'][$g] = $o; };
         foreach (po_job_groups() as $g => [, $keys]) { $bad = []; foreach ($keys as $k) { $known[$k] = 1; if (isset($err[$k])) $bad[$k] = array_values(array_slice($err[$k], 0, 20)); } $put($g, $bad); }

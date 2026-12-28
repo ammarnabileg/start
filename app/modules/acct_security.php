@@ -83,19 +83,71 @@ function ua_label(string $ua): array
 }
 
 /** حذف بيانات الأمان مع حذف الحساب */
-function sec_forget(int $uid): void { foreach (['user_sessions', 'user_2fa'] as $tb) sec_try(function () use ($tb, $uid) { db()->prepare("DELETE FROM $tb WHERE user_id = ?")->execute([$uid]); }); }
+function sec_forget(int $uid): void { foreach (['user_sessions', 'user_2fa', 'login_links'] as $tb) sec_try(function () use ($tb, $uid) { db()->prepare("DELETE FROM $tb WHERE user_id = ?")->execute([$uid]); }); }
 
 /* ---------- إتمام الدخول ---------- */
 
 /** آخر خطوة في كل دخول: جلسة جديدة، والجهاز، والسجل */
 function login_finish(int $uid, string $email): void
 {
-    throttle_clear('acc', $email);
+    throttle_clear('acc', $email); $newDev = !device_known($email); // قبل حفظ الجهاز
     session_login($uid); device_remember($email); sess_open($uid);
+    if ($newDev) login_new_device($uid);
     try {
         db()->prepare('UPDATE users SET last_login_at = NOW() WHERE id = ?')->execute([$uid]);
         db()->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'login')")->execute([$uid]); // مباشرة بالمعرّف: current_user() محفوظ من قبل الدخول
     } catch (Throwable $e) { error_log('login log: ' . $e->getMessage()); }
+}
+
+/** دخول من جهاز لم يُستخدم من قبل: سطر في سجل الحساب، ورسالة لصاحبه إن كان بريد المنصة معدًّا. أول دخول للحساب لا يُنبَّه إليه */
+function login_new_device(int $uid): void
+{
+    try {
+        $st = db()->prepare('SELECT email, last_login_at FROM users WHERE id = ?'); $st->execute([$uid]); $u = $st->fetch(); if (!$u || empty($u['last_login_at'])) return;
+        $dev = ua_label((string)($_SERVER['HTTP_USER_AGENT'] ?? ''))[0];
+        db()->prepare("INSERT INTO activity_log (user_id, action, details) VALUES (?, 'security.new_device', ?)")->execute([$uid, mb_substr($dev, 0, 120)]);
+        $k = $uid . '|' . (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+        if (!smtp_platform_config() || throttle_count('ndm', $k, 1440) > 0 || throttle_count('ndu', (string)$uid, 1440) >= 5) return; // رسالة واحدة لكل جهاز في اليوم، وخمس على الأكثر للحساب
+        throttle_hit('ndm', $k); throttle_hit('ndu', (string)$uid);
+        sec_mail($u, t('دخول إلى حسابك من جهاز جديد'), t('سُجّل دخول إلى حسابك من جهاز لم تستخدمه من قبل: %s، في %s (بتوقيت %s). إن كنت أنت فلا يلزمك شيء. وإن لم تكن أنت فغيّر كلمة مرورك الآن، ثم أنهِ الأجهزة الأخرى من صفحة حسابي.', $dev, (new DateTime('now', new DateTimeZone(site_timezone())))->format('d/m/Y H:i'), site_timezone()));
+    } catch (Throwable $e) { error_log('new device: ' . $e->getMessage()); }
+}
+
+/* ---------- رابط الدخول بالبريد ---------- */
+
+const LL_MIN = 15;
+/** متاح فقط إن فعّله مدير المنصة وكان بريد المنصة معدًّا */
+function ll_on(): bool { return setting('login_link', '0') === '1' && smtp_platform_config() !== null; }
+function ll_table(): void
+{
+    if (sec_try(function () { db()->query('SELECT 1 FROM login_links LIMIT 1'); return true; }, false)) return;
+    db()->exec('CREATE TABLE IF NOT EXISTS login_links (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, tok CHAR(64) NOT NULL, fp CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME NULL, UNIQUE KEY tok (tok), KEY u (user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+}
+function ll_send(array $u): void
+{
+    if (site_base() === '') { error_log('login link: site_base is empty'); return; }
+    ll_table(); $n = time(); $tok = bin2hex(random_bytes(32));
+    db()->prepare('DELETE FROM login_links WHERE expires_at < ?')->execute([gmdate('Y-m-d H:i:s', $n - 86400)]);
+    db()->prepare('INSERT INTO login_links (user_id, tok, fp, expires_at) VALUES (?,?,?,?)')->execute([(int)$u['id'], hash('sha256', $tok), hash('sha256', (string)$u['password_hash']), gmdate('Y-m-d H:i:s', $n + LL_MIN * 60)]);
+    db()->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'security.login_link')")->execute([(int)$u['id']]);
+    $l = site_base() . '/' . url('login', ['lt' => $tok]);
+    send_mail((string)$u['email'], t('رابط الدخول إلى حسابك'), '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('اضغط الزر للدخول إلى حسابك دون كلمة مرور. الرابط صالح %s دقيقة ولمرة واحدة.', LL_MIN)) . '</p>'
+        . '<p><a href="' . e($l) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('سجّل دخولك')) . '</a></p><p style="color:#5C6862;font-size:13px">' . e(t('إن لم يعمل الزر فانسخ هذا الرابط:')) . '<br><span dir="ltr">' . e($l) . '</span></p>'
+        . '<p style="color:#5C6862;font-size:13px">' . e(t('لا ترسل هذا الرابط إلى أحد. إن لم تطلبه فتجاهل الرسالة.')) . '</p></div>', smtp_platform_config());
+}
+/** صاحب رابط صالح، دون استهلاكه */
+function ll_user(string $tok): ?array
+{
+    if (strlen($tok) !== 64) return null;
+    return sec_try(function () use ($tok) {
+        $st = db()->prepare("SELECT l.id lid, l.fp, u.id, u.email, u.password_hash, u.role FROM login_links l JOIN users u ON u.id = l.user_id WHERE l.tok = ? AND l.used_at IS NULL AND l.expires_at > ? AND COALESCE(u.status, 'active') = 'active'"); $st->execute([hash('sha256', $tok), gmdate('Y-m-d H:i:s')]); $r = $st->fetch();
+        return $r && hash_equals((string)$r['fp'], hash('sha256', (string)$r['password_hash'])) ? $r : null; // تغيير كلمة المرور يبطل الروابط السابقة
+    }, null) ?: null;
+}
+function ll_use(array $r): bool
+{
+    $n = gmdate('Y-m-d H:i:s'); $st = db()->prepare('UPDATE login_links SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?'); $st->execute([$n, (int)$r['lid'], $n]); if ($st->rowCount() !== 1) return false;
+    db()->prepare('UPDATE login_links SET used_at = ? WHERE user_id = ? AND used_at IS NULL')->execute([$n, (int)$r['id']]); return true;
 }
 
 /* ---------- التحقق بخطوتين ---------- */

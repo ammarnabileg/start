@@ -281,7 +281,7 @@ try {
         }
     } catch (Throwable $t) {}
     save_setting('cron_last_run', gmdate('Y-m-d H:i:s'));
-    po_jobs_record($out, (int)(microtime(true) - $GLOBALS['cron_t0']));
+    if (function_exists('po_jobs_record')) po_jobs_record($out, (int)(microtime(true) - $GLOBALS['cron_t0']));
 } finally {
     save_setting('cron_running', '0');
     try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_cron'))"); } catch (Throwable $e) {}
