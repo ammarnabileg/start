@@ -3617,3 +3617,6 @@ body:has(#tm.ta) .fu-box{bottom:auto;top:76px}
 main:has(#tm.ta) .ver{display:none}
 @media(max-width:899px){.ta.on{position:fixed;z-index:20;inset:64px 0 0;height:auto!important;margin:0;border:0;border-radius:0}.ta.on .ta-v form{padding-bottom:calc(.6rem + env(safe-area-inset-bottom))}}
 body:has(#tm.ta) .fixed.bottom-4.inset-x-0{bottom:auto;top:140px}
+.dark .mi-er{color:#fca5a5}
+@media(max-width:899px){#main:has(.od-m),main:has(.od-m){padding-bottom:5.5rem}}
+body:has(#tm.ta) .fixed.bottom-4.inset-x-0 *{pointer-events:none}

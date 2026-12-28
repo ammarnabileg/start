@@ -49,7 +49,7 @@
       O.on = false; s++; M1.innerHTML = '<div class="od-in"><p>' + esc(O.ask) + '</p><p class="mi-er" role="alert"' + (m ? '' : ' hidden') + '>' + esc(m || '') + '</p><p class="mi-mu" role="status"></p><button type="button" class="btn-primary">' + esc(O.go) + '</button></div>'; var b = M1.querySelector('button'), er = M1.querySelector('.mi-er'), sx = M1.querySelector('[role=status]');
       function bad(t) { er.textContent = t; er.hidden = false; sx.textContent = ''; b.disabled = false; }
       b.onclick = function () {
-        b.disabled = true; er.hidden = true; var w = window.open('about:blank', '_blank', 'width=560,height=720'); if (!chn && window.BroadcastChannel) { chn = new BroadcastChannel('ms_drive'); chn.onmessage = function (ev) { if (O.on || dead) return; if (ev.data) shell(); else bad(O.bad); }; }
+        b.disabled = true; er.hidden = true; var w = window.open('about:blank', '_blank', 'width=560,height=720'); if (!chn && window.BroadcastChannel) { chn = new BroadcastChannel('ms_drive'); chn.onmessage = function (ev) { if (O.on || dead) return; if (ev.data === 1) shell(); else bad(typeof ev.data === 'string' && ev.data ? ev.data : O.bad); }; }
         api('on').then(function (j) { if (dead || !j.ok || !j.url) { if (w) w.close(); if (dead) return; return j.ok ? shell() : bad(j.error || S.err); } if (!w) return bad(O.pop); w.location.href = j.url; sx.textContent = O.wait; b.disabled = false; });
       };
     }
