@@ -150,7 +150,6 @@ function nav_items(): array
         ['key' => 'inbox', 'module' => 'inbox', 'label' => t('الرسائل'), 'section' => $s4],
         ['key' => 'comments', 'module' => 'inbox', 'label' => t('التعليقات'), 'section' => $s4],
         ...($myMail ? [['key' => 'mail', 'label' => t('البريد'), 'section' => $s4]] : []),
-        ...($uidN && empty($_SESSION['impersonator']) && function_exists('mc_get') && (mc_get($uidN) || uc_ms_ready()) ? [['key' => 'ms_copilot', 'label' => t('اسأل Copilot'), 'section' => $s4]] : []),
         ['key' => 'automations', 'label' => t('الردود التلقائية'), 'section' => $s4, 'module' => 'automations', 'also' => ['workflows']],
         ['key' => 'gmb', 'label' => 'Google Business', 'section' => $s4, 'module' => 'gmb',
             'tabs' => ['gmb_reviews' => t('التقييمات'), 'gmb_location' => t('بيانات الفرع'), 'gmb_media' => t('الصور')]],
