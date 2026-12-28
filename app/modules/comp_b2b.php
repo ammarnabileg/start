@@ -73,7 +73,7 @@ function cb_clients(string $html): array
     $out = [];
     foreach ($names as $n) {
         $n = trim(preg_replace('/\s+/u', ' ', html_entity_decode($n, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
-        $n = trim(preg_replace('/^(شعار|لوجو|logo( of)?)\s+|\s+(logo|شعار|لوجو)$/iu', '', $n), " -–|·");
+        $n = utrim(preg_replace('/^(شعار|لوجو|logo( of)?)\s+|\s+(logo|شعار|لوجو)$/iu', '', $n), " -–|·");
         if (mb_strlen($n) < 2 || mb_strlen($n) > 60 || preg_match('/^(logo|image|img|icon|banner|slider|photo|picture|صورة|\d+|[\w-]+\.(png|jpe?g|svg|webp))$/iu', $n)) continue;
         $out[mb_strtolower($n)] = $n;
     }

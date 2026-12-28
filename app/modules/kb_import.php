@@ -127,7 +127,7 @@ function kb_import_site(string $url, ?array $given = null): array
             // سطر فيه خصم أو عرض مش خدمة بسعر (زي "خصم 10% على الطلبات فوق 200 ريال")
             $isOffer = (bool)preg_match('/(خصم|تخفيض|عرض خاص|مجان|هدية|كوبون|\d+\s?%|٪|\boff\b|discount|\bfree\b|promo)/iu', $ln);
             if (!$isOffer && mb_strlen($ln) <= 120 && preg_match('/^(.{2,70}?)[\s:\--|•]+((?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|\$|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار)?\s?[\d٠-٩][\d٠-٩,.٬]*\s?(?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار|\$)?)\s*$/u', $ln, $pm2) && preg_match('/(SAR|EGP|AED|USD|KWD|QAR|\bLE\b|L\.E|\$|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار)/u', $pm2[2])) {
-                $nm = trim($pm2[1], " \t-:|•"); if (mb_strlen($nm) >= 2 && !preg_match('/^(total|المجموع|الإجمالي|vat|ضريبة)/iu', $nm)) $svc[mb_strtolower($nm)] = $svc[mb_strtolower($nm)] ?? ['name' => $nm, 'price' => trim($pm2[2]), 'details' => ''];
+                $nm = utrim($pm2[1], " \t-:|•"); if (mb_strlen($nm) >= 2 && !preg_match('/^(total|المجموع|الإجمالي|vat|ضريبة)/iu', $nm)) $svc[mb_strtolower($nm)] = $svc[mb_strtolower($nm)] ?? ['name' => $nm, 'price' => trim($pm2[2]), 'details' => ''];
             }
             // بطاقات أسعار: السعر في سطر لوحده (زي "3,900 LE")، واسم الباقة في سطر فيه كلمة باقة/خطة/Plan قبله بشوية
             elseif (!$isOffer && mb_strlen($ln) <= 40 && preg_match('/^\s*(?:(?:SAR|EGP|AED|USD|KWD|QAR|LE|L\.E|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار|\$)\s?)?[\d٠-٩][\d٠-٩,.٬]{1,}\s?(?:SAR|EGP|AED|USD|KWD|QAR|\bLE\b|L\.E|ر\.?\s?س|ريال|جنيه|ج\.?م|درهم|دينار|\$)\s*$/u', $ln)) {
