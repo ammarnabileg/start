@@ -419,7 +419,7 @@ function ai_auto_reply(int $wid, bool $force = false, ?array $hookMsg = null, ?a
     $own = null; if (($hookMsg || $hookCmt) && function_exists('acr_claim') && ($z0 = zernio_or_null())) {
         if ($hookMsg) $own = acr_claim($wid, 'dm', (string)$hookMsg['accountId'], (string)$hookMsg['lastMessage'], ai_ts($hookMsg['lastMessageAt'] ?? null) ?: time(), [], null, (string)$hookMsg['id']);
         elseif ($own = acr_claim($wid, 'comment', (string)$hookCmt['accountId'], (string)$hookCmt['text'], time(), [(string)$hookCmt['postId']], $z0)) $hookCmt['rulePost'] = (string)($own['post'] ?? '');
-        if ($hookMsg && !ai_ts($hookMsg['lastMessageAt'] ?? null)) $hookMsg['lastMessageAt'] = time();
+        if ($hookMsg && !ai_ts($hookMsg['lastMessageAt'] ?? null)) $hookMsg = ['lastMessageAt' => time(), 'noTime' => 1] + $hookMsg;
     }
     if ($own) { ai_unlock('reply', $wid); return acr_tick($wid, $z0, 1, $hookMsg, $hookCmt); }
     try { return ai_auto_reply_run($wid, $force, $hookMsg, $hookCmt); } finally { ai_unlock('reply', $wid); }

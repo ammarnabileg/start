@@ -3229,6 +3229,6 @@ html[dir=rtl] .adt-l p{text-align:right}html[dir=ltr] .adt-l p{text-align:left}.
 #pr .pr-uf .dp-btn{background:rgb(var(--surface))!important;color:rgb(var(--ink-800))!important;border:1px solid rgb(var(--ink-200))!important;box-shadow:none;min-width:0;height:auto;min-height:34px;padding:4px 8px;font-size:.8rem;border-radius:9px}#pr .pr-uf .dp-btn>span{overflow:hidden;text-overflow:ellipsis}#pr .pr-uf .dp-btn svg{width:16px;height:16px;flex:none}
 @media(max-width:639px){.dp-foot .dp-info{flex-basis:100%}.dp-foot button{flex:1}}
 .pr-ufw{display:block;min-width:0}@media(max-width:1023px){#pr .pr-ufw{grid-column:1/-1}}
-.fu-box{position:fixed;z-index:95;inset-inline-end:1rem;bottom:calc(6rem + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:.5rem;width:min(360px,calc(100vw - 32px))}
+.fu-box{position:fixed;z-index:95;inset-inline-end:1rem;bottom:calc(6rem + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:.5rem;width:min(360px,calc(100vw - 2rem))}
 .ui-head .fm-menu{bottom:auto;top:calc(100% + 6px)}.ui-head .fm-more summary{display:inline-flex;align-items:center;gap:.4rem;height:auto}
 @media(max-width:640px){.ui-head .fm-menu{inset-inline-end:auto;inset-inline-start:0}}

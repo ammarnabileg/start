@@ -135,7 +135,7 @@ function acr_ai_text(int $wid, array $cfg, string $tx, string $channel, string $
     $x = trim((string)($d['reply'] ?? ''), " \n\"'«»");
     if ($channel === 'comment' && ($d['src'] ?? '') === 'skip') return ['', false, (string)($d['reason'] ?? ''), true]; // منشن أو بلا نص: لا رد ولا تنبيه للفريق
     if (($d['action'] ?? '') === 'handoff' || $x === '') return ['', true, (string)($d['reason'] ?? '')];
-    return [function_exists('ai_sign') ? ai_sign($cfg, $x) : $x, false, ''];
+    return [function_exists('ai_sign') ? ai_sign($cfg, $x) : $x, false, '', false, (string)($d['guard'] ?? '')]; // الخامس: سبب عدم اجتياز فحص السلامة، فلا يُرسل النص
 }
 
 function acr_time($v): int { return function_exists('ai_ts') ? (int)ai_ts($v) : (int)strtotime((string)$v); }
@@ -158,11 +158,32 @@ function acr_claim(int $wid, string $trig, string $acc, string $tx, int $ts, arr
     foreach ($c as $r) {
         if ($ts < max((int)($r['since'] ?? time()), $min) || ($trig !== 'dm' && !empty($r['post']) && !in_array((string)$r['post'], $posts, true)) || !acr_match($r, $tx)) continue;
         // رسالة ترحيب ثابتة أُرسلت قبل قليل: ما بعدها ليس من شأن القاعدة
-        if ($trig === 'dm' && ($r['mode'] ?? 'ai') === 'fixed' && !array_filter((array)($r['kw'] ?? []))) { $d = json_decode((string)setting('acr_dm_done_' . $wid, ''), true) ?: []; if ((int)($d['q:' . $r['id'] . ':' . $conv] ?? 0) > time() - acr_dm_limits()[1]) return null; }
+        if ($trig === 'dm' && ($r['mode'] ?? 'ai') === 'fixed' && !array_filter((array)($r['kw'] ?? []))) { $d = json_decode((string)setting('acr_dm_done_' . $wid, ''), true) ?: []; if ((int)($d['q:' . $r['id'] . ':' . $conv] ?? 0) > time() - acr_dm_limits()[1]) return acr_dm_handled($d, $conv, $tx, $ts) ? $r : null; } // إلا الرسالة التي ردّت عليها القاعدة نفسها
         return $r;
     }
     return null;
 }
+/**
+ * تدخل الموظف يوقف القاعدة كما يوقف الرد العام، بالمدة نفسها: ردّ من المنصة، أو من التطبيق نفسه ($human وقته)، ما لم يُستأنف. يعيد السبب أو ''
+ */
+function acr_human(int $wid, string $key, array $cfg, int $human, array $info): string
+{
+    if (!function_exists('ai_human_recent')) return ''; if (!function_exists('ai_agent_resumed')) require_once __DIR__ . '/../views/ai_agent.php';
+    $m = max(5, (int)($cfg['pause'] ?? 30)); $res = ai_agent_resumed($wid, $key);
+    if (ai_human_recent($wid, $key, $m) && $res < time() - 5) { $h = json_decode((string)setting('ai_human_' . $wid, ''), true) ?: []; ai_agent_pause_set($wid, $key, (int)($h[$key] ?? time()) + $m * 60, $info); return t('موظف ردّ من المنصة خلال آخر %s دقيقة', $m); }
+    if ($human && $human > time() - $m * 60 && $human > $res) { ai_agent_pause_set($wid, $key, $human + $m * 60, $info); return t('موظف ردّ من التطبيق خلال آخر %s دقيقة', $m); }
+    return '';
+}
+function acr_last_line(string $m): string { $l = preg_split('/\R/u', trim($m)) ?: ['']; return md5(trim((string)end($l))); } // الإشعار قد يجمع رسائل متتالية، والقائمة تعرض آخرها فقط
+/** هل عولجت هذه الرسالة؟ t: [وقت آخر رسالة عولجت، بصمة نصها، 1 إن كان الوقت من ساعتنا لا من المنصة] */
+function acr_dm_handled(array $done, string $id, string $m, int $lt): bool
+{
+    if (isset($done[$id . ':' . md5($m . '|' . $lt)])) return true;
+    $x = (array)($done['t:' . $id] ?? []); $t = (int)($x[0] ?? 0); if (!$t || !$lt) return false; $sl = empty($x[2]) ? 0 : 120;
+    if ($lt < $t - $sl) return true;
+    return abs($lt - $t) <= $sl && acr_last_line($m) === ($x[1] ?? '');
+}
+
 /** آخر فحص لكل قاعدة: متى، وكم فُحص، ولماذا لم يُرد */
 function acr_seen(int $wid): array { return (array)(mi_cache_get('acr.' . $wid, 30 * 86400) ?: []); }
 function acr_seen_put(int $wid, array $rules, array $S): void
@@ -229,6 +250,9 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
         if (!$mine) continue;
         if ($cmt) $list = ['comments' => [['id' => $cmt['id'], 'message' => $cmt['text'], 'createdTime' => time(), 'from' => ['name' => $cmt['name'], 'id' => $cmt['name']]]]];
         else try { $list = $z->comments($pid, $acc); } catch (Throwable $e) { continue; } // مرة واحدة لكل منشور مهما كان عدد القواعد
+        $human = 0; $walk = function ($l) use (&$walk, &$human, $wid, $pid) { foreach ((array)$l as $c) { $x = trim((string)($c['message'] ?? '')); $xt = acr_time($c['createdTime'] ?? $c['createdAt'] ?? null);
+            if (!empty($c['from']['isOwner']) && $x !== '' && function_exists('ai_sent_is') && !ai_sent_is($wid, $x, 'p:' . $pid, $xt)) $human = max($human, $xt); $walk($c['replies'] ?? []); } }; $walk($list['comments'] ?? $list['data'] ?? []);
+        $stop = acr_human($wid, 'p:' . $pid, $cfg, $human, ['name' => t('منشور'), 'platform' => (string)($mine[0]['plat'] ?? ''), 'kind' => 'comment']);
         foreach ((array)($list['comments'] ?? $list['data'] ?? []) as $c) {
             if ($n >= $max) break 2;
             $cid = (string)($c['id'] ?? ''); $tx = trim((string)($c['message'] ?? '')); $k = 'cm:' . $cid;
@@ -240,16 +264,17 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
             if (!$rule) continue;
             if (array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) { $done[$k] = 1; $touched = true; $hit([$rule], 'team'); continue; }
             $who = (string)($c['from']['name'] ?? ''); $contact = (string)($c['from']['id'] ?? $who); $rid = (string)$rule['id'];
+            if ($stop !== '') { $hit([$rule], 'team'); if (!isset($done['hs:' . $cid])) { $done['hs:' . $cid] = 1; $save(); acr_note($wid, $rid, $who, $contact, $tx, $stop, 'paused'); } continue; } // بلا حجز: بعد انتهاء المدة يُرد عليه إن لم يرد الفريق
             $link = url('comments', ['post' => $pid]); $pmDone = !empty($done['pm:' . $cid]);
             try {
                 // النصوص أولًا، ثم الحجز، ثم الإرسال: انقطاع التشغيل بعد الحجز لا يكرر الرد
                 $hand = false; $why = ''; $tag = false;
                 if (($rule['mode'] ?? 'ai') === 'fixed') $rt = trim((string)($rule['reply'] ?? ''));
-                else { $ar = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? '')); [$rt, $hand, $why] = $ar; $tag = !empty($ar[3]); }
+                else { $ar = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? '')); [$rt, $hand, $why] = $ar; $tag = !empty($ar[3]); if (!empty($ar[4])) { $rt = ''; $hand = true; $why = $ar[4]; } }
                 $dt = ''; $dmode = (string)($rule['dmode'] ?? 'none');
                 if (!$hand && !$tag && !$pmDone && ip_automation_dm_platform((string)($rule['plat'] ?? ''))) {
                     if ($dmode === 'fixed') $dt = trim((string)($rule['dtext'] ?? ''));
-                    elseif ($dmode === 'ai' && $aiOk) $dt = acr_ai_text($wid, $cfg, $tx, 'message', (string)($rule['dins'] ?? ''))[0];
+                    elseif ($dmode === 'ai' && $aiOk) { $da = acr_ai_text($wid, $cfg, $tx, 'message', (string)($rule['dins'] ?? '')); if (empty($da[4])) $dt = $da[0]; else { acr_handoff($wid, $rule, $who, $tx, $da[4], $link); acr_note($wid, $rid, $who, $contact, $tx, $da[4], 'handoff'); } }
                 }
                 $done[$k] = 1; $save();
                 if ($hand || ($rt === '' && $dt === '' && !$pmDone)) {
@@ -305,7 +330,7 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
         if ($id === '' || $acc === '' || $m === '') continue;
         $lt = acr_time($c['lastMessageAt'] ?? $c['updatedTime'] ?? null);
         $k = $id . ':' . md5($m . '|' . $lt); $mine = array_filter($rules, function ($r) use ($acc) { return (string)$r['acc'] === $acc; }); if (!$mine) continue; $hit($mine, 'n');
-        if (isset($done[$k]) || ($lt && $lt <= (int)($done['t:' . $id] ?? 0))) { $hit($mine, 'done'); continue; } // t: وقت آخر رسالة عولجت في المحادثة، من الإشعار الفوري أو من الفحص
+        if (acr_dm_handled($done, $id, $m, (int)$lt)) { $hit($mine, 'done'); continue; }
         $rule = null;
         foreach ($mine as $r) { if (!$lt || $lt < max((int)($r['since'] ?? time()), time() - 86400)) { $hit([$r], 'old'); continue; } if (acr_match($r, $m)) { $rule = $r; break; } $hit([$r], 'word'); } // قاعدة واحدة لكل رسالة
         if (!$rule) continue;
@@ -316,14 +341,23 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
         try {
             // آخر رسالة يجب أن تكون من العميل؛ وتعذّر قراءة المحادثة = محاولة لاحقة لا رد من غير تحقق
             $mr = $z->messages($id, $acc); $ms = (array)($mr['messages'] ?? ($mr['data'] ?? []));
-            $last = ''; $hist = [];
-            foreach ($ms as $x) { $tx = trim((string)($x['message'] ?? $x['text'] ?? '')); if ($tx === '') continue; $last = (string)($x['direction'] ?? ''); $hist[] = ($last === 'outgoing' ? 'Us: ' : 'Customer: ') . mb_substr($tx, 0, 400); }
+            $last = ''; $hist = []; $human = 0;
+            foreach ($ms as $x) { $tx = trim((string)($x['message'] ?? $x['text'] ?? '')); if ($tx === '') continue; $last = (string)($x['direction'] ?? ''); $xt = acr_time($x['createdAt'] ?? null); if ($last === 'outgoing' && function_exists('ai_sent_is') && !ai_sent_is($wid, $tx, 'c:' . $id, $xt)) $human = max($human, $xt); $hist[] = ($last === 'outgoing' ? 'Us: ' : 'Customer: ') . mb_substr($tx, 0, 400); }
             if ($msg) $hist[] = 'Customer: ' . mb_substr($m, 0, 400); // الإشعار يسبق سجل المحادثة
             elseif ($last === 'outgoing') { $done[$k] = 1; $save(); $hit([$rule], 'team'); continue; }
-            $hand = false; $why = '';
+            $mark = function () use (&$done, $k, $id, $lt, $m, $msg) { $done[$k] = 1; if ($lt >= (int)(((array)($done['t:' . $id] ?? []))[0] ?? 0)) $done['t:' . $id] = [$lt, acr_last_line($m), empty($msg['noTime']) ? 0 : 1]; };
+            if ($msg && $human > $lt && empty($msg['noTime'])) { $mark(); $save(); acr_note($wid, $rid, $who, $id, $m, t('موظف ردّ على العميل بعد رسالته'), 'paused'); continue; }
+            $stop = acr_human($wid, 'c:' . $id, $cfg, $human, ['name' => $who, 'platform' => (string)($c['platform'] ?? $rule['plat']), 'kind' => 'msg']);
+            if ($stop !== '') { $hit([$rule], 'team'); if (!isset($done['hs:' . $k])) { $done['hs:' . $k] = 1; $save(); acr_note($wid, $rid, $who, $id, $m, $stop, 'paused'); } continue; } // بلا حجز: بعد انتهاء المدة يُرد عليها إن بقيت آخر رسالة
+            $hand = false; $why = ''; $guard = '';
             if ($fixed) $rt = trim((string)($rule['text'] ?? ''));
-            else [$rt, $hand, $why] = acr_ai_text($wid, $cfg, $m, 'message', (string)($rule['ins'] ?? ''), implode("\n", array_slice($hist, -7, 6)));
-            $done[$k] = 1; $done['t:' . $id] = max($lt, (int)($done['t:' . $id] ?? 0)); $save();
+            else { $ar = acr_ai_text($wid, $cfg, $m, 'message', (string)($rule['ins'] ?? ''), implode("\n", array_slice($hist, -7, 6))); [$rt, $hand, $why] = $ar; $guard = (string)($ar[4] ?? ''); }
+            $mark(); $save();
+            if ($guard !== '') { // لم يجتز فحص السلامة: مسودة للمراجعة وتنبيه للفريق، كالرد العام
+                $dr = ai_drafts($wid); $dr[$id] = ['text' => $rt, 't' => time(), 'handoff' => false, 'reason' => '⚠ ' . $guard, 'guard' => 1, 'acc' => $acc, 'who' => $who, 'platform' => (string)($c['platform'] ?? $rule['plat']), 'in' => mb_substr($m, 0, 400)];
+                save_setting('ai_drafts_' . $wid, json_encode($dr, JSON_UNESCAPED_UNICODE)); acr_handoff($wid, $rule, $who, $m, '⚠ ' . $guard . ' - ' . t('الرد محفوظ كمسودة بانتظار مراجعتك'), url('assistant', ['tab' => 'agent']));
+                acr_note($wid, $rid, $who, $id, $m, $guard, 'handoff'); continue;
+            }
             if ($rt === '') {
                 if ($hand) acr_handoff($wid, $rule, $who, $m, $why, url('inbox', ['c' => $id, 'a' => $acc]));
                 acr_note($wid, $rid, $who, $id, $m, $why, $hand ? 'handoff' : 'skipped'); continue;
