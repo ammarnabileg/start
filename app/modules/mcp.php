@@ -265,7 +265,7 @@ function mcp_tools_public(array $tools): array
         $n = (string)$t['name']; $r = (bool)preg_match($ro, $n);
         $s = $clean($t['inputSchema'] ?? []); if (empty($s['properties'])) $s = ['type' => 'object', 'properties' => new stdClass()];
         return ['name' => $n, 'title' => ucfirst(str_replace('_', ' ', $n)), 'description' => (string)$t['description'], 'inputSchema' => $s,
-            'annotations' => $r ? ['readOnlyHint' => true, 'openWorldHint' => false] : ['readOnlyHint' => false, 'destructiveHint' => (bool)preg_match('/delete|remove|launch|publish|manage_design|cancel/', $n), 'idempotentHint' => false, 'openWorldHint' => (bool)preg_match('/launch|publish|schedule|reply|message|linkedin/', $n)]];
+            'annotations' => $r ? ['readOnlyHint' => true, 'openWorldHint' => false] : ['readOnlyHint' => false, 'destructiveHint' => (bool)preg_match('/delete|remove|launch|publish|manage_design|cancel/', $n), 'idempotentHint' => false, 'openWorldHint' => (bool)preg_match('/launch|publish|schedule|reply|message|linkedin/', $n)]] + (isset($t['_meta']) ? ['_meta' => $t['_meta']] : []);
     }, $tools);
 }
 
@@ -325,6 +325,13 @@ function mcp_tools(): array
             'campaign_id' => ['type' => 'integer', 'description' => 'Ad build id (from list_ad_campaigns)'],
             'max_daily_budget' => ['type' => 'number', 'description' => 'Maximum daily budget the user allows, in the account currency (ask the user)'],
         ]]],
+        ['name' => 'upload_media', 'description' => 'Upload images, videos, or documents to the workspace media library and get a media_id for each one. Then pass the ids as media_ids to schedule_post, keeping each design with its own text. Four ways: (1) files: attachments from this chat; (2) urls: public direct https links; (3) data_base64: one small file, up to 10 MB; (4) call it with no file to get a temporary upload_url, then send local files to it with curl (best for many or large files). Up to 10 files per call, 200 MB each. Uploading does not publish anything.', 'inputSchema' => ['type' => 'object', 'properties' => [
+            'files' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['download_url' => ['type' => 'string'], 'file_id' => ['type' => 'string'], 'mime_type' => ['type' => 'string'], 'file_name' => ['type' => 'string']], 'required' => ['download_url', 'file_id'], 'additionalProperties' => false], 'description' => 'Files attached in the chat'],
+            'urls' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Public direct https links to the files'],
+            'data_base64' => ['type' => 'string', 'description' => 'Content of one small file in base64'],
+            'name' => ['type' => 'string', 'description' => 'File name when uploading one file, such as "post-1.png"'],
+            'folder' => ['type' => 'string', 'description' => 'Media library folder. It is created if missing'],
+        ]], '_meta' => ['openai/fileParams' => ['files']], 'scope' => 'write'],
         ['name' => 'list_media', 'description' => 'List files in the workspace media library (images, videos, audio, documents), each with id, name, kind, size in bytes, and url. Use image ids as reference images for create_content_plan, or a video id to publish it. Optionally filter by kind.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer'], 'kind' => ['type' => 'string', 'enum' => ['', 'image', 'video', 'audio', 'doc'], 'description' => 'Optional filter: image, video, audio, or doc']]]],
         ['name' => 'get_media', 'description' => 'Get one media library file by id. Images (up to 8MB) are returned inline so they can be viewed; videos and larger files are returned as metadata with a direct url. Find ids via list_media or a content plan.', 'inputSchema' => ['type' => 'object', 'required' => ['media_id'], 'properties' => ['media_id' => ['type' => 'integer', 'description' => 'Media library file id']]]],
         ['name' => 'analytics_summary', 'description' => 'Review social (organic) performance for a period and get stats plus concrete suggestions on what to improve. Returns impressions, reach, engagement and rate, follower growth, posts published, a messages summary, top posts, and a suggestions list. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => [
@@ -589,6 +596,11 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $dpl = (int)($args['plan_id'] ?? 0); if (!$dpl) return $err('plan_id is required.');
             return mcp_do_admin($tokenId, 'delete_plan', 'Delete content plan #' . $dpl, ['plan_id' => $dpl], $text, $err);
 
+        case 'upload_media':
+            if (!mcp_scope_allows($scopes, 'write')) return $err('This token is read-only. Create a token with "write" permission to upload files.');
+            try { return $text(mcp_up_tool($args, $tokenId)); }
+            catch (PDOException $ex) { return $err('Could not save the file.'); }
+            catch (RuntimeException $ex) { return $err($ex->getMessage()); }
         case 'list_media':
             if (!function_exists('media_list')) return $text([]);
             $n = max(1, min(50, (int)($args['limit'] ?? 20)));
@@ -1661,7 +1673,7 @@ function mcp_tool_module(string $name): ?string
         '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
         '/^(get_knowledge|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
         '/^(daily_brief|linkedin_lookup|linkedin_add|ext_status|ext_message)$/' => 'crm',
-        '/^(list_media|get_media)$/' => 'media',
+        '/^(list_media|get_media|upload_media)$/' => 'media',
     ];
     foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
     return null;
@@ -1694,7 +1706,7 @@ function mcp_tool_perms(string $name): ?array
         '/^list_social_accounts$/' => ['accounts.view|posts.create'],
         '/^(list_posts|list_media|get_media)$/' => ['posts.view'],
         '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'ai.use'],
-        '/^(manage_design|list_designs|list_content_bank|list_content_plans)$/' => ['posts.create'],
+        '/^(upload_media|manage_design|list_designs|list_content_bank|list_content_plans)$/' => ['posts.create'],
         '/^(schedule_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
         '/^(get_knowledge|get_company_brief|create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],
