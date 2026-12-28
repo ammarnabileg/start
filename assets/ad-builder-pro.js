@@ -17,7 +17,7 @@
   /* ---------- شريط الخطوات ---------- */
   function steps(iss) { var cur = X.sel(), errs = function (t) { return iss.filter(function (x) { return x.lvl === 'err' && (t === 'launch' || x.t === t); }).length; },
       tips = iss.filter(function (x) { return x.lvl !== 'err'; }).length, nAds = D.adSets.reduce(function (a, s) { return a + s.ads.length; }, 0),
-      st = [['campaign', P.s1, 'target', X.gk() ? S.kinds[X.kindOf()][0] : (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', fmt(P.nSets, D.adSets.length), errs('adset')], ['ad', P.s3, 'image', fmt(P.nAds, nAds), errs('ad')], ['launch', P.s4, 'spark', tips ? fmt(S.nTips, tips) : P.review, errs('launch')]];
+      st = [['campaign', P.s1, 'target', X.gk() ? S.kinds[X.kindOf()][0] : (S.goals[D.campaign.goal] || [''])[0], errs('campaign')], ['adset', P.s2, 'users', (window.en1 || String)(fmt(P.nSets, D.adSets.length)), errs('adset')], ['ad', P.s3, 'image', (window.en1 || String)(fmt(P.nAds, nAds)), errs('ad')], ['launch', P.s4, 'spark', tips ? fmt(S.nTips, tips) : P.review, errs('launch')]];
     var gone = A.state === 'launched';
     if (gone) return '<nav class="ab-steps" style="display:none"></nav>'; // أُطلقت: لا معنى لسؤال «جاهز للإطلاق؟»
     var done = st.filter(function (x) { return !x[4]; }).length, pct = Math.round(done / 4 * 100);

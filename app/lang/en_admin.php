@@ -39,7 +39,7 @@ return [
     'صفحة التحديث' => 'Update page',
     'المستخدم' => 'User',
     'العملية أو التفاصيل' => 'Action or details',
-    '%s عملية' => '%s actions',
+    '%s عملية' => 'Actions: %s',
     'الوقت' => 'Time',
     'العملية' => 'Action',
     'مفيش نشاط بالفلاتر دي.' => 'No activity matches these filters.',
