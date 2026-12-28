@@ -7836,4 +7836,12 @@ return [
     "بلا خطوة تالية" => "No next step",
     "قراءة الملف تحتاج ربط ذكاء اصطناعي" => "Reading the file needs an AI connection",
     "يمكنك إدخال البنود يدويًا الآن، أو ربط مزود ذكاء اصطناعي لقراءة الملفات تلقائيًا." => "You can enter the items by hand now, or connect an AI provider to read files automatically.",
+    "أين يتوقف الزائر" => "Where visitors stop",
+    "مشروط" => "Conditional",
+    "نسبة من أجاب عن كل سؤال ممن بدؤوا الإجابة (%s) منذ %s. السؤال الذي تهبط عنده النسبة هو الأقرب لسبب التوقف." => "Share who answered each question, out of those who started answering (%s) since %s. The question where the share drops is the likeliest reason for stopping.",
+    "يظهر دائمًا" => "Always shown",
+    "يظهر إذا كانت إجابة: %s" => "Shown if the answer to: %s",
+    "ظهور السؤال" => "Question visibility",
+    "أي من هذه الإجابات" => "Any of these answers",
+    "أُزيل شرط ظهور السؤال «%s» لأن السؤال أو الخيار المرتبط به تغيّر." => "The condition on “%s” was removed because the linked question or option changed.",
 ];

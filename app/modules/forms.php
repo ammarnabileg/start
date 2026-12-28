@@ -63,7 +63,7 @@ function frm_purge(int $wid, string $id): int
     frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]);
     while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
     $d = db()->prepare('DELETE FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $d->execute([$wid, $id]);
-    try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
+    try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
     frm_edit_list($wid, function (array $all) use ($id) { return array_filter($all, function ($x) use ($id) { return (string)($x['id'] ?? '') !== $id || empty($x['del']); }); });
     return $d->rowCount();
 }
@@ -126,6 +126,26 @@ function frm_hit(int $wid, string $fid, string $k): void
     if (!in_array($k, ['v', 's', 'd'], true)) return;
     try { frm_hits_db(); db()->prepare("INSERT INTO frm_hits (workspace_id, form_id, day, $k) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE $k = $k + 1")->execute([$wid, $fid, fmt_date(gmdate('Y-m-d H:i:s'), 'Y-m-d')]); }
     catch (Throwable $e) { error_log('frm hit: ' . $e->getMessage()); }
+}
+/** لكل سؤال: كم زائرًا أجابه، و _s عدد من أجاب عن سؤال واحد على الأقل. أعداد فقط بلا إجابات */
+function frm_qhits_db(): void
+{
+    static $ok = false; if ($ok) return;
+    try { db()->query('SELECT 1 FROM frm_qhits LIMIT 1'); } catch (Throwable $e) { db()->exec('CREATE TABLE IF NOT EXISTS frm_qhits (workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, qk VARCHAR(12) NOT NULL, n INT UNSIGNED NOT NULL DEFAULT 0, since DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (workspace_id, form_id, qk)) DEFAULT CHARSET=utf8mb4'); }
+    $ok = true;
+}
+function frm_qhit(int $wid, array $f, array $ks, bool $first): void
+{
+    $ks = array_values(array_unique(array_intersect(array_column($f['q'], 'k'), $ks))); if (!$ks) return; if ($first) $ks[] = '_s';
+    try { frm_qhits_db(); $st = db()->prepare('INSERT INTO frm_qhits (workspace_id, form_id, qk, n) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE n = n + 1'); foreach ($ks as $k) $st->execute([$wid, (string)$f['id'], $k]); }
+    catch (Throwable $e) { error_log('frm qhit: ' . $e->getMessage()); }
+}
+/** @return array{n:int,since:string,q:array<string,int>}|null */
+function frm_qhits(int $wid, string $fid): ?array
+{
+    try { frm_qhits_db(); $st = db()->prepare('SELECT qk, n, since FROM frm_qhits WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $fid]); $r = array_column($st->fetchAll(), null, 'qk'); } catch (Throwable $e) { return null; }
+    if (empty($r['_s']['n'])) return null; $n = (int)$r['_s']['n']; $q = []; foreach ($r as $k => $x) if ($k !== '_s') $q[(string)$k] = min($n, (int)$x['n']);
+    return ['n' => $n, 'since' => (string)$r['_s']['since'], 'q' => $q];
 }
 /** حد العدّ: 40 في الساعة لكل عنوان، بمفتاح مجزّأ مستقل عن حد الإرسال */
 function frm_hit_ok(int $wid): bool

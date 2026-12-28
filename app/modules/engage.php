@@ -206,9 +206,15 @@ function cap_questions(array $cfg): array
             if ($t === 'slot') { $b = (array)($x['b'] ?? []); $tm = function ($v, $d) { return preg_match('/^\d{2}:\d{2}$/', (string)$v) ? (string)$v : $d; };
                 $row['b'] = ['d' => array_values(array_unique(array_filter(array_map('intval', (array)($b['d'] ?? [0, 1, 2, 3, 4])), function ($d) { return $d >= 0 && $d <= 6; }))) ?: [0, 1, 2, 3, 4],
                     'f' => $tm($b['f'] ?? '', '10:00'), 'to' => $tm($b['to'] ?? '', '17:00'), 'len' => max(15, min(240, (int)($b['len'] ?? 30))), 'ah' => max(1, min(60, (int)($b['ah'] ?? 14))), 'nt' => max(0, min(168, (int)($b['nt'] ?? 3)))]; }
+            $c = (array)($x['if'] ?? []); if (is_scalar($c['k'] ?? null) && !empty($c['v'])) $row['if'] = ['k' => (string)$c['k'], 'v' => array_values(array_map(function ($v) { return mb_substr(trim(str_replace('،', ',', (string)$v)), 0, 100); }, array_filter((array)$c['v'], 'is_scalar')))];
             $out[] = $row;
         }
-        return array_slice($out, 0, 40);
+        $out = array_slice($out, 0, 40); $src = []; // شرط الظهور: على سؤال اختيار يسبقه، وبقيم موجودة فعلًا؛ غير ذلك يُحذف فيظهر السؤال دائمًا
+        foreach ($out as $i => $row) {
+            if (isset($row['if'])) { $v = array_values(array_intersect($src[$row['if']['k']] ?? [], $row['if']['v'])); if ($v) $out[$i]['if']['v'] = $v; else unset($out[$i]['if']); }
+            if ($row['t'] === 'bool') $src[$row['k']] = ['yes', 'no']; elseif ($row['o']) $src[$row['k']] = $row['o'];
+        }
+        return $out;
     }
     if (trim((string)($cfg['budgets'] ?? '')) !== '') $out[] = ['q' => t('الميزانية التقريبية'), 't' => 'select', 'o' => cap_budgets($cfg), 'r' => true, 'h' => ''];
     return $out;
