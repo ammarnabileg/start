@@ -454,8 +454,11 @@ function media_share_files(int $wid, array $ids, int $days): array
 function media_share_url(string $tok): string { return clean_url(rtrim(base_url(), '/') . '/' . url('share', ['t' => $tok])); }
 function media_shares(int $wid, string $folder): array
 {
-    $st = db()->prepare('SELECT id, token, expires_at, allow_download, views, created_at FROM media_shares WHERE workspace_id = ? AND BINARY folder = ? ORDER BY id DESC'); $st->execute([$wid, $folder]);
-    return array_map(function ($r) { return ['id' => (int)$r['id'], 'url' => media_share_url($r['token']), 'exp' => $r['expires_at'], 'expTs' => $r['expires_at'] ? (int)strtotime((string)$r['expires_at']) : 0, 'expired' => $r['expires_at'] && strtotime($r['expires_at']) < time(), 'dl' => (bool)$r['allow_download'], 'views' => (int)$r['views'], 'at' => $r['created_at']]; }, $st->fetchAll());
+    $st = db()->prepare('SELECT id, token, expires_at, allow_download, views, created_at FROM media_shares WHERE workspace_id = ? AND BINARY folder = ? ORDER BY id DESC'); $st->execute([$wid, $folder]); $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    // روابط ملفات البريد تظهر مع المجلد الذي فيه الملف، ومع المكتبة كلها، حتى يمكن إيقافها
+    $q = db()->prepare('SELECT id, token, expires_at, allow_download, views, created_at, files FROM media_shares WHERE workspace_id = ? AND BINARY folder = ? AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 200'); $q->execute([$wid, MEDIA_SHARE_FILES, date('Y-m-d H:i:s')]);
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $nm = []; $in = false; foreach (array_filter(explode(',', (string)$r['files'])) as $i) { $f = media_get($wid, (int)$i); if (!$f || !empty($f['deleted_at'])) continue; $nm[] = (string)$f['name']; if ($folder === '' || (string)$f['folder'] === $folder || strpos((string)$f['folder'], $folder . '/') === 0) $in = true; } if ($in) $rows[] = $r + ['names' => $nm]; }
+    return array_map(function ($r) { return ['id' => (int)$r['id'], 'names' => $r['names'] ?? [], 'url' => media_share_url($r['token']), 'exp' => $r['expires_at'], 'expTs' => $r['expires_at'] ? (int)strtotime((string)$r['expires_at']) : 0, 'expired' => $r['expires_at'] && strtotime($r['expires_at']) < time(), 'dl' => (bool)$r['allow_download'], 'views' => (int)$r['views'], 'at' => $r['created_at']]; }, $rows);
 }
 /** مشاركة صالحة من التوكن أو null */
 function media_share_get(string $tok): ?array
