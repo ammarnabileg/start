@@ -57,16 +57,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $body = ['profileId' => $profileId, 'name' => $name, 'timezone' => $cur && empty($_POST['usetz']) ? $qTz($cur) : site_timezone(), 'slots' => $slots, 'active' => !empty($_POST['active'])];
             if ($cur) {
                 $body['queueId'] = $qid;
-                $body['reshuffleExisting'] = !empty($_POST['reshuffle']);
                 if (!empty($_POST['setDefault'])) { if (empty($body['active'])) throw new ZernioException(t('الطابور الأساسي يجب أن يكون مفعّلًا.')); $body['setAsDefault'] = true; }
-                pub_queue_update($z, $body);
+                $rs = null; if (!empty($_POST['reshuffle'])) $rs = pub_queue_redistribute($z, $body); else pub_queue_update($z, $body + ['reshuffleExisting' => false]);
                 log_activity('queue.update', $name . ' · ' . count($slots));
             } else {
                 pub_queue_create($z, $body);
                 log_activity('queue.create', $name . ' · ' . count($slots));
             }
             unset($_SESSION['q_old']); $to = url('queue');
-            flash('success', t('حُفظ الطابور «%s».', $name));
+            flash('success', t('حُفظ الطابور «%s».', $name) . (!empty($rs) ? ' ' . ($rs['moved'] ? t('منشورات تغيّر موعدها: %s.', $rs['moved']) : t('لم يتغير موعد أي منشور.')) : ''));
+            if (!empty($rs) && $rs['failed'] + $rs['left']) flash('error', t('منشورات بقيت على موعدها القديم: %s.', $rs['failed'] + $rs['left']) . ' ' . ($rs['why'] !== '' ? $rs['why'] : t('لم تكفها المواعيد القريبة. أضف مواعيد أكثر أو احفظ مرة أخرى.')));
         } else {
             if (!$cur) throw new ZernioException(t('لم يُحدَّد طابور.'));
             if (!empty($cur['isDefault']) && count($all) > 1) throw new ZernioException(t('هذا هو الطابور الأساسي. اجعل طابورًا آخر أساسيًا أولًا ثم احذفه.'));
@@ -147,7 +147,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <div class="flex flex-wrap items-center gap-2"><span class="label !mb-0 me-auto" id="qs-h"><?= e(t('المواعيد')) ?> (<bdi dir="ltr"><?= e($ftz) ?></bdi>)</span>
             <span id="qs-n" class="text-xs rounded-full bg-brand-50 text-brand-700 px-2.5 py-0.5" aria-live="polite"></span></div>
           <?php if ($ftz !== $site): ?><div class="mt-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-3"><?= e(t('هذا الطابور محفوظ بتوقيت %s، وتوقيت شركتك %s.', $ftz, $site)) ?>
-            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1"> <?= e(t('حوّله إلى توقيت الشركة. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
+            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= $editing ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
           <div class="flex flex-wrap items-center gap-1.5 mt-2">
             <span class="text-xs text-ink-500"><?= e(t('نماذج جاهزة:')) ?></span>
             <?php foreach (['3w' => t('3 مرات في الأسبوع'), 'daily' => t('كل يوم 7 مساءً'), 'work2' => t('أيام العمل مرتين'), 'clear' => t('امسح الكل')] as $k => $l): ?><button type="button" data-p="<?= $k ?>" class="chip text-xs <?= $k === 'clear' ? '!text-red-600' : '' ?>"><?= e($l) ?></button><?php endforeach; ?>
