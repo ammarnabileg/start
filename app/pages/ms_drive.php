@@ -24,8 +24,8 @@ if ($aj !== '') {
     $out(['error' => t('طلب غير صحيح.')], 400);
 }
 if (!isset($_GET['done'])) redirect(url('mail'));
-$on = (bool)od_get($uid);
-render('OneDrive', 'mail', function () use ($on) { ?>
-  <div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('folder', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($on ? t('OneDrive مربوط') : t('لم يكتمل ربط OneDrive')) ?></div><div class="ds-state-text"><?= e(t('أغلق هذه الصفحة وارجع إلى الصفحة السابقة.')) ?></div></div></div>
-  <script>try { new BroadcastChannel('ms_drive').postMessage(<?= $on ? 1 : 0 ?>); } catch (e) {}<?php if ($on): ?> setTimeout(function () { window.close(); }, 700);<?php endif; ?></script>
+$on = (bool)od_get($uid); $why = ''; if (!$on) foreach ((array)($_SESSION['flash'] ?? []) as $f) if (($f['type'] ?? '') === 'error') $why = (string)($f['msg'] ?? ''); // السبب يظهر هنا وفي النافذة التي بدأ منها الربط
+render('OneDrive', 'mail', function () use ($on, $why) { ?>
+  <div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('folder', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($on ? t('OneDrive مربوط') : t('لم يكتمل ربط OneDrive')) ?></div><?php if ($why !== ''): ?><div class="ds-state-text"><?= e($why) ?></div><?php endif; ?><div class="ds-state-text"><?= e(t('أغلق هذه الصفحة وارجع إلى الصفحة السابقة.')) ?></div></div></div>
+  <script>try { new BroadcastChannel('ms_drive').postMessage(<?= $on ? 1 : json_encode($why, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>); } catch (e) {}<?php if ($on): ?> setTimeout(function () { window.close(); }, 700);<?php endif; ?></script>
 <?php });
