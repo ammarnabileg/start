@@ -228,7 +228,7 @@ function tndf_run(array $feeds): array
                 if ($code < 200 || $code >= 400 || $body === '') throw new RuntimeException($err ?: 'HTTP ' . $code);
                 if (preg_match('/cf-chl|challenge-platform|captcha|incapsula|Request unsuccessful/i', substr($body, 0, 20000)) && strlen($body) < 40000) throw new RuntimeException('blocked');
                 $items = tndf_parse($f, $body, $final ?: (string)$f['url']);
-                $rows = [];
+                $rows = []; $all = count($items);
                 if (($f['type'] ?? '') === 'table') { // لا نكرر منافسة موجودة من مصدر آخر في الدولة نفسها (بالرقم المرجعي أو العنوان)
                     $dq = db()->prepare("SELECT 1 FROM tenders WHERE country = ? AND src <> ? AND (name = ? OR (ref = ? AND (CHAR_LENGTH(ref) >= 8 OR ref REGEXP '[^0-9]'))) LIMIT 1"); // رقم مرجعي قصير من أرقام فقط قد يتطابق مصادفة
                     $items = array_values(array_filter($items, function ($it) use ($dq, $f, $key) { $dq->execute([strtoupper((string)$f['co']), $key, $it['title'], (string)($it['ref'] ?? '')]); return !$dq->fetchColumn(); }));
@@ -237,6 +237,7 @@ function tndf_run(array $feeds): array
                     'agencyName' => (string)(($it['agency'] ?? '') ?: ($f['agency'] ?? $f['name'])), 'country' => strtoupper((string)(($it['co'] ?? '') ?: $f['co'])), 'url' => $it['url'],
                     'submitionDate' => $it['pub'], 'lastOfferPresentationDate' => $it['deadline'], 'referenceNumber' => (string)($it['ref'] ?? '')];
                 if ($rows) { $r = tnd_ingest($key, $rows); $s['n'] = count($rows); $s['new'] = $r['new']; }
+                elseif ($all) $s['dup'] = $all; // الصفحة سليمة، وكل بنودها موجودة عندنا من مصدر آخر
                 else $s['err'] = 'no items';
                 db()->prepare('DELETE FROM tenders WHERE src = ? AND deadline IS NULL AND last_seen < NOW() - INTERVAL 14 DAY')->execute([$key]);
             } catch (Throwable $e) { $s['err'] = mb_substr($e->getMessage(), 0, 120); }
@@ -256,12 +257,13 @@ function tndf_tick(int $every = 21600, int $max = 40): string
         if (!empty($f['paused'])) continue;
         $s = json_decode((string)setting('tndf_' . $k, ''), true);
         $ts = is_array($s) ? strtotime(($s['at'] ?? '') . ' UTC') : 0;
-        if (!$ts || time() - $ts >= $every) $due[$k] = $f;
+        $wait = is_array($s) && ($s['err'] ?? '') !== '' && (int)($s['code'] ?? 0) !== 403 ? min($every, 7000) : $every; // تعثّر عابر: نحاول بعد ساعتين لا بعد ست
+        if (!$ts || time() - $ts >= $wait) $due[$k] = $f;
         if (count($due) >= $max) break;
     }
     if (!$due) return '';
     $st = tndf_run($due);
-    $ok = count(array_filter($st, fn($s) => $s['n'] > 0)); $new = array_sum(array_column($st, 'new'));
+    $ok = count(array_filter($st, fn($s) => $s['n'] > 0 || !empty($s['dup']))); $new = array_sum(array_column($st, 'new'));
     if ($new > 0) save_setting('tenders_last_ingest', gmdate('Y-m-d H:i:s'));
     return 'feeds: ' . $ok . '/' . count($st) . ' ok, +' . $new;
 }

@@ -9372,4 +9372,8 @@ Here is your quote: %s
     'نوع هذا الملف غير مدعوم في المكتبة.' => 'The library doesn\'t support this file type.',
     'لا تملك صلاحية إضافة ملفات إلى المكتبة.' => 'You don\'t have permission to add files to the library.',
     'أغلق هذه الصفحة وارجع إلى الصفحة السابقة.' => 'Close this page and go back to the previous one.',
+    "اكتمل جزء من القائمة فقط. احفظه، ثم أعد التعبئة لإكمال الباقي." => "Only part of the list is done. Save it, then fill again to finish the rest.",
+    "مجموع المرفقات أكبر من 3 ميجابايت. نرفع الملفات الكبيرة إلى مكتبة الوسائط ونضع رابط تنزيلها في الرسالة. يراها من يفتح المكتبة من أعضاء شركتك، ويعمل الرابط 30 يومًا لكل من يصل إليه. لإيقافه قبل ذلك، أوقفه من «مشاركة برابط» في مكتبة الوسائط." => "Attachments are over 3 MB in total. We upload the large files to the media library and add their download link to the message. Members of your company who can open the library will see them, and the link works for 30 days for anyone who has it. To stop it sooner, use “Share via link” in the media library.",
+    "بعض الملفات لا تتسع داخل الرسالة. نضع رابط تنزيلها بدلًا منها، ويعمل 30 يومًا لكل من يصل إليه. لإيقافه قبل ذلك، أوقفه من «مشاركة برابط» في مكتبة الوسائط." => "Some files do not fit in the message. We add a download link instead. It works for 30 days for anyone who has it. To stop it sooner, use “Share via link” in the media library.",
+    "رابط ملفات من البريد:" => "File link from email:",
 ];
