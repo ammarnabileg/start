@@ -3468,3 +3468,6 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .cnd-n{display:inline-grid;place-items:center;width:1.35rem;height:1.35rem;margin-inline-end:.45rem;border-radius:50%;background:rgb(var(--ink-900));color:#fff;font-size:.72rem;font-style:normal;font-weight:700}
 .cnd-good{display:block;margin-top:.3rem;font-size:.78rem;font-weight:600;color:rgb(var(--brand-700))}.cnd-good::before{content:'✓ '}
 .dark .cnd-pic .y em,.dark .cnd-good{color:rgb(134 239 172)}.dark .cnd-pic .n em{color:rgb(252 165 165)}.dark .cnd-n{color:rgb(20 28 24)}
+
+.cx-addw{flex-wrap:wrap}
+.cx-sug{scroll-margin-top:90px}

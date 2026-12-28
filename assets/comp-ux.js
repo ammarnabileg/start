@@ -75,6 +75,8 @@
           (x.why ? '<p dir="auto">' + esc(x.why) + '</p>' : '') + (x.wins ? '<span class="cx-sgw">' + esc(f(T.sgWins, x.wins)) + '</span>' : '') +
           '<div class="cx-sga"><button type="button" class="btn-primary !py-1.5 !text-xs" data-sgadd' + (full || sgBusy ? ' disabled' : '') + '>' + ic('plus') + esc(T.sgAdd) + '</button><button type="button" class="btn-ghost !py-1.5 !text-xs" data-sgno' + (sgBusy ? ' disabled' : '') + '>' + esc(T.sgNo) + '</button></div></article>'; }).join('') + '</div>' : !sgBusy && !sgErr && g.at ? '<p class="text-sm text-ink-500">' + esc(T.sgNone) + '</p>' : ''); }
   function sugPaint() { var s = root.querySelector('[data-sug]'); if (s) s.innerHTML = sugHtml(); }
+  /* زر الرأس: ينقل إلى القسم، ويبدأ البحث إن لم تكن هناك اقتراحات معروضة */
+  function sugTop() { var s = root.querySelector('[data-sug]'), g = D.sug; if (!s) return; s.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (g.ready && !g.ai) { toast(T.sgAi, 'error'); return; } if (g.ready && !g.list.length) sugRun(false); }
   function sugRun(auto) { if (sgBusy) return; sgBusy = true; sgErr = ''; sugPaint(); post({ action: 'sug_run', auto: auto ? 1 : '' }).then(function (j) { sgBusy = false; if (j && j.sug) D.sug = j.sug; if (!j || !j.ok) sgErr = (j && j.error) || T.err; sugPaint(); }); }
   root.addEventListener('click', function (e) { var b, card, h; if (e.target.closest('[data-sggo]')) { sugRun(false); return; }
     if ((b = e.target.closest('[data-sgadd],[data-sgno]'))) { card = b.closest('[data-sg]'); h = card.dataset.sg; var x = D.sug.list.filter(function (y) { return y.host === h; })[0]; if (!x) return; card.querySelectorAll('button').forEach(function (z) { z.disabled = true; });
@@ -84,7 +86,7 @@
   function paint() { var cs = D.comps;
     if (!cs.length) { headActs(null); root.innerHTML = '<div class="ds-state"><span class="ds-state-ico">' + ic('eye', 'w-7 h-7') + '</span><h2 class="ds-state-title">' + esc(T.emptyT) + '</h2><p class="ds-state-text">' + esc(T.emptyD) + '</p><div class="ds-state-actions"><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.first) + '</button></div></div>' + '<div class="cx-pop hidden" data-pop>' + addForm() + '</div>'; return; }
     var k = D.k;
-    var h = '<div class="ui-head"><p>' + esc(T.intro) + '</p><div class="cx-addw"><span class="cx-cap tabular-nums" title="' + esc(f(T.capT, 15)) + '">' + esc(f(T.cap, cs.filter(function (c) { return !c.self; }).length, 15)) + '</span><button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.add) + '</button></div></div><div class="ui-kpis cx-k5">' + [[k.n, pl(k.n, 'kN', ''), '#078A4C', 'eye'], [k.changes, pl(k.changes, 'kCh', ''), '#078A4C', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#147A4D', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
+    var h = '<div class="ui-head"><p>' + esc(T.intro) + '</p><div class="cx-addw"><span class="cx-cap tabular-nums" title="' + esc(f(T.capT, 15)) + '">' + esc(f(T.cap, cs.filter(function (c) { return !c.self; }).length, 15)) + '</span>' + (X.can && D.sug ? '<button type="button" class="btn-ghost border border-ink-200" data-sgtop>' + ic('sparkles') + esc(T.sgGo) + '</button>' : '') + '<button type="button" class="btn-primary" data-open-add>' + ic('plus') + esc(T.add) + '</button></div></div><div class="ui-kpis cx-k5">' + [[k.n, pl(k.n, 'kN', ''), '#078A4C', 'eye'], [k.changes, pl(k.changes, 'kCh', ''), '#078A4C', 'refresh'], [k.up, T.kUp, '#dc2626', 'trend_up'], [k.down, T.kDown, '#147A4D', 'trend_down'], [k.cheaper, T.kCheap, '#ea580c', 'tag']].filter(function (x, i) { return i < 2 || (k.up + k.down + k.cheaper) > 0; }).map(function (x) {
       return '<div class="ui-kpi"><b>' + num(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div><div class="cx-pop hidden" data-pop>' + addForm() + '</div>';
     // الكروت
     cs = cs.slice().sort(function (a, b) { return (b.self || 0) - (a.self || 0); });
@@ -125,7 +127,7 @@
     h += '</section>'; if (!anyMatch) h = h.slice(0, hCmp).replace('<div class="cx-grid">', '<div class="cx-grid one">'); // مفيش أسعار تتقارن (الشائع في B2B): القسم كله ملوش لازمة
     root.innerHTML = h + '</div>' + ovH + sheetHtml(); headActs(root.querySelector('.cx-addw')); }
   // زر الإضافة في صف العنوان، فوق كل التنبيهات
-  function headActs(el) { var s = document.getElementById('pg-acts'); if (!s) return; s.innerHTML = ''; if (!el) return; s.appendChild(el); el.querySelector('[data-open-add]').onclick = function () { cxmOpen(null); }; }
+  function headActs(el) { var s = document.getElementById('pg-acts'); if (!s) return; s.innerHTML = ''; if (!el) return; s.appendChild(el); el.querySelector('[data-open-add]').onclick = function () { cxmOpen(null); }; var sb = el.querySelector('[data-sgtop]'); if (sb) sb.onclick = sugTop; }
 
   /* لوحة المنافس */
   // شعار المنافس فوق الحرف الأول، ويبقى الحرف إن لم يوجد شعار
