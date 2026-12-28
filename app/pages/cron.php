@@ -65,6 +65,8 @@ try {
         // قوائم الجماهير التي فعّل المستخدم تحديثها اليومي
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('aud_sync_tick') ? aud_sync_tick() : 0; }); if ($n) $line .= ' aud_sync+' . $n; } catch (Throwable $t) { $line .= ' aud_sync=error'; }
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('adr_tick') ? adr_tick() : 0; }); if ($n) $line .= ' ad_report+' . $n; } catch (Throwable $t) { $line .= ' ad_report=error'; }
+        // مرحلة العميل إلى Meta: متوقفة حتى يفعّلها صاحب الصلاحية
+        if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('adst_tick') ? adst_tick() : 0; }); if ($n) $line .= ' ad_stages+' . $n; } catch (Throwable $t) { $line .= ' ad_stages=error'; error_log('ad stages: ' . $t->getMessage()); }
         // تنبيه التقييم المنخفض ومهام المكالمات الفائتة: مغلقان حتى يفعّلهما صاحب الصلاحية
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cw_tick') ? cw_tick($wid) : 0; }); if ($n) $line .= ' watch+' . $n; } catch (Throwable $t) { $line .= ' watch=error'; }
         // تذكير داخل المنصة بأقسام قاعدة المعرفة التي مضى على مراجعتها 90 يومًا
