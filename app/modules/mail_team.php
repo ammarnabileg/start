@@ -68,6 +68,21 @@ function mk_mine(int $wid, int $uid, array $bx): array
         $o[] = ['i' => (int)$r['id'], 'k' => $r['kind'], 'ck' => $r['conv'], 'id' => $gone ? '' : (string)$r['msg'], 'gone' => $gone, 'n' => $r['kind'] === 'remind' ? str_replace(',', '، ', (string)$r['who']) : $f['n'], 'to' => $r['kind'] === 'remind' ? explode(',', (string)$r['who'])[0] : '', 's' => (string)($m['subject'] ?? ''), 'w' => $r['kind'] === 'assign' ? ((int)$r['by_id'] === $uid ? '' : (string)$r['byn']) : fmt_date(gmdate('Y-m-d\TH:i:s\Z', (int)$r['due']), 'd/m/Y h:i A'), 'due' => $r['kind'] !== 'assign' && (int)$r['due'] <= time()]; }
     return ['items' => $o];
 }
+/** الرسائل المجدولة التي لم يحن موعدها. صلاحية Mail.Read تكفي للعرض، والإلغاء من Outlook */
+function mk_later(array $bx): array
+{
+    $root = uc_ms_root(uc_mail_get($bx['id'], $bx['em'])); $tok = uc_ms_access($bx['id'], $bx['em']); $p = 'SystemTime 0x3FEF'; $now = gmdate('Y-m-d\TH:i:s\Z');
+    $q = '/messages?$top=50&$select=id,subject,toRecipients,webLink&$filter=' . rawurlencode("singleValueExtendedProperties/Any(ep: ep/id eq '$p' and cast(ep/value, Edm.DateTimeOffset) gt $now)") . '&$expand=' . rawurlencode("singleValueExtendedProperties(\$filter=id eq '$p')");
+    $rq = []; foreach (['drafts', 'outbox'] as $f) $rq[] = ['id' => $f, 'method' => 'GET', 'url' => $root . '/mailFolders/' . $f . $q]; $o = []; $ok = 0;
+    foreach ((array)(uc_ms_graph('POST', '/$batch', $tok, ['requests' => $rq])['responses'] ?? []) as $r) {
+        if ((int)($r['status'] ?? 0) !== 200) { error_log('mk_later: Microsoft ' . (int)($r['status'] ?? 0)); continue; } $ok++;
+        foreach ((array)($r['body']['value'] ?? []) as $m) { $at = (string)($m['singleValueExtendedProperties'][0]['value'] ?? ''); if ($at === '' || (int)strtotime($at) <= time()) continue; $w = (string)($m['webLink'] ?? '');
+            $o[(string)$m['id']] = ['n' => implode('، ', array_slice(array_map(function ($a) { return mi_who((array)$a)['n']; }, (array)($m['toRecipients'] ?? [])), 0, 5)), 's' => (string)($m['subject'] ?? ''), 't' => (int)strtotime($at), 'w' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', $w) ? $w : '']; }
+    }
+    if ($ok < 2) throw new RuntimeException(t('تعذّر جلب الرسائل المجدولة من Microsoft. حاول مرة أخرى.')); // لا نعرض قائمة ناقصة كأنها كاملة
+    usort($o, function ($a, $b) { return $a['t'] <=> $b['t']; }); foreach ($o as &$x) $x['t'] = fmt_date(gmdate('Y-m-d\TH:i:s\Z', $x['t']), 'd/m/Y h:i A'); unset($x);
+    return ['items' => $o];
+}
 /** كل دورة: عودة المؤجل، والتذكير بمن لم يرد. لا يُرسل أي بريد */
 function mk_tick(): string
 {

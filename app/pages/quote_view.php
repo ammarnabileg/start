@@ -11,6 +11,7 @@ pref_here('quote_view', ['t' => $tok]); $wid = (int)$l['workspace_id'];
 $wq = db()->prepare('SELECT status FROM workspaces WHERE id = ?'); $wq->execute([$wid]);
 if (!is_array($s) || ws_closed($wid) || ((string)$wq->fetchColumn() ?: 'active') !== 'active' || !ai_as_workspace($wid, function () { return module_enabled('crm'); })) $stop(410, t('هذا الرابط لم يعد متاحًا. اطلب رابطًا جديدًا ممن أرسله.'));
 $exp = (int)$l['exp'] < time(); $acc = (bool)$l['accepted_at']; $prev = ql_member($wid);
+if ((int)$l['hold'] && !$prev && !$acc) $stop(410, t('يُراجع %s هذا العرض الآن. افتح الرابط لاحقًا أو تواصل معه.', (string)$s['co']));
 if ($exp && !$acc) $stop(410, t('انتهت صلاحية هذا العرض. تواصل مع %s لتجديده.', (string)$s['by'] ?: (string)$s['co']));
 if ($post) {
     $a = in_str($_POST, 'a', 10); if ($prev) $J($a === 'beat' ? ['ok' => true] : ['ok' => false, 'error' => t('هذه معاينة. الموافقة والأسئلة للعميل فقط.')]);
