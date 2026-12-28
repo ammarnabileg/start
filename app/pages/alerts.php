@@ -117,17 +117,17 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
     if ($canCrm || $crmList || !$canAn): $cu = count(array_filter($crmList, function ($x) { return !(int)$x['seen']; })); ?>
     <div class="card p-5 mb-5" id="notifs">
       <div class="flex flex-wrap items-center gap-2 mb-3">
-        <h2 class="font-bold text-ink-900"><?= e($canCrm ? t('تنبيهات العملاء') : t('إشعارات الفريق والموافقات')) ?></h2>
+        <h2 class="font-bold text-ink-900"><?= e($canCrm ? t('إشعارات العملاء والفريق') : t('إشعارات الفريق والموافقات')) ?></h2>
         <?php if ($cu): ?><span class="bg-red-600 text-white text-[11px] rounded-full px-2 py-0.5"><?= (int)$cu ?></span>
           <form method="post" data-fx-reload class="ms-auto"><?= csrf_field() ?><input type="hidden" name="action" value="crm_seen"><button class="btn-ghost text-sm"><?= e(t('علّم الكل كمقروء')) ?></button></form><?php endif; ?>
       </div>
-      <?php if (!$crmList): ?><p class="text-sm text-ink-500"><?= e($canCrm ? t('لا توجد تنبيهات للعملاء.') : t('لا توجد إشعارات.')) ?></p>
+      <?php if (!$crmList): ?><p class="text-sm text-ink-500"><?= e($canCrm ? t('لا توجد إشعارات.') : t('لا توجد إشعارات.')) ?></p>
       <?php else: ?><ul class="divide-y divide-ink-100">
         <?php $crmTop = $canAn ? max(5, min(10, $cu)) : 30; foreach (array_values($crmList) as $ci => $n): // الأداء والقواعد تحتها: القائمة الطويلة تُطوى ?>
           <li class="py-2.5 flex gap-3 items-start <?= (int)$n['seen'] ? 'adx-read' : '' ?>"<?= $ci >= $crmTop ? ' data-xtra hidden' : '' ?>>
             <span class="w-2 h-2 mt-2 rounded-full shrink-0 <?= (int)$n['seen'] ? 'bg-ink-200' : 'bg-brand-600' ?>"></span>
             <div class="min-w-0 flex-1"><p class="text-sm text-ink-800 break-words <?= (int)$n['seen'] ? '' : 'font-semibold' ?>"><?= e($n['kind'] === 'settings' ? settings_change_text((string)$n['body']) : (string)$n['body']) ?></p>
-              <p class="text-xs text-ink-500 mt-0.5"><?= e(fmt_date($n['created_at'], 'd/m h:i A')) ?><?php if (!empty($n['lead_id'])): ?> · <a class="link" href="<?= e(url('prospects', ['lead' => (int)$n['lead_id']])) ?>"><?= e(($n['name'] ?? '') ?: t('فتح العميل')) ?></a><?php elseif ($n['kind'] === 'approval' && can((string)page_permission('approvals'))): ?> · <a class="link" href="<?= e(url('approvals')) ?>"><?= e(t('الموافقات')) ?></a><?php elseif ($n['kind'] === 'settings' && can('settings.manage')): ?> · <a class="link" href="<?= e(url('settings')) ?>"><?= e(t('إعدادات الشركة')) ?></a><?php endif; ?></p></div>
+              <p class="text-xs text-ink-500 mt-0.5"><?= e(fmt_date($n['created_at'], 'd/m h:i A')) ?><?php if (!empty($n['lead_id'])): ?> · <a class="link" href="<?= e(url('prospects', ['lead' => (int)$n['lead_id']])) ?>"><?= e(($n['name'] ?? '') ?: t('فتح العميل')) ?></a><?php elseif ($n['kind'] === 'approval' && can((string)page_permission('approvals'))): ?> · <a class="link" href="<?= e(url('approvals')) ?>"><?= e(t('الموافقات')) ?></a><?php elseif ($n['kind'] === 'ads' && can('ads.view')): ?> · <a class="link" href="<?= e(url('ad_builder', ['mine' => 1])) ?>"><?= e(t('الحملات المسندة إليّ')) ?></a><?php elseif ($n['kind'] === 'settings' && can('settings.manage')): ?> · <a class="link" href="<?= e(url('settings')) ?>"><?= e(t('إعدادات الشركة')) ?></a><?php endif; ?></p></div>
           </li>
         <?php endforeach; ?></ul>
         <?php if (count($crmList) > $crmTop): ?><button type="button" class="btn-ghost text-sm mt-3" onclick="document.querySelectorAll('#notifs [data-xtra]').forEach(function (x) { x.hidden = false; }); this.remove();"><?= e(t('عرض كل التنبيهات (%s)', count($crmList))) ?></button><?php endif; ?>

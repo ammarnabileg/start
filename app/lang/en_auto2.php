@@ -7330,8 +7330,10 @@ return [
     "حذف «%s»؟" => "Delete “%s”?",
     "أنهِ المهمة" => "Complete task",
     "أعد فتح المهمة" => "Reopen task",
-    "على يوم %s" => "About %s",
+    "على يوم %s" => "On %s",
     "تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى." => "Could not save. Check your connection and try again.",
     "بلا موعد" => "No due date",
     "بلا يوم محدد" => "No specific day",
+    "إشعارات العملاء والفريق" => "Lead and team notifications",
+    "الحملات المسندة إليّ" => "Campaigns assigned to me",
 ];

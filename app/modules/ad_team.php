@@ -17,7 +17,8 @@ function adt_members(): array
 function adt_can_see(Zernio $z, int $uid, string $acc): bool
 {
     $m = adt_members()[$uid] ?? null; if (!$m) return false; if ($m['all']) return true;
-    foreach ((array)(acc_perm_map()[$uid] ?? []) as $c) try { foreach (ads_ad_accounts($z, (string)$c) as $a) if ((string)($a['id'] ?? '') === $acc) return true; } catch (ZernioException $e) { continue; }
+    $own = array_map('strval', (array)(acc_perm_map()[$uid] ?? [])); // كشرط ads_allowed_ids: اتصالات الشركة القائمة فقط، لا معرّف بقي من اتصال أُزيل
+    foreach ($z->request('GET', '/v1/accounts', ['profileId' => zernio_profile()])['accounts'] ?? [] as $x) if (in_array($c = (string)($x['_id'] ?? ''), $own, true) && in_array($x['platform'] ?? '', ads_connection_platforms(), true) && ($x['enabled'] ?? true) !== false) try { foreach (ads_ad_accounts($z, (string)$c) as $a) if ((string)($a['id'] ?? '') === $acc) return true; } catch (ZernioException $e) { continue; }
     return false;
 }
 
