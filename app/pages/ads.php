@@ -5,15 +5,15 @@ if (($_GET['p'] ?? '') === 'ads' && $_SERVER['REQUEST_METHOD'] !== 'POST' && emp
 $err = null;
 $z = zernio_or_null($err);
 
-$platform = (string)($_GET['pf'] ?? '');
+$platform = is_string($_GET['pf'] ?? null) ? $_GET['pf'] : '';
 if ($platform !== '' && !in_array($platform, ads_campaign_platforms(), true)) $platform = '';
 $accRaw = $_GET['acc'] ?? '';
 $accList = array_values(array_unique(array_filter(array_map('trim', is_array($accRaw) ? array_map('strval', $accRaw) : explode(',', (string)$accRaw)), 'strlen')));
 $adAcc = implode(',', $accList);
 $accOne = count($accList) === 1 ? $accList[0] : '';
-$status = (string)($_GET['st'] ?? '');
+$status = is_string($_GET['st'] ?? null) ? $_GET['st'] : '';
 if ($status !== '' && !in_array($status, ['active', 'paused', 'pending_review', 'rejected', 'completed', 'error'], true)) $status = '';
-$range = (string)($_GET['r'] ?? '30');
+$range = is_string($_GET['r'] ?? null) ? $_GET['r'] : '30';
 if (!ads_range_ok($range)) $range = '30';
 $cmp = is_string($_GET['c'] ?? null) && ads_custom_range($_GET['c']) ? $_GET['c'] : ''; // فترة المقارنة التي اختارها العضو
 $pg = max(1, (int)($_GET['pg'] ?? 1));

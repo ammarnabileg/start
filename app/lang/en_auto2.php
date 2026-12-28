@@ -7460,4 +7460,6 @@ return [
     "لا تحويل، بينما تكلفة التحويل في إعلاناتك المشابهة %s." => "No conversions, while similar ads of yours convert at %s each.",
     "لا نتيجة بعد %s ظهور. راجع تتبع النتائج أولًا." => "No results after %s impressions. Check your results tracking first.",
     "لا نقرة بعد %s ظهور. جرّب صورة أو عنوانًا مختلفًا." => "No clicks after %s impressions. Try a different image or headline.",
+    "الإعلانات الحالية مستمرة، لكن لن تُقبل إعلانات جديدة حتى تضيف وسيلة دفع." => "Current ads keep running, but new ads won't be accepted until you add a payment method.",
+    "لا تفاعل بعد %s ظهور. جرّب صورة أو نصًّا مختلفًا." => "No engagement after %s impressions. Try a different image or text.",
 ];

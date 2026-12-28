@@ -5,14 +5,15 @@
 function adw_state(array $a): array
 {
     $s = $a['accountStatus'] ?? null; $bill = (string)($a['billingStatus'] ?? ''); $w = trim((string)($a['unusableReason'] ?? ''));
+    $np = t('الإعلانات الحالية مستمرة، لكن لن تُقبل إعلانات جديدة حتى تضيف وسيلة دفع.'); $ap = strtoupper(is_string($a['approvalStatus'] ?? null) ? $a['approvalStatus'] : '');
     if (is_int($s) || is_string($s) && ctype_digit($s)) {
-        $m = [2 => [2, t('معطّل من المنصة'), t('راجع سبب التعطيل واطلب المراجعة من مدير الإعلانات.')], 3 => [1, t('عليه رصيد غير مسدد'), t('ما زال يعرض الإعلانات. سدّد الرصيد حتى لا يتوقف.')], 7 => [2, t('قيد مراجعة المنصة'), t('انتظر نتيجة المراجعة.')],
-            8 => [2, t('متوقف حتى تسديد الرصيد'), t('سدّد الرصيد المستحق ليعود الحساب للعمل.')], 9 => [1, t('في مهلة سداد'), t('ما زال يعمل، لكن سدّد قبل انتهاء المهلة.')], 100 => [2, t('سيُغلق قريبًا'), ''], 101 => [2, t('مغلق'), '']][(int)$s] ?? null;
+        $m = [2 => [2, t('معطّل من المنصة'), t('راجع سبب التعطيل واطلب المراجعة من مدير الإعلانات.')], 3 => [1, t('عليه رصيد غير مسدد'), $bill === 'missing' ? $np : t('ما زال يعرض الإعلانات. سدّد الرصيد حتى لا يتوقف.')], 7 => [2, t('قيد مراجعة المنصة'), t('انتظر نتيجة المراجعة.')],
+            8 => [2, t('متوقف حتى تسديد الرصيد'), t('سدّد الرصيد المستحق ليعود الحساب للعمل.')], 9 => [1, t('في مهلة سداد'), $bill === 'missing' ? $np : t('ما زال يعمل، لكن سدّد قبل انتهاء المهلة.')], 100 => [2, t('سيُغلق قريبًا'), ''], 101 => [2, t('مغلق'), '']][(int)$s] ?? null;
         if ($m) return $m;
     }
+    if ($ap === 'PENDING') return [1, t('قيد موافقة المنصة'), '']; if ($ap === 'REJECTED') return [2, t('رفضته المنصة'), $w];
     if (!ads_account_usable($a)) return [2, t('لا يستطيع عرض الإعلانات الآن'), $w];
     if ($bill === 'missing') return [1, t('لا توجد وسيلة دفع'), t('أضف وسيلة دفع في مدير الإعلانات قبل إطلاق حملة.')];
-    $ap = strtoupper((string)($a['approvalStatus'] ?? '')); if ($ap === 'PENDING') return [1, t('قيد موافقة المنصة'), '']; if ($ap === 'REJECTED') return [2, t('رفضته المنصة'), ''];
     return [0, t('يعمل'), ''];
 }
 
@@ -74,13 +75,14 @@ function adw_since_html(?array $s, callable $href): string
  *  @param array $rows صفوف ad_gallery_row @return array فهرس الصف => السبب */
 function adw_waste(array $rows): array
 {
-    $key = function ($r) { return ads_family($r['pf']) . '|' . $r['cur'] . '|' . $r['goal']; }; $A = []; $o = [];
-    foreach ($rows as $r) { $k = $key($r); $A[$k] = $A[$k] ?? [0.0, 0.0]; if ($r['conv'] > 0) { $A[$k][0] += $r['spend']; $A[$k][1] += $r['conv']; } }
+    $key = function ($r) { return ads_family($r['pf']) . '|' . $r['cur'] . '|' . $r['goal'] . '|' . (int)$r['isE']; }; $V = function ($r) { return $r['isE'] ? max($r['eng'], $r['res']) : $r['conv']; }; $A = []; $o = [];
+    foreach ($rows as $r) { $k = $key($r); $A[$k] = $A[$k] ?? [0.0, 0.0]; if ($V($r) > 0) { $A[$k][0] += $r['spend']; $A[$k][1] += $V($r); } }
     foreach ($rows as $i => $r) {
         if ($r['spend'] <= 0 || $r['g'] === 'aware') continue; $m = $r['cur'] ?: null;
         if ($r['g'] === 'result') {
-            if ($r['conv'] > 0) continue; [$s, $c] = $A[$key($r)];
-            if ($c > 0) { $avg = $s / $c; if ($r['spend'] >= 2 * $avg) $o[$i] = t('لا تحويل، بينما تكلفة التحويل في إعلاناتك المشابهة %s.', ads_money($avg, $m)); }
+            if ($V($r) > 0) continue; [$s, $c] = $A[$key($r)];
+            if ($r['isE']) { if ($r['imp'] >= 1000) $o[$i] = t('لا تفاعل بعد %s ظهور. جرّب صورة أو نصًّا مختلفًا.', ads_num($r['imp'])); } // حملة التفاعل تُقاس بالتفاعل لا بالتحويل
+            elseif ($c > 0) { $avg = $s / $c; if ($r['spend'] >= 2 * $avg) $o[$i] = t('لا تحويل، بينما تكلفة التحويل في إعلاناتك المشابهة %s.', ads_money($avg, $m)); }
             elseif (!$r['res'] && $r['imp'] >= 1000) $o[$i] = t('لا نتيجة بعد %s ظهور. راجع تتبع النتائج أولًا.', ads_num($r['imp']));
         } elseif (!$r['clicks'] && !$r['res'] && $r['imp'] >= 1000) $o[$i] = t('لا نقرة بعد %s ظهور. جرّب صورة أو عنوانًا مختلفًا.', ads_num($r['imp']));
     }
