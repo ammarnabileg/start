@@ -311,6 +311,7 @@ if ($depth < 40 && !empty($cplN) && function_exists('cpl_pending_any') && cpl_pe
 }
 // ردود الموردين على طلبات التسعير المفتوحة: قراءة فقط، ولا اتصال بأي بريد إن لم توجد طلبات مفتوحة
 try { if (function_exists('vi_tick')) { $vi = vi_tick(); if ($vi['boxes'] || $vi['errors']) $out[] = 'rfq_inbox boxes=' . $vi['boxes'] . ' added=' . $vi['added'] . ' errors=' . count($vi['errors']); } } catch (Throwable $e) { $out[] = 'rfq_inbox error'; }
+try { if (function_exists('mk_tick') && ($mk = mk_tick()) !== '') $out[] = $mk; } catch (Throwable $e) { $out[] = 'mail_marks error'; } // رسائل مؤجلة وتذكير بمن لم يرد
 try { if (function_exists('mv_tick') && ($mv = mv_tick()) !== '') $out[] = $mv; } catch (Throwable $e) { $out[] = 'mail_voice error'; } // ملخص البريد الصباحي لمن فعّله
 echo "ok\n" . implode("\n", $out) . "\n";
 exit;

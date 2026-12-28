@@ -5,6 +5,29 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '114_mail_marks' => [ // متابعة البريد: تأجيل وتذكير وإسناد، بلا عنوان الرسالة ولا نصها
+        "CREATE TABLE IF NOT EXISTS mail_marks (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            box_id INT NOT NULL,
+            box VARCHAR(190) NOT NULL,
+            conv CHAR(40) NOT NULL,
+            kind VARCHAR(10) NOT NULL,
+            slot INT UNSIGNED NOT NULL DEFAULT 0,
+            user_id INT UNSIGNED NOT NULL,
+            by_id INT UNSIGNED NOT NULL DEFAULT 0,
+            msg VARCHAR(800) NOT NULL DEFAULT '',
+            who VARCHAR(1300) NOT NULL DEFAULT '',
+            since INT UNSIGNED NOT NULL DEFAULT 0,
+            due INT UNSIGNED NOT NULL DEFAULT 0,
+            told TINYINT(1) NOT NULL DEFAULT 0,
+            UNIQUE KEY one (workspace_id, box_id, conv, kind, slot),
+            INDEX mine (workspace_id, user_id, kind),
+            INDEX due_at (kind, told, due),
+            FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     '113_mail_templates' => [ // قوالب البريد المشتركة لأعضاء الشركة
         "CREATE TABLE IF NOT EXISTS mail_templates (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
