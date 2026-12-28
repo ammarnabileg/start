@@ -80,6 +80,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mv = 0; foreach ($gone as $k) { $st = db()->prepare("UPDATE crm_leads SET pipeline = 'sales' WHERE workspace_id = ? AND pipeline = ?"); $st->execute([$wid, $k]); $mv += $st->rowCount(); }
             log_activity('crm.pipes', implode(',', $gone) . ($mv ? ' → sales ' . $mv : '')); flash('success', $mv ? t('حُفظت المسارات، ونُقل %s من العملاء إلى مسار المبيعات.', $mv) : t('حُفظت المسارات.')); $back('pipes');
         }
+        if ($a === 'lost') {
+            $ar = $arr('ar'); $en = $arr('en'); $on = $arr('on'); $del = $arr('del'); $na = $txt($_POST['new_ar'] ?? '', 40); $ne = $txt($_POST['new_en'] ?? '', 40); if ($na === '') $na = $ne;
+            if (!$ar) throw new CrmException(t('لم تصل البيانات كاملة. أعد تحميل الصفحة ثم حاول.'));
+            setting_json_edit('crm_lost_' . $wid, function (array $c) use ($wid, $ar, $en, $on, $del, $na, $ne, $txt, $low) {
+                $o = ['labels' => [], 'custom' => [], 'off' => []]; $use = [];
+                $chk = function (string $v) use (&$use, $low) { $k = $low($v); if ($v !== '' && isset($use[$k])) throw new CrmException(t('السبب «%s» مكرر.', $v)); $use[$k] = 1; };
+                foreach (crm_lost_defaults() as $k => $v) {
+                    $x = array_key_exists($k, $ar) ? ['ar' => $txt($ar[$k], 40), 'en' => $txt($en[$k] ?? '', 40)] : (array)($c['labels'][$k] ?? []);
+                    if (lang() !== 'en' && ($x['ar'] ?? '') === $v) $x['ar'] = ''; if (array_filter($x)) $o['labels'][$k] = $x;
+                    if ($k !== 'other' && array_key_exists($k, $ar) && empty($on[$k])) $o['off'][] = $k; $chk((string)(($x['ar'] ?? '') ?: $v));
+                }
+                foreach ((array)($c['custom'] ?? []) as $x) { $k = (string)($x['key'] ?? ''); if ($k === '') continue;
+                    if (!empty($del[$k])) { $st = db()->prepare('SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND lost_reason = ?'); $st->execute([$wid, $k]); if ($n = (int)$st->fetchColumn()) throw new CrmException(t('السبب «%s» مسجّل على %s من العملاء. أخفِه بدلًا من حذفه.', $x['ar'], $n)); continue; }
+                    if (array_key_exists($k, $ar)) { $x['ar'] = $txt($ar[$k], 40) ?: $x['ar']; $x['en'] = $txt($en[$k] ?? '', 40); if (empty($on[$k])) $o['off'][] = $k; } $chk((string)$x['ar']); $o['custom'][] = $x; }
+                if ($na !== '') { if (count($o['custom']) >= 10) throw new CrmException(t('الحد الأقصى 10 أسباب إضافية.')); $chk($na); $o['custom'][] = ['key' => 'r' . bin2hex(random_bytes(3)), 'ar' => $na, 'en' => $ne]; }
+                return $o;
+            });
+            log_activity('crm.lost', ''); flash('success', t('حُفظت أسباب الخسارة.')); $back('lost');
+        }
         if ($a === 'mailtpl') {
             $lg = $txt($_POST['logo'] ?? '', 501); $sig = is_scalar($_POST['sig'] ?? '') ? mb_substr(trim((string)($_POST['sig'] ?? '')), 0, 500) : ''; $cl = $txt($_POST['color'] ?? '', 7);
             // رابط http لا يظهر في أغلب برامج البريد
@@ -90,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         throw new CrmException(t('طلب غير صحيح.'));
     } catch (CrmException $e) { flash('error', $e->getMessage()); }
     catch (Throwable $e) { error_log('crm_settings: ' . $e->getMessage()); flash('error', t('تعذّر الحفظ الآن. حاول مرة أخرى.')); }
-    $back(['seq_sync' => 'apollo', 'jobtrack' => 'apollo', 'pipes' => 'pipes', 'mailtpl' => 'mail'][$a] ?? 'stages');
+    $back(['seq_sync' => 'apollo', 'jobtrack' => 'apollo', 'pipes' => 'pipes', 'mailtpl' => 'mail', 'lost' => 'lost'][$a] ?? 'stages');
 }
 
 $cnt = $pcnt = [];
@@ -113,7 +132,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     $curColor = function (string $k) use ($colors, $pal) { $n = array_search($colors[$k] ?? '', $pal, true); return $n === false ? 'teal' : $n; };
     $h2 = function (string $ic, string $t) { return '<h2 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5">' . ui_icon($ic, 'w-4 h-4 shrink-0') . e($t) . '</h2>'; };
     ?>
-  <nav class="ui-tabs" id="cs-nav" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach (['stages' => t('المراحل'), 'pipes' => t('مسارات المبيعات'), 'mail' => t('قالب البريد')] + ($apollo ? ['apollo' => 'Apollo'] : []) as $k => $v): ?><a href="#<?= $k ?>"><?= e($v) ?></a><?php endforeach; ?></nav>
+  <nav class="ui-tabs" id="cs-nav" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach (['stages' => t('المراحل'), 'pipes' => t('مسارات المبيعات'), 'lost' => t('أسباب الخسارة'), 'mail' => t('قالب البريد')] + ($apollo ? ['apollo' => 'Apollo'] : []) as $k => $v): ?><a href="#<?= $k ?>"><?= e($v) ?></a><?php endforeach; ?></nav>
   <div class="grid xl:grid-cols-2 gap-4" id="cs-grid">
     <section id="stages" class="<?= $sec ?> xl:col-span-2"><?= $h2('sliders', t('المراحل')) ?>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('غيّر الأسماء والألوان، وأضف حتى 4 مراحل تظهر قبل «%s». المراحل الأساسية تعتمد عليها التقارير فلا تُحذف.', $stages['won'])) ?></p>
@@ -140,6 +159,19 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
           <?php if ($k !== 'sales'): ?><label class="text-[11px] text-red-600 flex items-center gap-1" title="<?= e(t('ينتقل عملاؤه إلى مسار المبيعات')) ?>"><input type="checkbox" name="pdel[<?= e($k) ?>]" value="1" aria-label="<?= e(t('حذف مسار %s', $v)) ?>"><?= e(t('حذف')) ?></label><?php else: ?><span class="w-6"></span><?php endif; ?></div><?php endforeach; ?>
         <?php if (count($plAr) < 8): ?><div class="sl-newp flex items-center gap-2"><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="new_pipe" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" aria-label="<?= e(t('اسم مسار جديد بالعربية')) ?>" placeholder="<?= e(t('مسار جديد، مثل: توظيف')) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="new_pipe_en" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" aria-label="<?= e(t('اسم مسار جديد بالإنجليزية')) ?>" placeholder="Hiring"></label></div><?php endif; ?>
         <button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ المسارات')) ?></button></form></section>
+
+    <?php $lc = json_decode((string)setting('crm_lost_' . $wid, ''), true) ?: []; $lCus = array_column((array)($lc['custom'] ?? []), null, 'key'); $lOff = (array)($lc['off'] ?? []); ?>
+    <section id="lost" class="<?= $sec ?> xl:col-span-2"><?= $h2('list', t('أسباب الخسارة')) ?>
+      <p class="text-xs text-ink-500 mb-3"><?= e(t('تظهر عند نقل العميل إلى «%s»، وفي تقارير المبيعات. إخفاء السبب لا يغيّر ما سُجّل سابقًا.', $stages['lost'])) ?></p>
+      <form method="post" class="ls-form" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="lost">
+        <?php foreach (crm_lost_reasons(true) as $k => $v): $x = $lCus[$k] ?? ($lc['labels'][$k] ?? []); $isC = isset($lCus[$k]); ?>
+        <div class="ls-row"><label class="ls-on"><input type="checkbox" name="on[<?= e($k) ?>]" value="1" <?= in_array($k, $lOff, true) ? '' : 'checked' ?><?= $k === 'other' ? ' disabled' : '' ?>><span><?= e(t('ظاهر')) ?></span></label>
+          <input name="ar[<?= e($k) ?>]" class="input !mt-0 !py-1 text-sm" dir="rtl" lang="ar" maxlength="40" value="<?= e((string)($x['ar'] ?? '') ?: (lang() === 'en' ? '' : $v)) ?>" placeholder="<?= e(lang() === 'en' ? t('الاسم بالعربية') : $v) ?>" aria-label="<?= e(t('السبب بالعربية: %s', $v)) ?>">
+          <input name="en[<?= e($k) ?>]" class="input !mt-0 !py-1 text-sm" dir="ltr" lang="en" maxlength="40" value="<?= e((string)($x['en'] ?? '')) ?>" placeholder="<?= e(lang() === 'en' ? $v : t('الاسم بالإنجليزية')) ?>" aria-label="<?= e(t('السبب بالإنجليزية: %s', $v)) ?>">
+          <?php if ($isC): ?><label class="ls-del"><input type="checkbox" name="del[<?= e($k) ?>]" value="1"><?= e(t('حذف')) ?></label><?php else: ?><span></span><?php endif; ?></div>
+        <?php endforeach; ?>
+        <?php if (count($lCus) < 10): ?><div class="ls-row ls-new"><span class="ls-on"><?= e(t('سبب جديد')) ?></span><input name="new_ar" class="input !mt-0 !py-1 text-sm" dir="rtl" maxlength="40" placeholder="<?= e(t('الاسم بالعربية')) ?>" aria-label="<?= e(t('سبب جديد بالعربية')) ?>"><input name="new_en" class="input !mt-0 !py-1 text-sm" dir="ltr" maxlength="40" placeholder="<?= e(t('الاسم بالإنجليزية')) ?>" aria-label="<?= e(t('سبب جديد بالإنجليزية')) ?>"><span></span></div><?php endif; ?>
+        <button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ الأسباب')) ?></button></form></section>
 
     <?php $mt = crm_mail_tpl(); $demo = t("أهلًا أحمد،\nهذا مثال لشكل البريد الذي يصل إلى عملائك."); ?>
     <section id="mail" class="<?= $sec ?> xl:col-span-2"><?= $h2('mail', t('قالب البريد')) ?>

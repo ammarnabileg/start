@@ -227,7 +227,7 @@ $isCold = function ($r) use ($open) { return $open($r) && !$r['next_at'] && strt
 // الأرقام والقوايم كلها من SQL (مش بنحمّل كل العملاء في الذاكرة)
 $SQ = ['phone' => "phone IS NOT NULL AND phone <> ''", 'email' => "email IS NOT NULL AND email <> ''", 'none' => "(phone IS NULL OR phone = '') AND (email IS NULL OR email = '')",
     'new' => 'created_at >= ' . db()->quote($week), 'due' => "stage NOT IN ('won','lost') AND next_at IS NOT NULL AND next_at <= " . db()->quote($eodS),
-    'cold' => "stage NOT IN ('won','lost') AND next_at IS NULL AND COALESCE(last_contact_at, created_at) < " . db()->quote($coldS), 'ads' => "source = 'ads'",
+    'cold' => "stage NOT IN ('won','lost') AND next_at IS NULL AND COALESCE(last_contact_at, created_at) < " . db()->quote($coldS), 'ads' => "source = 'ads'", 'nonext' => "stage NOT IN ('won','lost') AND next_at IS NULL",
     'late' => "stage NOT IN ('won','lost') AND next_at IS NOT NULL AND next_at < " . db()->quote(date('Y-m-d H:i:s'))];
 $st = db()->prepare('SELECT COUNT(*) a, ' . implode(', ', array_map(function ($k, $c) { return "COALESCE(SUM($c), 0) `$k`"; }, array_keys($SQ), $SQ)) . " FROM crm_leads WHERE $where"); $st->execute($args);
 $stat = array_map('intval', $st->fetch()); $stat['all'] = $stat['a']; unset($stat['a']);
@@ -277,7 +277,7 @@ $ago = function ($d) { if (!$d) return ''; $n = (int)round((strtotime(fmt_date(d
 $canReveal = $hasApollo && can('crm.reveal');
 // أيقونات الصفوف بتشاور على sprite واحد في الصفحة بدل ما كل صف يكرر الـ SVG (الصف بقى أخف بكتير)
 $ri = function (string $n, string $c = 'w-5 h-5') { $n = isset(ui_icon_paths()[$n]) ? $n : 'chat'; return '<svg class="pi ' . $c . '"><use href="#pi-' . $n . '"/></svg>'; };
-$rowsHtml = function (array $rows) use ($week, $ri, $canReveal, $cols, $isDue, $isCold, $ago, $sources, $stages, $srcIcon, $wid, $lastVisit, $members, $canManage, $kinds) {
+$rowsHtml = function (array $rows) use ($open, $week, $ri, $canReveal, $cols, $isDue, $isCold, $ago, $sources, $stages, $srcIcon, $wid, $lastVisit, $members, $canManage, $kinds) {
     if (!$rows) return '';
     $actN = []; $ids = array_map(function ($r) { return (int)$r['id']; }, $rows); $q = db()->prepare('SELECT lead_id, COUNT(*) FROM crm_acts WHERE workspace_id = ? AND lead_id IN (' . implode(',', $ids) . ') GROUP BY lead_id'); $q->execute([$wid]); foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $actN[(int)$x[0]] = (int)$x[1];
     $lastAct = []; $q = db()->prepare("SELECT a.lead_id, a.kind, a.body, a.created_at FROM crm_acts a JOIN (SELECT lead_id, MAX(id) mid FROM crm_acts WHERE workspace_id = ? AND kind <> 'stage' AND lead_id IN (" . implode(',', $ids) . ") GROUP BY lead_id) m ON m.mid = a.id"); $q->execute([$wid]);
@@ -286,7 +286,7 @@ $rowsHtml = function (array $rows) use ($week, $ri, $canReveal, $cols, $isDue, $
       <?php foreach ($rows as $r): $has = $r['phone'] || $r['email']; $wa = $r['phone'] ? crm_wa_digits($r['phone']) : '';
           $j = crm_lead_card($r, $actN[(int)$r['id']] ?? 0); ?>
         <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-phone="<?= $r['phone'] ? 1 : 0 ?>" data-email="<?= $r['email'] ? 1 : 0 ?>" data-none="<?= $has ? 0 : 1 ?>" data-new="<?= (string)$r['created_at'] >= $week ? 1 : 0 ?>"
-          data-src="<?= e($r['source']) ?>" data-stage="<?= e($r['stage']) ?>" data-owner="<?= (int)$r['owner_id'] ?>" data-country="<?= e(crm_country_iso((string)$r['country']) ?: trim((string)$r['country'])) ?>" data-date="<?= e(fmt_date((string)$r['created_at'], 'Y-m-d')) ?>" data-due="<?= $isDue($r) ? 1 : 0 ?>" data-cold="<?= $isCold($r) ? 1 : 0 ?>" data-s-last="<?= e((string)($r['last_contact_at'] ?: '0')) ?>"
+          data-src="<?= e($r['source']) ?>" data-stage="<?= e($r['stage']) ?>" data-owner="<?= (int)$r['owner_id'] ?>" data-country="<?= e(crm_country_iso((string)$r['country']) ?: trim((string)$r['country'])) ?>" data-date="<?= e(fmt_date((string)$r['created_at'], 'Y-m-d')) ?>" data-due="<?= $isDue($r) ? 1 : 0 ?>" data-cold="<?= $isCold($r) ? 1 : 0 ?>" data-nonext="<?= $open($r) && !$r['next_at'] ? 1 : 0 ?>" data-s-last="<?= e((string)($r['last_contact_at'] ?: '0')) ?>"
           data-s-name="<?= e(mb_strtolower((string)$r['name'])) ?>" data-s-company="<?= e(mb_strtolower((string)$r['company'])) ?>" data-s-src="<?= e($r['source']) ?>" data-s-stage="<?= e($r['stage']) ?>" data-s-date="<?= e((string)$r['created_at']) ?>"
           data-q="<?= e(mb_strtolower($r['name'] . ' ' . $r['company'] . ' ' . $r['title'] . ' ' . $r['phone'] . ' ' . $r['email'] . ' ' . $r['tags'])) ?>" data-j="<?= e(json_encode($j, JSON_UNESCAPED_UNICODE)) ?>">
           <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد') . ' ' . $r['name']) ?>">
@@ -385,7 +385,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     </div>
 
     <div id="pr-filters" popover class="m-0 w-[min(560px,94vw)] rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl">
-      <div class="pr-fq" role="group" aria-label="<?= e(t('بيانات العميل')) ?>"><?php foreach ([['phone', 'phone=1', t('لديهم رقم'), $stat['phone']], ['email', 'email=1', t('لديهم بريد'), $stat['email']], ['none', 'none=1', t('دون بيانات تواصل'), $stat['none']], ['ads', 'src=ads', t('من الإعلانات'), $stat['ads']]] as [$k, $test, $l, $n]): ?><button type="button" class="pr-pill" aria-pressed="false" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>"><?= e($l) ?> <b><?= number_format($n) ?></b></button><?php endforeach; ?></div>
+      <div class="pr-fq" role="group" aria-label="<?= e(t('بيانات العميل')) ?>"><?php foreach ([['phone', 'phone=1', t('لديهم رقم'), $stat['phone']], ['email', 'email=1', t('لديهم بريد'), $stat['email']], ['none', 'none=1', t('دون بيانات تواصل'), $stat['none']], ['ads', 'src=ads', t('من الإعلانات'), $stat['ads']], ['nonext', 'nonext=1', t('بلا خطوة تالية'), $stat['nonext']]] as [$k, $test, $l, $n]): ?><button type="button" class="pr-pill" aria-pressed="false" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>"><?= e($l) ?> <b><?= number_format($n) ?></b></button><?php endforeach; ?></div>
       <div class="grid sm:grid-cols-2 gap-3">
         <?= $sel('pf-src', t('المصدر'), array_combine(array_keys($cnt['src']), array_map(function ($k) use ($sources, $cnt) { return ($sources[$k] ?? $k) . ' (' . $cnt['src'][$k] . ')'; }, array_keys($cnt['src'])))) ?>
         <?= $sel('pf-stage', t('المرحلة'), array_combine(array_keys($cnt['stage']), array_map(function ($k) use ($stages, $cnt) { return ($stages[$k] ?? $k) . ' (' . $cnt['stage'][$k] . ')'; }, array_keys($cnt['stage'])))) ?>

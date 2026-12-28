@@ -226,7 +226,7 @@ function frm_templates(): array
 /** هل النموذج مفتوح لاستقبال ردود؟ يرجع سبب الإغلاق أو ''. يوم الإغلاق بتوقيت الشركة */
 function frm_closed_reason(int $wid, array $f): string
 {
-    if (empty($f['on'])) return t('هذا النموذج لا يستقبل ردودًا حاليًا.');
+    if (empty($f['on']) || empty($f['q'])) return t('هذا النموذج لا يستقبل ردودًا حاليًا.'); // نموذج بلا أسئلة لا يستقبل شيئًا
     if (!empty($f['close_at']) && (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d') > (string)$f['close_at']) return t('انتهى موعد استقبال الردود على هذا النموذج.');
     if ((int)$f['limit'] > 0 && frm_count($wid, (string)$f['id']) >= (int)$f['limit']) return t('اكتمل العدد المطلوب من الردود على هذا النموذج.');
     return '';

@@ -582,18 +582,16 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
 
     <dialog id="vd-rfq" class="rfq-dlg" aria-labelledby="rfq-t">
       <div class="rfq-hd"><span class="rfq-ic"><?= ui_icon('file', 'w-5 h-5') ?></span><div class="min-w-0"><h2 id="rfq-t"><?= e(t('تسعير RFQ')) ?></h2><p><?= e(t('ارفع ملف طلب التسعير، ويستخرج الذكاء الاصطناعي بنوده ويرشّح الموردين المناسبين.')) ?></p></div><button type="button" class="rfq-x" data-rfq-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
-      <?php if (!ai_connection()): ?>
-      <div class="rfq-body"><div class="rfq-need"><?= ui_icon('zap', 'w-6 h-6') ?><b><?= e(t('هذه الميزة تحتاج ربط ذكاء اصطناعي')) ?></b><span><?= e(t('اربط أي مزود ذكاء اصطناعي بمساحة العمل من التكاملات، ثم ارجع إلى هنا.')) ?></span><a class="btn-primary" href="<?= e(url('connectors')) ?>"><?= e(t('اذهب إلى التكاملات')) ?></a></div></div>
-      <?php else: ?>
+      <?php $rfqAi = (bool)ai_connection(); ?>
       <div class="rfq-body" id="rfq-up">
-        <label class="rfq-drop" id="rfq-drop"><input type="file" id="rfq-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg" hidden><?= ui_icon('upload', 'w-7 h-7') ?><b><?= e(t('اسحب الملف إلى هنا أو اضغط للاختيار')) ?></b><span>PDF · Word · Excel · CSV · <?= e(t('صورة')) ?></span></label>
+        <?php if (!$rfqAi): ?><div class="rfq-need"><b><?= e(t('قراءة الملف تحتاج ربط ذكاء اصطناعي')) ?></b><span><?= e(t('يمكنك إدخال البنود يدويًا الآن، أو ربط مزود ذكاء اصطناعي لقراءة الملفات تلقائيًا.')) ?></span><a class="btn-ghost" href="<?= e(url('connectors')) ?>"><?= e(t('اذهب إلى التكاملات')) ?></a></div><?php endif; ?>
+        <label class="rfq-drop" id="rfq-drop"<?= $rfqAi ? '' : ' style="display:none"' ?>><input type="file" id="rfq-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg" hidden><?= ui_icon('upload', 'w-7 h-7') ?><b><?= e(t('اسحب الملف إلى هنا أو اضغط للاختيار')) ?></b><span>PDF · Word · Excel · CSV · <?= e(t('صورة')) ?></span></label>
         <div class="rfq-chosen" id="rfq-chosen" hidden><?= ui_icon('file', 'w-5 h-5') ?><span id="rfq-fn"></span><button type="button" class="rfq-x" id="rfq-clear" aria-label="<?= e(t('إزالة')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>
-        <div class="rfq-how"><div><span>1</span><b><?= e(t('ارفع الملف')) ?></b><small><?= e(t('نقرأ بنوده وكمياته تلقائيًا')) ?></small></div><div><span>2</span><b><?= e(t('اختر الشركات')) ?></b><small><?= e(t('نرشّح لكل بند مورديه وموزّعيه')) ?></small></div><div><span>3</span><b><?= e(t('راجع وأرسل')) ?></b><small><?= e(t('رسالة مستقلة لكل شركة ببنودها')) ?></small></div></div>
-        <p class="rfq-or"><?= e(t('لا يوجد ملف؟')) ?> <button type="button" id="rfq-manual"><?= e(t('أدخل البنود يدويًا')) ?></button></p>
+        <div class="rfq-how"<?= $rfqAi ? '' : ' style="display:none"' ?>><div><span>1</span><b><?= e(t('ارفع الملف')) ?></b><small><?= e(t('نقرأ بنوده وكمياته تلقائيًا')) ?></small></div><div><span>2</span><b><?= e(t('اختر الشركات')) ?></b><small><?= e(t('نرشّح لكل بند مورديه وموزّعيه')) ?></small></div><div><span>3</span><b><?= e(t('راجع وأرسل')) ?></b><small><?= e(t('رسالة مستقلة لكل شركة ببنودها')) ?></small></div></div>
+        <p class="rfq-or"><?= $rfqAi ? e(t('لا يوجد ملف؟')) : '' ?> <button type="button" id="rfq-manual"<?= $rfqAi ? '' : ' class="rfq-man1"' ?>><?= e(t('أدخل البنود يدويًا')) ?></button></p>
       </div>
       <div class="rfq-body rfq-res" id="rfq-res" hidden></div>
-      <div class="rfq-ft"><button type="button" class="btn-ghost" id="rfq-back" hidden><?= e(t('ملف آخر')) ?></button><button type="button" class="btn-ghost" data-rfq-close><?= e(t('إلغاء')) ?></button><button type="button" class="btn-primary" id="rfq-next" disabled><?= e(t('حلّل الملف')) ?></button></div>
-      <?php endif; ?>
+      <div class="rfq-ft"><button type="button" class="btn-ghost" id="rfq-back" hidden><?= e(t('ملف آخر')) ?></button><button type="button" class="btn-ghost" data-rfq-close><?= e(t('إلغاء')) ?></button><button type="button" class="btn-primary"<?= $rfqAi ? '' : ' style="display:none"' ?> id="rfq-next" disabled><?= e(t('حلّل الملف')) ?></button></div>
     </dialog>
     <dialog id="vd-rfqh" class="rfq-dlg rfq-wide rfqh rfqh-xl" aria-labelledby="rfqh-t">
       <div class="rfq-hd"><span class="rfq-ic"><?= ui_icon('clock', 'w-5 h-5') ?></span><div class="min-w-0"><h2 id="rfqh-t"><?= e(t('التسعيرات السابقة')) ?></h2><p id="rfqh-sub"><?= e(t('كل طلبات التسعير التي أُرسلت للموردين والموزعين، وحالة كل طلب.')) ?></p></div><button type="button" class="rfq-x" data-rfqh-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>

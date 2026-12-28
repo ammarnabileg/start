@@ -89,7 +89,7 @@ $st->execute([$wid, $from, $to]); $srcRows = $st->fetchAll();
 $st = db()->prepare("SELECT lost_reason, COUNT(*) n FROM crm_leads WHERE workspace_id = ? AND stage = 'lost' AND lost_reason IS NOT NULL AND lost_reason <> '' AND created_at >= ? AND created_at < ?$own GROUP BY lost_reason ORDER BY n DESC"); $st->execute([$wid, $from, $to]); $lostRows = $st->fetchAll();
 $links = $canManage ? crm_links_report() : [];
 $coupons = $canManage ? coupon_list() : [];
-$fc = crm_forecast($mine);
+$fc = crm_forecast($mine); $fcM = crm_forecast_months($mine); $sDays = crm_stage_days($from, $to, $mine);
 $camp = $canManage ? crm_report_campaigns($from, $to) : ['rows' => [], 'err' => ''];
 [$bPlan, $bNotes] = $camp['rows'] ? crm_bshift_plan($camp['rows']) : [[], []];
 $cycle = crm_cycle($from, $to, $mine);
@@ -111,7 +111,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     fclose($o); exit;
 }
 
-render(t('تقارير المبيعات'), 'crm_reports', function () use ($noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
+render(t('تقارير المبيعات'), 'crm_reports', function () use ($fcM, $sDays, $noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
     $periods = ['month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي'), '7d' => t('آخر 7 أيام'), '30d' => t('آخر 30 يومًا')];
     $money = function ($v, int $d = 0) use ($cur) { return '<bdi>' . e(trim(number_format((float)$v, $d) . ' ' . $cur)) . '</bdi>'; };
     $h2 = function (string $ic, string $t, string $sub = '') { return '<h2 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5">' . ui_icon($ic, 'w-4 h-4 shrink-0 text-brand-600') . e($t) . ($sub !== '' ? ' <span class="text-xs text-ink-500 font-normal">' . e($sub) . '</span>' : '') . '</h2>'; };
@@ -223,9 +223,18 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($noCo
         <?php endforeach; ?></div>
       <div class="card p-4"><div class="font-semibold text-ink-900 mb-2"><?= e(t('أسباب خسارة العملاء')) ?></div>
         <?php if (!$lostRows): ?><p class="text-xs text-ink-500"><?= e(t('لا توجد أسباب مسجّلة في هذه الفترة. عند نقل عميل إلى «%s» يُطلب السبب.', crm_stages()['lost'])) ?></p><?php endif; ?>
-        <?php $lm = $lostRows ? max(array_column($lostRows, 'n')) : 1; $lr = crm_lost_reasons(); foreach ($lostRows as $r): ?>
+        <?php $lm = $lostRows ? max(array_column($lostRows, 'n')) : 1; $lr = crm_lost_reasons(true); foreach ($lostRows as $r): ?>
           <div class="grid grid-cols-[130px_1fr_40px] items-center gap-2 text-sm py-1"><span class="truncate text-ink-700"><?= e($lr[$r['lost_reason']] ?? $r['lost_reason']) ?></span><div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full bg-red-400 rounded-full" style="width:<?= round($r['n'] / $lm * 100) ?>%"></div></div><b class="text-end"><?= (int)$r['n'] ?></b></div>
-        <?php endforeach; ?></div>
+        <?php endforeach; ?><?php if ($canManage): ?><a class="link text-xs inline-block mt-2 no-print" href="<?= e(url('crm_settings')) ?>#lost"><?= e(t('تعديل الأسباب')) ?></a><?php endif; ?></div>
+      <div class="card p-4"><div class="font-semibold text-ink-900"><?= e(t('الصفقات المفتوحة حسب شهر الإغلاق')) ?></div>
+        <p class="text-[11px] text-ink-500 mb-2"><?= e(t('المتوقع هو قيمة الصفقة × احتمال مرحلة العميل.')) ?></p>
+        <?php if (!array_sum(array_column($fcM, 'n'))): ?><p class="text-xs text-ink-500"><?= e(t('لا توجد صفقات مفتوحة. أضف صفقة بقيمة وموعد إغلاق من بطاقة العميل.')) ?></p>
+        <?php else: ?><table class="rp-mini"><thead><tr><th scope="col"><?= e(t('الشهر')) ?></th><th scope="col"><?= e(t('صفقات')) ?></th><th scope="col"><?= e(t('القيمة')) ?></th><th scope="col"><?= e(t('المتوقع')) ?></th></tr></thead><tbody>
+        <?php foreach ($fcM as $k => $r): if (!$r['n'] && !preg_match('/^\d/', (string)$k)) continue; ?><tr<?= $k === 'late' ? ' class="late"' : '' ?>><th scope="row"><?= e(['late' => t('فات موعدها'), 'later' => t('بعد ذلك'), 'none' => t('بلا موعد إغلاق')][$k] ?? date('m/Y', strtotime($k . '-01'))) ?></th><td><?= (int)$r['n'] ?></td><td><?= e(number_format($r['v'])) ?></td><td><b><?= e(number_format($r['w'])) ?></b></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div>
+      <div class="card p-4"><div class="font-semibold text-ink-900"><?= e(t('مدة البقاء في كل مرحلة')) ?></div>
+        <p class="text-[11px] text-ink-500 mb-2"><?= e(t('متوسط الأيام قبل الانتقال إلى مرحلة أخرى، لمن انتقلوا خلال الفترة.')) ?></p>
+        <?php $sdM = $sDays ? max(array_column($sDays, 'days')) : 0; if (!$sDays): ?><p class="text-xs text-ink-500"><?= e(t('لم ينتقل أي عميل بين المراحل في هذه الفترة.')) ?></p><?php endif; ?>
+        <?php foreach (crm_stages() as $k => $v): if (!isset($sDays[$k])) continue; $d = $sDays[$k]; ?><div class="rp-sd text-sm"><span class="truncate text-ink-700"><?= e($v) ?></span><div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full bg-brand-500/80 rounded-full" style="width:<?= $sdM > 0 ? max(2, round($d['days'] / $sdM * 100)) : 2 ?>%"></div></div><span class="text-end"><b><?= e($d['days'] < 1 ? t('أقل من يوم') : act_days((int)round($d['days']))) ?></b> <small class="text-ink-500"><?= e(t('العملاء: %s', (int)$d['n'])) ?></small></span></div><?php endforeach; ?></div>
     </div>
 
     <?php if ($links): ?>

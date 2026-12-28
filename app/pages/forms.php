@@ -129,7 +129,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
   <?php if (count($forms) > 6): ?><div class="sl-fbar"><label class="mk-search"><input type="search" id="fm-find" aria-label="<?= e(t('ابحث باسم النموذج أو المالك')) ?>" placeholder="<?= e(t('ابحث باسم النموذج أو المالك')) ?>"></label><span class="text-xs text-ink-500" id="fm-fn" role="status"><?= e(t('عدد النماذج: %s', count($forms))) ?></span></div>
   <div class="ds-state" id="fm-none" hidden><b class="ds-state-title"><?= e(t('لا توجد نتائج مطابقة.')) ?></b><div class="ds-state-actions"><button type="button" class="btn-ghost" id="fm-clr"><?= e(t('مسح البحث')) ?></button></div></div><?php endif; ?>
   <div class="fm-grid">
-    <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); $ce = frm_can_edit($f); $on = (string)($names[(int)$f['owner']] ?? ''); $cr = frm_closed_reason($wid, $f); $go = $ce ? url('forms', ['id' => $f['id']]) : $u; $nw = $ce ? '' : ' target="_blank" rel="noopener"'; ?>
+    <?php foreach ($forms as $f): $f = frm_norm($f); $u = frm_url($wid, $f['id']); $ce = frm_can_edit($f); $on = (string)($names[(int)$f['owner']] ?? ''); $cr = empty($f['q']) ? t('أضف سؤالًا واحدًا على الأقل ليستقبل النموذج الردود.') : frm_closed_reason($wid, $f); $go = $ce ? url('forms', ['id' => $f['id']]) : $u; $nw = $ce ? '' : ' target="_blank" rel="noopener"'; ?>
     <div class="fm-card" data-q="<?= e(mb_strtolower($f['title'] . ' ' . $on)) ?>">
       <a class="fm-cover" href="<?= e($go) ?>"<?= $nw ?> style="--fc:<?= e($f['color']) ?>"><b dir="auto"><?= e($f['title']) ?></b><span><?= e(t('عدد الأسئلة: %s', count($f['q']))) ?></span></a>
       <div class="fm-meta">
