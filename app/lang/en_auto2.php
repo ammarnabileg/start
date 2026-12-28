@@ -7416,4 +7416,7 @@ return [
     "يوجّه إلى" => "Links to",
     "من البداية" => "Back to start",
     "إعلانات المنافسين" => "Competitors' ads",
+    "استهداف موظفي شركات محددة متاح على LinkedIn Ads فقط. اربط حساب LinkedIn Ads أو اختره من الأعلى." => "Targeting employees of specific companies works on LinkedIn Ads only. Connect a LinkedIn Ads account or choose it above.",
+    "يظهر إعلانك على LinkedIn لموظفي الشركات التي فازت بعقود." => "Your ad shows on LinkedIn to employees of companies that won contracts.",
+    "أعلن للشركات الفائزة" => "Advertise to winners",
 ];
