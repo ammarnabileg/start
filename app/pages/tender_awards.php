@@ -53,6 +53,7 @@ if ($aid > 0) {
     $rel = function_exists('taws_related') ? array_merge(taws_related($aw), taws_related_tenders($aw)) : [];
     $ord = ['winner' => 1, 'client' => 2, 'tenders' => 3, 'sector' => 4, 'tenders_act' => 5, 'country' => 6]; usort($rel, fn($a, $b) => $ord[$a['k']] <=> $ord[$b['k']]);
     $core = fn($s) => trim((string)preg_replace('/^(?:شركة|مؤسسة)\s+/u', '', trim((string)preg_replace('/\s*[\(（][^()（）]*[\)）]\s*$/u', '', (string)$s)))); // للبحث في قائمة الترسيات
+    $rawP = [taws_blank($aw['winner']), taws_blank($aw['client'])]; // الاسم الأصلي قبل الترجمة
     $raw = ['winner' => $core(taws_blank($aw['winner'])), 'client' => $core(taws_blank($aw['client'])), 'agency' => ''];
     foreach ($rel as $g) if ($g['k'] === 'tenders' && $g['items']) $raw['agency'] = (string)$g['items'][0]['agency'];
     foreach ((array)($aw['detail_arr']['facts'] ?? []) as $i => $f) if (($f[0] ?? '') === 'طريقة القراءة') $aw['detail_arr']['facts'][$i] = [t('طريقة القراءة'), t('قراءة آلية من تقرير ممسوح ضوئيًّا. راجع التقرير الرسمي قبل الاعتماد عليها.')];
@@ -68,7 +69,7 @@ if ($aid > 0) {
                 if (isset($r['winner']) && !in_array($r['src'] ?? '', ['etimad', 'bahrain'], true)) $rel[$gi]['items'][$ri]['winner'] = $t2($r['winner']);
                 if (isset($r['value_text'])) $rel[$gi]['items'][$ri]['value_text'] = $enV($t2($r['value_text'])); } } }
     $tid = (int)($aw['detail_arr']['tid'] ?? 0); $bids = $tid ? tb_rows($tid) : []; $tdr = null; if ($tid) { $q = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $q->execute([$tid]); $tdr = $q->fetch(PDO::FETCH_ASSOC) ?: null; }
-    render(mb_strimwidth((string)$aw['title'], 0, 70, '…'), 'tender_awards', function () use ($aw, $need, $bids, $tdr, $rel, $raw, $load) {
+    render(mb_strimwidth((string)$aw['title'], 0, 70, '…'), 'tender_awards', function () use ($aw, $need, $bids, $tdr, $rel, $raw, $rawP, $load) {
         $d = $aw['detail_arr']; $sk = (string)($aw['src'] ?? 'gcc'); $en = lang() === 'en'; $arr = $en ? '→' : '←';
         $win = taws_blank($aw['winner']); $cli = taws_blank($aw['client']); $val = taws_blank($aw['value_text']); $ref = trim((string)($tdr['ref'] ?? $d['ref'] ?? ''));
         $date = $aw['awarded_at'] ? fmt_date($aw['awarded_at'], $sk === 'bahrain' ? 'm/Y' : 'd/m/Y') : ''; // تقرير البحرين يذكر الشهر لا اليوم
@@ -171,8 +172,8 @@ if ($aid > 0) {
                 </div>
                 <div class="min-w-0"><h1 dir="auto"><?= e((string)$aw['title']) ?></h1><?php if (!empty($aw['orig'])): ?><p class="td-on" dir="auto"><?= e($aw['orig']) ?></p><?php endif; ?></div>
                 <?php if ($need): ?><p class="td-tr" id="awd-tr"><i></i><?= e(t('نترجم التفاصيل إلى الإنجليزية…')) ?></p><?php endif; ?>
-                <?php if ($win !== ''): ?><div class="awd-win"><span class="av"><?= e($av($win)) ?></span><div class="min-w-0"><span class="k"><?= ui_icon('trophy', 'w-3.5 h-3.5') ?><?= e(t('الشركة الفائزة')) ?></span><b dir="auto"><?= e($win) ?></b></div></div><?php endif; ?>
-                <?php if ($kv): ?><dl class="awd-kv n<?= count($kv) ?>"><?php foreach ($kv as [$k, $v, $ic]): ?><div class="<?= $ic === 'money' ? 'v' : '' ?>"><dt><?= ui_icon($ic, 'w-3.5 h-3.5') ?><?= e($k) ?></dt><dd dir="auto"><?= e($v) ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
+                <?php if ($win !== ''): ?><div class="awd-win"><span class="av"><?= e($av($win)) ?></span><div class="min-w-0"><span class="k"><?= ui_icon('trophy', 'w-3.5 h-3.5') ?><?= e(t('الشركة الفائزة')) ?></span><b dir="auto"><?= e($win) ?></b><?php if ($rawP[0] !== ''): ?><a class="link text-sm" href="<?= e(mp_url('company', $rawP[0])) ?>"><?= e(t('ملف الشركة')) ?></a><?php endif; ?></div></div><?php endif; ?>
+                <?php if ($kv): ?><dl class="awd-kv n<?= count($kv) ?>"><?php foreach ($kv as [$k, $v, $ic]): ?><div class="<?= $ic === 'money' ? 'v' : '' ?>"><dt><?= ui_icon($ic, 'w-3.5 h-3.5') ?><?= e($k) ?></dt><dd dir="auto"><?= e($v) ?><?php if ($ic === 'building' && $rawP[1] !== ''): ?> <a class="link text-sm" href="<?= e(mp_url('agency', $rawP[1])) ?>"><?= e(t('ملف الجهة')) ?></a><?php endif; ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
               </header>
               <?php if ($facts): ?><dl class="awd-facts"><?php foreach ($facts as $f): ?><div class="awd-fact"><dt><?= e((string)$f[0]) ?></dt><dd dir="auto"><?= e((string)$f[1]) ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
               <?php if ($bids): $mx = max(array_map(fn($b) => (float)$b['amount'], $bids)) ?: 1; $cu = fn($v) => rtrim(rtrim(number_format((float)$v, 2), '0'), '.') . ' ' . tnd_cur((string)($bids[0]['cur'] ?? '') ?: 'SAR'); ?>

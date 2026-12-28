@@ -210,7 +210,7 @@ function module_pages(): array
         'ads' => ['ads', 'ad_builder', 'ad_create', 'ad_audiences', 'leads', 'ad_campaign', 'ad_report'],
         'gmb' => ['gmb_reviews', 'gmb_location', 'gmb_media'],
         'phone' => ['phone_numbers', 'sms', 'calls', 'phone_kyc', 'sms_mine'],
-        'tenders' => ['tenders', 'tender_awards', 'market_index'],
+        'tenders' => ['tenders', 'tender_awards', 'market_index', 'market_party'],
         'competitors' => ['competitors'],
         'studio' => ['designer', 'content_bank', 'content_plan'],
         'publishing' => ['compose', 'posts', 'calendar', 'approvals', 'post_log', 'post_edit', 'queue', 'bulk'],
