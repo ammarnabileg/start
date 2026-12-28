@@ -118,10 +118,10 @@ return [
     'جارٍ بدء القراءة…' => 'Starting the read…',
     'جارٍ قراءة الموقع كله…' => 'Reading the whole site…',
     'قراءة الصور… %s من %s' => 'Reading images… %s of %s',
-    'قُرئت %s صفحة · %s حرف' => '%s pages read · %s characters',
-    'قُرئت %s صفحة' => '%s pages read',
+    'قُرئت %s صفحة · %s حرف' => 'Pages read: %s · characters: %s',
+    'قُرئت %s صفحة' => 'Pages read: %s',
     'انقطع الاتصال، سنكمل تلقائيًا… %s من %s' => 'The connection dropped, we will continue automatically… %s of %s',
-    '%s صفحة تعذّرت قراءتها وتم تخطيها.' => '%s pages could not be read and were skipped.',
+    '%s صفحة تعذّرت قراءتها وتم تخطيها.' => 'Pages that could not be read and were skipped: %s',
     'أُضيف نص الموقع إلى ملفات الشركة.' => 'The site text was added to the company files.',
     'أُوقفت القراءة. هذه نتيجة ما قُرئ حتى الآن، وأُضيف نصه إلى ملفات الشركة.' =>
         'Reading was stopped. This is what was read so far, and its text was added to the company files.',

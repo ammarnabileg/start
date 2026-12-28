@@ -30,7 +30,7 @@
   function rel(at) {
     var d = new Date(at); if (isNaN(d)) return ''; var m = Math.round((d - new Date()) / 60000), a = Math.abs(m);
     var ar = String(lang || '').indexOf('ar') === 0;
-    var s = a < 1 ? null : a < 60 ? (ar ? arN(a, 'min') : X.min.replace('%s', a)) : a < 1440 ? (ar ? arN(Math.round(a / 60), 'hr') : X.hr.replace('%s', Math.round(a / 60))) : (ar ? arN(Math.round(a / 1440), 'day') : X.day.replace('%s', Math.round(a / 1440)));
+    var s = a < 1 ? null : a < 60 ? (ar ? arN(a, 'min') : (window.en1 || String)(X.min.replace('%s', a))) : a < 1440 ? (ar ? arN(Math.round(a / 60), 'hr') : (window.en1 || String)(X.hr.replace('%s', Math.round(a / 60)))) : (ar ? arN(Math.round(a / 1440), 'day') : (window.en1 || String)(X.day.replace('%s', Math.round(a / 1440))));
     return s === null ? X.now : (m > 0 ? X.future : X.past).replace('%s', s);
   }
   function paintTimes() { $$('.ps-when').forEach(function (el) { var r = rel(el.dataset.at); if (r) { var dd = new Date(el.dataset.at); if (Math.abs(dd - Date.now()) > 864e5) { try { r += ' · ' + dd.toLocaleDateString((lang || 'en') + '-u-nu-latn', { day: 'numeric', month: 'short', timeZone: X.tz }); } catch (e) {} } el.textContent = r; el.classList.toggle('text-brand-700', el.dataset.st === 'scheduled'); el.classList.toggle('font-medium', el.dataset.st === 'scheduled'); } }); }
