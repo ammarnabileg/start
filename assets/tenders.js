@@ -31,14 +31,14 @@
   function facetOk(r) {
     var d = r.dataset;
     if (IX && !IX[d.id]) return false;
-    if (F.src && (d.fSrc || '') !== F.src) return false;
+    if (F.src && (d.fSrc || '').indexOf('|' + F.src + '|') < 0) return false;
     if (F.co && (d.fCo || 'SA') !== F.co) return false;
     if (F.rg && d.fRg !== F.rg) return false;
     if (F.act && d.fAct !== F.act) return false;
     if (F.typ && d.fTyp !== F.typ) return false;
     if (F.agc && d.fAgc !== F.agc) return false;
     if (F.dl) {
-      if (F.dl === 'ended') { if (d.act === '1') return false; }
+      if (F.dl === 'ended') { if (d.act === '1' || d.nodl === '1') return false; }
       else { if (d.act !== '1') return false; if (d.days === '' || +d.sDl >= parseInt(F.dl, 10) * 86400) return false; }
     }
     return true;
@@ -120,9 +120,9 @@
         .catch(function () { if (tries++ < 2) setTimeout(next, 1500); else done(false); }); }
     setTimeout(next, 200); })();
   // الأرقام فوق بتتحدث مع كل تغيير
-  function recount() { if (root.classList.contains('tnd-loading')) return; var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, eval: 0, res: 0, hidden: 0 };
-    mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'hidden') n.hidden++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.ev === '1') n.eval++; if (d.res === '1') n.res++; });
-    Object.keys(n).forEach(function (k) { var b = root.querySelector('[data-cnt="' + k + '"]'); if (b) b.textContent = n[k].toLocaleString(); }); }
+  function recount() { if (root.classList.contains('tnd-loading')) return; var n = { match: 0, soon: 0, fav: 0, applied: 0, all: 0, nodl: 0, eval: 0, res: 0, hidden: 0 };
+    mk.rows().forEach(function (r) { var d = r.dataset; if (d.match === '1') n.match++; if (d.soon === '1') n.soon++; if (d.mark === 'hidden') n.hidden++; if (d.mark === 'fav') n.fav++; if (d.mark === 'applied') n.applied++; if (d.act === '1') n.all++; if (d.nodl === '1') n.nodl++; if (d.ev === '1') n.eval++; if (d.res === '1') n.res++; });
+    Object.keys(n).forEach(function (k) { var b = root.querySelector('[data-cnt="' + k + '"]'); if (!b) return; if (k === 'eval') { if (b._x === undefined) b._x = Math.max(0, +b.dataset.n0 - n.eval); n.eval += b._x; } b.textContent = n[k].toLocaleString(); }); }
   var J = {}; try { J = JSON.parse(document.getElementById('tnd-data').textContent).c.L; } catch (e) {}
   function setMark(r, m, many) {
     var hid = m === 'hidden'; r.dataset.mark = m || '';

@@ -341,14 +341,61 @@ const TND_EVAL_DAYS = 60;
 const TND_MAX = 8000; // أقصى ما تحمّله القائمة، وتُحسب منه أرقام الكلمات أيضًا
 const TND_ONE = "(t.src <> 'bahrain' OR t.id IN (SELECT MIN(id) FROM tenders WHERE src = 'bahrain' GROUP BY url))"; // نسخة واحدة من كل منافسة بحرينية
 
+/**
+ * الإعلان نفسه في أكثر من مصدر يُعدّ ويُعرض مرة واحدة في كل الصفحات (القائمة ومركز المؤشرات). المصدر الرسمي أولًا.
+ * to: مكرر => أصل. also: أصل => مصادر المكرر. dl: موعد الأصل إن أعلنه المكرر وحده. skip: إعلانات تجريبية أو خارج المنطقة.
+ */
+function tnd_merge(): array
+{
+    static $M = null; if ($M !== null) return $M; $st = mi_stamp(); $c = mi_cache_get('tmerge', 21600); if ($c && ($c['st'] ?? '') === $st) return $M = $c;
+    $R = ['st' => $st, 'to' => [], 'also' => [], 'dl' => [], 'skip' => []]; $seen = []; $url = [];
+    foreach (db()->query("SELECT id, src, country, name, agency, ref, deadline, IF(src = 'bahrain', url, '') u FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC") as $t) {
+        $id = (int)$t['id']; $s = (string)$t['src']; $co = strtoupper((string)$t['country']) ?: 'SA';
+        if (!mi_arab($co) || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) { $R['skip'][$id] = 1; continue; }
+        if ($t['u'] !== '') { if (isset($url[$t['u']])) { $R['to'][$id] = $url[$t['u']]; continue; } $url[$t['u']] = $id; }
+        $dd = $t['deadline'] ? (int)floor(strtotime($t['deadline']) / 86400) : 0; $k = $co . '|' . md5(tnd_key((string)$t['name'])); $p = 0;
+        $ag = tnd_agency_key((string)$t['agency']); $rf = mb_strtolower(trim((string)$t['ref'])); $long = mb_strlen((string)$t['name']) >= 30 && count(array_unique(explode(' ', tnd_key((string)$t['name'])))) >= 5;
+        foreach ($seen[$k] ?? [] as $i => [$s1, $d1, $id1, $a1, $r1]) if ($s1 !== $s && (!$dd || !$d1 || abs($dd - $d1) <= 2) && ((strlen($rf) >= 5 && $rf === $r1) || tnd_same_agency($ag, $a1) || ($dd && $d1 && $long))) { $p = $id1; if (!$d1 && $dd) { $R['dl'][$id1] = $t['deadline']; $seen[$k][$i][1] = $dd; } break; } // الاسم كاملًا وموعد لا يتعارض، ومعهما الرقم المرجعي أو الجهة نفسها أو موعد معلن في الاثنين مع اسم طويل. عند الشك لا دمج
+        if (!$p) { $seen[$k][] = [$s, $dd, $id, $ag, $rf]; continue; }
+        $R['to'][$id] = $p; if (!in_array($s, $R['also'][$p] ?? [], true)) $R['also'][$p][] = $s;
+    }
+    mi_cache_put('tmerge', $R); return $M = $R;
+}
+/** كلمات الجهة المميزة، بلا «وزارة» و«الوطنية» وأمثالها */
+function tnd_agency_key(string $s): array
+{
+    $g = array_flip(['وزاره', 'هييه', 'هيئه', 'شركه', 'موسسه', 'مؤسسه', 'اداره', 'امانه', 'بلديه', 'مديريه', 'مجموعه', 'مركز', 'عامه', 'عام', 'وطنيه', 'سعوديه', 'سعودي', 'مملكه', 'دوله', 'حكومه', 'في', 'و', 'of', 'the', 'and', 'for', 'ministry', 'authority', 'company', 'co', 'general', 'national', 'department', 'government', 'saudi', 'ltd', 'llc']);
+    return array_values(array_unique(array_filter(explode(' ', mb_strtolower(tnd_key($s))), function ($w) use ($g) { return mb_strlen($w) > 1 && !isset($g[$w]); })));
+}
+function tnd_same_agency(array $a, array $b): bool { return $a && $b && !(count($a) <= count($b) ? array_diff($a, $b) : array_diff($b, $a)); }
+/** يطبّق الدمج على صفوف القائمة: يحذف المكرر، وينقل علامة الشركة إلى الأصل */
+function tnd_merge_rows(array $rows): array
+{
+    $M = tnd_merge(); $mk = []; $st = db()->prepare('SELECT tender_id, status, note, lead_id FROM tender_marks WHERE workspace_id = ?'); $st->execute([(int)ws('id')]);
+    foreach ($st->fetchAll() as $m) if (isset($M['to'][$m['tender_id']])) $mk[$M['to'][$m['tender_id']]] = $m;
+    $out = [];
+    foreach ($rows as $t) { $id = (int)$t['id']; if (isset($M['to'][$id]) || isset($M['skip'][$id])) continue;
+        if (empty($t['deadline']) && isset($M['dl'][$id])) $t['deadline'] = $M['dl'][$id]; $t['also'] = $M['also'][$id] ?? [];
+        if (isset($mk[$id])) { if (!$t['mark']) $t['mark'] = $mk[$id]['status']; if (empty($t['mnote'])) $t['mnote'] = $mk[$id]['note']; if (empty($t['lead_id'])) $t['lead_id'] = $mk[$id]['lead_id']; }
+        $out[] = $t; }
+    return $out;
+}
+/** عدد ما انتهى تقديمه قريبًا (تحت التقييم) كاملًا، بلا حد القائمة وبلا المخفي */
+function tnd_eval_count(): int
+{
+    $M = tnd_merge(); $st = db()->prepare("SELECT t.id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.deadline <= ? AND t.deadline > ? AND COALESCE(m.status, '') <> 'hidden'");
+    $st->execute([(int)ws('id'), date('Y-m-d H:i:s'), date('Y-m-d H:i:s', time() - 86400 * TND_EVAL_DAYS)]); $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) if (!isset($M['to'][$id]) && !isset($M['skip'][$id])) $n++; return $n;
+}
+
 /** المنافسات النشطة المطابقة (أو كلها لو $all) مع حالة الشركة. الأقرب ميعادًا الأول */
 function tnd_list(bool $all = false, int $limit = 400): array
 {
     $cfg = tnd_cfg(); $wid = (int)ws('id'); if (function_exists('tb_db')) tb_db();
     $from = date('Y-m-d H:i:s', $all ? time() - 86400 * TND_EVAL_DAYS : time() + 86400 * max(0, (int)$cfg['min_days'])); // في عرض الكل: اللي انتهى تقديمها قريب = تحت التقييم
-    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY COALESCE(t.deadline < NOW(), 0), t.deadline IS NULL, t.deadline LIMIT ' . TND_MAX); // النشطة الأول، وبعدها اللي تحت التقييم
+    $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY COALESCE(t.deadline < NOW(), 0), IF(t.deadline < NOW(), 0, t.deadline IS NULL), IF(t.deadline < NOW(), NULL, t.deadline), t.deadline DESC LIMIT ' . TND_MAX); // النشطة أولًا، ثم ما تحت التقييم (الأحدث انتهاءً أولًا)
     $st->execute([$wid, $from]); $out = [];
-    foreach ($st->fetchAll() as $t) {
+    foreach (tnd_merge_rows($st->fetchAll()) as $t) {
         $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']);
         if (!$all && !$t['hits'] && !$t['mark']) continue;
         if ($t['mark'] === 'hidden' && !$all) continue;
@@ -363,7 +410,7 @@ function tnd_with_bids(int $limit = 1000): array
     $cfg = tnd_cfg(); tb_db(); $out = [];
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND t.bids_st IN (1, 2) AND t.bids_n > 0 AND t.deadline < ? ORDER BY t.deadline DESC LIMIT 6000');
     $st->execute([(int)ws('id'), date('Y-m-d H:i:s')]);
-    foreach ($st->fetchAll() as $t) { if ($t['mark'] === 'hidden') continue; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
+    foreach (tnd_merge_rows($st->fetchAll()) as $t) { if ($t['mark'] === 'hidden') continue; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
     return $out;
 }
 
@@ -376,7 +423,8 @@ function tnd_marked(string $status): array
 
 function tnd_mark(int $tid, string $status, ?string $note = null, ?int $leadId = null): void
 {
-    $wid = (int)ws('id');
+    $wid = (int)ws('id'); $M = tnd_merge(); if (isset($M['to'][$tid])) $tid = (int)$M['to'][$tid];
+    foreach (array_keys($M['to'], $tid, true) as $dup) db()->prepare("UPDATE tender_marks SET status = '' WHERE workspace_id = ? AND tender_id = ?")->execute([$wid, $dup]); // علامة واحدة للإعلان المدموج
     if ($status === '') { db()->prepare('DELETE FROM tender_marks WHERE workspace_id = ? AND tender_id = ? AND lead_id IS NULL')->execute([$wid, $tid]); db()->prepare("UPDATE tender_marks SET status = '' WHERE workspace_id = ? AND tender_id = ? AND lead_id IS NOT NULL")->execute([$wid, $tid]); return; } // الربط بالعميل يفضل
     db()->prepare('INSERT INTO tender_marks (workspace_id, tender_id, status, note, lead_id) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status), note = COALESCE(VALUES(note), note), lead_id = COALESCE(VALUES(lead_id), lead_id)')
         ->execute([$wid, $tid, $status, $note, $leadId]);
@@ -1245,6 +1293,7 @@ function tnd_awards_ingest(array $items, string $src = 'gcc'): array
     foreach ($items as $x) {
         $ext = (int)($x['ext'] ?? 0); $title = trim((string)($x['title'] ?? ''));
         if ($ext <= 0 || $title === '') { $skip++; continue; }
+        if ($src === 'gcc') [$x['country'], $x['value']] = taws_fix($title, (string)($x['country'] ?? ''), (string)($x['value'] ?? ''));
         $v = [mb_substr((string)($x['country'] ?? ''), 0, 2), mb_substr($title, 0, 600), mb_substr((string)($x['client'] ?? ''), 0, 400) ?: null,
             mb_substr((string)($x['winner'] ?? ''), 0, 600) ?: null, mb_substr((string)($x['sector'] ?? ''), 0, 160) ?: null,
             mb_substr((string)($x['value'] ?? ''), 0, 300) ?: null, ($x['awarded'] ?? '') ?: null, ($x['published'] ?? '') ?: null,

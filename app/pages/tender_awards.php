@@ -4,6 +4,7 @@ $mgr = is_ws_owner();
 $J = function (array $d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
 
 /** نصوص ترسية واحدة، لترجمتها عند التصفح بالإنجليزية (أسماء الشركات في اعتماد تبقى كما سُجّلت) */
+$enV = fn($v) => str_replace('ر.س', 'SAR', taws_value_txt((string)$v, false)); // المبلغ بالإنجليزية بقواعد ثابتة
 $awTexts = function (array $aw): array { $d = (array)($aw['detail_arr'] ?? []); $x = [$aw['title'], $aw['client'], $aw['sector'], $aw['value_text'], $d['scope'] ?? '']; if (!in_array($aw['src'] ?? '', ['etimad', 'bahrain'], true)) $x[] = $aw['winner'];
     foreach ((array)($d['facts'] ?? []) as $f) { $x[] = $f[0]; $x[] = $f[1]; } return array_values(array_filter(array_map('strval', array_merge($x, (array)($d['story'] ?? []), (array)($d['sources'] ?? []))), 'strlen')); };
 
@@ -57,7 +58,7 @@ if ($aid > 0) {
     foreach ((array)($aw['detail_arr']['facts'] ?? []) as $i => $f) if (($f[0] ?? '') === 'طريقة القراءة') $aw['detail_arr']['facts'][$i] = [t('طريقة القراءة'), t('قراءة آلية من تقرير ممسوح ضوئيًّا. راجع التقرير الرسمي قبل الاعتماد عليها.')];
     $need = false;
     if (lang() === 'en') { $x = $awTexts($aw); $m = tnl_get($x); foreach ($x as $s) if (tnl_need($s) && !isset($m[$s])) $need = tnd_ai_on(); $tr = fn($s) => is_string($s) ? ($m[$s] ?? $s) : $s; $orig = (string)$aw['title'];
-        foreach (['title', 'client', 'winner', 'sector'] as $k) $aw[$k] = $tr($aw[$k]); $aw['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', (string)$tr($aw['value_text'])); $d = $aw['detail_arr']; $d['scope'] = $tr($d['scope'] ?? '');
+        foreach (['title', 'client', 'winner', 'sector'] as $k) $aw[$k] = $tr($aw[$k]); $aw['value_text'] = $enV($tr($aw['value_text'])); $d = $aw['detail_arr']; $d['scope'] = $tr($d['scope'] ?? '');
         foreach ((array)($d['facts'] ?? []) as $i => $f) $d['facts'][$i] = [$tr($f[0]), $tr($f[1])]; foreach (['story', 'sources'] as $k) $d[$k] = array_map($tr, (array)($d[$k] ?? [])); $aw['detail_arr'] = $d; $aw['orig'] = $orig !== $aw['title'] ? $orig : '';
         // القوائم ذات الصلة: ما تُرجم من قبل فقط (بلا أي طلب جديد للذكاء الاصطناعي)
         $x = []; foreach ($rel as $g) foreach ($g['items'] as $r) foreach (['title', 'client', 'winner', 'sector', 'value_text', 'name', 'agency'] as $k) if (isset($r[$k])) $x[] = (string)$r[$k]; foreach ($rel as $g) if (isset($g['label'])) $x[] = (string)$g['label'];
@@ -65,7 +66,7 @@ if ($aid > 0) {
         foreach ($rel as $gi => $g) { if (isset($g['label'])) $rel[$gi]['label'] = $t2($g['label']);
             foreach ($g['items'] as $ri => $r) { foreach (['title', 'client', 'sector', 'name', 'agency'] as $k) if (isset($r[$k])) $rel[$gi]['items'][$ri][$k] = $t2($r[$k]);
                 if (isset($r['winner']) && !in_array($r['src'] ?? '', ['etimad', 'bahrain'], true)) $rel[$gi]['items'][$ri]['winner'] = $t2($r['winner']);
-                if (isset($r['value_text'])) $rel[$gi]['items'][$ri]['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', $t2($r['value_text'])); } } }
+                if (isset($r['value_text'])) $rel[$gi]['items'][$ri]['value_text'] = $enV($t2($r['value_text'])); } } }
     $tid = (int)($aw['detail_arr']['tid'] ?? 0); $bids = $tid ? tb_rows($tid) : []; $tdr = null; if ($tid) { $q = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $q->execute([$tid]); $tdr = $q->fetch(PDO::FETCH_ASSOC) ?: null; }
     render(mb_strimwidth((string)$aw['title'], 0, 70, '…'), 'tender_awards', function () use ($aw, $need, $bids, $tdr, $rel, $raw, $load) {
         $d = $aw['detail_arr']; $sk = (string)($aw['src'] ?? 'gcc'); $en = lang() === 'en'; $arr = $en ? '→' : '←';
@@ -247,7 +248,7 @@ foreach ($rows as $i => $r) { foreach (['client', 'winner', 'value_text'] as $k)
 // ما يخص مجال الشركة: كلمات البحث ودول العمل نفسها المستخدمة في صفحة المنافسات
 $cfg = tnd_cfg(); $mine = 0; foreach ($rows as $i => $r) { $rows[$i]['mine'] = $cfg['words'] && tnd_hits(['name' => (string)$r['title'], 'activity' => $r['src'] === 'gnews' ? '' : (string)$r['sector'], 'country' => (string)$r['country']], $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']) ? 1 : 0; $mine += $rows[$i]['mine']; }
 if (lang() === 'en') { $x = []; foreach ($rows as $r) array_push($x, (string)$r['title'], (string)$r['client'], (string)$r['winner'], (string)$r['sector'], (string)$r['value_text']); $m = tnl_get($x);
-    foreach ($rows as $i => $r) { $rows[$i]['q0'] = $r['title'] . ' ' . $r['client'] . ' ' . $r['winner']; $rows[$i]['sec0'] = (string)$r['sector']; foreach (['title', 'client', 'sector', 'value_text', 'winner'] as $k) if (($k !== 'winner' || !in_array($r['src'], ['etimad', 'bahrain'], true)) && isset($m[(string)$r[$k]])) $rows[$i][$k] = $m[(string)$r[$k]]; $rows[$i]['value_text'] = str_replace(['ر.س', 'ريال'], 'SAR', (string)$rows[$i]['value_text']); } unset($x, $m); }
+    foreach ($rows as $i => $r) { $rows[$i]['q0'] = $r['title'] . ' ' . $r['client'] . ' ' . $r['winner']; $rows[$i]['sec0'] = (string)$r['sector']; foreach (['title', 'client', 'sector', 'value_text', 'winner'] as $k) if (($k !== 'winner' || !in_array($r['src'], ['etimad', 'bahrain'], true)) && isset($m[(string)$r[$k]])) $rows[$i][$k] = $m[(string)$r[$k]]; $rows[$i]['value_text'] = $enV($rows[$i]['value_text']); } unset($x, $m); }
 
 render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $rows, $counts, $mgr, $mine, $S0, $cap) {
     $awAge = tnd_pull_age('awards_pulled_at');

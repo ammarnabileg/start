@@ -26,7 +26,11 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
     if ($go('prospects') !== '') $try(function () use ($wid, $uid, $add, $go, $line) {
         $q = db()->prepare("SELECT id, name, company, next_at, next_note, COUNT(*) OVER () n FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at < NOW()" . (can('crm.manage') ? '' : " AND (owner_id = $uid OR owner_id IS NULL)") . ' ORDER BY next_at DESC LIMIT 3'); $q->execute([$wid]); $rows = $q->fetchAll(); // الأحدث أولًا: القديم جدًّا غالبًا لم يعد عاجلًا، ويبقى في العدد
         foreach ($rows as $r) $add('ld:' . $r['id'] . ':' . strtotime((string)$r['next_at']), 'phone', true, t('متابعة متأخرة: %s', $line((string)($r['name'] ?: $r['company']), 60)), $line(implode(' · ', array_filter([fmt_date($r['next_at'], 'd/m h:i A'), crm_note_tr((string)$r['next_note'])]))), $go('prospects', ['lead' => (int)$r['id']]), t('فتح العميل'));
-        $n = (int)($rows[0]['n'] ?? 0); if ($n > 3) $add('ldn:' . $n . ':' . date('Ymd'), 'phone', false, t('متابعات متأخرة أخرى: %s', $n - 3), '', $go('prospects', ['stat' => 'due']), t('عرض')); });
+        $n = (int)($rows[0]['n'] ?? 0); if ($n > 3) $add('ldn:' . $n . ':' . date('Ymd'), 'phone', false, t('متابعات متأخرة أخرى: %s', $n - 3), '', $go('prospects', ['stat' => 'due']), t('عرض'));
+        // المهام المتأخرة تُحسب هنا كما في الموجز اليومي
+        $q = db()->prepare('SELECT t.id, t.title, t.due_at, l.id lead_id, l.name lead, COUNT(*) OVER () n FROM crm_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id AND l.workspace_id = t.workspace_id WHERE t.workspace_id = ? AND t.done_at IS NULL AND t.due_at < NOW()' . (can('crm.manage') ? '' : " AND (t.user_id = $uid OR (t.user_id IS NULL AND (t.created_by = $uid OR t.created_by IS NULL)))") . ' ORDER BY t.due_at DESC LIMIT 3'); $q->execute([$wid]); $rows = $q->fetchAll();
+        foreach ($rows as $r) $add('tk:' . $r['id'] . ':' . strtotime((string)$r['due_at']), 'check', true, t('مهمة متأخرة: %s', $line((string)$r['title'], 60)), $line(implode(' · ', array_filter([fmt_date($r['due_at'], 'd/m h:i A'), (string)$r['lead']]))), $r['lead_id'] ? $go('prospects', ['lead' => (int)$r['lead_id']]) : $go('crm_brief', []), t('عرض'));
+        if (($n = (int)($rows[0]['n'] ?? 0)) > 3) $add('tkn:' . $n . ':' . date('Ymd'), 'check', false, t('مهام متأخرة أخرى: %s', $n - 3), '', $go('crm_brief', []) . '#bf-late', t('عرض')); });
     if ($unread) { $n = 0; $mx = ''; foreach ($unread as $c) { $n += (int)$c['unreadCount']; $mx = max($mx, (string)($c['updatedTime'] ?? '')); } $c = $unread[0];
         $add('msg:' . md5($mx), 'chat', false, t('رسائل غير مقروءة: %s', $n), $line(trim((string)($c['participantName'] ?? '')) . ': ' . (string)($c['lastMessage'] ?? '')), count($unread) === 1 ? $go('inbox', ['c' => $c['id'], 'a' => $c['accountId']]) : $go('inbox'), t('الرد')); }
     if (module_enabled('analytics') && can('analytics.view')) $try(function () use ($wid, $add, $go, $line) {
@@ -40,7 +44,7 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
             $add('tn:' . $r['id'], 'file', false, t('منافسة تناسبك تنتهي قريبًا: %s', "\u{2068}" . $line((string)$r['name'], 80) . "\u{2069}"), "\u{2068}" . $line((string)$r['agency'], 50) . "\u{2069} · " . fmt_date($r['deadline'], 'd/m h:i A'), url('tender', ['id' => (int)$r['id']]), t('عرض')); });
 
     // الأهم أولًا، حسب نوع البند
-    $rank = ['acc' => 0, 'ada' => 1, 'pa' => 2, 'ld' => 3, 'ldn' => 4, 'msg' => 5, 'pf' => 6, 'al' => 7, 'tn' => 8]; usort($o, function ($a, $b) use ($rank) { return $rank[strstr($a['k'], ':', true)] <=> $rank[strstr($b['k'], ':', true)]; });
+    $rank = ['acc' => 0, 'ada' => 1, 'pa' => 2, 'ld' => 3, 'tk' => 4, 'ldn' => 5, 'tkn' => 5, 'msg' => 6, 'pf' => 7, 'al' => 8, 'tn' => 9]; usort($o, function ($a, $b) use ($rank) { return $rank[strstr($a['k'], ':', true)] <=> $rank[strstr($b['k'], ':', true)]; });
     $done = json_decode((string)setting(home_done_key(), ''), true); $done = is_array($done) ? $done : [];
     return array_slice(array_values(array_filter($o, function ($x) use ($done) { return (int)($done[$x['k']] ?? 0) < time(); })), 0, 25);
 }

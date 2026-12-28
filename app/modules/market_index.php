@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 18;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 20;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -323,16 +323,15 @@ function mi_rows(): array
     if (!$c) { $c2 = mi_cache_get('rows', 21600); if ($c2 && ($c2['st'] ?? '') === $st) { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} return $R = $c2; } }
     try {
         $offic = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (($ff['type'] ?? '') === 'table') $offic[$fk] = 1; // البوابات الرسمية تظهر باسمها، وبقية المصادر العامة مجمّعة
-        $ag = []; $agN = []; $rows = []; $seen = []; $src = []; $cs = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $today = mi_day($now); $last = 0;
+        $MG = tnd_merge(); $ag = []; $agN = []; $rows = []; $src = []; $cs = []; $seenDay = mi_day(strtotime(MI_SEEN_SINCE)); $now = time(); $today = mi_day($now); $last = 0;
         $q = db()->query("SELECT id, src, country, name, agency, type, activity, booklet, published_at, deadline, first_seen, last_seen, region FROM tenders ORDER BY (src LIKE 'f\\_%') ASC, (src = 'gcc') ASC, id ASC");
         while ($t = $q->fetch(PDO::FETCH_ASSOC)) {
             $s = (string)$t['src']; $co = strtoupper((string)$t['country']); if (!mi_arab($co) || preg_match('/do not bid|\btest \d{3,}|^[\d\s-]*test\b\s*-/i', (string)$t['name'])) continue; // إعلانات تجريبية
             $sg = isset($offic[$s]) ? $s : (strpos($s, 'f_') === 0 ? 'feeds' : $s); if (!isset($src[$sg])) $src[$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'co' => [], 'last' => ''];
             if (!isset($cs[$co][$sg])) $cs[$co][$sg] = ['n' => 0, 'open' => 0, 'pub' => 0, 'last' => ''];
-            $dl = $t['deadline'] ? strtotime($t['deadline']) : 0; $open = $dl > $now;
+            if (!$t['deadline'] && isset($MG['dl'][$t['id']])) $t['deadline'] = $MG['dl'][$t['id']]; $dl = $t['deadline'] ? strtotime($t['deadline']) : 0; $open = $dl > $now;
             // نفس الإعلان في أكثر من مصدر: نعدّه مرة واحدة (المصدر الرسمي أولًا)
-            $key = $co . '|' . md5(tnd_key((string)$t['name'])); $dup = false; $dd = $dl ? (int)floor($dl / 86400) : 0; // الاسم كاملًا، وموعد الإغلاق نفسه إن أُعلن في المصدرين
-            foreach ($seen[$key] ?? [] as [$s1, $d1]) if ($s1 !== $s && (!$dd || !$d1 || abs($dd - $d1) <= 2)) { $dup = true; break; } if (!$dup) $seen[$key][] = [$s, $dd];
+            $dup = isset($MG['to'][$t['id']]);
             $src[$sg]['n']++; $src[$sg]['co'][$co] = 1; if ($open) $src[$sg]['open']++; if ($t['published_at']) $src[$sg]['pub']++; if ((string)$t['last_seen'] > $src[$sg]['last']) $src[$sg]['last'] = (string)$t['last_seen'];
             $cs[$co][$sg]['n']++; if ($open) $cs[$co][$sg]['open']++; if ($t['published_at']) $cs[$co][$sg]['pub']++; if ((string)$t['last_seen'] > $cs[$co][$sg]['last']) $cs[$co][$sg]['last'] = (string)$t['last_seen'];
             if ($dup) continue;
@@ -356,7 +355,7 @@ function mi_rows(): array
             $news = $a['src'] === 'gnews'; if ($news) $gn++;
             // خبر يجمع عقود سوق أو سنة كاملة ليس عقدًا واحدًا: يبقى في العدّ بلا قيمة
             $ti = (string)$a['title'];
-            $agg = (bool)preg_match('/في عام \d{4}|خلال عام|خلال \d{4}|جوائز مشاريع|مناقصات حكومية|المناقصات الحكومية|\d+ مناقصة|في اجتماعه|عقود المنطقة|الشرق الأوسط وشمال|إجمالي (?:ال)?(?:عقود|ترسيات|مشاريع)|ترفع عقود|government tenders|awards? \d+ tenders/iu', $ti); $v = $agg ? null : mi_value($a['value_text'], $co, $ti);
+            $agg = taws_agg($ti); $v = $agg ? null : mi_value($a['value_text'], $co, $ti);
             $cl = (string)$a['client']; $wi = (string)$a['winner'];
             $x = ['id' => (int)$a['id'], 'agg' => $agg, 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
             $aw[] = $x;
@@ -523,12 +522,15 @@ function mi_data(array $f): array
 /** منافسات مفتوحة تطابق كلمات الشركة (محفوظة ساعة) */
 function mi_match(): array
 {
-    $cfg = tnd_cfg(); $k = 'm' . (int)ws('id') . '.' . substr(md5(json_encode([$cfg['words'], $cfg['not'], $cfg['min_days'], $cfg['co']]) . mi_stamp()), 0, 10);
-    $c = mi_cache_get($k, 3600); if ($c !== null) return $c;
+    // التعريف نفسه في صفحة المنافسات: تطابق الكلمات، غير مخفية، وموعدها لم ينتهِ (أو لم يُعلن)
+    $wid = (int)ws('id'); $cfg = tnd_cfg(); $hd = 0; try { $h = db()->prepare("SELECT COUNT(*) FROM tender_marks WHERE workspace_id = ? AND status = 'hidden'"); $h->execute([$wid]); $hd = (int)$h->fetchColumn(); } catch (Throwable $e) {}
+    $k = 'm' . $wid . '.' . substr(md5(json_encode([$cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen'], $hd]) . mi_stamp()), 0, 10); $c = mi_cache_get($k, 3600);
+    if ($c === null) { $c = [];
+        if ($cfg['words']) foreach (tnd_list(true, TND_MAX) as $t) { $ts = $t['deadline'] ? strtotime($t['deadline']) : 0; if (!$t['hits'] || $t['mark'] === 'hidden' || ($ts && $ts <= time())) continue; $c[] = [(int)$t['id'], mi_sector((string)$t['name'], (string)$t['activity'], (string)$t['agency']), strtoupper((string)$t['country']), $ts]; }
+        try { db()->prepare("DELETE FROM mi_cache WHERE k LIKE ? AND k <> 'rows'")->execute(['m' . $wid . '.%']); } catch (Throwable $e) {} mi_cache_put($k, $c); }
     $o = ['words' => count($cfg['words']), 'n' => 0, 'sec' => [], 'co' => [], 'ids' => []];
-    if ($cfg['words']) foreach (tnd_list(false, 20000) as $t) { if (!$t['hits']) continue; $o['n']++; $s = mi_sector((string)$t['name'], (string)$t['activity'], (string)$t['agency']); $o['sec'][$s] = ($o['sec'][$s] ?? 0) + 1; $c1 = strtoupper((string)$t['country']); $o['co'][$c1] = ($o['co'][$c1] ?? 0) + 1; $o['ids'][] = [(int)$t['id'], $s, $c1]; }
-    arsort($o['sec']); arsort($o['co']); try { db()->prepare("DELETE FROM mi_cache WHERE k LIKE ? AND k <> 'rows'")->execute(['m' . (int)ws('id') . '.%']); } catch (Throwable $e) {}
-    mi_cache_put($k, $o); return $o;
+    foreach ($c as $r) { if ($r[3] && $r[3] <= time()) continue; $o['n']++; $o['sec'][$r[1]] = ($o['sec'][$r[1]] ?? 0) + 1; $o['co'][$r[2]] = ($o['co'][$r[2]] ?? 0) + 1; $o['ids'][] = array_slice($r, 0, 3); }
+    arsort($o['sec']); arsort($o['co']); return $o;
 }
 
 /** صفوف منافسات بأرقامها، بنفس ترتيب الأرقام */
