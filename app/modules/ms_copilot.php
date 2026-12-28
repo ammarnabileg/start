@@ -32,7 +32,7 @@ function mc_access(int $uid): string
 {
     $m = mc_get($uid); if (!$m) throw new RuntimeException(t('فعّل Copilot أولًا.'));
     if ((int)$m['exp'] > time()) return $m['access'];
-    try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh']], (int)$m['ws']); }
+    try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh'], 'scope' => mc_scope()], (int)$m['ws']); }
     catch (Throwable $e) { throw new RuntimeException(preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage()) ? t('انتهى ربط Copilot. أوقفه من أعلى نافذته ثم فعّله من جديد.') : t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
     unset($GLOBALS['__settings']); if (!mc_get($uid)) throw new RuntimeException(t('فعّل Copilot أولًا.')); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; mc_put($uid, $m); return $m['access'];
