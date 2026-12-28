@@ -370,7 +370,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     <div class="mk-tools">
       <label class="mk-search"><?= ui_icon('search') ?><input type="search" data-mk-q maxlength="120" placeholder="<?= e(t('اسم، شركة، رقم، إيميل، تاج…')) ?>" aria-label="<?= e(t('اسم، شركة، رقم، إيميل، تاج…')) ?>"><kbd>/</kbd></label>
       <button type="button" popovertarget="pr-filters" class="btn-ghost"><?= ui_icon('filter', 'w-4 h-4') ?><?= e(t('فلاتر')) ?><span id="pr-fn" class="hidden rounded-full bg-brand-600 text-[#fff] text-[11px] px-1.5"></span></button>
-      <span class="text-xs text-ink-500 tabular-nums" title="<?= e(t('معروض')) ?>"><span data-mk-shown></span></span>
+      <span class="pr-shown text-xs text-ink-500 tabular-nums" title="<?= e(t('معروض')) ?>"><span data-mk-shown></span></span>
       <span id="pr-sync" class="text-xs text-ink-400 hidden"><?= ui_icon('refresh', 'w-3.5 h-3.5 inline animate-spin') ?> <?= e(t('بنجيب الجديد…')) ?></span>
       <span class="ms-auto"></span>
       <button type="button" id="pr-dups" class="pr-pill hidden"><?= ui_icon('users', 'w-4 h-4') ?><span></span></button>

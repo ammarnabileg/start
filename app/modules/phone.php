@@ -356,16 +356,32 @@ function ph_voice_numbers(array $numbers): array
     }));
 }
 
-/** رسالة: مفيش أرقام لسه */
-function ph_empty_numbers(): void
+/** أقل سعر شهري وعدد الدول كما يعلنهما المزوّد، محفوظان يومًا. فارغ لو تعذّر */
+function ph_from(): array
 {
+    $c = json_decode((string)setting('ph_from', ''), true);
+    if (is_array($c) && ($c['at'] ?? 0) > time() - 86400) return $c;
+    $o = ['at' => time() - 82800, 'n' => 0, 'c' => null]; // تعذّر: نعيد بعد ساعة
+    try { $z = zernio_or_null($er); if ($z) { $l = ph_countries($z); $p = array_filter(array_column($l, 'monthlyCents'), 'is_numeric'); $o = ['at' => time(), 'n' => count($l), 'c' => $p ? (int)min($p) : null]; } } catch (Throwable $e) {}
+    save_setting('ph_from', json_encode($o));
+    return $o;
+}
+
+/** لا أرقام بعد: ماذا تفعل هذه الصفحة، وكم يكلف الرقم، وزر واحد */
+function ph_empty_numbers(string $for = 'numbers'): void
+{
+    $tx = ['calls' => [t('المكالمات تحتاج رقم هاتف'), t('هنا ترى سجل المكالمات الواردة والصادرة وتسجيلاتها وملخصاتها، وتتصل بعملائك من المتصفح.')],
+        'sms' => [t('الرسائل النصية تحتاج رقم هاتف'), t('هنا ترسل رسائل نصية لعملائك وتتابع ردودهم. ليست كل الأرقام تدعم الرسائل، فاختر رقمًا يدعمها.')],
+        'numbers' => [t('لا توجد أرقام هاتف لشركتك بعد'), t('الرقم الواحد يخدم المكالمات والرسائل النصية وواتساب حسب نوعه. ومن هنا تدير أرقامك وتكلفتها.')]][$for];
+    $fr = can('phone.spend') ? ph_from() : ['n' => 0, 'c' => null];
     ?>
     <div class="ds-state">
       <div class="ds-state-ico"><?= ui_icon('phone', 'w-7 h-7') ?></div>
-      <div class="ds-state-title"><?= e(t('الشركة لسه معندهاش أرقام تليفون')) ?></div>
+      <div class="ds-state-title"><?= e($tx[0]) ?></div>
+      <div class="ds-state-text"><?= e($tx[1]) ?></div>
       <?php if (can('phone.spend')): ?>
-      <div class="ds-state-text"><?= e(t('اشتري رقم عشان تستقبل وتعمل مكالمات وتبعت رسايل SMS من اسم شركتك.')) ?></div>
-      <div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('phone_numbers', ['buy' => 1])) ?>"><?= e(t('دور على رقم واشتريه')) ?></a></div>
+      <?php if ($fr['c'] !== null): ?><div class="ds-state-text"><?= e(t('السعر يبدأ من %s شهريًا، وعدد الدول المتاحة: %s. لا يُحسب شيء قبل أن تؤكد الشراء.', "\u{2066}" . ph_money_cents($fr['c']) . "\u{2069}", $fr['n'])) ?></div><?php endif; ?>
+      <div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('phone_numbers', ['buy' => 1])) ?>"><?= e(t('اختر رقمًا')) ?></a></div>
       <?php else: ?><div class="ds-state-text"><?= e(t('شراء الأرقام متاح لمن لديه صلاحية الإنفاق على الاتصالات. اطلبه من مالك الشركة.')) ?></div><?php endif; ?>
     </div>
     <?php

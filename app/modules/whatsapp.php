@@ -402,7 +402,14 @@ function wa_is_sandbox(array $accounts, ?string $acc): bool
     return false;
 }
 
+/** زر يبدأ ربط رقم واتساب مباشرة (لمن يدير الحسابات) */
+function wa_link_btn(): string
+{
+    if (!can('accounts.manage')) return '<p class="mt-1">' . e(t('اطلب من مالك الشركة ربط رقم واتساب أو إتاحته لك.')) . '</p>';
+    return '<form method="post" action="' . e(url('accounts')) . '" class="mt-2" data-no-ajax>' . csrf_field() . '<input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="whatsapp"><button class="btn-primary !py-1.5 !text-xs">' . e(t('اربط رقمك')) . '</button></form>';
+}
+
 function wa_sandbox_note(): void
 {
-    echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4">' . e(t('هذا رقم تجريبي مشترك للعرض فقط، ولا يمكن التعديل عليه أو الحذف منه. اربط رقمك من صفحة الحسابات.')) . '</div>';
+    echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4">' . e(t('هذا رقم تجريبي مشترك للعرض فقط، ولا يمكن التعديل عليه أو الحذف منه.')) . wa_link_btn() . '</div>';
 }
