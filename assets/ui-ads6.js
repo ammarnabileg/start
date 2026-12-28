@@ -41,6 +41,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     var badge = r.children[2]; if (badge) badge.innerHTML = '<div class="flex items-center gap-2"><span class="acp-st" style="--c:' + (SC[st] || '#5C6862') + '">' + esc(T[st] || T.unknown) + '</span>' + (X.spend && /^(active|paused|pending_review)$/.test(st) ? '<button type="button" class="acp-sw sm' + (on(st) ? ' on' : '') + '" data-rsw role="switch" aria-checked="' + on(st) + '" aria-label="' + esc((on(st) ? T.pause : T.resume) + ' ' + r.dataset.name) + '" title="' + esc(on(st) ? T.pause : T.resume) + '"><i></i><span></span></button>' : '') + '</div>'; }
   rows.forEach(drawRow); if (window.ADS2 && ADS2.redraw) ADS2.redraw();
   var pop = document.createElement('dialog'); pop.className = 'acp-pop'; document.body.appendChild(pop);
+  new MutationObserver(function () { var h = pop.querySelector('h2,h3,b'); if (h && pop.open) pop.setAttribute('aria-label', h.textContent.trim()); }).observe(pop, { childList: true, attributes: true, attributeFilter: ['open'] });
   pop.addEventListener('click', function (e) { if (e.target === pop || e.target.closest('[data-x]')) pop.close(); });
   // التراجع يعيد فتح تأكيد التشغيل: التشغيل يصرف مالًا فلا يعود بضغطة واحدة
   function undo(m, fn) { var t = window.fxToast && fxToast(m, 'success'); if (!t) return; var b = document.createElement('button'); b.type = 'button'; b.className = 'ms-2 underline font-semibold'; b.textContent = T.undo; b.onclick = function () { t.remove(); fn(); }; t.appendChild(b); }

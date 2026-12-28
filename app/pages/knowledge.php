@@ -557,7 +557,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($wid, $asks
     </div>
 
     <?php if ($canEdit): ?>
-    <dialog id="kbs" class="w-[min(760px,96vw)] max-h-[90vh] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40">
+    <dialog id="kbs" aria-label="<?= e(t('قاعدة المعرفة')) ?>" class="w-[min(760px,96vw)] max-h-[90vh] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40">
       <div class="flex items-center gap-2 px-5 h-14 border-b border-ink-200"><b class="flex-1 inline-flex items-center gap-2"><?= ui_icon('link', 'w-4 h-4 text-brand-600') ?><?= e(t('املأ ملف الشركة من موقعك')) ?></b><button type="button" data-kbs-x aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-lg text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-3 overflow-y-auto max-h-[calc(90vh-7.5rem)]">
         <p class="text-xs text-ink-500"><?= e(t('نقرأ موقع الشركة كله، حتى 10,000 صفحة، من خريطة الموقع والروابط الداخلية، ونستخرج منها البيانات: من نحن، والتواصل، والخدمات، والأسعار، والأسئلة الشائعة. بدون ذكاء اصطناعي وبدون استهلاك أي رصيد. تراجع وتختار قبل حفظ أي شيء.')) ?></p>
