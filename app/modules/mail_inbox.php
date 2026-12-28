@@ -31,6 +31,7 @@ function mi_get(int $uid, string $em, string $path): array
     try { return uc_ms_graph('GET', $path, uc_ms_access($uid, $em)); }
     catch (Throwable $e) {
         $m = $e->getMessage();
+        if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w);
         if (preg_match('/^Microsoft (401|403)|AADSTS|invalid_grant/', $m)) throw new RuntimeException($uid < 0 ? t('انتهى ربط هذا البريد المشترك مع Microsoft. اطلب من مسؤول الشركة إعادة إضافته من «التكاملات».') : t('انتهى ربط بريدك مع Microsoft. أعد ربطه من «حسابي».'));
         if (strpos($m, 'Microsoft 404') === 0) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
         if (strpos($m, 'Microsoft 429') === 0) throw new RuntimeException(t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.'));
