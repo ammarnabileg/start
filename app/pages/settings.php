@@ -115,7 +115,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         <?php $curRow = $cs[$cur_c] ?? null; $nm = function ($c) { return lang() === 'ar' ? $c['ar'] : $c['en']; }; ?>
         <div class="relative" id="cty-dd">
           <button type="button" id="cty-btn" class="input !mt-0 flex items-center gap-3 text-start" aria-labelledby="cty-lbl cty-bname" aria-haspopup="listbox" aria-controls="cty-pop" aria-expanded="false">
-            <span id="cty-bflag" class="text-xl leading-none"><?= $curRow && ws_country_set() ? $curRow['flag'] : '🌐' ?></span>
+            <span id="cty-bflag" class="text-xl leading-none"><?= $curRow && ws_country_set() ? $curRow['flag'] : '' ?><?= $curRow && ws_country_set() ? '' : ui_icon('globe', 'w-5 h-5') ?></span>
             <span id="cty-bname" class="flex-1 truncate font-medium text-ink-900"><?= e($curRow && ws_country_set() ? $nm($curRow) : t('اختر الدولة')) ?></span>
             <span id="cty-bcur" class="text-xs text-ink-400" dir="ltr"><?= e($curRow && ws_country_set() ? $curRow['cur'] : '') ?></span>
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
@@ -151,7 +151,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
             + row('cur', c.cur) + row('phone', c.phone, true) + row('city', c.city) + row('pay', c.pay) + row('wk', c.wk.map(function (d) { return L.days[d]; }).join(' + ')) + row('dia', c.dia) + row('tz', tzSel() ? tzSel().value : c.tz, true);
         }
         function paintBtn() { var c = C[hid.value];
-          document.getElementById('cty-bflag').textContent = c ? c.flag : '🌐'; document.getElementById('cty-bname').textContent = c ? c.name : L.pick; document.getElementById('cty-bcur').textContent = c ? c.code : '';
+          document.getElementById('cty-bflag').innerHTML = c ? '' : uic('globe', 'w-5 h-5'); if (c) document.getElementById('cty-bflag').textContent = c.flag; document.getElementById('cty-bname').textContent = c ? c.name : L.pick; document.getElementById('cty-bcur').textContent = c ? c.code : '';
           box.querySelectorAll('.cty').forEach(function (x) { var on = x.dataset.cc === hid.value; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
           clrBtn.hidden = !hid.value; var un = document.getElementById('cty-unset'); if (un) un.hidden = !!hid.value; show(hid.value); }
         window.stCountry = function (cc) { hid.value = cc || ''; clr.value = cc ? '' : '1'; paintBtn(); };

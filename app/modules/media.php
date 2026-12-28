@@ -116,6 +116,15 @@ function media_store_upload(int $wid, array $file, string $folder = ''): array
     return media_store_path($wid, $file['tmp_name'], (string)$file['name'], $mime, $folder, true);
 }
 
+/** بصمة الملفات القديمة التي رُفعت قبل حفظ البصمة: 50 في الجولة من القرص، والأكبر من 50 م.ب يُترك. يتقدم المؤشر فلا يُعاد فحص المتروك */
+function media_hash_old(int $wid, int $lim = 50): int
+{
+    $k = 'media_sha_at_' . $wid; $at = (int)setting($k, '0'); $n = 0;
+    $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND id > ? AND sha1 IS NULL ORDER BY id LIMIT ' . $lim); $st->execute([$wid, $at]); $rs = $st->fetchAll(); if (!$rs) return 0;
+    $up = db()->prepare('UPDATE media_files SET sha1 = ? WHERE id = ? AND sha1 IS NULL');
+    foreach ($rs as $r) { $at = (int)$r['id']; $p = media_file_path($wid, $r); if (is_file($p) && filesize($p) <= 50 * 1048576 && ($h = @sha1_file($p))) { $up->execute([$h, $at]); $n++; } }
+    save_setting($k, (string)$at); return $n;
+}
 /** حفظ ملف من مسار على السيرفر (رفع أو ملف مولد) */
 function media_store_path(int $wid, string $src, string $name, string $mime, string $folder = '', bool $uploaded = false): array
 {

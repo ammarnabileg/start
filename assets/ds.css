@@ -176,7 +176,7 @@ html.dark .dz-ailang.on { background: rgb(var(--ink-700)); }
 .cx-sumk { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .55rem; margin-bottom: 1.1rem; }
 .cx-sumk > div { border: 1px solid rgb(var(--ink-200)); border-radius: 14px; padding: .7rem .8rem; background: rgb(var(--surface)); }
 .cx-sumk b { display: block; font-size: 1.5rem; font-weight: 800; line-height: 1.1; color: var(--c, rgb(var(--ink-900))); }
-.cx-sumk small { font-size: .72rem; color: rgb(var(--ink-500)); }
+.cx-sumk small { font-size: .75rem; color: rgb(var(--ink-500)); }
 .cx-sumh { font-size: .82rem; font-weight: 700; color: rgb(var(--ink-900)); margin: .2rem 0 .5rem; }
 .cx-sumj { display: grid; gap: .4rem; }
 .cx-jbtn { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .65rem .8rem; border-radius: 12px; border: 1px solid rgb(var(--ink-200)); color: rgb(var(--ink-700)); font-size: .85rem; font-weight: 600; transition: background .12s, border-color .12s; }
@@ -192,7 +192,7 @@ html.dark .dz-ailang.on { background: rgb(var(--ink-700)); }
   color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
 .cap-ch-t { min-width: 0; flex: 1; }
 .cap-ch-t b { display: block; font-size: .85rem; color: rgb(var(--ink-900)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cap-ch-t small { display: block; font-size: .7rem; color: rgb(var(--ink-500)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap-ch-t small { display: block; font-size: .75rem; color: rgb(var(--ink-500)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* نافذة التعديل المنبثقة */
 .cb-dlg::backdrop { background: rgba(8,21,16,.45); backdrop-filter: blur(2px); }

@@ -8471,4 +8471,5 @@ return [
     "دمج «%a» في «%b»؟ تنتقل إليه الصفقات والمهام والمواعيد والسجل والأرقام والعناوين الإضافية، ثم تُنقل نسخة «%a» إلى المحذوفات. يمكنك التراجع خلال 30 يومًا." => "Merge “%a” into “%b”? Deals, tasks, meetings, history and extra numbers and emails move to it, then the “%a” copy goes to the trash. You can undo this within 30 days.",
     "ينتظر ردًّا" => "Awaiting reply",
     "كتب إليكم: %s" => "Wrote to you: %s",
+    "ملاحظة صوتية" => "Voice note",
 ];

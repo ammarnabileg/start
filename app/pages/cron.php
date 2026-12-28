@@ -50,6 +50,7 @@ try {
         } catch (Throwable $t) { $line .= ' ai_rules=error'; }
         // سلة الوسائط: مسح نهائي بعد 30 يومًا حتى لو لم تُفتح صفحة الوسائط
         try { $k = function_exists('media_purge_old') ? media_purge_old($wid) : 0; if ($k) $line .= ' media_purged+' . $k; } catch (Throwable $t) { $line .= ' media_purge=error'; }
+        try { $k = function_exists('media_hash_old') ? media_hash_old($wid) : 0; if ($k) $line .= ' media_hash+' . $k; } catch (Throwable $t) { $line .= ' media_hash=error'; }
         // leads الإعلانات ← الـ Leads الموحدة (قراءة بس، بيقف عند اللي اتسحب قبل كده)
         try {
             $n = (int)ai_as_workspace($wid, function () {
