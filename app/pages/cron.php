@@ -158,8 +158,6 @@ try {
         try { $r = ai_as_workspace($wid, function () { return function_exists('hfw_tick') ? hfw_tick() : ['posts' => 0]; }); if (!empty($r['posts'])) $line .= ' hf+' . (int)$r['posts']; } catch (Throwable $t) { $line .= ' hf=error'; }
         // وكيل المحتوى: خطة الأسبوع لوحده (لو متفعّل) - بتتولد بعدها في cpl_tick وتستنى الموافقة
         try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('agent_content_tick') ? agent_content_tick($wid) : 0; }); if ($n > 0) $line .= ' agent_content+' . $n; } catch (Throwable $t) { $line .= ' agent_content=error'; }
-        // خطط المحتوى: كمّل التوليد لو المستخدم قفل الصفحة (مستقل عن قراءة الموقع)
-        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cpl_tick') ? cpl_tick($wid) : 0; }); $cplN = ($cplN ?? 0) + $n; if ($n) $line .= ' cplan+' . $n; } catch (Throwable $t) { $line .= ' cplan=error'; }
         // Apollo: ردود وفتح وارتداد إيميلات السلاسل ترجع للعملاء (كل ساعة، بدون كريديت)
         try {
             $r = ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('crm_seq_sync') ? crm_seq_sync() : ['events' => 0]; });
@@ -293,6 +291,12 @@ try {
 } finally {
     save_setting('cron_running', '0');
     try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_cron'))"); } catch (Throwable $e) {}
+}
+// خطط المحتوى آخرًا وبعد فكّ القفل: كتابة منشور قد تأخذ دقائق، فلا تحجز بقية المهام. لكل خطة قفلها، فلا تتكرر خطوة أو صورة لو تداخل تشغيلان
+$GLOBALS['cron_t0'] = microtime(true); @set_time_limit(600);
+if (function_exists('cpl_tick')) foreach ($rows ?? [] as $w) {
+    try { $n = (int)ai_as_workspace((int)$w['id'], function () use ($w) { return cpl_tick((int)$w['id']); }); $cplN = ($cplN ?? 0) + $n; if ($n) $out[] = 'ws ' . (int)$w['id'] . ': cplan+' . $n; }
+    catch (Throwable $t) { $out[] = 'ws ' . (int)$w['id'] . ': cplan=error'; error_log('cron cplan: ' . $t->getMessage()); }
 }
 // تكملة فورية: لو لسه فيه توليد محتوى شغّال، نشغّل الكرون مرة تانية فورًا بدل انتظار الساعة الجاية
 // (سلسلة محدودة بعمق أقصى عشان ما تجريش للأبد؛ القفل بيمنع تشغيلين في نفس الوقت)

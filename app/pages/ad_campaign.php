@@ -34,6 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             elseif (!isset(adb_dims((string)$k['p'])[$dim])) $say(false, t('لا تتيح هذه المنصة هذا التقسيم.'));
             else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim)]); } catch (Exception $e) { $say(false, ads_err($e), ['fixed' => $e->getCode() === 1 && !$e instanceof ZernioException]); } }
+        } elseif ($action === 'tree') { // قراءة فقط: هيكل الحملة لقائمة الحملات
+            if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            else { session_write_close(); [$tf, $tt] = ads_date_range($range); $dt = is_string($_POST['detail'] ?? null) && preg_match('~^/?(index\.php)?\?p=ad_campaign&~', $_POST['detail']) ? $_POST['detail'] : $back;
+                try { $tr = ads_campaign_tree($z, $cid, $tf, $tt, $pf ?: null); if ($tr) $say(true, '', ['html' => adtree_html($tr, $dt)]); else $say(false, t('لم ترسل المنصة تفاصيل هذه الحملة الآن. حاول بعد قليل.')); } catch (Exception $e) { $say(false, ads_err($e)); } }
         } elseif ($action === 'ad_comments') { // قراءة فقط
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             elseif (!isset($kid['a'][$aid])) $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));

@@ -372,21 +372,38 @@ function cpl_queue(int $pid): array
     return $o;
 }
 
+const CPL_STEP_CRON = 320; // من التشغيل الدوري: لا قفل يحجز المهام، فنمهل النموذج الوحيد البطيء أكثر
+const CPL_STEP_SEC = 240;
+/** نماذج أعادت ردًّا ناقصًا في هذه الخطة: لا نعود إليها فيها ما دام هناك غيرها */
+function cpl_bad(int $pid): array { return array_values(array_filter((array)json_decode((string)setting('cpl_bad_' . $pid, ''), true), 'is_string')); }
+/** يستبعد النموذج من محاولات هذه الخطة وحدها، ويرجع رسالة السبب */
+function cpl_bad_add(int $pid, string $model): string
+{
+    $model = trim($model); if ($model === '') return t('رد الذكاء الاصطناعي ناقص. سنكمل من المنشور نفسه.');
+    $b = array_values(array_diff(cpl_bad($pid), [$model])); $b[] = $model; save_setting('cpl_bad_' . $pid, json_encode(array_slice($b, -12)));
+    if (ai_mode() === 'manual') return t('النموذج %s أعاد ردًّا ناقصًا. اختر نموذجًا أقوى لكتابة المنشورات.', $model);
+    cpl_log($pid, t('لن نستخدم النموذج %s في المحاولات التالية لهذه الخطة ما دام هناك غيره.', $model), 'warn');
+    return t('النموذج %s أعاد ردًّا ناقصًا.', $model);
+}
+
 /** خطوة واحدة من التوليد. ترجع حالة الخطة بعدها. آمنة لو اتنادت من أكتر من مكان (قفل). */
 function cpl_step(int $id): array
 {
     $p = cpl_plan($id); if (!$p) throw new RuntimeException(t('الخطة غير موجودة.'));
     if ($p['status'] !== 'generating') return cpl_status($p);
     if (cpl_held($id)) return cpl_status($p);
+    $sec = !empty($GLOBALS['cpl_cron']) && isset($GLOBALS['cron_t0']) ? (int)min(CPL_STEP_CRON, 560 - (microtime(true) - (float)$GLOBALS['cron_t0'])) : CPL_STEP_SEC;
+    if ($sec < 60) return cpl_status($p) + ['busy' => true]; // بقية ميزانية التشغيل الدوري لا تكفي خطوة: تكمل في التشغيل التالي
     $lk = 'cpl_' . $id; $g = db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn();
     if (!$g) return cpl_status($p) + ['busy' => true];
     $done = false;
     register_shutdown_function(function () use (&$done, $id, $lk) { if ($done) return; $e = error_get_last();
         cpl_log($id, t('انتهت مهلة السيرفر أثناء الخطوة. سنعيد المحاولة.') . ($e ? ' (' . mb_substr((string)$e['message'], 0, 120) . ')' : ''), 'err');
         try { db()->prepare('UPDATE cp_plans SET error = ?, fails = fails + 1, status = IF(fails + 1 >= 3, "paused", status) WHERE id = ?')->execute([t('انتهت مهلة السيرفر أثناء هذه الخطوة. سنعيد المحاولة تلقائيًا.') . ($e ? ' (' . mb_substr((string)$e['message'], 0, 120) . ')' : ''), $id]); db()->query('SELECT RELEASE_LOCK(' . db()->quote($lk) . ')'); } catch (Throwable $x) {} });
-    $t0 = microtime(true);
+    $t0 = microtime(true); $keep = []; foreach (['ai_timeout', 'ai_deadline', 'ai_skip', '__kb_skip'] as $k) $keep[$k] = $GLOBALS[$k] ?? null;
     try {
-        @set_time_limit(420); $GLOBALS['ai_timeout'] = 320; // نداء واحد ممكن ياخد دقيقتين مع موديل بطيء
+        // موعد نهائي للخطوة كلها مهما تعددت النماذج: الخادم يقطع طلب الصفحة بعد 5 دقائق
+        @set_time_limit(420); $GLOBALS['ai_timeout'] = $sec; $GLOBALS['ai_deadline'] = $t0 + $sec; $GLOBALS['ai_skip'] = cpl_bad($id);
         $GLOBALS['__kb_skip'] = true; // الملخص المضغوط بيتبعت في البريف؛ ما نحقنش كل قاعدة المعرفة (توفير تكلفة)
         if ($p['stage'] === 'visual') cpl_do_visual($p);
         elseif ($p['stage'] === 'outline') cpl_do_outline($p);
@@ -398,7 +415,7 @@ function cpl_step(int $id): array
         if ($f >= 3) cpl_log($id, t('توقف التوليد بعد 3 محاولات فاشلة. اضغط «أكمل من حيث توقف».'), 'err');
         // 3 محاولات فاشلة ورا بعض = نوقف ونستنى المستخدم (مش نصرف رصيد على الفاضي)
         db()->prepare('UPDATE cp_plans SET error = ?, fails = ?, status = IF(? >= 3, "paused", status) WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 500), $f, $f, $id]);
-    } finally { $done = true; unset($GLOBALS['__kb_skip']); db()->query('SELECT RELEASE_LOCK(' . db()->quote($lk) . ')'); }
+    } finally { $done = true; foreach ($keep as $k => $v) if ($v === null) unset($GLOBALS[$k]); else $GLOBALS[$k] = $v; db()->query('SELECT RELEASE_LOCK(' . db()->quote($lk) . ')'); }
     return cpl_status(cpl_plan($id));
 }
 
@@ -406,7 +423,7 @@ function cpl_status(array $p): array
 {
     $st = db()->prepare('SELECT COUNT(*) total, SUM(linkedin IS NOT NULL) ready FROM cp_items WHERE plan_id = ?'); $st->execute([(int)$p['id']]); $c = $st->fetch();
     $h = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ? AND humanized = 1'); $h->execute([(int)$p['id']]);
-    return ['held' => cpl_held((int)$p['id']), 'queue' => cpl_queue((int)$p['id']), 'id' => (int)$p['id'], 'status' => $p['status'], 'stage' => $p['stage'], 'count' => (int)$p['cnt'], 'topics' => (int)$c['total'], 'ready' => (int)$c['ready'], 'human' => (int)$h->fetchColumn(), 'hz' => !empty(cpl_opts($p)['humanize']), 'error' => (string)($p['error'] ?? ''), 'log' => json_decode((string)($p['log'] ?? ''), true) ?: []];
+    return ['held' => cpl_held((int)$p['id']), 'queue' => cpl_queue((int)$p['id']), 'id' => (int)$p['id'], 'status' => $p['status'], 'stage' => $p['stage'], 'count' => (int)$p['cnt'], 'topics' => (int)$c['total'], 'ready' => (int)$c['ready'], 'human' => (int)$h->fetchColumn(), 'hz' => !empty(cpl_opts($p)['humanize']), 'error' => (string)($p['error'] ?? ''), 'bad' => $p['status'] === 'paused' && cpl_bad((int)$p['id']) ? 1 : 0, 'log' => json_decode((string)($p['log'] ?? ''), true) ?: []];
 }
 
 /** تكلفة الذكاء الفعلية لهذه الحملة من بيانات ai_usage الحقيقية (موسومة بـ plan:ID). لا أرقام مخترعة. */
@@ -571,9 +588,10 @@ function cpl_do_posts(array $p): void
         $up->execute([mb_substr(ai_strip_dashes(trim((string)$x['linkedin'])), 0, 6000), mb_substr(ai_strip_dashes(trim((string)($x['x'] ?? ''))), 0, 600), mb_substr(ai_strip_dashes(trim((string)($x['headline'] ?? ''))), 0, 120), mb_substr(trim((string)($x['image_prompt'] ?? '')), 0, 6000), mb_substr(trim((string)($x['video_prompt'] ?? '')), 0, 8000), json_encode(array_slice($car, 0, 5), JSON_UNESCAPED_UNICODE), (int)$row['id']]);
         $done++;
     }
+    if (!$done) $why = cpl_bad_add((int)$p['id'], (string)($r['model'] ?? ''));
     if (!$done) throw new RuntimeException(($r['finish'] ?? '') === 'length'
         ? t('رد الذكاء الاصطناعي اتقطع قبل ما يكمل (الموديل بيفكّر كتير). جرّب موديل أسرع للكتابة من صفحة التكاملات، أو أعد المحاولة.')
-        : t('رد الذكاء الاصطناعي ناقص. سنكمل من المنشور نفسه.'));
+        : $why);
     cpl_log((int)$p['id'], t('كُتب %s منشور في %s ثانية (%s).', $done, round(microtime(true) - $tw), implode('، ', $seqs)), 'ok');
 }
 
@@ -653,7 +671,7 @@ function cpl_tick(int $wid, int $budget = 4): int
         foreach ($jq->fetchAll(PDO::FETCH_COLUMN) as $pid) { $m = function_exists('cpl_jobs_burst') ? cpl_jobs_burst((int)$pid, 5) : (cpl_jobs_tick((int)$pid) ? 1 : 0); if ($m > 0) { $n += $m; $did += $m; } elseif (cpl_jobs_tick((int)$pid)) { $n++; $did++; } if (microtime(true) - $t0 >= $cap) break 2; }
         // خطوات المخطط/النصوص
         $st = db()->prepare('SELECT id FROM cp_plans WHERE workspace_id = ? AND status = "generating" ORDER BY id LIMIT 4'); $st->execute([$wid]);
-        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) { $s = cpl_step((int)$id); $n++; $did++; if (!empty($s['busy']) || $s['error'] !== '') break; if (microtime(true) - $t0 >= $cap) break 2; }
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) { if (cpl_held((int)$id)) continue; $s = cpl_step((int)$id); if (!empty($s['busy'])) continue; /* تعمل من مكان آخر: لا تُحسب شغلًا، وإلا أعاد التشغيل الدوري نفسه بلا داعٍ */ $n++; $did++; if ($s['error'] !== '') break; if (microtime(true) - $t0 >= $cap) break 2; }
         if ($did === 0) break; // مفيش شغل متبقّي
     }
     return $n;
@@ -694,7 +712,7 @@ function cpl_delete_plan(int $pid): bool
     foreach (array_chunk($ids, 200) as $ch) { $in = implode(',', $ch);
         db()->exec('DELETE FROM settings WHERE name IN (' . implode(',', array_map(function ($i) { return "'cpl_prev_" . $i . "'"; }, $ch)) . ')');
         db()->exec('DELETE FROM cp_jobs WHERE item_id IN (' . $in . ')'); db()->exec('DELETE FROM cp_items WHERE id IN (' . $in . ')'); }
-    db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_hold_' . $pid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['cpl_hold_' . $pid]);
+    db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_hold_' . $pid]); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_bad_' . $pid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['cpl_hold_' . $pid]);
     $c = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $c->execute([$pid]);
     if ((int)$c->fetchColumn()) db()->prepare('UPDATE cp_plans SET status = "done", stage = "done" WHERE id = ?')->execute([$pid]);
     else { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ?')->execute([$pid]); db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); }
