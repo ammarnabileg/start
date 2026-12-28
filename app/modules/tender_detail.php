@@ -166,7 +166,7 @@ function tdx_span(string $n, string $u): string
 
 function tnd_cur(string $c): string
 {
-    $m = ['SAR' => t('ريال'), 'BHD' => t('دينار بحريني'), 'USD' => t('دولار'), 'OMR' => t('ريال عماني'), 'AED' => t('درهم'), 'QAR' => t('ريال قطري'), 'KWD' => t('دينار كويتي')];
+    static $M = []; $m = $M[lang()] ?? $M[lang()] = ['SAR' => t('ريال'), 'BHD' => t('دينار بحريني'), 'USD' => t('دولار'), 'OMR' => t('ريال عماني'), 'AED' => t('درهم'), 'QAR' => t('ريال قطري'), 'KWD' => t('دينار كويتي')];
     return $m[strtoupper($c)] ?? strtoupper($c);
 }
 

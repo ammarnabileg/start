@@ -30,9 +30,10 @@ function tnd_dt_end($v): ?string
 function tnd_dl_txt(?string $iso): string
 {
     if (!$iso) return '';
-    $r = (new DateTime($iso))->setTimezone(new DateTimeZone('Asia/Riyadh'));
-    if (in_array($r->format('H:i'), ['00:00', '23:59'], true)) return $r->format('d/m/Y');
-    $x = fmt_date($iso, 'd/m/Y h:i A'); return lang() === 'en' ? $x : strtr($x, ['AM' => 'ص', 'PM' => 'م']);
+    static $memo = [], $z = null; $mk = lang() . site_timezone() . $iso; if (isset($memo[$mk])) return $memo[$mk]; if (count($memo) > 5000) $memo = [];
+    $z = $z ?? new DateTimeZone('Asia/Riyadh'); $r = (new DateTime($iso))->setTimezone($z);
+    if (in_array($r->format('H:i'), ['00:00', '23:59'], true)) return $memo[$mk] = $r->format('d/m/Y');
+    $x = fmt_date($iso, 'd/m/Y h:i A'); return $memo[$mk] = lang() === 'en' ? $x : strtr($x, ['AM' => 'ص', 'PM' => 'م']);
 }
 /** قيمة إعداد من القاعدة مباشرة: القيم المحفوظة في الذاكرة قديمة إن غيّرها طلب آخر أثناء انتظار القفل */
 function tnd_live(string $name): string { $st = db()->prepare('SELECT value FROM settings WHERE name = ?'); $st->execute([$name]); $v = (string)$st->fetchColumn(); if (isset($GLOBALS['__settings'])) $GLOBALS['__settings'][$name] = $v; return $v; }

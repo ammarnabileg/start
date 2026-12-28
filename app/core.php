@@ -575,7 +575,8 @@ function take_flashes(): array
 function site_timezone(): string
 {
     $tz = (string)(ws('timezone') ?: 'Africa/Cairo');
-    return in_array($tz, timezone_identifiers_list(), true) ? $tz : 'Africa/Cairo';
+    static $ok = []; if (!isset($ok[$tz])) $ok[$tz] = in_array($tz, timezone_identifiers_list(), true); // تُستدعى مع كل تاريخ
+    return $ok[$tz] ? $tz : 'Africa/Cairo';
 }
 
 /** يعرض تاريخ من Zernio (UTC) بتوقيت الموقع */
@@ -584,10 +585,15 @@ function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
     if (!$iso) {
         return '-';
     }
+    static $zones = [], $memo = []; // القوائم الطويلة تكرر التواريخ نفسها آلاف المرات
+    $zn = site_timezone(); $k = $zn . '|' . $format . '|' . $iso;
+    if (isset($memo[$k])) return $memo[$k];
     try {
         $d = new DateTime($iso);
-        $d->setTimezone(new DateTimeZone(site_timezone()));
-        return $d->format($format);
+        $d->setTimezone($zones[$zn] ?? ($zones[$zn] = new DateTimeZone($zn)));
+        $s = $d->format($format);
+        if (count($memo) > 5000) $memo = [];
+        return preg_match('/^\d{4}-\d\d-\d\d/', $iso) ? $memo[$k] = $s : $s; // «now» وأمثالها لا تُحفظ
     } catch (Throwable $t) {
         return e($iso);
     }
