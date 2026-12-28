@@ -3539,6 +3539,7 @@ input.ui-switch:focus-visible{outline:2px solid #078A4C;outline-offset:2px}
 .mi-cmp .mc-r select:disabled{background:none!important;color:rgb(var(--ink-900))!important;opacity:1;padding-inline-start:.25rem}
 .mc-b>*{flex-shrink:0}[dir=rtl] .mc-ed.mt:not([dir=ltr]){direction:rtl}
 .ql-i legend{float:inline-start;width:100%;padding:.5rem 0 .15rem;margin:0}.ql-i legend+*{clear:both}
+.mf-h{padding:.8rem 1.1rem;font-size:.86rem;line-height:1.7;color:rgb(var(--ink-600));border-bottom:1px solid rgb(var(--ink-200))}.mf-e{border-bottom:0}.mf{padding:.9rem 1.1rem;border-bottom:1px solid rgb(var(--ink-200))}.mf .mi-a{margin:0;color:rgb(var(--ink-800));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mf .mi-top small{flex:none;color:rgb(var(--ink-500))}.mf.off>:not(.mf-u){display:none}.mf-u{align-items:center;margin:0}@media(max-width:640px){.mf .mi-top{flex-wrap:wrap}.mi-seg{max-width:100%}.mi-seg button{padding-inline:.7rem}}
 /* اسأل Copilot */
 .mc-mu{font-size:.82rem;color:rgb(var(--ink-600))}
 .mcp-set{padding:1.4rem}.mcp-set>*{max-width:44rem}.mcp-set h2{font-size:1.1rem;font-weight:700;margin-bottom:.3rem}.mcp-em{max-width:22rem;margin-top:.5rem}.mcp-set .mcp-er{color:rgb(185 28 28);margin-top:.7rem}.dark .mcp-set .mcp-er{color:rgb(252 165 165)}.mcp-set p{font-size:.88rem;line-height:1.8;color:rgb(var(--ink-600))}.mcp-set summary{cursor:pointer;font-size:.86rem;font-weight:600;min-height:32px}

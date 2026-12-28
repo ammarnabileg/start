@@ -255,7 +255,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
     var csv = '\ufeff' + rows.map(function (r) { return r.map(function (x) { x = String(x); if (/^[=+\-@\t\r]/.test(x) && !/^[+-]?[\d\s().-]+$/.test(x) || x.charAt(0) === '=') x = "'" + x; /* لا تُنفَّذ كصيغة في Excel */ return '"' + x.replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'vendors.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); };
   drawPick();
-  window.vdOpen = open;
+  window.vdOpen = open; if (/^#v=\d+$/.test(location.hash)) { var hv = +location.hash.slice(3); history.replaceState(null, '', location.pathname + location.search); setTimeout(function () { window.vdOpen(hv); }, 0); } // رابط مباشر إلى شركة، مثلًا من صفحة البريد
 })();
 
 /* تسعير RFQ: رفع الملف ← تحليله وترشيح الشركات لكل بند ← معاينة رسالة مستقلة لكل شركة ← الإرسال */
