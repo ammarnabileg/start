@@ -61,8 +61,9 @@ function uc_mail_edit(int $uid, callable $fn): array
         if ($old && $new && strcasecmp((string)$old[0]['email'], (string)$new[0]['email']) !== 0 && (string)setting('uc_mail0_' . $uid, '') === '') save_setting('uc_mail0_' . $uid, uc_mail_key((string)$old[0]['email'])); // طلبات أُرسلت قبل تعدد الصناديق تبقى ردودها في الصندوق القديم
         save_setting('uc_mail_' . $uid, $new ? encrypt_secret(json_encode($new[0], JSON_UNESCAPED_UNICODE)) : '');
         save_setting('uc_mails_' . $uid, count($new) > 1 ? encrypt_secret(json_encode(array_slice($new, 1), JSON_UNESCAPED_UNICODE)) : '');
-        return $new;
     } finally { ai_unlock('uc_mail', $uid); }
+    if ($uid > 0 && count($new) < count($old)) try { mg_keep($uid, array_column($new, 'email')); } catch (Throwable $e) { error_log('mg_keep: ' . $e->getMessage()); } // إذن إدارة البريد يُلغى مع ربطه
+    return $new;
 }
 /** حفظ صندوق: يحل محل $was إن عُدّل، أو محل العنوان نفسه، وإلا يُضاف */
 function uc_mail_put(int $uid, array $m, string $was = ''): void
@@ -117,7 +118,7 @@ function uc_ms_from(?array $m): array { return !empty($m['via']) ? ['from' => ['
 /** $share: الصندوق الذي سيُسجَّل الدخول به يصبح مشتركًا لكل أعضاء الشركة المفتوحة */
 function uc_ms_auth_url(int $uid, bool $share = false, string $via = ''): string
 {
-    unset($_SESSION['ms_cop'], $_SESSION['ms_tm'], $_SESSION['ms_od']); $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
+    unset($_SESSION['ms_cop'], $_SESSION['ms_tm'], $_SESSION['ms_od'], $_SESSION['ms_mg']); $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
     $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_share'] = $share ? 1 : 0; $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => $via !== '' ? UC_MS_VIA : 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
