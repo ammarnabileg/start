@@ -3257,3 +3257,21 @@ body:has(.dz-shell) #sidebar:is(:hover,:focus-within){width:16rem;box-shadow:0 1
 body:has(.dz-shell) #sidebar:not(:hover):not(:focus-within) :is(.nav-label,.nav-item span,.nav-item svg:last-child:not(:first-child),details.nav-grp>div,[data-dropdown] summary>:not(:first-child)){display:none}
 body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 }
+
+/* السوق: بطاقات الأرقام تملأ الصف، وشركتي شريط أعلى المنافسين، والموردون مختصرون على الجوال */
+@media (min-width:761px){.ui-kpis:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cx-cards>.is-self{grid-column:1/-1}
+.tv-also{display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin:.6rem 0;font-size:.85rem;color:rgb(var(--ink-600))}
+.vd-kgo{display:block;margin-top:.15rem;font-size:12px;font-weight:600;color:rgb(var(--brand-700))}
+.tnd-note[data-capnote]{margin-top:1rem}
+@media (max-width:760px){
+main#main{padding-bottom:5.5rem}
+#vd .mk-row{display:grid!important;grid-template-columns:1.5rem minmax(0,1fr) auto!important;align-items:start;gap:.3rem .6rem!important;padding:.8rem!important}
+#vd .mk-row>*{grid-column:2/-1;min-width:0}
+#vd .mk-row>[data-mk-check]{grid-column:1;grid-row:1;margin-top:.7rem}
+#vd .mk-row>[data-mk-check]+span{grid-column:2;grid-row:1}
+#vd .mk-row>.mk-acts{grid-column:3;grid-row:1}
+#vd .mk-row>.vd-empty-c,#vd .mk-row>.vd-svc:not(:has(i)){display:none!important}
+}
+.ui-kpis:has(>.vd-stat-all){grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:760px){.ui-kpis:has(>.vd-stat-all)>*{grid-column:auto!important;padding:.7rem!important}}

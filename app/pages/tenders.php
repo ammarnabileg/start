@@ -200,11 +200,11 @@ foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] |
     if ($hid) $counts['hidden']++; if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts[$t['deadline'] ? 'all' : 'nodl']++; if (!$hid && !$act && $t['hits'] && (int)($t['bids_n'] ?? 0) > 0) $counts['res']++; }
 $counts['eval'] = tnd_eval_count(); $total = count($rows) + max(0, $counts['eval'] - count(array_filter($rows, fn($t) => $t['mark'] !== 'hidden' && $t['deadline'] && strtotime($t['deadline']) <= time() && strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS)));
 // قيم الفلاتر (فاسِت): الدولة، المنطقة، النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
-$facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
+$facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []]; $srcCo = [];
 foreach ($rows as $t) {
     $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
     if (!$vis) continue;
-    $sk = trim((string)($t['src'] ?? '')); foreach (array_unique(array_merge([$sk], $t['also'] ?? [])) as $sk) if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
+    $sk = trim((string)($t['src'] ?? '')); foreach (array_unique(array_merge([$sk], $t['also'] ?? [])) as $sk) if ($sk !== '') { $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1; $srcCo[$sk][strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA'] = 1; }
     $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
     $facets['co'][$co] = ($facets['co'][$co] ?? 0) + 1;
     foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => tnd_act_group((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
@@ -224,7 +224,7 @@ $actions = !$aiCan ? '' : ($aiHas
     : '<a class="tnd-ai" href="' . e(url('connectors')) . '" title="' . e(t('اربط مزوّد ذكاء اصطناعي من التكاملات أولًا.')) . '">' . ui_icon('spark', 'w-4 h-4') . '<span>' . e(t('ربط الذكاء الاصطناعي')) . '</span></a>');
 
 $ixIn = $ix && count($ix[0]) <= 1500 ? array_flip($ix[0]) : []; // تأتي مع الصفحة لا مع الدفعات اللاحقة
-render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h, $rows, $counts, $mgr, $facets, $EN, $capped, $openId, $total) {
+render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h, $rows, $counts, $mgr, $facets, $EN, $capped, $openId, $total, $srcCo) {
     $tr = fn($s) => $EN[$s] ?? $EN[trim((string)$s)] ?? (string)$s;
     $ago = function ($sec) { if ($sec === null) return t('لسه ماوصلش بيانات'); if ($sec < 3600) return t('من %s دقيقة', max(1, intdiv($sec, 60))); if ($sec < 86400) return t('من %s ساعة', intdiv($sec, 3600)); return t('من %s يوم', intdiv($sec, 86400)); };
     $mark = function (string $txt, array $hits) { $hits = array_values(array_filter(array_map('strval', $hits), 'strlen')); if (!$hits) return e($txt); usort($hits, function ($a, $b) { return mb_strlen($b) <=> mb_strlen($a); }); $parts = preg_split('/(' . implode('|', array_map(function ($w) { return preg_quote($w, '/'); }, $hits)) . ')/u', $txt, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$txt]; $o = ''; foreach ($parts as $k => $pc) $o .= $k % 2 ? '<mark class="bg-amber-100 text-ink-900 rounded px-0.5">' . e($pc) . '</mark>' : e($pc); return $o; };
@@ -558,7 +558,6 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
           <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('لم تصل منافسات بعد. تُحدَّث تلقائيًّا، ويمكنك الضغط على «تحديث» الآن.')) ?></span>
             <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs" popovertarget="tnd-src-dlg"><span><?= e(t('تحديث')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يحدّثها.')) ?></span><?php endif; ?></div>
         <?php endif; ?>
-        <?php if ($capped): ?><div class="tnd-note"><?= ui_icon('file', 'w-5 h-5') ?><span class="flex-1"><?= e(t('نعرض أقرب %s منافسة موعدًا. الأبعد منها يظهر كلما اقترب موعده.', number_format(TND_MAX))) ?></span></div><?php endif; ?>
         <?php if (!$cfg['words']): ?>
           <div class="tnd-note"><?= ui_icon('id', 'w-5 h-5') ?><span class="flex-1"><?= e(t('معرفة الشركة مفيهاش مجال ولا خدمات لسه، فمش عارفين ندوّر على إيه. كمّل "عن الشركة" و"الخدمات".')) ?></span>
             <a href="<?= e(url('knowledge')) ?>" class="btn-primary !py-1.5 !text-xs"><?= e(t('معرفة الشركة')) ?></a></div>
@@ -599,7 +598,9 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               $srcName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)')];
               if (count($facets['src']) > 1) {
                   echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('refresh', 'w-4 h-4') . '</span><select data-f="src" aria-label="' . e(t('المصدر')) . '"><option value="">' . e(t('كل المصادر')) . '</option>';
-                  foreach ($facets['src'] as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e(tnd_src_label((string)$sk)) . ' (' . number_format($n) . ')</option>';
+                  // المصادر مجمّعة تحت دولها، والاسم بلا تكرار الدولة
+                  $sg = []; foreach ($facets['src'] as $sk => $n) { $cc = array_keys($srcCo[$sk] ?? []); $sg[count($cc) === 1 ? $cc[0] : ''][$sk] = $n; } uasort($sg, function ($a, $b) { return array_sum($b) <=> array_sum($a); });
+                  foreach ($sg as $cc => $ls) { $cn = $cc === '' ? t('أكثر من دولة') : tnd_country_name((string)$cc, false); echo '<optgroup label="' . e($cn) . '">'; foreach ($ls as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e(str_replace(' (' . $cn . ')', '', tnd_src_label((string)$sk))) . ' (' . number_format($n) . ')</option>'; echo '</optgroup>'; }
                   echo '</select></label>';
               }
               if (count($facets['co']) > 1) {
@@ -676,7 +677,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               $srcL = []; foreach (array_keys($facets['src']) as $sk0) $srcL[$sk0] = tnd_src_label((string)$sk0);
               $crmOk = module_enabled('crm') && can('crm.view');
               $TC = ['flags' => $flags, 'crm' => $crmOk, 'tr' => lang() === 'en' && tnd_ai_on(), 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
-                'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'nodl' => t('بلا موعد معلن'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '', 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
+                'L' => ['also' => t('منشورة أيضًا في:'), 'bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'nodl' => t('بلا موعد معلن'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '', 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
             <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre, 'o' => $ord, 'rest' => $restTk === '' ? null : ['tk' => $restTk, 'n' => $restN, 'total' => count($rows)]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
             (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c;
@@ -722,6 +723,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             })();
             </script>
           </div>
+          <?php if ($capped): ?><div class="tnd-note" data-capnote><?= ui_icon('file', 'w-5 h-5') ?><span class="flex-1"><?= e(t('نعرض أقرب %s منافسة موعدًا. الأبعد منها يظهر كلما اقترب موعده.', number_format(TND_MAX))) ?></span></div><?php endif; ?>
           <div data-mk-empty class="hidden"><?= ui_empty(t('لا توجد منافسات تطابق اختيارك'), $cfg['words'] ? t('امسح الفلاتر أو البحث، أو اختر حالة أخرى من القائمة.') : t('أضف كلمات البحث أو خدمات شركتك لنعرض ما يناسبك.'), 'search') ?></div>
 
           <div class="mk-bar" data-mk-bar role="region" aria-label="<?= e(t('إجراءات على المحدد')) ?>">

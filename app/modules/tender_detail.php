@@ -241,6 +241,9 @@ function tnd_view(int $id): array
     foreach (tdx_groups() as $k => [$l, $m]) { $r = []; foreach ($m as $f => $n) if (isset($x[$f])) $r[] = [$f, $n, tdx_val($f, $x[$f], $x)]; if ($r) $gr[] = ['k' => $k, 'l' => $l, 'r' => $r]; }
     $o = ['facts' => $gr ? [] : (array)($d['facts'] ?? []), 'story' => (array)($d['story'] ?? []), 'sources' => (array)($d['sources'] ?? []), 'locked' => !empty($d['locked']), 'groups' => $gr, 'quality' => tnd_quality($t, $d), 'fit' => tnd_fit($t, $d)];
     if (function_exists('tb_view')) { try { $o['bids'] = tb_view($t); } catch (Throwable $e) {} }
+    // الإعلان نفسه في مصادر أخرى دُمجت معه: رابط لكل مصدر
+    $M = tnd_merge(); $al = array_keys($M['to'], $M['to'][$id] ?? $id, true); if (isset($M['to'][$id])) $al[] = $M['to'][$id]; $al = array_values(array_diff($al, [$id]));
+    if ($al) { $aq = db()->prepare('SELECT src, url FROM tenders WHERE id IN (' . implode(',', array_map('intval', array_slice($al, 0, 12))) . ')'); $aq->execute(); $o['also'] = []; foreach ($aq->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['src'] !== $t['src'] && !isset($o['also'][$r['src']])) $o['also'][$r['src']] = [tnd_src_label((string)$r['src']), preg_match('~^https?://~i', (string)$r['url']) ? (string)$r['url'] : '']; $o['also'] = array_values($o['also']); }
     if (!empty($x['signin'])) $o['docs'] = ['t' => sprintf(t('الكراسة وجدول الكميات متاحان على %s بعد تسجيل الدخول'), tnd_src_name($t)), 'p' => isset($x['price']) ? tdx_val('price', $x['price'], $x) : ''];
     return $o;
 }

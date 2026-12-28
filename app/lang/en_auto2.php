@@ -7791,4 +7791,10 @@ return [
     "تظهر الأرقام هنا بعد نشر أول منشور وتفاعل الجمهور معه. جرّب فترة أطول إن كنت قد نشرت من قبل." => "Numbers appear here after your first post gets reactions. Try a longer period if you have posted before.",
     "%s من %s صلاحية" => "%s of %s permissions",
     "بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s\$)، فتوقفت الردود التلقائية والأدوات الذكية. ارفع الحد من صفحة المساعد الذكي." => "The company reached this month's AI limit (\$%s), so auto-replies and smart tools stopped. Raise the limit on the AI assistant page.",
+    "متأخرة منذ %s" => "Overdue by %s",
+    "بلا حركة منذ %s" => "No activity for %s",
+    "أكثر من دولة" => "Several countries",
+    "منشورة أيضًا في:" => "Also published on:",
+    "اعرضها وابحث عن جهات تواصل" => "Show them and find contacts",
+    "فتح القسم" => "Open section",
 ];
