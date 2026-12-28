@@ -9045,4 +9045,7 @@ Here is your quote: %s
     'قارن العروض المحددة' => 'Compare selected',
     'أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.' => 'Added automatically from an email signature. Check the number before using it.',
     'أُضيف المرسل إلى أشخاص الشركة من توقيعه. تأكد من الرقم قبل استخدامه.' => 'Sender added to company contacts from their signature. Check the number before using it.',
+    'جمهور إعلاني من عملاء هذا البريد (%s)' => 'Ad audience from this mailbox\'s customers (%s)',
+    'سننقل عناوين من راسلتموهم وراسلوكم خلال سنة إلى نموذج جمهور جديد، دون الموردين. عدد العناوين: %s. لن يُرسل شيء إلى أي منصة إعلانية حتى تختار الحساب وتراجع القائمة وتؤكد حقك في استخدامها. هل تريد المتابعة؟' => 'We\'ll put the addresses you exchanged emails with in the last year into a new audience form, without vendors. Addresses: %s. Nothing is sent to any ad platform until you choose the account, review the list and confirm you may use it. Continue?',
+    'عملاء البريد المشترك' => 'Shared mailbox customers',
 ];
