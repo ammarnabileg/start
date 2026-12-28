@@ -263,6 +263,7 @@ if ($isPost) {
                     $z->sendMessage($convId, $accId, $text, $attachUrl, $attachType);
                     if ($sid !== '') $_SESSION['ibx_sent'] = array_slice(array_merge($_SESSION['ibx_sent'] ?? [], [$sid]), -30);
                     log_activity('inbox.reply', $convId);
+                    try { acr_sug_forget((int)ws('id'), 'dm', $convId); } catch (Throwable $e) { error_log('inbox sug: ' . $e->getMessage()); }
                     // الرسالة وصلت: أي خطأ بعد هذه النقطة لا يظهر للمستخدم كفشل إرسال
                     try {
                         if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'c:' . $convId);
@@ -774,6 +775,13 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                 <button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs mt-2" data-use-draft><?= e(t('استخدم الرد')) ?></button>
               </div>
             <?php endif; ?>
+            <?php $sgx = !$dr && $convId !== '' ? acr_sug_conv((int)ws('id'), $convId, $accId) : null; if ($sgx): ?>
+              <div class="mx-3 mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm" id="ibx-sug">
+                <div class="text-xs text-amber-800 font-medium mb-1"><?= e(t('رد مقترح من «%s»، لم يُرسل', (string)$sgx['name'])) ?> · <?= e(act_ago(gmdate('Y-m-d H:i:s', (int)($sgx['mt'] ?? $sgx['at'])))) ?></div>
+                <p class="text-ink-800 whitespace-pre-wrap" dir="auto"><?= e((string)$sgx['rt']) ?></p>
+                <div class="flex gap-2 mt-2"><button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" data-use-draft><?= e(t('استخدم الرد')) ?></button><button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" data-sug-drop="<?= e($sgx['id']) ?>" data-a="<?= e($accId) ?>"><?= e(t('تجاهل')) ?></button></div>
+              </div>
+            <?php endif; ?>
             <form method="post" enctype="multipart/form-data" data-optimistic class="m-3 mt-2 rounded-2xl border border-ink-200 bg-white focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition flex gap-1.5 items-end p-1.5" id="ibx-compose">
               <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="sid" value="<?= e(bin2hex(random_bytes(8))) ?>"><input type="hidden" name="platform" value="<?= e($plat) ?>">
               <label class="p-2.5 rounded-lg hover:bg-ink-100 cursor-pointer" title="<?= e(t('إرفاق ملف')) ?>">
@@ -910,7 +918,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
         'n' => t('%s محادثة'), 'sel' => t('محدد'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'done' => t('تم: %s'), 'started' => t('بدأت الحملة: %s محادثة'), 'skipped' => t('اتستبعد %s'),
         'campaigns' => t('الحملات'), 'running' => t('شغالة'), 'paused' => t('متوقفة'), 'done2' => t('خلصت'), 'cancelled' => t('اتلغت'), 'pause' => t('إيقاف مؤقت'), 'resume' => t('كمّل'), 'cancel' => t('إلغاء'),
         'sent' => t('أُرسلت'), 'failed' => t('فشل'), 'left' => t('فاضل'), 'eta' => t('حوالي %s دقيقة'), 'confirmCancel' => t('إلغاء الحملة؟ الرسائل التي أُرسلت لن تُستعاد.'), 'pickFirst' => t('حدد محادثة واحدة على الأقل.'), 'confirmAi' => t('سيُحلَّل %s محادثة بالذكاء الاصطناعي (طلب واحد لكل 20 محادثة). هل تتابع؟'), 'ocrRun' => t('بيقرا الصورة...'), 'ocrNone' => t('مالقيناش كلام في الصورة.'), 'ocrCors' => t('لا تسمح المنصة بقراءة هذه الصورة من المتصفح. افتحها واحفظها ثم ارفعها.'), 'copied' => t('اتنسخ'), 'insert' => t('حطه في الرد'), 'copy' => t('نسخ')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.SAVED_REPLIES = <?= json_encode(['cust' => (string)($current['participantName'] ?? ''), 'me' => (string)(current_user()['name'] ?? ''), 'co' => (string)ws('name'), 'vars' => t('متغيرات تُملأ وحدها: {الاسم} اسم العميل، {أنا} اسمك، {الشركة} اسم شركتك.'), 'delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script src="assets/inbox.js?v=<?= asset_v('assets/inbox.js') ?>"></script>

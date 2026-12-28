@@ -145,6 +145,7 @@ function nav_items(): array
         // الإعلانات: بندين رئيسيين من غير قائمة منسدلة. منشئ الحملات والحملة السريعة جوه «الحملات الإعلانية»
         ['key' => 'ad_builder', 'label' => t('الحملات الإعلانية'), 'section' => $s3, 'module' => 'ads', 'also' => ['ads', 'ad_campaign', 'ad_report', 'ad_create', 'leads']],
         ['key' => 'ad_audiences', 'label' => t('الجماهير'), 'section' => $s3, 'module' => 'ads'],
+        ['key' => 'waiting', 'module' => 'inbox', 'label' => t('بانتظار ردّنا'), 'section' => $s4],
         ['key' => 'inbox', 'module' => 'inbox', 'label' => t('الرسائل'), 'section' => $s4],
         ['key' => 'comments', 'module' => 'inbox', 'label' => t('التعليقات'), 'section' => $s4],
         ['key' => 'automations', 'label' => t('الردود التلقائية'), 'section' => $s4, 'module' => 'automations', 'also' => ['workflows']],
@@ -213,7 +214,7 @@ function module_pages(): array
         'competitors' => ['competitors'],
         'studio' => ['designer', 'content_bank', 'content_plan'],
         'publishing' => ['compose', 'posts', 'calendar', 'approvals', 'post_log', 'post_edit', 'queue', 'bulk'],
-        'inbox' => ['inbox', 'comments'],
+        'inbox' => ['waiting', 'inbox', 'comments'],
         'knowledge' => ['knowledge'],
         'media' => ['media'],
     ];

@@ -111,6 +111,7 @@ if ($isPost && strpos($act, 'c_') === 0) {
     }
     try { $z->replyComment($postId, $accId, $text, $cid); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
     try { if (function_exists('ai_human_mark')) ai_human_mark($wid, 'p:' . $postId); if (function_exists('ai_learn_human')) ai_learn_human($wid, 'p:' . $postId, $text); } catch (Throwable $e) { error_log('comment after reply: ' . $e->getMessage()); }
+    try { wq_forget_post($wid, $postId); acr_sug_forget($wid, 'cm', $cid); } catch (Throwable $e) { error_log('comment sug: ' . $e->getMessage()); }
     log_activity('comment.reply_bulk', $cid);
     $J(['ok' => true, 'text' => $text]);
 }
@@ -138,6 +139,7 @@ if ($isPost) {
                 $z->replyComment($postId, $accId, $text, $commentId ?: null);
                 if ($sid !== '') $_SESSION['cm_sent'] = array_slice(array_merge($_SESSION['cm_sent'] ?? [], [$sid]), -30);
                 log_activity('comment.reply', $postId);
+                try { wq_forget_post((int)ws('id'), $postId); acr_sug_forget((int)ws('id'), 'cm', $commentId); } catch (Throwable $e) { error_log('comment sug: ' . $e->getMessage()); }
                 try { if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'p:' . $postId); if (function_exists('ai_learn_human')) ai_learn_human((int)ws('id'), 'p:' . $postId, $text); } catch (Throwable $e) { error_log('comment after reply: ' . $e->getMessage()); }
                 flash('success', t('تم إرسال الرد.'));
             }
@@ -446,7 +448,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
       </form>
     </dialog>
     <script>window.CMX = <?= json_encode(['partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.SAVED_REPLIES = <?= json_encode(['delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.SAVED_REPLIES = <?= json_encode(['me' => (string)(current_user()['name'] ?? ''), 'co' => (string)ws('name'), 'vars' => t('متغيرات تُملأ وحدها: {الاسم} اسم العميل، {أنا} اسمك، {الشركة} اسم شركتك.'), 'delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/comments.js?v=<?= asset_v('assets/comments.js') ?>"></script>
     <script>window.CMXU = <?= json_encode(['ws' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًا.'), 'close' => t('إغلاق'), 'prev' => t('النتيجة السابقة'), 'nextHit' => t('النتيجة التالية'), 'near' => t('بقي %s حرف'),

@@ -471,10 +471,10 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
             $ms = []; try { $mr = $z->messages($id, $acc); $ms = $mr['messages'] ?? ($mr['data'] ?? []); } catch (Throwable $e) {}
             $human = 0; $hist = [];
             foreach ((array)$ms as $x) { $tx = trim((string)($x['message'] ?? $x['text'] ?? '')); $out = ($x['direction'] ?? '') === 'outgoing'; $ts = ai_ts($x['createdAt'] ?? null);
-                if ($out && $tx !== '' && !ai_sent_is($wid, $tx, 'c:' . $id, (int)$ts)) $human = max($human, $ts);
+                if ($out && ($tx === '' || !ai_sent_is($wid, $tx, 'c:' . $id, (int)$ts))) $human = max($human, $ts);
                 if ($tx !== '') $hist[] = ($out ? 'Us: ' : 'Customer: ') . mb_substr($tx, 0, 400); }
             // آخر رسالة في المحادثة لازم تكون من العميل (لو إحنا اللي ردينا آخر حاجة، مفيش رد)
-            $lastDir = ''; foreach ((array)$ms as $x) { if (trim((string)($x['message'] ?? $x['text'] ?? '')) !== '') $lastDir = (string)($x['direction'] ?? ''); }
+            $lastDir = msg_last_dir(['messages' => $ms]); // ورد الموظف بصورة أو صوت رد أيضًا
             // قائمة الرسايل ممكن تكون متأخرة: في الإشعار الفوري الرسالة الجديدة مضمونة، فبنضيفها للسياق ومانقفش
             if ($fresh) { $hist[] = 'Customer: ' . mb_substr($m, 0, 400); $evTs = ai_ts($c['lastMessageAt'] ?? null) ?: time(); if ($human && $human > $evTs) { ai_skip($wid, $who, $plat, $m, 'موظف ردّ على العميل بعد رسالته', [], 'c:' . $id); continue; } }
             elseif ($ms && $lastDir === 'outgoing') continue;

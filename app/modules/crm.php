@@ -870,12 +870,14 @@ function ps_seasons(string $from, string $to): array
     return $out;
 }
 /** #13 اللي يقدروا يوافقوا على المنشورات (عندهم posts.manage) */
-function ws_approvers(): array
+function ws_approvers(): array { return ws_can_users('posts.manage'); }
+/** الأعضاء النشطون الذين يملكون صلاحية بعينها، والمالك دائمًا */
+function ws_can_users(string $perm): array
 {
     $out = [];
     // من أعضاء الشركة كلهم: مدير النشر قد لا يملك قسم العملاء
     $st = db()->prepare("SELECT user_id, role FROM workspace_users WHERE workspace_id = ? AND status = 'active' ORDER BY user_id"); $st->execute([(int)ws('id')]);
-    foreach ($st->fetchAll() as $m) if ($m['role'] === 'owner' || in_array('posts.manage', role_permissions((string)$m['role']), true)) $out[] = (int)$m['user_id'];
+    foreach ($st->fetchAll() as $m) if ($m['role'] === 'owner' || in_array($perm, role_permissions((string)$m['role']), true)) $out[] = (int)$m['user_id'];
     return $out;
 }
 /** #1 قوالب منشورات جاهزة حسب المجال؛ [ ] = خانة تتملي */
