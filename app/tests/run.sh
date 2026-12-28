@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# اختبار API الشركاء على نسخة مؤقتة وقاعدة مؤقتة: TEST_DB_USER وTEST_DB_PASS لمستخدم MySQL محلي يستطيع إنشاء قاعدة
+set -euo pipefail
+SRC=$(cd "$(dirname "$0")/../.." && pwd); T=$(mktemp -d); DB="partner_test_$$"; U=${TEST_DB_USER:-root}; PW=${TEST_DB_PASS:-}; H=${TEST_DB_HOST:-127.0.0.1}
+trap 'kill $(jobs -p) 2>/dev/null || true; MYSQL_PWD="$PW" mysql -h "$H" -u "$U" -e "DROP DATABASE IF EXISTS $DB"; rm -rf "$T"' EXIT
+mkdir "$T/site"; tar -C "$SRC" --exclude=.git --exclude=config.php --exclude=uploads -cf - . | tar -C "$T/site" -xf -; mkdir -p "$T/site/uploads"
+MYSQL_PWD="$PW" mysql -h "$H" -u "$U" -e "CREATE DATABASE $DB CHARACTER SET utf8mb4"
+DB="$DB" U="$U" PW="$PW" H="$H" php -r '$k = base64_encode(random_bytes(32)); echo "<?php return " . var_export(["db_host" => getenv("H"), "db_name" => getenv("DB"), "db_user" => getenv("U"), "db_pass" => getenv("PW"), "db_port" => 3306, "app_key" => $k], true) . ";";' > "$T/site/config.php"
+php -r 'require $argv[1] . "/app/demo/boot.php"; require $argv[1] . "/app/core.php"; run_migrations(db()); save_setting("app_version", APP_VERSION);' "$T/site"
+export MOCK_STATE="$T/mock.json" ZERNIO_BASE=http://127.0.0.1:8791 AI_MOCK_BASE=http://127.0.0.1:8791 TEST_BASE=http://127.0.0.1:8790; echo '{}' > "$T/x"; : > "$MOCK_STATE"
+php -S 127.0.0.1:8791 "$T/site/app/tests/mock.php" >"$T/mock.log" 2>&1 &
+PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8790 -t "$T/site" >"$T/web.log" 2>&1 &
+sleep 1; php "$T/site/app/tests/partner_api.php" || { grep -vE "Accepted|Closing|\[200\]" "$T/web.log" | tail -${LOG:-15}; exit 1; }

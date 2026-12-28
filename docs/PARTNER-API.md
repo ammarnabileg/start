@@ -1,0 +1,31 @@
+# Partner API, version 1
+
+An outside system (a partner) opens a company for each of its own customers and runs publishing from its own screens.
+Off by default: nothing answers until a platform admin adds a partner in **Platform admin > Partners** and switches it on.
+
+- **Address:** `POST /index.php?p=partner_api`, JSON body, `Authorization: Bearer <key>` (header only, server to server).
+- **Partner key** (`aip_partner_...`): opens companies and changes their switch and limits. Nothing else.
+- **Company key** (`aip_company_...`): works for that company only. Returned once by `company.create`; calling it again issues a new key and stops the old one.
+- **Answers:** `{"ok": true, "data": {...}}` or `{"ok": false, "error": {"code", "message"}}`.
+
+| Key | `op` | Fields | Data |
+|---|---|---|---|
+| Partner | `company.create` | `ref`, `name`, `timezone`, optional `max_accounts`, `max_posts`, `max_ai` | company + `company_key` |
+| Partner | `company.set` | `ref`, optional `active` and the three limits | company |
+| Company | `status` | | company, limits, used this month (UTC), `platforms` |
+| Company | `accounts.list` | | `accounts` |
+| Company | `accounts.connect` | `platform`, `return_url` (https, on one of the partner's return domains) | `url` to open in the browser |
+| Company | `accounts.disconnect` | `account_id` | |
+| Company | `ai.write` | `idea`, optional `business`, `language` (`ar`, `en`), `tone` (`friendly`, `formal`, `short`) | `text` |
+| Company | `media.upload` | `data`: base64 JPG, PNG or WebP, up to 8 MB | `id`, `url` |
+| Company | `posts.create` | `request_id`, `text`, `account_ids`, `media_ids`, `when` (`now`, `schedule`), `time` (`2026-01-31T18:00:00Z`) | `post` |
+| Company | `posts.list` | | `posts` created here, latest first |
+| Company | `posts.delete` | `post_id` (not yet published) | |
+
+## Rules
+- **`posts.create` never publishes twice.** The same `request_id` returns the first answer. `unconfirmed` (409) means the answer was lost and the post may be live: show the list, do not send it again under a new id without asking the person.
+- `post_rejected` and other clear refusals free the `request_id`.
+- 60 calls a minute per company. Every call is a row in `partner_calls` (operation, result, time), without the text of failed posts.
+- All companies of a partner share one Zernio account. Each has its own Zernio profile, and every account returned is checked against it here as well.
+- **Stability:** add fields or operations freely. Do not rename, remove or change the meaning of an existing one; that is version 2.
+- Tests: `TEST_DB_USER=... TEST_DB_PASS=... app/tests/run.sh` (local MySQL, mock services). Run them before every release that touches `app/zernio.php`, `app/ai.php` or these files.
