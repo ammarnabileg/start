@@ -34,6 +34,7 @@
     if (pages.length) groups.push([C.tr.pages, pages.slice(0, q ? 8 : 40)]);
     (more || []).forEach(function (m) { groups.push([m.g, m.items.map(function (x) { return { l: x.l, g: x.s, u: x.u, ic: uic(m.ic, 'w-4 h-4 text-ink-400') }; })]); });
     if (!groups.length && !wait && C.add && inp.value.trim().length > 1) groups.push([C.tr.none, [{ l: C.tr.add.replace('%s', inp.value.trim()), u: C.add + encodeURIComponent(inp.value.trim()), ic: uic('plus', 'w-4 h-4 text-brand-600'), nr: 1 }]]);
+    if (C.cop && inp.value.trim().length > 2) groups.push([C.tr.cop, [{ l: C.tr.copq.replace('%s', inp.value.trim()), u: C.cop + '#q=' + encodeURIComponent(inp.value.trim()), ic: uic('spark', 'w-4 h-4 text-brand-600'), nr: 1 }]]);
     items = [];
     groups.forEach(function (g) {
       html += '<div class="px-2 pt-2 pb-1 text-[11px] font-semibold text-ink-400">' + esc(g[0]) + '</div>';
