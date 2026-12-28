@@ -13,7 +13,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_file($f)) $J(['ok' => false, 'gone' => true]);
         header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: private, max-age=1200'); readfile($f); exit; }
     if ($a === 'detail') { session_write_close(); @set_time_limit(60);
-        try { $v = tnd_view((int)($_POST['id'] ?? 0)); if (lang() === 'en' && $v) $J(['ok' => true] + tnl_view((int)$_POST['id'], $v, !empty($_POST['tr']))); $J(['ok' => (bool)$v, 'd' => $v]); } catch (Throwable $e) { error_log('tender detail: ' . $e->getMessage()); $J(['ok' => false], 502); } }
+        try { $v = tnd_view((int)($_POST['id'] ?? 0)); if ($v && !empty($v['bids']) && function_exists('taws_of_tender')) try { $v['aws'] = taws_of_tender((int)$_POST['id']); } catch (Throwable $e) {} if (lang() === 'en' && $v) $J(['ok' => true] + tnl_view((int)$_POST['id'], $v, !empty($_POST['tr']))); $J(['ok' => (bool)$v, 'd' => $v]); } catch (Throwable $e) { error_log('tender detail: ' . $e->getMessage()); $J(['ok' => false], 502); } }
+    if ($a === 'ss') { // عمليات البحث المحفوظة: لصاحبها وحده
+        $op = in_str($_POST, 'op', 5); $er = ''; $nm = mb_substr(trim((string)preg_replace('/\s+/u', ' ', in_str($_POST, 'name', 200))), 0, 60); $sid = in_str($_POST, 'sid', 12);
+        $l = setting_json_edit(tnd_ss_key(), function (array $v) use ($op, $nm, $sid, &$er) {
+            if ($op === 'del') return array_values(array_filter($v, fn($x) => ($x['i'] ?? '') !== $sid));
+            if ($op !== 'add') { $er = t('طلب غير صحيح.'); return $v; } if ($nm === '') { $er = t('اكتب اسمًا للبحث.'); return $v; }
+            $v = array_values(array_filter($v, fn($x) => mb_strtolower((string)($x['n'] ?? '')) !== mb_strtolower($nm))); if (count($v) >= 15) { $er = t('الحد الأقصى 15 بحثًا محفوظًا. احذف واحدًا أولًا.'); return $v; } // الاسم نفسه: يُستبدل
+            $v[] = ['i' => bin2hex(random_bytes(4)), 'n' => $nm] + tnd_ss_clean(json_decode((string)($_POST['st'] ?? ''), true)); return $v; });
+        $J($er === '' ? ['ok' => true, 'l' => array_values($l)] : ['ok' => false, 'error' => $er], $er === '' ? 200 : 422); }
     if ($a === 'bidder') { session_write_close(); try {
         $r = array_map(fn($x) => ['id' => (int)$x['id'], 'n' => (string)$x['name'], 'a' => (string)$x['agency'], 'd' => $x['deadline'] ? fmt_date($x['deadline'], 'd/m/Y') : '', 'v' => $x['amount'] === null ? '' : number_format((float)($x['win'] && $x['awarded'] !== null ? $x['awarded'] : $x['amount'])) . ' ' . tnd_cur((string)$x['cur']), 'w' => (int)$x['win'], 'u' => tnd_url($x + ['id_str' => '', 'ref' => '', 'url' => ''])], tb_company((string)($_POST['k'] ?? '')));
         $J(['ok' => true, 'r' => $r]); } catch (Throwable $e) { error_log('tender bidder: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّر تحميل مشاركات الشركة. حاول مرة أخرى.')], 500); } }
@@ -90,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'kw_off' && $k !== '' && !in_array($k, array_map('tnd_norm', $c['off']), true)) { if (count($c['off']) >= 500) $err = t('وصلت للحد الأقصى.'); else $c['off'][] = $w; }
         if ($a === 'kw_on') $c['off'] = $drop($c['off']);
         if ($a === 'kw_del') $c['add'] = $drop($c['add']);
-        if ($a === 'cfg') { $c['not'] = tnd_words_clean($_POST['not'] ?? '', 40); $c['min_days'] = (int)($_POST['min_days'] ?? 2); $c['co'] = array_values(array_unique(array_filter(array_map('strtoupper', array_map('strval', (array)($_POST['co'] ?? []))), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))); }
+        if ($a === 'cfg') { $c['not'] = tnd_words_clean($_POST['not'] ?? '', 40); $c['min_days'] = (int)($_POST['min_days'] ?? 2); if (in_array($fq = in_str($_POST, 'freq', 5), ['now', 'day', 'off'], true)) $c['freq'] = $fq; $c['co'] = array_values(array_unique(array_filter(array_map('strtoupper', array_map('strval', (array)($_POST['co'] ?? []))), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))); }
         return $c; });
         if ($err !== '') $J(['ok' => false, 'error' => $err], 422);
         log_activity('tenders.' . $a, $w);
@@ -141,19 +149,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $J(['ok' => true, 'res' => $tot + ['sources' => $pulled, 'errors' => count($errs)]]);
     }
     if ($a === 'marks') { // علامة واحدة لعدة منافسات في طلب واحد، ونعيد ما حُفظ فعلًا
-        $m = (string)($_POST['m'] ?? ''); if (!in_array($m, ['fav', 'applied', 'hidden'], true)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
+        $m = (string)($_POST['m'] ?? ''); if (!in_array($m, ['fav', 'study', 'applied', 'hidden'], true)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         if (!$mgr && $m !== 'fav') $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
         $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($_POST['ids'] ?? '')))))), 0, 500); if (!$ids) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422);
         $in = implode(',', $ids); $ex = array_map('intval', db()->query("SELECT id FROM tenders WHERE id IN ($in)")->fetchAll(PDO::FETCH_COLUMN)); $cur = db()->prepare("SELECT tender_id, status FROM tender_marks WHERE workspace_id = ? AND tender_id IN ($in)"); $cur->execute([$wid]); $cur = $cur->fetchAll(PDO::FETCH_KEY_PAIR); $done = [];
-        foreach ($ex as $x) { if (!$mgr && !in_array((string)($cur[$x] ?? ''), ['', 'fav'], true)) continue; tnd_mark($x, $m); $done[] = $x; } // من لا يدير لا يغيّر «قدّمت» ولا «مخفية»
+        foreach ($ex as $x) { $c0 = (string)($cur[$x] ?? ''); if ($m !== 'hidden' && in_array($c0, TW_LATER, true) && array_search($c0, TW_LATER, true) >= (int)array_search($m, TW_LATER, true) && $c0 !== $m) continue; /* لا نُرجع منافسة إلى مرحلة أسبق بالجملة */ if (!$mgr && !in_array((string)($cur[$x] ?? ''), ['', 'fav'], true)) continue; tnd_mark($x, $m); $done[] = $x; } // من لا يدير لا يغيّر «قدّمت» ولا «مخفية»
         log_activity('tenders.' . $m, '×' . count($done)); $J(['ok' => true, 'ids' => $done]);
     }
     // حالة منافسة (حفظ، قدّمت، إخفاء، صفقة) - JSON
     $tid = (int)($_POST['id'] ?? 0);
     $st = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $st->execute([$tid]); $t = $st->fetch();
     if (!$t) $J(['ok' => false, 'error' => t('المنافسة دي مش موجودة.')], 404);
-    if (!$mgr && in_array($a, ['fav', 'applied', 'hidden', 'clear'], true)) { $cm = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?'); $cm->execute([(int)ws('id'), (int)($_POST['id'] ?? 0)]); $cur = (string)($cm->fetchColumn() ?: ''); if (in_array($a, ['applied', 'hidden'], true) || !in_array($cur, ['', 'fav'], true)) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403); } // المفضلة للكل، والباقي للمدير
-    if (in_array($a, ['fav', 'applied', 'hidden', 'clear'], true)) {
+    if ($a === 'work') { $op = in_str($_POST, 'op', 10); // المسؤول والموعد والمهام
+        if ($op === '') { $w = tw_get($tid); $J(['ok' => true, 'w' => tw_out($w), 'can' => $mgr || $w['owner'] === (int)current_user()['id']]); }
+        [$er, $w] = tw_edit($tid, $op, in_str($_POST, 'v', 400), $mgr); if ($er !== '') $J(['ok' => false, 'error' => $er], 422);
+        if (in_array($op, ['owner', 'due'], true)) log_activity('tenders.work', mb_substr((string)$t['name'], 0, 120));
+        $J(['ok' => true, 'w' => tw_out($w), 'c' => tw_card($w), 'can' => $mgr || $w['owner'] === (int)current_user()['id']]);
+    }
+    $stg = array_keys(tw_stages());
+    if (!$mgr && in_array($a, array_merge($stg, ['hidden', 'clear']), true)) { $cm = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?'); $cm->execute([(int)ws('id'), (int)($_POST['id'] ?? 0)]); $cur = (string)($cm->fetchColumn() ?: ''); if (tw_get($tid)['owner'] === (int)current_user()['id'] ? $a === 'hidden' : ($a !== 'fav' && $a !== 'clear') || !in_array($cur, ['', 'fav'], true)) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403); } // المفضلة للكل، والباقي للمدير
+    if (in_array($a, array_merge($stg, ['hidden', 'clear']), true)) {
         tnd_mark($tid, $a === 'clear' ? '' : $a);
         log_activity('tenders.' . $a, (string)$t['ref']);
         $J(['ok' => true, 'status' => $a === 'clear' ? '' : $a]);
@@ -171,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mb_substr(t('آخر موعد لتقديم العروض %s', $t['deadline'] ? tnd_dl_txt($t['deadline']) : '-'), 0, 255), (int)$l['id'], $wid]);
             if (function_exists('crm_act_add')) crm_act_add((int)$l['id'], 'note', '🏛️ ' . t('اتحولت من منافسة: %s', mb_substr($t['name'], 0, 200)));
         }
-        if ($mgr || in_array((string)(($tmq = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?')) && $tmq->execute([(int)ws('id'), $tid]) ? ($tmq->fetchColumn() ?: '') : ''), ['', 'fav'], true)) tnd_mark($tid, 'applied', null, (int)$l['id']); else db()->prepare('UPDATE tender_marks SET lead_id = ? WHERE workspace_id = ? AND tender_id = ?')->execute([(int)$l['id'], (int)ws('id'), $tid]); // الربط يتسجل والعلامة تفضل
+        if ($mgr || in_array((string)(($tmq = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?')) && $tmq->execute([(int)ws('id'), $tid]) ? ($tmq->fetchColumn() ?: '') : ''), ['', 'fav'], true)) { $c0 = tw_mark(tw_id($tid)); tnd_mark($tid, in_array($c0, ['prep', 'applied', 'won', 'lost'], true) ? $c0 : 'prep', null, (int)$l['id']); } else db()->prepare('UPDATE tender_marks SET lead_id = ? WHERE workspace_id = ? AND tender_id = ?')->execute([(int)$l['id'], (int)ws('id'), $tid]); // الربط يتسجل والعلامة تفضل
         log_activity('tenders.deal', (string)$t['ref']);
         $ms = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?'); $ms->execute([$wid, $tid]); $J(['ok' => true, 'status' => (string)$ms->fetchColumn(), 'lead' => (int)$l['id'], 'url' => url('prospects', ['lead' => (int)$l['id']])]);
     }
@@ -182,10 +197,15 @@ if (function_exists('tnd_feed_export')) register_shutdown_function(function () {
 $cfg = tnd_cfg();
 $h = tnd_health();
 $rows = tnd_list(true, TND_MAX); $capped = count($rows) >= TND_MAX;
+if (isset($_GET['ics'])) { // ملف التقويم لمنافسة واحدة
+    $st = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $st->execute([is_scalar($_GET['ics']) ? (int)$_GET['ics'] : 0]); $t = $st->fetch(); $w = $t ? tw_get((int)$t['id']) : null;
+    if (!$t || (!$t['deadline'] && $w['due'] === '')) { flash('error', t('لا يوجد موعد معلن لهذه المنافسة.')); redirect(url('tenders')); }
+    header('Content-Type: text/calendar; charset=utf-8'); header('Content-Disposition: attachment; filename="tender-' . (int)$t['id'] . '.ics"'); header('Cache-Control: private, no-store'); echo tnd_ics($t, $w['due']); exit;
+}
 $junkAg = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (preg_match('/^f_(bd|ti|ct|tc|cs)_/', (string)$fk)) $junkAg[mb_strtolower(trim((string)$ff['name']))] = 1;
 if ($junkAg) { foreach ($rows as &$t0) { foreach (['agency', 'branch'] as $jk) if (isset($junkAg[mb_strtolower(trim((string)($t0[$jk] ?? '')))])) $t0[$jk] = ''; } unset($t0); }
 $seen = array_flip(array_column($rows, 'id')); $MG = tnd_merge();
-foreach (['fav', 'applied', 'hidden'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']]) && !isset($MG['to'][$t['id']], $seen[$MG['to'][$t['id']] ?? 0])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
+foreach (array_merge(array_keys(tw_stages()), ['hidden']) as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']]) && !isset($MG['to'][$t['id']], $seen[$MG['to'][$t['id']] ?? 0])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
 foreach (tnd_with_bids() as $t) if (!isset($seen[$t['id']])) { $rows[] = $t; $seen[$t['id']] = 1; }
 $openId = (int)($_GET['open'] ?? 0); $openId = (int)($MG['to'][$openId] ?? $openId); $_GET['open'] = $openId ?: null; if ($openId && !isset($seen[$openId])) { $oq = db()->prepare('SELECT t.*, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.id = ?'); $oq->execute([$wid, $openId]); if ($o1 = $oq->fetch()) { $o1['hits'] = []; $rows[] = $o1; } } // رابط مباشر لمنافسة أقدم من القائمة
 // رابط من مركز المؤشرات: الصفوف نفسها التي يتكوّن منها الرقم، ولو تجاوزت حد القائمة أو تكررت في المصدر
@@ -194,17 +214,17 @@ if ($ix) { $have = array_flip(array_column($rows, 'id'));
     foreach (array_chunk(array_values(array_filter($ix[0], fn($x) => !isset($have[$x]))), 500) as $ch) {
         $iq = db()->prepare('SELECT t.*, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.id IN (' . implode(',', array_map('intval', $ch)) . ')'); $iq->execute([$wid]);
         foreach ($iq->fetchAll() as $t) { $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); $rows[] = $t; } } }
-$counts = ['nodl' => 0, 'hidden' => 0, 'res' => 0, 'eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
+$counts = ['work' => 0, 'fin' => 0, 'nodl' => 0, 'hidden' => 0, 'res' => 0, 'eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
 foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] || strtotime($t['deadline']) > time(); $evx = !$act && strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS;
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
-    if ($hid) $counts['hidden']++; if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts[$t['deadline'] ? 'all' : 'nodl']++; if (!$hid && !$act && $t['hits'] && (int)($t['bids_n'] ?? 0) > 0) $counts['res']++; }
+    if ($hid) $counts['hidden']++; if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if ($t['mark'] === 'study' || $t['mark'] === 'prep') $counts['work']++; if ($t['mark'] === 'won' || $t['mark'] === 'lost') $counts['fin']++; if (!$hid && $act) $counts[$t['deadline'] ? 'all' : 'nodl']++; if (!$hid && !$act && $t['hits'] && (int)($t['bids_n'] ?? 0) > 0) $counts['res']++; }
 $counts['eval'] = tnd_eval_count(); $total = count($rows) + max(0, $counts['eval'] - count(array_filter($rows, fn($t) => $t['mark'] !== 'hidden' && $t['deadline'] && strtotime($t['deadline']) <= time() && strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS)));
 // قيم الفلاتر (فاسِت): الدولة، المنطقة، النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
-$facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
+$facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []]; $srcCo = [];
 foreach ($rows as $t) {
     $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
     if (!$vis) continue;
-    $sk = trim((string)($t['src'] ?? '')); foreach (array_unique(array_merge([$sk], $t['also'] ?? [])) as $sk) if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
+    $sk = trim((string)($t['src'] ?? '')); foreach (array_unique(array_merge([$sk], $t['also'] ?? [])) as $sk) if ($sk !== '') { $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1; $srcCo[$sk][strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA'] = 1; }
     $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
     $facets['co'][$co] = ($facets['co'][$co] ?? 0) + 1;
     foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => tnd_act_group((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
@@ -224,7 +244,7 @@ $actions = !$aiCan ? '' : ($aiHas
     : '<a class="tnd-ai" href="' . e(url('connectors')) . '" title="' . e(t('اربط مزوّد ذكاء اصطناعي من التكاملات أولًا.')) . '">' . ui_icon('spark', 'w-4 h-4') . '<span>' . e(t('ربط الذكاء الاصطناعي')) . '</span></a>');
 
 $ixIn = $ix && count($ix[0]) <= 1500 ? array_flip($ix[0]) : []; // تأتي مع الصفحة لا مع الدفعات اللاحقة
-render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h, $rows, $counts, $mgr, $facets, $EN, $capped, $openId, $total) {
+render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h, $rows, $counts, $mgr, $facets, $EN, $capped, $openId, $total, $srcCo) {
     $tr = fn($s) => $EN[$s] ?? $EN[trim((string)$s)] ?? (string)$s;
     $ago = function ($sec) { if ($sec === null) return t('لسه ماوصلش بيانات'); if ($sec < 3600) return t('من %s دقيقة', max(1, intdiv($sec, 60))); if ($sec < 86400) return t('من %s ساعة', intdiv($sec, 3600)); return t('من %s يوم', intdiv($sec, 86400)); };
     $mark = function (string $txt, array $hits) { $hits = array_values(array_filter(array_map('strval', $hits), 'strlen')); if (!$hits) return e($txt); usort($hits, function ($a, $b) { return mb_strlen($b) <=> mb_strlen($a); }); $parts = preg_split('/(' . implode('|', array_map(function ($w) { return preg_quote($w, '/'); }, $hits)) . ')/u', $txt, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$txt]; $o = ''; foreach ($parts as $k => $pc) $o .= $k % 2 ? '<mark class="bg-amber-100 text-ink-900 rounded px-0.5">' . e($pc) . '</mark>' : e($pc); return $o; };
@@ -245,7 +265,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-side{position:sticky;top:.5rem;display:flex;flex-direction:column;gap:1rem}
       @media(max-width:860px){.tnd-side{position:static}}
       .tnd-side-grp{border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.85rem}
-      .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
+      .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.75rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
       .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.mk-pager button.on{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.mk-pager button[disabled]{opacity:.4}
       #tnd:not(.tnd-ready) .t-card:not(.pre):not(.tnd-sk){display:none} /* قبل ما الجافاسكربت يخلص: تناسبك بس */
@@ -279,7 +299,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-fac select:focus{border-color:rgb(var(--brand-200));box-shadow:0 0 0 3px rgb(153 247 200/.25)}
       .tnd-fac select[data-on]{border-color:rgb(var(--brand-600));color:rgb(var(--brand-600));background-color:rgb(var(--brand-50))}
       .dark .tnd-fac select[data-on]{background-color:rgb(37 235 136/.15);border-color:rgb(var(--brand-600));color:#6ee7b7}
-      .tnd-fac-clear{display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:700;color:#A52E3B}
+      .tnd-fac-clear{display:inline-flex;align-items:center;gap:.2rem;font-size:.75rem;font-weight:700;color:#A52E3B}
       .tnd-fac-clear:hover{color:#9f1239}
 
       .tnd-main{min-width:0}
@@ -291,7 +311,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-search kbd{font-size:.68rem;color:rgb(var(--ink-400));border:1px solid var(--tline);border-radius:6px;padding:0 .35rem;font-family:inherit}
       .tnd-shown{font-size:.78rem;color:var(--tmut);font-variant-numeric:tabular-nums;white-space:nowrap}
       .tnd-sort{display:inline-flex;align-items:center;gap:.3rem}
-      .tnd-sort-l{font-size:.74rem;color:var(--tmut)}
+      .tnd-sort-l{font-size:.75rem;color:var(--tmut)}
       .tnd-sort-b{font-size:.76rem;font-weight:600;color:rgb(var(--ink-600));padding:.35rem .6rem;border:1px solid var(--tline);border-radius:9px;background:var(--tbg)}
       .dark .tnd-sort-b{color:rgb(var(--ink-600))}
       .tnd-sort-b:hover{border-color:rgb(var(--brand-200))}
@@ -301,7 +321,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-hbtn{display:inline-flex;align-items:center;gap:.35rem;height:2.6rem;padding:0 .85rem;border:1px solid var(--tline);border-radius:12px;background:var(--tbg);font-size:.82rem;font-weight:600;color:rgb(var(--ink-700))}
       .dark .tnd-hbtn{color:rgb(var(--ink-700))}
       .tnd-hbtn:hover{border-color:rgb(var(--brand-200))}
-      .tnd-hbtn em{font-style:normal;font-size:.66rem;font-weight:800;background:rgb(var(--brand-600));color:#fff;border-radius:99px;padding:0 .4rem}
+      .tnd-hbtn em{font-style:normal;font-size:.75rem;font-weight:800;background:rgb(var(--brand-600));color:#fff;border-radius:99px;padding:0 .4rem}
       .tnd-hbtn-pri{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.tnd-hbtn-pri:hover{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600))}
       .tnd-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--tmut);white-space:nowrap}
       .tnd-upd svg{color:rgb(var(--ink-400));flex:none}
@@ -319,27 +339,27 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .t-card-sel input{width:1.1rem;height:1.1rem;accent-color:rgb(var(--brand-600));cursor:pointer}
       .t-card-top{display:flex;align-items:center;gap:.5rem}
       .t-dl{display:inline-flex;flex-direction:column;line-height:1.15;padding:.3rem .6rem;border-radius:10px;font-weight:800}
-      .t-dl b{font-size:.84rem;line-height:1.5}.t-dl small{font-size:.64rem;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
+      .t-dl b{font-size:.84rem;line-height:1.5}.t-dl small{font-size:.75rem;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
       .t-dl.is-red{background:rgb(var(--red-100));color:#b91c1c}.t-dl.is-amber{background:rgb(var(--amber-100));color:#b45309}.t-dl.is-green{background:#ecfccb;color:#4d7c0f}
       .t-dl.is-ended,.t-dl.is-none{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
       .dark .t-dl.is-red{background:rgb(127 29 29/.3);color:#fca5a5}.dark .t-dl.is-amber{background:rgb(120 53 15/.3);color:#fcd34d}.dark .t-dl.is-green{background:rgb(63 98 18/.3);color:#bef264}.dark .t-dl.is-ended,.dark .t-dl.is-none{background:rgb(var(--ink-100));color:rgb(var(--ink-500))}
-      .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:rgb(var(--brand-50));color:rgb(var(--brand-600));font-size:.66rem;font-weight:800;letter-spacing:.03em}
+      .t-co{margin-inline-start:auto;display:grid;place-items:center;min-width:1.9rem;height:1.5rem;padding:0 .4rem;border-radius:7px;background:rgb(var(--brand-50));color:rgb(var(--brand-600));font-size:.75rem;font-weight:800;letter-spacing:.03em}
       .dark .t-co{background:rgb(37 235 136/.16);color:#6ee7b7}
       .t-name{font-size:.92rem;font-weight:700;color:var(--tink);line-height:1.5;overflow-wrap:anywhere}
-      .t-tag{display:inline-block;font-size:.62rem;font-weight:800;border-radius:6px;padding:.08rem .35rem;vertical-align:middle;margin-inline-end:.25rem}
+      .t-tag{display:inline-block;font-size:.75rem;font-weight:800;border-radius:6px;padding:.08rem .35rem;vertical-align:middle;margin-inline-end:.25rem}
       .t-tag-new{background:rgb(var(--brand-600));color:#fff}
       .t-tag-mark{background:rgb(var(--amber-100));color:#92400e}.dark .t-tag-mark{background:rgb(120 53 15/.35);color:#fcd34d}
       .t-agency{display:flex;align-items:center;gap:.3rem;font-size:.76rem;color:var(--tmut);min-width:0}
       .t-agency svg{flex:none;color:rgb(var(--ink-400))}
       .t-meta{display:flex;flex-wrap:wrap;gap:.35rem}
-      .t-chip{display:inline-flex;align-items:flex-start;line-height:1.45;white-space:normal;gap:.25rem;font-size:.7rem;font-weight:600;color:rgb(var(--ink-600));background:rgb(var(--ink-100));border-radius:7px;padding:.18rem .45rem}
+      .t-chip{display:inline-flex;align-items:flex-start;line-height:1.45;white-space:normal;gap:.25rem;font-size:.75rem;font-weight:600;color:rgb(var(--ink-600));background:rgb(var(--ink-100));border-radius:7px;padding:.18rem .45rem}
       .dark .t-chip{background:rgb(var(--ink-100));color:rgb(var(--ink-600))}
       .t-card-acts{display:flex;align-items:center;gap:.3rem;margin-top:.15rem;padding-top:.6rem;border-top:1px solid var(--tline)}
       .t-act{display:grid;place-items:center;width:2rem;height:2rem;border-radius:9px;color:rgb(var(--ink-500));transition:.12s}
       .t-act:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}.dark .t-act:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-800))}
       .t-act.on{background:rgb(var(--amber-100));color:#b45309}.t-act[data-a=applied].on{background:#ecfccb;color:#4d7c0f}
       .dark .t-act.on{background:rgb(120 53 15/.35);color:#fcd34d}.dark .t-act[data-a=applied].on{background:rgb(63 98 18/.35);color:#bef264}
-      .t-open{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;font-weight:700;color:rgb(var(--brand-600));padding:.35rem .5rem;border-radius:8px}
+      .t-open{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;font-weight:700;color:rgb(var(--brand-600));padding:.35rem .5rem;border-radius:8px}
       .t-open:hover{background:rgb(var(--brand-50))}.dark .t-open{color:rgb(var(--brand-200))}.dark .t-open:hover{background:rgb(37 235 136/.15)}
 
       .tnd-empty{display:flex;flex-direction:column;align-items:center;gap:.6rem;padding:3rem 1rem;text-align:center;font-size:.86rem;color:var(--tmut)}
@@ -398,6 +418,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             <div class="kwp-co"><?php foreach ($cos + array_fill_keys($cfg['co'], 0) as $c1 => $n1): ?><label><input type="checkbox" name="co[]" value="<?= e($c1) ?>"<?= in_array($c1, $cfg['co'], true) ? ' checked' : '' ?>><span><?= e(tnd_country_name($c1, false)) ?><i><?= number_format($n1) ?></i></span></label><?php endforeach; ?></div></fieldset>
           <label class="col"><b><?= e(t('كلمات الاستبعاد')) ?></b><small><?= e(t('لا تظهر ضمن «تناسبك» أي منافسة فيها إحدى هذه العبارات. عبارة في كل سطر.')) ?></small>
             <textarea name="not" rows="4" dir="auto"><?= e(implode("\n", (array)$cfg['not'])) ?></textarea></label>
+          <label><span><b><?= e(t('تنبيه المنافسات الجديدة المناسبة')) ?></b><small><?= e(t('يصل إلى المديرين في جرس التنبيهات.')) ?></small></span><select name="freq" class="input !w-auto"><?php foreach (['now' => t('فور ظهورها'), 'day' => t('مرة يوميًّا'), 'off' => t('متوقف')] as $fk => $fl): ?><option value="<?= $fk ?>"<?= $cfg['freq'] === $fk ? ' selected' : '' ?>><?= e($fl) ?></option><?php endforeach; ?></select></label>
           <label><span><b><?= e(t('أقل مدة للتنبيه (بالأيام)')) ?></b><small><?= e(t('لا ننبهك إلى منافسة بقي على إغلاقها أقل من هذه المدة، وتبقى ظاهرة في القائمة.')) ?></small></span><input type="number" name="min_days" value="<?= (int)$cfg['min_days'] ?>" min="0" max="30"></label>
           <button class="kwp-sv"><?= e(t('حفظ الفلاتر')) ?></button></form></div>
       <a href="<?= e(url('knowledge')) ?>" class="kwp-kb"><?= e(t('الكلمات المقترحة مأخوذة من معرفة الشركة')) ?> <?= lang() === 'en' ? '→' : '←' ?></a>
@@ -406,47 +427,47 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .kwp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(460px,94vw);max-height:85vh;overflow-y:auto;border-radius:16px;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 42 29/.4);font-size:.8rem}
       .kwp::backdrop{background:rgb(15 42 29/.45)}
       .kwp-h{display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}.kwp-h b{font-size:.92rem;color:rgb(var(--ink-900))}
-      .kwp-n{font-size:.68rem;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-600));border-radius:99px;padding:0 .45rem}
-      .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.72rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#F4FEF9;color:rgb(var(--brand-600))}
+      .kwp-n{font-size:.75rem;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-600));border-radius:99px;padding:0 .45rem}
+      .kwp-ai{margin-inline-start:auto;display:inline-flex;align-items:center;gap:.2rem;font-size:.75rem;font-weight:600;padding:.2rem .5rem;border-radius:99px;background:#F4FEF9;color:rgb(var(--brand-600))}
       .kwp-x{width:1.7rem;height:1.7rem;border-radius:8px;display:grid;place-items:center;color:rgb(var(--ink-500))}.kwp-x:hover{background:rgb(var(--ink-100))}
-      .kwp-note{display:flex;gap:.3rem;align-items:flex-start;font-size:.7rem;color:rgb(var(--ink-500));line-height:1.5;margin-bottom:.5rem}
+      .kwp-note{display:flex;gap:.3rem;align-items:flex-start;font-size:.75rem;color:rgb(var(--ink-500));line-height:1.5;margin-bottom:.5rem}
       .kwp-add{display:flex;gap:.3rem;margin:0 0 .5rem}.kwp-add input{flex:1;min-width:0;height:2rem;border:1px solid rgb(var(--ink-200));border-radius:10px;padding:0 .6rem;font-size:.8rem;outline:none}.kwp-add input:focus{border-color:rgb(var(--brand-200))}
       .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:rgb(var(--brand-600));color:#fff}
       .kwp-tabs{display:flex;gap:.2rem;padding:.2rem;background:rgb(var(--ink-100));border-radius:10px;margin-bottom:.5rem}
-      .kwp-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;font-size:.74rem;font-weight:600;color:rgb(var(--ink-500));padding:.3rem;border-radius:8px}
-      .kwp-tabs button.on{background:rgb(var(--surface));color:rgb(var(--brand-600));box-shadow:0 1px 3px rgb(15 42 29/.08)}.kwp-tabs i{font-style:normal;font-size:.65rem;opacity:.7}
-      .kwp-list{display:flex;flex-wrap:wrap;gap:.3rem}.kwp-empty{font-size:.72rem;color:rgb(var(--ink-400))}
-      .kwp-zero,.kwp-more{margin-top:.5rem}.kwp-zero summary,.kwp-more summary{cursor:pointer;font-size:.72rem;color:rgb(var(--ink-500));display:flex;align-items:center;gap:.25rem}
+      .kwp-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;font-size:.75rem;font-weight:600;color:rgb(var(--ink-500));padding:.3rem;border-radius:8px}
+      .kwp-tabs button.on{background:rgb(var(--surface));color:rgb(var(--brand-600));box-shadow:0 1px 3px rgb(15 42 29/.08)}.kwp-tabs i{font-style:normal;font-size:.75rem;opacity:.7}
+      .kwp-list{display:flex;flex-wrap:wrap;gap:.3rem}.kwp-empty{font-size:.75rem;color:rgb(var(--ink-400))}
+      .kwp-zero,.kwp-more{margin-top:.5rem}.kwp-zero summary,.kwp-more summary{cursor:pointer;font-size:.75rem;color:rgb(var(--ink-500));display:flex;align-items:center;gap:.25rem}
       .kwp-zero .kwp-list{margin-top:.4rem}
       .kwp-cfg{display:flex;flex-direction:column;gap:.4rem;margin-top:.4rem}.kwp-cfg textarea{border:1px solid rgb(var(--ink-200));border-radius:10px;padding:.4rem .6rem;font-size:.78rem}
-      .kwp-cfg label{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.72rem;color:rgb(var(--ink-600))}.kwp-cfg input{width:4rem;height:1.8rem;border:1px solid rgb(var(--ink-200));border-radius:8px;text-align:center}
+      .kwp-cfg label{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.75rem;color:rgb(var(--ink-600))}.kwp-cfg input{width:4rem;height:1.8rem;border:1px solid rgb(var(--ink-200));border-radius:8px;text-align:center}
       .kwp .kwc-save.hidden{display:none}.kwp-tabs button{white-space:nowrap}.kwp-zero summary::after{content:"";width:.4rem;height:.4rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);margin-inline-start:.2rem}.kwp-zero[open] summary::after{transform:rotate(225deg)}
-      .kwp .kw:not(.off):not(.mine){border-color:rgb(var(--brand-200));background:rgb(var(--brand-50));color:rgb(var(--ink-800))}.kwp .kw{font-size:.76rem;padding:.2rem .6rem}.kwp .kw-n{font-size:.68rem}
+      .kwp .kw:not(.off):not(.mine){border-color:rgb(var(--brand-200));background:rgb(var(--brand-50));color:rgb(var(--ink-800))}.kwp .kw{font-size:.76rem;padding:.2rem .6rem}.kwp .kw-n{font-size:.75rem}
       .dark .kwp .kw-n{background:rgb(255 255 255/.12);color:inherit}.dark .kwp .kwp-tabs button.on{color:rgb(var(--brand-700));background:rgb(var(--ink-200))}
       .kwp-prog{border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.6rem .7rem;margin-bottom:.55rem;display:grid;gap:.5rem}.kwp-prog[hidden]{display:none}
       .kwp-prog>div{display:flex;gap:.5rem;align-items:flex-start;color:rgb(var(--ink-400));font-size:.78rem;line-height:1.5}.kwp-prog i{width:1rem;height:1rem;flex:none;margin-top:.12rem;border-radius:50%;border:2px solid rgb(var(--ink-200))}
-      .kwp-prog small{display:block;font-size:.72rem;color:rgb(var(--ink-500))}.kwp-prog .now{color:rgb(var(--ink-900));font-weight:600}.kwp-prog .now i{border-color:rgb(var(--brand-600));border-top-color:transparent;animation:kwsp .8s linear infinite}
+      .kwp-prog small{display:block;font-size:.75rem;color:rgb(var(--ink-500))}.kwp-prog .now{color:rgb(var(--ink-900));font-weight:600}.kwp-prog .now i{border-color:rgb(var(--brand-600));border-top-color:transparent;animation:kwsp .8s linear infinite}
       .kwp-prog .ok{color:rgb(var(--ink-700))}.kwp-prog .ok i{border-color:rgb(var(--brand-600));background:rgb(var(--brand-600));box-shadow:inset 0 0 0 2px rgb(var(--surface))}@keyframes kwsp{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.kwp-prog .now i{animation-duration:3s}}
-      .kwp-sum{display:flex;gap:.4rem;align-items:flex-start;font-size:.74rem;line-height:1.6;color:rgb(var(--ink-600));background:rgb(var(--brand-50));border-radius:10px;padding:.45rem .6rem;margin-bottom:.55rem}.kwp-sum svg{flex:none;margin-top:.2rem;color:rgb(var(--brand-600))}
-      .kwp-sc{font-size:.74rem;font-weight:700;color:rgb(var(--ink-700));margin:.7rem 0 .35rem}.kwp-pane>.kwp-sc:first-child{margin-top:.1rem}
-      .kwp-cfg fieldset{border:0;padding:0;margin:0;min-width:0}.kwp-cfg legend,.kwp-cfg b{font-size:.8rem;font-weight:700;color:rgb(var(--ink-900));padding:0}.kwp-cfg small{display:block;font-size:.72rem;line-height:1.6;color:rgb(var(--ink-500));font-weight:400;margin:.1rem 0 .35rem}
+      .kwp-sum{display:flex;gap:.4rem;align-items:flex-start;font-size:.75rem;line-height:1.6;color:rgb(var(--ink-600));background:rgb(var(--brand-50));border-radius:10px;padding:.45rem .6rem;margin-bottom:.55rem}.kwp-sum svg{flex:none;margin-top:.2rem;color:rgb(var(--brand-600))}
+      .kwp-sc{font-size:.75rem;font-weight:700;color:rgb(var(--ink-700));margin:.7rem 0 .35rem}.kwp-pane>.kwp-sc:first-child{margin-top:.1rem}
+      .kwp-cfg fieldset{border:0;padding:0;margin:0;min-width:0}.kwp-cfg legend,.kwp-cfg b{font-size:.8rem;font-weight:700;color:rgb(var(--ink-900));padding:0}.kwp-cfg small{display:block;font-size:.75rem;line-height:1.6;color:rgb(var(--ink-500));font-weight:400;margin:.1rem 0 .35rem}
       .kwp-cfg label.col{display:block}.kwp-cfg label.col textarea{width:100%}.kwp-co{display:flex;flex-wrap:wrap;gap:.35rem;max-height:9.5rem;overflow-y:auto}.kwp-cfg .kwp-co label{display:inline-flex;gap:0}
       .kwp-cfg .kwp-co input{position:absolute;opacity:0;width:1px;height:1px}.kwp-co span{display:inline-flex;gap:.3rem;align-items:center;padding:.25rem .6rem;border-radius:99px;border:1px solid rgb(var(--ink-200));font-size:.76rem;color:rgb(var(--ink-700));cursor:pointer}
-      .kwp-co i{font-style:normal;font-size:.68rem;color:rgb(var(--ink-400))}.kwp-co input:checked+span{border-color:rgb(var(--brand-600));background:rgb(var(--brand-50));color:rgb(var(--brand-700));font-weight:600}.kwp-co input:focus-visible+span{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
+      .kwp-co i{font-style:normal;font-size:.75rem;color:rgb(var(--ink-400))}.kwp-co input:checked+span{border-color:rgb(var(--brand-600));background:rgb(var(--brand-50));color:rgb(var(--brand-700));font-weight:600}.kwp-co input:focus-visible+span{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
       .kwp-sv{align-self:flex-start;background:rgb(var(--brand-600));color:#fff;font-weight:700;font-size:.78rem;border-radius:9px;padding:.42rem 1rem}
-      .kwp-kb{display:block;margin-top:.6rem;font-size:.7rem;color:rgb(var(--brand-600))}
+      .kwp-kb{display:block;margin-top:.6rem;font-size:.75rem;color:rgb(var(--brand-600))}
       .dark .kwp{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:rgb(var(--ink-800))}.dark .kwp-tabs{background:rgb(var(--ink-100))}.dark .kwp-tabs button.on{background:rgb(var(--ink-50));color:#6ee7b7}
       .dark .kwp-add input,.dark .kwp-cfg textarea,.dark .kwp-cfg input{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-700))}
     .kwc-bar{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.4rem}.kwc-bar input[type=search]{flex:1;min-width:10rem;height:1.9rem;border:1px solid rgb(var(--ink-200));border-radius:9px;padding:0 .55rem;font-size:.78rem;outline:none}
-      .kwc-tg{display:flex;align-items:center;gap:.25rem;font-size:.7rem;color:rgb(var(--ink-600))}
-      .kwc-acts{display:flex;align-items:center;gap:.35rem;font-size:.72rem;color:rgb(var(--ink-600));margin-bottom:.35rem}.kwc-acts button{font-size:.7rem;font-weight:600;padding:.2rem .55rem;border-radius:8px;background:rgb(var(--ink-100));color:rgb(var(--brand-600))}.kwc-acts button:hover{background:#E2FDF0}
+      .kwc-tg{display:flex;align-items:center;gap:.25rem;font-size:.75rem;color:rgb(var(--ink-600))}
+      .kwc-acts{display:flex;align-items:center;gap:.35rem;font-size:.75rem;color:rgb(var(--ink-600));margin-bottom:.35rem}.kwc-acts button{font-size:.75rem;font-weight:600;padding:.2rem .55rem;border-radius:8px;background:rgb(var(--ink-100));color:rgb(var(--brand-600))}.kwc-acts button:hover{background:#E2FDF0}
       .kwc-list{max-height:46vh;overflow-y:auto;border:1px solid rgb(var(--ink-100));border-radius:10px}
       .kwc-it{display:flex;align-items:center;gap:.45rem;padding:.38rem .55rem;border-bottom:1px solid rgb(var(--ink-100));cursor:pointer;font-size:.78rem}.kwc-it:hover{background:rgb(var(--ink-50))}.kwc-it span{flex:1}
-      .kwc-it i{font-style:normal;font-size:.68rem;font-weight:700;color:rgb(var(--ink-900));font-variant-numeric:tabular-nums}.kwc-it i small{font-weight:500;color:rgb(var(--ink-400))}.kwc-it[data-live="0"] span{color:rgb(var(--ink-400))}
+      .kwc-it i{font-style:normal;font-size:.75rem;font-weight:700;color:rgb(var(--ink-900));font-variant-numeric:tabular-nums}.kwc-it i small{font-weight:500;color:rgb(var(--ink-400))}.kwc-it[data-live="0"] span{color:rgb(var(--ink-400))}
       .kwc-it input{accent-color:rgb(var(--brand-600));width:.95rem;height:.95rem}
-      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:rgb(var(--brand-50));font-size:.74rem;color:rgb(var(--brand-600))}.kwc-save button{background:rgb(var(--brand-600));color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
+      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:rgb(var(--brand-50));font-size:.75rem;color:rgb(var(--brand-600))}.kwc-save button{background:rgb(var(--brand-600));color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
       .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:rgb(var(--ink-100))}.dark .kwc-it i{color:rgb(var(--ink-700))}.dark .kwc-bar input{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-700))}.dark .kwc-save{background:rgb(37 235 136/.15);color:#6ee7b7}
-    .kw{display:inline-flex;align-items:center;gap:.2rem;font-size:.7rem;border-radius:9999px;padding:.15rem .5rem;border:1px solid rgb(252 211 77);background:rgb(255 251 235);color:rgb(146 64 14)}.kw.off{border-color:rgb(226 240 233);border-style:dashed;background:rgb(var(--ink-50));color:rgb(148 184 166)}.kw.off::before{content:'+';font-weight:700;margin-inline-end:.15rem}.kw:not(.off):not(.mine)::before{content:'✓';font-weight:700;margin-inline-end:.1rem;font-size:.65rem}.kw.mine{border-color:rgb(153 247 200);background:rgb(240 254 247);color:rgb(30 175 103)}.kw .kw-n{margin-inline-start:.35rem;border-radius:9999px;background:rgba(255,255,255,.8);padding:0 .35rem;font-size:10px;font-weight:700}.kw.zero{opacity:.55;border-style:dashed}</style>
+    .kw{display:inline-flex;align-items:center;gap:.2rem;font-size:.75rem;border-radius:9999px;padding:.15rem .5rem;border:1px solid rgb(252 211 77);background:rgb(255 251 235);color:rgb(146 64 14)}.kw.off{border-color:rgb(226 240 233);border-style:dashed;background:rgb(var(--ink-50));color:rgb(148 184 166)}.kw.off::before{content:'+';font-weight:700;margin-inline-end:.15rem}.kw:not(.off):not(.mine)::before{content:'✓';font-weight:700;margin-inline-end:.1rem;font-size:.75rem}.kw.mine{border-color:rgb(153 247 200);background:rgb(240 254 247);color:rgb(30 175 103)}.kw .kw-n{margin-inline-start:.35rem;border-radius:9999px;background:rgba(255,255,255,.8);padding:0 .35rem;font-size:.75rem;font-weight:700}.kw.zero{opacity:.55;border-style:dashed}</style>
     <script>
     (function () { var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'err' => t('حصلت مشكلة.'), 'aiBusy' => t('جارٍ الاقتراح…'), 'aiBtn' => t('اقتراح'), 'aiDone' => t('حُدّثت كلمات البحث المقترحة. أعد تحميل الصفحة لتراها.'), 'st1' => t('كلمات: %1$s · نطاقات: %2$s'), 'st2' => t('عناوين قرأناها: %1$s · كلمات أضفناها: %2$s'), 'st3' => t('منافسات راجعناها: %1$s · كلمات حذفناها: %2$s'),
         'needAi' => $mgr && tnd_ai_on() && function_exists('ai_connection') && ai_connection() && tnd_activities(1) && ((!$ai['keywords'] && !$ai['activities']) || !tnd_ai_fresh($ai))], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
@@ -541,7 +562,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-srcp-b{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}@media(max-width:640px){.tnd-srcp-b{grid-template-columns:repeat(3,1fr)}}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
       .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));text-align:center;transition:.15s}
       .tnd-src:hover{border-color:rgb(var(--brand-200));background:rgb(var(--ink-50));transform:translateY(-2px);box-shadow:0 10px 24px -14px rgb(37 235 136/.45)}.tnd-src[disabled]{opacity:.55;pointer-events:none}
-      .tnd-src b{font-size:.9rem;color:rgb(var(--ink-900));line-height:1.2}.tnd-src small{font-size:.68rem;color:rgb(var(--ink-500));line-height:1.3}
+      .tnd-src b{font-size:.9rem;color:rgb(var(--ink-900));line-height:1.2}.tnd-src small{font-size:.75rem;color:rgb(var(--ink-500));line-height:1.3}
       .tnd-flag{width:3rem;height:2rem;border-radius:6px;box-shadow:0 0 0 1px rgb(15 42 29/.12);flex:none;overflow:hidden}
       .tnd-flag-gl{display:grid;place-items:center;background:rgb(var(--brand-50));color:rgb(var(--brand-600));box-shadow:none}
       .dark .tnd-srcp{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}.dark .tnd-srcp-h b,.dark .tnd-src b{color:rgb(var(--ink-800))}
@@ -549,7 +570,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
     </style>
     <?php endif; ?>
 
-    <?php $L = ['fav' => t('محفوظة'), 'applied' => t('قدّمت'), 'hidden' => t('مخفية')]; ?>
+    <?php $L = tw_stages() + ['hidden' => t('مخفية')]; $fits = tnd_fits($rows); $wk = tw_map(); ?>
     <div id="tnd" data-mk>
 
       <!-- التنبيهات -->
@@ -558,7 +579,6 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
           <div class="tnd-note"><?= ui_icon('refresh', 'w-5 h-5') ?><span class="flex-1"><?= e(t('لم تصل منافسات بعد. تُحدَّث تلقائيًّا، ويمكنك الضغط على «تحديث» الآن.')) ?></span>
             <?php if (is_ws_owner()): ?><button type="button" class="btn-primary !py-1.5 !text-xs" popovertarget="tnd-src-dlg"><span><?= e(t('تحديث')) ?></span></button><?php else: ?><span class="text-xs text-ink-400"><?= e(t('اطلب من صاحب الشركة يحدّثها.')) ?></span><?php endif; ?></div>
         <?php endif; ?>
-        <?php if ($capped): ?><div class="tnd-note"><?= ui_icon('file', 'w-5 h-5') ?><span class="flex-1"><?= e(t('نعرض أقرب %s منافسة موعدًا. الأبعد منها يظهر كلما اقترب موعده.', number_format(TND_MAX))) ?></span></div><?php endif; ?>
         <?php if (!$cfg['words']): ?>
           <div class="tnd-note"><?= ui_icon('id', 'w-5 h-5') ?><span class="flex-1"><?= e(t('معرفة الشركة مفيهاش مجال ولا خدمات لسه، فمش عارفين ندوّر على إيه. كمّل "عن الشركة" و"الخدمات".')) ?></span>
             <a href="<?= e(url('knowledge')) ?>" class="btn-primary !py-1.5 !text-xs"><?= e(t('معرفة الشركة')) ?></a></div>
@@ -569,6 +589,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       <!-- التخطيط: شريط جانبي + المحتوى -->
       <?php $stats = [['match', 'match=1', t('تناسبك'), $counts['match'], 'spark'], ['soon', 'soon=1', t('تنتهي خلال 3 أيام'), $counts['soon'], 'timer'],
           ['fav', 'mark=fav', t('المحفوظة'), $counts['fav'], 'star'], ['applied', 'mark=applied', t('قدّمت عليها'), $counts['applied'], 'check'],
+          ['work', 'mark=study|mark=prep', t('نعمل عليها'), $counts['work'], 'pencil'], ['fin', 'mark=won|mark=lost', t('ظهرت نتيجتها'), $counts['fin'], 'trophy'],
           ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['nodl', 'nodl=1', t('بلا موعد معلن'), $counts['nodl'], 'calendar'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer'], ['res', 'res=1', t('عُرف المتقدمون'), $counts['res'], 'users'], ['hidden', 'mark=hidden', t('المخفية'), $counts['hidden'], 'x']]; $on0 = $counts['match'] ? 'match' : 'all'; ?>
       <div class="ui-kpis" id="tnd-kpis"><?php foreach (array_slice($stats, 0, 4) as $i => [$k, , $l, $n, $ic]): ?><button type="button" class="ui-kpi<?= $k === $on0 ? ' on' : '' ?>" aria-pressed="<?= $k === $on0 ? 'true' : 'false' ?>" data-k="<?= $i ?>"><span><?= e($l) ?></span><b><?= number_format($n) ?></b></button><?php endforeach; ?></div>
       <div class="tnd-shell">
@@ -584,6 +605,8 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               <?php endforeach; ?>
             </div>
           </div>
+          <div class="tnd-side-grp" id="tnd-ss"><div class="tnd-side-t"><?= e(t('بحث محفوظ')) ?></div><ul id="ss-l"></ul><button type="button" class="link text-sm" id="ss-add"><?= e(t('احفظ البحث الحالي')) ?></button>
+            <form id="ss-f" class="tw-f" data-no-ajax hidden><input class="input" maxlength="60" dir="auto" aria-label="<?= e(t('اسم البحث')) ?>" placeholder="<?= e(t('اسم البحث')) ?>"><button class="btn-ghost"><?= e(t('حفظ')) ?></button></form></div>
           <?php if ($ix): ?><div class="tnd-ix" id="tnd-ix" data-ids="<?= e(implode(',', $ix[0])) ?>"><span><small><?= e(t('من مركز المؤشرات')) ?></small><b><?= e($ix[1]) ?></b></span><button type="button" data-ix-x aria-label="<?= e(t('إلغاء هذا المرشح')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div><?php endif; ?>
           <?php if (count($facets['src']) > 1 || count($facets['co']) > 1 || $facets['rg'] || $facets['act'] || $facets['agc'] || $facets['typ']): ?>
           <div class="tnd-side-grp">
@@ -599,7 +622,9 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               $srcName = ['etimad' => t('اعتماد'), 'tanafos' => t('تنافُس'), 'forsah' => t('فُرصة'), 'bahrain' => t('مجلس المناقصات (البحرين)'), 'uae' => t('الإمارات (Tenders Arabia)'), 'qatar' => t('قطر (Tenders Arabia)'), 'kuwait' => t('الكويت (Tenders Arabia)'), 'oman' => t('عُمان (Tenders Arabia)')];
               if (count($facets['src']) > 1) {
                   echo '<label class="tnd-fac"><span class="tnd-fac-ic">' . ui_icon('refresh', 'w-4 h-4') . '</span><select data-f="src" aria-label="' . e(t('المصدر')) . '"><option value="">' . e(t('كل المصادر')) . '</option>';
-                  foreach ($facets['src'] as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e(tnd_src_label((string)$sk)) . ' (' . number_format($n) . ')</option>';
+                  // المصادر مجمّعة تحت دولها، والاسم بلا تكرار الدولة
+                  $sg = []; foreach ($facets['src'] as $sk => $n) { $cc = array_keys($srcCo[$sk] ?? []); $sg[count($cc) === 1 ? $cc[0] : ''][$sk] = $n; } uasort($sg, function ($a, $b) { return array_sum($b) <=> array_sum($a); });
+                  foreach ($sg as $cc => $ls) { $cn = $cc === '' ? t('أكثر من دولة') : tnd_country_name((string)$cc, false); echo '<optgroup label="' . e($cn) . '">'; foreach ($ls as $sk => $n) echo '<option value="' . e((string)$sk) . '">' . e(str_replace(' (' . $cn . ')', '', tnd_src_label((string)$sk))) . ' (' . number_format($n) . ')</option>'; echo '</optgroup>'; }
                   echo '</select></label>';
               }
               if (count($facets['co']) > 1) {
@@ -628,6 +653,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             <span class="tnd-sort">
               <span class="tnd-sort-l"><?= e(t('ترتيب')) ?></span>
               <button type="button" class="tnd-sort-b" data-mk-sort="dl" data-dir="asc"><?= e(t('الموعد')) ?></button>
+              <?php if ($fits): ?><button type="button" class="tnd-sort-b" data-mk-sort="fit"><?= e(t('الملاءمة')) ?></button><?php endif; ?>
               <button type="button" class="tnd-sort-b" data-mk-sort="name"><?= e(t('الاسم')) ?></button>
               <button type="button" class="tnd-sort-b" data-mk-sort="bk"><?= e(t('الكراسة')) ?></button>
             </span>
@@ -649,7 +675,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
                 $D[] = [(int)$t['id'], (string)$t['name'], (string)$t['agency'], (string)$t['branch'], trim((string)($t['region'] ?? '')), trim((string)$t['activity']), (string)$t['type'], (string)$t['ref'],
                   $bk, $dlTxt, $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '', tnd_src_url($t), array_values($t['hits']),
                   !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', $d, (string)$t['mark'], $act ? 1 : 0, $ev ? 1 : 0, strtotime($t['first_seen']) > time() - 86400 ? 1 : 0,
-                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0, 0, $t['also'] ?? []];
+                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0, 0, $t['also'] ?? [], $fits[(int)$t['id']] ?? 0, $wk[(int)$t['id']] ?? 0];
                 if ($EN) foreach (array_merge([$t['agency'], $t['branch'], $t['region'] ?? '', $t['activity'], $t['type']], array_values($t['hits'])) as $v) { $v = (string)$v; $k = $EN[$v] ?? $EN[trim($v)] ?? ''; if ($k !== '') { $ED[$v] = $k; $ED[trim($v)] = $k; } } }
               $dict = [2 => [], 3 => [], 5 => [], 6 => [], 24 => []]; $dix = $dict; $upre = []; $upx = [];
               foreach ($D as &$r0) {
@@ -662,7 +688,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               $restTk = ''; $restN = 0; $ord = array_keys($D);
               if (count($D) > 400) {
                   $in = []; $out = [];
-                  foreach ($D as $i0 => $r0) { if (($r0[13] && $r0[17] && $r0[16] !== 'hidden') || $r0[16] === 'fav' || $r0[16] === 'applied' || $r0[0] === $openId || isset($ixIn[$r0[0]])) $in[] = $i0; else $out[] = $i0; }
+                  foreach ($D as $i0 => $r0) { if (($r0[13] && $r0[17] && $r0[16] !== 'hidden') || ($r0[16] !== '' && $r0[16] !== 'hidden') || $r0[0] === $openId || isset($ixIn[$r0[0]])) $in[] = $i0; else $out[] = $i0; }
                   if (count($in) < 60) { $take = []; foreach ($out as $x => $i0) { if ($D[$i0][17] && $D[$i0][16] !== 'hidden') { $take[] = $i0; unset($out[$x]); if (count($in) + count($take) >= 120) break; } } $in = array_merge($in, $take); sort($in); $out = array_values($out); }
                   $dir = sys_get_temp_dir() . '/aipush_tnd'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
                   if (is_dir($dir) && is_writable($dir)) {
@@ -676,7 +702,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               $srcL = []; foreach (array_keys($facets['src']) as $sk0) $srcL[$sk0] = tnd_src_label((string)$sk0);
               $crmOk = module_enabled('crm') && can('crm.view');
               $TC = ['flags' => $flags, 'crm' => $crmOk, 'tr' => lang() === 'en' && tnd_ai_on(), 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
-                'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'nodl' => t('بلا موعد معلن'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '', 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
+                'L' => ['also' => t('منشورة أيضًا في:'), 'bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'nodl' => t('بلا موعد معلن'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'stg' => tw_stages(), 'fit' => t('ملاءمتها لشركتك'), 'own' => t('المسؤول'), 'due' => t('الموعد الداخلي'), 'tsk' => t('المهام'), 'late' => t('متأخر'), 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
             <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre, 'o' => $ord, 'rest' => $restTk === '' ? null : ['tk' => $restTk, 'n' => $restN, 'total' => count($rows)]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
             (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c;
@@ -688,16 +714,18 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               // بالإنجليزية: [العنوان، الجهة، الفرع، المنطقة، النشاط، النوع، الكلمات] من القاموس المرسل مع الصفحة
               var E = J.e || {}, ar = /[\u0600-\u06FF]/; function D(s) { return E[s] || s; }
               function en(t) { return t[28] ? t[28].slice(0, 6).concat([t[13].map(D)]) : [t[27] || t[1], D(t[2]), D(t[3]), D(t[4]), D(t[5]), D(t[6]), t[13].map(D)]; }
+              window.tndWk = function (w, m) { var L = C.L, late = w && w[4] && !/^(applied|won|lost)$/.test(m || ''); if (!w || !w.length) return ''; return (w[0] ? '<span title="' + esc(L.own) + '">' + C.ic.users + '<bdi>' + esc(w[0]) + '</bdi></span>' : '') + (w[1] ? '<span class="' + (late ? 'late' : '') + '" title="' + esc(L.due) + '">' + esc(L.due) + ' <bdi dir="ltr">' + esc(w[1]) + '</bdi>' + (late ? ' · ' + esc(L.late) : '') + '</span>' : '') + (w[3] ? '<span>' + esc(L.tsk) + ' <bdi dir="ltr">' + w[2] + '/' + w[3] + '</bdi></span>' : ''); };
               window.tndFill = function (r) { if (!r._t) return; var t = r._t, x = en(t); r._t = null; var I = C.ic, L = C.L, d = t[15], act = t[17], ev = t[18], m = t[16];
                 r.dataset.j = JSON.stringify({ id: t[0], name: x[0], oname: x[0] === t[1] ? '' : t[1], agency: x[1], branch: x[2], region: x[3], activity: x[4], type: x[5], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: x[6], lead: t[14], days: d, co: (C.flags[t[23]] || ['', ''])[1], src: [t[22]].concat(t[29] || []).map(function (k) { return (C.src || {})[k] || ''; }).filter(Boolean).join(' · '), left: '' });
                 var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), nb = t[25] || 0, lbl = d === null ? L.nodl : (!act ? (nb ? (t[26] === 2 ? L.won : L.opened) : ev ? L.eval : L.ended) : (d === 0 ? L.today : d === 1 ? L.d1 : d === 2 ? L.d2 : (d % 100 >= 3 && d % 100 <= 10 ? L.dN : L.dM).replace('%s', d))), f = C.flags[t[23]] || ['', '']; try { var jj = JSON.parse(r.dataset.j); jj.left = act && d !== null ? lbl : ''; r.dataset.j = JSON.stringify(jj); } catch (e0) {}
                 r.innerHTML = '<label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="' + esc(L.sel) + '"></label>'
-                  + '<div class="t-card-top"><span class="t-dl ' + cls + '"><b>' + esc(lbl) + '</b>' + (t[9] ? '<small dir="ltr">' + esc(t[9]) + '</small>' : '') + '</span><span class="t-co" title="' + esc(f[1]) + '">' + f[0] + ' ' + esc(t[23]) + '</span></div>'
-                  + '<h3 class="t-name" dir="auto" tabindex="0" role="button" aria-haspopup="dialog">' + (t[19] ? '<span class="t-tag t-tag-new">' + esc(L.new) + '</span>' : '') + '<span class="t-tag t-tag-mark ' + (m === 'fav' || m === 'applied' ? '' : 'hidden') + '" data-mark-pill>' + esc(L['m' + m] || '') + '</span>' + hl(x[0], x[0] === t[1] ? (C.tr && /[\u0600-\u06FF]/.test(t[1]) ? [] : t[13]) : x[6]) + '</h3>'
+                  + '<div class="t-card-top"><span class="t-dl ' + cls + '"><b>' + esc(lbl) + '</b>' + (t[9] ? '<small dir="ltr">' + esc(t[9]) + '</small>' : '') + '</span>' + (t[30] ? '<span class="t-fit l-' + (t[30] >= 75 ? 'high' : t[30] >= 50 ? 'mid' : 'low') + '" title="' + esc(L.fit) + '"><span class="sr-only">' + esc(L.fit) + ' </span>' + t[30] + '%</span>' : '') + '<span class="t-co" title="' + esc(f[1]) + '">' + f[0] + ' ' + esc(t[23]) + '</span></div>'
+                  + '<h3 class="t-name" dir="auto" tabindex="0" role="button" aria-haspopup="dialog">' + (t[19] ? '<span class="t-tag t-tag-new">' + esc(L.new) + '</span>' : '') + '<span class="t-tag t-tag-mark ' + (L.stg[m] ? '' : 'hidden') + '" data-mark-pill>' + esc(L.stg[m] || '') + '</span>' + hl(x[0], x[0] === t[1] ? (C.tr && /[\u0600-\u06FF]/.test(t[1]) ? [] : t[13]) : x[6]) + '</h3>'
                   + '<div class="t-agency">' + I.id + '<span class="min-w-0" style="overflow-wrap:anywhere">' + esc(x[1] || [f[1], (C.src || {})[t[22]] || ''].filter(Boolean).join(' · ') || '-') + (t[3] && t[3] !== t[2] && x[2] !== x[1] ? ' · ' + esc(x[2]) : '') + '</span></div>'
                   + '<div class="t-meta">' + (nb ? '<span class="t-chip t-chip-b">' + I.users + esc(nb === 1 ? L.bid1 : nb === 2 ? L.bid2 : (nb % 100 >= 3 && nb % 100 <= 10 ? L.bidN : L.bidM).replace('%s', nb)) + '</span>' : '') + (t[5] ? '<span class="t-chip">' + I.spark + esc(x[4]) + '</span>' : '') + (t[6] ? '<span class="t-chip">' + I.file + esc(x[5]) + '</span>' : '') + (t[8] ? '<span class="t-chip">' + I.file + esc(L.booklet) + ': ' + esc(t[8]) + '</span>' : '') + '</div>'
-                  + '<div class="t-card-acts"><button type="button" class="t-act' + (m === 'fav' ? ' on' : '') + '" aria-pressed="' + (m === 'fav') + '" data-a="fav" title="' + esc(L.fav) + '" data-mk-stop>' + I.star + '<span class="t-act-l">' + esc(L.fav) + '</span></button>'
-                  + (C.mgr ? '<button type="button" class="t-act' + (m === 'applied' ? ' on' : '') + '" aria-pressed="' + (m === 'applied') + '" data-a="applied" title="' + esc(L.applied) + '" data-mk-stop>' + I.check + '<span class="t-act-l">' + esc(L.applied) + '</span></button>' : '')
+                  + '<div class="t-wk" data-wk>' + tndWk(r._w = r._w || t[31], m) + '</div>'
+                  + '<div class="t-card-acts"><button type="button"' + (/^(study|prep|won|lost)$/.test(m) ? ' hidden' : '') + ' class="t-act' + (m === 'fav' ? ' on' : '') + '" aria-pressed="' + (m === 'fav') + '" data-a="fav" title="' + esc(L.fav) + '" data-mk-stop>' + I.star + '<span class="t-act-l">' + esc(L.fav) + '</span></button>'
+                  + (C.mgr ? '<button type="button"' + (/^(won|lost)$/.test(m) ? ' hidden' : '') + ' class="t-act' + (m === 'applied' ? ' on' : '') + '" aria-pressed="' + (m === 'applied') + '" data-a="applied" title="' + esc(L.applied) + '" data-mk-stop>' + I.check + '<span class="t-act-l">' + esc(L.applied) + '</span></button>' : '')
                   + (C.crm ? '<button type="button" class="t-act" data-a="deal" title="' + esc(L.deal) + '" aria-label="' + esc(L.deal) + '" data-mk-stop>' + I.up + '</button>' : '')
                   + (C.mgr ? '<button type="button" class="t-act' + (m === 'hidden' ? ' on' : '') + '" aria-pressed="' + (m === 'hidden') + '" data-a="hidden" title="' + esc(m === 'hidden' ? L.unhide : L.hidden) + '" aria-label="' + esc(m === 'hidden' ? L.unhide : L.hidden) + '" data-mk-stop>' + I.x + '</button>' : '') + '<span class="flex-1"></span>'
                   + (t[12] ? '<a class="t-open" href="' + esc(t[12]) + '" target="_blank" rel="noopener" title="' + esc(L.open) + '" data-mk-stop>' + esc(L.src) + ' ' + I.link + '</a>' : '') + '</div>';
@@ -706,7 +734,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
                 a.className = 't-card' + (ev && !t[25] ? ' t-ev' : ''); a.setAttribute('data-mk-row', ''); var ds = a.dataset;
                 ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.res = !act && !hid && t[25] && t[13].length ? 1 : 0; ds.act = act && d !== null && !hid ? 1 : 0; ds.nodl = d === null && !hid ? 1 : 0; ds.mark = t[16];
                 a._b = { match: t[13].length && act ? 1 : 0, soon: t[13].length && act && d !== null && t[20] < 3 * 86400 ? 1 : 0, ev: ev ? 1 : 0, res: !act && t[25] && t[13].length ? 1 : 0, act: act && d !== null ? 1 : 0, nodl: d === null ? 1 : 0 }; // حالتها قبل الإخفاء، لتعود كما كانت
-                ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7] + ' ' + en(t).slice(0, 6).filter(function (v) { return !ar.test(v); }).join(' ')); ds.sName = low(t[27] || t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sBk = t[21]; ds.sType = t[6];
+                ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7] + ' ' + en(t).slice(0, 6).filter(function (v) { return !ar.test(v); }).join(' ')); ds.sName = low(t[27] || t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sFit = t[30] ? 100 - t[30] : 999; ds.sBk = t[21]; ds.sType = t[6];
                 ds.fSrc = '|' + [t[22]].concat(t[29] || []).join('|') + '|'; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; a._o = o; return a; }
               J.r.forEach(function (t, i) { frag.appendChild(make(t, J.o ? J.o[i] : i)); });
               // أول 24 بطاقة تُرسم كاملة قبل ظهورها، فلا يتغيّر شكل الصفحة بعد التحميل
@@ -722,6 +750,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             })();
             </script>
           </div>
+          <?php if ($capped): ?><div class="tnd-note" data-capnote><?= ui_icon('file', 'w-5 h-5') ?><span class="flex-1"><?= e(t('نعرض أقرب %s منافسة موعدًا. الأبعد منها يظهر كلما اقترب موعده.', number_format(TND_MAX))) ?></span></div><?php endif; ?>
           <div data-mk-empty class="hidden"><?= ui_empty(t('لا توجد منافسات تطابق اختيارك'), $cfg['words'] ? t('امسح الفلاتر أو البحث، أو اختر حالة أخرى من القائمة.') : t('أضف كلمات البحث أو خدمات شركتك لنعرض ما يناسبك.'), 'search') ?></div>
 
           <div class="mk-bar" data-mk-bar role="region" aria-label="<?= e(t('إجراءات على المحدد')) ?>">
@@ -742,11 +771,19 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       <div class="p-5 space-y-4">
         <div id="td-hits" class="flex flex-wrap gap-1.5"></div>
         <dl id="td-meta" class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm"></dl>
+        <section id="td-work" class="tw" aria-labelledby="tw-t"><h4 id="tw-t"><?= e(t('متابعة العمل')) ?></h4>
+          <div class="tw-g"><label><span><?= e(t('المرحلة')) ?></span><select class="input" id="tw-stage"><option value=""><?= e(t('بلا مرحلة')) ?></option><?php foreach (tw_stages() as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label>
+            <label><span><?= e(t('المسؤول')) ?></span><select class="input" id="tw-own"<?= $mgr ? '' : ' disabled' ?>><option value="0"><?= e(t('بلا مسؤول')) ?></option><?php foreach (tw_people() as $mi => $mn): ?><option value="<?= (int)$mi ?>"><?= e($mn) ?></option><?php endforeach; ?></select></label>
+            <label><span><?= e(t('الموعد الداخلي')) ?></span><input type="date" class="input" id="tw-due"></label></div>
+          <div class="tw-h"><b><?= e(t('المهام')) ?></b> <bdi id="tw-n" dir="ltr"></bdi></div><ul id="tw-l"></ul>
+          <button type="button" class="link text-sm" id="tw-tpl"><?= e(t('أضف القائمة المقترحة')) ?></button>
+          <form id="tw-f" class="tw-f" data-no-ajax><input class="input" maxlength="160" dir="auto" placeholder="<?= e(t('أضف مهمة')) ?>" aria-label="<?= e(t('أضف مهمة')) ?>"><button class="btn-ghost"><?= e(t('إضافة')) ?></button></form>
+        </section>
         <div id="td-more" class="tv"></div>
         <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-ink-100" id="td-acts">
           <button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="fav"><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('احفظ')) ?></button>
           <?php if ($mgr): ?><button type="button" class="btn-ghost !py-1.5 !text-sm" data-a="applied"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('قدّمت عليها')) ?></button><?php endif; ?>
-          <a id="td-wa" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('أرسلها إلى زميلك')) ?></a><button type="button" id="td-cp" class="btn-ghost !py-1.5 !text-sm"><?= e(t('نسخ الرابط')) ?></button><span class="ms-auto"></span>
+          <a id="td-wa" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('أرسلها إلى زميلك')) ?></a><a id="td-ics" href="#" download data-no-ajax class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('أضف إلى التقويم')) ?></a><button type="button" id="td-cp" class="btn-ghost !py-1.5 !text-sm"><?= e(t('نسخ الرابط')) ?></button><span class="ms-auto"></span>
           <a id="td-url" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm"><?= e(t('عرض المنافسة الأصلية')) ?> ↗</a>
           <?php if (module_enabled('crm') && can('crm.view')): ?><button type="button" id="td-bid" class="btn-primary !py-1.5 !text-sm" data-a="deal" title="<?= e(t('تُنشأ لها صفقة في العملاء لمتابعة التقديم')) ?>"><?= ui_icon('send', 'w-4 h-4') ?><?= e(t('ابدأ التقديم')) ?></button><?php endif; ?>
           <a id="td-lead" href="#" class="btn-primary !py-1.5 !text-sm hidden"><?= e(t('افتح الصفقة في العملاء')) ?></a>
@@ -754,7 +791,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       </div>
     </dialog>
     <script>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'pub' => base_url() . '/' . url('tender', ['id' => '']), 'en' => lang() === 'en', 'ai' => tnd_ai_on(), 'aiOn' => t('تم تشغيل الذكاء الاصطناعي في المنافسات'), 'aiOff' => t('تم إيقاف الذكاء الاصطناعي في المنافسات'), 'orig' => t('العنوان الأصلي'), 'trB' => t('نترجم التفاصيل إلى الإنجليزية…'), 'marks' => $L,
-        'L' => ['copied' => t('نُسخ الرابط'), 'copyErr' => t('تعذّر النسخ. انسخ الرابط من شريط العنوان.'), 'detErr' => t('تعذّر تحميل التفاصيل. حاول مرة أخرى.'), 'retry' => t('إعادة المحاولة'), 'news' => t('وصلت منافسات جديدة: %s'), 'show' => t('عرض الجديد'), 'upBad' => t('لم تستجب بعض المصادر (%s). بقية المصادر محدّثة.'), 'upEnd' => t('انتهى التحديث.'), 'part' => t('حُفظ %1$s من %2$s. حاول مع الباقي مرة أخرى.'), 'unhid' => t('عادت المنافسة إلى القائمة'), 'noLead' => t('لا يوجد رابط'), 'err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
+        'party' => url('market_party', ['k' => 'agency', 'n' => '']), 'ss' => array_values(json_decode((string)setting(tnd_ss_key(), ''), true) ?: []), 'L' => ['ssD' => t('حذف البحث'), 'ssN' => t('اختر مرشحًا أو اكتب كلمة بحث أولًا.'), 'ssX' => t('بعض المرشحات لم تعد متاحة، فطبّقنا الباقي.'), 'agF' => t('ملف الجهة'), 'delT' => t('حذف المهمة'), 'copied' => t('نُسخ الرابط'), 'copyErr' => t('تعذّر النسخ. انسخ الرابط من شريط العنوان.'), 'awp' => t('صفحة الترسية'), 'detErr' => t('تعذّر تحميل التفاصيل. حاول مرة أخرى.'), 'retry' => t('إعادة المحاولة'), 'news' => t('وصلت منافسات جديدة: %s'), 'show' => t('عرض الجديد'), 'upBad' => t('لم تستجب بعض المصادر (%s). بقية المصادر محدّثة.'), 'upEnd' => t('انتهى التحديث.'), 'part' => t('حُفظ %1$s من %2$s. حاول مع الباقي مرة أخرى.'), 'unhid' => t('عادت المنافسة إلى القائمة'), 'noLead' => t('لا يوجد رابط'), 'err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
         'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'coL' => t('الدولة'), 'partial' => t('تعذّر تحميل بقية المنافسات. أعد تحميل الصفحة.'), 'srcL' => t('المصدر'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),
         'needT' => t('أضف خدمات شركتك أو كلمات المتابعة لنقدّر لك ملاءمة كل منافسة.'), 'qual' => t('اكتمال بيانات المنافسة'), 'qualN' => t('ما نشره المصدر من تفاصيل المنافسة'), 'miss' => t('غير منشور: %s'), 'why' => t('لماذا هذه الفرصة؟'), 'warn' => t('انتبه إلى'), 'free' => t('هذه التقديرات محسوبة بقواعد ثابتة من بيانات المنافسة وملف شركتك. لا تستخدم الذكاء الاصطناعي ولا تستهلك رصيده.'), 'desc' => t('وصف المنافسة'), 'docs' => t('الكراسة وجدول الكميات'), 'docsP' => t('ثمن الوثائق: %s'), 'openS' => t('افتح المصدر'), 'more' => t('عرض المزيد'), 'less' => t('عرض أقل'), 'noD' => t('لم ينشر المصدر تفاصيل إضافية لهذه المنافسة.'), 'bT' => t('المتقدمون إلى المنافسة'), 'bW' => t('رست عليه'), 'bO' => t('بقية المتقدمين'), 'bA' => t('الشركات المتقدمة'), 'bAw' => t('قيمة الترسية'), 'bOf' => t('العرض %s'), 'bNo' => t('لم يُنشر المبلغ'), 'bH' => t('شارك في %s منافسات أخرى'), 'bH1' => t('شارك في منافسة أخرى'), 'bH2' => t('شارك في منافستين أخريين'), 'bHm' => t('شارك في %s منافسة أخرى'), 'bHw' => t('فاز بـ %s'), 'bHl' => t('نحمّل مشاركاته…'), 'bMore' => t('عرض كل المتقدمين (%s)'), 'srcs' => t('المصادر'), 'locked' => t('باقي التفاصيل (الجهة والمستندات) متاحة في المصدر بعد تسجيل الدخول.'),
         'pBusy' => t('بنسحب…'), 'pBg' => t('بدأ التحديث في الخلفية، المنافسات الجديدة هتظهر خلال دقيقتين تقريبًا.'), 'pDone' => t('وصلت %s منافسة جديدة ✓'), 'pNone' => t('لا توجد منافسات جديدة الآن.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>

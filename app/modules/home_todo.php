@@ -62,7 +62,7 @@ function home_todo_html(array $items): string
 {
     ob_start(); ?>
     <section class="card mb-6 ht" data-w="todo" id="home-todo" aria-labelledby="ht-h" data-n="7">
-      <header><b id="ht-h"><?= e(t('ما يحتاجك الآن')) ?></b><span class="ht-c"<?= $items ? '' : ' hidden' ?>><?= count($items) ?></span></header>
+      <header><b id="ht-h"><?= e(t('ما يحتاجك الآن')) ?></b><span class="ht-c"<?= $items ? '' : ' hidden' ?>><?= count($items) ?></span><?php if (can((string)page_permission('crm_brief')) && (!function_exists('module_enabled') || module_enabled('crm'))): ?><a class="link ht-br" href="<?= e(url('crm_brief')) ?>"><?= e(t('الموجز اليومي')) ?></a><?php endif; ?></header>
       <ul><?php foreach ($items as $i => $x): ?>
         <li data-k="<?= e($x['k']) ?>"<?= $i >= 7 ? ' hidden' : '' ?>><span class="ht-i<?= $x['red'] ? ' red' : '' ?>"><?= ui_icon($x['ic'], 'w-4 h-4') ?></span>
           <div class="ht-t"><b dir="auto"><?= e($x['l']) ?></b><?php if ($x['s'] !== ''): ?><small><?= e($x['s']) ?></small><?php endif; ?></div>

@@ -190,9 +190,9 @@ render(t('جهات الاتصال'), 'contacts', function () use ($z, $accounts,
         foreach ((array)$tags as $t) $h .= '<a href="' . e(url('contacts', array_filter(['tag' => $t, 'q' => $q, 'sub' => $sub], 'strlen'))) . '" class="badge msgx-tag hover:bg-ink-200">' . e($t) . '</a> ';
         return $h;
     };
-    $add = $canEdit ? '<a href="' . e(url('contacts', $keep + ['new' => 1])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('جهة اتصال')) . '</a><a href="' . e(url('contacts', $keep + ['import' => 1])) . '" class="btn-ghost">' . e(t('استيراد CSV')) . '</a>' : '';
+    $add = $canEdit ? '<a href="' . e(url('contacts', $keep + ['import' => 1])) . '" class="btn-ghost">' . e(t('استيراد CSV')) . '</a><a href="' . e(url('contacts', $keep + ['new' => 1])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('جهة اتصال')) . '</a>' : '';
     ?>
-    <div class="ui-head"><div><p><?= e(t('من وافقوا على استلام رسائلك في واتساب. من يلغي الاشتراك يُستبعد من كل إرسال جماعي.')) ?></p></div><?php if ($add): ?><div class="flex flex-wrap gap-2"><?= $add ?></div><?php endif; ?></div>
+    <div class="ui-head"><div><p><?= e(t('من وافقوا على استلام رسائلك في واتساب. من يلغي الاشتراك يُستبعد من كل إرسال جماعي.')) ?></p></div><?php pa_start(); ?><?= $add ?><?php pa_end(); ?></div>
 
     <?php if ($canEdit && !empty($_GET['import'])): ?>
     <form method="post" data-no-ajax enctype="multipart/form-data" class="card p-5 mb-4 space-y-3">

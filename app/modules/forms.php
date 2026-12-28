@@ -35,15 +35,19 @@ function frm_edit_list(int $wid, callable $fn): void
 function frm_put(int $wid, array $f, ?int $rev = null): array
 {
     $f = frm_norm($f); $f['updated'] = time(); unset($f['del']);
-    frm_edit_list($wid, function (array $all) use (&$f, $rev) {
+    $reset = 0;
+    frm_edit_list($wid, function (array $all) use (&$f, $rev, &$reset) {
         foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $f['id']) {
             if (!empty($x['del'])) throw new CrmException(t('حُذف هذا النموذج. استعده من صفحة النماذج أولًا.'));
             if ($rev !== null && (int)($x['rev'] ?? 0) !== $rev) throw new CrmException(t('حفظ شخص آخر تعديلًا على هذا النموذج بعد أن فتحته.'), 409);
+            $sg = function (array $q) { return json_encode(array_map(function ($z) { return [$z['k'], $z['t'], $z['if'] ?? 0]; }, $q)); }; if ($sg(frm_norm($x)['q']) !== $sg($f['q'])) $reset = 1;
             $f['rev'] = (int)($x['rev'] ?? 0) + 1; $all[$i] = $f; return $all;
         }
         if (count(array_filter($all, function ($x) { return empty($x['del']); })) >= 100) throw new CrmException(t('وصلت إلى الحد الأقصى وهو 100 نموذج.'));
         $f['rev'] = 1; $all[] = $f; return $all;
     });
+    // تغيّرت الأسئلة أو ترتيبها أو شروطها: عدّ «أين يتوقف الزائر» يبدأ من جديد، فلا يُقارن سؤال جديد بزوار لم يروه
+    if ($reset) try { frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $f['id']]); } catch (Throwable $e) { error_log('frm qreset: ' . $e->getMessage()); }
     return $f;
 }
 
@@ -63,6 +67,7 @@ function frm_purge(int $wid, string $id): int
     frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]);
     while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
     $d = db()->prepare('DELETE FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $d->execute([$wid, $id]);
+    try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
     frm_edit_list($wid, function (array $all) use ($id) { return array_filter($all, function ($x) use ($id) { return (string)($x['id'] ?? '') !== $id || empty($x['del']); }); });
     return $d->rowCount();
 }
@@ -71,10 +76,11 @@ function frm_purge(int $wid, string $id): int
 function frm_norm(array $f): array
 {
     $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078A4C', 'thanks' => '', 'on' => 1,
-        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
+        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'nt' => [], 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
     if (!preg_match('/^[A-Za-z0-9]{1,20}$/', (string)$f['id'])) $f['id'] = 'f' . bin2hex(random_bytes(4)); // المعرّف يدخل في الروابط والاستعلامات
     if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078A4C';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
+    $f['nt'] = array_values(array_unique(array_filter(array_map('intval', array_filter((array)$f['nt'], 'is_scalar')))));
     $f['q'] = cap_questions(['questions' => (array)$f['q']]);
     if (!empty($f['book'])) { // الحجز القديم كمفتاح يتحول إلى سؤال «موعد»
         $has = false; foreach ($f['q'] as $qq) if ($qq['t'] === 'slot') $has = true;
@@ -108,10 +114,66 @@ function frm_add_response(int $wid, string $fid, ?int $leadId, array $answers, a
     return (int)db()->lastInsertId();
 }
 
+/** تنبيه في الجرس لمن اختارهم صاحب النموذج (لا أحد افتراضيًا). بلا إجابات، ولمن ما زال يرى قسم العملاء فقط. فشله لا يُسقط الرد */
+function frm_notify(array $f, int $leadId): void
+{
+    if (empty($f['nt'])) return;
+    try { $ok = array_map('intval', array_column(crm_members(), 'id')); foreach (array_intersect($f['nt'], $ok) as $u) crm_notify((int)$u, $leadId ?: null, 'form', ['رد جديد على النموذج «%s»', (string)$f['title']]); }
+    catch (Throwable $e) { error_log('frm notify: ' . $e->getMessage()); }
+}
+
 function frm_count(int $wid, string $fid): int
 {
     try { frm_db(); $s = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $s->execute([$wid, $fid]); return (int)$s->fetchColumn(); }
     catch (Throwable $e) { error_log('frm count: ' . $e->getMessage()); return 0; }
+}
+/** عدّاد يومي للنموذج: فُتح (v) وبدأ التعبئة (s) وأُرسل (d). أعداد فقط، بلا أي بيانات عن الزائر. */
+function frm_hits_db(): void
+{
+    static $ok = false; if ($ok) return;
+    try { db()->query('SELECT 1 FROM frm_hits LIMIT 1'); } catch (Throwable $e) { db()->exec('CREATE TABLE IF NOT EXISTS frm_hits (workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, day DATE NOT NULL, v INT UNSIGNED NOT NULL DEFAULT 0, s INT UNSIGNED NOT NULL DEFAULT 0, d INT UNSIGNED NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, form_id, day)) DEFAULT CHARSET=utf8mb4'); }
+    $ok = true;
+}
+function frm_hit(int $wid, string $fid, string $k): void
+{
+    if (!in_array($k, ['v', 's', 'd'], true)) return;
+    try { frm_hits_db(); db()->prepare("INSERT INTO frm_hits (workspace_id, form_id, day, $k) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE $k = $k + 1")->execute([$wid, $fid, fmt_date(gmdate('Y-m-d H:i:s'), 'Y-m-d')]); }
+    catch (Throwable $e) { error_log('frm hit: ' . $e->getMessage()); }
+}
+/** لكل سؤال: كم زائرًا أجابه، و _s عدد من أجاب عن سؤال واحد على الأقل. أعداد فقط بلا إجابات */
+function frm_qhits_db(): void
+{
+    static $ok = false; if ($ok) return;
+    try { db()->query('SELECT 1 FROM frm_qhits LIMIT 1'); } catch (Throwable $e) { db()->exec('CREATE TABLE IF NOT EXISTS frm_qhits (workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, qk VARCHAR(12) NOT NULL, n INT UNSIGNED NOT NULL DEFAULT 0, since DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (workspace_id, form_id, qk)) DEFAULT CHARSET=utf8mb4'); }
+    $ok = true;
+}
+function frm_qhit(int $wid, array $f, array $ks, bool $first): void
+{
+    $ks = array_values(array_unique(array_intersect(array_column($f['q'], 'k'), $ks))); if (!$ks) return; if ($first) $ks[] = '_s';
+    try { frm_qhits_db(); $st = db()->prepare('INSERT INTO frm_qhits (workspace_id, form_id, qk, n) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE n = n + 1'); foreach ($ks as $k) $st->execute([$wid, (string)$f['id'], $k]); }
+    catch (Throwable $e) { error_log('frm qhit: ' . $e->getMessage()); }
+}
+/** @return array{n:int,since:string,q:array<string,int>}|null */
+function frm_qhits(int $wid, string $fid): ?array
+{
+    try { frm_qhits_db(); $st = db()->prepare('SELECT qk, n, since FROM frm_qhits WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $fid]); $r = array_column($st->fetchAll(), null, 'qk'); } catch (Throwable $e) { return null; }
+    if (empty($r['_s']['n'])) return null; $n = (int)$r['_s']['n']; $q = []; foreach ($r as $k => $x) if ($k !== '_s') $q[(string)$k] = min($n, (int)$x['n']);
+    return ['n' => $n, 'since' => (string)$r['_s']['since'], 'q' => $q];
+}
+/** حد العدّ: 40 في الساعة لكل عنوان، بمفتاح مجزّأ مستقل عن حد الإرسال */
+function frm_hit_ok(int $wid, string $p = 'h:'): bool
+{
+    try { $k = $p . substr(hash_hmac('sha256', client_ip(), (string)setting('crm_form_token_' . $wid, '')), 0, 40); $q = db()->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?'); $q->execute([$wid, $k, date('Y-m-d H:i:s', time() - 3600)]);
+        if ((int)$q->fetchColumn() >= 40) return false; db()->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)')->execute([$wid, $k]);
+        if (random_int(1, 50) === 1) db()->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); return true; } catch (Throwable $e) { return false; }
+}
+/** @return array{v:int,s:int,d:int,from:string}|null */
+function frm_hits(int $wid, string $fid): ?array
+{
+    try { frm_hits_db(); $q = db()->prepare('SELECT SUM(v) v, SUM(s) s, SUM(d) d, MIN(day) f FROM frm_hits WHERE workspace_id = ? AND form_id = ?'); $q->execute([$wid, $fid]); $r = $q->fetch(); }
+    catch (Throwable $e) { return null; }
+    if (!$r || !(int)$r['v']) return null; $v = (int)$r['v']; $d = min($v, (int)$r['d']); $s = min($v, max($d, (int)$r['s'])); // من أرسل فقد بدأ
+    return ['v' => $v, 's' => $s, 'd' => $d, 'from' => (string)$r['f']];
 }
 /** عدد ردود كل النماذج باستعلام واحد */
 function frm_counts(int $wid): array
@@ -197,7 +259,7 @@ function frm_templates(): array
 /** هل النموذج مفتوح لاستقبال ردود؟ يرجع سبب الإغلاق أو ''. يوم الإغلاق بتوقيت الشركة */
 function frm_closed_reason(int $wid, array $f): string
 {
-    if (empty($f['on'])) return t('هذا النموذج لا يستقبل ردودًا حاليًا.');
+    if (empty($f['on']) || empty($f['q'])) return t('هذا النموذج لا يستقبل ردودًا حاليًا.'); // نموذج بلا أسئلة لا يستقبل شيئًا
     if (!empty($f['close_at']) && (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d') > (string)$f['close_at']) return t('انتهى موعد استقبال الردود على هذا النموذج.');
     if ((int)$f['limit'] > 0 && frm_count($wid, (string)$f['id']) >= (int)$f['limit']) return t('اكتمل العدد المطلوب من الردود على هذا النموذج.');
     return '';
@@ -317,7 +379,7 @@ function pub_rate(int $wid, array $contacts, int $perIp = 8): bool
         $since = date('Y-m-d H:i:s', time() - 3600);
         $st = $pdo->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?');
         foreach ($keys as $k => $max) { $st->execute([$wid, (string)$k, $since]); if ((int)$st->fetchColumn() >= $max) return true; }
-        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
+        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%' AND ip NOT LIKE 'h:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
         $in = $pdo->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)'); foreach ($keys as $k => $_) $in->execute([$wid, (string)$k]);
         if (random_int(1, 50) === 1) $pdo->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); // السجل للحد فقط، ولا يلزم الاحتفاظ بعناوين الزوار
         return false;

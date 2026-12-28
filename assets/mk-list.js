@@ -26,7 +26,7 @@ window.MKList = function (root, o) {
       .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); } }); }
   if (R && body) { sent = document.createElement('div'); sent.className = 'mk-more'; body.after(sent);
     new IntersectionObserver(function (es) { if (es[0].isIntersecting && !busy && rows.length < total) load(true); }, { rootMargin: '600px' }).observe(sent); }
-  var pg = 0, pgEl = null;
+  var pg = 0, pgEl = null, dirtyF = false;
   function pager(n) {
     if (!pgEl) { pgEl = document.createElement('nav'); pgEl.className = 'mk-pager'; body.after(pgEl);
       pgEl.addEventListener('click', function (e) { var b = e.target.closest('[data-pg]'); if (!b) return; pg = +b.dataset.pg; apply('keep'); var top = root.getBoundingClientRect().top + window.scrollY - 80; window.scrollTo({ top: top, behavior: 'smooth' }); }); }
@@ -37,14 +37,31 @@ window.MKList = function (root, o) {
     for (var i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1) { if (last > -1 && i - last > 1) h += '<span>…</span>'; h += btn(i); last = i; } }
     pgEl.innerHTML = h + btn(pg + 1, '›', pg >= pages - 1);
   }
+  // بقية الصفوف (data-mk-rest): الصفحة تُفتح بأول الصفوف، ويُجلب الباقي مرة واحدة عند أول حاجة، فيعمل البحث والفرز والتصدير على كل السجلات
+  var restUrl = body && body.dataset.mkRest, restN = body ? +(body.dataset.mkN || 0) : 0, restP = null, first = true;
+  function ensure() {
+    if (!restUrl) return Promise.resolve(true);
+    if (shown) shown.textContent = body.dataset.wait; body.setAttribute('aria-busy', 'true');
+    if (!restP) restP = fetch(restUrl, { credentials: 'same-origin' }).then(function (r) { if (!r.ok || !r.headers.get('X-Rows')) throw 0; return r.text(); }).then(function (h) {
+      var t = document.createElement('template'), have = {}; t.innerHTML = h; rows.forEach(function (r) { have[r.dataset.id] = 1; });
+      [].slice.call(t.content.querySelectorAll('[data-mk-row]')).forEach(function (r) { if (!have[r.dataset.id]) { r.style.setProperty('display', 'none', 'important'); body.appendChild(r); rows.push(r); } }); restUrl = ''; body.removeAttribute('aria-busy'); return true; })
+      .catch(function () { restP = null; body.removeAttribute('aria-busy'); return false; });
+    return restP;
+  }
+  function withRest(cb) { ensure().then(function (ok) { if (ok) return cb();
+    if (shown) { shown.textContent = body.dataset.fail + ' '; var b = document.createElement('button'); b.type = 'button'; b.className = 'link font-semibold'; b.textContent = body.dataset.again; b.onclick = function () { withRest(cb); }; shown.appendChild(b); } }); }
   function apply() {
+    if (restUrl && !(first || (arguments[0] === 'keep' && (pg + 1) * (o.pageSize || 0) <= rows.length && !(q && q.value.trim()) && !statTest && !sortKey && !dirtyF))) { dirtyF = true; var k0 = arguments[0]; withRest(function () { apply(k0); }); return; }
+    first = false;
     if (R) { clearTimeout(tmr); tmr = setTimeout(function () { load(false); }, 220); cur = -1; return; }
     var v = (q && q.value || '').trim().toLowerCase(), n = 0, PS = o.pageSize || 0, keep = arguments[0] === 'keep';
     if (!keep) pg = 0;
     var from = pg * PS, to = from + PS, hit = [];
-    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); r.style.display = ok && (!PS || (n >= from && n < to)) ? '' : 'none'; if (ok) n++; });
+    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); if (ok && (!PS || (n >= from && n < to))) r.style.display = ''; else r.style.setProperty('display', 'none', 'important'); /* أقوى من أي قاعدة عرض في البطاقات */ if (ok) n++; });
+    if (restUrl) n = restN;
     if (PS) pager(n);
-    if (shown) { var all = Math.max(rows.length, +(shown.dataset.total || 0)); shown.textContent = n === all ? n.toLocaleString('en-US') : n.toLocaleString('en-US') + ' / ' + all.toLocaleString('en-US'); }
+    var cn = root.querySelector('[data-capnote]'); if (cn) { if (pgEl && cn.previousElementSibling !== pgEl) pgEl.after(cn); cn.hidden = !!PS && pg < Math.ceil(n / PS) - 1; } // تنبيه الحد آخر القائمة فقط
+    if (shown) { var all = Math.max(rows.length, restUrl ? restN : 0, +(shown.dataset.total || 0)); shown.textContent = n === all ? n.toLocaleString('en-US') : n.toLocaleString('en-US') + ' / ' + all.toLocaleString('en-US'); }
     if (empty) empty.classList.toggle('hidden', n > 0);
     cur = -1; focus(-1);
   }
@@ -60,9 +77,12 @@ window.MKList = function (root, o) {
     var k = h.dataset.mkSort; sortDir = sortKey === k ? -sortDir : 1; sortKey = k;
     root.querySelectorAll('[data-mk-sort]').forEach(function (x) { x.dataset.dir = x === h ? (sortDir > 0 ? 'asc' : 'desc') : ''; });
     if (R) { apply(); return; }
+    if (restUrl) { withRest(function () { sortRows(k); }); return; }
+    sortRows(k); }); });
+  function sortRows(k) {
     rows.sort(function (a, b) { var x = a.getAttribute('data-s-' + k) || '', y = b.getAttribute('data-s-' + k) || ''; var nx = parseFloat(x), ny = parseFloat(y);
       var c = (!isNaN(nx) && !isNaN(ny) && /^-?[\d.]+$/.test(x) && /^-?[\d.]+$/.test(y)) ? nx - ny : x.localeCompare(y, 'ar'); return c * sortDir; });
-    rows.forEach(function (r) { body.appendChild(r); }); if (o.pageSize) apply(); }); });
+    rows.forEach(function (r) { body.appendChild(r); }); if (o.pageSize) apply(); }
   // تحديد
   function sel() { return rows.filter(function (r) { var c = r.querySelector('[data-mk-check]'); return c && c.checked; }); }
   // "اختار الكل" في وضع السيرفر: يشمل كل اللي ماشيين على الفلتر حتى اللي ماتحمّلوش
@@ -97,5 +117,5 @@ window.MKList = function (root, o) {
     else if (e.key === 'Escape') { rows.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = false; }); syncSel(); }
   });
   if (R) paintShown(); else apply();
-  return { allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
+  return { allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
 };

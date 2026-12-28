@@ -42,6 +42,7 @@ $I = [
     'compose' => 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z',
     'posts' => 'M4 6h16M4 12h16M4 18h10',
     'calendar' => 'M8 3v4m8-4v4M4 10h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z',
+    'waiting' => 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
     'inbox' => 'M21 12a8.5 8.5 0 01-12.6 7.4L3 21l1.6-5.4A8.5 8.5 0 1121 12z',
     'comments' => 'M4 5h16v10H9l-5 4zM8 9h8M8 12h5',
     'goals' => 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 17a5 5 0 100-10 5 5 0 000 10zM12 13a1 1 0 100-2 1 1 0 000 2z',
@@ -174,7 +175,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
           </div>
         </details>
       <?php else: ?>
-      <a href="<?= e(nav_href($it)) ?>" class="nav-item <?= $isAct ? 'nav-on' : '' ?>"><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span></a>
+      <a href="<?= e(nav_href($it)) ?>" class="nav-item <?= $isAct ? 'nav-on' : '' ?>"<?= ($active ?? '') === 'designer' ? ' title="' . e($it['label']) . '"' : '' ?>><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span></a>
       <?php endif; ?>
     <?php endforeach; ?>
     <?php if (!$curWs): ?>
@@ -254,11 +255,11 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       $pgDesc = ['market_index' => t('أرقام السوق واتجاهاته وتقاريره الجاهزة'), 'tenders' => t('منافسات اعتماد اللي بتطابق معرفة شركتك'), 'crm' => t('شركات تستهدفها وأشخاصها'), 'vendors' => t('شركات توفّر خدماتك ومنتجاتك، وأشخاص التواصل فيها'), 'prospects' => t('كل العملاء من كل مكان في المنصة'), 'competitors' => t('أسعار وعروض منافسينك من مواقعهم'), 'campaign' => t('صفحة هبوط وكوبون ومنشورات في خطوة'), 'crm_leads' => t('القايمة واللوحة والمتابعات'), 'leads' => t('اللي سجّلوا من إعلاناتك'), 'crm_reports' => t('الفريق والمصادر والتوقعات'), 'crm_settings' => t('المراحل والحقول والقواعد'),
         'analytics' => t('أداء منشوراتك'), 'inbox_analytics' => t('سرعة الرد وحجم الرسائل'), 'reports' => t('تقارير PDF ومجدولة'), 'goals' => t('أهداف الشهر والتقدم'), 'alerts' => t('اللي محتاج انتباهك'),
         'posts' => t('كل المنشورات بالفلاتر'), 'calendar' => t('شهر وأسبوع بالسحب والإفلات'), 'approvals' => t('منشورات مستنية موافقة'), 'post_log' => t('مين نشر إيه وإمتى'),
-        'inbox' => t('كل المحادثات'), 'comments' => t('تعليقات منشوراتك'), 'knowledge' => t('خدماتك وأسعارك وجمهورك'), 'media' => t('صورك وفيديوهاتك'), 'accounts' => t('حسابات السوشيال'), 'connectors' => t('SMTP وApollo والذكاء الاصطناعي'),
+        'waiting' => t('الأطول انتظارًا أولًا'), 'inbox' => t('كل المحادثات'), 'comments' => t('تعليقات منشوراتك'), 'knowledge' => t('خدماتك وأسعارك وجمهورك'), 'media' => t('صورك وفيديوهاتك'), 'accounts' => t('حسابات السوشيال'), 'connectors' => t('SMTP وApollo والذكاء الاصطناعي'),
         'crm_find' => t('دوّر على صناع القرار'), 'ads' => t('حملاتك الشغالة'), 'ad_builder' => t('حملة خطوة بخطوة'), 'ad_create' => t('حملة في دقيقة'), 'ad_audiences' => t('جماهير محفوظة')];
     ?>
     <?php if (empty($hideTitle)): ?>
-    <div class="flex items-center gap-2 mb-6 min-w-0">
+    <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0">
       <?php if ($hasPop): ?>
         <button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start" aria-haspopup="menu">
           <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs text-ink-500"><?= e($navActive['label']) ?></span><?php endif; ?>
@@ -282,7 +283,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?php else: ?>
         <h1 class="pg-t"><?= e($title) ?></h1>
       <?php endif; ?>
-      <?php if (!empty($opts['actions'])): ?><div class="ms-auto flex items-center gap-2 shrink-0"><?= $opts['actions'] ?></div><?php endif; ?>
+      <div class="pg-acts" id="pg-acts"><?= ($opts['actions'] ?? '') . trim((string)($GLOBALS['__pa'] ?? '')) ?></div>
     </div>
     <?php endif; ?>
     <?php foreach (take_flashes() as $f):
@@ -295,9 +296,16 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
         <form method="post" action="<?= e(url('impersonate_stop')) ?>" class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('رجوع لحسابي')) ?></button></form>
       </div>
     <?php endif; ?>
+    <?php if (($pv = pv_now()) && ws('__pv')): ?>
+      <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3" role="status">
+        <span style="flex:1 1 260px;min-width:0"><b><?= e(t('معاينة كما يرى %s الشركة (%s)', (string)$pv['name'], role_label((string)ws('my_role')))) ?></b><br><?= e(t('للتصفح فقط: لا يُحفظ شيء. القوائم التي تخص المستخدم نفسه، مثل «عملائي» وإشعاراته، تعرض بياناتك أنت. تنتهي وحدها بعد نصف ساعة.')) ?></span>
+        <form method="post" action="<?= e(url('preview_exit')) ?>" data-no-ajax class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('إنهاء المعاينة')) ?></button></form>
+      </div>
+    <?php endif; ?>
     <?php $ann = trim((string)setting('announcement', '')); if ($ann !== ''): $annType = setting('announcement_type', 'info'); ?>
       <div class="mb-4 rounded-xl border px-4 py-3 text-sm <?= $annType === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-brand-50 border-brand-200 text-brand-800' ?>"><?= nl2br(e($ann)) ?></div>
     <?php endif; ?>
+    <?php foreach (function_exists('po_banner') && $active !== 'admin' ? po_banner() : [] as [$pm, $ph]): ?><a href="<?= e(url('admin') . $ph) ?>" class="block mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3 text-sm"><?= e($pm) ?> <u><?= e(t('التفاصيل')) ?></u></a><?php endforeach; ?>
     <?php if (setting('maintenance', '0') === '1' && is_admin()): ?>
       <div class="mb-4 rounded-xl border border-red-200 bg-red-50 text-red-700 px-4 py-2 text-xs"><?= e(t('وضع الصيانة شغال: المستخدمين العاديين مش هيقدروا يدخلوا.')) ?> <a class="underline" href="<?= e(url('system')) ?>"><?= e(t('إعدادات المنصة')) ?></a></div>
     <?php endif; ?>
@@ -377,7 +385,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   $ckAct = [];
   if (can('posts.create')) { $ckAct[] = ['l' => t('اكتب منشور جديد'), 'u' => url('compose'), 'k' => 'n']; $ckAct[] = ['l' => t('رفع منشورات من Excel'), 'u' => url('bulk')]; }
   if (module_enabled('crm') && can('crm.view')) { $ckAct[] = ['l' => t('ضيف عميل جديد'), 'u' => url('prospects') . '#add', 'k' => 'l']; $ckAct[] = ['l' => t('شغل النهارده (المتابعات المستحقة)'), 'u' => url('prospects', ['stat' => 'due'])]; $ckAct[] = ['l' => t('اعمل صفحة هبوط أو QR'), 'u' => url('crm_capture') . '#lp']; }
-  $ckAct[] = ['l' => t('الرسائل اللي مستنية رد'), 'u' => url('inbox')];
+  $ckAct[] = ['l' => t('الرسائل اللي مستنية رد'), 'u' => url('waiting')];
 ?>
 <div id="ck" class="fixed inset-0 z-[90] hidden items-start justify-center bg-ink-900/40 backdrop-blur-sm p-4 pt-[12vh]" aria-hidden="true">
   <div class="w-full max-w-xl rounded-2xl bg-white shadow-2xl overflow-hidden" role="dialog" aria-label="<?= e(t('بحث')) ?>">

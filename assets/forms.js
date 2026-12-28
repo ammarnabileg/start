@@ -33,7 +33,19 @@
     return '<div class="fq-pv fq-line' + (x.t === 'para' ? ' para' : '') + '">' + esc(L.ans) + ' · ' + esc(F.types[x.t] || '') + '</div>';
   }
 
+  /* شرط الظهور: على سؤال اختيار أو نعم/لا يسبقه */
+  var opts = function (s) { return s.t === 'bool' ? [['yes', L.yes], ['no', L.no]] : CH[s.t] ? (s.o || []).filter(function (o) { return (o || '').trim(); }).map(function (o) { return [o, o]; }) : []; };
+  var srcOf = function (i) { return Q.slice(0, i).filter(function (s) { return opts(s).length; }); };
+  /* إعادة تسمية خيار تنتقل إلى الشروط عند انتهاء الكتابة، لا مع كل حرف: نص مؤقت قد يطابق خيارًا آخر */
+  var pend = null; function flush() { if (!pend) return; var p = pend, nv = p.x.o[p.k]; pend = null; Q.forEach(function (z) { if (z.if && z.if.k === p.x.k) z.if.v = z.if.v.map(function (v) { return v === p.was ? nv : v; }).filter(function (v, i, a) { return a.indexOf(v) === i; }); }); sync(); }
+  function clean() { flush(); Q.forEach(function (x) { if (!x.k) x.k = 'q' + Math.random().toString(36).slice(2, 9).padEnd(7, '0'); });
+    Q.forEach(function (x, i) { if (!x.if) return; var s = srcOf(i).filter(function (z) { return z.k === x.if.k; })[0], v = s ? opts(s).map(function (o) { return o[0]; }).filter(function (o) { return x.if.v.indexOf(o) > -1; }) : []; if (v.length) { x.if.v = v; return; } delete x.if; sync(); fxToast(L.ifGone.replace('%s', x.q || L.untitled), 'error'); }); }
+  function cond(x, i) { var ss = srcOf(i); if (ro || !ss.length) return ''; var cur = x.if ? ss.filter(function (s) { return s.k === x.if.k; })[0] : null;
+    return '<div class="fq-if"><select class="fq-ifs" aria-label="' + esc(L.ifShow) + '"><option value="">' + esc(L.ifAlways) + '</option>' + ss.map(function (s) { return '<option value="' + esc(s.k) + '"' + (s === cur ? ' selected' : '') + '>' + esc(L.ifWhen.replace('%s', s.q || L.untitled)) + '</option>'; }).join('') + '</select>' +
+      (cur ? '<div class="fq-ifv" role="group" aria-label="' + esc(L.ifAny) + '">' + opts(cur).map(function (o) { return '<label><input type="checkbox" value="' + esc(o[0]) + '"' + (x.if.v.indexOf(o[0]) > -1 ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>'; }).join('') + '</div>' : '') + '</div>'; }
+
   function draw() {
+    clean();
     box.innerHTML = Q.length ? '' : '<p class="fm-empty">' + esc(L.none) + '</p>';
     Q.forEach(function (x, i) {
       x.o = x.o || []; if (x.r === undefined) x.r = true;
@@ -45,17 +57,19 @@
         '<input class="fq-h" dir="auto" maxlength="300" aria-label="' + esc(L.h) + '" placeholder="' + esc(L.h) + '" value="' + esc(x.h || '') + '"' + (ro ? ' readonly' : '') + '>' +
         (CH[x.t] ? '<div class="fq-opts">' + x.o.map(function (o, k) { return '<div class="fq-o"><span class="fq-m">' + (x.t === 'select' ? (k + 1) + '.' : mark2) + '</span><input dir="auto" maxlength="100" value="' + esc(o) + '" data-k="' + k + '" aria-label="' + esc(L.o) + ' ' + (k + 1) + '"' + (ro ? ' readonly' : '') + '>' + (ro ? '' : '<button type="button" data-ok="' + k + '" aria-label="' + esc(L.delO.replace('%s', o)) + '">✕</button>') + '</div>'; }).join('') +
           (ro ? '' : '<div class="fq-o fq-onew"><span class="fq-m">' + (x.t === 'select' ? (x.o.length + 1) + '.' : mark2) + '</span><input dir="auto" maxlength="100" aria-label="' + esc(L.addO) + '" placeholder="' + esc(L.addO) + '" class="fq-oin"></div>') + '</div>' : preview(x)) +
-        (ro ? '' : '<div class="fq-foot"><button type="button" data-a="up" aria-label="' + esc(L.up) + '" title="' + esc(L.up) + '"' + (i ? '' : ' disabled') + '>↑</button><button type="button" data-a="down" aria-label="' + esc(L.down) + '" title="' + esc(L.down) + '"' + (i < Q.length - 1 ? '' : ' disabled') + '>↓</button><button type="button" data-a="dup" aria-label="' + esc(L.dup) + '" title="' + esc(L.dup) + '">' + (window.uic ? uic('copy', 'w-4 h-4') : '⧉') + '</button><button type="button" data-a="del" aria-label="' + esc(L.del) + '" title="' + esc(L.del) + '">' + (window.uic ? uic('trash', 'w-4 h-4') : '✕') + '</button><i></i><label class="fq-req"><span>' + esc(L.req) + '</span><input type="checkbox"' + (x.r ? ' checked' : '') + '><b></b></label></div>');
+        cond(x, i) + (ro ? '' : '<div class="fq-foot"><button type="button" data-a="up" aria-label="' + esc(L.up) + '" title="' + esc(L.up) + '"' + (i ? '' : ' disabled') + '>↑</button><button type="button" data-a="down" aria-label="' + esc(L.down) + '" title="' + esc(L.down) + '"' + (i < Q.length - 1 ? '' : ' disabled') + '>↓</button><button type="button" data-a="dup" aria-label="' + esc(L.dup) + '" title="' + esc(L.dup) + '">' + (window.uic ? uic('copy', 'w-4 h-4') : '⧉') + '</button><button type="button" data-a="del" aria-label="' + esc(L.del) + '" title="' + esc(L.del) + '">' + (window.uic ? uic('trash', 'w-4 h-4') : '✕') + '</button><i></i><label class="fq-req"><span>' + esc(L.req) + '</span><input type="checkbox"' + (x.r ? ' checked' : '') + '><b></b></label></div>');
       box.appendChild(c);
       if (ro) return;
       c.querySelector('.fq-q').addEventListener('input', function () { x.q = this.value; sync(); mark(); });
       c.querySelector('.fq-h').addEventListener('input', function () { x.h = this.value; sync(); mark(); });
       c.querySelector('.fq-t').addEventListener('change', function () { x.t = this.value; if (CH[x.t] && !x.o.length) x.o = [L.o + ' 1']; sync(); mark(); draw(); focusQ(i); });
       c.querySelector('.fq-req input').addEventListener('change', function () { x.r = this.checked; sync(); mark(); });
-      c.querySelectorAll('.fq-o input[data-k]').forEach(function (inp) { inp.addEventListener('input', function () { x.o[+inp.dataset.k] = inp.value; sync(); mark(); }); });
+      c.querySelectorAll('.fq-o input[data-k]').forEach(function (inp) { inp.addEventListener('input', function () { var k = +inp.dataset.k; if (!pend || pend.x !== x || pend.k !== k) { flush(); pend = { x: x, k: k, was: x.o[k] }; } x.o[k] = inp.value; sync(); mark(); }); inp.addEventListener('change', function () { flush(); if (Q.some(function (z) { return z.if && z.if.k === x.k; })) setTimeout(function () { if (!box.contains(document.activeElement)) draw(); }, 200); }); });
+      var ifs = c.querySelector('.fq-ifs'); if (ifs) ifs.addEventListener('change', function () { var s = Q.filter(function (z) { return z.k === ifs.value; })[0]; if (s) x.if = { k: s.k, v: [opts(s)[0][0]] }; else delete x.if; sync(); mark(); draw(); var n = box.querySelectorAll('.fq')[i]; n = n && n.querySelector('.fq-ifs'); if (n) n.focus(); });
+      c.querySelectorAll('.fq-ifv input').forEach(function (cb) { cb.addEventListener('change', function () { var v = [].filter.call(c.querySelectorAll('.fq-ifv input'), function (z) { return z.checked; }).map(function (z) { return z.value; }); if (!v.length) { cb.checked = true; return; } x.if.v = v; sync(); mark(); }); });
       c.querySelectorAll('[data-bd]').forEach(function (cb) { cb.addEventListener('change', function () { var d = +cb.dataset.bd; x.b.d = x.b.d.filter(function (z) { return z !== d; }); if (cb.checked) x.b.d.push(d); x.b.d.sort(function (m, n) { return m - n; }); sync(); mark(); }); });
       c.querySelectorAll('[data-bk]').forEach(function (inp) { inp.addEventListener('change', function () { var k = inp.dataset.bk; x.b[k] = (k === 'f' || k === 'to') ? inp.value : +inp.value; sync(); mark(); }); });
-      c.querySelectorAll('[data-ok]').forEach(function (bt) { bt.onclick = function () { x.o.splice(+bt.dataset.ok, 1); sync(); mark(); draw(); }; });
+      c.querySelectorAll('[data-ok]').forEach(function (bt) { bt.onclick = function () { flush(); x.o.splice(+bt.dataset.ok, 1); sync(); mark(); draw(); }; });
       var oin = c.querySelector('.fq-oin');
       if (oin) {
         var add = function () { var v = oin.value.trim(); if (!v) return; x.o.push(v); sync(); mark(); draw(); var n = box.querySelectorAll('.fq')[i]; if (n) n.querySelector('.fq-oin').focus(); };
@@ -85,7 +99,7 @@
   var rb = document.getElementById('fm-rl'); if (rb) rb.onclick = rl;
   var busy = false, sb = document.getElementById('fm-save'), rev = document.getElementById('fm-rev');
   function save(force) {
-    if (busy) return; busy = true; sb.disabled = true; sb.setAttribute('aria-busy', 'true');
+    if (busy) return; flush(); busy = true; sb.disabled = true; sb.setAttribute('aria-busy', 'true');
     Q.forEach(function (x) { x.o = (x.o || []).filter(function (o) { return (o || '').trim(); }); }); sync();
     var my = ver, fd = new FormData(form); fd.append('_ajax', '1'); if (force) fd.append('force', '1'); saved.textContent = L.saving; saved.className = 'fm-saved';
     var end = function () { busy = false; sb.disabled = false; sb.removeAttribute('aria-busy'); };

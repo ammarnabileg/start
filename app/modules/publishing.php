@@ -10,7 +10,10 @@ function pub_get_post(Zernio $z, string $id): array
 function pub_update_post(Zernio $z, string $id, array $payload): array
 {
     if (!empty($payload['mediaItems']) && is_array($payload['mediaItems'])) $payload['mediaItems'] = Zernio::uniqueMedia($payload['mediaItems']);
-    return $z->request('PUT', '/v1/posts/' . rawurlencode($id), [], $payload);
+    $old = null; try { $old = pub_get_post($z, $id); } catch (Throwable $e) {} // قبل التعديل، لسجل النسخ
+    $r = $z->request('PUT', '/v1/posts/' . rawurlencode($id), [], $payload);
+    if ($old && function_exists('pver_add')) pver_add($id, $old, $payload);
+    return $r;
 }
 
 function pub_edit_published(Zernio $z, string $id, string $platform, string $content, ?string $accountId = null): array

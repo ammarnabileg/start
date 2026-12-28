@@ -292,6 +292,7 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     // المواعيد/التواصل/الأسعار متسجلة في أقسامها، فمش محتاجين ملفات؛ السياسات والأسئلة الغامضة بس
     $chunks = $in && !in_array('policy', $in, true) ? [] : kb_relevant_chunks($wid, $query, $lean ? 2 : ($query !== '' ? 5 : 3));
     if ($chunks) $txt .= "\n\n## FROM COMPANY DOCUMENTS\n" . implode("\n---\n", $chunks);
+    if (!empty($GLOBALS['__kb_trace_on'])) kbs_trace($out, $chunks, $lean ? 6000 : 14000); // «جرّب الرد»: ما أُرسل فعلًا
     return mb_substr($txt, 0, $lean ? 6000 : 14000);
 }
 
@@ -724,10 +725,10 @@ function kb_decide(int $wid, string $message, string $channel = 'message', strin
     $ho = $d['action'] === 'handoff' && $esc['message'] !== '' ? kb_handoff_text($wid, $esc['message'], $message, $history, is_string($d['lang'] ?? null) ? $d['lang'] : '') : '';
     if ($ho !== '') $d['reply'] = $ho;
     $out = trim((string)($d['reply'] ?? ''));
-    if ($out !== '' && preg_match('/^\s*[\{\[]|"action"\s*:|"reply"\s*:|```/u', $out)) { $d['action'] = 'handoff'; $out = ''; $d['reason'] = t('رد الذكاء الاصطناعي غير مكتمل'); }
+    if ($out !== '' && preg_match('/^\s*[\{\[]|"action"\s*:|"reply"\s*:|```/u', $out)) { $d['action'] = 'handoff'; $out = ''; $d['broken'] = 1; $d['reason'] = t('رد الذكاء الاصطناعي غير مكتمل'); }
     if ($d['action'] === 'handoff' && $out === '' && $esc['message'] !== '') $out = $ho !== '' ? $ho : kb_handoff_text($wid, $esc['message'], $message, $history);
     $d['reply'] = $out;
-    return ['action' => $d['action'], 'reply' => trim((string)($d['reply'] ?? '')), 'reason' => (string)($d['reason'] ?? ''), 'confidence' => (float)($d['confidence'] ?? 0.5), 'model' => $r['model'], 'cost' => $r['cost'] ?? null, 'look' => $route ? $route['labels'] : null, 'routed' => $route !== null, 'routeCost' => $route['cost'] ?? null];
+    return ['action' => $d['action'], 'reply' => trim((string)($d['reply'] ?? '')), 'reason' => (string)($d['reason'] ?? ''), 'confidence' => (float)($d['confidence'] ?? 0.5), 'model' => $r['model'], 'cost' => $r['cost'] ?? null, 'look' => $route ? $route['labels'] : null, 'routed' => $route !== null, 'routeCost' => $route['cost'] ?? null, 'broken' => !empty($d['broken'])];
 }
 
 /** إيميل التحويل للموظف المسؤول */

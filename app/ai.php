@@ -241,7 +241,12 @@ function ai_month_start(): string
 function ai_budget_guard(int $wid): void
 {
     $b = ai_budget($wid);
-    if ($b > 0 && ai_month_spend($wid) >= $b) throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)));
+    if ($b > 0 && ai_month_spend($wid) >= $b) {
+        // الردود التلقائية تتوقف عند الحد: يُبلَّغ مالك الشركة مرة واحدة في الشهر
+        try { $mk = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m'); if (setting('ai_full_' . $wid, '') !== $mk && function_exists('notif_add')) { save_setting('ai_full_' . $wid, $mk); $oq = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $oq->execute([$wid]);
+            foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $ou) notif_add($wid, (int)$ou, null, 'ai', ['بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$)، فتوقفت الردود التلقائية والأدوات الذكية. ارفع الحد من صفحة المساعد الذكي.', number_format($b, 2)]); } } catch (Throwable $e) { error_log('ai full notice: ' . $e->getMessage()); }
+        throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)));
+    }
 }
 
 /** بيسجل الطلب وتكلفته، وبيرجع التكلفة (أو null لو السعر مش معروف) */

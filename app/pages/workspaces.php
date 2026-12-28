@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$id, $me['id']]);
                 $pdo->prepare('DELETE FROM workspace_invites WHERE workspace_id = ? AND created_by = ?')->execute([$id, $me['id']]); // دعواته وروابطه لا تبقى صالحة بعده
                 if (function_exists('mcp_tokens_delete_user')) mcp_tokens_delete_user($id, (int)$me['id']); // رموزه الخارجية: لا تعود للعمل إن انضم من جديد
-                $left = true;
+                $left = true; rt_clear($id, (int)$me['id']);
             }
             $pdo->commit();
         } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); $left = false; error_log('team.leave: ' . $ex->getMessage()); flash('error', t('تعذرت المغادرة، ولم يتغير شيء. حاول مرة أخرى.')); }
@@ -228,6 +228,12 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
       <div class="ui-kpi"><b><?= $people ?></b><span><?= e(t('أشخاص في فرقك')) ?></span></div>
       <div class="ui-kpi"><b><?= count($invites) ?></b><span><?= e(t('دعوات معلّقة')) ?></span></div>
     </div>
+    <?php endif; ?>
+    <?php // دعوة برابط فتحها قبل إنشاء حسابه ولم يجب عنها بعد
+      $pend = null; if (!empty($_SESSION['invite_token'])) { $ps = db()->prepare("SELECT i.token, i.role, i.email, i.workspace_id, w.name, u.name AS by_name FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id AND COALESCE(w.status, 'active') = 'active' LEFT JOIN users u ON u.id = i.created_by WHERE i.token = ? AND i.expires_at > NOW()"); $ps->execute([(string)$_SESSION['invite_token']]); $pend = $ps->fetch() ?: null;
+        if ($pend && ((string)$pend['email'] !== '' && strtolower((string)$pend['email']) !== strtolower((string)current_user()['email']) || in_array((int)$pend['workspace_id'], array_map('intval', array_merge(array_column($list, 'id'), array_column($invites, 'id'))), true))) $pend = null; }
+      if ($pend): ?>
+      <section class="wsx-inv"><div class="flex flex-wrap items-center gap-3 rounded-xl bg-white border border-amber-100 p-3"><div class="flex-1 min-w-[200px] text-sm text-ink-800"><?= e(t('دعاك %s للانضمام إلى شركة %s بدور: %s', $pend['by_name'] ?: t('أحد الأعضاء'), $pend['name'], role_label($pend['role'], (int)$pend['workspace_id']))) ?></div><a class="btn-primary" href="<?= e(url('invite', ['t' => $pend['token']])) ?>"><?= e(t('عرض الدعوة والانضمام')) ?></a></div></section>
     <?php endif; ?>
     <?php if ($invites || $expired): ?>
       <section class="wsx-inv" aria-labelledby="wsx-inv-h">

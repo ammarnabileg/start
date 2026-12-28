@@ -110,8 +110,11 @@
     if (e.target.closest('#ibx-info')) { toggleSide(); return; }
     if (e.target.closest('#ibx-freset')) { filt = { urgent: false, intent: false, unread: false, mine: false, state: '' }; persist(); apply(); return; }
     if (e.target.closest('#ibx-side-x')) { closeSide(); return; }
+    var sd = e.target.closest('[data-sug-drop]');
+    if (sd) { var sf = new FormData(); sf.set('action', 'team_sug_drop'); sf.set('sid', sd.dataset.sugDrop); sf.set('a', sd.dataset.a); sd.disabled = true; var sb = sd.closest('#ibx-sug');
+      fetch('index.php?p=inbox', { method: 'POST', body: sf, credentials: 'same-origin', headers: { 'X-CSRF-Token': (document.querySelector('meta[name=csrf-token]') || {}).content || '' } }).then(function (r) { return r.json(); }).then(function (j) { if (j.ok) sb.remove(); else { sd.disabled = false; if (window.fxToast) fxToast(j.error, 'error'); } }).catch(function () { sd.disabled = false; }); return; }
     var ud = e.target.closest('[data-use-draft]');
-    if (ud) { var dt = document.querySelector('#ibx-compose textarea[name=message]'), dx = ud.parentNode.querySelector('p').textContent; if (dt) { dt.value = dt.value.trim() ? dt.value.replace(/\s+$/, '') + '\n' + dx : dx; dt.dispatchEvent(new Event('input', { bubbles: true })); dt.focus(); } ud.parentNode.classList.add('hidden'); return; } // لا يمسح ما كتبته
+    if (ud) { var dt = document.querySelector('#ibx-compose textarea[name=message]'), dx = ud.closest('#ai-draft,#ibx-sug').querySelector('p').textContent; if (dt) { dt.value = dt.value.trim() ? dt.value.replace(/\s+$/, '') + '\n' + dx : dx; dt.dispatchEvent(new Event('input', { bubbles: true })); dt.focus(); } ud.closest('#ai-draft,#ibx-sug').classList.add('hidden'); return; } // لا يمسح ما كتبته
     if (e.target.closest('[data-file-x]')) { var fi = document.querySelector('#ibx-compose input[type=file]'); if (fi) { fi.value = ''; fi.dispatchEvent(new Event('change', { bubbles: true })); } return; }
     if (e.target.id === 'ibx-side-bk') { closeSide(); return; }
     var ch = e.target.closest('[data-cp-insight-chat]');

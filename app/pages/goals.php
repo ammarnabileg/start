@@ -178,6 +178,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
                 <?php if ($open): ?><div class="absolute inset-y-0 w-0.5 bg-ink-900/60" style="inset-inline-start:<?= e(number_format($elapsed * 100, 1, '.', '')) ?>%" title="<?= e(t('المفترض أن تصل إلى هنا اليوم')) ?>"></div><?php endif; ?>
               </div>
               <?php endif; ?>
+              <?php if (in_array($k, ['impressions', 'engagement', 'posts'], true) && !empty($act['daily'])) echo rpx_goal_line($act['daily'], $month, $target, $k, $mt['label']); ?>
               <?php if ($open && $val < $target): ?>
                 <p class="text-xs text-ink-500 mt-2"><?= e(t('المتوقع حتى الآن: %s · تحتاج %s يوميًا في الأيام المتبقية لبلوغ الهدف.', an_num(round($target * $elapsed)), an_num(ceil(($target - $val) / max(1, $daysIn * (1 - $elapsed)))))) ?></p>
               <?php endif; ?>

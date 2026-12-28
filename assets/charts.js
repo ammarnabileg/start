@@ -1,5 +1,5 @@
 /* AnCharts: نفس الواجهة القديمة (line / fmt) بس الرسم بقى بـ Apache ECharts.
- * محتاج assets/vendor/echarts.min.js قبله. لو ECharts مش موجود، بيرجع للرسم SVG البسيط.
+ * يحمّل assets/vendor/echarts.min.js بنفسه عند الحاجة. لو ECharts مش موجود، بيرجع للرسم SVG البسيط.
  *
  *   var c = AnCharts.line(el, {labels: [...], series: [{key, label, color, values, hidden, dash}],
  *                              fmt: function (v) {...}, height: 240, aria: 'Daily metrics', extra: [{label, values, fmt}]});
@@ -47,8 +47,33 @@
       axisPointer: { type: 'line', lineStyle: { color: tok('ink-400') } } };
   }
 
+  // مكتبة الرسم (نحو 1 ميجابايت) تُحمّل حين يقترب أول رسم من الشاشة فقط، فلا تنتظرها الصفحة
+  var libQ = null;
+  function lib(cb) {
+    if (window.echarts || libQ === 0) return cb();
+    if (libQ) return void libQ.push(cb);
+    libQ = [cb]; var s = document.createElement('script'); s.src = 'assets/vendor/echarts.min.js?v=5.5.1';
+    s.onload = s.onerror = function () { var q = libQ; libQ = window.echarts ? null : 0; q.forEach(function (f) { try { f(); } catch (e) { setTimeout(function () { throw e; }); } }); };
+    document.head.appendChild(s);
+  }
+  // الطباعة تنتظر الرسوم التي لم تُرسم بعد: زر الطباعة وCtrl+P يحمّلان المكتبة ويرسمان ثم تُفتح نافذة الطباعة
+  var pend = [], nativePrint = window.print.bind(window);
+  window.print = function () { if (!pend.length) return nativePrint(); pend.splice(0).forEach(function (f) { f(); }); lib(function () { setTimeout(nativePrint, 650); }); };
+  addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP' && pend.length) { e.preventDefault(); window.print(); } });
+  function near(el, cb) {
+    if (window.echarts || !window.IntersectionObserver) return lib(cb);
+    var go = function () { var i = pend.indexOf(go); if (i >= 0) pend.splice(i, 1); o.disconnect(); lib(cb); };
+    var o = new IntersectionObserver(function (L) { if (L.some(function (x) { return x.isIntersecting; })) go(); }, { rootMargin: '300px' }); o.observe(el); pend.push(go);
+    addEventListener('beforeprint', go, { once: true });
+  }
   function line(el, cfg) {
-    if (!window.echarts) return legacy(el, cfg);
+    if (window.echarts) return line0(el, cfg);
+    if (!el) return null;
+    var real = null; el.style.minHeight = (cfg.height || 240) + 'px'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', cfg.aria || '');
+    near(el, function () { if (real) return; el.style.minHeight = ''; real = window.echarts ? line0(el, cfg) : legacy(el, cfg); });
+    return { toggle: function (key, on) { if (real) return real.toggle(key, on); cfg.series.forEach(function (s) { if (s.key === key) s.hidden = !on; }); }, redraw: function () { if (real) real.redraw(); }, resize: function () { if (real) real.resize(); } };
+  }
+  function line0(el, cfg) {
     var fmt = cfg.fmt || defFmt, H = cfg.height || 240, n = cfg.labels.length, chart;
     el.style.height = H + 'px'; el.setAttribute('dir', 'ltr'); el.setAttribute('role', 'img'); el.setAttribute('aria-label', cfg.aria || ''); el.tabIndex = 0;
     function option() {
@@ -110,7 +135,7 @@
   function autoBars() {
     [].forEach.call(document.querySelectorAll('[data-echart="bar"]:not([data-echart-on])'), function (el) {
       el.setAttribute('data-echart-on', '1');
-      try { if (bars(el, JSON.parse(el.getAttribute('data-cfg')))) { var nx = el.nextElementSibling; if (nx && nx.classList.contains('justify-between')) nx.remove(); } } catch (e) {}
+      near(el, function () { try { if (bars(el, JSON.parse(el.getAttribute('data-cfg')))) { var nx = el.nextElementSibling; if (nx && nx.classList.contains('justify-between')) nx.remove(); } } catch (e) {} });
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoBars); else autoBars();

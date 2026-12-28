@@ -263,6 +263,16 @@ function taws_from_tender(array $t): int
     return (int)$r['new'];
 }
 
+/** صفحات الترسية المسجّلة لمنافسة من اعتماد: [[الفائز، الرابط]] (بالمفتاح نفسه الذي حُفظت به) */
+function taws_of_tender(int $tid): array
+{
+    $q = db()->prepare("SELECT id, ref, src FROM tenders WHERE id = ?"); $q->execute([$tid]); $t = $q->fetch(PDO::FETCH_ASSOC); if (!$t) return [];
+    $ref = trim((string)$t['ref']) !== '' ? (string)$t['ref'] : 't' . (int)$t['id']; $x = [];
+    foreach (tb_rows($tid) as $b) if ((int)$b['win'] === 1) $x[(int)sprintf('%u', crc32($ref . '|' . mb_strtolower(trim((string)$b['company']))))] = 1; if (!$x) return [];
+    $x = array_slice(array_keys($x), 0, 30); $s = db()->prepare("SELECT id, winner FROM gcc_awards WHERE src = 'etimad' AND ext_id IN (" . implode(',', array_fill(0, count($x), '?')) . ') ORDER BY id'); $s->execute($x);
+    return array_map(fn($r) => [(string)$r['winner'], url('tender_awards', ['id' => (int)$r['id']])], $s->fetchAll(PDO::FETCH_ASSOC));
+}
+
 /** كل المنافسات المُرساة المعروف فائزها، ومنها ما سبق جمعه قبل هذه الميزة */
 function taws_from_tenders(): int
 {

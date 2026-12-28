@@ -193,7 +193,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
             <h2 class="font-bold text-ink-900"><?= e(t('هتجيب المنشورات منين؟')) ?></h2>
             <p class="text-sm text-ink-500 mt-1"><?= e(t('كل سطر = منشور. هتشوفهم في جدول وتعدّل قبل ما أي حاجة تتبعت.')) ?></p>
             <div id="bk-draft" class="hidden mt-4 rounded-xl border border-brand-200 bg-brand-50/60 p-3 flex flex-wrap items-center gap-2 text-sm">
-              <span>💾 <span id="bk-draft-t"></span></span>
+              <span><?= ui_icon('check', 'w-4 h-4 inline-block align-[-3px]') ?> <span id="bk-draft-t"></span></span>
               <button type="button" id="bk-draft-go" class="btn-primary !py-1 text-xs ms-auto"><?= e(t('كمّل')) ?></button>
               <button type="button" id="bk-draft-x" class="btn-ghost !py-1 text-xs"><?= e(t('امسحه')) ?></button>
             </div>
@@ -266,7 +266,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
             <div id="bk-map" class="hidden rounded-xl border border-amber-200 bg-amber-50/60 p-3"></div>
 
             <details id="bk-tools" class="rounded-xl border border-ink-200 bg-ink-50/50" open>
-              <summary class="cursor-pointer px-3 py-2 text-sm font-semibold text-ink-800">⚡ <?= e(t('أدوات سريعة')) ?></summary>
+              <summary class="cursor-pointer px-3 py-2 text-sm font-semibold text-ink-800"><?= ui_icon('zap', 'w-4 h-4 inline-block align-[-3px]') ?> <?= e(t('أدوات سريعة')) ?></summary>
               <div class="px-3 pb-1 flex flex-wrap items-center gap-1.5 text-xs" role="radiogroup" aria-label="<?= e(t('طبّق على')) ?>">
                 <span class="text-ink-600"><?= e(t('طبّق على:')) ?></span>
                 <label class="cursor-pointer"><input type="radio" name="bk-scope" value="all" checked class="peer sr-only"><span class="inline-block px-2 py-1 rounded-lg border border-ink-200 bg-white peer-checked:bg-ink-900 peer-checked:text-white peer-checked:border-ink-900"><?= e(t('كل السطور')) ?></span></label>
@@ -301,7 +301,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span><?= e(t('من')) ?></span><input type="datetime-local" id="bk-sp-start" aria-label="<?= e(t('موعد البداية')) ?>" class="input !h-8 !py-0 text-xs !w-auto">
+                    <span><?= e(t('من')) ?></span><input type="datetime-local" data-dp-now id="bk-sp-start" aria-label="<?= e(t('موعد البداية')) ?>" class="input !h-8 !py-0 text-xs !w-auto">
 
                   </div>
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">

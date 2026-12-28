@@ -116,6 +116,15 @@ function media_store_upload(int $wid, array $file, string $folder = ''): array
     return media_store_path($wid, $file['tmp_name'], (string)$file['name'], $mime, $folder, true);
 }
 
+/** بصمة الملفات القديمة التي رُفعت قبل حفظ البصمة: 50 في الجولة من القرص، والأكبر من 50 م.ب يُترك. يتقدم المؤشر فلا يُعاد فحص المتروك */
+function media_hash_old(int $wid, int $lim = 50): int
+{
+    $k = 'media_sha_at_' . $wid; $at = (int)setting($k, '0'); $n = 0;
+    $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND id > ? AND sha1 IS NULL ORDER BY id LIMIT ' . $lim); $st->execute([$wid, $at]); $rs = $st->fetchAll(); if (!$rs) return 0;
+    $up = db()->prepare('UPDATE media_files SET sha1 = ? WHERE id = ? AND sha1 IS NULL');
+    foreach ($rs as $r) { $at = (int)$r['id']; $p = media_file_path($wid, $r); if (is_file($p) && filesize($p) <= 50 * 1048576 && ($h = @sha1_file($p))) { $up->execute([$h, $at]); $n++; } }
+    save_setting($k, (string)$at); return $n;
+}
 /** حفظ ملف من مسار على السيرفر (رفع أو ملف مولد) */
 function media_store_path(int $wid, string $src, string $name, string $mime, string $folder = '', bool $uploaded = false): array
 {
@@ -408,6 +417,23 @@ function media_uses(int $wid, int $id): array
     return array_map(function ($r) use ($lab) { return ['what' => $lab[$r['ctx']] ?? $r['ctx'], 'ref' => (string)($r['ref'] ?? ''), 'at' => (string)$r['used_at'], 'ts' => (int)strtotime((string)$r['used_at'])]; }, $st->fetchAll());
 }
 
+/** قبل الحذف: كم ملفًا مستخدم من هذه الملفات (وما داخل المجلدات)، وأين */
+function media_uses_sum(int $wid, array $ids, array $dirs): array
+{
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids)))), 0, 5000); $w = []; $a = [$wid];
+    if ($ids) { $w[] = 'f.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'; $a = array_merge($a, $ids); }
+    foreach (array_slice($dirs, 0, 50) as $d) { if (!is_string($d) || $d === '') continue; $w[] = '(BINARY f.folder = ? OR BINARY f.folder LIKE ?)'; $a[] = $d; $a[] = addcslashes($d, '%_\\') . '/%'; }
+    if (!$w) return ['n' => 0, 'in' => []];
+    $st = db()->prepare('SELECT f.id FROM media_files f WHERE f.workspace_id = ? AND (' . implode(' OR ', $w) . ') LIMIT 5000'); $st->execute($a); $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); if (!$ids) return ['n' => 0, 'in' => []];
+    $lab = ['post' => t('منشورات'), 'mcp_post' => t('منشورات'), 'message' => t('رسائل'), 'ad' => t('إعلانات'), 'gmb' => 'Google Business', 'builder' => t('منشئ الحملات'), 'wa_profile' => t('ملف واتساب'), 'plan' => t('خطط المحتوى'), 'design' => t('تصاميم')];
+    $f = []; $in = []; $add = function (string $k, int $fid, string $o) use (&$f, &$in, $lab) { $f[$fid][$lab[$k] ?? $k] = 1; $in[$lab[$k] ?? $k][$o] = 1; }; $q = implode(',', array_fill(0, count($ids), '?')); $set = array_flip($ids);
+    $st = db()->prepare("SELECT ctx, file_id, COALESCE(ref, '') ref, used_at FROM media_usage WHERE workspace_id = ? AND ctx <> 'link' AND file_id IN ($q)"); $st->execute(array_merge([$wid], $ids)); foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $add((string)$r['ctx'], (int)$r['file_id'], $r['ref'] . '|' . $r['used_at']);
+    // عناصر الخطط والتصاميم المحفوظة تشير إلى الملف برقمه. العدد فقط، بلا أسماء قد لا يملك العضو فتحها
+    foreach (['plan' => "SELECT id, CONCAT_WS(',', media_id, media_ids, media_raw) x FROM cp_items WHERE workspace_id = ? AND (media_id IS NOT NULL OR media_ids IS NOT NULL OR media_raw IS NOT NULL)", 'design' => "SELECT id, data x FROM designs WHERE workspace_id = ? AND data LIKE '%file=%'"] as $k => $sql) try { $st = db()->prepare($sql); $st->execute([$wid]);
+        while ($r = $st->fetch(PDO::FETCH_ASSOC)) if (preg_match_all($k === 'plan' ? '/\d+/' : '/[?&;6]file=(\d+)/', (string)$r['x'], $mm)) foreach (array_unique($mm[$k === 'plan' ? 0 : 1]) as $x) if (isset($set[(int)$x])) $add($k, (int)$x, (string)$r['id']); } catch (Throwable $e) { error_log('media uses: ' . $e->getMessage()); }
+    $o = []; foreach ($in as $l => $c) $o[] = $l . ': ' . count($c); return ['n' => count($f), 'in' => $o, 'by' => $f];
+}
+
 /* ---------- مشاركة فولدر برابط ---------- */
 function media_share_create(int $wid, string $folder, int $days, bool $download): array
 {
@@ -475,16 +501,19 @@ function media_query(int $wid, string $loc, string $folder, string $q, string $s
     } elseif ($loc === 'all' && $q === '') { $w[] = "folder = ''"; }
     elseif ($loc === 'recent') $w[] = 'created_at > (NOW() - INTERVAL 7 DAY)';
     elseif ($loc === 'star') $w[] = 'starred = 1';
+    elseif ($loc === 'dup') { $w[] = 'sha1 IN (SELECT sha1 FROM (SELECT sha1 FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND sha1 IS NOT NULL GROUP BY sha1 HAVING COUNT(*) > 1) d)'; $a[] = $wid; }
     elseif (in_array($loc, ['image', 'video', 'audio'], true)) { $w[] = 'mime LIKE ?'; $a[] = $loc . '/%'; }
     elseif ($loc === 'doc') $w[] = "mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%' AND mime NOT LIKE 'audio/%'";
     if ($q !== '') { $w[] = '(name LIKE ? OR tags LIKE ? OR ai_desc LIKE ?)'; $qq = '%' . addcslashes($q, '%_\\') . '%'; array_push($a, $qq, $qq, $qq); }
     $col = ['name' => 'name', 'size' => 'size', 'type' => 'mime', 'date' => $loc === 'trash' ? 'deleted_at' : 'created_at'][$sort] ?? 'created_at';
+    if ($loc === 'dup') { $col = 'sha1'; $dir = 1; } // النسخ المتطابقة متجاورة، والأقدم أولًا
     $where = implode(' AND ', $w);
     $st = db()->prepare("SELECT COUNT(*) FROM media_files WHERE $where"); $st->execute($a); $total = (int)$st->fetchColumn();
     if ($after && ($c = media_get($wid, $after)) && $c[$col] !== null) { $op = $dir > 0 ? '>' : '<'; $where .= " AND ($col $op ? OR ($col = ? AND id $op ?))"; array_push($a, $c[$col], $c[$col], $after); $offset = 0; }
     $st = db()->prepare("SELECT * FROM media_files WHERE $where ORDER BY $col " . ($dir > 0 ? 'ASC' : 'DESC') . ", id " . ($dir > 0 ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(500, $limit)) . " OFFSET " . max(0, $offset));
-    $st->execute($a);
-    return [array_map('media_row', $st->fetchAll()), $total];
+    $st->execute($a); $rs = $st->fetchAll(); $o = array_map('media_row', $rs);
+    if ($loc === 'dup' && $o) { $by = media_uses_sum($wid, array_column($o, 'id'), [])['by'] ?? []; foreach ($o as $i => $x) $o[$i] += ['dup' => substr((string)$rs[$i]['sha1'], 0, 12), 'in' => array_keys($by[(int)$x['id']] ?? [])]; }
+    return [$o, $total];
 }
 
 /** أعداد الوصول السريع في استعلام واحد */
@@ -494,5 +523,6 @@ function media_counts(int $wid): array
         SUM(deleted_at IS NULL AND mime LIKE 'image/%') i, SUM(deleted_at IS NULL AND mime LIKE 'video/%') v, SUM(deleted_at IS NULL AND mime LIKE 'audio/%') u, SUM(deleted_at IS NULL AND mime NOT LIKE 'image/%' AND mime NOT LIKE 'video/%' AND mime NOT LIKE 'audio/%') d, SUM(deleted_at IS NOT NULL) t
         FROM media_files WHERE workspace_id = ?");
     $st->execute([$wid]); $r = $st->fetch() ?: [];
-    return ['all' => (int)($r['a'] ?? 0), 'recent' => (int)($r['r'] ?? 0), 'star' => (int)($r['s'] ?? 0), 'image' => (int)($r['i'] ?? 0), 'video' => (int)($r['v'] ?? 0), 'audio' => (int)($r['u'] ?? 0), 'doc' => (int)($r['d'] ?? 0), 'trash' => (int)($r['t'] ?? 0)];
+    $st = db()->prepare('SELECT COALESCE(SUM(n), 0) FROM (SELECT COUNT(*) n FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND sha1 IS NOT NULL GROUP BY sha1 HAVING n > 1) d'); $st->execute([$wid]); $dup = (int)$st->fetchColumn();
+    return ['dup' => $dup, 'all' => (int)($r['a'] ?? 0), 'recent' => (int)($r['r'] ?? 0), 'star' => (int)($r['s'] ?? 0), 'image' => (int)($r['i'] ?? 0), 'video' => (int)($r['v'] ?? 0), 'audio' => (int)($r['u'] ?? 0), 'doc' => (int)($r['d'] ?? 0), 'trash' => (int)($r['t'] ?? 0)];
 }

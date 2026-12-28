@@ -166,7 +166,7 @@ function tdx_span(string $n, string $u): string
 
 function tnd_cur(string $c): string
 {
-    $m = ['SAR' => t('ريال'), 'BHD' => t('دينار بحريني'), 'USD' => t('دولار'), 'OMR' => t('ريال عماني'), 'AED' => t('درهم'), 'QAR' => t('ريال قطري'), 'KWD' => t('دينار كويتي')];
+    static $M = []; $m = $M[lang()] ?? $M[lang()] = ['SAR' => t('ريال'), 'BHD' => t('دينار بحريني'), 'USD' => t('دولار'), 'OMR' => t('ريال عماني'), 'AED' => t('درهم'), 'QAR' => t('ريال قطري'), 'KWD' => t('دينار كويتي')];
     return $m[strtoupper($c)] ?? strtoupper($c);
 }
 
@@ -222,9 +222,9 @@ function tnd_fit(array $t, array $d): array
     // العلاقة بالجهة (5)
     $ag = trim((string)$t['agency']);
     if ($ag !== '') { try {
-        $st = db()->prepare("SELECT COUNT(*) FROM tender_marks m JOIN tenders z ON z.id = m.tender_id WHERE m.workspace_id = ? AND z.agency = ? AND z.id <> ? AND (m.status = 'applied' OR m.lead_id IS NOT NULL)"); $st->execute([(int)ws('id'), $ag, (int)$t['id']]); $c = (int)$st->fetchColumn();
+        $st = db()->prepare("SELECT COUNT(*) FROM tender_marks m JOIN tenders z ON z.id = m.tender_id WHERE m.workspace_id = ? AND z.agency = ? AND z.id <> ? AND (m.status IN ('applied','won','lost') OR m.lead_id IS NOT NULL)"); $st->execute([(int)ws('id'), $ag, (int)$t['id']]); $c = (int)$st->fetchColumn();
         if ($c) { $s += 5; $why[] = sprintf(t('سبق أن عملتَ على %s من منافسات هذه الجهة.'), $c); }
-        $st = db()->prepare('SELECT COUNT(*) FROM tenders WHERE agency = ? AND first_seen > NOW() - INTERVAL 90 DAY'); $st->execute([$ag]); $c = (int)$st->fetchColumn();
+        static $agN = []; if (!isset($agN[$ag])) { $st = db()->prepare('SELECT COUNT(*) FROM tenders WHERE agency = ? AND first_seen > NOW() - INTERVAL 90 DAY'); $st->execute([$ag]); $agN[$ag] = (int)$st->fetchColumn(); } $c = $agN[$ag];
         if ($c >= 5) $why[] = sprintf(t('جهة نشطة: طرحت %s منافسة خلال آخر 90 يومًا.'), $c);
     } catch (Throwable $e) {} }
     if (!$closed && !empty($x['inq_to'])) { $iq = strtotime($x['inq_to']); if ($iq && $iq > $now && $iq < $now + 5 * 86400) $warn[] = sprintf(t('آخر موعد للاستفسارات قريب: %s.'), $fmt($x['inq_to'])); elseif ($iq && $iq + 86400 < $now) $warn[] = t('انتهى موعد استقبال الاستفسارات.'); }
@@ -241,6 +241,9 @@ function tnd_view(int $id): array
     foreach (tdx_groups() as $k => [$l, $m]) { $r = []; foreach ($m as $f => $n) if (isset($x[$f])) $r[] = [$f, $n, tdx_val($f, $x[$f], $x)]; if ($r) $gr[] = ['k' => $k, 'l' => $l, 'r' => $r]; }
     $o = ['facts' => $gr ? [] : (array)($d['facts'] ?? []), 'story' => (array)($d['story'] ?? []), 'sources' => (array)($d['sources'] ?? []), 'locked' => !empty($d['locked']), 'groups' => $gr, 'quality' => tnd_quality($t, $d), 'fit' => tnd_fit($t, $d)];
     if (function_exists('tb_view')) { try { $o['bids'] = tb_view($t); } catch (Throwable $e) {} }
+    // الإعلان نفسه في مصادر أخرى دُمجت معه: رابط لكل مصدر
+    $M = tnd_merge(); $al = array_keys($M['to'], $M['to'][$id] ?? $id, true); if (isset($M['to'][$id])) $al[] = $M['to'][$id]; $al = array_values(array_diff($al, [$id]));
+    if ($al) { $aq = db()->prepare('SELECT src, url FROM tenders WHERE id IN (' . implode(',', array_map('intval', array_slice($al, 0, 12))) . ')'); $aq->execute(); $o['also'] = []; foreach ($aq->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['src'] !== $t['src'] && !isset($o['also'][$r['src']])) $o['also'][$r['src']] = [tnd_src_label((string)$r['src']), preg_match('~^https?://~i', (string)$r['url']) ? (string)$r['url'] : '']; $o['also'] = array_values($o['also']); }
     if (!empty($x['signin'])) $o['docs'] = ['t' => sprintf(t('الكراسة وجدول الكميات متاحان على %s بعد تسجيل الدخول'), tnd_src_name($t)), 'p' => isset($x['price']) ? tdx_val('price', $x['price'], $x) : ''];
     return $o;
 }

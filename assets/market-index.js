@@ -83,3 +83,20 @@
   /* ----- تحديث خلفي عند فتح الصفحة إن قدمت البيانات (الخادم يقرر) ----- */
   if (!root.dataset.rep && root.dataset.csrf) { var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'autopull'); fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.bg) toast(root.dataset.bg); }).catch(function () {}); }
 })();
+
+/* الجوال: الأقسام الثانوية مطوية، وتُفتح بالضغط على عنوانها */
+(function () {
+  var root = document.getElementById('mx'); if (!root || root.dataset.fold || root.dataset.rep) return; root.dataset.fold = '1'; var open = {};
+  function key(s) { var h = s.querySelector('.mx-h h2'); return h ? h.id || h.textContent : ''; }
+  function paint() {
+    if (innerWidth > 640) return;
+    [].slice.call(root.querySelectorAll('section.mx-card')).forEach(function (s, i) {
+      var h = s.querySelector('.mx-h'); if (!h || s.dataset.fd || i < 2) return; s.dataset.fd = '1'; if (!open[key(s)]) s.classList.add('mx-fd');
+      var h2 = h.querySelector('h2'), bt = document.createElement('button'); bt.type = 'button'; bt.className = 'mx-fb'; while (h2.firstChild) bt.appendChild(h2.firstChild); h2.appendChild(bt); bt.setAttribute('aria-expanded', String(!s.classList.contains('mx-fd')));
+    });
+  }
+  function toggle(s, on) { if (!s || !s.dataset.fd) return; s.classList.toggle('mx-fd', on === undefined ? !s.classList.contains('mx-fd') : !on); var o = !s.classList.contains('mx-fd'); open[key(s)] = o; s.querySelector('.mx-fb').setAttribute('aria-expanded', String(o)); }
+  root.addEventListener('click', function (e) { var a = e.target.closest('a[href^="#mx-"]'); if (a) { var t = document.getElementById(a.getAttribute('href').slice(1)); if (t) toggle(t.closest('section[data-fd]') || t.querySelector('section[data-fd]'), true); return; }
+    var h = e.target.closest('.mx-h'); if (h && (e.target.closest('.mx-fb') || !e.target.closest('a,button,select,input'))) toggle(h.closest('section[data-fd]')); }, true);
+  paint(); new MutationObserver(paint).observe(root, { childList: true });
+})();

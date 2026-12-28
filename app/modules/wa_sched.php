@@ -36,7 +36,7 @@ function wa_broadcast_people(Zernio $z, array $b): array
             $ids[wa_id($c)] = 1; $d = wa_digits(wa_contact_phone($c)); if ($d !== '') $ph[$d] = 1;
             if ((strtotime((string)($c['updatedAt'] ?? '')) ?: PHP_INT_MAX) >= $made) $late++;
         }
-        $p = ['keep' => [], 'bad' => 0, 'dup' => 0, 'gone' => 0, 'noid' => 0, 'started' => (int)($b['sentCount'] ?? 0) > 0, 'risk' => $late > 0 || $outs]; $seen = [];
+        $p = ['keep' => [], 'bad' => 0, 'dup' => 0, 'gone' => 0, 'noid' => 0, 'started' => wa_bc_nums($b)['out'] > 0, 'risk' => $late > 0 || $outs]; $seen = [];
         foreach ($rec['rows'] as $r) {
             $d = wa_digits((string)($r['platformIdentifier'] ?? '')); $cid = wa_id($r['contactId'] ?? '');
             if (!in_array((string)($r['status'] ?? ''), ['', 'pending', 'queued', 'cancelled', 'canceled', 'skipped'], true)) $p['started'] = true;
@@ -96,7 +96,7 @@ function wa_sched_tell(string $bid, string $why, callable $text, bool $mail = tr
     try {
         $st = db()->prepare("SELECT u.id, u.email FROM workspace_users m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND u.id = ? AND m.status = 'active'");
         $st->execute([(int)ws('id'), $uid]); $u = $st->fetch() ?: null;
-        crm_notify($u ? (int)$u['id'] : null, null, 'team', $body);
+        crm_notify($u ? (int)$u['id'] : null, null, is_array($body) ? 'bc' : 'team', $body); // المصفوفة: [النص، القيم...، رقم الحملة للرابط]
         if ($mail && $u) send_mail((string)$u['email'], mb_substr($body, 0, 90), '<p dir="auto">' . e($body) . '</p><p><a href="' . e(base_url() . '/index.php?p=broadcasts&id=' . rawurlencode($bid)) . '">' . e((string)ws('name')) . '</a></p>', null, (int)ws('id'));
     } catch (Throwable $t) { error_log('wa_sched notify: ' . $t->getMessage()); }
 }
@@ -115,7 +115,7 @@ function wa_sched_guard(Zernio $z, int $within = 10800): int
         foreach ($rows as $b) {
             $at = strtotime((string)($b['scheduledAt'] ?? '')) ?: 0; $id = wa_id($b['id'] ?? $b['_id'] ?? '');
             if (($b['status'] ?? '') !== 'scheduled' || $id === '' || $at <= time() || $at > time() + $within || !wa_owned($b, $accounts)) continue;
-            try { $n += wa_sched_one($z, $id); }
+            try { $k = wa_sched_one($z, $id); $n += $k; wa_sched_near($z, $k ? (string)(wa_sched_note($id)['new'] ?? '') : $id, $accounts); }
             catch (Throwable $t) {
                 error_log('wa_sched ' . $id . ': ' . $t->getMessage());
                 if (empty(wa_sched_note($id)['stage'])) wa_sched_tell($id, 'check', function () use ($b) { return t('تعذّر فحص الحملة المجدولة «%s» بحثًا عمن ألغوا الاشتراك. راجعها قبل موعدها.', (string)($b['name'] ?? '')); });
@@ -123,6 +123,20 @@ function wa_sched_guard(Zernio $z, int $within = 10800): int
         }
     } finally { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $t) {} }
     return $n;
+}
+
+/** حملة مجدولة اختار صاحبها استبعاد من راسلناهم قريبًا، ثم أُرسلت حملة أخرى لبعضهم: ننبّهه ولا نلغي شيئًا */
+function wa_sched_near(Zernio $z, string $id, array $accounts): void
+{
+    $gap = $id === '' ? 0 : (int)(wa_sched_note($id)['ex']['gap'] ?? 0); if (!$gap) return;
+    $b = wa_fresh(function () use ($z, $id) { return wa_broadcast($z, $id); }); $at = strtotime((string)($b['scheduledAt'] ?? '')) ?: 0; $name = (string)($b['name'] ?? '');
+    if (($b['status'] ?? '') !== 'scheduled' || $at <= time() || $at > time() + 10800) return; // قرب الموعد فقط: قبله قد يتغير العدد
+    try {
+        $rt = wa_recent_to($z, $accounts, $gap, $id, false); if (!$rt) return;
+        $pr = wa_fresh(function () use ($z, $id) { return wa_bc_people_rows($z, $id); }); if (!$pr['complete']) throw new ZernioException('people', 503);
+    } catch (ZernioException $ex) { wa_sched_tell($id, 'nearcheck', function () use ($name, $id) { return ['تعذّر التأكد من أن مستلمي الحملة المجدولة «%s» لم تصلهم رسالة جماعية قريبًا. راجعها قبل موعدها.', $name, $id]; }, false); return; }
+    $hit = count(array_filter($pr['rows'], function ($x) use ($rt) { return wa_recent_hit($rt, wa_id($x['contactId'] ?? ''), (string)($x['platformIdentifier'] ?? '')); }));
+    if ($hit) wa_sched_tell($id, 'near' . $hit, function () use ($hit, $name, $id) { return ['%s من مستلمي الحملة المجدولة «%s» وصلتهم رسالة جماعية بعد جدولتها. لم نلغِها؛ راجعها قبل موعدها إن أردت.', $hit, $name, $id]; }, false);
 }
 
 function wa_sched_one(Zernio $z, string $id): int
@@ -169,7 +183,7 @@ function wa_sched_one(Zernio $z, string $id): int
     if ($why !== '') { $left('left', $why . ' ' . t('جهّزنا مسودة بلا المستبعدين لتراجعها.')); return 0; }
 
     // 3) جدولة النسخة في الموعد نفسه، محاولة واحدة
-    wa_sched_note($new, ['uid' => (int)(wa_sched_note($id)['uid'] ?? 0), 'at' => $at]);
+    $o = wa_sched_note($id); wa_sched_note($new, ['uid' => (int)($o['uid'] ?? 0), 'at' => $at] + (!empty($o['ex']['gap']) ? ['ex' => ['gap' => (int)$o['ex']['gap']]] : []));
     wa_sched_note($id, ['stage' => 'schedule', 'removed' => $r['removed'], 'count' => $r['count']]);
     try { wa_broadcast_action($z, $new, 'schedule', ['scheduledAt' => gmdate('Y-m-d\TH:i:s\Z', $at)]); } catch (ZernioException $ex) {}
     return wa_sched_finish($z, $id);

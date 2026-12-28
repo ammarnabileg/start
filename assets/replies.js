@@ -29,10 +29,18 @@
     var q = query(); if (!q) { close(); return; }
     start = q.at; list = R.items.filter(function (it) { return !q.q || it.shortcut.toLowerCase().indexOf(q.q) > -1 || it.body.toLowerCase().indexOf(q.q) > -1; }).slice(0, 12); idx = 0; render();
   }
+  // المتغيرات: {الاسم} و{أنا} و{الشركة} (وبالإنجليزية {name} و{me} و{company}). في الرد على مجموعة يبقى {الاسم} ليُملأ لكل عميل
+  function fill(b) {
+    var f = ta.closest('#replyForm'), many = !f && !!ta.closest('dialog'), to = f && f.querySelector('#replyTo'), n = R.cust || '';
+    if (to) { var rb = to.value && document.querySelector('[data-reply-to="' + (window.CSS && CSS.escape ? CSS.escape(to.value) : to.value) + '"]'); n = rb ? rb.dataset.replyName || '' : ''; }
+    n = n.trim().split(/\s+/)[0] || ''; if (!many) b = b.replace(/\{(name|الاسم)\}/g, function () { return n; });
+    b = b.replace(/\{(me|أنا)\}/g, function () { return R.me || ''; }).replace(/\{(company|الشركة)\}/g, function () { return R.co || ''; });
+    return b.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([،,!.؟?])/g, '$1');
+  }
   function pick() {
     var it = list[idx]; if (!it) return;
     var end = ta.selectionStart, v = ta.value;
-    ta.value = v.slice(0, start) + it.body + v.slice(end); var pos = start + it.body.length; ta.setSelectionRange(pos, pos);
+    var bd = fill(it.body); ta.value = v.slice(0, start) + bd + v.slice(end); var pos = start + bd.length; ta.setSelectionRange(pos, pos);
     ta.dispatchEvent(new Event('input', { bubbles: true })); close(); ta.focus();
     post({ action: 'reply_use', id: it.id });
   }
@@ -50,7 +58,7 @@
   function manage() {
     var d = document.createElement('dialog'); d.className = 'w-[min(520px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40';
     d.innerHTML = '<div class="flex items-center px-5 h-14 border-b border-ink-200"><b class="flex-1 text-ink-900"></b><button type="button" class="x p-2 rounded-lg text-ink-400 hover:bg-ink-100">✕</button></div>'
-      + '<div class="p-5 space-y-3"><div class="grid grid-cols-[8rem_1fr] gap-2"><input class="sc input !mt-0" placeholder="' + esc(R.shortcut) + '" dir="auto"><textarea class="bd input !mt-0 text-sm" rows="2" placeholder="' + esc(R.body) + '"></textarea></div><button type="button" class="add btn-primary !py-1.5 !text-xs">' + esc(R.add) + '</button><div class="lst space-y-2 max-h-80 overflow-y-auto"></div></div>';
+      + '<div class="p-5 space-y-3"><div class="grid grid-cols-[8rem_1fr] gap-2"><input class="sc input !mt-0" placeholder="' + esc(R.shortcut) + '" dir="auto"><textarea class="bd input !mt-0 text-sm" rows="2" placeholder="' + esc(R.body) + '"></textarea></div><p class="text-xs text-ink-500">' + esc(R.vars || '') + '</p><button type="button" class="add btn-primary !py-1.5 !text-xs">' + esc(R.add) + '</button><div class="lst space-y-2 max-h-80 overflow-y-auto"></div></div>';
     d.querySelector('b').textContent = R.manage; document.body.appendChild(d);
     function draw() {
       var l = d.querySelector('.lst'); l.innerHTML = '';

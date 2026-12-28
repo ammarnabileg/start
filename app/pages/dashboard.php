@@ -27,6 +27,13 @@ if (($_GET['ajax'] ?? '') === 'layout' && $_SERVER['REQUEST_METHOD'] === 'POST')
 }
 $lay = json_decode((string)setting($layK, ''), true); $lay = is_array($lay) ? $lay : null;
 
+// خطوات إعداد الشركة: إخفاؤها لهذا المستخدم في هذه الشركة، أو إعادتها
+$suK = 'setup_skip_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['setup'])) {
+    save_setting($suK, $_POST['setup'] === 'skip' ? '1' : '');
+    flash('info', $_POST['setup'] === 'skip' ? t('أُخفيت خطوات الإعداد. تجد زر إعادتها أسفل الصفحة الرئيسية.') : t('عادت خطوات الإعداد.')); redirect(url('dashboard'));
+}
+
 // «ما يحتاجك الآن»: تم، أو تأجيل إلى الغد، أو تراجع
 if (($_GET['ajax'] ?? '') === 'todo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf(); header('Content-Type: application/json; charset=utf-8');
@@ -295,8 +302,11 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
 
     // قائمة البداية للشركة الجديدة
     $steps = [];
+    $suSkip = setting('setup_skip_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), '') === '1';
     if (is_ws_owner()) {
+        $kbS0 = kb_schema(); $kbD0 = kb_get((int)ws('id')); $kb0 = 0; foreach ($kbS0 as $k => $sd) if (!empty($kbD0[$k]) && kb_filled((array)$kbD0[$k], (string)($sd['type'] ?? 'fields'))) $kb0++;
         $steps = [
+            [t('عرّفنا بشركتك وخدماتها'), $kb0 * 100 >= 60 * count($kbS0), url('knowledge')],
             [t('اربط خدمة النشر'), Zernio::configured(), url('connectors')],
             [t('اربط أول حساب سوشيال ميديا'), count($accounts) > 0, url('accounts')],
             [t('اعمل أول منشور'), !empty($scheduled) || $postedBefore, url('compose')],
@@ -324,17 +334,18 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
 
     <?= function_exists('dash_v2_style') ? dash_v2_style() : '' ?>
 
-    <?php if (!$z && !($steps && (!$steps[0][1] || !$steps[1][1]))): echo '<div class="mb-6 no-api-wrap">'; no_api_box(); echo '</div>'; endif; /* الباقي (المتابعات والمهام) يفضل ظاهر */ ?>
+    <?php if (!$z && !($steps && $stepsDone < count($steps) && !$suSkip)): echo '<div class="mb-6 no-api-wrap">'; no_api_box(); echo '</div>'; endif; /* الباقي (المتابعات والمهام) يفضل ظاهر */ ?>
 
-    <?php if ($steps && (!$steps[0][1] || !$steps[1][1])): // بعد ربط النشر وأول حساب «رحلة شركتك» بتكمل نفس الدور ?>
+    <?php if ($steps && $stepsDone < count($steps) && !$suSkip): ?>
       <!-- قائمة البداية -->
       <div class="card p-5 mb-6" data-dv="setup">
-        <div class="flex items-center justify-between gap-3 mb-4">
-          <div><b class="text-ink-900"><?= e(t('ابدأ بالخطوات دي')) ?></b>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex-1"><b class="text-ink-900"><?= e(t('خطوات إعداد شركتك')) ?></b>
             <p class="text-xs text-ink-500"><?= e(t('أُنجز %s من %s', $stepsDone, count($steps))) ?></p></div>
           <div class="w-40 h-2 rounded-full bg-ink-100"><div class="h-2 rounded-full bg-gradient-to-l from-brand-600 to-lime-500" style="width:<?= (int)round($stepsDone / count($steps) * 100) ?>%"></div></div>
+          <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="setup" value="skip"><button class="link text-sm"><?= e(t('تخطي الإعداد')) ?></button></form>
         </div>
-        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <?php foreach ($steps as $i => [$l, $done, $href]): ?>
             <a href="<?= e($href) ?>" class="flex items-center gap-3 rounded-xl border px-4 py-3 text-sm transition <?= $done ? 'border-lime-200 bg-lime-50 text-lime-700' : 'border-ink-200 hover:border-brand-300 hover:bg-brand-50' ?>">
               <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold <?= $done ? 'bg-lime-500 text-white' : 'bg-ink-100 text-ink-600' ?>"><?= $done ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>' : $i + 1 ?></span>
@@ -424,14 +435,12 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     <?php if (module_enabled('crm') && can('crm.view') && function_exists('crm_my_day')): $md = crm_my_day((int)(current_user()['id'] ?? 0), can('crm.manage')); if ($md['due'] || $md['new'] || $md['meet']): ?>
     <div class="card p-5 mb-6" data-w="myday">
       <div class="flex flex-wrap items-center gap-3 mb-3"><b class="text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg> <?= e(t('شغلك النهارده في العملاء')) ?></b>
-        <span class="ld-stat <?= $md['over'] ? '!border-red-200 !bg-red-50 text-red-700' : '' ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2"/></svg> <?= e(t('مستحقين')) ?> <b><?= (int)$md['due'] ?></b><?php if ($md['over']): ?> <span class="text-[11px]">(<?= e(t('%s متأخرين', (int)$md['over'])) ?>)</span><?php endif; ?></span>
-        <span class="ld-stat"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.5 3.5L17 8l-3.5 1.5L12 13l-1.5-3.5L7 8l3.5-1.5zM5 15l.8 2.2L8 18l-2.2.8L5 21l-.8-2.2L2 18l2.2-.8zM19 13l.7 1.8 1.8.7-1.8.7L19 18l-.7-1.8-1.8-.7 1.8-.7z"/></svg> <?= e(t('جداد النهارده')) ?> <b><?= (int)$md['new'] ?></b></span>
-        <span class="ld-stat"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1zM4 10h16M8 3v4M16 3v4"/></svg> <?= e(t('اجتماعات')) ?> <b><?= count($md['meet']) ?></b></span>
         <a class="btn-primary ms-auto" href="<?= e(url('prospects', ['queue' => 1])) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg> <?= e(t('ابدأ شغل النهارده')) ?></a></div>
+      <div class="ui-kpis"><div class="ui-kpi ui-st<?= $md['over'] ? ' ix-bad' : '' ?>"><b><?= (int)$md['due'] ?></b><span><?= e(t('مستحقين')) ?><?php if ($md['over']): ?> (<?= e(t('%s متأخرين', (int)$md['over'])) ?>)<?php endif; ?></span></div><div class="ui-kpi ui-st"><b><?= (int)$md['new'] ?></b><span><?= e(t('جداد النهارده')) ?></span></div><div class="ui-kpi ui-st"><b><?= count($md['meet']) ?></b><span><?= e(t('اجتماعات')) ?></span></div></div>
       <div class="grid md:grid-cols-2 gap-4">
         <div><div class="text-[11px] text-ink-500 mb-1"><?= e(t('ابدأ بدول (الأهم الأول)')) ?></div><div class="divide-y divide-ink-100">
           <?php foreach ($md['top'] as $x): ?><a href="<?= e(url('prospects', ['lead' => $x['id']])) ?>" class="flex items-center gap-2 py-1.5 text-sm hover:bg-ink-50 rounded px-1"><span class="w-6 text-center text-[11px] font-bold rounded-full <?= $x['score'] >= 60 ? 'bg-lime-500 text-white' : 'bg-ink-100 text-ink-600' ?>"><?= (int)$x['score'] ?></span><span class="font-medium text-ink-900 truncate"><?= e($x['name']) ?></span><span class="text-[11px] truncate flex-1 <?= $x['over'] ? 'text-red-600' : 'text-ink-500' ?>"><?= e($x['note']) ?></span></a><?php endforeach; ?>
-          <?php if (!$md['top']): ?><p class="text-xs text-ink-400 py-2"><?= e(t('مفيش متابعات مستحقة 👏')) ?></p><?php endif; ?></div></div>
+          <?php if (!$md['top']): ?><p class="text-xs text-ink-400 py-2"><?= e(trim(preg_replace('/\s*👏$/u', '', t('مفيش متابعات مستحقة 👏')))) ?></p><?php endif; ?></div></div>
         <div><div class="text-[11px] text-ink-500 mb-1"><?= e(t('اجتماعات النهارده')) ?></div>
           <?php foreach ($md['meet'] as $mt): ?><a href="<?= e(url('prospects', ['lead' => (int)$mt['id']])) ?>" class="flex items-center gap-2 py-1.5 text-sm hover:bg-ink-50 rounded px-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a1 1 0 011-1h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1zM4 10h16M8 3v4M16 3v4"/></svg> <b><?= e(fmt_date($mt['start_at'], 'h:i A')) ?></b> <span class="truncate"><?= e($mt['name']) ?></span></a><?php endforeach; ?>
           <?php if (!$md['meet']): ?><p class="text-xs text-ink-400 py-2"><?= e(t('مفيش اجتماعات النهارده.')) ?></p><?php endif; ?></div>
@@ -616,6 +625,8 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <?php endforeach; ?>
       </div>
     </div>
+
+    <?php if ($steps && $suSkip && $stepsDone < count($steps)): ?><form method="post" data-no-ajax class="mt-4"><?= csrf_field() ?><input type="hidden" name="setup" value="show"><button class="link text-sm"><?= e(t('إظهار خطوات الإعداد (أُنجز %s من %s)', $stepsDone, count($steps))) ?></button></form><?php endif; ?>
 
     <?php if (function_exists('ai_team_svg')): /* فريق الوكلاء: 8 وكلاء بيشتغلوا لحظيًا مع نشاط كل فانكشن */ ?>
       <details class="mt-6 dh-team" data-w="aiteam" open><summary><?= ui_icon('users', 'w-4 h-4') ?><b><?= e(t('فريق الوكلاء')) ?></b><?= ui_icon('chevron', 'w-4 h-4 dh-ch') ?></summary>

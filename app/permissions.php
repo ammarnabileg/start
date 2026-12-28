@@ -121,6 +121,7 @@ function valid_role(string $role, ?int $wid = null): bool
 function page_permission(string $page): ?string
 {
     if ($page === 'approvals' && can('posts.manage')) return 'posts.manage'; // من يوافق قد لا يملك إنشاء المنشورات
+    if ($page === 'waiting') return can('inbox.reply') ? 'inbox.reply' : 'comments.reply'; // رسائل وتعليقات في قائمة واحدة
     $map = [
         'compose' => 'posts.create', 'content_bank' => 'posts.create', 'content_plan' => 'posts.create', 'designer' => 'posts.create', 'approvals' => 'posts.create', 'post_log' => 'posts.manage', 'bulk' => 'posts.create',
         'posts' => 'posts.view', 'calendar' => 'posts.view', 'post_edit' => 'posts.view', 'queue' => 'posts.manage',
@@ -130,7 +131,7 @@ function page_permission(string $page): ?string
         'analytics' => 'analytics.view', 'inbox_analytics' => 'analytics.view', 'assistant' => 'ai.use', 'ai_task' => 'ai.use', 'knowledge' => 'ai.use', 'media' => 'posts.view',
         'reports' => 'analytics.view', 'report_print' => 'analytics.view', 'goals' => 'analytics.view',
         'ads' => 'ads.view', 'ad_campaign' => 'ads.view', 'ad_report' => 'ads.view', 'ad_audiences' => 'ads.view', 'leads' => 'ads.view', 'ad_create' => 'ads.spend', 'ad_builder' => 'ads.view',
-        'competitors' => 'analytics.view', 'tenders' => 'crm.view', 'tender_awards' => 'crm.view', 'market_index' => 'crm.view', 'prospects' => 'crm.view', 'gmb_reviews' => 'gmb.view', 'gmb_location' => 'gmb.view', 'gmb_media' => 'gmb.view',
+        'competitors' => 'analytics.view', 'tenders' => 'crm.view', 'tender_awards' => 'crm.view', 'market_index' => 'crm.view', 'market_party' => 'crm.view', 'prospects' => 'crm.view', 'gmb_reviews' => 'gmb.view', 'gmb_location' => 'gmb.view', 'gmb_media' => 'gmb.view',
         'phone_numbers' => 'phone.view', 'phone_kyc' => 'phone.view', 'sms_mine' => 'phone.view', 'sms' => 'phone.view', 'calls' => 'phone.view',
         'crm' => 'crm.view', 'crm_find' => 'crm.view', 'crm_leads' => 'crm.view', 'crm_reports' => 'crm.view', 'crm_capture' => 'crm.view', 'forms' => 'crm.view', 'crm_settings' => 'crm.view', 'crm_doc' => 'crm.view', 'crm_brief' => 'crm.view',
         'accounts' => 'accounts.view', 'team' => 'team.manage', 'connectors' => 'integrations.manage', 'connect_ai' => 'integrations.manage', 'settings' => 'settings.manage',

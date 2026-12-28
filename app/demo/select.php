@@ -10,7 +10,7 @@ header('Content-Type: text/html; charset=utf-8');
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title><?= $ar ? 'جرّب AIPush في قطاعك' : 'Experience AIPush in Your Industry' ?></title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap" rel="stylesheet">
+<style>@font-face{font-family:Alexandria;font-weight:400 700;font-display:swap;src:url(/assets/fonts/alexandria/alexandria-arabic.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFC}@font-face{font-family:Alexandria;font-weight:400 700;font-display:swap;src:url(/assets/fonts/alexandria/alexandria-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}</style>
 <style>
 :root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0}
 @media (prefers-color-scheme:dark){:root{--bg:#0b1120;--card:#111827;--ink:#f1f5f9;--mut:#94a3b8;--line:#1f2937}}

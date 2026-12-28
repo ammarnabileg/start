@@ -104,10 +104,14 @@
     fetch(C.selfUrl, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); pairs.splice(pi, 1); badge(); keep = 'a'; mgPaint(); }).catch(function () { b.disabled = false; no(); }); }); // لا يُعرض الزوج مرة أخرى
   $('pr-mg-go').addEventListener('click', function () { var p = pairs[pi], a = jd(p[0]), b = jd(p[1]), kid = keep === 'a' ? a.id : b.id, btn = this, d = { action: 'merge', a: a.id, b: b.id, keep: kid };
     Object.keys(take).forEach(function (f) { if (take[f] !== keep) d['pick[' + (f === 'stage' ? 'stage' : f) + ']'] = 'drop'; });
-    btn.disabled = true; api(d).then(function (j) { btn.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); mergedAny = true; toast(T.merged);
-      var gone = rowOf(j.gone); if (gone) list.remove(gone); var gid = +j.gone; pairs = pairs.filter(function (x) { return +jd(x[0]).id !== gid && +jd(x[1]).id !== gid; }); badge(); keep = 'a'; mgPaint(); }).catch(function () { btn.disabled = false; toast(L.err, 'error'); }); });
+    var K = keep === 'a' ? a : b, D = keep === 'a' ? b : a, gone0 = FL.filter(function (f) { return f !== 'phone' && f !== 'email'; }).map(function (f) { var o = keep === 'a' ? 'b' : 'a', win = take[f] ? take[f] : (String(K[f] || '') === '' ? o : keep), v = win === keep ? D[f] : K[f], w = win === keep ? K[f] : D[f]; return v && String(v) !== String(w || '') ? T.f[f] + ': ' + (f === 'stage' ? P.stages[v] || v : v) : ''; }).filter(Boolean);
+    fxAsk(T.mgAsk.split('%a').join(D.name || '-').replace('%b', K.name || '-') + (gone0.length ? ' ' + T.mgDrop.replace('%s', gone0.join('، ')) : ''), { danger: true, ok: T.mgOk }).then(function (yes) { if (!yes) return;
+    btn.disabled = true; api(d).then(function (j) { btn.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); mergedAny = true; toast(T.merged); if (j.trash && LP.undoBar) { try { sessionStorage.setItem('pr_undo', j.trash + '|' + Date.now()); } catch (e) {} LP.undoBar(j.trash, T.mgUndo); mg.appendChild(document.getElementById('ld-undo')); }
+      var gone = rowOf(j.gone); if (gone) list.remove(gone); var gid = +j.gone; pairs = pairs.filter(function (x) { return +jd(x[0]).id !== gid && +jd(x[1]).id !== gid; }); badge(); keep = 'a'; mgPaint(); }).catch(function () { btn.disabled = false; toast(L.err, 'error'); }); }); });
   dups();
 
+  // بعد آخر زوج تُعاد الصفحة: يبقى زر التراجع ظاهرًا
+  try { var ud = (sessionStorage.getItem('pr_undo') || '').split('|'); sessionStorage.removeItem('pr_undo'); if (+ud[0] && Date.now() - ud[1] < 15000) (function w(n) { if (LP.undoBar) LP.undoBar(+ud[0], T.mgUndo); else if (n) setTimeout(function () { w(n - 1); }, 200); })(25); } catch (e) {}
   /* ---------- Apollo بالجملة ---------- */
   function ids() { return list.selected().map(function (r) { return jd(r).id; }); }
   if ($('pb-enrich')) $('pb-enrich').addEventListener('click', function () { var s = ids(), b = this; if (!s.length) return; b.disabled = true; b.classList.add('pd-busy');

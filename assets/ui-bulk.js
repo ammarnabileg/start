@@ -283,7 +283,7 @@
           var er = e[h], ig = ignored[h], mv = h === 'post_content' && !er ? missVars(r) : [], warn = mv.length ? f(S.vars, mv.join(' ')) : (h === 'post_content' && dup && !er ? S.dup : '');
           var extra = '';
           if (h === 'accounts') {
-            extra = '<div class="flex flex-wrap gap-1 px-1 pb-1">' + accList(r[ci]).map(function (a) { var o = ACC[a]; return '<span class="inline-flex items-center gap-1 rounded-md bg-brand-50 text-brand-800 text-[10px] px-1.5 py-0.5">' + (o ? (icon(o.pf) + esc(o.name || o.user)) : '⚠ ' + esc(a.replace(/^[؟✗]/, ''))) + '</span>'; }).join('') + '</div>';
+            extra = '<div class="flex flex-wrap gap-1 px-1 pb-1">' + accList(r[ci]).map(function (a) { var o = ACC[a]; return '<span class="inline-flex items-center gap-1 rounded-md bg-brand-50 text-brand-800 text-[10px] px-1.5 py-0.5">' + (o ? (icon(o.pf) + esc(o.name || o.user)) : uic('alert', 'w-3.5 h-3.5 inline-block align-[-2px]') + ' ' + esc(a.replace(/^[؟✗]/, ''))) + '</span>'; }).join('') + '</div>';
           }
           if (/^schedule_time/.test(h) && !er) { var tm = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(r[ci] || '').trim());
             if (tm) extra = '<div class="px-1.5 pb-1 text-[10px] text-ink-600 whitespace-nowrap">' + esc(new Date(+tm[1], tm[2] - 1, +tm[3], +tm[4], +tm[5]).toLocaleString(loc, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })) + '</div>'; }

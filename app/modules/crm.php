@@ -52,7 +52,7 @@ function crm_stage_set(array $l, string $s, string $lost = ''): bool
 {
     $stages = crm_stages(); if (!isset($stages[$s]) || $s === (string)$l['stage']) return false;
     db()->prepare("UPDATE crm_leads SET stage = ?, lost_reason = IF(? = 'lost', lost_reason, NULL) WHERE id = ? AND workspace_id = ?")->execute([$s, $s, (int)$l['id'], (int)ws('id')]);
-    crm_act_add((int)$l['id'], 'stage', ($stages[$l['stage']] ?? $l['stage']) . (is_rtl() ? ' ← ' : ' → ') . $stages[$s]);
+    crm_act_stage((int)$l['id'], (string)$l['stage'], $s);
     if ($s === 'lost') crm_set_lost_reason((int)$l['id'], $lost);
     crm_push_ad_stage(crm_lead((int)$l['id']));
     return true;
@@ -140,7 +140,7 @@ function crm_key_banner(): string
     $s = crm_key_status(); if ($s['msg'] === '') return '';
     $warn = !$s['ok']; $cls = $warn ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-blue-50 border-blue-200 text-blue-900';
     $link = (can('integrations.manage') || is_ws_owner()) ? ' <a href="' . e(url('connectors')) . '" class="underline font-semibold">' . e(t('التكاملات')) . '</a>' : '';
-    return '<div class="rounded-xl border px-4 py-3 text-sm mb-4 ' . $cls . '">' . ($warn ? '⚠️ ' : 'ℹ️ ') . e($s['msg']) . $link . '</div>';
+    return '<div class="rounded-xl border px-4 py-3 text-sm mb-4 ' . $cls . '">' . ui_icon($warn ? 'alert' : 'bulb', 'w-4 h-4 inline-block align-[-3px]') . ' ' . e($s['msg']) . $link . '</div>';
 }
 
 /** اختبارات بس: بديل لـ Apollo من مجلد الـ fixtures */
@@ -583,7 +583,7 @@ function crm_add_to_sequence(array $l, string $seq, string $acc, string $seqName
     if (empty($c['id'])) throw new CrmException(t('Apollo ماقبلش يضيف العميل كجهة اتصال.'));
     crm_api('/emailer_campaigns/' . rawurlencode($seq) . '/add_contact_ids', ['emailer_campaign_id' => $seq, 'contact_ids' => [(string)$c['id']], 'send_email_from_email_account_id' => $acc]);
     crm_act_add((int)$l['id'], 'email', t('اتضاف لـ Sequence: %s', $seqName ?: $seq));
-    if ($l['stage'] === 'new') db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]);
+    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
     log_activity('crm.sequence', $l['id'] . ' ' . $seq);
 }
 
@@ -720,7 +720,7 @@ function crm_send_email(array $l, string $subject, string $text, string $via = '
     if (!$sent) throw ($err ?: new CrmException(t('العميل ده مالوش إيميل.')));
     crm_act_add((int)$l['id'], 'email', ($via !== '' ? $via . ' ' : '') . '“' . $subject . '”' . "\n" . mb_substr($text, 0, 1500));
     db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]);
-    if ($l['stage'] === 'new') db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]);
+    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
     return ['token' => $tok, 'sent' => $sent];
 }
 /** #72 قالب HTML للإيميل (لوجو ولون وتوقيع) + #73 رابط إلغاء الاشتراك في كل إيميل */
@@ -870,12 +870,14 @@ function ps_seasons(string $from, string $to): array
     return $out;
 }
 /** #13 اللي يقدروا يوافقوا على المنشورات (عندهم posts.manage) */
-function ws_approvers(): array
+function ws_approvers(): array { return ws_can_users('posts.manage'); }
+/** الأعضاء النشطون الذين يملكون صلاحية بعينها، والمالك دائمًا */
+function ws_can_users(string $perm): array
 {
     $out = [];
     // من أعضاء الشركة كلهم: مدير النشر قد لا يملك قسم العملاء
     $st = db()->prepare("SELECT user_id, role FROM workspace_users WHERE workspace_id = ? AND status = 'active' ORDER BY user_id"); $st->execute([(int)ws('id')]);
-    foreach ($st->fetchAll() as $m) if ($m['role'] === 'owner' || in_array('posts.manage', role_permissions((string)$m['role']), true)) $out[] = (int)$m['user_id'];
+    foreach ($st->fetchAll() as $m) if ($m['role'] === 'owner' || in_array($perm, role_permissions((string)$m['role']), true)) $out[] = (int)$m['user_id'];
     return $out;
 }
 /** #1 قوالب منشورات جاهزة حسب المجال؛ [ ] = خانة تتملي */
@@ -886,7 +888,17 @@ function cpt_templates(): array
 }
 
 /* ---------- #67 #95 أسباب الخسارة ---------- */
-function crm_lost_reasons(): array
+/** أسباب الخسارة بعد تعديلات الشركة. $all يعيد المخفية أيضًا، لتبقى أسماؤها في التقارير القديمة */
+function crm_lost_reasons(bool $all = false): array
+{
+    $c = json_decode((string)setting('crm_lost_' . (int)ws('id'), ''), true) ?: []; $en = function_exists('lang') && lang() === 'en'; $o = [];
+    foreach (crm_lost_defaults() as $k => $v) { $x = (array)($c['labels'][$k] ?? []); $o[$k] = trim((string)($en ? ($x['en'] ?? '') : ($x['ar'] ?? ''))) ?: $v; }
+    $oth = $o['other']; unset($o['other']);
+    foreach ((array)($c['custom'] ?? []) as $x) if (!empty($x['key'])) $o[(string)$x['key']] = $en && trim((string)($x['en'] ?? '')) !== '' ? (string)$x['en'] : (string)$x['ar'];
+    if (!$all) foreach ((array)($c['off'] ?? []) as $k) unset($o[$k]);
+    return $o + ['other' => $oth];
+}
+function crm_lost_defaults(): array
 {
     return ['price' => t('السعر غالي عليه'), 'not_interested' => t('مش مهتم'), 'competitor' => t('اختار منافس'), 'budget' => t('مالوش ميزانية دلوقتي'),
         'no_reply' => t('مش بيرد'), 'timing' => t('مش الوقت المناسب'), 'wrong' => t('مش العميل المناسب'), 'other' => t('سبب تاني')];
@@ -906,6 +918,36 @@ function crm_stage_probs(): array
     foreach (crm_stages() as $k => $_) if (!isset($c[$k])) $c[$k] = max(60, (int)$c['proposal']); // مرحلة مضافة تأتي بعد عرض السعر: كانت تُحسب بصفر
     return $c;
 }
+/** الصفقات المفتوحة موزعة على شهر إغلاقها المتوقع: القيمة، والقيمة × احتمال مرحلة العميل */
+function crm_forecast_months(?int $uid = null, int $n = 4): array
+{
+    $p = crm_stage_probs(); $p['won'] = $p['proposal']; $own = $uid === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')';
+    $now = new DateTime('first day of this month', new DateTimeZone(site_timezone())); $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
+    $o = ['late' => ['n' => 0, 'v' => 0.0, 'w' => 0.0]]; for ($i = 0; $i < $n; $i++) $o[(clone $now)->modify("+$i month")->format('Y-m')] = $o['late'];
+    $o['later'] = $o['none'] = $o['lostlead'] = $o['late']; // lostlead: صفقة ما زالت مفتوحة لعميل خسرناه، خارج الجدول
+    $st = db()->prepare("SELECT d.value, d.close_at, l.stage FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'open'$own"); $st->execute([(int)ws('id')]);
+    while ($r = $st->fetch()) { if ($r['stage'] === 'lost') { $o['lostlead']['n']++; continue; } $c = (string)$r['close_at']; $m = substr($c, 0, 7); $k = $c === '' ? 'none' : ($c < $today ? 'late' : (isset($o[$m]) ? $m : 'later')); $v = (float)$r['value'];
+        $o[$k]['n']++; $o[$k]['v'] += $v; $o[$k]['w'] += $v * ($p[(string)$r['stage']] ?? 0) / 100; }
+    return $o;
+}
+
+/** متوسط بقاء العميل في كل مرحلة قبل أن يغادرها، من سجل تغيير المراحل. الانتقال غير المفهوم أو المنقطع يُتجاوز ولا يُخمَّن */
+function crm_stage_days(string $from, string $to, ?int $uid = null): array
+{
+    $map = []; foreach (['ar', 'en'] as $lg) foreach (crm_stage_defaults($lg) + crm_stages($lg) as $k => $v) $map[$v] = $k; foreach (['ar', 'en'] as $lg) foreach (crm_stages($lg) as $k => $v) $map[$v] = $k;
+    $own = $uid === null ? '' : ' AND l.owner_id = ' . $uid;
+    $st = db()->prepare("SELECT a.*, l.created_at born FROM crm_acts a JOIN crm_leads l ON l.id = a.lead_id AND l.workspace_id = a.workspace_id WHERE a.workspace_id = ? AND a.kind = 'stage' AND a.created_at < ?$own ORDER BY a.lead_id, a.id"); $st->execute([(int)ws('id'), $to]);
+    $o = []; $lid = 0; $cur = null; $at = 0; $ord = array_flip(array_keys(crm_stages())); // إلى أين ذهبوا: مرحلة لاحقة أو خسارة أو رجوع
+    while ($r = $st->fetch()) {
+        if ($lid !== (int)$r['lead_id']) { $lid = (int)$r['lead_id']; $cur = 'new'; $at = strtotime((string)$r['born']); }
+        if (strpos((string)($r['st'] ?? ''), '>')) [$a, $b] = explode('>', (string)$r['st'], 2); else { $x = preg_split('/\s*[←→]\s*/u', (string)$r['body']); $a = $map[trim((string)($x[0] ?? ''))] ?? null; $b = count($x) === 2 ? ($map[trim((string)$x[1])] ?? null) : null; } $t = strtotime((string)$r['created_at']);
+        if ($a !== null && $a === $cur && (string)$r['created_at'] >= $from) { $o[$a]['n'] = ($o[$a]['n'] ?? 0) + 1; $o[$a]['s'] = ($o[$a]['s'] ?? 0) + max(0, $t - $at); $w = $b === 'lost' ? 'lost' : ($b !== null && isset($ord[$b], $ord[$a]) && $ord[$b] > $ord[$a] ? 'fw' : 'back'); $o[$a][$w] = ($o[$a][$w] ?? 0) + 1; }
+        $cur = $b; $at = $t;
+    }
+    $out = []; foreach ($o as $k => $x) $out[$k] = ['n' => $x['n'], 'days' => $x['s'] / $x['n'] / 86400, 'fw' => $x['fw'] ?? 0, 'lost' => $x['lost'] ?? 0];
+    return $out;
+}
+
 /** $uid: عملاء هذا العضو وغير المسندين فقط (null = الكل) */
 function crm_forecast(?int $uid = null): array
 {
@@ -975,7 +1017,9 @@ function crm_my_day(int $uid, bool $manager): array
 
 /* ---------- تنبيهات العملاء (الجرس) + #69 سرعة الرد + #70 إعادة التوزيع ---------- */
 /** أنواع إشعارات النظام: تظهر لكل عضو ولو كان قسم العملاء متوقفًا */
-function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp'"; }
+function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp','ai','review','bc','kb','tender','post'"; }
+/** رابط إشعار المنافسة: نافذة المنافسة نفسها إن حُفظ رقمها، وإلا القائمة */
+function notif_tender_url(array $n): string { if (!can('crm.view') || !module_enabled('tenders')) return url('alerts'); $a = (array)json_decode((string)($n['args'] ?? ''), true); $x = (string)end($a); return url('tenders', preg_match('/^#(\d+)$/', $x, $m) ? ['all' => 1, 'open' => (int)$m[1]] : []); }
 /** يحفظ إشعارًا واحدًا. $body نص جاهز، أو [النص الأصلي، القيم...] فيُترجم عند العرض بلغة من يقرأ */
 function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
 {
@@ -987,7 +1031,8 @@ function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
     db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $leadId, $kind, mb_substr((string)$body, 0, 300)]);
 }
 /** نص كل إشعار بلغة القارئ، والمتطابق غير المقروء في سطر واحد مع عدده */
-function notif_text(array $r): string { $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; return is_array($a) ? t((string)$r['body'], ...array_map(function ($v) { return crm_note_tr((string)$v); }, $a)) : (string)$r['body']; }
+function notif_text(array $r): string { return (string)preg_replace('/^(?:[\x{2190}-\x{2BFF}\x{1F000}-\x{1FAFF}]\x{FE0F}?\s*)+/u', '', notif_text_raw($r)); } // الرموز في أول النص تُحذف عند العرض، فيشمل القديم
+function notif_text_raw(array $r): string { $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; return is_array($a) ? t((string)$r['body'], ...array_map(function ($v) { return crm_note_tr((string)$v); }, $a)) : (string)$r['body']; }
 function notif_rows(array $rows, int $limit): array
 {
     $o = []; $at = [];
@@ -1063,11 +1108,24 @@ function crm_followup_tick(bool $mail = false): array
 function crm_sla_cfg(): array
 {
     $c = json_decode((string)setting('crm_sla_' . (int)ws('id'), ''), true) ?: [];
-    return $c + ['mins' => 60, 'move_hours' => 0];
+    return $c + ['mins' => 60, 'move_hours' => 0, 'idle' => 0];
+}
+/** عميل مفتوح مرّت عليه المدة المحددة بلا تواصل ولا موعد قادم: إشعار واحد في الجرس يوم يتجاوزها. مغلق افتراضيًا */
+function crm_idle_tick(): int
+{
+    $wid = (int)ws('id'); $d = (int)crm_sla_cfg()['idle']; if ($d < 1) return 0; $now = time(); $at = (int)setting('crm_idle_at_' . $wid, '0');
+    if (!$at) { save_setting('crm_idle_at_' . $wid, (string)$now); return 0; } if ($now - $at < 20 * 3600) return 0;
+    save_setting('crm_idle_at_' . $wid, (string)$now); $L = 'COALESCE(last_contact_at, created_at)';
+    $st = db()->prepare("SELECT id, name, owner_id FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND $L > ? AND $L <= ? AND (next_at IS NULL OR next_at < NOW()) ORDER BY id LIMIT 2000");
+    $st->execute([$wid, date('Y-m-d H:i:s', $at - $d * 86400), date('Y-m-d H:i:s', $now - $d * 86400)]); $by = [];
+    $mem = array_map('intval', array_column(crm_members(), 'id')); foreach ($st->fetchAll() as $l) $by[in_array((int)$l['owner_id'], $mem, true) ? (int)$l['owner_id'] : 0][] = $l;
+    foreach ($by as $o => $x) crm_notify($o ?: null, count($x) === 1 ? (int)$x[0]['id'] : null, 'idle', count($x) === 1 ? ['%s بلا تواصل. المدة بالأيام: %s', (string)$x[0]['name'], $d] : ['%s من العملاء بلا تواصل. المدة بالأيام: %s. أولهم: %s', count($x), $d, (string)$x[0]['name']]);
+    return count($by);
 }
 /** بيشتغل مع الـ cron ومع فتح صفحة العملاء: عميل جديد عدّى الوقت ومحدش كلّمه → تنبيه، ولو عدّى وقت أطول → يتنقل لحد تاني */
 function crm_sla_tick(): int
 {
+    try { crm_idle_tick(); } catch (Throwable $e) { error_log('crm idle: ' . $e->getMessage()); }
     $wid = (int)ws('id'); $c = crm_sla_cfg(); $n = 0;
     // بنبدأ من وقت تشغيل الميزة، عشان أول مرة ماتطلعش تنبيهات لكل العملاء القدام
     $since = (string)setting('crm_sla_since_' . $wid, '');
@@ -1558,7 +1616,7 @@ function crm_leads_per_post(): array
 function to_lead_script(): void
 {
     echo '<script>window.TOLEAD = ' . json_encode(['url' => url('crm_leads'), 'csrf' => csrf_token(), 'added' => t('اتضاف للـ Leads ✓'), 'merged' => t('كان موجود، ربطناه بنفس العميل'), 'open' => t('افتح'), 'err' => t('حصل خطأ، جرب تاني')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
-        . '<script src="assets/to-lead.js?v=' . e(APP_VERSION) . '"></script>';
+        . '<script src="assets/to-lead.js?v=' . asset_v('assets/to-lead.js') . '"></script>';
 }
 
 /** أنواع التواصل في سجل العميل */
@@ -1571,6 +1629,13 @@ function crm_act_add(int $leadId, string $kind, string $body = ''): void
     if (!isset(crm_act_kinds()[$kind])) return;
     db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, ?, ?, ?)')
         ->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
+}
+/** انتقال بين مرحلتين: النص للقراءة، والمفتاحان للحساب */
+function crm_act_stage(int $leadId, string $from, string $to): void
+{
+    $n = crm_stages(); $b = mb_substr(($n[$from] ?? $from) . (is_rtl() ? ' ← ' : ' → ') . ($n[$to] ?? $to), 0, 2000);
+    try { db()->prepare("INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body, st) VALUES (?, ?, ?, 'stage', ?, ?)")->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $b, $from . '>' . $to]); }
+    catch (PDOException $e) { if (strpos($e->getMessage(), '42S22') === false) throw $e; crm_act_add($leadId, 'stage', $b); } // العمود لم يُضف بعد (بين النشر وأول طلب)
 }
 function crm_acts(int $leadId): array
 {

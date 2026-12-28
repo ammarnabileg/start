@@ -23,7 +23,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اكتب إيميل واحد على الأقل.'));
             redirect(url('reports'));
         }
+        // ملخص الإدارة فيه أرقام العملاء والصفقات: لا يختاره ولا يغيّر مستلميه إلا من يرى العملاء
+        $view = ($_POST['view'] ?? '') === 'exec' ? 'exec' : 'full'; $cur = rp_mail_view($wid);
+        if (!can('crm.view')) {
+            if ($cur !== 'exec' && $view === 'exec') { flash('error', t('ملخص الإدارة يعرض أرقام العملاء، واختياره يحتاج صلاحية عرض العملاء.')); redirect(url('reports')); }
+            $norm = function (array $l) { $l = array_map('mb_strtolower', $l); sort($l); return array_values(array_unique($l)); };
+            if ($cur === 'exec' && $norm($emails) !== $norm(rp_parse_emails((string)rp_schedule($wid)['recipients'])[0])) { flash('error', t('لم يُحفظ شيء. التقرير الدوري مضبوط على ملخص الإدارة، وتغيير مستلميه يحتاج صلاحية عرض العملاء.')); redirect(url('reports')); }
+            $view = $cur;
+        }
         rp_save_schedule($wid, implode(', ', $emails), $freq, $lang);
+        save_setting('rp_view_' . $wid, $view);
         log_activity('reports.schedule', $freq . ' ' . implode(',', $emails));
         flash('success', $freq === 'off' ? t('حُفظت الإعدادات. الإرسال الدوري متوقف.') : t('حُفظت إعدادات التقرير الدوري.'));
     } elseif ($action === 'send_test') {
@@ -34,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int)setting('rp_test_' . $wid, 0) > time() - 60) { flash('error', t('أُرسلت تجربة قبل أقل من دقيقة. انتظر قليلًا ثم أعد المحاولة.')); redirect(url('reports')); }
         save_setting('rp_test_' . $wid, (string)time());
         $kind = $s['frequency'] === 'monthly' ? 'last_month' : 'last_week';
-        [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang']);
+        [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang'], can('crm.view') ? null : 'full'); // التجربة لا تكشف أرقام العملاء لمن لا يراها
         rp_mark_sent($wid, gmdate('Y-m-d H:i') . ' test ok=' . $ok . ' fail=' . $fail, false);
         log_activity('reports.test_email', 'ok=' . $ok . ' fail=' . $fail);
         if ($fail === 0) {
@@ -114,6 +123,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
         <?php else: ?>
           <div class="flex flex-wrap items-center gap-2">
             <button class="btn-primary"><?= e(t('إنشاء التقرير')) ?></button>
+            <button class="btn-ghost" name="view" value="exec" title="<?= e(t('الأرقام الرئيسية وسبب تغيّرها والأهداف والمبيعات في صفحة A4 واحدة')) ?>"><?= e(t('ملخص الإدارة (صفحة واحدة)')) ?></button>
             <button type="button" id="rp-save" class="btn-ghost" title="<?= e(t('محفوظ على هذا المتصفح فقط')) ?>"><?= e(t('احفظ الإعداد ده')) ?></button>
             <span class="text-xs text-ink-500"><?= e(t('بيفتح في تبويب جديد.')) ?> · <?= e(t('الإعدادات المحفوظة على هذا المتصفح فقط.')) ?></span>
           </div>
@@ -122,6 +132,17 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
       </form>
 
       <div class="lg:col-span-2 space-y-5">
+        <?php if (rp_clients($wid) && $accounts): $sel = function (string $n, int $on) use ($accounts, $limited) { $o = '<select name="' . $n . '" class="input" aria-label="' . e(t('الحساب')) . '">' . ($limited ? '' : '<option value="">' . e(t('كل الحسابات')) . '</option>'); foreach (array_values($accounts) as $i => $a) $o .= '<option value="' . e((string)($a['_id'] ?? '')) . '"' . ($i === $on ? ' selected' : '') . '>' . e(rp_acc_name($a) . ' · ' . platform_label((string)($a['platform'] ?? ''))) . '</option>'; return $o . '</select>'; }; ?>
+        <form method="get" action="index.php" target="_blank" rel="noopener" class="card p-6 space-y-4" id="rp-cmp">
+          <input type="hidden" name="p" value="report_print"><input type="hidden" name="view" value="cmp"><input type="hidden" name="period" value="custom">
+          <div><h2 class="font-bold text-ink-900"><?= e(t('قارن حسابين أو فترتين')) ?></h2><p class="text-sm text-ink-500 mt-1"><?= e(t('اختر الحساب نفسه بتاريخين مختلفين، أو حسابين في الفترة نفسها.')) ?></p></div>
+          <?php foreach ([['', t('الأول'), $m['from'], $m['to'], 0], ['2', t('الثاني'), $m['pfrom'], $m['pto'], 0]] as [$sx, $sl, $sf, $st, $so]): ?>
+          <fieldset class="space-y-2"><legend class="label"><?= e($sl) ?></legend><?= $sel('a' . $sx, $so) ?>
+            <span class="flex items-center gap-2"><input type="date" required name="from<?= $sx ?>" class="input min-w-0 flex-1" value="<?= e($sf) ?>" max="<?= e($cm['today']) ?>" aria-label="<?= e($sl . ': ' . t('من')) ?>"><span class="text-ink-500">-</span><input type="date" required name="to<?= $sx ?>" class="input min-w-0 flex-1" value="<?= e($st) ?>" max="<?= e($cm['today']) ?>" aria-label="<?= e($sl . ': ' . t('إلى')) ?>"></span></fieldset>
+          <?php endforeach; ?>
+          <button class="btn-primary"><?= e(t('قارن')) ?></button>
+        </form>
+        <?php endif; ?>
         <div class="card p-6">
           <h2 class="font-bold text-ink-900"><?= e(t('التقرير بالإيميل')) ?></h2>
           <?php if (!$canManage): ?>
@@ -149,6 +170,9 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
                     <option value="ar" <?= $sched['lang'] === 'ar' ? 'selected' : '' ?>>العربية</option>
                   </select></label>
               </div>
+              <label class="block"><span class="label"><?= e(t('المحتوى')) ?></span>
+                <select name="view" class="input" <?= can('crm.view') ? '' : 'disabled' ?>><option value="full"><?= e(t('التقرير الكامل')) ?></option><option value="exec" <?= rp_mail_view($wid) === 'exec' ? 'selected' : '' ?>><?= e(t('ملخص الإدارة')) ?></option></select>
+                <span class="text-xs text-ink-500"><?= e(can('crm.view') ? t('ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة.') : t('اختيار المحتوى يحتاج صلاحية عرض العملاء، لأن ملخص الإدارة يعرض أرقامهم.')) ?></span></label>
               <?php
               $nx = rp_next_send($sched, $tz); $dueNow = (bool)rp_due($sched, $tz);
               ?>

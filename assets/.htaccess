@@ -1,0 +1,8 @@
+# الملفات المطلوبة برقم إصدار (?v=) لا تتغير تحت الرابط نفسه، فيحفظها المتصفح سنة. غيرها يبقى كما كان
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|js|woff2?|png|svg|webp|jpe?g|ico)$">
+    <If "%{QUERY_STRING} =~ /(^|&)v=[0-9A-Za-z._-]+/">
+      Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+  </FilesMatch>
+</IfModule>

@@ -165,7 +165,7 @@ $__sec = function () use ($z, $fx, $inline, $res, $errs, $per, $plat, $platforms
             ?>
             <p class="text-xs text-ink-500 mb-2"><?= e(t('الرسائل يوم بيوم')) ?></p>
             <div id="ia-chart" class="h-64" data-cfg="<?= e(json_encode(['labels' => $lab, 'rv' => $rv, 'sv' => $sv, 'rl' => t('وصلت'), 'sl' => t('اتبعتت'), 'aria' => t('الرسائل يوم بيوم')], JSON_UNESCAPED_UNICODE)) ?>"><?= an_bars($bars, 'bg-cyan-500') ?></div>
-            <?php if (!$inline): // داخل التحليلات الملفان محمّلان مع الصفحة ?><script src="assets/vendor/echarts.min.js?v=5.5.1"></script><script src="assets/charts.js?v=<?= asset_v('assets/charts.js') ?>"></script><?php endif; ?>
+            <?php if (!$inline): // داخل التحليلات الملفان محمّلان مع الصفحة ?><script src="assets/charts.js?v=<?= asset_v('assets/charts.js') ?>"></script><?php endif; ?>
             <script>
             (function () {
               var go = function () {

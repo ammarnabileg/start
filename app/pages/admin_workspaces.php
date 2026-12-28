@@ -4,7 +4,7 @@ admin_only();
 $pdo = db();
 $me = current_user();
 $subLabels = ['none' => t('بلا اشتراك'), 'pending_payment' => t('بانتظار الدفع'), 'trialing' => t('تجريبي'), 'active' => t('نشط'), 'past_due' => t('متأخر السداد'), 'canceled' => t('ملغي'), 'expired' => t('منتهي')];
-$tabKeys = ['requests', 'active', 'suspended', 'rejected', 'all'];
+$tabKeys = ['requests', 'active', 'idle', 'suspended', 'rejected', 'all'];
 $q = in_str($_GET, 'q', 120);
 $tab = in_str($_GET, 'tab', 12); if (!in_array($tab, $tabKeys, true)) $tab = $q !== '' ? 'all' : 'requests';
 
@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $log = function (int $wid, string $action, ?string $old, ?string $new, string $reason = '') use ($pdo, $me) {
         $pdo->prepare('INSERT INTO ws_approvals (workspace_id, admin_id, action, old_state, new_state, reason) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute([$wid, $me['id'], $action, $old === null ? null : mb_substr($old, 0, 60), $new === null ? null : mb_substr($new, 0, 60), mb_substr($reason, 0, 400)]);
-        $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $wid, 'admin.ws_' . $action, mb_substr('#' . $wid . ($reason !== '' ? ' - ' . $reason : ''), 0, 500)]);
+        $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $wid, 'admin.ws_' . $action, mb_substr('#' . $wid . ($reason !== '' ? ($action === 'enter' ? ' — ' : ' - ') . $reason : ''), 0, 500)]);
     };
     $userByMail = function (string $mail) use ($pdo): ?array { $st = $pdo->prepare("SELECT id, name, email FROM users WHERE email = ? AND COALESCE(status, 'active') = 'active'"); $st->execute([strtolower($mail)]); return $st->fetch() ?: null; };
 
@@ -151,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $ok = ws_access_where('w');
-$conds = ['requests' => "w.approval_status = 'pending_review'", 'active' => $ok, 'suspended' => "COALESCE(w.approval_status, 'approved') = 'approved' AND NOT ($ok)", 'rejected' => "w.approval_status = 'rejected'", 'all' => '1=1'];
+$conds = ['requests' => "w.approval_status = 'pending_review'", 'active' => $ok, 'idle' => "$ok AND " . po_idle_where(), 'suspended' => "COALESCE(w.approval_status, 'approved') = 'approved' AND NOT ($ok)", 'rejected' => "w.approval_status = 'rejected'", 'all' => '1=1'];
 $sel = []; foreach ($conds as $c) $sel[] = "COALESCE(SUM(CASE WHEN $c THEN 1 ELSE 0 END), 0)";
 $counts = array_combine($tabKeys, array_map('intval', $pdo->query('SELECT ' . implode(', ', $sel) . " FROM workspaces w WHERE COALESCE(w.status, 'active') <> 'deleted'")->fetch(PDO::FETCH_NUM)));
 
@@ -165,8 +165,8 @@ elseif ($q !== '') { // الاسم أو بريد أي عضو أو اسمه أو 
 $st = $pdo->prepare("SELECT COUNT(*) FROM workspaces w WHERE $where"); $st->execute($args); $total = (int)$st->fetchColumn();
 [$n, $pages, $off] = pager($total, 25);
 $st = $pdo->prepare("SELECT w.*, (SELECT COUNT(*) FROM workspace_users wu WHERE wu.workspace_id = w.id AND wu.status = 'active') members,
-    (SELECT MAX(a.created_at) FROM activity_log a WHERE a.workspace_id = w.id) last_activity
-    FROM workspaces w WHERE $where ORDER BY " . ($tab === 'requests' ? 'w.created_at ASC, w.id ASC' : 'w.name, w.id') . " LIMIT 25 OFFSET $off");
+    " . po_last_sql() . " last_activity
+    FROM workspaces w WHERE $where ORDER BY " . ($tab === 'requests' ? 'w.created_at ASC, w.id ASC' : ($tab === 'idle' ? 'last_activity ASC, w.id' : 'w.name, w.id')) . " LIMIT 25 OFFSET $off");
 $st->execute($args); $list = $st->fetchAll();
 
 $decisions = []; $owners = [];
@@ -179,7 +179,7 @@ if ($list) {
 
 render(t('الشركات والطلبات'), 'admin_workspaces', function () use ($list, $owners, $q, $tab, $counts, $decisions, $subLabels, $ver, $total, $n, $pages) {
     $cs = countries(); $hasCap = function_exists('apify_cap');
-    $tabs = ['requests' => t('طلبات جديدة'), 'active' => t('نشطة'), 'suspended' => t('متوقفة أو منتهية'), 'rejected' => t('مرفوضة'), 'all' => t('الكل')];
+    $tabs = ['requests' => t('طلبات جديدة'), 'active' => t('نشطة'), 'idle' => t('بلا نشاط منذ %s يومًا', PO_IDLE_DAYS), 'suspended' => t('متوقفة أو منتهية'), 'rejected' => t('مرفوضة'), 'all' => t('الكل')];
     $acts = ['approve' => t('اعتماد الطلب'), 'reject' => t('رفض'), 'suspend' => t('إيقاف'), 'activate' => t('إعادة تشغيل'), 'billing' => t('تعديل الاشتراك'), 'extend' => t('تمديد الاشتراك'), 'enter' => t('دخول مؤقت للدعم'), 'admin_create' => t('إنشاء من الإدارة'), 'rename' => t('تغيير الاسم'), 'owner' => t('إضافة مالك'), 'delete' => t('حذف'), 'apify_cap' => t('تغيير حد البحث')];
     $states = $subLabels + ['approved' => t('معتمدة'), 'rejected' => t('مرفوضة'), 'pending_review' => t('قيد المراجعة'), 'suspended' => t('موقوفة'), 'deleted' => t('محذوفة'), 'owner' => t('مالك')];
     ?>
@@ -191,7 +191,7 @@ render(t('الشركات والطلبات'), 'admin_workspaces', function () use
     <form method="get" class="flex gap-2 mb-4" role="search"><input type="hidden" name="p" value="admin_workspaces"><input type="hidden" name="tab" value="<?= e($q !== '' ? $tab : 'all') ?>">
       <input type="search" name="q" value="<?= e($q) ?>" maxlength="120" class="input !mt-0 flex-1" placeholder="<?= e(t('ابحث باسم الشركة أو بريد أحد أعضائها أو رقم الطلب')) ?>" aria-label="<?= e(t('بحث عن شركة')) ?>"><button class="btn-ghost"><?= e(t('بحث')) ?></button></form>
     <?php if ($q !== ''): ?><p class="text-sm text-ink-500 mb-3" role="status"><?= e(t('عدد النتائج: %s', $total)) ?> · <a class="text-brand-700 underline" href="<?= e(url('admin_workspaces', ['tab' => $tab])) ?>"><?= e(t('مسح البحث')) ?></a></p><?php endif; ?>
-    <?php if (!$list) echo '<div class="card">' . ui_empty($q !== '' ? t('لا توجد شركات مطابقة') : ($tab === 'requests' ? t('لا توجد طلبات جديدة') : t('لا توجد شركات هنا')), $q !== '' ? t('جرّب اسمًا آخر، أو ابحث في تبويب «الكل».') : ($tab === 'requests' ? t('عندما يطلب أحد إنشاء شركة يظهر طلبه هنا لتعتمده أو ترفضه.') : ''), 'building') . '</div>'; ?>
+    <?php if (!$list) echo '<div class="card">' . ui_empty($q !== '' ? t('لا توجد شركات مطابقة') : ($tab === 'requests' ? t('لا توجد طلبات جديدة') : ($tab === 'idle' ? t('كل الشركات العاملة استخدمها فريقها مؤخرًا') : t('لا توجد شركات هنا'))), $q !== '' ? t('جرّب اسمًا آخر، أو ابحث في تبويب «الكل».') : ($tab === 'requests' ? t('عندما يطلب أحد إنشاء شركة يظهر طلبه هنا لتعتمده أو ترفضه.') : ''), 'building') . '</div>'; ?>
     <div class="space-y-3">
     <?php foreach ($list as $w): $wid = (int)$w['id']; $meta = json_decode((string)($w['request_meta'] ?? ''), true) ?: []; $ap = (string)$w['approval_status']; $susp = ($w['status'] ?? 'active') === 'suspended';
         $gate = ws_access_state($w); $cc = strtoupper((string)($meta['country'] ?? setting('country_' . $wid, '')));
@@ -211,7 +211,7 @@ render(t('الشركات والطلبات'), 'admin_workspaces', function () use
               if (is_string($meta['email'] ?? null)) $row(t('بريد الطلب'), $meta['email'], true); if (is_string($meta['contact'] ?? null)) $row(t('للتواصل'), $meta['contact'], true);
               if ($cc && isset($cs[$cc])) $row(t('الدولة'), (string)$cs[$cc][lang() === 'ar' ? 'ar' : 'en']); if (is_string($meta['biz_type'] ?? null)) $row(t('النشاط'), $meta['biz_type']);
               $row(t('الأعضاء'), (string)$w['members']); $row(t('الخطة'), (string)$w['plan']); $row(t('ينتهي'), $w['sub_end'] ? adm_day((string)$w['sub_end']) : '');
-              $row(t('أُنشئت'), adm_time((string)$w['created_at'], 'd/m/Y')); $row(t('آخر نشاط'), adm_time($w['last_activity'])); ?></dl>
+              $row(t('أُنشئت'), adm_time((string)$w['created_at'], 'd/m/Y')); $row(t('آخر نشاط للفريق'), adm_time($w['last_activity'])); ?></dl>
             <?php if ($ap === 'rejected' && !empty($w['reject_reason'])): ?><p class="text-xs text-red-700 mt-2"><?= e(t('سبب الرفض:')) ?> <?= e($w['reject_reason']) ?></p><?php endif; ?>
           </div>
         </div>
@@ -250,7 +250,7 @@ render(t('الشركات والطلبات'), 'admin_workspaces', function () use
     echo adm_dialog('dw-off', t('إيقاف شركة'), 'suspend', $v . $ta('ws-r', t('سبب الإيقاف (يصل إلى المالك)')), t('إيقاف الشركة'), true, t('يتوقف وصول الفريق والمنشورات المجدولة فورًا. البيانات تبقى محفوظة.'));
     echo adm_dialog('dw-on', t('إعادة تشغيل شركة'), 'activate', $v, t('إعادة التشغيل'), false, t('يعود وصول الفريق إن كان الاشتراك ساريًا.'));
     echo adm_dialog('dw-ext', t('تمديد اشتراك'), 'extend', $v . $in('we-d', t('عدد الأيام'), 'name="days" type="number" min="1" max="3650" value="30" required dir="ltr"'), t('تمديد'), false, t('يبدأ التمديد من تاريخ النهاية الحالي، أو من اليوم إن كان الاشتراك منتهيًا.'));
-    echo adm_dialog('dw-in', t('دخول مؤقت إلى'), 'enter', $in('wi-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('ينتهي الدخول بعد ساعتين، ويُحفظ مع سببه في سجل النشاط.'));
+    echo adm_dialog('dw-in', t('دخول مؤقت إلى'), 'enter', $in('wi-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('ينتهي الدخول بعد ساعتين، ويرى مالك الشركة وقته واسمك وسببه في صفحة الفريق.'));
     echo adm_dialog('dw-name', t('تغيير اسم'), 'rename', $in('wm-n', t('الاسم الجديد'), 'name="new_name" required maxlength="120"'), t('حفظ'));
     echo adm_dialog('dw-own', t('إضافة مالك إلى'), 'owner', $in('wo-e', t('بريد المالك الجديد'), $mailA . ' required'), t('إضافة المالك'), false, t('للمالك كل الصلاحيات على الشركة. يبقى المالكون الحاليون كما هم.'));
     if ($hasCap) echo adm_dialog('dw-cap', t('حد البحث الشهري لشركة'), 'apify_cap', $in('wc-c', t('أقصى عدد عمليات في الشهر'), 'name="cap" type="number" min="0" max="1000000" required dir="ltr"'), t('حفظ'));

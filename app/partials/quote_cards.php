@@ -2,7 +2,7 @@
 // بطاقات نصية: ملف نصوص → صور بخط المستخدم → صفوف في الجدولة بالجملة. الرسم في المتصفح (تشكيل العربي صحيح).
 $qcFonts = ['Aref Ruqaa' => 'Aref+Ruqaa:wght@400;700', 'Amiri' => 'Amiri:wght@400;700', 'Noto Naskh Arabic' => 'Noto+Naskh+Arabic:wght@400;700', 'Reem Kufi' => 'Reem+Kufi:wght@400;700', 'El Messiri' => 'El+Messiri:wght@400;700', 'Cairo' => 'Cairo:wght@400;700', 'Tajawal' => 'Tajawal:wght@400;700', 'Lateef' => 'Lateef:wght@400;700'];
 ?>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?<?= e(implode('&', array_map(fn($f) => 'family=' . $f, $qcFonts))) ?>&display=swap">
+<link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet">
 <style>
 #bk-qc .qc-dlg{display:flex;flex-direction:column;width:100%;max-width:1040px;max-height:92vh;padding:0;overflow:hidden}
 #bk-qc .qc-hd,#bk-qc .qc-ft{display:flex;align-items:center;gap:.6rem;padding:.9rem 1.25rem;border-color:rgba(148,163,184,.3)}

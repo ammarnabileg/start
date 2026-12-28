@@ -35,11 +35,12 @@
   function vis() { var v = H.rows ? H.rows() : []; return v.indexOf(cur) > -1 ? v : [cur]; }
   function posPaint() { var v = vis(), i = v.indexOf(cur); $('pd-pos').textContent = v.length > 1 ? (i + 1) + ' / ' + v.length : ''; $$('#pr-dlg [data-nav]').forEach(function (b) { b.classList.toggle('hidden', v.length < 2); }); }
   function loadActs(r, d) {
+    if ($('pd-src')) $('pd-src').classList.add('hidden');
     $('pd-acts').innerHTML = '<li class="h-12 mk-sk"></li><li class="h-12 mk-sk"></li><li class="h-12 mk-sk"></li>'; $('pd-acts-n').textContent = '';
     fetch(C.selfUrl + '&ajax=lead&id=' + d.id, { credentials: 'same-origin' }).then(function (x) { if (!x.ok) throw new Error('HTTP ' + x.status); return x.text(); })
       .then(function (t) { var j; try { j = JSON.parse(t.slice(t.indexOf('{'))); } catch (e) { throw new Error('bad json'); } // لو السيرفر طبع تحذير قبل الرد
         if (cur !== r) return; if (!j.ok) throw new Error('not ok');
-        acts(j.acts); nextShow(j.next, j.due); var dd = jd(r); dd.next = j.next || ''; dd.due = j.due || 0; dd.next_at = ''; if (j.next_note !== undefined) dd.next_note = j.next_note; r.dataset.j = JSON.stringify(dd); HK.data.forEach(function (fn) { try { fn(j, d, r); } catch (e) { if (window.console) console.error(e); } }); if (j.company) { $('pd-co').href = j.company; $('pd-co').classList.remove('hidden'); } })
+        acts(j.acts); nextShow(j.next, j.due); var dd = jd(r); dd.next = j.next || ''; dd.due = j.due || 0; dd.next_at = ''; if (j.next_note !== undefined) dd.next_note = j.next_note; r.dataset.j = JSON.stringify(dd); HK.data.forEach(function (fn) { try { fn(j, d, r); } catch (e) { if (window.console) console.error(e); } }); if (j.src_url && $('pd-src')) { $('pd-src').href = j.src_url; $('pd-src').classList.remove('hidden'); } if (j.company) { $('pd-co').href = j.company; $('pd-co').classList.remove('hidden'); } })
       .catch(function (e) { if (cur !== r) return; if (window.console) console.warn('lead acts', e);
         $('pd-acts').innerHTML = '<li class="!ps-0 text-sm text-ink-500">' + esc(L.loadErr) + ' <button type="button" class="link" data-retry>' + esc(L.retry) + '</button></li>'; }); }
   (function sheet() { var hero = document.querySelector('#pr-dlg .pd-hero'), side = document.querySelector('#pr-dlg .pd-side'); if (!hero || !side || hero.querySelector('.pd-info')) return;
@@ -80,8 +81,9 @@
   function nav(step) { var v = vis(), i = v.indexOf(cur), n = v[i + step]; if (n) open(n); }
   dl.addEventListener('click', function (e) { var b = e.target.closest('[data-nav]'); if (b) return nav(+b.dataset.nav); if (e.target.closest('[data-retry]') && cur) loadActs(cur, jd(cur));
     var s = e.target.closest('[data-stg]'); if (s && cur && s.dataset.stg !== $('pd-stage').value) { $('pd-stage').value = s.dataset.stg; stagesPaint(s.dataset.stg); $('pd-stage').dispatchEvent(new Event('change')); } });
+  function navK(d) { var b = document.querySelector('#pr-dlg [data-nav="' + d + '"]'); if (b) b.click(); } // عبر الزر ليمر بسؤال النص غير المحفوظ
   dl.addEventListener('keydown', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; var rtl = document.documentElement.dir === 'rtl';
-    if (e.key === 'ArrowLeft') { e.preventDefault(); nav(rtl ? 1 : -1); } if (e.key === 'ArrowRight') { e.preventDefault(); nav(rtl ? -1 : 1); } });
+    if (e.key === 'ArrowLeft') { e.preventDefault(); navK(rtl ? 1 : -1); } if (e.key === 'ArrowRight') { e.preventDefault(); navK(rtl ? -1 : 1); } });
   function cApply(r, k, j) { var d = jd(r); d[k + 's'] = j.list; upd(r, k + 's', j.list); upd(r, k, j.main); if (k === 'phone') upd(r, 'wa', j.wa); d = jd(r);
     r.dataset.phone = d.phone ? 1 : 0; r.dataset.email = d.email ? 1 : 0; r.dataset.none = d.phone || d.email ? 0 : 1; contactPaint(d); cDirty = true; }
   var cDirty = false; dl.addEventListener('close', function () { if (cDirty && window.PRList) { cDirty = false; window.PRList.reload(); } });

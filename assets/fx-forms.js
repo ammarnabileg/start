@@ -44,7 +44,7 @@
   window.fxOk = function (msg, fn, o) { (window.fxAsk ? window.fxAsk(msg, o || { danger: dz(msg) }) : Promise.resolve(confirm(msg))).then(function (ok) { if (ok) fn(); }); };
   window.fxAsk = function (msg, o) { o = o || {}; var es = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     return new Promise(function (res) { var d = document.createElement('dialog'), out = o.input != null ? null : false;
-      d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl';
+      d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.dataset.ownGuard = '1';
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7" style="white-space:pre-line">' + es(msg) + '</p>'
         + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="80" value="' + es(o.input) + '">' : '') + '</div></div>'
@@ -55,6 +55,46 @@
       d.addEventListener('close', function () { d.remove(); res(out); });
       d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector('[data-ok]'); setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
+  // النوافذ: اسم مقروء عند الفتح، وسؤال قبل إغلاق نافذة فيها نص لم يُحفظ (إلا ما له سؤاله الخاص)
+  (function () {
+    var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#modal,[data-own-guard]', pass = null;
+    var txt = function (el) { return el.matches && el.matches('textarea,input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],input[type=password]') && !el.readOnly && !el.closest('.mk-search,[data-nodirty]') && !/^(ابحث|بحث|Search|Find)/i.test(el.placeholder || el.getAttribute('aria-label') || '') && el.name !== 'q'; };
+    var box = function (el) { var d = el && el.closest && el.closest('dialog'); return d && !d.matches(OWN) ? d : null; };
+    // v0 = آخر قيمة محفوظة، vu = ما كتبه المستخدم بنفسه. تتغير القيمة المحفوظة بنجاح طلب يحمل النص نفسه فقط
+    var clean = function (d) { d.__v0 = new Map(); d.__vu = new Map(); };
+    var dirty = function (d) { var y = false; if (d.__vu) d.__vu.forEach(function (v, el) { if (d.contains(el) && el.value === v && v.trim() !== '' && v !== d.__v0.get(el)) y = true; }); return y; };
+    var note = function (e) { var d = box(e.target); if (d && txt(e.target)) { if (!d.__v0) clean(d); if (!d.__v0.has(e.target) || (e.type === 'focusin' && d.__vu.get(e.target) !== e.target.value)) d.__v0.set(e.target, e.target.value); } };
+    document.addEventListener('focusin', note, true); document.addEventListener('beforeinput', note, true);
+    document.addEventListener('input', function (e) { var d = box(e.target); if (d && d.__v0 && d.__v0.has(e.target)) d.__vu.set(e.target, e.target.value); }, true);
+    var f0 = window.fetch, has = function (b, v) { v = v.trim(); if (typeof b === 'string') { var u = ''; try { u = decodeURIComponent(b.replace(/\+/g, ' ')); } catch (e) {} return b.indexOf(JSON.stringify(v).slice(1, -1)) >= 0 || u.indexOf(v) >= 0; }
+      var y = false; if (b && b.forEach) b.forEach(function (x) { if (typeof x === 'string' && (x.trim() === v || x.indexOf(JSON.stringify(v).slice(1, -1)) >= 0)) y = true; }); return y; };
+    // طلبات تحمل النص ولا تحفظه: فحص وبحث ومعاينة وصياغة بالذكاء
+    var act = function (b) { if (b && b.get) return String(b.get('action') || b.get('a') || b.get('ajax') || ''); var m = /(?:^|[&{,"\s])(?:action|a)"?\s*[=:]\s*"?([a-z_]+)/.exec(String(b || '')); return m ? m[1] : ''; };
+    var probe = function (u, b) { return /[?&]p=ai_/.test(String((u && u.url) || u)) || /(^|_)(ai|check|chk|dup|dups|find|search|lookup|suggest|improve|rewrite|preview|test|try|draft|analyze|gen|translate|enrich|count|estimate|validate|parse|caption|regen|retxt|usefmt|chat|genposts|wizdraft)(_|$)/.test(act(b)); };
+    window.fetch = function (u, o) { var p = f0.apply(this, arguments), S = []; try { if (o && o.body && !probe(u, o.body) && !/^get$/i.test(o.method || 'GET')) document.querySelectorAll('dialog[open]').forEach(function (d) { if (d.__vu) d.__vu.forEach(function (v, el) { if (v.trim() && v !== d.__v0.get(el) && has(o.body, v)) S.push([d, el, v]); }); }); } catch (e) {}
+      if (S.length) p.then(function (r) { if (!r.ok) return; return r.clone().text().then(function (t) { var j = null; try { j = JSON.parse(t.slice(t.indexOf('{'))); } catch (e) {} if (/^\s*</.test(t) ? !/data-flash="success"/.test(t) || /data-flash="error"/.test(t) : !j || j.ok === false || (j.error && !j.ok)) return; S.forEach(function (x) { if (x[0].__v0) x[0].__v0.set(x[1], x[2]); }); }); }).catch(function () {});
+      return p; };
+    var ask = function (d, go, nav) { window.fxAsk(nav ? (AR ? 'النص الذي كتبته لم يُحفظ. هل تنتقل إلى عميل آخر؟' : "Your text hasn't been saved. Go to another customer?") : AR ? 'النص الذي كتبته لم يُحفظ. هل تغلق النافذة؟' : "Your text hasn't been saved. Close this window?", { ok: nav ? (AR ? 'انتقال بلا حفظ' : 'Leave without saving') : AR ? 'إغلاق بلا حفظ' : 'Close without saving', cancel: AR ? 'متابعة الكتابة' : 'Keep writing', danger: true }).then(function (y) { if (y) { clean(d); go(); } }); };
+    document.addEventListener('cancel', function (e) { var d = e.target; if (d.tagName !== 'DIALOG' || d.matches(OWN) || !dirty(d)) return;
+      d.addEventListener('cancel', function (x) { if (x.defaultPrevented) return; x.preventDefault(); ask(d, function () { d.close(); }); }, { once: true }); }, true);
+    var isX = function (b) { var n = (b.getAttribute('aria-label') || b.title || b.textContent || '').trim(); return b.type !== 'submit' && (b.matches('#pr-dlg [data-nav]') || /^[✕×]$/.test((b.textContent || '').trim()) || /^(إغلاق|إلغاء|Close|Cancel)/i.test(n)); };
+    document.addEventListener('click', function (e) { if (pass) return; var d = box(e.target); if (!d || !d.open) return; var b = e.target.closest('button,a[role=button]'), r;
+      if (b) { if (!isX(b)) return; }
+      else { if (e.target !== d) return; r = d.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return; }
+      if (!dirty(d)) return; e.preventDefault(); e.stopImmediatePropagation(); var t = b || d, x = e.clientX, y = e.clientY;
+      ask(d, function () { pass = 1; try { if (b) b.click(); else t.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y })); } finally { pass = null; } }, b && b.hasAttribute('data-nav')); }, true);
+    // شكل واحد لزر الإغلاق وعنوان النافذة في كل الصفحات
+    // ذيل واحد للنماذج التي كان زرها بعرض النافذة: «إلغاء» ثم الزر الرئيسي في آخر السطر
+    var foot = function (d) { if (!d.matches('#pr-add,#pr-seq,#tmx-dlg,#wsx-dlg,#adl,[id^="tkd-"]')) return; d.querySelectorAll('form .btn-primary,#pr-seq-go').forEach(function (b) { if (b.closest('.dlg-foot') || (b.type !== 'submit' && b.id !== 'pr-seq-go') || !b.getClientRects().length || b.offsetWidth < d.offsetWidth * .8) return;
+      var w = document.createElement('div'), c = document.createElement('button'); w.className = 'dlg-foot'; c.type = 'button'; c.className = 'btn-ghost'; c.textContent = AR ? 'إلغاء' : 'Cancel'; c.onclick = function () { d.close(); }; b.parentNode.insertBefore(w, b); w.appendChild(c); w.appendChild(b); }); };
+    var look = function (d) { foot(d); d.querySelectorAll('button').forEach(function (b) { if (b.closest('dialog') !== d || !/^(إغلاق|Close)$/i.test((b.getAttribute('aria-label') || '').trim())) return; var t = (b.textContent || '').trim(), sv = b.querySelector('svg'); if (/^[✕×]$/.test(t) && window.uic) b.innerHTML = uic('x', 'w-5 h-5'); else if (t || !sv) return; b.classList.add('dlg-x'); });
+      (d.getAttribute('aria-labelledby') || '').split(/\s+/).forEach(function (i) { var h = i && document.getElementById(i); if (h && d.contains(h)) h.classList.add('dlg-title'); }); };
+    // إن فقد المتصفح مكان التركيز بعد الإغلاق نعيده إلى الزر الذي فتح النافذة
+    var last = null; document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button,a,[tabindex],summary'); if (b && !b.closest('dialog,[popover]')) last = b; }, true);
+    var name = function (d) { look(d); var by = (d.getAttribute('aria-labelledby') || '').split(/\s+/).some(function (i) { var x = i && document.getElementById(i); return x && x.textContent.trim(); }); if (by || (d.getAttribute('aria-label') && !d.dataset.autoName)) return; var h = d.querySelector('h1,h2,h3,h4,[id$="-t"],[id$="Title"],p,b'), t = h && h.textContent.trim(); if (t) { d.setAttribute('aria-label', t.slice(0, 120)); d.dataset.autoName = '1'; } };
+    document.addEventListener('click', function (e) { var d = e.target.closest && e.target.closest('dialog[open]'); if (d) setTimeout(function () { foot(d); }, 0); });
+    new MutationObserver(function (L) { L.forEach(function (m) { var d = m.target; if (d.tagName !== 'DIALOG') return; if (!d.open) { setTimeout(function () { if (last && last.isConnected && document.activeElement === document.body && !document.querySelector('dialog[open]')) { last.focus({ preventScroll: true }); var dt = document.activeElement === document.body && last.closest('details'); if (dt) dt.querySelector('summary').focus({ preventScroll: true }); } }, 60); return; } if (d.__v0) clean(d); name(d); setTimeout(function () { if (d.open) name(d); }, 700); }); }).observe(document.documentElement, { attributes: true, attributeFilter: ['open'], subtree: true });
+  })();
   // <form data-confirm="..."> أو <button data-confirm="..."> : تأكيد بنافذة المنصة قبل الإرسال
   document.addEventListener('submit', function (e) {
     var f = e.target, b = e.submitter, m = (b && b.getAttribute('data-confirm')) || f.getAttribute('data-confirm') || (f.hasAttribute('data-confirm-q') && f.dataset.q);
@@ -62,7 +102,7 @@
     var cond = f.getAttribute('data-confirm-if'); if (cond && !f.querySelector(cond)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     var danger = (b && b.hasAttribute('data-confirm-danger')) || f.hasAttribute('data-confirm-danger') || /حذف|إزالة|delete|remove|فصل|إلغاء/i.test(m);
-    window.fxAsk(m, { danger: danger }).then(function (ok) { if (!ok) return; f.dataset.confirmed = '1'; if (f.requestSubmit) f.requestSubmit(b || undefined); else f.submit(); });
+    window.fxAsk(m, { danger: danger, ok: (b && b.getAttribute('data-confirm-ok')) || f.getAttribute('data-confirm-ok') || undefined }).then(function (ok) { if (!ok) return; f.dataset.confirmed = '1'; if (f.requestSubmit) f.requestSubmit(b || undefined); else f.submit(); });
   }, true);
 
   // الوحدة: أي alert قديم في المنصة يطلع بنفس رسالة المنصة بدل نافذة المتصفح

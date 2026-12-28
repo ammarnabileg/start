@@ -260,7 +260,7 @@
   TPLS = TPLS.map(function (t) { var b0 = t.b; return Object.assign({}, t, { b: function () { refresh(); return b0(); } }); });
   TPLS.forEach(function (base) { var bg0 = ''; try { bg0 = lc(base.b().bg); } catch (e) {} var vs = [['swap', tl('vSwap', 'ألوان معكوسة')], [bg0 === lc(P) ? 'both' : 'inv', tl('vInv', 'فاتح / داكن')], [base.size === '1200x628' ? 'both' : 'size', base.size === '1200x628' ? tl('vAlt', 'نسخة بديلة') : (NEXT[base.size] === '1080x1920' ? tl('vStory', 'ستوري') : tl('vTall', 'طولي'))]];
     vs.forEach(function (v) { var fx = v[0] === 'swap' ? recolor(SW) : v[0] === 'inv' ? recolor(INV) : v[0] === 'both' ? function (r) { return recolor(INV)(recolor(SW)(r)); } : function (r) { return r; };
-      VAR.push({ n: base.n + ' · ' + v[1], cat: base.cat, size: v[0] === 'size' ? NEXT[base.size] : base.size, b: function () { return fx(base.b()); } }); }); });
+      VAR.push({ of: base, n: base.n + ' · ' + v[1], cat: base.cat, size: v[0] === 'size' ? NEXT[base.size] : base.size, b: function () { return fx(base.b()); } }); }); });
   TPLS = TPLS.concat(VAR);
   X.TPL.length = 0; TPLS.forEach(function (t) { X.TPL.push(t); }); if (document.querySelector('#dz-tpls')) X.thumbs();
 })();

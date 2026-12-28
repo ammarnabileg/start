@@ -13,6 +13,10 @@ function render(string $title, string $active, callable $body, array $opts = [])
     exit;
 }
 
+/** أزرار الصفحة الرئيسية: ما بين pa_start و pa_end يُطبع بجانب العنوان في layout.php، فوق كل التنبيهات (داخل النافذة المضمنة يبقى مكانه) */
+function pa_start(): void { ob_start(); }
+function pa_end(): void { $h = (string)ob_get_clean(); if (is_embed()) { echo $h; return; } $GLOBALS['__pa'] = ($GLOBALS['__pa'] ?? '') . $h; }
+
 /** شكل موحد لصندوق خطأ */
 function error_box(string $msg): void
 {

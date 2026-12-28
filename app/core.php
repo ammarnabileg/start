@@ -237,6 +237,27 @@ function start_session(): void
     session_start();
 }
 
+/**
+ * أثناء انتظار خدمة خارجية في صفحة عرض (GET): نحرّر قفل الجلسة حتى لا تنتظر بقية صفحات المستخدم، ثم نستعيدها فورًا فتبقى الكتابة بعدها محفوظة.
+ * طلبات الحفظ (POST) تبقى مقفلة، لأن منع الإرسال المكرر يعتمد على القفل.
+ */
+function sess_pause(): bool
+{
+    if (session_status() !== PHP_SESSION_ACTIVE || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || headers_sent()) return false;
+    session_write_close();
+    return true;
+}
+function sess_resume(bool $paused): void
+{
+    if (!$paused || session_status() === PHP_SESSION_ACTIVE || headers_sent()) return;
+    // خرج المستخدم أو تغيّر رقم جلسته أثناء الانتظار: لا نعيد إنشاء الجلسة القديمة
+    clearstatcache(); $sp = session_save_path(); if ($sp !== '' && $sp[0] === '/' && !is_file($sp . '/sess_' . session_id())) return;
+    $old = $_SESSION;
+    @session_start();
+    // تغيّر الحساب أو الشركة أو المعاينة من تبويب آخر أثناء الانتظار: تكمل الصفحة بهويتها الأولى في الذاكرة ولا تكتب في الجلسة، فلا تختلط شركتان في صفحة واحدة
+    foreach (['uid', 'ws', 'impersonator', 'pv', 'admin_enter'] as $k) if (($_SESSION[$k] ?? null) != ($old[$k] ?? null)) { session_abort(); $_SESSION = $old; return; }
+}
+
 function csrf_token(): string
 {
     if (empty($_SESSION['csrf'])) {
@@ -321,6 +342,9 @@ function current_user(): ?array
                 if (!isset($_SESSION['pwfp'])) $_SESSION['pwfp'] = $fp;
                 elseif (!hash_equals((string)$_SESSION['pwfp'], $fp) && empty($_SESSION['impersonator'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp']); return null; }
                 if (!empty($_SESSION['impersonator']) && isset($_SESSION['imp_pwfp'])) { $ip = db()->prepare('SELECT password_hash, role, status FROM users WHERE id = ?'); $ip->execute([(int)$_SESSION['impersonator']]); $ir = $ip->fetch() ?: []; if (($ir['role'] ?? '') !== 'admin' || ($ir['status'] ?? 'active') !== 'active' || !hash_equals((string)$_SESSION['imp_pwfp'], substr(hash('sha256', (string)($ir['password_hash'] ?? '')), 0, 16))) { $user = null; unset($_SESSION['uid'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['pwfp']); return null; } }
+                // جهاز أنهاه صاحب الحساب من صفحة «حسابي». أثناء الدخول بحساب آخر تُفحص جلسة المدير نفسه. جلسة بلا رمز تمر كما هي
+                $imp = !empty($_SESSION['impersonator']); $sk = (string)($_SESSION[$imp ? 'imp_sk' : 'sk'] ?? '');
+                if ($sk !== '' && function_exists('sess_alive') && !sess_alive($sk, (int)$_SESSION[$imp ? 'impersonator' : 'uid'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp'], $_SESSION['sk'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['imp_sk']); return null; }
                 unset($user['password_hash']);
                 // حساب موقوف: يخرج فوراً
                 if (($user['status'] ?? 'active') !== 'active') {
@@ -336,7 +360,7 @@ function current_user(): ?array
 function is_admin(): bool
 {
     $u = current_user();
-    return $u && $u['role'] === 'admin';
+    return $u && $u['role'] === 'admin' && !(!empty($_SESSION['pv']) && function_exists('pv_now') && pv_now()); // المعاينة كعضو بلا صلاحيات المنصة
 }
 
 function log_activity(string $action, string $details = ''): void
@@ -383,7 +407,7 @@ function current_workspace(): ?array
     if ($id && !empty($_SESSION['admin_enter'][$id]) && time() - (int)$_SESSION['admin_enter'][$id] > 7200) unset($_SESSION['admin_enter'][$id]); // الدخول المؤقت للدعم ساعتان
     foreach ($list as $w) {
         if ((int)$w['id'] === $id) {
-            return $w;
+            return function_exists('pv_apply') ? pv_apply($w) : $w;
         }
     }
     // دخول مدير المنصة لشركة للدعم: وصول مؤقت من الجلسة، من غير ما يتحوّل لملكية دائمة في قاعدة البيانات
@@ -554,6 +578,7 @@ function flash(string $type, string $msg): void
 
 function take_flashes(): array
 {
+    if (!empty($GLOBALS['__keep_flash'])) return [];
     $f = $_SESSION['flash'] ?? [];
     unset($_SESSION['flash']);
     // منع تكرار نفس الرسالة: لو اتضافت أكتر من مرة في نفس الطلب، أو علقت من طلب سابق (مثلاً انتهاء جلسة أثناء رفع)
@@ -571,7 +596,8 @@ function take_flashes(): array
 function site_timezone(): string
 {
     $tz = (string)(ws('timezone') ?: 'Africa/Cairo');
-    return in_array($tz, timezone_identifiers_list(), true) ? $tz : 'Africa/Cairo';
+    static $ok = []; if (!isset($ok[$tz])) $ok[$tz] = in_array($tz, timezone_identifiers_list(), true); // تُستدعى مع كل تاريخ
+    return $ok[$tz] ? $tz : 'Africa/Cairo';
 }
 
 /** يعرض تاريخ من Zernio (UTC) بتوقيت الموقع */
@@ -580,10 +606,15 @@ function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
     if (!$iso) {
         return '-';
     }
+    static $zones = [], $memo = []; // القوائم الطويلة تكرر التواريخ نفسها آلاف المرات
+    $zn = site_timezone(); $k = $zn . '|' . $format . '|' . $iso;
+    if (isset($memo[$k])) return $memo[$k];
     try {
         $d = new DateTime($iso);
-        $d->setTimezone(new DateTimeZone(site_timezone()));
-        return $d->format($format);
+        $d->setTimezone($zones[$zn] ?? ($zones[$zn] = new DateTimeZone($zn)));
+        $s = $d->format($format);
+        if (count($memo) > 5000) $memo = [];
+        return preg_match('/^\d{4}-\d\d-\d\d/', $iso) ? $memo[$k] = $s : $s; // «now» وأمثالها لا تُحفظ
     } catch (Throwable $t) {
         return e($iso);
     }

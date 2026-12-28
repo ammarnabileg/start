@@ -30,9 +30,10 @@ function tnd_dt_end($v): ?string
 function tnd_dl_txt(?string $iso): string
 {
     if (!$iso) return '';
-    $r = (new DateTime($iso))->setTimezone(new DateTimeZone('Asia/Riyadh'));
-    if (in_array($r->format('H:i'), ['00:00', '23:59'], true)) return $r->format('d/m/Y');
-    $x = fmt_date($iso, 'd/m/Y h:i A'); return lang() === 'en' ? $x : strtr($x, ['AM' => 'ص', 'PM' => 'م']);
+    static $memo = [], $z = null; $mk = lang() . site_timezone() . $iso; if (isset($memo[$mk])) return $memo[$mk]; if (count($memo) > 5000) $memo = [];
+    $z = $z ?? new DateTimeZone('Asia/Riyadh'); $r = (new DateTime($iso))->setTimezone($z);
+    if (in_array($r->format('H:i'), ['00:00', '23:59'], true)) return $memo[$mk] = $r->format('d/m/Y');
+    $x = fmt_date($iso, 'd/m/Y h:i A'); return $memo[$mk] = lang() === 'en' ? $x : strtr($x, ['AM' => 'ص', 'PM' => 'م']);
 }
 /** قيمة إعداد من القاعدة مباشرة: القيم المحفوظة في الذاكرة قديمة إن غيّرها طلب آخر أثناء انتظار القفل */
 function tnd_live(string $name): string { $st = db()->prepare('SELECT value FROM settings WHERE name = ?'); $st->execute([$name]); $v = (string)$st->fetchColumn(); if (isset($GLOBALS['__settings'])) $GLOBALS['__settings'][$name] = $v; return $v; }
@@ -267,7 +268,7 @@ function tnd_word_counts(array $words, array $co = [], array $noEn = []): array
 function tnd_cfg(?array $v = null): array
 {
     if ($v === null) { $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : []; }
-    $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2), 'co' => array_values(array_filter(array_map('strval', (array)($v['co'] ?? [])), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))];
+    $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2), 'freq' => in_array($v['freq'] ?? '', ['day', 'off'], true) ? (string)$v['freq'] : 'now', 'co' => array_values(array_filter(array_map('strval', (array)($v['co'] ?? [])), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))];
     $c['add'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,،;\n]+/u', implode("\n", array_map('strval', $c['add'])))), 'strlen'))); // كلمات قديمة محفوظة مع فواصل تتقسم
     $off = array_flip(array_map('tnd_norm', $c['off'])); $c['auto'] = tnd_kb_words(); $words = [];
     foreach (array_merge($c['auto'], $c['add']) as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($off[$k])) $words[$k] = $w; }
@@ -280,7 +281,7 @@ function tnd_cfg_save(array $c): void { save_setting('tnd_cfg_' . (int)ws('id'),
 function tnd_cfg_edit(callable $fn): void { setting_json_edit('tnd_cfg_' . (int)ws('id'), fn(array $v) => tnd_cfg_pack($fn(tnd_cfg($v)))); }
 function tnd_cfg_pack(array $c): array
 {
-    return ['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'co' => array_values((array)($c['co'] ?? []))];
+    return ['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'freq' => (string)($c['freq'] ?? 'now'), 'co' => array_values((array)($c['co'] ?? []))];
 }
 
 function tnd_words_clean($raw, int $max = 60): array
@@ -327,7 +328,7 @@ function tnd_hits(array $t, array $words, array $not, array $co = [], array $noE
 {
     if (!$words || ($co && !in_array(strtoupper((string)($t['country'] ?? 'SA')) ?: 'SA', $co, true))) return [];
     static $c = []; $M = [];
-    foreach ([$words, $not] as $i => $l) { if (!isset($c[$i]) || $c[$i][0] !== $l || $c[$i][1] !== $noEn) $c[$i] = [$l, $noEn, $l ? tnd_matcher($l, $noEn) : null]; $M[$i] = $c[$i][2]; }
+    foreach ([$words, $not] as $i => $l) { $g = null; foreach ($c as $x) if ($x[0] === $l && $x[1] === $noEn) { $g = $x; break; } if (!$g) { $g = [$l, $noEn, $l ? tnd_matcher($l, $noEn) : null]; array_unshift($c, $g); $c = array_slice($c, 0, 6); } $M[$i] = $g[2]; }
     [$k, $n, $e] = tnd_hay($t['name'] . ' ' . ($t['activity'] ?? ''));
     $any = function ($m) use ($k, $n, $e) { return $m && (($m['K'] !== '' && preg_match($m['K'], $k)) || ($m['N'] !== '' && preg_match($m['N'], $n)) || ($e !== '' && $m['E'] !== '' && preg_match($m['E'], $e))); };
     if (!$any($M[0]) || $any($M[1])) return [];
@@ -443,15 +444,17 @@ function tnd_health(): array
 function tnd_tick(): int
 {
     if (!function_exists('crm_notify') || !module_enabled('crm') || !module_enabled('tenders')) return 0;
-    $wid = (int)ws('id'); $cfg = tnd_cfg(); if (!$cfg['words']) return 0;
+    $wid = (int)ws('id'); $cfg = tnd_cfg(); if (!$cfg['words'] && $cfg['freq'] !== 'off') return 0;
     $since = (string)setting('tnd_seen_' . $wid, '');
     if ($since === '') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // أول مرة: من دلوقتي، من غير ما نغرق الناس بالقديم
+    if ($cfg['freq'] === 'off') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // متوقف: نتابع الوقت حتى لا يصل القديم دفعة واحدة عند إعادة التشغيل
+    if ($cfg['freq'] === 'day' && strtotime($since) > time() - 23 * 3600 - 1800) return 0; // مرة يوميًّا: يتجمع الجديد حتى يكتمل اليوم
     $now = date('Y-m-d H:i:s'); // قبل القراءة: ما يصل أثناءها يدخل في التنبيه التالي ولا يضيع
     $st = db()->prepare('SELECT t.id, t.name, t.activity, t.country FROM tenders t WHERE ' . TND_ONE . ' AND t.first_seen >= ? AND t.first_seen < ? AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.first_seen'); $st->execute([$since, $now, date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
     $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
     save_setting('tnd_seen_' . $wid, $now);
     if (!$hit) return 0;
-    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
+    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120), '#' . (int)$hit[0]['id']] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
     return count($hit);
 }
 

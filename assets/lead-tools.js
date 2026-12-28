@@ -22,7 +22,8 @@
     k.style.width = br.width + 'px'; k.style.left = (br.left - pr.left + p.scrollLeft) + 'px'; }
   function setTab(k) { tab = k; try { localStorage.setItem('pd-tab', k); } catch (e) {}
     dl.querySelectorAll('#pd-tabs [data-pt]').forEach(function (b) { b.classList.toggle('on', b.dataset.pt === k); b.setAttribute('aria-selected', b.dataset.pt === k); }); var cb = dl.querySelector('#pd-tabs [data-pt].on'); if (cb && cb.scrollIntoView && dl.open) cb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    dl.querySelectorAll('.pd-pane').forEach(function (p) { var on = p.dataset.pane === k; p.classList.toggle('hidden', !on); if (on) { p.classList.remove('pd-in-a'); void p.offsetWidth; p.classList.add('pd-in-a'); } }); ink(); }
+    var duo = k === 'dt' && matchMedia('(min-width:1100px)').matches, wr = $('pd-p-info').parentNode; wr.classList.toggle('pd-duo', duo); // على الحاسوب: السجل بجانب البيانات
+    dl.querySelectorAll('.pd-pane').forEach(function (p) { var on = p.dataset.pane === k || duo && p.dataset.pane === 'ct'; p.classList.toggle('hidden', !on); if (on) { p.classList.remove('pd-in-a'); void p.offsetWidth; p.classList.add('pd-in-a'); } }); ink(); }
   $('pd-tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-pt]'); if (b) setTab(b.dataset.pt); });
   /* ---------- إشارات الشراء (Apollo): وظائف وأخبار الشركة ---------- */
   function sgPaint(j) { var p = $('pd-p-sg'); if (!p) return; var d = j && j.data;
@@ -83,7 +84,7 @@
       '<form class="pd-dform hidden" data-dform data-no-ajax><input name="title" class="input !mt-0 text-sm" dir="auto" required placeholder="' + esc(T.dealName) + '"><div class="grid grid-cols-2 gap-1.5"><input name="value" class="input !mt-0 text-sm" inputmode="decimal" dir="ltr" placeholder="' + esc(T.value) + '"><input name="close_at" type="date" class="input !mt-0 text-sm" title="' + esc(T.closeAt) + '"></div><button class="btn-primary !py-1.5 !text-xs">' + esc(T.add) + '</button></form>' +
       (ds.length ? '<div class="space-y-2 mt-3">' + ds.map(function (d) { var n = days(d.close), due = d.status === 'open' && n !== null ? (n < 0 ? '<span class="pd-due late">' + esc(T.late.replace('%s', -n)) + '</span>' : '<span class="pd-due' + (n <= 7 ? ' soon' : '') + '">' + esc(n === 0 ? T.today : T.inDays.replace('%s', n)) + '</span>') : '';
         return '<div class="pd-deal cp-pop" data-deal="' + d.id + '" style="--c:' + SC[d.status] + '"><div class="flex items-start gap-2"><div class="min-w-0 flex-1"><b class="block text-sm text-ink-900 truncate" dir="auto">' + esc(d.title) + '</b>' + due + '</div><input class="pd-dval" data-dval value="' + esc(d.value) + '" inputmode="decimal" dir="ltr" title="' + esc(T.value) + '"><button type="button" class="pd-dx" data-ddel title="' + esc(T.sure) + '">' + ic('trash', 'w-4 h-4') + '</button></div>' +
-          '<div class="pd-seg">' + Object.keys(X.dealSt).map(function (k) { return '<button type="button" data-dst="' + k + '"' + (d.status === k ? ' class="on"' : '') + ' style="--c:' + SC[k] + '">' + esc(X.dealSt[k]) + '</button>'; }).join('') + '</div></div>'; }).join('') + '</div>'
+          '<div class="pd-seg">' + Object.keys(X.dealSt).map(function (k) { return '<button type="button" data-dst="' + k + '"' + (d.status === k ? ' class="on"' : '') + ' style="--c:' + SC[k] + '">' + esc(X.dealSt[k]) + '</button>'; }).join('') + '</div><a class="pd-doc" target="_blank" rel="noopener" href="index.php?p=crm_doc&deal=' + d.id + (d.status === 'won' ? '&t=invoice' : '') + '">' + ic('file', 'w-3.5 h-3.5') + esc(d.status === 'won' ? T.docI : T.docQ) + '</a></div>'; }).join('') + '</div>'
         : '<div class="pd-empty">' + ic('wallet', 'w-8 h-8') + '<p>' + esc(T.noDeals) + '</p></div>');
     countUp(p.querySelector('.pd-total b'), tot); badge('dl', ds.filter(function (d) { return d.status === 'open'; }).length); }
   function dealSave(id, patch) { var d = (data.deals || []).filter(function (x) { return x.id === id; })[0] || {}; var o = { action: 'deal_save', id: lead().id, deal: id || 0, title: d.title || '', value: d.value || 0, status: d.status || 'open', close_at: d.close || '' };
@@ -207,11 +208,12 @@
 
   /* ---------- حذف ---------- */
   // تراجع عن حذف العميل: سلة المحذوفات بتحتفظ بيه 30 يوم
-  function undoBar(tid) { var o = document.getElementById('ld-undo'); if (o) o.remove(); var d = document.createElement('div'); d.id = 'ld-undo'; d.className = 'fixed bottom-20 inset-x-0 z-[111] flex justify-center pointer-events-none px-4';
+  function undoBar(tid, msg) { var o = document.getElementById('ld-undo'); if (o) o.remove(); var d = document.createElement('div'); d.id = 'ld-undo'; d.className = 'fixed bottom-20 inset-x-0 z-[111] flex justify-center pointer-events-none px-4';
     d.innerHTML = '<div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-ink-900 text-ink-50 px-4 py-2.5 text-sm shadow-xl"><span></span><button type="button" class="font-bold underline underline-offset-4"></button></div>';
-    d.querySelector('span').textContent = T.deletedUndo || T.deleted; var bt = d.querySelector('button'); bt.textContent = T.undo || 'Undo'; document.body.appendChild(d);
+    d.querySelector('span').textContent = msg || T.deletedUndo || T.deleted; var bt = d.querySelector('button'); bt.textContent = T.undo || 'Undo'; document.body.appendChild(d);
     var tm = setTimeout(function () { d.remove(); }, 10000);
     bt.onclick = function () { clearTimeout(tm); bt.disabled = true; api({ action: 'restore', trash: tid }).then(function (j) { d.remove(); if (!j.ok) return fail(j); toast(T.restored || '✓'); setTimeout(function () { location.reload(); }, 600); }).catch(function () { bt.disabled = false; fail({}); }); }; }
+  LP.undoBar = undoBar;
   var del = $('pd-del');
   if (del) del.addEventListener('click', function () { var b = this; window.fxAsk(T.delAsk, { ok: b.textContent.trim(), danger: 1 }).then(function (y) { if (!y) return;
     b.closest('details').open = false; var r = LP.cur(); b.disabled = true; api({ action: 'delete', id: LP.jd(r).id }).then(function (j) { b.disabled = false; if (!j.ok) return fail(j); dl.close(); toast(T.deleted); if (j.trash) undoBar(j.trash); var H = LP.H(); if (H.onDelete) H.onDelete(r); else if (r.isConnected) r.remove(); }).catch(function () { b.disabled = false; fail({}); }); }); });
@@ -253,6 +255,7 @@
     ['dl', 'tk', 'em', 'dt'].forEach(function (k) { var p = $('pd-p-' + k); if (!p.dataset.keep || p.dataset.keep !== String(d.id)) p.innerHTML = '<div class="h-16 mk-sk rounded-xl"></div><div class="h-16 mk-sk rounded-xl mt-2"></div>'; p.dataset.keep = d.id; });
     try { tkPaint(null, []); } catch (e) {} // الفورم يظهر فورًا، والمهام تتملى لما البيانات توصل
     setTab('dt'); if (Q.on && LP.cur() !== Q.list[Q.i]) { var k = Q.list.indexOf(LP.cur()); if (k < 0) { Q.on = false; } else Q.i = k; qBar(); } });
+  if (dl.open) setTab('dt'); // فُتحت من رابط قبل تحميل هذا الملف
   LP.onData(function (j, d) { data = j; intelPaint(j.intel, d); dealsPaint(j.deals || []); tkPaint(j.run, j.tasks || []); emPaint(j.mails || []); dtPaint(j); ink(); });
   window.addEventListener('resize', ink);
 })();

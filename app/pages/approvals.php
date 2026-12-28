@@ -336,7 +336,7 @@ render(t('الموافقات'), 'approvals', function () use ($rows, $mgr, $wid,
             <form method="post" class="space-y-2 mt-2"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
               <?php $fields(); ?>
               <p class="text-[11px] text-ink-500"><?= e(t('تبقى الوسائط والحسابات والتعليق الأول كما في الطلب السابق.')) ?></p>
-              <?php if ($isT): ?><label class="block text-xs text-ink-600"><?= e(t('موعد النشر')) ?> (<bdi dir="ltr"><?= e($apTz->getName()) ?></bdi>)<input type="datetime-local" name="when" required dir="ltr" class="input !mt-1 !w-auto text-sm" min="<?= e((new DateTime('now', $apTz))->format('Y-m-d\TH:i')) ?>" value="<?= e($apTs($r['want'], $p) > time() ? str_replace(' ', 'T', $apDt($r['want'], $p)) : '') ?>"></label><?php endif; ?>
+              <?php if ($isT): ?><label class="block text-xs text-ink-600"><?= e(t('موعد النشر')) ?> (<bdi dir="ltr"><?= e($apTz->getName()) ?></bdi>)<input type="datetime-local" data-dp-now name="when" required dir="ltr" class="input !mt-1 !w-auto text-sm" min="<?= e((new DateTime('now', $apTz))->format('Y-m-d\TH:i')) ?>" value="<?= e($apTs($r['want'], $p) > time() ? str_replace(' ', 'T', $apDt($r['want'], $p)) : '') ?>"></label><?php endif; ?>
               <button name="action" value="resubmit" class="btn-primary !text-sm"><?= e(t('إرسال للموافقة')) ?></button>
             </form></details><?php endif; ?>
         <?php endif; ?>

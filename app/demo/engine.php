@@ -392,7 +392,7 @@ function demo_bar(): string
         . '</span></div>'
         . '<form id="demo-reset-form" method="post" action="/demo/reset" class="hidden">' . csrf_field() . '</form></div>'
         . '<script>window.DEMO = ' . json_encode(['ind' => $ind, 'ar' => $ar, 'tour' => demo_tour($ind, $ar), 'confirm' => $ar ? 'سيتم حذف جميع تعديلاتك التجريبية وإرجاع البيانات لحالتها الأصلية. متابعة؟' : 'All your demo changes will be deleted and the data restored to its original state. Continue?', 'copied' => $ar ? 'تم نسخ رابط التجربة' : 'Demo link copied'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>'
-        . '<script src="' . e(DEMO_BASE) . '/assets/demo.js?v=' . e(APP_VERSION) . '" defer></script>';
+        . '<script src="' . e(DEMO_BASE) . '/assets/demo.js?v=' . asset_v('assets/demo.js') . '" defer></script>';
 }
 
 function demo_public_url(string $ind): string

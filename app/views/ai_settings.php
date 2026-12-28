@@ -82,6 +82,26 @@ function ai_settings_post(string $action): void
     flash('error', t('طلب غير صحيح.'));
 }
 
+/** صفوف جدول الموديلات: تُطلب عند فتح التبويب، فقد تتجاوز 1.5 ميجابايت */
+function ai_model_rows(): void
+{
+    $registry = connector_registry(); $picks = ai_picks(); $canPick = ai_mode() === 'manual' && is_ws_owner(); $catalog = ai_catalog();
+    ?>
+                <?php foreach ($catalog as $row): $mine = $picks[$row['key']] ?? []; $fmt = function ($v) { return $v === null ? '-' : '$' . rtrim(rtrim(number_format($v, 3), '0'), '.'); }; ?>
+                <tr class="mdl-row border-t border-ink-100 hover:bg-ink-50/70 transition <?= $mine ? 'bg-brand-50/40' : '' ?>" data-p="<?= e($row['provider']) ?>" data-free="<?= $row['free'] ? 1 : 0 ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-q="<?= e(strtolower($row['model'] . ' ' . $row['name'])) ?>" data-cost="<?= (float)$row['cost'] ?>" data-name="<?= e(strtolower($row['name'])) ?>" data-prov="<?= e($registry[$row['provider']]['name']) ?>" data-in="<?= e($fmt($row['in'])) ?>" data-out="<?= e($fmt($row['out'])) ?>" data-qcost="<?= e(ai_fmt_cost($row['cost'])) ?>">
+                  <td class="px-4 py-2.5"><button type="button" class="mdl-info font-medium text-ink-900 text-start hover:text-brand-700 hover:underline" dir="ltr" style="text-align:start"><?= e($row['name']) ?></button><?php if ($row['name'] !== $row['model']): ?><div class="text-[11px] text-ink-400" dir="ltr" style="text-align:start"><?= e($row['model']) ?></div><?php endif; ?></td>
+                  <td class="px-3 py-2.5"><div class="flex items-center gap-1.5 whitespace-nowrap"><?= connector_logo($registry[$row['provider']], 'w-5 h-5 text-[9px] !rounded-md') ?><span class="text-xs text-ink-600"><?= e($registry[$row['provider']]['name']) ?></span></div></td>
+                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['in']) ?></td>
+                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['out']) ?></td>
+                  <td class="px-3 py-2.5 text-end whitespace-nowrap"><span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <?= $row['free'] ? 'bg-lime-100 text-lime-700' : 'bg-ink-100 text-ink-700' ?>" dir="ltr"><?= e(ai_fmt_cost($row['cost'])) ?></span></td>
+                  <?php foreach (ai_tasks() as $tk => $task): ?>
+                    <td class="px-3 py-2.5 text-center"><input type="checkbox" class="mdl-pick w-4 h-4 rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40" data-key="<?= e($row['key']) ?>" data-task="<?= $tk ?>" <?= in_array($tk, $mine, true) ? 'checked' : '' ?> <?= $canPick ? '' : 'disabled' ?> aria-label="<?= e($task['name'] . ' · ' . $row['model']) ?>"></td>
+                  <?php endforeach; ?>
+                </tr>
+                <?php endforeach; ?>
+    <?php
+}
+
 /** محتوى تبويب معين: models | usage */
 function ai_settings_render(string $tab): void
 {
@@ -125,6 +145,11 @@ function ai_settings_render(string $tab): void
           $st->execute([(int)ws('id'), ai_month_start()]); $byTask = $st->fetchAll();
           $st = db()->prepare("SELECT provider, model, COUNT(*) n, COALESCE(SUM(cost),0) c, SUM(cost IS NULL) unk FROM ai_usage WHERE workspace_id = ? AND created_at >= ? GROUP BY provider, model ORDER BY c DESC, n DESC LIMIT 8");
           $st->execute([(int)ws('id'), ai_month_start()]); $byModel = $st->fetchAll();
+          // حسب العضو: بلا مستخدم = ما يعمل في الخلفية (الرد التلقائي والتشغيل الدوري)
+          $st = db()->prepare("SELECT u.user_id, m.name, COALESCE(u.task, '') task, COUNT(*) n, COALESCE(SUM(u.cost),0) c FROM ai_usage u LEFT JOIN users m ON m.id = u.user_id WHERE u.workspace_id = ? AND u.created_at >= ? GROUP BY u.user_id, m.name, u.task ORDER BY c DESC, n DESC");
+          $st->execute([(int)ws('id'), ai_month_start()]); $byUser = [];
+          foreach ($st->fetchAll() as $r) { $k = (int)$r['user_id']; if (!isset($byUser[$k])) $byUser[$k] = ['name' => $k ? (trim((string)$r['name']) ?: t('عضو سابق')) : t('تلقائي في الخلفية'), 'n' => 0, 'c' => 0.0, 't' => []]; $byUser[$k]['n'] += (int)$r['n']; $byUser[$k]['c'] += (float)$r['c']; $byUser[$k]['t'][] = $r; }
+          uasort($byUser, function ($a, $b) { return ($b['c'] <=> $a['c']) ?: ($b['n'] <=> $a['n']); });
           $calls = array_sum(array_column($byTask, 'n')); $pct = $budget > 0 ? min(100, $spend / $budget * 100) : 0;
           $money = function ($v) { return ai_money((float)$v); };
         ?>
@@ -243,6 +268,16 @@ function ai_settings_render(string $tab): void
               <?php endforeach; ?>
             </div>
             <?php endif; ?>
+            <?php if ($byUser): ?>
+            <div class="pt-4 border-t border-ink-100" data-by-user>
+              <div class="text-xs font-medium text-ink-500 mb-2"><?= e(t('حسب العضو')) ?></div>
+              <?php foreach ($byUser as $u): ?>
+              <details class="kbc-u text-xs"><summary><span class="flex-1 min-w-0 truncate text-ink-700"><bdi><?= e($u['name']) ?></bdi> <span class="text-ink-400">· <?= (int)$u['n'] ?></span></span><span class="text-ink-900 font-medium" dir="ltr"><?= e($money($u['c'])) ?></span></summary>
+                <?php foreach ($u['t'] as $r): ?><div class="flex justify-between py-0.5 ps-4 text-ink-500"><span><?= e(ai_tasks()[$r['task']]['name'] ?? $r['task']) ?> · <?= (int)$r['n'] ?></span><span dir="ltr"><?= e($money((float)$r['c'])) ?></span></div><?php endforeach; ?>
+              </details>
+              <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
             <?php if ($byModel): ?>
             <div class="<?= $byTask ? 'pt-4 border-t border-ink-100' : '' ?>">
               <div class="text-xs font-medium text-ink-500 mb-2"><?= e(t('أكثر الموديلات استهلاكًا')) ?></div>
@@ -323,18 +358,7 @@ function ai_settings_render(string $tab): void
                 </tr>
               </thead>
               <tbody id="mdl-body">
-                <?php foreach ($catalog as $row): $mine = $picks[$row['key']] ?? []; $fmt = function ($v) { return $v === null ? '-' : '$' . rtrim(rtrim(number_format($v, 3), '0'), '.'); }; ?>
-                <tr class="mdl-row border-t border-ink-100 hover:bg-ink-50/70 transition <?= $mine ? 'bg-brand-50/40' : '' ?>" data-p="<?= e($row['provider']) ?>" data-free="<?= $row['free'] ? 1 : 0 ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-q="<?= e(strtolower($row['model'] . ' ' . $row['name'])) ?>" data-cost="<?= (float)$row['cost'] ?>" data-name="<?= e(strtolower($row['name'])) ?>" data-prov="<?= e($registry[$row['provider']]['name']) ?>" data-in="<?= e($fmt($row['in'])) ?>" data-out="<?= e($fmt($row['out'])) ?>" data-qcost="<?= e(ai_fmt_cost($row['cost'])) ?>">
-                  <td class="px-4 py-2.5"><button type="button" class="mdl-info font-medium text-ink-900 text-start hover:text-brand-700 hover:underline" dir="ltr" style="text-align:start"><?= e($row['name']) ?></button><?php if ($row['name'] !== $row['model']): ?><div class="text-[11px] text-ink-400" dir="ltr" style="text-align:start"><?= e($row['model']) ?></div><?php endif; ?></td>
-                  <td class="px-3 py-2.5"><div class="flex items-center gap-1.5 whitespace-nowrap"><?= connector_logo($registry[$row['provider']], 'w-5 h-5 text-[9px] !rounded-md') ?><span class="text-xs text-ink-600"><?= e($registry[$row['provider']]['name']) ?></span></div></td>
-                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['in']) ?></td>
-                  <td class="px-3 py-2.5 text-end text-ink-600" dir="ltr"><?= $fmt($row['out']) ?></td>
-                  <td class="px-3 py-2.5 text-end whitespace-nowrap"><span class="inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium <?= $row['free'] ? 'bg-lime-100 text-lime-700' : 'bg-ink-100 text-ink-700' ?>" dir="ltr"><?= e(ai_fmt_cost($row['cost'])) ?></span></td>
-                  <?php foreach (ai_tasks() as $tk => $task): ?>
-                    <td class="px-3 py-2.5 text-center"><input type="checkbox" class="mdl-pick w-4 h-4 rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-40" data-key="<?= e($row['key']) ?>" data-task="<?= $tk ?>" <?= in_array($tk, $mine, true) ? 'checked' : '' ?> <?= $canPick ? '' : 'disabled' ?> aria-label="<?= e($task['name'] . ' · ' . $row['model']) ?>"></td>
-                  <?php endforeach; ?>
-                </tr>
-                <?php endforeach; ?>
+                <tr><td colspan="<?= 5 + count(ai_tasks()) ?>" class="px-4 py-8 text-center text-sm text-ink-500" id="mdl-load" role="status"><?= e(t('جارٍ التحميل...')) ?></td></tr>
               </tbody>
             </table>
           </div>
@@ -365,9 +389,19 @@ function ai_settings_render(string $tab): void
       (function () {
         var ERR = <?= json_encode(t('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, chain = Promise.resolve();
         var body = document.getElementById('mdl-body'); if (!body) return;
-        var rows = [].slice.call(body.querySelectorAll('.mdl-row')), q = document.getElementById('mdl-q'), prov = '', limit = 50;
+        var rows = [], got = 0, LD = <?= json_encode([t('جارٍ التحميل...'), t('تعذّر تحميل القائمة.'), t('إعادة المحاولة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, q = document.getElementById('mdl-q'), prov = '', limit = 50;
         var free = document.getElementById('mdl-free'), mine = document.getElementById('mdl-mine'), more = document.getElementById('mdl-more');
+        // الصفوف تُجلب أول مرة يُفتح فيها التبويب
+        function load() {
+          if (got) return; got = 1; var box = document.getElementById('mdl-load'); if (box) box.textContent = LD[0];
+          fetch('index.php?p=assistant&ajax=models', { headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
+            if (h.indexOf('mdl-row') < 0 || h.indexOf('<html') > -1) throw 0;
+            body.innerHTML = h; rows = [].slice.call(body.querySelectorAll('.mdl-row')); doSort(); apply(true);
+          }).catch(function () { got = 0; if (!box) return; box.textContent = LD[1] + ' '; var b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = LD[2]; b.onclick = load; box.appendChild(b); });
+        }
+        document.addEventListener('ai-tab', function (e) { if (e.detail === 'models') load(); });
         function apply(reset) {
+          if (!rows.length) return;
           if (reset) limit = 50;
           var term = q.value.trim().toLowerCase(), n = 0, shown = 0;
           var none = document.getElementById('mdl-none');
@@ -404,7 +438,6 @@ function ai_settings_render(string $tab): void
         var sortSel = document.getElementById('mdl-sort');
         function doSort() { var v = sortSel.value; rows.sort(function (a, b) { if (v === 'name') return (a.dataset.name || '').localeCompare(b.dataset.name || ''); var d = parseFloat(a.dataset.cost || 0) - parseFloat(b.dataset.cost || 0); return v === 'costd' ? -d : d; }); rows.forEach(function (r) { body.appendChild(r); }); }
         sortSel.addEventListener('change', function () { doSort(); apply(true); });
-        doSort();
         // نافذة تفاصيل الموديل
         var dlg = document.getElementById('mdl-detail');
         if (dlg) {

@@ -421,6 +421,20 @@ function vendors_q_sum(array $all, array $lines): ?float
     $s = 0.0; $any = false; foreach ($lines as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || ($x['p'] ?? '') === '') continue; $any = true; $s += (float)$x['p'] * vendors_q_qty($all[$i]['qty'] ?? ''); }
     return $any ? round($s, 2) : null;
 }
+/** آخر سعر وحدة قدّمته كل شركة للبند نفسه أو لبند مشابه: [اسم البند => [شركة => [السعر، العملة، الشهر، الاسم إن كان مشابهًا، عنوان الطلب]]] */
+function vendors_prev_prices(int $wid, array $names, int $skip = 0): array
+{
+    $tok = function ($s) { return array_values(array_unique(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower((string)$s)), fn($x) => $x !== ''))); };
+    $want = []; foreach ($names as $n) if (is_string($n) && ($k = $tok($n))) $want[$n] = $k; if (!$want) return [];
+    $q = db()->prepare("SELECT q.vendor_id, q.items ql, q.cur, q.created_at, r.items rl, r.title FROM vendor_rfq_quotes q JOIN vendor_rfqs r ON r.id = q.rfq_id AND r.workspace_id = q.workspace_id WHERE q.workspace_id = ? AND q.rfq_id <> ? AND q.items IS NOT NULL AND q.items <> '[]' ORDER BY q.id DESC LIMIT 1000"); $q->execute([$wid, $skip]); $o = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $all = json_decode((string)$r['rl'], true) ?: []; $v = (int)$r['vendor_id'];
+        foreach (json_decode((string)$r['ql'], true) ?: [] as $l) { $p = (string)($l['p'] ?? ''); $nm = trim((string)($all[(int)($l['i'] ?? -1)]['item'] ?? '')); if ($p === '' || (float)$p <= 0 || $nm === '') continue; $k = $tok($nm);
+            foreach ($want as $n => $w) { $same = !array_diff($w, $k) && !array_diff($k, $w); [$a, $b] = count($w) <= count($k) ? [$w, $k] : [$k, $w];
+                if (!$same && (count($a) < 2 || !preg_grep('/\d/', $a) || array_diff($a, $b))) continue; // المشابه: كل كلمات الأقصر داخل الأطول، وفيها رقم طراز
+                $c = $o[$n][$v] ?? null; if ($c && ($c[3] === '' || !$same)) continue; // الأحدث أولًا، والمطابق يغلب المشابه
+                $o[$n][$v] = [(float)$p, (string)$r['cur'], fmt_date((string)$r['created_at'], 'm/Y'), $same ? '' : $nm, (string)$r['title']]; } } }
+    return $o;
+}
 /** الحد الفعلي لحجم الرفع بالميجابايت (لا يتجاوز 10) */
 function vendors_q_max_mb(): int
 {

@@ -50,6 +50,7 @@ try {
         } catch (Throwable $t) { $line .= ' ai_rules=error'; }
         // سلة الوسائط: مسح نهائي بعد 30 يومًا حتى لو لم تُفتح صفحة الوسائط
         try { $k = function_exists('media_purge_old') ? media_purge_old($wid) : 0; if ($k) $line .= ' media_purged+' . $k; } catch (Throwable $t) { $line .= ' media_purge=error'; }
+        try { $k = function_exists('media_hash_old') ? media_hash_old($wid) : 0; if ($k) $line .= ' media_hash+' . $k; } catch (Throwable $t) { $line .= ' media_hash=error'; }
         // leads الإعلانات ← الـ Leads الموحدة (قراءة بس، بيقف عند اللي اتسحب قبل كده)
         try {
             $n = (int)ai_as_workspace($wid, function () {
@@ -64,6 +65,10 @@ try {
         // قوائم الجماهير التي فعّل المستخدم تحديثها اليومي
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('aud_sync_tick') ? aud_sync_tick() : 0; }); if ($n) $line .= ' aud_sync+' . $n; } catch (Throwable $t) { $line .= ' aud_sync=error'; }
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('adr_tick') ? adr_tick() : 0; }); if ($n) $line .= ' ad_report+' . $n; } catch (Throwable $t) { $line .= ' ad_report=error'; }
+        // تنبيه التقييم المنخفض ومهام المكالمات الفائتة: مغلقان حتى يفعّلهما صاحب الصلاحية
+        if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cw_tick') ? cw_tick($wid) : 0; }); if ($n) $line .= ' watch+' . $n; } catch (Throwable $t) { $line .= ' watch=error'; }
+        // تذكير داخل المنصة بأقسام قاعدة المعرفة التي مضى على مراجعتها 90 يومًا
+        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return kbr_tick($wid); }); if ($n) $line .= ' kb_review+' . $n; } catch (Throwable $t) { $line .= ' kb_review=error'; }
         // العملاء المستهدفين: كل اللي اتعاملوا معانا (رسائل، تعليقات، واتساب، إعلانات)، كل ساعتين
         try {
             if (strtotime(explode('|', (string)setting('tg_sync_' . $wid, ''))[0] ?: '2000-01-01') < time() - 2 * 3600) {
@@ -169,6 +174,13 @@ try {
         } catch (Throwable $t) {
             $line .= ' sla=error';
         }
+        // المحذوفون من العملاء منذ أكثر من 30 يومًا: تُمسح نسخهم
+        try {
+            $n = (int)ai_as_workspace($wid, function () use ($wid) { return crm_trash_purge($wid); });
+            if ($n) $line .= ' trash-' . $n;
+        } catch (Throwable $t) {
+            $line .= ' trash=error';
+        }
         // البحوث المحفوظة في Apollo: الأشخاص الجداد كل يوم (مابيصرفش كريديت)
         try {
             $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') ? crm_searches_daily() : 0; });
@@ -213,30 +225,30 @@ try {
     }
     // المنافسات الحكومية: سحب اعتماد مباشرةً مجانًا (مرة في اليوم على مستوى المنصة)
     $tndOk = false;
-    try { $et = function_exists('tnd_etimad_tick') ? tnd_etimad_tick() : ''; if ($et !== '') { $out[] = 'tenders_etimad: ' . $et; if (strpos($et, 'etimad+') === 0) $tndOk = true; } } catch (Throwable $t) {}
+    try { $et = function_exists('tnd_etimad_tick') ? tnd_etimad_tick() : ''; if ($et !== '') { $out[] = 'tenders_etimad: ' . $et; if (strpos($et, 'etimad+') === 0) $tndOk = true; } } catch (Throwable $t) { $out[] = 'tenders_etimad=error'; }
     // Apify fallback: بس لو السحب المباشر مانفعش النهارده (اعتماد اتحجب مثلًا)، وبس لو المالك مربوط Apify
-    if (!$tndOk) { try { $ap = function_exists('tnd_apify_tick') ? tnd_apify_tick() : ''; if ($ap !== '') $out[] = 'tenders_apify: ' . $ap; } catch (Throwable $t) {} }
+    if (!$tndOk) { try { $ap = function_exists('tnd_apify_tick') ? tnd_apify_tick() : ''; if ($ap !== '') $out[] = 'tenders_apify: ' . $ap; } catch (Throwable $t) { $out[] = 'tenders_apify=error'; } }
     // باقي مصادر الخليج المجانية (البحرين…): سحب يومي موحّد بنفس طريقة اعتماد
-    if (function_exists('tnd_bahrain_tick')) { try { $bh = tnd_bahrain_tick(); if ($bh !== '') $out[] = 'tenders_bahrain: ' . $bh; } catch (Throwable $t) {} }
-    if (function_exists('tnd_tanafos_tick')) { try { $tf = tnd_tanafos_tick(); if ($tf !== '') $out[] = 'tenders_tanafos: ' . $tf; } catch (Throwable $t) {} }
-    if (function_exists('tnd_forsah_tick')) { try { $fr = tnd_forsah_tick(); if ($fr !== '') $out[] = 'tenders_forsah: ' . $fr; } catch (Throwable $t) {} }
+    if (function_exists('tnd_bahrain_tick')) { try { $bh = tnd_bahrain_tick(); if ($bh !== '') $out[] = 'tenders_bahrain: ' . $bh; } catch (Throwable $t) { $out[] = 'tenders_bahrain=error'; } }
+    if (function_exists('tnd_tanafos_tick')) { try { $tf = tnd_tanafos_tick(); if ($tf !== '') $out[] = 'tenders_tanafos: ' . $tf; } catch (Throwable $t) { $out[] = 'tenders_tanafos=error'; } }
+    if (function_exists('tnd_forsah_tick')) { try { $fr = tnd_forsah_tick(); if ($fr !== '') $out[] = 'tenders_forsah: ' . $fr; } catch (Throwable $t) { $out[] = 'tenders_forsah=error'; } }
     // مصادر الخليج (الإمارات/قطر/الكويت/عُمان عبر Tenders Arabia، وكل الخليج عبر GCC Tender News) — سحب كل ساعة
     foreach (['uae', 'qatar', 'kuwait', 'oman', 'gcc'] as $gk) {
         $gfn = 'tnd_' . $gk . '_tick'; if (!function_exists($gfn)) continue;
-        try { @set_time_limit(120); $gr = (string)$gfn(); if ($gr !== '') $out[] = 'tenders_' . $gk . ': ' . $gr; } catch (Throwable $t) {}
+        try { @set_time_limit(120); $gr = (string)$gfn(); if ($gr !== '') $out[] = 'tenders_' . $gk . ': ' . $gr; } catch (Throwable $t) { $out[] = 'tenders_' . $gk . '=error'; }
     }
     // المصادر العامة (tender_feeds.json): كل مصدر كل 6 ساعات
-    if (function_exists('tndf_tick')) { try { @set_time_limit(180); $fr2 = tndf_tick(); if ($fr2 !== '') $out[] = $fr2; } catch (Throwable $t) {} }
+    if (function_exists('tndf_tick')) { try { @set_time_limit(180); $fr2 = tndf_tick(); if ($fr2 !== '') $out[] = $fr2; } catch (Throwable $t) { $out[] = 'tenders_feeds=error'; } }
     // ترسيات العقود (جدول مستقل) — سحب كل ساعة
-    if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) {} }
+    if (function_exists('tnd_awards_tick')) { try { @set_time_limit(120); $awr = tnd_awards_tick(); if ($awr !== '') $out[] = $awr; } catch (Throwable $t) { $out[] = 'awards=error'; } }
     // الترسيات المرساة مجانًا: حصّاد من اعتماد مباشرةً — دفعة صغيرة كل تشغيلة، بمؤشّر بيلفّ على المنافسات المقفولة
     $bidsDue = strtotime((string)setting('tb_last_run', '2000-01-01')) < time() - 45 * 60; if ($bidsDue) save_setting('tb_last_run', gmdate('Y-m-d H:i:s')); // جولة واحدة في الساعة مهما تكرر استدعاء هذا الملف
     if ($bidsDue && function_exists('taw_harvest') && function_exists('taw_free_on') && taw_free_on()) {
         try { @set_time_limit(300); $hv = taw_harvest(40); if (($hv['scanned'] ?? 0) > 0) $out[] = 'tenders_awards_free: scan ' . $hv['scanned'] . ' aw ' . ($hv['awarded'] ?? 0) . ' ing ' . ($hv['ingested'] ?? 0) . (!empty($hv['failed']) ? ' fail ' . $hv['failed'] : ''); }
-        catch (Throwable $t) {}
+        catch (Throwable $t) { $out[] = 'awards_free=error'; }
     }
     // محاضر فتح العروض في البحرين: المتقدمون ومبالغهم
-    if ($bidsDue && function_exists('tb_bahrain_tick')) { try { @set_time_limit(120); $bh = tb_bahrain_tick(); $out[] = 'bids_bahrain: pages ' . $bh['pages'] . ' hit ' . $bh['hit'] . ($bh['fail'] ? ' fail ' . $bh['fail'] : ''); } catch (Throwable $t) {} }
+    if ($bidsDue && function_exists('tb_bahrain_tick')) { try { @set_time_limit(120); $bh = tb_bahrain_tick(); $out[] = 'bids_bahrain: pages ' . $bh['pages'] . ' hit ' . $bh['hit'] . ($bh['fail'] ? ' fail ' . $bh['fail'] : ''); } catch (Throwable $t) { $out[] = 'bids_bahrain=error'; } }
     // العرض الإنجليزي للمنافسات: ترجمة الجديد مرة في الساعة، على رصيد الشركات التي شغّلت الذكاء الاصطناعي في المنافسات
     if ($bidsDue && function_exists('tnl_queue')) {
         try {
@@ -245,7 +257,7 @@ try {
                 if (microtime(true) - $tl0 > 60) break; @set_time_limit(120);
                 $n = (int)ai_as_workspace((int)$lw, fn() => tnd_ai_on() ? tnl_fill(tnl_queue(240), 45, 240) + (function_exists('taws_enrich') ? taws_enrich(30) : 0) : 0); /* وتعريب أخبار الترسيات الجديدة */ if ($n) $out[] = 'ws ' . (int)$lw . ': tenders_en+' . $n;
             }
-        } catch (Throwable $t) {}
+        } catch (Throwable $t) { $out[] = 'tenders_translate=error'; }
     }
     // نسخة للقراءة بس من المنافسات الحقيقية للديمو (كل نص ساعة بالكتير)
     if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Throwable $t) {} }
@@ -266,7 +278,7 @@ try {
                 save_setting('crm_jobtrack_day_' . (int)ws('id'), $jcToday);
                 return crm_jobchange_tick();
             }); if ($n) $out[] = 'ws ' . (int)$jw . ': jobchange+' . $n; }
-            catch (Throwable $t) {}
+            catch (Throwable $t) { $out[] = 'jobchange=error'; }
         }
     } catch (Throwable $t) {}
     // متابعة المنافسين: لكل الشركات (حتى اللي مش مربوطة بالنشر)، كل منافس مرة في اليوم
@@ -277,6 +289,7 @@ try {
         }
     } catch (Throwable $t) {}
     save_setting('cron_last_run', gmdate('Y-m-d H:i:s'));
+    if (function_exists('po_jobs_record')) po_jobs_record($out, (int)(microtime(true) - $GLOBALS['cron_t0']));
 } finally {
     save_setting('cron_running', '0');
     try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_cron'))"); } catch (Throwable $e) {}

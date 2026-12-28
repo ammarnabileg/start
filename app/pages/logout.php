@@ -2,6 +2,7 @@
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_SESSION['impersonator'])) { require __DIR__ . '/impersonate_stop.php'; exit; } // أثناء الدخول كمستخدم: نرجع لحساب الأدمن بدل ما نخرّجه
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     log_activity('logout');
+    if (!empty($_SESSION['sk']) && ($lu = current_user())) sess_end_token((int)$lu['id'], (string)$_SESSION['sk']);
     $_SESSION = [];
     $cp = session_get_cookie_params();
     session_destroy();

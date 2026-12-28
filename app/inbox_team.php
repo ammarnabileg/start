@@ -24,6 +24,15 @@ function msg_limit(string $platform): int
     return ['instagram' => 1000, 'facebook' => 2000, 'twitter' => 10000, 'bluesky' => 1000, 'whatsapp' => 4096, 'telegram' => 4096, 'sms' => 1600][$platform] ?? 4000;
 }
 
+/** اتجاه آخر رسالة في رد خدمة الرسائل، مهما كان نوعها (نص أو صورة أو صوت أو ملف). تساوي الوقت: الأخيرة في الترتيب */
+function msg_last_dir(array $r): string
+{
+    $ms = array_values((array)($r['messages'] ?? $r['data'] ?? [])); if (($r['sortOrderApplied'] ?? 'asc') === 'desc') $ms = array_reverse($ms);
+    $best = -1; $dir = '';
+    foreach ($ms as $m) { $d = (string)($m['direction'] ?? ''); if ($d === '') continue; $ts = (int)strtotime((string)($m['createdAt'] ?? '')); if ($ts >= $best || !$ts) { $best = max($best, $ts); $dir = $d; } }
+    return $dir;
+}
+
 /** تعليم كمقروء مع إظهار الفشل (markRead في العميل تخفيه) */
 function msg_mark_read($z, string $conv, string $acc): void
 {
@@ -115,6 +124,11 @@ function team_post(string $act): void
             conv_meta_set($wid, $conv, ['state' => $s]);
             log_activity('inbox.state', $conv . ' → ' . $s);
         }
+        $J(['ok' => true]);
+    }
+    if ($act === 'team_sug_drop') { // تجاهل رد مقترح من داخل المحادثة
+        $x = acr_sug_take($wid, msg_in($_POST, 'sid'));
+        if ($x) { acr_note($wid, (string)$x['rule'], (string)$x['who'], '', (string)$x['in'], '', 'skipped'); log_activity('automation.sug_drop', (string)$x['name']); }
         $J(['ok' => true]);
     }
     if ($act === 'team_note') {

@@ -1521,6 +1521,9 @@ return [
             INDEX aw (awarded_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    '101_act_stages' => [ // مفتاحا المرحلتين مع سجل الانتقال (new>contacted)، فلا يتأثر حساب المدد بإعادة تسمية المراحل
+        "ALTER TABLE crm_acts ADD COLUMN st VARCHAR(60) NULL",
+    ],
     '100_notif_args' => [ // نص الإشعار الأصلي في body وقيمه هنا، فيُترجم بلغة القارئ
         "ALTER TABLE crm_notifs ADD COLUMN args TEXT NULL",
     ],

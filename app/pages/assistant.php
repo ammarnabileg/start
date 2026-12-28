@@ -9,6 +9,7 @@ if (strpos($tab_req, 'agent_') === 0) {
     if ($tab_req !== 'agent_state') { http_response_code(405); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('طلب غير صحيح.')], JSON_UNESCAPED_UNICODE)); }
     ai_agent_ajax($tab_req);
 }
+if ($tab_req === 'models') { header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: private, no-store'); ai_model_rows(); exit; }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     if (strpos($action, 'agent_') === 0) ai_agent_ajax($action);

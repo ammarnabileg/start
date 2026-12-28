@@ -357,13 +357,15 @@ function ph_voice_numbers(array $numbers): array
 }
 
 /** أقل سعر شهري وعدد الدول كما يعلنهما المزوّد، محفوظان يومًا. فارغ لو تعذّر */
-function ph_from(): array
+function ph_from(bool $sms = false): array
 {
-    $c = json_decode((string)setting('ph_from', ''), true);
+    $key = $sms ? 'ph_from_sms' : 'ph_from';
+    $c = json_decode((string)setting($key, ''), true);
     if (is_array($c) && ($c['at'] ?? 0) > time() - 86400) return $c;
     $o = ['at' => time() - 82800, 'n' => 0, 'c' => null]; // تعذّر: نعيد بعد ساعة
-    try { $z = zernio_or_null($er); if ($z) { $l = ph_countries($z); $p = array_filter(array_column($l, 'monthlyCents'), 'is_numeric'); $o = ['at' => time(), 'n' => count($l), 'c' => $p ? (int)min($p) : null]; } } catch (Throwable $e) {}
-    save_setting('ph_from', json_encode($o));
+    try { $z = zernio_or_null($er); if ($z) { $l = ph_countries($z); $p = array_filter(array_column($l, 'monthlyCents'), 'is_numeric');
+        if ($sms) { $p = []; $l = array_filter($l, function ($c) use (&$p) { $ok = false; foreach (ph_types($c) as $ty) if ($ty['sms']) { $ok = true; if ($ty['cents'] !== null) $p[] = $ty['cents']; } return $ok; }); } /* الأنواع التي يصرّح المزوّد بأنها تدعم الرسائل فقط */ $o = ['at' => time(), 'n' => count($l), 'c' => $p ? (int)min($p) : null]; } } catch (Throwable $e) {}
+    save_setting($key, json_encode($o));
     return $o;
 }
 
@@ -373,7 +375,7 @@ function ph_empty_numbers(string $for = 'numbers'): void
     $tx = ['calls' => [t('المكالمات تحتاج رقم هاتف'), t('هنا ترى سجل المكالمات الواردة والصادرة وتسجيلاتها وملخصاتها، وتتصل بعملائك من المتصفح.')],
         'sms' => [t('الرسائل النصية تحتاج رقم هاتف'), t('هنا ترسل رسائل نصية لعملائك وتتابع ردودهم. ليست كل الأرقام تدعم الرسائل، فاختر رقمًا يدعمها.')],
         'numbers' => [t('لا توجد أرقام هاتف لشركتك بعد'), t('الرقم الواحد يخدم المكالمات والرسائل النصية وواتساب حسب نوعه. ومن هنا تدير أرقامك وتكلفتها.')]][$for];
-    $fr = can('phone.spend') ? ph_from() : ['n' => 0, 'c' => null];
+    $fr = can('phone.spend') ? ph_from($for === 'sms') : ['n' => 0, 'c' => null];
     ?>
     <div class="ds-state">
       <div class="ds-state-ico"><?= ui_icon('phone', 'w-7 h-7') ?></div>

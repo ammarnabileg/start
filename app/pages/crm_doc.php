@@ -16,6 +16,21 @@ $no = ($isInv ? 'INV-' : 'Q-') . fmt_date((string)$d['created_at'], 'Y') . '-' .
 $today = new DateTime('now', new DateTimeZone(site_timezone()));
 $valid = (clone $today)->modify('+14 days'); $canSave = can('crm.manage') || is_ws_owner();
 $cur = (string)setting('crm_currency_' . $wid, '');
+$dk = 'crm_doc_' . (int)$d['id']; $S = json_decode((string)setting($dk, ''), true); $S = is_array($S) ? $S : []; // النسخة المحفوظة مع الصفقة: البنود مشتركة، والنصوص والتواريخ لكل مستند
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['doc'])) {
+    $J = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode($a, JSON_UNESCAPED_UNICODE)); };
+    $in = is_string($_POST['doc']) && strlen($_POST['doc']) <= 200000 ? json_decode($_POST['doc'], true) : null; if (!is_array($in) || !is_array($in['rows'] ?? null) || !is_array($in['txt'] ?? null)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422);
+    $s1 = function ($v, int $m) { return mb_substr(trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', is_scalar($v) ? (string)$v : '')), 0, $m); };
+    $rows = []; foreach (array_slice($in['rows'], 0, 200) as $r) { $q = is_numeric($r[1] ?? null) ? (float)$r[1] : -1; $p = is_numeric($r[2] ?? null) ? (float)$r[2] : -1; if (!is_array($r) || $q < 0 || $p < 0 || $q > 1e12 || $p > 1e12) $J(['ok' => false, 'error' => t('راجع الأرقام المظللة: الكمية والسعر والضريبة أرقام موجبة فقط.')], 422); $rows[] = [$s1($r[0] ?? '', 1000), $q, $p]; }
+    $tx = is_numeric($in['tax'] ?? null) ? (float)$in['tax'] : -1; if (!$rows || $tx < 0 || $tx > 100) $J(['ok' => false, 'error' => t('اكتب الضريبة رقمًا من 0 إلى 100.')], 422);
+    $cr = $s1($in['cur'] ?? '', 8); if (preg_match('/[<>"\d]/', $cr)) $J(['ok' => false, 'error' => t('اكتب رمز العملة، مثل SAR.')], 422);
+    $txt = []; foreach (['from', 'no', 'date', 'valid', 'to', 'to2', 'about', 'ft'] as $k) if (isset($in['txt'][$k])) $txt[$k] = $s1($in['txt'][$k], $k === 'ft' || $k === 'from' ? 3000 : 300);
+    $lk = substr('crmdoc_' . $wid . '_' . (int)$d['id'], 0, 60); $g = db()->prepare('SELECT GET_LOCK(?, 5)'); $g->execute([$lk]); $g->fetchColumn();
+    $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$dk]); $S = json_decode((string)$q->fetchColumn(), true) ?: [];
+    if ((int)($S['rev'] ?? 0) !== (int)($in['rev'] ?? 0) && empty($in['force'])) $J(['ok' => false, 'conflict' => 1, 'rev' => (int)($S['rev'] ?? 0), 'error' => t('حفظ زميل نسخة أحدث من هذا المستند.')], 409);
+    $S = ['rev' => (int)($S['rev'] ?? 0) + 1, 'by' => (string)(current_user()['name'] ?? ''), 'at' => date('Y-m-d H:i:s'), 'rows' => $rows, 'tax' => $tx, 'cur' => $cr, 't' => [$isInv ? 'i' : 'q' => $txt] + (array)($S['t'] ?? [])];
+    save_setting($dk, json_encode($S, JSON_UNESCAPED_UNICODE)); log_activity('crm.doc_save', (string)($txt['no'] ?? $no)); $J(['ok' => true, 'rev' => $S['rev']]);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { /* الضريبة والعملة الافتراضية: إعداد للشركة كلها، للمدير فقط */
     $J = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode($a, JSON_UNESCAPED_UNICODE)); };
     if (!$canSave) $J(['ok' => false, 'error' => t('الضريبة والعملة الافتراضية يغيّرها مدير العملاء فقط.')], 403);
@@ -26,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { /* الضريبة والعملة ا
 }
 $nf = function ($v) { $x = number_format((float)$v, 3, '.', ''); return rtrim(rtrim($x, '0'), '.'); };
 $dItems = array_values(array_filter(json_decode((string)setting('crm_deal_items_' . (int)$d['id'], ''), true) ?: [], 'is_array')) ?: [['t' => (string)$d['title'], 'q' => 1, 'p' => (float)$d['value']]];
+$X = (array)($S['t'][$isInv ? 'i' : 'q'] ?? []); if ($S) { $dItems = array_map(function ($r) { return ['t' => $r[0], 'q' => $r[1], 'p' => $r[2]]; }, $S['rows']); $tax = (float)$S['tax']; $cur = (string)$S['cur']; }
+$xv = function (string $k, string $def) use ($X) { return (string)($X[$k] ?? $def); };
 header('X-Robots-Tag: noindex, nofollow'); header('Cache-Control: private, no-store'); header('Referrer-Policy: same-origin'); /* بيانات عميل: لا تُخزَّن ولا تُفهرس */
 $title = ($isInv ? t('فاتورة') : t('عرض سعر')) . ' ' . $no;
 ?><!doctype html>
@@ -56,34 +73,37 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw -
   <label><?= e(t('الضريبة %')) ?> <input id="tax" value="<?= e($nf($tax)) ?>" inputmode="decimal" maxlength="6" dir="ltr"></label>
   <label><?= e(t('العملة')) ?> <input id="cur" value="<?= e($cur) ?>" maxlength="8" placeholder="SAR"></label>
   <a href="<?= e(url('crm_doc', ['deal' => (int)$d['id'], 't' => $isInv ? 'quote' : 'invoice'])) ?>"><?= e($isInv ? t('اعرضه كعرض سعر') : t('اعرضه كفاتورة')) ?></a>
-  <button type="button" id="reset" hidden><?= e(t('استعادة الأصل')) ?></button>
-  <span class="muted" style="color:#B4C0BA"><?= e(t('اضغط على أي نص في الورقة لتعديله. تُحفظ تعديلاتك على هذا الجهاز.')) ?></span><span id="msg" role="status" aria-live="polite"></span>
+  <button type="button" id="save"><?= e(t('حفظ مع الصفقة')) ?></button><?php if ($canSave): ?><button type="button" id="defs"><?= e(t('اجعل الضريبة والعملة افتراضيتين')) ?></button><?php endif; ?>
+  <button type="button" id="reset" hidden><?= e(t('تراجع عن غير المحفوظ')) ?></button>
+  <span class="muted" style="color:#B4C0BA"><?= e(t('اضغط على أي نص في الورقة لتعديله، ثم احفظ ليراها زملاؤك.')) ?> <span id="st"><?= e($S ? t('آخر حفظ: %s، %s', (string)$S['by'], fmt_date((string)$S['at'], 'd/m/Y H:i')) : t('لم يُحفظ بعد. يثبت التاريخ ومدة الصلاحية عند أول حفظ.')) ?></span></span><?php if ($isInv): ?><b style="color:#FCD34D"><?= e(t('هذا مستند داخلي، وليس فاتورة ضريبية إلكترونية معتمدة.')) ?></b><?php endif; ?><span id="msg" role="status" aria-live="polite"></span>
 </div>
 <div class="sheet">
   <div class="hd">
     <div><?php if (preg_match('~^https://~i', (string)$mt['logo'])): ?><img class="logo" src="<?= e($mt['logo']) ?>" alt="<?= e((string)(ws('name') ?? '')) ?>"><?php else: ?><b style="font-size:20px"><?= e((string)(ws('name') ?? '')) ?></b><?php endif; ?>
-      <div class="muted" contenteditable="true" data-k="from" data-ph="<?= e(t('العنوان والسجل التجاري والرقم الضريبي')) ?>" style="margin-top:6px;white-space:pre-line"><?= e((string)($mt['footer'] ?? '')) ?></div></div>
+      <div class="muted" contenteditable="true" data-k="from" data-ph="<?= e(t('العنوان والسجل التجاري والرقم الضريبي')) ?>" style="margin-top:6px;white-space:pre-line"><?= e($xv('from', (string)($mt['footer'] ?? ''))) ?></div></div>
     <div style="text-align:end"><h1><?= e($isInv ? t('فاتورة') : t('عرض سعر')) ?></h1>
-      <div class="muted"><?= e(t('رقم المستند')) ?>: <span contenteditable="true" data-k="no"><?= e($no) ?></span></div>
-      <div class="muted"><?= e(t('التاريخ')) ?>: <span contenteditable="true" data-k="date"><?= e($today->format('d/m/Y')) ?></span></div>
-      <?php if (!$isInv): ?><div class="muted"><?= e(t('صالح حتى')) ?>: <span contenteditable="true" data-k="valid"><?= e($valid->format('d/m/Y')) ?></span></div><?php endif; ?></div>
+      <div class="muted"><?= e(t('رقم المستند')) ?>: <span contenteditable="true" data-k="no"><?= e($xv('no', $no)) ?></span></div>
+      <div class="muted"><?= e(t('التاريخ')) ?>: <span contenteditable="true" data-k="date"><?= e($xv('date', $today->format('d/m/Y'))) ?></span></div>
+      <?php if (!$isInv): ?><div class="muted"><?= e(t('صالح حتى')) ?>: <span contenteditable="true" data-k="valid"><?= e($xv('valid', $valid->format('d/m/Y'))) ?></span></div><?php endif; ?></div>
   </div>
   <div class="two">
-    <div class="box"><b><?= e($isInv ? t('الفاتورة إلى') : t('مقدم إلى')) ?></b><span contenteditable="true" data-k="to"><?= e((string)$d['lname']) ?></span><br><span class="muted" contenteditable="true" data-k="to2"><?= e(trim((string)$d['lcompany'] . ' · ' . (string)($d['lemail'] ?: $d['lphone']), ' ·')) ?></span></div>
-    <div class="box"><b><?= e(t('بخصوص')) ?></b><span contenteditable="true" data-k="about"><?= e((string)$d['title']) ?></span></div>
+    <div class="box"><b><?= e($isInv ? t('الفاتورة إلى') : t('مقدم إلى')) ?></b><span contenteditable="true" data-k="to"><?= e($xv('to', (string)$d['lname'])) ?></span><br><span class="muted" contenteditable="true" data-k="to2"><?= e($xv('to2', trim((string)$d['lcompany'] . ' · ' . (string)($d['lemail'] ?: $d['lphone']), ' ·'))) ?></span></div>
+    <div class="box"><b><?= e(t('بخصوص')) ?></b><span contenteditable="true" data-k="about"><?= e($xv('about', (string)$d['title'])) ?></span></div>
   </div>
   <table id="items"><thead><tr><th style="width:50%"><?= e(t('البند')) ?></th><th class="num"><?= e(t('الكمية')) ?></th><th class="num"><?= e(t('السعر')) ?></th><th class="num"><?= e(t('الإجمالي')) ?></th><th style="width:28px" aria-label="<?= e(t('حذف')) ?>"></th></tr></thead>
     <tbody><?php foreach ($dItems as $it): ?><tr><td contenteditable="true" data-d data-ph="<?= e(t('وصف البند')) ?>"><?= e((string)($it['t'] ?? '')) ?></td><td class="num" contenteditable="true" inputmode="decimal" data-q><?= e($nf($it['q'] ?? 1)) ?></td><td class="num" contenteditable="true" inputmode="decimal" data-p><?= e($nf($it['p'] ?? 0)) ?></td><td class="num" data-t></td><td><button type="button" class="x" title="<?= e(t('احذف البند')) ?>" aria-label="<?= e(t('احذف البند')) ?>">✕</button></td></tr><?php endforeach; ?></tbody></table>
   <button type="button" class="add" id="add">+ <?= e(t('بند')) ?></button>
   <div class="tot"><div><span><?= e(t('المجموع')) ?></span><span id="sub" class="num"></span></div><div><span><?= e(t('الضريبة')) ?> (<span id="taxp"></span>%)</span><span id="taxv" class="num"></span></div><div class="g"><span><?= e(t('الإجمالي المطلوب')) ?></span><span id="grand" class="num"></span></div></div>
-  <div class="ft" contenteditable="true" data-k="ft"><?= e($isInv ? t("شكرًا لتعاملك معنا.\nطريقة الدفع: تحويل بنكي.") : t("الأسعار صالحة لمدة 14 يومًا من تاريخ العرض.\nلأي استفسار تواصل معنا.")) ?></div>
+  <div class="ft" contenteditable="true" data-k="ft"><?= e(isset($X['ft']) ? (string)$X['ft'] : ($isInv ? t("شكرًا لتعاملك معنا.\nطريقة الدفع: تحويل بنكي.") : t("الأسعار صالحة حتى التاريخ المذكور أعلاه.\nلأي استفسار تواصل معنا."))) ?></div>
 </div>
-<dialog id="rdlg" aria-labelledby="rq"><p id="rq"><?= e(t('هل تريد حذف تعديلاتك واستعادة المستند الأصلي؟')) ?></p><div><button type="button" id="rno"><?= e(t('إلغاء')) ?></button><button type="button" class="d" id="ryes"><?= e(t('استعادة الأصل')) ?></button></div></dialog>
+<dialog id="rdlg" aria-labelledby="rq"><p id="rq"><?= e(t('هل تريد حذف تعديلاتك غير المحفوظة والعودة إلى آخر نسخة محفوظة؟')) ?></p><div><button type="button" id="rno"><?= e(t('إلغاء')) ?></button><button type="button" class="d" id="ryes"><?= e(t('حذف غير المحفوظ')) ?></button><button type="button" class="d" id="fyes" hidden><?= e(t('حفظ نسختي')) ?></button></div></dialog>
+<dialog id="ndlg" aria-labelledby="nq"><p id="nq"><?= e(t('حفظ زميل نسخة أحدث، ولديك على هذا الجهاز مسودة غير محفوظة. أيهما تفتح؟')) ?></p><div><button type="button" id="nmine"><?= e(t('مسودتي')) ?></button><button type="button" id="ntheirs"><?= e(t('نسخة زميلي (تُحذف مسودتي)')) ?></button></div></dialog>
 <script>
 (function () {
-  var C = <?= json_encode(['csrf' => csrf_token(), 'save' => $canSave, 'k' => 'crmdoc-' . $wid . '-' . (int)($_SESSION['uid'] ?? current_user()['id'] ?? 0) . '-' . (int)$d['id'], 't' => $isInv ? 'i' : 'q', 'saved' => t('حُفظ ✓'), 'err' => t('تعذّر الحفظ. حاول مرة أخرى.'), 'bad' => t('راجع الأرقام المظللة: الكمية والسعر والضريبة أرقام موجبة فقط.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
+  var C = <?= json_encode(['rev' => (int)($S['rev'] ?? 0), 'okS' => t('حُفظ المستند مع الصفقة ✓'), 'unS' => t('تعديلات غير محفوظة'), 'conf' => t('حفظ زميل نسخة أحدث من هذا المستند. هل تحفظ نسختك فوقها؟'), 'q0' => t('هل تريد حذف تعديلاتك غير المحفوظة والعودة إلى آخر نسخة محفوظة؟'), 'csrf' => csrf_token(), 'save' => $canSave, 'k' => 'crmdoc-' . $wid . '-' . (int)($_SESSION['uid'] ?? current_user()['id'] ?? 0) . '-' . (int)$d['id'], 't' => $isInv ? 'i' : 'q', 'saved' => t('حُفظ ✓'), 'err' => t('تعذّر الحفظ. حاول مرة أخرى.'), 'bad' => t('راجع الأرقام المظللة: الكمية والسعر والضريبة أرقام موجبة فقط.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?>;
   var $ = function (i) { return document.getElementById(i); }, tb = document.querySelector('#items tbody'), tax = $('tax'), cur = $('cur'), msg = $('msg'), mt, tpl = tb.rows[0].cloneNode(true);
   tpl.cells[0].textContent = ''; tpl.querySelector('[data-q]').textContent = '1'; tpl.querySelector('[data-p]').textContent = '0';
+  function wipe() { try { ['-rows', '-i', '-q', '-m', '-rev', '-pick'].forEach(function (k) { localStorage.removeItem(C.k + k); }); } catch (e) {} }
   function say(m) { msg.textContent = m; clearTimeout(mt); mt = setTimeout(function () { msg.textContent = ''; }, 5000); }
   // أرقام عربية، «٫» عشرية، وفواصل آلاف. غير الصحيح = null ويُظلَّل بدل أن يُحسب خطأً
   function n(v) { v = String(v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/\s/g, ''); if (v === '') return 0;
@@ -100,25 +120,36 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw -
   function get(k) { try { return JSON.parse(localStorage.getItem(C.k + k) || 'null'); } catch (e) { return null; } }
   function put(k, v) { try { localStorage.setItem(C.k + k, JSON.stringify(v)); $('reset').hidden = false; } catch (e) {} }
   function keep() { put('-rows', [].map.call(tb.rows, function (r) { return [r.cells[0].innerText, r.cells[1].textContent, r.cells[2].textContent]; }));
-    var o = {}; document.querySelectorAll('[data-k]').forEach(function (x) { o[x.dataset.k] = x.innerText; }); put('-' + C.t, o); if (!C.save) put('-m', { tax: tax.value, cur: cur.value }); }
-  var rows = get('-rows'), txt = get('-' + C.t), mny = C.save ? null : get('-m');
+    var o = {}; document.querySelectorAll('[data-k]').forEach(function (x) { o[x.dataset.k] = x.innerText; }); put('-' + C.t, o); put('-m', { tax: tax.value, cur: cur.value }); put('-rev', C.rev); $('st').textContent = C.unS; dirty = true; }
+  var dirty = false, had = get('-rows') || get('-i') || get('-q') || get('-m'); if (had && (get('-rev') || 0) !== C.rev) { had = 'old'; } // مسودة على نسخة أقدم من المحفوظة: تبقى، والعضو يختار
+  var rows = get('-rows'), txt = get('-' + C.t), mny = get('-m'); if (had === 'old') { if (!rows && !txt && !mny) put('-rev', C.rev); else if (get('-pick') === C.rev) { put('-rev', C.rev); } else { rows = txt = mny = null; $('ndlg').showModal(); } }
+  $('ntheirs').addEventListener('click', function () { wipe(); $('ndlg').close(); }); $('nmine').addEventListener('click', function () { put('-pick', C.rev); dirty = false; location.reload(); }); $('ndlg').addEventListener('cancel', function (e) { e.preventDefault(); }); if (rows || txt || mny) { dirty = true; $('st').textContent = C.unS; }
   if (rows && rows.length) { tb.innerHTML = ''; rows.forEach(function (x) { var r = tpl.cloneNode(true); for (var i = 0; i < 3; i++) r.cells[i].textContent = x[i]; tb.appendChild(r); }); }
   if (txt) document.querySelectorAll('[data-k]').forEach(function (x) { if (txt[x.dataset.k] != null) x.innerText = txt[x.dataset.k]; });
   if (mny) { tax.value = mny.tax; cur.value = mny.cur; }
   $('reset').hidden = !(rows || txt || mny);
   $('reset').addEventListener('click', function () { $('rdlg').showModal(); $('rno').focus(); }); $('rno').addEventListener('click', function () { $('rdlg').close(); });
-  $('ryes').addEventListener('click', function () { try { ['-rows', '-i', '-q', '-m'].forEach(function (k) { localStorage.removeItem(C.k + k); }); } catch (e) {} location.reload(); });
+  $('ryes').addEventListener('click', function () { wipe(); dirty = false; location.reload(); });
   document.querySelector('.sheet').addEventListener('input', function () { calc(); keep(); });
   tax.addEventListener('input', calc); cur.addEventListener('input', calc);
   document.addEventListener('paste', function (e) { var x = e.target.closest && e.target.closest('[contenteditable]'); if (!x) return; e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(x.matches('td,span') ? /\s*\n\s*/g : /\r/g, x.matches('td,span') ? ' ' : '')); }); // نص فقط: اللصق المنسّق كان يكسر الورقة
   document.addEventListener('drop', function (e) { if (e.target.closest && e.target.closest('[contenteditable]')) e.preventDefault(); });
+  function nice(c) { var v = n(c.textContent); if (v !== null) c.textContent = c.matches('[data-p]') ? v.toLocaleString('en-US', { minimumFractionDigits: v % 1 ? dp() : 0, maximumFractionDigits: 6 }) : v.toLocaleString('en-US', { maximumFractionDigits: 6 }); }
+  tb.addEventListener('focusout', function (e) { if (e.target.matches('[data-q],[data-p]')) nice(e.target); }); tb.querySelectorAll('[data-q],[data-p]').forEach(nice);
   tb.addEventListener('keydown', function (e) { if (e.key !== 'Enter' || !e.target.matches('[data-q],[data-p]')) return; e.preventDefault(); $('add').click(); });
   tb.addEventListener('click', function (e) { if (!e.target.closest('.x') || tb.rows.length < 2) return; e.target.closest('tr').remove(); calc(); keep(); $('add').focus(); });
   $('add').addEventListener('click', function () { var r = tpl.cloneNode(true); tb.appendChild(r); r.cells[0].focus(); calc(); keep(); });
   $('print').addEventListener('click', function () { calc(); if (!ok) return say(C.bad); window.print(); });
-  function save() { calc(); if (!C.save) return keep(); if (tax.getAttribute('aria-invalid') === 'true') return say(C.bad);
+  function save() { calc(); if (tax.getAttribute('aria-invalid') === 'true') return say(C.bad);
     var fd = new FormData(); fd.append('tax', tax.value); fd.append('cur', cur.value.trim()); fd.append('_csrf', C.csrf); fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) { say(j.ok ? C.saved : j.error || C.err); }).catch(function () { say(C.err); }); }
-  tax.addEventListener('change', save); cur.addEventListener('change', save);
+  tax.addEventListener('change', keep); cur.addEventListener('change', keep); if (C.save) $('defs').addEventListener('click', save);
+  function store(force) { calc(); if (!ok) return say(C.bad); var b = $('save'), o = {}; document.querySelectorAll('[data-k]').forEach(function (x) { o[x.dataset.k] = x.innerText; });
+    var fd = new FormData(), sent; fd.append('_csrf', C.csrf); fd.append('doc', sent = JSON.stringify({ rev: C.rev, force: force ? 1 : 0, tax: n(tax.value), cur: cur.value.trim(), txt: o, rows: [].map.call(tb.rows, function (r) { return [r.cells[0].innerText, n(r.cells[1].textContent), n(r.cells[2].textContent)]; }) })); b.disabled = true;
+    fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) { b.disabled = false;
+      if (j.conflict) { $('rq').textContent = C.conf; $('ryes').hidden = true; $('fyes').hidden = false; $('rdlg').showModal(); return; } if (!j.ok) return say(j.error || C.err); C.rev = j.rev; try { ['-rows', '-' + C.t, '-m'].forEach(function (k) { localStorage.removeItem(C.k + k); }); } catch (e) {} if (get(C.t === 'q' ? '-i' : '-q')) put('-rev', C.rev); dirty = false; /* مسودة المستند الآخر تبقى */ $('reset').hidden = true; $('st').textContent = C.okS; }).catch(function () { b.disabled = false; say(C.err); }); }
+  $('save').addEventListener('click', function () { store(false); }); $('fyes').addEventListener('click', function () { $('rdlg').close(); store(true); });
+  $('rdlg').addEventListener('close', function () { $('rq').textContent = C.q0; $('ryes').hidden = false; $('fyes').hidden = true; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   calc();
 })();
 </script>

@@ -132,7 +132,8 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-copy]');
     if (!b) return;
-    var el = document.querySelector(b.dataset.copy), v = el.value;
+    if (!/^#[\w-]+$/.test(b.dataset.copy)) return; // قيمة مباشرة لا معرّف: تنسخها الصفحة نفسها
+    var el = document.querySelector(b.dataset.copy), v = el ? el.value : ''; if (!el) return;
     var done = function () { var t = b.textContent; b.textContent = T.copied; setTimeout(function () { b.textContent = t; }, 1500); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(v).then(done);
     else { var ta = document.createElement('textarea'); ta.value = v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done(); }
@@ -354,8 +355,9 @@ document.addEventListener('click', function (e) {
     var pp = e.target; if (!pp || !pp.hasAttribute || !pp.hasAttribute('popover') || pp.id === 'pg-sw' || pp.hasAttribute('data-pop-center') || e.newState !== 'open') return;
     var inv = document.querySelector('[popovertarget="' + pp.id + '"]'); if (!inv) return;
     var r = inv.getBoundingClientRect(), w = pp.offsetWidth, h = pp.offsetHeight, rtl = document.documentElement.dir === 'rtl';
-    var x = rtl ? r.right - w : r.left; x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
+    var x = rtl ? r.right - w : r.left; if (rtl && x < 8) x = r.left; else if (!rtl && x + w > window.innerWidth - 8) x = r.right - w; x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
     var y = r.bottom + 6; if (y + h > window.innerHeight - 8 && r.top - h - 6 > 8) y = r.top - h - 6; // مفيش مكان تحت: يفتح لفوق
+    if (y + h > window.innerHeight - 8) { y = Math.max(8, window.innerHeight - h - 8); pp.style.maxHeight = (window.innerHeight - 16) + 'px'; pp.style.overflowY = 'auto'; }
     pp.style.position = 'fixed'; pp.style.right = 'auto'; pp.style.bottom = 'auto'; pp.style.left = x + 'px'; pp.style.top = y + 'px';
   }, true);
   // Shift + رقم: أقسام الصفحة (زي أقسام التحليلات)

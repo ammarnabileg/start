@@ -171,7 +171,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     $o = function ($k, $d = '') use ($old) { return is_string($old[$k] ?? $d) ? (string)($old[$k] ?? $d) : (string)$d; };
     $newBtn = $canEdit && !$sb ? '<a href="' . e(url('wa_templates', ['wa' => $acc, 'new' => 1])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('قالب جديد')) . '</a>' : '';
     ?>
-    <div class="ui-head"><div><p><?= e(t('نصوص معتمدة من Meta تبدأ بها المحادثة مع العميل. تُستخدم في الرسائل الجماعية والمتتابعة.')) ?></p></div><?php if ($newBtn): ?><div><?= $newBtn ?></div><?php endif; ?></div>
+    <div class="ui-head"><div><p><?= e(t('نصوص معتمدة من Meta تبدأ بها المحادثة مع العميل. تُستخدم في الرسائل الجماعية والمتتابعة.')) ?></p></div><?php pa_start(); ?><?= $newBtn ?><?php pa_end(); ?></div>
     <?php if (!$showNew): ?><nav class="ui-tabs" aria-label="<?= e(t('حالة القوالب')) ?>">
       <?php foreach ($tabs as $k => $l): ?><a <?= $status === $k ? 'class="on" aria-current="page"' : '' ?> href="<?= e(url('wa_templates', array_filter(['wa' => $acc, 'status' => $k]))) ?>"><?= e($l) ?></a><?php endforeach; ?>
     </nav><?php endif; ?>
@@ -208,6 +208,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
       </div>
       <label class="block"><span class="label flex justify-between"><span><?= e(t('نص الرسالة')) ?></span><span id="wa-tc" class="text-[11px] text-ink-500 tabular-nums" dir="ltr"></span></span>
         <textarea data-ai="wa_template,improve" name="body" required maxlength="1024" rows="5" class="input" placeholder="<?= e(t('أهلًا {{1}}، شُحن طلبك رقم {{2}} وسيصلك قريبًا.')) ?>"><?= e($o('body')) ?></textarea></label>
+      <?php if (can('ai.use')): ?><p class="text-xs text-ink-500 !mt-1"><?= e(t('أو اكتب وصفًا قصيرًا لما تريده، ثم اختر «صياغة قالب واتساب» من زر الذكاء الاصطناعي ليكتبه لك.')) ?></p><?php endif; ?>
       <label class="block" id="wa-bs"><span class="label"><?= e(t('أمثلة للمتغيرات (سطر لكل متغير بالترتيب)')) ?></span>
         <textarea name="body_samples" id="wa-samples" rows="2" class="input" placeholder="<?= e(t("أحمد\n12345")) ?>"><?= e($o('body_samples')) ?></textarea></label>
       <label class="block"><span class="label"><?= e(t('التذييل (اختياري)')) ?></span>
@@ -228,6 +229,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
         <?php endfor; ?>
       </div>
       <div><span class="label"><?= e(t('المعاينة بأمثلتك')) ?></span><div id="wa-tpv" class="rounded-xl bg-lime-50 border border-lime-200 p-3 text-sm whitespace-pre-line break-words" dir="auto" aria-live="polite"></div></div>
+      <div id="wa-risk" class="hidden rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3 text-sm" role="status"><b class="block mb-1"><?= e(t('قد ترفض Meta القالب للأسباب التالية')) ?></b><ul class="list-disc ps-5 space-y-1"></ul></div>
       <button class="btn-primary"><?= e(t('إرسال القالب للمراجعة')) ?></button>
     </form>
     <script>
@@ -245,8 +247,21 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
         });
       }
       function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+      var RK = <?= json_encode(['edge' => t('النص يبدأ أو ينتهي بمتغير.'), 'near' => t('متغيران متجاوران بلا كلمة بينهما.'), 'many' => t('المتغيرات كثيرة مقارنة بطول النص. أضف كلامًا ثابتًا يوضح الغرض.'), 'order' => t('المتغيرات غير مرقمة بالتسلسل من {{1}}.'), 'short' => t('في النص رابط مختصر. استخدم رابط موقعك الكامل.'), 'wame' => t('في النص رابط wa.me، وهو غير مقبول.'), 'priv' => t('النص يطلب بيانات حساسة مثل كلمة المرور أو رقم البطاقة.'), 'promo' => t('النوع «خدمي» وفي النص كلام تسويقي. غيّر النوع إلى «تسويق».'), 'lang' => t('لغة النص لا تطابق اللغة المختارة.'), 'loud' => t('علامات تعجب أو حروف كبيرة أو رموز تعبيرية كثيرة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      function risks() { // قواعد Meta المعروفة: تنبيه فقط ولا يمنع الإرسال
+        var b = v('body').trim(), all = [v('header'), b, v('footer')].join('\n'), vs = b.match(/\{\{\d+\}\}/g) || [], pl = b.replace(/\{\{\d+\}\}/g, ' '), w = pl.split(/\s+/).filter(function (x) { return /[\p{L}\d]/u.test(x); }).length, o = [], ar = (pl.match(/[\u0621-\u064a]/g) || []).length, en = (pl.match(/[a-z]/gi) || []).length, lg = v('language').trim().toLowerCase(), ns = vs.map(function (x) { return +x.replace(/\D/g, ''); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, c) { return a - c; });
+        if (!b) return o;
+        if (/^\{\{\d+\}\}|\{\{\d+\}\}[\s.,!؟?،]*$/.test(b)) o.push('edge');
+        if (/\}\}\s*\{\{/.test(b)) o.push('near'); if (vs.length && w < vs.length * 3) o.push('many'); if (ns.some(function (x, i) { return x !== i + 1; })) o.push('order');
+        if (/\b(bit\.ly|tinyurl\.com|t\.co|goo\.gl|cutt\.ly|is\.gd|rb\.gy|ow\.ly)\b/i.test(all)) o.push('short'); if (/\b(wa\.me|api\.whatsapp\.com)\b/i.test(all)) o.push('wame');
+        if (/كلمة (المرور|السر)|رقم (البطاقة|بطاقتك|الهوية)|الرقم السري|\bcvv\b|password|card number|\bpin\b/i.test(all)) o.push('priv');
+        if (v('category') === 'UTILITY' && /خصم|عرض خاص|عروض|تخفيض|مجان|لفترة محدودة|اشتر|تسوق|discount|\bsale\b|\boffer|free\b|limited time|\d+\s*[%٪]/i.test(all)) o.push('promo');
+        if (ar + en > 12 && ((lg.indexOf('ar') === 0 && en > ar * 2) || (lg.indexOf('en') === 0 && ar > en * 2))) o.push('lang');
+        if ((all.match(/!/g) || []).length > 3 || /\b[A-Z]{4,}(\s+[A-Z]{4,}){2}/.test(all) || (all.match(/\p{Extended_Pictographic}/gu) || []).length > 5) o.push('loud');
+        return o;
+      }
       function paint() {
-        need();
+        need(); var rk = risks(), rb = document.getElementById('wa-risk'), ul = rb.querySelector('ul'); ul.textContent = ''; rk.forEach(function (k) { var li = document.createElement('li'); li.textContent = RK[k]; ul.append(li); }); rb.classList.toggle('hidden', !rk.length);
         var sm = v('body_samples').split('\n'), fill = function (t, a) { return t.replace(/\{\{(\d+)\}\}/g, function (m, k) { return (a[k - 1] || '').trim() || m; }); };
         var txt = [fill(v('header'), [v('header_sample')]), fill(v('body'), sm), v('footer')].filter(function (x) { return x.trim(); }).join('\n\n');
         var bt = [].slice.call(f.querySelectorAll('.wa-bt')).filter(function (r) { return r.querySelector('select').value && r.querySelector('input').value.trim(); }).map(function (r) { return '<span class="block rounded-lg bg-white border border-lime-200 text-center text-xs font-medium py-1.5 mt-1">' + esc(r.querySelector('input').value.trim()) + '</span>'; }).join('');

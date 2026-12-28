@@ -16,7 +16,7 @@ function lead_popup_X(): array
     return ['api' => url('crm_leads'), 'voice' => url('crm_leads') . '&voice=', 'settings' => url('crm_settings'), 'oc' => crm_call_outcomes(), 'lost' => crm_lost_reasons(), 'dealSt' => crm_deal_statuses(),
         'plans' => [],
         'chans' => array_map(function ($c) { return $c[1]; }, crm_channels()), 'pipes' => crm_pipelines(), 'cf' => crm_custom_fields(), 'apollo' => crm_has_key() && can('crm.reveal'), 'smtpOk' => function_exists('smtp_config') && (($smc = smtp_config((int)ws('id'))) && ($smc['scope'] ?? '') === 'workspace'), 'connUrl' => url('connectors') . '#smtp', 'lockT' => t('البريد غير مربوط'), 'lockD' => t('اربط بريد شركتك (SMTP) لترسل من هنا باسمك، وتعرف متى فُتحت الرسالة ومتى ضُغط الرابط.'), 'lockD2' => t('اطلب من صاحب الشركة ربط البريد (SMTP) من صفحة التكاملات.'), 'lockB' => t('اربط البريد'), 'canConn' => can('integrations.manage') || is_ws_owner(), 'manage' => $canManage, 'members' => $members, 'me' => (int)(current_user()['id'] ?? 0),
-        'T' => ['how' => t('المكالمة كانت عاملة إزاي؟'), 'deals' => t('الصفقات'), 'addDeal' => t('صفقة جديدة'), 'dealName' => t('اسم الصفقة (مثلًا: باقة سنوية)'), 'value' => t('القيمة'), 'closeAt' => t('هتتقفل إمتى؟'), 'add' => t('أضف'), 'noDeals' => t('مفيش صفقات لسه. ضيف أول صفقة وتابع قيمتها هنا.'),
+        'T' => ['docQ' => t('عرض سعر للطباعة أو PDF'), 'docI' => t('فاتورة للطباعة أو PDF'), 'how' => t('المكالمة كانت عاملة إزاي؟'), 'deals' => t('الصفقات'), 'addDeal' => t('صفقة جديدة'), 'dealName' => t('اسم الصفقة (مثلًا: باقة سنوية)'), 'value' => t('القيمة'), 'closeAt' => t('هتتقفل إمتى؟'), 'add' => t('أضف'), 'noDeals' => t('مفيش صفقات لسه. ضيف أول صفقة وتابع قيمتها هنا.'),
           'total' => t('إجمالي المفتوح'), 'sure' => t('متأكد؟'), 'inDays' => t('بعد %s يوم'), 'late' => t('متأخرة %s يوم'), 'today' => t('النهارده'),
           'plan' => t('خطة المتابعة'), 'noPlan' => t('مفيش خطة شغالة. اختار خطة تمشي بيها خطوة بخطوة:'), 'noPlans' => t('مفيش خطط متعملة. اعمل خطة من الإعدادات.'), 'start' => t('ابدأ'), 'step' => t('خطوة %s من %s'), 'done' => t('نفذتها ✓'), 'skip' => t('تخطّي'), 'stop' => t('وقّف الخطة'), 'sendWa' => t('ابعتها واتساب'), 'dueAt' => t('ميعادها'),
           'tasks' => t('المتابعة والمهام'), 'follow' => t('متابعة'), 'stageL' => t('الحالة'), 'noteQ' => t('إيه اللي حصل؟ (اختياري)'), 'saveUpd' => t('سجّل التحديث'), 'addTask' => t('مهمة'), 'nextL' => t('المتابعة الجاية'), 'updEmpty' => t('غيّر الحالة أو اكتب ملاحظة أو الخطوة الجاية'), 'whenL' => t('إمتى؟'), 'pick' => t('تاريخ'), 'week' => t('الأسبوع الجاي'), 'mkPlan' => t('اعمل خطة'), 'taskPh' => t('المهمة… مثلًا: إرسال عرض السعر'), 'noTasks' => t('مفيش مهام مفتوحة.'), 'tomorrow' => t('بكرة'), 'd3' => t('بعد 3 أيام'), 'noDue' => t('من غير ميعاد'), 'me' => t('أنا'),
@@ -53,7 +53,7 @@ function lead_popup(): string
     #pr-dlg .pd-qa button:hover{border-color:rgb(var(--brand-300));color:rgb(var(--brand-700));background:rgb(var(--brand-50))}
     #pr-dlg #pd-p-tk .pd-qf{max-width:none}
     #pr-dlg #pd-acts .pd-day{padding:.9rem 0 .35rem!important;list-style:none}#pr-dlg #pd-acts .pd-day::before{display:none}
-    #pr-dlg #pd-acts .pd-day span{font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--ink-400));background:rgb(var(--ink-50));border-radius:999px;padding:.2rem .7rem}
+    #pr-dlg #pd-acts .pd-day span{font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--ink-400));background:rgb(var(--ink-50));border-radius:999px;padding:.2rem .7rem}
     #pr-dlg .pd-colink{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}#pr-dlg .pd-colink:hover{text-decoration-style:solid}
     #pr-dlg .pd-body.pd-split{display:grid;grid-template-columns:200px minmax(0,1fr)}
     #pr-dlg .pd-split>#pd-tabs{display:flex;flex-direction:column;align-items:stretch;gap:.2rem;padding:.9rem .6rem;border-bottom:0;border-inline-end:1px solid rgb(var(--ink-100));overflow:visible}
@@ -65,13 +65,13 @@ function lead_popup(): string
     #pr-dlg #pd-p-info #pd-contact{margin-top:0}
     #pr-dlg #pd-p-info:not(.hidden){display:grid;gap:1rem;align-content:start}
     #pr-dlg .pd-sec{border:1px solid rgb(var(--ink-100));border-radius:1rem;padding:1rem 1.1rem;background:rgb(var(--ink-50)/.4)}
-    #pr-dlg .pd-sec>h4{display:flex;align-items:center;gap:.45rem;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--ink-500));margin:0 0 .85rem}
+    #pr-dlg .pd-sec>h4{display:flex;align-items:center;gap:.45rem;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(var(--ink-500));margin:0 0 .85rem}
     #pr-dlg .pd-sec>h4 svg{color:rgb(var(--brand-600))}
     #pr-dlg .pd-sec .pd-meta{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.6rem;margin:0}
     #pr-dlg .pd-sec .pd-meta>div,#pr-dlg .pd-sec .pd-meta>select{display:flex;flex-direction:column;align-items:flex-start;gap:.3rem;background:#fff;border:1px solid rgb(var(--ink-100));border-radius:.8rem;padding:.65rem .8rem;margin:0}
     .dark #pr-dlg .pd-sec .pd-meta>div,.dark #pr-dlg .pd-sec .pd-meta>select{background:#0f1a30;border-color:#1e2a44}.dark #pr-dlg .pd-sec{background:rgba(255,255,255,.02);border-color:#1e2a44}.dark #pr-dlg .pd-sec .pd-meta dd{color:#f1f5f9}
     #pr-dlg .pd-sec .pd-meta{border:0!important;padding:0!important;background:none!important}#pr-dlg .pd-sec .pd-meta>select{font-weight:600;font-size:.85rem;color:rgb(var(--ink-900));min-height:3.6rem}
-    #pr-dlg .pd-sec .pd-meta dt{display:flex;align-items:center;gap:.35rem;font-size:.7rem;color:rgb(var(--ink-400));font-weight:500}
+    #pr-dlg .pd-sec .pd-meta dt{display:flex;align-items:center;gap:.35rem;font-size:.75rem;color:rgb(var(--ink-400));font-weight:500}
     #pr-dlg .pd-sec .pd-meta dd{white-space:normal;overflow:visible;text-overflow:clip;max-width:none;font-size:.9rem;font-weight:600;color:rgb(var(--ink-900));margin:0}
     #pr-dlg .pd-sec .pd-info{border:0!important;padding:0!important;display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
     #pr-dlg .pd-sec .pd-own{display:flex;align-items:center;gap:.5rem}#pr-dlg .pd-sec .pd-own select{width:100%!important;max-width:none!important}
@@ -98,7 +98,7 @@ function lead_popup(): string
       <div class="pd-body">
         <div class="pd-side">
           <section class="pd-card hidden" aria-hidden="true"><div class="flex items-center gap-2 text-sm mb-2"><?= ui_icon('calendar', 'w-4 h-4 text-brand-600') ?><b class="text-ink-900"><?= e(t('المتابعة الجاية')) ?></b><span id="pd-next" class="ms-auto text-ink-600 tabular-nums text-xs"></span></div>
-            <div class="pd-nb" id="pd-next-b"><?php foreach ($nexts as $k => $l): ?><button type="button" class="pd-q" data-when="<?= e($k) ?>"><?= e($l) ?></button><?php endforeach; ?><input type="datetime-local" id="pd-next-at" class="input !mt-0 !py-1 !h-8 text-xs pd-nat"></div>
+            <div class="pd-nb" id="pd-next-b"><?php foreach ($nexts as $k => $l): ?><button type="button" class="pd-q" data-when="<?= e($k) ?>"><?= e($l) ?></button><?php endforeach; ?><input type="datetime-local" data-dp-now id="pd-next-at" class="input !mt-0 !py-1 !h-8 text-xs pd-nat"></div>
             <input id="pd-next-note" class="input !mt-2 !py-1.5 text-xs" dir="auto" maxlength="255" placeholder="<?= e(t('هتكلمه في إيه؟ (اختياري)')) ?>"></section>
           <?php if ($canManage): ?><section class="pd-card"><label class="flex items-center gap-2 text-sm"><?= ui_icon('user', 'w-4 h-4 text-brand-600') ?><b class="text-ink-900"><?= e(t('المسؤول')) ?></b>
             <select id="pd-owner" class="input !mt-0 !py-1 !h-9 text-sm ms-auto !w-auto max-w-[60%]"><option value="0"><?= e(t('من غير مسؤول')) ?></option><?php foreach ($members as $k => $l): ?><option value="<?= (int)$k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label></section><?php endif; ?>
@@ -125,7 +125,7 @@ function lead_popup(): string
         </div>
       </div>
       <div class="flex items-center gap-2 px-5 py-3 border-t border-ink-100 bg-ink-50/60"><button type="button" id="pd-keys-b" class="text-[11px] text-ink-500 hidden sm:inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-ink-100"><kbd class="pd-kbd">?</kbd> <?= e(t('اختصارات الكيبورد')) ?></button><span class="ms-auto"></span>
-        <a id="pd-co" href="#" class="btn-ghost !py-1.5 !text-sm hidden"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('الشركة')) ?></a><a id="pd-open" href="#" class="hidden"></a><?php if ($canManage): ?><details class="pd-mr"><summary class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('dots', 'w-4 h-4') ?><?= e(t('المزيد')) ?></summary><div><button type="button" id="pd-del" class="pd-del"><?= ui_icon('trash', 'w-4 h-4') ?><span><?= e(t('حذف العميل')) ?></span></button></div></details><?php endif; ?></div>
+        <a id="pd-co" href="#" class="btn-ghost !py-1.5 !text-sm hidden"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('الشركة')) ?></a><a id="pd-src" href="#" target="_blank" rel="noopener" class="btn-ghost !py-1.5 !text-sm hidden" title="<?= e(t('مصدر العميل')) ?>"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('فتح المنشور أو المحادثة')) ?></a><a id="pd-open" href="#" class="hidden"></a><?php if ($canManage): ?><details class="pd-mr"><summary class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('dots', 'w-4 h-4') ?><?= e(t('المزيد')) ?></summary><div><button type="button" id="pd-del" class="pd-del"><?= ui_icon('trash', 'w-4 h-4') ?><span><?= e(t('حذف العميل')) ?></span></button></div></details><?php endif; ?></div>
       <div id="pd-wa" class="pd-pop hidden" role="menu"><b class="block text-xs text-ink-500 px-2 pb-1"><?= e(t('رسالة واتساب جاهزة')) ?></b><div id="pd-wa-l"></div>
         <textarea id="pd-wa-t" data-ai="polish_reply,shorten,translate_ctx" rows="3" class="input !mt-1 text-sm" dir="auto"></textarea><div class="flex gap-1.5 mt-1.5"><button type="button" id="pd-wa-go" class="btn-primary !py-1.5 !text-xs flex-1"><?= ui_icon('chat', 'w-4 h-4') ?><?= e(t('افتح واتساب')) ?></button><button type="button" id="pd-wa-x" class="btn-ghost !py-1.5 !text-xs"><?= e(t('إلغاء')) ?></button></div></div>
       <div id="pd-keys" class="pd-pop hidden !w-72"><b class="block text-sm text-ink-900 mb-2"><?= e(t('اختصارات الكيبورد')) ?></b><ul class="space-y-1.5 text-xs text-ink-700">

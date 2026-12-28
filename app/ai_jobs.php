@@ -60,14 +60,14 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     $lines = [];
     foreach ($todo as $i => $t) $lines[] = ($i + 1) . '. [' . $t['platform'] . '] ' . str_replace("\n", ' ', $t['text']);
     $sys = 'Classify each customer message. Return ONLY a JSON array, one object per message in the same order: '
-        . '{"n":number,"category":"inquiry|complaint|purchase|support|spam|other","sentiment":"positive|neutral|upset|angry","urgency":1-3,"intent":true|false,"summary":"max 8 words in the message language"}. '
+        . '{"n":number,"category":"inquiry|complaint|purchase|support|praise|spam|other","sentiment":"positive|neutral|upset|angry","urgency":1-3,"intent":true|false,"summary":"max 8 words in the message language"}. '
         . 'urgency 3 = angry, complaint about an order, or time-sensitive. intent = wants to buy or asks price/availability.';
     $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => implode("\n", $lines)]], 1200, 'classify');
     $json = $r['text'];
     if (preg_match('/\[.*\]/s', $json, $m)) $json = $m[0];
     $arr = json_decode($json, true);
     if (!is_array($arr)) return 0;
-    $cats = ['inquiry', 'complaint', 'purchase', 'support', 'spam', 'other'];
+    $cats = ['inquiry', 'complaint', 'purchase', 'support', 'praise', 'spam', 'other'];
     $sents = ['positive', 'neutral', 'upset', 'angry'];
     $st = db()->prepare("INSERT INTO ai_labels (workspace_id, item_key, category, sentiment, urgency, intent, summary, src_hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE category = VALUES(category), sentiment = VALUES(sentiment), urgency = VALUES(urgency), intent = VALUES(intent), summary = VALUES(summary), src_hash = VALUES(src_hash), updated_at = NOW()");
@@ -82,6 +82,9 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     }
     return $n;
 }
+
+/** تعليق كله منشن لأشخاص بلا أي كلام: لا يُصنَّف ولا يُرد عليه */
+function ai_tag_only(string $msg): bool { return (bool)preg_match('/^([\s,،&]*(@\[[^\]]+\]\([^)]*\)|@[\p{L}\p{N}._-]+))+[\s,،.!]*$/u', trim($msg)); }
 
 /** تنبيهات ذكية: مرة في اليوم، بيدور على أي حاجة غير طبيعية في الأرقام ويحطها في التنبيهات */
 function ai_smart_alerts(int $wid): int
@@ -225,7 +228,7 @@ function ai_cheap_answer(int $wid, array $cfg, string $msg, string $channel): ?a
     if ($n === '') return ['action' => 'reply', 'reply' => '', 'reason' => t('رسالة بلا نص'), 'src' => 'skip'];
     if ($channel === 'comment') {
         // منشن لصاحب بس (@sara @ali، أو صيغة لينكدإن @[الاسم](urn:li:…)): الكلام مش لينا
-        if (preg_match('/^([\s,،&]*(@\[[^\]]+\]\([^)]*\)|@[\p{L}\p{N}._-]+))+[\s,،.!]*$/u', trim($msg))) return ['action' => 'reply', 'reply' => '', 'reason' => t('منشن لأشخاص فقط'), 'src' => 'skip'];
+        if (ai_tag_only($msg)) return ['action' => 'reply', 'reply' => '', 'reason' => t('منشن لأشخاص فقط'), 'src' => 'skip'];
         // مدح قصير من غير سؤال: شكر جاهز
         if ($sv['greet'] && !preg_match('/[?؟]/u', $msg) && preg_match('/^((ما ?شاء ?الله|تبارك الله|جميل|جميله|روعه|رائع|تحفه|حلو|حلوه|احسنتم|ابداع|مبدعين|عظيم|فخم|wow|nice|amazing|beautiful|great|love it|perfect|awesome)\s*){1,3}$/u', $n))
             return ['action' => 'reply', 'reply' => $ar ? 'شكرًا لك، كلامك يسعدنا 🤍' : 'Thank you so much! 🤍', 'reason' => t('مدح'), 'src' => 'greet'];
@@ -471,15 +474,15 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
             $ms = []; try { $mr = $z->messages($id, $acc); $ms = $mr['messages'] ?? ($mr['data'] ?? []); } catch (Throwable $e) {}
             $human = 0; $hist = [];
             foreach ((array)$ms as $x) { $tx = trim((string)($x['message'] ?? $x['text'] ?? '')); $out = ($x['direction'] ?? '') === 'outgoing'; $ts = ai_ts($x['createdAt'] ?? null);
-                if ($out && $tx !== '' && !ai_sent_is($wid, $tx, 'c:' . $id, (int)$ts)) $human = max($human, $ts);
+                if ($out && ($tx === '' || !ai_sent_is($wid, $tx, 'c:' . $id, (int)$ts))) $human = max($human, $ts);
                 if ($tx !== '') $hist[] = ($out ? 'Us: ' : 'Customer: ') . mb_substr($tx, 0, 400); }
             // آخر رسالة في المحادثة لازم تكون من العميل (لو إحنا اللي ردينا آخر حاجة، مفيش رد)
-            $lastDir = ''; foreach ((array)$ms as $x) { if (trim((string)($x['message'] ?? $x['text'] ?? '')) !== '') $lastDir = (string)($x['direction'] ?? ''); }
+            $lastDir = msg_last_dir(['messages' => $ms]); // ورد الموظف بصورة أو صوت رد أيضًا
             // قائمة الرسايل ممكن تكون متأخرة: في الإشعار الفوري الرسالة الجديدة مضمونة، فبنضيفها للسياق ومانقفش
             if ($fresh) { $hist[] = 'Customer: ' . mb_substr($m, 0, 400); $evTs = ai_ts($c['lastMessageAt'] ?? null) ?: time(); if ($human && $human > $evTs) { ai_skip($wid, $who, $plat, $m, 'موظف ردّ على العميل بعد رسالته', [], 'c:' . $id); continue; } }
             elseif ($ms && $lastDir === 'outgoing') continue;
             if ($human && $human > $now - $pause && $human > $res) { ai_agent_pause_set($wid, 'c:' . $id, $human + $pause, ['name' => $who, 'platform' => $plat, 'kind' => 'msg']); if ($fresh) ai_skip($wid, $who, $plat, $m, 'توقف %s دقيقة لأن ردًّا من الفريق ظهر في المحادثة', [$cfg['pause']], 'c:' . $id); continue; } // البشري رد من أقل من مدة الإيقاف
-            $d = ai_decide($wid, $cfg, $m, 'message', implode("\n", array_slice($hist, -7, 6)));
+            $d = ai_decide($wid, $cfg, $m, 'message', implode("\n", array_slice($hist, -7, 6))); kbq_log($wid, $m, $acc, $d, 'message');
             $text = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
             if ($d['action'] === 'handoff') {
                 kb_handoff_email($wid, (string)($c['participantName'] ?? ''), (string)($c['platform'] ?? ''), $m, $d['reason'], base_url() . '/' . url('inbox', ['c' => $id, 'a' => $acc]));
@@ -501,7 +504,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
         if ($cfg['comments'] && $cfg['mode'] === 'send' && $pid !== '' && $acc !== '' && $cid !== '' && $tx !== '' && !isset($done[$k]) && ai_platform_on($cfg, (string)$hookCmt['platform'])
             && !(ai_human_recent($wid, 'p:' . $pid, $cfg['pause']) && ai_agent_resumed($wid, 'p:' . $pid) < time() - 5)) {
             try {
-                $d = ai_decide($wid, $cfg, $tx, 'comment'); $rt = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
+                $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, $acc, $d, 'comment'); $rt = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
                 if ($d['action'] === 'handoff') { kb_handoff_email($wid, (string)$hookCmt['name'], (string)$hookCmt['platform'], $tx, $d['reason'], base_url() . '/' . url('comments', ['post' => $pid])); }
                 if ($rt !== '') { $z->replyComment($pid, $acc, $rt, $cid); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
                 ai_agent_log_add($wid, ['kind' => 'comment', 'who' => (string)$hookCmt['name'], 'platform' => (string)$hookCmt['platform'], 'in' => mb_substr($tx, 0, 300), 'out' => mb_substr($rt, 0, 400), 'handoff' => $d['action'] === 'handoff', 'reason' => (string)$d['reason'], 'link' => url('comments', ['post' => $pid])]);
@@ -536,7 +539,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
                 if (function_exists('acr_claim') && acr_claim($wid, 'comment', $acc, $tx, ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null), [$pid, (string)($p['platformPostId'] ?? '')])) continue; // لها قاعدة خاصة ترد عليها
                 if (ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null) < $now - 3 * 86400) { $done[$k] = 1; continue; } // قديم: مانردش
                 try {
-                    $d = ai_decide($wid, $cfg, $tx, 'comment');
+                    $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, (string)($p['accountId'] ?? ''), $d, 'comment');
                     $rt = ai_sign($cfg, trim($d['reply'], " \n\"'«»"));
                     if ($d['action'] === 'handoff') { kb_handoff_email($wid, (string)($c['from']['name'] ?? ''), (string)($p['platform'] ?? ''), $tx, $d['reason'], base_url() . '/' . url('comments', ['post' => $pid])); log_activity('ai.handoff', 'comment ' . $cid . ' ' . $d['reason']); }
                     if ($rt !== '') { $z->replyComment($pid, $acc, $rt, $cid); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }

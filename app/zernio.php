@@ -54,10 +54,15 @@ class Zernio
 
     /** تقدر تقفل الكاش لطلب معين (مثلاً زرار "تحديث") */
     public static $noCache = false;
+    /** تُستدعى قبل أول قراءة تحتاج انتظار الخدمة: تعرض الصفحة هيكلها فورًا بدل أن ينتظر المستخدم صفحة بيضاء */
+    public static $onMiss = null;
+    private static function miss(): void { if (self::$onMiss) { $f = self::$onMiss; self::$onMiss = null; $f(); } }
     public static $oldest = 0; // أقدم نسخة محفوظة استُخدمت في هذا الطلب، لعرض «آخر تحديث»
 
     /** آخر طلب GET اترجّع من نسخة قديمة بسبب 429/5xx (مش بيانات طازة). بيتصفّر مع كل طلب GET مكاش. */
     public static $lastStale = false;
+    /** عدد مرات استعمال نسخة قديمة منذ بداية الطلب: lastStale يخص آخر قراءة فقط */
+    public static $staleN = 0;
 
     /** مدة الحفظ المؤقت بالثواني لكل نوع بيانات (القراءة بس) */
     private static function ttl(string $path): int
@@ -131,14 +136,16 @@ class Zernio
                 if (is_array($hit)) { if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $hit; }
             }
         }
+        if ($method === 'GET' && $ttl > 0) self::miss();
+        $sp = $method === 'GET' && sess_pause();
         try {
-            $data = $this->send($method, $path, $query, $body, $multipart);
+            try { $data = $this->send($method, $path, $query, $body, $multipart); } finally { sess_resume($sp); }
         } catch (ZernioException $ex) {
             if ($method !== 'GET' && ((int)$ex->status === 0 || $ex->status >= 500 || $ex->status === 408)) $this->bumpCacheGen(); // ربما نُفّذ التعديل: القراءة التالية من المصدر لا من نسخة قديمة
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
             if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && is_file($cacheFile)) {
                 $stale = json_decode((string)@file_get_contents($cacheFile), true);
-                if (is_array($stale)) { self::$lastStale = true; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $stale; }
+                if (is_array($stale)) { self::$lastStale = true; self::$staleN++; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $stale; }
             }
             throw $ex;
         }
@@ -169,13 +176,16 @@ class Zernio
             $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
             $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (is_file($f) && filemtime($f) > time() - $ttl) continue; // جاهز في الكاش
+            self::miss();
             $ch = net_curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
                 CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
             curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f];
         }
         if ($jobs) {
+            $sp = sess_pause();
             do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
+            sess_resume($sp);
             foreach ($jobs as [$ch, $f]) {
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $raw = curl_multi_getcontent($ch);
                 if ($code === 0 && $raw === '' && (curl_getinfo($ch, CURLINFO_TOTAL_TIME) >= 14)) self::markSlow(); // اتأخر لحد الحد: الخدمة بطيئة، باقي الطلبات ماتستناش
@@ -423,7 +433,7 @@ class Zernio
 
     public function deletePost(string $id): void
     {
-        $this->request('DELETE', '/v1/posts/' . rawurlencode($id));
+        $this->request('DELETE', '/v1/posts/' . rawurlencode($id)); if (function_exists('ppv_forget')) ppv_forget($id); // روابط المعاينة تتوقف مع المنشور
     }
 
     /* ---------- الميديا ---------- */
@@ -619,6 +629,9 @@ function zernio_or_null(?string &$error = null): ?Zernio
  * - طلب قراءة عام (زي قائمة الحسابات أو الرسائل) بيتبعت لكل الاتصالات والنتايج بتتجمع.
  * - أي حاجة تانية بتروح للاتصال الأساسي (الأول).
  */
+/** لا نسخة محفوظة: تعرض الصفحة هيكلها ثم تجلب. ليس ZernioException حتى لا يُحسب فشلًا في الخدمة */
+class ZernioCold extends Error {}
+
 class ZernioMulti extends Zernio
 {
     /** @var Zernio[] */

@@ -5,14 +5,17 @@
  */
 
 /** أحسن المواعيد مترتبة حسب التفاعل. dow: 0 = الأحد (زي الطابور) */
-function best_slots_local(Zernio $z, int $limit = 6, ?string $accountId = null): array
+const BEST_MIN = 10; // أقل من هذا العدد من المنشورات لا يكفي للحكم على «أفضل وقت»
+function best_slots_local(Zernio $z, int $limit = 6, ?string $accountId = null, ?int &$n = null): array
 {
+    $n = null; // عدد المنشورات التي بُني عليها، أو null إن تعذّرت القراءة
     if (!function_exists('an_best_time')) return [];
     try {
         $slots = an_best_time($z, ['profileId' => zernio_profile()] + ($accountId ? ['accountId' => $accountId] : []));
     } catch (Throwable $t) {
         return [];
     }
+    $n = array_sum(array_map(fn($s) => (int)($s['post_count'] ?? 0), $slots)); if ($n < BEST_MIN) return [];
     $tz = new DateTimeZone(site_timezone());
     $out = [];
     foreach ($slots as $s) {
@@ -28,12 +31,12 @@ function best_slots_local(Zernio $z, int $limit = 6, ?string $accountId = null):
 }
 
 /** أقرب ميعاد جاي من أحسن 5 مواعيد (بعد نص ساعة على الأقل) */
-function next_best_time(Zernio $z, ?string $accountId = null): ?DateTime
+function next_best_time(Zernio $z, ?string $accountId = null, ?int &$n = null): ?DateTime
 {
     $tz = new DateTimeZone(site_timezone());
     $now = new DateTime('+30 minutes', $tz);
     $best = null;
-    foreach (best_slots_local($z, 5, $accountId) as $s) {
+    foreach (best_slots_local($z, 5, $accountId, $n) as $s) {
         $c = clone $now;
         $c->setTime($s['hour'], 0);
         $diff = ($s['dow'] - (int)$c->format('w') + 7) % 7;

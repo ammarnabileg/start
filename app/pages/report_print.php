@@ -14,15 +14,30 @@ if ($allowed !== null && !in_array($acc, $allowed, true)) { // عضو مقيّد
     $acc = $allowed[0];
 }
 
+$view = in_array($_GET['view'] ?? '', ['exec', 'cmp'], true) ? (string)$_GET['view'] : '';
+if ($view === 'cmp') { // حسابان، أو فترتان للحساب نفسه
+    $names = ['' => t('كل الحسابات')]; foreach (rp_accounts($wid) as $a) $names[(string)($a['_id'] ?? '')] = rp_acc_name($a) . ' · ' . platform_label((string)($a['platform'] ?? ''));
+    $side = function (string $s, string $da) use ($names, $allowed, $wid): ?array {
+        $g = function (string $k) use ($s): string { return is_string($_GET[$k . $s] ?? null) ? $_GET[$k . $s] : ''; };
+        $a = $s === '' ? $da : $g('a'); $p = rp_period('custom', rp_tz($wid), $g('from'), $g('to'));
+        if ($p['kind'] !== 'custom' || !isset($names[$a]) || ($allowed !== null && !in_array($a, $allowed, true))) return null;
+        return ['acc' => $a, 'from' => $p['from'], 'to' => $p['to'], 'name' => $names[$a]];
+    };
+    $A = $side('', $acc); $B = $side('2', '');
+    if (!$A || !$B) { flash('error', t('اختر حسابين متاحين لك وتواريخ صحيحة للطرفين.')); redirect(url('reports')); }
+    if ($A === $B) { flash('error', t('الطرفان متطابقان. غيّر الحساب أو الفترة في أحدهما.')); redirect(url('reports')); }
+    $R = ['ws' => rp_ws_name($wid), 'cur' => ['errors' => []]]; $body = rpx_compare($wid, $A, $B);
+} else {
 $R = rp_build($wid, $per, $acc);
 if ($acc !== '') {
     foreach (rp_accounts($wid) as $a) {
         if ((string)($a['_id'] ?? '') === $acc) $R['accName'] = rp_acc_name($a) . ' · ' . platform_label((string)($a['platform'] ?? ''));
     }
 }
-$body = rp_render($R, false);
+$body = $view === 'exec' ? rpx_exec($wid, $R) : rp_render($R, false);
+}
 // مرة لكل تقرير في الجلسة: تحديث الصفحة كان يملأ سجل النشاط
-$lk = $per['from'] . ' ' . $per['to'] . ($acc !== '' ? ' ' . $acc : '');
+$lk = ($view !== '' ? $view . ' ' : '') . $per['from'] . ' ' . $per['to'] . ($acc !== '' ? ' ' . $acc : '');
 if (empty($_SESSION['rp_seen'][$wid . '|' . $lk])) { $_SESSION['rp_seen'] = array_slice((array)($_SESSION['rp_seen'] ?? []), -20, null, true) + [$wid . '|' . $lk => 1]; log_activity('reports.view', $lk); }
 $empty = !empty($R['cur']['errors']['all']);
 ?><!doctype html>
