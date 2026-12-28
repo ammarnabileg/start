@@ -3400,3 +3400,4 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 .psx-st{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:.5rem}.psx-st>a b{order:-1}.psx-st .psx-fix{color:rgb(var(--red-700,185 28 28));font-weight:600}
 @media (max-width:640px){.psx-st{grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}.psx-st>a{min-width:0!important;padding:.6rem!important}.psx-st>a b{font-size:1.2rem!important}}
 .dark .psx-st .psx-fix{color:#fca5a5}
+@media (min-width:641px){.psx-st:has(>:nth-child(7):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}}@media (min-width:1280px){.psx-st:has(>:nth-child(7):last-child){grid-template-columns:repeat(7,minmax(0,1fr))}}
