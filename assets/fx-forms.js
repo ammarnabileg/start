@@ -39,16 +39,23 @@
   // تأكيد قبل إرسال فورم: يمنع الإرسال، يسأل، ولو وافق يعيد الإرسال بنفس الزر
   window.fxGate = function (e, msg, o) { var f = e.target; if (f.dataset.fxOk === '1') { delete f.dataset.fxOk; return true; } e.preventDefault(); var sb = e.submitter; window.fxAsk(msg, o).then(function (ok) { if (!ok) return; f.dataset.fxOk = '1'; if (f.requestSubmit) f.requestSubmit(sb && sb.form === f ? sb : undefined); else f.submit(); }); return false; };
   // تأكيد متزامن الشكل لأي زر: يوقف الضغطة، يسأل بنافذة المنصة، ولو وافق يعيد نفس الضغطة فتكمل الكود زي ما هو
-  var dz = function (m) { return /حذف|تحذف|امسح|تمسح|مسح|إزالة|شيل|Delete|delete|Remove|remove|revoke|Revoke|إلغاء الرابط|إلغاء المشاركة/.test(String(m)); };
+  // نص زر التأكيد يُؤخذ من الفعل الذي يبدأ به السؤال، فلا يُكتب «حذف» على إجراء ليس حذفًا
+  var bare = function (m) { return String(m == null ? '' : m).replace(/[\u064B-\u0652\u2066-\u2069]/g, '').trim(); };
+  var verb = function (m) { m = bare(m).replace(/^(هل |تريد |متأكد من )+/, '');
+    var A = [[/^(سيتم )?(س[تي]|[تن])?(حذف|مسح)/, 'حذف'], [/^(إزالة|تشيل|شيل)/, 'إزالة'], [/^(إيقاف|س[تي]وقف|أوقف|توقف)/, 'إيقاف'], [/^(إلغاء ربط|فصل)/, 'فصل'], [/^إلغاء إتاحة/, 'إيقاف الإتاحة'], [/^(إلغاء|تلغي)/, 'نعم، ألغِ'], [/^(رفض|ترفض)/, 'رفض'], [/^سحب/, 'سحب'], [/^منع/, 'منع'], [/^تغادر/, 'مغادرة'], [/^اعتماد/, 'اعتماد'], [/^إرسال/, 'إرسال'], [/^جدولة/, 'جدولة'], [/^(إعادة إصدار|إصدار)/, 'إصدار رمز جديد'], [/^(تشغيل|إعادة تشغيل)/, 'تشغيل'], [/^تفعيل/, 'تفعيل'], [/^إغلاق/, 'إغلاق']];
+    var E = [[/^(this will )?(permanently )?(delete|clear)/i, 'Delete'], [/^remove/i, 'Remove'], [/^(stop|pause|suspend|turn off|disable)/i, 'Stop'], [/^(disconnect|unlink)/i, 'Disconnect'], [/^(cancel|revoke)/i, 'Yes, cancel it'], [/^(reject|decline)/i, 'Reject'], [/^withdraw/i, 'Withdraw'], [/^block/i, 'Block'], [/^leave/i, 'Leave'], [/^approve/i, 'Approve'], [/^send/i, 'Send'], [/^schedule/i, 'Schedule'], [/^(reissue|issue)/i, 'Issue a new one'], [/^(turn on|enable|activate)/i, 'Turn on']];
+    var L = AR ? A : E; for (var i = 0; i < L.length; i++) if (L[i][0].test(m)) return L[i][1]; return (AR ? /(تريد|متأكد من) حذف\S*$/.test(m) : /(want to )?delete (it|this|the page)\?$/i.test(m)) ? L[0][1] : ''; };
+  var dz = function (m) { m = bare(m).replace(/(^|\s)و?(لا|لن) [تي]?[تي]حذف\S*/g, ' ').replace(/لا يمكن حذف\S*/g, ' ').replace(/(nothing is|not|isn't|aren't|never) (be )?(deleted|removed)/ig, ' '); return /حذف|امسح|تمسح|مسح|إزالة|شيل|delete|remove|revoke|إلغاء (الرابط|المشاركة|ربط)|^(فصل|إلغاء)/i.test(m); };
   window.fxRe = function (msg, o) { var ev = window.event; if (window.__fxPass) return true; if (!ev || ev.type !== 'click' || !ev.target || !window.fxAsk) return confirm(msg); var t = ev.target; ev.preventDefault(); ev.stopImmediatePropagation(); window.fxAsk(msg, o || { danger: dz(msg) }).then(function (ok) { if (!ok) return; window.__fxPass = true; try { t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey, altKey: ev.altKey, button: ev.button, clientX: ev.clientX, clientY: ev.clientY })); } finally { window.__fxPass = false; } }); return false; };
   window.fxOk = function (msg, fn, o) { (window.fxAsk ? window.fxAsk(msg, o || { danger: dz(msg) }) : Promise.resolve(confirm(msg))).then(function (ok) { if (ok) fn(); }); };
   window.fxAsk = function (msg, o) { o = o || {}; var es = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var okT = o.ok || verb(msg) || (o.danger || /(تتابع|المتابعة|متابعة|تكمل|نكمل)؟|continue\?/i.test(msg) ? (AR ? 'متابعة' : 'Continue') : AR ? 'تأكيد' : 'OK');
     return new Promise(function (res) { var d = document.createElement('dialog'), out = o.input != null ? null : false;
       d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.dataset.ownGuard = '1';
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7" style="white-space:pre-line">' + es(msg) + '</p>'
         + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="' + (o.max || 80) + '"' + (o.ltr ? ' dir="ltr"' : '') + ' value="' + es(o.input) + '">' : '') + '</div></div>'
-        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || (AR ? 'إلغاء' : 'Cancel')) + '</button><button type="submit" class="btn-primary' + (o.danger ? ' !bg-none !bg-red-600 hover:!bg-red-700 !border-red-600' : '') + '" data-ok>' + es(o.ok || (o.danger ? (AR ? 'حذف' : 'Delete') : (AR ? 'تأكيد' : 'OK'))) + '</button></div></form>';
+        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || (/^(نعم، ألغِ|Yes, cancel it)$/.test(okT) ? (AR ? 'رجوع' : 'Go back') : AR ? 'إلغاء' : 'Cancel')) + '</button><button type="submit" class="btn-primary' + (o.danger ? ' fx-dg' : '') + '" data-ok>' + es(okT) + '</button></div></form>';
       document.body.appendChild(d);
       d.querySelector('[data-x]').onclick = function () { d.close(); };
       d.querySelector('form').onsubmit = function (e) { e.preventDefault(); var v = d.querySelector('[data-v]'); out = v ? v.value.trim() : true; if (v && !out) { v.focus(); return; } d.close(); };
@@ -109,7 +116,7 @@
     if (!m) return; if (f.dataset.confirmed === '1') { delete f.dataset.confirmed; return; }
     var cond = f.getAttribute('data-confirm-if'); if (cond && !f.querySelector(cond)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    var danger = (b && b.hasAttribute('data-confirm-danger')) || f.hasAttribute('data-confirm-danger') || /حذف|إزالة|delete|remove|فصل|إلغاء/i.test(m);
+    var danger = (b && b.hasAttribute('data-confirm-danger')) || f.hasAttribute('data-confirm-danger') || dz(m);
     window.fxAsk(m, { danger: danger, ok: (b && b.getAttribute('data-confirm-ok')) || f.getAttribute('data-confirm-ok') || undefined }).then(function (ok) { if (!ok) return; f.dataset.confirmed = '1'; if (f.requestSubmit) f.requestSubmit(b || undefined); else f.submit(); });
   }, true);
 
