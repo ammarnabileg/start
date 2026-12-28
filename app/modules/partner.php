@@ -334,13 +334,14 @@ function partner_op_posts_create(array $partner, array $c, array $a): array
     return ['post' => $out];
 }
 
-/** مع الكرون: يفصل الحسابات التي لم تُؤكَّد، ويكمل إلغاء المجدول لشركة أُوقفت. فقط لمن طلب ربطًا أو جدولة في آخر يومين */
+/** مع الكرون: يفصل الحسابات التي لم تُؤكَّد، ويكمل إلغاء المجدول لشركة أُوقفت، من الشريك أو من إدارة المنصة */
 function partner_tick(): string
 {
     $rows = db()->query("SELECT c.*, EXISTS (SELECT 1 FROM partner_accounts a WHERE a.company_id = c.id AND a.confirmed_at IS NULL)
             OR EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'accounts.connect' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS look,
-            c.active = 0 AND EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'posts.create' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS stopped
-        FROM partner_companies c WHERE c.profile_id <> '' HAVING look OR stopped ORDER BY c.id")->fetchAll();
+            c.active = 0 AND EXISTS (SELECT 1 FROM partner_calls k WHERE k.company_id = c.id AND k.op = 'posts.create' AND k.created_at >= DATE_SUB(NOW(), INTERVAL 2 DAY)) AS stopped,
+            c.active = 1 AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = c.workspace_id AND " . ws_access_where('w') . ") AS shut
+        FROM partner_companies c WHERE c.profile_id <> '' HAVING look OR stopped OR shut ORDER BY c.id")->fetchAll();
     $n = 0; $bad = 0; $partners = []; $on = db()->prepare('SELECT active FROM partner_companies WHERE id = ?');
     foreach ($rows as $c) {
         @set_time_limit(120); // آخر خطوات الكرون الطويل: وقتها لا يعتمد على ما استهلكه قبلها
@@ -349,6 +350,9 @@ function partner_tick(): string
             if (!isset($partners[$pid])) { $st = db()->prepare('SELECT * FROM partners WHERE id = ?'); $st->execute([$pid]); $partners[$pid] = $st->fetch(); }
             $z = partner_zernio($partners[$pid]);
             if ($c['look']) partner_accounts($z, $c);
+            if ($c['shut']) { // أوقفتها إدارة المنصة أو حذفتها: الـ API مقفول من لحظتها. يُلغى المجدول ثم تُوقف هنا، فلا يعيدها إلا company.set
+                $n += partner_cancel_scheduled($z, $c); db()->prepare('UPDATE partner_companies SET active = 0 WHERE id = ?')->execute([(int)$c['id']]);
+            }
             if ($c['stopped']) { // تُقرأ الحالة من جديد: قد تكون عادت للعمل منذ بداية المرور
                 $on->execute([(int)$c['id']]); if (!(int)$on->fetchColumn()) $n += partner_cancel_scheduled($z, $c);
             }
