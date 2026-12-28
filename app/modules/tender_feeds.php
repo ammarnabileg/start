@@ -35,7 +35,7 @@ function tndf_curl(string $url, bool $plain = false)
     curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5, CURLOPT_TIMEOUT => 30, CURLOPT_CONNECTTIMEOUT => 12, CURLOPT_ENCODING => '',
         CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
             'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language: ar,en;q=0.9,fr;q=0.8']]);
-    if ($plain) curl_setopt($c, CURLOPT_HTTPHEADER, ['User-Agent: Mozilla/5.0 (compatible; tender-monitor)', 'Accept-Language: en,ar;q=0.8']); // البوابات الرسمية: تعريف صريح لا يتنكر كمتصفح
+    if ($plain) curl_setopt($c, CURLOPT_HTTPHEADER, ['User-Agent: Mozilla/5.0 (compatible; tender-monitor)', 'Accept-Language: en,ar;q=0.8']); // المصادر الجدولية: تعريف صريح لا يتنكر كمتصفح
     return $c;
 }
 
@@ -213,6 +213,7 @@ function tndf_parse(array $f, string $body, string $base): array
 /** سحب مصدر واحد (أو أكتر) وتخزين النتيجة. بيرجّع [key => status] */
 function tndf_run(array $feeds): array
 {
+    $feeds = array_filter($feeds, fn($f) => empty($f['paused'])); // موقع يرفض السحب الآلي: لا نطلبه، وتبقى منافساته السابقة باسمه
     $st = [];
     // دفعات بالتوازي، بس مش أكتر من طلبين لنفس الموقع في الدفعة (عشان HTTP 429)
     $chunks = []; foreach ($feeds as $k => $f) { $h = (string)parse_url((string)$f['url'], PHP_URL_HOST); $placed = false;
@@ -252,6 +253,7 @@ function tndf_tick(int $every = 21600, int $max = 40): string
     if (defined('DEMO_MODE') && DEMO_MODE) return '';
     $due = [];
     foreach (tndf_list() as $k => $f) {
+        if (!empty($f['paused'])) continue;
         $s = json_decode((string)setting('tndf_' . $k, ''), true);
         $ts = is_array($s) ? strtotime(($s['at'] ?? '') . ' UTC') : 0;
         if (!$ts || time() - $ts >= $every) $due[$k] = $f;
