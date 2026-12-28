@@ -213,9 +213,9 @@
     var tm = setTimeout(function () { d.remove(); }, 10000);
     bt.onclick = function () { clearTimeout(tm); bt.disabled = true; api({ action: 'restore', trash: tid }).then(function (j) { d.remove(); if (!j.ok) return fail(j); toast(T.restored || '✓'); setTimeout(function () { location.reload(); }, 600); }).catch(function () { bt.disabled = false; fail({}); }); }; }
   var del = $('pd-del');
-  if (del) del.addEventListener('click', function () { var b = this; if (!b.classList.contains('arm')) { b.classList.add('arm'); b.lastChild.textContent = T.delSure; setTimeout(function () { b.classList.remove('arm'); b.lastChild.textContent = b.dataset.l; }, 3000); return; }
-    var r = LP.cur(); b.disabled = true; api({ action: 'delete', id: LP.jd(r).id }).then(function (j) { b.disabled = false; if (!j.ok) return fail(j); dl.close(); toast(T.deleted); if (j.trash) undoBar(j.trash); var H = LP.H(); if (H.onDelete) H.onDelete(r); else if (r.isConnected) r.remove(); }).catch(function () { b.disabled = false; fail({}); }); });
-  if (del) del.dataset.l = del.lastChild.textContent;
+  if (del) del.addEventListener('click', function () { var b = this; window.fxAsk(T.delAsk, { ok: b.textContent.trim(), danger: 1 }).then(function (y) { if (!y) return;
+    b.closest('details').open = false; var r = LP.cur(); b.disabled = true; api({ action: 'delete', id: LP.jd(r).id }).then(function (j) { b.disabled = false; if (!j.ok) return fail(j); dl.close(); toast(T.deleted); if (j.trash) undoBar(j.trash); var H = LP.H(); if (H.onDelete) H.onDelete(r); else if (r.isConnected) r.remove(); }).catch(function () { b.disabled = false; fail({}); }); }); });
+  document.addEventListener('click', function (e) { var d = document.querySelector('.pd-mr[open]'); if (d && !d.contains(e.target) && !e.target.closest('dialog.fx-ask,.fx-ask')) d.open = false; });
 
   /* ---------- ملاحظة صوتية + إملاء ---------- */
   var recB = $('pd-rec'), st = $('pd-rec-st'), rec = null, chunks = [], t0 = 0, tm = null, cancel = false;
@@ -249,7 +249,7 @@
   LP.queue = function (rows) { if (!rows.length) return; Q = { on: true, list: rows, i: 0, tm: null }; qGo(0); };
 
   /* ---------- ربط بالنافذة ---------- */
-  LP.onOpen(function (d) { ocHide(); $('pd-lost').classList.add('hidden'); enrichPaint(d); if (del) { del.classList.remove('arm'); del.lastChild.textContent = del.dataset.l; }
+  LP.onOpen(function (d) { ocHide(); $('pd-lost').classList.add('hidden'); enrichPaint(d); if (del) del.closest('details').open = false;
     ['dl', 'tk', 'em', 'dt'].forEach(function (k) { var p = $('pd-p-' + k); if (!p.dataset.keep || p.dataset.keep !== String(d.id)) p.innerHTML = '<div class="h-16 mk-sk rounded-xl"></div><div class="h-16 mk-sk rounded-xl mt-2"></div>'; p.dataset.keep = d.id; });
     try { tkPaint(null, []); } catch (e) {} // الفورم يظهر فورًا، والمهام تتملى لما البيانات توصل
     setTab('dt'); if (Q.on && LP.cur() !== Q.list[Q.i]) { var k = Q.list.indexOf(LP.cur()); if (k < 0) { Q.on = false; } else Q.i = k; qBar(); } });

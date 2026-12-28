@@ -100,7 +100,7 @@ function camp_tick(int $wid, int $max = 5): int
                 $text = camp_render($camp, $it);
                 if (getenv('CAMPAIGN_DRY_RUN')) { usleep(50000); }
                 elseif (!$z) throw new Exception('Zernio');
-                else $z->sendMessage($it['conv_id'], $it['account_id'], $text);
+                else { $z->sendMessage($it['conv_id'], $it['account_id'], $text); if (function_exists('ai_sent_mark')) ai_sent_mark((int)$camp['workspace_id'], $text, 'c:' . $it['conv_id']); } // رسالة الحملة ليست رد موظف، فلا توقف الردود التلقائية
                 $sentOk = true;
                 if (function_exists('ai_sent_mark')) { try { ai_sent_mark((int)$camp['workspace_id'], $text); } catch (Throwable $e) {} }
                 $pdo->prepare("UPDATE msg_campaign_items SET status = 'sent', sent_at = UTC_TIMESTAMP(), error = '' WHERE id = ?")->execute([$it['id']]);

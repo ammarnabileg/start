@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $undo(); error_log('lead_form: ' . $e->getMessage()); $fail(500, t('تعذّر حفظ ردك الآن. لم يُرسل شيء، حاول مرة أخرى.')); }
     if ($err1 === 'slot') { $undo(); $fail(409, t('حُجز هذا الموعد قبل لحظات. اختر موعدًا آخر.')); }
     if ($flk !== '') { try { $g = db()->prepare('SELECT RELEASE_LOCK(?)'); $g->execute([$flk]); $g->fetchColumn(); } catch (Throwable $e) {} }
-    $thanks = trim((string)$cfg['thanks']) ?: t('شكرًا لك! سنتواصل معك قريبًا.');
+    $thanks = trim((string)$cfg['thanks']) ?: ($phone === '' && $email === '' ? t('شكرًا لك. وصلنا ردك.') : t('شكرًا لك! سنتواصل معك قريبًا.'));
     if ($isJson || !empty($in['_ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'message' => $thanks], JSON_UNESCAPED_UNICODE); exit; }
     $done = $thanks;
 }

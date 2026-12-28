@@ -48,7 +48,7 @@
 
   // إكمال البيانات
   function paintRow(r, c) {
-    var d = r.dataset; d.name = c.name; d.industry = c.industry; d.ind = (c.industry || '').toLowerCase(); d.cty = c.cty || ''; d.emp = c.employees || 0; d.loc = c.loc; d.logo = c.logo; d.bare = c.industry ? '0' : '1';
+    var d = r.dataset; d.name = c.name; d.industry = c.industry; d.ind = c.indk || (c.industry || '').toLowerCase(); d.cty = c.cty || ''; d.emp = c.employees || 0; d.loc = c.loc; d.logo = c.logo; d.bare = c.industry ? '0' : '1';
     d.linkedin = c.linkedin; d.phone = c.phone; d.about = c.about;
     d.sub = [c.industry, c.loc, c.employees ? Number(c.employees).toLocaleString('en-US') + ' ' + L.emp : ''].filter(Boolean).join(' · ');
     var put = function (k, v) { var x = r.querySelector('[data-c=' + k + ']'); x.textContent = v || '-'; if (k !== 'emp') x.title = v || ''; x.classList.toggle('sl-nil', !v); };
@@ -60,7 +60,7 @@
   }
   function enrich(id) { return post({ action: 'enrich', id: id }).then(function (j) { var r = rowOf(id); if (j.ok && r) paintRow(r, j.co); return j; }); }
   function enrichMsg(j) { if (!j.ok) return toast(j.error || L.err, 'error'); toast(j.changed ? L.enDone : (L.enNone + (L.enApollo ? ' ' + L.enApollo : '')), j.changed ? 'success' : 'info'); }
-  root.addEventListener('click', function (e) { var b = e.target.closest('[data-enrich]'); if (!b || b.disabled) return; b.disabled = true; b.classList.add('animate-spin');
+  root.addEventListener('click', function (e) { var b = e.target.closest('[data-enrich]'); if (b && !b.classList.contains('mk-act')) b = b.closest('[data-mk-row]').querySelector('.mk-act[data-enrich]'); if (!b || b.disabled) return; b.disabled = true; b.classList.add('animate-spin');
     enrich(b.closest('[data-mk-row]').dataset.id).then(function (j) { b.disabled = false; b.classList.remove('animate-spin'); enrichMsg(j); mk.apply(); }); });
   // الأزرار الجماعية: تقدّم ظاهر، وزر واحد لا يعمل مرتين، وتوقف عند أول رفض عام
   var enSel = $('tg-en-sel');
