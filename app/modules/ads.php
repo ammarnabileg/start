@@ -434,11 +434,11 @@ function ads_date_range(string $preset): array
 function ads_campaigns(Zernio $z, array $filters): array
 {
     $r = $z->request('GET', '/v1/ads/campaigns', $filters + ['profileId' => zernio_profile()]);
-    if (is_array($r['campaigns'] ?? null)) { $r['_n'] = count($r['campaigns']); $r['campaigns'] = array_values(array_filter(ads_unique($r['campaigns']), 'ads_shown')); }
+    if (is_array($r['campaigns'] ?? null)) { $r['_n'] = count($r['campaigns']); $r['campaigns'] = ads_unique($r['campaigns']); if (!in_array(strtolower((string)($filters['status'] ?? '')), ['cancelled', 'canceled', 'deleted'], true)) $r['campaigns'] = array_values(array_filter($r['campaigns'], 'ads_shown')); }
     return $r;
 }
 
-/** حملة محذوفة لم تُنفق ولم تظهر لأحد: يبقيها المزوّد في القائمة بحالة «ملغاة»، ولا معنى لعرضها. ما له أرقام يبقى حتى تصحّ الإجماليات */
+/** حملة محذوفة لم تُنفق ولم تظهر لأحد في الفترة المختارة: يبقيها المزوّد في القائمة بحالة «ملغاة»، ولا معنى لعرضها. ما له أرقام يبقى حتى تصحّ الإجماليات */
 function ads_shown($c): bool
 {
     if (!is_array($c) || !in_array(strtolower((string)($c['status'] ?? '')), ['cancelled', 'canceled', 'deleted'], true)) return true;
@@ -470,7 +470,7 @@ function ads_campaigns_all(Zernio $z, array $filters, ?bool &$more = null, int $
         $r = ads_campaigns($z, ['page' => $p, 'limit' => 100] + $filters); $list = (array)($r['campaigns'] ?? []);
         $out = array_merge($out, $list);
         $pages = (int)($r['pagination']['pages'] ?? 0); $more = $pages ? $p < $pages : (int)($r['_n'] ?? count($list)) >= 100;
-        if (!$list || !$more) { $more = false; break; }
+        if (!(int)($r['_n'] ?? count($list)) || !$more) { $more = false; break; } // العدد قبل إخفاء الملغاة: صفحة كلها ملغاة لا توقف الجلب
     }
     return ads_unique($out);
 }
