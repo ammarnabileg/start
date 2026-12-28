@@ -7589,4 +7589,7 @@ return [
     "الصورة" => "the image",
     "من إعلان %s" => "From ad %s",
     "أنشأنا مسودة بنص الإعلان. أكمل: %s." => "We created a draft with the ad's text. Still needed: %s.",
+    "مكتبة Meta لا ترد الآن. حاول بعد قليل، أو ابحث في موقعها." => "Meta's library is not responding right now. Try again shortly, or search on its website.",
+    "أوروبا وبريطانيا" => "Europe and the UK",
+    "%s نسخ من هذا الإعلان" => "%s versions of this ad",
 ];
