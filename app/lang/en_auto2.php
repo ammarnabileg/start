@@ -9760,4 +9760,5 @@ Here is your quote: %s
     'فُعّلت إدارة المواعيد.' => 'Calendar management is on.',
     'فُعّلت إدارة الرسائل.' => 'Message management is on.',
     'إدارة التقويم' => 'Manage calendar',
+    'تكامل Microsoft في شركتك يحتاج إلى تحديث بياناته من «التكاملات». لا حاجة إلى إعادة ربط حسابك.' => 'Your company\'s Microsoft integration needs its details updated in Integrations. You don\'t need to reconnect your account.',
 ];

@@ -43,7 +43,7 @@ function od_access(int $uid): string
     $m = od_get($uid); if (!$m) throw new RuntimeException(t('اربط OneDrive أولًا.'), 401);
     if ((int)$m['exp'] > time()) return $m['access'];
     try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh'], 'scope' => od_scope()], (int)$m['ws']); }
-    catch (Throwable $e) { if (preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage())) throw new RuntimeException(t('انتهى ربط OneDrive. اربطه من جديد.'), 401); throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
+    catch (Throwable $e) { if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w); if (preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage())) throw new RuntimeException(t('انتهى ربط OneDrive. اربطه من جديد.'), 401); throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
     unset($GLOBALS['__settings']); if (!od_get($uid)) throw new RuntimeException(t('اربط OneDrive أولًا.'), 401); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; od_put($uid, $m); return $m['access'];
 }
