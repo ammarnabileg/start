@@ -48,12 +48,13 @@ function mi_who(array $x): array
 function mi_list(int $uid, string $em, string $r, int $skip): array
 {
     [$a, $b] = mi_range($r);
-    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/mailFolders/inbox/messages?$count=true&$top=' . MI_PAGE . '&$skip=' . $skip . '&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime,bodyPreview,isRead,hasAttachments&$filter=' . rawurlencode("receivedDateTime ge $a and receivedDateTime lt $b"));
+    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/mailFolders/inbox/messages?$count=true&$top=' . MI_PAGE . '&$skip=' . $skip . '&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime,bodyPreview,isRead,hasAttachments,conversationId&$filter=' . rawurlencode("receivedDateTime ge $a and receivedDateTime lt $b"));
     $o = [];
     foreach ((array)($j['value'] ?? []) as $x) {
         $d = (string)($x['receivedDateTime'] ?? '');
-        $o[] = ['id' => (string)$x['id'], 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments'])];
+        $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments'])];
     }
+    $nc = ms_counts((int)ws('id'), $uid, array_column($o, 'ck')); foreach ($o as $i => $x) { $o[$i]['nc'] = $nc[$x['ck']] ?? 0; }
     return ['items' => $o, 'total' => max((int)($j['@odata.count'] ?? 0), $skip + count($o)), 'next' => isset($j['@odata.nextLink']) ? $skip + MI_PAGE : 0];
 }
 
@@ -69,11 +70,11 @@ function mi_open(int $uid, string $em, string $id): array
 {
     if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $id)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
     $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id);
-    $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink'); $at = [];
+    $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink,conversationId'); $at = [];
     if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline'])) $at[] = ['n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
     $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $b = (string)($x['body']['content'] ?? '');
-    $w = (string)($x['webLink'] ?? '');
-    return ['s' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
+    $w = (string)($x['webLink'] ?? ''); $fr = mi_who((array)($x['from'] ?? [])); $ck = ms_key($em, (string)($x['conversationId'] ?? '')); $ld = strcasecmp($fr['e'], $em) === 0 ? null : ms_lead($fr['e']);
+    return ['ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld && can('crm.view') && strcasecmp($fr['e'], $em) !== 0 && filter_var($fr['e'], FILTER_VALIDATE_EMAIL) ? ms_sig($fr['n'], $fr['e'], $html ? vi_html_text($b) : $b) : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
         'd' => fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A'), 'b' => $html ? mi_clean($b) : '<div style="white-space:pre-wrap">' . e($b) . '</div>', 'at' => $at, 'w' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', $w) ? $w : ''];
 }
 
