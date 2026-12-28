@@ -230,7 +230,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
 
       <?= adb_html($platform) ?>
       <section id="acp-ins" class="acp-ins hidden"></section>
-      <?php if (ads_sales_ok()) echo ads_sales_html($cid, (array)($camp['metrics'] ?? []), $cur, $from, $to); ?>
+      <?php if (ads_sales_ok()) echo ads_sales_html($cid, (array)($camp['metrics'] ?? []), $cur, $from, $to) . adg_card($cid, $from, $to); ?>
 
       <section class="space-y-3">
         <div class="flex flex-wrap items-center gap-2">
