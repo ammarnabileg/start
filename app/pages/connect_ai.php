@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $recent = mcp_actions_recent($wid, 12);
 $tokens = mcp_tokens_list($wid);
-$mcpUrl = base_url() . '/index.php?p=mcp';
+$mcpUrl = base_url() . (clean_on() ? '/mcp' : '/index.php?p=mcp'); // العنوان القديم يبقى يعمل لمن ربط به
 
 render(t('المساعد الخارجي'), 'connect_ai', function () use ($tokens, $mcpUrl, $newToken, $recent, $SC, $maxScope, $myId, $isOwner, $imp) {
     $when = function ($d) { return $d ? "\u{2068}" . fmt_date($d . 'Z', 'd/m/Y h:i A') . "\u{2069}" : ''; };

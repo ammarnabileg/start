@@ -429,7 +429,7 @@ function wa_agent_handle(array $msg): void
     if ($liPend && ($liPend['step'] ?? '') === 'add' && preg_match('/^(اضف|اضفه|نعم|ايوه|اه|add|yes|1|١)$/u', $norm)) {
         save_setting($liKey, ''); if (!$liNeed('linkedin_add')) return;
         $res = ai_as_workspace($wid, function () use ($liPend) { if ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) $GLOBALS['__ws_override']['my_role'] = (string)mcp_user_role((int)ws('id'), $mu); try { $r = crm_li_hold_add((string)$liPend['pid']); } catch (Throwable $e) { return '⚠️ ' . $e->getMessage(); }
-            return "✅ أضفتُه إلى عملائك:\n" . base_url() . '/index.php?p=prospects&lead=' . $r['id']; });
+            return "✅ أضفتُه إلى عملائك:\n" . clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']; });
         wa_agent_send($phone, (string)$res); return;
     }
     if ($liPend && ($liPend['step'] ?? '') === 'add' && preg_match('/^(لا|لأ|no|2|٢)$/u', $norm)) { save_setting($liKey, ''); wa_agent_send($phone, 'حسنًا، لم أضفه.'); return; }
