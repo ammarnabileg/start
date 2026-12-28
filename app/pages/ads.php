@@ -20,8 +20,8 @@ $pg = max(1, (int)($_GET['pg'] ?? 1));
 $sq = mb_substr(trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : ''), 0, 100);
 $sortKeys = ['spend', 'impressions', 'clicks', 'ctr', 'cpc', 'results'];
 $sort = in_array($_GET['sort'] ?? '', $sortKeys, true) ? (string)$_GET['sort'] : ''; $asc = ($_GET['dir'] ?? '') === 'asc';
-$mine = !empty($_GET['mine']); // المسندة إليّ
-$back = url('ad_builder', array_filter(['mine' => $mine ? 1 : null, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'pg' => $pg > 1 ? $pg : null, 'q' => $sq, 'sort' => $sort, 'dir' => $asc ? 'asc' : null]));
+$mine = !empty($_GET['mine']); $tag = mb_substr(trim(is_string($_GET['tag'] ?? null) ? $_GET['tag'] : ''), 0, 30); // المسندة إليّ، والوسم
+$back = url('ad_builder', array_filter(['mine' => $mine ? 1 : null, 'tag' => $tag, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'pg' => $pg > 1 ? $pg : null, 'q' => $sq, 'sort' => $sort, 'dir' => $asc ? 'asc' : null]));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_advisor') {
     header('Content-Type: application/json; charset=utf-8');
@@ -283,6 +283,8 @@ foreach ($totals as $k => $x) if ($x['impressions'] >= 1000 && $x['spend'] > 0) 
 // الحالة والبحث والترتيب ثم الصفحة
 $found = $sq === '' ? $all : array_values(array_filter($all, function ($c) use ($sq) { return mb_stripos(($c['campaignName'] ?? '') . ' ' . ($c['platformAdAccountName'] ?? '') . ' ' . ($c['platformCampaignId'] ?? ''), $sq) !== false; }));
 $mineN = 0; $mineI = adt_mine(); if ($mineI) { $mf = array_values(array_filter($found, function ($c) use ($mineI) { return isset($mineI[(string)($c['platformCampaignId'] ?? '')]); })); $mineN = count($mf); } if ($mine) $found = $mf ?? [];
+$tagL = adt_tags(); $inAll = array_fill_keys(array_map(function ($c) { return (string)($c['platformCampaignId'] ?? ''); }, $all), true); $tagL = array_filter(array_map(function ($m) use ($inAll) { return count(array_intersect_key($m, $inAll)); }, $tagL)); // وسوم الحملات الظاهرة لهذا العضو فقط
+if ($tag !== '') { $tm0 = adt_tags()[$tag] ?? []; $found = array_values(array_filter($found, function ($c) use ($tm0) { return isset($tm0[(string)($c['platformCampaignId'] ?? '')]); })); }
 $stc = ['' => count($found)]; foreach ($found as $c) { $sx = strtolower((string)($c['status'] ?? '')); $stc[$sx] = ($stc[$sx] ?? 0) + 1; } // الأعداد داخل البحث كما في الجدول
 $list = $status === '' ? $found : array_values(array_filter($found, function ($c) use ($status) { return strtolower((string)($c['status'] ?? '')) === $status; }));
 if (count($list) !== count($all)) $totals = $sumOf($list); // البطاقات والجدول يعرضان الحملات نفسها
@@ -323,10 +325,10 @@ foreach ($adAccounts as $row) {
     foreach ($row['accounts'] as $a) if (ads_account_usable($a)) $usableCount++;
 }
 
-render(t('الحملات الإعلانية'), 'ads', function () use ($mine, $mineN, $z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt, $pins, $back) {
+render(t('الحملات الإعلانية'), 'ads', function () use ($tag, $tagL, $mine, $mineN, $z, $apiError, $adAccounts, $campaigns, $pagination, $platform, $adAcc, $accList, $status, $range, $cmp, $pg, $totals, $usableCount, $from, $to, $prev, $prevOk, $prevMore, $pFrom, $pTo, $more, $stc, $sq, $sort, $asc, $connections, $all, $list, $read, $attn, $attnN, $dist, $kindC, $grpT, $advRows, $advTot, $dataAt, $pins, $back) {
     if (!$z) { no_api_box(); return; }
-    $q = function (array $over = []) use ($platform, $adAcc, $status, $range, $cmp, $sq, $sort, $asc, $mine) {
-        return url('ad_builder', array_filter($over + ['mine' => $mine ? 1 : null, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : null], function ($v) { return $v !== '' && $v !== null; }));
+    $q = function (array $over = []) use ($platform, $adAcc, $status, $range, $cmp, $sq, $sort, $asc, $mine, $tag) {
+        return url('ad_builder', array_filter($over + ['mine' => $mine ? 1 : null, 'tag' => $tag, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp, 'q' => $sq, 'sort' => $sort, 'dir' => $asc && $sort !== '' ? 'asc' : null], function ($v) { return $v !== '' && $v !== null; }));
     };
     $pager = function (bool $top) use ($pagination, $pg, $q): string {
         $n = (int)($pagination['pages'] ?? 1); if ($n < 2) return ''; $h = '<nav class="ads-pg' . ($top ? ' top' : '') . '" aria-label="' . e(t('صفحات الحملات')) . '">';
@@ -431,6 +433,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($mine, $m
           <a href="<?= e($q(['mine' => $mine ? null : 1, 'st' => null, 'pg' => null])) ?>" aria-pressed="<?= $mine ? 'true' : 'false' ?>" class="ads-mine"><?= ui_icon('user', 'w-4 h-4') ?><?= e(t('المسندة إليّ')) ?> <span class="text-ink-500 tabular-nums"><?= (int)$mineN ?></span></a>
         <?php endif; ?>
       </nav>
+      <?php if ($tagL || $tag !== ''): ?><div class="flex flex-wrap items-center gap-2 !mt-2 text-xs text-ink-600"><span><?= e(t('الوسوم')) ?></span><?php foreach (array_slice($tagL + ($tag !== '' ? [$tag => 0] : []), 0, 15, true) as $g => $gn): $g = (string)$g; ?><a class="ads-tag !min-h-[32px]" aria-pressed="<?= $g === $tag ? 'true' : 'false' ?>" href="<?= e($q(['tag' => $g === $tag ? null : $g, 'st' => null, 'pg' => null])) ?>"><bdi><?= e($g) ?></bdi>&nbsp;<?= (int)$gn ?></a><?php endforeach; ?></div><?php endif; ?>
       <?php endif; ?>
 
       <!-- محتاج انتباهك -->
@@ -441,14 +444,14 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($mine, $m
         <div id="ads-bulk" class="hidden sticky top-0 z-20 p-3 bg-brand-600 text-white flex flex-wrap items-center gap-2 text-sm"></div>
         <div class="p-4 border-b border-ink-200 flex items-center justify-between">
           <h2 class="font-bold text-ink-900"><?= e(t('الحملات')) ?> <span class="text-xs font-normal text-ink-500"><?= e(ads_count((int)($pagination['total'] ?? count($campaigns)), 'camp')) ?></span></h2>
-          <?php if ($campaigns || $sq !== ''): ?><form method="get" class="relative w-64 max-w-full" role="search"><?php foreach (['p' => 'ad_builder', 'r' => $range, 'c' => $cmp, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'sort' => $sort, 'dir' => $asc ? 'asc' : ''] + ['mine' => $mine ? '1' : ''] as $k => $v) if ($v !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e($v) ?>"><?php endif; ?><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="ads-q" name="q" value="<?= e($sq) ?>" maxlength="100" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" aria-label="<?= e(t('ابحث في كل الحملات')) ?>" placeholder="<?= e(t('ابحث ثم اضغط Enter')) ?> (/)"></form><?php endif; ?>
+          <?php if ($campaigns || $sq !== ''): ?><form method="get" class="relative w-64 max-w-full" role="search"><?php foreach (['p' => 'ad_builder', 'r' => $range, 'c' => $cmp, 'pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'sort' => $sort, 'dir' => $asc ? 'asc' : ''] + ['mine' => $mine ? '1' : '', 'tag' => $tag] as $k => $v) if ($v !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e($v) ?>"><?php endif; ?><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="ads-q" name="q" value="<?= e($sq) ?>" maxlength="100" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" aria-label="<?= e(t('ابحث في كل الحملات')) ?>" placeholder="<?= e(t('ابحث ثم اضغط Enter')) ?> (/)"></form><?php endif; ?>
         </div>
           <?php $newC = []; if (!$apiError) { $st = db()->prepare("SELECT name, platform, progress, data FROM ad_builds WHERE workspace_id = ? AND state = 'launched' AND updated_at > DATE_SUB(NOW(), INTERVAL 1 HOUR) ORDER BY updated_at DESC LIMIT 5"); $st->execute([(int)ws('id')]);
             $have = array_flip(array_map(function ($c) { return (string)($c['platformCampaignId'] ?? ''); }, $all)); $alw = acc_allowed() === null ? null : ads_allowed_ids($z);
             foreach ($st->fetchAll() as $r) { $id = (string)((json_decode((string)$r['progress'], true) ?: [])['ids']['campaign'] ?? ''); if ($alw !== null && !in_array((string)((json_decode((string)$r['data'], true) ?: [])['adAccountId'] ?? ''), $alw, true)) continue; if ($id !== '' && !isset($have[$id])) $newC[] = [$r['name'], url('ad_campaign', ['id' => $id] + ($r['platform'] === 'meta' ? [] : ['pf' => $r['platform'] === 'x' ? 'twitter' : $r['platform']]))]; } } ?>
           <?php foreach ($newC as $n): ?><p class="m-4 rounded-xl border border-brand-200 bg-brand-50 text-brand-800 px-4 py-3 text-sm" role="status"><?= e(t('أُطلقت «%s» وتظهر في القائمة خلال دقائق.', "\u{2068}" . $n[0] . "\u{2069}")) ?> <a class="link font-semibold" href="<?= e($n[1]) ?>"><?= e(t('افتحها الآن')) ?></a></p><?php endforeach; ?>
         <?php if (!$campaigns): ?>
-          <?php $fil = $mine || $status !== '' || $platform !== '' || $accList || $sq !== ''; ?>
+          <?php $fil = $mine || $tag !== '' || $status !== '' || $platform !== '' || $accList || $sq !== ''; ?>
           <div class="ds-state m-4"><div class="ds-state-ico"><?= ui_icon('megaphone', 'w-7 h-7') ?></div>
             <div class="ds-state-title"><?= e($apiError ? t('تعذّر جلب الحملات') : ($fil ? t('لا توجد حملات تطابق التصفية') : t('لا توجد حملات في هذه الفترة'))) ?></div>
             <div class="ds-state-text"><?= e($apiError ? t('لا يعني هذا أن حملاتك توقفت. أعد المحاولة بعد قليل.') : t('الفترة: %s', ads_period_text($from, $to))) ?></div>
@@ -489,7 +492,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($mine, $m
                   <td class="p-3 min-w-[14rem]">
                     <?php $pn = in_array($cpf . '|' . $cid, $pins, true); ?><button type="button" class="ads-pin" data-pin="<?= e($cpf . '|' . $cid) ?>" aria-pressed="<?= $pn ? 'true' : 'false' ?>" aria-label="<?= e(t('تثبيت %s', $c['campaignName'] ?? $cid)) ?>" title="<?= e(t('تثبيت أول القائمة')) ?>"><?= ui_icon('star', 'w-4 h-4') ?></button><a href="<?= e($detail) ?>" class="font-semibold text-ink-900 hover:underline" dir="auto"><?= e($c['campaignName'] ?? $cid) ?></a>
                     <div class="text-xs text-ink-500 mt-0.5"><bdi><?= e(ads_platform_label($cpf)) ?></bdi> · <bdi><?= e($c['platformAdAccountName'] ?? $c['platformAdAccountId'] ?? '') ?></bdi> · <bdi><?= e(ads_count((int)($c['adCount'] ?? 0))) ?></bdi></div>
-                    <?php if ($tm = $tmS[$cid] ?? null): ?><div class="ads-tm"><?php if ($tm['who'] !== ''): ?><span title="<?= e(t('مسؤول الحملة')) ?>"><?= ui_icon('user', 'w-3.5 h-3.5') ?><bdi><?= e($tm['who']) ?></bdi></span><?php endif; if ($tm['n']): ?><span<?= $tm['late'] ? ' class="late"' : '' ?>><?= ui_icon('check', 'w-3.5 h-3.5') ?><?= e($tm['late'] ? t('مهام مفتوحة: %s، متأخرة: %s', $tm['n'], $tm['late']) : t('مهام مفتوحة: %s', $tm['n'])) ?></span><?php endif; ?></div><?php endif; ?>
+                    <?php if ($tm = $tmS[$cid] ?? null): ?><div class="ads-tm"><?php if ($tm['who'] !== ''): ?><span title="<?= e(t('مسؤول الحملة')) ?>"><?= ui_icon('user', 'w-3.5 h-3.5') ?><bdi><?= e($tm['who']) ?></bdi></span><?php endif; if ($tm['n']): ?><span<?= $tm['late'] ? ' class="late"' : '' ?>><?= ui_icon('check', 'w-3.5 h-3.5') ?><?= e($tm['late'] ? t('مهام مفتوحة: %s، متأخرة: %s', $tm['n'], $tm['late']) : t('مهام مفتوحة: %s', $tm['n'])) ?></span><?php endif; foreach ($tm['tags'] as $g): ?><a class="ads-tag" href="<?= e($q(['tag' => $g, 'pg' => null])) ?>"><bdi><?= e($g) ?></bdi></a><?php endforeach; ?></div><?php endif; ?>
                   </td>
                   <td class="p-3"><?= ads_status_badge($st) ?></td>
                   <td class="p-3 whitespace-nowrap"><span class="ads-budget"><?= e(ads_budget_text($budget, $cur)) ?></span></td>
