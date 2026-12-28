@@ -165,7 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rid = (int)($_POST['role_id'] ?? 0);
         if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff((array)json_decode((string)$rp->fetchColumn(), true), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
         // دور مستخدم لا يُحذف: تحويل أصحابه إلى «محرر» قد يمنحهم صلاحيات لم تكن لهم
-        $uq = $pdo->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = ?) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ? AND role = ? AND expires_at > NOW())"); $uq->execute([$wid, 'r' . $rid, $wid, 'r' . $rid]); $inUse = (int)$uq->fetchColumn() + rt_back_count($wid, 'r' . $rid);
+        $uq = $pdo->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = ?) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ? AND role = ? AND expires_at > NOW())"); $uq->execute([$wid, 'r' . $rid, $wid, 'r' . $rid]); $inUse = (int)$uq->fetchColumn() + rt_back_count($wid, 'r' . $rid) + xl_role_count($wid, 'r' . $rid);
         if ($inUse) { flash('error', t('الدور مستخدم، فلا يُحذف. الأعضاء والدعوات عليه: %s. انقلهم إلى دور آخر أولًا.', $inUse)); redirect(url('team') . '#roles'); }
         $rn = $pdo->prepare('SELECT name FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rn->execute([$rid, $wid]); $rnm = $rn->fetchColumn();
         if ($rnm === false) { flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.')); redirect(url('team') . '#roles'); }
