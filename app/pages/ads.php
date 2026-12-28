@@ -104,6 +104,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             save_setting('ads_ui_' . (int)($_SESSION['uid'] ?? 0), json_encode($keep)); $say(true, '');
         } elseif ($action === 'pin') {
             $me = ads_me(); $k = mb_substr(is_string($_POST['k'] ?? null) ? $_POST['k'] : '', 0, 120); $on = !empty($_POST['on']);
+            if ($on && !in_array($k, $me['pins'], true) && count($me['pins']) >= 20) { // عند الحد: يُسقط أقدم تثبيت لحملة لم تعد تظهر، وإلا يبقى مشغولًا بلا نجمة تزيله
+                $kn = (array)($_SESSION['ads_known_' . (int)ws('id')] ?? []); foreach ($me['pins'] as $i => $x) if (!isset($kn[(string)substr($x, (int)strpos($x, '|') + 1)])) { array_splice($me['pins'], $i, 1); break; } }
             if (!preg_match('/^[a-z]+\|[\w:.\-]+$/', $k)) $say(false, t('طلب غير صحيح.'));
             elseif ($on && !in_array($k, $me['pins'], true) && count($me['pins']) >= 20) $say(false, t('يمكنك تثبيت 20 حملة. أزل تثبيت واحدة أولًا.'));
             else { $me['pins'] = array_values(array_diff($me['pins'], [$k])); if ($on) $me['pins'][] = $k; ads_me($me); $say(true, $on ? t('ثُبّتت الحملة. تظهر أول القائمة عند فتحها.') : t('أُزيل التثبيت.')); }
@@ -305,7 +307,7 @@ usort($attn, function ($x, $y) { return [$y['red'], $y['s']] <=> [$x['red'], $x[
 $dist = []; $kindC = array_sum(array_column($totals, 'conversions')) > 0 ? 'conversions' : 'engagement'; // نوع نتيجة واحد لا يُخلط بغيره
 foreach (count($totals) === 1 ? ['spend', 'clicks', $kindC] : ['clicks', $kindC] as $mk) {
     $x = []; foreach ($list as $c) if (($v = (float)($c['metrics'][$mk] ?? 0)) > 0) $x[] = [(string)($c['platformCampaignId'] ?? ''), (string)($c['campaignName'] ?? $c['platformCampaignId'] ?? ''), $v, $href($c)];
-    usort($x, function ($a, $b) { return $b[2] <=> $a[2]; }); $dist[$mk] = ['tot' => array_sum(array_column($x, 2)), 'n' => count($x), 'top' => array_slice($x, 0, 5)];
+    usort($x, function ($a, $b) { return $b[2] <=> $a[2]; }); $dist[$mk] = ['tot' => array_sum(array_column($x, 2)), 'n' => count($x), 'top' => array_slice($x, 0, 5)]; if ($dist[$mk]['tot'] > 0 && array_sum(array_column($dist[$mk]['top'], 2)) < .25 * $dist[$mk]['tot']) unset($dist[$mk]); // إنفاق موزّع على حملات كثيرة: الشريط كله «البقية»
 }
 $grpT = []; foreach ($list as $c) foreach (['accn' => (string)($c['platformAdAccountName'] ?? ''), 'pf' => (string)($c['platform'] ?? ''), 'st' => (string)($c['status'] ?? '')] as $gk => $gv) {
     $cu = (string)($c['currency'] ?? ''); $grpT[$gk][$gv]['n'] = ($grpT[$gk][$gv]['n'] ?? 0) + 1; $grpT[$gk][$gv]['t'][$cu] = round(($grpT[$gk][$gv]['t'][$cu] ?? 0) + (float)($c['metrics']['spend'] ?? 0), 2); }
