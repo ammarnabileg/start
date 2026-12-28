@@ -82,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $utm = []; $q = []; parse_str((string)parse_url($page, PHP_URL_QUERY), $q);
     foreach (['utm_source', 'utm_medium', 'utm_campaign'] as $u) { $v = pub_str($in, $u, 60) ?: pub_str($q, $u, 60) ?: pub_str($_GET, $u, 60); if ($v !== '') $utm[] = $u . '=' . $v; }
+    $adc = adi_camp(pub_str($in, 'utm_id', 60) ?: pub_str($q, 'utm_id', 60) ?: pub_str($_GET, 'utm_id', 60)); // رقم حملة Meta من رابط الإعلان
     if (strpos($page, 'p=lead_form') !== false || preg_match('~^[^?#]*/lead_form(\?|$)~', $page)) $page = ''; // النموذج فُتح لوحده: لا نسجّل رابطه لأن فيه الرمز
     // الإجابات: نتحقق من كلها أولًا، ولا نحفظ أي ملف قبل قبول الطلب كله
     $ans = []; $files = []; $fv = []; $pick1 = [];
@@ -129,17 +130,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ksort($fv); $resp = []; $keys = []; foreach ($fv as $qi => $v) { $qq = $questions[$qi]; if (($qq['t'] ?? '') === 'slot') $v = pub_when(new DateTime($v)); $ans[] = $qq['q'] . ': ' . $v; $resp[$qq['q']] = $v; $keys[$qq['q']] = $qq['k'] ?? ''; }
     try {
         if ($F) frm_db(); // قبل المعاملة
-        $err1 = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $stored) {
+        $err1 = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $stored) {
             if ($F && !$stored) { // إعادة إرسال الرد نفسه بعد انقطاع الشبكة: لا نسجله مرتين
                 $dq = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ? AND created_at > ? ORDER BY id DESC LIMIT 5'); $dq->execute([$wid, (string)$F['id'], date('Y-m-d H:i:s', time() - 120)]);
                 if (($np0 = $phone . $email) !== '') foreach ($dq->fetchAll(PDO::FETCH_COLUMN) as $a0) if ($a0 === json_encode($resp + ['_k' => $keys], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) return '';
             }
-            $nLid = 0; $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, &$nLid) {
+            $nLid = 0; $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, &$nLid) {
                 $lid = 0;
                 if (!$noLead) {
-                    $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => $name !== '' ? $name : ($email ?: $phone), 'phone' => $phone, 'email' => $email, 'company' => $company, 'owner_id' => null]);
+                    $l = crm_lead_upsert(['public' => 1, 'source' => $adc !== '' ? 'ads' : 'form', 'name' => $name !== '' ? $name : ($email ?: $phone), 'phone' => $phone, 'email' => $email, 'company' => $company, 'owner_id' => null]);
                     $lid = (int)($l['id'] ?? 0); if (!$lid) throw new RuntimeException('no lead');
                     if ($page !== '' && empty($l['src_url'])) db()->prepare('UPDATE crm_leads SET src_url = ? WHERE id = ? AND workspace_id = ?')->execute([$page, $lid, $wid]);
+                    if ($adc !== '') db()->prepare('UPDATE crm_leads SET ad_campaign = COALESCE(ad_campaign, ?) WHERE id = ? AND workspace_id = ?')->execute([$adc, $lid, $wid]);
                     $camp = ''; foreach ($utm as $u) if (strpos($u, 'utm_campaign=') === 0) $camp = (string)preg_replace('/[^A-Za-z0-9]/', '', substr($u, 13));
                     if ($camp !== '') db()->prepare('UPDATE crm_leads SET link_code = COALESCE(link_code, ?) WHERE id = ? AND workspace_id = ?')->execute([substr($camp, 0, 16), $lid, $wid]);
                     db()->prepare('UPDATE crm_leads SET next_at = COALESCE(next_at, NOW()), next_note = COALESCE(next_note, ?) WHERE id = ? AND workspace_id = ?')->execute([$isCall ? t('📞 طلب مكالمة. اتصل به الآن') : t('أرسل نموذج الموقع. تواصل معه'), $lid, $wid]);
@@ -270,7 +272,7 @@ body.fx.pv{background:#F6F8F6}
 </form>
 <script>
 function H(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');}
-(function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_campaign=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
+(function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_(campaign|id)=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
 <?php if ($count): ?>var ht=function(k){try{var sk='lf_<?= e((string)$F['id']) ?>_'+k;try{if(sessionStorage.getItem(sk))return;sessionStorage.setItem(sk,'1');}catch(e){}fetch(location.href.split('#')[0]+'&hit='+k,{method:'POST',keepalive:true});}catch(e){}};ht('v');f.addEventListener('input',function(){ht('s');},{once:true});<?php endif; ?>
 var dy=document.getElementById('days');if(dy)dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===d);x.setAttribute('aria-pressed',x===d?'true':'false');});f.querySelectorAll('.slots').forEach(function(x){x.hidden=x.dataset.for!==d.dataset.d;});});
 if(parent!==window&&window.ResizeObserver)new ResizeObserver(function(){try{parent.postMessage({aipushFormH:document.body.scrollHeight},'*');}catch(e){}}).observe(document.body);

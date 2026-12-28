@@ -101,6 +101,16 @@
       X.save(); X.rerender();
     }).catch(function () { btn.disabled = false; stat.textContent = fmt(P2.genErr, ''); });
   }
+  /* مقاسات الصورة وفحصها وفتحها في المصمم */
+  document.addEventListener('click', function (e) { var t = e.target.closest('[data-adi-do]'); if (!t) return; var L = X.S.adi, row = t.closest('[data-adi]'), k = row.dataset.adi.split('|'), ad = X.D.adSets[+k[0]].ads[+k[1]], act = t.dataset.adiDo, out = row.nextElementSibling, w = t.textContent, src = ad.imageUrl, win = null;
+    if (act === 'img_design' && src) win = window.open('', '_blank'); t.disabled = true; t.textContent = L.wait; out.innerHTML = '';
+    var fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('action', act); fd.append('id', A.id); fd.append('url', src || '');
+    fetch(A.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) { if (win) win.close(); out.innerHTML = '<p>' + esc(j.error || L.err) + '</p>'; return; }
+      if (act === 'img_design') { if (win) { win.opener = null; win.location = j.url; } else location.href = j.url; out.innerHTML = '<p>' + esc(L.designN) + '</p>'; return; }
+      if (act === 'img_check') { var r = j.r; out.innerHTML = '<div class="add-v"><b>' + esc(!r.text ? L.noText : r.ok ? L.ok : L.bad) + '</b>' + (r.text ? '<p dir="auto">' + esc(r.text) + '</p>' : '') + (r.issues.length ? '<ul class="list-disc ps-5">' + r.issues.map(function (x) { return '<li dir="auto">' + esc(x) + '</li>'; }).join('') + '</ul>' : (r.good ? '<p dir="auto">' + esc(r.good) + '</p>' : '')) + '</div>'; return; }
+      var o = byId(ad.id); if (!o || o.imageUrl !== src || o.format !== 'image') return; o.format = 'placement'; o.assetKind = 'image'; o.imageUrl = j.feed; o.storyUrl = j.story; X.save(); X.rerender(); window.aiToast(L.sized + (j.small ? ' ' + L.small : ''));
+    }).catch(function () { if (win) win.close(); out.innerHTML = '<p>' + esc(L.err) + '</p>'; }).then(function () { t.disabled = false; t.textContent = w; }); });
   function genVideo(sec, ad, btn, prompt) { var s = X.sel(), P2 = A.ai2 || {}, stat = sec.querySelector('.abx-gstat');
     btn.disabled = true; stat.textContent = P2.genVidWait;
     var fd = new FormData(); fd.append('_csrf', A.csrf); fd.append('action', 'ai_video'); fd.append('id', A.id); fd.append('prompt', prompt);
