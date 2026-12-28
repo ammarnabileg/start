@@ -27,9 +27,15 @@ function adst_on(Zernio $z, int $wid, string $pick, bool $agree): void
     [$conn, $id] = explode('|', $pick); if (!ai_lock('adst', $wid, 10)) throw new RuntimeException(t('العملية قيد التنفيذ الآن. انتظر لحظات ثم حاول.'));
     try {
         $was = adst_get($wid); if (!empty($was['on'])) throw new RuntimeException(t('الإرسال مفعّل بالفعل. أوقفه أولًا لتغيير البكسل.'));
-        $r = $z->request('POST', '/v1/events/forwarding-rules', [], ['profileId' => zernio_profile(), 'accountId' => $conn, 'destinationId' => $id, 'eventNames' => ['QualifiedLead', 'Purchase'], 'sources' => ['meta_leads']]);
+        // قاعدة بقيت من إيقاف لم يكتمل: نحذفها أولًا، فلا تعمل قاعدتان
+        if (($was['rule'] ?? '') !== '') try { $z->request('DELETE', '/v1/events/forwarding-rules/' . rawurlencode($was['rule'])); } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; }
+        try { $r = $z->request('POST', '/v1/events/forwarding-rules', [], ['profileId' => zernio_profile(), 'accountId' => $conn, 'destinationId' => $id, 'eventNames' => ['QualifiedLead', 'Purchase'], 'sources' => ['meta_leads']]); }
+        catch (ZernioException $e) { if ((int)$e->status === 409) throw new RuntimeException(t('هذا البكسل يستقبل أحداثًا من ربط آخر بالفعل، أو أن حسابه موقوف. اختر بكسلًا آخر.')); throw $e; }
+        $rid = (string)($r['forwardingRule']['id'] ?? $r['forwardingRule']['_id'] ?? '');
+        if ($rid === '') foreach ((array)($z->request('GET', '/v1/events/forwarding-rules', ['profileId' => zernio_profile()])['forwardingRules'] ?? []) as $x) if ((string)($x['destinationId'] ?? '') === $id) $rid = (string)($x['id'] ?? $x['_id'] ?? '');
+        if ($rid === '') throw new RuntimeException(t('لم تؤكد خدمة الربط التفعيل، فلم يبدأ الإرسال. حاول مرة أخرى.')); // بلا رقم لا نستطيع إيقافها لاحقًا
         $q = db()->prepare('SELECT COALESCE(MAX(id), 0) FROM crm_acts WHERE workspace_id = ?'); $q->execute([$wid]); // من الآن فقط: لا نرسل ما سبق التفعيل
-        adst_put($wid, ['on' => 1, 'rule' => (string)($r['forwardingRule']['_id'] ?? $r['forwardingRule']['id'] ?? ''), 'px' => $px[$pick], 'by' => (int)(current_user()['id'] ?? 0), 'at' => time(), 'cur' => (int)$q->fetchColumn(), 'n' => 0, 'miss' => 0]);
+        adst_put($wid, ['on' => 1, 'rule' => $rid, 'px' => $px[$pick], 'by' => (int)(current_user()['id'] ?? 0), 'at' => time(), 'cur' => (int)$q->fetchColumn(), 'n' => 0, 'miss' => 0]);
     } finally { ai_unlock('adst', $wid); }
     log_activity('ads.stages_on', $px[$pick]);
 }
@@ -59,7 +65,8 @@ function adst_tick(): int
                 if ($st !== '' && empty($l['unsub']) && strpos((string)$l['ext_id'], 'ad:') === 0 && ($x = substr((string)$l['ext_id'], 3)) !== '') {
                     $b = ['status' => $st]; if ($st === 'converted' && (float)$l['deal_value'] > 0 && preg_match('/^[A-Z]{3}$/', $cur)) $b += ['value' => (float)$l['deal_value'], 'currency' => $cur];
                     try { $z->request('PATCH', '/v1/ads/leads/' . rawurlencode($x), [], $b); $n++; $c['n']++; $c['dn']++; $c['last'] = time(); $c['err'] = 0; }
-                    catch (ZernioException $e) { $h = (int)$e->status; if (in_array($h, [400, 404, 422], true)) $c['miss']++; else { $c['err'] = $h ?: 1; $c['wait'] = time() + (in_array($h, [401, 402, 403], true) ? 6 * 3600 : 600); break; } }
+                    catch (ZernioException $e) { $h = (int)$e->status; if (in_array($h, [400, 404, 409, 422], true)) $c['miss']++; // حساب موقوف (409) يخص هذا العميل وحده، فلا يوقف من بعده
+                        else { $c['err'] = $h ?: 1; $c['wait'] = time() + (in_array($h, [401, 402, 403], true) ? 6 * 3600 : 600); break; } }
                 }
                 $done[$id] = 1; // المرحلة الحالية هي ما يُرسل، فتكرار التغيير لا يُرسل مرتين
             }

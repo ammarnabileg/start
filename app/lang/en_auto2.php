@@ -9688,6 +9688,8 @@ Here is your quote: %s
     'فعّل الإرسال' => 'Start sending',
     'فُعّل الإرسال. تُرسل المراحل التي تتغيّر من الآن.' => 'Sending is on. Stage changes from now on will be sent.',
     'أُوقف الإرسال.' => 'Sending stopped.',
+    "هذا البكسل يستقبل أحداثًا من ربط آخر بالفعل، أو أن حسابه موقوف. اختر بكسلًا آخر." => "This pixel already receives events from another link, or its account is paused. Choose another pixel.",
+    "لم تؤكد خدمة الربط التفعيل، فلم يبدأ الإرسال. حاول مرة أخرى." => "The connection service didn't confirm, so sending hasn't started. Try again.",
     'إدارة الرسائل متاحة لبريدك الشخصي فقط.' => 'Managing messages is available for your personal mailbox only.',
     'لم تمنح Microsoft هذه الصلاحية. ربطك الحالي يعمل كما كان.' => 'Microsoft didn\'t grant this permission. Your current connection works as before.',
     'وافقت بحساب آخر. اختر الحساب %s في صفحة Microsoft.' => 'You approved with a different account. Choose %s on the Microsoft page.',
