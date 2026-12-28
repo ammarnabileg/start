@@ -3407,3 +3407,4 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 dialog .dlg-x{width:36px!important;height:36px!important;min-height:0!important;padding:0!important;display:inline-grid!important;place-items:center;border-radius:12px;color:rgb(var(--ink-500));flex:none}dialog .dlg-x:hover{background:rgb(var(--ink-100));color:rgb(var(--ink-900))}dialog .dlg-x svg{width:20px;height:20px}
 dialog .dlg-title{font-size:1.125rem!important;font-weight:700!important;line-height:1.5}
 .rfq-steps li:not(.on):not(.ok){color:rgb(var(--ink-600))}dialog .text-ink-400,[popover] .text-ink-400,dialog ::placeholder{color:rgb(var(--ink-500))}
+.acp-pop{max-width:calc(100vw - 24px)}.acp-pop>form{max-width:100%;box-sizing:border-box}.vd-stars button:not(.on){color:rgb(var(--ink-400))}
