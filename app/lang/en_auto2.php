@@ -9867,4 +9867,5 @@ Here is your quote: %s
     "اسحب لتدوير الخريطة، واضغط على دولة لعرض مؤشراتها." => "Drag to rotate the map, and select a country to see its figures.",
     "رابط الموقع" => "Website link",
     "إضافة تاج" => "Add tag",
+    "ألوان باردة" => "Cool",
 ];
