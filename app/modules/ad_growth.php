@@ -133,7 +133,7 @@ function adg_results_render(?Zernio $z, ?string $err, string $range): void
         usort($rows, function ($a, $b) { return [$b['w'], $b['q'], $b['n']] <=> [$a['w'], $a['q'], $a['n']]; });
     } catch (ZernioException $e) { $err = ads_err($e); }
     $u = function (string $r) { return url('ad_builder', ['view' => 'results', 'r' => $r]); };
-    render(t('العملاء من كل حملة'), 'ads', function () use ($err, $rows, $range, $from, $to, $u, $more, $dc) { ?>
+    render(t('العملاء من كل حملة'), 'ads', function () use ($z, $err, $rows, $range, $from, $to, $u, $more, $dc) { ?>
     <div class="space-y-5">
       <?php if ($err) error_box($err); ?>
       <div class="ui-head"><p class="!mt-0"><?= e(t('أي حملة جلبت عملاء مناسبين وصفقات، لا نقرات فقط.')) ?></p><a class="btn-ghost" href="<?= e(url('ad_builder')) ?>"><?= ui_icon('megaphone', 'w-4 h-4') ?><?= e(t('عرض الحملات')) ?></a></div>
@@ -144,5 +144,6 @@ function adg_results_render(?Zernio $z, ?string $err, string $range): void
         <?php foreach ($rows as $r): ?><tr><th scope="row"><a class="link" href="<?= e(url('ad_campaign', ['id' => $r['id'], 'pf' => $r['pf'], 'r' => $range])) ?>" dir="auto"><?= e($r['name']) ?></a><small><?= e(ads_platform_label($r['pf'])) ?></small></th>
           <td dir="ltr"><?= e(ads_money($r['sp'], $r['cur'] ?: null)) ?></td><td><?= (int)$r['n'] ?></td><td><?= (int)$r['q'] ?> <small><?= round($r['q'] / $r['n'] * 100) ?>%</small></td><td><?= (int)$r['wrong'] ?> <small><?= round($r['wrong'] / $r['n'] * 100) ?>%</small></td><td><?= e(adg_span($r['f'])) ?></td><td><?= (int)$r['w'] ?></td><td><?= e($r['h'] === null ? '-' : adg_span($r['h'] * 60)) ?></td><td><?= $r['roas'] !== null ? '<bdi dir="ltr">' . e(number_format($r['roas'], 2)) . 'x</bdi>' : '-' ?></td></tr><?php endforeach; ?></tbody></table></div></section>
       <p class="text-xs text-ink-600"><?= e(t('العائد = قيمة الصفقات ÷ الإنفاق، ويظهر عندما تكون عملة الصفقات عندك هي عملة الحساب الإعلاني نفسها. الصفقات بلا قيمة لا تدخل فيه.')) ?><?php if ($dc === ''): ?> <?= e(t('حدد عملة الصفقات من إعدادات العملاء ليظهر العائد.')) ?><?php endif; ?></p><?php endif; ?>
+      <?= adst_html($z, !empty($_GET['stages'])) ?>
     </div><?php });
 }
