@@ -26,7 +26,7 @@ function ada_request(int $wid, array $b): void
 {
     $fp = ada_fp($b['data']); $r = ada_last($wid, (int)$b['id']); $me = mcp_actor_id();
     if ($r && $r['state'] === 'pending') { if ($r['fp'] !== $fp) db()->prepare('UPDATE ad_approvals SET fp = ? WHERE id = ?')->execute([$fp, (int)$r['id']]); return; }
-    db()->prepare("INSERT INTO ad_approvals (workspace_id, build_id, fp, state, asked_by) VALUES (?, ?, ?, 'pending', ?)")->execute([$wid, (int)$b['id'], $fp, $me]);
+    db()->prepare("INSERT INTO ad_approvals (workspace_id, build_id, fp, state, asked_by, created_at) VALUES (?, ?, ?, 'pending', ?, UTC_TIMESTAMP())")->execute([$wid, (int)$b['id'], $fp, $me]);
     log_activity('ads.approval_ask', $b['name'] . ' (#' . (int)$b['id'] . ')');
     $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([$wid]);
     $who = trim((string)(current_user()['name'] ?? '')) ?: t('المساعد الذكي');

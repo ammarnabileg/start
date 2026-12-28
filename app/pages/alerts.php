@@ -18,7 +18,7 @@ if (isset($_GET['feed'])) {
             'href' => $n['lead_id'] ? url('prospects', ['lead' => (int)$n['lead_id']]) : ($n['kind'] === 'ads' ? $adU : ($n['kind'] === 'approval' ? $apU : ($n['kind'] === 'handoff' && can('inbox.reply') ? url('inbox') : ($n['kind'] === 'settings' && can('settings.manage') ? url('settings') : ($n['kind'] === 'team' && can('team.manage') ? url('team') : url('alerts'))))))]; }
     if ($canAn) {
         foreach (rp_alerts_list($wid, 15) as $a) { $ts = strtotime($a['created_at'] . ' UTC'); $d = $a['d'];
-            $out[] = ['t' => $ts, 'k' => 'an', 'kind' => (string)$a['rule'], 'title' => rp_alert_label((string)$a['rule']), 'body' => rp_alert_text((string)$a['rule'], $d), 'new' => !(int)$a['seen'], 'href' => url('alerts')]; } }
+            $out[] = ['t' => $ts, 'k' => 'an', 'kind' => (string)$a['rule'], 'title' => rp_alert_label((string)$a['rule']), 'body' => rp_alert_text((string)$a['rule'], $d), 'new' => !(int)$a['seen'], 'href' => !empty($d['cid']) ? url('ad_campaign', array_filter(['id' => (string)$d['cid'], 'pf' => (string)($d['platform'] ?? '')])) : url('alerts')]; } }
     if (can('posts.manage')) { try { $st = db()->prepare("SELECT id, created_at FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql($wid, 'id', true) . " ORDER BY id DESC LIMIT 5"); $st->execute([$wid]);
         foreach ($st->fetchAll() as $a) $out[] = ['t' => strtotime((string)$a['created_at']), 'k' => 'ap', 'kind' => 'approval', 'title' => t('منشور ينتظر موافقتك'), 'body' => t('راجعه ووافق عليه أو ارفضه.'), 'new' => true, 'href' => url('approvals')]; } catch (Throwable $e) {} }
     usort($out, function ($a, $b) { return $b['t'] <=> $a['t']; });
@@ -138,7 +138,8 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
     if (!$canAn) return;
     $look = ['ai_anomaly' => ['spark', 'bg-brand-50 text-brand-700', url('analytics')], 'post_above' => ['trend_up', 'bg-lime-100 text-lime-700', url('analytics', ['tab' => 'posts'])], 'post_below' => ['trend_down', 'bg-amber-100 text-amber-700', url('analytics', ['tab' => 'posts'])],
         'post_failed' => ['alert', 'bg-red-100 text-red-700', url('posts', ['status' => 'failed'])], 'impressions_drop' => ['trend_down', 'bg-red-100 text-red-700', url('analytics')], 'follower_drop' => ['users', 'bg-amber-100 text-amber-700', url('analytics', ['tab' => 'audience'])],
-        'reconnect' => ['plug', 'bg-amber-100 text-amber-700', url('accounts')], 'unread_old' => ['chat', 'bg-cyan-100 text-cyan-700', url('inbox')]];
+        'reconnect' => ['plug', 'bg-amber-100 text-amber-700', url('accounts')], 'unread_old' => ['chat', 'bg-cyan-100 text-cyan-700', url('inbox')],
+        'ad_cost_up' => ['money', 'bg-amber-100 text-amber-700', ''], 'ad_ctr_drop' => ['trend_down', 'bg-amber-100 text-amber-700', ''], 'ad_no_result' => ['alert', 'bg-red-100 text-red-700', ''], 'ad_rejected' => ['ban', 'bg-red-100 text-red-700', '']];
     $need = ['post_failed' => 'posts', 'reconnect' => 'accounts', 'unread_old' => 'inbox']; // لا رابط لصفحة لا يستطيع فتحها
     foreach ($need as $rk => $pgk) { $pp = page_permission($pgk); if ($pp && !can((string)$pp)) $look[$rk][2] = ''; }
     ?>
@@ -179,7 +180,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
             <?php foreach ($cnt as $rk => $n): ?><button type="button" data-r="<?= e($rk) ?>" aria-pressed="false" class="rounded-full px-3 py-1.5 bg-ink-50 text-ink-700 hover:bg-ink-100"><?= e(rp_alert_label($rk)) ?> <span><?= $n ?></span></button><?php endforeach; ?>
           </div>
           <ul class="divide-y divide-ink-100<?= count($alerts) > 14 ? ' adx-cap' : '' ?>" id="al-list">
-            <?php $lastDay = ''; foreach ($alerts as $a): $d = $a['d']; $lk = $look[$a['rule']] ?? ['bell', 'bg-ink-100 text-ink-600', url('dashboard')]; $day = fmt_date($a['created_at'] . 'Z', 'Y-m-d'); ?>
+            <?php $lastDay = ''; foreach ($alerts as $a): $d = $a['d']; $lk = $look[$a['rule']] ?? ['bell', 'bg-ink-100 text-ink-600', url('dashboard')]; if (!empty($d['cid'])) $lk[2] = url('ad_campaign', array_filter(['id' => (string)$d['cid'], 'pf' => (string)($d['platform'] ?? '')])); $day = fmt_date($a['created_at'] . 'Z', 'Y-m-d'); ?>
               <?php if ($day !== $lastDay): $lastDay = $day; ?><li class="al-day pt-3 pb-1 text-xs font-semibold text-ink-600" data-day="<?= e($day) ?>"><?= e($day === fmt_date(gmdate('c'), 'Y-m-d') ? t('النهارده') : ($day === fmt_date(gmdate('c', time() - 86400), 'Y-m-d') ? t('امبارح') : fmt_date($a['created_at'] . 'Z', 'd/m/Y'))) ?></li><?php endif; ?>
               <li class="al py-3 flex gap-3 <?= $a['seen'] ? 'adx-read' : '' ?>" data-r="<?= e($a['rule']) ?>" data-seen="<?= $a['seen'] ? 1 : 0 ?>" data-day="<?= e($day) ?>">
                 <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center <?= $lk[1] ?>"><?= ui_icon($lk[0], 'w-[18px] h-[18px]') ?></span>
