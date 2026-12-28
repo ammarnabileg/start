@@ -199,7 +199,7 @@ function cg_report(array $c): array
     elseif ($negShare >= 25 && count($rev) >= 8) $insight = t('%s%% من مراجعاته سلبية. نقاط ضعفه واضحة في الشكاوى بالأسفل — اجعلها نقاط تميّزك.', $negShare);
     elseif ($mom !== null && $mom >= 0.2) $insight = t('تقييمه يتحسّن (+%s خلال 90 يومًا). راقب ما الذي يفعله بشكل صحيح.', $mom);
 
-    return ['on' => cg_on(), 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => (string)setting('cg_err_' . $cid, ''), 'found' => setting('cg_found_' . $cid, null),
+    return ['on' => true, 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => (string)setting('cg_err_' . $cid, ''), 'found' => setting('cg_found_' . $cid, null),
         'branches' => $P, 'avg' => $sumN ? round($sumW / $sumN, 2) : null, 'total' => array_sum(array_column($P, 'count')),
         'insight' => $insight, 'mom' => $mom, 'v30' => $v30, 'negShare' => $negShare,
         'rev' => ['n' => count($rev), 'dist' => $dist, 'replied' => $rep, 'rate' => $rate, 'median' => $mins ? (int)round($mins[(int)floor((count($mins) - 1) / 2)]) : null, 'words' => array_slice($words, 0, 12, true), 'bad' => $bad]];
