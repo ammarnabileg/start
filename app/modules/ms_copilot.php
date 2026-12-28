@@ -37,12 +37,13 @@ function mc_access(int $uid): string
     unset($GLOBALS['__settings']); if (!mc_get($uid)) throw new RuntimeException(t('فعّل Copilot أولًا.')); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; mc_put($uid, $m); return $m['access'];
 }
-/** هل رخصة Copilot المدفوعة مخصصة لصاحب الرمز؟ null إن تعذّر السؤال */
-function mc_licensed(string $tok): ?bool
+/** رخص صاحب الرمز: [هل بينها Copilot المدفوعة، أسماؤها كما يعرفها الناس]. null إن تعذّر السؤال */
+function mc_licenses(string $tok): ?array
 {
-    try { $l = (array)(uc_ms_graph('GET', '/me/licenseDetails', $tok)['value'] ?? []); } catch (Throwable $e) { return null; }
-    foreach ($l as $x) { if (preg_match('/copilot/i', (string)($x['skuPartNumber'] ?? ''))) return true; foreach ((array)($x['servicePlans'] ?? []) as $p) if (preg_match('/^M365_COPILOT/i', (string)($p['servicePlanName'] ?? ''))) return true; }
-    return false;
+    static $nm = ['SPE_E3' => 'Microsoft 365 E3', 'SPE_E5' => 'Microsoft 365 E5', 'SPE_F1' => 'Microsoft 365 F3', 'SPB' => 'Microsoft 365 Business Premium', 'O365_BUSINESS_PREMIUM' => 'Microsoft 365 Business Standard', 'O365_BUSINESS_ESSENTIALS' => 'Microsoft 365 Business Basic', 'ENTERPRISEPACK' => 'Office 365 E3', 'ENTERPRISEPREMIUM' => 'Office 365 E5', 'STANDARDPACK' => 'Office 365 E1', 'FLOW_FREE' => 'Power Automate Free', 'POWER_BI_STANDARD' => 'Power BI Free'];
+    try { $l = (array)(uc_ms_graph('GET', '/me/licenseDetails', $tok)['value'] ?? []); } catch (Throwable $e) { return null; } $has = false; $o = [];
+    foreach ($l as $x) { $k = strtoupper((string)($x['skuPartNumber'] ?? '')); if ($k === '') continue; if (strpos($k, 'COPILOT') !== false) $has = true; foreach ((array)($x['servicePlans'] ?? []) as $p) if (preg_match('/^M365_COPILOT/i', (string)($p['servicePlanName'] ?? ''))) $has = true; $b = $nm[$k] ?? $nm[(string)preg_replace('/_NOPSTNCONF$/', '', $k)] ?? str_replace('_', ' ', $k); $o[$b] = $b; }
+    return [$has, array_slice(array_values($o), 0, 8)];
 }
 function mc_api(string $path, string $tok, array $body, int $wait = 100): array
 {
@@ -52,7 +53,7 @@ function mc_api(string $path, string $tok, array $body, int $wait = 100): array
     if ($st >= 200 && $st < 300) return $j;
     $code = (string)($j['error']['code'] ?? ''); error_log('ms_copilot ' . $st . ' ' . mb_substr($code, 0, 60) . ' curl ' . $eno); // الرمز فقط، بلا نص السؤال أو الرد
     if ($st === 401) throw new RuntimeException(t('انتهى ربط Copilot. أوقفه من أعلى نافذته ثم فعّله من جديد.'));
-    if (in_array($st, [402, 403], true) && mc_licensed($tok) === false) throw new RuntimeException(t('لا توجد رخصة Microsoft 365 Copilot على حسابك. اطلب من مسؤول Microsoft 365 تخصيصها لك، ثم أعد المحاولة.'));
+    if (in_array($st, [402, 403], true) && ($lc = mc_licenses($tok)) && !$lc[0]) { $GLOBALS['mc_lic'] = $lc[1]; throw new RuntimeException(t('رفضت Microsoft السؤال لأن رخصة Microsoft 365 Copilot غير مخصصة لحسابك.'), 3); }
     if (in_array($st, [402, 403], true)) throw new RuntimeException(t('رفضت Microsoft السؤال. تأكد أن رخصة Microsoft 365 Copilot مخصصة لحسابك أنت، وأن المسؤول وافق على الصلاحيات.'));
     if ($st === 404 && $path !== '') throw new RuntimeException(t('انتهت هذه المحادثة لدى Microsoft. ابدأ محادثة جديدة.'));
     if ($st === 429) throw new RuntimeException(t('وصلت إلى حد الأسئلة لدى Microsoft. انتظر قليلًا ثم حاول مرة أخرى.'));

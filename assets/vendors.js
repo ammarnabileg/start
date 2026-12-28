@@ -260,6 +260,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
 
 /* تسعير RFQ: رفع الملف ← تحليله وترشيح الشركات لكل بند ← معاينة رسالة مستقلة لكل شركة ← الإرسال */
 (function () {
+  function ic(n, c) { return window.uic ? uic(n, c || 'w-4 h-4') : ''; }
   var d = document.getElementById('vd-rfq'), b = document.getElementById('vd-rfq-btn'); if (!d || !b) return;
   var V = window.VD || {}, R = V.R || {}, T = function (k) { return R[k] || k; };
   var $ = function (id) { return document.getElementById(id); };
