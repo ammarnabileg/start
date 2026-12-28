@@ -337,7 +337,7 @@ function cw_page_audit(string $html, string $text, string $url, int $http = 200)
     if (!$isHttps) $add('bad', t('الصفحة مش HTTPS'), 15);
     if ($mixed) $add('warn', t('محتوى مختلط: %s مورد http على صفحة HTTPS', $mixed), 6);
     if (!$charset) $add('warn', t('مفيش ترميز (charset) محدد'), 3);
-    if ($canon !== '' && $canonSelf === false) $add('warn', t('الـ canonical بيشاور على صفحة تانية'), 4);
+    if ($canon !== '' && $canonSelf === false) $add('warn', t('رابط canonical يشير إلى صفحة أخرى'), 4);
     if ($bytes > 2000000) $add('warn', t('حجم الصفحة كبير (%s ك.ب)', (int)round($bytes / 1024)), 3);
     $score = max(0, min(100, $score));
     return array_merge($seo, ['http' => $http, 'https' => $isHttps, 'bytes' => $bytes, 'mixed' => $mixed, 'charset' => $charset,
