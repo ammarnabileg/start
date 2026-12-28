@@ -23,10 +23,10 @@ function tm_auth_url(int $uid, string $hint = '', int $lvl = 1): string
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => tm_scope($lvl), 'state' => $_SESSION['ms_oauth_state']] + ($hint !== '' ? ['login_hint' => $hint] : ['prompt' => 'select_account']));
 }
 /** رابط موافقة المسؤول مرة واحدة للشركة كلها. لا يحمل أي سر */
-function tm_admin_url(): string
+function tm_admin_url(int $lvl = 1): string
 {
     $c = uc_ms_cfg();
-    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, tm_perms(3))), 'redirect_uri' => uc_ms_redirect(), 'state' => 'teams']);
+    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, tm_perms($lvl))), 'redirect_uri' => uc_ms_redirect(), 'state' => 'teams']);
 }
 function tm_save(int $uid, array $tok, int $wid, string $refresh = '', int $lvl = 1): void
 {
