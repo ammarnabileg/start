@@ -747,7 +747,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <select name="max" class="input" aria-label="<?= e(t('أقصى عدد للمنضمين')) ?>">
             <?php foreach ([1, 5, 10, 25, 100] as $mx): ?><option value="<?= $mx ?>" <?= $mx === 10 ? 'selected' : '' ?>><?= e(t('أقصى عدد: %s', $plu($mx, ['منضم واحد', 'منضمان', 'منضمين', 'منضمًّا', 'person', 'people']))) ?></option><?php endforeach; ?>
           </select>
-          <button class="btn-ghost w-full"><?= e(t('إنشاء الرابط')) ?></button>
+          <button class="btn-primary w-full"><?= e(t('إنشاء الرابط')) ?></button>
           <p class="text-xs text-ink-500"><?= e(t('يستطيع أي شخص لديه الرابط الانضمام إلى الشركة، فأرسله لمن تثق بهم فقط وألغِه عند الانتهاء.')) ?></p><?php endif; ?>
         </form>
       </div></dialog>
