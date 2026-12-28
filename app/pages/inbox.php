@@ -565,7 +565,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
     <?php
       $aiOn = ai_connection() && can('ai.use');
       $aiLab = ($aiOn && ai_feature_on('classify_btn')) ? ai_labels((int)ws('id')) : [];
-      $catL = ['inquiry' => t('استفسار'), 'complaint' => t('شكوى'), 'purchase' => t('طلب شراء'), 'support' => t('دعم'), 'spam' => t('سبام'), 'other' => t('أخرى')];
+      $catL = ['inquiry' => t('استفسار'), 'complaint' => t('شكوى'), 'purchase' => t('طلب شراء'), 'support' => t('دعم'), 'praise' => t('إطراء'), 'spam' => t('سبام'), 'other' => t('أخرى')];
       $ago = function ($iso) {
           $ts = strtotime((string)$iso); if (!$ts) return '';
           $d = max(0, time() - $ts);

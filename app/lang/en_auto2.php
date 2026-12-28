@@ -8432,4 +8432,7 @@ return [
     "ضُبط نص %s حساب. راجعه في «النصوص جنبًا إلى جنب»." => "Text adjusted for %s account(s). Review it in “Texts side by side”.",
     "الفرق عن النص الأساسي" => "Difference from the main text",
     "اكتب هدف المحتوى." => "Enter the content goal.",
+    "إطراء" => "Praise",
+    "منشن فقط" => "Mention only",
+    "نوع التعليق" => "Comment type",
 ];

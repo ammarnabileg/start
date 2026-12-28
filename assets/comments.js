@@ -12,11 +12,12 @@
   function f2(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.length ? a.shift() : ''; }); }
   function apply() {
     var postKey = new URL(location.href).searchParams.get('post') || '';
-    if (apply.post !== postKey) { sel.clear(); if (apply.post != null) filt = { intent: false, bad: false, unanswered: false }; apply.post = postKey; }
+    if (apply.post !== postKey) { sel.clear(); if (apply.post != null) filt = { intent: false, bad: false, unanswered: false, cat: '' }; apply.post = postKey; }
     items().forEach(function (el) {
       var cb = el.querySelector('.cm-sel'), on = sel.has(el.dataset.id); if (cb) cb.checked = on;
     });
-    var any = filt.intent || filt.bad || filt.unanswered, hit = function (el) { return el.dataset.mine !== '1' && (!filt.intent || el.dataset.intent === '1') && (!filt.bad || el.dataset.bad === '1') && (!filt.unanswered || el.dataset.answered !== '1'); }, seen = 0;
+    var cs = document.getElementById('cm-cat'); if (cs) { var have = {}; items().forEach(function (el) { if (el.dataset.cat) have[el.dataset.cat] = 1; }); if (filt.cat && !have[filt.cat]) filt.cat = ''; cs.hidden = !Object.keys(have).length; [].forEach.call(cs.options, function (o) { var h = !!o.value && !have[o.value]; if (o.hidden !== h) o.hidden = o.disabled = h; }); if (cs.value !== (filt.cat || '')) cs.value = filt.cat || ''; }
+    var any = filt.cat || filt.intent || filt.bad || filt.unanswered, hit = function (el) { return el.dataset.mine !== '1' && (!filt.cat || el.dataset.cat === filt.cat) && (!filt.intent || el.dataset.intent === '1') && (!filt.bad || el.dataset.bad === '1') && (!filt.unanswered || el.dataset.answered !== '1'); }, seen = 0;
     // الأصل يبقى ظاهرًا إذا كان أحد ردوده مطابقًا، وإلا اختفى الرد معه
     [].forEach.call(document.querySelectorAll('.cm-item'), function (el) { var show = !any || hit(el) || !!el.parentNode.closest('.cm-item') && el.dataset.mine === '1' || [].some.call(el.querySelectorAll('.cm-item'), hit); if (show && el.dataset.mine !== '1') seen++; if (el.classList.contains('hidden') === show) el.classList.toggle('hidden', !show); });
     var none = document.getElementById('cm-none'); if (none) none.classList.toggle('hidden', !any || seen > 0);
@@ -31,11 +32,12 @@
   new MutationObserver(function () { clearTimeout(apply.t); apply.t = setTimeout(apply, 30); }).observe(document.querySelector('[data-live-root]') || document.body, { childList: true, subtree: true });
   document.addEventListener('change', function (e) {
     var c = e.target.closest('.cm-sel'); if (c) { var id = c.closest('.cm-item').dataset.id; c.checked ? sel.add(id) : sel.delete(id); apply(); return; }
+    if (e.target.id === 'cm-cat') { filt.cat = e.target.value; apply(); return; }
     if (e.target.id === 'cm-all') { items().forEach(function (el) { if (visible(el)) e.target.checked ? sel.add(el.dataset.id) : sel.delete(el.dataset.id); }); apply(); }
   });
   document.addEventListener('click', function (e) {
     var f = e.target.closest('[data-cm-filter]'); if (f) { filt[f.dataset.cmFilter] = !filt[f.dataset.cmFilter]; apply(); return; }
-    if (e.target.closest('#cm-freset')) { filt = { intent: false, bad: false, unanswered: false }; apply(); return; }
+    if (e.target.closest('#cm-freset')) { filt = { intent: false, bad: false, unanswered: false, cat: '' }; apply(); return; }
     if (e.target.closest('#cm-clear')) { sel.clear(); apply(); return; }
     var op = e.target.closest('.cm-op'); if (op) { run(op.dataset.cmOp, op); return; }
     var ch = e.target.closest('[data-cp-insight-chat]');

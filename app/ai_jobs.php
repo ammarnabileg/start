@@ -60,14 +60,14 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     $lines = [];
     foreach ($todo as $i => $t) $lines[] = ($i + 1) . '. [' . $t['platform'] . '] ' . str_replace("\n", ' ', $t['text']);
     $sys = 'Classify each customer message. Return ONLY a JSON array, one object per message in the same order: '
-        . '{"n":number,"category":"inquiry|complaint|purchase|support|spam|other","sentiment":"positive|neutral|upset|angry","urgency":1-3,"intent":true|false,"summary":"max 8 words in the message language"}. '
+        . '{"n":number,"category":"inquiry|complaint|purchase|support|praise|spam|other","sentiment":"positive|neutral|upset|angry","urgency":1-3,"intent":true|false,"summary":"max 8 words in the message language"}. '
         . 'urgency 3 = angry, complaint about an order, or time-sensitive. intent = wants to buy or asks price/availability.';
     $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => implode("\n", $lines)]], 1200, 'classify');
     $json = $r['text'];
     if (preg_match('/\[.*\]/s', $json, $m)) $json = $m[0];
     $arr = json_decode($json, true);
     if (!is_array($arr)) return 0;
-    $cats = ['inquiry', 'complaint', 'purchase', 'support', 'spam', 'other'];
+    $cats = ['inquiry', 'complaint', 'purchase', 'support', 'praise', 'spam', 'other'];
     $sents = ['positive', 'neutral', 'upset', 'angry'];
     $st = db()->prepare("INSERT INTO ai_labels (workspace_id, item_key, category, sentiment, urgency, intent, summary, src_hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE category = VALUES(category), sentiment = VALUES(sentiment), urgency = VALUES(urgency), intent = VALUES(intent), summary = VALUES(summary), src_hash = VALUES(src_hash), updated_at = NOW()");
@@ -82,6 +82,9 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     }
     return $n;
 }
+
+/** تعليق كله منشن لأشخاص بلا أي كلام: لا يُصنَّف ولا يُرد عليه */
+function ai_tag_only(string $msg): bool { return (bool)preg_match('/^([\s,،&]*(@\[[^\]]+\]\([^)]*\)|@[\p{L}\p{N}._-]+))+[\s,،.!]*$/u', trim($msg)); }
 
 /** تنبيهات ذكية: مرة في اليوم، بيدور على أي حاجة غير طبيعية في الأرقام ويحطها في التنبيهات */
 function ai_smart_alerts(int $wid): int
@@ -225,7 +228,7 @@ function ai_cheap_answer(int $wid, array $cfg, string $msg, string $channel): ?a
     if ($n === '') return ['action' => 'reply', 'reply' => '', 'reason' => t('رسالة بلا نص'), 'src' => 'skip'];
     if ($channel === 'comment') {
         // منشن لصاحب بس (@sara @ali، أو صيغة لينكدإن @[الاسم](urn:li:…)): الكلام مش لينا
-        if (preg_match('/^([\s,،&]*(@\[[^\]]+\]\([^)]*\)|@[\p{L}\p{N}._-]+))+[\s,،.!]*$/u', trim($msg))) return ['action' => 'reply', 'reply' => '', 'reason' => t('منشن لأشخاص فقط'), 'src' => 'skip'];
+        if (ai_tag_only($msg)) return ['action' => 'reply', 'reply' => '', 'reason' => t('منشن لأشخاص فقط'), 'src' => 'skip'];
         // مدح قصير من غير سؤال: شكر جاهز
         if ($sv['greet'] && !preg_match('/[?؟]/u', $msg) && preg_match('/^((ما ?شاء ?الله|تبارك الله|جميل|جميله|روعه|رائع|تحفه|حلو|حلوه|احسنتم|ابداع|مبدعين|عظيم|فخم|wow|nice|amazing|beautiful|great|love it|perfect|awesome)\s*){1,3}$/u', $n))
             return ['action' => 'reply', 'reply' => $ar ? 'شكرًا لك، كلامك يسعدنا 🤍' : 'Thank you so much! 🤍', 'reason' => t('مدح'), 'src' => 'greet'];
