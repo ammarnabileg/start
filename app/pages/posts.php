@@ -797,17 +797,14 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         <?php endforeach; ?>
       </div>
       <div id="ps-empty" class="hidden card p-8 text-center text-sm text-ink-500"><?= e(t('لا توجد نتائج.')) ?></div>
-      <div id="ps-rep" class="fixed inset-0 z-[60] hidden grid place-items-center p-4" aria-hidden="true">
-        <div class="absolute inset-0 bg-ink-900/40" data-close></div>
-        <div class="relative card p-5 w-full max-w-md space-y-3" role="dialog" aria-modal="true" aria-labelledby="ps-rep-h">
-          <h3 id="ps-rep-h" class="font-bold text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 00-14.9-4M4 4v4h4M4 13a8 8 0 0014.9 4M20 20v-4h-4"/></svg> <?= e(t('ابحث واستبدل في المنشورات المحددة')) ?></h3>
-          <label class="block"><span class="label"><?= e(t('دوّر على')) ?></span><input id="ps-rep-f" class="input" dir="auto" placeholder="01001234567"></label>
-          <label class="block"><span class="label"><?= e(t('استبدلها بـ')) ?></span><input id="ps-rep-r" class="input" dir="auto" placeholder="01009876543"></label>
-          <div id="ps-rep-info" class="text-xs rounded-lg bg-ink-50 border border-ink-200 p-2 text-ink-600"></div>
-          <p class="text-[11px] text-ink-500"><?= e(t('يشمل المجدول والمسودات والفاشل، والنصوص الخاصة بكل منصة. يجب أن يطابق النص تمامًا.')) ?></p>
-          <div class="flex gap-2"><button type="button" id="ps-rep-go" class="btn-primary flex-1"><?= e(t('استبدل')) ?></button><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button></div>
-        </div>
-      </div>
+      <dialog id="ps-rep" class="wsx-dlg" data-own-guard aria-labelledby="ps-rep-h"><form class="p-6 space-y-4" method="dialog" data-no-ajax novalidate>
+        <h2 id="ps-rep-h" class="font-bold text-lg text-ink-900"><?= e(t('ابحث واستبدل في المنشورات المحددة')) ?></h2>
+        <p class="text-sm text-ink-600"><?= e(t('يشمل المجدول والمسودات والفاشل، والنصوص الخاصة بكل منصة. يجب أن يطابق النص تمامًا.')) ?></p>
+        <label class="block"><span class="label"><?= e(t('النص الحالي')) ?></span><input id="ps-rep-f" class="input" dir="auto" autocomplete="off"></label>
+        <label class="block"><span class="label"><?= e(t('النص البديل')) ?></span><input id="ps-rep-r" class="input" dir="auto" autocomplete="off"></label>
+        <p id="ps-rep-info" class="text-sm text-ink-600" role="status"></p>
+        <div class="flex gap-2 justify-end pt-1"><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button><button type="submit" id="ps-rep-go" class="btn-primary"><?= e(t('استبدال')) ?></button></div>
+      </form></dialog>
       <div id="ps-dr" class="fixed inset-0 z-[60] hidden" aria-hidden="true">
         <div class="absolute inset-0 bg-ink-900/40" data-close></div>
         <div class="absolute top-0 bottom-0 end-0 w-full sm:w-[480px] bg-white shadow-2xl flex flex-col" role="dialog" aria-modal="true" aria-labelledby="ps-dr-h">
@@ -907,7 +904,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         'repost' => t('انشره مرة أخرى'), 'egT' => t('إعادة نشر تلقائية بصياغة جديدة (7 أيام على الأقل)'), 'rpGo' => t('جدولة نسخة'), 'egEvery' => t('كل كام يوم'), 'egOn2' => t('شغّل'), 'egOff' => t('وقّف'), 'egSaved' => t('اتحفظ ✓'), 'repostAt' => t('في ميعاد'), 'reposted' => t('النسخ التي جُدولت: %s'), 'rpQ' => t('عدد النسخ التي ستُجدول من المنشورات المحددة: %s. الأولى في %s، والفاصل بين النسخ بالأيام: %s. هل تريد المتابعة؟'), 'pickT' => t('اختار ميعاد'),
         'tagsL' => t('التاجات'), 'tagsPh' => t('مثلاً: رمضان، عروض، فرع الرياض'), 'tagged' => t('اتحط التاج على %s منشور'), 'tagSaved' => t('اتحفظت التاجات'), 'canTag' => function_exists('an_tags_available') && an_tags_available() && can('posts.create'),
         'loading' => t('بنحمّل…'), 'pageOf' => t('(صفحة %s من %s)'), 'keysExtra' => [['j / k', t('المنشور التالي / السابق')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')]],
-        'repInfo' => t('المنشورات التي فيها النص: %s من %s محددة. ما نُشر لن يتغير.'), 'repNone' => t('ولا منشور من المحددين فيه الكلمة دي.'), 'repQ' => t('استبدال في %s منشور؟'), 'replaced' => t('اتعدّل %s منشور'),
+        'repInfo' => t('المنشورات التي فيها النص: %s من %s محددة. ما نُشر لن يتغير.'), 'repNone' => t('لا يوجد هذا النص في المنشورات المحددة.'), 'repQ' => t('استبدال في %s منشور؟'), 'replaced' => t('عُدّلت منشورات: %s'),
         'weekOf' => t('أسبوع %s'), 'calV' => ['month' => t('شهر'), 'week' => t('أسبوع')],
         'calLoading' => t('جارٍ جلب منشورات هذه الفترة…'),
         'bzT' => t('حد الازدحام اليومي'), 'bzHint' => t('يُعدّ اليوم مزدحمًا إذا زادت منشورات حساب واحد فيه على هذا العدد.'), 'bzSave' => t('حفظ'), 'failT' => t('منشورات لم تُنفَّذ عليها العملية'), 'close' => t('إغلاق'),
