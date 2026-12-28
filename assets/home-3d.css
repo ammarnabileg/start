@@ -1,0 +1,10 @@
+/* خريطة المنافسات ثلاثية الأبعاد: الصفحة الرئيسية ومركز المؤشرات */
+.amap-box.is3d canvas{touch-action:pan-y;cursor:grab;outline-offset:-4px;border-radius:24px;opacity:1;animation:m3in .6s both}.amap-box.is3d canvas.hot{cursor:pointer}.amap-box.is3d canvas.drag{cursor:grabbing}@keyframes m3in{from{opacity:0}}
+.m3-tip,.m3-tag{position:absolute;top:0;left:0;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap}.m3-tip.on,.m3-tag.on{opacity:1}
+.m3-tip{z-index:3;max-width:250px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.6rem;padding:.55rem .75rem;border-radius:12px;background:rgba(255,255,255,.97);color:#081510;border:1px solid #BFE58A;box-shadow:0 12px 30px -10px rgba(8,21,16,.35);font-size:.78rem}.m3-tip b{overflow:hidden;text-overflow:ellipsis}.m3-tip span{color:#424E48;grid-row:2}.m3-tip em{font-style:normal;font-size:.68rem;font-weight:700;background:#8DC63F;color:#06210A;border-radius:99px;padding:.05rem .5rem;align-self:start}.m3-tip em:empty{display:none}
+.m3-tag{z-index:2;display:flex;gap:.35rem;font-size:.72rem;padding:.12rem .5rem;border-radius:99px;background:rgba(255,255,255,.88);color:#1B2A23;box-shadow:0 2px 8px -2px rgba(8,21,16,.25)}.m3-tag span{color:#076B3C;font-weight:800}
+.dark .m3-tip{background:rgba(6,40,23,.96);color:#ECFDF4;border-color:#4d7c2a}.dark .m3-tip span{color:#CDEBDB}.dark .m3-tag{background:rgba(6,34,20,.88);color:#E3F6EC}.dark .m3-tag span{color:#6ee7b7}
+.m3-hint{position:absolute;inset-inline:0;bottom:-.4rem;text-align:center;font-size:.75rem;color:#4A6B5B;pointer-events:none}.dark .m3-hint{color:#A9CDBB}
+.mx .amap-box{position:relative;height:clamp(290px,30vw,430px);margin-bottom:.6rem}.mx .amap-box canvas{position:absolute;inset:0;width:100%;height:100%}
+.mx .amap-box[hidden]{display:none}
+.mx-map[hidden]{display:none}
