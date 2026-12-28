@@ -78,11 +78,14 @@ function admin_password_error(): ?string
     $st = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $st->execute([$id]); $h = (string)$st->fetchColumn();
     if ($h !== '' && password_verify(in_pass('admin_password'), $h)) return null;
     throttle_hit('adm', (string)$id);
-    return t('كلمة مرورك غير صحيحة، ولم يُنفَّذ الإجراء.');
+    return t('كلمة مرور حسابك أنت (%s) غير صحيحة، ولم يُنفَّذ الإجراء.', (string)(current_user()['email'] ?? ''));
 }
 function admin_password_field(string $id): string
 {
-    return '<label class="block" for="' . e($id) . '"><span class="label">' . e(t('كلمة مرورك للتأكيد')) . '</span><input id="' . e($id) . '" name="admin_password" type="password" required autocomplete="current-password" class="input" dir="ltr"></label>';
+    // البريد المخفي يجعل المتصفح يقترح كلمة مرور المدير نفسه، لا كلمة مرور الحساب الذي يعدّله
+    $m = (string)(current_user()['email'] ?? '');
+    return '<div class="adm-pw"><input type="email" value="' . e($m) . '" autocomplete="username" readonly hidden><label class="block" for="' . e($id) . '"><span class="label">' . e(t('كلمة مرور حسابك أنت')) . '</span><input id="' . e($id) . '" name="admin_password" type="password" required autocomplete="current-password" class="input" dir="ltr" aria-describedby="' . e($id) . '-h"></label>'
+        . '<p id="' . e($id) . '-h" class="text-xs text-ink-500 mt-1">' . e(t('كلمة المرور التي تدخل بها إلى المنصة، لنتأكد أنك صاحب الطلب. حسابك:')) . ' <bdi dir="ltr">' . e($m) . '</bdi></p></div>';
 }
 
 /** عدد مديري المنصة النشطين مع حجز صفوفهم داخل المعاملة: يمنع مديرَين من إلغاء أحدهما الآخر في اللحظة نفسها */
