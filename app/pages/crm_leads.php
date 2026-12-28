@@ -469,11 +469,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare('DELETE FROM crm_leads WHERE id = ? AND workspace_id = ?')->execute([$lid, $wid]);
             db()->commit();
         } catch (Throwable $ex) { if (db()->inTransaction()) db()->rollBack(); $fail($ex, t('تعذّر حذف العميل. لم يتغيّر شيء.')); }
-        /* سلة المحذوفات 30 يومًا: بعدها تُمسح النسخة وتسجيلاتها الصوتية وبنود عروضها */
-        try { $q = db()->prepare('SELECT id, lead_id, data FROM crm_trash WHERE workspace_id = ? AND created_at < ? LIMIT 50'); $q->execute([$wid, date('Y-m-d H:i:s', time() - 30 * 86400)]);
-            foreach ($q->fetchAll() as $o) { if (strpos((string)$o['data'], '"merge":{') === false && !crm_lead((int)$o['lead_id'])) { /* تسجيلات المدموج وصفقاته انتقلت إلى البطاقة الباقية */ foreach (glob(media_dir($wid) . '/voice/' . (int)$o['lead_id'] . '_*') ?: [] as $vf) @unlink($vf);
-                    foreach ((array)(json_decode((string)$o['data'], true)['rel']['crm_deals'] ?? []) as $dl) db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['crm_deal_items_' . (int)($dl['id'] ?? 0)]) && db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['crm_doc_' . (int)($dl['id'] ?? 0)]); }
-                db()->prepare('DELETE FROM crm_trash WHERE id = ?')->execute([(int)$o['id']]); } } catch (Throwable $ex) { error_log('crm trash: ' . $ex->getMessage()); }
         log_activity('crm.delete', $l['id'] . ' ' . $l['name']);
         $json(['ok' => true, 'trash' => $trashId]);
     }
@@ -483,7 +478,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // تشغيل الملاحظة الصوتية (للي بيشوف العميل بس)
 if (preg_match('/^(\d+)_[0-9a-f]{16}\.(webm|ogg|m4a|mp3)$/', (string)($_GET['voice'] ?? ''), $vm)) {
     $vl = crm_lead((int)$vm[1]); $vf = media_dir($wid) . '/voice/' . $_GET['voice'];
-    if (!$vl || (!$canManage && (int)$vl['owner_id'] && (int)$vl['owner_id'] !== $uid) || !is_file($vf)) { http_response_code(404); exit; }
+    $vOk = function ($l) use ($canManage, $uid) { return $l && ($canManage || !(int)$l['owner_id'] || (int)$l['owner_id'] === $uid); }; $see = $vOk($vl);
+    if (!$see) foreach (crm_voice_leads($wid, (string)$_GET['voice']) as $x) if ($vOk(crm_lead($x))) { $see = true; break; } // تسجيل عميل دُمج في بطاقة أخرى
+    if (!$see || !is_file($vf)) { http_response_code(404); exit; }
     header('Content-Type: ' . ['webm' => 'audio/webm', 'ogg' => 'audio/ogg', 'm4a' => 'audio/mp4', 'mp3' => 'audio/mpeg'][$vm[2]]); header('Cache-Control: private, max-age=86400'); header('X-Content-Type-Options: nosniff'); header('Accept-Ranges: bytes');
     $sz = (int)filesize($vf); $f0 = 0; $f1 = $sz - 1; session_write_close(); /* Range: بدونه لا يعمل التسجيل على Safari ولا التقديم */
     if (preg_match('/^bytes=(\d*)-(\d*)$/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $rg) && $rg[1] . $rg[2] !== '') {

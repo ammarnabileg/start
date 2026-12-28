@@ -642,7 +642,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($wid, $asks
                     <?php if ($f[1] === 'media'): $lr = function_exists('kb_logo') && (int)($d[$fk] ?? 0) ? kb_logo((int)ws('id')) : null; $lr = $lr ? media_row($lr) : null; ?>
                       <span class="kb-media flex items-center gap-3 rounded-xl border border-dashed border-ink-300 p-2"><input type="hidden" name="d[<?= $fk ?>]" value="<?= $lr ? (int)$lr['id'] : '' ?>">
                         <img alt="" class="w-14 h-14 rounded-lg object-contain bg-ink-50 <?= $lr ? '' : 'hidden' ?>" src="<?= e($lr['thumb'] ?? $lr['url'] ?? '') ?>">
-                        <button type="button" class="btn-ghost !text-xs border border-ink-200" data-kb-media <?= $dis ?>>📁 <?= e(t('اختر من مكتبة الوسائط')) ?></button>
+                        <button type="button" class="btn-ghost !text-xs border border-ink-200" data-kb-media <?= $dis ?>><?= ui_icon('folder', 'w-4 h-4 inline-block align-[-3px]') ?> <?= e(t('اختر من مكتبة الوسائط')) ?></button>
                         <button type="button" class="text-xs text-red-600 <?= $lr ? '' : 'hidden' ?>" data-kb-media-x <?= $dis ?>><?= e(t('إزالة')) ?></button>
                         <span class="text-[11px] text-ink-500"><?= e($f[2]) ?></span></span>
                     <?php elseif ($f[1] === 'area'): ?><textarea name="d[<?= $fk ?>]" maxlength="4000" rows="<?= $span ? 3 : 2 ?>" class="input text-sm leading-relaxed" dir="auto" placeholder="<?= e($f[2]) ?>" <?= $dis ?>><?= e($d[$fk] ?? '') ?></textarea>
@@ -714,7 +714,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($wid, $asks
               <label class="block"><span class="label"><?= e(t('كلمات ممنوعة')) ?></span><input name="d[words]" maxlength="1000" class="input" value="<?= e($d['words'] ?? '') ?>" <?= $dis ?> placeholder="<?= e(t('مثلاً: خرافي، لا يُصدق، الأفضل في العالم، مضمون 100%')) ?>"></label>
             <?php elseif ($s['type'] === 'visual'): ?>
               <label class="block"><span class="label"><?= e(t('الألوان')) ?></span><input name="d[colors]" maxlength="500" class="input" value="<?= e($d['colors'] ?? '') ?>" <?= $dis ?> placeholder="<?= e(t('مثلاً: أخضر #078A4C وأبيض، ولمسات ذهبية')) ?>"></label>
-              <div class="flex flex-wrap items-center gap-2"><div class="flex flex-wrap gap-2" id="kb-swatches"></div><button type="button" class="btn-ghost !text-xs border border-ink-200 ms-auto" data-kb-logo-colors <?= $dis ?>>🎨 <?= e(t('استخرج الألوان من الشعار')) ?></button></div>
+              <div class="flex flex-wrap items-center gap-2"><div class="flex flex-wrap gap-2" id="kb-swatches"></div><button type="button" class="btn-ghost !text-xs border border-ink-200 ms-auto" data-kb-logo-colors <?= $dis ?>><?= ui_icon('palette', 'w-4 h-4 inline-block align-[-3px]') ?> <?= e(t('استخرج الألوان من الشعار')) ?></button></div>
               <label class="block"><span class="label"><?= e(t('ستايل الصور')) ?></span><textarea name="d[style]" maxlength="1500" rows="4" class="input text-sm" <?= $dis ?> placeholder="<?= e(t('مثلاً: تصوير منتجات بإضاءة طبيعية، خلفيات فاتحة بسيطة، أشخاص حقيقيين مش رسومات')) ?>"><?= e($d['style'] ?? '') ?></textarea></label>
               <p class="text-xs text-ink-400"><?= e(t('بيتضاف تلقائيًا لكل صورة بتتولد من Higgsfield، لو مفيش ستايل مكتوب في إعدادات Higgsfield.')) ?></p>
             <?php elseif ($s['type'] === 'escalation'): $tr = (array)($d['triggers'] ?? ['angry', 'refund', 'complaint', 'human']); ?>

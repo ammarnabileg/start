@@ -262,7 +262,7 @@ if ($isPost) {
                 } else {
                     $z->sendMessage($convId, $accId, $text, $attachUrl, $attachType);
                     if ($sid !== '') $_SESSION['ibx_sent'] = array_slice(array_merge($_SESSION['ibx_sent'] ?? [], [$sid]), -30);
-                    log_activity('inbox.reply', $convId);
+                    log_activity('inbox.reply', $convId); if (function_exists('wq_replied')) wq_replied((int)ws('id'), $convId);
                     try { acr_sug_forget((int)ws('id'), 'dm', $convId); } catch (Throwable $e) { error_log('inbox sug: ' . $e->getMessage()); }
                     // الرسالة وصلت: أي خطأ بعد هذه النقطة لا يظهر للمستخدم كفشل إرسال
                     try {

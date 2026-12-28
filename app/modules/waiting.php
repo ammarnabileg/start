@@ -45,6 +45,16 @@ function wq_comments(array $list): array
  * القائمة. كل محادثة تُقرأ مرة واحدة لكل رسالة جديدة ثم تُحفظ النتيجة، فالفتح الثاني سريع.
  * $budget بالثواني: ما لم يُفحص بعدها يعود في more، والصفحة تكمل بطلب آخر.
  */
+/** عملاء ينتظرون ردًّا حسب آخر فحص محفوظ (خلال يوم): [ext_id => وقت أول رسالة بلا رد]. لا طلب إلى الخدمة */
+function wq_leads(int $wid): array
+{
+    $w = (mi_cache_get('wq.' . $wid, 7 * 86400) ?: [])['w'] ?? []; return (int)($w['t'] ?? 0) > time() - 86400 && acc_allowed() === null ? (array)$w['l'] : [];
+}
+/** رددنا على العميل: يزول الوسم فورًا */
+function wq_replied(int $wid, string $conv): void
+{
+    $C = mi_cache_get('wq.' . $wid, 7 * 86400) ?: []; $ext = (string)($C['w']['c'][$conv] ?? ''); if (isset($C['w']['l'][$ext])) { unset($C['w']['l'][$ext]); mi_cache_put('wq.' . $wid, $C); }
+}
 function wq_scan(int $wid, Zernio $z, bool $dm, bool $cm, int $budget = 15): array
 {
     $t0 = time(); $min = $t0 - wq_days() * 86400; $C = (array)(mi_cache_get('wq.' . $wid, 7 * 86400) ?: []); $C += ['c' => [], 'p' => []]; $items = []; $more = 0; $errs = []; $bad = 0; $plus = false;
@@ -66,11 +76,13 @@ function wq_scan(int $wid, Zernio $z, bool $dm, bool $cm, int $budget = 15): arr
         }
         $run($todo, function ($c) { return ['/v1/inbox/conversations/' . rawurlencode((string)$c['id']) . '/messages', ['accountId' => (string)$c['accountId'], 'limit' => 100]]; },
             function ($c) use ($z, &$C) { $C['c'][(string)$c['id']] = [$c['_k'], wq_since($z->messages((string)$c['id'], (string)$c['accountId']))]; });
-        foreach ($rows as $id => $c) {
+        $w = $wc = []; foreach ($rows as $id => $c) {
             $since = ($C['c'][$id][0] ?? '') === $c['_k'] ? (int)$C['c'][$id][1] : 0; if (!$since) continue;
+            if (!isset($skip['dm:' . $id]) || (int)$skip['dm:' . $id] < $c['_lt']) { $x = 'ib:' . (string)($c['platform'] ?? '') . ':' . (string)($c['participantId'] ?? $id); $w[$x] = $since; $wc[$id] = $x; }
             $items[] = ['k' => 'dm', 'key' => 'dm:' . $id, 'acc' => (string)$c['accountId'], 'pf' => (string)($c['platform'] ?? ''), 'who' => (string)($c['participantName'] ?? $c['participantUsername'] ?? ''), 'pic' => (string)($c['participantPicture'] ?? ''), 'text' => mb_substr($c['_t'], 0, 400),
                 'at' => $since, 'last' => $c['_lt'], 'to' => (int)($meta[$id]['assignee_id'] ?? 0), 'url' => url('inbox', ['c' => $id, 'a' => (string)$c['accountId']])];
         }
+        if (acc_allowed() === null) $C['w'] = ['t' => time(), 'l' => $w, 'c' => $wc]; // لوسم «ينتظر ردًّا» في صفحة العملاء: من فحص يرى كل الحسابات فقط
     } catch (Throwable $e) { $errs['dm'] = msg_err($e); }
     if ($cm) try {
         $r = $z->commentedPosts(['limit' => 30, 'profileId' => zernio_profile()]); $plus = $plus || !empty($r['pagination']['hasMore']); $rows = []; $todo = [];

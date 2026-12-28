@@ -140,7 +140,7 @@ function crm_key_banner(): string
     $s = crm_key_status(); if ($s['msg'] === '') return '';
     $warn = !$s['ok']; $cls = $warn ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-blue-50 border-blue-200 text-blue-900';
     $link = (can('integrations.manage') || is_ws_owner()) ? ' <a href="' . e(url('connectors')) . '" class="underline font-semibold">' . e(t('التكاملات')) . '</a>' : '';
-    return '<div class="rounded-xl border px-4 py-3 text-sm mb-4 ' . $cls . '">' . ($warn ? '⚠️ ' : 'ℹ️ ') . e($s['msg']) . $link . '</div>';
+    return '<div class="rounded-xl border px-4 py-3 text-sm mb-4 ' . $cls . '">' . ui_icon($warn ? 'alert' : 'bulb', 'w-4 h-4 inline-block align-[-3px]') . ' ' . e($s['msg']) . $link . '</div>';
 }
 
 /** اختبارات بس: بديل لـ Apollo من مجلد الـ fixtures */

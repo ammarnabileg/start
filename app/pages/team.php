@@ -526,7 +526,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <script>
         (function () {
           var go = document.getElementById('tm-br-go'); if (!go) return;
-          var T = <?= json_encode(['csrf' => csrf_token(), 'url' => url('team'), 'wait' => t('جارٍ الفحص…'), 'clean' => t('✓ لم يظهر في أي تسريب'), 'hit' => t('⚠ ظهر في تسريبات عددها: %s'), 'err' => t('تعذر الفحص'), 'ask' => t('سيُرسل بريد كل عضو (العنوان فقط، بلا كلمات مرور) إلى خدمة XposedOrNot الخارجية للفحص. هل تتابع؟'), 'askOk' => t('افحص'), 'stopped' => t('أُوقف')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+          var T = <?= json_encode(['csrf' => csrf_token(), 'url' => url('team'), 'wait' => t('جارٍ الفحص…'), 'clean' => t('✓ لم يظهر في أي تسريب'), 'hit' => mb_substr(t('⚠ ظهر في تسريبات عددها: %s'), 2), 'err' => t('تعذر الفحص'), 'ask' => t('سيُرسل بريد كل عضو (العنوان فقط، بلا كلمات مرور) إلى خدمة XposedOrNot الخارجية للفحص. هل تتابع؟'), 'askOk' => t('افحص'), 'stopped' => t('أُوقف')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
           var stopB = document.getElementById('tm-br-stop'), halt = false;
           stopB.onclick = function () { halt = true; };
           go.onclick = function () { (window.fxAsk ? window.fxAsk(T.ask, { ok: T.askOk }) : Promise.resolve(true)).then(function (y) { if (!y) return;

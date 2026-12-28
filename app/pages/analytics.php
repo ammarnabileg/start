@@ -440,11 +440,11 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <?php else: ?>
           <section class="card p-5 flex flex-col sm:flex-row gap-5 sm:items-start">
             <div class="flex items-center gap-4 shrink-0">
-              <div class="relative w-20 h-20" role="img" aria-label="<?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : t('درجة صحة الحساب %s من 100', $hs)) ?>">
+              <?php if ($hs !== null): ?><div class="relative w-20 h-20" role="img" aria-label="<?= e($hs === null ? t('البيانات غير كافية لحساب الدرجة') : t('درجة صحة الحساب %s من 100', $hs)) ?>">
                 <svg viewBox="0 0 36 36" class="w-20 h-20 -rotate-90"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgb(var(--ink-200))" stroke-width="3.5"/>
                   <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgb(var(--<?= $hc ?>-500))" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="<?= (int)$hs ?> 100" pathLength="100"/></svg>
-                <span class="absolute inset-0 flex items-center justify-center text-xl font-bold text-ink-900 tabular-nums"><?= $hs ?? '-' ?></span>
-              </div>
+                <span class="absolute inset-0 flex items-center justify-center text-xl font-bold text-ink-900 tabular-nums"><?= $hs ?></span>
+              </div><?php endif; ?>
               <div>
                 <h2 class="font-bold text-ink-900"><?= e(t('صحة الحساب')) ?></h2>
                 <p class="text-xs text-ink-500"><?= e($curAcc ? $accName($curAcc) : t('كل الحسابات')) ?></p>

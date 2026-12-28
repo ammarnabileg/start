@@ -173,6 +173,13 @@ try {
         } catch (Throwable $t) {
             $line .= ' sla=error';
         }
+        // المحذوفون من العملاء منذ أكثر من 30 يومًا: تُمسح نسخهم
+        try {
+            $n = (int)ai_as_workspace($wid, function () use ($wid) { return crm_trash_purge($wid); });
+            if ($n) $line .= ' trash-' . $n;
+        } catch (Throwable $t) {
+            $line .= ' trash=error';
+        }
         // البحوث المحفوظة في Apollo: الأشخاص الجداد كل يوم (مابيصرفش كريديت)
         try {
             $n = (int)ai_as_workspace($wid, function () { return module_enabled('crm') ? crm_searches_daily() : 0; });
