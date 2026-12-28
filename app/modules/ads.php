@@ -601,7 +601,23 @@ function ads_pixel_create(Zernio $z, string $accountId, string $adAccountId, str
 function ads_audiences(Zernio $z, string $accountId, string $adAccountId, ?bool &$cut = null): array
 {
     $r = $z->request('GET', '/v1/ads/audiences', ['accountId' => $accountId, 'adAccountId' => $adAccountId]); $cut = !empty($r['truncated']); // Meta تعيد أول 1000 فقط
+    if (!empty($r['audiences'])) ads_names_put(array_map(function ($x) use ($accountId) { return ['platformCampaignId' => 'aud:' . ($x['id'] ?? $x['platformAudienceId'] ?? ''), 'campaignName' => $x['name'] ?? '', 'platform' => $x['platform'] ?? '', 'accountId' => $accountId]; }, $r['audiences']));
     return $r['audiences'] ?? [];
+}
+
+/** أسماء الحملات والجماهير التي عُرضت آخر مرة، ليجدها البحث السريع بلا طلب إلى المنصة. لكل شركة وحدها */
+function ads_names(): array
+{
+    $v = mi_cache_get('adn.' . (int)ws('id'), 90 * 86400); /* خارج جدول الإعدادات: ذاك يُقرأ كاملًا في كل طلب */ return is_array($v) ? $v : [];
+}
+function ads_names_put(array $camps): void
+{
+    if (getenv('UI_FIXTURES') === false && !zernio_profile()) return;
+    $v = $old = ads_names(); $day = (int)floor(time() / 86400);
+    foreach ($camps as $c) { $id = (string)($c['platformCampaignId'] ?? ''); $n = trim((string)($c['campaignName'] ?? '')); if ($id === '' || $id === 'aud:' || $n === '') continue; $ac = $c['accountId'] ?? ''; unset($v[$id]); $v[$id] = [mb_substr($n, 0, 120), (string)($c['platform'] ?? ''), (string)(is_array($ac) ? ($ac['_id'] ?? '') : $ac), $day]; }
+    foreach ($v as $k => $x) if ((int)($x[3] ?? 0) < $day - 90) unset($v[$k]); // لم تظهر منذ 90 يومًا
+    $v = array_slice($v, -600, null, true); if ($v == $old) return;
+    mi_cache_put('adn.' . (int)ws('id'), $v);
 }
 
 function ads_create_audience(Zernio $z, array $payload): array

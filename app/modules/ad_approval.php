@@ -41,7 +41,7 @@ function ada_request(int $wid, array $b): void
     log_activity('ads.approval_ask', $b['name'] . ' (#' . (int)$b['id'] . ')');
     $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([$wid]);
     $who = trim((string)(current_user()['name'] ?? '')) ?: t('المساعد الذكي');
-    foreach (array_unique(array_merge($q->fetchAll(PDO::FETCH_COLUMN), ada_approvers($wid))) as $o) if ((int)$o !== $me) crm_notify((int)$o, null, 'ads', t('طلب %s اعتمادك لإطلاق الحملة «%s».', $who, (string)$b['name']));
+    foreach (array_unique(array_merge($q->fetchAll(PDO::FETCH_COLUMN), ada_approvers($wid))) as $o) if ((int)$o !== $me) crm_notify((int)$o, null, 'adapp', ['طلب %s اعتمادك لإطلاق الحملة «%s».', $who, (string)$b['name']]);
 }
 
 /** يُستدعى قبل كل خطوة إطلاق. يعيد سبب المنع، أو '' إن كان الإطلاق مسموحًا */
@@ -116,7 +116,7 @@ function ada_do(int $wid, array $p): array
         $u = db()->prepare("UPDATE ad_approvals SET state = ?, fp = ?, note = ?, decided_by = ?, decided_at = UTC_TIMESTAMP() WHERE id = ? AND state = 'pending'"); $u->execute([$st, $fp, $note, mcp_actor_id(), (int)$r['id']]);
         if (!$u->rowCount()) return [false, t('قرر غيرك في هذا الطلب قبلك. حدّث الصفحة.')];
         log_activity('ads.approval_' . $st, $b['name'] . ' (#' . (int)$b['id'] . ')');
-        if ((int)$r['asked_by'] && (int)$r['asked_by'] !== mcp_actor_id()) crm_notify((int)$r['asked_by'], null, 'ads', $op === 'approve' ? t('اعتُمدت حملتك «%s». يمكنك إطلاقها الآن.', (string)$b['name']) : t('لم تُعتمد حملتك «%s».', (string)$b['name']) . ($note !== '' ? ' ' . $note : ''));
+        if ((int)$r['asked_by'] && (int)$r['asked_by'] !== mcp_actor_id()) crm_notify((int)$r['asked_by'], null, 'adapp', $note !== '' ? [$op === 'approve' ? 'اعتُمدت حملتك «%s». يمكنك إطلاقها الآن. %s' : 'لم تُعتمد حملتك «%s». %s', (string)$b['name'], $note] : [$op === 'approve' ? 'اعتُمدت حملتك «%s». يمكنك إطلاقها الآن.' : 'لم تُعتمد حملتك «%s».', (string)$b['name']]);
         return [true, $op === 'approve' ? t('اعتُمدت الحملة. تُطلق عندما يضغط صاحبها «إطلاق».') : t('أُعيدت الحملة إلى صاحبها.')];
     }
     return [false, t('طلب غير صحيح.')];

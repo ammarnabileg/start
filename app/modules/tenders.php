@@ -403,7 +403,7 @@ function tnd_tick(): int
     $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
     save_setting('tnd_seen_' . $wid, $now);
     if (!$hit) return 0;
-    crm_notify(null, null, 'tender', '🏛️ ' . (count($hit) === 1 ? t('منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)) : t('منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100))));
+    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120)] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
     return count($hit);
 }
 
@@ -444,7 +444,7 @@ function apify_charge(): void
     $used = (int)tnd_live('apify_runs_' . $wid . '_' . date('Ym')); $cap = apify_cap($wid);
     if ($used >= $cap) {
         $k = 'apify_cap_hit_' . $wid . '_' . date('Ym');
-        if (setting($k, '') === '' && function_exists('crm_notify')) { save_setting($k, '1'); try { crm_notify(null, null, 'apify', t('بلغت متابعة المنافسين حدّها الشهري (%s تشغيلة). المتابعة متوقفة حتى بداية الشهر القادم أو رفع الحد.', $cap)); } catch (Throwable $e) {} }
+        if (setting($k, '') === '' && function_exists('crm_notify')) { save_setting($k, '1'); try { crm_notify(null, null, 'apify', ['بلغت متابعة المنافسين حدّها الشهري (%s تشغيلة). المتابعة متوقفة حتى بداية الشهر القادم أو رفع الحد.', $cap]); } catch (Throwable $e) {} }
         throw new RuntimeException(t('بلغت متابعة المنافسين حدّها الشهري (%s تشغيلة). تواصل مع إدارة المنصة لرفع الحد.', $cap));
     }
     save_setting('apify_runs_' . $wid . '_' . date('Ym'), (string)($used + 1));

@@ -555,7 +555,7 @@ function crm_jobchange_tick(?int $max = null): int
         db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals);
         if ($isChange) {
             crm_act_add((int)$l['id'], 'note', t('🔀 غيّر شركته من «%s» لـ «%s»%s', $oldCo, $newCo, $newTitle !== '' ? t(' — المنصب: %s', $newTitle) : ''));
-            crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, (int)$l['id'], 'jobchange', t('🔀 %s غيّر شركته لـ %s — فرصة تتواصل من جديد.', (string)$l['name'], $newCo));
+            crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, (int)$l['id'], 'jobchange', ['🔀 %s غيّر شركته لـ %s — فرصة تتواصل من جديد.', (string)$l['name'], $newCo]);
             log_activity('crm.jobchange', $l['id'] . ' ' . $newCo);
             $changed++;
         }
@@ -946,7 +946,7 @@ function crm_meeting_reminders(): int
         foreach ($st->fetchAll() as $b) {
             $cl = db()->prepare("UPDATE crm_bookings SET $col = 1 WHERE id = ? AND $col = 0"); $cl->execute([(int)$b['id']]); if ($cl->rowCount() !== 1) continue; // طلب تاني سبقنا
             $when = fmt_date($b['start_at'], 'd/m h:i A');
-            crm_notify($b['owner_id'] ? (int)$b['owner_id'] : null, (int)$b['lid'], 'meet', t('📅 اجتماع مع %s %s', $b['name'], $when));
+            crm_notify($b['owner_id'] ? (int)$b['owner_id'] : null, (int)$b['lid'], 'meet', ['📅 اجتماع مع %s %s', $b['name'], $when]);
             if (!empty($b['email']) && empty($b['unsub']) && function_exists('smtp_config') && smtp_config($wid)) {
                 try { send_mail((string)$b['email'], t('تذكير بميعادك: %s', $when), nl2br(e(t('أهلاً %s، بنفكّرك بميعادنا %s. لو محتاج تغيّره ردّ على الإيميل ده.', preg_split('/\s+/u', trim((string)$b['name']))[0] ?? '', $when))), null, $wid); } catch (Throwable $e) {}
             }
@@ -974,30 +974,63 @@ function crm_my_day(int $uid, bool $manager): array
 }
 
 /* ---------- تنبيهات العملاء (الجرس) + #69 سرعة الرد + #70 إعادة التوزيع ---------- */
-function crm_notify(?int $userId, ?int $leadId, string $kind, string $body): void
+/** أنواع إشعارات النظام: تظهر لكل عضو ولو كان قسم العملاء متوقفًا */
+function sys_notif_kinds(): string { return "'team','settings','approval','handoff','ads','adapp'"; }
+/** يحفظ إشعارًا واحدًا. $body نص جاهز، أو [النص الأصلي، القيم...] فيُترجم عند العرض بلغة من يقرأ */
+function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
+{
+    if (is_array($body)) {
+        $key = (string)array_shift($body); $args = array_map(function ($v) { return mb_substr((string)$v, 0, 200); }, array_values($body));
+        if (mb_strlen($key) <= 300) { try { db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body, args) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $leadId, $kind, $key, json_encode($args, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]); return; } catch (PDOException $e) { if ((int)($e->errorInfo[1] ?? 0) !== 1054) throw $e; } }
+        $body = t($key, ...$args); // العمود لم يُضف بعد (بين النشر وأول طلب)
+    }
+    db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $leadId, $kind, mb_substr((string)$body, 0, 300)]);
+}
+/** نص كل إشعار بلغة القارئ، والمتطابق غير المقروء في سطر واحد مع عدده */
+function notif_text(array $r): string { $a = isset($r['args']) ? json_decode((string)$r['args'], true) : null; return is_array($a) ? t((string)$r['body'], ...array_map(function ($v) { return crm_note_tr((string)$v); }, $a)) : (string)$r['body']; }
+function notif_rows(array $rows, int $limit): array
+{
+    $o = []; $at = [];
+    foreach ($rows as $r) {
+        $k = $r['kind'] . '|' . ($r['lead_id'] ?? '') . '|' . $r['body'] . '|' . ($r['args'] ?? '');
+        if (!(int)$r['seen'] && isset($at[$k])) { $o[$at[$k]]['n']++; continue; }
+        if (!(int)$r['seen']) $at[$k] = count($o);
+        $r['body'] = notif_text($r);
+        $r['n'] = 1; $o[] = $r;
+    }
+    return array_slice($o, 0, $limit);
+}
+/** عدد الأسطر غير المقروءة، بالتجميع نفسه الذي تُعرض به */
+function notif_unseen(int $wid, int $uid, bool $sys): int
+{
+    foreach ([", COALESCE(args, '')", ''] as $x) { try { $st = db()->prepare("SELECT COUNT(DISTINCT kind, COALESCE(lead_id, 0), body$x) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0" . ($sys ? ' AND kind IN (' . sys_notif_kinds() . ')' : '')); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) {} }
+    return 0;
+}
+/** @param string|array $body نص جاهز، أو [النص الأصلي، القيم...] */
+function crm_notify(?int $userId, ?int $leadId, string $kind, $body): void
 {
     // من غير مسؤول → كل المديرين
     $users = $userId ? [$userId] : array_map('intval', array_column(array_filter(crm_members(), function ($m) { return in_array($m['role'] ?? '', ['owner', 'admin', 'manager'], true); }), 'id'));
-    foreach (array_unique($users) as $u) db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body) VALUES (?, ?, ?, ?, ?)')->execute([(int)ws('id'), $u ?: null, $leadId, $kind, mb_substr($body, 0, 300)]);
+    foreach (array_unique($users) as $u) notif_add((int)ws('id'), $u, $leadId, $kind, $body);
 }
 function crm_notifs_unseen(int $wid, int $uid): int
 {
-    try { $st = db()->prepare('SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0'); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
+    return notif_unseen($wid, $uid, false);
 }
 /** إشعارات النظام (الفريق والإعدادات): تظهر في الجرس لكل عضو ولو كان قسم العملاء متوقفًا أو بلا صلاحية */
 function sys_notifs_unseen(int $wid, int $uid): int
 {
-    try { $st = db()->prepare("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind IN ('team','settings','approval','handoff','ads')"); $st->execute([$wid, $uid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
+    return notif_unseen($wid, $uid, true);
 }
 function sys_notifs(int $uid, int $limit = 15): array
 {
-    try { $st = db()->prepare("SELECT id, kind, body, seen, created_at FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND kind IN ('team','settings','approval','handoff','ads') ORDER BY id DESC LIMIT " . (int)$limit); $st->execute([(int)ws('id'), $uid]); return $st->fetchAll(); } catch (Throwable $e) { return []; }
+    try { $st = db()->prepare('SELECT * FROM crm_notifs WHERE workspace_id = ? AND user_id = ? AND kind IN (' . sys_notif_kinds() . ') ORDER BY id DESC LIMIT ' . ($limit * 5)); $st->execute([(int)ws('id'), $uid]); return notif_rows($st->fetchAll(), $limit); } catch (Throwable $e) { return []; }
 }
 function crm_notifs(int $uid, int $limit = 30): array
 {
-    $st = db()->prepare('SELECT n.id, n.lead_id, n.kind, n.body, n.seen, n.created_at, l.name FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? ORDER BY n.id DESC LIMIT ' . (int)$limit);
+    $st = db()->prepare('SELECT n.*, l.name FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? ORDER BY n.id DESC LIMIT ' . ($limit * 5));
     $st->execute([(int)ws('id'), $uid]);
-    return $st->fetchAll();
+    return notif_rows($st->fetchAll(), $limit);
 }
 /**
  * تنبيه بميعاد المتابعة: لما ميعاد متابعة عميل مفتوح ييجي، المسؤول عنه (أو المديرين لو مالهوش) بيوصله تنبيه في الجرس
@@ -1012,10 +1045,10 @@ function crm_followup_tick(bool $mail = false): array
     $st->execute([$wid]);
     foreach ($st->fetchAll() as $l) {
         $who = trim($l['name'] . ($l['company'] ? ' (' . $l['company'] . ')' : ''));
-        $body = $l['next_note'] ? t('ميعاد متابعة %s: %s', $who, $l['next_note']) : t('ميعاد متابعة %s جه', $who);
+        $body = $l['next_note'] ? ['ميعاد متابعة %s: %s', $who, $l['next_note']] : ['ميعاد متابعة %s جه', $who];
         crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'followup', $body);
         db()->prepare('UPDATE crm_leads SET next_notified = next_at WHERE id = ?')->execute([(int)$l['id']]);
-        $out[(int)$l['owner_id']][] = ['id' => (int)$l['id'], 'body' => $body, 'at' => $l['next_at']];
+        $out[(int)$l['owner_id']][] = ['id' => (int)$l['id'], 'body' => t(...$body), 'at' => $l['next_at']];
     }
     if ($mail && $out) {
         $emails = []; foreach (crm_members() as $m) $emails[(int)$m['id']] = ['email' => (string)($m['email'] ?? ''), 'role' => $m['role'] ?? ''];
@@ -1044,7 +1077,7 @@ function crm_sla_tick(): int
         $st = db()->prepare("SELECT l.id, l.name, l.owner_id, l.source FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'new' AND l.sla_notified IS NULL AND l.created_at < ? AND l.created_at > ? AND $noContact LIMIT 50");
         $st->execute([$wid, date('Y-m-d H:i:s', time() - 60 * (int)$c['mins']), max($since, date('Y-m-d H:i:s', time() - 7 * 86400))]);
         foreach ($st->fetchAll() as $l) {
-            crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'sla', t('⏱ %s مستني رد من أكتر من %s دقيقة', $l['name'], (int)$c['mins']));
+            crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'sla', ['⏱ %s مستني رد من أكتر من %s دقيقة', $l['name'], (int)$c['mins']]);
             db()->prepare('UPDATE crm_leads SET sla_notified = NOW() WHERE id = ?')->execute([(int)$l['id']]); $n++;
         }
     }
@@ -1059,8 +1092,8 @@ function crm_sla_tick(): int
             foreach ($cands as $u) { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND owner_id = ? AND stage = 'new'"); $q->execute([$wid, $u]); $k = (int)$q->fetchColumn(); if ($k < $bestN) { $bestN = $k; $best = $u; } }
             db()->prepare('UPDATE crm_leads SET owner_id = ?, sla_moved = NOW() WHERE id = ?')->execute([$best, (int)$l['id']]);
             crm_act_add((int)$l['id'], 'note', '↪️ ' . t('اتنقل لموظف تاني أوتوماتيك عشان محدش رد في %s ساعة', (int)$c['move_hours']));
-            crm_notify($best, (int)$l['id'], 'moved', t('↪️ %s اتحوّلك (محدش رد عليه في %s ساعة). كلّمه دلوقتي', $l['name'], (int)$c['move_hours']));
-            crm_notify($old, (int)$l['id'], 'moved', t('↪️ %s اتنقل من عندك لموظف تاني لأنه ماتردش عليه', $l['name']));
+            crm_notify($best, (int)$l['id'], 'moved', ['↪️ %s اتحوّلك (محدش رد عليه في %s ساعة). كلّمه دلوقتي', $l['name'], (int)$c['move_hours']]);
+            crm_notify($old, (int)$l['id'], 'moved', ['↪️ %s اتنقل من عندك لموظف تاني لأنه ماتردش عليه', $l['name']]);
             $n++;
         }
     }
@@ -1921,7 +1954,7 @@ function crm_seq_sync(bool $force = false): array
                             if ($rc === 'unsubscribe') db()->prepare('UPDATE crm_leads SET unsub = 1 WHERE id = ?')->execute([(int)$l['id']]);
                             if (in_array($rc, ['willing_to_meet', 'follow_up_question', 'person_referral', ''], true)) {
                                 db()->prepare("UPDATE crm_leads SET next_at = IF(next_at IS NULL OR next_at > NOW(), NOW(), next_at), next_note = ?, last_contact_at = NOW() WHERE id = ?")->execute([t('ردّ على السلسلة: تابِع الآن'), (int)$l['id']]);
-                                crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'reply', t('%s ردّ على سلسلة Apollo: %s', (string)$l['name'], $cls[$rc] ?? t('رد جديد')));
+                                crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'reply', ['%s ردّ على سلسلة Apollo: %s', (string)$l['name'], $cls[$rc] ?? t('رد جديد')]);
                             }
                         }
                     }
@@ -2007,6 +2040,7 @@ function crm_signals(array $l, bool $fetch): array
 
 // نصوص متخزّنة بالعربي وقت الإنشاء (زي ملاحظة المنافسة) — تتعرض بلغة المستخدم الحالية
 function crm_note_tr($s) {
+    if (strpos($s, 'Offers deadline ') === 0) return t('آخر موعد لتقديم العروض %s', substr($s, 16)); // حُفظت والواجهة إنجليزية
     foreach (['آخر موعد لتقديم العروض %s'] as $k) { $p = str_replace('%s', '', $k); if (strpos($s, $p) === 0) return t($k, substr($s, strlen($p))); }
     return $s;
 }

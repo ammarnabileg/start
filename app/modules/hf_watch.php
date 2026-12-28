@@ -138,7 +138,7 @@ function hfw_tick(bool $force = false): array
         if ($posts) {
             db()->prepare('UPDATE cp_plans SET cnt = ?, status = "review", stage = "done" WHERE id = ?')->execute([$seq, $pid]);
             if (function_exists('crm_notify') && function_exists('module_enabled') && module_enabled('crm')) {
-                try { crm_notify(null, null, 'content', '🤗 ' . t('%s مسودة منشور جديدة عن إصداراتكم على Hugging Face بانتظار مراجعتك.', $posts)); } catch (Throwable $x) {}
+                try { crm_notify(null, null, 'content', ['%s مسودة منشور جديدة عن إصداراتكم على Hugging Face بانتظار مراجعتك.', $posts]); } catch (Throwable $x) {}
             }
         }
     }

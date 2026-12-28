@@ -166,12 +166,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             catch (CrmLimitException $ex) { $err = $ex->getMessage(); break; }
             catch (CrmException $ex) { $skip++; $err = $ex->getMessage(); }
         }
-        if ($given) crm_notify($newOwner, count($given) === 1 ? (int)$given[0]['id'] : null, 'handoff', count($given) === 1 ? t('%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$given[0]['name']) : t('أسند إليك %s عدد %s من العملاء.', (string)(current_user()['name'] ?? ''), count($given)));
+        if ($given) crm_notify($newOwner, count($given) === 1 ? (int)$given[0]['id'] : null, 'handoff', count($given) === 1 ? ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$given[0]['name']] : ['أسند إليك %s عدد %s من العملاء.', (string)(current_user()['name'] ?? ''), count($given)]);
         log_activity('crm.bulk_' . $op, $ok . '/' . count($ids));
         $json(['ok' => $ok > 0 || $err === null, 'done' => $ok, 'skip' => $skip, 'over' => $over, 'error' => $err]);
     }
     if ($action === 'notifs_seen') {
-        db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind NOT IN ('team','settings','approval','ads')")->execute([$wid, $uid]);
+        db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind NOT IN ('team','settings','approval','ads','adapp')")->execute([$wid, $uid]);
         $json(['ok' => true]);
     }
     /* إجراءات الإعدادات للمدير: رسالة صلاحية واضحة بدل «بيانات ناقصة» */
@@ -265,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lid = (int)($_POST['lead'] ?? 0); $ll = $lid ? crm_lead($lid) : null; if ($lid && (!$ll || !crm_can_edit($ll))) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')]);
             $lid = $ll ? (int)$ll['id'] : 0;
             db()->prepare('INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $to, $ll ? (int)$ll['id'] : null, $title, $due, $uid]);
-            if ($to !== $uid) crm_notify($to, $ll ? (int)$ll['id'] : null, 'task', t('%s ضاف لك مهمة: %s', (string)(current_user()['name'] ?? ''), $title));
+            if ($to !== $uid) crm_notify($to, $ll ? (int)$ll['id'] : null, 'task', ['%s ضاف لك مهمة: %s', (string)(current_user()['name'] ?? ''), $title]);
             if ($ll) crm_act_add((int)$ll['id'], 'task', t('أُضيفت مهمة: %s', $title) . ($due ? ' · ' . fmt_date($due, 'd/m H:i') : ''));
         } else {
             $tid = (int)($_POST['task'] ?? 0); $st = db()->prepare('SELECT lead_id, title, due_at, done_at, user_id, created_by FROM crm_tasks WHERE id = ? AND workspace_id = ?'); $st->execute([$tid, $wid]); $tk = $st->fetch() ?: [];
@@ -344,7 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($owner !== ((int)$l['owner_id'] ?: null)) {
             $hn = $in('handoff', 500); $toName = (string)(array_column($members, 'name', 'id')[$owner] ?? '');
             crm_act_add((int)$l['id'], 'note', $owner ? '🤝 ' . t('اتسلّم لـ %s', $toName) . ($hn !== '' ? ': ' . $hn : '') : t('أُزيل المسؤول'));
-            if ($owner && $owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', t('%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$l['name']) . ($hn !== '' ? ' - ' . $hn : ''));
+            if ($owner && $owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), $l['name'] . ($hn !== '' ? ' - ' . $hn : '')]);
         }
         $chg = $has('stage') && crm_stage_set($l, (string)$_POST['stage'], (string)($_POST['lost_reason'] ?? ''));
         crm_auto_tag(crm_lead((int)$l['id']));

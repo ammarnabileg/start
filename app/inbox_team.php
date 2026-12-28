@@ -108,7 +108,7 @@ function team_post(string $act): void
             $to = (int)($_POST['user'] ?? 0);
             if ($to && !isset(inbox_members($wid)[$to])) $J(['error' => t('هذا العضو لا يملك صلاحية الرد على الرسائل.')], 422);
             conv_meta_set($wid, $conv, ['assignee_id' => $to]);
-            if ($to && $to !== $uid && function_exists('crm_notify')) { try { crm_notify($to, null, 'team', t('أسند إليك %s محادثة في الرسائل.', (string)(current_user()['name'] ?? ''))); } catch (Throwable $e) { error_log('inbox assign notify: ' . $e->getMessage()); } }
+            if ($to && $to !== $uid && function_exists('crm_notify')) { try { crm_notify($to, null, 'team', ['أسند إليك %s محادثة في الرسائل.', (string)(current_user()['name'] ?? '')]); } catch (Throwable $e) { error_log('inbox assign notify: ' . $e->getMessage()); } }
             log_activity('inbox.assign', $conv . ' → ' . $to);
         } else {
             $s = msg_in($_POST, 'state'); if (!isset(conv_states()[$s])) $J(['error' => t('طلب غير صحيح.')], 400);

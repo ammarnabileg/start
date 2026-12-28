@@ -72,7 +72,7 @@
 
   /* ---------- عميل جديد ---------- */
   var ad = dlg('pr-add'), af = $('pr-add-f');
-  if (location.hash === '#add' || location.hash === '#AADDC3') setTimeout(function () { var b = $('pr-add-btn'); if (b) b.click(); }, 0); // رابط "ضيف عميل" من أي مكان
+  if (/^#add(=|$)/.test(location.hash) || location.hash === '#AADDC3') setTimeout(function () { var b = $('pr-add-btn'), n = ''; if (!b) return; b.click(); try { n = decodeURIComponent(location.hash.slice(5)); } catch (e) {} if (/^#add=/.test(location.hash) && n) { af.name.value = n.slice(0, 120); if (/^\+?[\d\s()-]{7,}$/.test(n) && af.phone) { af.phone.value = n; af.name.value = ''; } history.replaceState(null, '', location.pathname + location.search); } }, 0); // رابط "ضيف عميل" من أي مكان
   $('pr-add-btn').addEventListener('click', function () { af.reset(); var mn = $('pr-add-menu'); if (mn && mn.hidePopover) try { mn.hidePopover(); } catch (e) {} $('pr-add-dup').classList.add('hidden'); ad.showModal(); af.name.focus(); });
   function norm(p) { return String(p || '').replace(/\D/g, '').slice(-9); }
   af.addEventListener('input', function () { var ph = norm(af.phone.value), em = af.email.value.trim().toLowerCase(), hit = null;

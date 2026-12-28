@@ -20,7 +20,7 @@ function team_mail(string $to, string $subject, string $line, string $href, stri
         return true;
     } catch (Throwable $e) { return false; }
 }
-function team_notify(int $uid, string $body): void
+function team_notify(int $uid, $body): void
 {
     try { if (function_exists('crm_notify')) crm_notify($uid, null, 'team', $body); } catch (Throwable $e) {}
 }
@@ -207,11 +207,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } catch (Throwable $ex) { $pdo->rollBack(); flash('error', t('تعذر نقل الملكية، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team') . '#transfer'); }
             log_activity('team.transfer_ownership', $target['name'] . ' (' . $uid . ')');
             with_lang(team_lang($wid), function () use ($pdo, $wid, $uid, $me, $w, $target) {
-                team_notify($uid, t('نقل %s ملكية الشركة إليك. أنت الآن مالكها.', $me['name']));
+                team_notify($uid, ['نقل %s ملكية الشركة إليك. أنت الآن مالكها.', $me['name']]);
                 team_mail((string)$target['email'], t('أصبحت مالك %s', $w['name']), t('نقل %s ملكية شركة %s إليك. أنت الآن مالكها.', $me['name'], $w['name']), base_url() . '/' . url('team'), t('فتح المنصة'));
                 team_mail((string)$me['email'], t('نُقلت ملكية %s', $w['name']), t('نُقلت ملكية شركة %s من حسابك إلى %s. إن لم تفعل ذلك بنفسك فغيّر كلمة مرورك وتواصل مع الدعم فورًا.', $w['name'], $target['name']), base_url() . '/' . url('account'), t('فتح المنصة'));
                 $oq = $pdo->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active' AND user_id NOT IN (?, ?)"); $oq->execute([$wid, $uid, (int)$me['id']]);
-                foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $o) team_notify((int)$o, t('نقل %s ملكيته في الشركة إلى %s.', $me['name'], $target['name']));
+                foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $o) team_notify((int)$o, ['نقل %s ملكيته في الشركة إلى %s.', $me['name'], $target['name']]);
             });
             flash('success', t('الملكية اتنقلت لـ %s.', $target['name']));
             redirect(url(can_after_transfer($myNew) ? 'team' : 'dashboard'));

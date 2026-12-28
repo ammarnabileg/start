@@ -222,6 +222,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
         $res[] = $row;
     }
     foreach ($logs as $mo => $lg) log_activity($needAp && $mo !== 'draft' ? 'post.approval_request' : 'post.bulk_direct', json_encode(['v' => 2, 'mode' => $mo, 'x' => $lg['n'], 'plat' => array_keys($lg['plat']), 'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', $lg['text'])), 0, 160)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
-    if ($apN && $notify) { try { foreach (ws_approvers() as $u) crm_notify($u, null, 'approval', t('منشورات من الرفع بالجملة تنتظر موافقتك من %s', (string)(current_user()['name'] ?? ''))); } catch (Throwable $e) { error_log('bulk notify: ' . $e->getMessage()); } }
+    if ($apN && $notify) { try { foreach (ws_approvers() as $u) crm_notify($u, null, 'approval', ['منشورات من الرفع بالجملة تنتظر موافقتك من %s', (string)(current_user()['name'] ?? '')]); } catch (Throwable $e) { error_log('bulk notify: ' . $e->getMessage()); } }
     $bkOut(['ok' => true, 'data' => ['total' => count($rows), 'valid' => $valid, 'invalid' => count($rows) - $valid, 'results' => $res]]);
 }
