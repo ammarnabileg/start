@@ -2,7 +2,7 @@
 /** أول خطوة بعد الدخول: ربط رقم واتساب بالحساب. قابلة للتخطي، ثم تبقى متاحة من «حسابي» */
 $me = current_user(); if (!$me) redirect(url('login'));
 $uid = (int)$me['id'];
-if (!empty($_SESSION['impersonator']) || !wa_agent_ready()) redirect(url('dashboard'));
+if (!empty($_SESSION['impersonator']) || !wa_agent_ready() || xl_made($uid)) redirect(url('dashboard'));
 $step = empty($_GET['from']); $here = url('link_wa', $step ? [] : ['from' => 'account']);
 $code = (string)($_SESSION['wl_code'] ?? '');
 if (isset($_GET['wr'])) { session_write_close(); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode(['s' => $code === '' ? 'expired' : wr_state($code)])); }

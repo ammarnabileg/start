@@ -1702,4 +1702,32 @@ return [
             FOREIGN KEY (company_id) REFERENCES partner_companies(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // دخول مستخدمي الشركات من أنظمتهم (app/modules/ext_link.php)
+    '103_ext_link' => [
+        "CREATE TABLE IF NOT EXISTS xl_systems (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL, key_hash CHAR(64) NOT NULL UNIQUE, home_url VARCHAR(300) NOT NULL DEFAULT '',
+            active TINYINT(1) NOT NULL DEFAULT 1, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_links (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, system_id INT UNSIGNED NOT NULL, workspace_id INT UNSIGNED NULL, ref VARCHAR(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL, code VARCHAR(40) NOT NULL UNIQUE,
+            status VARCHAR(10) NOT NULL DEFAULT 'pending', role VARCHAR(20) NOT NULL DEFAULT 'editor', max_users INT UNSIGNED NULL, request TEXT NULL, note VARCHAR(300) NOT NULL DEFAULT '',
+            requested_by INT UNSIGNED NULL, decided_by INT UNSIGNED NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY sw (system_id, workspace_id), UNIQUE KEY sr (system_id, ref), INDEX st (status),
+            FOREIGN KEY (system_id) REFERENCES xl_systems(id) ON DELETE CASCADE, FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_users (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, link_id INT UNSIGNED NOT NULL, ext_id VARCHAR(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, user_id INT UNSIGNED NULL, created TINYINT(1) NOT NULL DEFAULT 0, joined TINYINT(1) NOT NULL DEFAULT 0,
+            name VARCHAR(120) NOT NULL, email VARCHAR(190) NOT NULL, role VARCHAR(20) NOT NULL DEFAULT 'editor', status VARCHAR(5) NOT NULL DEFAULT 'on', last_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY le (link_id, ext_id), INDEX us (user_id),
+            FOREIGN KEY (link_id) REFERENCES xl_links(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_tickets (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, hash CHAR(64) NOT NULL UNIQUE, xl_user_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME NULL,
+            INDEX ex (expires_at), FOREIGN KEY (xl_user_id) REFERENCES xl_users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, system_id INT UNSIGNED NULL, link_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, op VARCHAR(20) NOT NULL, detail VARCHAR(190) NOT NULL DEFAULT '', ip VARCHAR(64) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX lk (link_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];

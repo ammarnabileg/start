@@ -68,6 +68,12 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
     ?>
     <header class="ui-head"><div><h1><?= e(t('إدارة المنصة')) ?></h1><p><?= e(t('حالة المنصة والشركات والمستخدمين في مكان واحد.')) ?></p></div>
       <div><a class="btn-ghost" href="<?= e(url('system')) ?>"><?= ui_icon('gear', 'w-4 h-4') ?> <?= e(t('إعدادات المنصة')) ?></a></div></header>
+    <?php if ($xlN = xl_pending_n()): ?>
+      <a href="<?= e(url('admin_links')) ?>" class="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 mb-6">
+        <span class="text-amber-800"><?= ui_icon('link', 'w-6 h-6') ?></span>
+        <span class="min-w-0 flex-1"><b class="block text-amber-900"><?= e(t('شركات تطلب دخول مستخدميها من نظام آخر: %s', $xlN)) ?></b><span class="text-xs text-amber-800"><?= e(t('لا يعمل أي طلب قبل موافقتك.')) ?></span></span>
+        <span class="btn-ghost"><?= e(t('مراجعة الطلبات')) ?></span></a>
+    <?php endif; ?>
     <?php if ($stats['ws_pending']): ?>
       <a href="<?= e(url('admin_workspaces', ['tab' => 'requests'])) ?>" class="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 mb-6">
         <span class="text-amber-800"><?= ui_icon('clock', 'w-6 h-6') ?></span>
