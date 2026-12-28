@@ -87,6 +87,16 @@ $is('service down: nothing decided on an old copy', $err($call($A, 'posts.delete
 $is('both cancelled', $call($P, 'company.set', ['ref' => 't1', 'active' => false])['data']['cancelled_posts'] ?? null, 2); $is('again: none', $call($P, 'company.set', ['ref' => 't1', 'active' => false])['data']['cancelled_posts'] ?? null, 0);
 $left = array_values(array_filter($state()['posts'], function ($p) { return $p['status'] === 'scheduled'; })); $is('b keeps its post', array_column($left, 'content'), ['b']);
 $is('published untouched', count(array_filter($state()['posts'], function ($p) { return $p['status'] === 'published'; })), $pub);
+// تُوقَف الشركة بين فحص الإذن ورد الخدمة: لا يبقى المنشور مجدولًا
+$call($P, 'company.set', ['ref' => 't1', 'active' => true]); db()->exec("CREATE TRIGGER stop_now AFTER INSERT ON partner_calls FOR EACH ROW UPDATE partner_companies SET active = 0 WHERE id = NEW.company_id AND NEW.request_id IN ('race', 'race2')");
+$is('stopped while sending', $err($call($A, 'posts.create', ['request_id' => 'race', 'text' => 'race'] + $soon)), 'company_off'); $is('not left planned', in_array('race', array_column($state()['posts'], 'content'), true), false);
+$call($P, 'company.set', ['ref' => 't1', 'active' => true]); $is('answer lost too', $err($call($A, 'posts.create', ['request_id' => 'race2', 'text' => 'LOST race'] + $soon)), 'unconfirmed'); db()->exec('DROP TRIGGER stop_now');
+$is('waits for the job', in_array('LOST race', array_column($state()['posts'], 'content'), true), true); $is('job cancels it', partner_tick(), 'partners cancelled=1 errors=0'); $is('gone', in_array('LOST race', array_column($state()['posts'], 'content'), true), false);
+$is('b still planned', in_array('b', array_column($state()['posts'], 'content'), true), true); $is('job again', partner_tick(), '');
+// حساب لم يؤكده أحد: يفصله الكرون وحده بعد المهلة، ويبقى المؤكد
+$was = array_keys($state()['accounts']); $call($P, 'company.set', ['ref' => 't2', 'max_accounts' => 5]); $is('new link', $err($call($B, 'accounts.connect', $go)), 'ok'); $nw = array_values(array_diff(array_keys($state()['accounts']), $was))[0]; partner_tick();
+$is('in time it stays', isset($state()['accounts'][$nw]), true); db()->exec("UPDATE partner_accounts SET seen_at = DATE_SUB(NOW(), INTERVAL 5 HOUR)"); partner_tick(); $is('late: disconnected', array_keys($state()['accounts']), $was);
+file_put_contents($mock . '.down', '1'); $is('job survives an outage', partner_tick(), 'partners cancelled=0 errors=3'); unlink($mock . '.down');
 $cb = (int)db()->query("SELECT id FROM partner_companies WHERE ref = 't2'")->fetchColumn(); db()->exec("UPDATE partner_companies SET profile_id = '' WHERE id = $cb"); $is('no profile, no answer', $err($call($B, 'accounts.list')), 'not_ready');
 for ($i = 0; $i < 61; $i++) $last = $call($B, 'status'); $is('rate limit', $last['http'], 429);
 echo ($bad ? "$bad failed of $n\n" : "OK: $n checks\n"); exit($bad ? 1 : 0);

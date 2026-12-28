@@ -17,17 +17,17 @@ function ql_deal(int $id): ?array
     return $d && (can('crm.manage') || is_ws_owner() || (can('crm.view') && (!(int)$d['lowner'] || (int)$d['lowner'] === crm_uid()))) ? $d : null;
 }
 
-/** بنود المستند المحفوظ وضريبته وعملته، كما تعرضها صفحة المستند */
+/** بنود المستند المحفوظ وضريبته وعملته. اسم الصفقة داخلي، فلا يُملأ به ما يراه العميل */
 function ql_doc(array $d): array
 {
     $w = (int)ws('id'); $S = json_decode((string)setting('crm_doc_' . (int)$d['id'], ''), true); $x = is_array($S) ? (array)($S['t']['q'] ?? []) : [];
     if (is_array($S) && !empty($S['rows'])) { $rows = array_map(function ($r) { return [(string)$r[0], (float)$r[1], (float)$r[2]]; }, $S['rows']); $tax = (float)$S['tax']; $cur = (string)$S['cur']; }
     else {
-        $it = array_values(array_filter(json_decode((string)setting('crm_deal_items_' . (int)$d['id'], ''), true) ?: [], 'is_array')) ?: [['t' => (string)$d['title'], 'q' => 1, 'p' => (float)$d['value']]];
+        $it = array_values(array_filter(json_decode((string)setting('crm_deal_items_' . (int)$d['id'], ''), true) ?: [], 'is_array')) ?: [['t' => '', 'q' => 1, 'p' => (float)$d['value']]];
         $rows = array_map(function ($r) { return [(string)($r['t'] ?? ''), (float)($r['q'] ?? 1), (float)($r['p'] ?? 0)]; }, $it); $tax = min(100.0, max(0.0, (float)setting('crm_tax_' . $w, '0'))); $cur = (string)setting('crm_currency_' . $w, '');
     }
     $no = 'Q-' . fmt_date((string)$d['created_at'], 'Y') . '-' . str_pad((string)$d['id'], 4, '0', STR_PAD_LEFT); $mt = crm_mail_tpl();
-    return ['rows' => $rows, 'tax' => $tax, 'cur' => $cur, 'no' => (string)($x['no'] ?? '') ?: $no, 'about' => (string)($x['about'] ?? '') ?: (string)$d['title'], 'from' => (string)($x['from'] ?? $mt['footer'] ?? ''), 'valid' => (string)($x['valid'] ?? ''),
+    return ['rows' => $rows, 'tax' => $tax, 'cur' => $cur, 'no' => (string)($x['no'] ?? '') ?: $no, 'about' => trim((string)($x['about'] ?? '')) === trim((string)$d['title']) ? '' : (string)($x['about'] ?? ''), 'from' => (string)($x['from'] ?? $mt['footer'] ?? ''), 'valid' => (string)($x['valid'] ?? ''),
         'col' => preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? (string)$mt['color'] : '#078A4C', 'logo' => preg_match('~^https://[^\s"\'<>]+$~i', (string)$mt['logo']) ? (string)$mt['logo'] : '', 'h' => sha1(json_encode([$rows, $tax, $cur]))];
 }
 
@@ -59,6 +59,7 @@ function ql_save(array $d, array $p): array
     $doc = ql_doc($d); $l = ql_get((int)$d['id']); $me = current_user();
     if ($l && $l['accepted_at']) throw new RuntimeException(t('وافق العميل على هذا العرض، فلا يمكن تعديله. أوقف الرابط ثم أنشئ عرضًا جديدًا.'));
     if (!hash_equals($doc['h'], (string)($p['h'] ?? ''))) throw new RuntimeException(t('تغيّرت بنود المستند بعد فتح هذه الصفحة. حدّث الصفحة وراجعها.'));
+    if (trim($doc['cur']) === '') throw new RuntimeException(t('حدد عملة العرض في مستند الصفقة أولًا.'));
     if (count($doc['rows']) > 100) throw new RuntimeException(t('الرابط التفاعلي يعرض 100 بند كحد أقصى.'));
     $ttl = ql_txt($p['title'] ?? '', 160); if ($ttl === '') throw new RuntimeException(t('اكتب عنوان العرض.'));
     $it = []; $m = (array)($p['m'] ?? []); $ds = (array)($p['d'] ?? []); $mx = (array)($p['max'] ?? []);
@@ -93,7 +94,7 @@ function ql_revoke(array $d): void
 
 function ql_event(int $id, string $kind, string $a = ''): void
 {
-    $c = db()->prepare('SELECT COUNT(*) FROM quote_events WHERE link_id = ?'); $c->execute([$id]); if ((int)$c->fetchColumn() >= 500 && $kind !== 'accept') return;
+    $c = db()->prepare('SELECT COUNT(*) FROM quote_events WHERE link_id = ?'); $c->execute([$id]); if ((int)$c->fetchColumn() >= 500 && in_array($kind, ['on', 'off', 'qty', 'open', 'device'], true)) return; // الأسئلة والموافقة تُحفظ دائمًا، ولكل منهما حده
     db()->prepare('INSERT INTO quote_events (link_id, kind, body) VALUES (?, ?, ?)')->execute([$id, $kind, mb_substr($a, 0, 1000)]);
 }
 
@@ -148,8 +149,10 @@ function ql_beat(array $l, array $p): void
         $in = json_decode(ql_txt($p['s'] ?? '', 400), true); foreach (is_array($in) ? $in : [] as $k => $n) if (in_array($k, QL_SECS, true) && is_numeric($n) && $n > 0 && $gap > 0) { $n = (int)min($gap, round((float)$n)); $gap -= $n; $sec[$k] = (int)($sec[$k] ?? 0) + $n; }
         $pick = $r['pick']; $tot = $r['last_total']; $new = json_decode(ql_txt($p['pick'] ?? '', 6000), true);
         if (is_array($new) && !$r['accepted_at'] && (int)($p['rev'] ?? 0) === (int)$r['rev']) {
-            $s = json_decode((string)$r['data'], true); $a = ql_calc($s, json_decode((string)$pick, true) ?: null); $b = ql_calc($s, $new); $tot = $b['total']; $pick = json_encode(['on' => $b['on'], 'q' => (object)$b['q']]);
-            foreach ($s['items'] as $i => $x) { $n = mb_substr($x['t'], 0, 80); $o1 = in_array($i, $a['on'], true); $o2 = in_array($i, $b['on'], true); if ($o1 !== $o2) ql_event((int)$r['id'], $o2 ? 'on' : 'off', $n); elseif ($o2 && $a['q'][$i] != $b['q'][$i]) ql_event((int)$r['id'], 'qty', $n . "\n" . rtrim(rtrim(number_format($b['q'][$i], 3, '.', ''), '0'), '.')); }
+            $s = json_decode((string)$r['data'], true); $old = (array)json_decode((string)$pick, true); $by = (array)($old['d'] ?? []); $a = ql_calc($s, is_array($by[$h] ?? null) ? $by[$h] : null); $b = ql_calc($s, $new); // المقارنة باختيار الجهاز نفسه: الرابط قد يفتحه أكثر من شخص
+            $c = $D->prepare("SELECT COUNT(*) FROM quote_events WHERE link_id = ? AND kind IN ('on','off','qty') AND created_at > NOW() - INTERVAL 1 MINUTE"); $c->execute([(int)$r['id']]); $left = 20 - (int)$c->fetchColumn();
+            if ($a['on'] !== $b['on'] || $a['q'] != $b['q'] || !isset($old['on'])) { $tot = $b['total']; $me = ['on' => $b['on'], 'q' => (object)$b['q']]; unset($by[$h]); $by = array_slice($by, -9, null, true) + [$h => $me]; $pick = json_encode($me + ['d' => $by]); } else $left = 0;
+            foreach ($s['items'] as $i => $x) { $n = mb_substr($x['t'], 0, 80); $o1 = in_array($i, $a['on'], true); $o2 = in_array($i, $b['on'], true); if ($left <= 0) break; if ($o1 !== $o2) { $left--; ql_event((int)$r['id'], $o2 ? 'on' : 'off', $n); } elseif ($o2 && $a['q'][$i] != $b['q'][$i]) { $left--; ql_event((int)$r['id'], 'qty', $n . "\n" . rtrim(rtrim(number_format($b['q'][$i], 3, '.', ''), '0'), '.')); } }
         }
         $D->prepare('UPDATE quote_links SET opens = ?, devices = ?, secs = ?, pick = ?, last_total = ?, last_sec = ?, last_seen_at = ' . (!empty($p['bye']) ? 'NOW() - INTERVAL ' . QL_NOW . ' SECOND' : 'NOW()') . ' WHERE id = ?')
             ->execute([$opens, json_encode($dv), json_encode($sec), $pick, $tot, in_array($p['at'] ?? '', QL_SECS, true) ? $p['at'] : null, (int)$r['id']]);
@@ -174,8 +177,12 @@ function ql_accept(array $l, array $p): array
 function ql_ask(array $l, array $p): void
 {
     $q = ql_txt($p['q'] ?? '', 1000); if (mb_strlen($q) < 3) throw new RuntimeException(t('اكتب سؤالك أولًا.'));
-    $c = db()->prepare("SELECT COUNT(*) FROM quote_events WHERE link_id = ? AND kind = 'ask' AND created_at > NOW() - INTERVAL 1 HOUR"); $c->execute([(int)$l['id']]); if ((int)$c->fetchColumn() >= 10) throw new RuntimeException(t('وصلت أسئلتك. انتظر الرد قبل إرسال المزيد.'));
-    ql_event((int)$l['id'], 'ask', $q); ql_note($l, t('سؤال عن عرض السعر: %s', $q)); ql_tell($l, 'quote', ['سؤال من %s عن عرض السعر: %s', (string)$l['lname'], $q]);
+    $D = db(); $D->beginTransaction();
+    try { // قفل الرابط: أسئلة متزامنة لا تتجاوز الحد
+        $D->prepare('SELECT id FROM quote_links WHERE id = ? FOR UPDATE')->execute([(int)$l['id']]); $c = $D->prepare("SELECT COUNT(*) a, SUM(created_at > NOW() - INTERVAL 1 HOUR) h FROM quote_events WHERE link_id = ? AND kind = 'ask'"); $c->execute([(int)$l['id']]); $n = $c->fetch();
+        if ((int)$n['h'] >= 10 || (int)$n['a'] >= 100) throw new RuntimeException(t('وصلت أسئلتك. انتظر الرد قبل إرسال المزيد.')); ql_event((int)$l['id'], 'ask', $q); $D->commit();
+    } catch (Throwable $e) { if ($D->inTransaction()) $D->rollBack(); throw $e; }
+    ql_note($l, t('سؤال عن عرض السعر: %s', $q)); ql_tell($l, 'quote', ['سؤال من %s عن عرض السعر: %s', (string)$l['lname'], $q]);
 }
 
 /* ---------- متابعة العضو ---------- */

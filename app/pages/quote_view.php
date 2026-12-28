@@ -55,7 +55,7 @@ $other = lang() === 'ar' ? 'en' : 'ar'; $num = function ($v) { return rtrim(rtri
     <a class="by" href="<?= e(clean_url(rtrim(base_url(), '/') . '/' . url('home'))) ?>" target="_blank" rel="noopener"><?= t('صُنع بواسطة %s', '<b>AIPush</b>') ?></a></aside></div>
   <?php if (!$acc): ?><div class="mb" id="mb"><div><span><?= e($s['tax'] > 0 ? t('الإجمالي مع الضريبة') : t('الإجمالي')) ?></span><b><bdi id="s4"><?= e(ql_money($c['total'], $s['cur'])) ?></bdi></b></div><button type="button" class="pb" id="acc2"><?= e(t('الموافقة')) ?></button></div><?php endif; ?>
 </main>
-<script type="application/json" id="qd"><?= json_encode(['u' => url('quote_view', ['t' => $tok]), 'rev' => (int)$l['rev'], 'acc' => $acc, 'prev' => $prev, 'tax' => (float)$s['tax'], 'cur' => $s['cur'], 'dp' => $dp, 'it' => array_map(function ($x) { return [$x['q'], $x['p'], $x['m'], $x['max']]; }, $s['items']), 'err' => t('تعذّر الإرسال. حاول مرة أخرى.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?></script>
+<script type="application/json" id="qd"><?= json_encode(['k' => substr(hash('sha256', 'pick|' . $tok), 0, 16), 'u' => url('quote_view', ['t' => $tok]), 'rev' => (int)$l['rev'], 'acc' => $acc, 'prev' => $prev, 'tax' => (float)$s['tax'], 'cur' => $s['cur'], 'dp' => $dp, 'it' => array_map(function ($x) { return [$x['q'], $x['p'], $x['m'], $x['max']]; }, $s['items']), 'err' => t('تعذّر الإرسال. حاول مرة أخرى.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?></script>
 <script src="<?= e(base_url() . '/assets/quote-view.js?v=' . asset_v('assets/quote-view.js')) ?>" defer></script>
 </body></html>
 <?php exit;

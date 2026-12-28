@@ -13,10 +13,13 @@
   function send(d, beacon) { var b = new FormData(); for (var k in d) b.append(k, d[k]); if (beacon && navigator.sendBeacon) { navigator.sendBeacon(C.u, b); return; } return fetch(C.u, { method: 'POST', body: b, headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: C.err }; }); }
   all('[data-print]').forEach(function (b) { b.onclick = function () { print(); }; });
   addEventListener('beforeprint', function () { all('details').forEach(function (d) { d.dataset.w = d.open ? 1 : ''; d.open = true; }); }); addEventListener('afterprint', function () { all('details').forEach(function (d) { d.open = !!d.dataset.w; }); });
+  // الاختيار محفوظ على جهاز العميل حتى لا يضيع بتحديث الصفحة، ويُهمل إن تغيّر العرض
+  var PK = 'qp' + C.k; function save() { try { localStorage.setItem(PK, JSON.stringify({ r: C.rev, p: pick() })); } catch (e) {} }
   if (!C.acc) {
+    try { var W = JSON.parse(localStorage.getItem(PK) || 'null'); if (W && W.r === C.rev && Array.isArray(W.p.on)) C.it.forEach(function (x, i) { var c = row(i).querySelector('.tg'), n = +(W.p.q || {})[i]; if (c) c.checked = W.p.on.indexOf(i) >= 0; if (x[3] && n >= Math.min(1, x[0]) && n <= x[3]) Q[i] = n; }); } catch (e) {}
     calc();
-    $('items').addEventListener('change', calc);
-    $('items').addEventListener('click', function (e) { var b = e.target.closest('[data-q]'); if (!b) return; var i = +b.closest('.it').dataset.i; Q[i] = +(Math.min(C.it[i][3], Math.max(Math.min(1, C.it[i][0]), Q[i] + +b.dataset.q))).toFixed(3); calc(); });
+    $('items').addEventListener('change', function () { calc(); save(); });
+    $('items').addEventListener('click', function (e) { var b = e.target.closest('[data-q]'); if (!b) return; var i = +b.closest('.it').dataset.i; Q[i] = +(Math.min(C.it[i][3], Math.max(Math.min(1, C.it[i][0]), Q[i] + +b.dataset.q))).toFixed(3); calc(); save(); });
     var pane = function (n) { ['act', 'sg', 'qf'].forEach(function (k) { $(k).hidden = k !== n; }); $('er').hidden = true; }, go = function (n, sel) { $('ok').hidden = true; pane(n); var x = $(n).querySelector(sel); x.scrollIntoView({ block: 'center' }); x.focus({ preventScroll: true }); };
     $('acc').onclick = $('acc2').onclick = function () { go('sg', 'input'); }; $('ask').onclick = function () { go('qf', 'textarea'); }; all('[data-b]').forEach(function (b) { b.onclick = function () { pane('act'); $('acc').focus(); }; });
     var sub = function (F, d, done) { F.onsubmit = function (e) { e.preventDefault(); var b = F.querySelector('.pb'); if (b.disabled) return; b.disabled = true; $('er').hidden = true; send(d()).then(function (j) { b.disabled = false; if (!j.ok) { $('er').textContent = j.error || C.err; $('er').hidden = false; return; } done(); $('ok').textContent = j.m; $('ok').hidden = false; $('ok').scrollIntoView({ block: 'center' }); }); }; };

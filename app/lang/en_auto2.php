@@ -8905,4 +8905,9 @@ Here is your quote: %s
     'تصغير النافذة' => 'Shrink window',
     'يصل نص الرسالة الأصلية أسفل ردك.' => 'The original message is included below your reply.',
     'يصل نص الرسالة الأصلية ومرفقاتها مع رسالتك.' => 'The original message and its attachments are included.',
+    'حدد عملة العرض في مستند الصفقة أولًا.' => 'Set the quote currency in the deal document first.',
+    'مثال: عرض سعر لتجهيز شبكة المكتب' => 'Example: Quote for office network setup',
+    'يراه العميل أعلى العرض.' => 'Your customer sees this at the top of the quote.',
+    'لا توجد عملة في مستند الصفقة، ولا يمكن إنشاء الرابط بدونها.' => 'The deal document has no currency, so the link can\'t be created yet.',
+    'تحديد العملة' => 'Set currency',
 ];
