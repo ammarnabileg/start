@@ -20,7 +20,11 @@ function rt_back_count(int $wid, string $role): int { return (int)sec_try(functi
 /** يعيد كل دور انتهت مدته إلى أصله. يُستدعى في أول كل طلب، فلا يعمل دور بعد موعده حتى لو تأخر التشغيل الدوري */
 function ws_roles_expire(): int
 {
-    if (defined('DEMO_MODE') && DEMO_MODE) return 0;
+    if ((defined('DEMO_MODE') && DEMO_MODE) || (string)setting('role_temp_used', '') === '') return 0; // لا استعلام ما لم تُستخدم الميزة قط
+    try { return rt_expire_run(); } catch (Throwable $e) { error_log('ws_roles_expire: ' . $e->getMessage()); return 0; } // فحص يسبق كل صفحة: عطله لا يوقفها
+}
+function rt_expire_run(): int
+{
     $due = (array)sec_try(function () { $st = db()->prepare('SELECT workspace_id, user_id FROM role_temp WHERE until_at <= ? LIMIT 50'); $st->execute([gmdate('Y-m-d H:i:s')]); return $st->fetchAll(); }, []); $n = 0;
     foreach ($due as $d) {
         $pdo = db(); $wid = (int)$d['workspace_id']; $uid = (int)$d['user_id']; $ch = 0; $r = null; $pdo->beginTransaction();
@@ -33,7 +37,7 @@ function ws_roles_expire(): int
             }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('role_temp: ' . $e->getMessage()); continue; }
-        if ($ch) { $n++; rt_notify($wid, $uid, ['انتهى دورك المؤقت، وعدت إلى دورك: %s', (string)$r['role_back']]); if ((int)$r['by_uid'] !== $uid) rt_notify($wid, (int)$r['by_uid'], ['انتهى الدور المؤقت لأحد الأعضاء، وعاد إلى: %s', (string)$r['role_back']]); }
+        if ($ch) { $n++; register_shutdown_function(function () use ($wid, $uid, $r) { rt_notify($wid, $uid, ['انتهى دورك المؤقت، وعدت إلى دورك: %s', (string)$r['role_back']]); if ((int)$r['by_uid'] !== $uid) rt_notify($wid, (int)$r['by_uid'], ['انتهى الدور المؤقت لأحد الأعضاء، وعاد إلى: %s', (string)$r['role_back']]); }); } // بعد الرد: الطلب قد يكون لمستخدم آخر أو شركة أخرى
     }
     return $n;
 }
@@ -77,8 +81,8 @@ function pv_apply(array $w): array
 /** في الموجّه بعد فحص CSRF: الخروج مسموح، وكل طلب حفظ آخر مرفوض */
 function pv_guard(string $page): void
 {
-    if (!pv_now() || $_SERVER['REQUEST_METHOD'] !== 'POST') return;
-    if ($page === 'preview_exit') { unset($_SESSION['pv']); flash('success', t('انتهت المعاينة، وعدت إلى صلاحياتك.')); redirect(url('team')); }
+    if ($page === 'preview_exit') { unset($_SESSION['pv']); flash('success', t('انتهت المعاينة، وعدت إلى صلاحياتك.')); redirect(url('team')); } // حتى لو انتهت مدتها والصفحة ما زالت مفتوحة
+    if (!pv_now()) return;
     if ($page === 'logout') return;
     if ($page === 'switch') { unset($_SESSION['pv']); return; }
     $m = t('أنت في وضع المعاينة: يمكنك التصفح فقط، ولم يُحفظ شيء.');

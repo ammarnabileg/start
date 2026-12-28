@@ -71,6 +71,7 @@ if (isset($merged[$page])) {
     redirect(url($merged[$page], array_diff_key($_GET, ['p' => 1])));
 }
 
+if ($page === 'preview_exit' && $_SERVER['REQUEST_METHOD'] !== 'POST') redirect(url('team')); // رابط محفوظ أو رجوع للخلف
 ws_roles_expire(); // قبل أي قراءة للأدوار، ومع كل مدخل (المتصفح، والتشغيل الدوري، والربط الخارجي)
 
 $public = ['home', 'tender', 'analyze', 'grow', 'login', 'forgot', 'reset', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'wa_agent_hook'];

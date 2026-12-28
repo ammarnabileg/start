@@ -132,6 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', t('اتحفظت الحسابات المسموحة.'));
         redirect(url('team'));
     }
+    if (in_array($action, ['role_save', 'role_delete', 'invite_link'], true) && isset(rt_map($wid)[(int)$me['id']])) { flash('error', t('دورك الحالي مؤقت: لا يمكنك تعديل الأدوار أو إنشاء رابط دعوة عام، حتى لا يبقى أثر الصلاحية بعد انتهائها.')); redirect(url('team')); }
     if ($action === 'role_save') {
         $name = trim((string)($_POST['name'] ?? ''));
         $perms = array_values(array_intersect(array_filter((array)($_POST['perms'] ?? []), 'is_string'), all_permissions()));
@@ -203,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($tk->fetchColumn() === false) throw new RuntimeException('target gone'); // أُزيل العضو في الأثناء: لا تبقَ الشركة بلا مالك
                 $pdo->prepare("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = ? AND user_id = ? AND status = 'active'")->execute([$wid, $uid]);
                 $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$myNew, $wid, $me['id']]);
+                rt_clear($wid, $uid);
                 $pdo->commit();
             } catch (Throwable $ex) { $pdo->rollBack(); flash('error', t('تعذر نقل الملكية، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team') . '#transfer'); }
             log_activity('team.transfer_ownership', $target['name'] . ' (' . $uid . ')');
@@ -292,7 +294,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('team'));
     }
     if ($action === 'role_temp' || $action === 'role_temp_end') {
-        $uid = (int)($_POST['user_id'] ?? 0); $role = in_str($_POST, 'role', 20); $until = null; rt_table();
+        $uid = (int)($_POST['user_id'] ?? 0); $role = in_str($_POST, 'role', 20); $until = null; rt_table(); if ((string)setting('role_temp_used', '') === '') save_setting('role_temp_used', '1');
         $dv = in_str($_POST, 'until', 10); $tz = new DateTimeZone(site_timezone()); $dt = DateTime::createFromFormat('!Y-m-d', $dv, $tz);
         if ($dt && $dt->format('Y-m-d') === $dv) $until = (clone $dt)->setTime(23, 59, 59)->getTimestamp();
         $pdo->beginTransaction();
