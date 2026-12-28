@@ -132,7 +132,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     $curColor = function (string $k) use ($colors, $pal) { $n = array_search($colors[$k] ?? '', $pal, true); return $n === false ? 'teal' : $n; };
     $h2 = function (string $ic, string $t) { return '<h2 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5">' . ui_icon($ic, 'w-4 h-4 shrink-0') . e($t) . '</h2>'; };
     ?>
-  <nav class="ui-tabs" id="cs-nav" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach (['stages' => t('المراحل'), 'pipes' => t('مسارات المبيعات'), 'lost' => t('أسباب الخسارة'), 'mail' => t('قالب البريد')] + ($apollo ? ['apollo' => 'Apollo'] : []) as $k => $v): ?><a href="#<?= $k ?>"><?= e($v) ?></a><?php endforeach; ?></nav>
+  <nav class="ui-tabs" id="cs-nav" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach (['stages' => t('المراحل'), 'pipes' => t('مسارات المبيعات'), 'lost' => t('أسباب الخسارة'), 'mail' => t('قالب البريد'), 'trash' => t('المحذوفات')] + ($apollo ? ['apollo' => 'Apollo'] : []) as $k => $v): ?><a href="#<?= $k ?>"><?= e($v) ?></a><?php endforeach; ?></nav>
   <div class="grid xl:grid-cols-2 gap-4" id="cs-grid">
     <section id="stages" class="<?= $sec ?> xl:col-span-2"><?= $h2('sliders', t('المراحل')) ?>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('غيّر الأسماء والألوان، وأضف حتى 4 مراحل تظهر قبل «%s». المراحل الأساسية تعتمد عليها التقارير فلا تُحذف.', $stages['won'])) ?></p>
@@ -185,6 +185,13 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
         <div class="mt-side"><div class="mt-pvbar"><b><?= e(t('معاينة')) ?></b><span class="mt-dev" role="group" aria-label="<?= e(t('حجم المعاينة')) ?>"><button type="button" class="on" data-dev="d" aria-pressed="true"><?= e(t('حاسوب')) ?></button><button type="button" data-dev="m" aria-pressed="false"><?= e(t('جوال')) ?></button></span></div>
         <div class="mt-client"><div class="mt-mhead"><span class="mt-av" aria-hidden="true"><?= e(mb_substr((string)(ws('name') ?? 'A'), 0, 1)) ?></span><div><b><?= e((string)(ws('name') ?? '')) ?></b><small><?= e(t('إلى: أحمد')) ?></small></div><em><?= e(t('الآن')) ?></em></div><div class="mt-subj"><?= e(t('عرضنا الخاص لك')) ?></div><div id="mt-pv" class="rounded-xl border border-ink-200 overflow-hidden"><?= crm_mail_wrap(nl2br(e($demo)), '#') ?></div></div></div></div></section>
 
+    <?php $tq = db()->prepare('SELECT x.id, x.name, x.created_at, x.data LIKE \'%"merge":{%\' AS mg, u.name AS who FROM crm_trash x LEFT JOIN users u ON u.id = x.deleted_by WHERE x.workspace_id = ? AND x.created_at >= ? ORDER BY x.id DESC LIMIT 100'); $tq->execute([$wid, date('Y-m-d H:i:s', time() - 30 * 86400)]); $tr = $tq->fetchAll(); ?>
+    <section id="trash" class="<?= $sec ?> xl:col-span-2"><?= $h2('trash', t('المحذوفات')) ?>
+      <p class="text-xs text-ink-500 mb-3"><?= e(t('العملاء المحذوفون والمدموجون خلال آخر 30 يومًا. استرجاع المدموج يفكّ الدمج ويعيد إليه ما كان له.')) ?></p>
+      <?php if (!$tr): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد عملاء محذوفون.')) ?></p><?php else: ?>
+      <ul class="cs-trash" data-api="<?= e(url('crm_leads')) ?>" data-csrf="<?= e(csrf_token()) ?>"><?php foreach ($tr as $x): ?><li><span class="min-w-0"><b dir="auto"><?= e((string)$x['name'] ?: t('بدون اسم')) ?></b><small><?= e(((int)$x['mg'] ? t('مدموج') : t('محذوف')) . ' · ' . act_ago((string)$x['created_at']) . ($x['who'] ? ' · ' . $x['who'] : '')) ?></small></span><button type="button" class="btn-ghost !py-1.5 !text-xs" data-back="<?= (int)$x['id'] ?>"><?= e((int)$x['mg'] ? t('التراجع عن الدمج') : t('استرجاع')) ?></button></li><?php endforeach; ?></ul>
+      <?php endif; ?></section>
+
     <?php if ($apollo): $ls = json_decode((string)setting('crm_seqsync_last_' . $wid, ''), true) ?: []; ?>
     <section id="apollo" class="<?= $sec ?> xl:col-span-2">
       <div class="flex flex-wrap items-start gap-3">
@@ -209,6 +216,6 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     <?php endif; ?>
   </div>
   <script>window.CSET = <?= json_encode(['pal' => $pal, 'cn' => $cn, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078A4C', '#147A4D', '#1d4ed8', '#7c3aed', '#be123c', '#c2410c', '#081510'],
-    'T' => ['del' => t('حذف'), 'main' => t('الأساسي'), 'colr' => t('اللون %s'), 'mailBody' => $demo, 'unsub' => t('إلغاء الاشتراك في الرسائل'), 'cta' => t('احجز موعدًا'), 'logoUp' => t('اختيار الشعار من المكتبة'), 'logoCh' => t('تغيير الشعار'), 'logoRm' => t('إزالة الشعار'), 'leave' => t('لديك تعديلات غير محفوظة في هذه الصفحة.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    'T' => ['del' => t('حذف'), 'main' => t('الأساسي'), 'colr' => t('اللون %s'), 'mailBody' => $demo, 'unsub' => t('إلغاء الاشتراك في الرسائل'), 'cta' => t('احجز موعدًا'), 'logoUp' => t('اختيار الشعار من المكتبة'), 'logoCh' => t('تغيير الشعار'), 'logoRm' => t('إزالة الشعار'), 'leave' => t('لديك تعديلات غير محفوظة في هذه الصفحة.'), 'err' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'back' => t('تم الاسترجاع.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/crm-set-ux.js?v=<?= asset_v('assets/crm-set-ux.js') ?>"></script>
 <?php });

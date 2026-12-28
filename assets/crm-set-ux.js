@@ -8,6 +8,10 @@
   function form(a) { var i = $('input[name=action][value="' + a + '"]'); return i ? i.form : null; }
   if (window.__csetOn === document.getElementById('cs-grid')) return; window.__csetOn = document.getElementById('cs-grid');
 
+  /* استرجاع عميل محذوف أو مدموج */
+  var tl = $('.cs-trash'); if (tl) tl.addEventListener('click', function (e) { var b = e.target.closest('[data-back]'); if (!b || b.disabled) return; b.disabled = true;
+    var f = new FormData(), say = window.fxToast || function () {}; f.append('_csrf', tl.dataset.csrf); f.append('action', 'restore'); f.append('trash', b.dataset.back);
+    fetch(tl.dataset.api, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) { b.disabled = false; return say(j.error || T.err, 'error'); } b.closest('li').remove(); say(T.back, 'success'); }).catch(function () { b.disabled = false; say(T.err, 'error'); }); });
   /* زر حذف بدل مربع الاختيار */
   function trash(cb) { var row = cb.closest('div'), lb = cb.closest('label'); if (!lb) return; lb.className = 'cs-del'; lb.title = lb.title || T.del; lb.lastChild.nodeType === 3 && (lb.lastChild.textContent = ''); if (cb.disabled) lb.style.opacity = '.4';
     lb.insertAdjacentHTML('beforeend', ic('trash'));

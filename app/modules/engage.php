@@ -414,9 +414,9 @@ function crm_auto_tag(array $l): array
 
 /* ---------- #63 دمج يدوي ---------- */
 /** $keep يفضل، $drop يتمسح بعد ما كل حاجته تتنقل. $pick: [field => 'keep'|'drop'] */
-function crm_merge_leads(int $keep, int $drop, array $pick): bool
+function crm_merge_leads(int $keep, int $drop, array $pick): int
 {
-    $wid = (int)ws('id'); $a = crm_lead($keep); $b = crm_lead($drop); if (!$a || !$b || $keep === $drop) return false;
+    $wid = (int)ws('id'); $a = crm_lead($keep); $b = crm_lead($drop); if (!$a || !$b || $keep === $drop) return 0;
     $set = []; $vals = []; $lost = [];
     foreach (['name', 'company', 'title', 'email', 'phone', 'linkedin', 'country', 'stage', 'deal_value', 'owner_id', 'note', 'pipeline'] as $f) {
         if (!array_key_exists($f, $a)) continue;
@@ -438,9 +438,14 @@ function crm_merge_leads(int $keep, int $drop, array $pick): bool
     foreach (['ext_id', 'src_url', 'link_code', 'coupon', 'referred_by', 'q_budget', 'q_when'] as $f) if (array_key_exists($f, $a) && ($a[$f] === null || $a[$f] === '') && $b[$f] !== null && $b[$f] !== '') { $set[] = "$f = ?"; $vals[] = $b[$f]; }
     $pdo = db(); $pdo->beginTransaction();
     try {
+        // نسخة تكفي للتراجع خلال 30 يومًا: البطاقة المدموجة كاملة، وما نُقل منها، وقيم البطاقة الباقية قبل الدمج
+        $mv = []; foreach (CRM_REL as $tb) { try { $q = $pdo->prepare("SELECT id FROM $tb WHERE lead_id = ? AND workspace_id = ?"); $q->execute([$drop, $wid]); if ($x = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN))) $mv[$tb] = $x; } catch (Throwable $e) {} }
+        $q = $pdo->prepare('SELECT id FROM crm_leads WHERE referred_by = ? AND workspace_id = ?'); $q->execute([$drop, $wid]); $rf = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+        $snap = ['lead' => $b, 'rel' => [], 'merge' => ['keep' => $keep, 'before' => $a, 'after' => [], 'moved' => $mv, 'ref' => $rf]]; $enc = function (array $s): string { $j = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); if ($j === false) throw new RuntimeException('merge snapshot'); return $j; };
+        $pdo->prepare('INSERT INTO crm_trash (workspace_id, lead_id, name, data, deleted_by) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $drop, mb_substr((string)$b['name'], 0, 255), $enc($snap), (int)(current_user()['id'] ?? 0) ?: null]); $tid = (int)$pdo->lastInsertId();
         if (array_key_exists('ext_id', $b) && $b['ext_id']) $pdo->prepare('UPDATE crm_leads SET ext_id = NULL WHERE id = ?')->execute([$drop]); // unique لو موجود
         $vals[] = $keep; $pdo->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals);
-        foreach (['crm_acts', 'crm_deals', 'crm_bookings', 'crm_visits', 'crm_mails', 'crm_notifs', 'crm_tasks'] as $tb) { try { $pdo->prepare("UPDATE $tb SET lead_id = ? WHERE lead_id = ? AND workspace_id = ?")->execute([$keep, $drop, $wid]); } catch (Throwable $e) {} }
+        foreach (CRM_REL as $tb) { try { $pdo->prepare("UPDATE $tb SET lead_id = ? WHERE lead_id = ? AND workspace_id = ?")->execute([$keep, $drop, $wid]); } catch (Throwable $e) {} }
         $pdo->prepare('UPDATE crm_leads SET referred_by = ? WHERE referred_by = ? AND workspace_id = ?')->execute([$keep, $drop, $wid]);
         $pdo->prepare('UPDATE crm_leads SET referred_by = NULL WHERE id = ? AND referred_by = ?')->execute([$keep, $keep]); // مايبقاش مُحيل لنفسه
         $pdo->prepare('DELETE FROM crm_leads WHERE id = ? AND workspace_id = ?')->execute([$drop, $wid]);
@@ -449,7 +454,38 @@ function crm_merge_leads(int $keep, int $drop, array $pick): bool
     if (function_exists('crm_sync_next_from_tasks')) { try { crm_sync_next_from_tasks($keep); } catch (Throwable $e) {} }
     crm_act_add($keep, 'note', '🔗 ' . t('اتدمج معاه: %s', (string)$b['name']) . ($lost ? "\n" . t('قيم لم تُنقل إلى البطاقة:') . "\n" . implode("\n", $lost) : ''));
     if (function_exists('crm_deals_rollup')) crm_deals_rollup($keep);
-    return true;
+    try { $now = crm_lead($keep); if ($now) { foreach ($now as $k => $v) if ($k !== 'updated_at' && array_key_exists($k, $a) && (string)$v !== (string)$a[$k]) $snap['merge']['after'][$k] = $v; db()->prepare('UPDATE crm_trash SET data = ? WHERE id = ?')->execute([$enc($snap), $tid]); } } catch (Throwable $e) { error_log('crm merge snap: ' . $e->getMessage()); }
+    return $tid;
+}
+/** الجداول المرتبطة بالعميل */
+const CRM_REL = ['crm_acts', 'crm_deals', 'crm_bookings', 'crm_visits', 'crm_mails', 'crm_notifs', 'crm_tasks'];
+/** إدراج صف محفوظ بالأعمدة الموجودة فعلًا فقط */
+function crm_row_in(string $tb, array $row, int $wid, string $ig = ''): void
+{
+    static $cols = [];
+    if (!isset($cols[$tb])) { $c = db()->query("SELECT * FROM $tb LIMIT 1"); $cols[$tb] = []; for ($i = 0; $i < $c->columnCount(); $i++) $cols[$tb][] = $c->getColumnMeta($i)['name']; $c->closeCursor(); }
+    $row = array_intersect_key($row, array_flip($cols[$tb])); $row['workspace_id'] = $wid;
+    db()->prepare("INSERT $ig INTO $tb (`" . implode('`,`', array_keys($row)) . '`) VALUES (' . implode(',', array_fill(0, count($row), '?')) . ')')->execute(array_values($row));
+}
+/** يفكّ الدمج: تعود البطاقة بما كان لها، وما أُضيف أو عُدّل بعد الدمج يبقى كما هو. يُعيد رسالة خطأ أو فارغًا */
+function crm_unmerge(array $tr, array $snap): string
+{
+    $wid = (int)ws('id'); $m = (array)$snap['merge']; $keep = (int)($m['keep'] ?? 0); $drop = (int)$tr['lead_id']; $now = crm_lead($keep);
+    if (!$now) return t('البطاقة التي دُمج فيها العميل لم تعد موجودة.');
+    $pdo = db(); $pdo->beginTransaction();
+    try {
+        $set = []; $vals = [];
+        foreach ((array)$m['after'] as $k => $v) if (preg_match('/^[a-z_]+$/', (string)$k) && array_key_exists($k, $now) && array_key_exists($k, (array)$m['before']) && (string)$now[$k] === (string)$v) { $set[] = "`$k` = ?"; $vals[] = $m['before'][$k]; }
+        if ($set) { $vals[] = $keep; $vals[] = $wid; $pdo->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?')->execute($vals); }
+        crm_row_in('crm_leads', (array)$snap['lead'], $wid);
+        foreach ((array)$m['moved'] as $tb => $ids) { $ids = array_filter(array_map('intval', (array)$ids)); if (!in_array($tb, CRM_REL, true)) continue; foreach (array_chunk($ids, 500) as $p) $pdo->prepare("UPDATE $tb SET lead_id = ? WHERE lead_id = ? AND workspace_id = ? AND id IN (" . implode(',', $p) . ')')->execute([$drop, $keep, $wid]); }
+        if ($rf = array_filter(array_map('intval', (array)($m['ref'] ?? [])))) $pdo->prepare('UPDATE crm_leads SET referred_by = ? WHERE referred_by = ? AND workspace_id = ? AND id IN (' . implode(',', $rf) . ')')->execute([$drop, $keep, $wid]);
+        $pdo->prepare('DELETE FROM crm_trash WHERE id = ? AND workspace_id = ?')->execute([(int)$tr['id'], $wid]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('crm unmerge: ' . $e->getMessage()); return t('تعذّر التراجع عن الدمج. لم يتغيّر شيء.'); }
+    foreach ([$keep, $drop] as $x) try { crm_deals_rollup($x); } catch (Throwable $e) {}
+    crm_act_add($keep, 'note', t('أُلغي الدمج مع: %s', (string)($snap['lead']['name'] ?? '')));
+    return '';
 }
 
 /* ---------- نتيجة المكالمة ---------- */

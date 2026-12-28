@@ -199,7 +199,7 @@
     function step() { if (i >= n) return Promise.resolve(last); var part = all.slice(i, i + 200); i += part.length;
       return fn(part).then(function (j) { if (!j.ok) return { ok: false, error: j.error, done: last.done, skip: last.skip }; last = { ok: true, done: last.done + (j.done != null ? j.done : j.n != null ? j.n : part.length), skip: last.skip + (j.skip || 0), error: j.error || last.error }; if (n > 400) toast(P2.working.replace('%s', i.toLocaleString('en-US')).replace('%s', n.toLocaleString('en-US'))); return step(); }); }
     return step(); }
-  function run(fn, local) { return scope().then(function (sc) { if (!sc.ids.length) return; var ask = sc.all && sc.ids.length > 400 ? fxAsk(P2.bigAsk.replace('%s', sc.ids.length.toLocaleString('en-US'))) : Promise.resolve(true);
+  function run(fn, local) { return scope().then(function (sc) { if (!sc.ids.length) return; var ask = sc.ids.length > 1 ? fxAsk(P2.bigAsk.replace('%s', sc.ids.length.toLocaleString('en-US'))) : Promise.resolve(true);
     return ask.then(function (ok) { if (ok === false || ok === null) return; return batched(sc.ids, fn).then(function (j) { done(j); if (sc.all || !j.ok || j.skip) list.reload(); else if (local) local(); }); }); }).catch(no); }
   function done(j) { if (!j.ok) return toast(j.error || L.err, 'error'); if (j.skip) return toast(L.partial.replace('%s', j.done).replace('%s', j.skip) + (j.error ? ' ' + j.error : ''), j.done ? 'info' : 'error'); toast(L.done2.replace('%s', j.done)); }
   $('pb-stage').addEventListener('change', function () { var v = this.value, s0 = list.selected(), el = this; if (!v || !s0.length) return; el.value = '';

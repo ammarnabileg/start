@@ -1107,11 +1107,24 @@ function crm_followup_tick(bool $mail = false): array
 function crm_sla_cfg(): array
 {
     $c = json_decode((string)setting('crm_sla_' . (int)ws('id'), ''), true) ?: [];
-    return $c + ['mins' => 60, 'move_hours' => 0];
+    return $c + ['mins' => 60, 'move_hours' => 0, 'idle' => 0];
+}
+/** عميل مفتوح مرّت عليه المدة المحددة بلا تواصل ولا موعد قادم: إشعار واحد في الجرس يوم يتجاوزها. مغلق افتراضيًا */
+function crm_idle_tick(): int
+{
+    $wid = (int)ws('id'); $d = (int)crm_sla_cfg()['idle']; if ($d < 1) return 0; $now = time(); $at = (int)setting('crm_idle_at_' . $wid, '0');
+    if (!$at) { save_setting('crm_idle_at_' . $wid, (string)$now); return 0; } if ($now - $at < 20 * 3600) return 0;
+    save_setting('crm_idle_at_' . $wid, (string)$now); $L = 'COALESCE(last_contact_at, created_at)';
+    $st = db()->prepare("SELECT id, name, owner_id FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND $L > ? AND $L <= ? AND (next_at IS NULL OR next_at < NOW()) ORDER BY id LIMIT 2000");
+    $st->execute([$wid, date('Y-m-d H:i:s', $at - $d * 86400), date('Y-m-d H:i:s', $now - $d * 86400)]); $by = [];
+    $mem = array_map('intval', array_column(crm_members(), 'id')); foreach ($st->fetchAll() as $l) $by[in_array((int)$l['owner_id'], $mem, true) ? (int)$l['owner_id'] : 0][] = $l;
+    foreach ($by as $o => $x) crm_notify($o ?: null, count($x) === 1 ? (int)$x[0]['id'] : null, 'idle', count($x) === 1 ? ['%s بلا تواصل. المدة بالأيام: %s', (string)$x[0]['name'], $d] : ['%s من العملاء بلا تواصل. المدة بالأيام: %s. أولهم: %s', count($x), $d, (string)$x[0]['name']]);
+    return count($by);
 }
 /** بيشتغل مع الـ cron ومع فتح صفحة العملاء: عميل جديد عدّى الوقت ومحدش كلّمه → تنبيه، ولو عدّى وقت أطول → يتنقل لحد تاني */
 function crm_sla_tick(): int
 {
+    try { crm_idle_tick(); } catch (Throwable $e) { error_log('crm idle: ' . $e->getMessage()); }
     $wid = (int)ws('id'); $c = crm_sla_cfg(); $n = 0;
     // بنبدأ من وقت تشغيل الميزة، عشان أول مرة ماتطلعش تنبيهات لكل العملاء القدام
     $since = (string)setting('crm_sla_since_' . $wid, '');
