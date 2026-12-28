@@ -3646,3 +3646,9 @@ body:has(#tm.ta) .fixed.bottom-4.inset-x-0 *{pointer-events:none}
 .tl-c{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}.tl-c header{display:flex;gap:10px;align-items:center;margin:0 -16px 6px;padding:14px 16px;border-bottom:1px solid rgb(var(--ink-200))}.tl-c header u{width:30px;height:30px}.tl-c header s{width:35%;height:9px}.tl-c p{height:38px;border-radius:12px;background:rgb(var(--ink-100))}.tl-c .me{align-self:flex-end;background:var(--tas)}.tl-c footer{margin-top:auto;height:44px;border:1px solid rgb(var(--ink-200));border-bottom:2px solid var(--ta);border-radius:10px}
 @media(max-width:1023px){.tl{grid-template-columns:1fr;min-height:0}.tl-p{display:none}}
 @media(max-width:640px){.tl-go{width:100%}}
+
+/* موجز الحملة */
+.abp-s{font-size:1rem!important}.abp-set{margin-top:24px;padding-top:18px;border-top:1px solid rgb(var(--ink-200))}.abp-set h3{font-weight:700;color:rgb(var(--ink-900))}.abp-set dl{display:grid;gap:6px;margin-top:10px;font-size:.875rem}.abp-set dl div{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:12px}.abp-set dt{color:rgb(var(--ink-600))}.abp-set dd{color:rgb(var(--ink-900));overflow-wrap:anywhere}
+.abp-ad{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;margin-top:14px;padding:12px;border:1px solid rgb(var(--ink-200));border-radius:12px;break-inside:avoid;font-size:.875rem}.abp-ad img,.abp-ad>span{width:96px;height:96px;object-fit:cover;border-radius:8px;background:rgb(var(--ink-100));display:grid;place-items:center;color:rgb(var(--ink-500))}.abp-ad p{color:rgb(var(--ink-700));margin-top:4px;overflow-wrap:anywhere}.abp-ad small{color:rgb(var(--ink-600));overflow-wrap:anywhere}
+@media (max-width:640px){.abp-set dl div{grid-template-columns:1fr;gap:0}.abp-ad{grid-template-columns:64px minmax(0,1fr)}.abp-ad img,.abp-ad>span{width:64px;height:64px}}
+.abp-ad b,.abp-ad small{display:block}
