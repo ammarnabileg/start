@@ -87,31 +87,81 @@ function mi_addrs(string $s): array
     return array_values($o);
 }
 
+/** تنسيق الرسالة من المحرر: وسوم وخصائص مسموحة فقط، وما عداها يُحذف ويبقى نصه */
+function mi_html_out(string $h): string
+{
+    $h = trim(mb_scrub($h, 'UTF-8')); if ($h === '') return '';
+    $ok = ['div', 'p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'ul', 'ol', 'li', 'a', 'blockquote', 'span', 'font', 'hr']; $kill = ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'template', 'noscript', 'head', 'title', 'meta', 'link', 'base'];
+    $d = new DOMDocument(); $was = libxml_use_internal_errors(true); $d->loadHTML('<?xml encoding="UTF-8"?><html><body><div id="r">' . $h . '</div></body></html>', LIBXML_NONET); libxml_clear_errors(); libxml_use_internal_errors($was);
+    $root = $d->getElementsByTagName('body')->item(0); if (!$root) return '';
+    $css = function (string $v): string { $o = []; foreach (explode(';', $v) as $x) if (preg_match('/^\s*(color|background-color|text-align|direction|font-weight|font-style|text-decoration(?:-line)?|font-size)\s*:\s*([a-z0-9#%.,() -]{1,60})\s*$/i', $x, $m) && !preg_match('/url|expression|var/i', $m[2])) $o[] = strtolower($m[1]) . ':' . $m[2]; return implode(';', $o); };
+    $walk = function (DOMNode $n) use (&$walk, $ok, $kill, $css) {
+        foreach (iterator_to_array($n->childNodes) as $c) {
+            if ($c instanceof DOMText) continue; if (!$c instanceof DOMElement) { $n->removeChild($c); continue; }
+            $t = strtolower($c->tagName); if (in_array($t, $kill, true)) { $n->removeChild($c); continue; }
+            $walk($c); if (!in_array($t, $ok, true)) { while ($c->firstChild) $n->insertBefore($c->firstChild, $c); $n->removeChild($c); continue; }
+            $at = []; foreach ($c->attributes as $a) $at[strtolower($a->name)] = $a->value; foreach (array_keys($at) as $k) $c->removeAttribute($k);
+            if (isset($at['style']) && ($v = $css($at['style'])) !== '') $c->setAttribute('style', $v); if (in_array($at['dir'] ?? '', ['rtl', 'ltr', 'auto'], true)) $c->setAttribute('dir', $at['dir']);
+            if ($t === 'font' && preg_match('/^#[0-9a-f]{6}$/i', $at['color'] ?? '')) $c->setAttribute('color', $at['color']); if ($t === 'a' && preg_match('~^(https?://|mailto:)[^\s"\'<>]+$~i', $at['href'] ?? '')) $c->setAttribute('href', $at['href']);
+        }
+    };
+    $walk($root); $o = ''; foreach ($root->childNodes as $c) $o .= $d->saveHTML($c); return $o;
+}
+
+/** توقيع المستخدم لكل صندوق */
+function mi_sig_key(int $me, string $k): string { return 'mi_sig_' . $me . '_' . $k; }
+
+/** اقتراح مستلمين: عملاء يحق للعضو فتحهم، وزملاؤه في الشركة */
+function mi_people(int $me, int $wid, string $q): array
+{
+    $q = trim(mb_substr($q, 0, 60)); if (mb_strlen($q) < 2) return []; $l = '%' . addcslashes($q, '%_\\') . '%'; $o = [];
+    $st = db()->prepare("SELECT u.name n, u.email e FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' AND u.id <> ? AND (u.name LIKE ? OR u.email LIKE ?) LIMIT 4"); $st->execute([$wid, $me, $l, $l]); foreach ($st->fetchAll() as $x) $o[mb_strtolower($x['e'])] = ['n' => (string)$x['n'], 'e' => (string)$x['e'], 'k' => t('زميل')];
+    if (ms_crm()) { $mg = can('crm.manage'); $st = db()->prepare("SELECT name n, email e, company c FROM crm_leads WHERE workspace_id = ? AND email LIKE '%@%' AND (name LIKE ? OR email LIKE ? OR company LIKE ?)" . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)') . ' ORDER BY id DESC LIMIT 8'); $st->execute(array_merge([$wid, $l, $l, $l], $mg ? [] : [$me]));
+        foreach ($st->fetchAll() as $x) if (filter_var($x['e'], FILTER_VALIDATE_EMAIL)) $o += [mb_strtolower($x['e']) => ['n' => (string)$x['n'], 'e' => (string)$x['e'], 'k' => (string)$x['c'] ?: t('عميل')]]; }
+    return array_slice(array_values($o), 0, 8);
+}
+
+/** وقت الإرسال المجدول بتوقيت الشركة، ويعود بتوقيت UTC */
+function mi_when(string $v): string
+{
+    if ($v === '') return ''; $z = new DateTimeZone(site_timezone()); $d = DateTime::createFromFormat('!Y-m-d\TH:i', $v, $z);
+    if (!$d || $d->format('Y-m-d\TH:i') !== $v || $d->getTimestamp() < time() + 120 || $d->getTimestamp() > time() + 30 * 86400) throw new RuntimeException(t('اختر وقتًا بعد دقيقتين على الأقل وخلال 30 يومًا.'));
+    return $d->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+}
+
 /** إرسال رسالة جديدة، أو رد على $re (وللجميع إن كان $all) */
 function mi_send(int $uid, string $em, array $p, array $files): void
 {
-    $re = (string)($p['re'] ?? ''); $txt = trim(str_replace("\r", '', (string)($p['body'] ?? ''))); $sub = trim((string)preg_replace('/\s+/u', ' ', (string)($p['subject'] ?? '')));
+    foreach (['re', 'body', 'html', 'subject', 'to', 'cc', 'bcc', 'rto', 'at', 'imp'] as $k) if (isset($p[$k]) && !is_string($p[$k])) throw new RuntimeException(t('طلب غير صحيح.'));
+    $re = (string)($p['re'] ?? ''); $fwd = $re !== '' && !empty($p['fwd']); $when = $re === '' ? mi_when((string)($p['at'] ?? '')) : ''; if (strlen((string)($p['html'] ?? '')) > 400000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
+    $rich = mi_html_out((string)($p['html'] ?? '')); $txt = $rich !== '' ? trim(html_entity_decode(strip_tags($rich), ENT_QUOTES, 'UTF-8'), " \n\r\t\u{a0}") : trim(str_replace("\r", '', (string)($p['body'] ?? ''))); $sub = trim((string)preg_replace('/\s+/u', ' ', (string)($p['subject'] ?? '')));
     $rc = function (array $l) { return array_map(function ($a) { return ['emailAddress' => ['address' => $a]]; }, $l); };
-    if ($txt === '' && !$files) throw new RuntimeException(t('اكتب نص الرسالة.'));
+    if ($txt === '' && !$files && !$fwd) throw new RuntimeException(t('اكتب نص الرسالة.'));
     if (mb_strlen($txt) > 50000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
-    $html = '<div dir="auto" style="font-family:Arial,Tahoma,sans-serif;font-size:14px;line-height:1.7">' . nl2br(e($txt), false) . '</div>'; $box = uc_mail_get($uid, $em); $root = uc_ms_root($box); $msg = []; $path = $root . '/sendMail'; $alt = null;
+    $html = '<div dir="auto" style="font-family:Arial,Tahoma,sans-serif;font-size:14px;line-height:1.7">' . ($rich !== '' ? $rich : nl2br(e($txt), false)) . '</div>'; $box = uc_mail_get($uid, $em); $root = uc_ms_root($box); $msg = []; $path = $root . '/sendMail'; $alt = null;
+    $who = function () use ($p, $rc) { // المستلمون بلا تكرار بين الخانات
+        $to = mi_addrs((string)($p['to'] ?? '')); $cc = array_values(array_udiff(mi_addrs((string)($p['cc'] ?? '')), $to, 'strcasecmp')); $bc = array_values(array_udiff(mi_addrs((string)($p['bcc'] ?? '')), $to, $cc, 'strcasecmp')); $rt = mi_addrs((string)($p['rto'] ?? ''));
+        if (!$to) throw new RuntimeException(t('اكتب عنوان المستلم.')); if (count($to) + count($cc) + count($bc) > 50) throw new RuntimeException(t('الحد الأقصى 50 مستلمًا في الرسالة.')); if (count($rt) > 5) throw new RuntimeException(t('اكتب 5 عناوين كحد أقصى في «الرد على».'));
+        return ['toRecipients' => $rc($to), 'ccRecipients' => $rc($cc)] + ($bc ? ['bccRecipients' => $rc($bc)] : []) + ($rt ? ['replyTo' => $rc($rt)] : []);
+    };
     if ($re !== '') {
         if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $re)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
         $path = $root . '/messages/' . rawurlencode($re); $x = mi_get($uid, $em, $path . '?$select=subject,from,replyTo,toRecipients,ccRecipients,receivedDateTime,body'); $f = mi_who((array)($x['from'] ?? [])); $b = (string)($x['body']['content'] ?? '');
         $b = strtolower((string)($x['body']['contentType'] ?? '')) === 'html' ? (string)preg_replace('#</?(html|head|body)\b[^>]*>#i', '', mi_clean($b)) : nl2br(e($b), false);
         $html .= '<br><div dir="auto" style="color:#555;font-size:13px">' . e($f['n'] . ' <' . $f['e'] . '> · ' . fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A')) . '</div><blockquote style="margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid #ccc">' . $b . '</blockquote>'; // Microsoft لا تضيف الرسالة الأصلية حين نرسل النص بأنفسنا
-        if (!empty($box['via'])) { // إن رفضت Microsoft «الرد» على Shared mailbox أرسلناه رسالةً عادية إلى المستلمين أنفسهم
+        if ($fwd) $msg = $who(); // المرفقات الأصلية تضيفها Microsoft مع إعادة التوجيه
+        elseif (!empty($box['via'])) { // إن رفضت Microsoft «الرد» على Shared mailbox أرسلناه رسالةً عادية إلى المستلمين أنفسهم
             $ad = function ($l) use ($em) { $o = []; foreach ((array)$l as $a) { $e = mi_who((array)$a)['e']; if (filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $em) !== 0) $o[mb_strtolower($e)] = $e; } return $o; };
             $t1 = $ad($x['replyTo'] ?? []) ?: $ad([$x['from'] ?? []]); $c1 = empty($p['all']) ? [] : array_diff_key($ad($x['toRecipients'] ?? []) + $ad($x['ccRecipients'] ?? []), $t1); $s0 = (string)($x['subject'] ?? '');
             if ($t1) $alt = ['subject' => preg_match('/^\s*(re|رد)\s*:/iu', $s0) ? $s0 : 'RE: ' . $s0, 'toRecipients' => $rc(array_values($t1)), 'ccRecipients' => $rc(array_values($c1))];
         }
-        $path .= empty($p['all']) ? '/reply' : '/replyAll';
+        $path .= $fwd ? '/forward' : (empty($p['all']) ? '/reply' : '/replyAll');
     } else {
-        $to = mi_addrs((string)($p['to'] ?? '')); $cc = array_values(array_udiff(mi_addrs((string)($p['cc'] ?? '')), $to, 'strcasecmp'));
-        if (!$to) throw new RuntimeException(t('اكتب عنوان المستلم.')); if (count($to) + count($cc) > 50) throw new RuntimeException(t('الحد الأقصى 50 مستلمًا في الرسالة.'));
+        $to = $who();
         if ($sub === '') throw new RuntimeException(t('اكتب عنوان الرسالة.'));
-        $msg = ['subject' => mb_substr($sub, 0, 250), 'toRecipients' => $rc($to), 'ccRecipients' => $rc($cc)];
+        $msg = ['subject' => mb_substr($sub, 0, 250)] + $to; if ($when !== '') $msg['singleValueExtendedProperties'] = [['id' => 'SystemTime 0x3FEF', 'value' => $when]]; // PidTagDeferredSendTime: يبقى عند Microsoft حتى موعده
     }
+    if (in_array($p['imp'] ?? '', ['high', 'low'], true)) $msg['importance'] = $p['imp']; if (!empty($p['rr'])) $msg['isReadReceiptRequested'] = true; if (!empty($p['dr'])) $msg['isDeliveryReceiptRequested'] = true;
     $msg['body'] = ['contentType' => 'HTML', 'content' => $html]; $n = 0;
     foreach ($files as $f) {
         if (($n += (int)$f['size']) > MI_ATT) throw new RuntimeException(t('مجموع المرفقات أكبر من 3 ميجابايت. أزل بعضها ثم أعد الإرسال.'));
