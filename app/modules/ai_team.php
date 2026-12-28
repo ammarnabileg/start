@@ -234,7 +234,11 @@ html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at
 @keyframes awBlink{0%,100%{opacity:1}50%{opacity:.35}}
 #ai-workforce .aw-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--awm);font-size:11px;padding:6px 11px 12px;flex-wrap:wrap}
 #ai-workforce .aw-cap .mark{color:#52D091;font-weight:750}
-@media(max-width:780px){#ai-workforce .aw-frame{padding:10px 6px}#ai-workforce .aw-visual{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}#ai-workforce .aw-visual::-webkit-scrollbar{display:none}#ai-workforce .aw-visual svg{min-width:900px}#ai-workforce .aw-tags{right:auto;width:900px}#ai-workforce .aw-tag{font-size:11px;padding:3px 8px;gap:4px}#ai-workforce .aw-tag .aw-tst{display:none}}
+#ai-workforce .aw-frame{container-type:inline-size}
+@container (max-width:1300px){#ai-workforce .aw-tag .aw-tst{display:none}}
+@container (max-width:1000px){#ai-workforce .aw-visual{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;cursor:grab}#ai-workforce .aw-visual.drag{cursor:grabbing;user-select:none}#ai-workforce .aw-visual::-webkit-scrollbar{display:none}#ai-workforce .aw-visual svg{width:1320px;max-width:none}#ai-workforce .aw-tags{right:auto;width:1320px}#ai-workforce .aw-tag .aw-tst{display:inline}}
+@container (max-width:560px){#ai-workforce .aw-visual svg,#ai-workforce .aw-tags{width:1040px}#ai-workforce .aw-tag{font-size:11px;padding:3px 8px;gap:4px}#ai-workforce .aw-tag .aw-tst{display:none}}
+@media(max-width:780px){#ai-workforce .aw-frame{padding:10px 6px}}
 @media(prefers-reduced-motion:reduce){#ai-workforce .aw-tag.on .aw-tdot{animation:none}}
 </style>
 CSS;
@@ -262,23 +266,27 @@ CSS;
   // إعادة تشغيل نبضة الإشارات للأقسام النشطة باستمرار (المحرّك بيهدأ بعد كل دورة)
   var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)');
   setInterval(function(){ if(!(RM&&RM.matches) && active.length && window.aiTeamNetwork && !document.hidden) window.aiTeamNetwork.cycleMany(active.slice()); }, 4800);
-  // على الجوال: جولة واحدة ذهابًا وإيابًا تُظهر أن المشهد يُسحب، وتتوقف نهائيًّا عند أول لمسة أو مع تقليل الحركة
+  // المساحة الضيقة: المشهد يتحرك يمينًا ويسارًا، ويقف عند المرور فوقه أو لمسه، ويُسحب بالماوس، ولا يتحرك تلقائيًّا مع تقليل الحركة
   var vis=root.querySelector('.aw-visual');
-  if(vis&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){
-    var dir=1, done=false, lastT=0, pos=vis.scrollLeft, SPEED=55; // ~55px/ث
-    function bump(){ done=true; }
-    ['touchstart','pointerdown','wheel','mousedown'].forEach(function(ev){ vis.addEventListener(ev,bump,{passive:true}); });
-    function tick(ts){
-      if(done)return; requestAnimationFrame(tick);
-      var max=vis.scrollWidth-vis.clientWidth;
-      if(max<=8||document.hidden){ lastT=ts; pos=vis.scrollLeft; return; } // شاشة كبيرة: مفيش سحب
-      if(!lastT){ lastT=ts; return; }
-      var dt=(ts-lastT)/1000; lastT=ts; if(dt>0.1)dt=0.1;
-      pos+=dir*SPEED*dt;
-      if(pos>=max){ pos=max; dir=-1; } else if(pos<=0){ pos=0; if(dir<0)done=true; dir=1; }
+  if(vis){
+    var dir=1, lastT=0, pos=0, hold=0, over=false, SPEED=45, D=null, moved=false;
+    function rest(ms){ hold=Math.max(hold,performance.now()+ms); }
+    function room(){ return vis.scrollWidth-vis.clientWidth; }
+    vis.addEventListener('mouseenter',function(){ over=true; }); vis.addEventListener('mouseleave',function(){ over=false; });
+    vis.addEventListener('focusin',function(){ rest(8000); });
+    ['touchstart','touchmove','wheel'].forEach(function(ev){ vis.addEventListener(ev,function(){ rest(5000); },{passive:true}); });
+    vis.addEventListener('dragstart',function(e){ e.preventDefault(); });
+    vis.addEventListener('mousedown',function(e){ moved=false; if(e.button||room()<=8)return; D={x:e.clientX,s:vis.scrollLeft}; });
+    window.addEventListener('mousemove',function(e){ if(!D)return; if(!moved&&Math.abs(e.clientX-D.x)<5)return; moved=true; vis.classList.add('drag'); vis.scrollLeft=D.s-(e.clientX-D.x); rest(4000); });
+    window.addEventListener('mouseup',function(){ D=null; vis.classList.remove('drag'); });
+    vis.addEventListener('click',function(e){ if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; } },true);
+    if(!(RM&&RM.matches)) requestAnimationFrame(function tick(ts){
+      requestAnimationFrame(tick);
+      var max=room(), dt=lastT?Math.min(.1,(ts-lastT)/1000):0; lastT=ts;
+      if(max<=8||document.hidden||over||D||performance.now()<hold||RM.matches){ pos=vis.scrollLeft; return; }
+      pos+=dir*SPEED*dt; if(pos>=max){ pos=max; dir=-1; } else if(pos<=0){ pos=0; dir=1; }
       vis.scrollLeft=pos;
-    }
-    requestAnimationFrame(tick);
+    });
   }
 })();
 </script>
