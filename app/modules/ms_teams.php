@@ -23,10 +23,10 @@ function tm_auth_url(int $uid, string $hint = '', int $lvl = 1): string
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => tm_scope($lvl), 'state' => $_SESSION['ms_oauth_state']] + ($hint !== '' ? ['login_hint' => $hint] : ['prompt' => 'select_account']));
 }
 /** رابط موافقة المسؤول مرة واحدة للشركة كلها. لا يحمل أي سر */
-function tm_admin_url(): string
+function tm_admin_url(int $lvl = 1): string
 {
     $c = uc_ms_cfg();
-    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, tm_perms(3))), 'redirect_uri' => uc_ms_redirect(), 'state' => 'teams']);
+    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, tm_perms($lvl))), 'redirect_uri' => uc_ms_redirect(), 'state' => 'teams']);
 }
 function tm_save(int $uid, array $tok, int $wid, string $refresh = '', int $lvl = 1): void
 {
@@ -175,7 +175,7 @@ function tm_react(int $uid, string $path, string $e, bool $on): void
     if (!in_array($e, TM_EMOJI, true)) throw new RuntimeException(t('طلب غير صحيح.')); tm_api(tm_access($uid), 'POST', $path . ($on ? '/setReaction' : '/unsetReaction'), ['reactionType' => $e]);
 }
 const TM_EMOJI = ['👍', '❤️', '😆', '😮', '😢', '😡', '🙏', '🎉', '👏', '✅', '🔥', '👀'];
-function tm_edit(int $uid, string $id, string $mid, array $p): void { $m = tm_access($uid); tm_need($m, 2); $path = '/chats/' . tm_chk($id) . '/messages/' . tm_mid($mid); if (!(tm_msg(tm_api($m, 'GET', $path), $m['id'])['me'] ?? false)) throw new RuntimeException(t('يمكنك تعديل رسائلك فقط.')); $b = tm_body($m, ['html' => $p['html'] ?? ''], []); tm_api($m, 'PATCH', $path, ['body' => $b['body']]); }
+function tm_edit(int $uid, string $id, string $mid, array $p): void { $m = tm_access($uid); tm_need($m, 2); $path = '/chats/' . tm_chk($id) . '/messages/' . tm_mid($mid); $old = tm_msg(tm_api($m, 'GET', $path), $m['id']); if (!($old['me'] ?? false)) throw new RuntimeException(t('يمكنك تعديل رسائلك فقط.')); if ($old['at'] || $old['im'] || $old['ix']) throw new RuntimeException(t('في هذه الرسالة صورة أو ملف أو اقتباس. عدّلها من Teams حتى لا يُحذف.')); $b = tm_body($m, ['html' => $p['html'] ?? ''], []); tm_api($m, 'PATCH', $path, ['body' => $b['body']]); }
 function tm_del(int $uid, string $id, string $mid): void { $m = tm_access($uid); tm_need($m, 2); tm_api($m, 'POST', '/users/' . rawurlencode($m['id']) . '/chats/' . tm_chk($id) . '/messages/' . tm_mid($mid) . '/softDelete'); }
 /** مقروءة أو غير مقروءة أو مخفية في Teams نفسه */
 function tm_mark(int $uid, string $id, string $do, string $since): void
