@@ -202,3 +202,6 @@ html.dark .auth-feat-t span{color:rgb(var(--ink-700))}
 @keyframes auth-wr{50%{opacity:.25}}
 @media (max-width:640px){.auth-wr-qr{display:none}}
 @media (prefers-reduced-motion:reduce){.auth-wr-w i{animation:none}}
+.auth-body [data-wr][hidden]{display:none!important}
+.auth-body .auth-wr-num{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.7rem .9rem;border:1px solid rgb(var(--ink-200));border-radius:12px;font-size:.92rem;color:rgb(var(--ink-800))}
+.auth-wr-num button{background:none;border:0;cursor:pointer;min-height:2.5rem}
