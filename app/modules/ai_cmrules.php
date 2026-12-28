@@ -253,7 +253,7 @@ function acr_ai_text(int $wid, array $cfg, string $tx, string $channel, string $
 {
     $ctx = trim($ins) !== '' ? t('تعليمات صاحب الصفحة للرد: %s', trim($ins)) : '';
     $d = ai_decide($wid, $cfg, $tx, $channel, trim($ctx . "\n" . $hist)); if ($logAcc !== null) kbq_log($wid, $tx, $logAcc, $d, $channel);
-    $x = trim((string)($d['reply'] ?? ''), " \n\"'«»");
+    $x = utrim((string)($d['reply'] ?? ''), " \n\"'«»");
     if ($channel === 'comment' && ($d['src'] ?? '') === 'skip') return ['', false, (string)($d['reason'] ?? ''), true]; // منشن أو بلا نص: لا رد ولا تنبيه للفريق
     if (($d['action'] ?? '') === 'handoff' || $x === '') return ['', true, (string)($d['reason'] ?? '')];
     return [function_exists('ai_sign') ? ai_sign($cfg, $x) : $x, false, '', false, (string)($d['guard'] ?? '')]; // الخامس: سبب عدم اجتياز فحص السلامة، فلا يُرسل النص

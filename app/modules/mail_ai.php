@@ -43,6 +43,6 @@ function ma_run(int $uid, array $box, array $p): array
     try { $r = mc_chat($uid, $ms, $task, function () use ($ms, $max, $task, $uid) { ma_quota($uid); return ai_chat($ms, $max, $task); }); } finally { if ($kb === null) unset($GLOBALS['__kb_skip']); else $GLOBALS['__kb_skip'] = $kb; }
     $o = trim((string)preg_replace('/^\s*```[a-z]*\s*|\s*```\s*$/i', '', (string)($r['text'] ?? ''))); if ($o === '') throw new RuntimeException(t('لم يصل رد مفهوم من الذكاء الاصطناعي. أعد المحاولة.'));
     $a = ['text' => mb_substr($o, 0, 20000), 'by' => !empty($r['cop']) ? t('كتبها Copilot من حسابك في Microsoft، دون استهلاك رصيد المنصة.') : (!empty($r['nolic']) ? t('كُتبت برصيد المنصة، لأن رخصة Microsoft 365 Copilot غير مخصصة لحسابك.') : '')];
-    if ($op === 'subj' || $op === 'sum') { $a['lines'] = array_slice(array_values(array_filter(array_map(function ($l) { return mb_substr(trim((string)preg_replace('/^\s*(\d+[.)\-]|[-*•])\s*/u', '', $l), " \t\"«»*"), 0, 400); }, explode("\n", $o)))), 0, 3); if (!$a['lines']) throw new RuntimeException(t('لم يصل رد مفهوم من الذكاء الاصطناعي. أعد المحاولة.')); }
+    if ($op === 'subj' || $op === 'sum') { $a['lines'] = array_slice(array_values(array_filter(array_map(function ($l) { return mb_substr((string)preg_replace(['/^\s*(\d+[.)\-]|[-*•])\s*/u', '/^[\s"«»*]+|[\s"«»*]+$/u'], '', $l), 0, 400); }, explode("\n", $o)))), 0, 3); if (!$a['lines']) throw new RuntimeException(t('لم يصل رد مفهوم من الذكاء الاصطناعي. أعد المحاولة.')); }
     return $a;
 }

@@ -16,7 +16,7 @@ function mt_save(int $wid, int $uid, array $p): void
     $s = function (string $k, int $n) use ($p): string { return is_string($p[$k] ?? null) ? mb_substr(trim((string)preg_replace('/\s+/u', ' ', mb_scrub($p[$k], 'UTF-8'))), 0, $n) : ''; };
     $n = $s('name', 80); $c = mb_strtolower(ltrim($s('code', 31), '/')); $id = (int)$s('id', 12); $h = is_string($p['html'] ?? null) ? $p['html'] : ''; if ($n === '') throw new RuntimeException(t('اكتب اسم القالب.'));
     if ($c !== '' && !preg_match('/^[\p{L}\p{N}_-]{2,30}$/u', $c)) throw new RuntimeException(t('الاختصار من حرفين إلى 30 حرفًا أو رقمًا، بلا مسافات.')); if (strlen($h) > 100000) throw new RuntimeException(t('نص القالب طويل جدًا.'));
-    $h = mi_html_out($h); if (trim(html_entity_decode(strip_tags($h), ENT_QUOTES, 'UTF-8'), " \n\r\t\u{a0}") === '') throw new RuntimeException(t('اكتب نص القالب.')); if ($id) mt_one($wid, $id);
+    $h = mi_html_out($h); if (utrim(html_entity_decode(strip_tags($h), ENT_QUOTES, "UTF-8"), " \n\r\t\u{a0}") === '') throw new RuntimeException(t('اكتب نص القالب.')); if ($id) mt_one($wid, $id);
     ai_lock('mail_tpl', $wid, 5);
     try {
         if ($c !== '') { $q = db()->prepare('SELECT 1 FROM mail_templates WHERE workspace_id = ? AND code = ? AND id <> ?'); $q->execute([$wid, $c, $id]); if ($q->fetchColumn()) throw new RuntimeException(t('هذا الاختصار مستخدم في قالب آخر.')); }

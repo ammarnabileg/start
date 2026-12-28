@@ -70,7 +70,7 @@ function ms_lead(string $em): ?array
     $ow = ''; if ($l['owner_id']) { $u = db()->prepare('SELECT name FROM users WHERE id = ?'); $u->execute([(int)$l['owner_id']]); $ow = (string)$u->fetchColumn(); }
     $ks = crm_act_kinds(); $ac = []; foreach (array_slice(crm_acts($id), 0, 4) as $a) $ac[] = ['k' => is_array($ks[$a['kind']] ?? '') ? (string)end($ks[$a['kind']]) : (string)($ks[$a['kind']] ?? ''), 'b' => mb_substr((string)$a['body'], 0, 160), 'd' => fmt_date((string)$a['created_at'], 'd/m/Y')];
     $st = ['open' => t('مفتوحة'), 'won' => t('رابحة'), 'lost' => t('خاسرة')]; $cur = (string)setting('crm_currency_' . $wid, '');
-    return ['id' => $id, 'n' => (string)$l['name'], 'c' => trim((string)$l['title'] . ' · ' . (string)$l['company'], ' ·'), 'st' => (string)(crm_stages()[$l['stage']] ?? $l['stage']), 'o' => $ow, 'ph' => (string)$l['phone'],
+    return ['id' => $id, 'n' => (string)$l['name'], 'c' => utrim((string)$l['title'] . ' · ' . (string)$l['company'], ' ·'), 'st' => (string)(crm_stages()[$l['stage']] ?? $l['stage']), 'o' => $ow, 'ph' => (string)$l['phone'],
         'nx' => $l['next_at'] ? fmt_date((string)$l['next_at'], 'd/m/Y') : '', 'u' => url('prospects', ['lead' => $id]), 'a' => $ac,
         'dl' => array_map(function ($x) use ($st, $cur) { return ['t' => (string)$x['title'], 'v' => (float)$x['value'] ? trim(number_format((float)$x['value']) . ' ' . $cur) : '', 's' => $st[$x['status']] ?? '']; }, $d->fetchAll())];
 }

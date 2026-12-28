@@ -112,9 +112,9 @@ function ai_agent_ajax(string $a): void
         $m = trim((string)($_POST['m'] ?? '')); if ($m === '') $J(['ok' => false, 'error' => t('اكتب رسالة للتجربة.')]);
         if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا.')]);
         if (ai_kb($wid) === '') $J(['ok' => false, 'error' => t('قاعدة المعرفة فارغة: لن يتمكن الرد الذكي من الرد.')]);
-        try { $cf = ai_reply_cfg($wid); $t0 = microtime(true); $d = ai_decide($wid, $cf, mb_substr($m, 0, 1500), ($_POST['ch'] ?? '') === 'comment' ? 'comment' : 'message', '', true); $ms = (int)((microtime(true) - $t0) * 1000); $d['reply'] = ai_sign($cf, trim((string)$d['reply'], " \n\"'«»")); }
+        try { $cf = ai_reply_cfg($wid); $t0 = microtime(true); $d = ai_decide($wid, $cf, mb_substr($m, 0, 1500), ($_POST['ch'] ?? '') === 'comment' ? 'comment' : 'message', '', true); $ms = (int)((microtime(true) - $t0) * 1000); $d['reply'] = ai_sign($cf, utrim((string)$d['reply'], " \n\"'«»")); }
         catch (Throwable $e) { $J(['ok' => false, 'error' => $msg($e)]); }
-        $J(['ok' => true, 'action' => $d['action'], 'reply' => trim((string)$d['reply'], " \n\"'«»"), 'reason' => (string)($d['reason'] ?? ''), 'src' => (string)($d['src'] ?? 'ai'),
+        $J(['ok' => true, 'action' => $d['action'], 'reply' => utrim((string)$d['reply'], " \n\"'«»"), 'reason' => (string)($d['reason'] ?? ''), 'src' => (string)($d['src'] ?? 'ai'),
             'look' => $d['look'] ?? null, 'routed' => !empty($d['routed']), 'smart' => (bool)$cf['save']['smart'], 'guard' => (string)($d['guard'] ?? ''), 'fast' => !empty($d['fast']), 'model' => (string)($d['model'] ?? ''),
             'cost' => isset($d['cost']) || isset($d['routeCost']) ? round((float)($d['cost'] ?? 0) + (float)($d['routeCost'] ?? 0), 5) : null, 'ms' => $ms]);
     }

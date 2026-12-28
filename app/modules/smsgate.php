@@ -105,7 +105,7 @@ function smsgate_opted_out(int $wid, string $phone): bool
     $st = db()->prepare("SELECT body FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 ORDER BY id DESC LIMIT 100");
     $st->execute([$wid, smsgate_norm($phone, $wid)]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $b) {
-        $w = mb_strtolower(trim((string)$b, " \t\n\r.!،"));
+        $w = mb_strtolower((string)preg_replace('/^[\s\p{P}\p{S}\p{Cf}]+|[\s\p{P}\p{S}\p{Cf}]+$/u', '', (string)$b));
         if (in_array($w, ['stop', 'stopall', 'unsubscribe', 'cancel', 'quit', 'end', 'إلغاء', 'الغاء', 'إيقاف', 'ايقاف', 'وقف', 'توقف'], true)) return true;
         if (in_array($w, ['start', 'unstop', 'اشتراك', 'تفعيل'], true)) return false;
     }

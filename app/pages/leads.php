@@ -336,7 +336,7 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
                 </div>
                 <dl class="mt-2 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1 text-sm">
                   <?php foreach ((array)($l['fields'] ?? []) as $k => $v): if ($v === null || $v === [] || (is_scalar($v) && trim((string)$v) === '')) continue; if (is_scalar($v) && in_array((string)$v, array_filter([$name, $phone, $mail]), true)) continue; ?>
-                    <div class="min-w-0"><dt class="inline text-ink-500"><?= e($fLbl[mb_strtolower(trim((string)$k))] ?? rtrim(str_replace('_', ' ', (string)$k), ' :؟?')) ?>:</dt> <dd class="inline text-ink-900 break-words"><?= e(is_scalar($v) ? (string)$v : implode('، ', array_filter((array)$v, 'is_scalar'))) ?></dd></div>
+                    <div class="min-w-0"><dt class="inline text-ink-500"><?= e($fLbl[mb_strtolower(trim((string)$k))] ?? utrim(str_replace('_', ' ', (string)$k), ' :؟?')) ?>:</dt> <dd class="inline text-ink-900 break-words"><?= e(is_scalar($v) ? (string)$v : implode('، ', array_filter((array)$v, 'is_scalar'))) ?></dd></div>
                   <?php endforeach; ?>
                 </dl>
               </div>
