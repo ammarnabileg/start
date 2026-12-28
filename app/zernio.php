@@ -137,8 +137,9 @@ class Zernio
             }
         }
         if ($method === 'GET' && $ttl > 0) self::miss();
+        $sp = $method === 'GET' && sess_pause();
         try {
-            $data = $this->send($method, $path, $query, $body, $multipart);
+            try { $data = $this->send($method, $path, $query, $body, $multipart); } finally { sess_resume($sp); }
         } catch (ZernioException $ex) {
             if ($method !== 'GET' && ((int)$ex->status === 0 || $ex->status >= 500 || $ex->status === 408)) $this->bumpCacheGen(); // ربما نُفّذ التعديل: القراءة التالية من المصدر لا من نسخة قديمة
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
@@ -182,7 +183,9 @@ class Zernio
             curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f];
         }
         if ($jobs) {
+            $sp = sess_pause();
             do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
+            sess_resume($sp);
             foreach ($jobs as [$ch, $f]) {
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $raw = curl_multi_getcontent($ch);
                 if ($code === 0 && $raw === '' && (curl_getinfo($ch, CURLINFO_TOTAL_TIME) >= 14)) self::markSlow(); // اتأخر لحد الحد: الخدمة بطيئة، باقي الطلبات ماتستناش

@@ -237,6 +237,26 @@ function start_session(): void
     session_start();
 }
 
+/**
+ * أثناء انتظار خدمة خارجية في صفحة عرض (GET): نحرّر قفل الجلسة حتى لا تنتظر بقية صفحات المستخدم، ثم نستعيدها فورًا فتبقى الكتابة بعدها محفوظة.
+ * طلبات الحفظ (POST) تبقى مقفلة، لأن منع الإرسال المكرر يعتمد على القفل.
+ */
+function sess_pause(): bool
+{
+    if (session_status() !== PHP_SESSION_ACTIVE || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || headers_sent()) return false;
+    session_write_close();
+    return true;
+}
+function sess_resume(bool $paused): void
+{
+    if (!$paused || session_status() === PHP_SESSION_ACTIVE || headers_sent()) return;
+    // خرج المستخدم أو تغيّر رقم جلسته أثناء الانتظار: لا نعيد إنشاء الجلسة القديمة
+    $sp = session_save_path(); if ($sp !== '' && $sp[0] === '/' && !is_file($sp . '/sess_' . session_id())) return;
+    $old = $_SESSION;
+    @session_start();
+    if (!empty($old['uid']) && (int)($_SESSION['uid'] ?? 0) !== (int)$old['uid']) { session_abort(); $_SESSION = $old; }
+}
+
 function csrf_token(): string
 {
     if (empty($_SESSION['csrf'])) {
