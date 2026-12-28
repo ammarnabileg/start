@@ -5,9 +5,15 @@
   var esc = X.esc, fmt = X.fmt, D = X.D, node, map, L, geo, lands = {}, layer, si = -1, adding = false, fitted = '', loading, open = -1, bad = false;
   function set() { return D.adSets[si] && D.adSets[si].targeting; }
   function js(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
-  function load() { return loading || (loading = Promise.all([js(M.js), fetch(M.geo).then(function (r) { if (!r.ok) throw 0; return r.json(); }), new Promise(function (ok, no) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = M.css; l.onload = ok; l.onerror = no; document.head.insertBefore(l, document.head.firstChild); })]).then(function (r) { L = window.L; geo = {}; Object.keys(r[1]).forEach(function (c) { geo[c] = r[1][c].map(function (p) { return p.map(function (h) { var x = 0, y = 0, o = []; for (var i = 0; i < h.length; i += 2) { x += h[i]; y += h[i + 1]; o.push([y / 50, x / 50]); } return o; }); }); }); })); }
+  function load() { return loading || (loading = Promise.all([js(M.js), fetch(M.geo).then(function (r) { if (!r.ok) throw 0; return r.json(); }), new Promise(function (ok, no) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = M.css; l.onload = ok; l.onerror = no; document.head.insertBefore(l, document.head.firstChild); })]).then(function (r) { L = window.L; geo = {}; Object.keys(r[1]).forEach(function (c) { geo[c] = r[1][c].map(function (p) { return p.map(function (h) { var x = 0, y = 0, o = []; for (var i = 0; i < h.length; i += 2) { x += h[i]; y += h[i + 1]; o.push([y / 50, x / 50]); } return o; }); }); }); unwrap(geo); })); }
   function inRing(a, o, r) { var c = false; for (var i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][0] > a) !== (r[j][0] > a) && o < (r[j][1] - r[i][1]) * (a - r[i][0]) / (r[j][0] - r[i][0]) + r[i][1]) c = !c; return c; }
-  function ccAt(a, o) { for (var c in geo) if (geo[c].some(function (p) { return inRing(a, o, p[0]) && !p.slice(1).some(function (h) { return inRing(a, o, h); }); })) return c; return ''; }
+  // روسيا وأمريكا وفيجي ونيوزيلندا تعبر خط التاريخ: نصل حدودها عنده بدل خط يقطع الخريطة كلها
+  function unwrap(g) { Object.keys(g).forEach(function (c) { var sum = 0, n = 0;
+    g[c].forEach(function (p) { p.forEach(function (h) { for (var i = 1; i < h.length; i++) { while (h[i][1] - h[i - 1][1] > 180) h[i][1] -= 360; while (h[i][1] - h[i - 1][1] < -180) h[i][1] += 360; } }); p[0].forEach(function (q) { sum += q[1]; n++; }); });
+    var mid = sum / n; if (Math.abs(mid) < 60) return;
+    g[c].forEach(function (p) { var m = p[0].reduce(function (x, q) { return x + q[1]; }, 0) / p[0].length, d = m - mid > 180 ? -360 : m - mid < -180 ? 360 : 0; if (d) p.forEach(function (h) { h.forEach(function (q) { q[1] += d; }); }); }); }); return g; }
+  function ccIn(a, o) { for (var c in geo) if (geo[c].some(function (p) { return inRing(a, o, p[0]) && !p.slice(1).some(function (h) { return inRing(a, o, h); }); })) return c; return ''; }
+  function ccAt(a, o) { return ccIn(a, o) || ccIn(a, o + 360) || ccIn(a, o - 360); }
   // ---- أماكن OpenStreetMap: طلب كل 1.1 ثانية على الأكثر، والنتيجة محفوظة في المتصفح
   var last = 0, chain = Promise.resolve();
   var failed = {}; // بحث فشل: لا نعيده مع كل رسم
