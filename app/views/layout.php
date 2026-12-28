@@ -305,6 +305,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     <?php $ann = trim((string)setting('announcement', '')); if ($ann !== ''): $annType = setting('announcement_type', 'info'); ?>
       <div class="mb-4 rounded-xl border px-4 py-3 text-sm <?= $annType === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-brand-50 border-brand-200 text-brand-800' ?>"><?= nl2br(e($ann)) ?></div>
     <?php endif; ?>
+    <?php foreach (function_exists('po_banner') && $active !== 'admin' ? po_banner() : [] as [$pm, $ph]): ?><a href="<?= e(url('admin') . $ph) ?>" class="block mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3 text-sm"><?= e($pm) ?> <u><?= e(t('التفاصيل')) ?></u></a><?php endforeach; ?>
     <?php if (setting('maintenance', '0') === '1' && is_admin()): ?>
       <div class="mb-4 rounded-xl border border-red-200 bg-red-50 text-red-700 px-4 py-2 text-xs"><?= e(t('وضع الصيانة شغال: المستخدمين العاديين مش هيقدروا يدخلوا.')) ?> <a class="underline" href="<?= e(url('system')) ?>"><?= e(t('إعدادات المنصة')) ?></a></div>
     <?php endif; ?>

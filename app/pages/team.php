@@ -543,6 +543,14 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           }); };
         })();
         </script>
+        <?php if (is_ws_owner()): $sup = po_support_log((int)$w['id']); ?><div class="card overflow-hidden mb-4" data-tp="sec" hidden>
+          <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('دخول دعم المنصة إلى شركتك')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('كل مرة دخل فيها مدير المنصة إلى الشركة أو بحساب أحد أعضائها خلال سنة. يظهر للمالك فقط.')) ?></p></div>
+          <?php foreach ($sup as $s): ?><div class="px-5 py-3 border-b last:border-0 border-ink-100 flex flex-wrap items-start gap-x-3 gap-y-1 text-sm">
+            <span class="flex-1" style="min-width:220px"><b class="text-ink-900"><?= e($s['as'] !== '' ? t('دخول بحساب %s', $s['as']) : t('دخول إلى الشركة')) ?></b> <span class="text-ink-600"><?= e($s['by'] !== '' ? $s['by'] : t('مدير المنصة')) ?></span>
+              <span class="block text-xs text-ink-500"><?= e(implode(' · ', array_filter([$s['why'] !== '' ? t('السبب: %s', $s['why']) : '', $s['n'] !== null ? t('عمليات مسجّلة خلال الساعتين: %s', $s['n']) : '']))) ?></span></span>
+            <bdi class="text-xs text-ink-500" dir="ltr"><?= e(fmt_date($s['at'] . 'Z', 'd/m/Y h:i A')) ?></bdi></div><?php endforeach; ?>
+          <?php if (!$sup): ?><p class="px-5 py-4 text-sm text-ink-500"><?= e(t('لم يدخل دعم المنصة إلى شركتك خلال سنة.')) ?></p><?php endif; ?>
+        </div><?php endif; ?>
         <div class="card overflow-hidden" data-tp="sec" hidden>
           <div class="px-5 py-4 border-b border-ink-100"><b class="text-ink-900"><?= e(t('سجل تغييرات الفريق')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('آخر 25 تغييرًا: الدعوات والأدوار والإزالة ونقل الملكية.')) ?></p></div>
           <?php $tl = ['team.invite' => t('دعوة بالبريد'), 'team.invite_link' => t('إنشاء رابط عام'), 'team.resend' => t('إعادة إرسال دعوة'), 'team.extend' => t('تمديد رابط'), 'team.revoke' => t('إلغاء رابط أو دعوة'), 'team.cancel_invite' => t('إلغاء دعوة معلّقة'), 'team.role' => t('تغيير دور عضو'), 'team.role_temp' => t('إعطاء دور مؤقت'), 'team.role_temp_end' => t('انتهاء دور مؤقت'), 'team.preview' => t('معاينة كعضو'), 'team.remove' => t('إزالة عضو'), 'team.role_create' => t('إنشاء دور'), 'team.role_update' => t('تعديل دور'), 'team.role_delete' => t('حذف دور'), 'team.transfer_ownership' => t('نقل الملكية'), 'team.acc_perm' => t('تحديد حسابات عضو'), 'invite.accept' => t('قبول دعوة'), 'invite.decline' => t('رفض دعوة'), 'team.leave' => t('مغادرة عضو')];

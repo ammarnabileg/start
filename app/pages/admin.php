@@ -61,7 +61,9 @@ $free = @disk_free_space(dirname(__DIR__, 2));
 if ($free !== false) $health[] = [t('المساحة المتاحة على الخادم'), number_format($free / 1073741824, 1) . ' GB', $free > 1073741824];
 $health[] = ['cURL', function_exists('curl_init') ? t('موجود') : t('ناقص'), function_exists('curl_init')];
 
-render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, $recent, $health) {
+$cst = po_cron_state(); $costs = po_ai_costs(); po_spikes_refresh(); po_seen(); $idle = (int)$pdo->query('SELECT COUNT(*) FROM workspaces w WHERE ' . ws_access_where('w') . ' AND ' . po_idle_where())->fetchColumn();
+$wsn = $pdo->query('SELECT id, name FROM workspaces')->fetchAll(PDO::FETCH_KEY_PAIR);
+render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, $recent, $health, $cst, $costs, $idle, $wsn) {
     $max = max(1, max(array_column($days, 'actions'))); $bad = count(array_filter($health, function ($h) { return !$h[2]; }));
     ?>
     <header class="ui-head"><div><h1><?= e(t('إدارة المنصة')) ?></h1><p><?= e(t('حالة المنصة والشركات والمستخدمين في مكان واحد.')) ?></p></div>
@@ -82,6 +84,7 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
         [number_format($stats['connections']), t('التكاملات المربوطة'), null, t('مفاتيحها محفوظة مشفّرة')],
         [number_format($stats['actions24']), t('العمليات خلال 24 ساعة'), url('admin_activity'), t('مستخدمون جدد خلال 30 يومًا: %s · دعوات سارية: %s', $stats['new30'], $stats['invites'])],
     ]) ?>
+    <?php if ($idle): ?><a class="flex items-center gap-3 card p-4 mb-6" href="<?= e(url('admin_workspaces', ['tab' => 'idle'])) ?>"><span class="text-amber-700"><?= ui_icon('clock', 'w-5 h-5') ?></span><span class="flex-1 min-w-0 text-sm"><b class="text-ink-900"><?= e(t('شركات لم يستخدمها فريقها منذ %s يومًا: %s', PO_IDLE_DAYS, $idle)) ?></b></span><span class="btn-ghost"><?= e(t('عرض')) ?></span></a><?php endif; ?>
     <div class="grid lg:grid-cols-3 gap-4 mb-6">
       <section class="card p-5 lg:col-span-2" aria-labelledby="ad-ch">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4"><h2 id="ad-ch" class="font-bold text-ink-900"><?= e(t('النشاط خلال 30 يومًا')) ?></h2>
@@ -98,6 +101,7 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
           <a class="block mb-3 group" href="<?= e(url('admin_activity', ['w' => (int)$w['id']])) ?>"><span class="flex justify-between gap-2 text-sm mb-1"><span class="truncate group-hover:underline"><?= e($w['name']) ?></span><span class="text-ink-500"><?= number_format((int)$w['c']) ?></span></span><?= an_hbar((float)$w['c'], (float)$tmax) ?></a>
         <?php endforeach; if (!$topWs) echo ui_empty(t('لا يوجد نشاط بعد'), '', 'chart'); ?></section>
     </div>
+    <?php include __DIR__ . '/../views/admin_ops.php'; ?>
     <div class="grid lg:grid-cols-3 gap-4">
       <section class="card lg:col-span-2"><div class="px-5 py-4 flex items-center justify-between"><h2 class="font-bold text-ink-900"><?= e(t('آخر النشاط')) ?></h2><a class="link text-sm adx-sum" href="<?= e(url('admin_activity')) ?>"><?= e(t('عرض الكل')) ?></a></div>
         <?php foreach ($recent as $a): $al = act_label((string)$a['action']); $dt = act_detail((string)$a['action'], (string)$a['details']); ?>
