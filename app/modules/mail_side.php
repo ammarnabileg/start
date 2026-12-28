@@ -75,11 +75,63 @@ function ms_lead(string $em): ?array
         'dl' => array_map(function ($x) use ($st, $cur) { return ['t' => (string)$x['title'], 'v' => (float)$x['value'] ? trim(number_format((float)$x['value']) . ' ' . $cur) : '', 's' => $st[$x['status']] ?? '']; }, $d->fetchAll())];
 }
 
+/** نطاق البريد وما فوقه: sales.acme.com ثم acme.com. فارغ لخدمات البريد العامة */
+function ms_doms(string $em): array
+{
+    $d = mb_strtolower(substr((string)strrchr($em, '@'), 1)); if ($d === '' || preg_match(MS_FREE, $d)) return []; $o = []; for ($p = explode('.', $d); count($p) > 1; array_shift($p)) $o[] = implode('.', $p); return $o;
+}
+
+/** المورد أو الموزع صاحب هذا البريد: ببريد شخص مسجّل، أو بريد الشركة، أو نطاق موقعها */
+function ms_vendors(int $wid): array
+{
+    static $c = []; if (isset($c[$wid])) return $c[$wid]; $o = ['e' => [], 'd' => []]; if (!ms_crm() || setting('vendors_db_v8', '') !== '1') return $c[$wid] = $o; // الجداول تُنشأ عند أول فتح لصفحة الموردين
+    $st = db()->prepare('SELECT id, name, domain, email, is_dist, is_vendor FROM vendors WHERE workspace_id = ? ORDER BY id'); $st->execute([$wid]); $V = [];
+    foreach ($st->fetchAll() as $v) { $V[(int)$v['id']] = $v; $e = mb_strtolower(trim((string)$v['email'])); $dm = array_filter([preg_replace('/^www\./', '', mb_strtolower((string)$v['domain'])), $e !== '' ? (ms_doms($e)[0] ?? '') : '']); if ($e !== '') $o['e'] += [$e => $v]; foreach ($dm as $x) if (!preg_match(MS_FREE, $x)) $o['d'] += [$x => $v]; }
+    $st = db()->prepare("SELECT vendor_id, email FROM vendor_contacts WHERE workspace_id = ? AND email <> '' ORDER BY id"); $st->execute([$wid]); $p = []; foreach ($st->fetchAll() as $x) if (isset($V[(int)$x['vendor_id']])) $p += [mb_strtolower(trim((string)$x['email'])) => $V[(int)$x['vendor_id']]];
+    $o['e'] = $p + $o['e']; return $c[$wid] = $o;
+}
+function ms_vendor(string $em): ?array
+{
+    $o = ms_vendors((int)ws('id')); $e = mb_strtolower($em); if (isset($o['e'][$e])) return $o['e'][$e]; foreach (ms_doms($e) as $d) if (isset($o['d'][$d])) return $o['d'][$d]; return null;
+}
+
+/** ما يظهر جانب الرسالة عن شركة المرسل، والشخص المسجّل فيها إن وُجد */
+function ms_vendor_card(string $em, string $box, ?array $sig): ?array
+{
+    if (strcasecmp($em, $box) === 0 || !filter_var($em, FILTER_VALIDATE_EMAIL) || array_intersect(array_slice(ms_doms($em), 0, 1), array_slice(ms_doms($box), 0, 1)) || !($v = ms_vendor($em))) return null; // الزملاء ليسوا موردين
+    $st = db()->prepare('SELECT name, title, phone FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? AND LOWER(email) = ? ORDER BY id LIMIT 1'); $st->execute([(int)$v['id'], (int)ws('id'), mb_strtolower($em)]); $c = $st->fetch() ?: null;
+    $new = $sig && (!$c || ((string)$c['title'] === '' && $sig['title'] !== '') || ((string)$c['phone'] === '' && $sig['phone'] !== ''));
+    return ['n' => (string)$v['name'], 'r' => (int)$v['is_dist'] ? ((int)$v['is_vendor'] ? t('مورد وموزع') : t('موزع')) : t('مورد'), 'u' => url('vendors') . '#v=' . (int)$v['id'], 'c' => $c ? ['n' => (string)$c['name'], 't' => (string)$c['title'], 'p' => (string)$c['phone']] : null, 'new' => $new, 'seen' => in_array(ms_vc_mark($em), ms_vc_seen(), true)];
+}
+function ms_vc_mark(string $em): string { return substr(sha1(mb_strtolower($em)), 0, 12); }
+function ms_vc_seen(): array { return explode(',', (string)setting('mi_vc_' . (int)ws('id'), '')); }
+
+/** يضيف المرسل إلى أشخاص شركته، أو يكمل الناقص فقط: ما كتبه المستخدم لا يُستبدل. $auto مرة واحدة لكل شخص، فلا يعود من حُذف */
+function ms_vendor_add(array $p, string $box, bool $auto): array
+{
+    if (!ms_crm()) throw new RuntimeException(t('لا تملك صلاحية فتح الموردين.')); $wid = (int)ws('id');
+    $v = function (string $k, int $m) use ($p) { return mb_substr(trim((string)preg_replace('/\s+/u', ' ', is_scalar($p[$k] ?? '') ? (string)($p[$k] ?? '') : '')), 0, $m); }; $em = mb_strtolower($v('email', 190)); if (!ms_vendor_card($em, $box, null)) throw new RuntimeException(t('لم تعد هذه الشركة في قائمة الموردين.')); $id = (int)ms_vendor($em)['id'];
+    $ph = $v('phone', 40); if ($ph !== '' && strlen((string)preg_replace('/\D/', '', $ph)) < 7) { if (!$auto) throw new RuntimeException(t('رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، أو اتركه فارغًا.')); $ph = ''; }
+    ai_lock('ms_vc', $wid, 5); unset($GLOBALS['__settings']); $did = false;
+    try {
+        $seen = array_filter(ms_vc_seen()); $mk = ms_vc_mark($em);
+        if (!$auto || !in_array($mk, $seen, true)) {
+            $st = db()->prepare('SELECT id, name, title, phone FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? AND LOWER(email) = ? ORDER BY id LIMIT 1'); $st->execute([$id, $wid, $em]);
+            if ($c = $st->fetch()) { $u = db()->prepare("UPDATE vendor_contacts SET name = IF(name IN ('', '-') AND ? <> '', ?, name), title = IF(COALESCE(title, '') = '', NULLIF(?, ''), title), phone = IF(COALESCE(phone, '') = '', NULLIF(?, ''), phone) WHERE id = ?"); $u->execute([$v('name', 160), $v('name', 160), $v('title', 160), $ph, (int)$c['id']]); $did = $u->rowCount() > 0; }
+            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone) VALUES (?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160) ?: '-', $v('title', 160) ?: null, $em, $ph ?: null]); $did = true; }
+            if (!in_array($mk, $seen, true)) { $seen[] = $mk; save_setting('mi_vc_' . $wid, implode(',', array_slice($seen, -3000))); }
+            if ($did) log_activity('vendors.contact', '#' . $id . ' · ' . ($v('name', 160) ?: '-'));
+        }
+    } finally { ai_unlock('ms_vc', $wid); }
+    return ['did' => $did, 'v' => ms_vendor_card($em, $box, null)];
+}
+
 function ms_lead_add(array $p): array
 {
     if (!ms_crm()) throw new RuntimeException(t('لا تملك صلاحية إضافة عملاء.'));
     $v = function (string $k) use ($p) { return trim((string)preg_replace('/\s+/u', ' ', is_scalar($p[$k] ?? '') ? (string)($p[$k] ?? '') : '')); };
     if ($v('name') === '') throw new RuntimeException(t('اكتب اسم العميل.')); if (!filter_var($v('email'), FILTER_VALIDATE_EMAIL)) throw new RuntimeException(t('هذا العنوان غير صحيح: %s', mb_substr($v('email'), 0, 80)));
+    if ($vn = ms_vendor($v('email'))) throw new RuntimeException(t('هذا المرسل من «%s» في قائمة الموردين، فلا يُضاف إلى العملاء.', (string)$vn['name']));
     if ($v('phone') !== '' && crm_norm_phone($v('phone')) === '') throw new RuntimeException(t('رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، أو اتركه فارغًا.'));
     if (($ph = crm_norm_phone($v('phone'))) !== '' && !crm_dup_lead(0, '', $v('email')) && ($o = crm_dup_lead(0, $ph, ''))) throw new RuntimeException(crm_can_edit($o) // الهاتف وحده لا يكفي للدمج: قد يكون رقم الشركة
         ? t('هذا الرقم مسجّل للعميل «%s». امسح الرقم لإضافة المرسل عميلًا جديدًا، أو افتح ملف «%s» وأضف إليه هذا البريد.', (string)$o['name'], (string)$o['name']) : t('هذا الرقم مسجّل لعميل لدى زميل آخر. امسح الرقم لإضافة المرسل عميلًا جديدًا.'));
