@@ -379,7 +379,7 @@ window.vdAsk = function (m, o) { return window.fxAsk ? fxAsk(m, o || {}) : Promi
   /* آخر سعر وحدة قدّمته الشركة للبند نفسه أو لبند مشابه، من عروض الأسعار المسجّلة */
   var PP = {}, ppT = null;
   function ppChip(u, id) { var it = byU(u), x = it && PP[it.item] && PP[it.item][id]; if (!x) return '';
-    return '<small class="rfq-pp' + (x[3] ? ' sim' : '') + '" title="' + esc([x[3], x[4]].filter(Boolean).join(' · ')) + '">' + esc(T(x[3] ? 'سعر بند مشابه' : 'آخر سعر للوحدة')) + ' <bdi dir="ltr">' + esc((+x[0]).toLocaleString('en-US') + (x[1] ? ' ' + x[1] : '')) + '</bdi> · <bdi dir="ltr">' + esc(x[2]) + '</bdi></small>'; }
+    return '<small class="rfq-pp' + (x[3] ? ' sim' : '') + '" title="' + esc([x[3], x[4]].filter(Boolean).join(' · ')) + '">' + esc(T(x[3] ? 'سعر بند مشابه' : 'آخر سعر للوحدة')) + (x[3] ? ' (<bdi>' + esc(x[3].length > 32 ? x[3].slice(0, 31) + '…' : x[3]) + '</bdi>)' : '') + ' <bdi dir="ltr">' + esc((+x[0]).toLocaleString('en-US') + (x[1] ? ' ' + x[1] : '')) + '</bdi> · <bdi dir="ltr">' + esc(x[2]) + '</bdi></small>'; }
   function ppLoad() { clearTimeout(ppT); ppT = setTimeout(function () { if (!J) return; var n = {}; J.items.forEach(function (it) { if (it.item && !it.edit && !PP[it.item]) n[it.item] = 1; }); n = Object.keys(n); if (!n.length) return;
     post({ action: 'rfq_prev', names: JSON.stringify(n) }).then(function (j) { if (!j || !j.ok) return; n.forEach(function (x) { PP[x] = (j.p || {})[x] || {}; });
       res.querySelectorAll('.rfq-row input[data-cid]').forEach(function (b) { var r = b.parentNode, h = ppChip(b.dataset.it, +b.dataset.cid); if (h && !r.querySelector('.rfq-pp')) r.querySelector('b').insertAdjacentHTML('afterend', h); }); }).catch(function () {}); }, 60); }

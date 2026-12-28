@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'kw_off' && $k !== '' && !in_array($k, array_map('tnd_norm', $c['off']), true)) { if (count($c['off']) >= 500) $err = t('وصلت للحد الأقصى.'); else $c['off'][] = $w; }
         if ($a === 'kw_on') $c['off'] = $drop($c['off']);
         if ($a === 'kw_del') $c['add'] = $drop($c['add']);
-        if ($a === 'cfg') { $c['not'] = tnd_words_clean($_POST['not'] ?? '', 40); $c['min_days'] = (int)($_POST['min_days'] ?? 2); $c['co'] = array_values(array_unique(array_filter(array_map('strtoupper', array_map('strval', (array)($_POST['co'] ?? []))), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))); }
+        if ($a === 'cfg') { $c['not'] = tnd_words_clean($_POST['not'] ?? '', 40); $c['min_days'] = (int)($_POST['min_days'] ?? 2); if (in_array($fq = in_str($_POST, 'freq', 5), ['now', 'day', 'off'], true)) $c['freq'] = $fq; $c['co'] = array_values(array_unique(array_filter(array_map('strtoupper', array_map('strval', (array)($_POST['co'] ?? []))), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))); }
         return $c; });
         if ($err !== '') $J(['ok' => false, 'error' => $err], 422);
         log_activity('tenders.' . $a, $w);
@@ -418,6 +418,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             <div class="kwp-co"><?php foreach ($cos + array_fill_keys($cfg['co'], 0) as $c1 => $n1): ?><label><input type="checkbox" name="co[]" value="<?= e($c1) ?>"<?= in_array($c1, $cfg['co'], true) ? ' checked' : '' ?>><span><?= e(tnd_country_name($c1, false)) ?><i><?= number_format($n1) ?></i></span></label><?php endforeach; ?></div></fieldset>
           <label class="col"><b><?= e(t('كلمات الاستبعاد')) ?></b><small><?= e(t('لا تظهر ضمن «تناسبك» أي منافسة فيها إحدى هذه العبارات. عبارة في كل سطر.')) ?></small>
             <textarea name="not" rows="4" dir="auto"><?= e(implode("\n", (array)$cfg['not'])) ?></textarea></label>
+          <label><span><b><?= e(t('تنبيه المنافسات الجديدة المناسبة')) ?></b><small><?= e(t('يصل إلى المديرين في جرس التنبيهات.')) ?></small></span><select name="freq" class="input !w-auto"><?php foreach (['now' => t('فور ظهورها'), 'day' => t('مرة يوميًّا'), 'off' => t('متوقف')] as $fk => $fl): ?><option value="<?= $fk ?>"<?= $cfg['freq'] === $fk ? ' selected' : '' ?>><?= e($fl) ?></option><?php endforeach; ?></select></label>
           <label><span><b><?= e(t('أقل مدة للتنبيه (بالأيام)')) ?></b><small><?= e(t('لا ننبهك إلى منافسة بقي على إغلاقها أقل من هذه المدة، وتبقى ظاهرة في القائمة.')) ?></small></span><input type="number" name="min_days" value="<?= (int)$cfg['min_days'] ?>" min="0" max="30"></label>
           <button class="kwp-sv"><?= e(t('حفظ الفلاتر')) ?></button></form></div>
       <a href="<?= e(url('knowledge')) ?>" class="kwp-kb"><?= e(t('الكلمات المقترحة مأخوذة من معرفة الشركة')) ?> <?= lang() === 'en' ? '→' : '←' ?></a>

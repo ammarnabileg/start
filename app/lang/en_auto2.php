@@ -8357,4 +8357,8 @@ return [
     "صفحة الترسية" => "Award page",
     "آخر سعر للوحدة" => "Last unit price",
     "سعر بند مشابه" => "Similar item price",
+    "تنبيه المنافسات الجديدة المناسبة" => "Alerts for new matching tenders",
+    "يصل إلى المديرين في جرس التنبيهات." => "Sent to managers in the notification bell.",
+    "فور ظهورها" => "As they appear",
+    "مرة يوميًّا" => "Once a day",
 ];
