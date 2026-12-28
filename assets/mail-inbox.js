@@ -44,7 +44,7 @@
         (ext ? '<div class="mi-img"><span>' + e(T.img) + '</span><button type="button" class="btn-ghost">' + e(T.show) + '</button></div>' : '') +
         '<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="' + e(T.body) + '"></iframe>' + (m.w ? '<p class="mi-w"><a class="btn-ghost" target="_blank" rel="noopener noreferrer" href="' + e(m.w) + '">' + e(T.outlook) + '</a></p>' : '');
       I.querySelector('.mi-meta').insertAdjacentHTML('afterend', '<div class="mi-act"><button type="button" class="btn-primary" data-re="0">' + e(T.reply) + '</button>' + (m.to.length + m.cc.length > 1 ? '<button type="button" class="btn-ghost" data-re="1">' + e(T.all) + '</button>' : '') + '<button type="button" class="btn-ghost" data-re="2">' + e(T.fwd) + '</button></div>');
-      I.querySelectorAll('[data-re]').forEach(function (b) { b.onclick = function () { if (busy) return; var a = b.dataset.re === '1'; D.close(); if (b.dataset.re === '2') return compose({ re: id, fwd: 1, title: T.fwt.replace('%s', function () { return m.s || T.nosub; }) }); compose({ re: id, all: a, title: a ? T.reall : T.re.replace('%s', function () { return m.f.n; }) }); }; });
+      I.querySelectorAll('[data-re]').forEach(function (b) { b.onclick = function () { if (busy || unT) return say(T.wt); var a = b.dataset.re === '1'; D.close(); if (b.dataset.re === '2') return compose({ re: id, fwd: 1, title: T.fwt.replace('%s', function () { return m.s || T.nosub; }) }); compose({ re: id, all: a, title: a ? T.reall : T.re.replace('%s', function () { return m.f.n; }) }); }; });
       side(m); frame(m.b, false); var g = I.querySelector('.mi-img button'); if (g) g.onclick = function () { frame(m.b, true); I.querySelector('.mi-img').remove(); };
     }).catch(function (x) { if (s === oseq) fail(I, x.message, function () { open(id); }); });
   }
@@ -132,11 +132,11 @@
   F.querySelectorAll('[data-cmd]').forEach(function (b) {
     b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
     b.onclick = function () { var c = b.dataset.cmd; if (c === 'rtl' || c === 'ltr') { ED.dir = c; ED.focus(); return keep(); } if (c === 'formatBlock') { var q = last && (last.startContainer.closest ? last.startContainer : last.startContainer.parentNode).closest('blockquote'); return q && ED.contains(q) ? run('outdent') : run(c, 'blockquote'); }
-      if (c === 'createLink') { var u = url(prompt(T.lnk, 'https://')); if (u === '') return; if (!u) return err(T.badl); err(); restore(); if (last && last.collapsed) { document.execCommand('insertHTML', false, '<a href="' + e(u) + '">' + e(u.replace(/^mailto:/, '')) + '</a>'); ph(); return keep(); } return run(c, u); } run(c); };
+      if (c === 'createLink') { var at = last; return fxAsk(T.lnk, { input: 'https://', max: 2000, ltr: 1, ok: T.lka }).then(function (v) { var u = url(v === 'https://' ? '' : v); if (u === '') return; if (!u) return err(T.badl); err(); last = at; ED.focus(); if (last) { var s = getSelection(); s.removeAllRanges(); s.addRange(last); } if (!last || last.collapsed) { document.execCommand('insertHTML', false, '<a href="' + e(u) + '">' + e(u.replace(/^mailto:/, '')) + '</a>'); ph(); return keep(); } run(c, u); }); } run(c); };
   });
   $q('[data-color]').addEventListener('input', function () { run('foreColor', this.value); });
   function plain(el) { el.addEventListener('paste', function (ev) { var d = ev.clipboardData; if (!d) return; var f = [].slice.call(d.files || []); if (f.length && el === ED && !d.getData('text/plain')) { ev.preventDefault(); return files(f); } ev.preventDefault(); document.execCommand('insertText', false, d.getData('text/plain')); }); }
-  plain(ED); plain(SB.querySelector('.mc-se')); ED.addEventListener('input', function () { ph(); keep(); });
+  plain(ED); plain(SB.querySelector('.mc-se')); ED.addEventListener('input', function () { ph(); keep(); }); SU.addEventListener('input', keep);
   // ---- المرفقات
   function sz(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' ' + T.kb : (n / 1048576).toFixed(1) + ' MB'; }
   function sum() { return fs.reduce(function (a, f) { return a + f.size; }, 0); }
@@ -149,7 +149,7 @@
   function dk() { return 'mid|' + T.uid + '|' + T.ws + '|' + (cur.re ? box + '|' + (cur.fwd ? 'f' : 'r') + '|' + cur.re : 'new'); }
   function full() { return own() || SU.value.trim() && !cur.re || ['to', 'cc', 'bcc'].some(function (k) { return ch[k].length || chips(k).querySelector('input').value.trim(); }); }
   function drop() { clearTimeout(svT); try { localStorage.removeItem(dk()); } catch (x) {} SV.textContent = ''; }
-  function save() { clearTimeout(svT); if (!K.open) return; try { if (!full()) return drop(); localStorage.setItem(dk(), JSON.stringify({ t: Date.now(), c: ch, s: SU.value, h: ED.innerHTML, b: cb, d: ED.dir, i: $q('[data-imp]').value })); SV.textContent = T.saved; } catch (x) {} }
+  function save() { clearTimeout(svT); if (!K.open || window.noDraft) return; try { if (!full()) return drop(); localStorage.setItem(dk(), JSON.stringify({ t: Date.now(), c: ch, s: SU.value, h: ED.innerHTML, b: cb, d: ED.dir, i: $q('[data-imp]').value })); SV.textContent = T.saved; } catch (x) {} }
   function keep() { SV.textContent = ''; clearTimeout(svT); svT = setTimeout(save, 700); }
   try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) { var v = JSON.parse(localStorage.getItem(k) || '{}'); if (!v.t || Date.now() - v.t > 6048e5) localStorage.removeItem(k); } }); } catch (x) {}
   // وسوم المسودة المحفوظة تُنظَّف قبل وضعها في الصفحة
@@ -197,7 +197,7 @@
   addEventListener('beforeunload', function (ev) { if (K.open) { flush(); save(); } if (unT || busy) { ev.preventDefault(); ev.returnValue = ''; } });
   K.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); F.requestSubmit(); } });
   $q('[data-cx]').onclick = shut; K.addEventListener('cancel', function (ev) { if (ev.target !== K) return; ev.preventDefault(); shut(); });
-  document.querySelector('[data-mi-new]').onclick = function () { if (!busy) compose({}); };
+  document.querySelector('[data-mi-new]').onclick = function () { if (busy || unT) return say(T.wt); compose({}); };
   L.addEventListener('click', function (ev) { var b = ev.target.closest('.mi-row'); if (b) open(b.dataset.id); });
   D.querySelector('[data-x]').onclick = function () { D.close(); };
   D.addEventListener('click', function (ev) { if (ev.target === D) D.close(); });
