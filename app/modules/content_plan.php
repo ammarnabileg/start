@@ -372,6 +372,7 @@ function cpl_queue(int $pid): array
     return $o;
 }
 
+const CPL_STEP_CRON = 320; // من التشغيل الدوري: لا قفل يحجز المهام، فنمهل النموذج الوحيد البطيء أكثر
 const CPL_STEP_SEC = 240;
 /** نماذج أعادت ردًّا ناقصًا في هذه الخطة: لا نعود إليها فيها ما دام هناك غيرها */
 function cpl_bad(int $pid): array { return array_values(array_filter((array)json_decode((string)setting('cpl_bad_' . $pid, ''), true), 'is_string')); }
@@ -391,7 +392,7 @@ function cpl_step(int $id): array
     $p = cpl_plan($id); if (!$p) throw new RuntimeException(t('الخطة غير موجودة.'));
     if ($p['status'] !== 'generating') return cpl_status($p);
     if (cpl_held($id)) return cpl_status($p);
-    $sec = !empty($GLOBALS['cpl_cron']) && isset($GLOBALS['cron_t0']) ? (int)min(CPL_STEP_SEC, 560 - (microtime(true) - (float)$GLOBALS['cron_t0'])) : CPL_STEP_SEC;
+    $sec = !empty($GLOBALS['cpl_cron']) && isset($GLOBALS['cron_t0']) ? (int)min(CPL_STEP_CRON, 560 - (microtime(true) - (float)$GLOBALS['cron_t0'])) : CPL_STEP_SEC;
     if ($sec < 60) return cpl_status($p) + ['busy' => true]; // بقية ميزانية التشغيل الدوري لا تكفي خطوة: تكمل في التشغيل التالي
     $lk = 'cpl_' . $id; $g = db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn();
     if (!$g) return cpl_status($p) + ['busy' => true];

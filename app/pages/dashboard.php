@@ -316,6 +316,29 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     $stepsDone = count(array_filter($steps, function ($s) { return $s[1]; }));
     ?>
 
+    <?php if (function_exists('ai_team_svg')): /* فريق الوكلاء: 8 وكلاء بيشتغلوا لحظيًا مع نشاط كل فانكشن */ ?>
+      <details class="mb-6 dh-team" data-w="aiteam" open><summary><?= ui_icon('users', 'w-4 h-4') ?><b><?= e(t('فريق الوكلاء')) ?></b><?= ui_icon('chevron', 'w-4 h-4 dh-ch') ?></summary>
+        <script>try { if (innerWidth < 768 && localStorage.getItem('dash_team_open') !== '1') document.currentScript.parentNode.open = false; } catch (e) {}</script>
+        <?= ai_team_svg((string)ws('name'), ai_team_states((int)ws('id'))) ?>
+        <?= function_exists('agent_today_card') ? agent_today_card((int)ws('id')) : '' ?>
+      </details>
+      <script>
+      (function () {
+        var box = document.getElementById('ai-workforce'); if (!box) return;
+        function apply(s) { if (window.AIWorkforceSignals && s) window.AIWorkforceSignals.setStates(s); }
+        function poll() {
+          if (document.hidden) return;
+          fetch('index.php?p=dashboard&ajax=aiteam', { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' })
+            .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } return r.ok ? r.json() : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
+        }
+        // نزامن فورًا مع نشاط الشركة الحالية (مش بننتظر 9 ثواني) عشان ما تظهرش حالة شركة سابقة بعد التبديل
+        var tm = setInterval(poll, 9000); poll();
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+        window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); });
+      })();
+      </script>
+    <?php endif; ?>
+
     <!-- الترحيب -->
     <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div>
@@ -628,28 +651,6 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
 
     <?php if ($steps && $suSkip && $stepsDone < count($steps)): ?><form method="post" data-no-ajax class="mt-4"><?= csrf_field() ?><input type="hidden" name="setup" value="show"><button class="link text-sm"><?= e(t('إظهار خطوات الإعداد (أُنجز %s من %s)', $stepsDone, count($steps))) ?></button></form><?php endif; ?>
 
-    <?php if (function_exists('ai_team_svg')): /* فريق الوكلاء: 8 وكلاء بيشتغلوا لحظيًا مع نشاط كل فانكشن */ ?>
-      <details class="mt-6 dh-team" data-w="aiteam" open><summary><?= ui_icon('users', 'w-4 h-4') ?><b><?= e(t('فريق الوكلاء')) ?></b><?= ui_icon('chevron', 'w-4 h-4 dh-ch') ?></summary>
-        <script>try { if (innerWidth < 768 && localStorage.getItem('dash_team_open') !== '1') document.currentScript.parentNode.open = false; } catch (e) {}</script>
-        <?= ai_team_svg((string)ws('name'), ai_team_states((int)ws('id'))) ?>
-        <?= function_exists('agent_today_card') ? agent_today_card((int)ws('id')) : '' ?>
-      </details>
-      <script>
-      (function () {
-        var box = document.getElementById('ai-workforce'); if (!box) return;
-        function apply(s) { if (window.AIWorkforceSignals && s) window.AIWorkforceSignals.setStates(s); }
-        function poll() {
-          if (document.hidden) return;
-          fetch('index.php?p=dashboard&ajax=aiteam', { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' })
-            .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } return r.ok ? r.json() : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
-        }
-        // نزامن فورًا مع نشاط الشركة الحالية (مش بننتظر 9 ثواني) عشان ما تظهرش حالة شركة سابقة بعد التبديل
-        var tm = setInterval(poll, 9000); poll();
-        document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
-        window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); });
-      })();
-      </script>
-    <?php endif; ?>
     <script>window.DSX = <?= json_encode(['uid' => (int)(current_user()['id'] ?? 0), 'lead' => can('crm.view') && !can('ads.view') && !can('posts.view') ? 'myday' : (can('ads.view') && !can('crm.view') && !can('posts.view') ? 'ads' : (can('posts.view') && !can('crm.view') && !can('ads.view') ? 'brief' : '')), 'ws' => (int)ws('id'), 'lay' => $lay, 'cm' => $wantCm, 'layUrl' => url('dashboard', ['ajax' => 'layout']), 'csrf' => csrf_token(), 'hidN' => t('أقسام مخفية: %s'), 'show' => t('إظهارها'), 'saveErr' => t('تعذر حفظ التخصيص. تحقق من الاتصال ثم حاول.'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
       'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'chars' => t('حرف'),
       'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم.'),
