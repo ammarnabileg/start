@@ -5,6 +5,9 @@
  * صفحة setup تشغّل أي رقم لم يُشغَّل من قبل.
  */
 return [
+    '116_quote_hold' => [ // عرض كبير ينتظر اعتماد المدير: رقم من طلبه، وصفر يعني معتمد
+        "ALTER TABLE quote_links ADD COLUMN hold INT UNSIGNED NOT NULL DEFAULT 0",
+    ],
     '115_media_share_files' => [ // رابط تنزيل لملفات بعينها من البريد، لا لمجلد كامل
         "ALTER TABLE media_shares ADD COLUMN files VARCHAR(300) NOT NULL DEFAULT ''",
     ],
