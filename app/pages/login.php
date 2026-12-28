@@ -131,7 +131,7 @@ auth_page(t('سجّل دخولك'), function () use ($email, $canRegister) {
       <?= csrf_field() ?>
       <?= auth_input('email', t('الإيميل'), 'email', $email, true) ?>
       <?= auth_input('password', t('كلمة السر'), 'password', '', true) ?>
-      <p class="auth-aux"><a href="<?= e(url('forgot')) ?>" class="auth-link"><?= e(t('نسيت كلمة المرور؟')) ?></a></p>
+      <p class="auth-aux"><a href="<?= e(url('forgot')) ?>" class="auth-link"><?= e(t('نسيت كلمة المرور؟')) ?></a><?php if (wa_agent_ready()): ?><a href="<?= e(url('forgot', ['via' => 'wa'])) ?>" class="auth-link"><?= e(t('استعادة عبر واتساب')) ?></a><?php endif; ?></p>
       <button type="submit" class="btn-primary"><?= e(t('سجّل دخولك')) ?></button>
     </form>
     <?php if (ll_on()): ?><p class="auth-alt"><a href="<?= e(url('login', ['link' => 'ask'])) ?>" class="auth-link"><?= e(t('الدخول برابط من بريدك')) ?></a></p><?php endif; ?>

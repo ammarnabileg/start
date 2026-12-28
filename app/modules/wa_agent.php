@@ -84,10 +84,11 @@ function wa_agent_api(string $method, string $path, ?array $body = null): array
     return is_array($d) ? $d : [];
 }
 
-function wa_agent_send(string $phone, string $text, string $role = 'agent'): void
+/** $log = نص بديل يُحفظ في المحادثات حين تحمل الرسالة رابطًا سريًا */
+function wa_agent_send(string $phone, string $text, string $role = 'agent', string $log = ''): void
 {
     wa_agent_tables();
-    db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, ?, ?, 1)")->execute([$phone, $role === 'staff' ? 'staff' : 'agent', mb_substr($text, 0, 4000)]);
+    db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, seen) VALUES (?, ?, ?, 1)")->execute([$phone, $role === 'staff' ? 'staff' : 'agent', mb_substr($log !== '' ? $log : $text, 0, 4000)]);
     $id = (int)db()->lastInsertId();
     try {
         foreach (wa_agent_chunks($text) as $part) wa_agent_api('POST', '/message/sendText/{instance}', ['number' => $phone, 'text' => $part]);
@@ -376,6 +377,8 @@ function wa_agent_handle(array $msg): void
     $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
 
     if (wa_agent_looping($phone, $text)) return; // ردّ آلي في الطرف الآخر: نصمت حتى لا تتبادل الآلتان الرسائل
+
+    if (wr_handle($phone, $text)) return; // كود استعادة كلمة المرور
 
     // كود ربط
     if (preg_match('/AIP-?\s*(\d{6})/i', $text, $cm)) {

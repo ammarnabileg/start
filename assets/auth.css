@@ -80,7 +80,7 @@ html[dir=rtl] .auth-title,html[dir=rtl] .auth-pitch{letter-spacing:0}
 .auth-link:hover{text-decoration:underline}
 .auth-alt{text-align:center;font-size:.92rem;line-height:1.6;color:rgb(var(--ink-600))}
 .auth-alt .auth-link,.auth-aux .auth-link{display:inline-flex;align-items:center;min-height:2.75rem;padding-inline:.3rem}
-.auth-aux{display:flex;justify-content:flex-end;margin-block:-.7rem -.35rem!important;font-size:.875rem;line-height:1.5}
+.auth-aux{display:flex;flex-wrap:wrap;column-gap:.9rem;justify-content:flex-end;margin-block:-.7rem -.35rem!important;font-size:.875rem;line-height:1.5}
 
 /* ---------- 6) Fields ---------- */
 .auth-field{display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem;min-width:0}
@@ -187,3 +187,18 @@ html.dark .auth-feat-t span{color:rgb(var(--ink-700))}
   .auth-feat-t span{display:none}
   .auth-feats{margin-top:1.5rem}
 }
+
+/* password recovery by WhatsApp */
+.auth-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:rgb(var(--ink-100))}
+.auth-seg a{display:flex;align-items:center;justify-content:center;min-height:2.75rem;border-radius:9px;color:rgb(var(--ink-700));font-size:.95rem;font-weight:600;text-decoration:none}
+.auth-seg a[aria-current]{background:rgb(var(--brand-600));color:#fff}
+.auth-wr{display:grid;gap:.8rem;justify-items:center;text-align:center;padding:1.1rem;border:1px solid rgb(var(--ink-200));border-radius:16px}
+.auth-wr[hidden],.auth-body [data-wr][hidden]{display:none}
+.auth-wr-l{font-size:.92rem;color:rgb(var(--ink-700))}
+.auth-wr-code{font-size:1.65rem;font-weight:700;letter-spacing:.06em;color:rgb(var(--ink-900));user-select:all}
+.auth-wr-qr{width:9.5rem;padding:.35rem;border-radius:12px;background:#fff}.auth-wr-qr svg{display:block;width:100%;height:auto}
+.auth-wr-w{display:flex;align-items:center;gap:.5rem;font-size:.88rem;color:rgb(var(--ink-600))}
+.auth-wr-w i{width:.55rem;height:.55rem;border-radius:50%;background:rgb(var(--brand-600));animation:auth-wr 1.4s ease-in-out infinite}
+@keyframes auth-wr{50%{opacity:.25}}
+@media (max-width:640px){.auth-wr-qr{display:none}}
+@media (prefers-reduced-motion:reduce){.auth-wr-w i{animation:none}}
