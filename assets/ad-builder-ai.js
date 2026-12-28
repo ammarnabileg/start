@@ -203,9 +203,10 @@
   }
 
   // ---- (3) نسخ لإعلان
-  function copyFor(si, ai2) {
-    var d = dialog(I.copyT, '<div class="out"></div>', true); wait($('.out', d), I.writing);
-    ai('ai_copy', { set: si + 1, ad: ai2 + 1 }).then(function (j) {
+  function copyFor(si, ai2, tr) {
+    var a0 = D.adSets[si].ads[ai2], to = tr ? (/[\u0621-\u064A]/.test(a0.headline + a0.body) ? 'en' : 'ar') : ''; if (tr && !String(a0.headline + a0.body).trim()) return aiToast(I.noBody);
+    var d = dialog(tr ? (to === 'en' ? I.trEn : I.trAr) : I.copyT, '<div class="out"></div>', true); wait($('.out', d), tr ? I.trWait : I.writing);
+    ai(tr ? 'ai_tr' : 'ai_copy', { set: si + 1, ad: ai2 + 1, lang: to || undefined }).then(function (j) {
       var out = $('.out', d); if (!j.ok) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(j.error) + '</p>'; return; }
       var vs = ((j.r || {}).variants || []).slice(0, 3); if (!vs.length) { out.innerHTML = '<p class="text-sm text-red-700">' + esc(P2.empty) + '</p>'; return; }
       out.innerHTML = '<div class="grid gap-3 md:grid-cols-3">' + vs.map(function (v, i) {
@@ -214,7 +215,7 @@
       }).join('') + '</div>';
       out.onclick = function (e) {
         var u = e.target.closest('[data-use]'), n = e.target.closest('[data-new]'); if (!u && !n) return;
-        var v = vs[+(u || n).dataset[u ? 'use' : 'new']], ad = toAd(v), st = D.adSets[si];
+        var v = vs[+(u || n).dataset[u ? 'use' : 'new']], ad = toAd(v), st = D.adSets[si]; if (tr) { ad.cta = st.ads[ai2].cta; ad.name = cut((st.ads[ai2].name || '') + ' ' + to.toUpperCase(), 200).trim(); }
         if (u) { var cur = st.ads[ai2]; ['headline', 'body', 'headlines', 'bodies', 'cta'].forEach(function (k) { cur[k] = ad[k]; }); if (!cur.linkUrl) cur.linkUrl = ad.linkUrl; if (!cur.name) cur.name = ad.name; d.close(); X.save(true); X.go('ad', si, ai2); }
         else { var base = st.ads[ai2]; ['format', 'imageUrl', 'videoUrl', 'thumbnailUrl', 'linkUrl', 'cards', 'leadGenFormId'].forEach(function (k) { ad[k] = X.clone(base[k]); }); st.ads.splice(ai2 + 1, 0, ad); d.close(); X.save(true); X.go('ad', si, ai2 + 1); }
       };
@@ -257,15 +258,15 @@
   // ---- ربط الأزرار بكل رسم
   document.addEventListener('ab:render', function (e) {
     var tools = document.getElementById('ab-tools');
-    if (tools && !X.locked && !tools.dataset.on) { tools.dataset.on = '1'; tools.innerHTML = '<button type="button" id="ab-ai-build" class="btn-primary text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.build) + '</button><button type="button" id="ab-ai-review" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.reviewT) + '</button>'; }
+    if (tools && !X.locked && !tools.dataset.on) { tools.dataset.on = '1'; tools.innerHTML = '<button type="button" id="ab-ai-build" class="btn-primary text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.build) + '</button><button type="button" id="ab-ai-review" class="btn-ghost text-sm">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.reviewT) + '</button><a id="ab-brief" class="btn-ghost text-sm" href="' + esc(A.brief) + '">' + uic('file', 'w-4 h-4 inline-block align-[-3px]') + esc(I.briefBtn) + '</a>'; document.getElementById('ab-brief').onclick = function (ev) { ev.preventDefault(); Promise.resolve(X.save(true)).then(function (ok) { if (ok === false) return aiToast(I.netErr); location.href = A.brief; }); }; }
     if (e.detail && e.detail.soft) return;
     reachBox();
     var s = X.sel(), head = $('#ab-editor section .flex.items-center'); if (!head || X.locked) return;
     if (s.t === 'adset') head.insertAdjacentHTML('beforeend', '<button type="button" id="ab-ai-aud" class="btn-ghost text-xs">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.audBtn) + '</button>');
-    if (s.t === 'ad') head.insertAdjacentHTML('beforeend', '<button type="button" id="ab-ai-copy" class="btn-ghost text-xs">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.copyBtn) + '</button>');
+    if (s.t === 'ad') head.insertAdjacentHTML('beforeend', '<button type="button" id="ab-ai-copy" class="btn-ghost text-xs">' + uic('spark', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(I.copyBtn) + '</button><button type="button" id="ab-ai-tr" class="btn-ghost text-xs">' + uic('globe', 'w-4 h-4 inline-block align-[-3px]') + esc(I.trBtn) + '</button>');
   });
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('#ab-ai-build, #ab-ai-review, #ab-ai-aud, #ab-ai-copy'); if (!t) return; var s = X.sel();
+    var t = e.target.closest('#ab-ai-build, #ab-ai-review, #ab-ai-aud, #ab-ai-copy, #ab-ai-tr'); if (!t) return; var s = X.sel(); if (t.id === 'ab-ai-tr') return copyFor(s.s, s.a, true);
     if (t.id === 'ab-ai-build') buildDialog(); else if (t.id === 'ab-ai-review') review(); else if (t.id === 'ab-ai-aud') audienceFor(s.s); else copyFor(s.s, s.a);
   });
   X.rerender();

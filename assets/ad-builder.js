@@ -78,6 +78,7 @@ window.abAmt = function (s) {
     return JSON.stringify([o, ads ? (st.ads || []).map(function (a) { return JSON.stringify(Object.keys(a).sort().filter(function (k) { return ['id', 'name', 'art', 'angle'].indexOf(k) < 0; }).map(function (k) { return [k, a[k]]; })); }).sort() : 0]); }
   function norm(v) { return String(v).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه'); }
   // ---- الفحص (قواعد ثابتة + قدرات المنصة)
+  var POL = (S.pol || []).map(function (r) { try { return [new RegExp(r[0], /Lu/.test(r[0]) ? 'u' : 'iu'), r[1]]; } catch (e) { return null; } }).filter(Boolean); // متصفح قديم لا يعرف التعبير: نتخطاه
   function issues() {
     if (window.DPick) A.now = DPick.now(); // الصفحة قد تبقى مفتوحة ساعات
     var out = [], c = D.campaign, cbo = c.budgetLevel === 'campaign' && C.cbo;
@@ -125,7 +126,8 @@ window.abAmt = function (s) {
         var needLink = !bare && ['lead_generation', 'page_visits'].indexOf(c.goal) < 0 && ['WHATSAPP_MESSAGE', 'MESSAGE_PAGE', 'INSTAGRAM_MESSAGE', 'CALL_NOW', 'LIKE_PAGE'].indexOf(ad.cta) < 0 && !ad.leadGenFormId; if (kindOf() === 'smart') needLink = c.goal !== 'app_promotion';
         if (!bare && (needLink || ad.linkUrl) && !/^https:\/\//.test(ad.linkUrl || '')) add('err', S.iLink, 'ad', si, ai);
         if (c.goal === 'lead_generation' && C.leadForm && !ad.leadGenFormId) add('err', S.iLeadForm, 'ad', si, ai);
-        var rw = (S.riskWords || []).filter(function (w) { return norm(txt).indexOf(norm(w)) >= 0; })[0]; if (rw) add('warn', fmt(S.iRisk, rw), 'ad', si, ai);
+        var rw = (S.riskWords || []).filter(function (w) { return norm(txt).indexOf(norm(w)) >= 0; })[0]; if (rw) add('warn', fmt(S.iRisk, rw), 'ad', si, ai); var raw = [ad.headline, ad.body].concat(ad.headlines || [], ad.bodies || []).join('\n'); if ((S.holes || []).some(function (h) { return raw.indexOf(h) >= 0; })) add('err', S.iHole, 'ad', si, ai);
+        POL.forEach(function (r) { if (r[0].test(raw)) add('warn', r[1], 'ad', si, ai); });
       });
     });
     // تداخل الجماهير بين المجموعات (نفس الدول ونفس السن ومن غير اهتمامات مختلفة)
