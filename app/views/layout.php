@@ -44,7 +44,6 @@ $I = [
     'calendar' => 'M8 3v4m8-4v4M4 10h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z',
     'waiting' => 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
     'inbox' => 'M21 12a8.5 8.5 0 01-12.6 7.4L3 21l1.6-5.4A8.5 8.5 0 1121 12z',
-    'ms_copilot' => 'M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z',
     'mail' => 'M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3.5 7.5l8.5 6 8.5-6',
     'comments' => 'M4 5h16v10H9l-5 4zM8 9h8M8 12h5',
     'goals' => 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 17a5 5 0 100-10 5 5 0 000 10zM12 13a1 1 0 100-2 1 1 0 000 2z',
@@ -212,7 +211,8 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 </aside>
 <div id="backdrop" class="fixed inset-0 top-16 bg-black/60 z-20 hidden lg:hidden"></div>
 
-<?php $cpOn = function_exists('ai_connection') && current_workspace() && can('ai.use') && ai_connection() && (ai_feature_on('assistant') || ai_page_insights((string)($GLOBALS['page'] ?? $active))); ?>
+<?php $cpMs = empty($_SESSION['impersonator']) && current_workspace() && function_exists('mc_get') && (mc_get((int)(current_user()['id'] ?? 0)) || uc_ms_ready());
+$cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use') && ai_connection() && (ai_feature_on('assistant') || ai_page_insights((string)($GLOBALS['page'] ?? $active))); $cpOn = $cpAi || $cpMs; ?>
 <main class="pt-16 lg:ps-64 min-h-screen transition-[padding] duration-300 <?= $cpOn ? 'lg:pe-14' : '' ?>" id="main" tabindex="-1" style="outline:none">
 <?php if (DEMO_MODE && function_exists('demo_bar')) echo demo_bar(); ?>
   <div class="<?= !empty($fullWidth) ? 'px-4 sm:px-6 py-6' : 'px-4 sm:px-6 lg:px-8 py-8 lg:py-10' ?> w-full">
@@ -357,8 +357,9 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
     <button type="button" id="cp-wide" class="hidden lg:block p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100" title="<?= e(t('توسيع')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg></button>
     <button type="button" data-cp-toggle class="p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100" title="<?= e(t('إغلاق')) ?> (Esc)"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
+  <?php if ($cpMs): ?><div class="cp-tabs<?= $cpAi ? '' : ' hidden' ?>"><div class="mi-seg" role="group" aria-label="<?= e(t('من يجيب؟')) ?>"><button type="button" data-cpm="ai" aria-pressed="true"><?= e(t('مساعد المنصة')) ?></button><button type="button" data-cpm="ms" aria-pressed="false">Copilot</button></div></div><div id="cp-ms" class="hidden" data-u="<?= e(url('ms_copilot', ['panel' => 1])) ?>"></div><?php endif; ?>
   <div id="cp-thread" class="flex-1 overflow-y-auto px-4 py-4 space-y-4 scroll-smooth"></div>
-  <?php if (ai_feature_on('assistant')): ?>
+  <?php if ($cpAi && ai_feature_on('assistant')): ?>
   <form id="cp-form" class="p-3 border-t border-ink-200 shrink-0">
     <div class="rounded-2xl border border-ink-200 bg-ink-50 focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/15 transition">
       <textarea id="cp-input" rows="1" maxlength="2000" class="block w-full resize-none bg-transparent !bg-transparent border-0 px-3.5 pt-3 pb-1 text-sm focus:ring-0 outline-none max-h-40" placeholder="<?= e(t('اسأل عن أرقامك، اطلب كتابة منشور، أو اسأل كيف تفعل شيئًا...')) ?>"></textarea>
@@ -372,13 +373,14 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   </form>
   <?php endif; ?>
 </aside>
-<script>window.CP = <?= json_encode(['title' => $title, 'chat' => ai_feature_on('assistant'),
+<script>window.CP = <?= json_encode(['title' => $title, 'chat' => $cpAi && ai_feature_on('assistant'), 'ai' => $cpAi, 'load' => t('جارٍ التحميل...'), 'again' => t('إعادة المحاولة'),
   'hi' => t('أهلًا! أنا مساعدك في المنصة كلها.'), 'hiSub' => t('أصل إلى كل صفحات المنصة وأنفّذ عليها حسب صلاحياتك. جرّب:'),
   'samples' => [t('أعطني نظرة شاملة على الشركة اليوم'), t('كم عميلًا جديدًا عندي، ومن يحتاج متابعة؟'), t('ما المنافسات المناسبة لنا هذا الأسبوع؟'), t('ما أفضل وقت للنشر على لينكدإن؟')],
   'spark' => ai_icon('spark', 'w-3.5 h-3.5'), 'sparkBig' => ai_icon('spark', 'w-7 h-7'), 'copy' => t('نسخ'), 'insert' => t('إدراج في الخانة'), 'run' => t('تشغيل'), 'thinking' => t('يفكر...'), 'csv' => t('تحميل CSV'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'confirmClear' => t('بدء محادثة جديدة؟'),
   'histT' => t('المحادثات السابقة'), 'histEmpty' => t('لا توجد محادثات محفوظة بعد.'), 'histDel' => t('حذف المحادثة؟'), 'histBack' => t('رجوع'), 'regen' => t('رد تاني'), 'good' => t('رد مفيد'), 'bad' => t('رد مش مفيد'), 'stop' => t('إيقاف'), 'stopped' => t('تم الإيقاف'), 'newer' => t('رسائل جديدة'), 'page' => $cpKeys,
   'refine' => [[t('أقصر'), t('اختصر ردك السابق للنصف بنفس المعنى.')], [t('أطول وأوضح'), t('وسّع ردك السابق بتفاصيل وأمثلة أكثر.')], [t('بالإنجليزي'), t('ترجم ردك السابق للإنجليزية.')], [t('نقاط'), t('أعد كتابة ردك السابق كنقاط مختصرة.')], [t('حوّله لمنشور'), t('حوّل ردك السابق لمنشور سوشيال ميديا جاهز للنشر.')]],
   'cmds' => [[t('اقرأ هذه الصفحة (تشغيل/إيقاف)'), 'page', 'M7 3h7l5 5v13H7zM14 3v5h5'], [t('توسيع اللوحة'), 'wide', 'M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6'], [t('محادثة جديدة'), 'clear', 'M12 5v14M5 12h14'], [t('اكتب منشورًا'), t('اكتب منشورًا لشركتي عن أحدث عروضنا.'), 'M4 20h4L18.5 9.5a2.1 2.1 0 00-4-4L4 16v4z'], [t('لخّص أداء الأسبوع'), t('لخّص أداء الأسبوع الماضي بالأرقام.'), 'M4 20V10M10 20V4M16 20v-8M21 20H3']]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<?php if ($cpMs): ?><script src="assets/ms-copilot.js?v=<?= asset_v('assets/ms-copilot.js') ?>"></script><?php endif; ?>
 <script src="assets/copilot.js?v=<?= asset_v('assets/copilot.js') ?>"></script>
 <?php endif; ?>
 
@@ -401,7 +403,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   $ckO = with_lang(lang() === 'ar' ? 'en' : 'ar', function () { $o = []; try { foreach (nav_items() as $it) foreach (($it['tabs'] ?? [$it['key'] => $it['label']]) as $tk => $tl) $o[$tk] = $tl; } catch (Throwable $e) {} return $o; });
   $ckSyn = ['tenders' => 'مناقصة مناقصات منافسة عطاء tender bid', 'tender_awards' => 'مناقصة ترسية عقد award contract', 'ad_builder' => 'حملة حملات إعلان ممول campaign ads', 'ad_audiences' => 'جمهور audience', 'prospects' => 'عميل زبون زبائن lead customer client', 'crm' => 'شركة زبون company', 'posts' => 'بوست منشور post', 'compose' => 'بوست منشور post', 'forms' => 'فورم نموذج استمارة form', 'inbox' => 'رسالة محادثة شات message chat', 'connectors' => 'ربط api integration', 'team' => 'عضو موظف member user', 'vendors' => 'مورد موزع vendor supplier'];
   foreach ($ckPages as &$cp) $cp['x'] = trim(($ckO[$cp['k']] ?? '') . ' ' . ($ckSyn[$cp['k']] ?? '')); unset($cp); ?>
-<script>window.CK = <?= json_encode(['cop' => empty($_SESSION['impersonator']) && function_exists('mc_get') && mc_get((int)(current_user()['id'] ?? 0)) ? url('ms_copilot') : '', 'uid' => (int)(current_user()['id'] ?? 0), 'add' => module_enabled('crm') && can('crm.view') ? url('prospects') . '#add=' : '', 'pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب'), 'wait' => t('جارٍ البحث…'), 'fail' => t('تعذر البحث الآن. حدّث الصفحة وحاول مرة أخرى.'), 'add' => t('إضافة عميل بهذا الاسم: %s'), 'cop' => 'Copilot', 'copq' => t('اسأل Copilot: %s')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<script>window.CK = <?= json_encode(['cop' => empty($_SESSION['impersonator']) && function_exists('mc_get') && mc_get((int)(current_user()['id'] ?? 0)) ? '#copilot=' : '', 'uid' => (int)(current_user()['id'] ?? 0), 'add' => module_enabled('crm') && can('crm.view') ? url('prospects') . '#add=' : '', 'pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب'), 'wait' => t('جارٍ البحث…'), 'fail' => t('تعذر البحث الآن. حدّث الصفحة وحاول مرة أخرى.'), 'add' => t('إضافة عميل بهذا الاسم: %s'), 'cop' => 'Copilot', 'copq' => t('اسأل Copilot: %s')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="assets/cmdk.js?v=<?= asset_v('assets/cmdk.js') ?>"></script>
 <?php if (module_enabled('crm') && can('crm.view')): ?>
 <script>window.FU = <?= json_encode(['url' => url('prospects') . '&ajax=due', 'ws' => (int)$curWs['id'], 'dueUrl' => url('prospects', ['stat' => 'due']), 'L' => ['title' => t('ميعاد متابعة'), 'many' => t('%s متابعات حان موعدها'), 'openAll' => t('اعرضها'), 'open' => t('افتح'), 'later' => t('تمام'), 'perm' => t('فعّل إشعارات المتصفح عشان يوصلك التنبيه حتى لو الصفحة مش قدامك'), 'permOn' => t('فعّل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
