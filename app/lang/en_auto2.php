@@ -8537,4 +8537,5 @@ return [
     'تأخر رد النموذج.' => 'The model took too long to reply.',
     'الأسماء المقابلة في المنصة: %s' => 'Matching platform names: %s',
     'مثل: سيارات، بنوك، مقاولات' => 'e.g. motor vehicle, banking, construction',
+    "وصف الفيديو" => "Video description",
 ];
