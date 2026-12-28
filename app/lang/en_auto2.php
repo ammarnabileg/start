@@ -7371,4 +7371,9 @@ return [
     "مثال: رمضان" => "Example: Ramadan",
     "أضف وسمًا" => "Add tag",
     "أزل الوسم «%s»" => "Remove tag “%s”",
+    "غير معروف الاسم (%s)" => "Unnamed (%s)",
+    "وصلت أرقام من المنصة بلا أسماء شرائح، فلا يمكن عرضها." => "The platform returned numbers without segment names, so they cannot be shown.",
+    "مقروءة الآن من LinkedIn. تتأخر الأرقام 12 إلى 24 ساعة، ولا تظهر الشرائح التي لها أقل من 3 تفاعلات." => "Read live from LinkedIn. Numbers are delayed 12 to 24 hours, and segments with fewer than 3 interactions are not shown.",
+    "المنصة لا تستجيب الآن. حاول بعد قليل." => "The platform is not responding right now. Try again shortly.",
+    "تعذّر التحقق من صلاحية هذا العضو الآن. حاول بعد قليل." => "Could not check this member’s access right now. Try again shortly.",
 ];

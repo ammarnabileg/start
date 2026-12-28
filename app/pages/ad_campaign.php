@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dim = is_string($_POST['dim'] ?? null) ? $_POST['dim'] : '';
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             elseif (!isset(adb_dims((string)$k['p'])[$dim])) $say(false, t('لا تتيح هذه المنصة هذا التقسيم.'));
-            else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim)]); } catch (ZernioException $e) { $say(false, ads_err($e)); } }
+            else { session_write_close(); [$bf, $bt] = ads_date_range($range); try { $say(true, '', ['bd' => adb_rows($z, $cid, (string)$k['p'], $bf, $bt, $dim)]); } catch (Exception $e) { $say(false, ads_err($e), ['fixed' => $e->getCode() === 1 && !$e instanceof ZernioException]); } }
         } elseif (!in_array($action, ['campaign_status', 'adset_status', 'ad_status', 'budget', 'copy'], true) || (!in_array($action, ['budget', 'copy'], true) && $toS === '')) {
             $say(false, t('طلب غير صحيح.'));
         } elseif (!can('ads.spend')) { // الإيقاف أيضًا يغيّر الحملة

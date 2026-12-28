@@ -18,7 +18,8 @@ function adt_can_see(Zernio $z, int $uid, string $acc): bool
 {
     $m = adt_members()[$uid] ?? null; if (!$m) return false; if ($m['all']) return true;
     $own = array_map('strval', (array)(acc_perm_map()[$uid] ?? [])); // كشرط ads_allowed_ids: اتصالات الشركة القائمة فقط، لا معرّف بقي من اتصال أُزيل
-    foreach ($z->request('GET', '/v1/accounts', ['profileId' => zernio_profile()])['accounts'] ?? [] as $x) if (in_array($c = (string)($x['_id'] ?? ''), $own, true) && in_array($x['platform'] ?? '', ads_connection_platforms(), true) && ($x['enabled'] ?? true) !== false) try { foreach (ads_ad_accounts($z, (string)$c) as $a) if ((string)($a['id'] ?? '') === $acc) return true; } catch (ZernioException $e) { continue; }
+    try { $cs = (array)($z->request('GET', '/v1/accounts', ['profileId' => zernio_profile()])['accounts'] ?? []); } catch (ZernioException $e) { throw new RuntimeException(t('تعذّر التحقق من صلاحية هذا العضو الآن. حاول بعد قليل.')); }
+    foreach ($cs as $x) if (in_array($c = (string)($x['_id'] ?? ''), $own, true) && in_array($x['platform'] ?? '', ads_connection_platforms(), true) && ($x['enabled'] ?? true) !== false) try { foreach (ads_ad_accounts($z, (string)$c) as $a) if ((string)($a['id'] ?? '') === $acc) return true; } catch (ZernioException $e) { continue; }
     return false;
 }
 
@@ -128,7 +129,7 @@ function adt_html(string $cid): string
       <div class="flex flex-wrap items-center gap-3 mb-4"><b class="text-ink-900 me-auto"><?= e(t('فريق الحملة')) ?></b>
         <label class="flex items-center gap-2 text-sm text-ink-600"><?= e(t('المسؤول')) ?><select id="adt-own" class="input !mt-0 !w-auto max-w-[12rem]"<?= $set ? '' : ' disabled' ?>><?= $opt($d['owner'], t('بلا مسؤول')) ?></select></label></div>
       <div class="adt-tags mb-5"><span class="text-sm text-ink-600"><?= e(t('الوسوم')) ?></span><span id="adt-g" class="contents"></span>
-        <form id="adt-gf"><input class="input" name="body" maxlength="30" list="adt-gl" required aria-label="<?= e(t('وسم جديد')) ?>" placeholder="<?= e(t('مثال: رمضان')) ?>"><button class="btn-ghost !py-1"><?= e(t('أضف وسمًا')) ?></button></form><datalist id="adt-gl"><?php foreach (array_slice(array_keys(adt_tags()), 0, 50) as $g): ?><option value="<?= e((string)$g) ?>"><?php endforeach; ?></datalist></div>
+        <form id="adt-gf"><input class="input" name="body" maxlength="30" list="adt-gl" required aria-label="<?= e(t('وسم جديد')) ?>" placeholder="<?= e(t('مثال: رمضان')) ?>"><button class="btn-ghost !py-1"><?= e(t('أضف وسمًا')) ?></button></form><datalist id="adt-gl"><?php foreach (acc_allowed() === null ? array_slice(array_keys(adt_tags()), 0, 50) : [] as $g): ?><option value="<?= e((string)$g) ?>"><?php endforeach; ?></datalist></div>
       <div class="grid lg:grid-cols-2 gap-6">
         <div><h3 class="text-sm font-bold text-ink-900 mb-2"><?= e(t('المهام')) ?></h3>
           <form class="adt-f" data-op="task"><input name="body" class="input" maxlength="1000" required aria-label="<?= e(t('المهمة')) ?>" placeholder="<?= e(t('مثال: غيّر صورة الإعلان الأضعف')) ?>">
