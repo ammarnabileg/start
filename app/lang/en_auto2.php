@@ -8068,4 +8068,8 @@ return [
     "خط الهدف" => "Goal line",
     "%s، والهدف أقل من %s" => "%s, goal under %s",
     "الفترة الحالية" => "This period",
+    "تقييمان منخفضان ينتظران ردكم" => "2 low reviews are waiting for your reply",
+    "%s تقييمات منخفضة تنتظر ردكم" => "%s low reviews are waiting for your reply",
+    "%s تقييمًا منخفضًا تنتظر ردكم" => "%s low reviews are waiting for your reply",
+    "فتح المكالمات" => "Open calls",
 ];

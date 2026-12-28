@@ -206,7 +206,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
     $owner = can('phone.spend');
     $voice = ph_voice_numbers($numbers);
     // لم يُرد عليها (واردة أو صادرة). «فائتة» تعني الواردة فقط
-    $missed = function (array $c): bool { return !empty($c['isVoicemail']) || ($c['status'] ?? '') === 'failed' || in_array($c['endReason'] ?? '', ['no_answer', 'rejected', 'busy', 'canceled'], true); };
+    $missed = 'cw_unanswered';
     $tz = new DateTimeZone(site_timezone()); $dayOf = function ($iso) use ($tz): string { try { return $iso ? (new DateTime((string)$iso))->setTimezone($tz)->format('Y-m-d') : ''; } catch (Throwable $e) { return ''; } };
     $ico = function (bool $miss, bool $in): string { return ui_icon($miss ? 'x' : 'phone', 'w-5 h-5') . '<span class="sr-only">' . e($in ? ($miss ? t('فايتة') : t('واردة')) : ($miss ? t('صادرة لم يُرد عليها') : t('صادرة'))) . '</span>'; };
 
@@ -399,8 +399,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
     <div id="cl-chart" class="card p-5 mb-5"></div>
     <?php endif; ?>
 
-    <?php if ($owner && module_enabled('crm')): ?><div class="card p-4 mb-5 space-y-3"><?= cw_switch('call', t('أضف مهمة معاودة اتصال لكل مكالمة فائتة'), t('تُسند إلى مسؤول العميل، أو إلى أول من يملك صلاحية المكالمات. لا يُنشأ عميل جديد من رقم مجهول.')) ?>
-      <div class="cw"><span class="cw-b" role="switch" aria-checked="false" aria-disabled="true" aria-label="<?= e(t('رسالة اعتذار نصية بعد المكالمة الفائتة')) ?>"><i></i></span><span><b><?= e(t('رسالة اعتذار نصية بعد المكالمة الفائتة')) ?></b><small><?= e(t('غير متاحة: كل رسالة لها تكلفة وتصل إلى عميل حقيقي، ولا تُفعّل قبل موافقة مالك الشركة على نصها وحدّها اليومي.')) ?></small></span></div></div><?php endif; ?>
+    <?php if ($owner && module_enabled('crm')): ?><div class="card p-4 mb-5 space-y-3"><?= cw_switch('call', t('أضف مهمة معاودة اتصال لكل مكالمة فائتة'), t('تُسند إلى مسؤول العميل، أو إلى أول من يملك صلاحية المكالمات. لا يُنشأ عميل جديد من رقم مجهول.')) ?></div><?php endif; ?>
     <div class="card cl-card">
       <?php if ($calls): ?>
       <div class="flex flex-wrap items-center gap-2 p-3 border-b border-ink-100">

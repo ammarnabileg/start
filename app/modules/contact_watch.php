@@ -18,18 +18,36 @@ function cw_take(int $wid, string $id): bool
 }
 function cw_missed(array $c): bool
 {
-    return ($c['direction'] ?? '') === 'inbound' && (!empty($c['isVoicemail']) || ($c['status'] ?? '') === 'failed' || in_array($c['endReason'] ?? '', ['no_answer', 'rejected', 'busy', 'canceled'], true));
+    return ($c['direction'] ?? '') === 'inbound' && cw_unanswered($c);
+}
+/** لم يُرد عليها (واردة أو صادرة). القاعدة نفسها في صفحة المكالمات وفي المهام */
+function cw_unanswered(array $c): bool
+{
+    if (!empty($c['isVoicemail']) || ($c['status'] ?? '') === 'failed' || in_array($c['endReason'] ?? '', ['no_answer', 'rejected', 'busy', 'canceled'], true)) return true;
+    // أغلق المتصل قبل الرد: وصل وقت الرد فارغًا صراحةً، والمكالمة انتهت بمدة صفر. الحقل الغائب لا يعني شيئًا
+    return ($c['direction'] ?? '') === 'inbound' && array_key_exists('answeredAt', $c) && $c['answeredAt'] === null && (!empty($c['endedAt']) || ($c['endReason'] ?? '') !== '' || ($c['status'] ?? '') === 'completed') && (int)($c['durationSeconds'] ?? 0) === 0;
+}
+/** من يملك الصلاحية ويُسمح له بهذا الحساب. المالك ومدير الفريق لا يُقيَّدان */
+function cw_users(string $perm, string $acc, bool $strict = true): array
+{
+    $full = array_flip(ws_can_users('team.manage'));
+    return array_values(array_filter(ws_can_users($perm), function ($u) use ($acc, $full, $strict) {
+        if (isset($full[$u])) return true;
+        $al = acc_allowed($u); return $al === null || ($acc === '' ? !$strict : in_array($acc, $al, true));
+    }));
 }
 
 function cw_reviews(int $wid, Zernio $z, int $since): int
 {
-    $r = gmb_inbox_reviews($z, ['limit' => 50, 'minRating' => 1, 'maxRating' => 2, 'sortBy' => 'date', 'sortOrder' => 'desc']); $n = 0;
+    $r = gmb_inbox_reviews($z, ['platform' => 'googlebusiness', 'limit' => 50, 'minRating' => 1, 'maxRating' => 2, 'sortBy' => 'date', 'sortOrder' => 'desc']); $n = 0; $by = [];
     foreach ((array)($r['data'] ?? []) as $x) {
         $s = (int)($x['rating'] ?? 0); $id = (string)($x['id'] ?? ''); $at = strtotime((string)($x['created'] ?? '')) ?: 0;
         if ($id === '' || $s < 1 || $s > 2 || $at < $since || !empty($x['hasReply']) || !acc_ok((string)($x['accountId'] ?? '')) || !cw_take($wid, 'r' . substr(sha1($id), 0, 16))) continue;
         $who = trim((string)($x['reviewer']['name'] ?? '')); $txt = mb_substr(trim((string)($x['text'] ?? '')), 0, 120); $n++;
-        foreach (ws_can_users('gmb.manage') as $u) crm_notify($u, null, 'review', ['تقييم منخفض (%s من 5) من %s ينتظر ردكم: %s', $s, $who !== '' ? $who : '-', $txt !== '' ? $txt : '-']);
+        foreach (cw_users('gmb.manage', (string)($x['accountId'] ?? '')) as $u) $by[$u][] = ['تقييم منخفض (%s من 5) من %s ينتظر ردكم: %s', $s, $who !== '' ? $who : '-', $txt !== '' ? $txt : '-'];
     }
+    // أكثر من تقييم في الفحص نفسه: سطر واحد بعددها، لا نص آخرها وحده
+    foreach ($by as $u => $l) { $k = count($l); crm_notify((int)$u, null, 'review', $k === 1 ? $l[0] : ($k === 2 ? ['تقييمان منخفضان ينتظران ردكم'] : [$k <= 10 ? '%s تقييمات منخفضة تنتظر ردكم' : '%s تقييمًا منخفضًا تنتظر ردكم', $k])); }
     return $n;
 }
 
@@ -48,9 +66,11 @@ function cw_calls(int $wid, Zernio $z, int $since): int
         $title = with_lang((string)setting('ws_lang_' . $wid, '') ?: lang(), function () use ($ph) { return t('معاودة الاتصال: %s', "\u{2066}" . $ph . "\u{2069}"); });
         $q = db()->prepare('SELECT 1 FROM crm_tasks WHERE workspace_id = ? AND title = ? AND done_at IS NULL LIMIT 1'); $q->execute([$wid, $title]); if ($q->fetchColumn()) continue; // مهمة مفتوحة للرقم نفسه تكفي
         $q = db()->prepare('SELECT id, owner_id FROM crm_leads WHERE workspace_id = ? AND phone = ? ORDER BY id LIMIT 1'); $q->execute([$wid, $ph]); $l = $q->fetch() ?: null;
-        $all = ws_can_users('phone.view'); $to = $l && in_array((int)$l['owner_id'], array_map('intval', array_column(crm_members(), 'id')), true) ? (int)$l['owner_id'] : (int)($all[0] ?? 0); if (!$to) continue;
+        $ac = $c['accountId'] ?? ''; if (is_array($ac)) $ac = $ac['_id'] ?? '';
+        $all = array_values(array_intersect(cw_users('phone.view', (string)$ac, false), ws_can_users('crm.view'))); // المهمة تظهر في قسم العملاء
+        $to = $l && in_array((int)$l['owner_id'], $all, true) ? (int)$l['owner_id'] : (int)($all[0] ?? 0); if (!$to) continue;
         db()->prepare('INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title, due_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())')->execute([$wid, $to, $l ? (int)$l['id'] : null, $title]);
-        crm_notify($to, $l ? (int)$l['id'] : null, 'task', ['مكالمة فائتة من %s. أُضيفت لك مهمة لمعاودة الاتصال.', $ph]); $n++;
+        crm_notify($to, $l ? (int)$l['id'] : null, 'call', ['مكالمة فائتة من %s. أُضيفت لك مهمة لمعاودة الاتصال.', $ph]); $n++;
     }
     return $n;
 }
