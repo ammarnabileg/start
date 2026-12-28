@@ -11,7 +11,7 @@ function taws_country(string $t): string
         'SA' => ['السعودية|سعودي|الرياض|(?<![\p{L}])[بلو]?جدة(?![\p{L}])|الدمام|نيوم|مكة|المدينة المنورة|الجبيل|ينبع|تبوك|أرامكو|سابك|سدايا|القدية|الدرعية|روشن', 'Saudi|Riyadh|Jeddah|NEOM|KSA|Aramco|SABIC|Dammam|Jubail|Yanbu|Makkah|Madinah|Qiddiya|Diriyah|ROSHN|Tabuk'],
         'AE' => ['الإمارات|إماراتي|(?<![\p{L}])[بلو]?دبي(?![\p{L}])|أبوظبي|أبو ظبي|الشارقة|عجمان|رأس الخيمة|الفجيرة|أدنوك', 'UAE|Dubai|Abu Dhabi|Sharjah|Emirates|Emirati|Ajman|Ras Al Khaimah|Fujairah|ADNOC|DEWA|Emaar|Aldar|Masdar'],
         'QA' => ['قطر|الدوحة|كهرماء', 'Qatar|Qatari|Doha|Ashghal|Kahramaa|QatarEnergy'],
-        'KW' => ['الكويت|كويتي', 'Kuwait|Kuwaiti|KNPC'],
+        'KW' => ['الكويت|كويتي', 'Kuwait|Kuwaiti|KNPC|KOC'],
         'OM' => ['عُمان|عمان|مسقط|صحار|الدقم|صلالة', 'Oman|Omani|Muscat|Sohar|Duqm|Salalah'],
         'BH' => ['البحرين|المنامة|بحريني|بابكو', 'Bahrain|Bahraini|Manama|Bapco'],
         'EG' => ['(?<![\p{L}])مصر(?![\p{L}])|المصري|القاهرة|الإسكندرية', 'Egypt|Egyptian|Cairo'],
@@ -22,6 +22,70 @@ function taws_country(string $t): string
     ];
     foreach ($map as $c => [$ar, $en]) if (preg_match('/' . $ar . '/u', $t) || preg_match('/\b(?:' . $en . ')\b/i', $t)) return $c;
     return '';
+}
+
+/** الدولة المذكورة بالاسم في العنوان: المسبوقة بـ«في» أولًا، وإلا الوحيدة المذكورة. '' إن لم تُذكر أو ذُكرت أكثر من واحدة */
+function taws_title_country(string $t): string
+{
+    static $m = ['SA' => ['السعودية|المملكة العربية السعودية', 'Saudi Arabia|KSA'], 'AE' => ['الإمارات|الامارات', 'UAE|United Arab Emirates'], 'QA' => ['قطر(?!\s*\d)', 'Qatar'], 'KW' => ['الكويت', 'Kuwait|KOC|KNPC'], 'OM' => ['عُمان|عمان', 'Oman'], 'BH' => ['البحرين', 'Bahrain'], 'EG' => ['مصر', 'Egypt'], 'IQ' => ['العراق', 'Iraq'], 'JO' => ['الأردن|الاردن', 'Jordan'],
+        'MA' => ['المغرب', 'Morocco'], 'DZ' => ['الجزائر', 'Algeria'], 'TN' => ['تونس', 'Tunisia'], 'LY' => ['ليبيا', 'Libya'], 'YE' => ['اليمن', 'Yemen'], 'LB' => ['لبنان', 'Lebanon'], 'SY' => ['سوريا|سورية', 'Syria'], 'SD' => ['السودان(?! الجنوبي)', '(?<!South )Sudan'], 'PS' => ['فلسطين', 'Palestine']];
+    $in = $any = [];
+    foreach ($m as $c => [$ar, $en]) {
+        if (preg_match('/(?<!\p{L})(?:[وف]?[بل]?)(?:' . $ar . ')(?!\p{L}|\p{Mn})/u', $t) || preg_match('/\b(?:' . $en . ')\b/i', $t)) $any[] = $c;
+        if (preg_match('/(?<!\p{L})(?:في|داخل)\s+(?:' . $ar . ')(?!\p{L}|\p{Mn})/u', $t) || preg_match('/\bin (?:the )?(?:' . $en . ')\b/i', $t)) $in[] = $c;
+    }
+    if (count($any) > 1 && preg_match('/(?:(?<!\p{L})في|\bin)\s+(?:the )?\S+(?:\s+\S+)?\s*(?:\s(?:and|&)\s|\sو\s?)(?:the )?(?:' . implode('|', array_merge(...array_values($m))) . ')/iu', $t)) return ''; // «في السعودية والإمارات»
+    return count($in) === 1 ? $in[0] : (count($any) === 1 ? $any[0] : '');
+}
+
+/** المبلغ المكتوب في العنوان كما هو، إذا كان مبلغًا واحدًا بعملته. أكثر من مبلغ أو بلا عملة: '' */
+function taws_title_value(string $t): string
+{
+    $n = '\d[\d,]*(?:[.٫]\d+)?'; $cu = '(?:ريال|درهم|دينار|دولار|جنيه|يورو|ليرة)\p{L}*\p{Mn}*(?:\s+(?:سعودي|إماراتي|اماراتي|قطري|عُماني|عماني|بحريني|كويتي|أمريكي|أردني|عراقي|تونسي|جزائري|ليبي|مغربي|مصري|إسترليني))?';
+    $eu = '(?:billion|million|thousand|bln|mln|bn|mn|m|b|k)'; $ec = '(?:US\$|USD|SAR|AED|QAR|KWD|OMR|BHD|EUR|GBP|EGP|JOD|Dhs?|KD|BD|RO|QR|SR|[$€£])';
+    $re = '/' . $n . '\s*(?:مليون|مليار|ملايين|مليارات|ألف|آلاف)\p{Mn}*\s*' . $cu . '|(?<![A-Za-z])' . $ec . '\s?' . $n . '\s*' . $eu . '?(?![A-Za-z\d.])|' . $n . '\s*' . $eu . '\s*' . '(?:(?:saudi|emirati|uae|qatari|omani|bahraini|kuwaiti|us)\s+)?(?:' . $ec . '|riyals?|rials?|dirhams?|dinars?|dollars?|euros?)(?![A-Za-z])/iu';
+    if (preg_match_all($re, $t, $m) !== 1 || preg_match('/أرباح|إيرادات|رأس ?مال|قرض|تمويل|غرامة|أسهم|profit|revenue|loan|financing|capital|stake/iu', $t)) return '';
+    return taws_value_txt(trim($m[0][0]), true);
+}
+
+/** المبلغ بلغة العرض بقواعد ثابتة: «$59.1M» و«59.1 مليون دولار». النص الذي لا يطابق صيغة مبلغ بسيطة يبقى كما هو */
+function taws_value_txt(string $v, bool $ar): string
+{
+    $v = trim((string)preg_replace('/\p{Mn}+/u', '', $v)); if ($v === '' || (bool)preg_match('/[A-Za-z$€£]/', $v) !== $ar) return $v;
+    $C = ['SAR' => 'ريال سعودي', 'SR' => 'ريال سعودي', 'AED' => 'درهم إماراتي', 'DH' => 'درهم إماراتي', 'DHS' => 'درهم إماراتي', 'QAR' => 'ريال قطري', 'QR' => 'ريال قطري', 'KWD' => 'دينار كويتي', 'KD' => 'دينار كويتي', 'OMR' => 'ريال عماني', 'RO' => 'ريال عماني', 'BHD' => 'دينار بحريني', 'BD' => 'دينار بحريني', 'USD' => 'دولار', 'US$' => 'دولار', '$' => 'دولار', 'EUR' => 'يورو', '€' => 'يورو', 'GBP' => 'جنيه إسترليني', '£' => 'جنيه إسترليني', 'EGP' => 'جنيه مصري', 'JOD' => 'دينار أردني'];
+    if ($ar) {
+        if (!preg_match('/^(US\$|[A-Z]{2,3}|[$€£])?\s?(\d[\d,]*(?:\.\d+)?)\s*([a-z]+)?\s*(US\$|[A-Z]{2,3}|[$€£])?$/iu', $v, $m)) return $v;
+        $c = $C[strtoupper($m[1] ?: ($m[4] ?? ''))] ?? ''; $u = strtolower($m[3] ?? ''); if ($c === '') return $v;
+        return $m[2] . ($u === '' ? '' : ($u[0] === 'b' ? ' مليار' : ($u[0] === 'm' ? ' مليون' : ' ألف'))) . ' ' . $c;
+    }
+    if (!preg_match('/^(\d[\d,٬]*(?:[.٫]\d+)?)\s*(مليون|مليار|ملايين|مليارات|ألف|آلاف)?\s*(ريال|درهم|دينار|دولار|جنيه|يورو)\S*(?:\s+(\S+))?$/u', $v, $m)) return $v;
+    $u = $m[2]; $a = str_replace(['عُ', 'اما'], ['ع', 'إما'], $m[4] ?? ''); $k = $m[3] === 'دولار' ? 'USD' : ($m[3] === 'يورو' ? 'EUR' : (array_search($m[3] . ' ' . $a, $C, true) ?: ''));
+    return ($k !== '' ? $k . ' ' : '') . $m[1] . ($u === '' ? '' : (mb_strpos($u, 'مليار') === 0 ? ' billion' : (mb_strpos($u, 'مل') === 0 ? ' million' : ' thousand'))) . ($k === '' ? ' ' . (['ريال' => 'riyals', 'درهم' => 'dirhams', 'دينار' => 'dinars', 'جنيه' => 'pounds'][$m[3]] ?? '') : '');
+}
+
+/** الدولة والقيمة بعد مراجعة العنوان. العنوان الذي يسمّي الدولة أصدق من بلد الموقع الناشر، وعملة لا تخص الدولة تعني أن الدولة غير معروفة */
+function taws_fix(string $t, string $co, string $val): array
+{
+    $co = strtoupper($co); $val = taws_blank($val); if ($val === '') $val = taws_title_value($t);
+    $c = taws_title_country($t); if ($c !== '') return [$c, $val]; if ($co === '' && !preg_match('/السعودية|الإمارات|قطر|الكويت|البحرين|Saudi|UAE|Qatar|Bahrain/iu', $t)) return [taws_country($t), $val]; // مدينة أو جهة معروفة: «دبي ترسي…»
+    if ($co !== '' && taws_country($t) !== $co && preg_match('/(ريال|درهم|دينار|جنيه)|\b(riyal|dirham|dinar)/iu', $val ?: $t, $m)) {
+        $k = ['riyal' => 'ريال', 'dirham' => 'درهم', 'dinar' => 'دينار'][strtolower($m[2] ?? '')] ?? $m[1];
+        $own = ['ريال' => ['SA', 'QA', 'OM', 'YE'], 'درهم' => ['AE', 'MA'], 'دينار' => ['KW', 'BH', 'JO', 'IQ', 'TN', 'DZ', 'LY'], 'جنيه' => ['EG', 'SD']][$k] ?? [];
+        if ($own && !in_array($co, $own, true)) $co = '';
+    }
+    return [$co, $val];
+}
+
+/** تصحيح الترسيات الإخبارية المحفوظة بالقاعدة نفسها. بلا $apply: يعيد ما سيتغيّر فقط */
+function taws_fix_saved(bool $apply = false): array
+{
+    $o = []; $up = db()->prepare('UPDATE gcc_awards SET country = ?, value_text = ? WHERE id = ?');
+    foreach (db()->query("SELECT id, src, country, title, value_text FROM gcc_awards WHERE src IN ('gcc', 'gnews') AND hidden = 0 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        [$c, $v] = taws_fix((string)$r['title'], (string)$r['country'], (string)$r['value_text']); $v0 = taws_blank($r['value_text']);
+        if ($c === strtoupper((string)$r['country']) && $v === $v0) continue;
+        $o[] = ['id' => (int)$r['id'], 'src' => $r['src'], 'c0' => $r['country'], 'c' => $c, 'v0' => $v0, 'v' => $v, 't' => $r['title']]; if ($apply) $up->execute([$c, mb_substr($v, 0, 300) ?: null, $r['id']]);
+    }
+    return $o;
 }
 
 /** الدول التي تغطيها صفحة الترسيات: الخليج وبقية الدول العربية */
@@ -127,8 +191,9 @@ function taws_gnews_rows(): array
             if (isset($seen[$k])) continue; $seen[$k] = 1;
             $ts = strtotime((string)$it->pubDate) ?: time();
             $g = taws_guess($title);
-            $rows[] = ['ext' => (int)sprintf('%u', crc32($k)), 'country' => taws_country($title . ' ' . $srcName) ?: $q['gl'], 'title' => $title, 'client' => $g['client'], 'winner' => $g['winner'],
-                'sector' => $srcName !== '' ? $srcName : t('أخبار'), 'value' => '', 'awarded' => date('Y-m-d H:i:s', $ts), 'published' => date('Y-m-d H:i:s', $ts), 'url' => $link];
+            [$co, $val] = taws_fix($title, taws_country($title) ?: (taws_country($srcName) ?: $q['gl']), '');
+            $rows[] = ['ext' => (int)sprintf('%u', crc32($k)), 'country' => $co, 'title' => $title, 'client' => $g['client'], 'winner' => $g['winner'],
+                'sector' => $srcName !== '' ? $srcName : t('أخبار'), 'value' => $val, 'awarded' => date('Y-m-d H:i:s', $ts), 'published' => date('Y-m-d H:i:s', $ts), 'url' => $link];
         }
     }
     return $rows;
@@ -194,6 +259,7 @@ function taws_enrich_clean(array $a, string $orig, string $cc0): array
     $story = array_values(array_filter(array_map('trim', preg_split('/\n+/u', $sum) ?: []), fn($p) => $p !== '' && preg_match('/\p{Arabic}/u', $p)));
     $cc = strtoupper(substr((string)preg_replace('/[^A-Za-z]/', '', $one($a['country'] ?? '')), 0, 2)); $cue = taws_country($orig);
     if ($cc === '' || (!in_array($cc, taws_region(), true) && $cue !== '')) $cc = $cue !== '' ? $cue : ($cc !== '' ? $cc : $cc0); // في العنوان ما يدل على دولة من منطقتنا: هي الأصدق
+    if (($tc = taws_title_country($orig)) !== '') $cc = $tc; if ($value === '') $value = taws_title_value($orig);
     $aw = $a['award'] ?? true; $isAward = !($aw === false || $aw === 0 || in_array(mb_strtolower($one($aw)), ['false', '0', 'no', 'لا'], true));
     $hidden = (!$isAward || ($cc !== '' && !in_array($cc, taws_region(), true))) ? 1 : 0;
     return ['title' => $title, 'country' => $cc, 'client' => $client, 'winner' => $winner, 'value' => $value, 'story' => $story, 'hidden' => $hidden];

@@ -184,26 +184,27 @@ $h = tnd_health();
 $rows = tnd_list(true, TND_MAX); $capped = count($rows) >= TND_MAX;
 $junkAg = []; if (function_exists('tndf_list')) foreach (tndf_list() as $fk => $ff) if (preg_match('/^f_(bd|ti|ct|tc|cs)_/', (string)$fk)) $junkAg[mb_strtolower(trim((string)$ff['name']))] = 1;
 if ($junkAg) { foreach ($rows as &$t0) { foreach (['agency', 'branch'] as $jk) if (isset($junkAg[mb_strtolower(trim((string)($t0[$jk] ?? '')))])) $t0[$jk] = ''; } unset($t0); }
-$seen = array_flip(array_column($rows, 'id'));
-foreach (['fav', 'applied', 'hidden'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
+$seen = array_flip(array_column($rows, 'id')); $MG = tnd_merge();
+foreach (['fav', 'applied', 'hidden'] as $m) foreach (tnd_marked($m) as $t) if (!isset($seen[$t['id']]) && !isset($MG['to'][$t['id']], $seen[$MG['to'][$t['id']] ?? 0])) { $t['hits'] = []; $rows[] = $t; $seen[$t['id']] = 1; }
 foreach (tnd_with_bids() as $t) if (!isset($seen[$t['id']])) { $rows[] = $t; $seen[$t['id']] = 1; }
-$openId = (int)($_GET['open'] ?? 0); if ($openId && !isset($seen[$openId])) { $oq = db()->prepare('SELECT t.*, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.id = ?'); $oq->execute([$wid, $openId]); if ($o1 = $oq->fetch()) { $o1['hits'] = []; $rows[] = $o1; } } // رابط مباشر لمنافسة أقدم من القائمة
+$openId = (int)($_GET['open'] ?? 0); $openId = (int)($MG['to'][$openId] ?? $openId); $_GET['open'] = $openId ?: null; if ($openId && !isset($seen[$openId])) { $oq = db()->prepare('SELECT t.*, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.id = ?'); $oq->execute([$wid, $openId]); if ($o1 = $oq->fetch()) { $o1['hits'] = []; $rows[] = $o1; } } // رابط مباشر لمنافسة أقدم من القائمة
 // رابط من مركز المؤشرات: الصفوف نفسها التي يتكوّن منها الرقم، ولو تجاوزت حد القائمة أو تكررت في المصدر
 $ix = function_exists('mi_ix_tenders') ? mi_ix_tenders(array_filter($_GET, 'is_string')) : null;
 if ($ix) { $have = array_flip(array_column($rows, 'id'));
     foreach (array_chunk(array_values(array_filter($ix[0], fn($x) => !isset($have[$x]))), 500) as $ch) {
         $iq = db()->prepare('SELECT t.*, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE t.id IN (' . implode(',', array_map('intval', $ch)) . ')'); $iq->execute([$wid]);
         foreach ($iq->fetchAll() as $t) { $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); $rows[] = $t; } } }
-$counts = ['hidden' => 0, 'res' => 0, 'eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
+$counts = ['nodl' => 0, 'hidden' => 0, 'res' => 0, 'eval' => 0, 'match' => 0, 'soon' => 0, 'fav' => 0, 'applied' => 0, 'all' => 0];
 foreach ($rows as $t) { $hid = $t['mark'] === 'hidden'; $act = !$t['deadline'] || strtotime($t['deadline']) > time(); $evx = !$act && strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS;
     if ($t['hits'] && !$hid && $act) $counts['match']++; if ($t['hits'] && !$hid && $act && $t['deadline'] && strtotime($t['deadline']) < time() + 3 * 86400) $counts['soon']++;
-    if ($hid) $counts['hidden']++; if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts['all']++; if (!$hid && $evx) $counts['eval']++; if (!$hid && !$act && $t['hits'] && (int)($t['bids_n'] ?? 0) > 0) $counts['res']++; }
+    if ($hid) $counts['hidden']++; if ($t['mark'] === 'fav') $counts['fav']++; if ($t['mark'] === 'applied') $counts['applied']++; if (!$hid && $act) $counts[$t['deadline'] ? 'all' : 'nodl']++; if (!$hid && !$act && $t['hits'] && (int)($t['bids_n'] ?? 0) > 0) $counts['res']++; }
+$counts['eval'] = tnd_eval_count(); $total = count($rows) + max(0, $counts['eval'] - count(array_filter($rows, fn($t) => $t['mark'] !== 'hidden' && $t['deadline'] && strtotime($t['deadline']) <= time() && strtotime($t['deadline']) > time() - 86400 * TND_EVAL_DAYS)));
 // قيم الفلاتر (فاسِت): الدولة، المنطقة، النشاط، الجهة، النوع — مبنية من المنافسات النشطة بس، مرتبة بالأكثر
 $facets = ['src' => [], 'co' => [], 'rg' => [], 'act' => [], 'agc' => [], 'typ' => []];
 foreach ($rows as $t) {
     $vis = $t['mark'] !== 'hidden' && (!$t['deadline'] || strtotime($t['deadline']) > time());
     if (!$vis) continue;
-    $sk = trim((string)($t['src'] ?? '')); if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
+    $sk = trim((string)($t['src'] ?? '')); foreach (array_unique(array_merge([$sk], $t['also'] ?? [])) as $sk) if ($sk !== '') $facets['src'][$sk] = ($facets['src'][$sk] ?? 0) + 1;
     $co = strtoupper(trim((string)($t['country'] ?? 'SA'))) ?: 'SA';
     $facets['co'][$co] = ($facets['co'][$co] ?? 0) + 1;
     foreach (['rg' => trim((string)($t['region'] ?? '')), 'act' => tnd_act_group((string)$t['activity']), 'agc' => trim((string)$t['agency']), 'typ' => trim((string)$t['type'])] as $k => $v) {
@@ -223,7 +224,7 @@ $actions = !$aiCan ? '' : ($aiHas
     : '<a class="tnd-ai" href="' . e(url('connectors')) . '" title="' . e(t('اربط مزوّد ذكاء اصطناعي من التكاملات أولًا.')) . '">' . ui_icon('spark', 'w-4 h-4') . '<span>' . e(t('ربط الذكاء الاصطناعي')) . '</span></a>');
 
 $ixIn = $ix && count($ix[0]) <= 1500 ? array_flip($ix[0]) : []; // تأتي مع الصفحة لا مع الدفعات اللاحقة
-render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h, $rows, $counts, $mgr, $facets, $EN, $capped, $openId) {
+render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h, $rows, $counts, $mgr, $facets, $EN, $capped, $openId, $total) {
     $tr = fn($s) => $EN[$s] ?? $EN[trim((string)$s)] ?? (string)$s;
     $ago = function ($sec) { if ($sec === null) return t('لسه ماوصلش بيانات'); if ($sec < 3600) return t('من %s دقيقة', max(1, intdiv($sec, 60))); if ($sec < 86400) return t('من %s ساعة', intdiv($sec, 3600)); return t('من %s يوم', intdiv($sec, 86400)); };
     $mark = function (string $txt, array $hits) { $hits = array_values(array_filter(array_map('strval', $hits), 'strlen')); if (!$hits) return e($txt); usort($hits, function ($a, $b) { return mb_strlen($b) <=> mb_strlen($a); }); $parts = preg_split('/(' . implode('|', array_map(function ($w) { return preg_quote($w, '/'); }, $hits)) . ')/u', $txt, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$txt]; $o = ''; foreach ($parts as $k => $pc) $o .= $k % 2 ? '<mark class="bg-amber-100 text-ink-900 rounded px-0.5">' . e($pc) . '</mark>' : e($pc); return $o; };
@@ -568,7 +569,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       <!-- التخطيط: شريط جانبي + المحتوى -->
       <?php $stats = [['match', 'match=1', t('تناسبك'), $counts['match'], 'spark'], ['soon', 'soon=1', t('تنتهي خلال 3 أيام'), $counts['soon'], 'timer'],
           ['fav', 'mark=fav', t('المحفوظة'), $counts['fav'], 'star'], ['applied', 'mark=applied', t('قدّمت عليها'), $counts['applied'], 'check'],
-          ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer'], ['res', 'res=1', t('عُرف المتقدمون'), $counts['res'], 'users'], ['hidden', 'mark=hidden', t('المخفية'), $counts['hidden'], 'x']]; $on0 = $counts['match'] ? 'match' : 'all'; ?>
+          ['all', 'act=1', t('كل النشطة'), $counts['all'], 'file'], ['nodl', 'nodl=1', t('بلا موعد معلن'), $counts['nodl'], 'calendar'], ['eval', 'ev=1', t('تحت التقييم'), $counts['eval'], 'timer'], ['res', 'res=1', t('عُرف المتقدمون'), $counts['res'], 'users'], ['hidden', 'mark=hidden', t('المخفية'), $counts['hidden'], 'x']]; $on0 = $counts['match'] ? 'match' : 'all'; ?>
       <div class="ui-kpis" id="tnd-kpis"><?php foreach (array_slice($stats, 0, 4) as $i => [$k, , $l, $n, $ic]): ?><button type="button" class="ui-kpi<?= $k === $on0 ? ' on' : '' ?>" aria-pressed="<?= $k === $on0 ? 'true' : 'false' ?>" data-k="<?= $i ?>"><span><?= e($l) ?></span><b><?= number_format($n) ?></b></button><?php endforeach; ?></div>
       <div class="tnd-shell">
         <!-- ======= الشريط الجانبي ======= -->
@@ -578,7 +579,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
             <div class="tnd-status">
               <?php foreach ($stats as $i => [$k, $test, $l, $n, $ic]): ?><?php if ($k === 'fav'): ?><hr class="tnd-sep"><?php endif; ?>
                 <button type="button" class="tnd-st tnd-st-<?= $k ?><?= $i < 4 ? ' tnd-st-dup' : '' ?><?= $k === $on0 ? ' mk-on' : '' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>" aria-pressed="<?= $k === $on0 ? 'true' : 'false' ?>">
-                  <span class="tnd-st-ic"><?= ui_icon($ic, 'w-4 h-4') ?></span><span class="tnd-st-l"><?= e($l) ?></span><b class="tnd-st-n" data-cnt="<?= $k ?>"><?= number_format($n) ?></b>
+                  <span class="tnd-st-ic"><?= ui_icon($ic, 'w-4 h-4') ?></span><span class="tnd-st-l"><?= e($l) ?></span><b class="tnd-st-n" data-cnt="<?= $k ?>"<?php if ($k === 'eval'): ?> data-n0="<?= (int)$n ?>"<?php endif; ?>><?= number_format($n) ?></b>
                 </button>
               <?php endforeach; ?>
             </div>
@@ -623,7 +624,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
         <div class="tnd-main">
           <div class="tnd-tools">
             <label class="tnd-search"><?= ui_icon('search') ?><input type="search" data-mk-q aria-label="<?= e(t('ابحث في المنافسات')) ?>" placeholder="<?= e(t('اسم المنافسة، الجهة، النشاط، الرقم المرجعي…')) ?>"><kbd>/</kbd></label>
-            <span class="tnd-shown" title="<?= e(t('المعروض الآن من إجمالي المنافسات')) ?>"><em><?= e(t('المعروض')) ?></em> <span data-mk-shown><?= $counts[$on0] . ' / ' . count($rows) ?></span></span>
+            <span class="tnd-shown" title="<?= e(t('المعروض الآن من إجمالي المنافسات')) ?>"><em><?= e(t('المعروض')) ?></em> <span data-mk-shown data-total="<?= $total ?>"><?= number_format($counts[$on0]) . ' / ' . number_format($total) ?></span></span>
             <span class="tnd-sort">
               <span class="tnd-sort-l"><?= e(t('ترتيب')) ?></span>
               <button type="button" class="tnd-sort-b" data-mk-sort="dl" data-dir="asc"><?= e(t('الموعد')) ?></button>
@@ -648,7 +649,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
                 $D[] = [(int)$t['id'], (string)$t['name'], (string)$t['agency'], (string)$t['branch'], trim((string)($t['region'] ?? '')), trim((string)$t['activity']), (string)$t['type'], (string)$t['ref'],
                   $bk, $dlTxt, $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '', tnd_src_url($t), array_values($t['hits']),
                   !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', $d, (string)$t['mark'], $act ? 1 : 0, $ev ? 1 : 0, strtotime($t['first_seen']) > time() - 86400 ? 1 : 0,
-                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0];
+                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0, 0, $t['also'] ?? []];
                 if ($EN) foreach (array_merge([$t['agency'], $t['branch'], $t['region'] ?? '', $t['activity'], $t['type']], array_values($t['hits'])) as $v) { $v = (string)$v; $k = $EN[$v] ?? $EN[trim($v)] ?? ''; if ($k !== '') { $ED[$v] = $k; $ED[trim($v)] = $k; } } }
               $dict = [2 => [], 3 => [], 5 => [], 6 => [], 24 => []]; $dix = $dict; $upre = []; $upx = [];
               foreach ($D as &$r0) {
@@ -675,7 +676,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               $srcL = []; foreach (array_keys($facets['src']) as $sk0) $srcL[$sk0] = tnd_src_label((string)$sk0);
               $crmOk = module_enabled('crm') && can('crm.view');
               $TC = ['flags' => $flags, 'crm' => $crmOk, 'tr' => lang() === 'en' && tnd_ai_on(), 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
-                'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '', 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
+                'L' => ['bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'nodl' => t('بلا موعد معلن'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'mfav' => $L['fav'] ?? '', 'mapplied' => $L['applied'] ?? '', 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
             <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre, 'o' => $ord, 'rest' => $restTk === '' ? null : ['tk' => $restTk, 'n' => $restN, 'total' => count($rows)]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
             (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c;
@@ -688,8 +689,8 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
               var E = J.e || {}, ar = /[\u0600-\u06FF]/; function D(s) { return E[s] || s; }
               function en(t) { return t[28] ? t[28].slice(0, 6).concat([t[13].map(D)]) : [t[27] || t[1], D(t[2]), D(t[3]), D(t[4]), D(t[5]), D(t[6]), t[13].map(D)]; }
               window.tndFill = function (r) { if (!r._t) return; var t = r._t, x = en(t); r._t = null; var I = C.ic, L = C.L, d = t[15], act = t[17], ev = t[18], m = t[16];
-                r.dataset.j = JSON.stringify({ id: t[0], name: x[0], oname: x[0] === t[1] ? '' : t[1], agency: x[1], branch: x[2], region: x[3], activity: x[4], type: x[5], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: x[6], lead: t[14], days: d, co: (C.flags[t[23]] || ['', ''])[1], src: (C.src || {})[t[22]] || '', left: '' });
-                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), nb = t[25] || 0, lbl = d === null ? '·' : (!act ? (nb ? (t[26] === 2 ? L.won : L.opened) : ev ? L.eval : L.ended) : (d === 0 ? L.today : d === 1 ? L.d1 : d === 2 ? L.d2 : (d % 100 >= 3 && d % 100 <= 10 ? L.dN : L.dM).replace('%s', d))), f = C.flags[t[23]] || ['', '']; try { var jj = JSON.parse(r.dataset.j); jj.left = act && d !== null ? lbl : ''; r.dataset.j = JSON.stringify(jj); } catch (e0) {}
+                r.dataset.j = JSON.stringify({ id: t[0], name: x[0], oname: x[0] === t[1] ? '' : t[1], agency: x[1], branch: x[2], region: x[3], activity: x[4], type: x[5], ref: t[7], booklet: t[8], deadline: t[9], inquiry: t[10], published: t[11], url: t[12], hits: x[6], lead: t[14], days: d, co: (C.flags[t[23]] || ['', ''])[1], src: [t[22]].concat(t[29] || []).map(function (k) { return (C.src || {})[k] || ''; }).filter(Boolean).join(' · '), left: '' });
+                var cls = d === null ? 'is-none' : (!act ? 'is-ended' : (d < 3 ? 'is-red' : (d < 7 ? 'is-amber' : 'is-green'))), nb = t[25] || 0, lbl = d === null ? L.nodl : (!act ? (nb ? (t[26] === 2 ? L.won : L.opened) : ev ? L.eval : L.ended) : (d === 0 ? L.today : d === 1 ? L.d1 : d === 2 ? L.d2 : (d % 100 >= 3 && d % 100 <= 10 ? L.dN : L.dM).replace('%s', d))), f = C.flags[t[23]] || ['', '']; try { var jj = JSON.parse(r.dataset.j); jj.left = act && d !== null ? lbl : ''; r.dataset.j = JSON.stringify(jj); } catch (e0) {}
                 r.innerHTML = '<label class="t-card-sel" data-mk-stop><input type="checkbox" data-mk-check aria-label="' + esc(L.sel) + '"></label>'
                   + '<div class="t-card-top"><span class="t-dl ' + cls + '"><b>' + esc(lbl) + '</b>' + (t[9] ? '<small dir="ltr">' + esc(t[9]) + '</small>' : '') + '</span><span class="t-co" title="' + esc(f[1]) + '">' + f[0] + ' ' + esc(t[23]) + '</span></div>'
                   + '<h3 class="t-name" dir="auto" tabindex="0" role="button" aria-haspopup="dialog">' + (t[19] ? '<span class="t-tag t-tag-new">' + esc(L.new) + '</span>' : '') + '<span class="t-tag t-tag-mark ' + (m === 'fav' || m === 'applied' ? '' : 'hidden') + '" data-mark-pill>' + esc(L['m' + m] || '') + '</span>' + hl(x[0], x[0] === t[1] ? (C.tr && /[\u0600-\u06FF]/.test(t[1]) ? [] : t[13]) : x[6]) + '</h3>'
@@ -703,10 +704,10 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
                 r._u = C.tr && !t[28] && ar.test(x.slice(0, 6).join('')) ? t : null; if (r._u && window.tndNeed) tndNeed(); };
               function make(t, o) { var a = document.createElement('article'), hid = t[16] === 'hidden', act = t[17], ev = t[18], d = t[15], low = function (x) { return String(x || '').toLowerCase(); };
                 a.className = 't-card' + (ev && !t[25] ? ' t-ev' : ''); a.setAttribute('data-mk-row', ''); var ds = a.dataset;
-                ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.res = !act && !hid && t[25] && t[13].length ? 1 : 0; ds.act = act && !hid ? 1 : 0; ds.mark = t[16];
-                a._b = { match: t[13].length && act ? 1 : 0, soon: t[13].length && act && d !== null && t[20] < 3 * 86400 ? 1 : 0, ev: ev ? 1 : 0, res: !act && t[25] && t[13].length ? 1 : 0, act: act ? 1 : 0 }; // حالتها قبل الإخفاء، لتعود كما كانت
+                ds.id = t[0]; ds.match = t[13].length && !hid && act ? 1 : 0; ds.soon = t[13].length && !hid && act && d !== null && t[20] < 3 * 86400 ? 1 : 0; ds.ev = ev && !hid ? 1 : 0; ds.res = !act && !hid && t[25] && t[13].length ? 1 : 0; ds.act = act && d !== null && !hid ? 1 : 0; ds.nodl = d === null && !hid ? 1 : 0; ds.mark = t[16];
+                a._b = { match: t[13].length && act ? 1 : 0, soon: t[13].length && act && d !== null && t[20] < 3 * 86400 ? 1 : 0, ev: ev ? 1 : 0, res: !act && t[25] && t[13].length ? 1 : 0, act: act && d !== null ? 1 : 0, nodl: d === null ? 1 : 0 }; // حالتها قبل الإخفاء، لتعود كما كانت
                 ds.q = low(t[1] + ' ' + t[2] + ' ' + t[3] + ' ' + t[5] + ' ' + t[7] + ' ' + en(t).slice(0, 6).filter(function (v) { return !ar.test(v); }).join(' ')); ds.sName = low(t[27] || t[1]); ds.sAct = low(t[5]); ds.sDl = t[20]; ds.sBk = t[21]; ds.sType = t[6];
-                ds.fSrc = t[22]; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; a._o = o; return a; }
+                ds.fSrc = '|' + [t[22]].concat(t[29] || []).join('|') + '|'; ds.fCo = t[23]; ds.fRg = t[4]; ds.fAct = t[24]; ds.fAgc = t[2].trim(); ds.fTyp = t[6].trim(); ds.days = d === null ? '' : d; a._t = t; a._o = o; return a; }
               J.r.forEach(function (t, i) { frag.appendChild(make(t, J.o ? J.o[i] : i)); });
               // أول 24 بطاقة تُرسم كاملة قبل ظهورها، فلا يتغيّر شكل الصفحة بعد التحميل
               var pre = [].filter.call(frag.children, function (a) { return a.dataset.match === '1'; }); if (!pre.length) pre = [].filter.call(frag.children, function (a) { return a.dataset.act === '1'; });

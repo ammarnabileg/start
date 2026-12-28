@@ -7662,4 +7662,7 @@ return [
     "حدّد هدف الشهر" => "Set this month's goal",
     "افتح الأهداف لتحديث الرقم" => "Open Goals to update",
     "آخر موعد: %s" => "Deadline: %s",
+    "الموعد: %s" => "Due: %s",
+    "مهمة متأخرة: %s" => "Overdue task: %s",
+    "مهام متأخرة أخرى: %s" => "Other overdue tasks: %s",
 ];
