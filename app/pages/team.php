@@ -406,8 +406,9 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         $h = '<select name="role" class="input" aria-label="' . e(t('الدور')) . '">';
         foreach (role_options() as $k => $l) {
             if ($k === 'owner' && ($noOwner || $pub || !is_ws_owner())) continue;
-            if ($pub && !role_public_ok((string)$k, (int)ws('id'))) continue;
-            if (!is_ws_owner() && array_diff(role_permissions((string)$k), $myPermsV)) continue; // دور أعلى من صلاحياتي: الخادم يرفضه
+            // ما لا يُمنح هنا يظهر معطّلًا ومعه السبب، فلا يبدو ناقصًا من القائمة
+            $why = !is_ws_owner() && array_diff(role_permissions((string)$k), $myPermsV) ? t('أعلى من صلاحياتك') : ($pub && !role_public_ok((string)$k, (int)ws('id')) ? t('بالبريد فقط') : '');
+            if ($why !== '') { $h .= '<option disabled>' . e($l . ' (' . $why . ')') . '</option>'; continue; }
             $h .= '<option value="' . e($k) . '"' . ($k === 'editor' ? ' selected' : '') . '>' . e($l) . '</option>';
         }
         return $h . '</select>';
@@ -731,7 +732,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <form method="post" class="space-y-3" data-i="e" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
           <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" aria-label="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
-          <?php if (strpos($sl = $select(true), '<option') === false): ?><p class="text-sm text-ink-600" role="note"><?= e($noRole) ?></p><?php else: echo $sl; ?>
+          <?php if (strpos($sl = $select(true), '<option value') === false): ?><p class="text-sm text-ink-600" role="note"><?= e($noRole) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <button class="btn-primary w-full"><?= e(t('إرسال الدعوة')) ?></button>
           <p class="text-xs text-ink-500"><?= e(t('نرسل إليه الدعوة بالبريد، وتتابعها من تبويب «الدعوات».')) ?></p><?php endif; ?>
@@ -739,8 +740,9 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
 
         <form method="post" class="space-y-3" data-i="l" hidden data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
-          <?php if (strpos($sl = $select(true, true), '<option') === false): ?><p class="text-sm text-ink-600" role="note"><?= e(strpos($select(true), '<option') === false ? $noRole : t('لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد.')) ?></p><?php else: echo $sl; ?>
+          <?php if (strpos($sl = $select(true, true), '<option value') === false): ?><p class="text-sm text-ink-600" role="note"><?= e(strpos($select(true), '<option value') === false ? $noRole : t('لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد.')) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
+          <?php if (strpos($sl, '(' . e(t('بالبريد فقط')) . ')') !== false): ?><p class="text-xs text-ink-600" role="note"><?= e(t('الأدوار التي تدير الفريق أو إعدادات الشركة لا تُمنح برابط عام، لأن أي شخص يصله الرابط سيصبح مديرًا.')) ?> <button type="button" class="font-semibold text-brand-700 underline" onclick="document.querySelector('#tmx-iseg [data-i=e]').click()"><?= e(t('ادعُه بالبريد')) ?></button></p><?php endif; ?>
           <select name="days" class="input" aria-label="<?= e(t('مدة صلاحية الرابط')) ?>">
             <option value="1"><?= e(t('صالح يوم واحد')) ?></option><option value="3"><?= e(t('صالح 3 أيام')) ?></option><option value="7" selected><?= e(t('صالح أسبوع')) ?></option><option value="14"><?= e(t('صالح أسبوعين')) ?></option><option value="30"><?= e(t('صالح شهر')) ?></option>
           </select>
