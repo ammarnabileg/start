@@ -37,7 +37,7 @@
     Object.defineProperty(inp, 'value', { configurable: true, get: function () { return d.get.call(this); }, set: function (v) { d.set.call(this, v); paint(); } }); inp.focus = function () { b.focus(); }; inp.showPicker = function () { b.click(); };
     var sync = function () { b.disabled = inp.disabled || inp.readOnly; b.classList.toggle('hidden', inp.hidden || inp.classList.contains('hidden') || inp.style.display === 'none'); };
     new MutationObserver(function () { sync(); paint(); }).observe(inp, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'disabled', 'readonly', 'min', 'max', 'value'] }); sync(); b.classList.add('dp-any'); if (/\btext-xs\b/.test(inp.className)) b.classList.add('sm');
-    if (inp.form) inp.form.addEventListener('reset', function () { setTimeout(paint); }); setTimeout(function () { var p = inp.parentNode; if (p && /flex/.test(getComputedStyle(p).display)) b.classList.add('dp-fl'); }); }
+    if (inp.form) inp.form.addEventListener('reset', function () { setTimeout(paint); }); setTimeout(function () { var p = inp.parentNode; var cs = p && getComputedStyle(p); if (cs && /flex/.test(cs.display) && !/column/.test(cs.flexDirection)) b.classList.add('dp-fl'); }); }
 
   function open(inp, btn, dt, end) {
     var any = cap(inp), mn = any ? Math.max(parse(inp.min) || 0, inp.dataset.dpNow != null ? (dt ? now() : day(now())) : 0) : 0, mx = any ? parse(inp.max) : 0, past = inp.dataset.dpPast != null, from = end ? other(inp) : 0, lo = past ? from : Math.max(now(), from), maxDay = past ? day(now()) : Infinity, minDay = past ? day(from) : day(lo) + (end && !dt && from >= day(now()) ? DAY : !dt && end ? DAY : 0);

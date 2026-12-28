@@ -153,7 +153,7 @@
   window.dzDraft = function () { return JSON.stringify({ v: 2, name: $('dz-name').value, cur: cur, id: designId, rev: rev, by: openBy, canSave: canSave, pages: pages.map(function (p, i) { return i === cur && !busy ? X.json() : p && p.j; }) }); };
   function loadDraft(d) { fresh(); designId = +d.id || 0; rev = d.rev || ''; openBy = d.by || ''; canSave = d.canSave !== false; pages = (d.pages || []).map(function (j) { return pg(j); }); if (!pages.length) pages = [null]; if (d.name) $('dz-name').value = d.name;
     show(Math.min(Math.max(0, +d.cur || 0), pages.length - 1), function () { window.dzTouched = true; window.dzDirty = true; $('dz-saved').textContent = designId ? L.unsaved : L.draft; fillThumbs(); window.dzAuto(); }); }
-  function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; $('dz-saved').textContent = L.cloudAt.replace('%s', p(d.getHours()) + ':' + p(d.getMinutes())); }
+  function stamp() { var d = new Date(), h; try { h = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: L.tz || undefined }); } catch (e) { h = d.toTimeString().slice(0, 5); } $('dz-saved').textContent = L.cloudAt.replace('%s', h); } // بتوقيت الشركة، كما في «مشاريعي»
   // حفظ تلقائي في مشاريعي بعد توقف التعديل (للمشاريع المحفوظة التي تملك تعديلها)
   window.dzAuto = function () { clearTimeout(autoT); if (!designId || !canSave || (openBy && !okOther)) return; autoT = setTimeout(function () { if (!window.dzDirty) return; if (saving || busy) return window.dzAuto(); saveDesign(true); }, 20000); };
   function saveDesign(silent, force) { if (saving) return; silent = silent === true; if (busy) return silent ? null : X.toast(L.waitLoad, 'info');
