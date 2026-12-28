@@ -640,7 +640,7 @@ function ab_strings(): array
         'b2bLi' => t('استهداف الأعمال B2B (لينكدإن)'), 'b2bLiHint' => t('الأفضل: الوظيفة + الأقدمية معًا، واكتفِ بمعيارين أو ثلاثة حتى لا يضيق الجمهور.'),
         'industries' => t('الصناعة'), 'seniorities' => t('الأقدمية'), 'jobFunctions' => t('الوظيفة'), 'skills' => t('المهارات'), 'companySizes' => t('حجم الشركة (عدد الموظفين)'),
         'sizes' => ['A' => '1', 'B' => '2-10', 'C' => '11-50', 'D' => '51-200', 'E' => '201-500', 'F' => '501-1000', 'G' => '1001-5000', 'H' => '5001-10000', 'I' => '10000+'],
-        'typeOne' => t('اكتب حرفًا واحدًا لعرض القائمة'), 'typeToSearch' => t('اكتب للبحث…'),
+        'typeOne' => t('اكتب حرفًا واحدًا لعرض القائمة'), 'viaT' => t('الأسماء المقابلة في المنصة: %s'), 'indPh' => t('مثل: سيارات، بنوك، مقاولات'), 'typeToSearch' => t('اكتب للبحث…'),
         'languages' => t('اللغة'), 'langAr' => t('العربية'), 'langEn' => 'English', 'langHint' => t('في لينكدإن: لغة واحدة لكل مجموعة إعلانية؛ أنشئ مجموعة للعربية وأخرى للإنجليزية.'),
         'advantage' => t('Advantage+ للجمهور'), 'advantageHint' => t('يسمح لـ Meta بتوسيع الجمهور خارج اختياراتك عندما يتوقع نتائج أفضل. توصي به Meta لمعظم الحملات.'),
         'excludeAud' => t('استبعاد جمهور'), 'excludeAudHint' => t('مثل عملائك الحاليين أو من سجّلوا بالفعل: لا تدفع للوصول إليهم مرة أخرى.'),
@@ -1107,4 +1107,66 @@ function ab_mode_switch(string $cur): void
     foreach (['ad_builder' => [t('حملة كاملة'), ['new' => 1]], 'ad_create' => [t('ترويج منشور أو إعلان واحد'), ['edit' => 1]]] as $k => [$l, $q])
         echo '<a href="' . e(url($k, $q)) . '"' . ($k === $cur ? ' aria-current="page"' : '') . '>' . e($l) . '</a>';
     echo '</nav>';
+}
+
+/** بث حي لما يكتبه النموذج أثناء بناء الحملة: يرسل كل 0.6 ثانية ما اكتمل من الرد فعلًا، والسطر الذي يُكتب الآن */
+class AbLive
+{
+    private $buf = ''; private $at = 0.0; private $plan; public $base = []; public $half = null;
+    public function __construct(bool $plan) { $this->plan = $plan; }
+    public function start(): void
+    {
+        ignore_user_abort(true); // إغلاق النافذة لا يترك الحملة مقفولة ولا يضيع تسجيل الاستهلاك
+        header('Content-Type: text/event-stream; charset=utf-8'); header('Cache-Control: no-cache, no-transform'); header('X-Accel-Buffering: no');
+        @ini_set('zlib.output_compression', '0'); while (ob_get_level() > 0) @ob_end_flush(); ob_implicit_flush(true);
+    }
+    public function send(array $d): void { echo 'data: ' . json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n\n:" . str_repeat(' ', 8200) . "\n\n"; @flush(); }
+    public function text(): string { return $this->buf; }
+    public function reset(): void { $this->buf = ''; $this->at = 0.0; }
+    public function add(string $d): void
+    {
+        if ($this->buf === '') $this->send(['s' => 'write']);
+        $this->buf .= $d; if (microtime(true) - $this->at < 0.6) return; $this->at = microtime(true);
+        $j = ab_json($this->buf) ?: []; $k = $this->plan ? 'adSets' : 'ads';
+        if ($this->base) { $j[$k] = array_merge($this->base[$k] ?? [], array_values((array)($j[$k] ?? [])) ?: array_filter([$this->half])); $j += $this->base; } // ما كتبه النموذج السابق يبقى ظاهرًا
+        $o = ['p' => $j ?: (object)[]];
+        if ($this->plan && !empty($j['adSets']) && is_array($j['adSets'])) { foreach ($j['adSets'] as &$x) if (is_array($x) && !empty($x['targeting']) && is_array($x['targeting'])) $x['targeting'] = ab_normalize_targeting($x['targeting']); unset($x); $o['p'] = $j; }
+        // النص المفتوح في آخر الرد: يُكتب الآن
+        if (preg_match('/"([A-Za-z]+)"\s*:\s*"((?:[^"\\\\]|\\\\.)*)$/su', $this->buf, $m)) { $t = json_decode('"' . preg_replace('/\\\\(u[0-9a-fA-F]{0,3})?$/', '', $m[2]) . '"'); $o['now'] = [$m[1], mb_substr(is_string($t) ? $t : '', -220)]; }
+        $this->send($o);
+    }
+}
+/**
+ * يبني الخطة أو الإعلانات على أكثر من نموذج إن لزم: من توقف في منتصف الرد يبقى ما كتبه،
+ * ويستلم نموذج آخر ما اكتمل والعنصر الذي توقف فيه، فيكتب الباقي وحده.
+ */
+function ab_live_build(AbLive $live, array $msgs, int $max, bool $plan, int $want): array
+{
+    $k = $plan ? 'adSets' : 'ads'; $have = []; $rest = []; $half = null; $last = null; $idle = 0; $keep = $GLOBALS['ai_skip'] ?? null;
+    try { for ($try = 0; $try < 5; $try++) {
+        $m = $msgs;
+        if ($try) {
+            if (!empty($GLOBALS['ai_deadline']) && $GLOBALS['ai_deadline'] - microtime(true) < 25) break;
+            $live->send(['s' => 'resume', 'n' => count($have)]); $n = $want - count($have);
+            if ($have || $half || $rest) $m[count($m) - 1]['content'] .= "\n\nبدأ نموذج آخر هذا العمل ثم توقف. أكمل من حيث توقف ولا تُعد ما اكتمل ولا تكرر فكرته أو جمهوره.\nما اكتمل: " . json_encode($rest + [$k => $have], JSON_UNESCAPED_UNICODE)
+                . ($half ? "\nالعنصر الذي توقف في منتصفه (ابدأ به، واحتفظ بما كُتب فيه وأكمل حقوله الناقصة): " . json_encode($half, JSON_UNESCAPED_UNICODE) : '')
+                . "\nأعد JSON بالشكل المطلوب نفسه، وفيه \"" . $k . "\" يحتوي على " . $n . ' فقط من العناصر الباقية' . (isset($rest['campaign']) ? '، دون الحقل campaign' : '') . '.';
+        }
+        $live->reset(); $live->base = $have || $rest ? $rest + [$k => $have] : []; $live->half = $half; $GLOBALS['ai_live_model'] = ''; $cut = false;
+        try { $txt = (string)ai_chat($m, $max, 'ads_builder', function ($x) use ($live) { $live->add((string)$x); })['text']; }
+        catch (AiException $e) { $last = $e; $cut = true; $txt = $live->text(); if ($txt === '') { if (!$have && !$rest) throw $e; break; } }
+        $i = strpos($txt, '{'); $q = strrpos($txt, '}'); $whole = !$cut && $i !== false && $q !== false && is_array(json_decode(substr($txt, $i, $q - $i + 1), true));
+        $j = ab_json($txt) ?: []; $got = array_values(array_filter((array)($j[$k] ?? []), 'is_array')); $new = count($got);
+        if (!$whole && $got) { $half = array_pop($got); if (count($half) < 2) $half = null; } elseif ($whole) $half = null; // آخر عنصر في رد مقطوع غير مكتمل
+        if (!isset($rest['campaign']) && !empty($j['campaign']) && is_array($j['campaign']) && ($whole || $new)) $rest['campaign'] = $j['campaign'];
+        if (!empty($j['tips']) && is_array($j['tips'])) $rest['tips'] = $j['tips'];
+        $names = array_map(function ($x) { return mb_strtolower(trim((string)($x['headline'] ?? $x['name'] ?? ''))); }, $have); $b4 = count($have);
+        foreach ($got as $g) { $nm = mb_strtolower(trim((string)($g['headline'] ?? $g['name'] ?? ''))); if ($nm === '' || !in_array($nm, $names, true)) { $have[] = $g; $names[] = $nm; } }
+        if (count($have) >= $want) break;
+        if (($ml = (string)$GLOBALS['ai_live_model']) !== '') $GLOBALS['ai_skip'] = array_values(array_unique(array_merge((array)($GLOBALS['ai_skip'] ?? []), [$ml])));
+        if (count($have) === $b4 && ++$idle > 1) break; // نموذجان لم يضيفا شيئًا
+    } } finally { $GLOBALS['ai_skip'] = $keep; }
+    if (!$have && $half && ($plan ? !empty($half['targeting']) : !empty($half['body']))) $have[] = $half;
+    if (!$have) throw $last ?: new RuntimeException(t('الرد مكانش بالشكل المتوقع، جرّب تاني.'));
+    return $rest + [$k => array_slice($have, 0, $want)];
 }

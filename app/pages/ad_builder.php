@@ -85,9 +85,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     // المستخدم ينتظر أمام النافذة: نموذج بديل إن تأخر الأول
     if (in_array($act, ['ai_audience', 'ai_copy', 'ai_review'], true)) { $GLOBALS['ai_race'] = 3; $GLOBALS['ai_race_t'] = 75; $GLOBALS['ai_race_gap'] = 10.0; $GLOBALS['ai_race_ok'] = function ($t) { return ab_json((string)$t) !== null; }; }
     try {
-        $msgs = [['role' => 'system', 'content' => $sys . ' ' . $capTxt . $rules . ai_country_note()], ['role' => 'user', 'content' => $user]];
-        $r = ai_chat($msgs, $max, 'ads_builder'); $j = ab_json((string)$r['text']);
+        $msgs = [['role' => 'system', 'content' => $sys . ' ' . $capTxt . $rules], ['role' => 'user', 'content' => $user]];
+        // بناء الحملة طويل: نعرض ما يُكتب أولًا بأول بدل شاشة انتظار صامتة
+        $live = in_array($act, ['ai_plan', 'ai_ads'], true) && !empty($_POST['stream']) ? new AbLive($act === 'ai_plan') : null;
+        if ($live) { $live->start(); $GLOBALS['ai_live'] = function () use ($live) { $live->send(['s' => 'beat']); }; $GLOBALS['ai_first'] = 40; $GLOBALS['ai_timeout'] = 240; $GLOBALS['ai_deadline'] = microtime(true) + 285; if ($act === 'ai_plan') $live->send(['s' => 'ctx', 'kb' => trim(ai_kb($wid)) !== '', 'crm' => !empty($icp['ok']) ? $clip($icp['titles'] ?? '', 160) : '']); $live->send(['s' => 'think']); }
         $want = $act === 'ai_plan' ? max(3, min(5, (int)($in['nSets'] ?? 3))) : ($act === 'ai_ads' ? max(1, min(7, (int)($in['nAds'] ?? 3))) : 0);
+        if ($live) $r = ['text' => json_encode(ab_live_build($live, $msgs, $max, $act === 'ai_plan', $want), JSON_UNESCAPED_UNICODE)]; else $r = ai_chat($msgs, $max, 'ads_builder');
+        $j = ab_json((string)$r['text']); if ($live) $want = 1; // ما نقص بعد كل المحاولات لا يلغي ما اكتمل
         $got = $act === 'ai_plan' ? count((array)($j['adSets'] ?? [])) : ($act === 'ai_ads' ? count((array)($j['ads'] ?? [])) : $want);
         $partial = $j; if (is_array($j) && $got < $want) $j = null; // الرد اتقطع واتصلّح ناقص: نطلب نسخة كاملة أقصر
         if (!is_array($j)) { // محاولة تانية: نطلب JSON مختصر وصالح بس
@@ -104,9 +108,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         }
         if ($act === 'ai_audience' && !empty($j['targeting']) && is_array($j['targeting'])) $j['targeting'] = ab_normalize_targeting($j['targeting']);
         log_activity('ads.builder_ai', $act);
-        echo json_encode(['ok' => true, 'r' => $j], JSON_UNESCAPED_UNICODE);
+        if (!empty($live)) $live->send(['done' => 1, 'r' => $j]); else echo json_encode(['ok' => true, 'r' => $j], JSON_UNESCAPED_UNICODE);
     } catch (Throwable $ex) {
-        echo json_encode(['ok' => false, 'error' => ads_err($ex)], JSON_UNESCAPED_UNICODE);
+        if (!empty($live)) $live->send(['error' => ads_err($ex)]); else echo json_encode(['ok' => false, 'error' => ads_err($ex)], JSON_UNESCAPED_UNICODE);
     }
     ai_unlock('adb' . (int)$b['id'], $wid);
     exit;
@@ -586,7 +590,9 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           'briefPh' => t('مثلًا: عاوزين عملاء شركات للأمن السيبراني في السعودية والإمارات، الخدمة: فحص اختراق وحماية'), 'markets' => t('الأسواق (اختياري)'), 'marketsPh' => t('السعودية، الإمارات، مصر'), 'nSets' => t('عدد المجموعات'), 'nAds' => t('الإعلانات في كل مجموعة'),
           'lang' => t('اللغة'), 'langs' => ['ar' => t('عربي'), 'en' => 'English', 'ar_en' => t('عربي + إنجليزي'), 'en_ar' => t('إنجليزي + عربي')],
           'dialect' => t('اللهجة'), 'dialects' => ['msa' => t('الفصحى'), 'saudi' => t('سعودية'), 'gulf' => t('خليجية'), 'emirati' => t('إماراتية'), 'kuwaiti' => t('كويتية'), 'egyptian' => t('مصرية'), 'levantine' => t('شامية'), 'maghrebi' => t('مغاربية'), 'white' => t('بيضاء'), 'other' => t('أخرى')], 'dialectOtherPh' => t('اكتب اللهجة أو الأسلوب'),
-          'note' => t('الصور والفيديوهات مش بتتعمل هنا: كل إعلان بييجي معاه توجيه فني ووصف صورة جاهز تستخدمه في المصمم أو توليد الصور.'), 'planning' => t('بيحلل السوق ويبني الاستراتيجية والمجموعات…'), 'writing' => t('بيكتب إعلانات المجموعة %s من %s…'),
+          'note' => t('الصور والفيديوهات مش بتتعمل هنا: كل إعلان بييجي معاه توجيه فني ووصف صورة جاهز تستخدمه في المصمم أو توليد الصور.'), 'planning' => t('بيحلل السوق ويبني الاستراتيجية والمجموعات…'), 'lv' => ['ctx' => t('قراءة ملف الشركة والعملاء'), 'kbY' => t('قرأ ملف الشركة'), 'kbN' => t('ملف الشركة فارغ، فسيعتمد على وصفك فقط'), 'crmY' => t('عملاؤك الفعليون: %s'), 'crmN' => t('لا يوجد عملاء كافون في CRM للاستناد إليهم'),
+            'think' => t('التفكير في السوق والجمهور'), 'thinkH' => t('يقرأ النموذج طلبك قبل أن يبدأ الكتابة. قد يستغرق هذا دقيقة.'), 'camp' => t('الهدف والميزانية'), 'sets' => t('المجموعات والجماهير'), 'ads' => t('كتابة الإعلانات'), 'el' => t('مضى %s'), 'now' => t('يكتب الآن'), 'retry' => t('توقف النموذج، ويكمل نموذج آخر من حيث وصل…'), 'slow' => t('النموذج أبطأ من المعتاد. ما زلنا ننتظر رده.'), 'of' => t('%s من %s'),
+            'k' => ['name' => t('الاسم'), 'why' => t('السبب'), 'kpis' => t('النتائج المتوقعة'), 'persona' => t('وصف المشتري'), 'targetingWhy' => t('سبب اختيار الجمهور'), 'angle' => t('زاوية الإعلان'), 'hook' => t('الجملة الأولى'), 'headline' => t('العنوان'), 'body' => t('نص الإعلان'), 'concept' => t('الفكرة البصرية'), 'composition' => t('التكوين'), 'palette' => t('الألوان'), 'overlay' => t('النص على التصميم'), 'prompt' => t('وصف الصورة')]], 'writing' => t('بيكتب إعلانات المجموعة %s من %s…'),
           'ready' => t('جاهز للمراجعة'), 'empty' => t('الرد رجع فاضي. جرّب تاني.'), 'warm' => t('دافي'), 'cold' => t('بارد'), 'summary' => t('%s مجموعة و%s إعلان'),
           'artT' => t('التوجيه الفني'), 'concept' => t('الفكرة'), 'composition' => t('التكوين'), 'palette' => t('الألوان'), 'overlay' => t('النص على التصميم'), 'prompt' => t('وصف الصورة لأداة التوليد'), 'copy' => t('نسخ'), 'copied' => t('اتنسخ ✓'), 'design' => t('صمّمه في المصمم'), 'designUrl' => url('designer'), 'miss' => t('استُبعد %s من العناصر المقترحة لأنها غير موجودة في المنصة.'), 'platErr' => t('رفضت منصة الإعلانات البحث: %s'), 'matching' => t('جارٍ مطابقة الاقتراح مع المنصة...'), 'retry' => t('أعد المحاولة'), 'other' => t('اقتراح آخر'), 'found' => t('موجود في المنصة وسيُطبَّق'), 'dropped' => t('استُبعد لعدم وجوده في المنصة: %s'),
           'noneFound' => t('لم نجد أيًا من العناصر المقترحة في المنصة. سيُطبَّق المكان والسن والنوع فقط، أو اطلب اقتراحًا آخر.'), 'geoOnly' => t('هذه المنصة تستهدف بالمكان والسن والنوع فقط.'), 'audDone' => t('طُبِّق الجمهور.'), 'briefShort' => t('اكتب الهدف والتفاصيل أولًا.'), 'noPrompt' => t('اكتب وصف الصورة أولًا.'), 'timeout' => t('طال الانتظار. قد يكتمل الفيديو لاحقًا في مكتبة الوسائط.'), 'stop' => t('إغلاق النافذة يوقف كتابة باقي الإعلانات. تغلقها؟'), 'posL' => t('مكان اللوجو %s'), 'x' => t('إغلاق'),

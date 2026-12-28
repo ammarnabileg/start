@@ -21,7 +21,7 @@ function ai_limit(int $timeout): int
     if (empty($GLOBALS['ai_deadline'])) return $timeout;
     $left = (float)$GLOBALS['ai_deadline'] - microtime(true);
     if ($left < 20) throw new AiException(t('انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد.'), AI_LATE);
-    return (int)max(1, min($timeout, !empty($GLOBALS['ai_more']) ? 150 : $left, $left));
+    return (int)max(1, min($timeout, !empty($GLOBALS['ai_more']) && empty($GLOBALS['ai_live']) ? 150 : $left, $left)); // المهمة الحية تترك البطيء من بدايته بدل قطع ردّه بعد 150 ثانية
 }
 const AI_LATE = -20;
 
@@ -357,7 +357,7 @@ function ai_with_kb(array $messages, string $task): array
     // آخر رسالة من المستخدم = اللي بندور على أجزاء الملفات المناسبة ليها
     $query = '';
     for ($i = count($messages) - 1; $i >= 0; $i--) { if (($messages[$i]['role'] ?? '') === 'user') { $c = $messages[$i]['content']; $query = is_array($c) ? (string)($c[0]['text'] ?? '') : (string)$c; break; } }
-    if (!in_array($task, ['assistant', 'compose', 'reply', 'reply_fast', 'analyze', 'classify'], true)) return $messages;
+    if (!in_array($task, ['assistant', 'compose', 'reply', 'reply_fast', 'analyze', 'classify', 'ads_builder'], true)) return $messages;
     if (!empty($GLOBALS['__kb_skip'])) return $messages; // خطوة التوجيه: الخريطة جوه البرومبت بالفعل
     $lean = $task === 'reply' || $task === 'reply_fast';
     // في الرد الذكي: البحث بآخر رسالة للعميل بس، مش بالمحادثة كلها (السياق القديم بيجيب أجزاء ملهاش علاقة)
@@ -635,7 +635,7 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
         try {
             $sent = false;
             if ($onDelta) {
-                $r = ai_stream($c, $messages, $maxTokens, function ($d) use ($onDelta, &$sent) { $sent = true; $onDelta($d); });
+                $r = ai_stream($c, $messages, $maxTokens, function ($d) use ($onDelta, &$sent) { $sent = true; $GLOBALS['ai_seen'] = microtime(true); $onDelta($d); });
             } else {
                 $r = $c['provider'] === 'openrouter' ? ai_chat_openrouter($c, $messages, $maxTokens) : ai_chat_direct($c, $messages, $maxTokens);
             }
@@ -755,8 +755,14 @@ function ai_stream_request(string $url, array $headers, array $body, callable $o
             return strlen($chunk);
         },
     ]);
+    // مهمة حية (ai_live): نبض أثناء الصمت، ونموذج لم يبدأ الكتابة خلال ai_first ثانية وله بديل يُترك، ومن توقف في المنتصف 60 ثانية يُقطع
+    $slow = false;
+    if (!empty($GLOBALS['ai_live'])) { $GLOBALS['ai_seen'] = 0.0; $t0 = microtime(true); $hb = $t0; $swap = !empty($GLOBALS['ai_more']); $first = (float)($GLOBALS['ai_first'] ?? 40);
+        curl_setopt_array($ch, [CURLOPT_NOPROGRESS => false, CURLOPT_PROGRESSFUNCTION => function () use ($t0, &$hb, $swap, $first, &$slow) { $n = microtime(true); $seen = (float)($GLOBALS['ai_seen'] ?? 0);
+            if ($n - $hb >= 5) { $hb = $n; ($GLOBALS['ai_live'])(); }
+            if ($seen ? $n - $seen > 60 : ($swap && $n - $t0 > $first)) { $slow = true; return 1; } return 0; }]); }
     $ok = curl_exec($ch);
-    $err = curl_error($ch);
+    $err = $slow ? t('تأخر رد النموذج.') : curl_error($ch);
     $status = $status ?: (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     if ($ok === false && $status < 400) throw new AiException($err ?: 'stream failed', 0);
@@ -794,7 +800,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
         ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, $onDelta) {
             $e = json_decode($d, true); if (!$e) return;
             $t = $e['type'] ?? '';
-            if ($t === 'message_start') { $model = (string)($e['message']['model'] ?? $model); $usage['input_tokens'] = (int)($e['message']['usage']['input_tokens'] ?? 0); }
+            if ($t === 'message_start') { $GLOBALS['ai_live_model'] = $model = (string)($e['message']['model'] ?? $model); $usage['input_tokens'] = (int)($e['message']['usage']['input_tokens'] ?? 0); }
             elseif ($t === 'content_block_delta' && isset($e['delta']['text'])) { $text .= $e['delta']['text']; $onDelta($e['delta']['text']); }
             elseif ($t === 'message_delta') { $usage['output_tokens'] = (int)($e['usage']['output_tokens'] ?? 0); }
             elseif ($t === 'error') throw new AiException((string)($e['error']['message'] ?? 'error'));
@@ -807,7 +813,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
     $parse = function ($d) use (&$text, &$model, &$usage, $onDelta) {
         $e = json_decode($d, true); if (!$e) return;
         if (isset($e['error'])) throw new AiException((string)($e['error']['message'] ?? 'error'), (int)($e['error']['code'] ?? 0));
-        if (!empty($e['model'])) $model = (string)$e['model'];
+        if (!empty($e['model'])) $GLOBALS['ai_live_model'] = $model = (string)$e['model'];
         if (!empty($e['usage'])) $usage = $e['usage'];
         $piece = $e['choices'][0]['delta']['content'] ?? '';
         if (is_string($piece) && $piece !== '') { $text .= $piece; $onDelta($piece); }
@@ -817,13 +823,20 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
         $vision = ai_has_image($messages);
         $models = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return !$vision || !empty($m['vision']); }), 'id');
         if (!$models) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
-        $last = null;
-        foreach (array_slice(array_chunk($models, 3), 0, 6) as $group) {
+        if (!empty($GLOBALS['ai_skip'])) $models = array_values(array_filter($models, function ($m) { return !ai_skipped((string)$m); })) ?: $models;
+        $last = null; $groups = array_slice(array_chunk($models, 3), 0, 6); $quick = [];
+        // مهمة ينتظرها المستخدم: السريع المدفوع ضمن مستواه أولًا وبلا تفكير، ثم بقية نماذجه (كما في ai_race)
+        if (!empty($GLOBALS['ai_live']) && empty($c['settings']['or_model'])) { $paid = array_column(array_filter(ai_allowed_models($tier), function ($m) use ($vision) { return empty($m['free']) && (!$vision || !empty($m['vision'])); }), 'id');
+            foreach (['#deepseek#i', '#qwen#i'] as $rx) if ($g = array_slice(array_values(array_filter(preg_grep($rx, $paid), function ($m) { return !ai_skipped((string)$m); })), 0, 3)) $quick[] = $g;
+            $groups = array_slice(array_merge($quick, $groups), 0, 6); }
+        foreach ($groups as $gi => $group) {
+            if (!empty($GLOBALS['ai_live'])) $GLOBALS['ai_more'] = $gi < count($groups) - 1 || !empty($GLOBALS['ai_more_c']);
             try {
-                ai_stream_request(AI_BASE . '/chat/completions', ['Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
-                    ['models' => $group, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'stream' => true, 'usage' => ['include' => true], 'reasoning' => ['effort' => 'low', 'exclude' => true]], $parse);
+                ai_stream_request(ai_base('openrouter') . '/chat/completions', ['Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
+                    ['models' => $group, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'stream' => true, 'usage' => ['include' => true]] + ($gi < count($quick) ? ['reasoning' => ['enabled' => false], 'provider' => ['sort' => 'throughput']] : ['reasoning' => ['effort' => 'low', 'exclude' => true]]), $parse);
                 if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage];
             } catch (AiException $e) {
+                if ($e->getCode() === AI_LATE) throw $last ?: $e;
                 $last = $e;
                 if ($text !== '' || in_array($e->getCode(), [401, 402, 403], true)) throw $e;
             }

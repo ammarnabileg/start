@@ -545,6 +545,7 @@ function cpl_do_humanize(array $p, array $rows): void
     cpl_log((int)$p['id'], t('روجع %s منشور في %s ثانية.', $done, round(microtime(true) - $th)), 'ok');
 }
 
+function cpl_part_clear(int $item): void { try { db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_part_' . $item]); } catch (Throwable $e) {} }
 function cpl_do_posts(array $p): void
 {
     // اكتب ← فحص الجودة ← تصليح تلقائي للي فيه مشاكل (لحد محاولتين لكل منشور) ← المنشور اللي بعده
@@ -577,9 +578,27 @@ function cpl_do_posts(array $p): void
     $seqs = array_column($list, 'n'); cpl_log((int)$p['id'], t('كتابة المنشور %s بالأقسام الستة…', implode(' و', $seqs))); $tw = microtime(true);
     // ميزانية توكنز سخية: موديلات التفكير بتستهلك جزء كبير على التفكير قبل إخراج الـ JSON،
     // فلو الحد ضيّق الرد بيطلع مقطوع/فاضي ("رد ناقص"). بندفع على المُستخدَم فعليًا بس، فالحد العالي آمن.
-    $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nTopics:\n" . json_encode($list, JSON_UNESCAPED_UNICODE)]], 6000 * count($rows), 'compose');
-    $j = kb_parse_json((string)($r['text'] ?? '')); $by = [];
-    foreach ((array)($j['posts'] ?? []) as $x) if (is_array($x) && isset($x['n'])) $by[(int)$x['n']] = $x;
+    // ما يكتبه نموذج ثم يتوقف يُحفظ، والنموذج التالي (الآن أو في المحاولة التالية) يكتب الأقسام الناقصة وحدها
+    $keys = array_map(function ($f) { return substr($f, 1, strpos($f, '"', 1) - 1); }, $fld); $n0 = (int)$list[0]['n']; $sig = md5(json_encode([$list, $keys])); $pk = 'cpl_part_' . (int)$rows[0]['id'];
+    $sv = json_decode((string)setting($pk, ''), true); $part = is_array($sv) && ($sv['sig'] ?? '') === $sig ? array_intersect_key((array)$sv['x'], array_flip($keys)) : [];
+    $nm = ['linkedin' => 'LinkedIn', 'x' => 'X', 'headline' => t('العنوان'), 'image_prompt' => t('وصف الصورة'), 'video_prompt' => t('وصف الفيديو'), 'carousel' => t('الكاروسيل')]; $lbl = function (array $k) use ($nm) { return implode('، ', array_map(function ($x) use ($nm) { return $nm[$x] ?? $x; }, $k)); };
+    $r = []; $why = t('رد الذكاء الاصطناعي ناقص. سنكمل من المنشور نفسه.'); if ($part && ($miss = array_values(array_diff($keys, array_keys($part))))) cpl_log((int)$p['id'], t('نكمل المنشور %s من حيث توقف. المكتوب محفوظ، والباقي: %s.', $n0, $lbl($miss)));
+    for ($try = 0; $try < 3 && ($miss = array_values(array_diff($keys, array_keys($part)))); $try++) {
+        if ($try && !empty($GLOBALS['ai_deadline']) && $GLOBALS['ai_deadline'] - microtime(true) < 45) break;
+        $sy = $part ? str_replace($schema, 'Return ONLY JSON: {"posts":[{"n":' . $n0 . ',' . implode(',', array_filter($fld, function ($f) use ($miss) { return in_array(substr($f, 1, strpos($f, '"', 1) - 1), $miss, true); })) . '}]}. Another writer already finished the other sections (ALREADY WRITTEN). Do not return or rewrite them; write only these missing sections so they match the same message.', $sys) : $sys;
+        try { $r = ai_chat([['role' => 'system', 'content' => $sy], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nTopics:\n" . json_encode($list, JSON_UNESCAPED_UNICODE) . ($part ? "\n\nALREADY WRITTEN:\n" . json_encode($part, JSON_UNESCAPED_UNICODE) : '')]], 6000, 'compose'); }
+        catch (Throwable $e) { if (!$try) throw $e; break; }
+        $tx = (string)preg_replace('#<think>.*?(</think>|$)#s', '', (string)($r['text'] ?? '')); $i0 = strpos($tx, '{'); $i1 = strrpos($tx, '}'); $j = $i0 !== false && $i1 > $i0 ? json_decode(substr($tx, $i0, $i1 - $i0 + 1), true) : null;
+        if (!is_array($j)) $j = $i0 !== false && ($r['finish'] ?? '') !== 'length' && substr(rtrim($tx, "` \n\r\t"), -1) === '}' ? kb_parse_json($tx) : null; // JSON كامل فيه خطأ شكلي
+        if (!is_array($j)) $j = ab_json($tx) ?: []; // رد مقطوع: لا نأخذ القسم الذي توقف في منتصفه
+        $x = []; foreach ((array)($j['posts'] ?? []) as $q) if (is_array($q) && (!$x || (int)($q['n'] ?? 0) === $n0)) $x = $q;
+        foreach ($miss as $k) { $v = $x[$k] ?? null; if ($k === 'carousel' ? is_array($v) && count(array_filter($v, 'is_array')) >= 5 : is_string($v) && trim($v) !== '') $part[$k] = $v; }
+        $left = array_values(array_diff($keys, array_keys($part))); if (!$left) break;
+        if ($part) save_setting($pk, json_encode(['sig' => $sig, 'x' => $part], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        $why = cpl_bad_add((int)$p['id'], (string)($r['model'] ?? '')); $GLOBALS['ai_skip'] = cpl_bad((int)$p['id']);
+        if ($part) cpl_log((int)$p['id'], t('توقف النموذج بعد كتابة: %s. يكمل نموذج آخر الباقي فقط: %s.', $lbl(array_keys($part)), $lbl($left)), 'warn');
+    }
+    $by = array_diff($keys, array_keys($part)) ? [] : [$n0 => $part]; if ($by) cpl_part_clear((int)$rows[0]['id']);
     $up = db()->prepare('UPDATE cp_items SET linkedin = ?, x = ?, headline = ?, image_prompt = ?, video_prompt = ?, carousel = ?, status = "draft", humanized = ' . (cpl_opts($p)['humanize'] ? 1 : 0) . ', fix_tries = 0 WHERE id = ? AND status = "pending"'); // لو المستخدم أوقف أو تخطّى أثناء الكتابة يبقى قراره ونصه
     $done = 0;
     foreach ($rows as $row) {
@@ -588,7 +607,6 @@ function cpl_do_posts(array $p): void
         $up->execute([mb_substr(ai_strip_dashes(trim((string)$x['linkedin'])), 0, 6000), mb_substr(ai_strip_dashes(trim((string)($x['x'] ?? ''))), 0, 600), mb_substr(ai_strip_dashes(trim((string)($x['headline'] ?? ''))), 0, 120), mb_substr(trim((string)($x['image_prompt'] ?? '')), 0, 6000), mb_substr(trim((string)($x['video_prompt'] ?? '')), 0, 8000), json_encode(array_slice($car, 0, 5), JSON_UNESCAPED_UNICODE), (int)$row['id']]);
         $done++;
     }
-    if (!$done) $why = cpl_bad_add((int)$p['id'], (string)($r['model'] ?? ''));
     if (!$done) throw new RuntimeException(($r['finish'] ?? '') === 'length'
         ? t('رد الذكاء الاصطناعي اتقطع قبل ما يكمل (الموديل بيفكّر كتير). جرّب موديل أسرع للكتابة من صفحة التكاملات، أو أعد المحاولة.')
         : $why);
