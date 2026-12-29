@@ -1,6 +1,15 @@
 <?php
 /** وقت بصيغة 12 ساعة بلغة الواجهة (ص/م بالعربية) */
 function cp_hm(DateTimeInterface $d, string $pre = ''): string { $s = $d->format($pre . 'h:i A'); return lang() === 'ar' ? strtr($s, ['AM' => 'ص', 'PM' => 'م']) : $s; }
+/** موعد من حقل التاريخ بتوقيت الشركة. يوم غير موجود (31 فبراير) يعيد null ولا ينتقل إلى يوم آخر */
+function cp_when(string $s): ?DateTime { $d = DateTime::createFromFormat('Y-m-d\TH:i', $s, new DateTimeZone(site_timezone())); return $d && $d->format('Y-m-d\TH:i') === $s ? $d : null; }
+/** رسالة الخطأ في موعد إضافي، أو null إن كان صالحًا */
+function cp_extra_err(string $s): ?string
+{
+    $d = cp_when($s); $v = str_replace('T', ' ', $s); if (!$d) return t('الموعد الإضافي %s غير موجود في التقويم. اختر تاريخًا صحيحًا.', $v);
+    if ($d > new DateTime('+5 years')) return t('الموعد الإضافي %s بعيد جدًّا. اختر موعدًا خلال خمس سنوات.', $v);
+    return $d < new DateTime('now') ? t('الميعاد الإضافي %s فات.', $v) : null;
+}
 $err = null;
 $z = zernio_or_null($err);
 $fxd = getenv('UI_FIXTURES');
@@ -291,7 +300,7 @@ $boards = [];
 $apiError = null;
 $profileId = null;
 $validation = null; $cpNoQueue = false;
-$old = ['content' => '', 'accounts' => [], 'when' => '', 'mode' => 'queue', 'opt' => [], 'rec' => [], 'extra' => []];
+$old = ['content' => '', 'accounts' => [], 'when' => '', 'mode' => 'queue', 'opt' => [], 'rec' => [], 'extra' => [], 'ab' => ['', 24]];
 $done = $_SESSION['cp_done'] ?? null;
 unset($_SESSION['cp_done']);
 if ($done) $_SESSION['cp_dup'] = ['text' => (string)($done['text'] ?? ''), 'acc' => (array)($done['acc'] ?? []), 'media' => (array)($done['media'] ?? []), 'opt' => (array)($done['opt'] ?? [])];
@@ -313,6 +322,7 @@ if ($editId !== '' && !can('posts.manage')) { flash('error', t('مالكش صل�
 
 if ($editId !== '' && isset(mcp_pending_drafts((int)ws('id'))[$editId])) { flash('error', t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».')); redirect(url('approvals')); }
 if ($z && $editId !== '') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') Zernio::$noCache = true; // المقارنة بنسخة الزميل تحتاج المحفوظ الآن
     try { $editPost = pub_get_post($z, $editId); } catch (Throwable $e) { $editPost = null; }
     if (!$editPost || !in_array((string)($editPost['status'] ?? ''), ['scheduled', 'draft'], true)) { flash('error', t('يمكن تعديل المنشورات المجدولة والمسودات فقط من هنا.')); redirect(url('post_edit', ['id' => $editId, 'classic' => 1])); }
     $editQueued = ($editPost['status'] ?? '') === 'scheduled' && (!empty($editPost['queuedFromProfile']) || !empty($editPost['queueId']) || !empty($editPost['queueSlot']));
@@ -332,9 +342,9 @@ if ($z && $editId !== '') {
 if ($z) {
     try {
         $profileId = current_profile_id($z);
-        $accounts = acc_filter(array_values(array_filter($z->accounts(zernio_profile()), function ($a) {
-            return ($a['isActive'] ?? true) && empty($a['needsReconnection']);
-        })));
+        $accAll = acc_filter(array_values(array_filter($z->accounts(zernio_profile()), function ($a) { return ps_can_post((string)($a['platform'] ?? '')); }))); // واتساب وإعلانات ميتا ليست وجهات نشر
+        $accUp = function ($a) { return ($a['isActive'] ?? true) && empty($a['needsReconnection']); };
+        $accounts = array_values(array_filter($accAll, $accUp)); $accDown = array_values(array_filter($accAll, function ($a) use ($accUp) { return !$accUp($a); }));
         foreach ($accounts as $a) {
             if ($a['platform'] === 'pinterest') {
                 $bk = 'cp_boards_' . (int)ws('id'); $bc = $_SESSION[$bk][$a['_id']] ?? null; // تُجلب مرة كل 10 دقائق لا عند كل تحميل
@@ -418,6 +428,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $apiError && (string)($_POST['conte
     $old['content'] = trim((string)$_POST['content']); $old['accounts'] = array_map('strval', (array)($_POST['accounts'] ?? []));
     $old['when'] = (string)($_POST['when'] ?? ''); $old['mode'] = in_array($_POST['mode'] ?? '', ['now', 'schedule', 'draft', 'queue'], true) ? $_POST['mode'] : 'queue';
     $old['opt'] = (array)($_POST['opt'] ?? []); $old['rec'] = (array)($_POST['rec'] ?? []);
+    $old['ab'] = [is_string($_POST['ab_text'] ?? null) ? mb_substr($_POST['ab_text'], 0, 10000) : '', max(1, min(168, (int)($_POST['ab_gap'] ?? 24)))];
     $old['extra'] = array_slice(array_values(array_filter(array_map('strval', (array)($_POST['extra_when'] ?? [])), function ($x) { return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $x); })), 0, 60);
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
@@ -427,6 +438,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
     $old['mode'] = in_array($_POST['mode'] ?? '', ['now', 'schedule', 'draft', 'queue'], true) ? $_POST['mode'] : 'schedule';
     $old['opt'] = (array)($_POST['opt'] ?? []);
     $old['rec'] = (array)($_POST['rec'] ?? []);
+    $old['ab'] = [is_string($_POST['ab_text'] ?? null) ? mb_substr($_POST['ab_text'], 0, 10000) : '', max(1, min(168, (int)($_POST['ab_gap'] ?? 24)))];
     $old['extra'] = array_slice(array_values(array_filter(array_map('strval', (array)($_POST['extra_when'] ?? [])), function ($x) { return preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $x); })), 0, 60);
     $onlyCheck = ($_POST['action'] ?? '') === 'validate';
     // الموعد كان صالحًا لحظة الضغط ومضى أثناء رفع الملفات: يُنشر بعد دقيقة بدل رفض المنشور
@@ -453,7 +465,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         if ($pl0['platform'] === 'pinterest' && empty($pl0['platformSpecificData']['boardId']) && !empty($boards[$pl0['accountId']][0]['id'])) $pl0['platformSpecificData']['boardId'] = (string)$boards[$pl0['accountId']][0]['id']; // «أول لوحة (تلقائي)»
         if ($pl0['platform'] === 'pinterest' && $old['mode'] !== 'draft' && empty($pl0['platformSpecificData']['boardId'])) $errors[] = t('اختر لوحة بنترست التي يُنشر عليها المنشور.');
     } unset($pl0);
-    $cpTimeErr = function () use (&$old) { if ($old['mode'] !== 'schedule') return null; $pre = DateTime::createFromFormat('Y-m-d\TH:i', (string)$old['when'], new DateTimeZone(site_timezone())); if (!$pre) return t('اختار تاريخ ووقت النشر.'); if ($pre > new DateTime('+5 years')) return t('الموعد بعيد جدًّا. اختر موعدًا خلال خمس سنوات.'); return $pre < new DateTime('now', new DateTimeZone(site_timezone())) ? t('وقت النشر لازم يكون في المستقبل.') : null; };
+    $cpTimeErr = function () use (&$old) { if ($old['mode'] !== 'schedule') return null; $pre = cp_when((string)$old['when']); if (!$pre) return preg_match('/^\d{4}-\d{2}-\d{2}T/', (string)$old['when']) ? t('تاريخ النشر غير موجود في التقويم. اختر تاريخًا صحيحًا.') : t('اختار تاريخ ووقت النشر.'); if ($pre > new DateTime('+5 years')) return t('الموعد بعيد جدًّا. اختر موعدًا خلال خمس سنوات.'); return $pre < new DateTime('now', new DateTimeZone(site_timezone())) ? t('وقت النشر لازم يكون في المستقبل.') : null; };
 
     // فحص المحتوى عند Zernio قبل أي حاجة
     if ($platforms) {
@@ -494,19 +506,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         if ($abT !== '' && !in_array($old['mode'], ['schedule', 'now'], true)) $errors[] = t('اختبار A/B يعمل مع الجدولة أو النشر الآن فقط. غيّر طريقة النشر أو احذف النسخة (ب).');
         if ($abT !== '' && setting('post_approval_' . (int)ws('id'), '0') === '1' && !can('posts.manage') && $old['mode'] !== 'draft') $errors[] = t('اختبار A/B غير متاح للمنشورات التي تحتاج موافقة المدير. احذف النسخة (ب) أو اطلب من المدير النشر.');
         if ($editId !== '' && ($abT !== '' || ($old['mode'] === 'schedule' && $old['extra']))) $errors[] = t('التكرار ونسخة A/B غير متاحين عند تعديل منشور موجود. احذفهما أو أنشئ منشورًا جديدًا.');
-        if ($old['mode'] === 'schedule') { $tz0 = new DateTimeZone(site_timezone()); foreach ($old['extra'] as $x0) { $d0 = DateTime::createFromFormat('Y-m-d\TH:i', $x0, $tz0); if ($d0 && $d0 < new DateTime('now', $tz0)) $errors[] = t('الميعاد الإضافي %s فات.', $d0->format('Y-m-d H:i')); } }
+        if ($old['mode'] === 'schedule') { foreach ($old['extra'] as $x0) if (($e0 = cp_extra_err($x0)) !== null) $errors[] = $e0; }
         foreach ($platforms as $pl1) if (($pl1['platform'] ?? '') === 'tiktok' && $old['mode'] !== 'draft' && empty($old['opt'][$pl1['accountId']]['consent'])) $errors[] = t('لا يُنشر على تيك توك دون الإقرار بمراجعة الفيديو وموافقته سياسات تيك توك.');
         if (!$errors) flash('success', t('المنشور سليم وجاهز.'));
         foreach (array_values(array_unique($errors)) as $m) flash('error', $m);
     } else {
         // الفحص الرخيص قبل رفع الملفات: ميعاد فات أو فاضي (يمنع رفع الملفات لو الميعاد غلط).
         // التحقّق النهائي وبناء scheduledFor بيحصل في فرع الجدولة تحت؛ هنا بس short-circuit من غير ما نضيف الخطأ مرتين.
-        if (!$errors && $old['mode'] === 'schedule') {
-            $pre = DateTime::createFromFormat('Y-m-d\TH:i', (string)$old['when'], new DateTimeZone(site_timezone()));
-            if (!$pre) $errors[] = t('اختار تاريخ ووقت النشر.');
-            elseif ($pre > new DateTime('+5 years')) $errors[] = t('الموعد بعيد جدًّا. اختر موعدًا خلال خمس سنوات.');
-            elseif ($pre < new DateTime('now', new DateTimeZone(site_timezone()))) $errors[] = t('وقت النشر لازم يكون في المستقبل.');
-        }
+        if (!$errors && ($te = $cpTimeErr()) !== null) $errors[] = $te;
+        if (!$errors && $old['mode'] === 'schedule') foreach ($old['extra'] as $x0) if (($e0 = cp_extra_err($x0)) !== null) $errors[] = $e0; // قبل رفع الملفات
+        // عدّل زميل المنشور بعد فتحه: لا يُستبدل عمله دون اختيار صريح
+        $cpVer = is_string($_POST['ver'] ?? null) ? $_POST['ver'] : '';
+        if ($editPost && $cpVer !== '' && $cpVer !== pub_post_ver($editPost) && ($_POST['force'] ?? '') !== pub_post_ver($editPost)) { $cpClash = true; $errors[] = t('عدّل شخص آخر هذا المنشور بعد أن فتحته، فلم نحفظ شيئًا. اختر أدناه أي النسختين تبقى.'); }
         // 0) نسخة A/B مش بتعدّي على الموافقة: نقول بدل ما تضيع
         if (!$errors && trim((string)($_POST['ab_text'] ?? '')) !== '' && !in_array($old['mode'], ['schedule', 'now'], true)) $errors[] = t('اختبار A/B يعمل مع الجدولة أو النشر الآن فقط. غيّر طريقة النشر أو احذف النسخة (ب).');
         if (!$errors && trim((string)($_POST['ab_text'] ?? '')) !== '' && setting('post_approval_' . (int)ws('id'), '0') === '1' && !can('posts.manage') && $old['mode'] !== 'draft') $errors[] = t('اختبار A/B غير متاح للمنشورات التي تحتاج موافقة المدير. احذف النسخة (ب) أو اطلب من المدير النشر.');
@@ -530,7 +541,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 }
                 try {
                     $name = preg_replace('/[^\w.\-]+/u', '_', basename($_FILES['media']['name'][$i]));
-                    $media[] = ['type' => $allowedMime[$mime], 'url' => $z->uploadFile($tmp, $name, $mime)];
+                    $media[] = ['type' => $allowedMime[$mime], 'url' => $z->uploadFile($tmp, $name, $mime), '_k' => 'f:' . $i]; $cpUp = true;
                     media_capture($tmp, (string)$_FILES['media']['name'][$i], t('المنشورات'));
                 } catch (ZernioException $ex) {
                     $errors[] = pub_err_text($ex->getMessage());
@@ -549,17 +560,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             if ($errors || !hf_lib_valid($n) || !is_file($path)) continue;
             try {
                 $mime = (string)mime_content_type($path);
-                $media[] = ['type' => substr($n, -4) === '.mp4' ? 'video' : 'image', 'url' => $z->uploadFile($path, 'ai-' . $n, $mime)];
+                $media[] = ['type' => substr($n, -4) === '.mp4' ? 'video' : 'image', 'url' => $z->uploadFile($path, 'ai-' . $n, $mime), '_k' => 'a:' . $n];
             } catch (Throwable $ex) { $errors[] = pub_err_text($ex->getMessage()); }
         }
         // ملفات من مكتبة الوسائط (بتترفع لزيرنيو مرة واحدة ويتحفظ رابطها)
         foreach (array_slice(array_unique(array_map('intval', (array)($_POST['lib_media'] ?? []))), 0, 10) as $mid) {
             if ($errors || !$mid || !($mr = media_get((int)ws('id'), $mid))) continue;
             $kind = media_kind((string)$mr['mime']); if (!in_array($kind, ['image', 'video'], true) && $mr['mime'] !== 'application/pdf') continue;
-            try { $media[] = ['type' => $kind === 'doc' ? 'document' : $kind, 'url' => media_public_url($z, (int)ws('id'), $mid, 'post', mb_substr((string)$old['content'], 0, 80))]; } catch (Throwable $ex) { $errors[] = pub_err_text($ex->getMessage()); }
+            try { $media[] = ['type' => $kind === 'doc' ? 'document' : $kind, 'url' => media_public_url($z, (int)ws('id'), $mid, 'post', mb_substr((string)$old['content'], 0, 80)), '_k' => 'l:' . $mid]; } catch (Throwable $ex) { $errors[] = pub_err_text($ex->getMessage()); }
         }
         // ميديا جاهزة (روابط https): منشور معدّل (الموجود) أو فيديو مرفوع مباشرة على التخزين للمنشور الجديد
-        { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? '')) && mb_strlen((string)($km['url'] ?? '')) <= 2048) { $k = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); $k['type'] = in_array((string)($k['type'] ?? ''), ['image', 'video', 'document'], true) ? $k['type'] : 'image'; $keep[] = $k; } } if ($keep) $media = array_merge($keep, $media); }
+        { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? '')) && mb_strlen((string)($km['url'] ?? '')) <= 2048) { $k = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); $k['type'] = in_array((string)($k['type'] ?? ''), ['image', 'video', 'document'], true) ? $k['type'] : 'image'; $k['_k'] = 'k:' . $k['url']; $keep[] = $k; } } if ($keep) $media = array_merge($keep, $media); }
+        // الترتيب الذي رآه في المعاينة هو ترتيب النشر. وما لم يُذكر يأتي بعده بترتيبه
+        { $ord = array_flip(array_slice(array_values(array_filter((array)($_POST['media_order'] ?? []), 'is_string')), 0, 40)); $at = 0; foreach ($media as &$m1) $m1['_o'] = [$ord[$m1['_k'] ?? ''] ?? 99, $at++]; unset($m1); usort($media, function ($a, $b) { return $a['_o'] <=> $b['_o']; }); foreach ($media as &$m1) unset($m1['_o'], $m1['_k']); unset($m1); }
         { $uq = []; foreach ($media as $m0) { $k0 = (string)($m0['url'] ?? ''); if ($k0 === '' || !isset($uq[$k0])) $uq[$k0 === '' ? 'n' . count($uq) : $k0] = $m0; } $media = array_values($uq); $nM0 = count($media); $media = Zernio::uniqueMedia($media); if (count($media) < $nM0) flash('info', t('رُفع الفيديو نفسه أكثر من مرة، فأبقينا نسخة واحدة منه.')); } // الملف نفسه لا يُرسل مرتين (استرجاع المسودة مع إعادة الصفحة كان يكرره)
         $mSkip = $errors && !empty($vMore); // خطأ سابق أوقف رفع الملفات: لا نقول «يحتاج صورة» والصورة مرفقة
         if ($old['content'] === '' && !$media && !$mSkip) $errors[] = t('اكتب نص المنشور أو ارفع صورة/فيديو.');
@@ -597,7 +610,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 }
             }
         } else {
-            $dt = DateTime::createFromFormat('Y-m-d\TH:i', $old['when'], new DateTimeZone(site_timezone()));
+            $dt = cp_when((string)$old['when']);
             // الخطأ اتضاف خلاص في الفحص الرخيص فوق؛ هنا بنبني scheduledFor بس (ومنضيفش الخطأ تاني عشان مايتكررش)
             if (!$dt) {
                 if (!$errors) $errors[] = t('اختار تاريخ ووقت النشر.');
@@ -625,9 +638,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             $tz = new DateTimeZone(site_timezone());
             $main = $payload['scheduledFor'] ?? '';
             foreach ($old['extra'] as $x) {
-                $dt = DateTime::createFromFormat('Y-m-d\TH:i', $x, $tz);
-                if (!$dt) continue;
-                if ($dt < new DateTime('now', $tz)) { $errors[] = t('الميعاد الإضافي %s فات.', $dt->format('Y-m-d H:i')); continue; }
+                if (($e0 = cp_extra_err($x)) !== null) { $errors[] = $e0; continue; }
+                $dt = cp_when($x);
                 $f = $dt->format('Y-m-d\TH:i:s');
                 if ($f !== $main && !in_array($f, $extraAt, true)) $extraAt[] = $f; else $cpDupX = true;
             }
@@ -768,12 +780,13 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $done === null && $_POST) {
 }
 
 if ($editPost) { $own = false; $myIds = []; foreach ($accounts as $a0) $myIds[(string)$a0['_id']] = 1; $pp = is_array($editPost['profileId'] ?? null) ? (string)($editPost['profileId']['_id'] ?? '') : (string)($editPost['profileId'] ?? ''); if ($pp !== '' && $profileId && $pp === (string)$profileId && acc_allowed() === null) $own = true; foreach ((array)($editPost['platforms'] ?? []) as $pl) if (isset($myIds[pub_acc_id($pl['accountId'] ?? '')])) $own = true; if (!$own) { flash('error', t('هذا المنشور لا يخص حساباتك.')); redirect(url('posts')); } }
-render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'), 'compose', function () use ($z, $accounts, $boards, $apiError, $old, $validation, $done, $editId, $editMedia, $cpNoQueue, $editQueued) {
+$accDown = $accDown ?? []; $cpClash = !empty($cpClash); $cpRefill = $_SERVER['REQUEST_METHOD'] === 'POST' && !$done && empty($cpUp); // لم يُرفع ملف من الجهاز بعد: تعود ملفاته من النسخة المحلية
+render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'), 'compose', function () use ($z, $accounts, $boards, $apiError, $old, $validation, $done, $editId, $editMedia, $cpNoQueue, $editQueued, $editPost, $accDown, $cpClash, $cpRefill) {
     if (!$z) { no_api_box(); return; }
     // Zernio مش متاح: الصفحة بتفضل شغالة (الكتابة والمسودة)، والنشر نفسه متوقف لحد ما يرجع
     if ($apiError) { error_box($apiError . ' ' . t('يمكنك كتابة منشورك الآن، وسيُحفظ كمسودة تلقائيًا.')); }
     if (!$accounts && !$apiError) {
-        echo '<div class="card p-6">' . e(t('لا توجد حسابات مربوطة.')) . ' <a class="link" href="' . e(url('accounts')) . '">' . e(t('اربط حسابًا أولًا')) . '</a></div>';
+        echo '<div class="card p-6">' . e($accDown ? t('كل حساباتك تحتاج إعادة ربط قبل النشر.') : t('لا توجد حسابات مربوطة.')) . ' <a class="link" href="' . e(url('accounts')) . '">' . e($accDown ? t('أعد ربطها') : t('اربط حسابًا أولًا')) . '</a></div>';
         return;
     }
     $defaultWhen = (new DateTime('@' . (int)(ceil((time() + 3600) / 900) * 900)))->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d\TH:i'); // بعد ساعة على الأقل، لا بعد دقيقة
@@ -822,8 +835,17 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       <div class="psx-acts"><a href="<?= e(url('posts')) ?>" class="btn-ghost !h-10"><?= e(t('كل المنشورات')) ?></a><a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="btn-ghost !h-10"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('التقويم')) ?></a></div>
     </header>
     <form method="post" enctype="multipart/form-data" data-no-ajax class="cpx grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 pb-4">
-      <?= csrf_field() ?><input type="hidden" name="sent_at" value=""><input type="hidden" name="_pn" value="<?= e(bin2hex(random_bytes(8))) ?>"><?php if ($editId !== ''): ?><input type="hidden" name="edit_id" value="<?= e($editId) ?>"><?php endif; ?>
+      <?= csrf_field() ?><input type="hidden" name="sent_at" value=""><input type="hidden" name="_pn" value="<?= e(bin2hex(random_bytes(8))) ?>"><?php if ($editId !== ''): ?><input type="hidden" name="edit_id" value="<?= e($editId) ?>"><input type="hidden" name="ver" value="<?= e($posted && is_string($_POST['ver'] ?? null) ? $_POST['ver'] : pub_post_ver((array)$editPost)) ?>"><input type="hidden" name="force" value=""><?php endif; ?>
       <div class="space-y-6 min-w-0">
+        <?php if ($cpClash): $cw = !empty($editPost['scheduledFor']) ? fmt_date((string)$editPost['scheduledFor'], 'd/m/Y h:i A') : t('مسودة'); ?>
+        <section class="rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-4" id="cp-clash" aria-labelledby="cp-clash-h">
+          <h2 id="cp-clash-h" class="font-bold"><?= e(t('النسخة المحفوظة الآن من زميلك')) ?></h2>
+          <p class="mt-1"><bdi><?= e($cw) ?></bdi> · <?= e(t('عدد الحسابات: %s', count((array)($editPost['platforms'] ?? [])))) ?> · <?= e(t('عدد الوسائط: %s', count((array)($editPost['mediaItems'] ?? [])))) ?></p>
+          <p class="mt-2 whitespace-pre-wrap break-words max-h-48 overflow-auto rounded-lg bg-white/60 p-2" dir="auto"><?= e((string)($editPost['content'] ?? '')) ?></p>
+          <p class="mt-2"><?= e(t('نسختك هي الظاهرة في النموذج أدناه، ولم تُحفظ بعد.')) ?></p>
+          <div class="flex flex-wrap gap-2 mt-3"><a class="btn-ghost" href="<?= e(url('compose', ['edit' => $editId])) ?>"><?= e(t('خذ نسخة زميلك')) ?></a>
+            <button type="button" class="btn-primary" onclick="this.form.elements.force.value='<?= e(pub_post_ver((array)$editPost)) ?>';this.form.requestSubmit()"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
+        </section><?php endif; ?>
         <?php if ($editId !== ''): ?><div class="rounded-2xl border border-brand-200 bg-brand-50 text-brand-900 px-4 py-3 text-sm flex flex-wrap items-center gap-2"><?= ui_icon('edit', 'w-4 h-4') ?><b><?= e(t('أنت تعدّل منشورًا موجودًا')) ?></b><span class="text-brand-700"><?= e(t('عند الحفظ يُحدَّث المنشور نفسه ولا يُنشأ منشور جديد.')) ?></span><a class="link ms-auto" href="<?= e(url('posts')) ?>"><?= e(t('إلغاء التعديل')) ?></a><?php if ($editQueued): ?><p class="w-full text-xs text-brand-700"><?= e(t('أخذ هذا المنشور موعده من الطابور. إن غيّرت الموعد، يُنشر في الموعد الجديد ويبقى موعد الطابور فارغًا لغيره.')) ?></p><?php endif; ?></div><?php endif; ?>
         <div class="card p-5 space-y-4">
           <div class="flex items-center gap-2"><b class="text-ink-900"><?= e(t('نص المنشور')) ?></b><span id="cp-stack" class="flex items-center -space-x-2 rtl:space-x-reverse ms-2"></span><span class="ms-auto text-[11px] text-ink-400 tabular-nums"><span id="charCount">0</span> <?= e(t('حرف')) ?></span></div>
@@ -897,10 +919,10 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           </div>
           </div>
           <div id="cpt-pane" class="hidden rounded-2xl border border-ink-200 bg-ink-50/60 p-3"></div>
-          <div id="cpt-ab" class="hidden rounded-2xl border border-violet-200 bg-violet-50/40 p-3 space-y-2">
+          <div id="cpt-ab" class="<?= trim($old['ab'][0]) === '' ? 'hidden ' : '' ?>rounded-2xl border border-violet-200 bg-violet-50/40 p-3 space-y-2">
             <div class="text-sm font-semibold text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6L4 19a1 1 0 001 2h14a1 1 0 001-2l-6-10V3M7 15h10"/></svg> <?= e(t('النسخة B')) ?></div>
-            <textarea name="ab_text" data-ai="variants,hook,cta,improve,shorten,tone_friendly" rows="4" class="input text-sm" dir="auto" placeholder="<?= e(t('نفس الفكرة بصياغة أو افتتاحية أو دعوة مختلفة')) ?>"></textarea>
-            <label class="flex items-center gap-2 text-xs text-ink-600"><?= e(t('تتنشر بعد النسخة A بـ')) ?> <input type="number" name="ab_gap" min="1" max="168" value="24" class="input !mt-0 !py-1 !w-20 text-xs"> <?= e(t('ساعة')) ?></label>
+            <textarea name="ab_text" data-ai="variants,hook,cta,improve,shorten,tone_friendly" rows="4" class="input text-sm" dir="auto" placeholder="<?= e(t('نفس الفكرة بصياغة أو افتتاحية أو دعوة مختلفة')) ?>"><?= e($old['ab'][0]) ?></textarea>
+            <label class="flex items-center gap-2 text-xs text-ink-600"><?= e(t('تتنشر بعد النسخة A بـ')) ?> <input type="number" name="ab_gap" min="1" max="168" value="<?= (int)$old['ab'][1] ?>" class="input !mt-0 !py-1 !w-20 text-xs"> <?= e(t('ساعة')) ?></label>
             <p class="text-[11px] text-ink-500"><?= e(t('النتيجة (أنهي نسخة تفاعلها أعلى) بتظهر في التحليلات تحت "أفضل 10 منشورات". شغال مع الجدولة والنشر دلوقتي.')) ?></p>
           </div>
           <div id="cpt-check" class="flex flex-wrap gap-1.5 text-[11px]"></div>
@@ -913,6 +935,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <div id="mediaPreview" class="flex flex-wrap gap-2 mt-3"></div>
           <div class="mt-3 flex flex-wrap items-center gap-1.5" id="cp-mtools"><button type="button" id="libPick" class="cp-tool"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z"/></svg> <?= e(t('اختار من مكتبة الوسائط')) ?></button></div></div>
           <div id="libMedia" class="flex flex-wrap gap-2 mt-2"><?php foreach ($editMedia as $em): $isV = ($em['type'] ?? '') === 'video'; ?><div class="relative w-20 h-20 rounded-xl overflow-hidden border border-ink-200 bg-ink-100" data-keep><?php if ($isV): ?><video muted preload="metadata" class="w-full h-full object-cover" src="<?= e((string)$em['url']) ?>#t=0.5"></video><?php else: ?><img alt="" class="w-full h-full object-cover" src="<?= e((string)($em['thumbnail'] ?? $em['url'])) ?>"><?php endif; ?><input type="hidden" name="keep_media[]" value="<?= e(json_encode($em, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>"><button type="button" onclick="this.parentNode.remove()" class="absolute top-1 end-1 w-9 h-9 sm:w-6 sm:h-6 grid place-items-center rounded-full bg-ink-900/70 text-white text-xs" aria-label="<?= e(t('إزالة')) ?>">✕</button></div><?php endforeach; ?></div>
+          <div id="cp-order" class="mt-3 hidden" role="group" aria-labelledby="cp-order-h"><p class="text-xs text-ink-600 mb-2"><b id="cp-order-h" class="text-ink-900"><?= e(t('ترتيب الظهور')) ?></b> · <?= e(t('الأول هو الغلاف. اسحب لتغيير الترتيب أو استخدم السهمين.')) ?></p><ol class="flex flex-wrap gap-2 list-none p-0 m-0"></ol><p class="sr-only" role="status" aria-live="polite"></p></div>
           <script>
           (function () {
             var box = document.getElementById('libMedia'), btn = document.getElementById('libPick'); if (!btn || !window.mediaPick) return;
@@ -1230,6 +1253,12 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                   <span class="block text-[11px] text-ink-500 truncate"><?= e(platform_label($a['platform'])) ?></span></span>
               </label>
             <?php endforeach; ?>
+            <?php foreach ($accDown as $a): $anm = (string)($a['displayName'] ?? $a['username'] ?? ''); ?>
+              <a class="cp-acc cp-acc-off" href="<?= e(url('accounts')) ?>" title="<?= e(t('أعد ربط %s', $anm)) ?>">
+                <span class="relative"><?= avatar($a['profilePicture'] ?? null, $anm, 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
+                <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 truncate"><?= e($anm) ?></span><span class="block text-[11px] text-amber-800"><?= e(t('يحتاج إعادة ربط')) ?></span></span>
+              </a>
+            <?php endforeach; ?>
           </div>
         </div>
 
@@ -1414,7 +1443,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     })();
     </script>
     <?php $cpPlats = array_values(array_unique(array_map(function ($a) { return (string)($a['platform'] ?? ''); }, $accounts))); ?>
-    <script>window.CPX = <?= json_encode(['edit' => $editId, 'refill' => $posted && !$done && !$editMedia, 'nowLocal' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'), 'repQ' => t('سيُستبدل التكرار بالمواعيد الإضافية الحالية. هل تتابع؟'), 'vidType' => t('صيغة الفيديو غير مدعومة. استخدم MP4 أو MOV أو WebM.'), 'vidDup' => t('هذا الفيديو مضاف من قبل.'), 'ws' => (int)ws('id'), 'uid' => (int)(current_user()['id'] ?? 0),
+    <script>window.CPX = <?= json_encode(['edit' => $editId, 'refill' => $cpRefill, 'order' => $posted ? array_slice(array_values(array_filter((array)($_POST['media_order'] ?? []), 'is_string')), 0, 40) : [], 'ordT' => ['up' => t('قدّم الملف %s'), 'down' => t('أخّر الملف %s'), 'now' => t('أصبح الملف في الموضع %1$s من %2$s.'), 'doc' => t('ملف')], 'nowLocal' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'), 'repQ' => t('سيُستبدل التكرار بالمواعيد الإضافية الحالية. هل تتابع؟'), 'vidType' => t('صيغة الفيديو غير مدعومة. استخدم MP4 أو MOV أو WebM.'), 'vidDup' => t('هذا الفيديو مضاف من قبل.'), 'ws' => (int)ws('id'), 'uid' => (int)(current_user()['id'] ?? 0),
       'icons' => array_combine($cpPlats, array_map(function ($p) { return platform_icon($p, 'w-3.5 h-3.5'); }, $cpPlats)),
       'plat' => array_combine($cpPlats, array_map('platform_label', $cpPlats)),
       'tooLong' => t('تجاوز الحد المسموح. الأحرف الزائدة: %s'), 'tags' => t('%s هاشتاج'), 'emoji' => t('إيموجي'), 'hashtag' => t('هاشتاج'), 'line' => t('سطر جديد'), 'tools' => t('الأدوات'), 'aiMenu' => t('الذكاء الاصطناعي'),
