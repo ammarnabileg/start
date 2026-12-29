@@ -238,11 +238,22 @@ function gmb_stars(int $n, string $cls = 'w-4 h-4'): string
 
 /* ---------- بيانات الفرع ---------- */
 
+const GMB_READ_MASK = 'name,title,phoneNumbers,websiteUri,regularHours,specialHours,profile,categories,serviceItems,metadata,openInfo,storefrontAddress';
+
+/** جلب أقسام الفرع معًا إلى الكاش، على الاتصال الذي يتبعه الحساب: زمن الصفحة = أبطأ طلب لا مجموعها */
+function gmb_prefetch(Zernio $z, string $acc, array $subs): void
+{
+    try {
+        $c = $z; if ($z instanceof ZernioMulti && $z->isMulti()) { $id = $z->connectionOf($acc); if ($id === null) return; $c = $z->client($id); }
+        $c->prefetch(array_map(function ($s) use ($acc) { return [gmb_path($acc, $s[0]), $s[1]]; }, $subs));
+    } catch (Throwable $e) {} // تسريع فقط
+}
+
 function gmb_location_details(Zernio $z, string $accountId, string $locationId): array
 {
     return $z->request('GET', gmb_path($accountId, 'gmb-location-details'), [
         'locationId' => $locationId ?: null,
-        'readMask' => 'name,title,phoneNumbers,websiteUri,regularHours,specialHours,profile,categories,serviceItems,metadata,openInfo,storefrontAddress',
+        'readMask' => GMB_READ_MASK,
     ]);
 }
 
@@ -425,4 +436,86 @@ function gmb_switcher(array $options, ?array $loc, string $page): void
         </div>
     <script src="assets/gmb-switch.js?v=<?= asset_v('assets/gmb-switch.js') ?>"></script>
     <?php
+}
+
+/** أرقام العناصر الأصلية المرسلة مع السطور ("3,-,0.2"): السطر يبقى مربوطًا بعنصره ولو تغيّر اسمه. null = لم تُرسل */
+function gmb_src(string $s, int $lines): ?array
+{
+    if ($s === '') return null; $l = explode(',', $s); return count($l) === $lines ? $l : null;
+}
+/** سعر السطر: عملة العنصر الأصلية تبقى ما لم يغيّر العضو خانة العملة بنفسه، فلا تتوحد عملتان مختلفتان */
+function gmb_row_price(array $price, ?array $old, string $cur, string $cur0): array
+{
+    $c = (string)($old['currencyCode'] ?? ''); return ['currencyCode' => $c !== '' && $cur === $cur0 ? $c : $cur] + $price;
+}
+function gmb_lines(string $t): array { return array_values(array_filter(preg_split('/\r\n|\r|\n/', $t), function ($l) { return trim($l) !== ''; })); }
+
+/** سطور "اسم | سعر" إلى خدمات. $old: الخدمات الحالية على Google، نحافظ منها على الوصف والتصنيف. $rows: رقم كل سطر في القائمة الجديدة */
+function gmb_parse_services(string $text, string $currency, array $old, string $src = '', string $cur0 = '', array &$rows = []): array
+{
+    $items = []; $by = []; $rows = []; $lines = gmb_lines($text); $ids = gmb_src($src, count($lines)); $free = [];
+    foreach ($old as $i => $s) {
+        $nm = (string)($s['freeFormServiceItem']['label']['displayName'] ?? '');
+        if (!empty($s['structuredServiceItem']['serviceTypeId']) || $nm === '') { $items[] = $s; continue; } // خدمات Google الجاهزة، وما لا تعرضه الصفحة، يبقى كما هو
+        $free[$i] = $s;
+    }
+    foreach ($free as $i => $s) if (!$ids || !in_array((string)$i, $ids, true)) $by[mb_strtolower((string)$s['freeFormServiceItem']['label']['displayName'])][] = $s;
+    foreach ($lines as $n => $line) {
+        $parts = array_map('trim', explode('|', $line)); $pr = count($parts) > 1 ? (string)array_pop($parts) : ''; $name = implode(' / ', $parts);
+        if ($name === '') throw new GmbInputException(t('السطر %s بلا اسم.', $n + 1));
+        if (mb_strlen($name) > 140) throw new GmbInputException(t('اسم الخدمة «%s» أطول من 140 حرفًا.', mb_substr($name, 0, 40) . '…'));
+        $price = gmb_price_parse($pr); if ($price === false) throw new GmbInputException(t('سعر «%1$s» غير صحيح: %2$s', $name, $pr));
+        $k = mb_strtolower($name); $o = $ids && ctype_digit($ids[$n]) ? (int)$ids[$n] : -1;
+        if (isset($free[$o])) { $it = $free[$o]; unset($free[$o]); } else $it = !empty($by[$k]) ? array_shift($by[$k]) : ['freeFormServiceItem' => ['category' => '', 'label' => []]];
+        $it['freeFormServiceItem']['label']['displayName'] = $name;
+        if ($price) $it['price'] = gmb_row_price($price, $it['price'] ?? null, $currency, $cur0); else unset($it['price']);
+        $rows[] = (string)count($items); $items[] = $it;
+    }
+    return $items;
+}
+/** ما نقارنه بين المكتوب والمقروء بعده: الأسماء والأسعار بترتيبها */
+function gmb_services_sig(array $l): array
+{
+    return array_map(function ($s) { return [(string)($s['structuredServiceItem']['serviceTypeId'] ?? ''), (string)($s['freeFormServiceItem']['label']['displayName'] ?? ''), gmb_money($s['price'] ?? null), empty($s['price']) ? '' : (string)($s['price']['currencyCode'] ?? '')]; }, array_values($l));
+}
+/** سطور "القسم | الصنف | السعر" إلى أول منيو. الأصناف والأقسام التي لا تعرضها الصفحة (بلا اسم) تبقى */
+function gmb_parse_menu(string $text, string $currency, array $first, string $src = '', string $cur0 = '', array &$rows = []): array
+{
+    $lines = gmb_lines($text); $ids = gmb_src($src, count($lines)); $rows = []; $osec = array_values((array)($first['sections'] ?? [])); $old = []; $by = []; $secBy = []; $keep = []; $keepSec = [];
+    foreach ($osec as $si => $sx) {
+        $sl = (string)($sx['labels'][0]['displayName'] ?? ''); $its = array_values((array)($sx['items'] ?? []));
+        if ($sl === '' || !$its) { $keepSec[] = $sx; continue; }
+        $secBy[mb_strtolower($sl)] = $si;
+        foreach ($its as $ii => $ix) { $nm = (string)($ix['labels'][0]['displayName'] ?? ''); if ($nm === '') { $keep[$si][] = $ix; continue; } $old["$si.$ii"] = $ix; if (!$ids || !in_array("$si.$ii", $ids, true)) $by[mb_strtolower($sl . '|' . $nm)][] = $ix; }
+    }
+    $sections = []; $from = []; $at = [];
+    foreach ($lines as $n => $line) {
+        $parts = array_map('trim', explode('|', $line));
+        if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') throw new GmbInputException(t('السطر %s ناقص. اكتب القسم والصنف.', $n + 1));
+        if (count($parts) > 3) $parts = [$parts[0], implode(' | ', array_slice($parts, 1, -1)), end($parts)]; // | داخل اسم الصنف
+        $k = mb_strtolower($parts[0] . '|' . $parts[1]); $o = $ids[$n] ?? '-';
+        if (isset($old[$o])) { $item = $old[$o]; unset($old[$o]); $from[$parts[0]][] = (int)$o; } else $item = !empty($by[$k]) ? array_shift($by[$k]) : [];
+        $item['labels'] = $item['labels'] ?? [[]]; $item['labels'][0]['displayName'] = $parts[1];
+        $price = gmb_price_parse($parts[2] ?? ''); if ($price === false) throw new GmbInputException(t('سعر «%1$s» غير صحيح: %2$s', $parts[1], $parts[2]));
+        if ($price) { $item['attributes'] = (array)($item['attributes'] ?? []); $item['attributes']['price'] = gmb_row_price($price, $item['attributes']['price'] ?? null, $currency, $cur0); }
+        else unset($item['attributes']['price']);
+        $sections[$parts[0]][] = $item; $at[] = [$parts[0], count($sections[$parts[0]]) - 1];
+    }
+    if (!$sections) throw new GmbInputException(t('اكتب صنف واحد على الأقل بالشكل: القسم | الصنف | السعر'));
+    $secs = []; $pos = []; $used = []; foreach ($sections as $sn => $_) if (isset($secBy[mb_strtolower((string)$sn)])) $used[$secBy[mb_strtolower((string)$sn)]] = 1;
+    foreach ($sections as $sn => $its) {
+        $si = $secBy[mb_strtolower((string)$sn)] ?? null;
+        if ($si === null) foreach ($from[$sn] ?? [] as $f) if (empty($used[$f])) { $si = $f; $used[$f] = 1; break; } // قسم تغيّر اسمه
+        $sx = $si === null ? [] : $osec[$si]; $sx['labels'] = $sx['labels'] ?? [[]]; $sx['labels'][0]['displayName'] = (string)$sn;
+        $sx['items'] = array_merge($its, $si === null ? [] : ($keep[$si] ?? [])); if ($si !== null) unset($keep[$si]); $pos[$sn] = count($secs); $secs[] = $sx;
+    }
+    foreach ($keep as $si => $its) { $sx = $osec[$si]; $sx['items'] = $its; $secs[] = $sx; }
+    foreach ($at as [$sn, $i]) $rows[] = $pos[$sn] . '.' . $i;
+    $first['sections'] = array_merge($secs, $keepSec); return $first;
+}
+function gmb_menu_sig(array $menus): array
+{
+    $o = [(string)($menus[0]['labels'][0]['displayName'] ?? '')];
+    foreach ((array)($menus[0]['sections'] ?? []) as $s) $o[] = [(string)($s['labels'][0]['displayName'] ?? ''), array_map(function ($i) { $p = $i['attributes']['price'] ?? null; return [(string)($i['labels'][0]['displayName'] ?? ''), gmb_money($p), empty($p) ? '' : (string)($p['currencyCode'] ?? '')]; }, array_values((array)($s['items'] ?? [])))];
+    return $o;
 }

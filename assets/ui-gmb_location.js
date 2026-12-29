@@ -118,7 +118,7 @@
   function spAdd(date, closed) {
     var rows = spRows(), blank = rows.filter(function (r) { return !$('input', r).value; })[0];
     if (!blank) {
-      blank = rows[rows.length - 1].cloneNode(true); spIdx++;
+      blank = rows[rows.length - 1].cloneNode(true); spIdx++; $$('.dp-btn', blank).forEach(function (x) { x.remove(); }); $$('.abx-hide', blank).forEach(function (x) { x.classList.remove('abx-hide'); x.removeAttribute('tabindex'); delete x.dataset.dp; delete x.dataset.dpAny; });
       $$('input', blank).forEach(function (inp) { inp.name = inp.name.replace(/\[\d+\]/, '[' + spIdx + ']'); if (inp.type === 'checkbox') inp.checked = false; else inp.value = ''; inp.disabled = false; });
       var se = $('.gl-sp-end', blank); if (se) { se.remove(); $('input[type=hidden]', blank).remove(); }
       spBox.appendChild(blank); bindDel(blank);
@@ -189,7 +189,7 @@
   function rowEditor(frm) {
     if (!frm) return;
     var ta = $('textarea[data-rows]', frm); if (!ta) return;
-    var cols = ta.dataset.rows.split('|'), pi = cols.length - 1, curIn = $('input[name=currency]', frm);
+    var cols = ta.dataset.rows.split('|'), srcIn = $('input[name=src]', frm), srcs = srcIn && srcIn.value ? srcIn.value.split(',') : [], pi = cols.length - 1, curIn = $('input[name=currency]', frm);
     var AR = { '٠': 0, '١': 1, '٢': 2, '٣': 3, '٤': 4, '٥': 5, '٦': 6, '٧': 7, '٨': 8, '٩': 9, '٫': '.', '٬': ',' };
     ta.style.display = 'none';
     var wrap = el('div', 'space-y-2'), list = el('div', 'space-y-2'), foot = el('div', 'flex items-center gap-3');
@@ -202,15 +202,16 @@
     wrap.appendChild(hdr); wrap.appendChild(list); wrap.appendChild(foot);
     ta.parentNode.insertBefore(wrap, ta);
     var sync = function () {
-      var out = [], n = 0;
+      var out = [], n = 0, ids = [];
       $$('.gl-row', list).forEach(function (r) {
         var v = $$('input', r).map(function (i) { return i.value.replace(/\|/g, '/').trim(); });
         var pr = v[pi], num = pr.replace(/[٠-٩٫٬]/g, function (c) { return AR[c]; }).replace(/\s/g, ''), bad = pr && !/^(\d{1,3}(,\d{3})+(\.\d{1,3})?|\d+([.,]\d{1,3})?)$/.test(num);
         var pin = $$('input', r)[pi]; pin.classList.toggle('!border-red-400', !!bad); pin.title = bad ? S.badPrice : ''; pin.setCustomValidity(bad ? S.badPrice : '');
-        if (!v.slice(0, pi).join('').trim()) return;
-        n++; while (v.length && v[v.length - 1] === '') v.pop(); out.push(v.join(' | '));
+        var nin = $$('input', r)[pi - 1], none = !v.slice(0, pi).join('').trim(); nin.setCustomValidity(pr && !v[pi - 1] ? S.noName : '');
+        if (none) return;
+        ids.push(r.dataset.src || '-'); n++; while (v.length && v[v.length - 1] === '') v.pop(); out.push(v.join(' | '));
       });
-      ta.value = out.join('\n'); count.textContent = f(S.items, n);
+      ta.value = out.join('\n'); if (srcIn) srcIn.value = ids.join(','); count.textContent = f(S.items, n);
     };
     var addRow = function (vals, focus) {
       var r = el('div', 'gl-row grid gap-2 items-center'); r.style.cssText = tmpl;
@@ -229,7 +230,10 @@
       if (focus) $$('input', r)[cols.length > 2 && vals[0] ? 1 : 0].focus();
       return r;
     };
-    ta.value.split('\n').forEach(function (ln) { if (!ln.trim()) return; var p = ln.split('|').map(function (x) { return x.trim(); }); if (p.length > cols.length) p = p.slice(0, pi - 1).concat(p.slice(pi - 1, -1).join(' / '), p[p.length - 1]); addRow(p); });
+    var k = 0; ta.value.split('\n').forEach(function (ln) { if (!ln.trim()) return; var p = ln.split('|').map(function (x) { return x.trim(); }); if (p.length > cols.length) p = p.slice(0, pi - 1).concat(p.slice(pi - 1, -1).join(' / '), p[p.length - 1]); var r = addRow(p), id = srcs[k++]; if (id) r.dataset.src = id; });
+    // بعد الحفظ: السطور تأخذ أرقامها الجديدة
+    frm.glFull = function () { return $$('.gl-row', list).filter(function (r) { return $$('input', r).slice(0, pi).some(function (x) { return x.value.trim(); }); }); };
+    frm.glRows = function (l, sent) { l = l.split(','); $$('.gl-row', list).forEach(function (r) { delete r.dataset.src; }); sent.forEach(function (r, i) { if (l[i]) r.dataset.src = l[i]; }); sync(); }; // السطور التي أُرسلت، ولو تغيّر نصها أثناء الحفظ
     if (!$$('.gl-row', list).length) addRow([]);
     add.onclick = function () { addRow([], 1); };
     list.addEventListener('input', sync);
@@ -294,6 +298,7 @@
     $('#gl-dirty-t').textContent = f(S.dirtyN, dirty.map(title).join('، '));
   }
   function clean(frm) { var i = dirty.indexOf(frm); if (i > -1) dirty.splice(i, 1); var d = $('.gl-dot', frm); if (d) d.classList.add('hidden'); frm.classList.remove('ring-2', 'ring-amber-200'); paintDirty(); }
+  function snap(fd) { var o = []; fd.forEach(function (v, k) { if (['base', 'src', 'currency0', '_csrf', 'all_closed'].indexOf(k) < 0) o.push(k + '=' + v); }); return o.join('\n'); }
   function changed(frm) {
     if (frm && dirty.indexOf(frm) < 0) { dirty.push(frm); var d = $('.gl-dot', frm); if (d) d.classList.remove('hidden'); frm.classList.add('ring-2', 'ring-amber-200'); paintDirty(); }
     paintHours(); paintSpecial(); paintDesc(); attrFilt(); refresh();
@@ -306,26 +311,25 @@
       // تأكيد قبل حفظ يمسح كل المواعيد أو كل الخدمات
       var none = frm === F.hours ? !dayRows().some(function (r) { return rowVal(r).on; }) : frm === F.services ? !$('textarea[name=services]', frm).value.trim() && $('textarea[name=services]', frm).defaultValue.trim() : false;
       var h = $('input[name=all_closed]', frm); if (h) h.remove();
-      if (none) { h = el('input'); h.type = 'hidden'; h.name = 'all_closed'; h.value = '1'; frm.appendChild(h); if (window.fxGate && !fxGate(e, frm === F.hours ? S.allClosed : S.allGone, { danger: true })) e.stopImmediatePropagation(); }
+      if (none) { h = el('input'); h.type = 'hidden'; h.name = 'all_closed'; h.value = '1'; frm.appendChild(h); frm.dataset.glAsk = frm === F.hours ? S.allClosed : S.allGone; if (frm === F.hours && $$('input[name="also[]"]:checked', frm).length) return; if (window.fxGate && !fxGate(e, frm.dataset.glAsk, { danger: true })) e.stopImmediatePropagation(); } else delete frm.dataset.glAsk;
     }, true);
     // حفظ القسم وحده: لا نعيد تحميل الصفحة حتى لا تضيع تعديلات الأقسام الأخرى
     frm.setAttribute('data-no-ajax', '');
     frm.addEventListener('submit', function (e) {
       if (e.defaultPrevented || !window.fetch) { submitting = true; return; }
       e.preventDefault(); if (frm.dataset.busy) return; frm.dataset.busy = '1';
-      var b = e.submitter || $$('button.btn-primary', frm).pop(), lab = b.textContent, fd = new FormData(frm); fd.append('ajax', '1');
+      var b = e.submitter || $$('button.btn-primary', frm).pop(), lab = b.textContent, fd = new FormData(frm), was = snap(fd), sent = frm.glFull && frm.glFull(); fd.append('ajax', '1');
       // رقم لم يلمسه العضو يُرسل كما ورد من Google حتى لا يُعد تغييرًا
       var ph = $('input[name=phone]', frm); if (ph && !ph.dataset.touched) fd.set('phone', ph.defaultValue);
       b.disabled = true; b.textContent = S.saving;
       var fin = function () { delete frm.dataset.busy; b.disabled = false; b.textContent = lab; };
       fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j.ok) { fin(); return window.aiToast && aiToast(j.error || S.fail, 'err'); }
-        window.aiToast && aiToast(j.message, 'ok'); clean(frm);
-        // بصمة النسخة الجديدة، للحفظ التالي من الصفحة نفسها
-        return fetch(location.pathname + location.search, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
-          var n = new DOMParser().parseFromString(h, 'text/html').querySelector('[data-gl="' + frm.dataset.gl + '"] input[name=base]'), o = $('input[name=base]', frm);
-          if (n && o) o.value = n.value; fin();
-        });
+        window.aiToast && aiToast(j.message, 'ok');
+        // ما كُتب أثناء الحفظ يبقى غير محفوظ. والبصمة من رد الحفظ نفسه، فلا نعتمد تغييرًا لم يره العضو
+        var same = snap(new FormData(frm)) === was; if (j.base && $('input[name=base]', frm)) $('input[name=base]', frm).value = j.base; if (j.rows != null && sent) frm.glRows(j.rows, sent);
+        var c0 = $('input[name=currency0]', frm); if (c0) c0.value = fd.get('currency').toUpperCase(); if (same) clean(frm); fin();
+        if (j.warn && window.fxAsk) fxAsk(j.warn);
       }).catch(function () { fin(); window.aiToast && aiToast(S.fail, 'err'); });
     });
   });
@@ -358,7 +362,7 @@
     frm.addEventListener('submit', function (e) {
       var p = picked(); if (!p.length) return;
       var names = p.map(function (i) { return '• ' + $$('span span', i.closest('label')).map(function (s) { return s.textContent.trim(); }).join(' - '); }).join('\n');
-      var q = f(S.confirmN, p.length) + '\n' + names + '\n\n' + S.confirmEnd; if (!(window.fxGate ? fxGate(e, q, { danger: false }) : confirm(q))) { e.preventDefault(); e.stopImmediatePropagation(); submitting = false; }
+      var q = (frm.dataset.glAsk ? frm.dataset.glAsk + '\n\n' : '') + f(S.confirmN, p.length) + '\n' + names + '\n\n' + S.confirmEnd; if (!(window.fxGate ? fxGate(e, q, { danger: !!frm.dataset.glAsk }) : confirm(q))) { e.preventDefault(); e.stopImmediatePropagation(); submitting = false; }
     }, true);
     paint();
   });

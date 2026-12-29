@@ -10373,4 +10373,9 @@ Here is your quote: %s
     "هذه الخطوة تحتاج موافقتك. راجع التفاصيل ثم اضغط «نفّذ»." => "This step needs your approval. Check the details, then press \"Run\".",
     "جارٍ التنفيذ…" => "Running…",
     "نفّذ" => "Run",
+    "زميل يحفظ بيانات هذا الفرع الآن. انتظر لحظات ثم أعد المحاولة." => "A teammate is saving this location now. Wait a moment, then try again.",
+    "هذا الرابط لم يعد موجودًا على Google. حدّث الصفحة." => "This link is no longer on Google. Refresh the page.",
+    "عدّل زميل هذا الرابط بعد أن فتحت الصفحة. حدّث الصفحة وراجعه أولًا." => "A teammate changed this link after you opened the page. Refresh and review it first.",
+    "الأسعار هنا بأكثر من عملة: %s. كل سعر يبقى بعملته، وتغيير خانة العملة يوحّدها كلها." => "Prices here use more than one currency: %s. Each price keeps its own currency, and changing the currency box unifies them all.",
+    "اكتب الاسم" => "Enter the name",
 ];
