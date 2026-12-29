@@ -189,6 +189,20 @@ function tnd_quality(array $t, array $d): array
     return ['pct' => (int)round($s / $w * 100), 'miss' => array_slice(array_column($miss, 1), 0, 5)];
 }
 
+/** ما عملت عليه الشركة عند هذه الجهة (أرقام المنافسات)، وعدد ما طرحته الجهة في 90 يومًا. العلامات تُقرأ مرة لكل طلب، والعدد لجهة واحدة في النافذة، ولكل الجهات مرة واحدة في القائمة */
+function tnd_agency_stats(string $ag): array
+{
+    static $mk = [], $n = [], $all = false; $wid = (int)ws('id'); $k = mb_strtolower(trim($ag));
+    if (!isset($mk[$wid])) { $mk[$wid] = [];
+        $st = db()->prepare("SELECT z.id, z.agency FROM tender_marks m JOIN tenders z ON z.id = m.tender_id WHERE m.workspace_id = ? AND (m.status IN ('applied','won','lost') OR m.lead_id IS NOT NULL)"); $st->execute([$wid]);
+        foreach ($st->fetchAll(PDO::FETCH_NUM) as [$id, $a]) $mk[$wid][mb_strtolower(trim((string)$a))][] = (int)$id; }
+    if (!isset($n[$k]) && !$all) {
+        if (count($n) < 2) { $st = db()->prepare('SELECT COUNT(*) FROM tenders WHERE agency = ? AND first_seen > NOW() - INTERVAL 90 DAY'); $st->execute([$ag]); $n[$k] = (int)$st->fetchColumn(); }
+        else { $all = true; $n = []; foreach (db()->query("SELECT agency, COUNT(*) c FROM tenders WHERE agency <> '' AND first_seen > NOW() - INTERVAL 90 DAY GROUP BY agency") as $r) { $x = mb_strtolower(trim((string)$r['agency'])); $n[$x] = ($n[$x] ?? 0) + (int)$r['c']; } }
+    }
+    return [$mk[$wid][$k] ?? [], $n[$k] ?? 0];
+}
+
 /** ملاءمة المنافسة لشركة المستخدم: تقدير من 100 مع أسبابه وما يجب الانتباه إليه */
 function tnd_fit(array $t, array $d): array
 {
@@ -222,9 +236,9 @@ function tnd_fit(array $t, array $d): array
     // العلاقة بالجهة (5)
     $ag = trim((string)$t['agency']);
     if ($ag !== '') { try {
-        $st = db()->prepare("SELECT COUNT(*) FROM tender_marks m JOIN tenders z ON z.id = m.tender_id WHERE m.workspace_id = ? AND z.agency = ? AND z.id <> ? AND (m.status IN ('applied','won','lost') OR m.lead_id IS NOT NULL)"); $st->execute([(int)ws('id'), $ag, (int)$t['id']]); $c = (int)$st->fetchColumn();
+        [$mk, $act] = tnd_agency_stats($ag); $c = count(array_diff($mk, [(int)$t['id']]));
         if ($c) { $s += 5; $why[] = sprintf(t('سبق أن عملتَ على %s من منافسات هذه الجهة.'), $c); }
-        static $agN = []; if (!isset($agN[$ag])) { $st = db()->prepare('SELECT COUNT(*) FROM tenders WHERE agency = ? AND first_seen > NOW() - INTERVAL 90 DAY'); $st->execute([$ag]); $agN[$ag] = (int)$st->fetchColumn(); } $c = $agN[$ag];
+        $c = $act;
         if ($c >= 5) $why[] = sprintf(t('جهة نشطة: طرحت %s منافسة خلال آخر 90 يومًا.'), $c);
     } catch (Throwable $e) {} }
     if (!$closed && !empty($x['inq_to'])) { $iq = strtotime($x['inq_to']); if ($iq && $iq > $now && $iq < $now + 5 * 86400) $warn[] = sprintf(t('آخر موعد للاستفسارات قريب: %s.'), $fmt($x['inq_to'])); elseif ($iq && $iq + 86400 < $now) $warn[] = t('انتهى موعد استقبال الاستفسارات.'); }

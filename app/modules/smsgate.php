@@ -123,7 +123,7 @@ function smsgate_hook_url(array $c): string
             $q = $pdo->prepare('SELECT settings FROM connectors WHERE id = ? AND workspace_id = ? FOR UPDATE'); $q->execute([(int)$c['_id'], (int)ws('id')]);
             $set = json_decode((string)$q->fetchColumn(), true) ?: [];
             $tok = (string)($set['hook_token'] ?? '');
-            if ($tok === '') { $tok = bin2hex(random_bytes(16)); $set['hook_token'] = $tok; $pdo->prepare('UPDATE connectors SET settings = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($set, JSON_UNESCAPED_UNICODE), (int)$c['_id'], (int)ws('id')]); }
+            if ($tok === '') { $tok = bin2hex(random_bytes(16)); $set['hook_token'] = $tok; $pdo->prepare('UPDATE connectors SET settings = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($set, JSON_UNESCAPED_UNICODE), (int)$c['_id'], (int)ws('id')]); $GLOBALS['conn_cache_drop'] = true; }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     }
