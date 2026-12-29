@@ -1738,4 +1738,9 @@ return [
     '105_activity_acted_by' => [
         "ALTER TABLE activity_log ADD COLUMN acted_by INT UNSIGNED NULL",
     ],
+    // تذكير المتابعة بالبريد بعلامة مستقلة عن تنبيه الموقع. ما سبق التنبيه إليه لا يُرسل من جديد
+    '106_crm_mail_notified' => [
+        "ALTER TABLE crm_leads ADD COLUMN mail_notified DATETIME NULL",
+        "UPDATE crm_leads SET mail_notified = next_notified, updated_at = updated_at WHERE next_notified IS NOT NULL",
+    ],
 ];

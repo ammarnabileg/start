@@ -6,6 +6,9 @@
 function tnd_ai_on(): bool
 {
     if (!function_exists('ai_connection') || !ai_connection()) return false;
+    if (!empty($GLOBALS['ai_bg'])) { // التشغيل الدوري يصرف وحده: يلزم تفعيل صريح، ويُقرأ من القاعدة كل مرة ليتوقف فور إغلاق المفتاح
+        try { $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['tnd_ai_on_' . (int)ws('id')]); return (string)$q->fetchColumn() === '1'; } catch (Throwable $e) { return false; }
+    }
     $v = (string)setting('tnd_ai_on_' . (int)ws('id'), '');
     return $v === '' ? (string)setting('tnd_ai_' . (int)ws('id'), '') !== '' : $v === '1'; // من استخدم الاقتراح سابقًا يبقى مفعّلًا
 }
@@ -66,7 +69,7 @@ function tnl_fill(array $texts, int $sec = 40, int $max = 400): int
     $miss = array_map('strval', array_keys($miss)); $n = 0; $bad = 0;
     if ($miss) { tnl_db(); $tried = []; foreach (array_chunk($miss, 1000) as $ch) { $q = db()->prepare("SELECT h FROM tender_tr WHERE l = 'en' AND v = '' AND at > UTC_TIMESTAMP() - INTERVAL 10 DAY AND h IN (" . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_map('md5', $ch)); $tried += array_flip($q->fetchAll(PDO::FETCH_COLUMN)); }
         $miss = array_slice(array_values(array_filter($miss, fn($x) => !isset($tried[md5($x)]))), 0, $max); } // نص رُفضت ترجمته لا يُطلب مرة أخرى قبل عشرة أيام
-    while ($miss && microtime(true) - $t0 < $sec && $bad < 2) {
+    while ($miss && microtime(true) - $t0 < $sec && $bad < 2 && tnd_ai_on()) {
         $b = []; $len = 0; while ($miss && count($b) < 40 && ($len === 0 || $len + mb_strlen($miss[0]) < 3600)) { $x = array_shift($miss); $b[] = $x; $len += mb_strlen($x); }
         $in = []; foreach ($b as $i => $x) $in['t' . ($i + 1)] = $x;
         $old = [$GLOBALS['ai_race'] ?? null, $GLOBALS['ai_race_ok'] ?? null]; $GLOBALS['ai_race'] = 3; // السريع أولًا، والبديل ينطلق عند التأخر
