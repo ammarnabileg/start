@@ -561,13 +561,13 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang,
         if ($oldLang === null) unset($_COOKIE['lang']); else $_COOKIE['lang'] = $oldLang;
     }
     // SMTP لو متظبط من إعدادات المنصة، وإلا mail() بتاعة الاستضافة
-    $ok = 0; $fail = 0;
+    $ok = 0; $fail = 0; $GLOBALS['rp_failed'] = [];
     foreach ($recipients as $to) {
         try {
             send_mail($to, $subject, $html, null, $wid);
             $ok++;
         } catch (Throwable $e) { // خطأ غير متوقع مع مستلم لا يوقف الباقين
-            $fail++;
+            $fail++; $GLOBALS['rp_failed'][] = $to;
             $GLOBALS['rp_last_mail_error'] = $e instanceof MailException ? $e->getMessage() : t('حدث خطأ غير متوقع أثناء الإرسال.');
         }
     }

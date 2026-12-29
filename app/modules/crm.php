@@ -1121,12 +1121,24 @@ function crm_followup_tick(bool $mail = false): array
         db()->prepare('UPDATE crm_leads SET next_notified = next_at WHERE id = ?')->execute([(int)$l['id']]);
         $out[(int)$l['owner_id']][] = ['id' => (int)$l['id'], 'body' => t(...$body), 'at' => $l['next_at']];
     }
-    if ($mail && $out) {
+    // البريد له علامته (mail_notified): زيارة الصفحة لا تلغيه، وتعطل الخادم يؤجله إلى التشغيل التالي
+    $due = [];
+    if ($mail) {
+        $st->closeCursor(); $sm = db()->prepare("SELECT id, name, company, owner_id, next_at, next_note FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at IS NOT NULL
+            AND next_at <= NOW() AND next_at > NOW() - INTERVAL 2 DAY AND (mail_notified IS NULL OR mail_notified <> next_at) ORDER BY next_at LIMIT 200"); $sm->execute([$wid]);
+        foreach ($sm->fetchAll() as $l) { $who = trim($l['name'] . ($l['company'] ? ' (' . $l['company'] . ')' : '')); $due[(int)$l['owner_id']][] = ['id' => (int)$l['id'], 'body' => $l['next_note'] ? t('ميعاد متابعة %s: %s', $who, $l['next_note']) : t('ميعاد متابعة %s جه', $who), 'at' => $l['next_at']]; }
+    }
+    if ($due) {
         $emails = []; foreach (crm_members() as $m) $emails[(int)$m['id']] = ['email' => (string)($m['email'] ?? ''), 'role' => $m['role'] ?? ''];
-        foreach ($out as $u => $items) {
+        foreach ($due as $u => $items) {
             $to = $u ? [$emails[$u]['email'] ?? ''] : array_column(array_filter($emails, function ($m) { return in_array($m['role'], ['owner', 'admin', 'manager'], true); }), 'email');
             $html = '<p>' . e(t('جه ميعاد المتابعة مع العملاء دول:')) . '</p><ul>' . implode('', array_map(function ($i) { return '<li>' . e($i['body']) . '</li>'; }, $items)) . '</ul><p><a href="' . e(base_url() . '/' . url('prospects')) . '">' . e(t('افتح العملاء المستهدفين')) . '</a></p>';
-            foreach (array_filter(array_unique($to)) as $em) { try { send_mail($em, t('عندك %s متابعة جه ميعادها', count($items)), $html, null, $wid); } catch (Throwable $e) {} }
+            $to = array_values(array_unique(array_filter($to))); $sent = !$to; $mk = db()->prepare('UPDATE crm_leads SET mail_notified = ?, updated_at = updated_at WHERE id = ?');
+            foreach ($to as $em) {
+                try { send_mail($em, t('عندك %s متابعة جه ميعادها', count($items)), $html, null, $wid); } catch (Throwable $e) { continue; }
+                if (!$sent) { $sent = true; foreach ($items as $i) $mk->execute([$i['at'], $i['id']]); } // بعد أول نجاح مباشرة، فلا تتكرر لو توقفت العملية
+            }
+            if (!$to) foreach ($items as $i) $mk->execute([$i['at'], $i['id']]);
         }
     }
     return $out;

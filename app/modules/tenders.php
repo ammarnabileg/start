@@ -1185,8 +1185,10 @@ function tnd_gcc_tick(): string
     if (!tnd_gcc_on()) return '';
     $today = gmdate('Y-m-d');
     if (!tnd_pull_due('gcc')) return '';
+    $fl = json_decode((string)setting('tnd_gcc_fail', ''), true) ?: []; if ($fl && time() - (int)$fl['at'] < ((int)$fl['n'] > 1 ? 6 : 2) * 3600) return ''; // مصدر متعطل: لا ينتظره كل تشغيل
     $first = (string)setting('tenders_gcc_full_v2', '') === '';
     $rows = tnd_gcc_pull_rows($first ? 16 : 3);
+    save_setting('tnd_gcc_fail', $rows ? '' : json_encode(['at' => time(), 'n' => (int)($fl['n'] ?? 0) + 1]));
     if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'gcc:empty'; }
     $res = tnd_ingest('gcc', $rows);
     tnd_pull_stamp('gcc');

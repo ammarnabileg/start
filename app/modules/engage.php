@@ -570,6 +570,21 @@ function crm_tasks_open(int $uid, int $limit = 30): array
     return array_map(function ($r) { return ['id' => (int)$r['id'], 'title' => $r['title'], 'due' => $r['due_at'] ? fmt_date($r['due_at'], 'Y-m-d\TH:i') : '', 'lead' => (int)$r['lead_id'], 'lead_name' => (string)($r['lead_name'] ?? '')]; }, $st->fetchAll());
 }
 
+/**
+ * رسالة دورية لمستلم واحد مرة واحدة. تُسجَّل قبل الإرسال: توقف العملية في المنتصف لا يكررها. الرفض يُعاد في التشغيل التالي حتى 5 مرات.
+ * true = انتهى أمر هذا المستلم (وصلته أو استُنفدت محاولاته)، false = يُعاد لاحقًا. $n يزيد مع كل رسالة خرجت
+ */
+function mail_once(int $wid, string $job, string $to, callable $send, int &$n): bool
+{
+    $k = substr(sha1($job . '|' . mb_strtolower(trim($to))), 0, 20); $go = false; $try = 0;
+    setting_json_edit('mail_once_' . $wid, function (array $m) use ($k, &$go, &$try) {
+        $m = array_filter($m, function ($x) { return (int)($x[1] ?? 0) > time() - 40 * 86400; });
+        $x = $m[$k] ?? null; $try = (int)($x[0] ?? 0); $go = !$x || ($try > 0 && $try < 5); if ($go) $m[$k] = [0, time()]; return $m; });
+    if (!$go) return true;
+    try { $send(); $n++; return true; }
+    catch (Throwable $e) { error_log('mail_once: ' . get_class($e)); setting_json_edit('mail_once_' . $wid, function (array $m) use ($k, $try) { $m[$k] = [$try + 1, time()]; return $m; }); return $try + 1 >= 5; }
+}
+
 /* ---------- #84 تذكير يومي بالإيميل لكل موظف بمتابعاته ومهامه ---------- */
 function crm_daily_digest(): int
 {
@@ -578,7 +593,7 @@ function crm_daily_digest(): int
     if ((int)$now->format('G') < 8) return 0; // بيتبعت الصبح بس
     $day = $now->format('Y-m-d'); if (setting('crm_digest_day_' . $wid, '') === $day) return 0;
     $end = (clone $now)->setTime(23, 59, 59)->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
-    $n = 0;
+    $n = 0; $left = 0; $any = false;
     // منافسات جديدة مطابقة لكلمات الشركة خلال آخر 24 ساعة (تظهر لكل أعضاء الفريق في نفس الإيميل)
     $tnd = [];
     if (function_exists('tnd_cfg') && function_exists('tnd_hits')) {
@@ -600,9 +615,10 @@ function crm_daily_digest(): int
         $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('صباح الخير %s، ده شغلك النهارده:', preg_split('/\s+/u', (string)$m['name'])[0] ?? '')) . '</p>'
             . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '') . ($tni ? '<b>' . e(t('🏛️ منافسات جديدة تناسبكم (%s)', count($tnd))) . '</b><ul>' . $tni . '</ul><p><a href="' . e(base_url() . '/' . url('tenders')) . '">' . e(t('كل المنافسات المطابقة')) . '</a></p>' : '')
             . '<p><a href="' . e(base_url() . '/' . url('crm_leads') . '#due') . '" style="display:inline-block;background:#078248;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none">' . e(t('افتح شغل النهارده')) . '</a></p></div>';
-        try { if (send_mail((string)$m['email'], ($tnd ? t('شغلك النهارده: %s متابعة و%s مهمة و%s منافسة جديدة', count($leads), count($tasks), count($tnd)) : t('شغلك النهارده: %s متابعة و%s مهمة', count($leads), count($tasks))), $html, null, $wid) !== false) $n++; } catch (Throwable $e) {}
+        $subj = $tnd ? t('شغلك النهارده: %s متابعة و%s مهمة و%s منافسة جديدة', count($leads), count($tasks), count($tnd)) : t('شغلك النهارده: %s متابعة و%s مهمة', count($leads), count($tasks));
+        $any = true; if (!mail_once($wid, 'digest:' . $day, (string)$m['email'], function () use ($m, $subj, $html, $wid) { send_mail((string)$m['email'], $subj, $html, null, $wid); }, $n)) $left++;
     }
-    if ($n) save_setting('crm_digest_day_' . $wid, $day); // اليوم يتعلّم بس لو الإيميل وصل لحد
+    if ($any && !$left) save_setting('crm_digest_day_' . $wid, $day); // من رُفضت رسالته يُعاد له وحده
     return $n;
 }
 
@@ -757,9 +773,9 @@ function crm_monthly_report(bool $force = false): int
         . ($tr ? '<h3>' . e(t('الفريق')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>#</th><th ' . $th . '>' . e(t('الموظف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تواصل')) . '</th><th ' . $th . '>' . e(t('صفقات مكسوبة')) . '</th><th ' . $th . '>' . e(t('القيمة')) . '</th></tr>' . $tr . '</table>' : '')
         . ($ctr ? '<h3>' . e(t('الحملات الإعلانية')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>' . e(t('الحملة')) . '</th><th ' . $th . '>' . e(t('الصرف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تكلفة العميل')) . '</th><th ' . $th . '>' . e(t('العائد')) . '</th></tr>' . $ctr . '</table>' : '')
         . '<p><a href="' . e(base_url() . '/' . url('crm_reports', ['period' => 'last_month'])) . '">' . e(t('فتح التقرير الكامل')) . '</a></p></div>';
-    $n = 0;
-    foreach (crm_members() as $m) if ((($m['role'] ?? '') === 'owner' || (function_exists('role_permissions') && in_array('crm.manage', role_permissions((string)($m['role'] ?? '')), true))) && !empty($m['email'])) { try { send_mail((string)$m['email'], t('تقرير المبيعات لشهر %s', $mName), $html, null, $wid); $n++; } catch (Throwable $e) {} }
-    if ($n) save_setting('crm_monthly_' . $wid, $key); // يتعلّم «اتبعت» بس لو وصل لحد
+    $n = 0; $left = 0; $job = $force ? 'monthly:' . $key . ':' . time() : 'monthly:' . $key;
+    foreach (crm_members() as $m) if ((($m['role'] ?? '') === 'owner' || (function_exists('role_permissions') && in_array('crm.manage', role_permissions((string)($m['role'] ?? '')), true))) && !empty($m['email'])) { if (!mail_once($wid, $job, (string)$m['email'], function () use ($m, $mName, $html, $wid) { send_mail((string)$m['email'], t('تقرير المبيعات لشهر %s', $mName), $html, null, $wid); }, $n)) $left++; }
+    if (!$left) save_setting('crm_monthly_' . $wid, $key); // من رُفضت رسالته يُعاد له وحده
     return $n;
 }
 
