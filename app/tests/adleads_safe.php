@@ -57,5 +57,10 @@ $h = $o['web']('p=leads&full=1'); $is('07 phone library with numbers, 08 search 
 $is('07 not for someone without contact details', strpos($v['html'], '<script src="assets/vendor/libphonenumber'), false);
 // 11: الدينار بثلاث منازل
 save_setting("crm_currency_$wid", 'KWD'); $db->exec("DELETE FROM lead_meta WHERE workspace_id = $wid AND lead_id = 'zl02'"); $r = $sv($o, '0', 'converted', '1.255', '', 'zl02'); $is('11 dinar keeps three decimals', [$r['ok'] ?? null, $row('zl02')['deal_value'], $db->query("SELECT deal_value FROM crm_leads WHERE workspace_id = $wid AND ext_id = 'ad:zl02'")->fetchColumn()], [true, '1.255', '1.255']);
+// ads-08: المرسل للمنصة لا يزيد عما كُتب، والدينار يظهر بثلاث منازل
+foreach (['SAR' => ['10.129', 10.12], 'USD' => ['1.15', 1.15], 'KWD' => ['1.255', 1.25], 'BHD' => ['10.125', 10.12], 'OMR' => ['7.999', 7.99], 'JPY' => ['1000.9', 1000.0]] as $c => [$v, $w]) $is("ads-08 $c $v is never rounded up", ads_amount($v, $c), $w);
+$up = 0; for ($i = 1; $i < 20000; $i++) foreach (['SAR', 'KWD', 'JPY'] as $c) { $v = sprintf('%.3f', $i * 0.037); $n = ads_amount($v, $c); if ($n !== null && ($n > (float)$v + 1e-9 || (float)$v - $n >= ($c === 'JPY' ? 1 : 0.01) + 1e-9)) $up++; } $is('ads-08 60,000 amounts: none above, none lower than one step', $up, 0);
+$is('ads-08 shown amounts', [ads_money(10.125, 'KWD'), ads_money(10.5, 'SAR'), ads_money(1200, 'BHD'), ads_money(99.4, 'JPY')], ['10.125 KWD', '10.50 SAR', '1,200 BHD', '99 JPY']);
+$is('ads-08 cap follows the value of the currency', [ads_amount('400000', 'KWD'), ads_amount('250000', 'KWD'), ads_amount('400000', 'SAR')], [null, 250000.0, 400000.0]);
 $is('11 other currencies stay at two', [crm_num('1.255', 2), crm_num_out('1.255'), crm_num_out('1.500'), crm_num_out('100.000')], [1.26, '1.255', '1.5', '100']);
 $ctl(['leads' => [], 'camps' => []]); echo $bad ? "adleads: $bad failed of $n\n" : "OK ad leads: $n checks\n"; exit($bad ? 1 : 0);
