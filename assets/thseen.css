@@ -3917,3 +3917,10 @@ button.badge.cb-view{min-height:26px;padding-block:3px}.cb-card a.link{display:b
 /* fxTop: تلميح أو قائمة صغيرة فوق النوافذ، دون تعتيم الصفحة */
 [popover=manual].fixed::backdrop,html.dark [popover=manual].fixed::backdrop,#fx-tip::backdrop,html.dark #fx-tip::backdrop{display:none!important}
 #fx-tip[popover]{white-space:pre-line;background:rgb(var(--ink-900));color:rgb(var(--ink-50));border:0!important;border-radius:10px!important;padding:6px 10px;overflow:visible}
+
+/* الرئيسية: طيّ البطاقات الثانوية على الجوال، ومساحات اللمس، ويوم التقويم المطلوب */
+.dash-fb{display:none}.ht-more{display:block;margin-top:8px;min-height:32px;font-size:.875rem}.ht-more[hidden]{display:none}#dash-week .dash-dn{min-height:24px}#dash-hid button{min-height:32px;padding-inline:8px}
+@media(max-width:767px){.dash-fb{display:grid;place-items:center;width:40px;height:40px;margin-inline-start:4px;border-radius:10px;color:rgb(var(--ink-600))}.dash-fb[aria-expanded=true] svg{transform:rotate(180deg)}.dash-fh>b:first-child{flex:1}.dash-fold>:not(.dash-fh):not(.dash-tg):not(.dash-mv){display:none!important}[data-w=journey].dash-fold .dash-fh{margin-bottom:0}#dash-week .dash-dn{min-height:32px}}
+.cal-go{outline:3px solid rgb(var(--brand-500));outline-offset:-3px;border-radius:8px}
+@media(min-width:1024px){#dash-grid{align-items:stretch}}
+[data-dv=setup] a>span:first-child,[data-w=journey] a .rounded-full,[data-w=myday] .rounded-full.bg-ink-100,.ht-c{color:rgb(var(--ink-900))!important}[data-dv=setup] a>.bg-lime-500,[data-w=journey] a .bg-lime-500,html.dark :is([data-dv=setup] a>.bg-lime-500,[data-w=journey] a .bg-lime-500){background:rgb(7 130 72)!important;color:#fff!important}
