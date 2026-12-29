@@ -22,8 +22,7 @@ function ps_repost(Zernio $z, string $id, DateTime $dt): string
     if ($m = ps_media($p)) $copy['mediaItems'] = $m;
     $pl = ps_platforms($p); if (!$pl) throw new ZernioException(t('لا حسابات لهذا المنشور.'));
     $copy['platforms'] = $pl;
-    $r = $z->createPost($copy);
-    return (string)($r['post']['_id'] ?? '');
+    return (string)(ps_create($z, $copy)['post']['_id'] ?? '');
 }
 
 /** حذف ما يخص منشورًا محذوفًا في قاعدتنا */
@@ -249,8 +248,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
     $tz = new DateTimeZone(site_timezone());
     $ok = []; $fail = []; $kept = [];
     @set_time_limit(60 + 20 * count($ids)); @ignore_user_abort(true);
+    // نُفّذت العملية نفسها على المنشور قبل قليل (ضغطة ثانية أو طلب مكرر)
+    $again = function (string $a, string $d, int $sec) { if (ps_recent($a, $d, $sec)) throw new ZernioException(t('نُفّذت هذه العملية قبل قليل، فلم نكررها. حدّث الصفحة لترى النتيجة.')); };
     foreach ($ids as $id) {
+        $lk = false;
         try {
+            if (!($lk = ps_lock('post:' . $id))) throw new ZernioException(t('هذا المنشور قيد عملية أخرى الآن. انتظر لحظات ثم حدّث الصفحة.'));
             $p = ps_own($z, $id, true, $op === 'dup'); // الشركة، والحسابات المسموحة، ومسودات الموافقات
             if ($op === 'resched') {
                 $dt = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
@@ -259,6 +262,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
             } elseif ($op === 'shift') {
                 $n = max(-365, min(365, (int)($_POST['n'] ?? 1))); $u = ($_POST['unit'] ?? 'd') === 'h' ? 'hour' : 'day';
                 if (empty($p['scheduledFor'])) throw new ZernioException(t('هذا المنشور غير مجدول.'));
+                $was = is_array($_POST['was'] ?? null) && is_string($_POST['was'][$id] ?? null) ? (string)$_POST['was'][$id] : ''; // الموعد الذي يراه المستخدم: التأجيل نسبي، فلا يُطبَّق على موعد تغيّر
+                if (!ps_same_time($was, new DateTime((string)$p['scheduledFor']))) throw new ZernioException(t('تغيّر موعد هذا المنشور بعد أن فتحت الصفحة. حدّث الصفحة ثم أعد التأجيل إن لزم.'));
                 $dt = new DateTime((string)$p['scheduledFor']); $dt->setTimezone($tz); $dt->modify(($n >= 0 ? '+' : '') . $n . ' ' . $u);
                 if ($dt < new DateTime('now', $tz)) throw new ZernioException(t('الموعد الجديد سيكون قد مضى.'));
                 ps_reschedule($z, $id, $dt); log_activity('post.shift', $id . ' ' . $n . $u);
@@ -296,17 +301,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $gap = max(0, min(60, (int)($_POST['gap'] ?? 0)));
                 $dt = (clone $base)->modify('+' . ($gap * (max(0, min(5000, (int)($_POST['off'] ?? 0))) + (int)array_search($id, $ids, true))) . ' day');
                 if ($dt < new DateTime('now', $tz)) throw new ZernioException(t('وقت النشر لازم يكون في المستقبل.'));
-                ps_repost($z, $id, $dt); log_activity('post.repost', $id . ' ' . $dt->format('Y-m-d H:i'));
+                $k = $id . ' ' . $dt->format('Y-m-d H:i'); $again('post.repost', $k, 3600); ps_repost($z, $id, $dt); log_activity('post.repost', $k);
             } elseif ($op === 'retry') {
                 if (!in_array((string)($p['status'] ?? ''), ['failed', 'partial'], true)) throw new ZernioException(t('هذا المنشور ليس فاشلًا. حدّث الصفحة.'));
                 pub_retry_post($z, $id); log_activity('post.retry', $id);
             } elseif ($op === 'dup') {
-                ps_duplicate($z, $id); log_activity('post.duplicate', $id);
+                $again('post.duplicate', $id, 15); ps_duplicate($z, $id); log_activity('post.duplicate', $id);
             } elseif ($op === 'copyshift') { // #22 نسخ الأسبوع: نسخة من المنشور بعد N يوم في نفس الساعة
                 if (!can('posts.create')) throw new ZernioException(t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
                 if (empty($p['scheduledFor'])) throw new ZernioException(t('هذا المنشور غير مجدول.'));
                 $dt = new DateTime((string)$p['scheduledFor']); $dt->setTimezone($tz); $dt->modify('+' . max(1, min(60, (int)($_POST['n'] ?? 7))) . ' day');
-                ps_repost($z, $id, $dt); log_activity('post.copy_week', $id);
+                $k = $id . ' ' . $dt->format('Y-m-d H:i'); $again('post.copy_week', $k, 3600); ps_repost($z, $id, $dt); log_activity('post.copy_week', $k);
             } elseif ($op === 'from_draft') { // #17 املا الفراغات: المسودة تتجدول في ميعاد فاضي (نسخة مجدولة والمسودة تتمسح)
                 if ((string)($p['status'] ?? '') !== 'draft') throw new ZernioException(t('لم يعد هذا المنشور مسودة. حدّث الصفحة.'));
                 $dt = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
@@ -321,6 +326,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
             }
             $ok[] = $id;
         } catch (Throwable $ex) { $fail[$id] = ps_err($ex); }
+        if ($lk) ps_unlock('post:' . $id);
     }
     exit(json_encode(['ok' => $ok, 'failed' => $fail ?: new stdClass(), 'kept' => $kept], JSON_UNESCAPED_UNICODE));
 }

@@ -362,8 +362,8 @@ function cpro_platform_item(array $acc, array $o): array
     $s = function ($k) use ($o) { return trim((string)($o[$k] ?? '')); };
     switch ($p) {
         case 'tiktok':
-            $priv = in_array($s('privacy'), ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true) ? $s('privacy') : 'PUBLIC_TO_EVERYONE';
-            $d = ['privacyLevel' => $priv, 'allowComment' => !empty($o['comment']), 'allowDuet' => !empty($o['duet']), 'allowStitch' => !empty($o['stitch']),
+            $priv = in_array($s('privacy'), ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true) ? $s('privacy') : ''; // قيمة ناقصة أو غير معروفة: لا تصير «الكل»، ويُطلب الاختيار قبل النشر
+            $d = ($priv !== '' ? ['privacyLevel' => $priv] : []) + ['allowComment' => !empty($o['comment']), 'allowDuet' => !empty($o['duet']), 'allowStitch' => !empty($o['stitch']),
                   'contentPreviewConfirmed' => !empty($o['consent']), 'expressConsentGiven' => !empty($o['consent'])]; // من خانة الإقرار، لا قيمة ثابتة
             break;
         case 'youtube':
@@ -391,6 +391,18 @@ function cpro_platform_item(array $acc, array $o): array
             if (!empty($o['no_preview'])) $d['disableLinkPreview'] = true;
             break;
     }
+    if ($d) $item['platformSpecificData'] = $d;
+    return $item;
+}
+
+/** ما ضُبط على المنشور من مكان آخر (متعاونون، وسوم أشخاص، زر جوجل…) يبقى عند التعديل. تُستبدل خانات النموذج وحدها */
+function cpro_keep_item(array $item, array $orig): array
+{
+    $own = ['tiktok' => ['privacyLevel', 'allowComment', 'allowDuet', 'allowStitch', 'contentPreviewConfirmed', 'expressConsentGiven'], 'youtube' => ['title', 'visibility', 'madeForKids', 'firstComment'],
+        'pinterest' => ['boardId', 'title', 'link'], 'instagram' => ['contentType', 'shareToFeed', 'firstComment'], 'facebook' => ['contentType', 'firstComment'], 'linkedin' => ['firstComment', 'disableLinkPreview']][$item['platform']] ?? [];
+    $o = (array)($orig['platformSpecificData'] ?? []); $ct = (string)($o['contentType'] ?? '');
+    if ($ct !== '' && !in_array($ct, ['story', 'reel'], true)) $own = array_diff($own, ['contentType']); // نوع لا يعرضه النموذج
+    $d = (array)($item['platformSpecificData'] ?? []) + array_diff_key($o, array_flip($own));
     if ($d) $item['platformSpecificData'] = $d;
     return $item;
 }
@@ -427,13 +439,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
     $byId = [];
     foreach ($accounts as $a) $byId[$a['_id']] = $a;
     $platforms = [];
+    $orig = []; foreach ((array)($editPost['platforms'] ?? []) as $pl) $orig[pub_acc_id($pl['accountId'] ?? '')] = (array)$pl;
     foreach ($old['accounts'] as $id) {
-        if (isset($byId[$id])) $platforms[] = cpro_platform_item($byId[$id], (array)($old['opt'][$id] ?? []));
+        if (isset($byId[$id])) $platforms[] = cpro_keep_item(cpro_platform_item($byId[$id], (array)($old['opt'][$id] ?? [])), $orig[$id] ?? []);
     }
 
     $errors = [];
     if (!$platforms && $old['mode'] !== 'draft') $errors[] = t('اختار حساب واحد على الأقل.');
     if (!$onlyCheck && $old['mode'] !== 'draft') foreach ($platforms as $pl1) if ($pl1['platform'] === 'tiktok' && empty($old['opt'][$pl1['accountId']]['consent'])) $errors[] = t('لا يُنشر على تيك توك دون الإقرار بمراجعة الفيديو وموافقته سياسات تيك توك.');
+    if ($old['mode'] !== 'draft') foreach ($platforms as $pl1) if ($pl1['platform'] === 'tiktok' && empty($pl1['platformSpecificData']['privacyLevel'])) { $errors[] = t('اختر من يشاهد المنشور على تيك توك قبل النشر.'); break; }
     foreach ($platforms as &$pl0) {
         if ($pl0['platform'] === 'youtube' && trim((string)($pl0['platformSpecificData']['title'] ?? '')) === '' && ($ln = trim((string)strtok((string)$old['content'], "\n"))) !== '') $pl0['platformSpecificData']['title'] = mb_substr($ln, 0, 100);
         if ($pl0['platform'] === 'pinterest' && empty($pl0['platformSpecificData']['boardId']) && !empty($boards[$pl0['accountId']][0]['id'])) $pl0['platformSpecificData']['boardId'] = (string)$boards[$pl0['accountId']][0]['id']; // «أول لوحة (تلقائي)»
@@ -625,19 +639,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         // #13: لو الموافقة مفعّلة والموظف مش مدير، المنشور بيتحفظ مسودة ومستني موافقة المدير
         if (!$errors && setting('post_approval_' . (int)ws('id'), '0') === '1' && !can('posts.manage') && $old['mode'] !== 'draft') {
             if ($pn !== '' && in_array($pn, (array)($_SESSION['cp_pn'] ?? []), true)) { flash('info', t('أُرسل الطلب من قبل، ومنعنا نسخة مكررة.')); redirect(url('approvals')); }
+            $r = null; $apOk = false;
             try {
                 $want = $old['mode'] === 'now' ? 'now' : ($old['mode'] === 'queue' ? 'queue' : (string)($payload['scheduledFor'] ?? ''));
                 $draft = $payload; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['queueId'], $draft['recycling']); $draft['isDraft'] = true;
-                $r = $z->createPost($draft); ZernioMulti::keepFirst($z, $r);
+                $r = ps_create($z, $draft); ZernioMulti::keepFirst($z, $r);
                 db()->prepare('INSERT INTO post_approvals (workspace_id, user_id, draft_id, payload, extra, want) VALUES (?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), (int)(current_user()['id'] ?? 0) ?: null,
-                    (string)($r['post']['_id'] ?? ''), json_encode($payload, JSON_UNESCAPED_UNICODE), json_encode($extraAt), $want]);
+                    (string)($r['post']['_id'] ?? ''), json_encode($payload, JSON_UNESCAPED_UNICODE), json_encode($extraAt), $want]); $apOk = true;
                 if ($pn !== '') $_SESSION['cp_pn'] = array_slice(array_merge((array)($_SESSION['cp_pn'] ?? []), [$pn]), -20);
                 if (function_exists('crm_notify')) foreach (ws_approvers() as $u) crm_notify($u, null, 'approval', ['📝 منشور جديد مستني موافقتك من %s', (string)(current_user()['name'] ?? '')]);
                 log_activity('post.approval_request', mb_substr($old['content'], 0, 60));
                 flash('success', $old['mode'] === 'now' ? t('أُرسل إلى المدير للموافقة، وسيُنشر فور موافقته.') : ($old['mode'] === 'queue' ? t('أُرسل إلى المدير للموافقة، وسيأخذ أقرب موعد فارغ في الطابور بعد موافقته.') : t('أُرسل إلى المدير للموافقة. سيُنشر في الموعد الذي اخترته بعد الموافقة.')));
                 redirect(url('approvals', ['cpd' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0)])); /* المسودة المحلية تتمسح: المنشور اتبعت للموافقة */
             } catch (ZernioException $ex) { $errors[] = pub_err_text($ex->getMessage()); }
-            catch (Throwable $ex) { error_log('compose approval: ' . $ex->getMessage()); $errors[] = t('تعذّر إرسال المنشور للموافقة. إن ظهرت مسودة له في المنشورات فاحذفها ثم أعد المحاولة.'); }
+            catch (Throwable $ex) { error_log('compose approval: ' . $ex->getMessage());
+                if ($apOk) { flash('success', t('أُرسل الطلب إلى المدير للموافقة.')); redirect(url('approvals')); } // حُفظ الطلب، والخطأ في خطوة بعده
+                $did = (string)($r['post']['_id'] ?? ''); $gone = $did === ''; for ($k = 0; $k < 2 && !$gone; $k++) { try { $z->deletePost($did); $gone = true; } catch (ZernioException $e2) { $gone = (int)$e2->status === 404; } } // لا تبقى مسودة بلا طلب
+                $errors[] = $gone ? t('لم يُرسل المنشور للموافقة. حاول مرة أخرى.') : t('تعذّر إرسال المنشور للموافقة. إن ظهرت مسودة له في المنشورات فاحذفها ثم أعد المحاولة.'); }
         }
         if ($editPost) { $own = false; $myIds = []; foreach ($accounts as $a0) $myIds[(string)$a0['_id']] = 1; $pp = is_array($editPost['profileId'] ?? null) ? (string)($editPost['profileId']['_id'] ?? '') : (string)($editPost['profileId'] ?? ''); if ($pp !== '' && $profileId && $pp === (string)$profileId && acc_allowed() === null) $own = true; foreach ((array)($editPost['platforms'] ?? []) as $pl) if (isset($myIds[pub_acc_id($pl['accountId'] ?? '')])) $own = true; if (!$own) { flash('error', t('هذا المنشور لا يخص حساباتك.')); redirect(url('posts')); } }
         if (!$errors && $editId !== '' && ($extraAt || trim((string)($_POST['ab_text'] ?? '')) !== '')) $errors[] = t('التكرار ونسخة A/B غير متاحين عند تعديل منشور موجود. احذفهما أو أنشئ منشورًا جديدًا.');
@@ -661,7 +679,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             if ($pn !== '' && in_array($pn, (array)($_SESSION['cp_pn'] ?? []), true)) { flash('info', t('المنشور اتبعت خلاص — منعنا نسخة مكررة.')); redirect(url('posts')); }
             if ($extraAt) { @set_time_limit(60 + 5 * count($extraAt)); @ignore_user_abort(true); } // كل تكرار = منشور منفصل، ويكتمل الإنشاء ولو انقطع اتصال المتصفح
             try {
-                $r = $z->createPost($payload);
+                $r = ps_create($z, $payload, ($old['mode'] === 'now' && $hasVideo) || !empty($cpLate));
+                if (!empty($r['twin'])) flash('info', t('كان المنشور قد أُنشئ رغم انقطاع الرد، فلم نكرره.'));
                 if ($pn !== '') $_SESSION['cp_pn'] = array_slice(array_merge((array)($_SESSION['cp_pn'] ?? []), [$pn]), -20); // اتسجّل بعد النجاح: refresh مش هينشر تاني
                 $newId = $r['post']['_id'] ?? '';
                 $allIds = array_values(array_filter(array_map(function ($x) { return (string)($x['post']['_id'] ?? ''); }, !empty($r['posts']) ? (array)$r['posts'] : [$r])));
@@ -684,10 +703,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                         $bp = $payload; unset($bp['publishNow'], $bp['recycling']); $bp['content'] = mb_substr($abText, 0, 10000);
                         $bp['scheduledFor'] = (clone $baseT)->modify("+$gapH hours")->format('Y-m-d\TH:i:s');
                         foreach ($bp['platforms'] as &$bpl) unset($bpl['customContent']); unset($bpl);
-                        $rb = $z->createPost($bp); $made++; $abMade = 1;
+                        $rb = ps_create($z, $bp, $old['mode'] === 'now'); $made++; $abMade = 1;
                         db()->prepare('INSERT INTO post_ab (workspace_id, a_id, b_id, a_text, b_text, gap_hours) VALUES (?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), (string)$newId, (string)($rb['post']['_id'] ?? ''), mb_substr($old['content'], 0, 500), mb_substr($abText, 0, 500), $gapH]);
                         if (array_filter($payload['platforms'], function ($x) { return !empty($x['customContent']); })) flash('info', t('النسخة (ب) تُنشر بنصها على كل الحسابات، دون النص المخصص لكل حساب.'));
-                    } catch (ZernioException $ex) { flash('error', t('لم تُنشأ النسخة (ب): %s', pub_err_text($ex->getMessage()))); }
+                    } catch (ZernioException $ex) { flash('error', ps_sure_fail($ex) ? t('لم تُنشأ النسخة (ب): %s', pub_err_text($ex->getMessage())) : t('لم نتأكد من إنشاء النسخة (ب). راجع صفحة المنشورات قبل أن تعيدها حتى لا تتكرر.')); }
                     catch (Throwable $ex) { error_log('compose ab: ' . $ex->getMessage()); flash('error', t('لم تُنشأ النسخة (ب): %s', t('حدثت مشكلة. حاول مرة أخرى.'))); } // المنشور الأساسي أُنشئ: لا نعرضه كفشل نشر
                 }
                 $cpFinish = function (array $xt) use (&$old, &$payload, &$made, $newId, $allIds, $platforms, $hasVideo, $extraAt, $media, $r, $qAt) {
@@ -704,8 +723,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 }
                 foreach ($extraAt as $f) {
                     if ($xBg) @set_time_limit(120);
-                    try { $z->createPost(['scheduledFor' => $f] + array_diff_key($payload, ['recycling' => 1])); /* النسخ الإضافية مش سلسلة تكرار جديدة */ $made++; }
-                    catch (ZernioException $ex) { $extraFail[] = substr($f, 0, 16) . ': ' . pub_err_text($ex->getMessage()); }
+                    try { ps_create($z, ['scheduledFor' => $f] + array_diff_key($payload, ['recycling' => 1])); /* النسخ الإضافية مش سلسلة تكرار جديدة */ $made++; }
+                    catch (ZernioException $ex) { $extraFail[] = substr($f, 0, 16) . ': ' . (ps_sure_fail($ex) ? pub_err_text($ex->getMessage()) : t('لم نتأكد من إنشائه. راجع صفحة المنشورات قبل أن تعيده.')); }
                     catch (Throwable $ex) { error_log('compose extra: ' . $ex->getMessage()); $extraFail[] = substr($f, 0, 16); }
                     if ($xBg) { $xRun['ok'] = $made - 1 - (int)$abMade; $xRun['bad'] = array_map(function ($x) { return str_replace('T', ' ', $x); }, $extraFail); $xRun['at'] = time(); try { save_setting($xKey, json_encode($xRun, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {} }
                 }
@@ -717,6 +736,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 foreach ($extraFail as $m) flash('error', t('الميعاد الإضافي ماتعملش: %s', $m));
                 $cpFinish([]);
                 redirect(url('compose', ['done' => 1]));
+            } catch (ZernioPartial $ex) { // وصل إلى بعض الحسابات: يبقى محددًا ما لم يصل وحده، فالإعادة لا تكرر النشر
+                $got = ps_sent_accounts($ex); $nm = function (array $ids) use ($accounts) { $o = []; foreach ($accounts as $a) if (in_array((string)$a['_id'], $ids, true)) $o[] = ($a['displayName'] ?? $a['username'] ?? '') . ' (' . platform_label((string)$a['platform']) . ')'; return implode('، ', $o); };
+                if ($got) { $old['accounts'] = array_values(array_diff($old['accounts'], $got)); log_activity('post.partial', implode(',', $got)); $errors[] = t('وصل المنشور إلى: %1$s. وبقي: %2$s. أبقينا الباقي وحده محددًا لتعيد المحاولة.', $nm($got), $nm($old['accounts'])); }
+                else $errors[] = $ex->getMessage();
             } catch (ZernioException $ex) {
                 $errors[] = pub_err_text($ex->getMessage());
             } catch (Throwable $ex) {
@@ -1136,6 +1159,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                 <label class="flex items-start gap-2 text-xs text-ink-700 rounded-xl bg-ink-50 border border-ink-200 px-3 py-2"><input type="checkbox" class="mt-0.5" name="<?= e($n) ?>[consent]" value="1" <?= $chk($id, 'consent', false) ?>> <span><?= e(t('أقرّ بأنني راجعت الفيديو وأنه يوافق سياسات تيك توك، ومنها سياسة استخدام الموسيقى.')) ?></span></label>
                 <label class="block"><span class="label"><?= e(t('مين يشوف الفيديو؟')) ?></span>
                   <select name="<?= e($n) ?>[privacy]" class="input">
+                    <?php if (!in_array($o($id, 'privacy'), ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true)): ?><option value="" selected><?= e(t('اختر من يشاهده')) ?></option><?php endif; // قيمة غير معروفة لا تظهر «الكل» ?>
                     <?php foreach (['PUBLIC_TO_EVERYONE' => t('الكل'), 'MUTUAL_FOLLOW_FRIENDS' => t('الأصحاب بس'), 'FOLLOWER_OF_CREATOR' => t('المتابعين بس'), 'SELF_ONLY' => t('أنا بس')] as $k => $l): ?>
                       <option value="<?= $k ?>" <?= $o($id, 'privacy') === $k ? 'selected' : '' ?>><?= e($l) ?></option>
                     <?php endforeach; ?>

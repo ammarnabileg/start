@@ -47,12 +47,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'save') {
             $name = mb_substr(preg_replace('/\s+/u', ' ', $S('name')), 0, 80);
             $slots = queue_slots_from_post();
-            $_SESSION['q_old'] = ['id' => $qid, 'name' => $name, 'slots' => $slots, 'active' => !empty($_POST['active'])]; $to = url('queue', $qid !== '' ? ['edit' => $qid] : ['new' => 1]);
+            $_SESSION['q_old'] = ['id' => $qid, 'name' => $name, 'slots' => $slots, 'active' => !empty($_POST['active']), 'usetz' => !empty($_POST['usetz']), 'reshuffle' => !empty($_POST['reshuffle']), 'setDefault' => !empty($_POST['setDefault'])]; $to = url('queue', $qid !== '' ? ['edit' => $qid] : ['new' => 1]);
             if ($name === '') throw new ZernioException(t('اكتب اسمًا للطابور.'));
             if (!$slots) throw new ZernioException(t('أضف موعدًا واحدًا على الأقل.'));
             if (count($slots) > 168) throw new ZernioException(t('الحد الأقصى 168 موعدًا في الأسبوع للطابور الواحد.'));
             foreach ($all as $q) if ((string)$q['_id'] !== $qid && mb_strtolower(trim((string)($q['name'] ?? ''))) === mb_strtolower($name)) throw new ZernioException(t('يوجد طابور آخر بهذا الاسم. اختر اسمًا مختلفًا.'));
-            if ($cur && $S('ver') !== substr(sha1(json_encode([$cur['name'] ?? '', $cur['slots'] ?? [], $cur['active'] ?? true])), 0, 16)) throw new ZernioException(t('عدّل شخص آخر هذا الطابور بعد أن فتحته. راجع المواعيد ثم احفظ مرة أخرى.'));
+            // تبقى البصمة القديمة حتى يختار: حفظ ثانٍ لا يمحو تعديل الزميل. و«احفظ نسختي» يخص النسخة التي رآها، لا ما يأتي بعدها
+            if ($cur && $S('ver') !== pub_queue_ver($cur) && $S('force') !== pub_queue_ver($cur)) { $_SESSION['q_old'] += ['ver' => $S('ver') ?: '-', 'clash' => 1]; throw new ZernioException(t('عدّل شخص آخر هذا الطابور بعد أن فتحته، فلم نحفظ شيئًا. اختر أدناه أي النسختين تبقى.')); }
             // منطقة الطابور لا تتغير خِلسة: كل مواعيده كانت ستنتقل ساعات
             $body = ['profileId' => $profileId, 'name' => $name, 'timezone' => $cur && empty($_POST['usetz']) ? $qTz($cur) : site_timezone(), 'slots' => $slots, 'active' => !empty($_POST['active'])];
             if ($cur) {
@@ -137,17 +138,26 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
         $init = []; foreach ($slots as $s) if (preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) $init[] = [(int)($s['dayOfWeek'] ?? 0), sprintf('%02d:%s', $m[1], $m[2])];
         $work = array_values(array_filter(range(0, 6), function ($d) { return !in_array(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][$d], (array)cx('weekend'), true); }));
         ?>
-      <form method="post" class="card p-5 space-y-4 mb-6" id="queueForm">
+      <form method="post" class="card p-5 space-y-4 mb-6" id="queueForm" data-no-ajax>
         <?= csrf_field() ?><input type="hidden" name="action" value="save">
         <input type="hidden" name="queueId" value="<?= e($editing['_id'] ?? '') ?>">
-        <?php if ($editing): ?><input type="hidden" name="ver" value="<?= e(substr(sha1(json_encode([$editing['name'] ?? '', $editing['slots'] ?? [], $editing['active'] ?? true])), 0, 16)) ?>"><?php endif; ?>
+        <?php if ($editing): ?><input type="hidden" name="ver" value="<?= e($old['ver'] ?? pub_queue_ver($editing)) ?>"><input type="hidden" name="force" value=""><?php endif; ?>
+        <?php if ($editing && !empty($old['clash'])): $byD = []; foreach ((array)($editing['slots'] ?? []) as $s) if (preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) $byD[(int)($s['dayOfWeek'] ?? 0)][sprintf('%02d%s', $m[1], $m[2])] = pub_time((new DateTime('2026-01-01'))->setTime((int)$m[1], (int)$m[2])); ksort($byD); ?>
+        <section class="rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-4 mb-4" id="q-clash" aria-labelledby="q-clash-h">
+          <h2 id="q-clash-h" class="font-bold"><?= e(t('النسخة المحفوظة الآن من زميلك')) ?></h2>
+          <p class="mt-1"><bdi><?= e((string)($editing['name'] ?? '')) ?></bdi> · <?= e(!isset($editing['active']) || $editing['active'] ? t('مفعّل') : t('متوقف')) ?> · <bdi dir="ltr"><?= e($ftz) ?></bdi></p>
+          <ul class="mt-1 space-y-0.5"><?php foreach ($byD as $d => $ts): ksort($ts); ?><li><b><?= e($days[$d] ?? '') ?>:</b> <?= e(implode('، ', $ts)) ?></li><?php endforeach; ?></ul>
+          <p class="mt-2"><?= e(t('نسختك هي الظاهرة في النموذج أدناه، ولم تُحفظ بعد.')) ?></p>
+          <div class="flex flex-wrap gap-2 mt-3"><a class="btn-ghost" href="<?= e(url('queue', ['edit' => (string)$editing['_id']])) ?>"><?= e(t('خذ نسخة زميلك')) ?></a>
+            <button type="button" class="btn-primary" onclick="this.form.elements.force.value='<?= e(pub_queue_ver($editing)) ?>';this.form.requestSubmit()"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
+        </section><?php endif; ?>
         <label class="block"><span class="label"><?= e(t('اسم الطابور')) ?></span>
           <input name="name" class="input" maxlength="80" value="<?= e($old['name'] ?? $editing['name'] ?? '') ?>" placeholder="<?= e(t('مثلًا: منشورات الصباح')) ?>" required></label>
         <div role="group" aria-labelledby="qs-h">
           <div class="flex flex-wrap items-center gap-2"><span class="label !mb-0 me-auto" id="qs-h"><?= e(t('المواعيد')) ?> (<bdi dir="ltr"><?= e($ftz) ?></bdi>)</span>
             <span id="qs-n" class="text-xs rounded-full bg-brand-50 text-brand-700 px-2.5 py-0.5" aria-live="polite"></span></div>
           <?php if ($ftz !== $site): ?><div class="mt-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-3"><?= e(t('هذا الطابور محفوظ بتوقيت %s، وتوقيت شركتك %s.', $ftz, $site)) ?>
-            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= $editing ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
+            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= ($old['usetz'] ?? (bool)$editing) ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
           <div class="flex flex-wrap items-center gap-1.5 mt-2">
             <span class="text-xs text-ink-500"><?= e(t('نماذج جاهزة:')) ?></span>
             <?php foreach (['3w' => t('3 مرات في الأسبوع'), 'daily' => t('كل يوم 7 مساءً'), 'work2' => t('أيام العمل مرتين'), 'clear' => t('امسح الكل')] as $k => $l): ?><button type="button" data-p="<?= $k ?>" class="chip text-xs <?= $k === 'clear' ? '!text-red-600' : '' ?>"><?= e($l) ?></button><?php endforeach; ?>
@@ -170,8 +180,8 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1" <?= ($old['active'] ?? $editing['active'] ?? true) ? 'checked' : '' ?>> <span><?= e(t('الطابور مفعّل')) ?> <span class="text-xs text-ink-500"><?= e(t('المتوقف لا يستقبل منشورات جديدة.')) ?></span></span></label>
         <?php if (!empty($editing['isDefault'])): ?><p id="qs-defoff" class="text-xs text-amber-800 !mt-1" role="status" hidden><?= e(t('هذا هو الطابور الأساسي. إن أوقفته فلن تُضاف المنشورات إلى الطابور إلا باختيار طابور آخر.')) ?></p><?php endif; ?>
         <?php if ($editing): ?>
-          <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="reshuffle" value="1" class="mt-1"> <span><?= e(t('أعد توزيع المنشورات الموجودة في الطابور على المواعيد الجديدة')) ?> <span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيد نشرها. وإن لم تختره بقيت على مواعيدها الحالية.')) ?></span></span></label>
-          <?php if (empty($editing['isDefault'])): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1"> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
+          <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="reshuffle" value="1" class="mt-1" <?= !empty($old['reshuffle']) ? 'checked' : '' ?>> <span><?= e(t('أعد توزيع المنشورات الموجودة في الطابور على المواعيد الجديدة')) ?> <span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيد نشرها. وإن لم تختره بقيت على مواعيدها الحالية.')) ?></span></span></label>
+          <?php if (empty($editing['isDefault'])): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1" <?= !empty($old['setDefault']) ? 'checked' : '' ?>> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
         <?php endif; ?>
         <div class="flex gap-2">
           <button class="btn-primary" id="qs-save"><?= e(t('احفظ')) ?></button>

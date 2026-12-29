@@ -104,7 +104,7 @@ $apApprove = function (array $r, ?string $content, array $custom = []) use ($z, 
     try { db()->prepare("UPDATE post_approvals SET status = 'approved', payload = ?, decided_by = ?, decided_at = NOW() WHERE id = ?")->execute([json_encode($keep, JSON_UNESCAPED_UNICODE), $uid, (int)$r['id']]); }
     catch (Throwable $e) { error_log('approvals save: ' . $e->getMessage()); try { db()->prepare("UPDATE post_approvals SET status = 'approved', decided_by = ? WHERE id = ?")->execute([$uid, (int)$r['id']]); } catch (Throwable $e2) { $warn[] = t('نُفّذ الطلب لكن تعذّر حفظ حالته. لا توافق عليه مرة أخرى.'); } }
     $xBad = 0; $xOld = [];
-    foreach ((array)json_decode((string)$r['extra'], true) as $f) { if ($apTs($f, $p) <= time()) { $xOld[] = $apDt($f, $p); continue; } try { $z->createPost(['scheduledFor' => $f] + array_diff_key($p, ['recycling' => 1, 'publishNow' => 1])); } catch (Throwable $e) { $xBad++; } }
+    foreach ((array)json_decode((string)$r['extra'], true) as $f) { if ($apTs($f, $p) <= time()) { $xOld[] = $apDt($f, $p); continue; } try { ps_create($z, ['scheduledFor' => $f] + array_diff_key($p, ['recycling' => 1, 'publishNow' => 1])); } catch (Throwable $e) { $xBad++; } }
     if ($xBad) $warn[] = t('تعذّرت جدولة %s من النسخ الإضافية؛ أعد جدولتها يدويًّا.', $xBad);
     if ($xOld) $warn[] = t('نسخ إضافية فات موعدها فلم تُجدول: %s.', implode('، ', $xOld));
     if (!$apDrop((string)$r['draft_id'])) $warn[] = t('تعذّر حذف المسودة الأصلية؛ احذفها من صفحة المنشورات حتى لا تتكرر.');
@@ -163,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $xs = array_values(array_filter((array)json_decode((string)$r['extra'], true), function ($f) use ($apTs, $p) { return $apTs($f, $p) > time(); })); $ptz = $apPTz($p); $dt->setTimezone($ptz); $want = $p['scheduledFor'] = $dt->format('Y-m-d\TH:i:s'); $p['timezone'] = $ptz->getName(); }
             $ed = $apEdit($p, isset($_POST['content']) ? (string)$_POST['content'] : null, $custom); $apCheck($p, $ed); $apReady($p, $want);
             $draft = $p; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['queueId'], $draft['recycling']); $draft['isDraft'] = true;
-            $nr = $z->createPost($draft); ZernioMulti::keepFirst($z, $nr); $nd = (string)($nr['post']['_id'] ?? $nr['_id'] ?? '');
+            $nr = ps_create($z, $draft); ZernioMulti::keepFirst($z, $nr); $nd = (string)($nr['post']['_id'] ?? $nr['_id'] ?? '');
             db()->prepare('INSERT INTO post_approvals (workspace_id, user_id, draft_id, payload, extra, want) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $nd, json_encode($p, JSON_UNESCAPED_UNICODE), json_encode($xs ?? []), $want]);
         } catch (Throwable $ex) {
             db()->prepare('UPDATE post_approvals SET payload = ? WHERE id = ?')->execute([$old, (int)$r['id']]); if ($nd !== '') $apDrop($nd);

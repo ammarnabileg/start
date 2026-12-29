@@ -64,14 +64,17 @@ function ps_duplicate(Zernio $z, string $id): string
     $al = acc_allowed(); $pl = ps_platforms($p);
     if ($al !== null) $pl = array_values(array_filter($pl, function ($x) use ($al) { return in_array($x['accountId'], $al, true); }));
     if ($pl) $copy['platforms'] = $pl;
-    $r = $z->createPost($copy);
-    return (string)($r['post']['_id'] ?? '');
+    return (string)(ps_create($z, $copy)['post']['_id'] ?? '');
 }
 
 /** قفل قصير باسم العملية حتى نهاية الطلب: طلبان في اللحظة نفسها لا ينفذانها مرتين. إن تعذّر القفل لا تُنفَّذ */
 function ps_lock(string $key): bool
 {
     try { $q = db()->prepare("SELECT GET_LOCK(CONCAT('ps_', ?), 0)"); $q->execute([substr(sha1((int)ws('id') . ':' . $key), 0, 40)]); return (int)$q->fetchColumn() === 1; } catch (Throwable $e) { error_log('ps_lock: ' . $e->getMessage()); return false; }
+}
+function ps_unlock(string $key): void
+{
+    try { $q = db()->prepare("SELECT RELEASE_LOCK(CONCAT('ps_', ?))"); $q->execute([substr(sha1((int)ws('id') . ':' . $key), 0, 40)]); $q->fetchColumn(); } catch (Throwable $e) {}
 }
 /** نُفّذت هذه العملية على المنشور نفسه قبل ثوانٍ؟ (ضغطة ثانية أو تحديث الصفحة) */
 function ps_recent(string $action, string $id, int $sec = 60): bool
@@ -115,6 +118,61 @@ function ps_twin(Zernio $z, array $pl, int $since, array $skip = []): ?array
         }
         return $end();
     } finally { Zernio::$noCache = $was; }
+}
+/** بصمة ما سيُنشر: النص والحسابات والوسائط والموعد */
+function ps_sig(array $pl): string
+{
+    $a = array_unique(array_map(function ($x) { return pub_acc_id($x['accountId'] ?? ''); }, (array)($pl['platforms'] ?? []))); sort($a); $at = '';
+    if (!empty($pl['scheduledFor'])) { try { $at = (string)(new DateTime((string)$pl['scheduledFor'], new DateTimeZone((string)($pl['timezone'] ?? 'UTC'))))->getTimestamp(); } catch (Throwable $e) {} }
+    return substr(sha1(json_encode([trim(str_replace("\r\n", "\n", (string)($pl['content'] ?? ''))), $a, array_map(function ($m) { return (string)($m['url'] ?? ''); }, (array)($pl['mediaItems'] ?? [])), $at, !empty($pl['isDraft'])], JSON_INVALID_UTF8_SUBSTITUTE)), 0, 24);
+}
+/** يسجّل (أو يمسح) إنشاءً لم يصل ردّه: المحاولة التالية بالبصمة نفسها تبحث عن المنشور قبل أن تنشئه */
+function ps_unsure(array $pl, bool $on): void
+{
+    $k = ps_sig($pl);
+    setting_json_edit('ps_unsure_' . (int)ws('id'), function (array $v) use ($k, $on) {
+        $v = array_filter($v, function ($t) { return (int)$t > time() - 86400; });
+        if ($on) $v[$k] = $v[$k] ?? time(); else unset($v[$k]); // أول محاولة هي بداية البحث
+        return array_slice($v, -40, null, true);
+    });
+}
+/**
+ * إنشاء منشور لا يتكرر. انقطاع الرد بعد الإنشاء (504 مثلًا) لا يعني أن المنشور لم يُنشأ: نبحث عنه أولًا، وإن لم نجده
+ * نسجّل بصمته، فأي إعادة لاحقة تبحث قبل أن تنشئ. يرد ['post' => …]، ومعه 'twin' إن وجدنا منشورًا أُنشئ من قبل.
+ * $loose: الموعد محسوب من «الآن» فيختلف بين محاولتين، فلا يدخل في المطابقة.
+ */
+function ps_create(Zernio $z, array $pl, bool $loose = false): array
+{
+    $m = $pl; if ($loose) unset($m['scheduledFor']); $k = ps_sig($m);
+    if (!ps_lock('new:' . $k)) throw new ZernioException(t('هذا المنشور يُرسل الآن. انتظر لحظات ثم راجع صفحة المنشورات.'), 409);
+    try {
+        $since = (int)(((array)json_decode((string)setting('ps_unsure_' . (int)ws('id'), '[]'), true))[$k] ?? 0);
+        if ($since > time() - 86400) { if ($tw = ps_twin($z, $m, $since - 30)) { ps_unsure($m, false); return ['post' => $tw, 'twin' => true]; } }
+        else $since = 0;
+        $t0 = time();
+        try {
+            $r = $z->createPost($pl);
+            if ((string)($r['post']['_id'] ?? '') === '' && empty($r['posts'])) throw new ZernioException('no id', 0);
+        } catch (Throwable $e) {
+            if (ps_sure_fail($e)) { if ($since) ps_unsure($m, false); throw $e; }
+            error_log('ps_create: ' . $e->getMessage()); $tw = null;
+            // وصل إلى بعض الحسابات فقط: الإعادة تكون للباقي وحده، فنسجّل بصمة الباقي
+            $rest = function (ZernioPartial $p) use ($m) { $got = ps_sent_accounts($p); $x = $m; $x['platforms'] = array_values(array_filter((array)($m['platforms'] ?? []), function ($a) use ($got) { return !in_array(pub_acc_id($a['accountId'] ?? ''), $got, true); })); ps_unsure($x, true); return $p; };
+            if ($e instanceof ZernioPartial && $e->sent) throw $rest($e);
+            try { $tw = ps_twin($z, $m, $t0 - 30); } catch (ZernioPartial $p) { throw $rest($p); } catch (Throwable $e2) { error_log('ps_create twin: ' . $e2->getMessage()); }
+            if ($tw) { if ($since) ps_unsure($m, false); return ['post' => $tw, 'twin' => true]; }
+            ps_unsure($m, true);
+            throw new ZernioException(t('لم يصل رد مؤكد من خدمة النشر، وقد يكون المنشور أُنشئ. أعد المحاولة بعد دقيقة: سنبحث عنه أولًا فلا يتكرر.'), 504);
+        }
+        if ($since) ps_unsure($m, false);
+        return $r;
+    } finally { ps_unlock('new:' . $k); }
+}
+/** الحسابات التي وصل إليها منشور جزئي */
+function ps_sent_accounts(ZernioPartial $p): array
+{
+    $o = []; foreach ($p->sent as $x) foreach ((array)($x['platforms'] ?? []) as $a) if (is_array($a) && ($i = pub_acc_id($a['accountId'] ?? '')) !== '') $o[$i] = $i;
+    return array_values($o);
 }
 /** حدود طول النص المعروفة لكل منصة (للعدّاد والتنبيه في الصفحات) */
 function ps_text_limits(): array
@@ -173,17 +231,21 @@ function ps_evergreen_tick(Zernio $z, int $max = 10): int
     $tz = new DateTimeZone(site_timezone());
     $hour = function_exists('best_slots_local') ? (int)((best_slots_local($z, 1)[0]['hour'] ?? 11)) : 11;
     foreach ($st->fetchAll() as $e) {
+        // الموعد التالي يُحجز قبل الإنشاء: خطأ بعده لا ينشر نسخة إضافية كل يوم، ودورتان معًا لا تنشران مرتين
+        $nx = date('Y-m-d H:i:s', time() + 86400 * max(1, (int)$e['every_days']));
+        $cl = db()->prepare('UPDATE post_evergreen SET next_at = ? WHERE id = ? AND next_at = ?'); $cl->execute([$nx, (int)$e['id'], $e['next_at']]); if (!$cl->rowCount()) continue;
+        $sent = false;
         try {
             $p = pub_get_post($z, (string)$e['post_id']);
             $pl = ps_platforms($p); if (!$pl) throw new ZernioException(t('المنشور ده مالوش حسابات.'));
             $at = new DateTime('tomorrow', $tz); $at->setTime($hour, 0);
             $copy = ['content' => ps_vary_text((string)($p['content'] ?? ''), (int)$e['runs'] + 1), 'platforms' => array_map(function ($x) { unset($x['customContent']); return $x; }, $pl), 'timezone' => site_timezone(), 'scheduledFor' => ps_utc($at)];
             if ($m = ps_media($p)) $copy['mediaItems'] = $m;
-            $z->createPost($copy);
-            db()->prepare('UPDATE post_evergreen SET runs = runs + 1, next_at = ?, last_error = NULL WHERE id = ?')->execute([date('Y-m-d H:i:s', time() + 86400 * max(1, (int)$e['every_days'])), (int)$e['id']]);
+            $sent = true; ps_create($z, $copy);
+            db()->prepare('UPDATE post_evergreen SET runs = runs + 1, last_error = NULL WHERE id = ?')->execute([(int)$e['id']]);
             log_activity('post.evergreen_run', (string)$e['post_id']); $n++;
         } catch (Throwable $ex) {
-            db()->prepare('UPDATE post_evergreen SET last_error = ?, next_at = ? WHERE id = ?')->execute([mb_substr($ex->getMessage(), 0, 255), date('Y-m-d H:i:s', time() + 86400), (int)$e['id']]);
+            db()->prepare('UPDATE post_evergreen SET last_error = ?, next_at = ? WHERE id = ?')->execute([mb_substr($ex->getMessage(), 0, 255), $sent && !ps_sure_fail($ex) ? $nx : date('Y-m-d H:i:s', time() + 86400), (int)$e['id']]); // ربما أُنشئت النسخة: ننتظر الدورة التالية
         }
     }
     return $n;
@@ -228,7 +290,7 @@ function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
         try {
             $r = pub_update_post($z, $id, $body);
             $t['resp'] = ['message' => $r['message'] ?? null, 'warnings' => $r['warnings'] ?? null, 'scheduledFor' => $r['post']['scheduledFor'] ?? null, 'status' => $r['post']['status'] ?? null];
-        } catch (ZernioException $ex) { $t['error'] = mb_substr($ex->getMessage(), 0, 300); $diag['tries'][] = $t; continue; }
+        } catch (ZernioException $ex) { $t['error'] = mb_substr($ex->getMessage(), 0, 300); $diag['tries'][] = $t; if (ps_sure_fail($ex) && ((int)$ex->status !== 400 || $name !== 'full')) break; continue; } // رفض مؤكد: لا نكرر الطلب. و400 قد يخص بقية حقول المنشور، فنجرّب الموعد وحده مرة
         // التأكيد دايمًا بقراءة المنشور من جديد، مش من رد التعديل
         $after = pub_get_post($z, $id); $t['after'] = ps_diag_post($after);
         $diag['tries'][] = $t;
