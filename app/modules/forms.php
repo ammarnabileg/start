@@ -587,5 +587,5 @@ function pub_book_lead(int $wid, int $bid, array $l, string $start, DateTime $lo
     db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ?, ?, next_note), next_at = IF(next_at IS NULL OR next_at > ?, ?, next_at) WHERE id = ? AND workspace_id = ?')->execute([$start, note_fit(note_list(['🤝 ', note('اجتماع محجوز %s', $wn)], ''), 255), $start, $start, $id, $wid]);
     crm_act_add($id, 'meet', note_list(['📅 ', note('حجز اجتماع: %s (%s دقيقة)', $wn, $len), $note !== '' ? "\n“" . $note . '”' : ''], ''));
     if (empty($l['merged']) && isset(crm_stages_in((string)($l['pipeline'] ?? crm_lead($id)['pipeline'] ?? 'sales'))['qualified'])) db()->prepare("UPDATE crm_leads SET stage = IF(stage IN ('new','contacted'), 'qualified', stage) WHERE id = ? AND workspace_id = ?")->execute([$id, $wid]); // العميل الموجود: الحجز من رابط عام ليس إثباتًا
-    try { crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, $id, 'meet', ['📅 حجز جديد: %s، %s', (string)$l['name'], $when]); } catch (Throwable $e) { error_log('book notify: ' . $e->getMessage()); }
+    try { crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, $id, 'meet', ['📅 حجز جديد: %s، %s', (string)$l['name'], $wn]); } catch (Throwable $e) { error_log('book notify: ' . $e->getMessage()); }
 }
