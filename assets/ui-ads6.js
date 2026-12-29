@@ -10,7 +10,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
   function f(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }); }
   function num(v, d) { v = +v || 0; return v.toLocaleString('en-US', { maximumFractionDigits: d == null ? (v >= 100 ? 0 : 2) : d }); }
-  function money(v, cur) { return num(v, 2) + (cur ? ' ' + cur : ''); }
+  function money(v, cur) { return num(v, ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(cur) > -1 ? 3 : 2) + (cur ? ' ' + cur : ''); }
   function J(r, k) { try { return JSON.parse(r.dataset[k] || 'null'); } catch (e) { return null; } }
   function on(s) { return s === 'active' || s === 'pending_review'; }
   function post(r, d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); fd.append('platform', r.dataset.pf); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); });

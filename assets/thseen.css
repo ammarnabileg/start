@@ -3853,3 +3853,6 @@ button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-
 #ck-in:focus,#ck-in:focus-visible{outline:none!important;box-shadow:none!important}
 /* الحسابات: إعادة ربط المتوقفة واحدًا بعد الآخر */
 .acc-next{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-top:.75rem;font-size:.875rem;color:rgb(var(--ink-900))}.acc-next>span{display:inline-flex;align-items:center;gap:.4rem;min-width:0}
+
+/* زر شرح الرقم: 24 بكسل على الأقل، ودائرة لا بيضاوي على الجوال */
+main .adq{width:24px;height:24px;min-height:24px}
