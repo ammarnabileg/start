@@ -3,12 +3,13 @@
 function vendors_db13(): void
 {
     vendors_db12(); if (setting('vendors_db_v15', '') === '1') return;
+    ai_lock('vendors_db', 0, 20); unset($GLOBALS['__settings']); if (setting('vendors_db_v15', '') === '1') { ai_unlock('vendors_db', 0); return; } // طلبان معًا بعد التحديث: ينتظر الثاني اكتمال الأول
     $has = function (string $t, string $k): bool { $q = db()->prepare('SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ? LIMIT 1'); $q->execute([$t, $k]); return (bool)$q->fetchColumn(); };
     db()->exec('CREATE TABLE IF NOT EXISTS vendor_rfq_co (rfq_id INT UNSIGNED NOT NULL, vendor_id INT UNSIGNED NOT NULL, workspace_id INT UNSIGNED NOT NULL, ok TINYINT(1) NOT NULL DEFAULT 0, reply VARCHAR(10) NOT NULL DEFAULT \'\', award TINYINT(1) NOT NULL DEFAULT 0, PRIMARY KEY (rfq_id, vendor_id), INDEX wv (workspace_id, vendor_id)) DEFAULT CHARSET=utf8mb4');
     if (!$has('vendor_rfqs', 'wi')) db()->exec('ALTER TABLE vendor_rfqs ADD COLUMN idx TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN brief MEDIUMTEXT NULL, ADD INDEX wi (workspace_id, idx)');
     if (!$has('vendor_contacts', 'wv')) db()->exec('ALTER TABLE vendor_contacts ADD INDEX wv (workspace_id, vendor_id)');
     if (!$has('vendors', 'wd')) db()->exec('ALTER TABLE vendors ADD INDEX wd (workspace_id, domain)');
-    save_setting('vendors_db_v15', '1');
+    save_setting('vendors_db_v15', '1'); ai_unlock('vendors_db', 0);
 }
 /** تغيّرت بنود الطلب أو ردوده: يُحسب ملخصه من جديد عند أول قراءة. يُستدعى بعد كل كتابة، وداخل معاملتها إن وُجدت */
 function vendors_rfq_dirty(int $rid): void
