@@ -20,6 +20,7 @@ php "$T/site/app/tests/leads_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\
 php "$T/site/app/tests/vendors_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/content_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/sales_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/comp_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 # الرسائل والتعليقات وواتساب بلا تكرار
 export MOCK_MSGS="$T/msgs.json" ZERNIO_BASE=http://127.0.0.1:8794 TEST_BASE3=http://127.0.0.1:8795; : > "$MOCK_MSGS"
 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8794 "$T/site/app/tests/mock_msgs.php" >"$T/mock3.log" 2>&1 &
