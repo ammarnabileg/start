@@ -123,14 +123,19 @@
         one: function (x) { var d = new FormData(); d.append('_csrf', M.csrf); d.append('action', 'add'); d.append('id', x.i); return fetch(M.od.u, { method: 'POST', body: d, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-WS-ID': M.wid } }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw new Error(j.error || S.err); return j.id; }); },
         done: function (l) { if (!win.isConnected) return; toast(fmt(M.od.added, l.length), 'ok'); if (st.loc.t !== 'od') { odPanel(); return load(); } go({ t: 'recent', f: '' }).then(function () { st.sel = l.map(function (i) { return 'f' + i; }).filter(function (k) { return st.all.some(function (f) { return 'f' + f.id === k; }); }); if (opt.picker && !opt.multiple) st.sel = st.sel.slice(0, 1); refreshSel(); }); } });
     }
-    var metaAt = 0;
+    var metaAt = 0, lastWhere = null;
     function load(light) { if (st.loc.t === 'od' && !M.od) st.loc = { t: 'all', f: '' }; odPanel(); toUrl(); // الصفحة الأولى للمكان الحالي. light: تنقل فقط، فلا تُحسب الأعداد والمساحة من جديد خلال دقيقة
       light = light === true && Date.now() - metaAt < 60000;
       var my = ++reqId; loadingMore = false; if (!st.all.length && st.loc.t !== 'od') skeleton();
-      return getList(qs(0) + (light ? '&meta=0' : '')).then(function (j) {
-        if (my !== reqId) return; st.all = j.items || []; st.total = j.total || 0; st.more = !!j.more; if (j.folders) { metaAt = Date.now(); st.folders = j.folders; st.counts = j.counts || {}; st.counts.every = st.counts.all; st.counts.all = j.folders[''] || 0; st.usage = j.usage || 0; st.usageTrash = j.usageTrash || 0; st.free = j.free == null ? -1 : j.free; } if (st.loc.t === 'od') { st.all = []; st.total = 0; st.more = false; } if (j.max) M.max = j.max; usesCache = {};
+      // تحديث المكان نفسه بعد حذف أو نقل: تُجلب الملفات التي كانت ظاهرة كلها، ويبقى موضع التمرير كما هو
+      var where = qs(0), want = where === lastWhere ? Math.min(st.all.length, 2000) : 0, keep = want > 200; lastWhere = where;
+      return getList((keep ? qs(0, Math.min(500, want)) : where) + (light ? '&meta=0' : '')).then(function rest(j) {
+        if (my !== reqId || !keep || !j.more || j.items.length >= want) return j;
+        return getList(qs(j.items[j.items.length - 1].id, Math.min(500, want - j.items.length))).then(function (n) { if (my !== reqId) return j; j.items = j.items.concat(n.items || []); j.more = !!n.more && (n.items || []).length > 0; return rest(j); });
+      }).then(function (j) {
+        if (my !== reqId) return; var mn = win.querySelector('.mx-main'), top = keep && mn ? mn.scrollTop : 0; st.all = j.items || []; st.total = j.total || 0; st.more = !!j.more; if (j.folders) { metaAt = Date.now(); st.folders = j.folders; st.counts = j.counts || {}; st.counts.every = st.counts.all; st.counts.all = j.folders[''] || 0; st.usage = j.usage || 0; st.usageTrash = j.usageTrash || 0; st.free = j.free == null ? -1 : j.free; } if (st.loc.t === 'od') { st.all = []; st.total = 0; st.more = false; } if (j.max) M.max = j.max; usesCache = {};
         if (st.loc.t === 'folder' && !hasFolder(st.loc.f)) { toast(S.folderGone, 'err'); st.hist = st.hist.filter(function (h) { return h.t !== 'folder' || hasFolder(h.f); }); return go({ t: 'all', f: '' }, true); }
-        st.sel = st.sel.filter(function (k) { return k[0] === 'd' ? hasFolder(k.slice(1)) : st.all.some(function (x) { return 'f' + x.id === k; }); }); draw(); fillIfShort();
+        st.sel = st.sel.filter(function (k) { return k[0] === 'd' ? hasFolder(k.slice(1)) : st.all.some(function (x) { return 'f' + x.id === k; }); }); draw(); if (top) { mn = win.querySelector('.mx-main'); mn.scrollTop = top; } fillIfShort();
       }).catch(function (er) { if (my !== reqId) return; if (window.console) console.error(er); if (st.all.length) return toast(er.message || S.loadErr, 'err'); // لا يبقى هيكل التحميل ظاهرًا إلى الأبد
         var el = $('.mx-items'); if (el) el.innerHTML = '<div role="alert" class="min-h-[18rem] grid place-items-center text-center text-ink-600"><div><p>' + esc(S.loadErr) + '</p><button type="button" class="mx-ref btn-ghost text-xs mt-3">' + esc(S.retry) + '</button></div></div>'; });
     }
