@@ -10074,4 +10074,9 @@ Here is your quote: %s
     "لا ملاحظات على حملات هذه الفترة." => "Nothing to flag in this period's campaigns.",
     "لا حملات في هذه الفترة." => "No campaigns in this period.",
     "وصلت إلى حد التحليل الذكي في الساعة. أعد المحاولة لاحقًا." => "You reached the hourly limit for AI analysis. Try again later.",
+    'الحد الأقصى %s روابط لكل منافس. احذف الزائد ثم احفظ.' => 'Up to %s links per competitor. Remove the extra ones, then save.',
+    'يُحفظ تعديل آخر الآن. أعد المحاولة بعد لحظات.' => 'Another change is being saved. Try again in a moment.',
+    'لا يوجد رابط خرائط جوجل صالح، فلم يتغير المحفوظ. المرفوض: %s' => 'There is no valid Google Maps link, so nothing was changed. Rejected: %s',
+    'حُفظت الروابط الصالحة. لم تُحفظ هذه لأنها ليست روابط خرائط جوجل: %s' => 'The valid links were saved. These were not, because they are not Google Maps links: %s',
+    'الحد الأقصى %s رابطًا.' => 'Up to %s links.',
 ];
