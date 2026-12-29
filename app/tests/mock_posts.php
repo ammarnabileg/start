@@ -55,6 +55,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     elseif (($s['put'] ?? '') !== '') { $code = (int)$s['put']; $r = ['error' => 'rejected']; }
     else { if (!empty($b['scheduledFor'])) $b['scheduledFor'] = (new DateTime($b['scheduledFor'], new DateTimeZone($b['timezone'] ?? 'UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z'); $s['posts'][$id] = $b + $s['posts'][$id]; $r = ['post' => $s['posts'][$id]]; }
 } elseif ($u === '/v1/media/presign') $r = ['uploadUrl' => 'http://' . $_SERVER['HTTP_HOST'] . '/up/x', 'publicUrl' => 'https://media.example.com/' . basename((string)($b['filename'] ?? 'f'))]; // رفع ملف من الجهاز
+elseif ($u === '/v1/queue/preview') { $r = ['slots' => array_map(function ($i) { return gmdate('Y-m-d\TH:00:00.000\Z', time() + $i * 86400); }, range(1, 5))]; $s['pvn'] = ($s['pvn'] ?? 0) + 1; }
 elseif ($u === '/v1/queue/slots') {
     if ($m === 'GET') $r = ['queues' => array_values($s['queues'])];
     elseif ($m === 'DELETE') { $s['log'][] = 'DELETE queue'; unset($s['queues'][$_GET['queueId'] ?? $b['queueId'] ?? '']); }
