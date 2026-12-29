@@ -105,6 +105,7 @@ $bkAcc = []; $accErr = '';
 if ($fxd && is_file($fxd . '/bulk.json')) { foreach ((array)(json_decode((string)file_get_contents($fxd . '/bulk.json'), true)['profiles'] ?? []) as $p) foreach ((array)($p['accounts'] ?? []) as $a) $bkAcc[] = $a; }
 elseif ($z) {
     try {
+        if (method_exists($z, 'prefetch')) $z->prefetch([['/v1/accounts', ['profileId' => zernio_profile(), 'category' => 'social']], ['/v1/queue/slots', ['profileId' => (string)current_profile_id($z), 'all' => 'true']]]);
         foreach (acc_filter($z->accounts(zernio_profile())) as $a) {
             if (empty($a['platform']) || ($a['enabled'] ?? true) === false || !($a['isActive'] ?? true) || !empty($a['needsReconnection'])) continue;
             $bkAcc[] = ['id' => (string)$a['_id'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? ''), 'user' => (string)($a['username'] ?? ''), 'pf' => strtolower((string)$a['platform'])];
