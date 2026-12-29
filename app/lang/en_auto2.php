@@ -9975,4 +9975,12 @@ Here is your quote: %s
     'اعرض الجديد' => 'Show the latest',
     'تعذّر تحميل أرقام الإعلانات الآن. حدّث الصفحة بعد قليل.' => 'Couldn\'t load the ad numbers right now. Refresh the page in a moment.',
     'تعذّر تحميل هذا الجزء الآن. حدّث الصفحة بعد قليل.' => 'Couldn\'t load this section right now. Refresh the page in a moment.',
+    'لم نقترح كلمات بحث لشركتك بعد. نقرأ خدماتك ونقترح كلمات تجلب منافسات تناسبك.' => 'We haven\'t suggested search words for your company yet. We read your services and suggest words that bring tenders that fit you.',
+    'الكلمات المقترحة قديمة: تغيّرت معرفة الشركة بعد آخر اقتراح.' => 'The suggested words are out of date: your company knowledge changed since the last suggestion.',
+    'اقترح كلمات' => 'Suggest words',
+    'حدّث الكلمات' => 'Update words',
+    'ترجم هذه الصفحة' => 'Translate this page',
+    'ترجم التفاصيل' => 'Translate details',
+    'تعذّرت الترجمة الآن. حاول بعد قليل.' => 'Couldn\'t translate right now. Try again shortly.',
+    'لم تُحمَّل كل المنافسات، فالبحث والفلاتر تعمل على المحمّل وحده.' => 'Not all tenders loaded, so search and filters only cover the ones that did.',
 ];
