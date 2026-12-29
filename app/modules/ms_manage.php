@@ -1,8 +1,8 @@
 <?php
 /** إدارة بريد Microsoft وتقويمه: إذن منفصل يوافق عليه العضو نفسه. ربط البريد وTeams يبقى كما هو إن رفض أو ألغى الإذن.
     لا يحدث شيء تلقائيًا، ولا حذف نهائي للرسائل، ولا يُحفظ أي محتوى في المنصة. البريد المشترك غير مشمول. */
-const MG_SCOPE = ['mail' => 'Mail.ReadWrite', 'cal' => 'Calendars.ReadWrite'];
-const MG_MAX = 50;
+const MG_SCOPE = ['mail' => 'Mail.ReadWrite', 'cal' => 'Calendars.ReadWrite', 'set' => 'MailboxSettings.ReadWrite'];
+const MG_MAX = 50; const MG_NAME = ['mail' => 'Outlook Mail', 'cal' => 'Outlook Calendar', 'set' => 'Outlook Automatic replies'];
 
 function mg_scope(string $k): string { return 'offline_access openid email User.Read ' . MG_SCOPE[$k]; }
 /** كل أذون العضو من هذا النوع: البريد => الرمز */
@@ -14,12 +14,11 @@ function mg_edit(int $uid, string $k, callable $f): void
     $lk = ai_lock('uc_mg' . $k, $uid, 5); if (!$lk) throw new RuntimeException(t('العملية قيد التنفيذ الآن. انتظر لحظات ثم حاول.'));
     try { unset($GLOBALS['__settings']); $n = $f(mg_all($uid, $k)); save_setting('uc_mg' . $k . '_' . $uid, $n ? encrypt_secret(json_encode($n, JSON_UNESCAPED_UNICODE)) : ''); } finally { ai_unlock('uc_mg' . $k, $uid); }
 }
-function mg_off(int $uid, string $k, string $em): void { if (!mg_get($uid, $k, $em)) return; mg_edit($uid, $k, function ($l) use ($em) { unset($l[mb_strtolower($em)]); return $l; }); log_activity('account.manage_off', $k === 'mail' ? 'Outlook Mail' : 'Outlook Calendar'); }
+function mg_off(int $uid, string $k, string $em): void { if (!mg_get($uid, $k, $em)) return; mg_edit($uid, $k, function ($l) use ($em) { unset($l[mb_strtolower($em)]); return $l; }); log_activity('account.manage_off', MG_NAME[$k]); }
 /** بعد إلغاء ربط بريد: يُلغى إذن إدارته معه */
 function mg_keep(int $uid, array $ems): void
 {
-    $ems = array_map('mb_strtolower', $ems); if (!array_diff(array_keys(mg_all($uid, 'mail')), $ems)) return;
-    mg_edit($uid, 'mail', function ($l) use ($ems) { return array_intersect_key($l, array_flip($ems)); });
+    $ems = array_map('mb_strtolower', $ems); foreach (['mail', 'set'] as $k) if (array_diff(array_keys(mg_all($uid, $k)), $ems)) mg_edit($uid, $k, function ($l) use ($ems) { return array_intersect_key($l, array_flip($ems)); });
 }
 /** الحساب الذي يُدار: بريد شخصي مربوط، أو حساب Teams الذي يعرض التقويم. [البريد، رمز التجديد، الشركة] */
 function mg_target(int $uid, string $k, string $em): array
@@ -35,7 +34,7 @@ function mg_save(int $uid, string $k, string $em, array $tok, int $wid, string $
     $me = sess_free(function () use ($tok) { return uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']); }); $is = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
     if ($is !== mb_strtolower($em)) throw new MailException(t('وافقت بحساب آخر. اختر الحساب %s في صفحة Microsoft.', $em));
     mg_edit($uid, $k, function ($l) use ($em, $tok, $wid, $refresh, $k) { if ($k === 'cal') $l = []; /* حساب Teams واحد: لا يبقى إذن لحساب سابق */ $l[mb_strtolower($em)] = ['ws' => $wid, 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? $refresh), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]; return $l; });
-    log_activity('account.manage_on', $k === 'mail' ? 'Outlook Mail' : 'Outlook Calendar');
+    log_activity('account.manage_on', MG_NAME[$k]);
 }
 /** '' = تم بموافقة سابقة، وإلا رابط Microsoft الذي يجب فتحه */
 function mg_on(int $uid, string $k, string $em): string
