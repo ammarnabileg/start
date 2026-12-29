@@ -26,7 +26,10 @@ $acctQ = $acctFilter !== '' ? $acctFilter : ($accAllowed !== null && count($accA
 
 // Filters kept on every link
 $base = array_filter(['folder' => $folder !== 'inbox' ? $folder : null, 'status' => $status !== 'active' ? $status : null, 'platform' => $platform, 'acct' => $acctFilter, 'q' => $q], function ($v) { return $v !== null && $v !== ''; });
-$here = $base + ($cursor !== '' ? ['cursor' => $cursor] : []); // نفس صفحة القائمة: فتح محادثة قديمة لا يعيد القائمة لأولها
+$scan = $folder === 'inbox' && $q === '' && msg_in($_GET, 'scan') === '1' ? ['unread' => msg_in($_GET, 'su') === '1', 'mine' => msg_in($_GET, 'sm') === '1', 'state' => isset(conv_states()[msg_in($_GET, 'ss')]) ? msg_in($_GET, 'ss') : ''] : null; // تصفية المحادثات الأقدم
+if ($scan && !array_filter($scan)) $scan = null;
+$scanQ = $scan ? array_filter(['scan' => '1', 'su' => $scan['unread'] ? '1' : '', 'sm' => $scan['mine'] ? '1' : '', 'ss' => $scan['state']]) : [];
+$here = $base + $scanQ + ($cursor !== '' ? ['cursor' => $cursor] : []); // نفس صفحة القائمة: فتح محادثة قديمة لا يعيد القائمة لأولها
 
 // صورة من المحادثة عن طريق السيرفر، عشان المتصفح يقدر يقرا النص اللي فيها (OCR)
 // فيسبوك وغيره مش بيسمحوا للمتصفح يقرا صورهم مباشرة. مسموح بس لسيرفرات صور المنصات، وصور بس، وحد 8 ميجا.
@@ -431,7 +434,11 @@ if ($z) {
         } else {
             $f = ['limit' => 30, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'folder' => $folder, 'platform' => $platform ?: null, 'accountId' => $acctQ];
             if ($folder === 'inbox') $f['status'] = $status;
-            $r = ip_conversations($z, $f);
+            if ($scan) { // النتيجة محفوظة 5 دقائق: التحديث التلقائي وفتح محادثة لا يعيدان القراءة كلها
+                $sk = md5(json_encode([(int)ws('id'), $f, $scan])); $sv = $_SESSION['ib_scan'] ?? null;
+                if (is_array($sv) && $sv['k'] === $sk && $sv['t'] > time() - 300) $r = $sv['r'];
+                else { $sp = sess_pause(); try { $r = ip_scan($z, $f, $scan, (int)ws('id'), (int)(current_user()['id'] ?? 0)); } finally { sess_resume($sp); } $_SESSION['ib_scan'] = ['k' => $sk, 't' => time(), 'r' => $r]; }
+            } else $r = ip_conversations($z, $f);
             $convs = $r['data'] ?? [];
         }
         $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null;
@@ -515,7 +522,7 @@ function ip_private_reply_block(array $c, string $postId, string $accId, bool $i
     <?php
 }
 
-render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $platform, $acctFilter, $q, $base, $here, $cursor, $threadError, $accounts, $convs, $next, $messages, $current, $convId, $accId, $apiError, $pageLabels, $convLabels, $labelError, $posts, $comments, $currentPost, $postId, $msgPlatforms) {
+render(t('الرسائل'), 'inbox', function () use ($z, $scan, $scanQ, $folder, $status, $platform, $acctFilter, $q, $base, $here, $cursor, $threadError, $accounts, $convs, $next, $messages, $current, $convId, $accId, $apiError, $pageLabels, $convLabels, $labelError, $posts, $comments, $currentPost, $postId, $msgPlatforms) {
     if (!$z) { no_api_box(); return; }
     if ($apiError) { echo '<div role="alert" class="mb-3">'; error_box($apiError); echo '</div>'; }
     $retry = '<a class="btn-ghost !py-1.5 !text-xs" href="' . e(url('inbox', $here + ['c' => $convId, 'a' => $accId, 'post' => $postId])) . '">' . e(t('إعادة المحاولة')) . '</a>';
@@ -544,7 +551,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
       $havePl = array_unique(array_map(function ($a) { return (string)($a['platform'] ?? ''); }, $accounts));
       $showPl = array_values(array_filter($msgPlatforms, function ($p) use ($havePl, $platform) { return !$havePl || $p === $platform || in_array($p, $havePl, true); }));
       $showAcc = array_filter($accounts, function ($a) use ($folder, $msgPlatforms) { return in_array((string)($a['platform'] ?? ''), $folder === 'comments' ? ['facebook', 'instagram'] : $msgPlatforms, true); });
-      $newest = $cursor !== '' ? '<a href="' . e(url('inbox', $base)) . '" class="block text-center p-3 text-sm link border-b border-ink-100">' . e(t('العودة إلى الأحدث')) . '</a>' : '';
+      $newest = $cursor !== '' || $scan ? '<a href="' . e(url('inbox', $base)) . '" class="block text-center p-3 text-sm link border-b border-ink-100">' . e(t('العودة إلى الأحدث')) . '</a>' : '';
     ?>
     <nav class="ui-tabs !mb-3" aria-label="<?= e(t('الرسائل')) ?>">
       <?php foreach ($folders as $k => $lbl): ?><a href="<?= e(url('inbox', $k === 'inbox' ? [] : ['folder' => $k])) ?>"<?= $folder === $k ? ' aria-current="page"' : '' ?>><?= ui_icon($fIcon[$k], 'w-4 h-4') ?><?= e($lbl) ?></a><?php endforeach; ?>
@@ -632,7 +639,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
       $txt = function ($v) { return trim(is_array($v) ? (string)($v['text'] ?? $v['message'] ?? '') : (string)$v); };
       $tz = new DateTimeZone(site_timezone()); $dToday = (new DateTime('now', $tz))->format('Y-m-d'); $dYest = (new DateTime('yesterday', $tz))->format('Y-m-d');
     ?>
-    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="ibx">
+    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="ibx"<?= $scan ? ' data-scan="' . e(($scan['unread'] ? 1 : 0) . '|' . ($scan['mine'] ? 1 : 0) . '|' . $scan['state']) . '" data-home="' . e(url('inbox', $base)) . '"' : '' ?>>
       <!-- قائمة المحادثات -->
       <div class="card flex flex-col min-h-0 overflow-hidden <?= $convId ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 border-b border-ink-200 shrink-0">
@@ -687,7 +694,8 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
               </a>
             </div>
           <?php endforeach; ?>
-          <?php if ($next): ?><a href="<?= e(url('inbox', ['cursor' => $next] + $base)) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
+          <?php if ($next && $folder === 'inbox' && $q === ''): ?><div id="ibx-older" class="hidden p-3 text-center text-xs text-ink-500"><?= e(t('الفلتر يعرض ما ظهر في القائمة وحدها.')) ?> <a class="link text-sm" data-u="<?= e(url('inbox', $base + ['scan' => '1'])) ?>" href="<?= e(url('inbox', $base)) ?>"><?= e(t('ابحث في المحادثات الأقدم')) ?></a></div><?php endif; ?>
+          <?php if ($next): ?><a id="ibx-next" href="<?= e(url('inbox', ['cursor' => $next] + $base + $scanQ)) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
         <?= live_mark('/list') ?></div>
         <!-- شريط الإجراءات على المحدد -->
         <div id="ibx-bar" class="hidden shrink-0 border-t border-ink-200 bg-white p-2">

@@ -31,7 +31,8 @@ $row = function ($k, $v, $blur = false) use ($fake) { return '<div class="tp-f">
 <?php page_head(mb_substr($nm, 0, 70) . ' · ' . $siteName); ?>
 <meta name="description" content="<?= e($desc) ?>">
 <meta property="og:title" content="<?= e($nm) ?>"><meta property="og:site_name" content="<?= e($siteName) ?>"><meta property="og:image" content="<?= e($base . '/assets/icon-512.png') ?>"><meta name="twitter:card" content="summary"><meta property="og:description" content="<?= e($desc) ?>"><meta property="og:url" content="<?= e($self) ?>"><meta property="og:type" content="article">
-<link rel="canonical" href="<?= e($self) ?>">
+<?php $old = $dl ? $dl < time() - 30 * 86400 : ($t['published_at'] && strtotime((string)$t['published_at']) < time() - 180 * 86400); if ($old): /* مضى شهر على إغلاقها، أو نصف سنة على نشرها بلا موعد */ ?><meta name="robots" content="noindex, follow">
+<?php endif; ?><link rel="canonical" href="<?= e($self) ?>">
 <style>
 body{background:rgb(var(--ink-50))}
 .tp{max-width:760px;margin:0 auto;padding:1.25rem 1rem 4rem}
@@ -44,8 +45,8 @@ body{background:rgb(var(--ink-50))}
 .tp-f{border:1px solid rgb(var(--ink-100));border-radius:12px;padding:.6rem .8rem}.dark .tp-f{border-color:rgb(255 255 255/.07)}
 .tp-f dt{display:block;font-size:.75rem;color:rgb(var(--ink-500));font-weight:700}.tp-f dd{font-size:.9rem;color:rgb(var(--ink-900));margin-top:.15rem;overflow-wrap:anywhere}.dark .tp-f dd{color:rgb(var(--ink-700))}
 .tp-blur{filter:blur(6px);user-select:none;pointer-events:none}
-.tp-lock{position:relative;margin-top:.5rem}
-.tp-lock-o{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,rgb(var(--surface)/0),rgb(var(--surface)/.85) 35%);border-radius:14px}
+.tp-lock{display:grid;margin-top:.5rem}.tp-lock>*{grid-area:1/1;min-width:0}
+.tp-lock-o{position:relative;display:grid;padding:.75rem 0;place-items:center;background:linear-gradient(180deg,rgb(var(--surface)/0),rgb(var(--surface)/.85) 35%);border-radius:14px}
 .tp-cta{background:rgb(var(--surface));border:1px solid rgb(var(--brand-100));border-radius:16px;padding:1.1rem 1.2rem;text-align:center;box-shadow:0 18px 40px -20px rgb(37 235 136/.45);max-width:420px}.dark .tp-cta{background:rgb(var(--ink-50));border-color:rgb(37 235 136/.4)}
 .tp-cta b{display:block;font-size:1.05rem;color:rgb(var(--ink-900));margin-bottom:.3rem}.dark .tp-cta b{color:rgb(var(--ink-800))}
 .tp-cta p{font-size:.84rem;color:rgb(var(--ink-500));margin-bottom:.8rem}
@@ -73,13 +74,13 @@ body{background:rgb(var(--ink-50))}
       <?php if ($dl) echo $row(t('آخر موعد لتقديم العروض'), preg_replace('/ (?:00:00|23:59)$/', '', (new DateTime((string)$t['deadline']))->setTimezone(new DateTimeZone('Asia/Riyadh'))->format('d/m/Y H:i'))); // الزائر بلا شركة: توقيت الرياض دائمًا ?>
     </dl>
     <div class="tp-lock">
-      <dl class="tp-fs" style="margin-top:0">
+      <div><dl class="tp-fs" style="margin-top:0">
         <?php // لا نعرض مموّهًا إلا ما نملكه فعلًا
           if ($t['ref']) echo $row(t('الرقم المرجعي'), (string)$t['ref'], true); ?>
         <?php if ($t['booklet'] !== null) echo $row(t('قيمة الكراسة'), '00000000', true); if ($t['inquiry_at']) echo $row(t('آخر موعد للاستفسارات'), '00/00/0000', true); ?>
         <?php $i = 0; foreach ($facts as $f) { if (!is_array($f) || count($f) < 2) continue; if ($i++ >= 6) break; echo $row((string)$f[0], (string)$f[1], true); } ?>
       </dl>
-      <p class="tp-blur text-sm leading-7 text-ink-700" aria-hidden="true"><?= e($fake(max(260, min(600, mb_strlen($story))))) ?></p>
+      <p class="tp-blur text-sm leading-7 text-ink-700" aria-hidden="true"><?= e($fake(max(260, min(600, mb_strlen($story))))) ?></p></div>
       <div class="tp-lock-o"><div class="tp-cta">
         <b><?= e($over ? t('انتهى موعد هذه المنافسة') : t('اطّلع على تفاصيل المنافسة كاملة مجانًا')) ?></b>
         <p><?= e($over ? t('أنشئ حسابًا لترى المنافسات المفتوحة في مجالك، وتصلك الجديدة فور نشرها.') : t('ما نشره المصدر من تفاصيل، ورابط التقديم، وتنبيه بكل منافسة جديدة في مجالك.')) ?></p>

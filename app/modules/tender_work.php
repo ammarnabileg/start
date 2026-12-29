@@ -32,9 +32,35 @@ function tw_get(int $tid): array { tw_table(); $st = db()->prepare('SELECT * FRO
 function tw_card(array $w): array
 {
     if (!$w['owner'] && $w['due'] === '' && !$w['n']) return [];
-    return [$w['name'], $w['due'] !== '' ? date('d/m/Y', (int)strtotime($w['due'])) : '', $w['done'], $w['n'], $w['due'] !== '' && $w['due'] < fmt_date(gmdate('Y-m-d H:i:s') . 'Z', 'Y-m-d') && ($w['done'] < $w['n'] || !$w['n']) ? 1 : 0];
+    return [$w['name'], $w['due'] !== '' ? date('d/m/Y', (int)strtotime($w['due'])) : '', $w['done'], $w['n'], $w['due'] !== '' && $w['due'] < fmt_date(gmdate('Y-m-d H:i:s') . 'Z', 'Y-m-d') && ($w['done'] < $w['n'] || !$w['n']) ? 1 : 0, $w['owner'], $w['due']];
 }
 function tw_map(): array { tw_table(); $st = db()->prepare('SELECT * FROM tender_work WHERE workspace_id = ?'); $st->execute([(int)ws('id')]); $o = []; foreach ($st->fetchAll() as $r) if ($c = tw_card(tw_shape($r))) $o[(int)$r['tender_id']] = $c; return $o; }
+
+/** تنبيه لا منع: الموعد الداخلي في الماضي أو بعد إغلاق المنافسة */
+function tw_due_warn(string $due, ?string $deadline): string
+{
+    if ($due === '') return '';
+    if ($due < fmt_date(gmdate('Y-m-d H:i:s') . 'Z', 'Y-m-d')) return t('حُفظ، لكن الموعد الداخلي في الماضي.');
+    return $deadline && $due > fmt_date($deadline, 'Y-m-d') ? t('حُفظ، لكن الموعد الداخلي بعد إغلاق المنافسة (%s).', fmt_date($deadline, 'd/m/Y')) : '';
+}
+/** تذكير المسؤول داخل المنصة قبل 3 أيام ويوم من الموعد الداخلي ومن إغلاق المنافسة، مرة لكل موعد. لا يعمل إلا إذا فعّله المدير. يرجع عدد التذكيرات */
+function tw_remind(): int
+{
+    tw_table(); $wid = (int)ws('id'); $now = fmt_date(gmdate('Y-m-d H:i:s') . 'Z', 'Y-m-d'); $may = tw_people();
+    $st = db()->prepare("SELECT w.tender_id, w.owner_id, w.due, t.name, t.deadline FROM tender_work w JOIN tenders t ON t.id = w.tender_id LEFT JOIN tender_marks m ON m.workspace_id = w.workspace_id AND m.tender_id = w.tender_id
+        WHERE w.workspace_id = ? AND w.owner_id IS NOT NULL AND COALESCE(m.status, '') NOT IN ('applied', 'won', 'lost', 'hidden')"); $st->execute([$wid]);
+    $want = [];
+    foreach ($st->fetchAll() as $r) { if (!isset($may[(int)$r['owner_id']])) continue;
+        foreach (['due' => (string)$r['due'], 'end' => $r['deadline'] ? fmt_date($r['deadline'], 'Y-m-d') : ''] as $k => $d) { if ($d === '') continue;
+            $left = (int)round((strtotime($d . ' UTC') - strtotime($now . ' UTC')) / 86400); if ($left < 0 || $left > 3) continue;
+            $want[$r['tender_id'] . '|' . $k . '|' . $d . '|' . $r['owner_id'] . '|' . ($left <= 1 ? 1 : 3)] = [$k, $d, $r]; } }
+    $new = []; if (!$want) return 0;
+    setting_json_edit('tw_rem_' . $wid, function (array $v) use ($want, $now, &$new) { // تُسجَّل قبل الإرسال: تشغيلان معًا لا يكرران التذكير
+        foreach ($v as $k => $_) if ((explode('|', (string)$k)[2] ?? '') < $now) unset($v[$k]);
+        foreach ($want as $k => $x) if (!isset($v[$k])) { $v[$k] = 1; $new[] = $x; } return $v; });
+    foreach ($new as [$k, $d, $r]) notif_add($wid, (int)$r['owner_id'], null, 'tender', [$k === 'due' ? 'تذكير: الموعد الداخلي %s لمنافسة: %s' : 'تذكير: تُغلق يوم %s منافسة: %s', date('d/m/Y', (int)strtotime($d)), mb_substr((string)$r['name'], 0, 140), '#' . $r['tender_id']]);
+    return count($new);
+}
 
 /** تعديل واحد على العمل. المدير يغيّر كل شيء، والمسؤول عنها يدير المهام والموعد. يرجع [خطأ؟، العمل] */
 function tw_edit(int $tid, string $op, string $v, bool $mgr): array
