@@ -337,6 +337,20 @@ function tnd_hits(array $t, array $words, array $not, array $co = [], array $noE
     return $hits;
 }
 
+/** كلمات المطابقة لقائمة كاملة: تُحسب مرة لكل منافسة وتُحفظ. بصمة الاسم والنشاط والدولة مع كل نتيجة، فتغيّر أيها يعيد حسابها */
+function tnd_hits_all(array $rows, array $cfg, string $set): array
+{
+    $sig = substr(sha1(json_encode([3, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)), 0, 12); $key = 'thits_' . (int)ws('id') . '_' . $set;
+    $c = count($rows) > 200 ? mi_cache_get($key, 86400 * 7) : null; $old = ($c['s'] ?? '') === $sig ? (array)$c['h'] : []; $new = []; $miss = 0; $W = array_values($cfg['words']); $ix = array_flip($W);
+    foreach ($rows as &$t) {
+        $id = (int)$t['id']; $f = crc32($t['name'] . '|' . ($t['activity'] ?? '') . '|' . ($t['country'] ?? ''));
+        if (isset($old[$id]) && $old[$id][0] === $f) { $new[$id] = $old[$id]; $t['hits'] = array_map(function ($i) use ($W) { return $W[$i]; }, $old[$id][1]); continue; }
+        $miss++; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); $new[$id] = [$f, array_values(array_filter(array_map(function ($w) use ($ix) { return $ix[$w] ?? null; }, $t['hits']), 'is_int'))];
+    }
+    unset($t); if ($miss && count($rows) > 200) mi_cache_put($key, ['s' => $sig, 'h' => $new]);
+    return $rows;
+}
+
 /** المنافسات اللي انتهى تقديمها خلال آخر كام يوم بتتعرض باهتة كـ"تحت التقييم" (اعتماد بيعدّها نشطة) */
 const TND_EVAL_DAYS = 60;
 const TND_MAX = 8000; // أقصى ما تحمّله القائمة، وتُحسب منه أرقام الكلمات أيضًا
@@ -396,8 +410,7 @@ function tnd_list(bool $all = false, int $limit = 400): array
     $from = date('Y-m-d H:i:s', $all ? time() - 86400 * TND_EVAL_DAYS : time() + 86400 * max(0, (int)$cfg['min_days'])); // في عرض الكل: اللي انتهى تقديمها قريب = تحت التقييم
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY COALESCE(t.deadline < NOW(), 0), IF(t.deadline < NOW(), 0, t.deadline IS NULL), IF(t.deadline < NOW(), NULL, t.deadline), t.deadline DESC LIMIT ' . TND_MAX); // النشطة أولًا، ثم ما تحت التقييم (الأحدث انتهاءً أولًا)
     $st->execute([$wid, $from]); $out = [];
-    foreach (tnd_merge_rows($st->fetchAll()) as $t) {
-        $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']);
+    foreach (tnd_hits_all(tnd_merge_rows($st->fetchAll()), $cfg, $all ? 'a' : 'm') as $t) {
         if (!$all && !$t['hits'] && !$t['mark']) continue;
         if ($t['mark'] === 'hidden' && !$all) continue;
         $out[] = $t; if (count($out) >= $limit) break;
@@ -411,7 +424,7 @@ function tnd_with_bids(int $limit = 1000): array
     $cfg = tnd_cfg(); tb_db(); $out = [];
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND t.bids_st IN (1, 2) AND t.bids_n > 0 AND t.deadline < ? ORDER BY t.deadline DESC LIMIT 6000');
     $st->execute([(int)ws('id'), date('Y-m-d H:i:s')]);
-    foreach (tnd_merge_rows($st->fetchAll()) as $t) { if ($t['mark'] === 'hidden') continue; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
+    foreach (tnd_hits_all(tnd_merge_rows($st->fetchAll()), $cfg, 'b') as $t) { if ($t['mark'] === 'hidden') continue; if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
     return $out;
 }
 
