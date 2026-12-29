@@ -3825,3 +3825,7 @@ html.dark .fr-red{color:rgb(252 165 165)!important}
 .gl-undo[hidden]{display:none!important}
 #gl-presets button,#gl-hol button{min-height:32px}
 @media (max-width:640px){#gl-presets button,#gl-hol button,.gl-sp label>span{min-height:44px;display:inline-flex;align-items:center}.gl-day label{min-height:44px}}
+/* الأهداف: بطاقات تصفية ورسم الشهور */
+button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-kpi[aria-pressed=true]{border-color:rgb(var(--brand-600))!important;box-shadow:inset 0 0 0 1px rgb(var(--brand-600))}button.ui-kpi:focus-visible{outline:2px solid rgb(var(--brand-600));outline-offset:2px}
+.glx-card[hidden],#gl-none[hidden],#gl-wait [hidden]{display:none!important}.glx .sl-tap{min-height:40px}
+.gl-ch{margin-bottom:1rem}.gl-ch figure p{display:flex;justify-content:space-between;direction:ltr;font-size:.75rem;color:rgb(var(--ink-600))}
