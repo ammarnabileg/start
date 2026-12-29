@@ -303,7 +303,7 @@ function acr_handoff(int $wid, array $rule, string $who, string $in, string $rea
 {
     log_activity('ai.handoff', $rule['name'] . ' ' . $reason);
     try { if (function_exists('kb_handoff_email')) kb_handoff_email($wid, $who, (string)$rule['plat'], $in, $reason, base_url() . '/' . $link); } catch (Throwable $e) { error_log('acr handoff mail: ' . $e->getMessage()); }
-    try { if (function_exists('crm_notify') && function_exists('ws_approvers')) foreach (ws_approvers() as $u) crm_notify($u, null, 'handoff', ['%s ينتظر ردًا من الفريق: %s', $who !== '' ? $who : t('عميل'), mb_substr($in, 0, 160)]); } catch (Throwable $e) { error_log('acr handoff: ' . $e->getMessage()); }
+    try { if (function_exists('crm_notify') && function_exists('ws_approvers')) foreach (ws_approvers() as $u) crm_notify($u, null, 'handoff', ['%s ينتظر ردًا من الفريق: %s', $who !== '' ? $who : note('عميل'), mb_substr($in, 0, 160)]); } catch (Throwable $e) { error_log('acr handoff: ' . $e->getMessage()); }
 }
 
 /** نص يكتبه الذكاء الاصطناعي: [النص، يحتاج إنسانًا؟، السبب] */

@@ -20,11 +20,10 @@ $apPl = function (array $p) use ($apAccs, $apAid) { $o = []; $m = $apAccs() ?: [
     return $o; };
 $apOn = function (array $p) use ($apPl) { return implode('، ', array_map(function ($x) { return $x['label'] . ($x['name'] !== '' ? ' (' . $x['name'] . ')' : ''); }, $apPl($p))); };
 $apVideo = function (array $p) { return (bool)array_filter((array)($p['mediaItems'] ?? []), function ($m) { return ($m['type'] ?? '') === 'video'; }); };
-/** إشعار بلغة المستلم (آخر لغة فتح بها هذه الصفحة، وإلا لغة الشركة). ولا يُفشل العملية إن تعذّر */
-$apTell = function (?int $to, callable $body) use ($wid) {
+/** إشعار يقرؤه المستلم بلغته. ولا يُفشل العملية إن تعذّر */
+$apTell = function (?int $to, array $body) {
     if (!$to || !function_exists('crm_notify')) return;
-    try { $l = (string)setting('u_lang_' . $to, '') ?: ((string)setting('ws_lang_' . $wid, '') ?: lang()); $tx = (string)with_lang($l, $body);
-        crm_notify($to, null, 'approval', mb_strlen($tx) > 300 ? mb_substr($tx, 0, 299) . '…' : $tx); } catch (Throwable $e) { error_log('approvals notify: ' . $e->getMessage()); }
+    try { crm_notify($to, null, 'approval', $body); } catch (Throwable $e) { error_log('approvals notify: ' . $e->getMessage()); }
 };
 /** من يملكون الموافقة في الشركة، ولو لم يملكوا صلاحية العملاء (ws_approvers تقتصر على من يملكونها) */
 $apMgrs = function () use ($wid) { $st = db()->prepare("SELECT user_id, role FROM workspace_users WHERE workspace_id = ? AND status = 'active'"); $st->execute([$wid]); $o = [];
@@ -108,7 +107,7 @@ $apApprove = function (array $r, ?string $content, array $custom = []) use ($z, 
     if ($xBad) $warn[] = t('تعذّرت جدولة %s من النسخ الإضافية؛ أعد جدولتها يدويًّا.', $xBad);
     if ($xOld) $warn[] = t('نسخ إضافية فات موعدها فلم تُجدول: %s.', implode('، ', $xOld));
     if (!$apDrop((string)$r['draft_id'])) $warn[] = t('تعذّر حذف المسودة الأصلية؛ احذفها من صفحة المنشورات حتى لا تتكرر.');
-    $apTell((int)$r['user_id'], function () use ($edited) { return $edited ? t('وافق المدير على منشورك بعد تعديل نصه') : t('وافق المدير على منشورك'); });
+    $apTell((int)$r['user_id'], [$edited ? 'وافق المدير على منشورك بعد تعديل نصه' : 'وافق المدير على منشورك']);
     $apLog('post.approve', $r, $p, $want === 'queue' ? 'queue' : ($want === 'now' || $late ? 'now' : 'schedule'), $pid);
     $why = []; foreach ((array)($post['platforms'] ?? []) as $pl) if (($pl['status'] ?? '') === 'failed') $why[] = platform_label((string)($pl['platform'] ?? '')) . (!empty($pl['errorMessage']) ? ': ' . mb_substr((string)$pl['errorMessage'], 0, 160) : '');
     if (in_array((string)($post['status'] ?? ''), ['failed', 'partial'], true)) { array_unshift($warn, t('تمت الموافقة، لكن النشر لم يكتمل: %s. أعد المحاولة من صفحة المنشورات.', $why ? implode('؛ ', $why) : '-')); return [true, implode(' ', $warn), true]; }
@@ -122,7 +121,7 @@ $apReject = function (array $r, string $note) use ($uid, $apDrop, $apTell, $apLo
     $rj = db()->prepare("UPDATE post_approvals SET status = 'rejected', note = ?, decided_by = ?, decided_at = NOW() WHERE id = ? AND status = 'pending'"); $rj->execute([$note, $uid, (int)$r['id']]);
     if (!$rj->rowCount()) return null;
     $del = $apDrop((string)$r['draft_id']);
-    $apTell((int)$r['user_id'], function () use ($note) { return t('رفض المدير منشورك') . ': ' . $note; });
+    $apTell((int)$r['user_id'], ['رفض المدير منشورك: %s', note_raw($note)]);
     $apLog('post.reject', $r, json_decode((string)$r['payload'], true) ?: []);
     return [$del];
 };
@@ -144,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$r || (int)$r['user_id'] !== $uid) { flash('error', t('تمت معالجة هذا الطلب بالفعل.')); redirect($back); }
         $w = db()->prepare("UPDATE post_approvals SET status = 'withdrawn', decided_by = ?, decided_at = NOW() WHERE id = ? AND status = 'pending'"); $w->execute([$uid, (int)$r['id']]);
         if ($w->rowCount()) { $apLog('post.approval_withdrawn', $r, json_decode((string)$r['payload'], true) ?: []); $me = (string)(current_user()['name'] ?? '');
-            foreach ($apMgrs() as $u) if ((int)$u !== $uid) $apTell((int)$u, function () use ($me) { return t('سحب %s طلب الموافقة على منشوره. لا يلزمك إجراء.', $me); });
+            foreach ($apMgrs() as $u) if ((int)$u !== $uid) $apTell((int)$u, ['سحب %s طلب الموافقة على منشوره. لا يلزمك إجراء.', $me]);
             flash('success', t('سُحب الطلب. بقي المنشور مسودة في صفحة المنشورات.')); } else flash('error', t('تمت معالجة هذا الطلب بالفعل.'));
         redirect($back);
     }
@@ -171,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', $ex instanceof ZernioException ? (function_exists('pub_err_text') ? pub_err_text($ex->getMessage()) : $ex->getMessage()) : t('حدث خطأ. حاول مرة أخرى.')); redirect($back);
         }
         if ($r['status'] === 'withdrawn') $apDrop((string)$r['draft_id']); // مسودة الطلب المسحوب حلّت محلها الجديدة
-        $me = (string)(current_user()['name'] ?? ''); foreach ($apMgrs() as $u) if ((int)$u !== $uid) $apTell((int)$u, function () use ($me) { return t('📝 منشور جديد مستني موافقتك من %s', $me); });
+        $me = (string)(current_user()['name'] ?? ''); foreach ($apMgrs() as $u) if ((int)$u !== $uid) $apTell((int)$u, ['📝 منشور جديد مستني موافقتك من %s', $me]);
         $apLog('post.approval_request', $r, $p); flash('success', t('أُعيد إرسال المنشور للموافقة بوسائطه وحساباته نفسها.')); redirect($back);
     }
     if (!$mgr) { flash('error', t('ليست لديك صلاحية.')); redirect($back); }
@@ -185,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$r) { flash('info', t('تمت معالجة هذا الطلب بالفعل.')); redirect($back); }
         $u = db()->prepare("UPDATE post_approvals SET status = 'approved', decided_by = ?, decided_at = NOW() WHERE id = ? AND workspace_id = ? AND status = 'approving' AND COALESCE(decided_at, created_at) < NOW() - INTERVAL 5 MINUTE"); $u->execute([$uid, (int)($_POST['id'] ?? 0), $wid]);
         if (!$r || !$u->rowCount()) { flash('info', t('الطلب ما زال قيد التنفيذ. انتظر دقائق ثم حاول.')); redirect($back); }
-        $del = $apDrop((string)$r['draft_id']); $apTell((int)$r['user_id'], function () { return t('وافق المدير على منشورك'); }); $apLog('post.approve', $r, json_decode((string)$r['payload'], true) ?: []);
+        $del = $apDrop((string)$r['draft_id']); $apTell((int)$r['user_id'], ['وافق المدير على منشورك']); $apLog('post.approve', $r, json_decode((string)$r['payload'], true) ?: []);
         flash('success', t('أُغلق الطلب على أنه نُشر.') . ($del ? '' : ' ' . $noDel)); redirect($back);
     }
     if ($a === 'bulk_approve' || $a === 'bulk_reject') {
@@ -223,7 +222,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect($back);
 }
 
-if ($uid && (string)setting('u_lang_' . $uid, '') !== lang()) { try { save_setting('u_lang_' . $uid, lang()); } catch (Throwable $e) {} } // لغة إشعاراته
 $fst = (string)($_GET['st'] ?? ''); if (!in_array($fst, ['pending', 'approved', 'rejected', 'withdrawn'], true)) $fst = '';
 $scope = 'a.workspace_id = ?' . ($mgr ? '' : ' AND a.user_id = ' . $uid) . acc_approvals_sql($wid, 'a.id');
 $cq = db()->prepare("SELECT a.status, COUNT(*) n FROM post_approvals a WHERE $scope GROUP BY a.status"); $cq->execute([$wid]);

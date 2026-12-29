@@ -16,7 +16,8 @@ if ($uq !== '') { if (preg_match('/^#(\d{1,9})$/', $uq, $m)) { $where[] = 'a.use
 if ($wq !== '') { if (preg_match('/^(?:#|REQ[\s_-]*)0*(\d{1,9})$/i', vxl_digits($wq), $m)) { $where[] = 'a.workspace_id = ?'; $args[] = (int)$m[1]; } else { $where[] = '(a.workspace_id = ? OR a.workspace_id IN (SELECT id FROM workspaces WHERE ' . ar_like('name') . '))'; array_push($args, preg_match('/^\d{1,9}$/', vxl_digits($wq)) ? (int)vxl_digits($wq) : -1, ar_like_q($wq)); } }
 if ($act !== '') { // الاسم المعروض («تسجيل دخول») يُحوَّل إلى رموزه الداخلية
     $codes = array_values(array_filter($pdo->query('SELECT DISTINCT action FROM activity_log')->fetchAll(PDO::FETCH_COLUMN), function ($c) use ($act) { return mb_stripos(act_label((string)$c)['t'], $act) !== false; }));
-    $where[] = '(a.action LIKE ? OR a.details LIKE ?' . ($codes ? ' OR a.action IN (' . implode(',', array_fill(0, count($codes), '?')) . ')' : '') . ')'; array_push($args, like_q($act), like_q($act), ...$codes);
+    $keys = crm_note_likes($act, ACT_LOG_KEYS); // جمل النظام تُحفظ بمفتاحها، فيُبحث عنها بلغة القارئ
+    $where[] = '(a.action LIKE ? OR a.details LIKE ?' . str_repeat(' OR a.details LIKE ?', count($keys)) . ($codes ? ' OR a.action IN (' . implode(',', array_fill(0, count($codes), '?')) . ')' : '') . ')'; array_push($args, like_q($act), like_q($act), ...$keys, ...$codes);
 }
 // اليوم بتوقيت العرض نفسه، لا بتوقيت الخادم
 $utc = function (string $d, string $add) { return (new DateTime($d . ' ' . $add, new DateTimeZone(site_timezone())))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'); };
@@ -29,7 +30,7 @@ $filters = array_filter(['all' => $all ? '1' : '', 'h' => $h24 ? '24' : '', 'sys
 $cap = 50000; $st = $pdo->prepare("SELECT COUNT(*) FROM (SELECT 1 $base LIMIT " . ($cap + 1) . ') x'); $st->execute($args); $total = (int)$st->fetchColumn(); // يكفي أن نعرف أنه أكثر من حد التصدير
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_str($_POST, 'action', 10) === 'export') { // يُسجَّل في السجل، فلا ينفّذه رابط
-    log_activity('admin.activity_export', t('%s سجل', min($cap, $total))); // التصدير نفسه يُسجَّل
+    log_activity('admin.activity_export', note('%s سجل', min($cap, $total))); // التصدير نفسه يُسجَّل
     session_write_close(); set_time_limit(300);
     $st = $pdo->prepare("SELECT a.id, a.created_at, u.name uname, u.email, ws.name wname, a.action, a.details, a.acted_by $base" . ($where ? ' AND' : ' WHERE') . ' a.id < ? ORDER BY a.id DESC LIMIT 2000');
     header('Content-Type: text/csv; charset=utf-8'); header('Cache-Control: no-store'); header('Content-Disposition: attachment; filename="activity-' . date('Y-m-d') . '.csv"');

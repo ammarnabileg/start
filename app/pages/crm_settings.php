@@ -129,12 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $o;
             });
             // المنقولون يُوسمون باسم مسارهم القديم، فيمكن تمييزهم أو إعادتهم
-            $mv = 0; $keys = array_column($left, 'key'); $say = []; $names = crm_pipelines();
+            $mv = 0; $keys = array_column($left, 'key'); $say = $sayN = []; $names = crm_pipelines();
             foreach ($gone as $k) { $to = in_array($pto[$k] ?? '', $keys, true) ? (string)$pto[$k] : 'sales'; $tag = trim(mb_substr((string)preg_replace('/\s*[,،]\s*/u', ' ', $goneL[$k]), 0, 30));
                 $st = db()->prepare("UPDATE crm_leads SET pipeline = ?, tags = IF(? = '' OR FIND_IN_SET(?, REPLACE(COALESCE(tags, ''), ', ', ',')) > 0 OR CHAR_LENGTH(COALESCE(tags, '')) + CHAR_LENGTH(?) > 250, tags, CONCAT_WS(', ', NULLIF(tags, ''), ?)) WHERE workspace_id = ? AND pipeline = ?"); $st->execute([$to, $tag, $tag, $tag, $tag, $wid, $k]);
-                if ($c1 = $st->rowCount()) { $mv += $c1; $say[] = t('نُقل %s من العملاء إلى مسار «%s» بوسم «%s».', $c1, (string)($names[$to] ?? $to), $tag); if ($c2 = crm_pipe_settle_all($to)) $say[] = t('ومنهم %s ليست مرحلتهم في المسار الجديد، فبدؤوا من أوله.', $c2); } }
+                if ($c1 = $st->rowCount()) { $mv += $c1; $say[] = t('نُقل %s من العملاء إلى مسار «%s» بوسم «%s».', $c1, (string)($names[$to] ?? $to), $tag); $sayN[] = note('نُقل %s من العملاء إلى مسار «%s» بوسم «%s».', $c1, note_by(function () use ($to) { return (string)(crm_pipelines(lang())[$to] ?? $to); }), $tag); if ($c2 = crm_pipe_settle_all($to)) { $say[] = t('ومنهم %s ليست مرحلتهم في المسار الجديد، فبدؤوا من أوله.', $c2); $sayN[] = note('ومنهم %s ليست مرحلتهم في المسار الجديد، فبدؤوا من أوله.', $c2); } } }
             if ($gone) setting_json_edit('crm_pst_' . $wid, function (array $c) use ($gone) { return array_diff_key($c, array_flip($gone)); });
-            $a1 = [crm_pipelines('ar'), crm_pipelines('en')]; $dn = $diff($b0[0], $a1[0]); $en1 = $diff(array_intersect_key($b0[1], $a1[1]), array_intersect_key($a1[1], $b0[1])); log_activity('crm.pipes', implode('; ', array_filter([$dn, $en1 === $dn ? '' : $en1, implode(' ', $say), $ordIn !== null ? implode(' > ', $a1[0]) : '']))); flash('success', t('حُفظت المسارات.') . ($say ? ' ' . implode(' ', $say) : '')); $back('pipes');
+            $a1 = [crm_pipelines('ar'), crm_pipelines('en')]; $dn = $diff($b0[0], $a1[0]); $en1 = $diff(array_intersect_key($b0[1], $a1[1]), array_intersect_key($a1[1], $b0[1])); log_activity('crm.pipes', note_fit(note_list(array_values(array_filter([$dn, $en1 === $dn ? '' : $en1, $sayN ? note_list($sayN, '; ') : '', $ordIn !== null ? implode(' > ', $a1[0]) : ''])), '; '), 2000)); flash('success', t('حُفظت المسارات.') . ($say ? ' ' . implode(' ', $say) : '')); $back('pipes');
         }
         if ($a === 'pstages') { // مراحل كل مسار: ما يظهر منها، وأسماء بدايته ونهايته، ومرحلة خاصة به
             $pipes = crm_pipelines(); $b0 = [crm_stages('ar'), crm_stages('en')]; $on = $arr('on'); $wOn = (array)($was['on'] ?? []); $to = $arr('hto'); $nm = ['ar' => $new('nm', $arr('nm')), 'en' => $new('nme', $arr('nme'))]; $add = $arr('add'); $adE = $arr('add_en');
@@ -181,7 +181,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $o;
             });
             $a1 = crm_lost_reasons(true); $h = array_diff_key(array_diff_key($a1, crm_lost_reasons()), array_diff_key($b0, $b1)); $u = array_intersect_key(array_diff_key($b0, $b1), crm_lost_reasons());
-            log_activity('crm.lost', implode('; ', array_filter([$diff($b0, $a1), $h ? t('أُخفي: %s', implode(', ', $h)) : '', $u ? t('أُظهر: %s', implode(', ', $u)) : '', $ordIn !== null ? implode(' > ', $a1) : '']))); flash('success', t('حُفظت أسباب الخسارة.')); $back('lost');
+            $nmL = function (array $x) { return note_by(function () use ($x) { return implode(', ', array_intersect_key(crm_lost_reasons(true), $x)); }); };
+            log_activity('crm.lost', note_fit(note_list(array_values(array_filter([$diff($b0, $a1), $h ? note('أُخفي: %s', $nmL($h)) : '', $u ? note('أُظهر: %s', $nmL($u)) : '', $ordIn !== null ? implode(' > ', $a1) : ''])), '; '), 2000)); flash('success', t('حُفظت أسباب الخسارة.')); $back('lost');
         }
         if ($a === 'mailtpl') {
             $in = $tplIn();
@@ -198,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($clash) throw new CrmException(t('لم يُحفظ القالب، فقد عدّله زميل بعد أن فتحت الصفحة. الموجود الآن: %s. ما كتبته باقٍ في خاناته، واحفظ مرة أخرى إن أردت استبداله.', implode(lang() === 'ar' ? '، ' : ', ', $clash)));
                 return $o;
             });
-            $a1 = crm_mail_tpl(); $dd = []; foreach ($fn as $k => $x) if ((string)$b0[$k] !== (string)$a1[$k]) $dd[] = $x . ($k === 'on' ? ': ' . ($a1['on'] ? 'on' : 'off') : ': «' . mb_substr($nl2($b0[$k]), 0, 120) . '» → «' . mb_substr($nl2($a1[$k]), 0, 120) . '»'); log_activity('crm.mail_tpl', implode('; ', $dd)); flash('success', t('حُفظ قالب البريد.')); $back('mail');
+            $a1 = crm_mail_tpl(); $dd = []; foreach ($fn as $k => $x) if ((string)$b0[$k] !== (string)$a1[$k]) { if ($dd) $dd[] = '; '; $dd[] = note(['on' => 'استخدام القالب', 'color' => 'اللون', 'logo' => 'رابط الشعار', 'sig' => 'التوقيع', 'footer' => 'سطر التذييل (العنوان أو الرقم الضريبي)'][$k]); $dd[] = ($k === 'on' ? ': ' . ($a1['on'] ? 'on' : 'off') : ': «' . mb_substr($nl2($b0[$k]), 0, 120) . '» → «' . mb_substr($nl2($a1[$k]), 0, 120) . '»'); } log_activity('crm.mail_tpl', $dd ? note_fit(note_list($dd, ''), 2000) : ''); flash('success', t('حُفظ قالب البريد.')); $back('mail');
         }
         throw new CrmException(t('طلب غير صحيح.'));
     } catch (CrmException $e) { $keep(); flash('error', $e->getMessage()); }
