@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos((string)($_POST['action'] ??
                 $J(['ok' => true, 'id' => $ln] + $s);
             }
             if ($a === 'uc_wa_del') { $had = (string)setting('uc_wa_num_' . $ln, ''); uc_wa_disconnect($ln); if ((string)setting('uc_wa_main_' . $uid, '') === $ln) save_setting('uc_wa_main_' . $uid, ''); log_activity('account.wa_disconnect', $had !== '' ? '+' . $had : ''); $J(['ok' => true]); }
-        } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
+        } catch (Throwable $e) { $J(['ok' => false, 'error' => uc_ms_say($e)]); }
     }
     $J(['ok' => false, 'error' => t('إجراء غير معروف.')]);
 }
@@ -73,13 +73,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($imp) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('account')); }
     if ($action === 'profile') {
         $name = mb_substr(trim((string)preg_replace('/[\p{Cc}\s]+/u', ' ', (string)($_POST['name'] ?? ''))), 0, 120);
-        if ($name === '') flash('error', t('اكتب اسمك.'));
+        if (preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $name) === '') flash('error', t('اكتب اسمك.'));
         elseif ($name === (string)$me['name']) flash('info', t('لم يتغير شيء.'));
         else {
             $pdo->prepare("UPDATE users SET name = ? WHERE id = ?")->execute([$name, $me['id']]);
             log_activity('account.profile');
             flash('success', t('حُفظ اسمك.'));
         }
+    } elseif ($action === 'email_start') {
+        $new = strtolower(in_str($_POST, 'email', 200)); $uid = (int)$me['id']; $er = null;
+        if (!ec_on()) flash('error', t('تغيير البريد غير متاح الآن: بريد المنصة غير معدّ. تواصل مع إدارة المنصة.'));
+        elseif (!filter_var($new, FILTER_VALIDATE_EMAIL) || strlen($new) > 190) flash('error', t('اكتب بريدًا إلكترونيًا صحيحًا.'));
+        elseif ($new === strtolower((string)$me['email'])) flash('info', t('هذا هو بريدك الحالي.'));
+        elseif (throttle_count('emc', (string)$uid, 60) >= 5) flash('error', t('طلبات كثيرة. انتظر ساعة ثم حاول مرة أخرى.'));
+        elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
+        elseif (tfa_on($uid) && !tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
+        else {
+            throttle_hit('emc', (string)$uid); $q = $pdo->prepare('SELECT 1 FROM users WHERE email = ?'); $q->execute([$new]);
+            if ($q->fetchColumn()) flash('error', t('هذا البريد مستخدم في حساب آخر.'));
+            else { ec_start($me, $new); log_activity('account.email_request', $new); flash('success', t('أرسلنا رابطين إلى بريدك الحالي والجديد. يتغير البريد بعد تأكيدهما معًا.')); }
+        }
+        redirect(url('account') . '#acx-me');
+    } elseif ($action === 'email_drop') { ec_cancel((int)$me['id']); flash('success', t('أُلغي طلب تغيير البريد.')); redirect(url('account') . '#acx-me');
     } elseif ($action === 'others_out') {
         // بصمة الجلسات مبنية على تشفير كلمة المرور: إعادة تشفير الكلمة نفسها تُخرج كل جهاز آخر وتُبقي هذا الجهاز
         $cur = (string)($_POST['current'] ?? '');
@@ -94,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$r) flash('info', t('هذا الجهاز خرج من حسابك من قبل.'));
         elseif ($r['me']) flash('error', t('هذا جهازك الحالي. استخدم «تسجيل الخروج» للخروج منه.'));
         elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
-        else { sess_end((int)$me['id'], $id); log_activity('account.session_end', $r['dev'][0]); flash('success', t('خرج هذا الجهاز من حسابك: %s', $r['dev'][0])); }
+        else { foreach (sess_group(sess_list((int)$me['id'])['on']) as $g) if (in_array($id, $g['ids'], true)) foreach ($g['ids'] as $x) sess_end((int)$me['id'], $x); log_activity('account.session_end', $r['dev'][0]); flash('success', t('خرج هذا الجهاز من حسابك: %s', $r['dev'][0])); }
         redirect(url('account') . '#acx-dev');
     } elseif (strpos($action, 'tfa_') === 0) {
         $uid = (int)$me['id']; $on = tfa_on($uid); $er = null; $set = (array)($_SESSION['tfa_set'] ?? []);
@@ -198,22 +213,33 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           <div class="ui-kpi"><b><?= $nw ?></b><span><?= e(t('شركاتك')) ?></span></div>
           <div class="ui-kpi"><b><?= count($ucms) + count($ucws) ?></b><span><?= e(t('القنوات المربوطة')) ?></span></div>
           <div class="ui-kpi"><b class="!text-base !leading-8"><?= e($prevLogin ? act_ago($prevLogin) : t('هذا أول دخول')) ?></b><span><?= e(t('الدخول السابق')) ?></span></div>
-          <div class="ui-kpi"><b class="!text-base !leading-8"><?= e($pwAt ? act_ago($pwAt) : t('لا تغيير مسجَّل')) ?></b><span><?= e(t('آخر تغيير لكلمة المرور')) ?></span></div>
+          <div class="ui-kpi"><b class="!text-base !leading-8"><?= e(act_ago($pwAt ?: $me['created_at'])) ?></b><span><?= e($pwAt ? t('آخر تغيير لكلمة المرور') : t('كلمة المرور منذ إنشاء الحساب (%s)', fmt_date($me['created_at'] . 'Z', 'd/m/Y'))) ?></span></div>
         </div>
       </div>
 
       <div class="acx-main">
         <form method="post" class="card acx-c" id="acx-me" data-guard>
           <?= csrf_field() ?><input type="hidden" name="action" value="profile">
-          <header><span><?= ui_icon('user', 'w-5 h-5') ?></span><div><h3><?= e(t('بياناتك')) ?></h3><p><?= e(t('يظهر اسمك لفريقك وفي الرسائل التي ترسلها.')) ?></p></div></header>
+          <header><span><?= ui_icon('user', 'w-5 h-5') ?></span><div><h2><?= e(t('بياناتك')) ?></h2><p><?= e(t('يظهر اسمك لفريقك وفي الرسائل التي ترسلها.')) ?></p></div></header>
           <label class="block"><span class="label"><?= e(t('الاسم')) ?></span><input name="name" id="ac-name" value="<?= e($me['name']) ?>" data-was="<?= e($me['name']) ?>" required maxlength="120" class="input"></label>
           <label class="block"><span class="label"><?= e(t('البريد الإلكتروني للدخول')) ?></span><input value="<?= e($me['email']) ?>" class="input acx-ro" dir="ltr" readonly aria-describedby="ac-em-h"></label>
-          <p class="text-xs text-ink-500" id="ac-em-h"><?= e(t('لتغيير بريد الدخول تواصل مع إدارة المنصة.')) ?></p>
+          <?php $ec = $imp ? null : ec_row((int)$me['id']); $ecOn = !$imp && ec_on(); if ($ec): ?><div class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3" id="ac-em-h" role="status"><?= e(t('طلبت تغيير البريد إلى:')) ?> <bdi dir="ltr"><?= e($ec['new_email']) ?></bdi><br><?= e(t('بريدك الحالي: %1$s · البريد الجديد: %2$s', $ec['ok_old'] ? t('أُكّد') : t('بانتظار التأكيد'), $ec['ok_new'] ? t('أُكّد') : t('بانتظار التأكيد'))) ?><br><?= e(t('ينتهي الطلب %s.', "\u{2066}" . fmt_date($ec['expires_at'] . 'Z', 'd/m/Y h:i A') . "\u{2069}")) ?> <button class="font-bold underline" form="ec-drop"><?= e(t('إلغاء الطلب')) ?></button></div>
+          <?php elseif ($ecOn): ?><p class="text-xs text-ink-500" id="ac-em-h"><button type="button" class="link acx-em" id="ec-open"><?= e(t('تغيير بريد الدخول')) ?></button></p>
+          <?php else: ?><p class="text-xs text-ink-500" id="ac-em-h"><?= e(t('لتغيير بريد الدخول تواصل مع إدارة المنصة.')) ?></p><?php endif; ?>
           <footer><button class="btn-primary" id="ac-save" disabled><?= e(t('حفظ')) ?></button></footer>
         </form>
 
+        <?php if ($ec): ?><form method="post" id="ec-drop" data-no-ajax hidden><?= csrf_field() ?><input type="hidden" name="action" value="email_drop"></form>
+        <?php elseif ($ecOn): ?><dialog id="ec-dlg" class="mk-dlg" aria-labelledby="ec-h"><form method="post" data-no-ajax class="p-6 space-y-4"><?= csrf_field() ?><input type="hidden" name="action" value="email_start">
+          <div><h2 class="font-bold text-lg" id="ec-h"><?= e(t('تغيير بريد الدخول')) ?></h2><p class="text-sm text-ink-600 mt-1"><?= e(t('نرسل رابطًا إلى بريدك الحالي ورابطًا إلى الجديد. تبقى تدخل ببريدك الحالي حتى تؤكد الاثنين.')) ?></p></div>
+          <label class="block"><span class="label"><?= e(t('البريد الجديد')) ?></span><input type="email" name="email" required maxlength="190" autocomplete="email" class="input" dir="ltr"></label>
+          <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
+          <?php if ($tfaRow): ?><label class="block"><span class="label"><?= e(t('رمز التحقق أو رمز احتياطي')) ?></span><input name="code" required maxlength="20" autocomplete="one-time-code" class="input" dir="ltr"></label><?php endif; ?>
+          <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('إرسال الرابطين')) ?></button></div></form></dialog>
+        <script>(function () { var d = document.getElementById('ec-dlg'); document.getElementById('ec-open').onclick = function () { d.showModal(); }; d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script><?php endif; ?>
+
         <section class="card acx-c" id="acx-look">
-          <header><span><?= ui_icon('palette', 'w-5 h-5') ?></span><div><h3><?= e(t('اللغة والمظهر')) ?></h3><p><?= e(t('يخصّان حسابك وحدك، ولا يؤثران في فريقك.')) ?></p></div></header>
+          <header><span><?= ui_icon('palette', 'w-5 h-5') ?></span><div><h2><?= e(t('اللغة والمظهر')) ?></h2><p><?= e(t('يخصّان حسابك وحدك، ولا يؤثران في فريقك.')) ?></p></div></header>
           <span class="label"><?= e(t('لغة الواجهة')) ?></span>
           <div class="acx-opt"><?php foreach (['ar' => ['ع', 'العربية'], 'en' => ['EN', 'English']] as $k => [$g, $l]): ?><a href="<?= e(url('pref', ['lang' => $k])) ?>" class="<?= lang() === $k ? 'on' : '' ?>"<?= lang() === $k ? ' aria-current="true"' : '' ?>><i><?= $g ?></i><b><?= $l ?></b><?= ui_icon('check', 'w-4 h-4') ?></a><?php endforeach; ?></div>
           <span class="label"><?= e(t('المظهر')) ?></span>
@@ -222,7 +248,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
 
         <div class="acx-col">
         <section class="card acx-c uc" id="uc" data-url="<?= e(url('account')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-name="<?= e($me['name']) ?>" data-mails="<?= e(json_encode(array_map(function ($x) { return ['email' => $x['email'], 'name' => $x['name'] ?? '', 'preset' => $x['preset'] ?? (($x['type'] ?? '') === 'ms' ? 'outlook' : 'custom'), 'host' => $x['host'] ?? '', 'port' => (string)($x['port'] ?? ''), 'secure' => $x['secure'] ?? '', 'user' => $x['user'] ?? '', 'pw' => !empty($x['pass'])]; }, $ucms), JSON_UNESCAPED_UNICODE)) ?>">
-          <header><span><?= ui_icon('plug', 'w-5 h-5') ?></span><div><h3><?= e(t('قنوات التواصل الخاصة بك')) ?></h3><p><?= e(t('اربط بريدك وواتسابك، فتخرج الرسائل وطلبات التسعير باسمك ومن حساباتك أنت.')) ?></p></div></header>
+          <header><span><?= ui_icon('plug', 'w-5 h-5') ?></span><div><h2><?= e(t('قنوات التواصل الخاصة بك')) ?></h2><p><?= e(t('اربط بريدك وواتسابك، فتخرج الرسائل وطلبات التسعير باسمك ومن حساباتك أنت.')) ?></p></div></header>
           <?php $ucDis = $imp ? ' disabled' : ''; $ucRow = function (string $k, string $id, string $txt, bool $main, bool $multi) use ($ucDis) { ?>
             <div class="acx-ch on"><span class="uc-ic <?= $k === 'mail' ? 'uc-mail' : 'uc-wa' ?>"><?= ui_icon($k === 'mail' ? 'mail' : 'chat', 'w-5 h-5') ?></span>
               <div class="uc-t"><b dir="ltr" class="uc-id"><?= e($txt) ?></b><small><?php if ($main): ?><span class="uc-main">★ <?= e($k === 'mail' ? t('البريد الرئيسي') : t('الرقم الرئيسي')) ?></span><?php elseif ($multi): ?><button type="button" class="uc-mk" data-uc-main="<?= $k ?>" data-id="<?= e($id) ?>"<?= $ucDis ?>><?= e(t('اجعله الرئيسي')) ?></button><?php endif; ?></small></div>
@@ -237,13 +263,13 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
             <?php if ($waOn && count($ucws) < UC_MAX): ?><button type="button" class="uc-add" data-uc-open="wa" data-id=""<?= $ucDis ?>><?= ui_icon('plus', 'w-4 h-4') ?><?= e($ucws ? t('ربط رقم آخر') : t('ربط رقمك')) ?></button><?php endif; ?></div>
         </section>
 
-        <details class="card acx-c acx-out"><summary><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h3><?= e(t('إخراج بقية الأجهزة')) ?></h3><p><?= e(t('يبقى هذا الجهاز وحده داخل حسابك.')) ?></p></div><?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
+        <details class="card acx-c acx-out"><summary><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('إخراج بقية الأجهزة')) ?></h2><p><?= e(t('يبقى هذا الجهاز وحده داخل حسابك.')) ?></p></div><?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="others_out"><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr" aria-label="<?= e(t('كلمة المرور الحالية')) ?>" placeholder="<?= e(t('كلمة المرور الحالية')) ?>"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span><button class="btn-ghost"><?= e(t('أخرجها الآن')) ?></button></form></details>
         </div>
 
         <form method="post" class="card acx-c" id="ac-pw">
           <?= csrf_field() ?><input type="hidden" name="action" value="password">
-          <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h3><?= e(t('كلمة المرور')) ?></h3><p><?= e(t('تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي».')) ?></p></div></header>
+          <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('كلمة المرور')) ?></h2><p><?= e(t('تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي».')) ?></p></div></header>
           <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
           <div class="acx-two">
             <label class="block"><span class="label"><?= e(t('كلمة المرور الجديدة')) ?></span><span class="acx-pw"><input type="password" name="new" id="ac-new" required minlength="8" maxlength="72" aria-describedby="ac-rules" autocomplete="new-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
@@ -259,7 +285,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         <?php require __DIR__ . '/../views/account_security.php'; ?>
 
         <section class="card acx-c acx-wide" id="acx-ws">
-          <header><span><?= ui_icon('building', 'w-5 h-5') ?></span><div><h3><?= e(t('شركاتك')) ?></h3><p><?= e(t('دورك في كل شركة، والانتقال إليها بضغطة واحدة.')) ?></p></div><a href="<?= e(url('workspaces')) ?>" class="btn-ghost !py-1.5 text-sm"><?= e(t('إدارة الشركات')) ?></a></header>
+          <header><span><?= ui_icon('building', 'w-5 h-5') ?></span><div><h2><?= e(t('شركاتك')) ?></h2><p><?= e(t('دورك في كل شركة، والانتقال إليها بضغطة واحدة.')) ?></p></div><a href="<?= e(url('workspaces')) ?>" class="btn-ghost !py-1.5 text-sm"><?= e(t('إدارة الشركات')) ?></a></header>
           <div class="acx-wsl"><?php foreach ($mine as $w): $on = $cur && (int)$cur['id'] === (int)$w['id']; $ok = ws_access_state($w)['ok'] ?? true; ?>
             <div class="acx-w<?= $on ? ' on' : '' ?>"><i><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?></i><div><b dir="auto"><?= e($w['name']) ?></b><small><?= e(role_label((string)$w['my_role'], (int)$w['id'])) ?></small></div>
               <?php if ($on): ?><em><?= e(t('المفتوحة الآن')) ?></em><?php elseif (!$ok): ?><a href="<?= e(url('ws_status', ['id' => (int)$w['id']])) ?>"><?= e(t('متابعة الحالة')) ?></a><?php else: ?><form method="post" action="<?= e(url('switch')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$w['id'] ?>"><button aria-label="<?= e(t('فتح شركة %s', $w['name'])) ?>"><?= e(t('فتح')) ?></button></form><?php endif; ?></div>
@@ -270,11 +296,11 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
 
       <aside class="acx-side">
         <?php if ($pct < 100): ?><section class="card acx-c acx-rd">
-          <header><span class="acx-ring" style="--p:<?= $pct ?>"><b><?= $pct ?>%</b></span><div><h3><?= e(t('جاهزية حسابك')) ?></h3><p><?= e(t('أكمل الخطوات الباقية لتعمل كل المزايا باسمك.')) ?></p></div></header>
+          <header><span class="acx-ring" style="--p:<?= $pct ?>"><b><?= $pct ?>%</b></span><div><h2><?= e(t('جاهزية حسابك')) ?></h2><p><?= e(t('أكمل الخطوات الباقية لتعمل كل المزايا باسمك.')) ?></p></div></header>
           <ul><?php foreach ($todo as $x): [$ok, $l, $h] = $x; if (!$ok && isset($x[3])) $l = $x[3]; ?><li class="<?= $ok ? 'ok' : '' ?>"><?= ui_icon($ok ? 'check' : 'plus', 'w-3.5 h-3.5') ?><?php if ($ok): ?><span><?= e($l) ?></span><?php else: ?><a href="<?= $h ?>"><?= e($l) ?></a><?php endif; ?></li><?php endforeach; ?></ul>
         </section><?php endif; ?>
         <section class="card acx-c acx-act" id="acx-act">
-          <header><span><?= ui_icon('clock', 'w-5 h-5') ?></span><div><h3><?= e(t('آخر نشاطك')) ?></h3><p><?= e(t('إن رأيت نشاطًا لم تقم به، فغيّر كلمة المرور فورًا.')) ?></p></div></header>
+          <header><span><?= ui_icon('clock', 'w-5 h-5') ?></span><div><h2><?= e(t('آخر نشاطك')) ?></h2><p><?= e(t('إن رأيت نشاطًا لم تقم به، فغيّر كلمة المرور فورًا.')) ?></p></div></header>
           <?php if (!$acts): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد نشاط مسجَّل.')) ?></p><?php else: ?>
           <div class="acx-seg" role="group" aria-label="<?= e(t('تصفية النشاط')) ?>"><?php foreach (['' => t('الكل'), 'sec' => t('الدخول والأمان'), 'work' => t('العمل')] as $k => $l): ?><button type="button" data-g="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>" class="<?= $k === '' ? 'on' : '' ?>"><?= e($l) ?></button><?php endforeach; ?></div>
           <div class="acx-log" id="acx-log"><?php $day = ''; $today = fmt_date(gmdate('Y-m-d H:i:s') . 'Z', 'Y-m-d'); $yes = fmt_date(gmdate('Y-m-d H:i:s', time() - 86400) . 'Z', 'Y-m-d');
@@ -287,7 +313,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
     </div>
         <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg ucm" aria-labelledby="uc-mail-h"><form id="uc-mf" data-no-ajax>
           <header class="ucm-h"><span class="ucm-hi"><?= ui_icon('mail', 'w-5 h-5') ?></span>
-            <div class="ucm-ht"><h3 id="uc-mail-h"><?= e(t('ربط بريدك الإلكتروني')) ?></h3><p><?= e(t('لتُرسَل رسائلك وطلبات التسعير من عنوانك وباسمك.')) ?></p></div>
+            <div class="ucm-ht"><h2 id="uc-mail-h"><?= e(t('ربط بريدك الإلكتروني')) ?></h2><p><?= e(t('لتُرسَل رسائلك وطلبات التسعير من عنوانك وباسمك.')) ?></p></div>
             <button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></header>
           <div class="ucm-b">
             <div class="ucm-f">
@@ -318,7 +344,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           <footer class="ucm-ft"><button type="button" class="btn-ghost text-red-600" id="ucm-del" data-uc-del="mail" hidden><?= e(t('إلغاء الربط')) ?></button><span class="ucm-sp"></span><button type="button" class="btn-ghost" data-close><?= e(t('إلغاء')) ?></button><button class="btn-primary" id="ucm-go"><?= e(t('اختبار وحفظ')) ?></button></footer>
         </form></dialog>
         <dialog id="uc-wa-dlg" class="mk-dlg uc-dlg" aria-labelledby="uc-wa-h"><div class="p-6 text-center">
-          <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-lg" id="uc-wa-h"><?= e(t('ربط واتساب')) ?></h3><button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+          <div class="flex items-center justify-between mb-2"><h2 class="font-bold text-lg" id="uc-wa-h"><?= e(t('ربط واتساب')) ?></h2><button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
           <div id="uc-wa-body" aria-live="polite"></div>
         </div></dialog>
     <script>

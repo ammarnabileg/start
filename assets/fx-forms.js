@@ -27,7 +27,7 @@ window.fxFirst = function (name) {
     if (!stIv) stIv = setInterval(place, 300);
   }
   function toast(msg, type) {
-    if (!msg) return;
+    msg = msg && String(msg).replace(/\s*[✓✔✅]\s*$/, ''); if (!msg) return; // للرسالة أيقونتها
     if (!stack) { stack = document.createElement('div'); stack.className = 'fixed bottom-4 inset-x-0 z-[110] flex flex-col items-center gap-2 pointer-events-none px-4 fx-stack'; if ('popover' in stack) stack.popover = 'manual'; document.body.appendChild(stack); }
     // الرسالة نفسها لا تتكرر: نهزّ الموجودة ونمدّد وقتها بدل تكديس نسخ
     var same = [].filter.call(stack.children, function (x) { return x._m === msg && !x._out && x.isConnected; })[0];
