@@ -79,7 +79,7 @@ render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $
     echo $sec('bf-late', 'clock', 'r', t('متابعات ومهام متأخرة'), t('ابدأ بها أولًا'), $nO, count($B['overdue']) + count($B['tasks']), $rows, t('كل المتابعات في موعدها.'));
 
     $rows = ''; $mxI = 1; foreach ($B['stuck'] as $l) $mxI = max($mxI, (int)$l['idle_days']);
-    foreach ($B['stuck'] as $l) $rows .= $row((int)$l['id'], 'bf-row', '<span class="bf-av b" aria-hidden="true">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b dir="auto">' . e($l['name']) . '</b><small>' . e($stages[$l['stage']] ?? $l['stage']) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</small><span class="bf-bar" aria-hidden="true"><i style="width:' . round((int)$l['idle_days'] / $mxI * 100) . '%"></i></span></div><span class="bf-tag b">' . e(t('بلا حركة منذ %s', act_days((int)$l['idle_days']))) . '</span>');
+    foreach ($B['stuck'] as $l) $rows .= $row((int)$l['id'], 'bf-row', '<span class="bf-av b" aria-hidden="true">' . e($ini($l['name'])) . '</span><div class="bf-tx"><b dir="auto">' . e($l['name']) . '</b><small>' . e(crm_stage_name($l)) . ($l['company'] ? ' · ' . e($l['company']) : '') . '</small><span class="bf-bar" aria-hidden="true"><i style="width:' . round((int)$l['idle_days'] / $mxI * 100) . '%"></i></span></div><span class="bf-tag b">' . e(t('بلا حركة منذ %s', act_days((int)$l['idle_days']))) . '</span>');
     echo $sec('bf-stuck', 'alert', 'b', t('صفقات متوقفة'), t('مرّ 14 يومًا أو أكثر دون تواصل'), $T['stuck'], count($B['stuck']), $rows, t('لا توجد صفقات متوقفة.'));
 
     $rows = '';

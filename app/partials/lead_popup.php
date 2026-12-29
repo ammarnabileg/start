@@ -134,7 +134,9 @@ function lead_popup(): string
       <div id="pd-fx" class="pointer-events-none absolute inset-0 overflow-hidden"></div>
     </dialog>
 
-    <script>window.LP = <?= json_encode(['csrf' => csrf_token(), 'importUrl' => url('crm_leads'), 'selfUrl' => url('prospects'), 'leadUrl' => url('crm_leads'), 'stages' => $stages, 'members' => $members, 'L' => lead_popup_L(), 'X' => lead_popup_X()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.LP = <?= json_encode(['csrf' => csrf_token(), 'importUrl' => url('crm_leads'), 'selfUrl' => url('prospects'), 'leadUrl' => url('crm_leads'), 'stages' => $stages, 'pst' => array_map(function ($k) { return crm_stages_in((string)$k); }, array_combine(array_keys(crm_pipelines()), array_keys(crm_pipelines()))), 'members' => $members, 'L' => lead_popup_L(), 'X' => lead_popup_X()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+    /* مراحل مسار هذا العميل، ومعها مرحلته الحالية ولو لم تعد في المسار */
+    LP.st = function (d) { var s = (LP.pst || {})[d && d.pl || 'sales'] || LP.stages, o = {}; Object.keys(LP.stages).forEach(function (k) { if (s[k] || (d && k === d.stage)) o[k] = s[k] || LP.stages[k]; }); return o; };</script>
 <style>
 /* فورم المتابعة جوه تفاصيل العميل = نفس فورم الجدول برّه (ملاحظة + ميعاد + حالة + حفظ) */
 .pd-qf input[name=note]{width:100%;height:2.6rem;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:0 .8rem;background:rgb(var(--ink-50,248 250 252));outline:none}

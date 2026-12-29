@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $l = crm_lead_upsert(['source' => 'manual', 'name' => $name, 'company' => $_POST['company'] ?? '', 'title' => $_POST['title'] ?? '',
             'email' => $_POST['email'] ?? '', 'phone' => $_POST['phone'] ?? '', 'owner_id' => $canManage ? null : $uid, 'respect_owner' => 1]);
         if (!empty($l['locked'])) $json(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')]);
-        if (empty($l['merged']) && isset(crm_pipelines()[$_POST['pl'] ?? '']) && $_POST['pl'] !== 'sales') { db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([(string)$_POST['pl'], (int)$l['id']]); $l = crm_lead((int)$l['id']) + ['merged' => false]; }
+        if (empty($l['merged']) && isset(crm_pipelines()[$_POST['pl'] ?? '']) && $_POST['pl'] !== 'sales') { db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([(string)$_POST['pl'], (int)$l['id']]); crm_pipe_settle((int)$l['id']); $l = crm_lead((int)$l['id']) + ['merged' => false]; }
         log_activity(empty($l['merged']) ? 'crm.add' : 'crm.add_merged', (int)$l['id'] . ' ' . mb_substr($name, 0, 120));
         $json(['ok' => true, 'merged' => !empty($l['merged']), 'lead' => $out($l)]);
     }
@@ -150,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$l || !crm_can_edit($l)) { $skip++; continue; }
             try {
                 if ($op === 'stage') {
+                    if (!isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))[(string)$_POST['stage']])) throw new CrmException(t('هذه المرحلة ليست ضمن مراحل مسار هذا العميل.'));
                     if (!crm_stage_set($l, (string)$_POST['stage'], (string)($_POST['lost_reason'] ?? ''))) { $skip++; continue; }
                 } elseif ($op === 'owner') {
                     $o = $newOwner ?: null; if ((int)($l['owner_id'] ?? 0) === (int)$o) { $skip++; continue; }
@@ -310,6 +311,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'stage') {
         $s = (string)($_POST['stage'] ?? '');
         if (!isset($stages[$s])) $json(['ok' => false, 'error' => t('بيانات ناقصة')]);
+        if (!isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))[$s])) $json(['ok' => false, 'error' => t('هذه المرحلة ليست ضمن مراحل مسار هذا العميل.')]);
         if (crm_stage_set($l, $s, (string)($_POST['lost_reason'] ?? ''))) log_activity('crm.stage', $l['id'] . ' ' . $s);
         $json(['ok' => true, 'lead' => $out(crm_lead((int)$l['id']))]);
     }
@@ -321,6 +323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($has('name')) { if ($in('name', 255) === '') $bad(t('اكتب الاسم.')); $set['name'] = $in('name', 255); }
         foreach (['company' => 255, 'title' => 255, 'note' => 2000, 'next_note' => 255] as $k => $n) if ($has($k)) $set[$k] = $in($k, $n) ?: null;
         if ($has('stage') && !isset($stages[$_POST['stage']])) $bad(t('المرحلة غير موجودة.'));
+        $np = $has('pipeline') && isset(crm_pipelines()[$_POST['pipeline']]) ? (string)$_POST['pipeline'] : (string)($l['pipeline'] ?? 'sales'); if ($has('stage') && (string)$_POST['stage'] !== (string)$l['stage'] && !isset(crm_stages_in($np)[$_POST['stage']])) $bad(t('هذه المرحلة ليست ضمن مراحل مسار هذا العميل.'));
         if ($has('value')) { $v = crm_num($_POST['value']); if ($v === false) $bad(t('اكتب القيمة رقمًا صحيحًا.')); if (crm_num_out($v) !== crm_num_out($l['deal_value'])) { if (crm_deals((int)$l['id'])) $bad(t('القيمة محسوبة من الصفقات. عدّلها من الصفقات.')); $set['deal_value'] = $v; } }
         if ($has('email')) { $em = mb_strtolower($in('email', 255)); if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $bad(t('الإيميل مش صحيح')); if ($em !== mb_strtolower((string)$l['email'])) { $set['email'] = $em ?: null; $set['email_status'] = null; } }
         if ($has('phone') && trim((string)$_POST['phone']) !== (string)$l['phone']) { $raw = trim((string)$_POST['phone']); $ph = $raw === '' ? '' : crm_norm_phone($raw, (string)$l['country']); if ($raw !== '' && $ph === '') $bad(t('الرقم غير صحيح.')); $set['phone'] = $ph ?: null; if ($ph !== '') $set['phone_pending'] = 0; }
@@ -337,6 +340,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             crm_act_add((int)$l['id'], 'note', $owner ? '🤝 ' . t('اتسلّم لـ %s', $toName) . ($hn !== '' ? ': ' . $hn : '') : t('أُزيل المسؤول'));
             if ($owner && $owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), $l['name'] . ($hn !== '' ? ' - ' . $hn : '')]);
         }
+        if (isset($set['pipeline']) && $np !== (string)($l['pipeline'] ?? 'sales')) { crm_pipe_settle((int)$l['id']); $l = crm_lead((int)$l['id']); }
         $chg = $has('stage') && crm_stage_set($l, (string)$_POST['stage'], (string)($_POST['lost_reason'] ?? ''));
         crm_auto_tag(crm_lead((int)$l['id']));
         log_activity('crm.save', $l['id'] . ' ' . implode(',', array_keys($set)));
@@ -514,7 +518,7 @@ header('Content-Type: text/csv; charset=utf-8'); header('Cache-Control: no-store
 header('Content-Disposition: attachment; filename="leads-' . fmt_date(date('Y-m-d H:i:s'), 'Y-m-d') . '.csv"');
 $f = fopen('php://output', 'w'); fwrite($f, "\xEF\xBB\xBF"); $names = array_column($members, 'name', 'id'); $dt = function ($v) { return $v ? fmt_date((string)$v, 'Y-m-d H:i') : ''; };
 fputcsv($f, csv_safe([t('الاسم'), t('المسمى'), t('الشركة'), t('الإيميل'), t('الرقم'), t('الدولة'), t('المرحلة'), t('المصدر'), t('القيمة'), t('المسؤول'), t('المتابعة الجاية'), t('التاجات'), t('ملاحظة'), t('اتضاف')]));
-while ($r = $st->fetch()) fputcsv($f, csv_safe([$r['name'], $r['title'], $r['company'], $r['email'], $r['phone'], crm_country_label((string)$r['country']), $stages[$r['stage']] ?? $r['stage'], $sources[$r['source']] ?? $r['source'], $r['deal_value'], $names[$r['owner_id']] ?? '', $dt($r['next_at']), $r['tags'], $r['note'], $dt($r['created_at'])]));
+while ($r = $st->fetch()) fputcsv($f, csv_safe([$r['name'], $r['title'], $r['company'], $r['email'], $r['phone'], crm_country_label((string)$r['country']), crm_stage_name($r), $sources[$r['source']] ?? $r['source'], $r['deal_value'], $names[$r['owner_id']] ?? '', $dt($r['next_at']), $r['tags'], $r['note'], $dt($r['created_at'])]));
 fclose($f); exit;
 
 // واجهة الصفحة القديمة اتشالت: الصفحة دي بقت API لنافذة العميل + تصدير CSV بس، والعرض في صفحة العملاء (prospects)
