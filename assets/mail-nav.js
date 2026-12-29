@@ -32,7 +32,7 @@
   M.counts = function () { setTimeout(pull, 1200); };
   // ---- ترتيب أقسام المتابعة
   var FG = NV.querySelector('.mb-gg .mb-g'), it = function () { return [].slice.call(FG.querySelectorAll('button')); }, kid = function (b) { return b.dataset.f || (b.hasAttribute('data-my') ? 'my' : 'la'); }, ord = ls('mi_ord'), drag = null;
-  if (Array.isArray(ord)) ord.forEach(function (k) { var b = it().filter(function (x) { return kid(x) === k; })[0]; if (b) FG.appendChild(b); });
+  if (Array.isArray(ord)) (ord.indexOf('day') < 0 ? ['day'].concat(ord) : ord).forEach(function (k) { var b = it().filter(function (x) { return kid(x) === k; })[0]; if (b) FG.appendChild(b); });
   function keep() { ls('mi_ord', it().map(kid)); }
   it().forEach(function (b) { b.draggable = true; b.title = X.dg; b.addEventListener('dragstart', function (ev) { drag = b; ev.dataTransfer.setData('text/x-nav', '1'); }); b.addEventListener('dragover', function (ev) { if (!drag || drag === b) return; ev.preventDefault(); var r = b.getBoundingClientRect(); if (ev.clientY > r.top + r.height / 2) b.after(drag); else b.before(drag); }); b.addEventListener('dragend', function () { drag = null; keep(); });
     b.addEventListener('keydown', function (ev) { if (!ev.altKey || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return; ev.preventDefault(); var y = ev.key === 'ArrowUp' ? b.previousElementSibling : b.nextElementSibling; if (!y || y.tagName !== 'BUTTON') return; if (ev.key === 'ArrowUp') y.before(b); else y.after(b); b.focus(); keep(); }); });
