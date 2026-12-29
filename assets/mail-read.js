@@ -32,7 +32,7 @@
   function link() { var u = new URL(W.dataset.u, location.href); u.searchParams.set('box', M.box()); u.searchParams.set('m', cur.id); return u.href; }
   function zen(on) { G.classList.toggle('zen', on && M.split()); D.classList.toggle('zen', on); W.classList.toggle('zen', on && M.split()); again(); }
   function panel() { D.classList.toggle('ns', !P.sd); }
-  panel();
+  panel(); M.rp = function (k, v) { if (v === undefined) return P[k]; P[k] = v; keep(); again(); panel(); };
   V.onclick = function (ev) {
     var b = ev.target.closest('[data-k]'); if (!b || !cur) return; var k = b.dataset.k;
     if (k === 'zi' || k === 'zo') { P.sz = Math.max(80, Math.min(180, P.sz + (k === 'zi' ? 10 : -10))); keep(); again(); menu(); var n = V.querySelector('[data-k=' + k + ']'); if (!n.disabled) n.focus(); return; }

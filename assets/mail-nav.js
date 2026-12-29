@@ -28,7 +28,7 @@
   // ---- العدادات
   var C = {}; function badge(b, n, t) { var x = b.querySelector('.mb-bd'); if (!n) { if (x) x.remove(); return; } if (!x) { x = document.createElement('em'); x.className = 'mb-bd'; b.appendChild(x); } x.textContent = n > 999 ? '999+' : n; x.title = t.replace('%s', n); }
   function cnt() { NV.querySelectorAll('[data-fo]').forEach(function (b) { var k = b.dataset.fo; badge(b, C[k], k === 'drafts' ? X.dr : X.un); }); var i = BB && BB.querySelector('[data-b=in]'); if (i) badge(i, C.inbox, X.un); }
-  function pull() { if (document.hidden) return; M.get({ ajax: 'cnt' }).then(function (j) { C = j.c || {}; cnt(); }).catch(function () {}); }
+  function pull() { if (document.hidden) return; M.get({ ajax: 'cnt' }).then(function (j) { C = j.c || {}; cnt(); if (M.fresh) M.fresh(j.nw || []); }).catch(function () {}); }
   M.counts = function () { setTimeout(pull, 1200); };
   // ---- ترتيب أقسام المتابعة
   var FG = NV.querySelector('.mb-gg .mb-g'), it = function () { return [].slice.call(FG.querySelectorAll('button')); }, kid = function (b) { return b.dataset.f || (b.hasAttribute('data-my') ? 'my' : 'la'); }, ord = ls('mi_ord'), drag = null;
