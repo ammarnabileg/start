@@ -30,6 +30,12 @@ function ps_err(Throwable $e): string
     error_log('posts: ' . $e->getMessage());
     return t('حدث خطأ. حاول مرة أخرى.');
 }
+/** خطأ أثناء تغيير منشور: انقطاع الخدمة لا يعني أن التغيير لم يتم، فلا يُعرض نص المزوّد التقني */
+function ps_err_w(Throwable $e): string
+{
+    $cut = $e instanceof ZernioException && ((int)$e->status >= 500 || ((int)$e->status === 0 && $e->getMessage() === t('تعذّر الاتصال بخدمة النشر (Zernio) الآن. غالبًا مشكلة مؤقتة؛ حاول مرة أخرى بعد دقائق.')));
+    return $cut ? t('لم يصل رد مؤكد من خدمة النشر. حدّث الصفحة وراجع حالة المنشور قبل أن تعيد المحاولة.') : ps_err($e);
+}
 /** مسودات تنتظر موافقة المدير [رقم المسودة => 1]: التصرف فيها يكون من صفحة الموافقات فقط */
 function ps_pending(): array
 {
@@ -325,7 +331,7 @@ function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
         try {
             $r = pub_update_post($z, $id, $body);
             $t['resp'] = ['message' => $r['message'] ?? null, 'warnings' => $r['warnings'] ?? null, 'scheduledFor' => $r['post']['scheduledFor'] ?? null, 'status' => $r['post']['status'] ?? null];
-        } catch (ZernioException $ex) { $t['error'] = mb_substr($ex->getMessage(), 0, 300); $diag['tries'][] = $t; if (ps_sure_fail($ex) && ((int)$ex->status !== 400 || $name !== 'full')) break; continue; } // رفض مؤكد: لا نكرر الطلب. و400 قد يخص بقية حقول المنشور، فنجرّب الموعد وحده مرة
+        } catch (ZernioException $ex) { $t['error'] = mb_substr($ex->getMessage(), 0, 300); $diag['tries'][] = $t; $lost = !ps_sure_fail($ex) && (int)$ex->status >= 500 ? $ex : null; if (ps_sure_fail($ex) && ((int)$ex->status !== 400 || $name !== 'full')) break; continue; } // رفض مؤكد: لا نكرر الطلب. و400 قد يخص بقية حقول المنشور، فنجرّب الموعد وحده مرة
         // التأكيد دايمًا بقراءة المنشور من جديد، مش من رد التعديل
         $after = pub_get_post($z, $id); $t['after'] = ps_diag_post($after);
         $diag['tries'][] = $t;
@@ -337,5 +343,6 @@ function ps_reschedule(Zernio $z, string $id, DateTime $dt): void
     if ($got) { try { $g = new DateTime($got); $g->setTimezone($tz); $now = $g->format('Y-m-d H:i'); } catch (Throwable $e) {} }
     $err = ''; foreach ($diag['tries'] as $t) if (!empty($t['error'])) { $err = $t['error']; break; }
     log_activity('post.reschedule_failed', $id);
+    if (!empty($lost)) throw $lost; // انقطاع لا رفض: الرسالة من ps_err_w
     throw new ZernioException($err !== '' ? t('رفضت خدمة النشر تغيير الموعد: %s', pub_err_text($err)) : t('لم يتغير الموعد، وما زال المنشور مجدولًا في %s. حدّث الصفحة وحاول مرة أخرى، وإن تكرر ذلك فتواصل مع الدعم.', $now));
 }
