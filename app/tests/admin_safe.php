@@ -48,6 +48,12 @@ $is('ws-12 owner mail is off by default', substr_count($card($w2)['h'], 'name="t
 $wi = $co("Idle $k", $u); $db->exec("UPDATE workspaces SET created_at = NOW() - INTERVAL 60 DAY WHERE id IN ($wi, $w1)"); $ins = $db->prepare('INSERT INTO activity_log (user_id, workspace_id, action, created_at) VALUES (?, ?, ?, NOW() - INTERVAL ? DAY)');
 foreach ([[$u, $wi, 'login', 30], [$u, $wi, 'login', 20], [$u, $wi, 'admin.ws_enter', 1], [$a1, $wi, 'login', 1], [$u, $w1, 'login', 3]] as $r) $ins->execute($r);
 $idle = $db->query('SELECT id FROM workspaces w WHERE id IN (' . "$wi, $w1) AND " . po_idle_where())->fetchAll(PDO::FETCH_COLUMN); $is('ws-08 idle', [array_map('intval', $idle), (int)$db->query('SELECT TIMESTAMPDIFF(DAY, ' . po_last_sql() . ", NOW()) FROM workspaces w WHERE id = $wi")->fetchColumn()], [[$wi], 20]);
+// سجل القرارات لشركتين في صفحة واحدة: كل قرار في بطاقة شركته، ومدير آخر بلا زر رابط أو كلمة مرور
+$d1 = $co("Dec one $k", $u); $d2 = $co("Dec two $k", $u); $wsp($d1, ['action' => 'suspend', 'reason' => "why-one-$k"]); $wsp($d2, ['action' => 'suspend', 'reason' => "why-two-$k"]); $wsp($d2, ['action' => 'activate']);
+$h = $w('p=admin_workspaces&tab=all&q=' . rawurlencode($k)); $cd = []; foreach (preg_split('#(?=<article)#', $h) as $x) foreach ([$d1, $d2] as $i) if (strpos($x, '>' . ws_request_no($i) . '<') !== false) $cd[$i] = [strpos($x, "why-one-$k") !== false, strpos($x, "why-two-$k") !== false];
+$is('ws-13 each decision in its own card', [$cd[$d1] ?? null, $cd[$d2] ?? null], [[true, false], [false, true]]);
+$dl = function (string $m) use ($w, $k): array { $h = $w('p=admin_users&q=' . rawurlencode($m . $k)); $h = (string)substr($h, (int)strpos($h, 'adm-tbl')); $h = preg_replace('#<dialog.*?</dialog>#s', '', $h); return [strpos($h, 'data-dlg="du-link"') !== false, strpos($h, 'data-dlg="du-pass"') !== false]; };
+$is('users-02 no buttons for another admin', [$dl('second'), $dl('member')], [[false, false], [true, true]]);
 // سجل النشاط: مدة افتراضية وتنقل بآخر رقم وبحث وتصدير
 $ac = function (string $q) use ($w): string { return $w('p=admin_activity&' . $q); }; $wa = $co("شركة سجل $k", $u); $ids = []; $ia = $db->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details, created_at) VALUES (?, ?, ?, ?, NOW() - INTERVAL ? DAY)');
 for ($i = 1; $i <= 120; $i++) $ia->execute([$u, $wa, 'form.update', "row-$i-$k", 2]); $ia->execute([$u, $wa, 'login', "old-$k", 50]);
