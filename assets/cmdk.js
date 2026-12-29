@@ -26,7 +26,7 @@
   function render(leads, keep, wait, more, failed) {
     var pk = keep && items[idx] ? items[idx].u : null, q = norm(inp.value.trim()), html = '', groups = [];
     if (!q) { var r = recent(); if (r.length) groups.push([C.tr.recent, r.map(function (x) { return { l: x.l, g: x.g, u: x.u, ic: uic('clock', 'w-4 h-4 text-ink-400') }; })]); }
-    var acts = C.acts.map(function (a) { return { l: a.l, u: a.u, ic: uic('zap', 'w-4 h-4 text-amber-500'), s: score(a.l, q) }; }).filter(function (a) { return a.s > 0; }).sort(function (a, b) { return b.s - a.s; });
+    var acts = C.acts.map(function (a) { return { l: a.l, u: a.u, fn: a.fn, ic: uic('zap', 'w-4 h-4 text-amber-500'), s: score(a.l, q) }; }).filter(function (a) { return a.s > 0; }).sort(function (a, b) { return b.s - a.s; });
     var pages = C.pages.map(function (p) { return { l: p.l, g: p.g || p.s, u: p.u, ic: icon(p.i), s: Math.max(score(p.l, q), score(p.g || '', q) * 0.8, score(p.s || '', q) * 0.6, q ? wsc(p.x, q) * 0.9 : 0) }; }).filter(function (p) { return p.s > 0; }).sort(function (a, b) { return b.s - a.s; });
     if (leads && leads.length) groups.push([C.tr.leads, leads.map(function (l) { return { l: l.name, g: l.sub, u: C.lead + l.id, ic: uic('magnet', 'w-4 h-4 text-lime-600') }; })]);
     if (acts.length) groups.push([C.tr.acts, acts.slice(0, q ? 5 : 6)]);
@@ -48,7 +48,7 @@
   var AR = document.documentElement.lang !== 'en', st = document.createElement('span'), stT = null; st.className = 'sr-only'; st.setAttribute('role', 'status'); list.after(st);
   function say(t) { clearTimeout(stT); stT = setTimeout(function () { st.textContent = t; }, 400); }
   function hl() { Array.prototype.forEach.call(list.querySelectorAll('.ck-it'), function (a) { var on = +a.dataset.i === idx; a.classList.toggle('bg-brand-50', on); a.setAttribute('aria-selected', on); if (on) inp.setAttribute('aria-activedescendant', a.id); a.classList.toggle('text-brand-800', on); if (on) a.scrollIntoView({ block: 'nearest' }); }); }
-  function go(it) { if (!it) return; if (!it.nr) remember(it); close(); var to = new URL(it.u, document.baseURI), same = to.hash && to.href.split('#')[0] === location.href.split('#')[0]; location.href = to.href; if (same) location.reload(); }
+  function go(it) { if (!it) return; if (it.fn) { close(); return it.fn(); } if (!it.nr) remember(it); close(); var to = new URL(it.u, document.baseURI), same = to.hash && to.href.split('#')[0] === location.href.split('#')[0]; location.href = to.href; if (same) location.reload(); }
   function open() { if (!box.classList.contains('hidden')) return; last = document.activeElement; inp.setAttribute('aria-expanded', 'true'); document.documentElement.style.overflow = 'hidden'; box.classList.remove('hidden'); box.classList.add('flex'); box.setAttribute('aria-hidden', 'false'); inp.value = ''; render(); setTimeout(function () { inp.focus(); }, 10); }
   function close() { if (box.classList.contains('hidden')) return; seq++; clearTimeout(tmr); if (ctl) ctl.abort(); inp.setAttribute('aria-expanded', 'false'); document.documentElement.style.overflow = ''; if (last && last.focus) last.focus(); box.classList.add('hidden'); box.classList.remove('flex'); box.setAttribute('aria-hidden', 'true'); }
   inp.addEventListener('input', function () {
@@ -67,6 +67,6 @@
   box.addEventListener('click', function (e) { if (e.target === box) close(); });
   ['ck-open', 'ck-open-m'].forEach(function (id) { var b = document.getElementById(id); if (b) b.addEventListener('click', open); });
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK' && !/^[a-z]$/i.test(e.key))) { e.preventDefault(); if (document.querySelector('dialog[open]')) return; /* نافذة مفتوحة: البحث يظهر تحتها ولا يُستعمل */ box.classList.contains('hidden') ? open() : close(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK' && !/^[a-z]$/i.test(e.key))) { e.preventDefault(); if (document.querySelector('dialog:modal')) return; /* نافذة مفتوحة: البحث يظهر تحتها ولا يُستعمل */ box.classList.contains('hidden') ? open() : close(); }
   });
 })();

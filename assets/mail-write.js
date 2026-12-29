@@ -44,7 +44,7 @@
   function mine() { return [].map.call(q('#mc-from').options, function (o) { return dom(o.text.split(' ')[0]); }).filter(function (d) { return d && !FREE.test(d); }); }
   function outer(a) { var m = mine(); return m.length && w.RX.test(a) && !m.some(function (d) { return dom(a) === d || dom(a).slice(-d.length - 1) === '.' + d; }); }
   MI.chip = function (s, a, k) {
-    var n = w.seen[a.toLowerCase()] || a; s.insertAdjacentHTML('afterbegin', '<i class="mi-av av' + MI.tone(a) + '" aria-hidden="true">' + e(MI.ini(n)) + '</i>'); s.title = a; if (outer(a)) { s.classList.add('ex'); s.title = X.ext + ': ' + a; }
+    var n = w.seen[a.toLowerCase()] || a; s.insertAdjacentHTML('afterbegin', '<i class="mi-av" data-c="' + MI.tone(a) + '" aria-hidden="true">' + e(MI.ini(n)) + '</i>'); s.title = a; if (outer(a)) { s.classList.add('ex'); s.title = X.ext + ': ' + a; }
     s.draggable = true; s.addEventListener('dragstart', function (ev) { ev.dataTransfer.setData('text/x-chip', JSON.stringify([k, a])); ev.dataTransfer.effectAllowed = 'move'; }); clearTimeout(MI._ex); MI._ex = setTimeout(exn, 30);
   };
   function exn() { var c = w.st().ch, l = ['to', 'cc', 'bcc'].reduce(function (a, k) { return a.concat(c[k]); }, []).filter(outer), i = l.length && l.length < ['to', 'cc', 'bcc'].reduce(function (a, k) { return a + c[k].length; }, 0); EXN.hidden = !i; EXN.textContent = i ? X.exn.replace('%s', function () { return l.slice(0, 3).join('، ') + (l.length > 3 ? ' +' + (l.length - 3) : ''); }) : ''; }
