@@ -39,7 +39,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['setup'])) {
 // «ما يحتاجك الآن»: تم، أو تأجيل إلى الغد، أو تراجع
 if (($_GET['ajax'] ?? '') === 'todo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf(); header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['ok' => home_todo_set(is_string($_POST['k'] ?? null) ? $_POST['k'] : '', is_string($_POST['act'] ?? null) ? $_POST['act'] : '')]); exit;
+    $tv = function (string $n): string { return is_string($_POST[$n] ?? null) ? $_POST[$n] : ''; };
+    if (home_todo_set($tv('k'), $tv('act'), $tv('s'))) { echo '{"ok":true}'; exit; }
+    http_response_code(422); echo json_encode(['ok' => false, 'error' => t('هذا البند لم يعد في القائمة. حدّث الصفحة ثم حاول.')], JSON_UNESCAPED_UNICODE); exit;
 }
 
 // كارت الإعلانات: بيتحمّل بعد الصفحة (طلب منفصل) عشان الرئيسية ما تستناش زيرنيو، ومتخزن 5 دقايق
@@ -47,13 +49,15 @@ if (($_GET['ajax'] ?? '') === 'ads') {
     header('Content-Type: text/html; charset=utf-8');
     if (!$z || !can('ads.view') || !module_enabled('ads')) exit;
     $ck = 'dash_ads_' . (int)ws('id') . '_' . lang(); // كان بيتحفظ HTML بلغة واحدة: الكارت كان بيظهر إنجليزي جوه الواجهة العربي
-    if (!empty($_SESSION['dash_ads_force'])) { unset($_SESSION['dash_ads_force']); Zernio::$noCache = true; }
+    if (!empty($_SESSION['dash_ads_force'])) { unset($_SESSION['dash_ads_force']); $z->freshen(); } // المحفوظ يُلغى، والطلبان يبقيان متوازيين
     if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 300) { echo $_SESSION[$ck]['h']; exit; }
     $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
     [$f7, $t7] = ads_date_range('7');
     try {
         $fxd = getenv('UI_FIXTURES');
         $fx = $fxd && is_file($fxd . '/ads.json') ? json_decode((string)file_get_contents($fxd . '/ads.json'), true) : null;
+        $aq = function (string $f, string $t): array { return ['fromDate' => $f, 'toDate' => $t, 'limit' => 100]; };
+        if (!$fx && method_exists($z, 'prefetch')) $z->prefetch([['/v1/ads/campaigns', $aq($f7, $t7) + ['profileId' => zernio_profile()]], ['/v1/ads/campaigns', $aq($today, $today) + ['profileId' => zernio_profile()]]]); // الأسبوع واليوم معًا
         $wk = $fx ?: ads_campaigns($z, ['fromDate' => $f7, 'toDate' => $t7, 'limit' => 100]);
         $td = $fx ? ['campaigns' => array_map(function ($c) { foreach ($c['metrics'] as $k => $v) $c['metrics'][$k] = is_numeric($v) && $k !== 'ctr' && $k !== 'cpc' ? $v / 7 : $v; return $c; }, $fx['campaigns'])] : ads_campaigns($z, ['fromDate' => $today, 'toDate' => $today, 'limit' => 100]);
     } catch (ZernioException $ex) {
@@ -116,15 +120,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent
             else flash($made ? 'success' : 'error', $made ? t('بدأت كتابة الخطة في الخلفية. تابعها في خطة المحتوى وراجعها قبل النشر.') : ($why && ($why['agent'] ?? '') === 'content' && (int)($why['t'] ?? 0) > time() - 3600 ? t((string)$why['text'], ...array_map('strval', (array)($why['args'] ?? []))) : t('تعذرت كتابة الخطة الآن. تأكد من ربط الذكاء الاصطناعي ومن اكتمال ملف الشركة.')));
         } else flash('success', t('حُفظت إعدادات وكيل المحتوى.'));
     } else flash('error', t('لا تملك صلاحية تعديل وكيل المحتوى.'));
-    header('Location: index.php?p=dashboard#agent-today'); exit;
+    header('Location: ' . url('dashboard') . '#agent-today'); exit;
 }
 
 // فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) - طلب خفيف للـ polling
 if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
-    header('Content-Type: application/json; charset=utf-8');
-    $out = [];
-    foreach (ai_team_states((int)ws('id')) as $k => $st) $out[$k] = $st['active'] ? 1 : 0;
-    echo json_encode($out); exit;
+    $out = ai_team_states_shared((int)ws('id')); $tag = '"' . md5($out) . '"';
+    header('Cache-Control: private, no-cache'); header('ETag: ' . $tag);
+    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $tag) { http_response_code(304); exit; } // لم يتغيّر شيء
+    header('Content-Type: application/json; charset=utf-8'); echo $out; exit;
 }
 
 // «تحديث»: مرة كل 30 ثانية على الأكثر، ثم نعود إلى الرابط النظيف حتى لا يعيد تحديث المتصفح جلب كل شيء
@@ -336,7 +340,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <?php elseif ($qa): ?><details class="dqa"><summary class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة')) ?></summary><div><?php foreach ($qa as [$ql, $qi, $qu]): ?><a href="<?= e($qu) ?>"><?= ui_icon($qi, 'w-4 h-4') ?><?= e($ql) ?></a><?php endforeach; ?></div></details><?php endif; ?>
         <?php if ($z): ?><a href="<?= e(url('dashboard', ['refresh' => 1])) ?>" id="dash-refresh" class="tb px-3 gap-1.5 text-sm" title="<?= e($ageM ? t('البيانات محفوظة منذ %s دقيقة. اضغط لجلبها من جديد.', $ageM) : t('جلب البيانات من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?><span class="hidden sm:inline"><?= e(t('تحديث')) ?></span></a><?php endif; ?>
         <?php if ($z): ?><span id="dash-age" class="self-center text-[11px] text-ink-500" role="status"><?= e($dashWait ? t('جارٍ تحديث البيانات…') : ($ageM ? t('محدّثة منذ %s د', $ageM) : '')) ?></span><?php endif; ?>
-        <button type="button" id="dash-edit" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
+        <button type="button" id="dash-edit" aria-pressed="false" class="tb px-3 gap-1.5 text-sm" title="<?= e(t('تخصيص الرئيسية')) ?>"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="hidden sm:inline"><?= e(t('تخصيص')) ?></span></button>
       </div>
     </div>
 
@@ -351,13 +355,13 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         var box = document.getElementById('ai-workforce'); if (!box) return;
         function apply(s) { if (window.AIWorkforceSignals && s) window.AIWorkforceSignals.setStates(s); }
         function poll() {
-          if (document.hidden) return;
-          fetch('index.php?p=dashboard&ajax=aiteam', { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' })
+          if (document.hidden || !box.isConnected || !box.closest('details').open) return; // مطوي أو مخفي: لا يراه أحد
+          fetch(<?= json_encode(url('dashboard', ['ajax' => 'aiteam']), JSON_HEX_TAG) ?>, { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-cache' })
             .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } return r.ok ? r.json() : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
         }
         // نزامن فورًا مع نشاط الشركة الحالية (مش بننتظر 9 ثواني) عشان ما تظهرش حالة شركة سابقة بعد التبديل
         var tm = setInterval(poll, 9000); poll();
-        document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); }); box.closest('details').addEventListener('toggle', poll);
         window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); });
       })();
       </script>
@@ -416,7 +420,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
               <?php $wi = (int)$w['dt']->format('w'); ?><div class="text-[11px] text-ink-500"><?php if ($isT): ?><?= e(t('النهارده')) ?><?php else: ?><span class="wk-l"><?= e([t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')][$wi]) ?></span><span class="wk-s"><?= e(lang() === 'ar' ? ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'][$wi] : $w['dt']->format('D')) ?></span><?php endif; ?></div>
               <div class="text-sm font-semibold text-ink-900 tabular-nums"><?= $w['dt']->format('j') ?></div>
               <?php if ($w['n']): ?>
-                <a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="mt-1 flex items-center justify-center gap-0.5"><span class="rounded-full bg-brand-600 text-[#fff] text-[10px] px-1.5 tabular-nums"><?= $w['n'] ?></span></a>
+                <a href="<?= e(url('posts', ['view' => 'cal', 'd' => $wk])) ?>" class="dash-dn mt-1 flex items-center justify-center gap-0.5" aria-label="<?= e(t('منشورات %s: %s', dash_day($w['dt']->format('c')), $w['n'])) ?>"><span class="rounded-full bg-brand-600 text-[#fff] text-[10px] px-1.5 tabular-nums"><?= $w['n'] ?></span></a>
                 <div class="flex justify-center gap-0.5 mt-1"><?php foreach (array_slice(array_keys($w['pf']), 0, 3) as $pp) echo platform_icon($pp, 'w-3 h-3'); ?></div>
               <?php elseif ($cut !== '' && $wk > $cut): ?><div class="mt-1 h-6 text-ink-400" title="<?= e(t('لم يُحمّل عدد هذا اليوم. افتح التقويم.')) ?>">—</div>
               <?php elseif (can('posts.create') && !$past): ?>
@@ -667,9 +671,9 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     <?php if ($steps && $suSkip && $stepsDone < count($steps)): ?><form method="post" data-no-ajax class="mt-4"><?= csrf_field() ?><input type="hidden" name="setup" value="show"><button class="link text-sm"><?= e(t('إظهار خطوات الإعداد (أُنجز %s من %s)', $stepsDone, count($steps))) ?></button></form><?php endif; ?>
 
     <script>window.DSX = <?= json_encode(['fill' => $dashWait ? url('dashboard', ['ajax' => 'fill']) : '', 'home' => url('dashboard'), 'fillMsg' => t('جارٍ تحديث البيانات…'), 'fillErr' => t('تعذّر تحديث البيانات الآن.'), 'again' => t('إعادة المحاولة'), 'uid' => (int)(current_user()['id'] ?? 0), 'lead' => can('crm.view') && !can('ads.view') && !can('posts.view') ? 'myday' : (can('ads.view') && !can('crm.view') && !can('posts.view') ? 'ads' : (can('posts.view') && !can('crm.view') && !can('ads.view') ? 'brief' : '')), 'ws' => (int)ws('id'), 'lay' => $lay, 'cm' => $wantCm, 'layUrl' => url('dashboard', ['ajax' => 'layout']), 'csrf' => csrf_token(), 'hidN' => t('أقسام مخفية: %s'), 'show' => t('إظهارها'), 'saveErr' => t('تعذر حفظ التخصيص. تحقق من الاتصال ثم حاول.'), 'tzOff' => (new DateTime('now', $tz))->getOffset(),
-      'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'chars' => t('حرف'),
+      'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'hideS' => t('إخفاء: %s'), 'showS' => t('إظهار: %s'), 'foldS' => t('طيّ أو فتح: %s'),
       'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم.'),
-      'kinds' => ['lead' => t('عميل'), 'camp' => t('حملة'), 'tender' => t('منافسة'), 'form' => t('نموذج'), 'plan' => t('خطة محتوى')], 'todoUrl' => url('dashboard', ['ajax' => 'todo']), 'hid' => t('أُخفي البند.'), 'tmr' => t('سيعود غدًا.'), 'undo' => t('تراجع'),
+      'kinds' => ['lead' => t('عميل'), 'camp' => t('حملة'), 'tender' => t('منافسة'), 'form' => t('نموذج'), 'plan' => t('خطة محتوى')], 'todoUrl' => url('dashboard', ['ajax' => 'todo']), 'hid' => t('أُخفي البند.'), 'tmr' => t('سيعود غدًا.'), 'undo' => t('تراجع'), 'more' => t('عرض الباقي (%s)'),
       'names' => ['pulse' => t('أسبوعك وأهدافك'), 'tenders' => t('منافسات تناسبك'), 'last' => t('آخر ما عملت عليه'), 'todo' => t('ما يحتاجك الآن'), 'aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/dashboard.js?v=<?= asset_v('assets/dashboard.js') ?>"></script>
     <?php

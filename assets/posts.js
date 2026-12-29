@@ -144,6 +144,10 @@
     var calV = 'month'; try { calV = (X.calPref && X.calPref.v) || localStorage.getItem('cal-v') || 'month'; } catch (e) {}
     function savePref() { var fd = new FormData(); fd.append('action', 'calpref'); fd.append('v', calV); fd.append('busy', (X.q || {}).busyN || 6); fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).catch(function () {}); }
     var wk = siteNow(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() - start + 7) % 7));
+    // رابط يوم بعينه (من الرئيسية): التقويم يفتح عنده ويميّزه
+    var goDay = (new URLSearchParams(location.search).get('d') || '').match(/^(\d{4})-(\d{2})-(\d{2})$/), goKey = '';
+    if (goDay) { var gdt = new Date(+goDay[1], +goDay[2] - 1, +goDay[3]); goKey = gdt.getFullYear() + '-' + (gdt.getMonth() + 1) + '-' + gdt.getDate(); cur = new Date(gdt.getFullYear(), gdt.getMonth(), 1); wk = new Date(gdt); wk.setDate(wk.getDate() - ((wk.getDay() - start + 7) % 7));
+      setTimeout(function () { var c = grid.querySelector('[data-day="' + goKey + '"]'); if (c && calV !== 'week') c.scrollIntoView({ block: 'center' }); }, 400); }
     var weekBox = $('#cal-week');
     // الفترة المتحمّلة من السيرفر؛ لو اللي قدامك برّاها بنجيبها ونضيفها
     var loaded = X.calRange ? [X.calRange[0], X.calRange[1]] : null, loading = false;
@@ -227,7 +231,7 @@
         var inM = d.getMonth() === cur.getMonth(), items = (by[key(d)] || []).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }), fut = d >= (function () { var s0 = siteNow(); s0.setHours(0, 0, 0, 0); return s0; })();
         var cell = document.createElement('div'); cell.dataset.day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
         cell.className = 'group relative min-h-[7.5rem] border-b border-e border-ink-100 p-1.5 transition ' + (inM ? 'bg-white' : 'bg-ink-50/60') + (fut && inM ? ' hover:bg-brand-50/30' : '');
-        cell.classList.add('cal-day'); if (!inM) cell.classList.add('cal-out'); if (key(d) === today) cell.classList.add('cal-today');
+        cell.classList.add('cal-day'); if (!inM) cell.classList.add('cal-out'); if (key(d) === today) cell.classList.add('cal-today'); if (goKey && key(d) === goKey) cell.classList.add('cal-go');
         cell.innerHTML = '<div class="flex items-center justify-between mb-1"><span class="text-xs tabular-nums w-6 h-6 rounded-full flex items-center justify-center ' + (key(d) === today ? 'bg-brand-600 text-[#fff] font-semibold' : inM ? 'text-ink-700' : 'text-ink-300') + '">' + d.getDate() + '</span>' + (fut && inM && X.compose ? '<a class="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition w-6 h-6 rounded-lg flex items-center justify-center text-brand-600 hover:bg-brand-100" title="' + esc(X.newHere) + '" aria-label="' + esc(X.newHere) + '" href="' + esc(newAt(d)) + '">+</a>' : '') + '</div>';
         items.slice(0, 3).forEach(function (p) {
           var a = document.createElement('a'); a.href = X.edit.replace('__ID__', encodeURIComponent(p.id));

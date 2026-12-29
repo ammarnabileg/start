@@ -10941,4 +10941,11 @@ Here is your quote: %s
     'نشر الآن' => 'Publish now',
     'لا يوجد سطر يطابق البحث أو التصفية.' => 'No row matches the search or filter.',
     'ستُحذف المسودة المحفوظة على هذا الجهاز (%s سطر)، ولا يمكن التراجع.' => 'The draft saved on this device will be deleted (rows: %s). This can\'t be undone.',
+    'هذا البند لم يعد في القائمة. حدّث الصفحة ثم حاول.' => 'This item is no longer in the list. Refresh the page and try again.',
+    'منشورات %s: %s' => 'Posts on %s: %s',
+    'إخفاء: %s' => 'Hide: %s',
+    'إظهار: %s' => 'Show: %s',
+    'طيّ أو فتح: %s' => 'Collapse or expand: %s',
+    'العملاء الجدد في آخر 7 أيام' => 'New leads in the last 7 days',
+    'الصفقات الرابحة في آخر 7 أيام' => 'Deals won in the last 7 days',
 ];
