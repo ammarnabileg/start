@@ -141,7 +141,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     document.addEventListener('click',function(e){if(!P.hidden&&!P.contains(e.target)&&!b.contains(e.target))close()});
     document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!P.hidden)close()});addEventListener('resize',function(){if(!P.hidden)place()});
     P.querySelector('.nt-tabs').addEventListener('click',function(e){var t=e.target.closest('[data-f]');if(!t)return;f=t.dataset.f;P.querySelectorAll('.nt-tabs button').forEach(function(x){x.classList.toggle('on',x===t)});draw()});
-    var sent=false,all=P.querySelector('.nt-allr');function badge(n){var bd=b.querySelector('[data-bell-badge]');b.dataset.n=n;if(bd){if(n>0)bd.textContent=n;else bd.remove()}all.hidden=!(n>+b.dataset.fix)}
+    var sent=false,all=P.querySelector('.nt-allr');function badge(n){var bd=b.querySelector('[data-bell-badge]');b.dataset.n=n;b.dataset.rz=1;if(bd){if(n>0)bd.textContent=n;else bd.remove()}all.hidden=!(n>+b.dataset.fix)}
     function send(d){var fd=new FormData();for(var k in d)fd.append(k,d[k]);fd.append('_csrf',P.dataset.csrf);return fetch(P.dataset.seen,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':P.dataset.csrf}}).then(function(r){return r.json()})}
     /* يُعلَّم ما عُرض في القائمة وحده، والباقي يبقى في العدّاد */
     function seen(){var ids=items.filter(function(x){return x.new&&x.id}).map(function(x){return x.id});if(sent||!ids.length){if(!sent)badge(+b.dataset.n||0);return}sent=true;send({action:'seen_ids',ids:JSON.stringify(ids)}).then(function(j){if(!j.ok)throw 0;badge(Math.max(0,(+b.dataset.n||0)-ids.length))}).catch(function(){sent=false})}
@@ -198,15 +198,16 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     </summary>
     <div class="menu bottom-full start-3 mb-2">
       <?php if ($myWorkspaces): ?><div class="px-3 pt-2 pb-1 text-xs text-ink-400"><?= e(t('شركاتك')) ?></div><?php endif; ?>
-      <?php foreach ($myWorkspaces as $w): $on = $curWs && (int)$curWs['id'] === (int)$w['id']; ?>
-        <form method="post" action="<?= e(url('switch')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$w['id'] ?>">
+      <?php if (count($myWorkspaces) > 8): ?><div class="px-2 pb-1"><input id="ws-q" type="search" class="input !py-1.5 text-sm" placeholder="<?= e(t('ابحث عن شركة')) ?>" aria-label="<?= e(t('ابحث عن شركة')) ?>" autocomplete="off"></div><?php endif; ?>
+      <div class="ws-l"><?php foreach ($myWorkspaces as $w): $on = $curWs && (int)$curWs['id'] === (int)$w['id']; ?>
+        <form method="post" action="<?= e(url('switch')) ?>" data-wsn="<?= e($w['name']) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$w['id'] ?>">
           <button class="menu-item <?= $on ? 'bg-ink-200/60 text-ink-900' : '' ?>">
             <span class="w-6 h-6 rounded-md bg-ink-300 text-ink-900 text-xs flex items-center justify-center font-bold shrink-0"><?= e(mb_substr($w['name'], 0, 1)) ?></span>
             <span class="flex-1 truncate"><?= e($w['name']) ?></span>
             <?php if ($on): ?><?= $icon('M5 13l4 4L19 7', 'w-4 h-4') ?><?php endif; ?>
           </button>
         </form>
-      <?php endforeach; ?>
+      <?php endforeach; ?></div>
       <div class="border-t border-ink-200 my-1.5"></div>
       <a href="<?= e(url('workspaces')) ?>" class="menu-item"><?= $icon('M12 5v14M5 12h14', 'w-4 h-4') ?> <?= e(t('شركة جديدة / إدارة الشركات')) ?><?= $invites ? ' <span class="badge bg-rose-50 text-rose-600 ms-auto">' . count($invites) . '</span>' : '' ?></a>
     </div>

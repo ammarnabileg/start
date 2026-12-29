@@ -72,6 +72,8 @@ if ($page === 'preview_exit' && $_SERVER['REQUEST_METHOD'] !== 'POST') redirect(
 xl_guard($page); // جلسة قادمة من نظام خارجي: محصورة في شركتها وتنتهي بإيقاف الربط
 ws_roles_expire(); // قبل أي قراءة للأدوار، ومع كل مدخل (المتصفح، والتشغيل الدوري، والربط الخارجي)
 
+// حالة الجلسة لصفحة مفتوحة انتهت جلستها: بعد الدخول في تبويب آخر تأخذ الرمز الجديد وتكمل دون إعادة تحميل
+if ($page === 'sess' && $_SERVER['REQUEST_METHOD'] === 'GET') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); $su = current_user(); exit(json_encode($su ? ['in' => true, 'uid' => (int)$su['id'], 'ws' => current_workspace() ? (int)ws('id') : 0, 'csrf' => csrf_token()] : ['in' => false])); }
 $public = ['link_api', 'link_enter', 'partner_api', 'home', 'tender', 'analyze', 'grow', 'login', 'forgot', 'reset', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'wa_agent_hook'];
 // علامة «كان مسجّل دخول» (مش سر، مجرد 1): بتتحط طول ما المستخدم داخل وبتتمسح عند الخروج.
 // لو موجودة ومفيش مستخدم = الجلسة انتهت فعلًا (مش زائر جديد).
@@ -79,7 +81,7 @@ if (current_user() && empty($_COOKIE['zin'])) setcookie('zin', '1', ['expires' =
 if (!in_array($page, $public, true) && !current_user()) {
     // الجلسة انتهت: نقول له السبب ونرجعه لنفس الصفحة بعد الدخول
     // طلبات الخلفية (fetch / ajax / POST من الصفحة) لا تُحفظ صفحةً للرجوع إليها، ولا تستهلك علامة انتهاء الجلسة: نردّ JSON فقط
-    $json = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']);
+    $json = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']) || !empty($_SERVER['HTTP_X_FX']);
     // فتح الرابط في تبويب (تنقّل صريح من المتصفح) ليس طلب خلفية حتى لو كان رابط ajax: نحوّله لصفحة الدخول بدل عرض JSON خام
     $nav = ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate'; // وضع navigate لا يستطيع أي سكربت تزويره، فهو تحميل صفحة حقيقي مهما كانت بقية الترويسات (تطبيق مثبَّت، إضافات المتصفح)
     $bg = !$nav && ($json || isset($_GET['ajax']) || (($_SERVER['HTTP_SEC_FETCH_MODE'] ?? 'navigate') !== 'navigate') || (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document') !== 'document'));
@@ -157,6 +159,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && current_workspace() && !in_array($p
         if ($wantsJson) { http_response_code(409); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE)); }
         flash('error', $msg); redirect(url($page));
     }
+}
+
+// والقراءة من الخلفية كذلك: تبويب مفتوح على شركة لا يعرض نتائج شركة أخرى تحت اسمها
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($gw = (string)($_SERVER['HTTP_X_WS_ID'] ?? '')) !== '' && ctype_digit($gw) && !in_array($page, $noWorkspacePages, true) && current_workspace() && (int)$gw !== (int)ws('id')) {
+    http_response_code(409); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+    exit(json_encode(['ok' => false, 'ws_changed' => true, 'error' => t('فُتحت شركة أخرى في تبويب آخر. حدّث الصفحة لتكمل.')], JSON_UNESCAPED_UNICODE));
 }
 
 // قسم مقفول للشركة دي
