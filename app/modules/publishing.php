@@ -100,6 +100,10 @@ function pub_queue_mode_ids(int $wid): array
  */
 function pub_queue_redistribute(Zernio $z, array $body): array
 {
+    $so = ZernioMulti::$solo; ZernioMulti::$solo = true; try { return pub_queue_redistribute1($z, $body); } finally { ZernioMulti::$solo = $so; } // كل جزء يُنقل وحده
+}
+function pub_queue_redistribute1(Zernio $z, array $body): array
+{
     $multi = $z instanceof ZernioMulti && $z->isMulti(); $pid = (string)$body['profileId']; $qid = (string)$body['queueId'];
     $res = ['moved' => 0, 'failed' => 0, 'left' => 0, 'why' => ''];
     $ts = function ($p) { return (int)strtotime((string)($p['scheduledFor'] ?? '')); }; $txt = function ($p) { return trim((string)($p['content'] ?? '')); };
@@ -187,7 +191,7 @@ function pub_queue_rs(?array $v = null): ?array
  */
 function pub_queue_move(Zernio $z, string $pid, string $from, string $to): array
 {
-    $res = ['moved' => 0, 'failed' => 0, 'why' => '']; $was = Zernio::$noCache; Zernio::$noCache = true; @set_time_limit(280); $end = time() + 200;
+    $res = ['moved' => 0, 'failed' => 0, 'why' => '']; $was = Zernio::$noCache; Zernio::$noCache = true; $so = ZernioMulti::$solo; ZernioMulti::$solo = true; @set_time_limit(280); $end = time() + 200;
     try {
         if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
         else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 5; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
@@ -206,7 +210,7 @@ function pub_queue_move(Zernio $z, string $pid, string $from, string $to): array
                 $used[$oid] = 1; try { ps_reschedule($z, (string)$oid, new DateTime('@' . $ts($now))); } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); }
             }
         }
-    } finally { Zernio::$noCache = $was; }
+    } finally { Zernio::$noCache = $was; ZernioMulti::$solo = $so; }
     return $res;
 }
 
