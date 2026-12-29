@@ -73,7 +73,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'activate':
             if ($self) { flash('error', t('لا يمكنك إيقاف حسابك بنفسك.')); break; }
             if ($action === 'suspend' && $isAdm) { flash('error', t('أزل صلاحية مدير المنصة من هذا الحساب قبل إيقافه.')); break; }
-            $pdo->prepare("UPDATE users SET status = ? WHERE id = ?")->execute([$action === 'suspend' ? 'suspended' : 'active', $id]);
+            $up = $pdo->prepare($action === 'suspend' ? "UPDATE users SET status = 'suspended' WHERE id = ? AND role <> 'admin' AND COALESCE(status, 'active') <> 'suspended'" : "UPDATE users SET status = 'active' WHERE id = ? AND COALESCE(status, 'active') <> 'active'"); $up->execute([$id]);
+            if (!$up->rowCount()) { flash('info', t('لم يتغير شيء: تغيّرت حالة هذا الحساب من قبل.')); break; }
             log_activity('admin.user_' . $action, $u['email']);
             $sole = $action === 'suspend' ? array_column(array_filter(user_sole_owner_of($id)), 'name') : [];
             flash('success', $action === 'suspend' ? t('أُوقف الحساب، وسيخرج من المنصة فورًا.') : t('عاد الحساب إلى العمل.'));
@@ -82,15 +83,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'pass_link': // رابط لمرة واحدة يختار به صاحب الحساب كلمة مروره بنفسه. قوته قوة تغيير كلمة المرور، فيطلب التأكيد نفسه
             $J = function (array $o) { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); };
             if ($self) $J(['error' => t('غيّر كلمة مرورك من صفحة حسابك.')]);
+            if ($isAdm) $J(['error' => t('هذا حساب مدير منصة آخر. أزل صلاحية الإدارة منه أولًا.')]);
             if (($u['status'] ?? 'active') === 'suspended') $J(['error' => t('الحساب موقوف، فلن يعمل الرابط. شغّل الحساب أولًا.')]);
             if ($ae = admin_password_error()) $J(['error' => $ae, 'field' => 'admin_password']);
             $tok = bin2hex(random_bytes(32));
             $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$id]); // رابط واحد صالح في كل وقت
             $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))')->execute([$id, hash('sha256', $tok)]);
             log_activity('admin.user_pass_link', $u['email']);
+            sec_mail($u, t('أُنشئ رابط لتغيير كلمة مرور حسابك'), t('أنشأ مدير المنصة رابطًا لتغيير كلمة مرور حسابك، وسيرسله إليك بنفسه. إن لم تطلب ذلك فتواصل مع إدارة المنصة.'));
             $J(['ok' => true, 'link' => clean_url((site_base() ?: base_url()) . '/index.php?p=reset&t=' . $tok)]);
         case 'password':
             if ($self) { flash('error', t('غيّر كلمة مرورك من صفحة حسابك.')); break; }
+            if ($isAdm) { flash('error', t('هذا حساب مدير منصة آخر. أزل صلاحية الإدارة منه أولًا.')); break; }
             if ($ae = admin_password_error()) { flash('error', $ae); break; }
             if ($pwe = password_rule_error(in_pass('password'))) { flash('error', $pwe); break; }
             $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([password_hash(in_pass('password'), PASSWORD_DEFAULT), $id]);
@@ -102,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             break;
         case 'tfa_off':
             if ($self) { flash('error', t('أوقف التحقق بخطوتين من صفحة حسابك.')); break; }
+            if ($isAdm) { flash('error', t('هذا حساب مدير منصة آخر. أزل صلاحية الإدارة منه أولًا.')); break; }
             if ($ae = admin_password_error()) { flash('error', $ae); break; }
             if (!tfa_disable($id)) { flash('info', t('التحقق بخطوتين غير مفعّل على هذا الحساب.')); break; }
             log_activity('admin.user_tfa_off', $u['email']);
@@ -118,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ifp = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $ifp->execute([(int)$me['id']]); $fp = substr(hash('sha256', (string)$ifp->fetchColumn()), 0, 16);
             $isk = (string)($_SESSION['sk'] ?? ''); session_regenerate_id(true);
             // جلسة جديدة تمامًا: لا وصول دعم ولا بصمة كلمة مرور من جلسة المدير
-            $_SESSION = ['uid' => (int)$u['id'], 'impersonator' => (int)$me['id'], 'imp_pwfp' => $fp, 'imp_sk' => $isk]; // تغيّر كلمة مرور المدير يُغلق الجلسة
+            $_SESSION = ['uid' => (int)$u['id'], 'impersonator' => (int)$me['id'], 'imp_pwfp' => $fp, 'imp_sk' => $isk, 'imp_at' => time()]; // تغيّر كلمة مرور المدير يُغلق الجلسة
             redirect(url('dashboard'));
             break;
         case 'delete':

@@ -616,19 +616,19 @@ function crm_brief_data(int $wid, int $uid = 0): array
     $q = function (string $k, string $sql, array $a, int $lim) use (&$tot) { $st = db()->prepare($sql . ' LIMIT ' . $lim); $st->execute($a); $r = $st->fetchAll(); $tot[$k] = count($r); if (count($r) === $lim) { $st = db()->prepare('SELECT COUNT(*) FROM (' . $sql . ') x'); $st->execute($a); $tot[$k] = (int)$st->fetchColumn(); } return $r; };
 
     // متوسط قيمة الصفقات المكسوبة ضمن ما يراه العضو. أقل من 3 صفقات ليس متوسطًا يُقاس عليه
-    $av = db()->prepare("SELECT COUNT(*) n, COALESCE(AVG(l.deal_value),0) v FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'won' AND l.deal_value > 0$own"); $av->execute([$wid]); $av = $av->fetch(); $avg = (int)$av['n'] >= 3 ? (float)$av['v'] : 0.0;
+    $av = db()->prepare("SELECT COUNT(*) n, COALESCE(AVG(l.deal_value),0) v FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'won' AND l.pipeline = 'sales' AND l.deal_value > 0$own"); $av->execute([$wid]); $av = $av->fetch(); $avg = (int)$av['n'] >= 3 ? (float)$av['v'] : 0.0;
 
     // 1) صفقات متوقفة: مرحلة نشطة وآخر حركة أقدم من 14 يومًا، ولا موعد متابعة قادم لها
     $last = "COALESCE((SELECT MAX(a.created_at) FROM crm_acts a WHERE a.lead_id = l.id AND a.workspace_id = l.workspace_id), l.created_at)";
     $stuck = $q('stuck', "SELECT l.id, l.name, l.company, l.stage, l.deal_value, $last AS last_act, DATEDIFF(?, $last) AS idle_days
-        FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost','new') AND (l.next_at IS NULL OR l.next_at <= ?) AND $last <= ?$own ORDER BY last_act", [$nowU, $wid, $nowU, $toUtc((clone $now)->modify('-14 days'))], 30);
+        FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost','new') AND l.pipeline = 'sales' AND (l.next_at IS NULL OR l.next_at <= ?) AND $last <= ?$own ORDER BY last_act", [$nowU, $wid, $nowU, $toUtc((clone $now)->modify('-14 days'))], 30);
     // 2) متابعات فات موعدها ومهام متأخرة
     $overdue = $q('overdue', "SELECT l.id, l.name, l.company, l.next_note, l.next_at FROM crm_leads l WHERE l.workspace_id = ? AND l.next_at IS NOT NULL AND l.next_at <= ? AND l.stage NOT IN ('won','lost')$own ORDER BY l.next_at", [$wid, $nowU], 30);
     $tOwn = $uid > 0 ? ' AND (t.user_id = ' . $uid . ' OR (t.user_id IS NULL AND (t.created_by = ' . $uid . ' OR t.created_by IS NULL)))' : '';
     $tasks = $q('tasks', "SELECT t.id, t.title, t.due_at, l.id AS lead_id, l.name AS lead FROM crm_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id AND l.workspace_id = t.workspace_id WHERE t.workspace_id = ? AND t.done_at IS NULL AND t.due_at IS NOT NULL AND t.due_at <= ?$tOwn ORDER BY t.due_at", [$wid, $nowU], 30);
     // 3) صفقات بقيمة غير معتادة (3 أضعاف المتوسط أو أكثر، أو ثلثه أو أقل)
     $anomaly = []; $tot['anomaly'] = 0;
-    if ($avg > 0) { $anomaly = $q('anomaly', "SELECT l.id, l.name, l.company, l.stage, l.deal_value FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost') AND l.deal_value > 0 AND (l.deal_value >= ? OR l.deal_value <= ?)$own ORDER BY l.deal_value DESC", [$wid, $avg * 3, $avg / 3], 20);
+    if ($avg > 0) { $anomaly = $q('anomaly', "SELECT l.id, l.name, l.company, l.stage, l.deal_value FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost') AND l.pipeline = 'sales' AND l.deal_value > 0 AND (l.deal_value >= ? OR l.deal_value <= ?)$own ORDER BY l.deal_value DESC", [$wid, $avg * 3, $avg / 3], 20);
         foreach ($anomaly as $i => $r) $anomaly[$i]['kind'] = (float)$r['deal_value'] >= $avg * 3 ? 'high' : 'low'; }
     // 4) اجتماعات اليوم (من الحجوزات)
     $meetings = $q('meetings', "SELECT b.start_at, l.id AS lead_id, l.name AS lead, l.company, l.stage, l.next_note, l.next_at FROM crm_bookings b LEFT JOIN crm_leads l ON l.id = b.lead_id AND l.workspace_id = b.workspace_id WHERE b.workspace_id = ? AND b.start_at >= ? AND b.start_at < ?" . ($own ? $own . ' AND l.id IS NOT NULL' : '') . ' ORDER BY b.start_at', [$wid, $dayA, $dayB], 30);

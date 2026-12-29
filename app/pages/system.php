@@ -7,6 +7,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $num = function (string $k, int $min, int $max) use (&$err): string { $v = in_str($_POST, $k, 9); if (!ctype_digit($v) || (int)$v < $min || (int)$v > $max) { $err = $err ?: t('اكتب رقمًا بين %s و%s.', $min, $max); return ''; } return (string)(int)$v; };
     /** سر: فارغ = يبقى كما هو، ومربع «حذف» يمسحه */
     $secret = function (string $field, string $key) { $v = in_str($_POST, $field, 500); if ($v !== '') save_setting($key, encrypt_secret($v)); elseif (!empty($_POST[$field . '_del'])) save_setting($key, ''); };
+    /** تغيّر الخادم: السر المحفوظ لا يُرسل إلى غير من أُعطي له، فيُكتب من جديد أو يُحذف */
+    $keep = function (array $f): ?string { foreach ($f as $in => $k) if ((string)setting($k, '') !== '' && in_pass($in) === '' && empty($_POST[$in . '_del'])) return t('غيّرت الخادم، فاكتب كلمة المرور أو المفتاح من جديد. لا تُرسل القيمة القديمة إلى خادم آخر. لم يُحفظ شيء.'); return null; };
     /** رابط خدمة: القيمة المحفوظة تبقى مقبولة ولو كانت داخلية، والجديد عام وآمن فقط */
     $link = function (string $field, string $key) use (&$err): string { $u = rtrim(in_str($_POST, $field, 190), '/'); if ($u !== rtrim((string)setting($key, ''), '/')) $err = $err ?: service_url_error($u); return $u; };
 
@@ -52,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (['grow_on' => isset($_POST['grow_on']) ? '1' : '0', 'grow_ai' => isset($_POST['grow_ai']) ? '1' : '0', 'grow_ai_daily' => $d, 'grow_ip' => $ip, 'grow_apollo_daily' => $ap, 'grow_ws' => (string)$gw] as $k => $v) save_setting($k, $v);
             break;
         case 'wa_save': case 'wa_hook': $sec = 'wa-agent';
-            $u = $link('wa_url', 'wa_agent_url'); $no = preg_replace('/\D+/', '', in_str($_POST, 'wa_number', 30)); if ($no !== '' && !preg_match('/^[1-9]\d{7,14}$/', $no)) $err = $err ?: t('اكتب الرقم مع رمز الدولة، بلا أصفار في البداية.');
+            $u = $link('wa_url', 'wa_agent_url'); $mv = $u !== rtrim((string)setting('wa_agent_url', ''), '/'); if ($mv && !$err) $err = $keep(['wa_key' => 'wa_agent_key', 'wa_evo_global' => 'wa_evo_global']) ?: admin_password_error(); $no = preg_replace('/\D+/', '', in_str($_POST, 'wa_number', 30)); if ($no !== '' && !preg_match('/^[1-9]\d{7,14}$/', $no)) $err = $err ?: t('اكتب الرقم مع رمز الدولة، بلا أصفار في البداية.');
             if ($err) break;
             save_setting('wa_agent_url', $u); save_setting('wa_agent_instance', in_str($_POST, 'wa_instance', 120)); save_setting('wa_agent_number', $no); save_setting('wa_agent_model', in_str($_POST, 'wa_model', 120));
             $secret('wa_key', 'wa_agent_key'); $secret('wa_evo_global', 'wa_evo_global'); $secret('wa_gemini', 'wa_agent_gemini');
@@ -73,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$intg || !isset($offs[$sec])) { $err = t('إجراء غير معروف.'); break; }
             foreach ($offs[$sec] as $k) save_setting($k, ''); $log = $sec; $msg = t('أُلغي ربط الخدمة.'); break;
         case 'fx_save': $sec = 'fx';
-            $u = $link('fx_render_url', 'fx_render_url'); if ($err) break;
+            $u = $link('fx_render_url', 'fx_render_url'); if (!$err && $u !== rtrim((string)setting('fx_render_url', ''), '/')) $err = $keep(['fx_render_token' => 'fx_render_token']) ?: admin_password_error(); if ($err) break;
             save_setting('fx_render_url', $u); $secret('fx_render_token', 'fx_render_token'); break;
         case 'smtp_save': case 'smtp_test': $sec = 'smtp';
             $host = strtolower(in_str($_POST, 'smtp_host', 190)); $from = in_str($_POST, 'smtp_from', 190); $user = in_str($_POST, 'smtp_user', 190); $port = $host === '' ? '587' : $num('smtp_port', 1, 65535); $scr = in_str($_POST, 'smtp_secure', 5);
@@ -81,6 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) $err = t('بريد المرسل غير صحيح.');
             elseif ($host !== '' && $from === '' && !filter_var($user, FILTER_VALIDATE_EMAIL)) $err = t('اكتب بريد المرسل.');
             elseif (!in_array($scr, ['tls', 'ssl', 'none'], true)) $err = t('اختر نوع التشفير.');
+            // روابط استعادة كلمات المرور تمر من هذا الخادم: تغييره يطلب كلمة مرور المدير، ولا تُرسل كلمة مرور الخادم القديم إلى الجديد
+            $was = [strtolower((string)setting('smtp_host', '')), (string)setting('smtp_port', '587'), (string)setting('smtp_secure', 'tls'), (string)setting('smtp_user', '')];
+            if (!$err && $was !== [$host, $port, $scr, $user]) $err = $keep(['smtp_pass' => 'smtp_pass']) ?: admin_password_error();
             if ($err) break; // لا يُحفظ شيء إن كان أي حقل خاطئًا
             foreach (['smtp_host' => $host, 'smtp_port' => $port, 'smtp_secure' => $scr, 'smtp_user' => $user, 'smtp_from' => $from, 'smtp_from_name' => in_str($_POST, 'smtp_from_name', 120)] as $k => $v) save_setting($k, $v);
             if (($pw = in_pass('smtp_pass')) !== '') save_setting('smtp_pass', encrypt_secret($pw)); elseif (!empty($_POST['smtp_pass_del'])) save_setting('smtp_pass', '');
