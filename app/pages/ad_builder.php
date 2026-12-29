@@ -237,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reach
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_POST['id'] ?? 0)); $si = (int)($_POST['si'] ?? 0);
     if (!$b || !$z || empty($b['data']['adSets'][$si]) || !ab_caps((string)$b['data']['platform'])['reach']) { echo json_encode(['ok' => false]); exit; }
-    $tg = json_decode((string)($_POST['targeting'] ?? ''), true) ?: $b['data']['adSets'][$si]['targeting'];
+    $tg = json_decode((string)($_POST['targeting'] ?? ''), true) ?: $b['data']['adSets'][$si]['targeting']; session_write_close(); // طلب المنصة لا يحجز بقية صفحات العضو
     try {
         $r = $z->request('POST', '/v1/ads/targeting/reach-estimate', [], ['accountId' => $b['data']['connId'], 'adAccountId' => $b['data']['adAccountId'], 'spec' => ab_targeting($tg, (string)$b['data']['platform'])]);
         echo json_encode(['ok' => true, 'available' => (bool)($r['available'] ?? false), 'lower' => $r['lower'] ?? null, 'upper' => $r['upper'] ?? null, 'daily' => $r['daily'] ?? null, 'ready' => $r['estimateReady'] ?? true]);
@@ -280,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     }
     // launch_step
     if (empty($_POST['confirm_spend'])) { echo json_encode(['ok' => false, 'error' => t('لازم تعلّم على خانة التأكيد الأول.')]); exit; }
-    $abJ(ab_launch_next($z, $wid, (int)$b['id']));
+    session_write_close(); $abJ(ab_launch_next($z, $wid, (int)$b['id'])); // الخطوة قد تستغرق دقيقتين: لا تُحجز بها بقية الصفحات
 }
 
 // ---- «اقترح من عملائي»: استهداف لينكدإن من ملف عملاء الـ CRM
@@ -336,7 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'clone
     $want = array_slice(array_values(array_filter(array_map('strval', (array)($_POST['targets'] ?? [])))), 0, 20);
     if (!$want) { echo json_encode(['ok' => false, 'error' => t('اختار حساب واحد على الأقل.')]); exit; }
     $src = $b['data']; $self = $src['connId'] . '|' . $src['adAccountId']; $made = []; if (!empty($src['cloneOf'])) $abJ(['ok' => false, 'error' => t('هذه نسخة. انسخ من الحملة الأصلية.')]);
-    if (!ai_lock('adc' . (int)$b['id'], $wid, 5)) $abJ(['ok' => false, 'error' => t('طلب آخر قيد التنفيذ على هذه الحملة. انتظر حتى ينتهي.')]); // ضغطتان لا تصنعان نسختين
+    session_write_close(); if (!ai_lock('adc' . (int)$b['id'], $wid, 5)) $abJ(['ok' => false, 'error' => t('طلب آخر قيد التنفيذ على هذه الحملة. انتظر حتى ينتهي.')]); // ضغطتان لا تصنعان نسختين
     $have = ab_copies($wid, (int)$b['id']); $skipped = [];
     try { $all = ads_usable_accounts($z, ads_connections($z)); } catch (Throwable $ex) { $abJ(['ok' => false, 'error' => ads_err($ex)]); }
     foreach ($all as $t) {

@@ -101,6 +101,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tgt = null; foreach (aud_targets($z) as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $tgt = $t0; // حساب يملكه العضو فعلًا، لا ما يرسله المتصفح
         if (!$tgt) throw new RuntimeException(t('اختر حساب إعلانات متاحًا لك.'));
         $connId = (string)$tgt['conn']['_id']; $adAccId = (string)$tgt['acc']['id']; $plat = (string)($tgt['conn']['platform'] ?? '');
+        // طلبات المنصة هنا قد تستغرق دقائق: تُغلق الجلسة أثناءها فلا تتوقف بقية صفحات العضو
+        $auds = function () use ($z, $connId, $adAccId) { return sess_free(function () use ($z, $connId, $adAccId) { return ads_audiences($z, $connId, $adAccId); }); };
+        $once = function (callable $fn) { return sess_free(function () use ($fn) { return ads_once((string)($_POST['once'] ?? ''), $fn); }); };
+        $send = function (string $id, array $rows, int &$sent) use ($z) { return sess_free(function () use ($z, $id, $rows, &$sent) { return aud_send_users($z, $id, $rows, $sent); }); };
         // رفع توقف في منتصفه وقد طلب العضو التحديث اليومي: يُفعَّل بما وصل فعلًا، فيكمل الباقي في موعده. ما يُضاف للرسالة، أو فارغ
         $syncPart = function (string $aid, string $nm, array $rows, int $sent) use ($connId, $adAccId, $plat): string {
             if ($aid === '' || empty($_POST['from_crm']) || empty($_POST['sync'])) return '';
@@ -136,38 +140,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (mb_strlen($pname) < 3) throw new RuntimeException(t('اكتب اسمًا للبيكسل من ثلاثة أحرف على الأقل.'));
             // المنصة لا تمنع تكرار الاسم، والبيكسل لا يُحذف: نتحقق قبل الإنشاء، والرمز يمنع الضغط المزدوج
             if (array_filter(ads_pixels($z, $connId, $adAccId), function ($x) use ($pname) { return mb_strtolower(trim((string)($x['name'] ?? ''))) === mb_strtolower($pname); })) throw new RuntimeException(t('يوجد بيكسل بالاسم نفسه على هذا الحساب.'));
-            [$s0] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $connId, $adAccId, $pname) { return ads_pixel_create($z, $connId, $adAccId, $pname); });
+            [$s0] = $once(function () use ($z, $connId, $adAccId, $pname) { return ads_pixel_create($z, $connId, $adAccId, $pname); });
             if ($s0 === 'ok') { log_activity('ads.pixel_create', $pname); flash('success', t('تم إنشاء البيكسل. انسخ كود التركيب وضعه في موقعك.')); }
             else flash('error', $s0 === 'unknown' ? t('لم نتأكد من نتيجة الإنشاء السابق. راجع القائمة قبل المحاولة مرة أخرى.') : ($s0 === 'bad' ? t('انتهت صلاحية هذا النموذج ولم يُرسل شيء. حدّث الصفحة ثم أعد الإرسال.') : t('أُرسل هذا الطلب من قبل. راجع القائمة.')));
         } elseif ($action === 'delete') {
             $id = (string)($_POST['audience_id'] ?? ''); $hit = null;
-            foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id) $hit = $a; // ضمن هذا الحساب فقط
+            foreach ($auds() as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id) $hit = $a; // ضمن هذا الحساب فقط
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
             if (($why = aud_del_why($hit, $plat)) !== '') throw new RuntimeException($why);
-            ads_delete_audience($z, $id); try { aud_sync_off($id); } catch (Throwable $e) {}
+            sess_free(function () use ($z, $id) { ads_delete_audience($z, $id); }); try { aud_sync_off($id); } catch (Throwable $e) {}
             log_activity('ads.audience_delete', ($hit['name'] ?? '') . ' (' . $id . ')');
             flash('success', t('حُذف الجمهور «%s».', (string)($hit['name'] ?? $id)));
         } elseif ($action === 'delete_many') {
             $ids = array_values(array_unique(array_filter((array)($_POST['ids'] ?? []), 'is_string'))); if (!$ids || count($ids) > 20) throw new RuntimeException(t('اختر من جمهور واحد إلى 20 جمهورًا.'));
-            $hits = []; foreach (ads_audiences($z, $connId, $adAccId) as $a) if (in_array((string)($a['id'] ?? ''), $ids, true) && aud_del_why($a, $plat) === '') $hits[(string)$a['id']] = $a;
+            $hits = []; foreach ($auds() as $a) if (in_array((string)($a['id'] ?? ''), $ids, true) && aud_del_why($a, $plat) === '') $hits[(string)$a['id']] = $a;
             if (count($hits) !== count($ids)) throw new RuntimeException(t('بعض الجماهير المختارة لا يمكن حذفها أو لم تعد موجودة، فلم نحذف شيئًا. حدّث الصفحة واختر من جديد.'));
             $okN = []; $bad = []; @set_time_limit(180);
-            $left = $hits; foreach ($hits as $id => $a) { unset($left[$id]); try { ads_delete_audience($z, (string)$id); $okN[] = (string)($a['name'] ?? $id); try { aud_sync_off((string)$id); } catch (Throwable $e) {} log_activity('ads.audience_delete', ($a['name'] ?? '') . ' (' . $id . ')'); } catch (ZernioException $ex) { $bad[] = '«' . ($a['name'] ?? $id) . '»: ' . ads_err($ex); if (count($bad) >= 3) break; } }
+            $left = $hits; sess_free(function () use ($z, $hits, &$left, &$okN, &$bad) { foreach ($hits as $id => $a) { unset($left[$id]); try { ads_delete_audience($z, (string)$id); $okN[] = (string)($a['name'] ?? $id); try { aud_sync_off((string)$id); } catch (Throwable $e) {} log_activity('ads.audience_delete', ($a['name'] ?? '') . ' (' . $id . ')'); } catch (ZernioException $ex) { $bad[] = '«' . ($a['name'] ?? $id) . '»: ' . ads_err($ex); if (count($bad) >= 3) break; } } });
             if ($okN) flash('success', t('حُذف %s من %s.', count($okN), count($hits)));
             if ($bad) flash('error', t('تعذّر حذف:') . ' ' . implode(' ', $bad) . ($left ? ' ' . t('توقفنا بعد ثلاثة أخطاء، فلم نحاول حذف: %s.', implode(lang() === 'ar' ? '، ' : ', ', array_map(function ($a) { return '«' . ($a['name'] ?? $a['id'] ?? '') . '»'; }, $left))) : ''));
         } elseif ($action === 'add_people') {
-            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach ($auds() as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
             [$rows, $dropL, $unN0, $capd] = aud_people_collect($_POST, $_FILES, $plat); $sent = 0; @set_time_limit(120);
-            try { $badN = aud_send_users($z, $id, $rows, $sent); }
+            try { $badN = $send($id, $rows, $sent); }
             catch (ZernioException $ex) { throw new RuntimeException(t('أُضيف %s من %s فقط: %s يمكنك تكرار الإضافة بأمان، فالمكرر لا يُحسب مرتين.', ads_num($sent), ads_num(count($rows)), ads_err($ex)) . $syncPart($id, (string)($hit['name'] ?? ''), $rows, $sent)); }
             log_activity('ads.audience_add', ($hit['name'] ?? '') . ' (' . $sent . ')');
             if (!empty($_POST['from_crm']) && !empty($_POST['sync'])) aud_sync_on($connId, $adAccId, $plat, $id, (string)($hit['name'] ?? ''), aud_sync_seg($_POST), aud_people_crm($_POST, $plat));
             flash('success', t('أُرسلت %s جهة اتصال إلى «%s». قد تستغرق المطابقة 48 ساعة.', ads_num($sent), (string)($hit['name'] ?? '')) . aud_people_notes($dropL, $unN0, $capd, $badN));
         } elseif ($action === 'set_companies') { // LinkedIn تستبدل القائمة كاملة ولا تضيف إليها
-            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'company_list') $hit = $a;
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach ($auds() as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'company_list') $hit = $a;
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
-            $co = aud_company_form($_POST); $z->request('POST', '/v1/ads/audiences/' . rawurlencode($id) . '/companies', [], ['companies' => $co]);
+            $co = aud_company_form($_POST); sess_free(function () use ($z, $id, $co) { $z->request('POST', '/v1/ads/audiences/' . rawurlencode($id) . '/companies', [], ['companies' => $co]); });
             if (!empty($_POST['co_sync']) && !empty($_POST['co_source'])) aud_sync_on($connId, $adAccId, $plat, $id, (string)($hit['name'] ?? ''), aud_sync_co($_POST, $co), []); else aud_sync_off($id); // قائمة يدوية جديدة لا يمحوها تحديث قديم
             log_activity('ads.audience_companies', ($hit['name'] ?? '') . ' (' . count($co) . ')');
             flash('success', t('استُبدلت شركات «%s» بـ%s شركة. تستغرق المطابقة حتى 24 ساعة.', (string)($hit['name'] ?? ''), ads_num(count($co))));
@@ -183,15 +187,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // حتى لا يعود مع التحديث اليومي أو الرفع القادم
             $mk = 0; $st = db()->prepare("SELECT id, email, phone, country FROM crm_leads WHERE workspace_id = ? AND unsub = 0 AND (LOWER(TRIM(email)) = ? OR (? <> '' AND RIGHT(REPLACE(REPLACE(phone, ' ', ''), '-', ''), 7) = ?))"); $st->execute([(int)ws('id'), $em !== '' ? $em : '-', $who['phone'] ?? '', substr($who['phone'] ?? '', -7)]);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $l0) if (($em !== '' && mb_strtolower(trim((string)$l0['email'])) === $em) || (isset($who['phone']) && aud_phone((string)$l0['phone'], (string)$l0['country']) === $who['phone'])) { db()->prepare('UPDATE crm_leads SET unsub = 1 WHERE id = ? AND workspace_id = ?')->execute([(int)$l0['id'], (int)ws('id')]); $mk++; }
-            [$okN, $badL] = aud_erase($z, aud_targets($z), $who); log_activity('ads.audience_erase', $okN . ' / ' . ($okN + count($badL)));
+            [$okN, $badL] = (function () use ($z, $who) { $tg = aud_targets($z); return sess_free(function () use ($z, $tg, $who) { return aud_erase($z, $tg, $who); }); })(); log_activity('ads.audience_erase', $okN . ' / ' . ($okN + count($badL)));
             if ($badL) throw new RuntimeException(t('أُرسل طلب الإزالة إلى %s قائمة، وتعذّر في: %s. أعد المحاولة لاحقًا.', $okN, implode(lang() === 'ar' ? '، ' : ', ', array_slice($badL, 0, 5))));
             flash('success', $okN ? t('أُرسل طلب الإزالة إلى %s قائمة. إن لم يكن الشخص فيها فلا يتغير شيء.', $okN) . ($mk ? ' ' . t('ووُضع في بيانات العملاء كملغي الاشتراك.') : '') : t('لا توجد قوائم عملاء مرفوعة في حساباتك.') . ($mk ? ' ' . t('ووُضع في بيانات العملاء كملغي الاشتراك.') : ''));
         } elseif ($action === 'unsub_purge') {
             if (!can('crm.manage')) throw new RuntimeException(t('استخدام بيانات عملاء الشركة يتطلب صلاحية إدارة العملاء.'));
-            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach (ads_audiences($z, $connId, $adAccId) as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
+            $id = (string)($_POST['audience_id'] ?? ''); $hit = null; foreach ($auds() as $a) if ($id !== '' && (string)($a['id'] ?? '') === $id && ($a['type'] ?? '') === 'customer_list') $hit = $a;
             if (!$hit) throw new RuntimeException(t('هذا الجمهور ليس ضمن الحساب المختار. حدّث الصفحة.'));
             $us = aud_unsub_rows($plat); if (!$us) throw new RuntimeException(t('لا يوجد من ألغى الاشتراك.'));
-            @set_time_limit(120); foreach (array_chunk($us, 10000) as $ch) $z->request('DELETE', '/v1/ads/audiences/' . rawurlencode($id) . '/users', [], ['users' => $ch]); // تكراره آمن: من ليس في القائمة يُتجاهل
+            @set_time_limit(120); sess_free(function () use ($z, $us, $id) { foreach (array_chunk($us, 10000) as $ch) $z->request('DELETE', '/v1/ads/audiences/' . rawurlencode($id) . '/users', [], ['users' => $ch]); }); // تكراره آمن: من ليس في القائمة يُتجاهل
             log_activity('ads.audience_unsub', ($hit['name'] ?? '') . ' (' . count($us) . ')');
             flash('success', t('طلبنا من المنصة إزالة %s ممن ألغوا الاشتراك من «%s». قد يستغرق ذلك بعض الوقت، ومن ليس في القائمة يُتجاهل.', ads_num(count($us)), (string)($hit['name'] ?? '')));
         } elseif ($action === 'create') {
@@ -242,7 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $p['sourceAudienceId'] = trim((string)($_POST['source_audience'] ?? '')); $p['country'] = strtoupper(trim((string)($_POST['country'] ?? '')));
                 if (in_array($plat, ['tiktokads', 'googleads'], true)) $p['size'] = in_array($_POST['size'] ?? '', ['narrow', 'balanced', 'broad'], true) ? $_POST['size'] : 'narrow';
                 else $p['ratio'] = max(1, min($plat === 'pinterestads' ? 10 : 20, (int)($_POST['ratio'] ?? 1))) / 100;
-                $src = array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($p) { return $p['sourceAudienceId'] !== '' && aud_is_seed($a) && (string)($a['id'] ?? $a['platformAudienceId'] ?? '') === $p['sourceAudienceId']; });
+                $src = array_filter($auds(), function ($a) use ($p) { return $p['sourceAudienceId'] !== '' && aud_is_seed($a) && (string)($a['id'] ?? $a['platformAudienceId'] ?? '') === $p['sourceAudienceId']; });
                 if (!$src) $bad = t('اختر جمهورًا أصليًا من هذا الحساب.');
                 elseif ($plat === 'pinterestads' && !in_array($p['country'], AUD_PIN_LOOK, true)) $bad = t('تنشئ Pinterest الجمهور المشابه في الولايات المتحدة وكندا وبريطانيا فقط.');
                 elseif (!in_array($p['country'], ads_iso(), true)) $bad = t('اختر الدولة من القائمة.');
@@ -250,9 +254,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // بعد انقطاع قد يكون الجمهور أُنشئ: الاسم نفسه يمنع نسخة ثانية ورفع القائمة مرتين
             $three = $type === 'lookalike' && isset($p['ratio']) && !empty($_POST['three']) ? (array_values(array_intersect([1, 3, 5], array_map('intval', explode(',', is_string($_POST['three_only'] ?? null) ? $_POST['three_only'] : '')))) ?: [1, 3, 5]) : []; // ثلاثة أحجام للمقارنة
             $names = $three ? array_map(function ($k) use ($name) { return mb_substr($name, 0, 190) . ' ' . $k . '%'; }, $three) : [$name];
-            if (!$bad && array_filter(ads_audiences($z, $connId, $adAccId), function ($a) use ($names) { return in_array(mb_strtolower(trim((string)($a['name'] ?? ''))), array_map('mb_strtolower', $names), true); })) $bad = t('يوجد جمهور بالاسم نفسه على هذا الحساب. راجعه في القائمة أو اختر اسمًا آخر.');
+            if (!$bad && array_filter($auds(), function ($a) use ($names) { return in_array(mb_strtolower(trim((string)($a['name'] ?? ''))), array_map('mb_strtolower', $names), true); })) $bad = t('يوجد جمهور بالاسم نفسه على هذا الحساب. راجعه في القائمة أو اختر اسمًا آخر.');
             if ($bad) throw new RuntimeException($bad);
-            [$s0, $res] = ads_once((string)($_POST['once'] ?? ''), function () use ($z, $p, $three, $names) {
+            [$s0, $res] = $once(function () use ($z, $p, $three, $names) {
                 if (!$three) return ads_create_audience($z, $p);
                 $ok = []; foreach ($three as $i => $k) {
                     try { $res = ads_create_audience($z, ['name' => $names[$i], 'ratio' => $k / 100] + $p); $ok[] = $k . '%'; }
@@ -270,10 +274,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else {
                 $aid = (string)($res['audience']['id'] ?? $res['audience']['_id'] ?? ''); $sent = 0;
                 if ($aid === '') throw new RuntimeException(t('أُنشئ الجمهور، لكن المنصة لم تُعد رقمه فلم تُرفع القائمة. حدّث الصفحة وراجعه.'));
-                try { $badN = aud_send_users($z, $aid, $rows, $sent); }
+                try { $badN = $send($aid, $rows, $sent); }
                 catch (ZernioException $ex) {
                     if ($sent === 0 && !ads_unknown($ex)) { // لا نترك جمهورًا فارغًا
-                        try { ads_delete_audience($z, $aid); throw new RuntimeException(t('تعذّر رفع القائمة فحُذف الجمهور الفارغ: %s', ads_err($ex))); } catch (ZernioException $e2) {}
+                        try { sess_free(function () use ($z, $aid) { ads_delete_audience($z, $aid); }); throw new RuntimeException(t('تعذّر رفع القائمة فحُذف الجمهور الفارغ: %s', ads_err($ex))); } catch (ZernioException $e2) {}
                     }
                     if (ads_unknown($ex)) throw new RuntimeException(t('أُنشئ الجمهور ووصل %s من %s جهة اتصال، ثم انقطع الاتصال ولم نتأكد من الباقي. راجع حجم الجمهور خلال 48 ساعة، ولا تنشئه مرة أخرى قبل ذلك.', ads_num($sent), ads_num(count($rows))) . $syncPart($aid, $name, $rows, $sent));
                     throw new RuntimeException(t('أُنشئ الجمهور ورُفع %s من %s جهة اتصال فقط: %s', ads_num($sent), ads_num(count($rows)), ads_err($ex)) . $syncPart($aid, $name, $rows, $sent));
