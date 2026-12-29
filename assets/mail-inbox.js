@@ -11,7 +11,7 @@
     var u = new URL(W.dataset.u, location.href); q.box = box; for (var k in q) u.searchParams.set(k, q[k]);
     return fetch(u, { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(function (x) { return x.text(); }).then(function (t) { var j; try { j = JSON.parse(t); } catch (x) { throw new Error(T.err); } if (j.error) throw new Error(j.error); return j; }, function () { throw new Error(T.err); });
   }
-  function fail(el, m, fn) { el.innerHTML = '<div class="ds-state" role="alert"><div class="ds-state-text">' + e(m) + '</div><button type="button" class="btn-ghost mt-3">' + e(T.retry) + '</button></div>'; el.querySelector('button').onclick = fn; }
+  function fail(el, m, fn) { el.innerHTML = '<div class="ds-state" role="alert"><div class="ds-state-text">' + e(m) + '</div>' + (MH.hint ? MH.hint() : '') + '<button type="button" class="btn-ghost mt-3">' + e(T.retry) + '</button></div>'; el.querySelector('button').onclick = fn; }
   // كلمات البحث تُبرز بعد تهريب النص، فلا يصل من الرسالة أي وسم
   function hl(t) { t = String(t == null ? '' : t); if (!qd) return e(t); var w = qd.split(/\s+/).filter(function (x) { return x.length > 1; }).map(function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }); if (!w.length) return e(t); return t.split(new RegExp('(' + w.join('|') + ')', 'gi')).map(function (x, i) { return i % 2 ? '<mark>' + e(x) + '</mark>' : e(x); }).join(''); }
   var LC = document.documentElement.lang === 'en' ? 'en-GB' : 'ar-u-nu-latn', RT = window.Intl && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat(LC, { numeric: 'always', style: 'short' }) : null, td = '', yd = '';
@@ -23,8 +23,8 @@
     return h + '<div class="mi-row' + (m.u ? ' un' : '') + (m.id === opn ? '" aria-current="true' : '') + '" data-kd="' + m.k + '" data-ck="' + m.ck + '" data-ts="' + m.ts + '" data-nm="' + e(m.f.n) + '" data-em="' + e(m.f.e) + '" data-id="' + e(m.id) + '"' + (m.z ? ' data-z' : '') + '><button type="button" class="mi-rb"><i class="mi-av" data-c="' + tone(m.f.e || m.f.n) + '" aria-hidden="true">' + e(ini(m.f.n)) + (m.lg ? '<img src="' + e(m.lg) + '" alt="" loading="lazy" width="38" height="38">' : '') + '</i><span class="mi-top">' + (m.u ? '<i class="mi-dot"><span class="sr-only">' + e(T.unread) + '</span></i>' : '') + '<b dir="auto">' + (m.to ? e(T.toh).replace('%s', function () { return hl(m.f.n); }) : hl(m.f.n)) + '</b>' + (m.dr ? '<em class="mi-kd">' + e(T.dr) + '</em>' : '') + (T.kd[m.k] ? '<em class="mi-kd ' + m.k + '">' + e(T.kd[m.k]) + '</em>' : '') + (m.a ? '<span class="mi-clip" title="' + e(T.att) + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 11-9.2 9.2a6 6 0 0 1-8.500-8.500L12.600 2.500a4 4 0 0 1 5.700 5.700l-9.200 9.200a2 2 0 0 1-2.900-2.900l8.500-8.500"/></svg><span class="sr-only">' + e(T.att) + '</span></span>' : '') + '<time title="' + e(m.d + ' ' + m.t) + '">' + e(ago(m)) + '</time></span><span class="mi-s" dir="auto">' + hl(m.s || T.nosub) + '</span><span class="mi-p" dir="auto">' + hl(m.p) + '</span>' + (m.as ? '<span class="mi-a mi-as">' + e(m.as.me ? T.mk.tome : T.mk.to.replace('%s', function () { return m.as.n; })) + '</span>' : '') + (m.z ? '<span class="mi-a">' + e(T.mk.until.replace('%s', m.z)) + '</span>' : '') + (m.nc ? '<span class="mi-a" data-nc="' + m.ck + '">' + e(T.nn.replace('%s', m.nc)) + '</span>' : '') + '</button><button type="button" class="mi-cn" hidden aria-expanded="false"></button><span class="mi-qa">' + (g ? qa('data-q="' + (m.u ? 'read' : 'unread') + '"', 'mail', m.u ? T.mg.rd : T.mg.un) + (ff().fo === 'archive' ? '' : qa('data-q="arch"', 'folder', T.li.ar)) + (ff().fo === 'deleteditems' ? '' : qa('data-q="del"', 'trash', T.mg.rm)) : '') + (m.ck && !m.dr ? qa('data-q="snooze"', 'clock', T.mk.snooze) + (T.sh ? qa('data-q="assign"', 'user', T.mk.assign) : '') : '') + '</span></div>';
   }
   // تفضيلات العرض على هذا الجهاز
-  var pr = { dn: 'cozy', ln: '1', so: 'new', gr: '1' }; try { var p0 = JSON.parse(localStorage.getItem('mi_view') || '{}'); Object.keys(pr).forEach(function (k) { if (typeof p0[k] === 'string') pr[k] = p0[k]; }); } catch (x) {}
-  function look() { W.dataset.dn = pr.dn; W.dataset.ln = pr.ln; } look();
+  var pr = { dn: 'cozy', ln: '1', so: 'new', gr: '1', ac: 'green', bg: 'none', hc: '0', mo: '1' }; try { var p0 = JSON.parse(localStorage.getItem('mi_view') || '{}'); Object.keys(pr).forEach(function (k) { if (typeof p0[k] === 'string') pr[k] = p0[k]; }); } catch (x) {}
+  function look() { W.dataset.dn = pr.dn; W.dataset.ln = pr.ln; ['ac', 'bg', 'hc', 'mo'].forEach(function (k) { W.dataset[k] = pr[k]; }); } look();
   function setp(k, v) { pr[k] = v; try { localStorage.setItem('mi_view', JSON.stringify(pr)); } catch (x) {} look(); if (k === 'so' || k === 'gr') { stash = {}; if (!fv) load(0); } }
   // المحادثة صف واحد: أحدث رسالة، وبقية رسائلها المحمّلة خلفها
   function gron() { return pr.gr === '1' && pr.so !== 'old' && !qd && !ff().b && ff().fo !== 'drafts'; }
@@ -106,11 +106,11 @@
     get({ ajax: 'list', r: r, skip: skip || 0, q: qd, fo: f.fo, from: f.from, to: f.to, u: f.u, a: f.a, b: f.b, so: pr.so === 'old' ? 'old' : '' }).then(function (j) {
       if (s !== seq) return; L.setAttribute('aria-busy', 'false'); if (!skip) L.innerHTML = ''; else { var o = L.querySelector('.mi-more'); if (o) o.remove(); }
       shown += j.items.length; tot = j.total === null ? null : j.total + gone; td = j.td; yd = j.yd; ck0 = kk; count();
-      if (!shown) { L.innerHTML = '<div class="ds-state"><div class="ds-state-text">' + e(qd || f.from || f.to || f.u || f.a || f.b || f.fo !== 'inbox' ? T.none2 : T.none) + '</div></div>'; if (!j.next) return; }
+      if (!shown) { L.innerHTML = '<div class="ds-state"><div class="ds-state-text">' + e(qd || f.from || f.to || f.u || f.a || f.b || f.fo !== 'inbox' ? T.none2 : T.none) + '</div></div>'; if (MH.empty) MH.empty(qd, f); if (!j.next) return; }
       j.items.forEach(function (x) { if (x.f.e) seen[x.f.e.toLowerCase()] = x.f.n; });
       L.insertAdjacentHTML('beforeend', j.items.map(row).join(''));
       nx = j.next || ''; more();
-      only();
+      only(); if (MH.listed) MH.listed(j, skip, f, qd);
     }).catch(function (x) {
       if (s !== seq) return; L.setAttribute('aria-busy', 'false');
       var o = L.querySelector('.mi-more'); fail(skip && o ? o : L, x.message, function () { load(skip); });
@@ -153,7 +153,7 @@
     d.querySelectorAll('img').forEach(function (x) { var u = x.getAttribute('src') || ''; if (/^\s*cid:/i.test(u)) { x.setAttribute('data-cid', u.trim().slice(4)); x.removeAttribute('src'); } });
     d.head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:' + (img ? ' https:' : '') + '"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:15px/1.65 system-ui,sans-serif;color:#111}</style>');
     d.head.insertAdjacentHTML('beforeend', '<style>html,body{height:auto!important;min-height:0!important}html{overflow-y:hidden;background:#fff}body{margin:0!important;padding:4px 2px 14px!important;overflow-wrap:anywhere}img{max-width:100%;height:auto}img[data-cid]{visibility:hidden}</style>');
-    if (!d.documentElement.dir && !d.body.dir) d.documentElement.dir = 'auto';
+    if (!d.documentElement.dir && !d.body.dir) { var tx0 = d.body.textContent.slice(0, 6000), ar0 = (tx0.match(/[\u0600-\u06ff]/g) || []).length, la0 = (tx0.match(/[a-z]/gi) || []).length; d.documentElement.dir = ar0 + la0 < 4 ? 'auto' : ar0 > la0 * .6 ? 'rtl' : 'ltr'; }
     if (MH.body) MH.body(d);
     f.onload = function () {
       var c = f.contentDocument; if (!c || !c.body) return; var n = 0, h = 0;
@@ -166,7 +166,7 @@
   }
   function open(id) {
     var s = ++oseq, B = D.querySelector('.mr-t'); H.textContent = ''; B.innerHTML = ''; cids = {}; nav2(id); I.innerHTML = '<div class="mi-sk"></div><div class="mi-sk"></div>'; var foc = document.activeElement; if (!D.open) { if (side2()) { D.show(); if (foc && L.contains(foc)) foc.focus({ preventScroll: true }); } else D.showModal(); } D.scrollTop = 0; here(id);
-    get({ ajax: 'open', id: id }).then(function (m) {
+    (MH.take && MH.take(id) || get({ ajax: 'open', id: id })).then(function (m) {
       if (s !== oseq || !D.open) return; H.textContent = m.s || T.nosub; H.dir = 'auto';
       var ext = /\bsrcset\s*=|(<img\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\/)|url\(\s*["']?(https?:)?\/\//i.test(m.b);
       I.innerHTML = '<div class="mi-two"><div class="mr-m"><div class="mi-meta mb-from"><i class="mi-av" data-c="' + tone(m.f.e || m.f.n) + '" aria-hidden="true">' + e(ini(m.f.n)) + '</i><time><bdi dir="ltr">' + e(m.d) + '</bdi></time><p><b dir="auto">' + e(m.f.n) + '</b> <bdi dir="ltr">' + (m.f.n === m.f.e ? '' : e(m.f.e)) + '</bdi></p>' + ppl(T.to, m.to) + ppl(T.cc, m.cc) + '</div>' +
