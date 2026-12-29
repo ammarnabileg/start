@@ -9,14 +9,15 @@ $row = function (string $sql) use ($pdo): array { return array_map('intval', (ar
 $stats = $row("SELECT COUNT(*) users, COALESCE(SUM(COALESCE(status, 'active') <> 'active'), 0) users_suspended, COALESCE(SUM(last_login_at > NOW() - INTERVAL 7 DAY), 0) active7, COALESCE(SUM(created_at > NOW() - INTERVAL 30 DAY), 0) new30 FROM users")
     + $row("SELECT COUNT(*) workspaces, COALESCE(SUM(status = 'suspended'), 0) ws_suspended, COALESCE(SUM(approval_status = 'pending_review'), 0) ws_pending FROM workspaces WHERE $live")
     + $row("SELECT COUNT(DISTINCT w.id) ws_connected, COUNT(c.id) connections FROM workspaces w JOIN connectors c ON c.workspace_id = w.id WHERE COALESCE(w.status, 'active') <> 'deleted'")
-    + $row("SELECT COUNT(*) actions24 FROM activity_log WHERE created_at > NOW() - INTERVAL 1 DAY")
+    + $row("SELECT COUNT(*) actions24 FROM activity_log WHERE created_at > NOW() - INTERVAL 1 DAY AND action <> 'system.auto_update'")
     + $row("SELECT (SELECT COUNT(*) FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id AND COALESCE(w.status, 'active') = 'active' WHERE wu.status = 'pending' AND wu.created_at > NOW() - INTERVAL 30 DAY)
         + (SELECT COUNT(*) FROM workspace_invites i JOIN workspaces w ON w.id = i.workspace_id AND COALESCE(w.status, 'active') = 'active' WHERE i.expires_at > NOW()) invites");
 
 // نشاط آخر 30 يوم: عمليات في اليوم + تسجيلات دخول
-$tz = new DateTimeZone(site_timezone()); $offMin = (int)(new DateTime('now', $tz))->format('Z') / 60; $days = [];
+$tz = new DateTimeZone(site_timezone()); $days = [];
+$off = null; foreach ($tz->getTransitions(time() - 32 * 86400, time()) as $x) { $m = (int)($x['offset'] / 60); $off = $off === null ? (string)$m : "IF(created_at < '" . gmdate('Y-m-d H:i:s', $x['ts']) . "', $off, $m)"; } $off = $off ?? '0'; // كل يوم بفرق توقيته، ولو تغيّر التوقيت الصيفي خلال المدة
 for ($i = 29; $i >= 0; $i--) $days[(new DateTime("-$i day", $tz))->format('Y-m-d')] = ['actions' => 0, 'logins' => 0];
-$st = $pdo->query("SELECT DATE(created_at + INTERVAL $offMin MINUTE) d, COUNT(*) c, SUM(action = 'login') l FROM activity_log WHERE created_at > NOW() - INTERVAL 31 DAY GROUP BY d");
+$st = $pdo->query("SELECT DATE(created_at + INTERVAL $off MINUTE) d, COUNT(*) c, SUM(action = 'login') l FROM activity_log WHERE created_at > NOW() - INTERVAL 31 DAY AND action <> 'system.auto_update' GROUP BY d");
 foreach ($st as $r) if (isset($days[$r['d']])) $days[$r['d']] = ['actions' => (int)$r['c'], 'logins' => (int)$r['l']];
 
 // أكتر الشركات نشاطاً
@@ -39,7 +40,7 @@ $upMax = min($bytes((string)ini_get('upload_max_filesize')), $bytes((string)ini_
 $health = [
     [t('إصدار البرنامج'), APP_VERSION, true],
     [t('قاعدة البيانات محدثة'), setting('app_version') === APP_VERSION ? t('نعم') : t('لا، شغّل التحديث'), setting('app_version') === APP_VERSION],
-    ['PHP', PHP_VERSION, version_compare(PHP_VERSION, '7.4', '>=')],
+    ['PHP', PHP_VERSION, version_compare(PHP_VERSION, '8.0', '>=')],
     ['MySQL / MariaDB', $mysql, true],
     [t('حجم قاعدة البيانات'), number_format($dbSize / 1048576, 1) . ' MB', true],
     [t('أقصى حجم رفع ملفات'), round($upMax / 1048576) . ' MB', $upMax >= 20 * 1048576],
@@ -88,7 +89,7 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
         [number_format($stats['users']), t('المستخدمون'), url('admin_users'), t('نشط خلال 7 أيام: %s · موقوف: %s', $stats['active7'], $stats['users_suspended'])],
         [number_format($stats['workspaces']), t('الشركات'), url('admin_workspaces', ['tab' => 'all']), t('بلا تكاملات: %s · موقوفة: %s', $stats['workspaces'] - $stats['ws_connected'], $stats['ws_suspended'])],
         [number_format($stats['connections']), t('التكاملات المربوطة'), null, t('مفاتيحها محفوظة مشفّرة')],
-        [number_format($stats['actions24']), t('العمليات خلال 24 ساعة'), url('admin_activity'), t('مستخدمون جدد خلال 30 يومًا: %s · دعوات سارية: %s', $stats['new30'], $stats['invites'])],
+        [number_format($stats['actions24']), t('العمليات خلال 24 ساعة'), url('admin_activity', ['h' => 24]), t('مستخدمون جدد خلال 30 يومًا: %s · دعوات سارية: %s', $stats['new30'], $stats['invites'])],
     ]) ?>
     <?php if ($idle): ?><a class="flex items-center gap-3 card p-4 mb-6" href="<?= e(url('admin_workspaces', ['tab' => 'idle'])) ?>"><span class="text-amber-700"><?= ui_icon('clock', 'w-5 h-5') ?></span><span class="flex-1 min-w-0 text-sm"><b class="text-ink-900"><?= e(t('شركات لم يستخدمها فريقها منذ %s يومًا: %s', PO_IDLE_DAYS, $idle)) ?></b></span><span class="btn-ghost"><?= e(t('عرض')) ?></span></a><?php endif; ?>
     <div class="grid lg:grid-cols-3 gap-4 mb-6">
@@ -104,7 +105,7 @@ render(t('نظرة عامة'), 'admin', function () use ($stats, $days, $topWs, 
       </section>
       <section class="card p-5"><h2 class="font-bold text-ink-900 mb-4"><?= e(t('أنشط الشركات (30 يومًا)')) ?></h2>
         <?php $tmax = max(1, (int)($topWs[0]['c'] ?? 1)); foreach ($topWs as $w): ?>
-          <a class="block mb-3 group" href="<?= e(url('admin_activity', ['w' => (int)$w['id']])) ?>"><span class="flex justify-between gap-2 text-sm mb-1"><span class="truncate group-hover:underline"><?= e($w['name']) ?></span><span class="text-ink-500"><?= number_format((int)$w['c']) ?></span></span><?= an_hbar((float)$w['c'], (float)$tmax) ?></a>
+          <a class="block mb-3 group" href="<?= e(url('admin_activity', ['w' => '#' . (int)$w['id']])) ?>"><span class="flex justify-between gap-2 text-sm mb-1"><span class="truncate group-hover:underline"><?= e($w['name']) ?></span><span class="text-ink-500"><?= number_format((int)$w['c']) ?></span></span><?= an_hbar((float)$w['c'], (float)$tmax) ?></a>
         <?php endforeach; if (!$topWs) echo ui_empty(t('لا يوجد نشاط بعد'), '', 'chart'); ?></section>
     </div>
     <?php include __DIR__ . '/../views/admin_ops.php'; ?>
