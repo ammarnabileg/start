@@ -1797,4 +1797,8 @@ return [
         "ALTER TABLE crm_leads MODIFY deal_value DECIMAL(15,3) NULL",
         "ALTER TABLE crm_deals MODIFY value DECIMAL(15,3) NOT NULL DEFAULT 0",
     ],
+    // محذوفات الموردين وطلبات التسعير: تُستعاد خلال 30 يومًا
+    '126_vendor_trash' => [
+        "CREATE TABLE IF NOT EXISTS vendor_trash (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, kind VARCHAR(10) NOT NULL, ref_id INT UNSIGNED NOT NULL, name VARCHAR(255) NULL, data LONGTEXT NOT NULL, deleted_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_time (workspace_id, created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
 ];
