@@ -31,7 +31,9 @@
     if (!$('#wf-accs input:checked')) err = W.needAcc;
     else if (!F.name.value.trim() || !txt.value.trim()) { err = W.needName; el = F.name.value.trim() ? txt : F.name; }
     else if (badVars().length) { err = W.badVar.replace('%s', badVars().join(' ')); el = txt; }
-    $('#au-err').textContent = err; if (err) { e.preventDefault(); e.stopImmediatePropagation(); if (el) el.focus(); }
+    $('#au-err').textContent = err; if (err) { e.preventDefault(); e.stopImmediatePropagation(); if (el) el.focus(); return; }
+    if (e.submitter && e.submitter.name === 'run' && !form.dataset.ovOk) { e.preventDefault(); e.stopImmediatePropagation(); U.overlap(form, 'index.php?p=workflows', e.submitter); return; }
+    delete form.dataset.ovOk;
   });
-  chips.draw(); G = U.guard(form, $('#au-dirty')); sync(); G.reset(); if (!('ontouchstart' in window)) F.name.focus();
+  U.mobilePreview(form); chips.draw(); G = U.guard(form, $('#au-dirty')); sync(); G.reset(); if (!('ontouchstart' in window)) F.name.focus();
 })();

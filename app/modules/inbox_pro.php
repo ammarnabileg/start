@@ -195,7 +195,7 @@ function ip_split_keywords(string $s): array
 
 function ip_workflows(Zernio $z, ?string $status = null): array
 {
-    return $z->request('GET', '/v1/workflows', ['profileId' => zernio_profile(), 'status' => $status, 'limit' => 100])['workflows'] ?? [];
+    return wa_pages(function (int $limit, int $skip) use ($z, $status) { return $z->request('GET', '/v1/workflows', ['profileId' => zernio_profile(), 'status' => $status, 'limit' => $limit] + ($skip ? ['skip' => $skip] : [])); }, 'workflows', 1000, 100)['rows'];
 }
 
 function ip_workflow(Zernio $z, string $id): array

@@ -59,12 +59,35 @@
     else if (!local && anyDm() && !dm) { err = A.needDm; el = F.dm_message; }
     else if (!rp && !allDm()) { err = A.needReply; el = F.comment_reply; }
     else if (!rp && !dm) { err = A.needAny; el = F.comment_reply; }
-    $('#au-err').textContent = err; if (!err) return;
+    if (!err && F.cap && +F.cap.value > 1000) { err = A.capMax; el = F.cap; }
+    $('#au-err').textContent = err;
+    if (!err && d && F.is_active.checked && accs && !form.dataset.ovOk) { e.preventDefault(); e.stopImmediatePropagation(); U.overlap(form, 'index.php?p=automations', e.submitter); return; }
+    delete form.dataset.ovOk; if (!err) return;
     e.preventDefault(); e.stopImmediatePropagation(); if (el) { var dt = el.closest('details'); if (dt) dt.open = true; el.focus(); }
   });
   // تشغيل/إيقاف من القائمة لا يُعد تعديلًا في المحرر
   document.addEventListener('au:status', function (e) { if (e.detail.id !== A.id) return; var was = G.dirty(); F.is_active.checked = e.detail.on; onLbl(); if (!was) G.reset(); else G.dirty(); });
 
-  chips.draw(); targetUi(); G = U.guard(form, $('#au-dirty')); sync(); G.reset();
+  // منشور واحد: يُختار بالصورة والنص من منشورات الحساب التي عليها تعليقات
+  var pb = $('#au-posts'), pd = pb && pb.closest('details'), pAcc = '';
+  function posts() {
+    if (!pb || !pd.open || isDm()) return; var a = $$('input:checked', accs).map(function (i) { return i.value; });
+    if (a.length !== 1) { pAcc = ''; pb.textContent = A.pOne; return; } if (a[0] === pAcc) return; pAcc = a[0]; pb.textContent = A.pWait;
+    var fd = new FormData(); fd.set('action', 'posts'); fd.append('account_ids[]', pAcc); fd.set('_csrf', F._csrf.value);
+    fetch('index.php?p=automations', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (a[0] !== pAcc) return; pb.textContent = ''; if (!j.ok) { pAcc = ''; pb.textContent = j.error || A.err; return; } if (!j.items.length) { pb.textContent = A.pNone; return; }
+      var box = document.createElement('div'); box.className = 'au-pl'; box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', A.pAll);
+      [{ id: '', tx: A.pAll }].concat(j.items).forEach(function (x) {
+        var b = document.createElement('button'), t = document.createElement('span'), m = document.createElement('small'); b.type = 'button'; b.dataset.post = x.id; b.setAttribute('role', 'radio');
+        if (x.img) { var im = new Image(); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.onerror = function () { im.remove(); }; im.src = x.img; b.appendChild(im); }
+        t.dir = 'auto'; t.textContent = x.tx || A.pNoTx; if (x.id) m.textContent = [x.at, A.pN.replace('%s', x.n)].filter(Boolean).join(' · '); t.appendChild(m); b.appendChild(t);
+        b.onclick = function () { F.platform_post_id.value = x.id; mark(); sync(); }; box.appendChild(b);
+      }); pb.appendChild(box); mark();
+    }).catch(function () { pAcc = ''; pb.textContent = A.err; });
+  }
+  function mark() { $$('[data-post]', pb).forEach(function (b) { b.setAttribute('aria-checked', b.dataset.post === F.platform_post_id.value.trim() ? 'true' : 'false'); }); }
+  if (pd) { pd.addEventListener('toggle', posts); accs.addEventListener('change', function () { if (F.platform_post_id.value) { F.platform_post_id.value = ''; } posts(); }); F.platform_post_id.addEventListener('input', mark); }
+
+  U.mobilePreview(form); chips.draw(); targetUi(); G = U.guard(form, $('#au-dirty')); sync(); G.reset();
   if (!F.name.value && !('ontouchstart' in window)) F.name.focus();
 })();
