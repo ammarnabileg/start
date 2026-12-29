@@ -1453,6 +1453,16 @@ function crm_members(): array
 /** إضافة Lead مع دمج المكرر (نفس الشخص أو الإيميل أو الرقم). يرجع الصف + merged */
 function crm_lead_upsert(array $d): array
 {
+    // الشخص نفسه من مستخدمين في اللحظة نفسها: الثاني ينتظر الأول فيجده، بدل عميلين بالرقم نفسه. الترتيب ثابت حتى لا ينتظر كل منهما الآخر
+    $wid = (int)ws('id'); $ks = [];
+    foreach (['p' => crm_norm_phone((string)($d['phone'] ?? ''), (string)($d['country'] ?? '')), 'e' => mb_strtolower(trim((string)($d['email'] ?? ''))), 'x' => (string)($d['ext_id'] ?? '')] as $k => $v) if ($v !== '') $ks[] = 'ld' . substr(md5($k . $v), 0, 16);
+    sort($ks); $got = [];
+    try { foreach ($ks as $k) if (ai_lock($k, $wid, 5)) $got[] = $k; return crm_lead_upsert_run($d); }
+    finally { foreach ($got as $k) ai_unlock($k, $wid); }
+}
+/** تنفيذ crm_lead_upsert. in_company: لا يُكتب شيء على عميل مسجّل في شركة غيرها */
+function crm_lead_upsert_run(array $d): array
+{
     $wid = (int)ws('id');
     $email = mb_strtolower(trim((string)($d['email'] ?? '')));
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $email = '';
@@ -1486,7 +1496,8 @@ function crm_lead_upsert(array $d): array
         if ($ext !== '' && !$found['ext_id']) { $set[] = 'ext_id = ?'; $vals[] = $ext; }
         if ($phone !== '') $set[] = 'phone_pending = 0';
         $locked = !empty($d['public']) || (!empty($d['respect_owner']) && crm_uid() && !crm_can_edit($found)); // عميل زميل (أو رابط عام): مابنلمسش بياناته
-        if ($set && !$locked) { $vals[] = (int)$found['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); }
+        $other = !empty($d['in_company']) && (int)$found['company_id'] && (int)$found['company_id'] !== (int)$d['in_company'];
+        if ($set && !$locked && !$other) { $vals[] = (int)$found['id']; db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals); }
         return crm_lead((int)$found['id']) + ['merged' => true, 'locked' => $locked];
     }
     $src = isset(crm_sources()[$d['source'] ?? '']) ? $d['source'] : 'manual';
