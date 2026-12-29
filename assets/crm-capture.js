@@ -12,7 +12,7 @@
   try { var sm = sessionStorage.getItem('capMsg'); if (sm) { sessionStorage.removeItem('capMsg'); setTimeout(function () { note(sm, 'success'); }, 200); } } catch (e) {}
   function linkRow(u) { return '<div class="flex flex-wrap items-center gap-2 rounded-xl border border-lime-200 bg-lime-50 p-2 text-xs"><code class="flex-1 min-w-0 truncate" dir="ltr">' + esc(u) + '</code><button type="button" class="btn-ghost !py-1 !text-xs" data-copy="' + esc(u) + '">' + esc(C.copy) + '</button><button type="button" class="btn-ghost !py-1 !text-xs" data-qr="' + esc(u) + '" data-qrn="">QR</button></div>'; }
   var dlg = $('#qr-dlg'), f = $('#lp-form');
-  function lpShow(x) { f.reset(); var el = f.elements; ['title', 'slug', 'sub', 'body', 'img', 'wa', 'cta', 'form', 'color'].forEach(function (k) { if (el[k]) el[k].value = (x && x[k]) || (k === 'color' ? '#078A4C' : ''); });
+  function lpShow(x) { f.reset(); var el = f.elements; ['title', 'slug', 'sub', 'body', 'img', 'wa', 'cta', 'form', 'color'].forEach(function (k) { if (el[k]) el[k].value = (x && x[k]) || (k === 'color' ? '#078248' : ''); });
     if (el.form.selectedIndex < 0) el.form.value = ''; el.on.checked = x ? !!+x.on : true; el.old.value = x ? x.slug : ''; $('[data-lp-slug]').hidden = !x; f.classList.remove('hidden'); f.dispatchEvent(new Event('lp:fill')); f.scrollIntoView({ block: 'nearest' }); el.title.focus(); HX.dirty = false; }
   document.addEventListener('click', function (e) {
     var c = e.target.closest('[data-copy]'); if (c) return window.capClip(c.dataset.copy);

@@ -16,6 +16,9 @@ ignore_user_abort(true);
 if ((int)db()->query("SELECT GET_LOCK(CONCAT(DATABASE(), '_cron'), 0)")->fetchColumn() !== 1) {
     exit("already running\n");
 }
+// التشغيلة قد تأخذ دقائق وخادم الويب يقطعها بعد 300 ثانية (504): نرد فورًا ونكمل. للنتيجة الكاملة في الرد نفسه: &wait=1
+if (empty($_GET['wait']) && function_exists('fastcgi_finish_request')) { echo "started\n"; if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); fastcgi_finish_request(); }
+$GLOBALS['ai_bg'] = true;
 save_setting('cron_running', (string)time()); // للعرض بس (آخر تشغيل)
 
 $out = [];

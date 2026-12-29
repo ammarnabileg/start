@@ -130,7 +130,7 @@ function ws_owner_mail(int $wid, string $subjectKey, array $lineKeys, string $ws
     [$sub, $html] = with_lang($l, function () use ($subjectKey, $lineKeys, $wsName) {
         $h = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '">';
         foreach ($lineKeys as $k) $h .= '<p>' . e(is_array($k) ? t(...$k) : t($k)) . '</p>';
-        if (site_base() !== '') $h .= '<p><a href="' . e(site_base() . '/' . url('workspaces')) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('فتح شركاتي')) . '</a></p>';
+        if (site_base() !== '') $h .= '<p><a href="' . e(site_base() . '/' . url('workspaces')) . '" style="display:inline-block;background:#078248;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('فتح شركاتي')) . '</a></p>';
         return [t($subjectKey, $wsName), $h . '</div>'];
     });
     mail_after_response($to, $sub, $html);

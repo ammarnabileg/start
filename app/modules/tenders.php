@@ -1392,7 +1392,7 @@ function tnd_bg_respond(array $payload): bool
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     http_response_code(200); header('Content-Type: application/json; charset=utf-8');
     echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-    fastcgi_finish_request();
+    fastcgi_finish_request(); $GLOBALS['ai_bg'] = true;
     return true;
 }
 
@@ -1479,6 +1479,12 @@ function tnd_pull_all_now(): array
 }
 
 /** تشغيل يومي موحّد لكل المصادر المجانية (من الكرون). بيرجّع سطور وصف. */
+/** هل يوجد ما يُسحب الآن؟ فحص خفيف قبل بدء عملية خلفية مع كل فتح للصفحة */
+function tnd_auto_due(): bool
+{
+    foreach (tnd_sources_on() as $key => $src) if (!empty($src['free']) && function_exists($src['tick']) && tnd_pull_due($key)) return true;
+    return function_exists('tnd_awards_tick') && tnd_pull_due('awards_gcc');
+}
 function tnd_sources_tick(): array
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي

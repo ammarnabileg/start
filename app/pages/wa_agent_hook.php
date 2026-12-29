@@ -4,7 +4,7 @@ $cfg = wa_agent_cfg();
 if ($cfg['secret'] === '' || !hash_equals($cfg['secret'], (string)($_GET['k'] ?? ''))) { http_response_code(403); exit; }
 $ev = json_decode((string)file_get_contents('php://input'), true);
 http_response_code(200); header('Content-Type: application/json'); echo '{"ok":true}';
-if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); else { @ob_end_flush(); @flush(); }
+$GLOBALS['ai_bg'] = true; if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); else { @ob_end_flush(); @flush(); }
 if (!is_array($ev) || !wa_agent_ready()) exit;
 $evt = strtolower(str_replace('_', '.', (string)($ev['event'] ?? '')));
 if ($evt !== 'messages.upsert') exit;

@@ -103,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lg = $txt($_POST['logo'] ?? '', 501); $sig = is_scalar($_POST['sig'] ?? '') ? mb_substr(trim((string)($_POST['sig'] ?? '')), 0, 500) : ''; $cl = $txt($_POST['color'] ?? '', 7);
             // رابط http لا يظهر في أغلب برامج البريد
             if ($lg !== '' && (mb_strlen($lg) > 500 || !preg_match(stripos(base_url(), 'http://') === 0 ? '~^https?://[^\s"\'<>]+$~i' : '~^https://[^\s"\'<>]+$~i', $lg))) throw new CrmException(t('رابط الشعار غير صحيح. اختر الشعار من مكتبة الوسائط، أو استخدم رابطًا يبدأ بـ https.'));
-            save_setting('crm_mail_tpl_' . $wid, json_encode(['on' => !empty($_POST['on']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', $cl) ? $cl : '#078A4C', 'logo' => $lg, 'sig' => $sig, 'footer' => $txt($_POST['footer'] ?? '', 300)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+            save_setting('crm_mail_tpl_' . $wid, json_encode(['on' => !empty($_POST['on']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', $cl) ? $cl : '#078248', 'logo' => $lg, 'sig' => $sig, 'footer' => $txt($_POST['footer'] ?? '', 300)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
             log_activity('crm.mail_tpl', !empty($_POST['on']) ? 'on' : 'off'); flash('success', t('حُفظ قالب البريد.')); $back('mail');
         }
         throw new CrmException(t('طلب غير صحيح.'));
@@ -215,7 +215,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     </section>
     <?php endif; ?>
   </div>
-  <script>window.CSET = <?= json_encode(['pal' => $pal, 'cn' => $cn, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078A4C', '#147A4D', '#1d4ed8', '#7c3aed', '#be123c', '#c2410c', '#081510'],
+  <script>window.CSET = <?= json_encode(['pal' => $pal, 'cn' => $cn, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078248', '#147A4D', '#1d4ed8', '#7c3aed', '#be123c', '#c2410c', '#081510'],
     'T' => ['del' => t('حذف'), 'main' => t('الأساسي'), 'colr' => t('اللون %s'), 'mailBody' => $demo, 'unsub' => t('إلغاء الاشتراك في الرسائل'), 'cta' => t('احجز موعدًا'), 'logoUp' => t('اختيار الشعار من المكتبة'), 'logoCh' => t('تغيير الشعار'), 'logoRm' => t('إزالة الشعار'), 'leave' => t('لديك تعديلات غير محفوظة في هذه الصفحة.'), 'err' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'back' => t('تم الاسترجاع.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/crm-set-ux.js?v=<?= asset_v('assets/crm-set-ux.js') ?>"></script>
 <?php });
