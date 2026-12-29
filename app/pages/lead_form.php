@@ -16,9 +16,10 @@ header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Content-Type');
 if ($_SERVER['REQUEST_METHOD'] !== 'OPTIONS') pub_headers();
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
-$fail = function (int $code, string $msg) use ($isJson) {
+$at = ''; // خانة السؤال الذي يُفحص الآن: يُعرض الخطأ عندها
+$fail = function (int $code, string $msg) use ($isJson, &$at) {
     http_response_code($code);
-    if ($isJson || $_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE); }
+    if ($isJson || $_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['_ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => false, 'error' => $msg] + ($at !== '' ? ['at' => $at] : []), JSON_UNESCAPED_UNICODE); }
     else pub_notice($code, $msg);
     exit;
 };
@@ -94,12 +95,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($questions as $qi => $qq) {
         // سؤال مشروط لم يتحقق شرطه: لا يُطلب ولا تُقبل إجابته. والمخفي لا يحقق شرط غيره
         if (!$isJson && isset($qq['if']) && !array_intersect($pick1[$qq['if']['k']] ?? [], $qq['if']['v'])) { if (($qq['t'] ?? '') === 'slot') unset($in['slot']); continue; }
-        $t = $qq['t'] ?? 'select'; $nm = $qq['n']; $raw = $in[$nm] ?? ($in['q_' . $qi] ?? ''); $v = '';
+        $t = $qq['t'] ?? 'select'; $at = $nm = $qq['n']; $raw = $in[$nm] ?? ($in['q_' . $qi] ?? ''); $v = '';
         if ($t !== 'multi' && !is_scalar($raw)) $raw = ''; $s1 = is_scalar($raw) ? trim((string)$raw) : '';
         if ($t === 'multi') $v = implode('، ', array_values(array_intersect($qq['o'], array_map('strval', array_filter((array)$raw, 'is_scalar')))));
         elseif (in_array($t, ['choice', 'select'], true)) $v = in_array($s1, $qq['o'], true) ? $s1 : '';
         elseif ($t === 'bool') { $en = (string)setting('ws_lang_' . $wid, '') === 'en'; $v = $s1 === 'yes' ? ($en ? 'Yes' : 'نعم') : ($s1 === 'no' ? ($en ? 'No' : 'لا') : ''); } // تُحفظ بلغة الشركة لا بلغة الزائر، فلا تختلط في السجل
-        elseif ($t === 'number') { $nv = strtr($s1, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => '', ',' => '']); if ($s1 !== '' && (!is_numeric($nv) || strlen($nv) > 30 || !is_finite((float)$nv))) $fail(422, t('اكتب رقمًا صحيحًا في: %s', $qq['q'])); $v = $s1 === '' ? '' : $nv; }
+        elseif ($t === 'number') { $nv = strtr($s1, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => ',', '،' => ',', ' ' => '']); // 1,000 ألف، و1,5 واحد ونصف. وأي تجميع آخر يُرفض ولا يُخمَّن
+            if (preg_match('/^[-+]?\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/', $nv)) $nv = str_replace(',', '', $nv); elseif (preg_match('/^[-+]?\d+,\d+$/', $nv)) $nv = str_replace(',', '.', $nv);
+            if ($s1 !== '' && (!is_numeric($nv) || strlen($nv) > 30 || !is_finite((float)$nv))) $fail(422, t('اكتب رقمًا صحيحًا في: %s', $qq['q'])); $v = $s1 === '' ? '' : $nv; }
         elseif ($t === 'date') { $v = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s1, $dm) && checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]) ? $s1 : ''; if ($s1 !== '' && $v === '') $fail(422, t('التاريخ غير صحيح في: %s', $qq['q'])); }
         elseif ($t === 'email') { $v = filter_var($s1, FILTER_VALIDATE_EMAIL) ? mb_strtolower($s1) : ''; if ($s1 !== '' && $v === '') $fail(422, t('البريد الإلكتروني غير صحيح في: %s', $qq['q'])); if ($email === '') $email = $v; }
         elseif ($t === 'phone') { $v = preg_match('/^\+?[\d\s()٠-٩.-]{6,24}$/u', $s1) ? $s1 : ''; if ($s1 !== '' && ($v === '' || !ai_as_workspace($wid, function () use ($v) { return crm_phone_ok($v); }))) $fail(422, t('رقم الجوال غير صحيح: %s', $qq['q'])); if ($phone === '') $phone = $v; }
@@ -115,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($company === '' && preg_match('/شرك|مؤسس|company/u', $qt)) $company = mb_substr($v, 0, 150);
             elseif ($name === '' && preg_match('/اسم|name/u', $qt)) $name = mb_substr($v, 0, 120); }
     }
-    $slot = pub_str($in, 'slot', 16);
+    $at = ''; $slot = pub_str($in, 'slot', 16);
     if (!pub_lock($wid)) $fail(503, t('الخدمة مشغولة الآن. انتظر لحظات وأرسل مرة أخرى، وإجاباتك باقية.'));
     if (pub_sid_done($wid, $sid)) $okEnd(); // وصل أثناء انتظارنا
     if ($slot !== '' && (!$bk || !in_array($slot, $slots ? array_merge(...array_values($slots)) : [], true))) $fail(409, t('هذا الموعد محجوز أو غير متاح. اختر موعدًا آخر.'));
@@ -187,7 +190,7 @@ $lang = is_rtl() ? 'ar' : 'en';
 ?><!doctype html>
 <html lang="<?= e($lang) ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title><?= e($cfg['title'] ?: t('تواصل معنا')) ?></title>
 <style>
-:root{--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:transparent;color:#081510}
+:root{--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>;--ct:<?= pub_ink_on_white($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:transparent;color:#081510}
 form,.done{max-width:440px;margin:0 auto;padding:16px;display:grid;gap:10px}h2{margin:0 0 4px;font-size:18px}
 input,textarea,select{width:100%;border:1px solid #CCD7D0;border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;background:#fff}input:focus,textarea:focus{outline:2px solid var(--c);border-color:transparent}
 button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;color:var(--ci);background:var(--c);cursor:pointer}button:disabled{opacity:.6}
@@ -212,7 +215,7 @@ body.fx.pv{background:#F6F8F6}
 .fx .lfq:focus-within{border-color:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 14%,transparent);transform:translateY(-1px)}
 .fx .lfq.ok{border-color:color-mix(in srgb,var(--c) 45%,#E3EAE5)}
 .fx .lfq-l{display:flex;align-items:flex-start;gap:10px;font-size:16px;font-weight:600;line-height:1.5}
-.fx .lfq-l::before{content:counter(q);flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c);font-size:12.5px;font-weight:700;margin-top:1px;transition:.2s}
+.fx .lfq-l::before{content:counter(q);flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--c) 6%,#fff);color:var(--ct);font-size:12.5px;font-weight:700;margin-top:1px;transition:.2s}
 .fx .lfq.ok .lfq-l::before{content:"✓";background:var(--c);color:var(--ci)}
 .fx .lfq-h{font-size:13px;opacity:.6;margin-top:-4px;padding-inline-start:36px}
 .fx input:not([type=radio]):not([type=checkbox]):not([type=file]),.fx textarea,.fx select{border:0;border-bottom:2px solid #DDE5E0;border-radius:10px 10px 0 0;background:#F6F8F6;padding:12px 14px;font-size:16px;transition:border-color .2s,background .2s}
@@ -225,7 +228,7 @@ body.fx.pv{background:#F6F8F6}
 .fx .lfq-o input:checked{border-color:var(--c);background:var(--c);box-shadow:inset 0 0 0 3px #fff}.fx .lfq-o input[type=checkbox]:checked{box-shadow:none;background:var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/14px no-repeat}
 .fx .lfq-o:has(input:checked){border-color:var(--c);background:color-mix(in srgb,var(--c) 7%,#fff);font-weight:600}
 .fx .fxdrop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px;border:2px dashed #CCD7D0;border-radius:14px;background:#FAFCFA;cursor:pointer;text-align:center;transition:.2s;font-size:14px}
-.fx .fxdrop b{color:var(--c)}.fx .fxdrop small{opacity:.6;font-size:12px}.fx .fxdrop.hot{border-color:var(--c);background:color-mix(in srgb,var(--c) 7%,#fff)}.fx .fxdrop.has{border-style:solid;border-color:var(--c)}
+.fx .fxdrop b{color:var(--ct)}.fx .fxdrop small{opacity:.6;font-size:12px}.fx .fxdrop.hot{border-color:var(--c);background:color-mix(in srgb,var(--c) 7%,#fff)}.fx .fxdrop.has{border-style:solid;border-color:var(--c)}
 .fx .fxdrop input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .fx .bk{border:0;padding:0;gap:12px}.fx .day{min-width:72px;padding:10px 8px;border-radius:14px;border:1.5px solid #E3EAE5;transition:.15s}.fx .day:hover{border-color:var(--c)}
 .fx .days{gap:8px;padding:2px 2px 8px;scrollbar-width:thin}.fx .slots{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}.fx .slots label{padding:10px;border-radius:12px;border:1.5px solid #E3EAE5;font-weight:600;transition:.15s}.fx .slots label:hover{border-color:var(--c)}
@@ -241,6 +244,7 @@ body.fx.pv{background:#F6F8F6}
 @media (max-width:520px){.fx .fxh h2{font-size:21px}.fx .lfq{padding:16px}.fx .lfq-row{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.fx *{animation:none!important;transition:none!important}}
 html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-weight:600;margin:0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pk:empty{display:none}.pk button{background:none;color:inherit;text-decoration:underline;padding:4px;font-weight:400;font-size:13px}
+.lfq-x{justify-self:start;align-self:flex-start;background:none!important;color:#424E48;text-decoration:underline;padding:6px 4px;font-weight:400;font-size:13px}.lfq-x[hidden]{display:none}.lfq-e{margin:8px 0 0;color:#B42318;font-size:14px;font-weight:700}
 </style><script>if(parent!==window)document.documentElement.className='emb';</script></head><body<?= $F ? ' class="fx' . (!empty($_GET['pv']) ? ' pv' : '') . '"' : '' ?>>
 <?php if (!empty($done)): ?><div class="done" role="status">✓ <?= nl2br(e($done)) ?></div><?php elseif ($closed !== ''): ?><div class="done"><?= e($closed) ?></div><?php else: ?>
 <?php if ($F): ?><div class="fxbar"><i id="pb"></i></div><?php endif; ?>
@@ -248,7 +252,7 @@ html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-wei
   <?php if ($F): ?><div class="fxh"><h2><?= e($cfg['title']) ?></h2><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?><small>* <?= e(t('يشير إلى سؤال مطلوب')) ?></small></div><?php else: ?>
   <?php if (trim((string)$cfg['title']) !== ''): ?><h2><?= e($cfg['title']) ?></h2><?php endif; ?><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?><?php endif; ?>
   <?php if ($refLead): $rc = cap_ref_cfg($wid); $rl = ai_as_workspace($wid, function () use ($refLead) { return crm_lead($refLead); }); if (!empty($rc['on']) && $rl): ?>
-    <div style="margin:0 0 14px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,<?= e($color) ?>1a,<?= e($color) ?>0d);border:1px solid <?= e($color) ?>40"><b style="display:block">🤝 <?= e(t('رشّحك لنا %s', preg_split('/\s+/u', trim((string)$rl['name']))[0] ?? '')) ?></b><?php if (trim((string)$rc['get']) !== ''): ?><span style="font-size:14px"><?= e(t('هدية لك: %s', $rc['get'])) ?></span><?php endif; ?></div>
+    <div style="margin:0 0 14px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,<?= e($color) ?>1a,<?= e($color) ?>0d);border:1px solid <?= e($color) ?>40"><b style="display:block">🤝 <?= e(t('رشّحك لنا %s', first_name((string)$rl['name']))) ?></b><?php if (trim((string)$rc['get']) !== ''): ?><span style="font-size:14px"><?= e(t('هدية لك: %s', $rc['get'])) ?></span><?php endif; ?></div>
   <?php endif; endif; ?>
   <?php if ($contact !== 'off'): ?><input name="name" maxlength="255" aria-label="<?= e(t('الاسم')) ?>" placeholder="<?= e(t('الاسم')) ?>" autocomplete="name" dir="auto">
   <input name="phone" type="tel" maxlength="40" dir="ltr" aria-label="<?= e(t('رقم الجوال أو واتساب')) ?>" placeholder="<?= e(t('رقم الجوال أو واتساب')) ?>" autocomplete="tel"><?php endif; ?>
@@ -270,7 +274,7 @@ html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-wei
     <?php elseif ($t === 'phone'): ?><input name="<?= $nm ?>" type="tel" maxlength="24" dir="ltr" autocomplete="tel" inputmode="tel" placeholder="+966 5x xxx xxxx"<?= $al . $rq ?>>
     <?php elseif ($t === 'file'): ?><label class="fxdrop"><input name="<?= $nm ?>" type="file" accept="<?= e('.' . implode(',.', frm_file_exts())) ?>"<?= $al . $rq ?>><span><b><?= e(t('اختر ملفًا')) ?></b> <?= e(t('أو اسحبه هنا')) ?></span><small data-fn><?= e(t('PDF، صور، Word، Excel… حتى %s ميجابايت', frm_max_mb())) ?></small></label>
     <?php elseif ($t === 'name'): ?><input name="<?= $nm ?>" type="text" maxlength="120" dir="auto" autocomplete="name"<?= $al . $rq ?>>
-    <?php else: ?><input name="<?= $nm ?>" type="<?= $t === 'number' ? 'number' : ($t === 'date' ? 'date' : ($t === 'email' ? 'email' : 'text')) ?>" maxlength="300" dir="auto"<?= $t === 'number' ? ' step="any"' : '' ?><?= $al . $rq ?>>
+    <?php else: ?><input name="<?= $nm ?>" type="<?= $t === 'date' ? 'date' : ($t === 'email' ? 'email' : 'text') ?>" maxlength="300" dir="auto"<?= $t === 'number' ? ' inputmode="decimal" pattern="\s*[\-+]?[0-9٠-٩][0-9٠-٩.,٫٬، ]*"' : '' ?><?= $al . $rq ?>>
     <?php endif; ?>
   </div>
   <?php endforeach; ?>
@@ -295,18 +299,21 @@ var dy=document.getElementById('days');if(dy)dy.addEventListener('click',functio
 // الموعد المختار يبقى ظاهرًا ويمكن إلغاؤه
 var bk=f.querySelector('.bk');if(bk){var pk=document.createElement('p');pk.className='pk';pk.setAttribute('aria-live','polite');bk.appendChild(pk);f.addEventListener('change',function(){var c=f.querySelector('[name=slot]:checked');pk.textContent='';if(!c)return;var d=bk.querySelector('.day[data-d="'+c.value.slice(0,10)+'"]');pk.append(<?= json_encode(t('الموعد المختار:'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>+' '+(d?d.firstChild.textContent+' '+d.querySelector('small').textContent+'، ':'')+c.nextElementSibling.textContent);var x=document.createElement('button');x.type='button';x.textContent=<?= json_encode(t('إلغاء الاختيار'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;x.onclick=function(){c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));};pk.append(x);});}
 // مسودة على جهاز الزائر حتى يرسل: تحديث الصفحة لا يمسح ما كتبه. الملفات لا تُحفظ
-var DK='lfd_'+location.search.replace(/[^\w]/g,'').slice(-80);
+var DK='lfd_<?= $F ? e((string)$F['id']) : $wid ?>_'+location.search.replace(/[^\w]/g,'').slice(-80);
 try{var sv=JSON.parse(sessionStorage.getItem(DK)||'null');if(sv)[].forEach.call(f.elements,function(x){if(!x.name||x.type==='hidden'||x.type==='file'||x.name==='website_url'||!sv[x.name])return;if(x.type==='radio'||x.type==='checkbox')x.checked=sv[x.name].indexOf(x.value)>-1;else x.value=sv[x.name][0];});}catch(e){}
 function keep(){var o={};[].forEach.call(f.elements,function(x){if(!x.name||x.type==='hidden'||x.type==='file'||x.name==='website_url'||((x.type==='radio'||x.type==='checkbox')&&!x.checked)||!x.value)return;(o[x.name]=o[x.name]||[]).push(x.value);});try{sessionStorage.setItem(DK,JSON.stringify(o));}catch(e){}}
 f.addEventListener('input',keep);f.addEventListener('change',keep);setTimeout(function(){f.dispatchEvent(new Event('change'));},0);
 if(parent!==window&&window.ResizeObserver)new ResizeObserver(function(){try{parent.postMessage({aipushFormH:document.body.scrollHeight},'*');}catch(e){}}).observe(document.body);
-f.addEventListener('submit',function(e){e.preventDefault();var b=document.getElementById('sb'),er=document.getElementById('er');er.textContent='';
+f.addEventListener('submit',function(e){e.preventDefault();var b=document.getElementById('sb'),er=document.getElementById('er');er.textContent='';[].forEach.call(f.querySelectorAll('.lfq-e'),function(x){x.remove();});
 if(<?= $contact === 'req' ? 'true' : 'false' ?>&&f.phone&&!f.phone.value.trim()&&(!f.email||!f.email.value.trim())){er.textContent=<?= json_encode(t('اكتب رقم جوالك أو بريدك الإلكتروني.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;return;}
 var nd=[].filter.call(f.querySelectorAll('[data-need]'),function(x){return !x.closest('[hidden].lfq')&&!x.querySelector('input:checked');})[0];if(nd){er.textContent=nd.dataset.need==='slot'?<?= json_encode(t('اختر موعدًا من المواعيد المتاحة.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>:<?= json_encode(t('اختر إجابة واحدة على الأقل.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;nd.scrollIntoView({block:'center'});(nd.querySelector('.slots:not([hidden]) input')||nd.querySelector('input')).focus();return;}
 var bg=[].filter.call(f.querySelectorAll('input[type=file]'),function(x){return x.files&&x.files[0]&&x.files[0].size><?= frm_max_mb() * 1048576 ?>;})[0];if(bg){er.textContent=<?= json_encode(t('حجم الملف أكبر من %s ميجابايت.', frm_max_mb()), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;bg.focus();return;}
 if(b.disabled)return;var NE=<?= json_encode(t('تعذّر الإرسال. تحقق من الاتصال وحاول مرة أخرى، وإجاباتك باقية كما هي.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;var fd=new FormData(f);fd.append('_ajax','1');b.disabled=true;b.classList.add('ld');
-fetch(location.href,{method:'POST',body:fd}).then(function(r){return r.json().then(function(j){j.st=r.status;return j;});}).then(function(r){if(!r.ok){var tk=r.st===409&&f.querySelector('[name=slot]:checked');if(tk){var bx=tk.closest('.slots');tk.closest('label').remove();if(!bx.querySelector('input')){var dd=dy&&dy.querySelector('[data-d="'+bx.dataset.for+'"]');bx.remove();if(dd)dd.remove();var nx=dy&&dy.querySelector('.day');if(nx)nx.click();}f.dispatchEvent(new Event('change'));}b.disabled=false;b.classList.remove('ld');er.textContent=r.error||NE;b.classList.add('shake');setTimeout(function(){b.classList.remove('shake');},450);return;}
+fetch(location.href,{method:'POST',body:fd}).then(function(r){return r.json().then(function(j){j.st=r.status;return j;});}).then(function(r){if(!r.ok){var tk=r.st===409&&f.querySelector('[name=slot]:checked');if(tk){var bx=tk.closest('.slots');tk.closest('label').remove();if(!bx.querySelector('input')){var dd=dy&&dy.querySelector('[data-d="'+bx.dataset.for+'"]');bx.remove();if(dd)dd.remove();var nx=dy&&dy.querySelector('.day');if(nx)nx.click();}f.dispatchEvent(new Event('change'));}b.disabled=false;b.classList.remove('ld');er.textContent=r.error||NE;var bad=r.at&&[].filter.call(f.elements,function(x){return x.name===r.at||x.name===r.at+'[]';})[0],bq=bad&&bad.closest('.lfq');if(bq){er.textContent='';var be=document.createElement('p');be.className='lfq-e';be.setAttribute('role','alert');be.textContent=r.error;bq.appendChild(be);bq.scrollIntoView({block:'center'});bad.focus({preventScroll:true});bq.addEventListener('input',function(){be.remove();},{once:true});}b.classList.add('shake');setTimeout(function(){b.classList.remove('shake');},450);return;}
 f.outerHTML=document.body.classList.contains('fx')?'<div class="done" role="status"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span>'+H(r.message)+'</div>':'<div class="done" role="status">✓ '+H(r.message)+'</div>';var pb=document.querySelector('.fxbar i');if(pb)pb.style.width='100%';try{sessionStorage.removeItem(DK);}catch(e){}var dn=document.querySelector('.done');dn.tabIndex=-1;dn.focus();if(parent===window)scrollTo(0,0);try{parent.postMessage({aipushLead:true},'*');}catch(e){}}).catch(function(){b.disabled=false;b.classList.remove('ld');er.textContent=NE;});});})();
+// سؤال اختياري باختيار واحد: يمكن التراجع عن الاختيار
+(function(){var f=document.getElementById('f');if(!f)return;[].forEach.call(f.querySelectorAll('.lfq [role=radiogroup]'),function(g){if(g.querySelector('[required]'))return;var x=document.createElement('button');x.type='button';x.className='lfq-x';x.hidden=true;x.textContent=<?= json_encode(t('إلغاء الاختيار'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;g.after(x);
+f.addEventListener('change',function(){x.hidden=!g.querySelector('input:checked');});x.onclick=function(){var c=g.querySelector('input:checked');if(!c)return;c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));g.querySelector('input').focus();};});})();
 // الأسئلة المشروطة: المخفي يُعطَّل فلا يُطلب ولا يُرسل، وتبقى إجابته إن عاد
 (function(){var f=document.getElementById('f');if(!f)return;var cs=[].slice.call(f.querySelectorAll('.lfq[data-if]'));if(!cs.length)return;
 function run(){cs.forEach(function(q){var c=JSON.parse(q.dataset.if),s=f.querySelector('.lfq[data-k="'+c.k+'"]'),on=false;if(s&&!s.hidden)s.querySelectorAll('input,select').forEach(function(x){if((x.tagName==='SELECT'||x.checked)&&c.v.indexOf(x.value)>-1)on=true;});q.hidden=!on;q.querySelectorAll('input,select,textarea,button').forEach(function(x){x.disabled=!on;});});}
@@ -319,7 +326,7 @@ window.addEventListener('pagehide',send);document.addEventListener('visibilitych
 <?php endif; ?>
 (function(){var f=document.getElementById('f');if(!f)return; // رسائل الخانات بلغة النموذج لا بلغة الجهاز
 var M=<?= json_encode(['m' => t('أجب عن هذا السؤال.'), 'p' => t('اختر إجابة واحدة.'), 'e' => t('البريد الإلكتروني غير صحيح.'), 'n' => t('اكتب رقمًا صحيحًا.'), 'd' => t('التاريخ غير صحيح.'), 'f' => t('أرفق الملف المطلوب.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-f.addEventListener('invalid',function(e){var x=e.target,v=x.validity;if(v.customError)return;x.setCustomValidity(v.valueMissing?(x.type==='radio'||x.tagName==='SELECT'?M.p:x.type==='file'?M.f:M.m):v.typeMismatch?M.e:x.type==='number'?M.n:x.type==='date'?M.d:M.m);},true);
+f.addEventListener('invalid',function(e){var x=e.target,v=x.validity;if(v.customError)return;x.setCustomValidity(v.valueMissing?(x.type==='radio'||x.tagName==='SELECT'?M.p:x.type==='file'?M.f:M.m):v.typeMismatch?M.e:x.inputMode==='decimal'?M.n:x.type==='date'?M.d:M.m);},true);
 function cl(){[].forEach.call(f.elements,function(x){if(x.setCustomValidity)x.setCustomValidity('');});}f.addEventListener('input',cl);f.addEventListener('change',cl);document.getElementById('sb').addEventListener('click',cl);})();
 (function(){var f=document.getElementById('f');if(!f||!document.body.classList.contains('fx'))return;var qs=[].slice.call(f.querySelectorAll('.lfq')),pb=document.getElementById('pb');
 function filled(q){var ins=q.querySelectorAll('input,textarea,select');for(var i=0;i<ins.length;i++){var x=ins[i];if(x.type==='radio'||x.type==='checkbox'){if(x.checked)return true;}else if(x.type==='file'){if(x.files&&x.files.length)return true;}else if((x.value||'').trim())return true;}return false;}

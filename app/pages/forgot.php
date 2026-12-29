@@ -51,12 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 send_mail((string)$u['email'], t('إعادة تعيين كلمة السر'), $html, smtp_platform_config());
             } catch (Throwable $e) { error_log('reset mail: ' . $e->getMessage()); }
         });
+        $_SESSION['forgot_email'] = $email; // «أعد المحاولة» لا تطلب كتابة البريد من جديد
         $_SESSION['forgot_sent'] = 1; // نفس الرد سواء الإيميل موجود أو لأ
     }
     redirect(url('forgot'));
 }
 $sent = !empty($_SESSION['forgot_sent']); unset($_SESSION['forgot_sent']);
-$pre = (string)($_SESSION['login_email'] ?? $_SESSION['forgot_email'] ?? ''); unset($_SESSION['login_email']); if ($sent) unset($_SESSION['forgot_email']);
+$pre = (string)($_SESSION['login_email'] ?? $_SESSION['forgot_email'] ?? ''); unset($_SESSION['login_email']);
 
 $tabs = function (bool $wa) use ($waOn) { if (!$waOn) return;
     echo '<nav class="auth-seg" aria-label="' . e(t('طريقة الاستعادة')) . '"><a href="' . e(url('forgot')) . '"' . ($wa ? '' : ' aria-current="page"') . '>' . e(t('البريد الإلكتروني')) . '</a><a href="' . e(url('forgot', ['via' => 'wa'])) . '"' . ($wa ? ' aria-current="page"' : '') . '>' . e(t('واتساب')) . '</a></nav>'; };
