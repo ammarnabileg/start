@@ -2,6 +2,7 @@
 /** صفحة التقرير للطباعة / الحفظ PDF (A4، من غير القائمة الجانبية) */
 $wid = (int)ws('id');
 $kind = in_array($_GET['period'] ?? '', ['this_month', 'this_week', 'last_week', 'last_month', 'custom'], true) ? (string)$_GET['period'] : 'last_week';
+if (!empty($_GET['period']) && $kind !== $_GET['period']) { flash('error', t('الفترة غير معروفة. اختر فترة التقرير من جديد.')); redirect(url('reports')); }
 $from = is_string($_GET['from'] ?? null) ? $_GET['from'] : ''; $to = is_string($_GET['to'] ?? null) ? $_GET['to'] : '';
 $per = rp_period($kind, rp_tz($wid), $from, $to);
 // فترة مخصصة غير صالحة كانت تُستبدل بالأسبوع الماضي دون إخبار أحد

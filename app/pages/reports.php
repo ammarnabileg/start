@@ -176,7 +176,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
               <?php
               $nx = rp_next_send($sched, $tz); $dueNow = (bool)rp_due($sched, $tz);
               ?>
-              <?php if ($nx): ?><p class="text-xs rounded-xl bg-brand-50 text-brand-800 px-3 py-2"><?= e($dueNow ? t('التقرير مستحق الآن، وسيُرسل مع أول تشغيل تلقائي قادم.') : t('الإرسال الجاي: %s (لو الـ Cron شغال).', $nx->format('d/m/Y'))) ?></p><?php endif; ?>
+              <?php if ($nx): ?><p class="text-xs rounded-xl bg-brand-50 text-brand-800 px-3 py-2"><?= e($dueNow ? t('التقرير مستحق الآن، وسيُرسل مع أول تشغيل تلقائي قادم.') : t('الإرسال القادم: %1$s بعد الساعة %2$s.', "\u{2066}" . $nx->format('d/m/Y') . "\u{2069}", an_hour_label(RP_HOUR))) ?></p><?php endif; ?>
               <div id="rp-rc" class="flex flex-wrap gap-1"></div>
               <button class="btn-primary"><?= e(t('حفظ')) ?></button>
             </form>

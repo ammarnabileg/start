@@ -104,8 +104,13 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
     $pto = gmdate('Y-m-d', strtotime($f) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
     if ($kind === 'last_month') $pfrom = substr($pto, 0, 8) . '01'; // الشهر بالشهر السابق كاملًا، ولو اختلف عدد الأيام
-    $today = $now->format('Y-m-d');
-    return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len, 'today' => $today, 'cmp' => an_compare_range($f, $t, $pfrom, $pto, $today)];
+    $today = $now->format('Y-m-d'); $cmp = null;
+    if ($kind === 'this_week' || $kind === 'this_month') { // الأيام نفسها من الأسبوع أو الشهر الماضي، لا الأيام الملاصقة: الثلاثاء لا يُقارن بعطلة
+        $back = function (string $d) use ($kind): string { if ($kind === 'this_week') return gmdate('Y-m-d', strtotime($d) - 7 * 86400); $m = (new DateTime($d))->modify('first day of last month'); return $m->format('Y-m-') . sprintf('%02d', min((int)$m->format('t'), (int)substr($d, 8))); };
+        $pfrom = $back($f); $pto = $back($t); $y = gmdate('Y-m-d', strtotime($today) - 86400); // يوم اليوم ناقص: النسبة حتى أمس
+        if ($f < $today) $cmp = ['from' => $f, 'to' => $y, 'pfrom' => $pfrom, 'pto' => $back($y), 'partial' => true];
+    } else $cmp = an_compare_range($f, $t, $pfrom, $pto, $today);
+    return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len, 'today' => $today, 'cmp' => $cmp];
 }
 
 /** شهران بعدد أيام مختلف: يُذكر تحت سطر المقارنة. فارغ إن تساويا */
@@ -330,11 +335,11 @@ function rp_render(array $R, bool $email = false): string
     // لو جزء أو أكتر من البيانات رجع بخطأ من خدمة النشر: نعرضه بوضوح بدل ما التقرير يبان فاضي بأصفار
     $errMsgs = [];
     foreach (['daily' => t('التحليلات'), 'followers' => t('المتابعين'), 'top' => t('أفضل المنشورات'), 'inbox' => t('الرسائل'), 'response' => t('وقت الرد')] as $ek => $elabel) {
-        if (!empty($cur['errors'][$ek])) $errMsgs[] = $elabel . ': ' . (string)$cur['errors'][$ek];
+        if (!empty($cur['errors'][$ek])) { $errMsgs[] = $elabel; error_log('report ' . $ek . ': ' . $cur['errors'][$ek]); $cur['errors'][$ek] = t('تعذّر جلب هذه البيانات الآن.'); }
     }
     if ($errMsgs) {
         $o .= '<div style="border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px">'
-            . '<b>' . e(t('تعذّر جلب بعض البيانات من خدمة النشر:')) . '</b><br>' . e(implode(' · ', array_slice($errMsgs, 0, 5))) . '</div>';
+            . '<b>' . e(t('بعض الأرقام لم تصل:')) . '</b> ' . e(implode(lang() === 'ar' ? '، ' : ', ', $errMsgs)) . '</div>';
     }
 
     // ملخص الأرقام
@@ -384,7 +389,7 @@ function rp_render(array $R, bool $email = false): string
         $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['top']) ? $cur['errors']['top'] : t('مفيش منشورات اتنشرت في الفترة دي.')) . '</div>';
     } else {
         $th = 'font-size:11px;color:#5C6862;font-weight:600;padding:6px;border-bottom:1px solid #DDE5E0;text-align:';
-        $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr>'
+        $o .= '<table aria-label="' . e(t('أفضل المنشورات')) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr>'
             . '<th scope="col" style="' . $th . $al . '">' . e(t('المنشور')) . '</th><th style="' . $th . 'center">' . e(t('مرات الظهور')) . '</th><th style="' . $th . 'center">' . e(t('التفاعل')) . '</th><th style="' . $th . 'center">' . e(t('معدل التفاعل')) . '</th></tr>';
         foreach ($cur['top'] as $p) {
             $an = (array)($p['analytics'] ?? []);
@@ -406,7 +411,7 @@ function rp_render(array $R, bool $email = false): string
     if (!$cur['fol']['accounts']) {
         $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['followers']) ? $cur['errors']['followers'] : t('مفيش بيانات متابعين.')) . '</div>';
     } else {
-        $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
+        $o .= '<table aria-label="' . e(t('المتابعين')) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
         foreach ($cur['fol']['accounts'] as $a) {
             $g = (float)($a['growth'] ?? 0);
             $o .= '<tr><td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $al . '"><b>' . e(rp_acc_name($a)) . '</b> <span style="color:#5C6862;font-size:11px">' . e(platform_label((string)($a['platform'] ?? ''))) . '</span></td>'
@@ -512,11 +517,13 @@ function rp_parse_emails(string $s): array
 }
 
 /** لو التقرير مستحق دلوقتي يرجع نوع الفترة، وإلا null */
-function rp_due(array $s, string $tz): ?string
+const RP_HOUR = 8; // ساعة الإرسال بتوقيت الشركة
+function rp_due(array $s, string $tz, bool $any = false): ?string
 {
     if (!in_array($s['frequency'], ['weekly', 'monthly'], true) || trim((string)$s['recipients']) === '') return null;
     $now = new DateTime('now', new DateTimeZone($tz));
     $boundary = $s['frequency'] === 'weekly' ? (clone $now)->modify('monday this week')->setTime(0, 0) : (clone $now)->modify('first day of this month')->setTime(0, 0);
+    if (!$any && $now->getTimestamp() < (clone $boundary)->setTime(RP_HOUR, 0)->getTimestamp()) return null; // أرقام اليوم الأخير تكتمل خلال الليل
     // آخر إرسال أو لحظة التفعيل، أيهما أحدث: الشاشة تعد بالاثنين القادم، فلا يصح الإرسال فور الحفظ
     $last = max($s['last_sent'] ? (int)strtotime($s['last_sent'] . ' UTC') : 0, (int)setting('rp_from_' . (int)($s['workspace_id'] ?? 0), 0));
     return $last < $boundary->getTimestamp() ? ($s['frequency'] === 'weekly' ? 'last_week' : 'last_month') : null;
@@ -528,7 +535,8 @@ function rp_next_send(array $s, string $tz): ?DateTime
     if (!in_array($s['frequency'], ['weekly', 'monthly'], true) || trim((string)$s['recipients']) === '') return null;
     $now = new DateTime('now', new DateTimeZone($tz));
     if (rp_due($s, $tz)) return $now;
-    return $s['frequency'] === 'weekly' ? $now->modify('next monday')->setTime(0, 0) : $now->modify('first day of next month')->setTime(0, 0);
+    $pre = (int)$now->format('G') < RP_HOUR && ($s['frequency'] === 'weekly' ? $now->format('N') === '1' : $now->format('j') === '1') && rp_due($s, $tz, true); // صباح يوم الإرسال قبل موعده
+    return $s['frequency'] === 'weekly' ? $now->modify($pre ? 'today' : 'next monday')->setTime(RP_HOUR, 0) : $now->modify($pre ? 'today' : 'first day of next month')->setTime(RP_HOUR, 0);
 }
 
 /** نتيجة آخر إرسال بكلام مفهوم بدل «test ok=1 fail=0» */
