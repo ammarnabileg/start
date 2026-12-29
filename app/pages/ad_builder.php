@@ -218,9 +218,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relin
     $bk = url('ad_builder', ['id' => (int)$b['id']]); [$cn, $ac] = array_pad(explode('|', is_string($_POST['target'] ?? null) ? $_POST['target'] : ''), 2, '');
     try { $tg = $z ? ads_target(ads_usable_accounts($z, ads_connections($z)), $cn, $ac) : null; } catch (Throwable $ex) { flash('error', ads_err($ex)); redirect($bk); }
     $d = $b['data']; if (!$tg || ab_platform_of((string)($tg['conn']['platform'] ?? '')) !== (string)$d['platform'] || (string)($tg['acc']['currency'] ?? '') !== (string)$d['currency']) { flash('error', t('حساب الإعلانات غير متاح لك أو متوقف.')); redirect($bk); }
-    if ((string)$d['adAccountId'] !== $ac) foreach ($d['adSets'] as $k => $_) { $d['adSets'][$k]['targeting']['audienceId'] = ''; $d['adSets'][$k]['targeting']['audienceExclude'] = []; } // الجماهير المخصصة تخص الحساب القديم
+    $lost = []; if ((string)$d['adAccountId'] !== $ac) $d = ab_drop_account($d, (string)$d['connId'] !== $cn, $lost);
     $d['connId'] = $cn; $d['adAccountId'] = $ac; $d['accName'] = (string)($tg['acc']['name'] ?? $ac);
-    $ok = ab_save($wid, (int)$b['id'], $d) !== ''; flash($ok ? 'success' : 'error', $ok ? t('انتقلت الحملة إلى الحساب المختار.') : t('الحملة اتطلقت، مينفعش تتعدل.')); redirect($bk);
+    $ok = ab_save($wid, (int)$b['id'], $d) !== ''; flash($ok ? 'success' : 'error', $ok ? t('انتقلت الحملة إلى الحساب المختار.') . ($lost ? ' ' . t('اختر من جديد ما كان يخص الحساب السابق: %s.', implode('، ', $lost)) : '') : t('الحملة اتطلقت، مينفعش تتعدل.')); redirect($bk);
 }
 
 // ---- تقدير الوصول من المنصة (تقدير بس، مفيش إنشاء)
@@ -348,15 +348,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'clone
         $d['currency'] = (string)($t['acc']['currency'] ?? $d['currency']); $d['accName'] = (string)($t['acc']['name'] ?? $t['acc']['id']);
         if ($d['currency'] !== (string)$src['currency']) $d = ab_blank_budget($d); // الرقم نفسه بعملة أخرى مبلغ مختلف: يُكتب من جديد
         // الجماهير المخصصة ونماذج العملاء المحتملين خاصة بالحساب الأصلي: مالهاش وجود في الحساب التاني
-        $stripped = false;
-        foreach ((array)($d['adSets'] ?? []) as $si => $set) {
-            if (!empty($set['targeting']['audienceId']) || !empty($set['targeting']['audienceExclude'])) $stripped = true;
-            $d['adSets'][$si]['targeting']['audienceId'] = ''; $d['adSets'][$si]['targeting']['audienceExclude'] = [];
-            foreach ((array)($set['ads'] ?? []) as $ai => $ad) { if (!empty($ad['leadGenFormId'])) $stripped = true; $d['adSets'][$si]['ads'][$ai]['leadGenFormId'] = ''; }
-        }
+        $d = ab_drop_account($d, (string)$src['connId'] !== $d['connId'], $lost); $stripped = (bool)$lost;
         $d['campaign']['name'] = mb_substr($src['campaign']['name'] ?: $b['name'], 0, 80) . ' - ' . $d['accName'];
         $nid = ab_create($wid, $d, $d['campaign']['name']);
-        $made[] = ['id' => $nid, 'name' => $d['campaign']['name'], 'acc' => $d['accName'], 'cur' => $d['currency'], 'curDiff' => $d['currency'] !== (string)$src['currency'], 'stripped' => $stripped, 'url' => url('ad_builder', ['id' => $nid]), 'budget' => ab_total_budget($d) ?: '', 'state' => 'draft'];
+        $made[] = ['id' => $nid, 'name' => $d['campaign']['name'], 'acc' => $d['accName'], 'cur' => $d['currency'], 'curDiff' => $d['currency'] !== (string)$src['currency'], 'stripped' => $stripped, 'lost' => implode('، ', $lost), 'url' => url('ad_builder', ['id' => $nid]), 'budget' => ab_total_budget($d) ?: '', 'state' => 'draft'];
     }
     if (!$made) { echo json_encode(['ok' => false, 'error' => $skipped ? t('فيه نسخة بالفعل على: %s', implode('، ', $skipped)) : t('مفيش حسابات صالحة على نفس المنصة.')], JSON_UNESCAPED_UNICODE); exit; }
     log_activity('ads.builder_clone', $b['id'] . ' → ' . count($made));
