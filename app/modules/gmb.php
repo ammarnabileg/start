@@ -14,8 +14,17 @@ function gmb_err(Throwable $ex, bool $write = false): string
     $s = $ex instanceof ZernioException ? (int)$ex->status : 0; $m = ph_err($ex, $write);
     if ($s === 401 || $s === 403) return t('رفضت Google الطلب لأن ربط الحساب يحتاج إلى مراجعة. أعد ربط حساب Google Business من صفحة الحسابات.');
     if ($s !== 400 && $s !== 422) return $m;
+    if (!$write) return t('لم تقبل Google طلب قراءة هذه البيانات. حدّث الصفحة بعد دقائق، وإن تكرر ذلك فأعد ربط الحساب من صفحة الحسابات.'); // قراءة: العضو لم يُدخل قيمة ليراجعها
     $note = trim((string)preg_replace('/^[^:]{0,60}\(\d+\):\s*/u', '', $ex->getMessage()));
-    return $m . ($note !== '' && $note[0] !== '{' && $note[0] !== '[' ? ' ' . t('ملاحظة المزود: %s', mb_substr($note, 0, 200)) : '');
+    return $m . ($note !== '' && $note[0] !== '{' && $note[0] !== '[' ? ' ' . t('ملاحظة المزود: %s', mb_substr(gmb_field_names($note), 0, 200)) : '');
+}
+
+/** أسماء حقول Google بلغة العضو */
+function gmb_field_names(string $s): string
+{
+    $s = strtr($s, ['phone_numbers.primary_phone' => t('رقم الهاتف'), 'phoneNumbers.primaryPhone' => t('رقم الهاتف'), 'website_uri' => t('الموقع الإلكتروني'), 'websiteUri' => t('الموقع الإلكتروني'), 'profile.description' => t('الوصف'), 'regular_hours' => t('مواعيد العمل'), 'regularHours' => t('مواعيد العمل'), 'special_hours' => t('المواعيد الخاصة'), 'specialHours' => t('المواعيد الخاصة'),
+        'INVALID_PHONE_NUMBER' => t('رقم غير صحيح'), 'INVALID_URL' => t('رابط غير صحيح'), 'PHONE_NUMBER_IN_DESCRIPTION' => t('يحتوي على رقم هاتف')]);
+    return trim((string)preg_replace('/^fieldViolations:\s*/i', '', $s));
 }
 
 /** توقيع عنصر عرضناه للعضو (تقييم، صورة، رابط): يمنع إرسال معرّف لم يظهر له */
@@ -424,15 +433,15 @@ function gmb_switcher(array $options, ?array $loc, string $page): void
         <div class="relative w-full sm:w-auto" id="gl-sw">
           <button type="button" id="gl-sw-btn" class="w-full sm:w-auto flex items-center gap-2 rounded-xl border border-ink-200 bg-white hover:border-brand-400 hover:shadow-sm px-3 py-2 text-sm transition" aria-controls="gl-sw-pop" aria-expanded="false">
             <svg class="w-4 h-4 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.7 16.7L13.4 21a2 2 0 01-2.8 0l-4.3-4.3a8 8 0 1111.4 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span class="font-medium text-ink-800"><?= e(t('%s فروع', count($options))) ?></span>
+            <span class="font-medium text-ink-800"><?= e(t('عدد الفروع: %s', count($options))) ?></span>
             <span class="text-ink-500 text-xs"><?= e(t('بدّل')) ?></span>
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div id="gl-sw-pop" class="absolute end-0 top-full mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-ink-200 bg-white shadow-xl z-40 p-2" style="display:none">
-            <input id="gl-sw-q" type="search" class="input !mt-0 mb-2" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" aria-label="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" autocomplete="off">
-            <div id="gl-sw-list" class="max-h-80 overflow-y-auto space-y-0.5">
-              <?php foreach ($options as $o): [$n, $a] = $splitLabel($o['label']); $cur = $loc && $o['key'] === $loc['key']; ?>
-                <a <?= $cur ? 'aria-current="page"' : '' ?> href="<?= e(url($page, ['loc' => $o['key']])) ?>" data-q="<?= e(mb_strtolower($o['label'])) ?>"
+            <input id="gl-sw-q" type="search" role="combobox" aria-expanded="true" aria-controls="gl-sw-list" aria-autocomplete="list" class="input !mt-0 mb-2" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" aria-label="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" autocomplete="off">
+            <div id="gl-sw-list" role="listbox" aria-label="<?= e(t('الفروع')) ?>" class="max-h-80 overflow-y-auto space-y-0.5">
+              <?php foreach ($options as $oi => $o): [$n, $a] = $splitLabel($o['label']); $cur = $loc && $o['key'] === $loc['key']; ?>
+                <a id="gl-o<?= (int)$oi ?>" role="option" aria-selected="<?= $cur ? 'true' : 'false' ?>" <?= $cur ? 'aria-current="page"' : '' ?> href="<?= e(url($page, ['loc' => $o['key']])) ?>" data-q="<?= e(mb_strtolower($o['label'])) ?>"
                    class="gl-sw-it flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-ink-50 <?= $cur ? 'bg-brand-50' : '' ?>">
                   <span class="w-9 h-9 shrink-0 rounded-lg <?= $cur ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600' ?> flex items-center justify-center font-bold"><?= e(mb_substr($n, 0, 1)) ?></span>
                   <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-ink-900 truncate"><?= e($n) ?></span><?php if ($a !== ''): ?><span class="block text-xs text-ink-500 truncate"><?= e($a) ?></span><?php endif; ?></span>
@@ -462,10 +471,10 @@ function gmb_lines(string $t): array { return array_values(array_filter(preg_spl
 /** سطور "اسم | سعر" إلى خدمات. $old: الخدمات الحالية على Google، نحافظ منها على الوصف والتصنيف. $rows: رقم كل سطر في القائمة الجديدة */
 function gmb_parse_services(string $text, string $currency, array $old, string $src = '', string $cur0 = '', array &$rows = []): array
 {
-    $items = []; $by = []; $rows = []; $lines = gmb_lines($text); $ids = gmb_src($src, count($lines)); $free = [];
+    $items = []; $by = []; $rows = []; $fix = []; $lines = gmb_lines($text); $ids = gmb_src($src, count($lines)); $free = [];
     foreach ($old as $i => $s) {
         $nm = (string)($s['freeFormServiceItem']['label']['displayName'] ?? '');
-        if (!empty($s['structuredServiceItem']['serviceTypeId']) || $nm === '') { $items[] = $s; continue; } // خدمات Google الجاهزة، وما لا تعرضه الصفحة، يبقى كما هو
+        if (!empty($s['structuredServiceItem']['serviceTypeId']) || $nm === '') { $fix[$i] = $s; continue; } // خدمات Google الجاهزة، وما لا تعرضه الصفحة، يبقى كما هو وفي مكانه
         $free[$i] = $s;
     }
     foreach ($free as $i => $s) if (!$ids || !in_array((string)$i, $ids, true)) $by[mb_strtolower((string)$s['freeFormServiceItem']['label']['displayName'])][] = $s;
@@ -478,9 +487,11 @@ function gmb_parse_services(string $text, string $currency, array $old, string $
         if (isset($free[$o])) { $it = $free[$o]; unset($free[$o]); } else $it = !empty($by[$k]) ? array_shift($by[$k]) : ['freeFormServiceItem' => ['category' => '', 'label' => []]];
         $it['freeFormServiceItem']['label']['displayName'] = $name;
         if ($price) $it['price'] = gmb_row_price($price, $it['price'] ?? null, $currency, $cur0); else unset($it['price']);
-        $rows[] = (string)count($items); $items[] = $it;
+        $items[] = $it;
     }
-    return $items;
+    // كل خدمة ثابتة تعود إلى رقمها الأصلي، والمكتوبة تملأ ما حولها بترتيبها
+    $out = []; foreach ($items as $it) { while (isset($fix[count($out)])) { $k = count($out); $out[] = $fix[$k]; unset($fix[$k]); } $rows[] = (string)count($out); $out[] = $it; }
+    foreach ($fix as $x) $out[] = $x; return $out;
 }
 /** ما نقارنه بين المكتوب والمقروء بعده: الأسماء والأسعار بترتيبها */
 function gmb_services_sig(array $l): array

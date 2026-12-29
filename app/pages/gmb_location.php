@@ -286,7 +286,10 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
     // كلمة كاملة: barber_shop ليس bar
     $isFood = $menus || preg_match('/(?<![a-z])(restaurants?|cafe|cafeteria|foods?|bakery|pizza|pizzeria|coffee|meals?|diner|bar)(?![a-z])/', $catText);
     $odd = false; $byDay = gmb_hours_by_day((array)($d['regularHours']['periods'] ?? []), $odd);
-    $err = function (string $k) use ($errors) {
+    // رفض الربط سبب واحد لكل الأقسام: يُقال مرة في الأعلى
+    $relink = gmb_err(new ZernioException('x', 403)); $denied = in_array($relink, $errors, true);
+    $err = function (string $k) use ($errors, $relink) {
+        if (($errors[$k] ?? '') === $relink) { echo '<p class="text-xs text-ink-500 mb-3">' . e(t('لم تصل بيانات هذا القسم.')) . '</p>'; return; }
         if (!empty($errors[$k])) echo '<p class="text-xs text-red-700 mb-3 rounded-lg bg-red-50 px-3 py-2" role="alert">' . e($errors[$k]) . '</p>';
     };
     $ico = [
@@ -373,6 +376,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       </div>
       <?php endif; ?>
     <?php if (!$d) { ph_error_state($apiError ?: t('لم تصل بيانات هذا الفرع من Google.')); return; } ?>
+    <?php if ($denied): ?><div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-sm flex flex-wrap items-center gap-3" role="alert"><span class="me-auto"><?= e($relink) ?></span><?php if (can('accounts.manage')): ?><a class="btn-ghost !py-1.5" href="<?= e(url('accounts')) ?>"><?= e(t('أعد الربط')) ?></a><?php endif; ?></div><?php endif; ?>
     <?php if (!$canEdit): ?><p class="rounded-xl bg-ink-50 border border-ink-200 p-3 text-sm text-ink-700 mb-4"><?= e(t('تشاهد بيانات الفرع فقط. التعديل يحتاج صلاحية إدارة Google Business.')) ?></p><?php endif; ?>
 
     <div class="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
@@ -385,7 +389,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
           <p class="text-sm text-ink-700"><?= e(t('فيه طلب تحقق مفتوح. لو اخترت التحقق بالبريد، استنى الكارت اللي فيه الكود (ممكن ياخد لحد 14 يوم)، ولو بالتليفون أو الإيميل هيوصلك كود. دخّل الكود من حساب Google Business Profile.')) ?></p>
         <?php else: ?>
           <ol class="text-sm text-ink-700 list-decimal ps-5 space-y-1">
-            <li><?= e(t('افتح business.google.com بنفس حساب جوجل المربوط.')) ?></li>
+            <li><?= e(t('افتح Google Business بالحساب المربوط نفسه.')) ?> <a class="link" href="https://business.google.com/locations" target="_blank" rel="noopener"><?= e(t('فتح Google Business')) ?></a></li>
             <li><?= e(t('اختار الفرع ودوس "Verify" (تحقق).')) ?></li>
             <li><?= e(t('اختار طريقة التحقق المتاحة (فيديو، تليفون، إيميل، أو بريد) وكمل الخطوات.')) ?></li>
             <li><?= e(t('بعد ما التحقق يكتمل، الحالة هنا هتتحدث لوحدها.')) ?></li>
@@ -428,9 +432,9 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
         <div id="gl-presets" class="flex flex-wrap items-center gap-1.5 mb-4"></div>
         <div class="divide-y divide-ink-100">
           <?php foreach (gmb_days() as $day => $label): $ps = $byDay[$day] ?? []; $rows = $ps ?: [['from' => '09:00', 'to' => '17:00']]; ?>
-            <div class="gl-day group flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-day="<?= e($day) ?>">
+            <div role="group" aria-label="<?= e($label) ?>" class="gl-day group flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-day="<?= e($day) ?>">
               <label class="relative inline-flex items-center gap-3 w-32 cursor-pointer select-none">
-                <input type="checkbox" name="open[<?= $day ?>]" value="1" class="peer sr-only" <?= $ps ? 'checked' : '' ?>>
+                <input type="checkbox" role="switch" name="open[<?= $day ?>]" value="1" class="peer sr-only" <?= $ps ? 'checked' : '' ?>>
                 <span class="relative w-10 h-6 shrink-0 rounded-full bg-ink-200 peer-checked:bg-brand-600 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 transition-colors after:content-[''] after:absolute after:top-1 after:start-1 after:w-4 after:h-4 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:after:start-5"></span>
                 <span class="text-sm font-medium text-ink-800"><?= e($label) ?></span>
               </label>
@@ -617,17 +621,17 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
     </div>
 
     <script>window.GLX = <?= json_encode(['title' => $d['title'] ?? '', 'cat' => $cats['primaryCategory']['displayName'] ?? '', 'review' => $revUrl, 'edit' => $canEdit, 'tz' => site_timezone(), 'menuCur' => (string)($mcur ?? $currency), 'verified' => $verified ? true : ($verUnknown ? null : false), 'un' => array_values(array_filter([!empty($errors['attrs']) || !empty($errors['meta']) ? 'attributes' : '', !empty($errors['services']) ? 'services' : '', !empty($errors['actions']) ? 'action_add' : '', !empty($errors['menus']) ? 'menu' : ''])), 'st' => (string)($d['openInfo']['status'] ?? ''), 'wknd' => array_map(function ($x) { return ['sat' => 'SATURDAY', 'sun' => 'SUNDAY', 'mon' => 'MONDAY', 'tue' => 'TUESDAY', 'wed' => 'WEDNESDAY', 'thu' => 'THURSDAY', 'fri' => 'FRIDAY'][$x]; }, array_keys(cx_weekend_days())), 'food' => (bool)$isFood, 'cur' => (string)$currency, 's' => [
-      'score' => t('اكتمال الملف'), 'scoreHint' => t('الملفات الكاملة بتظهر أكتر في بحث جوجل والخرايط.'), 'left' => t('فاضل %s خطوات'), 'allDone' => t('الملف كامل'),
+      'score' => t('اكتمال الملف'), 'scoreHint' => t('الملفات الكاملة بتظهر أكتر في بحث جوجل والخرايط.'), 'left' => t('الخطوات المتبقية: %s'), 'allDone' => t('الملف كامل'),
       'c_phone' => t('رقم تليفون'), 'c_site' => t('موقع إلكتروني'), 'c_desc' => t('وصف 250 حرف على الأقل'), 'c_hours' => t('مواعيد العمل'), 'c_special' => t('مواعيد الأجازات الجاية'), 'c_attrs' => t('3 خصائص على الأقل'), 'c_services' => t('الخدمات'), 'c_actions' => t('رابط حجز أو طلب'), 'c_menu' => t('المنيو'), 'c_verif' => t('التحقق'),
-      'openNow' => t('مفتوح دلوقتي'), 'closedNow' => t('مقفول دلوقتي'), 'closesAt' => t('بيقفل %s'), 'opensAt' => t('بيفتح %s'), 'closed' => t('مقفول'), 'h24' => t('24 ساعة'), 'overnight' => t('لحد تاني يوم'),
+      'undo' => t('تراجع'), 'wasSet' => t('تغيّرت مواعيد الأسبوع كله.'), 'okState' => t('مكتمل'), 'noState' => t('غير مكتمل'), 'fitr' => t('عيد الفطر (تاريخ تقديري)'), 'adha' => t('عيد الأضحى (تاريخ تقديري)'), 'openNow' => t('مفتوح دلوقتي'), 'closedNow' => t('مقفول دلوقتي'), 'closesAt' => t('بيقفل %s'), 'opensAt' => t('بيفتح %s'), 'closed' => t('مقفول'), 'h24' => t('24 ساعة'), 'overnight' => t('لحد تاني يوم'),
       'p_95' => t('9ص-5م أيام الشغل'), 'p_all' => t('كل يوم 12ظ-12ص'), 'p_247' => t('24/7'), 'p_fri' => t('إجازة أسبوعية: %s', implode(t('، '), cx_weekend_days())), 'opensDay' => t('يفتح %s %s'), 'shutF' => t('مغلق نهائيًا'), 'shutT' => t('مغلق مؤقتًا'), 'unk' => t('تعذّرت قراءته'), 'weekHours' => t('%s ساعة في الأسبوع'),
       'addRow' => t('+ يوم كمان'), 'past' => t('التاريخ ده عدّى'), 'dup' => t('التاريخ متكرر'), 'chars' => t('%s / 750 حرف'), 'descShort' => t('الوصف قصير - جوجل بيفضّل 250 حرف أو أكتر'), 'descPhone' => t('جوجل بيرفض الوصف اللي فيه أرقام تليفون أو روابط'),
       'attrSearch' => t('دوّر في الخصائص...'), 'attrOn' => t('%s من %s مفعّلة'), 'onlyOn' => t('المفعّل بس'),
       'preview' => t('معاينة الظهور على جوجل'), 'previewNote' => t('تقريبية - شكل جوجل الحقيقي ممكن يختلف.'), 'call' => t('اتصال'), 'site' => t('الموقع'), 'dir' => t('الاتجاهات'),
       'noName' => t('اكتب الاسم'), 'badPrice' => t('السعر لازم يكون رقم'), 'addItem' => t('+ ضيف سطر'), 'del' => t('شيل'), 'items' => t('%s عنصر'),
-      'dirtyN' => t('تعديلات مش محفوظة في %s'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'copied' => t('اتنسخ'), 'saveN' => t('حفظ على %s فروع'), 'confirmN' => t('هتستبدل المواعيد في %s فروع تانية غير الفرع ده:'), 'confirmEnd' => t('متأكد؟'),
+      'dirtyN' => t('تعديلات مش محفوظة في %s'), 'leave' => t('فيه تعديلات مش محفوظة. تخرج؟'), 'copied' => t('اتنسخ'), 'saveN' => t('حفظ على الفروع المحددة (%s)'), 'confirmN' => t('ستُستبدل مواعيد الفروع الأخرى التالية. عددها: %s'), 'confirmEnd' => t('متأكد؟'),
       'allClosed' => t('كل الأيام مغلقة، وسيعرض Google الفرع بلا مواعيد عمل. هل تريد الحفظ؟'), 'allGone' => t('ستُحذف كل الخدمات من Google. هل تريد المتابعة؟'), 'overlap' => t('الفترات متداخلة'), 'fromL' => t('يفتح'), 'toL' => t('يغلق'), 'price' => t('السعر'), 'fail' => t('تعذّر الحفظ. تحقق من الاتصال ثم أعد المحاولة.'), 'saving' => t('جارٍ الحفظ…'), 'copyFail' => t('انسخ الرابط يدويًا:'),
-      'hol' => ['SA' => [['02-22', t('يوم التأسيس')], ['09-23', t('اليوم الوطني')]], 'AE' => [['01-01', t('رأس السنة')], ['12-02', t('اليوم الوطني')], ['12-03', t('اليوم الوطني (اليوم الثاني)')]], 'KW' => [['01-01', t('رأس السنة')], ['02-25', t('اليوم الوطني')], ['02-26', t('يوم التحرير')]], 'QA' => [['12-18', t('اليوم الوطني')]], 'BH' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['12-16', t('اليوم الوطني')], ['12-17', t('اليوم الوطني (اليوم الثاني)')]], 'JO' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['05-25', t('عيد الاستقلال')]]][ws_country()] ?? (ws_country() !== 'EG' ? [] : [['12-31', t('ليلة رأس السنة')], ['01-01', t('رأس السنة')], ['01-07', t('عيد الميلاد (شرقي)')], ['04-25', t('تحرير سينا')], ['05-01', t('عيد العمال')], ['07-23', t('ثورة يوليو')], ['10-06', t('6 أكتوبر')]]),
+      'hol' => ['OM' => [['11-20', t('اليوم الوطني')]], 'IQ' => [['01-01', t('رأس السنة')], ['01-06', t('عيد الجيش')], ['05-01', t('عيد العمال')]], 'JO' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['05-25', t('عيد الاستقلال')], ['12-25', t('عيد الميلاد')]], 'LB' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['11-22', t('عيد الاستقلال')], ['12-25', t('عيد الميلاد')]], 'MA' => [['01-01', t('رأس السنة')], ['01-11', t('ذكرى وثيقة الاستقلال')], ['05-01', t('عيد العمال')], ['07-30', t('عيد العرش')], ['11-06', t('ذكرى المسيرة الخضراء')], ['11-18', t('عيد الاستقلال')]], 'TN' => [['01-01', t('رأس السنة')], ['03-20', t('عيد الاستقلال')], ['05-01', t('عيد العمال')], ['07-25', t('عيد الجمهورية')]], 'DZ' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['07-05', t('عيد الاستقلال')], ['11-01', t('عيد الثورة')]], 'SA' => [['02-22', t('يوم التأسيس')], ['09-23', t('اليوم الوطني')]], 'AE' => [['01-01', t('رأس السنة')], ['12-02', t('اليوم الوطني')], ['12-03', t('اليوم الوطني (اليوم الثاني)')]], 'KW' => [['01-01', t('رأس السنة')], ['02-25', t('اليوم الوطني')], ['02-26', t('يوم التحرير')]], 'QA' => [['12-18', t('اليوم الوطني')]], 'BH' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['12-16', t('اليوم الوطني')], ['12-17', t('اليوم الوطني (اليوم الثاني)')]], 'JO' => [['01-01', t('رأس السنة')], ['05-01', t('عيد العمال')], ['05-25', t('عيد الاستقلال')]]][ws_country()] ?? (ws_country() !== 'EG' ? [] : [['12-31', t('ليلة رأس السنة')], ['01-01', t('رأس السنة')], ['01-07', t('عيد الميلاد (شرقي)')], ['04-25', t('تحرير سينا')], ['05-01', t('عيد العمال')], ['07-23', t('ثورة يوليو')], ['10-06', t('6 أكتوبر')]]),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-gmb_location.js?v=<?= asset_v('assets/ui-gmb_location.js') ?>"></script>
     <?php
