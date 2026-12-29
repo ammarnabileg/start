@@ -10793,4 +10793,12 @@ Here is your quote: %s
     'الفلتر يعرض ما ظهر في القائمة وحدها.' => 'The filter only covers the conversations listed here.',
     'ابحث في المحادثات الأقدم' => 'Search older conversations',
     'القسم غير موجود.' => 'Section not found.',
+    "اختر شهرًا خلال السنة القادمة." => "Choose a month within the next year.",
+    "عملاء هذا المصدر في الفترة نفسها" => "Customers from this source in the same period",
+    "اليوم نفسه" => "Same day",
+    "موعد الإغلاق المتوقع (اختياري)" => "Expected close date (optional)",
+    "سُجّلت الصفقة." => "Deal saved.",
+    "أعضاء بلا نشاط في هذه الفترة: %s" => "Members with no activity in this period: %s",
+    "المنشورات القصيرة (أقل من 100 حرف) تفاعلها أعلى %s مرة." => "Short posts (under 100 characters) get %s times more engagement.",
+    "المنشورات الطويلة (أكثر من 500 حرف) تفاعلها أعلى %s مرة." => "Long posts (over 500 characters) get %s times more engagement.",
 ];
