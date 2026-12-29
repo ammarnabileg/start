@@ -25,8 +25,8 @@ function mn_counts(int $uid, array $bx): array
 {
     $ck = 'mncnt|' . mn_key($uid, $bx); $c = mi_cache_get($ck, 45); if (is_array($c)) return $c;
     $root = uc_ms_root(uc_mail_get($bx['id'], $bx['em'])) . '/mailFolders/'; $rq = []; foreach (['inbox', 'drafts', 'archive', 'junkemail'] as $f) $rq[$f] = $root . $f . '?$select=unreadItemCount,totalItemCount';
-    foreach (mn_pins($uid, $bx) as $n => $f) $rq['x' . $n] = $root . rawurlencode($f['i']) . '?$select=unreadItemCount'; $pins = mn_pins($uid, $bx); $o = [];
-    foreach (mn_batch($bx, $rq) as $k => $b) { $n = (int)($b[$k === 'drafts' ? 'totalItemCount' : 'unreadItemCount'] ?? 0); $o[$k[0] === 'x' ? 'x:' . $pins[(int)substr($k, 1)]['i'] : $k] = $n; }
+    foreach (mn_pins($uid, $bx) as $n => $f) $rq['x' . $n] = $root . rawurlencode($f['i']) . '?$select=unreadItemCount'; $rq['new'] = $root . 'inbox/messages?$top=10&$orderby=receivedDateTime%20desc&$select=id,subject,from,receivedDateTime'; $pins = mn_pins($uid, $bx); $o = [];
+    foreach (mn_batch($bx, $rq) as $k => $b) { if ($k === 'new') { foreach ((array)($b['value'] ?? []) as $x) { $w = mi_who((array)($x['from'] ?? [])); if (strcasecmp($w['e'], $bx['em']) !== 0) $o['new'][] = ['id' => (string)($x['id'] ?? ''), 'ts' => (int)strtotime((string)($x['receivedDateTime'] ?? '')), 'n' => mb_substr($w['n'], 0, 60), 's' => mb_substr((string)($x['subject'] ?? ''), 0, 120)]; } continue; } $n = (int)($b[$k === 'drafts' ? 'totalItemCount' : 'unreadItemCount'] ?? 0); $o[$k[0] === 'x' ? 'x:' . $pins[(int)substr($k, 1)]['i'] : $k] = $n; }
     mi_cache_put($ck, $o); return $o;
 }
 /** مجلدات المستخدم الأخرى: الرئيسية وما داخل الوارد */
