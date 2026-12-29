@@ -487,6 +487,9 @@ function wa_agent_handle(array $msg): void
                 if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
             }
             if ($q === '') return wa_agent_help();
+            $au = (int)($active['user_id'] ?? 0);
+            $ans = cpok_wa_answer($phone, $q, $au, function (string $tool, array $args) use ($perms, $active, $au) { return mcp_as_actor($perms, function () use ($tool, $args, $active, $au) { return mcp_user_tool_ok((int)ws('id'), $au, $tool) ? mcp_call($tool, $args, (string)$active['scopes'], (int)$active['token_id']) : ['content' => [['text' => 'لم تعد لديك صلاحية لهذه العملية.']], 'isError' => true]; }); });
+            if ($ans !== null) return $ans;
             return mcp_as_actor($perms, function () use ($phone, $q, $active) { return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id'], (int)($active['user_id'] ?? 0)); });
         });
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
@@ -544,7 +547,7 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, 
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
         . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
         . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، أفضل وقت للنشر → best_posting_times (مع platform إن ذُكرت منصة)، نظرة شاملة على كل شيء → workspace_overview، الموجز اليومي → daily_brief، المنافسون → list_competitors، النماذج → list_forms، تقارير المبيعات → sales_report، الأهداف → goals_status، الردود التلقائية → list_automations، التكاملات → list_integrations، الفريق → list_team، روابط الصفحات → list_site_pages، ويمكنك استدعاء عدة أدوات متتالية وجمع نتائجها، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
-        . "إن لم تكفِ أداة فجرّب أداة أخرى قبل أن تقول إن البيانات غير متاحة. لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        . "إن لم تكفِ أداة فجرّب أداة أخرى قبل أن تقول إن البيانات غير متاحة. لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. الحذف والنشر والإرسال والصرف وتغيير الإعدادات: استدعِ الأداة مباشرة، والمنصة تعرض التفاصيل على المستخدم وتنتظر كلمة «نفّذ» منه، فلا تسأله أنت. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $m = [['role' => 'system', 'content' => $sys]];
     foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
     $m[] = ['role' => 'user', 'content' => $q];
@@ -564,6 +567,8 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, 
         }
         if (!empty($j['tool'])) {
             $usedTool = true;
+            // الحذف والنشر والإرسال والصرف: لا تُنفَّذ إلا برسالة موافقة من صاحب الرقم
+            if (mcp_user_tool_ok((int)ws('id'), $actUid, (string)$j['tool']) && cpok_label((string)$j['tool'], (array)($j['args'] ?? [])) !== null) return cpok_wa_ask($phone, $actUid, (string)$j['tool'], (array)($j['args'] ?? []));
             $res = mcp_user_tool_ok((int)ws('id'), $actUid, (string)$j['tool']) ? mcp_call((string)$j['tool'], (array)($j['args'] ?? []), $scopes, $tokenId)
                 : ['content' => [['type' => 'text', 'text' => 'دور هذا المستخدم في الشركة لا يسمح بهذا الإجراء. أخبره بلطف.']], 'isError' => true];
             $out = (string)($res['content'][0]['text'] ?? '');
