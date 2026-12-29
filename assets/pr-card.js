@@ -77,8 +77,8 @@
     if (!f.phone.value.trim() && !f.email.value.trim()) { f.phone.focus(); return toast(T.need, 'error'); }
     keepEv = f.keep.checked; ev = f.event.value; try { keepEv ? localStorage.setItem('pc-ev', ev) : localStorage.removeItem('pc-ev'); } catch (x) {}
     var o = { action: 'card_save', event: ev, pl: (window.PR && PR.pl) || '' }; F.forEach(function (k) { o[k] = f[k].value; }); var bs = f.querySelectorAll('button'); bs.forEach(function (b) { b.disabled = true; });
-    post(o).then(function (j) { bs.forEach(function (b) { b.disabled = false; }); if (!j.ok) return toast(j.error || T.err, 'error'); toast(j.merged ? T.merged : T.saved); n++;
+    (window.cardAsk ? cardAsk(post, o) : post(o)).then(function (j) { bs.forEach(function (b) { b.disabled = false; }); if (j.cancel) return; if (!j.ok) return toast(j.error || T.err, 'error'); toast(j.merged ? T.merged : T.saved); n++;
       document.getElementById('pc-n').textContent = T.count.replace('%s', n);
-      if (go === 'next') { live(); } else location.href = C.self + '&lead=' + j.id; })
+      if (go === 'next') { live(); } else location.href = j.url; })
       .catch(function () { bs.forEach(function (b) { b.disabled = false; }); toast(T.err, 'error'); }); });
 })();
