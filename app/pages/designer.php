@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!can('ai.use')) $J(['error' => t('استخدام الذكاء الاصطناعي غير متاح لدورك.')], 403);
         $f = $_FILES['file'] ?? null; if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || $f['size'] > 20 * 1048576) $J(['error' => t('الصورة غير صالحة.')], 400);
         $mime = (string)(mime_content_type($f['tmp_name']) ?: ''); if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) $J(['error' => t('الصورة غير صالحة.')], 400);
-        try { $nm = img_remove_bg($f['tmp_name']); log_activity('designer.rembg', ''); $J(['ok' => true, 'url' => url('ai_task', ['img' => $nm])]); } catch (Throwable $e) { $J(['error' => $dzErr($e, 'rembg')], 502); }
+        try { $nm = sess_free(function () use ($f) { return img_remove_bg($f['tmp_name']); }); log_activity('designer.rembg', ''); $J(['ok' => true, 'url' => url('ai_task', ['img' => $nm])]); } catch (Throwable $e) { $J(['error' => $dzErr($e, 'rembg')], 502); }
     }
     if ($act === 'kit_font') {
         $f = $_FILES['file'] ?? null; $ext = strtolower(pathinfo((string)($f['name'] ?? ''), PATHINFO_EXTENSION));
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // صور مجانية توفّرها المنصة: الصورة المختارة تُحفظ في المكتبة (حتى يعمل التصدير)
     if ($act === 'stock' || $act === 'stock_add') {
         try {
-            if ($act === 'stock') { [$items, $more] = stock_search('image', mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80), max(1, min(50, (int)($_POST['page'] ?? 1)))); $J(['ok' => true, 'more' => $more, 'items' => $items]); }
+            if ($act === 'stock') { $q = mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80); $pg = max(1, min(50, (int)($_POST['page'] ?? 1))); [$items, $more] = sess_free(function () use ($q, $pg) { return stock_search('image', $q, $pg); }); $J(['ok' => true, 'more' => $more, 'items' => $items]); }
             $row = stock_add($wid, 'image', (string)($_POST['id'] ?? '')); $J(['ok' => true, 'url' => $row['url']]);
         } catch (Throwable $e) { $J(['error' => $dzErr($e, 'stock')], 502); }
     }
@@ -179,7 +179,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 . 'Return ONLY JSON: {"items":["headline 1","headline 2","headline 3","headline 4"]}',
         ][$mode];
         $u = ($topic !== '' ? t('الموضوع: %s', $topic) : t('اختار أنسب موضوع من خدمات الشركة.')) . ($cur !== '' ? "\n" . t('النص الحالي: %s', $cur) : '');
-        try { $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $u]], $mode === 'carousel' ? 1800 : 800, 'compose'); } catch (Throwable $e) { $J(['error' => $dzErr($e, 'ai')], 502); }
+        try { $r = sess_free(function () use ($sys, $u, $mode) { return ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $u]], $mode === 'carousel' ? 1800 : 800, 'compose'); }); } // الانتظار لا يوقف بقية الصفحات
+        catch (Throwable $e) { $J(['error' => $dzErr($e, 'ai')], 502); }
         $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $d = json_decode($txt, true); if (!is_array($d)) $J(['error' => t('الذكاء الاصطناعي مارجعش نتيجة مفهومة. جرّب تاني.')], 502);
         $cut = function ($v, $n) { return mb_substr(trim((string)$v), 0, $n); };
