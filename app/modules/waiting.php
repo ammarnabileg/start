@@ -6,7 +6,7 @@ function wq_days(): int { return 30; }
 function wq_skips(int $wid): array { return json_decode((string)setting('wq_skip_' . $wid, ''), true) ?: []; }
 function wq_skip(int $wid, string $key, int $at, bool $on): void
 {
-    setting_json_edit('wq_skip_' . $wid, function (array $m) use ($key, $at, $on) { unset($m[$key]); if ($on) $m[$key] = $at; return array_slice($m, -1000, null, true); });
+    setting_json_edit('wq_skip_' . $wid, function (array $m) use ($key, $at, $on) { unset($m[$key]); if ($on) $m[$key] = min($at, time()); $old = time() - (wq_days() + 1) * 86400; return array_slice(array_filter($m, function ($t) use ($old) { return (int)$t > $old; }), -5000, null, true); /* الأقدم من مدة القائمة لا يظهر فيها أصلًا */ });
 }
 /** رُدّ على تعليق في هذا المنشور: يُقرأ من جديد في الفحص التالي */
 function wq_forget_post(int $wid, string $post): void
@@ -96,7 +96,7 @@ function wq_scan(int $wid, Zernio $z, bool $dm, bool $cm, int $budget = 15): arr
             $items[] = ['k' => 'cm', 'key' => 'cm:' . $c['id'], 'acc' => (string)$p['accountId'], 'pf' => (string)($p['platform'] ?? ''), 'post' => mb_substr((string)($p['content'] ?? ''), 0, 120), 'to' => 0,
                 'url' => url('comments', ['post' => $id, 'a' => (string)$p['accountId'], 'c' => $c['id']])] + $c;
     } catch (Throwable $e) { $errs['cm'] = msg_err($e); }
-    $C['c'] = array_slice($C['c'], -600, null, true); $C['p'] = array_slice($C['p'], -120, null, true); mi_cache_put('wq.' . $wid, $C);
+    $C['c'] = array_slice($C['c'], -600, null, true); $C['p'] = array_slice($C['p'], -120, null, true); $ka = []; foreach ($items as $i) $ka[$i['key']] = (string)$i['acc']; $C['a'] = array_slice(array_diff_key((array)($C['a'] ?? []), $ka) + $ka, -2000, null, true); mi_cache_put('wq.' . $wid, $C); // حساب كل عنصر: لا يُخفي عضو عنصرًا من حساب لا يراه
     $items = array_values(array_filter($items, function ($i) use ($skip) { return !isset($skip[$i['key']]) || (int)$skip[$i['key']] < (int)$i['last']; }));
     usort($items, function ($a, $b) { return $a['at'] <=> $b['at']; });
     foreach ($items as &$i) { $i['sug'] = isset($sug[$i['key']]) ? 1 : 0; $i['late'] = $i['k'] === 'dm' && in_array($i['pf'], ['facebook', 'instagram', 'whatsapp'], true) && $i['last'] < $t0 - 86400 ? 1 : 0; } unset($i);

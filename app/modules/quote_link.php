@@ -83,6 +83,7 @@ function ql_save(array $d, array $p): array
     $doc = ql_doc($d); $l = ql_get((int)$d['id']); $me = current_user();
     if ($l && $l['accepted_at']) throw new RuntimeException(t('وافق العميل على هذا العرض، فلا يمكن تعديله. أوقف الرابط ثم أنشئ عرضًا جديدًا.'));
     if (!hash_equals($doc['h'], (string)($p['h'] ?? ''))) throw new RuntimeException(t('تغيّرت بنود المستند بعد فتح هذه الصفحة. حدّث الصفحة وراجعها.'));
+    if (isset($p['rev']) && (int)ql_txt($p['rev'], 9) !== ($l ? (int)$l['rev'] : 0)) throw new RuntimeException(t('عدّل عضو آخر هذا العرض بعد أن فتحته. افتح الصفحة من جديد لترى تعديله، ثم أضف تعديلك.'));
     if (trim($doc['cur']) === '') throw new RuntimeException(t('حدد عملة العرض في مستند الصفقة أولًا.'));
     if (count($doc['rows']) > 100) throw new RuntimeException(t('الرابط التفاعلي يعرض 100 بند كحد أقصى.'));
     $ttl = ql_txt($p['title'] ?? '', 160); if ($ttl === '') throw new RuntimeException(t('اكتب عنوان العرض.'));
@@ -99,7 +100,8 @@ function ql_save(array $d, array $p): array
         'co' => (string)ws('name'), 'by' => (string)($me['name'] ?? ''), 'col' => $doc['col'], 'logo' => $doc['logo'], 'tz' => site_timezone(), 'lang' => ($p['lang'] ?? '') === 'en' ? 'en' : 'ar', 'date' => time()];
     $js = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); $w = (int)ws('id'); $lim = ql_limit(); $hold = $lim > 0 && !ql_boss() && ql_top($s) >= $lim ? (int)$me['id'] : 0;
     if ($l) {
-        $u = db()->prepare('UPDATE quote_links SET data = ?, rev = rev + 1, hold = ?, pick = NULL, last_total = NULL, expires_at = FROM_UNIXTIME(?) WHERE id = ? AND workspace_id = ? AND accepted_at IS NULL AND revoked_at IS NULL'); $u->execute([$js, $hold, $e->getTimestamp(), $l['id'], $w]);
+        $o = (array)json_decode((string)$l['data'], true); $kq = array_flip(['items', 'tax', 'disc', 'cur']); $same = json_encode(array_intersect_key($o, $kq)) === json_encode(array_intersect_key((array)json_decode($js, true), $kq)); // لم تتغير البنود: يبقى اختيار العميل
+        $u = db()->prepare('UPDATE quote_links SET data = ?, rev = rev + 1, hold = ?, pick = IF(' . (int)$same . ', pick, NULL), last_total = IF(' . (int)$same . ', last_total, NULL), expires_at = FROM_UNIXTIME(?) WHERE id = ? AND workspace_id = ? AND rev = ? AND accepted_at IS NULL AND revoked_at IS NULL'); $u->execute([$js, $hold, $e->getTimestamp(), $l['id'], $w, (int)$l['rev']]);
         if (!$u->rowCount()) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); ql_event((int)$l['id'], 'updated'); log_activity('crm.quote_update', $s['no']);
     } else {
         $k = db()->prepare('SELECT GET_LOCK(?, 5)'); $k->execute(['qlink_' . $w . '_' . (int)$d['id']]); $k->fetchColumn(); if (ql_get((int)$d['id'])) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); // ضغطتان معًا: رابط واحد
@@ -111,10 +113,11 @@ function ql_save(array $d, array $p): array
     return $l;
 }
 
-function ql_revoke(array $d): void
+function ql_revoke(array $d): bool
 {
     $st = db()->prepare('UPDATE quote_links SET revoked_at = NOW() WHERE deal_id = ? AND workspace_id = ? AND revoked_at IS NULL'); $st->execute([(int)$d['id'], (int)ws('id')]);
     if ($st->rowCount()) log_activity('crm.quote_off', (string)$d['title']);
+    return $st->rowCount() > 0;
 }
 
 function ql_event(int $id, string $kind, string $a = ''): void

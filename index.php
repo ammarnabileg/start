@@ -79,6 +79,7 @@ $public = ['link_api', 'link_enter', 'partner_api', 'home', 'tender', 'analyze',
 // علامة «كان مسجّل دخول» (مش سر، مجرد 1): بتتحط طول ما المستخدم داخل وبتتمسح عند الخروج.
 // لو موجودة ومفيش مستخدم = الجلسة انتهت فعلًا (مش زائر جديد).
 if (current_user() && empty($_COOKIE['zin'])) setcookie('zin', '1', ['expires' => time() + 31536000, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', 'httponly' => true, 'samesite' => 'Lax']);
+if (!in_array($page, $public, true) && !current_user() && !is_file(__DIR__ . '/app/pages/' . $page . '.php')) { require __DIR__ . '/app/pages/not_found.php'; exit; } // رابط خاطئ لزائر: 404، لا صفحة الدخول
 if (!in_array($page, $public, true) && !current_user()) {
     // الجلسة انتهت: نقول له السبب ونرجعه لنفس الصفحة بعد الدخول
     // طلبات الخلفية (fetch / ajax / POST من الصفحة) لا تُحفظ صفحةً للرجوع إليها، ولا تستهلك علامة انتهاء الجلسة: نردّ JSON فقط

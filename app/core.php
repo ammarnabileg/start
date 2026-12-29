@@ -462,6 +462,8 @@ function current_workspace(): ?array
         unset($_SESSION['admin_enter'][$id]);
     }
     if (!$list) return null;
+    $lw = !$id && ($lu = current_user()) ? (int)setting('last_ws_u' . (int)$lu['id'], '0') : 0; // دخول جديد: آخر شركة اختارها، إن بقي عضوًا فيها
+    foreach ($lw ? $list : [] as $w) if ((int)$w['id'] === $lw && ws_access_state($w)['ok']) { $_SESSION['ws'] = $lw; return function_exists('pv_apply') ? pv_apply($w) : $w; }
     $_SESSION['ws'] = (int)$list[0]['id'];
     return $list[0];
 }
