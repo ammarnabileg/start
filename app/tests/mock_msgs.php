@@ -35,23 +35,37 @@ elseif (preg_match('#^/v1/accounts/acc_gb1/gmb-([a-z-]+)$#', $u, $q)) { // فر�
     unset($g);
 }
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, $accs), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
-elseif ($u === '/v1/inbox/conversations' && !empty($s['convs'])) { $of = (int)($_GET['cursor'] ?? 0); $lm = (int)($_GET['limit'] ?? 30); $s['log'][] = ['list ' . $lm, '', '']; $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range($of + 1, min($s['convs'], $of + $lm))), 'pagination' => ['hasMore' => $of + $lm < $s['convs'], 'nextCursor' => (string)($of + $lm)]]; }
+elseif ($u === '/v1/inbox/conversations' && !empty($s['convs'])) { $of = (int)($_GET['cursor'] ?? 0); $lm = (int)($_GET['limit'] ?? 30); $s['log'][] = ['list ' . $lm, '', '']; $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => !empty($s['accs']) ? $s['accs'][$i % count($s['accs'])] : 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range($of + 1, min($s['convs'], $of + $lm))), 'pagination' => ['hasMore' => $of + $lm < $s['convs'], 'nextCursor' => (string)($of + $lm)]]; }
 elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
 elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q)) {
-    if ($m === 'GET') { $l = $s['msgs'][$q[1]] ?? []; if ($s['hide']) $l = []; $r = ['messages' => array_merge([['id' => 'in1', 'direction' => 'incoming', 'message' => 'hi', 'createdAt' => gmdate('c', time() - 600)]], $l)]; }
+    if ($m === 'GET' && !empty($s['long'])) { // محادثة طويلة: الترتيب المطلوب يسري على الصفحات كلها، والافتراضي من الأقدم كالخدمة الحقيقية
+        $all = array_map(function ($i) use ($s) { return ['id' => "lg$i", 'direction' => $i % 2 ? 'incoming' : 'outgoing', 'message' => "long $i", 'createdAt' => gmdate('c', strtotime('today') - 3 * 86400 + 600 * $i)]; }, range(1, (int)$s['long']));
+        $ord = ($_GET['sortOrder'] ?? 'asc') === 'desc' ? 'desc' : 'asc'; if ($ord === 'desc') $all = array_reverse($all); $of = (int)substr($_GET['cursor'] ?? 'c0', 1);
+        $r = ['sortOrderApplied' => $ord, 'messages' => array_slice($all, $of, 100), 'pagination' => ['hasMore' => $of + 100 < count($all), 'nextCursor' => $of + 100 < count($all) ? 'c' . ($of + 100) : null]];
+    }
+    elseif ($m === 'GET') { $l = $s['msgs'][$q[1]] ?? []; if ($s['hide']) $l = []; $r = ['messages' => array_merge([['id' => 'in1', 'direction' => 'incoming', 'message' => 'hi', 'createdAt' => gmdate('c', time() - 600)]], $l)]; }
     else $do($q[2] . ' ' . $q[1], function () use (&$s, $q, $b, $iso) { $s['msgs'][$q[1]][] = $x = ['id' => 'm' . ++$s['n'], 'direction' => 'outgoing', 'message' => $b['message'] ?? '', 'createdAt' => $iso]; return ['data' => $x]; });
 } elseif (preg_match('#^/v1/inbox/conversations/(\w+)$#', $u, $q)) $r = ['data' => ['id' => $q[1], 'accountId' => $q[1] === 'convwa' ? 'acc_wa1' : 'acc_fb1', 'platform' => $q[1] === 'convwa' ? 'whatsapp' : 'facebook']];
 elseif (preg_match('#^/v1/inbox/comments/(\w+)/(\w+)/private-reply$#', $u, $q)) $do('private ' . $q[2], function () use (&$s, $q, $b) { $s['msgs']['pr_' . $q[2]][] = ['message' => $b['message']]; return ['ok' => true]; });
 elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
-    if ($m === 'GET') { $r = ['comments' => []]; for ($i = 1; $i <= $s['many']; $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; }
+    if ($m === 'GET') { $r = ['comments' => []]; $of = (int)($_GET['cursor'] ?? 0); for ($i = $of + 1; $i <= min($s['many'], $of + 100); $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; $r['pagination'] = ['hasMore' => $of + 100 < $s['many'], 'cursor' => (string)($of + 100)]; }
     else $do('comment ' . ($b['commentId'] ?? ''), function () use (&$s, $b, $iso) { $s['cm'][$b['commentId'] ?? ''][] = ['id' => 'r' . ++$s['n'], 'message' => $b['message'], 'createdTime' => $iso, 'from' => ['name' => 'Page', 'isOwner' => true]]; return ['ok' => true]; });
-} elseif ($u === '/v1/inbox/comments') $r = ['data' => [['id' => 'fbpost1', 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'commentCount' => 6]], 'pagination' => ['hasMore' => false]];
+} elseif ($u === '/v1/inbox/comments') $r = ['data' => [['id' => 'fbpost1', 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'platformPostId' => '777_1', 'content' => 'Spring offer', 'commentCount' => $s['many']]], 'pagination' => ['hasMore' => false]];
 elseif ($u === '/v1/workflows') {
-    if ($m === 'GET') $r = ['workflows' => $s['hide'] ? [] : array_values($s['wf'])];
-    else $do('workflow', function () use (&$s, $b) { $id = 'wf' . ++$s['n']; $s['wf'][$id] = ['_id' => $id, 'name' => $b['name'], 'accountId' => $b['accountId'] ?? 'acc_fb1', 'status' => 'draft', 'body' => json_encode($b, JSON_UNESCAPED_UNICODE)]; return ['workflow' => $s['wf'][$id]]; });
-} elseif (preg_match('#^/v1/workflows/(\w+)$#', $u, $q)) $r = ['workflow' => $s['wf'][$q[1]] ?? []];
+    if ($m === 'GET') { $w = $s['hide'] ? [] : array_values(array_filter($s['wf'], function ($x) { return empty($_GET['status']) || $x['status'] === $_GET['status']; })); $sk = (int)($_GET['skip'] ?? 0); $r = ['workflows' => array_map(function ($x) { unset($x['nodes']); return $x; }, array_slice($w, $sk, (int)($_GET['limit'] ?? 50))), 'pagination' => ['total' => count($w), 'hasMore' => $sk + (int)($_GET['limit'] ?? 50) < count($w)]]; }
+    else $do('workflow', function () use (&$s, $b) { $id = 'wf' . ++$s['n']; $s['wf'][$id] = ['_id' => $id, 'name' => $b['name'], 'accountId' => $b['accountId'] ?? 'acc_fb1', 'status' => 'draft', 'nodes' => $b['nodes'] ?? [], 'body' => json_encode($b, JSON_UNESCAPED_UNICODE)]; return ['workflow' => $s['wf'][$id]]; });
+} elseif (preg_match('#^/v1/workflows/(\w+)/(activate|pause)$#', $u, $q)) $do('wf ' . $q[2], function () use (&$s, $q) { $s['wf'][$q[1]]['status'] = $q[2] === 'pause' ? 'paused' : 'active'; return ['workflow' => $s['wf'][$q[1]]]; });
+elseif (preg_match('#^/v1/workflows/(\w+)$#', $u, $q)) $r = ['workflow' => $s['wf'][$q[1]] ?? []];
+elseif ($u === '/v1/contacts' && !empty($s['cts'])) { // قائمة كبيرة بصفحات وبحث بالاسم
+    $l = ($_GET['isSubscribed'] ?? '') === 'false' ? [] : range(1, (int)$s['cts']); if (($sq = strtolower($_GET['search'] ?? '')) !== '') $l = array_values(array_filter($l, function ($i) use ($sq) { return strpos("p $i", $sq) !== false; }));
+    $sk = (int)($_GET['skip'] ?? 0); $lm = (int)($_GET['limit'] ?? 50);
+    $r = ['contacts' => array_map(function ($i) { return ['_id' => 'contact' . $i, 'name' => "P $i", 'phone' => '9665' . sprintf('%08d', $i), 'platformIdentifier' => '9665' . sprintf('%08d', $i), 'isSubscribed' => true, 'tags' => $i % 2 ? ['odd'] : []]; }, array_slice($l, $sk, $lm)), 'filters' => ['tags' => ['odd']], 'pagination' => ['hasMore' => $sk + $lm < count($l), 'total' => count($l)]];
+}
 elseif ($u === '/v1/contacts') $r = ['contacts' => ($_GET['isSubscribed'] ?? '') === 'false' ? [] : array_map(function ($i) { return ['_id' => 'contact' . $i, 'name' => "P $i", 'phone' => '96650000000' . $i, 'isSubscribed' => true, 'updatedAt' => gmdate('c', time() - 9e5)]; }, range(1, 3)), 'pagination' => ['hasMore' => false, 'total' => 3]];
 elseif ($u === '/v1/whatsapp/templates') $r = ['templates' => [['name' => 'tpl', 'language' => 'ar', 'status' => 'APPROVED']]];
+elseif ($u === '/v1/broadcasts' && $m === 'GET' && !empty($s['bcl'])) { // أول 70 حملة لرقم آخر
+    $sk = (int)($_GET['skip'] ?? 0); $l = range(1, (int)$s['bcl']); $r = ['broadcasts' => array_map(function ($i) { return ['id' => 'bl' . $i, 'name' => "Camp $i", 'status' => 'completed', 'accountId' => $i <= 70 ? 'acc_wa2' : 'acc_wa1', 'profileId' => 'prof1']; }, array_slice($l, $sk, 50)), 'pagination' => ['hasMore' => $sk + 50 < count($l), 'total' => count($l)]];
+}
 elseif (preg_match('#^/v1/broadcasts/(\w+)(?:/(\w+))?$#', $u, $q)) {
     $id = $q[1]; $o = $q[2] ?? '';
     if (!isset($s['bc'][$id])) $code = 404;
@@ -61,9 +75,13 @@ elseif (preg_match('#^/v1/broadcasts/(\w+)(?:/(\w+))?$#', $u, $q)) {
     else $r = ['broadcast' => $s['bc'][$id]];
 } elseif (preg_match('#^/v1/sequences/(\w+)(?:/(\w+))?$#', $u, $q)) {
     $o = $q[2] ?? '';
-    if ($o === 'enrollments') $r = ['enrollments' => array_map(function ($c) { return ['_id' => 'en_' . $c, 'contactId' => $c]; }, $s['en']), 'pagination' => ['hasMore' => false, 'total' => count($s['en'])]];
-    elseif ($o === 'enroll') $do('enroll', function () use (&$s, $b) { $s['en'] = array_merge($s['en'], $b['contactIds']); return ['enrolled' => count($b['contactIds'])]; });
-    else $r = ['sequence' => ['_id' => $q[1], 'name' => 'Seq', 'status' => 'active', 'accountId' => 'acc_wa1', 'profileId' => 'prof1', 'steps' => []]];
+    if ($o === 'enrollments' && !empty($s['ens'])) { // [العدد]: المضاعف 10 أكمل، والمضاعف 7 خرج
+        $l = array_values(array_filter(array_map(function ($i) { return ['_id' => 'e' . $i, 'contactId' => 'contact' . $i, 'contactName' => "P $i", 'platformIdentifier' => '9665' . sprintf('%08d', $i), 'status' => $i % 10 ? ($i % 7 ? 'active' : 'exited') : 'completed', 'stepsSent' => $i % 10 ? 1 : 2]; }, range(1, (int)$s['ens'])), function ($x) { return empty($_GET['status']) || $x['status'] === $_GET['status']; }));
+        $sk = (int)($_GET['skip'] ?? 0); $lm = (int)($_GET['limit'] ?? 50); $r = ['enrollments' => array_slice($l, $sk, $lm), 'pagination' => ['hasMore' => $sk + $lm < count($l), 'total' => count($l)]];
+    }
+    elseif ($o === 'enrollments') $r = ['enrollments' => array_map(function ($c) { return ['_id' => 'en_' . $c, 'contactId' => $c]; }, $s['en']), 'pagination' => ['hasMore' => false, 'total' => count($s['en'])]];
+    elseif ($o === 'enroll') $do('enroll', function () use (&$s, $b) { $s['en'] = array_merge($s['en'], $b['contactIds']); return ['enrolled' => empty($s['deny']) ? count($b['contactIds']) : 0]; });
+    else $r = ['sequence' => ['_id' => $q[1], 'name' => 'Seq', 'status' => 'active', 'accountId' => 'acc_wa1', 'profileId' => 'prof1', 'totalEnrolled' => (int)($s['ens'] ?? 0), 'steps' => empty($s['ens']) ? [] : [['delayMinutes' => 0, 'template' => ['name' => 'tpl', 'language' => 'ar']], ['delayMinutes' => 60, 'template' => ['name' => 'tpl', 'language' => 'ar']]]]];
 }
 ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);
 if ($slow) usleep($slow * 1000); // نُفّذ الطلب وتأخر رده: يصل الطلب الثاني وهو معلّق
