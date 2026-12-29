@@ -4,6 +4,10 @@
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var sel = $('select.wa-tpl', form);
+  /* جهات الاتصال تصل مختصرة مرة واحدة، والصفوف تُرسم منها */
+  W.contacts = W.c.map(function (c) { return { id: c[0], name: c[1], phone: c[2], email: c[3], company: c[4], tags: c[5] }; });
+  (function () { var b = $('#wa-crows'), on = {}; if (!b) return; W.on.forEach(function (i) { on[i] = 1; });
+    b.innerHTML = W.contacts.map(function (c) { return '<label class="wa-crow flex items-center gap-2 text-sm rounded-lg px-2 py-1.5 hover:bg-ink-50 cursor-pointer has-[:checked]:bg-brand-50" data-q="' + esc((c.name + ' ' + c.phone + ' ' + c.phone.replace(/\D/g, '')).toLowerCase()) + '"><input type="checkbox" name="contacts[]" value="' + esc(c.id) + '" class="accent-brand-600"' + (on[c.id] ? ' checked' : '') + '> ' + esc(c.name || W.nn) + ' <span class="text-xs text-ink-500" dir="ltr">' + esc(c.phone) + '</span></label>'; }).join(''); })();
   $$('.wa-preview', form).forEach(function (x) { x.style.display = 'none'; });
 
   /* ---------- تخطيط: الفورم + عمود المعاينة ---------- */
@@ -84,7 +88,7 @@
   /* ---------- الملخص ---------- */
   function summary() {
     var a = audience(), o = sel.options[sel.selectedIndex], nm = (form.elements['name'] || {}).value || '-';
-    var to = !a.n && !(a.more && a.any) ? W.none : (a.all ? W.allSubs : (a.exact ? W.exact : W.approx)).replace('%s', a.n + (a.more ? '+' : ''));
+    var to = !a.n && !(a.more && a.any) ? W.none : (a.all ? W.allSubs : (a.exact ? (a.n === 1 ? W.one : W.exact) : W.approx)).replace('%s', a.n + (a.more ? '+' : ''));
     $('#wa-sum').innerHTML = '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumName) + '</span><b class="text-ink-900 truncate">' + esc(nm) + '</b></div>'
       + '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumTpl) + '</span><b class="text-ink-900 truncate" dir="ltr">' + esc(o && o.value ? o.value.split('|')[0] : W.noTpl) + '</b></div>'
       + '<div class="flex justify-between gap-2"><span class="text-ink-500">' + esc(W.sumTo) + '</span><b class="' + (a.n ? 'text-brand-700' : 'text-red-600') + '">' + esc(to) + '</b></div>'

@@ -62,16 +62,18 @@ function mo_msg_twin(Zernio $z, string $conv, string $acc, string $text, int $si
 }
 
 /** ردود الصفحة على تعليقات منشور: [رقم التعليق => [[النص، الوقت]، …]] */
+/** كم صفحة تعليقات حمّلها المستخدم من المنشور (n في الرابط): الفحوص تقرأ ما يراه أمامه. وخارج الصفحة صفحة واحدة */
+function mo_cm_pages(): int { return max(1, min(10, (int)msg_in($_GET, 'n', '1'))); }
 function mo_owner_replies(Zernio $z, string $post, string $acc): array
 {
-    $o = []; $r = wa_fresh(function () use ($z, $post, $acc) { return $z->comments($post, $acc); });
+    $o = []; $r = wa_fresh(function () use ($z, $post, $acc) { return $z->comments($post, $acc, mo_cm_pages()); });
     $walk = function ($l) use (&$walk, &$o) { foreach ((array)$l as $c) { foreach ((array)($c['replies'] ?? []) as $x) if (!empty($x['from']['isOwner'])) $o[(string)($c['id'] ?? '')][] = [preg_replace('/\s+/u', ' ', trim((string)($x['message'] ?? ''))), strtotime((string)($x['createdTime'] ?? $x['createdAt'] ?? '')) ?: 0]; $walk($c['replies'] ?? []); } };
     $walk($r['comments'] ?? $r['data'] ?? []); return $o;
 }
 /** أرقام التعليقات التي آخر رد عليها من الصفحة (من كتب بعد ردّنا ما زال ينتظر) */
 function mo_answered(Zernio $z, string $post, string $acc): array
 {
-    $o = []; $r = $z->comments($post, $acc);
+    $o = []; $r = $z->comments($post, $acc, mo_cm_pages());
     $walk = function ($l) use (&$walk, &$o) { foreach ((array)$l as $c) { $x = array_values((array)($c['replies'] ?? [])); if ($x && !empty(end($x)['from']['isOwner'])) $o[] = (string)($c['id'] ?? ''); $walk($x); } };
     $walk($r['comments'] ?? $r['data'] ?? []); return $o;
 }

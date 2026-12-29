@@ -74,7 +74,7 @@ function wq_scan(int $wid, Zernio $z, bool $dm, bool $cm, int $budget = 15): arr
             $m = $c['lastMessage'] ?? ''; $c['_t'] = trim(is_array($m) ? (string)($m['text'] ?? $m['message'] ?? '') : (string)$m); $c['_k'] = md5($lt . '|' . $c['_t']); $c['_lt'] = $lt; $rows[$id] = $c;
             if (($C['c'][$id][0] ?? '') !== $c['_k']) $todo[$id] = $c;
         }
-        $run($todo, function ($c) { return ['/v1/inbox/conversations/' . rawurlencode((string)$c['id']) . '/messages', ['accountId' => (string)$c['accountId'], 'limit' => 100]]; },
+        $run($todo, function ($c) { return ['/v1/inbox/conversations/' . rawurlencode((string)$c['id']) . '/messages', Zernio::messagesQuery((string)$c['accountId'])]; },
             function ($c) use ($z, &$C) { $C['c'][(string)$c['id']] = [$c['_k'], wq_since($z->messages((string)$c['id'], (string)$c['accountId']))]; });
         $w = $wc = []; foreach ($rows as $id => $c) {
             $since = ($C['c'][$id][0] ?? '') === $c['_k'] ? (int)$C['c'][$id][1] : 0; if (!$since) continue;
