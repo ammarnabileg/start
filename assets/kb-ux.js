@@ -58,6 +58,14 @@
 
   // 3) حالة كل حقل: علامة ✓، تحقق فوري، وزرار فتح/اتصال
   var ok = '<svg class="kb-ok-ic w-3.5 h-3.5 text-lime-600 inline-block ms-1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
+  // رقم محلي: مفتاح دولة الشركة قبله؛ ودولة غير محددة بلا رابط بدل محادثة شخص آخر
+  function waNum(n) {
+    var d = n.replace(/\D/g, ''), c = String(U.dial || '').replace(/\D/g, '');
+    if (n[0] === '+') return d; if (d.slice(0, 2) === '00') return d.slice(2);
+    if (c && d.indexOf(c) === 0 && d.length >= c.length + 8) return d;
+    if (!c) return d.length > 10 && d[0] !== '0' ? d : '';
+    return c + d.replace(/^0/, '');
+  }
   var rx = { url: /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i, email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, tel: /^\+?[\d\s()-]{7,20}$/ };
   root.querySelectorAll('.kb-form[data-type="fields"] label').forEach(function (l) {
     var el = l.querySelector('input,textarea'), cap = l.querySelector('.label'); if (!el || !cap) return;
@@ -78,7 +86,7 @@
       if (good) {
         if (kind === 'url') { act.href = /^https?:/i.test(v) ? v : 'https://' + v; act.textContent = U.open; }
         else if (kind === 'email') { act.href = 'mailto:' + v; act.textContent = U.mail; }
-        else { var n = v.replace(/[^\d+]/g, ''); var wa = el.name === 'd[whatsapp]'; act.href = wa ? 'https://wa.me/' + n.replace(/^\+/, '').replace(/^0(?=1)/, '20') : 'tel:' + n; act.textContent = wa ? U.chat : U.call; }
+        else { var n = v.replace(/[^\d+]/g, ''), wa = el.name === 'd[whatsapp]', w = wa ? waNum(n) : ''; if (wa && !w) act.classList.add('hidden'); act.href = wa ? 'https://wa.me/' + w : 'tel:' + n; act.textContent = wa ? U.chat : U.call; }
       }
     }
     el.addEventListener('input', chk); el.addEventListener('blur', function () { if (kind === 'url' && el.value.trim() && !/^https?:/i.test(el.value.trim()) && rx.url.test(el.value.trim())) { el.value = 'https://' + el.value.trim(); el.dispatchEvent(new Event('input', { bubbles: true })); } });
@@ -222,10 +230,11 @@
     var b = e.target.closest('[data-kb-logo-colors]'); if (!b) return;
     var form = b.closest('form'), inp = form && form.querySelector('[name="d[colors]"]'); if (!inp) return;
     var fd = new FormData(); fd.append('action', 'kb_logo_colors'); var tk = document.querySelector('meta[name=csrf-token]'); if (tk) fd.append('_csrf', tk.content);
-    b.disabled = true;
+    var put = null; b.disabled = true;
     fetch(location.pathname + '?p=knowledge', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'X-CSRF-Token': tk ? tk.content : '' } }).then(function (r) { return r.json(); }).then(function (j) {
-      b.disabled = false; if (!j.ok) { (window.toast || alert)(j.error || '✗'); return; }
-      if (inp.value.trim() && inp.value.trim() !== j.colors && !(window.fxRe ? fxRe : confirm)(j.colors + '\n\n' + (document.documentElement.lang === 'en' ? 'Replace the current colors?' : 'استبدال الألوان الحالية؟'))) return; inp.value = j.colors; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+      b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || (window.KB || {}).err, 'error'); return; }
+      put = function () { inp.value = j.colors; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+      if (inp.value.trim() && inp.value.trim() !== j.colors && window.fxAsk) return fxAsk((window.KB || {}).colQ + ' ' + j.colors, {}).then(function (ok) { if (ok) put(); }); put();
     }).catch(function () { b.disabled = false; });
   });
 })();
