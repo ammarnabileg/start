@@ -60,7 +60,7 @@
       d.querySelector('[data-x]').onclick = function () { d.close(); };
       d.querySelector('form').onsubmit = function (e) { e.preventDefault(); var v = d.querySelector('[data-v]'); out = v ? v.value.trim() : true; if (v && !out) { v.focus(); return; } d.close(); };
       d.addEventListener('close', function () { d.remove(); res(out); });
-      d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector('[data-ok]'); setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
+      d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector(o.danger ? '[data-x]' : '[data-ok]'); /* فعل خطر: Enter زائدة لا تنفذه */ setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
   // مسودات البريد لا تبقى على الجهاز بعد تسجيل الخروج
   document.addEventListener('submit', function (e) { if (/[?&\/](p=)?logout(&|$)/.test(e.target.getAttribute('action') || '')) try { window.noDraft = 1; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);
