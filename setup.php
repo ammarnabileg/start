@@ -24,7 +24,7 @@ function post(string $k): string
 if ($mode === 'install') {
     // التأكد إن السيرفر مناسب
     $checks = [
-        t('نسخة PHP 7.4 أو أحدث') => version_compare(PHP_VERSION, '7.4.0', '>='),
+        t('إصدار PHP 8.0 أو أحدث') => version_compare(PHP_VERSION, '8.0.0', '>='),
         t('إضافة PDO MySQL') => extension_loaded('pdo_mysql'),
         t('إضافة cURL') => extension_loaded('curl'),
         t('إضافة mbstring') => extension_loaded('mbstring'),
