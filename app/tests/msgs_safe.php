@@ -144,6 +144,15 @@ $ctl(['fail' => ['none504']]); $h = $run($post(1, 'p=broadcasts', $go + ['id' =>
 $h = $run($post(2, 'p=broadcasts', $go + ['id' => 'bcast001'])); $is('needs a clear yes', [count($log('bc send')), $has($h, 'أكّد أنك راجعت ذلك'), $has($h, 'name="sure"')], [1, true, true]);
 $s = $ctl(); $s['bc']['bcast001']['out'] = 'sent'; $ctl(['bc' => $s['bc']]); $run($post(2, 'p=broadcasts', $go + ['id' => 'bcast001', 'sure' => 1])); $is('messages left, never again', count($log('bc send')), 1);
 $s['bc']['bcast001']['out'] = 'pending'; $ctl(['bc' => $s['bc']]); $run($post(2, 'p=broadcasts', $go + ['id' => 'bcast001', 'sure' => 1])); $is('after a clear yes', [count($log('bc send')), $ctl()['bc']['bcast001']['status']], [2, 'sending']);
+// inbox-12: الفلاتر تصل إلى المحادثات الأقدم من أحدث 30
+$me1 = (int)$db->query("SELECT user_id FROM workspace_users WHERE workspace_id = $wid ORDER BY user_id LIMIT 1")->fetchColumn(); $ids = function (string $h): array { preg_match_all('/data-key="(conv\d+)\|/', $h, $m); return $m[1]; }; $lists = function () use ($log) { return array_column($log('list'), 0); };
+conv_meta_set($wid, 'conv140', ['assignee_id' => $me1]); conv_meta_set($wid, 'conv35', ['state' => 'closed']);
+$zero(['convs' => 450, 'unread' => ['conv5', 'conv333']]); $h = $run($req(1, 'p=inbox')); $is('normal list is the newest 30, with the older search ready', [count($ids($h)), $has($h, 'id="ibx-older"')], [30, true]);
+$zero(['convs' => 450, 'unread' => ['conv5', 'conv333']]); $is('mine is found further back and reading stops there', [$ids($run($req(1, 'p=inbox&scan=1&sm=1'))), $lists()], [['conv140'], ['list 100', 'list 100']]);
+$run($req(1, 'p=inbox&scan=1&sm=1')); $is('opening again reads nothing again', count($lists()), 2);
+$is('the other member has none of his own', [$ids($run($req(2, 'p=inbox&scan=1&sm=1'))), count($lists())], [[], 2]);
+$is('unread', $ids($run($req(1, 'p=inbox&scan=1&su=1'))), ['conv5', 'conv333']); $is('closed', $ids($run($req(1, 'p=inbox&scan=1&ss=closed'))), ['conv35']); $is('open leaves the closed one out', in_array('conv35', $ids($run($req(1, 'p=inbox&scan=1&ss=open'))), true), false);
+$zero(['convs' => 0]);
 // الإرسال المؤكد يفرغ المفتاح: لا يُستعمل مفتاح رسالة في طلب آخر
 $is('key is not left behind', Zernio::$idem, '');
 echo $bad ? "msgs_safe: $bad of $n failed\n" : "msgs_safe: OK ($n)\n"; exit($bad ? 1 : 0);
