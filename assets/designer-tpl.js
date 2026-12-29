@@ -250,11 +250,23 @@
   /* ---------- نسخ من كل قالب: ألوان الهوية مقلوبة، فاتح/داكن، ومقاس تاني (أكتر من 100 قالب بنفس الجودة) ---------- */
   function lc(c) { return typeof c === 'string' ? c.toLowerCase().replace(/\s+/g, '') : c; }
   function recolor(map) { return function (r) { var f = function (c) { if (typeof c !== 'string') return c; var k = lc(c); if (map[k] !== undefined) return map[k];
-        var m = /^rgba\((255,255,255|15,23,42),([\d.]+)\)$/.exec(k); if (m && map['rgba:' + m[1]]) return 'rgba(' + map['rgba:' + m[1]] + ',' + m[2] + ')'; return c; };
+        var m = /^rgba\((255,255,255|15,23,42|8,21,16),([\d.]+)\)$/.exec(k); if (m && map['rgba:' + m[1]]) return 'rgba(' + map['rgba:' + m[1]] + ',' + m[2] + ')'; return c; };
       var walk = function (o) { ['fill', 'stroke'].forEach(function (p) { if (typeof o[p] === 'string') o.set(p, f(o[p])); }); if (o.type === 'group' && o.dzRole !== 'ph') o.getObjects().forEach(walk); };
       r.objs.forEach(walk); if (typeof r.bg === 'string') r.bg = f(r.bg); return r; }; }
   var SW = {}; SW[lc(P)] = S; SW[lc(S)] = P;
-  var INV = { '#ffffff': S, '#fff': S, '#F6F8F6': '#081510', '#fffdf8': S, '#424E48': 'rgba(255,255,255,.75)', '#5C6862': 'rgba(255,255,255,.65)', '#2C3A33': 'rgba(255,255,255,.85)', '#CCD7D0': 'rgba(255,255,255,.25)', 'rgba:255,255,255': '15,23,42', 'rgba:15,23,42': '255,255,255' }; INV[lc(S)] = '#ffffff';
+  var INV = { '#ffffff': S, '#fff': S, '#f6f8f6': '#081510', '#fffdf8': S, '#424e48': 'rgba(255,255,255,.75)', '#5c6862': 'rgba(255,255,255,.65)', '#2c3a33': 'rgba(255,255,255,.85)', '#ccd7d0': 'rgba(255,255,255,.25)', 'rgba:255,255,255': '15,23,42', 'rgba:15,23,42': '255,255,255', 'rgba:8,21,16': '255,255,255' }; INV[lc(S)] = '#ffffff'; // المفاتيح بحروف صغيرة لأن recolor يبحث بعد lc()
+  /* ضمان القراءة: ألوان هوية الشركة قد تجعل النص بلون خلفيته، فيُستبدل بالأبيض أو بالداكن حسب ما تحته فعلًا */
+  function rgb(c) { if (typeof c !== 'string' || !c) return null; try { var a = new fabric.Color(c).getSource(); return a && a.length ? a : null; } catch (e) { return null; } }
+  function over(a, b, op) { var k = (a[3] == null ? 1 : a[3]) * (op == null ? 1 : op); return [0, 1, 2].map(function (i) { return a[i] * k + b[i] * (1 - k); }); }
+  function lum(c) { var v = c.map(function (h) { h /= 255; return h <= 0.03928 ? h / 12.92 : Math.pow((h + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function readable(o, bg) { var f = rgb(o.fill); if (!f || !bg || o.opacity < 0.3 || !/[\p{L}\p{N}]/u.test(o.text || '')) return; if (ratio(over(f, bg, o.opacity), bg) >= 3) return; var W1 = [255, 255, 255], D = rgb(S) && ratio(rgb(S).slice(0, 3), bg) >= 4.5 ? S : '#081510'; o.set('fill', ratio(W1, bg) >= ratio(rgb(D).slice(0, 3), bg) ? '#ffffff' : D); }
+  // لون ما تحت نقطة من التصميم، أو null إن كان صورة أو تدرّجًا
+  function under(r, n, x, y) { var c = rgb(r.bg); c = c && c.slice(0, 3); for (var i = 0; i < n; i++) { var s = r.objs[i]; if (/text/.test(s.type) || s.angle) continue; var b = s.getBoundingRect(true, true); if (x < b.left || x > b.left + b.width || y < b.top || y > b.top + b.height) continue;
+      if (s.type === 'circle' && Math.pow(x - b.left - b.width / 2, 2) + Math.pow(y - b.top - b.height / 2, 2) > Math.pow(b.width / 2, 2)) continue; if (s.type === 'group' || s.type === 'image') { c = null; continue; }
+      if (!s.fill) continue; var f = rgb(s.fill); if (!f) { c = null; continue; } c = (f[3] == null || f[3] === 1) && (s.opacity == null || s.opacity === 1) ? f.slice(0, 3) : c && over(f, c, s.opacity); } return c; }
+  function legible(r) { r.objs.forEach(function (o, n) { if (/text/.test(o.type)) { var b = o.getBoundingRect(true, true), w = Math.min(b.width, o.calcTextWidth ? o.calcTextWidth() : b.width), al = o.textAlign, x = al === 'center' ? b.left + b.width / 2 : al === 'right' ? b.left + b.width - w / 2 : b.left + w / 2; readable(o, under(r, n, x, b.top + Math.min(b.height / 2, o.fontSize * 0.6))); }
+      else if (o.type === 'group' && o.dzRole !== 'ph') { var k = o.getObjects(), f = k[0] && !/text/.test(k[0].type) ? rgb(k[0].fill) : null; if (f) k.forEach(function (t) { if (/text/.test(t.type)) readable(t, f.slice(0, 3)); }); } }); return r; }
   var NEXT = { '1080x1080': '1080x1350', '1080x1350': '1080x1920', '1080x1920': '1080x1350', '1200x628': '1200x628' };
   var VAR = [];
   TPLS = TPLS.map(function (t) { var b0 = t.b; return Object.assign({}, t, { b: function () { refresh(); return b0(); } }); });
@@ -262,5 +274,6 @@
     vs.forEach(function (v) { var fx = v[0] === 'swap' ? recolor(SW) : v[0] === 'inv' ? recolor(INV) : v[0] === 'both' ? function (r) { return recolor(INV)(recolor(SW)(r)); } : function (r) { return r; };
       VAR.push({ of: base, n: base.n + ' · ' + v[1], cat: base.cat, size: v[0] === 'size' ? NEXT[base.size] : base.size, b: function () { return fx(base.b()); } }); }); });
   TPLS = TPLS.concat(VAR);
+  TPLS = TPLS.map(function (t) { var b1 = t.b, c = Object.assign({}, t); c.b = function () { return legible(b1()); }; return c; }); TPLS.forEach(function (t) { if (t.of) t.of = TPLS.filter(function (z) { return !z.of && z.n === t.of.n; })[0]; });
   X.TPL.length = 0; TPLS.forEach(function (t) { X.TPL.push(t); }); if (document.querySelector('#dz-tpls')) X.thumbs();
 })();
