@@ -77,7 +77,7 @@
     el.querySelector('details').addEventListener('toggle', function () { try { sessionStorage.setItem('pd-intel', this.open ? '1' : '0'); } catch (e) {} }); }
   $('pd-intel').addEventListener('click', function (e) { var b = e.target.closest('[data-fm]'); if (!b) return; var t = this.querySelector('.pd-first').innerText.trim(), d = lead();
     if (b.dataset.fm === 'copy') { if (navigator.clipboard) navigator.clipboard.writeText(t); toast(T.copied); return; }
-    window.open('https://wa.me/' + d.wa + '?text=' + encodeURIComponent(t), '_blank', 'noopener'); api({ action: 'log', id: d.id, kind: 'wa', body: t }).then(function (j) { if (j.ok) LP.refresh(); }); });
+    window.open('https://wa.me/' + d.wa + '?text=' + encodeURIComponent(t), '_blank', 'noopener'); api({ action: 'log', id: d.id, kind: 'wa', body: t }).then(function (j) { if (!j.ok) return fail(j); LP.refresh(); }).catch(function () { fail(); }); });
 
   /* ---------- الصفقات ---------- */
   var SC = { open: '#078248', won: '#147A4D', lost: '#dc2626' };
@@ -131,8 +131,8 @@
       var ul = tf.parentNode.querySelector('ul'); if (ul) { ul.className = 'pd-tlist'; if (!ul.children.length) ul.remove(); } }
     badge('tk', tasks.length + (run ? 1 : 0), (run && run.state === 'due') || tasks.some(function (t) { return t.over; })); }
   $('pd-p-tk').addEventListener('click', function (e) { var d = lead(), b;
-    if ((b = e.target.closest('[data-nclear]'))) { var li0 = b.closest('li'); li0.classList.add('done'); api({ action: 'next_quick', when: 'none', id: lead().id, lead: lead().id }).then(function () { setTimeout(function () { LP.reload(); }, 300); }); return; }
-    if ((b = e.target.closest('[data-tdone]'))) { var li = b.closest('[data-task]'); li.classList.add('done'); api({ action: 'task_done', task: li.dataset.task }).then(function (j) { if (!j.ok) { li.classList.remove('done'); return fail(j); } setTimeout(function () { LP.reload(); }, 450); setTimeout(function () { li.classList.add('pd-out'); setTimeout(LP.reload, 300); }, 500); }); } });
+    if ((b = e.target.closest('[data-nclear]'))) { var li0 = b.closest('li'); li0.classList.add('done'); api({ action: 'next_quick', when: 'none', id: lead().id, lead: lead().id }).then(function (j) { if (!j.ok) { li0.classList.remove('done'); return fail(j); } setTimeout(function () { LP.reload(); }, 300); }).catch(function () { li0.classList.remove('done'); fail(); }); return; }
+    if ((b = e.target.closest('[data-tdone]'))) { var li = b.closest('[data-task]'); li.classList.add('done'); api({ action: 'task_done', task: li.dataset.task }).then(function (j) { if (!j.ok) { li.classList.remove('done'); return fail(j); } setTimeout(function () { LP.reload(); }, 450); setTimeout(function () { li.classList.add('pd-out'); setTimeout(LP.reload, 300); }, 500); }).catch(function () { li.classList.remove('done'); fail(); }); } });
   $('pd-p-tk').addEventListener('change', function (e) { var t = e.target;
     if (t.name === 'due') { var at = t.form.querySelector('[name=at]'); if (at) at.value = ''; }
     if (t.name === 'at' && t.value) [].forEach.call(t.form.querySelectorAll('[name=due]'), function (r) { r.checked = false; });

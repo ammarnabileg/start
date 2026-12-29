@@ -652,7 +652,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 flash('success', $old['mode'] === 'now' ? t('أُرسل إلى المدير للموافقة، وسيُنشر فور موافقته.') : ($old['mode'] === 'queue' ? t('أُرسل إلى المدير للموافقة، وسيأخذ أقرب موعد فارغ في الطابور بعد موافقته.') : t('أُرسل إلى المدير للموافقة. سيُنشر في الموعد الذي اخترته بعد الموافقة.')));
                 redirect(url('approvals', ['cpd' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0)])); /* المسودة المحلية تتمسح: المنشور اتبعت للموافقة */
             } catch (ZernioException $ex) { $errors[] = pub_err_text($ex->getMessage()); }
-            catch (Throwable $ex) { error_log('compose approval: ' . $ex->getMessage()); 
+            catch (Throwable $ex) { error_log('compose approval: ' . $ex->getMessage());
                 if ($apOk) { flash('success', t('أُرسل الطلب إلى المدير للموافقة.')); redirect(url('approvals')); } // حُفظ الطلب، والخطأ في خطوة بعده
                 $did = (string)($r['post']['_id'] ?? ''); $gone = $did === ''; for ($k = 0; $k < 2 && !$gone; $k++) { try { $z->deletePost($did); $gone = true; } catch (ZernioException $e2) { $gone = (int)$e2->status === 404; } } // لا تبقى مسودة بلا طلب
                 $errors[] = $gone ? t('لم يُرسل المنشور للموافقة. حاول مرة أخرى.') : t('تعذّر إرسال المنشور للموافقة. إن ظهرت مسودة له في المنشورات فاحذفها ثم أعد المحاولة.'); }
@@ -1159,6 +1159,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                 <label class="flex items-start gap-2 text-xs text-ink-700 rounded-xl bg-ink-50 border border-ink-200 px-3 py-2"><input type="checkbox" class="mt-0.5" name="<?= e($n) ?>[consent]" value="1" <?= $chk($id, 'consent', false) ?>> <span><?= e(t('أقرّ بأنني راجعت الفيديو وأنه يوافق سياسات تيك توك، ومنها سياسة استخدام الموسيقى.')) ?></span></label>
                 <label class="block"><span class="label"><?= e(t('مين يشوف الفيديو؟')) ?></span>
                   <select name="<?= e($n) ?>[privacy]" class="input">
+                    <?php if (!in_array($o($id, 'privacy'), ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true)): ?><option value="" selected><?= e(t('اختر من يشاهده')) ?></option><?php endif; // قيمة غير معروفة لا تظهر «الكل» ?>
                     <?php foreach (['PUBLIC_TO_EVERYONE' => t('الكل'), 'MUTUAL_FOLLOW_FRIENDS' => t('الأصحاب بس'), 'FOLLOWER_OF_CREATOR' => t('المتابعين بس'), 'SELF_ONLY' => t('أنا بس')] as $k => $l): ?>
                       <option value="<?= $k ?>" <?= $o($id, 'privacy') === $k ? 'selected' : '' ?>><?= e($l) ?></option>
                     <?php endforeach; ?>

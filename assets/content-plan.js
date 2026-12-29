@@ -489,7 +489,18 @@
     var msg = k === 'carousel' ? fmt(T.genAskCar, g.imgs, g.n) : fmt(T.genAsk, lab, g.n);
     if (k !== 'video' && P && P.imgPrice) msg += ' ' + fmt(T.estCost, (g.imgs * P.imgPrice).toFixed(2)); // تقدير بسعر حقيقي فقط
     ask(msg).then(function (ok) { if (!ok) return; post({ action: 'gen', ids: JSON.stringify(ids), kind: k }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); if (!j.n) return toast(T.genNone, 'info'); toast(fmt(T.genAdded, j.n)); jobs = j.jobs.items || {}; load(); genLoop(); }).catch(failT()); }); }
-  function paint() {
+  // محررات مفتوحة: أي إعادة رسم (تحديد، بحث، تصفية، تبديل العرض) تنقل المحرر نفسه بنصه إلى البطاقة الجديدة ولا تمحوه
+  var eds = {};
+  function edDirty(ed) { var ta = $('textarea', ed); return !!ta && ta.value !== ta.defaultValue; }
+  function edDrop(ed) { Object.keys(eds).forEach(function (k) { if (eds[k] === ed) delete eds[k]; }); ed.remove(); }
+  function edKeep() { var a = document.activeElement, f = a && a.closest && a.closest('.cp-ed') ? { ta: a, s: a.selectionStart, e: a.selectionEnd } : null;
+    [].forEach.call(list.querySelectorAll('.cp-ed[data-k]'), function (ed) { eds[ed.dataset.k] = ed; ed.remove(); }); return f; }
+  function edBack(f) { Object.keys(eds).forEach(function (k) { var x = k.split(':'), art = list.querySelector('article[data-id="' + x[0] + '"]'), b = art && art.querySelector('[data-edit="' + x[1] + '"]'), sec = b && b.closest('section'), box = sec && $('.cp-txt', sec); if (!box) return; box.replaceWith(eds[k]); sec.classList.add('cp-editing'); });
+    if (f && document.contains(f.ta)) { f.ta.focus({ preventScroll: true }); try { f.ta.setSelectionRange(f.s, f.e); } catch (e) {} } }
+  function edCancel(ed) { if (!ed) return; (edDirty(ed) ? ask(T.edLose) : Promise.resolve(true)).then(function (ok) { if (ok) { edDrop(ed); paint(); } else { var ta = $('textarea', ed); if (ta) ta.focus(); } }); }
+  window.addEventListener('beforeunload', function (e) { var d = [].slice.call(list.querySelectorAll('.cp-ed')).concat(Object.keys(eds).map(function (k) { return eds[k]; })).some(edDirty); if (d) { e.preventDefault(); e.returnValue = ''; } });
+  function paint() { var f = edKeep(); paintAll(); edBack(f); }
+  function paintAll() {
     if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + ts.map(topicCard).join(''); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
     var vis = visItems(), vok = {}; vis.forEach(function (i) { if (selectable(i)) vok[i.id] = 1; }); Object.keys(sel).forEach(function (k) { if (!vok[k]) delete sel[k]; }); // لا يبقى محدَّدًا ما لا يراه المستخدم
     var ca = $('#cp-all'); if (ca) { var nv = Object.keys(vok).length, ns = Object.keys(sel).length; ca.checked = nv > 0 && ns === nv; ca.indeterminate = ns > 0 && ns < nv; }
@@ -538,13 +549,13 @@
     if ((b = e.target.closest('[data-edit]'))) {
       var f = b.dataset.edit, box = $('.cp-txt', b.closest('section'));
       var sec = b.closest('section'), mx = { linkedin: 6000, x: 600, headline: 120, image_prompt: 8000, video_prompt: 8000 }[f] || 6000; sec.classList.add('cp-editing');
-      setTimeout(function () { var ta = $('textarea', sec); if (!ta) return; var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 90), 520) + 'px'; }; ta.addEventListener('input', fit); ta.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); paint(); } }); fit(); ta.focus(); }, 0);
-      box.outerHTML = '<div class="cp-ed"><textarea class="input text-sm" maxlength="' + mx + '" rows="' + (f === 'x' ? 3 : 8) + '" dir="' + (f.indexOf('prompt') >= 0 ? 'ltr' : 'auto') + '">' + esc(it[f]) + '</textarea><div class="flex gap-2 mt-2"><button type="button" data-save="' + f + '" class="btn-primary !py-1">' + esc(T.save) + '</button><button type="button" data-cancel class="btn-ghost !py-1">' + esc(T.cancel) + '</button></div></div>';
+      setTimeout(function () { var ta = $('textarea', sec); if (!ta) return; var fit = function () { ta.style.height = 'auto'; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 90), 520) + 'px'; }; ta.addEventListener('input', fit); ta.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); edCancel(ta.closest('.cp-ed')); } }); fit(); ta.focus(); }, 0);
+      box.outerHTML = '<div class="cp-ed" data-k="' + id + ':' + f + '" data-rev="' + esc(it.rev || '') + '"><textarea class="input text-sm" maxlength="' + mx + '" rows="' + (f === 'x' ? 3 : 8) + '" dir="' + (f.indexOf('prompt') >= 0 ? 'ltr' : 'auto') + '">' + esc(it[f]) + '</textarea><div class="flex gap-2 mt-2"><button type="button" data-save="' + f + '" class="btn-primary !py-1">' + esc(T.save) + '</button><button type="button" data-cancel class="btn-ghost !py-1">' + esc(T.cancel) + '</button></div></div>';
       return;
     }
-    if (e.target.closest('[data-cancel]')) return paint();
-    if ((b = e.target.closest('[data-save]'))) { var o = {}; o[b.dataset.save] = $('textarea', b.closest('.cp-ed')).value; b.disabled = true;
-      post({ action: 'save', id: id, rev: it.rev || '', f: JSON.stringify(o) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } Object.assign(items.find(function (x) { return x.id === id; }) || it, j.item); paint(); toast(T.saved); load(); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); }); }
+    if (e.target.closest('[data-cancel]')) return edCancel(e.target.closest('.cp-ed'));
+    if ((b = e.target.closest('[data-save]'))) { var o = {}, edS = b.closest('.cp-ed'); o[b.dataset.save] = $('textarea', b.closest('.cp-ed')).value; b.disabled = true;
+      post({ action: 'save', id: id, rev: edS.dataset.rev || '', f: JSON.stringify(o) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } Object.assign(items.find(function (x) { return x.id === id; }) || it, j.item); edDrop(edS); [].forEach.call(list.querySelectorAll('.cp-ed[data-k^="' + id + ':"]'), function (x) { x.dataset.rev = j.item.rev || ''; }); paint(); toast(T.saved); load(); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); }); }
   });
   $('#cp-del').addEventListener('click', function () { (window.fxAsk ? fxAsk(T.delPlan) : Promise.resolve(confirm(T.delPlan))).then(function (ok) { if (ok) act($('#cp-del'), { action: 'delete' }, function () { location.href = C.url; }); }); });
   var imp = $('#cp-imp'); if (imp) imp.addEventListener('change', function () { var f = this.files[0]; this.value = ''; if (!f) return;

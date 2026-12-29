@@ -70,4 +70,9 @@ preg_match("/elements\.force\.value='([a-f0-9]{16})'/", $h, $q); $web('p=queue',
 // compose-03: اتصالان، يصل إلى أحدهما فقط
 save_connector($db, $wid, 'zernio', ['api_key' => 'k2'], ['profile_id' => 'prof2']); $ctl(['fail' => ['', '422']]); $h = $send(['content' => 'three', 'accounts' => ['acc_fb1', 'acc_x2']]);
 $on = function (string $a) use ($h) { return (bool)preg_match('/name="accounts\[\]" value="' . $a . '"\s+checked/', $h); }; $is('only the failed account stays', [$on('acc_fb1'), $on('acc_x2'), $count('three')], [false, true, 1]);
+// طلبان في اللحظة نفسها: من يحجز القفل أولًا وحده ينشئ
+$pl = ['content' => 'same moment', 'platforms' => [['platform' => 'facebook', 'accountId' => 'acc_fb1']], 'publishNow' => true]; $c = app_config();
+$o = make_pdo($c['db_host'], $c['db_name'], $c['db_user'], $c['db_pass'], (int)($c['db_port'] ?? 3306)); $lk = 'ps_' . substr(sha1($wid . ':new:' . ps_sig($pl)), 0, 40); $is('lock taken', (int)$o->query('SELECT GET_LOCK(' . $o->quote($lk) . ', 0)')->fetchColumn(), 1);
+$code = 0; try { ps_create(new Zernio('k1'), $pl); } catch (ZernioException $e) { $code = (int)$e->status; } $is('second request waits', [$code, $count('same moment')], [409, 0]);
+$o->query('SELECT RELEASE_LOCK(' . $o->quote($lk) . ')'); ps_create(new Zernio('k1'), $pl); $is('then posts once', $count('same moment'), 1);
 @unlink($jar); echo ($bad ? "$bad failed of $n\n" : "OK posts: $n checks\n"); exit($bad ? 1 : 0);

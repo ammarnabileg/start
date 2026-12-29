@@ -163,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $xs = array_values(array_filter((array)json_decode((string)$r['extra'], true), function ($f) use ($apTs, $p) { return $apTs($f, $p) > time(); })); $ptz = $apPTz($p); $dt->setTimezone($ptz); $want = $p['scheduledFor'] = $dt->format('Y-m-d\TH:i:s'); $p['timezone'] = $ptz->getName(); }
             $ed = $apEdit($p, isset($_POST['content']) ? (string)$_POST['content'] : null, $custom); $apCheck($p, $ed); $apReady($p, $want);
             $draft = $p; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['queueId'], $draft['recycling']); $draft['isDraft'] = true;
-            $nr = $z->createPost($draft); ZernioMulti::keepFirst($z, $nr); $nd = (string)($nr['post']['_id'] ?? $nr['_id'] ?? '');
+            $nr = ps_create($z, $draft); ZernioMulti::keepFirst($z, $nr); $nd = (string)($nr['post']['_id'] ?? $nr['_id'] ?? '');
             db()->prepare('INSERT INTO post_approvals (workspace_id, user_id, draft_id, payload, extra, want) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $nd, json_encode($p, JSON_UNESCAPED_UNICODE), json_encode($xs ?? []), $want]);
         } catch (Throwable $ex) {
             db()->prepare('UPDATE post_approvals SET payload = ? WHERE id = ?')->execute([$old, (int)$r['id']]); if ($nd !== '') $apDrop($nd);
