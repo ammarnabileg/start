@@ -27,6 +27,13 @@ function ai_team_action_map(): array
 }
 
 /** عملية لا تعني أن الوكيل يعمل: فتح صفحة أو حفظ إعدادات */
+/** وكيل العملية: ما يخرج من بنك المحتوى إلى النشر عمل وكيل النشر لا وكيل الكتابة */
+function ai_team_agent(string $act): ?string
+{
+    if (preg_match('/^content_bank\.(?:now|queue|schedule)$/', $act)) return 'publishing';
+    foreach (ai_team_action_map() as $k => $ps) foreach ($ps as $p) if (strpos($act, $p) === 0) return $k;
+    return null;
+}
 function ai_team_passive(string $a): bool { return (bool)preg_match('/\.(?:view|cfg|agent_settings|settings|export)$/', $a); }
 
 /** خريطة صفحات المنصة → الوكيل المسؤول. */
@@ -56,11 +63,13 @@ function ai_team_mark(int $wid, string $key): void
 {
     if (!in_array($key, ai_team_keys(), true)) return;
     $f = ai_team_seen_file($wid);
-    $seen = is_file($f) ? (json_decode((string)@file_get_contents($f), true) ?: []) : [];
-    $now = time();
-    if (isset($seen[$key]) && $now - (int)$seen[$key] < 10) return;
-    $seen[$key] = $now;
-    @file_put_contents($f, json_encode($seen), LOCK_EX);
+    $h = @fopen($f, 'c+'); if (!$h) return;
+    if (flock($h, LOCK_EX)) { // القفل يشمل القراءة والكتابة: نبضتان معًا لا تمحو إحداهما الأخرى
+        $seen = json_decode((string)stream_get_contents($h), true) ?: []; $now = time();
+        if ($now - (int)($seen[$key] ?? 0) >= 10) { $seen[$key] = $now; ftruncate($h, 0); rewind($h); fwrite($h, (string)json_encode($seen)); fflush($h); }
+        flock($h, LOCK_UN);
+    }
+    fclose($h);
 }
 
 /** تسجيل دخول/وجود على صفحة: بيشعّل وكيل الصفحة (أي عضو في الفريق). */
@@ -96,20 +105,26 @@ function ai_team_states(int $wid): array
         }
     }
     // 2) استخدام فعلي للتوّ (حدث في activity_log آخر ~دقيقة ونص)
-    $map = ai_team_action_map();
     try {
         $st = db()->prepare("SELECT action, TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) AS ago FROM activity_log WHERE workspace_id = ? AND created_at > NOW() - INTERVAL 5 MINUTE GROUP BY action");
         $st->execute([$wid]);
         foreach ($st->fetchAll() as $r) {
             $act = (string)$r['action']; $ago = (int)$r['ago'];
             if ($ago > 90 || ai_team_passive($act)) continue;
-            foreach ($map as $k => $prefixes) {
-                foreach ($prefixes as $p) { if (strpos($act, $p) === 0) { $states[$k]['active'] = true; break 2; } }
-            }
+            if ($k = ai_team_agent($act)) $states[$k]['active'] = true;
         }
     } catch (Throwable $t) {
     }
     return $states;
+}
+
+/** الحالة نفسها لكل أعضاء الشركة: تُحسب مرة كل 5 ثوانٍ مهما كثرت النوافذ المفتوحة */
+function ai_team_states_shared(int $wid): string
+{
+    $f = UPLOADS_DIR . '/cache/aiteam_st_' . $wid . '.json';
+    if (is_file($f) && filemtime($f) > time() - 5 && ($v = (string)@file_get_contents($f)) !== '') return $v;
+    $v = (string)json_encode(array_map(function ($s) { return $s['active'] ? 1 : 0; }, ai_team_states($wid)));
+    @file_put_contents($f, $v, LOCK_EX); return $v;
 }
 
 /** عناوين كل وكيل بالعربي (للتعريب داخل الـ SVG). */
@@ -187,12 +202,7 @@ function ai_team_svg(string $wsName, array $states): string
     $initJson = json_encode($init);
 
     // أسماء الأقسام (ثنائية اللغة) لشارة كل روبوت
-    $labels = [
-        'content' => ['المحتوى', 'Content'], 'publishing' => ['الجدولة', 'Publishing'],
-        'ads' => ['الإعلانات', 'Ads'], 'analytics' => ['التحليلات', 'Analytics'],
-        'tenders' => ['المناقصات', 'Tenders'], 'crm' => ['العملاء', 'CRM'],
-        'automation' => ['الأتمتة', 'Automation'], 'communications' => ['التواصل', 'Comms'],
-    ];
+    $labels = ai_team_overlay_names(); // الأسماء نفسها في البطاقات أسفل المشهد
     // مراكز كل محطة فوق الرسمة (مطابقة لمواضع الروبوتات ÷ عرض الرسمة 2048)
     $centers = [152, 400, 648, 903, 1152, 1401, 1653, 1900];
     $order = array_keys($labels);
@@ -207,7 +217,7 @@ function ai_team_svg(string $wsName, array $states): string
         $lab = $labels[$k];
         $on = !empty($states[$k]['active']);
         $left = round($centers[$i] / 2048 * 100, 3);
-        $nm = $ar ? $lab[0] : $lab[1];
+        $nm = $lab;
         $cnt = (int)($counts[$k] ?? 0);
         $idle = $cnt > 0 ? $cnt . ' ' . $todayT : $ready;
         $tags .= '<a class="aw-tag' . ($on ? ' on' : '') . '" data-role="' . $k . '" data-n="' . $cnt . '" href="' . e($pg !== '' ? url($pg) : '#') . '" style="--accent:' . $colors[$k] . ';left:' . $left . '%">'
@@ -284,13 +294,21 @@ CSS;
     window.addEventListener('mousemove',function(e){ if(!D)return; if(!moved&&Math.abs(e.clientX-D.x)<5)return; moved=true; vis.classList.add('drag'); vis.scrollLeft=D.s-(e.clientX-D.x); rest(4000); });
     window.addEventListener('mouseup',function(){ D=null; vis.classList.remove('drag'); });
     vis.addEventListener('click',function(e){ if(moved){ e.preventDefault(); e.stopPropagation(); moved=false; } },true);
-    if(!(RM&&RM.matches)) requestAnimationFrame(function tick(ts){
-      requestAnimationFrame(tick);
+    // الحلقة تعمل والمشهد ظاهر ويحتاج تحريكًا فقط، وتتوقف تمامًا فيما عدا ذلك
+    var seen=!window.IntersectionObserver, raf=0;
+    function wake(){ if(!raf && seen && !document.hidden && !(RM&&RM.matches) && room()>8){ lastT=0; raf=requestAnimationFrame(tick); } }
+    if(window.IntersectionObserver) new IntersectionObserver(function(es){ seen=es[es.length-1].isIntersecting; wake(); }).observe(vis);
+    document.addEventListener('visibilitychange',wake); window.addEventListener('resize',wake); if(fold) fold.addEventListener('toggle',function(){ setTimeout(wake,50); });
+    if(RM&&RM.addEventListener) RM.addEventListener('change',wake);
+    wake();
+    function tick(ts){
+      raf=0; if(!vis.isConnected||!seen||document.hidden||RM&&RM.matches||room()<=8) return;
+      raf=requestAnimationFrame(tick);
       var max=room(), dt=lastT?Math.min(.1,(ts-lastT)/1000):0; lastT=ts;
-      if(max<=8||document.hidden||over||D||performance.now()<hold||RM.matches){ pos=vis.scrollLeft; return; }
+      if(over||D||performance.now()<hold){ pos=vis.scrollLeft; return; }
       pos+=dir*SPEED*dt; if(pos>=max){ pos=max; dir=-1; } else if(pos<=0){ pos=0; dir=1; }
       vis.scrollLeft=pos;
-    });
+    }
   }
 })();
 </script>
