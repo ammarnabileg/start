@@ -259,7 +259,7 @@ document.addEventListener('click', function (e) {
       }
     }
     // الاستضافة أحيانًا بتخزّن أو بتقطع البث: لو البث مارجّعش نتيجة، نعيد الطلب مرة من غير بث
-    function plain() { var f2 = new FormData(); fd.forEach(function (v, k) { if (k !== 'stream') f2.append(k, v); }); acc = ''; if (live) { live.remove(); live = null; } if (mode !== 'show') ta.value = orig;
+    function plain() { var f2 = new FormData(); fd.forEach(function (v, k) { if (k !== 'stream') f2.append(k, v); }); f2.append('again', '1'); acc = ''; if (live) { live.remove(); live = null; } if (mode !== 'show') ta.value = orig;
       return fetch('index.php?p=ai_task', { method: 'POST', body: f2, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.text(); }).then(function (t) { try { return JSON.parse(t); } catch (e) { return { error: ((window.T && T.liveFailed) || 'Error') + ' (' + (t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || 'HTTP') + ')' }; } }); }
     fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) {
       var ct = r.headers.get('content-type') || '';

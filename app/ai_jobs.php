@@ -127,11 +127,18 @@ function ai_admin_context(): string
 /** نص المكالمة: من Zernio لو موجود، وإلا تفريغ التسجيل عن طريق OpenAI (بيتحفظ) */
 function ai_call_transcript(Zernio $z, string $id): string
 {
+    // الملخص والتقييم معًا، أو عضوان، على المكالمة نفسها: تفريغ واحد مدفوع
+    $w = (int)ws('id'); $l = 'tr' . substr(md5($id), 0, 10); $ok = false; for ($i = 0; $i < 10 && !$ok; $i++) $ok = ai_lock($l, $w, 20);
+    if (!$ok) throw new AiException(t('هذا الطلب قيد التنفيذ. انتظر انتهاءه.'));
+    try { return ai_call_transcript_run($z, $id); } finally { ai_unlock($l, $w); }
+}
+function ai_call_transcript_run(Zernio $z, string $id): string
+{
     $wid = (int)ws('id');
     $key = 'ai_tr_' . $wid . '_' . md5($id);
-    $saved = (string)setting($key, '');
+    $c = ph_call($z, $id); // أولًا: يفحص أن المكالمة ضمن حسابات العضو، ولو كان نصها محفوظًا
+    $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$key]); $saved = (string)$q->fetchColumn(); // من القاعدة: قد يكون طلب آخر حفظه أثناء الانتظار
     if ($saved !== '') return $saved;
-    $c = ph_call($z, $id);
     $lines = [];
     foreach ((array)($c['transcript'] ?? []) as $seg) {
         $sp = $seg['speaker'] ?? $seg['role'] ?? $seg['track'] ?? '';
@@ -142,7 +149,7 @@ function ai_call_transcript(Zernio $z, string $id): string
     if ($text === '') {
         $oa = connector('openai');
         if (!$oa || !empty($oa['settings']['disabled'])) throw new AiException(t('لا يوجد نص لهذه المكالمة. اربط OpenAI لتفريغ التسجيل صوتيًا.'));
-        $bw = (int)ws('id'); if (ai_budget($bw) > 0 && ai_month_spend($bw) >= ai_budget($bw)) throw new AiException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format(ai_budget($bw), 2)));
+        ai_budget_guard($wid);
         $url = ph_call_recording($z, $id);
         if ($url === '') throw new AiException(t('هذه المكالمة غير مسجلة.'));
         // safe_fetch: عناوين عامة بس وكل تحويل بيتفحص، وحد 25 ميجا

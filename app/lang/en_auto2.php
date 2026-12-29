@@ -10287,4 +10287,7 @@ Here is your quote: %s
     'استُرجع من المحذوفات: %s' => 'Restored: %s',
     'تعذّر استرجاع: %s' => 'Couldn\'t restore: %s',
     'لا يوجد محذوف بهذا الاسم.' => 'No deleted customer with this name.',
+    'هذا الطلب قيد التنفيذ. انتظر انتهاءه.' => 'This request is already running. Wait for it to finish.',
+    'النص أطول من المسموح لهذا الأمر: %s حرفًا، والحد %s. قسّمه ثم حاول مرة أخرى. لم نغيّر نصك.' => 'This text is too long for this action: %s characters, and the limit is %s. Split it and try again. Your text has not been changed.',
+    'النص الناتج أطول من المتاح فجاء ناقصًا. لم نغيّر نصك، حاول مع نص أقصر.' => 'The result was too long and came back incomplete. Your text has not been changed. Try a shorter text.',
 ];
