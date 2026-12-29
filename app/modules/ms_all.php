@@ -1,17 +1,19 @@
 <?php
 /** طلب واحد يشمل كل صلاحيات Microsoft التي تستخدمها المنصة، بدل طلب منفصل لكل ميزة. كلها Delegated: لا يصل العضو إلا إلى ما تتيحه له Microsoft أصلًا */
-function msa_perms(): array { return array_values(array_unique(array_merge(['User.Read', 'Mail.Send', 'Mail.Read'], array_values(MG_SCOPE), tm_perms(3), OD_PERMS, MC_PERMS, ['Mail.Read.Shared', 'Mail.Send.Shared']))); }
+function msa_perms(): array { return array_values(array_unique(array_merge(['User.Read', 'Mail.Send', 'Mail.Read'], [MG_SCOPE['mail'], MG_SCOPE['cal']], tm_perms(3), OD_PERMS, MC_PERMS, ['Mail.Read.Shared', 'Mail.Send.Shared']))); }
+/** رابط المسؤول وحده يضيف إذن رد الإجازة: لو أُضيف إلى طلب العضو لتوقف «تفعيل كل المزايا» عند من وافق مسؤوله على القائمة السابقة */
+function msa_admin_perms(): array { return array_merge(msa_perms(), [MG_SCOPE['set']]); }
 function msa_scope(): string { return 'offline_access openid email ' . implode(' ', msa_perms()); }
 /** رابط موافقة المسؤول مرة واحدة للشركة كلها. لا يحمل أي سر. $st: الصفحة التي يعود إليها */
 function msa_admin_url(string $st = 'all'): string
 {
     $c = uc_ms_cfg();
-    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, msa_perms())), 'redirect_uri' => uc_ms_redirect(), 'state' => $st]);
+    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, msa_admin_perms())), 'redirect_uri' => uc_ms_redirect(), 'state' => $st]);
 }
 /** نص جاهز يرسله العضو إلى المسؤول */
 function msa_note(): string
 {
-    return t('مرحبًا،') . "\n\n" . t('نحتاج موافقتك مرة واحدة على صلاحيات Microsoft 365 لمنصة %s التي تستخدمها شركتنا.', (string)setting('site_name', 'AIPush')) . "\n\n1. " . t('افتح الرابط أدناه بحساب مسؤول Microsoft 365.') . "\n2. " . t('راجع الصلاحيات ثم اضغط Accept.') . "\n\n" . msa_admin_url() . "\n\n" . t('تشمل الموافقة: قراءة البريد وإرساله ونقله وحذفه، وتعديل التقويم، وقراءة محادثات Teams وقنواته والإرسال فيها، وقراءة ملفات OneDrive وSharePoint ونصوص الاجتماعات، وCopilot. كل موظف يصل فقط إلى ما تسمح له به Microsoft أصلًا، وبعد أن يربط حسابه بنفسه.') . "\n" . t('بعد الموافقة تعود الصفحة إلى المنصة، ويمكنك إغلاقها.');
+    return t('مرحبًا،') . "\n\n" . t('نحتاج موافقتك مرة واحدة على صلاحيات Microsoft 365 لمنصة %s التي تستخدمها شركتنا.', (string)setting('site_name', 'AIPush')) . "\n\n1. " . t('افتح الرابط أدناه بحساب مسؤول Microsoft 365.') . "\n2. " . t('راجع الصلاحيات ثم اضغط Accept.') . "\n\n" . msa_admin_url() . "\n\n" . t('تشمل الموافقة: قراءة البريد وإرساله ونقله وحذفه، وضبط رد الإجازة، وتعديل التقويم، وقراءة محادثات Teams وقنواته والإرسال فيها، وقراءة ملفات OneDrive وSharePoint ونصوص الاجتماعات، وCopilot. كل موظف يصل فقط إلى ما تسمح له به Microsoft أصلًا، وبعد أن يربط حسابه بنفسه.') . "\n" . t('بعد الموافقة تعود الصفحة إلى المنصة، ويمكنك إغلاقها.');
 }
 /** حالة كل ميزة للعضو: [الاسم، الأيقونة، مفعّلة] */
 function msa_state(int $uid): array
