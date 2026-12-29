@@ -95,7 +95,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$cfg, $e2] = au_local_rule($f, $isDm, (string)$a['platform']); if ($e2) $fail($e2);
                 $new[] = acr_on($cfg + ['id' => 'ai_' . bin2hex(random_bytes(5)), 'trig' => $tg, 'acc' => (string)$a['_id'], 'plat' => (string)$a['platform'], 'acc_name' => (string)($a['displayName'] ?? $a['username'] ?? ''), 'post' => $post, 'n' => 0, 'log' => [], 'created' => time()], $f['on']);
             }
-            acr_edit($wid0, function (array $all) use ($new) { return array_merge($all, $new); });
+            // القاعدة نفسها (الحساب والمنشور والكلمات والمواعيد) موجودة؟ الفحص والحفظ داخل القفل نفسه: نقرتان = قاعدة واحدة
+            $sig = function (array $r) { $k = array_values(array_unique(array_map(function ($x) { return acr_norm((string)$x); }, (array)($r['kw'] ?? [])))); sort($k); return json_encode([$r['trig'] ?? 'comment', (string)($r['acc'] ?? ''), (string)($r['post'] ?? ''), $k, $k ? ($r['match'] ?? 'contains') : '', $r['hf'] ?? '', $r['ht'] ?? '', $r['hd'] ?? '']); };
+            $twin = null;
+            acr_edit($wid0, function (array $all) use ($new, $sig, &$twin) { $have = []; foreach ($all as $r) $have[$sig($r)] = $r; foreach ($new as $r) if (isset($have[$sig($r)])) { $twin = $have[$sig($r)]; return $all; } return array_merge($all, $new); });
+            if ($twin) $fail(t('يوجد رد تلقائي للحساب والكلمات نفسها: «%s». عدّله بدل إنشاء رد آخر.', (string)($twin['name'] ?? '')), url('automations', ['id' => (string)$twin['id']]), 409);
             log_activity('automation.create', $f['name']);
             flash('success', count($new) > 1 ? t('تم إنشاء الرد التلقائي. عدد الحسابات: %s.', count($new)) : t('تم إنشاء الرد التلقائي.'));
             redirect(url('automations', ['id' => $new[0]['id']]));

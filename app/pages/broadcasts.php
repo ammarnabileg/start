@@ -128,6 +128,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 if ($hit) throw new ZernioException(t('لم يُرسل شيء: %s من المستلمين وصلتهم رسالة جماعية أو جُدولت لهم بعد إنشاء هذه المسودة. أنشئ حملة جديدة لتستبعدهم.', $hit), 409);
             }
             if (!wa_send_claim($bid)) throw new ZernioException(t('بدأ إرسال هذه الحملة قبل قليل. راجع حالتها ولا تكرر الإرسال.'), 409);
+            if (!empty(wa_sched_note($bid)['unsure'])) { // محاولة سابقة انقطعت: لا نعيد قبل قراءة المستلمين، ثم بإقرار صريح
+                $go = false;
+                try {
+                    $p = wa_broadcast_people($z, wa_fresh(function () use ($z, $bid) { return wa_broadcast($z, $bid); }));
+                    if (!$p || $p['started']) throw new ZernioException(t('خرجت رسائل من هذه الحملة في المحاولة السابقة، فلم تُرسل مرة أخرى.'), 409);
+                    if (empty($_POST['sure'])) throw new ZernioException(t('انقطع الاتصال في محاولة سابقة. لم تظهر رسائل خارجة حتى الآن، لكن ظهورها قد يتأخر. أكّد أنك راجعت ذلك ثم أعد الإرسال.'), 409);
+                    $go = true;
+                } finally { if (!$go) wa_send_release($bid); }
+            }
             $claimed = true;
             if ($action === 'send') {
                 $r = wa_broadcast_action($z, $bid, 'send');
@@ -172,13 +181,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             flash('success', $st === 'sending' ? t('أُوقفت الحملة. الرسائل التي خرجت قبل الإيقاف لا يمكن سحبها.') : t('أُلغيت الحملة قبل إرسالها.'));
         } elseif ($action === 'delete') {
             if (!in_array($st, ['draft', 'cancelled', 'completed', 'failed'], true)) throw new ZernioException(t('ألغِ الحملة أولًا ثم احذفها.'), 409);
-            wa_delete_broadcast($z, $bid);
+            if ($st === 'draft') { // المسودة قد تكون في طريقها إلى الإرسال من زميل
+                if (!wa_send_claim($bid)) throw new ZernioException(t('يُرسل أحد هذه الحملة الآن، فلا يمكن حذفها. راجع حالتها بعد قليل.'), 409);
+                try { $now = (string)(wa_fresh(function () use ($z, $bid) { return wa_broadcast($z, $bid); })['status'] ?? ''); if ($now !== 'draft') throw new ZernioException(t('تغيّرت حالة الحملة بعد أن فتحت الصفحة. راجعها أولًا.'), 409); wa_delete_broadcast($z, $bid); }
+                catch (ZernioException $ex2) { wa_send_release($bid); throw $ex2; }
+            } else wa_delete_broadcast($z, $bid);
             log_activity('broadcast.delete', $label);
             flash('success', t('حُذفت الحملة.'));
             redirect(url('broadcasts', ['wa' => $acc]));
         }
     } catch (ZernioException $ex) {
         if ($claimed && wa_definite_fail($ex)) wa_send_release($bid);
+        if ($claimed && !wa_definite_fail($ex)) wa_sched_note($bid, ['unsure' => time()]);
         if ($claimed && !wa_definite_fail($ex)) flash('error', t('انقطع الاتصال أثناء الإرسال، وربما بدأ فعلًا. انتظر وراجع الحالة والأرقام أدناه قبل أي محاولة أخرى.'));
         else flash('error', $ex->getMessage());
         if ($action === 'create') redirect($newUrl);
@@ -313,7 +327,8 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
           <?php elseif (!$canSend): ?>
             <p class="text-sm text-ink-600"><?= e(t('الإرسال يتطلب صلاحية إدارة واتساب. اطلبها من مالك الشركة.')) ?></p>
           <?php else: $f = csrf_field() . '<input type="hidden" name="wa" value="' . e($acc) . '"><input type="hidden" name="id" value="' . e($id) . '"><input type="hidden" name="expected" value="' . $count . '">';
-            $chk = '<label class="flex items-start gap-2 text-sm font-medium min-h-[44px]"><input type="checkbox" name="confirm" value="1" required class="mt-1"><span>' . e(t('راجعت الرسالة والعدد، وأوافق على إرسالها إلى %s شخص بتكلفتها.', $count)) . '</span></label>'; ?>
+            $chk = '<label class="flex items-start gap-2 text-sm font-medium min-h-[44px]"><input type="checkbox" name="confirm" value="1" required class="mt-1"><span>' . e(t('راجعت الرسالة والعدد، وأوافق على إرسالها إلى %s شخص بتكلفتها.', $count)) . '</span></label>'
+              . (!empty(wa_sched_note($id)['unsure']) ? '<label class="flex items-start gap-2 text-sm font-medium min-h-[44px] text-amber-700"><input type="checkbox" name="sure" value="1" required class="mt-1"><span>' . e(t('انقطعت محاولة إرسال سابقة. راجعت المستلمين ولم تصل رسائل إلى أحد.')) . '</span></label>' : ''); ?>
           <?php $tn = wa_test_number(); if ($tn !== ''): ?>
             <form method="post" data-no-ajax class="flex flex-wrap items-center gap-3" data-confirm="<?= e(t('إرسال رسالة تجربة واحدة إلى رقمك %s؟ تحاسبك Meta عليها.', "\u{2066}+" . $tn . "\u{2069}")) ?>" data-confirm-ok="<?= e(t('إرسال التجربة')) ?>"><?= csrf_field() . wa_once_field() ?><input type="hidden" name="wa" value="<?= e($acc) ?>"><input type="hidden" name="id" value="<?= e($id) ?>"><input type="hidden" name="action" value="test"><button class="btn-ghost"><?= e(t('جرّبها على رقمي أولًا')) ?></button><span class="text-sm text-ink-600"><?= e(t('تُرسل إلى رقمك المربوط فقط:')) ?> <bdi dir="ltr">+<?= e($tn) ?></bdi></span></form>
           <?php else: ?><p class="text-sm text-ink-600"><?= e(t('لتجربة الرسالة على هاتفك أولًا، اربط رقمك في')) ?> <a class="link" href="<?= e(url('account')) ?>"><?= e(t('حسابي')) ?></a>.</p><?php endif; ?>

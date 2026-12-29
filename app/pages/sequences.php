@@ -93,6 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             $ids = array_values(array_unique(array_filter(array_map('strval', array_filter((array)($_POST['contacts'] ?? []), 'is_string')), 'wa_valid_id')));
             if (!$ids) throw new ZernioException(t('اختر جهة اتصال واحدة على الأقل.'), 422);
             if (count($ids) > 1000) throw new ZernioException(t('سجّل 1000 جهة على الأكثر في المرة.'), 422);
+            // قفل للسلسلة بين كل الموظفين: قراءة المسجلين والتسجيل عملية واحدة
+            if (!wa_send_claim('seq:' . $sid)) throw new ZernioException(t('يُسجّل زميل جهات في هذه السلسلة الآن، أو لم يتأكد آخر تسجيل. راجع المسجلين ثم أعد المحاولة بعد قليل.'), 409);
+            $seqLock = true;
             $en = wa_fresh(function () use ($z, $sid) { return wa_enrollments_all($z, $sid); });
             if (!$en['complete']) throw new ZernioException(t('تعذّرت قراءة كل المسجلين، فلم يُسجَّل أحد حتى لا تصل الرسائل مرتين.'), 503);
             $was = []; $phones = [];
@@ -107,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 if ($d !== '') $phones[$d] = 1; $go[] = $cid; $picked[] = $c;
             }
             if (!$go) throw new ZernioException(t('لم يُسجَّل أحد: %s سبق تسجيلهم أو تكرر رقمهم، و%s غير مشتركين.', $dup, $no), 422);
-            $r = wa_enroll($z, $sid, $go); $ok = (int)($r['enrolled'] ?? count($go));
+            $enr = true; $r = wa_enroll($z, $sid, $go); wa_send_release('seq:' . $sid); $seqLock = false; $ok = (int)($r['enrolled'] ?? count($go));
             log_activity('sequence.enroll', $label . ' (' . $ok . ')');
             flash('success', $st === 'active' ? t('سُجّل %s، وتبدأ رسائلهم حسب المواعيد.', $ok) : t('سُجّل %s. لن تُرسل الرسائل حتى تشغّل السلسلة.', $ok));
             if ($dup + $no + (int)($r['failed'] ?? 0)) flash('error', t('لم يُسجَّل %s: سبق تسجيلهم أو غير مشتركين.', $dup + $no + (int)($r['failed'] ?? 0)));
@@ -126,6 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             redirect(url('sequences', ['wa' => $acc]));
         }
     } catch (ZernioException $ex) {
+        if (!empty($seqLock) && (empty($enr) || wa_definite_fail($ex))) wa_send_release('seq:' . $sid); // انقطاع أثناء التسجيل: يبقى القفل دقائق حتى تظهر النتيجة
         flash('error', !wa_definite_fail($ex) && $ex->status !== 503 && in_array($action, ['enroll', 'activate'], true) ? t('انقطع الاتصال، وربما نُفّذ الطلب. راجع الحالة أدناه قبل أي محاولة أخرى.') : $ex->getMessage());
         if ($action === 'create') redirect(url('sequences', ['new' => 1, 'wa' => $acc]));
     }
