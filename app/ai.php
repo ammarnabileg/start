@@ -795,7 +795,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
     if (defined('DEMO_MODE') && DEMO_MODE) { $r = demo_ai_chat($messages, $maxTokens); foreach (preg_split('/(?<=\s)/u', $r['text']) as $piece) $onDelta($piece); return $r; }
     $p = $c['provider'];
     $key = $c['credentials']['api_key'];
-    $text = ''; $model = ''; $usage = [];
+    $text = ''; $model = ''; $usage = []; $fin = '';
     if ($p === 'anthropic') {
         $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
         $system = implode("\n\n", array_column(array_filter($messages, function ($m) { return $m['role'] === 'system'; }), 'content'));
@@ -811,24 +811,25 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
         unset($mm);
         $body = ['model' => $model, 'max_tokens' => $maxTokens + (ai_claude_thinks($model) ? 8000 : 0), 'messages' => $msgs, 'stream' => true];
         if ($system !== '') $body['system'] = $system;
-        ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, $onDelta) {
+        ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, &$fin, $onDelta) {
             $e = json_decode($d, true); if (!$e) return;
             $t = $e['type'] ?? '';
             if ($t === 'message_start') { $GLOBALS['ai_live_model'] = $model = (string)($e['message']['model'] ?? $model); $usage['input_tokens'] = (int)($e['message']['usage']['input_tokens'] ?? 0); }
             elseif ($t === 'content_block_delta' && isset($e['delta']['text'])) { $text .= $e['delta']['text']; $onDelta($e['delta']['text']); }
-            elseif ($t === 'message_delta') { $usage['output_tokens'] = (int)($e['usage']['output_tokens'] ?? 0); }
+            elseif ($t === 'message_delta') { if (($e['delta']['stop_reason'] ?? '') === 'max_tokens') $fin = 'length'; $usage['output_tokens'] = (int)($e['usage']['output_tokens'] ?? 0); }
             elseif ($t === 'error') throw new AiException((string)($e['error']['message'] ?? 'error'));
         });
         $usage['total_tokens'] = ($usage['input_tokens'] ?? 0) + ($usage['output_tokens'] ?? 0);
         if (trim($text) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.'));
-        return ['text' => trim($text), 'model' => $model, 'usage' => $usage];
+        return ['text' => trim($text), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
     }
     // OpenAI و Gemini و OpenRouter: نفس شكل OpenAI
-    $parse = function ($d) use (&$text, &$model, &$usage, $onDelta) {
+    $parse = function ($d) use (&$text, &$model, &$usage, &$fin, $onDelta) {
         $e = json_decode($d, true); if (!$e) return;
         if (isset($e['error'])) throw new AiException((string)($e['error']['message'] ?? 'error'), (int)($e['error']['code'] ?? 0));
         if (!empty($e['model'])) $GLOBALS['ai_live_model'] = $model = (string)$e['model'];
         if (!empty($e['usage'])) $usage = $e['usage'];
+        if (!empty($e['choices'][0]['finish_reason'])) $fin = (string)$e['choices'][0]['finish_reason'];
         $piece = $e['choices'][0]['delta']['content'] ?? '';
         if (is_string($piece) && $piece !== '') { $text .= $piece; $onDelta($piece); }
     };
@@ -848,7 +849,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
             try {
                 ai_stream_request(ai_base('openrouter') . '/chat/completions', ['Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
                     ['models' => $group, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'stream' => true, 'usage' => ['include' => true]] + ($gi < count($quick) ? ['reasoning' => ['enabled' => false], 'provider' => ['sort' => 'throughput']] : ['reasoning' => ['effort' => 'low', 'exclude' => true]]), $parse);
-                if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage];
+                if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage, 'finish' => $fin];
             } catch (AiException $e) {
                 if ($e->getCode() === AI_LATE) throw $last ?: $e;
                 $last = $e;
@@ -866,5 +867,5 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
     $auth = $p === 'gemini' ? ['x-goog-api-key: ' . $key, 'Authorization: Bearer ' . $key] : ['Authorization: Bearer ' . $key];
     ai_stream_request(ai_base($p) . $path, $auth, $body, $parse);
     if (trim($text) === '') { $r = ai_chat_direct($c, $messages, $maxTokens); if (trim((string)$r['text']) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.')); $onDelta($r['text']); return $r; }
-    return ['text' => trim($text), 'model' => $model, 'usage' => $usage];
+    return ['text' => trim($text), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
 }
