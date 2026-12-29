@@ -169,9 +169,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if ($F) frm_add_response($wid, (string)$F['id'], $lid, $resp, $keys); $nLid = $lid;
             };
-            if ($slot !== '') { if (!pub_reserve($wid, $bk['cfg'], $slot, $save)) return 'slot'; if ($F) frm_notify($F, $nLid); return ''; }
+            if ($slot !== '') { if (!pub_reserve($wid, $bk['cfg'], $slot, $save)) return 'slot'; if ($F) { frm_notify($F, $nLid); frm_mails($wid, $F, $email); } return ''; }
             db()->beginTransaction(); try { $save(); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
-            if ($F) frm_notify($F, $nLid);
+            if ($F) { frm_notify($F, $nLid); frm_mails($wid, $F, $email); }
             return '';
         }); });
     } catch (Throwable $e) { $undo(); error_log('lead_form: ' . $e->getMessage()); $fail(500, t('تعذّر حفظ ردك الآن. لم يُرسل شيء، حاول مرة أخرى.')); }

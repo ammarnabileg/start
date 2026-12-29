@@ -30,7 +30,7 @@ try {
     frm_db(); $ids = [];
     foreach (frm_all($wid) as $f) if ($scopeAll || (int)($f['owner'] ?? 0) === $me) $ids[] = (string)$f['id']; // العضو المحدود يرى ردود نماذجه فقط، كما في صفحة النماذج
     $xtra['forms'] = 0;
-    if ($ids) { $st = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND created_at >= ? AND form_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute(array_merge([$wid, $day0], $ids)); $xtra['forms'] = (int)$st->fetchColumn(); }
+    if ($ids) { $st = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND deleted_at IS NULL AND created_at >= ? AND form_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute(array_merge([$wid, $day0], $ids)); $xtra['forms'] = (int)$st->fetchColumn(); }
 } catch (Throwable $e) { error_log('crm_brief x: ' . $e->getMessage()); }
 
 sess_resume($sp);

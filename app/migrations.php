@@ -1771,4 +1771,11 @@ return [
     '120_link_archive' => [
         "ALTER TABLE crm_links ADD COLUMN archived TINYINT(1) NOT NULL DEFAULT 0",
     ],
+    // ردود النماذج: حالة لكل رد وحذف يمكن التراجع عنه، وفهرس للقائمة، وجدول لملفات الردود (كان فتح الملف يبحث في نص كل الردود)، وآخر نسخ كل نموذج
+    '121_form_responses' => [
+        'CREATE TABLE IF NOT EXISTS frm_responses (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, lead_id INT NULL, answers MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, form_id, created_at)) DEFAULT CHARSET=utf8mb4',
+        "ALTER TABLE frm_responses ADD COLUMN done TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN deleted_at DATETIME NULL, ADD INDEX fr_list (workspace_id, form_id, deleted_at, id)",
+        "CREATE TABLE IF NOT EXISTS frm_files (name VARCHAR(40) NOT NULL PRIMARY KEY, workspace_id INT NOT NULL, response_id INT NOT NULL, INDEX (response_id)) DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS frm_revs (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, user_id INT NULL, data MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, form_id, id)) DEFAULT CHARSET=utf8mb4",
+    ],
 ];
