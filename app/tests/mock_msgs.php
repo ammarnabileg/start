@@ -28,7 +28,7 @@ elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
 } elseif ($u === '/v1/inbox/comments') $r = ['data' => [['id' => 'fbpost1', 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'commentCount' => 6]], 'pagination' => ['hasMore' => false]];
 elseif ($u === '/v1/workflows') {
     if ($m === 'GET') $r = ['workflows' => $s['hide'] ? [] : array_values($s['wf'])];
-    else $do('workflow', function () use (&$s, $b) { $id = 'wf' . ++$s['n']; $s['wf'][$id] = ['_id' => $id, 'name' => $b['name'], 'accountId' => $b['accountId'] ?? 'acc_fb1', 'status' => 'draft']; return ['workflow' => $s['wf'][$id]]; });
+    else $do('workflow', function () use (&$s, $b) { $id = 'wf' . ++$s['n']; $s['wf'][$id] = ['_id' => $id, 'name' => $b['name'], 'accountId' => $b['accountId'] ?? 'acc_fb1', 'status' => 'draft', 'body' => json_encode($b, JSON_UNESCAPED_UNICODE)]; return ['workflow' => $s['wf'][$id]]; });
 } elseif (preg_match('#^/v1/workflows/(\w+)$#', $u, $q)) $r = ['workflow' => $s['wf'][$q[1]] ?? []];
 elseif ($u === '/v1/contacts') $r = ['contacts' => ($_GET['isSubscribed'] ?? '') === 'false' ? [] : array_map(function ($i) { return ['_id' => 'contact' . $i, 'name' => "P $i", 'phone' => '96650000000' . $i, 'isSubscribed' => true, 'updatedAt' => gmdate('c', time() - 9e5)]; }, range(1, 3)), 'pagination' => ['hasMore' => false, 'total' => 3]];
 elseif ($u === '/v1/whatsapp/templates') $r = ['templates' => [['name' => 'tpl', 'language' => 'ar', 'status' => 'APPROVED']]];
