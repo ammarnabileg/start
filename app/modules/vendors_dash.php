@@ -5,6 +5,7 @@
 function vdb_attention(int $wid, bool $mgr, bool $rfq): array
 {
     $o = []; $day = vendors_today();
+    if (can('vendors.edit')) { $q = db()->prepare("SELECT l.vendor_id, v.name FROM vendor_pub l JOIN vendors v ON v.id = l.vendor_id AND v.workspace_id = l.workspace_id WHERE l.workspace_id = ? AND l.kind = 'up' AND l.sent_at IS NOT NULL AND l.revoked_at IS NULL ORDER BY l.sent_at LIMIT 10"); $q->execute([$wid]); foreach ($q->fetchAll() as $x) $o[] = ['k' => 'ask', 'vid' => (int)$x['vendor_id'], 't' => t('أرسلت «%1$s» بياناتها المحدّثة، وتنتظر اعتمادك', (string)$x['name'])]; }
     if ($rfq) {
         if ($mgr) { $q = db()->prepare("SELECT a.rfq_id, r.title, u.name FROM vendor_rfq_ask a JOIN vendor_rfqs r ON r.id = a.rfq_id AND r.workspace_id = a.workspace_id LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.state = 'wait' ORDER BY a.created_at LIMIT 10"); $q->execute([$wid]);
             foreach ($q->fetchAll() as $x) $o[] = ['k' => 'ask', 'rid' => (int)$x['rfq_id'], 't' => t('«%1$s» تنتظر اعتمادك. طلبه %2$s', vdb_title($x['title'], (int)$x['rfq_id']), (string)$x['name'])]; }
@@ -102,7 +103,7 @@ function vdb_merge(int $wid, int $keep, int $drop, int $uid): string
             if ($hit) { $u = []; foreach (['title', 'email', 'phone', 'linkedin', 'notes'] as $k) if (trim((string)($hit[$k] ?? '')) === '' && trim((string)($c[$k] ?? '')) !== '') $u[$k] = $c[$k]; if ($u) $pdo->prepare('UPDATE vendor_contacts SET ' . implode(' = ?, ', array_keys($u)) . ' = ? WHERE id = ?')->execute(array_merge(array_values($u), [(int)$hit['id']])); continue; }
             unset($c['id']); $c['vendor_id'] = $keep; if ($main) $c['is_main'] = 0; elseif ((int)$c['is_main']) $main = true; crm_row_in('vendor_contacts', $c, $wid); }
         $sync = []; foreach ($ls as $l) { $v = (int)$l['vendor_id'] === $drop ? $keep : (int)$l['vendor_id']; $d = (int)$l['dist_id'] === $drop ? $keep : (int)$l['dist_id']; if ($v === $d) continue; $pdo->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$v, $d]); $sync[$v === $keep ? $d : $v] = 1; }
-        foreach (['vendor_notes', 'vendor_docs'] as $tb) $pdo->prepare("UPDATE $tb SET vendor_id = ? WHERE vendor_id = ? AND workspace_id = ?")->execute([$keep, $drop, $wid]);
+        foreach (['vendor_notes', 'vendor_docs', 'vendor_pub'] as $tb) $pdo->prepare("UPDATE $tb SET vendor_id = ? WHERE vendor_id = ? AND workspace_id = ?")->execute([$keep, $drop, $wid]);
         foreach ($stars as $s) $pdo->prepare('INSERT IGNORE INTO vendor_stars (user_id, vendor_id, workspace_id) VALUES (?, ?, ?)')->execute([(int)$s['user_id'], $keep, $wid]); $pdo->prepare('DELETE FROM vendor_stars WHERE vendor_id = ? AND workspace_id = ?')->execute([$drop, $wid]);
         $n = []; foreach (['domain', 'country', 'city', 'email', 'phone', 'owner_id', 'scores', 'rating'] as $k) $n[$k] = trim((string)$a[$k]) !== '' && (string)$a[$k] !== '0' ? $a[$k] : $b[$k]; if ((string)$a['scores'] === '' && (int)$a['rating']) $n['scores'] = null; $n['rating'] = (int)$n['rating'];
         if (trim((string)$a['country'] . (string)$a['city']) !== '') { $n['country'] = $a['country']; $n['city'] = $a['city']; } // مدينة الأخرى لا تُضاف إلى دولة مختلفة
