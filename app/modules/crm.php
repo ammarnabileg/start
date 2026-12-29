@@ -1232,18 +1232,21 @@ function crm_track_cfg(int $wid): array
 /** تسجيل زيارة (مرة لكل صفحة في الساعة). الصفحات "السخنة" (الأسعار…) بتعمل متابعة "كلّمه دلوقتي" */
 function crm_track_visit(int $wid, int $leadId, string $url): void
 {
-    $url = mb_substr(preg_replace('/([?&])ap=[^&#]*&?/', '$1', $url), 0, 500);
-    $st = db()->prepare('SELECT COUNT(*) FROM crm_visits WHERE workspace_id = ? AND lead_id = ? AND url = ? AND created_at > ?');
-    $st->execute([$wid, $leadId, $url, date('Y-m-d H:i:s', time() - 3600)]);
+    // المسار ومعاملات الحملة فقط: بقية المعاملات قد تحمل رموزًا أو بيانات شخصية، وتغيّرها يكرر الزيارة نفسها
+    $u = parse_url($url) ?: []; parse_str((string)($u['query'] ?? ''), $qs); $qs = array_filter($qs, function ($v, $k) { return is_string($v) && strpos((string)$k, 'utm_') === 0; }, ARRAY_FILTER_USE_BOTH);
+    if (empty($u['host'])) return; $path = (string)($u['path'] ?? '/'); $base = ($u['scheme'] ?? 'https') . '://' . $u['host'] . $path; $url = mb_substr($base . ($qs ? '?' . http_build_query($qs) : ''), 0, 500);
+    $st = db()->prepare('SELECT COUNT(*) FROM crm_visits WHERE workspace_id = ? AND lead_id = ? AND (url = ? OR url LIKE ?) AND created_at > ?');
+    $st->execute([$wid, $leadId, mb_substr($base, 0, 500), addcslashes(mb_substr($base, 0, 490), '%_\\') . '?%', date('Y-m-d H:i:s', time() - 3600)]);
     if ((int)$st->fetchColumn()) return;
     $hot = 0;
-    foreach (array_filter(array_map('trim', explode(',', mb_strtolower(crm_track_cfg($wid)['hot'])))) as $w) if ($w !== '' && mb_strpos(mb_strtolower(rawurldecode($url)), $w) !== false) { $hot = 1; break; }
+    foreach (array_filter(array_map('trim', explode(',', mb_strtolower(crm_track_cfg($wid)['hot'])))) as $w) if ($w !== '' && preg_match('~(?<![\p{L}\p{N}])' . preg_quote($w, '~') . '(?![\p{L}\p{N}])~u', mb_strtolower(rawurldecode($path)))) { $hot = 1; break; }
     db()->prepare('INSERT INTO crm_visits (workspace_id, lead_id, url, hot) VALUES (?, ?, ?, ?)')->execute([$wid, $leadId, $url, $hot]);
+    if ($hot) { $h1 = db()->prepare('SELECT COUNT(*) FROM crm_visits WHERE workspace_id = ? AND lead_id = ? AND hot = 1 AND created_at > ?'); $h1->execute([$wid, $leadId, date('Y-m-d H:i:s', time() - 3600)]); if ((int)$h1->fetchColumn() > 1) return; } // ملاحظة واحدة في الساعة
     ai_as_workspace($wid, function () use ($leadId, $url, $hot) {
         $l = crm_lead($leadId); if (!$l) return;
         if ($hot) {
             crm_act_add($leadId, 'note', '🔥 ' . t('فتح صفحة مهمة على موقعك') . "\n" . $url);
-            db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > NOW(), ?, next_note), next_at = IF(next_at IS NULL OR next_at > NOW(), NOW(), next_at) WHERE id = ?')->execute([t('🔥 بيتفرج على صفحة الأسعار دلوقتي، كلّمه'), $leadId]);
+            db()->prepare('UPDATE crm_leads SET next_note = ?, next_at = NOW() WHERE id = ? AND next_at IS NULL')->execute([t('فتح صفحة مهمة في موقعك. تواصل معه'), $leadId]); // متابعة أو اجتماع محدد من قبل يبقى كما هو
         }
     });
 }
@@ -1450,8 +1453,8 @@ function crm_lead_upsert(array $d): array
     if ($phone !== '') { $conds[] = 'phone = ?'; $args[] = $phone; }
     $found = null;
     if ($conds) {
-        $st = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND (' . implode(' OR ', $conds) . ') ORDER BY id LIMIT 1');
-        $st->execute($args);
+        $st = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND (' . implode(' OR ', $conds) . ') ORDER BY ' . ($phone !== '' && $email !== '' ? '(phone = ?) DESC, ' : '') . 'id LIMIT 1'); // الرقم أدل على الشخص من البريد إن كانا لعميلين
+        $st->execute($phone !== '' && $email !== '' ? array_merge($args, [$phone]) : $args);
         $found = $st->fetch() ?: null;
     }
     if (!$found && empty($d['bulk'])) $found = crm_dup_lead(0, $phone, $email); // رقم أو بريد إضافي عند عميل موجود
