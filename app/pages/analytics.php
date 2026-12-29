@@ -1108,7 +1108,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                         <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-5">
                           <?php $ci = 0; foreach ($dims as $dk => $items):
                             usort($items, function ($x, $y) { return ($y['value'] ?? 0) <=> ($x['value'] ?? 0); });
-                            $bars = array_map(function ($x) use ($dk, $genders) { $l = (string)($x['dimension'] ?? ''); return [$dk === 'gender' ? ($genders[$l] ?? $l) : $l, (float)($x['value'] ?? 0)]; }, $items);
+                            $bars = array_map(function ($x) use ($dk, $genders) { $l = (string)($x['dimension'] ?? ''); return [$dk === 'gender' ? ($genders[$l] ?? $l) : ($dk === 'country' && preg_match('/^[A-Z]{2}$/', $l) ? country_name($l) : $l), (float)($x['value'] ?? 0)]; }, $items);
                             ?>
                             <div>
                               <p class="text-xs font-semibold text-ink-700 mb-2"><?= e($dimLabels[$dk] ?? $dk) ?></p>
@@ -1234,7 +1234,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     <?php foreach (array_slice($slots, 0, 3) as $i => $s): ?>
                       <li class="an-cell flex items-center gap-2 rounded-lg bg-ink-50 p-2.5" data-d="<?= (int)$s[0] ?>" data-h="<?= (int)$s[1] ?>">
                         <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center"><?= $i + 1 ?></span>
-                        <div><p class="text-sm font-semibold text-ink-900"><?= e($dn[$s[0]]) ?> · <span dir="ltr"><?= e(an_hour_label($s[1])) ?></span></p>
+                        <div><p class="text-sm font-semibold text-ink-900"><?= e($dn[$s[0]]) ?> · <bdi><?= e(an_hour_label($s[1])) ?></bdi></p>
                           <p class="text-[11px] text-ink-500"><?= e(t('متوسط تفاعل %s من %s منشور', an_num($s[2]), $s[3])) ?></p></div>
                       </li>
                     <?php endforeach; ?>

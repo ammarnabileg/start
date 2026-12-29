@@ -680,8 +680,8 @@ function crm_period(string $p): array
     $tz = new DateTimeZone(site_timezone()); $n = new DateTime('now', $tz);
     switch ($p) {
         case 'last_month': $a = (new DateTime('first day of last month', $tz))->setTime(0, 0); $b = (new DateTime('first day of this month', $tz))->setTime(0, 0); break;
-        case '7d': $a = (clone $n)->modify('-7 days'); $b = (clone $n)->modify('+1 minute'); break;
-        case '30d': $a = (clone $n)->modify('-30 days'); $b = (clone $n)->modify('+1 minute'); break;
+        case '7d': $a = (clone $n)->modify('-6 days')->setTime(0, 0); /* أيام كاملة بتوقيت الشركة، واليوم منها: الرقم لا يتغير بساعة الفتح */ $b = (clone $n)->modify('+1 minute'); break;
+        case '30d': $a = (clone $n)->modify('-29 days')->setTime(0, 0); $b = (clone $n)->modify('+1 minute'); break;
         default: $a = (new DateTime('first day of this month', $tz))->setTime(0, 0); $b = (new DateTime('first day of next month', $tz))->setTime(0, 0);
     }
     $a->setTimezone(new DateTimeZone(date_default_timezone_get())); $b->setTimezone(new DateTimeZone(date_default_timezone_get()));
