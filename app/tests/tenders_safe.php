@@ -54,7 +54,30 @@ $post('cfg', ['min_days' => 2, 'freq' => 'off', 'rem' => '0']); unset($GLOBALS['
 // 17
 $h = $web('p=tenders'); preg_match('~id="tnd-data">(.*?)</script>~s', $h, $m); $J = json_decode($m[1] ?? '', true); $R = array_column($J['r'] ?? [], null, 0);
 $is('17 count', preg_match('/data-cnt="mine"[^>]*>(\d+)</', $h, $m) ? $m[1] : '', '4'); $is('17 owner sent', [$R[$a][31][5] ?? 0, $R[$a][31][6] ?? ''], [$uid, $day(3)]); $is('17 old assigned tender is there', isset($R[$old]), true); $is('17 sort and filter', [strpos($h, 'data-mk-sort="wk"') > 0, strpos($h, 'data-f="own"') > 0], [true, true]);
+// 18 و19: التراجع عن الإخفاء يعيد الحالة السابقة، ولا يلمس ما غيّره زميل بعده
+$mk1 = fn(int $i) => tw_mark(tw_id($i)); $post('fav', ['id' => $a]); $r = $post('marks', ['m' => 'hidden', 'ids' => $a . ',' . $b]);
+$is('18 previous states come back', $r['was'] ?? null, [(string)$a => 'fav', (string)$b => '']); $post('fav', ['id' => $b]); $u = $post('marks_undo', ['m' => 'hidden', 'was' => json_encode($r['was'] ?? [])]);
+$is('18 undo', [$mk1($a), $mk1($b), array_keys($u['was'] ?? [])], ['fav', 'fav', [$a]]); $is('18 bad input', [$post('marks_undo', ['m' => 'x', 'was' => '{"1":""}'])['ok'] ?? 1, $post('marks_undo', ['m' => 'hidden', 'was' => ''])['ok'] ?? 1], [false, false]); $post('fav', ['id' => $a]); $post('fav', ['id' => $b]);
+// 23: عدد الكلمة المضافة يعود مع الرد
+$x = $post('kw_add', ['w' => 'كلمةلاتوجد' . getmypid()]); $is('23 count', array_values((array)($x['n'] ?? ['-'])), [0]); $post('kw_del', ['w' => 'كلمةلاتوجد' . getmypid()]);
+// 24 و30 و32 و33
+$is('24 types', [tnl_type('مناقصة عامة - للشركات المحلية'), tnl_type('نوع مجهول'), tnl_type('شراء مباشر')], ['Public tender - for local companies', '', 'Direct purchase']);
+$is('30 link', strpos(notif_tender_url(['args' => json_encode(['3', 'x', '~100-200'])]), 'since=100') !== false && strpos(notif_tender_url(['args' => json_encode(['3', 'x', '~100-200'])]), 'to=200') !== false, true); $is('30 single stays', strpos(notif_tender_url(['args' => json_encode(['x', '#7'])]), 'open=7') !== false, true);
+$old30 = tnd_cfg()['add']; $post('kw_add', ['w' => 'قريبة']); unset($GLOBALS['__settings']); $is('30 same set', in_array($a, array_column(tnd_new_between(date('Y-m-d H:i:s', time() - 3600), date('Y-m-d H:i:s', time() + 60)), 'id')), true); $is('30 page', strpos($web('p=tenders&since=' . (time() - 3600) . '&to=' . (time() + 60)), 'id="tnd-ix"') !== false, true);
+$is('32 plural', array_map(fn($s) => tnd_ago($s), [30, 7200, 3 * 3600, 11 * 3600, 86400, 12 * 86400]), array_map(fn($x) => t($x[0], ...array_slice($x, 1)), [['منذ دقيقة'], ['منذ ساعتين'], ['منذ %s ساعات', 3], ['منذ %s ساعة', 11], ['منذ يوم'], ['منذ %s يومًا', 12]]));
+$is('28 saved filters', array_intersect_key(tnd_ss_clean(['f' => ['df' => '2027-01-01', 'bk' => '500', 'zz' => '1']])['f'], ['df' => 1, 'bk' => 1, 'zz' => 1]), ['df' => '2027-01-01', 'bk' => '500']);
 // 13: المصادر تُوجَّه إلى منفذ مغلق في نسخة الاختبار، فلا يخرج أي طلب إلى البوابات الحقيقية
 $tf = __DIR__ . '/../modules/tender_feeds.php'; if (strpos(realpath($tf), sys_get_temp_dir()) === 0) { file_put_contents($tf, str_replace("tndf_curl((string)\$f['url'],", "tndf_curl('http://127.0.0.1:9/',", file_get_contents($tf), $sw)); $is('13 offline', $sw, 1); sleep(3); }
 $q1 = $post('pull', ['co' => 'JO']); $q2 = $post('pull', ['co' => 'JO']); $is('13 failure can be retried the same day', [$q1['ok'] ?? null, $q2['error'] ?? 1], [false, $q1['error'] ?? 0]); $is('13 day not marked', tnd_live('tenders_pull_day_f_JO'), '');
+// مركز المؤشرات والصفحة العامة
+$is('mi-07 custom period', [mi_filters(['per' => 'c', 'from' => '2026-12-20', 'to' => '2026-12-01'])['from'], mi_filters(['per' => 'c'])['per'], mi_filters(['per' => 'c', 'from' => 'x', 'to' => '2026-12-01'])['per']], ['2026-12-01', '30', '30']);
+$is('mi-17 alliance', [mi_show('Galfar وLarsen & Toubro'), mi_show('شركة نور وأبنائه')], ['Galfar + Larsen & Toubro', 'شركة نور وأبنائه']);
+mi_rows(true); $f0 = mi_ix_tenders(['ix' => '1', 'fit' => '1'])[0]; $is('mi-04 same number', count($f0), count(mi_match()['ids'] ?? [])); $is('mi-12 stamp of what is shown', mi_shown(), (string)mi_rows()['st']);
+$is('mi-07 views keep known filters only', (function () use ($web, $csrf) { $t = $csrf($web('p=market_index')); $r = json_decode($web('p=market_index', ['_csrf' => $t, 'action' => 'views', 'v' => json_encode([['n' => 'a', 'q' => 'co=SA&per=30&vs=AE&zz=1'], ['n' => ' ', 'q' => ''], 'x'])]), true); return $r['v'] ?? $r; })(), [['n' => 'a', 'q' => 'co=SA&vs=AE']]);
+$hd = function (string $q) use ($base) { $c = curl_init($base . '/index.php?' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 30]); return (string)curl_exec($c); };
+$pg = $hd('p=tender&id=' . $a); $is('tender-04 no session for visitors', [stripos($pg, 'Set-Cookie: ZSESS') === false, stripos($pg, 'max-age=300') !== false, strpos($pg, 'application/ld+json') !== false], [true, true, true]);
+$is('tender-05 login keeps the tender', stripos($hd('p=tender&id=' . $a . '&go=login'), 'p=login') !== false, true);
+$sm = $hd('p=sitemap'); $is('tender-03 map has open only', [strpos($sm, 'id=' . $a . '<') !== false, strpos($sm, 'id=' . $old . '<') !== false], [true, false]);
+$is('tender-06 limit then search bots pass', (function () use ($hd, $base, $a) { for ($i = 0; $i < 125; $i++) if (strpos($hd('p=tender&id=' . $a), ' 429 ') !== false) break; $b = @file_get_contents($base . '/index.php?p=tender&id=' . $a, false, stream_context_create(['http' => ['user_agent' => 'Googlebot/2.1']])); return [$i < 125, (bool)$b]; })(), [true, true]);
+$db->exec("DELETE FROM login_attempts WHERE ip LIKE 'tnd:%'");
 echo $bad ? "$bad of $n tender checks failed\n" : "OK tenders: $n checks\n"; exit($bad ? 1 : 0);
