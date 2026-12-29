@@ -50,7 +50,7 @@ pub_headers(true); header("Content-Security-Policy: default-src 'none'; img-src 
 <?php if ($has || $waUrl): ?><div class="cta"><?php if ($has): ?><a class="btn" href="#form"><?= e($g('cta', 60) ?: t('سجّل اهتمامك')) ?></a><?php endif; ?><?php if ($waUrl): ?><a class="btn wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener"><?= e(t('تواصل عبر واتساب')) ?></a><?php endif; ?></div><?php endif; ?>
 </div></div>
 <?php if ($has): ?><section class="form" id="form" aria-label="<?= e(t('نموذج التسجيل')) ?>"><iframe id="lf" src="<?= e($form) ?>" title="<?= e(t('نموذج التسجيل')) ?>"></iframe></section>
-<script>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';});})();</script>
+<script>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';if(e.data.aipushLead)setTimeout(function(){document.getElementById('form').scrollIntoView({block:'start'});},60);});})();</script>
 <?php elseif (!$waUrl): ?><p class="sub" style="text-align:center;margin-top:24px"><?= e(t('التسجيل مغلق حاليًا.')) ?></p><?php endif; ?>
 </main></body></html>
 <?php exit;

@@ -54,6 +54,7 @@ $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($closed !== '') $fail(410, $closed);
     if (!empty($_GET['pv'])) $fail(403, t('هذه معاينة. افتح رابط النموذج لإرسال رد حقيقي.')); // المعاينة لا تُنشئ عميلًا
+    if (!$isJson && !$_POST && !$_FILES && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) { header('Content-Type: application/json; charset=utf-8'); http_response_code(413); exit(json_encode(['ok' => false, 'error' => t('حجم الملفات أكبر من المسموح. الحد لكل ملف %s ميجابايت.', frm_max_mb())], JSON_UNESCAPED_UNICODE)); }
     $in = $_POST;
     if ($isJson) { $in = json_decode((string)file_get_contents('php://input', false, null, 0, 262144), true); if (!is_array($in)) $fail(400, t('صيغة البيانات غير صحيحة. أرسل JSON لا يتجاوز 256 كيلوبايت.')); }
     // أدوات الفورمز بتبعت أسماء خانات مختلفة؛ بندوّر بالأسماء الشائعة
@@ -66,6 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isAjax = $isJson || !empty($in['_ajax']); $isCall = ($in['_mode'] ?? '') === 'call';
     // خانة الفخ: لا نخبر الروبوت أنه كُشف، ونحفظ الرد «مشتبه به» لأن إضافة متصفح قد تملؤها لزائر حقيقي. أدوات الربط (JSON) لا ترى الخانة فلا تنطبق عليها
     $trap = !$isJson && pub_str($in, 'website_url', 200) !== ''; $trapEnd = function () use ($isAjax) { if ($isAjax) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => true, 'message' => t('شكرًا لك. وصلنا ردك.')], JSON_UNESCAPED_UNICODE)); } pub_notice(200, t('شكرًا لك. وصلنا ردك.')); };
+    // الرد نفسه وصل من قبل (انقطع الاتصال قبل التأكيد): رسالة النجاح نفسها بلا حفظ ثانٍ
+    $sid = $isJson ? '' : pub_sid(pub_str($in, '_sid', 24)); $okEnd = function () use ($cfg, $isAjax) { $m = trim((string)$cfg['thanks']) ?: t('شكرًا لك. وصلنا ردك.'); if ($isAjax) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => true, 'message' => $m], JSON_UNESCAPED_UNICODE)); } pub_notice(200, $m); };
+    if (pub_sid_done($wid, $sid)) $okEnd();
     if (isset($in['_ts']) && pub_ts_bad($wid, pub_str($in, '_ts', 40)) === 'fast') $fail(429, t('أُرسل النموذج بسرعة كبيرة. انتظر ثانيتين وأرسله مرة أخرى.'));
     $clean = function ($v, $m) { return mb_substr(trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)$v)), 0, $m); };
     $name = $clean($pick(['name', 'fullname', 'الاسم', 'اسم']), 255);
@@ -99,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($t === 'email') { $v = filter_var($s1, FILTER_VALIDATE_EMAIL) ? mb_strtolower($s1) : ''; if ($s1 !== '' && $v === '') $fail(422, t('البريد الإلكتروني غير صحيح في: %s', $qq['q'])); if ($email === '') $email = $v; }
         elseif ($t === 'phone') { $v = preg_match('/^\+?[\d\s()٠-٩.-]{6,24}$/u', $s1) ? $s1 : ''; if ($s1 !== '' && $v === '') $fail(422, t('رقم الجوال غير صحيح: %s', $qq['q'])); if ($phone === '') $phone = $v; }
         elseif ($t === 'file') { $fl = $_FILES[$nm] ?? null; if (is_array($fl) && ($fl['error'] ?? 4) !== UPLOAD_ERR_NO_FILE) { if (($fe = frm_check_file($fl)) !== '') $fail(422, $qq['q'] . ': ' . $fe); $files[$qi] = $fl; $v = '…'; } }
-        elseif ($t === 'name') { $v = $clean($s1, 120); if ($name === '') $name = $v; }
+        elseif ($t === 'name') { $v = $clean($s1, 120); if (!$isJson && preg_match('~https?://|www\.|[<>]~iu', $v)) $fail(422, t('اكتب اسمك فقط، بلا روابط.')); if ($name === '') $name = $v; }
         elseif ($t === 'slot') $v = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', pub_str($in, 'slot', 16)) ? pub_str($in, 'slot', 16) : '';
         else $v = $clean($s1, $t === 'para' ? 2000 : 300);
         if ($v !== '') $pick1[$qq['k'] ?? ''] = $t === 'multi' ? array_values(array_intersect($qq['o'], array_map('strval', array_filter((array)$raw, 'is_scalar')))) : [$t === 'bool' ? $s1 : $v];
@@ -111,11 +115,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($name === '' && preg_match('/اسم|name/u', $qt)) $name = mb_substr($v, 0, 120); }
     }
     $slot = pub_str($in, 'slot', 16);
+    if (!pub_lock($wid)) $fail(503, t('الخدمة مشغولة الآن. انتظر لحظات وأرسل مرة أخرى، وإجاباتك باقية.'));
+    if (pub_sid_done($wid, $sid)) $okEnd(); // وصل أثناء انتظارنا
     if ($slot !== '' && (!$bk || !in_array($slot, $slots ? array_merge(...array_values($slots)) : [], true))) $fail(409, t('هذا الموعد محجوز أو غير متاح. اختر موعدًا آخر.'));
     $noLead = $F && (empty($F['lead']) || ($phone === '' && $email === ''));
     if ($noLead && $slot !== '') $fail(422, $phone === '' && $email === '' ? t('اكتب رقم جوالك أو بريدك لحجز الموعد.') : t('هذا النموذج لا يستقبل حجوزات حاليًا.'));
     $np = $phone !== '' ? ai_as_workspace($wid, function () use ($phone) { return crm_norm_phone($phone); }) : '';
-    if ($slot !== '' && ai_as_workspace($wid, function () use ($wid, $np, $email) { return pub_upcoming($wid, $np, $email); }) >= 2) $fail(422, t('لديك موعدان قادمان بالفعل. تواصل معنا إن أردت تغيير أحدهما.'));
+    if ($slot !== '' && ai_as_workspace($wid, function () use ($wid, $np, $email) { return pub_upcoming($wid, $np, $email); }) >= 2) $fail(422, t('تعذّر حجز موعد آخر بهذه البيانات. تواصل معنا مباشرة.'));
     if (!$F && !$ans && !$fv && $phone === '' && $email === '') $fail(422, t('النموذج فارغ.'));
     if (pub_rate($wid, $isJson ? [] : [$np, $email], $isJson ? 60 : 8)) $fail(429, t('وصلتنا طلبات كثيرة من جهتك. حاول مرة أخرى بعد ساعة.')); // أدوات الربط ترسل كل ردودها من عنوان واحد
     if ($trap) {
@@ -127,21 +133,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($flk !== '') { try { $g = db()->prepare('SELECT GET_LOCK(?, 8)'); $g->execute([$flk]); $g->fetchColumn(); } catch (Throwable $e) {} $c2 = ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }); if ($c2 !== '') $fail(410, $c2); }
     $stored = []; $undo = function () use (&$stored, $wid) { foreach ($stored as $u) if (preg_match('/([a-f0-9]{32}\.[a-z0-9]{2,5})$/', $u, $m)) @unlink(UPLOADS_DIR . '/forms/' . $wid . '/' . $m[1]); };
     foreach ($files as $qi => $fl) { $v = ai_as_workspace($wid, function () use ($wid, $fl) { return frm_store_file($wid, $fl); }); if (strpos($v, '!') === 0) { $undo(); $fail(422, substr($v, 1)); } $stored[] = $fv[$qi] = $v; }
-    ksort($fv); $resp = []; $keys = []; foreach ($fv as $qi => $v) { $qq = $questions[$qi]; if (($qq['t'] ?? '') === 'slot') $v = pub_when(new DateTime($v)); $ans[] = $qq['q'] . ': ' . $v; $resp[$qq['q']] = $v; $keys[$qq['q']] = $qq['k'] ?? ''; }
+    $wl0 = (string)setting('ws_lang_' . $wid, '') ?: lang(); // سجل الشركة بلغتها لا بلغة الزائر
+    ksort($fv); $resp = []; $keys = []; foreach ($fv as $qi => $v) { $qq = $questions[$qi]; if (($qq['t'] ?? '') === 'slot') $v = with_lang($wl0, function () use ($v) { return pub_when(new DateTime($v)); }); $ans[] = $qq['q'] . ': ' . $v; $resp[$qq['q']] = $v; $keys[$qq['q']] = $qq['k'] ?? ''; }
     try {
         if ($F) frm_db(); // قبل المعاملة
-        $err1 = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $stored) {
+        $err1 = ai_as_workspace($wid, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $stored, $sid, $wl0) { return with_lang($wl0, function () use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $stored, $sid) {
             if ($F && !$stored) { // إعادة إرسال الرد نفسه بعد انقطاع الشبكة: لا نسجله مرتين
                 $dq = db()->prepare('SELECT r.answers, r.lead_id, l.phone, l.email FROM frm_responses r LEFT JOIN crm_leads l ON l.id = r.lead_id AND l.workspace_id = r.workspace_id WHERE r.workspace_id = ? AND r.form_id = ? AND r.created_at > ? ORDER BY r.id DESC LIMIT 5'); $dq->execute([$wid, (string)$F['id'], date('Y-m-d H:i:s', time() - 120)]);
                 $np0 = $phone !== '' ? crm_norm_phone($phone) : '';
                 if ($phone . $email !== '') foreach ($dq->fetchAll(PDO::FETCH_ASSOC) as $a0) {
                     if ($a0['answers'] !== json_encode($resp + ['_k' => $keys], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) continue;
                     // شخصان قد يختاران الإجابات نفسها: الرد مكرر فقط إن كان من الرقم أو البريد نفسه
-                    if (!$a0['lead_id'] || ($np0 !== '' && crm_norm_phone((string)$a0['phone']) === $np0) || ($email !== '' && mb_strtolower((string)$a0['email']) === $email)) return '';
+                    if (!$a0['lead_id'] || ($np0 !== '' && crm_norm_phone((string)$a0['phone']) === $np0) || ($email !== '' && mb_strtolower((string)$a0['email']) === $email)) return 'dup';
                 }
             }
-            $nLid = 0; $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, &$nLid) {
-                $lid = 0;
+            $nLid = 0; $save = function (int $bid = 0, string $start = '') use ($name, $phone, $email, $company, $msg, $page, $utm, $adc, $isCall, $refLead, $ans, $slot, $bk, $wid, $F, $noLead, $resp, $keys, $sid, &$nLid) {
+                $lid = 0; pub_sid_put($wid, $sid);
                 if (!$noLead) {
                     $l = crm_lead_upsert(['public' => 1, 'source' => $adc !== '' ? 'ads' : 'form', 'name' => $name !== '' ? $name : ($email ?: $phone), 'phone' => $phone, 'email' => $email, 'company' => $company, 'owner_id' => null]);
                     $lid = (int)($l['id'] ?? 0); if (!$lid) throw new RuntimeException('no lead');
@@ -154,6 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $rn = $refLead && $refLead !== $lid && empty($l['merged']) && !empty(cap_ref_cfg($wid)['on']) ? crm_lead($refLead) : null;
                     if ($rn) { $ru = db()->prepare('UPDATE crm_leads SET referred_by = ? WHERE id = ? AND workspace_id = ? AND referred_by IS NULL'); $ru->execute([$refLead, $lid, $wid]); if (!$ru->rowCount()) $rn = null; }
                     if ($rn) { crm_act_add($lid, 'note', '🤝 ' . t('جاء بإحالة من %s', (string)($rn['name'] ?? ''))); crm_act_add($refLead, 'note', '🤝 ' . t('أحال عميلًا جديدًا: %s', $name !== '' ? $name : $phone)); }
+                    if (($dn = pub_diff_note($l, $name, $phone, $email)) !== '') crm_act_add($lid, 'note', $dn);
                     if ($ans) crm_act_add($lid, 'note', '🎯 ' . (!empty($F['title']) ? (string)$F['title'] : t('أسئلة التأهيل')) . "\n" . implode("\n", $ans));
                     if ($bid) pub_book_lead($wid, $bid, $l, $start, new DateTime($slot, new DateTimeZone($bk['tz'])), (int)$bk['cfg']['len']);
                     crm_act_add($lid, 'note', trim('🌐 ' . t('نموذج الموقع') . ($msg !== '' ? ': “' . $msg . '”' : '') . ($page !== '' ? "\n" . $page : '') . ($utm ? "\n" . implode(' · ', $utm) : '')));
@@ -164,11 +172,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->beginTransaction(); try { $save(); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
             if ($F) frm_notify($F, $nLid);
             return '';
-        });
+        }); });
     } catch (Throwable $e) { $undo(); error_log('lead_form: ' . $e->getMessage()); $fail(500, t('تعذّر حفظ ردك الآن. لم يُرسل شيء، حاول مرة أخرى.')); }
     if ($err1 === 'slot') { $undo(); $fail(409, t('حُجز هذا الموعد قبل لحظات. اختر موعدًا آخر.')); }
     if ($flk !== '') { try { $g = db()->prepare('SELECT RELEASE_LOCK(?)'); $g->execute([$flk]); $g->fetchColumn(); } catch (Throwable $e) {} }
-    if ($count && !$isJson && isset($in['_ts'])) ai_as_workspace($wid, function () use ($wid, $F) { frm_hit($wid, (string)$F['id'], 'd'); });
+    if ($err1 !== 'dup' && $count && !$isJson && isset($in['_ts'])) ai_as_workspace($wid, function () use ($wid, $F) { frm_hit($wid, (string)$F['id'], 'd'); });
     $thanks = trim((string)$cfg['thanks']) ?: ($phone === '' && $email === '' ? t('شكرًا لك. وصلنا ردك.') : t('شكرًا لك! سنتواصل معك قريبًا.'));
     if ($isJson || !empty($in['_ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'message' => $thanks], JSON_UNESCAPED_UNICODE); exit; }
     $done = $thanks;
@@ -179,7 +187,7 @@ $lang = is_rtl() ? 'ar' : 'en';
 <style>
 :root{--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:transparent;color:#081510}
 form,.done{max-width:440px;margin:0 auto;padding:16px;display:grid;gap:10px}h2{margin:0 0 4px;font-size:18px}
-input,textarea,select{width:100%;border:1px solid #CCD7D0;border-radius:10px;padding:10px 12px;font:inherit;font-size:15px;background:#fff}input:focus,textarea:focus{outline:2px solid var(--c);border-color:transparent}
+input,textarea,select{width:100%;border:1px solid #CCD7D0;border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;background:#fff}input:focus,textarea:focus{outline:2px solid var(--c);border-color:transparent}
 button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;color:var(--ci);background:var(--c);cursor:pointer}button:disabled{opacity:.6}
 .bk{display:grid;gap:8px;border:1px solid #DDE5E0;border-radius:12px;padding:12px}.bk b{font-size:14px}
 .days{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.day{flex:none;display:grid;gap:2px;justify-items:center;min-width:58px;padding:7px 8px;border:1px solid #DDE5E0;border-radius:10px;background:#fff;color:#081510;font-size:13px;font-weight:600}.day small{font-weight:400;color:#5C6862}.day.on{border-color:var(--c);background:var(--c);color:var(--ci)}.day.on small{color:var(--ci)}
@@ -205,7 +213,7 @@ body.fx.pv{background:#F6F8F6}
 .fx .lfq-l::before{content:counter(q);flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c);font-size:12.5px;font-weight:700;margin-top:1px;transition:.2s}
 .fx .lfq.ok .lfq-l::before{content:"✓";background:var(--c);color:var(--ci)}
 .fx .lfq-h{font-size:13px;opacity:.6;margin-top:-4px;padding-inline-start:36px}
-.fx input:not([type=radio]):not([type=checkbox]):not([type=file]),.fx textarea,.fx select{border:0;border-bottom:2px solid #DDE5E0;border-radius:10px 10px 0 0;background:#F6F8F6;padding:12px 14px;font-size:15.5px;transition:border-color .2s,background .2s}
+.fx input:not([type=radio]):not([type=checkbox]):not([type=file]),.fx textarea,.fx select{border:0;border-bottom:2px solid #DDE5E0;border-radius:10px 10px 0 0;background:#F6F8F6;padding:12px 14px;font-size:16px;transition:border-color .2s,background .2s}
 .fx input:focus,.fx textarea:focus,.fx select:focus{outline:0;border-bottom-color:var(--c);background:color-mix(in srgb,var(--c) 5%,#fff)}
 .fx .lfq-opts{gap:8px}.fx .lfq-row{display:grid;grid-template-columns:1fr 1fr}
 .fx .lfq-o{border:1.5px solid #E3EAE5;border-radius:14px;padding:12px 14px;cursor:pointer;transition:border-color .15s,background .15s,transform .1s;user-select:none}
@@ -230,7 +238,8 @@ body.fx.pv{background:#F6F8F6}
 @keyframes fxin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes fxsp{to{transform:rotate(360deg)}}@keyframes fxpop{from{transform:scale(0)}to{transform:scale(1)}}@keyframes fxdraw{to{stroke-dashoffset:0}}@keyframes fxsh{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 @media (max-width:520px){.fx .fxh h2{font-size:21px}.fx .lfq{padding:16px}.fx .lfq-row{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.fx *{animation:none!important;transition:none!important}}
-</style></head><body<?= $F ? ' class="fx' . (!empty($_GET['pv']) ? ' pv' : '') . '"' : '' ?>>
+html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-weight:600;margin:0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pk:empty{display:none}.pk button{background:none;color:inherit;text-decoration:underline;padding:4px;font-weight:400;font-size:13px}
+</style><script>if(parent!==window)document.documentElement.className='emb';</script></head><body<?= $F ? ' class="fx' . (!empty($_GET['pv']) ? ' pv' : '') . '"' : '' ?>>
 <?php if (!empty($done)): ?><div class="done" role="status">✓ <?= nl2br(e($done)) ?></div><?php elseif ($closed !== ''): ?><div class="done"><?= e($closed) ?></div><?php else: ?>
 <?php if ($F): ?><div class="fxbar"><i id="pb"></i></div><?php endif; ?>
 <form method="post" id="f" enctype="multipart/form-data">
@@ -251,12 +260,13 @@ body.fx.pv{background:#F6F8F6}
     <?php elseif ($t === 'choice' || $t === 'multi'): ?><div class="lfq-opts" role="<?= $t === 'multi' ? 'group' : 'radiogroup' ?>"<?= $al ?><?= $t === 'multi' && !empty($qq['r']) ? ' data-need' : '' ?>><?php foreach ($qq['o'] as $k => $o): ?><label class="lfq-o"><input type="<?= $t === 'multi' ? 'checkbox' : 'radio' ?>" name="<?= $nm . ($t === 'multi' ? '[]' : '') ?>" value="<?= e($o) ?>"<?= ($t === 'choice' && $k === 0) ? $rq : '' ?>><span><?= e($o) ?></span></label><?php endforeach; ?></div>
     <?php elseif ($t === 'bool'): ?><div class="lfq-opts lfq-row" role="radiogroup"<?= $al ?>><label class="lfq-o"><input type="radio" name="<?= $nm ?>" value="yes"<?= $rq ?>><span><?= e(t('نعم')) ?></span></label><label class="lfq-o"><input type="radio" name="<?= $nm ?>" value="no"><span><?= e(t('لا')) ?></span></label></div>
     <?php elseif ($t === 'slot'): ?><?php if ($bk && $slots): $btz = new DateTimeZone($bk['tz']); ?><div class="bk" role="group"<?= $al ?><?= !empty($qq['r']) ? ' data-need="slot"' : '' ?>>
+    <div class="lfq-h" style="padding:0"><?= e(t('الأوقات بتوقيت %s', $bk['tz'])) ?></div>
     <div class="days" id="days"><?php $i = 0; foreach ($slots as $d => $list): $dt = new DateTime($d, $btz); ?><button type="button" class="day<?= $i ? '' : ' on' ?>" aria-pressed="<?= $i++ ? 'false' : 'true' ?>" data-d="<?= e($d) ?>"><?= e(fmt_date_loc($dt, 'D')) ?><small><?= e($dt->format('j') . ' ' . fmt_date_loc($dt, 'M')) ?></small></button><?php endforeach; ?></div>
     <?php $i = 0; foreach ($slots as $d => $list): ?><div class="slots" data-for="<?= e($d) ?>" <?= $i++ ? 'hidden' : '' ?>><?php foreach ($list as $k => $sl): ?><label><input type="radio" name="slot" value="<?= e($sl) ?>"><span><?= e(pub_time(new DateTime($sl, $btz))) ?></span></label><?php endforeach; ?></div><?php endforeach; ?>
     </div><?php else: ?><div class="lfq-h"><?= e(t('لا توجد مواعيد متاحة حاليًا.')) ?></div><?php endif; ?>
     <?php elseif ($t === 'para'): ?><textarea name="<?= $nm ?>" rows="3" maxlength="2000" dir="auto"<?= $al . $rq ?>></textarea>
     <?php elseif ($t === 'phone'): ?><input name="<?= $nm ?>" type="tel" maxlength="24" dir="ltr" autocomplete="tel" inputmode="tel" placeholder="+966 5x xxx xxxx"<?= $al . $rq ?>>
-    <?php elseif ($t === 'file'): ?><label class="fxdrop"><input name="<?= $nm ?>" type="file" accept="<?= e('.' . implode(',.', frm_file_exts())) ?>"<?= $al . $rq ?>><span><b><?= e(t('اختر ملفًا')) ?></b> <?= e(t('أو اسحبه هنا')) ?></span><small data-fn><?= e(t('PDF، صور، Word، Excel… حتى 10 ميجابايت')) ?></small></label>
+    <?php elseif ($t === 'file'): ?><label class="fxdrop"><input name="<?= $nm ?>" type="file" accept="<?= e('.' . implode(',.', frm_file_exts())) ?>"<?= $al . $rq ?>><span><b><?= e(t('اختر ملفًا')) ?></b> <?= e(t('أو اسحبه هنا')) ?></span><small data-fn><?= e(t('PDF، صور، Word، Excel… حتى %s ميجابايت', frm_max_mb())) ?></small></label>
     <?php elseif ($t === 'name'): ?><input name="<?= $nm ?>" type="text" maxlength="120" dir="auto" autocomplete="name"<?= $al . $rq ?>>
     <?php else: ?><input name="<?= $nm ?>" type="<?= $t === 'number' ? 'number' : ($t === 'date' ? 'date' : ($t === 'email' ? 'email' : 'text')) ?>" maxlength="300" dir="auto"<?= $t === 'number' ? ' step="any"' : '' ?><?= $al . $rq ?>>
     <?php endif; ?>
@@ -272,7 +282,7 @@ body.fx.pv{background:#F6F8F6}
   </div>
   <?php endif; ?>
   <div class="hp" aria-hidden="true"><input name="website_url" tabindex="-1" autocomplete="off"></div>
-  <input type="hidden" name="_page" id="pg"><input type="hidden" name="_ts" value="<?= e(pub_ts($wid)) ?>">
+  <input type="hidden" name="_page" id="pg"><input type="hidden" name="_ts" value="<?= e(pub_ts($wid)) ?>"><input type="hidden" name="_sid" value="<?= bin2hex(random_bytes(12)) ?>">
   <button id="sb"><?= $mode === 'call' ? e(t('اطلب مكالمة')) : e(t('إرسال')) ?></button><div class="err" id="er" role="alert"></div>
 </form>
 <script>
@@ -280,14 +290,21 @@ function H(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replac
 (function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_(campaign|id)=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
 <?php if ($count): ?>var ht=function(k){try{var sk='lf_<?= e((string)$F['id']) ?>_'+k;try{if(sessionStorage.getItem(sk))return;sessionStorage.setItem(sk,'1');}catch(e){}fetch(location.href.split('#')[0]+'&hit='+k,{method:'POST',keepalive:true});}catch(e){}};ht('v');f.addEventListener('input',function(){ht('s');},{once:true});<?php endif; ?>
 var dy=document.getElementById('days');if(dy)dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===d);x.setAttribute('aria-pressed',x===d?'true':'false');});f.querySelectorAll('.slots').forEach(function(x){x.hidden=x.dataset.for!==d.dataset.d;});});
+// الموعد المختار يبقى ظاهرًا ويمكن إلغاؤه
+var bk=f.querySelector('.bk');if(bk){var pk=document.createElement('p');pk.className='pk';pk.setAttribute('aria-live','polite');bk.appendChild(pk);f.addEventListener('change',function(){var c=f.querySelector('[name=slot]:checked');pk.textContent='';if(!c)return;var d=bk.querySelector('.day[data-d="'+c.value.slice(0,10)+'"]');pk.append(<?= json_encode(t('الموعد المختار:'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>+' '+(d?d.firstChild.textContent+' '+d.querySelector('small').textContent+'، ':'')+c.nextElementSibling.textContent);var x=document.createElement('button');x.type='button';x.textContent=<?= json_encode(t('إلغاء الاختيار'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;x.onclick=function(){c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}));};pk.append(x);});}
+// مسودة على جهاز الزائر حتى يرسل: تحديث الصفحة لا يمسح ما كتبه. الملفات لا تُحفظ
+var DK='lfd_'+location.search.replace(/[^\w]/g,'').slice(-80);
+try{var sv=JSON.parse(sessionStorage.getItem(DK)||'null');if(sv)[].forEach.call(f.elements,function(x){if(!x.name||x.type==='hidden'||x.type==='file'||x.name==='website_url'||!sv[x.name])return;if(x.type==='radio'||x.type==='checkbox')x.checked=sv[x.name].indexOf(x.value)>-1;else x.value=sv[x.name][0];});}catch(e){}
+function keep(){var o={};[].forEach.call(f.elements,function(x){if(!x.name||x.type==='hidden'||x.type==='file'||x.name==='website_url'||((x.type==='radio'||x.type==='checkbox')&&!x.checked)||!x.value)return;(o[x.name]=o[x.name]||[]).push(x.value);});try{sessionStorage.setItem(DK,JSON.stringify(o));}catch(e){}}
+f.addEventListener('input',keep);f.addEventListener('change',keep);setTimeout(function(){f.dispatchEvent(new Event('change'));},0);
 if(parent!==window&&window.ResizeObserver)new ResizeObserver(function(){try{parent.postMessage({aipushFormH:document.body.scrollHeight},'*');}catch(e){}}).observe(document.body);
 f.addEventListener('submit',function(e){e.preventDefault();var b=document.getElementById('sb'),er=document.getElementById('er');er.textContent='';
 if(<?= $contact === 'req' ? 'true' : 'false' ?>&&f.phone&&!f.phone.value.trim()&&(!f.email||!f.email.value.trim())){er.textContent=<?= json_encode(t('اكتب رقم جوالك أو بريدك الإلكتروني.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;return;}
 var nd=[].filter.call(f.querySelectorAll('[data-need]'),function(x){return !x.closest('[hidden].lfq')&&!x.querySelector('input:checked');})[0];if(nd){er.textContent=nd.dataset.need==='slot'?<?= json_encode(t('اختر موعدًا من المواعيد المتاحة.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>:<?= json_encode(t('اختر إجابة واحدة على الأقل.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;nd.scrollIntoView({block:'center'});(nd.querySelector('.slots:not([hidden]) input')||nd.querySelector('input')).focus();return;}
-var bg=[].filter.call(f.querySelectorAll('input[type=file]'),function(x){return x.files&&x.files[0]&&x.files[0].size>10485760;})[0];if(bg){er.textContent=<?= json_encode(t('حجم الملف أكبر من 10 ميجابايت.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;bg.focus();return;}
+var bg=[].filter.call(f.querySelectorAll('input[type=file]'),function(x){return x.files&&x.files[0]&&x.files[0].size><?= frm_max_mb() * 1048576 ?>;})[0];if(bg){er.textContent=<?= json_encode(t('حجم الملف أكبر من %s ميجابايت.', frm_max_mb()), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;bg.focus();return;}
 if(b.disabled)return;var NE=<?= json_encode(t('تعذّر الإرسال. تحقق من الاتصال وحاول مرة أخرى، وإجاباتك باقية كما هي.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;var fd=new FormData(f);fd.append('_ajax','1');b.disabled=true;b.classList.add('ld');
-fetch(location.href,{method:'POST',body:fd}).then(function(r){return r.json().then(function(j){j.st=r.status;return j;});}).then(function(r){if(!r.ok){var tk=r.st===409&&f.querySelector('[name=slot]:checked');if(tk){tk.closest('label').remove();f.dispatchEvent(new Event('change'));}b.disabled=false;b.classList.remove('ld');er.textContent=r.error||NE;b.classList.add('shake');setTimeout(function(){b.classList.remove('shake');},450);return;}
-f.outerHTML=document.body.classList.contains('fx')?'<div class="done" role="status"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span>'+H(r.message)+'</div>':'<div class="done" role="status">✓ '+H(r.message)+'</div>';var pb=document.querySelector('.fxbar i');if(pb)pb.style.width='100%';try{parent.postMessage({aipushLead:true},'*');}catch(e){}}).catch(function(){b.disabled=false;b.classList.remove('ld');er.textContent=NE;});});})();
+fetch(location.href,{method:'POST',body:fd}).then(function(r){return r.json().then(function(j){j.st=r.status;return j;});}).then(function(r){if(!r.ok){var tk=r.st===409&&f.querySelector('[name=slot]:checked');if(tk){var bx=tk.closest('.slots');tk.closest('label').remove();if(!bx.querySelector('input')){var dd=dy&&dy.querySelector('[data-d="'+bx.dataset.for+'"]');bx.remove();if(dd)dd.remove();var nx=dy&&dy.querySelector('.day');if(nx)nx.click();}f.dispatchEvent(new Event('change'));}b.disabled=false;b.classList.remove('ld');er.textContent=r.error||NE;b.classList.add('shake');setTimeout(function(){b.classList.remove('shake');},450);return;}
+f.outerHTML=document.body.classList.contains('fx')?'<div class="done" role="status"><span class="ck"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span>'+H(r.message)+'</div>':'<div class="done" role="status">✓ '+H(r.message)+'</div>';var pb=document.querySelector('.fxbar i');if(pb)pb.style.width='100%';try{sessionStorage.removeItem(DK);}catch(e){}var dn=document.querySelector('.done');dn.tabIndex=-1;dn.focus();if(parent===window)scrollTo(0,0);try{parent.postMessage({aipushLead:true},'*');}catch(e){}}).catch(function(){b.disabled=false;b.classList.remove('ld');er.textContent=NE;});});})();
 // الأسئلة المشروطة: المخفي يُعطَّل فلا يُطلب ولا يُرسل، وتبقى إجابته إن عاد
 (function(){var f=document.getElementById('f');if(!f)return;var cs=[].slice.call(f.querySelectorAll('.lfq[data-if]'));if(!cs.length)return;
 function run(){cs.forEach(function(q){var c=JSON.parse(q.dataset.if),s=f.querySelector('.lfq[data-k="'+c.k+'"]'),on=false;if(s&&!s.hidden)s.querySelectorAll('input,select').forEach(function(x){if((x.tagName==='SELECT'||x.checked)&&c.v.indexOf(x.value)>-1)on=true;});q.hidden=!on;q.querySelectorAll('input,select,textarea,button').forEach(function(x){x.disabled=!on;});});}

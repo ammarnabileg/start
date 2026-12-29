@@ -298,11 +298,17 @@ function frm_slot_cfg(array $q, string $color = '#078248'): array
 
 /** رفع ملف من سؤال «رفع ملف»: يُحفظ في مجلد غير متاح للعامة، ويُنزَّل من صفحة النماذج فقط */
 function frm_file_exts(): array { return ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip']; }
+/** أكبر ملف يقبله النموذج بالميجابايت: 10، أو أقل إن كان الخادم لا يسمح بذلك */
+function frm_max_mb(): int
+{
+    $o = 10; foreach (['upload_max_filesize', 'post_max_size'] as $k) { $v = trim((string)ini_get($k)); $n = (float)$v; if ($n <= 0) continue; $u = strtolower(substr($v, -1)); $mb = $u === 'g' ? $n * 1024 : ($u === 'm' ? $n : ($u === 'k' ? $n / 1024 : $n / 1048576)); $o = min($o, $mb); }
+    return max(1, (int)floor($o));
+}
 /** يفحص الملف دون حفظه: '' سليم، أو سبب الرفض. نقارن المحتوى الفعلي بالامتداد */
 function frm_check_file(array $fl): string
 {
     $er = (int)($fl['error'] ?? 4); if (is_array($fl['name'] ?? '')) return t('نوع الملف غير مسموح.');
-    if ($er === UPLOAD_ERR_INI_SIZE || $er === UPLOAD_ERR_FORM_SIZE || (int)($fl['size'] ?? 0) > 10 * 1024 * 1024) return t('حجم الملف أكبر من 10 ميجابايت.');
+    if ($er === UPLOAD_ERR_INI_SIZE || $er === UPLOAD_ERR_FORM_SIZE || (int)($fl['size'] ?? 0) > frm_max_mb() * 1048576) return t('حجم الملف أكبر من %s ميجابايت.', frm_max_mb());
     if ($er !== UPLOAD_ERR_OK || !is_uploaded_file((string)$fl['tmp_name'])) return t('لم يكتمل رفع الملف. حاول مرة أخرى.');
     if ((int)$fl['size'] === 0) return t('الملف فارغ.');
     $ext = strtolower(pathinfo((string)$fl['name'], PATHINFO_EXTENSION)); if (!in_array($ext, frm_file_exts(), true)) return t('نوع الملف غير مسموح.');
@@ -379,7 +385,7 @@ function pub_rate(int $wid, array $contacts, int $perIp = 8): bool
         $since = date('Y-m-d H:i:s', time() - 3600);
         $st = $pdo->prepare('SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND ip = ? AND created_at > ?');
         foreach ($keys as $k => $max) { $st->execute([$wid, (string)$k, $since]); if ((int)$st->fetchColumn() >= $max) return true; }
-        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%' AND ip NOT LIKE 'h:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
+        $all = $pdo->prepare("SELECT COUNT(*) FROM crm_form_log WHERE workspace_id = ? AND created_at > ? AND ip NOT LIKE 'c:%' AND ip NOT LIKE 'h:%' AND ip NOT LIKE 'a:%' AND ip NOT LIKE 's:%'"); $all->execute([$wid, $since]); if ((int)$all->fetchColumn() >= 300) return true;
         $in = $pdo->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)'); foreach ($keys as $k => $_) $in->execute([$wid, (string)$k]);
         if (random_int(1, 50) === 1) $pdo->prepare('DELETE FROM crm_form_log WHERE created_at < ? LIMIT 2000')->execute([date('Y-m-d H:i:s', time() - 2 * 86400)]); // السجل للحد فقط، ولا يلزم الاحتفاظ بعناوين الزوار
         return false;
@@ -398,6 +404,21 @@ function pub_reserve(int $wid, array $cfg, string $slot, callable $fn): int
             $bid = (int)$pdo->lastInsertId(); $fn($bid, $start); $pdo->commit(); return $bid;
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); if ($e instanceof PDOException && (string)$e->getCode() === '23000') return 0; throw $e; }
     } finally { try { $g = $pdo->prepare('SELECT RELEASE_LOCK(?)'); $g->execute([$lk]); $g->fetchColumn(); } catch (Throwable $e) {} }
+}
+/** لكل فتح للصفحة رقم إرسال: إعادة المحاولة بعد انقطاع أو نقرتان = رد واحد. يُسجَّل داخل معاملة الحفظ نفسها */
+function pub_sid(string $v): string { return preg_match('/^[a-f0-9]{24}$/', $v) ? 's:' . substr(sha1($v), 0, 40) : ''; }
+function pub_sid_done(int $wid, string $k): bool { if ($k === '') return false; $q = db()->prepare('SELECT 1 FROM crm_form_log WHERE workspace_id = ? AND ip = ? LIMIT 1'); $q->execute([$wid, $k]); return (bool)$q->fetchColumn(); }
+function pub_sid_put(int $wid, string $k): void { if ($k !== '') db()->prepare('INSERT INTO crm_form_log (workspace_id, ip) VALUES (?, ?)')->execute([$wid, $k]); }
+/** قفل حفظ ردود الشركة: البحث عن العميل ثم إضافته عملية واحدة، فلا يتكرر العميل عند إرسالين في اللحظة نفسها. يُترك بنهاية الطلب */
+function pub_lock(int $wid): bool { try { $g = db()->prepare('SELECT GET_LOCK(?, 8)'); $g->execute(['publead_' . $wid]); return (int)$g->fetchColumn() === 1; } catch (Throwable $e) { error_log('pub_lock: ' . $e->getMessage()); return false; } }
+/** ما كتبه الزائر ويختلف عن بيانات العميل المسجّل: لا نغيّر بياناته من رابط عام، لكن الموظف يحتاج أن يعرف بمن يتصل */
+function pub_diff_note(array $l, string $name, string $phone, string $email): string
+{
+    if (empty($l['merged'])) return ''; $o = []; $np = $phone !== '' ? crm_norm_phone($phone) : '';
+    if ($name !== '' && mb_strtolower(trim((string)$l['name'])) !== mb_strtolower($name)) $o[] = t('الاسم: %s', $name);
+    if ($phone !== '' && ($np === '' || crm_norm_phone((string)$l['phone']) !== $np)) $o[] = t('الرقم: %s', "\u{2066}" . ($np ?: $phone) . "\u{2069}");
+    if ($email !== '' && mb_strtolower((string)$l['email']) !== mb_strtolower($email)) $o[] = t('البريد: %s', $email);
+    return $o ? '⚠ ' . t('كتب الزائر بيانات تختلف عن المسجّلة. تأكد منه قبل تعديلها:') . "\n" . implode("\n", $o) : '';
 }
 /** عدد المواعيد القادمة لصاحب هذا الرقم أو البريد (شخص واحد لا يملأ الجدول) */
 function pub_upcoming(int $wid, string $phone, string $email): int
