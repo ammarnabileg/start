@@ -15,17 +15,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($imp && $a !== '') $back('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'));
     $sc = isset($SC[(string)($_POST['scope'] ?? '')]) ? (string)$_POST['scope'] : 'read';
     if ($a === 'create') {
+        $rk = in_str($_POST, 'rk', 40); if ($rk !== '' && $rk === ($_SESSION['mcp_rk'] ?? '')) { if ($nt) $_SESSION['mcp_new_token'] = $nt; redirect(url('connect_ai')); } // ضغطة مكررة: الرمز أُنشئ في الأولى، وقيمته ما زالت تنتظر العرض
         $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120);
         if ($name === '') $back('error', t('اكتب اسمًا يميّز الرمز، مثل اسم التطبيق الذي ستربطه.'));
         if (!mcp_scope_allows($maxScope, $sc)) $back('error', t('دورك في الشركة لا يسمح برمز بهذه الصلاحية.'));
         if (count(array_filter(mcp_tokens_list($wid), function ($x) use ($myId) { return (int)$x['user_id'] === $myId; })) >= 20) $back('error', t('لديك 20 رمزًا. احذف ما لا تستخدمه أولًا.'));
-        $keep(mcp_token_create($wid, $myId, $name, $sc));
+        $keep(mcp_token_create($wid, $myId, $name, $sc)); $_SESSION['mcp_rk'] = $rk;
         log_activity('mcp.token_create', $name . ' · ' . $sc);
         $back('success', t('أُنشئ الرمز. انسخه الآن، فلن يظهر مرة أخرى.'));
     }
     if ($a === 'delete_all') { // المالك يحذف كل رموز الشركة، وغيره يحذف رموزه فقط
         $n = $isOwner ? mcp_tokens_delete_all($wid) : mcp_tokens_delete_user($wid, $myId);
-        if ($n) log_activity('mcp.token_delete', $isOwner ? 'all (' . $n . ')' : 'own (' . $n . ')');
+        wa_agent_prune($wid); if ($n) log_activity('mcp.token_delete', $isOwner ? 'all (' . $n . ')' : 'own (' . $n . ')');
         $back($n ? 'success' : 'info', $n ? t('حُذفت الرموز (%s)، وتوقف كل اتصال يستخدمها.', $n) : t('لا توجد رموز لحذفها.'));
     }
     if (in_array($a, ['delete', 'scope', 'regen'], true)) {
@@ -34,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$mine && !$isOwner) $back('error', t('هذا الرمز لعضو آخر، ولا يديره إلا صاحبه أو مالك الشركة.'));
         if ($a === 'delete') {
             if (mcp_token_delete($wid, $id)) log_activity('mcp.token_delete', (string)$tk['name']);
+            wa_agent_prune($wid);
             $back('success', t('حُذف الرمز، وتوقف كل اتصال يستخدمه.'));
         }
         if ($a === 'scope') {
@@ -82,7 +84,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <?php endif; ?>
         <?php if ($imp): ?><p class="text-sm text-ink-600"><?= e(t('إنشاء الرموز غير متاح أثناء الدخول بحساب مستخدم آخر.')) ?></p><?php else: ?>
         <form method="post" data-no-ajax class="space-y-3" id="ca-new">
-          <?= csrf_field() ?><input type="hidden" name="action" value="create">
+          <?= csrf_field() ?><input type="hidden" name="action" value="create"><input type="hidden" name="rk" value="<?= bin2hex(random_bytes(8)) ?>">
           <label class="block"><span class="label"><?= e(t('اسم للتمييز')) ?></span><input name="name" class="input" placeholder="<?= e(t('مثال: ChatGPT الخاص بي')) ?>" maxlength="120" required></label>
           <fieldset><legend class="label"><?= e(t('الصلاحية')) ?></legend>
 <span class="cax-scopes" id="ca-scope">
