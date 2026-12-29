@@ -1632,6 +1632,14 @@ function crm_act_add(int $leadId, string $kind, string $body = ''): void
     db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, ?, ?, ?)')
         ->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $kind, mb_substr(trim($body), 0, 2000) ?: null]);
 }
+/** ضغطة ثانية أو طلب مكرر: الشخص نفسه سجّل الشيء نفسه للعميل نفسه قبل لحظات */
+function crm_act_again(int $leadId, string $kind, string $body = ''): bool
+{
+    $body = mb_substr(trim($body), 0, 2000);
+    $st = db()->prepare('SELECT 1 FROM crm_acts WHERE workspace_id = ? AND lead_id = ? AND user_id <=> ? AND kind = ? AND body <=> ? AND created_at > NOW() - INTERVAL ? SECOND LIMIT 1');
+    $st->execute([(int)ws('id'), $leadId, crm_uid() ?: null, $kind, $body ?: null, $body !== '' ? 60 : 8]);
+    return (bool)$st->fetchColumn();
+}
 /** انتقال بين مرحلتين: النص للقراءة، والمفتاحان للحساب */
 function crm_act_stage(int $leadId, string $from, string $to): void
 {
