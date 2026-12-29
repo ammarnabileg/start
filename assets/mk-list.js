@@ -18,13 +18,14 @@ window.MKList = function (root, o) {
   var R = o.remote, total = +(root.dataset.mkTotal || rows.length), page = 0, busy = false, seq = 0, tmr = null, sent = null;
   function remoteState() { return { q: (q && q.value || '').trim(), stat: stat, sort: sortKey, dir: sortDir }; }
   function paintShown() { if (shown) shown.textContent = rows.length >= total ? total.toLocaleString('en-US') : rows.length.toLocaleString('en-US') + ' / ' + total.toLocaleString('en-US'); if (empty) empty.classList.toggle('hidden', total > 0); }
-  function load(append) { var my = ++seq; busy = true; root.classList.add('mk-loading');
-    return R(remoteState(), append ? page + 1 : 0).then(function (j) { if (my !== seq) return; busy = false; root.classList.remove('mk-loading'); if (!j || !j.ok) { if (j && !j.ws_changed) oops(append); return; } if (bad) { bad.remove(); bad = null; }
+  function load(append) { var my = ++seq; busy = true; root.classList.add('mk-loading'); body.setAttribute('aria-busy', 'true');
+    return R(remoteState(), append ? page + 1 : 0).then(function (j) { if (my !== seq) return; busy = false; root.classList.remove('mk-loading'); body.removeAttribute('aria-busy'); if (!j || !j.ok) { if (j && !j.ws_changed) oops(append); return; } if (bad) { bad.remove(); bad = null; }
       var t = document.createElement('div'); t.innerHTML = j.html; var nr = [].slice.call(t.querySelectorAll('[data-mk-row]'));
       if (!append) { if (o.stash) o.stash(rows); body.innerHTML = ''; rows = []; page = 0; allMode = false; if (bar) bar.classList.remove('mk-bar-on'); } else page++;
       if (append && allMode) setTimeout(function () { nr.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = true; }); syncSel(); });
+      if (append) { var hv = {}; rows.forEach(function (r) { if (r.dataset.id) hv[r.dataset.id] = 1; }); nr = nr.filter(function (r) { return !r.dataset.id || !hv[r.dataset.id]; }); } // عميل أُضيف أثناء التصفح يزيح الصفوف: لا يتكرر صف
       nr.forEach(function (r) { body.appendChild(r); }); rows = rows.concat(nr); total = j.total; paintShown(); if (o.onRows) o.onRows(nr, append, j); })
-      .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); oops(append); } }); }
+      .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); body.removeAttribute('aria-busy'); oops(append); } }); }
   // فشل التحميل: النتائج المعروضة لا تخص ما كُتب، فنقول ذلك مع زر إعادة
   var bad = null; function oops(append) { var ar = document.documentElement.lang !== 'en'; if (bad) bad.remove(); bad = document.createElement('div'); bad.className = 'mk-bad'; bad.setAttribute('role', 'alert'); var s = document.createElement('span'), b = document.createElement('button'); s.textContent = append ? (ar ? 'تعذّر تحميل البقية.' : 'Could not load the rest.') : (ar ? 'تعذّر تحميل النتائج، والمعروض هو القائمة السابقة.' : 'Could not load the results. You are seeing the previous list.'); b.type = 'button'; b.className = 'btn-ghost'; b.textContent = ar ? 'أعد المحاولة' : 'Try again'; b.onclick = function () { load(append); }; bad.appendChild(s); bad.appendChild(b); if (append) sent.after(bad); else body.before(bad); }
   if (R && body) { sent = document.createElement('div'); sent.className = 'mk-more'; body.after(sent);
@@ -120,6 +121,7 @@ window.MKList = function (root, o) {
     var key = /^[ -~]$|^.{2,}$/.test(e.key) ? e.key : { KeyJ: 'j', KeyK: 'k', KeyX: 'x', Slash: '/' }[e.code] || e.key; // لوحة عربية: الموضع نفسه
     if (key === '/' && !typing && q) { e.preventDefault(); q.focus(); return; }
     if (typing) { if (e.key === 'Escape' && root.contains(document.activeElement)) document.activeElement.blur(); return; }
+    if (body && !body.getClientRects().length) return; // القائمة مخفية (عرض اللوحة): لا يُفتح ولا يُحدد صف لا يُرى
     var v = visible();
     if (e.key === 'ArrowDown' || key === 'j') { e.preventDefault(); cur = Math.min(v.length - 1, cur + 1); focus(cur); }
     else if (e.key === 'ArrowUp' || key === 'k') { e.preventDefault(); cur = Math.max(0, cur - 1); focus(cur); }
