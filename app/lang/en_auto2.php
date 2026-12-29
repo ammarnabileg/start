@@ -10700,4 +10700,8 @@ Here is your quote: %s
     'بحثنا في حساباتك عن آخر 90 يومًا ولم نجدها. قد تكون حُذفت، أو تخص حسابًا لا تصل إليه.' => 'We searched your accounts for the last 90 days and did not find it. It may have been deleted, or belong to an account you cannot access.',
     'الحملة موجودة، لكن لا أرقام لها في الفترة المختارة (%s).' => 'The campaign exists, but has no numbers in the selected period (%s).',
     'تعذّر تحميل الرسم.' => 'The chart could not be loaded.',
+    'المدد المتاحة على TikTok: %s يومًا. اختر واحدة منها.' => 'TikTok accepts these periods: %s days. Choose one of them.',
+    'عملة هذا الحساب %s وعملة الحملة %s، فلا يمكن نقلها إليه بمبالغها. انسخ الحملة إلى هذا الحساب واكتب ميزانيتها بعملته.' => 'This account uses %s and the campaign uses %s, so it cannot be moved with its amounts. Copy the campaign to this account and enter its budget in the account currency.',
+    'أقل ميزانية يومية: %s' => 'Minimum daily budget: %s',
+    'أفرغنا المبلغ لأنه كان بعملة %s، وعملة هذا الحساب %s. اكتبه بعملة الحساب.' => 'We cleared the amount because it was in %s and this account uses %s. Enter it in the account currency.',
 ];

@@ -49,6 +49,12 @@
     paintQ(); if (tg) tg.addEventListener('change', paintQ);
     w.addEventListener('click', function (e) { var b = e.target.closest('[data-d]'); if (!b) return; var v = adcAmt(bu.value), s = Math.max(1, Math.pow(10, Math.floor(Math.log10(Math.max(1, v))) - 1)); bu.value = Math.max(1, Math.round((v + s * +b.dataset.d) * 100) / 100); fire(bu); });
     q.addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (b) { bu.value = b.dataset.a; fire(bu); } }); }
+  // المبلغ رقم بعملته: لا ينتقل إلى حساب بعملة أخرى. والحد الأدنى للحساب المختار يظهر تحت الحقل
+  if (bu && tg) { var P = (window.ADC || {}).p || {}, nt = document.getElementById('adc-bn'), cOf = function () { return (tg.value || '').split('|')[2] || ''; }, last = bu.dataset.cur || cOf();
+    var paintB = function () { var c = cOf(), o = tg.options[tg.selectedIndex], m = o ? +o.dataset.min || 0 : 0, was = last; last = c || last;
+      if (was && c && was !== c && String(bu.value).trim() !== '') { bu.value = ''; fire(bu); nt.textContent = String(P.curCh || '').replace('%s', was).replace('%s', c); return; }
+      nt.textContent = m > 1 ? String(P.minD || '').replace('%s', m + ' ' + c) : ''; };
+    paintB(); tg.addEventListener('change', paintB); bu.addEventListener('input', function (e) { if (e.isTrusted && nt.textContent) { var m = tg.options[tg.selectedIndex]; nt.textContent = m && +m.dataset.min > 1 ? String(P.minD || '').replace('%s', m.dataset.min + ' ' + cOf()) : ''; } }); }
   // قوايم قصيرة → أزرار
   ['budget_type', 'gender', 'media', 'dest'].forEach(function (n) { var s = form.querySelector('select[name=' + n + ']'); if (!s) return; var g = document.createElement('div'); g.className = 'abx-seg';
     g.innerHTML = [].map.call(s.options, function (o) { return '<button type="button" data-v="' + esc(o.value) + '" class="' + (o.value === s.value ? 'on' : '') + '">' + esc(o.text) + '</button>'; }).join(''); s.classList.add('abx-hide'); s.tabIndex = -1; s.after(g); grp(g, LB[n]); var sy = function () { mark(g, 0, s.value); }; syncs.push(sy); sy();

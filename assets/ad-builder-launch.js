@@ -95,7 +95,7 @@
       (m.stripped ? '<span class="text-[11px] text-amber-700">' + esc(T.stripped || '') + (m.lost ? ' (' + esc(m.lost) + ')' : '') + '</span>' : '') +
       '<span class="ab-mt-st text-[11px] ' + (locked ? 'text-lime-700' : 'text-ink-500') + '">' + esc(locked ? '✓ ' + (T.launchedAlready || '') : m.partial ? (T.partial || '') : (T.ready || '')) + '</span><a class="link text-xs" target="_blank" rel="noopener" href="' + esc(m.url) + '">' + esc(T.open || '') + '</a></div>';
   }
-  function confirmText(left) { var sums = {}; left.forEach(function (m) { sums[m.cur] = (sums[m.cur] || 0) + abAmt(m.budget); });
+  function confirmText(left) { var sums = {}; left.forEach(function (m) { sums[m.cur] = (sums[m.cur] || 0) + abAmt(m.budget, m.cur); });
     return (T.confirm || '').replace('%s', left.length).replace('%s', Object.keys(sums).map(function (c) { return sums[c].toLocaleString('en-US') + ' ' + c; }).join(' + ')); }
   function draw() {
     var left = rows.filter(function (m) { return !m.locked; }), todo = left.length;
@@ -120,7 +120,7 @@
   function launchAll() {
     var ok = document.getElementById('ab-mt-ok'), lb = document.getElementById('ab-mt-launch');
     if (!ok || !ok.checked || busyAll) return;
-    if (rows.some(function (m) { return !m.locked && !m.partial && !(abAmt(m.budget) > 0); })) { aiToast(T.noBudget); return; }
+    if (rows.some(function (m) { return !m.locked && !m.partial && !(abAmt(m.budget, m.cur) > 0); })) { aiToast(T.noBudget); return; }
     if (pending) { setTimeout(launchAll, 300); return; } // استنى حفظ الميزانية الأول
     var bad = out.querySelector('[data-mt][data-bad]'); if (bad) { aiToast(T.badBudget || 'Budget not saved'); var bi = bad.querySelector('.ab-mt-b'); if (bi) bi.focus(); return; }
     busyAll = true; lb.disabled = true; ok.disabled = true; out.querySelectorAll('.ab-mt-b').forEach(function (x) { x.disabled = true; });

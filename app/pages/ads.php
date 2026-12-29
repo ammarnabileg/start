@@ -526,7 +526,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
                       <?php endif; ?>
                     <?php endif; ?>
                     <a href="<?= e($detail) ?>" class="link text-xs block mt-1"><?= e(t('التفاصيل')) ?></a>
-                    <?php if (can('ads.spend') && in_array($cpf, ['facebook', 'instagram'], true)): ?><a href="<?= e(url('ad_create', array_filter(['dup' => 1, 'dup_name' => $c['campaignName'] ?? '', 'dup_acc' => (string)($c['platformAdAccountId'] ?? ''), 'dup_budget' => $bAmt ?: null, 'dup_bt' => $budget['type'] ?? null]))) ?>" class="link text-xs block mt-1"><?= e(t('حملة جديدة بنفس الحساب والميزانية')) ?></a><?php endif; ?>
+                    <?php if (can('ads.spend') && in_array($cpf, ['facebook', 'instagram'], true)): ?><a href="<?= e(url('ad_create', array_filter(['dup' => 1, 'dup_name' => $c['campaignName'] ?? '', 'dup_acc' => (string)($c['platformAdAccountId'] ?? ''), 'dup_cur' => $bAmt ? (string)($c['currency'] ?? '') : null, 'dup_budget' => $bAmt ?: null, 'dup_bt' => $budget['type'] ?? null]))) ?>" class="link text-xs block mt-1"><?= e(t('حملة جديدة بنفس الحساب والميزانية')) ?></a><?php endif; ?>
                   </td>
                 </tr>
               <?php endforeach; ?>
