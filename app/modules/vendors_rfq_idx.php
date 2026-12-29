@@ -32,9 +32,9 @@ function vendors_rfq_sync(int $wid): void
         $pdo->beginTransaction();
         try {
             $in = implode(',', $ids); $rows = $pdo->query("SELECT id, items, results FROM vendor_rfqs WHERE id IN ($in) ORDER BY id FOR UPDATE")->fetchAll(); $v = []; $up = $pdo->prepare('UPDATE vendor_rfqs SET brief = ?, idx = 1 WHERE id = ?');
-            foreach ($rows as $r) { $rid = (int)$r['id']; $rs = array_values(array_filter(json_decode((string)$r['results'], true) ?: [], 'is_array')); $names = []; $rep = 0; $win = '';
-                foreach ($rs as $c) { $names[] = (string)($c['name'] ?? ''); $ry = (string)($c['reply'] ?? ''); $aw = empty($c['award']) ? 0 : 1; if ($ry === 'replied') $rep++; if ($aw && $win === '') $win = (string)($c['name'] ?? ''); if ((int)($c['id'] ?? 0)) array_push($v, $rid, (int)$c['id'], $wid, empty($c['ok']) ? 0 : 1, mb_substr($ry, 0, 10), $aw); }
-                $up->execute([json_encode(['items' => count(json_decode((string)$r['items'], true) ?: []), 'names' => $names, 'replied' => $rep, 'best' => vendors_rfq_best($rs), 'win' => $win], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $rid]); }
+            foreach ($rows as $r) { $rid = (int)$r['id']; $rs = array_values(array_filter(json_decode((string)$r['results'], true) ?: [], 'is_array')); $names = []; $rep = 0; $win = ''; $more = 0;
+                foreach ($rs as $c) { $names[] = (string)($c['name'] ?? ''); $ry = (string)($c['reply'] ?? ''); $aw = empty($c['award']) ? 0 : 1; if ($ry === 'replied') $rep++; if ($aw) { if ($win === '') $win = (string)($c['name'] ?? ''); else $more = ($more ?? 0) + 1; } if ((int)($c['id'] ?? 0)) array_push($v, $rid, (int)$c['id'], $wid, empty($c['ok']) ? 0 : 1, mb_substr($ry, 0, 10), $aw); }
+                $up->execute([json_encode(['items' => count(json_decode((string)$r['items'], true) ?: []), 'names' => $names, 'replied' => $rep, 'best' => vendors_rfq_best($rs), 'win' => $win . ($more ? ' +' . $more : '')], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $rid]); }
             $pdo->exec("DELETE FROM vendor_rfq_co WHERE rfq_id IN ($in)");
             foreach (array_chunk($v, 6 * 500) as $p) $pdo->prepare('REPLACE INTO vendor_rfq_co (rfq_id, vendor_id, workspace_id, ok, reply, award) VALUES ' . implode(',', array_fill(0, count($p) / 6, '(?,?,?,?,?,?)')))->execute($p);
             $pdo->commit();
