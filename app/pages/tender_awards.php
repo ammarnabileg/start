@@ -52,8 +52,9 @@ if ($aid > 0) {
     if (!$aw) { flash('error', t('الترسية غير موجودة.')); redirect(url('tender_awards')); }
     // القوائم ذات الصلة تُحسب من البيانات الأصلية (قبل الترجمة) حتى تطابق الأسماء كما هي في القاعدة
     $rel = function_exists('taws_related') ? array_merge(taws_related($aw), taws_related_tenders($aw)) : [];
-    $ord = ['winner' => 1, 'client' => 2, 'tenders' => 3, 'sector' => 4, 'tenders_act' => 5, 'country' => 6]; usort($rel, fn($a, $b) => $ord[$a['k']] <=> $ord[$b['k']]);
+    $ord = ['same' => 0, 'winner' => 1, 'client' => 2, 'tenders' => 3, 'sector' => 4, 'tenders_act' => 5, 'country' => 6]; usort($rel, fn($a, $b) => $ord[$a['k']] <=> $ord[$b['k']]);
     $core = fn($s) => trim((string)preg_replace('/^(?:شركة|مؤسسة)\s+/u', '', trim((string)preg_replace('/\s*[\(（][^()（）]*[\)）]\s*$/u', '', (string)$s)))); // للبحث في قائمة الترسيات
+    foreach ($rel as $g) if ($g['k'] === 'same') foreach ($g['items'] as $r) foreach (['client', 'winner', 'value_text'] as $k) if (taws_blank($aw[$k]) === '') $aw[$k] = $r[$k]; // ما ذكره خبر آخر عن الصفقة نفسها
     $rawP = [taws_blank($aw['winner']), taws_blank($aw['client'])]; // الاسم الأصلي قبل الترجمة
     $raw = ['winner' => $core(taws_blank($aw['winner'])), 'client' => $core(taws_blank($aw['client'])), 'agency' => ''];
     foreach ($rel as $g) if ($g['k'] === 'tenders' && $g['items']) $raw['agency'] = (string)$g['items'][0]['agency'];
@@ -85,7 +86,7 @@ if ($aid > 0) {
             if (preg_match('/^\p{Arabic}[\p{Arabic}\p{Mn}]?/u', $x, $m)) return $m[0]; return mb_strtoupper(mb_substr($x, 0, 1)); };
         $dleft = fn($dl) => (int)round((strtotime(fmt_date((string)$dl, 'Y-m-d')) - strtotime(fmt_date(date('Y-m-d H:i:s'), 'Y-m-d'))) / 86400); // الأيام بتوقيت الشركة
         $left = function (int $n) { if ($n <= 0) return t('ينتهي اليوم'); if ($n === 1) return t('باقٍ يوم واحد'); if ($n === 2) return t('باقٍ يومان'); return $n <= 10 ? t('باقٍ %s أيام', $n) : t('باقٍ %s يومًا', $n); };
-        $GT = ['winner' => [t('ترسيات أخرى للشركة نفسها'), 'trophy'], 'client' => [t('ترسيات أخرى للجهة نفسها'), 'building'], 'tenders' => [t('منافسات مفتوحة لدى الجهة نفسها'), 'target'],
+        $GT = ['same' => [t('الخبر نفسه في مصادر أخرى'), 'link'], 'winner' => [t('ترسيات أخرى للشركة نفسها'), 'trophy'], 'client' => [t('ترسيات أخرى للجهة نفسها'), 'building'], 'tenders' => [t('منافسات مفتوحة لدى الجهة نفسها'), 'target'],
             'tenders_act' => [t('منافسات مفتوحة في النشاط نفسه'), 'target'], 'sector' => [t('ترسيات في القطاع نفسه'), 'layers'], 'country' => [t('أحدث الترسيات'), 'clock']];
         $SHOW = 4;
         ?>
@@ -249,23 +250,29 @@ $S0 = ['co' => $co, 'q' => $gs('q'), 'sec' => $gs('sec', 160), 'src' => preg_rep
 if ($ix) $S0 = ['co' => '', 'q' => '', 'sec' => '', 'src' => '', 'per' => '0', 'val' => '', 'sort' => 'new']; // مرشحات الرابط تخص مركز المؤشرات وطُبّقت هناك
 foreach ($rows as $i => $r) { foreach (['client', 'winner', 'value_text'] as $k) $rows[$i][$k] = taws_blank($r[$k]); $rows[$i]['sar'] = taws_value_sar($rows[$i]['value_text'], (string)$r['country']); } // «لم يُعلن في المصدر» وأمثالها ليست قيمة تُعرض
 // ما يخص مجال الشركة: كلمات البحث ودول العمل نفسها المستخدمة في صفحة المنافسات
-$cfg = tnd_cfg(); $mine = 0; foreach ($rows as $i => $r) { $rows[$i]['mine'] = $cfg['words'] && tnd_hits(['name' => (string)$r['title'], 'activity' => $r['src'] === 'gnews' ? '' : (string)$r['sector'], 'country' => (string)$r['country']], $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']) ? 1 : 0; $mine += $rows[$i]['mine']; }
+$cfg = tnd_cfg(); $mine = 0; $mk = 'aw_mine_' . (int)ws('id'); $mh = md5(json_encode([$cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen'], array_map(fn($r) => [$r['id'], $r['title'], $r['sector'], $r['country']], $rows)])); // المطابقة تُحسب مرة لكل تغيّر في الكلمات أو الترسيات
+$mc = mi_cache_get($mk, 7 * 86400); $mc = ($mc['h'] ?? '') === $mh ? array_flip($mc['ids']) : null;
+foreach ($rows as $i => $r) { $rows[$i]['mine'] = $mc !== null ? (isset($mc[$r['id']]) ? 1 : 0) : ($cfg['words'] && tnd_hits(['name' => (string)$r['title'], 'activity' => $r['src'] === 'gnews' ? '' : (string)$r['sector'], 'country' => (string)$r['country']], $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']) ? 1 : 0); $mine += $rows[$i]['mine']; }
+if (!$mc) mi_cache_put($mk, ['h' => $mh, 'ids' => array_column(array_filter($rows, fn($r) => $r['mine']), 'id')]);
 if (lang() === 'en') { $x = []; foreach ($rows as $r) array_push($x, (string)$r['title'], (string)$r['client'], (string)$r['winner'], (string)$r['sector'], (string)$r['value_text']); $m = tnl_get($x);
     foreach ($rows as $i => $r) { $rows[$i]['q0'] = $r['title'] . ' ' . $r['client'] . ' ' . $r['winner']; $rows[$i]['sec0'] = (string)$r['sector']; foreach (['title', 'client', 'sector', 'value_text', 'winner'] as $k) if (($k !== 'winner' || !in_array($r['src'], ['etimad', 'bahrain'], true)) && isset($m[(string)$r[$k]])) $rows[$i][$k] = $m[(string)$r[$k]]; $rows[$i]['value_text'] = $enV($rows[$i]['value_text']); } unset($x, $m); }
 
+$more = fn(int $n) => $n < 1 ? '' : ($n === 1 ? t('في مصدرين') : ($n < 10 ? t('في %s مصادر', $n + 1) : t('في %s مصدرًا', $n + 1)));
 $secs = $srcN = $wins = $coN = $flags = $D = []; $SRCL = taws_src_names();
 foreach ($rows as $r) { $sk = (string)$r['src']; $cc = strtoupper((string)$r['country']); $sx = $sk === 'gnews' ? '' : trim((string)$r['sector']); $wn = trim((string)$r['winner']); // في أخبار Google الخانة اسم الناشر لا القطاع
     if ($sx !== '') $secs[$sx] = ($secs[$sx] ?? 0) + 1; $srcN[$sk] = ($srcN[$sk] ?? 0) + 1; if ($wn !== '') $wins[$wn] = ($wins[$wn] ?? 0) + 1; if ($cc !== '') { $coN[$cc] = ($coN[$cc] ?? 0) + 1; $flags[$cc] ??= [tnd_flag_svg($cc, 'aw-fl'), tnd_country_name($cc, false)]; }
     $dt = $r['awarded_at'] ?: $r['published_at']; $dx = $dt ? fmt_date($dt, $sk === 'bahrain' ? 'm/Y' : 'd/m/Y') : '';
-    $D[] = [(int)$r['id'], (string)$r['title'], (string)$r['client'], $wn, (string)$r['value_text'], $cc, $sk, $sx, $sk === 'etimad' && $r['awarded_at'] ? t('أُغلق التقديم %s', $dx) : $dx, strtotime((string)($dt ?: $r['first_seen'])) ?: 0, (int)$r['sar'], (int)$r['mine'], (string)($r['q0'] ?? '')]; }
+    $D[] = [(int)$r['id'], (string)$r['title'], (string)$r['client'], $wn, (string)$r['value_text'], $cc, $sk, $sx, $sk === 'etimad' && $r['awarded_at'] ? t('أُغلق التقديم %s', $dx) : $dx, strtotime((string)($dt ?: $r['first_seen'])) ?: 0, (int)$r['sar'], (int)$r['mine'], (string)($r['q0'] ?? ''), $more((int)($r['more'] ?? 0))]; }
 arsort($secs); arsort($wins); arsort($coN); $wins = array_slice($wins, 0, 6, true); if ($S0['co'] !== '' && !isset($coN[$S0['co']])) $S0['co'] = '';
 foreach ($rows as $r) if ($S0['sec'] !== '' && ($r['sec0'] ?? '') === $S0['sec']) { $S0['sec'] = (string)$r['sector']; break; }
 usort($D, fn($a, $b) => $b[9] <=> $a[9]); // ترتيب العرض نفسه في المتصفح
 if (($_GET['ajax'] ?? '') === 'all') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: private, no-store'); exit(json_encode(['r' => $D, 'f' => (object)$flags], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)); }
 // الصفحة تُفتح بأول البطاقات، ويُجلب الباقي عند أول بحث أو تصفية أو انتقال. الرابط الذي يحمل فلاتر يأخذها كاملة
-$dN = count($D); if (!$ix && $dN > 96 && $S0 === ['co' => '', 'q' => '', 'sec' => '', 'src' => '', 'per' => '0', 'val' => '', 'sort' => 'new']) $D = array_slice($D, 0, 48);
+$dN = count($D); $pre = null; if (!$ix && $dN > 96 && ($S0['co'] . $S0['src'] . $S0['sec']) !== '' && $S0['q'] === '' && $S0['per'] === '0' && $S0['val'] === '' && $S0['sort'] === 'new') { $pre = $S0['co'] . '|' . $S0['src'] . '|' . $S0['sec']; // رابط بدولة أو مصدر أو قطاع: صفوفه وحدها
+    $D = array_values(array_filter($D, fn($r) => ($S0['co'] === '' || $r[5] === $S0['co']) && ($S0['src'] === '' || ($S0['src'] === 'mine' ? $r[11] : $r[6] === $S0['src'])) && ($S0['sec'] === '' || $r[7] === $S0['sec']))); }
+if (!$ix && $dN > 96 && $S0 === ['co' => '', 'q' => '', 'sec' => '', 'src' => '', 'per' => '0', 'val' => '', 'sort' => 'new']) $D = array_slice($D, 0, 48);
 
-render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $rows, $counts, $mgr, $mine, $S0, $cap, $D, $dN, $flags, $secs, $srcN, $wins, $coN, $SRCL) {
+render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $rows, $counts, $mgr, $mine, $S0, $cap, $D, $dN, $pre, $flags, $secs, $srcN, $wins, $coN, $SRCL) {
     $awAge = tnd_pull_age('awards_pulled_at');
     $ago = function ($sec) { if ($sec < 3600) return t('من %s دقيقة', max(1, intdiv($sec, 60))); if ($sec < 86400) return t('من %s ساعة', intdiv($sec, 3600)); return t('من %s يوم', intdiv($sec, 86400)); };
     $sel = fn(string $id, string $lbl, array $o, string $on) => '<select id="' . $id . '" class="aw-sel" aria-label="' . e($lbl) . '">' . implode('', array_map(fn($v, $l) => '<option value="' . e((string)$v) . '"' . ((string)$v === $on ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($o), $o)) . '</select>';
@@ -368,7 +375,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
       <div class="hidden" id="aw-none"><?= ui_empty(t('لا توجد ترسيات تطابق هذه الفلاتر'), t('امسح الفلاتر أو جرّب كلمة أخرى.'), 'search') ?></div>
       <div class="aw-grid" id="aw-grid"></div>
       <nav class="aw-pager" id="aw-pg" aria-label="<?= e(t('صفحات الترسيات')) ?>"></nav>
-      <script type="application/json" id="aw-data"><?= json_encode(['r' => $D, 'n' => $dN, 'fail' => t('تعذّر التحميل. تحقق من اتصالك ثم أعد المحاولة.'), 'again' => t('إعادة المحاولة'), 'wait' => t('جارٍ التحميل...'), 'f' => (object)$flags, 's' => $SRCL, 'u' => url('tender_awards', ['id' => '']), 'l' => ['win' => t('الشركة الفائزة'), 'cli' => t('الجهة'), 'noval' => t('القيمة غير معلنة'), 'det' => t('التفاصيل'), 'prev' => t('الصفحة السابقة'), 'next' => t('الصفحة التالية'), 'pg' => t('الصفحة %s'), 'of' => t('%1$s من %2$s'), 'arb' => t('المصدر بالعربية'), 'csvn' => t('صُدّرت الترسيات الظاهرة: %s'), 'csv' => [t('العقد'), t('الشركة الفائزة'), t('الجهة'), t('القيمة'), t('الدولة'), t('القطاع'), t('المصدر'), t('التاريخ')]], 'en' => lang() === 'en'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
+      <script type="application/json" id="aw-data"><?= json_encode(['r' => $D, 'n' => $dN, 'pre' => $pre, 'fail' => t('تعذّر التحميل. تحقق من اتصالك ثم أعد المحاولة.'), 'again' => t('إعادة المحاولة'), 'wait' => t('جارٍ التحميل...'), 'f' => (object)$flags, 's' => $SRCL, 'u' => url('tender_awards', ['id' => '']), 'l' => ['win' => t('الشركة الفائزة'), 'cli' => t('الجهة'), 'noval' => t('القيمة غير معلنة'), 'det' => t('التفاصيل'), 'prev' => t('الصفحة السابقة'), 'next' => t('الصفحة التالية'), 'pg' => t('الصفحة %s'), 'of' => t('%1$s من %2$s'), 'arb' => t('المصدر بالعربية'), 'csvn' => t('صُدّرت الترسيات الظاهرة: %s'), 'csv' => [t('العقد'), t('الشركة الفائزة'), t('الجهة'), t('القيمة'), t('الدولة'), t('القطاع'), t('المصدر'), t('التاريخ')]], 'en' => lang() === 'en'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
       <script>
       (function () { // بيانات مضغوطة ونرسم 24 بطاقة فقط في كل صفحة
         var J = JSON.parse(document.getElementById('aw-data').textContent), R = J.r, L = J.l, PS = 24, pg = 0, $ = function (i) { return document.getElementById(i); }, grid = $('aw-grid'), S = <?= json_encode(['co' => $S0['co'], 'src' => $S0['src']]) ?>;
@@ -385,17 +392,18 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
           getting.then(function () { prep.ar = window.arNorm ? 1 : 0; cb(); }, function () { $('aw-n').innerHTML = ''; $('aw-n').append(J.fail + ' '); var b = document.createElement('button'); b.type = 'button'; b.className = 'underline font-semibold'; b.textContent = J.again; b.onclick = function () { need(cb); }; $('aw-n').append(b); }).then(function () { grid.removeAttribute('aria-busy'); }); }
         function av(n) { var x = n.replace(/^(شركة|مجموعة|تحالف|مؤسسة)\s+/, '').replace(/^ال/, ''); return (Array.from(x)[0] || '').toUpperCase(); }
         function card(r) { var f = J.f[r[5]], u = esc(J.u + r[0]);
-          return '<article class="aw-card" data-id="' + r[0] + '"><div class="aw-tags">' + (f ? '<span class="aw-tag">' + f[0] + esc(f[1]) + '</span>' : '') + '<span class="aw-srcb s-' + esc(r[6]) + '">' + esc(J.s[r[6]] || r[6]) + '</span>' + (r[7] ? '<span class="aw-sec">' + esc(r[7]) + '</span>' : '') + (J.en && /[\u0600-\u06ff]/.test(r[1]) ? '<span class="aw-srcb">' + esc(L.arb) + '</span>' : '') + '</div>'
+          return '<article class="aw-card" data-id="' + r[0] + '"><div class="aw-tags">' + (f ? '<span class="aw-tag">' + f[0] + esc(f[1]) + '</span>' : '') + '<span class="aw-srcb s-' + esc(r[6]) + '">' + esc(J.s[r[6]] || r[6]) + '</span>' + (r[13] ? '<span class="aw-srcb">' + esc(r[13]) + '</span>' : '') + (r[7] ? '<span class="aw-sec">' + esc(r[7]) + '</span>' : '') + (J.en && /[\u0600-\u06ff]/.test(r[1]) ? '<span class="aw-srcb">' + esc(L.arb) + '</span>' : '') + '</div>'
             + '<h2 class="aw-ttl" dir="auto"><a href="' + u + '">' + esc(r[1]) + '</a></h2>'
             + (r[3] ? '<div class="aw-winner"><span class="aw-av" aria-hidden="true">' + esc(av(r[3])) + '</span><div class="min-w-0"><span class="k">' + esc(L.win) + '</span><b dir="auto">' + esc(r[3]) + '</b></div></div>' : '')
             + (r[2] ? '<div class="aw-rows"><div class="aw-r"><span class="k">' + esc(L.cli) + '</span><span class="v" dir="auto">' + esc(r[2]) + '</span></div></div>' : '')
             + '<div class="aw-foot">' + (r[4] ? '<span class="aw-valp" dir="auto">' + esc(r[4]) + '</span>' : '<span class="aw-date">' + esc(L.noval) + '</span>') + '<span class="aw-date">' + esc(r[8]) + '</span><a class="aw-src" href="' + u + '" aria-label="' + esc(L.det + ': ' + r[1]) + '">' + esc(L.det) + ' ' + (J.en ? '→' : '←') + '</a></div></article>'; }
         function link() { if (ix) return; /* عنوان مركز المؤشرات يبقى كما هو حتى يعيد العدد نفسه */ var p = new URLSearchParams(location.search), set = function (k, v, d) { if (v && v !== d) p.set(k, v); else p.delete(k); }; set('co', S.co); set('src', S.src); set('q', q.value.trim()); set('sec', sec.value); set('per', per.value, '0'); set('val', val.value); set('sort', srt.value, 'new'); set('pg', String(pg + 1), '1'); var s = p.toString(); try { history.replaceState(history.state, '', location.pathname + (s ? '?' + s : '')); } catch (e) {} }
         function run(keep) { if (window.arNorm && !prep.ar) { prep.ar = 1; prep(); } if (!keep) pg = 0; var v = q.value.trim().toLowerCase(), ws = nz(v).split(/\s+/).filter(Boolean), t0 = per.value === '0' ? 0 : per.value === 'm' ? m0 : Date.now() / 1000 - per.value * 86400, vv = val.value, k = srt.value;
-          if (!full && (v || t0 || vv || sec.value || S.co || S.src || k !== 'new' || (pg + 1) * PS > R.length)) { need(function () { run(true); }); return; }
+          var pre = J.pre && !v && !t0 && !vv && k === 'new' && [S.co, S.src, sec.value].join('|') === J.pre; // الصفوف المطلوبة وصلت مع الصفحة
+          if (!full && !pre && (J.pre || v || t0 || vv || sec.value || S.co || S.src || k !== 'new' || (pg + 1) * PS > R.length)) { need(function () { run(true); }); return; }
           var hit = R.filter(function (r) { return (!ix || ix[r[0]]) && (!S.co || r[5] === S.co) && (!S.src || (S.src === 'mine' ? r[11] : r[6] === S.src)) && (!sec.value || r[7] === sec.value) && (!t0 || r[9] >= t0) && ws.every(function (w) { return r.q.indexOf(w) > -1; }) && (per.value !== 'm' || r[9] <= Date.now() / 1000) && (!vv || (vv === 'has' ? r[4] : r[10] >= +vv)); });
           hit.sort(function (a, b) { return k === 'val' ? b[10] - a[10] || b[9] - a[9] : k === 'old' ? a[9] - b[9] : b[9] - a[9]; });
-          vis = hit; var cnt = full ? hit.length : J.n, pages = Math.ceil(cnt / PS); pg = Math.max(0, Math.min(pg, pages - 1)); grid.innerHTML = hit.slice(pg * PS, pg * PS + PS).map(card).join('');
+          vis = hit; var cnt = full || pre ? hit.length : J.n, pages = Math.ceil(cnt / PS); pg = Math.max(0, Math.min(pg, pages - 1)); grid.innerHTML = hit.slice(pg * PS, pg * PS + PS).map(card).join('');
           $('aw-n').textContent = L.of.replace('%1$s', cnt.toLocaleString('en')).replace('%2$s', J.n.toLocaleString('en')); $('aw-none').classList.toggle('hidden', hit.length > 0); $('aw-fx').hidden = !(k === 'val' || (vv && vv !== 'has'));
           clr.classList.toggle('hidden', !(ix || v || sec.value || t0 || vv || S.co || S.src || k !== 'new'));
           var h = '', last = -1, btn = function (i, l, dis, lb) { return '<button type="button" aria-label="' + esc(lb || L.pg.replace('%s', i + 1)) + '"' + (dis ? ' disabled' : ' data-pg="' + i + '"') + (l == null && i === pg ? ' class="on" aria-current="page"' : '') + '>' + (l == null ? i + 1 : l) + '</button>'; };
