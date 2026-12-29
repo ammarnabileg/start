@@ -27,7 +27,7 @@ render(t('الذكاء الاصطناعي'), 'assistant', function () use ($conn
     $ftTotal = count(ai_presets()) + count(ai_insights()) + count(ai_special_features());
     $ftOn = $ftTotal - count(array_intersect(ai_feature_keys(), ai_disabled($wid)));
     $agent = can('inbox.reply') || $owner; $replyOn = ai_auto_enabled($wid, 'reply') && ai_feature_on('auto_reply'); // المفتاح الفعلي، لا وجود الإعدادات
-    $kbEmpty = trim(ai_kb($wid)) === '';
+    $kbEmpty = $GLOBALS['kb_empty'][$wid] = trim(ai_kb($wid)) === ''; // تقرؤه لوحة الرد الذكي في الصفحة نفسها
     $conn = $connected ? ai_connection() : null;
     $provName = $conn ? ($reg[$conn['provider']]['name'] ?? $conn['provider']) : '';
     $spaces = ['overview' => t('نظرة عامة'), 'models' => t('الموديلات والتوجيه'), 'features' => t('الميزات'), 'agent' => t('الرد الذكي'), 'usage' => t('الاستهلاك والإعدادات')];
