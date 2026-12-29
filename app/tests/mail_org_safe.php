@@ -6,6 +6,14 @@ $db = db(); $w = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w ORDER
 $x = 'zq' . bin2hex(random_bytes(4)); $me = 'me@own-company.com';
 foreach (['a@sales.acme.com' => 'acme.com', 'a@mail.acme.com.sa' => 'acme.com.sa', 'a@gmail.com' => '', 'a@outlook.sa' => '', 'bad' => ''] as $e => $d) $is("domain of $e", mo_base($e), $d);
 $is('a colleague gets no buttons', mo_card('x@own-company.com', $me, ''), null);
+foreach (['a@mail.acme.com' => ['mail.acme.com', 'acme.com'], 'a@gmail.com' => [], 'a@mail.com' => []] as $e => $d) $is("company domains of $e", ms_doms($e), $d);
+$db->prepare("INSERT INTO vendors (workspace_id, name, domain, services, status, rating, is_dist, is_vendor) VALUES (?, 'ZQ vendor', ?, '[]', 'potential', 0, 0, 1)")->execute([$wid, $x . 'p.com']); $vid = (int)$db->lastInsertId();
+try {
+    $pp = [['n' => 'Ali', 'e' => "ali@{$x}p.com"], ['n' => 'News', 'e' => "hello@mail.{$x}p.com"], ['n' => 'Other', 'e' => 'z@elsewhere-co.com']]; $fl = function () use (&$pp, $x, $me) { return array_column(mo_people(['p' => $pp, 'n' => 3], "hello@mail.{$x}p.com", $me)['p'], 'vc'); };
+    $is('vendor people can be added', $fl(), [0, 0, -1]); $r = mo_people_add("ali@{$x}p.com", $me, json_encode([['name' => 'Ali', 'email' => "ali@{$x}p.com", 'phone' => '+966501234567'], ['name' => 'Other', 'email' => 'z@elsewhere-co.com'], ['email' => ['bad']]])); $is('only this company is added', [$r['n'], $r['ok_l']], [1, ["ali@{$x}p.com"]]);
+    $is('the saved one is marked', $fl(), [1, 0, -1]); $r = mo_people_add("ali@{$x}p.com", $me, json_encode([['name' => 'Changed', 'email' => "ALI@{$x}p.com", 'phone' => '+966509999999']])); $q = $db->prepare('SELECT name, phone FROM vendor_contacts WHERE vendor_id = ?'); $q->execute([$vid]); $is('adding again changes nothing', [$r['n'], $q->fetchAll(PDO::FETCH_NUM)], [0, [['Ali', '+966501234567']]]);
+    $e = ''; try { mo_people_add('a@not-a-vendor-co.com', $me, '[{"email":"a@not-a-vendor-co.com"}]'); } catch (RuntimeException $q) { $e = 'no'; } $is('not a vendor: refused', $e, 'no'); $is('not a vendor: no buttons', isset(mo_people(['p' => $pp], 'a@not-a-vendor-co.com', $me)['v']), false);
+} finally { $db->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$vid]); $db->prepare('DELETE FROM vendors WHERE id = ?')->execute([$vid]); }
 try {
     foreach (['t' => 'crm_companies', 'v' => 'vendors', 'c' => 'competitors'] as $k => $tb) {
         $em = "ali@mx.$x$k.com"; $c = mo_card($em, $me, 'Ali'); $is("$k: all three offered", $c['k'] ?? null, ['t', 'v', 'c']); $is("$k: domain", $c['d'] ?? null, "$x$k.com");
