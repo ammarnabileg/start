@@ -11,7 +11,7 @@ function pwned_password_count(string $pw): ?int
     $h = strtoupper(sha1($pw)); $pre = substr($h, 0, 5); $suf = substr($h, 5);
     try {
         $ch = net_curl_init('https://api.pwnedpasswords.com/range/' . $pre);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_HTTPHEADER => ['Add-Padding: true', 'User-Agent: AIPush']]);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 4, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_HTTPHEADER => ['Add-Padding: true', 'User-Agent: Mozilla/5.0 (compatible; link-check)']]);
         $body = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
         if ($body === false || $code !== 200) return null;
         foreach (explode("\n", (string)$body) as $ln) {
@@ -38,7 +38,7 @@ function xon_email_breaches(string $email, bool $fresh = false): array
     if (!$fresh && ($c = json_decode((string)setting($key, ''), true)) && ($c['at'] ?? 0) > time() - 7 * 86400) return ['ok' => true, 'breaches' => $c['b'], 'at' => $c['at']];
     try {
         $ch = net_curl_init('https://api.xposedornot.com/v1/check-email/' . rawurlencode($email));
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_HTTPHEADER => ['User-Agent: AIPush']]);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (compatible; link-check)']]);
         $body = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
         if ($body === false) return ['ok' => false, 'breaches' => [], 'err' => 'network'];
         $j = json_decode((string)$body, true);

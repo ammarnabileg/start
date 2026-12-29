@@ -1,4 +1,4 @@
-// AIPush على لينكدإن: لوحة جانبية + زر داخل الصفحة + كشف بالجملة
+// ungiz.com على لينكدإن: لوحة جانبية + زر داخل الصفحة + كشف بالجملة
 (function () {
   if (window.__aipush) return; window.__aipush = 1;
   const AR = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('ar');
@@ -26,9 +26,9 @@
 
   function ensure() {
     if (panel) return;
-    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>AI</b>'; tab.title = T('AIPush · اسحبها لأي مكان', 'AIPush · drag to move'); document.body.appendChild(tab); dragTab(tab);
+    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>AI</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); dragTab(tab);
     panel = document.createElement('aside'); panel.id = 'ap-panel'; panel.setAttribute('dir', AR ? 'rtl' : 'ltr');
-    panel.innerHTML = '<header class="ap-h"><span class="ap-logo">AI</span><div class="ap-ht"><b>AIPush</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
+    panel.innerHTML = '<header class="ap-h"><span class="ap-logo">AI</span><div class="ap-ht"><b>ungiz.com</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
     document.body.appendChild(panel);
     panel.addEventListener('click', onClick); panel.addEventListener('submit', onSubmit);
   }
@@ -45,7 +45,7 @@
   const avatar = (src, name) => src ? '<img class="ap-av" src="' + esc(src) + '" alt="">' : '<span class="ap-av">' + esc((name || '?').charAt(0)) + '</span>';
 
   const X = window.__apx = { T, AR, esc, ask, toast, copy, I, C, errText, avatar, kind, pageName, pageHeadline, pageDomain, open: () => toggle(true), held: () => held, status: () => st };
-  const extra = k => { try { if (X.after) X.after(k); } catch (e) { console.warn('AIPush', e); } };
+  const extra = k => { try { if (X.after) X.after(k); } catch (e) { console.warn('ungiz.com', e); } };
   async function render() {
     if (X.lock) return; const k = kind(); C(skel());
     if (k === 'person') return renderPerson();
@@ -72,7 +72,7 @@
     const row = (ic, v, act) => '<div class="ap-field"><span class="ap-fi">' + ic + '</span><span class="ap-fv" dir="ltr">' + (v ? esc(v) : '<em>' + (act || T('غير متوفر', 'Not available')) + '</em>') + '</span>' + (v ? '<button class="ap-ib" data-copy="' + esc(v) + '" title="' + T('نسخ', 'Copy') + '">' + I.copy + '</button>' : '') + '</div>';
     let h = '<div class="ap-card"><h4 class="ap-sec">' + T('بيانات التواصل', 'Contact details') + '</h4>' + row(I.mail, d.email) + row(I.phone, d.phone, d.pending ? T('الرقم في الطريق…', 'Phone on its way…') : '') +
       '<div class="ap-quick">' + (wa.length >= 8 ? '<a class="ap-btn wa" target="_blank" href="https://wa.me/' + wa + '">' + I.wa + 'WhatsApp</a>' : '') + (d.email ? '<a class="ap-btn" href="mailto:' + esc(d.email) + '">' + I.mail + T('إيميل', 'Email') + '</a>' : '') + (d.phone ? '<a class="ap-btn" href="tel:' + esc(d.phone) + '">' + I.phone + T('اتصال', 'Call') + '</a>' : '') + '</div></div>';
-    if (d.added) return h + '<a class="ap-btn pri full" data-open="' + esc(d.added) + '">' + I.check + T('أُضيف — افتح في المنصة', 'Added — open in AIPush') + '</a>';
+    if (d.added) return h + '<a class="ap-btn pri full" data-open="' + esc(d.added) + '">' + I.check + T('أُضيف — افتح في المنصة', 'Added — open in ungiz.com') + '</a>';
     const pipes = Object.entries(st.pipelines || {}), stages = Object.entries(st.stages || {});
     h += '<form class="ap-card ap-form" id="ap-add"><h4 class="ap-sec">' + T('أضفه إلى', 'Add to') + '</h4>' +
       '<div class="ap-seg"><label><input type="radio" name="dest" value="lead" checked><span>' + T('عملائي', 'My leads') + '</span></label><label><input type="radio" name="dest" value="vendor"' + ((st.vendors || []).length ? '' : ' disabled') + '><span>' + T('أشخاص مورد', 'A vendor') + '</span></label></div>' +
@@ -169,7 +169,7 @@
     let row = btns[0].parentElement; const need = Math.min(2, same.length);
     while (row && row !== document.body && same.filter(b => row.contains(b)).length < need) row = row.parentElement;
     if (!row || row === document.body) return;
-    const b = document.createElement('button'); b.id = 'ap-inline'; b.type = 'button'; b.innerHTML = '<span class="ap-dot">AI</span><span>' + T('كشف بـ AIPush', 'Reveal with AIPush') + '</span>'; b.onclick = () => toggle(true);
+    const b = document.createElement('button'); b.id = 'ap-inline'; b.type = 'button'; b.innerHTML = '<span class="ap-dot">AI</span><span>' + T('كشف بـ ungiz.com', 'Reveal with ungiz.com') + '</span>'; b.onclick = () => toggle(true);
     const h = Math.round(btns[0].getBoundingClientRect().height); if (h >= 28 && h <= 48) b.style.height = h + 'px';
     row.appendChild(b);
   }

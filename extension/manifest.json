@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "AIPush",
-  "version": "3.0.1",
+  "name": "ungiz.com",
+  "version": "3.1.0",
   "description": "Your sales and personal-brand assistant on LinkedIn, Gmail and WhatsApp Web.",
   "permissions": [
     "storage",
@@ -10,7 +10,7 @@
     "tabs"
   ],
   "host_permissions": [
-    "https://shohad.com/*",
+    "https://ungiz.com/*",
     "https://www.linkedin.com/*",
     "https://mail.google.com/*",
     "https://web.whatsapp.com/*"

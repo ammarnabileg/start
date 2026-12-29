@@ -4,7 +4,7 @@ $pdo = db();
 $wid = (int)ws('id');
 $registry = connector_registry(); if (!connections('apify')) unset($registry['apify']); // متوقف: يظهر فقط لمن ربطه من قبل، ليحذفه
 
-// وكيل AIPush على واتساب: توليد كود ربط / إلغاء ربط رقم
+// وكيل ungiz.com على واتساب: توليد كود ربط / إلغاء ربط رقم
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['wa_code', 'wa_unlink'], true)) {
     if (!empty($_SESSION['impersonator'])) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('connectors') . '#wa-agent'); } // الرمز يعطي هاتفًا صلاحية باسم صاحب الحساب
     if ($_POST['action'] === 'wa_code') {
@@ -478,7 +478,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         ?>
       <?php $waC = wa_agent_cfg(); $waLinks = wa_agent_links_ws((int)ws('id')); $waCode = ''; $waLeft = 0; $wc0 = $_SESSION['wa_agent_code'] ?? null; // يبقى ظاهرًا حتى يُستخدم أو تنتهي مدته
         if (is_array($wc0) && (int)($wc0['w'] ?? 0) === (int)ws('id')) { $wq = db()->prepare('SELECT TIMESTAMPDIFF(MINUTE, NOW(), expires_at) FROM wa_agent_codes WHERE code = ? AND workspace_id = ? AND expires_at > NOW()'); $wq->execute([(string)$wc0['c'], (int)ws('id')]); $wl = $wq->fetchColumn(); if ($wl !== false) { $waCode = (string)$wc0['c']; $waLeft = max(1, (int)$wl); } else unset($_SESSION['wa_agent_code']); }
-        $waDef = ['name' => t('AIPush على واتساب'), 'ic' => 'whatsapp', 'color' => '#25D366', 'logo' => 'W', 'category' => 'social', 'description' => t('اسأل وكيل AIPush عن أرقامك وأنشئ المنشورات وتابع العملاء، بالنص أو بالصوت.')];
+        $waDef = ['name' => t('ungiz.com على واتساب'), 'ic' => 'whatsapp', 'color' => '#25D366', 'logo' => 'W', 'category' => 'social', 'description' => t('اسأل وكيل ungiz.com عن أرقامك وأنشئ المنشورات وتابع العملاء، بالنص أو بالصوت.')];
         $stOf['wa-agent'] = $waLinks ? 'ok' : 'off'; $stN[$stOf['wa-agent']]++; $cards = ['wa-agent' => $waDef] + $registryS; $nl = count($waLinks);
         $stL = ['ok' => t('متصل'), 'err' => t('يحتاج مراجعة'), 'paused' => t('متوقف يدويًّا'), 'off' => t('غير متصل')];
         $social = 'facebook فيسبوك instagram انستجرام tiktok تيك توك youtube يوتيوب linkedin لينكدان twitter x تويتر snapchat سناب سوشيال social'; $mailW = 'email e-mail mail ايميل بريد الكتروني'; $aiW = 'ai ذكاء اصطناعي chatgpt gpt claude كلود gemini جيميناي';
@@ -586,7 +586,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
               <form method="post" class="wag-row"><?= csrf_field() ?><input type="hidden" name="action" value="wa_unlink"><input type="hidden" name="link" value="<?= (int)$l['id'] ?>">
                 <span dir="ltr" class="font-semibold">+<?= e($l['phone']) ?></span>
                 <span class="text-xs text-ink-500"><?= e(['read' => t('قراءة فقط'), 'write' => t('قراءة وتعديل'), 'publish' => t('قراءة وتعديل ونشر')][(string)($l['scopes'] ?? '')] ?? (string)($l['scopes'] ?? '')) ?> · <span dir="ltr"><?= e($nice($l['created_at'] ?? '')) ?></span></span>
-                <button class="wag-x" data-confirm="<?= e(t('فصل هذا الرقم؟ لن يستطيع مراسلة وكيل AIPush عن شركتك.')) ?>" data-confirm-danger data-confirm-ok="<?= e(t('فصل')) ?>"><?= e(t('فصل')) ?></button>
+                <button class="wag-x" data-confirm="<?= e(t('فصل هذا الرقم؟ لن يستطيع مراسلة وكيل ungiz.com عن شركتك.')) ?>" data-confirm-danger data-confirm-ok="<?= e(t('فصل')) ?>"><?= e(t('فصل')) ?></button>
               </form>
             <?php endforeach; ?>
           </div>

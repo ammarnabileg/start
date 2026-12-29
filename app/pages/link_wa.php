@@ -36,7 +36,7 @@ auth_page(t('اربط واتساب بحسابك'), function () use ($code, $st, 
       <form method="post" class="auth-wr-num"><?= csrf_field() ?><input type="hidden" name="action" value="rm"><input type="hidden" name="phone" value="<?= e($p) ?>"><span><?= e(t('رقم مربوط:')) ?> <bdi dir="ltr">+<?= e($p) ?></bdi></span><button type="submit" class="auth-link"><?= e(t('إلغاء الربط')) ?></button></form>
     <?php endforeach;
     if ($code !== '') wr_box($code, $st, url('link_wa', ['wr' => 1]), [
-        'sent' => ['success', 'check', t('تم ربط رقمك بحسابك. تستطيع الآن استعادة كلمة المرور من واتساب، وسؤال وكيل AIPush من المحادثة نفسها.')],
+        'sent' => ['success', 'check', t('تم ربط رقمك بحسابك. تستطيع الآن استعادة كلمة المرور من واتساب، وسؤال وكيل ungiz.com من المحادثة نفسها.')],
         'expired' => ['warn', 'alert', t('انتهت صلاحية هذا الكود. اطلب كودًا جديدًا.')]]); ?>
       <form method="post" data-wr="sent"<?= $st === 'sent' ? '' : ' hidden' ?>><?= csrf_field() ?><input type="hidden" name="action" value="done"><button type="submit" class="btn-primary"><?= e(t('المتابعة إلى المنصة')) ?></button></form>
       <form method="post" data-wr="expired"<?= $st === 'expired' ? '' : ' hidden' ?>><?= csrf_field() ?><input type="hidden" name="action" value="new"><button type="submit" class="btn-primary"><?= e(t('كود جديد')) ?></button></form>

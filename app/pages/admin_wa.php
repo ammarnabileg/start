@@ -1,10 +1,10 @@
 <?php
-/** إدارة المنصة: محادثات وكيل AIPush على واتساب (مثل صندوق واتساب في vital) */
+/** إدارة المنصة: محادثات وكيل ungiz.com على واتساب (مثل صندوق واتساب في vital) */
 $phone = is_string($_GET['c'] ?? '') ? (preg_match('/^lid\d{1,30}$/', (string)($_GET['c'] ?? '')) ? (string)$_GET['c'] : preg_replace('/\D+/', '', (string)($_GET['c'] ?? ''))) : ''; // lid… = محادثة لا يكشف واتساب رقم صاحبها
 $mine = (int)($GLOBALS['wa_mine'] ?? 0); $P = $mine ? 'my_wa' : 'admin_wa';
 $myLs = $mine ? uc_wa_mine($mine) : []; // أرقام صاحب الصفحة، والرئيسي أولها
 $okL = function ($v): string { return is_string($v) && preg_match('/^[1-9]\d*(_[2-9])?$/', $v) ? $v : ''; };
-$line = $mine ? uc_wa_own_line($mine, $_GET['l'] ?? '') : $okL($_GET['l'] ?? ''); // فارغ = رقم AIPush، وإلا خط مستخدم مربوط
+$line = $mine ? uc_wa_own_line($mine, $_GET['l'] ?? '') : $okL($_GET['l'] ?? ''); // فارغ = رقم ungiz.com، وإلا خط مستخدم مربوط
 if ($mine) {
     if (!$myLs) { flash('error', t('اربط واتسابك من «حسابي» أولًا.')); redirect(url('account') . '#uc'); }
     $my = uc_wa_my_line($line); $lines = $my ? [$my] : [];
@@ -83,7 +83,7 @@ if ($line) {
 } else {
 $convs = wa_agent_convs($q, $onlyUnread);
 $thread = $phone !== '' ? wa_agent_thread($phone) : [];
-// وسائط رقم AIPush: نطابق رسائل القاعدة مع رسائل الخادم بمعرّف الرسالة
+// وسائط رقم ungiz.com: نطابق رسائل القاعدة مع رسائل الخادم بمعرّف الرسالة
 if ($thread && $aiInst !== '' && function_exists('uc_wa_ready') && uc_wa_ready()) {
     // بعض جهات الاتصال يحفظها واتساب بمعرّف @lid لا بالرقم: نعرفه من أي رسالة محفوظة
     $jid = $phone; foreach (array_reverse($thread) as $tm0) if (!empty($tm0['msg_id'])) { try { $fr = uc_wa_api('POST', '/chat/findMessages/' . $aiInst, ['where' => ['key' => ['id' => $tm0['msg_id']]], 'limit' => 1]); $fm = ($fr['messages']['records'] ?? $fr)[0] ?? []; if (!empty($fm['key']['remoteJid'])) $jid = (string)$fm['key']['remoteJid']; } catch (Throwable $e) {} break; }
@@ -128,7 +128,7 @@ function waa_av(?string $name, string $phone): string
 render($mine ? t('واتساب الشخصي') : t('محادثات واتساب'), $P, function () use ($members, $others, $replyTo, $anon, $myLs, $mine, $P, $convs, $thread, $phone, $cur, $q, $onlyUnread, $cfg, $lines, $line, $curLine, $lead, $unreadAll) { $L = $line && (!$mine || count($myLs) > 1) ? ['l' => $line] : []; $title = ($cur['name'] ?? '') ?: ($lead['name'] ?? '') ?: ($anon ? t('جهة اتصال بلا رقم') : '+' . $phone); ?>
   <div class="wx<?= $phone !== '' ? ' has-c' : '' ?><?= $mine ? ' mine' : '' ?>" id="wx" data-line="<?= e((string)$line) ?>" data-u="<?= (int)(current_user()['id'] ?? 0) ?>" data-c="<?= e($phone) ?>">
     <?php if (!$mine): ?><nav class="wx-rail" aria-label="<?= e(t('الأرقام')) ?>">
-      <a href="<?= e(url('admin_wa')) ?>" class="wx-ln<?= !$line ? ' on' : '' ?>" title="<?= e('AIPush' . ($cfg['number'] !== '' ? ' · +' . $cfg['number'] : '')) ?>"><span class="wx-lav wx-lav-ai">AI</span><i class="wx-dot on"></i></a>
+      <a href="<?= e(url('admin_wa')) ?>" class="wx-ln<?= !$line ? ' on' : '' ?>" title="<?= e('ungiz.com' . ($cfg['number'] !== '' ? ' · +' . $cfg['number'] : '')) ?>"><span class="wx-lav wx-lav-ai">AI</span><i class="wx-dot on"></i></a>
       <?php foreach ($lines as $ln): ?>
         <a href="<?= $ln['open'] ? e(url('admin_wa', ['l' => $ln['uid']])) : '#' ?>" class="wx-ln<?= $line === $ln['uid'] ? ' on' : '' ?><?= $ln['open'] ? '' : ' off' ?>" title="<?= e($ln['name'] . ($ln['number'] ? ' · +' . $ln['number'] : '') . ($ln['ws'] ? ' · ' . $ln['ws'] : '') . ($ln['open'] ? '' : ' · ' . t('غير متصل'))) ?>"><?= waa_av($ln['name'], (string)$ln['uid']) ?><i class="wx-dot<?= $ln['open'] ? ' on' : '' ?>"></i></a>
       <?php endforeach; ?>
@@ -137,7 +137,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
     <aside class="wx-side">
       <div class="wx-sh">
         <?php if (count($myLs) > 1): ?><nav class="wx-my" aria-label="<?= e(t('أرقامك')) ?>"><?php foreach ($myLs as $x): ?><a href="<?= e(url('my_wa', ['l' => $x['id']])) ?>" dir="ltr" class="<?= $x['id'] === $line ? 'on' : '' ?>"<?= $x['id'] === $line ? ' aria-current="page"' : '' ?>><?= $x['main'] ? '<i title="' . e(t('الرئيسي')) . '">★</i>' : '' ?>+<?= e($x['number']) ?></a><?php endforeach; ?></nav><?php endif; ?>
-        <div class="wx-sh-t"><div><h2><?= e(t('المحادثات')) ?></h2><small><?= e($curLine ? $curLine['name'] . ($curLine['ws'] ? ' · ' . $curLine['ws'] : '') : 'AIPush') ?><?php $nn = $curLine ? $curLine['number'] : $cfg['number']; if ($nn): ?> · <span dir="ltr">+<?= e($nn) ?></span><?php endif; ?></small></div>
+        <div class="wx-sh-t"><div><h2><?= e(t('المحادثات')) ?></h2><small><?= e($curLine ? $curLine['name'] . ($curLine['ws'] ? ' · ' . $curLine['ws'] : '') : 'ungiz.com') ?><?php $nn = $curLine ? $curLine['number'] : $cfg['number']; if ($nn): ?> · <span dir="ltr">+<?= e($nn) ?></span><?php endif; ?></small></div>
           <?php if ($unreadAll): ?><span class="wx-badge"><?= (int)$unreadAll ?></span><?php endif; ?></div>
         <form class="wx-search" method="get" onsubmit="return false">
           <?= ui_icon('search', 'w-4 h-4') ?><input id="wx-q" aria-label="<?= e(t('بحث بالاسم أو الرقم')) ?>" value="<?= e($q) ?>" placeholder="<?= e(t('بحث بالاسم أو الرقم')) ?>" autocomplete="off">
@@ -167,7 +167,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
       <?php if ($phone === ''): ?>
         <div class="wx-empty">
           <span class="wx-big"><?= ui_icon('chat', 'w-10 h-10') ?></span>
-          <h2><?= e($mine ? t('واتساب الشخصي') : ($curLine ? t('واتساب %s', $curLine['name']) : t('واتساب AIPush'))) ?></h2>
+          <h2><?= e($mine ? t('واتساب الشخصي') : ($curLine ? t('واتساب %s', $curLine['name']) : t('واتساب ungiz.com'))) ?></h2>
           <?php if ($mine): ?><p><?= e(t('هذه محادثاتك أنت من رقمك المربوط، ولا تظهر لزملائك في الشركة.')) ?></p><?php endif; ?>
           <p><?= e(t('اختر محادثة من القائمة لعرض الرسائل والرد عليها. الرسائل الجديدة تظهر هنا تلقائيًا.')) ?></p>
           <?php if ($nn): ?><span class="wx-num" dir="ltr">+<?= e($nn) ?></span><?php endif; ?>
@@ -238,7 +238,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
           <div class="wx-row">
             <button type="button" class="wx-ib" id="wx-ebtn" aria-label="<?= e(t('رموز تعبيرية')) ?>" title="<?= e(t('رموز تعبيرية')) ?>"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5a5.5 5.5 0 0 0 5-3.2H7a5.5 5.5 0 0 0 5 3.2z"/></svg></button>
             <button type="button" class="wx-ib" id="wx-qbtn" aria-label="<?= e(t('ردود سريعة')) ?>" title="<?= e(t('ردود سريعة')) ?>"><?= ui_icon('zap', 'w-5 h-5') ?></button>
-            <textarea name="text" rows="1" dir="auto" required maxlength="4096" aria-label="<?= e(t('نص الرسالة')) ?>" placeholder="<?= e($mine ? t('اكتب ردًّا يُرسل من رقمك الشخصي…') : ($curLine ? t('اكتب ردًّا يُرسل من رقم %s…', $curLine['name']) : t('اكتب ردًّا يُرسل من رقم AIPush…'))) ?>"></textarea>
+            <textarea name="text" rows="1" dir="auto" required maxlength="4096" aria-label="<?= e(t('نص الرسالة')) ?>" placeholder="<?= e($mine ? t('اكتب ردًّا يُرسل من رقمك الشخصي…') : ($curLine ? t('اكتب ردًّا يُرسل من رقم %s…', $curLine['name']) : t('اكتب ردًّا يُرسل من رقم ungiz.com…'))) ?>"></textarea>
             <button class="wx-send" aria-label="<?= e(t('إرسال')) ?>"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12 2-12 2z"/></svg></button>
           </div>
         </form>

@@ -4,7 +4,7 @@
  * تعمل مباشرة لا عبر الويب، لأن بوابة الخادم تقطع أي طلب بعد 5 دقائق، ولا يُكتب الرمز في جدول المهام.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
-$_SERVER['HTTP_HOST'] = $_SERVER['HTTP_HOST'] ?? 'shohad.com';
+$_SERVER['HTTP_HOST'] = $_SERVER['HTTP_HOST'] ?? 'ungiz.com';
 $_SERVER += ['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '127.0.0.1'];
 $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = $_SERVER['REQUEST_URI'] = '/index.php'; // روابط الرسائل والإشعارات
 chdir(dirname(__DIR__)); ob_start();

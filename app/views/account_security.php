@@ -27,7 +27,7 @@ $dvRow = function (array $r, bool $live, bool $hide = false) use ($imp, $hid, $p
             <div class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3" role="status"><?= e(t('هذه رموزك الاحتياطية، ولن تظهر مرة أخرى. احفظها خارج هاتفك: كل رمز يُدخلك مرة واحدة إذا فقدت الهاتف.')) ?></div>
             <ul class="tfa-rc" id="tfa-rc"><?php foreach ($tfaCodes as $c): ?><li><?= e($c) ?></li><?php endforeach; ?></ul>
             <footer class="gap-2"><button type="button" class="btn-ghost" id="tfa-cp" data-ok="<?= e(t('نُسخت')) ?>"><?= e(t('نسخ الرموز')) ?></button><button type="button" class="btn-ghost" id="tfa-dl"><?= e(t('تنزيلها ملفًا')) ?></button></footer>
-          <?php elseif ($tfaSet !== ''): $issuer = trim((string)setting('site_name', '')) ?: 'AIPush';
+          <?php elseif ($tfaSet !== ''): $issuer = trim((string)setting('site_name', '')) ?: 'ungiz.com';
             $uri = 'otpauth://totp/' . rawurlencode($issuer) . ':' . rawurlencode((string)$me['email']) . '?secret=' . $tfaSet . '&issuer=' . rawurlencode($issuer); ?>
             <div class="tfa-set"><div class="tfa-qr" id="tfa-qr" data-u="<?= e($uri) ?>" role="img" aria-label="<?= e(t('رمز QR للتطبيق')) ?>"></div>
               <ol><li><?= e(t('ثبّت تطبيق مصادقة مثل Google Authenticator أو Microsoft Authenticator.')) ?></li><li><?= e(t('امسح الرمز من التطبيق، أو اكتب المفتاح يدويًا:')) ?> <code class="tfa-key"><?= e(trim(chunk_split($tfaSet, 4, ' '))) ?></code></li><li><?= e(t('اكتب الرمز الذي يظهر في التطبيق.')) ?></li></ol></div>
