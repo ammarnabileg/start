@@ -59,6 +59,8 @@ function grow_take(string $k, int $max, array $also = []): bool
     return $ok;
 }
 
+/** إرجاع ما أُخذ من حد اليوم لطلب لم يكتمل */
+function grow_give(string $k, array $also = []): void { day_state_edit('grow_state', function (array $st) use ($k, $also) { foreach (array_merge([$k], $also) as $x) $st[$x] = max(0, (int)($st[$x] ?? 0) - 1); return $st; }); }
 /** طلب ذكاء اصطناعي واحد بحد يومي؛ null لو مقفول أو الحد خلص أو حصل خطأ (والأداة بترجع للنسخة المجانية) */
 function grow_ai(string $sys, string $user, int $max = 900): ?array
 {

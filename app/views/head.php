@@ -155,7 +155,7 @@ function pref_here(string $page, array $q): void
 /** زرارين اللغة والوضع: تبديل الوضع فوري من غير تحميل، واللغة بمؤشر بيتحرك */
 function pref_switch(string $page = 'pref', array $q = []): string
 {
-    $l = lang(); $dark = theme() === 'dark';
+    $l = lang(); $dark = theme() === 'dark'; if ($page === 'pref' && !current_user() && is_string($_GET['p'] ?? null)) $q += ['to' => $_GET['p']]; // متصفح لا يرسل الصفحة السابقة: يبقى الزائر في صفحته
     $sun = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
     $moon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>';
     $lang = '<div class="lang-seg tb relative p-[3px] text-xs font-semibold" role="group" aria-label="' . e(t('اللغة')) . '">'

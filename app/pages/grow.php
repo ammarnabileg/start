@@ -8,14 +8,15 @@ $CTRY = grow_countries(); $LANGS = grow_langs(); $who = $me ? 'u' . $me['id'] : 
 $G = is_array($_SESSION['grow'] ?? null) && isset($_SESSION['grow']['v2']) ? $_SESSION['grow'] : null; // v2: صيغة لا تحمل أسماء كاملة
 
 /** أشخاص الشركة المختارة: بحث واحد لكل شركة في الجلسة، وبحد يومي للزائر */
-$people = function (int $ci) use (&$G, $who, $me): ?string {
+$pCode = 200;
+$people = function (int $ci) use (&$G, $who, $me, &$pCode): ?string {
     if (isset($G['ppl'][$ci])) return null;
-    if (throttle_count('gpp', $who, 1439) >= ($me ? 50 : 15)) return t('وصلت إلى حد البحث اليومي. حاول غدًا.');
+    if (throttle_count('gpp', $who, 1439) >= ($me ? 50 : 15)) { $pCode = 429; return t('وصلت إلى حد البحث اليومي. حاول غدًا.'); }
     throttle_hit('gpp', $who); $c = $G['ag'][$ci]; $ppl = [];
     $byName = $c['oid'] === '' && $c['domain'] === ''; // بالاسم فقط: Apollo يتجاهل المرشّح، فنبحث بالكلمات ونقبل من شركته بالاسم نفسه
     $body = $c['oid'] !== '' ? ['organization_ids' => [$c['oid']]] : ($c['domain'] !== '' ? ['q_organization_domains_list' => [$c['domain']]] : ['q_keywords' => $c['name']]);
     $norm = function ($x) { return (string)preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string)$x)); }; $cn = $norm($c['name']);
-    $res = grow_people($body + ['per_page' => $byName ? 25 : 5]); if ($res === null) return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.');
+    $res = sess_free(function () use ($body, $byName) { return grow_people($body + ['per_page' => $byName ? 25 : 5]); }); if ($res === null) { throttle_undo('gpp', $who); $pCode = 503; return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.'); }
     foreach ($res as $p) {
         $on = $norm($p['organization']['name'] ?? '');
         if ($byName && ($on === '' || $cn === '' || (strpos($on, $cn) === false && strpos($cn, $on) === false))) continue;
@@ -35,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['co'])) {
     $ajax = in_str($_POST, 'ajax', 1) === '1'; $co = in_str($_POST, 'co', 2); $ci = ctype_digit($co) ? (int)$co : -1;
     if (!$G || !isset($G['ag'][$ci])) { if ($ajax) { http_response_code(410); exit(e(t('انتهت الجلسة. أعد التحليل.'))); } redirect(url('grow')); }
     $e = $people($ci);
-    if ($ajax) { header('Cache-Control: no-store'); if ($e !== null) http_response_code(429); exit($peopleHtml($ci, $e)); }
+    if ($ajax) { header('Cache-Control: no-store'); if ($e !== null) http_response_code($pCode); exit($peopleHtml($ci, $e)); }
     $_SESSION['grow_open'] = [$ci, $e]; redirect(url('grow') . '#targets');
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -48,10 +49,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($F && (int)$F['error'] !== UPLOAD_ERR_NO_FILE && ((int)$F['error'] !== UPLOAD_ERR_OK || (int)$F['size'] > 15 * 1048576)) $err = t('تعذّر رفع الملف. الحد 15 ميجابايت.');
     elseif ($F && (int)$F['error'] === UPLOAD_ERR_OK && !in_array($ext, ['pdf', 'docx', 'pptx', 'txt'], true)) $err = t('نوع الملف غير مدعوم. ارفع PDF أو Word أو PowerPoint أو ملفًا نصيًا.');
     elseif (($used = throttle_count('grow', $who, 1439)) >= ($me ? 30 : $GC['ip'])) $err = $me || !$canReg ? t('وصلت إلى حد اليوم. حاول غدًا.') : t('وصلت إلى حد اليوم. أنشئ حسابًا للمتابعة، أو حاول غدًا.');
+    elseif (throttle_count('growf', $who, 1439) >= ($me ? 60 : 20)) $err = t('محاولات كثيرة لم تكتمل اليوم. حاول غدًا.'); // حد منفصل للمواقع التي لا تُقرأ
     elseif (!grow_take('run', 1000, $used ? [] : ['vis'])) $err = t('وصلت الأداة إلى حدها اليومي. حاول غدًا.');
     if ($err === '') {
         throttle_hit('grow', $who); session_write_close(); set_time_limit(150); $html = ''; $prof = '';
         try { $x = anl_extra($u, $html); } catch (Throwable $e) { error_log('grow: ' . $e->getMessage()); $x = []; }
+        if (!$x) { throttle_undo('grow', $who); throttle_hit('growf', $who); grow_give('run', $used ? [] : ['vis']); } // لم يخرج تقرير: لا يُحسب من حصته
         if (!$x) $err = t('تعذّرت قراءة موقعك. تأكد من الرابط، أو من أن الموقع لا يمنع القراءة الآلية.');
         else {
             $html = (string)$html; $heads = [];
@@ -112,6 +115,8 @@ $title = t('خطة نمو مجانية لشركتك');
 <head>
 <?php page_head($title . ' · ' . $siteName); ?>
 <meta name="description" content="<?= e(t('اكتب رابط موقعك واحصل على تموضع مقترح، وفحص لموقعك في محركات البحث، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')) ?>">
+<?php if ($hb = site_base()): $gu = $hb . '/index.php?p=grow'; $gu = function_exists('clean_url') ? clean_url($gu) : $gu; ?><link rel="canonical" href="<?= e($gu) ?>"><meta property="og:url" content="<?= e($gu) ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
+<meta property="og:type" content="website"><meta property="og:title" content="<?= e($title . ' · ' . $siteName) ?>"><meta property="og:description" content="<?= e(t('اكتب رابط موقعك واحصل على تموضع مقترح، وفحص لموقعك في محركات البحث، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')) ?>">
 <?= grow_picker_css() ?>
 </head>
 <body class="font-sans bg-ink-50">
@@ -140,10 +145,10 @@ $title = t('خطة نمو مجانية لشركتك');
     <h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('التموضع المقترح')) ?></h3>
     <p class="rounded-xl bg-ink-50 border border-ink-200 p-4 leading-relaxed" dir="auto"><?= e(($A['positioning'] ?? '') !== '' ? $A['positioning'] : ($svc ? t('%s: متخصصون في %s.', $G['name'], implode(t('، '), array_slice($svc, 0, 2))) : t('لم نجد في صفحتك الرئيسية وصفًا واضحًا لخدماتك. أضف عنوانًا يذكر ما تقدمه ولمن.'))) ?></p>
     <?php foreach (['about' => t('نبذة'), 'audience' => t('عملاؤك')] as $k => $l) if (!empty($A[$k])): ?><p class="text-sm text-ink-700 mt-3" dir="auto"><b><?= e($l) ?>:</b> <?= e($A[$k]) ?></p><?php endif; ?>
-    <?php if (!empty($A['usp'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('ما يميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['usp'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if (!empty($A['usp'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('ما يميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['usp'] as $s): ?><li><bdi><?= e($s) ?></bdi></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($G['desc'] !== ''): ?><p class="text-sm text-ink-600 mt-3" dir="auto"><b><?= e(t('وصفك لنفسك في موقعك:')) ?></b> <?= e($G['desc']) ?></p><?php endif; ?>
     <?php if ($svc): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('خدماتك')) ?></h3><?= $tags($svc) ?><?php endif; if ($G['kw']): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('كلمات مجالك')) ?></h3><?= $tags($G['kw']) ?><?php endif; ?>
-    <?php if (!empty($A['posts'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('عناوين منشورات مقترحة')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['posts'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if (!empty($A['posts'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('عناوين منشورات مقترحة')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['posts'] as $s): ?><li><bdi><?= e($s) ?></bdi></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($A): ?><p class="text-xs text-ink-500 mt-4"><?= e(t('كتب الذكاء الاصطناعي هذا الجزء من نص موقعك. راجعه قبل استخدامه.')) ?></p><?php endif; ?>
     <?= $cta(t('اكتب المنشورات وانشرها من حسابك'), t('كتابة النص والصورة والجدولة على حساباتك من مكان واحد.')) ?>
   </section>
