@@ -1,6 +1,6 @@
 <?php
 /** مركز المؤشرات: مؤشرات سوق المنافسات والعقود، محسوبة من بيانات المنصة نفسها (app/modules/market_index.php) */
-$isOwner = is_ws_owner(); $mgr = $isOwner || can('tenders.manage'); $vk = 'mi_views_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
+$isOwner = is_ws_owner(); $mgr = $isOwner || can('settings.manage'); $meId = (int)(current_user()['id'] ?? 0); $vk = 'mi_views_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
 // المرشحات كما تُكتب في الرابط: بلا القيم المعتادة
 $mxq = function (array $in): array { $in = array_filter($in, 'is_string'); $q = array_filter(mi_filters($in), 'strlen'); if ($q['per'] === '30') unset($q['per']); if ($q['cur'] === 'sar') unset($q['cur']); $v = mi_filters(['co' => $in['vs'] ?? ''])['co']; if ($v !== '' && ($q['co'] ?? '') !== '' && $v !== $q['co']) $q['vs'] = $v; return $q; };
 
@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $vs = json_decode(in_str($_POST, 'v', 8000), true); $o = []; foreach (array_slice(is_array($vs) ? array_values($vs) : [], 0, 12) as $v) { $n = is_array($v) && is_string($v['n'] ?? null) ? mb_substr(trim($v['n']), 0, 60) : ''; parse_str(is_array($v) && is_string($v['q'] ?? null) ? $v['q'] : '', $q); if ($n !== '') $o[] = ['n' => $n, 'q' => http_build_query($mxq($q))]; }
         save_setting($vk, json_encode($o, JSON_UNESCAPED_UNICODE)); $J(['ok' => true, 'v' => $o]);
     }
+    if (($_POST['action'] ?? '') === 'mail_out') { mm_leave($meId); $J(['ok' => true, 'msg' => t('لن يصلك التقرير بعد الآن.')]); }
     if (in_array($_POST['action'] ?? '', ['mail', 'mail_test'], true)) { // التقرير الأسبوعي بالبريد
         if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
         if ($_POST['action'] === 'mail') { $er = mm_save($_POST); if ($er !== '') $J(['ok' => false, 'error' => $er], 422); $c = mm_cfg(); log_activity('tenders.market_mail', note($c['on'] ? 'مفعّل' : 'متوقف')); $J(['ok' => true, 'rev' => $c['rev'], 'on' => $c['on'], 'st' => mm_status($c), 'msg' => $c['on'] ? t('حُفظ، وسيصل التقرير كل أسبوع.') : t('حُفظ. التقرير متوقف.')]); }
@@ -271,7 +272,7 @@ if ($rep) {
 }
 
 /* ===================== الصفحة ===================== */
-render(t('مركز المؤشرات'), 'market_index', function () use ($mgr, $D, $f, $S, $M, $vs, $vk, $compare, $nm, $reports, $rgLabel, $age, $ago, $isOwner, $link, $kpis, $insights, $activity, $deadlines, $weekday, $kinds, $market, $official, $countries, $map3, $regions, $sectors, $buyers, $opp, $awards, $method, $css, $js) {
+render(t('مركز المؤشرات'), 'market_index', function () use ($mgr, $meId, $D, $f, $S, $M, $vs, $vk, $compare, $nm, $reports, $rgLabel, $age, $ago, $isOwner, $link, $kpis, $insights, $activity, $deadlines, $weekday, $kinds, $market, $official, $countries, $map3, $regions, $sectors, $buyers, $opp, $awards, $method, $css, $js) {
     $opt = function (array $o, string $v) { $h = ''; foreach ($o as $k => $l) $h .= '<option value="' . e((string)$k) . '"' . ((string)$k === $v ? ' selected' : '') . '>' . e($l) . '</option>'; return $h; };
     $cos = ['' => t('كل الأسواق')]; foreach (mi_cos() as $k) $cos[$k] = tnd_country_name($k, false); if ($f['co'] !== '') $cos[$f['co']] = tnd_country_name($f['co'], false); $secs = ['' => t('كل القطاعات')]; foreach ($S as $k => $s) $secs[$k] = $s[0]; ?>
   <link rel="stylesheet" href="<?= $css ?>?v=<?= asset_v($css) ?>">
@@ -323,11 +324,12 @@ render(t('مركز المؤشرات'), 'market_index', function () use ($mgr, $D
     <?php endif; ?>
     <section class="mx-card" id="mx-rep"><header class="mx-h"><div><h2><?= e(t('التقارير الجاهزة')) ?></h2><p><?= e(t('تُبنى من أحدث البيانات لحظة فتحها، وتُطبع أو تُحفظ PDF أو جدولًا')) ?></p></div></header>
       <ul class="mx-rl"><?php $ri = 0; foreach ($reports as $k => [$t1, $t2, $t3, $x, $ic]): ?><li class="<?= ++$ri > 10 ? 'mx-more' : ($ri > 4 ? 'mx-mm' : '') ?>"><a href="<?= e(url('market_index', array_filter(['r' => $k, 'cur' => $f['cur'] === 'sar' ? '' : $f['cur']]))) ?>"><span class="ic"><?= ui_icon($ic, 'w-5 h-5') ?></span><span class="n"><b><?= e($t1) ?></b><small><?= e($t2) ?></small></span><span class="k"><?= e($t3) ?></span><span class="go"><?= e(t('فتح التقرير')) ?></span></a></li><?php endforeach; ?></ul><?php if ($ri > 4): ?><button type="button" class="mx-all<?= $ri > 10 ? '' : ' mob' ?>" data-more><?= e(t('عرض كل التقارير (%s)', $ri)) ?></button><?php endif; ?></section>
-    <?php if ($mgr): $mc = mm_cfg(); ?>
+    <?php $mc = mm_cfg(); if (in_array($meId, $mc['to'], true)): ?><p class="mx-note mx-out"<?= $mgr ? '' : ' id="mx-mail"' ?>><?= e(t('يصلك تقرير السوق الأسبوعي بالبريد.')) ?> <button type="button" class="mx-lk" data-mout><?= e(t('إيقاف وصوله إليّ')) ?></button></p><?php endif; ?>
+    <?php if ($mgr): ?>
     <details class="mx-card mx-ml" id="mx-mail"><summary><span><b><?= e(t('تقرير السوق الأسبوعي بالبريد')) ?></b><small data-mst><?= e(mm_status($mc)) ?></small></span><em data-mon data-t1="<?= e(t('مفعّل')) ?>" data-t0="<?= e(t('متوقف')) ?>" class="<?= $mc['on'] ? 'on' : '' ?>"><?= e($mc['on'] ? t('مفعّل') : t('متوقف')) ?></em></summary>
       <form data-mail data-no-ajax method="post" action="<?= e(url('market_index')) ?>"><input type="hidden" name="rev" value="<?= (int)$mc['rev'] ?>">
         <label class="ck"><input type="checkbox" name="on" value="1"<?= $mc['on'] ? ' checked' : '' ?>><span><?= e(t('أرسل التقرير كل أسبوع')) ?></span></label>
-        <label class="w"><span><?= e(t('عناوين البريد')) ?></span><textarea name="emails" rows="2" dir="ltr" maxlength="2000" aria-describedby="mx-ml-h"><?= e(implode("\n", $mc['emails'])) ?></textarea><small id="mx-ml-h"><?= e(t('عنوان في كل سطر، وبحد أقصى %s عنوانًا.', MM_MAX)) ?></small></label>
+        <fieldset class="w"><legend><?= e(t('من يصله التقرير')) ?></legend><?php foreach (mm_people() as $i => [$n1, $m1]): ?><label class="ck"><input type="checkbox" name="to[]" value="<?= $i ?>"<?= in_array($i, $mc['to'], true) ? ' checked' : '' ?>><span><?= e($n1) ?> <small dir="ltr"><?= e($m1) ?></small></span></label><?php endforeach; ?></fieldset>
         <label><span><?= e(t('يوم الإرسال')) ?></span><select name="day"><?= $opt(mm_days(), (string)$mc['day']) ?></select><small><?= e(t('الساعة 8 صباحًا بتوقيت الشركة')) ?></small></label>
         <label><span><?= e(t('السوق')) ?></span><select name="co"><?= $opt($cos + ($mc['co'] !== '' ? [$mc['co'] => tnd_country_name($mc['co'], false)] : []), $mc['co']) ?></select></label>
         <label><span><?= e(t('القطاع')) ?></span><select name="sec"><?= $opt($secs, $mc['sec']) ?></select></label>
