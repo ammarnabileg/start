@@ -156,12 +156,13 @@
   function stamp() { var d = new Date(), h; try { h = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: L.tz || undefined }); } catch (e) { h = d.toTimeString().slice(0, 5); } $('dz-saved').textContent = L.cloudAt.replace('%s', h); } // بتوقيت الشركة، كما في «مشاريعي»
   // حفظ تلقائي في مشاريعي بعد توقف التعديل (للمشاريع المحفوظة التي تملك تعديلها)
   window.dzAuto = function () { clearTimeout(autoT); if (!designId || !canSave || (openBy && !okOther)) return; autoT = setTimeout(function () { if (!window.dzDirty) return; if (saving || busy) return window.dzAuto(); saveDesign(true); }, 20000); };
+  var rk = {}; // معرّف الحفظ الأول لكل مشروع جديد
   function saveDesign(silent, force) { if (saving) return; silent = silent === true; if (busy) return silent ? null : X.toast(L.waitLoad, 'info');
     if (designId && openBy && canSave && !okOther && !silent) return window.dzAsk(L.otherQ.replace('%s', openBy), { title: L.otherT, ok: L.lSave }).then(function (ok) { if (ok) { okOther = true; saveDesign(false, force); } });
     saving = true; var g0 = gen, b = document.querySelector('[data-cmd="dsave"]'), end = function () { saving = false; b.disabled = false; }, ps = allPages(), q0 = window.dzSeq; b.disabled = true;
     // فشل الحفظ التلقائي يظهر في الشريط ويُعاد لاحقًا
     var fail = function (m) { if (silent) { if (g0 === gen) { $('dz-saved').textContent = L.autoFail; window.dzAuto(); } } else X.toast(m || L.err, 'error'); };
-    post({ action: 'dsave', id: designId, name: $('dz-name').value, w: X.W, h: X.H, pages: ps.length, data: JSON.stringify({ v: 2, pages: ps }), thumb: (pages[0] && pages[0].t) || '', base: rev, force: force === true ? 1 : '' }).then(function (j) { end();
+    post({ action: 'dsave', id: designId, name: $('dz-name').value, w: X.W, h: X.H, pages: ps.length, data: JSON.stringify({ v: 2, pages: ps }), thumb: (pages[0] && pages[0].t) || '', base: rev, rk: designId ? '' : (rk[g0] = rk[g0] || (Date.now().toString(36) + Math.random().toString(36).slice(2, 12) + 'zz')), force: force === true ? 1 : '' }).then(function (j) { end();
       if (j.conflict) { if (g0 !== gen) return; if (silent) { $('dz-saved').textContent = L.conflictT; return; } return window.dzAsk(L.conflictQ, { danger: true, title: L.conflictT, ok: L.overwrite }).then(function (ok) { if (ok) saveDesign(false, true); }); }
       if (j.gone) { if (g0 !== gen) return; if (silent) { $('dz-saved').textContent = L.goneT; return; } return window.dzAsk(L.goneQ, { title: L.goneT, ok: L.goneOk }).then(function (ok) { if (ok && g0 === gen) { fresh(); saveDesign(false); } }); }
       if (!j.ok) return fail(j.error);
