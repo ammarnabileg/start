@@ -46,7 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (mb_strlen($text) > 1000) $fail(t('نص الرسالة أطول من 1000 حرف.'), $back);
             if ($bad = wf_bad_vars($text)) $fail(t('هذا المتغير غير مدعوم وسيصل إلى العميل كما هو: %s', '{{' . implode('}}، {{', $bad) . '}}'), $back);
             $profileId = is_string($account['profileId'] ?? null) ? $account['profileId'] : (string)($account['profileId']['_id'] ?? '');
-            $r = $z->request('POST', '/v1/workflows', [], ip_simple_workflow_body($profileId !== '' ? $profileId : current_profile_id($z), $account, $name, 'inbound_message', acr_keywords((string)($_POST['keywords'] ?? '')), $match, $text));
+            $r = []; $mk = 'wf:' . $accountId . ':' . md5(json_encode([$name, $text, $match, acr_keywords((string)($_POST['keywords'] ?? ''))], JSON_UNESCAPED_UNICODE));
+            $had = function () use ($z, $name, $accountId) { foreach (ip_workflows($z) as $w) if ((string)($w['name'] ?? '') === $name && acr_item_acc($w) === $accountId) return true; return false; };
+            $rs = mo_send($mk, function () use (&$r, $z, $profileId, $account, $name, $match, $text) { $r = $z->request('POST', '/v1/workflows', [], ip_simple_workflow_body($profileId !== '' ? $profileId : current_profile_id($z), $account, $name, 'inbound_message', acr_keywords((string)($_POST['keywords'] ?? '')), $match, $text)); }, 120, $had);
+            if ($rs === 'busy') $fail(t('تُنشأ هذه المحادثة الآن. انتظر لحظات ثم راجع القائمة.'), $home, 409);
+            if ($rs === 'dup') { flash('info', t('أُنشئت هذه المحادثة من قبل، فلم تُنشأ مرة أخرى. راجع حالتها في القائمة.')); redirect($home); }
+            if ($rs === 'unsure') $fail(t('انقطع الاتصال، وربما حُفظت المحادثة. راجع القائمة قبل إعادة المحاولة.'), $back, 504);
             $newId = (string)($r['workflow']['id'] ?? $r['workflow']['_id'] ?? ''); $to = $newId !== '' ? url('workflows', ['id' => $newId]) : $home;
             log_activity('workflow.create', $name);
             if (!empty($_POST['run']) && $newId !== '') {

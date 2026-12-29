@@ -98,6 +98,13 @@ if ($isPost && strpos($act, 'c_') === 0) {
     $cid = $ids[0];
     $text = trim(msg_in($_POST, 'message'));
     if ($text === '') $J(['error' => t('اكتب الرد الأول.')], 422);
+    // ردّت الصفحة عليه من قبل (من هنا أو من المنصة)؟ يُستبعد ما لم يطلب المستخدم تضمينه
+    $again = !empty($_POST['again']); $ak = 'cmans.' . $wid . '.' . $postId;
+    if (!$again) {
+        $ans = mi_cache_get($ak, 60);
+        if (!is_array($ans)) { try { $ans = mo_answered($z, $postId, $accId); mi_cache_put($ak, $ans); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); } }
+        if (in_array($cid, $ans, true)) $J(['ok' => true, 'skip' => 'answered']);
+    }
     $name = trim(explode(' ', trim(msg_in($_POST, 'name')))[0] ?? '');
     $text = str_replace(['{name}', '{الاسم}'], $name, $text);
     $text = trim(preg_replace('/[ \t]+([،,!.؟?])/u', '$1', preg_replace('/[ \t]{2,}/', ' ', $text))); // بلا اسم: لا تبقى مسافة معلّقة قبل الفاصلة
@@ -109,7 +116,12 @@ if ($isPost && strpos($act, 'c_') === 0) {
             $v = utrim($r['text'], " \n\"'«»"); if ($v !== '' && mb_strlen($v) <= 2000) $text = $v;
         } catch (Throwable $e) { error_log('comment vary: ' . $e->getMessage()); }
     }
-    try { $z->replyComment($postId, $accId, $text, $cid); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
+    // حجز لكل تعليق لا لكل موظف: نقرتان أو زميلان = رد واحد
+    try { $rs = mo_send('cmb:' . $cid, function () use ($z, $postId, $accId, $text, $cid) { $z->replyComment($postId, $accId, $text, $cid); }, $again ? 120 : 600, function (int $s) use ($z, $postId, $accId, $cid) { foreach (mo_owner_replies($z, $postId, $accId)[$cid] ?? [] as $x) if ($x[1] >= $s) return true; return false; }); }
+    catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
+    if ($rs === 'busy') $J(['ok' => true, 'skip' => 'busy']);
+    if ($rs === 'dup') $J(['ok' => true, 'skip' => 'answered']);
+    if ($rs === 'unsure') { log_activity('comment.reply_unsure', $cid); $J(['ok' => true, 'unsure' => true]); }
     try { if (function_exists('ai_human_mark')) ai_human_mark($wid, 'p:' . $postId); if (function_exists('ai_learn_human')) ai_learn_human($wid, 'p:' . $postId, $text); } catch (Throwable $e) { error_log('comment after reply: ' . $e->getMessage()); }
     try { wq_forget_post($wid, $postId); acr_sug_forget($wid, 'cm', $cid); } catch (Throwable $e) { error_log('comment sug: ' . $e->getMessage()); }
     log_activity('comment.reply_bulk', $cid);
@@ -130,14 +142,16 @@ if ($isPost) {
         if ($act === 'reply') {
             $text = trim(msg_in($_POST, 'message'));
             $sid = preg_replace('/\W/', '', msg_in($_POST, 'sid'));
-            if ($sid !== '' && in_array($sid, $_SESSION['cm_sent'] ?? [], true)) redirect($back); // إعادة المحاولة بعد انقطاع لا تنشر الرد مرتين
             if ($text === '') {
                 flash('error', t('اكتب الرد الأول.'));
             } elseif (mb_strlen($text) > 2000) {
                 flash('error', t('نص الرد أطول من %s حرف.', 2000));
             } else {
-                $z->replyComment($postId, $accId, $text, $commentId ?: null);
-                if ($sid !== '') $_SESSION['cm_sent'] = array_slice(array_merge($_SESSION['cm_sent'] ?? [], [$sid]), -30);
+                $snd = function () use ($z, $postId, $accId, $text, $commentId) { $z->replyComment($postId, $accId, $text, $commentId ?: null); };
+                $rs = mo_send('cm:' . $postId . ':' . $commentId . ':' . ($sid !== '' ? $sid : bin2hex(random_bytes(6))) . ':' . md5($text), $snd, 86400, $commentId === '' ? null : function (int $s) use ($z, $postId, $accId, $commentId, $text) { return mo_reply_twin($z, $postId, $accId, $commentId, $text, $s); });
+                if ($rs === 'busy') { flash('info', t('يُنشر هذا الرد الآن. انتظر لحظات ثم راجع التعليق.')); redirect($back); }
+                if ($rs === 'unsure') { log_activity('comment.reply_unsure', $postId); flash('error', t('لم يصلنا تأكيد من المنصة، وربما نُشر الرد. راجع التعليق قبل إعادة الإرسال.')); redirect($back); }
+                if ($rs === 'dup') redirect($back);
                 log_activity('comment.reply', $postId);
                 try { wq_forget_post((int)ws('id'), $postId); acr_sug_forget((int)ws('id'), 'cm', $commentId); } catch (Throwable $e) { error_log('comment sug: ' . $e->getMessage()); }
                 try { if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'p:' . $postId); if (function_exists('ai_learn_human')) ai_learn_human((int)ws('id'), 'p:' . $postId, $text); } catch (Throwable $e) { error_log('comment after reply: ' . $e->getMessage()); }
@@ -209,7 +223,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     $pfc = (string)($c['platform'] ?? '') ?: (string)($x['pf'] ?? '');
     $catL = cm_cats(); $tagOnly = !$mine && ai_tag_only((string)($c['message'] ?? '')); if ($tagOnly) $lb = null;
     ?>
-    <div class="cm-item group flex gap-2.5 <?= $isReply ? 'ms-11 mt-2.5' : '' ?>" data-id="<?= e($c['id'] ?? '') ?>" data-name="<?= e($nm) ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-hidden="<?= !empty($c['isHidden']) ? 1 : 0 ?>" data-answered="<?= $answered || $isReply ? 1 : 0 ?>"
+    <div class="cm-item group flex gap-2.5 <?= $isReply ? 'ms-11 mt-2.5' : '' ?>" data-id="<?= e($c['id'] ?? '') ?>" data-name="<?= e($nm) ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-hidden="<?= !empty($c['isHidden']) ? 1 : 0 ?>" data-answered="<?= $answered || $isReply ? 1 : 0 ?>" data-rep="<?= $answered ? 1 : 0 ?>"
       data-cat="<?= e($tagOnly ? 'tag' : ($lb['category'] ?? '')) ?>" data-intent="<?= (int)($lb['intent'] ?? 0) ?>" data-bad="<?= $lb && (in_array($lb['sentiment'], ['angry', 'upset'], true) || in_array($lb['category'], ['complaint', 'spam'], true)) ? 1 : 0 ?>">
       <?php if (!$mine): ?><label class="pt-2.5 pe-1 pb-2 cursor-pointer"><input type="checkbox" class="cm-sel w-4 h-4 rounded opacity-60 group-hover:opacity-100 checked:opacity-100 focus:opacity-100 transition" aria-label="<?= e(t('تحديد تعليق %s', $nm)) ?>"></label><?php else: ?><span class="w-4"></span><?php endif; ?>
       <?= $pfc !== '' && !$isReply ? '<div class="shrink-0 self-start">' . avatar_with_platform($from['picture'] ?? null, $nm, $pfc, 'w-9 h-9') . '</div>' : avatar($from['picture'] ?? null, $nm, 'w-8 h-8') ?>
@@ -449,12 +463,13 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
           <textarea name="message" data-saved-replies data-ai="improve,shorten,tone_friendly" rows="4" required maxlength="1900" dir="auto" aria-label="<?= e(t('نص الرسالة')) ?>" class="input text-sm" placeholder="<?= e(t('أهلًا {name}، شكرًا لتعليقك! بعتنالك التفاصيل في الخاص.')) ?>"></textarea>
           <p class="text-xs text-ink-500 -mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
           <?php if ($aiOn): ?><label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="vary" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('صياغة مختلفة لكل تعليق')) ?></b><span class="block text-xs text-ink-500"><?= e(t('حتى لا تبدو الردود آلية ولا يعدّها فيسبوك رسائل مزعجة. يستهلك طلبًا لكل تعليق.')) ?></span></span></label><?php endif; ?>
+          <div id="cm-ans" class="hidden rounded-xl border border-ink-200 p-3 text-sm space-y-2"><p class="text-ink-700"></p><label class="flex items-center gap-2.5"><input type="checkbox" name="again" value="1"><span><?= e(t('تضمينها والرد عليها مرة أخرى')) ?></span></label></div>
           <div id="cm-prog" class="hidden"><div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-brand-600 to-lime-500 transition-all" style="width:0"></div></div><p class="text-xs text-ink-500 mt-1.5" role="status"></p></div>
         </div>
-        <div class="flex items-center gap-2 px-5 py-3 border-t border-ink-200"><span id="cm-err" role="alert" class="text-xs text-red-600"></span><button type="button" data-cm-close class="ms-auto btn-ghost"><?= e(t('إلغاء')) ?></button><button type="submit" id="cm-go" class="btn-primary"><?= e(t('ابدأ الرد')) ?></button></div>
+        <div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-ink-200"><span id="cm-err" role="alert" class="text-xs text-red-600 basis-full empty:hidden"></span><button type="button" data-cm-close class="ms-auto btn-ghost"><?= e(t('إلغاء')) ?></button><button type="submit" id="cm-go" class="btn-primary"><?= e(t('ابدأ الرد')) ?></button></div>
       </form>
     </dialog>
-    <script>window.CMX = <?= json_encode(['partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.CMX = <?= json_encode(['ansN' => t('%s من المحدد ردّت عليه الصفحة من قبل، وسيُستبعد.'), 'ansAll' => t('كل المحدد ردّت عليه الصفحة من قبل. اختر «تضمينها» للرد مرة أخرى.'), 'skipN' => t('استُبعد %s لأن الصفحة ردّت عليه.'), 'busyN' => t('%s يرد عليه زميل الآن.'), 'unsN' => t('%s لم يصلنا تأكيده وربما نُشر. راجعه قبل إعادة الرد.'), 'partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script>window.SAVED_REPLIES = <?= json_encode(['me' => (string)(current_user()['name'] ?? ''), 'co' => (string)ws('name'), 'vars' => t('متغيرات تُملأ وحدها: {الاسم} اسم العميل، {أنا} اسمك، {الشركة} اسم شركتك.'), 'delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/comments.js?v=<?= asset_v('assets/comments.js') ?>"></script>

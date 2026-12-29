@@ -193,7 +193,9 @@
         if (d.error) return fail(d);
         return fxAsk(f2(X.campAsk, d.total, d.skipped) + (d.more ? ' ' + X.campMore : ''), { ok: X.start }).then(function (ok) {
           if (!ok) { go.disabled = false; return; }
-          return post(data).then(function (r) {
+          return post(data).then(function make(r) {
+            // نص أُرسل خلال 24 ساعة: يُسأل عنه قبل إنشاء حملة ثانية
+            if (r.twin && r.ask) return fxAsk(r.ask, { ok: X.again, danger: true }).then(function (y) { if (!y) { go.disabled = false; return; } return post(Object.assign({}, data, { again: r.twin })).then(make); });
             if (r.error) return fail(r);
             go.disabled = false; dlg.close(); form.reset(); sel.clear(); persist(); apply();
             toast(X.started.replace('%s', r.total) + (r.skipped ? ' · ' + X.skipped.replace('%s', r.skipped) : ''));
@@ -220,17 +222,18 @@
     var box = dockEl.lastChild;
     if (!list.length) box.innerHTML = '<p class="p-5 text-sm text-ink-500 text-center">' + esc(X.noCamps) + '</p>';
     list.forEach(function (c) {
-      var pct = c.total ? Math.round((c.sent + c.failed + (c.skipped || 0)) / c.total * 100) : 0, s = st[c.status] || [esc(c.status), 'bg-ink-100'];
+      var pct = c.total ? Math.round((c.sent + c.failed + (c.skipped || 0) + (c.unsure || 0)) / c.total * 100) : 0, s = st[c.status] || [esc(c.status), 'bg-ink-100'];
       var row = document.createElement('div'); row.className = 'p-4';
       row.innerHTML = '<div class="flex items-center gap-2"><b class="text-sm text-ink-900 truncate flex-1"></b><span class="rounded-md px-1.5 py-0.5 text-[10px] font-medium ' + s[1] + '">' + s[0] + '</span></div>'
         + '<div class="mt-2 h-2 rounded-full bg-ink-100 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><div class="h-full rounded-full bg-gradient-to-l from-brand-600 to-lime-500 transition-all duration-700" style="width:' + pct + '%"></div></div>'
-        + '<div class="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] text-ink-500"><span>' + X.sent + ': <b class="text-ink-900">' + c.sent + '</b>/' + c.total + '</span>' + (c.failed ? '<span class="text-red-600">' + X.failed + ': ' + c.failed + '</span>' : '') + (c.skipped ? '<span>' + X.skippedL + ': ' + c.skipped + '</span>' : '') + '<span>' + X.left + ': ' + c.left + '</span>' + (c.eta_min ? '<span>' + X.eta.replace('%s', c.eta_min) + '</span>' : '') + '<span class="ms-auto">' + esc(c.created) + '</span></div>'
+        + '<div class="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] text-ink-500"><span>' + X.sent + ': <b class="text-ink-900">' + c.sent + '</b>/' + c.total + '</span>' + (c.failed ? '<span class="text-red-600">' + X.failed + ': ' + c.failed + '</span>' : '') + (c.unsure ? '<span class="text-amber-700" title="' + esc(X.unsureT) + '">' + X.unsureL + ': ' + c.unsure + '</span>' : '') + (c.skipped ? '<span>' + X.skippedL + ': ' + c.skipped + '</span>' : '') + '<span>' + X.left + ': ' + c.left + '</span>' + (c.eta_min ? '<span>' + X.eta.replace('%s', c.eta_min) + '</span>' : '') + '<span class="ms-auto">' + esc(c.created) + '</span></div>'
         + '<div class="flex gap-1.5 mt-2.5 ctl"></div>';
       row.querySelector('b').textContent = c.name;
-      var ctl = row.querySelector('.ctl'), btn = function (op, label, cls) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn-ghost !py-1 !px-2.5 !text-xs ' + (cls || ''); b.textContent = label; b.onclick = function () { var go = function () { b.disabled = true; post({ action: 'camp_ctl', id: c.id, op: op }).then(function (d) { if (d.error) toast(d.error, true); }).catch(function () { toast(X.err, true); }).then(function () { tick(true); }); }; if (op === 'cancel') fxOk(X.confirmCancel, go); else go(); }; ctl.appendChild(b); };
+      var ctl = row.querySelector('.ctl'), btn = function (op, label, cls) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn-ghost !py-1 !px-2.5 !text-xs ' + (cls || ''); b.textContent = label; b.onclick = function () { var go = function () { b.disabled = true; post({ action: 'camp_ctl', id: c.id, op: op }).then(function (d) { if (d.error) toast(d.error, true); }).catch(function () { toast(X.err, true); }).then(function () { tick(true); }); }; if (op === 'cancel') fxOk(X.confirmCancel, go); else if (op === 'retry') fxOk(X.retryQ.replace('%s', c.unsure), go, { danger: false, ok: X.retry }); else go(); }; ctl.appendChild(b); };
       if (c.status === 'running') btn('pause', X.pause);
       if (c.status === 'paused') btn('resume', X.resume);
       if (c.status === 'running' || c.status === 'paused') btn('cancel', X.cancel, '!text-red-600');
+      if (c.unsure && c.status !== 'cancelled') btn('retry', X.retry);
       box.appendChild(row);
     });
     dockEl.querySelector('[data-dock-x]').onclick = function () { dock(false); };

@@ -15,7 +15,7 @@ function camp_list(int $wid, int $limit = 10, ?array $accs = null): array
 {
     $w = ''; $a = [$wid]; // العضو المقيّد: حملاته، وما كل مستلميه من حساباته
     if ($accs !== null) { $w = ' AND (user_id = ? OR NOT EXISTS (SELECT 1 FROM msg_campaign_items i WHERE i.campaign_id = msg_campaigns.id AND i.account_id NOT IN (' . implode(',', array_fill(0, max(1, count($accs)), '?')) . ')))'; $a = array_merge($a, [(int)(current_user()['id'] ?? 0)], $accs ?: ['']); }
-    $st = db()->prepare("SELECT * FROM msg_campaigns WHERE workspace_id = ?$w ORDER BY id DESC LIMIT " . (int)$limit);
+    $st = db()->prepare("SELECT *, (SELECT COUNT(*) FROM msg_campaign_items u WHERE u.campaign_id = msg_campaigns.id AND u.status = 'unsure') AS unsure FROM msg_campaigns WHERE workspace_id = ?$w ORDER BY id DESC LIMIT " . (int)$limit);
     $st->execute($a);
     return $st->fetchAll();
 }
@@ -84,8 +84,8 @@ function camp_tick(int $wid, int $max = 5): int
         $room = min($max - $done, (int)$camp['per_minute'] - (int)$st->fetchColumn());
         if ($room <= 0) continue;
         // بنحجز العناصر عشان لو اتشغّل مرتين في نفس الوقت مايتبعتش لنفس العميل مرتين
-        // رسايل اتحجزت ووقفت في النص (التشغيل اتقطع) من أكتر من 10 دقايق: ترجع للطابور
-        $pdo->prepare("UPDATE msg_campaign_items SET status = 'queued', sent_at = NULL WHERE campaign_id = ? AND status = 'sending' AND (sent_at IS NULL OR sent_at < ?)")->execute([$camp['id'], gmdate('Y-m-d H:i:s', time() - 600)]);
+        // رسائل حُجزت وانقطع التشغيل قبل نتيجتها منذ أكثر من 10 دقائق: ربما خرجت، فلا تعود إلى الطابور إلا بقرار المستخدم
+        $pdo->prepare("UPDATE msg_campaign_items SET status = 'unsure', error = 'interrupted' WHERE campaign_id = ? AND status = 'sending' AND (sent_at IS NULL OR sent_at < ?)")->execute([$camp['id'], gmdate('Y-m-d H:i:s', time() - 600)]);
         $ids = $pdo->query("SELECT id FROM msg_campaign_items WHERE campaign_id = " . (int)$camp['id'] . " AND status = 'queued' ORDER BY id LIMIT " . (int)$room)->fetchAll(PDO::FETCH_COLUMN);
         if (!$ids) {
             $st2 = $pdo->prepare("SELECT COUNT(*) FROM msg_campaign_items WHERE campaign_id = ? AND status IN ('queued','sending')"); $st2->execute([$camp['id']]);
@@ -99,7 +99,7 @@ function camp_tick(int $wid, int $max = 5): int
             // حجز ذرّي لكل رسالة: لو تشغيل تاني سبقنا عليها، نسيبها له (مافيش إرسال مرتين)
             $claim->execute([(int)$iid]); if ($claim->rowCount() !== 1) continue;
             $sti = $pdo->prepare('SELECT * FROM msg_campaign_items WHERE id = ?'); $sti->execute([(int)$iid]); $it = $sti->fetch(); if (!$it) continue;
-            $sentOk = false;
+            $sentOk = false; $sure = true;
             try {
                 // الشرط يُفحص لحظة الإرسال: النافذة قد تنتهي والرسالة في الطابور
                 if ($z && setting('camp_only24_' . $camp['id'], '') === '1' && !camp_in_window($z, $it)) {
@@ -113,10 +113,21 @@ function camp_tick(int $wid, int $max = 5): int
                     $pdo->prepare("UPDATE msg_campaigns SET skipped = skipped + 1, last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
                     continue;
                 }
+                if ($z && strncmp((string)$it['error'], 'retry:', 6) === 0 && camp_was_sent($z, $camp, $it)) { // المحاولة السابقة وصلت فعلًا
+                    $pdo->prepare("UPDATE msg_campaign_items SET status = 'sent', sent_at = UTC_TIMESTAMP(), error = '' WHERE id = ?")->execute([$it['id']]);
+                    $pdo->prepare("UPDATE msg_campaigns SET sent = sent + 1, last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
+                    continue;
+                }
                 $text = camp_render($camp, $it);
                 if (getenv('CAMPAIGN_DRY_RUN')) { usleep(50000); }
                 elseif (!$z) throw new Exception('Zernio');
-                else { $z->sendMessage($it['conv_id'], $it['account_id'], $text); if (function_exists('ai_sent_mark')) ai_sent_mark((int)$camp['workspace_id'], $text, 'c:' . $it['conv_id']); } // رسالة الحملة ليست رد موظف، فلا توقف الردود التلقائية
+                else { $sure = mo_try('camp:' . $it['id'], function () use ($z, $it, $text) { $z->sendMessage($it['conv_id'], $it['account_id'], $text); }); if (function_exists('ai_sent_mark')) ai_sent_mark((int)$camp['workspace_id'], $text, 'c:' . $it['conv_id']); } // رسالة الحملة ليست رد موظف، فلا توقف الردود التلقائية
+                if (!$sure) { // انقطاع لا رفض: ربما وصلت، فلا تُعدّ فاشلة ولا تُعاد وحدها
+                    $pdo->prepare("UPDATE msg_campaign_items SET status = 'unsure', sent_at = UTC_TIMESTAMP(), error = 'no_reply' WHERE id = ?")->execute([$it['id']]);
+                    $pdo->prepare("UPDATE msg_campaigns SET last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
+                    if (camp_stop_if_failing($camp)) break;
+                    continue;
+                }
                 $sentOk = true;
                 if (function_exists('ai_sent_mark')) { try { ai_sent_mark((int)$camp['workspace_id'], $text); } catch (Throwable $e) {} }
                 $pdo->prepare("UPDATE msg_campaign_items SET status = 'sent', sent_at = UTC_TIMESTAMP(), error = '' WHERE id = ?")->execute([$it['id']]);
@@ -126,14 +137,7 @@ function camp_tick(int $wid, int $max = 5): int
                 if ($sentOk) { try { $pdo->prepare("UPDATE msg_campaign_items SET status = 'sent', sent_at = UTC_TIMESTAMP(), error = '' WHERE id = ?")->execute([$it['id']]); } catch (Throwable $e2) {} continue; } // الرسالة وصلت فعلًا
                 $pdo->prepare("UPDATE msg_campaign_items SET status = 'failed', sent_at = UTC_TIMESTAMP(), error = ? WHERE id = ?")->execute([mb_substr($e->getMessage(), 0, 250), $it['id']]);
                 $pdo->prepare("UPDATE msg_campaigns SET failed = failed + 1, last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
-                // فشل كتير ورا بعض: غالبًا مشكلة في الحساب أو حد، نوقف الحملة بدل ما نكمل نفشل
-                $st = $pdo->prepare("SELECT status FROM msg_campaign_items WHERE campaign_id = ? AND status IN ('sent','failed') AND sent_at > ? ORDER BY sent_at DESC, id DESC LIMIT 5");
-                $st->execute([$camp['id'], (string)setting('camp_resumed_' . $camp['id'], '1970-01-01 00:00:00')]); // الفشل القديم قبل الاستئناف مايتحسبش
-                $last = $st->fetchAll(PDO::FETCH_COLUMN);
-                if (count($last) >= 5 && !array_diff($last, ['failed'])) {
-                    $pdo->prepare("UPDATE msg_campaigns SET status = 'paused' WHERE id = ? AND status = 'running'")->execute([$camp['id']]);
-                    break;
-                }
+                if (camp_stop_if_failing($camp)) break;
             }
         }
         if ($done >= $max) break;
@@ -141,11 +145,29 @@ function camp_tick(int $wid, int $max = 5): int
     return $done;
 }
 
+/** خمس رسائل متتالية بلا نجاح: غالبًا مشكلة في الحساب أو الخدمة، فتتوقف الحملة. ما قبل الاستئناف لا يُحسب */
+function camp_stop_if_failing(array $camp): bool
+{
+    $st = db()->prepare("SELECT status FROM msg_campaign_items WHERE campaign_id = ? AND status IN ('sent','failed','unsure') AND sent_at > ? ORDER BY sent_at DESC, id DESC LIMIT 5");
+    $st->execute([$camp['id'], (string)setting('camp_resumed_' . $camp['id'], '1970-01-01 00:00:00')]);
+    $last = $st->fetchAll(PDO::FETCH_COLUMN); if (count($last) < 5 || in_array('sent', $last, true)) return false;
+    db()->prepare("UPDATE msg_campaigns SET status = 'paused' WHERE id = ? AND status = 'running'")->execute([$camp['id']]);
+    return true;
+}
+/** هل خرجت رسالة هذا العميل في المحاولة غير المؤكدة؟ المخصّصة بالذكاء الاصطناعي لا يُعرف نصها، فأي رسالة صادرة منذ المحاولة تُعدّ هي */
+function camp_was_sent(Zernio $z, array $camp, array $it): bool
+{
+    $at = (strtotime(substr((string)$it['error'], 6) . ' UTC') ?: 0) - 120;
+    if (empty($camp['personalize'])) return mo_msg_twin($z, (string)$it['conv_id'], (string)$it['account_id'], camp_render($camp, $it), $at);
+    foreach ((array)($z->messages((string)$it['conv_id'], (string)$it['account_id'])['messages'] ?? []) as $m) if (($m['direction'] ?? '') === 'outgoing' && (strtotime((string)($m['createdAt'] ?? '')) ?: 0) >= $at) return true;
+    return false;
+}
+
 /** شكل الحملة للواجهة */
 function camp_public(array $c): array
 {
-    $left = max(0, (int)$c['total'] - (int)$c['sent'] - (int)$c['failed'] - (int)$c['skipped']);
-    return ['id' => (int)$c['id'], 'name' => $c['name'], 'status' => $c['status'], 'total' => (int)$c['total'], 'sent' => (int)$c['sent'], 'failed' => (int)$c['failed'], 'skipped' => (int)$c['skipped'],
+    $left = max(0, (int)$c['total'] - (int)$c['sent'] - (int)$c['failed'] - (int)$c['skipped'] - (int)($c['unsure'] ?? 0));
+    return ['id' => (int)$c['id'], 'name' => $c['name'], 'status' => $c['status'], 'total' => (int)$c['total'], 'sent' => (int)$c['sent'], 'failed' => (int)$c['failed'], 'skipped' => (int)$c['skipped'], 'unsure' => (int)($c['unsure'] ?? 0),
         'left' => $left, 'per_minute' => (int)$c['per_minute'], 'eta_min' => $c['status'] === 'running' && $c['per_minute'] ? (int)ceil($left / (int)$c['per_minute']) : null,
         'created' => fmt_date($c['created_at'], 'd/m h:i A'), 'personalize' => (bool)$c['personalize']];
 }

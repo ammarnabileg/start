@@ -109,7 +109,7 @@ function wa_send_claim(string $id): bool
 {
     $ok = false;
     setting_json_edit('wa_sending_' . (int)ws('id'), function (array $m) use ($id, &$ok) {
-        $m = array_filter($m, function ($t) { return (int)$t > time() - 900; });
+        $m = array_filter($m, function ($t, $k) { return (int)$t > time() - (strncmp((string)$k, 'seq:', 4) === 0 ? 180 : 900); }, ARRAY_FILTER_USE_BOTH);
         if (!isset($m[$id])) { $m[$id] = time(); $ok = true; }
         return $m;
     });
