@@ -56,6 +56,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     else { if (!empty($b['scheduledFor'])) $b['scheduledFor'] = (new DateTime($b['scheduledFor'], new DateTimeZone($b['timezone'] ?? 'UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z'); $s['posts'][$id] = $b + $s['posts'][$id]; $r = ['post' => $s['posts'][$id]]; }
 } elseif ($u === '/v1/queue/slots') {
     if ($m === 'GET') $r = ['queues' => array_values($s['queues'])];
+    elseif ($m === 'DELETE') { $s['log'][] = 'DELETE queue'; unset($s['queues'][$_GET['queueId'] ?? $b['queueId'] ?? '']); }
     else { $s['log'][] = $m . ' queue'; $id = $b['queueId'] ?? 'queue1'; $s['queues'][$id] = array_diff_key($b, ['queueId' => 1, 'reshuffleExisting' => 1]) + ($s['queues'][$id] ?? ['_id' => $id]); $r = ['queue' => $s['queues'][$id]]; }
 }
 if (!empty($s['adslow']) && strpos($u, '/v1/ads/') === 0) $zzz = (int)$s['adslow'];
