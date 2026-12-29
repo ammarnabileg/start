@@ -205,12 +205,17 @@ function acr_sug_send(int $wid, Zernio $z, string $sid, string $rt, string $dt):
         if ($x['kind'] === 'dm') {
             if (acr_sug_late($x)) { $back(['rt' => $rt] + $x); return t('مضى أكثر من 24 ساعة على رسالة العميل، فلا تقبل المنصة هذا الرد. افتح المحادثة.'); }
             if (msg_last_dir($z->messages((string)$x['conv'], $acc)) === 'outgoing') return t('ردّ الفريق على هذه المحادثة من قبل، فأُزيل الاقتراح.');
-            $z->sendMessage((string)$x['conv'], $acc, $rt); wq_replied($wid, (string)$x['conv']); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $rt, 'c:' . $x['conv']);
+            $rs = mo_send('sug:' . $sid, function () use ($z, $x, $acc, $rt) { $z->sendMessage((string)$x['conv'], $acc, $rt); }, 86400, function (int $s) use ($z, $x, $acc) { foreach (mo_out_list($z, (string)$x['conv'], $acc) as $o) if ($o[1] >= $s) return true; return false; });
+            if ($rs === 'unsure' || $rs === 'busy') { $back(['rt' => $rt] + $x); return t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.'); }
+            wq_replied($wid, (string)$x['conv']); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $rt, 'c:' . $x['conv']);
             acr_note($wid, (string)$x['rule'], (string)$x['who'], (string)$x['conv'], (string)$x['in'], $rt, 'sent', ['n' => 1, 'ds' => 1]);
         } else {
             $l = $z->comments((string)$x['post'], $acc); foreach ((array)($l['comments'] ?? $l['data'] ?? []) as $c) if ((string)($c['id'] ?? '') === (string)$x['cid'] && array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) return t('ردّ الفريق على هذا التعليق من قبل، فأُزيل الاقتراح.');
-            if ($rt !== '') { $z->replyComment((string)$x['post'], $acc, $rt, (string)$x['cid']); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $rt, 'p:' . $x['post']); acr_note($wid, (string)$x['rule'], (string)$x['who'], (string)$x['contact'], (string)$x['in'], $rt, 'sent', ['n' => 1]); }
-            if ($dt !== '') try { ip_private_reply($z, (string)$x['post'], (string)$x['cid'], $acc, $dt); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $dt); acr_note($wid, (string)$x['rule'], (string)$x['who'], (string)$x['contact'], (string)$x['in'], $dt, 'dm_sent', ['ds' => 1] + ($rt === '' ? ['n' => 1] : [])); }
+            if ($rt !== '') {
+                $rs = mo_send('sug:' . $sid, function () use ($z, $x, $acc, $rt) { $z->replyComment((string)$x['post'], $acc, $rt, (string)$x['cid']); }, 86400, function (int $s) use ($z, $x, $acc) { foreach (mo_owner_replies($z, (string)$x['post'], $acc)[(string)$x['cid']] ?? [] as $o) if ($o[1] >= $s) return true; return false; });
+                if ($rs === 'unsure' || $rs === 'busy') { $back(['rt' => $rt, 'dt' => $dt] + $x); return t('لم يصلنا تأكيد من المنصة، وربما نُشر الرد. راجع التعليق قبل إعادة الإرسال.'); }
+                if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $rt, 'p:' . $x['post']); acr_note($wid, (string)$x['rule'], (string)$x['who'], (string)$x['contact'], (string)$x['in'], $rt, 'sent', ['n' => 1]); }
+            if ($dt !== '') try { $ps = mo_try('sug:pm:' . $sid, function () use ($z, $x, $acc, $dt) { ip_private_reply($z, (string)$x['post'], (string)$x['cid'], $acc, $dt); }); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $dt); acr_note($wid, (string)$x['rule'], (string)$x['who'], (string)$x['contact'], (string)$x['in'], $dt, $ps ? 'dm_sent' : 'unsure', ['ds' => 1] + ($rt === '' ? ['n' => 1] : [])); }
             catch (Throwable $e) { if ($rt === '') throw $e; error_log('acr sug pm: ' . $e->getMessage()); acr_note($wid, (string)$x['rule'], (string)$x['who'], (string)$x['contact'], (string)$x['in'], $e->getMessage(), 'dm_failed', ['df' => 1]); return t('أُرسل الرد العام، وتعذّر إرسال الرسالة الخاصة.'); }
         }
     } catch (Throwable $e) { $x['rt'] = $rt; $x['dt'] = $dt; $back($x); return acr_error_text($e); }

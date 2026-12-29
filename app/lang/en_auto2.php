@@ -10035,4 +10035,8 @@ Here is your quote: %s
     'تُنشأ هذه المحادثة الآن. انتظر لحظات ثم راجع القائمة.' => 'This conversation is being created now. Wait a moment, then check the list.',
     'أُنشئت هذه المحادثة من قبل، فلم تُنشأ مرة أخرى. راجع حالتها في القائمة.' => 'This conversation was already created, so it was not created again. Check its status in the list.',
     'انقطع الاتصال، وربما حُفظت المحادثة. راجع القائمة قبل إعادة المحاولة.' => 'The connection dropped and the conversation may have been saved. Check the list before trying again.',
+    'أُرسل رد آخر إلى هذا العميل بعد أن فتحت المحادثة، فلم تُرسل رسالتك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.' => 'Another reply went to this customer after you opened the conversation, so your message was not sent. Read it, then press "Send" again if you still want to.',
+    'نُشر رد آخر من الصفحة على هذا التعليق بعد أن فتحته، فلم يُنشر ردك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.' => 'The page posted another reply to this comment after you opened it, so yours was not posted. Read it, then press "Send" again if you still want to.',
+    'يُرسل زميل ردًا إلى هذا العميل الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.' => 'A teammate is replying to this customer now. Wait a moment, then read their reply before sending.',
+    'يرد زميل على هذا التعليق الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.' => 'A teammate is replying to this comment now. Wait a moment, then read their reply before sending.',
 ];
