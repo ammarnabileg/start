@@ -4055,3 +4055,6 @@ html.dark .kb-scope{border-color:#1f4a35}html.dark .kb-scope>.kb-sc-h{background
 .mb-gg{display:contents}.mb-gg>.mb-g{margin-top:.6rem;padding-top:.7rem;border-top:1px solid rgb(var(--ink-200))}.mb-pv.sh{margin:0;padding:0 .5rem .3rem}
 @media(max-width:999px){.mb-gg{grid-column:1/-1;display:flex;overflow-x:auto;scrollbar-width:none}.mb-gg>.mb-g{flex:none;margin:0;padding:0;border:0;overflow:visible}.mb-pv.sh{padding:0 .2rem}}
 @media(max-width:640px){.mb .mi-fl:has(.mi-ft:not([hidden])) .mi-q{flex:1 1 0;min-width:0}}
+
+/* صاحب حساب Zernio على بطاقة الاتصال: كاملًا بلا قص */
+.cnd-who{margin:6px 0 4px;font-size:.875rem;display:grid;gap:2px}.cnd-who div{display:flex;flex-wrap:wrap;gap:0 6px}.cnd-who dt{color:rgb(var(--ink-500))}.cnd-who dd{margin:0;font-weight:600;color:rgb(var(--ink-900));overflow-wrap:anywhere;user-select:all}
