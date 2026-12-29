@@ -8,6 +8,9 @@ $key = substr((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''), 7); $k2 = $key ===
 $acc = $k2 ? [['_id' => 'acc_x2', 'platform' => 'twitter', 'displayName' => 'X two']] : [['_id' => 'acc_fb1', 'platform' => 'facebook', 'displayName' => 'FB one'], ['_id' => 'acc_ig1', 'platform' => 'instagram', 'displayName' => 'IG one'], ['_id' => 'acc_tt1', 'platform' => 'tiktok', 'displayName' => 'TT one']];
 if (!empty($s['ads']) && !$k2) $acc[] = ['_id' => 'acc_ma1', 'platform' => 'metaads', 'displayName' => 'Meta ads'];
 if (!empty($s['wa']) && !$k2) $acc[] = ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']; // خدمة لا تصفّي حسابات المراسلة
+if (!empty($s['accx']) && !$k2) $acc = array_merge($s['accx'], $acc); // حسابات إضافية لصفحة الحسابات
+if ($m === 'DELETE' && preg_match('#^/v1/accounts/(mx\w+)$#', $u, $q)) $s['accx'] = array_values(array_filter($s['accx'] ?? [], function ($a) use ($q) { return $a['_id'] !== $q[1]; }));
+if ($u === '/v1/accounts' && !empty($s['accslow'])) usleep((int)$s['accslow'] * 1000);
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
 elseif (!empty($s['ads400']) && strpos($u, '/v1/ads') === 0) { $code = 400; $r = ['error' => 'boom']; }
 elseif (!empty($s['ads']) && strpos($u, '/v1/ads/') === 0) { // حملات وجماهير وهمية: cut = لكل كتابة 'do504' (تُنفَّذ ثم تنقطع) أو 'no504' أو رقم خطأ
