@@ -2,7 +2,14 @@
 /** تقرير السوق الأسبوعي بالبريد: من أرقام مركز المؤشرات نفسها، بلا ذكاء اصطناعي. متوقف حتى يفعّله مدير الشركة */
 const MM_HOUR = 8;      // ساعة الإرسال بتوقيت الشركة
 const MM_LATE = 172800; // إن تأخر التشغيل أكثر من يومين ينتظر التقرير أسبوعه التالي
-const MM_MAX = 20;
+
+/** أعضاء الشركة الذين يفتحون المنافسات: هم وحدهم من يصلهم التقرير. [رقم => [الاسم، البريد]] */
+function mm_people(): array
+{
+    $st = db()->prepare("SELECT u.id, u.name, u.email, wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' ORDER BY u.id"); $st->execute([(int)ws('id')]); $o = [];
+    foreach ($st->fetchAll() as $r) if (filter_var((string)$r['email'], FILTER_VALIDATE_EMAIL) && ($r['role'] === 'owner' || in_array('tenders.view', role_permissions($r['role']), true))) $o[(int)$r['id']] = [(string)$r['name'], (string)$r['email']];
+    return $o;
+}
 
 function mm_days(): array { return [7 => t('الأحد'), 1 => t('الاثنين'), 2 => t('الثلاثاء'), 3 => t('الأربعاء'), 4 => t('الخميس'), 5 => t('الجمعة'), 6 => t('السبت')]; }
 
@@ -10,7 +17,7 @@ function mm_days(): array { return [7 => t('الأحد'), 1 => t('الاثنين
 function mm_shape(array $c): array
 {
     $f = mi_filters(['co' => (string)($c['co'] ?? ''), 'sec' => (string)($c['sec'] ?? ''), 'cur' => (string)($c['cur'] ?? 'sar'), 'per' => '7']); $d = (int)($c['day'] ?? 7);
-    return ['on' => !empty($c['on']), 'emails' => array_values(array_filter((array)($c['emails'] ?? []), 'is_string')), 'day' => $d >= 1 && $d <= 7 ? $d : 7, 'co' => $f['co'], 'sec' => $f['sec'], 'cur' => $f['cur'],
+    return ['on' => !empty($c['on']), 'to' => array_values(array_unique(array_filter(array_map('intval', array_filter((array)($c['to'] ?? []), 'is_scalar'))))), 'day' => $d >= 1 && $d <= 7 ? $d : 7, 'co' => $f['co'], 'sec' => $f['sec'], 'cur' => $f['cur'],
         'lang' => ($c['lang'] ?? 'ar') === 'en' ? 'en' : 'ar', 'from' => (int)($c['from'] ?? 0), 'at' => (int)($c['at'] ?? 0), 'rev' => (int)($c['rev'] ?? 0), 'res' => is_array($c['res'] ?? null) ? $c['res'] : null];
 }
 function mm_cfg(?int $wid = null): array { return mm_shape(json_decode((string)setting('mm_' . ($wid ?? (int)ws('id')), ''), true) ?: []); }
@@ -24,37 +31,30 @@ function mm_slot(array $c, string $tz, int $now): int
 }
 function mm_due(array $c, string $tz, int $now): bool
 {
-    if (!$c['on'] || !$c['emails']) return false; $s = mm_slot($c, $tz, $now);
+    if (!$c['on'] || !$c['to']) return false; $s = mm_slot($c, $tz, $now);
     return max($c['at'], $c['from']) < $s && $now - $s < MM_LATE; // «من» لحظة التفعيل: لا يصل تقرير فور الحفظ
 }
 function mm_next(array $c, string $tz, ?int $now = null): ?DateTime
 {
-    if (!$c['on'] || !$c['emails']) return null; $now = $now ?? time(); $s = (new DateTime('@' . mm_slot($c, $tz, $now)))->setTimezone(new DateTimeZone($tz));
+    if (!$c['on'] || !$c['to']) return null; $now = $now ?? time(); $s = (new DateTime('@' . mm_slot($c, $tz, $now)))->setTimezone(new DateTimeZone($tz));
     return mm_due($c, $tz, $now) ? $s : $s->modify('+7 days')->setTime(MM_HOUR, 0);
-}
-
-/** التقرير لأعضاء الشركة وحدهم: يُفحص عند الحفظ وقبل كل إرسال، فمن غادرها لا يصله */
-function mm_members(array $emails, ?int $wid = null): array
-{
-    $q = db()->prepare("SELECT LOWER(u.email) FROM workspace_users m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND m.status = 'active'"); $q->execute([$wid ?? (int)ws('id')]); $in = array_flip($q->fetchAll(PDO::FETCH_COLUMN));
-    return array_values(array_filter($emails, function ($x) use ($in) { return isset($in[strtolower((string)$x)]); }));
 }
 
 /** حفظ الإعداد. يرجع نص الخطأ أو فراغًا */
 function mm_save(array $in): string
 {
-    [$ok, $bad] = rp_parse_emails(in_str($in, 'emails', 2000)); $on = ($in['on'] ?? '') === '1';
-    if ($bad) return t('عناوين بريد غير صحيحة: %s', mb_substr(implode(lang() === 'en' ? ', ' : '، ', $bad), 0, 200));
-    if (count($ok) > MM_MAX) return t('الحد الأقصى %s عنوانًا.', MM_MAX);
-    if ($no = array_diff($ok, mm_members($ok))) return t('التقرير لأعضاء الشركة فقط. ليس عضوًا: %s', mb_substr(implode(lang() === 'en' ? ', ' : '، ', $no), 0, 200));
-    if ($on && !$ok) return t('أضف بريدًا واحدًا على الأقل قبل التفعيل.');
-    $n = mm_shape(['on' => $on, 'emails' => $ok, 'day' => (int)in_str($in, 'day', 1)] + array_filter(['co' => in_str($in, 'co', 2), 'sec' => in_str($in, 'sec', 20), 'cur' => in_str($in, 'cur', 3), 'lang' => in_str($in, 'lang', 2)], 'strlen'));
+    $ok = array_values(array_intersect(array_keys(mm_people()), mm_shape(['to' => $in['to'] ?? []])['to'])); $on = ($in['on'] ?? '') === '1';
+    if ($on && !$ok) return t('اختر عضوًا واحدًا على الأقل قبل التفعيل.');
+    $n = mm_shape(['on' => $on, 'to' => $ok, 'day' => (int)in_str($in, 'day', 1)] + array_filter(['co' => in_str($in, 'co', 2), 'sec' => in_str($in, 'sec', 20), 'cur' => in_str($in, 'cur', 3), 'lang' => in_str($in, 'lang', 2)], 'strlen'));
     $rev = (int)in_str($in, 'rev', 10); $clash = false;
     setting_json_edit('mm_' . (int)ws('id'), function (array $v) use ($n, $rev, &$clash) {
         $c = mm_shape($v); if ($c['rev'] !== $rev) { $clash = true; return $v; }
         $n['from'] = $n['on'] && (!$c['on'] || $c['day'] !== $n['day']) ? time() : $c['from']; $n['at'] = $c['at']; $n['res'] = $c['res']; $n['rev'] = $rev + 1; return $n; });
     return $clash ? t('عدّل زميل هذه الإعدادات قبل قليل. حدّث الصفحة لترى تعديله ثم احفظ.') : '';
 }
+
+/** يوقف العضو وصول التقرير إليه هو وحده */
+function mm_leave(int $uid): void { setting_json_edit('mm_' . (int)ws('id'), function (array $v) use ($uid) { $c = mm_shape($v); if (!in_array($uid, $c['to'], true)) return $v; $v['to'] = array_values(array_diff($c['to'], [$uid])); $v['rev'] = $c['rev'] + 1; return $v; }); }
 
 /** عنوان الرسالة ونصها بلغة العرض الحالية، أو null إن لم توجد أرقام */
 function mm_build(array $c): ?array
@@ -80,7 +80,7 @@ function mm_build(array $c): ?array
     if ($aw) $b .= $h2(t('أكبر العقود المعلنة في الفترة')) . $tb(array_map(function ($x) use ($nm, $sub, $c) { return [$nm((string)$x['t']) . $sub($x['win'] !== '' ? e(t('الفائز')) . ': ' . $nm((string)$x['win']) : ''), e(mi_money((float)$x['usd'], $c['cur']))]; }, $aw));
     $link = $home . url('market_index', array_filter(['co' => $c['co'], 'sec' => $c['sec'], 'per' => '7', 'cur' => $c['cur'] === 'sar' ? '' : $c['cur']], 'strlen'));
     $html = '<!doctype html><html lang="' . lang() . '" dir="' . ($rtl ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#F4F6F5;color:#14201A;font-family:Tahoma,Arial,sans-serif"><div dir="' . ($rtl ? 'rtl' : 'ltr') . '" style="max-width:640px;margin:0 auto;padding:28px 22px;background:#fff;text-align:' . $st . '"><h1 style="font-size:21px;margin:0 0 4px">' . e(t('تقرير السوق الأسبوعي')) . '</h1><p style="margin:0 0 16px;color:#5C6862;font-size:13px">' . e($scope . ' · ' . $rg) . '</p>' . $b
-        . '<p style="margin:28px 0 0"><a href="' . e($link) . '" style="display:inline-block;padding:11px 20px;background:#14201A;color:#fff;border-radius:10px;text-decoration:none;font-size:14px">' . e(t('افتح مركز المؤشرات')) . '</a></p><p style="margin:24px 0 0;color:#5C6862;font-size:12px;line-height:1.8">' . e(t('يصلك هذا التقرير لأن شركة %s أضافت بريدك إليه. لإيقافه تواصل معها، أو أوقفه من مركز المؤشرات.', (string)ws('name'))) . '</p></div></body></html>';
+        . '<p style="margin:28px 0 0"><a href="' . e($link) . '" style="display:inline-block;padding:11px 20px;background:#14201A;color:#fff;border-radius:10px;text-decoration:none;font-size:14px">' . e(t('افتح مركز المؤشرات')) . '</a></p><p style="margin:24px 0 0;color:#5C6862;font-size:12px;line-height:1.8">' . e(t('يصلك هذا التقرير لأنك ضمن من اختارتهم شركة %s لاستلامه.', (string)ws('name'))) . ' <a style="color:#5C6862" href="' . e($home . url('market_index')) . '#mx-mail">' . e(t('إيقاف وصوله إليّ')) . '</a></p></div></body></html>';
     return ['subject' => trim(preg_replace('/\s+/u', ' ', t('تقرير السوق الأسبوعي: %s', $scope . ' · ' . $rg))), 'html' => $html];
 }
 
@@ -99,7 +99,7 @@ function mm_tick(?int $now = null, ?callable $send = null): string
     if (!mm_due(mm_cfg($wid), $tz, $now)) return '';
     $age = tnd_pull_age(); if ($age === null || $age > 4 * 86400) return 'stale'; // أرقام قديمة: ننتظر السحب خلال مهلة اليومين
     $c = null; setting_json_edit('mm_' . $wid, function (array $v) use ($tz, $now, &$c) { $x = mm_shape($v); if (!mm_due($x, $tz, $now)) return $v; $c = $x; $v['at'] = $now; $v['res'] = null; return $v; }); if (!$c) return '';
-    $r = with_lang($c['lang'], function () use ($c, $send, $wid) { $m = mm_build($c); return $m ? mm_send($m, mm_members($c['emails'], $wid), $send) : [0, 0, '']; });
+    $r = with_lang($c['lang'], function () use ($c, $send) { $m = mm_build($c); return $m ? mm_send($m, array_column(array_intersect_key(mm_people(), array_flip($c['to'])), 1), $send) : [0, 0, '']; });
     setting_json_edit('mm_' . $wid, function (array $v) use ($r, $now) { $v['res'] = ['ok' => $r[0], 'fail' => $r[1], 'err' => $r[2], 'at' => $now]; return $v; });
     return 'ok=' . $r[0] . ' fail=' . $r[1];
 }
