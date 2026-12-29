@@ -17,6 +17,10 @@ if ($m === 'GET' && $u !== '/ctl') { $s['gets'][] = $u . (isset($_GET['includeSa
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
 elseif (preg_match('#^/v1/inbox/conversations/(\w+)/read$#', $u, $q)) { $s['unread'] = array_values(array_diff($s['unread'], [$q[1]])); $s['log'][] = ['read ' . $q[1], '', '']; $slow = (int)$s['gslow']; }
 elseif (preg_match('#^/v1/inbox/(conversations/\w+/)?labels$#', $u)) $r = ['labels' => [['id' => '7', 'name' => 'LABEL7']]];
+elseif ($u === '/v1/phone-numbers') $r = ['numbers' => [['_id' => 'num1', 'phoneNumber' => '+14155550100', 'status' => 'active', 'smsCapable' => true, 'smsSendApproved' => true, 'capabilities' => ['sms' => true, 'voice' => true], 'features' => ['sms', 'voice'], 'pstnVoiceEnabled' => true] + ($s['voice'] ?? [])]];
+elseif ($u === '/v1/phone-numbers/num1/voice') { $s['voice'] = ['pstnForwardTo' => $b['forwardTo'] ?? '', 'voicemailEnabled' => !empty($b['voicemailEnabled']), 'voicemailGreeting' => $b['voicemailGreeting'] ?? '']; $r = ['ok' => true]; }
+elseif ($u === '/v1/sms/opt-outs') { if (!empty($s['optErr'])) $code = (int)$s['optErr']; else $r = ['optOuts' => $s['opts'] ?? []]; }
+elseif ($u === '/v1/sms/messages') { $s['log'][] = ['sms ' . ($b['to'] ?? ''), '', '']; $r = ['id' => 'sm1']; }
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts' && ($_GET['profileId'] ?? '') === 'prof2') $r = ['accounts' => [['_id' => 'acc_z', 'platform' => 'facebook', 'username' => 'z', 'isActive' => true, 'profileId' => 'prof2']]]; // شركة ثانية بالمفتاح نفسه
 elseif (in_array($u, ['/v1/inbox/conversations', '/v1/inbox/comments'], true) && ($_GET['profileId'] ?? '') === 'prof2') $r = ['data' => []];
