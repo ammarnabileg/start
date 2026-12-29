@@ -10073,4 +10073,5 @@ Here is your quote: %s
     "الحملة «%s» ما زالت قيد المراجعة." => "The campaign “%s” is still under review.",
     "لا ملاحظات على حملات هذه الفترة." => "Nothing to flag in this period's campaigns.",
     "لا حملات في هذه الفترة." => "No campaigns in this period.",
+    'حُسبت %s' => 'Calculated at %s',
 ];
