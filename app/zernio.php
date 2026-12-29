@@ -261,6 +261,39 @@ class Zernio
         return $out;
     }
 
+    /**
+     * تعديلات مستقلة ترسل معًا (8 في المرة) بدل واحد بعد الآخر. لا تُستعمل لما يُنشئ أو يُنفق مرتين إن تكرر.
+     * $reqs = [مفتاح => [method, path, body]]، ويعيد لكل مفتاح الرد أو ZernioException. لا يعيد المحاولة بنفسه.
+     * عند 429 ينتظر ثانيتين ويكمل بأربعة في المرة.
+     */
+    public function writeMany(array $reqs): array
+    {
+        $out = [];
+        if (count($reqs) < 2 || !function_exists('curl_multi_init') || (defined('DEMO_MODE') && DEMO_MODE)) {
+            foreach ($reqs as $k => [$m, $p, $b]) { try { $out[$k] = $this->request($m, $p, [], $b); } catch (ZernioException $e) { $out[$k] = $e; } }
+            return $out;
+        }
+        $left = $reqs; $size = 8;
+        while ($left) {
+            $grp = array_slice($left, 0, $size, true); $left = array_diff_key($left, $grp); $mh = curl_multi_init(); $hs = []; $busy = false;
+            foreach ($grp as $k => [$m, $p, $b]) {
+                $ch = net_curl_init(self::base() . $p);
+                curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $m, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
+                    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json', 'Content-Type: application/json']]);
+                curl_multi_add_handle($mh, $ch); $hs[$k] = $ch;
+            }
+            do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
+            foreach ($hs as $k => $ch) {
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $d = json_decode((string)curl_multi_getcontent($ch), true); $d = is_array($d) ? $d : [];
+                $out[$k] = $code >= 200 && $code < 300 ? $d : new ZernioException($code ? self::errorMessage($code, $d) : t('تعذّر الاتصال بخدمة النشر (Zernio) الآن. غالبًا مشكلة مؤقتة؛ حاول مرة أخرى بعد دقائق.'), $code);
+                if ($code === 429) $busy = true;
+                curl_multi_remove_handle($mh, $ch); curl_close($ch);
+            }
+            curl_multi_close($mh); if ($busy && $left) { $size = 4; sleep(2); }
+        }
+        $this->bumpCacheGen(); return $out;
+    }
+
     /** تنظيف ملفات الكاش القديمة (أقدم من ساعة) */
     private static function cacheGc(): void
     {
@@ -740,6 +773,14 @@ class ZernioMulti extends Zernio
     }
 
     /** فحص متوازي بتوجيه صح: كل منشور بيتفحص على الاتصال اللي حساباته تبعه (مش كله على الأساسي) */
+    /** العنصر لا نعرف اتصاله: كل اتصال يأخذ ما قال الذي قبله إنه ليس عنده (404) */
+    public function writeMany(array $reqs): array
+    {
+        $out = []; $left = $reqs;
+        foreach ($this->clients as $c) { if (!$left) break; $r = $c->writeMany($left); $left = []; foreach ($r as $k => $x) { $out[$k] = $x; if ($x instanceof ZernioException && (int)$x->status === 404) $left[$k] = $reqs[$k]; } }
+        return $out;
+    }
+
     public function validateBatch(array $posts): array
     {
         if (count($this->clients) <= 1) return parent::validateBatch($posts);

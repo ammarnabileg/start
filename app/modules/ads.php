@@ -523,6 +523,20 @@ function ads_set_campaign_status(Zernio $z, string $campaignId, string $platform
     return $z->request('PUT', '/v1/ads/campaigns/' . rawurlencode($campaignId) . '/status', [], ['status' => $status, 'platform' => $platform]);
 }
 
+/** تغيير حالة عدة حملات معًا: [مفتاح => [رقم الحملة، المنصة]]، ويعيد لكل مفتاح null عند النجاح أو الخطأ */
+function ads_set_status_many(Zernio $z, array $list, string $status): array
+{
+    $rq = []; foreach ($list as $k => [$id, $pf]) $rq[$k] = ['PUT', '/v1/ads/campaigns/' . rawurlencode($id) . '/status', ['status' => $status, 'platform' => $pf]];
+    return array_map(function ($x) { return $x instanceof ZernioException ? $x : null; }, $z->writeMany($rq));
+}
+/** حسابات توقيتها غير توقيت الشركة: [اسم الحساب => توقيته]. أيام المنصة تُحسب بتوقيت الحساب، فيختلف رقم «اليوم» عن مدير الإعلانات */
+function ads_other_zones(array $accounts, string $tz): array
+{
+    $o = []; $of = function (string $z): ?int { try { return (new DateTime('now', new DateTimeZone($z)))->getOffset(); } catch (Throwable $e) { return null; } }; $me = $of($tz);
+    foreach ($accounts as $a) { $z = trim((string)($a['timezoneName'] ?? $a['timezone'] ?? $a['timeZone'] ?? '')); if ($z !== '' && ($x = $of($z)) !== null && $x !== $me) $o[(string)($a['name'] ?? $a['id'] ?? '')] = $z; }
+    return $o;
+}
+
 /** المنصات التي تنسخ الحملة بمجموعاتها وإعلاناتها. Google تنسخ Performance Max وحدها ولا تصلنا نوع الحملة، فلا نعرضه لها */
 function ads_can_copy(string $platform): bool { return in_array($platform, ['facebook', 'instagram', 'tiktok', 'linkedin'], true); }
 /** نسخ حملة كاملة، والنسخة متوقفة دائمًا. يعيد رقم النسخة أو '' إن لم تذكره المنصة */
