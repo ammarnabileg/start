@@ -66,7 +66,7 @@ function rpx_crm(int $wid, string $from, string $to, bool $email = false): ?arra
     if (!module_enabled('crm') || (!$email && !can('crm.view'))) return null; // البريد الدوري يعمل بلا عضو، ومحتواه لا يختاره إلا من يملك crm.view
     $db = new DateTimeZone(date_default_timezone_get()); $z = new DateTimeZone(rp_tz($wid));
     $f = (new DateTime($from, $z))->setTimezone($db)->format('Y-m-d H:i:s'); $t = (new DateTime($to, $z))->modify('+1 day')->setTimezone($db)->format('Y-m-d H:i:s');
-    try { $q = db()->prepare("SELECT COALESCE(SUM(created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'), 0) n, COALESCE(SUM(stage = 'won' AND won_at >= ? AND won_at < ?), 0) w FROM crm_leads WHERE workspace_id = ?"); $q->execute([$f, $t, $f, $t, $wid]); $r = $q->fetch(); return ['n' => (int)$r['n'], 'w' => (int)$r['w']]; }
+    try { $q = db()->prepare("SELECT COALESCE(SUM(created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'), 0) n FROM crm_leads WHERE workspace_id = ?"); $q->execute([$f, $t, $wid]); return ['n' => (int)$q->fetchColumn(), 'w' => count(crm_sales($wid, $f, $t))]; }
     catch (Throwable $e) { return null; }
 }
 

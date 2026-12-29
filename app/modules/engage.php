@@ -695,7 +695,7 @@ function crm_report_campaigns(string $from, string $to, bool $fresh = false): ar
             save_setting($ck, json_encode(['k' => $k, 'at' => time(), 'c' => $camps], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         }
     } catch (Throwable $e) { error_log('crm campaigns: ' . $e->getMessage()); $err = t('تعذّر جلب أرقام الإعلانات الآن. حاول مرة أخرى بعد قليل.'); }
-    $st = db()->prepare("SELECT ad_campaign c, COUNT(*) n, SUM(stage = 'won') w, COALESCE(SUM(CASE WHEN stage = 'won' THEN deal_value END), 0) v FROM crm_leads WHERE workspace_id = ? AND source = 'ads' AND ad_campaign IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY ad_campaign");
+    $st = db()->prepare("SELECT ad_campaign c, COUNT(*) n, SUM(stage = 'won' AND pipeline = 'sales') w, COALESCE(SUM(" . CRM_WON_VALUE . "), 0) v FROM crm_leads l WHERE workspace_id = ? AND source = 'ads' AND ad_campaign IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY ad_campaign");
     $st->execute([$wid, $from, $to]); $by = []; foreach ($st->fetchAll() as $r) $by[(string)$r['c']] = $r;
     $out = [];
     foreach ($camps as $c) {
@@ -714,7 +714,7 @@ function crm_report_campaigns(string $from, string $to, bool $fresh = false): ar
 function crm_cycle(string $from, string $to, ?int $uid = null): array
 {
     $own = $uid === null ? '' : ' AND owner_id = ' . $uid;
-    $st = db()->prepare("SELECT source, DATEDIFF(won_at, created_at) d FROM crm_leads WHERE workspace_id = ? AND stage = 'won' AND won_at >= ? AND won_at < ? AND won_at >= created_at$own");
+    $st = db()->prepare("SELECT source, DATEDIFF(won_at, created_at) d FROM crm_leads WHERE workspace_id = ? AND stage = 'won' AND pipeline = 'sales' AND won_at >= ? AND won_at < ? AND won_at >= created_at$own");
     $st->execute([(int)ws('id'), $from, $to]); $all = []; $by = [];
     foreach ($st->fetchAll() as $r) { $all[] = (int)$r['d']; $by[$r['source']][] = (int)$r['d']; }
     $med = function (array $a) { if (!$a) return null; sort($a); $n = count($a); return $n % 2 ? $a[intdiv($n, 2)] : ($a[$n / 2 - 1] + $a[$n / 2]) / 2; };

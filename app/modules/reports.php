@@ -648,7 +648,7 @@ function rp_month_crm(int $wid, string $month): array
     if (!module_enabled('crm')) return [];
     $db = new DateTimeZone(date_default_timezone_get()); $a = new DateTime($month . '-01 00:00:00', new DateTimeZone(rp_tz($wid))); if ($a->getTimestamp() > time()) return ['won' => null, 'leads_new' => null];
     $f = (clone $a)->setTimezone($db)->format('Y-m-d H:i:s'); $t = (clone $a)->modify('+1 month')->setTimezone($db)->format('Y-m-d H:i:s');
-    try { $q = db()->prepare("SELECT SUM(stage = 'won' AND won_at >= ? AND won_at < ?), SUM(created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import') FROM crm_leads WHERE workspace_id = ?"); $q->execute([$f, $t, $f, $t, $wid]); $r = $q->fetch(PDO::FETCH_NUM); return ['won' => (float)$r[0], 'leads_new' => (float)$r[1]]; } catch (Throwable $e) { return ['won' => null, 'leads_new' => null]; }
+    try { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'"); $q->execute([$wid, $f, $t]); return ['won' => (float)count(crm_sales($wid, $f, $t)), 'leads_new' => (float)$q->fetchColumn()]; } catch (Throwable $e) { return ['won' => null, 'leads_new' => null]; }
 }
 function rp_month_social(int $wid, string $month): array
 {

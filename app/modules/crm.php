@@ -621,10 +621,34 @@ function crm_sync_won(): void
 {
     $wid = (int)ws('id'); if (!$wid) return;
     try {
-        db()->prepare("UPDATE crm_leads SET won_at = NOW() WHERE workspace_id = ? AND stage = 'won' AND won_at IS NULL")->execute([$wid]);
+        // تاريخ الكسب من سجل المراحل، لا من وقت فتح التقرير. ومن أُرجع بالخطأ ثم أُعيد خلال 7 أيام يبقى على تاريخه الأول
+        $q = db()->prepare("SELECT id FROM crm_leads WHERE workspace_id = ? AND stage = 'won' AND won_at IS NULL LIMIT 500"); $q->execute([$wid]);
+        if ($ids = $q->fetchAll(PDO::FETCH_COLUMN)) {
+            $h = db()->prepare("SELECT st, created_at FROM crm_acts WHERE workspace_id = ? AND lead_id = ? AND kind = 'stage' AND st LIKE '%won%' ORDER BY id DESC LIMIT 60"); $u = db()->prepare("UPDATE crm_leads SET won_at = COALESCE(?, NOW()) WHERE id = ? AND workspace_id = ? AND stage = 'won' AND won_at IS NULL");
+            foreach ($ids as $id) { $h->execute([$wid, $id]); $w = $left = null;
+                foreach ($h->fetchAll(PDO::FETCH_NUM) as [$s, $at]) { if (str_ends_with((string)$s, '>won')) { if ($w !== null && $left === null) break; $w = (string)$at; $left = null; } elseif (str_starts_with((string)$s, 'won>')) { if ($w === null || strtotime($w) - strtotime((string)$at) > 7 * 86400) break; $left = (string)$at; } }
+                $u->execute([$w, $id, $wid]); }
+        }
         db()->prepare("UPDATE crm_leads SET won_at = NULL WHERE workspace_id = ? AND stage <> 'won' AND won_at IS NOT NULL")->execute([$wid]);
     } catch (Throwable $e) {}
 }
+/**
+ * المبيعات في مدى زمني، وهي المصدر الوحيد لكل صفحة تعرض صفقات مكسوبة أو قيمتها: [المسؤول، العميل، القيمة، الوقت].
+ * صفقة مكسوبة بتاريخ إغلاقها ومسؤولها، أو عميل كُسب بقيمة مكتوبة عليه وليست له أي صفقة. مسار المبيعات وحده.
+ * $uid: مبيعات هذا العضو، و$free يضم غير المسندة
+ */
+function crm_sales(int $wid, string $from, string $to, ?int $uid = null, bool $free = false): array
+{
+    $st = db()->prepare("SELECT s.o, s.lead_id, s.v, s.at FROM (
+        SELECT COALESCE(d.owner_id, l.owner_id, 0) o, d.lead_id, d.value v, d.closed_at at FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'won' AND d.closed_at >= ? AND d.closed_at < ? AND l.pipeline = 'sales'
+        UNION ALL
+        SELECT COALESCE(l.owner_id, 0), l.id, COALESCE(l.deal_value, 0), l.won_at FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'won' AND l.won_at >= ? AND l.won_at < ? AND l.pipeline = 'sales' AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id)
+    ) s" . ($uid === null ? '' : ' WHERE s.o = ' . $uid . ($free ? ' OR s.o = 0' : '')));
+    $st->execute([$wid, $from, $to, $wid, $from, $to]);
+    return array_map(function ($r) { return [(int)$r[0], (int)$r[1], (float)$r[2], (string)$r[3]]; }, $st->fetchAll(PDO::FETCH_NUM));
+}
+/** SQL: ما كسبناه من العميل l حتى الآن (صفقاته المكسوبة، أو قيمته المكتوبة إن لم تكن له صفقات) */
+const CRM_WON_VALUE = "(CASE WHEN l.pipeline <> 'sales' THEN 0 WHEN EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id) THEN (SELECT COALESCE(SUM(d.value), 0) FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id AND d.status = 'won') WHEN l.stage = 'won' THEN COALESCE(l.deal_value, 0) ELSE 0 END)";
 function crm_deal_statuses(): array { return ['open' => t('مفتوحة'), 'won' => t('اتقفلت بنجاح'), 'lost' => t('خسرناها')]; }
 function crm_deals(int $leadId): array
 {
@@ -664,27 +688,27 @@ function crm_team_report(string $from, string $to): array
     // أعضاء غادروا الشركة: مبيعاتهم وعملاؤهم يبقون في الإجمالي بدل أن يختفوا
     foreach ($q('SELECT DISTINCT x.o, u.name FROM (SELECT owner_id o FROM crm_leads WHERE workspace_id = ? UNION SELECT user_id o FROM crm_acts WHERE workspace_id = ? AND created_at >= ? AND created_at < ?) x JOIN users u ON u.id = x.o', [$wid, $wid, $from, $to]) as [$u, $nm]) if (!isset($rows[(int)$u])) $rows[(int)$u] = ['id' => (int)$u, 'name' => t('%s (عضو سابق)', $nm), 'gone' => 1] + $blank;
     foreach ($rows as $u => $_) $rows[$u]['cwon'] = 0;
-    foreach ($q("SELECT COALESCE(owner_id, 0) o, COUNT(*), SUM(stage = 'won') FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? GROUP BY o", [$wid, $from, $to]) as [$u, $n, $cw]) if (isset($rows[$u])) { $rows[$u]['leads'] = (int)$n; $rows[$u]['cwon'] = (int)$cw; }
+    foreach ($q("SELECT COALESCE(owner_id, 0) o, COUNT(*), SUM(stage = 'won' AND pipeline = 'sales') FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import' GROUP BY o", [$wid, $from, $to]) as [$u, $n, $cw]) if (isset($rows[$u])) { $rows[$u]['leads'] = (int)$n; $rows[$u]['cwon'] = (int)$cw; }
     foreach ($q("SELECT user_id, kind, COUNT(*), SUM(body LIKE ? OR body LIKE ?) FROM crm_acts WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND kind IN ('call','wa','email','meet') AND user_id IS NOT NULL GROUP BY user_id, kind", ['[' . with_lang('ar', 'crm_call_outcomes')['answered'] . ']%', '[' . with_lang('en', 'crm_call_outcomes')['answered'] . ']%', $wid, $from, $to]) as [$u, $k, $n, $ans]) {
         if (!isset($rows[$u])) continue; $rows[$u]['contacts'] += (int)$n; if ($k === 'call') { $rows[$u]['calls'] += (int)$n; $rows[$u]['answered'] += (int)$ans; }
     }
-    foreach ($q("SELECT COALESCE(owner_id, 0) o, COUNT(*), COALESCE(SUM(deal_value), 0) FROM crm_leads WHERE workspace_id = ? AND stage = 'won' AND won_at >= ? AND won_at < ? GROUP BY o", [$wid, $from, $to]) as [$u, $n, $v]) if (isset($rows[$u])) { $rows[$u]['won'] = (int)$n; $rows[$u]['value'] = (float)$v; }
-    // صفقات اتقفلت بنجاح على عملاء ما اتحسبوش فوق (عميل قديم اشترى تاني)
-    foreach ($q("SELECT COALESCE(d.owner_id, 0) o, COALESCE(SUM(d.value), 0) FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id WHERE d.workspace_id = ? AND d.status = 'won' AND d.closed_at >= ? AND d.closed_at < ? AND NOT (l.stage = 'won' AND l.won_at >= ? AND l.won_at < ?) GROUP BY o", [$wid, $from, $to, $from, $to]) as [$u, $v]) if (isset($rows[$u])) $rows[$u]['value'] += (float)$v;
+    foreach (crm_sales($wid, $from, $to) as [$u, , $v]) { if (!isset($rows[$u])) { $nq = db()->prepare('SELECT name FROM users WHERE id = ?'); $nq->execute([$u]); $rows[$u] = ['id' => $u, 'name' => t('%s (عضو سابق)', (string)$nq->fetchColumn()), 'gone' => 1, 'cwon' => 0] + $blank; } $rows[$u]['won']++; $rows[$u]['value'] += $v; }
     // سرعة أول رد: من وقت ما العميل اتضاف لحد أول تواصل
-    foreach ($q("SELECT COALESCE(l.owner_id, 0), TIMESTAMPDIFF(MINUTE, l.created_at, MIN(a.created_at)) FROM crm_leads l JOIN crm_acts a ON a.lead_id = l.id AND a.kind IN ('call','wa','email','meet') WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.id, l.owner_id", [$wid, $from, $to]) as [$u, $mins]) if (isset($rows[$u]) && $mins !== null) $rows[$u]['resp'][] = max(0, (int)$mins);
+    foreach ($q("SELECT COALESCE(l.owner_id, 0), TIMESTAMPDIFF(MINUTE, l.created_at, MIN(a.created_at)) FROM crm_leads l JOIN crm_acts a ON a.lead_id = l.id AND a.workspace_id = l.workspace_id AND a.kind IN ('call','wa','email','meet') WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.id, l.owner_id", [$wid, $from, $to]) as [$u, $mins]) if (isset($rows[$u]) && $mins !== null) $rows[$u]['resp'][] = max(0, (int)$mins);
     foreach ($q('SELECT user_id, COUNT(*) FROM crm_reveals WHERE workspace_id = ? AND created_at >= ? AND created_at < ? GROUP BY user_id', [$wid, $from, $to]) as [$u, $n]) if (isset($rows[$u])) $rows[$u]['reveals'] = (int)$n;
     foreach ($q("SELECT COALESCE(owner_id, 0) o, COUNT(*), SUM(next_at IS NOT NULL AND next_at < NOW()) FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') GROUP BY o", [$wid]) as [$u, $n, $od]) if (isset($rows[$u])) { $rows[$u]['open'] = (int)$n; $rows[$u]['overdue'] = (int)$od; }
     $any = false; foreach ($rows[0] as $k => $v) if (is_numeric($v) && $k !== 'id' && $v) $any = true;
     if (!$any) unset($rows[0]);
-    foreach ($rows as &$r) { sort($r['resp']); $c = count($r['resp']); $r['resp'] = $c ? $r['resp'][intdiv($c, 2)] : null; } unset($r); // الوسيط مش المتوسط عشان حالة واحدة متبوظش الرقم
+    foreach ($rows as &$r) { sort($r['resp']); $c = count($r['resp']); $r['resp'] = $c ? (int)round($c % 2 ? $r['resp'][intdiv($c, 2)] : ($r['resp'][$c / 2 - 1] + $r['resp'][$c / 2]) / 2) : null; } unset($r); // الوسيط مش المتوسط عشان حالة واحدة متبوظش الرقم
     return array_values(array_filter($rows, function ($r) { return empty($r['gone']) || $r['leads'] || $r['won'] || $r['value'] || $r['contacts'] || $r['open']; }));
 }
 /** الأهداف الشهرية: {team:{won,value,contacts}, users:{id:{...}}} */
 function crm_goals(string $ym): array
 {
     $g = json_decode((string)setting('crm_goals_' . (int)ws('id') . '_' . $ym, ''), true);
-    return is_array($g) ? $g + ['team' => [], 'users' => []] : ['team' => [], 'users' => []];
+    $g = is_array($g) ? $g + ['team' => [], 'users' => []] : ['team' => [], 'users' => []];
+    if (function_exists('rp_goals') && ($w = rp_goals((int)ws('id'), $ym)['won']['target'] ?? null) !== null) $g['team']['won'] = (float)$w; // هدف الشركة للصفقات واحد: ما في صفحة الأهداف
+    return $g;
 }
 function fmt_minutes(?int $m): string
 {
@@ -1132,7 +1156,7 @@ function crm_sla_tick(): int
     // بنبدأ من وقت تشغيل الميزة، عشان أول مرة ماتطلعش تنبيهات لكل العملاء القدام
     $since = (string)setting('crm_sla_since_' . $wid, '');
     if ($since === '') { $since = date('Y-m-d H:i:s'); save_setting('crm_sla_since_' . $wid, $since); }
-    $noContact = "NOT EXISTS (SELECT 1 FROM crm_acts a WHERE a.lead_id = l.id AND a.kind IN ('call','wa','email','meet'))";
+    $noContact = "NOT EXISTS (SELECT 1 FROM crm_acts a WHERE a.workspace_id = l.workspace_id AND a.lead_id = l.id AND a.kind IN ('call','wa','email','meet'))";
     if ((int)$c['mins'] > 0) {
         $st = db()->prepare("SELECT l.id, l.name, l.owner_id, l.source FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'new' AND l.sla_notified IS NULL AND l.created_at < ? AND l.created_at > ? AND $noContact LIMIT 50");
         $st->execute([$wid, date('Y-m-d H:i:s', time() - 60 * (int)$c['mins']), max($since, date('Y-m-d H:i:s', time() - 7 * 86400))]);
