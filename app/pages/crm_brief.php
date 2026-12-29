@@ -5,13 +5,12 @@ $me = (int)(current_user()['id'] ?? 0);
 $canAll = is_ws_owner() || can('crm.manage');
 $scopeAll = $canAll && ($_GET['scope'] ?? '') === 'all';
 $uid = $scopeAll ? 0 : $me;
-$B = null;
+$B = null; $isP = $_SERVER['REQUEST_METHOD'] === 'POST'; if ($isP) { check_csrf(); session_write_close(); } $sp = sess_pause(); // الاستعلامات الثقيلة لا تحجز بقية الصفحات
 try { $B = crm_brief_data($wid, $uid); } catch (Throwable $e) { error_log('crm_brief: ' . $e->getMessage()); }
 
 // الملخص يُطلب بعد ظهور الصفحة، فلا ينتظر المستخدم رد مزوّد الذكاء الاصطناعي
-if (($_GET['ajax'] ?? '') === 'sum') {
+if ($isP && ($_POST['action'] ?? '') === 'sum') {
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
-    if (function_exists('session_write_close')) session_write_close();
     $txt = ''; if ($B) { try { $txt = (string)crm_brief_summary($wid, $uid, $B); } catch (Throwable $e) { error_log('crm_brief sum: ' . $e->getMessage()); } }
     echo json_encode(['ok' => true, 'text' => $txt], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit;
 }
@@ -27,13 +26,14 @@ $xtra = ['new' => null, 'forms' => null, 'pipe' => null];
 $day0 = (new DateTime('today', new DateTimeZone(site_timezone())))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
 $own = $uid ? ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)' : '';
 try {
-    $st = db()->prepare("SELECT SUM(IF(created_at >= ?, 1, 0)) n, COALESCE(SUM(IF(stage NOT IN ('won','lost'), deal_value, 0)), 0) v FROM crm_leads WHERE workspace_id = ?$own"); $st->execute([$day0, $wid]); $r = $st->fetch(); $xtra['new'] = (int)$r['n']; $xtra['pipe'] = (float)$r['v'];
+    $st = db()->prepare("SELECT SUM(IF(created_at >= ?, 1, 0)) n, COALESCE(SUM(IF(stage NOT IN ('won','lost') AND pipeline = 'sales', deal_value, 0)), 0) v FROM crm_leads WHERE workspace_id = ?$own"); $st->execute([$day0, $wid]); $r = $st->fetch(); $xtra['new'] = (int)$r['n']; $xtra['pipe'] = (float)$r['v'];
     frm_db(); $ids = [];
-    foreach (frm_all($wid) as $f) if ($scopeAll || (int)($f['owner'] ?? 0) === $me || $canAll) $ids[] = (string)$f['id']; // العضو المحدود يرى ردود نماذجه فقط، كما في صفحة النماذج
+    foreach (frm_all($wid) as $f) if ($scopeAll || (int)($f['owner'] ?? 0) === $me) $ids[] = (string)$f['id']; // العضو المحدود يرى ردود نماذجه فقط، كما في صفحة النماذج
     $xtra['forms'] = 0;
     if ($ids) { $st = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND created_at >= ? AND form_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $st->execute(array_merge([$wid, $day0], $ids)); $xtra['forms'] = (int)$st->fetchColumn(); }
 } catch (Throwable $e) { error_log('crm_brief x: ' . $e->getMessage()); }
 
+sess_resume($sp);
 render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $cur, $leadUrl, $stages, $fname, $scopeAll, $canAll, $xtra) {
     $nowL = new DateTime('now', new DateTimeZone(site_timezone())); $hr = (int)$nowL->format('G'); $greet = $hr >= 4 && $hr < 12 ? t('صباح الخير') : t('مساء الخير');
     $ini = function ($n) { $n = trim((string)$n); return $n === '' ? '?' : mb_strtoupper(mb_substr($n, 0, 1)); };
@@ -62,8 +62,8 @@ render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $
   </div>
 
   <?php if ($sum !== ''): ?>
-  <div class="bf-ai" id="bf-ai"<?= $sum === null ? ' data-load="' . e(url('crm_brief', ['ajax' => 'sum'] + ($scopeAll ? ['scope' => 'all'] : []))) . '"' : '' ?> aria-live="polite"><span class="bf-aii" aria-hidden="true"><?= ui_icon('spark', 'w-4 h-4') ?></span><div><b><?= e(t('اليوم باختصار')) ?></b><p dir="auto"><?= e($sum ?? t('جارٍ تجهيز الملخص…')) ?></p></div></div>
-  <?php if ($sum === null): ?><script>(function(){var b=document.getElementById('bf-ai');if(!b||!b.dataset.load)return;fetch(b.dataset.load,{credentials:'same-origin',headers:{Accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){if(j&&j.text)b.querySelector('p').textContent=j.text;else b.remove()}).catch(function(){b.remove()})})();</script><?php endif; ?>
+  <div class="bf-ai" id="bf-ai"<?= $sum === null ? ' data-load="' . e(url('crm_brief', $scopeAll ? ['scope' => 'all'] : [])) . '"' : '' ?> aria-live="polite"><span class="bf-aii" aria-hidden="true"><?= ui_icon('spark', 'w-4 h-4') ?></span><div><b><?= e(t('اليوم باختصار')) ?></b><p dir="auto"><?= e($sum ?? t('جملتان عن أهم ما تبدأ به اليوم.')) ?></p><?php if ($sum === null): ?><button type="button" class="btn-ghost mt-2"><?= e(t('لخّص يومي بالذكاء الاصطناعي')) ?></button><?php endif; ?></div></div>
+  <?php if ($sum === null): ?><script>(function(){var b=document.getElementById('bf-ai'),g=b.querySelector('button'),p=b.querySelector('p'),E=<?= json_encode([t('جارٍ تجهيز الملخص…'), t('تعذّر تجهيز الملخص. حاول بعد قليل.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;g.onclick=function(){g.disabled=true;p.textContent=E[0];var f=new FormData();f.append('action','sum');f.append('_csrf',document.querySelector('meta[name=csrf-token]').content);fetch(b.dataset.load,{method:'POST',body:f,credentials:'same-origin',headers:{Accept:'application/json'}}).then(function(r){return r.json()}).then(function(j){if(!j||!j.text)throw 0;p.textContent=j.text;g.remove()}).catch(function(){p.textContent=E[1];g.disabled=false})}})();</script><?php endif; ?>
   <?php endif; ?>
 
   <div class="bf-grid">

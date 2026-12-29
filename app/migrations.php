@@ -1734,4 +1734,8 @@ return [
     '104_tenders_agency' => [
         "ALTER TABLE tenders ADD INDEX ag_seen (agency, first_seen)",
     ],
+    // من نفّذ العملية فعلًا إن كان مدير المنصة داخلًا بحساب المستخدم. فارغ = صاحب الحساب نفسه
+    '105_activity_acted_by' => [
+        "ALTER TABLE activity_log ADD COLUMN acted_by INT UNSIGNED NULL",
+    ],
 ];
