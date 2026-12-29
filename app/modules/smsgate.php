@@ -168,7 +168,7 @@ function smsgate_norm(string $phone, ?int $wid = null): string
 function smsgate_log(int $wid, string $dir, string $phone, string $body, string $ext = '', string $state = '', ?int $sim = null, ?int $by = null, ?string $at = null): int
 {
     db()->prepare('INSERT INTO sms_gate_messages (workspace_id, direction, phone, body, ext_id, state, sim, sent_by, seen, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$wid, $dir, smsgate_norm($phone, $wid), mb_substr($body, 0, 2000), $ext ?: null, $state, $sim, $by, $dir === 'out' ? 1 : 0, $at ?: date('Y-m-d H:i:s')]);
+        ->execute([$wid, $dir, smsgate_norm($phone, $wid), mb_substr($body, 0, $dir === 'in' ? 10000 : 2000), $ext ?: null, $state, $sim, $by, $dir === 'out' ? 1 : 0, $at ?: date('Y-m-d H:i:s')]);
     return (int)db()->lastInsertId();
 }
 
@@ -176,15 +176,15 @@ function smsgate_log(int $wid, string $dir, string $phone, string $body, string 
 function smsgate_threads(int $wid, int $limit = 200): array
 {
     $st = db()->prepare("SELECT m.phone, m.body, m.direction, m.state, m.created_at, x.unread, x.total FROM sms_gate_messages m
-        JOIN (SELECT phone, MAX(id) mid, SUM(direction = 'in' AND seen = 0) unread, COUNT(*) total FROM sms_gate_messages WHERE workspace_id = ? GROUP BY phone) x ON x.mid = m.id
-        ORDER BY m.id DESC LIMIT " . (int)$limit);
+        JOIN (SELECT phone, MAX(CONCAT(created_at, LPAD(id, 12, '0'))) k, SUM(direction = 'in' AND seen = 0) unread, COUNT(*) total FROM sms_gate_messages WHERE workspace_id = ? GROUP BY phone) x ON m.id = CAST(SUBSTRING(x.k, 20) AS UNSIGNED)
+        ORDER BY x.k DESC LIMIT " . (int)$limit);
     $st->execute([$wid]);
     return $st->fetchAll();
 }
 
 function smsgate_thread(int $wid, string $phone, int $limit = 300): array
 {
-    $st = db()->prepare('SELECT * FROM (SELECT * FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? ORDER BY id DESC LIMIT ' . (int)$limit . ') t ORDER BY id');
+    $st = db()->prepare('SELECT * FROM (SELECT * FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? ORDER BY created_at DESC, id DESC LIMIT ' . (int)$limit . ') t ORDER BY created_at, id');
     $st->execute([$wid, smsgate_norm($phone, $wid)]);
     db()->prepare("UPDATE sms_gate_messages SET seen = 1 WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND seen = 0")->execute([$wid, smsgate_norm($phone, $wid)]);
     return $st->fetchAll();

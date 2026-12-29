@@ -32,7 +32,7 @@
   add(X.msgs);
   box.scrollTop = box.scrollHeight;
 
-  var live = $('#sm-live'), busy = false, dead = false, wait = 8000, first = X.msgs.length ? +X.msgs[0].id : 0;
+  var live = $('#sm-live'), busy = false, dead = false, wait = 8000, first = X.msgs.reduce(function (n, m) { return Math.min(n, +m.id); }, X.msgs.length ? Infinity : 0);
   function say(ok, msg) { live.textContent = msg; live.classList.toggle('text-red-600', !ok); }
   function post(d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); fd.append('to', X.to); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); }); return fetch(X.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(json); }
   function json(r) { if (r.redirected || (r.headers.get('content-type') || '').indexOf('json') < 0) { dead = true; say(false, S.gone); throw new Error(S.gone); } return r.json(); }
