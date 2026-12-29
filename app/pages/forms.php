@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($ns && empty($P['lead'])) $out(false, t('حجز الموعد يحتاج تفعيل «إضافة المُرسِل إلى العملاء».'), $back);
         $f['title'] = mb_substr(trim((string)($P['title'] ?? '')), 0, 150) ?: t('نموذج بدون عنوان');
         $f['desc'] = mb_substr(trim((string)($P['desc'] ?? '')), 0, 1500); $f['thanks'] = mb_substr(trim((string)($P['thanks'] ?? '')), 0, 500);
-        $f['color'] = (string)($P['color'] ?? '#078A4C'); $f['on'] = !empty($P['on']) ? 1 : 0; $f['lead'] = !empty($P['lead']) ? 1 : 0; $f['nt'] = array_values(array_intersect(array_map('intval', array_filter((array)($_POST['nt'] ?? []), 'is_scalar')), array_map('intval', array_column(crm_members(), 'id'))));
+        $f['color'] = (string)($P['color'] ?? '#078248'); $f['on'] = !empty($P['on']) ? 1 : 0; $f['lead'] = !empty($P['lead']) ? 1 : 0; $f['nt'] = array_values(array_intersect(array_map('intval', array_filter((array)($_POST['nt'] ?? []), 'is_scalar')), array_map('intval', array_column(crm_members(), 'id'))));
         if ($mgr && isset($P['owner'])) { $ow = (int)$P['owner']; if ($ow && !isset(frm_user_names()[$ow])) $out(false, t('هذا الشخص لم يعد عضوًا في الفريق.'), $back); $f['owner'] = $ow; }
         $f['limit'] = max(0, min(100000, (int)($P['limit'] ?? 0)));
         $cl = (string)($P['close_at'] ?? ''); if ($cl !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cl, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]))) $out(false, t('تاريخ الإغلاق غير صحيح.'), $back); $f['close_at'] = $cl;
@@ -202,7 +202,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
           </div>
           <div class="fs-card">
             <div class="fs-hd"><span class="fs-ic"><?= $SV('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 22a10 10 0 110-20c5.5 0 10 4 10 9a5 5 0 01-5 5h-1.8a1.7 1.7 0 00-1.2 2.9A1.7 1.7 0 0112 22z"/>') ?></span><div><b><?= e(t('المظهر')) ?></b><small><?= e(t('لون الشريط والأزرار في النموذج.')) ?></small></div></div>
-            <div class="fs-sw"><?php foreach (['#078A4C', '#0F766E', '#1D4ED8', '#7C3AED', '#DB2777', '#EA580C', '#111827'] as $sc): ?><button type="button" data-sc="<?= $sc ?>" style="--s:<?= $sc ?>" aria-label="<?= e(t('اللون %s', $sc)) ?>" aria-pressed="<?= strcasecmp($sc, $f['color']) === 0 ? 'true' : 'false' ?>" class="<?= strcasecmp($sc, $f['color']) === 0 ? 'on' : '' ?>"></button><?php endforeach; ?><label class="fs-cc" title="<?= e(t('لون مخصص')) ?>"><input type="color" name="color" aria-label="<?= e(t('لون مخصص')) ?>" value="<?= e($f['color']) ?>"><span>＋</span></label></div>
+            <div class="fs-sw"><?php foreach (['#078248', '#0F766E', '#1D4ED8', '#7C3AED', '#DB2777', '#EA580C', '#111827'] as $sc): ?><button type="button" data-sc="<?= $sc ?>" style="--s:<?= $sc ?>" aria-label="<?= e(t('اللون %s', $sc)) ?>" aria-pressed="<?= strcasecmp($sc, $f['color']) === 0 ? 'true' : 'false' ?>" class="<?= strcasecmp($sc, $f['color']) === 0 ? 'on' : '' ?>"></button><?php endforeach; ?><label class="fs-cc" title="<?= e(t('لون مخصص')) ?>"><input type="color" name="color" aria-label="<?= e(t('لون مخصص')) ?>" value="<?= e($f['color']) ?>"><span>＋</span></label></div>
           </div>
         </div>
 

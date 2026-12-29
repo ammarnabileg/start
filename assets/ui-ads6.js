@@ -90,7 +90,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     if (bd) { e.stopPropagation(); var r = bd.closest('tr'), b = J(r, 'b'); if (!b) return; if (!b[2]) return toast(b[5] ? T.noEdit : T.bySets, 'info'); if (!X.spend) return toast(T.ownerOnly, 'error'); budget(r); } }, true);
 
   /* ---------- التوزيع: من الخادم لكل الحملات المطابقة، لا لهذه الصفحة ---------- */
-  var host = document.getElementById('ads-st'), COL = ['#078A4C', '#2563EB', '#D97706', '#9333EA', '#0891B2'], DS = X.dist || {}, ms = Object.keys(DS), oneCur = ms.indexOf('spend') >= 0, metric = ms.filter(function (k) { return DS[k].n; })[0] || ms[0], sec = null;
+  var host = document.getElementById('ads-st'), COL = ['#078248', '#2563EB', '#D97706', '#9333EA', '#0891B2'], DS = X.dist || {}, ms = Object.keys(DS), oneCur = ms.indexOf('spend') >= 0, metric = ms.filter(function (k) { return DS[k].n; })[0] || ms[0], sec = null;
   function share() { var Q = DS[metric] || { tot: 0, n: 0, top: [] }, tot = Q.tot, top = Q.top, rest = tot - top.reduce(function (s2, x) { return s2 + x[2]; }, 0), fv = function (v) { return metric === 'spend' ? money(v, X.cur) : num(v); };
     if (rest < tot * 0.0005) rest = 0;
     if (!sec) { sec = document.createElement('section'); sec.className = 'adx-share'; host.after(sec); }
@@ -118,7 +118,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     var need = d > 0 ? Math.ceil(2 * Math.pow(zc + .84, 2) * p * (1 - p) / (d * d)) : Infinity; return li('no', esc(T.vNo) + (need < 1e7 && need > Math.min(A.n, B.n) ? ' ' + esc(needT.replace('%s', num(+need.toPrecision(2)))) : '')); }
   window.adsCompare = function (list) { pop.setAttribute('aria-label', T.compareT); var ps = list.slice(0, 4), mixed = ps.some(function (d) { return d.cur !== ps[0].cur; });
     var M = ps.map(function (d) { var m = d.v; return { r: { dataset: { name: d.name, cur: d.cur } }, v: { spend: m[0], imp: m[1], clicks: m[2], ctr: m[3], cpc: m[4], res: m[5], cpr: m[5] ? m[0] / m[5] : 0 } }; });
-    var K = [['spend', T.spend, 0, 1], ['imp', T.imp, 1, 0], ['clicks', T.clicks, 1, 0], ['ctr', T.ctr, 1, 0], ['cpc', T.cpc, -1, 1], ['res', T.res, 1, 0], ['cpr', T.cpr, -1, 1]], COL = ['#078A4C', '#2563EB', '#D97706', '#9333EA'];
+    var K = [['spend', T.spend, 0, 1], ['imp', T.imp, 1, 0], ['clicks', T.clicks, 1, 0], ['ctr', T.ctr, 1, 0], ['cpc', T.cpc, -1, 1], ['res', T.res, 1, 0], ['cpr', T.cpr, -1, 1]], COL = ['#078248', '#2563EB', '#D97706', '#9333EA'];
     pop.innerHTML = '<div class="p-5 w-[min(720px,94vw)] space-y-4"><div class="flex items-center gap-2"><b class="text-lg text-ink-900 me-auto">' + esc(T.compareT) + '</b><button type="button" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100" data-x aria-label="' + esc(T.close) + '">' + ic('x', 'w-5 h-5') + '</button></div>' +
       '<div class="flex flex-wrap gap-2">' + M.map(function (x, i) { return '<span class="adx-cl"><i style="background:' + COL[i] + '"></i><span dir="auto">' + esc(x.r.dataset.name) + '</span></span>'; }).join('') + '</div>' + (mixed ? '<p class="text-xs text-amber-700">' + esc(T.mixed) + '</p>' : '') +
       (function () { var g = ps.every(function (d) { return d.x && d.x.g === 'result'; }), v = verdict(ps, T.vCtr, function (d) { return d.v[2]; }, function (d) { return d.v[1]; }, T.vNeed), w = g ? verdict(ps, T.vCr, function (d) { return d.v[5]; }, function (d) { return d.v[2]; }, T.vNeedC) : '';

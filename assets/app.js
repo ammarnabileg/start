@@ -391,7 +391,9 @@ document.addEventListener('click', function (e) {
 
 /* #90 تطبيق الموبايل: تسجيل الـ service worker (على HTTPS أو localhost بس) */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.)/.test(location.hostname))) {
-  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  window.addEventListener('load', function () { // تسجيل مرة كل ست ساعات لا مع كل صفحة (التسجيل يطلب الملف من الخادم كل مرة)، والمتصفح يفحص التحديث وحده أيضًا
+    var k = 'sw_at', t = 0; try { t = +localStorage.getItem(k) || 0; } catch (e) {} if (navigator.serviceWorker.controller && Date.now() - t < 216e5) return;
+    navigator.serviceWorker.register('sw.js').then(function () { try { localStorage.setItem(k, Date.now()); } catch (e) {} }).catch(function () {}); });
 }
 
 // تصغير الصور الكبيرة في أي حقل رفع في المنصة قبل ما الصفحة تقراها (أقصى ضلع 2560px، جودة 0.86)

@@ -1,5 +1,5 @@
 /* مركز المؤشرات: تتبع رموز ألوان النظام (ink / brand / surface) في الوضعين */
-.mx{--mk:7 138 76;--ln:rgb(var(--ink-200));display:flex;flex-direction:column;gap:18px;color:rgb(var(--ink-800));font-variant-numeric:tabular-nums}
+.mx{--mk:7 130 72;--ln:rgb(var(--ink-200));display:flex;flex-direction:column;gap:18px;color:rgb(var(--ink-800));font-variant-numeric:tabular-nums}
 html.dark .mx{--mk:10 150 84}
 .mx h2{font-size:1.02rem;font-weight:700;color:rgb(var(--ink-900));line-height:1.5;margin:0}
 .mx small{font-size:.75rem;color:rgb(var(--ink-500));font-weight:500}

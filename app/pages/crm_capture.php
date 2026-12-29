@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'lp_save') {
             $slug = substr(trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower($S('slug', 80))), '-'), 0, 40); $slug = trim($slug, '-') ?: 'p' . bin2hex(random_bytes(3));
             $row = ['slug' => $slug, 'on' => !empty($_POST['on']) ? 1 : 0, 'title' => $S('title', 140), 'sub' => $S('sub', 240), 'body' => $S('body', 3000), 'img' => $S('img', 601), 'cta' => $S('cta', 60), 'form' => $S('form', 20),
-                'color' => preg_match('/^#[0-9a-f]{6}$/i', $S('color', 7)) ? $S('color', 7) : '#078A4C', 'wa' => '', 'wa_url' => ''];
+                'color' => preg_match('/^#[0-9a-f]{6}$/i', $S('color', 7)) ? $S('color', 7) : '#078248', 'wa' => '', 'wa_url' => ''];
             if ($row['title'] === '') $end(false, t('اكتب عنوان الصفحة.'), 'lp');
             if ($row['img'] !== '' && (strlen($row['img']) > 600 || !preg_match('~^https://~i', $row['img']) || !filter_var($row['img'], FILTER_VALIDATE_URL))) $end(false, t('رابط الصورة غير صحيح. يجب أن يبدأ بـ https:// ولا يتجاوز 600 حرف.'), 'lp');
             if ($row['form'] !== '' && !frm_get($wid, $row['form'])) $end(false, t('النموذج المختار لم يعد موجودًا. اختر نموذجًا آخر.'), 'lp');
@@ -133,7 +133,7 @@ if ($mgr) { // إعدادات الشركة ورموزها لا تُطبع لغي
     $late = (int)($all("SELECT COUNT(*) c FROM crm_leads WHERE workspace_id = ? AND last_contact_at IS NULL AND stage = 'new' AND created_at < ?", [$wid, $cut])[0]['c'] ?? 0);
     $up = ($all('SELECT COUNT(*) n, MIN(start_at) m FROM crm_bookings WHERE workspace_id = ? AND start_at >= ?', [$wid, date('Y-m-d H:i:s')])[0] ?? []) + ['n' => 0, 'm' => null];
     $ccs = []; foreach (countries() as $k => $x) $ccs[] = [$k, (string)($x[lang() === 'ar' ? 'ar' : 'en'] ?? $k)]; usort($ccs, function ($a, $b) { return strcmp($a[1], $b[1]); });
-    $fcfg = (json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: []) + ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0];
+    $fcfg = (json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: []) + ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078248', 'qualify' => 0];
     $hub += ['tpl' => crm_templates(), 'sla' => $sla + ['rr' => (int)crm_prefs()['auto_assign']], 'routes' => array_map(function ($r) { if (($r['field'] ?? '') === 'country' && ($c = crm_country_iso((string)($r['value'] ?? ''))) !== '') $r['value'] = $c; return $r; }, crm_route_rules()),
         'srcs' => $srcL, 'ccs' => $ccs, 'wsCc' => strtoupper(ws_country()), 'probs' => crm_stage_probs(), 'stages' => crm_stages(), 'members' => $members ?: (object)[], 'auto' => crm_auto_capture_on($wid), 'cta' => crm_cta_words(), 'track' => crm_track_cfg($wid),
         'trStat' => ['v' => (int)$v['v'], 'h' => (int)$v['h'], 'l' => (int)$v['l'], 'm' => $v['m'] ? fmt_date($v['m'], 'd/m/Y h:i A') : '', 'top' => $top],
@@ -209,7 +209,7 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
         <label class="label"><?= e(t('النموذج الذي يظهر في الصفحة')) ?><select name="form" class="input text-sm"><option value=""><?= e(t('تلقائي (أول نموذج مفتوح)')) ?></option><?php foreach ($forms as $f): ?><option value="<?= e((string)$f['id']) ?>"><?= e(((string)($f['title'] ?? '')) ?: t('نموذج بلا اسم')) ?></option><?php endforeach; ?></select></label>
         <label class="label"><?= e(t('رقم واتساب مع رمز الدولة (اختياري)')) ?><input name="wa" type="tel" maxlength="20" class="input text-sm" dir="ltr" placeholder="9665xxxxxxxx"></label>
         <label class="label"><?= e(t('نص الزر')) ?><input name="cta" maxlength="60" class="input text-sm" dir="auto" placeholder="<?= e(t('سجّل اهتمامك')) ?>"></label>
-        <label class="label"><?= e(t('اللون')) ?><input type="color" name="color" value="#078A4C" class="input !h-11 !p-1"></label>
+        <label class="label"><?= e(t('اللون')) ?><input type="color" name="color" value="#078248" class="input !h-11 !p-1"></label>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="on" value="1" checked> <?= e(t('الصفحة منشورة')) ?></label>
         <div class="flex gap-2 justify-end md:col-span-2"><button type="button" class="btn-ghost" data-lp-cancel><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('حفظ')) ?></button></div>
       </form><?php endif; ?></section>

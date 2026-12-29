@@ -450,6 +450,7 @@ class Zernio
         // فلازم اسم الملف يكون امتداده مطابق لنوعه الحقيقي: «video» بدون امتداد أو بـ .MOV كبيرة = يوتيوب يقول مفيش فيديو.
         $extMap = ['video/mp4' => 'mp4', 'video/quicktime' => 'mov', 'video/webm' => 'webm', 'video/x-m4v' => 'm4v', 'video/mpeg' => 'mpeg', 'video/x-msvideo' => 'avi',
             'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
+        if (($cv = webp_convert($path)) !== null) { try { return $this->uploadFile($cv, pathinfo($filename, PATHINFO_FILENAME) . '.jpg', (string)mime_content_type($cv)); } finally { @unlink($cv); } }
         if (function_exists('finfo_open') && is_file($path)) { $real = (string)@finfo_file(finfo_open(FILEINFO_MIME_TYPE), $path); if (isset($extMap[$real])) $mime = $real; }
         if (isset($extMap[$mime])) {
             $base = preg_replace('/[^\w\-]+/u', '-', pathinfo($filename, PATHINFO_FILENAME)) ?: 'file';

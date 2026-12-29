@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_COOKIE[$ck]) && !current_us
     setcookie($ck, '1', ['expires' => time() + 86400, 'path' => '/', 'secure' => stripos(base_url(), 'https') === 0, 'httponly' => true, 'samesite' => 'Lax']);
     try { db()->prepare("INSERT INTO settings (name, value) VALUES (?, '1') ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1")->execute(['lpv_' . $wid . '_' . $slug]); } catch (Throwable $e) { error_log('lp views: ' . $e->getMessage()); }
 }
-$color = preg_match('/^#[0-9a-f]{6}$/i', $g('color', 7)) ? $g('color', 7) : '#078A4C';
+$color = preg_match('/^#[0-9a-f]{6}$/i', $g('color', 7)) ? $g('color', 7) : '#078248';
 // النموذج: المختار للصفحة إن كان مفتوحًا، وإلا أول نموذج مفتوح، وإلا نموذج التواصل العام
 $forms = frm_all($wid); $fid = ''; $has = false;
 foreach (array_merge(array_values(array_filter($forms, function ($f) use ($g) { return (string)($f['id'] ?? '') === $g('form', 20); })), $forms) as $f) { $f = frm_norm($f); if (ai_as_workspace($wid, function () use ($wid, $f) { return frm_closed_reason($wid, $f); }) === '') { $fid = (string)$f['id']; $has = true; break; } }

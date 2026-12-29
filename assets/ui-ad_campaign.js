@@ -54,9 +54,9 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     if (was == null) return ''; if (!was) return now > 0 && k !== 'cpc' && k !== 'cpr' ? '<em class="acp-dl">' + esc(T['new']) + '</em>' : ''; var d = (now - was) / was * 100, r = Math.round(d), low = k === 'cpc' || k === 'cpr', c = k === 'spend' || !r ? '' : (r > 0) !== low ? ' up' : ' dn';
     return '<em class="acp-dl' + c + '" title="' + esc(T.vsPrev) + '"><bdi dir="ltr">' + (r > 0 ? '+' : r < 0 ? '−' : '') + num(Math.abs(r), 0) + '%</bdi> <span>' + esc(T.vsPrev) + '</span></em>'; }
   function kpis() { var r = res(M), c = +M.impressions > 0 ? ctr(M) : null, k = [
-      ['spend', T.spend, +M.spend || 0, 2, A.cur ? ' ' + A.cur : '', 'wallet', '#078A4C'], ['impressions', T.imp, +M.impressions || 0, 0, '', 'eye', '#2563EB'],
+      ['spend', T.spend, +M.spend || 0, 2, A.cur ? ' ' + A.cur : '', 'wallet', '#078248'], ['impressions', T.imp, +M.impressions || 0, 0, '', 'eye', '#2563EB'],
       ['clicks', T.clicks, +M.clicks || 0, 0, '', 'pointer', '#D97706'], ['ctr', T.ctr, c, 2, '%', 'percent', c != null && c < 1 ? '#dc2626' : '#147A4D'],
-      ['reach', T.reach, M.reach == null ? null : +M.reach, 0, '', 'users', '#078A4C'], ['cpc', T.cpc, cpc(M), 2, A.cur ? ' ' + A.cur : '', 'tag', '#ea580c'],
+      ['reach', T.reach, M.reach == null ? null : +M.reach, 0, '', 'users', '#078248'], ['cpc', T.cpc, cpc(M), 2, A.cur ? ' ' + A.cur : '', 'tag', '#ea580c'],
       [KIND, T.res, r, 0, '', 'target', '#147A4D'], ['cpr', T.cpr, r > 0 ? (+M.spend || 0) / r : null, 2, A.cur ? ' ' + A.cur : '', 'coins', '#A52E3B']];
     $('acp-kpi').innerHTML = k.map(function (x, i) { var sk = has(x[0]) ? spark(series(x[0]), x[6]) : '', clk = has(x[0]);
       return '<button type="button" class="acp-kpi' + (clk ? ' clk' : '') + '" style="--c:' + x[6] + ';animation-delay:' + i * 40 + 'ms"' + (clk ? ' data-metric="' + x[0] + '"' : ' disabled') + '><span class="acp-kic">' + ic(x[5], 'w-4 h-4') + '</span><small>' + esc(x[1]) + '</small>' +
@@ -65,7 +65,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   $('acp-kpi').addEventListener('click', function (e) { var b = e.target.closest('[data-metric]'); if (b) { metric = b.dataset.metric; chart(); $('acp-chart').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
 
   /* ---------- الرسم ---------- */
-  var MT = [['spend', T.spend, '#078A4C'], ['clicks', T.clicks, '#D97706'], ['impressions', T.imp, '#2563EB'], ['cpc', T.cpc, '#ea580c'], ['ctr', T.ctr, '#147A4D'], [KIND, T.res, '#147A4D']].filter(function (x) { return has(x[0]); });
+  var MT = [['spend', T.spend, '#078248'], ['clicks', T.clicks, '#D97706'], ['impressions', T.imp, '#2563EB'], ['cpc', T.cpc, '#ea580c'], ['ctr', T.ctr, '#147A4D'], [KIND, T.res, '#147A4D']].filter(function (x) { return has(x[0]); });
   var metric = MT[0] ? MT[0][0] : 'spend', ec = null;
   // ما حدث في يوم من المنحنى: ملاحظات الفريق وتغييراته
   function evs(i) { var d = String((D[i] || {}).date || '').slice(0, 10); return (A.notes || []).filter(function (x) { return x.d === d; }).map(function (x) { return { n: 1, t: x.t }; }).concat((A.chg || []).filter(function (x) { return x.d === d; })); }
@@ -100,7 +100,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   window.addEventListener('resize', function () { if (ec) ec.resize(); });
 
   /* ---------- القمع ---------- */
-  function funnel() { var imp = +M.impressions || 0, cl = +M.clicks || 0, r = res(M), mx = imp || 1, st = [[T.imp, imp, '#078A4C'], [T.clicks, cl, '#078A4C'], [T.res, r, '#147A4D']];
+  function funnel() { var imp = +M.impressions || 0, cl = +M.clicks || 0, r = res(M), mx = imp || 1, st = [[T.imp, imp, '#078248'], [T.clicks, cl, '#078248'], [T.res, r, '#147A4D']];
     $('acp-funnel').innerHTML = st.map(function (x, i) { var w = imp ? Math.max(8, Math.sqrt(x[1] / mx) * 100) : 0, rate = i && st[i - 1][1] ? num(x[1] / st[i - 1][1] * 100, 2) + '%' : '';
       return (rate ? '<div class="acp-frate">↓ ' + rate + '</div>' : '') + '<div class="acp-fst"><div class="acp-fbar" style="--c:' + x[2] + ';--w:' + w + '%"></div><div class="acp-flab"><span>' + esc(x[0]) + '</span><b>' + num(x[1]) + '</b></div></div>'; }).join('') +
       (r && M.spend ? '<p class="mt-3 text-xs text-ink-500">' + esc(T.cpr) + ': <b class="text-ink-900">' + money(M.spend / r) + '</b></p>' : ''); }
@@ -115,7 +115,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     if (A.sets.length > 1 && tot) { var big = A.sets.slice().sort(function (x, y) { return (+y.m.spend || 0) - (+x.m.spend || 0); })[0], sh = (+big.m.spend || 0) / tot; if (sh > .75) out.push(['pie', '#d97706', f(T.iConc, iso(big.name), Math.round(sh * 100) + '%'), '<button type="button" class="acp-ia" data-jump="spend">' + esc(T.doSets) + '</button>']); }
     var c = ctr(M); if (c != null && +M.impressions > 1000 && c < 1) out.push(['pointer', '#d97706', f(T.iLowCtr, num(c, 2) + '%'), '<button type="button" class="acp-ia" data-jump="weak">' + esc(T.doWeak) + '</button>']);
     var fq = +M.reach > 0 && +M.impressions > 1000 ? M.impressions / M.reach : 0; if (fq >= 3.5 * Math.max(1, Math.sqrt(A.days / 7)) && on(A.status)) out.push(['alert', '#d97706', f(T.iFreq, num(fq, 1)), '<button type="button" class="acp-ia" data-jump="spend">' + esc(T.doSets) + '</button>']);
-    if (A.cbo && A.budget && A.budget.type !== 'lifetime' && A.budget.amount && tot && spentDays()) { var pace = tot / spentDays() / A.budget.amount; if (pace < .6 && on(A.status)) out.push(['wallet', '#078A4C', f(T.iPace, Math.round(pace * 100) + '%'), '<button type="button" class="acp-ia" data-jump="spend">' + esc(T.doSets) + '</button>']); }
+    if (A.cbo && A.budget && A.budget.type !== 'lifetime' && A.budget.amount && tot && spentDays()) { var pace = tot / spentDays() / A.budget.amount; if (pace < .6 && on(A.status)) out.push(['wallet', '#078248', f(T.iPace, Math.round(pace * 100) + '%'), '<button type="button" class="acp-ia" data-jump="spend">' + esc(T.doSets) + '</button>']); }
     box.classList.toggle('hidden', !out.length);
     box.innerHTML = '<b class="flex items-center gap-2 text-ink-900 mb-2">' + ic('spark', 'w-4 h-4 text-violet-600') + esc(T.insT) + '</b><div class="grid md:grid-cols-2 gap-2">' + out.map(function (x, i) {
       return '<div class="acp-in" style="--c:' + x[1] + ';animation-delay:' + i * 60 + 'ms"><span>' + ic({ up: 'up', down: 'down', alert: 'alert', pie: 'layers', pointer: 'pointer', wallet: 'wallet' }[x[0]] || 'spark', 'w-4 h-4') + '</span><p>' + esc(x[2]) + '</p>' + x[3] + '</div>'; }).join('') + '</div>'; }
@@ -127,10 +127,10 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   function findAd(id) { var r = null; A.sets.forEach(function (s) { s.ads.forEach(function (a) { if (a.id === id) r = { a: a, s: s }; }); }); return r; }
   function adRef(a) { return { kind: 'ad_status', id: a.id, name: a.name, get status() { return a.status; }, set status(v) { a.status = v; }, extra: { ad_id: a.id } }; }
   function setRef(s) { return { kind: 'adset_status', id: s.id, name: s.name, get status() { return s.status; }, set status(v) { s.status = v; }, extra: { adset_id: s.id } }; }
-  function thumb(a) { var h = 0; for (var i = 0; i < a.name.length; i++) h = (h * 31 + a.name.charCodeAt(i)) >>> 0; var g = [['#078A4C', '#0CD273'], ['#078A4C', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b']][h % 4];
+  function thumb(a) { var h = 0; for (var i = 0; i < a.name.length; i++) h = (h * 31 + a.name.charCodeAt(i)) >>> 0; var g = [['#078248', '#0CD273'], ['#078248', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b']][h % 4];
     return a.img ? '<img src="' + esc(a.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" data-l="' + esc((a.head || a.name || '?').trim().charAt(0)) + '">' : '<span class="acp-ph" style="background:linear-gradient(135deg,' + g[0] + ',' + g[1] + ')">' + esc((a.head || a.name || '?').trim().charAt(0)) + '</span>'; }
   // صور المنصات تنتهي صلاحيتها: نعرض الحرف الأول مكان الصورة المكسورة
-  document.addEventListener('error', function (e) { var i = e.target; if (i.tagName !== 'IMG' || i.dataset.l == null) return; var s = document.createElement('span'); s.className = 'acp-ph'; s.style.background = 'linear-gradient(135deg,#078A4C,#0CD273)'; s.textContent = i.dataset.l; i.replaceWith(s); }, true);
+  document.addEventListener('error', function (e) { var i = e.target; if (i.tagName !== 'IMG' || i.dataset.l == null) return; var s = document.createElement('span'); s.className = 'acp-ph'; s.style.background = 'linear-gradient(135deg,#078248,#0CD273)'; s.textContent = i.dataset.l; i.replaceWith(s); }, true);
   function sets() { var tot = +M.spend || A.sets.reduce(function (x, s) { return x + (+s.m.spend || 0); }, 0) || 1, ql = q.toLowerCase(), cnt = { all: 0, active: 0, paused: 0, rejected: 0 };
     A.sets.forEach(function (s) { s.ads.forEach(function (a) { cnt.all++; var k = a.status === 'pending_review' ? 'active' : a.status; if (cnt[k] != null) cnt[k]++; }); });
     $('acp-fst').innerHTML = ['all', 'active', 'paused', 'rejected'].filter(function (k) { return k === 'all' || cnt[k]; }).map(function (k) { return '<button type="button" data-fs="' + k + '" class="' + (k === fst ? 'on' : '') + '">' + esc(T[k]) + ' <i>' + cnt[k] + '</i></button>'; }).join('');

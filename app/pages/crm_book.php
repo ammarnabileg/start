@@ -55,7 +55,7 @@ ai_as_workspace($wid, function () use ($wid, $tok) {
         http_response_code(422);
     }
     $slots = $done ? [] : crm_book_slots($cfg);
-    $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
+    $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078248';
     $title = trim((string)$cfg['title']) ?: t('احجز موعدًا'); $rtl = is_rtl();
     $curDay = $in['slot'] !== '' && isset($slots[substr($in['slot'], 0, 10)]) ? substr($in['slot'], 0, 10) : (string)(array_key_first($slots) ?? '');
     $st = db()->prepare('SELECT name FROM workspaces WHERE id = ?'); $st->execute([$wid]); $co = (string)$st->fetchColumn();

@@ -12,9 +12,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، محمي بالساعة داخليًا
     if ($a === 'autopull' && function_exists('tnd_awards_tick')) {
-        session_write_close(); ignore_user_abort(true); @set_time_limit(300);
+        $bg = tnd_bg_respond(['ok' => true, 'bg' => true, 'since' => time()]); if (!$bg) { session_write_close(); ignore_user_abort(true); @set_time_limit(300); }
         $new = 0;
         try { $r = tnd_awards_tick(); if (preg_match('/\+(\d+)\//', $r, $m)) $new = (int)$m[1]; } catch (Throwable $e) {}
+        if ($bg) exit;
         $J(['ok' => true, 'new' => $new, 'at' => (string)setting('awards_pulled_at', '')]);
     }
     if ($a === 'state') { session_write_close(); $r = json_decode(tnd_live('awards_last_stats'), true); $J(['ok' => true, 'at' => is_array($r) ? (int)strtotime((string)($r['at'] ?? '')) : 0, 'new' => (int)($r['new'] ?? 0)]); }
@@ -125,7 +126,7 @@ if ($aid > 0) {
           .awd-box p{font-size:.9rem;line-height:1.95;color:rgb(var(--ink-700));margin-bottom:.7rem;max-width:78ch}
           .awd-box p:last-child{margin-bottom:0}
           .awd-src{font-size:.78rem;color:rgb(var(--ink-500))}[dir=rtl] .awd-fact dd,[dir=rtl] .awd-kv dd{text-align:right}
-          .awd-bids{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.8rem}.awd-bids li{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:1rem;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.6rem .8rem .75rem}.awd-bids li.win{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50))}.awd-bids b{font-size:.88rem;font-weight:700;color:rgb(var(--ink-900));overflow-wrap:anywhere}.awd-bids em{font-style:normal;font-size:.75rem;font-weight:700;background:rgb(var(--brand-600));color:#fff;border-radius:99px;padding:1px 8px;margin-inline-start:.4rem;white-space:nowrap}.awd-bids span{display:block;font-size:.75rem;color:rgb(var(--ink-500))}.awd-bids strong{font-size:.86rem;white-space:nowrap;color:rgb(var(--ink-900))}.awd-bids i{position:absolute;bottom:0;inset-inline-start:0;height:3px;background:rgb(var(--ink-300))}.awd-bids li.win i{background:rgb(var(--brand-500))}
+          .awd-bids{display:flex;flex-direction:column;gap:.5rem;margin-bottom:.8rem}.awd-bids li{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:1rem;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.6rem .8rem .75rem}.awd-bids li.win{border-color:rgb(var(--brand-500));background:rgb(var(--brand-50))}.awd-bids b{font-size:.88rem;font-weight:700;color:rgb(var(--ink-900));overflow-wrap:anywhere}.awd-bids em{font-style:normal;font-size:.75rem;font-weight:700;background:rgb(var(--brand-fill,7 130 72));color:#fff;border-radius:99px;padding:1px 8px;margin-inline-start:.4rem;white-space:nowrap}.awd-bids span{display:block;font-size:.75rem;color:rgb(var(--ink-500))}.awd-bids strong{font-size:.86rem;white-space:nowrap;color:rgb(var(--ink-900))}.awd-bids i{position:absolute;bottom:0;inset-inline-start:0;height:3px;background:rgb(var(--ink-300))}.awd-bids li.win i{background:rgb(var(--brand-500))}
           .awd-side{display:flex;flex-direction:column;gap:.85rem;min-width:0}
           .awd-rel{border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));overflow:hidden}
           .awd-rel h2{display:flex;align-items:center;gap:.45rem;padding:.75rem .9rem .55rem;font-size:.86rem;font-weight:800;color:rgb(var(--ink-900));line-height:1.5}
@@ -283,7 +284,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
       .aw-clr{display:inline-flex;align-items:center;gap:.25rem;height:2.5rem;padding:0 .7rem;border-radius:12px;color:rgb(185 28 28);font-size:.82rem;font-weight:600}.aw-clr:hover{background:rgb(var(--red-50))}.aw-clr.hidden{display:none}
       .aw-n{margin-inline-start:auto;font-size:.8rem;color:rgb(var(--ink-500))}.aw-none{text-align:center;color:rgb(var(--ink-500));padding:2.5rem 0}
       .aw-fl{display:inline-block;width:1.3rem;height:.9rem;border-radius:2px;vertical-align:-2px;box-shadow:0 0 0 1px rgb(15 42 29/.12)}
-      .aw-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.aw-pager button,.aw-pager span{min-width:2.5rem;height:2.5rem;padding:0 .6rem;border-radius:10px;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));font-weight:600;font-size:.85rem}.aw-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.aw-pager button.on{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.aw-pager button[disabled]{opacity:.4}
+      .aw-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.aw-pager button,.aw-pager span{min-width:2.5rem;height:2.5rem;padding:0 .6rem;border-radius:10px;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));font-weight:600;font-size:.85rem}.aw-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.aw-pager button.on{background:rgb(var(--brand-fill,7 130 72));border-color:rgb(var(--brand-600));color:#fff}.aw-pager button[disabled]{opacity:.4}
       .dark .aw-q,.dark .aw-sel,.dark .aw-pager button{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1);color:rgb(var(--ink-700))}.dark .aw-q input{color:rgb(var(--ink-800))}
       @media(max-width:640px){.aw-tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.aw-q{flex:0 0 70vw}.aw-sel{flex:0 0 auto}}
       .aw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:.85rem}
@@ -417,7 +418,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
       function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
       // الجديد يُعرض بزر، حتى لا تضيع الفلاتر ومكان القراءة
       function news(n) { var b = document.getElementById('aw-news'); b.innerHTML = '<div class="card aw-newsb"><span></span><button type="button" class="btn-primary !py-1.5 !text-xs"></button></div>'; b.querySelector('span').textContent = C.news.replace('%s', n); var x = b.querySelector('button'); x.textContent = C.show; x.onclick = function () { location.reload(); }; }
-      req('autopull').then(function (j) { if (j && j.ok && j.new > 0) news(j.new); }).catch(function () {});
+      req('autopull').then(function (j) { if (j && j.ok && j.new > 0) news(j.new); else if (j && j.bg) [20, 90, 240].forEach(function (s) { setTimeout(function () { if (document.hidden || document.querySelector('.aw-newsb')) return; req('state').then(function (x) { if (x.at >= j.since && x.new > 0) news(x.new); }).catch(function () {}); }, s * 1000); }); }).catch(function () {});
       var b = document.querySelector('.js-aw-pull'); if (!b) return; var s = b.querySelector('span'), o = s.textContent, n = 0, since = 0;
       function end() { b.disabled = false; s.textContent = o; }
       function poll() { req('state').then(function (j) { if (j.at >= since) { end(); if (j.new > 0) news(j.new); else toast(C.none); } else again(); }).catch(again); }

@@ -93,6 +93,8 @@
     var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'autopull');
     fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.ok && j.new > 0) news(L.news.replace('%s', j.new));
+      if (j && j.bg) { var done = false; [15, 60, 180, 420].forEach(function (s) { setTimeout(function () { if (done || document.hidden) return; var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'auto_state');
+        fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (x) { if (done || !x.last || x.last.at < j.since) return; done = true; if (x.last.new > 0) news(L.news.replace('%s', x.last.new)); }).catch(function () {}); }, s * 1000); }); }
     }).catch(function () {});
     document.querySelectorAll('.js-tnd-refresh').forEach(function (b) {
       if (b.dataset.bound) return; b.dataset.bound = '1';
@@ -126,8 +128,8 @@
   (function () { var R = window.tndRest; if (!R || !R.n || !window.tndMore) return; var sh = root.querySelector('.tnd-shown'), i = 0, tries = 0; root.classList.add('tnd-loading'); if (sh) sh.classList.add('is-loading');
     function done(ok) { root.classList.remove('tnd-loading'); if (sh) sh.classList.remove('is-loading'); if (!ok && sh) { sh.classList.add('is-part'); sh.title = L.partial || ''; }
       var P = new URLSearchParams(location.search), op = P.get('open'); if (ok && op && !document.getElementById('tnd-dlg').open) { var hit = mk.rows().filter(function (r) { return r.dataset.id === op; })[0]; if (hit) { if (hit._t && window.tndFill) tndFill(hit); open(hit); } } }
-    function next() { if (i >= R.n) { done(true); return; } var d = new FormData(); d.append('_csrf', C.csrf); d.append('action', 'rest'); d.append('tk', R.tk); d.append('i', i);
-      fetch(C.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) { done(false); return; } i++; tries = 0; mk.add(window.tndMore(j), i >= R.n); setTimeout(next, 30); })
+    function next() { if (i >= R.n) { done(true); return; } 
+      fetch(C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=rest&k=' + R.k[i], { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.ok) { done(false); return; } i++; tries = 0; mk.add(window.tndMore(j), i >= R.n); setTimeout(next, 30); })
         .catch(function () { if (tries++ < 2) setTimeout(next, 1500); else done(false); }); }
     setTimeout(next, 200); })();
   // الأرقام فوق بتتحدث مع كل تغيير

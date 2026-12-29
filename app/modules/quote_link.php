@@ -28,7 +28,7 @@ function ql_doc(array $d): array
     }
     $no = 'Q-' . fmt_date((string)$d['created_at'], 'Y') . '-' . str_pad((string)$d['id'], 4, '0', STR_PAD_LEFT); $mt = crm_mail_tpl();
     return ['rows' => $rows, 'tax' => $tax, 'cur' => $cur, 'no' => (string)($x['no'] ?? '') ?: $no, 'about' => trim((string)($x['about'] ?? '')) === trim((string)$d['title']) ? '' : (string)($x['about'] ?? ''), 'from' => (string)($x['from'] ?? $mt['footer'] ?? ''), 'valid' => (string)($x['valid'] ?? ''),
-        'col' => preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? (string)$mt['color'] : '#078A4C', 'logo' => preg_match('~^https://[^\s"\'<>]+$~i', (string)$mt['logo']) ? (string)$mt['logo'] : '', 'h' => sha1(json_encode([$rows, $tax, $cur]))];
+        'col' => preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? (string)$mt['color'] : '#078248', 'logo' => preg_match('~^https://[^\s"\'<>]+$~i', (string)$mt['logo']) ? (string)$mt['logo'] : '', 'h' => sha1(json_encode([$rows, $tax, $cur]))];
 }
 
 /** آخر رابط غير ملغى للصفقة */

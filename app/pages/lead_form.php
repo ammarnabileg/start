@@ -36,7 +36,7 @@ if (isset($_GET['hit'])) { if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' &
     if ($count && $_SERVER['REQUEST_METHOD'] === 'POST' && $_GET['hit'] === 'a') ai_as_workspace($wid, function () use ($wid, $F) { if (frm_hit_ok($wid, 'a:')) frm_qhit($wid, $F, explode(',', pub_str($_POST, 'ks', 600)), !empty($_POST['first'])); }); http_response_code(204); exit; }
 $closed = $F ? ai_as_workspace($wid, function () use ($wid, $F) { return frm_closed_reason($wid, $F); }) : '';
 $cfg = json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: [];
-$cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078A4C', 'qualify' => 0, 'budgets' => ''];
+$cfg += ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078248', 'qualify' => 0, 'budgets' => ''];
 $mode = ($_GET['m'] ?? '') === 'call' ? 'call' : 'form'; // #58 "اتصل بيا"
 $ref = pub_str($_GET, 'ref', 40); // #54 إحالة
 $refLead = 0; if ($ref !== '') $refLead = crm_lead_from_token($wid, $ref);
@@ -49,7 +49,7 @@ foreach ($questions as $i => $qq) if (($qq['t'] ?? '') === 'slot') { $slotQi = $
 $bookOn = $F ? $slotQi !== null : (setting('crm_book_on_' . $wid, '0') === '1' && (($_GET['m'] ?? '') !== 'call'));
 $bk = $bookOn ? ai_as_workspace($wid, function () use ($F, $questions, $slotQi) { $c = ($F && $slotQi !== null) ? frm_slot_cfg($questions[$slotQi], (string)$F['color']) + crm_book_cfg() : crm_book_cfg(); return ['cfg' => $c, 'slots' => crm_book_slots($c), 'tz' => site_timezone()]; }) : null;
 $slots = $bk ? $bk['slots'] : [];
-$color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
+$color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078248';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($closed !== '') $fail(410, $closed);
@@ -185,7 +185,7 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
 .days{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.day{flex:none;display:grid;gap:2px;justify-items:center;min-width:58px;padding:7px 8px;border:1px solid #DDE5E0;border-radius:10px;background:#fff;color:#081510;font-size:13px;font-weight:600}.day small{font-weight:400;color:#5C6862}.day.on{border-color:var(--c);background:var(--c);color:var(--ci)}.day.on small{color:var(--ci)}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}.slots[hidden]{display:none}.slots label{border:1px solid #DDE5E0;border-radius:9px;padding:7px;text-align:center;font-size:13px;cursor:pointer;background:#fff}.slots label{position:relative}.slots input{position:absolute;inset:0;opacity:0;margin:0;padding:0;cursor:pointer}.slots label:has(input:focus-visible),.day:focus-visible,button:focus-visible{outline:3px solid var(--c);outline-offset:2px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.slots label:has(input:checked){background:var(--c);border-color:var(--c);color:var(--ci)}
 .hp{position:fixed;top:0;inset-inline-start:0;opacity:0;pointer-events:none;width:1px;height:1px;overflow:hidden}.err{color:#b91c1c;font-size:13px;min-height:1em}.done{text-align:center;font-size:16px;padding:32px 16px}
-.lfd{margin:-2px 0 6px;font-size:13px;opacity:.75;line-height:1.7}.lfq{display:flex;flex-direction:column;gap:6px;text-align:start}.lfq-l{font-weight:600;font-size:14px}.lfq-req{color:#dc2626}.lfq-h{font-size:12px;opacity:.7}.lfq-opts{display:flex;flex-direction:column;gap:6px}.lfq-row{flex-direction:row}.lfq-o{display:flex;align-items:center;gap:8px;border:1px solid #e3e8e5;border-radius:12px;padding:10px 12px;cursor:pointer;font-size:14px}.lfq-o input{width:auto!important;margin:0;accent-color:var(--c,#078A4C)}.lfq-o:has(input:checked){border-color:var(--c,#078A4C);background:color-mix(in srgb,var(--c,#078A4C) 8%,#fff)}.lfq-row .lfq-o{flex:1}
+.lfd{margin:-2px 0 6px;font-size:13px;opacity:.75;line-height:1.7}.lfq{display:flex;flex-direction:column;gap:6px;text-align:start}.lfq-l{font-weight:600;font-size:14px}.lfq-req{color:#dc2626}.lfq-h{font-size:12px;opacity:.7}.lfq-opts{display:flex;flex-direction:column;gap:6px}.lfq-row{flex-direction:row}.lfq-o{display:flex;align-items:center;gap:8px;border:1px solid #e3e8e5;border-radius:12px;padding:10px 12px;cursor:pointer;font-size:14px}.lfq-o input{width:auto!important;margin:0;accent-color:var(--c,#078248)}.lfq-o:has(input:checked){border-color:var(--c,#078248);background:color-mix(in srgb,var(--c,#078248) 8%,#fff)}.lfq-row .lfq-o{flex:1}
 
 /* ===== نماذج: تصميم حديث تفاعلي ===== */
 body.fx{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#fff) 0,#F6F8F6 320px);min-height:100vh;font-family:"Alexandria",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
