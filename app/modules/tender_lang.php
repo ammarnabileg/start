@@ -113,13 +113,14 @@ function tnl_quota(): bool
 }
 
 /** بطاقات ظاهرة لم تُترجم بعد: الصفحة ترسل أرقام المنافسات فقط، والنصوص تُقرأ من القاعدة. [id => [العنوان, الجهة, الفرع, المنطقة, النشاط, النوع]] */
-function tnl_cards(array $ids): array
+function tnl_cards(array $ids, bool $fill = false, array &$more = []): array
 {
     $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $ids)))), 0, 24); if (!$ids) return [];
     $f = ['name', 'agency', 'branch', 'region', 'activity', 'type']; $rows = db()->query('SELECT id, ' . implode(', ', $f) . ' FROM tenders WHERE id IN (' . implode(',', $ids) . ')')->fetchAll(PDO::FETCH_ASSOC);
     $x = []; foreach ($rows as $t) foreach ($f as $k) $x[] = (string)$t[$k];
     $m = tnl_get($x); $need = array_filter($x, fn($s) => tnl_need($s) && !isset($m[$s]));
-    if ($need && tnd_ai_on() && tnl_quota()) { tnl_fill($need, 25, 90); $m = tnl_get($x); }
+    if ($fill && $need && tnd_ai_on() && tnl_quota()) { tnl_fill($need, 25, 90); $m = tnl_get($x); }
+    foreach ($rows as $t) foreach ($f as $k) if (tnl_need((string)$t[$k]) && !isset($m[(string)$t[$k]])) { $more[] = (int)$t['id']; break; }
     $o = []; foreach ($rows as $t) $o[(int)$t['id']] = array_map(fn($k) => $m[(string)$t[$k]] ?? (string)$t[$k], $f);
     return $o;
 }
