@@ -9994,4 +9994,12 @@ Here is your quote: %s
     "لم يُرسل الطلب: في النص رموز تالفة. أعد كتابته ثم حاول." => "Request not sent: the text contains broken characters. Retype it and try again.",
     "طُلبت مكالمة إلى هذا الرقم قبل لحظات. انتظر حتى ثلاث دقائق قبل إعادة الاتصال." => "A call to this number was just requested. Wait up to three minutes before calling again.",
     "تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل، فلم تُرسل الرسالة ولم تُحتسب. حاول بعد قليل." => "Couldn't check the list of people who opted out, so the message wasn't sent or charged. Try again shortly.",
+    "انتهت صلاحية الصفحة، فلم يُرسل شيء. أعد المحاولة." => "This page expired, so nothing was sent. Try again.",
+    "انتهت صلاحية الصفحة. أدخل كلمة المرور مرة أخرى." => "This page expired. Enter your password again.",
+    "اكتب اسمك الحقيقي: حرفان على الأقل." => "Enter your real name: at least two letters.",
+    "الدعوة مرسلة إلى %s، ولا تنضم بها ببريد آخر." => "The invitation was sent to %s and can't be used with another email.",
+    "بعد الحفظ يخرج حسابك من كل الأجهزة، ثم تدخل بالكلمة الجديدة." => "After saving, you're signed out on every device, then sign in with the new password.",
+    "اخرج وتابع ببريد الدعوة" => "Sign out and continue with the invited email",
+    "الدعوة لبريد %s." => "This invitation is for %s.",
+    "تنتهي في %s." => "It expires on %s.",
 ];

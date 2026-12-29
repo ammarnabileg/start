@@ -305,6 +305,14 @@ function check_csrf(): void
             $pm = trim((string)ini_get('post_max_size')); flash('error', t('الملفات المرفوعة أكبر من الحد المسموح للطلب الواحد (%s). صغّر الملفات أو ارفعها على دفعات.', $pm !== '' ? $pm : '8M'));
             redirect((string)($_SERVER['REQUEST_URI'] ?? url('home')));
         }
+        // صفحات الحساب: تعود الصفحة نفسها بما كُتب عدا كلمة المرور، لا صفحة خطأ مسدودة
+        $pg = (string)($GLOBALS['page'] ?? '');
+        if (in_array($pg, ['login', 'register', 'forgot'], true) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && empty($_SERVER['HTTP_X_CSRF_TOKEN']) && function_exists('auth_page')) {
+            $f = function (string $k) { $v = $_POST[$k] ?? ''; return is_string($v) ? mb_substr(trim(preg_replace('/[\p{C}<>]+/u', ' ', $v) ?? ''), 0, 190) : ''; };
+            if ($pg === 'register') { $_SESSION['reg_old'] = ['name' => $f('name'), 'email' => $f('email')]; if (preg_match('/^[a-f0-9]{16,128}$/', $f('it'))) $_SESSION['invite_token'] = $f('it'); }
+            else $_SESSION['login_email'] = $f('email');
+            flash('info', $pg === 'forgot' ? t('انتهت صلاحية الصفحة، فلم يُرسل شيء. أعد المحاولة.') : t('انتهت صلاحية الصفحة. أدخل كلمة المرور مرة أخرى.')); redirect(url($pg));
+        }
         http_response_code(419);
         $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة - ما كتبته يبقى غالبًا في الصفحة السابقة.');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN']) || !empty($_SERVER['HTTP_X_WS_ID'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg, 'expired' => true], JSON_UNESCAPED_UNICODE)); }
