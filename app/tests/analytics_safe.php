@@ -32,7 +32,7 @@ foreach ([1, 2] as $w) $tok[$w] = $csrf($run($req($w, 'p=sms'))); $is('both sign
 $ctl(['an' => 1]);
 $x = $db->prepare('INSERT INTO post_tags (workspace_id, post_id, tag) VALUES (?, ?, ?)'); foreach ([['anp0', 'ZZa'], ['anp1', 'ZZa'], ['other', 'ZZb']] as $r) $x->execute([$wid, $r[0], $r[1]]);
 $is('28 only the tags of the posts shown', [an_tags_map(['anp0', 'none']), array_keys(an_tags_map()), an_tags_map([])], [['anp0' => ['ZZa']], ['anp0', 'anp1', 'other'], []]);
-$pt = []; for ($i = 40; $i >= 0; $i--) $pt[] = ['date' => date('Y-m-d', time() - $i * 86400), 'followers' => 1000 + 40 - $i - ($i === 0 ? 1 : 0)]; $f = function (int $n) use ($pt) { return round(an_follower_forecast(array_slice($pt, -$n), 30)['perDay'], 3); };
+$pt = []; for ($i = 40; $i >= 0; $i--) $pt[] = ['date' => (new DateTime('now', new DateTimeZone(site_timezone())))->modify('-' . $i . ' days')->format('Y-m-d'), 'followers' => 1000 + 40 - $i - ($i === 0 ? 1 : 0)]; $f = function (int $n) use ($pt) { return round(an_follower_forecast(array_slice($pt, -$n), 30)['perDay'], 3); };
 $is('20 the same growth in any period', [$f(10), $f(30), $f(41)], [1.0, 1.0, 1.0]);
 $is('35 counts read well', array_map(function ($n) { return with_lang('ar', function () use ($n) { return an_posts_n($n); }); }, [0, 1, 2, 5]), ['لا منشورات', 'منشور واحد', 'منشوران', '5 منشورات']);
 $is('35 points', strpos(with_lang('ar', function () { return t('بمعدل %s متابع في اليوم (انحدار خطي على آخر %s نقطة).', '1.0', 7); }), '7 نقاط') !== false, true);

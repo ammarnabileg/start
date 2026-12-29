@@ -12,7 +12,7 @@ $tok = function (string $h): string { return preg_match('/name="_csrf" value="([
 $lead = function (array $x) use ($db, $wid): int { $x += ['workspace_id' => $wid, 'name' => 'ZZ', 'source' => 'manual', 'stage' => 'new']; $db->prepare('INSERT INTO crm_leads (' . implode(',', array_keys($x)) . ') VALUES (' . rtrim(str_repeat('?,', count($x)), ',') . ')')->execute(array_values($x)); return (int)$db->lastInsertId(); };
 $row = function (int $id) use ($db) { return $db->query("SELECT * FROM crm_leads WHERE id = $id")->fetch(PDO::FETCH_ASSOC); }; $csrf = $tok($web('p=crm_capture'));
 $do = function (array $p) use ($web, $csrf) { $r = $web('p=crm_capture', $p + ['_csrf' => $csrf, 'ajax' => 1]); return json_decode(substr($r, (int)strpos($r, '{')), true) ?: ['raw' => mb_substr(strip_tags($r), 0, 300)]; };
-$notes = function (int $id) use ($db): string { return implode("\n", $db->query("SELECT body FROM crm_acts WHERE lead_id = $id")->fetchAll(PDO::FETCH_COLUMN)); };
+$notes = function (int $id) use ($db): string { return implode("\n", with_lang('ar', function () use ($db, $id) { return array_map('crm_act_tr', $db->query("SELECT body FROM crm_acts WHERE lead_id = $id AND body IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN)); })); };
 $is('page opens', $csrf !== '', true);
 // الجدول: الدالة نفسها على ملف CSV، داخل شركة الاختبار
 $_SESSION['user_id'] = $uid; $_SESSION['uid'] = $uid; $_SESSION['workspace_id'] = $wid; $in = function (callable $f) use ($wid) { return ai_as_workspace($wid, $f); };
