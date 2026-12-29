@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($name === '') $back('error', t('اكتب اسمًا يميّز الرمز، مثل اسم التطبيق الذي ستربطه.'));
         if (!mcp_scope_allows($maxScope, $sc)) $back('error', t('دورك في الشركة لا يسمح برمز بهذه الصلاحية.'));
         if (count(array_filter(mcp_tokens_list($wid), function ($x) use ($myId) { return (int)$x['user_id'] === $myId; })) >= 20) $back('error', t('لديك 20 رمزًا. احذف ما لا تستخدمه أولًا.'));
-        $keep(mcp_token_create($wid, $myId, $name, $sc)); $_SESSION['mcp_rk'] = $rk;
+        $dy = in_str($_POST, 'days', 4); $keep(mcp_token_create($wid, $myId, $name, $sc, in_array($dy, ['30', '90', '365'], true) ? (int)$dy : 0)); $_SESSION['mcp_rk'] = $rk;
         log_activity('mcp.token_create', $name . ' · ' . $sc);
         $back('success', t('أُنشئ الرمز. انسخه الآن، فلن يظهر مرة أخرى.'));
     }
@@ -91,6 +91,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
               <?php foreach (['read' => t('الأكثر أمانًا: يعرض البيانات دون تغيير'), 'write' => t('يبدأ خطط المحتوى ويحفظ المسودات'), 'publish' => t('ينشر ويجدول مباشرة'), 'admin' => t('كل ما سبق، مع صرف الإعلانات والحذف')] as $v => $d): $can1 = mcp_scope_allows($maxScope, $v); ?>
               <label class="cax-sc <?= $v === 'admin' ? 'danger' : '' ?>" <?= $can1 ? '' : 'style="opacity:.55"' ?>><input type="radio" name="scope" value="<?= $v ?>" <?= $v === 'read' ? 'checked' : '' ?> <?= $can1 ? '' : 'disabled' ?>><b><?= e($SC[$v]) ?></b><small><?= e($can1 ? $d : t('لا يسمح بها دورك في الشركة')) ?></small></label>
               <?php endforeach; ?></span></fieldset>
+          <label class="block"><span class="label"><?= e(t('مدة الرمز')) ?></span><select name="days" class="input"><option value="0"><?= e(t('بلا انتهاء')) ?></option><option value="30"><?= e(t('30 يومًا')) ?></option><option value="90"><?= e(t('90 يومًا')) ?></option><option value="365"><?= e(t('سنة')) ?></option></select></label>
           <p id="ca-warn" role="status" class="text-xs text-red-700 hidden"><?= e(t('تنبيه: رمز «إدارة كاملة» يطلق حملات إعلانية بمصروف فعلي، ويحذف المنشورات والخطط مباشرة دون موافقة. أنشئه عند الحاجة فقط، واحذفه بعدها.')) ?></p>
           <div><button class="btn-primary"><?= e(t('إنشاء الرمز')) ?></button></div>
         </form><?php endif; ?>
@@ -154,7 +155,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
           <span class="cax-tki <?= $tk['last_used_at'] ? 'on' : '' ?>"><?= ui_icon('key', 'w-4 h-4') ?></span>
           <div class="flex-1 min-w-0"><b class="block truncate text-ink-900"><?= e($tk['name']) ?></b>
             <span class="text-xs text-ink-500"><span class="cax-scb s-<?= e($cur) ?>"><?= e($scopeLbl[$cur]) ?></span> <?= e($mine ? t('رمزك') : ($tk['user_name'] ?: t('عضو سابق'))) ?> · <?= e($tk['last_used_at'] ? t('آخر استخدام %s', $when($tk['last_used_at'])) : t('لم يُستخدم')) ?><?php if (strtotime(($tk['last_used_at'] ?: ($tk['created_at'] ?: 'now')) . ' UTC') < time() - 30 * 86400): ?><span class="block text-amber-700"><?= e(t('لم يُستخدم منذ أكثر من 30 يومًا. إن لم تعد تحتاجه فاحذفه.')) ?></span><?php endif; ?><?php if (($sameN[$tk['name']] ?? 0) > 1): // رمزان بالاسم نفسه: التاريخ يميّزهما ?> · <?= e(t('أُنشئ')) ?> <bdi><?= e($when($tk['created_at'] ?? '')) ?></bdi><?php endif; ?></span>
-            <?php if ($eff === null): ?><span class="block text-xs text-red-700"><?= e(t('لا يعمل: صاحبه لم يعد عضوًا في الشركة.')) ?></span><?php elseif ($eff !== $cur): ?><span class="block text-xs text-amber-700"><?= e(t('يعمل الآن بصلاحية «%s» فقط، بحسب دور صاحبه.', $SC[$eff])) ?></span><?php endif; ?></div>
+            <?php if ((int)$tk['dead']): ?><span class="block text-xs text-red-700"><?= e(t('لا يعمل: انتهت مدته. أعد إصداره أو احذفه.')) ?></span><?php elseif ($eff === null): ?><span class="block text-xs text-red-700"><?= e(t('لا يعمل: صاحبه لم يعد عضوًا في الشركة.')) ?></span><?php elseif ($eff !== $cur): ?><span class="block text-xs text-amber-700"><?= e(t('يعمل الآن بصلاحية «%s» فقط، بحسب دور صاحبه.', $SC[$eff])) ?></span><?php endif; ?></div>
           <?php if ($canT): ?><button type="button" class="btn-ghost" data-dlg="tkd-<?= $sid ?>" aria-label="<?= e(t('إدارة الرمز %s', $tk['name'])) ?>"><?= e(t('إدارة')) ?></button><?php endif; ?>
         </div>
         <?php if ($canT): ?><dialog id="tkd-<?= $sid ?>" class="wsx-dlg" aria-labelledby="tkh-<?= $sid ?>">
@@ -165,6 +166,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
               <dt class="text-ink-500"><?= e(t('الصلاحية الحالية')) ?></dt><dd class="text-ink-800"><?= e($scopeLbl[$cur]) ?></dd>
               <dt class="text-ink-500"><?= e(t('أُنشئ')) ?></dt><dd class="text-ink-800" dir="ltr"><?= e($when($tk['created_at'] ?? '')) ?></dd>
               <dt class="text-ink-500"><?= e(t('آخر استخدام')) ?></dt><dd class="text-ink-800" dir="ltr"><?= e($tk['last_used_at'] ? $when($tk['last_used_at']) : t('لم يُستخدم')) ?></dd>
+              <dt class="text-ink-500"><?= e(t('ينتهي')) ?></dt><dd class="text-ink-800" dir="ltr"><?= e($tk['expires_at'] ? $when($tk['expires_at']) : t('بلا انتهاء')) ?></dd>
             </dl>
             <form method="post" data-no-ajax data-scope-f data-cur="<?= e($cur) ?>" class="space-y-2 pt-2 border-t border-ink-100"><?= csrf_field() ?><input type="hidden" name="action" value="scope"><input type="hidden" name="id" value="<?= $sid ?>">
               <label class="block"><span class="text-xs text-ink-500"><?= e(t('تغيير الصلاحية')) ?></span>

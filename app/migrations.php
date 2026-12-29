@@ -1751,4 +1751,7 @@ return [
     '108_company_hidden_at' => [
         "ALTER TABLE crm_companies ADD COLUMN hidden_at DATETIME NULL",
     ],
+    '109_mcp_token_expiry' => [
+        "ALTER TABLE mcp_tokens ADD COLUMN ttl_days SMALLINT UNSIGNED NULL, ADD COLUMN expires_at DATETIME NULL",
+    ],
 ];
