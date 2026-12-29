@@ -96,14 +96,10 @@
     var u = new URL(a.href, location.href); u.searchParams.delete('dup_text'); u.searchParams.set('handoff', '1');
     ((d.media || []).length ? ask(X.dupAsk, false) : Promise.resolve(true)).then(function (ok) { if (!ok) return; try { sessionStorage.setItem('cp_handoff', d.txt || ''); } catch (er) { location.href = a.href; return; } location.href = u.toString(); });
   }, true);
-  // موعد داخل وقت ممنوع: تنبيه واحد لكل العملية، ويتأخر تحديث الصفحة حتى يُقرأ
-  var warnN = 0, warnTm = null;
-  function psWarn(d) { var n = (d.warn || []).length; if (n) { warnN += n; clearTimeout(warnTm); warnTm = setTimeout(function () { toast(X.blackT.replace('%s', warnN)); }, 500); } return d; }
-  function inBlackHM(day, hm) { var dw = new Date(day + 'T12:00').getDay(); return ((X.q || {}).blackout || []).some(function (b) { var t = b.days.indexOf(dw) > -1, y = b.days.indexOf((dw + 6) % 7) > -1; return b.from < b.to ? t && hm >= b.from && hm < b.to : b.from > b.to && ((t && hm >= b.from) || (y && hm < b.to)); }); }
   function psQuick(op, ids0, extra) { return psChunk(ids0, function (ids) {
     var fd = new FormData(); fd.append('action', 'quick'); fd.append('op', op); ids.forEach(function (i) { fd.append('ids[]', i); });
     Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
-    return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return psWarn(d); }); });
+    return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; }); });
   }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function localDT(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
@@ -306,12 +302,12 @@
     function runSeq(ids, op, extraFn, doneMsg) {
       var ok = 0, bad = 0, i = 0, fails = [];
       (function next() {
-        if (i >= ids.length) { toast(fm(doneMsg, ok).replace('%s', bad), true); if (fails.length) return failDlg(fails); setTimeout(function () { location.reload(); }, warnN ? 5000 : 1100); return; }
+        if (i >= ids.length) { toast(fm(doneMsg, ok).replace('%s', bad), true); if (fails.length) return failDlg(fails); setTimeout(function () { location.reload(); }, 1100); return; }
         var id = ids[i++]; var gbp = gbEl(); if (gbp) gbp.textContent = X.q.prog.replace('%s', i + ' / ' + ids.length); psQuick(op, [id], extraFn ? extraFn(id) : {}).then(function (d) { if ((d.ok || []).length) ok++; else { bad++; fails.push([id, Object.values(d.failed || {})[0] || X.err]); } next(); }).catch(function (er) { bad++; fails.push([id, (er && er.message) || X.err]); next(); });
       })();
     }
-    function inBlack(d) { var k = siteDT(d); return inBlackHM(k.slice(0, 10), k.slice(11, 16)); }
-    function inBlackS(w) { return inBlackHM(w.slice(0, 10), w.slice(11, 16)); }
+    function inBlack(d) { var r = X.q.blackout || [], dw = new Date(siteDT(d).slice(0, 10) + 'T12:00').getDay(), hm = siteDT(d).slice(11, 16); return r.some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; }); }
+    function inBlackS(w) { var r = X.q.blackout || [], dw = new Date(w.slice(0, 10) + 'T12:00').getDay(), hm = w.slice(11, 16); return r.some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; }); }
     window.__psInBlack = inBlack;
     // الأزرار بتتنقل لقايمة «أدوات» اللي فوق، فالاستماع على الصفحة كلها
     if (ctl) document.addEventListener('click', function (e) {
@@ -628,13 +624,13 @@
     function quick(op, ids0, extra) { return psChunk(ids0, function (ids, off) {
       var fd = new FormData(); fd.append('action', 'quick'); fd.append('op', op); fd.append('off', off || 0); ids.forEach(function (i) { fd.append('ids[]', i); });
       Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
-      return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return psWarn(d); }); });
+      return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (d) { if (d.error) throw new Error(d.error); return d; }); });
     }
     function report(d, okMsg) {
       var f = Object.values(d.failed || {}), n = (d.ok || []).length;
       if (f.length && !n) toast(f[0]); else if (f.length) toast(Q.some.replace('%s', n).replace('%s', f.length) + ' - ' + f[0]); else toast(fm(okMsg, n), true);
       var kp = (d.kept || []).length; if (kp) toast(X.keptT.replace('%s', kp));
-      if (n) { toast(Q.reload, true); setTimeout(function () { location.reload(); }, warnN ? 5000 : f.length || kp ? 3500 : 900); }
+      if (n) { toast(Q.reload, true); setTimeout(function () { location.reload(); }, f.length || kp ? 3500 : 900); }
     }
     // التاجات بتتحدث في الصفحة من غير تحميل
     function setTags(map) {

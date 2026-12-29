@@ -75,17 +75,6 @@ function ps_cal_scheduled(Zernio $z, int $from, int $to, ?array $fixture = null)
     return $out;
 }
 /** غير المجدول (منشور، فاشل، مسودة) داخل فترة: صفحات بالأحدث حتى نتجاوز بداية الفترة */
-/** المسودات ذات الموعد القادم: قد تكون كُتبت قبل شهور، فلا نتوقف عند تاريخ كتابتها */
-function ps_cal_drafts(Zernio $z, int $from, int $to): array
-{
-    $out = [];
-    for ($pg = 1; $pg <= 6; $pg++) {
-        $list = (array)($z->posts(['status' => 'draft', 'limit' => 100, 'page' => $pg, 'sortBy' => 'created-desc', 'profileId' => zernio_profile()])['posts'] ?? []);
-        foreach ($list as $p) { $t = strtotime((string)($p['scheduledFor'] ?? '')); if (($p['status'] ?? '') === 'draft' && $t && $t >= $from && $t <= $to) $out[] = $p; }
-        if (count($list) < 100) return [$out, false];
-    }
-    return [$out, true];
-}
 function ps_cal_other(Zernio $z, int $from, int $to, string $status = '', bool $keepFirst = false): array
 {
     $out = []; $partial = false;
@@ -117,7 +106,6 @@ if ($z && ($_GET['ajax'] ?? '') === 'cal') {
         $cst = (string)($_GET['status'] ?? ''); if (!in_array($cst, ['scheduled', 'published', 'draft', 'failed', 'partial'], true)) $cst = ''; // التبويب المفتوح يبقى ساريًا عند التنقل
         $rows = $cst === '' || $cst === 'scheduled' ? ps_cal_scheduled($z, $f->getTimestamp(), $t->getTimestamp(), $fx) : []; $partial = false;
         if ($fx === null && $cst !== 'scheduled' && $f->getTimestamp() < time()) { [$oth, $partial] = ps_cal_other($z, $f->getTimestamp(), $t->getTimestamp(), $cst); $rows = array_merge($rows, $oth); }
-        if ($fx === null && in_array($cst, ['', 'draft'], true) && $t->getTimestamp() > time()) { [$oth, $p2] = ps_cal_drafts($z, max(time(), $f->getTimestamp()), $t->getTimestamp()); $partial = $partial || $p2; $has = array_flip(array_map(function ($p) { return (string)($p['_id'] ?? ''); }, $rows)); foreach ($oth as $p) { $pi = (string)($p['_id'] ?? ''); if (!isset($has[$pi])) { $has[$pi] = 1; $rows[] = $p; } } }
         $items = array_values(array_filter(array_map('ps_cal_item', array_filter($rows, 'ps_allowed'))));
         exit(json_encode(['ok' => true, 'partial' => $partial, 'items' => $items, 'from' => $f->format('Y-m-d'), 'to' => $t->format('Y-m-d')], JSON_UNESCAPED_UNICODE));
     } catch (Throwable $ex) { exit(json_encode(['ok' => false, 'error' => ps_err($ex)], JSON_UNESCAPED_UNICODE)); }
@@ -172,24 +160,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     $wid = (int)ws('id');
     if ($_POST['action'] === 'goals') {
         if (!can('posts.manage')) { http_response_code(403); exit(json_encode(['error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE)); }
-        try { $mine = $z ? array_flip(array_map(function ($a) { return (string)($a['_id'] ?? ''); }, acc_filter($z->accounts(zernio_profile())))) : []; } catch (Throwable $ex) { $mine = []; }
-        if (!$mine) exit(json_encode(['ok' => false, 'error' => t('تعذّر قراءة حسابات الشركة الآن، فلم تُحفظ الأهداف. حاول مرة أخرى.')], JSON_UNESCAPED_UNICODE));
-        $g = []; $had = (array)json_decode((string)setting('post_goals_' . $wid, '{}'), true);
-        foreach ((array)json_decode((string)($_POST['goals'] ?? '{}'), true) as $k => $n) { if ((int)$n < 1 || (!isset($mine[$k]) && isset($had[$k]))) continue; if (!isset($mine[$k])) exit(json_encode(['ok' => false, 'error' => t('أحد الحسابات غير موجود في هذه الشركة أو غير متاح لك، فلم تُحفظ الأهداف. حدّث الصفحة.')], JSON_UNESCAPED_UNICODE)); $g[(string)$k] = min(100, (int)$n); }
-        $all = acc_allowed() === null; // العضو المقيَّد لا يغيّر أهداف حسابات لا يراها
-        $g = setting_json_edit('post_goals_' . $wid, function (array $v) use ($g, $mine, $all) { return $g + ($all ? [] : array_diff_key($v, $mine)); }); log_activity('post.goals', (string)count($g));
-        exit(json_encode(['ok' => true, 'goals' => $g ?: new stdClass()]));
+        $g = []; foreach ((array)json_decode((string)($_POST['goals'] ?? '{}'), true) as $k => $n) if (preg_match('/^[\w-]{1,64}$/', (string)$k) && (int)$n > 0) $g[(string)$k] = min(100, (int)$n);
+        save_setting('post_goals_' . $wid, json_encode($g)); log_activity('post.goals', (string)count($g));
+        exit(json_encode(['ok' => true, 'goals' => $g]));
     }
     if ($_POST['action'] === 'blackout') {
-        $rules = []; $hm = '/^([01]\d|2[0-3]):[0-5]\d$/D';
+        $rules = [];
         foreach ((array)json_decode((string)($_POST['rules'] ?? '[]'), true) as $r) {
             $d = array_values(array_intersect(array_map('intval', (array)($r['days'] ?? [])), range(0, 6)));
-            $f = preg_match($hm, (string)($r['from'] ?? '')) ? $r['from'] : ''; $t2 = preg_match($hm, (string)($r['to'] ?? '')) ? $r['to'] : '';
-            if ($d && $f !== '' && $t2 !== '' && $f !== $t2) $rules[] = ['days' => $d, 'from' => $f, 'to' => $t2];
+            $f = preg_match('/^\d{2}:\d{2}$/', (string)($r['from'] ?? '')) ? $r['from'] : ''; $t2 = preg_match('/^\d{2}:\d{2}$/', (string)($r['to'] ?? '')) ? $r['to'] : '';
+            if ($d && $f !== '' && $t2 !== '') $rules[] = ['days' => $d, 'from' => $f, 'to' => $t2];
         }
         $inN = count((array)json_decode((string)($_POST['rules'] ?? '[]'), true)); $rules = array_slice($rules, 0, 10);
         save_setting('ps_blackout_' . $wid, json_encode($rules)); log_activity('settings.update', 'post blackout rules: ' . count($rules));
-        exit(json_encode(['ok' => true, 'rules' => $rules, 'note' => $inN > count($rules) ? t('حُفظت %s قاعدة من %s. لا تُحفظ قاعدة بلا يوم، أو بوقت غير صحيح، أو تتساوى بدايتها ونهايتها، ولا ما زاد على 10.', count($rules), $inN) : ''], JSON_UNESCAPED_UNICODE));
+        exit(json_encode(['ok' => true, 'rules' => $rules, 'note' => $inN > count($rules) ? t('حُفظت %s قاعدة من %s. القواعد الناقصة أو الزائدة على 10 لم تُحفظ.', count($rules), $inN) : ''], JSON_UNESCAPED_UNICODE));
     }
     $id = preg_replace('/[^\w-]/', '', (string)($_POST['id'] ?? '')); $every = max(0, min(365, (int)($_POST['every'] ?? 0)));
     if ($id === '') exit(json_encode(['ok' => false], JSON_UNESCAPED_UNICODE));
@@ -265,13 +249,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
     if (!can($need)) { http_response_code(403); exit(json_encode(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], JSON_UNESCAPED_UNICODE)); }
     $ids = array_slice(array_values(array_filter(array_map('strval', (array)($_POST['ids'] ?? [])), function ($x) { return preg_match('/^[\w-]{1,64}$/', $x); })), 0, 50);
     $tz = new DateTimeZone(site_timezone());
-    if (in_array($op, ['replace', 'text', 'shift'], true)) Zernio::$noCache = true; // يُبنى الحفظ على المنشور كما هو الآن
-    $ok = []; $fail = []; $kept = []; $warn = []; // warn: موعد داخل وقت ممنوع، نُفّذ مع تنبيه
+    $ok = []; $fail = []; $kept = [];
     @set_time_limit(60 + 20 * count($ids)); @ignore_user_abort(true);
     // نُفّذت العملية نفسها على المنشور قبل قليل (ضغطة ثانية أو طلب مكرر)
     $again = function (string $a, string $d, int $sec) { if (ps_recent($a, $d, $sec)) throw new ZernioException(t('نُفّذت هذه العملية قبل قليل، فلم نكررها. حدّث الصفحة لترى النتيجة.')); };
     foreach ($ids as $id) {
-        $lk = false; $dt = null;
+        $lk = false;
         try {
             if (!($lk = ps_lock('post:' . $id))) throw new ZernioException(t('هذا المنشور قيد عملية أخرى الآن. انتظر لحظات ثم حدّث الصفحة.'));
             $p = ps_own($z, $id, true, $op === 'dup'); // الشركة، والحسابات المسموحة، ومسودات الموافقات
@@ -294,8 +277,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $old = (string)($p['content'] ?? ''); $n = 0;
                 $new = str_replace($find, $repl, $old, $n);
                 $pls = ps_platforms($p);
-                foreach ($pls as &$pl) { if (!empty($pl['customContent'])) { $c = 0; $pl['customContent'] = str_replace($find, $repl, (string)$pl['customContent'], $c); $n += $c; }
-                    foreach (['firstComment', 'title'] as $fk) if (is_string($pl['platformSpecificData'][$fk] ?? null)) { $c = 0; $fv = str_replace($find, $repl, $pl['platformSpecificData'][$fk], $c); if ($c && trim($fv) === '') { if ($fk === 'title') throw new ZernioException(t('سيصبح عنوان المنشور فارغًا بعد الاستبدال، فلم نغيّره.')); unset($pl['platformSpecificData'][$fk]); } else $pl['platformSpecificData'][$fk] = $fv; $n += $c; } } // التعليق الأول والعنوان
+                foreach ($pls as &$pl) { if (!empty($pl['customContent'])) { $c = 0; $pl['customContent'] = str_replace($find, $repl, (string)$pl['customContent'], $c); $n += $c; } }
                 unset($pl);
                 if (!$n) throw new ZernioException(t('الكلمة مش موجودة في المنشور ده.'));
                 if (trim($new) === '') throw new ZernioException(t('النص مينفعش يكون فاضي.'));
@@ -345,11 +327,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
             } else {
                 throw new ZernioException('bad op');
             }
-            $ok[] = $id; if ($dt instanceof DateTime && ps_blackout($dt)) $warn[] = $id;
+            $ok[] = $id;
         } catch (Throwable $ex) { $fail[$id] = ps_err($ex); }
         if ($lk) ps_unlock('post:' . $id);
     }
-    exit(json_encode(['ok' => $ok, 'failed' => $fail ?: new stdClass(), 'kept' => $kept, 'warn' => $warn], JSON_UNESCAPED_UNICODE));
+    exit(json_encode(['ok' => $ok, 'failed' => $fail ?: new stdClass(), 'kept' => $kept], JSON_UNESCAPED_UNICODE));
 }
 
 // حذف من غير تحميل الصفحة (JSON)، أو بالطريقة العادية لو الجافاسكربت مش شغال
@@ -870,7 +852,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
     <script>window.PSX = <?= json_encode(['calPref' => json_decode((string)setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), ''), true) ?: null, 'calRange' => $calRange, 'calUrl' => url('posts', array_filter(['ajax' => 'cal', 'status' => $status])), 'calPartial' => $calPartial, 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
       'compose' => $mk ? url('compose') : '', 'more' => $pageNo < $pages || $pageNo > 1, 'deep' => $deep, 'edit' => url('post_edit', ['id' => '__ID__', 'ret' => $editRet]), 'canDel' => can('posts.manage'), 'canDup' => can('posts.create'), 'url' => url('posts'), 'csrf' => csrf_token(), 'calToolsLbl' => t('أدوات التقويم'),
       'posts' => $pdata ?: new stdClass(), 'plab' => array_combine(array_keys($plats) ?: [], array_map('platform_label', array_keys($plats))) ?: new stdClass(),
-      'hid' => t('(ومحدد مخفي: %s)'), 'dupAsk' => t('ينتقل النص والحسابات فقط، دون الصور والفيديو. لنسخة كاملة استخدم «نسخة كمسودة». هل تريد المتابعة؟'), 'blackT' => t('مواعيد وقعت في وقت ممنوع: %s. نُفّذ طلبك، ويمكنك تغيير الموعد.'), 'keptT' => t('منشورات فيها نص خاص بحساب لم يتغير: %s'), 'custL' => t('لهذه الحسابات نص خاص يُنشر بدل هذا النص:'), 'custC' => t('استخدم النص الجديد لها أيضًا'), 'pendL' => t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».'), 'partDone' => t('توقفت العملية قبل اكتمالها'),
+      'hid' => t('(ومحدد مخفي: %s)'), 'dupAsk' => t('ينتقل النص والحسابات فقط، دون الصور والفيديو. لنسخة كاملة استخدم «نسخة كمسودة». هل تريد المتابعة؟'), 'keptT' => t('منشورات فيها نص خاص بحساب لم يتغير: %s'), 'custL' => t('لهذه الحسابات نص خاص يُنشر بدل هذا النص:'), 'custC' => t('استخدم النص الجديد لها أيضًا'), 'pendL' => t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».'), 'partDone' => t('توقفت العملية قبل اكتمالها'),
       'q' => ['canEg' => can('posts.manage'), 'open' => t('افتح على المنصة'), 'edit' => t('تعديل كامل'), 'retry' => t('أعد المحاولة'), 'dup' => t('نسخة كمسودة'), 'del' => t('حذف'), 'resched' => t('غيّر الميعاد'), 'save' => t('احفظ'), 'editT' => t('عدّل النص'), 'moved' => t('اتنقل لـ %s'), 'moving' => t('بننقله…'), 'pastDay' => t('مينفعش تنقله ليوم فات'),
         'csvH' => ['id', 'status', 'time', 'platforms', 'text', 'links', 'errors', 'impressions', 'likes', 'comments', 'shares', 'engagement_rate'],
         'mImp' => t('مرات الظهور'), 'mLikes' => t('إعجاب'), 'mCom' => t('تعليق'), 'mSh' => t('مشاركة'), 'mRate' => t('نسبة التفاعل'), 'perf' => t('الأداء'),
