@@ -10419,4 +10419,9 @@ Here is your quote: %s
     "اكتب اسم القائمة." => "Enter a menu name.",
     "لا نعرف العملة %s. اكتب رمزًا مثل SAR أو USD." => "We don't know the currency %s. Use a code like SAR or USD.",
     "لم نجد الفرع المطلوب. المعروض الآن: %s" => "We couldn't find that location. Showing: %s",
+    "هذا القسم متوقف في الشركة. يمكن تشغيله من إعدادات الشركة." => "This section is off for the company. It can be turned on in company settings.",
+    "تعذّر الاتصال بحسابات الشركة، فلم تُصنَّف أي رسالة." => "Couldn't reach the company accounts, so no messages were classified.",
+    "نُفّذ قبل التوقف: %s. تحقق منه قبل إعادة الطلب حتى لا يتكرر." => "Done before it stopped: %s. Check it before asking again so it isn't repeated.",
+    "لم يرجع النموذج تصنيفًا مفهومًا. أعد المحاولة، أو اختر نموذجًا آخر." => "The model didn't return a usable classification. Try again or pick another model.",
+    "توليد الصور" => "Image generation",
 ];

@@ -178,7 +178,9 @@ if (current_workspace() && !$mediaSvc && !module_enabled(page_module($page))) {
 
 // الصلاحيات: كل صفحة ليها صلاحية مطلوبة حسب دور المستخدم في الشركة
 $need = page_permission($page);
+if ($page === 'ai_task' && ($_GET['img'] ?? '') !== '' && $_SERVER['REQUEST_METHOD'] === 'GET') $need = null; // صورة من مكتبة الشركة: الصفحة نفسها تفحص صلاحية المنشورات
 if ($need !== null && current_workspace() && !can($need)) {
+    if ($page === 'ai_task') { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], JSON_UNESCAPED_UNICODE)); }
     flash('error', t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
     redirect(url('dashboard'));
 }
