@@ -11452,4 +11452,11 @@ Here is your quote: %s
     "القائمة أكبر من 5000 رقم، فلم يُنزَّل ملف ناقص. نزّلها من حساب خدمة الأرقام." => "The list has more than 5,000 numbers, so we did not download a partial file. Download it from your phone service account.",
     "غيّر زميلك إعدادات هذا الرقم بعد أن فتحت الصفحة، فلم نحفظ حتى لا يضيع تعديله. راجع القيم الجديدة ثم احفظ." => "A teammate changed this number's settings after you opened the page, so nothing was saved. Review the new values, then save.",
     "تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل لهذا الرقم." => "We couldn't check whether this number asked to stop messages.",
+    'مكان صورة فارغ' => 'Empty image placeholder',
+    'في التصميم مكان صورة لم تُضَف إليه صورة، وسيظهر كما هو في الملف الناتج.' => 'The design has an image placeholder with no image. It will appear as is in the result.',
+    'العودة لإضافتها' => 'Go back and add it',
+    'مقاس مختلف عن بقية الصفحات' => 'Different size from the other pages',
+    'مقاس هذه الصفحة %1، وبقية الصفحات %2. قد تقص المنصات الصور المختلفة في المنشور الواحد.' => 'This page is %1 and the other pages are %2. Platforms may crop images of different sizes in one post.',
+    'وحّد المقاس' => 'Use one size',
+    'اترك المقاسين' => 'Keep both sizes',
 ];
