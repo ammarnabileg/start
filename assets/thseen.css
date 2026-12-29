@@ -4077,3 +4077,6 @@ html.dark .kb-scope{border-color:#1f4a35}html.dark .kb-scope>.kb-sc-h{background
 @media(max-width:1023px){#kb .kb-file .link{min-height:40px}#kb-sel{position:sticky;top:var(--kb-top,63px);z-index:8}}
 @media(max-width:639px){.kb-head{padding:.85rem;gap:.7rem;margin-bottom:.75rem}.kb-head p.text-ink-500{display:none}.kb-head>div.relative,.kb-head>div.relative svg{width:3rem;height:3rem}.kb-head>.flex-1{flex:1 1 calc(100% - 4.5rem);min-width:0}.kb-head h2{font-size:.95rem}}
 @media(max-width:639px){.kb-miss{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.kb-miss>*{flex:none}.kb-head{gap:.5rem}.kb-head>details,.kb-head>button{flex:1 1 calc(50% - .25rem)}.kb-head>button,.kb-head>details>summary{height:42px;padding-block:0!important;font-size:.76rem;line-height:1.15;gap:.35rem}.kb-head :is(button,summary)>svg{width:1rem;height:1rem;flex:none}}
+
+/* صاحب حساب Zernio على بطاقة الاتصال: كاملًا بلا قص */
+.cnd-who{margin:6px 0 4px;font-size:.875rem;display:grid;gap:2px}.cnd-who div{display:flex;flex-wrap:wrap;gap:0 6px}.cnd-who dt{color:rgb(var(--ink-500))}.cnd-who dd{margin:0;font-weight:600;color:rgb(var(--ink-900));overflow-wrap:anywhere;user-select:all}
