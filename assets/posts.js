@@ -485,7 +485,7 @@
       function pick() { return f.value && t.value && f.value <= t.value ? sched().filter(function (p) { var d = siteDT(new Date(p.at)).slice(0, 10); return d >= f.value && d <= t.value; }).map(function (p) { return p.id; }) : []; }
       function upd() { var ids = pick(); c.textContent = X.q.pCount.replace('%s', ids.length); go.disabled = !ids.length || !(+n.value >= 1); }
       [f, t, n].forEach(function (i) { i.oninput = upd; }); upd();
-      go.onclick = function () { var ids = pick(), nd = Math.max(1, Math.min(60, parseInt(n.value, 10) || 0)); if (!ids.length) return; D.shut(); runSeq(ids, 'shift', function () { return { n: nd, unit: 'd' }; }, X.q.pDone); };
+      go.onclick = function () { var ids = pick(), nd = Math.max(1, Math.min(60, parseInt(n.value, 10) || 0)); if (!ids.length) return; D.shut(); var wasAt = {}; sched().forEach(function (p) { wasAt[p.id] = p.at; }); runSeq(ids, 'shift', function (id) { var x = { n: nd, unit: 'd' }; x['was[' + id + ']'] = wasAt[id] || ''; return x; }, X.q.pDone); };
     }
     function gapsDlg(plan) {
       var D = mkDlg(X.q.gT2);
@@ -765,7 +765,8 @@
     var sh = $('#ps-shift'); if (sh) sh.onclick = function () {
       var ids = picked(); if (!ids.length) return toast(Q.noSel); var n = +$('#ps-sh-n').value || 0, u = $('#ps-sh-u').value; if (!n) return;
       if (!(window.fxRe ? fxRe : confirm)(fm(Q.shiftQ, ids.length, 1).replace('%s', n + ' ' + $('#ps-sh-u').selectedOptions[0].textContent))) return;
-      sh.disabled = true; quick('shift', ids, { n: n, unit: u }).then(function (d) { sh.disabled = false; report(d, Q.shifted); }).catch(function (er) { sh.disabled = false; toast(er.message || X.err); });
+      var ex = { n: n, unit: u }; ids.forEach(function (i) { ex['was[' + i + ']'] = (P[i] || {}).sched || ''; }); // الموعد الظاهر: طلب مكرر لا يؤجّل مرتين
+      sh.disabled = true; quick('shift', ids, ex).then(function (d) { sh.disabled = false; report(d, Q.shifted); }).catch(function (er) { sh.disabled = false; toast(er.message || X.err); });
     };
     var br = $('#ps-bretry'); if (br) br.onclick = function () {
       var ids = picked().filter(function (id) { return P[id] && (P[id].st === 'failed' || P[id].st === 'partial'); });
