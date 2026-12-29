@@ -10654,4 +10654,12 @@ Here is your quote: %s
     'ابدأ بـ:' => 'Start with:',
     'تعذر تحميل بقية الحسابات. حاول مرة أخرى.' => 'Couldn’t load the remaining accounts. Try again.',
     'عرض بقية الحسابات (%s)' => 'Show the remaining accounts (%s)',
+    'عُدّلت الإعدادات من نافذة أو مستخدم آخر بعد فتح الصفحة، فلم يُحفظ شيء. حدّث الصفحة لرؤية أحدث القيم، وتعديلاتك فوقها، ثم راجعها واحفظ.' => 'The settings were changed in another window or by another user after you opened this page, so nothing was saved. Refresh the page to see the latest values with your edits on top, then review and save.',
+    'تُغلق الشركة ويفقد كل الفريق الوصول إليها، وتبقى بياناتها محفوظة لدى المنصة. تُنفَّذ من صفحة الشركات.' => 'The company is closed and the whole team loses access. Its data stays stored on the platform. Done from the Companies page.',
+    'مربوطة، حساب متوقف' => 'Linked, 1 account stopped',
+    'مربوطة، حسابان متوقفان' => 'Linked, 2 accounts stopped',
+    'مربوطة، %s حسابات متوقفة' => 'Linked, %s accounts stopped',
+    'مربوطة، %s حسابًا متوقفًا' => 'Linked, %s accounts stopped',
+    'تُغلق الشركة ويفقد كل الفريق الوصول إليها، وتتوقف تكاملاتها وروابط دعوتها ورموز ربطها، وتبقى بياناتها محفوظة لدى المنصة. المنشورات المجدولة في خدمة النشر لا تتوقف: أوقفها أولًا إن لم تعد تريدها.' => 'The company is closed and the whole team loses access. Its integrations, invite links and connection tokens stop, and its data stays stored on the platform. Posts already scheduled in the publishing service don’t stop: cancel them first if you no longer want them.',
+    'المنطقة الزمنية: %s. يمكن تغييرها لاحقًا من الإعدادات.' => 'Time zone: %s. You can change it later in Settings.',
 ];

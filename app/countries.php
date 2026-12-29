@@ -73,6 +73,13 @@ function ws_country(?int $wid = null): string
     foreach (countries() as $k => $c) if ($c['tz'] === $tz) return $k;
     return 'EG';
 }
+/** توقيت شركة جديدة: توقيت المتصفح إن كان من مناطق الدولة المختارة، وإلا توقيت الدولة */
+function cx_zones(string $cc): array { $l = []; try { $l = @DateTimeZone::listIdentifiers(DateTimeZone::PER_COUNTRY, $cc) ?: []; } catch (Throwable $e) {} $d = (string)(countries()[$cc]['tz'] ?? ''); return array_values(array_unique(array_merge($d !== '' ? [$d] : [], $l))); }
+function cx_tz(string $cc, string $browser): string
+{
+    if (isset(countries()[$cc])) { $l = cx_zones($cc); return in_array($browser, $l, true) ? $browser : $l[0]; }
+    return in_array($browser, timezone_identifiers_list(), true) ? $browser : 'Africa/Cairo';
+}
 function ws_country_set(): bool { return isset(countries()[strtoupper((string)setting('country_' . (int)ws('id'), ''))]); }
 
 /** قيمة من بيانات الدولة باللغة الحالية: cx('city') → الرياض أو Riyadh */
