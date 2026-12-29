@@ -212,7 +212,7 @@
   // تراجع عن حذف العميل: سلة المحذوفات بتحتفظ بيه 30 يوم
   function undoBar(tid, msg) { var o = document.getElementById('ld-undo'); if (o) o.remove(); var d = document.createElement('div'); d.id = 'ld-undo'; d.className = 'fixed bottom-20 inset-x-0 z-[111] flex justify-center pointer-events-none px-4';
     d.innerHTML = '<div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-ink-900 text-ink-50 px-4 py-2.5 text-sm shadow-xl"><span></span><button type="button" class="font-bold underline underline-offset-4"></button></div>';
-    d.querySelector('span').textContent = msg || T.deletedUndo || T.deleted; var bt = d.querySelector('button'); bt.textContent = T.undo || 'Undo'; document.body.appendChild(d);
+    d.querySelector('span').textContent = msg || T.deletedUndo || T.deleted; var bt = d.querySelector('button'); bt.textContent = T.undo || 'Undo'; if (window.fxTop) fxTop(d, [].slice.call(document.querySelectorAll('dialog[open]')).pop()); else document.body.appendChild(d);
     var tm = setTimeout(function () { d.remove(); }, 10000);
     bt.onclick = function () { clearTimeout(tm); bt.disabled = true; api({ action: 'restore', trash: tid }).then(function (j) { d.remove(); if (!j.ok) return fail(j); toast(j.note ? (T.restored || '✓') + ' ' + j.note : T.restored || '✓'); setTimeout(function () { location.reload(); }, j.note ? 2500 : 600); }).catch(function () { bt.disabled = false; fail({}); }); }; }
   LP.undoBar = undoBar;

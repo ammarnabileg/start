@@ -319,7 +319,7 @@ document.addEventListener('click', function (e) {
       it.className = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-700 hover:bg-brand-50 hover:text-brand-700 text-start';
       it.textContent = P.items[k]; it.onclick = function () { run(ta, k, btn); }; menu.appendChild(it);
     });
-    document.body.appendChild(menu);
+    if (window.fxTop) fxTop(menu, btn); else document.body.appendChild(menu);
     var r = btn.getBoundingClientRect(), mw = 240, mh = menu.offsetHeight;
     var left = Math.min(Math.max(8, (document.dir === 'rtl' ? r.left : r.right - mw)), innerWidth - mw - 8);
     var top = r.bottom + 6 + mh > innerHeight ? Math.max(8, r.top - mh - 6) : r.bottom + 6;

@@ -41,14 +41,20 @@
     big.forEach(function (el) { io.observe(el); });
   }
 
+  /* عنصر عائم فوق كل شيء، حتى النوافذ: يدخل النافذة المفتوحة التي فيها مصدره ليبقى قابلًا للنقر، ويُعرض في الطبقة العليا للمتصفح */
+  window.fxTop = function (el, from) {
+    var h = (from && from.closest && from.closest('dialog[open]')) || document.body; if (el.parentNode !== h) h.appendChild(el);
+    if (!('popover' in el)) return el; if (el.popover !== 'manual') el.popover = 'manual'; el.style.margin = '0'; ['top', 'right', 'bottom', 'left'].forEach(function (k) { if (!el.style[k]) el.style[k] = 'auto'; });
+    try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch (x) {} return el;
+  };
   /* 4) تلميحات بشكل المنصة */
   var tip = document.createElement('div'); tip.id = 'fx-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); var tipFor = null, tipT = null;
-  function hideTip() { clearTimeout(tipT); tip.classList.remove('on'); tipFor = null; }
+  function hideTip() { clearTimeout(tipT); tip.classList.remove('on'); tipFor = null; try { if (tip.hidePopover && tip.matches(':popover-open')) tip.hidePopover(); } catch (x) {} }
   function tipOn(e) { if (e.type === 'focusin' && !(e.target.matches && e.target.matches(':focus-visible'))) return;
     var el = e.target.closest && e.target.closest('[title], [data-tip]'); if (!el || el === tipFor || el.closest('#fx-tip, svg title, [popover]:not(:popover-open)')) return;
     if (el.hasAttribute('title')) { var t0 = el.getAttribute('title'); if (!t0) return; el.setAttribute('data-tip', t0); el.removeAttribute('title'); if (!el.hasAttribute('aria-label') && !txt(el)) el.setAttribute('aria-label', t0); }
     var t = el.getAttribute('data-tip'); if (!t) return; tipFor = el; clearTimeout(tipT);
-    tipT = setTimeout(function () { if (tipFor !== el) return; tip.textContent = t; var r = el.getBoundingClientRect(); tip.classList.add('on'); var w = tip.offsetWidth, h = tip.offsetHeight;
+    tipT = setTimeout(function () { if (tipFor !== el || !el.isConnected) return; tip.textContent = t; fxTop(tip); var r = el.getBoundingClientRect(); tip.classList.add('on'); var w = tip.offsetWidth, h = tip.offsetHeight;
       var x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), y = r.top - h - 8; if (y < 8) y = r.bottom + 8; tip.style.left = x + 'px'; tip.style.top = y + 'px'; }, 260);
   }
   ['mouseover', 'focusin'].forEach(function (n) { document.addEventListener(n, tipOn); }); document.addEventListener('focusout', function (e) { if (tipFor && tipFor.contains(e.target)) hideTip(); });

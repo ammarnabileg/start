@@ -11,7 +11,7 @@
   function render() {
     if (!menu) {
       menu = document.createElement('div'); menu.className = 'fixed z-[70] w-80 max-h-72 overflow-y-auto rounded-2xl border border-ink-200 bg-white shadow-2xl p-1.5';
-      document.body.appendChild(menu);
+      if (window.fxTop) fxTop(menu, ta); else document.body.appendChild(menu);
     }
     var r = ta.getBoundingClientRect(); menu.style.left = Math.max(8, Math.min(r.left, innerWidth - 330)) + 'px'; menu.style.bottom = (innerHeight - r.top + 6) + 'px';
     menu.innerHTML = '';
