@@ -340,9 +340,8 @@ function ai_sign(array $c, string $text): string
 /** $why = النص الأصلي (بيتترجم وقت العرض بلغة اللي بيقرا، مش وقت الحفظ: الإشعار الفوري مالوش لغة) */
 function ai_skip(int $wid, string $who, string $plat, string $in, string $why, array $args = [], string $link = ''): void
 {
-    $l = json_decode((string)setting('ai_skip_' . $wid, ''), true) ?: [];
-    $l[] = ['t' => time(), 'who' => mb_substr($who, 0, 80), 'platform' => $plat, 'in' => mb_substr($in, 0, 200), 'why' => mb_substr($why, 0, 200), 'args' => array_map('strval', $args), 'link' => $link];
-    save_setting('ai_skip_' . $wid, json_encode(array_slice($l, -40), JSON_UNESCAPED_UNICODE));
+    setting_json_edit('ai_skip_' . $wid, function (array $l) use ($who, $plat, $in, $why, $args, $link) { $l[] = ['t' => time(), 'who' => mb_substr($who, 0, 80), 'platform' => $plat, 'in' => mb_substr($in, 0, 200), 'why' => mb_substr($why, 0, 200), 'args' => array_map('strval', $args), 'link' => $link];
+        return array_slice($l, -40); });
 }
 
 /** شكل موحد للنص قبل المقارنة: المنصات بتغيّر المسافات والسطور والإيموجي والحروف الخفية، فالمقارنة الحرفية كانت بتفشل

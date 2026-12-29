@@ -102,7 +102,7 @@ function smsgate_deliver(array $c, string $to, string $text, bool $optOk = false
 /** هل آخر كلمة تحكم أرسلها صاحب الرقم هي طلب إيقاف؟ (STOP ثم START ترجع الاشتراك) */
 function smsgate_opted_out(int $wid, string $phone): bool
 {
-    $st = db()->prepare("SELECT body FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 ORDER BY id DESC LIMIT 100");
+    $st = db()->prepare("SELECT body FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 ORDER BY created_at DESC, id DESC LIMIT 100");
     $st->execute([$wid, smsgate_norm($phone, $wid)]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $b) {
         $w = mb_strtolower((string)preg_replace('/^[\s\p{P}\p{S}\p{Cf}]+|[\s\p{P}\p{S}\p{Cf}]+$/u', '', (string)$b));
