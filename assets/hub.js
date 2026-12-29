@@ -9,10 +9,16 @@
   var tiles = [{ g: '_', id: 'ov', i: 'chart', n: T.ov, d: T.ovD, s: null }].concat(H.tiles), G = Object.assign({ _: '' }, H.G);
   var find = function (id) { return tiles.filter(function (x) { return x.id === id; })[0]; };
   dr.className = 'hub2-main'; dr.innerHTML = '<header class="hub2-h"><span class="hub-ic"></span><div class="min-w-0"><h2 tabindex="-1" style="font:inherit;outline:0"><b></b></h2><small></small></div></header><div class="hub-body"></div>';
-  hub.className = 'hub2'; hub.innerHTML = '<nav class="hub2-nav" aria-label="' + esc(T.nav) + '">' + Object.keys(G).map(function (g) { var ts = tiles.filter(function (t) { return t.g === g; }); if (!ts.length) return '';
+  hub.className = 'hub2'; hub.innerHTML = '<nav class="hub2-nav" aria-label="' + esc(T.nav) + '"><label class="mk-search hub2-q"><input type="search" aria-label="' + esc(T.find) + '" placeholder="' + esc(T.find) + '"></label><p class="hub2-no text-xs text-ink-500" role="status"></p>' + Object.keys(G).map(function (g) { var ts = tiles.filter(function (t) { return t.g === g; }); if (!ts.length) return '';
     return (G[g] ? '<b class="hub2-gt">' + esc(G[g]) + '</b>' : '') + ts.map(function (t) { var inr = '<span class="hub-ic">' + ic(t.i, 'w-4 h-4') + '</span><span class="hub2-n">' + esc(t.n) + '</span>' + (t.m ? '<em>' + esc(t.m) + '</em>' : '');
       return t.go ? '<a class="hub2-i" href="' + esc(t.u) + '">' + inr + '</a>' : '<button type="button" class="hub2-i" data-t="' + esc(t.id) + '">' + inr + '</button>'; }).join(''); }).join('') + '</nav>';
   hub.appendChild(dr);
+  // بحث في الأقسام باسمها ووصفها، بلا فرق بين أ وا وة وه
+  var norm = function (s) { return String(s || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي'); }, qi = hub.querySelector('.hub2-q input'), its = [].slice.call(hub.querySelectorAll('.hub2-nav .hub2-i')), flat = []; Object.keys(G).forEach(function (g) { tiles.forEach(function (t) { if (t.g === g) flat.push(t); }); });
+  its.forEach(function (b, i) { b._q = norm(flat[i].n + ' ' + flat[i].d); });
+  qi.addEventListener('input', function (e) { e.stopPropagation(); var w = norm(qi.value).split(/\s+/).filter(Boolean), n = 0; its.forEach(function (b) { b.hidden = !w.every(function (x) { return b._q.indexOf(x) >= 0; }); if (!b.hidden) n++; });
+    hub.querySelectorAll('.hub2-gt').forEach(function (h) { var x = h.nextElementSibling, any = false; while (x && x.classList.contains('hub2-i')) { if (!x.hidden) any = true; x = x.nextElementSibling; } h.hidden = !any; }); hub.querySelector('.hub2-no').textContent = n ? '' : T.noHit; });
+  qi.addEventListener('keydown', function (e) { if (e.key !== 'Enter') return; e.preventDefault(); var b = its.filter(function (x) { return !x.hidden; })[0]; if (b && qi.value.trim()) b.click(); });
   var cur = null, ro = null, tmr = null;
   HX.mark = function (id, s) { var t = find(id), b = hub.querySelector('[data-t="' + id + '"] em'); if (!t || !b) return; t.s = s; if (window.HUB_ST && HUB_ST[id]) b.textContent = t.m = HUB_ST[id][s]; document.dispatchEvent(new CustomEvent('hub:mark')); };
   function frame(t, box) { box.innerHTML = '<div class="hub-load" role="status"><span class="ai-spin"></span></div><iframe src="' + esc(t.u) + '" title="' + esc(t.n) + '"></iframe>'; var fr = box.querySelector('iframe'), done = false;
