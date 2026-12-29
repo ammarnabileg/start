@@ -137,7 +137,7 @@ function vendors_trash_back(int $wid, int $tid, int $uid, bool $mgr): string
 function vendors_trash_purge(int $wid, int $lim = 200): int
 {
     if (!vendors_trash_auto()) return 0;
-    $q = db()->prepare('SELECT id, kind, data FROM vendor_trash WHERE workspace_id = ? AND created_at < NOW() - INTERVAL ' . VENDORS_KEEP_DAYS . ' DAY ORDER BY id LIMIT ' . $lim); $q->execute([$wid]); $n = 0;
+    $q = db()->prepare('SELECT id, kind, ref_id, data FROM vendor_trash WHERE workspace_id = ? AND created_at < NOW() - INTERVAL ' . VENDORS_KEEP_DAYS . ' DAY ORDER BY id LIMIT ' . $lim); $q->execute([$wid]); $n = 0;
     foreach ($q->fetchAll() as $x) { $s = json_decode((string)$x['data'], true) ?: [];
         if ($x['kind'] === 'rfq') { if (!empty($s['row']['state'])) vendors_rfq_unpin($wid, (string)$s['row']['state']);
             foreach (['vendor_rfq_ask', 'vendor_rfq_pub'] as $t2) db()->prepare("DELETE FROM $t2 WHERE rfq_id = ? AND workspace_id = ?")->execute([(int)$x['ref_id'], $wid]);
