@@ -42,6 +42,15 @@ $run($post(1, 'p=inbox&c=conv1&a=acc_fb1', $in(['message' => 'one', 'sid' => 's2
 $ctl(['fail' => ['none504']]); $run($post(1, 'p=inbox&c=conv1&a=acc_fb1', $in(['message' => 'two', 'sid' => 's3']))); $run($post(1, 'p=inbox&c=conv1&a=acc_fb1', $in(['message' => 'two', 'sid' => 's3']))); $is('never arrived, second press sends', $sent('conv1', 'two'), 1);
 $k = $log('messages'); $is('same key on both tries', [end($k)[2] !== '', end($k)[2] === prev($k)[2]], [true, true]);
 $ctl(['fail' => ['422']]); $h = $run($post(1, 'p=inbox&c=conv1&a=acc_fb1', $in(['message' => 'three', 'sid' => 's4']))); $is('refused is not maybe', $has($h, 'وربما وصلت الرسالة'), false); $run($post(1, 'p=inbox&c=conv1&a=acc_fb1', $in(['message' => 'three', 'sid' => 's4']))); $is('refused then sent', $sent('conv1', 'three'), 1);
+// inbox-09: رد زميل بعد فتح الصفحة
+$old = gmdate('Y-m-d\TH:i:s.000\Z', time() - 300); $zero(['msgs' => ['conv3' => [['id' => 'o1', 'direction' => 'outgoing', 'message' => 'before', 'createdAt' => $old]]]]);
+$see = function (int $w) use ($run, $req) { return preg_match('/name="seen" value="(\d+)"/', $run($req($w, 'p=inbox&c=conv3&a=acc_fb1')), $m) ? $m[1] : ''; }; $s1 = $see(1); $is('page knows the last reply', (int)$s1, strtotime($old));
+$i3 = function (array $a) { return $a + ['action' => 'send', 'platform' => 'facebook']; }; $u3 = 'p=inbox&c=conv3&a=acc_fb1';
+$run($post(1, $u3, $i3(['message' => 'from one', 'sid' => 'q1', 'seen' => $s1]))); $h = $run($post(2, $u3, $i3(['message' => 'from two', 'sid' => 'q2', 'seen' => $s1]))); $is('the second person is told', [$sent('conv3', 'from one'), $sent('conv3', 'from two'), $has($h, 'أُرسل رد آخر إلى هذا العميل')], [1, 0, true]);
+$run($post(2, $u3, $i3(['message' => 'from two', 'sid' => 'q2', 'seen' => $see(2)]))); $is('and may still send', $sent('conv3', 'from two'), 1);
+$run($post(2, $u3, $i3(['message' => 'two more', 'sid' => 'q3', 'seen' => (string)strtotime($old), 'x' => 1]))); $is('one still counts for the stale page', $sent('conv3', 'two more'), 0);
+$zero(); foreach (['a', 'b'] as $x) $run($post(1, $u3, $i3(['message' => "mine $x", 'sid' => "w$x", 'seen' => '0']))); $is('own messages never warn', [$sent('conv3', 'mine a'), $sent('conv3', 'mine b')], [1, 1]);
+$zero(['slow' => 1500]); $h = implode(' ', $both([$post(1, $u3, $i3(['message' => 'at once 1', 'sid' => 'e1', 'seen' => '0'])), $post(2, $u3, $i3(['message' => 'at once 2', 'sid' => 'e2', 'seen' => '0']))])); $is('same moment, one goes out', count($ctl()['msgs']['conv3'] ?? []), 1);
 // inbox-07 و08
 $zero(['fail' => ['504']]); $pr = ['action' => 'private_reply', 'post_id' => 'fbpost1', 'comment_id' => 'cm1', 'account_id' => 'acc_fb1', 'message' => 'priv']; $run($post(1, 'p=inbox&post=fbpost1&a=acc_fb1', $pr)); $is('private maybe', count($log('private')), 1);
 $zero(['slow' => 1500]); $both([$post(1, 'p=inbox&post=fbpost1&a=acc_fb1', ['message' => 'privb'] + $pr), $post(2, 'p=inbox&post=fbpost1&a=acc_fb1', ['message' => 'privb'] + $pr)]); $is('private by two people', count($log('private')), 1);
@@ -55,6 +64,9 @@ $zero(['cm' => ['cm3' => [['id' => 'r9', 'message' => 'from the app', 'createdTi
 $r = $J($run($post(1, 'p=comments&post=fbpost1&a=acc_fb1', $cm(['ids' => ['cm3'], 'again' => 1]), true))); $is('unless asked for', [$rep('cm3'), $r['ok'] ?? null, $r['skip'] ?? null], [2, true, null]);
 // comments-02
 $zero(['fail' => ['504']]); $one = ['action' => 'reply', 'post_id' => 'fbpost1', 'account_id' => 'acc_fb1', 'post' => 'fbpost1', 'a' => 'acc_fb1', 'comment_id' => 'cm4', 'message' => 'single', 'sid' => 'z1']; $h = $run($post(1, 'p=comments&post=fbpost1&a=acc_fb1', $one)); $is('reply maybe', $has($h, 'وربما نُشر الرد'), true); $run($post(1, 'p=comments&post=fbpost1&a=acc_fb1', $one)); $is('reply once', $rep('cm4'), 1);
+// comments-05
+$zero(); $c5 = ['comment_id' => 'cm5', 'seen' => '0'] + $one; $run($post(1, 'p=comments&post=fbpost1&a=acc_fb1', ['message' => 'by one', 'sid' => 'y1'] + $c5)); $h = $run($post(2, 'p=comments&post=fbpost1&a=acc_fb1', ['message' => 'by two', 'sid' => 'y2'] + $c5)); $is('the second reply is asked about', [$rep('cm5'), $has($h, 'نُشر رد آخر من الصفحة')], [1, true]);
+$run($post(2, 'p=comments&post=fbpost1&a=acc_fb1', ['message' => 'by two', 'sid' => 'y2', 'seen' => (string)(time() + 5)] + $c5)); $is('then it goes', $rep('cm5'), 2);
 // inbox-04 و05 و20
 $zero(); $ca = ['action' => 'camp_create', 'message' => 'offer', 'mode' => 'selected', 'items' => ['conv1|acc_fb1', 'conv2|acc_fb1'], 'per_minute' => 40];
 $cn = function () use ($db, $wid) { return (int)$db->query("SELECT COUNT(*) FROM msg_campaigns WHERE workspace_id = $wid")->fetchColumn(); };
@@ -82,6 +94,13 @@ $rule = function (string $id, string $kw, string $trig) use ($wid) { save_settin
 save_setting('ai_human_' . $wid, '{}'); $z = new Zernio('k1'); $zero(['fail' => ['504']]); $rule('ai_a', 'text 5', 'comment'); acr_tick($wid, $z); $ctl(['hide' => 1]); acr_tick($wid, $z); $is('automatic reply once', [$rep('cm5'), count($log('comment'))], [1, 1]);
 $is('log says not confirmed', acr_all($wid)[0]['log'][0]['st'] ?? (acr_all($wid)[0]['log'][0]['s'] ?? json_encode(acr_all($wid)[0]['log'][0] ?? null)), 'unsure');
 $zero(['fail' => ['422']]); $rule('ai_b', 'text 6', 'comment'); acr_tick($wid, $z); acr_tick($wid, $z); $is('refused automatic reply is tried again', [$rep('cm6'), count($log('comment'))], [1, 2]);
+// اقتراح وافق عليه عضو
+$sug = function (string $id, array $x) use ($wid) { save_setting('acr_sug_' . $wid, json_encode([$x + ['id' => $id, 'rule' => 'ai_a', 'name' => 'R', 'plat' => 'facebook', 'at' => time(), 'acc' => 'acc_fb1', 'who' => 'P', 'contact' => 'P', 'in' => 'hi', 'post' => 'fbpost1', 'key' => $id]])); };
+$zero(['fail' => ['504']]); $sug('sug1', ['kind' => 'cm', 'cid' => 'cm1', 'rt' => 'ok', 'dt' => '']); $er = acr_sug_send($wid, $z, 'sug1', 'ok', ''); $is('suggestion maybe', [$has($er, 'وربما نُشر الرد'), count(acr_sug_all($wid))], [true, 1]); acr_sug_send($wid, $z, 'sug1', 'ok', ''); $is('suggestion once', $rep('cm1'), 1);
+$zero(['fail' => ['none504']]); $sug('sug2', ['kind' => 'dm', 'conv' => 'conv7', 'rt' => 'dmtext', 'dt' => '']); acr_sug_send($wid, $z, 'sug2', 'dmtext', ''); $er = acr_sug_send($wid, $z, 'sug2', 'dmtext', ''); $is('suggestion that never left is sent', [$sent('conv7', 'dmtext'), $er], [1, '']);
+// مسودة المساعد
+$dr = function () use ($wid) { save_setting('ai_drafts_' . $wid, json_encode(['conv8' => ['text' => 'draft', 'acc' => 'acc_fb1', 'who' => 'P', 'platform' => 'facebook', 'in' => 'hi', 't' => time()]])); }; $dp = ['action' => 'agent_draft', 'id' => 'conv8', 'do' => 'send', 'text' => 'draft'];
+$zero(['fail' => ['504']]); $dr(); $r = $J($run($post(1, 'p=assistant', $dp, true))); $is('draft maybe', $has((string)($r['error'] ?? json_encode($r)), 'وربما وصلت الرسالة'), true); $r = $J($run($post(1, 'p=assistant', $dp, true))); $is('draft once', [$sent('conv8', 'draft'), $r['ok'] ?? null], [1, true]);
 // sequences-02
 $once = function (int $w) use ($run, $req) { return preg_match('/name="once" value="(\w+)"/', $run($req($w, 'p=sequences&id=seq00001')), $m) ? $m[1] : ''; };
 $zero(['slow' => 1500]); $en = ['action' => 'enroll', 'id' => 'seq00001', 'was' => 'active', 'contacts' => ['contact1', 'contact2']]; $show($both([$post(1, 'p=sequences&id=seq00001', $en + ['once' => $once(1)]), $post(2, 'p=sequences&id=seq00001', $en + ['once' => $once(2)])])); $is('enrolled once', $ctl()['en'], ['contact1', 'contact2']);
