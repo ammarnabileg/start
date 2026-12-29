@@ -1,6 +1,8 @@
 <?php
 /** أسماء مفهومة لسجل النشاط بلغة الواجهة، بدل الرموز الداخلية مثل kb.save. */
 
+/** ما يُعد «دخولًا وأمانًا»: بادئات، ثم أسماء بعينها */
+const ACT_SEC = [['login', 'logout', 'security', 'account', 'auth', 'mcp'], ['team.role', 'team.remove', 'team.transfer_ownership', 'admin.impersonate', 'admin.user_password', 'admin.user_tfa_off']];
 function act_label(string $a): array
 {
     static $full = [
@@ -63,7 +65,7 @@ function act_label(string $a): array
         'schedule' => ['جدولة', 'Scheduled'], 'import' => ['استيراد', 'Imported'], 'export' => ['تصدير', 'Exported'], 'duplicate' => ['نسخ', 'Duplicated'], 'cancel' => ['إلغاء', 'Canceled'], 'toggle' => ['تشغيل أو إيقاف', 'Toggled'], 'connect' => ['ربط', 'Connected'], 'restore' => ['استعادة', 'Restored'], 'run' => ['تشغيل', 'Ran'], 'hide' => ['إخفاء', 'Hid'],
     ];
     $ar = lang() !== 'en';
-    $sec = in_array(strtok($a, '.'), ['login', 'logout', 'security', 'account', 'mcp'], true) || in_array($a, ['team.role', 'team.remove', 'team.transfer_ownership', 'admin.impersonate', 'admin.user_password', 'admin.user_tfa_off'], true);
+    $sec = in_array(strtok($a, '.'), ACT_SEC[0], true) || in_array($a, ACT_SEC[1], true);
     if (isset($full[$a])) return ['t' => $full[$a][$ar ? 0 : 1], 'ic' => $full[$a][2], 'g' => $sec ? 'sec' : 'work'];
     $p = explode('.', $a, 2); $n = $noun[$p[0]] ?? null;
     if (!$n) return ['t' => $ar ? 'إجراء في النظام' : 'System action', 'ic' => 'list', 'g' => 'work'];

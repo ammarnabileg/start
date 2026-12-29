@@ -37,11 +37,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif (!$adminCreate && !filter_var($mail, FILTER_VALIDATE_EMAIL)) $err = t('بريد التواصل غير صحيح.');
         elseif (!$adminCreate && $contact !== '' && strlen(preg_replace('/\D/', '', $contact)) < 7) $err = t('رقم التواصل غير صحيح. اكتبه مع رمز الدولة.');
         elseif (!$adminCreate && $cc === '') $err = t('اختر الدولة.');
-        if ($err === '') {
-            $dq = $pdo->prepare("SELECT w.id, w.name, w.approval_status FROM workspaces w JOIN workspace_users wu ON wu.workspace_id = w.id WHERE wu.user_id = ? AND wu.role = 'owner' AND COALESCE(w.status, 'active') <> 'deleted'"); $dq->execute([$me['id']]);
+        $dup = function () use ($pdo, $me, $name, $adminCreate): string {
+            $dq = $pdo->prepare("SELECT w.id, w.name, w.approval_status FROM workspaces w JOIN workspace_users wu ON wu.workspace_id = w.id WHERE wu.user_id = ? AND wu.role = 'owner' AND COALESCE(w.status, 'active') <> 'deleted'"); $dq->execute([$me['id']]); $err = '';
             $pend = 0; foreach ($dq->fetchAll() as $dr) { if ($dr['approval_status'] === 'pending_review') $pend++; if (mb_strtolower(trim((string)$dr['name'])) === mb_strtolower($name)) $err = t('لديك شركة أو طلب بالاسم نفسه.'); }
             if ($err === '' && !$adminCreate && $pend >= 3) $err = t('لديك 3 طلبات قيد المراجعة. انتظر الرد عليها أو ألغِ أحدها أولًا.');
-        }
+            return $err;
+        };
+        if ($err === '') $err = $dup();
+        // نافذتان معًا: صف المستخدم يُقفل، ويُعاد الفحص داخل المعاملة التي تنشئ الشركة
+        if ($err === '') { $pdo->beginTransaction(); $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$me['id']]); $err = $dup(); if ($err !== '') $pdo->rollBack(); }
         if ($err !== '') {
             $_SESSION['ws_add_err'] = $err; $_SESSION['ws_add_old'] = array_map(function ($v) { return mb_substr((string)$v, 0, 160); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'admin_name', 'email', 'contact', 'country', 'biz_type'])), 'is_string'));
             flash('error', $err); redirect(url('workspaces', ['new' => 1]));
@@ -58,8 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'plan' => '', // الباقة تحددها إدارة المنصة عند الاعتماد
             'submitted_at' => gmdate('Y-m-d H:i:s'),
         ];
-        // الإنشاء كله في معاملة واحدة: لا شركة بلا مالك عند أي خطأ
-        $pdo->beginTransaction();
+        // الإنشاء كله في المعاملة التي بدأت مع الفحص: لا شركة بلا مالك عند أي خطأ
         try {
             $pdo->prepare("INSERT INTO workspaces (name, created_by, timezone, approval_status, sub_status, plan, legacy, reviewed_by, reviewed_at, request_meta)
                 VALUES (?, ?, ?, ?, ?, ?, 0, ?, " . ($adminCreate ? 'NOW()' : 'NULL') . ", ?)")
@@ -122,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$inv) { flash('error', t('هذه الدعوة لم تعد موجودة.')); redirect(url('workspaces')); }
         if ($action === 'decline') {
             $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$id, $me['id']]);
+            acc_perm_put($id, (int)$me['id'], []);
             $wsLog($id, 'invite.decline', (string)$me['email']);
             flash('success', t('رُفضت دعوة شركة %s.', $inv['name']));
             redirect(url('workspaces'));
