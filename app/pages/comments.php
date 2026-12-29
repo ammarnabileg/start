@@ -46,14 +46,20 @@ if ($isPost && strpos($act, 'c_') === 0) {
     session_write_close();
     // #41 الأكثر تفاعلًا
     if ($act === 'c_fans') {
-        $by = []; $bad = 0;
+        // حسب العضو: كل واحد يرى حساباته. «تحديث» يعيد الحساب
+        $fk = 'cm_fans:' . (int)ws('id') . ':' . (int)(current_user()['id'] ?? 0); $was = empty($_POST['fresh']) ? mi_cache_get($fk, 600) : null;
+        if (is_array($was)) $J($was);
+        $by = []; $bad = 0; $ps = [];
         try { $r = $z->commentedPosts(['limit' => 8, 'profileId' => zernio_profile()]); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
-        foreach ((array)($r['data'] ?? []) as $p) {
-            if (empty($p['id']) || !acc_ok((string)($p['accountId'] ?? ''))) continue;
+        foreach ((array)($r['data'] ?? []) as $p) if (!empty($p['id']) && acc_ok((string)($p['accountId'] ?? ''))) $ps[] = $p;
+        $z->prefetch(array_map(function ($p) { return ['/v1/inbox/comments/' . rawurlencode((string)$p['id']), ['accountId' => (string)$p['accountId'], 'limit' => 100]]; }, $ps)); // معًا لا واحدًا بعد الآخر
+        foreach ($ps as $p) {
             try { $by[(string)$p['id']] = array_map(function ($c) use ($p) { return $c + ['platform' => $p['platform'] ?? '']; }, (array)($z->comments((string)$p['id'], (string)$p['accountId'])['comments'] ?? [])); } catch (Throwable $e) { $bad++; $last = $e; }
         }
         if (!$by && $bad) $J(['error' => msg_err($last)], 502);
-        $J(['ok' => true, 'fans' => cm_fans($by), 'posts' => count($by), 'failed' => $bad]);
+        $out = ['ok' => true, 'fans' => cm_fans($by), 'posts' => count($by), 'failed' => $bad, 'at' => t('حُسبت %s', fmt_date(gmdate('c'), 'h:i A'))];
+        if (!$bad) mi_cache_put($fk, $out);
+        $J($out);
     }
     // إجراءات على تعليقات محددة: تصنيف، إخفاء، رد على كل واحد
     if ($postId === '' || $accId === '') $J(['error' => t('طلب غير صحيح.')], 422);
@@ -147,16 +153,21 @@ if ($isPost) {
                 flash('error', t('نص الرد أطول من %s حرف.', 2000));
             } else {
                 $snd = function () use ($z, $postId, $accId, $text, $commentId) { $z->replyComment($postId, $accId, $text, $commentId ?: null); };
-                if ($commentId !== '') { // زميل يرد على التعليق نفسه الآن، أو ردّ بعد أن فتحت الصفحة
-                    if (!ps_lock('cm:' . $commentId)) { flash('error', t('يرد زميل على هذا التعليق الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.')); redirect($back); }
-                    $seen = msg_in($_POST, 'seen');
-                    if (ctype_digit($seen)) {
-                        $other = false; try { $other = mo_other_since($commentId, mo_owner_replies($z, $postId, $accId)[$commentId] ?? [], (int)$seen, $text); } catch (Throwable $e) { error_log('comment seen: ' . $e->getMessage()); }
-                        if ($other) { flash('error', t('نُشر رد آخر من الصفحة على هذا التعليق بعد أن فتحته، فلم يُنشر ردك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.')); redirect($back); }
+                $seen = msg_in($_POST, 'seen'); $fk = 'cm:' . $commentId; $mine = (int)($_SESSION['mo_fly'][$fk] ?? 0) > time() - 40;
+                mo_own_mark($commentId, $text); $_SESSION['mo_fly'] = [$fk => time()] + array_filter((array)($_SESSION['mo_fly'] ?? []), function ($t) { return $t > time() - 40; });
+                $rs = sess_free(function () use ($z, $postId, $accId, $commentId, $text, $snd, $sid, $seen, $mine, $fk) {
+                    if ($commentId !== '') { // زميل يرد على التعليق نفسه الآن، أو ردّ بعد أن فتحت الصفحة
+                        for ($i = 0; !($lk = ps_lock($fk)) && $mine && $i < 75; $i++) usleep(200000);
+                        if (!$lk) return 'lock';
+                        if (ctype_digit($seen)) {
+                            try { if (mo_other_since($commentId, mo_owner_replies($z, $postId, $accId)[$commentId] ?? [], (int)$seen, $text)) return 'other'; } catch (Throwable $e) { error_log('comment seen: ' . $e->getMessage()); }
+                        }
                     }
-                }
-                $rs = mo_send('cm:' . $postId . ':' . $commentId . ':' . ($sid !== '' ? $sid : bin2hex(random_bytes(6))) . ':' . md5($text), $snd, 86400, $commentId === '' ? null : function (int $s) use ($z, $postId, $accId, $commentId, $text) { return mo_reply_twin($z, $postId, $accId, $commentId, $text, $s); });
-                if ($rs !== 'busy') mo_own_mark($commentId, $text);
+                    return mo_send('cm:' . $postId . ':' . $commentId . ':' . ($sid !== '' ? $sid : bin2hex(random_bytes(6))) . ':' . md5($text), $snd, 86400, $commentId === '' ? null : function (int $s) use ($z, $postId, $accId, $commentId, $text) { return mo_reply_twin($z, $postId, $accId, $commentId, $text, $s); });
+                });
+                unset($_SESSION['mo_fly'][$fk]);
+                if ($rs === 'lock') { flash('error', t('يرد زميل على هذا التعليق الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.')); redirect($back); }
+                if ($rs === 'other') { flash('error', t('نُشر رد آخر من الصفحة على هذا التعليق بعد أن فتحته، فلم يُنشر ردك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.')); redirect($back); }
                 if ($rs === 'busy') { flash('info', t('يُنشر هذا الرد الآن. انتظر لحظات ثم راجع التعليق.')); redirect($back); }
                 if ($rs === 'unsure') { log_activity('comment.reply_unsure', $postId); flash('error', t('لم يصلنا تأكيد من المنصة، وربما نُشر الرد. راجع التعليق قبل إعادة الإرسال.')); redirect($back); }
                 if ($rs === 'dup') redirect($back);
@@ -233,8 +244,8 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     ?>
     <div class="cm-item group flex gap-2.5 <?= $isReply ? 'ms-11 mt-2.5' : '' ?>" data-id="<?= e($c['id'] ?? '') ?>" data-name="<?= e($nm) ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-hidden="<?= !empty($c['isHidden']) ? 1 : 0 ?>" data-answered="<?= $answered || $isReply ? 1 : 0 ?>" data-rep="<?= $answered ? 1 : 0 ?>"
       data-cat="<?= e($tagOnly ? 'tag' : ($lb['category'] ?? '')) ?>" data-intent="<?= (int)($lb['intent'] ?? 0) ?>" data-bad="<?= $lb && (in_array($lb['sentiment'], ['angry', 'upset'], true) || in_array($lb['category'], ['complaint', 'spam'], true)) ? 1 : 0 ?>">
-      <?php if (!$mine): ?><label class="pt-2.5 pe-1 pb-2 cursor-pointer"><input type="checkbox" class="cm-sel w-4 h-4 rounded opacity-60 group-hover:opacity-100 checked:opacity-100 focus:opacity-100 transition" aria-label="<?= e(t('تحديد تعليق %s', $nm)) ?>"></label><?php else: ?><span class="w-4"></span><?php endif; ?>
-      <?= $pfc !== '' && !$isReply ? '<div class="shrink-0 self-start">' . avatar_with_platform($from['picture'] ?? null, $nm, $pfc, 'w-9 h-9') . '</div>' : avatar($from['picture'] ?? null, $nm, 'w-8 h-8') ?>
+      <?php if (!$mine): ?><label class="pt-2.5 pe-1 pb-2 cursor-pointer"><input type="checkbox" class="cm-sel" aria-label="<?= e(t('تحديد تعليق %s', $nm)) ?>"></label><?php else: ?><span class="w-4"></span><?php endif; ?>
+      <?= $pfc !== '' && !$isReply ? '<div class="cm-av">' . avatar($from['picture'] ?? null, $nm, 'w-9 h-9') . (isset($GLOBALS['pi_sprite'][$pfc]) ? '<svg class="cm-pb" style="background:' . platform_icons()[$pfc][0] . '"><use href="#pi-' . e($pfc) . '"/></svg>' : '') . '</div>' : avatar($from['picture'] ?? null, $nm, 'w-8 h-8') ?>
       <div class="flex-1 min-w-0">
         <div class="inline-block max-w-full rounded-2xl rounded-ss-md px-3.5 py-2 shadow-sm <?= $mine ? 'bg-brand-50 border border-brand-200' : 'bg-white border border-ink-200' ?> <?= !empty($c['isHidden']) ? 'opacity-50' : '' ?>">
           <div class="flex items-center gap-2 text-xs"><b class="text-ink-900"><?= e($nm) ?></b><?php if ($mine): ?><span class="rounded-md bg-brand-600 text-[#fff] px-1.5 text-xs"><?= e(t('أنت')) ?></span><?php endif; ?><span class="text-ink-400"><?= e(fmt_date($c['createdTime'] ?? null, 'd/m h:i A')) ?></span></div>
@@ -252,7 +263,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
           </div>
         <?php endif; ?>
         <div class="cm-acts flex flex-wrap items-center gap-3 text-xs text-ink-500 mt-1.5 ps-1 transition">
-          <?php if (!$isReply && ($c['canReply'] ?? true)): ?><button type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold hover:bg-brand-100" data-reply-to="<?= e($c['id']) ?>" data-reply-name="<?= e($from['name'] ?? '') ?>"><?= e(t('رد')) ?></button><?php endif; ?>
+          <?php if (!$isReply && ($c['canReply'] ?? true)): ?><button type="button" class="cm-rb" data-reply-to="<?= e($c['id']) ?>" data-reply-name="<?= e($from['name'] ?? '') ?>"><?= e(t('رد')) ?></button><?php endif; ?>
           <?php if (!empty($c['canHide']) && empty($c['isHidden'])): ?>
             <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="hide"><input type="hidden" name="comment_id" value="<?= e($c['id']) ?>"><button class="px-1.5 py-1 hover:text-ink-900"><?= e(t('إخفاء')) ?></button></form>
           <?php endif; ?>
@@ -261,8 +272,8 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
           <?php endif; ?>
           <?php if (preg_match('#^https?://#i', (string)($c['url'] ?? ''))): ?><a href="<?= e($c['url']) ?>" target="_blank" rel="noopener" class="hover:text-ink-900"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
           <?php if (!$mine && !empty($x['crm'])): $cext = 'cm:' . $pfc . ':' . (string)($from['id'] ?? $from['username'] ?? $nm); $cl = $x['leads'][$cext] ?? $x['leads']['cm::' . (string)($from['id'] ?? $from['username'] ?? $nm)] ?? null; ?>
-            <?php if ($cl): ?><a class="text-lime-700 hover:underline" data-lead-pop="<?= (int)$cl['id'] ?>" href="<?= e(url('prospects', ['lead' => (int)$cl['id']])) ?>"><?= ui_icon('magnet', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('في الـ Leads')) ?></a>
-            <?php else: ?><span data-tolead data-source="comments" data-ext="<?= e($cext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr((string)($c['message'] ?? ''), 0, 600)) ?>" data-where="<?= e(t('تعليق')) ?>" data-url="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>"><button type="button" data-go class="font-semibold <?= !empty($lb['intent']) ? 'text-lime-700' : 'hover:text-ink-900' ?>"><?= ui_icon('magnet', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('ضيفه Lead')) ?></button></span><?php endif; ?>
+            <?php if ($cl): ?><a class="text-lime-700 hover:underline" data-lead-pop="<?= (int)$cl['id'] ?>" href="<?= e(url('prospects', ['lead' => (int)$cl['id']])) ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('في الـ Leads')) ?></a>
+            <?php else: ?><span data-tolead data-source="comments" data-ext="<?= e($cext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr((string)($c['message'] ?? ''), 0, 600)) ?>" data-where="<?= e(t('تعليق')) ?>" data-url="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>"><button type="button" data-go class="font-semibold <?= !empty($lb['intent']) ? 'text-lime-700' : 'hover:text-ink-900' ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('ضيفه Lead')) ?></button></span><?php endif; ?>
           <?php endif; ?>
         </div>
         <?php foreach ($c['replies'] ?? [] as $r) comment_block($r, $labels, true, ['pf' => $pfc] + $x); ?>
@@ -303,6 +314,13 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
     }
     $cx = ['pf' => $curPf, 'leads' => $leads, 'crm' => $crmOn, 'del' => can('inbox.manage')];
     ?>
+    <?= platform_sprite(['facebook', 'instagram', 'twitter', 'linkedin', 'tiktok', 'youtube', 'threads', 'reddit', 'bluesky']) ?>
+    <?php /* ما يتكرر مع كل تعليق يُكتب هنا مرة واحدة */ ?>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="cm-mg" viewBox="0 0 24 24"><path d="<?= ui_icon_paths()['magnet'] ?>"/></symbol></svg>
+    <style>.cm-sel{width:1rem;height:1rem;border-radius:.25rem;opacity:.6;transition:opacity .15s}.cm-item:hover>label>.cm-sel,.cm-sel:checked,.cm-sel:focus{opacity:1}
+    .cm-rb{display:inline-flex;align-items:center;gap:.25rem;padding:.25rem .625rem;border-radius:.5rem;border:1px solid rgb(var(--brand-200));background:rgb(var(--brand-50));color:rgb(var(--brand-700));font-size:.75rem;line-height:1rem;font-weight:600}.cm-rb:hover{background:rgb(var(--brand-100))}
+    .cm-av{position:relative;flex-shrink:0;align-self:flex-start}.cm-pb{position:absolute;bottom:-2px;inset-inline-end:-2px;width:18px;height:18px;padding:3.6px;border-radius:50%;fill:#fff;box-shadow:0 0 0 2px rgb(var(--surface))}
+    .cm-mg{width:.875rem;height:.875rem;display:inline-block;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}</style>
     <div data-live-root data-live-poll="60000"<?= $apiError ? ' data-live-error' : '' ?>>
     <?php if ($shell): ?>
       <div class="grid lg:grid-cols-[23rem_1fr] gap-4" id="cm-shell" aria-busy="true"><div class="card p-3 space-y-3"><?php for ($i = 0; $i < 6; $i++): ?><div class="flex gap-3"><span class="fx-sk w-14 h-14 rounded-xl"></span><span class="flex-1 space-y-2 pt-1"><span class="fx-sk block h-3 rounded"></span><span class="fx-sk block h-3 w-1/2 rounded"></span></span></div><?php endfor; ?></div>
@@ -328,7 +346,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <?php if ($none && $withC): $fu = function (bool $all) use ($here, $postId, $accId) { $x = $here; unset($x['all']); return url('comments', array_filter($x + ['post' => $postId, 'a' => $accId, 'all' => $all ? '1' : ''], 'strlen')); }; ?>
         <nav class="flex gap-1 px-3 py-2 border-b border-ink-100 shrink-0" aria-label="<?= e(t('تصفية المنشورات')) ?>"><?php foreach ([[false, t('عليها تعليقات'), $withC], [true, t('الكل'), $allN]] as [$al, $lb0, $n0]): ?><a href="<?= e($fu($al)) ?>"<?= $al === $showAll ? ' aria-current="true"' : '' ?> class="h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 <?= $al === $showAll ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($lb0) ?> <span><?= $n0 ?></span></a><?php endforeach; ?></nav>
         <?php endif; ?>
-        <div data-live="list" class="flex-1 min-h-0 overflow-y-auto">
+        <div data-live="list" class="flex-1 min-h-0 overflow-y-auto"><?= live_mark('list') ?>
           <?php if ($cursor !== ''): ?><a href="<?= e(url('comments', array_filter(['pf' => $pf]))) ?>" class="block text-center p-3 text-sm link border-b border-ink-100"><?= e(t('العودة إلى الأحدث')) ?></a><?php endif; ?>
           <?php if (!$posts && !$apiError): ?><div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e($pf !== '' ? t('لا توجد منشورات من هذه المنصة في هذه الصفحة.') : t('لا توجد منشورات عليها تعليقات.')) ?></div></div><?php endif; ?>
           <?php $lpp = $crmOn ? crm_leads_per_post() : []; foreach ($posts as $p): $on = (string)$p['id'] === $postId; $cc = (int)($p['commentCount'] ?? 0); $ln = (int)($lpp[(string)$p['id']] ?? 0); ?>
@@ -350,7 +368,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
             </a>
           <?php endforeach; ?>
           <?php if ($next): ?><a href="<?= e(url('comments', array_filter(['cursor' => $next, 'pf' => $pf, 'all' => $showAll ? '1' : ''], 'strlen'))) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
-        </div>
+        <?= live_mark('/list') ?></div>
       </div>
 
       <!-- التعليقات -->
@@ -407,11 +425,11 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               <button type="button" data-cm-filter="unanswered" aria-pressed="false" class="cm-f h-8 px-2.5 rounded-lg text-ink-600 hover:bg-ink-100"><?= e(t('من غير رد')) ?></button>
             </div>
           </div>
-          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px">
+          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px"><?= live_mark('thread') ?>
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_replies($comments) ?>"></i><?php endif; ?>
-            <?php foreach ($comments as $c) comment_block($c, $labels, false, $cx); ?>
-          </div>
+            <?php ob_start(); foreach ($comments as $c) comment_block($c, $labels, false, $cx); echo preg_replace('/>\s{2,}</', '> <', (string)ob_get_clean()); // مسافات القالب بين الوسوم وحدها، لا نص التعليق ?>
+          <?= live_mark('/thread') ?></div>
           <div id="cm-none" class="hidden px-4 py-2 text-xs text-ink-600 border-t border-ink-100 text-center"><?= e(t('لا توجد تعليقات تطابق الفلاتر الحالية.')) ?> <button type="button" id="cm-freset" class="link"><?= e(t('امسح الفلاتر')) ?></button></div>
           <!-- شريط الإجراءات على المحدد -->
           <div id="cm-bar" class="hidden shrink-0 border-t border-ink-200 bg-white px-3 py-2 flex flex-wrap items-center gap-1.5">

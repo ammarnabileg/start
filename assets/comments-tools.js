@@ -35,9 +35,10 @@
 
   /* #41 */
   var fg = $('#cm-fans-go');
+  var fgN = 0;
   if (fg) fg.onclick = function () {
     fg.disabled = true; fg.textContent = C.loading;
-    post({ action: 'c_fans' }).then(function (j) {
+    post({ action: 'c_fans', fresh: fgN++ ? 1 : '' }).then(function (j) {
       fg.disabled = false; fg.textContent = C.refresh;
       if (!j.ok) return note(j.error || C.err);
       if (j.failed) note(C.fansPart.replace('%s', j.failed)); var w = $('#cm-fans'); if (!j.fans.length) { w.innerHTML = '<p class="text-xs text-ink-400 py-2">' + esc(C.noFans) + '</p>'; return; }
@@ -46,7 +47,7 @@
         return '<div class="flex items-center gap-2 py-1.5"><b class="w-5 text-ink-400 text-xs">' + (i + 1) + '</b><span class="flex-1 min-w-0"><b class="text-ink-900">' + esc(f.name) + '</b> <span class="text-xs text-ink-500">' + esc(C.cm.replace('%s', f.n)) + ' · ' + esc(C.onp.replace('%s', f.posts)) + (f.price ? ' · <span class="text-lime-700 font-semibold">' + esc(C.price.replace('%s', f.price)) + '</span>' : '') + '</span>' +
           (f.last ? '<span class="block text-xs text-ink-400 truncate" dir="auto">“' + esc(f.last) + '”</span>' : '') + '</span>' +
           (C.crm ? '<span data-tolead data-source="comments" data-ext="' + esc(ext) + '" data-name="' + esc(f.name) + '" data-text="' + esc(f.last) + '" data-where="⭐"><button type="button" data-go class="text-xs font-semibold text-lime-700 hover:underline inline-flex items-center gap-1">' + uic('magnet', 'w-3.5 h-3.5') + ' ' + esc(C.lead) + '</button></span>' : '') + '</div>';
-      }).join('');
+      }).join('') + (j.at ? '<p class="text-xs text-ink-500 pt-1">' + esc(j.at) + '</p>' : '');
     }).catch(function () { fg.disabled = false; fg.textContent = C.refresh; note(C.err); });
   };
 
