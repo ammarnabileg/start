@@ -4088,3 +4088,5 @@ html.dark .kb-scope{border-color:#1f4a35}html.dark .kb-scope>.kb-sc-h{background
 .mx-bad{flex-wrap:wrap}.mx-bad .pc{order:9;flex-basis:100%;max-width:none;text-align:start;white-space:normal}.mx-bad .mx-upn{flex:1;width:auto}.mx-bad>:nth-child(3){display:none}
 .mx-undo{background:#0D1B14!important;color:#fff!important;width:max-content;max-width:min(92vw,34rem)}.mx-undo span{min-width:0}.mx-undo button{flex:none;min-height:32px;color:#6EE7A8!important}html.dark .mx-undo{border:1px solid rgb(var(--ink-300))}html.dark .mx-mb .text-red-300{color:#B42318}
 @media(max-width:639px){.mx-lbh{flex-wrap:wrap;gap:.4rem}.mx-lbh>b{flex:1 0 60%;order:-2}.mx-lbh>.x{order:-1}.mx-lbh>span{flex:1}}
+/* المختار في الأزرار المتجاورة: لون تعبئة مقروء في الوضع الليلي */
+.seg a.on{background-color:rgb(var(--brand-fill,7 130 72));color:#fff}
