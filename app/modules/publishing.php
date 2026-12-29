@@ -60,6 +60,8 @@ function pub_queues(Zernio $z, string $profileId): array
     return $z->request('GET', '/v1/queue/slots', ['profileId' => $profileId, 'all' => 'true'])['queues'] ?? [];
 }
 
+/** بصمة ما يراه المستخدم من الطابور: تختلف إن عدّله غيره */
+function pub_queue_ver(array $q): string { return substr(sha1(json_encode([$q['name'] ?? '', $q['slots'] ?? [], $q['active'] ?? true, $q['timezone'] ?? '', !empty($q['isDefault'])])), 0, 16); }
 function pub_queue_create(Zernio $z, array $body): array
 {
     return $z->request('POST', '/v1/queue/slots', [], $body);
