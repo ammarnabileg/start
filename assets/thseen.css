@@ -4090,3 +4090,15 @@ html.dark .kb-scope{border-color:#1f4a35}html.dark .kb-scope>.kb-sc-h{background
 @media(max-width:639px){.mx-lbh{flex-wrap:wrap;gap:.4rem}.mx-lbh>b{flex:1 0 60%;order:-2}.mx-lbh>.x{order:-1}.mx-lbh>span{flex:1}}
 /* المختار في الأزرار المتجاورة: لون تعبئة مقروء في الوضع الليلي */
 .seg a.on{background-color:rgb(var(--brand-fill,7 130 72));color:#fff}
+/* المصمم: خصائص العنصر أسفل شاشة الجوال، وأهداف لمس كافية، وزر اللغة في الوضع الداكن */
+.dz-sh{display:none}
+.dz-pg{width:3.5rem;height:3.5rem}.dz-pg-d,.dz-pg-x{width:24px;height:24px;line-height:24px}
+.dz-ly>button{min-height:28px}.dz-ly>button:not(:first-of-type){width:28px;flex-shrink:0;opacity:.8}
+html.dark .dz-ailang.on{background:rgb(var(--brand-600)/.25);color:rgb(var(--ink-900))}
+@media(max-width:767px){.dz-props:has(>#dz-p:not([hidden])),.dz-props:has(>#dz-multi:not([hidden])){position:fixed;inset:auto 0 0;z-index:60;max-height:42vh;max-height:42dvh;background:rgb(var(--surface));border-radius:1rem 1rem 0 0;box-shadow:0 -10px 30px rgba(8,21,16,.18);padding-bottom:env(safe-area-inset-bottom);overscroll-behavior:contain}
+.dz-props:has(>#dz-p:not([hidden]))>.dz-sh,.dz-props:has(>#dz-multi:not([hidden]))>.dz-sh{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;background:rgb(var(--surface));padding:.35rem .35rem .35rem 1rem;padding-inline:1rem .35rem;border-bottom:1px solid rgb(var(--ink-200));font-size:.875rem}
+.dz-sh button{width:44px;height:44px;display:grid;place-items:center;border-radius:.6rem;color:rgb(var(--ink-600))}
+body:has(.dz-props>#dz-p:not([hidden])) #cp-fab,body:has(.dz-props>#dz-multi:not([hidden])) #cp-fab{display:none}
+body.dz-typing .dz-props{display:none}
+.dz-shell:has(.dz-props>#dz-p:not([hidden])),.dz-shell:has(.dz-props>#dz-multi:not([hidden])){margin-bottom:42vh}}
+@media(max-width:480px){.dz-float{max-width:calc(100vw - 8px);overflow-x:auto;gap:0}.dz-float .dz-fsep{display:none}}
