@@ -61,7 +61,10 @@
   }
   // الرد على المحدد: واحد ورا التاني بفاصل ثانيتين، عشان الحساب مايتحظرش
   var dlg = document.getElementById('cm-dlg'), form = document.getElementById('cm-form'), stop = false, running = false;
-  function openReply() { if (dlg.open) return; document.getElementById('cm-dn').textContent = sel.size; document.getElementById('cm-err').textContent = ''; document.getElementById('cm-prog').classList.add('hidden'); stop = false; dlg.showModal(); }
+  function openReply() { if (dlg.open) return; document.getElementById('cm-dn').textContent = sel.size; document.getElementById('cm-err').textContent = ''; document.getElementById('cm-prog').classList.add('hidden'); stop = false;
+    var n = [...sel].filter(replied).length, bx = document.getElementById('cm-ans'); if (bx) { bx.classList.toggle('hidden', !n); bx.querySelector('p').textContent = C.ansN.replace('%s', n); form.again.checked = false; }
+    dlg.showModal(); }
+  function replied(id) { var el = document.querySelector('.cm-item[data-id="' + CSS.escape(id) + '"]'); return !!el && el.dataset.rep === '1'; }
   if (dlg) {
     // الإغلاق أثناء الإرسال يسأل أولًا، ثم يعرض ما نُشر وما بقي
     var tryClose = function () { if (!running) { dlg.close(); return; } fxAsk(C.stopQ, { danger: true, ok: C.stopB }).then(function (ok) { if (ok) stop = true; }); };
@@ -71,7 +74,9 @@
     window.addEventListener('beforeunload', function (e) { if (running) e.preventDefault(); });
     form.addEventListener('submit', function (e) {
       e.preventDefault(); if (running) return;
-      var ids = [...sel], msg = form.message.value.trim(), vary = form.vary && form.vary.checked ? 1 : '', go = document.getElementById('cm-go'), err = document.getElementById('cm-err');
+      var again = !!(form.again && form.again.checked), left0 = [...sel].filter(function (id) { return !again && replied(id); }), skip = left0.length, busyN = 0, uns = 0;
+      var ids = [...sel].filter(function (id) { return left0.indexOf(id) < 0; }), msg = form.message.value.trim(), vary = form.vary && form.vary.checked ? 1 : '', go = document.getElementById('cm-go'), err = document.getElementById('cm-err');
+      if (msg && !ids.length && skip) { err.textContent = C.ansAll; return; }
       if (!msg || !ids.length) { form.message.focus(); return; }
       var prog = document.getElementById('cm-prog'), bar = prog.querySelector('div > div'), lbl = prog.querySelector('p'), ok = 0, bad = 0, why = '', base = {};
       // البيانات تُلتقط قبل البدء: التحديث التلقائي قد يبدّل القائمة أثناء الإرسال
@@ -79,16 +84,16 @@
       bar.style.width = '0'; err.textContent = ''; prog.classList.remove('hidden'); go.disabled = true; stop = false; running = true;
       var end = function (left) {
         running = false; go.disabled = false;
-        lbl.textContent = left ? f2(C.stopped, ok, left) : f2(C.finished, ok, bad); if (why) err.textContent = why;
-        if (!bad && !left) setTimeout(function () { dlg.close(); location.reload(); }, 1200);
-        else if (ok) dlg.addEventListener('close', function () { location.reload(); }, { once: true });
+        lbl.textContent = left ? f2(C.stopped, ok, left) : f2(C.finished, ok, bad); var nt = [why, skip ? C.skipN.replace('%s', skip) : '', busyN ? C.busyN.replace('%s', busyN) : '', uns ? C.unsN.replace('%s', uns) : ''].filter(Boolean).join(' '); if (nt) err.textContent = nt;
+        if (!bad && !left && !uns && !skip && !busyN) setTimeout(function () { dlg.close(); location.reload(); }, 1200);
+        else if (ok || uns) dlg.addEventListener('close', function () { location.reload(); }, { once: true });
         apply();
       };
       (function next(i) {
         if (stop) return end(ids.length - i);
         if (i >= ids.length) return end(0);
-        post({ action: 'c_reply', ids: [ids[i]], message: msg, vary: vary, name: base[ids[i]].name, comment: base[ids[i]].comment })
-          .then(function (d) { if (d && d.ok) { ok++; sel.delete(ids[i]); } else { bad++; why = why || (d && d.error) || ''; } }).catch(function () { bad++; why = why || C.err; }) // ما فشل يبقى محددًا
+        post({ action: 'c_reply', ids: [ids[i]], message: msg, vary: vary, again: again ? 1 : '', name: base[ids[i]].name, comment: base[ids[i]].comment })
+          .then(function (d) { if (d && d.ok) { if (d.unsure) uns++; else if (d.skip === 'busy') busyN++; else if (d.skip) skip++; else ok++; sel.delete(ids[i]); } else { bad++; why = why || (d && d.error) || ''; } }).catch(function () { uns++; sel.delete(ids[i]); }) // رُفض صراحةً: يبقى محددًا. انقطع: ربما نُشر، فلا يُعاد بضغطة
           .finally(function () { bar.style.width = Math.round((i + 1) / ids.length * 100) + '%'; lbl.textContent = f2(C.progress, i + 1, ids.length); setTimeout(function () { next(i + 1); }, i + 1 < ids.length ? 2000 : 0); });
       })(0);
     });

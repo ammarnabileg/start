@@ -160,7 +160,7 @@
       var failed = pending && doc.querySelector('[data-flash=error]');
       swap(doc, 'submit');
       flashesFrom(doc);
-      if (failed) { var ta2 = document.querySelector('#' + (f.id || '_') + ' textarea, [data-live-root] form[data-optimistic] textarea'); if (ta2 && !ta2.value) { ta2.value = pending.dataset.text || ''; var rc = fd.get('comment_id'), rb = rc && document.querySelector('[data-reply-to="' + CSS.escape(rc) + '"]'); if (rb) rb.click(); ta2.dispatchEvent(new Event('input', { bubbles: true })); } } // الإرسال اترفض: النص يرجع، والرد يبقى على التعليق نفسه
+      if (failed) { var ta2 = document.querySelector('#' + (f.id || '_') + ' textarea, [data-live-root] form[data-optimistic] textarea'); if (ta2 && !ta2.value) { ta2.value = pending.dataset.text || ''; var rc = fd.get('comment_id'), rb = rc && document.querySelector('[data-reply-to="' + CSS.escape(rc) + '"]'); if (rb) rb.click(); keepSid(ta2.form, fd); ta2.dispatchEvent(new Event('input', { bubbles: true })); } } // الإرسال اترفض: النص يرجع، والرد يبقى على التعليق نفسه
       else if (!pending && doc.querySelector('[data-flash=error]')) { // فورم عادي (قبول طلب، رسالة خاصة، تعديل): ما كتبته يرجع في مكانه
         var same = [].slice.call(root.querySelectorAll('form')).filter(function (g) { return ['action', 'comment_id', 'message_id'].every(function (k) { var i = g.querySelector('input[type=hidden][name="' + k + '"]'); return (i ? i.value : null) === fd.get(k); }); })[0];
         if (same) [].forEach.call(same.querySelectorAll('textarea[name],input:not([type]):not([type=hidden])[name]'), function (i) { if (fd.get(i.name)) i.value = fd.get(i.name); var dt = i.closest('details'); if (dt) dt.open = true; });
@@ -180,6 +180,9 @@
       btns.forEach(function (b) { b.disabled = false; });
     }).finally(function () { sending = busy = false; });
   });
+
+  /** النص العائد بعد فشل يحمل رقم إرساله نفسه: الخادم يعرف أنها المحاولة نفسها فلا تصل الرسالة مرتين */
+  function keepSid(form, fd) { var i = form && form.querySelector('input[name="sid"]'); if (i && fd.get('sid')) i.value = fd.get('sid'); }
 
   /** رسالتك أو ردك يظهر فوراً */
   function optimistic(f, fd) {
