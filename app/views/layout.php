@@ -117,13 +117,13 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     if (count($invites) && !($alertsN + $crmN)) $bellHref = url('workspaces');
     if ($apN) $bellHref = url('approvals');
   ?>
-  <a href="<?= e($bellHref) ?>" id="tb-bell" aria-haspopup="true" aria-expanded="false" data-n="<?= (int)$bellN ?>" class="tb relative w-10 justify-center <?= $bellN ? '!text-ink-900' : '' ?>" title="<?= e(t('التنبيهات')) ?>">
+  <a href="<?= e($bellHref) ?>" id="tb-bell" aria-haspopup="true" aria-expanded="false" data-n="<?= (int)$bellN ?>" data-fix="<?= (int)(count($invites) + $apN) ?>" class="tb relative w-10 justify-center <?= $bellN ? '!text-ink-900' : '' ?>" title="<?= e(t('التنبيهات')) ?>">
     <?= $icon('M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1') ?>
     <?php if ($bellN): ?><span data-bell-badge data-other="<?= (int)(count($invites) + $crmN + $apN) ?>" class="absolute -top-1.5 -end-1.5 bg-rose-600 text-[#fff] text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center ring-2 ring-white"><?= (int)$bellN ?></span><?php endif; ?>
   </a>
   <?php if ($hasAlerts || $hasCrm || $apN): ?>
   <div id="nt-pop" class="nt-pop" hidden data-feed="<?= e(url('alerts', ['feed' => 1])) ?>" data-all="<?= e($bellHref) ?>" data-seen="<?= e(url('alerts')) ?>" data-csrf="<?= e(csrf_token()) ?>">
-    <div class="nt-head"><b><?= e(t('التنبيهات')) ?></b><span class="nt-cnt"></span></div>
+    <div class="nt-head"><b><?= e(t('التنبيهات')) ?></b><span class="nt-cnt"></span><button type="button" class="nt-allr link" hidden><?= e(t('تعليم الكل كمقروء')) ?></button></div>
     <div class="nt-tabs"><button type="button" class="on" data-f="all"><?= e(t('الكل')) ?></button><button type="button" data-f="new"><?= e(t('غير المقروءة')) ?></button></div>
     <div class="nt-list"><div class="nt-sk"></div><div class="nt-sk"></div><div class="nt-sk"></div></div>
     <a class="nt-foot" href="<?= e(url('alerts')) ?>"><?= e(t('عرض كل التنبيهات')) ?> <span aria-hidden="true">←</span></a>
@@ -141,9 +141,11 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     document.addEventListener('click',function(e){if(!P.hidden&&!P.contains(e.target)&&!b.contains(e.target))close()});
     document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!P.hidden)close()});addEventListener('resize',function(){if(!P.hidden)place()});
     P.querySelector('.nt-tabs').addEventListener('click',function(e){var t=e.target.closest('[data-f]');if(!t)return;f=t.dataset.f;P.querySelectorAll('.nt-tabs button').forEach(function(x){x.classList.toggle('on',x===t)});draw()});
-    var sent=false;function seen(){var bd=b.querySelector('[data-bell-badge]'),left=items.filter(function(x){return x.k==='ap'}).length;if(bd){if(left)bd.textContent=left;else bd.remove()}
-      if(sent||!items.some(function(x){return x.new&&x.k!=='ap'}))return;sent=true;var fd=new FormData();fd.append('action','all_seen');fd.append('_csrf',P.dataset.csrf);
-      fetch(P.dataset.seen,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':P.dataset.csrf}}).catch(function(){sent=false})}
+    var sent=false,all=P.querySelector('.nt-allr');function badge(n){var bd=b.querySelector('[data-bell-badge]');b.dataset.n=n;if(bd){if(n>0)bd.textContent=n;else bd.remove()}all.hidden=!(n>+b.dataset.fix)}
+    function send(d){var fd=new FormData();for(var k in d)fd.append(k,d[k]);fd.append('_csrf',P.dataset.csrf);return fetch(P.dataset.seen,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':P.dataset.csrf}}).then(function(r){return r.json()})}
+    /* يُعلَّم ما عُرض في القائمة وحده، والباقي يبقى في العدّاد */
+    function seen(){var ids=items.filter(function(x){return x.new&&x.id}).map(function(x){return x.id});if(sent||!ids.length){if(!sent)badge(+b.dataset.n||0);return}sent=true;send({action:'seen_ids',ids:JSON.stringify(ids)}).then(function(j){if(!j.ok)throw 0;badge(Math.max(0,(+b.dataset.n||0)-ids.length))}).catch(function(){sent=false})}
+    all.addEventListener('click',function(){all.disabled=true;send({action:'all_seen'}).then(function(j){all.disabled=false;if(!j.ok)throw 0;close2();draw();badge(+b.dataset.fix||0)}).catch(function(){all.disabled=false;if(window.fxToast)fxToast(<?= json_encode(t('حصلت مشكلة. حاول مرة أخرى.')) ?>,'error')})});
     function close2(){items.forEach(function(x){if(x.k!=='ap')x.new=false})}P.addEventListener('transitionend',function(){if(P.hidden||!P.classList.contains('in'))close2()});})();</script>
   <?php endif; ?>
   <details class="relative" data-dropdown>

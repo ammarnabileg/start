@@ -28,6 +28,7 @@ function ps_repost(Zernio $z, string $id, DateTime $dt): string
 /** حذف ما يخص منشورًا محذوفًا في قاعدتنا */
 function ps_forget(string $id): void
 {
+    try { cpl_post_gone($id); } catch (Throwable $e) { error_log('post gone: ' . $e->getMessage()); }
     foreach (['post_tags', 'post_notes', 'post_evergreen'] as $tb) { try { db()->prepare("DELETE FROM $tb WHERE workspace_id = ? AND post_id = ?")->execute([(int)ws('id'), $id]); } catch (Throwable $e) {} }
 }
 /** كل المنشورات حتى 2000 (للترتيب والبحث وقيد الحسابات): الصفحات تُجلب معًا. يُرجع [القائمة، الإجمالي لدى الخدمة] */

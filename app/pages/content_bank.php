@@ -18,6 +18,7 @@ function cb_locked(): bool { return setting('post_approval_' . (int)ws('id'), '0
 $fxd = getenv('UI_FIXTURES'); if ($fxd && is_file($fxd . '/cb_fake_z.php')) $z = require $fxd . '/cb_fake_z.php'; // اختبارات بس: مفيش نشر حقيقي
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    foreach ($_POST as $pv) if (is_array($pv)) $J(['ok' => false, 'error' => t('إحدى الخانات وصلت بصيغة غير صحيحة. حدّث الصفحة وأعد المحاولة.')], 422); // كل خانات هذه الصفحة نصوص
     $a = (string)($_POST['action'] ?? '');
     try {
         $ids = array_values(array_unique(array_filter(array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true)))));
@@ -25,7 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($a, ['back', 'publish', 'spread'], true) && !$ids) $J(['ok' => false, 'error' => t('حدّد منشورًا واحدًا على الأقل.')], 422);
         if ($a === 'hfw_save' && !can('posts.manage')) $J(['ok' => false, 'error' => t('هذا الإجراء متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
         if ($a === 'hfw_run' && !can('ai.use')) $J(['ok' => false, 'error' => t('هذا الإجراء يحتاج صلاحية استخدام الذكاء الاصطناعي.')], 403);
-        if ($a === 'clrerr') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['status'] !== 'approved') $J(['ok' => false, 'error' => t('هذا المنشور لم يعد في المخزون. حدّث الصفحة.')], 404); db()->prepare('UPDATE cp_items SET pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); $J(['ok' => true]); }
+        if ($a === 'clrerr') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || !in_array($it['status'], ['approved', 'scheduled', 'queued', 'published'], true)) $J(['ok' => false, 'error' => t('هذا المنشور لم يعد في المخزون. حدّث الصفحة.')], 404); db()->prepare('UPDATE cp_items SET pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); $J(['ok' => true]); }
+        if ($a === 'sync') { session_write_close(); $n = 0; if ($z) { try { $n = cpl_sync_posts($z); } catch (ZernioException $e) { error_log('bank sync: ' . $e->getMessage()); } } $J(['ok' => true, 'n' => $n]); }
         if ($a === 'hfw_save') { $o = hfw_save_orgs((string)($_POST['orgs'] ?? '')); $J(['ok' => true, 'orgs' => $o]); }
         if ($a === 'hfw_run') { session_write_close(); @set_time_limit(180); $r = hfw_tick(true); if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]); $J(['ok' => true, 'events' => (int)($r['events'] ?? 0), 'posts' => (int)$r['posts'], 'plan' => (int)setting('hfw_plan_' . $wid, '0')]); }
         if ($a === 'media' || $a === 'edit') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
@@ -63,14 +65,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$z) $J(['ok' => false, 'error' => $zerr ?: t('اربط حساب النشر أولًا.')]);
             if (setting('post_approval_' . $wid, '0') === '1' && !can('posts.manage')) $J(['ok' => false, 'error' => t('المنشورات تحتاج موافقة المدير؛ النشر من المخزون متاح للمدير فقط.')], 403);
             $type = (string)($_POST['type'] ?? ''); if (!in_array($type, ['now', 'queue', 'schedule'], true)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
-            $accs = array_values(array_filter(array_map('strval', (array)json_decode((string)($_POST['accounts'] ?? '[]'), true))));
+            $accs = array_values(array_filter(array_map('strval', array_filter((array)json_decode((string)($_POST['accounts'] ?? '[]'), true), 'is_scalar')))); if (!$accs) $J(['ok' => false, 'error' => t('اختر حسابًا واحدًا على الأقل.')], 422);
             if (count($ids) > 60) $J(['ok' => false, 'error' => t('حدّد 60 منشورًا على الأكثر في المرة الواحدة.')], 422);
             session_write_close(); ignore_user_abort(true); /* لو النت فصل بعد الضغط، النشر يكمل والنتيجة تظهر بعد التحديث */ @set_time_limit(60 + 10 * count($ids));
             $times = (array)json_decode((string)($_POST['times'] ?? '[]'), true);
             $times = array_slice(array_values($times), 0, count($ids)); if ($type === 'schedule' && count($times) < count($ids)) $J(['ok' => false, 'error' => t('الموعد غير صحيح.')], 422);
             if ($type === 'schedule') { $tz = new DateTimeZone(site_timezone()); foreach ($times as $tm) { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', (string)$tm, $tz); if (!$d || $d < new DateTime('now', $tz)) $J(['ok' => false, 'error' => t('اختر موعدًا في المستقبل.')]); } }
-            save_setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), json_encode($accs));
-            $J(['ok' => true, 'results' => cpl_publish($z, $ids, $accs, $type, array_values($times))]);
+            $used = []; $res = cpl_publish($z, $ids, $accs, $type, array_values($times), $used);
+            if ($used) save_setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), json_encode($used)); // بعد التحقق: الحسابات الصحيحة وحدها
+            $J(['ok' => true, 'results' => $res]);
         }
     } catch (Throwable $e) { if ($e instanceof PDOException || $e instanceof Error) { error_log('content_bank: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('حصلت مشكلة. حاول مرة أخرى.')]); } $J(['ok' => false, 'error' => pub_err_text($e->getMessage())]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -82,7 +85,7 @@ $inBank = array_flip(array_map(function ($x) { return (int)$x['plan_id']; }, $it
 $accounts = [];
 $accK = 'cb_acc_' . $wid; $accC = $_SESSION[$accK] ?? null;
 if ($z && is_array($accC) && !empty($accC[1]) && ($accC[0] ?? 0) > time() - 60 && !isset($_GET['fresh'])) $accounts = $accC[1];
-elseif ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; if (session_status() === PHP_SESSION_ACTIVE) $_SESSION[$accK] = [time(), $accounts]; } catch (Throwable $e) { $zerr = pub_err_text($e->getMessage()); } }
+elseif ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) if (ps_can_post((string)$a['platform'])) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; if (session_status() === PHP_SESSION_ACTIVE) $_SESSION[$accK] = [time(), $accounts]; } catch (Throwable $e) { $zerr = pub_err_text($e->getMessage()); } }
 render(t('مخزون المحتوى'), 'content_bank', function () use ($items, $plans, $accounts, $zerr, $wid, $z) {
     $allM = []; foreach ($items as $it0) foreach ($it0['media_ids'] as $m0) $allM[(int)$m0] = 1; $mime = [];
     if ($allM) { try { foreach (array_chunk(array_keys($allM), 500) as $ch) { $q = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $r0) $mime[(int)$r0['id']] = (string)$r0['mime']; } } catch (Throwable $e) { $mime = null; } }
@@ -141,6 +144,14 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     <?php elseif ($hfS): ?><p class="text-xs text-ink-400 mb-3"><a class="link" href="<?= e(url('content_bank', ['hf' => 1])) ?>"><?= e(t('مراقبة إصدارات Hugging Face')) ?></a></p>
     <?php endif; ?>
     <?php if ($zerr): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 mb-4 flex flex-wrap items-center gap-2"><span class="flex-1 min-w-0"><?= e($zerr) ?></span><?php if (can('integrations.manage')): ?><a class="btn-ghost !py-1" href="<?= e(url('connectors')) ?>"><?= e(t('فتح التكاملات')) ?></a><?php endif; ?></div><?php endif; ?>
+    <?php $rv = []; $rvN = 0; try { $rq = db()->prepare('SELECT id, topic, linkedin, status, post_id, pub_error FROM cp_items WHERE workspace_id = ? AND status IN ("scheduled","queued","published") AND pub_error IS NOT NULL AND pub_error <> "" ORDER BY updated_at DESC, id DESC LIMIT 50'); $rq->execute([$wid]); $rv = $rq->fetchAll(); } catch (Throwable $e) { error_log('bank review: ' . $e->getMessage()); }
+    if ($rv): // غادرت المخزون ولم تكتمل على كل المنصات: يبقى السبب ظاهرًا حتى يراجعه أحد ?>
+    <section class="card p-4 mb-4 cb-rv" id="cb-rv"><h2 class="font-bold text-ink-900 text-base"><?= e(t('يحتاج مراجعة')) ?> <span class="cb-rvn" id="cb-rvn"><?= count($rv) ?></span></h2>
+      <p class="text-sm text-ink-500 mt-1"><?= e(t('أُرسلت هذه المنشورات ولم تكتمل على كل المنصات. راجع السبب، ثم أكمل من صفحة المنشورات.')) ?></p>
+      <ul><?php foreach ($rv as $r0): $tt = (string)((json_decode((string)$r0['topic'], true) ?: [])['title'] ?? ''); if ($tt === '') $tt = mb_substr(trim((string)$r0['linkedin']), 0, 90); ?><li data-rv="<?= (int)$r0['id'] ?>"><div class="min-w-0 flex-1"><b dir="auto"><?= e($tt) ?></b><small dir="auto"><?= e((string)$r0['pub_error']) ?></small></div>
+        <?php if (can('posts.view')): ?><a class="btn-ghost !py-1.5" href="<?= e((string)$r0['post_id'] !== '' && can('posts.create') ? url('compose', ['edit' => (string)$r0['post_id']]) : url('posts')) ?>"><?= e(t('افتح المنشور')) ?></a><?php endif; ?><button type="button" class="btn-ghost !py-1.5" data-rvok><?= e(t('تمت المراجعة')) ?></button></li><?php endforeach; ?></ul></section>
+    <?php endif; ?>
+    <p id="cb-synced" class="cb-synced" role="status" hidden><span><?= e(t('تغيّرت حالة منشورات بعد فحصها لدى المنصات.')) ?></span><button type="button" class="link"><?= e(t('اعرض الجديد')) ?></button></p>
     <?php if (!$items): ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('layers', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('المخزون فارغ')) ?></div><div class="ds-state-text"><?= e(t('اكتب خطة محتوى واعتمد منها منشورات، لتجدها هنا جاهزة للنشر والجدولة.')) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('content_plan')) ?>"><?= e(t('إنشاء المحتوى')) ?></a></div></div></div>
     <?php else: ?>
     <div class="flex flex-wrap items-center gap-2 mb-4 text-sm">
@@ -179,7 +190,14 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
     <?php if ($cbMore): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('المعروض أحدث %s منشور. يظهر الباقي (%s) كلما نشرت أو أرجعت منها.', count($items), $cbMore)) ?></p><?php endif; ?>
     <div id="cb-list" class="grid md:grid-cols-2 gap-3 cb-grid"></div>
     <?php endif; ?>
-    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'csrf' => csrf_token(), 'designer' => can('posts.create') && module_enabled('designer') ? url('designer', ['new' => 1]) : '', 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'rtl' => is_rtl() ? 1 : 0, 'more' => $cbMore, 'moreNoM' => max(0, $cbNoM - count(array_filter($items, function ($x) { return empty($x['media_ids']); }))), 'canEdit' => cb_locked() ? 0 : 1, 'canBack' => can('posts.manage') ? 1 : 0, 'canPub' => (setting('post_approval_' . $wid, '0') !== '1' || can('posts.manage')) ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
+    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'sync' => $z && $cbN['scheduled'] + $cbN['queued'] ? 1 : 0, 'csrf' => csrf_token(), 'designer' => can('posts.create') && module_enabled('designer') ? url('designer', ['new' => 1]) : '', 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'rtl' => is_rtl() ? 1 : 0, 'more' => $cbMore, 'moreNoM' => max(0, $cbNoM - count(array_filter($items, function ($x) { return empty($x['media_ids']); }))), 'canEdit' => cb_locked() ? 0 : 1, 'canBack' => can('posts.manage') ? 1 : 0, 'canPub' => (setting('post_approval_' . $wid, '0') !== '1' || can('posts.manage')) ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
     <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>
+    <script>(function () { // قائمة المراجعة، وفحص حالة ما غادر المخزون بعد ظهور الصفحة
+      function post(d) { var b = new FormData(); b.append('_csrf', CB.csrf); Object.keys(d).forEach(function (k) { b.append(k, d[k]); }); return fetch(CB.url, { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
+      var rv = document.getElementById('cb-rv'), sy = document.getElementById('cb-synced');
+      if (rv) rv.addEventListener('click', function (e) { var b = e.target.closest('[data-rvok]'); if (!b) return; var li = b.closest('[data-rv]'), bad = function (m) { b.disabled = false; if (window.fxToast) fxToast(m || CB.t.offline, 'error'); }; b.disabled = true;
+        post({ action: 'clrerr', id: li.dataset.rv }).then(function (j) { if (!j.ok) return bad(j.error); li.remove(); var n = rv.querySelectorAll('[data-rv]').length; document.getElementById('cb-rvn').textContent = n; if (!n) rv.remove(); }).catch(function () { bad(); }); });
+      sy.querySelector('button').onclick = function () { location.reload(); };
+      if (CB.sync) post({ action: 'sync' }).then(function (j) { if (j && j.ok && j.n) sy.hidden = false; }).catch(function () {}); })();</script>
     <?php
 });
