@@ -10792,4 +10792,5 @@ Here is your quote: %s
     'تعذّر تحميل أرقام الإعلانات الآن.' => 'Could not load the ad numbers right now.',
     'الفلتر يعرض ما ظهر في القائمة وحدها.' => 'The filter only covers the conversations listed here.',
     'ابحث في المحادثات الأقدم' => 'Search older conversations',
+    'القسم غير موجود.' => 'Section not found.',
 ];
