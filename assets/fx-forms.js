@@ -182,3 +182,9 @@
     }).catch(function () { finish(); toast((window.T && T.liveFailed) || 'Error', 'error'); });
   });
 })();
+
+/* قائمة تحديد طويلة (أكثر من 100) تُرسل في حقل واحد: الخادم يُسقط الحقول بعد الألف. يعمل مع الإرسال العادي وبـ FormData */
+document.addEventListener('formdata', function (e) {
+  var n = {}, d = e.formData; d.forEach(function (v, k) { if (typeof v === 'string' && /^\w+\[\]$/.test(k)) (n[k] = n[k] || []).push(v); });
+  Object.keys(n).forEach(function (k) { if (n[k].length > 100) { d.delete(k); d.append('_pack[' + k.slice(0, -2) + ']', JSON.stringify(n[k])); } });
+});

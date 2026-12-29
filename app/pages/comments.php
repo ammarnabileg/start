@@ -8,7 +8,7 @@ $accId = msg_in($_GET, 'a');
 $cursor = msg_in($_GET, 'cursor');
 $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 $act = $isPost ? msg_in($_POST, 'action') : '';
-$accDenied = $accId !== '' && !acc_ok($accId);
+$accDenied = $accId !== '' && !post_ok($z, $postId, $accId);
 $accAllowed = acc_allowed();
 
 // أدوات الفريق (ردود محفوظة)
@@ -173,6 +173,7 @@ if ($z && empty($shell)) {
     try {
         $r = $z->commentedPosts(['limit' => 30, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'accountId' => $accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null]);
         $posts = array_values(array_filter((array)($r['data'] ?? []), function ($p) { return !empty($p['id']) && acc_ok((string)($p['accountId'] ?? '')); }));
+        acc_owns_mark('p', array_column($posts, 'accountId', 'id'));
         $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null;
         foreach ($posts as $p) if ((string)$p['id'] === $postId) $current = $p;
     } catch (ZernioCold $ex) { $GLOBALS['cm_shell'] = $shell = true;

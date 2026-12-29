@@ -43,6 +43,41 @@ function acc_ok(string $accId): bool
     return $al === null || ($accId !== '' && in_array($accId, $al, true));
 }
 
+/** المحادثة تتبع هذا الحساب فعلًا؟ العضو المقيّد لا يكفي منه رقم الحساب في الرابط: يُقارن بما تقوله الخدمة. غير المقيّد لا يُفحص */
+function conv_ok(?Zernio $z, string $conv, string $acc): bool
+{
+    if (!acc_ok($acc)) return false;
+    if (acc_allowed() === null || $conv === '') return true;
+    return acc_owns('c', $conv, $acc, function () use ($z, $conv, $acc) { $r = $z ? $z->request('GET', '/v1/inbox/conversations/' . rawurlencode($conv), ['accountId' => $acc]) : []; return (string)(($r['data'] ?? $r)['accountId'] ?? ''); });
+}
+/** مثلها لمنشور في صفحة التعليقات */
+function post_ok(?Zernio $z, string $post, string $acc): bool
+{
+    if (!acc_ok($acc)) return false;
+    if (acc_allowed() === null || $post === '') return true;
+    return acc_owns('p', $post, $acc, function () use ($z, $post, $acc) {
+        $cur = null;
+        for ($i = 0; $z && $i < 10; $i++) {
+            $r = $z->commentedPosts(['limit' => 50, 'cursor' => $cur, 'profileId' => zernio_profile(), 'accountId' => $acc]);
+            foreach ((array)($r['data'] ?? []) as $p) if ((string)($p['id'] ?? '') === $post && (string)($p['accountId'] ?? '') === $acc) return $acc;
+            $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null; if (!$cur) break;
+        }
+        return '';
+    });
+}
+/** نتيجة الفحص ثابتة (المحادثة لا تنتقل بين الحسابات) فتُحفظ في الجلسة. تعذّر القراءة = رفض دون حفظ */
+function acc_owns(string $kind, string $id, string $acc, callable $read): bool
+{
+    $k = 'own_' . $kind . '_' . (int)ws('id'); $known = (string)($_SESSION[$k][$id] ?? '');
+    if ($known === '') { try { $known = (string)$read(); } catch (Throwable $e) { error_log('acc_owns: ' . $e->getMessage()); } if ($known !== '') acc_owns_mark($kind, [$id => $known]); }
+    return $known !== '' && $known === $acc;
+}
+function acc_owns_mark(string $kind, array $map): void
+{
+    if (acc_allowed() === null || session_status() !== PHP_SESSION_ACTIVE) return;
+    $k = 'own_' . $kind . '_' . (int)ws('id'); $_SESSION[$k] = array_slice($map + (array)($_SESSION[$k] ?? []), 0, 500, true);
+}
+
 /* ---------- #43 سؤال السعر ---------- */
 function cm_is_price_q(string $t): bool
 {
