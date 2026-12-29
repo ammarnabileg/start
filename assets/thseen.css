@@ -4160,3 +4160,4 @@ html.dark .cb-rv small{color:#fca5a5}html.dark .fm-cover>span{color:rgb(var(--in
 /* حذف طابور فيه منشورات، ومساحة لمس نص المنشور القصير */
 .q-del{width:min(460px,92vw);padding:1.5rem;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));color:rgb(var(--ink-900))}.q-del::backdrop{background:rgb(8 21 16/.5)}.q-del label{min-height:24px}.q-del .bg-red-600{background:#dc2626!important;color:#fff!important}
 .ps-open{min-height:24px}
+@media(max-width:640px){.aw-ttl a{padding-block:3px}}
