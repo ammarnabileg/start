@@ -465,12 +465,25 @@ function tnd_tick(): int
     if ($cfg['freq'] === 'off') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // متوقف: نتابع الوقت حتى لا يصل القديم دفعة واحدة عند إعادة التشغيل
     if ($cfg['freq'] === 'day' && strtotime($since) > time() - 23 * 3600 - 1800) return 0; // مرة يوميًّا: يتجمع الجديد حتى يكتمل اليوم
     $now = date('Y-m-d H:i:s'); // قبل القراءة: ما يصل أثناءها يدخل في التنبيه التالي ولا يضيع
-    $st = db()->prepare('SELECT t.id, t.name, t.activity, t.country FROM tenders t WHERE ' . TND_ONE . ' AND t.first_seen >= ? AND t.first_seen < ? AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.first_seen'); $st->execute([$since, $now, date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
-    $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
+    $hit = tnd_new_between($since, $now);
     save_setting('tnd_seen_' . $wid, $now);
     if (!$hit) return 0;
-    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120), '#' . (int)$hit[0]['id']] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
+    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120), '#' . (int)$hit[0]['id']] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100), '~' . strtotime($since) . '-' . strtotime($now)]);
     return count($hit);
+}
+/** ما وصل في هذه المدة ويطابق كلمات الشركة: ما يعدّه التنبيه هو ما تعرضه الصفحة عند فتحه */
+function tnd_new_between(string $from, string $to): array
+{
+    $cfg = tnd_cfg();
+    $st = db()->prepare('SELECT t.id, t.name, t.activity, t.country FROM tenders t WHERE ' . TND_ONE . ' AND t.first_seen >= ? AND t.first_seen < ? AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.first_seen'); $st->execute([$from, $to, date('Y-m-d H:i:s', strtotime($to) + 86400 * max(0, (int)$cfg['min_days']))]);
+    return array_values(array_filter($st->fetchAll(), fn($t) => (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen'])));
+}
+/** «منذ ساعة»، «منذ ساعتين»، «منذ 3 ساعات» */
+function tnd_ago(?int $sec): string
+{
+    if ($sec === null) return t('لم تصل بيانات بعد');
+    [$n, $f] = $sec < 3600 ? [max(1, intdiv($sec, 60)), ['منذ دقيقة', 'منذ دقيقتين', 'منذ %s دقائق', 'منذ %s دقيقة']] : ($sec < 86400 ? [intdiv($sec, 3600), ['منذ ساعة', 'منذ ساعتين', 'منذ %s ساعات', 'منذ %s ساعة']] : [intdiv($sec, 86400), ['منذ يوم', 'منذ يومين', 'منذ %s أيام', 'منذ %s يومًا']]);
+    return $n === 1 ? t($f[0]) : ($n === 2 ? t($f[1]) : t($n % 100 >= 3 && $n % 100 <= 10 ? $f[2] : $f[3], $n));
 }
 
 /* ---------- مصدر جاهز: Apify (Etimad Tender Radar) - من غير سيرفر ولا متصفح عندنا ---------- */

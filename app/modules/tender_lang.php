@@ -34,6 +34,16 @@ function tnl_static(): array
     return $m + $x;
 }
 
+/** نوع المنافسة بالإنجليزية من مصطلحات ثابتة: يُستعمل فقط إذا غطّت كل النص، فلا يظهر نصف مترجم */
+function tnl_type(string $s): string
+{
+    static $w = ['مناقصة عامة مفتوحة' => 'open public tender', 'منافسة عامة مفتوحة' => 'open public tender', 'مناقصة عامة' => 'public tender', 'منافسة عامة' => 'public tender', 'مناقصة محدودة' => 'limited tender', 'منافسة محدودة' => 'limited tender', 'المنافسة المحدودة' => 'limited tender', 'مناقصة مفتوحة' => 'open tender', 'منافسة مفتوحة' => 'open tender', 'مناقصة داخلية' => 'internal tender', 'مناقصة خارجية' => 'international tender', 'مناقصة دولية' => 'international tender', 'مناقصة محلية' => 'local tender',
+        'شراء مباشر' => 'direct purchase', 'الشراء المباشر' => 'direct purchase', 'منافسة على مرحلتين' => 'two-stage tender', 'مناقصة على مرحلتين' => 'two-stage tender', 'على مرحلتين' => 'two-stage', 'اتفاقية إطارية' => 'framework agreement', 'الاتفاقية الإطارية' => 'framework agreement', 'مزايدة عكسية إلكترونية' => 'electronic reverse auction', 'المزايدة العكسية الإلكترونية' => 'electronic reverse auction', 'مزايدة عكسية' => 'reverse auction', 'مزايدة' => 'auction', 'مسابقة' => 'competition', 'المسابقة' => 'competition',
+        'توطين الصناعة ونقل المعرفة' => 'industry localization and knowledge transfer', 'طلب عروض أسعار' => 'request for quotation', 'طلب عرض أسعار' => 'request for quotation', 'طلب عروض' => 'request for proposals', 'طلب تقديم عروض' => 'request for proposals', 'استدراج عروض' => 'request for quotation', 'طلب إبداء اهتمام' => 'expression of interest', 'إبداء اهتمام' => 'expression of interest', 'تأهيل مسبق' => 'prequalification', 'تأهيل' => 'qualification', 'ممارسة عامة' => 'public negotiated tender', 'ممارسة محدودة' => 'limited negotiated tender', 'ممارسة' => 'negotiated tender',
+        'للشركات المحلية' => 'for local companies', 'للشركات المؤهلة' => 'for qualified companies', 'للمنشآت الصغيرة والمتوسطة' => 'for small and medium enterprises', 'للشركات المسجلة' => 'for registered companies', 'عبر المنصة' => 'through the platform', 'إلكترونية' => 'electronic', 'إلكتروني' => 'electronic', 'محدودة' => 'limited', 'مفتوحة' => 'open', 'عامة' => 'public', 'مناقصة' => 'tender', 'منافسة' => 'tender', 'محلية' => 'local', 'دولية' => 'international', 'غير محدد' => 'not specified', 'فورية' => 'instant', '،' => ','];
+    $o = tnl_clean(strtr(tnl_clean($s), $w)); return tnl_need($o) || $o === '' ? '' : ucfirst($o);
+}
+
 /** المتاح من الترجمات لقائمة نصوص: [النص الأصلي => الإنجليزية]. لا يطلب شيئًا من الذكاء الاصطناعي. */
 function tnl_get(array $texts): array
 {
