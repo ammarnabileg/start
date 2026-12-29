@@ -271,7 +271,7 @@ function ai_budget_guard(int $wid): void
         // الردود التلقائية تتوقف عند الحد: يُبلَّغ مالك الشركة مرة واحدة في الشهر
         try { $mk = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m'); if (setting('ai_full_' . $wid, '') !== $mk && function_exists('notif_add')) { save_setting('ai_full_' . $wid, $mk); $oq = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $oq->execute([$wid]);
             foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $ou) notif_add($wid, (int)$ou, null, 'ai', ['بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$)، فتوقفت الردود التلقائية والأدوات الذكية. ارفع الحد من صفحة المساعد الذكي.', number_format($b, 2)]); } } catch (Throwable $e) { error_log('ai full notice: ' . $e->getMessage()); }
-        throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)));
+        throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)), 402);
     }
 }
 
@@ -640,7 +640,7 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
     ai_budget_guard($wid);
     $messages = ai_with_style(ai_with_kb($messages, $task), $task);
     $conns = ai_task_chain($task);
-    if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'));
+    if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'), 422);
     // نموذج أعاد ردًّا ناقصًا في هذه المهمة: لا نعود إليه ما دام هناك غيره مما اختاره المستخدم
     if (!empty($GLOBALS['ai_skip'])) $conns = array_values(array_filter($conns, function ($c) { return !ai_skipped((string)($c['provider'] === 'openrouter' ? ($c['settings']['or_model'] ?? '') : ($c['settings']['model'] ?? ''))); })) ?: $conns;
     $errors = []; $nC = count($conns);
