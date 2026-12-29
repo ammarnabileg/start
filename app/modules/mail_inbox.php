@@ -149,14 +149,34 @@ function mi_open(int $uid, string $em, string $id): array
 {
     if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $id)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
     $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id);
-    $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink,conversationId,isRead'); $at = [];
+    $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink,conversationId,isRead,replyTo,internetMessageHeaders'); $at = [];
     if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=id,name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline']) || !preg_match('/\.(png|jpe?g|gif|webp|bmp)$|^[^.]*$/i', (string)($f['name'] ?? ''))) $at[] = ['i' => (string)($f['id'] ?? ''), 'v' => (int)(mi_att_type((string)($f['name'] ?? '')) !== ''), 'n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
     $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $b = (string)($x['body']['content'] ?? '');
     $w = (string)($x['webLink'] ?? ''); $fr = mi_who((array)($x['from'] ?? [])); $ck = ms_key($em, (string)($x['conversationId'] ?? '')); $ld = strcasecmp($fr['e'], $em) === 0 ? null : ms_lead($fr['e']);
     $ex = strcasecmp($fr['e'], $em) !== 0 && filter_var($fr['e'], FILTER_VALIDATE_EMAIL) && ms_crm(); $sg = $ex ? ms_sig($fr['n'], $fr['e'], $html ? vi_html_text($b) : $b) : null; $vc = $ex ? ms_vendor_card($fr['e'], $em, $sg) : null;
     $mk = mk_state((int)ws('id'), $uid, (int)(current_user()['id'] ?? 0), [$ck])[$ck] ?? [];
-    return ['u' => isset($x['isRead']) && !$x['isRead'], 'as' => $mk['as'] ?? null, 'ty' => $uid < 0 && $ck !== '' ? mk_typing((int)ws('id'), $uid, $ck, (int)(current_user()['id'] ?? 0)) : [], 'cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'og' => mo_card($fr['e'], $em, $fr['n']), 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
+    return ['wr' => mi_warn($x, $em), 'io' => in_array(mb_strtolower($fr['e']), mi_img_ok(), true), 'u' => isset($x['isRead']) && !$x['isRead'], 'as' => $mk['as'] ?? null, 'ty' => $uid < 0 && $ck !== '' ? mk_typing((int)ws('id'), $uid, $ck, (int)(current_user()['id'] ?? 0)) : [], 'cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'og' => mo_card($fr['e'], $em, $fr['n']), 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
         'd' => fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A'), 'b' => $html ? mi_clean($b) : '<div style="white-space:pre-wrap">' . e($b) . '</div>', 'at' => $at, 'w' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', $w) ? $w : ''];
+}
+
+/** علامات الانتحال من بيانات الرسالة نفسها، بلا اتصال بأي طرف */
+function mi_warn(array $x, string $em): array
+{
+    $f = mi_who((array)($x['from'] ?? [])); $e = mb_strtolower($f['e']); if ($e === '' || strcasecmp($e, $em) === 0) return []; $o = []; $d = (string)substr((string)strrchr($e, '@'), 1);
+    foreach ((array)($x['internetMessageHeaders'] ?? []) as $h) if (strcasecmp((string)($h['name'] ?? ''), 'Authentication-Results') === 0 && preg_match('/\b(dmarc|compauth)=fail\b/i', (string)($h['value'] ?? ''))) { $o[] = t('لم يثبت أن الرسالة أُرسلت فعلًا من %s.', $d); break; }
+    if (preg_match('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $f['n'], $m) && strcasecmp($m[0], $e) !== 0) $o[] = t('اسم المرسل يعرض بريدًا آخر غير بريده الفعلي.');
+    if (strpos($d, 'xn--') !== false || preg_match('/[^\x20-\x7e]/', $d)) $o[] = t('عنوان المرسل فيه حروف قد تشبه حروف عنوان آخر.');
+    $b = mo_base($e); $own = mo_base($em); $like = function (string $v): string { return strtr($v, ['rn' => 'm', 'vv' => 'w', '0' => 'o', '1' => 'l', 'i' => 'l', '5' => 's', '-' => '']); };
+    if ($b !== '' && $b !== $own) { $l = array_map('strval', array_keys(ms_crm() ? (ms_vendors((int)ws('id'))['d'] ?? []) : [])); if ($own !== '') $l[] = $own; if (!in_array($b, $l, true)) foreach ($l as $v) if (strlen($v) > 6 && ($like($v) === $like($b) || (abs(strlen($v) - strlen($b)) < 2 && strlen($v) > 8 && levenshtein($v, $b) === 1))) { $o[] = t('نطاق المرسل %1$s يشبه %2$s وليس هو.', $b, $v); break; } }
+    foreach ((array)($x['replyTo'] ?? []) as $r) { $a = mb_strtolower(mi_who((array)$r)['e']); if ($a !== '' && $a !== $e && $b !== '' && mo_base($a) === '' && filter_var($a, FILTER_VALIDATE_EMAIL)) { $o[] = t('الرد يذهب إلى عنوان شخصي مختلف: %s', $a); break; } }
+    return $o;
+}
+/** من سمح العضو بعرض صورهم دائمًا */
+function mi_img_ok(): array { $l = json_decode((string)setting('mi_imgok_' . (int)(current_user()['id'] ?? 0), ''), true); return is_array($l) ? $l : []; }
+function mi_img_set(string $e, bool $on): void
+{
+    $e = mb_strtolower(trim($e)); if (!filter_var($e, FILTER_VALIDATE_EMAIL)) throw new RuntimeException(t('طلب غير صحيح.'));
+    setting_json_edit('mi_imgok_' . (int)(current_user()['id'] ?? 0), function ($l) use ($e, $on) { $l = array_values(array_diff(is_array($l) ? $l : [], [$e])); if ($on) $l[] = $e; return array_slice($l, -500); });
 }
 
 const MI_ATT = 3 * 1024 * 1024; // حد Microsoft للمرفقات داخل الطلب الواحد
