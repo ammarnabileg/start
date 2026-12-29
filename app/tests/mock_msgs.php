@@ -22,6 +22,17 @@ elseif ($u === '/v1/accounts' && ($_GET['profileId'] ?? '') === 'prof2') $r = ['
 elseif (in_array($u, ['/v1/inbox/conversations', '/v1/inbox/comments'], true) && ($_GET['profileId'] ?? '') === 'prof2') $r = ['data' => []];
 elseif ($u === '/v1/posts' && $m === 'POST') $do('post', function () use (&$s, $b, $iso) { $s['posts'][] = $x = ['_id' => 'p' . ++$s['n'], 'content' => $b['content'] ?? '', 'status' => 'published', 'createdAt' => $iso, 'platforms' => $b['platforms'] ?? []]; return ['post' => $x]; });
 elseif ($u === '/v1/posts') $r = ['posts' => array_reverse($s['posts'] ?? [])];
+elseif ($u === '/v1/accounts' && ($_GET['platform'] ?? '') === 'googlebusiness') $r = ['accounts' => [['_id' => 'acc_gb1', 'platform' => 'googlebusiness', 'displayName' => 'GB', 'isActive' => true, 'profileId' => 'prof1']]];
+elseif (preg_match('#^/v1/accounts/acc_gb1/gmb-([a-z-]+)$#', $u, $q)) { // فرع Google واحد يُقرأ ويُكتب في الحالة
+    $g = &$s['gmb']; $k = ['services' => 'services', 'food-menus' => 'menus', 'attributes' => 'attributes', 'place-actions' => 'placeActionLinks'][$q[1]] ?? '';
+    if ($q[1] === 'locations') $r = ['locations' => [['id' => 'l1', 'name' => 'Branch']], 'selectedLocationId' => 'l1'];
+    elseif ($q[1] === 'location-details') { if ($m === 'GET') $r = $g['d'] ?? []; else { foreach ($b as $x => $v) if ($x !== 'updateMask') $g['d'][$x] = is_array($v) && $x === 'profile' ? $v + ($g['d'][$x] ?? []) : $v; $r = $g['d']; $slow = 0; $s['log'][] = ['gmb d', '', '']; } }
+    elseif ($k === '') $r = [];
+    elseif ($m === 'GET') $r = [$k => $g[$k] ?? []];
+    elseif ($m === 'PUT') { $g[$k] = $b[$k === 'services' ? 'serviceItems' : $k] ?? []; $s['log'][] = ['gmb ' . $k, '', '']; }
+    elseif ($m === 'PATCH' && $k === 'placeActionLinks') { foreach ($g[$k] as &$x) if ($x['name'] === $b['name']) $x['uri'] = $b['uri']; unset($x); }
+    unset($g);
+}
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, $accs), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
 elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
 elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q)) {
