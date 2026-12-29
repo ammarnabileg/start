@@ -96,8 +96,10 @@ function xl_run(array $sys, string $op, array $a): array
 {
     $ops = ['company.request' => 'xl_op_request', 'company.status' => 'xl_op_status', 'user.login' => 'xl_op_login', 'user.remove' => 'xl_op_remove', 'users.list' => 'xl_op_users'];
     if (!isset($ops[$op])) throw new XlError('op_unknown', 404);
-    if (throttle_count('xl', (string)$sys['id'], 1) >= 120) throw new XlError('rate_limited', 429);
-    throttle_hit('xl', (string)$sys['id']);
+    // حصة لدخول المستخدمين وحده، وحصة لكل شركة في بقية العمليات: إغراق شركة لا يوقف دخول غيرها
+    $who = $sys['id'] . ($op === 'user.login' ? ':login' : ':' . (is_scalar($a['company'] ?? $a['ref'] ?? '') ? mb_substr((string)($a['company'] ?? $a['ref'] ?? ''), 0, 80) : ''));
+    if (throttle_count('xl', $who, 1) >= ($op === 'user.login' ? 300 : 120) || throttle_count('xlall', (string)$sys['id'], 1) >= 600) throw new XlError('rate_limited', 429);
+    throttle_hit('xl', $who); if ($op !== 'user.login') throttle_hit('xlall', (string)$sys['id']);
     return $ops[$op]($sys, $a);
 }
 
@@ -216,8 +218,10 @@ function xl_kill(array $x): void { db()->prepare('UPDATE xl_tickets SET used_at 
 
 function xl_op_users(array $sys, array $a): array
 {
-    $l = xl_by_code($sys, $a); $st = db()->prepare('SELECT ext_id, name, email, status, user_id, last_at FROM xl_users WHERE link_id = ? ORDER BY id LIMIT 500'); $st->execute([(int)$l['id']]);
-    return ['users' => array_map(function ($r) { return ['id' => $r['ext_id'], 'name' => $r['name'], 'email' => $r['email'], 'status' => $r['status'] !== 'on' ? 'blocked' : ($r['user_id'] ? 'active' : 'waiting'), 'last_login' => $r['last_at']]; }, $st->fetchAll())];
+    $l = xl_by_code($sys, $a); $af = $a['after'] ?? 0; if (!is_int($af) && !(is_string($af) && ctype_digit($af))) throw new XlError('bad_after');
+    $st = db()->prepare('SELECT id, ext_id, name, email, status, user_id, last_at FROM xl_users WHERE link_id = ? AND id > ? ORDER BY id LIMIT 501'); $st->execute([(int)$l['id'], (int)$af]);
+    $rows = $st->fetchAll(); $more = count($rows) > 500; $rows = array_slice($rows, 0, 500);
+    return ['users' => array_map(function ($r) { return ['id' => $r['ext_id'], 'name' => $r['name'], 'email' => $r['email'], 'status' => $r['status'] !== 'on' ? 'blocked' : ($r['user_id'] ? 'active' : 'waiting'), 'last_login' => $r['last_at']]; }, $rows), 'has_more' => $more, 'next' => $more ? (int)end($rows)['id'] : null];
 }
 
 /* ---------- التذكرة والجلسة ---------- */
