@@ -405,13 +405,14 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
                 }
                 if (!empty($rule['sug'])) { acr_sug_add($wid, $rule, ['kind' => 'cm', 'key' => $k, 'post' => $pid, 'cid' => $cid, 'acc' => $acc, 'who' => $who, 'contact' => $contact, 'in' => mb_substr($tx, 0, 600), 'rt' => $rt, 'dt' => $dt]); acr_note($wid, $rid, $who, $contact, $tx, $rt !== '' ? $rt : $dt, 'suggested'); $n++; continue; }
                 if ($dt !== '') {
-                    try { ip_private_reply($z, $pid, $cid, $acc, $dt); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $dt); $done['pm:' . $cid] = 1; $pmDone = true; acr_note($wid, $rid, $who, $contact, $tx, $dt, 'dm_sent', ['ds' => 1] + ($rt === '' ? ['n' => 1] : [])); }
+                    try { $ps = mo_try('acr:pm:' . $cid, function () use ($z, $pid, $cid, $acc, $dt) { ip_private_reply($z, $pid, $cid, $acc, $dt); }); if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $dt); $done['pm:' . $cid] = 1; $pmDone = true; acr_note($wid, $rid, $who, $contact, $tx, $dt, $ps ? 'dm_sent' : 'unsure', ['ds' => 1] + ($rt === '' ? ['n' => 1] : [])); }
                     catch (Throwable $e) { error_log('acr pm: ' . $e->getMessage()); acr_note($wid, $rid, $who, $contact, $tx, $e->getMessage(), 'dm_failed', ['df' => 1]); if ($rt === '') { $fails++; if ($fails >= 3) break 2; continue; } }
                 }
                 if ($rt !== '') {
-                    $z->replyComment($pid, $acc, $rt, $cid);
+                    // انقطاع لا رفض: ربما نُشر الرد، فيُسجَّل «غير مؤكد» ولا يُعاد وحده
+                    $ps = mo_try('acr:cm:' . $cid, function () use ($z, $pid, $acc, $rt, $cid) { $z->replyComment($pid, $acc, $rt, $cid); });
                     if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $rt, 'p:' . $pid);
-                    acr_note($wid, $rid, $who, $contact, $tx, $rt, 'sent', ['n' => 1]);
+                    acr_note($wid, $rid, $who, $contact, $tx, $rt, $ps ? 'sent' : 'unsure', ['n' => 1]);
                 }
                 log_activity('ai.auto_comment', $cid); $n++; $used[$rid] = (int)($used[$rid] ?? 0) + 1;
             } catch (Throwable $e) {
@@ -487,11 +488,11 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
                 if ($hand) acr_handoff($wid, $rule, $who, $m, $why, url('inbox', ['c' => $id, 'a' => $acc]));
                 acr_note($wid, $rid, $who, $id, $m, $why, $hand ? 'handoff' : 'skipped'); continue;
             }
-            $z->sendMessage($id, $acc, $rt); if (function_exists('wq_replied')) wq_replied($wid, (string)$id);
+            $ps = mo_try('acr:dm:' . $k . ':' . md5($m . '|' . $lt), function () use ($z, $id, $acc, $rt) { $z->sendMessage($id, $acc, $rt); }); if (function_exists('wq_replied')) wq_replied($wid, (string)$id);
             $h[] = time(); $done['h:' . $id] = $h; if ($fixed) $done['q:' . $rid . ':' . $id] = time(); $save();
             if (function_exists('ai_sent_mark')) ai_sent_mark($wid, $rt, 'c:' . $id);
             log_activity('ai.auto_reply', $id); $n++; $used[$rid] = (int)($used[$rid] ?? 0) + 1;
-            acr_note($wid, $rid, $who, $id, $m, $rt, 'sent', ['n' => 1, 'ds' => 1]);
+            acr_note($wid, $rid, $who, $id, $m, $rt, $ps ? 'sent' : 'unsure', ['n' => 1, 'ds' => 1]);
         } catch (Throwable $e) {
             error_log('acr dm: ' . $e->getMessage()); $fk = 'f:' . $k; $done[$fk] = (int)($done[$fk] ?? 0) + 1; $fails++;
             if ($done[$fk] >= 3) $done[$k] = 1; else unset($done[$k], $done['t:' . $id]);
@@ -508,7 +509,7 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
 function acr_status_label(string $s): array
 {
     $m = ['suggested' => [t('اقتراح بانتظار الموافقة'), 'mute'], 'sent' => [t('أُرسل'), 'ok'], 'success' => [t('أُرسل'), 'ok'], 'ok' => [t('أُرسل'), 'ok'], 'completed' => [t('اكتمل'), 'ok'], 'dm_sent' => [t('أُرسلت رسالة خاصة'), 'ok'],
-        'failed' => [t('فشل'), 'bad'], 'error' => [t('فشل'), 'bad'], 'dm_failed' => [t('فشلت الرسالة الخاصة'), 'bad'],
+        'failed' => [t('فشل'), 'bad'], 'unsure' => [t('غير مؤكد: ربما وصل'), 'mute'], 'error' => [t('فشل'), 'bad'], 'dm_failed' => [t('فشلت الرسالة الخاصة'), 'bad'],
         'handoff' => [t('حُوّل إلى الفريق'), 'mute'], 'skipped' => [t('لم يُرسل رد'), 'mute'], 'limited' => [t('توقف مؤقت لكثرة الردود'), 'mute'],
         'active' => [t('قيد التنفيذ'), 'mute'], 'running' => [t('قيد التنفيذ'), 'mute'], 'waiting' => [t('ينتظر'), 'mute'], 'pending' => [t('ينتظر'), 'mute'], 'paused' => [t('متوقف'), 'mute'],
         'exited' => [t('انتهى مبكرًا'), 'mute'], 'cancelled' => [t('أُلغي'), 'mute'], 'canceled' => [t('أُلغي'), 'mute'], 'expired' => [t('انتهت مهلته'), 'mute']];

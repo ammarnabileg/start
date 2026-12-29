@@ -116,9 +116,11 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
         $fAcct = $mode === 'all' && msg_in($_POST, 'acct') !== '' && acc_ok(msg_in($_POST, 'acct')) ? msg_in($_POST, 'acct') : null;
         $fStat = $mode === 'all' && msg_in($_POST, 'status') === 'archived' ? 'archived' : 'active';
         if (!$dry) {
-            $st = db()->prepare("SELECT id FROM msg_campaigns WHERE workspace_id = ? AND user_id = ? AND message = ? AND status = 'running' AND created_at > ? LIMIT 1");
-            $st->execute([$wid, (int)(current_user()['id'] ?? 0), $message, (string)db()->query("SELECT NOW() - INTERVAL 2 MINUTE")->fetchColumn()]);
-            if ($st->fetchColumn()) $J(['error' => t('بدأت حملة بالنص نفسه قبل لحظات. تابعها من زر «الحملات».')], 409);
+            // قفل للشركة حتى ينتهي الإنشاء: طلبان في اللحظة نفسها لا ينشئان حملتين. ونص أُرسل خلال 24 ساعة يُسأل عنه أولًا
+            if (!ps_lock('camp_create')) $J(['error' => t('تُنشأ حملة أخرى الآن. انتظر لحظات ثم راجع «الحملات».')], 409);
+            $st = db()->prepare("SELECT id, name, total, created_at > NOW() - INTERVAL 2 MINUTE AS hot FROM msg_campaigns WHERE workspace_id = ? AND message = ? AND created_at > NOW() - INTERVAL 1 DAY ORDER BY id DESC LIMIT 1");
+            $st->execute([$wid, $message]);
+            if (($tw = $st->fetch()) && (int)$tw['id'] > (int)($_POST['again'] ?? 0)) $J(['error' => $tw['hot'] ? t('بدأت حملة بالنص نفسه قبل لحظات. تابعها من زر «الحملات».') : t('أُنشئت حملة بالنص نفسه خلال آخر 24 ساعة.'), 'twin' => (int)$tw['id'], 'ask' => t('أُنشئت حملة بالنص نفسه خلال آخر 24 ساعة: «%s» إلى %s عميل. إنشاء حملة أخرى قد يوصل الرسالة إلى العميل مرتين. هل تنشئها؟', (string)$tw['name'], (int)$tw['total'])], 409);
         }
         // كل المحادثات: بنجيبها صفحة صفحة (حد أقصى 1000)
         $rows = [];
@@ -169,6 +171,13 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
         if (!$c) $J(['error' => t('الحملة غير موجودة.')], 404);
         if (!can('inbox.manage') && !is_ws_owner() && (int)($c['user_id'] ?? 0) !== (int)(current_user()['id'] ?? 0)) $J(['error' => t('لا يمكنك التحكم في حملة أنشأها زميل.')], 403);
         $op = msg_in($_POST, 'op');
+        if ($op === 'retry') { // غير المؤكدة: بقرار المستخدم وحده، ونبحث عن كل رسالة في محادثتها قبل إعادتها
+            $st = db()->prepare("UPDATE msg_campaign_items SET status = 'queued', error = CONCAT('retry:', COALESCE(sent_at, UTC_TIMESTAMP())), sent_at = NULL WHERE campaign_id = ? AND status = 'unsure'"); $st->execute([$c['id']]);
+            if (!($n = $st->rowCount())) $J(['error' => t('لا توجد رسائل غير مؤكدة في هذه الحملة.')], 409);
+            save_setting('camp_resumed_' . (int)$c['id'], gmdate('Y-m-d H:i:s'));
+            db()->prepare("UPDATE msg_campaigns SET status = 'running', finished_at = NULL WHERE id = ? AND status IN ('running','paused','done')")->execute([$c['id']]);
+            log_activity('campaign.retry', $c['name'] . ' (' . $n . ')'); $J(['ok' => true, 'n' => $n]);
+        }
         $flow = ['pause' => ['paused', ['running']], 'resume' => ['running', ['paused']], 'cancel' => ['cancelled', ['running', 'paused']]][$op] ?? null;
         if (!$flow) $J(['error' => t('طلب غير صحيح.')], 400);
         if ($op === 'resume') save_setting('camp_resumed_' . (int)$c['id'], gmdate('Y-m-d H:i:s'));
@@ -202,9 +211,11 @@ if ($isPost) {
             } elseif (mb_strlen($text) > 1000) {
                 flash('error', t('نص الرسالة أطول من %s حرف.', 1000));
             } else {
-                ip_private_reply($z, $postId, $commentId, $accId, $text);
-                log_activity('inbox.private_reply', $commentId);
-                flash('success', t('أُرسلت رسالة خاصة إلى صاحب التعليق.'));
+                $rs = mo_send('pr:' . $commentId . ':' . md5($text), function () use ($z, $postId, $commentId, $accId, $text) { ip_private_reply($z, $postId, $commentId, $accId, $text); });
+                if ($rs === 'ok') log_activity('inbox.private_reply', $commentId);
+                if ($rs === 'busy') flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.'));
+                elseif ($rs === 'unsure') flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.'));
+                else flash('success', $rs === 'dup' ? t('أُرسلت هذه الرسالة الخاصة من قبل، فلم تُرسل مرة أخرى.') : t('أُرسلت رسالة خاصة إلى صاحب التعليق.'));
             }
             redirect($back);
         }
@@ -249,7 +260,8 @@ if ($isPost) {
                 $att = media_lib_file('attachment') ?: ($_FILES['attachment'] ?? null);
                 $upErr = is_array($att) && empty($att['lib']) ? (int)($att['error'] ?? 0) : 0;
                 $lim = msg_limit(msg_in($_POST, 'platform'));
-                if ($sid !== '' && in_array($sid, $_SESSION['ibx_sent'] ?? [], true)) { $back .= '#bottom'; break; }
+                // المفتاح من المحادثة ورقم الإرسال والمحتوى: تعديل النص رسالة جديدة، وإعادة النص نفسه ليست كذلك
+                $mk = 'in:' . $convId . ':' . $sid . ':' . md5($text . '|' . (is_array($att) ? ($att['lib_id'] ?? (is_file((string)($att['tmp_name'] ?? '')) ? md5_file($att['tmp_name']) : '')) : ''));
                 if ($upErr && $upErr !== UPLOAD_ERR_NO_FILE) { flash('error', $upErr === UPLOAD_ERR_INI_SIZE || $upErr === UPLOAD_ERR_FORM_SIZE ? t('الملف أكبر من الحجم المسموح.') : t('لم يكتمل رفع الملف. حاول مرة أخرى.')); break; }
                 if (mb_strlen($text) > $lim) { flash('error', t('نص الرسالة أطول من %s حرف.', $lim)); break; }
                 if (media_is_file($att)) {
@@ -263,8 +275,11 @@ if ($isPost) {
                 if ($text === '' && !$attachUrl) {
                     flash('error', t('اكتب رسالة الأول.'));
                 } else {
-                    $z->sendMessage($convId, $accId, $text, $attachUrl, $attachType);
-                    if ($sid !== '') $_SESSION['ibx_sent'] = array_slice(array_merge($_SESSION['ibx_sent'] ?? [], [$sid]), -30);
+                    $snd = function () use ($z, $convId, $accId, $text, $attachUrl, $attachType) { $z->sendMessage($convId, $accId, $text, $attachUrl, $attachType); };
+                    $rs = $sid === '' ? (mo_try($mk . bin2hex(random_bytes(6)), $snd) ? 'ok' : 'unsure') : mo_send($mk, $snd, 86400, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); });
+                    if ($rs === 'busy') { flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.')); $back .= '#bottom'; break; }
+                    if ($rs === 'unsure') { log_activity('inbox.reply_unsure', $convId); flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.')); $back .= '#bottom'; break; }
+                    if ($rs === 'dup') { $back .= '#bottom'; break; }
                     log_activity('inbox.reply', $convId); if (function_exists('wq_replied')) wq_replied((int)ws('id'), $convId);
                     try { acr_sug_forget((int)ws('id'), 'dm', $convId); } catch (Throwable $e) { error_log('inbox sug: ' . $e->getMessage()); }
                     // الرسالة وصلت: أي خطأ بعد هذه النقطة لا يظهر للمستخدم كفشل إرسال
@@ -283,7 +298,10 @@ if ($isPost) {
                 } elseif (mb_strlen($text) > msg_limit('facebook')) {
                     flash('error', t('نص الرسالة أطول من %s حرف.', msg_limit('facebook')));
                 } else {
-                    ip_accept_request($z, $convId, $accId, $text);
+                    $rs = mo_send('ac:' . $convId, function () use ($z, $convId, $accId, $text) { ip_accept_request($z, $convId, $accId, $text); }, 600, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); });
+                    if ($rs === 'busy') { flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.')); break; }
+                    if ($rs === 'unsure') { flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.')); break; }
+                    if ($rs === 'dup') { flash('info', t('قُبل هذا الطلب من قبل، فلم يُرسل رد آخر.')); $back = url('inbox', ['c' => $convId, 'a' => $accId]); break; }
                     if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'c:' . $convId);
                     log_activity('inbox.accept', $convId);
                     log_activity('inbox.reply', $convId);
@@ -918,7 +936,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
     <div id="camp-dock" role="region" aria-label="<?= e(t('الحملات')) ?>" class="hidden fixed bottom-5 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 lg:start-auto lg:end-20 lg:translate-x-0 rtl:lg:translate-x-0 z-40 w-[min(380px,92vw)] rounded-2xl border border-ink-200 bg-white shadow-2xl"></div>
     <script>window.IBX = <?= json_encode(['ws' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), 'platform' => $platform, 'acct' => $acctFilter, 'status' => $status, 'plus' => $next ? '+' : '',
         'partial' => t('تم: %s من %s. %s'), 'offList' => t('منها %s غير ظاهرة في القائمة'), 'noteDel' => t('حذف هذه الملاحظة؟'), 'assigned' => t('تم حفظ الإسناد.'), 'stateSaved' => t('تم حفظ الحالة.'), 'noCamps' => t('لا توجد حملات بعد. حدّد محادثات ثم اضغط «حملة رسائل».'),
-        'campAsk' => t('ستُرسل الرسالة إلى %s عميل، واستُبعد %s. هل تبدأ الحملة؟'), 'campMore' => t('تقتصر الحملة على أحدث 1000 محادثة.'), 'start' => t('ابدأ الحملة'), 'archAsk' => t('أرشفة %s محادثة؟'), 'skippedL' => t('استُبعد'), 'close' => t('إغلاق'), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًا.'), 'ocrOld' => t('قراءة النص غير متاحة في هذا المتصفح.'),
+        'campAsk' => t('ستُرسل الرسالة إلى %s عميل، واستُبعد %s. هل تبدأ الحملة؟'), 'campMore' => t('تقتصر الحملة على أحدث 1000 محادثة.'), 'start' => t('ابدأ الحملة'), 'archAsk' => t('أرشفة %s محادثة؟'), 'skippedL' => t('استُبعد'), 'unsureL' => t('غير مؤكدة'), 'unsureT' => t('انقطع الاتصال أثناء إرسالها، وربما وصلت.'), 'retry' => t('أعد إرسال غير المؤكدة'), 'retryQ' => t('إعادة إرسال %s رسالة غير مؤكدة؟ نبحث أولًا عن كل رسالة في محادثتها ولا نعيد ما وجدناه، لكن قد تصل رسالة مرتين إن تأخر ظهورها.'), 'again' => t('أنشئ حملة أخرى'), 'close' => t('إغلاق'), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًا.'), 'ocrOld' => t('قراءة النص غير متاحة في هذا المتصفح.'),
         'n' => t('%s محادثة'), 'sel' => t('محدد'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'done' => t('تم: %s'), 'started' => t('بدأت الحملة: %s محادثة'), 'skipped' => t('اتستبعد %s'),
         'campaigns' => t('الحملات'), 'running' => t('شغالة'), 'paused' => t('متوقفة'), 'done2' => t('خلصت'), 'cancelled' => t('اتلغت'), 'pause' => t('إيقاف مؤقت'), 'resume' => t('كمّل'), 'cancel' => t('إلغاء'),
         'sent' => t('أُرسلت'), 'failed' => t('فشل'), 'left' => t('فاضل'), 'eta' => t('حوالي %s دقيقة'), 'confirmCancel' => t('إلغاء الحملة؟ الرسائل التي أُرسلت لن تُستعاد.'), 'pickFirst' => t('حدد محادثة واحدة على الأقل.'), 'confirmAi' => t('سيُحلَّل %s محادثة بالذكاء الاصطناعي (طلب واحد لكل 20 محادثة). هل تتابع؟'), 'ocrRun' => t('بيقرا الصورة...'), 'ocrNone' => t('مالقيناش كلام في الصورة.'), 'ocrCors' => t('لا تسمح المنصة بقراءة هذه الصورة من المتصفح. افتحها واحفظها ثم ارفعها.'), 'copied' => t('اتنسخ'), 'insert' => t('حطه في الرد'), 'copy' => t('نسخ')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
