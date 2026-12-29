@@ -3858,3 +3858,4 @@ button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-
 main .adq{width:24px;height:24px;min-height:24px}
 .pr-sortw .input{margin:0!important;width:auto;min-height:40px;padding-block:.35rem;font-size:.8rem}.pr-colmore{width:100%;justify-content:center;min-height:40px;font-size:.8rem}.pr-colerr{font-size:.75rem;color:#b91c1c;margin:.25rem 0}html.dark .pr-colerr{color:#fca5a5}
 @media (min-width:768px){.pr-g{grid-template-columns:20px minmax(140px,1.3fr) minmax(150px,1.2fr) 118px minmax(125px,1.3fr) minmax(210px,1.4fr) 40px}}
+.rfqh-more{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px;color:rgb(var(--ink-600));font-size:12px}
