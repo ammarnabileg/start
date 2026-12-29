@@ -287,6 +287,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <div data-for-mode="reply_mode:fixed">
                   <div class="flex items-center justify-between"><label class="label !mb-0" for="au-reply"><?= e(t('نص الرد العام')) ?> <span class="text-ink-500 font-normal" id="au-reqlbl"></span></label><span class="au-cnt text-xs text-ink-500 tabular-nums" data-for="comment_reply" dir="ltr"></span></div>
                   <textarea id="au-reply" data-ai="auto_msg,polish_reply" name="comment_reply" rows="2" maxlength="1000" class="input" dir="auto"><?= e($a['commentReply'] ?? '') ?></textarea>
+                  <p class="text-xs text-ink-500 mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
                 </div>
               </section>
               <?php endif; ?>
@@ -297,6 +298,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <div data-for-mode="dm_mode:fixed">
                   <div class="flex items-center justify-between"><label class="label !mb-0" for="au-dm"><?= e(t('نص الرسالة')) ?></label><span class="au-cnt text-xs text-ink-500 tabular-nums" data-for="dm_message" dir="ltr"></span></div>
                   <textarea id="au-dm" data-ai="auto_msg,improve" name="dm_message" rows="3" maxlength="1000" class="input" dir="auto" placeholder="<?= e(t('أهلًا! السعر ... وللطلب راسلنا هنا')) ?>"><?= e($a['dmMessage'] ?? '') ?></textarea>
+                  <p class="text-xs text-ink-500 mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
                   <p class="text-xs text-ink-500 mt-1 <?= $isDm ? '' : 'hidden' ?>" data-dmonly><?= e(t('من دون كلمات محددة، لا يتكرر النص الثابت في المحادثة نفسها قبل مرور 12 ساعة.')) ?></p>
                 </div>
                 <div data-for-mode="dm_mode:ai" class="hidden space-y-2">

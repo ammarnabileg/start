@@ -607,7 +607,7 @@ function crm_channels(): array
 /** ملء متغيرات الرسائل والإيميلات: {name} {company} {me} {book} {site} */
 function crm_fill_vars(string $b, array $l): string
 {
-    $first = preg_split('/\s+/u', trim((string)$l['name']))[0] ?? '';
+    $first = first_name((string)$l['name']);
     $me = '';
     if (!empty($l['owner_id'])) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([(int)$l['owner_id']]); $me = (string)$st->fetchColumn(); }
     $site = (string)setting('crm_site_url_' . (int)ws('id'), '');
