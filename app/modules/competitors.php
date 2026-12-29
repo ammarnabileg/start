@@ -309,6 +309,7 @@ function comp_check_run(array $c): int
     $new = comp_snapshot((string)$c['url']);
     // لو الموقع مش بيفتح بنحتفظ بآخر نسخة سليمة عشان المقارنة الجاية تبقى مع آخر بيانات حقيقية
     $keep = !empty($new['ok']) ? $new : (!empty($old) ? array_merge($old, ['ok' => false, 'err' => $new['err'] ?? '', 'at' => time()]) : $new);
+    if (($keep['err'] ?? '') !== '') $keep['err'] = note_from((string)$keep['err']);
     $ev = comp_diff($old, $new);
     $pdo = db(); $wid = (int)$c['workspace_id'];
     $pdo->prepare('UPDATE competitors SET snap = ?, last_check = NOW(), last_ok = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($keep, JSON_UNESCAPED_UNICODE), !empty($new['ok']) ? 1 : 0, (int)$c['id'], $wid]);

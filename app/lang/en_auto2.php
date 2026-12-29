@@ -11981,4 +11981,7 @@ Here is your quote: %s
     'رابط غير صالح' => 'Invalid link',
     'أُلغي اشتراكك' => 'You are unsubscribed',
     'لن تصلك منا رسائل بريدية بعد الآن.' => 'You will not get any more emails from us.',
+    'انتهت مهلة التوليد.' => 'The generation timed out.',
+    'حُذف المنشور قبل توليد ملفاته.' => 'The post was deleted before its files were generated.',
+    'لم تصل نتيجة من خدمة التوليد.' => 'The generation service returned no result.',
 ];
