@@ -615,7 +615,7 @@ function app_icon_v(): string
     static $v = null; if ($v !== null) return $v; $f = ROOT_DIR . '/uploads/branding/app-icon.png'; $up = setting('app_icon', '') === '1' && is_file($f);
     return $v = substr(sha1('2|' . (trim((string)setting('site_name', '')) ?: t('لوحة النشر')) . '|' . ($up ? filemtime($f) . filesize($f) : '')), 0, 10);
 }
-const CLEAN_SKIP = 'mcp|cron|ui_js|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
+const CLEAN_SKIP = 'mcp|cron|ui_js|co_logo|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
 
 /** رابط واحد: نسبي (index.php?p=x) أو مطلق على موقعنا */
 function clean_url(string $u): string
@@ -649,6 +649,20 @@ function js_shared(string $name, array $data, array $own = []): string
         foreach ((array)glob($dir . '/*') as $o) if (@filemtime($o) < time() - 30 * 86400) @unlink($o); // نسخ قديمة
     } elseif (@filemtime($p) < time() - 86400) @touch($p);
     return '<script src="index.php?p=ui_js&amp;h=' . $h . '"></script>' . $in;
+}
+/** شعار شركة محفوظ على الخادم: رابط موقّع يخرج قبل الجلسة وقاعدة البيانات ويحفظه المتصفح شهرًا. '' إن لم يكن الشعار محفوظًا */
+function co_logo_url(string $file): string
+{
+    $n = basename($file, '.img'); $m = (int)@filemtime($file);
+    return preg_match('/^[a-f0-9]{40}$/', $n) && $m && @filesize($file) ? 'index.php?p=co_logo&h=' . $n . '&v=' . $m . '&s=' . substr(hash_hmac('sha256', 'co_logo' . $n, app_key()), 0, 24) : '';
+}
+function co_logo_quick(): void
+{
+    $h = $_GET['h'] ?? ''; $s = $_GET['s'] ?? ''; $f = UPLOADS_DIR . '/logos/' . (is_string($h) ? $h : '') . '.img'; $i = false;
+    if (is_string($h) && is_string($s) && preg_match('/^[a-f0-9]{40}$/', $h) && hash_equals(substr(hash_hmac('sha256', 'co_logo' . $h, app_key()), 0, 24), $s)) $i = @getimagesize($f);
+    header('X-Content-Type-Options: nosniff');
+    if (!$i || !in_array($i['mime'], ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) { http_response_code(404); header('Cache-Control: no-store'); exit; }
+    header('Content-Type: ' . $i['mime']); header('Content-Length: ' . filesize($f)); header('Cache-Control: private, max-age=2592000, immutable'); readfile($f); exit;
 }
 /** يرد قبل فتح الجلسة وقاعدة البيانات: لا ينتظر عملية طويلة، والمحتوى نصوص واجهة لا بيانات */
 function js_shared_send(): void
