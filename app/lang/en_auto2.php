@@ -11984,4 +11984,6 @@ Here is your quote: %s
     'انتهت مهلة التوليد.' => 'The generation timed out.',
     'حُذف المنشور قبل توليد ملفاته.' => 'The post was deleted before its files were generated.',
     'لم تصل نتيجة من خدمة التوليد.' => 'The generation service returned no result.',
+    'تعذّر قياس سرعة الموقع من Google PageSpeed (رمز الخطأ %s).' => 'Google PageSpeed could not measure this website (error code %s).',
+    'لم يصل رد من Google PageSpeed، فلم تُقس سرعة الموقع.' => 'No reply from Google PageSpeed, so the website speed was not measured.',
 ];
