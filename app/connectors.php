@@ -22,7 +22,7 @@ function connector_registry(): array
             // بيتأكد إن المفاتيح شغالة قبل الحفظ. يرجع وصف قصير أو يرمي Exception
             'test' => function (array $c): string {
                 $profiles = (new Zernio($c['api_key']))->profiles();
-                return count($profiles) . ' Profile';
+                return t('عدد ملفات النشر: %s', count($profiles));
             },
         ],
         'sms_gate' => [
@@ -34,7 +34,7 @@ function connector_registry(): array
             'help' => t('نزّل تطبيق SMS Gateway for Android على الموبايل اللي فيه الخط، افتح Settings ← Cloud server وسجّل، وانسخ اليوزر والباسورد من هناك.'),
             'fields' => [
                 ['key' => 'server', 'label' => t('السيرفر'), 'type' => 'select', 'options' => ['cloud' => t('سحابة التطبيق (الأسهل)'), 'private' => t('سيرفر خاص بيك')], 'default' => 'cloud'],
-                ['key' => 'url', 'label' => t('رابط السيرفر الخاص (للسيرفر الخاص بس)'), 'placeholder' => 'https://sms.yourdomain.com', 'optional' => true],
+                ['key' => 'url', 'label' => t('رابط السيرفر الخاص'), 'placeholder' => 'https://sms.yourdomain.com', 'optional' => true, 'only' => ['server', 'private']],
                 ['key' => 'user', 'label' => t('اسم المستخدم'), 'placeholder' => 'ABCDEF'],
                 ['key' => 'pass', 'label' => t('كلمة السر'), 'secret' => true],
                 ['key' => 'sim', 'label' => t('رقم الشريحة (لو الموبايل فيه أكتر من خط)'), 'placeholder' => '1', 'optional' => true],
@@ -138,7 +138,7 @@ function connector_registry(): array
             ]]],
             'fields' => [
                 ['key' => 'host', 'label' => t('سيرفر SMTP'), 'placeholder' => 'mail.yourdomain.com'],
-                ['key' => 'port', 'label' => t('البورت'), 'placeholder' => '465', 'default' => '465'],
+                ['key' => 'port', 'label' => t('البورت'), 'placeholder' => '465', 'default' => '465', 'port' => true],
                 ['key' => 'secure', 'label' => t('التشفير'), 'type' => 'select', 'options' => ['ssl' => 'SSL (465)', 'tls' => 'TLS (587)', 'none' => t('من غير تشفير (25)')], 'default' => 'ssl'],
                 ['key' => 'user', 'label' => t('اسم المستخدم'), 'placeholder' => 'reports@yourdomain.com'],
                 ['key' => 'pass', 'label' => t('كلمة السر'), 'secret' => true],
@@ -306,7 +306,7 @@ function connector_err_clean(string $msg, array $creds = []): string
 /** يضيف اتصال جديد، أو يعدّل اتصال موجود لو اتبعت $id */
 function save_connector(PDO $pdo, int $wid, string $provider, array $credentials, array $settings = [], string $info = '', ?string $label = null, ?int $id = null): int
 {
-    $enc = encrypt_secret(json_encode($credentials)); $GLOBALS['conn_cache_drop'] = true;
+    $info = mb_substr($info, 0, 255); $enc = encrypt_secret(json_encode($credentials)); $GLOBALS['conn_cache_drop'] = true;
     if ($id) {
         $pdo->prepare("UPDATE connectors SET credentials = ?, settings = ?, info = ?, label = COALESCE(?, label), checked_at = NOW() WHERE id = ? AND workspace_id = ?")
             ->execute([$enc, json_encode($settings), $info, $label, $id, $wid]);

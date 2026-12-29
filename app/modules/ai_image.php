@@ -122,12 +122,13 @@ function img_or_models(array $c): array
     if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-image', 'name' => 'Demo image model (محاكاة)', 'img_in' => true, 'usd' => 0.0]];
     $file = UPLOADS_DIR . '/cache/openrouter_img_models2_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
     if (is_file($file) && filemtime($file) > time() - 21600) { $j = json_decode((string)file_get_contents($file), true); if (is_array($j) && $j) return $j; }
+    if (is_file($file . '.f') && filemtime($file . '.f') > time() - 60) return []; // فشل قبل أقل من دقيقة
     $ch = net_curl_init(ai_base('openrouter') . '/models');
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch);
     $out = [];
     foreach ((array)($j['data'] ?? []) as $m) if (in_array('image', (array)($m['architecture']['output_modalities'] ?? []), true) && strpos((string)$m['id'], 'openrouter/') !== 0) $out[] = ['id' => (string)$m['id'], 'name' => (string)($m['name'] ?? $m['id']), 'img_in' => in_array('image', (array)($m['architecture']['input_modalities'] ?? []), true), 'usd' => img_or_price((array)($m['pricing'] ?? []))];
-    if ($out) { @mkdir(dirname($file), 0750, true); @file_put_contents($file, json_encode($out)); }
+    @mkdir(dirname($file), 0750, true); if ($out) @file_put_contents($file, json_encode($out)); else @touch($file . '.f');
     return $out;
 }
 
@@ -251,12 +252,13 @@ function vid_or_models(array $c): array
     if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-video', 'name' => 'Demo video model (محاكاة)', 'durations' => [5, 10], 'ratios' => ['16:9', '9:16', '1:1'], 'usd_s' => 0.0, 'res' => []]];
     $file = UPLOADS_DIR . '/cache/openrouter_vid_models3_' . substr(sha1((string)$c['credentials']['api_key']), 0, 12) . '.json';
     if (is_file($file) && filemtime($file) > time() - 21600) { $j = json_decode((string)file_get_contents($file), true); if (is_array($j) && $j) return $j; }
+    if (is_file($file . '.f') && filemtime($file . '.f') > time() - 60) return [];
     $ch = net_curl_init(ai_base('openrouter') . '/videos/models');
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']]]);
     $j = json_decode((string)curl_exec($ch), true); curl_close($ch);
     $out = [];
     foreach ((array)($j['data'] ?? []) as $m) if (!empty($m['id'])) $out[] = ['id' => (string)$m['id'], 'name' => (string)($m['name'] ?? $m['id']), 'durations' => array_values(array_filter(array_map('intval', (array)($m['supported_durations'] ?? [])), function ($d) { return $d > 0; })), 'ratios' => array_values((array)($m['supported_aspect_ratios'] ?? [])), 'usd_s' => vid_or_price((array)($m['pricing_skus'] ?? $m['pricing'] ?? [])), 'res' => vid_or_res_prices((array)($m['pricing_skus'] ?? $m['pricing'] ?? []), (array)($m['supported_resolutions'] ?? []))];
-    if ($out) { @mkdir(dirname($file), 0750, true); @file_put_contents($file, json_encode($out)); }
+    @mkdir(dirname($file), 0750, true); if ($out) @file_put_contents($file, json_encode($out)); else @touch($file . '.f');
     return $out;
 }
 

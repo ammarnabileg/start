@@ -17,6 +17,7 @@ $tabs = [
     'messages' => t('الرسائل'),
     'reports' => t('التقارير'),
 ];
+foreach (['tab', 'sec', 'a', 'detail', 'acc', 'pl', 'ppid', 'sg'] as $k0) if (isset($_GET[$k0]) && !is_string($_GET[$k0])) unset($_GET[$k0]);
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? (string)$_GET['tab'] : 'overview';
 $sec = in_array($_GET['sec'] ?? '', ['insights', 'facebook', 'youtube', 'ga'], true) ? (string)$_GET['sec'] : 'insights';
 $per = an_period($_GET);
@@ -32,7 +33,7 @@ if (isset($_GET['detail'])) {
     $pPl = preg_replace('/[^a-z]/', '', (string)($_GET['pl'] ?? ''));
     $ppid = preg_replace('/[^a-zA-Z0-9_:\-\.]/', '', (string)($_GET['ppid'] ?? ''));
     $out = ['timeline' => [], 'timelineError' => null, 'reactions' => null, 'reactionsError' => null];
-    if (!$z || $postId === '' || ($allowed !== null && (!in_array($pAcc, $allowed, true) || !hash_equals(an_post_sig($postId, $pAcc, $ppid), (string)($_GET['sg'] ?? ''))))) {
+    if (!$z || $postId === '' || ($allowed !== null && !in_array($pAcc, $allowed, true)) || !hash_equals(an_post_sig($postId, $pAcc, $ppid), (string)($_GET['sg'] ?? ''))) {
         $out['timelineError'] = $z && $postId !== '' ? t('هذا المنشور غير متاح لك.') : t('لا يوجد اتصال بخدمة النشر.');
         echo json_encode($out);
         exit;
@@ -77,7 +78,10 @@ if (isset($_GET['detail'])) {
 /* ---------- حفظ وسوم منشور (محلي في قاعدة البيانات) ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'tags') {
     $postId = preg_replace('/[^a-zA-Z0-9_\-]/', '', (string)($_POST['post_id'] ?? ''));
-    $saved = false;
+    $saved = false; $tA = is_string($_POST['acc'] ?? null) ? $_POST['acc'] : ''; $tP = is_string($_POST['ppid'] ?? null) ? $_POST['ppid'] : '';
+    if (!(can('posts.manage') || can('posts.create')) || ($allowed !== null && !in_array($tA, $allowed, true)) || !hash_equals(an_post_sig($postId, $tA, $tP), is_string($_POST['sg'] ?? null) ? $_POST['sg'] : '')) {
+        flash('error', t('هذا المنشور غير متاح لك.')); redirect(url('analytics', ['tab' => 'posts']));
+    }
     if ($postId !== '' && an_tags_available() && (can('posts.manage') || can('posts.create'))) {
         $raw = array_unique(array_filter(array_map('an_clean_tag', explode(',', str_replace('،', ',', (string)($_POST['tags'] ?? ''))))));
         try { an_set_tags($postId, $raw); $saved = true; } catch (Throwable $e) {}
@@ -765,7 +769,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 </table>
               </div>
               <div class="text-center mt-3"><button type="button" class="btn-ghost text-sm hidden" id="an-more"></button></div>
-              <script type="application/json" id="an-posts-data"><?= json_encode(['rows' => $rows, 'L' => $L, 'detailUrl' => url('analytics', ['detail' => '__ID__']), 'csrf' => csrf_token(), 'back' => $q(), 'tagsOk' => an_tags_available()], $jsonFlags) ?></script>
+              <script type="application/json" id="an-posts-data"><?= json_encode(['rows' => $rows, 'L' => $L, 'detailUrl' => url('analytics', ['detail' => '__ID__']), 'csrf' => csrf_token(), 'back' => $q(), 'tagsOk' => an_tags_available() && (can('posts.manage') || can('posts.create'))], $jsonFlags) ?></script>
               <script>
               (function () {
                 var D = JSON.parse(document.getElementById('an-posts-data').textContent), L = D.L, rows = D.rows;
@@ -856,7 +860,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   m.forEach(function (a) { h += '<li><div class="flex justify-between text-xs"><span class="text-ink-600">' + esc(a[0]) + '</span><b class="tabular-nums text-ink-900">' + num(a[1]) + '</b></div><div class="h-1.5 rounded-full bg-ink-200 overflow-hidden"><div class="h-full bg-brand-500 rounded-full" style="width:' + (a[1] / mx * 100) + '%"></div></div></li>'; });
                   h += '</ul>' + (x.url ? '<a class="link text-xs mt-3 inline-block" href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(L.open) + '</a>' : '') +
                     (x.sync === 'pending' ? '<p class="text-[11px] text-amber-700 mt-2">' + esc(L.pending) + '</p>' : '') +
-                    (D.tagsOk ? '<form method="post" class="mt-4 an-tagform"><input type="hidden" name="_csrf" value="' + esc(D.csrf) + '"><input type="hidden" name="action" value="tags"><input type="hidden" name="back" value="' + esc(D.back) + '"><input type="hidden" name="post_id" value="' + esc(x.id) + '">' +
+                    (D.tagsOk ? '<form method="post" class="mt-4 an-tagform"><input type="hidden" name="_csrf" value="' + esc(D.csrf) + '"><input type="hidden" name="action" value="tags"><input type="hidden" name="back" value="' + esc(D.back) + '"><input type="hidden" name="post_id" value="' + esc(x.id) + '"><input type="hidden" name="acc" value="' + esc(x.accountId) + '"><input type="hidden" name="ppid" value="' + esc(x.ppid) + '"><input type="hidden" name="sg" value="' + esc(x.sg) + '">' +
                       '<label class="label">' + esc(L.tags) + '</label><div class="flex gap-2"><input name="tags" class="input py-1.5 text-sm" maxlength="300" value="' + esc(x.tags.join(', ')) + '" placeholder="' + esc(L.tagsHint) + '"><button class="btn-ghost text-sm">' + esc(L.save) + '</button></div></form>' : '') + '</div>' +
                     '<div class="lg:col-span-2 space-y-4"><div><p class="text-xs font-semibold text-ink-700 mb-2">' + esc(L.growth) + '</p><div class="an-tl text-xs text-ink-500">' + esc(L.loading) + '</div></div>' +
                     '<div><p class="text-xs font-semibold text-ink-700 mb-2">' + esc(L.reactions) + '</p><div class="an-re text-xs text-ink-500">' + esc(L.loading) + '</div></div></div></div>';

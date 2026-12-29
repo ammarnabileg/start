@@ -227,7 +227,7 @@ function rp_ads(int $wid, array $per): ?array
     $get = function (string $from, string $to, string $fx) use ($clients, $fxd) {
         if ($fxd && is_file($fxd . '/' . $fx)) return json_decode((string)file_get_contents($fxd . '/' . $fx), true)['campaigns'] ?? [];
         $all = [];
-        foreach ($clients as $c) $all = array_merge($all, (array)(ads_campaigns($c['z'], array_filter(['fromDate' => $from, 'toDate' => $to, 'limit' => 100, 'profileId' => $c['pid']]))['campaigns'] ?? []));
+        foreach ($clients as $c) $all = array_merge($all, ads_campaigns_all($c['z'], array_filter(['fromDate' => $from, 'toDate' => $to, 'profileId' => $c['pid']]), $mo, 10)); // كل الصفحات: أول 100 حملة وحدها تُنقص الإنفاق
         return ads_unique($all); // اتصالان بالحساب نفسه لا يضاعفان الإنفاق
     };
     [$cur, $err] = an_try(function () use ($get, $per) { return $get($per['from'], $per['to'], 'ads.json'); });
