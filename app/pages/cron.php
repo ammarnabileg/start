@@ -277,6 +277,8 @@ else try {
     // نسخة للقراءة بس من المنافسات الحقيقية للديمو (كل نص ساعة بالكتير)
     if (function_exists('tnd_feed_export')) { try { tnd_feed_export(); } catch (Throwable $t) {} }
     if (function_exists('mm_tick_all')) { try { $mm = mm_tick_all(); if ($mm !== '') $out[] = 'market_mail: ' . $mm; } catch (Throwable $t) { $out[] = 'market_mail=error'; } }
+    // مستندات الموردين: تنبيه قبل انتهائها بشهر وعند انتهائها (داخل المنصة فقط)
+    if (function_exists('vendors_docs_tick_all')) { try { $vd = vendors_docs_tick_all(); if ($vd) $out[] = 'vendor_docs: ' . $vd; } catch (Throwable $t) { $out[] = 'vendor_docs=error'; } }
     // المنافسات والمناقصات: تنبيه بالجديد المطابق لكل شركة عندها معرفة (الكلمات بتيجي من معرفتها)
     try {
         foreach (db()->query("SELECT DISTINCT k.workspace_id FROM kb_sections k JOIN workspaces w ON w.id = k.workspace_id WHERE " . ws_access_where('w') . " AND k.section IN ('company', 'services', 'frame_ref')")->fetchAll(PDO::FETCH_COLUMN) as $tw) {

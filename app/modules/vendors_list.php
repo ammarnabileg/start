@@ -123,6 +123,7 @@ function vendors_trash_back(int $wid, int $tid, int $uid, bool $mgr): string
         $t = $pdo->prepare("SELECT 1 FROM $tb WHERE id = ?"); $t->execute([$old]); if ($t->fetchColumn()) unset($s['row']['id']); // الرقم أخذه سجل آخر بعد إعادة تشغيل قاعدة البيانات
         crm_row_in($tb, $s['row'], $wid); $id = isset($s['row']['id']) ? $old : (int)$pdo->lastInsertId();
         foreach (['vendor_contacts' => 'vendor_id', 'vendor_rfq_quotes' => 'rfq_id', 'vendor_rfq_mail_skip' => 'rfq_id'] as $t2 => $k) foreach ((array)($s[$t2] ?? []) as $r) { $r[$k] = $id; if ($id !== $old) unset($r['id']); crm_row_in($t2, $r, $wid, 'IGNORE'); }
+        if (!$rfq && $id !== $old) foreach (['vendor_notes', 'vendor_docs', 'vendor_deliv'] as $t2) $pdo->prepare("UPDATE $t2 SET vendor_id = ? WHERE vendor_id = ? AND workspace_id = ?")->execute([$id, $old, $wid]);
         foreach ((array)($s['vendor_links'] ?? []) as $l) { $v = (int)$l['vendor_id'] === $old ? $id : (int)$l['vendor_id']; $d = (int)$l['dist_id'] === $old ? $id : (int)$l['dist_id']; $o = $v === $id ? $d : $v; // الطرف الآخر قد يكون حُذف أيضًا
             $c = $pdo->prepare('SELECT 1 FROM vendors WHERE id = ? AND workspace_id = ?'); $c->execute([$o, $wid]); if ($c->fetchColumn()) { $pdo->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$v, $d]); vendors_roles_sync($o); } }
         if (!$rfq) vendors_roles_sync($id);
@@ -139,6 +140,7 @@ function vendors_trash_purge(int $wid, int $lim = 200): int
     foreach ($q->fetchAll() as $x) { $s = json_decode((string)$x['data'], true) ?: [];
         if ($x['kind'] === 'rfq') { if (!empty($s['row']['state'])) vendors_rfq_unpin($wid, (string)$s['row']['state']);
             foreach (array_merge([$s['row']['file_path'] ?? ''], array_column((array)($s['vendor_rfq_quotes'] ?? []), 'file_path')) as $p) if ($p && preg_match('#^' . $wid . '/(q_)?[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p)) @unlink(UPLOADS_DIR . '/rfq/' . $p); }
+        else vendors_file_purge($wid, (int)$x['ref_id']);
         db()->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([(int)$x['id']]); $n++; }
     return $n;
 }
@@ -196,7 +198,7 @@ function vendors_phones_fill(int $wid, array $vids): void
 function vendors_people_of(int $wid, array $co): array
 {
     $out = array_fill_keys(array_keys($co), []); if (!$co) return [];
-    $st = db()->prepare('SELECT vendor_id, id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE workspace_id = ? AND vendor_id IN (' . implode(',', array_map('intval', array_keys($co))) . ') ORDER BY id'); $st->execute([$wid]);
+    $st = db()->prepare('SELECT vendor_id, id, name, title, email, phone, linkedin, notes, is_main FROM vendor_contacts WHERE workspace_id = ? AND vendor_id IN (' . implode(',', array_map('intval', array_keys($co))) . ') ORDER BY is_main DESC, id'); $st->execute([$wid]);
     foreach ($st->fetchAll() as $x) { $v = (int)$x['vendor_id']; unset($x['vendor_id']); if ($x['name'] === '-') $x['name'] = ''; $x['wa'] = vendors_wa($x['phone'], $co[$v]); $out[$v][] = $x; }
     return $out;
 }
