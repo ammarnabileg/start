@@ -266,7 +266,10 @@ function kb_fold(string $s): string
 function kb_has_word(string $text, string $word): bool
 {
     $w = kb_fold($word); if ($w === '') return false;
-    return preg_match('/(?<![\p{L}\p{N}])(?:[وف]?[بلك]?(?:ال)?|[وف]?لل)?' . preg_quote($w, '/') . '(?![\p{L}\p{N}])/u', kb_fold($text)) === 1;
+    // من 4 أحرف فأكثر تُقبل اللواحق الشائعة: refunds وcancelled ومديركم وشكوتي. تفويت طلب التحويل أسوأ من تحويل زائد
+    $re = preg_quote($w, '/'); $suf = '';
+    if (mb_strlen($w) >= 4) { $suf = "(?:'?s|es|l?ed|l?ing|d|كم|كن|هم|ها|نا|ني|ين|ون|ات|ان|ك|ه|ي)?"; if (mb_substr($w, -1) === 'ه') $re = preg_quote(mb_substr($w, 0, -1), '/') . '[هت]'; }
+    return preg_match('/(?<![\p{L}\p{N}])(?:[وف]?[بلك]?(?:ال)?|[وف]?لل)?' . $re . $suf . '(?![\p{L}\p{N}])/u', kb_fold($text)) === 1;
 }
 
 function kb_intent(string $q): array

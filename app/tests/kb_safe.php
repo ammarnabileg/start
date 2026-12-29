@@ -85,7 +85,7 @@ $r = json_decode($web('p=knowledge&ajax=rows&k=pos_offers'), true); $is('12 serv
 $is('12 other sections refused', isset(json_decode($web('p=knowledge&ajax=rows&k=company'), true)['error']), true);
 kb_save($wid, 'faq', ['rows' => array_slice($F, 0, 50)]); $is('12 fifty stay in the page', preg_match('/data-section="faq"[^>]*data-cold/', $web('p=knowledge')), 0);
 // 23 و24: كلمات كاملة بحروف موحدة
-foreach ([['اريد محامين', 'محامي', false], ['كلمت المحامي', 'محامي', true], ['ابلغ عنكم', 'أبلغ', true], ['عايز فلوسي!', 'فلوسي', true], ['وللمحامي حق', 'محامي', true], ['refund please', 'Refund', true], ['refunded', 'refund', false], ['x', '', false]] as $x) $is("23 {$x[0]} / {$x[1]}", kb_has_word($x[0], $x[1]), $x[2]);
+foreach ([['اريد محامين', 'محامي', false], ['كلمت المحامي', 'محامي', true], ['ابلغ عنكم', 'أبلغ', true], ['عايز فلوسي!', 'فلوسي', true], ['وللمحامي حق', 'محامي', true], ['refund please', 'Refund', true], ['refunded', 'refund', true], ['refundable rate', 'refund', false], ['اريد مديركم', 'مدير', true], ['مديرية التعليم', 'مدير', false], ['x', '', false]] as $x) $is("23 {$x[0]} / {$x[1]}", kb_has_word($x[0], $x[1]), $x[2]);
 $is('24 discounts and place', kb_intent('في مكانكم خصومات'), ['services', 'contact']); $is('24 part of a word', kb_intent('قرأت احكام المسابقة'), []);
 foreach (['بكام الغسيل' => 'services', 'والأسعار؟' => 'services', 'بتفتحوا امتى' => 'hours', 'هيوصل لحد البيت' => 'policy', 'فين الفرع' => 'contact', 'do you deliver' => 'policy', 'يوم الجمعة' => 'hours', 'بالتقسيط' => 'policy'] as $q => $w) $is("24 $q", in_array($w, kb_intent($q), true), true);
 // 31 و55
