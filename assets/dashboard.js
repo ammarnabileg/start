@@ -74,7 +74,7 @@
   applyLayout(); if (grid && window.MutationObserver) new MutationObserver(function () { fill(); }).observe(grid, { childList: true });
   // الحفظ في الحساب، والمتصفح نسخة احتياطية
   var pt = null;
-  function push(clear) { clearTimeout(pt); var f = new FormData(); f.append('_csrf', D.csrf); f.append('lay', clear ? '' : JSON.stringify(lay));
+  function push(clear) { clearTimeout(pt); var f = new FormData(); f.append('_csrf', D.csrf); if (clear) f.append('reset', 1); else f.append('lay', JSON.stringify(lay));
     return fetch(D.layUrl, { method: 'POST', body: f, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return !!j.ok; }, function () { return false; }).then(function (ok) { if (!ok && window.fxToast) fxToast(D.saveErr, false); return ok; }); }
   function save() { clearTimeout(pt); pt = setTimeout(function () { push(); }, 600); if (grid) lay.order = $$(':scope > [data-w]', grid).map(function (w) { return w.dataset.w; }); store.set(KK, JSON.stringify(lay)); }
   function editOn(on) {
