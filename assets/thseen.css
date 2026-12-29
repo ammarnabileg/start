@@ -3985,3 +3985,5 @@ iframe.mc-se{display:block;width:100%;height:130px;min-height:130px;padding:0;ba
 .kb-scope>.kb-sc-h .kb-sc-ic{background:rgb(7 130 72);color:#fff}.kb-scope>.kb-sc-h .kb-sc-name{background:#fff}.kb-scope :is(.kb-row,.kb-row *){scroll-margin-top:calc(var(--kb-top,63px) + 80px)}
 html.dark .kb-scope{border-color:#1f4a35}html.dark .kb-scope>.kb-sc-h{background:#12351f;border-bottom-color:#256b45}html.dark .kb-scope>.kb-sc-h .kb-sc-name{background:#0b1f14;color:#f1f5f3}
 .vd-cov-s h3{position:sticky;top:0;z-index:1;margin-inline:-.35rem;padding:.4rem .6rem;border-radius:10px;background:#dcf5e6;color:#0b3d24}.vd-cov-s h3 small{color:#1f5a3c}html.dark .vd-cov-s h3{background:#12351f;color:#e8f7ee}html.dark .vd-cov-s h3 small{color:#b9dcc8}
+/* شركة المرسل في البريد */
+.mi-og{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;margin-top:.8rem;padding:.55rem .75rem;border:1px solid rgb(var(--ink-200));border-radius:10px;font-size:.86rem}.mi-og p{margin:0;overflow-wrap:anywhere}.mi-og div{display:flex;flex-wrap:wrap;gap:.4rem}.mi-og bdi{color:rgb(var(--ink-600))}.mi-og a{text-decoration:underline}.mi-og .mi-er{flex-basis:100%}
