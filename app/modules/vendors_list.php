@@ -13,18 +13,21 @@ function vendors_pick(array $rows, array $rq, array $f): array
     $q = $nz(mb_substr($s('q'), 0, 100)); $st = $s('st'); $re = $s('re'); $co = $s('co'); $so = $s('so'); $d = (int)($f['d'] ?? 1) < 0 ? -1 : 1;
     $svc = array_filter((array)($f['svc'] ?? []), 'is_string');
     $loc = function (array $r): string { return implode(lang() === 'en' ? ', ' : '، ', array_filter([$r['city'], vendors_country_name($r['country'])])); };
-    $rows = array_values(array_filter($rows, function (array $r) use ($q, $nz, $st, $re, $co, $svc, $loc) {
-        if ($st !== '' && !(['active' => $r['status'] === 'active', 'potential' => $r['status'] === 'potential', 'none' => !(int)$r['ppl'], 'multi' => count($r['ofl']) > 1, 'orphan' => !$r['ofl']][$st] ?? true)) return false;
+    $rows = array_values(array_filter($rows, function (array $r) use ($q, $nz, $st, $re, $co, $svc, $loc, $f) {
+        if (!vendors_ui_hit($r, $f)) return false;
+        if ($st !== '' && !(['active' => $r['status'] === 'active', 'potential' => $r['status'] === 'potential', 'review' => $r['status'] === 'review', 'none' => !(int)$r['ppl'], 'multi' => count($r['ofl']) > 1, 'orphan' => !$r['ofl']][$st] ?? true)) return false;
         $em = $r['email'] || (int)$r['emails']; $ph = $r['phone'] || (int)$r['phones'];
         if ($re === 'em' && !$em || $re === 'ph' && !$ph || $re === 'no' && ($em || $ph)) return false;
         if ($co !== '' && mb_strtolower(vendors_country_key($r['country'])) !== mb_strtolower(vendors_country_key($co))) return false;
         if ($svc && !array_intersect($svc, array_map('mb_strtolower', $r['svc']))) return false;
         return $q === '' || mb_strpos($nz(implode(' ', array_merge([$r['name'], (string)$r['domain'], (string)$r['email'], (string)$r['phone'], $loc($r), (string)$r['country'], (string)$r['notes']], $r['svc']))), $q) !== false; }));
-    $key = ['name' => function ($r) { return mb_strtolower((string)$r['name']); }, 'loc' => function ($r) use ($loc) { return mb_strtolower($loc($r)); }, 'st' => function ($r) { return (string)$r['status']; },
+    $key = ['name' => function ($r) { return mb_strtolower((string)$r['name']); }, 'loc' => function ($r) use ($loc) { return mb_strtolower($loc($r)); }, 'st' => function ($r) { return (int)array_search($r['status'], array_keys(vendors_st()), true); }, 'last' => function ($r) { return ($r['last'] ?? '') !== '' ? (int)strtotime($r['last'] . ' UTC') : 0; },
         'of' => function ($r) { return count($r['ofl']); }, 'ppl' => function ($r) { return (int)$r['ppl']; }, 'rfq' => function ($r) use ($rq) { return (int)($rq[(int)$r['id']]['n'] ?? 0); }][$so] ?? null;
     if ($key) { $k = array_map($key, $rows); $c = class_exists('Collator') ? new Collator('ar') : null; $o = array_keys($rows);
         usort($o, function ($a, $b) use ($k, $c, $d) { $x = $k[$a]; $y = $k[$b]; $v = is_int($x) ? $x <=> $y : ($c ? (int)$c->compare($x, $y) : strcmp($x, $y)); return $v * $d ?: $a <=> $b; });
         $rows = array_map(function ($i) use ($rows) { return $rows[$i]; }, $o); }
+    else usort($rows, function ($a, $b) { return ($b['star'] ?? 0) <=> ($a['star'] ?? 0); }); // بلا ترتيب مختار: المفضلة أولًا، والبقية كما هي
+    $g = $s('gr'); if (in_array($g, ['sector', 'country', 'status'], true)) { $m = []; foreach ($rows as $r) $m[(int)$r['id']] = vendors_ui_group($r, $g); usort($rows, function ($a, $b) use ($m) { $x = $m[(int)$a['id']]; $y = $m[(int)$b['id']]; return [$x[0], $x[1]] <=> [$y[0], $y[1]]; }); }
     return $rows;
 }
 
@@ -74,7 +77,7 @@ function vendors_rev(array $v): string
 function vendors_diff(array $cur, array $new): array
 {
     $l = ['name' => t('اسم الشركة'), 'domain' => t('الدومين'), 'email' => t('الإيميل'), 'phone' => t('الهاتف'), 'country' => t('الدولة'), 'city' => t('المدينة'), 'services' => t('الخدمات والمنتجات'), 'status' => t('الحالة'), 'rating' => t('التقييم'), 'notes' => t('ملاحظات')];
-    $sn = ['active' => t('نتعامل معه'), 'potential' => t('محتمل'), 'paused' => t('متوقف')]; $o = [];
+    $sn = vendors_st_names(); $o = [];
     foreach ($new as $k => $v) { if (!isset($l[$k])) continue; $a = $cur[$k] ?? ''; if ($k === 'services') { $a = implode('، ', vendors_svc_names($a)); $v = implode('، ', vendors_svc_names($v)); } if ($k === 'status') { $a = $sn[$a] ?? $a; $v = $sn[$v] ?? $v; }
         if ((string)$a !== (string)$v) $o[] = [$l[$k], mb_substr((string)$a, 0, 160), mb_substr((string)$v, 0, 160), $k]; }
     return $o;
