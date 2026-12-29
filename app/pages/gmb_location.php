@@ -68,20 +68,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     };
     $okMsg = ''; $warn = ''; $rows = [];
     // نفس التعديل على فروع أخرى مختارة، من الفروع المسموحة للعضو فقط
-    $applyAll = function (array $body, string $logKey, string $msg, string $what = '') use ($z, $acc, $lid, $loc, $options, $where, &$okMsg, &$warn) {
+    $applyAll = function (array $body, string $logKey, string $msg, string $what = '') use ($z, $acc, $lid, $loc, $options, $where, &$okMsg, &$warn, &$extra) {
         gmb_update_location($z, $acc, $lid, $body); log_activity($logKey, $where . ($what !== '' ? ' · ' . $what : ''));
         $want = array_filter((array)($_POST['also'] ?? []), 'is_string'); $ok = 1; $fail = [];
         if ($want) @set_time_limit(300);
         foreach ($options as $o) {
             if (!in_array($o['key'], $want, true) || $o['key'] === $loc['key'] || $o['location'] === '') continue;
             try { gmb_update_location($z, $o['account'], $o['location'], $body); log_activity($logKey, mb_substr($o['label'], 0, 120)); $ok++; }
-            catch (ZernioException $ex) { $fail[] = $o['label'] . ': ' . gmb_err($ex, true); }
+            catch (ZernioException $ex) { $extra['failed'][] = $o['key']; $fail[] = $o['label'] . ': ' . gmb_err($ex, true); }
         }
         $okMsg = $ok > 1 ? t('%s - اتحفظ على %s فروع.', $msg, $ok) : $msg;
         if ($fail) $warn = t('ما اتحفظش على الفروع دي:') . ' ' . implode(' · ', $fail);
     };
     $cur = function () use ($in): string {
-        $c = strtoupper($in('currency')); if (!preg_match('/^[A-Z]{3}$/', $c)) throw new GmbInputException(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.')); return $c;
+        $c = strtoupper($in('currency')); if (!preg_match('/^[A-Z]{3}$/', $c)) throw new GmbInputException(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.'));
+        if ($c !== strtoupper($in('currency0')) && !in_array($c, array_merge(array_column(countries(), 'cur'), ['USD', 'EUR', 'GBP', 'TRY', 'INR', 'PKR', 'CHF', 'CAD', 'AUD', 'JPY', 'CNY']), true)) throw new GmbInputException(t('لا نعرف العملة %s. اكتب رمزًا مثل SAR أو USD.', $c)); return $c;
     };
     $actionUri = function () use ($in): string {
         $u = gmb_url($in('uri')); if (mb_strlen($u) > 2000 || !filter_var($u, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $u)) throw new GmbInputException(t('اكتب رابطًا كاملًا يبدأ بـ https://، بلا مسافات.')); return $u;
@@ -149,11 +150,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $fresh(function () use ($z, $acc, $lid) { return gmb_location_details($z, $acc, $lid); }, function ($d) { return $d['specialHours'] ?? null; });
             $list = []; $seen = [];
             foreach (array_keys((array)($_POST['sp_date'] ?? [])) as $i) {
-                $date = $cell('sp_date', $i); if ($date === '') continue;
+                $date = $cell('sp_date', $i); if ($date === '') { if (!empty($_POST['sp_closed'][$i]) || $cell('sp_from', $i) !== '' || $cell('sp_to', $i) !== '') throw new GmbInputException(t('حدّد التاريخ في كل سطر من المواعيد الخاصة، أو أزل السطر.')); continue; }
                 $isD = function (string $x): bool { return (bool)preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $x, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
                 if (!$isD($date)) throw new GmbInputException(t('تاريخ مش صحيح.'));
                 $closed = !empty($_POST['sp_closed'][$i]);
-                $end = $cell('sp_end', $i); if (!$isD($end) || $end < $date) $end = $date; // فترة أكثر من يوم تبقى كما هي
+                $end = $cell('sp_end', $i); if ($isD($end) && $end < $date) throw new GmbInputException(t('الفترة تنتهي في %s، أي قبل بدايتها الجديدة. أزل السطر وأضف كل يوم في سطر.', $end)); if (!$isD($end) || $end < $date) $end = $date; // فترة أكثر من يوم تبقى كما هي
                 if (isset($seen[$date]) && ($closed || $seen[$date] === 'closed')) throw new GmbInputException(t('التاريخ %s مكرر، وأحد السطرين مغلق. اترك سطرًا واحدًا.', $date));
                 $seen[$date] = $closed ? 'closed' : 'open';
                 $p = ['startDate' => gmb_date_obj($date), 'endDate' => gmb_date_obj($end), 'closed' => $closed];
@@ -192,14 +193,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'services') {
             $now = $fresh(function () use ($z, $acc, $lid) { return gmb_services($z, $acc, $lid); });
             $items = gmb_parse_services($in('services'), $cur(), $now, $in('src'), strtoupper($in('currency0')), $rows);
-            if (!$items && $now && empty($_POST['all_closed'])) throw new GmbInputException(t('ستُحذف كل الخدمات من Google. أكّد الحذف قبل الحفظ.'));
+            $free = function (array $l): int { return count(array_filter($l, function ($x) { return ($x['freeFormServiceItem']['label']['displayName'] ?? '') !== ''; })); };
+            if (!$free($items) && $free((array)$now) && empty($_POST['all_closed'])) throw new GmbInputException(t('ستُحذف كل الخدمات من Google. أكّد الحذف قبل الحفظ.'));
             gmb_update_services($z, $acc, $lid, $items);
             log_activity('gmb.services_update', $where . ' · ' . count($items));
             $wrote('gmb_services_sig', gmb_services_sig($items), $rows);
             $okMsg = t('تم حفظ الخدمات.');
         } elseif ($action === 'menu') {
             $curMenus = $fresh(function () use ($z, $acc, $lid) { return gmb_food_menus($z, $acc, $lid); });
-            $cc = $cur(); $menuName = mb_substr($in('menu_name'), 0, 140) ?: 'Menu';
+            $cc = $cur(); $menuName = mb_substr($in('menu_name'), 0, 140); if ($menuName === '') throw new GmbInputException(t('اكتب اسم القائمة.'));
             $first = gmb_parse_menu($in('menu'), $cc, (array)($curMenus[0] ?? []), $in('src'), strtoupper($in('currency0')), $rows);
             $first['labels'] = $first['labels'] ?? [[]]; $first['labels'][0]['displayName'] = $menuName;
             gmb_update_food_menus($z, $acc, $lid, array_merge([$first], array_slice($curMenus, 1))); // المنيوهات الأخرى تبقى
@@ -343,6 +345,7 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
         <?php
     };
     ?>
+    <?php if (is_string($_GET['loc'] ?? null) && $_GET['loc'] !== '' && $loc && $loc['key'] !== $_GET['loc']): ?><p class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-sm" role="status"><?= e(t('لم نجد الفرع المطلوب. المعروض الآن: %s', $loc['label'])) ?></p><?php endif; ?>
     <?php if ($stale): ?><p class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-sm" role="status"><?= e(t('Google لا يستجيب الآن، وما تراه نسخة محفوظة من قبل. انتظر حتى يعود قبل التعديل، لأن الحفظ سيُرفض.')) ?></p><?php endif; ?>
     <?php /* ================= الهيدر + مبدّل الفروع ================= */ ?>
       <div class="ui-head">

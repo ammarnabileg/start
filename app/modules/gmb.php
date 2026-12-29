@@ -63,7 +63,7 @@ function gmb_accounts(Zernio $z): array
 /** فروع (Locations) حساب جوجل بيزنس */
 function gmb_locations(Zernio $z, string $accountId): array
 {
-    return $z->request('GET', '/v1/accounts/' . rawurlencode($accountId) . '/gmb-locations', ['limit' => 100]);
+    return $z->request('GET', '/v1/accounts/' . rawurlencode($accountId) . '/gmb-locations', ['limit' => 500]); // الحد الأعلى المتاح، وما زاد عنه يظهر له تنبيه
 }
 
 /**
@@ -92,7 +92,7 @@ function gmb_location_options(Zernio $z, array $accounts): array
             $name = trim((string)($l['name'] ?? ''));
             $label = $name ?: $accName;
             if (!empty($l['address'])) $label .= ' · ' . $l['address'];
-            $out[] = ['key' => $accId . '|' . ($l['id'] ?? ''), 'account' => $accId, 'location' => (string)($l['id'] ?? ''), 'label' => $label];
+            $out[] = ['key' => $accId . '|' . ($l['id'] ?? ''), 'account' => $accId, 'location' => (string)($l['id'] ?? ''), 'label' => $label] + (!empty($r['hasMore']) ? ['more' => $accName] : []);
         }
     }
     return $out;
@@ -119,6 +119,7 @@ function gmb_pick_location(array $options, bool $allowAll = false): ?array
 function gmb_options_note(array $options): void
 {
     $bad = array_filter($options, function ($o) { return !empty($o['failed']); });
+    if ($m = array_unique(array_filter(array_column($options, 'more')))) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4" role="status">' . e(t('تظهر أول 500 فرع فقط من: %s', implode('، ', $m))) . '</div>';
     if ($bad) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4" role="status">' . e(t('تعذّر تحميل فروع هذه الحسابات، فالقائمة قد تكون ناقصة: %s', implode('، ', array_column($bad, 'label')))) . '</div>';
 }
 
