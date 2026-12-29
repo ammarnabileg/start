@@ -70,6 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($rm[(string)$me['id']]) && !($status === false && empty($inv['email']))) { setting_json_edit('ws_removed_' . (int)$inv['workspace_id'], function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; }); }
         if (empty($inv['email']) && $inv['role'] === 'owner') { flash('error', t('هذا الرابط لم يعد صالحًا. اطلب دعوة باسمك.')); redirect(url('dashboard')); }
         if (!valid_role((string)$inv['role'], (int)$inv['workspace_id'])) { flash('error', t('دور هذه الدعوة لم يعد موجودًا. اطلب دعوة جديدة.')); redirect(url('dashboard')); }
+        if ($status !== 'active') inv_acc_join((int)$inv['workspace_id'], (int)$inv['id'], (int)$me['id'], $status === 'pending'); // قبل العضوية لا بعدها
         $pdo->beginTransaction(); // المقعد والعضوية معًا: فشل الإدراج لا يستهلك مقعدًا
         try {
         if ($status !== 'active' && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم (ومنهم من له دعوة معلّقة)، يُحجز ذرّيًّا
@@ -93,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('dashboard'));
     }
     if ($status === 'pending' && !empty($inv['email'])) {
-        $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$inv['workspace_id'], $me['id']]);
+        $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$inv['workspace_id'], $me['id']]); acc_perm_put((int)$inv['workspace_id'], (int)$me['id'], []);
     }
     if (!empty($inv['email']) && !empty($inv['id'])) $pdo->prepare('DELETE FROM workspace_invites WHERE id = ?')->execute([(int)$inv['id']]); // دعوة باسمه: رفضها تتلغي
     flash('success', t('رفضت الدعوة.'));

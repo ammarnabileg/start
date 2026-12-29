@@ -110,9 +110,36 @@ function ach_record(int $wid, array $accs): void
         }
     } catch (Throwable $e) { error_log('ach_record: ' . $e->getMessage()); }
 }
-/** سجل كل حساب، الأحدث أولًا */
+/** سجل كل حساب: عدد أحداثه، ومرات توقفه في 90 يومًا، وآخر 8 أحداث. لكل حساب وحده، فحساب كثير التذبذب لا يخفي سجل غيره */
 function ach_map(int $wid): array
 {
-    $o = []; foreach ((array)sec_try(function () use ($wid) { $st = db()->prepare('SELECT acc_id, st, at FROM acc_health WHERE workspace_id = ? ORDER BY id DESC LIMIT 3000'); $st->execute([$wid]); return $st->fetchAll(); }, []) as $r) $o[(string)$r['acc_id']][] = $r;
-    return $o;
+    return (array)sec_try(function () use ($wid) {
+        $o = []; $st = db()->prepare('SELECT acc_id, COUNT(*) n, SUM(st = 0 AND at > ?) bad FROM acc_health WHERE workspace_id = ? GROUP BY acc_id'); $st->execute([gmdate('Y-m-d H:i:s', time() - 90 * 86400), $wid]);
+        foreach ($st->fetchAll() as $r) $o[(string)$r['acc_id']] = ['n' => (int)$r['n'], 'bad' => (int)$r['bad'], 'ev' => []];
+        foreach (array_chunk(array_map('strval', array_keys($o)), 50) as $ids) {
+            $p = []; foreach ($ids as $id) array_push($p, $wid, $id);
+            $st = db()->prepare(implode(' UNION ALL ', array_fill(0, count($ids), '(SELECT id, acc_id, st, at FROM acc_health WHERE workspace_id = ? AND acc_id = ? ORDER BY id DESC LIMIT 8)'))); $st->execute($p);
+            $ev = $st->fetchAll(); usort($ev, function ($a, $b) { return (int)$b['id'] <=> (int)$a['id']; }); foreach ($ev as $r) $o[(string)$r['acc_id']]['ev'][] = $r;
+        }
+        return $o;
+    }, []);
+}
+
+/** حسابات العضو تُحدد عند دعوته، فلا يرى غيرها ولو لحظة بعد قبوله. الدعوة برابط تحفظها برقم الدعوة حتى يُعرف صاحبها */
+function acc_perm_put(int $wid, int $uid, array $ids): void
+{
+    if (!$ids && !isset((json_decode((string)setting('acc_perm_' . $wid, ''), true) ?: [])[$uid])) return;
+    setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid, $ids) { if ($ids) $m[$uid] = array_values($ids); else unset($m[$uid]); return $m; });
+}
+function inv_acc_map(int $wid): array { return json_decode((string)setting('acc_inv_' . $wid, ''), true) ?: []; }
+function inv_acc_put(int $wid, int $inv, array $ids): void
+{
+    if (!$ids && !isset(inv_acc_map($wid)[$inv])) return;
+    $st = db()->prepare('SELECT id FROM workspace_invites WHERE workspace_id = ?'); $st->execute([$wid]); $live = array_flip(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+    setting_json_edit('acc_inv_' . $wid, function (array $m) use ($inv, $ids, $live) { $m = array_intersect_key($m, $live); if ($ids) $m[$inv] = array_values($ids); else unset($m[$inv]); return $m; });
+}
+/** قبل الانضمام برابط أو دعوة بريد: يُنقل القيد إلى العضو. رابط بلا قيد لا يرفع قيدًا وضعته دعوة باسمه */
+function inv_acc_join(int $wid, int $inv, int $uid, bool $pending): void
+{
+    $ids = (array)(inv_acc_map($wid)[$inv] ?? []); if ($ids || !$pending) acc_perm_put($wid, $uid, $ids);
 }
