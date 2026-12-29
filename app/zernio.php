@@ -842,9 +842,10 @@ class ZernioMulti extends Zernio
         }
 
         // 3) profileId محدد: يروح للاتصال صاحب البروفايل
-        if (!empty($query['profileId'])) {
+        $pf = $query['profileId'] ?? ($method !== 'GET' && strpos($path, '/v1/queue') === 0 && is_array($body) ? ($body['profileId'] ?? '') : ''); // تعديل الطابور يحمل البروفايل في الجسم: كان يذهب إلى أول اتصال
+        if (!empty($pf)) {
             foreach ($this->profiles as $id => $p) {
-                if ($p === $query['profileId']) return $this->clients[$id]->request($method, $path, $query, $body, $multipart);
+                if ($p === $pf) return $this->clients[$id]->request($method, $path, $query, $body, $multipart);
             }
         }
 
