@@ -1,0 +1,45 @@
+<?php
+// المنافسات: التذكير المتوقف افتراضيًا، و«المسندة إليّ»، والنشاط الذي فيه فاصلة، والسحب بعد الفشل. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (['ai', 'ai_jobs', 'ai_kb'] as $f) if (is_file(__DIR__ . "/../$f.php")) require_once __DIR__ . "/../$f.php";
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
+$base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $jar = tempnam(sys_get_temp_dir(), 'jar'); $db = db();
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 0, 500) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$web = function (string $q, ?array $post = null, bool $multi = false) use ($base, $jar) {
+    $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 60];
+    if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $multi ? $post : http_build_query($post)];
+    curl_setopt_array($c, $o); return (string)curl_exec($c);
+};
+$csrf = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : (preg_match('/name="csrf-token" content="([^"]+)"/', $h, $m) ? $m[1] : ''); };
+$mail = 'td' . getmypid() . '@test.invalid';
+$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Kb', ?, ?, 'user')")->execute([$mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $uid = (int)$db->lastInsertId();
+$mk = function () use ($db, $uid): int { $db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Kb', ?, 'approved', 'active', NOW())")->execute([$uid]); $w = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')")->execute([$w, $uid]); return $w; };
+$wid = $mk();
+$web('p=pref&lang=ar'); $web('p=login', ['_csrf' => $csrf($web('p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']); $h = $web('p=tenders'); $t = $csrf($h); $is('page opens', $t !== '' && strpos($h, 'id="tnd"') !== false, true);
+$post = function (string $a, array $x = [], bool $multi = false) use ($web, $t) { $r = $web('p=tenders', $x + ['_csrf' => $t, 'action' => $a], $multi); $p = strpos($r, '{'); return $p === false ? ['raw' => mb_substr($r, 0, 200)] : (json_decode(substr($r, $p), true) ?: ['raw' => mb_substr($r, 0, 200)]); };
+$GLOBALS['__ws_override'] = $db->query('SELECT w.*, \'owner\' my_role FROM workspaces w WHERE id = ' . $wid)->fetch();
+$day = fn(int $n) => fmt_date(gmdate('Y-m-d H:i:s', time() + 86400 * $n) . 'Z', 'Y-m-d');
+$add = function (string $n, ?int $d, string $act = 'x') use ($db) { static $i = 0; $db->prepare("INSERT INTO tenders (src, ext_id, ref, name, agency, activity, type, country, deadline, first_seen, last_seen) VALUES ('etimad', ?, ?, ?, 'جهة', ?, 'عامة', 'SA', ?, NOW(), NOW())")->execute([992000000 + getmypid() * 10 + ++$i, 'TS' . getmypid() . $i, $n, $act, $d === null ? null : date('Y-m-d H:i:s', time() + 86400 * $d)]); return (int)$db->lastInsertId(); };
+$a = $add('قريبة', 20); $b = $add('تُغلق غدًا', 1); $c = $add('قُدّمت', 1); $old = $add('انتهت', -90);
+// 14
+$act = 'أعمال تجربة، وصيانة, وتشغيل ' . getmypid(); $add('نشاط بفاصلة', 9, $act); save_setting('tnd_cfg_' . $wid, json_encode(['add' => ['قديمة، مجمّعة'], 'off' => []]));
+$is('14 old saved list still split', tnd_cfg()['add'], ['قديمة', 'مجمّعة']); $post('kw_bulk', ['on' => '1', 'ws' => json_encode([$act])]); unset($GLOBALS['__settings']);
+$is('14 activity kept whole', tnd_cfg()['add'], ['قديمة', 'مجمّعة', $act]); $post('kw_add', ['w' => 'واحدة، اثنتان']); unset($GLOBALS['__settings']); $is('14 typed words split', array_slice(tnd_cfg()['add'], -3), [$act, 'واحدة', 'اثنتان']);
+$post('kw_bulk', ['on' => '0', 'ws' => json_encode([$act])]); unset($GLOBALS['__settings']); $is('14 can be removed', in_array($act, tnd_cfg()['add'], true), false);
+// 15
+$w = fn(int $id, string $op, string $v) => $post('work', ['id' => $id, 'op' => $op, 'v' => $v]);
+$is('15 in time', $w($a, 'due', $day(2))['warn'] ?? null, ''); $is('15 past', ($x = $w($b, 'due', $day(-2)))['ok'] && $x['warn'] !== '', true); $is('15 after closing', ($x = $w($b, 'due', $day(9)))['ok'] && strpos($x['warn'], $day(1) === '' ? '-' : date('d/m/Y', strtotime($day(1)))) !== false, true); $is('15 saved anyway', $x['w']['due'] ?? '', $day(9));
+foreach ([$a, $b, $c, $old] as $i) $w($i, 'owner', (string)$uid); $w($c, 'due', $day(1)); $post('applied', ['id' => $c]);
+// 16
+$nt = fn() => (int)$db->query("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = $wid AND kind = 'tender' AND body LIKE 'تذكير%'")->fetchColumn(); unset($GLOBALS['__settings']);
+tnd_tick(); $is('16 off by default', [$nt(), tnd_cfg()['rem']], [0, false]); $post('cfg', ['min_days' => 2, 'freq' => 'off', 'rem' => '1']); unset($GLOBALS['__settings']); $is('16 turned on', tnd_cfg()['rem'], true);
+tnd_tick(); $is('16 due in 2 days and closing tomorrow', $nt(), 2); tnd_tick(); $is('16 not twice', $nt(), 2); $w($a, 'due', $day(1)); tw_remind(); $is('16 new date reminds', $nt(), 3);
+$txt = notif_text($db->query("SELECT * FROM crm_notifs WHERE workspace_id = $wid AND body LIKE 'تذكير: الموعد%' ORDER BY id DESC LIMIT 1")->fetch()); $is('16 text', strpos($txt, 'قريبة') !== false && strpos($txt, '%s') === false, true);
+$post('cfg', ['min_days' => 2, 'freq' => 'off', 'rem' => '0']); unset($GLOBALS['__settings']); $w($a, 'due', $day(3)); tnd_tick(); $is('16 off again', $nt(), 3);
+// 17
+$h = $web('p=tenders'); preg_match('~id="tnd-data">(.*?)</script>~s', $h, $m); $J = json_decode($m[1] ?? '', true); $R = array_column($J['r'] ?? [], null, 0);
+$is('17 count', preg_match('/data-cnt="mine"[^>]*>(\d+)</', $h, $m) ? $m[1] : '', '4'); $is('17 owner sent', [$R[$a][31][5] ?? 0, $R[$a][31][6] ?? ''], [$uid, $day(3)]); $is('17 old assigned tender is there', isset($R[$old]), true); $is('17 sort and filter', [strpos($h, 'data-mk-sort="wk"') > 0, strpos($h, 'data-f="own"') > 0], [true, true]);
+// 13: لا إنترنت هنا، فكل المصادر تفشل
+$q1 = $post('pull', ['co' => 'JO']); $q2 = $post('pull', ['co' => 'JO']); $is('13 failure can be retried the same day', [$q1['ok'] ?? null, $q2['error'] ?? 1], [false, $q1['error'] ?? 0]); $is('13 day not marked', tnd_live('tenders_pull_day_f_JO'), '');
+echo $bad ? "$bad of $n tender checks failed\n" : "OK tenders: $n checks\n"; exit($bad ? 1 : 0);
