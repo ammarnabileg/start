@@ -10206,4 +10206,8 @@ Here is your quote: %s
     'وهو نموذج الموقع، فيتوقف في موقعك أيضًا حتى تختار غيره.' => 'It is also your website form, so it stops on your website until you choose another one.',
     'لم يُحفظ شيء، فقد عدّل زميل هذه الأهداف بعد أن فتحت الصفحة: %s. ما كتبته باقٍ في خاناته، واحفظ مرة أخرى إن أردت استبدالها.' => 'Nothing was saved because a teammate changed these goals after you opened the page: %s. Your numbers are still in their fields. Save again if you want to replace theirs.',
     'أهداف العملاء والصفقات تظهر لمدير العملاء فقط.' => 'Only the customer manager can see customer and deal goals.',
+    'الحسابات المسموحة: %s' => 'Allowed accounts: %s',
+    'تعذر تحميل الحسابات الآن، فسيرى العضو كل الحسابات عند انضمامه. تستطيع تحديدها له من تبويب الأعضاء.' => 'The accounts could not be loaded, so the member will see every account after joining. You can limit them later from the Members tab.',
+    'الحسابات المسموحة' => 'Allowed accounts',
+    'يرى العضو وينشر على ما تختاره فقط من لحظة انضمامه. من يدير الفريق يرى كل الحسابات دائمًا.' => 'From the moment they join, the member sees and posts to only the accounts you choose. Anyone who manages the team always sees every account.',
 ];
