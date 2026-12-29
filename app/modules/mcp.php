@@ -321,7 +321,7 @@ function mcp_tools(): array
         ['name' => 'list_ad_campaigns', 'description' => 'List the ad campaigns saved in this workspace, with the id, name, platform, and state of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'delete_post', 'description' => 'Permanently delete a post of any status by its id. A draft that waits for approval cannot be deleted here. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string']]]],
         ['name' => 'delete_content_plan', 'description' => 'Permanently delete an AI content plan and its unsent drafts by its id. This cannot be undone. It needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['plan_id'], 'properties' => ['plan_id' => ['type' => 'integer']]]],
-        ['name' => 'auto_launch_ad_campaign', 'description' => 'Launch a saved ad campaign automatically, but ONLY if its daily budget is within a cap. This spends real money and needs an admin token. Always ASK the user for the highest daily budget they allow, then pass it as max_daily_budget: if the campaign\'s budget is higher, nothing launches and you are told to adjust. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id', 'max_daily_budget'], 'properties' => [
+        ['name' => 'auto_launch_ad_campaign', 'description' => 'Launch a saved ad campaign automatically, but ONLY if its daily budget is within a cap. This spends real money and needs an admin token. Always ASK the user for the highest daily budget they allow, then pass it as max_daily_budget: if the campaign\'s budget is higher, nothing launches and you are told to adjust. Use list_ad_campaigns to find the id.', 'inputSchema' => ['type' => 'object', 'required' => ['campaign_id', 'max_daily_budget', 'currency'], 'properties' => ['currency' => ['type' => 'string', 'description' => 'Currency of max_daily_budget, e.g. SAR. Must match the ad account currency.'],
             'campaign_id' => ['type' => 'integer', 'description' => 'Ad build id (from list_ad_campaigns)'],
             'max_daily_budget' => ['type' => 'number', 'description' => 'Maximum daily budget the user allows, in the account currency (ask the user)'],
         ]]],
@@ -1018,7 +1018,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Launching ad campaigns (real spend) needs an "admin" token.');
             if (!function_exists('ab_get') || !function_exists('ab_main_budget')) return $err('Ad builder not available.');
             $cid = (int)($args['campaign_id'] ?? 0);
-            $cap = (float)($args['max_daily_budget'] ?? 0);
+            $cap = (float)ads_amount($args['max_daily_budget'] ?? '');
             if (!$cid) return $err('campaign_id is required (from list_ad_campaigns).');
             if ($cap <= 0) return $err('max_daily_budget is required - ASK the user for the highest daily budget they allow before launching, then pass it here.');
             $build = ab_get((int)ws('id'), $cid);
@@ -1026,6 +1026,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $d = (array)($build['data'] ?? []);
             $budget = ab_main_budget($d); $curr = (string)($d['currency'] ?? '');
             if ($budget <= 0) return $err(t('لا توجد ميزانية يومية محددة لهذه الحملة. حدّدها في المنصة أولًا.'));
+            $cc = strtoupper(trim(is_string($args['currency'] ?? null) ? $args['currency'] : '')); // 100 ريال ليست 100 دولار
+            if ($cc !== strtoupper($curr)) return $err('This campaign\'s budget is in ' . $curr . ' (' . $budget . ' per day). ASK the user for the highest daily budget in ' . $curr . ', then call again with max_daily_budget and currency= . $curr . .');
             if ($budget > $cap) return $text(t('لن تُطلق الحملة: ميزانيتها اليومية %s أكبر من الحد المسموح به %s. اطلب من المستخدم رفع الحد أو خفض ميزانية الحملة.', ads_money($budget, $curr), ads_money($cap, $curr)));
             return mcp_do_admin($tokenId, 'ad_launch', 'Auto-launch ad build #' . $cid . ' (budget ' . $budget . ' ≤ cap ' . $cap . ' ' . $curr . ')', ['campaign_id' => $cid, 'max_daily' => $cap], $text, $err);
 
