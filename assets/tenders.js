@@ -27,7 +27,7 @@
   var W = { st: document.getElementById('tw-stage'), ow: document.getElementById('tw-own'), du: document.getElementById('tw-due'), l: document.getElementById('tw-l'), n: document.getElementById('tw-n'), tp: document.getElementById('tw-tpl'), f: document.getElementById('tw-f'), can: false };
   var dlg = document.getElementById('tnd-dlg'), cur = null, SEP = C.en ? ', ' : '، ';
   // فلاتر متعددة (زي المواقع الكبيرة): النشاط، النوع، الجهة، الموعد — بتتركّب فوق كروت الأرقام والبحث
-  var F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
+  var F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', own: '', dl: '' };
   var ixEl = document.getElementById('tnd-ix'), IX = null; if (ixEl) { IX = {}; ixEl.dataset.ids.split(',').forEach(function (i) { IX[i] = 1; }); }
   function facetOk(r) {
     var d = r.dataset;
@@ -38,6 +38,7 @@
     if (F.act && d.fAct !== F.act) return false;
     if (F.typ && d.fTyp !== F.typ) return false;
     if (F.agc && d.fAgc !== F.agc) return false;
+    if (F.own) { if (d.mark === 'hidden' || (F.own === 'late' ? d.late !== '1' : F.own === 'none' ? d.wk !== '1' || d.own : d.own !== F.own)) return false; }
     if (F.dl) {
       if (F.dl === 'ended') { if (d.act === '1' || d.nodl === '1') return false; }
       else { if (d.act !== '1') return false; if (d.days === '' || +d.sDl >= parseInt(F.dl, 10) * 86400) return false; }
@@ -50,15 +51,17 @@
   function urlStr() { var m = mk.state(), P = new URLSearchParams(), pg = wantPg || mk.page0(); Object.keys(F).forEach(function (k) { if (F[k]) P.set(k, F[k]); }); if (m.q) P.set('q', m.q); if (m.sort && !(m.sort === 'dl' && m.dir > 0)) { P.set('sort', m.sort); if (m.dir < 0) P.set('dir', 'desc'); } if (pg) P.set('pg', pg + 1); if (String(P) || m.stat !== STAT0) P.set('tab', m.stat || 'none'); return String(P); }
   function putUrl() { if (IX || !root.isConnected) return; var u = urlStr(); if (u === urlOn) return; urlOn = u || ' '; try { history.replaceState(history.state, '', C.url + (u ? (C.url.indexOf('?') < 0 ? '?' : '&') + u : '')); } catch (e) {} }
   var clearBtn = root.querySelector('[data-f-clear]');
-  function syncClear() { var any = IX || F.src || F.co || F.rg || F.act || F.typ || F.agc || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
+  function syncClear() { var any = IX || F.src || F.co || F.rg || F.act || F.typ || F.agc || F.own || F.dl; if (clearBtn) clearBtn.classList.toggle('hidden', !any); }
   root.querySelectorAll('[data-f]').forEach(function (s) {
-    s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear(); mk.apply(); });
+    s.addEventListener('change', function () { F[s.dataset.f] = s.value; if (s.value) s.setAttribute('data-on', '1'); else s.removeAttribute('data-on'); syncClear();
+      if (s.dataset.f === 'own' && s.value) { var on = root.querySelector('[data-mk-stat].mk-on'); if (on) { on.click(); return; } } // المسؤول عن منافسات في كل المراحل
+      mk.apply(); });
   });
   function ixOff() { if (!IX) return; IX = null; ixEl.remove(); history.replaceState(history.state, '', C.url); if (!root.querySelector('[data-mk-stat].mk-on')) { var al = root.querySelector('[data-mk-stat="all"]'); if (al) al.click(); } }
   if (ixEl) ixEl.querySelector('[data-ix-x]').addEventListener('click', function () { ixOff(); syncClear(); mk.apply(); });
   if (clearBtn) clearBtn.addEventListener('click', function () {
     ixOff();
-    F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', dl: '' };
+    F = { src: '', co: '', rg: '', act: '', typ: '', agc: '', own: '', dl: '' };
     root.querySelectorAll('[data-f]').forEach(function (s) { s.value = ''; s.removeAttribute('data-on'); });
     syncClear(); mk.apply();
   });
@@ -144,13 +147,13 @@
     needLate = function () { if (!late.length || IX) return; var st = mk.state().stat; if (st && st !== 'eval' && F.dl !== 'ended') return; K = K.concat(late); late = []; if (!run && !bar) { busy(true); next(); } };
     if (K.length) { busy(true); setTimeout(next, 200); } needLate(); })();
   // الأرقام تأتي من الخادم، ويُعدَّل منها فرق ما غيّره المستخدم وحده: تبقى صحيحة أثناء التحميل وبعد فشل دفعة
-  function flags(r) { var d = r.dataset, m = d.mark; return { match: d.match === '1', soon: d.soon === '1', all: d.act === '1', nodl: d.nodl === '1', eval: d.ev === '1', res: d.res === '1', hidden: m === 'hidden', fav: m === 'fav', applied: m === 'applied', work: m === 'study' || m === 'prep', fin: m === 'won' || m === 'lost' }; }
+  function flags(r) { var d = r.dataset, m = d.mark; return { match: d.match === '1', soon: d.soon === '1', all: d.act === '1', nodl: d.nodl === '1', eval: d.ev === '1', res: d.res === '1', hidden: m === 'hidden', fav: m === 'fav', applied: m === 'applied', mine: d.mine === '1', work: m === 'study' || m === 'prep', fin: m === 'won' || m === 'lost' }; }
   function bump(a, b) { Object.keys(b).forEach(function (k) { if (a[k] === b[k]) return; var x = root.querySelector('[data-cnt="' + k + '"]'); if (!x) return; if (x._n === undefined) x._n = +x.textContent.replace(/\D/g, '') || 0; x._n = Math.max(0, x._n + (b[k] ? 1 : -1)); x.textContent = x._n.toLocaleString('en-US'); }); }
   var J = {}; try { J = JSON.parse(document.getElementById('tnd-data').textContent).c.L; } catch (e) {}
   function setMark(r, m, many) {
     var hid = m === 'hidden', was = flags(r); r.dataset.mark = m || '';
     if (r._b) Object.keys(r._b).forEach(function (k) { r.dataset[k] = hid ? '0' : String(r._b[k]); });
-    bump(was, flags(r));
+    if (window.tndOwn) tndOwn(r, r._w); bump(was, flags(r));
     r.querySelectorAll('.t-act[data-a]').forEach(function (b) { var on = b.dataset.a === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (b.dataset.a === 'fav') b.hidden = /^(study|prep|won|lost)$/.test(m); if (b.dataset.a === 'applied') b.hidden = /^(won|lost)$/.test(m); if (b.dataset.a === 'hidden') { b.title = on ? J.unhide : J.hidden; b.setAttribute('aria-label', b.title); } });
     var p = r.querySelector('[data-mark-pill]'); if (p) { p.textContent = C.marks[m] || ''; p.classList.toggle('hidden', !m || m === 'hidden'); }
     var wb = r.querySelector('[data-wk]'); if (wb) wb.innerHTML = tndWk(r._w, m); if (r === cur) wkStage();
@@ -208,10 +211,10 @@
   function wkPaint(w, can) { W.can = can; W.ow.value = String(w.owner || 0); W.du.value = w.due || ''; W.du.setAttribute('value', w.due || ''); W.du.disabled = W.st.disabled = !can; W.n.textContent = w.n ? w.done + '/' + w.n : ''; W.tp.hidden = !can || !!w.n; W.f.hidden = !can;
     W.l.innerHTML = w.tasks.map(function (x) { return '<li><label><input type="checkbox" data-tk="' + esc(x.i) + '"' + (x.d ? ' checked' : '') + (can ? '' : ' disabled') + '><span dir="auto">' + esc(x.t) + (x.d && x.by ? '<small>' + esc(x.by) + '</small>' : '') + '</span></label>' + (can ? '<button type="button" data-tx="' + esc(x.i) + '" aria-label="' + esc(L.delT) + '" title="' + esc(L.delT) + '">×</button>' : '') + '</li>'; }).join(''); }
   function wk(op, v) { var r = cur, id = r.dataset.id, f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'work'); f.append('id', id); if (op) { f.append('op', op); f.append('v', v); }
-    return req(f).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); if (op) wk(''); return false; } if (cur === r) wkPaint(j.w, j.can); if (op) { r._w = j.c; var b = r.querySelector('[data-wk]'); if (b) b.innerHTML = tndWk(j.c, r.dataset.mark); } return true; }).catch(function () { toast(L.err, 'error'); return false; }); }
+    return req(f).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); if (op) wk(''); return false; } if (cur === r) wkPaint(j.w, j.can); if (op) { var f0 = flags(r); if (window.tndOwn) tndOwn(r, j.c); bump(f0, flags(r)); W.warn = !!j.warn; if (j.warn) toast(j.warn, 'info'); var b = r.querySelector('[data-wk]'); if (b) b.innerHTML = tndWk(j.c, r.dataset.mark); } return true; }).catch(function () { toast(L.err, 'error'); return false; }); }
   W.st.addEventListener('change', function () { var r = cur, m = W.st.value; post(m || 'clear', r.dataset.id).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); wkStage(); return; } setMark(r, j.status || ''); paint(); toast(L.saved); }).catch(function () { toast(L.err, 'error'); wkStage(); }); });
   W.ow.addEventListener('change', function () { wk('owner', W.ow.value).then(function (ok) { if (ok) toast(L.saved); }); });
-  W.du.addEventListener('change', function () { wk('due', W.du.value).then(function (ok) { if (ok) toast(L.saved); }); });
+  W.du.addEventListener('change', function () { wk('due', W.du.value).then(function (ok) { if (ok && !W.warn) toast(L.saved); }); });
   W.tp.addEventListener('click', function () { wk('tpl', ''); });
   W.f.addEventListener('submit', function (e) { e.preventDefault(); var i = W.f.querySelector('input'), v = i.value.trim(); if (!v || W.f.busy) return; W.f.busy = 1; wk('add', v).then(function (ok) { W.f.busy = 0; if (ok) { i.value = ''; i.focus(); } }); });
   W.l.addEventListener('change', function (e) { var k = e.target.dataset.tk; if (k) wk(e.target.checked ? 'tick' : 'untick', k); });

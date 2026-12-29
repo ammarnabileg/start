@@ -22,7 +22,10 @@
   // يطبّق التحديد والفلاتر على القائمة (بعد كل تحديث تلقائي كمان)
   function apply() {
     var list = document.querySelector('[data-live="list"]'); if (!list) return;
-    var its = items();
+    var its = items(), box = document.getElementById('ibx'), sg = (filt.unread ? 1 : 0) + '|' + (filt.mine ? 1 : 0) + '|' + filt.state;
+    if (box && box.dataset.scan && box.dataset.scan !== sg) { if (!apply.go) { apply.go = true; location.href = box.dataset.home; } return; } // نتيجة فلتر آخر: نعود إلى القائمة العادية بالفلتر الجديد
+    var od = document.getElementById('ibx-older');
+    if (od) { var need = !box.dataset.scan && sg !== '0|0|', oa = od.querySelector('a'), hr = oa.dataset.u + (filt.unread ? '&su=1' : '') + (filt.mine ? '&sm=1' : '') + (filt.state ? '&ss=' + encodeURIComponent(filt.state) : ''); od.classList.toggle('hidden', !need); if (oa.getAttribute('href') !== hr) oa.setAttribute('href', hr); }
     its.forEach(function (el, i) {
       if (!el.dataset.ord) el.dataset.ord = i;
       var cb = el.querySelector('.ibx-sel'), on = sel.has(el.dataset.key); if (on && el.dataset.nm) nms[el.dataset.key.split('|')[0]] = el.dataset.nm;
