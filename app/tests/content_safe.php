@@ -1,0 +1,91 @@
+<?php
+// خطة المحتوى ومخزونه، وتخصيص الرئيسية، والجرس. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require $f;
+$base = getenv('TEST_BASE2'); $mock = getenv('ZERNIO_BASE'); $bad = 0; $n = 0; $jar = tempnam(sys_get_temp_dir(), 'jar');
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . json_encode($got, JSON_UNESCAPED_UNICODE) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$ctl = function (array $a = []) use ($mock) { $c = curl_init($mock . '/ctl'); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($a ?: new stdClass())]); return json_decode((string)curl_exec($c), true); };
+$web = function (string $q, ?array $post = null, bool $follow = true) use ($base, $jar) {
+    $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => $follow, CURLOPT_TIMEOUT => 40];
+    if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)];
+    curl_setopt_array($c, $o); return html_entity_decode((string)curl_exec($c), ENT_QUOTES);
+};
+$csrf = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
+$db = db(); $mail = 'cont' . getmypid() . '@test.invalid';
+$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Safe', ?, ?, 'user')")->execute([$mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $uid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Safe', ?, 'approved', 'active', NOW())")->execute([$uid]); $wid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')")->execute([$wid, $uid]);
+save_connector($db, $wid, 'zernio', ['api_key' => 'k1'], ['profile_id' => 'prof1']);
+$w = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w WHERE id = $wid")->fetch(); $GLOBALS['__ws_override'] = $w;
+$web('p=pref&lang=ar'); // النصوص المفحوصة بالعربية
+$web('p=login', ['_csrf' => $csrf($web('p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']);
+$t = $csrf($web('p=content_plan')); $is('page opens', $t !== '', true);
+$do = function (string $p, array $a) use ($web, &$t) { $r = $web('p=' . $p, $a + ['_csrf' => $t]); $i = strpos($r, '{'); return $i === false ? [] : (json_decode(substr($r, $i), true) ?: []); };
+$plan = function (string $st, string $sg, int $cnt = 5, ?int $u = null) use ($db, $wid, $uid) { $db->prepare('INSERT INTO cp_plans (workspace_id, user_id, name, goal, cnt, opts, refs, stage, status) VALUES (?, ?, ?, "g", ?, "{}", "[]", ?, ?)')->execute([$wid, $u ?? $uid, 'P' . uniqid(), $cnt, $sg, $st]); return (int)$db->lastInsertId(); };
+$item = function (int $p, int $seq, string $st = 'pending', ?string $li = null, ?string $post = null) use ($db, $wid) { $db->prepare('INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, status, post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$p, $wid, $seq, json_encode(['title' => 'T' . $seq]), $li, $li, $st, $post]); return (int)$db->lastInsertId(); };
+$one = function (string $q) use ($db) { return $db->query($q)->fetch(PDO::FETCH_NUM); };
+$media = function (string $mime, bool $gone = false) use ($db, $wid) { $c = array_column($db->query('SHOW COLUMNS FROM media_files')->fetchAll(), 'Field'); $v = array_intersect_key(['workspace_id' => $wid, 'name' => 'f', 'path' => 'x', 'file' => 'x', 'size' => 1, 'mime' => $mime, 'deleted_at' => $gone ? gmdate('Y-m-d H:i:s') : null], array_flip($c)); $db->prepare('INSERT INTO media_files (' . implode(',', array_keys($v)) . ') VALUES (' . implode(',', array_fill(0, count($v), '?')) . ')')->execute(array_values($v)); return (int)$db->lastInsertId(); };
+// content_plan-03
+$p = $plan('generating', 'outline'); $r = $do('content_plan&plan=' . $p, ['action' => 'stop']); $is('early stop keeps the step', [$r['status'] ?? null, $r['stage'] ?? null], ['paused', 'outline']);
+$r = $do('content_plan&plan=' . $p, ['action' => 'resume']); $is('resume goes on', [$r['status'] ?? null, $r['stage'] ?? null], ['generating', 'outline']);
+$p = $plan('review', 'done'); $r = $do('content_plan&plan=' . $p, ['action' => 'resume']); $is('old empty plan resumes', [$r['status'] ?? null, $r['stage'] ?? null], ['generating', 'outline']);
+$p = $plan('generating', 'posts'); $item($p, 1, 'draft', 'text'); $r = $do('content_plan&plan=' . $p, ['action' => 'stop']); $is('late stop goes to review', $r['status'] ?? null, 'review');
+// content_plan-06
+$k = "SELECT value FROM settings WHERE name = 'cpl_wiz_{$wid}_{$uid}'"; $do('content_plan', ['action' => 'wizdraft', 'data' => '{"goal":"keep"}']);
+$is('big draft refused', $do('content_plan', ['action' => 'wizdraft', 'data' => json_encode(['goal' => str_repeat('a', 31000)])])['ok'] ?? null, false); $is('bad draft refused', $do('content_plan', ['action' => 'wizdraft', 'data' => '{bad'])['ok'] ?? null, false);
+$is('old draft stays', json_decode((string)($one($k)[0] ?? ''), true)['goal'] ?? null, 'keep');
+// content_plan-09
+$p = $plan('topics', 'posts', 2); $a = $item($p, 1); $item($p, 2); $r = $do('content_plan&plan=' . $p, ['action' => 'deltopic', 'id' => $a]); $is('idea deleted', $r['count'] ?? null, 1);
+$r = $do('content_plan&plan=' . $p, ['action' => 'undeltopic', 'id' => $a]); $is('idea is back', [$r['count'] ?? null, $one("SELECT seq, status FROM cp_items WHERE id = $a")], [2, [1, 'pending']]); $is('undo once', $do('content_plan&plan=' . $p, ['action' => 'undeltopic', 'id' => $a])['ok'] ?? null, false);
+// content_plan-10
+$p = $plan('review', 'done', 3); $item($p, 1, 'draft', 'x'); $item($p, 2, 'approved', 'x'); $item($p, 3, 'scheduled', 'x', 'zz1'); $r = $do('content_plan&plan=' . $p, ['action' => 'delete']);
+$is('mixed plan', [$r['n'] ?? null, $r['left'] ?? null, strpos($r['msg'] ?? '', 'بقيت الخطة') !== false, $one("SELECT cnt, status FROM cp_plans WHERE id = $p")], [2, 1, true, [1, 'done']]);
+$p = $plan('review', 'done', 1); $item($p, 1, 'draft', 'x'); $r = $do('content_plan&plan=' . $p, ['action' => 'delete']); $is('plain plan goes', [$r['left'] ?? null, $one("SELECT COUNT(*) FROM cp_plans WHERE id = $p")[0]], [0, 0]);
+// content_plan-17 و21
+$n0 = $one("SELECT COUNT(*) FROM cp_plans WHERE workspace_id = $wid")[0]; foreach ([0, -3, '', '2.5', ['a'], 'x'] as $c) $is('count ' . json_encode($c), $do('content_plan', ['action' => 'create', 'data' => json_encode(['goal' => 'g', 'count' => $c])])['ok'] ?? null, false);
+$is('array goal', $do('content_plan', ['action' => 'create', 'data' => json_encode(['goal' => ['a'], 'count' => 2])])['ok'] ?? null, false); $is('no plan was made', $one("SELECT COUNT(*) FROM cp_plans WHERE workspace_id = $wid")[0], $n0);
+$is('good count', $do('content_plan', ['action' => 'create', 'data' => json_encode(['goal' => 'fine', 'count' => '3'])])['ok'] ?? null, true);
+$p = $plan('review', 'done', 1); $a = $item($p, 1, 'draft', 'body'); $sv = function ($f) use ($do, $p, $a) { return $do('content_plan&plan=' . $p, ['action' => 'save', 'id' => $a, 'f' => is_string($f) ? $f : json_encode($f)])['ok'] ?? null; };
+$is('array text', $sv(['x' => ['a']]), false); $is('array slide', $sv(['carousel' => [['title' => ['a']]]]), false); $is('unknown field', $sv(['xx' => 'a']), false); $is('bad json', $sv('{bad'), false); $is('nothing changed', $one("SELECT linkedin, x FROM cp_items WHERE id = $a"), ['body', 'body']); $is('good save', $sv(['x' => 'short']), true);
+$b = $item($p, 2, 'approved', 'bank'); $is('array in the bank', $do('content_bank', ['action' => 'edit', 'id' => $b, 'x' => ['a']])['ok'] ?? null, false); $is('bank text stays', $one("SELECT x FROM cp_items WHERE id = $b")[0], 'bank');
+// content_plan-19
+$im = $media('image/png'); $rf = function (array $r) use ($do, $p, $a) { return $do('content_plan&plan=' . $p, ['action' => 'itemrefs', 'id' => $a, 'refs' => json_encode(['refs' => $r])])['ok'] ?? null; };
+$is('image', $rf([$im]), true); $is('deleted file', $rf([$im, $media('image/png', true)]), false); $is('not an image', $rf([$media('application/pdf')]), false); $is('refs stay', json_decode((string)$one("SELECT refs FROM cp_items WHERE id = $a")[0], true)['refs'], [$im]);
+$db->exec("UPDATE media_files SET deleted_at = NOW() WHERE id = $im"); $im2 = $media('image/png'); $is('deleted later drops out', [$rf([$im, $im2]), json_decode((string)$one("SELECT refs FROM cp_items WHERE id = $a")[0], true)['refs']], [true, [$im2]]);
+// content_plan-27: ملف نُزّل ثم عُدّل المنشور في الموقع
+$p = $plan('review', 'done', 2); $a = $item($p, 1, 'draft', 'one'); $b = $item($p, 2, 'draft', 'two'); $f = tempnam(sys_get_temp_dir(), 'x');
+$file = function (array $chg) use ($p, $f) { static $base = null; $base = $base ?? cpl_items($p); $its = array_map(function ($i) use ($chg) { return ($chg[$i['id']] ?? []) + $i; }, $base); file_put_contents($f, cpl_export_xlsx(cpl_plan($p), $its)); return cpl_import_xlsx($p, $f); };
+$file([]); cpl_save_item($a, ['linkedin' => 'site edit']); $r = $file([$a => ['linkedin' => 'file a'], $b => ['linkedin' => 'file b']]); $is('newer edit is kept', [$r[0], $r[4], $one("SELECT linkedin FROM cp_items WHERE id = $a")[0], $one("SELECT linkedin FROM cp_items WHERE id = $b")[0]], [1, [1], 'site edit', 'file b']);
+$is('old text can be restored', json_decode((string)setting('cpl_prev_' . $b), true)['linkedin'] ?? null, 'two'); $r = $file([$b => ['linkedin' => 'file b2']]); $is('same file twice', [$r[0], $one("SELECT linkedin FROM cp_items WHERE id = $b")[0]], [1, 'file b2']); @unlink($f);
+// content_bank-03 و07
+$ctl(['wa' => 1, 'fail' => []]); $p = $plan('review', 'done', 6); $a = $item($p, 1, 'approved', 'bank one'); $pub = function (int $id, array $ac) use ($do) { return $do('content_bank', ['action' => 'publish', 'type' => 'now', 'ids' => "[$id]", 'accounts' => json_encode($ac)]); };
+$acc = function () use ($one, $wid, $uid) { return json_decode((string)($one("SELECT value FROM settings WHERE name = 'cb_accounts_{$wid}_{$uid}'")[0] ?? 'null'), true); }; $h = $web('p=content_bank&fresh=1'); $is('messaging account is not offered', [strpos($h, 'acc_fb1') !== false, strpos($h, 'acc_wa1') !== false], [true, false]);
+$is('publish', $pub($a, ['acc_fb1', 'ZZZ'])['results'][0]['ok'] ?? null, true); $is('only real accounts are kept', $acc(), ['acc_fb1']); $a = $item($p, 2, 'approved', 'bank two');
+$is('empty choice', $pub($a, [])['ok'] ?? null, false); $is('made up account', $pub($a, ['ZZZ'])['ok'] ?? null, false); $r = $pub($a, ['acc_wa1']); $is('messaging account refused', [$r['results'][0]['ok'] ?? null, $one("SELECT status FROM cp_items WHERE id = $a")[0], $acc()], [false, 'approved', ['acc_fb1']]);
+// content_bank-01 و05
+$mk = function (string $id, string $st, array $pl = []) { return [$id => ['_id' => $id, '_key' => 'k1', 'profileId' => 'prof1', 'content' => $id, 'status' => $st, 'platforms' => $pl]]; }; $fail = [['platform' => 'facebook', 'status' => 'published'], ['platform' => 'instagram', 'status' => 'failed', 'errorMessage' => 'no image']];
+$ctl(['posts' => $ctl()['posts'] + $mk('syncpub', 'published') + $mk('syncpart', 'partial', $fail) + $mk('syncfail', 'failed', [$fail[1]]) + $mk('syncwait', 'scheduled')]); $db->exec("DELETE FROM cp_items WHERE post_id = 'zz1'");
+$s = []; foreach (['syncpub', 'syncpart', 'syncfail', 'syncwait', 'syncgone'] as $i => $x) $s[$x] = $item($p, 10 + $i, 'scheduled', $x, $x); $log0 = $ctl()['log']; $r = $do('content_bank', ['action' => 'sync']); $is('changes counted', $r['n'] ?? null, 4);
+$g = function (string $x) use ($one, $s) { return $one("SELECT status, pub_error IS NOT NULL FROM cp_items WHERE id = {$s[$x]}"); }; foreach (['syncpub' => ['published', 0], 'syncpart' => ['published', 1], 'syncfail' => ['approved', 1], 'syncwait' => ['scheduled', 0], 'syncgone' => ['draft', 0]] as $x => $w1) $is($x, $g($x), $w1);
+$is('nothing was sent to the service', $ctl()['log'], $log0); $is('not again at once', $do('content_bank', ['action' => 'sync'])['n'] ?? null, 0);
+$h = $web('p=content_bank'); $is('reason stays on the page', [strpos($h, 'id="cb-rv"') !== false, strpos($h, 'no image') !== false], [true, true]); $do('content_bank', ['action' => 'clrerr', 'id' => $s['syncpart']]); $is('reviewed leaves the list', strpos($web('p=content_bank'), 'id="cb-rv"'), false);
+$ctl(['posts' => $mk('syncfail', 'published') + $ctl()['posts']]); $n0 = count($ctl()['posts']); $r = $pub($s['syncfail'], ['acc_fb1']); $is('already resent elsewhere', [$r['results'][0]['ok'] ?? null, $g('syncfail')[0], count($ctl()['posts'])], [false, 'published', $n0]);
+$db->exec("DELETE FROM settings WHERE name = 'cb_sync_$wid'"); $db->exec("DELETE FROM cp_items WHERE id = {$s['syncwait']}"); $a = $item($p, 20, 'scheduled', 'q', 'unknown1'); $do('content_bank', ['action' => 'sync']); $is('all unknown: nothing is touched', $one("SELECT status FROM cp_items WHERE id = $a")[0], 'scheduled');
+// dashboard-02
+$lay = function () use ($one, $wid, $uid) { return json_decode((string)($one("SELECT value FROM settings WHERE name = 'dash_lay_{$wid}_{$uid}'")[0] ?? ''), true); }; $do('dashboard&ajax=layout', ['lay' => '{"order":["ads","todo"],"hidden":["brief"]}']); $w1 = ['order' => ['ads', 'todo'], 'hidden' => ['brief']]; $is('layout saved', $lay(), $w1);
+foreach (['xxx', '', '5', '[]', '{}'] as $x) $is("layout $x", $do('dashboard&ajax=layout', ['lay' => $x])['ok'] ?? null, false); $is('layout stays', $lay(), $w1); $is('reset', [$do('dashboard&ajax=layout', ['reset' => 1])['ok'] ?? null, $lay()], [true, null]);
+// dashboard-06: خطأ الخدمة لا يظهر بنصه
+$ctl(['ads400' => 1]); $h = $web('p=dashboard&ajax=ads'); $is('ads error in plain words', [strpos($h, 'تعذّر تحميل أرقام الإعلانات') !== false, stripos($h, 'zernio') !== false, strpos($h, 'boom') !== false], [true, false, false]); $ctl(['ads400' => 0]);
+// dashboard-04
+$db->exec("DELETE FROM crm_notifs WHERE workspace_id = $wid"); for ($i = 1; $i <= 30; $i++) $db->prepare("INSERT INTO crm_notifs (workspace_id, user_id, kind, body) VALUES (?, ?, 'team', ?)")->execute([$wid, $uid, 'note ' . max(3, $i)]); // أول ثلاثة متطابقة
+$un = function () use ($one, $wid) { return $one("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = $wid AND seen = 0")[0]; }; $f = json_decode($web('p=alerts&feed=1'), true)['items'] ?? []; $ids = array_values(array_filter(array_column($f, 'id'))); $is('bell shows a part', count($ids) > 0 && count($ids) < 28, true);
+$do('alerts', ['action' => 'seen_ids', 'ids' => json_encode($ids)]); $is('only the shown are read', $un(), 30 - count($ids)); $l = $one("SELECT MAX(id) FROM crm_notifs WHERE workspace_id = $wid AND body = 'note 3'")[0]; $do('alerts', ['action' => 'seen_ids', 'ids' => json_encode(['c' . $l])]); $is('copies are read together', $un(), 30 - count($ids) - 3);
+$do('alerts', ['action' => 'all_seen']); $is('all read', $un(), 0);
+// content_plan-04: زميل بلا إدارة منشورات
+$m2 = 'v2' . $mail; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Two', ?, ?, 'user')")->execute([$m2, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId();
+$db->prepare('INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, "Writer", ?)')->execute([$wid, json_encode(['posts.view', 'posts.create', 'ai.use'])]); $rid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $u2, 'r' . $rid]); @unlink($jar); $web('p=pref&lang=ar'); $web('p=login', ['_csrf' => $csrf($web('p=login')), 'email' => $m2, 'password' => 'Safe-pass-1']); $t = $csrf($web('p=content_plan'));
+$p = $plan('topics', 'posts', 2); $a = $item($p, 1); $mine = $plan('topics', 'posts', 2, $u2); foreach (['rename' => ['name' => 'N' . uniqid()], 'deltopic' => ['id' => $a], 'pause' => [], 'resume' => [], 'stop' => [], 'skip' => ['id' => $a, 'on' => 1]] as $x => $e) $is("teammate $x", $do('content_plan&plan=' . $p, ['action' => $x] + $e)['ok'] ?? null, false);
+$is('own plan', $do('content_plan&plan=' . $mine, ['action' => 'rename', 'name' => 'Mine' . uniqid()])['ok'] ?? null, true);
+@unlink($jar); echo ($bad ? "$bad failed of $n\n" : "OK content: $n checks\n"); exit($bad ? 1 : 0);
