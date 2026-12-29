@@ -10790,4 +10790,6 @@ Here is your quote: %s
     'جارٍ تحديث البيانات…' => 'Updating data…',
     'تعذّر تحديث البيانات الآن.' => 'Could not update the data right now.',
     'تعذّر تحميل أرقام الإعلانات الآن.' => 'Could not load the ad numbers right now.',
+    'الفلتر يعرض ما ظهر في القائمة وحدها.' => 'The filter only covers the conversations listed here.',
+    'ابحث في المحادثات الأقدم' => 'Search older conversations',
 ];
