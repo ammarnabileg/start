@@ -16,7 +16,7 @@ function cb_thumbs(array $ms, ?array $mime = null): array
 /** يجهز منشورات المخزون للعرض: مصغّراتها، وخطأ الطابور بلغة القارئ */
 function cb_ready(array $items, ?array $mime, $z): array
 {
-    foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids'], $mime); if (trim((string)($it['pub_error'] ?? '')) !== '') { $it['pub_error'] = cpl_note_text($it['pub_error']); $qe = CB_QUEUE_ERR; if (in_array(mb_strtolower(trim((string)$it['pub_error'])), cpl_words($qe), true)) $it['pub_error'] = t($qe); /* الخطأ محفوظ بلغة من نشر؛ يُعرض بلغة القارئ */ } } unset($it);
+    foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids'], $mime); if (trim((string)($it['pub_error'] ?? '')) !== '') { $it['pub_error'] = note_text($it['pub_error']); $qe = CB_QUEUE_ERR; if (in_array(mb_strtolower(trim((string)$it['pub_error'])), cpl_words($qe), true)) $it['pub_error'] = t($qe); /* الخطأ محفوظ بلغة من نشر؛ يُعرض بلغة القارئ */ } } unset($it);
     // خطأ «لا مواعيد للطابور» يزول وحده بعد تحديد المواعيد، ويُذكر سببه الحقيقي ما دام قائمًا
     $qErr = array_filter($items, function ($i) { return trim((string)($i['pub_error'] ?? '')) === t(CB_QUEUE_ERR); });
     if ($qErr) {
@@ -162,7 +162,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($bk, $it
     if ($rv): // غادرت المخزون ولم تكتمل على كل المنصات: يبقى السبب ظاهرًا حتى يراجعه أحد ?>
     <section class="card p-4 mb-4 cb-rv" id="cb-rv"><h2 class="font-bold text-ink-900 text-base"><?= e(t('يحتاج مراجعة')) ?> <span class="cb-rvn" id="cb-rvn"><?= count($rv) ?></span></h2>
       <p class="text-sm text-ink-500 mt-1"><?= e(t('أُرسلت هذه المنشورات ولم تكتمل على كل المنصات. راجع السبب، ثم أكمل من صفحة المنشورات.')) ?></p>
-      <ul><?php foreach ($rv as $r0): $tt = (string)((json_decode((string)$r0['topic'], true) ?: [])['title'] ?? ''); if ($tt === '') $tt = mb_substr(trim((string)$r0['linkedin']), 0, 90); ?><li data-rv="<?= (int)$r0['id'] ?>"><div class="min-w-0 flex-1"><b dir="auto"><?= e($tt) ?></b><small dir="auto"><?= e(cpl_note_text($r0['pub_error'])) ?></small></div>
+      <ul><?php foreach ($rv as $r0): $tt = (string)((json_decode((string)$r0['topic'], true) ?: [])['title'] ?? ''); if ($tt === '') $tt = mb_substr(trim((string)$r0['linkedin']), 0, 90); ?><li data-rv="<?= (int)$r0['id'] ?>"><div class="min-w-0 flex-1"><b dir="auto"><?= e($tt) ?></b><small dir="auto"><?= e(note_text($r0['pub_error'])) ?></small></div>
         <?php if (can('posts.view')): ?><a class="btn-ghost !py-1.5" href="<?= e((string)$r0['post_id'] !== '' && can('posts.create') ? url('compose', ['edit' => (string)$r0['post_id']]) : url('posts')) ?>"><?= e(t('افتح المنشور')) ?></a><?php endif; ?><button type="button" class="btn-ghost !py-1.5" data-rvok><?= e(t('تمت المراجعة')) ?></button></li><?php endforeach; ?></ul></section>
     <?php endif; ?>
     <p id="cb-synced" class="cb-synced" role="status" hidden><span><?= e(t('تغيّرت حالة منشورات بعد فحصها لدى المنصات.')) ?></span><button type="button" class="link"><?= e(t('اعرض الجديد')) ?></button></p>
