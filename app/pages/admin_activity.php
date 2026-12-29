@@ -27,13 +27,13 @@ $cap = 50000;
 if (in_str($_GET, 'export', 5) === 'csv') {
     log_activity('admin.activity_export', t('%s سجل', min($cap, $total))); // التصدير نفسه يُسجَّل
     session_write_close(); set_time_limit(300);
-    $st = $pdo->prepare("SELECT a.id, a.created_at, u.name uname, u.email, ws.name wname, a.action, a.details $base" . ($where ? ' AND' : ' WHERE') . ' a.id < ? ORDER BY a.id DESC LIMIT 2000');
+    $st = $pdo->prepare("SELECT a.id, a.created_at, u.name uname, u.email, ws.name wname, a.action, a.details, a.acted_by $base" . ($where ? ' AND' : ' WHERE') . ' a.id < ? ORDER BY a.id DESC LIMIT 2000');
     header('Content-Type: text/csv; charset=utf-8'); header('Cache-Control: no-store'); header('Content-Disposition: attachment; filename="activity-' . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF"); // عشان Excel يفهم العربي
     fputcsv($out, [t('الوقت'), t('المستخدم'), t('البريد الإلكتروني'), t('الشركة'), t('العملية'), t('الرمز'), t('التفاصيل')], ',', '"', '');
     $last = PHP_INT_MAX; $n = 0; // دفعات صغيرة: الملف الكبير لا يُحمَّل في الذاكرة
-    do { $st->execute(array_merge($args, [$last])); $rows = $st->fetchAll();
-        foreach ($rows as $r) { if (++$n > $cap) break; $last = (int)$r['id']; fputcsv($out, csv_safe([adm_time((string)$r['created_at'], 'Y-m-d H:i:s'), (string)$r['uname'], (string)$r['email'], (string)$r['wname'], act_label((string)$r['action'])['t'], (string)$r['action'], (string)$r['details']]), ',', '"', ''); }
+    do { $st->execute(array_merge($args, [$last])); $rows = $st->fetchAll(); act_acted($rows);
+        foreach ($rows as $r) { if (++$n > $cap) break; $last = (int)$r['id']; fputcsv($out, csv_safe([adm_time((string)$r['created_at'], 'Y-m-d H:i:s'), (string)$r['uname'] . ($r['acted'] !== '' ? ' (' . t('نفّذها مدير المنصة %s', $r['acted']) . ')' : ''), (string)$r['email'], (string)$r['wname'], act_label((string)$r['action'])['t'], (string)$r['action'], (string)$r['details']]), ',', '"', ''); }
         flush();
     } while (count($rows) === 2000 && $n < $cap);
     exit;
@@ -41,7 +41,7 @@ if (in_str($_GET, 'export', 5) === 'csv') {
 
 [$n, $pages, $off] = pager($total, 50);
 $st = $pdo->prepare("SELECT a.*, u.name uname, u.email uemail, ws.name wname, ws.status wstatus $base ORDER BY a.id DESC LIMIT 50 OFFSET $off");
-$st->execute($args); $rows = $st->fetchAll();
+$st->execute($args); $rows = $st->fetchAll(); act_acted($rows);
 
 render(t('سجل النشاط'), 'admin_activity', function () use ($rows, $total, $pages, $n, $uq, $wq, $act, $from, $to, $filters, $cap, $hid, $sys) {
     // عمليات النشر تُحفظ JSON: يُعرض نصها ومنصاتها، والملف المصدَّر يبقى كما خُزّن
@@ -71,7 +71,7 @@ render(t('سجل النشاط'), 'admin_activity', function () use ($rows, $tota
         <?php foreach ($rows as $r): $al = act_label((string)$r['action']); $det = strpos((string)$r['action'], 'team.') === 0 ? act_detail((string)$r['action'], (string)$r['details'], (int)($r['workspace_id'] ?? 0) ?: null) : $show((string)$r['details']); ?>
           <tr class="border-b border-ink-100 last:border-0 align-top">
             <td data-l="<?= e(t('الوقت')) ?>" class="px-4 py-2.5 text-xs text-ink-500 whitespace-nowrap"><bdi><?= e(adm_time((string)$r['created_at'])) ?></bdi></td>
-            <td data-l="<?= e(t('المستخدم')) ?>" class="px-4 py-2.5"><?php if ($r['uname'] !== null): ?><span class="min-w-0"><a class="hover:underline" title="<?= e(t('كل نشاط هذا المستخدم')) ?>" href="<?= e(url('admin_activity', ['u' => (int)$r['user_id']])) ?>"><?= e($r['uname']) ?></a><span class="block text-xs text-ink-500 break-all"><bdi dir="ltr"><?= e((string)$r['uemail']) ?></bdi></span></span><?php else: ?><span class="text-ink-500"><?= e($r['user_id'] ? t('حساب محذوف') : t('المنصة')) ?></span><?php endif; ?></td>
+            <td data-l="<?= e(t('المستخدم')) ?>" class="px-4 py-2.5"><?php if ($r['uname'] !== null): ?><span class="min-w-0"><a class="hover:underline" title="<?= e(t('كل نشاط هذا المستخدم')) ?>" href="<?= e(url('admin_activity', ['u' => (int)$r['user_id']])) ?>"><?= e($r['uname']) ?></a><span class="block text-xs text-ink-500 break-all"><bdi dir="ltr"><?= e((string)$r['uemail']) ?></bdi></span><?php if ($r['acted'] !== ''): ?><span class="block text-xs text-amber-700"><?= e(t('نفّذها مدير المنصة %s', $r['acted'])) ?></span><?php endif; ?></span><?php else: ?><span class="text-ink-500"><?= e($r['user_id'] ? t('حساب محذوف') : t('المنصة')) ?></span><?php endif; ?></td>
             <td<?= $r['wname'] !== null ? ' data-l="' . e(t('الشركة')) . '"' : '' ?> class="px-4 py-2.5 text-ink-600<?= $r['wname'] === null ? ' adx-e' : '' ?>"><?php if ($r['wname'] !== null): ?><a class="hover:underline" href="<?= e(url('admin_activity', ['w' => (int)$r['workspace_id']])) ?>"><?= e($r['wname']) ?></a><?= $r['wstatus'] === 'deleted' ? ' <span class="text-xs text-ink-500">(' . e(t('محذوفة')) . ')</span>' : '' ?><?php endif; ?></td>
             <td data-l="<?= e(t('العملية')) ?>" class="px-4 py-2.5"><span class="min-w-0"><span class="font-medium text-ink-900" title="<?= e($r['action']) ?>"><?= e($al['t']) ?></span></span></td>
             <td class="px-4 py-2.5 text-ink-600 text-xs max-w-md break-words<?= $det === '' ? ' adx-e' : '' ?>"><?php if (mb_strlen($det) > 90): ?><details><summary class="cursor-pointer"><?= e(mb_substr($det, 0, 90)) ?>…</summary><p class="mt-1" dir="auto"><?= e($det) ?></p><p class="mt-1 text-ink-500"><?= e(t('الرمز')) ?>: <bdi dir="ltr"><?= e($r['action']) ?></bdi></p></details><?php else: ?><span dir="auto"><?= e($det) ?></span><?php endif; ?></td>

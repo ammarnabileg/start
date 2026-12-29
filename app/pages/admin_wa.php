@@ -14,6 +14,7 @@ if ($mine) {
     });
 } else $lines = function_exists('uc_wa_lines') ? uc_wa_lines() : [];
 $curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $ln; if (!$curLine && !$mine) $line = '';
+if ($line && !$mine && (int)($_SESSION['wx_log'][$line] ?? 0) < time() - 600) { $_SESSION['wx_log'][$line] = time(); log_activity('admin.wa_open_line', $line); } // فتح واتساب مستخدم يُسجَّل دائمًا
 
 $aiInst = (string)setting('wa_agent_instance', '');
 if (!empty($_GET['media']) && ($line || ($aiInst !== '' && !$mine))) {
@@ -100,7 +101,7 @@ $cfg = wa_agent_cfg();
 // بطاقة العميل: من العملاء في أي شركة على المنصة
 $lead = null; $anon = strpos($phone, 'lid') === 0;
 // الصندوق الشخصي يعرض عملاء الشركة الحالية فقط: البحث في كل الشركات كشف بيانات عملاء شركات أخرى
-$inWs = $mine ? ' AND l.workspace_id = ' . (int)ws('id') : '';
+$inWs = $mine ? ' AND l.workspace_id = ' . (int)ws('id') : ($line ? ' AND l.workspace_id IN (SELECT workspace_id FROM workspace_users WHERE user_id = ' . (int)$line . " AND status = 'active')" : '');
 if (!$anon && strlen($phone) >= 8 && (!$mine || (ws('id') && can('crm.view') && module_enabled('crm')))) { try { $st = db()->prepare("SELECT l.id, l.name, l.title, l.company, l.email, l.country, l.workspace_id, w.name AS ws FROM crm_leads l LEFT JOIN workspaces w ON w.id = l.workspace_id WHERE REPLACE(REPLACE(REPLACE(l.phone,'+',''),' ',''),'-','') LIKE ?" . $inWs . " ORDER BY l.id DESC LIMIT 1"); $st->execute(['%' . substr($phone, -9)]); $lead = $st->fetch() ?: null; } catch (Throwable $e) {} }
 if ($line) foreach ($convs as &$c0) if ($c0['phone'] === $phone) $c0['unread'] = 0; unset($c0); // المفتوحة أمامك ليست غير مقروءة
 $unreadAll = 0; foreach ($convs as $c) $unreadAll += (int)$c['unread'];

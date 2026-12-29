@@ -25,7 +25,7 @@ function act_label(string $a): array
         'mail.send' => ['إرسال رسالة بريد', 'Sent an email', 'mail'], 'mail.share' => ['إتاحة بريد لكل أعضاء الشركة', 'Shared an email with the whole company', 'mail'], 'mail.unshare' => ['إلغاء إتاحة بريد للشركة', 'Stopped sharing an email with the company', 'mail'],
         'account.mail_main' => ['غيّرت بريدك الرئيسي', 'Changed your primary email', 'mail'], 'my_wa.join' => ['دمجت محادثتين في واتساب', 'Merged two WhatsApp chats', 'chat'], 'my_wa.split' => ['فصلت محادثة في واتساب', 'Separated a WhatsApp chat', 'chat'], 'account.wa_main' => ['غيّرت رقم واتساب الرئيسي', 'Changed your primary WhatsApp number', 'chat'],
         'account.copilot_on' => ['ربط حسابك بـ Copilot', 'Connected your Copilot account', 'plug'], 'account.copilot_off' => ['إلغاء ربط Copilot', 'Disconnected Copilot', 'plug'], 'account.mail_connect' => ['ربط بريدك الشخصي', 'Connected your personal email', 'mail'], 'account.connect' => ['ربط حساب', 'Connected an account', 'plug'], 'account.disconnect' => ['فصل حساب', 'Disconnected an account', 'plug'],
-        'admin.wa_send' => ['إرسال رسالة واتساب', 'Sent a WhatsApp message', 'chat'], 'admin.wa_send_line' => ['إرسال رسالة واتساب', 'Sent a WhatsApp message', 'chat'], 'admin.impersonate' => ['الدخول بحساب مستخدم آخر', 'Signed in as another user', 'user'],
+        'admin.wa_open_line' => ['فتح واتساب مستخدم', 'Opened a user\'s WhatsApp', 'chat'], 'admin.wa_send' => ['إرسال رسالة واتساب', 'Sent a WhatsApp message', 'chat'], 'admin.wa_send_line' => ['إرسال رسالة واتساب', 'Sent a WhatsApp message', 'chat'], 'admin.impersonate' => ['الدخول بحساب مستخدم آخر', 'Signed in as another user', 'user'],
         'admin.user_pass_link' => ['إنشاء رابط تغيير كلمة مرور لمستخدم', 'Create a password change link for a user', 'lock'], 'admin.user_password' => ['تعيين كلمة مرور لمستخدم', 'Set a user password', 'lock'], 'admin.workspace_owner' => ['تغيير مالك شركة', 'Changed a company owner', 'building'], 'admin.workspace_rename' => ['تغيير اسم شركة', 'Renamed a company', 'building'],
         'kb.save' => ['تعديل قاعدة المعرفة', 'Updated the knowledge base', 'layers'], 'kb.file' => ['رفع ملف إلى قاعدة المعرفة', 'Uploaded a knowledge file', 'upload'], 'kb.site_import' => ['استيراد معلومات من الموقع', 'Imported from the website', 'globe'], 'kb.restore' => ['استرجاع نسخة سابقة من قاعدة المعرفة', 'Restored an earlier knowledge version', 'layers'], 'kb.rebrief' => ['إعادة بناء ملخص الشركة', 'Rebuilt the company summary', 'spark'],
         'kb.file_delete' => ['حذف ملف من قاعدة المعرفة', 'Deleted a knowledge file', 'trash'], 'kb.file_rename' => ['إعادة تسمية ملف في قاعدة المعرفة', 'Renamed a knowledge file', 'file'], 'kb.file_edit' => ['تعديل نص ملف في قاعدة المعرفة', 'Edited the text of a knowledge file', 'file'],
@@ -105,4 +105,12 @@ function act_days(int $n): string
 {
     if (lang() === 'en') return $n . ' day' . ($n === 1 ? '' : 's');
     $m = $n % 100; return $n === 1 ? 'يوم' : ($n === 2 ? 'يومين' : $n . ' ' . ($m >= 3 && $m <= 10 ? 'أيام' : ($m >= 11 ? 'يومًا' : 'يوم')));
+}
+
+/** يضيف إلى كل سطر acted: اسم مدير المنصة الذي نفّذه وهو داخل بحساب المستخدم، أو '' */
+function act_acted(array &$rows): void
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', array_column($rows, 'acted_by'))))); $nm = [];
+    if ($ids) foreach (db()->query('SELECT id, name FROM users WHERE id IN (' . implode(',', $ids) . ')') as $u) $nm[(int)$u['id']] = (string)$u['name'];
+    foreach ($rows as &$r) { $i = (int)($r['acted_by'] ?? 0); $r['acted'] = $i ? ($nm[$i] ?? '#' . $i) : ''; } unset($r);
 }

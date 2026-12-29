@@ -375,6 +375,8 @@ function current_user(): ?array
                 if (!isset($_SESSION['pwfp'])) $_SESSION['pwfp'] = $fp;
                 elseif (!hash_equals((string)$_SESSION['pwfp'], $fp) && empty($_SESSION['impersonator'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp']); return null; }
                 if (!empty($_SESSION['impersonator']) && isset($_SESSION['imp_pwfp'])) { $ip = db()->prepare('SELECT password_hash, role, status FROM users WHERE id = ?'); $ip->execute([(int)$_SESSION['impersonator']]); $ir = $ip->fetch() ?: []; if (($ir['role'] ?? '') !== 'admin' || ($ir['status'] ?? 'active') !== 'active' || !hash_equals((string)$_SESSION['imp_pwfp'], substr(hash('sha256', (string)($ir['password_hash'] ?? '')), 0, 16))) { $user = null; unset($_SESSION['uid'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['pwfp']); return null; } }
+                // الدخول بحساب مستخدم ينتهي بعد ساعتين، مثل دخول الدعم إلى شركة
+                if (!empty($_SESSION['impersonator'])) { if (empty($_SESSION['imp_at'])) $_SESSION['imp_at'] = time(); if (time() - (int)$_SESSION['imp_at'] > 7200) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp'], $_SESSION['sk'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['imp_sk'], $_SESSION['imp_at']); return null; } }
                 // جهاز أنهاه صاحب الحساب من صفحة «حسابي». أثناء الدخول بحساب آخر تُفحص جلسة المدير نفسه. جلسة بلا رمز تمر كما هي
                 $imp = !empty($_SESSION['impersonator']); $sk = (string)($_SESSION[$imp ? 'imp_sk' : 'sk'] ?? '');
                 if ($sk !== '' && function_exists('sess_alive') && !sess_alive($sk, (int)$_SESSION[$imp ? 'impersonator' : 'uid'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp'], $_SESSION['sk'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['imp_sk']); return null; }
@@ -401,8 +403,8 @@ function log_activity(string $action, string $details = ''): void
     try {
         $u = current_user();
         $w = current_workspace();
-        db()->prepare("INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)")
-            ->execute([$u['id'] ?? null, $w['id'] ?? null, $action, mb_substr($details, 0, 2000)]);
+        $v = [$u['id'] ?? null, $w['id'] ?? null, $action, mb_substr($details, 0, 2000)]; $by = (int)($_SESSION['impersonator'] ?? 0);
+        db()->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details' . ($by ? ', acted_by' : '') . ') VALUES (?, ?, ?, ?' . ($by ? ', ' . $by : '') . ')')->execute($v);
     } catch (Throwable $t) {
         // لا نوقف البرنامج بسبب السجل
     }

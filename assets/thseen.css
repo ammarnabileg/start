@@ -3756,3 +3756,4 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 .tnd-loading [data-mk-empty]{display:none!important}.tnd-part{margin-bottom:.75rem}
 /* على الجوال كان زر مسح الفلاتر مخفيًا مع عنوانه */
 @media(max-width:860px){.tnd-side-grp>.tnd-side-t:has([data-f-clear]:not(.hidden)){display:flex;justify-content:flex-end;font-size:0;margin-bottom:.35rem}.tnd-side-t [data-f-clear]{font-size:.8rem;min-height:36px}}
+.ui-kpi b bdi{white-space:nowrap;font-size:clamp(.95rem,4.2vw,1.5rem)}
