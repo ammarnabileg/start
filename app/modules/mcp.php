@@ -348,7 +348,7 @@ function mcp_tools(): array
         ['name' => 'list_competitors', 'description' => 'Competitors page: every tracked competitor (and "you") with metrics compared side by side, last activity, and the latest detected changes (prices, offers, services). Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['changes' => ['type' => 'integer', 'description' => 'How many recent changes, default 15']]]],
         ['name' => 'list_rfq_quotes', 'description' => 'Vendors page, RFQ pricing: sent requests for quotation with each company reply (replied/declined), quoted total, currency, lead time, validity, per-item unit prices and the awarded company. Optional rfq_id for one request. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['rfq_id' => ['type' => 'integer']]]],
         ['name' => 'record_rfq_quote', 'description' => 'Vendors page, RFQ pricing: record a quotation received from a company for a sent request. Marks the company as replied. item_prices use item_index (0-based position in the request items from list_rfq_quotes). Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['rfq_id' => ['type' => 'integer'], 'vendor_id' => ['type' => 'integer'], 'total' => ['type' => 'number'], 'currency' => ['type' => 'string'], 'lead_time' => ['type' => 'string'], 'validity' => ['type' => 'string'], 'item_prices' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['item_index' => ['type' => 'integer'], 'unit_price' => ['type' => 'number'], 'note' => ['type' => 'string']]]]], 'required' => ['rfq_id', 'vendor_id']]],
-        ['name' => 'list_vendors', 'description' => 'Vendors page: companies that supply the workspace services/products, with services, status, rating, notes and all contacts (name, title, email, phone). Optional q search. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]],
+        ['name' => 'list_vendors', 'description' => 'Vendors page: companies that supply the workspace services/products, with services, status, rating, notes and all contacts (name, title, email, phone). Optional q search. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string'], 'limit' => ['type' => 'integer', 'description' => '1-500, default 200. not_shown says how many matched but were left out.']]]],
         ['name' => 'save_vendor', 'description' => 'Add or edit a vendor (pass id to edit). name or domain is required for new vendors; email, phone (company contacts), country, city, services (array of service/product names), status (active|potential|paused), rating 0-5, notes are optional. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'domain' => ['type' => 'string'], 'name' => ['type' => 'string'], 'country' => ['type' => 'string'], 'city' => ['type' => 'string'], 'services' => ['type' => 'array', 'items' => ['type' => 'string']], 'status' => ['type' => 'string'], 'rating' => ['type' => 'integer'], 'notes' => ['type' => 'string'], 'distributor_of' => ['type' => 'integer', 'description' => 'Link this company as a distributor of that vendor id. A distributor can serve many vendors: call again with another vendor id (and the distributor id or same domain) to add a link.']]]],
         ['name' => 'linkedin_lookup', 'description' => 'Reveal a person from a LinkedIn profile URL via Apollo (uses reveal credit) WITHOUT adding them. Returns name, title, company, email and phone (phone may arrive a few seconds later: call again with the same url and peek=true to read it). Then call linkedin_add to save as a lead.', 'inputSchema' => ['type' => 'object', 'properties' => [
             'url' => ['type' => 'string'], 'with_phone' => ['type' => 'boolean'], 'peek' => ['type' => 'boolean', 'description' => 'Only read the held result (no credit).']], 'required' => ['url']]],
@@ -710,14 +710,19 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (function_exists('crm_prefs')) { $pf = crm_prefs(); $out['reveals_left'] = max(0, (int)$pf['daily_limit'] - crm_reveals_today($uid)); $out['daily_limit'] = (int)$pf['daily_limit']; $out['apollo'] = crm_has_key(); }
             $rq = db()->prepare("SELECT id, name, title, company, email, phone FROM crm_leads WHERE workspace_id = ? AND source = 'reveal'" . ($uid ? ' AND owner_id = ' . $uid : '') . ' ORDER BY id DESC LIMIT 5'); $rq->execute([$wid]);
             $out['recent'] = array_map(function ($r) { $r['url'] = clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']; return $r; }, $rq->fetchAll());
-            $slugOf = function ($u) { return preg_match('~/in/([^/?#]+)~i', (string)$u, $m) ? strtolower(rawurldecode($m[1])) : ''; };
-            $find = function ($slug) use ($wid) { if ($slug === '') return null; $q = db()->prepare("SELECT id, name, stage, pipeline, owner_id FROM crm_leads WHERE workspace_id = ? AND LOWER(linkedin) LIKE ? LIMIT 1"); $q->execute([$wid, '%/in/' . $slug . '%']); $r = $q->fetch(); $lu = mcp_lead_uid();
-                if ($r && $lu && $r['owner_id'] && (int)$r['owner_id'] !== $lu) return ['lead_id' => (int)$r['id'], 'name' => '', 'stage' => t('مسجّل لزميل آخر'), 'locked' => true, 'url' => ''];
-                if ($r) return ['lead_id' => (int)$r['id'], 'name' => $r['name'], 'stage' => (crm_stages()[$r['stage']] ?? $r['stage']), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']];
-                try { $q = db()->prepare("SELECT c.name, v.name vn, v.id vid FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE c.workspace_id = ? AND LOWER(c.linkedin) LIKE ? LIMIT 1"); $q->execute([$wid, '%/in/' . $slug . '%']); $r = $q->fetch(); if ($r) return ['vendor' => $r['vn'], 'name' => $r['name'], 'url' => clean_url(base_url() . '/index.php?p=vendors')]; } catch (Throwable $e) {}
-                return null; };
-            if (!empty($args['url'])) $out['person'] = $find($slugOf($args['url']));
-            if (!empty($args['urls'])) { $out['people'] = []; foreach (array_slice((array)$args['urls'], 0, 60) as $u) { $sl = $slugOf($u); if ($sl !== '') $out['people'][$sl] = $find($sl); } }
+            $slugOf = function ($u) { return ext_slug((string)$u); };
+            $find = function (array $sl) use ($wid, $slugOf) { // كل الروابط في مسح واحد: صفحة نتائج فيها 60 شخصًا
+                $sl = array_values(array_unique(array_filter($sl, function ($x) { return $x !== ''; }))); $o = array_fill_keys($sl, null); if (!$sl) return $o; $lu = mcp_lead_uid();
+                [$w, $v] = ext_slug_in('linkedin', $sl); $q = db()->prepare("SELECT id, name, stage, pipeline, owner_id, linkedin FROM crm_leads WHERE workspace_id = ? AND $w ORDER BY id"); $q->execute(array_merge([$wid], $v));
+                foreach ($q->fetchAll() as $r) { $k = $slugOf($r['linkedin']); if (!array_key_exists($k, $o) || $o[$k]) continue;
+                    $o[$k] = $lu && $r['owner_id'] && (int)$r['owner_id'] !== $lu ? ['lead_id' => (int)$r['id'], 'name' => '', 'stage' => t('مسجّل لزميل آخر'), 'locked' => true, 'url' => '']
+                        : ['lead_id' => (int)$r['id'], 'name' => $r['name'], 'stage' => (crm_stages()[$r['stage']] ?? $r['stage']), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']]; }
+                $left = array_map('strval', array_keys(array_filter($o, function ($x) { return $x === null; })));
+                if ($left) try { [$w, $v] = ext_slug_in('c.linkedin', $left); $q = db()->prepare("SELECT c.name, v.name vn, c.linkedin FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE c.workspace_id = ? AND $w ORDER BY c.id"); $q->execute(array_merge([$wid], $v));
+                    foreach ($q->fetchAll() as $r) { $k = $slugOf($r['linkedin']); if (array_key_exists($k, $o) && !$o[$k]) $o[$k] = ['vendor' => $r['vn'], 'name' => $r['name'], 'url' => clean_url(base_url() . '/index.php?p=vendors')]; } } catch (Throwable $e) {}
+                return $o; };
+            if (!empty($args['url'])) $out['person'] = array_values($find([$slugOf($args['url'])]))[0] ?? null;
+            if (!empty($args['urls'])) $out['people'] = $find(array_map($slugOf, array_slice((array)$args['urls'], 0, 60)));
             $dom = strtolower(preg_replace('~^(https?://)?(www\.)?|[/?#].*$~i', '', (string)($args['domain'] ?? ''))); $nm = trim((string)($args['name'] ?? ''));
             if ($dom !== '' || $nm !== '') { $co = ['target' => null, 'competitor' => null, 'vendor' => null, 'leads' => 0, 'last_contact' => null];
                 $q = db()->prepare("SELECT id, name FROM crm_companies WHERE workspace_id = ? AND (hidden IS NULL OR hidden = 0) AND ((? <> '' AND domain = ?) OR (? <> '' AND LOWER(name) = LOWER(?))) LIMIT 1"); try { $q->execute([$wid, $dom, $dom, $nm, $nm]); $r = $q->fetch(); if ($r) $co['target'] = ['id' => (int)$r['id'], 'url' => base_url() . '/index.php?p=crm&open=' . $r['id']]; } catch (Throwable $e) {}
@@ -730,7 +735,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text(json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'ext_message':
             $brief = function_exists('ai_kb_brief_text') ? mb_substr(ai_kb_brief_text((int)ws('id')), 0, 2500) : ''; $ch = ($args['channel'] ?? '') === 'email' ? 'email' : 'whatsapp'; $lg = ($args['lang'] ?? 'ar') === 'en' ? 'English' : 'Modern Standard Arabic';
-            try { $ms = [['role' => 'system', 'content' => 'You write short, warm, specific B2B first-outreach messages in ' . $lg . '. ' . ($ch === 'email' ? 'Return "Subject: ..." on the first line, then a body under 90 words.' : 'Return one WhatsApp message under 60 words, no subject.') . ' No placeholders, no emojis overload, end with a soft question. Sender company profile: ' . $brief],
+            if (trim((string)($args['name'] ?? '')) === '') return $err('name is required.');
+            try { ext_ai_gate(); $ms = [['role' => 'system', 'content' => 'You write short, warm, specific B2B first-outreach messages in ' . $lg . '. ' . ($ch === 'email' ? 'Return "Subject: ..." on the first line, then a body under 90 words.' : 'Return one WhatsApp message under 60 words, no subject.') . ' No placeholders, no emojis overload, end with a soft question. Sender company profile: ' . $brief],
                 ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' — ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]]; $ai = fn() => ai_chat($ms, 400, 'assistant'); $r = $ch === 'email' ? mc_chat(mcp_actor_id(), $ms, 'assistant', $ai) : $ai(); }
             catch (Throwable $e) { return $err($e->getMessage()); }
             return $text(trim((string)($r['text'] ?? $r['content'] ?? '')));
@@ -743,9 +749,9 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'linkedin_lookup':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
             if (!function_exists('crm_li_pull') || !crm_has_key()) return $err('Connect Apollo.io in Integrations first.');
-            if (!empty($args['peek'])) { $slug = strtolower(preg_replace('~^.*/in/|[/?#].*$~i', '', (string)($args['url'] ?? '')));
+            if (!empty($args['peek'])) { $slug = ext_slug((string)($args['url'] ?? ''));
                 foreach (db()->query("SELECT value FROM settings WHERE name LIKE 'crm\\_hold\\_%' LIMIT 200")->fetchAll(PDO::FETCH_COLUMN) as $v) { $h = json_decode((string)$v, true);
-                    if (is_array($h) && $slug !== '' && stripos((string)($h['linkedin'] ?? ''), '/in/' . $slug) !== false && crm_hold_get((string)($h['pid'] ?? ''))) return $text(json_encode($h, JSON_UNESCAPED_UNICODE)); }
+                    if (is_array($h) && $slug !== '' && ext_slug((string)($h['linkedin'] ?? '')) === $slug && crm_hold_get((string)($h['pid'] ?? ''))) return $text(json_encode($h, JSON_UNESCAPED_UNICODE)); }
                 return $err('Nothing held for this profile yet.'); }
             $pf = crm_prefs(); // حد الكشف اليومي يسري على الإضافة أيضًا
             try { $h = crm_reveal_guard($pf, fn() => crm_li_pull((string)($args['url'] ?? ''), !empty($args['with_phone']), $pf, false)); } catch (Throwable $e) { return $err($e->getMessage()); }
@@ -787,10 +793,11 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!function_exists('vendors_db3')) return $err('Not available.'); vendors_db7(); $wid = (int)ws('id');
             $st = db()->prepare('SELECT id, is_vendor, is_dist, (SELECT GROUP_CONCAT(l.vendor_id) FROM vendor_links l WHERE l.dist_id = vendors.id) AS distributor_of_vendor_ids, name, domain, email, phone, country, city, services, status, rating, notes FROM vendors WHERE workspace_id = ? ORDER BY name'); $st->execute([$wid]); $vs = $st->fetchAll();
             $q = mb_strtolower(trim((string)($args['q'] ?? '')));
-            $cq = db()->prepare('SELECT id, name, title, email, phone, linkedin FROM vendor_contacts WHERE vendor_id = ?'); $out = [];
-            foreach ($vs as $v) { $v['services'] = json_decode((string)$v['services'], true) ?: []; $cq->execute([$v['id']]); $v['contacts'] = $cq->fetchAll();
-                if ($q !== '' && mb_strpos(mb_strtolower(json_encode($v, JSON_UNESCAPED_UNICODE)), $q) === false) continue; $out[] = $v; }
-            return $text(['vendors' => $out, 'url' => clean_url(base_url() . '/index.php?p=vendors')]);
+            $lim = max(1, min(500, (int)($args['limit'] ?? 200))); $con = []; $cq = db()->prepare('SELECT vendor_id, id, name, title, email, phone, linkedin FROM vendor_contacts WHERE workspace_id = ? ORDER BY id'); $cq->execute([$wid]); foreach ($cq->fetchAll() as $x) { $vi = (int)$x['vendor_id']; unset($x['vendor_id']); $con[$vi][] = $x; }
+            $out = []; $size = 0; $total = 0;
+            foreach ($vs as $v) { $v['services'] = json_decode((string)$v['services'], true) ?: []; $v['contacts'] = $con[(int)$v['id']] ?? [];
+                if ($q !== '' && mb_strpos(mb_strtolower(json_encode($v, JSON_UNESCAPED_UNICODE)), $q) === false) continue; $total++; if (count($out) >= $lim || $size > 60000) continue; $size += mb_strlen(json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)); $out[] = $v; }
+            return $text(['vendors' => $out, 'total' => $total, 'not_shown' => $total - count($out), 'url' => clean_url(base_url() . '/index.php?p=vendors')]);
         case 'save_vendor':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); vendors_db7(); $wid = (int)ws('id'); $id = (int)($args['id'] ?? 0);
             $cur = null; if ($id) { $g = db()->prepare('SELECT * FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$id, $wid]); $cur = $g->fetch(); if (!$cur) return $err('Vendor not found.'); }
