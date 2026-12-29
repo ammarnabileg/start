@@ -15,7 +15,7 @@ if (isset($_GET['file'])) {
 // ---- تحميل أكتر من ملف (ومجلدات) كـ ZIP. الفحص أولًا (check) فيظهر الخطأ داخل المكتبة، ثم التحميل
 $mdZip = function (string $idsIn, array $dirs) use ($wid): array {
     $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $idsIn))))); $rows = []; $max = 2000;
-    foreach (array_slice($ids, 0, $max + 1) as $id) { $r = media_get($wid, $id); if ($r && empty($r['deleted_at'])) $rows[$id] = $r; }
+    foreach (media_rows($wid, array_slice($ids, 0, $max + 1)) as $id => $r) if (empty($r['deleted_at'])) $rows[$id] = $r;
     foreach (array_slice($dirs, 0, 100) as $d) { $d = (string)$d; if ($d === '') continue;
         $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND (folder = ? OR folder LIKE ?) ORDER BY id LIMIT ' . ($max + 1)); $st->execute([$wid, $d, addcslashes($d, '%_\\') . '/%']);
         foreach ($st->fetchAll() as $r) $rows[(int)$r['id']] = $r; }
@@ -33,22 +33,26 @@ if (isset($_GET['zip']) || isset($_POST['zip'])) {
 $json = function ($a) { header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
 if (($_GET['ajax'] ?? '') === 'uses') { $r = media_get($wid, (int)($_GET['id'] ?? 0)); $json($r ? ['ok' => true, 'uses' => media_uses($wid, (int)$r['id'])] : ['ok' => false, 'error' => t('الملف مش موجود')]); }
 if (($_GET['ajax'] ?? '') === 'shares') $json(!can('posts.create') ? ['ok' => true, 'shares' => []] : ['ok' => true, 'shares' => media_shares($wid, (string)($_GET['folder'] ?? ''))]);
-if (($_GET['ajax'] ?? '') === 'list') { // صفحات (للسرعة)
-    $off = max(0, (int)($_GET['offset'] ?? 0)); $aft = max(0, (int)($_GET['after'] ?? 0)); $first = !$off && !$aft; $lim = max(1, min(500, (int)($_GET['limit'] ?? 200)));
+if (in_array($_GET['ajax'] ?? '', ['list', 'ids'], true)) { // صفحات (للسرعة)
+    $off = max(0, (int)($_GET['offset'] ?? 0)); $aft = max(0, (int)($_GET['after'] ?? 0)); $first = !$off && !$aft && $_GET['ajax'] === 'list'; $lim = max(1, min(500, (int)($_GET['limit'] ?? 200)));
     if ($first && (int)($_SESSION['md_maint_' . $wid] ?? 0) < time() - 600) { $_SESSION['md_maint_' . $wid] = time(); try { media_sync_ai($wid); } catch (Throwable $e) { error_log('media sync: ' . $e->getMessage()); } try { media_purge_old($wid); } catch (Throwable $e) { error_log('media purge: ' . $e->getMessage()); } }
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); // القراءة لا تحجز بقية طلبات المستخدم
-    $loc = in_array($_GET['loc'] ?? '', ['all', 'every', 'folder', 'recent', 'star', 'dup', 'image', 'video', 'audio', 'doc', 'trash'], true) ? $_GET['loc'] : 'all';
+    $loc = in_array($_GET['loc'] ?? '', ['all', 'every', 'folder', 'recent', 'star', 'dup', 'image', 'video', 'audio', 'doc', 'trash'], true) ? $_GET['loc'] : 'all'; $by = max(0, (int)($_GET['by'] ?? 0));
+    $aq = [mb_substr((string)($_GET['f'] ?? ''), 0, 120), mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100), (string)($_GET['sort'] ?? 'date'), (int)($_GET['dir'] ?? -1)];
     try {
-        [$items, $total] = media_query($wid, $loc, mb_substr((string)($_GET['f'] ?? ''), 0, 120), mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100), (string)($_GET['sort'] ?? 'date'), (int)($_GET['dir'] ?? -1), $off, $lim, $aft);
-        $json(['ok' => true, 'items' => $items, 'total' => $total, 'more' => count($items) >= $lim] + ($first && ($_GET['meta'] ?? '1') !== '0' ? ['folders' => (object)media_folders($wid), 'counts' => ($mc = media_counts($wid)), 'usage' => $mc['size'], 'usageTrash' => $mc['sizeTrash'], 'max' => media_max_bytes()]
+        if ($_GET['ajax'] === 'ids') $json(['ok' => true] + media_query_ids($wid, $loc, $aq[0], $aq[1], $aq[2], $aq[3], $by, 5000));
+        [$items, $total] = media_query($wid, $loc, $aq[0], $aq[1], $aq[2], $aq[3], $off, $lim, $aft, $by);
+        $json(['ok' => true, 'items' => $items, 'total' => $total, 'more' => count($items) >= $lim] + ($first && ($_GET['meta'] ?? '1') !== '0' ? ['folders' => (object)media_folders($wid), 'counts' => ($mc = media_counts($wid)), 'usage' => $mc['size'], 'usageTrash' => $mc['sizeTrash'], 'usageBy' => $mc['by'], 'people' => (object)media_people($wid), 'max' => media_max_bytes()]
             + ($mdBoss ? ['free' => (int)(@disk_free_space(UPLOADS_DIR) ?: -1)] : []) : [])); // مساحة الخادم للمدير فقط
     } catch (Throwable $e) { $json(['ok' => false, 'error' => media_err($e)]); }
 }
+if (isset($_GET['ajax'])) { http_response_code(400); $json(['ok' => false, 'error' => t('طلب غير معروف.')]); }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = (string)($_POST['action'] ?? '');
     $ffull = function ($v) { $parts = array_filter(array_map(function ($x) { return trim((string)preg_replace('/[\x00-\x1f\\\\]+/u', '', $x)); }, explode('/', (string)$v)), function ($x) { return $x !== '' && $x !== '.' && $x !== '..'; }); return implode('/', $parts); };
     $fclean = function ($v) use ($ffull) { return rtrim(mb_substr($ffull($v), 0, 120), '/ '); };
     $longMsg = t('مسار المجلد طويل. الحد الأقصى 120 حرفًا مع المجلدات التي فوقه.');
+    $twin = function (string $f) { return t('يوجد مجلد باسم «%s»، والاسمان يختلفان في حالة الأحرف فقط. اختر اسمًا آخر.', $f); };
     $like = function ($f) { return addcslashes($f, '%_\\') . '/%'; };
     if (!can('posts.create')) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل المكتبة.')]);
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); // رفع ملف كبير أو معالجته لا يجمّد بقية صفحات العضو
@@ -62,12 +66,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$it, $more] = stock_search($k, mb_substr(trim((string)($_POST['q'] ?? '')), 0, 80), max(1, min(50, (int)($_POST['page'] ?? 1)))); $json(['ok' => true, 'items' => $it, 'more' => $more]);
     }
     if ($act === 'upload') {
-        $items = []; $errs = []; $files = $_FILES['files'] ?? null; $dst = $fclean($_POST['folder'] ?? '');
+        $items = []; $errs = []; $files = $_FILES['files'] ?? null; $dst = media_folder_canon($wid, $fclean($_POST['folder'] ?? '')); if (mb_strlen($ffull($_POST['folder'] ?? '')) > 120) $json(['ok' => false, 'items' => [], 'errors' => [$longMsg], 'error' => $longMsg]);
         if (!$files || !is_array($files['name']) || !array_filter($files['name'], 'strlen')) $json(['ok' => false, 'items' => [], 'errors' => [t('لم يصل أي ملف إلى الخادم. قد يكون الملف أكبر من المسموح.')], 'error' => t('لم يصل أي ملف إلى الخادم. قد يكون الملف أكبر من المسموح.')]);
         foreach ($files['name'] as $i => $n) {
             try { $items[] = media_store_upload($wid, ['name' => $n, 'tmp_name' => $files['tmp_name'][$i], 'error' => $files['error'][$i], 'size' => $files['size'][$i]], $dst); }
             catch (Throwable $e) { $errs[] = $n . ': ' . media_err($e); }
         }
+        if (count($items) === 1 && $items[0]['kind'] === 'video' && !$items[0]['vt'] && media_video_thumb($wid, $items[0]['id'], $_FILES['vthumb'] ?? null, (int)($_POST['vw'] ?? 0), (int)($_POST['vh'] ?? 0))) $items[0] = media_row(media_get($wid, $items[0]['id'])) + $items[0];
         if ($items) { media_folders_keep($wid, [$dst]); log_activity('media.upload', (string)count($items)); }
         $json(['ok' => (bool)$items, 'items' => $items, 'errors' => $errs] + (!$items && $errs ? ['error' => $errs[0]] : []));
     }
@@ -83,25 +88,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $oe = pathinfo((string)$cur['name'], PATHINFO_EXTENSION); if ($oe !== '' && strcasecmp(pathinfo($n, PATHINFO_EXTENSION), $oe) !== 0) $n = mb_substr($n, 0, 250 - mb_strlen($oe)) . '.' . $oe; // الامتداد يبقى كما هو
         $dq = db()->prepare('SELECT 1 FROM media_files WHERE workspace_id = ? AND folder = ? AND name = ? AND id <> ? AND deleted_at IS NULL LIMIT 1'); $dq->execute([$wid, (string)$cur['folder'], $n, $id]); if ($dq->fetchColumn()) $json(['ok' => false, 'error' => t('يوجد ملف بهذا الاسم في المجلد نفسه.')]);
         db()->prepare('UPDATE media_files SET name = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$n, $wid, $id]); $json(['ok' => true, 'name' => $n]); }
-    if ($act === 'tags') { $cur = media_get($wid, $id); if (!$cur || !empty($cur['deleted_at'])) $json(['ok' => false, 'error' => $mdGone]); db()->prepare('UPDATE media_files SET tags = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([mb_substr(trim((string)($_POST['tags'] ?? '')), 0, 500), $wid, $id]); $json(['ok' => true]); }
+    if ($act === 'tags') { $cur = media_get($wid, $id); if (!$cur || !empty($cur['deleted_at'])) $json(['ok' => false, 'error' => $mdGone]); $tg = media_tags_clean(in_str($_POST, 'tags', 5000)); if (mb_strlen($tg) > 500) $json(['ok' => false, 'error' => t('الوسوم أطول من 500 حرف (%s). احذف بعضها ثم احفظ.', mb_strlen($tg)), 'long' => true]);
+        db()->prepare('UPDATE media_files SET tags = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL')->execute([$tg, $wid, $id]); $json(['ok' => true, 'tags' => $tg]); }
     if ($act === 'move') { if (mb_strlen($ffull($_POST['folder'] ?? '')) > 120) $json(['ok' => false, 'error' => $longMsg]);
-        $f = $fclean($_POST['folder'] ?? ''); $n = media_move($wid, $ids, $f); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.move', $n . ' ← ' . ($f !== '' ? $f : t('من غير فولدر'))); $json(['ok' => true, 'n' => $n]); }
-    if ($act === 'used') $json(['ok' => true] + array_diff_key(media_uses_sum($wid, explode(',', in_str($_POST, 'list', 60000)), (array)json_decode(in_str($_POST, 'dirs', 20000), true)), ['by' => 1]));
+        $f = $fclean($_POST['folder'] ?? ''); $was = []; $n = media_move($wid, $ids, $f, $was); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.move', $n . ' ← ' . ($f !== '' ? $f : t('من غير فولدر'))); $json(['ok' => true, 'n' => $n, 'was' => (object)$was]); }
+    if ($act === 'used') { $ds = array_slice(array_values(array_filter((array)json_decode(in_str($_POST, 'dirs', 20000), true), function ($d) { return is_string($d) && $d !== ''; })), 0, 100); $lk = 0; // وكم رابط مشاركة سيُغلق مع المجلدات
+        if ($ds) { $q = db()->prepare('SELECT COUNT(*) FROM media_shares WHERE workspace_id = ? AND BINARY folder IN (' . media_in($ds) . ') AND (expires_at IS NULL OR expires_at > ?)'); $q->execute(array_merge([$wid], $ds, [date('Y-m-d H:i:s')])); $lk = (int)$q->fetchColumn(); }
+        $json(['ok' => true, 'links' => $lk] + array_diff_key(media_uses_sum($wid, explode(',', in_str($_POST, 'list', 60000)), $ds), ['by' => 1])); }
     if ($act === 'delete') { $n = media_trash($wid, $ids); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.trash', (string)$n); $json(['ok' => true, 'n' => $n]); }
     if ($act === 'restore') { $n = media_restore($wid, $ids); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.restore', (string)$n); $json(['ok' => true, 'n' => $n]); }
     if (in_array($act, ['purge', 'empty_trash'], true) && !$mdBoss) $json(['ok' => false, 'error' => t('الحذف النهائي متاح للمدير فقط.')]);
-    if ($act === 'purge') { $n = 0; foreach ($ids as $x) { $r = media_get($wid, $x); if ($r && $r['deleted_at'] && media_delete($wid, $x)) $n++; } if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.purge', (string)$n); $json(['ok' => true, 'n' => $n]); }
+    if ($act === 'purge') { $n = media_purge($wid, $ids); if (!$n) $json(['ok' => false, 'error' => $mdGone]); log_activity('media.purge', (string)$n); $json(['ok' => true, 'n' => $n]); }
     if ($act === 'empty_trash') { // دفعات من 300، والواجهة تكرر الطلب حتى لا يبقى شيء
-        $st = db()->prepare('SELECT id FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL ORDER BY id LIMIT 300'); $st->execute([$wid]); $n = 0; foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) if (media_delete($wid, (int)$x)) $n++;
+        $st = db()->prepare('SELECT id FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL ORDER BY id LIMIT 300'); $st->execute([$wid]); $n = media_purge($wid, $st->fetchAll(PDO::FETCH_COLUMN));
         $st = db()->prepare('SELECT COUNT(*) FROM media_files WHERE workspace_id = ? AND deleted_at IS NOT NULL'); $st->execute([$wid]); $left = (int)$st->fetchColumn();
         if ($n) log_activity('media.purge', t('تفريغ السلة: %s', $n)); $json(['ok' => $n > 0 || !$left, 'n' => $n, 'left' => $left]); }
-    if ($act === 'star') { $on = !empty($_POST['on']) ? 1 : 0; $n = 0; $st = db()->prepare('UPDATE media_files SET starred = ? WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL'); foreach ($ids as $x) { $r = media_get($wid, $x); if ($r && empty($r['deleted_at'])) { $st->execute([$on, $wid, $x]); $n++; } } $json($n ? ['ok' => true, 'n' => $n] : ['ok' => false, 'error' => $mdGone]); }
+    if ($act === 'star') { $on = !empty($_POST['on']) ? 1 : 0; $n = 0; foreach (media_chunks($ids) as $c) { $w = 'workspace_id = ? AND id IN (' . media_in($c) . ') AND deleted_at IS NULL'; $a = array_merge([$wid], $c); $st = db()->prepare("SELECT COUNT(*) FROM media_files WHERE $w"); $st->execute($a); $n += (int)$st->fetchColumn(); db()->prepare("UPDATE media_files SET starred = ? WHERE $w")->execute(array_merge([$on], $a)); } $json($n ? ['ok' => true, 'n' => $n] : ['ok' => false, 'error' => $mdGone]); }
     if ($act === 'folder_rename') { // تغيير الاسم أو نقل المجلد كله (from ← to): كل ما بداخله وروابط مشاركته معًا أو لا شيء
         $old = $fclean($_POST['from'] ?? ''); $new = $ffull($_POST['to'] ?? ''); if ($old === '' || $new === '') $json(['ok' => false, 'error' => t('اكتب اسمًا صالحًا للمجلد.')]);
         if ($new === $old) $json(['ok' => true, 'folder' => $new]);
         if (!media_folder_exists($wid, $old)) $json(['ok' => false, 'error' => t('هذا المجلد غير موجود.')]);
         if (strpos($new, $old . '/') === 0) $json(['ok' => false, 'error' => t('لا يمكن نقل المجلد إلى داخل نفسه.')]);
         if (media_folder_exists($wid, $new)) $json(['ok' => false, 'error' => t('يوجد مجلد بهذا الاسم بالفعل.')]);
+        if (($tw = media_folder_twin($wid, $new, $old)) !== '') $json(['ok' => false, 'error' => $twin($tw)]);
         $deep = mb_strlen($old); $q = db()->prepare('SELECT MAX(CHAR_LENGTH(folder)) FROM media_files WHERE workspace_id = ? AND BINARY folder LIKE ?'); $q->execute([$wid, $like($old)]); $deep = max($deep, (int)$q->fetchColumn());
         foreach (array_keys(media_folders($wid)) as $x) if (strpos((string)$x, $old . '/') === 0) $deep = max($deep, mb_strlen((string)$x));
         if ($deep - mb_strlen($old) + mb_strlen($new) > 120) $json(['ok' => false, 'error' => $longMsg]);
@@ -116,26 +125,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'folder_delete') { // الملفات اللي جواه بتطلع للفولدر الأب، مش بتتمسح
         $old = $fclean($_POST['folder'] ?? ''); if ($old === '') $json(['ok' => false, 'error' => t('اكتب اسمًا صالحًا للمجلد.')]);
         if (!media_folder_exists($wid, $old)) $json(['ok' => false, 'error' => t('هذا المجلد غير موجود.')]);
-        $parent = strpos($old, '/') !== false ? substr($old, 0, strrpos($old, '/')) : '';
-        $pre = $parent === '' ? '' : $parent . '/'; // الفولدرات الفرعية بتطلع مستوى واحد بنفس ترتيبها
-        $pdo = db(); $pdo->beginTransaction();
-        try {
-            $pdo->prepare('DELETE FROM media_shares WHERE workspace_id = ? AND BINARY folder = ?')->execute([$wid, $old]); // روابط المجلد المحذوف تتقفل
-            $sq = $pdo->prepare('SELECT id, folder FROM media_shares WHERE workspace_id = ? AND BINARY folder LIKE ?'); $sq->execute([$wid, $like($old)]);
-            foreach ($sq->fetchAll() as $shr) { $to = $pre . substr((string)$shr['folder'], strlen($old) + 1); // لو المكان الجديد فيه مجلد بنفس الاسم: الرابط يتلغى حتى لا يكشف ملفات لم تُشارك
-                if (media_folder_exists($wid, $to)) $pdo->prepare('DELETE FROM media_shares WHERE id = ?')->execute([(int)$shr['id']]); else $pdo->prepare('UPDATE media_shares SET folder = ? WHERE id = ?')->execute([$to, (int)$shr['id']]); }
-            $fq = $pdo->prepare('SELECT id, name FROM media_files WHERE workspace_id = ? AND BINARY folder = ? AND deleted_at IS NULL'); $fq->execute([$wid, $old]); $up = $pdo->prepare('UPDATE media_files SET folder = ?, name = ? WHERE id = ?');
-            foreach ($fq->fetchAll() as $r) $up->execute([$parent, media_free_name($wid, $parent, (string)$r['name'], (int)$r['id']), (int)$r['id']]);
-            $pdo->prepare('UPDATE media_files SET folder = CASE WHEN BINARY folder = ? THEN ? ELSE CONCAT(?, SUBSTRING(folder, ?)) END WHERE workspace_id = ? AND (BINARY folder = ? OR BINARY folder LIKE ?)')->execute([$old, $parent, $pre, mb_strlen($old) + 2, $wid, $old, $like($old)]);
-            media_folders_edit($wid, function (array $k) use ($old, $pre, $parent) { $o = [$parent]; foreach ($k as $f) { if ($f === $old) continue; $o[] = strpos($f, $old . '/') === 0 ? $pre . substr($f, strlen($old) + 1) : $f; } return $o; });
-            $pdo->commit();
-        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-        log_activity('media.folder_delete', $old); $json(['ok' => true, 'folder' => $parent]);
+        [$parent, $lk, $tok] = media_folder_drop($wid, $old);
+        log_activity('media.folder_delete', $old); $json(['ok' => true, 'folder' => $parent, 'links' => $lk, 'undo' => $tok]);
     }
+    if ($act === 'folder_undo') { $f = media_folder_undo($wid, in_str($_POST, 'tok', 40)); log_activity('media.folder_undo', $f); $json(['ok' => true, 'folder' => $f]); }
     if ($act === 'folder') {
         if (mb_strlen($ffull($_POST['name'] ?? '')) > 120) $json(['ok' => false, 'error' => $longMsg]);
         $f = $fclean($_POST['name'] ?? ''); if ($f === '') $json(['ok' => false, 'error' => t('اكتب اسمًا صالحًا للمجلد.')]);
         if (media_folder_exists($wid, $f)) $json(['ok' => false, 'error' => t('يوجد مجلد بهذا الاسم بالفعل.'), 'folder' => $f]);
+        $f = media_folder_canon($wid, strpos($f, '/') !== false ? substr($f, 0, strrpos($f, '/')) : '') . (strpos($f, '/') !== false ? strrchr($f, '/') : $f); if (($tw = media_folder_twin($wid, $f)) !== '') $json(['ok' => false, 'error' => $twin($tw), 'folder' => $tw]);
         media_folders_keep($wid, [$f]); log_activity('media.folder_new', $f); $json(['ok' => true, 'folder' => $f]);
     }
     if ($act === 'ai_tag') {
@@ -147,7 +145,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $json(['ok' => (bool)$out, 'items' => $out, 'errors' => $errs] + (!$out ? ['error' => $errs[0] ?? $mdGone] : []));
     }
     if ($act === 'share_create') {
-        $f = $fclean($_POST['folder'] ?? ''); $days = max(0, min(365, (int)($_POST['days'] ?? 7)));
+        $f = $fclean($_POST['folder'] ?? ''); $days = !empty($_POST['forever']) ? 0 : (int)in_str($_POST, 'days', 10);
+        if (empty($_POST['forever']) && (!ctype_digit(in_str($_POST, 'days', 10)) || $days < 1 || $days > 365)) $json(['ok' => false, 'error' => t('مدة الرابط بين يوم واحد و365 يومًا.')]);
         if (!$mdBoss && $f === '') $json(['ok' => false, 'error' => t('مشاركة المكتبة كلها متاحة للمدير فقط. شارك مجلدًا محددًا.')]);
         if (!$mdBoss && $days === 0) $json(['ok' => false, 'error' => t('الرابط الدائم متاح للمدير فقط. اختر مدة محددة.')]);
         if (!media_folder_exists($wid, $f)) $json(['ok' => false, 'error' => t('هذا المجلد غير موجود.')]);
