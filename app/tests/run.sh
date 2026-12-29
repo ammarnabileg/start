@@ -26,7 +26,7 @@ php "$T/site/app/tests/mock_smtp.php" $SMTP_PORT >"$T/smtp.out" 2>&1 &
 sleep 0.5; MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796 php "$T/site/app/tests/cron_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 # الرسائل والتعليقات وواتساب بلا تكرار
 export MOCK_MSGS="$T/msgs.json" ZERNIO_BASE=http://127.0.0.1:8794 TEST_BASE3=http://127.0.0.1:8795; : > "$MOCK_MSGS"
-PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8794 "$T/site/app/tests/mock_msgs.php" >"$T/mock3.log" 2>&1 &
+PHP_CLI_SERVER_WORKERS=10 php -S 127.0.0.1:8794 "$T/site/app/tests/mock_msgs.php" >"$T/mock3.log" 2>&1 &
 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8795 -t "$T/site" >"$T/web3.log" 2>&1 &
 sleep 1; php "$T/site/app/tests/msgs_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mcp_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }
