@@ -67,7 +67,7 @@ function pub_post_ver(array $p): string
 {
     $pl = array_map(function ($x) { $d = (array)($x['platformSpecificData'] ?? []); ksort($d); return [function_exists('pub_acc_id') ? pub_acc_id($x['accountId'] ?? '') : '', (string)($x['customContent'] ?? ''), $d]; }, array_values((array)($p['platforms'] ?? [])));
     usort($pl, function ($a, $b) { return strcmp($a[0], $b[0]); }); $rc = (array)($p['recycling'] ?? []);
-    return substr(sha1(json_encode([(string)($p['content'] ?? ''), (string)($p['status'] ?? ''), (int)strtotime((string)($p['scheduledFor'] ?? '')), array_map(function ($m) { return (string)($m['url'] ?? ''); }, array_values((array)($p['mediaItems'] ?? []))), $pl, [!empty($rc['enabled']), $rc['gap'] ?? 0, $rc['gapFreq'] ?? '']])), 0, 16);
+    return substr(sha1(json_encode([(string)($p['content'] ?? ''), (string)($p['status'] ?? ''), (int)strtotime((string)($p['scheduledFor'] ?? '')), array_map(function ($m) { return explode('?', (string)($m['url'] ?? ''))[0]; /* الرابط الموقّع يتغير في كل قراءة */ }, array_values((array)($p['mediaItems'] ?? []))), $pl, [!empty($rc['enabled']), $rc['gap'] ?? 0, $rc['gapFreq'] ?? '']])), 0, 16);
 }
 function pub_queue_create(Zernio $z, array $body): array
 {
