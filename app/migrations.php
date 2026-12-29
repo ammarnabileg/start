@@ -1730,4 +1730,8 @@ return [
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX lk (link_id, id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // عدّ منافسات الجهة في 90 يومًا: يقرأ الفهرس وحده بدل المرور على الجدول كله
+    '104_tenders_agency' => [
+        "ALTER TABLE tenders ADD INDEX ag_seen (agency, first_seen)",
+    ],
 ];

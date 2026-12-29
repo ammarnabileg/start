@@ -179,7 +179,7 @@ window.abAmt = function (s) {
       + '<span class="text-[11px] rounded bg-ink-100 text-ink-700 px-1.5 py-0.5">' + esc(A.platformLabel) + ' · ' + esc(D.accName) + ' · ' + esc(D.currency) + '</span>'
       + (locked ? '<span class="text-[11px] rounded bg-lime-100 text-lime-800 px-1.5 py-0.5">' + esc(S.lockedTag) + '</span>' : '')
       + '<span id="ab-save" class="text-xs text-ink-500 ms-auto">' + esc(locked ? '' : S.autosave) + '</span>'
-      + '<span id="ab-tools" class="flex gap-2"></span></div>'
+      + '<span id="ab-tools" class="flex flex-wrap gap-2"></span></div>'
       + '<div class="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_340px] items-start">'
       + '<aside class="card p-3 xl:sticky xl:top-4" id="ab-tree">' + tree(iss) + '</aside>'
       + '<main id="ab-editor" class="space-y-4">' + editor() + '</main>'
