@@ -26,6 +26,19 @@ if (isset($_GET['export']) && ($p = cpl_plan($pid))) {
     exit(cpl_export_html($p, $items));
 }
 
+$planRow = function (array $p): void { $st = ['generating' => [t('جارٍ التوليد'), 'badge-amber'], 'paused' => [t('متوقفة'), 'badge-amber'], 'review' => [t('جاهزة للمراجعة'), 'badge-green'], 'done' => [t('مكتملة'), ''], 'topics' => [t('أفكار بانتظار مراجعتك'), 'badge-amber']][$p['status']] ?? [t('غير معروفة'), '']; if ($p['status'] === 'review' && (int)$p['cnt'] > 0 && (int)$p['approved'] >= (int)$p['cnt']) $st = [t('معتمدة كلها'), 'badge-green']; ?>
+      <div class="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-ink-50" data-plan="<?= (int)$p['id'] ?>">
+        <a href="<?= e(url('content_plan', ['plan' => $p['id']])) ?>" class="min-w-0 flex-1 cpl-pn"><b class="block truncate text-ink-900" data-pname><?= e($p['name']) ?></b><span class="text-xs text-ink-500" dir="ltr"><?= e(fmt_date((string)$p['created_at'], 'd/m/Y H:i')) ?></span></a>
+        <span class="text-xs text-ink-500"><?= e(t('%s من %s جاهز', (int)$p['ready'], (int)$p['cnt'])) ?> · <?= e(t('%s معتمد', (int)$p['approved'])) ?></span>
+        <span class="badge <?= $st[1] ?>"><?= e($st[0]) ?></span>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" data-prename class="p-1.5 rounded-lg text-ink-400 hover:bg-ink-100 hover:text-ink-700" title="<?= e(t('تعديل الاسم')) ?>" aria-label="<?= e(t('تعديل الاسم')) ?>"><?= ui_icon('pencil', 'w-4 h-4') ?></button>
+          <button type="button" data-predel class="p-1.5 rounded-lg text-ink-400 hover:bg-rose-50 hover:text-rose-600" title="<?= e(t('حذف الخطة')) ?>" aria-label="<?= e(t('حذف الخطة')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button>
+        </div>
+      </div>
+<?php };
+if (($_GET['ajax'] ?? '') === 'plans') { $off = max(0, (int)($_GET['off'] ?? 0)); [$pr, $pt] = cpl_plans_find(mb_substr(is_string($_GET['q'] ?? '') ? (string)($_GET['q'] ?? '') : '', 0, 100), $off); ob_start(); foreach ($pr as $p) $planRow($p); $J(['ok' => true, 'html' => ob_get_clean(), 'n' => count($pr), 'total' => $pt]); }
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($_POST as $pv) if (is_array($pv)) $J(['ok' => false, 'error' => t('إحدى الخانات وصلت بصيغة غير صحيحة. حدّث الصفحة وأعد المحاولة.')], 422); // كل خانات هذه الصفحة نصوص
     $a = (string)($_POST['action'] ?? '');
@@ -158,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $plan = $pid ? cpl_plan($pid) : null;
-render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_plan', function () use ($plan, $wid) {
+render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_plan', function () use ($planRow, $plan, $wid) {
     if ($plan) echo '<i hidden data-last="' . e((string)$plan['name']) . '" data-last-u="' . e(url('content_plan', ['plan' => (int)$plan['id']])) . '" data-last-g="plan"></i>';
     $T = [
         'stVisual' => t('تحليل الصور المرجعية…'), 'stOutline' => t('تخطيط المواضيع…'), 'stPosts' => t('كتابة المنشورات: %s من %s'), 'stHuman' => t('مراجعة الأسلوب: %s من %s'), 'human' => t('مكتوب بالـ Humanizer'), 'stReview' => t('جاهزة للمراجعة'), 'stPaused' => t('توقف التوليد بعد أكثر من محاولة فاشلة.'),
@@ -178,7 +191,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         'refsOwn' => t('خاصة بهذا المنشور'), 'refsEdit' => t('تغيير'), 'refsNone' => t('لا توجد صور مرجعية'), 'refProduct' => t('صورة منتج'),
         'refsEditTitle' => t('مراجع هذا المنشور'), 'refsEditHint' => t('صور خاصة بهذا المنشور فقط تتجاوز مراجع الحملة عند توليد الصورة. المنتج يظهر كما هو، والمراجع للستايل فقط.'),
         'refProductSec' => t('صورة المنتج'), 'refStyleSec' => t('مراجع الستايل'), 'refUpload' => t('رفع صورة'), 'refPresets' => t('نماذج جاهزة'), 'refUsePlan' => t('استخدم مراجع الحملة'), 'refNoProd' => t('لا صورة منتج'),
-        'brandNoLogo' => t('تنبيه: التصميم بدون شعار الشركة.'), 'noMatch' => t('لا نتائج مطابقة للبحث.'), 'verLabel' => t('⟲ نسخة سابقة'), 'verLoaded' => t('تم تحميل النسخة - احفظ لاعتمادها'), 'cropPick' => t('اختر صورة لقصّها'),
+        'brandNoLogo' => t('تنبيه: التصميم بدون شعار الشركة.'), 'more' => t('عرض المزيد'), 'unfold' => t('عرض المنشور كاملًا'), 'fold' => t('عرض مختصر'), 'edLose0' => t('احفظ التعديل أو ألغه أولًا.'), 'noMatch' => t('لا نتائج مطابقة للبحث.'), 'verLabel' => t('⟲ نسخة سابقة'), 'verLoaded' => t('تم تحميل النسخة - احفظ لاعتمادها'), 'cropPick' => t('اختر صورة لقصّها'),
         'calc' => t('جارٍ الحساب…'), 'costNone' => t('لا توجد بيانات تكلفة لهذه الحملة بعد (تظهر مع التوليد القادم).'), 'costTotal' => t('الإجمالي'), 'costPer' => t('لكل منشور معتمد'), 'costText' => t('النصوص'), 'costMedia' => t('الصور/الفيديو'), 'costTask' => t('المهمة'), 'costProv' => t('المزوّد'), 'costCost' => t('التكلفة'), 'itAllAsk' => t('تطبيق المكان والحجم والنمط واللون على كل التصاميم؟ (يبقى نصّ كل منشور كما هو)'), 'itAllDone' => t('تم تطبيق الإعدادات على %s تصميم.'),
         'ilTint' => ['orig' => t('الأصلي'), 'white' => t('أبيض'), 'black' => t('أسود')], 'ilPlateV' => ['none' => t('بدون'), 'light' => t('فاتحة'), 'dark' => t('داكنة')],
     ];
@@ -223,7 +236,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
 #cpx-stats .s{background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));border-radius:18px;padding:14px 16px;position:relative;overflow:hidden}
 #cpx-stats .s:before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--ac)}
 #cpx-stats b{display:block;font-size:26px;font-weight:800;line-height:1.1;color:var(--ac)}#cpx-stats span{font-size:12.5px;color:rgb(var(--ink-500));font-weight:600}
-#cp-bar{border-radius:16px!important;box-shadow:0 6px 20px -10px rgba(8,21,16,.18)}
+#cp-bar{top:72px;border-radius:16px!important;box-shadow:0 6px 20px -10px rgba(8,21,16,.18)}
 .cpx-list{display:flex;flex-direction:column;gap:18px}.cpx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:18px;align-items:start}
 .cpx-card{background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));border-radius:22px;overflow:hidden;box-shadow:0 1px 2px rgba(8,21,16,.04),0 10px 30px -16px rgba(8,21,16,.14);transition:box-shadow .2s,border-color .2s}
 .cpx-card:hover{border-color:rgb(var(--brand-300,147 197 253));box-shadow:0 1px 2px rgba(8,21,16,.05),0 18px 40px -18px rgba(7,138,76,.28)}
@@ -256,13 +269,18 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
 .cpx-btn{font-size:13.5px;font-weight:700;padding:9px 16px;border-radius:12px;background:var(--surface,rgb(var(--surface)));border:1px solid rgb(var(--ink-200));color:rgb(var(--ink-700));transition:all .15s}
 .cpx-btn:hover{border-color:rgb(var(--ink-300));color:rgb(var(--ink-900))}.cpx-ok{background:rgb(var(--brand-700));border-color:rgb(var(--brand-700));color:#fff}.cpx-ok:hover{background:#15803d;color:#fff}
 .cpx-skel{display:grid;gap:8px;padding:18px 20px}.cpx-skel span{height:14px;border-radius:8px;background:rgb(var(--ink-100));animation:pulse 1.4s infinite}.cpx-skel span:nth-child(2){width:80%}.cpx-skel span:nth-child(3){width:55%}
+html.dark .cpx-ok,html.dark .cpx-ok:hover,html.dark .cpx-num{color:#04251a}html.dark .cpx-ok:hover{background:rgb(var(--brand-600))}
+.cpx-fold .cpx-tabs,.cpx-fold .cpx-car,.cpx-fold .cpx-qc,.cpx-fold .cpx-main>.mt-3,.cpx-fold .cpx-ph,.cpx-fold .cpx-pane section>*:not(.cp-txt){display:none!important}
+.cpx-fold .cpx-body{grid-template-columns:minmax(0,1fr);padding:12px 20px}.cpx-fold:has(.cpx-side img,.cpx-side video) .cpx-body{grid-template-columns:64px minmax(0,1fr);gap:12px}.cpx-fold .cpx-prev{max-width:64px;margin:0;border-radius:10px}
+.cpx-fold .cpx-pane .cp-txt{max-height:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}.cpx-fold .cpx-angle,.cpx-fold .cpx-chips{display:none}
+.cpx-grid .cpx-next{grid-column:1/-1}.cpx-more{font-size:13px;font-weight:700;color:rgb(var(--brand-700));min-height:32px;margin-top:4px}
 html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx-red{background:rgba(185,28,28,.22);color:#fca5a5}html.dark .cpx-amber,html.dark .cpx-qc{background:rgba(180,83,9,.2);border-color:rgba(180,83,9,.45);color:#fcd34d}
 .cpl-more-m label:focus-within{outline:2px solid rgb(var(--brand-500))}
 @media (max-width:760px){.cpx-body{grid-template-columns:1fr}.cpx-prev{max-width:240px}#cpx-stats{grid-template-columns:repeat(2,1fr)}.cpx-grid{grid-template-columns:1fr}}
 </style>
     <div id="cp-prog" class="card p-4 mb-4"></div>
     <div id="cpx-stats" class="hidden"></div>
-    <div id="cp-bar" class="hidden sticky top-2 z-10 card p-2 mb-3 flex flex-wrap items-center gap-2 text-sm">
+    <div id="cp-bar" class="hidden sticky z-10 card p-2 mb-3 flex flex-wrap items-center gap-2 text-sm">
       <label class="flex items-center gap-1.5 px-2"><input type="checkbox" id="cp-all"><?= e($T['all']) ?></label>
       <select id="cp-f" class="input !mt-0 !py-1 !w-auto text-sm"><option value=""><?= e($T['f_all']) ?></option><?php foreach (['draft', 'approved', 'rejected'] as $s): ?><option value="<?= $s ?>"><?= e($T['s_' . $s]) ?></option><?php endforeach; ?><option value="qc"><?= e(t('يحتاج مراجعة')) ?></option></select>
       <input id="cp-q" type="search" class="input !mt-0 !py-1 !w-44 text-sm" placeholder="<?= e(t('بحث في المنشورات…')) ?>">
@@ -354,7 +372,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
         <button type="button" id="cp-fx" class="px-2 text-ink-400" title="<?= e(t('إلغاء التحديد')) ?>">✕</button>
       </div>
     </div>
-    <?php else: $plans = cpl_plans(); $plansN = count($plans); if (!isset($_GET['all'])) $plans = array_slice($plans, 0, 30); $kb = kb_get($wid); $svc = array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)($kb['services']['rows'] ?? []))));
+    <?php else: [$plans, $plansN] = cpl_plans_find('', 0, 30); $kb = kb_get($wid); $svc = array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)($kb['services']['rows'] ?? []))));
       $hasLogo = function_exists('kb_logo') && kb_logo($wid); ?>
     <p class="text-sm text-ink-500 mb-4"><?= e(t('اكتب هدفك وعدد المنشورات وارفع تصميمات مرجعية. نكتب لك خطة كاملة من ملف شركتك: موضوع، النص الطويل، النص القصير، برومبت صورة، برومبت فيديو، وكاروسيل لكل منشور. لا نولّد صورًا هنا؛ أنت تعتمد ما يعجبك فيذهب إلى مخزون المحتوى للجدولة والنشر.')) ?></p>
     <style>
@@ -633,35 +651,27 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
       </div>
     </form>
     <?php if ($plans): ?>
-    <div class="flex flex-wrap items-center gap-2 mb-2"><h2 class="font-bold flex-1"><?= e(t('خطط المحتوى السابقة')) ?> <small class="text-ink-400 font-normal"><?= $plansN ?></small></h2><?php if (count($plans) > 6): ?><input type="search" id="cpl-q" class="input !mt-0 !h-9 !w-56 !text-sm" placeholder="<?= e(t('ابحث باسم الخطة…')) ?>"><?php endif; ?></div>
-    <?php if ($plansN >= 1000 && isset($_GET['all'])): ?><p class="text-xs text-ink-500 mb-2"><?= e(t('تُعرض أحدث 1000 خطة فقط.')) ?></p><?php endif; ?>
-    <div class="card divide-y divide-ink-100">
-      <?php foreach ($plans as $p): $st = ['generating' => [t('جارٍ التوليد'), 'badge-amber'], 'paused' => [t('متوقفة'), 'badge-amber'], 'review' => [t('جاهزة للمراجعة'), 'badge-green'], 'done' => [t('مكتملة'), ''], 'topics' => [t('أفكار بانتظار مراجعتك'), 'badge-amber']][$p['status']] ?? [t('غير معروفة'), '']; if ($p['status'] === 'review' && (int)$p['cnt'] > 0 && (int)$p['approved'] >= (int)$p['cnt']) $st = [t('معتمدة كلها'), 'badge-green']; ?>
-      <div class="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-ink-50" data-plan="<?= (int)$p['id'] ?>">
-        <a href="<?= e(url('content_plan', ['plan' => $p['id']])) ?>" class="min-w-0 flex-1 cpl-pn"><b class="block truncate text-ink-900" data-pname><?= e($p['name']) ?></b><span class="text-xs text-ink-500" dir="ltr"><?= e(fmt_date((string)$p['created_at'], 'd/m/Y H:i')) ?></span></a>
-        <span class="text-xs text-ink-500"><?= e(t('%s من %s جاهز', (int)$p['ready'], (int)$p['cnt'])) ?> · <?= e(t('%s معتمد', (int)$p['approved'])) ?></span>
-        <span class="badge <?= $st[1] ?>"><?= e($st[0]) ?></span>
-        <div class="flex items-center gap-1 shrink-0">
-          <button type="button" data-prename class="p-1.5 rounded-lg text-ink-400 hover:bg-ink-100 hover:text-ink-700" title="<?= e(t('تعديل الاسم')) ?>" aria-label="<?= e(t('تعديل الاسم')) ?>"><?= ui_icon('pencil', 'w-4 h-4') ?></button>
-          <button type="button" data-predel class="p-1.5 rounded-lg text-ink-400 hover:bg-rose-50 hover:text-rose-600" title="<?= e(t('حذف الخطة')) ?>" aria-label="<?= e(t('حذف الخطة')) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button>
-        </div>
-      </div>
-      <?php endforeach; ?>
+    <div class="flex flex-wrap items-center gap-2 mb-2"><h2 class="font-bold flex-1"><?= e(t('خطط المحتوى السابقة')) ?> <small class="text-ink-400 font-normal"><bdi id="cpl-n"><?= $plansN ?></bdi></small></h2><?php if (count($plans) > 6): ?><input type="search" id="cpl-q" class="input !mt-0 !h-9 !w-56 !text-sm" placeholder="<?= e(t('ابحث باسم الخطة…')) ?>"><?php endif; ?></div>
+    <div class="card divide-y divide-ink-100" id="cpl-box">
+      <?php foreach ($plans as $p) $planRow($p); ?>
     </div>
-    <?php if ($plansN > count($plans)): ?><p class="text-sm mt-2"><a class="link" href="<?= e(url('content_plan', ['all' => 1])) ?>#cpl-q"><?= e(t('عرض كل الخطط (%s)', $plansN)) ?></a></p><?php endif; ?>
+    <div class="card hidden" id="cpl-none"><div class="ds-empty"><div class="ds-empty-ico"><?= ui_icon('search', 'w-6 h-6') ?></div><?= e(t('لا توجد خطة بهذا الاسم.')) ?></div></div>
     <?php $cfg['media'] = url('media'); ?><script>window.CP = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
     <script>(function(){
       var tg=document.getElementById('cp-text-group'); if(tg&&window.matchMedia('(max-width:640px)').matches){ tg.classList.add('cpl-col'); tg.setAttribute('role','button'); tg.addEventListener('click',function(){ tg.classList.toggle('cpl-col'); }); }
-      var ERR=C0(),box=document.querySelector('.card.divide-y'); function C0(){return <?= json_encode(t('حصلت مشكلة. حاول مرة أخرى.'), JSON_UNESCAPED_UNICODE) ?>;} function bad(j){(window.fxToast||window.aiToast||alert)((j&&j.error)||ERR,'error');} if(!box||!window.CP)return; var C=window.CP;
-      var q=document.getElementById('cpl-q'), lim=10, rows=[].slice.call(box.querySelectorAll('[data-plan]')), more=null;
-      function paintList(){ var v=q?q.value.trim().toLowerCase():'', k=0, hid=0; rows.forEach(function(r){ if(!r.isConnected)return; var ok=!v||r.textContent.toLowerCase().indexOf(v)>-1; if(ok)k++; var show=ok&&(v||k<=lim); if(ok&&!show)hid++; r.style.display=show?'':'none'; }); if(more){ more.hidden=!hid; more.textContent=<?= json_encode(t('عرض المزيد'), JSON_UNESCAPED_UNICODE) ?>+' ('+hid+')'; } }
-      if(rows.length>lim){ more=document.createElement('button'); more.type='button'; more.className='btn-ghost w-full mt-2'; box.parentNode.insertBefore(more,box.nextSibling); more.addEventListener('click',function(){ lim+=20; paintList(); }); }
-      if(q) q.addEventListener('input',paintList); paintList();
+      var ERR=C0(),box=document.getElementById('cpl-box'); function C0(){return <?= json_encode(t('حصلت مشكلة. حاول مرة أخرى.'), JSON_UNESCAPED_UNICODE) ?>;} function bad(j){(window.fxToast||window.aiToast||alert)((j&&j.error)||ERR,'error');} if(!box||!window.CP)return; var C=window.CP;
+      var q=document.getElementById('cpl-q'), none=document.getElementById('cpl-none'), total=<?= (int)$plansN ?>, all0=total, sq=0, qt, more=document.createElement('button');
+      more.type='button'; more.className='btn-ghost w-full mt-2'; box.parentNode.insertBefore(more,box.nextSibling);
+      function cnt(){ return box.querySelectorAll('[data-plan]').length; }
+      function paintMore(){ var l=total-cnt(); more.hidden=l<=0; more.disabled=false; more.textContent=<?= json_encode(t('عرض المزيد'), JSON_UNESCAPED_UNICODE) ?>+' ('+l+')'; box.hidden=!cnt(); none.classList.toggle('hidden',!!cnt()); }
+      function pull(add){ var my=++sq; more.disabled=true; fetch(C.url+(C.url.indexOf('?')<0?'?':'&')+'ajax=plans&off='+(add?cnt():0)+'&q='+encodeURIComponent(q?q.value.trim():'')).then(function(r){return r.json();}).then(function(j){ if(my!==sq)return; if(!j.ok)throw 0; if(add)box.insertAdjacentHTML('beforeend',j.html); else box.innerHTML=j.html; total=j.total; paintMore(); }).catch(function(){ if(my===sq){ more.disabled=false; bad(); } }); }
+      more.addEventListener('click',function(){ pull(true); }); paintMore();
+      if(q) q.addEventListener('input',function(){ clearTimeout(qt); qt=setTimeout(function(){ pull(false); },250); });
       function post(d){var fd=new FormData();Object.keys(d).forEach(function(k){fd.append(k,d[k]);});fd.append('_csrf',C.csrf);fd.append('_ws',C.wid);return fetch(C.url,{method:'POST',body:fd,headers:{'X-WS-Id':C.wid}}).then(function(r){return r.json();});}
       box.addEventListener('click',function(e){
         var row=e.target.closest('[data-plan]'); if(!row)return; var id=row.getAttribute('data-plan');
         if(e.target.closest('[data-prename]')){ e.preventDefault(); var el=row.querySelector('[data-pname]'); var msg=<?= json_encode(t('اسم الخطة الجديد:'), JSON_UNESCAPED_UNICODE) ?>; (window.fxAsk?fxAsk(msg,{input:el.textContent.trim()}):Promise.resolve(prompt(msg,el.textContent.trim()))).then(function(nm){ nm=(nm||'').trim(); if(!nm)return; post({action:'rename',plan:id,name:nm}).then(function(j){ if(j&&j.ok)el.textContent=j.name; else bad(j); }).catch(function(){ bad(); }); }); }
-        else if(e.target.closest('[data-predel]')){ e.preventDefault(); var msg=<?= json_encode(t('حذف الخطة؟ تُحذف معها مسوداتها ومنشوراتها المعتمدة التي لم تُجدول بعد. المجدول والمنشور يبقى.'), JSON_UNESCAPED_UNICODE) ?>; (window.fxAsk?fxAsk(msg):Promise.resolve(confirm(msg))).then(function(ok){ if(!ok)return; post({action:'delete',plan:id}).then(function(j){ if(j&&j.ok&&j.left){ if(window.fxToast)fxToast(j.msg); setTimeout(function(){location.reload();},3500); } else if(j&&j.ok){ row.remove(); if(!box.querySelector('[data-plan]')) location.reload(); } else bad(j); }).catch(function(){ bad(); }); }); }
+        else if(e.target.closest('[data-predel]')){ e.preventDefault(); var msg=<?= json_encode(t('حذف الخطة؟ تُحذف معها مسوداتها ومنشوراتها المعتمدة التي لم تُجدول بعد. المجدول والمنشور يبقى.'), JSON_UNESCAPED_UNICODE) ?>; (window.fxAsk?fxAsk(msg):Promise.resolve(confirm(msg))).then(function(ok){ if(!ok)return; post({action:'delete',plan:id}).then(function(j){ if(j&&j.ok&&j.left){ if(window.fxToast)fxToast(j.msg); setTimeout(function(){location.reload();},3500); } else if(j&&j.ok){ row.remove(); total--; all0--; document.getElementById('cpl-n').textContent=all0; if(!cnt()&&total>0) pull(false); else if(!all0) location.reload(); else paintMore(); } else bad(j); }).catch(function(){ bad(); }); }); }
       });
     })();</script>
     <?php endif; endif; ?>
