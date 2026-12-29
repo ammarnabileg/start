@@ -297,7 +297,9 @@ class Zernio
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
             } else {
                 $headers[] = 'Content-Type: application/json';
-                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                $js = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if ($js === false) { curl_close($ch); error_log('Zernio body: ' . json_last_error_msg()); throw new ZernioException(t('لم يُرسل الطلب: في النص رموز تالفة. أعد كتابته ثم حاول.'), 422); } // نص تالف كان يُرسل فارغًا ويظهر «تم الحفظ»
+                curl_setopt($ch, CURLOPT_POSTFIELDS, $js);
             }
         }
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);

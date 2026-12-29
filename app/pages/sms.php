@@ -64,7 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('error', t('لازم تعلّم على مربع التأكيد إن الرسالة بتتحسب.'));
             } else {
                 $d = preg_replace('/\D/', '', $to);
-                foreach ((array)(ph_opt_outs($z, 500)['optOuts'] ?? []) as $o) if (preg_replace('/\D/', '', (string)($o['phoneNumber'] ?? '')) === $d) throw new SmsGateException(t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP)، فلم تُرسل الرسالة ولم تُحتسب.'));
+                $nc = Zernio::$noCache; Zernio::$noCache = true; // طلب إيقاف وصل قبل لحظات يجب أن يُحترم: قراءة حديثة كاملة أو لا إرسال
+                try { $oo = ph_opt_outs($z, 5000); $old = Zernio::$lastStale; } catch (ZernioException $ex) { $old = true; } finally { Zernio::$noCache = $nc; }
+                if ($old || !is_array($oo['optOuts'] ?? null) || count($oo['optOuts']) >= 5000) throw new SmsGateException(t('تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل، فلم تُرسل الرسالة ولم تُحتسب. حاول بعد قليل.'));
+                foreach ($oo['optOuts'] as $o) if (preg_replace('/\D/', '', (string)($o['phoneNumber'] ?? '')) === $d) throw new SmsGateException(t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP)، فلم تُرسل الرسالة ولم تُحتسب.'));
                 $sig = $from . '|' . $to . '|' . $text;
                 if (!ph_claim('sms', $sig, 180)) throw new SmsGateException(t('أُرسلت الرسالة نفسها إلى هذا الرقم قبل لحظات. راجع المحادثة قبل تكرارها، فكل إرسال يُحتسب.'));
                 if (!ph_quota('sms', 30, 60)) { ph_unclaim('sms', $sig); throw new SmsGateException(t('أرسلت رسائل كثيرة خلال دقيقة. انتظر قليلًا ثم تابع.')); }

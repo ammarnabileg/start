@@ -86,13 +86,14 @@ $place = function () use ($z, $fx, $leadBy, &$leadId): ?string {
         if (empty($_POST['confirm'])) return t('لازم تعلّم على مربع التأكيد إن المكالمة بتتحسب.');
         if ($fwd === '') return t('اكتب رقم جوالك في «حوّلها إلى» حتى تصلك المكالمة.');
         if ($to === $from || $fwd === $to || $fwd === $from) return t('يجب أن تكون الأرقام الثلاثة مختلفة: رقم الشركة، ورقم العميل، ورقم جوالك.');
-        if (!ph_claim('call', $from . '|' . $to, 60)) return t('طُلبت مكالمة إلى هذا الرقم قبل لحظات. انتظر دقيقة قبل إعادة الاتصال.');
+        if (!ph_claim('call', $from . '|' . $to, 180)) return t('طُلبت مكالمة إلى هذا الرقم قبل لحظات. انتظر حتى ثلاث دقائق قبل إعادة الاتصال.');
         $claim = $from . '|' . $to;
         if (!ph_quota('call', 10, 60)) { ph_unclaim('call', $claim); return t('طلبت مكالمات كثيرة خلال دقيقة. انتظر قليلًا ثم تابع.'); }
         $body = ['to' => $to, 'fromNumber' => $from, 'forwardTo' => 'tel:' . $fwd];
         $g = trim((string)($_POST['greeting'] ?? '')); if ($g !== '') $body['greeting'] = mb_substr($g, 0, 1000);
         if (session_status() === PHP_SESSION_ACTIVE && !empty($_POST['action']) && $_POST['action'] === 'call_json') session_write_close();
         if (!$fx) ph_place_call($z, $body);
+        ph_unclaim('call', $claim); ph_claim('call', $claim, 60); // الحجز أطول من مهلة الطلب (120 ثانية)، ويقصر بعد نجاح مؤكد
         log_activity('call.place', $from . ' -> ' . $to);
         $l = $leadBy($to); // النشاط يُكتب في ملف عميل يحق للعضو تعديله فقط
         if ($l) { $leadId = (int)$l['id']; crm_act_add($leadId, 'call', t('مكالمة من رقم الشركة %s', $from)); }

@@ -372,7 +372,7 @@ function cw_robots(string $home): array
     $body = (string)($r['body'] ?? '');
     // قواعد كل الزواحف (*) وGooglebot فقط: منع زاحف بعينه (AhrefsBot مثلًا) لا يحجب الموقع عن جوجل
     $dis = []; $delay = null; $ag = []; $inR = false;
-    foreach (preg_split('/\R/', $body) ?: [] as $ln) {
+    foreach (preg_split('/\r\n|\r|\n/', $body) ?: [] as $ln) {
         $ln = trim((string)preg_replace('/#.*$/', '', $ln)); if (!preg_match('/^([a-z-]+)\s*:\s*(.*)$/i', $ln, $x)) continue; $f = strtolower($x[1]); $v = trim($x[2]);
         if ($f === 'user-agent') { if ($inR) { $ag = []; $inR = false; } $ag[] = strtolower($v); continue; }
         if (!in_array($f, ['disallow', 'allow', 'crawl-delay'], true)) continue; $inR = true;
