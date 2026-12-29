@@ -11990,6 +11990,7 @@ Here is your quote: %s
     "أبقِ حسابًا واحدًا على الأقل من حسابات هذا المنشور. للنشر على حسابات أخرى وحدها أنشئ منشورًا جديدًا." => "Keep at least one of this post's original accounts selected. To post only to other accounts, create a new post.",
     "حُفظ التعديل على: %1\$s، ولم يُحفظ على: %2\$s. السبب: %3\$s" => "The edit was saved on: %1\$s, but not on: %2\$s. Reason: %3\$s",
     "كان على %s منشور في الموعد نفسه، فجمعناه مع هذا المنشور وبقي نصه كما هو. عدّله من «تعديل المنشور»." => "%s already had a post at the same time, so we combined it with this post and kept its text. Change it from “Edit post”.",
+    'رفض المدير منشورك: %s' => 'The manager rejected your post: %s',
     "سيُنشر على X أول 4 ملفات فقط، وعلى بقية الحسابات كلها. رتّب الأهم أولًا." => "X will publish the first 4 files only; your other accounts get them all. Put the most important first.",
     "سيُنشر على Bluesky أول 4 ملفات فقط، وعلى بقية الحسابات كلها. رتّب الأهم أولًا." => "Bluesky will publish the first 4 files only; your other accounts get them all. Put the most important first.",
 ];

@@ -45,8 +45,7 @@ function rt_notify(int $wid, int $uid, array $m): void
 {
     try {
         $st = db()->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $st->execute([$wid, $uid]); if (!$st->fetchColumn()) return;
-        $l = (string)setting('ws_lang_' . $wid, '');
-        ai_as_workspace_lite($wid, function () use ($uid, $m, $wid, $l) { with_lang($l !== '' ? $l : 'ar', function () use ($uid, $m, $wid) { crm_notify($uid, null, 'team', t($m[0], role_label($m[1], $wid))); }); });
+        ai_as_workspace_lite($wid, function () use ($uid, $m, $wid) { crm_notify($uid, null, 'team', [$m[0], note_by(function () use ($m, $wid) { return role_label($m[1], $wid); })]); });
     } catch (Throwable $e) { error_log('rt_notify: ' . $e->getMessage()); }
 }
 /** تشغيل باسم شركة ثم إرجاع السياق كما كان */

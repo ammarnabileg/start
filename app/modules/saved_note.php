@@ -18,8 +18,8 @@ function note_enc(array $n): string { return (string)json_encode($n, JSON_UNESCA
 /** المحفوظ مصفوفة، أو null إن كان نصًا عاديًا */
 function note_dec($s): ?array
 {
-    if (is_array($s)) return $s; $s = trim((string)$s); if (strncmp($s, '{"t":"', 6) !== 0 && strncmp($s, '{"l":[', 6) !== 0) return null;
-    $n = json_decode($s, true); return is_array($n) && (is_string($n['t'] ?? null) || is_array($n['l'] ?? null)) ? $n : null;
+    if (is_array($s)) return $s; $s = trim((string)$s); if (strncmp($s, '{"t":"', 6) !== 0 && strncmp($s, '{"l":[', 6) !== 0 && strncmp($s, '{"ar":"', 7) !== 0) return null;
+    $n = json_decode($s, true); return is_array($n) && (is_string($n['t'] ?? null) || is_array($n['l'] ?? null) || (is_string($n['ar'] ?? null) && is_string($n['en'] ?? null))) ? $n : null;
 }
 
 /** note('المفتاح', معطى…): الصيغة المحفوظة. المعطى يقبل note() أخرى أو note_list() */

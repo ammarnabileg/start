@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 elseif ($op === 'role') { $pdo->prepare('UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?')->execute([$role, $wid, $u]); rt_clear($wid, $u); $say = true; }
                 $pdo->commit();
                 if ($why === '' && $op === 'accs') { if ($setAccs($u, $ids)) $done++; else $same++; }
-                if ($say) { $done++; log_activity('team.role', $u . ' ' . $r['role'] . ' -> ' . $role); with_lang(team_lang($wid), function () use ($u, $me, $role) { team_notify($u, t('غيّر %s دورك في الشركة إلى: %s', $me['name'], role_label($role))); }); }
+                if ($say) { $done++; log_activity('team.role', $u . ' ' . $r['role'] . ' -> ' . $role); team_notify($u, ['غيّر %s دورك في الشركة إلى: %s', $me['name'], note_by(function () use ($role) { return role_label($role); })]); }
             } catch (Throwable $ex) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('team bulk: ' . $ex->getMessage()); $skip[] = '#' . $u . ' (' . t('تعذر الحفظ') . ')'; }
         }
         $m = $done ? ($op === 'role' ? t('تغيّر الدور إلى «%1$s»، وعدد الأعضاء: %2$s.', role_label($role), $done) : t('حُفظت الحسابات المسموحة، وعدد الأعضاء: %s.', $done)) : t('لم يتغير شيء.');
@@ -402,7 +402,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             rt_clear($wid, $uid); // التغيير اليدوي يلغي المؤقت
             log_activity('team.role', $uid . ' ' . $current . ' -> ' . $role);
             $after = function () use ($wid, $uid, $me, $role) {
-                if ($uid !== (int)$me['id']) with_lang(team_lang($wid), function () use ($uid, $me, $role) { team_notify($uid, t('غيّر %s دورك في الشركة إلى: %s', $me['name'], role_label($role))); });
+                if ($uid !== (int)$me['id']) team_notify($uid, ['غيّر %s دورك في الشركة إلى: %s', $me['name'], note_by(function () use ($role) { return role_label($role); })]);
                 flash('success', t('اتغيرت الصلاحية.'));
             };
         } else {
