@@ -13,17 +13,18 @@ class CrmPlanException extends CrmException {}
 class CrmLimitException extends CrmException {}
 
 /** رقم كما يكتبه المستخدم: أرقام عربية، «٫» عشرية، وفواصل آلاف (1,000 = ألف). فارغ = null، وغير رقمي = false */
-function crm_num($v)
+function crm_num($v, ?int $dec = null)
 {
+    $dec = $dec ?? (vendors_dec3(crm_cur()) ? 3 : 2); // الدينار والريال العماني بثلاث منازل
     $s = str_replace([' ', "\u{00A0}", "\u{202F}"], '', strtr(trim((string)$v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
         '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٫' => '.', '٬' => ',', '،' => ',']));
     if ($s === '') return null;
     if (preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $s)) $s = str_replace(',', '', $s);
     elseif (preg_match('/^\d+,\d{1,2}$/', $s)) $s = str_replace(',', '.', $s);
-    return preg_match('/^(\d+(\.\d*)?|\.\d+)$/', $s) && (float)$s < 1e12 ? round((float)$s, 2) : false;
+    return preg_match('/^(\d+(\.\d*)?|\.\d+)$/', $s) && (float)$s < 1e12 ? round((float)$s, $dec) : false;
 }
 /** قيمة الصفقة نصًا دون أصفار زائدة (100 تبقى 100) */
-function crm_num_out($v): string { if ($v === null || $v === '') return ''; $s = number_format((float)$v, 2, '.', ''); return rtrim(rtrim($s, '0'), '.'); }
+function crm_num_out($v): string { if ($v === null || $v === '') return ''; $s = number_format((float)$v, 3, '.', ''); return rtrim(rtrim($s, '0'), '.'); }
 /** نهاية يوم الشركة بتوقيت التخزين (اليوم = يوم الشركة لا يوم الخادم) */
 function crm_eod(): string
 {

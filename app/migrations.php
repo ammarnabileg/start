@@ -1791,4 +1791,10 @@ return [
     '124_email_changes' => [
         "CREATE TABLE IF NOT EXISTS email_changes (user_id INT UNSIGNED NOT NULL PRIMARY KEY, new_email VARCHAR(190) NOT NULL, tok_old CHAR(64) NOT NULL, tok_new CHAR(64) NOT NULL, ok_old DATETIME NULL, ok_new DATETIME NULL, fp CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, INDEX (tok_old), INDEX (tok_new)) DEFAULT CHARSET=utf8mb4",
     ],
+    // قيمة الصفقة بالدينار والريال العماني ثلاث منازل: 1.255 كانت تصبح 1.26
+    '125_deal_three_decimals' => [
+        "ALTER TABLE lead_meta MODIFY deal_value DECIMAL(15,3) NULL",
+        "ALTER TABLE crm_leads MODIFY deal_value DECIMAL(15,3) NULL",
+        "ALTER TABLE crm_deals MODIFY value DECIMAL(15,3) NOT NULL DEFAULT 0",
+    ],
 ];
