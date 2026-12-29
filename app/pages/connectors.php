@@ -177,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'delete' && $existing) {
-        $pdo->prepare("DELETE FROM connectors WHERE id = ? AND workspace_id = ?")->execute([$existing['id'], $wid]);
+        $pdo->prepare("DELETE FROM connectors WHERE id = ? AND workspace_id = ?")->execute([$existing['id'], $wid]); $GLOBALS['conn_cache_drop'] = true;
         $znDrop((int)$existing['id']); log_activity('connector.delete', $provider . ' ' . $existing['label']);
         if ($provider === 'openrouter') { $lq = $pdo->prepare("SELECT COUNT(*) FROM connectors WHERE workspace_id = ? AND provider = 'openrouter'"); $lq->execute([$wid]); if (!(int)$lq->fetchColumn()) foreach (['img_or_model_', 'vid_or_model_', 'vid_or_res_'] as $sk) save_setting($sk . $wid, ''); }
         if (!empty($def['ai_models']) && !empty($existing['settings']['primary'])) { // حُذف المزود الأساسي: ينتقل الدور إلى أول اتصال فعّال بدل أن يبقى المساعد بلا اختيار واضح

@@ -275,7 +275,8 @@ function mi_is_feed(string $src, string $ag): bool { return $ag === '' || (bool)
 function mi_db(): void
 {
     static $ok = false; if ($ok) return; $ok = true;
-    db()->exec("CREATE TABLE IF NOT EXISTS mi_cache (k VARCHAR(80) PRIMARY KEY, v MEDIUMBLOB NOT NULL, at INT UNSIGNED NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (setting('mi_cache_t', '') === '1') return; // الجدول موجود: لا أمر إنشاء مع كل فتح للصفحة
+    db()->exec("CREATE TABLE IF NOT EXISTS mi_cache (k VARCHAR(80) PRIMARY KEY, v MEDIUMBLOB NOT NULL, at INT UNSIGNED NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"); save_setting('mi_cache_t', '1');
 }
 function mi_cache_get(string $k, int $ttl)
 {

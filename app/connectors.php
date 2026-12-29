@@ -233,17 +233,19 @@ function connections(string $provider, ?int $workspaceId = null, bool $includeDi
         $w0 = $workspaceId ?? (int)ws('id'); if ($w0 && function_exists('ws_closed') && ws_closed((int)$w0)) return [];
         return array_values(array_filter(connections($provider, $workspaceId, true), function ($c) { return empty($c['settings']['disabled']); }));
     }
-    static $cache = [];
-    if (!empty($GLOBALS['conn_cache_drop'])) { $cache = []; $GLOBALS['conn_cache_drop'] = false; } // حُفظ اتصال في هذا الطلب: لا نقرأ نسخة قديمة
+    static $cache = [], $raw = []; // $raw: كل اتصالات الشركة باستعلام واحد في الطلب، وفكّ التشفير لما يُطلب فقط
+    if (!empty($GLOBALS['conn_cache_drop'])) { $cache = $raw = []; $GLOBALS['conn_cache_drop'] = false; } // حُفظ اتصال في هذا الطلب: لا نقرأ نسخة قديمة
     $wid = $workspaceId ?? (int)ws('id');
     if (!$wid) {
         return [];
     }
     $k = $wid . ':' . $provider;
     if (!array_key_exists($k, $cache)) {
-        $st = db()->prepare("SELECT * FROM connectors WHERE workspace_id = ? AND provider = ? ORDER BY id");
-        $st->execute([$wid, $provider]);
-        $rows = $st->fetchAll();
+        if (!isset($raw[$wid])) {
+            $raw[$wid] = []; $st = db()->prepare("SELECT * FROM connectors WHERE workspace_id = ? ORDER BY id");
+            $st->execute([$wid]); foreach ($st->fetchAll() as $r) $raw[$wid][strtolower((string)$r['provider'])][] = $r;
+        }
+        $rows = $raw[$wid][strtolower($provider)] ?? [];
         foreach ($rows as &$row) {
             $row['credentials'] = json_decode(decrypt_secret($row['credentials']), true) ?: [];
             $row['settings'] = json_decode((string)$row['settings'], true) ?: [];
