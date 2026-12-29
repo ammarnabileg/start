@@ -10075,4 +10075,8 @@ Here is your quote: %s
     "لا حملات في هذه الفترة." => "No campaigns in this period.",
     "وصلت إلى حد التحليل الذكي في الساعة. أعد المحاولة لاحقًا." => "You reached the hourly limit for AI analysis. Try again later.",
     'حُسبت %s' => 'Calculated at %s',
+    'عملة الصفقات غير عملة الصرف' => 'Deals and spend are in different currencies',
+    'كل نماذج هذا المصدر. العائد من قيمة الصفقات التي سجّلتها هنا، ويظهر عندما تكون عملتها هي عملة الصرف.' => 'All forms from this source. Return comes from the deal values you recorded here, and appears when they are in the same currency as the spend.',
+    'الأسماء وبيانات التواصل تظهر لمن يملك صلاحية العملاء.' => 'Names and contact details are visible to people with customer access.',
+    'تعذّرت إضافة العملاء إلى قائمة العملاء الموحدة.' => 'These leads could not be added to your customer list.',
 ];

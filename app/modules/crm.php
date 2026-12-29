@@ -1854,9 +1854,9 @@ function crm_push_ad_stage(array $l): void
 {
     if (strpos((string)$l['ext_id'], 'ad:') !== 0) return;
     try {
-        db()->prepare('INSERT INTO lead_meta (workspace_id, lead_id, stage, deal_value, updated_by) VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE stage = VALUES(stage), deal_value = VALUES(deal_value), updated_by = VALUES(updated_by)')
-            ->execute([(int)$l['workspace_id'], substr((string)$l['ext_id'], 3), crm_stage_to_ad((string)$l['stage']), $l['deal_value'], (int)(current_user()['id'] ?? 0) ?: null]);
+        db()->prepare('INSERT INTO lead_meta (workspace_id, lead_id, stage, deal_value, deal_cur, updated_by) VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE stage = VALUES(stage), deal_cur = IF(deal_value <=> VALUES(deal_value), deal_cur, VALUES(deal_cur)), deal_value = VALUES(deal_value), updated_by = VALUES(updated_by)')
+            ->execute([(int)$l['workspace_id'], substr((string)$l['ext_id'], 3), crm_stage_to_ad((string)$l['stage']), $l['deal_value'], $l['deal_value'] !== null && preg_match('/^[A-Z]{3}$/', $cu = strtoupper((string)setting('crm_currency_' . (int)$l['workspace_id'], ''))) ? $cu : null, (int)(current_user()['id'] ?? 0) ?: null]);
     } catch (Throwable $t) { /* الجدول مش موجود */ }
 }
 
