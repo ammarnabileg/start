@@ -1801,4 +1801,9 @@ return [
     '126_vendor_trash' => [
         "CREATE TABLE IF NOT EXISTS vendor_trash (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, kind VARCHAR(10) NOT NULL, ref_id INT UNSIGNED NOT NULL, name VARCHAR(255) NULL, data LONGTEXT NOT NULL, deleted_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_time (workspace_id, created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // فتح مجلد في الوسائط كان يقرأ ملفات الشركة كلها: BINARY folder يعطّل الفهرس، والترتيب الثنائي في العمود نفسه يغني عنه
+    '127_media_folder_index' => [
+        "ALTER TABLE media_files MODIFY folder VARCHAR(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '', DROP INDEX ws_folder, ADD INDEX ws_folder (workspace_id, folder, deleted_at, created_at)",
+        "ALTER TABLE media_files DROP INDEX ws_sha, ADD INDEX ws_sha (workspace_id, sha1, deleted_at)",
+    ],
 ];

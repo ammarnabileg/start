@@ -25,7 +25,7 @@ if (isset($_GET['file'])) {
 
 $where = "workspace_id = ? AND deleted_at IS NULL AND (? = '' OR BINARY folder = ? OR BINARY folder LIKE ?)"; $args = [$wid, $base, $base, addcslashes((string)$base, '%_\\') . '/%']; // _ و % في الاسم مايبقوش wildcard
 if ($only !== null) { $where = 'workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', $only ?: [0]) . ')'; $args = [$wid]; $base = ''; }
-$q = trim(in_str($_GET, 'q', 80)); $aw = $where; $aa = $args; if ($q !== '' && !isset($_GET['zip'])) { $where .= ' AND name LIKE ?'; $args[] = '%' . addcslashes($q, '%_\\') . '%'; }
+$q = trim(in_str($_GET, 'q', 80)); $aw = $where; $aa = $args; if ($q !== '' && !isset($_GET['zip'])) { $sw = []; media_q($q, $sw, $args, ['name']); $where .= ' AND ' . $sw[0]; }
 $pick = array_slice(array_filter(array_map('intval', explode(',', in_str($_GET, 'ids', 3000)))), 0, 300); if ($pick && isset($_GET['zip'])) $where .= ' AND id IN (' . implode(',', $pick) . ')'; // ملفات مختارة، من داخل الرابط نفسه فقط
 $st = db()->prepare("SELECT COUNT(*) n, COALESCE(SUM(size),0) s FROM media_files WHERE $where"); $st->execute($args); $sum = $st->fetch(); $total = (int)$sum['n'];
 $zipMax = 2048 * 1048576; $canZip = $sh['allow_download'] && $total > 0 && class_exists('ZipArchive') && (int)$sum['s'] <= $zipMax;
