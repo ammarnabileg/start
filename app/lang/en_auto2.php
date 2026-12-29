@@ -10148,4 +10148,7 @@ Here is your quote: %s
     "حتى أحذفها" => "Until I remove it",
     "3 أيام" => "3 days",
     "الأيقونة" => "Icon",
+    'تواصل عملاء جدد من شركات أزلتها: %s. استعد الشركة لتظهر في القائمة.' => 'New contacts came from companies you removed: %s. Restore a company to show it in the list.',
+    'عملاء جدد: %s' => 'New contacts: %s',
+    'زميل لك يتابع أشخاصًا من هذه الشركة. نسّق مع المدير قبل مراسلتهم.' => 'A teammate is handling people from this company. Check with your manager before you contact them.',
 ];

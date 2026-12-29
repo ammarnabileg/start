@@ -128,7 +128,8 @@
   function loadPeople(id, pg) { return read(fetch(C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=company&id=' + id + '&page=' + pg + (pg > 1 ? '&more=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })); }
   function err(msg) { return '<div class="text-sm text-red-600" role="alert">' + esc(msg) + ' <button type="button" class="link" data-again>' + esc(L.retry) + '</button></div>'; }
   function open(id) {
-    id = String(+id || 0); var row = rowOf(id), my = ++seq, d = row ? row.dataset : {}; cur = id; page = 1; more.disabled = false;
+    id = String(+id || 0); if (id !== cur) { pf.reset(); addp.open = false; $('tg-dom').reset(); } // المكتوب لشركة لا ينتقل إلى أخرى
+    var row = rowOf(id), my = ++seq, d = row ? row.dataset : {}; cur = id; page = 1; more.disabled = false;
     logo($('tg-dlg-logo'), d.logo, d.name); $('tg-dlg-name').textContent = d.name || ''; $('tg-dlg-sub').textContent = d.sub || '';
     info(d); known.innerHTML = '<div class="h-14 mk-sk"></div>'; ap.innerHTML = '<div class="h-16 mk-sk"></div><div class="h-16 mk-sk"></div>'; more.classList.add('hidden');
     if (!dlg.open) dlg.showModal();

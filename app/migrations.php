@@ -1747,4 +1747,8 @@ return [
     '107_lead_deal_cur' => [
         "ALTER TABLE lead_meta ADD COLUMN deal_cur CHAR(3) NULL",
     ],
+    // وقت إزالة الشركة من القائمة، لنعرف من تواصل منها بعد ذلك. فارغ = أُزيلت قبل هذا الترحيل
+    '108_company_hidden_at' => [
+        "ALTER TABLE crm_companies ADD COLUMN hidden_at DATETIME NULL",
+    ],
 ];
