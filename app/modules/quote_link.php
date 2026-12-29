@@ -21,14 +21,14 @@ function ql_deal(int $id): ?array
 function ql_doc(array $d): array
 {
     $w = (int)ws('id'); $S = json_decode((string)setting('crm_doc_' . (int)$d['id'], ''), true); $x = is_array($S) ? (array)($S['t']['q'] ?? []) : [];
-    if (is_array($S) && !empty($S['rows'])) { $rows = array_map(function ($r) { return [(string)$r[0], (float)$r[1], (float)$r[2]]; }, $S['rows']); $tax = (float)$S['tax']; $cur = (string)$S['cur']; }
+    if (is_array($S) && !empty($S['rows'])) { $rows = array_map(function ($r) { return [(string)$r[0], (float)$r[1], (float)$r[2]]; }, $S['rows']); $tax = (float)$S['tax']; $cur = (string)$S['cur']; $disc = $S['disc'] ?? null; }
     else {
         $it = array_values(array_filter(json_decode((string)setting('crm_deal_items_' . (int)$d['id'], ''), true) ?: [], 'is_array')) ?: [['t' => '', 'q' => 1, 'p' => (float)$d['value']]];
         $rows = array_map(function ($r) { return [(string)($r['t'] ?? ''), (float)($r['q'] ?? 1), (float)($r['p'] ?? 0)]; }, $it); $tax = min(100.0, max(0.0, (float)setting('crm_tax_' . $w, '0'))); $cur = (string)setting('crm_currency_' . $w, '');
     }
     $no = 'Q-' . fmt_date((string)$d['created_at'], 'Y') . '-' . str_pad((string)$d['id'], 4, '0', STR_PAD_LEFT); $mt = crm_mail_tpl();
     return ['rows' => $rows, 'tax' => $tax, 'cur' => $cur, 'no' => (string)($x['no'] ?? '') ?: $no, 'about' => trim((string)($x['about'] ?? '')) === trim((string)$d['title']) ? '' : (string)($x['about'] ?? ''), 'from' => (string)($x['from'] ?? $mt['footer'] ?? ''), 'valid' => (string)($x['valid'] ?? ''),
-        'col' => preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? (string)$mt['color'] : '#078248', 'logo' => preg_match('~^https://[^\s"\'<>]+$~i', (string)$mt['logo']) ? (string)$mt['logo'] : '', 'h' => sha1(json_encode([$rows, $tax, $cur]))];
+        'col' => preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? (string)$mt['color'] : '#078248', 'logo' => preg_match('~^https://[^\s"\'<>]+$~i', (string)$mt['logo']) ? (string)$mt['logo'] : '', 'disc' => $disc ?? null, 'h' => sha1(json_encode(array_merge([$rows, $tax, $cur], empty($disc) ? [] : [$disc])))];
 }
 
 /** آخر رابط غير ملغى للصفقة */
@@ -40,6 +40,9 @@ function ql_get(int $deal): ?array
 
 function ql_url(array $l): string { $t = decrypt_secret((string)$l['token_enc']); return $t === '' ? '' : clean_url(rtrim(base_url(), '/') . '/' . url('quote_view', ['t' => $t])); }
 
+/** الخصم قبل الضريبة: ['p', نسبة] أو ['a', مبلغ لا يزيد على المجموع] */
+function ql_disc($d, float $sub, int $dp): float { if (!is_array($d) || (float)($d[1] ?? 0) <= 0 || $sub <= 0) return 0.0; return $d[0] === 'p' ? round($sub * min(100.0, (float)$d[1]) / 100, $dp) : min($sub, round((float)$d[1], $dp)); }
+
 /** الإجماليات من النسخة المحفوظة واختيار العميل. المتصفح يرسل الاختيار فقط ولا يرسل أسعارًا */
 function ql_calc(array $s, ?array $pick = null): array
 {
@@ -49,8 +52,8 @@ function ql_calc(array $s, ?array $pick = null): array
         if (!empty($x['max']) && isset($pick['q'][$i]) && is_numeric($pick['q'][$i])) $n = round(min((float)$x['max'], max(min(1.0, (float)$x['q']), (float)$pick['q'][$i])), 3);
         $q[$i] = $n; if ($k) { $on[] = $i; $sub = round($sub + round($n * (float)$x['p'], $dp), $dp); }
     }
-    $tv = round($sub * (float)$s['tax'] / 100, $dp);
-    return ['on' => $on, 'q' => $q, 'sub' => $sub, 'tax' => $tv, 'total' => round($sub + $tv, $dp)];
+    $dc = ql_disc($s['disc'] ?? null, $sub, $dp); $net = round($sub - $dc, $dp); $tv = round($net * (float)$s['tax'] / 100, $dp);
+    return ['on' => $on, 'q' => $q, 'sub' => $sub, 'disc' => $dc, 'tax' => $tv, 'total' => round($net + $tv, $dp)];
 }
 
 /* ---------- اعتماد العروض الكبيرة ---------- */
@@ -92,7 +95,7 @@ function ql_save(array $d, array $p): array
     $pair = function (string $a, string $b, int $lim) use ($p) { $o = []; $B = (array)($p[$b] ?? []); foreach (array_values((array)($p[$a] ?? [])) as $i => $v) { $x = ql_txt($v, 160); $y = ql_txt(array_values($B)[$i] ?? '', 800); if ($x === '' && $y === '') continue; if ($x === '') throw new RuntimeException(t('اكتب عنوانًا لكل مرحلة ونصًا لكل سؤال.')); $o[] = [$x, $y]; } return array_slice($o, 0, $lim); };
     $z = new DateTimeZone(site_timezone()); $e = DateTime::createFromFormat('!Y-m-d', ql_txt($p['until'] ?? '', 10), $z); $td = new DateTime('today', $z);
     if (!$e || $e->format('Y-m-d') !== ($p['until'] ?? '') || $e < $td || $e > (clone $td)->modify('+1 year')) throw new RuntimeException(t('اختر تاريخ صلاحية من اليوم وحتى سنة.')); $e->setTime(23, 59, 59);
-    $s = ['title' => $ttl, 'intro' => ql_txt($p['intro'] ?? '', 1500), 'items' => $it, 'steps' => $pair('st', 'sd', 6), 'faq' => $pair('fq', 'fa', 8), 'tax' => $doc['tax'], 'cur' => $doc['cur'], 'no' => ql_txt($doc['no'], 60), 'from' => ql_txt($doc['from'], 1000),
+    $s = ['title' => $ttl, 'intro' => ql_txt($p['intro'] ?? '', 1500), 'items' => $it, 'steps' => $pair('st', 'sd', 6), 'faq' => $pair('fq', 'fa', 8), 'tax' => $doc['tax'], 'disc' => $doc['disc'], 'cur' => $doc['cur'], 'no' => ql_txt($doc['no'], 60), 'from' => ql_txt($doc['from'], 1000),
         'co' => (string)ws('name'), 'by' => (string)($me['name'] ?? ''), 'col' => $doc['col'], 'logo' => $doc['logo'], 'tz' => site_timezone(), 'lang' => ($p['lang'] ?? '') === 'en' ? 'en' : 'ar', 'date' => time()];
     $js = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); $w = (int)ws('id'); $lim = ql_limit(); $hold = $lim > 0 && !ql_boss() && ql_top($s) >= $lim ? (int)$me['id'] : 0;
     if ($l) {
@@ -127,6 +130,7 @@ function ql_event_text(array $e): string
         case 'created': return t('أنشأت الرابط'); case 'updated': return t('حدّثت العرض'); case 'first': return t('فُتح العرض أول مرة'); case 'open': return t('فُتح العرض مرة أخرى'); case 'device': return t('فُتح العرض من جهاز آخر');
         case 'off': return t('أوقف العميل بند «%s»', $b); case 'on': return t('أضاف العميل بند «%s»', $b); case 'qty': [$x, $y] = array_pad(explode("\n", $b), 2, ''); return t('غيّر العميل كمية «%s» إلى %s', $x, $y);
         case 'hold': return t('أرسله %s للاعتماد', $b); case 'pass': return t('اعتمده %s', $b); case 'back': [$x, $y] = array_pad(explode("\n", $b, 2), 2, ''); return t('أعاده %s للتعديل: %s', $x, $y);
+        case 'no': return $b !== '' ? t('اعتذر العميل: %s', $b) : t('اعتذر العميل عن العرض'); case 'renew': return t('طلب العميل تجديد العرض');
         case 'ask': return t('سؤال من العميل: %s', $b); case 'accept': return t('وافق على العرض: %s', $b);
     }
     return '';
@@ -195,6 +199,41 @@ function ql_accept(array $l, array $p): array
     $u->execute([$n, $c['total'], json_encode(['on' => $c['on'], 'q' => (object)$c['q']]), (int)$l['id'], (int)($p['rev'] ?? 0)]);
     if (!$u->rowCount()) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.'));
     $m = ql_money($c['total'], (string)$s['cur']); ql_event((int)$l['id'], 'accept', $n . ' · ' . $m); ql_note($l, t('وافق %s على عرض السعر %s. الإجمالي: %s', $n, (string)$s['no'], $m)); ql_tell($l, 'quote', ['وافق %s على عرض السعر. الإجمالي: %s', $n, $m]); return $c;
+}
+
+/** حدث من العميل مرة واحدة في المدة: اعتذار أو طلب تجديد. false = سُجّل من قبل */
+function ql_once(array $l, string $kind, string $body, int $hours): bool
+{
+    $D = db(); $D->beginTransaction();
+    try {
+        $D->prepare('SELECT id FROM quote_links WHERE id = ? FOR UPDATE')->execute([(int)$l['id']]);
+        $c = $D->prepare('SELECT 1 FROM quote_events WHERE link_id = ? AND kind = ? AND created_at > NOW() - INTERVAL ' . $hours . " HOUR AND id > COALESCE((SELECT MAX(id) FROM quote_events x WHERE x.link_id = ? AND x.kind = 'updated'), 0) LIMIT 1"); $c->execute([(int)$l['id'], $kind, (int)$l['id']]);
+        if ($c->fetchColumn()) { $D->commit(); return false; }
+        ql_event((int)$l['id'], $kind, $body); $D->commit(); return true;
+    } catch (Throwable $e) { if ($D->inTransaction()) $D->rollBack(); throw $e; }
+}
+/** العميل لا يناسبه العرض الآن. يبقى الرابط مفتوحًا فقد يعود ويوافق */
+function ql_decline(array $l, array $p): void
+{
+    $w = ql_txt($p['why'] ?? '', 500); if (!ql_once($l, 'no', $w, 24)) return; $n = (string)$l['lname'];
+    ql_note($l, $w !== '' ? t('اعتذر العميل عن عرض السعر: %s', $w) : t('اعتذر العميل عن عرض السعر.'));
+    ql_tell($l, 'quote', $w !== '' ? ['اعتذر %s عن عرض السعر. السبب: %s', $n, $w] : ['اعتذر %s عن عرض السعر.', $n]);
+}
+/** طلب تجديد عرض انتهت صلاحيته: تنبيه واحد في اليوم */
+function ql_renew(array $l): void
+{
+    if (!ql_once($l, 'renew', '', 24)) return;
+    ql_note($l, t('طلب العميل تجديد عرض السعر المنتهي.')); ql_tell($l, 'quote', ['طلب %s تجديد عرض السعر المنتهي.', (string)$l['lname']]);
+}
+/** رابط لا يُفتح الآن: السبب، وبيانات الشركة، وزر طلب التجديد إن انتهت الصلاحية */
+function ql_closed(int $code, string $msg, array $s, string $tok = '', bool $done = false): void
+{
+    while (ob_get_level() > 0) @ob_end_clean(); http_response_code($code); header('Content-Type: text/html; charset=utf-8');
+    header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    echo '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . e($msg) . '</title><link rel="stylesheet" href="' . e(base_url() . '/assets/quote-view.css?v=' . asset_v('assets/quote-view.css')) . '"></head>'
+        . '<body style="--g:' . e((string)$s['col']) . ';--gi:' . e(pub_ink((string)$s['col'])) . '"><main class="cl"><div class="card"><b dir="auto">' . e((string)$s['co']) . '</b><h1 role="' . ($done ? 'status' : 'alert') . '">' . e($msg) . '</h1>'
+        . ($tok !== '' ? '<form method="post" action="' . e(url('quote_view', ['t' => $tok])) . '"><input type="hidden" name="a" value="renew"><button class="pb">' . e(t('اطلب تجديد العرض')) . '</button></form>' : '')
+        . ((string)($s['from'] ?? '') !== '' ? '<p class="from" dir="auto">' . nl2br(e((string)$s['from'])) . '</p>' : '') . '</div></main></body></html>'; exit;
 }
 
 function ql_ask(array $l, array $p): void
