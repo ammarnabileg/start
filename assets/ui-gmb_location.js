@@ -4,6 +4,7 @@
   var X = window.GLX;
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  var JS_DAY = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   function f(str) { var a = [].slice.call(arguments, 1), i = 0; return String(str).replace(/%s/g, function () { return a[i++]; }); }
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -32,7 +33,13 @@
     while (have.length < list.length) { var c = have[0].cloneNode(true); box.appendChild(c); have.push(c); }
     have.forEach(function (s, j) { var i = $$('input', s); i[0].name = 'from[' + r.dataset.day + '][' + j + ']'; i[1].name = 'to[' + r.dataset.day + '][' + j + ']'; if (list[j]) { i[0].value = list[j][0]; i[1].value = list[j][1]; } $('.gl-shift-del', s).classList.toggle('invisible', j === 0); });
   }
+  // من يغلق بعد منتصف الليل قد يتداخل مع مواعيد اليوم التالي
+  function crossBad() {
+    var l = [], bad = {}; dayRows().forEach(function (r) { var v = rowVal(r), d = JS_DAY.indexOf(r.dataset.day); if (v.on) v.sh.forEach(function (s) { var a = mins(s.from), b = mins(s.to); if (a != null && b != null) l.push([d * 1440 + a, d * 1440 + a + ((b - a + 1440) % 1440 || 1440), r.dataset.day]); }); });
+    l.forEach(function (x, i) { l.forEach(function (y, j) { if (i !== j && x[2] !== y[2]) [0, 10080].forEach(function (s) { if (x[0] < y[1] + s && y[0] + s < x[1]) bad[x[2]] = bad[y[2]] = 1; }); }); }); return bad;
+  }
   function paintHours() {
+    var xb = crossBad();
     var total = 0;
     dayRows().forEach(function (r) {
       var v = rowVal(r), bar = $('.gl-bar', r), segs = [], tag = '', bad = false;
@@ -44,6 +51,7 @@
         total += full ? 1440 : (b > a ? b - a : 1440 - a + b);
         v.sh.forEach(function (o, k) { if (k <= j || !o.from || !o.to) return; var a2 = mins(o.from), e1 = b > a ? b : 1440 + b, b2 = mins(o.to), e2 = b2 > a2 ? b2 : 1440 + b2; if (a < e2 && a2 < e1) bad = true; });
       });
+      if (v.on && xb[r.dataset.day]) bad = true;
       var tg = $('.gl-tag', r); tg.textContent = !v.on ? S.closed : bad ? S.overlap : tag; tg.classList.toggle('text-red-700', v.on && bad);
       bar.innerHTML = segs.map(function (s) { return '<span class="absolute inset-y-0 rounded-full bg-brand-500" style="left:' + (s[0] / 14.4) + '%;width:' + ((s[1] - s[0]) / 14.4) + '%"></span>'; }).join('');
     });
@@ -52,10 +60,10 @@
   if (F.hours) {
     var pre = $('#gl-presets');
     var presets = {
-      p_95: function (d) { return ['SATURDAY', 'SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'].indexOf(d) > -1 ? [['09:00', '17:00']] : null; },
+      p_95: function (d) { return X.wknd.indexOf(d) < 0 ? [['09:00', '17:00']] : null; },
       p_all: function () { return [['12:00', '00:00']]; },
       p_247: function () { return [['00:00', '00:00']]; },
-      p_fri: function (d, v) { return d === 'FRIDAY' || !v.on ? null : v.sh.map(function (s) { return [s.from, s.to]; }); }
+      p_fri: function (d, v) { return X.wknd.indexOf(d) > -1 || !v.on ? null : v.sh.map(function (s) { return [s.from, s.to]; }); }
     };
     Object.keys(presets).forEach(function (k) {
       var b = btn('rounded-full border border-ink-200 px-3 py-1 text-xs text-ink-700 hover:border-brand-400 hover:text-brand-700 hover:bg-brand-50 transition', esc(S[k]));
@@ -72,7 +80,6 @@
     });
     paintHours();
   }
-  var JS_DAY = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   // الوقت الآن بتوقيت الشركة لا بتوقيت جهاز العضو
   function nowTz() {
     try { var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: X.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'long' }).formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; }); return { date: p.year + '-' + p.month + '-' + p.day, day: JS_DAY.indexOf(p.weekday.toUpperCase()), t: (+p.hour) * 60 + (+p.minute) }; }
@@ -80,12 +87,13 @@
   }
   function hoursMap() { var m = {}; dayRows().forEach(function (r) { m[r.dataset.day] = rowVal(r); }); return m; }
   function openStatus() {
+    if (X.st === 'CLOSED_PERMANENTLY' || X.st === 'CLOSED_TEMPORARILY') return { open: false, shut: X.st === 'CLOSED_PERMANENTLY' ? S.shutF : S.shutT, txt: '' };
     if (!F.hours) return null;
     var m = hoursMap(), now = nowTz(), di = now.day, t = now.t, i, s, a, b;
     var prev = m[JS_DAY[(di + 6) % 7]], td = m[JS_DAY[di]], list = td && td.on ? td.sh : [];
     if (prev && prev.on) for (i = 0; i < prev.sh.length; i++) { s = prev.sh[i]; a = mins(s.from); b = mins(s.to); if (b != null && b < a && t < b) return { open: true, txt: f(S.closesAt, s.to) }; }
     // المواعيد الخاصة لليوم تحل محل المواعيد العادية
-    var sp = spRows().map(function (r) { var x = $$('input:not([type=hidden])', r), en = $('input[type=hidden]', r); return { d: x[0].value, end: en && en.value || x[0].value, closed: x[1].checked, from: x[2].value, to: x[3].value }; }).filter(function (x) { return x.d && x.d <= now.date && now.date <= x.end; });
+    var spAll = spRows().map(function (r) { var x = $$('input:not([type=hidden])', r), en = $('input[type=hidden]', r); return { d: x[0].value, end: en && en.value || x[0].value, closed: x[1].checked, from: x[2].value, to: x[3].value }; }), on = function (dt) { return spAll.filter(function (x) { return x.d && x.d <= dt && dt <= x.end; }); }, sp = on(now.date);
     if (sp.some(function (x) { return x.closed; })) list = []; else if (sp.length) list = sp;
     for (i = 0; i < list.length; i++) {
       a = mins(list[i].from); b = mins(list[i].to); if (a == null || b == null) continue;
@@ -93,7 +101,10 @@
       if (t >= a && (b <= a || t < b)) return { open: true, txt: f(S.closesAt, list[i].to) };
       if (t < a) return { open: false, txt: f(S.opensAt, list[i].from) };
     }
-    for (i = 1; i <= 7; i++) { var n = m[JS_DAY[(di + i) % 7]]; if (n && n.on) return { open: false, txt: f(S.opensAt, n.from) }; }
+    for (i = 1; i <= 14; i++) { // اليوم التالي المفتوح فعلًا، بعد حساب الاستثناءات
+      var dt = new Date(Date.parse(now.date + 'T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), dn = JS_DAY[(di + i) % 7], n = m[dn], ex = on(dt), fr = ex.length ? (ex.some(function (x) { return x.closed; }) ? '' : ex[0].from) : n && n.on ? n.from : '';
+      if (fr) return { open: false, txt: f(S.opensDay, i > 6 ? dt : ($('label > span:last-child', $('.gl-day[data-day=' + dn + ']')) || {}).textContent || '', fr) };
+    }
     return { open: false, txt: '' };
   }
 
@@ -112,7 +123,8 @@
       seen[date] = n[date] > 1 && cl[date]; // فترتان مفتوحتان في اليوم نفسه مسموحتان
       var en = $('input[type=hidden]', r), msg = !date ? '' : (seen[date] ? S.dup : ((en && en.value || date) < td ? S.past : ''));
       w.textContent = msg; w.className = 'gl-w text-xs ' + (seen[date] ? 'text-red-700' : 'text-amber-700');
-      r.classList.toggle('border-red-300', !!seen[date]);
+      r.classList.toggle('border-red-300', !!seen[date]); w.setAttribute('role', 'status');
+      i[1].setAttribute('aria-label', S.closed + ' - ' + (date || S.addRow)); $('.gl-sp-del', r).setAttribute('aria-label', S.del + ' - ' + (date || S.addRow));
     });
   }
   function spAdd(date, closed) {
@@ -208,13 +220,14 @@
         var pr = v[pi], num = pr.replace(/[٠-٩٫٬]/g, function (c) { return AR[c]; }).replace(/\s/g, ''), bad = pr && !/^(\d{1,3}(,\d{3})+(\.\d{1,3})?|\d+([.,]\d{1,3})?)$/.test(num);
         var pin = $$('input', r)[pi]; pin.classList.toggle('!border-red-400', !!bad); pin.title = bad ? S.badPrice : ''; pin.setCustomValidity(bad ? S.badPrice : '');
         var nin = $$('input', r)[pi - 1], none = !v.slice(0, pi).join('').trim(); nin.setCustomValidity(pr && !v[pi - 1] ? S.noName : '');
+        var db = $('button', r); if (db) db.setAttribute('aria-label', S.del + (v[pi - 1] ? ' - ' + v[pi - 1] : ''));
         if (none) return;
         ids.push(r.dataset.src || '-'); n++; while (v.length && v[v.length - 1] === '') v.pop(); out.push(v.join(' | '));
       });
       ta.value = out.join('\n'); if (srcIn) srcIn.value = ids.join(','); count.textContent = f(S.items, n);
     };
     var addRow = function (vals, focus) {
-      var r = el('div', 'gl-row grid gap-2 items-center'); r.style.cssText = tmpl;
+      var r = el('div', 'gl-row grid gap-2 items-center' + (cols.length > 2 ? ' gl-r3' : '')); r.style.cssText = tmpl;
       cols.forEach(function (c, i) {
         var inp = el('input', 'input !mt-0 !py-1.5' + (i === pi ? ' text-end' : '')); inp.placeholder = c; inp.setAttribute('aria-label', c); inp.value = vals[i] || ''; if (i !== pi) inp.maxLength = 140;
         if (i === pi) { inp.inputMode = 'decimal'; inp.dir = 'ltr'; inp.placeholder = curIn && curIn.value || c; }
@@ -246,7 +259,7 @@
   function checks() {
     var hm = hoursMap(), td = today();
     var list = [
-      ['verif', 'c_verif', !!X.verified, 12],
+      ['verif', 'c_verif', X.verified, 12],
       ['basic', 'c_phone', !!$('input[name=phone]', F.basic).value.trim(), 12],
       ['basic', 'c_site', !!$('input[name=website]', F.basic).value.trim(), 10],
       ['basic', 'c_desc', desc.value.trim().length >= 250, 14],
@@ -257,30 +270,32 @@
       ['action_add', 'c_actions', F.actions ? +F.actions.dataset.count > 0 : true, 8]
     ];
     if (F.menu && $('textarea[name=menu]', F.menu)) list.push(['menu', 'c_menu', !!$('textarea[name=menu]', F.menu).value.trim(), 6]);
-    return list;
+    list.forEach(function (c) { if (X.un.indexOf(c[0]) > -1) c[2] = null; }); return list; // null: تعذّرت قراءته، فلا هو مكتمل ولا ناقص
   }
   var scoreBox = $('#gl-score'), prevBox = $('#gl-preview'), openPill = $('#gl-open');
   function refresh() {
     var L = checks(), tot = 0, got = 0, left = 0;
-    L.forEach(function (c) { tot += c[3]; if (c[2]) got += c[3]; else left++; });
+    var ae = document.activeElement, keep = ae && scoreBox.contains(ae) && ae.dataset.k;
+    L.forEach(function (c) { if (c[2] === null) return; tot += c[3]; if (c[2]) got += c[3]; else left++; });
     var pct = Math.round(got / tot * 100), col = pct >= 85 ? '#147A4D' : pct >= 60 ? '#d97706' : '#dc2626', C = 2 * Math.PI * 26;
     scoreBox.innerHTML = '<div class="flex items-center gap-4 mb-4">'
       + '<svg class="w-16 h-16 shrink-0 -rotate-90" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="none" stroke="currentColor" class="text-ink-100" stroke-width="6"/><circle cx="30" cy="30" r="26" fill="none" stroke="' + col + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct / 100)) + '" style="transition:stroke-dashoffset .6s"/></svg>'
       + '<div class="min-w-0"><div class="text-2xl font-bold text-ink-900 leading-none">' + pct + '%</div><div class="text-sm font-medium text-ink-800 mt-1">' + esc(S.score) + '</div><div class="text-xs text-ink-500">' + esc(left ? f(S.left, left) : S.allDone) + '</div></div></div>'
       + '<nav class="space-y-0.5">' + L.map(function (c) {
         return '<a href="#' + c[0] + '" data-k="' + c[0] + '" class="gl-ck flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-ink-50 ' + (c[2] ? 'text-ink-500' : 'text-ink-900 font-medium') + '">'
-          + '<span class="w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[11px] ' + (c[2] ? 'bg-brand-600 text-white' : 'border-2 border-ink-200') + '">' + (c[2] ? '✓' : '') + '</span>'
-          + '<span class="flex-1 ' + (c[2] ? 'line-through decoration-ink-300' : '') + '">' + esc(S[c[1]]) + '</span>' + (c[2] ? '' : '') + '</a>';
+          + '<span class="w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[11px] ' + (c[2] ? 'bg-brand-600 text-white' : 'border-2 border-ink-200') + '">' + (c[2] ? '✓' : c[2] === null ? '?' : '') + '</span>'
+          + '<span class="flex-1 ' + (c[2] ? 'line-through decoration-ink-300' : '') + '">' + esc(S[c[1]]) + '</span>' + (c[2] === null ? '<span class="text-[11px] text-amber-700">' + esc(S.unk) + '</span>' : '') + '</a>';
       }).join('') + '</nav>'
       + '<p class="text-[11px] text-ink-500 mt-3">' + esc(S.scoreHint) + '</p>';
+    if (keep) { var kb = $('[data-k="' + keep + '"]', scoreBox); if (kb) kb.focus({ preventScroll: true }); }
     var st = openStatus(), site = $('input[name=website]', F.basic).value.trim(), ph = $('input[name=phone]', F.basic).value.trim();
-    if (openPill && st) { openPill.classList.remove('hidden'); openPill.className = 'rounded-full text-xs px-2.5 py-1 whitespace-nowrap ' + (st.open ? 'bg-lime-50 text-lime-700' : 'bg-ink-100 text-ink-600'); openPill.textContent = (st.open ? S.openNow : S.closedNow) + (st.txt ? ' · ' + st.txt : ''); }
+    if (openPill && st) { openPill.classList.remove('hidden'); openPill.className = 'rounded-full text-xs px-2.5 py-1 whitespace-nowrap ' + (st.open ? 'bg-lime-50 text-lime-700' : 'bg-ink-100 text-ink-600'); openPill.textContent = (st.shut ? st.shut : st.open ? S.openNow : S.closedNow) + (st.txt ? ' · ' + st.txt : ''); }
     prevBox.innerHTML = '<div class="flex items-center justify-between mb-3"><span class="text-sm font-bold text-ink-900">' + esc(S.preview) + '</span></div>'
       + '<div class="rounded-2xl border border-ink-200 overflow-hidden">'
       + '<div class="h-16 bg-gradient-to-br from-ink-100 to-ink-200"></div><div class="p-4">'
       + '<div class="text-lg text-ink-900 leading-tight">' + esc(X.title) + '</div>'
       + '<div class="text-xs text-ink-500 mt-0.5 mb-2">' + esc(X.cat) + '</div>'
-      + (st ? '<div class="text-sm mb-3"><b style="color:' + (st.open ? '#147A4D' : '#dc2626') + '">' + esc(st.open ? S.openNow : S.closedNow) + '</b>' + (st.txt ? ' · <span class="text-ink-600">' + esc(st.txt) + '</span>' : '') + '</div>' : '')
+      + (st ? '<div class="text-sm mb-3"><b style="color:' + (st.open ? '#147A4D' : '#dc2626') + '">' + esc(st.shut || (st.open ? S.openNow : S.closedNow)) + '</b>' + (st.txt ? ' · <span class="text-ink-600">' + esc(st.txt) + '</span>' : '') + '</div>' : '')
       + '<div class="flex gap-3 mb-3">' + [['dir', 1], ['call', ph], ['site', site]].filter(function (k) { return k[1]; }).map(function (k) {
         return '<span class="flex flex-col items-center gap-1 text-[11px] text-brand-700"><span class="w-9 h-9 rounded-full border border-ink-200 flex items-center justify-center">' + { dir: '➤', call: '☎', site: '🌐' }[k[0]] + '</span>' + esc(S[k[0]]) + '</span>';
       }).join('') + '</div>'
@@ -294,7 +309,7 @@
   var dirty = [], submitting = false, bar = $('#gl-dirty');
   function title(frm) { var h = $('h2', frm); return h ? h.textContent : ''; }
   function paintDirty() {
-    bar.style.display = dirty.length ? '' : 'none';
+    bar.style.display = dirty.length ? '' : 'none'; $('#gl-main').style.paddingBottom = dirty.length ? '5rem' : ''; $('#gl-dirty-save').style.display = dirty.length === 1 ? '' : 'none';
     $('#gl-dirty-t').textContent = f(S.dirtyN, dirty.map(title).join('، '));
   }
   function clean(frm) { var i = dirty.indexOf(frm); if (i > -1) dirty.splice(i, 1); var d = $('.gl-dot', frm); if (d) d.classList.add('hidden'); frm.classList.remove('ring-2', 'ring-amber-200'); paintDirty(); }
@@ -333,6 +348,7 @@
       }).catch(function () { fin(); window.aiToast && aiToast(S.fail, 'err'); });
     });
   });
+  $('#gl-dirty-save').onclick = function () { if (dirty[0]) dirty[0].requestSubmit(); };
   $('#gl-dirty-go').onclick = function () { if (dirty[0]) dirty[0].scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   window.addEventListener('beforeunload', function (e) { if (dirty.length && !submitting) { e.preventDefault(); e.returnValue = S.leave; return S.leave; } });
 

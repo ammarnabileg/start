@@ -145,6 +145,7 @@ function gmb_location_picker(array $options, ?array $current, string $page, bool
 /** صندوق: مفيش حساب جوجل بيزنس مربوط (زرار الربط لصاحب الشركة بس) */
 function gmb_no_account_box(): void
 {
+    if (function_exists('acc_allowed') && acc_allowed() !== null) { echo '<div class="ds-state"><p class="ds-state-title">' . e(t('لا يوجد حساب Google Business ضمن الحسابات المتاحة لك')) . '</p><p class="ds-state-text">' . e(t('اطلب من مالك الشركة أن يتيح لك الحساب من صفحة الفريق.')) . '</p></div>'; return; }
     ?>
     <div class="ds-state">
       <div class="ds-state-ico">
@@ -238,6 +239,13 @@ function gmb_stars(int $n, string $cls = 'w-4 h-4'): string
 
 /* ---------- بيانات الفرع ---------- */
 
+/** رابط بحروف عربية في النطاق أو المسار يُحوَّل إلى صيغته القياسية، وما عداه كما كُتب */
+function gmb_url(string $u): string
+{
+    if (!preg_match('/[^\x20-\x7e]/', $u) || !preg_match('~^(https?://)([^/?#]+)(.*)$~isu', $u, $m)) return $u;
+    if (preg_match('/[^\x20-\x7e]/', $m[2]) && function_exists('idn_to_ascii')) $m[2] = (string)(@idn_to_ascii($m[2], 0, INTL_IDNA_VARIANT_UTS46) ?: $m[2]);
+    return $m[1] . $m[2] . preg_replace_callback('/[^\x20-\x7e]+/', function ($x) { return rawurlencode($x[0]); }, $m[3]);
+}
 const GMB_READ_MASK = 'name,title,phoneNumbers,websiteUri,regularHours,specialHours,profile,categories,serviceItems,metadata,openInfo,storefrontAddress';
 
 /** جلب أقسام الفرع معًا إلى الكاش، على الاتصال الذي يتبعه الحساب: زمن الصفحة = أبطأ طلب لا مجموعها */
