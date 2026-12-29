@@ -10061,4 +10061,9 @@ Here is your quote: %s
     "أضفه إلى التقويم" => "Add to calendar",
     "تقويم Google" => "Google Calendar",
     "بتوقيتك (%s):" => "In your time zone (%s):",
+    'أُرسل رد آخر إلى هذا العميل بعد أن فتحت المحادثة، فلم تُرسل رسالتك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.' => 'Another reply went to this customer after you opened the conversation, so your message was not sent. Read it, then press "Send" again if you still want to.',
+    'نُشر رد آخر من الصفحة على هذا التعليق بعد أن فتحته، فلم يُنشر ردك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.' => 'The page posted another reply to this comment after you opened it, so yours was not posted. Read it, then press "Send" again if you still want to.',
+    'يُرسل زميل ردًا إلى هذا العميل الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.' => 'A teammate is replying to this customer now. Wait a moment, then read their reply before sending.',
+    'يرد زميل على هذا التعليق الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.' => 'A teammate is replying to this comment now. Wait a moment, then read their reply before sending.',
+    'لا اسم لصاحب هذا التعليق، والرد هو الاسم وحده.' => 'This commenter has no name, and the reply is only the name.',
 ];

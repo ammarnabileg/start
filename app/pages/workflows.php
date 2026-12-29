@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'create') {
             $accountId = (string)($_POST['account_id'] ?? ''); $account = null;
             foreach (ip_accounts($z, ip_workflow_platforms()) as $a) if ((string)$a['_id'] === $accountId && acr_acc_ok($accountId)) $account = $a;
-            $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100); $text = trim((string)($_POST['text'] ?? ''));
+            $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100); $text = trim(preg_replace('/(?<!\{)\{\s*(?:name|الاسم)\s*\}(?!\})|\{\{\s*(?:name|الاسم)\s*\}\}/iu', '{{contact.name}}', (string)($_POST['text'] ?? ''))); // {name} معتمد في الحملات: يُحوّل إلى ما يفهمه المزوّد
             $match = ($_POST['match_type'] ?? '') === 'exact' ? 'exact' : 'contains';
             if (!$account) $fail(t('اختر الحساب.'), $back);
             if ($name === '' || $text === '') $fail(t('الاسم ونص الرسالة مطلوبان.'), $back);

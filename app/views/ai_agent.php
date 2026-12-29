@@ -131,7 +131,10 @@ function ai_agent_ajax(string $a): void
             $text = mb_substr(trim((string)($_POST['text'] ?? $x['text'])), 0, 4000); if ($text === '') { $restore(); $J(['ok' => false, 'error' => t('الرد فارغ.')]); }
             if (empty($x['acc'])) { $restore(); $J(['ok' => false, 'error' => t('افتح المحادثة وأرسلها من هناك.')]); }
             $z = zernio_or_null($err); if (!$z) { $restore(); $J(['ok' => false, 'error' => $err]); }
-            try { $z->sendMessage($id, (string)$x['acc'], $text); } catch (Throwable $e) { $restore(); $J(['ok' => false, 'error' => $msg($e)]); }
+            // بعد انقطاع: المسودة تعود، والضغطة التالية تبحث أولًا عن أي رسالة خرجت منذ المحاولة
+            try { $rs = mo_send('draft:' . $id . ':' . md5((string)($x['in'] ?? '') . '|' . $x['text']), function () use ($z, $id, $x, $text) { $z->sendMessage($id, (string)$x['acc'], $text); }, 600, function (int $s) use ($z, $id, $x) { foreach (mo_out_list($z, $id, (string)$x['acc']) as $o) if ($o[1] >= $s) return true; return false; }); }
+            catch (Throwable $e) { $restore(); $J(['ok' => false, 'error' => $msg($e)]); }
+            if ($rs === 'unsure' || $rs === 'busy') { $restore(); $J(['ok' => false, 'error' => t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.')] + ai_agent_state($wid)); }
             ai_sent_mark($wid, $text, 'c:' . $id); log_activity('ai.draft_sent', (string)($x['who'] ?? ''));
             ai_agent_log_add($wid, ['kind' => 'msg', 'who' => (string)($x['who'] ?? ''), 'platform' => (string)($x['platform'] ?? ''), 'in' => (string)($x['in'] ?? ''), 'out' => $text, 'edited' => $text !== $x['text'], 'link' => url('inbox', ['c' => $id, 'a' => $x['acc']])]);
         }

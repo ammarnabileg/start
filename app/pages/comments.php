@@ -105,9 +105,8 @@ if ($isPost && strpos($act, 'c_') === 0) {
         if (!is_array($ans)) { try { $ans = mo_answered($z, $postId, $accId); mi_cache_put($ak, $ans); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); } }
         if (in_array($cid, $ans, true)) $J(['ok' => true, 'skip' => 'answered']);
     }
-    $name = trim(explode(' ', trim(msg_in($_POST, 'name')))[0] ?? '');
-    $text = str_replace(['{name}', '{الاسم}'], $name, $text);
-    $text = trim(preg_replace('/[ \t]+([،,!.؟?])/u', '$1', preg_replace('/[ \t]{2,}/', ' ', $text))); // بلا اسم: لا تبقى مسافة معلّقة قبل الفاصلة
+    $text = trim(name_fill($text, msg_in($_POST, 'name')));
+    if ($text === '') $J(['error' => t('لا اسم لصاحب هذا التعليق، والرد هو الاسم وحده.')], 422);
     if (mb_strlen($text) > 2000) $J(['error' => t('نص الرد أطول من %s حرف.', 2000)], 422);
     if (!empty($_POST['vary']) && ai_connection() && can('ai.use')) {
         try {
@@ -148,7 +147,16 @@ if ($isPost) {
                 flash('error', t('نص الرد أطول من %s حرف.', 2000));
             } else {
                 $snd = function () use ($z, $postId, $accId, $text, $commentId) { $z->replyComment($postId, $accId, $text, $commentId ?: null); };
+                if ($commentId !== '') { // زميل يرد على التعليق نفسه الآن، أو ردّ بعد أن فتحت الصفحة
+                    if (!ps_lock('cm:' . $commentId)) { flash('error', t('يرد زميل على هذا التعليق الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.')); redirect($back); }
+                    $seen = msg_in($_POST, 'seen');
+                    if (ctype_digit($seen)) {
+                        $other = false; try { $other = mo_other_since($commentId, mo_owner_replies($z, $postId, $accId)[$commentId] ?? [], (int)$seen, $text); } catch (Throwable $e) { error_log('comment seen: ' . $e->getMessage()); }
+                        if ($other) { flash('error', t('نُشر رد آخر من الصفحة على هذا التعليق بعد أن فتحته، فلم يُنشر ردك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.')); redirect($back); }
+                    }
+                }
                 $rs = mo_send('cm:' . $postId . ':' . $commentId . ':' . ($sid !== '' ? $sid : bin2hex(random_bytes(6))) . ':' . md5($text), $snd, 86400, $commentId === '' ? null : function (int $s) use ($z, $postId, $accId, $commentId, $text) { return mo_reply_twin($z, $postId, $accId, $commentId, $text, $s); });
+                if ($rs !== 'busy') mo_own_mark($commentId, $text);
                 if ($rs === 'busy') { flash('info', t('يُنشر هذا الرد الآن. انتظر لحظات ثم راجع التعليق.')); redirect($back); }
                 if ($rs === 'unsure') { log_activity('comment.reply_unsure', $postId); flash('error', t('لم يصلنا تأكيد من المنصة، وربما نُشر الرد. راجع التعليق قبل إعادة الإرسال.')); redirect($back); }
                 if ($rs === 'dup') redirect($back);
@@ -401,6 +409,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
           </div>
           <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px">
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
+            <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_replies($comments) ?>"></i><?php endif; ?>
             <?php foreach ($comments as $c) comment_block($c, $labels, false, $cx); ?>
           </div>
           <div id="cm-none" class="hidden px-4 py-2 text-xs text-ink-600 border-t border-ink-100 text-center"><?= e(t('لا توجد تعليقات تطابق الفلاتر الحالية.')) ?> <button type="button" id="cm-freset" class="link"><?= e(t('امسح الفلاتر')) ?></button></div>
@@ -413,7 +422,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
             <button type="button" id="cm-clear" class="ms-auto link text-xs !text-ink-500"><?= e(t('إلغاء التحديد')) ?></button>
           </div>
           <form method="post" class="m-3 mt-2 rounded-2xl border border-ink-200 bg-white focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition p-1.5" id="replyForm" data-optimistic="comment">
-            <?= csrf_field() ?><input type="hidden" name="action" value="reply"><input type="hidden" name="sid" value="<?= e(bin2hex(random_bytes(8))) ?>"><input type="hidden" name="comment_id" id="replyTo" value="">
+            <?= csrf_field() ?><input type="hidden" name="action" value="reply"><input type="hidden" name="sid" value="<?= e(bin2hex(random_bytes(8))) ?>"><input type="hidden" name="seen" value="<?= $threadError ? '' : mo_seen_replies($comments) ?>"><input type="hidden" name="comment_id" id="replyTo" value="">
             <div id="replyHint" class="hidden text-xs text-brand-700 px-2 pt-1"><?= e(t('تردّ على:')) ?> <span class="font-semibold"></span> <button type="button" id="cancelReply" class="text-ink-500 underline ms-2"><?= e(t('إلغاء')) ?></button></div>
             <div class="flex gap-1.5 items-end">
               <textarea data-saved-replies data-ai="reply_variants,polish_reply,comments_triage,summarize,translate_ctx" name="message" rows="1" maxlength="2000" dir="auto" aria-label="<?= e(t('اكتب رد')) ?>" class="input !mt-0 flex-1 text-sm !border-0 !ring-0 !shadow-none max-h-40" placeholder="<?= e(t('اكتب تعليق على المنشور، أو دوس (رد) على تعليق معين')) ?>" data-enter-submit></textarea>

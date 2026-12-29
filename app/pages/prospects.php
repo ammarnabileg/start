@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (array_slice($ids, 0, 500) as $id) { $l = $getLead((int)$id); if (!$l) continue;
             $ph = array_values(array_unique(array_filter(array_merge([(string)$l['phone']], json_decode((string)($l['phones'] ?? ''), true) ?: []))));
             $n = []; foreach ($ph as $p) { $w = crm_wa_digits($p); if ($w !== '') $n[] = ['n' => $p, 'wa' => $w]; }
-            if ($n) $out[] = ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'first' => trim(explode(' ', trim((string)$l['name']))[0] ?? ''), 'company' => (string)$l['company'], 'nums' => $n]; }
+            if ($n) $out[] = ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'first' => first_name((string)$l['name']), 'company' => (string)$l['company'], 'nums' => $n]; }
         $J(['ok' => true, 'list' => $out, 'over' => $over]);
     }
     // أكتر من رقم وأكتر من إيميل: الأساسي في phone/email والباقي في phones/emails
