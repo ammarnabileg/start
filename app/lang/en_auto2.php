@@ -10638,4 +10638,7 @@ Here is your quote: %s
     'تغيّر بريد الدخول إلى حسابك' => 'Your sign-in email was changed',
     'صار بريد الدخول إلى حسابك %s. إن لم تكن أنت من غيّره فتواصل مع إدارة المنصة فورًا.' => 'Your sign-in email is now %s. If this wasn’t you, contact the platform administrators immediately.',
     'الفترة من %1$s إلى %2$s' => 'Period from %1$s to %2$s',
+    "القيمة المكتوبة للعملاء المفتوحين" => "Value entered on open customers",
+    "متابعات متأخرة · العملاء المفتوحون: %s" => "Overdue follow-ups · open customers: %s",
+    "عملاء محتملون من التعليقات" => "Leads from comments",
 ];

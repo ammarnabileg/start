@@ -139,7 +139,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($wonO
       <div class="ui-kpi"><b><?= $money($tot['value']) ?></b><span><?= e(t('قيمة المبيعات')) ?></span><?= $isMonth ? $bar($tot['value'], $tg['value'] ?? 0) : '' ?></div>
       <div class="ui-kpi"><b><?= number_format($tot['contacts']) ?></b><span><?= e(t('مرات التواصل')) ?></span><?= $isMonth ? $bar($tot['contacts'], $tg['contacts'] ?? 0) : '' ?></div>
       <div class="ui-kpi"><b><?= $money($openVal) ?></b><span><?= e(t('صفقات مفتوحة الآن: %s', number_format((int)$openDeals))) ?></span></div>
-      <div class="ui-kpi"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة من %s عميل مفتوح', number_format($tot['open']))) ?></span></div>
+      <div class="ui-kpi"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة · العملاء المفتوحون: %s', number_format($tot['open']))) ?></span></div>
     </div>
 
     <?php if ($wonOpen): ?><p class="text-sm text-amber-700 mb-4"><?= e(t('عملاء في مرحلة الكسب وصفقاتهم ما زالت مفتوحة: %s. أغلق الصفقة من نافذة العميل لتُحسب في المبيعات.', number_format($wonOpen))) ?> <a class="underline" href="<?= e(url('prospects', ['stage' => 'won'])) ?>"><?= e(t('افتحهم')) ?></a></p><?php endif; ?>
