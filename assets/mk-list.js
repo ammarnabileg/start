@@ -60,7 +60,8 @@ window.MKList = function (root, o) {
     var nz = window.arNorm || function (x) { return String(x || '').toLowerCase(); }, v = nz((q && q.value || '').trim()), n = 0, PS = o.pageSize || 0, keep = arguments[0] === 'keep';
     if (!keep) pg = 0;
     var from = pg * PS, to = from + PS, hit = [];
-    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r._nq === undefined ? (r._nq = nz(r.dataset.q)) : r._nq).indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); if (ok && (!PS || (n >= from && n < to))) r.style.display = ''; else r.style.setProperty('display', 'none', 'important'); /* أقوى من أي قاعدة عرض في البطاقات */ if (ok) n++; });
+    var off = 0; rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r._nq === undefined ? (r._nq = nz(r.dataset.q)) : r._nq).indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); if (ok && (!PS || (n >= from && n < to))) r.style.display = ''; else r.style.setProperty('display', 'none', 'important'); /* أقوى من أي قاعدة عرض في البطاقات */ if (ok) n++; else { var ck = r.querySelector('[data-mk-check]'); if (ck && ck.checked) { ck.checked = false; off++; } } });
+    if (off) syncSel(); // ما أخفته التصفية لا يبقى محددًا، فلا يناله إجراء جماعي وهو غير ظاهر
     if (restUrl) n = restN;
     if (PS) pager(n);
     var cn = root.querySelector('[data-capnote]'); if (cn) { if (pgEl && cn.previousElementSibling !== pgEl) pgEl.after(cn); cn.hidden = !!PS && pg < Math.ceil(n / PS) - 1; } // تنبيه الحد آخر القائمة فقط
