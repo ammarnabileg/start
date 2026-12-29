@@ -188,8 +188,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($v !== '' && $o && in_array($f, ['source', 'country', 'phone', 'keyword'], true) && in_array($o, $memberIds, true)) $rules[] = ['field' => $f, 'value' => $v, 'owner' => $o]; }
         $rules = array_values(array_unique(array_map('json_encode', $rules))); $rules = array_map(function ($x) { return json_decode($x, true); }, $rules);
         save_setting('crm_routes_' . $wid, json_encode(array_slice($rules, 0, 20), JSON_UNESCAPED_UNICODE));
-        $pr = []; $curP = crm_stage_probs(); foreach (array_keys(crm_stages()) as $k) if ($k !== 'won' && $k !== 'lost') $pr[$k] = max(0, min(100, (int)(is_array($_POST['prob'] ?? null) && is_scalar($_POST['prob'][$k] ?? null) ? $_POST['prob'][$k] : $curP[$k]))); // كل المراحل، ومنها المضافة
-        save_setting('crm_probs_' . $wid, json_encode($pr)); log_activity('crm.sla_save', count($rules) . ' rules');
+        // يصل ما غيّره المستخدم فقط: صفحة مفتوحة من قبل لا تعيد نسبًا عدّلها زميل
+        $pr = []; $pin = is_array($_POST['prob'] ?? null) ? $_POST['prob'] : []; foreach (array_keys(crm_stages()) as $k) if ($k !== 'won' && $k !== 'lost' && isset($pin[$k]) && is_scalar($pin[$k])) $pr[$k] = max(0, min(100, (int)$pin[$k]));
+        if ($pr) setting_json_edit('crm_probs_' . $wid, function (array $c) use ($pr) { return $pr + $c; }); log_activity('crm.sla_save', count($rules) . ' rules');
         $json(['ok' => true]);
     }
     if ($action === 'import') {

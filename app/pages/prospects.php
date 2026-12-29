@@ -239,6 +239,7 @@ foreach (['src' => 'source', 'stage' => 'stage', 'country' => 'country'] as $k =
 $lvKey = 'crm_lastvisit_' . $wid . '_' . $uid; $lastVisit = (string)setting(!empty($_GET['ajax']) ? $lvKey . '_p' : $lvKey, ''); if ($lastVisit === '') $lastVisit = date('Y-m-d H:i:s'); // طلبات الصفحة بتستخدم الزيارة اللي قبلها
 $SQ['since'] = 'created_at > ' . db()->quote($lastVisit);
 $st = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE $where AND created_at > ?"); $st->execute(array_merge($args, [$lastVisit])); $sinceN = (int)$st->fetchColumn();
+$SQ['slalate'] = crm_late_sql() . ' AND created_at < ' . db()->quote(date('Y-m-d H:i:s', time() - max(5, (int)crm_sla_cfg()['mins']) * 60)); // «متأخرون الآن» في سرعة الرد
 $PAGE = 100;
 /** فلترة وترتيب وصفحات على السيرفر */
 $buildWhere = function (array $g) use ($where, $args, $SQ, $stages) {
@@ -371,6 +372,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
         <input type="hidden" name="pl" value="<?= e(implode(',', $plSel)) ?>"><div class="flex gap-2 mt-2"><button class="pr-plgo btn-primary flex-1 !py-1.5 !text-xs"><?= e(t('عرض')) ?></button><?php if ($canManage): ?><a href="<?= e(url('crm_capture')) ?>#s-stages" class="btn-ghost !py-1.5 !text-xs" title="<?= e(t('إدارة الـ Pipelines')) ?>"><?= ui_icon('sliders', 'w-4 h-4') ?></a><?php endif; ?></div></form></div></div>
     <?php endif; ?>
     <button type="button" class="hidden" data-mk-stat="since" data-mk-test="" aria-hidden="true"></button>
+    <?php if (($_GET['stat'] ?? '') === 'slalate'): ?><button type="button" class="pr-since mb-3" data-mk-stat="slalate" data-mk-test=""><?= e(t('تجاوزوا مهلة الرد ولم يُتواصل معهم')) ?></button><?php endif; ?>
     <div class="ui-kpis sl-strip" role="group" aria-label="<?= e(t('أرقام العملاء')) ?>">
       <?php foreach ([['_all', '', t('الكل'), $stat['all']], ['due', 'due=1', t('متابعات مستحقة'), $stat['due']],
           ['cold', 'cold=1', t('محتاجين اهتمام'), $stat['cold']], ['new', 'new=1', t('جدد آخر 7 أيام'), $stat['new']]] as [$k, $test, $l, $n]): ?>

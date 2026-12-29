@@ -13,7 +13,7 @@
   function linkRow(u) { return '<div class="flex flex-wrap items-center gap-2 rounded-xl border border-lime-200 bg-lime-50 p-2 text-xs"><code class="flex-1 min-w-0 truncate" dir="ltr">' + esc(u) + '</code><button type="button" class="btn-ghost !py-1 !text-xs" data-copy="' + esc(u) + '">' + esc(C.copy) + '</button><button type="button" class="btn-ghost !py-1 !text-xs" data-qr="' + esc(u) + '" data-qrn="">QR</button></div>'; }
   var dlg = $('#qr-dlg'), f = $('#lp-form');
   function lpShow(x) { f.reset(); var el = f.elements; ['title', 'slug', 'sub', 'body', 'img', 'wa', 'cta', 'form', 'color'].forEach(function (k) { if (el[k]) el[k].value = (x && x[k]) || (k === 'color' ? '#078248' : ''); });
-    if (el.form.selectedIndex < 0) el.form.value = ''; el.on.checked = x ? !!+x.on : true; el.old.value = x ? x.slug : ''; el.rev.value = (x && x.rev) || ''; $('[data-lp-slug]').hidden = !x; f.classList.remove('hidden'); f.dispatchEvent(new Event('lp:fill')); f.scrollIntoView({ block: 'nearest' }); el.title.focus(); HX.dirty = false; }
+    if (el.form.selectedIndex < 0) el.form.value = ''; el.on.checked = x ? !!+x.on : true; el.old.value = x ? x.slug : ''; el.rid.value = x ? '' : Array.from(crypto.getRandomValues(new Uint8Array(10)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); el.rev.value = (x && x.rev) || ''; $('[data-lp-slug]').hidden = !x; f.classList.remove('hidden'); f.dispatchEvent(new Event('lp:fill')); f.scrollIntoView({ block: 'nearest' }); el.title.focus(); HX.dirty = false; }
   document.addEventListener('click', function (e) {
     var c = e.target.closest('[data-copy]'); if (c) return window.capClip(c.dataset.copy);
     if (e.target.closest('[data-qr-close]') || e.target === dlg) return dlg.close();
@@ -32,6 +32,15 @@
   });
   if (f) f.addEventListener('submit', function (e) { e.preventDefault(); run(e.submitter || f.querySelector('button.btn-primary'), new FormData(f), function (j) { return again('lp', j.msg); }, function (j) { if (!j.rev || !window.fxAsk) return false; // زميل حفظ قبله: الاستبدال بقرار صريح
     fxAsk(j.error + ' ' + C.over, { ok: C.overY, danger: true }).then(function (y) { if (y) { f.elements.rev.value = j.rev; f.requestSubmit(); } }); return true; }); });
+  /* روابط واتساب: تعديل الاسم والأرشفة لمدير العملاء */
+  var ws = $('#wa'), wo = ws && $('[data-wa-old]', ws);
+  function waOld(on) { ws.classList.toggle('wa-old', on); wo.setAttribute('aria-expanded', on); wo.textContent = on ? C.waHide : C.waShow; ws.dispatchEvent(new Event('wa:paint')); }
+  if (wo) wo.addEventListener('click', function () { waOld(!ws.classList.contains('wa-old')); });
+  if (ws) ws.addEventListener('click', function (e) { var b = e.target.closest('[data-wa-name],[data-wa-arch]'); if (!b) return; var r = b.closest('.cap-row'), nm = $('[data-wn]', r);
+    if (b.hasAttribute('data-wa-name')) return fxAsk(C.waName, { ok: C.save, input: nm.textContent.trim() }).then(function (v) { if (v === null || v === false || v === undefined) return; v = String(v).trim(); if (v === nm.textContent.trim()) return;
+      run(b, { action: 'wa_edit', code: r.dataset.code, label: v }, function (j) { nm.textContent = j.label; r.dataset.q = (j.label + ' ' + r.dataset.code).toLowerCase(); var q = $('[data-qr]', r); if (q) q.dataset.qrn = j.label; note(C.saved0, 'success'); }); });
+    var ar = r.dataset.arch ? 0 : 1, go = function () { run(b, { action: 'wa_edit', code: r.dataset.code, arch: ar }, function () { return again('wa', C.saved0); }); };
+    if (ar) fxAsk(C.waArchQ, { ok: C.arch }).then(function (y) { if (y) go(); }); else go(); });
   var wf = $('#wa-form');
   if (wf) wf.addEventListener('submit', function (e) { e.preventDefault(); run($('#wa-go'), { action: 'wa_make', phone: $('#wa-ph').value, msg: $('#wa-msg').value, label: $('#wa-lb').value }, function (j) { $('#wa-out').innerHTML = (j.dup ? '<p class="text-xs text-ink-500 mb-1">' + esc(C.dup) + '</p>' : '') + linkRow(j.short);
     if (j.dup) return; var sec = $('#wa'), old = sec.querySelector('.cap-row'), box = old ? old.parentNode : sec.querySelector('[data-wa-list]'), em = sec.querySelector('.ds-state'); // الرابط الجديد يظهر في القائمة فورًا، لا بعد تحديث الصفحة
@@ -55,9 +64,12 @@
   /* جدول جوجل */
   var sf = $('[data-sheet]');
   if (sf) { var orig = sf.elements.url.value, linked = sf.hasAttribute('data-linked');
-    sf.addEventListener('input', function () { $('[data-skip]', sf).hidden = linked && sf.elements.url.value.trim() === orig; });
+    // الجدول نفسه برابط بصيغة أخرى لا يُسحب من جديد
+    var key = function (u) { var m = /\/d\/(e\/)?([\w-]+)/.exec(u), g = /[?&#]gid=(\d+)/.exec(u); return (m ? (m[1] || '') + m[2] : u) + '#' + (g ? +g[1] : 0); };
+    sf.addEventListener('input', function () { $('[data-skip]', sf).hidden = linked && key(sf.elements.url.value.trim()) === key(orig); });
     sf.addEventListener('submit', function (e) { e.preventDefault(); var b = sf.querySelector('button.btn-primary'); if (!sf.elements.url.value.trim()) { sf.elements.url.focus(); return; } note(C.pull, 'success'); pull(b, new FormData(sf)); });
-    var pull = function (b, d) { run(b, d, function (j) { return again('sheet', j.msg); }, function (j) { return j.map ? again('sheet', j.error, 'error') : false; }); };
+    // جدول كبير: كل طلب دفعة، والتالي يبدأ وحده حتى ينتهي الجدول
+    var pull = function (b, d, got) { got = got || 0; if (got && !(d instanceof FormData)) d.got = got; run(b, d, function (j) { if (j.left > 0) { note(String(C.left).replace('%s', j.left.toLocaleString('en-US')), 'success'); setTimeout(function () { pull(b, { action: 'sheet_run' }, got + (+j.n || 0)); }, 0); return; } return again('sheet', j.msg); }, function (j) { return j.map ? again('sheet', j.error, 'error') : false; }); };
     var mf = $('[data-sheet-map] form'); if (mf) mf.addEventListener('submit', function (e) { e.preventDefault(); pull(mf.querySelector('button.btn-primary'), new FormData(mf)); });
     var rn = $('[data-sheet-run]', sf), off = $('[data-sheet-off]', sf);
     if (rn) rn.addEventListener('click', function () { note(C.pull, 'success'); pull(rn, { action: 'sheet_run' }); });
