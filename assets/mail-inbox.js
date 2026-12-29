@@ -207,21 +207,29 @@
     I.querySelector('.mi-meta').insertAdjacentElement('afterend', d); var x = d.querySelector('.mi-er'), B = d.querySelectorAll('button');
     B.forEach(function (b) { b.onclick = function () { x.hidden = true; B.forEach(function (y) { y.disabled = true; });
       post({ action: 'org_add', kind: b.dataset.o, email: m.f.e }).then(function (j) { if (!j.ok) { x.textContent = j.error || T.err; x.hidden = false; B.forEach(function (y) { y.disabled = false; }); return; }
-        d.innerHTML = '<p role="status" tabindex="-1">' + e(j.m) + ' <a href="' + e(j.u) + '">' + e(T.og.o) + '</a></p>'; d.firstChild.focus(); }); }; });
+        d.innerHTML = '<p role="status" tabindex="-1">' + e(j.m) + ' <a href="' + e(j.u) + '">' + e(T.og.o) + '</a></p>'; d.firstChild.focus(); if (b.dataset.o === 'v' && m.pp) m.pp(); }); }; });
   }
   // ملف العميل والملاحظات بجانب الرسالة
   // من راسلوك من شركة المرسل
   function people(m) {
     var P = T.pp, dm = String(m.f.e || '').split('@')[1] || '', c = I.querySelector('.mi-side'), two = I.querySelector('.mi-two'); if (m.me || !dm) return; if (!c) { c = document.createElement('div'); c.className = 'mi-side'; two.appendChild(c); two.className = 'mi-two'; }
     var S = document.createElement('section'); S.className = 'mr-pp'; S.innerHTML = '<h3>' + e(P.h) + '</h3><p class="mi-mu" role="status">' + e(P.wait) + '</p>'; c.insertBefore(S, c.querySelector('.mi-nt'));
-    get({ ajax: 'comates', e: m.f.e }).then(function (j) {
+    (m.pp = function () { get({ ajax: 'comates', e: m.f.e }).then(function (j) {
       if (!S.isConnected) return; var l = j.p || []; if (!l.length) return S.remove(); var all = false;
       (function draw1() {
-        S.innerHTML = '<h3>' + e(P.h) + ' <span>' + j.n + '</span></h3><ul>' + l.slice(0, all ? 50 : 5).map(function (x) { return '<li><button type="button" data-e="' + e(x.e) + '" title="' + e(P.see.replace('%s', function () { return x.n; })) + '"><i class="mi-av" data-c="' + tone(x.e) + '" aria-hidden="true">' + e(ini(x.n)) + '</i><span><b dir="auto">' + e(x.n) + '</b><bdi dir="ltr">' + e(x.e) + '</bdi><small>' + e(x.c === 1 ? P.one : P.c.replace('%s', x.c)) + ' · ' + e(P.l.replace('%s', x.d)) + '</small></span></button></li>'; }).join('') + '</ul>' + (l.length === 1 ? '<p class="mi-mu">' + e(P.none) + '</p>' : '') + (!all && l.length > 5 ? '<button type="button" class="btn-ghost" data-al>' + e(P.all.replace('%s', l.length)) + '</button>' : '') + (j.more ? '<p class="mi-mu">' + e(P.more) + '</p>' : '');
+        var left = j.v ? l.filter(function (x) { return x.vc === 0; }).slice(0, 50) : [];
+        S.innerHTML = '<h3>' + e(P.h) + ' <span>' + j.n + '</span></h3>' + (j.v ? '<p class="mi-mu">' + e(P.vof) + ' <a href="' + e(j.v.u) + '" dir="auto">' + e(j.v.n) + '</a></p>' : '') + '<ul>' + l.slice(0, all ? 50 : 5).map(function (x) { return '<li><button type="button" data-e="' + e(x.e) + '" title="' + e(P.see.replace('%s', function () { return x.n; })) + '"><i class="mi-av" data-c="' + tone(x.e) + '" aria-hidden="true">' + e(ini(x.n)) + '</i><span><b dir="auto">' + e(x.n) + '</b><bdi dir="ltr">' + e(x.e) + '</bdi><small>' + e(x.c === 1 ? P.one : P.c.replace('%s', x.c)) + ' · ' + e(P.l.replace('%s', x.d)) + '</small></span></button>' + (!j.v || x.vc === -1 ? '' : x.vc ? '<em class="mr-vi">' + ic('check', 'w-4 h-4') + e(P.vin) + '</em>' : j.v.ed ? '<button type="button" class="mr-va" data-va="' + e(x.e) + '" aria-label="' + e(P.val.replace('%s', function () { return x.n; })) + '">+ ' + e(P.va) + '</button>' : '') + '</li>'; }).join('') + '</ul><p class="mi-er" role="alert" hidden></p>' + (left.length > 1 && j.v.ed ? '<button type="button" class="btn-ghost" data-vl>+ ' + e(P.vall.replace('%s', left.length)) + '</button>' : '') + (l.length === 1 ? '<p class="mi-mu">' + e(P.none) + '</p>' : '') + (!all && l.length > 5 ? '<button type="button" class="btn-ghost" data-al>' + e(P.all.replace('%s', l.length)) + '</button>' : '') + (j.more ? '<p class="mi-mu">' + e(P.more) + '</p>' : '');
         S.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { var v = b.dataset.e; if (D.open) D.close(); Q.elements.q.value = v; find(); L.scrollIntoView({ block: 'nearest' }); }; });
+        function addv(w) {
+          var B = S.querySelectorAll('[data-va],[data-vl]'), er = S.querySelector('.mi-er'); B.forEach(function (b) { b.disabled = true; }); er.hidden = true;
+          post({ action: 'pv_add', email: m.f.e, l: JSON.stringify(w.map(function (x) { var g = m.sig && String(m.sig.email).toLowerCase() === x.e.toLowerCase() ? m.sig : {}; return { name: x.n, email: x.e, title: g.title || '', phone: g.phone || '' }; })) }).then(function (r) {
+            if (!S.isConnected) return; if (!r.ok) { er.textContent = r.error || T.err; er.hidden = false; B.forEach(function (b) { b.disabled = false; }); return; }
+            l.forEach(function (x) { if (r.ok_l.indexOf(x.e.toLowerCase()) > -1) x.vc = 1; }); draw1(); say(P.vok.replace('%s', r.n)); (S.querySelector('[data-va]') || S.querySelector('[data-e]')).focus(); });
+        }
+        S.querySelectorAll('[data-va]').forEach(function (b) { b.onclick = function () { addv(l.filter(function (x) { return x.e === b.dataset.va; })); }; }); var vl = S.querySelector('[data-vl]'); if (vl) vl.onclick = function () { addv(left); };
         var al = S.querySelector('[data-al]'); if (al) al.onclick = function () { all = true; draw1(); S.querySelectorAll('[data-e]')[5].focus(); };
       })();
-    }).catch(function (x) { if (S.isConnected) S.querySelector('p').textContent = x.message || T.err; });
+    }).catch(function (x) { var q = S.querySelector('p'); if (S.isConnected && q) q.textContent = x.message || T.err; }); })();
   }
   function side(m) {
     var c = document.createElement('div'); c.className = 'mi-side'; c.innerHTML = '<section class="mi-ld"></section><section class="mi-nt"></section>'; var two = I.querySelector('.mi-two'); two.appendChild(c);

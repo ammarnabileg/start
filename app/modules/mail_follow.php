@@ -46,7 +46,7 @@ function mf_read(int $uid, string $em, int $days): array
 function mf_ext(string $a, string $em): bool
 {
     if (!filter_var($a, FILTER_VALIDATE_EMAIL) || strcasecmp($a, $em) === 0 || preg_match(MF_BOT, $a)) return false; $d = mb_strtolower(substr((string)strrchr($a, '@'), 1)); $m = mb_strtolower(substr((string)strrchr($em, '@'), 1));
-    return $d !== $m || (bool)preg_match(MS_FREE, $d);
+    return $d !== $m || ms_free($d);
 }
 
 function mf_skip_key(int $uid, string $em): string { return 'mi_skip_' . $uid . '_' . uc_mail_key($em); }
@@ -87,7 +87,7 @@ function mf_scan(int $uid, string $em): array
 const MF_ACK = '/^\W*(شكر[اً]*|وصل(ت|نا|ني)?|تم (الاستلام|استلام)|سن(راجع|طلع|درس|رد|عود)|سوف (نراجع|نرد)|thanks?|thank you|received|noted|we( will|\'ll) (review|get back|check)|i( will|\'ll) (review|get back|check)|will (review|check|revert|get back))/iu';
 /** رد قصير يفيد الاستلام فقط، لا قرارًا ولا سؤالًا */
 function mf_ack(string $s): bool { $s = trim((string)preg_replace('/\s+/u', ' ', $s)); $s = (string)preg_split('/(From:|من:|-----|_____|On .{5,60} wrote:)/u', $s, 2)[0]; return $s !== '' && mb_strlen($s) <= 160 && (bool)preg_match(MF_ACK, $s) && !preg_match('/[?؟]|موافق|نعتمد|اعتمد|approved|accept|proceed|go ahead|\bPO\b|غالي|مرتفع|expensive|discount|خصم/iu', $s); }
-function mf_dom(string $a): string { $d = mb_strtolower(substr((string)strrchr($a, '@'), 1)); return $d === '' || preg_match(MS_FREE, $d) ? mb_strtolower($a) : $d; }
+function mf_dom(string $a): string { $d = mb_strtolower(substr((string)strrchr($a, '@'), 1)); return $d === '' || ms_free($d) ? mb_strtolower($a) : $d; }
 function mf_med(array $l): float { sort($l); $n = count($l); return $n ? ($n % 2 ? (float)$l[intdiv($n, 2)] : ($l[$n / 2 - 1] + $l[$n / 2]) / 2) : 0.0; }
 /** المعتاد في رد هذا العميل بالأيام: وسيط الزمن بين رسالتنا وأول رد بعدها. null إن قلّت الردود عن 3 */
 function mf_pace(array $out, array $in): ?float

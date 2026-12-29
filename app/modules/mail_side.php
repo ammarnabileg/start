@@ -53,7 +53,7 @@ function ms_sig(string $name, string $em, string $text): array
     $fn = mb_strtolower((string)(preg_split('/\s+/u', $o['name'])[0] ?? ''));
     if (mb_strlen($fn) > 1) for ($i = count($l) - 2; $i >= 0; $i--) if (mb_strlen($l[$i]) <= 60 && mb_strpos(mb_strtolower($l[$i]), $fn) === 0) { $x = $l[$i + 1]; if (mb_strlen($x) <= 70 && $x !== $o['company'] && preg_match(MS_ROLE, $x) && !preg_match('/[@\d]|https?|www\./i', $x) && !preg_match('/[.!؟?،,]$/u', $x)) $o['title'] = $x; break; }
     $d = (string)substr((string)strrchr($em, '@'), 1);
-    if ($o['company'] === '' && $d !== '' && !preg_match(MS_FREE, $d)) { $p = explode('.', $d); $n = count($p); $c = $n > 2 && preg_match('/^(com|co|net|org|gov|edu)$/', $p[$n - 2]) ? $p[$n - 3] : $p[max(0, $n - 2)]; $o['company'] = mb_convert_case($c, MB_CASE_TITLE); }
+    if ($o['company'] === '' && $d !== '' && !ms_free($d)) { $p = explode('.', $d); $n = count($p); $c = $n > 2 && preg_match('/^(com|co|net|org|gov|edu)$/', $p[$n - 2]) ? $p[$n - 3] : $p[max(0, $n - 2)]; $o['company'] = mb_convert_case($c, MB_CASE_TITLE); }
     return $o;
 }
 
@@ -75,10 +75,12 @@ function ms_lead(string $em): ?array
         'dl' => array_map(function ($x) use ($st, $cur) { return ['t' => (string)$x['title'], 'v' => (float)$x['value'] ? trim(number_format((float)$x['value']) . ' ' . $cur) : '', 's' => $st[$x['status']] ?? '']; }, $d->fetchAll())];
 }
 
+/** خدمة بريد عامة؟ يُنظر إلى نطاق الشركة نفسه: mail.acme.com شركة، وmail.com خدمة عامة */
+function ms_free(string $d): bool { return (bool)preg_match(MS_FREE, mo_reg($d)); }
 /** نطاق البريد وما فوقه: sales.acme.com ثم acme.com. فارغ لخدمات البريد العامة */
 function ms_doms(string $em): array
 {
-    $d = mb_strtolower(substr((string)strrchr($em, '@'), 1)); if ($d === '' || preg_match(MS_FREE, $d)) return []; $o = []; for ($p = explode('.', $d); count($p) > 1; array_shift($p)) $o[] = implode('.', $p); return $o;
+    $d = mb_strtolower(substr((string)strrchr($em, '@'), 1)); if ($d === '' || ms_free($d)) return []; $o = []; for ($p = explode('.', $d); count($p) > 1; array_shift($p)) $o[] = implode('.', $p); return $o;
 }
 
 /** المورد أو الموزع صاحب هذا البريد: ببريد شخص مسجّل، أو بريد الشركة، أو نطاق موقعها */
