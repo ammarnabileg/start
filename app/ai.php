@@ -18,7 +18,12 @@ const AI_BASE = 'https://openrouter.ai/api/v1';
 function ai_limit(int $timeout): int
 {
     if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']);
-    if (empty($GLOBALS['ai_deadline'])) return $timeout;
+    if (empty($GLOBALS['ai_deadline'])) { // خادم الويب يقطع الطلب بعد 300 ثانية: ننتهي قبله برسالة واضحة بدل صفحة 504. لا يشمل ما يكمل بعد الرد (ai_bg) ولا سطر الأوامر
+        if (!empty($GLOBALS['ai_bg']) || PHP_SAPI === 'cli' || empty($_SERVER['REQUEST_TIME_FLOAT'])) return $timeout;
+        $left = (float)$_SERVER['REQUEST_TIME_FLOAT'] + 270 - microtime(true);
+        if ($left < 20) throw new AiException(t('انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد.'), AI_LATE);
+        return (int)max(1, min($timeout, $left));
+    }
     $left = (float)$GLOBALS['ai_deadline'] - microtime(true);
     if ($left < 20) throw new AiException(t('انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد.'), AI_LATE);
     return (int)max(1, min($timeout, !empty($GLOBALS['ai_more']) && empty($GLOBALS['ai_live']) ? 150 : $left, $left)); // المهمة الحية تترك البطيء من بدايته بدل قطع ردّه بعد 150 ثانية

@@ -250,7 +250,7 @@ function media_msg_page(int $code, string $msg): void
     while (ob_get_level() > 0) @ob_end_clean();
     http_response_code($code); header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store');
     echo '<!doctype html>' . html_open() . '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . e($msg) . '</title></head>'
-        . '<body style="margin:0;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;color:#424E48;background:#F6F8F6"><p role="alert" style="max-width:32rem;padding:2rem;text-align:center;line-height:1.8">' . e($msg) . '</p></body></html>';
+        . '<body style="margin:0;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;color:#424E48;background:#F6F8F6"><h1 role="alert" style="max-width:32rem;padding:2rem;text-align:center;line-height:1.8;font-size:1rem;font-weight:500">' . e($msg) . '</h1></body></html>';
     exit;
 }
 
@@ -325,7 +325,7 @@ function media_public_url(Zernio $z, int $wid, int $id, string $ctx = '', string
 {
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف مش موجود'));
     // رابط قديم من غير امتداد مطابق (اترفع قبل تصليح الامتداد): Zernio مش هيعرف إنه فيديو، فنرفعه تاني
-    if (!empty($r['public_url']) && !media_temp_old((string)$r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) { if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); return (string)$r['public_url']; }
+    if (!empty($r['public_url']) && !((string)$r['mime'] === 'image/webp' && preg_match('~\.webp(\?|$)~i', (string)$r['public_url']) && webp_still(media_file_path($wid, $r))) && !media_temp_old((string)$r['public_url']) && (strpos((string)$r['mime'], 'video/') !== 0 || preg_match('~\.(mp4|mov|webm|m4v|mpeg|avi)(\?|$)~i', (string)$r['public_url']))) { if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); return (string)$r['public_url']; }
     $u = $z->uploadFile(media_file_path($wid, $r), (string)$r['name'], (string)$r['mime']);
     db()->prepare('UPDATE media_files SET public_url = ? WHERE id = ?')->execute([$u, $id]);
     if ($ctx !== '') media_log_use($wid, $id, $ctx, $ref); // بعد النجاح فقط
