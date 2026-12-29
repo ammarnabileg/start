@@ -12,14 +12,14 @@ function vendors_pick(array $rows, array $rq, array $f): array
     $nz = function (string $x): string { return strtr(preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', mb_strtolower($x)) ?? '', ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ٱ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']); }; // نظير window.arNorm
     $q = $nz(mb_substr($s('q'), 0, 100)); $st = $s('st'); $re = $s('re'); $co = $s('co'); $so = $s('so'); $d = (int)($f['d'] ?? 1) < 0 ? -1 : 1;
     $svc = array_filter((array)($f['svc'] ?? []), 'is_string');
-    $loc = function (array $r): string { return implode(lang() === 'en' ? ', ' : '، ', array_filter([$r['city'], $r['country']])); };
+    $loc = function (array $r): string { return implode(lang() === 'en' ? ', ' : '، ', array_filter([$r['city'], vendors_country_name($r['country'])])); };
     $rows = array_values(array_filter($rows, function (array $r) use ($q, $nz, $st, $re, $co, $svc, $loc) {
         if ($st !== '' && !(['active' => $r['status'] === 'active', 'potential' => $r['status'] === 'potential', 'none' => !(int)$r['ppl'], 'multi' => count($r['ofl']) > 1, 'orphan' => !$r['ofl']][$st] ?? true)) return false;
         $em = $r['email'] || (int)$r['emails']; $ph = $r['phone'] || (int)$r['phones'];
         if ($re === 'em' && !$em || $re === 'ph' && !$ph || $re === 'no' && ($em || $ph)) return false;
-        if ($co !== '' && mb_strtolower(trim((string)$r['country'])) !== $co) return false;
+        if ($co !== '' && mb_strtolower(vendors_country_key($r['country'])) !== mb_strtolower(vendors_country_key($co))) return false;
         if ($svc && !array_intersect($svc, array_map('mb_strtolower', $r['svc']))) return false;
-        return $q === '' || mb_strpos($nz(implode(' ', array_merge([$r['name'], (string)$r['domain'], (string)$r['email'], (string)$r['phone'], $loc($r), (string)$r['notes']], $r['svc']))), $q) !== false; }));
+        return $q === '' || mb_strpos($nz(implode(' ', array_merge([$r['name'], (string)$r['domain'], (string)$r['email'], (string)$r['phone'], $loc($r), (string)$r['country'], (string)$r['notes']], $r['svc']))), $q) !== false; }));
     $key = ['name' => function ($r) { return mb_strtolower((string)$r['name']); }, 'loc' => function ($r) use ($loc) { return mb_strtolower($loc($r)); }, 'st' => function ($r) { return (string)$r['status']; },
         'of' => function ($r) { return count($r['ofl']); }, 'ppl' => function ($r) { return (int)$r['ppl']; }, 'rfq' => function ($r) use ($rq) { return (int)($rq[(int)$r['id']]['n'] ?? 0); }][$so] ?? null;
     if ($key) { $k = array_map($key, $rows); $c = class_exists('Collator') ? new Collator('ar') : null; $o = array_keys($rows);
@@ -108,7 +108,7 @@ function vendors_trash_list(int $wid, int $uid, bool $mgr, int $off = 0, int $li
 /** إعادة سجل من السلة. نص فارغ يعني نجاحًا، وإلا سبب الرفض */
 function vendors_trash_back(int $wid, int $tid, int $uid, bool $mgr): string
 {
-    ai_lock('vendor_dom', $wid, 5); // لا تُضاف شركة بالدومين نفسه أثناء الإعادة
+    if (!ai_lock('vendor_dom', $wid, 5)) return t('يحفظ زميل شركة أخرى الآن. أعد المحاولة بعد لحظات.'); // لا تُضاف شركة بالدومين نفسه أثناء الإعادة
     $pdo = db(); $pdo->beginTransaction();
     try {
         $q = $pdo->prepare('SELECT * FROM vendor_trash WHERE id = ? AND workspace_id = ?' . vendors_trash_live('created_at') . ' FOR UPDATE'); $q->execute([$tid, $wid]); $x = $q->fetch();
@@ -138,4 +138,62 @@ function vendors_trash_purge(int $wid, int $lim = 200): int
             foreach (array_merge([$s['row']['file_path'] ?? ''], array_column((array)($s['vendor_rfq_quotes'] ?? []), 'file_path')) as $p) if ($p && preg_match('#^' . $wid . '/(q_)?[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p)) @unlink(UPLOADS_DIR . '/rfq/' . $p); }
         db()->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([(int)$x['id']]); $n++; }
     return $n;
+}
+
+/** رقم كما كُتب بعد توحيد الأرقام العربية. '' إن كان فارغًا، وnull إن لم يكن رقم هاتف (من 7 إلى 15 رقمًا، ومعه تحويلة اختيارية) */
+function vendors_phone_in($raw): ?string
+{
+    $s = trim(is_scalar($raw) ? (string)$raw : ''); if ($s === '') return '';
+    $s = mb_substr(strtr($s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']), 0, 40);
+    $m = trim((string)preg_replace('~[\s,;]*(ext\.?|extension|x|تحويلة)\s*[:.]?\s*\d{1,6}$~iu', '', $s)); $n = strlen((string)preg_replace('/\D/', '', $m));
+    return preg_match('~^\+?[\d\s().\-/\x{200E}\x{200F}\x{00A0}]+$~u', $m) && $n >= 7 && $n <= 15 ? $s : null;
+}
+/** رابط LinkedIn موحّد (شخص أو شركة). '' إن كان فارغًا، وnull إن لم يكن رابط صفحة */
+function vendors_linkedin_in($raw): ?string
+{
+    $s = trim(is_scalar($raw) ? (string)$raw : ''); if ($s === '') return '';
+    if (!preg_match('~^(?:https?://)?(?:[a-z]{2,3}\.)?linkedin\.com/(in|company|pub|school|showcase)/([^\s/?#<>"\']{2,150})(?:[/?#]\S*)?$~iu', $s, $m)) return null;
+    return mb_substr('https://www.linkedin.com/' . strtolower($m[1]) . '/' . $m[2], 0, 255);
+}
+/** دولة واحدة مهما اختلفت كتابتها: السعودية وKSA وSA مفتاحها SA، والمجهول يبقى كما كُتب */
+function vendors_country_key($raw): string { static $c = []; $r = trim((string)$raw); return $r === '' ? '' : ($c[$r] = $c[$r] ?? (crm_country_code($r) ?: (crm_country_iso($r) ?: mb_strtolower($r)))); }
+function vendors_country_name($raw): string { static $c = []; $r = trim((string)$raw); if ($r === '') return ''; if (!isset($c[$r])) { $x = countries()[vendors_country_key($r)] ?? null; $c[$r] = $x ? (string)$x[lang() === 'en' ? 'en' : 'ar'] : $r; } return $c[$r]; }
+
+/** رسالة خطأ يفهمها المستخدم: رسائلنا تظهر كما هي، وما فيه نص تقني من مزوّد أو من الخادم يُسجَّل ويظهر بدله $say */
+function vendors_err(Throwable $e, string $say): string
+{
+    error_log('vendors: ' . get_class($e) . ': ' . mb_substr($e->getMessage(), 0, 500)); $c = (int)$e->getCode();
+    if ($e instanceof CrmPlanException) return t('خطة Apollo الحالية لا تسمح بهذه العملية. جرّب مفتاحًا رئيسيًّا (Master Key) أو رقِّ الخطة.');
+    if ($e instanceof CrmException && $c === 401) return t('مفتاح Apollo غير صحيح أو أُلغي. حدّثه من التكاملات.');
+    if ($e instanceof CrmException && $c === 402) return t('انتهى رصيد Apollo. اشحن الحساب أو اربط حسابًا آخر من التكاملات.');
+    if ($c === 429) return t('طلبات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.');
+    if ($e instanceof AiException && $c === 402) return t('انتهى رصيد الذكاء الاصطناعي المربوط. اشحنه أو اربط مزوّدًا آخر من التكاملات.');
+    if ($e instanceof AiException && $c === 422) return t('اربط مزوّد ذكاء اصطناعي من التكاملات أولًا.');
+    return $say;
+}
+/** إيميلات عدة شركات باستعلام واحد: [الرقم => [إيميل، …]] بالترتيب نفسه في vendors_rfq_emails */
+function vendors_emails_of(array $rows): array
+{
+    $out = []; $ok = function ($e): string { $e = strtolower(trim((string)$e)); return filter_var($e, FILTER_VALIDATE_EMAIL) ? $e : ''; };
+    foreach ($rows as $r) { $e = $ok($r['email']); $out[(int)$r['id']] = $e !== '' ? [$e] : []; }
+    foreach (array_chunk(array_keys($out), 500) as $ch) { $st = db()->query("SELECT vendor_id, email FROM vendor_contacts WHERE vendor_id IN (" . implode(',', array_map('intval', $ch)) . ") AND email IS NOT NULL AND email <> '' ORDER BY id");
+        foreach ($st->fetchAll() as $c) { $e = $ok($c['email']); $v = (int)$c['vendor_id']; if ($e !== '' && count($out[$v]) < 3 && !in_array($e, $out[$v], true)) $out[$v][] = $e; } }
+    return $out;
+}
+/** أرقام وصلت من Apollo قبل حفظ الشخص أو بعده: استعلامان لكل الشركات مهما كثر الأشخاص */
+function vendors_phones_fill(int $wid, array $vids): void
+{
+    $vids = array_values(array_unique(array_filter(array_map('intval', $vids)))); if (!$vids) return;
+    $st = db()->prepare('SELECT id, ext_id FROM vendor_contacts WHERE workspace_id = ? AND vendor_id IN (' . implode(',', $vids) . ") AND ext_id IS NOT NULL AND (phone IS NULL OR phone = '')"); $st->execute([$wid]); $by = [];
+    foreach ($st->fetchAll() as $c) $by['crm_ph_' . $wid . '_' . $c['ext_id']][] = (int)$c['id'];
+    foreach (array_chunk(array_keys($by), 300) as $ch) { $q = db()->prepare('SELECT name, value FROM settings WHERE name IN (' . implode(',', array_fill(0, count($ch), '?')) . ") AND value <> ''"); $q->execute($ch);
+        foreach ($q->fetchAll() as $x) foreach ($by[$x['name']] ?? [] as $id) db()->prepare('UPDATE vendor_contacts SET phone = ? WHERE id = ?')->execute([mb_substr((string)$x['value'], 0, 40), $id]); }
+}
+/** أشخاص عدة شركات باستعلام واحد */
+function vendors_people_of(int $wid, array $co): array
+{
+    $out = array_fill_keys(array_keys($co), []); if (!$co) return [];
+    $st = db()->prepare('SELECT vendor_id, id, name, title, email, phone, linkedin, notes FROM vendor_contacts WHERE workspace_id = ? AND vendor_id IN (' . implode(',', array_map('intval', array_keys($co))) . ') ORDER BY id'); $st->execute([$wid]);
+    foreach ($st->fetchAll() as $x) { $v = (int)$x['vendor_id']; unset($x['vendor_id']); if ($x['name'] === '-') $x['name'] = ''; $x['wa'] = vendors_wa($x['phone'], $co[$v]); $out[$v][] = $x; }
+    return $out;
 }

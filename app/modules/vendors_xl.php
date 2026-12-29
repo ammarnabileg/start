@@ -447,12 +447,12 @@ function vxl_plan(int $wid, string $path): array
         if ($emBad && !($pid && mb_strtolower(trim((string)$P[$pid]['email']), 'UTF-8') === $em)) { $rejAdd('p', $rn, $label, sprintf($T(['الإيميل «%s» غير صحيح.', 'The email "%s" is not valid.']), $cut($em, 60))); continue; } // المخزَّن كما هو لا يُرفض
         if ($pid && isset($seenP[$pid])) { $rejAdd('p', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشخص نفسه في الصف %d.', 'Duplicate in the file: it matches the same person as row %d.']), $seenP[$pid])); continue; }
         $set = []; $ch = []; $old = $pid ? $P[$pid] : null; $lk = $g('linkedin');
-        if ($lk !== '' && $lk !== '-' && !preg_match('~^(https?://)?([a-z]+\.)?linkedin\.com/~i', $lk) && !($old && vxl_cmp($old['linkedin']) === $lk)) { $rejAdd('p', $rn, $label, $T(['اكتب رابط LinkedIn كاملًا، مثل linkedin.com/in/name', 'Enter the full LinkedIn link, such as linkedin.com/in/name'])); continue; }
+        if ($lk !== '' && $lk !== '-' && vendors_linkedin_in($lk) === null && !($old && vxl_cmp($old['linkedin']) === $lk)) { $rejAdd('p', $rn, $label, $T(['اكتب رابط LinkedIn كاملًا، مثل linkedin.com/in/name', 'Enter the full LinkedIn link, such as linkedin.com/in/name'])); continue; }
         $put = function (string $col, $new, $oldVal, array $lab, bool $ci = false) use (&$set, &$ch, $T, $cut) {
             $a = vxl_cmp($oldVal); $b = vxl_cmp($new); if ($a === '-' && $col === 'name') $a = ''; if ($ci ? mb_strtolower($a, 'UTF-8') === mb_strtolower($b, 'UTF-8') : $a === $b) return;
             $set[$col] = $new; $ch[] = ['f' => $T($lab), 'a' => $cut($a), 'b' => $cut($b)];
         };
-        $vals = ['name' => $nm, 'title' => mb_substr($g('title'), 0, 160), 'email' => $em, 'phone' => $ph, 'linkedin' => mb_substr($g('linkedin'), 0, 255), 'notes' => mb_substr($g('notes'), 0, 1000)];
+        $vals = ['name' => $nm, 'title' => mb_substr($g('title'), 0, 160), 'email' => $em, 'phone' => $ph, 'linkedin' => $lk === '-' || ($old && vxl_cmp($old['linkedin']) === $lk) ? $lk : (string)(vendors_linkedin_in($lk) ?? mb_substr($lk, 0, 255)), 'notes' => mb_substr($g('notes'), 0, 1000)];
         $labs = ['name' => $F['pname'], 'title' => $F['title'], 'email' => $F['email'], 'phone' => $F['phone'], 'linkedin' => $F['linkedin'], 'notes' => $F['notes']];
         foreach ($vals as $col => $v) {
             if ($v === '') continue;
@@ -469,7 +469,7 @@ function vxl_plan(int $wid, string $path): array
             foreach ($newP[$dk] ?? [] as $x) { if (($em !== '' && $x[0] === $em) || ($ph !== '' && $x[1] !== '' && $samePhone($ph, $x[1])) || ($nm !== '' && $x[2] === vxl_key($nm) && $em === '' && $ph === '')) { $dup = $x[3]; break; } }
             if ($dup) { $rejAdd('p', $rn, $label, sprintf($T(['مكرر في الملف: يطابق الشخص الجديد في الصف %d.', 'Duplicate in the file: it matches the new person in row %d.']), $dup)); continue; }
             $newP[$dk][] = [$em, $ph, vxl_key($nm), $rn];
-            $set += ['name' => '-', 'title' => '', 'email' => '', 'phone' => '', 'linkedin' => '', 'notes' => ''];
+            $set += ['name' => '', 'title' => '', 'email' => '', 'phone' => '', 'linkedin' => '', 'notes' => ''];
             $pe[] = ['id' => 0, 'co' => $cref, 'op' => 'new', 'set' => $set, 'ch' => [], 'row' => $rn, 'name' => $nm !== '' ? $nm : ($em !== '' ? $em : $ph), 'sub' => $coName($cref)];
         }
     }
@@ -553,10 +553,10 @@ function vxl_apply(int $wid, array $plan): array
             $s = array_intersect_key($p['set'], array_flip($pCols)); $vid = $rid($p['co']); if (!$vid) continue;
             if ($p['op'] === 'new') {
                 $pdo->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$vid, $wid, (string)($s['name'] ?? '') !== '' ? (string)$s['name'] : '-', $nul($s['title'] ?? ''), $nul($s['email'] ?? ''), $nul($s['phone'] ?? ''), $nul($s['linkedin'] ?? ''), $nul($s['notes'] ?? '')]);
+                    ->execute([$vid, $wid, (string)($s['name'] ?? ''), $nul($s['title'] ?? ''), $nul($s['email'] ?? ''), $nul($s['phone'] ?? ''), $nul($s['linkedin'] ?? ''), $nul($s['notes'] ?? '')]);
             } elseif ($p['op'] === 'upd' && $s) {
                 $sql = []; $args = [];
-                foreach ($s as $col => $v) { $sql[] = "$col = ?"; $args[] = $col === 'name' ? ((string)$v !== '' ? (string)$v : '-') : $nul($v); }
+                foreach ($s as $col => $v) { $sql[] = "$col = ?"; $args[] = $col === 'name' ? (string)$v : $nul($v); }
                 $args[] = (int)$p['id']; $args[] = $vid;
                 $pdo->prepare('UPDATE vendor_contacts SET ' . implode(', ', $sql) . ' WHERE id = ? AND vendor_id = ?')->execute($args);
             }

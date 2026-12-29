@@ -118,9 +118,9 @@ function ms_vendor_add(array $p, string $box, bool $auto): array
         if (!$auto || !in_array($mk, $seen, true)) {
             $st = db()->prepare('SELECT id, name, title, phone FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? AND LOWER(email) = ? ORDER BY id LIMIT 1'); $st->execute([$id, $wid, $em]);
             if ($c = $st->fetch()) { if (!$auto) { $u = db()->prepare("UPDATE vendor_contacts SET name = IF(name IN ('', '-') AND ? <> '', ?, name), title = IF(COALESCE(title, '') = '', NULLIF(?, ''), title), phone = IF(COALESCE(phone, '') = '', NULLIF(?, ''), phone) WHERE id = ?"); $u->execute([$v('name', 160), $v('name', 160), $v('title', 160), $ph, (int)$c['id']]); $did = $u->rowCount() > 0; } }
-            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160) ?: '-', $v('title', 160) ?: null, $em, $ph ?: null, $auto ? t('أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.') : null]); $did = true; }
+            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160), $v('title', 160) ?: null, $em, $ph ?: null, $auto ? t('أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.') : null]); $did = true; }
             if (!in_array($mk, $seen, true)) { $seen[] = $mk; save_setting('mi_vc_' . $wid, implode(',', array_slice($seen, -3000))); }
-            if ($did) log_activity('vendors.contact', '#' . $id . ' · ' . ($v('name', 160) ?: '-'));
+            if ($did) log_activity('vendors.contact', '#' . $id . ' · ' . ($v('name', 160) ?: $em));
         }
     } finally { ai_unlock('ms_vc', $wid); }
     return ['did' => $did, 'v' => ms_vendor_card($em, $box, null)];
