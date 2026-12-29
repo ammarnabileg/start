@@ -81,7 +81,7 @@ function wa_bubble(array $p): string
 function wa_bc_excluded(array $x): string
 {
     $l = [];
-    if (!empty($x['out'])) $l[] = t('%s ألغوا الاشتراك أو حُظروا', (int)$x['out']);
+    if (!empty($x['out'])) $l[] = (int)$x['out'] === 1 ? t('شخص واحد ألغى الاشتراك أو حُظر') : t('%s ألغوا الاشتراك أو حُظروا', (int)$x['out']);
     if (!empty($x['dup'])) $l[] = t('%s رقمًا مكررًا', (int)$x['dup']);
     if (!empty($x['near'])) $l[] = t('%s وصلتهم رسالة جماعية أو جُدولت لهم خلال المدة المختارة (%s)', (int)$x['near'], wa_days((int)($x['gap'] ?? 0)));
     if (!empty($x['drop'])) $l[] = t('%s لا يمكن مراسلتهم', (int)$x['drop']);
