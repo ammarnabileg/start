@@ -1449,6 +1449,9 @@ function crm_phone_ok(string $raw): bool
     return mb_strlen((string)preg_replace('/[^\d٠-٩۰-۹]/u', '', $raw)) >= 7 && $n >= 8 && $n <= 15;
 }
 
+/** من لم يُتواصل معه بعد في مسار البيع. المستورد من ملف لم يطلب التواصل، فلا يُعدّ متأخرًا */
+function crm_late_sql(): string { return "last_contact_at IS NULL AND stage = 'new' AND pipeline = 'sales' AND COALESCE(source, '') <> 'import'"; }
+
 /** المسؤول التالي بالدور (لو التوزيع التلقائي شغال) */
 function crm_next_owner(): ?int
 {
