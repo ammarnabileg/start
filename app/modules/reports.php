@@ -75,16 +75,17 @@ function rp_fmt(?string $iso, string $tz, string $format = 'd/m/Y'): string
 /* ---------- الفترات ---------- */
 
 /** الفترة: last_week = الاتنين للحد اللي فاتوا، last_month = الشهر اللي فات، custom = من/إلى */
-function rp_period(string $kind, string $tz, string $from = '', string $to = ''): array
+function rp_period(string $kind, string $tz, string $from = '', string $to = '', ?int $wid = null): array
 {
     $now = new DateTime('now', new DateTimeZone($tz));
+    $wk = (clone $now)->modify('-' . (((int)$now->format('w') - rp_week_start($wid ?? (int)ws('id')) + 7) % 7) . ' days'); // أول يوم في أسبوع الشركة
     $ok = function ($s) { return is_string($s) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
     if ($kind === 'this_month') {
         // الوضع الحالي: من أول الشهر حتى اليوم، والمقارنة بالفترة المماثلة قبلها
         $f = (clone $now)->modify('first day of this month')->format('Y-m-d');
         $t = $now->format('Y-m-d');
     } elseif ($kind === 'this_week') {
-        $f = (clone $now)->modify('monday this week')->format('Y-m-d');
+        $f = $wk->format('Y-m-d');
         $t = $now->format('Y-m-d');
     } elseif ($kind === 'last_month') {
         $f = (clone $now)->modify('first day of last month')->format('Y-m-d');
@@ -96,7 +97,7 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
         if ((strtotime($t) - strtotime($f)) / 86400 > 365) $f = gmdate('Y-m-d', strtotime($t) - 365 * 86400);
     } else {
         $kind = 'last_week';
-        $mon = (clone $now)->modify('monday this week')->modify('-7 days');
+        $mon = $wk->modify('-7 days');
         $f = $mon->format('Y-m-d');
         $t = $mon->modify('+6 days')->format('Y-m-d');
     }
@@ -464,8 +465,8 @@ function rp_render(array $R, bool $email = false): string
                 $o .= '</tr></table>';
             }
             if ($A['top']) {
-                $o .= '<table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="color:#5C6862;font-size:11px">'
-                    . '<td style="text-align:' . $al . '">' . e(t('أعلى الحملات صرفًا')) . '</td><td>' . e(t('الصرف')) . '</td><td>' . e(t('النتايج')) . '</td><td>CTR</td></tr>';
+                $o .= '<table aria-label="' . e(t('أعلى الحملات صرفًا')) . '" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="color:#5C6862;font-size:11px">'
+                    . '<th scope="col" style="font-weight:400;text-align:' . $al . '">' . e(t('أعلى الحملات صرفًا')) . '</th>' . implode('', array_map(function ($x) use ($al) { return '<th scope="col" style="font-weight:400;text-align:' . $al . '">' . e($x) . '</th>'; }, [t('الصرف'), t('النتايج'), 'CTR'])) . '</tr>';
                 foreach ($A['top'] as $c) {
                     $m = $c['metrics'] ?? [];
                     $o .= '<tr style="border-top:1px solid #DDE5E0"><td style="text-align:' . $al . ';font-weight:600">' . e($c['campaignName'] ?? '') . '</td><td dir="ltr">' . e(ads_money($m['spend'] ?? 0, $c['currency'] ?? null)) . '</td><td>' . e(an_num(ads_results($m))) . '</td><td dir="ltr">' . e(number_format((float)($m['ctr'] ?? 0), 2)) . '%</td></tr>';
@@ -549,7 +550,51 @@ function rp_result_text(string $raw): string
 }
 
 /** ما يُرسل في التقرير الدوري: full (الافتراضي) أو exec */
+/** بصمة إعدادات الإرسال: تكشف حفظًا من صفحة فُتحت قبل تعديل زميل */
+function rp_sched_base(int $wid): string { $s = rp_schedule($wid); return md5(json_encode([(string)$s['recipients'], (string)$s['frequency'], $s['frequency'] === 'off' && $s['recipients'] === '' ? '' : (string)$s['lang'], rp_mail_view($wid)])); }
+
+/** الإعدادات المحفوظة للشركة كما يراها العضو: المقيّد بحسابات يرى ما يخص حساباته فقط */
+function rp_presets(int $wid): array
+{
+    $al = acc_allowed(); $me = (int)(current_user()['id'] ?? 0); $adm = can('settings.manage') && $al === null; $o = [];
+    foreach ((array)json_decode((string)setting('rp_presets_' . $wid, '[]'), true) as $x) if (is_array($x) && ($al === null || in_array((string)$x['a'], $al, true)))
+        $o[] = ['id' => (string)$x['id'], 'n' => (string)$x['n'], 'q' => (string)$x['q'], 'p' => (string)$x['p'], 'f' => (string)$x['f'], 't' => (string)$x['t'], 'a' => (string)$x['a'], 'by' => (string)$x['un'], 'del' => $adm || (int)$x['u'] === $me];
+    return $o;
+}
+/** حفظ إعداد: [نجح، رسالة]. الاسم نفسه من العضو نفسه يُحدَّث، وإعداد الزميل لا يُمس */
+function rp_preset_save(int $wid, array $src): array
+{
+    $n = in_str($src, 'n', 30); $p = in_str($src, 'period', 20); $a = in_str($src, 'a', 80); $q = in_str($src, 'q', 5); $al = acc_allowed(); $u = current_user(); $me = (int)($u['id'] ?? 0);
+    if (preg_replace('/[\s\p{C}]+/u', '', $n) === '') return [false, t('اكتب اسمًا للإعداد.')];
+    if (!in_array($p, ['this_month', 'this_week', 'last_week', 'last_month', 'custom'], true) || !preg_match('/^[a-zA-Z0-9_\-]*$/', $a) || !in_array($q, ['', 'd7', 'd30', 'q', 'ytd'], true)) return [false, t('تعذّر حفظ هذا الإعداد. حدّث الصفحة وحاول مجددًا.')];
+    $f = (string)in_date($src, 'from'); $t = (string)in_date($src, 'to'); if ($p === 'custom' && ($f === '' || $t === '' || $t < $f)) return [false, t('تواريخ الفترة المخصصة غير صحيحة. اخترها من جديد.')];
+    if ($al !== null && !in_array($a, $al, true)) return [false, t('هذا الحساب غير متاح لك.')];
+    $full = false; setting_json_edit('rp_presets_' . $wid, function (array $l) use ($n, $p, $a, $q, $f, $t, $me, $u, &$full): array {
+        $k = array_values(array_filter($l, function ($x) use ($n, $me) { return !((int)$x['u'] === $me && $x['n'] === $n); }));
+        if (count($k) >= 30) { $full = true; return $l; }
+        array_unshift($k, ['id' => bin2hex(random_bytes(6)), 'n' => $n, 'q' => $q, 'p' => $p, 'f' => $f, 't' => $t, 'a' => $a, 'u' => $me, 'un' => mb_substr((string)($u['name'] ?? ''), 0, 60)]); return $k;
+    });
+    return $full ? [false, t('وصلت الشركة إلى 30 إعدادًا محفوظًا. احذف إعدادًا أولًا.')] : [true, t('حُفظ الإعداد لكل الشركة.')];
+}
+function rp_preset_del(int $wid, string $id): array
+{
+    $ok = false; foreach (rp_presets($wid) as $x) if ($x['id'] === $id) $ok = $x['del'] ? true : null;
+    if ($ok === null) return [false, t('يحذف هذا الإعداد منشئه أو مدير الشركة.')]; // المفقود حذفه زميل من قبل: لا شيء يُمنع
+    if ($ok) setting_json_edit('rp_presets_' . $wid, function (array $l) use ($id): array { return array_values(array_filter($l, function ($x) use ($id) { return (string)$x['id'] !== $id; })); });
+    return [true, t('حُذف الإعداد.')];
+}
 function rp_mail_view(int $wid): string { return setting('rp_view_' . $wid, '') === 'exec' ? 'exec' : 'full'; }
+
+/** أول يوم في أسبوع الشركة (0 = الأحد): اليوم التالي لعطلتها الأسبوعية. من دولتها، وإلا فمن توقيتها. موعد الإرسال لا يتبعه، ويبقى الاثنين */
+function rp_week_start(int $wid): int
+{
+    static $c = []; if (isset($c[$wid])) return $c[$wid]; $all = countries(); $cc = strtoupper((string)setting('country_' . $wid, ''));
+    if (!isset($all[$cc])) { $cc = ''; $tz = rp_tz($wid); foreach ($all as $k => $x) if ($x['tz'] === $tz) { $cc = $k; break; } }
+    $d = array_map(function ($x) { return (int)array_search($x, ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], true); }, $cc === '' ? [] : (array)$all[$cc]['weekend']);
+    foreach ($d as $x) if (!in_array(($x + 1) % 7, $d, true)) return $c[$wid] = ($x + 1) % 7;
+    return $c[$wid] = 1;
+}
+function rp_week_text(int $wid): string { $n = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')]; $s = rp_week_start($wid); return t('الأسبوع في التقرير من %s إلى %s.', $n[$s], $n[($s + 6) % 7]); }
 
 /** يبعت التقرير لكل المستلمين. بيرجع [عدد اللي اتبعتلهم, عدد اللي فشل] */
 function rp_send_report(int $wid, array $recipients, string $kind, string $lang, ?string $view = null): array
@@ -557,7 +602,7 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang,
     $oldLang = $_COOKIE['lang'] ?? null;
     $_COOKIE['lang'] = $lang === 'ar' ? 'ar' : 'en';
     try {
-        $per = rp_period($kind, rp_tz($wid));
+        $per = rp_period($kind, rp_tz($wid), '', '', $wid);
         $R = rp_build($wid, $per);
         // لا نرسل للعملاء تقريرًا بأصفار سببها تعطل الخدمة: نُعدّه فشلًا فيُعاد لاحقًا
         if ($bad = (string)($R['cur']['errors']['all'] ?? $R['cur']['errors']['daily'] ?? '')) { $GLOBALS['rp_last_mail_error'] = $bad; return [0, count($recipients)]; }
