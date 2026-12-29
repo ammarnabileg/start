@@ -29,6 +29,8 @@ function comp_url_in($u): ?string
 {
     $u = trim((string)$u); if ($u !== '' && !preg_match('~^https?://~i', $u)) { if (preg_match('~^[a-z][a-z0-9+.-]*:(?!\d)~i', $u)) return null; $u = 'https://' . $u; }
     $h = (string)parse_url($u, PHP_URL_HOST);
+    // عنوان IP أو مضيف داخلي ليس موقع منافس: كان يُضاف ويشغل مكانًا ثم لا يُقرأ
+    $hl = strtolower(rtrim($h, '.')); if (getenv('UI_FIXTURES') && $hl === '127.0.0.1') return mb_substr($u, 0, 500); /* الاختبارات فقط، كما في safe_fetch */ if (filter_var(trim($hl, '[]'), FILTER_VALIDATE_IP) || preg_match('/^[\d.]+$|^0x|(^|\.)(localhost|local|internal|intranet|lan|home|corp)$/', $hl)) return null;
     return filter_var($u, FILTER_VALIDATE_URL) && strpos(trim($h, '.'), '.') !== false && (string)parse_url($u, PHP_URL_USER) === '' ? mb_substr($u, 0, 500) : null;
 }
 /** إضافة منافس، من الصفحة ومن المساعد معًا: ['id' => …] أو ['err' => …, 'at' => المنافس المطابق] */

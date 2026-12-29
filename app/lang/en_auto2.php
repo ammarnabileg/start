@@ -10663,4 +10663,7 @@ Here is your quote: %s
     'تُغلق الشركة ويفقد كل الفريق الوصول إليها، وتتوقف تكاملاتها وروابط دعوتها ورموز ربطها، وتبقى بياناتها محفوظة لدى المنصة. المنشورات المجدولة في خدمة النشر لا تتوقف: أوقفها أولًا إن لم تعد تريدها.' => 'The company is closed and the whole team loses access. Its integrations, invite links and connection tokens stop, and its data stays stored on the platform. Posts already scheduled in the publishing service don’t stop: cancel them first if you no longer want them.',
     'المنطقة الزمنية: %s. يمكن تغييرها لاحقًا من الإعدادات.' => 'Time zone: %s. You can change it later in Settings.',
     'إجراء غير معروف. حدّث الصفحة ثم أعد المحاولة.' => 'Unknown action. Refresh the page, then try again.',
+    'تعذّر تحميل العملاء. تحقق من الاتصال ثم أعد المحاولة.' => 'Leads could not be loaded. Check your connection, then try again.',
+    'نجلب عملاء إعلاناتك من المنصات…' => 'Getting your ad leads from the platforms…',
+    'ابحث في كل العملاء' => 'Search all customers',
 ];
