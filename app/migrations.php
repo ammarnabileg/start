@@ -1836,4 +1836,7 @@ return [
     '132_kb_history_chars' => [
         "ALTER TABLE kb_history ADD COLUMN chars INT UNSIGNED NULL",
     ],
+    '133_media_sort_indexes' => [ // ترتيب المكتبة بالاسم، والمفضلة، بلا فرز في الذاكرة. إضافة فهارس مباشرة لا توقف القراءة ولا الكتابة
+        "ALTER TABLE media_files ADD INDEX ws_name (workspace_id, deleted_at, name), ADD INDEX ws_star (workspace_id, starred, deleted_at, created_at)",
+    ],
 ];
