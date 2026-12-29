@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // من لصق المفتاح في خانة الاسم: لا نحفظه اسمًا، لأن الاسم يظهر في الصفحة بلا تشفير
         foreach ($creds as $v) if (strlen((string)$v) >= 12 && $label !== '' && strpos($label, (string)$v) !== false) $label = (string)$def['name'];
         foreach (connections($provider, null, true) as $c) {
-            if ((int)$c['id'] !== $cid && $sameC($c['credentials'], $creds)) {
+            if ((int)$c['id'] !== $cid && $sameC(array_diff_key($c['credentials'], ['acc_email' => 1]), array_diff_key($creds, ['acc_email' => 1]))) { // البريد للعرض فقط، فلا يسمح بإضافة المفتاح نفسه مرتين
                 $bad(t('هذا المفتاح مضاف بالفعل باسم «%s».', $c['label']));
             }
         }
@@ -204,13 +204,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /** ملفات النشر وعدد الحسابات لاتصال Zernio. $max = أقصى عمر للمحفوظ بالثواني، وnull = المحفوظ مهما كان عمره دون انتظار المزوّد */
 function conn_zn_details(array $c, ?int $max): array
 {
-    $d = ['profiles' => [], 'accounts' => null, 'error' => null]; $k = 'zn_det_' . (int)$c['id'];
+    $d = ['profiles' => [], 'accounts' => null, 'error' => null, 'who' => '']; $k = 'zn_det_' . (int)$c['id'];
     $zc = json_decode((string)setting($k, ''), true); $has = is_array($zc) && is_array($zc['d'] ?? null);
     if ($max === null || ($has && (int)($zc['at'] ?? 0) > time() - (empty($zc['d']['error']) ? $max : min($max, 60)))) return ($has ? $zc['d'] : []) + $d;
     try {
         $cl = new Zernio($c['credentials']['api_key'] ?? '');
         $d['profiles'] = array_map(function ($p) { return ['_id' => (string)($p['_id'] ?? ''), 'name' => (string)($p['name'] ?? ''), 'accountCount' => (int)($p['accountCount'] ?? 0)]; }, (array)$cl->profiles());
         $d['accounts'] = count($cl->request('GET', '/v1/accounts', array_filter(['profileId' => $c['settings']['profile_id'] ?? null]))['accounts'] ?? []);
+        try { $d['who'] = mb_substr(trim((string)($cl->request('GET', '/v1/users/me')['name'] ?? '')), 0, 120); } catch (Throwable $e) {} // الاسم إضافة: غيابه ليس عطلًا
     } catch (Throwable $ex) { $d['error'] = connector_err_clean($ex->getMessage(), $c['credentials']); }
     save_setting($k, json_encode(['at' => time(), 'd' => $d], JSON_UNESCAPED_UNICODE));
     return $d;
@@ -278,6 +279,7 @@ function connector_drawer(string $key, array $def): void
                   <?php elseif ($isAi && !empty($c['settings']['models'])): ?><?= $ok(t('%s موديل متاح', count($c['settings']['models']))) ?>
                   <?php else: ?><?= $ok($c['info'] ?: t('يعمل')) ?><?php endif; ?>
                 </p>
+                <?php if ($key === 'zernio'): $znE = trim((string)($c['credentials']['acc_email'] ?? '')); $znW = trim((string)($d['who'] ?? '')); if ($znE !== '' || $znW !== ''): ?><p class="text-sm text-ink-700 mt-1 break-words"><?= e($znE !== '' ? t('بريد الحساب:') : t('صاحب الحساب في Zernio:')) ?> <bdi><?= e($znE !== '' ? $znE : $znW) ?></bdi></p><?php endif; endif; ?>
                 <p class="text-xs text-ink-500 mt-0.5" data-ct-at="<?= (int)$c['id'] ?>"><?= !empty($c['checked_at']) ? e(t('آخر فحص: %s', $nice($c['checked_at']))) : '' ?></p>
               </div>
               <?php $on = empty($c['settings']['disabled']); ?>
