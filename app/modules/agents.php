@@ -175,7 +175,7 @@ function agent_today(int $wid): array
 
     // العملاء: ما جمعه النظام وحده من الرسائل والتعليقات والنماذج، لا ما أضافه عضو بيده
     try {
-        $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_by IS NULL AND source NOT IN ('manual','import')");
+        $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_by IS NULL AND source NOT IN ('manual','import','sheet')");
         $q->execute([$wid, $sinceSql]);
         $add('crm', 'ضاف %s عميل محتمل جديد', (int)$q->fetchColumn());
     } catch (Throwable $e) {

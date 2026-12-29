@@ -96,7 +96,7 @@ function home_pulse_html(callable $go): string
         if ($last >= date('Y-m-d', strtotime($day . ' -1 day')) && count($cur) === 1) { $c = (string)array_key_first($cur); $N[] = [t('إنفاق الإعلانات'), ads_money((float)$cur[$c], $c ?: null), (float)$cur[$c], $pv === null ? null : (float)($pv[$c] ?? 0), $go('ad_builder'), false]; }
     }
     $G = []; $gSet = false; $canG = can('analytics.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
-    if ($canG) { $mt = rp_goal_metrics(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
+    if ($canG) { $mt = rp_goal_metrics_mine(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
         $el = max(0.0001, ((int)$m->format('j') - 1 + (int)$m->format('G') / 24) / (int)$m->format('t'));
         foreach ($gs as $k => $g) { $x = $val[$k] ?? null; $x = $x === null ? null : (float)$x; $tg = (float)$g['target']; $st = rp_goal_state($mt[$k]['lower'], $tg, $x, $el); $G[] = [$mt[$k]['label'], $x, $tg, $x === null || $tg <= 0 ? 0 : ($mt[$k]['lower'] ? ($x <= $tg ? 100 : $tg / $x * 100) : min(100, $x / $tg * 100)), $st]; }
         usort($G, function ($a, $b) { return ($a[1] === null) <=> ($b[1] === null) ?: ($b[4] === 'late') <=> ($a[4] === 'late'); }); $G = array_slice($G, 0, 3); }

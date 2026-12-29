@@ -695,7 +695,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 }
                 return ['matching_open' => $open, 'matching_new_last_7_days' => $new, 'matching_deadline_within_7_days' => $soon]; });
             $try('posts', function () { $z = zernio_or_null(); if (!$z) return 'not connected'; $c = []; foreach (['scheduled', 'failed', 'published'] as $stt) $c[$stt] = count($z->posts(['limit' => 50, 'status' => $stt, 'profileId' => zernio_profile()])['posts'] ?? []); return $c; });
-            $try('goals', function () use ($wid) { return function_exists('rp_goals') ? array_map(function ($g) { return ['target' => (float)$g['target'], 'achieved' => $g['achieved'] === null ? null : (float)$g['achieved']]; }, rp_goals($wid, date('Y-m'))) : null; });
+            $try('goals', function () use ($wid) { return function_exists('rp_goals') ? array_map(function ($g) { return ['target' => (float)$g['target'], 'achieved' => $g['achieved'] === null ? null : (float)$g['achieved']]; }, array_intersect_key(rp_goals($wid, date('Y-m')), rp_goal_metrics_mine())) : null; });
             $try('integrations', function () use ($wid) { $st = db()->prepare("SELECT DISTINCT provider FROM connectors WHERE workspace_id = ?"); $st->execute([$wid]); return $st->fetchAll(PDO::FETCH_COLUMN); });
             $try('automations', function () use ($wid) { return function_exists('acr_all') ? count(acr_all($wid)) : null; });
             return $text($o);
@@ -953,7 +953,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'goals_status':
             if (!function_exists('rp_goals')) return $err('Not available.');
             $m = preg_match('/^\d{4}-\d{2}$/', (string)($args['month'] ?? '')) ? $args['month'] : date('Y-m');
-            $g = rp_goals((int)ws('id'), $m); $act = [];
+            $g = array_intersect_key(rp_goals((int)ws('id'), $m), rp_goal_metrics_mine()); $act = []; // أهداف العملاء لمدير العملاء، كما في صفحة الأهداف
             try { $act = function_exists('rp_month_actuals') ? (rp_month_actuals((int)ws('id'), $m)['values'] ?? []) : []; } catch (Throwable $ex) {}
             $out = []; foreach ($g as $k => $r) $out[] = ['metric' => $k, 'target' => (float)$r['target'], 'actual_so_far' => $act[$k] ?? $r['achieved'], 'progress_pct' => ((float)$r['target'] > 0 && isset($act[$k])) ? round($act[$k] / (float)$r['target'] * 100) : null];
             return $text(['month' => $m, 'goals' => $out, 'note' => $out ? null : 'No goals set for this month.']);
@@ -962,7 +962,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $m = (string)($args['month'] ?? '') ?: date('Y-m'); if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m)) return $err('month must be YYYY-MM.');
             if (!is_numeric($args['target'] ?? null) || (float)$args['target'] < 0) return $err('target must be a number, 0 or more. 0 removes the goal.');
             $metric = preg_replace('/[^a-z_]/', '', strtolower((string)($args['metric'] ?? ''))); $tg = (float)($args['target'] ?? 0);
-            if ($metric === 'leads') $metric = 'leads_new'; if (!isset(rp_goal_metrics()[$metric])) return $err('Unknown metric. Use one of: ' . implode(', ', array_keys(rp_goal_metrics())));
+            if ($metric === 'leads') $metric = 'leads_new'; if (!isset(rp_goal_metrics_mine()[$metric])) return $err('Unknown metric. Use one of: ' . implode(', ', array_keys(rp_goal_metrics_mine())));
             db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = ?")->execute([(int)ws('id'), $m, $metric]);
             if ($tg > 0) db()->prepare("INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, ?, NOW())")->execute([(int)ws('id'), $m, $metric, $tg]);
             return $text(['ok' => true, 'month' => $m, 'metric' => $metric, 'target' => $tg]);
