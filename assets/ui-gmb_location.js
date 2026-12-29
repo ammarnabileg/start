@@ -65,16 +65,21 @@
       p_247: function () { return [['00:00', '00:00']]; },
       p_fri: function (d, v) { return X.wknd.indexOf(d) > -1 || !v.on ? null : v.sh.map(function (s) { return [s.from, s.to]; }); }
     };
+    // القوالب تستبدل الأسبوع كله: زر يعيد ما كان قبل آخر ضغطة
+    var undoB = btn('gl-undo rounded-full bg-ink-900 text-white px-3 py-1 text-xs', esc(S.undo)), last = null; undoB.title = S.wasSet; undoB.hidden = true;
+    var keepWeek = function () { last = dayRows().map(function (r) { var v = rowVal(r); return [r, v.cb.checked, v.sh.map(function (s) { return [s.from, s.to]; })]; }); undoB.hidden = false; };
+    undoB.onclick = function () { (last || []).forEach(function (x) { rowVal(x[0]).cb.checked = x[1]; setShifts(x[0], x[2]); }); last = null; undoB.hidden = true; changed(F.hours); $('button', pre).focus(); };
     Object.keys(presets).forEach(function (k) {
       var b = btn('rounded-full border border-ink-200 px-3 py-1 text-xs text-ink-700 hover:border-brand-400 hover:text-brand-700 hover:bg-brand-50 transition', esc(S[k]));
       b.onclick = function () {
-        dayRows().forEach(function (r) { var v = rowVal(r), p = presets[k](r.dataset.day, v); v.cb.checked = !!p; if (p) setShifts(r, p); });
+        keepWeek(); dayRows().forEach(function (r) { var v = rowVal(r), p = presets[k](r.dataset.day, v); v.cb.checked = !!p; if (p) setShifts(r, p); });
         changed(F.hours);
       };
       pre.appendChild(b);
     });
+    pre.appendChild(undoB);
     dayRows().forEach(function (r) {
-      $('.gl-copy', r).onclick = function () { var s = rowVal(r), l = s.sh.map(function (x) { return [x.from, x.to]; }); dayRows().forEach(function (o) { rowVal(o).cb.checked = s.on; if (o !== r) setShifts(o, l); }); changed(F.hours); };
+      $('.gl-copy', r).onclick = function () { keepWeek(); var s = rowVal(r), l = s.sh.map(function (x) { return [x.from, x.to]; }); dayRows().forEach(function (o) { rowVal(o).cb.checked = s.on; if (o !== r) setShifts(o, l); }); changed(F.hours); };
       $('.gl-shift-add', r).onclick = function () { var l = shifts(r).map(function (x) { return [x.from, x.to]; }); l.push(['', '']); setShifts(r, l); changed(F.hours); $('input', shifts(r).pop().el).focus(); };
       r.addEventListener('click', function (e) { var b = e.target.closest('.gl-shift-del'); if (!b) return; var sh = shifts(r), l = sh.filter(function (x) { return x.el !== b.parentNode; }).map(function (x) { return [x.from, x.to]; }); if (l.length) { setShifts(r, l); changed(F.hours); $('.gl-shift-add', r).focus(); } });
     });
@@ -151,8 +156,11 @@
     var addB = btn('rounded-full border border-dashed border-brand-300 text-brand-700 px-3 py-1 text-xs hover:bg-brand-50', esc(S.addRow));
     addB.onclick = function () { spAdd(); };
     hol.appendChild(addB);
-    (S.hol || []).forEach(function (h) {
-      var td = today(), y = +td.slice(0, 4), d = y + '-' + h[0]; if (d < td) d = (y + 1) + '-' + h[0];
+    // العيدان من التقويم الهجري (أم القرى)، والرؤية قد تغيّر يومًا: التاريخ يؤكده العضو
+    var eids = []; try { var hf = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', month: 'numeric', day: 'numeric' }), t0 = Date.parse(today() + 'T12:00:00Z');
+      for (var di = 0; di < 370; di++) { var dd = new Date(t0 + di * 864e5), pt = {}; hf.formatToParts(dd).forEach(function (x) { pt[x.type] = +x.value; }); if (pt.day === 1 && pt.month === 10 || pt.day === 10 && pt.month === 12) eids.push([dd.toISOString().slice(0, 10), pt.month === 10 ? S.fitr : S.adha]); } } catch (e) {}
+    eids.concat(S.hol || []).forEach(function (h) {
+      var td = today(), y = +td.slice(0, 4), d = h[0].length > 5 ? h[0] : y + '-' + h[0]; if (d < td) d = (y + 1) + '-' + h[0];
       var b = btn('rounded-full bg-ink-50 hover:bg-ink-100 px-3 py-1 text-xs text-ink-700', esc(h[1]));
       b.title = d;
       b.onclick = function () { if (spRows().some(function (r) { return $('input', r).value === d; })) return; spAdd(d, true); };
@@ -275,19 +283,19 @@
   var scoreBox = $('#gl-score'), prevBox = $('#gl-preview'), openPill = $('#gl-open');
   function refresh() {
     var L = checks(), tot = 0, got = 0, left = 0;
-    var ae = document.activeElement, keep = ae && scoreBox.contains(ae) && ae.dataset.k;
+    var ae = document.activeElement, keep = ae && scoreBox.contains(ae) && ae.dataset.c;
     L.forEach(function (c) { if (c[2] === null) return; tot += c[3]; if (c[2]) got += c[3]; else left++; });
     var pct = Math.round(got / tot * 100), col = pct >= 85 ? '#147A4D' : pct >= 60 ? '#d97706' : '#dc2626', C = 2 * Math.PI * 26;
     scoreBox.innerHTML = '<div class="flex items-center gap-4 mb-4">'
       + '<svg class="w-16 h-16 shrink-0 -rotate-90" viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" fill="none" stroke="currentColor" class="text-ink-100" stroke-width="6"/><circle cx="30" cy="30" r="26" fill="none" stroke="' + col + '" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct / 100)) + '" style="transition:stroke-dashoffset .6s"/></svg>'
       + '<div class="min-w-0"><div class="text-2xl font-bold text-ink-900 leading-none">' + pct + '%</div><div class="text-sm font-medium text-ink-800 mt-1">' + esc(S.score) + '</div><div class="text-xs text-ink-500">' + esc(left ? f(S.left, left) : S.allDone) + '</div></div></div>'
       + '<nav class="space-y-0.5">' + L.map(function (c) {
-        return '<a href="#' + c[0] + '" data-k="' + c[0] + '" class="gl-ck flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-ink-50 ' + (c[2] ? 'text-ink-500' : 'text-ink-900 font-medium') + '">'
-          + '<span class="w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[11px] ' + (c[2] ? 'bg-brand-600 text-white' : 'border-2 border-ink-200') + '">' + (c[2] ? '✓' : c[2] === null ? '?' : '') + '</span>'
-          + '<span class="flex-1 ' + (c[2] ? 'line-through decoration-ink-300' : '') + '">' + esc(S[c[1]]) + '</span>' + (c[2] === null ? '<span class="text-[11px] text-amber-700">' + esc(S.unk) + '</span>' : '') + '</a>';
+        return '<a href="#' + c[0] + '" data-k="' + c[0] + '" data-c="' + c[1] + '" class="gl-ck flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-ink-50 ' + (c[2] ? 'text-ink-500' : 'text-ink-900 font-medium') + '">'
+          + '<span aria-hidden="true" class="w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[11px] ' + (c[2] ? 'bg-brand-600 text-white' : 'border-2 border-ink-200') + '">' + (c[2] ? '✓' : c[2] === null ? '?' : '') + '</span>'
+          + '<span class="flex-1 ' + (c[2] ? 'line-through decoration-ink-300' : '') + '">' + esc(S[c[1]]) + '</span>' + (c[2] === null ? '' : '<span class="sr-only">' + esc(c[2] ? S.okState : S.noState) + '</span>') + (c[2] === null ? '<span class="text-[11px] text-amber-700">' + esc(S.unk) + '</span>' : '') + '</a>';
       }).join('') + '</nav>'
       + '<p class="text-[11px] text-ink-500 mt-3">' + esc(S.scoreHint) + '</p>';
-    if (keep) { var kb = $('[data-k="' + keep + '"]', scoreBox); if (kb) kb.focus({ preventScroll: true }); }
+    if (keep) { var kb = $('[data-c="' + keep + '"]', scoreBox); if (kb) kb.focus({ preventScroll: true }); }
     var st = openStatus(), site = $('input[name=website]', F.basic).value.trim(), ph = $('input[name=phone]', F.basic).value.trim();
     if (openPill && st) { openPill.classList.remove('hidden'); openPill.className = 'rounded-full text-xs px-2.5 py-1 whitespace-nowrap ' + (st.open ? 'bg-lime-50 text-lime-700' : 'bg-ink-100 text-ink-600'); openPill.textContent = (st.shut ? st.shut : st.open ? S.openNow : S.closedNow) + (st.txt ? ' · ' + st.txt : ''); }
     prevBox.innerHTML = '<div class="flex items-center justify-between mb-3"><span class="text-sm font-bold text-ink-900">' + esc(S.preview) + '</span></div>'
@@ -295,9 +303,9 @@
       + '<div class="h-16 bg-gradient-to-br from-ink-100 to-ink-200"></div><div class="p-4">'
       + '<div class="text-lg text-ink-900 leading-tight">' + esc(X.title) + '</div>'
       + '<div class="text-xs text-ink-500 mt-0.5 mb-2">' + esc(X.cat) + '</div>'
-      + (st ? '<div class="text-sm mb-3"><b style="color:' + (st.open ? '#147A4D' : '#dc2626') + '">' + esc(st.shut || (st.open ? S.openNow : S.closedNow)) + '</b>' + (st.txt ? ' · <span class="text-ink-600">' + esc(st.txt) + '</span>' : '') + '</div>' : '')
+      + (st ? '<div class="text-sm mb-3"><b class="' + (st.open ? 'text-lime-700' : 'text-red-700') + '">' + esc(st.shut || (st.open ? S.openNow : S.closedNow)) + '</b>' + (st.txt ? ' · <span class="text-ink-600">' + esc(st.txt) + '</span>' : '') + '</div>' : '')
       + '<div class="flex gap-3 mb-3">' + [['dir', 1], ['call', ph], ['site', site]].filter(function (k) { return k[1]; }).map(function (k) {
-        return '<span class="flex flex-col items-center gap-1 text-[11px] text-brand-700"><span class="w-9 h-9 rounded-full border border-ink-200 flex items-center justify-center">' + { dir: '➤', call: '☎', site: '🌐' }[k[0]] + '</span>' + esc(S[k[0]]) + '</span>';
+        return '<span class="flex flex-col items-center gap-1 text-[11px] text-brand-700"><span class="w-9 h-9 rounded-full border border-ink-200 flex items-center justify-center">' + (window.uic ? uic({ dir: 'pin', call: 'phone', site: 'link' }[k[0]], 'w-4 h-4') : '') + '</span>' + esc(S[k[0]]) + '</span>';
       }).join('') + '</div>'
       + (ph ? '<div class="text-sm text-ink-700 border-t border-ink-100 pt-2" dir="ltr" style="text-align:start">' + esc(ph) + '</div>' : '')
       + (site ? '<div class="text-sm text-brand-700 truncate" dir="ltr" style="text-align:start">' + esc(site.replace(/^https?:\/\//, '')) + '</div>' : '')
@@ -318,10 +326,12 @@
     if (frm && dirty.indexOf(frm) < 0) { dirty.push(frm); var d = $('.gl-dot', frm); if (d) d.classList.remove('hidden'); frm.classList.add('ring-2', 'ring-amber-200'); paintDirty(); }
     paintHours(); paintSpecial(); paintDesc(); attrFilt(); refresh();
   }
+  // phone.js يعيد كتابة الرقم بالصيغة الدولية عند الخروج من الخانة: ليس تعديلًا من العضو
+  function ownPhone(e) { return e.target.name === 'phone' && !e.target.dataset.touched; }
   $$('form[method=post]', $('#gl-main')).forEach(function (frm) {
     if (!frm.dataset.gl) return;
-    frm.addEventListener('input', function (e) { if (e.isTrusted && e.target.name === 'phone') e.target.dataset.touched = '1'; if (e.target.type !== 'search') changed(frm); });
-    frm.addEventListener('change', function (e) { if (e.target.type !== 'search' && !e.target.closest('label.text-xs')) changed(frm); });
+    frm.addEventListener('input', function (e) { if (e.isTrusted && e.target.name === 'phone') e.target.dataset.touched = '1'; if (e.target.type !== 'search' && !ownPhone(e)) changed(frm); });
+    frm.addEventListener('change', function (e) { if (!ownPhone(e) && e.target.type !== 'search' && !e.target.closest('label.text-xs')) changed(frm); });
     frm.addEventListener('submit', function (e) {
       // تأكيد قبل حفظ يمسح كل المواعيد أو كل الخدمات
       var none = frm === F.hours ? !dayRows().some(function (r) { return rowVal(r).on; }) : frm === F.services ? !$('textarea[name=services]', frm).value.trim() && $('textarea[name=services]', frm).defaultValue.trim() : false;
@@ -358,6 +368,8 @@
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('.gl-ck'); if (!a) return;
     var h = document.getElementById(a.dataset.k), c = h && h.closest('.card, #verif'); if (!c) return;
+    // ينتقل التركيز إلى أول حقل في القسم
+    var q0 = { c_site: 'input[name=website]', c_desc: 'textarea[name=description]' }[a.dataset.c] || 'input:not([type=hidden]):not(:disabled),textarea:not([style*=none]),select,button:not(:disabled)', fl = $(q0, c); if (fl) setTimeout(function () { fl.focus({ preventScroll: true }); }, 60);
     c.classList.add('ring-2', 'ring-brand-400'); setTimeout(function () { if (dirty.indexOf(c) < 0) c.classList.remove('ring-2'); c.classList.remove('ring-brand-400'); }, 1400);
   });
 
