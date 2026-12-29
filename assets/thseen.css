@@ -3825,3 +3825,4 @@ html.dark .fr-red{color:rgb(252 165 165)!important}
 .gl-undo[hidden]{display:none!important}
 #gl-presets button,#gl-hol button{min-height:32px}
 @media (max-width:640px){#gl-presets button,#gl-hol button,.gl-sp label>span{min-height:44px;display:inline-flex;align-items:center}.gl-day label{min-height:44px}}
+.gl-row.gl-bad input{border-color:#dc2626!important}
