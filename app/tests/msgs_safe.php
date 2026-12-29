@@ -33,6 +33,9 @@ $log = function (string $k) use ($ctl) { return array_values(array_filter($ctl()
 $zero = function (array $a = []) use ($ctl) { $ctl($a + ['msgs' => [], 'cm' => [], 'wf' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'log' => []]); };
 $post = function (int $w, string $q, array $a, bool $aj = false) use ($req, &$tok) { return $req($w, $q, $a + ['_csrf' => $tok[$w]], $aj); };
 $J = function (string $s) { return json_decode($s, true) ?: ['raw' => mb_substr($s, 0, 300)]; };
+// inbox-13 وcomments-06: الاسم الأول
+foreach (['عبد الرحمن العتيبي' => 'عبد الرحمن', 'عبدالله سالم' => 'عبدالله', 'أبو محمد' => 'أبو محمد', 'أم عبد الله' => 'أم عبد الله', 'د. سارة أحمد' => 'سارة', 'د.سارة' => 'سارة', 'م. أبو بكر' => 'أبو بكر', 'المهندس خالد' => 'خالد', 'Dr. Abdul Aziz' => 'Abdul Aziz', 'Drew Hall' => 'Drew', 'آل ثاني' => 'آل ثاني', 'أمل حسن' => 'أمل', 'د.' => '', '' => '', 'محمد' => 'محمد'] as $a => $b) $is("first name of $a", first_name((string)$a), $b);
+$is('name in text', [name_fill("مرحبًا {name}، عرض\nجديد", ''), name_fill('أهلًا {الاسم}!', 'عبد الله علي'), name_fill('a  b , c', 'x')], ["مرحبًا، عرض\nجديد", 'أهلًا عبد الله!', 'a  b , c']);
 // inbox-02: رد وصل وضاع تأكيده
 $in = function (array $a) { return $a + ['action' => 'send', 'conversation_id' => 'conv1', 'account_id' => 'acc_fb1', 'platform' => 'facebook', 'c' => 'conv1', 'a' => 'acc_fb1']; };
 $sent = function (string $c, string $t) use ($ctl) { return count(array_filter($ctl()['msgs'][$c] ?? [], function ($x) use ($t) { return $x['message'] === $t; })); };
@@ -81,10 +84,14 @@ $r = $J($run($post(1, 'p=inbox', ['action' => 'camp_ctl', 'id' => $id, 'op' => '
 $ctl(['fail' => ['none504']]); $id = $mk('dd', 1); camp_tick($wid, 5); $run($post(1, 'p=inbox', ['action' => 'camp_ctl', 'id' => $id, 'op' => 'retry'], true)); camp_tick($wid, 5); $is('retry sends what never left', [$sent('conv1', 'dd'), $st($id)], [1, ['sent']]);
 $id = $mk('ee', 1); $db->exec("UPDATE msg_campaign_items SET status = 'sending', sent_at = UTC_TIMESTAMP() - INTERVAL 11 MINUTE WHERE campaign_id = $id"); camp_tick($wid, 5); $is('stuck is not resent', [$sent('conv1', 'ee'), $st($id)], [0, ['unsure']]);
 $ctl(['fail' => array_fill(0, 8, 'none504')]); $id = $mk('ff', 8); camp_tick($wid, 20); $is('five in a row pause it', [camp_get($wid, $id)['status'], count(array_keys($st($id), 'unsure'))], ['paused', 5]);
+// inbox-14: محادثة لا تظهر في صفحات الخدمة الأولى
+$zero(); $far = ['message' => 'مرحبًا {name}، عرض', 'items' => ['conv99|acc_fb1'], 'names' => json_encode(['conv99' => 'عبد الرحمن العتيبي'])] + $ca; $r = $J($run($post(1, 'p=inbox', $far, true))); $is('old conversation taken', $r['ok'] ?? $r, true); $is('with its platform', $db->query("SELECT platform FROM msg_campaign_items WHERE conv_id = 'conv99'")->fetchColumn(), 'facebook'); camp_tick($wid, 5); $is('and its name', $sent('conv99', 'مرحبًا عبد الرحمن، عرض'), 1);
 // workflows-01 و02
 $wf = ['action' => 'create', 'account_id' => 'acc_fb1', 'name' => 'Hello', 'text' => 'hi there', 'keywords' => 'hi', 'match_type' => 'contains'];
 $zero(['slow' => 1500]); $both([$post(1, 'p=workflows', $wf), $post(2, 'p=workflows', $wf)]); $is('two presses, one workflow', count($ctl()['wf']), 1);
 $zero(['fail' => ['504']]); $wf['name'] = 'Hello 2'; $h = $run($post(1, 'p=workflows', $wf)); $is('workflow maybe', $has($h, 'وربما حُفظت المحادثة'), true); $h = $run($post(1, 'p=workflows', $wf)); $is('one workflow', [count($ctl()['wf']), $has($h, 'أُنشئت هذه المحادثة من قبل')], [1, true]);
+// workflows-04
+$zero(); $wf['name'] = 'Hello 3'; $run($post(1, 'p=workflows', ['text' => 'أهلًا {name} و{{name}} و{{contact.name}}'] + $wf)); $is('name becomes the supported variable', $has(json_encode($ctl()['wf'], JSON_UNESCAPED_UNICODE), 'أهلًا {{contact.name}} و{{contact.name}} و{{contact.name}}'), true);
 // automations-01
 $rules = function () use ($db, $wid) { return count(json_decode((string)$db->query("SELECT value FROM settings WHERE name = 'acr_$wid'")->fetchColumn(), true) ?: []); };
 $zero(); $au = ['action' => 'create', 'targets' => ['comment'], 'account_ids' => ['acc_fb1'], 'name' => 'Rule', 'keywords' => 'price', 'match_mode' => 'contains', 'reply_mode' => 'fixed', 'comment_reply' => 'see dm', 'dm_mode' => 'fixed', 'dm_message' => 'hello', 'send_mode' => 'send', 'is_active' => 1];
@@ -94,6 +101,8 @@ $rule = function (string $id, string $kw, string $trig) use ($wid) { save_settin
 save_setting('ai_human_' . $wid, '{}'); $z = new Zernio('k1'); $zero(['fail' => ['504']]); $rule('ai_a', 'text 5', 'comment'); acr_tick($wid, $z); $ctl(['hide' => 1]); acr_tick($wid, $z); $is('automatic reply once', [$rep('cm5'), count($log('comment'))], [1, 1]);
 $is('log says not confirmed', acr_all($wid)[0]['log'][0]['st'] ?? (acr_all($wid)[0]['log'][0]['s'] ?? json_encode(acr_all($wid)[0]['log'][0] ?? null)), 'unsure');
 $zero(['fail' => ['422']]); $rule('ai_b', 'text 6', 'comment'); acr_tick($wid, $z); acr_tick($wid, $z); $is('refused automatic reply is tried again', [$rep('cm6'), count($log('comment'))], [1, 2]);
+// automations-07
+$zero(); $rule('ai_n', 'text 4', 'comment'); save_setting('acr_' . $wid, json_encode([['reply' => 'شكرًا {name}!'] + acr_all($wid)[0]])); acr_tick($wid, $z); $is('name in a fixed reply', $ctl()['cm']['cm4'][0]['message'] ?? '', 'شكرًا Person!');
 // اقتراح وافق عليه عضو
 $sug = function (string $id, array $x) use ($wid) { save_setting('acr_sug_' . $wid, json_encode([$x + ['id' => $id, 'rule' => 'ai_a', 'name' => 'R', 'plat' => 'facebook', 'at' => time(), 'acc' => 'acc_fb1', 'who' => 'P', 'contact' => 'P', 'in' => 'hi', 'post' => 'fbpost1', 'key' => $id]])); };
 $zero(['fail' => ['504']]); $sug('sug1', ['kind' => 'cm', 'cid' => 'cm1', 'rt' => 'ok', 'dt' => '']); $er = acr_sug_send($wid, $z, 'sug1', 'ok', ''); $is('suggestion maybe', [$has($er, 'وربما نُشر الرد'), count(acr_sug_all($wid))], [true, 1]); acr_sug_send($wid, $z, 'sug1', 'ok', ''); $is('suggestion once', $rep('cm1'), 1);
