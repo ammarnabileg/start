@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $x = tnd_award_get($lid, false); $J(['ok' => true, 'done' => !$x || !empty($x['detail'])]);
     }
     if ($a === 'pull') {
-        if (!$mgr) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
+        if (!$mgr) $J(['ok' => false, 'error' => t('ليس لديك صلاحية لهذا الإجراء.')], 403);
         $ls = json_decode(tnd_live('awards_last_stats'), true); $la = is_array($ls) ? (int)strtotime((string)($ls['at'] ?? '')) : 0; // المصدر مشترك بين كل الشركات
         if (!is_admin() && $la > time() - 600) $J(['ok' => false, 'error' => t('حُدّثت المصادر قبل قليل. يمكنك التحديث مجددًا بعد عشر دقائق.')], 429);
         if (!ai_lock('aw_src', 0)) $J(['ok' => false, 'error' => t('التحديث جارٍ الآن. ستظهر الترسيات الجديدة عند انتهائه.')], 409);
@@ -173,7 +173,7 @@ if ($aid > 0) {
                   <?php if ($aw['published_at']): ?><span class="awd-chip"><?= e(t('نُشر: %s', fmt_date($aw['published_at'], 'd/m/Y'))) ?></span><?php endif; ?>
                 </div>
                 <div class="min-w-0"><h1 dir="auto"><?= e((string)$aw['title']) ?></h1><?php if (!empty($aw['orig'])): ?><p class="td-on" dir="auto"><?= e($aw['orig']) ?></p><?php endif; ?></div>
-                <?php if ($need): ?><p class="td-tr" id="awd-tr"><i></i><?= e(t('نترجم التفاصيل إلى الإنجليزية…')) ?></p><?php endif; ?>
+                <?php if ($need): ?><p id="awd-tr" class="my-2"><button type="button" class="btn-ghost" data-wait="<?= e(t('نترجم التفاصيل إلى الإنجليزية…')) ?>"><?= e(t('ترجم التفاصيل بالذكاء الاصطناعي')) ?></button></p><?php endif; ?>
                 <?php if ($win !== ''): ?><div class="awd-win"><span class="av"><?= e($av($win)) ?></span><div class="min-w-0"><span class="k"><?= ui_icon('trophy', 'w-3.5 h-3.5') ?><?= e(t('الشركة الفائزة')) ?></span><b dir="auto"><?= e($win) ?></b><?php if ($rawP[0] !== ''): ?><a class="link text-sm" href="<?= e(mp_url('company', $rawP[0])) ?>"><?= e(t('ملف الشركة')) ?></a><?php endif; ?></div></div><?php endif; ?>
                 <?php if ($kv): ?><dl class="awd-kv n<?= count($kv) ?>"><?php foreach ($kv as [$k, $v, $ic]): ?><div class="<?= $ic === 'money' ? 'v' : '' ?>"><dt><?= ui_icon($ic, 'w-3.5 h-3.5') ?><?= e($k) ?></dt><dd dir="auto"><?= e($v) ?><?php if ($ic === 'building' && $rawP[1] !== ''): ?> <a class="link text-sm" href="<?= e(mp_url('agency', $rawP[1])) ?>"><?= e(t('ملف الجهة')) ?></a><?php endif; ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
               </header>
@@ -185,7 +185,7 @@ if ($aid > 0) {
               <?php if (($d['scope'] ?? '') !== ''): ?><div class="awd-box"><h2><?= e(t('نطاق العقد')) ?></h2><p dir="auto"><?= e($d['scope']) ?></p></div><?php endif; ?>
               <?php if ($story): ?><div class="awd-box"><h2><?= e(t('الخبر الكامل')) ?></h2><?php foreach ($story as $p): ?><p dir="auto"><?= e($p) ?></p><?php endforeach; ?>
                 <?php if ($d['sources']): ?><p class="awd-src"><?= e(t('المصادر: %s', implode($en ? ', ' : '، ', array_map(fn($s) => trim((string)$s, " |\t"), $d['sources'])))) ?></p><?php endif; ?></div>
-              <?php elseif ($sk === 'gnews'): ?><div class="awd-box"><p><?= e($load ? t('نُعدّ ملخصًا عربيًّا لهذا الخبر…') : t('لا يوجد ملخص لهذا الخبر هنا، ويمكنك قراءته في مصدره من الزر أعلى الصفحة.')) ?></p></div>
+              <?php elseif ($sk === 'gnews'): ?><div class="awd-box"><p id="awd-ld"><?= e(t('لا يوجد ملخص لهذا الخبر هنا، ويمكنك قراءته في مصدره من الزر أعلى الصفحة.')) ?></p><?php if ($load): ?><button type="button" class="btn-ghost mt-3" id="awd-ai" data-wait="<?= e(t('نُعدّ ملخصًا عربيًّا لهذا الخبر…')) ?>"><?= e(t('لخّص الخبر بالذكاء الاصطناعي')) ?></button><?php endif; ?></div>
               <?php elseif (!$facts && !$bids && $sk === 'gcc'): ?><div class="awd-box"><p id="awd-ld"><?= e($load ? t('نحمّل تفاصيل الخبر…') : t('تعذّر تحميل تفاصيل الخبر الآن، فحاول مرة أخرى بعد قليل.')) ?></p></div><?php endif; ?>
             </article>
             <?php if ($rel): ?>
@@ -232,8 +232,8 @@ if ($aid > 0) {
           if (cols.length > 1) { fit(); addEventListener('resize', fit); if (window.ResizeObserver) { var ro = new ResizeObserver(fit); cols.forEach(function (el) { ro.observe(el); }); } }
         })();
         </script>
-        <?php if ($load): ?><script>(function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','load');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-ld')||document.querySelector('.awd-box:last-child p'),bad=function(){if(p)p.textContent=<?= json_encode(t('لم نجد تفاصيل إضافية لهذا الخبر. يمكنك قراءته في مصدره.'), JSON_UNESCAPED_UNICODE) ?>;};fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.done?location.reload():bad();}).catch(bad);})();</script><?php endif; ?>
-        <?php if ($need): ?><script>(function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','tr');f.append('id',<?= (int)$aw['id'] ?>);var x=function(){var p=document.getElementById('awd-tr');if(p)p.remove();};fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.ok&&j.n>0?location.reload():x();}).catch(x);})();</script><?php endif; ?>
+        <?php if ($load): ?><script>(function(){var go=function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','load');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-ld')||document.querySelector('.awd-box:last-child p'),bad=function(){if(p)p.textContent=<?= json_encode(t('لم نجد تفاصيل إضافية لهذا الخبر. يمكنك قراءته في مصدره.'), JSON_UNESCAPED_UNICODE) ?>;};fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.done?location.reload():bad();}).catch(bad);};<?php if ($aw['src'] !== 'gnews'): ?>go();<?php else: ?>var b=document.getElementById('awd-ai');if(b)b.onclick=function(){b.disabled=true;b.textContent=b.dataset.wait;go();};<?php endif; ?>})();</script><?php endif; ?>
+        <?php if ($need): ?><script>(function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','tr');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-tr'),b=p&&p.querySelector('button');if(!b)return;var x=function(){p.remove();if(window.fxToast)fxToast(<?= json_encode(t('تعذّرت الترجمة الآن. حاول مرة أخرى بعد قليل.'), JSON_UNESCAPED_UNICODE) ?>,'error');};b.onclick=function(){b.disabled=true;b.textContent=b.dataset.wait;fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.ok&&j.n>0?location.reload():x();}).catch(x);};})();</script><?php endif; ?>
         <?php
     }, ['hideTitle' => true]);
     return;

@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $team = []; foreach ($L as $k => $l) $team[$k] = $num($_POST['team_' . $k] ?? '', $l);
             $us = []; foreach ((array)($_POST['u'] ?? []) as $id => $x) if (isset($mem[(int)$id]) && is_array($x)) foreach ($L as $k => $l) $us[(int)$id][$k] = $num($x[$k] ?? '', $l);
             setting_json_edit('crm_goals_' . $wid . '_' . $gym, function (array $g) use ($team, $us) { return ['team' => $team, 'users' => $us + (array)($g['users'] ?? [])]; });
+            db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = 'won'")->execute([$wid, $gym]); if ($team['won'] > 0) db()->prepare("INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, 'won', ?, NOW())")->execute([$wid, $gym, $team['won']]); // الهدف نفسه في صفحة الأهداف
             log_activity('crm.goals', $gym); flash('success', t('حُفظت أهداف %s.', $gym)); $go();
         }
         if ($a === 'comm') {
@@ -81,12 +82,14 @@ $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d
 $st = db()->prepare("SELECT d.title, d.value, d.close_at, l.name, l.id FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'open' AND d.close_at IS NOT NULL AND d.close_at <= ?$ownL ORDER BY d.close_at LIMIT 20");
 $st->execute([$wid, date('Y-m-d', strtotime($today . ' +14 days'))]); $closing = $st->fetchAll();
 // لم يُتواصل معهم بعد: يظهر بدل الشرطة في «سرعة أول رد»
-$noCon = []; $st = db()->prepare("SELECT COALESCE(l.owner_id, 0) o, COUNT(*) n FROM crm_leads l WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ?$ownL AND NOT EXISTS (SELECT 1 FROM crm_acts a WHERE a.lead_id = l.id AND a.kind IN ('call','wa','email','meet')) GROUP BY o"); $st->execute([$wid, $from, $to]); $noCon = array_column($st->fetchAll(), 'n', 'o');
+$noCon = []; $st = db()->prepare("SELECT COALESCE(l.owner_id, 0) o, COUNT(*) n FROM crm_leads l WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ? AND COALESCE(l.source, '') <> 'import'$ownL AND NOT EXISTS (SELECT 1 FROM crm_acts a WHERE a.workspace_id = l.workspace_id AND a.lead_id = l.id AND a.kind IN ('call','wa','email','meet')) GROUP BY o"); $st->execute([$wid, $from, $to]); $noCon = array_column($st->fetchAll(), 'n', 'o');
 $limit = (int)(crm_prefs()['daily_limit'] ?? 0); $cur = (string)setting('crm_currency_' . $wid, '');
 // مصادر العملاء المسجلين في الفترة، ومن أصبح منهم عميلًا فعلًا
-$st = db()->prepare("SELECT source, COUNT(*) n, SUM(stage <> 'new') c, SUM(stage = 'won') w, COALESCE(SUM(CASE WHEN stage = 'won' THEN deal_value END), 0) v FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ?$own GROUP BY source ORDER BY n DESC");
+$st = db()->prepare("SELECT source, COUNT(*) n, SUM(stage <> 'new') c, SUM(stage = 'won' AND pipeline = 'sales') w, COALESCE(SUM(" . CRM_WON_VALUE . "), 0) v FROM crm_leads l WHERE workspace_id = ? AND created_at >= ? AND created_at < ?$own GROUP BY source ORDER BY n DESC");
 $st->execute([$wid, $from, $to]); $srcRows = $st->fetchAll();
 $st = db()->prepare("SELECT lost_reason, COUNT(*) n FROM crm_leads WHERE workspace_id = ? AND stage = 'lost' AND lost_reason IS NOT NULL AND lost_reason <> '' AND created_at >= ? AND created_at < ?$own GROUP BY lost_reason ORDER BY n DESC"); $st->execute([$wid, $from, $to]); $lostRows = $st->fetchAll();
+// عملاء كُسبوا وصفقتهم ما زالت مفتوحة: لا تُحسب مبيعات حتى تُغلق الصفقة، فنظهر عددهم بدل أن ينقص الرقم بصمت
+$st = db()->prepare("SELECT COUNT(*) FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'won' AND l.pipeline = 'sales'$ownL AND EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id AND d.status = 'open') AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id AND d.status = 'won')"); $st->execute([$wid]); $wonOpen = (int)$st->fetchColumn();
 $links = $canManage ? crm_links_report() : [];
 $coupons = $canManage ? coupon_list() : [];
 $fc = crm_forecast($mine); $fcM = crm_forecast_months($mine); $sDays = crm_stage_days($from, $to, $mine);
@@ -111,7 +114,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     fclose($o); exit;
 }
 
-render(t('تقارير المبيعات'), 'crm_reports', function () use ($fcM, $sDays, $noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
+render(t('تقارير المبيعات'), 'crm_reports', function () use ($wonOpen, $fcM, $sDays, $noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
     $periods = ['month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي'), '7d' => t('آخر 7 أيام'), '30d' => t('آخر 30 يومًا')];
     $money = function ($v, int $d = 0) use ($cur) { return '<bdi>' . e(trim(number_format((float)$v, $d) . ' ' . $cur)) . '</bdi>'; };
     $h2 = function (string $ic, string $t, string $sub = '') { return '<h2 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5">' . ui_icon($ic, 'w-4 h-4 shrink-0 text-brand-600') . e($t) . ($sub !== '' ? ' <span class="text-xs text-ink-500 font-normal">' . e($sub) . '</span>' : '') . '</h2>'; };
@@ -138,6 +141,8 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($fcM,
       <div class="ui-kpi"><b><?= $money($openVal) ?></b><span><?= e(t('صفقات مفتوحة الآن: %s', number_format((int)$openDeals))) ?></span></div>
       <div class="ui-kpi"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة من %s عميل مفتوح', number_format($tot['open']))) ?></span></div>
     </div>
+
+    <?php if ($wonOpen): ?><p class="text-sm text-amber-700 mb-4"><?= e(t('عملاء في مرحلة الكسب وصفقاتهم ما زالت مفتوحة: %s. أغلق الصفقة من نافذة العميل لتُحسب في المبيعات.', number_format($wonOpen))) ?> <a class="underline" href="<?= e(url('prospects', ['stage' => 'won'])) ?>"><?= e(t('افتحهم')) ?></a></p><?php endif; ?>
 
     <?php if ($canManage && $isMonth): ?>
     <form id="rp-goals" method="post" class="hidden card p-4 mb-5 space-y-3"><?= csrf_field() ?><input type="hidden" name="action" value="goals"><input type="hidden" name="ym" value="<?= e($ym) ?>">

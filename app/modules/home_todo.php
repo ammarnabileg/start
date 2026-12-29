@@ -86,9 +86,9 @@ function home_pulse_html(callable $go): string
     $wid = (int)ws('id'); $uid = (int)(current_user()['id'] ?? 0); $N = []; $tz = new DateTimeZone(site_timezone()); $day = (new DateTime('now', $tz))->format('Y-m-d');
     if ($go('prospects') !== '') try {
         $own = can('crm.manage') ? '' : " AND (owner_id = $uid OR owner_id IS NULL)";
-        $q = db()->prepare("SELECT SUM(created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'), SUM(created_at < NOW() - INTERVAL 7 DAY AND created_at >= NOW() - INTERVAL 14 DAY AND COALESCE(source, '') <> 'import'), SUM(stage = 'won' AND won_at >= NOW() - INTERVAL 7 DAY), SUM(stage = 'won' AND won_at < NOW() - INTERVAL 7 DAY AND won_at >= NOW() - INTERVAL 14 DAY), MIN(created_at) < NOW() - INTERVAL 14 DAY FROM crm_leads WHERE workspace_id = ?$own");
-        $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $old = (bool)$r[4]; // شركة أحدث من أسبوعين: لا أسبوع سابق للمقارنة
-        $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects'), true]; $N[] = [t('صفقات رابحة'), number_format((int)$r[2]), (float)$r[2], $old ? (float)$r[3] : null, $go('prospects'), true];
+        $q = db()->prepare("SELECT SUM(created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'), SUM(created_at < NOW() - INTERVAL 7 DAY AND created_at >= NOW() - INTERVAL 14 DAY AND COALESCE(source, '') <> 'import'), MIN(created_at) < NOW() - INTERVAL 14 DAY FROM crm_leads WHERE workspace_id = ?$own");
+        $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $old = (bool)$r[2]; $w7 = date('Y-m-d H:i:s', time() - 7 * 86400); $wN = 0; $wP = 0; foreach (crm_sales($wid, date('Y-m-d H:i:s', time() - 14 * 86400), date('Y-m-d H:i:s', time() + 60), can('crm.manage') ? null : $uid, true) as $x) $x[3] >= $w7 ? $wN++ : $wP++; // شركة أحدث من أسبوعين: لا أسبوع سابق للمقارنة
+        $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects'), true]; $N[] = [t('صفقات رابحة'), number_format($wN), (float)$wN, $old ? (float)$wP : null, $go('prospects'), true];
     } catch (Throwable $e) { error_log('home pulse: ' . $e->getMessage()); }
     if (can('ads.view') && module_enabled('ads') && acc_allowed() === null) {
         $v = mi_cache_get('adsp.' . $wid, 90 * 86400) ?: []; $last = $v ? array_key_last($v) : ''; $cur = $v[$last]['s'] ?? []; $pv = $last !== '' ? ($v[date('Y-m-d', strtotime($last . ' -7 day'))]['s'] ?? null) : null;
