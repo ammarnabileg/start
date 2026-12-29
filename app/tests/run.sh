@@ -3,6 +3,8 @@
 set -euo pipefail
 SRC=$(cd "$(dirname "$0")/../.." && pwd); T=$(mktemp -d); DB="partner_test_$$"; U=${TEST_DB_USER:-root}; PW=${TEST_DB_PASS:-}; H=${TEST_DB_HOST:-127.0.0.1}
 trap 'kill $(jobs -p) 2>/dev/null || true; MYSQL_PWD="$PW" mysql -h "$H" -u "$U" -e "DROP DATABASE IF EXISTS $DB"; rm -rf "$T"' EXIT
+# لا يخرج أي طلب إلى الإنترنت من الاختبارات: كل عنوان غير محلي يذهب إلى منفذ مغلق، فتكون النتيجة واحدة سواء كانت الشبكة مفتوحة أو مغلقة
+export http_proxy=${TEST_PROXY:-http://127.0.0.1:9}; export https_proxy=$http_proxy HTTPS_PROXY=$http_proxy HTTP_PROXY=$http_proxy all_proxy=$http_proxy ALL_PROXY=$http_proxy no_proxy=127.0.0.1,localhost NO_PROXY=127.0.0.1,localhost
 mkdir "$T/site"; tar -C "$SRC" --exclude=.git --exclude=config.php --exclude=uploads -cf - . | tar -C "$T/site" -xf -; mkdir -p "$T/site/uploads"
 MYSQL_PWD="$PW" mysql -h "$H" -u "$U" -e "CREATE DATABASE $DB CHARACTER SET utf8mb4"
 DB="$DB" U="$U" PW="$PW" H="$H" php -r '$k = base64_encode(random_bytes(32)); echo "<?php return " . var_export(["db_host" => getenv("H"), "db_name" => getenv("DB"), "db_user" => getenv("U"), "db_pass" => getenv("PW"), "db_port" => 3306, "app_key" => $k], true) . ";";' > "$T/site/config.php"
