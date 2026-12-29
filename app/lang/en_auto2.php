@@ -10215,4 +10215,13 @@ Here is your quote: %s
     'تعذر تحميل الحسابات الآن، فسيرى العضو كل الحسابات عند انضمامه. تستطيع تحديدها له من تبويب الأعضاء.' => 'The accounts could not be loaded, so the member will see every account after joining. You can limit them later from the Members tab.',
     'يرى العضو وينشر على ما تختاره فقط من لحظة انضمامه. من يدير الفريق يرى كل الحسابات دائمًا.' => 'From the moment they join, the member sees and posts to only the accounts you choose. Anyone who manages the team always sees every account.',
     'الحسابات المسموحة' => 'Allowed accounts',
+    "انتهت صلاحية هذا الرابط في %s. اطلب رابطًا جديدًا ممن أرسله." => "This link expired on %s. Ask the person who sent it for a new one.",
+    "هذا الرابط سارٍ حتى %s." => "This link works until %s.",
+    "لا يُحذف نظام له شركات أو طلبات. أوقفه بدل ذلك." => "A system that has companies or requests can't be deleted. Stop it instead.",
+    "حُذف النظام." => "System deleted.",
+    "حذف النظام «%s»؟ يتوقف مفتاحه فورًا، ولا يمكن التراجع." => "Delete the system “%s”? Its key stops working at once, and this can't be undone.",
+    "أقصى عدد مستخدمين لشركة %s" => "Maximum users for %s",
+    "حفظ الحد" => "Save limit",
+    "إيقاف" => "Stop",
+    "نفّذ: claude mcp add --transport http aipush «الرابط» --header \"Authorization: Bearer «الرمز»\"." => "Run: claude mcp add --transport http aipush “LINK” --header \"Authorization: Bearer “TOKEN”\".",
 ];

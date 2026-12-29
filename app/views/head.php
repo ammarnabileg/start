@@ -12,7 +12,7 @@ function page_head(string $title): void
 <meta name="color-scheme" content="<?= theme() ?>">
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
 <?= clean_script() ?>
-<meta name="ws-id" content="<?= (int)(function_exists('ws') && current_workspace() ? ws('id') : 0) ?>">
+<meta name="ws-id" content="<?= (int)(empty($GLOBALS['__pub_head']) && function_exists('ws') && current_workspace() ? ws('id') : 0) ?>">
 <script>
 // الإنجليزية: «1 days» تصير «1 day» في العدادات القصيرة التي تُبنى في المتصفح
 window.en1 = function (s) { return String(s).replace(/(^|[^\d.,])1 (people|days|hours|minutes|ads|ad sets|vendors|distributors)\b/g, function (m, a, w) { return a + '1 ' + (w === 'people' ? 'person' : w.slice(0, -1)); }); };
@@ -58,7 +58,7 @@ html.dark{--ink-50:8 14 11;--ink-100:13 22 18;--ink-200:26 38 32;--ink-300:40 55
     'saved' => t('اتحفظ ✓'), 'working' => t('جاري التنفيذ...'), 'comment' => t('تعليق'), 'copied' => t('اتنسخ ✓'),
     'aiCut' => t('انقطع الاتصال أثناء الكتابة. لم نغيّر نصك، حاول مرة أخرى.'), 'schedule' => t('جدولة المنشور'), 'now' => t('انشر دلوقتي'), 'draft' => t('حفظ المسودة'), 'queue' => t('ضيف للطابور'), 'sending' => t('جاري الإرسال...'), 'notSent' => t('ما اتبعتتش · اتأكد من النت وجرب تاني'), 'liveFailed' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-<?php if (session_status() === PHP_SESSION_ACTIVE && current_user() && current_workspace()): ?>
+<?php if (empty($GLOBALS['__pub_head']) && session_status() === PHP_SESSION_ACTIVE && current_user() && current_workspace()): // الصفحة العامة لا تحمل شيئًا من جلسة زائرها ?>
 <?= js_shared('MEDIA', ['od' => function_exists('od_ui') ? od_ui((int)(current_user()['id'] ?? 0)) : null, 'list' => url('media', ['ajax' => 'list']), 'post' => url('media'), 'page' => url('media'), 'csrf' => csrf_token(), 'canPurge' => can('posts.manage') || is_ws_owner(), 'canEdit' => can('posts.create'), 'stockV' => function_exists('stock_sources') && (bool)stock_sources('video'), 'tz' => function_exists('site_timezone') ? site_timezone() : '', 'canAi' => can('ai.use') && function_exists('ai_connection') && (bool)ai_connection(), 'max' => function_exists('media_max_bytes') ? media_max_bytes() : 2097152, 'lang' => lang(), 'wid' => (int)(ws('id') ?? 0), 's' => [
   'title' => t('مكتبة الوسائط'), 'pick' => t('اختار من المكتبة'), 'upload' => t('ارفع ملفات'), 'drop' => t('اسحب الملفات هنا أو اضغط للرفع'), 'search' => t('ابحث بالاسم أو الوسم...'), 'all' => t('الكل'),
   'images' => t('صور'), 'videos' => t('فيديو'), 'docs' => t('ملفات'), 'audio' => t('صوت'), 'allFolders' => t('كل الملفات'), 'noFolder' => t('من غير فولدر'), 'newFolder' => t('فولدر جديد'), 'folderQ' => t('اسم الفولدر:'),
@@ -131,7 +131,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (!go()) { var mo = new MutationObserver(function () { if (go()) mo.disconnect(); }); mo.observe(document.body, { childList: true, subtree: true }); }
 });
 </script>
-<?php if (function_exists('ai_presets') && session_status() === PHP_SESSION_ACTIVE && current_user() && current_workspace() && can('ai.use') && ai_connection()): ?>
+<?php if (empty($GLOBALS['__pub_head']) && function_exists('ai_presets') && session_status() === PHP_SESSION_ACTIVE && current_user() && current_workspace() && can('ai.use') && ai_connection()): ?>
 <?= js_shared('AI_PRESETS', ['items' => array_map(function ($p) { return $p['label']; }, array_filter(ai_presets(), function ($k) { return ai_feature_on($k); }, ARRAY_FILTER_USE_KEY)), 'modes' => array_map(function ($p) { return $p['mode']; }, ai_presets()), 'title' => t('أوامر الذكاء الاصطناعي'), 'use' => t('استخدم هذا النص'), 'copy' => t('نسخ'), 'insights' => ai_insights_js(), 'run' => t('تشغيل'), 'csvBtn' => t('تحميل CSV للنشر الجماعي'), 'rowsTxt' => t('منشور'), 'thinking' => t('جاري التحليل من بياناتك...'), 'aiTitle' => t('تحليلات الذكاء الاصطناعي')], []) ?>
 <?php endif; ?>
 

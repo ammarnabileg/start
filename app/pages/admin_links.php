@@ -8,6 +8,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mx = trim(strtr(in_str($_POST, 'max_users', 24), array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9))));
         if ($mx !== '' && (!ctype_digit($mx) || strlen($mx) > 6 || (int)$mx < 1)) $err = t('اكتب حد المستخدمين رقمًا، أو اتركه فارغًا إن لم يكن هناك حد.');
         else $err = xl_decide($id, $act, $me, in_str($_POST, 'note', 300), $mx === '' ? null : (int)$mx, in_str($_POST, 'rv', 64)); $ok = $act === 'approved' ? t('تمت الموافقة، وبدأ الربط.') : ($act === 'rejected' ? t('رُفض الطلب.') : t('توقف الربط، وخرج كل من دخل منه.'));
+    } elseif ($act === 'limit') { // تعديل الحد بلا إيقاف الشركة. من دخل يبقى، والحد يمنع من يأتي بعده
+        $mx = trim(strtr(in_str($_POST, 'max_users', 24), array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9))));
+        if ($mx !== '' && (!ctype_digit($mx) || strlen($mx) > 6 || (int)$mx < 1)) $err = t('اكتب حد المستخدمين رقمًا، أو اتركه فارغًا إن لم يكن هناك حد.');
+        else { $st = db()->prepare("UPDATE xl_links SET max_users = ? WHERE id = ? AND status = 'approved'"); $st->execute([$mx === '' ? null : (int)$mx, $id]); $st = db()->prepare("SELECT 1 FROM xl_links WHERE id = ? AND status = 'approved'"); $st->execute([$id]); if (!$st->fetchColumn()) $err = t('تغيّرت حالة هذا الطلب. حدّث الصفحة وراجعها.'); else log_activity('xl.limit', '#' . $id . ' ' . ($mx === '' ? '-' : $mx)); }
     } elseif ($err = admin_password_error()) { // مفاتيح الأنظمة تحتاج كلمة مرور المدير
     } else {
         $st = db()->prepare('SELECT * FROM xl_systems WHERE id = ?'); $st->execute([$id]); $s = $st->fetch() ?: null; $name = in_str($_POST, 'name', 120); $home = in_str($_POST, 'home_url', 300);
@@ -20,11 +24,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else { $k = xl_new_key(); db()->prepare('INSERT INTO xl_systems (name, key_hash, home_url, created_by) VALUES (?, ?, ?, ?)')->execute([$name, hash('sha256', $k), $home, $me]); $_SESSION['xl_key'] = $k; }
             if (!$err) log_activity('xl.system', $name);
         } elseif ($act === 'rotate' && $s) { $k = xl_new_key(); db()->prepare('UPDATE xl_systems SET key_hash = ? WHERE id = ?')->execute([hash('sha256', $k), $id]); $_SESSION['xl_key'] = $k; log_activity('xl.system', $s['name']); $ok = t('صدر مفتاح جديد، وتوقف القديم.'); }
-        else $err = t('طلب غير معروف.');
+        elseif ($act === 'delete' && $s) { // نظام بلا أي شركة فقط، والشرط داخل الحذف نفسه
+            $st = db()->prepare('DELETE FROM xl_systems WHERE id = ? AND NOT EXISTS (SELECT 1 FROM xl_links WHERE system_id = ?)'); $st->execute([$id, $id]);
+            if (!$st->rowCount()) $err = t('لا يُحذف نظام له شركات أو طلبات. أوقفه بدل ذلك.'); else { log_activity('xl.system_delete', (string)$s['name']); $ok = t('حُذف النظام.'); }
+        } else $err = t('طلب غير معروف.');
     }
     flash($err ? 'error' : 'success', $err ?: $ok); redirect($back);
 }
-$sys = db()->query("SELECT s.*, (SELECT COUNT(*) FROM xl_links l WHERE l.system_id = s.id AND l.status = 'approved') n FROM xl_systems s ORDER BY s.id")->fetchAll();
+$sys = db()->query("SELECT s.*, (SELECT COUNT(*) FROM xl_links l WHERE l.system_id = s.id AND l.status = 'approved') n, (SELECT COUNT(*) FROM xl_links l WHERE l.system_id = s.id) n_all FROM xl_systems s ORDER BY s.id")->fetchAll();
 $links = db()->query("SELECT l.*, s.name sys_name, s.active sys_active, w.name ws_name, u.name by_name, u.email by_email, (SELECT COUNT(*) FROM xl_users x WHERE x.link_id = l.id AND x.status = 'on') n_users, (SELECT MAX(last_at) FROM xl_users x WHERE x.link_id = l.id) last_at FROM xl_links l JOIN xl_systems s ON s.id = l.system_id LEFT JOIN workspaces w ON w.id = l.workspace_id LEFT JOIN users u ON u.id = l.requested_by ORDER BY l.status = 'pending' DESC, l.id DESC LIMIT 300")->fetchAll();
 $key = (string)($_SESSION['xl_key'] ?? ''); unset($_SESSION['xl_key']);
 render(t('دخول الشركات من أنظمتها'), 'admin_links', function () use ($sys, $links, $key) {
@@ -46,6 +53,7 @@ render(t('دخول الشركات من أنظمتها'), 'admin_links', function
       <?php foreach ($rest as $l): $r = json_decode((string)$l['request'], true) ?: []; $on = $l['status'] === 'approved'; ?>
       <div class="xl-u"><span class="min-w-0"><b><?= e($l['ws_name'] ?: (string)($r['name'] ?? '')) ?></b><span><?= e($l['sys_name']) ?></span></span><?= xl_status_badge($on && !(int)$l['sys_active'] ? 'stopped' : $l['status']) ?>
         <span class="xl-m"><?= e(t('المستخدمون: %s', (int)$l['n_users'] . ($l['max_users'] !== null ? ' / ' . (int)$l['max_users'] : ''))) ?></span><span class="xl-m"><?= e($l['last_at'] ? t('آخر دخول %s', fmt_date($l['last_at'])) : t('لم يدخل أحد بعد')) ?></span>
+        <?php if ($on): ?><form method="post" class="xl-lim"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$l['id'] ?>"><input class="input" name="max_users" inputmode="numeric" maxlength="5" value="<?= e((string)$l['max_users']) ?>" placeholder="<?= e(t('بلا حد')) ?>" aria-label="<?= e(t('أقصى عدد مستخدمين لشركة %s', (string)$l['ws_name'])) ?>"><button class="btn-ghost" name="action" value="limit"><?= e(t('حفظ الحد')) ?></button></form><?php endif; ?>
         <form method="post"<?= $on ? ' data-confirm-danger data-confirm="' . e(t('إيقاف هذه الشركة؟ يخرج كل من دخل من نظامها فورًا.')) . '"' : '' ?>><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$l['id'] ?>"><input type="hidden" name="rv" value="<?= e(xl_rv($l)) ?>"><input type="hidden" name="max_users" value="<?= e((string)$l['max_users']) ?>"><?php if ($l['status'] !== 'cancelled'): ?><button class="btn-ghost" name="action" value="<?= $on ? 'stopped' : 'approved' ?>"><?= e($on ? t('إيقاف') : t('موافقة وتشغيل')) ?></button><?php endif; ?></form></div>
       <?php endforeach; ?></section>
     <section><h2 class="font-bold text-ink-900 mb-3"><?= e(t('الأنظمة الخارجية')) ?></h2>
@@ -56,7 +64,7 @@ render(t('دخول الشركات من أنظمتها'), 'admin_links', function
           <label class="block"><span class="label"><?= e(t('رابط النظام (اختياري)')) ?></span><input class="input" name="home_url" dir="ltr" maxlength="300" placeholder="https://" value="<?= e((string)($s['home_url'] ?? '')) ?>"></label></div>
           <?php if ($s): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1"<?= (int)$s['active'] ? ' checked' : '' ?>> <?= e(t('مفعّل. إلغاؤه يوقف كل شركاته فورًا')) ?></label><?php endif; ?>
           <?= admin_password_field('xlp' . $i) ?>
-          <div class="flex flex-wrap gap-2"><button class="btn-primary" name="action" value="save"<?= $s && (int)$s['active'] && (int)$s['n'] ? ' data-off="' . e(t('إيقاف هذا النظام؟ يخرج فورًا كل من دخل منه في %s من الشركات.', (int)$s['n'])) . '"' : '' ?>><?= e($s ? t('حفظ') : t('إضافة وإصدار المفتاح')) ?></button><?php if ($s): ?><button class="btn-ghost" name="action" value="rotate" data-confirm-danger data-confirm="<?= e(t('إصدار مفتاح جديد؟ يتوقف المفتاح القديم فورًا.')) ?>"><?= e(t('إصدار مفتاح جديد')) ?></button><?php endif; ?></div></form></details>
+          <div class="flex flex-wrap gap-2"><button class="btn-primary" name="action" value="save"<?= $s && (int)$s['active'] && (int)$s['n'] ? ' data-off="' . e(t('إيقاف هذا النظام؟ يخرج فورًا كل من دخل منه في %s من الشركات.', (int)$s['n'])) . '"' : '' ?>><?= e($s ? t('حفظ') : t('إضافة وإصدار المفتاح')) ?></button><?php if ($s): ?><button class="btn-ghost" name="action" value="rotate" data-confirm-danger data-confirm="<?= e(t('إصدار مفتاح جديد؟ يتوقف المفتاح القديم فورًا.')) ?>"><?= e(t('إصدار مفتاح جديد')) ?></button><?php if (!(int)$s['n_all']): ?><button class="btn-ghost text-rose-700" name="action" value="delete" data-confirm-danger data-confirm="<?= e(t('حذف النظام «%s»؟ يتوقف مفتاحه فورًا، ولا يمكن التراجع.', $s['name'])) ?>"><?= e(t('حذف')) ?></button><?php endif; ?><?php endif; ?></div></form></details>
       <?php endforeach; ?></section>
 <script>
 /* إيقاف نظام له شركات تعمل يحتاج تأكيدًا */
