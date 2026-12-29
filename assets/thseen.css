@@ -3780,4 +3780,4 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 @media screen and (max-width:640px){.adr-t{min-width:0}.adr-t thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.adr-t tbody,.adr-t tr{display:block}.adr-t tbody th{display:block;border:0;padding:0 0 .5rem;white-space:normal}.adr-t tr{border-bottom:1px solid rgb(var(--ink-200));padding:.9rem 0}.adr-t td{display:flex;justify-content:space-between;gap:1rem;border:0;padding:.3rem 0}.adr-t td::before{content:attr(data-l);color:rgb(var(--ink-600))}}
 /* الشركات المستهدفة على الجوال: نافذة التصفية داخل الشاشة وفوق الصفوف */
 @media (max-width:767px){#tg .mk-tools{position:relative;z-index:30}#tg .mk-tools>.relative{position:static}#tg #tg-fpop{inset-inline:.25rem;top:3.4rem;width:auto;margin-top:0}}
-@media (max-width:480px){#tg-dlg .mk-dlg-head{flex-wrap:wrap}#tg-dlg #tg-site{order:5}}
+@media (max-width:480px){#tg-dlg .mk-dlg-head{flex-wrap:wrap}#tg-dlg .mk-dlg-head>#tg-site{order:5;flex:1 0 100%;max-width:none}}
