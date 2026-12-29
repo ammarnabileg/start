@@ -203,7 +203,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
       </div>
 
       <div class="acx-main">
-        <form method="post" class="card acx-c" id="acx-me">
+        <form method="post" class="card acx-c" id="acx-me" data-guard>
           <?= csrf_field() ?><input type="hidden" name="action" value="profile">
           <header><span><?= ui_icon('user', 'w-5 h-5') ?></span><div><h3><?= e(t('بياناتك')) ?></h3><p><?= e(t('يظهر اسمك لفريقك وفي الرسائل التي ترسلها.')) ?></p></div></header>
           <label class="block"><span class="label"><?= e(t('الاسم')) ?></span><input name="name" id="ac-name" value="<?= e($me['name']) ?>" data-was="<?= e($me['name']) ?>" required maxlength="120" class="input"></label>

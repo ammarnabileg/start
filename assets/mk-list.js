@@ -11,6 +11,7 @@ window.MKList = function (root, o) {
   var body = root.querySelector('[data-mk-body]'), rows = [].slice.call(body ? body.querySelectorAll('[data-mk-row]') : []);
   var q = root.querySelector('[data-mk-q]'), stat = '', statTest = null, sortKey = '', sortDir = 1, cur = -1;
   var bar = root.querySelector('[data-mk-bar]'), nSel = root.querySelector('[data-mk-nsel]'), shown = root.querySelector('[data-mk-shown]'), empty = root.querySelector('[data-mk-empty]');
+  if (shown) { shown.setAttribute('role', 'status'); shown.setAttribute('aria-live', 'polite'); }
   function test(r, t) { return t.split('|').some(function (c) { var p = c.split('='); return (r.getAttribute('data-' + p[0]) || '') === (p[1] || ''); }); }
   function visible() { return rows.filter(function (r) { return r.style.display !== 'none'; }); }
   // وضع السيرفر: القايمة بتتحمّل صفحات (بحث/فلاتر/ترتيب على السيرفر) + تمرير لا نهائي
@@ -30,11 +31,11 @@ window.MKList = function (root, o) {
     new IntersectionObserver(function (es) { if (es[0].isIntersecting && !busy && rows.length < total) load(true); }, { rootMargin: '600px' }).observe(sent); }
   var pg = 0, pgEl = null, dirtyF = false;
   function pager(n) {
-    if (!pgEl) { pgEl = document.createElement('nav'); pgEl.className = 'mk-pager'; body.after(pgEl);
+    if (!pgEl) { pgEl = document.createElement('nav'); pgEl.className = 'mk-pager'; pgEl.setAttribute('aria-label', document.documentElement.lang !== 'en' ? 'صفحات القائمة' : 'List pages'); body.after(pgEl);
       pgEl.addEventListener('click', function (e) { var b = e.target.closest('[data-pg]'); if (!b) return; pg = +b.dataset.pg; apply('keep'); var top = root.getBoundingClientRect().top + window.scrollY - 80; window.scrollTo({ top: top, behavior: 'smooth' }); }); }
     var pages = Math.ceil(n / o.pageSize); if (pg >= pages) pg = Math.max(0, pages - 1);
     if (pages <= 1) { pgEl.innerHTML = ''; return; }
-    var btn = function (i, lbl, dis) { return '<button type="button"' + (dis ? ' disabled' : ' data-pg="' + i + '"') + (i === pg && lbl == null ? ' class="on"' : '') + '>' + (lbl == null ? i + 1 : lbl) + '</button>'; };
+    var btn = function (i, lbl, dis) { return '<button type="button"' + (dis ? ' disabled' : ' data-pg="' + i + '"') + (i === pg && lbl == null ? ' class="on" aria-current="page"' : '') + (lbl === '‹' || lbl === '›' ? ' aria-label="' + (document.documentElement.lang !== 'en' ? (lbl === '‹' ? 'الصفحة السابقة' : 'الصفحة التالية') : (lbl === '‹' ? 'Previous page' : 'Next page')) + '"' : '') + '>' + (lbl == null ? i + 1 : lbl) + '</button>'; };
     var h = btn(pg - 1, '‹', pg === 0), last = -1;
     for (var i = 0; i < pages; i++) { if (i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1) { if (last > -1 && i - last > 1) h += '<span>…</span>'; h += btn(i); last = i; } }
     pgEl.innerHTML = h + btn(pg + 1, '›', pg >= pages - 1);
@@ -109,19 +110,20 @@ window.MKList = function (root, o) {
   // فتح الصف
   if (body) body.addEventListener('click', function (e) { if (e.target.closest('a, button, input, label, select, [data-mk-stop]')) return; var r = e.target.closest('[data-mk-row]'); if (r && o.onOpen) o.onOpen(r); });
   // كيبورد
-  function focus(i) { rows.forEach(function (r) { r.classList.remove('mk-focus'); }); var v = visible(); if (i >= 0 && v[i]) { v[i].classList.add('mk-focus'); v[i].scrollIntoView({ block: 'nearest' }); } }
+  function focus(i) { rows.forEach(function (r) { r.classList.remove('mk-focus'); }); var v = visible(); if (i >= 0 && v[i]) { v[i].classList.add('mk-focus'); if (!v[i].hasAttribute('tabindex')) v[i].tabIndex = -1; v[i].focus({ preventScroll: true }); v[i].scrollIntoView({ block: 'nearest' }); } }
   document.addEventListener('keydown', function (e) {
     if (!root.isConnected) return; // القائمة استُبدلت: المستمع القديم لا يعمل
-    if (e.key === 'Enter' && /BUTTON|A/.test((document.activeElement || {}).tagName || '')) return;
+    if (e.key === 'Enter' && /^(BUTTON|A|SUMMARY)$/.test((document.activeElement || {}).tagName || '')) return;
     if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
     var typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
-    if (e.key === '/' && !typing && q) { e.preventDefault(); q.focus(); return; }
-    if (typing) { if (e.key === 'Escape') document.activeElement.blur(); return; }
+    var key = /^[ -~]$|^.{2,}$/.test(e.key) ? e.key : { KeyJ: 'j', KeyK: 'k', KeyX: 'x', Slash: '/' }[e.code] || e.key; // لوحة عربية: الموضع نفسه
+    if (key === '/' && !typing && q) { e.preventDefault(); q.focus(); return; }
+    if (typing) { if (e.key === 'Escape' && root.contains(document.activeElement)) document.activeElement.blur(); return; }
     var v = visible();
-    if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); cur = Math.min(v.length - 1, cur + 1); focus(cur); }
-    else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); cur = Math.max(0, cur - 1); focus(cur); }
+    if (e.key === 'ArrowDown' || key === 'j') { e.preventDefault(); cur = Math.min(v.length - 1, cur + 1); focus(cur); }
+    else if (e.key === 'ArrowUp' || key === 'k') { e.preventDefault(); cur = Math.max(0, cur - 1); focus(cur); }
     else if (e.key === 'Enter' && v[cur] && o.onOpen) { e.preventDefault(); o.onOpen(v[cur]); }
-    else if (e.key === 'x' && v[cur]) { var c = v[cur].querySelector('[data-mk-check]'); if (c) { c.checked = !c.checked; syncSel(); } }
+    else if (key === 'x' && v[cur]) { var c = v[cur].querySelector('[data-mk-check]'); if (c) { c.checked = !c.checked; syncSel(); } }
     else if (e.key === 'Escape') { rows.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = false; }); syncSel(); }
   });
   if (R) paintShown(); else apply();

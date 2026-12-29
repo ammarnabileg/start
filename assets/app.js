@@ -139,6 +139,17 @@ window.arNorm = function (s) { return String(s || '').toLowerCase().replace(/[\u
   window.addEventListener('resize', closeFloating);
   document.addEventListener('scroll', closeFloating, true);
 
+  // Esc يغلق القائمة المنسدلة ويعيد التركيز إلى زرها
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || e.defaultPrevented) return; var d = document.querySelector('details[data-dropdown][open]'); if (!d) return; e.preventDefault(); e.stopPropagation(); d.removeAttribute('open'); var s = d.querySelector('summary'); if (s) s.focus(); }, true);
+  // اسم الجرس يتضمن العدد، ويتغير معه
+  (function () { var b = document.getElementById('tb-bell'); if (!b) return; var nm = b.getAttribute('title') || b.dataset.tip || '', ar = document.documentElement.lang !== 'en';
+    function paint() { var s = b.querySelector('span'), n = s ? s.textContent.trim() : '', v = nm + (n && n !== '0' ? (ar ? '، غير المقروء: ' : ', unread: ') + n : ''); if (b.getAttribute('aria-label') !== v) b.setAttribute('aria-label', v); }
+    paint(); new MutationObserver(paint).observe(b, { childList: true, subtree: true, characterData: true }); })();
+  // انقطاع الشبكة: شريط ثابت حتى تعود
+  (function () { var ar = document.documentElement.lang !== 'en', x = null;
+    addEventListener('offline', function () { if (x) x.remove(); x = document.createElement('div'); x.className = 'net-bar'; x.setAttribute('role', 'alert'); x.textContent = ar ? 'لا يوجد اتصال بالإنترنت. ما كتبته باقٍ في الصفحة.' : 'You are offline. What you typed stays on this page.'; document.body.appendChild(x); });
+    addEventListener('online', function () { if (!x) return; var y = x; x = null; y.className = 'net-bar ok'; y.textContent = ar ? 'عاد الاتصال.' : 'Back online.'; setTimeout(function () { y.remove(); }, 2500); }); })();
+
   // قفل القوايم المنسدلة لما تدوس برا
   document.addEventListener('click', function (e) {
     document.querySelectorAll('details[data-dropdown][open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
@@ -357,6 +368,11 @@ document.addEventListener('click', function (e) {
     seg.querySelectorAll('[data-lang]').forEach(function (x) { x.classList.toggle('text-ink-500', x !== a); x.classList.toggle('text-[#fff]', x === a); });
     document.body.style.transition = 'opacity .2s'; setTimeout(function () { document.body.style.opacity = '.55'; }, 120);
     setTimeout(function () { location.href = a.href; }, 260);
+    // بقي في الصفحة لأن فيها نصًا لم يُحفظ: يعود لونها والمؤشر كما كانا
+    var gone = false; addEventListener('pagehide', function () { gone = true; }, { once: true });
+    var back = function () { document.body.style.opacity = ''; var l = document.documentElement.lang; pill.dataset.on = l; seg.querySelectorAll('[data-lang]').forEach(function (x) { x.classList.toggle('text-ink-500', x.dataset.lang !== l); x.classList.toggle('text-[#fff]', x.dataset.lang === l); }); };
+    addEventListener('pageshow', function (ev) { if (ev.persisted) back(); }, { once: true });
+    var asked = function (ev) { setTimeout(function () { if (ev.defaultPrevented && !gone) back(); }, 600); }; addEventListener('beforeunload', asked); setTimeout(function () { removeEventListener('beforeunload', asked); }, 1000);
   }
 });
 
@@ -392,7 +408,7 @@ document.addEventListener('click', function (e) {
   document.addEventListener('keydown', function (e) {
     var tg = (document.activeElement || {}).tagName || ''; if (/INPUT|TEXTAREA|SELECT/.test(tg) || (document.activeElement && document.activeElement.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (open() && /^[1-9]$/.test(e.key)) { var a = pop.querySelector('[data-sw-k="' + e.key + '"]'); if (a) { e.preventDefault(); e.stopImmediatePropagation(); location.href = a.href; } return; }
-    if ((e.key === '[' || e.key === ']') && btn && !document.getElementById('an-bar')) { var ar = btn.parentNode.querySelectorAll('span.rounded-xl a'); var t = ar[e.key === '[' ? 0 : 1]; if (t) { e.preventDefault(); location.href = t.href; } }
+    if ((e.key === '[' || e.key === ']') && btn && !document.getElementById('an-bar')) { var ar = [].slice.call(pop ? pop.querySelectorAll('[data-sw-k]') : []), at = ar.findIndex(function (x) { return x.hasAttribute('aria-current'); }), t = at < 0 ? null : ar[at + (e.key === '[' ? -1 : 1)]; if (t) { e.preventDefault(); location.href = t.href; } }
   }, true);
 })();
 

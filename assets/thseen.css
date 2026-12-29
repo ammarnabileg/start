@@ -2848,7 +2848,7 @@ nav>.seg{width:fit-content;max-width:100%}
 .fm-more summary svg{stroke-width:3.4}
 .cax-pr>span,.wsx-dlg .x{color:rgb(var(--ink-500))}.dark .cax-code pre{background:rgb(var(--ink-100));color:#d7f5e5}
 .wx p{color:rgb(var(--ink-500))}
-.mb-6:has(>button>span>span>.pg-t)+.ui-head,.mb-6:has(>.pg-t)+.ui-head{margin-top:-1.15rem}
+.mb-6:has(>h1>button>span>span>.pg-t)+.ui-head,.mb-6:has(>.pg-t)+.ui-head{margin-top:-1.15rem}
 .cax-st i{background:rgb(var(--ink-400))}
 @media (max-width:640px){#main{padding-bottom:5.5rem}}/* مساحة تحت المحتوى حتى لا يغطي زر المساعد آخر زر */
 
@@ -3826,3 +3826,9 @@ html.dark .fr-red{color:rgb(252 165 165)!important}
 #gl-presets button,#gl-hol button{min-height:32px}
 @media (max-width:640px){#gl-presets button,#gl-hol button,.gl-sp label>span{min-height:44px;display:inline-flex;align-items:center}.gl-day label{min-height:44px}}
 .gl-row.gl-bad input{border-color:#dc2626!important}
+.pg-head h1 .pg-t{display:block}
+[data-mk-row]:focus,[data-mk-row]:focus-visible{outline:none}
+.fx-th{display:inline;outline-offset:3px;border-radius:4px}
+.net-bar{position:fixed;inset-inline:0;bottom:0;z-index:70;margin:0 auto 1rem;width:fit-content;max-width:calc(100vw - 2rem);background:#0A1512;color:#fff;border-radius:999px;padding:.6rem 1.1rem;font-size:.85rem;text-align:center}
+.net-bar.ok{background:#147A4D}
+.mk-pager span{color:rgb(var(--ink-600))}

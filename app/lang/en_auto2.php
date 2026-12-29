@@ -10524,4 +10524,8 @@ Here is your quote: %s
     "اعتمد الموجود على Google" => "Use what is on Google",
     "احفظ الأقسام الأخرى أولًا، لأن تحميل النسخة الحالية يعيد فتح الصفحة." => "Save the other sections first, because loading the current version reloads the page.",
     "ستُضاف هذه المواعيد إلى الفروع التالية. عددها: %s" => "These hours will be added to the following locations. Count: %s",
+    "القائمة الرئيسية" => "Main menu",
+    "محادثة المساعد" => "Assistant conversation",
+    "اللغة" => "Language",
+    "الوضع الداكن" => "Dark mode",
 ];
