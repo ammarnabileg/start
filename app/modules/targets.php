@@ -13,7 +13,8 @@ function tg_sources(): array
 }
 
 /** خدمات البريد العامة: نطاقها ليس نطاق شركة */
-function tg_free_mail(string $d): bool { return (bool)preg_match('/^(gmail|googlemail|hotmail|outlook|live|yahoo|ymail|rocketmail|icloud|me|mac|msn|aol|proton|protonmail|pm|yandex|mail|gmx|zoho|tutanota|fastmail|hey|qq|163|126)\.[a-z.]+$/', $d); }
+const TG_FREE_MAIL = 'gmail|googlemail|hotmail|outlook|live|yahoo|ymail|rocketmail|icloud|me|mac|msn|aol|proton|protonmail|pm|yandex|mail|gmx|zoho|tutanota|fastmail|hey|qq|163|126';
+function tg_free_mail(string $d): bool { return (bool)preg_match('/^(' . TG_FREE_MAIL . ')\.[a-z.]+$/', $d); }
 /** نطاق شركة سليم من نص أو رابط، أو '' (أرقام IP والأسماء المحلية وخدمات البريد العامة تُرفض) */
 function tg_domain(string $in): string
 {
@@ -34,14 +35,15 @@ function tg_sync_inbound(int $max = 300): int
     $wid = (int)ws('id'); $pdo = db(); $lk = 'tg_in_' . $wid;
     try { $g = $pdo->prepare('SELECT GET_LOCK(?, 0)'); $g->execute([$lk]); if ((string)$g->fetchColumn() === '0') return 0; } catch (Throwable $e) {}
     try {
-        $st = $pdo->prepare("SELECT id, company, email FROM crm_leads WHERE workspace_id = ? AND company_id IS NULL AND ((company IS NOT NULL AND TRIM(company) <> '') OR email LIKE '%@%') ORDER BY id DESC LIMIT " . max(1, $max));
-        $st->execute([$wid]);
+        // بريد عام بلا اسم شركة لا يُربط أبدًا: يُستبعد هنا حتى لا يملأ الدفعة ويحجب العملاء الأقدم
+        $st = $pdo->prepare("SELECT id, company, email FROM crm_leads WHERE workspace_id = ? AND id < ? AND company_id IS NULL AND (CHAR_LENGTH(TRIM(COALESCE(company, ''))) > 1 OR (email LIKE '%@%' AND email NOT REGEXP ?)) ORDER BY id DESC LIMIT " . max(1, $max));
         // المطابقة بالاسم فقط إن لم يكن للشركتين نطاقان مختلفان: شركتان بنفس الاسم لا تندمجان
         $find = $pdo->prepare("SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND (ext_id = ? OR (? <> '' AND domain = ?) OR (LOWER(name) = LOWER(?) AND (? = '' OR domain IS NULL OR domain = ''))) ORDER BY (domain = ?) DESC, id LIMIT 1");
         $ins = $pdo->prepare("INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, source, first_batch, last_batch) VALUES (?, ?, ?, ?, 'inbound', 0, 0)");
         $link = $pdo->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL');
-        $new = 0;
-        foreach ($st->fetchAll() as $l) {
+        $new = 0; $done = 0; $last = PHP_INT_MAX;
+        // نطاق غير صالح يُتخطى وننتقل إلى الأقدم، حتى نربط $max عميلًا أو نفحص 20 دفعة
+        for ($i = 0; $i < 20 && $done < $max; $i++) { $st->execute([$wid, $last, '@(' . TG_FREE_MAIL . ')[.][a-z.]+$']); $ls = $st->fetchAll(); if (!$ls) break; foreach ($ls as $l) { $last = (int)$l['id'];
             $name = mb_substr(trim((string)$l['company']), 0, 255); $dom = tg_email_domain($l['email']);
             if (mb_strlen($name) < 2 && $dom === '') continue;
             if (mb_strlen($name) < 2) $name = $dom;
@@ -49,8 +51,8 @@ function tg_sync_inbound(int $max = 300): int
             $find->execute($args); $c = $find->fetch() ?: null;
             if (!$c) { $ins->execute([$wid, $ext, $name, $dom ?: null]); if ($ins->rowCount()) $new++; $find->execute($args); $c = $find->fetch() ?: null; }
             elseif ($dom !== '' && (string)$c['domain'] === '') $pdo->prepare('UPDATE crm_companies SET domain = ?, enriched_at = NULL WHERE id = ? AND workspace_id = ?')->execute([$dom, (int)$c['id'], $wid]);
-            if ($c) $link->execute([(int)$c['id'], (int)$l['id'], $wid]);
-        }
+            if ($c) { $link->execute([(int)$c['id'], (int)$l['id'], $wid]); $done++; }
+        } }
         return $new;
     } finally { try { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lk]); } catch (Throwable $e) {} }
 }
@@ -60,7 +62,7 @@ function tg_ext(string $dom): string { return strlen($dom) <= 60 ? 'dom:' . $dom
 /** الشركة موجودة: لو كانت محذوفة من القائمة نعيدها */
 function tg_back(array $c): array
 {
-    if ((int)$c['hidden']) db()->prepare('UPDATE crm_companies SET hidden = 0 WHERE id = ? AND workspace_id = ?')->execute([(int)$c['id'], (int)ws('id')]);
+    if ((int)$c['hidden']) db()->prepare('UPDATE crm_companies SET hidden = 0, hidden_at = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)$c['id'], (int)ws('id')]);
     return ['id' => (int)$c['id'], 'dup' => !(int)$c['hidden'], 'back' => (bool)(int)$c['hidden']];
 }
 /** إضافة يدوية: نطاق (Apollo يكمّل البيانات لو كان متصلًا و$apollo مسموح) أو اسم شركة بلا موقع. يرجع ['id', 'dup', 'back'] */
@@ -188,13 +190,13 @@ function tg_suggest_once(): array
     finally { try { db()->prepare('SELECT RELEASE_LOCK(?)')->execute([$lk]); } catch (Throwable $e) {} }
 }
 
-/** كل الشركات المستهدفة مع أشخاصها. $owner: أرقام عملاء هذا العضو وغير المسندين فقط (null = الكل) */
+/** كل الشركات المستهدفة مع أشخاصها. $owner: أرقام عملاء هذا العضو وغير المسندين فقط (null = الكل). الحالة من كل العملاء، وmates_n = من هم لدى زملاء */
 function tg_list(?int $owner = null, int $max = 2000): array
 {
-    $own = $owner === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')';
-    $st = db()->prepare("SELECT c.id, c.name, c.domain, c.industry, c.employees, c.city, c.country, c.logo, c.source, c.enriched_at, COUNT(l.id) people_n, SUM(IF(l.phone IS NOT NULL AND l.phone <> '', 1, 0)) phones, SUM(IF(l.email IS NOT NULL AND l.email <> '', 1, 0)) emails,
-        SUM(IF(l.stage = 'won', 1, 0)) won_n, SUM(IF(l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF(l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
-        FROM crm_companies c LEFT JOIN crm_leads l ON l.company_id = c.id AND l.workspace_id = c.workspace_id$own
+    $own = $owner === null ? 'l.id IS NOT NULL' : 'l.id IS NOT NULL AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')';
+    $st = db()->prepare("SELECT c.id, c.name, c.domain, c.industry, c.employees, c.city, c.country, c.logo, c.source, c.enriched_at, COUNT(l.id) all_n, COALESCE(SUM(IF($own, 1, 0)), 0) people_n, COUNT(l.id) - COALESCE(SUM(IF($own, 1, 0)), 0) mates_n, SUM(IF($own AND l.phone IS NOT NULL AND l.phone <> '', 1, 0)) phones, SUM(IF($own AND l.email IS NOT NULL AND l.email <> '', 1, 0)) emails,
+        SUM(IF(l.stage = 'won', 1, 0)) won_n, SUM(IF(l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF($own AND l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
+        FROM crm_companies c LEFT JOIN crm_leads l ON l.company_id = c.id AND l.workspace_id = c.workspace_id
         WHERE c.workspace_id = ? AND c.hidden = 0 GROUP BY c.id ORDER BY c.id DESC LIMIT " . max(1, $max));
     $st->execute([(int)ws('id')]); return $st->fetchAll();
 }
@@ -215,7 +217,8 @@ function tg_ar(string $k, string $v): string
 /** المدينة والدولة بلغة الواجهة وفاصلتها */
 function tg_place(array $r): string { return implode(lang() === 'ar' ? '، ' : ', ', array_filter([tg_ar('city', (string)($r['city'] ?? '')), tg_country((string)($r['country'] ?? ''))], 'strlen')); }
 
-function tg_removed(int $n = 500): array { $st = db()->prepare('SELECT id, name, domain FROM crm_companies WHERE workspace_id = ? AND hidden = 1 ORDER BY id DESC LIMIT ' . $n); $st->execute([(int)ws('id')]); return $st->fetchAll(); }
+/** الشركات المزالة. back_n = عملاء جدد منها بعد إزالتها، وهي أولًا */
+function tg_removed(int $n = 500): array { $st = db()->prepare('SELECT c.id, c.name, c.domain, (SELECT COUNT(*) FROM crm_leads l WHERE l.workspace_id = c.workspace_id AND l.company_id = c.id AND l.created_at > c.hidden_at) back_n FROM crm_companies c WHERE c.workspace_id = ? AND c.hidden = 1 ORDER BY back_n > 0 DESC, c.id DESC LIMIT ' . $n); $st->execute([(int)ws('id')]); return $st->fetchAll(); }
 
 /** أهم الأشخاص في الشركة من Apollo (من غير كشف)، 5 في الصفحة */
 function tg_people(array $co, int $page = 1): array
@@ -392,5 +395,5 @@ function tg_statuses(): array
 function tg_status(array $r): string
 {
     if ((int)$r['won_n']) return 'won'; if ((int)$r['warm_n']) return 'warm'; if ((int)$r['talk_n']) return 'talk';
-    return (int)$r['people_n'] && (int)$r['lost_n'] === (int)$r['people_n'] ? 'lost' : 'new';
+    return (int)$r['all_n'] && (int)$r['lost_n'] === (int)$r['all_n'] ? 'lost' : 'new';
 }
