@@ -397,7 +397,7 @@ function vendors_rfq_edit(int $wid, int $rid, callable $fn): ?array
         $rs = $row ? (json_decode((string)$row['results'], true) ?: []) : []; $st = (string)($row['status'] ?? '');
         if (!$row || $fn($rs, $st) === false) { if ($own) $pdo->rollBack(); return null; }
         $okN = count(array_filter($rs, function ($x) { return !empty($x['ok']); }));
-        $pdo->prepare('UPDATE vendor_rfqs SET results = ?, status = ?, sent_n = ?, total_n = GREATEST(total_n, ?) WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $okN, count($rs), $rid, $wid]);
+        $pdo->prepare('UPDATE vendor_rfqs SET results = ?, status = ?, sent_n = ?, total_n = GREATEST(total_n, ?) WHERE id = ? AND workspace_id = ?')->execute([json_encode($rs, JSON_UNESCAPED_UNICODE), $st, $okN, count($rs), $rid, $wid]); vendors_rfq_dirty($rid);
         if ($own) $pdo->commit(); return [$rs, $st];
     } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }

@@ -41,5 +41,6 @@ function co_logo_send(string $dom): void
 /** صورة فوق الحرف الأول: إن لم يوجد شعار تُزال ويبقى الحرف */
 function co_logo_img(int $id, ?string $dom): string
 {
-    return tg_domain((string)$dom) === '' ? '' : '<img class="co-lg" src="' . e(url('vendors', ['ajax' => 'logo', 'id' => $id])) . '" alt="" loading="lazy" decoding="async" width="40" height="40" onload="this.parentNode.classList.add(\'has-lg\')" onerror="this.remove()">';
+    $d = tg_domain((string)$dom); if ($d === '') return ''; $f = co_logo_file($d); if (@filesize($f) === 0 && filemtime($f) > time() - 7 * 86400) return ''; // بحثنا قبل أيام ولم نجد شعارًا
+    return '<img class="co-lg" src="' . e(co_logo_url($f) ?: url('vendors', ['ajax' => 'logo', 'id' => $id])) . '" alt="" loading="lazy" decoding="async" width="40" height="40" onload="this.parentNode.classList.add(\'has-lg\')" onerror="this.remove()">';
 }

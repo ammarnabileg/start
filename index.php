@@ -4,6 +4,7 @@ if (preg_match('#^/[a-z0-9_]+&([^?]*)(?:\?(.*))?$#', (string)($_SERVER['REQUEST_
 require __DIR__ . '/app/demo/boot.php'; // وضع الديمو (/demo/...) لازم يتحدد قبل أي اتصال بقاعدة البيانات
 require __DIR__ . '/app/core.php';
 if (($_GET['p'] ?? '') === 'ui_js') js_shared_send(); // ملف محفوظ في المتصفح: بلا جلسة ولا قاعدة بيانات
+if (($_GET['p'] ?? '') === 'co_logo') co_logo_quick(); // شعار محفوظ برابط موقّع: كذلك
 require __DIR__ . '/app/zernio.php';
 require __DIR__ . '/app/views/render.php';
 // الأجزاء الإضافية (تحليلات، واتساب، ...): كل ملف في app/modules بيضيف دوال Zernio بتاعته
