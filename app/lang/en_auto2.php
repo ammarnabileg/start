@@ -10139,4 +10139,13 @@ Here is your quote: %s
     'فُعّل التحديث اليومي، وسيكمل إرسال الباقي في موعده.' => 'Daily updates are on and will send the rest on schedule.',
     'لم يُفعّل التحديث اليومي. فعّله بإضافة العملاء إلى الجمهور مرة أخرى.' => 'Daily updates were not turned on. Add your customers to the audience again to turn them on.',
     'أنشئ الأحجام الناقصة وحدها: %s' => 'Create only the missing sizes: %s',
+    "إيقاف التنزيل يخفي زره فقط. من يرى الصورة أو الفيديو يستطيع حفظهما من متصفحه." => "Turning downloads off only hides the button. Anyone who can see an image or video can still save it from their browser.",
+    "عدّل مدير آخر هذا القسم بعد أن فتحت الصفحة، فلم يُحفظ شيء. حدّث الصفحة ثم أعد تعديلك." => "Another admin changed this section after you opened the page, so nothing was saved. Refresh the page and make your change again.",
+    "الرسالة أطول من 1000 حرف. اختصرها ثم احفظ." => "The message is longer than 1,000 characters. Shorten it, then save.",
+    "مدة العرض" => "Show for",
+    "كما هي: حتى %s" => "No change: until %s",
+    "انتهت في %s" => "Ended on %s",
+    "حتى أحذفها" => "Until I remove it",
+    "3 أيام" => "3 days",
+    "الأيقونة" => "Icon",
 ];

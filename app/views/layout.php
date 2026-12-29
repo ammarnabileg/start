@@ -307,7 +307,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
         <form method="post" action="<?= e(url('preview_exit')) ?>" data-no-ajax class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('إنهاء المعاينة')) ?></button></form>
       </div>
     <?php endif; ?>
-    <?php $ann = trim((string)setting('announcement', '')); if ($ann !== ''): $annType = setting('announcement_type', 'info'); ?>
+    <?php $ann = trim((string)setting('announcement', '')); if (($annU = (int)setting('announcement_until', '')) > 0 && $annU <= time()) $ann = ''; if ($ann !== ''): $annType = setting('announcement_type', 'info'); ?>
       <div class="mb-4 rounded-xl border px-4 py-3 text-sm <?= $annType === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-brand-50 border-brand-200 text-brand-800' ?>"><?= nl2br(e($ann)) ?></div>
     <?php endif; ?>
     <?php foreach (function_exists('po_banner') && $active !== 'admin' ? po_banner() : [] as [$pm, $ph]): ?><a href="<?= e(url('admin') . $ph) ?>" class="block mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3 text-sm"><?= e($pm) ?> <u><?= e(t('التفاصيل')) ?></u></a><?php endforeach; ?>
