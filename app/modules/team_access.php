@@ -131,6 +131,23 @@ function acc_perm_put(int $wid, int $uid, array $ids): void
     if (!$ids && !isset((json_decode((string)setting('acc_perm_' . $wid, ''), true) ?: [])[$uid])) return;
     setting_json_edit('acc_perm_' . $wid, function (array $m) use ($uid, $ids) { if ($ids) $m[$uid] = array_values($ids); else unset($m[$uid]); return $m; });
 }
+/** أسماء حسابات الشركة المربوطة: [رقم => اسم]. تعذّر القراءة = فارغة */
+function acc_names(): array
+{
+    static $m = null; if ($m !== null) return $m; $m = [];
+    try { if ($z = zernio_or_null()) foreach ($z->accounts(zernio_profile()) as $a) $m[(string)$a['_id']] = trim((string)($a['displayName'] ?? '')) ?: (string)($a['username'] ?? '') ?: (string)$a['_id']; } catch (Throwable $e) {}
+    return $m;
+}
+/** ما تغيّر في الحسابات المسموحة بالأسماء، للسجل. all = كل الحسابات */
+function acc_perm_diff(array $old, array $new): string
+{
+    $nm = acc_names(); $l = function (array $x) use ($nm): string { $x = array_values($x); return mb_strimwidth(implode(', ', array_map(function ($i) use ($nm) { return $nm[(string)$i] ?? (string)$i; }, array_slice($x, 0, 12))) . (count($x) > 12 ? ' +' . (count($x) - 12) : ''), 0, 400, '…'); };
+    if (!$old || !$new) return ($old ? $l($old) : 'all') . ' -> ' . ($new ? $l($new) : 'all');
+    $a = array_diff($new, $old); $d = array_diff($old, $new); return trim(($a ? '+ ' . $l($a) : '') . ($d ? ' - ' . $l($d) : ''));
+}
+function acc_perm_say(string $d): string { return (string)preg_replace('/(^|\s)all(?= -> |$)/', '$1' . t('كل الحسابات'), $d); }
+/** قيد عضو أُزيل يبقى محفوظًا ليُقترح عند دعوته من جديد */
+function acc_was(int $wid): array { return json_decode((string)setting('acc_was_' . $wid, ''), true) ?: []; }
 function inv_acc_map(int $wid): array { return json_decode((string)setting('acc_inv_' . $wid, ''), true) ?: []; }
 function inv_acc_put(int $wid, int $inv, array $ids): void
 {

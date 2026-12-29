@@ -84,8 +84,8 @@ function act_detail(string $a, string $d, ?int $wid = null): string
     $d = trim($d); if ($d === '') return '';
     if (preg_match('/^team\.(role|role_temp|role_temp_end|preview|remove|acc_perm|resend|cancel_invite)$/', $a) && preg_match('/^(\d+)\b(.*)$/s', $d, $m)) { // رقم العضو ورمزا الدورين بأسمائهما
         static $un = []; $u = (int)$m[1]; if (!isset($un[$u])) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([$u]); $un[$u] = (string)$st->fetchColumn(); }
-        $r = strpos($a, 'team.role') === 0 ? preg_replace_callback('/(?<![\w@.])(r\d+|owner|editor)(?![\w@.])/', function ($x) use ($wid) { return role_label($x[1], $wid); }, $m[2]) : $m[2];
-        return mb_substr(trim(($un[$u] !== '' ? $un[$u] : t('عضو محذوف')) . str_replace('->', lang() === 'en' ? '→' : '←', $r)), 0, 110);
+        $r = strpos($a, 'team.role') === 0 ? preg_replace_callback('/(?<![\w@.])(r\d+|owner|editor)(?![\w@.])/', function ($x) use ($wid) { return role_label($x[1], $wid); }, $m[2]) : ($a === 'team.acc_perm' ? acc_perm_say($m[2]) : $m[2]);
+        return mb_substr(trim(($un[$u] !== '' ? $un[$u] : t('عضو محذوف')) . str_replace('->', lang() === 'en' ? '→' : '←', $r)), 0, $a === 'team.acc_perm' ? 240 : 110);
     }
     $kb = ['services' => ['الخدمات والمنتجات', 'Services & products'], 'company' => ['بيانات الشركة', 'Company profile'], 'contacts' => ['بيانات التواصل', 'Contact details'], 'faq' => ['الأسئلة الشائعة', 'FAQ'], 'policies' => ['السياسات', 'Policies'], 'tone' => ['أسلوب الكتابة', 'Tone of voice'], 'audience' => ['الجمهور', 'Audience'], 'positioning' => ['التموضع', 'Positioning'], 'offers' => ['العروض', 'Offers'], 'branches' => ['الفروع', 'Branches'], 'summary' => ['الملخص', 'Summary']];
     if (strpos($a, 'kb.') === 0 && isset($kb[$d])) return $kb[$d][lang() === 'en' ? 1 : 0];
