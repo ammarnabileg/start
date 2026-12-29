@@ -214,7 +214,7 @@
     d.innerHTML = '<div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-ink-900 text-ink-50 px-4 py-2.5 text-sm shadow-xl"><span></span><button type="button" class="font-bold underline underline-offset-4"></button></div>';
     d.querySelector('span').textContent = msg || T.deletedUndo || T.deleted; var bt = d.querySelector('button'); bt.textContent = T.undo || 'Undo'; document.body.appendChild(d);
     var tm = setTimeout(function () { d.remove(); }, 10000);
-    bt.onclick = function () { clearTimeout(tm); bt.disabled = true; api({ action: 'restore', trash: tid }).then(function (j) { d.remove(); if (!j.ok) return fail(j); toast(T.restored || '✓'); setTimeout(function () { location.reload(); }, 600); }).catch(function () { bt.disabled = false; fail({}); }); }; }
+    bt.onclick = function () { clearTimeout(tm); bt.disabled = true; api({ action: 'restore', trash: tid }).then(function (j) { d.remove(); if (!j.ok) return fail(j); toast(j.note ? (T.restored || '✓') + ' ' + j.note : T.restored || '✓'); setTimeout(function () { location.reload(); }, j.note ? 2500 : 600); }).catch(function () { bt.disabled = false; fail({}); }); }; }
   LP.undoBar = undoBar;
   var del = $('pd-del');
   if (del) del.addEventListener('click', function () { var b = this; window.fxAsk(T.delAsk, { ok: b.textContent.trim(), danger: 1 }).then(function (y) { if (!y) return;
