@@ -71,6 +71,7 @@ function platform_icon(string $platform, string $class = 'w-4 h-4', string $styl
         return '';
     }
     [$color, $path] = $icons[$platform];
+    $draw = isset($GLOBALS['pi_sprite'][$platform]) ? '<use href="#pi-' . $platform . '"/>' : '<path d="' . $path . '"/>';
     $title = e(platform_label($platform));
     // الشعارات السودا (X، تيك توك، ثريدز) بتاخد لون النص عشان تبان في الوضع الداكن
     $dark = in_array(strtolower($color), ['#000000'], true);
@@ -78,9 +79,17 @@ function platform_icon(string $platform, string $class = 'w-4 h-4', string $styl
         $bg = $dark ? 'background:#111' : 'background:' . $color;
         $fg = $platform === 'snapchat' ? '#111' : '#fff';
         return '<span class="inline-flex items-center justify-center rounded-full ring-2 ring-white shrink-0 ' . $class . '" style="' . $bg . '" title="' . $title . '">'
-            . '<svg viewBox="0 0 24 24" class="w-[60%] h-[60%]" fill="' . $fg . '" aria-hidden="true"><path d="' . $path . '"/></svg></span>';
+            . '<svg viewBox="0 0 24 24" class="w-[60%] h-[60%]" fill="' . $fg . '" aria-hidden="true">' . $draw . '</svg></span>';
     }
-    return '<svg viewBox="0 0 24 24" class="shrink-0 ' . $class . ($dark ? ' text-ink-900' : '') . '" fill="' . ($dark ? 'currentColor' : $color) . '" role="img" aria-label="' . $title . '"><title>' . $title . '</title><path d="' . $path . '"/></svg>';
+    return '<svg viewBox="0 0 24 24" class="shrink-0 ' . $class . ($dark ? ' text-ink-900' : '') . '" fill="' . ($dark ? 'currentColor' : $color) . '" role="img" aria-label="' . $title . '"><title>' . $title . '</title>' . $draw . '</svg>';
+}
+
+/** رسم كل أيقونة مرة واحدة في الصفحة؛ بعدها platform_icon يشير إليها بدل تكرار الرسم (نحو 1.8 ك.ب لكل مرة). يُطبع خارج [data-live-root] ليبقى بعد كل تحديث */
+function platform_sprite(array $platforms): string
+{
+    $out = '';
+    foreach (array_unique($platforms) as $p) if (isset(platform_icons()[$p])) { $GLOBALS['pi_sprite'][$p] = 1; $out .= '<symbol id="pi-' . $p . '" viewBox="0 0 24 24"><path d="' . platform_icons()[$p][1] . '"/></symbol>'; }
+    return $out === '' ? '' : '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">' . $out . '</svg>';
 }
 
 /** أفاتار بشارة المنصة في الركن */

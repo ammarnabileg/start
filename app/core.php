@@ -258,6 +258,13 @@ function sess_pause(): bool
     session_write_close();
     return true;
 }
+/** عمل بطيء داخل POST (إرسال إلى المنصة) والجلسة مفتوحة لغيره: لا تتجمد بقية صفحات المستخدم. ما يكتبه $fn في الجلسة لا يُحفظ */
+function sess_free(callable $fn)
+{
+    $on = session_status() === PHP_SESSION_ACTIVE && !headers_sent();
+    if ($on) session_write_close();
+    try { return $fn(); } finally { sess_resume($on); }
+}
 function sess_resume(bool $paused): void
 {
     if (!$paused || session_status() === PHP_SESSION_ACTIVE || headers_sent()) return;

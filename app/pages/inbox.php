@@ -213,7 +213,7 @@ if ($isPost) {
             } elseif (mb_strlen($text) > 1000) {
                 flash('error', t('نص الرسالة أطول من %s حرف.', 1000));
             } else {
-                $rs = mo_send('pr:' . $commentId . ':' . md5($text), function () use ($z, $postId, $commentId, $accId, $text) { ip_private_reply($z, $postId, $commentId, $accId, $text); });
+                $rs = sess_free(function () use ($z, $postId, $commentId, $accId, $text) { return mo_send('pr:' . $commentId . ':' . md5($text), function () use ($z, $postId, $commentId, $accId, $text) { ip_private_reply($z, $postId, $commentId, $accId, $text); }); });
                 if ($rs === 'ok') log_activity('inbox.private_reply', $commentId);
                 if ($rs === 'busy') flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.'));
                 elseif ($rs === 'unsure') flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.'));
@@ -270,7 +270,7 @@ if ($isPost) {
                     if (empty($att['lib']) && (int)filesize($att['tmp_name']) > 25 * 1048576) { flash('error', t('الملف أكبر من الحجم المسموح.')); break; }
                     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($att['tmp_name']);
                     $name = preg_replace('/[^\w.\-]+/u', '_', basename($att['name']));
-                    $attachUrl = !empty($att['lib']) ? media_public_url($z, (int)ws('id'), (int)$att['lib_id'], 'message', $convId) : $z->uploadFile($att['tmp_name'], $name, $mime);
+                    $attachUrl = !empty($att['lib']) ? media_public_url($z, (int)ws('id'), (int)$att['lib_id'], 'message', $convId) : sess_free(function () use ($z, $att, $name, $mime) { return $z->uploadFile($att['tmp_name'], $name, $mime); });
                     $capAtt = empty($att['lib']) ? $att : null; // يتحفظ في المكتبة بعد ما الإرسال ينجح بس
                     $attachType = strpos($mime, 'image/') === 0 ? 'image' : (strpos($mime, 'video/') === 0 ? 'video' : (strpos($mime, 'audio/') === 0 ? 'audio' : 'file'));
                 }
@@ -278,15 +278,22 @@ if ($isPost) {
                     flash('error', t('اكتب رسالة الأول.'));
                 } else {
                     $snd = function () use ($z, $convId, $accId, $text, $attachUrl, $attachType) { $z->sendMessage($convId, $accId, $text, $attachUrl, $attachType); };
-                    // قفل للمحادثة: لا يرد اثنان في اللحظة نفسها. ثم فحص ما خرج بعد فتح الصفحة، وتعذّر الفحص لا يمنع الإرسال
-                    if (!ps_lock('conv:' . $convId)) { flash('error', t('يُرسل زميل ردًا إلى هذا العميل الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.')); $back .= '#bottom'; break; }
-                    $seen = msg_in($_POST, 'seen');
-                    if (ctype_digit($seen)) {
-                        $other = false; try { $other = mo_other_since($convId, mo_out_list($z, $convId, $accId), (int)$seen, $text); } catch (Throwable $e) { error_log('inbox seen: ' . $e->getMessage()); }
-                        if ($other) { flash('error', t('أُرسل رد آخر إلى هذا العميل بعد أن فتحت المحادثة، فلم تُرسل رسالتك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.')); $back .= '#bottom'; break; }
-                    }
-                    $rs = $sid === '' ? (mo_try($mk . bin2hex(random_bytes(6)), $snd) ? 'ok' : 'unsure') : mo_send($mk, $snd, 86400, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); });
-                    if ($rs !== 'busy') mo_own_mark($convId, $text);
+                    // الجلسة مفتوحة لبقية الصفحات أثناء الإرسال، فتُسجَّل الرسالة باسم مرسلها قبله: رسالته التالية لا تُحسب رد زميل
+                    $seen = msg_in($_POST, 'seen'); $mine = (int)($_SESSION['mo_fly'][$convId] ?? 0) > time() - 40;
+                    mo_own_mark($convId, $text); $_SESSION['mo_fly'] = [$convId => time()] + array_filter((array)($_SESSION['mo_fly'] ?? []), function ($t) { return $t > time() - 40; });
+                    $rs = sess_free(function () use ($z, $convId, $accId, $text, $snd, $sid, $mk, $seen, $mine) {
+                        // قفل للمحادثة: لا يرد اثنان في اللحظة نفسها، ورسالتا العضو نفسه تخرجان بالترتيب
+                        for ($i = 0; !($lk = ps_lock('conv:' . $convId)) && $mine && $i < 75; $i++) usleep(200000);
+                        if (!$lk) return 'lock';
+                        // ثم فحص ما خرج بعد فتح الصفحة، وتعذّر الفحص لا يمنع الإرسال
+                        if (ctype_digit($seen)) {
+                            try { if (mo_other_since($convId, mo_out_list($z, $convId, $accId), (int)$seen, $text)) return 'other'; } catch (Throwable $e) { error_log('inbox seen: ' . $e->getMessage()); }
+                        }
+                        return $sid === '' ? (mo_try($mk . bin2hex(random_bytes(6)), $snd) ? 'ok' : 'unsure') : mo_send($mk, $snd, 86400, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); });
+                    });
+                    unset($_SESSION['mo_fly'][$convId]);
+                    if ($rs === 'lock') { flash('error', t('يُرسل زميل ردًا إلى هذا العميل الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.')); $back .= '#bottom'; break; }
+                    if ($rs === 'other') { flash('error', t('أُرسل رد آخر إلى هذا العميل بعد أن فتحت المحادثة، فلم تُرسل رسالتك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.')); $back .= '#bottom'; break; }
                     if ($rs === 'busy') { flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.')); $back .= '#bottom'; break; }
                     if ($rs === 'unsure') { log_activity('inbox.reply_unsure', $convId); flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.')); $back .= '#bottom'; break; }
                     if ($rs === 'dup') { $back .= '#bottom'; break; }
@@ -308,7 +315,7 @@ if ($isPost) {
                 } elseif (mb_strlen($text) > msg_limit('facebook')) {
                     flash('error', t('نص الرسالة أطول من %s حرف.', msg_limit('facebook')));
                 } else {
-                    $rs = mo_send('ac:' . $convId, function () use ($z, $convId, $accId, $text) { ip_accept_request($z, $convId, $accId, $text); }, 600, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); });
+                    $rs = sess_free(function () use ($z, $convId, $accId, $text) { return mo_send('ac:' . $convId, function () use ($z, $convId, $accId, $text) { ip_accept_request($z, $convId, $accId, $text); }, 600, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); }); });
                     if ($rs === 'busy') { flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.')); break; }
                     if ($rs === 'unsure') { flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.')); break; }
                     if ($rs === 'dup') { flash('info', t('قُبل هذا الطلب من قبل، فلم يُرسل رد آخر.')); $back = url('inbox', ['c' => $convId, 'a' => $accId]); break; }
@@ -439,13 +446,23 @@ if ($z) {
         } elseif ($convId !== '' && $accId !== '') {
             foreach ($convs as $c) if ((string)$c['id'] === $convId) $current = $c;
             if (!$current) $current = ip_conversation($z, $convId, $accId) ?: null;
+            if (($current['platform'] ?? '') === 'facebook') { // الرسائل والتصنيفات معًا لا واحدًا بعد الآخر
+                $cp = '/v1/inbox/conversations/' . rawurlencode($convId);
+                $z->prefetch([[$cp . '/messages', ['accountId' => $accId, 'limit' => 100]], ['/v1/inbox/labels', ['accountId' => $accId]], [$cp . '/labels', ['accountId' => $accId]]]);
+            }
             $m = $z->messages($convId, $accId);
             $messages = $m['messages'] ?? [];
             if (($m['sortOrderApplied'] ?? 'asc') === 'desc') $messages = array_reverse($messages);
             // التحميل المسبق من المتصفح لا يعلّم المحادثة مقروءة
             $prefetch = stripos((string)($_SERVER['HTTP_SEC_PURPOSE'] ?? $_SERVER['HTTP_PURPOSE'] ?? ''), 'prefetch') !== false;
             if ($current && !empty($current['unreadCount']) && !$prefetch) {
-                $z->markRead($convId, $accId); $current['unreadCount'] = 0;
+                // بعد وصول الصفحة إلى المتصفح: فتح المحادثة لا ينتظر هذا الطلب
+                register_shutdown_function(function () use ($z, $convId, $accId) {
+                    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+                    if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
+                    $z->markRead($convId, $accId);
+                });
+                $current['unreadCount'] = 0;
                 foreach ($convs as &$cx) if ((string)$cx['id'] === $convId) $cx['unreadCount'] = 0; unset($cx);
             }
             if (($current['platform'] ?? '') === 'facebook') {
@@ -508,12 +525,16 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
     $isSandboxConv = false;
     if ($plat === 'whatsapp' && $accId !== '') {
         try {
-            foreach ($z->request('GET', '/v1/accounts', ['platform' => 'whatsapp', 'includeSandbox' => 'true'])['accounts'] ?? [] as $wa) { // محفوظ في الكاش دقيقتين
-                if (($wa['_id'] ?? '') === $accId && !empty($wa['metadata']['isSandbox'])) $isSandboxConv = true;
+            $sk = 'wa_sandbox:' . (int)ws('id') . ':' . $accId; $sv = mi_cache_get($sk, 3600); // نوع الرقم لا يتغير: يُسأل عنه مرة في الساعة
+            if ($sv === null) {
+                $sv = 0; foreach ($z->request('GET', '/v1/accounts', ['platform' => 'whatsapp', 'includeSandbox' => 'true'])['accounts'] ?? [] as $wa) if (($wa['_id'] ?? '') === $accId && !empty($wa['metadata']['isSandbox'])) $sv = 1;
+                mi_cache_put($sk, $sv);
             }
+            $isSandboxConv = (bool)$sv;
         } catch (Throwable $t) {
         }
     }
+    echo platform_sprite(array_column($accounts, 'platform'));
     ?>
     <div data-live-root<?= $apiError ? ' data-live-error' : '' ?>>
     <?php
@@ -562,7 +583,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
 
     <?php if ($folder === 'comments'): ?>
     <div class="grid lg:grid-cols-3 gap-4 mbx-h">
-      <div data-live="list" class="card overflow-y-auto min-h-0 <?= $postId ? 'hidden lg:block' : '' ?>">
+      <div data-live="list" class="card overflow-y-auto min-h-0 <?= $postId ? 'hidden lg:block' : '' ?>"><?= live_mark('list') ?>
         <?= $newest ?>
         <?php if (!$posts && !$apiError): ?><div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e($next ? t('لا توجد منشورات فيسبوك أو إنستغرام في هذه الصفحة.') : t('لا توجد منشورات عليها تعليقات.')) ?></div></div><?php endif; ?>
         <?php foreach ($posts as $p): $on = (string)$p['id'] === $postId; ?>
@@ -575,7 +596,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
           </a>
         <?php endforeach; ?>
         <?php if ($next): ?><a href="<?= e(url('inbox', ['cursor' => $next] + $base)) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
-      </div>
+      <?= live_mark('/list') ?></div>
       <div class="lg:col-span-2 card overflow-y-auto min-h-0 <?= $postId ? '' : 'hidden lg:block' ?>">
         <?php if (!$postId): ?>
           <div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(t('اختر منشورًا لعرض تعليقاته')) ?></div></div>
@@ -584,10 +605,10 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             <a href="<?= e(url('inbox', $here)) ?>" class="lg:hidden inline-flex items-center gap-1 link text-sm"><svg class="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><?= e(t('رجوع')) ?></a>
             <p class="text-sm line-clamp-2 flex-1" dir="auto"><?= e(mb_substr((string)($currentPost['content'] ?? ''), 0, 200) ?: ($currentPost ? t('(منشور بدون نص)') : t('منشور من صفحة أقدم'))) ?></p>
           </div>
-          <div class="p-4 space-y-5" id="thread" data-comments>
+          <div class="p-4 space-y-5" id="thread" data-comments><?= live_mark('thread') ?>
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$comments): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php foreach ($comments as $c) ip_private_reply_block($c, $postId, $accId, false, url('inbox', $here + ['post' => $postId, 'a' => $accId])); ?>
-          </div>
+          <?= live_mark('/thread') ?></div>
         <?php endif; ?>
       </div>
     </div>
@@ -630,7 +651,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
           </div>
         </div>
         <div id="ibx-none" class="hidden ds-state !border-0"><div class="ds-state-title"><?= e(t('لا توجد محادثات تطابق الفلاتر الحالية.')) ?></div><div class="ds-state-actions"><button type="button" id="ibx-freset" class="btn-ghost !py-1.5 !text-xs"><?= e(t('امسح الفلاتر')) ?></button></div></div>
-        <div data-live="list" class="flex-1 min-h-0 overflow-y-auto">
+        <div data-live="list" class="flex-1 min-h-0 overflow-y-auto"><?= live_mark('list') ?>
           <?= $newest ?>
           <?php if (!$convs && !$apiError): ?>
             <div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(mb_strlen($q) >= 2 ? t('لا توجد نتائج لهذا البحث.') : ($fN ? t('لا توجد محادثات تطابق الفلاتر الحالية.') : t('لا توجد رسائل.'))) ?></div></div>
@@ -666,7 +687,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             </div>
           <?php endforeach; ?>
           <?php if ($next): ?><a href="<?= e(url('inbox', ['cursor' => $next] + $base)) ?>" class="block text-center p-3 text-sm link"><?= e(t('أقدم')) ?></a><?php endif; ?>
-        </div>
+        <?= live_mark('/list') ?></div>
         <!-- شريط الإجراءات على المحدد -->
         <div id="ibx-bar" class="hidden shrink-0 border-t border-ink-200 bg-white p-2">
           <div class="flex items-center gap-2 px-1 pb-2 text-xs"><b class="text-ink-900" id="ibx-n">0</b><span class="text-ink-500"><?= e(t('محدد')) ?></span><span id="ibx-off" class="text-amber-700" role="status"></span><button type="button" id="ibx-clear" class="ms-auto link !text-ink-500"><?= e(t('إلغاء التحديد')) ?></button></div>
@@ -735,7 +756,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
                 <button class="btn-ghost text-xs"><?= e(t('إضافة')) ?></button></form>
             </details>
           <?php endif; ?>
-          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-2.5 bg-ink-50/70" id="thread" role="log" aria-live="polite" aria-label="<?= e(t('المحادثة')) ?>" tabindex="0" style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px">
+          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-2.5 bg-ink-50/70" id="thread" role="log" aria-live="polite" aria-label="<?= e(t('المحادثة')) ?>" tabindex="0" style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px"><?= live_mark('thread') ?>
             <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_msgs($messages) ?>"></i><?php endif; ?>
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$messages): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد رسائل في هذه المحادثة.')) ?></p><?php endif; ?>
             <?php if (count($messages) >= 100): ?><p class="text-center text-[11px] text-ink-500"><?= e(t('تظهر آخر 100 رسالة. الأقدم على المنصة نفسها.')) ?></p><?php endif; ?>
@@ -793,7 +814,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
               </div>
             <?php endforeach; ?>
             <div id="bottom"></div>
-          </div>
+          <?= live_mark('/thread') ?></div>
           <?php if ($isRequest): ?>
             <form method="post" class="p-3 border-t border-ink-200 flex gap-2 items-end">
               <?= csrf_field() ?><input type="hidden" name="action" value="accept">

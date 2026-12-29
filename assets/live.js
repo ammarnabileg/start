@@ -11,7 +11,7 @@
   var root = document.querySelector('[data-live-root]');
   if (!root || !window.fetch || !window.DOMParser) return;
   var T = window.T || {};
-  var busy = false, sending = false, navCtl = null, pollTimer = null, POLL_MS = 20000, backoff = 1;
+  var busy = false, sending = false, navCtl = null, pollTimer = null, POLL_MS = 20000, backoff = 1, tag = '0'; // tag: بصمة آخر تحديث طُبّق كاملًا
 
   /* ---------- رسائل صغيرة (toast) ---------- */
   var box = document.createElement('div');
@@ -59,10 +59,10 @@
   function load(u, opts) {
     opts = opts || {};
     if (!opts.silent) loading(true);
-    return fetch(u, { method: opts.method || 'GET', body: opts.body, signal: opts.signal, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+    return fetch(u, { method: opts.method || 'GET', body: opts.body, signal: opts.signal, credentials: 'same-origin', headers: opts.poll ? { 'X-Requested-With': 'fetch', 'X-Live-Poll': tag } : { 'X-Requested-With': 'fetch' } })
       .then(function (r) {
         if (!r.ok && r.status !== 302) throw new Error(r.status);
-        return r.text().then(function (html) { return { html: html, url: r.url }; });
+        return r.text().then(function (html) { return { html: html, url: r.url, same: r.status === 204, tag: r.headers.get('X-Live-Tag') || '0' }; });
       })
       .finally(function () { if (!opts.silent) loading(false); });
   }
@@ -102,7 +102,7 @@
       var nt = next.querySelector('#thread');
       if (thread && nt && thread.innerHTML !== nt.innerHTML) {
         var act = document.activeElement;
-        if (act && thread.contains(act) && /^(TEXTAREA|INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') return; // تكتب داخل المحادثة الآن: ننتظر الدورة التالية
+        if (act && thread.contains(act) && /^(TEXTAREA|INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') { tag = '0'; return; } // تكتب داخل المحادثة الآن: ننتظر الدورة التالية
         var top = thread.scrollTop, kept = keepForms(thread);
         thread.innerHTML = nt.innerHTML;
         kept();
@@ -110,6 +110,7 @@
       }
       return;
     }
+    tag = '0';
     root.innerHTML = next.innerHTML;
     // سكربتات البيانات (window.X = ...) بس بتتشغل تاني؛ الملفات الخارجية لأ (عشان الأحداث ماتتكررش)
     Array.prototype.forEach.call(root.querySelectorAll('script:not([src]):not([type]), script[type="text/javascript"]:not([src])'), function (o) { var n = document.createElement('script'); n.textContent = o.textContent; o.parentNode.replaceChild(n, o); });
@@ -227,7 +228,7 @@
       thread.insertBefore(row, bottom || null);
     }
     f.querySelectorAll('textarea').forEach(function (t) { t.value = ''; });
-    toBottom();
+    tag = '0'; toBottom();
     return row;
   }
 
@@ -242,12 +243,13 @@
       if (document.hidden) return; // التاب مش ظاهر: نوقف لحد ما يرجع
       if (Date.now() - lastAct > 900000) { idleStopped = true; return; } // مفيش حد قدام الشاشة من ربع ساعة
       if (busy) { poll(); return; }
-      load(location.href, { silent: true }).then(function (res) {
+      load(location.href, { silent: true, poll: true }).then(function (res) {
+        if (res.same) { backoff = 1; return; }
         var doc = parse(res.html), next = doc.querySelector('[data-live-root]');
         // لو الخدمة رجعت خطأ (زي كتر الطلبات) منمسحش اللي قدامك، ونستنى أكتر المرة الجاية
         if (!next || next.hasAttribute('data-live-error')) { backoff = Math.min(backoff * 2, 8); return; }
         backoff = 1;
-        if (!busy) swap(doc, 'poll');
+        if (!busy) { tag = res.tag; swap(doc, 'poll'); }
       }).catch(function () { backoff = Math.min(backoff * 2, 8); }).finally(poll);
     }, pollMs() * backoff);
   }

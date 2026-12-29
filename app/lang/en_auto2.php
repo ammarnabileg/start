@@ -10074,4 +10074,5 @@ Here is your quote: %s
     "لا ملاحظات على حملات هذه الفترة." => "Nothing to flag in this period's campaigns.",
     "لا حملات في هذه الفترة." => "No campaigns in this period.",
     "وصلت إلى حد التحليل الذكي في الساعة. أعد المحاولة لاحقًا." => "You reached the hourly limit for AI analysis. Try again later.",
+    'حُسبت %s' => 'Calculated at %s',
 ];
