@@ -1998,19 +1998,21 @@ function cpl_kb_defaults(int $wid): array
 
 function cpl_brief_hash(int $wid): string
 {
-    $parts = [];
+    $parts = ['v2']; // v2: الملخصات الأقدم كانت تقرأ نفسها فتُبنى من جديد
     foreach (db()->query('SELECT section, data FROM kb_sections WHERE workspace_id = ' . (int)$wid . ' ORDER BY section')->fetchAll() as $r) $parts[] = $r['section'] . '=' . $r['data'];
     foreach (db()->query("SELECT name, size, method, chars FROM kb_files WHERE workspace_id = " . (int)$wid . " AND method <> 'auto_brief' ORDER BY id")->fetchAll() as $r) $parts[] = implode('|', $r);
     return md5(implode("\n", $parts));
 }
 
 /** يرجع ملخص الشركة (مبني من الكاش لو الهاش ما اتغيرش). $force يعيد البناء. */
-function cpl_company_brief(int $wid, bool $force = false): string
+function cpl_company_brief(int $wid, bool $force = false, bool $ai = true): string
 {
     $hash = cpl_brief_hash($wid); $cur = (string)setting('cpl_cbrief_' . $wid, '');
-    if (!$force && $cur !== '' && setting('cpl_cbrief_hash_' . $wid, '') === $hash) return $cur;
+    $plain = setting('cpl_cbrief_plain_' . $wid, '') === '1'; // مبني من البيانات بلا ذكاء: يُصاغ عند أول عملية ذكاء يطلبها المستخدم
+    if (!$force && $cur !== '' && !($plain && $ai) && setting('cpl_cbrief_hash_' . $wid, '') === $hash) return $cur;
     // السياق الخام: الأقسام المنظّمة (مضغوطة أصلًا) + عيّنة من ملفات النصوص الكبيرة
-    $structured = function_exists('kb_compile') ? kb_compile($wid) : '';
+    $GLOBALS['__kb_nobrief'] = true; // لا يقرأ الملخص نفسه، وإلا بقي فيه ما حُذف
+    try { $structured = function_exists('kb_compile') ? kb_compile($wid) : ''; } finally { unset($GLOBALS['__kb_nobrief']); }
     $files = '';
     foreach (db()->query("SELECT name, content, chunked FROM kb_files WHERE workspace_id = " . (int)$wid . " AND method <> 'auto_brief' AND enabled = 1 ORDER BY id")->fetchAll() as $f) {
         $txt = (string)$f['content'];
@@ -2019,7 +2021,7 @@ function cpl_company_brief(int $wid, bool $force = false): string
     }
     $raw = trim($structured . ($files !== '' ? "\n\n## UPLOADED FILES (samples)\n" . mb_substr($files, 0, 12000) : ''));
     $brief = '';
-    if ($raw !== '') {
+    if ($raw !== '' && $ai) {
         try {
             $sys = "COMPANY_BRIEF. You are briefing another AI that will create marketing content for this company. From the knowledge base below, write a tight COMPANY BRIEF (250-450 words) that lets any AI think like this company without reading everything. Cover: what the company is and its one-line positioning; the main products/services with their real prices; the target audience and their motivation; the key differentiators and proof; the brand voice, language and dialect; and 3-6 hard do's and don'ts (never invent facts/prices/claims). Use the company's own language. Plain text with short labelled lines. Never add anything not in the knowledge base.";
             $GLOBALS['__kb_skip'] = true;
@@ -2029,7 +2031,7 @@ function cpl_company_brief(int $wid, bool $force = false): string
         } catch (Throwable $e) { unset($GLOBALS['__kb_skip']); }
     }
     if ($brief === '') $brief = mb_substr($raw !== '' ? $raw : (string)(kb_get($wid)['company']['about'] ?? ''), 0, 3000); // fallback بدون AI
-    save_setting('cpl_cbrief_' . $wid, $brief); save_setting('cpl_cbrief_hash_' . $wid, $hash);
+    save_setting('cpl_cbrief_' . $wid, $brief); save_setting('cpl_cbrief_hash_' . $wid, $hash); save_setting('cpl_cbrief_plain_' . $wid, $ai ? '' : '1');
     cpl_brief_pin($wid, $brief);
     return $brief;
 }
@@ -2043,8 +2045,8 @@ function cpl_brief_pin(int $wid, string $brief): void
     else db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, enabled, read_state, chars) VALUES (?, ?, 'text/plain', ?, 'auto_brief', ?, 1, 'done', ?)")->execute([$wid, $name, strlen($brief), $brief, mb_strlen($brief)]);
 }
 
-/** يعيد البناء لو قاعدة المعرفة اتغيرت (يُستدعى من صفحة قاعدة المعرفة) - نداء AI واحد عند التغيير فقط */
+/** يعيد البناء إن تغيرت قاعدة المعرفة (عند فتح صفحتها): من البيانات نفسها بلا أي استدعاء للذكاء الاصطناعي */
 function cpl_brief_refresh_if_stale(int $wid): void
 {
-    if (setting('cpl_cbrief_hash_' . $wid, '') !== cpl_brief_hash($wid)) { try { cpl_company_brief($wid, true); } catch (Throwable $e) {} }
+    if (setting('cpl_cbrief_hash_' . $wid, '') !== cpl_brief_hash($wid)) { try { cpl_company_brief($wid, true, false); } catch (Throwable $e) {} }
 }

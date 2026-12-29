@@ -9892,4 +9892,6 @@ Here is your quote: %s
     'نسختك هي الظاهرة في النموذج أدناه، ولم تُحفظ بعد.' => 'Your version is the one in the form below. It isn\'t saved yet.',
     'خذ نسخة زميلك' => 'Use your teammate\'s version',
     'احفظ نسختي بدلها' => 'Save mine instead',
+    "اعرضهم الآن" => "Show them now",
+    "سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل." => "Outcome logged. No number was removed: delete the wrong one from the contact details.",
 ];
