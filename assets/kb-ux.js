@@ -18,6 +18,7 @@
   // 2) تقدّم كل قسم: عدّاد في القايمة وشريط فوق الحقول
   function fieldsOf(form) { return [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["]'), function (el) { return el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'hidden'; }); }
   function stat(form) {
+    if (form.dataset.cold !== undefined) return { done: +form.dataset.cold, total: null }; // لم يُحمَّل بعد: العدد من الخادم
     if (form.dataset.type === 'rows') { var n = [].filter.call(form.querySelectorAll('.kb-row'), function (r) { return [].some.call(r.querySelectorAll('[data-col]'), function (x) { return x.value.trim(); }); }).length; return { done: n, total: null }; }
     // أي قسم تاني: نعدّ الحقول الظاهرة فعلًا (نص/اختيار)، والاختيارات بنفس الاسم تُحسب حقلًا واحدًا - عدّاد حقيقي لكل الأنواع
     var els = [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["],select[name^="d["]'), function (el) { return el.type !== 'hidden' && !el.disabled; });
@@ -52,7 +53,7 @@
       if (was === false && full) { var d = tab && tab.querySelector('.kb-dot'); if (d) { d.classList.remove('kb-pop'); void d.offsetWidth; d.classList.add('kb-pop'); } }
       was = full;
     }
-    form.addEventListener('input', upd); form.addEventListener('click', function () { setTimeout(upd, 0); }); upd();
+    form.addEventListener('input', upd); form.addEventListener('kb:warm', upd); form.addEventListener('click', function () { setTimeout(upd, 0); }); upd();
     new MutationObserver(function () { setTimeout(upd, 0); }).observe(form, { childList: true, subtree: true });
   });
 
@@ -157,7 +158,7 @@
     };
     var syncing = false;
     function sync() {
-      if (syncing) return; syncing = true;
+      if (syncing || sf.dataset.cold !== undefined || pf.dataset.cold !== undefined) return; syncing = true;
       // فهرس واحد اسم ← بطاقة (بدل البحث في كل البطاقات جوه كل لفة: كان 12 ثانية مع 1500 خدمة)
       var ns = names(), all = cards(), byOffer = {}, nsSet = {};
       ns.forEach(function (n) { nsSet[n] = 1; });
@@ -192,7 +193,7 @@
     }
     var st = null, later = function () { clearTimeout(st); st = setTimeout(sync, 350); };
     sf.addEventListener('input', later); pf.addEventListener('input', later);
-    new MutationObserver(later).observe(sf.querySelector('.kb-rows'), { childList: true });
+    var seeSf = function () { var x = sf.querySelector('.kb-rows'); if (x) new MutationObserver(later).observe(x, { childList: true }); }; seeSf(); sf.addEventListener('kb:warm', function () { seeSf(); sync(); });
     new MutationObserver(later).observe(pf.querySelector('.kb-rows'), { childList: true });
     sf.addEventListener('click', function (e) {
       var b = e.target.closest('.kb-to-pos'); if (!b) return;
