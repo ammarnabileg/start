@@ -66,7 +66,7 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     $json = $r['text'];
     if (preg_match('/\[.*\]/s', $json, $m)) $json = $m[0];
     $arr = json_decode($json, true);
-    if (!is_array($arr)) return 0;
+    if (!is_array($arr)) throw new AiException(t('لم يرجع النموذج تصنيفًا مفهومًا. أعد المحاولة، أو اختر نموذجًا آخر.'));
     $cats = ['inquiry', 'complaint', 'purchase', 'support', 'praise', 'spam', 'other'];
     $sents = ['positive', 'neutral', 'upset', 'angry'];
     $st = db()->prepare("INSERT INTO ai_labels (workspace_id, item_key, category, sentiment, urgency, intent, summary, src_hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
@@ -120,7 +120,7 @@ function ai_admin_context(): string
             (SELECT MAX(created_at) FROM activity_log l WHERE l.workspace_id = w.id) last_activity,
             (SELECT GROUP_CONCAT(DISTINCT provider) FROM connectors c WHERE c.workspace_id = w.id) integrations
         FROM workspaces w ORDER BY w.id LIMIT 200")->fetchAll();
-    $users = $pdo->query("SELECT name, email, role, COALESCE(status,'active') status, DATE(created_at) created, DATE(last_login_at) last_login FROM users ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 300")->fetchAll();
+    $users = $pdo->query("SELECT id, name, role, COALESCE(status,'active') status, DATE(created_at) created, DATE(last_login_at) last_login FROM users ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 300")->fetchAll();
     return json_encode(['today' => gmdate('Y-m-d'), 'workspaces' => $ws, 'users' => $users], JSON_UNESCAPED_UNICODE);
 }
 
@@ -132,12 +132,19 @@ function ai_call_transcript(Zernio $z, string $id): string
     if (!$ok) throw new AiException(t('هذا الطلب قيد التنفيذ. انتظر انتهاءه.'));
     try { return ai_call_transcript_run($z, $id); } finally { ai_unlock($l, $w); }
 }
+/** نصوص المكالمات في جدولها: الإعدادات تُقرأ كاملة مع كل طلب، فلا تحمل نصوصًا طويلة */
+function ai_tr_db(): void
+{
+    if (setting('call_texts_v1', '') === '1') return;
+    db()->exec('CREATE TABLE IF NOT EXISTS call_texts (name VARCHAR(120) NOT NULL PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, body MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX w (workspace_id)) DEFAULT CHARSET=utf8mb4');
+    save_setting('call_texts_v1', '1');
+}
 function ai_call_transcript_run(Zernio $z, string $id): string
 {
-    $wid = (int)ws('id');
+    $wid = (int)ws('id'); ai_tr_db();
     $key = 'ai_tr_' . $wid . '_' . md5($id);
     $c = ph_call($z, $id); // أولًا: يفحص أن المكالمة ضمن حسابات العضو، ولو كان نصها محفوظًا
-    $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$key]); $saved = (string)$q->fetchColumn(); // من القاعدة: قد يكون طلب آخر حفظه أثناء الانتظار
+    $q = db()->prepare('SELECT body FROM call_texts WHERE name = ? UNION ALL SELECT value FROM settings WHERE name = ? LIMIT 1'); $q->execute([$key, $key]); $saved = (string)$q->fetchColumn(); // من القاعدة: قد يكون طلب آخر حفظه أثناء الانتظار
     if ($saved !== '') return $saved;
     $lines = [];
     foreach ((array)($c['transcript'] ?? []) as $seg) {
@@ -169,7 +176,7 @@ function ai_call_transcript_run(Zernio $z, string $id): string
         $mins = max(1, (int)ceil(((int)($c['durationSeconds'] ?? 60)) / 60));
         try { db()->prepare("INSERT INTO ai_usage (workspace_id, user_id, task, provider, model, cost) VALUES (?, ?, 'calls', 'openai', 'gpt-4o-mini-transcribe', ?)")->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, $mins * 0.003]); } catch (Throwable $e) {}
     }
-    save_setting($key, mb_substr($text, 0, 60000));
+    db()->prepare('INSERT INTO call_texts (name, workspace_id, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)')->execute([$key, $wid, mb_substr($text, 0, 60000)]);
     return $text;
 }
 

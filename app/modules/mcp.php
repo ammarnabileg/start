@@ -1876,6 +1876,7 @@ function copilot_agent_loop(array $m, string $scopes, ?callable $onStep = null):
             if (copilot_tool_ok($name) && cpok_label($name, (array)($j['args'] ?? [])) !== null) return ['text' => t('هذه الخطوة تحتاج موافقتك. راجع التفاصيل ثم اضغط «نفّذ».'), 'act' => cpok_hold((int)(current_user()['id'] ?? 0), $name, (array)($j['args'] ?? []))] + $last + ['tools' => $used];
             $res = copilot_tool_ok($name) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
                 : ['content' => [['type' => 'text', 'text' => !module_enabled(mcp_tool_module($name)) ? 'This section is switched off in the company settings. Tell them politely; someone who manages the settings can switch it on.' : 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
+            if (empty($res['isError']) && !copilot_reads($name)) $GLOBALS['__cp_done'][] = str_replace('_', ' ', $name); // إن توقف الرد بعدها عرف المستخدم ما نُفّذ
             $m[] = ['role' => 'assistant', 'content' => $raw];
             $m[] = ['role' => 'user', 'content' => 'TOOL RESULT ' . $name . (!empty($res['isError']) ? ' (error)' : '') . ":\n" . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 7000)];
             continue;
@@ -1884,6 +1885,9 @@ function copilot_agent_loop(array $m, string $scopes, ?callable $onStep = null):
     }
     return ['text' => lang() === 'ar' ? 'استغرق الطلب خطوات كثيرة. جرّب صياغته بشكل أبسط.' : 'That took too many steps. Try a simpler request.'] + $last + ['tools' => $used];
 }
+
+/** أداة قراءة فقط */
+function copilot_reads(string $name): bool { static $r = null; if ($r === null) { $r = []; foreach (mcp_tools() as $t) if (!empty($t['annotations']['readOnlyHint'])) $r[$t['name']] = true; } return isset($r[$name]); }
 
 /** وصف الأدوات المتاحة للمستخدم الحالي، لإدراجه في تعليمات النموذج */
 function copilot_tools_json(): string
