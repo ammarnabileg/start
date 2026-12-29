@@ -11459,4 +11459,8 @@ Here is your quote: %s
     'مقاس هذه الصفحة %1، وبقية الصفحات %2. قد تقص المنصات الصور المختلفة في المنشور الواحد.' => 'This page is %1 and the other pages are %2. Platforms may crop images of different sizes in one post.',
     'وحّد المقاس' => 'Use one size',
     'اترك المقاسين' => 'Keep both sizes',
+    'خصائص العنصر' => 'Element properties',
+    'عرض العنصر' => 'Width',
+    'العَرض' => 'Width',
+    'متابعة على أي حال' => 'Continue anyway',
 ];
