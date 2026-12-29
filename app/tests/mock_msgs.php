@@ -1,0 +1,50 @@
+<?php
+// خدمة رسائل وتعليقات وواتساب وهمية (php -S): تنفّذ الطلب ثم ترد 504، أو ترفض، أو تتأخر. تُضبط من msgs_safe.php عبر /ctl
+if (PHP_SAPI !== 'cli-server') exit;
+$fh = fopen(getenv('MOCK_MSGS'), 'c+'); flock($fh, LOCK_EX);
+$s = (json_decode((string)stream_get_contents($fh), true) ?: []) + ['msgs' => [], 'cm' => [], 'wf' => [], 'bc' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'log' => [], 'n' => 0];
+$m = $_SERVER['REQUEST_METHOD']; $u = rawurldecode((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)); $b = json_decode((string)file_get_contents('php://input'), true) ?: []; $code = 200; $r = []; $slow = 0;
+$iso = gmdate('Y-m-d\TH:i:s.000\Z');
+// كل طلب كتابة يأخذ خطأه من القائمة: 504 نُفّذ وضاع الرد، none504 لم يُنفّذ، 422 رُفض
+$do = function (string $what, callable $f) use (&$s, &$code, &$r, &$slow) {
+    $x = $s['fail'] ? array_shift($s['fail']) : ''; $s['log'][] = [$what, $x, (string)($_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '')]; $slow = (int)$s['slow'];
+    if ($x === '422') { $code = 422; $r = ['error' => 'rejected']; return; }
+    if ($x !== 'none504') $r = $f();
+    if ($x === '504' || $x === 'none504') { $code = 504; $r = []; }
+};
+$accs = [['_id' => 'acc_fb1', 'platform' => 'facebook', 'displayName' => 'FB one'], ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']];
+if ($u === '/ctl') { $s = $b + $s; $r = $s; }
+elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => 'prof1', 'name' => 'P', 'isDefault' => true]]];
+elseif ($u === '/v1/accounts') $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, $accs), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
+elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso) { return ['id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
+elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q)) {
+    if ($m === 'GET') { $l = $s['msgs'][$q[1]] ?? []; if ($s['hide']) $l = []; $r = ['messages' => array_merge([['id' => 'in1', 'direction' => 'incoming', 'message' => 'hi', 'createdAt' => gmdate('c', time() - 600)]], $l)]; }
+    else $do($q[2] . ' ' . $q[1], function () use (&$s, $q, $b, $iso) { $s['msgs'][$q[1]][] = $x = ['id' => 'm' . ++$s['n'], 'direction' => 'outgoing', 'message' => $b['message'] ?? '', 'createdAt' => $iso]; return ['data' => $x]; });
+} elseif (preg_match('#^/v1/inbox/conversations/(\w+)$#', $u, $q)) $r = ['data' => ['id' => $q[1], 'accountId' => 'acc_fb1', 'platform' => 'facebook']];
+elseif (preg_match('#^/v1/inbox/comments/(\w+)/(\w+)/private-reply$#', $u, $q)) $do('private ' . $q[2], function () use (&$s, $q, $b) { $s['msgs']['pr_' . $q[2]][] = ['message' => $b['message']]; return ['ok' => true]; });
+elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
+    if ($m === 'GET') { $r = ['comments' => []]; for ($i = 1; $i <= 6; $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; }
+    else $do('comment ' . ($b['commentId'] ?? ''), function () use (&$s, $b, $iso) { $s['cm'][$b['commentId'] ?? ''][] = ['id' => 'r' . ++$s['n'], 'message' => $b['message'], 'createdTime' => $iso, 'from' => ['name' => 'Page', 'isOwner' => true]]; return ['ok' => true]; });
+} elseif ($u === '/v1/inbox/comments') $r = ['data' => [['id' => 'fbpost1', 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'commentCount' => 6]], 'pagination' => ['hasMore' => false]];
+elseif ($u === '/v1/workflows') {
+    if ($m === 'GET') $r = ['workflows' => $s['hide'] ? [] : array_values($s['wf'])];
+    else $do('workflow', function () use (&$s, $b) { $id = 'wf' . ++$s['n']; $s['wf'][$id] = ['_id' => $id, 'name' => $b['name'], 'accountId' => $b['accountId'] ?? 'acc_fb1', 'status' => 'draft']; return ['workflow' => $s['wf'][$id]]; });
+} elseif (preg_match('#^/v1/workflows/(\w+)$#', $u, $q)) $r = ['workflow' => $s['wf'][$q[1]] ?? []];
+elseif ($u === '/v1/contacts') $r = ['contacts' => ($_GET['isSubscribed'] ?? '') === 'false' ? [] : array_map(function ($i) { return ['_id' => 'contact' . $i, 'name' => "P $i", 'phone' => '96650000000' . $i, 'isSubscribed' => true, 'updatedAt' => gmdate('c', time() - 9e5)]; }, range(1, 3)), 'pagination' => ['hasMore' => false, 'total' => 3]];
+elseif ($u === '/v1/whatsapp/templates') $r = ['templates' => [['name' => 'tpl', 'language' => 'ar', 'status' => 'APPROVED']]];
+elseif (preg_match('#^/v1/broadcasts/(\w+)(?:/(\w+))?$#', $u, $q)) {
+    $id = $q[1]; $o = $q[2] ?? '';
+    if (!isset($s['bc'][$id])) $code = 404;
+    elseif ($o === 'recipients') $r = ['recipients' => array_map(function ($i) use ($s, $id) { return ['_id' => "rec$i", 'contactId' => 'contact' . $i, 'platformIdentifier' => '96650000000' . $i, 'status' => $s['bc'][$id]['out'] ?? 'pending']; }, range(1, 3)), 'pagination' => ['hasMore' => false, 'total' => 3]];
+    elseif ($m === 'DELETE') $do('bc delete ' . $id, function () use (&$s, $id) { unset($s['bc'][$id]); return ['ok' => true]; });
+    elseif ($m === 'POST') $do('bc ' . $o . ' ' . $id, function () use (&$s, $id) { $s['bc'][$id]['status'] = 'sending'; return ['ok' => true]; });
+    else $r = ['broadcast' => $s['bc'][$id]];
+} elseif (preg_match('#^/v1/sequences/(\w+)(?:/(\w+))?$#', $u, $q)) {
+    $o = $q[2] ?? '';
+    if ($o === 'enrollments') $r = ['enrollments' => array_map(function ($c) { return ['_id' => 'en_' . $c, 'contactId' => $c]; }, $s['en']), 'pagination' => ['hasMore' => false, 'total' => count($s['en'])]];
+    elseif ($o === 'enroll') $do('enroll', function () use (&$s, $b) { $s['en'] = array_merge($s['en'], $b['contactIds']); return ['enrolled' => count($b['contactIds'])]; });
+    else $r = ['sequence' => ['_id' => $q[1], 'name' => 'Seq', 'status' => 'active', 'accountId' => 'acc_wa1', 'profileId' => 'prof1', 'steps' => []]];
+}
+ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);
+if ($slow) usleep($slow * 1000); // نُفّذ الطلب وتأخر رده: يصل الطلب الثاني وهو معلّق
+http_response_code($code); header('Content-Type: application/json'); echo json_encode($r ?: new stdClass());
