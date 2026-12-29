@@ -1,7 +1,8 @@
 <?php
 /** التقارير: إنشاء تقرير للطباعة، وإعدادات التقرير المجدول بالإيميل */
 $wid = (int)ws('id');
-$canManage = can('settings.manage');
+$limited = function_exists('acc_allowed') && acc_allowed() !== null; // عضو مقيّد بحسابات
+$canManage = can('settings.manage') && !$limited; // التقرير الدوري والتجربة يحملان أرقام الشركة كلها
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$canManage) {
@@ -57,7 +58,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $accErr = null;
 $accounts = rp_clients($wid) ? rp_accounts($wid, $accErr) : [];
-$limited = function_exists('acc_allowed') && acc_allowed() !== null; // عضو مقيّد بحسابات
 if ($limited) $accounts = acc_filter($accounts);
 $oldRc = $_SESSION['rp_old'] ?? null; unset($_SESSION['rp_old']);
 $sched = rp_schedule($wid);

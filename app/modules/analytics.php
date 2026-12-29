@@ -225,8 +225,11 @@ function an_ab_results(array $posts): array
 {
     $by = []; foreach ($posts as $p) if (!empty($p['_id'])) $by[(string)$p['_id']] = $p;
     try { $st = db()->prepare('SELECT * FROM post_ab WHERE workspace_id = ? ORDER BY id DESC LIMIT 10'); $st->execute([(int)ws('id')]); $rows = $st->fetchAll(); } catch (Throwable $e) { return []; }
+    $lim = function_exists('acc_allowed') && acc_allowed() !== null; // المقيّد لا يرى نص منشور ليس في حساباته
+    if ($lim) $rows = array_filter($rows, function ($r) use ($by) { return isset($by[(string)$r['a_id']]) || isset($by[(string)$r['b_id']]); });
     $out = [];
-    $pick = function ($id, $txt) use ($by) {
+    $pick = function ($id, $txt) use ($by, $lim) {
+        if ($lim) $txt = t('منشور خارج حساباتك');
         $p = $by[$id] ?? null; if (!$p) return ['text' => $txt, 'er' => 0, 'imp' => 0, 'none' => true];
         $an = (array)($p['analytics'] ?? []); $imp = (float)($an['impressions'] ?? 0);
         return ['text' => (string)($p['content'] ?? $txt), 'imp' => $imp, 'er' => (float)(an_post_rate($an) ?? 0)];
@@ -866,6 +869,7 @@ function an_other_workspace_client(int $wid, ?string &$profile = null): ?Zernio
     $mine = false;
     foreach (user_workspaces() as $w) if ((int)$w['id'] === $wid) { $role = (string)($w['my_role'] ?? $w['role'] ?? ''); $mine = $role === 'owner' || (function_exists('role_permissions') && in_array('analytics.view', (array)role_permissions($role, $wid), true)); }
     if (!$mine || an_other_ws_limited($wid)) return null;
+    $wq = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $wq->execute([$wid]); $wr = $wq->fetch(); if (!$wr || empty(ws_access_state($wr)['ok'])) return null; // شركة موقوفة أو منتهية: لا تُقرأ أرقامها من شركة أخرى
     $cs = array_values(array_filter(connections('zernio', $wid), function ($c) { return (string)($c['credentials']['api_key'] ?? '') !== ''; }));
     if (!$cs) return null;
     if (count($cs) === 1) $profile = $cs[0]['settings']['profile_id'] ?? null; // أكثر من اتصال: لكل اتصال ملفه، وتُجمع أرقامها كلها
