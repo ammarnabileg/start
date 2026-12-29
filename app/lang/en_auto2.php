@@ -10565,4 +10565,9 @@ Here is your quote: %s
     'تختفي «%s» من مسار «%p»، وينتقل %n من عملائها إلى «%t».' => '“%s” will be hidden from the “%p” pipeline, and %n of its customers will move to “%t”.',
     'مرحلته السابقة لم تعد في مساره، فعاد إلى «%s».' => 'Their previous stage is no longer in their pipeline, so they are back in “%s”.',
     'هذه المرحلة ليست ضمن مراحل مسار هذا العميل.' => 'This stage is not part of this customer’s pipeline.',
+    "محاولات كثيرة لم تكتمل اليوم. حاول غدًا." => "Too many attempts did not complete today. Try again tomorrow.",
+    "تغيّرت القائمة. حدّث الصفحة ثم أعد المحاولة." => "The list has changed. Reload the page and try again.",
+    "عدّل عضو آخر هذا العرض بعد أن فتحته. افتح الصفحة من جديد لترى تعديله، ثم أضف تعديلك." => "Another member edited this quote after you opened it. Reload the page to see their changes, then add yours.",
+    "لا يمكن تعديل العروض أثناء الدخول بحساب مستخدم آخر." => "Quotes cannot be changed while signed in as another user.",
+    "الرابط متوقف من قبل." => "The link was already turned off.",
 ];

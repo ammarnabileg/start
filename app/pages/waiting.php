@@ -6,6 +6,8 @@ if (isset($_GET['data']) || $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $k = msg_in($_POST, 'key'); if (!preg_match('/^(dm|cm):[\w.:@=+\/-]{1,190}$/', $k)) $J(['error' => t('طلب غير صحيح.')], 400);
         if (!(strpos($k, 'dm:') === 0 ? $dm : $cm) || !acc_ok(msg_in($_POST, 'a'))) $J(['error' => t('ليست لديك صلاحية.')], 403);
+        $ka = (mi_cache_get('wq.' . $wid, 7 * 86400) ?: [])['a'] ?? [];
+        if (isset($ka[$k]) ? !acc_ok((string)$ka[$k]) || (string)$ka[$k] !== msg_in($_POST, 'a') : acc_allowed() !== null) $J(['error' => t('تغيّرت القائمة. حدّث الصفحة ثم أعد المحاولة.')], 403);
         $on = msg_in($_POST, 'on') === '1'; wq_skip($wid, $k, (int)msg_in($_POST, 'last'), $on); if ($on) log_activity('inbox.no_reply', $k); $J(['ok' => true]);
     }
     if (!$z) $J(['error' => $err ?: t('اربط حسابات التواصل أولًا.')], 422);

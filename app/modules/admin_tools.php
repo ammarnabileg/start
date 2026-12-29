@@ -31,6 +31,8 @@ function throttle_count(string $kind, string $id, int $minutes): int
     return (int)$st->fetchColumn();
 }
 function throttle_hit(string $kind, string $id): void { db()->prepare('INSERT INTO login_attempts (ip) VALUES (?)')->execute([$kind . ':' . priv_hash($id)]); }
+/** إلغاء آخر محاولة محسوبة: فشلت لسبب من عندنا أو من موقع لا يُقرأ */
+function throttle_undo(string $kind, string $id): void { db()->prepare('DELETE FROM login_attempts WHERE ip = ? ORDER BY id DESC LIMIT 1')->execute([$kind . ':' . priv_hash($id)]); }
 function throttle_clear(string $kind, string $id): void { db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([$kind . ':' . priv_hash($id)]); }
 
 /* ---------- كلمات المرور والجلسة ---------- */
