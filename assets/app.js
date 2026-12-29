@@ -1,8 +1,15 @@
+/* توحيد الحروف في كل بحث: الهمزات والتاء المربوطة والألف المقصورة والتشكيل والأرقام */
+window.arNorm = function (s) { return String(s || '').toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; }); };
 (function () {
   var T = window.T || {};
   // القائمة الجانبية على الموبايل
   var sb = document.getElementById('sidebar'), bd = document.getElementById('backdrop'), btn = document.getElementById('menuBtn');
-  function toggle(open) { if (!sb) return; sb.classList.toggle('sb-open', open); bd.classList.toggle('hidden', !open); }
+  var mq = window.matchMedia ? matchMedia('(max-width:1023px)') : { matches: false };
+  function hush() { if (!sb) return; var open = sb.classList.contains('sb-open'); sb.inert = mq.matches && !open; if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false'); document.documentElement.style.overflow = mq.matches && open ? 'hidden' : ''; } // المغلقة على الجوال خارج ترتيب التنقل
+  function toggle(open) { if (!sb) return; sb.classList.toggle('sb-open', open); bd.classList.toggle('hidden', !open); hush(); if (!mq.matches) return; if (open) { var a = sb.querySelector('nav a, nav summary'); if (a) a.focus({ preventScroll: true }); } else if (btn) btn.focus({ preventScroll: true }); }
+  if (btn) btn.setAttribute('aria-controls', 'sidebar'); hush(); if (mq.addEventListener) mq.addEventListener('change', hush);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented && mq.matches && sb && sb.classList.contains('sb-open')) { e.preventDefault(); toggle(false); } });
+  var wq = document.getElementById('ws-q'); if (wq) wq.addEventListener('input', function () { var v = window.arNorm(wq.value.trim()); document.querySelectorAll('[data-wsn]').forEach(function (f) { f.hidden = !!v && window.arNorm(f.dataset.wsn).indexOf(v) < 0; }); });
   if (btn) btn.addEventListener('click', function () { toggle(!sb.classList.contains('sb-open')); });
   if (bd) bd.addEventListener('click', function () { toggle(false); });
 

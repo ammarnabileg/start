@@ -18,12 +18,14 @@ window.MKList = function (root, o) {
   function remoteState() { return { q: (q && q.value || '').trim(), stat: stat, sort: sortKey, dir: sortDir }; }
   function paintShown() { if (shown) shown.textContent = rows.length >= total ? total.toLocaleString('en-US') : rows.length.toLocaleString('en-US') + ' / ' + total.toLocaleString('en-US'); if (empty) empty.classList.toggle('hidden', total > 0); }
   function load(append) { var my = ++seq; busy = true; root.classList.add('mk-loading');
-    return R(remoteState(), append ? page + 1 : 0).then(function (j) { if (my !== seq) return; busy = false; root.classList.remove('mk-loading'); if (!j || !j.ok) return;
+    return R(remoteState(), append ? page + 1 : 0).then(function (j) { if (my !== seq) return; busy = false; root.classList.remove('mk-loading'); if (!j || !j.ok) { if (j && !j.ws_changed) oops(append); return; } if (bad) { bad.remove(); bad = null; }
       var t = document.createElement('div'); t.innerHTML = j.html; var nr = [].slice.call(t.querySelectorAll('[data-mk-row]'));
       if (!append) { if (o.stash) o.stash(rows); body.innerHTML = ''; rows = []; page = 0; allMode = false; if (bar) bar.classList.remove('mk-bar-on'); } else page++;
       if (append && allMode) setTimeout(function () { nr.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = true; }); syncSel(); });
       nr.forEach(function (r) { body.appendChild(r); }); rows = rows.concat(nr); total = j.total; paintShown(); if (o.onRows) o.onRows(nr, append, j); })
-      .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); } }); }
+      .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); oops(append); } }); }
+  // فشل التحميل: النتائج المعروضة لا تخص ما كُتب، فنقول ذلك مع زر إعادة
+  var bad = null; function oops(append) { var ar = document.documentElement.lang !== 'en'; if (bad) bad.remove(); bad = document.createElement('div'); bad.className = 'mk-bad'; bad.setAttribute('role', 'alert'); var s = document.createElement('span'), b = document.createElement('button'); s.textContent = append ? (ar ? 'تعذّر تحميل البقية.' : 'Could not load the rest.') : (ar ? 'تعذّر تحميل النتائج، والمعروض هو القائمة السابقة.' : 'Could not load the results. You are seeing the previous list.'); b.type = 'button'; b.className = 'btn-ghost'; b.textContent = ar ? 'أعد المحاولة' : 'Try again'; b.onclick = function () { load(append); }; bad.appendChild(s); bad.appendChild(b); if (append) sent.after(bad); else body.before(bad); }
   if (R && body) { sent = document.createElement('div'); sent.className = 'mk-more'; body.after(sent);
     new IntersectionObserver(function (es) { if (es[0].isIntersecting && !busy && rows.length < total) load(true); }, { rootMargin: '600px' }).observe(sent); }
   var pg = 0, pgEl = null, dirtyF = false;
@@ -54,10 +56,10 @@ window.MKList = function (root, o) {
     if (restUrl && !(first || (arguments[0] === 'keep' && (pg + 1) * (o.pageSize || 0) <= rows.length && !(q && q.value.trim()) && !statTest && !sortKey && !dirtyF))) { dirtyF = true; var k0 = arguments[0]; withRest(function () { apply(k0); }); return; }
     first = false;
     if (R) { clearTimeout(tmr); tmr = setTimeout(function () { load(false); }, 220); cur = -1; return; }
-    var v = (q && q.value || '').trim().toLowerCase(), n = 0, PS = o.pageSize || 0, keep = arguments[0] === 'keep';
+    var nz = window.arNorm || function (x) { return String(x || '').toLowerCase(); }, v = nz((q && q.value || '').trim()), n = 0, PS = o.pageSize || 0, keep = arguments[0] === 'keep';
     if (!keep) pg = 0;
     var from = pg * PS, to = from + PS, hit = [];
-    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r.dataset.q || '').indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); if (ok && (!PS || (n >= from && n < to))) r.style.display = ''; else r.style.setProperty('display', 'none', 'important'); /* أقوى من أي قاعدة عرض في البطاقات */ if (ok) n++; });
+    rows.forEach(function (r) { var ok = (!statTest || test(r, statTest)) && (!v || (r._nq === undefined ? (r._nq = nz(r.dataset.q)) : r._nq).indexOf(v) >= 0) && (!o.extra || o.extra(r)); if (ok) hit.push(r); if (ok && (!PS || (n >= from && n < to))) r.style.display = ''; else r.style.setProperty('display', 'none', 'important'); /* أقوى من أي قاعدة عرض في البطاقات */ if (ok) n++; });
     if (restUrl) n = restN;
     if (PS) pager(n);
     var cn = root.querySelector('[data-capnote]'); if (cn) { if (pgEl && cn.previousElementSibling !== pgEl) pgEl.after(cn); cn.hidden = !!PS && pg < Math.ceil(n / PS) - 1; } // تنبيه الحد آخر القائمة فقط

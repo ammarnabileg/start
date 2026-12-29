@@ -37,7 +37,7 @@
     if (busy) return; busy = true; at = Date.now(); var last = +(get(key) || 0), again = true, ch = false;
     fetch(C.url + '&after=' + last, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (r.status === 401 || r.status === 403) { again = false; return null; } return r.json(); }).then(function (j) { if (!j || !j.ok) return;
       due = j.next === null || j.next === undefined ? null : Date.now() + j.next * 1000; ch = j.items.length > 0;
-      j.items.forEach(function (it) { if (it.id > last) last = it.id; card(it); native(it); }); set(key, String(last)); if (first === null) first = j.unseen; var b0 = +((document.getElementById('tb-bell') || { dataset: {} }).dataset.n || 0); bell(Math.max(0, b0 + j.unseen - first));
+      j.items.forEach(function (it) { if (it.id > last) last = it.id; card(it); native(it); }); set(key, String(last)); var tb = document.getElementById('tb-bell'); if (first === null || (tb && tb.dataset.rz)) { first = j.unseen; if (tb) delete tb.dataset.rz; } var b0 = +((document.getElementById('tb-bell') || { dataset: {} }).dataset.n || 0); bell(Math.max(0, b0 + j.unseen - first));
       if (j.items.length) ask(); }).catch(function () {}).then(function () { busy = false; if (again) plan(ch); });
   }
   timer = setTimeout(tick, 1500);
