@@ -1751,4 +1751,8 @@ return [
     '108_company_hidden_at' => [
         "ALTER TABLE crm_companies ADD COLUMN hidden_at DATETIME NULL",
     ],
+    // ربط العملاء بشركاتهم يبحث بالنطاق والاسم: كان يمر على كل شركات المساحة لكل عميل
+    '117_company_lookup' => [
+        "ALTER TABLE crm_companies ADD INDEX ws_dom (workspace_id, domain(64)), ADD INDEX ws_name (workspace_id, name(64))",
+    ],
 ];

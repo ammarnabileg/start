@@ -10224,4 +10224,5 @@ Here is your quote: %s
     "حفظ الحد" => "Save limit",
     "إيقاف" => "Stop",
     "نفّذ: claude mcp add --transport http aipush «الرابط» --header \"Authorization: Bearer «الرمز»\"." => "Run: claude mcp add --transport http aipush “LINK” --header \"Authorization: Bearer “TOKEN”\".",
+    'شركات جديدة تواصلت معك: %s' => 'New companies contacted you: %s',
 ];

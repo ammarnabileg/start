@@ -38,7 +38,8 @@ function tg_sync_inbound(int $max = 300): int
         // بريد عام بلا اسم شركة لا يُربط أبدًا: يُستبعد هنا حتى لا يملأ الدفعة ويحجب العملاء الأقدم
         $st = $pdo->prepare("SELECT id, company, email FROM crm_leads WHERE workspace_id = ? AND id < ? AND company_id IS NULL AND (CHAR_LENGTH(TRIM(COALESCE(company, ''))) > 1 OR (email LIKE '%@%' AND email NOT REGEXP ?)) ORDER BY id DESC LIMIT " . max(1, $max));
         // المطابقة بالاسم فقط إن لم يكن للشركتين نطاقان مختلفان: شركتان بنفس الاسم لا تندمجان
-        $find = $pdo->prepare("SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND (ext_id = ? OR (? <> '' AND domain = ?) OR (LOWER(name) = LOWER(?) AND (? = '' OR domain IS NULL OR domain = ''))) ORDER BY (domain = ?) DESC, id LIMIT 1");
+        // كل فرع يستخدم فهرسه (ws_ext وws_dom وws_name)، والأعمدة لا تفرّق بين حالة الأحرف
+        $find = $pdo->prepare("SELECT id, domain FROM (SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND ext_id = ? UNION SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND domain = ? AND domain <> '' UNION SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND name = ? AND (? = '' OR domain IS NULL OR domain = '')) x ORDER BY (domain = ?) DESC, id LIMIT 1");
         $ins = $pdo->prepare("INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, source, first_batch, last_batch) VALUES (?, ?, ?, ?, 'inbound', 0, 0)");
         $link = $pdo->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL');
         $new = 0; $done = 0; $last = PHP_INT_MAX;
@@ -47,7 +48,7 @@ function tg_sync_inbound(int $max = 300): int
             $name = mb_substr(trim((string)$l['company']), 0, 255); $dom = tg_email_domain($l['email']);
             if (mb_strlen($name) < 2 && $dom === '') continue;
             if (mb_strlen($name) < 2) $name = $dom;
-            $ext = $dom !== '' ? tg_ext($dom) : 'name:' . md5(mb_strtolower($name)); $args = [$wid, $ext, $dom, $dom, $name, $dom, $dom];
+            $ext = $dom !== '' ? tg_ext($dom) : 'name:' . md5(mb_strtolower($name)); $args = [$wid, $ext, $wid, $dom, $wid, $name, $dom, $dom];
             $find->execute($args); $c = $find->fetch() ?: null;
             if (!$c) { $ins->execute([$wid, $ext, $name, $dom ?: null]); if ($ins->rowCount()) $new++; $find->execute($args); $c = $find->fetch() ?: null; }
             elseif ($dom !== '' && (string)$c['domain'] === '') $pdo->prepare('UPDATE crm_companies SET domain = ?, enriched_at = NULL WHERE id = ? AND workspace_id = ?')->execute([$dom, (int)$c['id'], $wid]);
@@ -191,16 +192,44 @@ function tg_suggest_once(): array
 }
 
 /** كل الشركات المستهدفة مع أشخاصها. $owner: أرقام عملاء هذا العضو وغير المسندين فقط (null = الكل). الحالة من كل العملاء، وmates_n = من هم لدى زملاء */
-function tg_list(?int $owner = null, int $max = 2000): array
+function tg_list(?int $owner = null, int $max = 100000): array
 {
     $own = $owner === null ? 'l.id IS NOT NULL' : 'l.id IS NOT NULL AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')';
     $st = db()->prepare("SELECT c.id, c.name, c.domain, c.industry, c.employees, c.city, c.country, c.logo, c.source, c.enriched_at, COUNT(l.id) all_n, COALESCE(SUM(IF($own, 1, 0)), 0) people_n, COUNT(l.id) - COALESCE(SUM(IF($own, 1, 0)), 0) mates_n, SUM(IF($own AND l.phone IS NOT NULL AND l.phone <> '', 1, 0)) phones, SUM(IF($own AND l.email IS NOT NULL AND l.email <> '', 1, 0)) emails,
         SUM(IF(l.stage = 'won', 1, 0)) won_n, SUM(IF(l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF($own AND l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
-        FROM crm_companies c LEFT JOIN crm_leads l ON l.company_id = c.id AND l.workspace_id = c.workspace_id
+        FROM crm_companies c LEFT JOIN crm_leads l FORCE INDEX (ws_company) ON l.company_id = c.id AND l.workspace_id = c.workspace_id
         WHERE c.workspace_id = ? AND c.hidden = 0 GROUP BY c.id ORDER BY c.id DESC LIMIT " . max(1, $max));
     $st->execute([(int)ws('id')]); return $st->fetchAll();
 }
-function tg_total(): int { $st = db()->prepare('SELECT COUNT(*) FROM crm_companies WHERE workspace_id = ? AND hidden = 0'); $st->execute([(int)ws('id')]); return (int)$st->fetchColumn(); }
+/** نص البحث: بلا تشكيل ولا همزات ولا رموز، والأرقام العربية كالإنجليزية */
+function tg_nq(string $s): string { return strtr(tnd_norm($s), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']); }
+/**
+ * صفحة من الشركات. الأعداد والقوائم من كل الشركات، والتصفية والبحث والترتيب قبل القص.
+ * $f: q, stat (بطاقة أو مصدر), ind, cty, st, ppl, sort, dir, max (أحدث رقم عند فتح القائمة: ما يُضاف بعده لا يزيح الصفوف), ids (صفوف بعينها دون تصفية)
+ */
+function tg_page(?int $owner, array $f, int $off = 0, int $n = 100): array
+{
+    $w = ['won' => 5, 'warm' => 4, 'talk' => 3, 'new' => 2, 'lost' => 1]; $src = tg_sources(); $c = array_fill_keys(array_merge(['_all', 'warm', 'reach', 'bare'], array_keys($src)), 0); $inds = $ctys = $hit = []; $cn = $qn = []; $top = 0;
+    $v = function (string $k) use ($f) { return is_scalar($f[$k] ?? '') ? trim((string)($f[$k] ?? '')) : ''; };
+    $words = array_filter(explode(' ', tg_nq(mb_substr($v('q'), 0, 200))), 'strlen'); $ids = isset($f['ids']) ? array_flip(array_map('intval', (array)$f['ids'])) : null; $max = (int)$v('max'); $stat = $v('stat');
+    foreach (tg_list($owner) as $r) {
+        $id = (int)$r['id']; $top = max($top, $id); $raw = (string)$r['country']; if (!isset($cn[$raw])) $cn[$raw] = tg_country($raw); $r['cn'] = $cn[$raw]; $r['stk'] = tg_status($r);
+        if (!isset($src[(string)$r['source']])) $r['source'] = 'apollo'; $r['reach'] = (int)$r['phones'] + (int)$r['emails'] > 0;
+        $ind = mb_strtolower((string)$r['industry']); $cty = mb_strtolower($r['cn']); $is = ['warm' => $w[$r['stk']] > 3, 'reach' => $r['reach'], 'bare' => !$r['industry'], $r['source'] => true];
+        $c['_all']++; foreach ($is as $k => $on) if ($on) $c[$k]++;
+        if ($ind !== '' && !isset($inds[$ind])) $inds[$ind] = tg_ar('ind', (string)$r['industry']); if ($cty !== '') $ctys[$cty] = $r['cn'];
+        if ($ids !== null) { if (isset($ids[$id])) $hit[] = $r; continue; }
+        if (($max && $id > $max) || ($stat !== '' && $stat !== '_all' && empty($is[$stat])) || ($v('ind') !== '' && $v('ind') !== $ind) || ($v('cty') !== '' && $v('cty') !== $cty) || ($v('st') !== '' && $v('st') !== $r['stk']) || ($v('ppl') !== '' && !$r['reach'])) continue;
+        if ($words) { $h = tg_nq($r['name'] . ' ' . $r['domain'] . ' ' . $r['industry'] . ' ' . tg_ar('ind', (string)$r['industry']) . ' ' . $r['city'] . ' ' . tg_ar('city', (string)$r['city']) . ' ' . $raw . ' ' . $r['cn']); foreach ($words as $x) if (strpos($h, $x) === false) continue 2; }
+        $hit[] = $r;
+    }
+    $sort = $v('sort'); if (in_array($sort, ['name', 'ind', 'emp', 'loc', 'ppl', 'st', 'src'], true)) {
+        $key = ['name' => function ($r) { return mb_strtolower((string)$r['name']); }, 'ind' => function ($r) { return mb_strtolower(tg_ar('ind', (string)$r['industry'])); }, 'emp' => function ($r) { return (int)$r['employees']; }, 'loc' => function ($r) { return mb_strtolower(tg_place($r)); }, 'ppl' => function ($r) { return (int)$r['people_n']; }, 'st' => function ($r) use ($w) { return $w[$r['stk']]; }, 'src' => function ($r) { return $r['source']; }][$sort];
+        $ks = array_map($key, $hit); $d = (int)$v('dir') < 0 ? -1 : 1; uasort($ks, function ($a, $b) use ($d) { return ($a <=> $b) * $d; }); $hit = array_map(function ($i) use ($hit) { return $hit[$i]; }, array_keys($ks)); // ترتيب ثابت: المتساوي يبقى الأحدث أولًا
+    }
+    natcasesort($inds); natcasesort($ctys);
+    return ['rows' => $ids !== null ? $hit : array_slice($hit, max(0, $off), $n), 'total' => count($hit), 'counts' => $c, 'inds' => $inds, 'ctys' => $ctys, 'max' => $max ?: $top];
+}
 /** اسم الدولة بلغة الواجهة، بلا علم. «SA» و«Saudi Arabia» و«السعودية» دولة واحدة */
 function tg_country(?string $raw): string
 {
