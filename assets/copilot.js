@@ -123,9 +123,20 @@
     });
     // أحدث رد بس اللي يظهر تحته الاقتراحات
     thread.querySelectorAll('.cp-refine').forEach(function (x) { if (x !== rf) x.innerHTML = ''; });
-    if (!lastField || !document.body.contains(lastField)) ins.remove();
+    if (d.act) { rf.innerHTML = ''; if (rg) rg.remove(); ins.remove(); ins = null; actCard(box, d.act); }
+    if (!ins) {} else if (!lastField || !document.body.contains(lastField)) ins.remove();
     else ins.onclick = function () { lastField.value = text; lastField.dispatchEvent(new Event('input', { bubbles: true })); lastField.focus(); lastField.classList.add('ring-4', 'ring-brand-500/20'); setTimeout(function () { lastField.classList.remove('ring-4', 'ring-brand-500/20'); }, 1200); };
     scroll();
+  }
+  // بطاقة عملية تحذف أو تنشر أو ترسل أو تصرف: لا تُنفّذ إلا بضغطة هنا
+  function actCard(box, a) {
+    var c = el('<div class="mt-3 rounded-xl border border-ink-200 bg-white p-3" role="group"><b class="block text-sm text-ink-900 break-words"></b><dl class="mt-2 space-y-1.5 text-xs max-h-72 overflow-y-auto"></dl><div class="flex flex-wrap gap-2 mt-3"><button type="button" data-y></button><button type="button" data-n class="btn-ghost !py-1.5 !text-xs"></button></div></div>'), dl = c.querySelector('dl'), y = c.querySelector('[data-y]'), n = c.querySelector('[data-n]');
+    c.querySelector('b').textContent = a.label || ''; c.setAttribute('aria-label', a.label || '');
+    (a.rows || []).forEach(function (r) { var w = el('<div><dt class="text-ink-500"></dt><dd class="text-ink-900 break-words whitespace-pre-wrap" dir="auto"></dd></div>'); w.firstChild.textContent = r[0]; w.lastChild.textContent = r[1]; dl.appendChild(w); });
+    y.className = (a.red ? 'btn-danger' : 'btn-primary') + ' !py-1.5 !text-xs'; y.textContent = C.actYes; n.textContent = C.actNo;
+    function go(yes) { if (busy) return; setBusy(true); y.disabled = n.disabled = true; y.textContent = yes ? C.actRun : C.actYes;
+      post({ task: 'chat_do', id: a.id, yes: yes ? 1 : 0 }).then(must).then(function (d) { c.remove(); fill(bubbleAI(), d); }).catch(function (e) { c.remove(); fill(bubbleAI(), { error: e.message || C.err }); }).finally(function () { setBusy(false); }); }
+    y.onclick = function () { go(true); }; n.onclick = function () { go(false); }; box.appendChild(c); scroll();
   }
   function welcome() {
     if (thread.children.length) return;
@@ -143,7 +154,7 @@
     var last = null;
     (items || []).forEach(function (h) {
       if (h.role === 'user') { bubbleUser(h.html, !!h.label); last = h.label ? null : el('<div>' + h.html + '</div>').innerText; if (last) lastQ = last; }
-      else { var box = bubbleAI(); if (last) box.dataset.q = last; fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta }); }
+      else { var box = bubbleAI(); if (last) box.dataset.q = last; fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta === '-' ? '' : h.meta, act: h.act }); }
     });
     if (!thread.children.length) welcome(); scroll(true);
   }
