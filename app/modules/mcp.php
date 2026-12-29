@@ -716,7 +716,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 [$w, $v] = ext_slug_in('linkedin', $sl); $q = db()->prepare("SELECT id, name, stage, pipeline, owner_id, linkedin FROM crm_leads WHERE workspace_id = ? AND $w ORDER BY id"); $q->execute(array_merge([$wid], $v));
                 foreach ($q->fetchAll() as $r) { $k = $slugOf($r['linkedin']); if (!array_key_exists($k, $o) || $o[$k]) continue;
                     $o[$k] = $lu && $r['owner_id'] && (int)$r['owner_id'] !== $lu ? ['lead_id' => (int)$r['id'], 'name' => '', 'stage' => t('مسجّل لزميل آخر'), 'locked' => true, 'url' => '']
-                        : ['lead_id' => (int)$r['id'], 'name' => $r['name'], 'stage' => (crm_stages()[$r['stage']] ?? $r['stage']), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']]; }
+                        : ['lead_id' => (int)$r['id'], 'name' => $r['name'], 'stage' => crm_stage_name($r), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']]; }
                 $left = array_map('strval', array_keys(array_filter($o, function ($x) { return $x === null; })));
                 if ($left) try { [$w, $v] = ext_slug_in('c.linkedin', $left); $q = db()->prepare("SELECT c.name, v.name vn, c.linkedin FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE c.workspace_id = ? AND $w ORDER BY c.id"); $q->execute(array_merge([$wid], $v));
                     foreach ($q->fetchAll() as $r) { $k = $slugOf($r['linkedin']); if (array_key_exists($k, $o) && !$o[$k]) $o[$k] = ['vendor' => $r['vn'], 'name' => $r['name'], 'url' => clean_url(base_url() . '/index.php?p=vendors')]; } } catch (Throwable $e) {}
@@ -730,7 +730,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 try { $q = db()->prepare("SELECT id FROM vendors WHERE workspace_id = ? AND ((? <> '' AND domain = ?) OR (? <> '' AND LOWER(name) = LOWER(?))) LIMIT 1"); $q->execute([$wid, $dom, $dom, $nm, $nm]); $v = $q->fetchColumn(); if ($v) $co['vendor'] = ['id' => (int)$v, 'url' => clean_url(base_url() . '/index.php?p=vendors')]; } catch (Throwable $e) {}
                 $q = db()->prepare("SELECT COUNT(*) n, MAX(last_contact_at) lc FROM crm_leads WHERE workspace_id = ? AND ((? <> '' AND (email LIKE ? OR src_url LIKE ?)) OR (? <> '' AND LOWER(company) = LOWER(?)))" . mcp_lead_sql()); $q->execute([$wid, $dom, '%@' . $dom, '%' . $dom . '%', $nm, $nm]); $r = $q->fetch(); $co['leads'] = (int)$r['n']; $co['last_contact'] = $r['lc'];
                 $out['company'] = $co; }
-            $out['pipelines'] = crm_pipelines(); $out['stages'] = crm_stages();
+            $out['pipelines'] = crm_pipelines(); $out['stages'] = crm_stages(); foreach ($out['pipelines'] as $pk => $_) $out['pipeline_stages'][$pk] = crm_stages_in((string)$pk);
             try { $out['vendors'] = db()->query('SELECT id, name FROM vendors WHERE workspace_id = ' . $wid . ' AND is_vendor = 1 ORDER BY name LIMIT 300')->fetchAll(); } catch (Throwable $e) { $out['vendors'] = []; }
             return $text(json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'ext_message':
@@ -766,9 +766,9 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $lid = (int)($l['id'] ?? 0);
             if ($lid) { $set = []; $vals = [];
                 if (!empty($args['pipeline']) && isset(crm_pipelines()[(string)$args['pipeline']])) { $set[] = 'pipeline = ?'; $vals[] = (string)$args['pipeline']; }
-                if (!empty($args['stage']) && isset(crm_stages()[(string)$args['stage']])) { $set[] = 'stage = ?'; $vals[] = (string)$args['stage']; }
+                if (!empty($args['stage']) && isset(crm_stages_in(!empty($args['pipeline']) && isset(crm_pipelines()[(string)$args['pipeline']]) ? (string)$args['pipeline'] : (string)(crm_lead($lid)['pipeline'] ?? 'sales'))[(string)$args['stage']])) { $set[] = 'stage = ?'; $vals[] = (string)$args['stage']; }
                 if (!empty($args['next_at']) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d$/', (string)$args['next_at'])) { $set[] = 'next_at = ?'; $vals[] = str_replace('T', ' ', (string)$args['next_at']) . ':00'; }
-                if ($set) { $vals[] = $lid; $vals[] = (int)ws('id'); try { db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?')->execute($vals); } catch (Throwable $e) {} }
+                if ($set) { $vals[] = $lid; $vals[] = (int)ws('id'); try { db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?')->execute($vals); crm_pipe_settle($lid); } catch (Throwable $e) {} }
                 if (trim((string)($args['note'] ?? '')) !== '' && function_exists('crm_act_add')) { try { crm_act_add($lid, 'note', mb_substr(trim((string)$args['note']), 0, 2000)); } catch (Throwable $e) {} } }
             return $text(json_encode(['ok' => true, 'lead_id' => (int)($l['id'] ?? 0), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . (int)($l['id'] ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'list_rfq_quotes':
@@ -1168,10 +1168,10 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'write')) return $err('Moving a lead needs a token with "write" permission.');
             if (!function_exists('crm_lead') || !function_exists('crm_stages')) return $err('CRM not available.');
             $lid = (int)($args['lead_id'] ?? 0); if (!mcp_lead($lid)) return $err('Lead not found.');
-            $stage = (string)($args['stage'] ?? ''); if (!isset(crm_stages()[$stage])) return $err('Unknown stage. Call crm_pipeline for valid stage keys.');
+            $stage = (string)($args['stage'] ?? ''); $ml = crm_lead($lid); $ps = crm_stages_in((string)($ml['pipeline'] ?? 'sales')); if (!isset($ps[$stage])) return $err('This stage is not in the pipeline of this lead. Valid keys: ' . implode(', ', array_keys($ps)) . '.');
             $was = (string)(crm_lead($lid)['stage'] ?? ''); try { db()->prepare('UPDATE crm_leads SET stage = ? WHERE id = ? AND workspace_id = ?')->execute([$stage, $lid, (int)ws('id')]); if (function_exists('crm_act_stage') && $was !== $stage) crm_act_stage($lid, $was, $stage); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
-            return $text('Lead ' . $lid . ' moved to "' . crm_stages()[$stage] . '".');
+            return $text('Lead ' . $lid . ' moved to "' . $ps[$stage] . '".');
 
         // ===== المنافسات (اعتماد) =====
         case 'list_tender_regions':

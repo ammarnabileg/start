@@ -20,7 +20,7 @@ if (mb_strlen($q) >= 2 && module_enabled('crm') && can('crm.view')) {
         $digits = (string)preg_replace('/\D/', '', strtr($q, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
         $digits = ltrim($digits, '0'); if (strlen($digits) < 4 || preg_match('/\p{L}/u', $q)) $digits = '';
         $own = $mgr ? '' : ' AND (l.owner_id = ? OR l.owner_id IS NULL)'; $oa = $mgr ? [] : [$uid];
-        $cols = 'l.id, l.name, l.company, l.phone, l.email, l.stage';
+        $cols = 'l.id, l.name, l.company, l.phone, l.email, l.stage, l.pipeline';
         $wq = implode(' AND ', array_fill(0, count($likes), '(l.name LIKE ? OR l.company LIKE ? OR l.email LIKE ?)')); $wa = []; foreach ($likes as $x) array_push($wa, $x, $x, $x);
         $args = array_merge([$wid], $wa, $digits !== '' ? ['%' . $digits . '%'] : [], $oa, [$esc($q) . '%']);
         // الرقم محفوظ بمسافات أو شرطات أحيانًا: نقارن الأرقام وحدها
@@ -38,7 +38,7 @@ if (mb_strlen($q) >= 2 && module_enabled('crm') && can('crm.view')) {
         foreach ($rows as $r) {
             $hit = trim((string)preg_replace('/\s+/u', ' ', strip_tags((string)($r['hit'] ?? ''))));
             if ($hit !== '') { $pos = max(0, (int)mb_stripos($hit, $words[0]) - 25); $sub = '«' . ($pos ? '…' : '') . mb_substr($hit, $pos, 70) . (mb_strlen($hit) > $pos + 70 ? '…' : '') . '»'; }
-            else $sub = implode(' · ', array_filter([(string)$r['company'], (string)($stg[$r['stage']] ?? ''), (string)($r['phone'] ?: $r['email'])], 'strlen'));
+            else $sub = implode(' · ', array_filter([(string)$r['company'], crm_stage_name($r), (string)($r['phone'] ?: $r['email'])], 'strlen'));
             $out['leads'][] = ['id' => (int)$r['id'], 'name' => trim((string)$r['name']) !== '' ? $r['name'] : ((string)$r['company'] ?: t('بلا اسم')), 'sub' => $sub];
         }
     } catch (Throwable $e) { error_log('search: ' . $e->getMessage()); http_response_code(500); $out = ['leads' => [], 'more' => [], 'error' => t('تعذر البحث في العملاء. حاول مرة أخرى.')]; }

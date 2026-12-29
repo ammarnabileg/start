@@ -6,7 +6,7 @@
   function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
   function post(url, d) { var f = new FormData(); f.append('_csrf', C.csrf); Object.keys(d).forEach(function (k) { [].concat(d[k]).forEach(function (v) { f.append(k, v); }); }); return fetch(url, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
   /* نص المرحلة وحده: لا يمسح السهم، ويضبط لون المرحلة الجديدة. قائمة المرحلة في فورم المتابعة يضبطها LeadPopup.upd */
-  function pill(r, st) { var p = r.querySelector('[data-stage-pill]'); r.dataset.stage = st; r.dataset.sStage = st; if (!p) return; (p.firstChild || p).textContent = C.stages[st] || st; p.className = p.className.replace(/pr-st-\S+/, 'pr-st-' + st); }
+  function pill(r, st) { var p = r.querySelector('[data-stage-pill]'); r.dataset.stage = st; r.dataset.sStage = st; if (!p) return; (p.firstChild || p).textContent = window.LP.st(jd(r))[st] || st; p.className = p.className.replace(/pr-st-\S+/, 'pr-st-' + st); }
   function no(e) { toast(L.err, 'error'); }
   function $(id) { return document.getElementById(id); }
   function $$(q) { return [].slice.call(document.querySelectorAll(q)); }
@@ -54,7 +54,7 @@
   function qOpen(btn, html) { qBtn = btn; qm.innerHTML = html; qm.classList.remove('hidden'); setTimeout(function () { var x = qm.querySelector('button.on') || qm.querySelector('button'); if (x && !qm.contains(document.activeElement)) x.focus({ preventScroll: true }); }, 0); var r = btn.getBoundingClientRect(), w = qm.offsetWidth, h = qm.offsetHeight;
     qm.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.bottom + 4)) + 'px'; qm.style.left = Math.max(8, Math.min(innerWidth - w - 8, document.dir === 'rtl' ? r.right - w : r.left)) + 'px'; }
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-qstage],[data-qnext]'); if (!b) return; e.preventDefault(); e.stopPropagation(); var r = b.closest('[data-mk-row]'); if (qRow === r && !qm.classList.contains('hidden')) return qClose(); qRow = r; var d = jd(r);
-    if (b.hasAttribute('data-qstage')) qOpen(b, '<b>' + esc(QT.qStage) + '</b>' + Object.keys(C.stages).map(function (k) { return '<button type="button" data-qs="' + k + '" class="' + (k === d.stage ? 'on' : '') + (k === 'lost' ? ' lost' : '') + '">' + esc(C.stages[k]) + '</button>'; }).join(''));
+    if (b.hasAttribute('data-qstage')) qOpen(b, '<b>' + esc(QT.qStage) + '</b>' + Object.keys(window.LP.st(d)).map(function (k) { return '<button type="button" data-qs="' + k + '" class="' + (k === d.stage ? 'on' : '') + (k === 'lost' ? ' lost' : '') + '">' + esc(window.LP.st(d)[k]) + '</button>'; }).join(''));
     else qOpen(b, '<b>' + esc(QT.qNext) + '</b>' + Object.keys(C.nexts || {}).map(function (k) { return '<button type="button" data-qn="' + k + '">' + esc(C.nexts[k]) + '</button>'; }).join('')); }, true);
   qm.addEventListener('click', function (e) { var b = e.target.closest('[data-qs],[data-qn]'), r = qRow; if (!b || !r) return; var d = jd(r); qClose();
     if (b.dataset.qs) { var st = b.dataset.qs; if (st === d.stage) return;

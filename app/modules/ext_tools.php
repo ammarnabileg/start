@@ -40,7 +40,7 @@ function ext_find_lead(array $a): ?array
 function ext_lead_card(array $l): array
 {
     $acts = array_slice(array_values(array_filter(crm_acts((int)$l['id']), fn($x) => trim((string)$x['body']) !== '' || in_array($x['kind'], ['call', 'wa', 'email', 'meet'], true))), 0, 6); $kinds = crm_act_kinds();
-    return ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'title' => (string)$l['title'], 'company' => (string)$l['company'], 'stage' => (string)(crm_stages()[$l['stage']] ?? $l['stage']),
+    return ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'title' => (string)$l['title'], 'company' => (string)$l['company'], 'stage' => crm_stage_name($l),
         'value' => (float)($l['deal_value'] ?? 0), 'last_contact' => $l['last_contact_at'] ? substr((string)$l['last_contact_at'], 0, 10) : null, 'next_at' => $l['next_at'] ? substr((string)$l['next_at'], 0, 16) : null, 'note' => ext_clip($l['note'] ?? '', 400),
         'acts' => array_map(function ($a) use ($kinds) { $k = $kinds[$a['kind']] ?? $a['kind']; return ['kind' => (string)(is_array($k) ? ($k[1] ?? $a['kind']) : $k), 'body' => ext_clip($a['body'] ?? '', 220), 'at' => substr((string)$a['created_at'], 0, 10)]; }, $acts),
         'url' => '/index.php?p=prospects&lead=' . (int)$l['id']];

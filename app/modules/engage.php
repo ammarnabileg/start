@@ -446,6 +446,38 @@ function crm_pipelines(?string $lg = null): array
     return $o;
 }
 
+/* ---------- مراحل كل مسار ----------
+ * المفاتيح مشتركة بين المسارات (تعتمد عليها التقارير)، ولكل مسار ما يظهر منها وأسماء بدايته ونهايته.
+ * الإعداد: {مسار: {on: {مرحلة: 0|1}, n: {new|won|lost: {ar, en}}}}. مرحلة أُنشئت لمسار بعينه لا تظهر في غيره حتى تُفعَّل فيه */
+const CRM_FIX_STAGES = ['new', 'won', 'lost'];
+const CRM_MAX_STAGES = 12;
+function crm_pst(): array { return json_decode((string)setting('crm_pst_' . (int)ws('id'), ''), true) ?: []; }
+function crm_stages_in(?string $pipe, ?string $lg = null, ?array $cfg = null): array
+{
+    $pipe = (string)$pipe ?: 'sales'; $lg = $lg ?? (function_exists('lang') ? lang() : 'ar'); $all = crm_stages($lg); if (!ws('id')) return $all;
+    $c = ($cfg ?? crm_pst())[$pipe] ?? []; $own = []; foreach ((array)crm_stage_cfg()['custom'] as $x) if (!empty($x['pipe'])) $own[(string)($x['key'] ?? '')] = (string)$x['pipe'];
+    $o = [];
+    foreach ($all as $k => $v) {
+        if (in_array($k, CRM_FIX_STAGES, true)) { $n = (array)($c['n'][$k] ?? []); $a = trim((string)($n['ar'] ?? '')); $e = trim((string)($n['en'] ?? '')); $o[$k] = ($lg === 'en' ? ($e ?: $a) : ($a ?: $e)) ?: $v; }
+        elseif (isset($c['on'][$k]) ? $c['on'][$k] : (!isset($own[$k]) || $own[$k] === $pipe)) $o[$k] = $v;
+    }
+    return $o;
+}
+/** اسم مرحلة العميل كما يظهر في مساره. مرحلة لم تعد في المسار تبقى باسمها */
+function crm_stage_name(array $l): string { $k = (string)($l['stage'] ?? ''); return (string)((isset($l['pipeline']) ? crm_stages_in((string)$l['pipeline'])[$k] ?? null : null) ?? crm_stages()[$k] ?? $k); }
+/** عميل انتقل إلى مسار ليست فيه مرحلته: يبدأ من أول المسار الجديد. ترجع مرحلته الآن */
+function crm_pipe_settle(int $id): string
+{
+    $l = crm_lead($id); if (!$l) return ''; $s = (string)$l['stage']; if (isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))[$s])) return $s;
+    db()->prepare("UPDATE crm_leads SET stage = 'new' WHERE id = ? AND workspace_id = ?")->execute([$id, (int)ws('id')]); crm_act_stage($id, $s, 'new'); return 'new';
+}
+/** الشيء نفسه لكل عملاء مسار بعد حذف مرحلة أو مسار. ترجع عدد المنقولين */
+function crm_pipe_settle_all(string $pipe): int
+{
+    $k = array_map('strval', array_keys(crm_stages_in($pipe))); $st = db()->prepare("UPDATE crm_leads SET stage = 'new' WHERE workspace_id = ? AND pipeline = ? AND stage NOT IN (" . implode(',', array_fill(0, count($k), '?')) . ')');
+    $st->execute(array_merge([(int)ws('id'), $pipe], $k)); return $st->rowCount();
+}
+
 /* ---------- #64 حقول مخصصة ---------- */
 function crm_custom_fields(): array
 {
@@ -531,6 +563,7 @@ function crm_merge_leads(int $keep, int $drop, array $pick): int
     if (function_exists('crm_sync_next_from_tasks')) { try { crm_sync_next_from_tasks($keep); } catch (Throwable $e) {} }
     crm_act_add($keep, 'note', '🔗 ' . t('اتدمج معاه: %s', (string)$b['name']) . ($lost ? "\n" . t('قيم لم تُنقل إلى البطاقة:') . "\n" . implode("\n", $lost) : ''));
     if (function_exists('crm_deals_rollup')) crm_deals_rollup($keep);
+    crm_pipe_settle($keep); // مرحلة أُخذت من عميل في مسار آخر
     try { $now = crm_lead($keep); if ($now) { foreach ($now as $k => $v) if ($k !== 'updated_at' && array_key_exists($k, $a) && (string)$v !== (string)$a[$k]) $snap['merge']['after'][$k] = $v; db()->prepare('UPDATE crm_trash SET data = ? WHERE id = ?')->execute([$enc($snap), $tid]); } } catch (Throwable $e) { error_log('crm merge snap: ' . $e->getMessage()); }
     return $tid;
 }
@@ -573,7 +606,8 @@ function crm_trash_restore(int $id, int $uid, bool $mgr): array
         foreach ((array)($snap['rel'] ?? []) as $tb => $rows) { if (!in_array($tb, CRM_REL, true)) continue; foreach ((array)$rows as $row) crm_row_in($tb, (array)$row, $wid, 'IGNORE'); } /* IGNORE: موعد حجزه عميل آخر بعد الحذف */
         db()->prepare('DELETE FROM crm_trash WHERE id = ? AND workspace_id = ?')->execute([(int)$tr['id'], $wid]); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('crm restore: ' . $e->getMessage()); return $no(t('تعذّر استرجاع العميل.')); }
     log_activity(empty($snap['merge']) ? 'crm.restore' : 'crm.unmerge', (string)$tr['lead_id']);
-    $sg = crm_stages(); return ['ok' => true, 'id' => (int)$tr['lead_id'], 'note' => isset($sg[(string)($snap['lead']['stage'] ?? '')]) ? '' : t('حُذفت مرحلته السابقة، فعاد إلى «%s».', $sg['new'])];
+    $s0 = (string)($snap['lead']['stage'] ?? ''); $moved = crm_pipe_settle((int)$tr['lead_id']) !== $s0; $nw = crm_stage_name(crm_lead((int)$tr['lead_id']) ?: ['stage' => 'new']);
+    return ['ok' => true, 'id' => (int)$tr['lead_id'], 'note' => !isset(crm_stages()[$s0]) ? t('حُذفت مرحلته السابقة، فعاد إلى «%s».', $nw) : ($moved ? t('مرحلته السابقة لم تعد في مساره، فعاد إلى «%s».', $nw) : '')];
 }
 function crm_trash_purge(int $wid, int $lim = 200): int
 {
