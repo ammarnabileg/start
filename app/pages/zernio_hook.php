@@ -18,9 +18,8 @@ $ev = json_decode($raw, true) ?: [];
 $type = (string)($ev['event'] ?? ($_SERVER['HTTP_X_ZERNIO_EVENT'] ?? ''));
 // تكرار نفس الحدث (Zernio بيبعت مرة أو أكتر): نتجاهله
 $eid = (string)($ev['id'] ?? ($_SERVER['HTTP_X_ZERNIO_EVENT_ID'] ?? ''));
-$seen = json_decode((string)setting('ai_hook_seen_' . $wid, ''), true) ?: [];
-$dup = $eid !== '' && isset($seen[$eid]);
-if ($eid !== '' && !$dup) { $seen[$eid] = time(); save_setting('ai_hook_seen_' . $wid, json_encode(array_slice($seen, -300, null, true))); }
+$dup = false;
+if ($eid !== '') setting_json_edit('ai_hook_seen_' . $wid, function (array $s) use ($eid, &$dup) { $dup = isset($s[$eid]); if (!$dup) $s[$eid] = time(); return array_slice($s, -300, null, true); }); // تحت قفل: أحداث متزامنة لا يمحو بعضها بعضًا
 
 // رد سريع وقفل الاتصال
 http_response_code(200); header('Content-Type: text/plain'); header('Connection: close'); $body = 'ok'; header('Content-Length: ' . strlen($body)); echo $body;
@@ -29,8 +28,9 @@ ignore_user_abort(true); @set_time_limit(120);
 
 $incoming = ($type === 'message.received' && ($ev['message']['direction'] ?? 'incoming') === 'incoming')
     || ($type === 'comment.received' && empty($ev['comment']['author']['isOwnAccount']));
-save_setting('ai_hook_last_' . $wid, json_encode(['t' => time(), 'event' => $type, 'raw' => mb_substr($raw, 0, 3000)], JSON_UNESCAPED_UNICODE));
+save_setting('ai_hook_last_' . $wid, json_encode(['t' => time(), 'event' => $type]));
 if ($dup || !$incoming) exit;
+$wq = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $wq->execute([$wid]); $wr = $wq->fetch(); if (!$wr || !ws_access_state($wr)['ok']) exit; // شركة موقوفة أو منتهية: لا رد ذكي (كما في التشغيل الدوري)
 // رسالة صادرة من التطبيق نفسه بتيجي message.sent: مش بنرد عليها (الإيقاف بعد الرد البشري بيتحسب من سجل المحادثة)
 if (!function_exists('ai_auto_enabled') || !ai_auto_enabled($wid, 'reply') || !ai_feature_on('auto_reply', $wid)) {
     if (function_exists('ai_skip')) ai_skip($wid, (string)($ev['message']['sender']['name'] ?? $ev['comment']['author']['name'] ?? ''), (string)($ev['message']['platform'] ?? $ev['comment']['platform'] ?? ''), (string)($ev['message']['text'] ?? $ev['comment']['text'] ?? ''), 'الرد الذكي متوقف (زر التشغيل أو ميزة الرد التلقائي في الأقسام)', []);
@@ -59,7 +59,7 @@ if ($type === 'message.received' && function_exists('ai_reply_cfg') && ai_reply_
     $q = db()->prepare('SELECT name, value FROM settings WHERE name LIKE ? ORDER BY name');
     $q->execute([$pk . '%']); $rows = $q->fetchAll(PDO::FETCH_KEY_PAIR);
     if (!$rows || array_key_last($rows) !== $me) exit; // فيه رسالة أحدث هي اللي هترد
-    db()->prepare('DELETE FROM settings WHERE name LIKE ?')->execute([$pk . '%']);
+    db()->prepare('DELETE FROM settings WHERE name IN (' . implode(',', array_fill(0, count($rows), '?')) . ')')->execute(array_keys($rows)); // ما قُرئ فقط: رسالة وصلت الآن تبقى لطلبها
     $ev['message']['text'] = implode("\n", array_values(array_filter($rows, function ($v, $k) { return (float)preg_replace('/^.*_(\d+\.\d+)_\w+$/', '$1', $k) > microtime(true) - 300; }, ARRAY_FILTER_USE_BOTH)));
 }
 $key = $type === 'message.received' ? 'c:' . (string)($ev['message']['conversationId'] ?? $ev['conversation']['id'] ?? '') : 'cm:' . (string)($ev['comment']['id'] ?? '');

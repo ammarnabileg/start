@@ -425,7 +425,7 @@ function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = tru
     if (!$add) { // كشف فقط دون إضافة: نحفظ البيانات مؤقتًا، والرقم يصل لاحقًا عبر الـ webhook
         $h = ['pid' => $pid, 'name' => trim((string)($p['name'] ?? (($p['first_name'] ?? '') . ' ' . ($p['last_name'] ?? '')))), 'title' => (string)($p['title'] ?? ''), 'company' => (string)($o['name'] ?? ''),
             'email' => mb_strtolower($email), 'phone' => $phone, 'pending' => $withPhone && $phone === '' ? 1 : 0, 'linkedin' => (string)($p['linkedin_url'] ?? $url), 'country' => (string)($p['country'] ?? $o['country'] ?? ''), 't' => time()];
-        if ($pid !== '') save_setting('crm_hold_' . $pid, json_encode($h, JSON_UNESCAPED_UNICODE));
+        if ($pid !== '') save_setting(crm_hold_key($pid), json_encode($h, JSON_UNESCAPED_UNICODE));
         log_activity('crm.li_reveal', $url); return $h;
     }
     $lead = crm_lead_upsert([
@@ -1751,10 +1751,19 @@ function crm_lead(int $id): array
 /** من يُنفَّذ العمل باسمه: صاحب رمز الربط أو رقم واتساب المربوط، وإلا فصاحب الجلسة */
 function crm_uid(): int { return (int)($GLOBALS['__mcp_uid'] ?? 0) ?: (int)(current_user()['id'] ?? 0); }
 /** بيانات كُشفت وحُفظت مؤقتًا: لا تُسلَّم إلا للشركة التي كشفتها */
+/** المفتاح يتضمن الشركة: الشخص نفسه قد تكشفه شركتان */
+function crm_hold_key(string $pid, int $wid = 0): string { return 'crm_hold_' . ($wid ?: (int)ws('id')) . '_' . mb_substr($pid, 0, 64); }
+/** كشف محفوظ لصفحة لينكدإن: من مفاتيح هذه الشركة وحدها */
+function crm_hold_by_slug(string $slug): array
+{
+    if ($slug === '') return []; $q = db()->prepare('SELECT value FROM settings WHERE name LIKE ? ORDER BY name LIMIT 2000'); $q->execute([addcslashes('crm_hold_' . (int)ws('id') . '_', '_%') . '%']);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $v) { $h = json_decode((string)$v, true); if (is_array($h) && ext_slug((string)($h['linkedin'] ?? '')) === $slug && ($own = crm_hold_get((string)($h['pid'] ?? '')))) return $own; }
+    return [];
+}
 function crm_hold_get(string $pid): array
 {
     if ($pid === '') return []; $q = db()->prepare('SELECT 1 FROM crm_reveals WHERE workspace_id = ? AND person_ext_id = ? LIMIT 1'); $q->execute([(int)ws('id'), mb_substr($pid, 0, 64)]);
-    $h = $q->fetchColumn() ? json_decode((string)setting('crm_hold_' . $pid, ''), true) : null; return is_array($h) ? $h : [];
+    $h = $q->fetchColumn() ? json_decode((string)setting(crm_hold_key($pid), ''), true) : null; return is_array($h) ? $h : [];
 }
 
 /** يقدر يعدل الـ Lead ده؟ المدير الكل، والموظف بتوعه أو اللي من غير مسؤول */

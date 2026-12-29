@@ -750,12 +750,11 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
             if (!function_exists('crm_li_pull') || !crm_has_key()) return $err('Connect Apollo.io in Integrations first.');
             if (!empty($args['peek'])) { $slug = ext_slug((string)($args['url'] ?? ''));
-                foreach (db()->query("SELECT value FROM settings WHERE name LIKE 'crm\\_hold\\_%' LIMIT 200")->fetchAll(PDO::FETCH_COLUMN) as $v) { $h = json_decode((string)$v, true);
-                    if (is_array($h) && $slug !== '' && ext_slug((string)($h['linkedin'] ?? '')) === $slug && crm_hold_get((string)($h['pid'] ?? ''))) return $text(json_encode($h, JSON_UNESCAPED_UNICODE)); }
+                if ($h = crm_hold_by_slug($slug)) return $text(json_encode($h, JSON_UNESCAPED_UNICODE));
                 return $err('Nothing held for this profile yet.'); }
             $pf = crm_prefs(); // حد الكشف اليومي يسري على الإضافة أيضًا
             try { $h = crm_reveal_guard($pf, fn() => crm_li_pull((string)($args['url'] ?? ''), !empty($args['with_phone']), $pf, false)); } catch (Throwable $e) { return $err($e->getMessage()); }
-            if (!empty($args['with_phone']) && empty($h['phone'])) for ($k = 0; $k < 12; $k++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['crm_hold_' . $h['pid']]); $n = json_decode((string)$q->fetchColumn(), true); if (is_array($n) && !empty($n['phone'])) { $h = $n; break; } }
+            if (!empty($args['with_phone']) && empty($h['phone'])) for ($k = 0; $k < 12; $k++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([crm_hold_key((string)$h['pid'])]); $n = json_decode((string)$q->fetchColumn(), true); if (is_array($n) && !empty($n['phone'])) { $h = $n; break; } }
             return $text(json_encode($h, JSON_UNESCAPED_UNICODE));
         case 'linkedin_add':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');

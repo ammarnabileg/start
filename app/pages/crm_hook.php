@@ -19,14 +19,17 @@ if (!is_array($j)) $deny(400, 'bad json');
 $people = [];
 $walk = function ($n) use (&$walk, &$people) {
     if (!is_array($n)) return;
-    if (isset($n['id']) && is_string($n['id']) && isset($n['phone_numbers'])) { $people[] = $n; return; }
+    if (isset($n['id']) && (is_string($n['id']) || is_int($n['id'])) && isset($n['phone_numbers'])) { $n['id'] = (string)$n['id']; $people[] = $n; return; }
     foreach ($n as $v) $walk($v);
 };
 $walk($j);
 $n = 0;
+/** إعادة تسليم الإشعار نفسه لا تكرر ملاحظة «مكرر» */
+function crm_hook_noted(int $wid, int $lead, int $dup): bool { $q = db()->prepare("SELECT 1 FROM crm_acts WHERE workspace_id = ? AND lead_id = ? AND kind = 'note' AND body LIKE ? LIMIT 1"); $q->execute([$wid, $lead, '%(#' . $dup . ')%']); return (bool)$q->fetchColumn(); }
 foreach ($people as $p) {
-    $phone = crm_intl_phone(crm_pick_phone($p), ws_country($wid));
-    if ($phone) { try { $dq = db()->prepare('SELECT d.id, d.name, l.id AS me FROM crm_leads d JOIN crm_leads l ON l.workspace_id = d.workspace_id AND l.ext_id = ? WHERE d.workspace_id = ? AND d.phone = ? AND d.id <> l.id LIMIT 1'); $dq->execute([mb_substr($p['id'], 0, 64), $wid, $phone]); if ($dup = $dq->fetch()) { db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, kind, body) VALUES (?, ?, \'note\', ?)')->execute([$wid, (int)$dup['me'], t('رقم الهاتف %s مسجّل أيضًا لدى العميل «%s» (#%s). قد يكون مكررًا، راجعه وادمجه.', $phone, (string)$dup['name'], (int)$dup['id'])]); } } catch (Throwable $e) {} }
+    try { $phone = (string)crm_intl_phone(crm_pick_phone($p), ws_country($wid)); } catch (Throwable $e) { $phone = ''; }
+    $dg = strlen((string)preg_replace('/\D/', '', $phone)); if ($dg < 7 || $dg > 15) $phone = ''; // رقم غير صالح: يُعامل كأنه لم يصل، ولا يوقف بقية الدفعة
+    if ($phone) { try { $dq = db()->prepare('SELECT d.id, d.name, l.id AS me FROM crm_leads d JOIN crm_leads l ON l.workspace_id = d.workspace_id AND l.ext_id = ? WHERE d.workspace_id = ? AND d.phone = ? AND d.id <> l.id LIMIT 1'); $dq->execute([mb_substr($p['id'], 0, 64), $wid, $phone]); if (($dup = $dq->fetch()) && !crm_hook_noted($wid, (int)$dup['me'], (int)$dup['id'])) { db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, kind, body) VALUES (?, ?, \'note\', ?)')->execute([$wid, (int)$dup['me'], t('رقم الهاتف %s مسجّل أيضًا لدى العميل «%s» (#%s). قد يكون مكررًا، راجعه وادمجه.', $phone, (string)$dup['name'], (int)$dup['id'])]); } } catch (Throwable $e) {} }
     $q = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?');
     $q->execute([$phone ?: null, $wid, mb_substr($p['id'], 0, 64)]);
     $hit = $q->rowCount();
@@ -35,16 +38,16 @@ foreach ($people as $p) {
         if ($lid) { $u = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND id = ?'); $u->execute([$phone, $wid, $lid]); $hit = $u->rowCount(); }
     }
     if (!$phone) { $z = db()->prepare('UPDATE crm_leads SET phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?'); $z->execute([$wid, mb_substr($p['id'], 0, 64)]); } // Apollo مالقاش رقم: نوقف "جاري"
-    if (!$phone) { $hk0 = 'crm_hold_' . mb_substr($p['id'], 0, 64); $h0 = json_decode((string)setting($hk0, ''), true); // كشف من واتساب ولم يُعثر على رقم: نخبر المستخدم بدل الانتظار
+    if (!$phone) { $hk0 = crm_hold_key((string)$p['id'], $wid); $h0 = json_decode((string)setting($hk0, ''), true); // كشف من واتساب ولم يُعثر على رقم: نخبر المستخدم بدل الانتظار
         if ($h0 && !empty($h0['pending'])) { $h0['pending'] = 0; save_setting($hk0, json_encode($h0, JSON_UNESCAPED_UNICODE));
             if (!empty($h0['wa']) && !empty($h0['sent']) && function_exists('wa_agent_send')) { try { wa_agent_send($h0['wa'], '📱 لم نعثر على رقم جوال لـ *' . ($h0['name'] ?: '-') . '*.'); } catch (Throwable $e) {} } } }
     if ($phone) save_setting('crm_ph_' . $wid . '_' . mb_substr($p['id'], 0, 64), $phone); // يُقرأ لاحقًا إن وصل الرقم قبل حفظ الشخص
     if ($phone) { try { $vu = db()->prepare('UPDATE vendor_contacts SET phone = COALESCE(phone, ?) WHERE workspace_id = ? AND ext_id = ?'); $vu->execute([$phone, $wid, mb_substr($p['id'], 0, 64)]); $hit = max($hit, $vu->rowCount()); } catch (Throwable $e) {} } // أشخاص الموردين
-    if ($phone) { $hk = 'crm_hold_' . mb_substr($p['id'], 0, 64); $h = json_decode((string)setting($hk, ''), true); // كشف دون إضافة (من واتساب)
-        if ($h) { $h['phone'] = $phone; $h['pending'] = 0; save_setting($hk, json_encode($h, JSON_UNESCAPED_UNICODE)); $hit = max($hit, 1);
-            if (!empty($h['wa']) && !empty($h['sent']) && function_exists('wa_agent_send')) { try { wa_agent_send($h['wa'], '📱 وصل رقم *' . ($h['name'] ?: '-') . "*:\n" . $phone); } catch (Throwable $e) {} } } }
+    if ($phone) { $hk = crm_hold_key((string)$p['id'], $wid); $h = json_decode((string)setting($hk, ''), true); // كشف دون إضافة (من واتساب)
+        if ($h) { $again = ($h['phone'] ?? '') === $phone && empty($h['pending']); $h['phone'] = $phone; $h['pending'] = 0; save_setting($hk, json_encode($h, JSON_UNESCAPED_UNICODE)); $hit = max($hit, 1);
+            if (!$again && !empty($h['wa']) && !empty($h['sent']) && function_exists('wa_agent_send')) { try { wa_agent_send($h['wa'], '📱 وصل رقم *' . ($h['name'] ?: '-') . "*:\n" . $phone); } catch (Throwable $e) {} } } }
     $n += $hit;
 }
-try { $lg = json_decode((string)setting('crm_hook_log_' . $wid, ''), true); $lg = is_array($lg) ? $lg : []; array_unshift($lg, ['at' => gmdate('c'), 'people' => count($people), 'phones' => count(array_filter(array_map('crm_pick_phone', $people))), 'updated' => $n, 'bytes' => strlen($raw)]); save_setting('crm_hook_log_' . $wid, json_encode(array_slice($lg, 0, 30))); } catch (Throwable $e) {}
+try { $row = ['at' => gmdate('c'), 'people' => count($people), 'phones' => count(array_filter(array_map('crm_pick_phone', $people))), 'updated' => $n, 'bytes' => strlen($raw)]; setting_json_edit('crm_hook_log_' . $wid, function (array $lg) use ($row) { array_unshift($lg, $row); return array_slice($lg, 0, 30); }); } catch (Throwable $e) {}
 echo json_encode(['ok' => true, 'updated' => $n]);
 exit;
