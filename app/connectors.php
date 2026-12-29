@@ -18,11 +18,9 @@ function connector_registry(): array
             'color' => '#111827',
             'fields' => [
                 ['key' => 'api_key', 'label' => 'API Key', 'secret' => true, 'placeholder' => 'sk_...'],
-                ['key' => 'acc_email', 'label' => t('بريد حساب Zernio (اختياري، ليظهر على البطاقة)'), 'optional' => true, 'placeholder' => 'name@example.com'], // الخدمة لا تعطي البريد لمفاتيح API
             ],
             // بيتأكد إن المفاتيح شغالة قبل الحفظ. يرجع وصف قصير أو يرمي Exception
             'test' => function (array $c): string {
-                if (($c['acc_email'] ?? '') !== '' && !filter_var($c['acc_email'], FILTER_VALIDATE_EMAIL)) throw new RuntimeException(t('اكتب بريدًا صحيحًا، أو اترك الخانة فارغة.'));
                 $profiles = (new Zernio($c['api_key']))->profiles();
                 return t('عدد ملفات النشر: %s', count($profiles));
             },
