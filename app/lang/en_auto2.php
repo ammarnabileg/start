@@ -9878,4 +9878,5 @@ Here is your quote: %s
     "استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة." => "Use the company time zone when saving. The hours stay as written and are read in the company time zone.",
     "اعرضهم الآن" => "Show them now",
     "سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل." => "Outcome logged. No number was removed: delete the wrong one from the contact details.",
+    "لديك نص لم يُحفظ في هذا الحقل. هل تتجاهله؟" => "This field has unsaved text. Discard it?",
 ];
