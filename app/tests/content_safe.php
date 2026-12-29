@@ -107,6 +107,14 @@ $r = $web('p=dashboard&ajax=fill'); $is('dash-01 fill', json_decode($r, true)['o
 // dashboard-03: كل صفحة في الخريطة موجودة، والصفحات الأساسية لها وكيل
 $pm = ai_team_page_map(); $is('dash-03 agents', array_values(array_filter(['automations', 'leads', 'competitors', 'vendors', 'ad_report', 'gmb_reviews', 'ad_audiences', 'mail', 'media', 'knowledge', 'forms'], fn($x) => !isset($pm[$x]))), []); $is('dash-03 known agents', array_diff($pm, ai_team_keys()), []);
 $is('dash-05 light image', filesize(__DIR__ . '/../../assets/workspace_signal.webp') < 256000 && strpos((string)file_get_contents(__DIR__ . '/../../assets/ai_team_scene.html'), 'workspace_signal.png') === false, true);
+// dashboard-13 و15 و37 و11 و31
+$is('dash-13 bank to publishing', array_map('ai_team_agent', ['content_bank.now', 'content_bank.queue', 'content_bank.schedule', 'content_bank.edit', 'content_plan.import', 'post.create', 'x.y']), ['publishing', 'publishing', 'publishing', 'content', 'content', 'content', null]);
+$sg = fn(string $k) => substr(hash_hmac('sha256', "todo|$wid|$uid|$k", thumb_key()), 0, 20); $hd = fn() => array_keys((array)json_decode((string)($one("SELECT value FROM settings WHERE name = 'home_done_{$wid}_{$uid}'")[0] ?? ''), true));
+foreach ([['zz:1', ''], ['zz:1', 'x'], ['', ''], ['', $sg('')], ['tk:1:1', $sg('tk:1:2')]] as [$tk, $ts]) { $r = $do('dashboard&ajax=todo', ['k' => $tk, 's' => $ts, 'act' => 'done']); $is("dash-15 invented $tk", [$r['ok'] ?? null, !empty($r['error'])], [false, true]); }
+$is('dash-15 nothing saved', $hd(), []); $is('dash-15 shown item', [$do('dashboard&ajax=todo', ['k' => 'tk:1:1', 's' => $sg('tk:1:1'), 'act' => 'done'])['ok'] ?? null, $hd()], [true, ['tk:1:1']]);
+$is('dash-15 undo', [$do('dashboard&ajax=todo', ['k' => 'tk:1:1', 's' => $sg('tk:1:1'), 'act' => 'undo'])['ok'] ?? null, $hd()], [true, []]);
+@unlink(ai_team_seen_file($wid)); ai_team_mark($wid, 'ads'); ai_team_mark($wid, 'crm'); ai_team_mark($wid, 'nope'); $is('dash-31 both kept', array_keys((array)json_decode((string)file_get_contents(ai_team_seen_file($wid)), true)), ['ads', 'crm']);
+$is('dash-11 shared state', array_intersect_key((array)json_decode($web('p=dashboard&ajax=aiteam'), true), ['ads' => 1, 'crm' => 1, 'tenders' => 1]), ['ads' => 1, 'tenders' => 0, 'crm' => 1]);
 // dashboard-04
 $db->exec("DELETE FROM crm_notifs WHERE workspace_id = $wid"); for ($i = 1; $i <= 30; $i++) $db->prepare("INSERT INTO crm_notifs (workspace_id, user_id, kind, body) VALUES (?, ?, 'team', ?)")->execute([$wid, $uid, 'note ' . max(3, $i)]); // أول ثلاثة متطابقة
 $un = function () use ($one, $wid) { return $one("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = $wid AND seen = 0")[0]; }; $f = json_decode($web('p=alerts&feed=1'), true)['items'] ?? []; $ids = array_values(array_filter(array_column($f, 'id'))); $is('bell shows a part', count($ids) > 0 && count($ids) < 28, true);
