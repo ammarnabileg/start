@@ -333,7 +333,8 @@
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && k === 'y') { e.preventDefault(); redo(); } else if (mod && k === 'd') { e.preventDefault(); CMD.dup(); }
     else if (mod && k === 's') { e.preventDefault(); save(); }
     else if ((k === 'delete' || k === 'backspace') && o) { e.preventDefault(); CMD.del(); }
-    else if (o && /^arrow/.test(k)) { e.preventDefault(); var st = e.shiftKey ? 20 : 2; o.set({ left: o.left + (k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0), top: o.top + (k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0) }); o.setCoords(); cv.requestRenderAll(); clearTimeout(snapT); snapT = setTimeout(snap, 400); }
+    else if (o && /^arrow/.test(k) && !(document.activeElement && document.activeElement.type === 'range')) { // أسهم شريط التمرير تضبط قيمته هو
+      e.preventDefault(); var st = e.shiftKey ? 20 : 2; o.set({ left: o.left + (k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0), top: o.top + (k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0) }); o.setCoords(); cv.requestRenderAll(); clearTimeout(snapT); snapT = setTimeout(snap, 400); }
   });
   $('dz-name').addEventListener('change', snap);
 

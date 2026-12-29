@@ -157,7 +157,8 @@
   // حفظ تلقائي في مشاريعي بعد توقف التعديل (للمشاريع المحفوظة التي تملك تعديلها)
   window.dzAuto = function () { clearTimeout(autoT); if (!designId || !canSave || (openBy && !okOther)) return; autoT = setTimeout(function () { if (!window.dzDirty) return; if (saving || busy) return window.dzAuto(); saveDesign(true); }, 20000); };
   var rk = {}; // معرّف الحفظ الأول لكل مشروع جديد
-  function saveDesign(silent, force) { if (saving) return; silent = silent === true; if (busy) return silent ? null : X.toast(L.waitLoad, 'info');
+  var renP = null; // إعادة تسمية جارية: الحفظ ينتظر رقم نسختها، وإلا ظنّ الخادم أن شخصًا آخر عدّل المشروع
+  function saveDesign(silent, force) { if (saving) return; silent = silent === true; if (renP) { var gR = gen; renP.then(function () { if (gR === gen) saveDesign(silent, force); }); return; } if (busy) return silent ? null : X.toast(L.waitLoad, 'info');
     if (designId && openBy && canSave && !okOther && !silent) return window.dzAsk(L.otherQ.replace('%s', openBy), { title: L.otherT, ok: L.lSave }).then(function (ok) { if (ok) { okOther = true; saveDesign(false, force); } });
     saving = true; var g0 = gen, b = document.querySelector('[data-cmd="dsave"]'), end = function () { saving = false; b.disabled = false; }, ps = allPages(), q0 = window.dzSeq; b.disabled = true;
     // فشل الحفظ التلقائي يظهر في الشريط ويُعاد لاحقًا
@@ -201,17 +202,19 @@
   function delLater(id, nm) { delNow(); var bar = document.createElement('div'); bar.className = 'dz-undo'; bar.innerHTML = '<span>' + esc(L.deleting.replace('%s', nm)) + '</span><button type="button">' + esc(L.undoDel) + '</button>'; $('dz-mine').parentNode.insertBefore(bar, $('dz-mine'));
     pend = { id: id, bar: bar, t: setTimeout(delNow, 7000) }; bar.querySelector('button').addEventListener('click', function () { clearTimeout(pend.t); bar.remove(); pend = null; mineDraw(); }); mineDraw(); }
   window.addEventListener('pagehide', function () { if (!pend) return; var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'ddel'); f.append('id', pend.id); try { navigator.sendBeacon(C.url, f); } catch (e) {} pend = null; });
+  var duping = false; // نسخة واحدة لكل ضغطتين متتاليتين
   $('dz-mine').addEventListener('click', function (e) {
     if (e.target.closest('[data-dmore]')) return mine(true); if (e.target.closest('[data-dretry]')) return mine();
     var d = e.target.closest('[data-ddel]'); if (d) { e.stopPropagation(); var id = +d.dataset.ddel, nm = (mineAll.filter(function (x) { return x.id === id; })[0] || {}).name || '';
       window.dzAsk(L.delQ.replace('%s', nm), { danger: true, title: L.delT, ok: L.del }).then(function (ok) { if (ok) delLater(id, nm); }); return; }
     var r = e.target.closest('[data-dren]'); if (r) { e.stopPropagation(); var rid = +r.dataset.dren, cur0 = (mineAll.filter(function (x) { return x.id === rid; })[0] || {}).name || '';
       window.dzAsk(L.renameQ, { title: L.rename, ok: L.saveName, input: cur0, }).then(function (v) { if (!v || v === cur0) return; ren(rid, v, function () { if (rid === designId) $('dz-name').value = v; }); }); return; }
-    var u = e.target.closest('[data-ddup]'); if (u) { e.stopPropagation(); post({ action: 'ddup', id: u.dataset.ddup }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.duped); mine(); }).catch(function () { X.toast(L.err, 'error'); }); return; }
+    var u = e.target.closest('[data-ddup]'); if (u) { e.stopPropagation(); if (duping) return; duping = u.disabled = true; var dEnd = function () { duping = u.disabled = false; }; post({ action: 'ddup', id: u.dataset.ddup }).then(function (j) { dEnd(); if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.duped); mine(); }).catch(function () { dEnd(); X.toast(L.err, 'error'); }); return; }
     var o = e.target.closest('[data-dopen]'); if (o) openDesign(+o.dataset.dopen); });
   $('dz-mine').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('dz-pj-th')) { e.preventDefault(); openDesign(+e.target.closest('[data-dopen]').dataset.dopen); } });
   // إعادة التسمية لا تُخفي تعديل زميل: رقم النسخة يتحدث فقط إن كان المشروع كما فتحناه
-  function ren(id, v, done) { var mineIt = id === designId; post({ action: 'drename', id: id, name: v, base: mineIt ? rev : '' }).then(function (j) { if (!j || !j.ok) return X.toast((j && j.error) || L.err, 'error'); if (mineIt && id === designId && j.rev && !j.stale) rev = j.rev; if (done) done(); mine(); }).catch(function () { X.toast(L.err, 'error'); }); }
+  function ren(id, v, done) { var mineIt = id === designId, g0 = gen; if (mineIt && (saving || renP)) { setTimeout(function () { if (g0 === gen) ren(id, v, done); }, 120); return; }
+    var rq = post({ action: 'drename', id: id, name: v, base: mineIt ? rev : '' }).then(function (j) { if (!j || !j.ok) return X.toast((j && j.error) || L.err, 'error'); if (mineIt && id === designId && j.rev && !j.stale) rev = j.rev; if (done) done(); mine(); }).catch(function () { X.toast(L.err, 'error'); }); if (mineIt) { renP = rq; rq.then(function () { if (renP === rq) renP = null; }); } }
   // تغيير الاسم من الشريط العلوي يتحفظ للمشروع المفتوح
   $('dz-name').addEventListener('change', function () { var v = this.value.trim(); if (!v) { v = this.value = L.untitled; } X.mark(); if (designId && canSave) ren(designId, v); });
   MORE.dsave = function () { saveDesign(); };
