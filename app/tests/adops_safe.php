@@ -1,0 +1,54 @@
+<?php
+// عمليات الحملات والجماهير عند انقطاع رد المنصة أو بطئها. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
+$base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $jar = tempnam(sys_get_temp_dir(), 'jar');
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 600) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$ctl = function (array $a) { $c = curl_init(getenv('ZERNIO_BASE') . '/ctl'); curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($a ?: new stdClass()), CURLOPT_RETURNTRANSFER => true]); return json_decode((string)curl_exec($c), true); };
+$req = function (string $q, ?array $post = null) use ($base, $jar) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); return $c; };
+$web = function (string $q, ?array $post = null) use ($req) { return html_entity_decode((string)curl_exec($req($q, $post)), ENT_QUOTES); };
+$tok = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) || preg_match('/"csrf":"([^"]+)"/', $h, $m) ? $m[1] : ''; };
+$db = db(); $mail = 'adop' . getmypid() . '@test.invalid';
+$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Ops', ?, ?, 'user')")->execute([$mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $uid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Ops', ?, 'approved', 'active', NOW())")->execute([$uid]); $wid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')")->execute([$wid, $uid]);
+$GLOBALS['__ws_override'] = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w WHERE id = $wid")->fetch(); save_connector($db, $wid, 'zernio', ['api_key' => 'k1'], ['profile_id' => 'prof1']);
+$camp = function (string $id, string $st = 'active', float $b = 10) { return ['id' => $id, 'name' => "ZZ $id", 'status' => $st, 'b' => $b]; };
+$set = function (array $x) use ($ctl) { $A = $ctl([])['ads'] ?? []; $ctl(['ads' => $x + $A + ['camps' => [], 'auds' => [], 'cut' => []]]); }; $get = function () use ($ctl) { return $ctl([])['ads']; };
+$set(['camps' => ['c1' => $camp('c1'), 'c2' => $camp('c2'), 'c3' => $camp('c3')]]);
+$web('p=pref&lang=ar'); $web('p=login', ['_csrf' => $tok($web('p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']);
+$h = $web('p=ad_campaign&id=c1&pf=facebook'); $t = $tok($h); $is('campaign opens', strpos($h, 'ZZ c1') !== false && $t !== '', true);
+$js = function (string $r) { $i = strpos($r, '{"ok"'); return $i === false ? ['raw' => mb_substr(strip_tags($r), 0, 300)] : (json_decode(substr($r, $i), true) ?: []); };
+$one = function (array $a) use ($web, $js, $t) { return $js($web('p=ad_campaign&id=c1&pf=facebook', $a + ['_csrf' => $t, 'ajax' => 1, 'platform' => 'facebook'])); }; $many = function (array $a) use ($web, $js, $t) { return $js($web('p=ads', $a + ['_csrf' => $t, 'ajax' => 1])); };
+// ad_campaign-02 و03
+$set(['cut' => ['do504']]); $r = $one(['action' => 'campaign_status', 'to' => 'paused']); $is('02 cut is flagged unknown', [$r['ok'] ?? null, $r['unknown'] ?? null], [false, true]);
+$r = $one(['action' => 'state']); $is('02 real status is read', [$r['state']['status'] ?? null, $r['state']['sets']['sc1']['status'] ?? null, $r['state']['ads']['ac1'] ?? null], ['paused', 'active', 'active']);
+$set(['cut' => ['422']]); $r = $one(['action' => 'campaign_status', 'to' => 'paused']); $is('02 a refusal is not unknown', [$r['ok'] ?? null, isset($r['unknown'])], [false, false]);
+$set(['cut' => ['do504']]); $r = $one(['action' => 'budget', 'amount' => '12', 'type' => 'daily', 'confirm_spend' => 1]); $q = $one(['action' => 'state']); $is('03 real budget is read', [$r['unknown'] ?? null, (float)($q['state']['budget']['amount'] ?? 0)], [true, 12.0]);
+$r = $one(['action' => 'budget', 'amount' => '13', 'type' => 'daily', 'confirm_spend' => 1]); $is('03 the next change compares with it', [$r['ok'] ?? null, $r['need'] ?? null], [true, null]);
+// ads-03
+$bb = function (string $a, string $seen) use ($many) { return $many(['action' => 'bulk_budget', 'confirm_spend' => 1, 'items' => ["c2|facebook|$a|daily|$seen|daily"]]); };
+$set(['cut' => ['do504']]); $r = $bb('11', '10'); $is('03 done although the reply was cut', [$r['ok'] ?? null, (float)$get()['camps']['c2']['b']], [true, 11.0]);
+$set(['cut' => ['no504']]); $r = $bb('12', '11'); $is('03 not done: the real budget is shown', [$r['ok'] ?? null, strpos((string)($r['msg'] ?? ''), 'وميزانيتها الآن') !== false, strpos((string)($r['msg'] ?? ''), '11') !== false], [false, true, true]);
+$r = $bb('12', '11'); $is('03 a repeat works', [$r['ok'] ?? null, (float)$get()['camps']['c2']['b']], [true, 12.0]);
+// ads-01: صفحة أخرى أثناء الإيقاف الطارئ
+$par = function (array $post) use ($req, $t) { $a = $req('p=ads', $post + ['_csrf' => $t, 'ajax' => 1]); $b = $req('p=account'); $mh = curl_multi_init(); curl_multi_add_handle($mh, $a); $t0 = microtime(true); $on = 1; $in = false; $tb = 0; do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.05); if (!$in && microtime(true) - $t0 > 0.6) { curl_multi_add_handle($mh, $b); $in = true; $on = 1; } while ($i = curl_multi_info_read($mh)) if ($i['handle'] === $b) $tb = microtime(true) - $t0; } while ($on); return [$tb, microtime(true) - $t0, (string)curl_multi_getcontent($a)]; };
+$set(['camps' => ['c1' => $camp('c1'), 'c2' => $camp('c2'), 'c3' => $camp('c3')], 'slow' => 900]);
+foreach ([['stop_all', ['action' => 'stop_all', 'confirm_text' => 'STOP'], 'paused'], ['bulk_status', ['action' => 'bulk_status', 'to' => 'active', 'confirm_spend' => 1, 'ids' => ['c1|facebook', 'c2|facebook', 'c3|facebook']], 'active'], ['bulk_budget', ['action' => 'bulk_budget', 'confirm_spend' => 1, 'items' => ['c1|facebook|11|daily|10|daily', 'c2|facebook|11|daily|10|daily', 'c3|facebook|11|daily|10|daily']], 'active']] as [$nm, $p, $st]) {
+    [$tb, $ta, $raw] = $par($p); $is("01 another page opens during $nm", [$tb > 0 && $tb < $ta - 0.5, $js($raw)['ok'] ?? $js($raw), array_unique(array_column($get()['camps'], 'status')) === [$st]], [true, true, true]);
+}
+$is('01 budgets saved', array_map('floatval', array_column($get()['camps'], 'b')), [11.0, 11.0, 11.0]); $set(['slow' => 0]); $h = $web('p=ad_builder'); $is('01 done list survives', strpos($h, 'c3|facebook') !== false, true);
+$r = $many(['action' => 'bulk_status', 'to' => 'paused', 'ids' => ['nope|facebook', 'c1|facebook']]); $is('01 unknown campaign is still refused', [$r['ok'] ?? null, strpos((string)($r['msg'] ?? ''), 'غير متاحة لك') !== false, $get()['camps']['c1']['status']], [false, true, 'paused']);
+// ad_audiences
+$sel = 'acc_ma1|act_1'; $aud = function (array $a) use ($web, $t, $sel) { return $web('p=ad_audiences&t=' . rawurlencode($sel), $a + ['_csrf' => $t, 't' => $sel]); }; $once = function () { return bin2hex(random_bytes(12)); };
+$src = ['src' => ['id' => 'src', 'name' => 'ZZ src', 'type' => 'website', 'status' => 'ready']]; $l = $src; for ($i = 1; $i <= 5; $i++) $l["d$i"] = ['id' => "d$i", 'name' => "ZZdel $i", 'type' => 'website', 'status' => 'ready']; $set(['auds' => $l, 'cut' => ['', '422', '422', '422']]);
+$h = $aud(['action' => 'delete_many', 'ids' => ['d1', 'd2', 'd3', 'd4', 'd5']]); $is('04 untried ones are named', [strpos($h, 'فلم نحاول حذف: «ZZdel 5»') !== false, array_keys($get()['auds'])], [true, ['src', 'd2', 'd3', 'd4', 'd5']]);
+$set(['auds' => $src, 'cut' => ['', '422']]); $lk = ['action' => 'create', 'type' => 'lookalike', 'name' => 'ZZ look', 'source_audience' => 'src', 'country' => 'SA', 'ratio' => 1, 'three' => 1];
+$h = $aud($lk + ['once' => $once()]); $nm = function () use ($get) { return array_values(array_diff(array_column($get()['auds'], 'name'), ['ZZ src'])); }; $is('05 form stays with the missing sizes', [$nm(), strpos($h, 'name="three_only" value="3,5"') !== false, strpos($h, '"name":"ZZ look"') !== false], [['ZZ look 1%'], true, true]);
+$h = $aud($lk + ['once' => $once(), 'three_only' => '3,5']); $is('05 only the missing ones are created', [$nm(), strpos($h, 'three_only" value') !== false], [['ZZ look 1%', 'ZZ look 3%', 'ZZ look 5%'], false]);
+$db->exec("INSERT INTO crm_leads (workspace_id, name, email, stage) SELECT $wid, 'ZZ', CONCAT('zz', a.i * 1000 + b.i * 100 + c.i * 10 + d.i, '@zz.invalid'), 'new' FROM (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9 UNION SELECT 10) a, (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) b, (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) c, (SELECT 0 i UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5 UNION SELECT 6 UNION SELECT 7 UNION SELECT 8 UNION SELECT 9) d");
+$set(['auds' => [], 'cut' => ['', '', '422'], 'sent' => 0]); $h = $aud(['action' => 'create', 'type' => 'customer_list', 'name' => 'ZZ people', 'from_crm' => 1, 'sync' => 1, 'consent' => 1, 'once' => $once()]); $s1 = $db->query("SELECT * FROM ad_aud_sync WHERE workspace_id = $wid")->fetch(PDO::FETCH_ASSOC) ?: [];
+$kept = function () use ($db, $s1) { return (int)$db->query('SELECT COUNT(*) FROM ad_aud_people WHERE sync_id = ' . (int)($s1['id'] ?? 0))->fetchColumn(); }; $is('01 daily update is on after a partial upload', [strpos($h, 'فُعّل التحديث اليومي') !== false, $kept(), (int)$get()['sent']], [true, 10000, 10000]);
+if ($s1) { $o = aud_sync_run(zernio_or_null(), $s1); $is('01 the rest goes in the next run', [$o, $kept(), (int)$get()['sent']], [[1000, 0], 11000, 11000]); }
+$ctl(['ads' => null]); echo $bad ? "adops: $bad failed of $n\n" : "OK ad operations: $n checks\n"; exit($bad ? 1 : 0);
