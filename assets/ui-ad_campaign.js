@@ -79,11 +79,20 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
       c.setOption(o); var a = document.createElement('a'); a.href = c.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: dark() ? '#081510' : '#ffffff' }); a.download = 'chart-' + metric + '.png'; document.body.appendChild(a); a.click(); a.remove(); c.dispose();
     } finally { h.remove(); }
   }
-  function chart() { var box = $('acp-chart'), none = !D.length || !MT.length || !window.echarts; box.classList.toggle('h-64', !none); $('acp-mt').classList.toggle('hidden', none || MT.length < 2); $('acp-mt').innerHTML = MT.map(function (x, i) { return '<button type="button" data-m="' + x[0] + '" class="' + (x[0] === metric ? 'on' : '') + '" title="' + (i + 1) + '">' + esc(x[1]) + '</button>'; }).join('');
+  // مكتبة الرسم كبيرة: تُحمّل حين يقترب قسم الرسم من الشاشة لا مع كل فتح للصفحة
+  var ecS = 0; // 0 لم يبدأ، 1 ينتظر الظهور أو يُحمّل
+  function needEc() {
+    if (ecS) return; ecS = 1; var box = $('acp-chart');
+    var go = function () { var s = document.createElement('script'); s.src = 'assets/vendor/echarts.min.js?v=5.5.1'; s.onload = chart; s.onerror = function () { s.remove(); box.innerHTML = '<p class="text-sm text-ink-600 text-center py-6">' + esc(T.chartE) + ' <button type="button" class="font-semibold text-brand-700 underline">' + esc(T.again) + '</button></p>'; box.querySelector('button').onclick = function () { box.innerHTML = ''; go(); }; }; document.head.appendChild(s); };
+    if (!window.IntersectionObserver) return go();
+    var io = new IntersectionObserver(function (e) { if (e.some(function (x) { return x.isIntersecting; })) { io.disconnect(); go(); } }, { rootMargin: '200px' }); io.observe(box);
+  }
+  function chart() { var box = $('acp-chart'), none = !D.length || !MT.length; box.classList.toggle('h-64', !none); $('acp-mt').classList.toggle('hidden', none || MT.length < 2); $('acp-mt').innerHTML = MT.map(function (x, i) { return '<button type="button" data-m="' + x[0] + '" class="' + (x[0] === metric ? 'on' : '') + '" title="' + (i + 1) + '">' + esc(x[1]) + '</button>'; }).join('');
     $('acp-kpi').querySelectorAll('[data-metric]').forEach(function (b) { b.classList.toggle('sel', b.dataset.metric === metric); });
     var evl = $('acp-evl'); if (evl) { evl.textContent = T.evL; evl.classList.toggle('hidden', none || !D.some(function (d, i) { return evs(i).length; })); }
     if (none && $('acp-png')) $('acp-png').classList.add('hidden');
     if (none) { box.innerHTML = '<p class="text-sm text-ink-600 text-center py-6">' + esc(T.noData) + '</p>'; return; }
+    if (!window.echarts) return needEc();
     var mt = MT.filter(function (x) { return x[0] === metric; })[0] || MT[0], v = series(mt[0]), avg = mt[0] === 'ctr' ? ctr(M) || 0 : mt[0] === 'cpc' ? cpc(M) || 0 : v.reduce(function (a, b) { return a + b; }, 0) / (v.length || 1), tc = dark() ? '#8C9992' : '#5C6862', gc = dark() ? '#1B2A24' : '#F0F4F1';
     var money1 = /spend|cpc/.test(mt[0]), fm = function (x) { return money1 ? money(x) : mt[0] === 'ctr' ? num(x, 2) + '%' : num(x); };
     ec = ec || echarts.init(box, null, { renderer: 'svg' });
