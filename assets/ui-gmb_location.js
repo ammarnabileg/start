@@ -90,25 +90,27 @@
     try { var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: X.tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'long' }).formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; }); return { date: p.year + '-' + p.month + '-' + p.day, day: JS_DAY.indexOf(p.weekday.toUpperCase()), t: (+p.hour) * 60 + (+p.minute) }; }
     catch (e) { var d = new Date(); return { date: d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2), day: d.getDay(), t: d.getHours() * 60 + d.getMinutes() }; }
   }
+  // الوقت بصيغة المتصفح نفسها التي تظهر في الخانات
+  function tm(v) { var m = mins(v); if (m == null) return v || ''; try { return '\u2068' + new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', numberingSystem: 'latn' }) + '\u2069'; } catch (e) { return v; } }
   function hoursMap() { var m = {}; dayRows().forEach(function (r) { m[r.dataset.day] = rowVal(r); }); return m; }
   function openStatus() {
     if (X.st === 'CLOSED_PERMANENTLY' || X.st === 'CLOSED_TEMPORARILY') return { open: false, shut: X.st === 'CLOSED_PERMANENTLY' ? S.shutF : S.shutT, txt: '' };
     if (!F.hours) return null;
     var m = hoursMap(), now = nowTz(), di = now.day, t = now.t, i, s, a, b;
     var prev = m[JS_DAY[(di + 6) % 7]], td = m[JS_DAY[di]], list = td && td.on ? td.sh : [];
-    if (prev && prev.on) for (i = 0; i < prev.sh.length; i++) { s = prev.sh[i]; a = mins(s.from); b = mins(s.to); if (b != null && b < a && t < b) return { open: true, txt: f(S.closesAt, s.to) }; }
+    if (prev && prev.on) for (i = 0; i < prev.sh.length; i++) { s = prev.sh[i]; a = mins(s.from); b = mins(s.to); if (b != null && b < a && t < b) return { open: true, txt: f(S.closesAt, tm(s.to)) }; }
     // المواعيد الخاصة لليوم تحل محل المواعيد العادية
     var spAll = spRows().map(function (r) { var x = $$('input:not([type=hidden])', r), en = $('input[type=hidden]', r); return { d: x[0].value, end: en && en.value || x[0].value, closed: x[1].checked, from: x[2].value, to: x[3].value }; }), on = function (dt) { return spAll.filter(function (x) { return x.d && x.d <= dt && dt <= x.end; }); }, sp = on(now.date);
     if (sp.some(function (x) { return x.closed; })) list = []; else if (sp.length) list = sp;
     for (i = 0; i < list.length; i++) {
       a = mins(list[i].from); b = mins(list[i].to); if (a == null || b == null) continue;
       if (a === b) return { open: true, txt: S.h24 };
-      if (t >= a && (b <= a || t < b)) return { open: true, txt: f(S.closesAt, list[i].to) };
-      if (t < a) return { open: false, txt: f(S.opensAt, list[i].from) };
+      if (t >= a && (b <= a || t < b)) return { open: true, txt: f(S.closesAt, tm(list[i].to)) };
+      if (t < a) return { open: false, txt: f(S.opensAt, tm(list[i].from)) };
     }
     for (i = 1; i <= 14; i++) { // اليوم التالي المفتوح فعلًا، بعد حساب الاستثناءات
       var dt = new Date(Date.parse(now.date + 'T12:00:00Z') + i * 864e5).toISOString().slice(0, 10), dn = JS_DAY[(di + i) % 7], n = m[dn], ex = on(dt), fr = ex.length ? (ex.some(function (x) { return x.closed; }) ? '' : ex[0].from) : n && n.on ? n.from : '';
-      if (fr) return { open: false, txt: f(S.opensDay, i > 6 ? dt : ($('label > span:last-child', $('.gl-day[data-day=' + dn + ']')) || {}).textContent || '', fr) };
+      if (fr) return { open: false, txt: f(S.opensDay, i > 6 ? dt : ($('label > span:last-child', $('.gl-day[data-day=' + dn + ']')) || {}).textContent || '', tm(fr)) };
     }
     return { open: false, txt: '' };
   }
@@ -342,14 +344,33 @@
     frm.setAttribute('data-no-ajax', '');
     frm.addEventListener('submit', function (e) {
       if (e.defaultPrevented || !window.fetch) { submitting = true; return; }
-      e.preventDefault(); if (frm.dataset.busy) return; frm.dataset.busy = '1';
-      var b = e.submitter || $$('button.btn-primary', frm).pop(), lab = b.textContent, fd = new FormData(frm), was = snap(fd), sent = frm.glFull && frm.glFull(); fd.append('ajax', '1');
+      e.preventDefault(); send(e.submitter, {});
+    });
+    // تعارض: ما على Google الآن بجانب ما كتبه العضو، ويختار بينهما بلا أن يضيع نصه
+    function clash(c) {
+      var old = $('.gl-clash', frm); if (old) old.remove(); if (!c) return;
+      var x = el('div', 'gl-clash mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-sm', '<div class="font-medium mb-1">' + esc(S.nowG) + '</div><div class="whitespace-pre-wrap break-words max-h-48 overflow-y-auto text-xs" tabindex="0">' + esc(c.now) + '</div>'), r = el('div', 'flex flex-wrap gap-2 mt-3'), m = btn('btn-primary !py-1.5', esc(S.mine)), t = btn('btn-ghost !py-1.5', esc(S.theirs));
+      x.setAttribute('role', 'alert'); r.appendChild(m); r.appendChild(t); x.appendChild(r); var fs = $('fieldset', frm); fs.parentNode.insertBefore(x, fs);
+      // الأرقام القديمة للسطور لا تطابق القائمة الجديدة: تُطابق بالاسم
+      m.onclick = function () { $('input[name=base]', frm).value = c.base; if (frm.glRows) frm.glRows('', []); clash(); send(null, {}); };
+      t.onclick = function () { if (dirty.some(function (d) { return d !== frm; })) return window.aiToast && aiToast(S.others, 'err'); submitting = true; var u = new URL(location.href); u.searchParams.set('refresh', '1'); u.hash = $('h2', frm).id; location.href = u.href; };
+      x.scrollIntoView({ block: 'center', behavior: 'smooth' }); m.focus({ preventScroll: true });
+    }
+    function send(sub, more) {
+      if (frm.dataset.busy) return; frm.dataset.busy = '1';
+      var b = sub || $$('button.btn-primary', frm).pop(), lab = b.textContent, fd = new FormData(frm), was = snap(fd), sent = frm.glFull && frm.glFull(); fd.append('ajax', '1'); Object.keys(more).forEach(function (k) { fd.append(k, more[k]); });
       // رقم لم يلمسه العضو يُرسل كما ورد من Google حتى لا يُعد تغييرًا
       var ph = $('input[name=phone]', frm); if (ph && !ph.dataset.touched) fd.set('phone', ph.defaultValue);
       b.disabled = true; b.textContent = S.saving;
       var fin = function () { delete frm.dataset.busy; b.disabled = false; b.textContent = lab; };
       fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.ok) { fin(); return window.aiToast && aiToast(j.error || S.fail, 'err'); }
+        if (!j.ok) {
+          fin(); if (j.ask && window.fxAsk) return fxAsk(j.ask, { danger: true }).then(function (y) { if (y) send(null, { sp_ok: '1' }); });
+          clash(j.conflict); var er = j.row != null && sent && sent[j.row];
+          if (er) { er.classList.add('gl-bad'); er.scrollIntoView({ block: 'center' }); $('input', er).focus({ preventScroll: true }); er.addEventListener('input', function () { er.classList.remove('gl-bad'); }, { once: true }); }
+          return window.aiToast && aiToast(j.error || S.fail, 'err');
+        }
+        clash();
         window.aiToast && aiToast(j.message, 'ok');
         // ما كُتب أثناء الحفظ يبقى غير محفوظ. والبصمة من رد الحفظ نفسه، فلا نعتمد تغييرًا لم يره العضو
         var same = snap(new FormData(frm)) === was; if (j.base && $('input[name=base]', frm)) $('input[name=base]', frm).value = j.base; if (j.rows != null && sent) frm.glRows(j.rows, sent);
@@ -358,7 +379,7 @@
         var c0 = $('input[name=currency0]', frm); if (c0) c0.value = fd.get('currency').toUpperCase(); if (same) clean(frm); fin();
         if (j.warn && window.fxAsk) fxAsk(j.warn);
       }).catch(function () { fin(); window.aiToast && aiToast(S.fail, 'err'); });
-    });
+    }
   });
   $('#gl-dirty-save').onclick = function () { if (dirty[0]) dirty[0].requestSubmit(); };
   $('#gl-dirty-go').onclick = function () { if (dirty[0]) dirty[0].scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -383,7 +404,9 @@
       n.style.display = k ? '' : 'none'; n.textContent = k;
       saveB.textContent = k ? f(S.saveN, k + 1) : label0;
     };
-    $('.gl-also-t', box).onclick = function () { var o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; this.setAttribute('aria-expanded', o); chev.style.transform = o ? 'rotate(180deg)' : ''; if (o) q.focus(); };
+    // القائمة تُرسم مرة عند أول فتح
+    var draw = function () { var l = $('.gl-also-l', box); if (l.childNodes.length) return; l.innerHTML = X.locs.map(function (o) { return '<label class="gl-also-i cursor-pointer select-none" data-q="' + esc((o[1] + ' ' + o[2]).toLowerCase()) + '"><input type="checkbox" name="also[]" value="' + esc(o[0]) + '" class="peer sr-only"><span class="inline-flex flex-col rounded-xl border border-ink-200 bg-white px-3 py-1.5 text-sm hover:border-brand-400 peer-checked:bg-brand-600 peer-checked:border-brand-600 peer-checked:text-white transition"><span class="font-medium">' + esc(o[1]) + '</span>' + (o[2] ? '<span class="text-[11px] opacity-75">' + esc(o[2]) + '</span>' : '') + '</span></label>'; }).join(''); };
+    $('.gl-also-t', box).onclick = function () { draw(); var o = body.style.display === 'none'; body.style.display = o ? '' : 'none'; this.setAttribute('aria-expanded', o); chev.style.transform = o ? 'rotate(180deg)' : ''; if (o) q.focus(); };
     q.addEventListener('input', function () { var s = q.value.trim().toLowerCase(); $$('.gl-also-i', box).forEach(function (l) { l.style.display = !s || l.dataset.q.indexOf(s) > -1 ? '' : 'none'; }); });
     var setAll = function (on) { $$('.gl-also-i', box).forEach(function (l) { if (l.style.display !== 'none') $('input', l).checked = on; }); paint(); changed(frm); };
     $('.gl-also-all', box).onclick = function () { setAll(true); };
@@ -392,11 +415,13 @@
     frm.addEventListener('submit', function (e) {
       var p = picked(); if (!p.length) return;
       var names = p.map(function (i) { return '• ' + $$('span span', i.closest('label')).map(function (s) { return s.textContent.trim(); }).join(' - '); }).join('\n');
-      var q = (frm.dataset.glAsk ? frm.dataset.glAsk + '\n\n' : '') + f(S.confirmN, p.length) + '\n' + names + '\n\n' + S.confirmEnd; if (!(window.fxGate ? fxGate(e, q, { danger: !!frm.dataset.glAsk }) : confirm(q))) { e.preventDefault(); e.stopImmediatePropagation(); submitting = false; }
+      var q = (frm.dataset.glAsk ? frm.dataset.glAsk + '\n\n' : '') + f(($('input[name=sp_mode]:checked', frm) || {}).value === 'add' ? S.confirmAdd : S.confirmN, p.length) + '\n' + names + '\n\n' + S.confirmEnd; if (!(window.fxGate ? fxGate(e, q, { danger: !!frm.dataset.glAsk }) : confirm(q))) { e.preventDefault(); e.stopImmediatePropagation(); submitting = false; }
     }, true);
     paint();
   });
 
+  // بعد إضافة رابط أو تعديله يتبدل قسم الروابط وحده
+  document.addEventListener('fx:swapped', function () { F.actions = form('actions'); refresh(); });
   refresh();
   setInterval(refresh, 60000);
 })();
