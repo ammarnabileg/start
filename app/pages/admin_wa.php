@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'send'
                 if ($ll) { uc_wa_send($ll, $to, $txt); $mine ? log_activity('my_wa.send') : log_activity('admin.wa_send_line', $ll . ' ' . $to); } else { wa_agent_send($to, $txt, 'staff'); log_activity('admin.wa_send', $to); }
                 $res = ['ok' => true]; $mk = 'ok';
             } catch (Throwable $e) {
-                $mb = $ll && (($hc = (int)($GLOBALS['uc_wa_http'] ?? -1)) === 0 || $hc >= 500); // رد 5xx قد يأتي بعد الإرسال $mk = $mb ? 'maybe' : '';
+                $mb = $ll && (($hc = (int)($GLOBALS['uc_wa_http'] ?? -1)) === 0 || $hc >= 500); $mk = $mb ? 'maybe' : ''; // رد 5xx قد يأتي بعد الإرسال
                 error_log('wa send: ' . mb_substr($e->getMessage(), 0, 200));
                 $res = $mb ? ['ok' => false, 'maybe' => true, 'error' => t('انقطع الاتصال أثناء الإرسال، وربما وصلت الرسالة. راجع المحادثة قبل إعادتها.')] : ['ok' => false, 'error' => $ll && isset($GLOBALS['uc_wa_http']) ? t('لم تُرسل الرسالة. تأكد أن الرقم على واتساب وأن رقمك متصل.') : t('لم تُرسل الرسالة: %s', mb_substr($e->getMessage(), 0, 200))];
             }
