@@ -37,6 +37,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     $l = array_values(array_filter($s['posts'], function ($p) use ($key) { return $p['_key'] === $key && (empty($_GET['status']) || $p['status'] === $_GET['status']); }));
     if ($s['hide'] > 0) { $s['hide']--; $l = array_values(array_filter($l, function ($p) { return empty($p['_late']); })); }
     $r = ['posts' => (int)($_GET['page'] ?? 1) > 1 ? [] : array_reverse($l), 'total' => count($l)];
+    if (!empty($s['pg'])) { $l = array_reverse($l); $li = (int)($_GET['limit'] ?? 10); $r = ['posts' => array_slice($l, ((int)($_GET['page'] ?? 1) - 1) * $li, $li), 'pagination' => ['total' => count($l), 'pages' => (int)ceil(count($l) / $li)]]; $s['seen'][] = ($_GET['status'] ?? '') . '/' . $li; } // صفحات حقيقية عند الطلب
 } elseif ($u === '/v1/posts') {
     $f = $s['fail'] ? array_shift($s['fail']) : ''; $s['log'][] = 'POST ' . $f; // لكل طلب إنشاء خطأ من القائمة
     if ($f === '422') { $code = 422; $r = ['error' => 'rejected']; }
