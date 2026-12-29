@@ -10801,4 +10801,9 @@ Here is your quote: %s
     "أعضاء بلا نشاط في هذه الفترة: %s" => "Members with no activity in this period: %s",
     "المنشورات القصيرة (أقل من 100 حرف) تفاعلها أعلى %s مرة." => "Short posts (under 100 characters) get %s times more engagement.",
     "المنشورات الطويلة (أكثر من 500 حرف) تفاعلها أعلى %s مرة." => "Long posts (over 500 characters) get %s times more engagement.",
+    "اعرض ترسيات هذا الشهر" => "Show this month's awards",
+    "دول عربية مغطّاة" => "Arab countries covered",
+    "المصدر بالعربية" => "Arabic source",
+    "صُدّرت الترسيات الظاهرة: %s" => "Awards exported: %s",
+    "انقطع الاتصال قبل أن يصل التأكيد، وربما نُفّذ طلبك. راجع القائمة قبل أن تعيد المحاولة." => "The connection dropped before a confirmation arrived, so your request may have gone through. Check the list before trying again.",
 ];
