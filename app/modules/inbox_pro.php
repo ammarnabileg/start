@@ -16,6 +16,28 @@ function ip_conversations(Zernio $z, array $filters): array
     return $z->request('GET', '/v1/inbox/conversations', $filters);
 }
 
+/**
+ * الفلاتر (غير مقروء، لي، الحالة) في المحادثات الأقدم من أحدث 30: الخدمة لا تعرف الإسناد ولا الحالة، فنقرأ حتى 1000 محادثة ونصفّيها هنا.
+ * $f: unread وmine وstate. ترجع ['data' => ..., 'pagination' => ...] بشكل القائمة العادية نفسه.
+ */
+function ip_scan(Zernio $z, array $filters, array $f, int $wid, int $me): array
+{
+    $meta = conv_meta_all($wid); $want = null; // المحادثات المعروفة لدينا: عند العثور عليها كلها نتوقف
+    if ($f['mine'] || in_array($f['state'], ['pending', 'closed'], true)) { $want = []; foreach ($meta as $id => $m) if ((!$f['mine'] || (int)$m['assignee_id'] === $me) && ($f['state'] === '' || $m['state'] === $f['state'])) $want[(string)$id] = 1; }
+    $out = []; $cur = $filters['cursor'] ?? null; $more = false; if ($want === []) return ['data' => [], 'pagination' => ['hasMore' => false]];
+    for ($i = 0; $i < 10; $i++) {
+        $r = ip_conversations($z, ['limit' => 100, 'cursor' => $cur] + $filters);
+        foreach ($r['data'] ?? [] as $c) {
+            $id = (string)($c['id'] ?? ''); if ($id === '' || ($f['unread'] && empty($c['unreadCount'])) || ($want !== null && !isset($want[$id]))) continue;
+            if ($f['state'] === 'open' && ($meta[$id]['state'] ?? 'open') !== 'open') continue;
+            $out[$id] = $c;
+        }
+        $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null; $more = (bool)$cur;
+        if (!$more || count($out) >= 60 || ($want !== null && !$f['unread'] && count($out) >= count($want))) { if ($want !== null && !$f['unread'] && count($out) >= count($want)) $more = false; break; }
+    }
+    return ['data' => array_values($out), 'pagination' => ['hasMore' => $more, 'nextCursor' => $cur]];
+}
+
 function ip_search_conversations(Zernio $z, array $filters): array
 {
     return $z->request('GET', '/v1/inbox/conversations/search', $filters);
