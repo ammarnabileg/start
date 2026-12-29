@@ -1778,4 +1778,9 @@ return [
         "CREATE TABLE IF NOT EXISTS frm_files (name VARCHAR(40) NOT NULL PRIMARY KEY, workspace_id INT NOT NULL, response_id INT NOT NULL, INDEX (response_id)) DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS frm_revs (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, user_id INT NULL, data MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, form_id, id)) DEFAULT CHARSET=utf8mb4",
     ],
+    // هدف الشركة للصفقات ولقيمة المبيعات مكانه واحد: جدول الأهداف. ما كُتب من قبل في تقارير المبيعات يُنقل إليه، والموجود فيه يبقى
+    '122_goals_one_place' => [
+        "INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) SELECT w.id, RIGHT(s.name, 7), 'sales', CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.value')) + 0 END, NOW() FROM settings s JOIN workspaces w ON s.name = CONCAT('crm_goals_', w.id, '_', RIGHT(s.name, 7)) WHERE s.name LIKE 'crm\\_goals\\_%' AND CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.value')) + 0 ELSE 0 END > 0",
+        "INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) SELECT w.id, RIGHT(s.name, 7), 'won', CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.won')) + 0 END, NOW() FROM settings s JOIN workspaces w ON s.name = CONCAT('crm_goals_', w.id, '_', RIGHT(s.name, 7)) WHERE s.name LIKE 'crm\\_goals\\_%' AND CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.won')) + 0 ELSE 0 END > 0",
+    ],
 ];
