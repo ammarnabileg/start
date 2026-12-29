@@ -161,6 +161,7 @@ function mi_html_out(string $h, int $ext = 0): string
         foreach (iterator_to_array($n->childNodes) as $c) {
             if ($c instanceof DOMText) continue; if (!$c instanceof DOMElement) { $n->removeChild($c); continue; }
             $t = strtolower($c->tagName); if (in_array($t, $kill, true)) { $n->removeChild($c); continue; }
+            if ($ext > 1 && $t === 'div' && $c->hasAttribute('data-sigb')) { sig_walk($c, true); $dr = $c->getAttribute('dir'); foreach (iterator_to_array($c->attributes) as $a) $c->removeAttribute($a->name); if (in_array($dr, ['rtl', 'ltr', 'auto'], true)) $c->setAttribute('dir', $dr); $c->setAttribute('style', 'margin-top:16px;line-height:normal'); continue; } // التوقيع يصل كما حُفظ
             $walk($c); if (!in_array($t, $ok, true)) { while ($c->firstChild) $n->insertBefore($c->firstChild, $c); $n->removeChild($c); continue; }
             $at = []; foreach ($c->attributes as $a) $at[strtolower($a->name)] = $a->value; foreach (array_keys($at) as $k) $c->removeAttribute($k);
             if (isset($at['style']) && ($v = $css($at['style'])) !== '') $c->setAttribute('style', $v); if (in_array($at['dir'] ?? '', ['rtl', 'ltr', 'auto'], true)) $c->setAttribute('dir', $at['dir']);
