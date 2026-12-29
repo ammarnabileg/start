@@ -92,7 +92,7 @@ $place = function () use ($z, $fx, $leadBy, &$leadId): ?string {
         $body = ['to' => $to, 'fromNumber' => $from, 'forwardTo' => 'tel:' . $fwd];
         $g = trim((string)($_POST['greeting'] ?? '')); if ($g !== '') $body['greeting'] = mb_substr($g, 0, 1000);
         if (session_status() === PHP_SESSION_ACTIVE && !empty($_POST['action']) && $_POST['action'] === 'call_json') session_write_close();
-        if (!$fx) ph_place_call($z, $body);
+        if (!$fx) sess_free(function () use ($z, $body) { return ph_place_call($z, $body); });
         ph_unclaim('call', $claim); ph_claim('call', $claim, 60); // الحجز أطول من مهلة الطلب (120 ثانية)، ويقصر بعد نجاح مؤكد
         log_activity('call.place', $from . ' -> ' . $to);
         $l = $leadBy($to); // النشاط يُكتب في ملف عميل يحق للعضو تعديله فقط
@@ -130,6 +130,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $adv = $own && !empty($own['pstnForwardTo']) && !preg_match('/^tel:/', (string)$own['pstnForwardTo']);
             if (!$own || ($own['status'] ?? '') !== 'active' || (isset($own['hostedByZernio']) && !$own['hostedByZernio'])) {
                 flash('error', t('الرقم مش موجود.'));
+            } elseif (is_string($_POST['was'] ?? null) && $_POST['was'] !== ph_voice_sig($own)) {
+                flash('error', t('غيّر زميلك إعدادات هذا الرقم بعد أن فتحت الصفحة، فلم نحفظ حتى لا يضيع تعديله. راجع القيم الجديدة ثم احفظ.'));
             } elseif (!empty($own['ivrEnabled'])) {
                 flash('error', t('على هذا الرقم قائمة اختيارات آلية، فلم تُحفظ الإعدادات حتى لا تُمسح. عدّلها من حساب خدمة الاتصال.'));
             } elseif ($fwdRaw !== '' && $fwd === '') {
@@ -143,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'voicemailGreeting' => mb_substr(trim((string)($_POST['greeting'] ?? '')), 0, 1000),
                 ];
                 if ($fwd === '' && $adv) unset($body['forwardTo']); // تحويل متقدم (sip/wss) قائم والخانة فارغة: يبقى كما هو
-                ph_voice_settings($z, (string)$_POST['id'], $body);
+                sess_free(function () use ($z, $body) { return ph_voice_settings($z, (string)$_POST['id'], $body); });
                 log_activity('call.settings', (string)($own['phoneNumber'] ?? '') . ($fwd !== '' ? ' -> ' . $fwd : ''));
                 flash('success', t('إعدادات المكالمات اتحفظت.'));
             }
@@ -347,7 +349,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
         if (!$setN): ?><p class="text-sm text-ink-600"><?= e(t('لا يوجد رقم مفعّل يمكن ضبط مكالماته الآن. تظهر الإعدادات هنا بعد تفعيل الرقم.')) ?> <a class="link" href="<?= e(url('phone_numbers')) ?>"><?= e(t('أرقام الشركة')) ?></a></p><?php endif; ?>
         <?php foreach ($numbers as $n): if (($n['status'] ?? '') !== 'active' || (isset($n['hostedByZernio']) && !$n['hostedByZernio'])) continue; ?>
           <form method="post" id="n-<?= e((string)($n['_id'] ?? '')) ?>" class="border-t border-ink-100 pt-4 mt-4 grid sm:grid-cols-2 gap-3 scroll-mt-24">
-            <?= csrf_field() ?><input type="hidden" name="action" value="settings"><input type="hidden" name="id" value="<?= e($n['_id'] ?? '') ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="settings"><input type="hidden" name="was" value="<?= e(ph_voice_sig($n)) ?>"><input type="hidden" name="id" value="<?= e($n['_id'] ?? '') ?>">
             <?php $customFwd = !empty($n['pstnForwardTo']) && !preg_match('/^tel:/', (string)$n['pstnForwardTo']); $ivr = !empty($n['ivrEnabled']); ?>
             <div class="sm:col-span-2 font-semibold" dir="ltr" style="unicode-bidi:plaintext"><?= e($n['phoneNumber'] ?? '') ?> <?php if (empty($n['pstnVoiceEnabled'])): ?><span class="badge"><?= e(t('المكالمات مقفولة')) ?></span><?php endif; ?></div>
             <label class="block"><span class="label"><?= e(t('حوّل المكالمات على')) ?></span><input name="forward" data-phone="any" data-phone-req <?= $ivr ? 'disabled' : '' ?> class="input" dir="ltr" placeholder="<?= e(cx_phone()) ?>" value="<?= e($customFwd ? '' : preg_replace('/^tel:/', '', (string)($n['pstnForwardTo'] ?? ''))) ?>"></label>

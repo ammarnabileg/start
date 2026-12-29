@@ -11448,4 +11448,8 @@ Here is your quote: %s
     'يوجد مجلد باسم «%s»، والاسمان يختلفان في حالة الأحرف فقط. اختر اسمًا آخر.' => 'A folder named “%s” already exists and differs only in letter case. Choose another name.',
     'الوسوم أطول من 500 حرف (%s). احذف بعضها ثم احفظ.' => 'The tags are longer than 500 characters (%s). Remove some, then save.',
     'مدة الرابط بين يوم واحد و365 يومًا.' => 'A link can last from 1 to 365 days.',
+    "تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل. أكّد الإرسال صراحة إن كنت متأكدًا أن هذا الرقم لم يطلب الإيقاف." => "We couldn't check the list of people who asked to stop messages. Confirm sending only if you are sure this number did not opt out.",
+    "القائمة أكبر من 5000 رقم، فلم يُنزَّل ملف ناقص. نزّلها من حساب خدمة الأرقام." => "The list has more than 5,000 numbers, so we did not download a partial file. Download it from your phone service account.",
+    "غيّر زميلك إعدادات هذا الرقم بعد أن فتحت الصفحة، فلم نحفظ حتى لا يضيع تعديله. راجع القيم الجديدة ثم احفظ." => "A teammate changed this number's settings after you opened the page, so nothing was saved. Review the new values, then save.",
+    "تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل لهذا الرقم." => "We couldn't check whether this number asked to stop messages.",
 ];
