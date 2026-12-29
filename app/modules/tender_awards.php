@@ -294,6 +294,7 @@ function taw_to_lead(array $a): array
     $lid = (int)($r['id'] ?? 0); if (!$lid) throw new RuntimeException(t('تعذّر إضافة العميل.'));
     $items = []; $sum = 0.0;
     foreach ($m as $s) { $pr = (float)preg_replace('/[^\d.]/', '', strtr((string)$s['price'], ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', ',' => ''])); $items[] = ['t' => $s['name'], 'q' => 1, 'p' => $pr]; $sum += $pr; }
+    if ($l0 = crm_lead($lid)) crm_past_sale($l0, $sum, 'open'); // شركة عميلة عندنا أصلًا: بيعها السابق يبقى في الأرقام
     db()->prepare("INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status) VALUES (?, ?, ?, ?, ?, 'open')")->execute([(int)ws('id'), $lid, (int)(current_user()['id'] ?? 0) ?: null, mb_substr(t('عرض لـ %s', $a['winner']), 0, 255), $sum]);
     $did = (int)db()->lastInsertId();
     if ($items) save_setting('crm_deal_items_' . $did, json_encode($items, JSON_UNESCAPED_UNICODE));
