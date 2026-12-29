@@ -60,7 +60,7 @@ function mi_bound(string $v, bool $end): string
 function mi_list(int $uid, string $em, array $f, string $skip): array
 {
     $g = function (string $k, int $n = 120) use ($f): string { return is_string($f[$k] ?? null) ? trim(mb_substr($f[$k], 0, $n)) : ''; };
-    $fo = in_array($g('fo'), MI_FOLDERS, true) ? $g('fo') : 'inbox'; $out = in_array($fo, ['sentitems', 'drafts'], true); $r = in_array($g('r'), ['yesterday', 'week', 'all'], true) ? $g('r') : 'today'; $u = $g('u') === '1'; $at = $g('a') === '1'; $big = $g('b') === '1'; $asc = $g('so') === 'old';
+    $fo = in_array($g('fo'), MI_FOLDERS, true) ? $g('fo') : 'inbox'; $xf = $g('fo', 420); if (strpos($xf, 'x:') === 0 && preg_match(MN_RX, substr($xf, 2))) $fo = rawurlencode(substr($xf, 2)); $out = in_array($fo, ['sentitems', 'drafts'], true); $r = in_array($g('r'), ['yesterday', 'week', 'all'], true) ? $g('r') : 'today'; $u = $g('u') === '1'; $at = $g('a') === '1'; $big = $g('b') === '1'; $asc = $g('so') === 'old';
     $q = trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/["\\\\:()<>=*]|\b(AND|OR|NOT|NEAR)\b/u', ' ', $g('q')))); if ($g('q') !== '' && mb_strlen($q) < 2) throw new RuntimeException(t('اكتب حرفين على الأقل للبحث.'));
     $a = mi_bound($g('from'), false); $b = mi_bound($g('to'), true); if ($a !== '' && $b !== '' && $a >= $b) throw new RuntimeException(t('تاريخ البداية بعد تاريخ النهاية.')); if ($a === '' && $b === '' && $q === '' && $r !== 'all') [$a, $b] = mi_range($r);
     $root = uc_ms_root(uc_mail_get($uid, $em)); $sel = '$top=' . MI_PAGE . '&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
