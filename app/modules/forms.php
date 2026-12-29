@@ -505,11 +505,15 @@ function pub_notice(int $code, string $title, string $text = ''): void
     exit('<!doctype html><html lang="' . ($rtl ? 'ar' : 'en') . '" dir="' . ($rtl ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . e($title) . '</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F6F8F6;color:#081510;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#5C6862;line-height:1.7}@media (prefers-color-scheme:dark){body{background:#0B1511;color:#E8EFEA}p{color:#A6B4AC}}</style></head><body><main><h1>' . e($title) . '</h1>' . ($text !== '' ? '<p>' . e($text) . '</p>' : '') . '</main></body></html>');
 }
 /** لون نص مقروء فوق لون الشركة */
-function pub_ink(string $hex): string
+function pub_lum(string $hex): float
 {
     $c = array_map(function ($h) { $v = hexdec($h) / 255; return $v <= 0.03928 ? $v / 12.92 : pow(($v + 0.055) / 1.055, 2.4); }, str_split(substr($hex, 1), 2));
-    return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2] > 0.4 ? '#081510' : '#ffffff';
+    return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
 }
+/** الأبيض أو الداكن فوق اللون: الأعلى تباينًا منهما */
+function pub_ink(string $hex): string { return pub_lum($hex) > 0.195 ? '#081510' : '#ffffff'; }
+/** لون الشركة نصًا على خلفية فاتحة، والداكن بدله إن كان لا يُقرأ */
+function pub_ink_on_white(string $hex): string { return pub_lum($hex) > 0.17 ? '#081510' : $hex; }
 /** «الأحد 4 يناير 2027، 10:30 ص» */
 function pub_when(DateTime $d): string
 {
