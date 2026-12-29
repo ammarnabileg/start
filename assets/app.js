@@ -133,7 +133,7 @@ window.arNorm = function (s) { return String(s || '').toLowerCase().replace(/[\u
   function closeFloating(e) {
     document.querySelectorAll('details[data-dropdown][open]').forEach(function (d) {
       var m = d.querySelector('.menu');
-      if (m && m.style.position === 'fixed' && !(e && e.target && m.contains(e.target))) d.removeAttribute('open');
+      if (m && m.style.position === 'fixed' && !(e && e.target instanceof Node && m.contains(e.target))) d.removeAttribute('open');
     });
   }
   window.addEventListener('resize', closeFloating);
