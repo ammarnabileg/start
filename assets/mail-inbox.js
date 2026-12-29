@@ -28,7 +28,8 @@
     keep0(); fv = 't:' + v; press(b); lay(); var s = ++seq; N.textContent = ''; L.setAttribute('aria-busy', 'true'); L.innerHTML = '<div class="mi-sk"></div><div class="mi-sk"></div><div class="mi-sk"></div>';
     get({ ajax: 'tagged', v: v }).then(function (j) { if (s !== seq) return; L.setAttribute('aria-busy', 'false'); N.textContent = T.count.replace('%s', j.items.length); L.innerHTML = (j.items.length ? j.items.map(flat).join('') : '<div class="ds-state"><div class="ds-state-text">' + e(T.tg.none) + '</div></div>') + (j.gone || j.more ? '<p class="mf-h mf-e">' + e(j.more ? T.tg.more : T.tg.gone.replace('%s', j.gone)) + '</p>' : ''); }).catch(function (x) { if (s !== seq) return; L.setAttribute('aria-busy', 'false'); fail(L, x.message, function () { MH.tview(v, b); }); });
   };
-  MH.reload = function () { stash = {}; if (fv.slice(0, 2) === 't:') { var k = fv.slice(2), b = W.querySelector('[data-f="' + fv + '"]'); if (b) return MH.tview(k, b); } if (!fv) load(0); }; MH.fv = function () { return fv; }; MH.byid = byid; MH.sel = function () { return all(selN()); }; MH.ubar = ubar; MH.dlg = function (h, x) { mgDlg(h, x); return [TM, TF]; }; MH.seld = function () { selOff(); }; MH.last = function () { return qd; }; MH.stale = function () { stash = {}; };
+  MH.views = {}; MH.view = function (v, b) { keep0(); fv = v; press(b); lay(); ++seq; N.textContent = ''; }; MH.fail = fail; MH.kind = function (n) { return kind(n); }; MH.down = function (u, n) { down(u, n); };
+  MH.reload = function () { stash = {}; if (MH.views[fv]) return MH.views[fv](W.querySelector('[data-f="' + fv + '"]')); if (fv.slice(0, 2) === 't:') { var k = fv.slice(2), b = W.querySelector('[data-f="' + fv + '"]'); if (b) return MH.tview(k, b); } if (!fv) load(0); }; MH.fv = function () { return fv; }; MH.byid = byid; MH.sel = function () { return all(selN()); }; MH.ubar = ubar; MH.dlg = function (h, x) { mgDlg(h, x); return [TM, TF]; }; MH.seld = function () { selOff(); }; MH.last = function () { return qd; }; MH.stale = function () { stash = {}; };
   // تفضيلات العرض على هذا الجهاز
   var pr = { dn: 'cozy', ln: '1', so: 'new', gr: '1', ac: 'green', bg: 'none', hc: '0', mo: '1' }; try { var p0 = JSON.parse(localStorage.getItem('mi_view') || '{}'); Object.keys(pr).forEach(function (k) { if (typeof p0[k] === 'string') pr[k] = p0[k]; }); } catch (x) {}
   function look() { W.dataset.dn = pr.dn; W.dataset.ln = pr.ln; ['ac', 'bg', 'hc', 'mo'].forEach(function (k) { W.dataset[k] = pr[k]; }); } look();
@@ -733,7 +734,7 @@
     if (b) { ev.preventDefault(); b.click(); }
   });
   var bx = W.querySelector('.mi-box'); if (bx) bx.onchange = function () { box = bx.value; var u = new URL(location.href); u.searchParams.set('box', box); location.href = u; };
-  document.querySelector('[data-mi-re]').onclick = function () { fd = null; stash = {}; if (fv === 'mine') mine(); else if (fv === 'later') later(); else if (fv.slice(0, 2) === 't:') MH.reload(); else if (fv) follow(); else load(0); };
+  document.querySelector('[data-mi-re]').onclick = function () { fd = null; stash = {}; if (fv === 'mine') mine(); else if (fv === 'later') later(); else if (fv.slice(0, 2) === 't:' || MH.views[fv]) MH.reload(); else if (fv) follow(); else load(0); };
   // ملخص الصباح على واتساب
   (function () {
     var M = W.querySelector('.mv-d'), f = M.querySelector('form'), st = M.querySelector('[data-mvn]'), v = T.mv;
