@@ -871,15 +871,15 @@ function ps_seasons(string $from, string $to): array
     $c = strtoupper(ws_country() ?: 'EG');
     $L = function ($ar, $en) { return is_rtl() ? $ar : $en; };
     $fixed = [
-        ['01-01', $L('رأس السنة الميلادية', 'New Year'), $L('🎉 سنة جديدة سعيدة! إيه أول هدف عندك السنة دي؟', '🎉 Happy New Year! What is your first goal this year?'), ''],
+        ['01-01', $L('رأس السنة الميلادية', 'New Year'), $L('🎉 سنة جديدة سعيدة! ما أول هدف لك هذا العام؟', '🎉 Happy New Year! What is your first goal this year?'), ''],
         ['02-14', $L('عيد الحب', "Valentine's Day"), $L('💝 عرض خاص بمناسبة عيد الحب: [العرض]', "💝 Valentine's special: [Offer]"), ''],
         ['02-22', $L('يوم التأسيس', 'Founding Day'), $L('🇸🇦 يوم التأسيس.. نفتخر بتاريخنا. [رسالة الشركة]', '🇸🇦 Founding Day. Proud of our history. [Message]'), 'SA'],
-        ['03-21', $L('عيد الأم', "Mother's Day"), $L('🌷 كل سنة وكل أم بخير. هدية لست الحبايب: [العرض]', "🌷 Happy Mother's Day! A gift for her: [Offer]"), 'EG'],
-        ['05-01', $L('عيد العمال', 'Labour Day'), $L('👷 تحية لكل اللي بيشتغلوا بإيدهم وقلبهم. شكرًا لفريقنا!', '👷 Thank you to everyone who builds with their hands. Thanks, team!'), ''],
+        ['03-21', $L('عيد الأم', "Mother's Day"), $L('🌷 كل عام وكل أم بخير. هدية لأغلى الناس: [العرض]', "🌷 Happy Mother's Day! A gift for her: [Offer]"), 'EG'],
+        ['05-01', $L('عيد العمال', 'Labour Day'), $L('👷 تحية لكل من يعمل بيده وقلبه. شكرًا لفريقنا!', '👷 Thank you to everyone who builds with their hands. Thanks, team!'), ''],
         ['09-23', $L('اليوم الوطني السعودي', 'Saudi National Day'), $L('🇸🇦 اليوم الوطني.. همة حتى القمة. عرض خاص: [العرض]', '🇸🇦 National Day. Special offer: [Offer]'), 'SA'],
-        ['10-06', $L('ذكرى 6 أكتوبر', 'October 6'), $L('🇪🇬 كل سنة ومصر منورة. [رسالة الشركة]', '🇪🇬 Happy October 6. [Message]'), 'EG'],
+        ['10-06', $L('ذكرى 6 أكتوبر', 'October 6'), $L('🇪🇬 كل عام ومصر بخير. [رسالة الشركة]', '🇪🇬 Happy October 6. [Message]'), 'EG'],
         ['11-11', $L('11.11', 'Singles Day 11.11'), $L('🛍 عروض 11.11: خصم [النسبة]% ليوم واحد فقط!', '🛍 11.11 deals: [Percent]% off, one day only!'), ''],
-        ['12-25', $L('الكريسماس', 'Christmas'), $L('🎄 عيد ميلاد مجيد لكل اللي بيحتفلوا', '🎄 Merry Christmas to all who celebrate'), ''],
+        ['12-25', $L('الكريسماس', 'Christmas'), $L('🎄 عيد ميلاد مجيد لكل من يحتفل به', '🎄 Merry Christmas to all who celebrate'), ''],
     ];
     $islamic = [ // تقريبي
         '2026-02-18' => [$L('بداية رمضان', 'Ramadan begins'), $L('🌙 رمضان كريم! [عرض رمضان أو مواعيد العمل في رمضان]', '🌙 Ramadan Kareem! [Ramadan offer or hours]')],

@@ -1001,10 +1001,10 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $top = [];
             foreach (array_slice($R['cur']['top'] ?? [], 0, 5) as $pst) { $an = (array)($pst['analytics'] ?? []); $top[] = ['text' => mb_substr(preg_replace('/\s+/u', ' ', (string)($pst['content'] ?? '')), 0, 90), 'platform' => (string)($pst['platform'] ?? ''), 'impressions' => (int)($an['impressions'] ?? 0), 'engagement' => round(an_engagement($an))]; }
             $sugg = [];
-            if (($ct['impressions'] ?? 0) < ($pt['impressions'] ?? 0) * 0.9) $sugg[] = 'الوصول نزل عن الفترة السابقة (' . $chg($ct['impressions'], $pt['impressions']) . ') - جرّب أوقات نشر مختلفة ومحتوى بصري أقوى.';
-            if (($ct['rate'] ?? 0) < 1) $sugg[] = 'معدل التفاعل منخفض (' . number_format((float)($ct['rate'] ?? 0), 2) . '%) - ركّز على هوك أول سطر ودعوة واضحة للتفاعل.';
-            if ((int)($ct['postCount'] ?? 0) < 8) $sugg[] = 'عدد المنشورات قليل (' . (int)($ct['postCount'] ?? 0) . ') - زوّد وتيرة النشر للثبات.';
-            if (($R['cur']['fol']['gain'] ?? 0) <= 0) $sugg[] = 'المتابعون مش بيزيدوا - جرّب محتوى قابل للمشاركة وتعاونات.';
+            if (($ct['impressions'] ?? 0) < ($pt['impressions'] ?? 0) * 0.9) $sugg[] = 'انخفض الوصول عن الفترة السابقة (' . $chg($ct['impressions'], $pt['impressions']) . ') - جرّب أوقات نشر مختلفة ومحتوى بصري أقوى.';
+            if (($ct['rate'] ?? 0) < 1) $sugg[] = 'معدل التفاعل منخفض (' . number_format((float)($ct['rate'] ?? 0), 2) . '%) - ركّز على سطر أول جاذب ودعوة واضحة للتفاعل.';
+            if ((int)($ct['postCount'] ?? 0) < 8) $sugg[] = 'عدد المنشورات قليل (' . (int)($ct['postCount'] ?? 0) . ') - زِد وتيرة النشر وحافظ على انتظامها.';
+            if (($R['cur']['fol']['gain'] ?? 0) <= 0) $sugg[] = 'لا يزيد عدد المتابعين. جرّب محتوى قابلًا للمشاركة وتعاونات.';
             if (!$sugg) $sugg[] = 'الأداء مستقر - واصل نفس الإيقاع وراقب أفضل المنشورات وكرّر نمطها.';
             return $text([
                 'period' => ['from' => $per['from'], 'to' => $per['to']],
@@ -1087,7 +1087,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $brief = trim((string)($args['brief'] ?? $args['goal'] ?? '')); if ($brief === '') return $err('brief is required: what to advertise and the objective. Ask the user for the service, budget, and markets if missing.');
             try { $targets = ads_usable_accounts($z, ads_connections($z)); } catch (Throwable $x) { $targets = []; }
-            if (!$targets) return $err('مفيش حساب إعلانات مربوط. اربط حساب Meta/LinkedIn Ads من اللوحة أول، وبعدين اطلب مني أبني الحملة.');
+            if (!$targets) return $err('لا يوجد حساب إعلانات مربوط. اربط حساب Meta أو LinkedIn من لوحة التحكم أولًا، ثم اطلب بناء الحملة.');
             $pref = strtolower((string)($args['platform'] ?? '')); $pick = $targets[0];
             if ($pref !== '') foreach ($targets as $tt) { if (strpos(strtolower((string)($tt['conn']['platform'] ?? '')), $pref) !== false) { $pick = $tt; break; } }
             $c = $pick['conn']; $a = $pick['acc'];
@@ -1119,7 +1119,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             try { $nid = ab_create((int)ws('id'), $data, $data['campaign']['name']); }
             catch (Throwable $x) { return $err($x->getMessage()); }
             log_activity('ads.builder_ai', 'mcp_create');
-            return $text('حملة مسودة اتعملت (id ' . $nid . ') على ' . $platform . ' / ' . (string)($a['name'] ?? '') . ' بـ ' . count($sets ?: $data['adSets']) . ' مجموعة. راجعها في اللوحة وولّد الصور/الفيديو لو حبيت، وبعدين أطلقها بـ launch_ad_campaign (محتاج توكن admin). لو عايز ستايل بصري معيّن للصور، اطلب من المستخدم ريفرانس.');
+            return $text('أُنشئت مسودة الحملة (id ' . $nid . ') على ' . $platform . ' / ' . (string)($a['name'] ?? '') . ' بـ ' . count($sets ?: $data['adSets']) . ' مجموعة. راجعها في لوحة التحكم، وأنشئ الصور أو الفيديو إن أردت، ثم أطلقها بـ launch_ad_campaign (يحتاج صلاحية admin). إن أردت أسلوبًا بصريًا معيّنًا للصور، فاطلب من المستخدم صورة مرجعية.');
 
         // ===== CRM / المبيعات =====
         case 'crm_pipeline':
