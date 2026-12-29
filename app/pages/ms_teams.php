@@ -20,10 +20,12 @@ if ($post) {
         if ($sum > 2.8 * 1048576 || count($im) > 5) $out(['error' => t('الصور أكبر من المسموح: 2.8 ميجابايت و5 صور في الرسالة.')]); if ((int)$s($_POST, 'nf') !== count($im)) $out(['error' => t('لم يكتمل رفع الصورة. حاول مرة أخرى.')]);
         $_SESSION['tm_sent'] = array_slice((array)($_SESSION['tm_sent'] ?? []), -30, null, true) + [$nc => 1]; $_SESSION['tm_log'] = array_merge(array_values($lg), [time()]);
         $p = ['html' => $s($_POST, 'html'), 'at' => $s($_POST, 'at'), 're' => $s($_POST, 're'), 'hi' => $s($_POST, 'hi') === '1', 'sj' => $s($_POST, 'sj'), 'imgs' => $im]; ignore_user_abort(true); session_write_close();
-        if ($act === 'send') $safe(function () use ($uid, $id, $p) { return ['m' => tm_send($uid, $id, $p)]; });
-        if ($act === 'post') $safe(function () use ($uid, $id, $tid, $mid, $p) { return ['m' => tm_post($uid, $tid, $id, $mid, $p)]; });
-        if ($act === 'meet') $safe(function () use ($uid, $p) { return tm_meet($uid, $p['sj']); });
-        $safe(function () use ($uid, $p) { return tm_new($uid, array_filter(explode(',', $p['at'])), $p['sj']); });
+        // رفض صريح (كود غير 1): لم تصل الرسالة، فيُحرَّر المعرّف وتُسمح الإعادة
+        $once = function (callable $f) use ($nc) { try { return $f(); } catch (RuntimeException $e) { if ($e->getCode() !== 1) { sess_resume(true); unset($_SESSION['tm_sent'][$nc]); session_write_close(); } throw $e; } };
+        if ($act === 'send') $safe(function () use ($uid, $id, $p, $once) { return ['m' => $once(function () use ($uid, $id, $p) { return tm_send($uid, $id, $p); })]; });
+        if ($act === 'post') $safe(function () use ($uid, $id, $tid, $mid, $p, $once) { return ['m' => $once(function () use ($uid, $tid, $id, $mid, $p) { return tm_post($uid, $tid, $id, $mid, $p); })]; });
+        if ($act === 'meet') $safe(function () use ($uid, $p, $once) { return $once(function () use ($uid, $p) { return tm_meet($uid, $p['sj']); }); });
+        $safe(function () use ($uid, $p, $once) { return $once(function () use ($uid, $p) { return tm_new($uid, array_filter(explode(',', $p['at'])), $p['sj']); }); });
     }
     session_write_close();
     if ($act === 'ev_save') { ignore_user_abort(true); $safe(function () use ($uid) { return mg_ev_save($uid, $_POST); }); }

@@ -10171,4 +10171,8 @@ Here is your quote: %s
     "ابحث عن شركة" => "Find a company",
     "انقطع الاتصال أثناء الكتابة. لم نغيّر نصك، حاول مرة أخرى." => "The connection dropped while writing. Your text was not changed. Try again.",
     "الشركة المفتوحة الآن غير شركة هذه الصفحة، أو دخلت بحساب آخر. افتح الشركة نفسها في التبويب الآخر ثم ارجع إلى هنا، وما كتبته باقٍ." => "The company open now is not this page's company, or you used a different account. Open the same company in the other tab and come back here. What you wrote is still here.",
+    "نعرض أول %s فريقًا من %s." => "Showing the first %s of %s teams.",
+    "لم نعرض %s من العناصر: ملفات شاركها معك غيرك أو دفاتر OneNote. افتحها من OneDrive." => "%s items are not shown: files others shared with you, or OneNote notebooks. Open them in OneDrive.",
+    "رد" => "Reply",
+    "لم يصلنا رابط الاجتماع، وقد يكون أُنشئ. راجع Teams قبل أن تحاول مرة أخرى." => "The meeting may have been created, but its link did not reach us. Check Teams before trying again.",
 ];

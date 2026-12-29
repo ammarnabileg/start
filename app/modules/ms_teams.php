@@ -33,7 +33,7 @@ function tm_save(int $uid, array $tok, int $wid, string $refresh = '', int $lvl 
     $have = array_map(function ($x) { return (string)preg_replace('#^https://graph\.microsoft\.com/#', '', $x); }, preg_split('/\s+/', mb_strtolower((string)($tok['scope'] ?? ''))));
     if (!array_intersect(['chat.read', 'chat.readwrite'], $have) || !array_intersect(['chatmessage.send', 'chat.readwrite'], $have)) throw new MailException(t('لم تمنح Microsoft صلاحية محادثات Teams. أعد الربط ووافق على الصلاحيات، أو اطلب موافقة المسؤول.'));
     foreach (tm_perms($lvl) as $p) if ($lvl > 1 && !in_array(mb_strtolower($p), $have, true) && !($p === 'Chat.Read' || $p === 'ChatMessage.Send')) { if (!tm_get($uid)) { $lvl = 1; break; } throw new MailException(t('لم تمنح Microsoft كل الصلاحيات المطلوبة. ربطك الحالي يعمل كما كان.')); } // أول ربط بموافقة ناقصة: تعمل الدردشة وحدها
-    $me = uc_ms_graph('GET', '/me?$select=id,displayName,mail,userPrincipalName', $tok['access_token']); $jw = json_decode((string)base64_decode(strtr(explode('.', (string)($tok['id_token'] ?? ''))[1] ?? '', '-_', '+/')), true); $tid = (string)($jw['tid'] ?? ''); // رقم الشركة لدى Microsoft: يلزم لتعليم المحادثة مقروءة
+    $me = sess_free(function () use ($tok) { return uc_ms_graph('GET', '/me?$select=id,displayName,mail,userPrincipalName', $tok['access_token']); }); $jw = json_decode((string)base64_decode(strtr(explode('.', (string)($tok['id_token'] ?? ''))[1] ?? '', '-_', '+/')), true); $tid = (string)($jw['tid'] ?? ''); // رقم الشركة لدى Microsoft: يلزم لتعليم المحادثة مقروءة
     tm_put($uid, ['ws' => $wid, 'lvl' => $lvl, 'tid' => preg_match('/^[0-9a-f-]{36}$/i', $tid) ? $tid : '', 'name' => mb_substr((string)($me['displayName'] ?? ''), 0, 120), 'id' => (string)($me['id'] ?? ''), 'email' => mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? '')), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? $refresh), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]);
     log_activity('account.teams_on', 'Microsoft Teams');
 }
@@ -42,7 +42,7 @@ function tm_on(int $uid, int $lvl = 1): string
 {
     if (!uc_ms_ready()) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
     $b = null; foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === (int)ws('id')) { $b = $x; break; }
-    if ($b) try { tm_save($uid, uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => tm_scope($lvl)], (int)$b['ws']), (int)$b['ws'], (string)$b['refresh'], $lvl); return ''; } catch (Throwable $e) {}
+    if ($b) try { $tk = sess_free(function () use ($b, $lvl) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => tm_scope($lvl)], (int)$b['ws']); }); tm_save($uid, $tk, (int)$b['ws'], (string)$b['refresh'], $lvl); return ''; } catch (Throwable $e) {}
     return tm_auth_url($uid, (string)(tm_get($uid)['email'] ?? $b['email'] ?? ''), $lvl);
 }
 function tm_access(int $uid): array
@@ -212,13 +212,13 @@ function tm_search(int $uid, string $q): array
 // ---------- الفرق والقنوات
 function tm_teams(int $uid): array
 {
-    $m = tm_access($uid); tm_need($m, 2); $l = array_slice((array)(tm_api($m, 'GET', '/me/joinedTeams?$select=id,displayName,description')['value'] ?? []), 0, 60); $o = [];
+    $m = tm_access($uid); tm_need($m, 2); $l = (array)(tm_api($m, 'GET', '/me/joinedTeams?$select=id,displayName,description')['value'] ?? []); $all = count($l); $l = array_slice($l, 0, 60); $o = [];
     foreach (array_chunk($l, 20) as $c) {
         $r = tm_api($m, 'POST', '/$batch', ['requests' => array_map(function ($i, $x) { return ['id' => (string)$i, 'method' => 'GET', 'url' => '/teams/' . $x['id'] . '/channels?$select=id,displayName,description,membershipType']; }, array_keys($c), $c)]); $by = [];
         foreach ((array)($r['responses'] ?? []) as $x) if ((int)($x['status'] ?? 0) === 200) $by[(int)$x['id']] = (array)($x['body']['value'] ?? []);
         foreach ($c as $i => $x) $o[] = ['id' => (string)$x['id'], 'n' => (string)($x['displayName'] ?? ''), 'ch' => array_map(function ($k) { return ['id' => (string)$k['id'], 'n' => (string)($k['displayName'] ?? ''), 'pv' => ($k['membershipType'] ?? '') !== 'standard']; }, $by[$i] ?? [])];
     }
-    return ['items' => $o];
+    return ['items' => $o, 'more' => $all > 60 ? t('نعرض أول %s فريقًا من %s.', 60, $all) : ''];
 }
 function tm_channel(int $uid, string $t, string $c, string $skip): array
 {
@@ -245,7 +245,7 @@ function tm_calendar(int $uid, string $from): array
 }
 function tm_meet(int $uid, string $title): array
 {
-    $m = tm_access($uid); tm_need($m, 2); $x = tm_api($m, 'POST', '/me/onlineMeetings', ['subject' => mb_substr(trim($title), 0, 200) ?: t('اجتماع'), 'startDateTime' => gmdate('Y-m-d\TH:i:s\Z'), 'endDateTime' => gmdate('Y-m-d\TH:i:s\Z', time() + 3600)]); $u = tm_link((string)($x['joinWebUrl'] ?? '')); if ($u === '') throw new RuntimeException(t('تعذّر إنشاء الاجتماع. حاول مرة أخرى.')); return ['u' => $u];
+    $m = tm_access($uid); tm_need($m, 2); $x = tm_api($m, 'POST', '/me/onlineMeetings', ['subject' => mb_substr(trim($title), 0, 200) ?: t('اجتماع'), 'startDateTime' => gmdate('Y-m-d\TH:i:s\Z'), 'endDateTime' => gmdate('Y-m-d\TH:i:s\Z', time() + 3600)]); $u = tm_link((string)($x['joinWebUrl'] ?? '')); if ($u === '') throw new RuntimeException(t('لم يصلنا رابط الاجتماع، وقد يكون أُنشئ. راجع Teams قبل أن تحاول مرة أخرى.'), 1); /* قبلته Microsoft: لا إعادة بالمعرّف نفسه */ return ['u' => $u];
 }
 
 // ---------- مساعد Teams: بضغطة من العضو، ولا يُرسل شيئًا ولا يحفظ نصًا
