@@ -8,11 +8,7 @@ function mc_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE n
 /** حسابات Microsoft التي ربطها العضو لبريده. الصندوق المشترك المفتوح بحساب آخر لا يُحسب */
 function mc_boxes(int $uid): array { return array_values(array_filter(uc_mail_all($uid), function ($m) { return ($m['type'] ?? '') === 'ms' && empty($m['via']) && !empty($m['refresh']); })); }
 /** رابط يفتحه مسؤول Microsoft 365 مرة واحدة ليوافق على الصلاحيات للشركة كلها. لا يحمل أي سر */
-function mc_admin_url(): string
-{
-    $c = uc_ms_cfg();
-    return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/v2.0/adminconsent?' . http_build_query(['client_id' => $c['id'], 'scope' => implode(' ', array_map(function ($p) { return 'https://graph.microsoft.com/' . $p; }, array_merge(['User.Read'], MC_PERMS))), 'redirect_uri' => uc_ms_redirect(), 'state' => 'copilot']);
-}
+function mc_admin_url(): string { return msa_admin_url('copilot'); } // موافقة واحدة تشمل كل المزايا
 /** تفعيل Copilot بربط البريد نفسه: يُطلب رمز بصلاحيات Copilot دون تسجيل دخول جديد، ولا يتغير ربط البريد. $code: 1 = تنقص موافقة المسؤول، 2 = يلزم ربط البريد من جديد */
 function mc_on(int $uid, string $em = ''): void
 {
