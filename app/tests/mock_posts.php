@@ -56,5 +56,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     if ($m === 'GET') $r = ['queues' => array_values($s['queues'])];
     else { $s['log'][] = $m . ' queue'; $id = $b['queueId'] ?? 'queue1'; $s['queues'][$id] = array_diff_key($b, ['queueId' => 1, 'reshuffleExisting' => 1]) + ($s['queues'][$id] ?? ['_id' => $id]); $r = ['queue' => $s['queues'][$id]]; }
 }
+if (!empty($s['adslow']) && strpos($u, '/v1/ads/') === 0) $zzz = (int)$s['adslow'];
 ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);
+if (!empty($zzz)) usleep($zzz * 1000);
 http_response_code($code); header('Content-Type: application/json'); echo json_encode($r ?: new stdClass());

@@ -13,7 +13,7 @@ PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8790 -t "$T/site" >"$T/web.log" 2>&1 &
 sleep 1; php "$T/site/app/tests/partner_api.php" || { grep -vE "Accepted|Closing|\[200\]" "$T/web.log" | tail -${LOG:-15}; exit 1; }
 # النشر بلا تكرار: خدمة تنشئ المنشور ثم ترد 504
 export MOCK_POSTS="$T/posts.json" ZERNIO_BASE=http://127.0.0.1:8792 TEST_BASE2=http://127.0.0.1:8793; : > "$MOCK_POSTS"
-php -S 127.0.0.1:8792 "$T/site/app/tests/mock_posts.php" >"$T/mock2.log" 2>&1 &
+PHP_CLI_SERVER_WORKERS=8 php -S 127.0.0.1:8792 "$T/site/app/tests/mock_posts.php" >"$T/mock2.log" 2>&1 &
 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8793 -t "$T/site" >"$T/web2.log" 2>&1 &
 sleep 1; php "$T/site/app/tests/posts_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/leads_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }

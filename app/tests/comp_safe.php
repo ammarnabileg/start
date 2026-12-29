@@ -55,4 +55,7 @@ $web('p=competitors'); $q0 = $cs(); $web('p=competitors'); $q2 = $cs() - $q0; $i
 $j = json_decode($web('p=competitors', ['_csrf' => $t, 'action' => 'zzz', 'id' => $a, 'ajax' => 1]), true); $is('11 unknown action is an error', [$j['ok'], ($j['error'] ?? '') !== ''], [false, true]);
 save_setting("ca_libr_$a", '{}'); save_setting("ca_libt_$a", '1'); comp_remove($wid, $a); $is('12 nothing left behind', (int)$db->query("SELECT COUNT(*) FROM settings WHERE name IN ('ca_libr_$a', 'ca_libt_$a')")->fetchColumn(), 0);
 $is('13 link without https', comp_links_in('instagram.com/zz'), 'https://instagram.com/zz');
+// 06
+foreach (['http://127.0.0.1/', '10.0.0.5', 'http://[::1]/', 'http://2130706433/', 'http://0x7f.1/', 'http://srv.internal', 'printer.local', 'http://127.1/'] as $u) $is("06 refused $u", comp_url_in($u), null);
+foreach (['zz-shop.com', 'http://3m.com', 'https://1st.example.sa/x', 'localhost.example.com'] as $u) $is("06 kept $u", comp_url_in($u) !== null, true);
 echo $bad ? "comp_safe: $bad FAILED of $n\n" : "OK competitors: $n checks\n"; exit($bad ? 1 : 0);
