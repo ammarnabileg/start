@@ -137,9 +137,25 @@ function act_label(string $a): array
 }
 
 /** تفاصيل السجل بلغة مفهومة: أقسام قاعدة المعرفة بأسمائها، والرموز الداخلية تُخفى. */
+/** جمل ثابتة حُفظت في تفاصيل السجل بلغة من نفّذ العملية: تُعرض بلغة من يقرأ. المحفوظ لا يتغير، وما كتبه المستخدم يبقى كما هو */
+function act_tr(string $a, string $d): string
+{
+    static $set = [
+        '/^ai\.(auto_|call_consent$|humanize$|agent_cfg$|kb_mode$|mode$)/' => ['مفعّل', 'متوقف', 'إرسال مباشر', 'مسودة للمراجعة', 'مختصر', 'موسّع', 'توجيه يدوي', 'توجيه تلقائي'],
+        '/^ai\.budget$/' => ['بدون حد'], '/^admin\.user_create$/' => ['مدير منصة'], '/^admin\.activity_export$/' => ['%s سجل'], '/^admin\.ws_extend$/' => ['%s يوم'], '/^mail\.send$/' => ['رسالة جديدة', 'إعادة توجيه', 'رد'],
+        '/^media\.(purge|move)$/' => ['تفريغ السلة: %s', 'من غير فولدر'], '/^system\.(auto_)?update$/' => ['غير معروف'], '/^crm\.lost$/' => ['أُخفي: %s', 'أُظهر: %s'],
+        '/^form\.(update|purge)$/' => ['مشتبه به نُقل إلى الردود', 'مشتبه به حُذف', 'بلا اسم', 'أُضيف إلى العملاء: %s', 'استعادة نسخة %s', 'حُذف من الردود: %s', 'استُعيد من الردود: %s', 'حُذف نهائيًا من الردود: %s'],
+    ], $rx = [];
+    foreach ($set as $p => $keys) { if (!preg_match($p, $a)) continue;
+        foreach ($keys as $k) foreach (['ar', 'en'] as $l) { if ($l === lang()) continue;
+            $r = $rx[$l . $k] ?? ($rx[$l . $k] = '/(^| · | ← | - |: |; )' . str_replace('%s', '([^·;]+?)', preg_quote(with_lang($l, function () use ($k) { return t($k); }), '/')) . '(?= · | ← | -> |: |; |$)/u');
+            $d = preg_replace_callback($r, function ($m) use ($k) { return $m[1] . (isset($m[2]) ? t($k, $m[2]) : t($k)); }, $d) ?? $d; } }
+    return $d;
+}
 function act_detail(string $a, string $d, ?int $wid = null): string
 {
     $d = trim($d); if ($d === '') return '';
+    $d = act_tr($a, $d);
     if (preg_match('/^team\.(role|role_temp|role_temp_end|preview|remove|acc_perm|resend|cancel_invite)$/', $a) && preg_match('/^(\d+)\b(.*)$/s', $d, $m)) { // رقم العضو ورمزا الدورين بأسمائهما
         static $un = []; $u = (int)$m[1]; if (!isset($un[$u])) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([$u]); $un[$u] = (string)$st->fetchColumn(); }
         $r = strpos($a, 'team.role') === 0 ? preg_replace_callback('/(?<![\w@.])(r\d+|owner|editor)(?![\w@.])/', function ($x) use ($wid) { return role_label($x[1], $wid); }, $m[2]) : ($a === 'team.acc_perm' ? acc_perm_say($m[2]) : $m[2]);

@@ -12,7 +12,9 @@ if (isset($_GET['one'])) {
     $wid = (int)in_str($_GET, 'one', 12); $out = function (array $d) { echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
     $st = $pdo->prepare('SELECT id FROM workspaces w WHERE id = ? AND ' . ws_access_where('w')); $st->execute([$wid]);
     if (!$st->fetchColumn()) { http_response_code(404); $out(['ok' => false]); }
-    if (!isset($_GET['fresh']) && is_array($c = mi_cache_get($key($wid), 1800))) $out($c);
+    $old = mi_cache_get($key($wid), 1800); if (is_array($old) && !empty($old['part']) && time() - (int)($old['at'] ?? 0) > 300) $old = null; // الناقصة 5 دقائق، والكاملة 30
+    $say = function (array $d) use ($out) { $out($d + ['at_t' => adm_time(gmdate('Y-m-d H:i:s', (int)($d['at'] ?? time())))]); };
+    if (!isset($_GET['fresh']) && is_array($old)) $say($old);
     session_write_close(); set_time_limit(60); $t0 = microtime(true);
     $r = ['ok' => true, 'accounts' => null, 'posts' => null, 'impressions' => null, 'engagement' => null, 'unread' => null, 'unread_min' => false, 'part' => false, 'at' => time()];
     $seen = []; $n = 0;
@@ -29,8 +31,8 @@ if (isset($_GET['one'])) {
         if (!$e3) { $r['unread'] = (int)$r['unread']; $l = (array)($cv['data'] ?? []); foreach ($l as $x) $r['unread'] += (int)($x['unreadCount'] ?? 0); if (count($l) >= 50) $r['unread_min'] = true; } // أحدث 50 محادثة فقط: الرقم حد أدنى
         if ($e1 || $e2 || $e3) { $r['part'] = true; $r['why'] = mb_substr((string)($e1 ?: ($e2 ?: $e3)), 0, 160); }
     }
-    if (!$r['part']) mi_cache_put($key($wid), $r);
-    $out($r);
+    if (!$r['part'] || !is_array($old) || !empty($old['part'])) mi_cache_put($key($wid), $r); // الناقصة لا تمحو كاملة ما زالت صالحة
+    $say($r);
 }
 
 $rows = $pdo->query("SELECT w.id, w.name, (SELECT COUNT(*) FROM workspace_users wu WHERE wu.workspace_id = w.id AND wu.status = 'active') AS team,
@@ -51,37 +53,38 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
       <thead class="text-xs text-ink-500 border-b border-ink-200"><tr><th scope="col" class="text-start py-3 px-4" aria-sort="ascending"><button type="button" data-s="name"><?= e(t('الشركة')) ?></button></th>
         <?php foreach ($cols as $k => $l): ?><th scope="col" class="text-end py-3 px-3 whitespace-nowrap"><button type="button" data-s="<?= $k ?>"><?= e($l) ?></button></th><?php endforeach; ?><th scope="col" class="text-end py-3 px-4 whitespace-nowrap"><button type="button" data-s="last"><?= e(t('آخر نشاط')) ?></button></th></tr></thead>
       <tbody class="divide-y divide-ink-100"><?php foreach ($rows as $r): ?>
-        <tr data-id="<?= (int)$r['id'] ?>" data-on="<?= (int)((int)$r['conns'] > 0) ?>" data-name="<?= e($r['name']) ?>" data-team="<?= (int)$r['team'] ?>" data-last="<?= (int)strtotime((string)$r['last_activity'] . ' UTC') ?>">
-          <th scope="row" class="py-3 px-4 text-start font-semibold text-ink-900"><?= e($r['name']) ?><span class="block text-xs font-normal text-ink-500" data-st><?= e((int)$r['conns'] > 0 ? t('جارٍ التحميل…') : t('غير مربوطة بخدمة النشر')) ?></span></th>
+        <tr data-id="<?= (int)$r['id'] ?>" data-on="<?= (int)((int)$r['conns'] > 0) ?>" data-name="<?= e($r['name']) ?>" data-team="<?= (int)$r['team'] ?>" data-last="<?= $r['last_activity'] ? (int)strtotime($r['last_activity'] . ' UTC') : 0 ?>">
+          <th scope="row" class="py-3 px-4 text-start font-semibold text-ink-900"><?= e($r['name']) ?><span class="block text-xs font-normal text-ink-500" data-st><?= e((int)$r['conns'] > 0 ? t('تُحمَّل عند ظهورها') : t('غير مربوطة بخدمة النشر')) ?></span></th>
           <?php foreach ($cols as $k => $l): ?><td data-l="<?= e($l) ?>" class="py-3 px-3 text-end tabular-nums text-ink-800" data-c="<?= $k ?>"><?php if ($k === 'team') echo (int)$r['team']; elseif ((int)$r['conns'] > 0) echo '<span class="ds-skel" style="display:inline-block;width:3rem;height:.9rem"></span>'; else echo '<span class="text-ink-500">' . e(t('لا بيانات')) . '</span>'; ?></td><?php endforeach; ?>
           <td data-l="<?= e(t('آخر نشاط')) ?>" class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= e(adm_time($r['last_activity'])) ?></td></tr>
       <?php endforeach; ?></tbody></table></div>
     <script>
     (function () {
-      var tb = document.querySelector('#cm tbody'), st = document.getElementById('cm-st'), T = <?= json_encode(['none' => t('لا بيانات'), 'part' => t('بيانات ناقصة. حدّث الأرقام لاحقًا'), 'fail' => t('تعذّر جلب البيانات'), 'ok' => t('مكتملة'), 'slow' => t('انتهت المهلة، حدّث الأرقام'), 'net' => t('تعذّر الاتصال، حدّث الأرقام'), 'load' => t('جارٍ التحميل…'), 'prog' => t('جُلبت بيانات %1 من %2 شركة'), 'min' => t('%s على الأقل')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-      var U = <?= json_encode(url('admin_compare'), JSON_HEX_TAG) ?>, F = ['accounts', 'posts', 'impressions', 'engagement', 'unread'], nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }), busy = 0;
+      var tb = document.querySelector('#cm tbody'), st = document.getElementById('cm-st'), T = <?= json_encode(['none' => t('لا بيانات'), 'part' => t('بيانات ناقصة. حدّث الأرقام لاحقًا'), 'fail' => t('تعذّر جلب البيانات'), 'ok' => t('مكتملة'), 'slow' => t('انتهت المهلة، حدّث الأرقام'), 'net' => t('تعذّر الاتصال، حدّث الأرقام'), 'load' => t('جارٍ التحميل…'), 'prog' => t('جُلبت بيانات %1 من %2 شركة'), 'min' => t('%s على الأقل'), 'at' => t('آخر تحديث %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var U = <?= json_encode(url('admin_compare'), JSON_HEX_TAG) ?>, F = ['accounts', 'posts', 'impressions', 'engagement', 'unread'], nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }), re = document.getElementById('cm-re'), Q = [], run = 0, sorted = '';
       function one(tr, fresh) {
         var s = tr.querySelector('[data-st]'); s.textContent = T.load;
         var ac = window.AbortController ? new AbortController() : null, tm = ac && setTimeout(function () { ac.abort(); }, 75000);
         return fetch(U + '&one=' + tr.dataset.id + (fresh ? '&fresh=1' : ''), { signal: ac ? ac.signal : undefined, headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' } }).then(function (r) { clearTimeout(tm); if (!r.ok) throw 0; return r.json(); }).then(function (d) {
           F.forEach(function (k) { var v = d[k], c = tr.querySelector('[data-c="' + k + '"]'); tr.dataset[k] = v == null ? '' : v; c.textContent = v == null ? T.none : (k === 'unread' && d.unread_min ? T.min.replace('%s', nf.format(v)) : nf.format(v)); });
-          var none = F.every(function (k) { return d[k] == null; }); s.textContent = none ? T.fail + (d.why ? ': ' + d.why : '') : (d.part ? T.part + (d.why ? ' (' + d.why + ')' : '') : T.ok);
+          var none = F.every(function (k) { return d[k] == null; }); s.textContent = none ? T.fail + (d.why ? ': ' + d.why : '') : (d.part ? T.part + (d.why ? ' (' + d.why + ')' : '') : T.ok) + (d.at_t ? ' · ' + T.at.replace('%s', d.at_t) : '');
         }).catch(function (e) { F.forEach(function (k) { tr.dataset[k] = ''; tr.querySelector('[data-c="' + k + '"]').textContent = T.none; }); s.textContent = T.fail + ': ' + (e && e.name === 'AbortError' ? T.slow : T.net); });
       }
-      function all(fresh) {
-        if (busy) return; var q = [].slice.call(tb.querySelectorAll('tr[data-on="1"]')), n = q.length, k = 0; if (!n) return; busy = 1; document.getElementById('cm-re').disabled = true;
-        function next() { var tr = q.shift(); if (!tr) return Promise.resolve(); return one(tr, fresh).then(function () { st.textContent = T.prog.replace('%1', ++k).replace('%2', n); return next(); }); }
-        Promise.all([next(), next(), next()]).then(function () { busy = 0; document.getElementById('cm-re').disabled = false; });
-      }
-      document.getElementById('cm-re').onclick = function () { all(true); };
+      // تُطلب أرقام الشركة عند ظهور صفها فقط، ثلاث شركات في الوقت نفسه. الترتيب بعمود من خدمة النشر يحتاج الكل فيطلب الباقي
+      var on = [].slice.call(tb.querySelectorAll('tr[data-on="1"]')), io = window.IntersectionObserver ? new IntersectionObserver(function (l) { l.forEach(function (x) { if (x.isIntersecting) want(x.target); }); }, { rootMargin: '150px' }) : null;
+      function want(tr, fresh) { if (io) io.unobserve(tr); if (tr._q || (tr._ok && !fresh)) return; tr._q = 1; Q.push([tr, fresh]); pump(); }
+      function pump() { re.disabled = run > 0 || Q.length > 0; if (!run && !Q.length && sorted) order(sorted[0], sorted[1]);
+        while (run < 3 && Q.length) (function (j) { run++; one(j[0], j[1]).then(function () { j[0]._q = 0; j[0]._ok = 1; run--; st.textContent = T.prog.replace('%1', on.filter(function (t) { return t._ok; }).length).replace('%2', on.length); pump(); }); })(Q.shift()); }
+      function order(k, up) { [].slice.call(tb.rows).sort(function (a, c) { var x = a.dataset[k], y = c.dataset[k]; if (k === 'name') return (up ? 1 : -1) * x.localeCompare(y); if (!x) return 1; if (!y) return -1; return (up ? 1 : -1) * (x - y); }).forEach(function (r) { tb.appendChild(r); }); } // بلا بيانات تبقى آخرًا دائمًا
+      re.onclick = function () { on.filter(function (t) { return t._ok; }).forEach(function (t) { want(t, true); }); };
       document.querySelectorAll('#cm [data-s]').forEach(function (b) { b.onclick = function () {
         var th = b.closest('th'), k = b.dataset.s, up = k === 'name' ? th.getAttribute('aria-sort') !== 'ascending' : th.getAttribute('aria-sort') === 'descending';
         document.querySelectorAll('#cm thead th').forEach(function (x) { x.removeAttribute('aria-sort'); }); th.setAttribute('aria-sort', up ? 'ascending' : 'descending');
-        [].slice.call(tb.rows).sort(function (a, c) { var x = a.dataset[k], y = c.dataset[k]; if (k === 'name') return (up ? 1 : -1) * x.localeCompare(y); if (!x) return 1; if (!y) return -1; return (up ? 1 : -1) * (x - y); }).forEach(function (r) { tb.appendChild(r); }); // بلا بيانات تبقى آخرًا دائمًا
+        sorted = ''; order(k, up); if (F.indexOf(k) >= 0) { sorted = [k, up]; on.forEach(function (t) { want(t); }); }
       }; });
       document.getElementById('cm-sort').onchange = function () { // الجوال: رؤوس الأعمدة مخفية
         document.querySelectorAll('#cm thead th').forEach(function (x) { x.removeAttribute('aria-sort'); }); document.querySelector('#cm [data-s="' + this.value + '"]').click(); };
-      all(false);
+      on.forEach(function (t) { if (io) io.observe(t); else want(t); });
     })();
     </script>
     <?php
