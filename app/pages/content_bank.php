@@ -13,6 +13,18 @@ function cb_thumbs(array $ms, ?array $mime = null): array
         return ['id' => (int)$m, 'thumb' => url('media', ['file' => $m, 'thumb' => 1]), 'url' => url('media', ['file' => $m]), 'kind' => $mt === null ? 'gone' : media_kind($mt)];
     }, $ms);
 }
+/** يجهز منشورات المخزون للعرض: مصغّراتها، وخطأ الطابور بلغة القارئ */
+function cb_ready(array $items, ?array $mime, $z): array
+{
+    foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids'], $mime); if (trim((string)($it['pub_error'] ?? '')) !== '') { $qe = CB_QUEUE_ERR; if (in_array(mb_strtolower(trim((string)$it['pub_error'])), cpl_words($qe), true)) $it['pub_error'] = t($qe); /* الخطأ محفوظ بلغة من نشر؛ يُعرض بلغة القارئ */ } } unset($it);
+    // خطأ «لا مواعيد للطابور» يزول وحده بعد تحديد المواعيد، ويُذكر سببه الحقيقي ما دام قائمًا
+    $qErr = array_filter($items, function ($i) { return trim((string)($i['pub_error'] ?? '')) === t(CB_QUEUE_ERR); });
+    if ($qErr) {
+        $has = null; try { if ($z && ($zp = zernio_profile())) { $has = false; foreach (pub_queues($z, (string)$zp) as $qq) if (!empty($qq['slots']) && ($qq['active'] ?? true)) $has = true; } } catch (Throwable $e) { error_log('bank queue: ' . $e->getMessage()); }
+        foreach ($qErr as $k => $i) if ($has !== null) $items[$k]['pub_error'] = $has ? '' : t('لم يُضف إلى الطابور لأن الشركة لم تحدد مواعيد النشر بعد. حددها من صفحة «مواعيد الطابور» ثم أعد الإضافة، أو اختر «جدولة».');
+    }
+    return $items;
+}
 /** مع تفعيل موافقة المدير: تعديل منشور معتمد لمن يدير المنشورات فقط، وإلا نُشر ما لم يوافق عليه المدير */
 function cb_locked(): bool { return setting('post_approval_' . (int)ws('id'), '0') === '1' && !can('posts.manage'); }
 $fxd = getenv('UI_FIXTURES'); if ($fxd && is_file($fxd . '/cb_fake_z.php')) $z = require $fxd . '/cb_fake_z.php'; // اختبارات بس: مفيش نشر حقيقي
@@ -80,23 +92,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // المخزون = المنشورات الجاهزة بس. أول ما يتجدول أو يتحط في الطابور أو يتنشر، يسيب المخزون ويتعامل معاملة المنشور العادي (في صفحة المنشورات/التقويم).
-$items = cpl_items(0, ['approved']);
-$inBank = array_flip(array_map(function ($x) { return (int)$x['plan_id']; }, $items)); $plans = []; if ($inBank) { $pq = db()->prepare('SELECT id, name FROM cp_plans WHERE workspace_id = ? AND id IN (' . implode(',', array_keys($inBank)) . ') ORDER BY id DESC'); $pq->execute([$wid]); foreach ($pq->fetchAll() as $p) $plans[(int)$p['id']] = (string)$p['name']; }
+if (($_GET['ajax'] ?? '') === 'list') { session_write_close(); $f = []; foreach (['plan', 'q', 'ty', 'so'] as $k) $f[$k] = is_string($_GET[$k] ?? '') ? (string)($_GET[$k] ?? '') : '';
+    $bk = cpl_bank($f, max(0, (int)($_GET['off'] ?? 0))); $J(['ok' => true, 'items' => cb_ready($bk['items'], $bk['mime'], $z), 'total' => $bk['total'], 'n' => $bk['n'], 'nom' => $bk['nom']]); }
+$bk = cpl_bank([]); $items = cb_ready($bk['items'], $bk['mime'], $z);
+$inBank = array_flip($bk['plans']); $plans = []; if ($inBank) { $pq = db()->prepare('SELECT id, name FROM cp_plans WHERE workspace_id = ? AND id IN (' . implode(',', array_keys($inBank)) . ') ORDER BY id DESC'); $pq->execute([$wid]); foreach ($pq->fetchAll() as $p) $plans[(int)$p['id']] = (string)$p['name']; }
 $accounts = [];
 $accK = 'cb_acc_' . $wid; $accC = $_SESSION[$accK] ?? null;
 if ($z && is_array($accC) && !empty($accC[1]) && ($accC[0] ?? 0) > time() - 60 && !isset($_GET['fresh'])) $accounts = $accC[1];
 elseif ($z) { try { foreach (acc_filter($z->accounts(zernio_profile())) as $a) if (ps_can_post((string)$a['platform'])) $accounts[] = ['id' => (string)$a['_id'], 'platform' => (string)$a['platform'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? $a['platform'])]; if (session_status() === PHP_SESSION_ACTIVE) $_SESSION[$accK] = [time(), $accounts]; } catch (Throwable $e) { $zerr = pub_err_text($e->getMessage()); } }
-render(t('مخزون المحتوى'), 'content_bank', function () use ($items, $plans, $accounts, $zerr, $wid, $z) {
-    $allM = []; foreach ($items as $it0) foreach ($it0['media_ids'] as $m0) $allM[(int)$m0] = 1; $mime = [];
-    if ($allM) { try { foreach (array_chunk(array_keys($allM), 500) as $ch) { $q = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $r0) $mime[(int)$r0['id']] = (string)$r0['mime']; } } catch (Throwable $e) { $mime = null; } }
-    foreach ($items as &$it) { $it['media'] = cb_thumbs($it['media_ids'], $mime); if (trim((string)($it['pub_error'] ?? '')) !== '') { $qe = CB_QUEUE_ERR; if (in_array(mb_strtolower(trim((string)$it['pub_error'])), cpl_words($qe), true)) $it['pub_error'] = t($qe); /* الخطأ محفوظ بلغة من نشر؛ يُعرض بلغة القارئ */ } } unset($it);
-    
-    // خطأ «لا مواعيد للطابور» يزول وحده بعد تحديد المواعيد، ويُذكر سببه الحقيقي ما دام قائمًا
-    $qErr = array_filter($items, function ($i) { return trim((string)($i['pub_error'] ?? '')) === t(CB_QUEUE_ERR); });
-    if ($qErr) {
-        $has = null; try { if ($z && ($zp = zernio_profile())) { $has = false; foreach (pub_queues($z, (string)$zp) as $qq) if (!empty($qq['slots']) && ($qq['active'] ?? true)) $has = true; } } catch (Throwable $e) { error_log('bank queue: ' . $e->getMessage()); }
-        foreach ($qErr as $k => $i) if ($has !== null) $items[$k]['pub_error'] = $has ? '' : t('لم يُضف إلى الطابور لأن الشركة لم تحدد مواعيد النشر بعد. حددها من صفحة «مواعيد الطابور» ثم أعد الإضافة، أو اختر «جدولة».');
-    }
+render(t('مخزون المحتوى'), 'content_bank', function () use ($bk, $items, $plans, $accounts, $zerr, $wid, $z) {
     $saved = json_decode((string)setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), '[]'), true) ?: [];
     $T = [
         'all' => t('تحديد الكل'), 'clearSel' => t('إلغاء التحديد'), 'sel' => t('%s محدد'), 'now' => t('انشر الآن'), 'queue' => t('أضف للطابور'), 'sched' => t('جدولة'), 'back' => t('إرجاع للمراجعة'), 'attach' => t('أرفق صورة/فيديو'), 'moreM' => t('+ صورة أو فيديو'), 'bulkAttach' => t('أرفق صورًا للمحدد بالترتيب'), 'bulkDone' => t('تم إرفاق %s ملف.'), 'bulkNone' => t('حدّد أولًا العناصر التي تريد الرفع لها.'), 'bulkExtra' => t('اخترت %s ملف، والمحدد %s عنصر. الملفات الزائدة لن تُرفع. هل تتابع؟'), 'carNote' => t('للكاروسيل: أرفق الصور الخمس بالترتيب.'), 'change' => t('غيّر'), 'remove' => t('إزالة'),
@@ -105,20 +109,19 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
         's_approved' => t('جاهز'), 's_scheduled' => t('مجدول %s'), 's_queued' => t('في الطابور'), 's_published' => t('تم النشر'),
         'accounts' => t('الحسابات'), 'noAcc' => t('اختر حسابًا واحدًا على الأقل.'), 'askNow' => t('نشر المحدد (%s) الآن على الحسابات المختارة (%s)؟'), 'done' => t('تم: %s، فشل: %s'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
         'mOne' => t('موعد واحد لكل المحدد'), 'mSpread' => t('وزّع على مواعيد'), 'start' => t('البداية'), 'needStart' => t('اختر موعد البداية الأول.'), 'every' => t('كل'), 'hours' => t('ساعة'), 'days' => t('يوم'), 'window' => t('بين الساعة'), 'and' => t('و'), 'preview' => t('المواعيد المقترحة'), 'confirm' => t('جدولة المحدد (%s)'),
-        'noImg' => t('بدون صورة: سيُنشر نصًا فقط. انسخ برومبت الصورة وولّدها ثم أرفقها.'), 'xNote' => t('المنصات ذات الحد القصير (X وما شابهها) تأخذ النص القصير، وباقي المنصات تأخذ النص الطويل.'), 'offline' => t('انقطع الاتصال. لم يتغير شيء؛ حاول مرة أخرى.'), 'empty' => t('لا شيء في هذا العرض.'), 'askQueue' => t('إضافة المحدد (%s) إلى طابور النشر على الحسابات المختارة (%s)؟'), 'allShown' => t('تحديد المعروض (%s)'), 'gone' => t('ملف محذوف'), 'netMid' => t('انقطع الاتصال. أُرسل %s منشور، ونتيجة %s غير مؤكدة وقد يكون أُرسل. حدّث الصفحة قبل إعادة المحاولة.'), 'upStop' => t('أُوقف الرفع. رُفع %s ملف.'), 'xOver' => t('أطول من حد X'),
+        'noImg' => t('بدون صورة: سيُنشر نصًا فقط. انسخ برومبت الصورة وولّدها ثم أرفقها.'), 'xNote' => t('المنصات ذات الحد القصير (X وما شابهها) تأخذ النص القصير، وباقي المنصات تأخذ النص الطويل.'), 'loadBad' => t('تعذر تحميل المنشورات. حاول مرة أخرى.'), 'offline' => t('انقطع الاتصال. لم يتغير شيء؛ حاول مرة أخرى.'), 'empty' => t('لا شيء في هذا العرض.'), 'askQueue' => t('إضافة المحدد (%s) إلى طابور النشر على الحسابات المختارة (%s)؟'), 'allShown' => t('تحديد المعروض (%s)'), 'gone' => t('ملف محذوف'), 'netMid' => t('انقطع الاتصال. أُرسل %s منشور، ونتيجة %s غير مؤكدة وقد يكون أُرسل. حدّث الصفحة قبل إعادة المحاولة.'), 'upStop' => t('أُوقف الرفع. رُفع %s ملف.'), 'xOver' => t('أطول من حد X'),
     ];
     ?>
     <?php $cbN = ['approved' => 0, 'scheduled' => 0, 'queued' => 0, 'published' => 0]; try { $cq = db()->prepare('SELECT status, COUNT(*) n FROM cp_items WHERE workspace_id = ? AND status IN ("approved","scheduled","queued","published") GROUP BY status'); $cq->execute([$wid]); foreach ($cq->fetchAll() as $r0) $cbN[(string)$r0['status']] = (int)$r0['n']; } catch (Throwable $e) {}
-    $cbNoM = count(array_filter($items, function ($x) { return empty($x['media_ids']); })); $cbMore = max(0, $cbN['approved'] - count($items)); // القائمة لحد 2000 عنصر؛ العدادات من القاعدة
-    if ($cbMore) { try { $nq = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE workspace_id = ? AND status = "approved" AND media_id IS NULL AND (media_ids IS NULL OR media_ids IN ("", "[]"))'); $nq->execute([$wid]); $cbNoM = (int)$nq->fetchColumn(); } catch (Throwable $e) {} } ?>
+    ?>
     <header class="psx-hero">
       <div class="psx-hi"><?= ui_icon('layers', 'w-6 h-6') ?></div>
       <div class="min-w-0"><p><?= e(t('المنشورات التي اعتمدتها من خطط المحتوى. ولّد الصورة من وصفها بأي أداة ثم أرفقها، واختر: نشر الآن، أو طابور، أو جدولة فردية أو موزعة.')) ?></p></div>
       <?php pa_start(); ?><div class="psx-acts"><a href="<?= e(url('content_plan')) ?>" class="btn-primary !h-10"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('إنشاء المحتوى')) ?></a></div><?php pa_end(); ?>
     </header>
     <div class="ui-kpis mb-4">
-      <div class="ui-kpi ui-st"><span><?= e(t('جاهز في المخزون')) ?></span><b id="cb-k1"><?= max($cbN['approved'], count($items)) ?></b></div>
-      <div class="ui-kpi ui-st"><span><?= e(t('بلا صورة أو فيديو')) ?></span><b id="cb-k2"><?= $cbNoM ?></b></div>
+      <div class="ui-kpi ui-st"><span><?= e(t('جاهز في المخزون')) ?></span><b id="cb-k1"><?= $bk['n'] ?></b></div>
+      <div class="ui-kpi ui-st"><span><?= e(t('بلا صورة أو فيديو')) ?></span><b id="cb-k2"><?= $bk['nom'] ?></b></div>
       <div class="ui-kpi ui-st"><span><?= e(t('مجدول أو في الطابور')) ?></span><b id="cb-k3"><?= $cbN['scheduled'] + $cbN['queued'] ?></b></div>
       <div class="ui-kpi ui-st"><span><?= e(t('تم النشر')) ?></span><b id="cb-k4"><?= $cbN['published'] ?></b></div>
     </div>
@@ -170,9 +173,9 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       <button type="button" id="cb-all" class="btn-ghost !py-2 text-sm whitespace-nowrap"><?= e(t('تحديد الكل')) ?></button>
     </div>
     <div id="cb-bar" class="hidden sticky top-2 z-10 card p-3 mb-3 space-y-2 text-sm">
-      <div class="flex flex-wrap items-center gap-2"><b id="cb-n"></b><span class="flex-1"></span>
-        <button type="button" data-do="now" class="btn-ghost !py-1.5"><?= e($T['now']) ?></button><button type="button" data-do="queue" class="btn-ghost !py-1.5"><?= e($T['queue']) ?></button><button type="button" data-do="sched" class="btn-primary !py-1.5"><?= e($T['sched']) ?></button><button type="button" data-do="back" class="btn-ghost !py-1.5"><?= e($T['back']) ?></button><label class="btn-ghost !py-1.5 cursor-pointer cb-fl relative" title="<?= e(t('اختر صورًا كثيرة مرة واحدة: الأولى للمنشور الأول المحدد، والثانية للثاني، وهكذا.')) ?>"><input id="cb-bulk" type="file" accept="image/*,video/*" multiple class="sr-only"><?= e($T['bulkAttach']) ?></label></div>
-      <div class="flex flex-wrap items-center gap-2"><span class="text-ink-500"><?= e($T['accounts']) ?>:</span>
+      <div class="flex flex-wrap items-center gap-2 cb-r1"><b id="cb-n"></b><span class="flex-1"></span>
+        <button type="button" data-do="now" class="btn-ghost !py-1.5"><?= e($T['now']) ?></button><button type="button" data-do="queue" class="btn-ghost !py-1.5"><?= e($T['queue']) ?></button><button type="button" data-do="sched" class="btn-primary !py-1.5"><?= e($T['sched']) ?></button><button type="button" id="cb-opt" class="btn-ghost !py-1.5" aria-expanded="false" aria-controls="cb-bar"><?= e(t('خيارات أخرى')) ?></button><button type="button" data-do="back" class="btn-ghost !py-1.5"><?= e($T['back']) ?></button><label class="btn-ghost !py-1.5 cursor-pointer cb-fl relative" title="<?= e(t('اختر صورًا كثيرة مرة واحدة: الأولى للمنشور الأول المحدد، والثانية للثاني، وهكذا.')) ?>"><input id="cb-bulk" type="file" accept="image/*,video/*" multiple class="sr-only"><?= e($T['bulkAttach']) ?></label></div>
+      <div class="flex flex-wrap items-center gap-2 cb-r2"><span class="text-ink-500"><?= e($T['accounts']) ?>:</span>
         <?php foreach ($accounts as $a): ?><label class="cb-acc-lbl inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-3 py-1.5"><input type="checkbox" class="cb-acc sr-only" value="<?= e($a['id']) ?>" data-pf="<?= e($a['platform']) ?>" <?= in_array($a['id'], $saved, true) ? 'checked' : '' ?>><?= platform_icon($a['platform'], 'w-3.5 h-3.5') ?><?= e($a['name']) ?></label><?php endforeach; ?>
         <span class="text-xs text-ink-400 cb-xnote"><?= e($T['xNote']) ?></span></div>
       <div id="cb-sch" class="hidden rounded-xl border border-ink-200 p-3 space-y-2">
@@ -187,10 +190,9 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($items, 
       </div>
     </div>
     <style>.cb-fl:focus-within{outline:2px solid rgb(var(--brand-500));outline-offset:2px;border-radius:10px}</style>
-    <?php if ($cbMore): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('المعروض أحدث %s منشور. يظهر الباقي (%s) كلما نشرت أو أرجعت منها.', count($items), $cbMore)) ?></p><?php endif; ?>
     <div id="cb-list" class="grid md:grid-cols-2 gap-3 cb-grid"></div>
     <?php endif; ?>
-    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'sync' => $z && $cbN['scheduled'] + $cbN['queued'] ? 1 : 0, 'csrf' => csrf_token(), 'designer' => can('posts.create') && module_enabled('designer') ? url('designer', ['new' => 1]) : '', 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'rtl' => is_rtl() ? 1 : 0, 'more' => $cbMore, 'moreNoM' => max(0, $cbNoM - count(array_filter($items, function ($x) { return empty($x['media_ids']); }))), 'canEdit' => cb_locked() ? 0 : 1, 'canBack' => can('posts.manage') ? 1 : 0, 'canPub' => (setting('post_approval_' . $wid, '0') !== '1' || can('posts.manage')) ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
+    <script>window.CB = <?= json_encode(['url' => url('content_bank'), 'sync' => $z && $cbN['scheduled'] + $cbN['queued'] ? 1 : 0, 'csrf' => csrf_token(), 'designer' => can('posts.create') && module_enabled('designer') ? url('designer', ['new' => 1]) : '', 'items' => $items, 'plans' => $plans, 't' => $T, 'tz' => site_timezone(), 'conn' => $accounts ? 1 : 0, 'rtl' => is_rtl() ? 1 : 0, 'total' => $bk['total'], 'n' => $bk['n'], 'nom' => $bk['nom'], 'canEdit' => cb_locked() ? 0 : 1, 'canBack' => can('posts.manage') ? 1 : 0, 'canPub' => (setting('post_approval_' . $wid, '0') !== '1' || can('posts.manage')) ? 1 : 0, 'noConn' => t('اربط حسابات النشر من صفحة التكاملات أولًا.'), 'posts' => url('posts'), 'postsT' => t('عرض ما جُدول ونُشر في صفحة المنشورات')], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
     <script src="assets/content-bank.js?v=<?= asset_v('assets/content-bank.js') ?>"></script>
     <script>(function () { // قائمة المراجعة، وفحص حالة ما غادر المخزون بعد ظهور الصفحة
       function post(d) { var b = new FormData(); b.append('_csrf', CB.csrf); Object.keys(d).forEach(function (k) { b.append(k, d[k]); }); return fetch(CB.url, { method: 'POST', body: b, credentials: 'same-origin' }).then(function (r) { return r.json(); }); }
