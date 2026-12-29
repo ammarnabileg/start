@@ -14,9 +14,9 @@ $inShare = function (array $r) use ($base, $only) { if ($only !== null) return e
 // ملف واحد
 if (isset($_GET['file'])) {
     $r = media_get($wid, (int)in_str($_GET, 'file', 12));
-    if (!$r || !$inShare($r)) { http_response_code(404); exit; }
+    if (!$r || !$inShare($r)) media_msg_page(404, t('هذا الملف لم يعد متاحًا في الرابط.'));
     $p = isset($_GET['thumb']) ? media_thumb_path($wid, $r) : media_file_path($wid, $r);
-    if (!is_file($p)) { http_response_code(404); exit; }
+    if (!is_file($p)) media_msg_page(404, t('هذا الملف لم يعد متاحًا في الرابط.'));
     $doc = media_kind($r['mime']) === 'doc' && $r['mime'] !== 'application/pdf';
     if ($doc && !$sh['allow_download']) media_msg_page(403, t('صاحب الرابط أتاح العرض فقط، وهذا النوع من الملفات لا يُعرض في المتصفح.'));
     if (!preg_match('~^(image/(jpeg|png|gif|webp)|video/|audio/|application/pdf)~', (string)$r['mime'])) header("Content-Security-Policy: default-src 'none'; sandbox"); // SVG وغيره قد يحمل سكربت
@@ -40,7 +40,9 @@ if (isset($_GET['zip'])) {
 $per = 200; $pages = max(1, (int)ceil($total / $per)); $pn = max(1, min($pages, (int)in_str($_GET, 'pn', 6)));
 $st = db()->prepare("SELECT * FROM media_files WHERE $where ORDER BY folder, created_at DESC, id DESC LIMIT $per OFFSET " . (($pn - 1) * $per)); $st->execute($args);
 $files = $st->fetchAll();
-if (empty($_SESSION['share_seen'][$sh['id']])) { $_SESSION['share_seen'][$sh['id']] = 1; db()->prepare('UPDATE media_shares SET views = views + 1 WHERE id = ?')->execute([$sh['id']]); }
+// زائر حقيقي مرة واحدة: معاينات الروابط (واتساب وغيره) وأعضاء الشركة لا يُحسبون
+$ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? ''); $bot = $ua === '' || stripos((string)($_SERVER['HTTP_SEC_PURPOSE'] ?? $_SERVER['HTTP_PURPOSE'] ?? ''), 'prefetch') !== false || preg_match('/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|headless|curl|wget|python|monitor/i', $ua);
+if (!$bot && !ql_member($wid) && empty($_SESSION['share_seen'][$sh['id']])) { $_SESSION['share_seen'][$sh['id']] = 1; db()->prepare('UPDATE media_shares SET views = views + 1 WHERE id = ?')->execute([$sh['id']]); }
 
 $wsName = (string)$wsRow['name'];
 $title = $base !== '' ? basename($base) : t('ملفات مشتركة');

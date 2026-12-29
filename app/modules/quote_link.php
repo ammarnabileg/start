@@ -203,6 +203,7 @@ function ql_ask(array $l, array $p): void
     $D = db(); $D->beginTransaction();
     try { // قفل الرابط: أسئلة متزامنة لا تتجاوز الحد
         $D->prepare('SELECT id FROM quote_links WHERE id = ? FOR UPDATE')->execute([(int)$l['id']]); $c = $D->prepare("SELECT COUNT(*) a, SUM(created_at > NOW() - INTERVAL 1 HOUR) h FROM quote_events WHERE link_id = ? AND kind = 'ask'"); $c->execute([(int)$l['id']]); $n = $c->fetch();
+        $c = $D->prepare("SELECT 1 FROM quote_events WHERE link_id = ? AND kind = 'ask' AND BINARY body = ? AND created_at > NOW() - INTERVAL 5 MINUTE LIMIT 1"); $c->execute([(int)$l['id'], $q]); if ($c->fetchColumn()) { $D->commit(); return; } // ضغطة ثانية: وصل السؤال من قبل
         if ((int)$n['h'] >= 10 || (int)$n['a'] >= 100) throw new RuntimeException(t('وصلت أسئلتك. انتظر الرد قبل إرسال المزيد.')); ql_event((int)$l['id'], 'ask', $q); $D->commit();
     } catch (Throwable $e) { if ($D->inTransaction()) $D->rollBack(); throw $e; }
     ql_note($l, t('سؤال عن عرض السعر: %s', $q)); ql_tell($l, 'quote', ['سؤال من %s عن عرض السعر: %s', (string)$l['lname'], $q]);

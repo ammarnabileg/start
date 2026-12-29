@@ -455,3 +455,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
 /* روابط «انشره / كرّره» بالنص الطويل: النص بيتنقل عبر sessionStorage بدل الرابط (الروابط الطويلة بترجع 414) */
 document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href*="dup_text="]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button || (a.target && a.target !== '_self')) return;
   try { var u = new URL(a.href, location.href), t = u.searchParams.get('dup_text') || ''; if (!t.length) return; sessionStorage.setItem('cp_handoff', t); u.searchParams.delete('dup_text'); u.searchParams.set('handoff', '1'); e.preventDefault(); location.href = u.toString(); } catch (x) {} }, true);
+
+/* الخروج من الحساب يمسح مسودات عروض الأسعار من هذا الجهاز: فيها اسم العميل وأسعاره */
+document.addEventListener('submit', function (e) { var f = e.target, a = f && f.getAttribute ? f.getAttribute('action') || '' : ''; if (!/(p=|\/)logout(\b|$)/.test(a)) return;
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('crmdoc-') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);
