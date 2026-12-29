@@ -257,9 +257,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
         <label class="flex items-start gap-2"><input type="radio" name="posts" value="move" class="mt-1"><span><?= e(t('انقلها إلى طابور آخر')) ?><span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيدها إلى أقرب المواعيد الفارغة فيه. وإن تعذّر نقل أي منشور فلن يُحذف الطابور.')) ?></span></span></label>
         <select name="to" class="input w-full" aria-label="<?= e(t('الطابور الذي تنتقل إليه المنشورات')) ?>" hidden><?php foreach ($can2 as $q): ?><option value="<?= e((string)$q['_id']) ?>"><?= e((string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم')) ?></option><?php endforeach; ?></select></fieldset>
       <div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn bg-red-600 text-[#fff]"><?= e(t('احذف الطابور')) ?></button></div></form></dialog>
-    <?php $rs = $fx ? null : pub_queue_rs(); $rsS = (string)($rs['s'] ?? ''); if ($rs && ($rsS === 'run' || time() - (int)$rs['at'] < 900)): $rn = (string)($rs['n'] ?? ''); ?>
+    <?php $rs = $fx ? null : pub_queue_rs(); $rsS = (string)($rs['s'] ?? ''); if ($rs && ($rsS === 'run' || time() - (int)$rs['at'] < 900)): $fs = function ($x) { return "\u{2068}" . $x . "\u{2069}"; }; $rn = $fs((string)($rs['n'] ?? '')); ?>
     <div class="mb-4 rounded-xl border text-sm p-3 <?= $rsS === 'cut' || !empty($rs['bad']) ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-brand-200 bg-brand-50 text-brand-800' ?>" role="status" id="q-rs" data-s="<?= e($rsS) ?>"><?php
-      if (($rs['op'] ?? '') === 'mv') { $to = (string)($rs['to'] ?? '');
+      if (($rs['op'] ?? '') === 'mv') { $to = $fs((string)($rs['to'] ?? ''));
         if ($rsS === 'run') echo e(t('ننقل منشورات الطابور «%s» إلى «%s»، ثم نحذفه. يمكنك متابعة عملك.', $rn, $to));
         elseif ($rsS === 'cut') echo e(t('لم يكتمل نقل منشورات الطابور «%s». راجع الطوابير أدناه، ثم أعد حذفه إن بقي.', $rn));
         else { echo e(t('منشورات نُقلت إلى الطابور «%s»: %s.', $to, (int)($rs['moved'] ?? 0)) . ' ' . (!empty($rs['del']) ? t('حُذف الطابور «%s».', $rn) : t('لم نحذف الطابور «%s»، ففيه منشورات لم تُنقل: %s.', $rn, (int)($rs['bad'] ?? 0)))); if (empty($rs['del']) && (string)($rs['why'] ?? '') !== '') echo ' ' . e((string)$rs['why']); }
@@ -283,7 +283,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
             <?php foreach ($byD as $d => $ts): sort($ts); ?>
               <div class="rounded-lg <?= $ts ? 'bg-brand-50' : 'bg-ink-50' ?> p-1 min-h-[3.5rem]">
                 <div class="q-dn font-semibold <?= $ts ? 'text-brand-700' : 'text-ink-500' ?>"><?= e(is_rtl() ? $days[$d] : mb_substr($days[$d], 0, 3)) ?></div>
-                <?php foreach ($ts as $ti => $tm): ?><div class="q-tm text-[10px] sm:text-[11px] text-ink-700 mt-0.5 leading-tight"<?= $ti > 5 ? ' hidden' : '' ?>><?= e($t12($tm)) ?></div><?php endforeach; ?>
+                <?php foreach ($ts as $ti => $tm): ?><div class="q-tm text-[10px] sm:text-[11px] text-ink-700 mt-0.5 leading-tight"<?= $ti > 5 ? ' hidden' : '' ?>><?= e(str_replace("\u{A0}", " ", $t12($tm))) ?></div><?php endforeach; ?>
                 <?php if (count($ts) > 6): ?><button type="button" class="q-more" aria-label="<?= e(t('اعرض كل مواعيد يوم %s', $days[$d])) ?>" onclick="this.parentNode.querySelectorAll('[hidden]').forEach(function(x){x.hidden=false});this.remove()">+<?= count($ts) - 6 ?></button><?php endif; ?>
               </div>
             <?php endforeach; ?>
