@@ -25,7 +25,8 @@ elseif ($u === '/v1/posts') $r = ['posts' => array_reverse($s['posts'] ?? [])];
 elseif ($u === '/v1/accounts' && ($_GET['platform'] ?? '') === 'googlebusiness') $r = ['accounts' => [['_id' => 'acc_gb1', 'platform' => 'googlebusiness', 'displayName' => 'GB', 'isActive' => true, 'profileId' => 'prof1']]];
 elseif (preg_match('#^/v1/accounts/acc_gb1/gmb-([a-z-]+)$#', $u, $q)) { // فرع Google واحد يُقرأ ويُكتب في الحالة
     $g = &$s['gmb']; $k = ['services' => 'services', 'food-menus' => 'menus', 'attributes' => 'attributes', 'place-actions' => 'placeActionLinks'][$q[1]] ?? '';
-    if ($q[1] === 'locations') $r = ['locations' => [['id' => 'l1', 'name' => 'Branch']], 'selectedLocationId' => 'l1'];
+    if ($q[1] === 'locations') $r = ['locations' => array_merge([['id' => 'l1', 'name' => 'Branch']], isset($g['d2']) ? [['id' => 'l2', 'name' => 'Second']] : []), 'selectedLocationId' => 'l1'];
+    elseif ($q[1] === 'location-details' && ($_GET['locationId'] ?? '') === 'l2') { if ($m === 'GET') $r = $g['d2']; else { foreach ($b as $x => $v) if ($x !== 'updateMask') $g['d2'][$x] = $v; $r = $g['d2']; } }
     elseif ($q[1] === 'location-details') { if ($m === 'GET') $r = $g['d'] ?? []; else { foreach ($b as $x => $v) if ($x !== 'updateMask') $g['d'][$x] = is_array($v) && $x === 'profile' ? $v + ($g['d'][$x] ?? []) : $v; $r = $g['d']; $slow = 0; $s['log'][] = ['gmb d', '', '']; } }
     elseif ($k === '') $r = [];
     elseif ($m === 'GET') $r = [$k => $g[$k] ?? []];

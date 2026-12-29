@@ -60,4 +60,14 @@ $is('18 a special time with no date is not dropped silently', [$S([['', '09:00',
 $f = $form(1, 'services'); $f['currency'] = 'ZZZ'; $f2 = $form(1, 'services'); $f2['services'] = ''; $f2['src'] = ''; $f3 = $form(1, 'menu'); $f3['menu_name'] = '';
 $is('44 46 47 unknown currency, silent delete of all services and an empty menu name are refused', array_map(function ($p) use ($save) { return !empty($save(1, $p)['ok']); }, [$f, $f2, $f3]), [false, false, false]);
 $is('49 a missing location is announced', strpos($run($req(1, 'p=gmb_location&loc=zz%7C9')), 'لم نجد الفرع المطلوب') !== false, true);
+$seed(); $c0 = $ctl()['gmb']; $dy = function (string $a, string $b = '') { return ['startDate' => gmb_date_obj($a), 'endDate' => gmb_date_obj($b ?: $a), 'closed' => true]; };
+$c0['d2'] = ['title' => 'Second', 'specialHours' => ['specialHourPeriods' => [$dy('2027-03-20'), $dy('2027-04-01', '2027-04-05')]]]; $ctl(['gmb' => $c0]); $run($req(1, 'p=gmb_location&refresh=1'));
+$SP = function (array $x) use ($run, $req, $save, $csrf) { $h = $run($req(1, 'p=gmb_location&refresh=1')); preg_match('#data-gl="special".*?name="base" value="([^"]*)"#s', $h, $m); return $save(1, $x + ['_csrf' => $csrf($h), 'loc' => 'acc_gb1|l1', 'action' => 'special', 'base' => $m[1] ?? '', 'sp_date' => ['2027-04-03'], 'sp_closed' => [1], 'also' => ['acc_gb1|l2']]); };
+$D2 = function () use ($G) { return array_map(function ($p) { return gmb_date_str($p['startDate']) . '/' . gmb_date_str($p['endDate']); }, $G()['d2']['specialHours']['specialHourPeriods'] ?? []); };
+$r = $SP(['sp_mode' => 'replace']); $is('06 replacing shows the days another branch would lose, and writes nothing', [$r['ok'] ?? null, strpos((string)($r['ask'] ?? ''), '2027-03-20') !== false, count($D2()), $G()['d']['specialHours'] ?? null], [false, true, 2, null]);
+$r = $SP([]); $is('06 adding keeps the other days of that branch', [$r['ok'] ?? $r, $D2()], [true, ['2027-03-20/2027-03-20', '2027-04-01/2027-04-02', '2027-04-04/2027-04-05', '2027-04-03/2027-04-03']]);
+$r = $SP(['sp_mode' => 'replace', 'sp_ok' => 1]); $is('06 replacing after the confirmation', [$r['ok'] ?? $r, $D2()], [true, ['2027-04-03/2027-04-03']]);
+$seed(); $f = $form(1, 'basic'); $c0 = $ctl()['gmb']; $c0['d']['profile']['description'] = 'نص زميل'; $ctl(['gmb' => $c0]); $f['description'] = 'نصي'; $r = $save(1, $f);
+$is('22 a conflict returns what is on Google now', [$r['ok'] ?? null, strpos((string)($r['conflict']['now'] ?? ''), 'نص زميل') !== false], [false, true]); $f['base'] = $r['conflict']['base'] ?? ''; $r = $save(1, $f); $is('22 and my version can then be saved', [$r['ok'] ?? $r, $G()['d']['profile']['description']], [true, 'نصي']);
+$seed(); $f = $form(1, 'services'); $f['services'] = "حفلات | 50\nصيانة | كثير"; $r = $save(1, $f); $is('48 the wrong row is named', [$r['ok'] ?? null, $r['row'] ?? null], [false, 1]);
 echo $bad ? "$bad failed of $n\n" : "OK google location: $n checks\n"; exit($bad ? 1 : 0);
