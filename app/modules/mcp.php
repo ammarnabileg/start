@@ -840,7 +840,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'remove_target_company':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.');
-            $u = db()->prepare('UPDATE crm_companies SET hidden = 1 WHERE id = ? AND workspace_id = ?'); $u->execute([(int)($args['id'] ?? 0), (int)ws('id')]);
+            $u = db()->prepare('UPDATE crm_companies SET hidden = 1, hidden_at = NOW() WHERE id = ? AND workspace_id = ?'); $u->execute([(int)($args['id'] ?? 0), (int)ws('id')]);
             return $u->rowCount() ? $text(['ok' => true]) : $err('Company not found.');
         case 'add_competitor':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');

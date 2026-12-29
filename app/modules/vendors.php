@@ -320,7 +320,7 @@ function vendors_db10(): void
 {
     vendors_db9(); if (setting('vendors_db_v11', '') === '1') return;
     db()->exec("CREATE TABLE IF NOT EXISTS vendor_rfq_quotes (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, rfq_id INT UNSIGNED NOT NULL, vendor_id INT UNSIGNED NOT NULL,
-        file_name VARCHAR(255) NULL, file_path VARCHAR(255) NULL, total DECIMAL(16,2) NULL, cur VARCHAR(3) NULL, valid VARCHAR(60) NULL, `lead` VARCHAR(40) NULL, items MEDIUMTEXT NULL, txt MEDIUMTEXT NULL,
+        file_name VARCHAR(255) NULL, file_path VARCHAR(255) NULL, total DECIMAL(17,3) NULL, cur VARCHAR(3) NULL, valid VARCHAR(60) NULL, `lead` VARCHAR(40) NULL, items MEDIUMTEXT NULL, txt MEDIUMTEXT NULL,
         src VARCHAR(10) NOT NULL DEFAULT 'upload', created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX r (workspace_id, rfq_id, vendor_id)) DEFAULT CHARSET=utf8mb4");
     save_setting('vendors_db_v11', '1');
 }
@@ -360,7 +360,7 @@ function vendors_q_guess(string $txt): array
     $num = '(\d(?:[\d.,٬٫]*\d)?)'; $tot = [];
     foreach ([['/(?:grand\s*total|total\s*(?:incl[a-z.]*\s*vat|with\s*vat|amount\s*due|payable)|net\s*(?:total|amount)|الإجمالي\s*(?:الكلي|النهائي|شامل[^\n\d]{0,25})|المبلغ\s*الإجمالي|الصافي)[^\d\n]{0,40}' . $num . '/iu', 2], ['/(?:\btotal\b|الإجمالي|الاجمالي|المجموع)[^\d\n]{0,40}' . $num . '/iu', 1]] as [$re, $w])
         if (preg_match_all($re, $txt, $m)) foreach ($m[1] as $x) { $v = (float)vendors_q_num($x, (string)$g['cur']); if ($v > 0) $tot[] = [$w, $v]; }
-    if ($tot) { usort($tot, function ($a, $b) { return [$b[0], $b[1]] <=> [$a[0], $a[1]]; }); $g['total'] = (string)round($tot[0][1], 2); }
+    if ($tot) { usort($tot, function ($a, $b) { return [$b[0], $b[1]] <=> [$a[0], $a[1]]; }); $g['total'] = (string)round($tot[0][1], vendors_dec3((string)$g['cur']) ? 3 : 2); }
     $per = '(\d{1,3}\s*(?:(?:-|to|–|إلى)\s*\d{1,3}\s*)?(?:working\s+|business\s+|calendar\s+)?(?:days?|weeks?|months?|يوم(?:ًا)?|أيام|ايام|أسبوع|أسابيع|اسابيع|شهر|أشهر))';
     if (preg_match('/(?:delivery|lead\s*time|ETA|التوريد|التسليم)[^\n]{0,50}?' . $per . '/iu', $txt, $m)) $g['lead'] = mb_substr(trim(preg_replace('/\s+/u', ' ', $m[1])), 0, 40);
     if (preg_match('/(?:valid(?:ity)?|صلاحية|ساري)[^\n]{0,50}?' . $per . '/iu', $txt, $m)) $g['valid'] = mb_substr(trim(preg_replace('/\s+/u', ' ', $m[1])), 0, 60);
@@ -439,10 +439,10 @@ function vendors_q_qty($s): float
     $s = strtr((string)$s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
     if (!preg_match('/\d[\d,٬]*(?:\.\d+)?/u', $s, $m)) return 1.0; $v = (float)str_replace([',', '٬'], '', $m[0]); return $v > 0 ? $v : 1.0;
 }
-function vendors_q_sum(array $all, array $lines): ?float
+function vendors_q_sum(array $all, array $lines, string $cur = ''): ?float
 {
     $s = 0.0; $any = false; foreach ($lines as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || ($x['p'] ?? '') === '') continue; $any = true; $s += (float)$x['p'] * vendors_q_qty($all[$i]['qty'] ?? ''); }
-    return $any ? round($s, 2) : null;
+    return $any ? round($s, vendors_dec3($cur) ? 3 : 2) : null;
 }
 /** آخر سعر وحدة قدّمته كل شركة للبند نفسه أو لبند مشابه: [اسم البند => [شركة => [السعر، العملة، الشهر، الاسم إن كان مشابهًا، عنوان الطلب]]] */
 function vendors_prev_prices(int $wid, array $names, int $skip = 0): array
@@ -470,11 +470,11 @@ function vendors_q_save(int $wid, int $rid, int $cid, array $d, int $uid = 0): ?
     $q = db()->prepare("SELECT items, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft'"); $q->execute([$rid, $wid]); $row = $q->fetch(); if (!$row) return null;
     $all = json_decode((string)$row['items'], true) ?: []; $ln = [];
     foreach (array_slice((array)($d['items'] ?? []), 0, 200) as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || isset($ln[$i])) continue; $p = vendors_q_num($x['p'] ?? '', (string)($d['cur'] ?? '')); $nt = mb_substr(trim((string)($x['n'] ?? '')), 0, 200); if ($p === '' && $nt === '') continue; $ln[$i] = ['i' => $i, 'p' => $p, 'n' => $nt]; }
-    $ln = array_values($ln); $sum = vendors_q_sum($all, $ln);
-    $q = db()->prepare('SELECT id, items FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $rid, $cid]); $old = $q->fetch();
-    $oldSum = $old ? vendors_q_sum($all, json_decode((string)$old['items'], true) ?: []) : null;
+    $ln = array_values($ln); $sum = vendors_q_sum($all, $ln, (string)($d['cur'] ?? ''));
+    $q = db()->prepare('SELECT id, items, cur FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $rid, $cid]); $old = $q->fetch();
+    $oldSum = $old ? vendors_q_sum($all, json_decode((string)$old['items'], true) ?: [], (string)$old['cur']) : null;
     // الإجمالي المسجَّل يتبع مجموع البنود ما دام فارغًا أو مساويًا لمجموعها السابق؛ وإن كتبه المستخدم بنفسه (مثلًا شاملًا الضريبة) يبقى كما هو
-    $tot = vendors_q_num($d['total'] ?? '', (string)($d['cur'] ?? '')); if ($sum !== null && ($tot === '' || ($oldSum !== null && abs((float)$tot - $oldSum) < 0.005))) $tot = (string)$sum;
+    $tot = vendors_q_num($d['total'] ?? '', (string)($d['cur'] ?? '')); if ($sum !== null && ($tot === '' || ($oldSum !== null && abs((float)$tot - $oldSum) < (vendors_dec3((string)($d['cur'] ?? '')) ? 0.0005 : 0.005)))) $tot = (string)$sum;
     $cur = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($d['cur'] ?? '')), 0, 3)); $valid = mb_substr(trim((string)($d['valid'] ?? '')), 0, 60); $lead = mb_substr(trim((string)($d['lead'] ?? '')), 0, 40);
     $sy = vendors_q_sync($wid, $rid, $cid, ['price' => $tot, 'cur' => $cur, 'lead' => $lead]); if (!$sy) return null;
     $vals = [$tot === '' ? null : $tot, $cur ?: null, $valid ?: null, $lead ?: null, json_encode($ln, JSON_UNESCAPED_UNICODE)];
