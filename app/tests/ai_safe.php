@@ -1,0 +1,44 @@
+<?php
+// مهام الذكاء الاصطناعي: لا نص يُحذف بصمت، ولا دفع مرتين. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (['ai', 'connectors', 'ai_jobs'] as $q) require_once __DIR__ . "/../$q.php";
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
+$base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db();
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 600) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$req = function (string $jar, string $q, ?array $post = null) use ($base) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); return $c; };
+$tok = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
+if (!(int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn()) $db->exec("INSERT INTO users (name, email, password_hash, role) VALUES ('Ai first', 'aifirst@test.invalid', 'x', 'user')"); // يعمل وحده أيضًا
+$db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) SELECT 'Ai', id, 'approved', 'active', NOW() FROM users ORDER BY id LIMIT 1"); $wid = (int)$db->lastInsertId();
+$user = function (string $role) use ($db, $wid, $req, $tok) { static $u = 0; $mail = "ai$role" . ++$u . "x" . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute(["Ai $role", $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId();
+    $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $id, $role]); $jar = tempnam(sys_get_temp_dir(), 'jar'); curl_exec($req($jar, 'p=pref&lang=ar')); curl_exec($req($jar, 'p=login', ['_csrf' => $tok((string)curl_exec($req($jar, 'p=login'))), 'email' => $mail, 'password' => 'Safe-pass-1'])); return [$id, $jar]; };
+[$oid, $oj] = $user('owner'); $db->exec("UPDATE workspaces SET created_by = $oid WHERE id = $wid"); [$eid, $ej] = $user('editor');
+$GLOBALS['__ws_override'] = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w WHERE id = $wid")->fetch();
+$db->prepare("INSERT INTO connectors (workspace_id, provider, credentials, settings, info, label, checked_at) VALUES (?, 'anthropic', ?, '{\"model\":\"mock\"}', '{}', 'ZZ', NOW())")->execute([$wid, encrypt_secret(json_encode(['api_key' => 'zz']))]);
+$t = $tok((string)curl_exec($req($oj, 'p=crm'))); $is('page opens', $t !== '', true);
+$mkq = function (array $p) use ($req, $oj, $t) { return $req($oj, 'p=ai_task', $p + ['_csrf' => $t]); }; $go = function (array $p) use ($mkq) { $c = $mkq($p); $r = (string)curl_exec($c); return [curl_getinfo($c, CURLINFO_RESPONSE_CODE), json_decode($r, true) ?: $r]; };
+$calls = function () use ($db, $wid) { return (int)$db->query("SELECT COUNT(*) FROM ai_usage WHERE workspace_id = $wid")->fetchColumn(); };
+$r = $go(['task' => 'preset', 'preset' => 'improve', 'text' => 'ZZ hello']); $is('a normal text works', [$r[0], $r[1]['text'] ?? $r[1]], [200, 'منشور جاهز']);
+$n0 = $calls(); foreach ([['task' => 'preset', 'preset' => 'improve'], ['task' => 'compose']] as $p) { $r = $go($p + ['text' => 'ZZ ' . str_repeat('ا', 5000)]); $is('01 too long is refused: ' . $p['task'], [$r[0], isset($r[1]['error']), isset($r[1]['text'])], [422, true, false]); } $is('01 and nothing was paid', $calls() - $n0, 0);
+$r = $go(['task' => 'preset', 'preset' => 'shorten', 'text' => 'ZZ ' . str_repeat('ا', 5000)]); $is('01 shortening accepts it', $r[0], 200);
+foreach ([['task' => 'preset', 'preset' => 'improve'], ['task' => 'compose']] as $p) { $r = $go($p + ['text' => 'ZZCUT ' . str_repeat('ا ', 200)]); $is('01 a cut answer never replaces the text: ' . $p['task'], [$r[0], isset($r[1]['text'])], [502, false]); }
+$h = (string)curl_exec($mkq(['task' => 'preset', 'preset' => 'improve', 'text' => 'ZZ stream', 'stream' => '1'])); $is('streaming works', strpos($h, '"done":true') !== false, true);
+$c = $mkq(['task' => 'preset', 'preset' => 'improve', 'text' => 'ZZCUT stream ' . str_repeat('ا ', 200), 'stream' => '1']); $h = (string)curl_exec($c); $is('01 the same when streaming', [strpos($h, '"error"') !== false, strpos($h, '"done"') !== false], [true, false]);
+for ($k = 0; $k < 6; $k++) { $n0 = $calls(); $mh = curl_multi_init(); $hs = []; foreach ([1, 2] as $_) { $hs[] = $x = $mkq(['task' => 'compose', 'text' => 'ZZSLOW same' . $k]); curl_multi_add_handle($mh, $x); } do { curl_multi_exec($mh, $run); curl_multi_select($mh, 0.2); } while ($run); $cd = array_map(function ($x) { return curl_getinfo($x, CURLINFO_RESPONSE_CODE); }, $hs); sort($cd); $tt = curl_getinfo($hs[1], CURLINFO_STARTTRANSFER_TIME); foreach ($hs as $x) { curl_multi_remove_handle($mh, $x); curl_close($x); } curl_multi_close($mh); if ($cd !== [200, 200] || $tt < 3) break; } $is('04 a double click pays once', [$cd, $calls() - $n0], [[200, 429], 1]);
+$n0 = $calls(); $c = $mkq(['task' => 'preset', 'preset' => 'improve', 'text' => 'ZZSLOW stop', 'stream' => '1']); curl_setopt($c, CURLOPT_TIMEOUT_MS, 700); curl_exec($c); sleep(4); $is('03 a stopped stream is still counted', $calls() - $n0, 1);
+$is('29 deleting an unknown chat', $go(['task' => 'chat_del', 'id' => 99999999])[0], 404);
+save_setting('ai_tr_' . $wid . '_' . md5('!!zz'), 'saved text'); $e = ''; try { ai_as_workspace($wid, function () { return ai_call_transcript(new Zernio('zz'), '!!zz'); }); } catch (Throwable $x) { $e = 'refused'; } $is('02 a saved transcript still needs the call check', $e, 'refused');
+// ما وجدته المراجعة المستقلة
+foreach ([['task' => 'preset', 'preset' => 'from_idea'], ['task' => 'compose']] as $p) { $r = $go($p + ['text' => 'ZZCUT idea']); $is('short idea: a cut answer is still delivered ' . $p['task'], [$r[0], $r[1]['text'] ?? null], [200, 'منشور جاهز']); }
+foreach (['improve', 'shorten'] as $k) { $r = $go(['task' => 'preset', 'preset' => $k, 'text' => 'ZZMAX ' . str_repeat('ا ', 1700)]); $is("a model with a 4096 limit still works: $k", $r[0], 200); }
+$is('CRLF counts once', $go(['task' => 'preset', 'preset' => 'improve', 'text' => 'ZZ ' . str_repeat("ab\r\n", 1200)])[0], 200);
+// انقطع البث ثم أعادت الصفحة الطلب: نتيجة الأول، ودفعة واحدة
+$n0 = $calls(); $p = ['task' => 'preset', 'preset' => 'improve', 'text' => 'ZZSLOW again']; $c = $mkq($p + ['stream' => '1']); curl_setopt($c, CURLOPT_TIMEOUT_MS, 500); curl_exec($c); $r = $go($p + ['again' => '1']); $is('a retry after a broken stream gets the first answer', [$r[0], $r[1]['text'] ?? $r[1], $calls() - $n0], [200, 'abcde', 1]);
+$r = $go($p + ['again' => '1']); $is('and it is delivered once', [$r[0], $r[1]['text'] ?? null], [200, 'منشور جاهز']);
+// الفيديو المدفوع يُسجل مرة، نُزّل أو لا، وفشل التنزيل المؤقت يُعاد
+$db->prepare("INSERT INTO connectors (workspace_id, provider, credentials, settings, info, label, checked_at) VALUES (?, 'openrouter', ?, '{}', '{}', 'ZZ', NOW())")->execute([$wid, encrypt_secret(json_encode(['api_key' => 'zz']))]);
+$vc = function () use ($db, $wid) { return [(int)$db->query("SELECT COUNT(*) FROM ai_usage WHERE workspace_id = $wid AND task = 'video'")->fetchColumn(), (float)$db->query("SELECT SUM(cost) FROM ai_usage WHERE workspace_id = $wid AND task = 'video'")->fetchColumn()]; }; $vp = function (string $v) use ($wid) { $GLOBALS['__conn_cache'] = null; return ai_as_workspace($wid, function () use ($v) { return vid_or_poll($v)['status']; }); };
+$v = 'vdgood' . getmypid(); $is('a failed download is tried again', [$vp($v), $vp($v), $vc()], ['in_progress', 'completed', [1, 1.5]]); $is('a video that cannot be fetched is still counted', [$vp('vdbad1'), $vc()], ['failed', [2, 3.0]]);
+$db->exec("DELETE FROM connectors WHERE workspace_id = $wid AND provider = 'anthropic'"); $db->exec("UPDATE connectors SET settings = '{\"or_model\":\"mock/m\",\"tier\":\"cheap\"}' WHERE workspace_id = $wid AND provider = 'openrouter'"); foreach ([['task' => 'compose'], ['task' => 'preset', 'preset' => 'improve']] as $p) { $r = $go($p + ['text' => 'ZZ ' . str_repeat('ا ', 1400)]); $is('little credit left still works: ' . $p['task'], [$r[0], $r[1]['text'] ?? $r[1]], [200, 'نص من OpenRouter']); }
+foreach (glob(hf_lib_dir($wid) . '/{*,.paid_*}', GLOB_BRACE) as $x) @unlink($x); @rmdir(hf_lib_dir($wid));
+echo $bad ? "ai: $bad of $n failed\n" : "OK ai tasks: $n checks\n"; exit($bad ? 1 : 0);
