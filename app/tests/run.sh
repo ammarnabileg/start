@@ -21,14 +21,14 @@ php "$T/site/app/tests/vendors_safe.php" || { grep -vE "Accepted|Closing|\[200\]
 php "$T/site/app/tests/content_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/sales_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/targets_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
-php "$T/site/app/tests/crmset_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+# خادم بريد وهمي لتجربة القالب والرسائل الدورية
+export MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796; : > "$MOCK_SMTP"
+php "$T/site/app/tests/mock_smtp.php" $SMTP_PORT >"$T/smtp.out" 2>&1 &
+sleep 0.5; php "$T/site/app/tests/crmset_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/capture_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/forms_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/team_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
-# الرسائل الدورية بالبريد: خادم بريد وهمي
-export MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796; : > "$MOCK_SMTP"
-php "$T/site/app/tests/mock_smtp.php" $SMTP_PORT >"$T/smtp.out" 2>&1 &
-sleep 0.5; MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796 php "$T/site/app/tests/cron_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796 php "$T/site/app/tests/cron_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/comp_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/adleads_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/adops_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
