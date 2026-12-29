@@ -8,6 +8,7 @@
 /* ---------- حماية المال: المبالغ، والملكية، ومنع التكرار ---------- */
 
 /** عدد خانات الكسور التي تقبلها منصات الإعلانات لهذه العملة */
+/** منازل المبلغ المرسل للمنصة. الدينار بمنزلتين أيضًا: Meta تقبله بجزء من مئة (معامل 100 لـBHD وJOD) */
 function ads_cur_decimals(string $cur): int
 {
     return in_array(strtoupper($cur), ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'ISK', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'TWD', 'CRC'], true) ? 0 : 2;
@@ -16,6 +17,7 @@ function ads_cur_decimals(string $cur): int
 /** حد أعلى يمنع خطأ الكتابة (أصفار زائدة)، لا سياسة إنفاق */
 function ads_budget_cap(string $cur): float
 {
+    if (in_array(strtoupper($cur), ['KWD', 'BHD', 'OMR', 'JOD'], true)) return 300000.0; // الدينار أعلى قيمة، فالسقف أقل
     return in_array(strtoupper($cur), ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'IQD', 'LBP', 'SYP', 'NGN', 'PKR', 'INR'], true) ? 100000000.0 : 1000000.0;
 }
 
@@ -32,7 +34,7 @@ function ads_amount($raw, string $cur = '', ?string &$err = null, float $min = 0
     elseif (preg_match('/^\d{1,3}(\.\d{3})+,\d+$/', $v) || preg_match('/^\d{1,3}(\.\d{3}){2,}$/', $v)) $v = strtr($v, ['.' => '', ',' => '.']);
     elseif (preg_match('/^\d+,\d+$/', $v)) $v = str_replace(',', '.', $v);
     if (!preg_match('/^\d+(\.\d+)?$/', $v)) { $err = t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'); return null; }
-    $n = round((float)$v, ads_cur_decimals($cur));
+    $q = pow(10, ads_cur_decimals($cur)); $n = floor((float)$v * $q + 1e-6) / $q; // إلى الأسفل دائمًا: لا يُرسل للمنصة أكثر مما كُتب
     if ($n <= 0) { $err = t('اكتب مبلغًا أكبر من صفر.'); return null; }
     if ($min > 0 && $n < $min) { $err = t('أقل مبلغ تقبله المنصة هو %s.', ads_money($min, $cur)); return null; }
     if ($n > ads_budget_cap($cur)) { $err = t('المبلغ أكبر من الحد المسموح به هنا (%s). راجع عدد الأصفار.', ads_money(ads_budget_cap($cur), $cur)); return null; }
@@ -702,7 +704,7 @@ function ads_money($v, ?string $cur = null): string
 {
     $n = (float)$v;
     $d = ads_cur_decimals((string)$cur);
-    $s = number_format($n, $d === 0 || $n == floor($n) && abs($n) >= 1000 ? 0 : 2); // الكسور تبقى ظاهرة في المبالغ الكبيرة
+    $s = number_format($n, $d === 0 || $n == floor($n) && abs($n) >= 1000 ? 0 : (vendors_dec3((string)$cur) ? 3 : 2)); // الكسور تبقى ظاهرة في المبالغ الكبيرة
     return $cur ? $s . ' ' . $cur : $s;
 }
 

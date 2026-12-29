@@ -53,7 +53,7 @@ window.adcAmt = function (s) {
 
   var vidUrl = ''; if (el.video) el.video.addEventListener('change', function () { if (vidUrl) URL.revokeObjectURL(vidUrl); vidUrl = el.video.files[0] ? URL.createObjectURL(el.video.files[0]) : ''; draw(); });
 
-  function money(n, cur) { try { return new Intl.NumberFormat(document.documentElement.lang || 'ar', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(n); } catch (e) { return n.toFixed(2) + ' ' + (cur || ''); } }
+  function money(n, cur) { try { return new Intl.NumberFormat(document.documentElement.lang || 'ar', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(cur) > -1 ? 3 : 2 }).format(n); } catch (e) { return n.toFixed(2) + ' ' + (cur || ''); } }
 
   function draw() {
     var tSel = el.target, opt = tSel && tSel.options[tSel.selectedIndex], parts = (val('target') || '').split('|'), cur = parts[2] || '';

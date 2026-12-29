@@ -12,7 +12,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   function f(s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.shift(); }).replace('%%', '%'); }
   function num(v, d) { v = +v || 0; return v.toLocaleString('en-US', { maximumFractionDigits: d == null ? (v >= 100 ? 0 : 2) : d, minimumFractionDigits: d || 0 }); }
   function iso(s) { return '\u2068' + s + '\u2069'; } // عزل اتجاه الأسماء والمبالغ داخل الجملة
-  function money(v) { return num(v, 2) + (A.cur ? ' ' + A.cur : ''); }
+  function money(v) { return num(v, ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(A.cur) > -1 ? 3 : 2) + (A.cur ? ' ' + A.cur : ''); }
   // نوع واحد من النتائج للحملة كلها: لا نخلط تحويلات إعلان بتفاعلات إعلان آخر
   var KIND = +((A.m || {}).conversions || 0) > 0 || !+((A.m || {}).engagement || 0) ? 'conversions' : 'engagement'; T.res = KIND === 'conversions' ? T.conv : T.eng; if (KIND !== 'conversions') T.cpr = T.cpe;
   function res(m) { return +(m[KIND] || 0); }

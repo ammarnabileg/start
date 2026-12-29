@@ -43,7 +43,7 @@ window.abAmt = function (s) {
   // مواعيد قديمة محفوظة: البداية الماضية تعني «فور التشغيل»، والنهاية الماضية تُمسح ليختار المستخدم غيرها
   var oldDates = false; if (!locked && !part()) ['startDate', 'endDate'].forEach(function (k) { if (D.campaign[k] && D.campaign[k] <= A.now) { D.campaign[k] = ''; oldDates = true; } });
   var sel = { t: 'campaign', s: 0, a: 0 };
-  var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(+n || 0); } catch (e) { return (+n || 0) + ' ' + (cur || ''); } };
+  var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(cur) > -1 ? 3 : 2 }).format(+n || 0); } catch (e) { return (+n || 0) + ' ' + (cur || ''); } };
 
   // ---- كل دول العالم بالعربي/الإنجليزي من المتصفح
   var ISO = 'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CU CV CW CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
