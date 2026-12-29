@@ -1811,6 +1811,10 @@ return [
         "ALTER TABLE crm_leads ADD INDEX ws_pin (workspace_id, pinned, id)",
         "ALTER TABLE crm_tasks ADD INDEX ws_lead (workspace_id, lead_id, done_at)",
     ],
+    // توقيع البريد بصوره: خارج settings التي تُقرأ مع كل صفحة
+    '129_mail_sigs' => [
+        "CREATE TABLE IF NOT EXISTS mail_sigs (user_id INT UNSIGNED NOT NULL, box VARCHAR(190) NOT NULL, html MEDIUMTEXT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (user_id, box)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
     // حملات الرسائل: خياراتها وسبب توقفها في صفها لا في الإعدادات، وفهارس للطابور والقائمة. والاختصار الواحد لرد محفوظ واحد:
     // المكرر المطابق يُحذف، والمكرر المختلف يبقى باختصار مرقّم حتى لا يضيع نصه
     '130_msg_campaign_columns' => [
