@@ -3907,3 +3907,6 @@ dialog.cal-side{margin:0;margin-inline-start:auto;width:min(520px,100vw);max-wid
 /* مخزون المحتوى: أهداف لمس كافية وبطاقات أرقام قابلة للنقر */
 button.badge.cb-view{min-height:26px;padding-block:3px}.cb-card a.link{display:block;min-height:28px;padding:6px 4px;margin-top:0}a.ui-kpi{text-decoration:none;transition:border-color .15s}a.ui-kpi:hover{border-color:rgb(var(--brand-300))}
 .cb-went .link{display:inline-block;min-height:28px;line-height:28px}
+
+/* تقارير المبيعات: المقارنة بالفترة السابقة، وزر الفترة المخصصة */
+.rp-dl{display:block;font-size:.72rem;color:rgb(var(--ink-500));margin-top:.15rem}.rp-dl.up bdi{color:#15803d;font-weight:600}.rp-dl.dn bdi{color:#b91c1c;font-weight:600}html.dark .rp-dl.up bdi{color:#86efac}html.dark .rp-dl.dn bdi{color:#fca5a5}#won{scroll-margin-top:5rem}a.ui-kpi{color:inherit}
