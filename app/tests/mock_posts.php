@@ -59,7 +59,7 @@ elseif ($u === '/v1/queue/preview') { $r = ['slots' => array_map(function ($i) {
 elseif ($u === '/v1/queue/slots') {
     if ($m === 'GET') $r = ['queues' => array_values($s['queues'])];
     elseif ($m === 'DELETE') { $s['log'][] = 'DELETE queue'; unset($s['queues'][$_GET['queueId'] ?? $b['queueId'] ?? '']); }
-    else { $s['log'][] = $m . ' queue'; $id = $b['queueId'] ?? 'queue1'; $s['queues'][$id] = array_diff_key($b, ['queueId' => 1, 'reshuffleExisting' => 1]) + ($s['queues'][$id] ?? ['_id' => $id]); $r = ['queue' => $s['queues'][$id]]; }
+    else { $s['log'][] = $m . ' queue'; $s['qkey'] = $key; $id = $b['queueId'] ?? 'queue1'; $s['queues'][$id] = array_diff_key($b, ['queueId' => 1, 'reshuffleExisting' => 1]) + ($s['queues'][$id] ?? ['_id' => $id]); $r = ['queue' => $s['queues'][$id]]; }
 }
 if (!empty($s['adslow']) && strpos($u, '/v1/ads/') === 0) $zzz = (int)$s['adslow'];
 ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);

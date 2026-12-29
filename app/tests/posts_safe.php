@@ -138,6 +138,8 @@ $ctl(['accx' => [['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' =>
 $h = $form('p=compose&x=' . mt_rand())[2]; $is('only places to publish', [strpos($h, 'value="acc_wa1"') !== false, strpos($h, 'value="acc_li9"') !== false, substr_count($h, 'cp-acc-off"')], [false, false, 1]); $ctl(['accx' => []]);
 // compose-03: اتصالان، يصل إلى أحدهما فقط
 save_connector($db, $wid, 'zernio', ['api_key' => 'k2'], ['profile_id' => 'prof2']); $ctl(['fail' => ['', '422']]); $h = $send(['content' => 'three', 'accounts' => ['acc_fb1', 'acc_x2']]);
+// طابور اتصال ثانٍ: التعديل يذهب إلى اتصاله لا إلى الأول
+pub_queue_update(ZernioMulti::forWorkspace($wid), ['profileId' => 'prof2', 'queueId' => 'queue1', 'active' => false]); $is('queue edit goes to its own connection', $ctl()['qkey'] ?? '', 'k2');
 $on = function (string $a) use ($h) { return (bool)preg_match('/name="accounts\[\]" value="' . $a . '"\s+checked/', $h); }; $is('only the failed account stays', [$on('acc_fb1'), $on('acc_x2'), $count('three')], [false, true, 1]);
 // طلبان في اللحظة نفسها: من يحجز القفل أولًا وحده ينشئ
 $pl = ['content' => 'same moment', 'platforms' => [['platform' => 'facebook', 'accountId' => 'acc_fb1']], 'publishNow' => true]; $c = app_config();
