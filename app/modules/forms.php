@@ -26,7 +26,7 @@ function frm_edit_list(int $wid, callable $fn): void
 {
     setting_json_edit('frm_list_' . $wid, function (array $cur) use ($fn) {
         $new = array_values($fn(array_values(array_filter($cur, 'is_array'))));
-        if (strlen(json_encode($new, JSON_UNESCAPED_UNICODE)) > 2000000) throw new CrmException(t('امتلأت مساحة النماذج. احذف نموذجًا قديمًا نهائيًا أو قلّل عدد الأسئلة، ثم احفظ مرة أخرى.')); // خانة الإعدادات 64KB، والقص يُتلف كل النماذج
+        if (strlen(json_encode($new, JSON_UNESCAPED_UNICODE)) > 2000000) throw new CrmException(t('امتلأت مساحة النماذج. احذف نموذجًا قديمًا نهائيًا أو قلّل عدد الأسئلة، ثم احفظ مرة أخرى.')); // قائمة النماذج كلها في إعداد واحد يُقرأ مع كل زيارة عامة، فلا نتركها تكبر بلا حد
         return $new;
     });
 }
@@ -34,21 +34,52 @@ function frm_edit_list(int $wid, callable $fn): void
 /** $rev: رقم النسخة التي فتحها المستخدم. لو حفظ غيره بعدها يرمي CrmException برمز 409 */
 function frm_put(int $wid, array $f, ?int $rev = null): array
 {
-    $f = frm_norm($f); $f['updated'] = time(); unset($f['del']);
-    $reset = 0;
-    frm_edit_list($wid, function (array $all) use (&$f, $rev, &$reset) {
+    $f = frm_norm($f); $f['updated'] = time(); $f['by'] = (int)(current_user()['id'] ?? 0); unset($f['del']);
+    $reset = 0; $old = null;
+    frm_edit_list($wid, function (array $all) use (&$f, $rev, &$reset, &$old) {
         foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $f['id']) {
             if (!empty($x['del'])) throw new CrmException(t('حُذف هذا النموذج. استعده من صفحة النماذج أولًا.'));
             if ($rev !== null && (int)($x['rev'] ?? 0) !== $rev) throw new CrmException(t('حفظ شخص آخر تعديلًا على هذا النموذج بعد أن فتحته.'), 409);
             $sg = function (array $q) { return json_encode(array_map(function ($z) { return [$z['k'], $z['t'], $z['if'] ?? 0]; }, $q)); }; if ($sg(frm_norm($x)['q']) !== $sg($f['q'])) $reset = 1;
-            $f['rev'] = (int)($x['rev'] ?? 0) + 1; $all[$i] = $f; return $all;
+            $old = $x; $f['rev'] = (int)($x['rev'] ?? 0) + 1; $all[$i] = $f; return $all;
         }
         if (count(array_filter($all, function ($x) { return empty($x['del']); })) >= 100) throw new CrmException(t('وصلت إلى الحد الأقصى وهو 100 نموذج.'));
         $f['rev'] = 1; $all[] = $f; return $all;
     });
+    if ($old) frm_rev_keep($wid, frm_norm($old), $f);
     // تغيّرت الأسئلة أو ترتيبها أو شروطها: عدّ «أين يتوقف الزائر» يبدأ من جديد، فلا يُقارن سؤال جديد بزوار لم يروه
     if ($reset) try { frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $f['id']]); } catch (Throwable $e) { error_log('frm qreset: ' . $e->getMessage()); }
     return $f;
+}
+
+/** ما يُحفظ في النسخة: المحتوى والإعدادات، بلا الحالة والمالك */
+function frm_rev_body(array $f): array { return array_diff_key($f, array_flip(['id', 'rev', 'updated', 'by', 'on', 'new', 'owner', 'created', 'tpl', 'del'])); }
+/** النسخة التي حلّ محلها الحفظ: آخر 10 لكل نموذج. فشلها لا يمنع الحفظ */
+function frm_rev_keep(int $wid, array $old, array $new): void
+{
+    if (json_encode(frm_rev_body($old)) === json_encode(frm_rev_body($new)) || (!$old['q'] && trim((string)$old['desc']) === '')) return;
+    try {
+        db()->prepare('INSERT INTO frm_revs (workspace_id, form_id, user_id, data, created_at) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $old['id'], (int)($old['by'] ?? 0) ?: null, json_encode(frm_rev_body($old), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), gmdate('Y-m-d H:i:s', (int)$old['updated'])]);
+        $q = db()->prepare('SELECT id FROM frm_revs WHERE workspace_id = ? AND form_id = ? ORDER BY id DESC LIMIT 1 OFFSET 10'); $q->execute([$wid, $old['id']]);
+        if ($m = (int)$q->fetchColumn()) db()->prepare('DELETE FROM frm_revs WHERE workspace_id = ? AND form_id = ? AND id <= ?')->execute([$wid, $old['id'], $m]);
+    } catch (Throwable $e) { error_log('frm rev: ' . $e->getMessage()); }
+}
+/** @return array<int, array{id:int,user_id:?int,created_at:string,d:array}> الأحدث أولًا */
+function frm_revs(int $wid, string $fid): array
+{
+    try { $q = db()->prepare('SELECT id, user_id, data, created_at FROM frm_revs WHERE workspace_id = ? AND form_id = ? ORDER BY id DESC LIMIT 10'); $q->execute([$wid, $fid]); return array_map(function ($r) { $r['d'] = json_decode((string)$r['data'], true) ?: []; unset($r['data']); return $r; }, $q->fetchAll(PDO::FETCH_ASSOC)); }
+    catch (Throwable $e) { error_log('frm revs: ' . $e->getMessage()); return []; }
+}
+/** أسماء ما تغيّر بين نسختين، لسجل النشاط. $names: أسماء المستخدمين */
+function frm_changes(array $a, array $b, array $names): string
+{
+    $o = []; $ft = function ($x, $l) { $x = (string)$x; return $l . ' ' . ($x === '' ? '—' : mb_substr($x, 0, 80)); };
+    $L = ['title' => t('العنوان'), 'limit' => t('أقصى عدد للردود'), 'close_at' => t('تاريخ الإغلاق')]; foreach ($L as $k => $l) if ((string)($a[$k] ?? '') !== (string)($b[$k] ?? '')) $o[] = $l . ': ' . $ft($a[$k] ?? '', t('من')) . ' ' . $ft($b[$k] ?? '', t('إلى'));
+    if ((int)$a['owner'] !== (int)$b['owner']) $o[] = t('مالك النموذج') . ': ' . $ft($names[(int)$a['owner']] ?? '', t('من')) . ' ' . $ft($names[(int)$b['owner']] ?? '', t('إلى'));
+    foreach (['on' => t('استقبال الردود'), 'lead' => t('إضافة المُرسِل إلى العملاء'), 'nm' => t('بريد عند وصول رد'), 'cf' => t('رسالة تأكيد للمُرسِل')] as $k => $l) if (empty($a[$k]) !== empty($b[$k])) $o[] = $l . ': ' . (empty($b[$k]) ? t('أُوقف') : t('فُعّل'));
+    foreach (['desc' => t('الوصف'), 'thanks' => t('رسالة الشكر'), 'color' => t('اللون'), 'nt' => t('من يصله التنبيه')] as $k => $l) if (($a[$k] ?? '') != ($b[$k] ?? '')) $o[] = $l;
+    if ($a['q'] != $b['q']) $o[] = count($a['q']) === count($b['q']) ? t('الأسئلة') : t('الأسئلة: من %s إلى %s', count($a['q']), count($b['q']));
+    return implode('، ', $o);
 }
 
 /** نموذج الموقع: ما يفتحه الرابط القديم (بلا f). يُثبَّت على أول نموذج مرة واحدة، فلا ينتقل بصمت إلى نموذج آخر عند حذفه أو ترتيب القائمة */
@@ -77,7 +108,8 @@ function frm_purge(int $wid, string $id): ?int
     frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]); $fs = [];
     while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) $fs[$fn] = 1;
     $d = db()->prepare('DELETE FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $d->execute([$wid, $id]);
-    try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
+    try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); db()->prepare('DELETE FROM frm_revs WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
+    if ($fs) try { foreach (array_chunk(array_keys($fs), 200) as $c) db()->prepare('DELETE FROM frm_files WHERE workspace_id = ? AND name IN (' . rtrim(str_repeat('?,', count($c)), ',') . ')')->execute(array_merge([$wid], $c)); } catch (Throwable $e) {}
     foreach ($fs as $fn => $_) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
     return $d->rowCount();
 }
@@ -86,7 +118,7 @@ function frm_purge(int $wid, string $id): ?int
 function frm_norm(array $f): array
 {
     $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078248', 'thanks' => '', 'on' => 1,
-        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'nt' => [], 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
+        'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'nt' => [], 'nm' => 0, 'cf' => 0, 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
     if (!preg_match('/^[A-Za-z0-9]{1,20}$/', (string)$f['id'])) $f['id'] = 'f' . bin2hex(random_bytes(4)); // المعرّف يدخل في الروابط والاستعلامات
     if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078248';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
@@ -111,8 +143,8 @@ function frm_db(): void
     try { db()->query('SELECT 1 FROM frm_responses LIMIT 1'); $ok = true; return; } catch (Throwable $e) {} // CREATE يُنهي أي معاملة مفتوحة، فلا نشغّله إلا عند الحاجة
     db()->exec('CREATE TABLE IF NOT EXISTS frm_responses (
         id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, lead_id INT NULL,
-        answers MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        INDEX (workspace_id, form_id, created_at)) DEFAULT CHARSET=utf8mb4');
+        answers MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, done TINYINT(1) NOT NULL DEFAULT 0, deleted_at DATETIME NULL,
+        INDEX (workspace_id, form_id, created_at), INDEX fr_list (workspace_id, form_id, deleted_at, id)) DEFAULT CHARSET=utf8mb4');
     $ok = true;
 }
 
@@ -121,7 +153,9 @@ function frm_add_response(int $wid, string $fid, ?int $leadId, array $answers, a
 {
     frm_db(); if ($keys) $answers['_k'] = $keys;
     db()->prepare('INSERT INTO frm_responses (workspace_id, form_id, lead_id, answers) VALUES (?, ?, ?, ?)')->execute([$wid, $fid, $leadId ?: null, json_encode($answers, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
-    return (int)db()->lastInsertId();
+    $id = (int)db()->lastInsertId();
+    foreach ($answers as $v) if (is_string($v) && preg_match('/ — \S+&file=\d+\/([a-f0-9]{32}\.[a-z0-9]{2,5})$/', $v, $m)) try { db()->prepare('INSERT IGNORE INTO frm_files (name, workspace_id, response_id) VALUES (?, ?, ?)')->execute([$m[1], $wid, $id]); } catch (Throwable $e) { error_log('frm file: ' . $e->getMessage()); }
+    return $id;
 }
 
 /** تنبيه في الجرس لمن اختارهم صاحب النموذج (لا أحد افتراضيًا). بلا إجابات، ولمن ما زال يرى قسم العملاء فقط. فشله لا يُسقط الرد */
@@ -131,10 +165,23 @@ function frm_notify(array $f, int $leadId): void
     try { $ok = array_map('intval', array_column(crm_members(), 'id')); foreach (array_intersect($f['nt'], $ok) as $u) crm_notify((int)$u, $leadId ?: null, 'form', ['رد جديد على النموذج «%s»', (string)$f['title']]); }
     catch (Throwable $e) { error_log('frm notify: ' . $e->getMessage()); }
 }
+/** بريد بعد رد جديد: لمن اختيروا للتنبيه (nm) وللمُرسِل (cf). كلاهما مغلق افتراضيًا، بلا أي إجابات، وبحد 200 رسالة في اليوم للشركة. يُرسل بعد انتهاء رد الصفحة فلا ينتظره الزائر */
+function frm_mails(int $wid, array $f, string $email): void
+{
+    try {
+        $out = []; $ti = (string)$f['title']; $day = 0; $ws = (string)ws('name'); $box = function (string $h) { return '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '">' . $h . '</div>'; };
+        if (!empty($f['nm']) && $f['nt']) { $u = base_url() . '/' . url('forms', ['id' => $f['id']]) . '#fm-res';
+            foreach (crm_members() as $m) if (in_array((int)$m['id'], $f['nt'], true)) $out[] = [(string)$m['email'], t('رد جديد على النموذج «%s»', $ti), $box('<p>' . e(t('وصل رد جديد على النموذج «%s».', $ti)) . '</p><p><a href="' . e($u) . '" style="display:inline-block;background:#078248;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('فتح الردود')) . '</a></p>')]; }
+        if (!empty($f['cf']) && filter_var($email, FILTER_VALIDATE_EMAIL) && !throttle_count('frmcf', $wid . '|' . $f['id'] . '|' . $email, 1440)) { throttle_hit('frmcf', $wid . '|' . $f['id'] . '|' . $email); // رسالة واحدة في اليوم للعنوان نفسه: الرابط عام وقد يكتب أحدهم بريد غيره
+            $out[] = [$email, t('وصلنا ردك: %s', $ti), $box('<p>' . nl2br(e(trim((string)$f['thanks']) ?: t('شكرًا لك. وصلنا ردك.'))) . '</p><p style="color:#5C6862;font-size:13px">' . e(t('وصلتك هذه الرسالة لأن بريدك كُتب في النموذج «%s» لدى %s. إن لم تكن أنت، فتجاهلها.', $ti, $ws)) . '</p>')]; }
+        $day = $out ? throttle_count('frmday', (string)$wid, 1440) : 0; $out = array_slice($out, 0, max(0, 200 - $day)); if (!$out) return; foreach ($out as $_) throttle_hit('frmday', (string)$wid);
+        register_shutdown_function(function () use ($out, $wid) { response_finish(); ai_as_workspace($wid, function () use ($out, $wid) { foreach ($out as [$to, $s, $h]) try { send_mail($to, $s, $h, null, $wid); } catch (Throwable $e) { error_log('frm mail: ' . str_replace($to, '…', $e->getMessage())); } }); });
+    } catch (Throwable $e) { error_log('frm mails: ' . $e->getMessage()); }
+}
 
 function frm_count(int $wid, string $fid): int
 {
-    try { frm_db(); $s = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $s->execute([$wid, $fid]); return (int)$s->fetchColumn(); }
+    try { frm_db(); $s = db()->prepare('SELECT COUNT(*) FROM frm_responses WHERE workspace_id = ? AND form_id = ? AND deleted_at IS NULL'); $s->execute([$wid, $fid]); return (int)$s->fetchColumn(); }
     catch (Throwable $e) { error_log('frm count: ' . $e->getMessage()); return 0; }
 }
 /** عدّاد يومي للنموذج: فُتح (v) وبدأ التعبئة (s) وأُرسل (d). أعداد فقط، بلا أي بيانات عن الزائر. */
@@ -188,23 +235,109 @@ function frm_hits(int $wid, string $fid): ?array
 /** عدد ردود كل النماذج باستعلام واحد */
 function frm_counts(int $wid): array
 {
-    try { frm_db(); $s = db()->prepare('SELECT form_id, COUNT(*) n FROM frm_responses WHERE workspace_id = ? GROUP BY form_id'); $s->execute([$wid]); return array_map('intval', array_column($s->fetchAll(), 'n', 'form_id')); }
+    try { frm_db(); $s = db()->prepare('SELECT form_id, COUNT(*) n FROM frm_responses WHERE workspace_id = ? AND deleted_at IS NULL GROUP BY form_id'); $s->execute([$wid]); return array_map('intval', array_column($s->fetchAll(), 'n', 'form_id')); }
     catch (Throwable $e) { error_log('frm counts: ' . $e->getMessage()); return []; }
 }
 
-function frm_responses(int $wid, string $fid, int $limit = 500, int $before = 0): array
+/** شروط قائمة الردود. st: '' الحالية، new بلا معالجة، done، del المحذوفة. from وto بتوقيت الشركة. q بحث في الإجابات */
+function frm_flt(array $in): array
 {
+    $d = function (string $k) use ($in) { $v = (string)($in[$k] ?? ''); return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $v : ''; };
+    return ['st' => in_array($in['st'] ?? '', ['new', 'done', 'del'], true) ? (string)$in['st'] : '', 'from' => $d('from'), 'to' => $d('to'), 'q' => mb_substr(trim((string)($in['q'] ?? '')), 0, 100)];
+}
+/** @return array{0:string,1:array} */
+function frm_where(int $wid, string $fid, array $o): array
+{
+    $st = $o['st'] ?? ''; $w = 'workspace_id = ? AND form_id = ? AND deleted_at IS ' . ($st === 'del' ? 'NOT NULL' : 'NULL'); $a = [$wid, $fid]; if ($st === 'new') $w .= ' AND done = 0'; if ($st === 'done') $w .= ' AND done = 1';
+    $day = function (string $v, string $mod) { return (new DateTime($v . ' 00:00:00', new DateTimeZone(site_timezone())))->modify($mod)->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'); };
+    if (($o['from'] ?? '') !== '') { $w .= ' AND created_at >= ?'; $a[] = $day($o['from'], '+0 day'); } if (($o['to'] ?? '') !== '') { $w .= ' AND created_at < ?'; $a[] = $day($o['to'], '+1 day'); }
+    if (($o['q'] ?? '') !== '') { $w .= ' AND answers LIKE ?'; $a[] = like_q(substr((string)json_encode($o['q'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1)); } // الإجابات محفوظة بصيغة JSON
+    return [$w, $a];
+}
+/** تمر على الردود المطابقة من الأحدث إلى الأقدم على دفعات. $fn ترجع false لتتوقف. الإجابات بنص السؤال الحالي. الخطأ يصل إلى من ناداها */
+function frm_scan(int $wid, string $fid, array $o, callable $fn, int $before = 0, int $batch = 1000): void
+{
+    frm_db(); $now = []; foreach (frm_raw($wid) as $f) if ((string)$f['id'] === $fid) foreach (frm_norm($f)['q'] as $q) $now[$q['k']] = $q['q'];
+    // بلا الفهرس صراحة يختار الخادم المفتاح الأساسي أحيانًا، فيمر على ردود كل الشركات
+    [$w, $a] = frm_where($wid, $fid, $o); $q0 = (string)($o['q'] ?? '');
+    do {
+        $s = db()->prepare("SELECT id, lead_id, answers, created_at, done, deleted_at FROM frm_responses " . (($o['st'] ?? '') === 'del' ? '' : 'FORCE INDEX (fr_list) ') . "WHERE $w" . ($before > 0 ? ' AND id < ' . $before : '') . ' ORDER BY id DESC LIMIT ' . $batch); $s->execute($a); $rows = $s->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $before = (int)$r['id']; $x = json_decode((string)$r['answers'], true) ?: []; $k = (array)($x['_k'] ?? []); unset($x['_k']); $out = [];
+            foreach ($x as $q => $v) { $id = $k[$q] ?? substr(sha1((string)$q), 0, 8); $out[(string)($now[$id] ?? $q)] = $v; }
+            if ($q0 !== '') { $hit = false; foreach ($out as $v) if (mb_stripos(explode(' — http', (string)$v)[0], $q0) !== false) { $hit = true; break; } if (!$hit) continue; } // الكلمة في نص السؤال لا في الإجابة
+            $r['answers'] = $out; if ($fn($r) === false) return;
+        }
+    } while (count($rows) === $batch);
+}
+function frm_responses(int $wid, string $fid, int $limit = 500, int $before = 0, array $o = []): array
+{
+    $out = []; $limit = max(1, min(5000, $limit));
+    try { frm_scan($wid, $fid, $o, function ($r) use (&$out, $limit) { $out[] = $r; return count($out) < $limit; }, $before, min($limit, ($o['q'] ?? '') === '' ? 5000 : 1000)); } catch (Throwable $e) { error_log('frm list: ' . $e->getMessage()); }
+    return $out;
+}
+/** عدد الردود المطابقة */
+function frm_found(int $wid, string $fid, array $o): int
+{
+    if (($o['q'] ?? '') !== '') { $n = 0; frm_scan($wid, $fid, $o, function () use (&$n) { $n++; }, 0, 5000); return $n; }
+    frm_db(); [$w, $a] = frm_where($wid, $fid, $o); $s = db()->prepare("SELECT COUNT(*) FROM frm_responses WHERE $w"); $s->execute($a); return (int)$s->fetchColumn();
+}
+/** ملخص كل الردود المطابقة لكل سؤال: عدد الإجابات، وتوزيع الاختيارات، وأحدث $keep إجابة نصية. $only: سؤال واحد برقمه */
+function frm_sum(int $wid, array $f, array $o, int $keep = 8, ?int $only = null): array
+{
+    $n = 0; $qs = []; foreach ($f['q'] as $i => $q) if ($only === null || $only === $i) $qs[$i] = $q; $S = array_map(function () { return ['n' => 0, 'c' => [], 'l' => []]; }, $qs);
+    frm_scan($wid, (string)$f['id'], $o, function ($r) use (&$n, &$S, $qs, $keep) { $n++;
+        foreach ($qs as $i => $q) { $v = $r['answers'][$q['q']] ?? null; if (!is_scalar($v) || trim((string)$v) === '') continue; $S[$i]['n']++;
+            if (in_array($q['t'], ['choice', 'select', 'bool', 'multi'], true)) foreach ($q['t'] === 'multi' ? explode('، ', (string)$v) : [(string)$v] as $x) $S[$i]['c'][$x] = ($S[$i]['c'][$x] ?? 0) + 1;
+            elseif (count($S[$i]['l']) < $keep) $S[$i]['l'][] = (string)$v; } }, 0, 5000);
+    foreach ($S as &$x) { arsort($x['c']); $x['c'] = array_map(null, array_map('strval', array_keys($x['c'])), array_values($x['c'])); } unset($x);
+    return ['n' => $n, 'q' => array_values($S)];
+}
+/** الاسم والجوال والبريد والشركة من إجابات رد، حسب نوع السؤال ثم نصه */
+function frm_person(array $f, array $ans): array
+{
+    $o = ['name' => '', 'phone' => '', 'email' => '', 'company' => '']; $ty = array_column($f['q'], 't', 'q');
+    foreach ($ans as $q => $v) { if (!is_scalar($v) || ($v = trim((string)$v)) === '') continue; $t = $ty[$q] ?? 'text'; $l = mb_strtolower((string)$q);
+        if (in_array($t, ['name', 'phone', 'email'], true)) { if ($o[$t] === '') $o[$t] = $v; continue; } if ($t !== 'text') continue;
+        if (filter_var($v, FILTER_VALIDATE_EMAIL)) { if ($o['email'] === '') $o['email'] = $v; }
+        elseif (preg_match('/جوال|هاتف|موبايل|تليفون|واتس|phone|mobile|whatsapp/u', $l)) { if ($o['phone'] === '') $o['phone'] = $v; }
+        elseif (preg_match('/شرك|مؤسس|جهة|company/u', $l)) { if ($o['company'] === '') $o['company'] = mb_substr($v, 0, 150); }
+        elseif (preg_match('/اسم|name/u', $l) && $o['name'] === '') $o['name'] = mb_substr($v, 0, 120); }
+    if ($o['phone'] !== '' && !crm_phone_ok($o['phone'])) $o['phone'] = ''; $o['email'] = filter_var($o['email'], FILTER_VALIDATE_EMAIL) ? mb_strtolower($o['email']) : '';
+    return $o;
+}
+/** رد وصل بلا عميل: يُضاف إلى العملاء أو يُربط بالمسجّل. يرجع new أو link أو none (لا وسيلة تواصل) أو had */
+function frm_to_lead(int $wid, array $f, int $rid): string
+{
+    $lk = 'frl' . $rid; if (!ai_lock($lk, $wid, 5)) return 'had'; // ضغطتان: عميل واحد وملاحظة واحدة
     try {
-        frm_db(); $s = db()->prepare('SELECT id, lead_id, answers, created_at FROM frm_responses WHERE workspace_id = ? AND form_id = ?' . ($before > 0 ? ' AND id < ' . $before : '') . ' ORDER BY id DESC LIMIT ' . max(1, min(5000, $limit))); $s->execute([$wid, $fid]);
-        $rows = $s->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Throwable $e) { error_log('frm list: ' . $e->getMessage()); return []; }
-    $now = []; foreach (frm_raw($wid) as $f) if ((string)$f['id'] === $fid) foreach (frm_norm($f)['q'] as $q) $now[$q['k']] = $q['q'];
-    foreach ($rows as &$r) {
-        $a = json_decode((string)$r['answers'], true) ?: []; $k = (array)($a['_k'] ?? []); unset($a['_k']); $out = [];
-        foreach ($a as $q => $v) { $id = $k[$q] ?? substr(sha1((string)$q), 0, 8); $out[(string)($now[$id] ?? $q)] = $v; }
-        $r['answers'] = $out;
+        $r = null; frm_scan($wid, (string)$f['id'], [], function ($x) use (&$r, $rid) { if ((int)$x['id'] === $rid) $r = $x; return false; }, $rid + 1, 1);
+        if (!$r) return 'none'; if ((int)$r['lead_id'] && crm_lead((int)$r['lead_id'])) return 'had';
+        $p = frm_person($f, $r['answers']); if ($p['phone'] === '' && $p['email'] === '') return 'none';
+        $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => $p['name'] ?: ($p['email'] ?: $p['phone']), 'owner_id' => null] + $p); $lid = (int)($l['id'] ?? 0); if (!$lid) throw new RuntimeException('no lead');
+        $a = []; foreach ($r['answers'] as $q => $v) $a[] = $q . ': ' . $v;
+        if (($dn = pub_diff_note($l, $p['name'], $p['phone'], $p['email'])) !== '') crm_act_add($lid, 'note', $dn);
+        crm_act_add($lid, 'note', '🎯 ' . $f['title'] . ' (' . fmt_date((string)$r['created_at'], 'd/m/Y H:i') . ")\n" . implode("\n", $a));
+        db()->prepare('UPDATE frm_responses SET lead_id = ? WHERE id = ? AND workspace_id = ?')->execute([$lid, $rid, $wid]); return empty($l['merged']) ? 'new' : 'link';
+    } finally { ai_unlock($lk, $wid); }
+}
+/** حذف ردود نهائيًا مع ملفاتها. $ids من صفوف الشركة نفسها */
+function frm_resp_purge(int $wid, array $ids): int
+{
+    if (!$ids) return 0; $in = implode(',', array_map('intval', $ids)); $q = db()->prepare("SELECT id, answers FROM frm_responses WHERE workspace_id = ? AND deleted_at IS NOT NULL AND id IN ($in)"); $q->execute([$wid]); $n = 0;
+    foreach ($q->fetchAll() as $r) {
+        $d = db()->prepare('DELETE FROM frm_responses WHERE id = ? AND workspace_id = ? AND deleted_at IS NOT NULL'); $d->execute([(int)$r['id'], $wid]); if (!$d->rowCount()) continue; $n++; // استُعيد في اللحظة نفسها: يبقى بملفاته
+        if (preg_match_all('/&file=\d+\\\\?\/([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$r['answers'], $m)) foreach ($m[1] as $fn) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
+        try { db()->prepare('DELETE FROM frm_files WHERE response_id = ? AND workspace_id = ?')->execute([(int)$r['id'], $wid]); } catch (Throwable $e) {}
     }
-    return $rows;
+    return $n;
+}
+/** تنظيف دوري: ما حُذف أو اشتُبه به قبل أكثر من 30 يومًا */
+function frm_gc(int $wid): void
+{
+    try { frm_spam_db(); db()->prepare('DELETE FROM frm_spam WHERE workspace_id = ? AND created_at < NOW() - INTERVAL 30 DAY')->execute([$wid]);
+        frm_db(); $q = db()->prepare('SELECT id FROM frm_responses WHERE workspace_id = ? AND deleted_at < NOW() - INTERVAL 30 DAY LIMIT 500'); $q->execute([$wid]); frm_resp_purge($wid, $q->fetchAll(PDO::FETCH_COLUMN)); }
+    catch (Throwable $e) { error_log('frm gc: ' . $e->getMessage()); }
 }
 
 /* ---------- مشتبه به: امتلأت خانة الفخ. يُحفظ بلا عميل ولا إشعار ولا موعد، ويُحذف بعد 30 يومًا ---------- */
@@ -214,7 +347,7 @@ function frm_spam_db(): void
     try { db()->query('SELECT 1 FROM frm_spam LIMIT 1'); } catch (Throwable $e) {
         db()->exec('CREATE TABLE IF NOT EXISTS frm_spam (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL DEFAULT "", data MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, created_at)) DEFAULT CHARSET=utf8mb4');
     }
-    db()->exec('DELETE FROM frm_spam WHERE created_at < NOW() - INTERVAL 30 DAY'); $ok = true;
+    $ok = true;
 }
 /** $d: name, phone, email, company, note, slot, a (إجابات), k (معرّفات الأسئلة) */
 function frm_spam_add(int $wid, string $fid, array $d): void
@@ -226,7 +359,7 @@ function frm_spam_add(int $wid, string $fid, array $d): void
 }
 function frm_spam_list(int $wid): array
 {
-    try { frm_spam_db(); $s = db()->prepare('SELECT * FROM frm_spam WHERE workspace_id = ? ORDER BY id DESC LIMIT 200'); $s->execute([$wid]); return array_map(function ($r) { $r['d'] = json_decode((string)$r['data'], true) ?: []; return $r; }, $s->fetchAll(PDO::FETCH_ASSOC)); }
+    try { frm_spam_db(); $s = db()->prepare('SELECT * FROM frm_spam WHERE workspace_id = ? AND created_at >= NOW() - INTERVAL 30 DAY ORDER BY id DESC LIMIT 200'); $s->execute([$wid]); return array_map(function ($r) { $r['d'] = json_decode((string)$r['data'], true) ?: []; return $r; }, $s->fetchAll(PDO::FETCH_ASSOC)); }
     catch (Throwable $e) { error_log('frm spam: ' . $e->getMessage()); return []; }
 }
 /** من يراه: مدير العملاء يرى الكل، ومالك النموذج يرى ما وصل إلى نموذجه */
@@ -236,9 +369,10 @@ function frm_spam_can(int $wid, array $r): bool
     $f = (string)$r['form_id'] !== '' ? frm_get($wid, (string)$r['form_id']) : null; return $f && frm_can_edit($f);
 }
 /** «ليس مزعجًا»: يصير ردًا عاديًا ويُنشأ العميل إن كان النموذج يضيف العملاء. الموعد المطلوب يُكتب في الملاحظة ولا يُحجز */
-function frm_spam_ok(int $wid, array $r): void
+function frm_spam_ok(int $wid, array $r, bool $force = true): void
 {
     $d = $r['d']; $f = (string)$r['form_id'] !== '' ? frm_get($wid, (string)$r['form_id']) : null; if ($f) frm_db();
+    if ($f && !$force && frm_full($wid, $f)) throw new CrmException(t('اكتمل العدد المحدد لردود النموذج «%s». لإضافة هذا الرد فوق العدد اضغط «ليس مزعجًا» مرة أخرى ثم أكّد.', (string)$f['title']));
     db()->beginTransaction();
     try {
         $x = db()->prepare('DELETE FROM frm_spam WHERE id = ? AND workspace_id = ?'); $x->execute([(int)$r['id'], $wid]); if (!$x->rowCount()) { db()->rollBack(); return; } // ضغطتان: مرة واحدة
@@ -266,12 +400,13 @@ function frm_templates(): array
         'job' => [t('طلب توظيف'), [$n, $p, $m, $x(t('الوظيفة المطلوبة'), 'text', true), $x(t('سنوات الخبرة'), 'number'), $x(t('السيرة الذاتية'), 'file', true)]]];
 }
 
+function frm_full(int $wid, array $f): bool { return (int)$f['limit'] > 0 && frm_count($wid, (string)$f['id']) >= (int)$f['limit']; }
 /** هل النموذج مفتوح لاستقبال ردود؟ يرجع سبب الإغلاق أو ''. يوم الإغلاق بتوقيت الشركة */
 function frm_closed_reason(int $wid, array $f): string
 {
     if (empty($f['on']) || empty($f['q'])) return t('هذا النموذج لا يستقبل ردودًا حاليًا.'); // نموذج بلا أسئلة لا يستقبل شيئًا
     if (!empty($f['close_at']) && (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d') > (string)$f['close_at']) return t('انتهى موعد استقبال الردود على هذا النموذج.');
-    if ((int)$f['limit'] > 0 && frm_count($wid, (string)$f['id']) >= (int)$f['limit']) return t('اكتمل العدد المطلوب من الردود على هذا النموذج.');
+    if (frm_full($wid, $f)) return t('اكتمل العدد المطلوب من الردود على هذا النموذج.');
     return '';
 }
 
@@ -339,10 +474,14 @@ function frm_store_file(int $wid, array $fl): string
     if (!move_uploaded_file((string)$fl['tmp_name'], $dir . '/' . $nm)) return '!' . t('تعذّر حفظ الملف. حاول مرة أخرى.');
     return $orig . ' — ' . base_url() . '/index.php?p=forms&file=' . $wid . '/' . $nm;
 }
-/** الرد الذي يحوي هذا الملف (لمعرفة من يحق له تنزيله) */
+/** الرد الذي يحوي هذا الملف (لمعرفة من يحق له تنزيله). الملفات القديمة تُسجَّل في الجدول عند أول فتح */
 function frm_file_row(int $wid, string $name): ?array
 {
-    try { frm_db(); $s = db()->prepare('SELECT form_id, lead_id, answers FROM frm_responses WHERE workspace_id = ? AND answers LIKE ? LIMIT 1'); $s->execute([$wid, '%' . $name . '%']); return $s->fetch() ?: null; } catch (Throwable $e) { return null; }
+    try { frm_db();
+        try { $s = db()->prepare('SELECT r.form_id, r.lead_id, r.answers FROM frm_files f JOIN frm_responses r ON r.id = f.response_id AND r.workspace_id = f.workspace_id WHERE f.name = ? AND f.workspace_id = ?'); $s->execute([$name, $wid]); if ($r = $s->fetch()) return $r; } catch (Throwable $e) { error_log('frm file: ' . $e->getMessage()); }
+        $s = db()->prepare('SELECT id, form_id, lead_id, answers FROM frm_responses WHERE workspace_id = ? AND answers LIKE ? LIMIT 1'); $s->execute([$wid, '%' . $name . '%']); $r = $s->fetch() ?: null;
+        if ($r) try { db()->prepare('INSERT IGNORE INTO frm_files (name, workspace_id, response_id) VALUES (?, ?, ?)')->execute([$name, $wid, (int)$r['id']]); } catch (Throwable $e) {}
+        return $r; } catch (Throwable $e) { return null; }
 }
 
 /* ---------- الصفحات العامة (النموذج، الحجز، صفحة الهبوط): حماية ومواعيد مشتركة ---------- */
