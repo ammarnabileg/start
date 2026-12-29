@@ -20,7 +20,7 @@ window.MKList = function (root, o) {
   function load(append) { var my = ++seq; busy = true; root.classList.add('mk-loading');
     return R(remoteState(), append ? page + 1 : 0).then(function (j) { if (my !== seq) return; busy = false; root.classList.remove('mk-loading'); if (!j || !j.ok) return;
       var t = document.createElement('div'); t.innerHTML = j.html; var nr = [].slice.call(t.querySelectorAll('[data-mk-row]'));
-      if (!append) { body.innerHTML = ''; rows = []; page = 0; allMode = false; if (bar) bar.classList.remove('mk-bar-on'); } else page++;
+      if (!append) { if (o.stash) o.stash(rows); body.innerHTML = ''; rows = []; page = 0; allMode = false; if (bar) bar.classList.remove('mk-bar-on'); } else page++;
       if (append && allMode) setTimeout(function () { nr.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = true; }); syncSel(); });
       nr.forEach(function (r) { body.appendChild(r); }); rows = rows.concat(nr); total = j.total; paintShown(); if (o.onRows) o.onRows(nr, append, j); })
       .catch(function () { if (my === seq) { busy = false; root.classList.remove('mk-loading'); } }); }
@@ -117,5 +117,13 @@ window.MKList = function (root, o) {
     else if (e.key === 'Escape') { rows.forEach(function (r) { var c = r.querySelector('[data-mk-check]'); if (c) c.checked = false; }); syncSel(); }
   });
   if (R) paintShown(); else apply();
-  return { allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
+  // تحديث صفوف بعينها في مكانها: لا يرجع القائمة إلى أولها ولا يمس بقية الصفوف
+  function refresh(old) { old = [].concat(old).filter(function (r) { return rows.indexOf(r) >= 0; }); if (!R || !old.length) return Promise.resolve(); if (old.length > 100) return load(false);
+    return R(null, 0, old.map(function (r) { return r.dataset.id; })).then(function (j) { if (!j || !j.ok) return; var t = document.createElement('div'); t.innerHTML = j.html; if (o.stash) o.stash(old); var fresh = [], gone = 0;
+      old.forEach(function (r) { var i = rows.indexOf(r), n = t.querySelector('[data-mk-row][data-id="' + r.dataset.id + '"]'); if (i < 0) return;
+        if (!n) { rows.splice(i, 1); r.remove(); gone++; return; }
+        var c = r.querySelector('[data-mk-check]'), c2 = n.querySelector('[data-mk-check]'); if (c && c2) c2.checked = c.checked; if (r.classList.contains('mk-focus')) n.classList.add('mk-focus');
+        rows[i] = n; r.replaceWith(n); fresh.push(n); if (o.onSwap) o.onSwap(r, n); });
+      total -= gone; paintShown(); syncSel(); if (o.onRows) o.onRows(fresh, true, j); }); }
+  return { refresh: refresh, allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
 };
