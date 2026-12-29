@@ -3766,6 +3766,7 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 
 .fx-stack[popover]{margin:0!important;border:0!important;padding:0 1rem;background:none!important;box-shadow:none!important;border-radius:0;max-width:none;width:auto;height:auto;inset:auto 0 1rem;overflow:visible;color:inherit}
 .fx-stack[popover]:not(:popover-open){display:none}
+.fx-stack[popover]::backdrop{display:none!important}
 .sx-dlg{max-width:24rem;width:calc(100% - 2rem);background:rgb(var(--surface));color:rgb(var(--ink-900));border:1px solid rgb(var(--ink-200));border-radius:1.1rem;padding:1.6rem 1.4rem;text-align:center;margin:auto}
 .sx-dlg::backdrop{background:rgb(15 23 42/.55);backdrop-filter:blur(3px)}
 .sx-dlg h2{font-size:1.1rem;font-weight:800;margin:0 0 .4rem}.sx-dlg p{font-size:.9rem;color:rgb(var(--ink-600));margin:0 0 1.1rem;line-height:1.7}.sx-dlg button+button{margin-top:.5rem}
