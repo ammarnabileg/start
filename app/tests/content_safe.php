@@ -93,6 +93,12 @@ $lay = function () use ($one, $wid, $uid) { return json_decode((string)($one("SE
 foreach (['xxx', '', '5', '[]', '{}'] as $x) $is("layout $x", $do('dashboard&ajax=layout', ['lay' => $x])['ok'] ?? null, false); $is('layout stays', $lay(), $w1); $is('reset', [$do('dashboard&ajax=layout', ['reset' => 1])['ok'] ?? null, $lay()], [true, null]);
 // dashboard-06: خطأ الخدمة لا يظهر بنصه
 $ctl(['ads400' => 1]); $h = $web('p=dashboard&ajax=ads'); $is('ads error in plain words', [strpos($h, 'تعذّر تحميل أرقام الإعلانات') !== false, stripos($h, 'zernio') !== false, strpos($h, 'boom') !== false], [true, false, false]); $ctl(['ads400' => 0]);
+// dashboard-01: الصفحة تظهر قبل رد الخدمة، ثم تُملأ بطلب مستقل
+$ctl(['ads400' => 0, 'accslow' => 2500]); $t0 = microtime(true); $h = $web('p=dashboard&refresh=1'); $is('dash-01 shown before the provider answers', [microtime(true) - $t0 < 2, strpos($h, 'ajax=fill') !== false], [true, true]);
+$r = $web('p=dashboard&ajax=fill'); $is('dash-01 fill', json_decode($r, true)['ok'] ?? $r, true); $h = $web('p=dashboard'); $is('dash-01 then complete', [strpos($h, 'data-wait') === false, strpos($h, 'ajax=fill') === false, strpos($h, 'data-w="accounts"') !== false], [true, true, true]); $ctl(['accslow' => 0]);
+// dashboard-03: كل صفحة في الخريطة موجودة، والصفحات الأساسية لها وكيل
+$pm = ai_team_page_map(); $is('dash-03 agents', array_values(array_filter(['automations', 'leads', 'competitors', 'vendors', 'ad_report', 'gmb_reviews', 'ad_audiences', 'mail', 'media', 'knowledge', 'forms'], fn($x) => !isset($pm[$x]))), []); $is('dash-03 known agents', array_diff($pm, ai_team_keys()), []);
+$is('dash-05 light image', filesize(__DIR__ . '/../../assets/workspace_signal.webp') < 256000 && strpos((string)file_get_contents(__DIR__ . '/../../assets/ai_team_scene.html'), 'workspace_signal.png') === false, true);
 // dashboard-04
 $db->exec("DELETE FROM crm_notifs WHERE workspace_id = $wid"); for ($i = 1; $i <= 30; $i++) $db->prepare("INSERT INTO crm_notifs (workspace_id, user_id, kind, body) VALUES (?, ?, 'team', ?)")->execute([$wid, $uid, 'note ' . max(3, $i)]); // أول ثلاثة متطابقة
 $un = function () use ($one, $wid) { return $one("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = $wid AND seen = 0")[0]; }; $f = json_decode($web('p=alerts&feed=1'), true)['items'] ?? []; $ids = array_values(array_filter(array_column($f, 'id'))); $is('bell shows a part', count($ids) > 0 && count($ids) < 28, true);
