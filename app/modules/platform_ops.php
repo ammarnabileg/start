@@ -86,8 +86,8 @@ function po_banner(): array
 function po_seen(): void { if ($s = po_spikes()) $_SESSION['po_seen'] = md5((string)json_encode(array_keys($s)) . gmdate('Y-m-d')); }
 
 /** آخر نشاط لأحد أعضاء الشركة الحاليين. دخول الدعم والمهام الدورية لا يُحسبان نشاطًا */
-function po_last_sql(string $w = 'w'): string { return "(SELECT MAX(pa.created_at) FROM activity_log pa JOIN workspace_users pu ON pu.workspace_id = pa.workspace_id AND pu.user_id = pa.user_id AND pu.status = 'active' WHERE pa.workspace_id = $w.id AND pa.action NOT LIKE 'admin.%')"; }
-function po_idle_where(string $w = 'w'): string { return "$w.created_at < NOW() - INTERVAL " . PO_IDLE_DAYS . ' DAY AND COALESCE(' . po_last_sql($w) . ", '2000-01-01') < NOW() - INTERVAL " . PO_IDLE_DAYS . ' DAY'; }
+function po_last_sql(string $w = 'w'): string { return "(SELECT pa.created_at FROM activity_log pa FORCE INDEX (al_ws_time) WHERE pa.workspace_id = $w.id AND pa.action NOT LIKE 'admin.%' AND (SELECT pu.status FROM workspace_users pu WHERE pu.workspace_id = pa.workspace_id AND pu.user_id = pa.user_id LIMIT 1) = 'active' ORDER BY pa.created_at DESC LIMIT 1)"; } // من الأحدث، ويتوقف عند أول سجل مطابق بدل قراءة سجل الشركة كله
+function po_idle_where(string $w = 'w'): string { $d = 'NOW() - INTERVAL ' . PO_IDLE_DAYS . ' DAY'; return "$w.created_at < $d AND NOT EXISTS (SELECT 1 FROM activity_log pa FORCE INDEX (al_ws_time) STRAIGHT_JOIN workspace_users pu ON pu.workspace_id = pa.workspace_id AND pu.user_id = pa.user_id AND pu.status = 'active' WHERE pa.workspace_id = $w.id AND pa.created_at >= $d AND pa.action NOT LIKE 'admin.%')"; }
 
 /** دخول الدعم إلى الشركة أو بحساب أحد أعضائها خلال سنة، لمالك الشركة. سبب الدخول يظهر فقط لما سُجّل بعد إعلام الدعم بأن المالك يراه */
 function po_support_log(int $wid): array

@@ -7,6 +7,13 @@ $filterKeys = ['', 'admin', 'suspended', 'inactive'];
 $q = in_str($_GET, 'q', 120);
 $f = in_str($_GET, 'f', 20); if (!in_array($f, $filterKeys, true)) $f = '';
 
+if (isset($_GET['ws_find'])) { // شركات نافذة «مستخدم جديد» عند الكتابة، بدل تحميلها كلها مع الصفحة
+    header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); session_write_close();
+    $k = in_str($_GET, 'ws_find', 120); $id = preg_match('/^(?:REQ[\s_-]*|#)?0*(\d{1,9})$/i', vxl_digits($k), $m) ? (int)$m[1] : 0;
+    $st = $pdo->prepare("SELECT w.* FROM workspaces w WHERE COALESCE(w.status, 'active') <> 'deleted' AND (w.id = ? OR " . ar_like('w.name') . ') ORDER BY w.id = ? DESC, w.name, w.id LIMIT 21'); $st->execute([$id, ar_like_q($k), $id]); $l = $st->fetchAll();
+    exit(json_encode(['more' => count($l) > 20, 'l' => array_map(function ($w) { $s = ws_access_state($w); return ['id' => (int)$w['id'], 'n' => (string)$w['name'], 'no' => ws_request_no($w), 'w' => $s['ok'] ? '' : $s['label']]; }, array_slice($l, 0, 20))], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int)in_str($_POST, 'id', 12);
     $action = in_str($_POST, 'action', 20);
@@ -20,9 +27,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = in_str($_POST, 'ws_role', 10) === 'owner' ? 'owner' : 'editor';
         $mkAdmin = !empty($_POST['admin']);
         $wsRow = null;
-        if ($wsId) { $st = $pdo->prepare("SELECT id, name FROM workspaces WHERE id = ? AND COALESCE(status, 'active') <> 'deleted'"); $st->execute([$wsId]); $wsRow = $st->fetch() ?: null; }
-        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
+        if ($wsId) { $st = $pdo->prepare("SELECT * FROM workspaces WHERE id = ? AND COALESCE(status, 'active') <> 'deleted'"); $st->execute([$wsId]); $wsRow = $st->fetch() ?: null; }
+        if ($ne = name_error('name', 120, t('اكتب الاسم وبريدًا إلكترونيًا صحيحًا.'))) {
+            flash('error', $ne);
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
             flash('error', t('اكتب الاسم وبريدًا إلكترونيًا صحيحًا.'));
+        } elseif (!$wsId && in_str($_POST, 'workspace_q', 120) !== '') {
+            flash('error', t('اختر الشركة من القائمة، أو امسح ما كتبته.'));
         } elseif ($wsId && !$wsRow) {
             flash('error', t('الشركة المختارة لم تعد موجودة.'));
         } elseif ($pwe = password_rule_error($pass)) {
@@ -40,6 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->commit();
                 log_activity('admin.user_create', $email . ($mkAdmin ? ' · ' . t('مدير منصة') : '') . ($wsRow ? ' · ' . $wsRow['name'] : ''));
                 flash('success', t('أُنشئ حساب %s.', $email));
+                if ($wsRow && !($wa = ws_access_state($wsRow))['ok']) flash('info', t('لن يتمكن هذا الحساب من استخدام شركة «%s» الآن. حالتها: %s', $wsRow['name'], $wa['label']));
             } catch (Throwable $ex) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
                 $dup = $ex instanceof PDOException && (string)$ex->getCode() === '23000';
@@ -97,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($isAdm) { flash('error', t('هذا حساب مدير منصة آخر. أزل صلاحية الإدارة منه أولًا.')); break; }
             if ($ae = admin_password_error()) { flash('error', $ae); break; }
             if ($pwe = password_rule_error(in_pass('password'))) { flash('error', $pwe); break; }
-            $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([password_hash(in_pass('password'), PASSWORD_DEFAULT), $id]);
+            $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ? AND role <> 'admin'")->execute([password_hash(in_pass('password'), PASSWORD_DEFAULT), $id]);
             $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$id]); sess_end($id);
             throttle_clear('acc', strtolower((string)$u['email']));
             log_activity('admin.user_password', $u['email']);
@@ -142,19 +154,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $conds = ['' => '1=1', 'admin' => "u.role = 'admin'", 'suspended' => "COALESCE(u.status, 'active') <> 'active'", 'inactive' => '(u.last_login_at IS NULL OR u.last_login_at < NOW() - INTERVAL 30 DAY)'];
-$counts = $pdo->query('SELECT COUNT(*) c0, COALESCE(SUM(' . $conds['admin'] . '),0) c1, COALESCE(SUM(' . $conds['suspended'] . '),0) c2, COALESCE(SUM(' . $conds['inactive'] . '),0) c3 FROM users u')->fetch(PDO::FETCH_NUM);
+$qc = $q !== '' ? ' AND (' . ar_like('u.name') . ' OR u.email LIKE ?)' : ''; $args = $q !== '' ? [ar_like_q($q), like_q($q)] : []; // الأعداد تتبع البحث
+$st = $pdo->prepare('SELECT COUNT(*) c0, COALESCE(SUM(' . $conds['admin'] . '),0) c1, COALESCE(SUM(' . $conds['suspended'] . '),0) c2, COALESCE(SUM(' . $conds['inactive'] . '),0) c3 FROM users u WHERE 1=1' . $qc); $st->execute($args); $counts = $st->fetch(PDO::FETCH_NUM);
 $counts = array_combine($filterKeys, array_map('intval', $counts));
-$where = $conds[$f]; $args = [];
-if ($q !== '') { $where .= ' AND (u.name LIKE ? OR u.email LIKE ?)'; $args = [like_q($q), like_q($q)]; }
+$where = $conds[$f] . $qc;
 $st = $pdo->prepare("SELECT COUNT(*) FROM users u WHERE $where"); $st->execute($args); $total = (int)$st->fetchColumn();
 [$n, $pages, $off] = pager($total, 50);
 $st = $pdo->prepare("SELECT u.id, u.name, u.email, u.role, u.status, u.last_login_at, u.created_at FROM users u WHERE $where ORDER BY u.created_at DESC, u.id DESC LIMIT 50 OFFSET $off");
 $st->execute($args); $list = $st->fetchAll();
 $wsOf = []; $tfaIds = array_flip((array)sec_try(function () { return db()->query('SELECT user_id FROM user_2fa')->fetchAll(PDO::FETCH_COLUMN); }, []));
 if ($list) foreach ($pdo->query("SELECT wu.user_id, wu.role, w.id, w.name FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id AND COALESCE(w.status, 'active') <> 'deleted' WHERE wu.status = 'active' AND wu.user_id IN (" . implode(',', array_map('intval', array_column($list, 'id'))) . ') ORDER BY w.name')->fetchAll() as $r) $wsOf[(int)$r['user_id']][] = $r;
-$workspaces = $pdo->query("SELECT id, name FROM workspaces WHERE COALESCE(status, 'active') <> 'deleted' ORDER BY name")->fetchAll();
 
-render(t('المستخدمين'), 'admin_users', function () use ($list, $workspaces, $q, $f, $me, $counts, $wsOf, $total, $n, $pages, $tfaIds) {
+render(t('المستخدمين'), 'admin_users', function () use ($list, $q, $f, $me, $counts, $wsOf, $total, $n, $pages, $tfaIds) {
     $filters = ['' => t('الكل'), 'admin' => t('مديرو المنصة'), 'suspended' => t('الموقوفون'), 'inactive' => t('لم يدخلوا منذ 30 يومًا')];
     ?>
     <header class="ui-head"><div><h1><?= e(t('المستخدمين')) ?></h1><p><?= e(t('حسابات المنصة وصلاحياتها. كل إجراء هنا يُحفظ في سجل النشاط.')) ?></p></div>
@@ -180,9 +191,9 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
           $d = 'data-v-id="' . (int)$u['id'] . '" data-v-name="' . e($u['name']) . '" data-v-email="' . e($u['email']) . '"'; ?>
           <tr class="border-b border-ink-100 last:border-0 align-top">
             <td class="px-4 py-3"><div class="flex items-center gap-3"><?= avatar(null, $u['name'], 'w-9 h-9') ?><div class="min-w-0">
-              <div class="font-medium text-ink-900"><?= e($u['name']) ?><?= $self ? ' <span class="text-xs text-ink-500">' . e(t('(أنت)')) . '</span>' : '' ?><?php if ($adm): ?> <span class="badge"><?= e(t('مدير منصة')) ?></span><?php endif; ?></div>
+              <div class="font-medium text-ink-900 adm-any"><?= e($u['name']) ?><?= $self ? ' <span class="text-xs text-ink-500">' . e(t('(أنت)')) . '</span>' : '' ?><?php if ($adm): ?> <span class="badge"><?= e(t('مدير منصة')) ?></span><?php endif; ?></div>
               <div class="text-xs text-ink-500 " style="overflow-wrap:anywhere"><bdi dir="ltr"><?= str_replace('@', '<wbr>@', e($u['email'])) ?></bdi></div></div></div></td>
-            <td class="px-4 py-3 text-ink-700 text-xs" data-l="<?= e(t('الشركات')) ?>"><?php $wl = $wsOf[(int)$u['id']] ?? []; echo $wl ? implode(is_rtl() ? '، ' : ', ', array_map(function ($w) { return '<a class="hover:underline" href="' . e(url('admin_workspaces', ['tab' => 'all', 'q' => ws_request_no($w)])) . '">' . e($w['name']) . '</a>' . ($w['role'] === 'owner' ? ' <span class="text-ink-500">(' . e(t('مالك')) . ')</span>' : ''); }, array_slice($wl, 0, 5))) . (count($wl) > 5 ? ' +' . (count($wl) - 5) : '') : e(t('بلا شركة')); ?></td>
+            <td class="px-4 py-3 text-ink-700 text-xs adm-any" data-l="<?= e(t('الشركات')) ?>"><?php $wl = $wsOf[(int)$u['id']] ?? []; echo $wl ? implode(is_rtl() ? '، ' : ', ', array_map(function ($w) { return '<a class="hover:underline adm-tap" href="' . e(url('admin_workspaces', ['tab' => 'all', 'q' => ws_request_no($w)])) . '">' . e($w['name']) . '</a>' . ($w['role'] === 'owner' ? ' <span class="text-ink-500">(' . e(t('مالك')) . ')</span>' : ''); }, array_slice($wl, 0, 5))) . (count($wl) > 5 ? ' +' . (count($wl) - 5) : '') : e(t('بلا شركة')); ?></td>
             <td class="px-4 py-3 text-ink-500 text-xs" data-l="<?= e(t('آخر دخول')) ?>"><?= e($u['last_login_at'] ? adm_time((string)$u['last_login_at']) : t('لم يدخل بعد')) ?></td>
             <td class="px-4 py-3" data-l="<?= e(t('الحالة')) ?>"><span class="ds-status <?= $susp ? 'ds-status--danger' : 'ds-status--ok' ?>"><?= e($susp ? t('موقوف') : t('نشط')) ?></span></td>
             <td class="px-4 py-3"><?php if (!$self): ?><div class="flex items-center justify-end gap-2">
@@ -207,9 +218,8 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $worksp
     <?php endif;
     $in = function (string $id, string $l, string $attr) { return '<label class="block" for="' . $id . '"><span class="label">' . e($l) . '</span><input id="' . $id . '" class="input" ' . $attr . '></label>'; };
     $np = 'name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password" dir="ltr"';
-    $opts = '<option value="0">' . e(t('بلا شركة')) . '</option>'; foreach ($workspaces as $w) $opts .= '<option value="' . (int)$w['id'] . '">' . e($w['name']) . '</option>';
     echo adm_dialog('du-new', t('مستخدم جديد'), 'create', $in('un-n', t('الاسم'), 'name="name" required maxlength="120" autocomplete="off"') . $in('un-e', t('البريد الإلكتروني'), 'name="email" type="email" required maxlength="190" autocomplete="off" dir="ltr"') . $in('un-p', t('كلمة المرور (8 أحرف على الأقل)'), $np)
-        . '<label class="block" for="un-w"><span class="label">' . e(t('إضافته إلى شركة (اختياري)')) . '</span><select id="un-w" name="workspace" class="input" onchange="document.getElementById(\'un-r\').disabled = this.value === \'0\'">' . $opts . '</select></label>'
+        . '<div data-wsfind="' . e(url('admin_users')) . '" data-none="' . e(t('لا توجد شركات مطابقة')) . '" data-more="' . e(t('النتائج كثيرة. اكتب جزءًا أطول من الاسم.')) . '" data-fail="' . e(t('تعذّر البحث. حاول مرة أخرى.')) . '" data-pick="' . e(t('اختر الشركة من القائمة، أو امسح ما كتبته.')) . '"><label class="block" for="un-w"><span class="label">' . e(t('إضافته إلى شركة (اختياري)')) . '</span><input id="un-w" name="workspace_q" class="input" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="un-l" aria-autocomplete="list" placeholder="' . e(t('اكتب اسم الشركة أو رقمها')) . '"></label><input type="hidden" name="workspace" value="0"><ul id="un-l" class="adm-wsl" role="listbox" aria-label="' . e(t('الشركات')) . '" hidden></ul><p class="text-xs text-ink-600 mt-1" role="status" data-m></p></div>'
         . '<label class="block" for="un-r"><span class="label">' . e(t('دوره في الشركة')) . '</span><select id="un-r" name="ws_role" class="input" disabled title="' . e(t('اختر الشركة أولًا')) . '"><option value="editor">' . e(t('محرر')) . '</option><option value="owner">' . e(t('مالك الشركة')) . '</option></select></label>'
         . '<details><summary class="text-sm cursor-pointer text-ink-700">' . e(t('منحه صلاحية إدارة المنصة كلها')) . '</summary><div class="space-y-3 pt-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="admin" value="1"> ' . e(t('مدير منصة')) . '</label>' . str_replace(' required', '', admin_password_field('un-a')) . '</div></details>', t('إنشاء الحساب'));
     echo adm_dialog('du-imp', t('الدخول بحساب'), 'impersonate', $in('ui-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('سترى المنصة كما يراها هذا المستخدم. يُحفظ دخولك وسببه في سجل النشاط.'));

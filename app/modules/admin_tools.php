@@ -18,6 +18,15 @@ function in_date(array $src, string $k): ?string
     return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && (int)$m[1] >= 1970 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $v : null;
 }
 /** نص بحث داخل LIKE: الرموز % و _ تُقرأ حرفيًا */
+/** بحث يوحّد الحروف العربية: «شركه» تجد «شركة». العمود من الكود لا من المستخدم */
+function ar_like(string $col): string { foreach (['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي'] as $a => $b) $col = "REPLACE($col, '$a', '$b')"; return $col . ' LIKE ?'; }
+function ar_like_q(string $q): string { return like_q(crm_ar_norm($q)); }
+/** خطأ اسم كتبه المدير: فارغ أو من أحرف لا تُرى أو أطول من الحد، بدل أن يُقص بصمت */
+function name_error(string $k, int $max, string $empty): ?string
+{
+    $v = in_str($_POST, $k, 5000); if (preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $v) === '') return $empty;
+    return mb_strlen($v) > $max ? t('الاسم أطول من المسموح. اكتبه في %s حرفًا على الأكثر.', $max) : null;
+}
 function like_q(string $q): string { return '%' . addcslashes($q, '%_\\') . '%'; }
 
 /** بصمة قصيرة لا يمكن عكسها دون مفتاح المنصة (عنوان الزائر أو بريده لا يُحفظ كما هو) */
