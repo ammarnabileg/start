@@ -31,6 +31,14 @@ $A = $lead(['stage' => 'won', 'won_at' => $now]); $deal($A, 1000); $deal($A, 500
 $B = $lead(['stage' => 'won', 'won_at' => $old]); $deal($B, 2000, 'won', $old); $deal($B, 700); $C = $lead(['stage' => 'won', 'won_at' => $now, 'deal_value' => 300]);
 $is('this month', $tot($mf, $mt), [3, 2000.0]); $is('last month stays', $tot($pf, $pt), [1, 2000.0]);
 save_setting('crm_comm_' . $wid, json_encode(['def' => 20])); $csv = $web('p=crm_reports&export=csv'); $is('commission in csv', strpos($csv, ',3,2000,400,') !== false, true);
+// crm_reports-21: نسبة جديدة من الشهر الجاري، والماضي على نسبته إلا إن طُلب
+$web('p=crm_reports', ['_csrf' => $t, 'action' => 'comm', 'def' => '10']); $c1 = $web('p=crm_reports&export=csv'); $c2 = $web('p=crm_reports&period=last_month&export=csv'); $is('commission by month', [strpos($c1, ',3,2000,200,') !== false, strpos($c2, ',1,2000,400,') !== false], [true, true]);
+$web('p=crm_reports', ['_csrf' => $t, 'action' => 'comm', 'def' => '5']); $c2 = $web('p=crm_reports&period=last_month&export=csv'); $is('second change keeps past', strpos($c2, ',1,2000,400,') !== false, true);
+$web('p=crm_reports', ['_csrf' => $t, 'action' => 'comm', 'def' => '30', 'all_months' => '1']); $c2 = $web('p=crm_reports&period=last_month&export=csv'); $is('all months when asked', strpos($c2, ',1,2000,600,') !== false, true);
+// crm_reports-22 و23 و30: فترة مخصصة، وصفقات بأسمائها تجمع إلى رقم البطاقة
+$ltz = new DateTimeZone(site_timezone()); $od = (new DateTime($old))->setTimezone($ltz)->format('Y-m-d'); $c3 = $web("p=crm_reports&period=custom&from=$od&to=$od&export=csv"); $is('custom day', strpos($c3, ',1,2000,600,') !== false, true);
+$bdH = $web('p=crm_reports&period=custom&from=2026-02-31&to=2026-03-01'); $is('bad dates refused', strpos($bdH, 'تاريخ البداية') !== false, true); $is('won list', substr_count($web('p=crm_reports'), 'data-l="تاريخ الكسب"'), 3);
+$is('previous month same length', (function () { [$a, $b] = crm_period('month'); [$x, $y] = crm_period_prev('month', $a, $b); return $y <= $a && $x < $y && $x === crm_period('last_month')[0]; })(), true); [$x7, $y7] = crm_period('7d'); $p7 = crm_period_prev('7d', $x7, $y7); $is('previous 7 days', [round((strtotime($x7) - strtotime($p7[0])) / 86400), $p7[1] < $y7], [7.0, true]);
 $H = $lead(['stage' => 'won', 'won_at' => $now, 'pipeline' => 'hiring', 'deal_value' => 99999]); $is('hiring is no sale', $tot($mf, $mt), [3, 2000.0]);
 $tz = new DateTimeZone(rp_tz($wid)); $is('goals page same number', rp_month_crm($wid, (new DateTime('now', $tz))->format('Y-m'))['won'], 3.0); $d0 = (new DateTime('first day of this month', $tz))->format('Y-m-d'); $is('report same number', rpx_crm($wid, $d0, (new DateTime('now', $tz))->format('Y-m-d'), true)['w'], 3);
 // نقل العميل لا ينقل مبيعاته
