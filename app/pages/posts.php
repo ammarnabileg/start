@@ -117,9 +117,11 @@ if ($z && ($_GET['ajax'] ?? '') === 'counts') {
     if (!$counts) {
         $v = method_exists($z, 'dataVersion') ? $z->dataVersion() : ''; $ck = ps_counts_key(); $held = sess_pause();
         try {
-            if (acc_allowed() !== null) { // المقيَّد بحسابات: يُعد ما يراه فقط
+            $all = null; $lim = acc_allowed() !== null;
+            if ($lim || ($z instanceof ZernioMulti && $z->several())) { [$all, $n0] = ps_fetch_all($z, '', 'created-desc'); if (!$lim && $n0 > 2000) $all = null; } // المقيَّد بحسابات يُعد ما يراه، والمنشور المقسّم يُعد مرة
+            if ($all !== null) {
                 $counts = array_fill_keys($sts, 0);
-                foreach (array_filter(ps_fetch_all($z, '', 'created-desc')[0], 'ps_allowed') as $p) { $k = (string)($p['status'] ?? ''); if (isset($counts[$k])) $counts[$k]++; }
+                foreach (array_filter($all, 'ps_allowed') as $p) { $k = (string)($p['status'] ?? ''); if (isset($counts[$k])) $counts[$k]++; }
             } else {
                 $cq = function (string $k) { return ['status' => $k, 'limit' => 1, 'page' => 1, 'profileId' => zernio_profile()]; };
                 try { $z->prefetch(array_map(function ($k) use ($cq) { return ['/v1/posts', $cq($k)]; }, $sts)); } catch (Throwable $e) {}
@@ -546,6 +548,10 @@ if ($z && $fixture && is_file($fixture)) {
     $counts = ['scheduled' => 0, 'failed' => 0, 'draft' => 0, 'published' => 0];
     foreach ((array)(json_decode((string)file_get_contents($fixture), true)['posts'] ?? []) as $p) { $k = (string)($p['status'] ?? ''); $counts[$k] = ($counts[$k] ?? 0) + 1; }
 } elseif ($z && !$apiError) $counts = ps_counts_kept($z); // إن لم تكن محفوظة تُطلب بعد ظهور القائمة
+if ($z && !$fixture && !$apiError && $view === 'list' && $status === '' && !$deep && $pageNo === 1 && $pages === 1 && !$capped && empty($z->partial)) { // كل المنشورات أمامه: الأرقام منها مباشرة
+    $counts = array_fill_keys(['scheduled', 'failed', 'draft', 'published', 'partial', 'cancelled'], 0); foreach ($posts as $p) { $k = (string)($p['status'] ?? ''); if (isset($counts[$k])) $counts[$k]++; }
+    $_SESSION[ps_counts_key()] = ['t' => time(), 'v' => method_exists($z, 'dataVersion') ? $z->dataVersion() : '', 'd' => $counts];
+}
 
 if ($z && function_exists('page_wait_done')) page_wait_done('posts', $apiError);
 if ($openP !== '' && $z && $view === 'list' && !in_array($openP, array_column($posts, '_id'), true)) { try { array_unshift($posts, ps_own($z, $openP, false)); } catch (Throwable $e) { flash('error', ps_err($e)); $openP = ''; } } // فتح منشور من إشعار ولو لم يكن في هذه الصفحة
