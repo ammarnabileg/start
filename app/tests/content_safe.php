@@ -75,6 +75,8 @@ $db->exec("DELETE FROM settings WHERE name = 'cb_sync_$wid'"); $db->exec("DELETE
 // dashboard-02
 $lay = function () use ($one, $wid, $uid) { return json_decode((string)($one("SELECT value FROM settings WHERE name = 'dash_lay_{$wid}_{$uid}'")[0] ?? ''), true); }; $do('dashboard&ajax=layout', ['lay' => '{"order":["ads","todo"],"hidden":["brief"]}']); $w1 = ['order' => ['ads', 'todo'], 'hidden' => ['brief']]; $is('layout saved', $lay(), $w1);
 foreach (['xxx', '', '5', '[]', '{}'] as $x) $is("layout $x", $do('dashboard&ajax=layout', ['lay' => $x])['ok'] ?? null, false); $is('layout stays', $lay(), $w1); $is('reset', [$do('dashboard&ajax=layout', ['reset' => 1])['ok'] ?? null, $lay()], [true, null]);
+// dashboard-06: خطأ الخدمة لا يظهر بنصه
+$ctl(['ads400' => 1]); $h = $web('p=dashboard&ajax=ads'); $is('ads error in plain words', [strpos($h, 'تعذّر تحميل أرقام الإعلانات') !== false, stripos($h, 'zernio') !== false, strpos($h, 'boom') !== false], [true, false, false]); $ctl(['ads400' => 0]);
 // dashboard-04
 $db->exec("DELETE FROM crm_notifs WHERE workspace_id = $wid"); for ($i = 1; $i <= 30; $i++) $db->prepare("INSERT INTO crm_notifs (workspace_id, user_id, kind, body) VALUES (?, ?, 'team', ?)")->execute([$wid, $uid, 'note ' . max(3, $i)]); // أول ثلاثة متطابقة
 $un = function () use ($one, $wid) { return $one("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = $wid AND seen = 0")[0]; }; $f = json_decode($web('p=alerts&feed=1'), true)['items'] ?? []; $ids = array_values(array_filter(array_column($f, 'id'))); $is('bell shows a part', count($ids) > 0 && count($ids) < 28, true);

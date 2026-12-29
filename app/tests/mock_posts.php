@@ -8,6 +8,7 @@ $key = substr((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''), 7); $k2 = $key ===
 $acc = $k2 ? [['_id' => 'acc_x2', 'platform' => 'twitter', 'displayName' => 'X two']] : [['_id' => 'acc_fb1', 'platform' => 'facebook', 'displayName' => 'FB one'], ['_id' => 'acc_ig1', 'platform' => 'instagram', 'displayName' => 'IG one'], ['_id' => 'acc_tt1', 'platform' => 'tiktok', 'displayName' => 'TT one']];
 if (!empty($s['wa']) && !$k2) $acc[] = ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']; // خدمة لا تصفّي حسابات المراسلة
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
+elseif (!empty($s['ads400']) && strpos($u, '/v1/ads') === 0) { $code = 400; $r = ['error' => 'boom']; }
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => $k2 ? 'prof2' : 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_map(function ($a) use ($k2) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => $k2 ? 'prof2' : 'prof1']; }, $acc)];
 elseif (strpos($u, '/validate') !== false) $r = ['valid' => true];
