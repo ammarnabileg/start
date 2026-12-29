@@ -5,7 +5,7 @@ $wid = (int)ws('id');
 $canEdit = can('vendors.edit'); $canRfq = can('vendors.rfq');
 $canManage = can('vendors.manage'); $me = (int)(current_user()['id'] ?? 0); // الحذف والاستيراد والتصدير: لمن يدير العملاء، أو لصاحب السجل نفسه
 $mine = function ($owner) use ($canManage, $me) { return $canManage || ($me && (int)$owner === $me); };
-vendors_db15();
+vendors_db16();
 
 // Excel: تنزيل ملف واحد فيه الشركات والأشخاص وروابط المورد بالموزّع وقائمة الخدمات
 if (($_GET['xl'] ?? '') === 'export') {
@@ -17,7 +17,7 @@ if (($_GET['xl'] ?? '') === 'export') {
     echo $bin; exit;
 }
 
-if (!$canRfq && (isset($_GET['rfq_file']) || isset($_GET['rfq_qfile']) || in_array($_GET['ajax'] ?? '', ['rfq', 'rfqs', 'rfq_logo'], true))) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('طلبات التسعير غير متاحة لدورك. اطلبها من مالك الشركة.')], JSON_UNESCAPED_UNICODE)); }
+if (!$canRfq && (isset($_GET['rfq_file']) || isset($_GET['rfq_qfile']) || isset($_GET['rfq_report']) || in_array($_GET['ajax'] ?? '', ['rfq', 'rfqs', 'rfq_logo', 'rfq_plus', 'rfq_hist', 'rfq_tpls'], true))) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('طلبات التسعير غير متاحة لدورك. اطلبها من مالك الشركة.')], JSON_UNESCAPED_UNICODE)); }
 // خدمات ومنتجات الشركة من قاعدة المعرفة
 $kbSvc = []; $kbSec = []; // $kbSec: قطاعات كل خدمة من خانة «النطاق» في قاعدة المعرفة
 if (function_exists('kb_get')) foreach ((array)(kb_get($wid)['services']['rows'] ?? []) as $r) { $n = trim((string)($r['name'] ?? '')); if ($n === '') continue; $kbSvc[$n] = true; $sc = trim((string)($r['scope'] ?? '')); $sk = mb_strtolower($n, 'UTF-8'); if ($sc !== '' && !in_array($sc, $kbSec[$sk] ?? [], true)) $kbSec[$sk][] = $sc; }
@@ -82,6 +82,10 @@ if (isset($_GET['rfq_qfile'])) {
     header('Content-Type: application/octet-stream'); header('X-Content-Type-Options: nosniff'); header('Content-Disposition: attachment; filename="quote"; filename*=UTF-8\'\'' . rawurlencode($nm)); header('Content-Length: ' . filesize(UPLOADS_DIR . '/rfq/' . $r['file_path']));
     readfile(UPLOADS_DIR . '/rfq/' . $r['file_path']); exit;
 }
+if (($_GET['ajax'] ?? '') === 'rfq_plus') { $p = vrq_info($wid, (int)($_GET['id'] ?? 0), $me, $canManage); $J($p ? ['ok' => true] + $p : ['ok' => false, 'error' => t('الطلب غير موجود.')], $p ? 200 : 404); }
+if (($_GET['ajax'] ?? '') === 'rfq_hist') { $hs = vrq_set($wid); $J(['ok' => true, 'base' => $hs['base'], 'set' => $hs, 'pts' => vrq_history($wid, mb_substr((string)(is_string($_GET['item'] ?? null) ? $_GET['item'] : ''), 0, 300), $hs)]); }
+if (($_GET['ajax'] ?? '') === 'rfq_tpls') $J(['ok' => true, 'items' => vrq_tpls($wid, $me, $canManage)]);
+if (isset($_GET['rfq_report'])) vrq_report($wid, (int)$_GET['rfq_report'], $me, $canManage);
 $rfqBox = function ($res): string { foreach (json_decode((string)$res, true) ?: [] as $c) if (!empty($c['box'])) return (string)$c['box']; return ''; }; // بصمة الصندوق الشخصي أو المشترك الذي أُرسل منه الطلب
 if (($_GET['ajax'] ?? '') === 'rfq') {
     $q = db()->prepare('SELECT r.*, u.name AS by_name FROM vendor_rfqs r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ? AND r.workspace_id = ?'); $q->execute([(int)($_GET['id'] ?? 0), $wid]); $r = $q->fetch();
@@ -220,10 +224,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)($_POST['id'] ?? 0); $ed = null; $need = false;
         if (isset($_POST['status']) && $st === null) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422);
         $q = db()->prepare('SELECT 1 FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); if (!$q->fetchColumn()) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
-        if ($st !== null) { $was = ''; $ed = vendors_rfq_edit($wid, $id, function (array &$rs, string &$cs) use ($st, &$need, &$was) { $was = $cs;
+        if ($st !== null) { $was = ''; $lk = !$canManage && vrq_set($wid)['appr']; $no = false; $ed = vendors_rfq_edit($wid, $id, function (array &$rs, string &$cs) use ($st, &$need, &$was, $lk, &$no) { $was = $cs;
+                if ($lk && !in_array($st, ['won', 'closed'], true) && array_filter($rs, function ($x) { return !empty($x['award']); })) { $no = true; return false; }
                 if ($st === 'won' && !array_filter($rs, function ($x) { return !empty($x['award']); })) { $need = true; return false; } // لا ترسية بلا شركة فائزة
                 if (!in_array($st, ['won', 'closed'], true)) foreach ($rs as $k => $x) if (!empty($x['award'])) $rs[$k]['award'] = false;
                 $cs = $st; return true; });
+            if ($no) $J(['ok' => false, 'error' => t('اعتمد المدير هذه الترسية، فلا يغيّرها إلا هو.')], 403);
             if ($need) $J(['ok' => false, 'need' => 'winner', 'error' => t('اختر الشركة الفائزة أولًا بزر «ترسية» في بطاقتها، فتتغيّر الحالة تلقائيًّا.')], 422);
             if (!$ed) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404); if ($was !== $st) log_activity('vendors.rfq_status', '#' . $id . ' · ' . $was . '>' . $st); }
         if (isset($_POST['note'])) db()->prepare('UPDATE vendor_rfqs SET note = ? WHERE id = ? AND workspace_id = ?')->execute([$clean($_POST['note'], 2000) ?: null, $id, $wid]);
@@ -306,23 +312,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'rfq_co') { // ردّ شركة على الطلب: هل ردّت، وبكم، وهل رسا عليها
         $id = (int)($_POST['id'] ?? 0); $cid = (int)($_POST['cid'] ?? 0); $pr = vendors_price($_POST['price'] ?? '', isset($_POST['price']) ? $curOf($id, $cid) : '');
         if ($pr === null || ($pr !== '' && (float)$pr <= 0)) $J(['ok' => false, 'field' => 'price', 'error' => preg_match('/^\D*[1-9]\d{0,2}[.]\d{3}\D*$/', (string)$_POST['price']) ? t('السعر «%s» غير واضح. اكتبه مثل 1234.50', mb_substr((string)$_POST['price'], 0, 30)) : t('اكتب سعرًا أكبر من صفر، مثل 1234.50')], 422);
-        $chg = []; $ed = vendors_rfq_edit($wid, $id, function (array &$rs, string &$st) use ($cid, $pr, &$chg) { $hit = false;
+        $lock = !$canManage && vrq_set($wid)['appr']; // الترسية باعتماد المدير
+        if ($lock && ($_POST['award'] ?? '') === '1') $J(['ok' => false, 'appr' => true, 'error' => t('الترسية تحتاج اعتماد المدير. اطلبها من زر «طلب اعتماد الترسية».')], 403);
+        $no = false; $chg = []; $ed = vendors_rfq_edit($wid, $id, function (array &$rs, string &$st) use ($cid, $pr, &$chg, $lock, &$no) { $hit = false;
+        if ($lock) foreach ($rs as $x) if ((int)($x['id'] ?? 0) === $cid && !empty($x['award']) && (isset($_POST['award']) || (isset($_POST['reply']) && $_POST['reply'] !== 'replied'))) { $no = true; return false; }
         foreach ($rs as $k => $x) { if ((int)($x['id'] ?? 0) !== $cid) continue; $hit = true;
             if (isset($_POST['reply'])) $rs[$k]['reply'] = in_array($_POST['reply'], ['replied', 'declined'], true) ? $_POST['reply'] : '';
             if (($rs[$k]['reply'] ?? '') !== 'replied' && !empty($x['award'])) { $rs[$k]['award'] = false; if ($st === 'won') $st = 'waiting'; } // الفائز اعتذر أو أُلغي ردّه: تزول الترسية، والحالة تُحسب أدناه
             if (isset($_POST['price'])) { $rs[$k]['price'] = $pr; if ($pr !== '' && ($rs[$k]['reply'] ?? '') === '') $rs[$k]['reply'] = 'replied'; }
             if (isset($_POST['cur'])) $rs[$k]['cur'] = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)$_POST['cur']), 0, 3));
             if (isset($_POST['lead'])) $rs[$k]['lead'] = mb_substr(trim((string)$_POST['lead']), 0, 40);
-            if (isset($_POST['award'])) { $aw = (int)$_POST['award'] === 1; foreach ($rs as $k2 => $x2) $rs[$k2]['award'] = false; $rs[$k]['award'] = $aw; if ($aw) { $rs[$k]['reply'] = 'replied'; $st = 'won'; } elseif ($st === 'won') $st = 'quoted'; }
+            if (isset($_POST['award'])) { $aw = (int)$_POST['award'] === 1; foreach ($rs as $k2 => $x2) { $rs[$k2]['award'] = false; unset($rs[$k2]['awd']); } $rs[$k]['award'] = $aw; if ($aw) { $rs[$k]['reply'] = 'replied'; $st = 'won'; } elseif ($st === 'won') $st = 'quoted'; }
             foreach (['price', 'lead', 'reply'] as $f) if (isset($_POST[$f]) && (string)($x[$f] ?? '') !== (string)($rs[$k][$f] ?? '')) $chg[] = $f . ':' . str_replace(' · ', ' ', (string)($rs[$k][$f] ?? '')) . ($f === 'price' && $pr !== '' ? ' ' . ((string)($rs[$k]['cur'] ?? '') ?: 'SAR') : '');
         }
         if ($st === 'waiting' && array_filter($rs, function ($x) { return ($x['reply'] ?? '') === 'replied'; })) $st = 'quoted'; // أول عرض يصل: «وصلت عروض»
         return $hit; });
+        if ($no) $J(['ok' => false, 'error' => t('اعتمد المدير هذه الترسية، فلا يغيّرها إلا هو.')], 403);
         if (!$ed) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
         if ($chg) log_activity('vendors.rfq_reply', '#' . $id . ' · ' . $cid . ' · ' . implode(' · ', $chg));
         if (isset($_POST['award'])) log_activity('vendors.rfq_award', '#' . $id . ' · ' . $cid . ' · ' . (int)$_POST['award']);
         $J(['ok' => true, 'results' => $ed[0], 'status' => $ed[1]]);
     }
+    if (strncmp($a, 'rfq_', 4) === 0 && ($pr = vrq_act($a, $wid, $me, $canManage)) !== null) $J($pr, $pr['ok'] ? 200 : 422);
     if ($a === 'rfq_del') { $id = (int)($_POST['id'] ?? 0); $q = db()->prepare('SELECT user_id, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $dr = $q->fetch();
         if (!$dr) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
         if (!$mine($dr['user_id'])) $J(['ok' => false, 'error' => t('يحذف الطلب من أرسله أو من يدير الموردين فقط.')], 403);
@@ -805,13 +816,13 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
           'existed' => t('«%s» مسجّلة من قبل، فربطناها بهذه الشركة.'), 'existedQ' => t('«%s» مسجّلة من قبل، فربطناها بهذه الشركة. هل تُحدَّث بياناتها بما كتبته؟ الخانات الفارغة تبقى كما هي، وملاحظتك تُضاف إلى ملاحظاتها.'), 'existedY' => t('حدّث بياناتها'), 'k' => $allV ? '' : ($kind ? 'dist' : 'v')]];
     $vd['R'] = ['عدّلتَ %s، والصياغة الجديدة ستحل محل ما كتبته. هل تتابع؟' => t('عدّلتَ %s، والصياغة الجديدة ستحل محل ما كتبته. هل تتابع؟'), 'استبدل النصوص' => t('استبدل النصوص'), 'عنوان غير صحيح: %s' => t('عنوان غير صحيح: %s'), 'يصل طلب التسعير إلى 100 شركة في المرة الواحدة، فاخترنا أول 100.' => t('يصل طلب التسعير إلى 100 شركة في المرة الواحدة، فاخترنا أول 100.'), 'نسخ الرابط' => t('نسخ الرابط'), 'عن الأقل' => t('عن الأقل'), 'إجمالي الشركات' => t('إجمالي الشركات'), 'مجموع البنود %s لا يساوي السعر الإجمالي %t. راجع الضريبة أو الخصم.' => t('مجموع البنود %s لا يساوي السعر الإجمالي %t. راجع الضريبة أو الخصم.'), 'صحّح عناوين البريد المعلّمة بالأحمر أو احذفها قبل الإرسال.' => t('صحّح عناوين البريد المعلّمة بالأحمر أو احذفها قبل الإرسال.'), 'ترتيب الطلبات' => t('ترتيب الطلبات'), 'حذف ملف %s' => t('حذف ملف %s'), 'الطلب السابق' => t('الطلب السابق'), 'الطلب التالي' => t('الطلب التالي'), 'رد %s' => t('رد %s'), 'سعر %s' => t('سعر %s'), 'عملة %s' => t('عملة %s'), 'مدة توريد %s' => t('مدة توريد %s'), 'لم يُحفظ' => t('لم يُحفظ'), 'أعد المحاولة' => t('أعد المحاولة'), 'حُفظت المسودة' => t('حُفظت المسودة'), 'نحفظ المسودة…' => t('نحفظ المسودة…'), 'تعذّر حفظ المسودة' => t('تعذّر حفظ المسودة'), 'سعر غير واضح. اكتبه مثل 1234.50' => t('سعر غير واضح. اكتبه مثل 1234.50'), 'أغلق دون حفظ' => t('أغلق دون حفظ'), 'آخر تعديلاتك على المسودة لم تُحفظ لتعذّر الاتصال. هل تغلق وتفقدها؟' => t('آخر تعديلاتك على المسودة لم تُحفظ لتعذّر الاتصال. هل تغلق وتفقدها؟'), 'اختر الشركة الفائزة أولًا بزر «ترسية» في بطاقتها، فتتغيّر الحالة تلقائيًّا.' => t('اختر الشركة الفائزة أولًا بزر «ترسية» في بطاقتها، فتتغيّر الحالة تلقائيًّا.'), 'هذه الشركة هي الفائزة. تغيير ردّها يلغي الترسية. هل تتابع؟' => t('هذه الشركة هي الفائزة. تغيير ردّها يلغي الترسية. هل تتابع؟'), 'تغيير الحالة يلغي اختيار الشركة الفائزة. هل تتابع؟' => t('تغيير الحالة يلغي اختيار الشركة الفائزة. هل تتابع؟'), 'متابعة' => t('متابعة'), 'آخر سعر للوحدة' => t('آخر سعر للوحدة'), 'سعر بند مشابه' => t('سعر بند مشابه'), 'استلام عرض السعر' => t('استلام عرض السعر'), 'أسعار البنود' => t('أسعار البنود'), 'قرأنا من الملف' => t('قرأنا من الملف'), 'اعتمد' => t('اعتمد'), 'تجاهل' => t('تجاهل'), 'سعر الوحدة' => t('سعر الوحدة'), 'ملاحظة' => t('ملاحظة'), 'الإجمالي' => t('الإجمالي'), 'صلاحية العرض' => t('صلاحية العرض'), 'إجمالي العرض' => t('إجمالي العرض'), 'حفظ الأسعار' => t('حفظ الأسعار'), 'يُرفع الملف…' => t('يُرفع الملف…'), 'استُلم العرض' => t('استُلم العرض'), 'استُلم العرض. لم نستطع قراءة نصه، فأدخل الأسعار يدويًّا.' => t('استُلم العرض. لم نستطع قراءة نصه، فأدخل الأسعار يدويًّا.'), 'مقارنة أسعار البنود' => t('مقارنة أسعار البنود'), 'أقل سعر لكل بند مظلَّل. الإجمالي = سعر الوحدة × الكمية.' => t('أقل سعر لكل بند مظلَّل. الإجمالي = سعر الوحدة × الكمية.'), 'عملات العروض مختلفة، فلا نظلّل الأقل.' => t('عملات العروض مختلفة، فلا نظلّل الأقل.'), 'هل تحذف ملف العرض هذا؟' => t('هل تحذف ملف العرض هذا؟'), 'حُذف الملف' => t('حُذف الملف'), 'احذف' => t('احذف'), 'إلغاء' => t('إلغاء'), 'حذف' => t('حذف'), 'مدة التوريد' => t('مدة التوريد'), 'البند' => t('البند'), 'الكمية' => t('الكمية'), 'حُفظ' => t('حُفظ'), 'تعذّر الحفظ' => t('تعذّر الحفظ'), 'رد بالبريد' => t('رد بالبريد'), 'الرد بلا نص.' => t('الرد بلا نص.'), 'قرأنا من رد المورد' => t('قرأنا من رد المورد'), 'يُفحص البريد…' => t('يُفحص البريد…'), 'وصلت ردود جديدة' => t('وصلت ردود جديدة'), 'لا ردود جديدة في البريد' => t('لا ردود جديدة في البريد'), 'تعذّر فحص البريد' => t('تعذّر فحص البريد'), 'أُرسل هذا الطلب قبل تفعيل سحب الردود، فارفع عروضه يدويًّا.' => t('أُرسل هذا الطلب قبل تفعيل سحب الردود، فارفع عروضه يدويًّا.'), 'تُسحب ردود الموردين تلقائيًّا كل ساعة من' => t('تُسحب ردود الموردين تلقائيًّا كل ساعة من'), 'آخر فحص' => t('آخر فحص'), 'افحص البريد الآن' => t('افحص البريد الآن'), '__big' => t('تعذّر رفع الملف. الحد الأقصى لحجمه %s ميجابايت.', vendors_q_max_mb())] + $vd['R']; $vd['mng'] = $canManage ? 1 : 0; $vd['maxUp'] = vendors_q_max_mb();
     $vd['U'] = ['views' => $vui['views'], 'cols' => $vui['cols'], 'tags' => vendors_tags_js((int)ws('id'))];
-    $vd['UL'] = vendors_ui_words(); $vd['FL'] = vendors_file_words();
+    $vd['UL'] = vendors_ui_words(); $vd['FL'] = vendors_file_words(); if ($canRfq) $vd['RQ'] = vrq_words();
     echo js_shared('VD', $vd, ['U', 'csrf', 'uid', 'me', 'ws', 'kb', 'kbS', 'edit', 'reveal', 'mng']); // النصوص في ملف يحفظه المتصفح، وما يخص المستخدم وحده داخل الصفحة ?>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
-    <link rel="stylesheet" href="assets/vendors-ui.css?v=<?= asset_v('assets/vendors-ui.css') ?>"><link rel="stylesheet" href="assets/vendors-file.css?v=<?= asset_v('assets/vendors-file.css') ?>">
+    <link rel="stylesheet" href="assets/vendors-ui.css?v=<?= asset_v('assets/vendors-ui.css') ?>"><link rel="stylesheet" href="assets/vendors-file.css?v=<?= asset_v('assets/vendors-file.css') ?>"><?php if ($canRfq): ?><link rel="stylesheet" href="assets/vendors-rfq.css?v=<?= asset_v('assets/vendors-rfq.css') ?>"><?php endif; ?>
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>" data-more="assets/vendors-more.js?v=<?= asset_v('assets/vendors-more.js') ?>"></script>
     <script src="assets/vendors-ui.js?v=<?= asset_v('assets/vendors-ui.js') ?>"></script>
-    <script src="assets/vendors-file.js?v=<?= asset_v('assets/vendors-file.js') ?>"></script>
+    <script src="assets/vendors-file.js?v=<?= asset_v('assets/vendors-file.js') ?>"></script><?php if ($canRfq): ?><script src="assets/vendors-rfq.js?v=<?= asset_v('assets/vendors-rfq.js') ?>"></script><?php endif; ?>
     <?php
 }, ['actions' => ($canManage ? '<button type="button" class="btn-ghost" id="vd-xl-btn">' . ui_icon('grid', 'w-4 h-4') . '<span>' . e(t('تصدير واستيراد')) . '</span></button>' : '') . (!$canEdit ? '' : '<button type="button" class="btn-ghost" id="vd-tr-btn">' . ui_icon('trash', 'w-4 h-4') . '<span>' . e(t('المحذوفات')) . '</span></button>') . (!$canRfq ? '' : '<button type="button" class="btn-ghost" id="vd-rfqh-btn">' . ui_icon('clock', 'w-4 h-4') . e(t('التسعيرات السابقة')) . '</button><button type="button" class="btn-primary" id="vd-rfq-btn">' . ui_icon('file', 'w-4 h-4') . e(t('تسعير RFQ')) . '</button>')]);
