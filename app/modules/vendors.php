@@ -95,7 +95,7 @@ function vendors_rfq_analyze(int $wid, string $path, string $name, string $mime,
         unset($GLOBALS['ai_race'], $GLOBALS['ai_race_ok']);
         $d = agent_json_extract((string)($r['text'] ?? '')); if (!$d || empty($d['items'])) return ['ok' => false, 'error' => t('لم يتمكن الذكاء الاصطناعي من استخراج بنود من الملف.')];
         $svcSet = array_flip($svcList); $lc = []; foreach ($svcList as $sn) $lc[mb_strtolower($sn)] = $sn;
-        $rank = ['active' => 0, 'potential' => 1, 'paused' => 2];
+        $rank = ['active' => 0, 'review' => 1, 'potential' => 1, 'paused' => 2];
         $items = []; $all = [];
         foreach (array_slice((array)$d['items'], 0, 80) as $it) {
             $sv = []; foreach ((array)($it['services'] ?? []) as $x) { $x = trim((string)$x); $x = isset($svcSet[$x]) ? $x : ($lc[mb_strtolower($x)] ?? ''); if ($x !== '' && !in_array($x, $sv, true)) $sv[] = $x; }
@@ -306,7 +306,7 @@ function vendors_rfq_by_svc(int $wid, array $svc): array
 {
     $want = []; foreach (array_slice($svc, 0, 6) as $x) { $x = is_scalar($x) ? mb_strtolower(trim((string)$x)) : ''; if ($x !== '' && !isset($want[$x])) $want[$x] = 10 - count($want) * 3; } if (!$want) return [];
     $q = db()->prepare("SELECT v.id, v.name, v.domain, v.status, v.rating, v.services, (v.email IS NOT NULL AND v.email <> '') OR EXISTS (SELECT 1 FROM vendor_contacts c WHERE c.vendor_id = v.id AND c.email <> '') reach FROM vendors v WHERE v.workspace_id = ?"); $q->execute([$wid]);
-    $rk = ['active' => 0, 'potential' => 1, 'paused' => 2]; $c = [];
+    $rk = ['active' => 0, 'review' => 1, 'potential' => 1, 'paused' => 2]; $c = [];
     foreach ($q->fetchAll() as $v) { $n = vendors_svc_names($v['services']); $sc = 0; $hit = false; foreach ($n as $x) if (isset($want[mb_strtolower($x)])) { $sc += $want[mb_strtolower($x)]; $hit = true; }
         if ($hit) $c[(int)$v['id']] = ['k' => [-$sc, $rk[$v['status']] ?? 3, -(int)$v['rating'], $v['name']], 'v' => ['id' => (int)$v['id'], 'name' => $v['name'], 'domain' => (string)$v['domain'], 'status' => (string)$v['status'], 'brand' => false, 'reach' => (int)$v['reach'], 'svc' => $n, 'dists' => []]]; }
     if (!$c) return []; uasort($c, function ($a, $b) { return $a['k'] <=> $b['k']; }); $in = implode(',', array_fill(0, count($c), '?'));

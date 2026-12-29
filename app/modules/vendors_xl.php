@@ -62,7 +62,7 @@ function vxl_alias(): array
     ];
 }
 
-function vxl_status(): array { return ['active' => ['نتعامل معه', 'Working with'], 'potential' => ['محتمل', 'Potential'], 'paused' => ['متوقف', 'Paused']]; }
+function vxl_status(): array { return ['active' => ['نتعامل معه', 'Working with'], 'review' => ['تحت التقييم', 'Under review'], 'potential' => ['محتمل', 'Potential'], 'paused' => ['متوقف', 'Paused']]; }
 
 function vxl_role(array $v): string
 {
