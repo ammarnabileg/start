@@ -379,8 +379,8 @@ function frm_spam_ok(int $wid, array $r, bool $force = true): void
         $lid = 0; $ph = (string)($d['phone'] ?? ''); $em = (string)($d['email'] ?? '');
         if (($ph !== '' || $em !== '') && (!$f || !empty($f['lead']))) {
             $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => (string)($d['name'] ?? '') ?: ($em ?: $ph), 'phone' => $ph, 'email' => $em, 'company' => (string)($d['company'] ?? ''), 'owner_id' => null]); $lid = (int)($l['id'] ?? 0);
-            $n = array_filter([$f ? (string)$f['title'] : t('طلب حجز موعد'), !empty($d['slot']) ? t('الموعد المطلوب (لم يُحجز): %s', $d['slot']) : '', (string)($d['note'] ?? '')]); foreach ((array)($d['a'] ?? []) as $q => $v) $n[] = $q . ': ' . $v;
-            if ($lid) crm_act_add($lid, 'note', implode("\n", $n));
+            $n = array_filter([$f ? note_raw((string)$f['title']) : note('طلب حجز موعد'), !empty($d['slot']) ? note('الموعد المطلوب (لم يُحجز): %s', $d['slot']) : '', note_raw((string)($d['note'] ?? ''))]); foreach ((array)($d['a'] ?? []) as $q => $v) $n[] = $q . ': ' . $v;
+            if ($lid) crm_act_add($lid, 'note', note_list($n, "\n"));
         }
         if ($f) frm_add_response($wid, (string)$f['id'], $lid, (array)($d['a'] ?? []), (array)($d['k'] ?? []));
         db()->commit();
@@ -568,10 +568,10 @@ function pub_lock(int $wid): bool { try { $g = db()->prepare('SELECT GET_LOCK(?,
 function pub_diff_note(array $l, string $name, string $phone, string $email): string
 {
     if (empty($l['merged'])) return ''; $o = []; $np = $phone !== '' ? crm_norm_phone($phone) : '';
-    if ($name !== '' && mb_strtolower(trim((string)$l['name'])) !== mb_strtolower($name)) $o[] = t('الاسم: %s', $name);
-    if ($phone !== '' && ($np === '' || crm_norm_phone((string)$l['phone']) !== $np)) $o[] = t('الرقم: %s', "\u{2066}" . ($np ?: $phone) . "\u{2069}");
-    if ($email !== '' && mb_strtolower((string)$l['email']) !== mb_strtolower($email)) $o[] = t('البريد: %s', $email);
-    return $o ? '⚠ ' . t('كتب الزائر بيانات تختلف عن المسجّلة. تأكد منه قبل تعديلها:') . "\n" . implode("\n", $o) : '';
+    if ($name !== '' && mb_strtolower(trim((string)$l['name'])) !== mb_strtolower($name)) $o[] = note('الاسم: %s', note_raw($name));
+    if ($phone !== '' && ($np === '' || crm_norm_phone((string)$l['phone']) !== $np)) $o[] = note('الرقم: %s', "\u{2066}" . ($np ?: $phone) . "\u{2069}");
+    if ($email !== '' && mb_strtolower((string)$l['email']) !== mb_strtolower($email)) $o[] = note('البريد: %s', $email);
+    return $o ? note_list(['⚠ ', note('كتب الزائر بيانات تختلف عن المسجّلة. تأكد منه قبل تعديلها:'), "\n", note_list($o, "\n")], '') : '';
 }
 /** عدد المواعيد القادمة لصاحب هذا الرقم أو البريد (شخص واحد لا يملأ الجدول) */
 function pub_upcoming(int $wid, string $phone, string $email): int
@@ -582,10 +582,10 @@ function pub_upcoming(int $wid, string $phone, string $email): int
 /** ما يُسجَّل على العميل بعد حجز موعد من رابط عام (داخل معاملة الحجز) */
 function pub_book_lead(int $wid, int $bid, array $l, string $start, DateTime $local, int $len, string $note = ''): void
 {
-    $id = (int)$l['id']; $when = pub_when($local);
+    $id = (int)$l['id']; $when = pub_when($local); $wn = note_by(function () use ($local) { return pub_when($local); });
     db()->prepare('UPDATE crm_bookings SET lead_id = ? WHERE id = ? AND workspace_id = ?')->execute([$id, $bid, $wid]);
-    db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ?, ?, next_note), next_at = IF(next_at IS NULL OR next_at > ?, ?, next_at) WHERE id = ? AND workspace_id = ?')->execute([$start, mb_substr('🤝 ' . t('اجتماع محجوز %s', $when), 0, 255), $start, $start, $id, $wid]);
-    crm_act_add($id, 'meet', '📅 ' . t('حجز اجتماع: %s (%s دقيقة)', $when, $len) . ($note !== '' ? "\n“" . $note . '”' : ''));
+    db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ?, ?, next_note), next_at = IF(next_at IS NULL OR next_at > ?, ?, next_at) WHERE id = ? AND workspace_id = ?')->execute([$start, note_fit(note_list(['🤝 ', note('اجتماع محجوز %s', $wn)], ''), 255), $start, $start, $id, $wid]);
+    crm_act_add($id, 'meet', note_list(['📅 ', note('حجز اجتماع: %s (%s دقيقة)', $wn, $len), $note !== '' ? "\n“" . $note . '”' : ''], ''));
     if (empty($l['merged']) && isset(crm_stages_in((string)($l['pipeline'] ?? crm_lead($id)['pipeline'] ?? 'sales'))['qualified'])) db()->prepare("UPDATE crm_leads SET stage = IF(stage IN ('new','contacted'), 'qualified', stage) WHERE id = ? AND workspace_id = ?")->execute([$id, $wid]); // العميل الموجود: الحجز من رابط عام ليس إثباتًا
     try { crm_notify(!empty($l['owner_id']) ? (int)$l['owner_id'] : null, $id, 'meet', ['📅 حجز جديد: %s، %s', (string)$l['name'], $when]); } catch (Throwable $e) { error_log('book notify: ' . $e->getMessage()); }
 }

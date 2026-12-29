@@ -532,7 +532,7 @@ function crm_merge_leads(int $keep, int $drop, array $pick): int
         $use = ($pick[$f] ?? '') === 'drop' ? $b[$f] : ($a[$f] === null || $a[$f] === '' ? $b[$f] : $a[$f]);
         if ($use !== $a[$f]) { $set[] = "$f = ?"; $vals[] = $use; }
         $lose = $use === $a[$f] ? $b[$f] : $a[$f]; // ما لن يبقى في البطاقة يُكتب في السجل بدل أن يضيع
-        if (!in_array($f, ['phone', 'email', 'pipeline'], true) && $lose !== null && trim((string)$lose) !== '' && (string)$lose !== (string)$use && !($f === 'deal_value' && (float)$lose == 0)) $lost[] = ['name' => t('الاسم'), 'company' => t('الشركة'), 'title' => t('المسمى الوظيفي'), 'linkedin' => 'LinkedIn', 'country' => t('الدولة'), 'stage' => t('المرحلة'), 'deal_value' => t('القيمة'), 'owner_id' => t('المسؤول'), 'note' => t('ملاحظة')][$f] . ': ' . ($f === 'stage' ? (crm_stages()[$lose] ?? $lose) : ($f === 'owner_id' ? (array_column(crm_members(), 'name', 'id')[(int)$lose] ?? '#' . (int)$lose) : $lose));
+        if (!in_array($f, ['phone', 'email', 'pipeline'], true) && $lose !== null && trim((string)$lose) !== '' && (string)$lose !== (string)$use && !($f === 'deal_value' && (float)$lose == 0)) $lost[] = note_list([$f === 'linkedin' ? 'LinkedIn' : note(['name' => 'الاسم', 'company' => 'الشركة', 'title' => 'المسمى الوظيفي', 'country' => 'الدولة', 'stage' => 'المرحلة', 'deal_value' => 'القيمة', 'owner_id' => 'المسؤول', 'note' => 'ملاحظة'][$f]), ': ', $f === 'stage' ? note_by(function () use ($lose) { return (string)(crm_stages()[$lose] ?? $lose); }) : note_raw((string)($f === 'owner_id' ? (array_column(crm_members(), 'name', 'id')[(int)$lose] ?? '#' . (int)$lose) : $lose))], '');
     }
     if (array_key_exists('unsub', $a) && !empty($b['unsub']) && empty($a['unsub'])) $set[] = 'unsub = 1'; // اللي لغى الاشتراك يفضل لاغيه
     // الأرقام والإيميلات: مفيش حاجة بتضيع في الدمج، اللي مش أساسي بيروح للإضافي
@@ -561,7 +561,7 @@ function crm_merge_leads(int $keep, int $drop, array $pick): int
         $pdo->commit();
     } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
     if (function_exists('crm_sync_next_from_tasks')) { try { crm_sync_next_from_tasks($keep); } catch (Throwable $e) {} }
-    crm_act_add($keep, 'note', '🔗 ' . t('اتدمج معاه: %s', (string)$b['name']) . ($lost ? "\n" . t('قيم لم تُنقل إلى البطاقة:') . "\n" . implode("\n", $lost) : ''));
+    crm_act_add($keep, 'note', note_list(array_merge(['🔗 ', note('اتدمج معاه: %s', note_raw((string)$b['name']))], $lost ? ["\n", note('قيم لم تُنقل إلى البطاقة:'), "\n", note_list($lost, "\n")] : []), ''));
     if (function_exists('crm_deals_rollup')) crm_deals_rollup($keep);
     crm_pipe_settle($keep); // مرحلة أُخذت من عميل في مسار آخر
     try { $now = crm_lead($keep); if ($now) { foreach ($now as $k => $v) if ($k !== 'updated_at' && array_key_exists($k, $a) && (string)$v !== (string)$a[$k]) $snap['merge']['after'][$k] = $v; db()->prepare('UPDATE crm_trash SET data = ? WHERE id = ?')->execute([$enc($snap), $tid]); } } catch (Throwable $e) { error_log('crm merge snap: ' . $e->getMessage()); }
@@ -645,7 +645,7 @@ function crm_unmerge(array $tr, array $snap): string
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('crm unmerge: ' . $e->getMessage()); return t('تعذّر التراجع عن الدمج. لم يتغيّر شيء.'); }
     foreach ([$keep, $drop] as $x) try { crm_deals_rollup($x); crm_sync_next_from_tasks($x); } catch (Throwable $e) {}
-    crm_act_add($keep, 'note', t('أُلغي الدمج مع: %s', (string)($snap['lead']['name'] ?? '')));
+    crm_act_add($keep, 'note', note('أُلغي الدمج مع: %s', note_raw((string)($snap['lead']['name'] ?? ''))));
     return '';
 }
 
@@ -708,7 +708,7 @@ function crm_daily_digest(): int
         $st = db()->prepare("SELECT title, due_at FROM crm_tasks WHERE workspace_id = ? AND user_id = ? AND done_at IS NULL AND (due_at IS NULL OR due_at <= ?) ORDER BY due_at LIMIT 30");
         $st->execute([$wid, $uid, $end]); $tasks = $st->fetchAll();
         if (!$leads && !$tasks && !$tnd) continue;
-        $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' - ' . e($l['next_note']) : '') . ' <small style="color:#5C6862">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
+        $li = ''; foreach ($leads as $l) $li .= '<li><a href="' . e(base_url() . '/' . url('prospects', ['lead' => (int)$l['id']])) . '">' . e($l['name']) . '</a>' . ($l['next_note'] ? ' - ' . e(crm_note_tr((string)$l['next_note'])) : '') . ' <small style="color:#5C6862">' . e(fmt_date($l['next_at'], 'h:i A')) . '</small></li>';
         $ti = ''; foreach ($tasks as $t) $ti .= '<li>' . e($t['title']) . ($t['due_at'] ? ' <small style="color:#5C6862">' . e(fmt_date($t['due_at'], 'd/m h:i A')) . '</small>' : '') . '</li>';
         $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('صباح الخير %s، ده شغلك النهارده:', preg_split('/\s+/u', (string)$m['name'])[0] ?? '')) . '</p>'
             . ($li ? '<b>' . e(t('متابعات العملاء (%s)', count($leads))) . '</b><ul>' . $li . '</ul>' : '') . ($ti ? '<b>' . e(t('مهام (%s)', count($tasks))) . '</b><ul>' . $ti . '</ul>' : '') . ($tni ? '<b>' . e(t('🏛️ منافسات جديدة تناسبكم (%s)', count($tnd))) . '</b><ul>' . $tni . '</ul><p><a href="' . e(base_url() . '/' . url('tenders')) . '">' . e(t('كل المنافسات المطابقة')) . '</a></p>' : '')

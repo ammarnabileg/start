@@ -141,7 +141,7 @@
     var w = $('#cp-mwarn'); if (!w) { w = document.createElement('p'); w.id = 'cp-mwarn'; w.className = 'text-[11px] text-amber-700 mt-1'; w.setAttribute('role', 'status'); mp.after(w); }
     var msgs = [], c = mediaCount(), ps = sel().map(function (x) { return x.dataset.plat; }), md = $('.mode:checked');
     if (md && md.value === 'draft') { w.textContent = ''; return; }
-    if (ps.indexOf('twitter') > -1 && c.all > 4) msgs.push(P.xMax);
+    ['twitter', 'bluesky'].forEach(function (k) { if (ps.indexOf(k) > -1 && c.all > 4) msgs.push(k === 'twitter' ? P.xMax : P.bsMax); });
     if (ps.indexOf('youtube') > -1 && !c.vids) msgs.push(c.all ? P.needVideo : P.ytVid);
     if (ps.indexOf('instagram') > -1 && !c.all) msgs.push(P.igMedia);
     if (ps.indexOf('tiktok') > -1 && c.vids > 1) msgs.push(P.ttOne);

@@ -900,7 +900,7 @@ function cpl_check_publish(array $it, array $accounts): void
         $txt = cpl_text_for($it, $pf); $x = in_array($pf, ['twitter', 'x'], true); $len = $x ? cpl_x_len($txt) : mb_strlen($txt);
         $max = ['twitter' => 280, 'x' => 280, 'bluesky' => 300, 'threads' => 500, 'mastodon' => 500, 'instagram' => 2200, 'tiktok' => 2200, 'linkedin' => 3000, 'pinterest' => 500][$pf] ?? 0;
         if ($max && $len > $max) throw new KeyNote('النص أطول من حد %s (%s من %s حرف). اختصره من «تعديل» ثم أعد المحاولة.', [$pf], $len, $max);
-        $mx = ['twitter' => 4, 'x' => 4, 'bluesky' => 4][$pf] ?? 10; if ($img + $vid > $mx) throw new KeyNote('%s يقبل %s ملفات على الأكثر في المنشور.', [$pf], $mx);
+        $mx = 10; if ($img + $vid > $mx) throw new KeyNote('%s يقبل %s ملفات على الأكثر في المنشور.', [$pf], $mx);
     }
     $need = array_values(array_intersect($pfs, ['instagram', 'tiktok', 'pinterest']));
     if ($need && !$img && !$vid) throw new KeyNote('%s يحتاج صورة أو فيديو. أرفق ملفًا أو أزِل الحساب.', $need);
