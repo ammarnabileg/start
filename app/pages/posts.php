@@ -695,9 +695,9 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         };
         ?>
         <?php $notesMap = ps_notes(array_values(array_filter(array_map(function ($x) { return (string)($x['_id'] ?? ''); }, $posts)))); ?>
-        <?php $lastDay = null; $tzx = new DateTimeZone(site_timezone()); $today = (new DateTime('now', $tzx))->format('Y-m-d');
+        <?php $lastDay = null; $nowv = array_filter((array)json_decode((string)setting('cp_nowv_' . (int)ws('id'), ''), true), function ($t) { return (int)$t > time() - 1800; }); $tzx = new DateTimeZone(site_timezone()); $today = (new DateTime('now', $tzx))->format('Y-m-d');
         foreach ($posts as $p):
-            $st = (string)($p['status'] ?? ''); [$label] = status_label($st);
+            $st = (string)($p['status'] ?? ''); [$label] = status_label($st); if ($st === 'scheduled' && isset($nowv[(string)($p['_id'] ?? '')])) $label = t('قيد المعالجة، يُنشر خلال دقائق');
             $w0 = $p['scheduledFor'] ?? $p['publishedAt'] ?? $p['createdAt'] ?? null; $dk = '';
             if ($w0) { try { $dd = new DateTime((string)$w0); $dd->setTimezone($tzx); $dk = $dd->format('Y-m-d'); } catch (Throwable $e) { $dk = ''; } }
             // التجميع بالأيام بس في التابات المترتبة بالتاريخ
