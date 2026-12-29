@@ -1395,7 +1395,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'update_company_info':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Updating the knowledge base needs a token with "write" permission.');
             if (!function_exists('kb_get') || !function_exists('kb_update')) return $err('Knowledge base not available.');
-            if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('settings.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
+            if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('knowledge.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
             $wid = (int)ws('id'); $changed = [];
             $map = ['about' => ['company', 'about'], 'tagline' => ['company', 'tagline'], 'industry' => ['company', 'industry'], 'audience' => ['audience', 'who']];
             foreach ($map as $arg => [$sec, $fld]) { if (isset($args[$arg]) && trim((string)$args[$arg]) !== '') { $nv = mb_substr(trim((string)$args[$arg]), 0, in_array($arg, ['tagline', 'industry'], true) ? 500 : 4000); try { kb_update($wid, $sec, function (array $d) use ($fld, $nv) { $d[$fld] = $nv; return $d; }); } catch (Throwable $ex) { error_log('mcp kb: ' . $ex->getMessage()); return $err('Could not save the knowledge base. Try again.'); } log_activity('kb.save', $sec); $changed[] = $arg; /* الحقل وحده فوق أحدث نسخة، داخل قفل */ } }
@@ -1404,7 +1404,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'add_knowledge_note':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Adding knowledge needs a token with "write" permission.');
             if (!function_exists('kb_file_store')) return $err('Knowledge base not available.');
-            if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('settings.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
+            if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('knowledge.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
             $title = mb_substr(trim((string)($args['title'] ?? 'Note')), 0, 120) ?: 'Note'; $body = trim((string)($args['text'] ?? ''));
             if ($body === '') return $err('text is required.');
             if (mb_strlen($body) > 40000) return $err('The note is ' . mb_strlen($body) . ' characters. The limit is 40000: split it into several notes.');
@@ -1768,14 +1768,17 @@ function mcp_tool_perms(string $name): ?array
 {
     static $map = [
         // الأخص أولًا: أول تطابق هو المعتمد
-        '/^(crm_update_lead|crm_delete_lead|delete_vendor|remove_target_company|backfill_tender_regions)$/' => ['crm.manage'],
+        '/^(crm_update_lead|crm_delete_lead|remove_target_company)$/' => ['crm.manage'],
+        '/^delete_vendor$/' => ['vendors.manage'], '/^backfill_tender_regions$/' => ['tenders.manage'],
+        '/^list_vendors$/' => ['vendors.view'], '/^save_vendor(_contact)?$/' => ['vendors.view', 'vendors.edit'], '/^(list_rfq_quotes|record_rfq_quote)$/' => ['vendors.view', 'vendors.rfq'],
+        '/^sales_report$/' => ['crm.view', 'crm.reports'], '/^(list_forms|list_form_responses|save_form|get_form|delete_form)$/' => ['crm.view', 'crm.forms'],
         '/^linkedin_lookup$/' => ['crm.reveal'],
         '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'],
-        '/^(crm_|list_target_companies|add_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|daily_brief|list_vendors|save_vendor|save_vendor_contact|list_rfq_quotes|record_rfq_quote|linkedin_add|ext_status|ext_company)/' => ['crm.view'],
-        '/^(market_index|list_tender|tender_|mark_tender)/' => ['crm.view'],
+        '/^(crm_|list_target_companies|add_target_company|daily_brief|linkedin_add|ext_status|ext_company)/' => ['crm.view'],
+        '/^(market_index|list_tender|tender_|mark_tender)/' => ['tenders.view'],
         '/^workspace_overview$/' => ['crm.view', 'analytics.view'],
-        '/^(list_competitors|analytics_summary|best_posting_times|goals_status)$/' => ['analytics.view'],
-        '/^(add_competitor|remove_competitor|set_goal|get_settings|update_settings|update_company_info|add_knowledge_note)$/' => ['settings.manage'],
+        '/^list_competitors$/' => ['competitors.view'], '/^goals_status$/' => ['goals.view'], '/^(analytics_summary|best_posting_times)$/' => ['analytics.view'],
+        '/^(add|remove)_competitor$/' => ['competitors.manage'], '/^set_goal$/' => ['goals.manage'], '/^add_knowledge_note$/' => ['knowledge.manage'], '/^(get_settings|update_settings|update_company_info)$/' => ['settings.manage'],
         '/^(launch_ad_campaign|auto_launch_ad_campaign|create_ad_campaign)$/' => ['ads.spend'],
         '/^(list_ad_campaigns|list_ad_audiences|ad_performance)$/' => ['ads.view'],
         '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => ['inbox.reply'],
@@ -1786,10 +1789,10 @@ function mcp_tool_perms(string $name): ?array
         '/^list_team$/' => ['team.manage'],
         '/^list_social_accounts$/' => ['accounts.view|posts.create'],
         '/^(list_posts|list_media|get_media)$/' => ['posts.view'],
-        '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'ai.use'],
-        '/^(upload_media|manage_design|list_designs|list_content_bank|list_content_plans)$/' => ['posts.create'],
+        '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'content.plan', 'ai.use'],
+        '/^upload_media$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans)$/' => ['posts.create', 'content.plan'],
         '/^(schedule_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
-        '/^(get_knowledge|get_company_brief|create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
+        '/^(get_knowledge|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],
     ];
     foreach ($map as $re => $p) if (preg_match($re, $name)) return $p;

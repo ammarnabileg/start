@@ -2,7 +2,7 @@
 /** قاعدة المعرفة: كل اللي الذكاء الاصطناعي يعرفه عن الشركة، والملفات، وقواعد التحويل لموظف */
 $wid = (int)ws('id');
 $schema = kb_schema();
-$canEdit = is_ws_owner() || can('settings.manage');
+$canEdit = is_ws_owner() || can('knowledge.manage');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
@@ -617,7 +617,7 @@ render(t('قاعدة المعرفة'), 'knowledge', function () use ($kbRows, $c
         <button type="button" id="kb-ai-pick" class="btn-ghost" title="<?= e(t('يستهلك من رصيد الذكاء الاصطناعي، وتظهر التكلفة بعد التنفيذ.')) ?>"><?= ui_icon('spark', 'w-4 h-4 text-brand-600') ?> <span><?= e(t('املأ بالذكاء الاصطناعي')) ?></span></button>
       <?php endif; ?>
       <button type="button" data-kb-go="test" class="btn-primary"><?= $ico($icons['test']) ?> <?= e(t('جرّب الرد')) ?></button>
-      <?php if (!$canEdit): ?><p class="w-full text-xs text-amber-700"><?= e(t('عرض فقط. التعديل لصاحب الشركة أو من لديه صلاحية الإعدادات.')) ?></p><?php endif; ?>
+      <?php if (!$canEdit): ?><p class="w-full text-xs text-amber-700"><?= e(t('عرض فقط. التعديل لمالك الشركة أو من لديه صلاحية تعديل قاعدة المعرفة.')) ?></p><?php endif; ?>
     </div>
 
     <?php if ($canEdit): ?>
