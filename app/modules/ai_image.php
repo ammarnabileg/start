@@ -46,7 +46,7 @@ function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim 
 /** يولّد صورة أو أكتر ويرجع أسماءها في المكتبة. بيرمي استثناء برسالة واضحة لو فشل */
 function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1, array $refs = [], string $quality = ''): array
 {
-    $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'));
+    $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'), 422);
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $size = img_openai_size($aspect); $q = in_array($quality, ['low', 'medium', 'high'], true) ? $quality : img_openai_quality(); $n = max(1, min(4, $n));
     @set_time_limit(180);
@@ -143,7 +143,7 @@ function img_or_model(array $c): string
 /** يولّد صورة عبر OpenRouter (chat/completions + modalities) ويحفظها في المكتبة */
 function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = []): array
 {
-    $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أو OpenAI أولًا من صفحة التكاملات.'));
+    $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أو OpenAI أولًا من صفحة التكاملات.'), 422);
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_or_model($c); if ($model === '') throw new RuntimeException(t('لا يوجد موديل صور متاح على حساب OpenRouter.'));
     $parts = [['type' => 'text', 'text' => mb_substr($prompt, 0, 30000) . "\n\nAspect ratio: {$aspect}."]];
@@ -199,7 +199,7 @@ function img_generate(string $prompt, string $aspect = '1:1', int $n = 1, array 
  */
 function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality = ''): array
 {
-    $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'));
+    $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'), 422);
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $size = img_openai_size($aspect); $q = in_array($quality, ['low', 'medium', 'high'], true) ? $quality : img_openai_quality();
     $key = (string)$c['credentials']['api_key'];
@@ -288,7 +288,7 @@ function vid_or_req(array $c, string $method, string $path, ?array $body = null,
 /** يبدأ توليد فيديو ويرجع رقم المهمة */
 function vid_or_start(string $prompt, string $aspect = '9:16', int $duration = 0): string
 {
-    $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أولًا من صفحة التكاملات.'));
+    $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أولًا من صفحة التكاملات.'), 422);
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = vid_or_model($c); if ($model === '') throw new RuntimeException(t('لا يوجد موديل فيديو متاح على حساب OpenRouter.'));
     $body = ['model' => $model, 'prompt' => mb_substr($prompt, 0, 4000), 'aspect_ratio' => $aspect];
@@ -305,7 +305,7 @@ function vid_or_start(string $prompt, string $aspect = '9:16', int $duration = 0
 /** حالة المهمة: ['status' => pending|in_progress|completed|failed, 'names' => [...]] وبيحفظ الفيديو في المكتبة لما يخلص */
 function vid_or_poll(string $id): array
 {
-    $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أولًا من صفحة التكاملات.'));
+    $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أولًا من صفحة التكاملات.'), 422);
     $r = vid_or_req($c, 'GET', '/videos/' . rawurlencode($id)); $st = (string)($r['status'] ?? 'pending');
     if ($st !== 'completed') return ['status' => in_array($st, ['failed', 'cancelled', 'expired'], true) ? 'failed' : $st, 'error' => (string)($r['error'] ?? '')];
     $wid = (int)ws('id'); $names = []; $soft = false; $dir = hf_lib_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
