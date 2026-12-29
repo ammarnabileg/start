@@ -50,7 +50,10 @@ if (($_GET['view'] ?? '') === 'plan') { adg_plan_render($z, $err); return; } // 
 if (($_GET['view'] ?? '') === 'approvals') { ada_render(); return; } // اعتماد الحملات قبل الإطلاق
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? ''); $ajax = !empty($_POST['ajax']); $out = ['ok' => false, 'msg' => t('طلب غير صحيح.')];
-    $say = function (bool $ok, string $m, array $more = []) use (&$out, $ajax) { $out = ['ok' => $ok, 'msg' => $m] + $more; if (!$ajax) flash($ok ? 'success' : 'error', $m); };
+    // العمليات الجماعية تغلق الجلسة قبل طلبات المنصة، وما يُسجَّل فيها يُجمع في $after ويُكتب مع الرد
+    $freed = false; $after = []; $free = function () use (&$freed) { if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) { session_write_close(); $freed = true; } };
+    $back1 = function () use (&$freed, &$after) { if ($freed) { $freed = false; sess_resume(true); } foreach ($after as $fn) $fn(); $after = []; };
+    $say = function (bool $ok, string $m, array $more = []) use (&$out, $ajax, $back1) { $back1(); $out = ['ok' => $ok, 'msg' => $m] + $more; if (!$ajax) flash($ok ? 'success' : 'error', $m); };
     // نتيجة جماعية: كم نجح، وأي الحملات لم تتغيّر ولماذا
     $sum = function (int $ok, array $fail, string $okText) use ($say) {
         $m = $ok ? $okText : ''; if ($fail) { $x = []; foreach (array_slice($fail, 0, 5, true) as $n => $why) $x[] = '«' . $n . '»: ' . $why; $m = trim($m . ' ' . t('حملات لم تتغيّر: %s. %s', count($fail), implode(' ', $x))); }
@@ -98,10 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // items[] = "id|platform|amount|type". مع transfer=1 يتولى ads_transfer الحملتين معًا
             // تعديلان في اللحظة نفسها: الثاني ينتظر الأول ثم يقارن بنتيجته
             if ($confirmed && empty($_POST['transfer']) && !ai_lock('adtransfer', (int)ws('id'), 20)) throw new ZernioException(t('تعديل آخر للميزانية قيد التنفيذ الآن. انتظر لحظات ثم راجعها.'), 409);
-            $rows = []; $fail = [];
-            foreach (array_slice(array_filter((array)($_POST['items'] ?? []), 'is_string'), 0, 50) as $it) {
+            $rows = []; $fail = []; $its = array_slice(array_filter((array)($_POST['items'] ?? []), 'is_string'), 0, 50); $kn = [];
+            foreach ($its as $it) { [$cid, $cpf] = array_pad(explode('|', $it, 3), 2, ''); $kn[$cid . '|' . $cpf] = in_array($cpf, ads_campaign_platforms(), true) ? ads_known($z, $cid, $cpf) : null; }
+            // من هنا لا نحجز الجلسة: طلبات المنصة لا توقف بقية صفحات العضو
+            if (empty($_POST['transfer'])) $free();
+            foreach ($its as $it) {
                 [$cid, $cpf, $amt, $bt, $seen, $seenT] = array_pad(explode('|', $it, 6), 6, ''); $bt = $bt === 'lifetime' ? 'lifetime' : 'daily';
-                if (!in_array($cpf, ads_campaign_platforms(), true) || !($k = ads_known($z, $cid, $cpf))) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
+                if (!($k = $kn[$cid . '|' . $cpf])) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
                 // القرار من ميزانية المنصة الآن لا من نسخة الجلسة: قد يكون زميل أو مدير الإعلانات غيّرها. النقل يقرؤها بنفسه
                 $was = $k;
                 if ($confirmed && empty($_POST['transfer'])) { @set_time_limit(60); $k = ads_live($z, $cid, $cpf); if (!$k) { $bad($fail, $was['n'] ?: $cid, $cid, t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); continue; } }
@@ -124,8 +130,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ok = 0;
                 foreach ($rows as $x) {
                     try {
-                        ads_update_campaign_budget($z, $x['id'], $x['pf'], $x['a'], $x['t']); ads_known_budget($x['id'], $x['a'], $x['t']); $ok++;
-                        log_activity('ads.budget', $x['n'] . ' (' . $x['id'] . '): ' . ads_money($x['k']['b'], $x['k']['c']) . ' ' . $x['k']['bt'] . ' => ' . ads_money($x['a'], $x['k']['c']) . ' ' . $x['t']); $_SESSION['ads_done'][] = $x['id'] . '|' . $x['pf'];
+                        try { ads_update_campaign_budget($z, $x['id'], $x['pf'], $x['a'], $x['t']); }
+                        catch (ZernioException $ex) { // بلا تأكيد: نقرأ الميزانية من المنصة ونقول ما وجدناه
+                            if (!ads_unknown($ex) || !($now = ads_live($z, $x['id'], $x['pf']))) throw $ex;
+                            if (abs($now['b'] - $x['a']) > 0.005 || ($now['bt'] === 'lifetime') !== ($x['t'] === 'lifetime')) { $after[] = function () use ($x, $now) { ads_known_budget($x['id'], (float)$now['b'], (string)$now['bt']); }; $bad($fail, $x['n'], $x['id'], t('لم يصلنا تأكيد من المنصة، وميزانيتها الآن %s. راجعها بعد دقائق قبل أن تعيد التعديل.', ads_budget_text(['amount' => $now['b'], 'type' => $now['bt']], $now['c'] ?: $x['k']['c']))); continue; }
+                        }
+                        $after[] = function () use ($x) { ads_known_budget($x['id'], $x['a'], $x['t']); $_SESSION['ads_done'][] = $x['id'] . '|' . $x['pf']; }; $ok++;
+                        log_activity('ads.budget', $x['n'] . ' (' . $x['id'] . '): ' . ads_money($x['k']['b'], $x['k']['c']) . ' ' . $x['k']['bt'] . ' => ' . ads_money($x['a'], $x['k']['c']) . ' ' . $x['t']);
                     } catch (ZernioException $ex) { $bad($fail, $x['n'], $x['id'], ads_err($ex, true)); }
                 }
                 $sum($ok, $fail, t('حملات عُدّلت ميزانيتها: %s.', $ok));
@@ -135,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (($_POST['confirm_text'] ?? '') !== 'STOP') $say(false, t('اكتب STOP كما هي لإيقاف كل الحملات.'));
             else {
                 @set_time_limit(0); ignore_user_abort(true); $ok = 0; $fail = []; $list = []; $miss = []; // إغلاق الصفحة لا يوقف الإيقاف في منتصفه
-                if (isset($z->partial)) $z->partial = false;
+                $free(); if (isset($z->partial)) $z->partial = false;
                 $al = ads_allowed_ids($z, $aErr); foreach ($aErr as $m) $miss[] = $m; // حساب تعذّر جلبه: حملاته لا نعرفها، فلا نقول إن كل شيء توقف
                 foreach (['active', 'pending_review'] as $sx) {
                     $more = false;
@@ -161,12 +172,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$ids || $toS === '') $say(false, t('اختر حملة واحدة على الأقل.'));
             elseif ($toS === 'active' && !$confirmed) $say(false, t('أكّد موافقتك على الإنفاق قبل التشغيل.'));
             else {
-                $ok = 0; $fail = [];
+                $ok = 0; $fail = []; $kn = [];
+                foreach ($ids as $pair) { [$cid, $cpf] = array_pad(explode('|', $pair, 2), 2, ''); $kn[$pair] = in_array($cpf, ads_campaign_platforms(), true) ? ads_known($z, $cid, $cpf) : null; }
+                $free();
                 foreach ($ids as $pair) {
                     [$cid, $cpf] = array_pad(explode('|', $pair, 2), 2, '');
-                    if (!in_array($cpf, ads_campaign_platforms(), true) || !($k = ads_known($z, $cid, $cpf))) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
+                    if (!($k = $kn[$pair])) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
                     if ($toS === 'active' && ($ab = ada_block_run((int)ws('id'), $cid)) !== '') { $bad($fail, $k['n'] ?: $cid, $cid, $ab); continue; }
-                    try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $_SESSION['ads_done'][] = $cid . '|' . $cpf; }
+                    try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $after[] = function () use ($cid, $cpf) { $_SESSION['ads_done'][] = $cid . '|' . $cpf; }; }
                     catch (ZernioException $ex) { $bad($fail, $k['n'] ?: $cid, $cid, ads_err($ex, true)); }
                 }
                 $sum($ok, $fail, $toS === 'active' ? t('حملات شُغّلت: %s.', $ok) : t('حملات أُوقفت: %s.', $ok));
