@@ -67,6 +67,14 @@ $ver = function (string $h) { return preg_match('/name="ver" value="([^"]+)"/', 
 $ctl(['queues' => ['queue1' => ['slots' => [$S(3, '15:00')]] + $ctl()['queues']['queue1']]]); $h = $web('p=queue', $mine + ['ver' => $v1]); $is('clash is shown', strpos($h, 'id="q-clash"') !== false && strpos($h, '3:00') !== false, true); $web('p=queue', $mine + ['ver' => $ver($h)]); $is('second save keeps the other edit', $ctl()['queues']['queue1']['slots'], [$S(3, '15:00')]);
 $g = $web('p=queue', $mine + ['ver' => $v1, 'reshuffle' => 1]); $is('choices survive an error', [(bool)preg_match('/name="reshuffle"[^>]*checked/', $g), (bool)preg_match('/name="usetz"[^>]*checked/', $g)], [true, false]);
 preg_match("/elements\.force\.value='([a-f0-9]{16})'/", $h, $q); $web('p=queue', $mine + ['ver' => $v1, 'force' => $q[1] ?? '']); $is('chosen on purpose', $ctl()['queues']['queue1']['slots'][0]['time'] ?? '', '12:00');
+// queue-04: الحذف من نافذة قديمة يُرفض، و06 و07: عدد المنتظر
+$ctl(['queues' => ['queue1' => ['isDefault' => true] + $ctl()['queues']['queue1'], 'queue2' => ['_id' => 'queue2', 'name' => 'Q2', 'slots' => [$S(1, '09:00')], 'active' => true, 'timezone' => 'UTC']]]);
+foreach (['postw1' => ['queuedFromProfile' => 'prof1', 'queueId' => 'queue2'], 'postw2' => ['queuedFromProfile' => 'prof1'], 'postw3' => []] as $k => $x) { $mk($k, $k, 'scheduled', 5); if ($x) $ctl(['posts' => [$k => $x + $ctl()['posts'][$k]] + $ctl()['posts']]); }
+$r = $web('p=queue&ajax=wait'); $j = json_decode(substr($r, (int)strpos($r, '{')), true) ?: []; $is('waiting per queue', [$j['q']['queue1']['n'] ?? null, $j['q']['queue2']['n'] ?? null], [1, 1]);
+$h = $web('p=queue'); preg_match('/name="ver" value="([a-f0-9]{16})"><input type="hidden" name="queueId" value="queue2"/', $h, $q); $del = ['_csrf' => $csrf($h), 'action' => 'delete', 'queueId' => 'queue2', 'ver' => $q[1] ?? ''];
+$ctl(['queues' => ['queue2' => ['slots' => [$S(4, '11:00')]] + $ctl()['queues']['queue2']] + $ctl()['queues']]); $web('p=queue', $del); $is('old window cannot delete', isset($ctl()['queues']['queue2']), true);
+$h = $web('p=queue'); preg_match('/name="ver" value="([a-f0-9]{16})"><input type="hidden" name="queueId" value="queue2"/', $h, $q); $web('p=queue', ['ver' => $q[1] ?? ''] + $del); $is('fresh window deletes', isset($ctl()['queues']['queue2']), false);
+foreach (['postw1', 'postw2', 'postw3'] as $k) { $ps = $ctl()['posts']; unset($ps[$k]); $ctl(['posts' => $ps]); }
 // compose-03: اتصالان، يصل إلى أحدهما فقط
 save_connector($db, $wid, 'zernio', ['api_key' => 'k2'], ['profile_id' => 'prof2']); $ctl(['fail' => ['', '422']]); $h = $send(['content' => 'three', 'accounts' => ['acc_fb1', 'acc_x2']]);
 $on = function (string $a) use ($h) { return (bool)preg_match('/name="accounts\[\]" value="' . $a . '"\s+checked/', $h); }; $is('only the failed account stays', [$on('acc_fb1'), $on('acc_x2'), $count('three')], [false, true, 1]);
