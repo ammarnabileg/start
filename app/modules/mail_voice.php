@@ -1,7 +1,7 @@
 <?php
 /** ملخص البريد الصباحي بالصوت على واتساب صاحب البريد. متوقف حتى يفعّله بنفسه، ولا يُحفظ نص الملخص */
 
-const MV_MAX = 3; // ثلاث مرات بلا رد، ثم يتوقف الملخص ويُلغى ربط الرقم
+const MV_MAX = 3; // ثلاث مرات بلا رد، ثم يتوقف الملخص
 
 function mv_key(int $wid, int $uid): string { return 'mail_voice_' . $wid . '_' . $uid; }
 function mv_get(int $wid, int $uid): array
@@ -10,11 +10,8 @@ function mv_get(int $wid, int $uid): array
 }
 function mv_put(int $wid, int $uid, array $c): void { save_setting(mv_key($wid, $uid), json_encode($c, JSON_UNESCAPED_UNICODE)); }
 
-/** رقم واتساب الذي أثبته العضو بكود لهذه الشركة */
-function mv_link(int $wid, int $uid): ?array
-{
-    if ($uid <= 0) return null; foreach (wa_agent_links_ws($wid) as $l) if ((int)$l['user_id'] === $uid) return $l; return null;
-}
+/** رقم العضو الشخصي الرئيسي في «حسابي». أرقام التكاملات للشركة ولا يصل إليها بريد أحد */
+function mv_phone(int $uid): string { return $uid > 0 ? (string)preg_replace('/\D+/', '', (string)(uc_wa_mine($uid)[0]['number'] ?? '')) : ''; }
 
 function mv_save(int $wid, int $uid, array $p): array
 {
@@ -22,7 +19,7 @@ function mv_save(int $wid, int $uid, array $p): array
     try {
         $c = mv_get($wid, $uid);
         if (($p['on'] ?? '') !== '1') { if ($c) { mv_put($wid, $uid, ['on' => 0, 'box' => $c['box'] ?? '', 'hour' => $c['hour'] ?? 8]); log_activity('mail.voice', 'off'); } return mv_state($wid, $uid); }
-        if (!wa_agent_ready() || !mv_link($wid, $uid)) throw new RuntimeException(t('اربط رقم واتساب الخاص بك أولًا.')); if (($p['consent'] ?? '') !== '1') throw new RuntimeException(t('وافق على قراءة بريدك كل صباح لتشغيل الملخص.'));
+        if (!wa_agent_ready() || mv_phone($uid) === '') throw new RuntimeException(t('اربط واتساب الشخصي في «حسابي» أولًا.')); if (($p['consent'] ?? '') !== '1') throw new RuntimeException(t('وافق على قراءة بريدك كل صباح لتشغيل الملخص.'));
         $k = is_string($p['mbox'] ?? null) ? $p['mbox'] : ''; $h = (int)($p['hour'] ?? 0); if ($h < 5 || $h > 11) throw new RuntimeException(t('اختر موعدًا بين 5 و11 صباحًا.')); if (!in_array($k, array_column(mi_all($uid, $wid), 'k'), true)) throw new RuntimeException(t('لم يعد هذا البريد متاحًا لك. حدّث الصفحة.'));
         $on = !empty($c['on']); mv_put($wid, $uid, ['on' => 1, 'box' => $k, 'hour' => $h, 'day' => $on ? (string)($c['day'] ?? '') : '', 'sent' => $on ? (int)($c['sent'] ?? 0) : 0, 'miss' => $on ? (int)($c['miss'] ?? 0) : 0]); if (!$on) log_activity('mail.voice', 'on');
         return mv_state($wid, $uid);
@@ -47,8 +44,8 @@ function mv_heard(string $ph, int $sent): ?bool
 }
 function mv_state(int $wid, int $uid): array
 {
-    $c = mv_get($wid, $uid); $l = wa_agent_ready() ? mv_link($wid, $uid) : null; $h = (int)($c['hour'] ?? 8);
-    return ['ready' => wa_agent_ready(), 'ph' => $l ? '+' . substr((string)$l['phone'], 0, 4) . '…' . substr((string)$l['phone'], -4) : '', 'on' => !empty($c['on']), 'hour' => $h, 'box' => (string)($c['box'] ?? ''), 'left' => MV_MAX - ($l && !empty($c['sent']) && mv_replied((string)$l['phone'], (int)$c['sent']) ? 0 : (int)($c['miss'] ?? 0)), 'note' => (string)($c['note'] ?? '')];
+    $c = mv_get($wid, $uid); $l = wa_agent_ready() ? mv_phone($uid) : ''; $h = (int)($c['hour'] ?? 8);
+    return ['ready' => wa_agent_ready(), 'ph' => $l !== '' ? '+' . substr($l, 0, 4) . '…' . substr($l, -4) : '', 'on' => !empty($c['on']), 'hour' => $h, 'box' => (string)($c['box'] ?? ''), 'left' => MV_MAX - ($l !== '' && !empty($c['sent']) && mv_replied($l, (int)$c['sent']) ? 0 : (int)($c['miss'] ?? 0)), 'note' => (string)($c['note'] ?? '')];
 }
 
 /** نص الملخص: أهم 5 رسائل في آخر 24 ساعة بقواعد ثابتة بلا ذكاء اصطناعي. ['n' العدد، 'text'] */
@@ -75,18 +72,19 @@ function mv_build(int $wid, int $uid, array $bx, string $name): array
 /** التنبيه بالعربية والإنجليزية في كل الأحوال. */
 function mv_notice(int $left): string
 {
-    return "يجب الرد على هذه الرسالة لتستمر الخدمة، ويكفي أن تكتب: تم. المرات المتبقية قبل إيقاف الملخص وإلغاء ربط رقمك: $left من " . MV_MAX . ".\n\nPlease reply to this message to keep the service running. Just write: done. Chances left before the summary stops and your number is unlinked: $left of " . MV_MAX . '.';
+    return "يجب الرد على هذه الرسالة لتستمر الخدمة، ويكفي أن تكتب: تم. المرات المتبقية قبل إيقاف الملخص: $left من " . MV_MAX . ".\n\nPlease reply to this message to keep the service running. Just write: done. Chances left before the summary stops: $left of " . MV_MAX . '.';
 }
 function mv_bye(): string
 {
-    return "أوقفنا ملخص البريد الصباحي وألغينا ربط رقمك، لأننا لم نتلقَّ ردًا على " . MV_MAX . " رسائل. بريدك ما زال مربوطًا كما هو. يمكنك ربط الرقم وتشغيل الملخص من جديد من المنصة في أي وقت.\n\nWe stopped your morning email summary and unlinked your number because " . MV_MAX . " messages went unanswered. Your mailbox is still connected. You can link the number and turn the summary on again from the platform at any time.";
+    return "أوقفنا ملخص البريد الصباحي، لأننا لم نتلقَّ ردًا على " . MV_MAX . " رسائل. بريدك ورقمك ما زالا مربوطين كما هما. يمكنك تشغيل الملخص من جديد من المنصة في أي وقت.\n\nWe stopped your morning email summary because " . MV_MAX . " messages went unanswered. Your mailbox and number are still connected. You can turn the summary on again from the platform at any time.";
 }
 
 /** «تم» ردًا على الملخص: لا تحتاج إلى المساعد الذكي. true = عولجت */
 function mv_ack(string $phone, string $norm): bool
 {
     if (!in_array(preg_replace('/^[\s\p{P}]+|[\s\p{P}]+$/u', '', $norm), ['تم', 'done', 'ok', 'اوك', 'تمام'], true)) return false;
-    foreach (wa_agent_links_phone($phone) as $l) { $c = mv_get((int)$l['workspace_id'], (int)$l['user_id']); if (empty($c['on']) || time() - (int)($c['sent'] ?? 0) > 2 * 86400) continue; wa_agent_send($phone, "شكرًا لك، الخدمة مستمرة.\nThank you, the service will continue."); return true; }
+    foreach (db()->query("SELECT name FROM settings WHERE name LIKE 'mail\\_voice\\_%' AND value LIKE '{\"on\":1%'")->fetchAll(PDO::FETCH_COLUMN) as $k) { // صاحب الملخص برقمه الشخصي، ولو لم يكن الرقم مربوطًا بالمساعد
+        if (!preg_match('/^mail_voice_(\d+)_(\d+)$/', (string)$k, $m) || mv_phone((int)$m[2]) !== $phone) continue; $c = mv_get((int)$m[1], (int)$m[2]); if (empty($c['on']) || time() - (int)($c['sent'] ?? 0) > 2 * 86400) continue; wa_agent_send($phone, "شكرًا لك، الخدمة مستمرة.\nThank you, the service will continue."); return true; }
     return false;
 }
 
@@ -97,11 +95,11 @@ function mv_run(int $wid, int $uid): string
     try {
         $c = mv_get($wid, $uid); if (empty($c['on'])) return ''; $now = new DateTime('now', new DateTimeZone(site_timezone())); $day = $now->format('Y-m-d'); $h = (int)$now->format('G'); if (($c['day'] ?? '') === $day || $h < (int)$c['hour'] || $h > (int)$c['hour'] + 3) return '';
         $stop = function (string $why) use ($wid, $uid, $c): string { mv_put($wid, $uid, ['on' => 0, 'box' => $c['box'], 'hour' => $c['hour'], 'note' => $why]); return 'off'; };
-        $l = mv_link($wid, $uid); $role = mcp_user_role($wid, $uid); if ($role === null) return $stop(''); if (!$l) return $stop('link'); $ph = (string)$l['phone']; $GLOBALS['__ws_override']['my_role'] = $role;
+        $ph = mv_phone($uid); $role = mcp_user_role($wid, $uid); if ($role === null) return $stop(''); if ($ph === '') return $stop('link'); $GLOBALS['__ws_override']['my_role'] = $role;
         $bx = null; foreach (mi_all($uid, $wid) as $b) if ($b['k'] === $c['box']) $bx = $b; if (!$bx) return $stop('box');
         $miss = (int)($c['miss'] ?? 0);
         if ((int)($c['sent'] ?? 0) > 0) { $hd = mv_heard($ph, (int)$c['sent']); $miss = $hd ? 0 : ($hd === false ? $miss + 1 : $miss); }
-        if ($miss >= MV_MAX) { $stop('miss'); try { wa_agent_send($ph, mv_bye()); } catch (Throwable $e) { error_log('mail_voice bye'); } wa_agent_unlink((int)$l['id']); return 'off'; }
+        if ($miss >= MV_MAX) { $stop('miss'); try { wa_agent_send($ph, mv_bye()); } catch (Throwable $e) { error_log('mail_voice bye'); } return 'off'; }
         $u = db()->prepare('SELECT name FROM users WHERE id = ?'); $u->execute([$uid]);
         try { $m = mv_build($wid, $uid, $bx, trim((string)$u->fetchColumn())); } catch (Throwable $e) { if (($c['note'] ?? '') !== 'read') mv_put($wid, $uid, ['on' => 1, 'note' => 'read'] + $c); return ''; } // نحاول في الدورة التالية ضمن موعد اليوم، ولا تُحسب على العضو
         $n = ['on' => 1, 'day' => $day, 'miss' => $miss, 'sent' => $m['n'] ? time() : 0, 'note' => ''] + $c; mv_put($wid, $uid, $n); if (!$m['n']) return 'none'; // تُحجز قبل الإرسال: انقطاع لا يرسل مرتين
