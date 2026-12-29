@@ -10413,4 +10413,10 @@ Here is your quote: %s
     "تعذّرت قراءته" => "Couldn't be read",
     "لا يوجد حساب Google Business ضمن الحسابات المتاحة لك" => "No Google Business account is available to you",
     "اطلب من مالك الشركة أن يتيح لك الحساب من صفحة الفريق." => "Ask the company owner to give you access from the Team page.",
+    "تظهر أول 500 فرع فقط من: %s" => "Only the first 500 locations are shown from: %s",
+    "حدّد التاريخ في كل سطر من المواعيد الخاصة، أو أزل السطر." => "Pick a date on every special hours row, or remove the row.",
+    "الفترة تنتهي في %s، أي قبل بدايتها الجديدة. أزل السطر وأضف كل يوم في سطر." => "The period ends on %s, before its new start. Remove the row and add each day on its own row.",
+    "اكتب اسم القائمة." => "Enter a menu name.",
+    "لا نعرف العملة %s. اكتب رمزًا مثل SAR أو USD." => "We don't know the currency %s. Use a code like SAR or USD.",
+    "لم نجد الفرع المطلوب. المعروض الآن: %s" => "We couldn't find that location. Showing: %s",
 ];

@@ -343,6 +343,8 @@
         window.aiToast && aiToast(j.message, 'ok');
         // ما كُتب أثناء الحفظ يبقى غير محفوظ. والبصمة من رد الحفظ نفسه، فلا نعتمد تغييرًا لم يره العضو
         var same = snap(new FormData(frm)) === was; if (j.base && $('input[name=base]', frm)) $('input[name=base]', frm).value = j.base; if (j.rows != null && sent) frm.glRows(j.rows, sent);
+        // الفروع التي حُفظت يُزال تحديدها، حتى لا يستبدلها تعديل صغير بعدها
+        var al = $$('.gl-also-i input:checked', frm); if (al.length) { al.forEach(function (i) { i.checked = (j.failed || []).indexOf(i.value) > -1; }); al[0].dispatchEvent(new Event('change', { bubbles: true })); }
         var c0 = $('input[name=currency0]', frm); if (c0) c0.value = fd.get('currency').toUpperCase(); if (same) clean(frm); fin();
         if (j.warn && window.fxAsk) fxAsk(j.warn);
       }).catch(function () { fin(); window.aiToast && aiToast(S.fail, 'err'); });
