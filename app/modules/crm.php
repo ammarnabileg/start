@@ -717,7 +717,7 @@ function crm_goals(string $ym): array
 {
     $g = json_decode((string)setting('crm_goals_' . (int)ws('id') . '_' . $ym, ''), true);
     $g = is_array($g) ? $g + ['team' => [], 'users' => []] : ['team' => [], 'users' => []];
-    if (function_exists('rp_goals') && ($w = rp_goals((int)ws('id'), $ym)['won']['target'] ?? null) !== null) $g['team']['won'] = (float)$w; // هدف الشركة للصفقات واحد: ما في صفحة الأهداف
+    if (function_exists('rp_goals')) { $r = rp_goals((int)ws('id'), $ym); foreach (['won' => 'won', 'value' => 'sales'] as $k => $m) $g['team'][$k] = (float)($r[$m]['target'] ?? 0); } // هدف الشركة للصفقات والمبيعات واحد: ما في صفحة الأهداف، وما حُذف منها لا يعود من هنا
     return $g;
 }
 function fmt_minutes(?int $m): string
