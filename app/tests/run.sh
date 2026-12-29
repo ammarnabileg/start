@@ -17,3 +17,4 @@ php -S 127.0.0.1:8792 "$T/site/app/tests/mock_posts.php" >"$T/mock2.log" 2>&1 &
 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8793 -t "$T/site" >"$T/web2.log" 2>&1 &
 sleep 1; php "$T/site/app/tests/posts_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/leads_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/vendors_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
