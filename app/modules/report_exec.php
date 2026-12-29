@@ -24,7 +24,7 @@ function rpx_why(int $wid, array $R): ?array
     $a = $same ? $R['cur'] : rp_collect($wid, $c['from'], $c['to'], $acc, ['daily']); $b = $samP ? $R['prev'] : rp_collect($wid, $c['pfrom'], $c['pto'], $acc, ['daily']);
     if (!empty($a['errors']['daily']) || !empty($b['errors']['daily']) || !empty($a['errors']['all']) || !empty($b['errors']['all'])) return null;
     $im = function (array $x) { return array_map(function ($m) { return (float)($m['impressions'] ?? 0); }, (array)($x['pf'] ?? [])); };
-    $w = ['cur' => (float)$a['totals']['impressions'], 'prev' => (float)$b['totals']['impressions'], 'posts' => [(int)$a['totals']['postCount'], (int)$b['totals']['postCount']], 'pf' => rpx_split($im($a), $im($b)), 'ty' => [], 'cut' => false];
+    $w = ['cur' => (float)$a['totals']['impressions'], 'prev' => (float)$b['totals']['impressions'], 'posts' => [(int)$a['totals']['postCount'], (int)$b['totals']['postCount']], 'pf' => rpx_split($im($a), $im($b)), 'ty' => [], 'cut' => false, 'rg' => $c];
     $ty = []; $clients = rp_clients($wid); $ci = null; if ($acc !== '') foreach (rp_accounts($wid) as $x) if ((string)($x['_id'] ?? '') === $acc) $ci = $x['_ci'];
     foreach ([[$c['from'], $c['to']], [$c['pfrom'], $c['pto']]] as $i => $rg) {
         $ty[$i] = [];
@@ -51,13 +51,13 @@ function rpx_why_text(array $w): string
     return $s;
 }
 
-function rpx_why_table(string $head, array $rows, callable $name): string
+function rpx_why_table(string $head, array $rows, callable $name, string $note = ''): string
 {
     if (!$rows) return ''; $max = max(1, max(array_map(function ($r) { return abs($r['d']); }, $rows)));
     $td = 'padding:5px 6px;border-bottom:1px solid #F0F4F1;'; $al = is_rtl() ? 'right' : 'left';
-    $o = '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="font-size:11px;color:#5C6862"><th scope="col" style="' . $td . 'text-align:' . $al . '">' . e($head) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة الحالية')) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة السابقة')) . '</th><th scope="col" colspan="2" style="' . $td . 'text-align:' . $al . '">' . e(t('الفرق')) . '</th></tr>';
+    $o = '<table aria-label="' . e(t('ما الذي تغيّر ومن أين') . ': ' . $head) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr style="font-size:11px;color:#5C6862"><th scope="col" style="' . $td . 'text-align:' . $al . '">' . e($head) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة الحالية')) . '</th><th scope="col" style="' . $td . '">' . e(t('الفترة السابقة')) . '</th><th scope="col" colspan="2" style="' . $td . 'text-align:' . $al . '">' . e(t('الفرق')) . '</th></tr>';
     foreach (array_slice($rows, 0, 5) as $r) $o .= '<tr><td style="' . $td . 'font-weight:600">' . e($name($r['k'])) . '</td><td style="' . $td . 'text-align:center">' . rpx_dir(an_num($r['cur'])) . '</td><td style="' . $td . 'text-align:center">' . rpx_dir(an_num($r['prev'])) . '</td><td style="' . $td . 'white-space:nowrap">' . rpx_dir(rpx_signed($r['d'])) . '</td><td style="' . $td . 'width:22%"><div style="height:8px;border-radius:4px;width:' . (int)round(abs($r['d']) / $max * 100) . '%;background:' . ($r['d'] < 0 ? '#dc2626' : '#078248') . '"></div></td></tr>';
-    return $o . '</table>';
+    return $o . '</table>' . ($note !== '' ? '<div style="font-size:10px;color:#5C6862;margin:3px 0 8px">' . $note . '</div>' : '');
 }
 
 /** عملاء جدد وصفقات رابحة في أي مدى بتوقيت الشركة */
@@ -104,9 +104,11 @@ function rpx_exec(int $wid, array $R, bool $email = false): string
     $w = rpx_why($wid, $R); $wt = $w ? rpx_why_text($w) : '';
     if ($wt !== '') {
         $h .= rpx_h2('why', t('ما الذي تغيّر ومن أين')) . '<p style="margin:0 0 6px">' . e($wt) . '</p>';
-        $t1 = rpx_why_table(t('المنصة'), $w['pf'], 'platform_label'); $t2 = rpx_why_table(t('نوع المحتوى'), $w['ty'], 'strval');
+        $dr = function (string $a, string $b): string { return rpx_dir(date('d/m/Y', strtotime($a)) . ' - ' . date('d/m/Y', strtotime($b))); }; $rg = '<br>' . str_replace(['{a}', '{b}'], [$dr($w['rg']['from'], $w['rg']['to']), $dr($w['rg']['pfrom'], $w['rg']['pto'])], e(t('المدى: %s مقابل %s', '{a}', '{b}')));
+        $t1 = rpx_why_table(t('المنصة'), $w['pf'], 'platform_label', e(t('المصدر: مجموع خدمة النشر لكل المنشورات التي نُشرت في الفترة، وهو أساس إجمالي التقرير.')) . $rg);
+        $t2 = rpx_why_table(t('نوع المحتوى'), $w['ty'], 'strval', e(t('المصدر: قائمة المنشورات التي نُشرت في الفترة، حتى أحدث 100 منشور لكل ربط. قد يختلف مجموعها عن جدول المنصات.')) . ($w['cut'] ? ' ' . e(t('وصلت إحدى الفترتين إلى هذا الحد، فبعض منشوراتها غير محسوب هنا.')) : '') . $rg);
         $h .= $email ? $t1 . $t2 : '<div style="display:flex;flex-wrap:wrap;gap:4px 16px"><div style="flex:1 1 290px;min-width:0">' . $t1 . '</div><div style="flex:1 1 290px;min-width:0">' . $t2 . '</div></div>';
-        $h .= '<div style="font-size:10px;color:#5C6862">' . e(t('الأرقام مرات ظهور.')) . ($w['cut'] ? ' ' . e(t('أنواع المحتوى محسوبة من أحدث 100 منشور في كل فترة.')) : '') . '</div>';
+        $h .= '<div style="font-size:10px;color:#5C6862">' . e(t('الأرقام مرات ظهور.')) . '</div>';
     } elseif (!$w && $cmp) $h .= rpx_h2('why', t('ما الذي تغيّر ومن أين')) . '<p style="margin:0 0 6px;color:#5C6862">' . e(t('تعذّرت المقارنة لأن أرقام إحدى الفترتين لم تصل.')) . '</p>';
 
     $mon = $R['acc'] === '' && in_array($per['kind'], ['last_month', 'this_month'], true) ? substr($per['from'], 0, 7) : '';
@@ -114,7 +116,7 @@ function rpx_exec(int $wid, array $R, bool $email = false): string
         $crm = rp_month_crm($wid, $mon); $v = ['impressions' => $dl ? null : $ct['impressions'], 'engagement' => $dl ? null : $ct['engagement'], 'posts' => $dl ? null : $ct['postCount'], 'followers' => !empty($er['followers']) ? null : $cur['fol']['gain'], 'response' => $cur['resp']['median'] === null ? null : round($cur['resp']['median'] / 60, 1)] + $crm;
         $el = $per['kind'] === 'last_month' ? 1.0 : max(0.0001, min(0.9999, ((int)substr($per['to'], 8) - 0.5) / (int)date('t', strtotime($per['from']))));
         $nm = ['soon' => [t('لم يبدأ بعد'), '#5C6862'], 'nodata' => [t('لا توجد بيانات'), '#5C6862'], 'hit' => [t('تحقّق'), '#15803d'], 'ok' => [t('على المسار'), '#15803d'], 'late' => [t('متأخر'), '#b45309'], 'miss' => [t('لم يتحقق'), '#dc2626']];
-        $h .= rpx_h2('goals', t('أهداف الشهر')) . '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
+        $h .= rpx_h2('goals', t('أهداف الشهر')) . '<table aria-label="' . e(t('أهداف الشهر')) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
         foreach ($gs as $m => $g) { $x = $v[$m] ?? null; $s = $nm[rp_goal_state($gm[$m]['lower'], (float)$g['target'], $x === null ? null : (float)$x, $el)]; $f = function ($n) use ($m) { return $n === null ? '-' : ($m === 'response' ? an_duration((float)$n * 60) : an_num($n)); };
             $h .= '<tr><td style="padding:4px 6px;border-bottom:1px solid #F0F4F1;font-weight:600">' . e($gm[$m]['label']) . '</td><td style="padding:4px 6px;border-bottom:1px solid #F0F4F1">' . e(t($gm[$m]['lower'] ? '%s، والهدف أقل من %s' : '%s من %s', $f($x), $f((float)$g['target']))) . '</td><td style="padding:4px 6px;border-bottom:1px solid #F0F4F1;font-weight:700;color:' . $s[1] . '">' . e($s[0]) . '</td></tr>'; }
         $h .= '</table>';
@@ -148,7 +150,7 @@ function rpx_compare(int $wid, array $A, array $B): string
     foreach ($S as $i => $x) if (!empty($x['errors'])) $h .= '<p style="font-size:12px;color:#991b1b;margin:0 0 6px">' . e($nm[$i] . ': ' . (string)reset($x['errors'])) . '</p>';
     $avg = $S[0]['len'] !== $S[1]['len']; $today = (new DateTime('now', new DateTimeZone(rp_tz($wid))))->format('Y-m-d');
     $td = 'padding:8px;border-bottom:1px solid #F0F4F1;';
-    $h .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr style="font-size:12px;color:#424E48"><th scope="col" style="' . $td . 'text-align:' . (is_rtl() ? 'right' : 'left') . '">' . e(t('المقياس')) . '</th>';
+    $h .= '<table aria-label="' . e($A['acc'] === $B['acc'] ? t('مقارنة فترتين') : t('مقارنة حسابين')) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr style="font-size:12px;color:#424E48"><th scope="col" style="' . $td . 'text-align:' . (is_rtl() ? 'right' : 'left') . '">' . e(t('المقياس')) . '</th>';
     foreach ([0, 1] as $i) $h .= '<th scope="col" style="' . $td . '"><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' . ['#078248', '#2a78d6'][$i] . '"></span> <bdi>' . e($nm[$i]) . '</bdi></th>';
     $h .= '<th scope="col" style="' . $td . '">' . e(t('الفرق')) . '</th></tr>';
     $row = function (string $l, ?float $a, ?float $b, string $u = '') use (&$h, $td) {
