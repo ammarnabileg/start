@@ -81,6 +81,8 @@ function mv_build(int $wid, int $uid, array $bx, string $name): array
     $o = 'صباح الخير' . ($name !== '' ? ' ' . $cl1($name, 40) : '') . '. عدد الرسائل الجديدة منذ أمس: ' . $n . (!empty($j['@odata.nextLink']) ? ' أو أكثر' : '') . '.'; $i = 0;
     if (!$by && $n) $o .= "\nلا توجد بينها رسالة تحتاج انتباهك، فهي نشرات أو إشعارات آلية.";
     foreach (array_slice($by, 0, 5) as $b) $o .= "\n" . (++$i) . '. من ' . ($cl1(strstr($b['n'] . '@', '@', true), 40) ?: 'مرسل بلا اسم') . ($b['r'] !== '' ? '، ' . $b['r'] : '') . ': ' . ($cl1($b['s'], 90) ?: 'رسالة بلا عنوان') . ($b['why'] !== '' ? '، ' . $b['why'] : '') . '.';
+    $fn = json_decode((string)setting('mi_fn_' . $bx['id'] . '_' . uc_mail_key($bx['em']), ''), true); // آخر مراجعة للمتابعات، إن كانت خلال أسبوع
+    if (is_array($fn) && ($fn['t'] ?? 0) > time() - 7 * 86400) { $z = []; foreach (['quote' => 'عروض بلا رد: ', 'miss' => 'فرص وأسئلة بلا رد: ', 'due' => 'تجديدات قريبة: '] as $k => $l) if (!empty($fn[$k])) $z[] = $l . (int)$fn[$k]; if ($z) $o .= "\nمن مراجعة " . date('d/m', (int)$fn['t']) . '، ' . implode('، ', $z) . '.'; }
     return ['n' => $n, 'text' => $o];
 }
 
