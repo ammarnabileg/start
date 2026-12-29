@@ -37,7 +37,8 @@ if (!$me) {
         ?>
         <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
     <p class="auth-hint"><?php if ($inv['email']): ?><?= e(t('الدعوة لبريد %s.', (string)$inv['email'])) ?> <?php endif; ?><?= e(t('تنتهي في %s.', fmt_date((string)$inv['expires_at'], 'd/m/Y'))) ?></p>
-        <a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a>
+        <?php if (setting('maintenance', '0') === '1'): // لا حساب جديد أثناء الصيانة: تُقال هنا لا بعد الضغط ?><div class="auth-alert auth-alert--warn" role="status"><?= ui_icon('lock', 'auth-alert-i') ?><p><?= e((string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) ?></p></div>
+        <?php else: ?><a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a><?php endif; ?>
         <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('عندي حساب، سجل دخول')) ?></a>
         <?php
     });
@@ -93,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', t('أهلاً بيك في %s.', $inv['ws_name']));
         redirect(url('dashboard'));
     }
+    if (($_POST['answer'] ?? '') !== 'decline') { $_SESSION['invite_token'] = $token; redirect(url('invite', ['t' => $token])); } // زر من نافذة قديمة ليس رفضًا: لا تُلغى الدعوة إلا بضغطة «رفض»
     if ($status === 'pending' && !empty($inv['email'])) {
         $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$inv['workspace_id'], $me['id']]); acc_perm_put((int)$inv['workspace_id'], (int)$me['id'], []);
     }
