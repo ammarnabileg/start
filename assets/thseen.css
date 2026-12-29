@@ -3820,3 +3820,8 @@ html.dark .fr-red{color:rgb(252 165 165)!important}
 .fr-ck{width:44px;padding:0!important}
 .fr-ck label{display:grid;place-items:center;min-width:44px;min-height:40px;cursor:pointer}
 @media (max-width:640px){.fr-bar{position:static}.fr-bar .fr-search{max-width:none;flex-basis:100%}.fr-bar .fr-st,.fr-bar .fr-dt{flex:1 1 100%}.fr-dt span{min-width:76px}.fr-dt .input{flex:1;min-width:0;width:100%}.fr-acts .fs-btn,.fr-bar .fs-btn,.fr-seg button,.fr-nav .fs-btn{min-height:40px}}
+/* موقع Google: الفرع المختار بالأسهم، وأهداف اللمس */
+.gl-sw-it.gl-hi{outline:2px solid rgb(var(--brand-500));outline-offset:-2px}
+.gl-undo[hidden]{display:none!important}
+#gl-presets button,#gl-hol button{min-height:32px}
+@media (max-width:640px){#gl-presets button,#gl-hol button,.gl-sp label>span{min-height:44px;display:inline-flex;align-items:center}.gl-day label{min-height:44px}}
