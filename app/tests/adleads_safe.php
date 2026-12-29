@@ -15,7 +15,7 @@ $mk = function (string $tag, array $perms) use ($db, $wid, $base) { // مستخ�
     $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $uid, $role]); $jar = tempnam(sys_get_temp_dir(), 'jar');
     $web = function (string $q, ?array $post = null) use ($base, $jar) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); return html_entity_decode((string)curl_exec($c), ENT_QUOTES); };
     $tok = function (string $h) { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) || preg_match('/"csrf":"([^"]+)"/', $h, $m) ? $m[1] : ''; };
-    $web('p=pref&lang=ar'); $web('p=login', ['_csrf' => $tok($web('p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']); $h = $web('p=leads'); $t = $tok($h);
+    $web('p=pref&lang=ar'); $web('p=login', ['_csrf' => $tok($web('p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']); $h = $web('p=leads&full=1'); $t = $tok($h);
     return ['id' => $uid, 'html' => $h, 'web' => $web, 'do' => function (array $a) use ($web, $t) { $r = $web('p=leads', $a + ['_csrf' => $t]); $i = strpos($r, '{'); return $i === false ? [] : (json_decode(substr($r, $i), true) ?: []); }];
 };
 $iso = gmdate('Y-m-d\TH:i:s.000\Z', time() - 3600); $L = function (string $id, string $nm) use ($iso) { return ['id' => $id, 'formId' => 'f1', 'formName' => 'ZZ form', 'campaignId' => 'c1', 'createdTime' => $iso, 'fields' => ['full_name' => $nm, 'email' => "$id@zz.invalid", 'phone_number' => '+9665000009' . substr($id, -2), 'budget_q' => 'ZZSECRET']]; };
@@ -34,9 +34,9 @@ $r = $sv($o, '0', 'contacted', '', 'other'); $is('01 a real conflict stays', [$r
 // 04 و05: القيمة والعملة
 $r = $sv($o, $rev, 'converted', '375', 'first'); $rev = (string)($r['rev'] ?? ''); $is('05 campaign currency when the company has none', [$r['cur'] ?? null, $row('zl01')['deal_cur']], ['USD', 'USD']);
 foreach (['qualified', 'converted'] as $st) { $r = $sv($o, $rev, $st, 'abc', 'first'); $is("04 invalid value refused ($st)", [$r['ok'] ?? null, $r['field'] ?? null, (float)$row('zl01')['deal_value'], $row('zl01')['stage']], [false, 'value', 375.0, 'converted']); }
-$h = $o['web']('p=leads&refresh=1'); $is('05 same currency gives a return', strpos($h, '3.8×') !== false, true);
+$h = $o['web']('p=leads&full=1&refresh=1'); $is('05 same currency gives a return', strpos($h, '3.8×') !== false, true);
 save_setting("crm_currency_$wid", 'SAR'); $r = $sv($o, '0', 'converted', '1,250.50', '', 'zl02'); $is('05 company currency is stored', [$r['cur'] ?? null, $row('zl02')['deal_cur'], (float)$row('zl02')['deal_value']], ['SAR', 'SAR', 1250.5]);
-$h = $o['web']('p=leads&refresh=1'); $is('05 no return across currencies', [strpos($h, '×</span>') === false, strpos($h, 'عملة الصفقات غير عملة الصرف') !== false], [true, true]);
+$h = $o['web']('p=leads&full=1&refresh=1'); $is('05 no return across currencies', [strpos($h, '×</span>') === false, strpos($h, 'عملة الصفقات غير عملة الصرف') !== false], [true, true]);
 $r = $sv($o, $rev, 'converted', '375', 'note only'); $is('05 a note keeps the old currency', $row('zl01')['deal_cur'], 'USD');
 $cl = $db->query("SELECT * FROM crm_leads WHERE workspace_id = $wid AND ext_id = 'ad:zl01'")->fetch(); $db->exec("UPDATE crm_leads SET deal_value = 900 WHERE id = {$cl['id']}"); crm_push_ad_stage(crm_lead((int)$cl['id'])); $is('05 a value from the customer list carries its currency', [(float)$row('zl01')['deal_value'], $row('zl01')['deal_cur']], [900.0, 'SAR']);
 // 02 و10: الصلاحيات
@@ -45,4 +45,17 @@ $db->exec("UPDATE crm_leads SET owner_id = {$o['id']} WHERE workspace_id = $wid 
 $sp = $mk('spend', ['ads.view', 'ads.spend']); $was = $row('zl01'); $r = $sv($sp, $rv($sp['html'], 'zl01'), 'lost'); $is("10 a colleague's lead is refused", [$r['ok'] ?? null, $row('zl01')], [false, $was]);
 $r = $sv($sp, $rv($sp['html'], 'zl02'), 'qualified', '1250.5', '', 'zl02'); $is('10 an unassigned lead stays editable', [$r['ok'] ?? null, $row('zl02')['stage']], [true, 'qualified']);
 $mg = $mk('mgr', ['ads.view', 'crm.view', 'crm.manage']); $r = $sv($mg, $rv($mg['html'], 'zl01'), 'qualified', '900', 'note only'); $is('10 a manager can edit it', $r['ok'] ?? null, true);
+// 03: الهيكل لا ينتظر المنصات، والطلبات الأربعة معًا
+$sess = function () use ($o) { return $o['web']('p=leads&full=1&refresh=1'); }; $clr = function () { foreach (glob(UPLOADS_DIR . '/cache/*/*.json') ?: [] as $f) @unlink($f); }; $db->exec("DELETE FROM mi_cache WHERE k LIKE 'ld30_{$wid}_%'");
+$ctl(['adslow' => 700]); $clr(); $t0 = microtime(true); $h = $o['web']('p=leads'); $t1 = microtime(true) - $t0; $is('03 the frame shows without waiting', [$t1 < 0.7, strpos($h, 'assets/leads-load.js') !== false, strpos($h, 'ZZ One')], [true, true, false]);
+$t2 = 9; for ($i = 0; $i < 3 && $t2 >= 2.1; $i++) { $clr(); $db->exec("DELETE FROM mi_cache WHERE k LIKE 'ld30_{$wid}_%'"); $t0 = microtime(true); $h = $o['web']('p=leads&full=1'); $t2 = microtime(true) - $t0; } /* أفضل ثلاث: الخادم الوهمي قد يضع طلبين على عامل واحد */ $is('03 fetched together', [$t2 < 2.1, strpos($h, 'ZZ One') !== false], [true, true]); echo sprintf("ad leads, 0.7 s per provider request: frame %.2f s, data %.2f s\n", $t1, $t2); $ctl(['adslow' => 0]);
+// 06: لا بيانات شخصية لمن أُضيف من قبل، ولا في المخزن المؤقت
+$o['do'](['action' => 'import']); $o['web']('p=leads&full=1'); $sf = ''; foreach (glob((session_save_path() ?: sys_get_temp_dir()) . '/sess_*') ?: [] as $f) $sf .= (string)@file_get_contents($f); $is('06 no contact details left in sessions', [$sf !== '', strpos($sf, 'zl01@zz.invalid')], [true, false]);
+$c3 = $db->query("SELECT v FROM mi_cache WHERE k LIKE 'ld30_{$wid}_%' LIMIT 1")->fetchColumn(); $is('06 the 30 day copy has no names', [is_string($c3), strpos((string)@gzuncompress((string)$c3), 'ZZ One')], [true, false]);
+// 07 و08
+$h = $o['web']('p=leads&full=1'); $is('07 phone library with numbers, 08 search everywhere', [strpos($h, '<script src="assets/vendor/libphonenumber') !== false, strpos($h, 'id="ld-all"') !== false], [true, true]);
+$is('07 not for someone without contact details', strpos($v['html'], '<script src="assets/vendor/libphonenumber'), false);
+// 11: الدينار بثلاث منازل
+save_setting("crm_currency_$wid", 'KWD'); $db->exec("DELETE FROM lead_meta WHERE workspace_id = $wid AND lead_id = 'zl02'"); $r = $sv($o, '0', 'converted', '1.255', '', 'zl02'); $is('11 dinar keeps three decimals', [$r['ok'] ?? null, $row('zl02')['deal_value'], $db->query("SELECT deal_value FROM crm_leads WHERE workspace_id = $wid AND ext_id = 'ad:zl02'")->fetchColumn()], [true, '1.255', '1.255']);
+$is('11 other currencies stay at two', [crm_num('1.255', 2), crm_num_out('1.255'), crm_num_out('1.500'), crm_num_out('100.000')], [1.26, '1.255', '1.5', '100']);
 $ctl(['leads' => [], 'camps' => []]); echo $bad ? "adleads: $bad failed of $n\n" : "OK ad leads: $n checks\n"; exit($bad ? 1 : 0);

@@ -42,7 +42,7 @@ $act($D, 'new>won', $old); $act($D, 'won>contacted', date('Y-m-d H:i:s', strtoti
 $E = $lead(['stage' => 'won', 'won_at' => null]); $x = date('Y-m-d H:i:s', strtotime('-90 days')); $act($E, 'new>won', $x); $act($E, 'won>lost', date('Y-m-d H:i:s', strtotime('-80 days'))); $act($E, 'lost>won', $old); crm_sync_won(); $is('real second win', $one("SELECT won_at FROM crm_leads WHERE id = $E")[0], $old);
 // أول صفقة على عميل له بيع مكتوب
 $F = $lead(['stage' => 'won', 'won_at' => $old, 'deal_value' => 4000]); $before = $tot($pf, $pt); $r = $do('crm_leads', ['action' => 'deal_save', 'id' => $F, 'title' => 'new', 'value' => '300', 'status' => 'won']);
-$is('deal saved', $r['ok'] ?? null, true); $is('earlier sale kept', $tot($pf, $pt), $before); $is('two deals', $one("SELECT COUNT(*), SUM(value) FROM crm_deals WHERE lead_id = $F"), [2, '4300.00']);
+$is('deal saved', $r['ok'] ?? null, true); $is('earlier sale kept', $tot($pf, $pt), $before); $is('two deals', $one("SELECT COUNT(*), SUM(value) FROM crm_deals WHERE lead_id = $F"), [2, '4300.000']);
 $G = $lead(['stage' => 'won', 'won_at' => $old, 'deal_value' => 60]); $before = $tot($pf, $pt); $do('crm_leads', ['action' => 'deal_save', 'id' => $G, 'title' => 'same', 'value' => '60', 'status' => 'won']); $is('same sale once', $tot($pf, $pt), $before);
 $O = $lead([]); $id = $deal($O, 10, 'open'); $db->exec("UPDATE crm_leads SET owner_id = $u2 WHERE id = $O"); $do('crm_leads', ['action' => 'deal_save', 'id' => $O, 'deal' => $id, 'title' => 'd', 'value' => '10', 'status' => 'won']); $is('closer gets it', array_sum(array_column(crm_sales($wid, $mf, $mt, $u2), 2)), 10.0);
 // هدف الصفقات واحد في الصفحتين
