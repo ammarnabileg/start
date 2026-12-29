@@ -14,19 +14,22 @@
     if (ctl) ctl.abort(); var c = ctl = new AbortController(); root.classList.add('busy');
     fetch(u, { credentials: 'same-origin', signal: c.signal }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
       var n = new DOMParser().parseFromString(h, 'text/html').getElementById('mx'); if (!n) { location.href = u; return; }
-      var ky = keyOf(document.activeElement); root.innerHTML = n.innerHTML; root.classList.remove('busy'); ['say', 'st'].forEach(function (k) { root.dataset[k] = n.dataset[k] || ''; }); live.textContent = root.dataset.say || ''; back(ky); if (push) history.pushState({ mx: 1 }, '', u); spy(); if (window.home3dMap) window.home3dMap();
+      var ky = keyOf(document.activeElement); root.innerHTML = n.innerHTML; root.classList.remove('busy'); ['say', 'st'].forEach(function (k) { root.dataset[k] = n.dataset[k] || ''; }); live.textContent = root.dataset.say || ''; back(ky); arTag(); if (push) history.pushState({ mx: 1 }, '', u); spy(); map3();
     }).catch(function (e) { if (e && e.name === 'AbortError') return; location.href = u; });
   }
   window.addEventListener('popstate', function () { if (document.getElementById('mx') === root && pgOf() === 'market_index') go(location.href, false); });
   root.addEventListener('m3:pick', function (e) { var l = $('#mx-co a[data-c="' + e.detail + '"]'); if (l) { e.preventDefault(); go(l.href, true); } });
   root.addEventListener('change', function (e) {
-    var f = e.target.closest('[data-f]'); if (!f) return; var q = new URLSearchParams();
-    new FormData(f).forEach(function (v, k) { if (v && !(k === 'per' && v === '30') && !(k === 'cur' && v === 'sar')) q.append(k, v); }); go('index.php?' + q, true);
+    var f = e.target.closest('[data-f]'); if (!f) return; var q = new URLSearchParams(), cr = $('.mx-cr', f), cu = f.per.value === 'c';
+    if (cr) { cr.hidden = !cu; if (cu && (!f.from.value || !f.to.value)) { if (e.target === f.per) f.from.focus(); return; } } // الفترة المخصصة تنتظر التاريخين
+    new FormData(f).forEach(function (v, k) { if (v && (cu || (k !== 'from' && k !== 'to')) && !(k === 'vs' && !f.co.value) && !(k === 'per' && v === '30') && !(k === 'cur' && v === 'sar')) q.append(k, v); }); go('index.php?' + q, true);
   });
 
   function toSec(t) { if (!t) return; t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); t.setAttribute('tabindex', '-1'); t.style.outline = 'none'; t.focus({ preventScroll: true }); history.replaceState(history.state, '', location.pathname + location.search + '#' + t.id); }
   root.addEventListener('click', function (e) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; var a;
+    if ((a = e.target.closest('[data-save-view]'))) { var bx = $('.mx-vw'), vs = JSON.parse(bx.dataset.views || '[]'); fxAsk(bx.dataset.ask, { input: bx.dataset.name, max: 60, ok: a.textContent.trim() }).then(function (n) { if (typeof n !== 'string' || !n.trim()) return; vs = vs.filter(function (v) { return v.n !== n.trim(); }); vs.unshift({ n: n.trim(), q: location.search.replace(/^\?/, '') }); saveV(vs); }); return; }
+    if ((a = e.target.closest('[data-del-view]'))) { var b2 = $('.mx-vw'), v2 = JSON.parse(b2.dataset.views || '[]'); v2.splice(+a.dataset.delView, 1); saveV(v2); return; }
     if ((a = e.target.closest('a[data-mx]'))) { e.preventDefault(); go(a.href, true); return; }
     if ((a = e.target.closest('.mx-nav a'))) { e.preventDefault(); var t = document.getElementById(a.getAttribute('href').slice(1)); toSec(t); return; }
     if ((a = e.target.closest('a[href^="#mx-"]'))) { e.preventDefault(); toSec(document.getElementById(a.getAttribute('href').slice(1))); return; }
@@ -42,6 +45,18 @@
         .catch(function (j) { a.disabled = false; s.textContent = o; toast((j && j.error) || root.dataset.err, 'error'); });
     }
   });
+
+  function saveV(v) { var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'views'); d.append('v', JSON.stringify(v)); fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; go(location.href, false); }).catch(function (j) { toast((j && j.error) || root.dataset.err, 'error'); }); }
+  document.addEventListener('click', function (e) { var x = $('.mx-ex[open]'); if (x && root.isConnected && (!x.contains(e.target) || e.target.closest('a'))) x.open = false; });
+
+  /* ----- الخريطة: تُحمَّل ملفاتها عند اقترابها من الشاشة ----- */
+  var mio = null, m3l = false;
+  function map3() { if (window.home3dMap) { window.home3dMap(); return; } var cv = $('#amap'); if (!cv || !root.dataset['3d']) return; if (mio) mio.disconnect();
+    function load() { if (m3l) return; m3l = true; var l = JSON.parse(root.dataset['3d']); (function nx() { var u = l.shift(); if (!u) return; var s = document.createElement('script'); s.src = u; s.onload = nx; document.body.appendChild(s); })(); }
+    if (!window.IntersectionObserver) return load(); mio = new IntersectionObserver(function (es) { if (es.some(function (x) { return x.isIntersecting; })) { mio.disconnect(); load(); } }, { rootMargin: '300px 0px' }); mio.observe(cv.closest('.mx-map') || cv); }
+
+  /* ----- بالإنجليزية: اسم بقي بالعربية كما نشره مصدره يحمل علامة لغته ----- */
+  function arTag() { if (document.documentElement.lang !== 'en') return; $$('.mx-rk .n,.mx-op .n,.mx-ta td,.mx-hk bdi,.mx-ks bdi').forEach(function (x) { var t = x.querySelector('a') || x; if (!/[\u0600-\u06FF]/.test(t.textContent) || t.lang === 'ar') return; t.lang = 'ar'; t.classList.add('mx-ar'); }); }
 
   // بعد بدء التحديث في الخلفية: نسأل كل 15 ثانية هل وصلت أرقام جديدة، ونتوقف إن غادر المستخدم الصفحة أو مرّت 4 دقائق
   function wait(a, s, o) {
@@ -79,7 +94,7 @@
     io = new IntersectionObserver(function (es) { es.forEach(function (x) { vis[x.target.id] = x.isIntersecting; }); var f = as.filter(function (a) { return vis[a.getAttribute('href').slice(1)]; })[0]; if (f) as.forEach(function (a) { a.classList.toggle('on', a === f); }); }, { rootMargin: '-130px 0px -55% 0px' });
     as.forEach(function (a) { var t = document.getElementById(a.getAttribute('href').slice(1)); if (t) io.observe(t); });
   }
-  spy();
+  spy(); map3(); arTag();
 
   /* ----- تحديث خلفي عند فتح الصفحة إن قدمت البيانات (الخادم يقرر) ----- */
   if (!root.dataset.rep && root.dataset.csrf) { var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'autopull'); fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.bg) toast(root.dataset.bg); }).catch(function () {}); }
