@@ -1767,4 +1767,8 @@ return [
     '119_company_owner_merge' => [
         "ALTER TABLE crm_companies ADD COLUMN owner_id INT UNSIGNED NULL, ADD COLUMN merged_into INT UNSIGNED NULL, ADD COLUMN merge_undo MEDIUMTEXT NULL",
     ],
+    // رابط واتساب مؤرشف: يختفي من القائمة ويبقى يعمل
+    '120_link_archive' => [
+        "ALTER TABLE crm_links ADD COLUMN archived TINYINT(1) NOT NULL DEFAULT 0",
+    ],
 ];

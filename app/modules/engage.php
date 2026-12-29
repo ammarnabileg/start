@@ -275,7 +275,24 @@ function lp_list(?int $wid = null): array
     return json_decode((string)setting('crm_lp_' . ($wid ?? (int)ws('id')), '[]'), true) ?: [];
 }
 /** بصمة محتوى الصفحة كما فُتحت للتعديل: تتغير إن حفظها زميل، ولا تتغير بالزيارات */
-function lp_rev(array $x): string { unset($x['views'], $x['was'], $x['rev']); ksort($x); return substr(sha1((string)json_encode($x)), 0, 12); }
+function lp_rev(array $x): string { unset($x['views'], $x['was'], $x['rev'], $x['rid']); ksort($x); return substr(sha1((string)json_encode($x)), 0, 12); }
+/** يزيد عدّادًا من عدّادات الصفحة بلا قراءة ثم كتابة: lpv زيارات، lpt زيارات منذ بدء حساب التسجيلات، lpc تسجيلات */
+function lp_hit(string $kind, int $wid, string $slug): void
+{
+    try { db()->prepare("INSERT INTO settings (name, value) VALUES (?, '1') ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1")->execute([$kind . '_' . $wid . '_' . $slug]); } catch (Throwable $e) { error_log('lp hit: ' . $e->getMessage()); }
+}
+/** ينقل عدّادات الصفحة إلى اسمها الجديد، أو يحذفها إذا كان الاسم الجديد فارغًا. الصف مقفل أثناء النقل فلا تضيع زيارة */
+function lp_hits_move(int $wid, string $from, string $to): void
+{
+    foreach (['lpv', 'lpt', 'lpc'] as $k) {
+        $a = $k . '_' . $wid . '_' . $from; $b = $k . '_' . $wid . '_' . $to; $own = !db()->inTransaction(); if ($own) db()->beginTransaction();
+        try {
+            if ($to !== '') { $q = db()->prepare('SELECT value FROM settings WHERE name = ? FOR UPDATE'); $q->execute([$a]); $v = (int)$q->fetchColumn(); if ($v) db()->prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + ?')->execute([$b, (string)$v, $v]); }
+            db()->prepare('DELETE FROM settings WHERE name = ?')->execute([$a]); if ($own) db()->commit();
+        } catch (Throwable $e) { if ($own && db()->inTransaction()) db()->rollBack(); throw $e; }
+        unset($GLOBALS['__settings'][$a], $GLOBALS['__settings'][$b]);
+    }
+}
 function lp_url(string $slug): string
 {
     $wid = (int)ws('id'); crm_form_url();
@@ -288,12 +305,12 @@ function cap_wa_link(string $phone, string $msg, string $label): array
 {
     $wid = (int)ws('id'); $msg = trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $msg)); $label = mb_substr(trim($label), 0, 160);
     $phone = strtr(trim($phone), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
-    $ph = preg_replace('/\D/', '', $phone); if (strpos($ph, '00') === 0) $ph = substr($ph, 2);
-    if (strlen($ph) < 8 || strlen($ph) > 15 || $ph[0] === '0') throw new CrmException(t('اكتب رقم واتساب صحيحًا مع رمز الدولة، مثل 9665xxxxxxxx.'));
+    $ph = preg_replace('/\D/', '', crm_norm_phone($phone)); // 0501234567 يأخذ رمز دولة الشركة، كما في إضافة العميل والبطاقة
+    if (!crm_phone_ok($phone) || strlen($ph) < 8 || strlen($ph) > 15 || $ph[0] === '0') throw new CrmException(t('اكتب رقم واتساب صحيحًا مع رمز الدولة، مثل 9665xxxxxxxx.'));
     $mk = function (string $code) use ($ph, $msg) { return 'https://wa.me/' . $ph . '?text=' . rawurlencode(trim($msg . ' #' . $code)); };
     if (strlen($mk('Ab12Cd3')) > 600) throw new CrmException(t('الرسالة طويلة. اختصرها إلى أقل من 80 حرفًا تقريبًا.')); // عمود الرابط 600: كان الرابط يُقصّ فيضيع الرمز
     $st = db()->prepare("SELECT code, url FROM crm_links WHERE workspace_id = ? AND url LIKE ? AND COALESCE(label, '') = ? ORDER BY id DESC LIMIT 50"); $st->execute([$wid, 'https://wa.me/' . $ph . '?%', $label]);
-    foreach ($st->fetchAll() as $r) if ((string)$r['url'] === $mk((string)$r['code'])) return ['code' => (string)$r['code'], 'short' => crm_link_short((string)$r['code']), 'url' => (string)$r['url'], 'dup' => true];
+    foreach ($st->fetchAll() as $r) if ((string)$r['url'] === $mk((string)$r['code'])) { db()->prepare('UPDATE crm_links SET archived = 0 WHERE workspace_id = ? AND code = ? AND archived = 1')->execute([$wid, $r['code']]); return ['code' => (string)$r['code'], 'short' => crm_link_short((string)$r['code']), 'url' => (string)$r['url'], 'dup' => true]; }
     $q = db()->prepare("SELECT COUNT(*) FROM crm_links WHERE workspace_id = ? AND created_at >= NOW() - INTERVAL 1 DAY"); $q->execute([$wid]);
     if ((int)$q->fetchColumn() >= 500) throw new CrmException(t('وصلت إلى الحد اليومي للروابط (500). حاول غدًا.'));
     $lk = crm_link_make('https://wa.me/' . $ph . '?n=' . bin2hex(random_bytes(8)), $label); $url = $mk((string)$lk['code']);
@@ -317,6 +334,8 @@ function cap_sheet_cfg(): array
 /** ما يُقرأ من الجدول، بالترتيب الذي يظهر في خطوة اختيار الأعمدة */
 function cap_sheet_fields(): array { return ['name' => t('الاسم'), 'last' => t('اسم العائلة'), 'phone' => t('الجوال'), 'email' => t('البريد الإلكتروني'), 'company' => t('الشركة'), 'msg' => t('ملاحظة')]; }
 function cap_sheet_valid(string $u): bool { return strlen($u) <= 600 && (bool)preg_match('~^https://docs\.google\.com/spreadsheets/d/(?:e/)?[\w-]{10,}~', $u); }
+/** الجدول والورقة من أي صيغة للرابط: ما عداهما (single وoutput وusp) لا يغيّر المحتوى */
+function cap_sheet_key(string $u): string { return (preg_match('~/d/(e/)?([\w-]+)~', $u, $m) ? $m[1] . $m[2] : $u) . '#' . (preg_match('/[?&#]gid=(\d+)/', $u, $g) ? (int)$g[1] : 0); }
 /** رابط CSV من أي صيغة لرابط الجدول، مع الحفاظ على الورقة المختارة (gid) */
 function cap_sheet_csv_url(string $url): string
 {
@@ -326,7 +345,7 @@ function cap_sheet_csv_url(string $url): string
     return preg_match('~/d/([\w-]+)~', $url, $m) ? 'https://docs.google.com/spreadsheets/d/' . $m[1] . '/export?format=csv' . $gid : $url;
 }
 /** يسحب الصفوف التي لم تُسحب من قبل، ويعيد عدد العملاء الجدد. قفل واحد للشركة: السحب اليدوي والتلقائي لا يتكرران معًا */
-function cap_sheet_tick(): int
+function cap_sheet_tick(int $secs = 40): int
 {
     $wid = (int)ws('id'); $c = cap_sheet_cfg(); if ($c['url'] === '' || !cap_sheet_valid((string)$c['url'])) return 0;
     $lk = 'cap_sheet_' . $wid; $q = db()->prepare('SELECT GET_LOCK(?, 0)'); $q->execute([$lk]);
@@ -338,7 +357,7 @@ function cap_sheet_tick(): int
         $html = stripos((string)($r['type'] ?? ''), 'html') !== false || preg_match('/^\s*<(!doctype|html)/i', substr($csv, 0, 300));
         if (isset($r['err']) || $csv === '' || $html) { $save(['err' => 'read']); return 0; }
         if (strlen($csv) >= 5000000) { $save(['err' => 'big']); return 0; }
-        $n = cap_sheet_import($csv, $c);
+        $n = cap_sheet_import($csv, $c, $secs);
         $save(array_intersect_key($c, array_flip(['seen', 'last', 'err', 'rows', 'left', 'bad', 'badRows', 'heads', 'cols'])));
         return $n;
     } finally { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} }
@@ -352,7 +371,7 @@ function cap_sheet_err(string $k): string
     return t('تعذّرت قراءة الجدول. تأكد من نشره بصيغة CSV من: ملف ← مشاركة ← النشر على الويب.');
 }
 /** يحوّل CSV إلى عملاء. الصف يُعرف ببصمة محتواه لا برقمه: حذف صف أو ترتيب الجدول لا يُسقط صفوفًا ولا يكررها */
-function cap_sheet_import(string $csv, array &$c): int
+function cap_sheet_import(string $csv, array &$c, int $secs = 40): int
 {
     $wid = (int)ws('id'); $csv = (string)preg_replace('/^\xEF\xBB\xBF/', '', $csv); $csv = mb_scrub($csv, 'UTF-8');
     $fh = fopen('php://temp', 'r+'); fwrite($fh, $csv); rewind($fh); // fgetcsv: خلية من عدة أسطر تبقى خلية واحدة
@@ -377,7 +396,7 @@ function cap_sheet_import(string $csv, array &$c): int
     // الاسم الأول واسم العائلة في عمودين اسم واحد، ولا يُكرر إن كان الاسم كاملًا أصلًا
     $full = function (array $r) use ($g) { $a = $g($r, 'name'); $b = $g($r, 'last'); return $b === '' || ($a !== '' && mb_stripos($a, $b) !== false) ? $a : trim($a . ' ' . $b); };
     $old = array_flip(str_split((string)setting('crm_sheet_seen_' . $wid, '') ?: '-', 10)); $first = isset($old['-']); $skip = (int)$c['seen']; // أول سحب بعد التحديث: الصفوف المعدودة سابقًا تُعدّ مسحوبة
-    $all = []; $n = 0; $budget = 500;
+    $all = []; $n = 0; $till = microtime(true) + $secs; // المهلة بالوقت لا بعدد ثابت: كان 500 صف في كل ساعة
     foreach (array_slice($rows, -5000, null, true) as $i => $r) { // أحدث 5000 صف
         $em = $g($r, 'email'); $ph = $g($r, 'phone'); if ($ph === '' && $em === '') continue;
         $h = $hash($r); if (isset($all[$h])) continue;
@@ -385,8 +404,7 @@ function cap_sheet_import(string $csv, array &$c): int
         // رقم لا يُتصل به وبلا بريد صحيح: لا يصبح عميلًا، ويُذكر رقم صفه ليُصحَّح. لا يُعدّ مسحوبًا، فيدخل بعد تصحيحه
         if ($ph !== '' && !crm_phone_ok(mb_substr($ph, 0, 40))) $ph = ''; if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $em = '';
         if ($ph === '' && $em === '') { $c['bad']++; if (count($c['badRows']) < 20) $c['badRows'][] = $at[$i]; continue; }
-        if ($budget <= 0) { $c['left']++; continue; }
-        $budget--;
+        if (microtime(true) >= $till) { $c['left']++; continue; }
         try {
             $l = crm_lead_upsert(['source' => 'sheet', 'name' => $full($r) ?: ($em ?: $ph), 'phone' => mb_substr($ph, 0, 40), 'email' => $em, 'company' => $g($r, 'company'), 'owner_id' => null, 'respect_owner' => 1]);
             $all[$h] = 1;
