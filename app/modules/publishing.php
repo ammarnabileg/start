@@ -181,6 +181,35 @@ function pub_queue_rs(?array $v = null): ?array
     return $x;
 }
 
+/**
+ * ينقل منشورات طابور إلى مواعيد طابور آخر. خدمة النشر تختار أقرب موعد فارغ بنفسها، ونتأكد بقراءة المنشور بعدها.
+ * نسخة المنشور على اتصال آخر (بلا طابور هناك) تلحقه إلى الموعد نفسه.
+ */
+function pub_queue_move(Zernio $z, string $pid, string $from, string $to): array
+{
+    $res = ['moved' => 0, 'failed' => 0, 'why' => '']; $was = Zernio::$noCache; Zernio::$noCache = true; @set_time_limit(280); $end = time() + 200;
+    try {
+        if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
+        else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 5; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
+        $ts = function ($p) { return (int)strtotime((string)($p['scheduledFor'] ?? '')); }; $txt = function ($p) { return trim((string)($p['content'] ?? '')); };
+        $list = array_filter($all[$own] ?? [], function ($p) use ($from, $ts) { return !empty($p['queuedFromProfile']) && (string)($p['queueId'] ?? '') === $from && $ts($p) > time() + 60; });
+        uasort($list, function ($a, $b) use ($ts) { return $ts($a) <=> $ts($b); }); $used = [];
+        foreach ($list as $id => $p) {
+            if (time() > $end) { $res['failed']++; continue; }
+            try {
+                try { pub_update_post($z, (string)$id, ['queuedFromProfile' => $pid, 'queueId' => $to]); } catch (ZernioException $e) { if (ps_sure_fail($e)) throw $e; } // رد ضائع: القراءة التالية تحسم
+                $now = pub_get_post($z, (string)$id);
+                if ((string)($now['queueId'] ?? '') !== $to || $ts($now) <= time()) throw new ZernioException(t('لم تؤكد خدمة النشر نقل المنشور.'));
+                $res['moved']++;
+            } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); error_log('queue move: ' . $e->getMessage()); continue; }
+            if ($txt($p) !== '') foreach ($all as $cid => $l) if ($cid !== $own) foreach ($l as $oid => $o) if (!isset($used[$oid]) && $ts($o) === $ts($p) && $txt($o) === $txt($p)) {
+                $used[$oid] = 1; try { ps_reschedule($z, (string)$oid, new DateTime('@' . $ts($now))); } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); }
+            }
+        }
+    } finally { Zernio::$noCache = $was; }
+    return $res;
+}
+
 function pub_queue_delete(Zernio $z, string $profileId, string $queueId): array
 {
     return $z->request('DELETE', '/v1/queue/slots', ['profileId' => $profileId, 'queueId' => $queueId]);

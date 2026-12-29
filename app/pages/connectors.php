@@ -220,6 +220,12 @@ function conn_zn_details(array $c, ?int $max): array
 function conn_acc_n(int $n): string { return $n === 0 ? t('لا حسابات مربوطة') : ($n === 1 ? t('حساب واحد مربوط') : ($n === 2 ? t('حسابان مربوطان') : ($n % 100 >= 3 && $n % 100 <= 10 ? t('%s حسابات مربوطة', $n) : t('%s حسابًا مربوطًا', $n)))); }
 
 // محتوى نافذة خدمة واحدة: يُطلب عند فتحها، فلا تنتظر الصفحة المزوّد ولا تحمل إحدى عشرة نافذة
+if (($_GET['ajax'] ?? '') === 'sched') { // قبل الفصل: كم منشورًا مجدولًا عبر هذا الاتصال. 'n' = null إن تعذّر العد
+    $n = null; $cid = (int)($_GET['cid'] ?? 0); session_write_close(); $own = array_filter(connections('zernio', $wid), function ($c) use ($cid) { return (int)$c['id'] === $cid; });
+    if ($own) try { $zz = ZernioMulti::forWorkspace($wid); $r = $zz->client($cid)->request('GET', '/v1/posts', array_filter(['status' => 'scheduled', 'limit' => 100, 'profileId' => $zz->profileOf($cid)])); $n = (int)($r['pagination']['total'] ?? $r['total'] ?? count((array)($r['posts'] ?? []))); }
+    catch (Throwable $e) { error_log('connector sched count: ' . $e->getMessage()); }
+    header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['t' => $n === null ? t('تعذّر عدّ المنشورات المجدولة عبره الآن. راجع صفحة المنشورات قبل الفصل.') : ($n ? t('منشورات مجدولة عبره: %s. تبقى لدى خدمة النشر، ولن تستطيع تعديلها أو إلغاءها من هنا.', $n) : t('لا منشورات مجدولة عبره.'))], JSON_UNESCAPED_UNICODE));
+}
 if (($_GET['ajax'] ?? '') === 'drawer') {
     $k = (string)($_GET['k'] ?? ''); header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store');
     if (!isset($registry[$k])) { http_response_code(404); exit; }
@@ -298,7 +304,7 @@ function connector_drawer(string $key, array $def): void
               <form method="post"><?= $hid($key, $c, 'primary') ?><button class="btn-ghost cnd-b" title="<?= e(t('يستخدم المساعد هذا المزود أولًا')) ?>">★ <?= e(t('اجعله الأساسي')) ?></button></form>
               <?php endif; ?>
 
-              <form method="post" class="ms-auto" data-confirm="<?= e(t('فصل الاتصال «%s»؟ تُحذف مفاتيحه من المنصة وتختفي حساباته منها، ولا يُحذف شيء لدى المزوّد نفسه.', $c['label']) . ($key === 'zernio' && (int)$d['accounts'] > 0 ? ' ' . t('الحسابات المتأثرة: %s. لن تستطيع النشر عليها أو الرد منها هنا.', (int)$d['accounts']) : '')) ?>" data-confirm-danger data-confirm-ok="<?= e(t('فصل')) ?>">
+              <form method="post" class="ms-auto"<?= $key === 'zernio' ? ' data-sched="' . e(url('connectors', ['ajax' => 'sched', 'cid' => (int)$c['id']])) . '"' : '' ?> data-confirm="<?= e(t('فصل الاتصال «%s»؟ تُحذف مفاتيحه من المنصة وتختفي حساباته منها، ولا يُحذف شيء لدى المزوّد نفسه.', $c['label']) . ($key === 'zernio' && (int)$d['accounts'] > 0 ? ' ' . t('الحسابات المتأثرة: %s. لن تستطيع النشر عليها أو الرد منها هنا.', (int)$d['accounts']) : '')) ?>" data-confirm-danger data-confirm-ok="<?= e(t('فصل')) ?>">
                 <?= csrf_field() ?><input type="hidden" name="provider" value="<?= e($key) ?>"><input type="hidden" name="cid" value="<?= (int)$c['id'] ?>"><input type="hidden" name="action" value="delete">
                 <button class="btn cnd-b text-red-600 hover:bg-red-50"><?= e(t('فصل')) ?></button>
               </form>

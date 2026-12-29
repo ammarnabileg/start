@@ -253,9 +253,12 @@ function ai_budget(int $wid): float
 /** المصروف الشهر ده بالدولار */
 function ai_month_spend(int $wid): float
 {
+    static $memo = []; $ro = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'; // عرض صفحة: يُقرأ مرة. أما التنفيذ والمهام الدورية فالرقم يكبر أثناءها
+    if ($ro && isset($memo[$wid])) return $memo[$wid];
     $st = db()->prepare("SELECT COALESCE(SUM(cost), 0) FROM ai_usage WHERE workspace_id = ? AND created_at >= ?");
-    $st->execute([$wid, ai_month_start()]);
-    return (float)$st->fetchColumn();
+    $st->execute([$wid, ai_month_start()]); $n = (float)$st->fetchColumn();
+    if ($ro) $memo[$wid] = $n;
+    return $n;
 }
 /** أول الشهر بتوقيت الشركة، مكتوبًا بتوقيت UTC كما هو مخزّن في السجل */
 function ai_month_start(): string
