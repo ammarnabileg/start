@@ -1815,4 +1815,8 @@ return [
     '129_mail_sigs' => [
         "CREATE TABLE IF NOT EXISTS mail_sigs (user_id INT UNSIGNED NOT NULL, box VARCHAR(190) NOT NULL, html MEDIUMTEXT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (user_id, box)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // الفرص: رقم العميل ورقمنا والملاحظات والمرحلة
+    '130_crm_opps' => [
+        "ALTER TABLE crm_deals ADD COLUMN ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN ref_key VARCHAR(80) NOT NULL DEFAULT '', ADD COLUMN our_ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN phase VARCHAR(60) NOT NULL DEFAULT '', ADD COLUMN note TEXT NULL, ADD INDEX ws_ref (workspace_id, ref_key), ADD INDEX ws_our (workspace_id, our_ref)",
+    ],
 ];

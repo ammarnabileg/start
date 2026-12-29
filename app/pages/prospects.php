@@ -43,6 +43,12 @@ if (($_GET['ajax'] ?? '') === 'acts') {
     $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404); $k = (string)($_GET['kind'] ?? '');
     $J(['ok' => true] + $actPage((int)$l['id'], max(0, (int)($_GET['before'] ?? 0)), isset($kinds[$k]) ? $k : ''));
 }
+// اختيار عميل لنقل صفقة إليه
+if (($_GET['ajax'] ?? '') === 'pick') {
+    $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : ''; if (mb_strlen($q) < 2) $J(['ok' => true, 'rows' => []]); $k = '%' . addcslashes($q, '%_\\') . '%';
+    $st = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ? AND id <> ? AND (name LIKE ? OR company LIKE ?)' . ($canManage ? '' : ' AND (owner_id IS NULL OR owner_id = ' . (int)$uid . ')') . ' ORDER BY id DESC LIMIT 8'); $st->execute([$wid, (int)($_GET['not'] ?? 0), $k, $k]);
+    $J(['ok' => true, 'rows' => array_map(function ($r) { return ['id' => (int)$r['id'], 'n' => (string)$r['name'], 'c' => (string)$r['company']]; }, $st->fetchAll())]);
+}
 // بوب أب العميل: سجل التواصل والمتابعة
 if (($_GET['ajax'] ?? '') === 'lead') {
     $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404);
@@ -50,9 +56,9 @@ if (($_GET['ajax'] ?? '') === 'lead') {
     $tq = db()->prepare('SELECT t.id, t.title, t.due_at, t.user_id, u.name who FROM crm_tasks t LEFT JOIN users u ON u.id = t.user_id WHERE t.workspace_id = ? AND t.lead_id = ? AND t.done_at IS NULL ORDER BY (t.due_at IS NULL), t.due_at, t.id DESC LIMIT 30'); $tq->execute([$wid, $lid]);
     $tasks = array_map(function ($t) { return ['id' => (int)$t['id'], 'title' => (string)$t['title'], 'due' => $t['due_at'] ? fmt_date($t['due_at'], 'd/m/Y H:i') : '', 'over' => $t['due_at'] && strtotime($t['due_at']) < time() ? 1 : 0, 'who' => (string)($t['who'] ?? '')]; }, $tq->fetchAll());
     $mails = array_map(function ($m) { return ['subject' => (string)$m['subject'], 'opens' => (int)$m['opens'], 'clicks' => (int)$m['clicks'], 'at' => fmt_date($m['created_at'], 'd/m/Y H:i'), 'opened' => $m['opened_at'] ? fmt_date($m['opened_at'], 'd/m/Y H:i') : '']; }, crm_mails($lid));
-    $deals = array_map(function ($d) { return ['id' => (int)$d['id'], 'title' => (string)$d['title'], 'value' => (float)$d['value'], 'status' => (string)$d['status'], 'close' => (string)($d['close_at'] ?? '')]; }, crm_deals($lid));
+    $deals = opp_list($lid);
     $J(['ok' => true] + $actPage($lid) + ['note' => (string)$l['note'],
-        'deals' => $deals, 'mails' => $mails, 'tasks' => $tasks, 'run' => null, 'intel' => crm_intel($l, $raw), 'value' => crm_num_out($l['deal_value']),
+        'deals' => $deals, 'sib' => opp_siblings($l), 'nd' => opp_note_dates($l, $deals), 'mails' => $mails, 'tasks' => $tasks, 'run' => null, 'intel' => crm_intel($l, $raw), 'value' => crm_num_out($l['deal_value']),
         'pl' => (string)($l['pipeline'] ?? 'sales'), 'cf' => json_decode((string)($l['custom'] ?? ''), true) ?: (object)[], 'lost' => (string)($l['lost_reason'] ?? ''), 'unsub' => (int)($l['unsub'] ?? 0),
         'src_url' => preg_match('#^(https?://|/index\.php\?|index\.php\?)#i', (string)($l['src_url'] ?? '')) ? (string)$l['src_url'] : '', 'company' => $l['company_id'] ? url('crm', ['open' => (int)$l['company_id']]) : ''] + $nextOut($l));
 }
@@ -290,8 +296,8 @@ $buildWhere = function (array $g) use ($where, $args, $SQ, $stages) {
         $ph = "REPLACE(REPLACE(REPLACE(CONCAT_WS(' ', phone, phones), ' ', ''), '-', ''), '+', '')"; $q = strtr($q, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
         // رقم مكتوب بفواصل يُبحث عنه كاملًا. وغيره كلمة كلمة بأي ترتيب، وكل كلمة يجب أن تطابق
         foreach (preg_match('/^[\d\s()+.\-]+$/', $q) ? [$q] : array_slice(preg_split('/\s+/u', $q, -1, PREG_SPLIT_NO_EMPTY), 0, 8) as $wd) {
-            $dg = preg_match('/^[\d\s()+.\-]+$/', $wd) ? ltrim(preg_replace('/\D/', '', $wd), '0') : ''; $w .= " AND (LOWER($col) LIKE ?" . (strlen($dg) >= 3 ? " OR $ph LIKE ?" : '') . ')';
-            $a[] = '%' . addcslashes(mb_strtolower(crm_ar_norm($wd)), '%_\\') . '%'; if (strlen($dg) >= 3) $a[] = '%' . $dg . '%'; } }
+            $dg = preg_match('/^[\d\s()+.\-]+$/', $wd) ? ltrim(preg_replace('/\D/', '', $wd), '0') : ''; $w .= " AND (LOWER($col) LIKE ?" . (strlen($dg) >= 3 ? " OR $ph LIKE ?" : '') . (mb_strlen($wd) >= 3 ? ' OR id IN (SELECT lead_id FROM crm_deals WHERE workspace_id = ' . (int)ws('id') . ' AND (title LIKE ? OR ref LIKE ? OR our_ref LIKE ? OR ref_key = ?))' : '') . ')';
+            $a[] = '%' . addcslashes(mb_strtolower(crm_ar_norm($wd)), '%_\\') . '%'; if (strlen($dg) >= 3) $a[] = '%' . $dg . '%'; if (mb_strlen($wd) >= 3) { $dl = '%' . addcslashes($wd, '%_\\') . '%'; array_push($a, $dl, $dl, $dl, opp_key($wd) ?: '-'); } } } // والفرص باسمها ورقمها
     foreach (['src' => 'source', 'stage' => 'stage', 'country' => 'country'] as $k => $col) { $v = trim((string)($g[$k] ?? '')); if ($v !== '') { $w .= " AND $col = ?"; $a[] = $v; } }
     if (($g['owner'] ?? '') !== '') { $w .= ' AND COALESCE(owner_id, 0) = ?'; $a[] = (int)$g['owner']; }
     if (($fd = crm_local_dt($g['from'] ?? ''))) { $w .= ' AND created_at >= ?'; $a[] = $fd; } /* اليوم بتوقيت الشركة */
