@@ -76,4 +76,12 @@ $r = $post('kb_save', ['section' => 'faq', 'rows_patch' => '[[0,1]]', 'base' => 
 foreach (['[[0,400]]', '[[5,2]]', '[[-1,2]]', '"x"', '[5]'] as $x) { $r = $post('kb_save', ['section' => 'faq', 'rows_patch' => $x, 'base' => $rev2]); $is("11 wrong numbers $x ask for all", [$r['full'] ?? null, count($have())], [true, 400]); }
 $r = $post('kb_save', ['section' => 'faq', 'rows_patch' => '[[2,3],[0,1]]', 'base' => $rev2]); $k = $have(); $is('11 order and delete', array_column($k, 'q'), ['سؤال 2', 'سؤال 3', 'سؤال 0', 'سؤال 1']);
 $r = $post('kb_save', ['section' => 'faq', 'rows_patch' => '[]', 'base' => $r['rev']]); $is('11 emptied', [$r['ok'] ?? $r, $r['filled'], $have()], [true, false, []]);
+// 12: القسم الكبير لا يُرسل مع الصفحة، ويصل كاملًا عند فتحه
+$F = []; $S2 = []; $O2 = []; for ($i = 0; $i < 1500; $i++) $F[] = ['q' => "سؤال رقم $i", 'a' => "جواب <b>$i</b>"]; for ($i = 0; $i < 60; $i++) { $S2[] = ['name' => "خدمة $i", 'price' => (string)$i, 'details' => '', 'scope' => $i % 2 ? 'نطاق' : '']; $O2[] = ['offer' => "خدمة $i", 'audience' => "ج$i"]; }
+kb_save($wid, 'faq', ['rows' => $F]); kb_save($wid, 'services', ['rows' => $S2]); kb_save($wid, 'pos_offers', ['rows' => $O2]);
+$h = $web('p=knowledge'); $is('12 page is light', [strlen($h) < 300000, strpos($h, 'data-cold="1500"') !== false, strpos($h, 'سؤال رقم 7"') === false, substr_count($h, 'data-cold="60"')], [true, true, true, 2]); if (strlen($h) >= 300000) echo strlen($h), "\n";
+$r = json_decode($web('p=knowledge&ajax=rows&k=faq'), true); $is('12 all rows arrive', [array_keys($r['sec'] ?? []), substr_count($r['sec']['faq']['html'] ?? '', 'class="kb-row '), strpos($r['sec']['faq']['html'] ?? '', 'جواب &lt;b&gt;1499&lt;/b&gt;') !== false, preg_match('/data-section="faq"[^>]*data-rev="' . preg_quote($r['sec']['faq']['rev'] ?? 'x', '/') . '"/', $h)], [['faq'], 1500, true, 1]);
+$r = json_decode($web('p=knowledge&ajax=rows&k=pos_offers'), true); $is('12 services come with their cards', [array_keys($r['sec'] ?? []), substr_count($r['sec']['services']['html'] ?? '', 'kb-svc"')], [['services', 'pos_offers'], 60]);
+$is('12 other sections refused', isset(json_decode($web('p=knowledge&ajax=rows&k=company'), true)['error']), true);
+kb_save($wid, 'faq', ['rows' => array_slice($F, 0, 50)]); $is('12 fifty stay in the page', preg_match('/data-section="faq"[^>]*data-cold/', $web('p=knowledge')), 0);
 echo $bad ? "$bad failed of $n\n" : "OK: $n knowledge checks\n"; exit($bad ? 1 : 0);
