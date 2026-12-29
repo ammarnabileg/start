@@ -49,7 +49,7 @@
   $('tf-reset').addEventListener('click', fclear);
   // الحالة الفارغة: مسح البحث والبطاقة والتصفية معًا، أو الانتقال إلى إضافة أول شركة
   root.querySelector('[data-tg-clear]').addEventListener('click', function () { var q = root.querySelector('[data-mk-q]'), all = root.querySelector('[data-mk-stat="_all"]'); q.value = ''; if (all) all.click(); fclear(); q.focus(); });
-  root.querySelector('[data-tg-first]').addEventListener('click', function () { var i = root.querySelector('#tg-add [name=q]'); i.scrollIntoView({ block: 'center' }); i.focus(); });
+  root.querySelector('[data-tg-first]').addEventListener('click', function () { var i = root.querySelector('#tg-add [name=q]'); addShow(true); i.scrollIntoView({ block: 'center' }); i.focus(); });
   // أرقام البطاقات والمصادر من الخادم مع كل تحميل وكل إزالة أو إكمال أو إضافة شخص
   function recount(j) {
     root.querySelectorAll('[data-mk-stat]').forEach(function (b) { var n = j.counts[b.dataset.mkStat], el = b.querySelector('b'); if (el && n != null) el.textContent = n.toLocaleString('en-US'); });
@@ -83,7 +83,7 @@
 
   // الإزالة والاستعادة
   var gb = $('tg-gone'), gq = $('tg-gq'), gm = $('tg-gmore'), gs = 0, gt = null;
-  function goneRow(g) { return '<li class="flex items-center gap-2"><span class="me-auto min-w-0 truncate" dir="auto">' + esc(g.name) + '</span>' + (g.back ? '<span class="mk-pill bg-amber-50 text-amber-800" data-returned>' + esc(fmt(L.gNew, g.back)) + '</span>' : '') + '<button type="button" class="btn-ghost !py-1 !text-xs" data-back="' + (+g.id) + '">' + esc(L.back) + '</button></li>'; }
+  function goneRow(g) { return '<li class="flex items-center gap-2"><span class="me-auto min-w-0 truncate" dir="auto">' + esc(g.name) + '</span>' + (g.merged ? '<span class="mk-pill" dir="auto">' + esc(fmt(L.mgIn, g.merged)) + '</span>' : '') + (g.back ? '<span class="mk-pill bg-amber-50 text-amber-800" data-returned>' + esc(fmt(L.gNew, g.back)) + '</span>' : '') + '<button type="button" class="btn-ghost !py-1 !text-xs" data-back="' + (+g.id) + '">' + esc(g.merged ? L.mgUndo : L.back) + '</button></li>'; }
   function gone(more) { if (!gb) return Promise.resolve(); var my = ++gs, ul = gb.querySelector('ul'), sm = gb.querySelector('summary');
     return get('ajax=gone&q=' + encodeURIComponent(gq.value.trim()) + '&off=' + (more ? ul.querySelectorAll('[data-back]').length : 0)).then(function (j) { if (my !== gs) return; if (!j.ok) return toast(j.error || L.err, 'error');
       var h = j.rows.map(goneRow).join(''); if (more) ul.insertAdjacentHTML('beforeend', h); else ul.innerHTML = h || '<li class="text-ink-500">' + esc(L.gNone) + '</li>';
@@ -96,12 +96,14 @@
         gone(false); toast(fmt(L.rmDone, j.n)); if (!ids) { mk.clear(); mk.reload(); return true; } return mk.refresh(ids.map(rowOf).filter(Boolean)).then(mk.more).then(function () { return true; }); }); });
   }
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (b) { rm([b.closest('[data-mk-row]').dataset.id], L.confirmRm); return; }
-    var k = e.target.closest('[data-back]'); if (!k || k.disabled) return; k.disabled = true; post({ action: 'restore', id: k.dataset.back }).then(function (j) { if (!j.ok) { k.disabled = false; return toast(j.error || L.err, 'error'); } toast(L.backDone); gone(false); mk.reload(); }); });
+    var k = e.target.closest('[data-back]'); if (!k || k.disabled) return; k.disabled = true; post({ action: 'restore', id: k.dataset.back }).then(function (j) { if (!j.ok) { k.disabled = false; return toast(j.error || L.err, 'error'); } toast(j.unmerged != null ? fmt(L.mgUndone, j.unmerged) : L.backDone); gone(false); mk.reload(); }); });
   var rmSel = $('tg-rm-sel');
   if (rmSel) rmSel.addEventListener('click', function () { var s = mk.selected(), all = mk.allMode(); if (!s.length || rmSel.disabled) return; rmSel.disabled = true; rm(all ? null : s.map(function (r) { return r.dataset.id; }), fmt(L.confirmRmN, (all ? mk.total() : s.length).toLocaleString('en-US'))).then(function () { rmSel.disabled = false; }); });
 
-  // إضافة
-  var add = $('tg-add');
+  // إضافة. على الجوال النموذج خلف زر
+  var add = $('tg-add'), addb = $('tg-addb');
+  function addShow(on) { add.classList.toggle('tg-on', on); addb.setAttribute('aria-expanded', on); if (on) add.querySelector('[name=q]').focus(); }
+  addb.addEventListener('click', function () { addShow(!add.classList.contains('tg-on')); });
   add.addEventListener('submit', function (e) {
     e.preventDefault(); var inp = add.querySelector('[name=q]'), btn = add.querySelector('button'); if (!inp.value.trim() || btn.disabled) return; btn.disabled = true;
     post({ action: 'add', q: inp.value }).then(function (j) { btn.disabled = false;
@@ -139,17 +141,17 @@
   function loadPeople(id, pg, part) { return get('ajax=company&id=' + id + '&page=' + pg + (pg > 1 ? '&more=1' : '&part=' + part)); }
   function err(msg) { return '<div class="text-sm text-red-600" role="alert">' + esc(msg) + ' <button type="button" class="link" data-again>' + esc(L.retry) + '</button></div>'; }
   function open(id) {
-    id = String(+id || 0); if (id !== cur) { pf.reset(); addp.open = false; $('tg-dom').reset(); if (ed) ed.open = false; } // المكتوب لشركة لا ينتقل إلى أخرى
+    id = String(+id || 0); if (id !== cur) { pf.reset(); addp.open = false; $('tg-dom').reset(); if (ed) ed.open = false; owner = null; if (mg) { mg.open = false; mi.value = ''; mo.innerHTML = ''; ms++; } } // المكتوب لشركة لا ينتقل إلى أخرى
     var row = rowOf(id), my = ++seq, d = row ? row.dataset : {}; cur = id; page = 1; more.disabled = false;
     logo($('tg-dlg-logo'), d.logo, d.name); $('tg-dlg-name').textContent = d.name || ''; $('tg-dlg-sub').textContent = d.sub || '';
     chd.classList.add('hidden'); info(d); known.innerHTML = '<div class="h-14 mk-sk"></div>'; ap.innerHTML = '<div class="h-16 mk-sk"></div><div class="h-16 mk-sk"></div>'; more.classList.add('hidden');
-    if (!dlg.open) dlg.showModal();
+    if (!dlg.open) dlg.showModal(); loadAct(id, my);
     if (C.apollo) loadPeople(id, 1, 'apollo').then(function (j) { if (my !== seq) return; if (j.ok) renderAp(j.apollo, false); else ap.innerHTML = j.missing ? '' : err(j.error || L.err); }); else renderAp(null, false);
     loadPeople(id, 1, 'known').then(function (j) {
       if (my !== seq) return; // فُتحت شركة أخرى أثناء التحميل
       if (j.missing) { dlg.close(); return toast(j.error, 'error'); }
       if (!j.ok) { known.innerHTML = err(j.error || L.err); return; }
-      form(j.co.form); chd.classList.toggle('hidden', !j.co.fix);
+      owner = { id: +j.co.owner || 0, name: j.co.ownern || '' }; form(j.co.form); chd.classList.toggle('hidden', !j.co.fix);
       if (row) { d.linkedin = j.co.linkedin; d.phone = j.co.phone; d.about = j.co.about; } else { d = { name: j.co.name, domain: j.co.domain, linkedin: j.co.linkedin, phone: j.co.phone, about: j.co.about }; $('tg-dlg-name').textContent = d.name; logo($('tg-dlg-logo'), '', d.name); }
       info(d);
       known.innerHTML = (j.known.length ? j.known.map(personRow).join('') : '<p data-none class="text-sm text-ink-500">' + esc(L.none) + '</p>') + (j.others ? '<p class="text-xs text-ink-500">' + esc(fmt(L.others, j.others)) + '</p>' : '');
@@ -161,9 +163,60 @@
     var cells = [[L.iInd, d.industry], [L.iEmp, d.emp > 0 ? Number(d.emp).toLocaleString('en-US') : ''], [L.iLoc, d.loc], [L.iPhone, d.phone ? '<a dir="ltr" class="link" href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '', 1],
       [L.iIn, li ? '<a class="link" target="_blank" rel="noopener noreferrer" href="' + esc(li) + '">' + esc(L.iInOpen) + '</a>' : '', 1]];
     box.innerHTML = cells.map(function (x) { return '<div class="rounded-xl bg-ink-50 px-3 py-2 min-w-0"><dt class="text-[11px] text-ink-500">' + esc(x[0]) + '</dt><dd class="font-medium text-ink-900 break-words" dir="auto">' + (x[1] ? (x[2] ? x[1] : esc(x[1])) : '<span class="text-ink-400">-</span>') + '</dd></div>'; }).join('');
+    ownBox(box);
     $('tg-dom').classList.toggle('hidden', !!d.domain);
     ab.textContent = d.about || ''; ab.classList.toggle('hidden', !d.about); $('tg-enrich').classList.toggle('hidden', !d.domain);
   }
+  // مسؤول الشركة: قائمة للمدير، واسم لغيره
+  var owner = null;
+  function ownBox(box) { if (!owner) return; var w = document.createElement('div'), ms = C.members || []; w.className = 'rounded-xl bg-ink-50 px-3 py-2 min-w-0';
+    if (!C.canRm) { w.innerHTML = '<dt class="text-[11px] text-ink-500">' + esc(L.own) + '</dt><dd class="font-medium text-ink-900 break-words" dir="auto">' + esc(owner.name || '-') + '</dd>'; box.appendChild(w); return; }
+    var here = ms.some(function (m) { return m[0] === owner.id; }), l = (owner.id && !here ? [[owner.id, owner.name || '-']] : []).concat(ms);
+    w.innerHTML = '<dt class="text-[11px] text-ink-500">' + esc(L.own) + '</dt><dd><select id="tg-own" class="input !mt-0 !py-1 text-sm" aria-label="' + esc(L.own) + '"><option value="0">' + esc(L.ownNo) + '</option>' + l.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === owner.id ? ' selected' : '') + '>' + esc(m[1]) + '</option>'; }).join('') + '</select></dd>'; box.appendChild(w);
+    w.querySelector('select').addEventListener('change', function () { var s = this, id = cur, was = owner.id, v = +s.value; s.disabled = true;
+      post({ action: 'owner', id: id, owner: v, was: was }).then(function (j) { s.disabled = false; if (cur !== id) return j.ok ? toast(L.ownDone) : toast(j.error || L.err, 'error');
+        if (!j.ok) { if (j.owner != null) owner.id = j.owner; s.value = String(owner.id); if (s.selectedIndex < 0) s.value = '0'; return toast(j.error || L.err, 'error'); } owner = { id: v, name: s.options[s.selectedIndex].text }; toast(L.ownDone); }); }); }
+  // النشاط والصفقات
+  var act = $('tg-act');
+  function pick(u, a, b, c) { return '<li><a href="' + esc(u) + '" class="flex items-start gap-3 rounded-xl border border-ink-200 px-3 py-2 hover:border-brand-300"><span class="flex-1 min-w-0"><b class="block text-sm text-ink-900 break-words" dir="auto">' + esc(a) + '</b><span class="block text-xs text-ink-500 break-words" dir="auto">' + esc(b) + '</span></span><span class="shrink-0 text-xs text-end text-ink-600">' + c + '</span></a></li>'; }
+  function part(h, l, n) { if (!l.length) return ''; var a = l.slice(0, n).join(''), b = l.slice(n).join(''); return '<div><h4 class="text-xs text-ink-500 mb-1">' + esc(h) + '</h4><ul class="space-y-1">' + a + '</ul>' + (b ? '<details class="mt-1"><summary class="text-xs text-brand-700 cursor-pointer">+' + (l.length - n) + '</summary><ul class="space-y-1 mt-1">' + b + '</ul></details>' : '') + '</div>'; }
+  function loadAct(id, my) { act.innerHTML = '<div class="h-14 mk-sk"></div>'; get('ajax=company&id=' + id + '&part=activity').then(function (j) { if (my !== seq) return; if (!j.ok) { act.innerHTML = j.missing ? '' : err(j.error || L.err); return; }
+    var j2 = function () { return [].slice.call(arguments).filter(Boolean).join(' · '); };
+    act.innerHTML = (j.deals.length ? '<div class="flex flex-wrap gap-2">' + j.sum.filter(function (s) { return s.n; }).map(function (s) { return '<span class="mk-pill" data-ds="' + s.s + '">' + esc(s.l) + ': <b class="tabular-nums">' + s.n + '</b>' + (s.v ? ' · <bdi class="tabular-nums">' + esc(s.v) + '</bdi>' : '') + '</span>'; }).join('') + '</div>' : '') +
+      part(L.aDeals, j.deals.map(function (d) { return pick(d.u, d.t, j2(d.who === d.t ? '' : d.who, d.d), (d.v ? '<bdi class="block font-bold tabular-nums text-ink-900">' + esc(d.v) + '</bdi>' : '') + esc(d.sl)); }), 3) +
+      part(L.aTasks, j.tasks.map(function (d) { return pick(d.u, d.t, d.who, esc(d.d) + (d.late ? '<span class="block text-red-600">' + esc(L.aLate) + '</span>' : '')); }), 3) +
+      part(L.aLast, j.acts.map(function (d) { return pick(d.u, d.b || d.k, j2(d.b ? d.k : '', d.who, d.by), esc(d.d)); }), 3) || '<p class="text-sm text-ink-500">' + esc(L.aNone) + '</p>'; }); }
+  // دمج شركة مكررة في المفتوحة
+  var mg = $('tg-mg'), mi = mg && mg.querySelector('input'), mo = mg && mg.querySelector('[data-mg]'), ms = 0, mt = null;
+  if (mg) { mi.addEventListener('input', function () { clearTimeout(mt); var my = ++ms, v = mi.value.trim(); if (v.length < 2) { mo.innerHTML = ''; return; } mt = setTimeout(function () { get('ajax=find&not=' + cur + '&q=' + encodeURIComponent(v)).then(function (j) { if (my !== ms) return; if (!j.ok) return toast(j.error || L.err, 'error');
+      mo.innerHTML = j.rows.map(function (r) { return '<div class="flex items-center gap-2 rounded-xl border border-ink-200 px-3 py-2"><span class="flex-1 min-w-0"><b class="block text-sm text-ink-900 break-words" dir="auto" data-n>' + esc(r.name) + '</b><span class="block text-xs text-ink-500"><bdi dir="ltr">' + esc(r.domain) + '</bdi> ' + esc(fmt(L.mgPpl, r.n)) + '</span></span><button type="button" class="btn-ghost !py-1 !text-xs" data-mb="' + (+r.id) + '" data-c="' + (+r.n) + '">' + esc(L.mgBtn) + '</button></div>'; }).join('') || '<p class="text-xs text-ink-500">' + esc(L.mgNone) + '</p>'; }); }, 300); });
+    mo.addEventListener('click', function (e) { var b = e.target.closest('[data-mb]'); if (!b || b.disabled) return; var id = cur, n = b.parentNode.querySelector('[data-n]').textContent; b.disabled = true;
+      fxAsk(fmt(L.mgAsk, n, $('tg-dlg-name').textContent, b.dataset.c, n), { danger: true, ok: L.mgBtn }).then(function (y) { if (!y) { b.disabled = false; return; }
+        post({ action: 'merge', id: id, other: b.dataset.mb }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); toast(fmt(L.mgDone, j.n)); gone(false); mk.reload().then(function () { if (cur === id && dlg.open) { cur = null; open(id); } }); }); }); }); }
+  // استيراد ملف شركات بربط الأعمدة
+  var imp = $('tg-imp');
+  if (imp) (function () {
+    var file = imp.querySelector('[type=file]'), fnm = imp.querySelector('[data-fn]'), box = imp.querySelector('[data-map]'), go = imp.querySelector('[data-go]'), res = imp.querySelector('[data-res]'), first = fnm.textContent, rows = [], head = [], at = 0, tot = null, busy = false, done = false;
+    var G = { domain: /(domain|website|web ?site|\burl\b|النطاق|الدومين|الموقع الإلكتروني|^الموقع$|رابط)/i, linkedin: /(linked ?in|لينكد)/i, employees: /(employee|headcount|company size|staff|موظف)/i, industry: /(industry|sector|المجال|القطاع|النشاط)/i, phone: /(phone|mobile|\btel|هاتف|جوال|تليفون|موبايل)/i, city: /(city|town|المدينة|مدينة)/i, country: /(country|الدولة|البلد|دولة)/i, name: /(company|organi[sz]ation|account|\bname\b|الشركة|شركة|المؤسسة|المنشأة|الاسم)/i };
+    function close() { imp.close(); } function idle() { go.textContent = fmt(L.iGo, (rows.length - at).toLocaleString('en-US')); go.disabled = !rows.length; go.classList.toggle('hidden', !rows.length); }
+    function reset() { rows = []; at = 0; tot = null; done = false; box.classList.add('hidden'); res.classList.add('hidden'); idle(); }
+    $('tg-imp-b').addEventListener('click', function () { reset(); fnm.textContent = first; imp.showModal(); });
+    imp.querySelector('[data-x]').addEventListener('click', close); imp.addEventListener('cancel', function (e) { if (busy) e.preventDefault(); });
+    imp.addEventListener('close', function () { if (tot && (tot[0] || tot[1])) location.reload(); });
+    function read(f) { if (!f || busy) return; reset(); fnm.textContent = L.iRead; tableFile(f, { csrf: C.csrf, xlsx: C.xlsx, xls: C.xls }).then(function (sh) { fnm.textContent = f.name; sh = sh.filter(function (x) { return x.rows.length > 1; })[0]; if (!sh) return toast(L.iNo, 'error');
+      head = sh.rows[0]; rows = sh.rows.slice(1); var over = rows.length > 5000; rows = rows.slice(0, 5000); var m = {}, used = {};
+      Object.keys(G).forEach(function (k) { head.some(function (h, i) { if (!used[i] && G[k].test(h)) { m[k] = i; used[i] = 1; return true; } }); });
+      box.innerHTML = '<p class="text-xs text-ink-500">' + esc(over ? L.iOver : fmt(L.iRows, rows.length.toLocaleString('en-US'))) + '</p>' + Object.keys(C.cols).map(function (k) { return '<label class="flex items-center gap-2"><span class="w-28 shrink-0 text-xs text-ink-600">' + esc(C.cols[k]) + '</span><select data-col="' + k + '" class="input !mt-0 !py-1 text-sm flex-1 min-w-0"><option value="">' + esc(L.iSkip) + '</option>' + head.map(function (h, i) { var s = String(rows[0][i] || '').slice(0, 40); return '<option value="' + i + '"' + (m[k] === i ? ' selected' : '') + '>' + esc((h || '#' + (i + 1)) + (s ? ' - ' + s : '')) + '</option>'; }).join('') + '</select></label>'; }).join(''); box.classList.remove('hidden'); idle();
+    }, function (e) { fnm.textContent = first; toast(e && e.message === 'type' ? L.iBad : (e && e.said) || L.err, 'error'); }); }
+    file.addEventListener('change', function () { read(file.files[0]); file.value = ''; }); var drop = file.closest('label');
+    drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } }); ['dragover', 'drop'].forEach(function (v) { drop.addEventListener(v, function (e) { e.preventDefault(); if (v === 'drop') read(e.dataTransfer.files[0]); }); });
+    go.addEventListener('click', function () { if (done) return close(); if (busy) return; var m = {}; box.querySelectorAll('[data-col]').forEach(function (s) { if (s.value !== '') m[s.dataset.col] = +s.value; }); if (m.name == null && m.domain == null) return toast(L.iNeed, 'error');
+      busy = true; go.disabled = true; window.addEventListener('beforeunload', stay); tot = tot || [0, 0, 0, 0, 0]; box.classList.add('hidden');
+      var show = function () { res.innerHTML = L.iRes.map(function (t, i) { return tot[i] || !i ? '<div class="flex justify-between gap-3"><span>' + esc(t) + '</span><b class="tabular-nums">' + tot[i].toLocaleString('en-US') + '</b></div>' : ''; }).join(''); res.classList.remove('hidden'); }, end = function () { busy = false; window.removeEventListener('beforeunload', stay); };
+      (function step() { if (at >= rows.length) { end(); show(); done = true; go.disabled = false; go.textContent = L.iClose; return; } go.textContent = fmt(L.iBusy, at.toLocaleString('en-US'), rows.length.toLocaleString('en-US'));
+        var part = rows.slice(at, at + 500).map(function (r) { var o = {}; for (var k in m) o[k] = r[m[k]] || ''; return o; });
+        post({ action: 'import', rows: JSON.stringify(part) }).then(function (j) { if (!j.ok) { end(); show(); idle(); return toast((j.error || L.err) + (at ? ' ' + fmt(L.iStop, at.toLocaleString('en-US')) : ''), 'error'); } ['new', 'filled', 'same', 'gone', 'skip'].forEach(function (k, i) { tot[i] += j[k] || 0; }); at += part.length; show(); step(); }); })(); });
+  })();
   // تعديل بيانات الشركة: نرسل القيم التي فُتح عليها النموذج، فلا يمحو الحفظ تعديل زميل
   var ed = $('tg-edit'), ef = ed && ed.querySelector('form'), was = {}, chd = $('tg-chdom');
   function form(v) { if (!ef || !v) return; Object.keys(v).forEach(function (k) { var x = ef.elements[k]; if (x && (!ed.open || x.value === (was[k] || ''))) x.value = v[k]; }); was = v; }

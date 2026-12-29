@@ -21,6 +21,8 @@ if (($_GET['ajax'] ?? '') === 'company') {
     $co = $getCo((int)($_GET['id'] ?? 0)); if (!$co) $J(['ok' => false, 'missing' => true, 'error' => t('الشركة غير موجودة.')], 404);
     $fix = trim((string)$co['domain']) !== '' && ($canManage || $domMine((int)$co['id'])); sess_pause(); $part = !empty($_GET['more']) ? 'apollo' : (string)($_GET['part'] ?? ''); // المسجّلون عندنا في طلب مستقل، فلا ينتظرون Apollo
     $out = ['ok' => true, 'known' => [], 'others' => 0, 'apollo' => null, 'co' => ['name' => (string)$co['name'], 'domain' => (string)$co['domain'], 'linkedin' => (string)$co['linkedin'], 'phone' => (string)$co['phone'], 'about' => (string)$co['about'], 'fix' => $fix, 'form' => tg_form($co)]];
+    if ($part === 'activity') $J(['ok' => true] + tg_activity((int)$co['id'], $mine));
+    $out['co']['owner'] = (int)$co['owner_id']; if ($co['owner_id']) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([(int)$co['owner_id']]); $out['co']['ownern'] = (string)$st->fetchColumn(); }
     if ($part !== 'apollo') {
         $st = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND company_id = ?' . ($mine === null ? '' : ' AND (owner_id IS NULL OR owner_id = ' . $mine . ')') . ' ORDER BY (phone IS NULL OR phone = \'\') , (email IS NULL OR email = \'\'), id DESC LIMIT 200');
         $st->execute([$wid, (int)$co['id']]); $out['known'] = array_map($person, $st->fetchAll());
@@ -37,10 +39,16 @@ if (($_GET['ajax'] ?? '') === 'company') {
     $J($out);
 }
 
+if (($_GET['ajax'] ?? '') === 'find') { // شركات للاختيار عند الدمج
+    if (!$canManage) $J(['ok' => false, 'error' => t('ليس لديك صلاحية.')], 403);
+    $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : ''; $not = (int)($_GET['not'] ?? 0); $r = mb_strlen($q) < 2 ? ['rows' => []] : tg_page(null, ['q' => $q], 0, 9);
+    $J(['ok' => true, 'rows' => array_slice(array_values(array_map(function ($c) { return ['id' => (int)$c['id'], 'name' => (string)$c['name'], 'domain' => (string)$c['domain'], 'n' => (int)$c['people_n']]; }, array_filter($r['rows'], function ($c) use ($not) { return (int)$c['id'] !== $not; }))), 0, 8)]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $P = array_filter($_POST, 'is_scalar'); $a = (string)($P['action'] ?? '');
-    $co = in_array($a, ['reveal', 'domain', 'enrich', 'edit', 'person', 'remove', 'restore'], true) && empty($P['ids']) && empty($P['all']) ? $getCo((int)($P['id'] ?? 0)) : null;
-    if (!$co && in_array($a, ['reveal', 'domain', 'enrich', 'edit', 'person', 'remove', 'restore'], true) && !($a === 'remove' && (!empty($P['ids']) || !empty($P['all'])))) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+    $co = in_array($a, ['owner', 'merge', 'reveal', 'domain', 'enrich', 'edit', 'person', 'remove', 'restore'], true) && empty($P['ids']) && empty($P['all']) ? $getCo((int)($P['id'] ?? 0)) : null;
+    if (!$co && in_array($a, ['owner', 'merge', 'reveal', 'domain', 'enrich', 'edit', 'person', 'remove', 'restore'], true) && !($a === 'remove' && (!empty($P['ids']) || !empty($P['all'])))) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
     if ($a === 'add') {
         // تعمل حتى لو تعطّل JS: الطلب العادي يضيف الشركة ويحوّل إليها بدل عرض JSON
         $isXhr = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest'; $q = mb_substr((string)($P['q'] ?? ''), 0, 300);
@@ -50,6 +58,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $msg = $r['dup'] ? t('هذه الشركة مضافة من قبل.') : ($r['back'] ? t('عادت الشركة إلى القائمة.') : t('أُضيفت الشركة.'));
         if ($isXhr) $J(['ok' => true, 'id' => $r['id'], 'dup' => $r['dup'], 'message' => $msg]);
         flash($r['dup'] ? 'info' : 'success', $msg); redirect(url('crm', ['open' => $r['id']]));
+    }
+    if ($a === 'import') {
+        if (!$canManage) $J(['ok' => false, 'error' => t('استيراد الشركات لمدير العملاء فقط.')], 403);
+        $rows = json_decode((string)($P['rows'] ?? ''), true); if (!is_array($rows) || !$rows) $J(['ok' => false, 'error' => t('الملف لا يحتوي على صفوف.')], 400);
+        sess_pause(); @set_time_limit(120); try { $r = tg_import(array_slice(array_values($rows), 0, 500)); } catch (Throwable $e) { $J(['ok' => false, 'error' => $why($e)], 500); }
+        if ($r['new'] || $r['filled']) log_activity('crm.target_import', $r['new'] . ' / ' . $r['filled']); $J(['ok' => true] + $r);
+    }
+    if ($a === 'owner') {
+        if (!$canManage) $J(['ok' => false, 'error' => t('ليس لديك صلاحية.')], 403);
+        $o = (int)($P['owner'] ?? 0); $ms = array_column(crm_members(), 'name', 'id'); if ($o && !isset($ms[$o])) $J(['ok' => false, 'error' => t('هذا العضو لا يرى العملاء. اختر عضوًا آخر.')], 400);
+        $u = db()->prepare('UPDATE crm_companies SET owner_id = ? WHERE id = ? AND workspace_id = ? AND COALESCE(owner_id, 0) = ?'); $u->execute([$o ?: null, (int)$co['id'], $wid, (int)($P['was'] ?? 0)]);
+        $n = $getCo((int)$co['id']) ?: $co; if ((int)$n['owner_id'] !== $o) $J(['ok' => false, 'owner' => (int)$n['owner_id'], 'error' => t('غيّر زميل مسؤول الشركة قبل قليل. راجعه ثم اختر مرة أخرى.')], 409);
+        if ($u->rowCount()) log_activity('crm.target_owner', $co['name'] . ' → ' . ($ms[$o] ?? '-')); $J(['ok' => true, 'owner' => $o]);
+    }
+    if ($a === 'merge') {
+        if (!$canManage) $J(['ok' => false, 'error' => t('ليس لديك صلاحية.')], 403);
+        $o = $getCo((int)($P['other'] ?? 0)); if (!$o) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
+        try { $n = tg_merge((int)$co['id'], (int)$o['id']); } catch (Throwable $e) { $J(['ok' => false, 'error' => $why($e)], $e instanceof CrmException ? 409 : 500); }
+        log_activity('crm.target_merge', $o['name'] . ' → ' . $co['name'] . ' (' . $n . ')'); $J(['ok' => true, 'n' => $n]);
     }
     if ($a === 'sync') { // مرة كل 5 دقائق للمساحة
         if ((int)setting('tg_in_at_' . $wid, '0') >= time() - 300) $J(['ok' => true, 'added' => 0]);
@@ -73,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($a === 'domain') {
         if (!$canManage && trim((string)$co['domain']) !== '' && !$domMine((int)$co['id'])) $J(['ok' => false, 'error' => t('تغيير نطاق شركة مسجّل لمدير العملاء فقط.')], 403);
         $d = tg_domain((string)($P['domain'] ?? '')); if ($d === '' || tg_free_mail($d)) $J(['ok' => false, 'error' => t('اكتب نطاقًا صحيحًا مثل company.com')], 400);
-        $st = db()->prepare('SELECT name, hidden FROM crm_companies WHERE workspace_id = ? AND (domain = ? OR ext_id = ?) AND id <> ? ORDER BY hidden LIMIT 1'); $st->execute([$wid, $d, tg_ext($d), (int)$co['id']]);
+        $st = db()->prepare('SELECT COALESCE(k.name, c.name) name, COALESCE(k.hidden, c.hidden) hidden FROM crm_companies c LEFT JOIN crm_companies k ON k.id = c.merged_into WHERE c.workspace_id = ? AND (c.domain = ? OR c.ext_id = ?) AND c.id <> ? AND COALESCE(c.merged_into, 0) <> ? ORDER BY 2 LIMIT 1'); $st->execute([$wid, $d, tg_ext($d), (int)$co['id'], (int)$co['id']]);
         if ($x = $st->fetch()) $J(['ok' => false, 'error' => (int)$x['hidden'] ? t('هذا النطاق مسجّل لشركة أزلتها من القائمة: %s', $x['name']) : t('هذا النطاق مسجّل لشركة أخرى في قائمتك: %s', $x['name'])], 409);
         db()->prepare('UPDATE crm_companies SET domain = ?, enriched_at = NULL WHERE id = ? AND workspace_id = ?')->execute([$d, (int)$co['id'], $wid]);
         $_SESSION['tg_dom'][(int)$co['id']] = time();
@@ -111,6 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'remove' || $a === 'restore') {
         if (!$canManage) $J(['ok' => false, 'error' => t('ليس لديك صلاحية.')], 403);
+        if ($a === 'restore' && $co['merged_into']) { try { $n = tg_unmerge((int)$co['id']); } catch (Throwable $e) { $J(['ok' => false, 'error' => $why($e)], 500); } log_activity('crm.target_unmerge', $co['name'] . ' (' . $n . ')'); $J(['ok' => true, 'unmerged' => $n]); }
         if (!$co) { // إزالة جماعية: شركات محددة، أو كل ما يطابق البحث والتصفية
             $ids = !empty($P['all']) ? array_column(tg_page(null, $flt($P), 0, 100000)['rows'], 'id') : explode(',', is_string($P['ids']) ? $P['ids'] : ''); $ids = array_values(array_filter(array_map('intval', $ids))); $n = 0;
             foreach (array_chunk($ids, 1000) as $c) { $u = db()->prepare('UPDATE crm_companies SET hidden = 1, hidden_at = NOW() WHERE workspace_id = ? AND hidden = 0 AND id IN (' . implode(',', $c) . ')'); $u->execute([$wid]); $n += $u->rowCount(); }
@@ -123,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
-$src = tg_sources(); $stl = tg_statuses(); $cur = (string)setting('crm_currency_' . $wid, '');
+$src = tg_sources(); $stl = tg_statuses(); $cur = crm_cur();
 $cols = 'md:grid-cols-[22px_minmax(0,2.1fr)_minmax(0,1.2fr)_80px_minmax(0,1fr)_100px_110px_110px_110px]';
 $rowsHtml = function (array $rows) use ($src, $stl, $cur, $cols, $canManage): string {
     $pill = ['manual' => 'bg-ink-100 text-ink-700', 'inbound' => 'bg-lime-50 text-lime-800', 'ai' => 'bg-brand-50 text-brand-700', 'apollo' => 'bg-indigo-50 text-indigo-700']; ob_start();
@@ -139,7 +167,7 @@ $rowsHtml = function (array $rows) use ($src, $stl, $cur, $cols, $canManage): st
           <span class="sl-c text-sm text-ink-600 tabular-nums<?= $r['employees'] ? '' : ' sl-nil' ?>" data-c="emp" data-l="<?= e(t('الموظفون')) ?>"><?= $r['employees'] ? number_format((int)$r['employees']) : '-' ?></span>
           <span class="sl-c text-sm text-ink-600 truncate<?= $loc !== '' ? '' : ' sl-nil' ?>" data-c="loc" data-l="<?= e(t('الدولة والمدينة')) ?>" dir="auto" title="<?= e($loc) ?>"><?= e($loc ?: '-') ?></span>
           <span class="sl-c sl-ppl text-sm<?= $ppl ? '' : ' sl-nil' ?>" data-c="ppl" data-l="<?= e(t('الأشخاص')) ?>"><b class="tabular-nums"><?= $ppl ?></b><i data-h="phone" role="img" aria-label="<?= e(t('لديك أرقام')) ?>" title="<?= e(t('لديك أرقام')) ?>"<?= (int)$r['phones'] ? '' : ' hidden' ?>><?= ui_icon('phone', 'w-3.5 h-3.5') ?></i><i data-h="mail" role="img" aria-label="<?= e(t('لديك بريد')) ?>" title="<?= e(t('لديك بريد')) ?>"<?= (int)$r['emails'] ? '' : ' hidden' ?>><?= ui_icon('mail', 'w-3.5 h-3.5') ?></i></span>
-          <span class="sl-c sl-st min-w-0" data-l="<?= e(t('الحالة')) ?>"><span class="mk-pill <?= $stl[$stk][1] ?>"><?= e($stl[$stk][0]) ?></span><?php if ((int)$r['mates_n']): ?><span class="block text-[11px] text-ink-500 mt-0.5" data-mates title="<?= e(t('زميل لك يتابع أشخاصًا من هذه الشركة. نسّق مع المدير قبل مراسلتهم.')) ?>"><?= e(t('لدى زميل')) ?></span><?php endif; ?><?php if ((float)$r['deal_sum'] > 0): ?><span class="block text-[11px] text-ink-500 tabular-nums mt-0.5"><?= number_format((float)$r['deal_sum']) . ($cur !== '' ? ' ' . e($cur) : '') ?></span><?php endif; ?></span>
+          <span class="sl-c sl-st min-w-0" data-l="<?= e(t('الحالة')) ?>"><span class="mk-pill <?= $stl[$stk][1] ?>"><?= e($stl[$stk][0]) ?></span><?php if ((int)$r['mates_n']): ?><span class="block text-[11px] text-ink-500 mt-0.5" data-mates title="<?= e(t('زميل لك يتابع أشخاصًا من هذه الشركة. نسّق مع المدير قبل مراسلتهم.')) ?>"><?= e(t('لدى زميل')) ?></span><?php endif; ?><?php if ((float)$r['deal_sum'] > 0): ?><span class="block text-[11px] text-ink-500 tabular-nums mt-0.5" title="<?= e(t('قيمة الصفقات')) ?>"><span class="sr-only"><?= e(t('قيمة الصفقات')) ?>: </span><?= number_format((float)$r['deal_sum']) . ($cur !== '' ? ' ' . e($cur) : '') ?></span><?php endif; ?></span>
           <span class="sl-c sl-src" data-l="<?= e(t('المصدر')) ?>"><span class="mk-pill <?= $pill[$s] ?>"><?= e($src[$s]) ?></span></span>
           <span class="mk-acts"><?php $nd = $r['domain'] ? '' : ' hidden'; ?><button type="button" class="mk-act" data-enrich<?= $nd ?> title="<?= e(t('إكمال البيانات')) ?>" aria-label="<?= e(t('إكمال بيانات %s', $r['name'])) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></button><a class="mk-act" data-site<?= $nd ?> href="https://<?= e((string)$r['domain']) ?>" target="_blank" rel="noopener" title="<?= e(t('موقع الشركة')) ?>" aria-label="<?= e(t('موقع %s', $r['name'])) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a>
             <?php if ($canManage): ?><button type="button" class="mk-act" data-rm title="<?= e(t('إزالة من القائمة')) ?>" aria-label="<?= e(t('إزالة %s من القائمة', $r['name'])) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
@@ -160,7 +188,7 @@ if (($_GET['ajax'] ?? '') === 'rows') {
 }
 if (($_GET['ajax'] ?? '') === 'gone') {
     if (!$canManage) $J(['ok' => false, 'error' => t('ليس لديك صلاحية.')], 403); sess_pause(); $q = is_string($_GET['q'] ?? '') ? trim((string)($_GET['q'] ?? '')) : '';
-    $J(['ok' => true, 'n' => tg_removed_n(), 'hit' => tg_removed_n($q), 'rows' => array_map(function ($g) { return ['id' => (int)$g['id'], 'name' => (string)$g['name'], 'back' => (int)$g['back_n']]; }, tg_removed($q, (int)($_GET['off'] ?? 0)))]);
+    $J(['ok' => true, 'n' => tg_removed_n(), 'hit' => tg_removed_n($q), 'rows' => array_map(function ($g) { return ['id' => (int)$g['id'], 'name' => (string)$g['name'], 'back' => (int)$g['back_n'], 'merged' => (string)$g['merged']]; }, tg_removed($q, (int)($_GET['off'] ?? 0)))]);
 }
 $pg = tg_page($mine, [], 0, TG_PAGE); $rows = $pg['rows']; $counts = $pg['counts']; $inds = $pg['inds']; $ctys = $pg['ctys'];
 $syncDue = (int)setting('tg_in_at_' . $wid, '0') < time() - 300; // ربط من تواصلوا حديثًا بشركاتهم: يطلبه المتصفح بعد ظهور الصفحة، لا أثناء فتحها
@@ -173,7 +201,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $p
     <div id="tg" data-mk data-mk-total="<?= (int)$pg['total'] ?>"<?= $rows ? '' : ' class="sl-none"' ?>>
     <header class="ui-head">
       <div><p><?= e(t('الشركات التي تريد البيع لها أو التي تواصلت معك، وأشخاص كل شركة.')) ?></p></div>
-      <?php pa_start(); ?><?php if ($canManage): ?><button type="button" id="tg-ai" class="btn-primary" <?= $aiOn ? '' : 'data-off="1"' ?>><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('اقترح شركات')) ?></span></button><?php endif; ?><?php pa_end(); ?>
+      <?php pa_start(); ?><?php if ($canManage): ?><button type="button" id="tg-imp-b" class="btn-ghost"><?= ui_icon('upload', 'w-4 h-4') ?><span><?= e(t('استيراد')) ?></span></button><button type="button" id="tg-ai" class="btn-primary" <?= $aiOn ? '' : 'data-off="1"' ?>><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('اقترح شركات')) ?></span></button><?php endif; ?><?php pa_end(); ?>
     </header>
     <?= crm_key_banner() ?>
     <div class="ui-kpis"><?php foreach (['_all' => [$counts['_all'], t('كل الشركات'), ''], 'warm' => [$counts['warm'], t('مهتمة أو عملاء'), 'st=warm|st=won'], 'reach' => [$counts['reach'], t('لديك أرقام أشخاصها أو بريدهم'), 'reach=1'], 'bare' => [$counts['bare'], t('بياناتها ناقصة'), 'bare=1']] as $k => [$n, $l, $test]): ?>
@@ -182,7 +210,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $p
     <?php // المصدر: شرائح صغيرة بدل 4 كروت كبيرة (ونفس الفلترة)، والمصدر اللي عدده صفر مايظهرش
     $srcOn = array_filter($src, function ($k) use ($counts) { return (int)($counts[$k] ?? 0) > 0; }, ARRAY_FILTER_USE_KEY);
     if (count($srcOn) > 1): ?>
-    <div class="flex flex-wrap items-center gap-1.5 -mt-1 mb-3 text-xs" role="group" aria-label="<?= e(t('المصدر')) ?>"><span class="text-ink-500"><?= e(t('المصدر:')) ?></span>
+    <div class="tg-src flex flex-wrap items-center gap-1.5 -mt-1 mb-3 text-xs" role="group" aria-label="<?= e(t('المصدر')) ?>"><span class="text-ink-500"><?= e(t('المصدر:')) ?></span>
       <?php foreach ($srcOn as $k => $l): ?><button type="button" aria-pressed="false" class="mk-stat-chip inline-flex items-center gap-1 rounded-full border border-ink-200 bg-white px-2.5 py-1 text-ink-700 hover:border-brand-300 [&.mk-on]:border-brand-400 [&.mk-on]:bg-brand-50 [&.mk-on]:text-brand-800" data-mk-stat="<?= e($k) ?>" data-mk-test="src=<?= e($k) ?>"><?= ui_icon($ics[$k][0], 'w-3.5 h-3.5') ?><?= e($l) ?> <b class="tabular-nums"><?= number_format((int)$counts[$k]) ?></b></button><?php endforeach; ?>
     </div>
     <?php endif; ?>
@@ -198,6 +226,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $p
           <button type="button" id="tf-reset" class="text-xs text-ink-500 hover:text-ink-900"><?= e(t('مسح التصفية')) ?></button>
         </div></div>
       <span class="text-xs text-ink-500 tabular-nums"><span data-mk-shown></span></span>
+      <button type="button" id="tg-addb" class="btn-ghost" aria-expanded="false" aria-controls="tg-add" aria-label="<?= e(t('إضافة شركة')) ?>"><?= ui_icon('plus', 'w-4 h-4') ?></button>
       <span class="ms-auto"></span>
       <form id="tg-add" method="post" action="<?= e(url('crm')) ?>" class="flex items-center gap-1.5 m-0 w-full sm:w-auto min-w-0" data-no-ajax>
         <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
@@ -210,7 +239,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $p
     <?php if ($canManage): ?><details id="tg-gone" class="mb-3 text-sm"<?= $goneAll ? '' : ' hidden' ?><?= $goneN ? ' open' : '' ?>><summary class="cursor-pointer text-xs text-ink-600" data-t="<?= e(t('شركات أُزيلت من القائمة (%s)')) ?>"><?= e(t('شركات أُزيلت من القائمة (%s)', number_format($goneAll))) ?></summary>
       <div class="card p-4 mt-2"><?php if ($goneN): ?><p class="text-sm text-amber-800 mb-2"><?= e(t('تواصل عملاء جدد من شركات أزلتها: %s. استعد الشركة لتظهر في القائمة.', $goneN)) ?></p><?php endif; ?>
       <input type="search" id="tg-gq" class="input !mt-0 mb-2 text-sm" maxlength="100" aria-label="<?= e(t('ابحث في الشركات المزالة')) ?>" placeholder="<?= e(t('ابحث في الشركات المزالة')) ?>"<?= $goneAll > 10 ? '' : ' hidden' ?>>
-      <ul class="space-y-1 max-h-72 overflow-y-auto"><?php foreach ($gone as $g): ?><li class="flex items-center gap-2"><span class="me-auto min-w-0 truncate" dir="auto"><?= e($g['name']) ?></span><?php if ((int)$g['back_n']): ?><span class="mk-pill bg-amber-50 text-amber-800" data-returned><?= e(t('عملاء جدد: %s', (int)$g['back_n'])) ?></span><?php endif; ?><button type="button" class="btn-ghost !py-1 !text-xs" data-back="<?= (int)$g['id'] ?>"><?= e(t('استعادة')) ?></button></li><?php endforeach; ?></ul>
+      <ul class="space-y-1 max-h-72 overflow-y-auto"><?php foreach ($gone as $g): ?><li class="flex items-center gap-2"><span class="me-auto min-w-0 truncate" dir="auto"><?= e($g['name']) ?></span><?php if ((string)$g['merged'] !== ''): ?><span class="mk-pill" dir="auto"><?= e(t('دُمجت في %s', $g['merged'])) ?></span><?php endif; ?><?php if ((int)$g['back_n']): ?><span class="mk-pill bg-amber-50 text-amber-800" data-returned><?= e(t('عملاء جدد: %s', (int)$g['back_n'])) ?></span><?php endif; ?><button type="button" class="btn-ghost !py-1 !text-xs" data-back="<?= (int)$g['id'] ?>"><?= e((string)$g['merged'] !== '' ? t('فك الدمج') : t('استعادة')) ?></button></li><?php endforeach; ?></ul>
       <button type="button" id="tg-gmore" class="link text-xs mt-2"<?= $goneAll > count($gone) ? '' : ' hidden' ?>><?= e(t('عرض المزيد')) ?></button></div></details><?php endif; ?>
 
     <div class="mk-table">
@@ -252,19 +281,35 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $p
             <form class="grid sm:grid-cols-2 gap-2 mt-2" data-no-ajax><?php foreach (['name' => [t('الاسم'), 'text', 'auto', 255], 'title' => [t('المسمى الوظيفي'), 'text', 'auto', 255], 'phone' => [t('رقم الجوال'), 'tel', 'ltr', 40], 'email' => [t('البريد الإلكتروني'), 'email', 'ltr', 255]] as $k => [$l, $ty, $dr, $mx]): ?><label class="block text-xs text-ink-500"><?= e($l) ?><input name="<?= $k ?>" type="<?= $ty ?>" dir="<?= $dr ?>" maxlength="<?= $mx ?>" class="input !mt-1 text-sm"<?= $k === 'name' ? ' required' : '' ?>></label><?php endforeach; ?>
               <p class="sm:col-span-2 text-xs text-ink-500"><?= e(t('يكفي رقم الجوال أو البريد.')) ?></p>
               <button class="btn-primary sm:col-span-2 !py-1.5 text-sm"><?= e(t('إضافة الشخص')) ?></button></form></details></section>
+        <section><h3 class="text-sm font-semibold text-ink-900 mb-2 flex items-center gap-1.5"><?= ui_icon('money', 'w-4 h-4 text-brand-600') ?><?= e(t('النشاط والصفقات')) ?></h3><div id="tg-act" class="space-y-3" aria-live="polite"></div></section>
         <section id="tg-ap-sec"><h3 class="text-sm font-semibold text-ink-900 mb-2 flex items-center gap-1.5"><?= ui_icon('users', 'w-4 h-4 text-brand-600') ?><?= e(t('أهم الأشخاص في الشركة')) ?></h3><div id="tg-ap" class="space-y-2" aria-live="polite"></div>
           <button type="button" id="tg-more" class="btn-ghost !text-xs w-full mt-2 hidden"><?= e(t('عرض 5 أشخاص آخرين')) ?></button></section>
+        <?php if ($canManage): ?><details id="tg-mg"><summary class="text-xs text-brand-700 cursor-pointer select-none"><?= e(t('دمج مع شركة مكررة')) ?></summary>
+          <p class="text-xs text-ink-500 mt-2"><?= e(t('تبقى هذه الشركة، وينتقل إليها أشخاص الشركة الأخرى وصفقاتهم. يمكنك فك الدمج من «شركات أُزيلت من القائمة».')) ?></p>
+          <input type="search" class="input !mt-2 text-sm" maxlength="100" aria-label="<?= e(t('ابحث عن الشركة المكررة')) ?>" placeholder="<?= e(t('ابحث عن الشركة المكررة')) ?>"><div data-mg class="space-y-1 mt-2" aria-live="polite"></div></details><?php endif; ?>
         <?php if ($canManage): ?><div class="flex justify-end pt-2 border-t border-ink-100"><button type="button" id="tg-remove" class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('إزالة من القائمة')) ?></button></div><?php endif; ?>
       </div>
     </dialog>
+    <?php if ($canManage): ?><dialog id="tg-imp" aria-labelledby="tg-imp-h" class="mk-dlg wsx-dlg !w-[min(620px,96vw)]">
+      <div class="mk-dlg-head"><b id="tg-imp-h" class="flex-1 text-ink-900"><?= e(t('استيراد شركات من ملف')) ?></b><button type="button" data-x aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <div class="p-5 space-y-3 text-sm">
+        <p class="text-xs text-ink-500"><?= e(t('ملف Excel أو CSV أول صف فيه عناوين الأعمدة. يكفي اسم الشركة أو نطاقها. الشركات المسجّلة تكتمل خاناتها الفارغة فقط، والتي أزلتها لا تعود.')) ?></p>
+        <label tabindex="0" class="block rounded-2xl border-2 border-dashed border-ink-200 p-6 text-center cursor-pointer hover:border-brand-400 transition"><input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" class="hidden"><?= ui_icon('upload', 'w-6 h-6 mx-auto text-ink-400') ?><span class="block mt-2 text-ink-600" data-fn><?= e(t('اختر الملف أو اسحبه هنا')) ?></span></label>
+        <div data-map class="hidden space-y-2"></div><div data-res class="hidden rounded-xl bg-ink-50 p-3" role="status"></div>
+        <button type="button" data-go class="btn-primary w-full hidden"></button>
+      </div>
+    </dialog><?php endif; ?>
     <script>window.TG = <?= json_encode(['max' => (int)$pg['max'], 'sync' => $syncDue, 'csrf' => csrf_token(), 'url' => url('crm'), 'apollo' => $hasApollo, 'reveal' => $canReveal, 'connectUrl' => url('connectors'),
-        'canRm' => $canManage, 'L' => ['csvAll' => t('يشمل الملف كل الشركات المطابقة: %s'), 'edDone' => t('حُفظت بيانات الشركة.'), 'backDone' => t('عادت الشركة إلى القائمة.'), 'gNew' => t('عملاء جدد: %s'), 'gNone' => t('لا توجد شركة مزالة بهذا الاسم.'), 'newCo' => t('شركات جديدة تواصلت معك: %s'), 'back' => t('استعادة'), 'none' => t('لا يوجد أشخاص من هذه الشركة لديك بعد.'), 'others' => t('عدد الأشخاص المسجّلين لدى زملائك: %s'), 'noApollo' => t('اربط Apollo لترى أهم الأشخاص في الشركة.'), 'goConn' => t('فتح التكاملات'), 'domDone' => t('حُفظ النطاق.'), 'noDomainAdd' => t('أضف نطاق الشركة في الأعلى لنجد أهم أشخاصها في Apollo.'), 'noDomain' => t('الشركات المحددة ليس لها نطاق. افتح الشركة وأضف نطاقها أولًا.'),
+        'canRm' => $canManage, 'members' => $canManage ? array_map(function ($m) { return [(int)$m['id'], (string)$m['name']]; }, crm_members()) : [], 'cols' => tg_import_cols(), 'xlsx' => url('prospects'), 'xls' => 'assets/vendor/xlsx-0.20.3.full.min.js?v=' . APP_VERSION,
+        'L' => ['own' => t('المسؤول'), 'ownNo' => t('بلا مسؤول'), 'ownDone' => t('حُفظ مسؤول الشركة.'), 'aNone' => t('لا صفقات ولا نشاط لأشخاص هذه الشركة بعد.'), 'aDeals' => t('الصفقات'), 'aTasks' => t('المهام المفتوحة'), 'aLast' => t('آخر النشاط'), 'aLate' => t('فات موعدها'), 'mgIn' => t('دُمجت في %s'), 'mgUndo' => t('فك الدمج'), 'mgUndone' => t('فُك الدمج، وعادت الشركة وأشخاصها: %s'), 'mgBtn' => t('دمج'), 'mgAsk' => t('دمج «%s» في «%s»؟ ينتقل %s من الأشخاص، وتختفي «%s» من القائمة. يمكنك فك الدمج لاحقًا.'), 'mgDone' => t('اكتمل الدمج. الأشخاص المنقولون: %s'), 'mgNone' => t('لا توجد شركة أخرى بهذا الاسم.'), 'mgPpl' => t('أشخاص: %s'),
+        'iRead' => t('جارٍ قراءة الملف…'), 'iBad' => t('اختر ملف Excel أو CSV.'), 'iNo' => t('الملف لا يحتوي على صفوف.'), 'iRows' => t('عدد الصفوف: %s'), 'iSkip' => t('لا يُستورد'), 'iNeed' => t('اختر عمود اسم الشركة أو النطاق.'), 'iGo' => t('استيراد %s'), 'iBusy' => t('جارٍ الاستيراد… %s من %s'), 'iRes' => [t('أُضيفت'), t('اكتملت بياناتها'), t('مسجّلة من قبل بلا جديد'), t('أزلتها من قبل، فبقيت مزالة'), t('صفوف بلا اسم ولا نطاق')], 'iStop' => t('توقف الاستيراد بعد %s صف. اضغط الزر لإكمال الباقي.'), 'iOver' => t('سيُستورد أول 5,000 صف. قسّم الملف لاستيراد الباقي.'), 'iClose' => t('عرض الشركات'), 'csvAll' => t('يشمل الملف كل الشركات المطابقة: %s'), 'edDone' => t('حُفظت بيانات الشركة.'), 'backDone' => t('عادت الشركة إلى القائمة.'), 'gNew' => t('عملاء جدد: %s'), 'gNone' => t('لا توجد شركة مزالة بهذا الاسم.'), 'newCo' => t('شركات جديدة تواصلت معك: %s'), 'back' => t('استعادة'), 'none' => t('لا يوجد أشخاص من هذه الشركة لديك بعد.'), 'others' => t('عدد الأشخاص المسجّلين لدى زملائك: %s'), 'noApollo' => t('اربط Apollo لترى أهم الأشخاص في الشركة.'), 'goConn' => t('فتح التكاملات'), 'domDone' => t('حُفظ النطاق.'), 'noDomainAdd' => t('أضف نطاق الشركة في الأعلى لنجد أهم أشخاصها في Apollo.'), 'noDomain' => t('الشركات المحددة ليس لها نطاق. افتح الشركة وأضف نطاقها أولًا.'),
         'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('كشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'err' => t('تعذّر تنفيذ الطلب. تحقق من الاتصال وحاول مرة أخرى.'), 'retry' => t('إعادة المحاولة'),
         'aiBusy' => t('جارٍ البحث عن شركات…'), 'aiDone' => t('الشركات المضافة: %s'), 'aiNone' => t('لم نجد شركات جديدة هذه المرة. حدّث قاعدة المعرفة أو حاول لاحقًا.'), 'aiOff' => t('اقتراح الشركات يحتاج إلى ربط مزوّد ذكاء اصطناعي من التكاملات.'), 'confirmRm' => t('إزالة هذه الشركة من القائمة؟ أشخاصها يبقون في العملاء، ويمكنك استعادتها.'),
         'confirmRmN' => t('إزالة %s من الشركات من القائمة؟ أشخاصها يبقون في العملاء، ويمكنك استعادتها.'), 'rm' => t('إزالة'), 'rmDone' => t('أُزيلت من القائمة: %s'), 'rmFail' => t('أُزيلت %s، وتعذّرت إزالة %s. حاول مرة أخرى.'), 'open' => t('فتح'), 'hasEmail' => t('له بريد'), 'hasPhone' => t('له رقم'), 'enBusy' => t('جارٍ إكمال البيانات… %s من %s'), 'enOne' => t('جارٍ إكمال البيانات…'), 'emp' => t('موظف'), 'enDone' => t('اكتملت البيانات.'), 'enNone' => t('لم نجد بيانات إضافية لهذه الشركة.'), 'enN' => t('اكتملت بيانات %s من %s'), 'enMax' => t('يمكنك إكمال بيانات 50 شركة في المرة الواحدة. سنبدأ بأول 50.'),
         'iInd' => t('المجال'), 'iEmp' => t('الموظفون'), 'iLoc' => t('الدولة والمدينة'), 'iPhone' => t('الهاتف'), 'iIn' => t('لينكدإن'), 'iInOpen' => t('فتح الصفحة'), 'pAdded' => t('أُضيف الشخص.'), 'pMerged' => t('الشخص مسجّل من قبل، وأكملنا بياناته الناقصة.'), 'ppl' => t('رقم الجوال أو البريد مطلوب.'),
         'csv' => [t('الشركة'), t('النطاق'), t('المجال'), t('الموظفون'), t('الدولة والمدينة'), t('الأشخاص'), t('الحالة'), t('المصدر'), t('قيمة الصفقات')], 'enApollo' => !$hasApollo ? t('بدون Apollo نأخذ الاسم والشعار والوصف من موقع الشركة فقط.') : '']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/mk-list.js?v=<?= asset_v('assets/mk-list.js') ?>"></script>
+    <?php if ($canManage): ?><script src="assets/table-file.js?v=<?= asset_v('assets/table-file.js') ?>"></script><?php endif; ?>
     <script src="assets/targets.js?v=<?= asset_v('assets/targets.js') ?>"></script>
     <?php
 });
