@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$l) $J(['ok' => false, 'error' => t('حصلت مشكلة.')], 500);
         if (empty($l['merged'])) {
             $due = $t['deadline'] ? date('Y-m-d H:i:s', max(time() + 3600, strtotime($t['deadline']) - 3 * 86400)) : null;
-            db()->prepare("UPDATE crm_leads SET stage = 'qualified', note = ?, next_at = ?, next_note = ? WHERE id = ? AND workspace_id = ?")->execute([
+            db()->prepare("UPDATE crm_leads SET stage = '" . (isset(crm_stages_in('sales')['qualified']) ? 'qualified' : 'new') . "', note = ?, next_at = ?, next_note = ? WHERE id = ? AND workspace_id = ?")->execute([
                 mb_substr(t('منافسة (%1$s): %2$s', $tsrc, $t['name']) . ($t['ref'] ? "\n" . t('الرقم المرجعي: %s', $t['ref']) : '') . "\n" . tnd_url($t), 0, 2000), $due,
                 mb_substr(t('آخر موعد لتقديم العروض %s', $t['deadline'] ? tnd_dl_txt($t['deadline']) : '-'), 0, 255), (int)$l['id'], $wid]);
             if (function_exists('crm_act_add')) crm_act_add((int)$l['id'], 'note', '🏛️ ' . t('اتحولت من منافسة: %s', mb_substr($t['name'], 0, 200)));

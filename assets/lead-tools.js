@@ -121,7 +121,7 @@
     var parts = h.split('</section><section class="pd-card !p-4 mt-3">'), planH = parts[0] + '</section>', taskH = '<section class="pd-card !p-4">' + parts[1];
     var L0 = lead(); L0.next = L0.next || (L0.next_at || '').replace('T', ' '); var pin = L0.next && !tasks.some(function (t) { return t.title === L0.next_note; }) ? '<li class="pd-task pd-pin' + (L0.due ? ' over' : '') + '"><button type="button" class="pd-tick" data-nclear aria-label="✓"></button><div class="min-w-0 flex-1"><span class="block text-sm text-ink-900" dir="auto">' + ic('pin', 'w-3.5 h-3.5 inline -mt-0.5 text-brand-600') + ' ' + esc(L0.next_note || T.follow) + '</span><small class="' + (L0.due ? 'text-red-600 font-semibold' : 'text-ink-500') + '">' + esc(L0.next) + '</small></div></li>' : '';
     // حالة العميل جوه نفس الفورم: تختار المرحلة والخطوة الجاية في مكان واحد
-    var cs = L0.stage, opts = [].map.call(document.querySelectorAll('#pd-stages [data-stg]'), function (b) { return '<option value="' + b.dataset.stg + '"' + (b.dataset.stg === cs ? ' selected' : '') + '>' + esc(b.textContent) + '</option>'; }).join('');
+    var cs = L0.stage, opts = [].map.call(document.querySelectorAll('#pd-stages [data-stg]:not([hidden])'), function (b) { return '<option value="' + b.dataset.stg + '"' + (b.dataset.stg === cs ? ' selected' : '') + '>' + esc(b.textContent) + '</option>'; }).join('');
     taskH = taskH.replace('<span data-stslot></span>', '<select id="pd-stg-sel" name="stage" title="' + esc(T.stageL) + '" class="' + (cs === 'won' ? 'won' : cs === 'lost' ? 'lost' : '') + '">' + opts + '</select>');
     taskH = taskH.replace('<ul class="space-y-1.5 mt-3">', '<ul class="space-y-1.5 mt-3">' + pin); if (pin) taskH = taskH.replace('<li class="text-xs text-ink-400 py-2">' + esc(T.noTasks) + '</li>', '');
     h = taskH; // خطط المتابعة اتشالت: كارت المهام بس
@@ -199,7 +199,7 @@
   }
   (function () { if (Object.keys(X.pipes || {}).length < 2) return; var meta = $('pd-meta'); if (!meta) return; var sel = document.createElement('select'); sel.id = 'pd-plsel'; sel.className = 'pd-plsel'; sel.title = T.pipe;
     sel.innerHTML = Object.keys(X.pipes).map(function (k) { return '<option value="' + esc(k) + '">' + esc(X.pipes[k]) + '</option>'; }).join(''); meta.parentNode.insertBefore(sel, meta.nextSibling);
-    sel.addEventListener('change', function () { api({ action: 'field', id: lead().id, f: 'pipeline', v: sel.value }).then(function (j) { if (j && j.ok === false) return fail(j); toast(T.saved); }); }); })();
+    sel.addEventListener('change', function () { api({ action: 'field', id: lead().id, f: 'pipeline', v: sel.value }).then(function (j) { if (j && j.ok === false) return fail(j); toast(T.saved); LP.refresh(); }); }); })();
   // حفظ أي حقل مخصّص بمجرد تغييره
   (function () { var p = $('pd-p-dt'); if (!p) return; p.addEventListener('change', function (e) { var el = e.target.closest('[data-fv]'); if (!el) return; api({ action: 'field', id: lead().id, f: el.dataset.fv, v: el.value }).then(function (j) { if (j && j.ok === false) return fail(j); toast(T.saved); }).catch(function () { fail(); }); }); })();
 

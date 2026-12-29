@@ -3838,3 +3838,9 @@ button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-
 .gl-ch{margin-bottom:1rem}.gl-ch figure p{display:flex;justify-content:space-between;direction:ltr;font-size:.75rem;color:rgb(var(--ink-600))}
 .pg-head h1,.pg-head h1>button,.pg-head h1>button span{max-width:none;min-width:0}
 .pg-head h1 .pg-t{white-space:normal;overflow:visible}
+/* إعدادات العملاء: مراحل كل مسار */
+.ps-form{display:grid;gap:.6rem}.ps-p{border:1px solid rgb(var(--ink-200));border-radius:14px;background:rgb(var(--surface))}.ps-p>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;padding:.7rem .9rem;min-height:44px}.ps-p>summary b{font-size:.875rem;color:rgb(var(--ink-900))}
+.ps-flow{display:flex;flex-wrap:wrap;gap:.3rem;min-width:0}.ps-flow i{font-style:normal;font-size:.6875rem;border-radius:999px;padding:.15rem .55rem}.ps-p fieldset{border-top:1px solid rgb(var(--ink-100));padding:.7rem .9rem .9rem;min-width:0}.ps-p legend{float:inline-start;width:100%;font-size:.75rem;font-weight:600;color:rgb(var(--ink-700));margin-bottom:.5rem}.ps-p legend+*{clear:both}
+.ps-on{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:.5rem}.ps-s label{display:flex;align-items:center;gap:.5rem;min-height:40px;padding:.3rem .7rem;border:1px solid rgb(var(--ink-200));border-radius:10px;font-size:.8125rem;color:rgb(var(--ink-800));cursor:pointer}.ps-s em{margin-inline-start:auto;font-style:normal;font-size:.75rem;color:rgb(var(--ink-600))}.ps-s select:not([hidden]){margin-top:.35rem!important;width:100%}
+.ps-nm{display:grid;gap:.5rem}.ps-nm>div{display:grid;grid-template-columns:9rem 1fr 1fr;gap:.5rem;align-items:center;font-size:.8125rem;color:rgb(var(--ink-700))}@media (max-width:767px){.ps-nm>div{grid-template-columns:1fr 1fr}.ps-nm>div>span{grid-column:1/-1}}.ps-form>.btn-primary{justify-self:start}
+#pd-stages [hidden]{display:none!important}

@@ -50,7 +50,7 @@ function crm_dup_msg(array $l): string { return crm_can_edit($l) ? t('البيا
 /** تغيير المرحلة من مكان واحد: السجل، وسبب الخسارة، ومنصة الإعلانات. بيرجع true لو تغيّرت */
 function crm_stage_set(array $l, string $s, string $lost = ''): bool
 {
-    $stages = crm_stages(); if (!isset($stages[$s]) || $s === (string)$l['stage']) return false;
+    if (!isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))[$s]) || $s === (string)$l['stage']) return false; // مراحل مسار العميل فقط
     db()->prepare("UPDATE crm_leads SET stage = ?, lost_reason = IF(? = 'lost', lost_reason, NULL) WHERE id = ? AND workspace_id = ?")->execute([$s, $s, (int)$l['id'], (int)ws('id')]);
     crm_act_stage((int)$l['id'], (string)$l['stage'], $s);
     if ($s === 'lost') crm_set_lost_reason((int)$l['id'], $lost);
@@ -585,7 +585,7 @@ function crm_add_to_sequence(array $l, string $seq, string $acc, string $seqName
     if (empty($c['id'])) throw new CrmException(t('Apollo ماقبلش يضيف العميل كجهة اتصال.'));
     crm_api('/emailer_campaigns/' . rawurlencode($seq) . '/add_contact_ids', ['emailer_campaign_id' => $seq, 'contact_ids' => [(string)$c['id']], 'send_email_from_email_account_id' => $acc]);
     crm_act_add((int)$l['id'], 'email', t('اتضاف لـ Sequence: %s', $seqName ?: $seq));
-    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
+    if ($l['stage'] === 'new' && isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))['contacted'])) { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
     log_activity('crm.sequence', $l['id'] . ' ' . $seq);
 }
 
@@ -754,7 +754,7 @@ function crm_send_email(array $l, string $subject, string $text, string $via = '
     if (!$sent) throw ($err ?: new CrmException(t('العميل ده مالوش إيميل.')));
     crm_act_add((int)$l['id'], 'email', ($via !== '' ? $via . ' ' : '') . '“' . $subject . '”' . "\n" . mb_substr($text, 0, 1500));
     db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]);
-    if ($l['stage'] === 'new') { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
+    if ($l['stage'] === 'new' && isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))['contacted'])) { db()->prepare("UPDATE crm_leads SET stage = 'contacted' WHERE id = ?")->execute([(int)$l['id']]); crm_act_stage((int)$l['id'], 'new', 'contacted'); }
     return ['token' => $tok, 'sent' => $sent];
 }
 /** #72 قالب HTML للإيميل (لوجو ولون وتوقيع) + #73 رابط إلغاء الاشتراك في كل إيميل */
@@ -2046,7 +2046,7 @@ function crm_lead_card(array $r, int $acts = 0): array
     static $src = null; if ($src === null) $src = crm_sources();
     $wa = $r['phone'] ? crm_wa_digits($r['phone']) : '';
     $j = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'title' => (string)$r['title'], 'company' => (string)$r['company'], 'phone' => (string)$r['phone'], 'email' => (string)$r['email'], 'wa' => $wa, 'phones' => array_values(array_filter(array_merge([(string)$r['phone']], json_decode((string)($r['phones'] ?? ''), true) ?: []))), 'emails' => array_values(array_filter(array_merge([(string)$r['email']], json_decode((string)($r['emails'] ?? ''), true) ?: []))),
-            'src' => ($src[$r['source']] ?? $r['source']), 'stage' => $r['stage'], 'owner' => (int)$r['owner_id'], 'tags' => (string)$r['tags'], 'country' => crm_country_label((string)$r['country']), 'cc' => crm_country_iso((string)$r['country']),
+            'src' => ($src[$r['source']] ?? $r['source']), 'stage' => $r['stage'], 'pl' => (string)($r['pipeline'] ?? 'sales'), 'owner' => (int)$r['owner_id'], 'tags' => (string)$r['tags'], 'country' => crm_country_label((string)$r['country']), 'cc' => crm_country_iso((string)$r['country']),
             'added' => fmt_date($r['created_at'], 'd/m/Y'), 'last' => $r['last_contact_at'] ? fmt_date($r['last_contact_at'], 'd/m/Y') : '', 'next' => $r['next_at'] ? fmt_date($r['next_at'], 'd/m/Y H:i') : '', 'next_note' => crm_note_tr((string)$r['next_note']), 'value' => (float)($r['deal_value'] ?? 0), 'due' => !empty($r['next_at']) && (string)$r['next_at'] <= crm_eod() ? 1 : 0];
     [$j['score'], $j['why']] = crm_score($r, $acts);
     return $j;

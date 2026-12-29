@@ -16,8 +16,9 @@
   var GR = [['#078248', '#0CD273'], ['#078248', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b'], ['#078248', '#2DD680'], ['#A52E3B', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function stagesPaint(v) { var ss = document.getElementById('pd-stg-sel'); if (ss && ss.value !== v) ss.value = v; var keys = Object.keys(C.stages), at = keys.indexOf(v);
-    $$('#pd-stages [data-stg]').forEach(function (b, i) { i = b.dataset.i != null ? +b.dataset.i : i; b.classList.toggle('on', b.dataset.stg === v); b.classList.toggle('done', v !== 'lost' && i < at && b.dataset.stg !== 'lost'); b.classList.toggle('lost', b.dataset.stg === 'lost'); });
-    $('pd-stage-pill').textContent = C.stages[v] || v; }
+    var S = C.st({ pl: cur ? jd(cur).pl : '', stage: v });
+    $$('#pd-stages [data-stg]').forEach(function (b, i) { b.hidden = !S[b.dataset.stg]; if (S[b.dataset.stg]) b.textContent = S[b.dataset.stg]; i = b.dataset.i != null ? +b.dataset.i : i; b.classList.toggle('on', b.dataset.stg === v); b.classList.toggle('done', v !== 'lost' && i < at && b.dataset.stg !== 'lost'); b.classList.toggle('lost', b.dataset.stg === 'lost'); });
+    $('pd-stage-pill').textContent = S[v] || v; }
   function contactPaint(d) {
     var ph = d.phones && d.phones.length ? d.phones : (d.phone ? [d.phone] : []), em = d.emails && d.emails.length ? d.emails : (d.email ? [d.email] : []);
     function wa(p) { var x = String(p).replace(/\D/g, ''); return x.length >= 8 ? x : ''; }
@@ -99,7 +100,7 @@
   dl.addEventListener('click', function (e) { if (!e.target.closest('.pd-hm') && !e.target.closest('#pd-stage-pill,#pd-due-pill,[data-hnext]')) hmClose(); });
   $('pd-name').addEventListener('click', function () { $('pd-edit').click(); }); $('pd-name').title = L.hEdit;
   $('pd-stage-pill').addEventListener('click', function () { var v = $('pd-stage').value;
-    hmOpen(this, '<b>' + esc(L.hStage) + '</b>' + Object.keys(C.stages).map(function (k) { return '<button type="button" data-hs="' + k + '" class="' + (k === v ? 'on' : '') + '">' + esc(C.stages[k]) + '</button>'; }).join('')); });
+    hmOpen(this, '<b>' + esc(L.hStage) + '</b>' + Object.keys(C.st(jd(cur))).map(function (k) { return '<button type="button" data-hs="' + k + '" class="' + (k === v ? 'on' : '') + '">' + esc(C.st(jd(cur))[k]) + '</button>'; }).join('')); });
   function nextMenu(anchor) { var nb = $('pd-next-b');
     hmOpen(anchor, '<b>' + esc(L.hNext) + '</b>' + [].map.call(nb.querySelectorAll('[data-when]'), function (x) { return '<button type="button" data-hw="' + esc(x.dataset.when) + '">' + esc(x.textContent) + '</button>'; }).join('') + '<label>' + esc(L.hAt) + '<input type="datetime-local" data-dp-now data-hat></label>'); }
   $('pd-due-pill').addEventListener('click', function () { nextMenu(this); });
@@ -144,7 +145,7 @@
   function upd(r, k, v) { var d = jd(r); d[k] = v; r.dataset.j = JSON.stringify(d); if (k === 'stage' || k === 'owner') r.dataset[k] = String(v); if (k === 'stage' && r.querySelector) { var fs = r.querySelector('.pr-uf [name=stage]'); if (fs) fs.value = v; } if (r === cur) heatPaint(d); }
   function bulk(ids, op, extra) { var d = { action: 'bulk', op: op, 'ids[]': ids }; Object.keys(extra).forEach(function (k) { d[k] = extra[k]; }); return post(C.importUrl, d); }
   $('pd-stage').addEventListener('change', function () { var v = this.value, r = cur, was = jd(r).stage, back = function () { if (r === cur) { $('pd-stage').value = was; stagesPaint(was); } }; bulk([jd(r).id], 'stage', { stage: v }).then(function (j) { if (!j.ok) { back(); return toast(j.error || L.err, 'error'); }
-    upd(r, 'stage', v); var sp = q(r, '[data-stage-pill]'); if (sp) { (sp.firstChild || sp).textContent = C.stages[v] || v; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + v); } r.dataset.sStage = v; if (v === 'won') { confetti(); toast(L.won); } else toast(L.saved); if (r === cur) loadActs(r, jd(r)); }).catch(function () { back(); no(); }); });
+    upd(r, 'stage', v); var sp = q(r, '[data-stage-pill]'); if (sp) { (sp.firstChild || sp).textContent = C.st(jd(r))[v] || v; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + v); } r.dataset.sStage = v; if (v === 'won') { confetti(); toast(L.won); } else toast(L.saved); if (r === cur) loadActs(r, jd(r)); }).catch(function () { back(); no(); }); });
   if ($('pd-owner')) $('pd-owner').addEventListener('change', function () { var el = this, v = el.value, r = cur, was = jd(r).owner, back = function () { if (r === cur) el.value = String(was || 0); }; bulk([jd(r).id], 'owner', { owner: v }).then(function (j) { if (!j.ok) { back(); return toast(j.error || L.err, 'error'); } upd(r, 'owner', +v); dirty.push(r); toast(L.saved); }).catch(function () { back(); no(); }); });
   $('pd-tag-f').addEventListener('submit', function (e) { e.preventDefault(); var t = this.t.value.trim(), r = cur, f = this; if (!t) return;
     bulk([jd(r).id], 'tag', { tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); if (j.done === 0) { f.t.value = ''; return; } var d = jd(r), nt = (d.tags ? d.tags + ', ' : '') + t; upd(r, 'tags', nt); r.dataset.q += ' ' + t.toLowerCase(); dirty.push(r); if (r === cur) { tags(nt); f.t.value = ''; } }).catch(no); });
@@ -217,7 +218,7 @@
   var HK = { data: [], open: [] };
   // تحديث العميل بعد أي عملية من الأدوات: بيانات الكارت من السيرفر + الصف في القايمة
   function refresh() { var r = cur; if (!r) return Promise.resolve(); return fetch(C.selfUrl + '&ajax=card&id=' + jd(r).id, { credentials: 'same-origin' }).then(function (x) { return x.text(); }).then(function (t) { var j = JSON.parse(t.slice(t.indexOf('{'))); if (!j.ok) return;
-      r.dataset.j = JSON.stringify(j.d); r.dataset.stage = j.d.stage; r.dataset.sStage = j.d.stage; var sp = q(r, '[data-stage-pill]'), sf = q(r, '.pr-uf [name=stage]'); (sp.firstChild || sp).textContent = C.stages[j.d.stage] || j.d.stage; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + j.d.stage); sf.value = j.d.stage; if (cur === r) open(r); if (H.onChange) H.onChange(r, j.d); }); }
+      r.dataset.j = JSON.stringify(j.d); r.dataset.stage = j.d.stage; r.dataset.sStage = j.d.stage; var sp = q(r, '[data-stage-pill]'), sf = q(r, '.pr-uf [name=stage]'); (sp.firstChild || sp).textContent = C.st(j.d)[j.d.stage] || j.d.stage; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + j.d.stage); sf.value = j.d.stage; if (cur === r) open(r); if (H.onChange) H.onChange(r, j.d); }); }
   function rowFor(d) { var e = document.createElement('div'); e.dataset.j = JSON.stringify(d); e.dataset.id = d.id; e.dataset.stage = d.stage; e.dataset.q = ''; return e; }
   function openId(id) { return fetch(C.selfUrl + '&ajax=card&id=' + id, { credentials: 'same-origin' }).then(function (x) { return x.text(); }).then(function (t) { var j = JSON.parse(t.slice(t.indexOf('{')));
     if (!j.ok) throw new Error('no lead'); var ex = document.querySelector('[data-mk-row][data-id="' + id + '"]'); if (ex) { ex.dataset.j = JSON.stringify(j.d); open(ex); } else open(rowFor(j.d)); }).catch(function () { toast(L.err, 'error'); }); }
