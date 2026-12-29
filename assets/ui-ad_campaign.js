@@ -170,11 +170,16 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   /* ---------- تشغيل / إيقاف (بتأكيد) ---------- */
   var pop = $('acp-pop');
   pop.addEventListener('click', function (e) { if (e.target === pop || e.target.closest('[data-x]')) pop.close(); });
+  // طلب لم يصل تأكيده: نقرأ ما على المنصة الآن ونرسمه، ولا نفترض أنه نُفّذ أو لم يُنفّذ
+  function reread(say) { return post({ action: 'state' }).then(function (j) { if (!j.ok) throw 0; var s = j.state; A.status = s.status || A.status; if (s.budget) A.budget = s.budget;
+      A.sets.forEach(function (x) { var n = s.sets[x.id]; if (n) { x.status = n.status || x.status; if (n.budget) x.budget = n.budget; } x.ads.forEach(function (a) { if (s.ads[a.id]) a.status = s.ads[a.id]; }); });
+      hero(); sets(); insights(); toast(f(T.noConf, say()), 'error'); return true; }).catch(function () { toast(T.noConfX, 'error'); return false; }); }
+  function stTxt(ref) { return ref.name + ': ' + (T[ref.status] || ref.status); }
   function applyStatus(ref, to, btn) { var d = { action: ref.kind, to: to }; Object.keys(ref.extra || {}).forEach(function (k) { d[k] = ref.extra[k]; }); if (to === 'active') d.confirm_spend = '1';
     if (btn) btn.classList.add('busy');
-    return post(d).then(function (j) { if (btn) btn.classList.remove('busy'); if (!j.ok) { toast(j.msg || T.err, 'error'); return false; }
+    return post(d).then(function (j) { if (!j.ok && j.unknown) throw 0; if (btn) btn.classList.remove('busy'); if (!j.ok) { toast(j.msg || T.err, 'error'); return false; }
       ref.status = to; var tt = toast(to === 'paused' ? (T.pausedMsg || j.msg || T.saved) : (j.msg || T.saved)); if (to === 'paused' && tt) { var ub = document.createElement('button'); ub.type = 'button'; ub.className = 'ms-2 underline font-semibold'; ub.textContent = T.undo; ub.onclick = function () { tt.remove(); if ($('acp-prev').open) $('acp-prev').close(); ask(ref); }; tt.appendChild(ub); } if (ref.kind === 'campaign_status') hero(); sets(); insights(); if ($('acp-prev').open && ref.kind === 'ad_status') preview(ref.id); return true; })
-      .catch(function () { if (btn) btn.classList.remove('busy'); toast(T.err, 'error'); return false; }); }
+      .catch(function () { return reread(function () { return stTxt(ref); }).then(function (ok) { if (btn) btn.classList.remove('busy'); if (ok && $('acp-prev').open && ref.kind === 'ad_status') preview(ref.id); return ok; }); }); } // عند القراءة تُغلق نافذة التأكيد: الوضع الحقيقي معروض
   function ask(ref, btn) { var st = ref.status, act = on(st);
     if (!act && st !== 'paused') return; if (!act && !A.spend) return toast(T.ownerOnly, 'error');
     if (!A.spend) return toast(T.ownerOnly, 'error');
@@ -204,14 +209,15 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
     fm.addEventListener('submit', function (e) { e.preventDefault(); go.disabled = true; go.textContent = T.loading; var d = { action: 'budget', amount: amt(), type: fm.querySelector('[name=type]:checked').value, confirm_spend: '1' }; if (set) d.adset_id = set.id;
       var fire = function () { post(d).then(function (j) {
         if (j.need === 'big') { go.disabled = false; go.textContent = T.save; pop.close(); return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.save }); }
+        if (!j.ok && j.unknown) throw 0;
         if (!j.ok) { go.disabled = false; go.textContent = T.save; return toast(j.msg || T.err, 'error'); } var nb = { amount: j.amount == null ? +d.amount : +j.amount, type: d.type }; if (set) set.budget = nb; else A.budget = nb; pop.close(); undoBudget(toast(j.msg || T.saved), set, b); hero(); sets(); insights(); })
-        .catch(function () { go.disabled = false; go.textContent = T.save; toast(T.err, 'error'); }); }; fire(); });
+        .catch(function () { return reread(function () { return budgetText(set ? set.budget : A.budget); }).then(function (ok) { if (ok && pop.open) pop.close(); go.disabled = false; go.textContent = T.save; }); }); }; fire(); });
     pop.showModal(); fm.amount.focus(); fm.amount.select(); }
   // تراجع عن آخر تعديل: يعيد المبلغ السابق بعد تأكيد، ويمر بفحوص الخادم نفسها
   function undoBudget(tt, set, old) { if (!tt || !(+old.amount > 0)) return; var ub = document.createElement('button'); ub.type = 'button'; ub.className = 'ms-2 underline font-semibold'; ub.textContent = T.undo; tt.appendChild(ub);
     ub.onclick = function () { tt.remove(); var d = { action: 'budget', amount: +old.amount, type: old.type || 'daily', confirm_spend: '1', undo: '1' }; if (set) d.adset_id = set.id;
-      var fire = function () { post(d).then(function (j) { if (j.need === 'big') return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.undo }); if (!j.ok) return toast(j.msg || T.err, 'error');
-        var nb = { amount: d.amount, type: d.type }; if (set) set.budget = nb; else A.budget = nb; toast(j.msg || T.saved); hero(); sets(); insights(); }).catch(function () { toast(T.err, 'error'); }); };
+      var fire = function () { post(d).then(function (j) { if (j.need === 'big') return fxOk(j.msg, function () { d.confirm_big = '1'; fire(); }, { danger: true, ok: T.undo }); if (!j.ok && j.unknown) throw 0; if (!j.ok) return toast(j.msg || T.err, 'error');
+        var nb = { amount: d.amount, type: d.type }; if (set) set.budget = nb; else A.budget = nb; toast(j.msg || T.saved); hero(); sets(); insights(); }).catch(function () { return reread(function () { return budgetText(set ? set.budget : A.budget); }); }); };
       fxOk(f(T.undoB, budgetText(old)), fire, { ok: T.undo }); }; }
   var cp = $('acp-copy'); if (cp) cp.addEventListener('click', function () { fxOk(f(T.copyQ, camp.name), function () { var sp = cp.querySelector('span'), w = sp.textContent; cp.disabled = true; sp.textContent = T.loading;
     post({ action: 'copy' }).then(function (j) { toast(j.msg || T.err, j.ok ? 'success' : 'error'); }).catch(function () { toast(T.copyU, 'error'); }).then(function () { cp.disabled = false; sp.textContent = w; }); }, { ok: T.copyB }); });
