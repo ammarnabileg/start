@@ -11986,4 +11986,8 @@ Here is your quote: %s
     'لم تصل نتيجة من خدمة التوليد.' => 'The generation service returned no result.',
     'تعذّر قياس سرعة الموقع من Google PageSpeed (رمز الخطأ %s).' => 'Google PageSpeed could not measure this website (error code %s).',
     'لم يصل رد من Google PageSpeed، فلم تُقس سرعة الموقع.' => 'No reply from Google PageSpeed, so the website speed was not measured.',
+    "المنشور غير موجود. ربما حُذف أو نُشر." => "Post not found. It may have been deleted or published.",
+    "أبقِ حسابًا واحدًا على الأقل من حسابات هذا المنشور. للنشر على حسابات أخرى وحدها أنشئ منشورًا جديدًا." => "Keep at least one of this post's original accounts selected. To post only to other accounts, create a new post.",
+    "حُفظ التعديل على: %1\$s، ولم يُحفظ على: %2\$s. السبب: %3\$s" => "The edit was saved on: %1\$s, but not on: %2\$s. Reason: %3\$s",
+    "كان على %s منشور في الموعد نفسه، فجمعناه مع هذا المنشور وبقي نصه كما هو. عدّله من «تعديل المنشور»." => "%s already had a post at the same time, so we combined it with this post and kept its text. Change it from “Edit post”.",
 ];

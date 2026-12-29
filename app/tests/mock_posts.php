@@ -37,6 +37,9 @@ elseif (!empty($s['camps']) && $u === '/v1/ads/campaigns') $r = ['campaigns' => 
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => $k2 ? 'prof2' : 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_map(function ($a) use ($k2) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => $k2 ? 'prof2' : 'prof1']; }, $acc)];
 elseif (strpos($u, '/validate') !== false) $r = ['valid' => true];
+elseif (!empty($s['iso']) && strpos($u, '/v1/posts/') === 0 && isset($s['posts'][$pq = explode('/', $u)[3]]) && $s['posts'][$pq]['_key'] !== $key) { $code = 404; $r = ['error' => 'Post not found']; } // كل مفتاح لا يرى إلا منشوراته، ولا يقبل حسابات غيره
+elseif (!empty($s['iso']) && in_array($m, ['POST', 'PUT'], true) && preg_match('#^/v1/posts(/\w+)?$#', $u) && array_diff(array_map(function ($p) { return $p['accountId']; }, $b['platforms'] ?? []), array_column($acc, '_id'))) { $code = 403; $r = ['error' => 'One or more accounts do not belong to this user']; }
+elseif (!empty($s['iso']) && $u === '/v1/posts' && $m === 'GET') { $l = array_values(array_filter($s['posts'], function ($p) use ($key) { return $p['_key'] === $key && (empty($_GET['status']) || $p['status'] === $_GET['status']) && (empty($_GET['externalId']) || ($p['externalId'] ?? '') === $_GET['externalId']); })); $r = ['posts' => (int)($_GET['page'] ?? 1) > 1 ? [] : $l, 'pagination' => ['total' => count($l), 'pages' => 1]]; }
 elseif ($u === '/v1/posts' && $m === 'GET') {
     $l = array_values(array_filter($s['posts'], function ($p) use ($key) { return $p['_key'] === $key && (empty($_GET['status']) || $p['status'] === $_GET['status']); }));
     if ($s['hide'] > 0) { $s['hide']--; $l = array_values(array_filter($l, function ($p) { return empty($p['_late']); })); }

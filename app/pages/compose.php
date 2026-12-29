@@ -681,6 +681,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 $payload['isDraft'] = $old['mode'] === 'draft';
                 $ru = pub_update_post($z, $editId, $payload); $ruSt = (string)($ru['post']['status'] ?? ($ru['status'] ?? ''));
                 log_activity('post.update', $editId);
+                if ($z instanceof ZernioMulti && $z->joined) flash('info', t('كان على %s منشور في الموعد نفسه، فجمعناه مع هذا المنشور وبقي نصه كما هو. عدّله من «تعديل المنشور».', implode('، ', array_unique($z->joined))));
                 flash('success', $old['mode'] !== 'now' ? t('تم حفظ التعديلات.') : (in_array($ruSt, ['published', 'publishing'], true) ? t('تم حفظ التعديلات ونشر المنشور.') : t('حُفظت التعديلات وأُرسل المنشور للنشر. تابع حالته في صفحة المنشورات.')));
                 redirect(url('posts'));
             } catch (ZernioException $ex) { $errors[] = pub_err_text($ex->getMessage()); }

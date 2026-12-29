@@ -838,6 +838,8 @@ class ZernioMulti extends Zernio
             return $this->clients[$id]->request($method, $path, $this->q($id, $query), $body, $multipart);
         }
 
+        if (($r1 = $this->onePost($method, $path, $query, $body)) !== null) return $r1;
+
         // 1) طلب خاص بحساب معين
         $acc = self::accountIn($path, $query, $body);
         if ($acc !== null && ($id = $this->connectionOf($acc)) !== null) {
@@ -906,6 +908,7 @@ class ZernioMulti extends Zernio
             if (isset($groups[$owner])) $groups = [$owner => $groups[$owner]] + $groups; // صاحب الطابور أولًا ليحجز الموعد
             if (count($groups) > 1 || !isset($groups[$owner])) $slot = $this->freeSlot($owner, $qp, array_keys($groups), (string)($body['queueId'] ?? ''));
         }
+        if (count($groups) > 1) $body['externalId'] = self::LINK . bin2hex(random_bytes(9)); // يجمع الأجزاء في منشور واحد
         $results = []; $made = []; $t0 = time();
         foreach ($groups as $id => $pls) {
             $b = ['platforms' => $pls] + $body;
@@ -941,6 +944,169 @@ class ZernioMulti extends Zernio
         return $out;
     }
 
+    /* ————— المنشور الواحد على أكثر من اتصال —————
+     * خدمة النشر لا تقبل في المنشور حسابات من مفتاحين، فنحفظ لكل اتصال جزءًا ونختم الأجزاء برقم مشترك (externalId).
+     * كل ما فوق هذه الطبقة يرى منشورًا واحدًا: القراءة تدمج، والتعديل والحذف وإعادة المحاولة تسري على الأجزاء كلها.
+     */
+    private const LINK = 'mp-';
+    /** true: التعامل مع الجزء وحده (إعادة توزيع الطوابير تنقل كل جزء بنفسها) */
+    public static $solo = false;
+    /** منصات كان لها منشور مستقل في الموعد نفسه فجُمع مع هذا المنشور وبقي نصه */
+    public $joined = [];
+
+    private static function aidOf($p): string { $a = is_array($p) ? ($p['accountId'] ?? '') : ''; return is_array($a) ? (string)($a['_id'] ?? '') : (string)$a; }
+    private static function linkOf(array $p): string { $x = $p['externalId'] ?? ''; return is_string($x) && strncmp($x, self::LINK, 3) === 0 ? $x : ''; }
+    private static function mediaSig(array $p): array { return array_map(function ($m) { return is_array($m) ? explode('?', (string)($m['url'] ?? ''))[0] : ''; }, array_values((array)($p['mediaItems'] ?? []))); }
+
+    /** [رقم الاتصال، المنشور كما هو محفوظ فيه] */
+    private function locate(string $id): array
+    {
+        $last = null;
+        foreach ($this->clients as $cid => $c) {
+            try { $r = $c->request('GET', '/v1/posts/' . rawurlencode($id)); return [(int)$cid, (array)($r['post'] ?? $r)]; } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; $last = $e; }
+        }
+        throw $last ?: new ZernioException(t('المنشور غير موجود. ربما حُذف أو نُشر.'), 404);
+    }
+
+    /** كل أجزاء المنشور: [رقم الاتصال => منشور] */
+    private function partsOf(int $cid, array $post): array
+    {
+        $out = [$cid => $post]; $k = self::linkOf($post); if ($k === '') return $out;
+        foreach ($this->clients as $id => $c) {
+            if ($id === $cid) continue;
+            foreach ((array)($c->request('GET', '/v1/posts', $this->q((int)$id, ['externalId' => $k, 'limit' => 10, 'profileId' => null]))['posts'] ?? []) as $x) if (is_array($x) && self::linkOf($x) === $k) { $out[$id] = $x; break; }
+        }
+        return $out;
+    }
+
+    /** أجزاء منشور واحد → منشور واحد */
+    private static function joinParts(array $parts): array
+    {
+        $parts = array_values($parts); if (count($parts) < 2) return $parts[0];
+        usort($parts, function ($a, $b) { return [(string)($a['createdAt'] ?? ''), (string)($a['_id'] ?? '')] <=> [(string)($b['createdAt'] ?? ''), (string)($b['_id'] ?? '')]; });
+        $o = $parts[0]; $pls = []; $st = [];
+        foreach ($parts as $x) {
+            $st[(string)($x['status'] ?? '')] = 1; $own = trim((string)($x['content'] ?? '')) !== trim((string)($o['content'] ?? '')) ? (string)$x['content'] : '';
+            foreach ((array)($x['platforms'] ?? []) as $pl) { if (is_array($pl) && $own !== '' && trim((string)($pl['customContent'] ?? '')) === '') $pl['customContent'] = $own; $pls[] = $pl; }
+            if (empty($o['queuedFromProfile']) && !empty($x['queuedFromProfile'])) { $o['queuedFromProfile'] = $x['queuedFromProfile']; if (!empty($x['queueId'])) $o['queueId'] = $x['queueId']; }
+        }
+        $o['platforms'] = $pls;
+        if (count($st) > 1) $o['status'] = isset($st['scheduled']) ? 'scheduled' : (isset($st['draft']) ? 'draft' : (isset($st['publishing']) ? 'publishing' : (isset($st['published']) || isset($st['partial']) ? 'partial' : 'failed')));
+        return $o;
+    }
+
+    /** قائمة: أجزاء المنشور الواحد في بطاقة واحدة، مكان أول جزء */
+    private static function joinList(array $posts): array
+    {
+        $by = []; foreach ($posts as $p) if (is_array($p) && ($k = self::linkOf($p)) !== '') $by[$k][] = $p;
+        $out = []; foreach ($posts as $p) { $k = is_array($p) ? self::linkOf($p) : ''; if ($k === '') { $out[] = $p; continue; } if (isset($by[$k])) { $out[] = self::joinParts($by[$k]); unset($by[$k]); } }
+        return $out;
+    }
+
+    /** طلب على منشور برقمه. null: ليس من هذه الطلبات */
+    private function onePost(string $method, string $path, array $query, $body): ?array
+    {
+        if (self::$solo || !preg_match('#^/v1/posts/([A-Za-z0-9]{6,64})(/edit|/unpublish|/retry)?$#', $path, $m)) return null;
+        $id = $m[1]; $act = $m[2] ?? ''; $body = is_array($body) ? $body : [];
+        if ($act === '' && $method === 'PUT') return $this->updateSplit($id, $body);
+        if (!($act === '' && in_array($method, ['GET', 'DELETE'], true)) && !($act !== '' && $method === 'POST')) return null;
+        $was = Zernio::$noCache; if ($method !== 'GET') Zernio::$noCache = true;
+        try { [$own, $post] = $this->locate($id); $parts = $this->partsOf($own, $post); } finally { Zernio::$noCache = $was; }
+        $send = function (int $cid) use ($method, $act, $parts, $query, $body) { return $this->clients[$cid]->request($method, '/v1/posts/' . rawurlencode((string)$parts[$cid]['_id']) . $act, $query, $body ?: null); };
+        if ($method === 'GET') return ['post' => ['_id' => $id] + self::joinParts($parts)];
+        if ($method === 'DELETE') { // المطلوب آخرًا: إن فشل جزء قبله بقي الرقم صالحًا لإعادة المحاولة
+            foreach ($parts as $cid => $x) if ($cid !== $own) { try { $send((int)$cid); } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; } }
+            return $send($own);
+        }
+        if ($act === '/retry') {
+            $r = null; foreach ($parts as $cid => $x) if (count($parts) === 1 || in_array((string)($x['status'] ?? ''), ['failed', 'partial'], true)) $r = $send((int)$cid);
+            return $r ?? $send($own);
+        }
+        $acc = (string)($body['accountId'] ?? ''); $pf = (string)($body['platform'] ?? '');
+        foreach ($parts as $cid => $x) foreach ((array)($x['platforms'] ?? []) as $pl) if ($acc !== '' ? self::aidOf($pl) === $acc : ($pl['platform'] ?? '') === $pf) return $send((int)$cid);
+        return $send($own);
+    }
+
+    /**
+     * تعديل منشور: كل اتصال يأخذ حساباته. جزء موجود يُعدَّل، وناقص يُنشأ، وما أُزيلت حساباته كلها يُحذف.
+     * حساب له منشور مستقل في الموعد نفسه: نجمعهما ويبقى نصه، فلا يتكرر النشر ولا يضيع نص.
+     */
+    public function updateSplit(string $id, array $payload): array
+    {
+        $path = function (array $p): string { return '/v1/posts/' . rawurlencode((string)$p['_id']); };
+        $this->joined = []; $was = Zernio::$noCache; Zernio::$noCache = true;
+        try {
+            [$owner, $old] = $this->locate($id); $old += ['_id' => $id]; $parts = $this->partsOf($owner, $old);
+            $has = isset($payload['platforms']) && is_array($payload['platforms']) && $payload['platforms']; $groups = [];
+            if ($has) foreach ($payload['platforms'] as $pl) $groups[$this->connectionOf(self::aidOf($pl)) ?? $owner][] = $pl;
+            else foreach ($parts as $cid => $x) $groups[$cid] = null;
+            $qp = (string)($payload['queuedFromProfile'] ?? ''); $qo = $qp === '' ? $owner : array_search($qp, $this->profiles, true); $qo = $qo === false ? $owner : (int)$qo;
+            if (count($parts) === 1 && array_keys($groups) === [$owner] && $qo === $owner) return $this->clients[$owner]->request('PUT', $path($old), [], $payload);
+
+            $tz = (string)($payload['timezone'] ?? 'UTC') ?: 'UTC'; $at = function ($v) use ($tz): int { try { return (string)$v === '' ? 0 : (new DateTime((string)$v, new DateTimeZone($tz)))->getTimestamp(); } catch (Throwable $e) { return 0; } };
+            $txt = function ($p): string { return trim((string)($p['content'] ?? '')); };
+            $when = $qp !== '' && !isset($groups[$qo]) ? $this->freeSlot($qo, $qp, array_keys($groups), (string)($payload['queueId'] ?? '')) : '';
+            $t0 = $at($old['scheduledFor'] ?? ''); $t1 = $when !== '' ? $at($when) : $at($payload['scheduledFor'] ?? ''); $join = [];
+            foreach ($groups as $cid => $pls) {
+                if (isset($parts[$cid])) continue;
+                $mine = array_map([self::class, 'aidOf'], $pls);
+                foreach (['scheduled', 'draft'] as $st) for ($pg = 1; $pg <= 5; $pg++) {
+                    $l = (array)($this->clients[$cid]->request('GET', '/v1/posts', $this->q((int)$cid, ['status' => $st, 'limit' => 100, 'page' => $pg, 'sortBy' => $st === 'draft' ? 'created-desc' : 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
+                    foreach ($l as $x) {
+                        if (!is_array($x) || self::linkOf($x) !== '' || !array_intersect($mine, array_map([self::class, 'aidOf'], (array)($x['platforms'] ?? [])))) continue;
+                        $tx = $at($x['scheduledFor'] ?? ''); $eq = in_array($txt($x), [$txt($old), $txt($payload)], true);
+                        if (($tx || $eq) && ($tx === $t0 || ($t1 && $tx === $t1))) { $parts[$cid] = $x; if (!$eq) $join[$cid] = 1; break 3; }
+                    }
+                    if (count($l) < 100) break;
+                }
+            }
+        } finally { Zernio::$noCache = $was; }
+
+        $fix = function (array $b, string $w) use ($tz): array { // موعد ثابت بتوقيت الشركة، بدل طابور لا يملكه هذا الاتصال
+            unset($b['queuedFromProfile'], $b['queueId']); $z = new DateTimeZone($tz); $b['scheduledFor'] = (new DateTime($w, $z))->setTimezone($z)->format('Y-m-d\TH:i:s'); $b['timezone'] = $tz; return $b; };
+        $order = array_keys($groups); $lead = $qp !== '' ? $qo : $owner; usort($order, function ($a, $b) use ($lead) { return ($b === $lead) <=> ($a === $lead); });
+        $link = ''; foreach ($parts as $x) if ($link === '') $link = self::linkOf($x); if ($link === '' && count($order) > 1) $link = self::LINK . bin2hex(random_bytes(9));
+        $keepMedia = isset($payload['mediaItems']) && self::mediaSig($payload) === self::mediaSig($old); $live = ['published', 'publishing'];
+        $out = null; $done = []; $bad = []; $gone = [];
+        foreach ($order as $cid) {
+            $x = $parts[$cid] ?? null; $pls = $groups[$cid]; $b = $payload; $t = time(); $names = self::partNames($pls ?? (array)($x['platforms'] ?? []));
+            if ($x && in_array((string)($x['status'] ?? ''), $live, true)) continue; // نُشر جزؤه
+            if ($pls !== null) {
+                if ($x && ($cid !== $owner)) {
+                    $mine = array_map([self::class, 'aidOf'], $pls); $theirs = []; foreach ((array)($x['platforms'] ?? []) as $p0) $theirs[self::aidOf($p0)] = $p0;
+                    if (isset($join[$cid])) {
+                        $own = function (array $p0) use ($x) { return trim((string)($p0['customContent'] ?? '')) !== '' ? (string)$p0['customContent'] : (string)($x['content'] ?? ''); };
+                        foreach ($pls as &$pl) if (isset($theirs[self::aidOf($pl)]) && trim((string)($pl['customContent'] ?? '')) === '') { $pl['customContent'] = $own($theirs[self::aidOf($pl)]); $this->joined[] = self::partNames([$pl]); } unset($pl);
+                        foreach ($theirs as $a => $p0) if (!in_array((string)$a, $mine, true)) $pls[] = ['customContent' => $own($p0)] + $p0;
+                        unset($b['mediaItems']);
+                    } elseif (self::linkOf($x) === '') foreach ($theirs as $a => $p0) if (!in_array((string)$a, $mine, true)) $pls[] = $p0;
+                }
+                $b['platforms'] = $pls;
+            }
+            if ($x && $cid !== $owner && $keepMedia && self::mediaSig($x) !== self::mediaSig($old)) unset($b['mediaItems']); // صورته الخاصة لم يغيّرها أحد
+            if ($link !== '') $b['externalId'] = $link;
+            try {
+                if ($qp !== '' && $cid !== $qo) { if ($when === '') $when = $this->freeSlot($qo, $qp, $order, (string)($payload['queueId'] ?? '')); $b = $fix($b, $when); }
+                if ($x) $r = $this->clients[$cid]->request('PUT', $path($x), [], $b);
+                else {
+                    if (!empty($b['scheduledFor'])) $b = $fix($b, (string)$b['scheduledFor']);
+                    if (!isset($b['recycling']) && !empty($old['recycling']['enabled'])) $b['recycling'] = array_intersect_key((array)$old['recycling'], array_flip(['enabled', 'gap', 'gapFreq', 'expireCount']));
+                    if (isset($b['recycling']) && empty($b['recycling']['enabled'])) unset($b['recycling']);
+                    try { $r = $this->clients[$cid]->request('POST', '/v1/posts', $this->q((int)$cid, []), $b); }
+                    catch (ZernioException $e) { $st = (int)$e->status; if (!($st === 0 || $st === 408 || $st >= 500) || ($r = $this->findPart((int)$cid, $b, $t)) === null) throw $e; }
+                }
+                if ($out === null || $cid === $owner) $out = $r; if ($qp !== '' && $cid === $qo) $when = (string)($r['post']['scheduledFor'] ?? $r['scheduledFor'] ?? '');
+                $done[] = $names;
+            } catch (Throwable $e) { if (!$done) throw $e; $bad[] = [$names, $e->getMessage()]; }
+        }
+        if (!$bad && $has) foreach ($parts as $cid => $x) if (!isset($groups[$cid]) && !in_array((string)($x['status'] ?? ''), array_merge($live, ['partial']), true)) {
+            try { $this->clients[$cid]->request('DELETE', $path($x)); } catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) $bad[] = [self::partNames((array)($x['platforms'] ?? [])), $e->getMessage()]; }
+        }
+        if ($bad) throw new ZernioPartial(t('حُفظ التعديل على: %1$s، ولم يُحفظ على: %2$s. السبب: %3$s', implode('، ', $done), implode('، ', array_column($bad, 0)), implode(' | ', array_unique(array_column($bad, 1)))), [(array)($out['post'] ?? $out)], true);
+        if ($out === null) throw new ZernioException(t('نُشر المنشور بالفعل. عدّله من صفحة التعديل على كل منصة.'), 409);
+        return $out;
+    }
+
     private static function partNames(array $pls): string
     {
         return implode('، ', array_unique(array_map(function ($p) { return function_exists('platform_label') ? platform_label((string)($p['platform'] ?? '')) : (string)($p['platform'] ?? ''); }, $pls)));
@@ -965,7 +1131,8 @@ class ZernioMulti extends Zernio
     /** مسودة طلب الموافقة تحتاج نسخة واحدة: يحذف الأجزاء الزائدة إن قُسّمت على أكثر من اتصال */
     public static function keepFirst(Zernio $z, array $r): void
     {
-        foreach (array_slice((array)($r['posts'] ?? []), 1) as $x) if (!empty($x['post']['_id'])) { try { $z->deletePost((string)$x['post']['_id']); } catch (Throwable $e) { error_log('keepFirst: ' . $e->getMessage()); } }
+        $was = self::$solo; self::$solo = true;
+        try { foreach (array_slice((array)($r['posts'] ?? []), 1) as $x) if (!empty($x['post']['_id'])) { try { $z->deletePost((string)$x['post']['_id']); } catch (Throwable $e) { error_log('keepFirst: ' . $e->getMessage()); } } } finally { self::$solo = $was; }
     }
 
     /** أقرب موعد في الطابور ليس فيه منشور مجدول على الاتصالات المطلوبة */
@@ -1023,6 +1190,7 @@ class ZernioMulti extends Zernio
             }
             if (isset($r['pagination']['total'], $out['pagination']['total'])) $out['pagination']['total'] += $r['pagination']['total'];
         }
+        if ($path === '/v1/posts' && !self::$solo && isset($out['posts']) && is_array($out['posts'])) { $n = count($out['posts']); $out['posts'] = self::joinList($out['posts']); if (isset($out['pagination']['total']) && ($d = $n - count($out['posts']))) $out['pagination']['total'] = max(count($out['posts']), $out['pagination']['total'] - $d); }
         return $out;
     }
 
