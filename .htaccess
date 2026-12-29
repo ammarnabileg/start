@@ -32,7 +32,7 @@ DirectoryIndex index.php
 # ردود البيانات (JSON) تُضغط كبقية الصفحات: كانت تُرسل كاملة
 <IfModule mod_filter.c>
   <IfModule mod_deflate.c>
-    AddOutputFilterByType DEFLATE application/json application/manifest+json image/svg+xml
+    AddOutputFilterByType DEFLATE application/json application/manifest+json image/svg+xml text/javascript
   </IfModule>
 </IfModule>
 # الملف الثابت الذي يحمل رقم إصداره (?v=) لا يتغير: يُحفظ في المتصفح سنة. وsw.js يُراجع دائمًا حتى يصل تحديثه
