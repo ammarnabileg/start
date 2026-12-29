@@ -40,6 +40,13 @@ foreach ([['stop_all', ['action' => 'stop_all', 'confirm_text' => 'STOP'], 'paus
 }
 $is('01 budgets saved', array_map('floatval', array_column($get()['camps'], 'b')), [11.0, 11.0, 11.0]); $set(['slow' => 0]); $h = $web('p=ad_builder'); $is('01 done list survives', strpos($h, 'c3|facebook') !== false, true);
 $r = $many(['action' => 'bulk_status', 'to' => 'paused', 'ids' => ['nope|facebook', 'c1|facebook']]); $is('01 unknown campaign is still refused', [$r['ok'] ?? null, strpos((string)($r['msg'] ?? ''), 'غير متاحة لك') !== false, $get()['camps']['c1']['status']], [false, true, 'paused']);
+// ad_campaign-05: غير موجودة غير «بلا أرقام»
+$code = function (string $q) use ($req) { $c = $req($q); $h = (string)curl_exec($c); return [(int)curl_getinfo($c, CURLINFO_RESPONSE_CODE), $h]; };
+$set(['camps' => ['c1' => $camp('c1'), 'cold' => $camp('cold') + ['old' => 1]], 'cut' => []]);
+[$n, $h] = $code('p=ad_campaign&id=nonexist&pf=facebook&r=7'); $is('05 unknown campaign is 404', [$n, strpos($h, 'الحملة غير موجودة') !== false], [404, true]);
+[$n, $h] = $code('p=ad_campaign&id=nonexist&pf=facebook&r=90'); $is('05 unknown campaign is 404 on 90 days', $n, 404);
+[$n, $h] = $code('p=ad_campaign&id=cold&pf=facebook&r=7'); $is('05 a campaign without numbers is 200', [$n, strpos($h, 'لا أرقام لهذه الحملة') !== false, strpos($h, 'r=90') !== false], [200, true, true]);
+[$n, $h] = $code('p=ad_campaign&id=c1&pf=facebook&r=7'); $is('04 chart library is not in the page', [$n, strpos($h, 'src="assets/vendor/echarts')], [200, false]);
 // ads-02: أربعون حملة معًا، ومحاولة ثانية لما ازدحم أو انقطع
 $c40 = []; for ($i = 1; $i <= 40; $i++) $c40["k$i"] = $camp("k$i"); $set(['camps' => $c40, 'slow' => 500, 'cut' => ['', '429', '', 'do504', '', '422']]); $t0 = microtime(true); $r = $many(['action' => 'stop_all', 'confirm_text' => 'STOP']); $el = microtime(true) - $t0;
 $st = array_count_values(array_column($get()['camps'], 'status')); $is('02 all but the refused one are stopped', [$r['ok'] ?? null, $st['paused'] ?? 0, $st['active'] ?? 0, strpos((string)($r['msg'] ?? ''), '39') !== false], [false, 39, 1, true]); $is('02 faster than one by one', $el < 18, true); echo sprintf("stop 40 campaigns, 0.5 s each, with a 429 and a cut: %.1f s\n", $el);
