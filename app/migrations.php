@@ -1806,4 +1806,9 @@ return [
         "ALTER TABLE media_files MODIFY folder VARCHAR(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '', DROP INDEX ws_folder, ADD INDEX ws_folder (workspace_id, folder, deleted_at, created_at)",
         "ALTER TABLE media_files DROP INDEX ws_sha, ADD INDEX ws_sha (workspace_id, sha1, deleted_at)",
     ],
+    // العملاء: ترتيب القائمة الافتراضي ومهام العميل الواحد من الفهرس
+    '128_leads_list_index' => [
+        "ALTER TABLE crm_leads ADD INDEX ws_pin (workspace_id, pinned, id)",
+        "ALTER TABLE crm_tasks ADD INDEX ws_lead (workspace_id, lead_id, done_at)",
+    ],
 ];
