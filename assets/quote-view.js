@@ -1,8 +1,8 @@
 /* عرض السعر التفاعلي: حساب الإجمالي، والموافقة، والسؤال، ونبضة القراءة */
 (function () {
   var C = JSON.parse(document.getElementById('qd').textContent), $ = function (i) { return document.getElementById(i); }, all = function (s) { return [].slice.call(document.querySelectorAll(s)); }, Q = C.it.map(function (x) { return x[0]; }), T = { total: 0 }, sent = false;
-  function rd(x) { return +(Math.round(+(x + 'e' + C.dp)) + 'e-' + C.dp) || 0; }
-  function mul(a, b) { return rd(+(a * b).toFixed(8)); }
+  function rd(x) { var a = Math.abs(x); return (x < 0 ? -1 : 1) * (+(Math.round(+(a + 'e' + C.dp)) + 'e-' + C.dp) || 0); }
+  function mul(a, b) { return rd(+(a * b).toPrecision(15)); }
   function f(v) { var w = Math.abs(v - Math.round(v)) < 0.0005; return (v.toLocaleString('en-US', { minimumFractionDigits: w ? 0 : C.dp, maximumFractionDigits: w ? 0 : C.dp }) + ' ' + C.cur).trim(); }
   function row(i) { return document.querySelector('.it[data-i="' + i + '"]'); }
   function pick() { var o = { on: [], q: {} }; C.it.forEach(function (x, i) { var c = row(i).querySelector('.tg'); if (!c || c.checked) o.on.push(i); if (x[3]) o.q[i] = Q[i]; }); return o; }

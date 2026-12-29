@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['doc'])) {
     $tx = is_numeric($in['tax'] ?? null) ? (float)$in['tax'] : -1; if (!$rows || $tx < 0 || $tx > 100) $J(['ok' => false, 'error' => t('اكتب الضريبة رقمًا من 0 إلى 100.')], 422);
     $cr = $s1($in['cur'] ?? '', 8); if (preg_match('/[<>"\d]/', $cr)) $J(['ok' => false, 'error' => t('اكتب رمز العملة، مثل SAR.')], 422);
     $txt = []; foreach (['from', 'no', 'date', 'valid', 'to', 'to2', 'about', 'ft'] as $k) if (isset($in['txt'][$k])) $txt[$k] = $s1($in['txt'][$k], $k === 'ft' || $k === 'from' ? 3000 : 300);
-    $lk = substr('crmdoc_' . $wid . '_' . (int)$d['id'], 0, 60); $g = db()->prepare('SELECT GET_LOCK(?, 5)'); $g->execute([$lk]); $g->fetchColumn();
+    $lk = substr('crmdoc_' . $wid . '_' . (int)$d['id'], 0, 60); $g = db()->prepare('SELECT GET_LOCK(?, 5)'); $g->execute([$lk]); if ((string)$g->fetchColumn() !== '1') $J(['ok' => false, 'error' => t('زميل يحفظ المستند الآن. أعد المحاولة بعد لحظات.')], 409);
     $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$dk]); $S = json_decode((string)$q->fetchColumn(), true) ?: [];
     if ((int)($S['rev'] ?? 0) !== (int)($in['rev'] ?? 0) && empty($in['force'])) $J(['ok' => false, 'conflict' => 1, 'rev' => (int)($S['rev'] ?? 0), 'error' => t('حفظ زميل نسخة أحدث من هذا المستند.')], 409);
     $S = ['rev' => (int)($S['rev'] ?? 0) + 1, 'by' => (string)(current_user()['name'] ?? ''), 'at' => date('Y-m-d H:i:s'), 'rows' => $rows, 'tax' => $tx, 'cur' => $cr, 't' => [$isInv ? 'i' : 'q' => $txt] + (array)($S['t'] ?? [])];
@@ -110,7 +110,7 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw -
   function n(v) { v = String(v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/\s/g, ''); if (v === '') return 0;
     if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) v = v.replace(/,/g, ''); else if (/^\d+,\d{1,3}$/.test(v)) v = v.replace(',', '.'); return /^(\d+\.?\d*|\.\d+)$/.test(v) ? parseFloat(v) : null; }
   function dp() { return /^(KWD|BHD|OMR|JOD|TND|LYD|IQD|د\.?ك|د\.?ب|ر\.?ع)/i.test(cur.value.trim()) ? 3 : 2; } // عملات بثلاث خانات عشرية
-  function rd(x) { var p = Math.pow(10, dp()); return Math.round((x + Number.EPSILON) * p) / p; }
+  function rd(x) { x = +x || 0; var a = +Math.abs(x).toPrecision(15), d = dp(); if (!(a < 1e15) || a < 1e-6) return a < 1e-6 ? 0 : x; return (x < 0 ? -1 : 1) * (+(Math.round(+(a + 'e' + d)) + 'e-' + d) || 0); } /* التقريب نفسه في رابط العرض والخادم */
   function f(x) { return x.toLocaleString('en-US', { minimumFractionDigits: dp(), maximumFractionDigits: dp() }) + (cur.value.trim() ? '\u00a0' + cur.value.trim() : ''); }
   var ok = true;
   function mark(el, bad) { el.style.boxShadow = bad ? 'inset 0 0 0 2px #dc2626' : ''; el.setAttribute('aria-invalid', bad ? 'true' : 'false'); if (bad) ok = false; }
