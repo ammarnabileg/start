@@ -236,6 +236,8 @@ $lvKey = 'crm_lastvisit_' . $wid . '_' . $uid; $now = date('Y-m-d H:i:s'); $lvAc
 /* الزيارة تبدأ بعد نصف ساعة بلا نشاط: تحديث الصفحة أو الرجوع إليها لا يصفّر «الجديد» */
 if (empty($_GET['ajax'])) { if ($lvAct !== '' && strtotime($lvAct) < time() - 1800) $lastVisit = $lvAct; if ($lastVisit !== (string)setting($lvKey . '_p', '')) save_setting($lvKey . '_p', $lastVisit); }
 if ((empty($_GET['ajax']) || $_GET['ajax'] === 'rows') && ($lvAct === '' || strtotime($lvAct) < time() - 60)) save_setting($lvKey, $now);
+if (($_GET['stat'] ?? '') === 'newweek') $SQ['newweek'] = "created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'"; // الرقمان نفساهما في «آخر 7 أيام» بالرئيسية
+if (($_GET['stat'] ?? '') === 'wonweek') $SQ['wonweek'] = 'id IN (' . implode(',', array_merge([0], array_map('intval', array_column(crm_sales((int)$wid, date('Y-m-d H:i:s', time() - 7 * 86400), date('Y-m-d H:i:s', time() + 60), can('crm.manage') ? null : (int)$uid, true), 1)))) . ')';
 $SQ['since'] = 'created_at > ' . db()->quote($lastVisit);
 $SQ['slalate'] = crm_late_sql() . ' AND created_at < ' . db()->quote(date('Y-m-d H:i:s', time() - max(5, (int)crm_sla_cfg()['mins']) * 60)); // «متأخرون الآن» في سرعة الرد
 $PAGE = 100;
@@ -374,6 +376,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
         <input type="hidden" name="pl" value="<?= e(implode(',', $plSel)) ?>"><div class="flex gap-2 mt-2"><button class="pr-plgo btn-primary flex-1 !py-1.5 !text-xs"><?= e(t('عرض')) ?></button><?php if ($canManage): ?><a href="<?= e(url('crm_capture')) ?>#s-stages" class="btn-ghost !py-1.5 !text-xs" title="<?= e(t('إدارة الـ Pipelines')) ?>"><?= ui_icon('sliders', 'w-4 h-4') ?></a><?php endif; ?></div></form></div></div>
     <?php endif; ?>
     <button type="button" class="hidden" data-mk-stat="since" data-mk-test="" aria-hidden="true"></button>
+    <?php $hs = ['newweek' => t('العملاء الجدد في آخر 7 أيام'), 'wonweek' => t('الصفقات الرابحة في آخر 7 أيام')][(string)($_GET['stat'] ?? '')] ?? ''; if ($hs !== ''): ?><button type="button" class="pr-since mb-3" data-mk-stat="<?= e((string)$_GET['stat']) ?>" data-mk-test=""><?= e($hs) ?></button><?php endif; ?>
     <?php if (($_GET['stat'] ?? '') === 'slalate'): ?><button type="button" class="pr-since mb-3" data-mk-stat="slalate" data-mk-test=""><?= e(t('تجاوزوا مهلة الرد ولم يُتواصل معهم')) ?></button><?php endif; ?>
     <div class="ui-kpis sl-strip" role="group" aria-label="<?= e(t('أرقام العملاء')) ?>">
       <?php foreach ([['_all', '', t('الكل'), $stat['all']], ['due', 'due=1', t('متابعات مستحقة'), $stat['due']],
