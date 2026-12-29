@@ -22,6 +22,13 @@ elseif ($u === '/v1/phone-numbers/num1/voice') { $s['voice'] = ['pstnForwardTo' 
 elseif ($u === '/v1/calls/call1') $r = ['call' => $c1 = ['_id' => 'call1', 'from' => '+14155550100', 'to' => '+966501110003', 'direction' => 'outbound', 'status' => 'completed', 'startedAt' => $iso, 'durationSeconds' => 20, 'profileId' => 'prof1', 'transcript' => [['speaker' => 'a', 'text' => 'ZZ hello']]]] + $c1;
 elseif ($u === '/v1/sms/opt-outs') { if (!empty($s['optErr'])) $code = (int)$s['optErr']; else $r = ['optOuts' => $s['opts'] ?? []]; }
 elseif ($u === '/v1/sms/messages') { $s['log'][] = ['sms ' . ($b['to'] ?? ''), '', '']; $r = ['id' => 'sm1']; }
+elseif (!empty($s['an']) && (strpos($u, '/v1/analytics') === 0 || $u === '/v1/accounts/follower-stats')) { // أرقام ثابتة: 12 منشورًا، وحسابان
+    $day = function (int $i) { return gmdate('Y-m-d', time() - $i * 86400); };
+    if ($s['an'] === 'err') { $code = 500; $r = ['error' => 'boom secret detail']; }
+    elseif ($u === '/v1/analytics') { $o = []; for ($i = 0; $i < 12; $i++) { $pl = $i < 3 ? 'instagram' : 'facebook'; $dd = $i < 3 ? $i * 2 + 1 : ($i < 8 ? 7 : 15); $o[] = ['_id' => "anp$i", 'content' => 'ZZ ' . $i, 'platform' => $pl, 'publishedAt' => $day($dd) . 'T10:00:00Z', 'mediaType' => 'image', 'analytics' => ['impressions' => 1000 + $i, 'reach' => 900, 'likes' => 10 + $i, 'comments' => 1, 'shares' => 1, 'clicks' => 2, 'engagementRate' => 1.2], 'platforms' => [['platform' => $pl, 'accountId' => 'acc_fb1', 'platformPostId' => "pp$i"]]]; } $r = ['posts' => $o, 'pagination' => ['total' => 12, 'pages' => 1]]; }
+    elseif ($u === '/v1/analytics/best-time') $r = ['slots' => [['day_of_week' => 1, 'hour' => 9, 'avg_engagement' => 10, 'post_count' => 4], ['day_of_week' => 3, 'hour' => 12, 'avg_engagement' => 20, 'post_count' => 5]]];
+    elseif ($u === '/v1/accounts/follower-stats') { $pt = []; for ($i = 12; $i >= 0; $i--) $pt[] = ['date' => $day($i), 'followers' => 1000 + (12 - $i) - ($i === 0 ? 1 : 0)]; $r = ['accounts' => [['_id' => 'acc_fb1', 'platform' => 'facebook', 'currentFollowers' => 1011, 'growth' => 11]], 'stats' => ['acc_fb1' => $pt]]; }
+}
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts' && ($_GET['profileId'] ?? '') === 'prof2') $r = ['accounts' => [['_id' => 'acc_z', 'platform' => 'facebook', 'username' => 'z', 'isActive' => true, 'profileId' => 'prof2']]]; // شركة ثانية بالمفتاح نفسه
 elseif (in_array($u, ['/v1/inbox/conversations', '/v1/inbox/comments'], true) && ($_GET['profileId'] ?? '') === 'prof2') $r = ['data' => []];
