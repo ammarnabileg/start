@@ -9894,4 +9894,6 @@ Here is your quote: %s
     'احفظ نسختي بدلها' => 'Save mine instead',
     "اعرضهم الآن" => "Show them now",
     "سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل." => "Outcome logged. No number was removed: delete the wrong one from the contact details.",
+    'حُفظ جزء، وبقي في النموذج ما لم يُحفظ.' => 'Part of it was saved. What\'s left in the form wasn\'t.',
+    'هذه البيانات مسجّلة باسم «%s». هل نفتح ملفه ونكمل خاناته الفارغة بما كتبته؟' => 'These details are already saved under "%s". Open their profile and fill its empty fields with what you typed?',
 ];
