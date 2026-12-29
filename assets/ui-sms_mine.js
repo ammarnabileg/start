@@ -50,7 +50,7 @@
   say(true, S.live);
   function ask(m) { return window.fxAsk ? window.fxAsk(m) : Promise.resolve(confirm(m)); }
   function send(text) {
-    var go = function (o) { return post({ action: 'send', text: text, opt_ok: o ? '1' : '' }).then(function (d) { if (!d.ok) window.aiToast && window.aiToast(d.error || S.err, 'error'); poll(); return !!d.ok; }, function (e) { window.aiToast && window.aiToast(e && e.message === S.gone ? S.gone : S.off, 'error'); return false; }); };
+    var go = function (o) { return post({ action: 'send', text: text, opt_ok: o ? '1' : '' }).then(function (d) { if (!d.ok && d.ask && !o) return ask(d.error).then(function (y) { return y ? go(true) : false; }); if (!d.ok) window.aiToast && window.aiToast(d.error || S.err, 'error'); poll(); return !!d.ok; }, function (e) { window.aiToast && window.aiToast(e && e.message === S.gone ? S.gone : S.off, 'error'); return false; }); };
     return X.opted ? ask(S.optQ).then(function (y) { return y ? go(true) : false; }) : go(false);
   }
   box.addEventListener('click', function (e) {

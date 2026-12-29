@@ -8,6 +8,7 @@
 class SmsGateException extends Exception
 {
     public $unknown = false; // لم تصل نتيجة الطلب: قد تكون الرسالة أُرسلت
+    public $ask = 0; // يُرسل بعد تأكيد صريح من المرسل: 1 طلب الإيقاف، 2 تعذّر التأكد
 }
 
 function smsgate_conf(): ?array
@@ -78,13 +79,16 @@ function smsgate_deliver(array $c, string $to, string $text, bool $optOk = false
     if (!preg_match('/^\+\d{7,15}$/', $to)) throw new SmsGateException(t('اكتب الرقم بالصيغة الدولية، مثلاً %s.', cx_phone()));
     if ($text === '') throw new SmsGateException(t('اكتب الرسالة الأول.'));
     if (ph_sms_parts($text)['parts'] > 10) throw new SmsGateException(t('الرسالة طويلة: الحد الأقصى 10 أجزاء. اختصر النص أو قسّمه.'));
-    if (!$optOk && smsgate_opted_out($wid, $to)) throw new SmsGateException(t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP). أكّد الإرسال صراحة إن كان لديك سبب.'));
+    if (!$optOk && ($st = ph_sms_stop(zernio_or_null(), $wid, $to, false)) !== '') {
+        $x = new SmsGateException($st === 'stop' ? t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP). أكّد الإرسال صراحة إن كان لديك سبب.') : t('تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل. أكّد الإرسال صراحة إن كنت متأكدًا أن هذا الرقم لم يطلب الإيقاف.'));
+        $x->ask = $st === 'stop' ? 1 : 2; throw $x;
+    }
     if (!ph_claim('mine', $to . '|' . $text, 60)) throw new SmsGateException(t('أُرسلت الرسالة نفسها إلى هذا الرقم قبل لحظات. انتظر دقيقة إن أردت تكرارها.'));
     if (!ph_quota('mine', 20, 60)) { ph_unclaim('mine', $to . '|' . $text); throw new SmsGateException(t('بعت رسايل كتير في دقيقة. استنى شوية عشان شركة الاتصالات ماتوقفش الخط.')); }
     $ext = bin2hex(random_bytes(16));
     $id = smsgate_log($wid, 'out', $to, $text, $ext, 'pending', null, (int)(current_user()['id'] ?? 0) ?: null);
     try {
-        $r = $fake ? $fake('send', $to, $text) : smsgate_send($c, $to, $text, $ext);
+        $r = $fake ? $fake('send', $to, $text) : sess_free(function () use ($c, $to, $text, $ext) { return smsgate_send($c, $to, $text, $ext); });
         $rid = mb_substr((string)($r['id'] ?? ''), 0, 64);
         if ($rid !== '' && $rid !== $ext) db()->prepare('UPDATE sms_gate_messages SET ext_id = ? WHERE id = ? AND workspace_id = ?')->execute([$rid, $id, $wid]);
         $s = strtolower((string)($r['state'] ?? 'pending'));
@@ -110,6 +114,14 @@ function smsgate_opted_out(int $wid, string $phone): bool
         if (in_array($w, ['start', 'unstop', 'اشتراك', 'تفعيل'], true)) return false;
     }
     return false;
+}
+
+/** أرقام طلبت الإيقاف برسالة إلى «رقمي»: الرقم => وقت الطلب */
+function smsgate_opt_list(int $wid): array
+{
+    $st = db()->prepare("SELECT phone, MAX(created_at) FROM sms_gate_messages WHERE workspace_id = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 AND body REGEXP 'stop|unsubscribe|cancel|quit|end|إلغاء|الغاء|إيقاف|ايقاف|وقف' GROUP BY phone ORDER BY 2 DESC LIMIT 1000");
+    $st->execute([$wid]); $o = []; foreach ($st->fetchAll(PDO::FETCH_NUM) as $r) if (smsgate_opted_out($wid, (string)$r[0])) $o[(string)$r[0]] = (string)$r[1];
+    return $o;
 }
 
 /** رابط الويبهوك الخاص بالشركة دي (بتوكن سري) */
