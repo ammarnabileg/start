@@ -39,7 +39,7 @@ function tg_sync_inbound(int $max = 300): int
         $st = $pdo->prepare("SELECT id, company, email FROM crm_leads WHERE workspace_id = ? AND id < ? AND company_id IS NULL AND (CHAR_LENGTH(TRIM(COALESCE(company, ''))) > 1 OR (email LIKE '%@%' AND email NOT REGEXP ?)) ORDER BY id DESC LIMIT " . max(1, $max));
         // المطابقة بالاسم فقط إن لم يكن للشركتين نطاقان مختلفان: شركتان بنفس الاسم لا تندمجان
         // كل فرع يستخدم فهرسه (ws_ext وws_dom وws_name)، والأعمدة لا تفرّق بين حالة الأحرف
-        $find = $pdo->prepare("SELECT id, domain FROM (SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND ext_id = ? UNION SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND domain = ? AND domain <> '' UNION SELECT id, domain FROM crm_companies WHERE workspace_id = ? AND name = ? AND (? = '' OR domain IS NULL OR domain = '')) x ORDER BY (domain = ?) DESC, id LIMIT 1");
+        $find = $pdo->prepare("SELECT COALESCE(merged_into, id) id, domain FROM (SELECT id, merged_into, domain FROM crm_companies WHERE workspace_id = ? AND ext_id = ? UNION SELECT id, merged_into, domain FROM crm_companies WHERE workspace_id = ? AND domain = ? AND domain <> '' UNION SELECT id, merged_into, domain FROM crm_companies WHERE workspace_id = ? AND name = ? AND (? = '' OR domain IS NULL OR domain = '')) x ORDER BY (domain = ?) DESC, id LIMIT 1");
         $ins = $pdo->prepare("INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, source, first_batch, last_batch) VALUES (?, ?, ?, ?, 'inbound', 0, 0)");
         $link = $pdo->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL');
         $new = 0; $done = 0; $last = PHP_INT_MAX;
@@ -51,7 +51,7 @@ function tg_sync_inbound(int $max = 300): int
             $ext = $dom !== '' ? tg_ext($dom) : 'name:' . md5(mb_strtolower($name)); $args = [$wid, $ext, $wid, $dom, $wid, $name, $dom, $dom];
             $find->execute($args); $c = $find->fetch() ?: null;
             if (!$c) { $ins->execute([$wid, $ext, $name, $dom ?: null]); if ($ins->rowCount()) $new++; $find->execute($args); $c = $find->fetch() ?: null; }
-            elseif ($dom !== '' && (string)$c['domain'] === '') $pdo->prepare('UPDATE crm_companies SET domain = ?, enriched_at = NULL WHERE id = ? AND workspace_id = ?')->execute([$dom, (int)$c['id'], $wid]);
+            elseif ($dom !== '' && (string)$c['domain'] === '') $pdo->prepare('UPDATE crm_companies SET domain = ?, enriched_at = NULL WHERE id = ? AND workspace_id = ? AND (domain IS NULL OR domain = \'\')')->execute([$dom, (int)$c['id'], $wid]);
             if ($c) { $link->execute([(int)$c['id'], (int)$l['id'], $wid]); $done++; }
         } }
         return $new;
@@ -60,6 +60,13 @@ function tg_sync_inbound(int $max = 300): int
 /** معرّف الشركة من نطاقها (الخانة 64 حرفًا: القص كان يخلط نطاقين طويلين) */
 function tg_ext(string $dom): string { return strlen($dom) <= 60 ? 'dom:' . $dom : 'dom:' . sha1($dom); }
 
+/** شركة بشرط، والمدموجة في غيرها ترجع الباقية */
+function tg_find(int $wid, string $w, array $a): ?array
+{
+    $st = db()->prepare("SELECT id, hidden, merged_into FROM crm_companies WHERE workspace_id = ? AND ($w) ORDER BY hidden, id LIMIT 1"); $st->execute(array_merge([$wid], $a)); $c = $st->fetch() ?: null;
+    if ($c && $c['merged_into']) { $st = db()->prepare('SELECT id, hidden, merged_into FROM crm_companies WHERE workspace_id = ? AND id = ?'); $st->execute([$wid, (int)$c['merged_into']]); $c = $st->fetch() ?: $c; }
+    return $c;
+}
 /** الشركة موجودة: لو كانت محذوفة من القائمة نعيدها */
 function tg_back(array $c): array
 {
@@ -72,7 +79,7 @@ function tg_add(string $in, bool $apollo = true): array
     $wid = (int)ws('id'); $in = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $in));
     if ($in === '') throw new CrmException(t('اكتب نطاق الشركة أو اسمها.'));
     if (mb_strlen($in) > 255) throw new CrmException(t('النص طويل جدًا. اكتب نطاق الشركة أو اسمها فقط.'));
-    $d = tg_domain($in); $by = function (string $w, array $a) use ($wid) { $st = db()->prepare("SELECT id, hidden FROM crm_companies WHERE workspace_id = ? AND ($w) ORDER BY hidden, id LIMIT 1"); $st->execute(array_merge([$wid], $a)); return $st->fetch() ?: null; };
+    $d = tg_domain($in); $by = function (string $w, array $a) use ($wid) { return tg_find($wid, $w, $a); };
     if ($d === '' && preg_match('~^(https?://|www\.)|^\d{1,3}(\.\d{1,3}){3}$~i', $in)) throw new CrmException(t('هذا ليس نطاق شركة صحيحًا. اكتبه مثل: company.com'));
     if ($d !== '') {
         if (tg_free_mail($d)) throw new CrmException(t('هذا نطاق بريد عام، وليس نطاق شركة.'));
@@ -249,7 +256,7 @@ function tg_ar(string $k, string $v, bool $back = false): string
 function tg_place(array $r): string { return implode(lang() === 'ar' ? '، ' : ', ', array_filter([tg_ar('city', (string)($r['city'] ?? '')), tg_country((string)($r['country'] ?? ''))], 'strlen')); }
 
 /** الشركات المزالة. back_n = عملاء جدد منها بعد إزالتها، وهي أولًا */
-function tg_removed(string $q = '', int $off = 0, int $n = 100): array { $l = '%' . addcslashes($q, '%_\\') . '%'; $st = db()->prepare('SELECT c.id, c.name, c.domain, (SELECT COUNT(*) FROM crm_leads l WHERE l.workspace_id = c.workspace_id AND l.company_id = c.id AND l.created_at > c.hidden_at) back_n FROM crm_companies c WHERE c.workspace_id = ? AND c.hidden = 1 AND (? = \'\' OR c.name LIKE ? OR c.domain LIKE ?) ORDER BY back_n > 0 DESC, c.id DESC LIMIT ' . $n . ' OFFSET ' . max(0, $off)); $st->execute([(int)ws('id'), $q, $l, $l]); return $st->fetchAll(); }
+function tg_removed(string $q = '', int $off = 0, int $n = 100): array { $l = '%' . addcslashes($q, '%_\\') . '%'; $st = db()->prepare('SELECT c.id, c.name, c.domain, (SELECT k.name FROM crm_companies k WHERE k.id = c.merged_into) merged, (SELECT COUNT(*) FROM crm_leads l WHERE l.workspace_id = c.workspace_id AND l.company_id = c.id AND l.created_at > c.hidden_at) back_n FROM crm_companies c WHERE c.workspace_id = ? AND c.hidden = 1 AND (? = \'\' OR c.name LIKE ? OR c.domain LIKE ?) ORDER BY back_n > 0 DESC, c.id DESC LIMIT ' . $n . ' OFFSET ' . max(0, $off)); $st->execute([(int)ws('id'), $q, $l, $l]); return $st->fetchAll(); }
 function tg_removed_n(string $q = ''): int { $l = '%' . addcslashes($q, '%_\\') . '%'; $st = db()->prepare('SELECT COUNT(*) FROM crm_companies WHERE workspace_id = ? AND hidden = 1 AND (? = \'\' OR name LIKE ? OR domain LIKE ?)'); $st->execute([(int)ws('id'), $q, $l, $l]); return (int)$st->fetchColumn(); }
 /** حقول التعديل اليدوي كما تظهر للمستخدم بلغته */
 function tg_form(array $c): array { return ['name' => (string)$c['name'], 'industry' => tg_ar('ind', (string)$c['industry']), 'employees' => (int)$c['employees'] ? (string)(int)$c['employees'] : '', 'city' => tg_ar('city', (string)$c['city']), 'country' => tg_country((string)$c['country']), 'phone' => (string)$c['phone'], 'linkedin' => (string)$c['linkedin']]; }
@@ -271,6 +278,87 @@ function tg_edit(int $id, array $in, array $was): array
         $pd->prepare('UPDATE crm_companies SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($new))) . ' WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_map(function ($x) { return $x === '' ? null : $x; }, array_values($new)), [$id, $wid])); $pd->commit();
     } catch (Throwable $e) { if ($pd->inTransaction()) $pd->rollBack(); throw $e; }
     return [];
+}
+
+/** عملة الصفقات: المحفوظة، ثم عملة دولة الشركة إن كانت معروفة. لا تُخمَّن */
+function crm_cur(): string
+{
+    $wid = (int)ws('id'); $c = strtoupper((string)setting('crm_currency_' . $wid, '')); if (preg_match('/^[A-Z]{3}$/', $c)) return $c;
+    if (!ws_country_set() && !in_array((string)ws('timezone'), array_column(countries(), 'tz'), true)) return '';
+    return (string)(countries()[ws_country()]['cur'] ?? '');
+}
+/** صفقات الشركة ومهامها المفتوحة وآخر ما سُجّل لأشخاصها. $owner: عملاء هذا العضو وغير المسندين فقط */
+function tg_activity(int $id, ?int $owner): array
+{
+    $wid = (int)ws('id'); $own = $owner === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')'; $cur = crm_cur(); $tail = "WHERE l.workspace_id = ? AND l.company_id = ?$own"; $q = function (string $s, array $a) { $st = db()->prepare($s); $st->execute($a); return $st->fetchAll(); };
+    $st = ['open' => t('مفتوحة'), 'won' => t('رابحة'), 'lost' => t('خاسرة')]; $url = function (array $x) { return url('prospects', ['lead' => (int)$x['lead_id']]); }; $day = function ($d) { return $d ? fmt_date((string)$d, 'd/m/Y') : ''; };
+    // صفقات مسجّلة، وعملاء لهم قيمة صفقة بلا صفقة مسجّلة
+    $all = "(SELECT d.id, d.lead_id, l.name lname, d.title, d.value, d.status, d.close_at FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id $tail
+        UNION ALL SELECT 0, l.id, l.name, '', l.deal_value, CASE l.stage WHEN 'won' THEN 'won' WHEN 'lost' THEN 'lost' ELSE 'open' END, NULL FROM crm_leads l $tail AND l.deal_value > 0 AND l.pipeline = 'sales' AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id)) x"; $a = [$wid, $id, $wid, $id];
+    $sum = ['open' => [0, 0.0], 'won' => [0, 0.0], 'lost' => [0, 0.0]]; foreach ($q("SELECT status, COUNT(*) n, SUM(value) v FROM $all GROUP BY status", $a) as $r) if (isset($sum[$r['status']])) $sum[$r['status']] = [(int)$r['n'], (float)$r['v']];
+    $money = function ($v) use ($cur) { $v = (float)$v; return $v > 0 ? trim(rtrim(rtrim(number_format($v, 2), '0'), '.') . ' ' . $cur) : ''; }; $k = crm_act_kinds();
+    return ['sum' => array_map(function ($s) use ($sum, $st, $money) { return ['s' => $s, 'l' => $st[$s], 'n' => $sum[$s][0], 'v' => $money($sum[$s][1])]; }, array_keys($sum)),
+        'deals' => array_map(function ($r) use ($st, $url, $day, $money) { return ['t' => (string)$r['title'] !== '' ? (string)$r['title'] : (string)$r['lname'], 'who' => (string)$r['lname'], 'v' => $money($r['value']), 's' => (string)$r['status'], 'sl' => $st[$r['status']] ?? '', 'd' => $day($r['close_at']), 'u' => $url($r)]; }, $q("SELECT * FROM $all ORDER BY status = 'open' DESC, id DESC LIMIT 20", $a)),
+        'tasks' => array_map(function ($r) use ($url, $day) { return ['t' => (string)$r['title'], 'who' => (string)$r['lname'], 'd' => $day($r['due_at']), 'late' => $r['due_at'] && strtotime((string)$r['due_at']) < time(), 'u' => $url($r)]; }, $q("SELECT k.title, k.due_at, k.lead_id, l.name lname FROM crm_tasks k JOIN crm_leads l ON l.id = k.lead_id AND l.workspace_id = k.workspace_id $tail AND k.done_at IS NULL ORDER BY k.due_at IS NULL, k.due_at, k.id LIMIT 10", [$wid, $id])),
+        'acts' => array_map(function ($r) use ($url, $k) { return ['k' => (string)($k[$r['kind']][1] ?? $r['kind']), 'b' => mb_substr((string)$r['body'], 0, 200), 'who' => (string)$r['lname'], 'by' => (string)$r['uname'], 'd' => fmt_date((string)$r['created_at'], 'd/m/Y'), 'u' => $url($r)]; }, $q("SELECT a.kind, a.body, a.created_at, a.lead_id, l.name lname, u.name uname FROM crm_acts a JOIN crm_leads l ON l.id = a.lead_id AND l.workspace_id = a.workspace_id LEFT JOIN users u ON u.id = a.user_id $tail ORDER BY a.id DESC LIMIT 20", [$wid, $id]))];
+}
+
+const TG_FILL = ['domain', 'industry', 'employees', 'city', 'country', 'logo', 'linkedin', 'phone', 'about', 'owner_id'];
+/** دمج $drop في $keep: ينتقل الأشخاص وما يخصهم، وتكتمل الخانات الفارغة، ويبقى النطاق القديم يدل على الباقية. يرجع عدد الأشخاص المنقولين */
+function tg_merge(int $keep, int $drop): int
+{
+    $wid = (int)ws('id'); if ($keep === $drop) throw new CrmException(t('اختر شركة أخرى للدمج.')); $pd = db(); $pd->beginTransaction();
+    try {
+        $st = $pd->prepare('SELECT * FROM crm_companies WHERE workspace_id = ? AND id IN (?, ?) AND merged_into IS NULL ORDER BY id FOR UPDATE'); $st->execute([$wid, $keep, $drop]); $r = array_column($st->fetchAll(), null, 'id');
+        if (count($r) !== 2 || (int)$r[$keep]['hidden']) throw new CrmException(t('تغيّرت إحدى الشركتين قبل قليل. حدّث الصفحة وحاول مرة أخرى.')); $a = $r[$keep]; $b = $r[$drop];
+        $st = $pd->prepare('SELECT id, company FROM crm_leads WHERE workspace_id = ? AND company_id = ? FOR UPDATE'); $st->execute([$wid, $drop]); $ls = $st->fetchAll(); $ids = array_map('intval', array_column($ls, 'id'));
+        $ren = array_values(array_map('intval', array_column(array_filter($ls, function ($l) use ($b) { return (string)$l['company'] === (string)$b['name']; }), 'id')));
+        foreach (array_chunk($ren, 1000) as $c) $pd->prepare('UPDATE crm_leads SET company = ? WHERE workspace_id = ? AND id IN (' . implode(',', $c) . ')')->execute([$a['name'], $wid]);
+        $pd->prepare('UPDATE crm_leads SET company_id = ? WHERE workspace_id = ? AND company_id = ?')->execute([$keep, $wid, $drop]);
+        $fill = []; foreach (TG_FILL as $f) if (((string)$a[$f] === '' || $a[$f] === '0' || $a[$f] === 0) && (string)$b[$f] !== '') $fill[$f] = $b[$f];
+        if ($fill) $pd->prepare('UPDATE crm_companies SET ' . implode(', ', array_map(function ($f) { return "$f = ?"; }, array_keys($fill))) . ' WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($fill), [$keep, $wid]));
+        $pd->prepare('UPDATE crm_companies SET merged_into = ? WHERE workspace_id = ? AND merged_into = ?')->execute([$keep, $wid, $drop]);
+        $pd->prepare('UPDATE crm_companies SET hidden = 1, hidden_at = NOW(), merged_into = ?, merge_undo = ? WHERE id = ? AND workspace_id = ?')->execute([$keep, json_encode(['ids' => $ids, 'ren' => $ren, 'fill' => $fill, 'name' => $a['name']], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $drop, $wid]);
+        $pd->commit(); return count($ids);
+    } catch (Throwable $e) { if ($pd->inTransaction()) $pd->rollBack(); throw $e; }
+}
+/** فك الدمج: يعود من نُقل وما زال في الشركة الباقية، وتُفرَّغ الخانات التي اكتملت منها ولم يغيّرها أحد */
+function tg_unmerge(int $id): int
+{
+    $wid = (int)ws('id'); $pd = db(); $pd->beginTransaction();
+    try {
+        $st = $pd->prepare('SELECT * FROM crm_companies WHERE id = ? AND workspace_id = ? FOR UPDATE'); $st->execute([$id, $wid]); $b = $st->fetch(); if (!$b || !$b['merged_into']) { $pd->rollBack(); return 0; }
+        $k = (int)$b['merged_into']; $u = (array)json_decode((string)$b['merge_undo'], true); $n = 0; $in = function ($l) { return array_chunk(array_filter(array_map('intval', (array)$l)), 1000); };
+        foreach ($in($u['ren'] ?? []) as $c) $pd->prepare('UPDATE crm_leads SET company = ? WHERE workspace_id = ? AND company_id = ? AND company = ? AND id IN (' . implode(',', $c) . ')')->execute([$b['name'], $wid, $k, (string)($u['name'] ?? '')]);
+        foreach ($in($u['ids'] ?? []) as $c) { $q = $pd->prepare('UPDATE crm_leads SET company_id = ? WHERE workspace_id = ? AND company_id = ? AND id IN (' . implode(',', $c) . ')'); $q->execute([$id, $wid, $k]); $n += $q->rowCount(); }
+        foreach ((array)($u['fill'] ?? []) as $f => $v) if (in_array($f, TG_FILL, true)) $pd->prepare("UPDATE crm_companies SET $f = NULL WHERE id = ? AND workspace_id = ? AND $f = ?")->execute([$k, $wid, $v]);
+        $pd->prepare('UPDATE crm_companies SET hidden = 0, hidden_at = NULL, merged_into = NULL, merge_undo = NULL WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); $pd->commit(); return $n;
+    } catch (Throwable $e) { if ($pd->inTransaction()) $pd->rollBack(); throw $e; }
+}
+
+/** أعمدة استيراد الشركات */
+function tg_import_cols(): array { return ['name' => t('اسم الشركة'), 'domain' => t('النطاق أو الموقع'), 'industry' => t('المجال'), 'employees' => t('الموظفون'), 'phone' => t('الهاتف'), 'city' => t('المدينة'), 'country' => t('الدولة'), 'linkedin' => t('لينكدإن')]; }
+/** استيراد صفوف: الجديدة تُضاف، والمسجّلة تكتمل خاناتها الفارغة فقط، والمزالة تبقى مزالة. لا بحث في Apollo ولا صرف رصيد */
+function tg_import(array $rows): array
+{
+    $wid = (int)ws('id'); $o = ['new' => 0, 'filled' => 0, 'same' => 0, 'gone' => 0, 'skip' => 0]; $digits = array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], array_map('strval', range(0, 9)));
+    $mx = ['name' => 255, 'industry' => 160, 'city' => 120, 'country' => 120, 'phone' => 40, 'linkedin' => 500];
+    foreach ($rows as $r) {
+        if (!is_array($r)) { $o['skip']++; continue; } $r = array_map(function ($v) { return trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)$v)); }, array_filter($r, 'is_scalar'));
+        $d = tg_domain((string)($r['domain'] ?? '')); if ($d !== '' && tg_free_mail($d)) $d = ''; $v = []; foreach ($mx as $k => $m) $v[$k] = mb_substr((string)($r[$k] ?? ''), 0, $m); $name = $v['name']; unset($v['name']);
+        if ($d === '' && (mb_strlen($name) < 2 || !preg_match('/[\p{L}\p{N}]{2}/u', $name))) { $o['skip']++; continue; }
+        $v['industry'] = tg_ar('ind', $v['industry'], true); $v['city'] = tg_ar('city', $v['city'], true); $e = str_replace([',', '٬', ' '], '', strtr((string)($r['employees'] ?? ''), $digits)); $v['employees'] = preg_match('/^\d{1,8}$/', $e) ? $e : '';
+        if ($v['phone'] !== '' && !preg_match('/^\+?[\d\s().-]{5,}$/', $v['phone'])) $v['phone'] = ''; if ($v['linkedin'] !== '' && !preg_match('~^https?://~i', $v['linkedin'])) $v['linkedin'] = 'https://' . $v['linkedin']; if (!preg_match('~^https?://([a-z]+\.)?linkedin\.com/~i', $v['linkedin'])) $v['linkedin'] = '';
+        $c = $d !== '' ? tg_find($wid, 'domain = ? OR ext_id = ?', [$d, tg_ext($d)]) : null; if (!$c && $name !== '') $c = $d === '' ? tg_find($wid, 'name = ?', [$name]) : tg_find($wid, "name = ? AND (domain IS NULL OR domain = '')", [$name]);
+        if (!$c) { // enriched_at قديم: الإكمال التلقائي لا يصرف رصيد Apollo على ملف كامل، وزر «إكمال البيانات» يعمل
+            $q = db()->prepare("INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, phone, linkedin, source, first_batch, last_batch, enriched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 0, 0, NOW() - INTERVAL 1 DAY)");
+            $q->execute([$wid, $d !== '' ? tg_ext($d) : 'name:' . md5(mb_strtolower($name)), $name !== '' ? $name : $d, $d ?: null, $v['industry'] ?: null, $v['employees'] !== '' ? (int)$v['employees'] : null, $v['city'] ?: null, $v['country'] ?: null, $v['phone'] ?: null, $v['linkedin'] ?: null]); $o[$q->rowCount() ? 'new' : 'same']++; continue;
+        }
+        if ((int)$c['hidden']) { $o['gone']++; continue; }
+        if ($d !== '') $v['domain'] = $d; $set = []; $a = []; foreach ($v as $k => $x) if ($x !== '') { $set[] = $k === 'employees' ? 'employees = IF(COALESCE(employees, 0) = 0, ?, employees)' : "$k = IF($k IS NULL OR $k = '', ?, $k)"; $a[] = $x; } // أسماء الأعمدة من قائمة ثابتة
+        if (!$set) { $o['same']++; continue; } $q = db()->prepare('UPDATE crm_companies SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?'); $q->execute(array_merge($a, [(int)$c['id'], $wid])); $o[$q->rowCount() ? 'filled' : 'same']++;
+    }
+    return $o;
 }
 
 /** أهم الأشخاص في الشركة من Apollo (من غير كشف)، 5 في الصفحة */
@@ -403,7 +491,7 @@ function tg_enrich(array $co, bool $apollo = true): array
 {
     $wid = (int)ws('id'); $dom = trim((string)$co['domain']); $set = []; $v = [];
     $mx = ['industry' => 160, 'city' => 120, 'country' => 120, 'logo' => 500, 'linkedin' => 500, 'phone' => 40, 'about' => 500];
-    $fill = function (string $col, $val) use ($co, &$set, &$v, $mx) { if (is_string($val) && isset($mx[$col])) $val = mb_substr($val, 0, $mx[$col]); if ($val === null || $val === '' || (isset($co[$col]) && $co[$col] !== null && $co[$col] !== '')) return; $set[$col] = "$col = IF($col IS NULL OR $col = '', ?, $col)"; $v[] = $val; }; // ما كتبه المستخدم أثناء الفحص يبقى
+    $fill = function (string $col, $val) use ($co, &$set, &$v, $mx) { if (is_string($val) && isset($mx[$col])) $val = mb_substr($val, 0, $mx[$col]); if ($val === null || $val === '' || (isset($co[$col]) && $co[$col] !== null && $co[$col] !== '')) return; $set[$col] = $col === 'employees' ? 'employees = IF(COALESCE(employees, 0) = 0, ?, employees)' : "$col = IF($col IS NULL OR $col = '', ?, $col)"; $v[] = $val; }; // ما كتبه المستخدم أثناء الفحص يبقى
     if ($apollo && $dom !== '' && function_exists('crm_has_key') && crm_has_key()) {
         try { $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []); } catch (Throwable $e) { error_log('tg_enrich: ' . $e->getMessage()); $o = []; }
         if ($o) {

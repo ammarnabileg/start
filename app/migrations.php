@@ -1763,4 +1763,8 @@ return [
         "ALTER TABLE crm_trash ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'del'",
         "UPDATE crm_trash SET kind = 'merge' WHERE data LIKE '%\"merge\":{%'",
     ],
+    // مسؤول الشركة، والشركة التي دُمجت في غيرها (مخفية وتحوّل من يصل بنطاقها إلى الباقية)، وما يلزم للتراجع
+    '119_company_owner_merge' => [
+        "ALTER TABLE crm_companies ADD COLUMN owner_id INT UNSIGNED NULL, ADD COLUMN merged_into INT UNSIGNED NULL, ADD COLUMN merge_undo MEDIUMTEXT NULL",
+    ],
 ];
