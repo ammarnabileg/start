@@ -157,12 +157,10 @@ function app_auto_update(): bool
 
 function setting(string $name, $default = null)
 {
-    // متخزنة في الذاكرة طول الطلب، وsave_setting بيحدثها عشان القيمة الجديدة تتقري فوراً
+    // تُقرأ بالاسم لا الجدول كله: القيمة تبقى في الذاكرة طول الطلب، وsave_setting يحدّثها فورًا
     if (!isset($GLOBALS['__settings'])) {
-        $GLOBALS['__settings'] = [];
-        foreach (db()->query("SELECT name, value FROM settings") as $row) {
-            $GLOBALS['__settings'][$row['name']] = $row['value'];
-        }
+        $GLOBALS['__settings'] = []; $GLOBALS['__set_no'] = $GLOBALS['__set_n'] = [];
+        settings_load(array_merge(['site_name', 'app_icon'], settings_known()[0]));
         // الهوية (اسم الموقع + الأيقونة): الإنتاج بيكتبها في ملف مشترك، والديمو بيقراها منه (من غير أي وصول لقاعدة الإنتاج)
         $bf = ROOT_DIR . '/uploads/branding/brand.json';
         if (defined('DEMO_MODE') && DEMO_MODE) {
@@ -173,7 +171,39 @@ function setting(string $name, $default = null)
             if ((is_file($bf) ? (string)@file_get_contents($bf) : '') !== $j) { @mkdir(dirname($bf), 0755, true); @file_put_contents($bf, $j, LOCK_EX); }
         }
     }
+    if (array_key_exists($name, $GLOBALS['__settings'])) return $GLOBALS['__settings'][$name];
+    if (isset($GLOBALS['__set_no'][$name])) return $default;
+    $l = [$name];
+    // ثاني اسم للرقم نفسه (شركة أو عضو): تُقرأ معه بقية الأسماء المعروفة لهذا الرقم في استعلام واحد
+    if (preg_match('/_(\d{1,9})(?=_|$)/', $name, $m)) { $n = $m[1]; $c = $GLOBALS['__set_n'][$n] = ($GLOBALS['__set_n'][$n] ?? 0) + 1; if ($c === 2) foreach (settings_known()[1] as $k) $l[] = str_replace('#', $n, $k); }
+    settings_load($l); settings_known($name);
     return array_key_exists($name, $GLOBALS['__settings']) ? $GLOBALS['__settings'][$name] : $default;
+}
+/** يقرأ أسماء محددة إلى ذاكرة الطلب، وما لا وجود له يُحفظ أنه غير موجود. استعملها قبل حلقة على شركات كثيرة */
+function settings_load(array $names): void
+{
+    $names = array_values(array_filter(array_unique(array_map('strval', $names)), function ($k) { return !array_key_exists($k, $GLOBALS['__settings'] ?? []) && !isset($GLOBALS['__set_no'][$k]); }));
+    foreach (array_chunk($names, 500) as $c) {
+        $st = db()->prepare('SELECT name, value FROM settings WHERE name IN (' . rtrim(str_repeat('?,', count($c)), ',') . ')'); $st->execute($c); $got = [];
+        foreach ($st->fetchAll() as $r) $got[$r['name']] = $r['value'];
+        foreach ($c as $k) if (array_key_exists($k, $got)) $GLOBALS['__settings'][$k] = $got[$k]; else $GLOBALS['__set_no'][$k] = 1;
+    }
+}
+/** الأسماء التي طلبتها الصفحات من قبل: عامة، ومرتبطة برقم (# مكانه). أسماء فقط بلا قيم، وفقدان الملف يزيد الاستعلامات ولا يغيّر نتيجة */
+function settings_known(?string $add = null): array
+{
+    static $k = null, $new = []; $f = UPLOADS_DIR . '/cache/setting_names.json';
+    if ($k === null) { $k = json_decode((string)@file_get_contents($f), true); if (!is_array($k) || !is_array($k[0] ?? null) || !is_array($k[1] ?? null) || (int)($k[2] ?? 0) < time() - 7 * 86400) $k = [[], [], time()]; }
+    if ($add === null || strlen($add) > 60) return $k;
+    $t = preg_replace('/_\d{1,9}(?=_|$)/', '_#', $add, -1, $c); $g = $c ? 1 : 0;
+    if ($c > 1 || !preg_match('/^[a-z]+(_([a-z]+\d{0,2}|#))*$/', $t) || count($k[$g]) >= 300 || in_array($t, $k[$g], true)) return $k;
+    $k[$g][] = $t;
+    if (!$new) register_shutdown_function(function () use (&$new, $f) {
+        $o = json_decode((string)@file_get_contents($f), true); if (!is_array($o) || !is_array($o[0] ?? null) || !is_array($o[1] ?? null) || (int)($o[2] ?? 0) < time() - 7 * 86400) $o = [[], [], time()];
+        foreach ($new as [$g, $t]) if (count($o[$g]) < 300 && !in_array($t, $o[$g], true)) $o[$g][] = $t;
+        if (!is_dir(dirname($f))) @mkdir(dirname($f), 0750, true); $tmp = $f . '.' . getmypid(); if (@file_put_contents($tmp, json_encode($o)) !== false && !@rename($tmp, $f)) @unlink($tmp);
+    });
+    $new[] = [$g, $t]; return $k;
 }
 
 function save_setting(string $name, ?string $value, ?PDO $pdo = null): void
