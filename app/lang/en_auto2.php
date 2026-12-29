@@ -9975,4 +9975,12 @@ Here is your quote: %s
     'اعرض الجديد' => 'Show the latest',
     'تعذّر تحميل أرقام الإعلانات الآن. حدّث الصفحة بعد قليل.' => 'Couldn\'t load the ad numbers right now. Refresh the page in a moment.',
     'تعذّر تحميل هذا الجزء الآن. حدّث الصفحة بعد قليل.' => 'Couldn\'t load this section right now. Refresh the page in a moment.',
+    "عملاء في مرحلة الكسب وصفقاتهم ما زالت مفتوحة: %s. أغلق الصفقة من نافذة العميل لتُحسب في المبيعات." => "Customers marked won whose deal is still open: %s. Close the deal from the customer window to count it as a sale.",
+    "افتحهم" => "Open them",
+    "بيع سابق" => "Earlier sale",
+    "القيمة المكتوبة %s استُبدلت بمجموع الصفقات." => "The typed value %s was replaced by the total of the deals.",
+    "ترجم التفاصيل بالذكاء الاصطناعي" => "Translate details with AI",
+    "لخّص الخبر بالذكاء الاصطناعي" => "Summarize this news with AI",
+    "تعذّرت الترجمة الآن. حاول مرة أخرى بعد قليل." => "Translation failed. Try again shortly.",
+    "ليس لديك صلاحية لهذا الإجراء." => "You do not have permission for this action.",
 ];

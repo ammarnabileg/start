@@ -53,6 +53,8 @@ function taws_value_num(?string $v): float
 /** قيمة العقد بالريال السعودي تقريبًا للترتيب والتصفية فقط. عملة لا نعرف سعرها الثابت = 0 (لا تُقارن) */
 function taws_value_sar(?string $v, string $country = ''): float
 {
+    if (function_exists('mi_value') && ($x = mi_value($v, $country))) return round($x[0] * 3.75, 2); // حساب مركز المؤشرات نفسه: أول مبلغ بوحدته وعملته، لا رقم من مبلغ ووحدة من آخر
+    if (preg_match('/مليار|مليون|ملايين|ملياري|billion|million|\(/iu', (string)$v)) return 0.0; // نص مركّب قرر الحساب أعلاه أنه ليس مبلغ عقد
     $n = taws_value_num($v); if ($n <= 0) return 0.0; $v = ' ' . (string)$v . ' ';
     static $m = ['/عماني|عُماني|omani|OMR|ر\.ع/iu' => 9.74, '/قطري|qatari|QAR|ر\.ق/iu' => 1.03, '/كويتي|kuwaiti|KWD|KD\b|د\.ك/iu' => 12.2, '/بحريني|bahraini|BHD|BD\b|د\.ب/iu' => 9.95,
         '/ريال سعودي|saudi|SAR|SR\b|ر\.س|﷼/iu' => 1.0, '/درهم(?! مغربي)|dirham|AED|Dhs?\b|د\.إ/iu' => 1.02, '/جنيه|دينار (?:أردني|اردني|عراقي|جزائري|تونسي|ليبي)|درهم مغربي|ليرة|روبية|يورو|استرليني|يوان|EUR|GBP|EGP|INR|MAD|IQD|€|£|₹/iu' => 0.0, '/دولار|dollar|USD|US\$|\$/iu' => 3.75];
