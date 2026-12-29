@@ -47,8 +47,7 @@ function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim 
 function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1, array $refs = [], string $quality = ''): array
 {
     $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'));
-    $wid = (int)ws('id'); $budget = function_exists('ai_budget') ? ai_budget($wid) : 0;
-    if ($budget > 0 && function_exists('ai_month_spend') && ai_month_spend($wid) >= $budget) throw new RuntimeException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format($budget, 2)));
+    $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $size = img_openai_size($aspect); $q = in_array($quality, ['low', 'medium', 'high'], true) ? $quality : img_openai_quality(); $n = max(1, min(4, $n));
     @set_time_limit(180);
     $refs = array_slice(array_values(array_filter($refs, 'is_file')), 0, 4);
@@ -91,8 +90,7 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
 function img_remove_bg(string $file): string
 {
     $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('إزالة الخلفية بالذكاء الاصطناعي تحتاج ربط OpenAI من صفحة التكاملات. جرّب «إزالة سريعة» للخلفيات السادة.'));
-    $wid = (int)ws('id'); $budget = function_exists('ai_budget') ? ai_budget($wid) : 0;
-    if ($budget > 0 && function_exists('ai_month_spend') && ai_month_spend($wid) >= $budget) throw new RuntimeException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر.'));
+    $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $q = img_openai_quality(); @set_time_limit(180);
     $post = ['model' => $model, 'prompt' => 'Remove the background completely and make it fully transparent. Keep the main subject exactly as it is: same shape, colors, details, text and proportions. Do not add anything, do not redraw, do not crop the subject.',
         'background' => 'transparent', 'output_format' => 'png', 'quality' => $q, 'size' => 'auto', 'n' => '1', 'image[0]' => new CURLFile($file, (string)(mime_content_type($file) ?: 'image/png'), 'image.png')];
@@ -146,8 +144,7 @@ function img_or_model(array $c): string
 function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = []): array
 {
     $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أو OpenAI أولًا من صفحة التكاملات.'));
-    $wid = (int)ws('id'); $budget = function_exists('ai_budget') ? ai_budget($wid) : 0;
-    if ($budget > 0 && function_exists('ai_month_spend') && ai_month_spend($wid) >= $budget) throw new RuntimeException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر.'));
+    $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_or_model($c); if ($model === '') throw new RuntimeException(t('لا يوجد موديل صور متاح على حساب OpenRouter.'));
     $parts = [['type' => 'text', 'text' => mb_substr($prompt, 0, 30000) . "\n\nAspect ratio: {$aspect}."]];
     foreach (array_slice(array_values(array_filter($refs, 'is_file')), 0, 4) as $f) { $mime = (string)(mime_content_type($f) ?: 'image/png'); $parts[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($f))]]; }
@@ -203,8 +200,7 @@ function img_generate(string $prompt, string $aspect = '1:1', int $n = 1, array 
 function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality = ''): array
 {
     $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'));
-    $wid = (int)ws('id'); $budget = function_exists('ai_budget') ? ai_budget($wid) : 0;
-    if ($budget > 0 && function_exists('ai_month_spend') && ai_month_spend($wid) >= $budget) throw new RuntimeException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format($budget, 2)));
+    $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $size = img_openai_size($aspect); $q = in_array($quality, ['low', 'medium', 'high'], true) ? $quality : img_openai_quality();
     $key = (string)$c['credentials']['api_key'];
     $mh = curl_multi_init(); $handles = [];
@@ -293,7 +289,7 @@ function vid_or_req(array $c, string $method, string $path, ?array $body = null,
 function vid_or_start(string $prompt, string $aspect = '9:16', int $duration = 0): string
 {
     $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أولًا من صفحة التكاملات.'));
-    $wid = (int)ws('id'); if (function_exists('ai_budget') && ai_budget($wid) > 0 && ai_month_spend($wid) >= ai_budget($wid)) throw new RuntimeException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format(ai_budget($wid), 2)));
+    $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = vid_or_model($c); if ($model === '') throw new RuntimeException(t('لا يوجد موديل فيديو متاح على حساب OpenRouter.'));
     $body = ['model' => $model, 'prompt' => mb_substr($prompt, 0, 4000), 'aspect_ratio' => $aspect];
     $res = trim((string)setting('vid_or_res_' . (int)ws('id'), ''));
@@ -312,19 +308,23 @@ function vid_or_poll(string $id): array
     $c = img_or_conn(); if (!$c) throw new RuntimeException(t('اربط OpenRouter أولًا من صفحة التكاملات.'));
     $r = vid_or_req($c, 'GET', '/videos/' . rawurlencode($id)); $st = (string)($r['status'] ?? 'pending');
     if ($st !== 'completed') return ['status' => in_array($st, ['failed', 'cancelled', 'expired'], true) ? 'failed' : $st, 'error' => (string)($r['error'] ?? '')];
-    $wid = (int)ws('id'); $names = [];
+    $wid = (int)ws('id'); $names = []; $soft = false; $dir = hf_lib_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
+    // اكتمل، إذن دُفع: التكلفة تُسجل مرة واحدة لكل فيديو، نُزّل أو لا
+    $paid = $dir . '/.paid_' . md5($id); $first = @fopen($paid, 'x');
+    if ($first || !is_file($paid)) { if ($first) fclose($first); if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'video', 'openrouter', vid_or_model($c), ['cost' => (isset($r['usage']['cost']) ? (float)$r['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } }
     foreach (array_slice((array)($r['unsigned_urls'] ?? $r['urls'] ?? []), 0, 2) as $i => $u) {
         $path = parse_url((string)$u, PHP_URL_PATH) . (($q = parse_url((string)$u, PHP_URL_QUERY)) ? '?' . $q : '');
-        $bytes = strpos((string)$u, 'openrouter.ai/') !== false || strpos((string)$u, '/videos/') !== false ? vid_or_req($c, 'GET', preg_replace('~^.*?/videos/~', '/videos/', $path), null, true) : null;
+        $bytes = null;
+        if (strpos((string)$u, 'openrouter.ai/') !== false || strpos((string)$u, '/videos/') !== false) { try { $bytes = vid_or_req($c, 'GET', preg_replace('~^.*?/videos/~', '/videos/', $path), null, true); } catch (Throwable $e) { $soft = true; error_log('video download: ' . $e->getMessage()); } }
         if (!$bytes) continue;
-        $dir = hf_lib_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
         $nm = gmdate('Ymd-His') . '-' . substr(md5($id . $i . microtime(true)), 0, 10) . '.mp4';
         file_put_contents($dir . '/' . $nm, $bytes); @chmod($dir . '/' . $nm, 0640);
         @file_put_contents($dir . '/' . $nm . '.json', json_encode(['src' => '', 't' => time(), 'provider' => 'openrouter']));
         $names[] = $nm;
     }
     if (function_exists('media_sync_ai')) { try { media_sync_ai($wid); } catch (Throwable $e) {} }
-    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'video', 'openrouter', vid_or_model($c), ['cost' => (isset($r['usage']['cost']) ? (float)$r['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} }
+    // تعذّر التنزيل مؤقتًا: الفيديو مدفوع، فنعيد المحاولة ربع ساعة قبل أن نعلن الفشل
+    if (!$names && $soft && (int)@filemtime($paid) > time() - 900) return ['status' => 'in_progress'];
     return ['status' => $names ? 'completed' : 'failed', 'names' => $names, 'error' => $names ? '' : t('اكتمل الفيديو لكن تعذّر تنزيله.')];
 }
 
