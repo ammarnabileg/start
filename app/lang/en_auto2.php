@@ -10002,4 +10002,6 @@ Here is your quote: %s
     "اخرج وتابع ببريد الدعوة" => "Sign out and continue with the invited email",
     "الدعوة لبريد %s." => "This invitation is for %s.",
     "تنتهي في %s." => "It expires on %s.",
+    "زميل يحفظ المستند الآن. أعد المحاولة بعد لحظات." => "A colleague is saving this document right now. Try again in a moment.",
+    "هذا الملف لم يعد متاحًا في الرابط." => "This file is no longer available in this link.",
 ];
