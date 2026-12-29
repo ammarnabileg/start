@@ -13,6 +13,15 @@ window.arNorm = function (s) { return String(s || '').toLowerCase().replace(/[\u
   if (btn) btn.addEventListener('click', function () { toggle(!sb.classList.contains('sb-open')); });
   if (bd) bd.addEventListener('click', function () { toggle(false); });
 
+  // زر الرجوع على الجوال يغلق القائمة أو البحث أو المساعد بدل مغادرة الصفحة. النوافذ المنبثقة يغلقها المتصفح نفسه
+  if (window.CloseWatcher && mq.matches) document.addEventListener('DOMContentLoaded', function () { [[sb, function () { return sb.classList.contains('sb-open'); }, function () { toggle(false); }],
+    [document.getElementById('ck'), function (x) { return !x.classList.contains('hidden'); }, function (x) { var i = x.querySelector('input'); (i || x).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }],
+    [document.getElementById('cp'), function (x) { return x.getAttribute('aria-hidden') === 'false'; }, function (x) { var t = x.querySelector('[data-cp-toggle]'); if (t) t.click(); }]].forEach(function (l) {
+    if (!l[0]) return; var w = null;
+    function sync() { var o = l[1](l[0]); if (o && !w) { w = new CloseWatcher(); w.onclose = function () { w = null; if (l[1](l[0])) l[2](l[0]); }; } else if (!o && w) { var k = w; w = null; k.destroy(); } }
+    new MutationObserver(sync).observe(l[0], { attributes: true, attributeFilter: ['class', 'aria-hidden'] }); sync();
+  }); });
+
   // منع الضغط مرتين على أي زرار إرسال (الفورمز اللي بتتبعت من غير ريفرش ليها معاملة خاصة في live.js)
   document.addEventListener('submit', function (ev) {
     var f = ev.target;
