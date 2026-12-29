@@ -5,6 +5,7 @@
 function vdb_attention(int $wid, bool $mgr, bool $rfq): array
 {
     $o = []; $day = vendors_today();
+    if (can('vendors.edit')) { $q = db()->prepare("SELECT l.vendor_id, v.name FROM vendor_pub l JOIN vendors v ON v.id = l.vendor_id AND v.workspace_id = l.workspace_id WHERE l.workspace_id = ? AND l.kind = 'up' AND l.sent_at IS NOT NULL AND l.revoked_at IS NULL ORDER BY l.sent_at LIMIT 10"); $q->execute([$wid]); foreach ($q->fetchAll() as $x) $o[] = ['k' => 'ask', 'vid' => (int)$x['vendor_id'], 't' => t('أرسلت «%1$s» بياناتها المحدّثة، وتنتظر اعتمادك', (string)$x['name'])]; }
     if ($rfq) {
         if ($mgr) { $q = db()->prepare("SELECT a.rfq_id, r.title, u.name FROM vendor_rfq_ask a JOIN vendor_rfqs r ON r.id = a.rfq_id AND r.workspace_id = a.workspace_id LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.state = 'wait' ORDER BY a.created_at LIMIT 10"); $q->execute([$wid]);
             foreach ($q->fetchAll() as $x) $o[] = ['k' => 'ask', 'rid' => (int)$x['rfq_id'], 't' => t('«%1$s» تنتظر اعتمادك. طلبه %2$s', vdb_title($x['title'], (int)$x['rfq_id']), (string)$x['name'])]; }
