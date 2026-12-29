@@ -10704,4 +10704,11 @@ Here is your quote: %s
     'عملة هذا الحساب %s وعملة الحملة %s، فلا يمكن نقلها إليه بمبالغها. انسخ الحملة إلى هذا الحساب واكتب ميزانيتها بعملته.' => 'This account uses %s and the campaign uses %s, so it cannot be moved with its amounts. Copy the campaign to this account and enter its budget in the account currency.',
     'أقل ميزانية يومية: %s' => 'Minimum daily budget: %s',
     'أفرغنا المبلغ لأنه كان بعملة %s، وعملة هذا الحساب %s. اكتبه بعملة الحساب.' => 'We cleared the amount because it was in %s and this account uses %s. Enter it in the account currency.',
+    'ترتيب حسب' => 'Sort by',
+    'الأحدث إضافة' => 'Newest first',
+    'أقرب متابعة' => 'Next follow-up',
+    'أحدث تواصل' => 'Latest contact',
+    'أقدم تواصل' => 'Oldest contact',
+    'تعذّر تحميل بقية العمود.' => 'Could not load the rest of this column.',
+    'اليوم، %s' => 'Today, %s',
 ];
