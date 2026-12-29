@@ -136,15 +136,22 @@ function wa_agent_links_ws(int $wid): array
 function wa_agent_links_phone(string $phone): array
 {
     wa_agent_tables();
-    $st = db()->prepare("SELECT l.*, w.name wname FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.phone = ? ORDER BY l.id");
+    $st = db()->prepare("SELECT l.*, w.name wname, k.scopes kscopes FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id LEFT JOIN mcp_tokens k ON k.id = l.token_id AND k.workspace_id = l.workspace_id WHERE l.phone = ? AND (l.token_id IS NULL OR k.id IS NOT NULL) ORDER BY l.id");
     $st->execute([$phone]); $out = [];
-    foreach ($st->fetchAll() ?: [] as $l) { // ربط عضو أُزيل يتوقف، والنطاق لا يتجاوز دوره الحالي
+    foreach ($st->fetchAll() ?: [] as $l) { // ربط عضو أُزيل يتوقف، والنطاق لا يتجاوز دوره الحالي. حذف رمز الربط يوقفه، وتغيير صلاحية الرمز يغيّره
+        if ($l['kscopes'] !== null) $l['scopes'] = $l['kscopes']; unset($l['kscopes']);
         if ((int)($l['user_id'] ?? 0) > 0) { $role = mcp_user_role((int)$l['workspace_id'], (int)$l['user_id']); if ($role === null) continue; $l['scopes'] = mcp_cap_scope((int)$l['workspace_id'], $role, (string)$l['scopes']); }
         $out[] = $l;
     }
     return $out;
 }
 
+/** ربط واتساب الذي حُذف رمزه: يُزال ويُفعَّل ربط آخر للرقم إن وُجد */
+function wa_agent_prune(int $wid): void
+{
+    try { $st = db()->prepare('SELECT l.id FROM wa_agent_links l LEFT JOIN mcp_tokens k ON k.id = l.token_id AND k.workspace_id = l.workspace_id WHERE l.workspace_id = ? AND l.token_id IS NOT NULL AND k.id IS NULL'); $st->execute([$wid]); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) wa_agent_unlink((int)$id); }
+    catch (Throwable $e) {} // لم يُستخدم الربط بعد: لا جدول
+}
 function wa_agent_unlink(int $linkId): void
 {
     $st = db()->prepare("SELECT * FROM wa_agent_links WHERE id = ?"); $st->execute([$linkId]); $l = $st->fetch();

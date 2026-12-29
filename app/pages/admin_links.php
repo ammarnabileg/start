@@ -5,17 +5,19 @@ $back = url('admin_links'); $me = (int)current_user()['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = in_str($_POST, 'action', 20); $id = (int)in_str($_POST, 'id', 12); $err = null; $ok = t('تم الحفظ.');
     if (in_array($act, ['approved', 'rejected', 'stopped'], true)) {
-        $mx = in_str($_POST, 'max_users', 6); $mx = ctype_digit($mx) && (int)$mx > 0 ? (int)$mx : null;
-        $err = xl_decide($id, $act, $me, in_str($_POST, 'note', 300), $mx, in_str($_POST, 'rv', 64)); $ok = $act === 'approved' ? t('تمت الموافقة، وبدأ الربط.') : ($act === 'rejected' ? t('رُفض الطلب.') : t('توقف الربط، وخرج كل من دخل منه.'));
+        $mx = trim(strtr(in_str($_POST, 'max_users', 24), array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9))));
+        if ($mx !== '' && (!ctype_digit($mx) || strlen($mx) > 6 || (int)$mx < 1)) $err = t('اكتب حد المستخدمين رقمًا، أو اتركه فارغًا إن لم يكن هناك حد.');
+        else $err = xl_decide($id, $act, $me, in_str($_POST, 'note', 300), $mx === '' ? null : (int)$mx, in_str($_POST, 'rv', 64)); $ok = $act === 'approved' ? t('تمت الموافقة، وبدأ الربط.') : ($act === 'rejected' ? t('رُفض الطلب.') : t('توقف الربط، وخرج كل من دخل منه.'));
     } elseif ($err = admin_password_error()) { // مفاتيح الأنظمة تحتاج كلمة مرور المدير
     } else {
         $st = db()->prepare('SELECT * FROM xl_systems WHERE id = ?'); $st->execute([$id]); $s = $st->fetch() ?: null; $name = in_str($_POST, 'name', 120); $home = in_str($_POST, 'home_url', 300);
         if ($id && !$s) $err = t('هذا النظام لم يعد موجودًا.');
         elseif ($act === 'save') {
             if ($name === '') $err = t('اكتب اسم النظام.'); elseif ($home !== '' && !preg_match('#^https://[^\s<>"]+$#i', $home)) $err = t('اكتب رابط النظام كاملًا، ويبدأ بـ https.');
-            elseif ($s) db()->prepare('UPDATE xl_systems SET name = ?, home_url = ?, active = ? WHERE id = ?')->execute([$name, $home, !empty($_POST['active']) ? 1 : 0, $id]);
-            if (!$err && $s && (int)$s['active'] && empty($_POST['active'])) xl_system_off($id);
-            else { $k = xl_new_key(); db()->prepare('INSERT INTO xl_systems (name, key_hash, home_url, created_by) VALUES (?, ?, ?, ?)')->execute([$name, hash('sha256', $k), $home, $me]); $_SESSION['xl_key'] = $k; }
+            elseif ($s) {
+                db()->prepare('UPDATE xl_systems SET name = ?, home_url = ?, active = ? WHERE id = ?')->execute([$name, $home, !empty($_POST['active']) ? 1 : 0, $id]);
+                if ((int)$s['active'] && empty($_POST['active'])) xl_system_off($id);
+            } else { $k = xl_new_key(); db()->prepare('INSERT INTO xl_systems (name, key_hash, home_url, created_by) VALUES (?, ?, ?, ?)')->execute([$name, hash('sha256', $k), $home, $me]); $_SESSION['xl_key'] = $k; }
             if (!$err) log_activity('xl.system', $name);
         } elseif ($act === 'rotate' && $s) { $k = xl_new_key(); db()->prepare('UPDATE xl_systems SET key_hash = ? WHERE id = ?')->execute([hash('sha256', $k), $id]); $_SESSION['xl_key'] = $k; log_activity('xl.system', $s['name']); $ok = t('صدر مفتاح جديد، وتوقف القديم.'); }
         else $err = t('طلب غير معروف.');
@@ -54,6 +56,10 @@ render(t('دخول الشركات من أنظمتها'), 'admin_links', function
           <label class="block"><span class="label"><?= e(t('رابط النظام (اختياري)')) ?></span><input class="input" name="home_url" dir="ltr" maxlength="300" placeholder="https://" value="<?= e((string)($s['home_url'] ?? '')) ?>"></label></div>
           <?php if ($s): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1"<?= (int)$s['active'] ? ' checked' : '' ?>> <?= e(t('مفعّل. إلغاؤه يوقف كل شركاته فورًا')) ?></label><?php endif; ?>
           <?= admin_password_field('xlp' . $i) ?>
-          <div class="flex flex-wrap gap-2"><button class="btn-primary" name="action" value="save"><?= e($s ? t('حفظ') : t('إضافة وإصدار المفتاح')) ?></button><?php if ($s): ?><button class="btn-ghost" name="action" value="rotate" data-confirm-danger data-confirm="<?= e(t('إصدار مفتاح جديد؟ يتوقف المفتاح القديم فورًا.')) ?>"><?= e(t('إصدار مفتاح جديد')) ?></button><?php endif; ?></div></form></details>
+          <div class="flex flex-wrap gap-2"><button class="btn-primary" name="action" value="save"<?= $s && (int)$s['active'] && (int)$s['n'] ? ' data-off="' . e(t('إيقاف هذا النظام؟ يخرج فورًا كل من دخل منه في %s من الشركات.', (int)$s['n'])) . '"' : '' ?>><?= e($s ? t('حفظ') : t('إضافة وإصدار المفتاح')) ?></button><?php if ($s): ?><button class="btn-ghost" name="action" value="rotate" data-confirm-danger data-confirm="<?= e(t('إصدار مفتاح جديد؟ يتوقف المفتاح القديم فورًا.')) ?>"><?= e(t('إصدار مفتاح جديد')) ?></button><?php endif; ?></div></form></details>
       <?php endforeach; ?></section>
+<script>
+/* إيقاف نظام له شركات تعمل يحتاج تأكيدًا */
+if (!window.xlOff) { window.xlOff = 1; document.addEventListener('change', function (e) { var c = e.target, b = c.name === 'active' && c.closest('.xl-sys') && c.form.querySelector('[data-off]'); if (!b) return; if (c.checked) { b.removeAttribute('data-confirm'); b.removeAttribute('data-confirm-danger'); } else { b.setAttribute('data-confirm', b.dataset.off); b.setAttribute('data-confirm-danger', ''); } }); }
+</script>
 <?php }, ['hideTitle' => true]);

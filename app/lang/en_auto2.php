@@ -10151,4 +10151,6 @@ Here is your quote: %s
     'تواصل عملاء جدد من شركات أزلتها: %s. استعد الشركة لتظهر في القائمة.' => 'New contacts came from companies you removed: %s. Restore a company to show it in the list.',
     'عملاء جدد: %s' => 'New contacts: %s',
     'زميل لك يتابع أشخاصًا من هذه الشركة. نسّق مع المدير قبل مراسلتهم.' => 'A teammate is handling people from this company. Check with your manager before you contact them.',
+    "اكتب حد المستخدمين رقمًا، أو اتركه فارغًا إن لم يكن هناك حد." => "Enter the user limit as a number, or leave it empty for no limit.",
+    "إيقاف هذا النظام؟ يخرج فورًا كل من دخل منه في %s من الشركات." => "Stop this system? Everyone who signed in through it is signed out at once. Companies affected: %s.",
 ];
