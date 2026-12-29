@@ -489,13 +489,16 @@ function ws_access_state(array $w): array
 
     // الاعتماد الإداري وحده لا يكفي: لازم شروط الاشتراك كمان، إلا باستثناء إداري صريح مسجّل
     if (!$override) {
-        if ($end !== '' && $end < date('Y-m-d')) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
+        if ($end !== '' && $end < platform_today()) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
         if (in_array($sub, ['canceled', 'expired'], true)) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
         if ($sub === 'pending_payment') return $mk('pending_payment', t('طلب شركتك معتمد - في انتظار تأكيد الدفع لتفعيل الخدمات.'));
         // past_due = مهلة سماح: الوصول متاح مع تنبيه (مش حجب)
     }
     return ['ok' => true, 'reason' => 'active', 'label' => ''];
 }
+
+/** يوم المنصة: نهاية الاشتراك تُقاس به، لا بيوم الخادم (UTC) الذي يتأخر عنه بعد منتصف الليل */
+function platform_today(): string { return (new DateTime('now', new DateTimeZone('Africa/Cairo')))->format('Y-m-d'); }
 
 /** شرط SQL لتصفية الشركات المتاح الوصول إليها فعليًا (للـ cron والاستعلامات المجمّعة). */
 function ws_access_where(string $a = 'w'): string
@@ -504,7 +507,7 @@ function ws_access_where(string $a = 'w'): string
         . " AND COALESCE($a.approval_status,'approved')='approved'"
         . " AND ($a.admin_override=1 OR ("
         . "COALESCE($a.sub_status,'active') NOT IN ('canceled','expired','pending_payment')"
-        . " AND ($a.sub_end IS NULL OR $a.sub_end >= CURDATE())))";
+        . " AND ($a.sub_end IS NULL OR $a.sub_end >= '" . platform_today() . "')))";
 }
 
 /** رقم طلب الشركة المعروض للمستخدم ومالك المنصة. */
