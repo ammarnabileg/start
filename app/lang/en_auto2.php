@@ -10917,4 +10917,12 @@ Here is your quote: %s
     'اللهجة أو الأسلوب' => 'Dialect or style',
     'تجنّب' => 'Avoid',
     'خطة المحتوى' => 'Content plan',
+    'ليست لديك صلاحية استخدام الذكاء الاصطناعي.' => 'You don\'t have permission to use AI.',
+    'اكتب الموضوع أو الفكرة أولًا.' => 'Write the topic or idea first.',
+    'لم يصل الرد بالشكل المتوقع. حاول مرة أخرى.' => 'The reply didn\'t arrive in the expected format. Try again.',
+    'لا توجد أسطر.' => 'There are no rows.',
+    'تقدّم الرفع' => 'Upload progress',
+    'نشر الآن' => 'Publish now',
+    'لا يوجد سطر يطابق البحث أو التصفية.' => 'No row matches the search or filter.',
+    'ستُحذف المسودة المحفوظة على هذا الجهاز (%s سطر)، ولا يمكن التراجع.' => 'The draft saved on this device will be deleted (rows: %s). This can\'t be undone.',
 ];
