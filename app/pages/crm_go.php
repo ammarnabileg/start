@@ -10,7 +10,7 @@ if ($lead) {
     if ($st->fetchColumn()) {
         $first = !(int)db()->query('SELECT COUNT(*) FROM crm_visits WHERE lead_id = ' . (int)$lead)->fetchColumn();
         crm_track_visit($wid, $lead, $u);
-        if ($first) ai_as_workspace($wid, function () use ($lead, $u) { crm_act_add($lead, 'note', '🔗 ' . t('فتح الرابط اللي بعتهوله') . "\n" . $u); });
+        if ($first) ai_as_workspace($wid, function () use ($lead, $u) { crm_act_add($lead, 'note', note_list(['🔗 ', note('فتح الرابط اللي بعتهوله'), "\n" . $u], '')); });
         $u .= (strpos($u, '?') === false ? '?' : '&') . 'ap=' . rawurlencode($k);
     }
 }

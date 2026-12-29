@@ -63,7 +63,7 @@ function opp_note_dates(array $l, array $deals): array
 {
     $wid = (int)ws('id'); $id = (int)$l['id']; $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); $R = [];
     $q = db()->prepare("SELECT body, created_at FROM crm_acts WHERE workspace_id = ? AND lead_id = ? AND kind = 'note' ORDER BY id DESC LIMIT 60"); $q->execute([$wid, $id]);
-    foreach ($q->fetchAll() as $a) { if (mb_strpos((string)$a['body'], '💼') === 0) continue; $on = substr((string)$a['created_at'], 0, 10);
+    foreach ($q->fetchAll() as $a) { $a['body'] = crm_act_tr((string)$a['body']); if (mb_strpos((string)$a['body'], '💼') === 0) continue; $on = substr((string)$a['created_at'], 0, 10);
         foreach (opp_dates((string)$a['body'], $on) as $x) if ($x['d'] > $on && $x['d'] >= date('Y-m-d', strtotime($today . ' -60 days'))) $R[] = $x + ['f' => '']; } // ما كُتب بعد وقوعه وصف لا موعد
     foreach ($deals as $d) if ($d['note'] !== '' && $d['status'] === 'open') foreach (opp_dates($d['note'], $today) as $x) if ($x['d'] >= date('Y-m-d', strtotime($today . ' -365 days'))) $R[] = $x + ['f' => $d['our'] !== '' ? $d['our'] : $d['title']];
     if (!$R) return [];
@@ -77,6 +77,6 @@ function opp_move(array $from, array $to, array $deal): void
 {
     $wid = (int)ws('id'); $f = (int)$from['id']; $t = (int)$to['id']; crm_past_sale($to, (float)$deal['value'], (string)$deal['status']);
     db()->prepare('UPDATE crm_deals SET lead_id = ?, owner_id = COALESCE(?, owner_id) WHERE id = ? AND workspace_id = ? AND lead_id = ?')->execute([$t, (int)$to['owner_id'] ?: null, (int)$deal['id'], $wid, $f]);
-    crm_act_add($f, 'note', t('نُقلت الصفقة «%1$s» إلى العميل «%2$s».', (string)$deal['title'], (string)$to['name'])); crm_act_add($t, 'note', t('نُقلت إليه الصفقة «%1$s» من العميل «%2$s».', (string)$deal['title'], (string)$from['name']));
+    crm_act_add($f, 'note', note('نُقلت الصفقة «%1$s» إلى العميل «%2$s».', note_raw((string)$deal['title']), note_raw((string)$to['name']))); crm_act_add($t, 'note', note('نُقلت إليه الصفقة «%1$s» من العميل «%2$s».', note_raw((string)$deal['title']), note_raw((string)$from['name'])));
     if (!crm_deals($f)) db()->prepare('UPDATE crm_leads SET deal_value = NULL WHERE id = ? AND workspace_id = ?')->execute([$f, $wid]); crm_deals_rollup($f); crm_deals_rollup($t); log_activity('crm.deal_move', $f . ' → ' . $t);
 }

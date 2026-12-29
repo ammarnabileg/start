@@ -197,8 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $due = $t['deadline'] ? date('Y-m-d H:i:s', max(time() + 3600, strtotime($t['deadline']) - 3 * 86400)) : null;
             db()->prepare("UPDATE crm_leads SET stage = '" . (isset(crm_stages_in('sales')['qualified']) ? 'qualified' : 'new') . "', note = ?, next_at = ?, next_note = ? WHERE id = ? AND workspace_id = ?")->execute([
                 mb_substr(t('منافسة (%1$s): %2$s', $tsrc, $t['name']) . ($t['ref'] ? "\n" . t('الرقم المرجعي: %s', $t['ref']) : '') . "\n" . tnd_url($t), 0, 2000), $due,
-                mb_substr(t('آخر موعد لتقديم العروض %s', $t['deadline'] ? tnd_dl_txt($t['deadline']) : '-'), 0, 255), (int)$l['id'], $wid]);
-            if (function_exists('crm_act_add')) crm_act_add((int)$l['id'], 'note', '🏛️ ' . t('اتحولت من منافسة: %s', mb_substr($t['name'], 0, 200)));
+                note_fit(note('آخر موعد لتقديم العروض %s', $t['deadline'] ? note_by(function () use ($t) { return tnd_dl_txt($t['deadline']); }) : '-'), 255), (int)$l['id'], $wid]);
+            if (function_exists('crm_act_add')) crm_act_add((int)$l['id'], 'note', note_list(['🏛️ ', note('اتحولت من منافسة: %s', note_raw(mb_substr($t['name'], 0, 200)))], ''));
         }
         if ($mgr || in_array((string)(($tmq = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?')) && $tmq->execute([(int)ws('id'), $tid]) ? ($tmq->fetchColumn() ?: '') : ''), ['', 'fav'], true)) { $c0 = tw_mark(tw_id($tid)); tnd_mark($tid, in_array($c0, ['prep', 'applied', 'won', 'lost'], true) ? $c0 : 'prep', null, (int)$l['id']); } else db()->prepare('UPDATE tender_marks SET lead_id = ? WHERE workspace_id = ? AND tender_id = ?')->execute([(int)$l['id'], (int)ws('id'), $tid]); // الربط يتسجل والعلامة تفضل
         log_activity('tenders.deal', (string)$t['ref']);

@@ -94,7 +94,7 @@ function opi_apply(array $P, int $uid): void
             $ins->execute([$wid, $id, $o, $d['title'], $d['value'], $d['st'], $d['close'], $end, $d['ref'], $d['key'], $d['our'], $d['phase'], $d['note']]);
             foreach ($d['tasks'] as $on => $tx) $tsk->execute([$wid, $o, $id, $tx, (new DateTime($on . ' 09:00', $tz))->setTimezone($utc)->format('Y-m-d H:i:s'), $uid]);
         }
-        foreach ($touch as $id => $x) { crm_act_add($id, 'note', '💼 ' . t('أُضيفت من ملف: %s فرصة.', $x['n'])); crm_deals_rollup($id); }
+        foreach ($touch as $id => $x) { crm_act_add($id, 'note', note_list(['💼 ', note('أُضيفت من ملف: %s فرصة.', $x['n'])], '')); crm_deals_rollup($id); }
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }

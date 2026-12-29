@@ -160,15 +160,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($adc !== '') db()->prepare('UPDATE crm_leads SET ad_campaign = COALESCE(ad_campaign, ?) WHERE id = ? AND workspace_id = ?')->execute([$adc, $lid, $wid]);
                     $camp = ''; foreach ($utm as $u) if (strpos($u, 'utm_campaign=') === 0) $camp = (string)preg_replace('/[^A-Za-z0-9]/', '', substr($u, 13));
                     if ($camp !== '') db()->prepare('UPDATE crm_leads SET link_code = COALESCE(link_code, ?) WHERE id = ? AND workspace_id = ?')->execute([substr($camp, 0, 16), $lid, $wid]);
-                    db()->prepare('UPDATE crm_leads SET next_at = COALESCE(next_at, NOW()), next_note = COALESCE(next_note, ?) WHERE id = ? AND workspace_id = ?')->execute([$isCall ? t('📞 طلب مكالمة. اتصل به الآن') : t('أرسل نموذج الموقع. تواصل معه'), $lid, $wid]);
+                    db()->prepare('UPDATE crm_leads SET next_at = COALESCE(next_at, NOW()), next_note = COALESCE(next_note, ?) WHERE id = ? AND workspace_id = ?')->execute([$isCall ? note('📞 طلب مكالمة. اتصل به الآن') : note('أرسل نموذج الموقع. تواصل معه'), $lid, $wid]);
                     // الإحالة تُحسب لعميل جديد فقط، والبرنامج مفعّل، والمُحيل موجود
                     $rn = $refLead && $refLead !== $lid && empty($l['merged']) && !empty(cap_ref_cfg($wid)['on']) ? crm_lead($refLead) : null;
                     if ($rn) { $ru = db()->prepare('UPDATE crm_leads SET referred_by = ? WHERE id = ? AND workspace_id = ? AND referred_by IS NULL'); $ru->execute([$refLead, $lid, $wid]); if (!$ru->rowCount()) $rn = null; }
-                    if ($rn) { crm_act_add($lid, 'note', '🤝 ' . t('جاء بإحالة من %s', (string)($rn['name'] ?? ''))); crm_act_add($refLead, 'note', '🤝 ' . t('أحال عميلًا جديدًا: %s', $name !== '' ? $name : $phone)); }
+                    if ($rn) { crm_act_add($lid, 'note', note_list(['🤝 ', note('جاء بإحالة من %s', note_raw((string)($rn['name'] ?? '')))], '')); crm_act_add($refLead, 'note', note_list(['🤝 ', note('أحال عميلًا جديدًا: %s', note_raw($name !== '' ? $name : $phone))], '')); }
                     if (($dn = pub_diff_note($l, $name, $phone, $email)) !== '') crm_act_add($lid, 'note', $dn);
-                    if ($ans) crm_act_add($lid, 'note', '🎯 ' . (!empty($F['title']) ? (string)$F['title'] : t('أسئلة التأهيل')) . "\n" . implode("\n", $ans));
+                    if ($ans) crm_act_add($lid, 'note', note_list(['🎯 ', !empty($F['title']) ? note_raw((string)$F['title']) : note('أسئلة التأهيل'), "\n" . implode("\n", $ans)], ''));
                     if ($bid) pub_book_lead($wid, $bid, $l, $start, new DateTime($slot, new DateTimeZone($bk['tz'])), (int)$bk['cfg']['len']);
-                    crm_act_add($lid, 'note', trim('🌐 ' . t('نموذج الموقع') . ($msg !== '' ? ': “' . $msg . '”' : '') . ($page !== '' ? "\n" . $page : '') . ($utm ? "\n" . implode(' · ', $utm) : '')));
+                    crm_act_add($lid, 'note', note_list(['🌐 ', note('نموذج الموقع'), ($msg !== '' ? ': “' . $msg . '”' : '') . ($page !== '' ? "\n" . $page : '') . ($utm ? "\n" . implode(' · ', $utm) : '')], ''));
                 }
                 if ($F) frm_add_response($wid, (string)$F['id'], $lid, $resp, $keys); $nLid = $lid;
             };
