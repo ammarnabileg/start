@@ -100,7 +100,7 @@ function kb_hist_table(): void
     static $ok = false; if ($ok) return; $ok = true;
     // الجدول من الترحيل 093_kb_history. هنا احتياط فقط لخادم لم تُشغَّل ترحيلاته بعد (لا أمر إنشاء في كل طلب).
     try { db()->query('SELECT 1 FROM kb_history LIMIT 1'); return; } catch (Throwable $e) {}
-    db()->exec("CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()->exec("CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, chars INT UNSIGNED NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
 /** رقم نسخة القسم: بصمة محتواه، فلا يتساوى رقمان لمحتويين مختلفين حُفظا في الثانية نفسها */
@@ -142,6 +142,37 @@ function kb_save(int $wid, string $section, array $data, bool $snap = false): vo
     kb_update($wid, $section, function () use ($data) { return $data; }, null, $snap);
 }
 
+/** قائمة النسخ السابقة مع عدد أحرف كل نسخة، يُحسب مرة ويُحفظ في صفها */
+function kb_hist_items(int $wid, string $sec): array
+{
+    $st = db()->prepare('SELECT h.id, h.created_at, h.chars, u.name FROM kb_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? AND h.section = ? ORDER BY h.id DESC LIMIT 20'); $st->execute([$wid, $sec]); $rows = $st->fetchAll();
+    $one = db()->prepare('SELECT data FROM kb_history WHERE id = ?'); $set = db()->prepare('UPDATE kb_history SET chars = ? WHERE id = ?');
+    foreach ($rows as &$r) if ($r['chars'] === null) { $one->execute([(int)$r['id']]); $r['chars'] = mb_strlen(kb_plain($sec, (array)json_decode((string)$one->fetchColumn(), true))); $set->execute([$r['chars'], (int)$r['id']]); }
+    return $rows;
+}
+
+/** آخر من حفظ القسم (غير المستخدم الحالي أولًا)، لنافذة التعارض */
+function kb_last_editor(int $wid, string $sec): array
+{
+    $q = db()->prepare("SELECT u.name, a.created_at FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.action IN ('kb.save','kb.restore') AND a.details = ? AND a.created_at > NOW() - INTERVAL 30 DAY ORDER BY a.id DESC LIMIT 1");
+    try { $q->execute([$wid, $sec]); $r = $q->fetch(); } catch (Throwable $e) { $r = null; }
+    return $r ? ['by' => (string)$r['name'], 'at' => fmt_date($r['created_at'], 'H:i')] : ['by' => '', 'at' => ''];
+}
+
+/** جدول ملصوق أو ملف CSV/XLSX ← صفوف القسم. أول صف عناوين إن عُرف منها عمود. يعيد [صفوف، أعمدة معروفة بالاسم] */
+function kb_table_rows(array $grid, array $cols): array
+{
+    $grid = array_values(array_filter(array_map(function ($r) { return array_map(function ($c) { return trim((string)$c); }, array_values((array)$r)); }, $grid), function ($r) { return implode('', $r) !== ''; }));
+    if (!$grid) return ['rows' => [], 'map' => []];
+    $names = ['name' => ['الاسم', 'اسم الخدمه', 'اسم المنتج', 'الخدمه', 'المنتج', 'الصنف', 'name', 'service', 'product', 'item', 'title'], 'price' => ['السعر', 'سعر', 'التكلفه', 'price', 'cost', 'rate'],
+        'details' => ['التفاصيل', 'الوصف', 'وصف', 'details', 'description', 'desc'], 'scope' => ['النطاق', 'القسم', 'التصنيف', 'الفئه', 'المجال', 'scope', 'category', 'group', 'section'],
+        'q' => ['السوال', 'سوال', 'question', 'q'], 'a' => ['الاجابه', 'اجابه', 'الجواب', 'جواب', 'answer', 'a']];
+    $map = []; foreach ($grid[0] as $i => $h) { $h = strtr(kb_fold($h), ['ؤ' => 'و']); foreach (array_keys($cols) as $c) if (!in_array($c, $map, true) && in_array($h, $names[$c] ?? [$c], true)) { $map[$i] = $c; break; } }
+    if ($map) array_shift($grid); else foreach (array_slice(array_keys($cols), 0, count($grid[0])) as $i => $c) $map[$i] = $c; // بلا عناوين: بترتيب الأعمدة
+    $o = []; foreach (array_slice($grid, 0, 3000) as $r) { $x = array_fill_keys(array_keys($cols), ''); foreach ($map as $i => $c) $x[$c] = mb_substr($r[$i] ?? '', 0, 2000); if (implode('', $x) !== '') $o[] = $x; }
+    return ['rows' => $o, 'map' => array_values($map)];
+}
+
 /** محتوى قسم كنص مقروء (لمعاينة نسخة سابقة وعدّ أحرفها) */
 function kb_plain(string $section, array $data): string
 {
@@ -152,10 +183,27 @@ function kb_plain(string $section, array $data): string
     return implode("\n", $l);
 }
 
+/** قيمة صالحة لنوع الحقل (رابط، بريد، هاتف)؟ الفارغ صالح */
+function kb_field_ok(string $type, string $v): bool
+{
+    $v = trim($v); if ($v === '') return true;
+    if ($type === 'url') return preg_match('~^(https?://)?([\p{L}\p{N}_-]+\.)+[\p{L}]{2,}(:\d+)?([/?#]\S*)?$~iu', $v) === 1;
+    if ($type === 'email') return filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
+    if ($type === 'tel') { $v = vxl_digits($v); $d = preg_replace('/\D/', '', $v); return preg_match('/^\+?[\d\s().\/-]+$/', $v) === 1 && strlen($d) >= 3 && strlen($d) <= 20; }
+    return true;
+}
+
+/** ملف آخر بالنص نفسه تمامًا (المحتوى المجزّأ لا يُقارن) */
+function kb_file_same(int $wid, string $text): ?array
+{
+    $q = db()->prepare("SELECT id, name, enabled FROM kb_files WHERE workspace_id = ? AND chunked <> 1 AND method <> 'auto_brief' AND chars = ? AND BINARY content = ? ORDER BY id LIMIT 1"); $q->execute([$wid, mb_strlen($text), $text]); return $q->fetch() ?: null;
+}
+
 /** القسم ده متعبّي؟ */
 function kb_filled(array $sec, string $type): bool
 {
-    if ($type === 'rows') return !empty(array_filter((array)($sec['rows'] ?? []), function ($r) { return trim(implode('', (array)$r)) !== ''; }));
+    if ($type === 'rows') return !empty(array_filter((array)($sec['rows'] ?? []), function ($r) { $r = (array)$r; unset($r['scope']); return trim(implode('', $r)) !== ''; }));
+    if ($type === 'tone') { unset($sec['lang_rule']); foreach (['dialect' => 'match', 'emoji' => 'light'] as $k => $def) if (($sec[$k] ?? $def) === $def) unset($sec[$k]); } // قيم افتراضية لم يخترها أحد
     // أي قسم تاني: يُعتبر متعبّي لو فيه أي قيمة (نص أو اختيار) غير فاضية - عشان النقطة الخضرا تظهر صح لكل الأنواع
     foreach ((array)$sec as $v) {
         if (is_scalar($v)) { if (trim((string)$v) !== '') return true; }
@@ -208,16 +256,33 @@ function kb_top(array $rows, string $query, int $n, callable $text): array
 }
 
 /** تصنيف السؤال لأقسام قاعدة المعرفة بالكلمات (بدون استدعاء ذكاء = بدون رصيد). [] = مش واضح → كل الأقسام المختصرة */
+/** توحيد الحروف للمطابقة: الهمزات والتاء المربوطة والتشكيل والتطويل والمسافات */
+function kb_fold(string $s): string
+{
+    return trim((string)preg_replace(['/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '/\s+/u'], ['', ' '], mb_strtolower(strtr($s, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']))));
+}
+
+/** الكلمة موجودة كاملة في الرسالة (ومعها حروف العطف والجر والتعريف)، لا جزءًا من كلمة أطول */
+function kb_has_word(string $text, string $word): bool
+{
+    $w = kb_fold($word); if ($w === '') return false;
+    // من 4 أحرف فأكثر تُقبل اللواحق الشائعة: refunds وcancelled ومديركم وشكوتي. تفويت طلب التحويل أسوأ من تحويل زائد
+    $re = preg_quote($w, '/'); $suf = '';
+    if (mb_strlen($w) >= 4) { $suf = "(?:'?s|es|l?ed|l?ing|d|كم|كن|هم|ها|نا|ني|ين|ون|ات|ان|ك|ه|ي)?"; if (mb_substr($w, -1) === 'ه') $re = preg_quote(mb_substr($w, 0, -1), '/') . '[هت]'; }
+    return preg_match('/(?<![\p{L}\p{N}])(?:[وف]?[بلك]?(?:ال)?|[وف]?لل)?' . $re . $suf . '(?![\p{L}\p{N}])/u', kb_fold($text)) === 1;
+}
+
 function kb_intent(string $q): array
 {
-    $q = mb_strtolower(strtr($q, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']));
+    $q = kb_fold($q);
     $map = [
-        'services' => '/(سعر|اسعار|بكام|بكم|كام|تكلف|تكلفه|ثمن|خدم|باق|عرض|عروض|خصم|منتج|متوفر|موجود عندكم|انواع|منيو|قائمه|price|cost|how much|service|package|offer|discount|product|menu|available)/u',
-        'hours' => '/(مواعيد|ميعاد|الساعه كام|امتي|متي|تفتح|تقفل|تغلق|مفتوح|دوام|اجاز|عطل|الجمعه|السبت|hours|open|close|when|holiday|friday)/u',
-        'contact' => '/(عنوان|مكان|موقع|فين|وين|فرع|فروع|لوكيشن|خريطه|رقم|تليفون|هاتف|واتس|ايميل|تواصل|اتصل|حجز|احجز|موعد|address|location|where|branch|map|phone|number|whatsapp|email|contact|book|appointment)/u',
-        'policy' => '/(توصيل|شحن|دفع|فيزا|كاش|تقسيط|استرجاع|استرداد|ارجاع|استبدال|الغاء|الغي|ضمان|سياس|شروط|مده|يوصل|delivery|shipping|pay|card|cash|install|refund|return|exchange|cancel|warranty|policy|terms)/u',
+        'services' => 'سعر|اسعار|بكام\b|بكم\b|كام\b|تكلف|ثمن|خدم|باقه|باقات|باقت|عرض|عروض|خصم|خصوم|منتج|متوفر|موجود عندكم|انواع|منيو|قائمه|price|pricing|cost|how much|service|package|offer|discount|product|menu|available',
+        'hours' => 'مواعيد|ميعاد|الساعه كام|امتي\b|متي\b|تفتح|تقفل|تغلق|مفتوح|دوام|اجاز|عطل|جمعه\b|سبت\b|hours|open|close|when\b|holiday|friday',
+        'contact' => 'عنوان|مكان|موقع|فين\b|وين\b|فرع|فروع|لوكيشن|خريطه|رقم|تليفون|هاتف|واتس|ايميل|تواصل|اتصل|حجز|احجز|موعد|address|location|where|branch|maps?\b|phone|number|whatsapp|email|contact|book|appointment',
+        'policy' => 'توصيل|شحن|دفع|فيزا|كاش|تقسيط|استرجاع|استرداد|ارجاع|استبدال|الغاء|الغي|ضمان|سياس|شروط|مده\b|مدت|يوصل|وصل|deliver|shipping|ship\b|pay|cards?\b|cash|install|refund|return|exchange|cancel|warranty|policy|policies|terms',
     ];
-    $o = []; foreach ($map as $k => $re) if (preg_match($re, $q)) $o[] = $k;
+    // أول الكلمة فقط، مع ما يلتصق بها: و، ف، ب، ل، ك، ه، ال، وحرف المضارعة. و«كام» داخل «احكام» ليست سؤالًا عن السعر
+    $o = []; foreach ($map as $k => $re) if (preg_match('/(?<![\p{L}\p{N}])(?:[وف]?[بلكه]?(?:ال|لل|[اتين])?)?(?:' . $re . ')/u', $q)) $o[] = $k;
     return $o;
 }
 
@@ -583,7 +648,8 @@ function kb_extract(string $path, string $name, string $mime, ?array $client = n
     throw new Exception(t('نوع الملف غير مدعوم: %s', $ext));
 }
 
-function kb_clean(string $s): string
+/** نص ملف بأي ترميز شائع ← UTF-8 */
+function kb_utf8(string $s): string
 {
     if (strncmp($s, "\xFF\xFE", 2) === 0 || strncmp($s, "\xFE\xFF", 2) === 0) $s = mb_convert_encoding(substr($s, 2), 'UTF-8', $s[0] === "\xFF" ? 'UTF-16LE' : 'UTF-16BE'); // «نص Unicode» من Excel
     if (!mb_check_encoding($s, 'UTF-8')) { // CSV عربي من Excel على ويندوز: mbstring لا تعرف هذا الترميز
@@ -591,6 +657,12 @@ function kb_clean(string $s): string
         if ($c === false || $c === '') throw new RuntimeException(t('تعذّرت قراءة ترميز الملف. احفظه بترميز UTF-8 ثم ارفعه مرة أخرى.'));
         $s = $c;
     }
+    return $s;
+}
+
+function kb_clean(string $s): string
+{
+    $s = kb_utf8($s);
     $s = preg_replace("/^\xEF\xBB\xBF/", '', $s);
     // أشكال الحروف العربية المرسومة (من الـ PDF) لحروف عادية، عشان البحث يلاقيها
     if (class_exists('Normalizer')) $s = Normalizer::normalize($s, Normalizer::FORM_KC) ?: $s;
@@ -768,7 +840,7 @@ function kb_decide(int $wid, string $message, string $channel = 'message', strin
     $trig = array_intersect_key(kb_trigger_options(), array_flip($esc['triggers']));
     // كلمات بتحوّل فورًا من غير ما نسأل الموديل
     foreach (array_filter(array_map('trim', preg_split('/[,،\n]/u', $esc['keywords']))) as $kw) {
-        if ($kw !== '' && mb_stripos($message, $kw) !== false) return ['action' => 'handoff', 'reply' => kb_handoff_text($wid, $esc['message'], $message, $history), 'reason' => t('فيها كلمة تحويل: %s', $kw), 'confidence' => 1, 'model' => '', 'cost' => 0];
+        if (kb_has_word($message, $kw)) return ['action' => 'handoff', 'reply' => kb_handoff_text($wid, $esc['message'], $message, $history), 'reason' => t('فيها كلمة تحويل: %s', $kw), 'confidence' => 1, 'model' => '', 'cost' => 0];
     }
     $sys = 'You are the customer service AI for "' . ws('name') . '". Decide whether to answer this customer ' . ($channel === 'comment' ? 'public comment' : 'private message') . ' yourself or hand it off to a human employee.' . "\n"
         . 'Hand off when ANY of these is true: ' . implode('; ', $trig) . ($trig ? '' : 'never') . '. Also hand off if answering would require facts not in the knowledge base.' . "\n"
