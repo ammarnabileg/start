@@ -716,6 +716,9 @@ function site_timezone(): string
     return $ok[$tz] ? $tz : 'Africa/Cairo';
 }
 
+/** يوم محفوظ «2026-11-30» يُعرض «30/11/2026» كما هو، بلا تحويل منطقة زمنية */
+function day_txt(string $d): string { return preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $d, $m) ? "\u{2066}$m[3]/$m[2]/$m[1]\u{2069}" : $d; }
+
 /** يعرض تاريخ من Zernio (UTC) بتوقيت الموقع */
 function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
 {

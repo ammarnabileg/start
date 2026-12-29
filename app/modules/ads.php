@@ -500,7 +500,7 @@ function ads_count(int $n, string $kind = 'ad'): string
 }
 function ads_period_text(string $f, string $t): string
 {
-    return $f === $t ? $f : t('من %s إلى %s', $f, $t);
+    $f = day_txt($f); $t = day_txt($t); return $f === $t ? $f : t('من %s إلى %s', $f, $t);
 }
 
 /** حملة واحدة بمجموعاتها وإعلاناتها، ومعاها أرقام يوم بيوم */
