@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $team = []; foreach ($L as $k => $l) $team[$k] = $num($_POST['team_' . $k] ?? '', $l);
             $us = []; foreach ((array)($_POST['u'] ?? []) as $id => $x) if (isset($mem[(int)$id]) && is_array($x)) foreach ($L as $k => $l) $us[(int)$id][$k] = $num($x[$k] ?? '', $l);
             setting_json_edit('crm_goals_' . $wid . '_' . $gym, function (array $g) use ($team, $us) { return ['team' => $team, 'users' => $us + (array)($g['users'] ?? [])]; });
-            db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = 'won'")->execute([$wid, $gym]); if ($team['won'] > 0) db()->prepare("INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, 'won', ?, NOW())")->execute([$wid, $gym, $team['won']]); // الهدف نفسه في صفحة الأهداف
+            foreach (['won' => 'won', 'value' => 'sales'] as $k => $gm) { db()->prepare('DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = ?')->execute([$wid, $gym, $gm]); if ($team[$k] > 0) db()->prepare('INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, ?, NOW())')->execute([$wid, $gym, $gm, $team[$k]]); } // الهدف نفسه في صفحة الأهداف
             log_activity('crm.goals', $gym); flash('success', t('حُفظت أهداف %s.', $gym)); $go();
         }
         if ($a === 'comm') {

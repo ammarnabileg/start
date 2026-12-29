@@ -606,11 +606,13 @@ function rp_goal_metrics(): array
         'followers' => ['label' => t('متابعين جداد'), 'lower' => false],
         'posts' => ['label' => t('منشورات اتنشرت'), 'lower' => false],
         'response' => ['label' => t('وقت الرد المعتاد (بالدقائق)'), 'lower' => true],
-    ] + (module_enabled('crm') ? ['won' => ['label' => t('صفقات رابحة'), 'lower' => false], 'leads_new' => ['label' => t('عملاء جدد'), 'lower' => false]] : []);
+    ] + (module_enabled('crm') ? ['won' => ['label' => t('صفقات رابحة'), 'lower' => false], 'sales' => ['label' => t('قيمة المبيعات') . (($c = crm_cur()) !== '' ? ' (' . $c . ')' : ''), 'lower' => false], 'leads_new' => ['label' => t('عملاء جدد'), 'lower' => false]] : []);
 }
+/** مقاييس تُحسب من بيانات العملاء، لا من المنصات */
+function rp_goal_crm_keys(): array { return ['won' => 1, 'sales' => 1, 'leads_new' => 1]; }
 
 /** ما يراه هذا المستخدم: أرقام عملاء الشركة وصفقاتها لمدير العملاء، كما في تقارير المبيعات */
-function rp_goal_metrics_mine(): array { $m = rp_goal_metrics(); return can('crm.manage') || is_ws_owner() ? $m : array_diff_key($m, ['won' => 1, 'leads_new' => 1]); }
+function rp_goal_metrics_mine(): array { $m = rp_goal_metrics(); return can('crm.manage') || is_ws_owner() ? $m : array_diff_key($m, rp_goal_crm_keys()); }
 function rp_goals(int $wid, string $month): array
 {
     $st = db()->prepare("SELECT metric, target, achieved FROM report_goals WHERE workspace_id = ? AND month = ?");
@@ -648,9 +650,9 @@ function rp_month_actuals(int $wid, string $month, ?array $only = null): array
 function rp_month_crm(int $wid, string $month): array
 {
     if (!module_enabled('crm')) return [];
-    $db = new DateTimeZone(date_default_timezone_get()); $a = new DateTime($month . '-01 00:00:00', new DateTimeZone(rp_tz($wid))); if ($a->getTimestamp() > time()) return ['won' => null, 'leads_new' => null];
+    $db = new DateTimeZone(date_default_timezone_get()); $a = new DateTime($month . '-01 00:00:00', new DateTimeZone(rp_tz($wid))); if ($a->getTimestamp() > time()) return ['won' => null, 'sales' => null, 'leads_new' => null];
     $f = (clone $a)->setTimezone($db)->format('Y-m-d H:i:s'); $t = (clone $a)->modify('+1 month')->setTimezone($db)->format('Y-m-d H:i:s');
-    try { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'"); $q->execute([$wid, $f, $t]); return ['won' => (float)count(crm_sales($wid, $f, $t)), 'leads_new' => (float)$q->fetchColumn()]; } catch (Throwable $e) { return ['won' => null, 'leads_new' => null]; }
+    try { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'"); $q->execute([$wid, $f, $t]); $s = crm_sales($wid, $f, $t); return ['won' => (float)count($s), 'sales' => round((float)array_sum(array_column($s, 2)), 3), 'leads_new' => (float)$q->fetchColumn()]; } catch (Throwable $e) { return ['won' => null, 'sales' => null, 'leads_new' => null]; }
 }
 function rp_month_social(int $wid, string $month): array
 {
