@@ -153,16 +153,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('account'));
 }
 
-$st = $pdo->prepare("SELECT a.action, a.details, a.created_at, a.workspace_id, a.acted_by, w.name ws FROM activity_log a LEFT JOIN workspaces w ON w.id = a.workspace_id WHERE a.user_id = ? ORDER BY a.id DESC LIMIT 150");
-$st->execute([$me['id']]);
-$acts = []; $ar = $st->fetchAll(); act_acted($ar);
+// الدخول والأمان باستعلام وحده: يوم عمل طويل لا يزيح دخولًا من جهاز غريب خارج القائمة
+$sel = "SELECT a.id, a.action, a.details, a.created_at, a.workspace_id, a.acted_by, w.name ws FROM activity_log a LEFT JOIN workspaces w ON w.id = a.workspace_id WHERE a.user_id = ?"; $ar = [];
+$st = $pdo->prepare($sel . ' ORDER BY a.id DESC LIMIT 150'); $st->execute([$me['id']]); foreach ($st->fetchAll() as $r) $ar[(int)$r['id']] = $r;
+$st = $pdo->prepare($sel . ' AND (a.action IN (' . rtrim(str_repeat('?,', count(ACT_SEC[0]) + count(ACT_SEC[1])), ',') . ')' . str_repeat(' OR a.action LIKE ?', count(ACT_SEC[0])) . ') ORDER BY a.id DESC LIMIT 60');
+$st->execute(array_merge([$me['id']], ACT_SEC[0], ACT_SEC[1], array_map(function ($x) { return $x . '.%'; }, ACT_SEC[0]))); foreach ($st->fetchAll() as $r) $ar[(int)$r['id']] = $r;
+krsort($ar); $ar = array_values($ar); $acts = []; act_acted($ar);
 foreach ($ar as $r) { // الإجراءات المتتالية المتطابقة في اليوم نفسه تُجمع في سطر واحد
     $l = act_label((string)$r['action']); $d = act_detail((string)$r['action'], (string)$r['details'], (int)$r['workspace_id'] ?: null); if ($r['acted'] !== '') $d = trim($d . ' · ' . t('نفّذها مدير المنصة %s', $r['acted']), ' ·'); $day = fmt_date($r['created_at'] . 'Z', 'Y-m-d');
     $k = $day . '|' . $l['t'] . '|' . $d . '|' . $r['ws']; $n = count($acts);
     if ($n && $acts[$n - 1]['k'] === $k) { $acts[$n - 1]['n']++; continue; }
     $acts[] = ['k' => $k, 'day' => $day, 'l' => $l, 'd' => $d, 'ws' => (string)$r['ws'], 'at' => fmt_date($r['created_at'] . 'Z', 'h:i A'), 'n' => 1];
 }
-$acts = array_slice($acts, 0, 60);
+$nw = $ns = 0; $acts = array_values(array_filter($acts, function ($a) use (&$nw, &$ns) { return $a['l']['g'] === 'sec' ? $ns++ < 40 : $nw++ < 60; }));
 $one = function (string $sql, array $p) use ($pdo) { try { $q = $pdo->prepare($sql); $q->execute($p); return $q->fetchColumn() ?: null; } catch (Throwable $e) { return null; } };
 $prevLogin = $one("SELECT created_at FROM activity_log WHERE user_id = ? AND action = 'login' ORDER BY id DESC LIMIT 1 OFFSET 1", [$me['id']]);
 $pwAt = $one("SELECT MAX(created_at) FROM activity_log WHERE user_id = ? AND action IN ('account.password', 'auth.password_reset')", [$me['id']]);
