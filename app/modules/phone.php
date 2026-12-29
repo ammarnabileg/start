@@ -139,7 +139,10 @@ function ph_sms_parts(string $text): array
 /** كل أرقام الشركة: ['numbers'=>[], 'connected'=>[], 'imessage'=>[], 'sandbox'=>?] */
 function ph_numbers(Zernio $z): array
 {
-    return $z->request('GET', '/v1/phone-numbers', ['profileId' => zernio_profile()]);
+    $r = $z->request('GET', '/v1/phone-numbers', ['profileId' => zernio_profile()]);
+    // رقم مربوط بحساب لا يراه العضو المقيّد: لا يُعرض عليه ولا يتصل أو يرسل منه ولا يلغيه
+    if (function_exists('acc_allowed') && acc_allowed() !== null) $r['numbers'] = array_values(array_filter((array)($r['numbers'] ?? []), function ($n) { $a = $n['socialAccountId'] ?? ''; if (is_array($a)) $a = $a['_id'] ?? ''; return (string)$a === '' || acc_ok((string)$a); }));
+    return $r;
 }
 
 function ph_number(Zernio $z, string $id): array

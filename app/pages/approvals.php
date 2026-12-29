@@ -176,12 +176,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!$mgr) { flash('error', t('ليست لديك صلاحية.')); redirect($back); }
     if ($a === 'unstick') { // طلب توقف أثناء الاعتماد: يعود إلى الانتظار بعد 5 دقائق
-        $u = db()->prepare("UPDATE post_approvals SET status = 'pending', decided_at = NULL WHERE id = ? AND workspace_id = ? AND status = 'approving' AND COALESCE(decided_at, created_at) < NOW() - INTERVAL 5 MINUTE"); $u->execute([(int)($_POST['id'] ?? 0), $wid]);
+        $u = db()->prepare("UPDATE post_approvals SET status = 'pending', decided_at = NULL WHERE id = ? AND workspace_id = ? AND status = 'approving' AND COALESCE(decided_at, created_at) < NOW() - INTERVAL 5 MINUTE" . acc_approvals_sql($wid)); $u->execute([(int)($_POST['id'] ?? 0), $wid]);
         flash($u->rowCount() ? 'success' : 'info', $u->rowCount() ? t('أُعيد الطلب إلى الانتظار.') : t('الطلب ما زال قيد التنفيذ. انتظر دقائق ثم حاول.'));
         redirect($back);
     }
     if ($a === 'mark_done') { // توقف بعد أن نُشر فعلًا: يُغلق معتمدًا بلا نشر ثانٍ
         $r = $one((int)($_POST['id'] ?? 0), 'approving');
+        if (!$r) { flash('info', t('تمت معالجة هذا الطلب بالفعل.')); redirect($back); }
         $u = db()->prepare("UPDATE post_approvals SET status = 'approved', decided_by = ?, decided_at = NOW() WHERE id = ? AND workspace_id = ? AND status = 'approving' AND COALESCE(decided_at, created_at) < NOW() - INTERVAL 5 MINUTE"); $u->execute([$uid, (int)($_POST['id'] ?? 0), $wid]);
         if (!$r || !$u->rowCount()) { flash('info', t('الطلب ما زال قيد التنفيذ. انتظر دقائق ثم حاول.')); redirect($back); }
         $del = $apDrop((string)$r['draft_id']); $apTell((int)$r['user_id'], function () { return t('وافق المدير على منشورك'); }); $apLog('post.approve', $r, json_decode((string)$r['payload'], true) ?: []);
