@@ -154,11 +154,11 @@ function an_post_insights(array $posts): array
         $h = null; if (!empty($p['publishedAt'])) { try { $h = (int)(new DateTime((string)$p['publishedAt']))->setTimezone($tz)->format('G'); } catch (Exception $e) {} }
         $rows[] = ['er' => $er, 'f' => [
             'media' => !empty($p['thumbnailUrl']) || !empty($p['mediaItems']) || !empty($p['mediaType']),
-            'short' => mb_strlen($txt) > 0 && mb_strlen($txt) < 120,
-            'long' => mb_strlen($txt) > 400,
+            'short' => mb_strlen($txt) > 0 && mb_strlen($txt) < 100,
+            'long' => mb_strlen($txt) > 500,
             'tags' => preg_match_all('/#\S+/u', $txt) >= 3,
             'ask' => (bool)preg_match('/[?؟]/u', $txt),
-            'link' => (bool)preg_match('~https?://~i', $txt),
+            'link' => (bool)preg_match('~https?://|www\.~i', $txt),
             'emoji' => (bool)preg_match('/^[\p{So}\x{1F300}-\x{1FAFF}]/u', trim($txt)),
             'evening' => $h !== null && $h >= 18 && $h <= 23,
             'morning' => $h !== null && $h >= 6 && $h <= 11,
@@ -166,8 +166,8 @@ function an_post_insights(array $posts): array
     }
     if (count($rows) < 6) return [];
     $label = ['media' => [t('المنشورات اللي فيها صورة أو فيديو بتجيب تفاعل %s مرة أكتر من اللي من غيرها.'), t('المنشورات اللي فيها صورة بتجيب تفاعل أقل %s مرة؛ جرّب منشورات نص.')],
-        'short' => [t('المنشورات القصيرة (أقل من 120 حرف) تفاعلها %s مرة أعلى.'), t('المنشورات القصيرة تفاعلها أقل %s مرة؛ جمهورك بيحب التفاصيل.')],
-        'long' => [t('المنشورات الطويلة (أكتر من 400 حرف) تفاعلها %s مرة أعلى.'), t('المنشورات الطويلة تفاعلها أقل %s مرة؛ اختصر.')],
+        'short' => [t('المنشورات القصيرة (أقل من 100 حرف) تفاعلها أعلى %s مرة.'), t('المنشورات القصيرة تفاعلها أقل %s مرة؛ جمهورك بيحب التفاصيل.')],
+        'long' => [t('المنشورات الطويلة (أكثر من 500 حرف) تفاعلها أعلى %s مرة.'), t('المنشورات الطويلة تفاعلها أقل %s مرة؛ اختصر.')],
         'tags' => [t('3 هاشتاجات أو أكتر بتزوّد التفاعل %s مرة.'), t('الهاشتاجات الكتير بتقلل التفاعل %s مرة؛ قللها.')],
         'ask' => [t('المنشورات اللي فيها سؤال بتجيب تفاعل %s مرة أكتر. اسأل جمهورك.'), t('المنشورات اللي فيها سؤال تفاعلها أقل %s مرة.')],
         'link' => [t('المنشورات اللي فيها لينك تفاعلها %s مرة أعلى.'), t('المنشورات اللي فيها لينك تفاعلها أقل %s مرة؛ حط اللينك في أول كومنت.')],
@@ -316,7 +316,7 @@ function an_local_slot(int $dow0, int $hour): array
 
 function an_hour_label(int $h): string
 {
-    return date('g A', mktime($h, 0, 0, 1, 1, 2000));
+    return ($h % 12 ?: 12) . ' ' . (lang() === 'ar' ? ($h < 12 ? 'ص' : 'م') : ($h < 12 ? 'AM' : 'PM'));
 }
 
 function an_num($n): string
@@ -536,7 +536,7 @@ function an_heatmap(array $grid, callable $tip): string
     $dn = an_day_names();
     $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr">';
     $out .= '<thead><tr><th></th>';
-    for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
+    for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(lang() === 'ar' ? an_hour_label($h) : date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
     $out .= '</tr></thead><tbody>';
     for ($d = 0; $d < 7; $d++) {
         $out .= '<tr><th class="font-normal text-end pe-1 whitespace-nowrap text-ink-600">' . e($dn[$d]) . '</th>';

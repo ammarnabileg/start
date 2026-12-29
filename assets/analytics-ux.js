@@ -51,7 +51,7 @@
         var c = document.createElement('canvas'); c.width = W * k; c.height = (H + 40) * k; var g = c.getContext('2d'); g.scale(k, k);
         g.fillStyle = getComputedStyle(document.body).backgroundColor || '#fff'; g.fillRect(0, 0, W, H + 40);
         g.fillStyle = getComputedStyle(document.body).color || '#111'; g.font = '600 14px ' + getComputedStyle(document.body).fontFamily; g.textAlign = document.documentElement.dir === 'rtl' ? 'right' : 'left';
-        g.fillText(A.chart + ' · ' + vis.map(function (s) { return s.label; }).join('، '), g.textAlign === 'right' ? W - 8 : 8, 22);
+        g.fillText(A.chart + ' · ' + vis.map(function (s) { return s.label; }).join(document.documentElement.lang === 'ar' ? '، ' : ', '), g.textAlign === 'right' ? W - 8 : 8, 22);
         g.drawImage(img, 0, 36, W, H); URL.revokeObjectURL(url);
         c.toBlob(function (bl) { download('analytics-' + stamp + '.png', bl); }, 'image/png');
       };

@@ -3875,3 +3875,6 @@ div.mx-it{content-visibility:auto;contain-intrinsic-size:auto 124px}
 /* قاعدة المعرفة: قسم كبير لم تصل صفوفه بعد، وصفوفه بعد وصولها لا تُرسم إلا قرب الشاشة */
 .kb-form[data-cold] :is(.kb-scopes,.kb-rows,.kb-add,.kb-sc-add){display:none}
 .kb-many .kb-row{content-visibility:auto;contain-intrinsic-size:auto 96px}
+
+/* التحليلات: زر «اعرض الكل» بتباين كافٍ في الوضع الفاتح */
+html:not(.dark) .an-more{color:#056B39}
