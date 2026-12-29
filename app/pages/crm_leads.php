@@ -518,7 +518,7 @@ header('Content-Type: text/csv; charset=utf-8'); header('Cache-Control: no-store
 header('Content-Disposition: attachment; filename="leads-' . fmt_date(date('Y-m-d H:i:s'), 'Y-m-d') . '.csv"');
 $f = fopen('php://output', 'w'); fwrite($f, "\xEF\xBB\xBF"); $names = array_column($members, 'name', 'id'); $dt = function ($v) { return $v ? fmt_date((string)$v, 'Y-m-d H:i') : ''; };
 fputcsv($f, csv_safe([t('الاسم'), t('المسمى'), t('الشركة'), t('الإيميل'), t('الرقم'), t('الدولة'), t('المرحلة'), t('المصدر'), t('القيمة'), t('المسؤول'), t('المتابعة الجاية'), t('التاجات'), t('ملاحظة'), t('اتضاف')]));
-while ($r = $st->fetch()) fputcsv($f, csv_safe([$r['name'], $r['title'], $r['company'], $r['email'], $r['phone'], crm_country_label((string)$r['country']), crm_stage_name($r), $sources[$r['source']] ?? $r['source'], $r['deal_value'], $names[$r['owner_id']] ?? '', $dt($r['next_at']), $r['tags'], $r['note'], $dt($r['created_at'])]));
+while ($r = $st->fetch()) fputcsv($f, csv_safe([$r['name'], $r['title'], $r['company'], $r['email'], $r['phone'], crm_country_label((string)$r['country']), crm_stage_name($r), $sources[$r['source']] ?? $r['source'], crm_num_out($r['deal_value']), $names[$r['owner_id']] ?? '', $dt($r['next_at']), $r['tags'], $r['note'], $dt($r['created_at'])]));
 fclose($f); exit;
 
 // واجهة الصفحة القديمة اتشالت: الصفحة دي بقت API لنافذة العميل + تصدير CSV بس، والعرض في صفحة العملاء (prospects)
