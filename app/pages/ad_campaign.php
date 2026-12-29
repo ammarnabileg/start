@@ -51,6 +51,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             else { session_write_close(); [$tf, $tt] = ads_date_range($range); $dt = is_string($_POST['detail'] ?? null) && preg_match('~^/?(index\.php)?\?p=ad_campaign&~', $_POST['detail']) ? $_POST['detail'] : $back;
                 try { $tr = ads_campaign_tree($z, $cid, $tf, $tt, $pf ?: null); if ($tr) $say(true, '', ['html' => adtree_html($tr, $dt)]); else $say(false, t('لم ترسل المنصة تفاصيل هذه الحملة الآن. حاول بعد قليل.')); } catch (Exception $e) { $say(false, ads_err($e)); } }
+        } elseif ($action === 'state') { // قراءة فقط: الحالة والميزانية على المنصة الآن، بعد طلب لم يصل تأكيده
+            if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
+            else {
+                [$rf, $rt] = ads_date_range('7'); $lc = sess_free(function () use ($z, $cid, $pf, $rf, $rt) { return ads_fresh($z, function () use ($z, $cid, $pf, $rf, $rt) { return ads_campaign_tree($z, $cid, $rf, $rt, $pf ?: null); }); });
+                if (!$lc) $say(false, t('لم ترسل المنصة تفاصيل هذه الحملة الآن. حاول بعد قليل.'));
+                else {
+                    ads_remember([$lc + ['platformCampaignId' => $cid]]); $st = ['status' => (string)($lc['status'] ?? ''), 'budget' => $lc['campaignBudget'] ?? null, 'sets' => [], 'ads' => []]; $kk = 'ads_kids_' . (int)ws('id');
+                    foreach ((array)($lc['adSets'] ?? []) as $x) {
+                        $xid = (string)($x['platformAdSetId'] ?? ''); $xb = $x['adSetBudget'] ?? $x['budget'] ?? null; if ($xid === '') continue; $st['sets'][$xid] = ['status' => (string)($x['status'] ?? ''), 'budget' => $xb];
+                        if ($xb && isset($_SESSION[$kk][$cid]['s'][$xid])) $_SESSION[$kk][$cid]['s'][$xid] = ['b' => (float)($xb['amount'] ?? 0), 'bt' => (string)($xb['type'] ?? 'daily')] + $_SESSION[$kk][$cid]['s'][$xid];
+                        foreach ((array)($x['ads'] ?? []) as $xa) if (!empty($xa['_id'])) $st['ads'][(string)$xa['_id']] = (string)($xa['status'] ?? '');
+                    }
+                    $say(true, '', ['state' => $st]);
+                }
+            }
         } elseif ($action === 'ad_comments') { // قراءة فقط
             if (!($k = ads_known($z, $cid, $pf))) $say(false, t('هذه الحملة غير متاحة لك.'));
             elseif (!isset($kid['a'][$aid])) $say(false, t('هذا الإعلان ليس ضمن الحملة المعروضة. حدّث الصفحة.'));
@@ -139,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } catch (ZernioException | RuntimeException $ex) {
-        $say(false, ads_err($ex, true));
+        $say(false, ads_err($ex, true), $ex instanceof ZernioException && ads_unknown($ex) ? ['unknown' => true] : []);
     }
     if ($ajax) { header('Content-Type: application/json; charset=utf-8'); echo json_encode($out, JSON_UNESCAPED_UNICODE); exit; }
     redirect($back);
@@ -277,7 +292,7 @@ render(t('تفاصيل الحملة'), 'ads', function () use ($z, $apiError, $c
           'sponsored' => t('ممول'), 'learn' => t('اعرف أكتر'), 'open' => t('افتح الرابط'), 'post' => t('المنشور'), 'reject' => t('سبب الرفض'), 'video' => t('فيديو'),
           'insT' => t('ملاحظات على الحملة'), 'iBest' => t('«%s» صاحب أعلى نسبة نقر (%s). قارن تكلفة نتيجته قبل زيادة ميزانيته.'), 'iWorst' => t('«%s» صرف %s ونسبة النقر %s بس. وقفه ووفّر الفلوس.'), 'iRej' => t('%s إعلان مرفوض محتاج تعديل.'),
           'iConc' => t('«%s» واخدة %s من الصرف. وزّع على مجموعات تانية عشان تقارن.'), 'iLowCtr' => t('نسبة النقر %s أقل من 1%%. جرّب صورة أو عنوان أقوى.'), 'iPace' => t('الصرف ماشي أقل من الميزانية (%s). ممكن الجمهور ضيق.'),
-          'doPause' => t('وقّفه'), 'doView' => t('شوفه'), 'saved' => t('اتحفظ ✓'), 'pausedMsg' => t('اتوقف ✓'), 'err' => t('حصلت مشكلة.'), 'loading' => t('جاري التنفيذ…'),
+          'doPause' => t('وقّفه'), 'doView' => t('شوفه'), 'saved' => t('اتحفظ ✓'), 'pausedMsg' => t('اتوقف ✓'), 'err' => t('حصلت مشكلة.'), 'noConf' => t('لم يصلنا تأكيد من المنصة. على المنصة الآن: %s.'), 'noConfX' => t('لم يصلنا تأكيد من المنصة، وتعذّرت قراءة الوضع الحالي. حدّث الصفحة قبل أن تكرر الطلب.'), 'loading' => t('جاري التنفيذ…'),
           'keys' => t('اختصارات لوحة المفاتيح'), 'kSearch' => t('البحث في الإعلانات'), 'kBack' => t('رجوع للحملات'), 'kMetric' => t('غيّر مقياس الرسم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/vendor/echarts.min.js?v=5.5.1"></script>
     <script src="assets/ui-ad_campaign.js?v=<?= asset_v('assets/ui-ad_campaign.js') ?>"></script>

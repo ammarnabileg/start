@@ -10121,4 +10121,13 @@ Here is your quote: %s
     "عارض الملفات" => "File viewer",
     "حجم المحدد أكبر من الحد لدفعة واحدة. ألغِ تحديد بعض الملفات." => "The selection is over the limit for one download. Clear some files.",
     "تعذّر عرض الملف." => "This file could not be shown.",
+    'لم يصلنا تأكيد من المنصة. على المنصة الآن: %s.' => 'The platform did not confirm. On the platform now: %s.',
+    'لم يصلنا تأكيد من المنصة، وتعذّرت قراءة الوضع الحالي. حدّث الصفحة قبل أن تكرر الطلب.' => 'The platform did not confirm, and we could not read the current state. Refresh the page before trying again.',
+    'لم يصلنا تأكيد من المنصة، وميزانيتها الآن %s. راجعها بعد دقائق قبل أن تعيد التعديل.' => 'The platform did not confirm. Its budget is now %s. Check again in a few minutes before changing it.',
+    'توقفنا بعد ثلاثة أخطاء، فلم نحاول حذف: %s.' => 'We stopped after three errors, so these were not tried: %s.',
+    'أُنشئت الجماهير المشابهة: %s. عند جاهزيتها اخترها معًا من «المزيد» وأنشئ حملة تقارن بينها.' => 'Lookalike audiences created: %s. When they are ready, select them together from “More” and create a campaign that compares them.',
+    'أبقينا النموذج كما هو لإنشاء الناقص وحده: %s.' => 'The form is kept so you can create only what is missing: %s.',
+    'فُعّل التحديث اليومي، وسيكمل إرسال الباقي في موعده.' => 'Daily updates are on and will send the rest on schedule.',
+    'لم يُفعّل التحديث اليومي. فعّله بإضافة العملاء إلى الجمهور مرة أخرى.' => 'Daily updates were not turned on. Add your customers to the audience again to turn them on.',
+    'أنشئ الأحجام الناقصة وحدها: %s' => 'Create only the missing sizes: %s',
 ];
