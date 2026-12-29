@@ -22,6 +22,7 @@
       else if (e.target.closest('[data-add]')) {
         var btn = e.target.closest('[data-add]'), q = f.querySelector('[data-q]').value.trim(), an = f.querySelector('[data-a]').value.trim(), form = document.querySelector('.kb-form[data-section="faq"]');
         if (!q || !an || !form) return say(C.need);
+        if (form.dataset.cold !== undefined) { btn.disabled = true; K.warm(form).then(function () { btn.disabled = false; btn.click(); }, function () { btn.disabled = false; say(K.rowsErr); }); return; }
         // السؤال يُضاف إلى النموذج المفتوح نفسه، فلا يتعارض مع تعديل غير محفوظ فيه
         var rows = [].slice.call(form.querySelectorAll('.kb-row')), val = function (r, c) { return r.querySelector('[data-col="' + c + '"]'); }, mine = form.__asked === ask ? form.__askRow : null;
         if (rows.some(function (r) { return r !== mine && norm(val(r, 'q').value) === norm(q) && val(r, 'a').value.trim(); })) return say(C.dup);

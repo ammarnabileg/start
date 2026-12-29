@@ -10,7 +10,7 @@
   function go(k) {
     root.querySelectorAll('[data-kb]').forEach(function (s) { s.classList.toggle('hidden', s.dataset.kb !== k); });
     root.querySelectorAll('.kb-tab').forEach(function (b) { var on = b.dataset.kbGo === k; b.classList.toggle('bg-brand-50', on); b.classList.toggle('text-brand-700', on); b.classList.toggle('font-medium', on); });
-    history.replaceState(null, '', '#' + k); var ks = document.getElementById('kb-sel'); if (ks) ks.value = k;
+    history.replaceState(null, '', '#' + k); var cf = root.querySelector('.kb-form[data-section="' + k + '"][data-cold]'); if (cf) setTimeout(function () { K.warm(cf).catch(function () {}); }, 0); var ks = document.getElementById('kb-sel'); if (ks) ks.value = k;
   }
   // على الجوال: قائمة منسدلة بكل الأقسام بدل شريط لا يظهر منه إلا قسم أو اثنان
   (function () { var nav = document.getElementById('kb-nav'); if (!nav) return; var sel = document.createElement('select'); sel.id = 'kb-sel'; sel.className = 'input'; sel.setAttribute('aria-label', K.secs || ''); var grp = sel;
@@ -27,6 +27,24 @@
   }
   function dot(k, ok) { var so = document.querySelector('#kb-sel option[value="' + k + '"]'); if (so) so.textContent = (ok ? '✓ ' : '') + so.textContent.replace(/^✓ /, ''); var d = root.querySelector('[data-dot="' + k + '"]'); if (d) { d.classList.toggle('bg-lime-500', ok); d.classList.toggle('bg-ink-300', !ok); d.setAttribute('aria-label', (ok ? K.stFull : K.stEmpty) || ''); progress(); } }
 
+  // قسم كبير لم يصل مع الصفحة: يُجلب عند فتحه، وقبل أي عمل يقرأ صفوفه. ولا يُحفظ أبدًا قبل وصولها
+  var warming = {};
+  K.warm = function (form) {
+    if (form.dataset.cold === undefined) return Promise.resolve(form);
+    var k = form.dataset.section, g = k === 'pos_offers' ? 'services' : k; if (warming[g]) return warming[g].then(function () { return form; });
+    var msg = function (t, bad) { root.querySelectorAll('.kb-form[data-cold]').forEach(function (f) { if (f !== form && !(g === 'services' && /^(services|pos_offers)$/.test(f.dataset.section))) return; var m = f.querySelector('.kb-coldmsg'); m.textContent = t + ' '; if (bad) { var b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = K.again; b.onclick = function () { K.warm(f).catch(function () {}); }; m.appendChild(b); } }); };
+    msg(K.loading);
+    warming[g] = fetch(K.rowsU + '&k=' + encodeURIComponent(k), { credentials: 'same-origin' }).then(function (r) { if (!r.ok || r.redirected) throw new Error('rows'); return r.json(); }).then(function (j) {
+      if (!j.ok) throw new Error('rows'); var fs = [];
+      Object.keys(j.sec).forEach(function (s) {
+        var f = root.querySelector('.kb-form[data-section="' + s + '"]'); if (!f || f.dataset.cold === undefined) return;
+        (f.querySelector('.kb-scopes') || f.querySelector('.kb-rows')).innerHTML = j.sec[s].html; f.dataset.rev = j.sec[s].rev; delete f.dataset.cold; f.classList.add('kb-many'); var m = f.querySelector('.kb-coldmsg'); if (m) m.remove(); baseRows(f); fs.push(f);
+      });
+      var dl = document.getElementById('kb-offers'); if (dl && j.sec.services) dl.innerHTML = [].map.call(root.querySelectorAll('.kb-form[data-section="services"] [data-col="name"]'), function (i) { return i.value.trim() ? '<option value="' + esc(i.value.trim()) + '">' : ''; }).join('');
+      fs.forEach(function (f) { f.dispatchEvent(new Event('kb:warm')); }); return form;
+    });
+    var done = function () { delete warming[g]; }; warming[g].then(done, function () { done(); msg(K.rowsErr, true); }); return warming[g];
+  };
   // الحفظ التلقائي (بعد ما يبطّل كتابة بثانية)
   function rowVals(row) { var o = {}; row.querySelectorAll('[data-col]').forEach(function (el) { o[el.dataset.col] = el.value; }); return o; }
   function rowBlank(o) { return !Object.keys(o).some(function (k) { return k !== 'scope' && o[k].trim(); }) && !(o.scope || '').trim(); }
@@ -57,6 +75,7 @@
   var pending = {}, inflight = 0;
   function mark(form, txt, bad) { var b = form.querySelector('.kb-saved'); if (!b) return; b.textContent = txt; b.classList.remove('opacity-0'); b.classList.toggle('kb-bad', !!bad); }
   function doSave(form, force, tries) {
+    if (form.dataset.cold !== undefined) return K.warm(form).then(function () { return doSave(form, force, tries); }); // صفوفه لم تصل بعد: حفظها الآن يمحوها
     delete pending[form.dataset.section];
     if (form.__busy) { form.__again = true; pending[form.dataset.section] = form; return; } // حفظ واحد في كل مرة للقسم، حتى لا يُرسل التالي برقم نسخة قديم
     form.__busy = true; inflight++;
@@ -89,7 +108,7 @@
   function keepDraft(f) { try { localStorage.setItem(draftKey(f), JSON.stringify({ rev: f.dataset.rev || '', t: Date.now(), d: current(f) })); } catch (e) {} }
   function dropDraft(f) { try { localStorage.removeItem(draftKey(f)); } catch (e) {} }
   window.addEventListener('beforeunload', function (e) { if (Object.keys(pending).length || inflight > 0 || [].some.call(root.querySelectorAll('.kb-form,.kb-prev textarea'), function (f) { return f.__dirty; }) || uploads > 0) { e.preventDefault(); e.returnValue = ''; } });
-  window.addEventListener('pagehide', function () { root.querySelectorAll('.kb-form').forEach(function (f) { if (!f.__dirty) return; clearTimeout(timers[f.dataset.section]); var sent = false; try { sent = navigator.sendBeacon('index.php?p=knowledge', collect(f)); } catch (e) {} if (!sent) keepDraft(f); }); pending = {};
+  window.addEventListener('pagehide', function () { root.querySelectorAll('.kb-form').forEach(function (f) { if (!f.__dirty || f.dataset.cold !== undefined) return; clearTimeout(timers[f.dataset.section]); var sent = false; try { sent = navigator.sendBeacon('index.php?p=knowledge', collect(f)); } catch (e) {} if (!sent) keepDraft(f); }); pending = {};
     if (delPend) { var f = new FormData(); f.append('action', 'kb_file_delete'); f.append('id', delPend.id); f.append('_csrf', csrf()); try { navigator.sendBeacon('index.php?p=knowledge', f); } catch (e) {} delPend = null; } });
   // النسخ السابقة من القسم
   root.addEventListener('click', function (e) { var hb = e.target.closest('.kb-hist'); if (!hb) return; var form = hb.closest('.kb-form'), fd = new FormData(); fd.append('action', 'kb_hist_list'); fd.append('section', form.dataset.section);
@@ -160,6 +179,7 @@
   }
   function undoKey(form) { return 'kbUndo:' + form.dataset.section; }
   function applyData(form, d, undo) {
+    if (form.dataset.cold !== undefined) return K.warm(form).then(function () { applyData(form, d, undo); }).catch(function () { say(K.rowsErr); });
     var type = form.dataset.type;
     if (type === 'rows' && form.querySelector('.kb-scopes')) { var fd2 = new FormData(); fd2.append('action', 'kb_save'); fd2.append('section', form.dataset.section); fd2.append('rows_json', JSON.stringify(d.rows || [])); fd2.append('base', form.dataset.rev || '');
       var send = function (force) { if (force) fd2.set('force', '1'); return post(fd2).then(function (j) {
@@ -262,6 +282,7 @@
   // ملء قسم؛ ينفع يتوقف في أي لحظة (form.__ac)
   var STOP = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
   function fill(form, mode) {
+    if (form.dataset.cold !== undefined) return K.warm(form).then(function () { return fill(form, mode); }, function () { say(K.rowsErr); return false; });
     var btn = form.querySelector('.kb-fill'), ico = btn.innerHTML;
     var ac = window.AbortController ? new AbortController() : null; form.__ac = ac;
     btn.classList.add('kb-running', '!border-red-200', '!bg-red-50', '!text-red-700'); btn.innerHTML = STOP + '<span></span>'; btn.querySelector('span').textContent = K.filling + ' · ' + K.stop; btn.title = K.stop;
@@ -319,7 +340,7 @@
   // تعديل بقي على الجهاز لأن الصفحة أُغلقت قبل إرساله
   if (K.canEdit) root.querySelectorAll('.kb-form').forEach(function (f) {
     var x = null; try { x = JSON.parse(localStorage.getItem(draftKey(f)) || 'null'); } catch (e) {}
-    if (!x || !x.d) return; if (Date.now() - x.t > 7 * 864e5 || JSON.stringify(x.d) === JSON.stringify(current(f))) return dropDraft(f);
+    if (!x || !x.d) return; if (Date.now() - x.t > 7 * 864e5 || (f.dataset.cold === undefined && JSON.stringify(x.d) === JSON.stringify(current(f)))) return dropDraft(f);
     var b = document.createElement('div'); b.className = 'kb-undobar kb-draft'; b.setAttribute('role', 'status');
     b.innerHTML = '<span>' + esc(K.draftT + (x.rev !== (f.dataset.rev || '') ? ' ' + K.draftOld : '')) + '</span><button type="button" data-y>' + esc(K.draftY) + '</button><button type="button" data-n>' + esc(K.dismiss) + '</button>';
     f.prepend(b); go(f.dataset.section);
