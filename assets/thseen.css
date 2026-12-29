@@ -1951,7 +1951,7 @@ html[dir=rtl] .acx-who p{text-align:right}
 .acx-side{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
 .acx-c{padding:1.35rem!important;border-radius:20px!important;display:flex;flex-direction:column;gap:.95rem;scroll-margin-top:90px;min-width:0}
 .acx-c>header,.acx-out>summary{display:flex;align-items:flex-start;gap:.75rem}.acx-c>header>span:first-child:not(.acx-ring),.acx-out>summary>span{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
-.acx-c>header>div,.acx-out>summary>div{flex:1;min-width:0}.acx-c h3{font-weight:800;color:rgb(var(--ink-900));font-size:1rem;line-height:1.6}.acx-c header p,.acx-out summary p{font-size:.8rem;color:rgb(var(--ink-500));line-height:1.6}
+.acx-c>header>div,.acx-out>summary>div{flex:1;min-width:0}.acx-c h2{font-weight:800;color:rgb(var(--ink-900));font-size:1rem;line-height:1.6}.acx-c header p,.acx-out summary p{font-size:.8rem;color:rgb(var(--ink-500));line-height:1.6}
 .acx-c>footer{margin-top:auto;display:flex;justify-content:flex-end}.acx-c>footer button:disabled{opacity:.45;cursor:not-allowed}.acx-c .label{margin-bottom:.1rem}
 .acx-ro{background:rgb(var(--ink-50))!important;color:rgb(var(--ink-500))!important}html[dir=rtl] .acx-ro{text-align:right}
 .acx-col{display:flex;flex-direction:column;gap:1.25rem;min-width:0}.acx-col>.uc{flex:1}
@@ -2086,7 +2086,7 @@ button.xl-kpi:hover{border-color:rgb(var(--ink-400))}
 .ucm-h{display:flex;align-items:center;gap:.8rem;padding:1.1rem 1.4rem;border-bottom:1px solid rgb(var(--ink-100))}
 .ucm-hi{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
 .ucm-ht{flex:1;min-width:0}
-.ucm-ht h3{font-size:1.1rem;font-weight:800;color:rgb(var(--ink-900));line-height:1.4}
+.ucm-ht h2,.ucm-ht h3{font-size:1.1rem;font-weight:800;color:rgb(var(--ink-900));line-height:1.4}
 .ucm-ht p{font-size:.8rem;color:rgb(var(--ink-500));overflow-wrap:anywhere}
 .ucm-b{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);min-height:0;overflow:auto}
 .ucm-f{padding:1.2rem 1.4rem;display:flex;flex-direction:column;gap:.8rem;min-width:0}
@@ -3848,3 +3848,5 @@ button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-
 .tm-accb{display:grid;gap:.5rem}.tm-accb>label{display:flex;gap:.6rem;align-items:flex-start;padding:.6rem .75rem;border:1px solid rgb(var(--ink-200));border-radius:10px;cursor:pointer;font-size:.8125rem}.tm-accb>label:has(:checked){border-color:rgb(var(--brand-600));background:rgb(var(--brand-50)/.5)}.tm-accb>label input{margin-top:.2rem}.tm-accb b{display:block;color:rgb(var(--ink-900))}.tm-accb small{display:block;color:rgb(var(--ink-600));font-size:.75rem}
 .tm-accl{display:grid;gap:.1rem;max-height:14rem;overflow-y:auto;margin-top:.4rem}.tm-accl label{display:flex;align-items:center;gap:.5rem;min-height:36px;padding:0 .4rem;border-radius:8px;font-size:.8125rem;color:rgb(var(--ink-800));cursor:pointer}.tm-accl label:hover{background:rgb(var(--ink-50))}.tm-accl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tm-ck{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-width:32px;min-height:36px;cursor:pointer}.tm-ck input{width:1.05rem;height:1.05rem}.tm-ck:has(:disabled){opacity:.4;cursor:not-allowed}.tm-bulk{min-height:52px}#tm-bact[hidden]{display:none!important}.tm-pd>summary{min-height:28px;line-height:28px}#tm-acc{width:min(460px,94vw)}
+/* حسابي: تباين المنجز، وعدد الجلسات، ورابط تغيير البريد */
+.acx-rd .ok{color:rgb(var(--ink-600))}.acx-dv>li[hidden]{display:none}.acx-dv .acx-n{font-style:normal;font-size:.75rem;color:rgb(var(--ink-600));margin-inline-start:.4rem}.acx-em{min-height:32px;font-weight:700}

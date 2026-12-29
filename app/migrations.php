@@ -1787,4 +1787,8 @@ return [
     '123_activity_last_seen' => [
         "ALTER TABLE activity_log ADD INDEX al_ws_time (workspace_id, created_at, user_id)",
     ],
+    // تغيير بريد الدخول: لا يسري قبل تأكيده من البريدين
+    '124_email_changes' => [
+        "CREATE TABLE IF NOT EXISTS email_changes (user_id INT UNSIGNED NOT NULL PRIMARY KEY, new_email VARCHAR(190) NOT NULL, tok_old CHAR(64) NOT NULL, tok_new CHAR(64) NOT NULL, ok_old DATETIME NULL, ok_new DATETIME NULL, fp CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, INDEX (tok_old), INDEX (tok_new)) DEFAULT CHARSET=utf8mb4",
+    ],
 ];

@@ -6,11 +6,11 @@ header('Cache-Control: no-store, private'); $s = function (string $k): string { 
 if (!empty($_SESSION['impersonator'])) { $m = t('ملفات OneDrive لا تُفتح أثناء الدخول بحساب شخص آخر.'); if ($post || $aj !== '') $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
 if ($post) {
     $act = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
-    if ($act === 'on') { try { $u = od_on($uid); } catch (Throwable $e) { $out(['error' => $e->getMessage()]); } $out(['ok' => true, 'url' => $u]); }
+    if ($act === 'on') { try { $u = od_on($uid); } catch (Throwable $e) { $out(['error' => uc_ms_say($e)]); } $out(['ok' => true, 'url' => $u]); }
     if ($act === 'off') { od_forget($uid); log_activity('account.drive_off', 'Microsoft OneDrive'); $out(['ok' => true]); }
     if ($act === 'add') {
         if (!can('posts.create')) $out(['error' => t('لا تملك صلاحية إضافة ملفات إلى المكتبة.')], 403); $wid = (int)ws('id'); $id = is_string($_POST['id'] ?? null) ? $_POST['id'] : ''; session_write_close(); @set_time_limit(120);
-        try { $out(['ok' => true, 'id' => od_add($uid, $wid, $id)]); } catch (RuntimeException $e) { $out(['error' => $e->getMessage(), 'off' => $e->getCode() === 401]); } catch (Throwable $e) { error_log('ms_drive add: ' . get_class($e)); $out(['error' => t('تعذّر حفظ الملف. حاول مرة أخرى.')]); }
+        try { $out(['ok' => true, 'id' => od_add($uid, $wid, $id)]); } catch (RuntimeException $e) { $out(['error' => uc_ms_say($e), 'off' => $e->getCode() === 401]); } catch (Throwable $e) { error_log('ms_drive add: ' . get_class($e)); $out(['error' => t('تعذّر حفظ الملف. حاول مرة أخرى.')]); }
     }
     $out(['error' => t('طلب غير صحيح.')]);
 }
@@ -19,7 +19,7 @@ if ($aj !== '') {
     try {
         if ($aj === 'list') $out(['ok' => true, 'em' => (string)(od_get($uid)['email'] ?? '')] + od_list($uid, $s('id'), $s('q'), $s('skip')));
         if ($aj === 'file') { od_send($uid, $s('id')); exit; }
-    } catch (RuntimeException $e) { $out(['error' => $e->getMessage(), 'off' => $e->getCode() === 401], $aj === 'file' ? 422 : 200); }
+    } catch (RuntimeException $e) { $out(['error' => uc_ms_say($e), 'off' => $e->getCode() === 401], $aj === 'file' ? 422 : 200); }
     catch (Throwable $e) { error_log('ms_drive: ' . get_class($e)); $out(['error' => t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')], $aj === 'file' ? 422 : 200); }
     $out(['error' => t('طلب غير صحيح.')], 400);
 }
