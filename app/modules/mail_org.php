@@ -5,9 +5,14 @@
 function mo_base(string $em): string
 {
     if (!filter_var($em, FILTER_VALIDATE_EMAIL)) return '';
-    $p = explode('.', mb_strtolower(substr((string)strrchr($em, '@'), 1))); $n = count($p);
+    $d = mo_reg(substr((string)strrchr($em, '@'), 1)); return preg_match(MS_FREE, $d) || tg_free_mail($d) ? '' : tg_domain($d);
+}
+/** النطاق المسجّل دون ما قبله: mail.acme.com.sa يصبح acme.com.sa */
+function mo_reg(string $h): string
+{
+    $p = explode('.', mb_strtolower($h)); $n = count($p);
     $k = $n > 2 && strlen($p[$n - 1]) === 2 && preg_match('/^(com|co|net|org|gov|edu|ac|sch|med|mil|biz|info|ltd|or|ne|go)$/', $p[$n - 2]) ? 3 : 2;
-    $d = implode('.', array_slice($p, -$k)); return preg_match(MS_FREE, $d) || tg_free_mail($d) ? '' : tg_domain($d);
+    return implode('.', array_slice($p, -$k));
 }
 
 /** هل الشركة مسجّلة في أي من القوائم الثلاث؟ */
@@ -55,4 +60,25 @@ function mo_add(string $em, string $box, string $kind): array
         } finally { ai_unlock('vendor_dom', $wid); }
         log_activity('vendors.save', '#' . $id); return ['u' => url('vendors') . '#v=' . $id, 'm' => t('أُضيفت «%s» إلى الموردين.', $c['n'])];
     } finally { ai_unlock('mail_org', $wid); }
+}
+
+/** أشخاص شركة المرسل: من مسجّل منهم لدى المورد ومن يمكن إضافته. v فارغ إن لم تكن الشركة موردًا */
+function mo_people(array $r, string $em, string $box): array
+{
+    if (empty($r['p']) || !ms_crm() || !can('vendors.view') || !ms_vendor_card($em, $box, null)) return $r; $v = ms_vendor($em); $id = (int)$v['id'];
+    $q = db()->prepare("SELECT LOWER(TRIM(email)) FROM vendor_contacts WHERE workspace_id = ? AND vendor_id = ? AND email <> ''"); $q->execute([(int)ws('id'), $id]); $has = array_flip($q->fetchAll(PDO::FETCH_COLUMN));
+    foreach ($r['p'] as &$x) { $o = ms_vendor((string)$x['e']); $x['vc'] = isset($has[mb_strtolower((string)$x['e'])]) ? 1 : ($o && (int)$o['id'] === $id ? 0 : -1); } unset($x);
+    return $r + ['v' => ['n' => (string)$v['name'], 'u' => url('vendors') . '#v=' . $id, 'ed' => (int)can('vendors.edit')]];
+}
+
+/** يضيف أشخاصًا اختارهم العضو إلى المورد. المسجّل من قبل لا يتكرر ولا تُستبدل بياناته */
+function mo_people_add(string $em, string $box, string $json): array
+{
+    if (!ms_crm() || !can('vendors.edit')) throw new RuntimeException(t('ليست لديك صلاحية تعديل الموردين.')); if (!ms_vendor_card($em, $box, null)) throw new RuntimeException(t('لم تعد هذه الشركة في قائمة الموردين.')); $id = (int)ms_vendor($em)['id'];
+    $l = json_decode($json, true); if (!is_array($l) || !$l || count($l) > 50) throw new RuntimeException(t('اختر من شخص واحد إلى 50 شخصًا.')); $n = 0; $ok = [];
+    foreach ($l as $x) {
+        $e = is_array($x) && is_string($x['email'] ?? null) ? mb_strtolower(trim($x['email'])) : ''; $o = filter_var($e, FILTER_VALIDATE_EMAIL) ? ms_vendor($e) : null; if (!$o || (int)$o['id'] !== $id) continue;
+        $nm = trim(is_string($x['name'] ?? null) ? $x['name'] : ''); $r = ms_vendor_add(['name' => $nm !== '' ? $nm : $e, 'email' => $e, 'title' => $x['title'] ?? '', 'phone' => strlen((string)preg_replace('/\D/', '', is_string($x['phone'] ?? null) ? $x['phone'] : '')) >= 7 ? $x['phone'] : ''], $box, false); $n += $r['did'] ? 1 : 0; $ok[] = $e;
+    }
+    if (!$ok) throw new RuntimeException(t('هذه الشركة ليست شركة الأشخاص الذين اخترتهم.')); return ['n' => $n, 'ok_l' => $ok];
 }
