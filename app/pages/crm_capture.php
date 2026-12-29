@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = $S('action', 30); $ajax = !empty($_POST['ajax']) || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false;
     $end = function (bool $ok, string $msg, string $to, array $x = []) use ($J, $ajax) { if ($ajax) $J(['ok' => $ok] + ($ok ? ['msg' => $msg] : ['error' => $msg]) + $x, $ok ? 200 : 422); flash($ok ? 'success' : 'error', $msg); redirect(url('crm_capture') . '#' . $to); };
     // إعدادات الشركة لمدير العملاء، أما البطاقة وروابط واتساب والإحالة فلكل من يرى العملاء
-    $mgrOnly = ['lp_save' => 'lp', 'lp_del' => 'lp', 'sheet_save' => 'sheet', 'sheet_run' => 'sheet', 'ref_cfg' => 'ref', 'ref_paid' => 'ref'];
+    $mgrOnly = ['lp_save' => 'lp', 'lp_del' => 'lp', 'sheet_save' => 'sheet', 'sheet_map' => 'sheet', 'sheet_run' => 'sheet', 'ref_cfg' => 'ref', 'ref_paid' => 'ref'];
     if (isset($mgrOnly[$a]) && !$mgr) $end(false, t('هذا الإجراء متاح لمدير العملاء فقط.'), $mgrOnly[$a]);
     try {
         if ($a === 'lp_save') {
@@ -21,11 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($row['img'] !== '' && (strlen($row['img']) > 600 || !preg_match('~^https://~i', $row['img']) || !filter_var($row['img'], FILTER_VALIDATE_URL))) $end(false, t('رابط الصورة غير صحيح. يجب أن يبدأ بـ https:// ولا يتجاوز 600 حرف.'), 'lp');
             if ($row['form'] !== '' && !frm_get($wid, $row['form'])) $end(false, t('النموذج المختار لم يعد موجودًا. اختر نموذجًا آخر.'), 'lp');
             if ($S('wa', 40) !== '') { $wl = cap_wa_link($S('wa', 40), mb_substr($row['title'], 0, 70), 'LP /' . $slug); $row['wa_url'] = $wl['short']; preg_match('~wa\.me/(\d+)~', $wl['url'], $m); $row['wa'] = $m[1] ?? ''; }
-            $old = $S('old', 60);
-            setting_json_edit('crm_lp_' . $wid, function (array $all) use ($row, $old, $slug) {
+            $old = $S('old', 60); $rev = $S('rev', 20); $now = '';
+            setting_json_edit('crm_lp_' . $wid, function (array $all) use ($row, $old, $slug, $rev, &$now) {
                 $all = array_values(array_filter($all, 'is_array')); $at = null;
                 foreach ($all as $i => $x) { $s = (string)($x['slug'] ?? ''); if ($s === $slug && $s !== $old) throw new CrmException(t('هذا الرابط مستخدم في صفحة أخرى. اختر اسمًا آخر.')); if ($old !== '' && $s === $old) $at = $i; }
                 if ($old !== '' && $at === null) throw new CrmException(t('هذه الصفحة حُذفت أو تغيّر رابطها. حدّث القائمة ثم أعد المحاولة.')); // لا نعيد إنشاء صفحة حذفها زميل
+                if ($at !== null && $rev !== '' && ($cur = lp_rev($all[$at])) !== $rev) { $now = $cur; throw new CrmException(t('عدّل زميل هذه الصفحة بعد أن فتحتها، ولم يُحفظ تعديلك. ما كتبته باقٍ في النموذج.')); }
                 if ($at === null) { if (count($all) >= 30) throw new CrmException(t('وصلت إلى الحد الأقصى (30 صفحة). احذف صفحة قديمة أولًا.')); $all[] = $row; }
                 else { $row['views'] = (int)($all[$at]['views'] ?? 0); $was = (array)($all[$at]['was'] ?? []); if ($old !== $slug) $was[] = $old; $row['was'] = array_values(array_slice(array_diff(array_unique($was), [$slug]), -5)); $all[$at] = $row; } // الروابط السابقة تبقى تعمل
                 return $all;
@@ -74,10 +75,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('البريد الإلكتروني غير صحيح.')], 422); // كان يُحذف بصمت
             if ($ph !== '' && strlen(preg_replace('/\D/', '', crm_norm_phone($ph))) < 8) $J(['ok' => false, 'error' => t('رقم الجوال غير صحيح.')], 422);
             if ($em === '' && $ph === '') $J(['ok' => false, 'error' => t('اكتب رقم الجوال أو البريد على الأقل.')], 422);
+            $lb = ['name' => t('الاسم'), 'company' => t('الشركة'), 'title' => t('المسمى الوظيفي'), 'phone' => t('الجوال'), 'email' => t('البريد الإلكتروني')]; $pn = crm_norm_phone($ph); $more = [];
+            $byP = $pn !== '' ? crm_dup_lead(0, $pn, '') : null; $byE = $em !== '' ? crm_dup_lead(0, '', $em) : null; $to = (int)$S('to', 12);
+            // الرقم لعميل والبريد لعميل آخر: لا نختار عن المستخدم ولا نُسقط أحدهما بصمت
+            if ($byP && $byE && (int)$byP['id'] !== (int)$byE['id']) {
+                $ce = [crm_can_edit($byP), crm_can_edit($byE)];
+                if ($ce[0] && $ce[1] && !empty($_POST['merge'])) {
+                    if (!crm_merge_leads((int)$byP['id'], (int)$byE['id'], [])) $J(['ok' => false, 'error' => t('تعذّر دمج العميلين.')], 409);
+                    log_activity('crm.merge', $byP['id'] . ' <- ' . $byE['id']); crm_push_ad_stage(crm_lead((int)$byP['id'])); $byE = $byP = crm_lead((int)$byP['id']);
+                } elseif ($to === (int)$byP['id'] && $ce[0]) { $more[] = t('البريد %s مسجّل لعميل آخر، فلم يُضف إلى هذا العميل.', $em); $em = ''; $byE = null; }
+                elseif ($to === (int)$byE['id'] && $ce[1]) { $more[] = t('الرقم %s مسجّل لعميل آخر، فلم يُضف إلى هذا العميل.', $ph); $ph = $pn = ''; $byP = null; }
+                elseif (!$ce[0] && !$ce[1]) $J(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')], 409);
+                else $J(['ok' => false, 'ask' => 'two', 'error' => t('البيانات تخص عميلين.'), 'h' => t('البيانات تخص عميلين'), 'p' => t('الرقم مسجّل لعميل، والبريد مسجّل لعميل آخر. اختر ما تريده.'),
+                    'rows' => [[$lb['phone'], $ph, $ce[0] ? (string)$byP['name'] : t('عميل لدى زميل')], [$lb['email'], $em, $ce[1] ? (string)$byE['name'] : t('عميل لدى زميل')]],
+                    'acts' => array_values(array_filter([$ce[0] && $ce[1] ? ['l' => t('دمج العميلين'), 'd' => ['merge' => 1], 'm' => 1] : null, $ce[0] ? ['l' => t('حفظ لدى %s', (string)$byP['name']), 'd' => ['to' => (int)$byP['id']]] : null, $ce[1] ? ['l' => t('حفظ لدى %s', (string)$byE['name']), 'd' => ['to' => (int)$byE['id']]] : null])),
+                    'n' => $ce[0] && $ce[1] ? t('يمكن التراجع عن الدمج خلال 30 يومًا من المحذوفات.') : '', 'no' => t('إلغاء')], 409);
+            }
+            // عميل مسجّل ببيانات مختلفة: يختار المستخدم ما يُستبدل، وما لا يختاره يُكتب في الملاحظة
+            if (($cu = $byP ?: $byE) && crm_can_edit($cu)) {
+                $in = ['name' => $S('name'), 'company' => $S('company'), 'title' => $S('title'), 'phone' => $pn, 'email' => $em]; $diff = []; $sm = function ($v) { return mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', (string)$v))); };
+                foreach ($in as $k => $v) { $was = trim((string)$cu[$k]); if ($v === '' || $was === '' || $sm($v) === $sm($was)) continue; if (in_array($v, (array)json_decode((string)($cu[$k . 's'] ?? ''), true), true)) continue; $diff[$k] = [$was, $v]; }
+                if ($diff && empty($_POST['seen'])) $J(['ok' => false, 'ask' => 'diff', 'error' => t('هذا الشخص مسجّل ببيانات مختلفة.'), 'h' => t('%s مسجّل من قبل', (string)$cu['name']), 'p' => t('اختر ما تريد استبداله. ما لا تختاره يُحفظ في ملاحظة على العميل.'),
+                    'use' => array_map(function ($k, $d) use ($lb) { return ['k' => $k, 'l' => $lb[$k], 'a' => $d[0], 'b' => $d[1]]; }, array_keys($diff), $diff), 'was' => t('الحالي'), 'now' => t('في البطاقة'), 'acts' => [['l' => t('حفظ'), 'd' => ['seen' => 1, 'to' => (int)$cu['id']], 'm' => 1]], 'n' => '', 'no' => t('إلغاء')], 409);
+                $use = array_flip(explode(',', $S('use', 80))); $set = [];
+                foreach ($diff as $k => [$was, $v]) {
+                    if (!isset($use[$k])) { $more[] = t('في البطاقة: %s: %s', $lb[$k], $k === 'phone' ? $ph : $v); continue; }
+                    $set[$k] = $v; $more[] = t('استُبدل %s، وكان: %s', $lb[$k], $was);
+                    if ($k === 'company') $set['company_id'] = null; if ($k === 'email') $set['email_status'] = null; if ($k === 'phone') $set['phone_pending'] = 0;
+                    if (($k === 'phone' || $k === 'email') && array_key_exists($k . 's', $cu)) $set[$k . 's'] = json_encode(array_slice(array_values(array_unique(array_merge([$was], (array)json_decode((string)$cu[$k . 's'], true)))), 0, 10)); // القديم يبقى رقمًا أو بريدًا إضافيًا
+                }
+                if ($set) db()->prepare('UPDATE crm_leads SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($set))) . ' WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($set), [(int)$cu['id'], $wid]));
+            }
             $l = crm_lead_upsert(['respect_owner' => 1, 'source' => 'manual', 'name' => $S('name') ?: ($S('company') ?: t('بطاقة عمل')), 'phone' => $ph, 'email' => $em, 'company' => $S('company'), 'title' => $S('title'), 'owner_id' => $uid]);
             if (!empty($l['locked'])) $J(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')], 409);
-            crm_act_add((int)$l['id'], 'note', implode(' · ', array_filter([t('أُضيف من بطاقة عمل'), $S('event', 120), $S('site', 200)], 'strlen'))); log_activity('crm.card_save', (string)$l['id']);
-            $J(['ok' => true, 'merged' => !empty($l['merged']), 'url' => url('prospects', ['lead' => (int)$l['id']])]);
+            crm_act_add((int)$l['id'], 'note', implode(' · ', array_filter([t('أُضيف من بطاقة عمل'), $S('event', 120), $S('site', 200)], 'strlen')) . ($more ? "\n" . implode("\n", $more) : '')); log_activity('crm.card_save', (string)$l['id']);
+            $J(['ok' => true, 'id' => (int)$l['id'], 'merged' => !empty($l['merged']), 'url' => url('prospects', ['lead' => (int)$l['id']])]);
         }
         if ($a === 'sheet_save') {
             $u = $S('url', 700);
@@ -86,14 +118,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($new) { save_setting('crm_sheet_seen_' . $wid, ''); save_setting('crm_sheet_' . $wid, json_encode(['url' => $u, 'seen' => $u !== '' && !empty($_POST['skip_old']) ? 1000000000 : 0, 'last' => '', 'err' => ''], JSON_UNESCAPED_UNICODE)); log_activity('crm.sheet_save', $u === '' ? 'off' : 'on'); }
             if ($u === '') $end(true, t('أُلغي ربط الجدول. العملاء المضافون منه باقون.'), 'sheet');
         }
-        if ($a === 'sheet_save' || $a === 'sheet_run') {
+        if ($a === 'sheet_map') {
+            $cf = cap_sheet_cfg(); if ($cf['url'] === '') $end(false, t('اربط جدولًا أولًا.'), 'sheet');
+            $mp = []; $in = is_array($_POST['map'] ?? null) ? $_POST['map'] : []; foreach (cap_sheet_fields() as $k => $_) { $v = isset($in[$k]) && is_scalar($in[$k]) ? (string)$in[$k] : ''; $mp[$k] = in_array($v, (array)$cf['heads'], true) ? $v : '-'; }
+            if ($mp['phone'] === '-' && $mp['email'] === '-') $end(false, t('اختر عمود الجوال أو عمود البريد على الأقل.'), 'sheet');
+            $us = array_filter($mp, function ($v) { return $v !== '-'; }); if (count($us) !== count(array_unique($us))) $end(false, t('اخترت العمود نفسه لحقلين. لكل حقل عمود واحد.'), 'sheet');
+            // تغيّر عمود الجوال أو البريد يغيّر بصمة كل صف: القديم يُسحب أو يُتجاهل كما اختار المدير
+            $re = ($cf['cols']['phone'] ?? '-') !== $mp['phone'] || ($cf['cols']['email'] ?? '-') !== $mp['email']; $sk = !empty($_POST['skip_old']) ? 1000000000 : 0;
+            setting_json_edit('crm_sheet_' . $wid, function (array $c) use ($mp, $re, $sk) { $c['map'] = $mp; $c['err'] = ''; if ($re) $c['seen'] = $sk; return $c; }); if ($re) save_setting('crm_sheet_seen_' . $wid, ''); log_activity('crm.sheet_save', 'map');
+        }
+        if ($a === 'sheet_save' || $a === 'sheet_run' || $a === 'sheet_map') {
             if (cap_sheet_cfg()['url'] === '') $end(false, t('اربط جدولًا أولًا.'), 'sheet');
             @set_time_limit(180); if ($ajax) session_write_close(); // السحب قد يطول: لا نعطّل بقية صفحات المستخدم
-            $n = cap_sheet_tick(); $c = cap_sheet_cfg(); if ($c['err'] !== '') $end(false, cap_sheet_err((string)$c['err']), 'sheet');
-            $end(true, t('تم السحب. عملاء جدد: %s.', $n) . ((int)$c['left'] > 0 ? ' ' . t('بقي %s صف، تُسحب في المرات القادمة.', (int)$c['left']) : ''), 'sheet');
+            $n = cap_sheet_tick(); $c = cap_sheet_cfg(); if ($c['err'] !== '') $end(false, cap_sheet_err((string)$c['err']), 'sheet', $c['err'] === 'cols' || $a === 'sheet_map' ? ['map' => 1] : []);
+            $end(true, t('تم السحب. عملاء جدد: %s.', $n) . ((int)$c['left'] > 0 ? ' ' . t('بقي %s صف، تُسحب في المرات القادمة.', (int)$c['left']) : '') . ((int)$c['bad'] > 0 ? ' ' . t('صفوف بلا رقم أو بريد صحيح: %s.', (int)$c['bad']) : ''), 'sheet');
         }
         $end(false, t('طلب غير صحيح.'), '');
-    } catch (CrmException $e) { $end(false, $e->getMessage(), $mgrOnly[$a] ?? 'ov'); }
+    } catch (CrmException $e) { $end(false, $e->getMessage(), $mgrOnly[$a] ?? 'ov', !empty($now) ? ['rev' => $now] : []); }
     catch (Throwable $e) { error_log('crm_capture ' . $a . ': ' . get_class($e) . ' ' . $e->getMessage()); $end(false, t('حدث خطأ غير متوقع. حاول مرة أخرى.'), $mgrOnly[$a] ?? 'ov'); }
 }
 
@@ -102,7 +143,7 @@ $own = function (string $al = '') use ($mgr, $uid) { $c = ($al !== '' ? $al . '.
 $all = function (string $sql, array $p) { try { $st = db()->prepare($sql); $st->execute($p); return $st->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { error_log('crm_capture data: ' . $e->getMessage()); return []; } };
 $d30 = date('Y-m-d H:i:s', time() - 30 * 86400); $d60 = date('Y-m-d H:i:s', time() - 60 * 86400);
 
-$lps = array_values(array_filter(lp_list(), function ($x) { return is_array($x) && ($x['slug'] ?? '') !== ''; })); foreach ($lps as &$lpx) { $lpx['views'] = (int)($lpx['views'] ?? 0) + (int)setting('lpv_' . $wid . '_' . $lpx['slug'], '0'); $lpx += ['title' => '', 'on' => 0]; } unset($lpx);
+$lps = array_values(array_filter(lp_list(), function ($x) { return is_array($x) && ($x['slug'] ?? '') !== ''; })); foreach ($lps as &$lpx) { $lpx['rev'] = lp_rev($lpx); $lpx['views'] = (int)($lpx['views'] ?? 0) + (int)setting('lpv_' . $wid . '_' . $lpx['slug'], '0'); $lpx += ['title' => '', 'on' => 0]; } unset($lpx);
 $forms = frm_all($wid);
 $waTot = ($all("SELECT COUNT(*) n, COALESCE(SUM(clicks), 0) c, (SELECT COUNT(*) FROM crm_leads x JOIN crm_links k ON k.workspace_id = x.workspace_id AND k.code = x.link_code WHERE x.workspace_id = ? AND k.url LIKE 'https://wa.me/%') l FROM crm_links WHERE workspace_id = ? AND url LIKE 'https://wa.me/%'", [$wid, $wid])[0] ?? []) + ['n' => 0, 'c' => 0, 'l' => 0];
 $waLinks = $all("SELECT l.label, l.code, l.clicks, COUNT(x.id) leads FROM crm_links l LEFT JOIN crm_leads x ON x.workspace_id = l.workspace_id AND x.link_code = l.code WHERE l.workspace_id = ? AND l.url LIKE 'https://wa.me/%' GROUP BY l.id, l.label, l.code, l.clicks ORDER BY l.id DESC LIMIT 100", [$wid]);
@@ -115,9 +156,9 @@ $ambMore = count($amb) > 300; $amb = array_slice($amb, 0, 300);
 $amb = array_map(function ($r) { return ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'co' => (string)$r['company'], 'wa' => crm_wa_digits((string)$r['phone']), 'stage' => (string)$r['stage'], 'n' => (int)$r['n'], 'w' => (int)$r['w'], 'v' => (float)$r['v'], 'link' => cap_ref_link((int)$r['id'])]; }, $amb);
 $cv = $all("SELECT CASE WHEN referred_by IS NULL THEN 0 ELSE 1 END r, COUNT(*) a, SUM(CASE WHEN stage = 'won' THEN 1 ELSE 0 END) w, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) m FROM crm_leads WHERE workspace_id = ?" . $own() . " GROUP BY r", [$d30, $wid]);
 $cvR = ['a' => 0, 'w' => 0, 'm' => 0]; $cvO = $cvR; foreach ($cv as $r) { $x = ['a' => (int)$r['a'], 'w' => (int)$r['w'], 'm' => (int)$r['m']]; if ((int)$r['r']) $cvR = $x; else $cvO = $x; }
-$feed = $all("SELECT x.name, x.stage, x.created_at, r.name rn FROM crm_leads x JOIN crm_leads r ON r.id = x.referred_by AND r.workspace_id = x.workspace_id WHERE x.workspace_id = ?" . $own('x') . " ORDER BY x.id DESC LIMIT 8", [$wid]);
+$feed = $all("SELECT x.name, x.stage, x.created_at, r.name rn, r.owner_id ro FROM crm_leads x JOIN crm_leads r ON r.id = x.referred_by AND r.workspace_id = x.workspace_id WHERE x.workspace_id = ?" . $own('x') . " ORDER BY x.id DESC LIMIT 8", [$wid]);
 $refData = ['amb' => $amb, 'more' => $ambMore, 'cfg' => cap_ref_cfg($wid), 'paid' => (object)array_intersect_key(cap_ref_paid($wid), array_column($amb, 'id', 'id')), 'all' => $cvR, 'oth' => $cvO, 'stages' => crm_stages(), 'cur' => (string)setting('crm_currency_' . $wid, ''), 'T' => cap_ref_t(),
-    'feed' => array_map(function ($r) { return ['n' => (string)$r['name'], 'by' => (string)$r['rn'], 'st' => (string)$r['stage'], 'at' => fmt_date($r['created_at'], 'd/m/Y')]; }, $feed)];
+    'feed' => array_map(function ($r) use ($mgr, $uid) { return ['n' => (string)$r['name'], 'by' => $mgr || !(int)$r['ro'] || (int)$r['ro'] === $uid ? (string)$r['rn'] : t('عميل لدى زميل'), 'st' => (string)$r['stage'], 'at' => fmt_date($r['created_at'], 'd/m/Y')]; }, $feed)];
 
 // مصادر العملاء: آخر 30 يومًا مقارنة بالثلاثين التي قبلها
 $srcL = crm_sources(); $srcStat = array_map(function ($r) use ($srcL) { return ['k' => (string)$r['source'], 'l' => (string)($srcL[$r['source']] ?? $r['source']), 'a' => (int)$r['a'], 'b' => (int)$r['b']]; },
@@ -129,7 +170,8 @@ if ($mgr) { // إعدادات الشركة ورموزها لا تُطبع لغي
     $sla = crm_sla_cfg(); $mins = max(5, (int)$sla['mins']); $cut = date('Y-m-d H:i:s', time() - $mins * 60);
     $v = ($all('SELECT COUNT(*) v, COALESCE(SUM(hot), 0) h, COUNT(DISTINCT lead_id) l, MAX(created_at) m FROM crm_visits WHERE workspace_id = ? AND created_at > ?', [$wid, $d30])[0] ?? []) + ['v' => 0, 'h' => 0, 'l' => 0, 'm' => null];
     $top = $all("SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(url, '#', 1), '?', 1) url, COUNT(*) n FROM crm_visits WHERE workspace_id = ? AND created_at > ? GROUP BY SUBSTRING_INDEX(SUBSTRING_INDEX(url, '#', 1), '?', 1) ORDER BY n DESC LIMIT 5", [$wid, $d30]); // نفس الصفحة بوسوم حملات مختلفة صف واحد
-    $q = ($all('SELECT COUNT(*) n, SUM(CASE WHEN last_contact_at IS NOT NULL OR created_at < ? THEN 1 ELSE 0 END) d, SUM(CASE WHEN last_contact_at IS NOT NULL AND TIMESTAMPDIFF(MINUTE, created_at, last_contact_at) <= ? THEN 1 ELSE 0 END) ok, AVG(CASE WHEN last_contact_at IS NOT NULL THEN TIMESTAMPDIFF(MINUTE, created_at, last_contact_at) END) a FROM crm_leads WHERE workspace_id = ? AND created_at > ?', [$cut, $mins, $wid, $d30])[0] ?? []) + ['n' => 0, 'd' => 0, 'ok' => 0, 'a' => null];
+    $q = ($all("SELECT COUNT(*) n, SUM(CASE WHEN f IS NOT NULL OR created_at < ? THEN 1 ELSE 0 END) d, SUM(CASE WHEN f IS NOT NULL AND TIMESTAMPDIFF(MINUTE, created_at, f) <= ? THEN 1 ELSE 0 END) ok, AVG(GREATEST(0, TIMESTAMPDIFF(MINUTE, created_at, f))) a
+        FROM (SELECT l.created_at, COALESCE((SELECT MIN(a.created_at) FROM crm_acts a WHERE a.lead_id = l.id AND a.workspace_id = l.workspace_id AND a.kind IN ('call','wa','email','meet')), l.last_contact_at) f FROM crm_leads l WHERE l.workspace_id = ? AND l.created_at > ?) x", [$cut, $mins, $wid, $d30])[0] ?? []) + ['n' => 0, 'd' => 0, 'ok' => 0, 'a' => null];
     $late = (int)($all("SELECT COUNT(*) c FROM crm_leads WHERE workspace_id = ? AND last_contact_at IS NULL AND stage = 'new' AND created_at < ?", [$wid, $cut])[0]['c'] ?? 0);
     $up = ($all('SELECT COUNT(*) n, MIN(start_at) m FROM crm_bookings WHERE workspace_id = ? AND start_at >= ?', [$wid, date('Y-m-d H:i:s')])[0] ?? []) + ['n' => 0, 'm' => null];
     $ccs = []; foreach (countries() as $k => $x) $ccs[] = [$k, (string)($x[lang() === 'ar' ? 'ar' : 'en'] ?? $k)]; usort($ccs, function ($a, $b) { return strcmp($a[1], $b[1]); });
@@ -195,7 +237,7 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
         <?php endforeach; ?>
       </div>
       <?php if ($mgr): $kbAll = function_exists('kb_get') ? (array)kb_get($wid) : []; $kbS = array_values(array_filter((array)($kbAll['services']['rows'] ?? []), function ($s) { return is_array($s) && trim((string)($s['name'] ?? '')) !== ''; })); ?>
-      <form method="post" id="lp-form" data-no-ajax class="hidden mt-3 grid md:grid-cols-2 gap-3 text-sm"><?= csrf_field() ?><input type="hidden" name="action" value="lp_save"><input type="hidden" name="old">
+      <form method="post" id="lp-form" data-no-ajax class="hidden mt-3 grid md:grid-cols-2 gap-3 text-sm"><?= csrf_field() ?><input type="hidden" name="action" value="lp_save"><input type="hidden" name="old"><input type="hidden" name="rev">
         <?php if ($kbS): ?>
         <label class="label md:col-span-2"><?= e(t('املأ الصفحة من خدمة في ملف الشركة')) ?>
           <select id="lp-from" class="input text-sm"><option value=""><?= e(t('اختر خدمة')) ?></option><?php foreach ($kbS as $i => $sv): ?><option value="<?= $i ?>"><?= e($sv['name'] . (!empty($sv['price']) ? ' · ' . $sv['price'] : '')) ?></option><?php endforeach; ?></select></label>
@@ -242,13 +284,21 @@ render(t('المصادر والإعدادات'), 'crm_capture', function () use 
         <label class="flex items-center gap-2 text-sm" data-skip<?= $sOn ? ' hidden' : '' ?>><input type="checkbox" name="skip_old" value="1"> <?= e(t('تجاهل الصفوف الموجودة الآن، وابدأ من الصفوف الجديدة')) ?></label>
         <div class="flex flex-wrap gap-2 justify-end"><?php if ($sOn): ?><button type="button" class="btn-ghost" data-sheet-run><?= e(t('سحب الآن')) ?></button><button type="button" class="btn-danger-ghost" data-sheet-off><?= e(t('إلغاء الربط')) ?></button><?php endif; ?><button class="btn-primary"><?= e(t('حفظ وسحب')) ?></button></div></form>
       <?php if ($sOn): ?><p class="text-xs mt-3 <?= $sheet['err'] !== '' ? 'text-red-600' : 'text-ink-500' ?>"><?= e($sheet['err'] !== '' ? cap_sheet_err((string)$sheet['err']) : ($sheet['last'] ? t('آخر سحب: %s · صفوف الجدول: %s', fmt_date($sheet['last'], 'd/m/Y h:i A'), number_format((int)$sheet['rows'])) : '')) ?><?= (int)$sheet['left'] > 0 ? ' · ' . e(t('بقي %s صف، تُسحب في المرات القادمة.', (int)$sheet['left'])) : '' ?></p><?php endif; ?>
+      <?php if ($sOn && (int)$sheet['bad'] > 0): ?><p class="text-xs mt-1 text-amber-700"><?= e(t('صفوف لم تُسحب لأنها بلا رقم أو بريد صحيح: %s. أرقامها في الجدول: %s', (int)$sheet['bad'], implode(lang() === 'ar' ? '، ' : ', ', array_map('intval', (array)$sheet['badRows'])) . ((int)$sheet['bad'] > count((array)$sheet['badRows']) ? '…' : ''))) ?></p><?php endif; ?>
+      <?php if ($sOn && $sheet['heads']): $mo = $sheet['err'] === 'cols'; ?>
+      <details class="mt-3 rounded-xl border border-ink-200 p-3" data-sheet-map<?= $mo ? ' open' : '' ?>><summary class="cursor-pointer text-sm font-semibold text-ink-900"><?= e(t('أعمدة الجدول')) ?></summary>
+        <p class="text-xs text-ink-500 mt-2"><?= e(t('اختر العمود الذي يُقرأ منه كل حقل. يكفي الجوال أو البريد.')) ?></p>
+        <form method="post" class="mt-3 space-y-3" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="sheet_map">
+          <div class="grid sm:grid-cols-2 gap-3"><?php foreach (cap_sheet_fields() as $k => $lb): $cur = (string)($sheet['cols'][$k] ?? ''); ?><label class="label"><?= e($lb) ?><select name="map[<?= $k ?>]" class="input text-sm"><option value="-"><?= e(t('لا يوجد')) ?></option><?php foreach ((array)$sheet['heads'] as $h): ?><option value="<?= e($h) ?>"<?= $h === $cur ? ' selected' : '' ?>><?= e($h) ?></option><?php endforeach; ?></select></label><?php endforeach; ?></div>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="skip_old" value="1"<?= $mo && (int)$sheet['seen'] < 1000000000 ? '' : ' checked' ?>> <?= e(t('إن تغيّر عمود الجوال أو البريد: تجاهل الصفوف الموجودة الآن')) ?></label>
+          <div class="flex justify-end"><button class="btn-primary"><?= e(t('حفظ الأعمدة وسحب')) ?></button></div></form></details><?php endif; ?>
     </section><?php endif; ?>
   </div>
 
   <dialog id="qr-dlg" aria-labelledby="qr-n" class="p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40"><div class="p-5 text-center space-y-3"><b id="qr-n" class="block text-ink-900 max-w-xs mx-auto break-words"></b><img id="qr-img" class="mx-auto w-64 h-64" alt="<?= e(t('رمز QR')) ?>"><div class="flex gap-2 justify-center"><a id="qr-dl" class="btn-primary !py-1.5 !text-xs" download="qr.png"><?= e(t('تنزيل الصورة')) ?></a><button type="button" class="btn-ghost !py-1.5 !text-xs" data-qr-close><?= e(t('إغلاق')) ?></button></div></div></dialog>
-  <script>window.CAP = <?= json_encode(['hits' => t('%s ضغطة'), 'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'copyErr' => t('تعذّر النسخ. انسخ الرابط يدويًا.'), 'err' => t('تعذّر الاتصال بالخادم. حاول مرة أخرى.'), 'reading' => t('جارٍ قراءة البطاقة…'), 'none' => t('لم نجد نصًا واضحًا. جرّب صورة أوضح، أو اكتب البيانات يدويًا.'), 'big' => t('حجم الصورة أكبر من 15 ميجابايت.'), 'img' => t('اختر صورة للبطاقة.'), 'review' => t('راجع البيانات ثم احفظها.'), 'saved' => t('أُضيف العميل.'), 'merged' => t('العميل موجود من قبل، واكتملت بياناته الناقصة.'), 'open' => t('فتح العميل'), 'dup' => t('هذا الرابط موجود من قبل.'),
+  <script>window.CAP = <?= json_encode(['over' => t('هل تريد استبدال تعديل زميلك بما كتبته؟'), 'overY' => t('استبدال تعديله'), 'hits' => t('%s ضغطة'), 'copy' => t('نسخ'), 'copied' => t('تم النسخ'), 'copyErr' => t('تعذّر النسخ. انسخ الرابط يدويًا.'), 'err' => t('تعذّر الاتصال بالخادم. حاول مرة أخرى.'), 'reading' => t('جارٍ قراءة البطاقة…'), 'none' => t('لم نجد نصًا واضحًا. جرّب صورة أوضح، أو اكتب البيانات يدويًا.'), 'big' => t('حجم الصورة أكبر من 15 ميجابايت.'), 'img' => t('اختر صورة للبطاقة.'), 'review' => t('راجع البيانات ثم احفظها.'), 'saved' => t('أُضيف العميل.'), 'merged' => t('العميل موجود من قبل، واكتملت بياناته الناقصة.'), 'open' => t('فتح العميل'), 'dup' => t('هذا الرابط موجود من قبل.'),
       'qrErr' => t('الرابط أطول من أن يوضع في رمز QR.'), 'offQ' => t('سيتوقف سحب الصفوف الجديدة. العملاء المضافون يبقون. هل تريد إلغاء الربط؟'), 'pull' => t('جارٍ السحب. قد يستغرق ذلك دقيقة.'), 'leave' => t('لم تُحفظ الصفحة. هل تريد إغلاقها؟'), 'self' => url('crm_capture'), 'csrf' => csrf_token()], $js) ?>;</script>
   <script src="assets/vendor/qrcode-generator-1.4.4.js?v=1.4.4"></script>
-  <?php foreach (['extract', 'hub-ui', 'crm-capture', 'cap-ux', 'hub'] as $f): ?><script src="assets/<?= $f ?>.js?v=<?= asset_v('assets/' . $f . '.js') ?>"></script>
+  <?php foreach (['extract', 'hub-ui', 'card-ask', 'crm-capture', 'cap-ux', 'hub'] as $f): ?><script src="assets/<?= $f ?>.js?v=<?= asset_v('assets/' . $f . '.js') ?>"></script>
   <?php endforeach; ?>
 <?php });
