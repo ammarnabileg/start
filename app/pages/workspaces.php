@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mail = mb_substr(trim((string)($_POST['email'] ?? '')), 0, 160); if ($mail === '') $mail = (string)$me['email'];
         $contact = mb_substr(trim((string)($_POST['contact'] ?? '')), 0, 120);
         $err = '';
-        if (mb_strlen($name) < 2) $err = t('اكتب اسم الشركة.');
+        if (mb_strlen(preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $name)) < 2) $err = t('اكتب اسم الشركة.');
         elseif (!$adminCreate && !filter_var($mail, FILTER_VALIDATE_EMAIL)) $err = t('بريد التواصل غير صحيح.');
         elseif (!$adminCreate && $contact !== '' && strlen(preg_replace('/\D/', '', $contact)) < 7) $err = t('رقم التواصل غير صحيح. اكتبه مع رمز الدولة.');
         elseif (!$adminCreate && $cc === '') $err = t('اختر الدولة.');
@@ -50,8 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['ws_add_err'] = $err; $_SESSION['ws_add_old'] = array_map(function ($v) { return mb_substr((string)$v, 0, 160); }, array_filter(array_intersect_key($_POST, array_flip(['name', 'admin_name', 'email', 'contact', 'country', 'biz_type'])), 'is_string'));
             flash('error', $err); redirect(url('workspaces', ['new' => 1]));
         }
-        // التوقيت من متصفح المستخدم، ثم من الدولة: المنشورات المجدولة تعتمد عليه
-        $tz = (string)($_POST['tz'] ?? ''); if (!in_array($tz, timezone_identifiers_list(), true)) $tz = (string)($cAll[$cc]['tz'] ?? 'Africa/Cairo');
+        $tz = cx_tz($cc, in_str($_POST, 'tz', 60)); // المنشورات المجدولة والتقارير تعتمد عليه
         $meta = [
             'admin_name' => mb_substr(trim((string)($_POST['admin_name'] ?? '')), 0, 120) ?: (string)$me['name'],
             'email' => $mail,
@@ -207,18 +206,22 @@ $list = user_workspaces(true);
 $invites = pending_invites();
 $cur = current_workspace();
 // أعضاء كل شركة وربطها ودولتها: استعلام واحد لكل نوع بدل استعلام لكل بطاقة
-$members = []; $owners = []; $linkedW = []; $ccW = []; $people = 0;
+$members = []; $owners = []; $linkedW = []; $downW = []; $rolesW = []; $ccW = []; $people = 0;
 if ($list) {
     $in = implode(',', array_map(function ($w) { return (int)$w['id']; }, $list));
     foreach ($pdo->query("SELECT workspace_id, COUNT(*) n FROM workspace_users WHERE status = 'active' AND workspace_id IN ($in) GROUP BY workspace_id")->fetchAll() as $r) $members[(int)$r['workspace_id']] = (int)$r['n'];
     foreach ($pdo->query("SELECT workspace_id, COUNT(*) n FROM workspace_users WHERE status = 'active' AND role = 'owner' AND workspace_id IN ($in) GROUP BY workspace_id")->fetchAll() as $r) $owners[(int)$r['workspace_id']] = (int)$r['n'];
     $people = (int)$pdo->query("SELECT COUNT(DISTINCT user_id) FROM workspace_users WHERE status = 'active' AND workspace_id IN ($in)")->fetchColumn();
-    foreach ($list as $w) { $linkedW[(int)$w['id']] = (bool)connector('zernio', (int)$w['id']); $ccW[(int)$w['id']] = strtoupper((string)setting('country_' . (int)$w['id'], '')); }
+    foreach ($pdo->query("SELECT workspace_id, settings FROM connectors WHERE provider = 'zernio' AND workspace_id IN ($in)")->fetchAll() as $r) if (empty((json_decode((string)$r['settings'], true) ?: [])['disabled'])) $linkedW[(int)$r['workspace_id']] = true;
+    // المتوقف من آخر حالة محفوظة لكل حساب، بلا طلب من خدمة النشر
+    try { foreach ($pdo->query("SELECT h.workspace_id, COUNT(*) n FROM acc_health h JOIN (SELECT MAX(id) id FROM acc_health WHERE workspace_id IN ($in) GROUP BY workspace_id, acc_id) m ON m.id = h.id WHERE h.st = 0 GROUP BY h.workspace_id")->fetchAll() as $r) $downW[(int)$r['workspace_id']] = (int)$r['n']; } catch (Throwable $e) {} // الجدول يُنشأ مع أول فتح لصفحة الحسابات
+    foreach ($pdo->query("SELECT * FROM workspace_roles WHERE workspace_id IN ($in)")->fetchAll() as $r) $rolesW[(int)$r['workspace_id']]['r' . $r['id']] = (string)$r['name'];
+    foreach ($list as $w) { $ccW[(int)$w['id']] = strtoupper((string)setting('country_' . (int)$w['id'], '')); }
 }
 $xq = $pdo->prepare("SELECT w.id, w.name FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id WHERE wu.user_id = ? AND wu.status = 'pending' AND wu.created_at <= NOW() - INTERVAL 30 DAY AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name"); $xq->execute([$me['id']]); $expired = $xq->fetchAll();
 $old = (array)($_SESSION['ws_add_old'] ?? []); $oldErr = $old ? (string)($_SESSION['ws_add_err'] ?? '') : ''; unset($_SESSION['ws_add_old'], $_SESSION['ws_add_err']);
 
-render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expired, $cur, $members, $owners, $linkedW, $ccW, $people, $old, $oldErr) {
+render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expired, $cur, $members, $owners, $linkedW, $downW, $rolesW, $ccW, $people, $old, $oldErr) {
     $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); $imp = !empty($_SESSION['impersonator']);
     $nOwn = count(array_filter($list, function ($w) { return $w['my_role'] === 'owner'; })); ?>
     <div class="ui-head">
@@ -276,7 +279,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
         <div class="wsx-seg" id="ws-seg" role="group" aria-label="<?= e(t('تصفية الشركات')) ?>"><button type="button" class="on" aria-pressed="true" data-f=""><?= e(t('الكل')) ?></button><button type="button" aria-pressed="false" data-f="owner"><?= e(t('أملكها')) ?></button><button type="button" aria-pressed="false" data-f="member"><?= e(t('عضو فيها')) ?></button></div></div><?php endif; ?>
       <div class="wsx-grid" id="ws-list">
       <?php foreach ($list as $w): $wid = (int)$w['id']; $isCur = $cur && (int)$cur['id'] === $wid; $owner = $w['my_role'] === 'owner';
-          $cc = $ccW[$wid] ?? ''; $linked = $linkedW[$wid] ?? false; $n = $members[$wid] ?? 1; $rl = role_label($w['my_role'], $wid);
+          $cc = $ccW[$wid] ?? ''; $linked = $linkedW[$wid] ?? false; $n = $members[$wid] ?? 1; $rl = $rolesW[$wid][$w['my_role']] ?? ($owner ? t('صاحب الشركة') : ($w['my_role'] === 'editor' ? t('محرر') : t('دور محذوف'))); $down = $linked ? ($downW[$wid] ?? 0) : 0;
           $gate = ws_access_state($w); $gated = !$gate['ok'];
           $stChip = ['pending_review' => ['bg-amber-100 text-amber-800', t('قيد المراجعة')], 'rejected' => ['bg-red-100 text-red-700', t('مرفوضة')], 'suspended' => ['bg-red-100 text-red-700', t('موقوفة')], 'expired' => ['bg-orange-100 text-orange-800', t('اشتراك منتهي')], 'pending_payment' => ['bg-indigo-100 text-indigo-800', t('بانتظار الدفع')]][$gate['reason']] ?? null; ?>
         <article class="ws wsx-card <?= $isCur ? 'cur' : '' ?>" data-q="<?= e(mb_strtolower($w['name'])) ?>" data-r="<?= $owner ? 'owner' : 'member' ?>" aria-label="<?= e($w['name']) ?>">
@@ -294,7 +297,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
           </div>
           <dl class="grid grid-cols-2 gap-2 mt-4 text-xs">
             <div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-ink-500"><?= e(t('الفريق')) ?></dt><dd class="font-bold text-ink-900"><?= e($n === 1 ? t('عضو واحد') : ($n === 2 ? t('عضوان') : t($n <= 10 ? '%s أعضاء' : '%s عضوًا', $n))) ?></dd></div>
-            <div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-ink-500"><?= e(t('خدمة النشر')) ?></dt><dd class="font-bold <?= $linked ? 'text-lime-700' : 'text-red-700' ?>"><?= e($linked ? t('مربوطة') : t('غير مربوطة')) ?></dd></div>
+            <div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-ink-500"><?= e(t('خدمة النشر')) ?></dt><dd class="font-bold <?= !$linked ? 'text-red-700' : ($down ? 'text-amber-700' : 'text-lime-700') ?>"><?= e(!$linked ? t('غير مربوطة') : ($down === 0 ? t('مربوطة') : ($down === 1 ? t('مربوطة، حساب متوقف') : ($down === 2 ? t('مربوطة، حسابان متوقفان') : t($down <= 10 ? 'مربوطة، %s حسابات متوقفة' : 'مربوطة، %s حسابًا متوقفًا', $down))))) ?></dd></div>
           </dl>
           <div class="flex flex-wrap items-center gap-2 mt-auto pt-4">
             <?php if ($gated): ?>
@@ -321,7 +324,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
       <button type="button" class="wsx-x" data-x aria-label="<?= e(t('إغلاق')) ?>">✕</button>
       <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="">
       <h2 id="wsd-h" class="font-bold text-ink-900"><?= e(t('حذف الشركة')) ?></h2>
-      <p class="text-sm text-ink-600"><?= e(t('تُغلق الشركة على كل الفريق، وتتوقف تكاملاتها وروابط دعوتها ورموز ربطها. المنشورات المجدولة في خدمة النشر لا تتوقف: أوقفها أولًا إن لم تعد تريدها.')) ?></p>
+      <p class="text-sm text-ink-600"><?= e(t('تُغلق الشركة ويفقد كل الفريق الوصول إليها، وتتوقف تكاملاتها وروابط دعوتها ورموز ربطها، وتبقى بياناتها محفوظة لدى المنصة. المنشورات المجدولة في خدمة النشر لا تتوقف: أوقفها أولًا إن لم تعد تريدها.')) ?></p>
       <label class="block"><span class="label"><?= e(t('اكتب اسم الشركة للتأكيد')) ?>: <b data-n></b></span><input name="confirm" class="input !mt-0" autocomplete="off" required></label>
       <label class="block"><span class="label"><?= e(t('كلمة مرور حسابك')) ?></span><input name="current" type="password" class="input !mt-0" autocomplete="current-password" required></label>
       <button class="w-full rounded-xl bg-red-600 hover:bg-red-700 text-[#fff] font-medium min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed" disabled><?= e(t('حذف الشركة')) ?></button>
@@ -342,16 +345,22 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
       <label class="block"><span class="label"><?= e(t('الدولة')) ?></span>
         <select name="country" class="input !mt-0" <?= $isAdmin ? '' : 'required' ?>>
           <option value=""><?= e(t('اختر الدولة')) ?></option>
-          <?php foreach ($cs as $code => $cData): ?><option value="<?= e($code) ?>" <?= ($old['country'] ?? '') === $code ? 'selected' : '' ?>><?= e(lang() === 'en' ? ($cData['en'] ?? $code) : ($cData['ar'] ?? $cData['en'] ?? $code)) ?></option><?php endforeach; ?>
-        </select></label>
+          <?php foreach ($cs as $code => $cData): ?><option value="<?= e($code) ?>" data-tz="<?= e(implode(' ', cx_zones((string)$code))) ?>" <?= ($old['country'] ?? '') === $code ? 'selected' : '' ?>><?= e(lang() === 'en' ? ($cData['en'] ?? $code) : ($cData['ar'] ?? $cData['en'] ?? $code)) ?></option><?php endforeach; ?>
+        </select><span class="text-xs text-ink-500" id="wsx-tz" role="status" data-l="<?= e(t('المنطقة الزمنية: %s. يمكن تغييرها لاحقًا من الإعدادات.')) ?>" hidden></span></label>
       <?php if (!$isAdmin): ?><label class="block"><span class="label"><?= e(t('نوع النشاط')) ?></span><input name="biz_type" value="<?= e($old['biz_type'] ?? '') ?>" maxlength="120" class="input !mt-0" placeholder="<?= e(t('مثال: تجارة تجزئة، عقارات، خدمات…')) ?>"></label><?php endif; ?>
       <button class="btn-primary w-full"><?= e($isAdmin ? t('إنشاء') : t('إرسال الطلب')) ?></button>
     </form></dialog>
     <script>
     (function () {
       var $ = function (i) { return document.getElementById(i); }, q = $('ws-q'), seg = $('ws-seg'), none = $('ws-none'), f = '';
-      document.querySelectorAll('[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });
-      function run() { var s = q ? q.value.trim().toLowerCase() : '', n = 0; document.querySelectorAll('.ws').forEach(function (c) { var ok = (!s || c.dataset.q.indexOf(s) > -1) && (!f || c.dataset.r === f); c.style.display = ok ? '' : 'none'; if (ok) n++; }); if (none) none.hidden = n > 0; }
+      document.querySelectorAll('input[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });
+      (function () { // المنطقة التي ستُحفظ تظهر قبل الإرسال
+        var c = document.querySelector('#wsx-dlg [name=country]'), o = $('wsx-tz'), b = document.querySelector('#wsx-dlg [data-tz][name=tz]'); if (!c || !o) return;
+        function show() { var z = (c.selectedOptions[0] && c.selectedOptions[0].dataset.tz || '').split(' ').filter(Boolean), v = z.length ? (z.indexOf(b.value) > -1 ? b.value : z[0]) : ''; o.hidden = !v; o.textContent = v ? o.dataset.l.replace('%s', '\u2066' + v + '\u2069') : ''; }
+        c.addEventListener('change', show); show();
+      })();
+      function nz(s) { return String(s).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim(); }
+      function run() { var s = q ? nz(q.value) : '', n = 0; document.querySelectorAll('.ws').forEach(function (c) { var ok = (!s || nz(c.dataset.q).indexOf(s) > -1) && (!f || c.dataset.r === f); c.style.display = ok ? '' : 'none'; if (ok) n++; }); if (none) none.hidden = n > 0; }
       if (q) q.addEventListener('input', run);
       if (seg) seg.addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); run(); });
       var dl = $('wsx-dlg'), dd = $('wsd-dlg');
