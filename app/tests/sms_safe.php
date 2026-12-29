@@ -58,5 +58,11 @@ $save(1, $was($run($req(1, 'p=calls&settings=1'))), 'ZZ third'); $is('8 after re
 // الجلسة لا تتجمد أثناء الإرسال
 $ctl(['gslow' => 1500]); $mh = curl_multi_init(); $c1 = $req(1, 'p=sms', ['_csrf' => $tok[1], 'to' => '+966501110009', 'from' => '+14155550100', 'text' => 'ZZ slow', 'confirm' => '1']); curl_multi_add_handle($mh, $c1); $t0 = microtime(true); do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.05); } while ($on && microtime(true) - $t0 < 0.6);
 $t0 = microtime(true); $run($req(1, 'p=pref&lang=ar')); $dt = microtime(true) - $t0; do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.2); } while ($on); $ctl(['gslow' => 0]); echo 'other page while sending: ' . round($dt * 1000) . " ms\n";
+// فتح نص المكالمة يُسجَّل مرة، والوقت بالعربية ص وم، ولا عملية في السجل بلا اسم
+$tr = function () use ($db, $wid) { return (int)$db->query("SELECT COUNT(*) FROM activity_log WHERE workspace_id = $wid AND action = 'call.transcript'")->fetchColumn(); };
+for ($i = 0; $i < 2; $i++) $h = $run($req(1, 'p=calls&id=call1')); $is('10 opening a transcript is logged once an hour', [strpos($h, 'ZZ hello') !== false, $tr()], [true, 1]);
+$run($req(2, 'p=calls&id=call1')); $is('10 and for each member', $tr(), 2);
+$is('dates use the interface language', [with_lang('ar', function () { return fmt_date('2026-08-05 20:03:00', 'h:i A'); }) !== with_lang('en', function () { return fmt_date('2026-08-05 20:03:00', 'h:i A'); }), preg_match('/[AP]M/', with_lang('ar', function () { return fmt_date('2026-08-05 20:03:00', 'd/m h:i A'); })), preg_match('/[AP]M$/', with_lang('en', function () { return fmt_date('2026-08-05 20:03:00', 'd/m h:i A'); }))], [true, 0, 1]);
+$un = []; foreach (array_merge(glob(__DIR__ . '/../*.php'), glob(__DIR__ . '/../{modules,pages}/*.php', GLOB_BRACE)) as $f) if (preg_match_all("/log_activity\\('([a-z_.0-9]+[a-z0-9])'/", file_get_contents($f), $m)) foreach ($m[1] as $x) if (preg_match('/^(إجراء في|Action in)/u', act_label($x)['t'])) $un[$x] = 1; $is('every logged action has a name', array_keys($un), []);
 foreach ($jar as $f) @unlink($f);
 echo $bad ? "$bad failed of $n\n" : "OK sms and calls: $n checks\n"; exit($bad ? 1 : 0);
