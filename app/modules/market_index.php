@@ -544,14 +544,15 @@ function mi_data(array $f): array
 function mi_match(): array
 {
     // التعريف نفسه في صفحة المنافسات: تطابق الكلمات، غير مخفية، وموعدها لم ينتهِ (أو لم يُعلن)
-    $wid = (int)ws('id'); $cfg = tnd_cfg(); $hd = 0; try { $h = db()->prepare("SELECT COUNT(*) FROM tender_marks WHERE workspace_id = ? AND status = 'hidden'"); $h->execute([$wid]); $hd = (int)$h->fetchColumn(); } catch (Throwable $e) {}
+    static $M = []; $wid = (int)ws('id'); $cfg = tnd_cfg(); $mk = $wid . '|' . md5(json_encode($cfg)); if (isset($M[$mk]) && $M[$mk][0] === time()) return $M[$mk][1]; // تطلبها الرئيسية ثلاث مرات في الطلب نفسه
+    $hd = 0; try { $h = db()->prepare("SELECT COUNT(*) FROM tender_marks WHERE workspace_id = ? AND status = 'hidden'"); $h->execute([$wid]); $hd = (int)$h->fetchColumn(); } catch (Throwable $e) {}
     $k = 'm' . $wid . '.' . substr(md5(json_encode([$cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen'], $hd]) . mi_stamp()), 0, 10); $c = mi_cache_get($k, 3600);
     if ($c === null) { $c = [];
         if ($cfg['words']) foreach (tnd_list(true, TND_MAX) as $t) { $ts = $t['deadline'] ? strtotime($t['deadline']) : 0; if (!$t['hits'] || $t['mark'] === 'hidden' || ($ts && $ts <= time())) continue; $c[] = [(int)$t['id'], mi_sector((string)$t['name'], (string)$t['activity'], (string)$t['agency']), strtoupper((string)$t['country']), $ts]; }
         try { db()->prepare("DELETE FROM mi_cache WHERE k LIKE ? AND k <> 'rows'")->execute(['m' . $wid . '.%']); } catch (Throwable $e) {} mi_cache_put($k, $c); }
     $o = ['words' => count($cfg['words']), 'n' => 0, 'sec' => [], 'co' => [], 'ids' => []];
     foreach ($c as $r) { if ($r[3] && $r[3] <= time()) continue; $o['n']++; $o['sec'][$r[1]] = ($o['sec'][$r[1]] ?? 0) + 1; $o['co'][$r[2]] = ($o['co'][$r[2]] ?? 0) + 1; $o['ids'][] = array_slice($r, 0, 3); }
-    arsort($o['sec']); arsort($o['co']); return $o;
+    arsort($o['sec']); arsort($o['co']); $M[$mk] = [time(), $o]; return $o;
 }
 
 /** صفوف منافسات بأرقامها، بنفس ترتيب الأرقام */

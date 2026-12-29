@@ -10969,4 +10969,11 @@ Here is your quote: %s
     "يحذف الشركة من أضافها أو من يدير الموردين فقط." => "Only the person who added the company or manages vendors can delete it.",
     "يحذف أشخاص الشركة من أضافها أو من يدير الموردين فقط." => "Only the person who added the company or manages vendors can delete its people.",
     "عرض فقط. التعديل لمالك الشركة أو من لديه صلاحية تعديل قاعدة المعرفة." => "View only. The company owner, or anyone allowed to edit the knowledge base, can make changes.",
+    'هذا البند لم يعد في القائمة. حدّث الصفحة ثم حاول.' => 'This item is no longer in the list. Refresh the page and try again.',
+    'منشورات %s: %s' => 'Posts on %s: %s',
+    'إخفاء: %s' => 'Hide: %s',
+    'إظهار: %s' => 'Show: %s',
+    'طيّ أو فتح: %s' => 'Collapse or expand: %s',
+    'العملاء الجدد في آخر 7 أيام' => 'New leads in the last 7 days',
+    'الصفقات الرابحة في آخر 7 أيام' => 'Deals won in the last 7 days',
 ];
