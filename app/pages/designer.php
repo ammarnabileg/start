@@ -333,7 +333,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
               <?php endforeach; ?></div></section>
           <section data-pane="img" hidden><h3><?= e(t('صور')) ?></h3>
             <button type="button" class="btn-primary w-full" data-cmd="lib"><?= ui_icon('folder', 'w-4 h-4') ?><?= e(t('من مكتبة الوسائط')) ?></button>
-            <label class="btn-ghost w-full mt-2 cursor-pointer"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('ارفع من جهازك')) ?><input type="file" id="dz-up" accept="image/*" class="hidden"></label>
+            <label class="btn-ghost w-full mt-2 cursor-pointer"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('ارفع من جهازك')) ?><input type="file" id="dz-up" accept="image/*" multiple class="hidden"></label>
             <p class="text-[11px] text-ink-400 mt-3"><?= e(t('اسحب أي صورة من جهازك على اللوحة مباشرة.')) ?></p>
             <h3 class="!mt-5 flex items-center gap-1"><?= e(t('صور مجانية')) ?></h3>
             <div id="dz-stock-box"><form id="dz-stock-f" class="flex gap-1.5" data-no-ajax><input id="dz-stock-q" aria-label="<?= e(t('صور مجانية')) ?>" class="input !mt-0 !py-1.5 text-sm flex-1" dir="auto" placeholder="<?= e(t('ابحث بالإنجليزي أفضل: food, coffee…')) ?>"><button class="btn-primary !py-1.5 !px-2.5" aria-label="<?= e(t('بحث')) ?>"><?= ui_icon('search', 'w-4 h-4') ?></button></form>
@@ -363,7 +363,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
       <!-- اللوحة -->
       <div class="dz-center"><div class="dz-stage" id="dz-stage"><div id="dz-wrap" class="dz-wrap"><canvas id="dz-c"></canvas></div><div id="dz-drop" class="dz-drop hidden"><?= e(t('سيب الصورة هنا')) ?></div></div>
         <div class="dz-pages"><div id="dz-pages" class="flex items-center gap-2 overflow-x-auto"></div><button type="button" class="dz-padd" data-cmd="addpage" title="<?= e(t('صفحة جديدة')) ?>" aria-label="<?= e(t('صفحة جديدة')) ?>">+</button><span class="text-[11px] text-ink-400 whitespace-nowrap"><?= e(t('صفحات للكاروسيل')) ?></span></div>
-        <div class="dz-status"><span id="dz-saved" role="status"></span><details class="dz-keys ms-auto"><summary><?= e(t('اختصارات لوحة المفاتيح')) ?></summary><p>Ctrl+Z <?= e(t('تراجع')) ?> · Ctrl+D <?= e(t('نسخة')) ?> · Del <?= e(t('حذف')) ?> · Ctrl+S <?= e(t('حفظ')) ?> · <?= e(t('الأسهم للتحريك')) ?></p></details></div></div>
+        <div class="dz-status"><span id="dz-saved" role="status"></span><details class="dz-keys ms-auto"><summary><?= e(t('اختصارات لوحة المفاتيح')) ?></summary><p>Ctrl+Z <?= e(t('تراجع')) ?> · Ctrl+D <?= e(t('نسخة')) ?> · Ctrl+A <?= e(t('تحديد الكل')) ?> · Del <?= e(t('حذف')) ?> · Ctrl+S <?= e(t('حفظ')) ?> · <?= e(t('الأسهم للتحريك')) ?></p></details></div></div>
       <!-- الخصائص -->
       <?php $alN = ['left' => t('محاذاة لليسار'), 'hcenter' => t('توسيط أفقي'), 'right' => t('محاذاة لليمين'), 'top' => t('محاذاة للأعلى'), 'vcenter' => t('توسيط رأسي'), 'bottom' => t('محاذاة للأسفل')]; ?>
       <aside class="dz-props" id="dz-props">
@@ -418,7 +418,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
     'title' => mb_substr((string)($_GET['title'] ?? ''), 0, 120), 'text' => mb_substr((string)($_GET['text'] ?? ''), 0, 160), 'fonts' => $fonts,
     'L' => ['h1' => t('عنوان كبير'), 'h2' => t('عنوان فرعي'), 'p' => t('اكتب النص هنا'), 'cta' => t('اطلب الآن'), 'quote' => t('«خدمة ممتازة وسرعة في التنفيذ»'), 'quoteBy' => t('- عميل سعيد'), 'company' => t('اسم الشركة'),
       'saved' => t('اتحفظ في المكتبة ✓'), 'saving' => t('بنحفظ…'), 'err' => t('حصلت مشكلة.'), 'draft' => t('مسودة محفوظة في هذا المتصفح'), 'draftFail' => t('المسودة أكبر من مساحة المتصفح. اضغط «حفظ» حتى لا تفقد عملك.'), 'autoFail' => t('تعذّر الحفظ التلقائي. ستُعاد المحاولة، أو اضغط «حفظ».'),
-      'badImg' => t('الملف ليس صورة مدعومة. استخدم PNG أو JPG أو WebP أو GIF.'), 'lockedT' => t('الطبقة مقفلة. افتح قفلها من زر القفل لتعديلها.'), 'lPost' => t('انشره'), 'post10' => t('يقبل المنشور 10 صور بحد أقصى، وستُرسل أول 10 صفحات.'), 'go' => t('متابعة'), 'asJpg' => t('الصورة كبيرة، فحُفظت بصيغة JPG.'),
+      'badImg' => t('الملف ليس صورة مدعومة. استخدم PNG أو JPG أو WebP أو GIF.'), 'lockedT' => t('الطبقة مقفلة. افتح قفلها من زر القفل لتعديلها.'), 'lPost' => t('انشره'), 'phT' => t('مكان صورة فارغ'), 'phQ' => t('في التصميم مكان صورة لم تُضَف إليه صورة، وسيظهر كما هو في الملف الناتج.'), 'phBack' => t('العودة لإضافتها'), 'sizeT' => t('مقاس مختلف عن بقية الصفحات'), 'sizeQ' => t('مقاس هذه الصفحة %1، وبقية الصفحات %2. قد تقص المنصات الصور المختلفة في المنشور الواحد.'), 'sizeOk' => t('وحّد المقاس'), 'sizeNo' => t('اترك المقاسين'), 'post10' => t('يقبل المنشور 10 صور بحد أقصى، وستُرسل أول 10 صفحات.'), 'go' => t('متابعة'), 'asJpg' => t('الصورة كبيرة، فحُفظت بصيغة JPG.'),
       'goneT' => t('المشروع محذوف'), 'goneQ' => t('حُذف هذا المشروع من مكان آخر. هل تريد حفظ ما على اللوحة مشروعًا جديدًا؟'), 'goneOk' => t('احفظه مشروعًا جديدًا'), 'pageGone' => t('حُذفت الصفحة'), 'pageN' => t('الصفحة %s'), 'maxPages' => t('الحد الأقصى 30 صفحة للمشروع.'), 'mineErr' => t('تعذّر تحميل مشاريعك.'), 'retry' => t('إعادة المحاولة'), 'expErr' => t('تعذّر تجهيز الملف. قد تكون إحدى الصور من موقع لا يسمح بالتصدير؛ احفظها في المكتبة ثم أضفها من جديد.'),
       'aiQ' => t('سيحل التصميم الجديد محل ما على هذه الصفحة. يمكنك الرجوع إليه بزر التراجع.'), 'aiOk' => t('صمّم'), 'genPut' => t('أضف الصورة إلى التصميم'), 'genFail' => t('تعذّر توليد الصورة. حاول مرة أخرى.'),
       'tz' => site_timezone(), 'fsUp' => t('تكبير الخط'), 'fsDown' => t('تصغير الخط'), 'bold' => t('عريض'), 'alignT' => t('محاذاة النص'), 'patT' => t('نقش'), 'frm' => ['polaroid' => t('بولارويد'), 'circle' => t('دائري'), 'round' => t('أركان مستديرة'), 'arch' => t('قوس'), 'stack' => t('متراكب'), 'ring' => t('حلقة')], 'lns' => ['line' => t('خط مستقيم'), 'dash' => t('خط متقطع'), 'wave' => t('خط متموج'), 'arrow' => t('سهم'), 'curve' => t('خط منحنٍ'), 'double' => t('خط مزدوج')], 'cloud' => t('محفوظ في مشاريعي'), 'cloudAt' => t('حُفظ في مشاريعي %s'), 'unsaved' => t('تغييرات لم تُحفظ في مشاريعي'), 'conflictQ' => t('عُدّل هذا المشروع من نافذة أو جهاز آخر بعد أن فتحته. هل تريد الكتابة فوق تلك التعديلات؟'), 'conflictT' => t('تعارض في الحفظ'), 'overwrite' => t('اكتب فوقها'), 'otherQ' => t('هذا المشروع أنشأه %s. حفظك سيغيّر مشروعه. هل تريد المتابعة؟'), 'otherT' => t('مشروع زميل'), 'copyNote' => t('هذا مشروع %s؛ سيُحفظ تعديلك نسخةً خاصة بك.'), 'undoDel' => t('تراجع'), 'deleting' => t('سيُحذف «%s»'), 'moreP' => t('عرض المزيد'), 'byU' => t('بواسطة %s'), 'lyRect' => t('مستطيل'), 'lyCircle' => t('دائرة'), 'lyLine' => t('خط'), 'lyTri' => t('مثلث'), 'lyPath' => t('شكل'), 'lyImg' => t('صورة'), 'lyGroup' => t('مجموعة'), 'lyDots' => t('زخرفة (%s عنصر)'), 'fontDelQ' => t('حذف الخط «%s» من هوية الشركة؟'), 'fontDel' => t('حذف الخط'), 'pdfLoad' => t('جارٍ تجهيز ملف PDF…'), 'lSave' => t('حفظ'), 'lLib' => t('إلى المكتبة'), 'lDl' => t('تنزيل'), 'restore' => t('لديك تصميم لم يُحفظ من آخر مرة. هل تريد إكماله؟'), 'replace' => t('سيحل القالب محل التصميم الحالي على اللوحة.'),
@@ -473,7 +473,8 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
     }
     document.addEventListener('dz:ready', function(){ boot(0); });
     var btn = document.getElementById('dz-cpsave');
-    if (btn) btn.addEventListener('click', function(){
+    if (btn) btn.addEventListener('click', function(){ if (window.dzPro) window.dzPro.phAsk(false).then(function(ok){ if (ok) cpSave(); }); });
+    function cpSave(){
       var X = window.DZX; if (!X) return; btn.disabled = true; var old = btn.innerHTML; btn.textContent = '…';
       var done = function(m, bad){ btn.disabled=false; btn.innerHTML=old; X.toast(m, bad ? 'error' : undefined); }, data;
       try { data = X.exportURL(); } catch (e) { return done(X.L.expErr, true); }
@@ -482,7 +483,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
         .then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) return done(j.error || X.L.err, true);
           window.dzDirty=false; X.clearDraft(); done(<?= json_encode(t('تم الحفظ'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>); try{ window.parent.postMessage({ dzSaved:true }, location.origin); }catch(e){} })
         .catch(function(){ done(X.L.err, true); });
-    });
+    }
   })();
   </script>
 <?php endif; ?>

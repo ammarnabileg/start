@@ -62,7 +62,8 @@
   function flush() { if (snapT) snap(); }
   // لا تُعدّ الصفحة معدَّلة قبل أول تفاعل من المستخدم (تحميل القالب الافتتاحي لا يُحسب)
   ['pointerdown', 'keydown', 'drop'].forEach(function (ev) { document.addEventListener(ev, function () { window.dzTouched = true; }, true); });
-  window.addEventListener('beforeunload', function (e) { if (window.dzDirty && cv.getObjects().length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', function (e) { if (window.dzDirty && (cv.getObjects().length || (window.dzCloudId && window.dzCloudId()) || (window.dzPro && window.dzPro.pages().length > 1))) { // تفريغ مشروع محفوظ تعديل أيضًا
+    e.preventDefault(); e.returnValue = ''; } });
   function load(s, cb, withName) { var d = JSON.parse(s); lock = true; W = d.w; H = d.h; sizeOpt(W + 'x' + H); if (withName && d.name) $('dz-name').value = d.name;
     cv.loadFromJSON(d.c, function () { fit(); cv.requestRenderAll(); lock = false; layers(); if (cb) cb(); }); }
   function undo() { if (lock) return; flush(); if (hist.length < 2) return; fut.push(hist.pop()); load(hist[hist.length - 1], mark); }
@@ -96,10 +97,10 @@
   document.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { var o = ADD[b.dataset.add](); center(o); }); });
 
   /* ---------- الصور ---------- */
-  function addImg(url) { fabric.Image.fromURL(url, function (im) { if (!im || !im.width) return toast(L.err, 'error'); var k = Math.min(W * 0.8 / im.width, H * 0.8 / im.height, 1); im.set({ scaleX: k, scaleY: k }); center(im); }, { crossOrigin: 'anonymous' }); }
+  function addImg(url, n) { fabric.Image.fromURL(url, function (im) { if (!im || !im.width) return toast(L.err, 'error'); var k = Math.min(W * 0.8 / im.width, H * 0.8 / im.height, 1); im.set({ scaleX: k, scaleY: k }); center(im); if (n) { im.set({ left: im.left + n * 40, top: im.top + n * 40 }); im.setCoords(); cv.requestRenderAll(); } }, { crossOrigin: 'anonymous' }); }
   // صور الجهاز: الأنواع التي يعرضها المتصفح فقط، والكبيرة تُصغَّر حتى يبقى المشروع قابلًا للحفظ
-  function addFile(f) { if (!/^image\/(png|jpe?g|webp|gif)$/i.test(f.type)) return toast(L.badImg, 'error');
-    var o = cv.getActiveObject(), use = function (d) { if (o && o.dzRole === 'ph' && cv.contains(o)) fillPh(o, d); else addImg(d); }, u = URL.createObjectURL(f), im = new Image();
+  function addFile(f, n) { if (!/^image\/(png|jpe?g|webp|gif)$/i.test(f.type)) return toast(L.badImg, 'error');
+    var o = cv.getActiveObject(), use = function (d) { if (!n && o && o.dzRole === 'ph' && cv.contains(o)) fillPh(o, d); else addImg(d, (n || 0) % 8); }, u = URL.createObjectURL(f), im = new Image();
     im.onerror = function () { URL.revokeObjectURL(u); toast(L.badImg, 'error'); };
     im.onload = function () { var k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
       if (k === 1 && f.size <= 1572864) { var r = new FileReader(); r.onload = function () { URL.revokeObjectURL(u); use(r.result); }; r.onerror = im.onerror; r.readAsDataURL(f); return; }
@@ -311,10 +312,15 @@
       upOne(urls[i], nm + (urls.length > 1 ? ' ' + (i + 1) : '')).then(function (j) { if (!j.ok) return fail(j.error); out.push(j); next(i + 1); }).catch(function () { fail(); }); })(0); };
     try { if (all && window.dzPro && window.dzPro.pages().length > 1) window.dzPro.eachURL(send, fail); else send([exportURL()]); } catch (e) { fail(); } }
   function publish() { save(function (out) { var ids = out.map(function (j) { return j.id; }).slice(0, 10); window.dzDirty = false; location.href = out[0].compose.replace(/([?&]lib=)[^&]*/, '$1' + ids.join(',')); }, true); }
+  // Ctrl+A: كل عناصر اللوحة الظاهرة غير المقفلة
+  function selectAll() { cv.discardActiveObject(); var a = cv.getObjects().filter(function (o) { return o.selectable !== false && o.visible !== false; }); if (a.length) cv.setActiveObject(a.length === 1 ? a[0] : new fabric.ActiveSelection(a, { canvas: cv })); cv.requestRenderAll(); sync(); }
+  // قبل أن يخرج التصميم من المصمم: مكان صورة فارغ يُسأل عنه (all = كل الصفحات)
+  function phAsk(all) { return window.dzPro && window.dzPro.phAsk ? window.dzPro.phAsk(all) : Promise.resolve(true); }
   var CMD = {
     undo: undo, redo: redo, 'zoom+': function () { zoom = Math.min(3, zoom * 1.2); apply(); }, 'zoom-': function () { zoom = Math.max(0.05, zoom / 1.2); apply(); },
-    save: function () { save(); },
-    post: function () { var n = window.dzPro ? window.dzPro.pages().length : 1; if (n > 10) return window.dzAsk(L.post10, { title: L.lPost, ok: L.go }).then(function (ok) { if (ok) publish(); }); publish(); },
+    save: function () { phAsk(false).then(function (ok) { if (ok) save(); }); },
+    post: function () { phAsk(true).then(function (ok) { if (ok) CMD.postNow(); }); },
+    postNow: function () { var n = window.dzPro ? window.dzPro.pages().length : 1; if (n > 10) return window.dzAsk(L.post10, { title: L.lPost, ok: L.go }).then(function (ok) { if (ok) publish(); }); publish(); },
     lib: function () { if (!window.mediaPick) return; var o = cv.getActiveObject(); window.mediaPick({ accept: 'image', multiple: false }).then(function (fs) { if (!fs || !fs[0]) return; if (o && o.dzRole === 'ph') fillPh(o, fs[0].url); else addImg(fs[0].url); }); },
     phlib: function () { CMD.lib(); },
     del: function () { cv.getActiveObjects().forEach(function (o) { cv.remove(o); }); cv.discardActiveObject(); cv.requestRenderAll(); sync(); },
@@ -330,7 +336,7 @@
   document.addEventListener('keydown', function (e) {
     var o = cv.getActiveObject(); if (window.dzTyping()) return;
     var k = window.dzKey(e), mod = e.ctrlKey || e.metaKey;
-    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && k === 'y') { e.preventDefault(); redo(); } else if (mod && k === 'd') { e.preventDefault(); CMD.dup(); }
+    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && k === 'y') { e.preventDefault(); redo(); } else if (mod && k === 'd') { e.preventDefault(); CMD.dup(); } else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
     else if (mod && k === 's') { e.preventDefault(); save(); }
     else if ((k === 'delete' || k === 'backspace') && o) { e.preventDefault(); CMD.del(); }
     else if (o && /^arrow/.test(k) && !(document.activeElement && document.activeElement.type === 'range')) { // أسهم شريط التمرير تضبط قيمته هو
