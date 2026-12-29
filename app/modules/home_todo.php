@@ -95,7 +95,7 @@ function home_pulse_html(callable $go): string
         if (!$cur && $pv && count($pv) === 1 && reset($pv) > 0) $cur = [array_key_first($pv) => 0.0]; // توقّف الإنفاق بعد أسبوع فيه إنفاق
         if ($last >= date('Y-m-d', strtotime($day . ' -1 day')) && count($cur) === 1) { $c = (string)array_key_first($cur); $N[] = [t('إنفاق الإعلانات'), ads_money((float)$cur[$c], $c ?: null), (float)$cur[$c], $pv === null ? null : (float)($pv[$c] ?? 0), $go('ad_builder'), false]; }
     }
-    $G = []; $gSet = false; $canG = can('analytics.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
+    $G = []; $gSet = false; $canG = can('goals.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
     if ($canG) { $mt = rp_goal_metrics_mine(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
         $el = max(0.0001, ((int)$m->format('j') - 1 + (int)$m->format('G') / 24) / (int)$m->format('t'));
         foreach ($gs as $k => $g) { $x = $val[$k] ?? null; $x = $x === null ? null : (float)$x; $tg = (float)$g['target']; $st = rp_goal_state($mt[$k]['lower'], $tg, $x, $el); $G[] = [$mt[$k]['label'], $x, $tg, $x === null || $tg <= 0 ? 0 : ($mt[$k]['lower'] ? ($x <= $tg ? 100 : $tg / $x * 100) : min(100, $x / $tg * 100)), $st]; }
@@ -105,7 +105,7 @@ function home_pulse_html(callable $go): string
     <section class="card mb-6 hp" data-w="pulse"><?php if ($N): ?>
       <div class="hp-n"><b class="hp-h"><?= e(t('آخر 7 أيام')) ?></b><div><?php foreach ($N as [$l, $f, $a, $b, $u, $good]): $p = $b === null ? null : ($b > 0 ? (int)round(($a - $b) / $b * 100) : ($a > 0 ? 'new' : 0)); ?>
         <a href="<?= e($u) ?>"><span><?= e($l) ?></span><strong dir="auto"><?= e($f) ?></strong><?php if ($p !== null): ?><small class="<?= $p === 'new' || $p > 0 ? ($good ? 'up' : '') : ($p < 0 && $good ? 'dn' : '') ?>"><?= e($p === 'new' ? t('لا شيء في الأسبوع السابق') : ($p === 0 ? t('مثل الأسبوع السابق') : t('%s عن الأسبوع السابق', "\u{2066}" . ($p > 0 ? '+' : '') . $p . "%\u{2069}"))) ?></small><?php endif; ?></a><?php endforeach; ?></div></div><?php endif; ?>
-      <?php if ($canG && ($G || can('settings.manage'))): ?><div class="hp-g"><div class="hp-h2"><b class="hp-h"><?= e(t('أهداف الشهر')) ?></b><?php if ($G): ?><a class="link text-sm" href="<?= e($go('goals')) ?>"><?= e(t('عرض الكل')) ?></a><?php endif; ?></div>
+      <?php if ($canG && ($G || can('goals.manage'))): ?><div class="hp-g"><div class="hp-h2"><b class="hp-h"><?= e(t('أهداف الشهر')) ?></b><?php if ($G): ?><a class="link text-sm" href="<?= e($go('goals')) ?>"><?= e(t('عرض الكل')) ?></a><?php endif; ?></div>
       <?php if (!$G): ?><p><?= e(t('لم تُحدَّد أهداف لهذا الشهر.')) ?></p><a class="btn-ghost" href="<?= e($go('goals')) ?>"><?= ui_icon('target', 'w-4 h-4') ?><?= e(t('حدّد هدف الشهر')) ?></a><?php endif; ?>
       <?php foreach ($G as [$l, $x, $tg, $p, $st]): ?><div class="hp-b"><span><?= e($l) ?></span><bdi><?= $x === null ? e(t('افتح الأهداف لتحديث الرقم')) : e(an_num($x) . ' / ' . an_num($tg)) ?></bdi><i role="progressbar" aria-label="<?= e($l) ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= (int)$p ?>"><u class="<?= $st === 'late' ? 'late' : '' ?>" style="width:<?= (int)$p ?>%"></u></i></div><?php endforeach; ?></div><?php endif; ?>
     </section>
