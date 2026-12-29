@@ -3850,3 +3850,4 @@ button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-
 .tm-ck{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-width:32px;min-height:36px;cursor:pointer}.tm-ck input{width:1.05rem;height:1.05rem}.tm-ck:has(:disabled){opacity:.4;cursor:not-allowed}.tm-bulk{min-height:52px}#tm-bact[hidden]{display:none!important}.tm-pd>summary{min-height:28px;line-height:28px}#tm-acc{width:min(460px,94vw)}
 /* حسابي: تباين المنجز، وعدد الجلسات، ورابط تغيير البريد */
 .acx-rd .ok{color:rgb(var(--ink-600))}.acx-dv>li[hidden]{display:none}.acx-dv .acx-n{font-style:normal;font-size:.75rem;color:rgb(var(--ink-600));margin-inline-start:.4rem}.acx-em{min-height:32px;font-weight:700}
+#ck-in:focus,#ck-in:focus-visible{outline:none!important;box-shadow:none!important}
