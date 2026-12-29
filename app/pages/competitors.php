@@ -12,14 +12,14 @@ $kinds = ['client_new' => t('عميل جديد'), 'project_new' => t('مشروع
 $host = function ($u) { return preg_replace('/^www\./', '', (string)parse_url($u, PHP_URL_HOST)); };
 /** كل بيانات الصفحة في JSON واحد (الكروت، التغييرات، المقارنة، الأرقام) */
 $payload = function () use ($host) {
-    $comps = comp_list(); $CM = cmp_cards_map(); $evFix = function (array $raw) { return array_map(function ($e) { if (preg_match('/^و\s*(\d+)\s+إعلان آخر$/u', (string)($e['title'] ?? ''), $m)) $e['title'] = t('%s إعلانًا آخر في اليوم نفسه', $m[1]); return $e; }, array_values(array_filter($raw, 'comp_ev_ok'))); }; $events = $evFix(comp_events(null, 300)); $others = array_values(array_filter($comps, function ($x) { return empty($x['is_self']); })); $prices = $others ? comp_price_table($others) : []; $since = strtotime('-30 days');
+    $comps = comp_list(); $CM = cmp_cards_map(); $evFix = function (array $raw) { return array_map(function ($e) { if (preg_match('/^و\s*(\d+)\s+إعلان آخر$/u', (string)($e['title'] ?? ''), $m)) $e['title'] = t('%s إعلانًا آخر في اليوم نفسه', $m[1]); return $e; }, array_values(array_filter($raw, 'comp_ev_ok'))); }; $since = strtotime('-30 days'); $raw = comp_events(null, 2000); $events = $evFix(array_slice($raw, 0, 300)); $SC = cs_cards(array_column($comps, 'id')); $others = array_values(array_filter($comps, function ($x) { return empty($x['is_self']); })); $prices = $others ? comp_price_table($others) : [];
     $ago = 'comp_ago'; $arUi = lang() !== 'en';
     // التقييمات لكل المنافسين في استعلام واحد (كانت استعلام لكل منافس)
     $RT = []; if ($comps) { foreach (db()->query('SELECT competitor_id, SUM(rating * reviews_count) / NULLIF(SUM(reviews_count), 0) a, SUM(reviews_count) n, COUNT(*) b FROM competitor_places WHERE rating IS NOT NULL AND competitor_id IN (' . implode(',', array_map(function ($x) { return (int)$x['id']; }, $comps)) . ') GROUP BY competitor_id')->fetchAll() as $r) $RT[(int)$r['competitor_id']] = $r; }
     $C = []; foreach ($comps as $c) { $sn = json_decode((string)$c['snap'], true) ?: [];
         $C[] = ['id' => (int)$c['id'], 'name' => (string)$c['name'], 'url' => (string)$c['url'], 'host' => $host($c['url']), 'note' => (string)$c['note'], 'links' => array_values(array_filter(explode("\n", (string)$c['links']))),
             'checked' => $c['last_check'] ? ($arUi ? strtr(fmt_date($c['last_check'], 'd/m/Y h:i A'), ['AM' => 'ص', 'PM' => 'م']) : fmt_date($c['last_check'], 'd/m/Y h:i A')) : '', 'err' => (string)($sn['err'] ?? ''), 'ago' => $ago($c['last_check']), 'ok' => (int)$c['last_ok'],
-            'services' => array_values(array_map(function ($x) { return ['name' => (string)$x['name'], 'price' => (string)$x['price']]; }, array_filter((array)($sn['services'] ?? []), function ($x) { return comp_svc_ok((string)($x['name'] ?? ''), (string)($x['price'] ?? '')); }))), 'offers' => array_values(array_filter(array_map('strval', (array)($sn['offers'] ?? [])), 'comp_offer_ok')), 'soc' => cs_card((int)$c['id']), 'self' => (int)!empty($c['is_self']), 'lastDays' => !empty($CM[(int)$c['id']]['last']) ? (int)floor((time() - $CM[(int)$c['id']]['last']) / 86400) : null, 'ads' => (int)($CM[(int)$c['id']]['ads'] ?? 0),
+            'services' => array_values(array_map(function ($x) { return ['name' => (string)$x['name'], 'price' => (string)$x['price']]; }, array_filter((array)($sn['services'] ?? []), function ($x) { return comp_svc_ok((string)($x['name'] ?? ''), (string)($x['price'] ?? '')); }))), 'offers' => array_values(array_filter(array_map('strval', (array)($sn['offers'] ?? [])), 'comp_offer_ok')), 'soc' => $SC[(int)$c['id']] ?? null, 'self' => (int)!empty($c['is_self']), 'lastDays' => !empty($CM[(int)$c['id']]['last']) ? (int)floor((time() - $CM[(int)$c['id']]['last']) / 86400) : null, 'ads' => (int)($CM[(int)$c['id']]['ads'] ?? 0),
             'rate' => (function ($r) { return $r && $r['a'] !== null ? ['avg' => round((float)$r['a'], 1), 'n' => (int)$r['n'], 'b' => (int)$r['b']] : null; })($RT[(int)$c['id']] ?? null)]; }
     $evRows = function (array $events) use ($since) { $E = array_map(function ($e) use ($since) { return ['cid' => (int)$e['competitor_id'], 'cname' => (string)$e['cname'], 'kind' => (string)$e['kind'], 'title' => comp_ev_text((string)$e['kind'], (string)$e['title']), 'detail' => comp_ev_detail($e['kind'], $e['detail']),
         'day' => fmt_date($e['created_at'], 'Y-m-d'), 'date' => fmt_date($e['created_at'], 'd/m/Y'), 'recent' => strtotime($e['created_at']) >= $since ? 1 : 0]; }, $events);
@@ -30,7 +30,7 @@ $payload = function () use ($host) {
         foreach ((array)($r['them'] ?? []) as $cid => $h) { if (!is_array($h)) continue; $n = comp_price_num((string)$h['price']); $th[(string)$cid] = ['price' => (string)$h['price'], 'n' => $n, 'd' => ($mn && $n !== null) ? (int)round(($n - $mn) / $mn * 100) : null]; if ($mn && $n !== null && $n < $mn) $cheaper++; }
         $P[] = ['name' => (string)$r['name'], 'mine' => (string)$r['mine'], 'mn' => $mn, 'them' => (object)$th]; }
     // الأرقام على كل تغييرات الثلاثين يومًا، لا على آخر ما عُرض في السجل
-    $rec = array_filter($evRows($evFix(comp_events(null, 2000, date('Y-m-d H:i:s', $since)))), function ($e) { return $e['recent'] && $e['kind'] !== 'first'; });
+    $rec = array_filter($evRows($evFix(array_filter($raw, function ($e) use ($since) { return strtotime($e['created_at']) >= $since; }))), function ($e) { return $e['recent'] && $e['kind'] !== 'first'; });
     // ملخص آخر 7 أيام لكل منافس: كل نوع في رقم واحد، ومجموعة الإعلانات في اليوم نفسه تُعد بعددها
     $wk = []; $w0 = strtotime('-7 days'); foreach ($rec as $e) { if (strtotime($e['day'] . ' 23:59') < $w0) continue; $n = (int)($e['x'] ?? 1); if ($e['kind'] === 'ad_new' && preg_match('/^\D{0,3}(\d+)\s/u', (string)$e['title'], $m) && (string)$e['title'] === t('%s إعلانًا آخر في اليوم نفسه', $m[1])) $n = (int)$m[1]; $wk[(string)$e['cid']][$e['kind']] = ($wk[(string)$e['cid']][$e['kind']] ?? 0) + $n; }
     foreach ($wk as &$x) arsort($x); unset($x); uasort($wk, function ($a, $b) { return array_sum($b) <=> array_sum($a); });
@@ -179,7 +179,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $er = comp_remove($wid, (int)$c['id']); if ($er !== '') $fail($er);
         flash('success', t('حُذف المنافس وبيانات متابعته.')); $back();
     }
-    $back();
+    if ($AJ) http_response_code(400);
+    $fail(t('إجراء غير معروف. حدّث الصفحة ثم أعد المحاولة.'));
 }
 
 render(t('المنافسين'), 'competitors', function () use ($payload, $kinds) { ?>

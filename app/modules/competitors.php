@@ -73,7 +73,7 @@ function comp_remove(int $wid, int $id): string
     $d = db()->prepare('DELETE FROM competitors WHERE id = ? AND workspace_id = ? AND is_self = 0'); $d->execute([$id, $wid]);
     if (!$d->rowCount()) return t('هذا المنافس لم يعد موجودًا. حدّث الصفحة.');
     foreach ($sids as $s) cs_forget((int)$s);
-    foreach (['ca_run_', 'ca_err_', 'ca_empty_', 'cg_run_', 'cg_err_', 'cg_found_', 'ca_pid_', 'cmp_ads_prev_', 'cmp_burst_'] as $k) { try { db()->prepare('DELETE FROM settings WHERE name = ?')->execute([$k . $id]); } catch (Throwable $e) {} }
+    foreach (['ca_run_', 'ca_err_', 'ca_empty_', 'cg_run_', 'cg_err_', 'cg_found_', 'ca_pid_', 'cmp_ads_prev_', 'cmp_burst_', 'ca_libr_', 'ca_libt_'] as $k) { try { db()->prepare('DELETE FROM settings WHERE name = ?')->execute([$k . $id]); } catch (Throwable $e) {} }
     log_activity('competitor.del', (string)$c['name']); return '';
 }
 /** نطاق المنافس للمقارنة ومنع التكرار؛ روابط الخرائط والمنصات العامة تُقارن بالرابط كاملًا لا بالنطاق */
@@ -112,6 +112,13 @@ function comp_get(int $id): ?array
     $st = db()->prepare('SELECT * FROM competitors WHERE id = ? AND workspace_id = ?'); $st->execute([$id, (int)ws('id')]); return $st->fetch() ?: null;
 }
 
+/** يوم القراءة بتوقيت الشركة صاحبة المنافس، في الصفحة وفي التشغيل الدوري معًا */
+function comp_day(string $mod = 'now', ?int $wid = null): string
+{
+    static $z = []; $wid = $wid ?? (int)ws('id');
+    if (!isset($z[$wid])) { $tz = $wid === (int)ws('id') ? site_timezone() : ''; if ($tz === '') { $q = db()->prepare('SELECT timezone FROM workspaces WHERE id = ?'); $q->execute([$wid]); $tz = (string)$q->fetchColumn(); } $z[$wid] = in_array($tz, timezone_identifiers_list(), true) ? $tz : 'Africa/Cairo'; }
+    return (new DateTime($mod, new DateTimeZone($z[$wid])))->format('Y-m-d');
+}
 function comp_events(?int $cid = null, int $limit = 40, ?string $since = null): array
 {
     $sql = 'SELECT e.*, c.name cname FROM competitor_events e JOIN competitors c ON c.id = e.competitor_id WHERE e.workspace_id = ?' . ($cid ? ' AND e.competitor_id = ?' : '') . ($since ? ' AND e.created_at >= ?' : '') . ' ORDER BY e.id DESC LIMIT ' . max(1, min(2000, $limit));

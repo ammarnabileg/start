@@ -181,7 +181,7 @@ function cw_check(array $c, bool $force = false): int
     }
     $ms = (int)round((microtime(true) - $t0) * 1000); $ok = empty($r['err']) && (string)($r['body'] ?? '') !== '';
     if ($ok && ($k['via'] ?? '') === 'apify') $ms = null; // الوقت هنا وقت Apify مش وقت الموقع
-    $pdo->prepare('REPLACE INTO competitor_site_days (competitor_id, day, ok, ms) VALUES (?, ?, ?, ?)')->execute([$cid, date('Y-m-d'), $ok ? 1 : 0, $ok && $ms !== null ? $ms : null]);
+    $pdo->prepare('REPLACE INTO competitor_site_days (competitor_id, day, ok, ms) VALUES (?, ?, ?, ?)')->execute([$cid, comp_day('now', (int)$c['workspace_id']), $ok ? 1 : 0, $ok && $ms !== null ? $ms : null]);
     $set = []; $had = !empty($old['checked_at']);
     if ($ok) {
         $html = cw_utf8((string)$r['body']); $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
@@ -290,7 +290,7 @@ function cw_my_domain(int $wid): string
 function cw_report(array $c): array
 {
     $pdo = db(); $cid = (int)$c['id']; $wid = (int)ws('id'); $r = cw_row($cid);
-    $days = $pdo->prepare('SELECT day, ok, ms FROM competitor_site_days WHERE competitor_id = ? AND day >= ? ORDER BY day'); $days->execute([$cid, date('Y-m-d', strtotime('-29 days'))]); $dd = $days->fetchAll();
+    $days = $pdo->prepare('SELECT day, ok, ms FROM competitor_site_days WHERE competitor_id = ? AND day >= ? ORDER BY day'); $days->execute([$cid, comp_day('-29 days')]); $dd = $days->fetchAll();
     $okN = count(array_filter($dd, function ($x) { return (int)$x['ok']; })); $ms = array_filter(array_map(function ($x) { return $x['ms'] !== null ? (int)$x['ms'] : null; }, $dd), function ($v) { return $v !== null; });
     $np = $pdo->prepare('SELECT url, lastmod, first_seen FROM competitor_pages WHERE competitor_id = ? AND first_seen >= ? ORDER BY first_seen DESC LIMIT 60'); $np->execute([$cid, date('Y-m-d', strtotime('-30 days'))]);
     // أول قراءة بتسجل كل الصفحات مرة واحدة: دي مش «جديدة»، فبنستبعد أول دفعة

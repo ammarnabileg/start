@@ -10662,4 +10662,5 @@ Here is your quote: %s
     'مربوطة، %s حسابًا متوقفًا' => 'Linked, %s accounts stopped',
     'تُغلق الشركة ويفقد كل الفريق الوصول إليها، وتتوقف تكاملاتها وروابط دعوتها ورموز ربطها، وتبقى بياناتها محفوظة لدى المنصة. المنشورات المجدولة في خدمة النشر لا تتوقف: أوقفها أولًا إن لم تعد تريدها.' => 'The company is closed and the whole team loses access. Its integrations, invite links and connection tokens stop, and its data stays stored on the platform. Posts already scheduled in the publishing service don’t stop: cancel them first if you no longer want them.',
     'المنطقة الزمنية: %s. يمكن تغييرها لاحقًا من الإعدادات.' => 'Time zone: %s. You can change it later in Settings.',
+    'إجراء غير معروف. حدّث الصفحة ثم أعد المحاولة.' => 'Unknown action. Refresh the page, then try again.',
 ];
