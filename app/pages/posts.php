@@ -45,11 +45,13 @@ function ps_fetch_all(Zernio $z, string $status, string $by): array
 function ps_cal_item(array $p): ?array
 {
     $w = $p['scheduledFor'] ?? $p['publishedAt'] ?? $p['createdAt'] ?? null; if (!$w) return null;
+    static $tgM = null, $egM = null; // مرة لكل طلب، لا لكل منشور
+    if ($tgM === null) { $tgM = function_exists('an_tags_available') && an_tags_available() ? an_tags_map() : []; $egM = []; try { $s = db()->prepare('SELECT post_id, every_days FROM post_evergreen WHERE workspace_id = ?'); $s->execute([(int)ws('id')]); foreach ($s->fetchAll() as $r) $egM[$r['post_id']] = (int)$r['every_days']; } catch (Throwable $e) {} }
     return ['id' => $p['_id'], 'at' => (string)$w, 'st' => (string)($p['status'] ?? ''), 'mv' => in_array((string)($p['status'] ?? ''), ['scheduled', 'draft'], true) && !empty($p['scheduledFor']) && !isset(ps_pending()[(string)($p['_id'] ?? '')]) && ps_allowed($p, true),
         'txt' => mb_substr((string)($p['content'] ?? ''), 0, 120), 'sx' => mb_substr((string)($p['content'] ?? ''), 120, 2000), 'pend' => isset(ps_pending()[(string)($p['_id'] ?? '')]) ? 1 : 0, 'pf' => array_values(array_unique(array_map(function ($pl) { return (string)($pl['platform'] ?? ''); }, $p['platforms'] ?? []))),
         'ac' => array_values(array_unique(array_filter(array_map(function ($pl) { return (string)pub_acc_id($pl['accountId'] ?? ''); }, $p['platforms'] ?? [])))),
-        'tg' => (function ($id) { static $m = null; if ($m === null) $m = (function_exists('an_tags_available') && an_tags_available()) ? an_tags_map() : []; return $m[$id] ?? []; })((string)($p['_id'] ?? '')),
-        'eg' => (function ($id) { static $e = null; if ($e === null) { $e = []; try { $s = db()->prepare('SELECT post_id, every_days FROM post_evergreen WHERE workspace_id = ?'); $s->execute([(int)ws('id')]); foreach ($s->fetchAll() as $r) $e[$r['post_id']] = (int)$r['every_days']; } catch (Throwable $x) {} } return $e[$id] ?? 0; })((string)($p['_id'] ?? '')),
+        'tg' => $tgM[(string)($p['_id'] ?? '')] ?? [],
+        'eg' => $egM[(string)($p['_id'] ?? '')] ?? 0,
         'img' => (($p['mediaItems'][0]['type'] ?? '') === 'image') ? thumb_url((string)($p['mediaItems'][0]['url'] ?? ''), 320) : ''];
 }
 /** كل المنشورات المجدولة في فترة (مش أول 100 بس): صفحات مترتبة بالميعاد لحد ما نعدّي آخر الفترة */

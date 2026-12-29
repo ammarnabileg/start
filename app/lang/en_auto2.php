@@ -10570,4 +10570,5 @@ Here is your quote: %s
     "عدّل عضو آخر هذا العرض بعد أن فتحته. افتح الصفحة من جديد لترى تعديله، ثم أضف تعديلك." => "Another member edited this quote after you opened it. Reload the page to see their changes, then add yours.",
     "لا يمكن تعديل العروض أثناء الدخول بحساب مستخدم آخر." => "Quotes cannot be changed while signed in as another user.",
     "الرابط متوقف من قبل." => "The link was already turned off.",
+    "تأخر الرد لكثرة الرسائل في اللحظة نفسها. يُعاد فحصها في التشغيل الدوري التالي" => "The reply was delayed because many messages arrived at once. It is checked again in the next scheduled run",
 ];
