@@ -84,6 +84,7 @@ class Zernio
             '#^/v1/queue#' => 60,
             '#^/v1/ads/(campaigns|tree)$#' => 300, // أي تعديل يصفّر الكاش، وزر التحديث يتجاوزه
             '#^/v1/ads#' => 120,
+            '#^/v1/(calls|phone-numbers|sms/registrations|rcs/agents|branded-calling/identities)$#' => 10, // تُطلب متوازية قبل الصفحة. إلغاءات الاشتراك تُقرأ حية دائمًا
             '#^/v1/connect/#' => 0, // روابط الربط لازم تكون جديدة كل مرة
             '#^/v1/media#' => 0,
         ];

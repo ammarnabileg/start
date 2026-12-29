@@ -10840,4 +10840,8 @@ Here is your quote: %s
     'النشر على' => 'Post to',
     'كل الحسابات (%s)' => 'All accounts (%s)',
     'قيد المعالجة، يُنشر خلال دقائق' => 'Processing, goes out in a few minutes',
+    "الفترة غير معروفة. اختر فترة التقرير من جديد." => "Unknown period. Choose the report period again.",
+    "تعذّر جلب هذه البيانات الآن." => "This data could not be loaded right now.",
+    "بعض الأرقام لم تصل:" => "Some figures did not arrive:",
+    "الإرسال القادم: %1\$s بعد الساعة %2\$s." => "Next send: %1\$s after %2\$s.",
 ];

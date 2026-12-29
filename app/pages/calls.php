@@ -171,6 +171,7 @@ $dialTo = ph_e164((string)($_GET['to'] ?? ''));
 $dialFrom = ph_e164((string)($_GET['from'] ?? ''));
 if ($z) {
     try {
+        if (!$id && method_exists($z, 'prefetch')) $z->prefetch([['/v1/phone-numbers', ['profileId' => zernio_profile()]], ['/v1/calls', ['direction' => $direction, 'channel' => $channel, 'before' => $before, 'limit' => 50, 'profileId' => zernio_profile()]], ['/v1/branded-calling/identities']]);
         $numbers = array_values(array_filter(ph_numbers($z)['numbers'] ?? [], function ($n) { return ($n['status'] ?? '') !== 'released'; }));
         if ($id) {
             $detail = ph_call($z, $id);
