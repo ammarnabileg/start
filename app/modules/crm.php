@@ -2042,13 +2042,20 @@ function crm_add_domains(array $domains): array
 }
 
 /** بيانات كارت العميل للنافذة المشتركة (العملاء المستهدفين، الرسائل، أي صفحة) */
+/** موعد المتابعة كما يُعرض: due لما مضى وقته، وnext_s نص قصير للموعد */
+function crm_next_out(array $r): array
+{
+    $n = (string)($r['next_at'] ?? ''); if ($n === '') return ['next' => '', 'next_s' => '', 'due' => 0];
+    $late = $n < date('Y-m-d H:i:s');
+    return ['next' => fmt_date($n, 'd/m/Y H:i'), 'next_s' => $late ? t('متأخرة') : ($n <= crm_eod() ? t('اليوم، %s', fmt_date($n, 'H:i')) : fmt_date($n, 'd/m')), 'due' => $late ? 1 : 0];
+}
 function crm_lead_card(array $r, int $acts = 0): array
 {
     static $src = null; if ($src === null) $src = crm_sources();
     $wa = $r['phone'] ? crm_wa_digits($r['phone']) : '';
     $j = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'title' => (string)$r['title'], 'company' => (string)$r['company'], 'phone' => (string)$r['phone'], 'email' => (string)$r['email'], 'wa' => $wa, 'phones' => array_values(array_filter(array_merge([(string)$r['phone']], json_decode((string)($r['phones'] ?? ''), true) ?: []))), 'emails' => array_values(array_filter(array_merge([(string)$r['email']], json_decode((string)($r['emails'] ?? ''), true) ?: []))),
             'src' => ($src[$r['source']] ?? $r['source']), 'stage' => $r['stage'], 'pl' => (string)($r['pipeline'] ?? 'sales'), 'owner' => (int)$r['owner_id'], 'tags' => (string)$r['tags'], 'country' => crm_country_label((string)$r['country']), 'cc' => crm_country_iso((string)$r['country']),
-            'added' => fmt_date($r['created_at'], 'd/m/Y'), 'last' => $r['last_contact_at'] ? fmt_date($r['last_contact_at'], 'd/m/Y') : '', 'next' => $r['next_at'] ? fmt_date($r['next_at'], 'd/m/Y H:i') : '', 'next_note' => crm_note_tr((string)$r['next_note']), 'value' => (float)($r['deal_value'] ?? 0), 'due' => !empty($r['next_at']) && (string)$r['next_at'] <= crm_eod() ? 1 : 0];
+            'added' => fmt_date($r['created_at'], 'd/m/Y'), 'last' => $r['last_contact_at'] ? fmt_date($r['last_contact_at'], 'd/m/Y') : '', 'next_note' => crm_note_tr((string)$r['next_note']), 'value' => (float)($r['deal_value'] ?? 0)] + crm_next_out($r);
     [$j['score'], $j['why']] = crm_score($r, $acts);
     return $j;
 }

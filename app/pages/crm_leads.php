@@ -144,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newOwner = (int)($_POST['owner'] ?? 0);
         if ($op === 'owner' && $newOwner !== 0 && !in_array($newOwner, $memberIds, true)) $json(['ok' => false, 'error' => t('هذا العضو لم يعد ضمن فريق العملاء.')]);
         if ($op === 'seq' && (!preg_match('/^[\w-]{1,64}$/', (string)($_POST['seq'] ?? '')) || !preg_match('/^[\w-]{1,64}$/', (string)($_POST['acc'] ?? '')))) $json(['ok' => false, 'error' => t('اختر التسلسل وحساب الإرسال.')]);
-        $prefs = crm_prefs();
+        $prefs = crm_prefs(); session_write_close(); /* العمل الطويل لا يوقف بقية صفحات المستخدم */
         foreach ($ids as $i => $id) {
             $l = crm_lead($id);
             if (!$l || !crm_can_edit($l)) { $skip++; continue; }
@@ -199,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rows = json_decode((string)($_POST['rows'] ?? ''), true);
         if (!is_array($rows) || !$rows) $json(['ok' => false, 'error' => t('مفيش صفوف')]);
         if (count($rows) > 2000) $json(['ok' => false, 'error' => t('الحد الأقصى 2000 صف في الطلب الواحد. قسّم الملف.')]);
-        @set_time_limit(300);
+        session_write_close(); @set_time_limit(300);
         $new = 0; $merged = 0; $skip = 0; $lk = 0;
         foreach ($rows as $r) {
             if (!is_array($r)) { $skip++; continue; }
