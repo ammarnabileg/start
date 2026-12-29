@@ -3757,3 +3757,9 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 /* على الجوال كان زر مسح الفلاتر مخفيًا مع عنوانه */
 @media(max-width:860px){.tnd-side-grp>.tnd-side-t:has([data-f-clear]:not(.hidden)){display:flex;justify-content:flex-end;font-size:0;margin-bottom:.35rem}.tnd-side-t [data-f-clear]{font-size:.8rem;min-height:36px}}
 .ui-kpi b bdi{white-space:nowrap;font-size:clamp(.95rem,4.2vw,1.5rem)}
+
+/* إعدادات العملاء: مسار سيُحذف، واختيار المسار البديل بجانبه */
+.cs-pipe.cs-gone{opacity:1}
+.cs-pipe.cs-gone>:not(select):not(.cs-del){opacity:.4}
+.cs-pipe>select[name^="pto["]:not([hidden]){width:11rem!important;flex:0 0 11rem}
+@media (max-width:640px){.cs-pipe>select[name^="pto["]:not([hidden]){width:100%!important;flex:1 1 100%}}
