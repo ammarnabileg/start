@@ -69,7 +69,7 @@ function cpok_hold(int $uid, string $tool, array $args): array
     return ['id' => (int)db()->lastInsertId()] + $card;
 }
 /** ينفّذ عملية ضغط المستخدم «نفّذ» عليها: مرة واحدة، خلال 30 دقيقة، وبصلاحياته لحظة الضغط */
-function cpok_run(int $uid, int $id, bool $yes): array
+function cpok_run(int $uid, int $id, bool $yes, ?callable $exec = null): array
 {
     cpok_db(); $wid = (int)ws('id');
     $q = db()->prepare("UPDATE copilot_acts SET status = ? WHERE id = ? AND workspace_id = ? AND user_id = ? AND status = 'wait' AND created_at > DATE_SUB(NOW(), INTERVAL 30 MINUTE)"); $q->execute([$yes ? 'run' : 'no', $id, $wid, $uid]);
@@ -77,9 +77,27 @@ function cpok_run(int $uid, int $id, bool $yes): array
     $q = db()->prepare('SELECT * FROM copilot_acts WHERE id = ?'); $q->execute([$id]); $r = $q->fetch(); $label = (string)(json_decode($r['card'], true)['label'] ?? $r['tool']);
     if (!$yes) return ['text' => t('أُلغيت: %s', $label), 'conv' => (int)$r['conv_id']];
     try {
-        $res = mcp_as_actor(array_values(array_filter(all_permissions(), 'can')), function () use ($r) { return copilot_tool_ok($r['tool']) ? mcp_call($r['tool'], (array)json_decode($r['args'], true), copilot_scope(), 0) : ['content' => [['text' => t('لم تعد لديك صلاحية لهذه العملية.')]], 'isError' => true]; });
+        $res = $exec ? $exec((string)$r['tool'], (array)json_decode($r['args'], true)) : mcp_as_actor(array_values(array_filter(all_permissions(), 'can')), function () use ($r) { return copilot_tool_ok($r['tool']) ? mcp_call($r['tool'], (array)json_decode($r['args'], true), copilot_scope(), 0) : ['content' => [['text' => t('لم تعد لديك صلاحية لهذه العملية.')]], 'isError' => true]; });
     } catch (Throwable $e) { error_log('copilot_act ' . $r['tool'] . ': ' . $e->getMessage()); $res = ['content' => [['text' => t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى.')]], 'isError' => true]; }
     $bad = !empty($res['isError']); db()->prepare('UPDATE copilot_acts SET status = ? WHERE id = ?')->execute([$bad ? 'fail' : 'done', $id]);
     $x = trim((string)($res['content'][0]['text'] ?? '')); $x = $x !== '' && $x[0] !== '{' && $x[0] !== '[' ? mb_substr($x, 0, 1500) : '';
     return ['text' => ($bad ? t('لم تُنفّذ: %s', $label) : t('نُفّذت: %s', $label)) . ($x !== '' ? "\n\n" . $x : ''), 'conv' => (int)$r['conv_id'], 'bad' => $bad];
+}
+/* ---- واتساب: الموافقة نفسها برسالة من الرقم المربوط، لا بقرار النموذج ---- */
+/** يحفظ العملية ويرجع نص السؤال */
+function cpok_wa_ask(string $phone, int $uid, string $tool, array $args): string
+{
+    $c = cpok_hold($uid, $tool, $args); save_setting('wa_act_' . $phone, json_encode(['id' => $c['id'], 'wid' => (int)ws('id'), 'uid' => $uid])); save_setting('wa_li_' . $phone, '');
+    $o = '*' . $c['label'] . '*'; foreach ($c['rows'] as $r) $o .= "\n" . $r[0] . ': ' . mb_substr((string)$r[1], 0, 700);
+    return mb_substr($o, 0, 3000) . "\n\nللتنفيذ أرسل: *نفّذ*\nللإلغاء أرسل: *إلغاء*\n(خلال 30 دقيقة)";
+}
+/** رد صاحب الرقم على السؤال. null: ليست ردًا عليه، فتُعامل كرسالة عادية ويسقط السؤال حتى لا تُنفَّذ عملية قديمة بكلمة لاحقة */
+function cpok_wa_answer(string $phone, string $text, int $uid, callable $exec): ?string
+{
+    $k = 'wa_act_' . $phone; $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$k]); $p = json_decode((string)$q->fetchColumn(), true); if (empty($p['id'])) return null;
+    save_setting($k, ''); if ((int)$p['wid'] !== (int)ws('id') || (int)$p['uid'] !== $uid) return null;
+    $n = trim(preg_replace('/[^\p{L}\s]+/u', '', strtr((string)preg_replace('/\p{Mn}+/u', '', mb_strtolower($text)), ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
+    $yes = in_array($n, ['نفذ', 'نفذها', 'نفذه', 'نعم', 'نعم نفذ', 'ايوه', 'ايوه نفذ', 'اه', 'تمام نفذ', 'موافق', 'yes', 'run', 'do it', 'confirm'], true); $no = in_array($n, ['الغاء', 'الغ', 'الغي', 'لا', 'لا تنفذ', 'no', 'cancel', 'stop'], true);
+    if (!$yes && !$no) return null;
+    $r = cpok_run($uid, (int)$p['id'], $yes, $exec); return isset($r['error']) ? 'انتهت صلاحية هذه الخطوة. اطلبها مرة أخرى.' : (empty($r['bad']) ? ($yes ? '✅ ' : '') : '⚠️ ') . mb_substr($r['text'], 0, 3000);
 }
