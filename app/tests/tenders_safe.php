@@ -22,6 +22,20 @@ $GLOBALS['__ws_override'] = $db->query('SELECT w.*, \'owner\' my_role FROM works
 $day = fn(int $n) => fmt_date(gmdate('Y-m-d H:i:s', time() + 86400 * $n) . 'Z', 'Y-m-d');
 $add = function (string $n, ?int $d, string $act = 'x') use ($db) { static $i = 0; $db->prepare("INSERT INTO tenders (src, ext_id, ref, name, agency, activity, type, country, deadline, first_seen, last_seen) VALUES ('etimad', ?, ?, ?, 'جهة', ?, 'عامة', 'SA', ?, NOW(), NOW())")->execute([992000000 + getmypid() * 10 + ++$i, 'TS' . getmypid() . $i, $n, $act, $d === null ? null : date('Y-m-d H:i:s', time() + 86400 * $d)]); return (int)$db->lastInsertId(); };
 $a = $add('قريبة', 20); $b = $add('تُغلق غدًا', 1); $c = $add('قُدّمت', 1); $old = $add('انتهت', -90);
+// market_index-01 و02: الخبر بالعربية والإنجليزية صفقة واحدة، والشركة باسميها سطر واحد
+$D = function (int $id, string $ti, string $cl, string $wi, string $v, int $d, string $co = 'AE') { $c = mi_org($cl, $co, true); $w = mi_org($wi, $co, true); $x = mi_value($v, $co, $ti); return ['id' => $id, 'agg' => false, 'co' => $co, 'sec' => 'other', 'd' => 20000 + $d, 'usd' => $x ? round($x[0]) : 0, 'multi' => 0, 'est' => 0, 'cond' => 0, 'ck' => $c[0], 'cn' => $c[1], 'wk' => $w[0], 'wn' => $w[1], 'ti' => $ti, 'vt' => $v, 'tk' => [], 'wt' => []]; };
+$one = function (array $r): array { return array_column(mi_merge_deals($r), 'id'); };
+$is('mi-01 drilling', $one([$D(1, 'أدنوك للحفر تفوز بعقد حفر آبار', 'أدنوك البرية', 'أدنوك للحفر', '4.5 مليار دولار', 0), $D(2, 'Adnoc Drilling wins onshore wells deal', '', 'Adnoc Drilling', '$4.5 billion', 3)]), [1]);
+$is('mi-01 unknown name by its letters', $one([$D(1, 'الحمراني تفوز بعقد مضخات', '', 'الحمراني', '300 مليون دولار', 0, 'KW'), $D(2, 'Al Hamrani secures pumps order', '', 'Hamrani', '$300 million', 2, 'KW')]), [1]);
+$is('mi-01 kcpc', $one([$D(1, 'شركة الكويت لبناء المعامل والمقاولات توقع عقدًا', '', 'شركة الكويت لبناء المعامل والمقاولات', '200 مليون دولار', 0, 'KW'), $D(2, 'KCPC signs new work', '', 'KCPC', '$200 million', 1, 'KW')]), [1]);
+$is('mi-01 other amount stays', $one([$D(1, 'أدنوك للحفر تفوز بعقد', '', 'أدنوك للحفر', '4.5 مليار دولار', 0), $D(2, 'Adnoc Drilling wins deal', '', 'Adnoc Drilling', '$1.2 billion', 3)]), [1, 2]);
+$is('mi-01 other company stays', $one([$D(1, 'تريستار تفوز بعقد نقل', '', 'تريستار', '300 مليون دولار', 0), $D(2, 'Galfar wins road work', '', 'Galfar', '$300 million', 1)]), [1, 2]);
+$is('mi-01 months apart stays', $one([$D(1, 'أدنوك للحفر تفوز بعقد', '', 'أدنوك للحفر', '4.5 مليار دولار', 0), $D(2, 'Adnoc Drilling wins deal', '', 'Adnoc Drilling', '$4.5 billion', 60)]), [1, 2]);
+$is('mi-01 same language untouched', $one([$D(1, 'أدنوك للحفر توقع اتفاقية منصات بحرية متطورة', 'أدنوك البحرية', 'أدنوك للحفر', '300 مليون دولار', 0), $D(2, 'أدنوك للحفر تحصل على خدمات تكسير هيدروليكي', 'أدنوك البرية', 'أدنوك للحفر', '300 مليون دولار', 10)]), [1, 2]);
+foreach ([['أدنوك للحفر', 'ADNOC Drilling Company', 'AE'], ['مِراس', 'Meraas', 'AE'], ['المجموعة المشتركة للمقاولات', 'Combined Group Contracting', 'KW'], ['الخريف', 'Alkhorayef Petroleum', 'SA'], ['نيسر', 'NESR', 'SA'], ['مدينة إكسبو دبي', 'Expo City Dubai', 'AE']] as [$x, $y, $z]) $is("mi-02 $y", mi_org($x, $z, true)[0], mi_org($y, $z, true)[0]);
+$is('mi-02 others keep their names', [mi_org('شركة المراسلات', 'SA')[1], mi_org('مراسم الخليج', 'SA')[1]], ['شركة المراسلات', 'مراسم الخليج']);
+// tender-02: المنتهية من زمن لا تُفهرس
+$anon = fn(int $i) => (string)@file_get_contents($base . '/index.php?p=tender&id=' . $i); $is('tender-02', array_map(fn($i) => strpos($anon($i), 'noindex') !== false, [$a, $old]), [false, true]);
 // 14
 $act = 'أعمال تجربة، وصيانة, وتشغيل ' . getmypid(); $add('نشاط بفاصلة', 9, $act); save_setting('tnd_cfg_' . $wid, json_encode(['add' => ['قديمة، مجمّعة'], 'off' => []]));
 $is('14 old saved list still split', tnd_cfg()['add'], ['قديمة', 'مجمّعة']); $post('kw_bulk', ['on' => '1', 'ws' => json_encode([$act])]); unset($GLOBALS['__settings']);
