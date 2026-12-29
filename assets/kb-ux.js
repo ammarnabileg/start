@@ -19,7 +19,7 @@
   function fieldsOf(form) { return [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["]'), function (el) { return el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'hidden'; }); }
   function stat(form) {
     if (form.dataset.cold !== undefined) return { done: +form.dataset.cold, total: null }; // لم يُحمَّل بعد: العدد من الخادم
-    if (form.dataset.type === 'rows') { var n = [].filter.call(form.querySelectorAll('.kb-row'), function (r) { return [].some.call(r.querySelectorAll('[data-col]'), function (x) { return x.value.trim(); }); }).length; return { done: n, total: null }; }
+    if (form.dataset.type === 'rows') { var n = [].filter.call(form.querySelectorAll('.kb-row'), function (r) { return [].some.call(r.querySelectorAll('[data-col]'), function (x) { return x.type !== 'hidden' && x.value.trim(); }); }).length; return { done: n, total: null }; }
     // أي قسم تاني: نعدّ الحقول الظاهرة فعلًا (نص/اختيار)، والاختيارات بنفس الاسم تُحسب حقلًا واحدًا - عدّاد حقيقي لكل الأنواع
     var els = [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["],select[name^="d["]'), function (el) { return el.type !== 'hidden' && !el.disabled; });
     var groups = {}, order = [];
@@ -40,15 +40,14 @@
       bar.innerHTML = '<div class="flex-1 h-1.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-lime-500 to-brand-600 transition-all duration-500" style="width:0"></div></div><span class="text-[11px] tabular-nums text-ink-500 whitespace-nowrap"></span>';
       var grid = form.querySelector('.grid'); grid.parentNode.insertBefore(bar, grid);
     }
-    var was = null;
+    var was = null, touched = form.dataset.filled === '1'; form.addEventListener('input', function () { touched = true; }, true); form.addEventListener('change', function () { touched = true; }, true);
     function upd() {
+      if (!touched && /^(tone|escalation|antihype)$/.test(form.dataset.type)) { pill.textContent = K.def; pill.className = 'kb-cnt-pill text-[10px] rounded-full px-1.5 py-0.5 bg-ink-100 text-ink-500'; return; } // اختيارات مبدئية لم يحفظها أحد
       var s = stat(form);
       pill.textContent = s.total ? s.done + '/' + s.total : (s.done || '');
       pill.classList.toggle('hidden', !s.done && !s.total);
       var full = s.total ? s.done === s.total : s.done > 0;
       pill.className = 'kb-cnt-pill text-[10px] tabular-nums rounded-full px-1.5 py-0.5 ' + (full ? 'bg-lime-100 text-lime-700' : s.done ? 'bg-brand-50 text-brand-700' : 'bg-ink-100 text-ink-500') + (!s.done && !s.total ? ' hidden' : '');
-      // النقطة الخضرا في القايمة تتبع المحتوى الفعلي: خضرا لو فيه أي محتوى
-      var dot = tab && tab.querySelector('.kb-dot'); if (dot) { var has = s.done > 0; dot.classList.toggle('bg-lime-500', has); dot.classList.toggle('bg-ink-300', !has); }
       if (bar) { bar.querySelector('.h-full').style.width = (100 * s.done / s.total) + '%'; bar.querySelector('span').textContent = (U.filledOf || '%1 / %2').replace('%1', s.done).replace('%2', s.total); }
       if (was === false && full) { var d = tab && tab.querySelector('.kb-dot'); if (d) { d.classList.remove('kb-pop'); void d.offsetWidth; d.classList.add('kb-pop'); } }
       was = full;
@@ -76,13 +75,13 @@
       wrap = document.createElement('div'); wrap.className = 'relative'; el.parentNode.insertBefore(wrap, el); wrap.appendChild(el);
       act = document.createElement('a'); act.target = '_blank'; act.rel = 'noopener'; act.className = 'hidden absolute top-1/2 -translate-y-1/2 right-2 rtl:right-auto rtl:left-2 mt-0.5 rounded-lg px-2 py-1 text-[11px] font-medium text-brand-700 bg-brand-50 hover:bg-brand-100';
       wrap.appendChild(act); el.classList.add('pr-20', 'rtl:pr-3', 'rtl:pl-20');
-      msg = document.createElement('p'); msg.className = 'hidden text-[11px] text-red-600 mt-1'; l.appendChild(msg);
+      msg = document.createElement('p'); msg.id = 'kb-e-' + el.name.replace(/\W+/g, ''); msg.className = 'hidden text-[11px] text-red-600 mt-1'; l.appendChild(msg);
     }
     function chk() {
       var v = el.value.trim(); l.classList.toggle('kb-ok', !!v && (!rx[kind] || rx[kind].test(v)));
       if (!rx[kind]) return;
       var bad = v && !rx[kind].test(v);
-      el.classList.toggle('!border-red-400', !!bad); msg.classList.toggle('hidden', !bad); msg.textContent = bad ? (U['bad_' + kind] || '') : '';
+      el.classList.toggle('!border-red-400', !!bad); msg.classList.toggle('hidden', !bad); msg.textContent = bad ? (U['bad_' + kind] || '') : ''; if (bad) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', msg.id); } else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
       var good = v && !bad; act.classList.toggle('hidden', !good);
       if (good) {
         if (kind === 'url') { act.href = /^https?:/i.test(v) ? v : 'https://' + v; act.textContent = U.open; }
@@ -91,7 +90,7 @@
       }
     }
     el.addEventListener('input', chk); el.addEventListener('blur', function () { if (kind === 'url' && el.value.trim() && !/^https?:/i.test(el.value.trim()) && rx.url.test(el.value.trim())) { el.value = 'https://' + el.value.trim(); el.dispatchEvent(new Event('input', { bubbles: true })); } });
-    new MutationObserver(chk).observe(el, { attributes: true }); chk();
+    new MutationObserver(chk).observe(el, { attributes: true, attributeFilter: ['value', 'class', 'disabled'] }); chk(); // لا يراقب aria-*: الفحص نفسه يكتبها فيدور بلا نهاية
     if (el.tagName === 'TEXTAREA') { var fit = function () { el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, 60) + 'px'; }; el.addEventListener('input', fit); setTimeout(fit, 0); }
   });
 

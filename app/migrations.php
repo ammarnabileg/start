@@ -1832,4 +1832,8 @@ return [
         "UPDATE saved_replies a JOIN saved_replies b ON b.workspace_id = a.workspace_id AND b.shortcut = a.shortcut AND b.id < a.id SET a.shortcut = CONCAT(LEFT(a.shortcut, 28), '-', a.id)",
         "ALTER TABLE saved_replies ADD UNIQUE INDEX ws_short (workspace_id, shortcut)",
     ],
+    // عدد أحرف كل نسخة سابقة يُحفظ في صفها (20 نسخة لكل قسم)، فلا يُقرأ محتواها كله لعرض القائمة
+    '132_kb_history_chars' => [
+        "ALTER TABLE kb_history ADD COLUMN chars INT UNSIGNED NULL",
+    ],
 ];
