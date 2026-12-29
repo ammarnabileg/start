@@ -111,7 +111,7 @@ function mcp_actions_pending(int $wid): array
 }
 function mcp_actions_recent(int $wid, int $n = 10): array
 {
-    $st = db()->prepare("SELECT * FROM mcp_actions WHERE workspace_id = ? AND status <> 'pending' ORDER BY id DESC LIMIT " . max(1, min(50, $n))); $st->execute([$wid]); return $st->fetchAll();
+    $st = db()->prepare("SELECT a.*, k.name tk_name, u.name user_name FROM mcp_actions a LEFT JOIN mcp_tokens k ON k.id = a.token_id AND k.workspace_id = a.workspace_id LEFT JOIN users u ON u.id = k.user_id WHERE a.workspace_id = ? AND a.status <> 'pending' ORDER BY a.id DESC LIMIT " . max(1, min(50, $n))); $st->execute([$wid]); return $st->fetchAll();
 }
 
 /** المستخدم يوافق أو يرفض إجراءً. الموافقة بتنفّذ النشر فعليًا عبر Zernio. */

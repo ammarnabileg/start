@@ -24,7 +24,7 @@ function adr_html(array $s, string $title, string $company): string
     foreach ($rows as $r) { $k = (string)$r['cur']; $x = $T[$k] ?? ['m' => ['s' => 0, 'i' => 0, 'c' => 0, 'v' => 0, 'g' => 0], 'o' => ['s' => 0, 'i' => 0, 'c' => 0, 'v' => 0, 'g' => 0], 'has' => false];
         foreach (['s', 'i', 'c', 'v', 'g'] as $f) { $x['m'][$f] += $r['m'][$f] ?? 0; $x['o'][$f] += $r['o'][$f] ?? 0; } if ($r['o']) $x['has'] = true; $T[$k] = $x; }
     $chg = function ($a, $b, $has) { if (!$has || $b <= 0) return ''; $p = round(($a - $b) / $b * 100); return '<small><bdi>' . ($p > 0 ? '+' : '') . number_format($p) . '%</bdi> ' . e(t('عن الفترة السابقة')) . '</small>'; };
-    $d = function ($x) { return '<bdi>' . e(date('Y-m-d', strtotime((string)$x))) . '</bdi>'; };
+    $d = function ($x) { return '<bdi>' . e(date('d/m/Y', strtotime((string)$x))) . '</bdi>'; };
     ob_start(); ?>
     <article id="adr" class="card p-5 sm:p-8">
       <header class="adr-h"><div class="min-w-0"><p class="text-sm text-ink-600"><bdi><?= e($company) ?></bdi></p><h2 class="text-xl font-bold text-ink-900 break-words" dir="auto"><?= e($title) ?></h2></div>
@@ -44,11 +44,11 @@ function adr_html(array $s, string $title, string $company): string
       <?php if ($rows): ?><div class="overflow-x-auto mt-5"><table class="adb-t adr-t" data-no-search><thead><tr><th scope="col"><?= e(t('الحملة')) ?></th><?php if ($sp): ?><th scope="col"><?= e(t('الإنفاق')) ?></th><?php endif; ?><th scope="col"><?= e(t('الظهور')) ?></th><th scope="col"><?= e(t('النقرات')) ?></th><th scope="col"><?= e(t('نسبة النقر')) ?></th><th scope="col"><?= e(t('النتائج')) ?></th><?php if ($sp): ?><th scope="col"><?= e(t('تكلفة النتيجة')) ?></th><?php endif; ?></tr></thead><tbody>
         <?php foreach ($rows as $r): $m = $r['m']; $rk = $m['v'] > 0 ? 'v' : ($m['g'] > 0 ? 'g' : ''); ?>
           <tr><th scope="row"><bdi><?= e($r['n']) ?></bdi><span class="block text-xs font-normal text-ink-600 mt-1"><?= e(ads_platform_label($r['p'])) ?> · <?= ads_status_badge($r['st']) ?></span></th>
-            <?php if ($sp): ?><td><bdi><?= e(ads_money($m['s'] ?? 0, $r['cur'])) ?></bdi></td><?php endif; ?><td><?= ads_num($m['i']) ?></td><td><?= ads_num($m['c']) ?></td><td><?= $m['i'] ? number_format($m['c'] / $m['i'] * 100, 2) . '%' : '-' ?></td>
-            <td><?= $rk ? ads_num($m[$rk]) . '<span class="block text-xs text-ink-600">' . e($rk === 'v' ? t('التحويلات') : t('التفاعلات')) . '</span>' : '0' ?></td><?php if ($sp): ?><td><bdi><?= $rk && ($m['s'] ?? 0) > 0 ? e(ads_money($m['s'] / $m[$rk], $r['cur'])) : '-' ?></bdi></td><?php endif; ?></tr>
+            <?php if ($sp): ?><td data-l="<?= e(t('الإنفاق')) ?>"><bdi><?= e(ads_money($m['s'] ?? 0, $r['cur'])) ?></bdi></td><?php endif; ?><td data-l="<?= e(t('الظهور')) ?>"><?= ads_num($m['i']) ?></td><td data-l="<?= e(t('النقرات')) ?>"><?= ads_num($m['c']) ?></td><td data-l="<?= e(t('نسبة النقر')) ?>"><?= $m['i'] ? number_format($m['c'] / $m['i'] * 100, 2) . '%' : '-' ?></td>
+            <td data-l="<?= e(t('النتائج')) ?>"><div><?= $rk ? ads_num($m[$rk]) . '<span class="block text-xs text-ink-600">' . e($rk === 'v' ? t('التحويلات') : t('التفاعلات')) . '</span>' : '0' ?></div></td><?php if ($sp): ?><td data-l="<?= e(t('تكلفة النتيجة')) ?>"><bdi><?= $rk && ($m['s'] ?? 0) > 0 ? e(ads_money($m['s'] / $m[$rk], $r['cur'])) : '-' ?></bdi></td><?php endif; ?></tr>
         <?php endforeach; ?></tbody></table></div><?php endif; ?>
       <footer class="text-xs text-ink-600 mt-5"><?php if (!empty($s['more'])): ?><p><?= e(t('الحملات كثيرة جدًا، فقد لا يشملها التقرير كلها.')) ?></p><?php elseif (($s['n'] ?? 0) > count($rows)): ?><p><?= e(t('يعرض التقرير أكثر 50 حملة ظهورًا من %s.', number_format((int)$s['n']))) ?></p><?php endif; ?>
-        <p><?= t('الأرقام كما أبلغت بها المنصات. آخر تحديث: %s', '<bdi>' . e((new DateTime('@' . (int)$s['at']))->setTimezone(new DateTimeZone((string)($s['tz'] ?? site_timezone())))->format('Y-m-d H:i')) . '</bdi>') ?></p></footer>
+        <p><?= t('الأرقام كما أبلغت بها المنصات. آخر تحديث: %s', '<bdi>' . e((new DateTime('@' . (int)$s['at']))->setTimezone(new DateTimeZone((string)($s['tz'] ?? site_timezone())))->format('d/m/Y H:i')) . '</bdi>') ?></p></footer>
     </article>
     <?php return (string)ob_get_clean();
 }
@@ -100,10 +100,10 @@ function adr_recheck(int $uid): void
 }
 
 /** صف الرابط من رمزه، أو null إن كان غير صحيح أو منتهيًا أو ملغى */
-function adr_link(string $tok): ?array
+function adr_link(string $tok, bool $old = false): ?array
 {
     if (!preg_match('/^[a-f0-9]{64}$/', $tok)) return null;
-    try { $st = db()->prepare('SELECT * FROM ad_report_links WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()'); $st->execute([hash('sha256', $tok)]); } catch (PDOException $e) { return null; }
+    try { $st = db()->prepare('SELECT * FROM ad_report_links WHERE token_hash = ? AND revoked_at IS NULL AND expires_at ' . ($old ? '<=' : '>') . ' NOW()'); $st->execute([hash('sha256', $tok)]); } catch (PDOException $e) { return null; }
     return $st->fetch() ?: null;
 }
 

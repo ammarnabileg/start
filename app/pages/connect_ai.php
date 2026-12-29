@@ -101,10 +101,10 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <div class="flex gap-2 items-center mb-2"><code id="mcpurl" class="flex-1 text-xs bg-ink-50 border border-ink-200 rounded-lg p-2 overflow-x-auto" dir="ltr"><?= e($mcpUrl) ?></code>
           <button type="button" class="btn-ghost" data-cp="#mcpurl"><?= e(t('نسخ')) ?></button></div>
         <p class="text-xs text-ink-500 mb-3"><?= e(t('القاعدة واحدة في كل التطبيقات: الصق الرابط أعلاه، وأضِف ترويسة مصادقة: Authorization بقيمة «Bearer» ثم مسافة ثم الرمز. التطبيقات التي تدعم MCP عبر رابط (Streamable HTTP):')) ?></p>
-        <?php $APPS = [
+        <?php $SN = trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower((string)setting('site_name', ''))), '-') ?: 'aipush'; $APPS = [
             ['ChatGPT', t('من صفحة chatgpt.com/plugins اضغط علامة + ثم Add custom MCP server، والصق الرابط الذي في الأسفل كما هو: ينتهي بالرمز، فاختر «No authentication»، ثم ثبّت الإضافة. إن ربطته سابقًا فافتح تفاصيله واضغط Refresh ليأخذ الأدوات الجديدة. هذا الرابط سرّي مثل كلمة المرور، فلا تشاركه، ويكفي له رمز «قراءة فقط» إن لم تحتج إلى أكثر.')],
             ['Claude', t('الإعدادات ← Connectors ← Add ← Add custom connector، ثم الصق السطر الأول من الأسفل في خانة الرابط. في خيارات الدخول اختر «API key» والصق الرمز وحده مع «Authorization: Bearer». إن لم يظهر هذا الخيار فاختر «No sign-in»، ثم أضف ترويسة authorization من «Request headers» (وقد تجدها داخل Advanced)، وقيمتها كلمة Bearer ثم مسافة ثم الرمز. إن أضفته سابقًا برابط فيه الرمز فاحذفه وأضفه من جديد.')],
-            [t('Claude Code (الطرفية)'), t('نفّذ: claude mcp add --transport http watad «الرابط» --header "Authorization: Bearer «الرمز»".')],
+            [t('Claude Code (الطرفية)'), t('نفّذ: claude mcp add --transport http aipush «الرابط» --header "Authorization: Bearer «الرمز»".')],
             ['Cursor', t('Settings ← MCP ← Add new server، النوع HTTP، الصق الرابط وأضِف ترويسة Authorization: Bearer «الرمز».')],
             ['Windsurf', t('Settings ← Cascade ← MCP Servers ← أضف خادمًا بالرابط وترويسة Authorization: Bearer «الرمز».')],
             [t('VS Code (Copilot)'), t('لوحة الأوامر ← «MCP: Add Server» ← HTTP ← الصق الرابط وأضِف ترويسة Authorization: Bearer «الرمز».')],
@@ -115,12 +115,12 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
           ]; ?>
         <div class="cax-apps adx-apps" id="cax-apps" role="tablist" aria-label="<?= e(t('اختر تطبيقك')) ?>"><?php foreach ($APPS as $i => $row): ?><button type="button" role="tab" id="cax-t<?= $i ?>" aria-controls="cax-p<?= $i ?>" aria-selected="<?= $i ? 'false' : 'true' ?>" tabindex="<?= $i ? '-1' : '0' ?>" class="<?= $i ? '' : 'on' ?>" data-a="<?= $i ?>"><span aria-hidden="true"><?= e(mb_strtoupper(mb_substr($row[0], 0, 1))) ?></span><?= e($row[0]) ?></button><?php endforeach; ?></div>
         <?php $TK = $newToken ?: 'YOUR_TOKEN'; $HD = ['Authorization' => 'Bearer ' . $TK]; $js = function (array $a) { return json_encode($a, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); }; // لكل تطبيق صيغته: المفاتيح تختلف بينها
-          $mcpT = $mcpUrl . (strpos($mcpUrl, '?') === false ? '?' : '&') . 'token=' . $TK; $SNIP = [0 => $mcpT, 1 => $mcpUrl . "\nAuthorization: Bearer " . $TK, 4 => $js(['mcpServers' => ['watad' => ['serverUrl' => $mcpUrl, 'headers' => $HD]]]), 5 => $js(['servers' => ['watad' => ['type' => 'http', 'url' => $mcpUrl, 'headers' => $HD]]]),
-          6 => $js(['mcpServers' => ['watad' => ['type' => 'streamableHttp', 'url' => $mcpUrl, 'headers' => $HD]]]), 9 => $mcpUrl . "\nAuthorization: Bearer " . $TK, 2 => 'claude mcp add --transport http watad "' . $mcpUrl . '" --header "Authorization: Bearer ' . $TK . '"',
-          7 => json_encode(['context_servers' => ['watad' => ['source' => 'custom', 'url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)];
-          $SNIPD = json_encode(['mcpServers' => ['watad' => ['url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); ?>
+          $mcpT = $mcpUrl . (strpos($mcpUrl, '?') === false ? '?' : '&') . 'token=' . $TK; $SNIP = [0 => $mcpT, 1 => $mcpUrl . "\nAuthorization: Bearer " . $TK, 4 => $js(['mcpServers' => [$SN => ['serverUrl' => $mcpUrl, 'headers' => $HD]]]), 5 => $js(['servers' => [$SN => ['type' => 'http', 'url' => $mcpUrl, 'headers' => $HD]]]),
+          6 => $js(['mcpServers' => [$SN => ['type' => 'streamableHttp', 'url' => $mcpUrl, 'headers' => $HD]]]), 9 => $mcpUrl . "\nAuthorization: Bearer " . $TK, 2 => 'claude mcp add --transport http ' . $SN . ' "' . $mcpUrl . '" --header "Authorization: Bearer ' . $TK . '"',
+          7 => json_encode(['context_servers' => [$SN => ['source' => 'custom', 'url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)];
+          $SNIPD = json_encode(['mcpServers' => [$SN => ['url' => $mcpUrl, 'headers' => ['Authorization' => 'Bearer ' . $TK]]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); ?>
         <?php foreach ($APPS as $i => $row): $sn = $SNIP[$i] ?? $SNIPD; ?><div class="cax-how" role="tabpanel" id="cax-p<?= $i ?>" aria-labelledby="cax-t<?= $i ?>" data-ah="<?= $i ?>" <?= $i ? 'hidden' : '' ?>><p dir="auto"><?= e($row[1]) ?></p>
-          <div class="cax-code"><button type="button" data-cp="next"><?= e(t('نسخ')) ?></button><pre dir="ltr"><?= e($sn) ?></pre></div></div><?php endforeach; ?>
+          <div class="cax-code"><button type="button" class="cax-cpb" data-cp="next"><?= e(t('نسخ')) ?></button><pre dir="ltr"><?= e($sn) ?></pre></div></div><?php endforeach; ?>
         
       </div>
 
@@ -146,10 +146,10 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <?php $nMine = count(array_filter($tokens, function ($x) use ($myId) { return (int)$x['user_id'] === $myId; })); if (!$imp && ($isOwner ? $tokens : $nMine)): ?><form method="post" data-no-ajax data-confirm="<?= e($isOwner ? t('حذف كل رموز الشركة (%s)؟ يتوقف كل تطبيق مربوط بها فورًا، ومنها رموز بقية الأعضاء، ولا يمكن التراجع.', count($tokens)) : t('حذف كل رموزك (%s)؟ يتوقف كل تطبيق مربوط بها فورًا، ولا يمكن التراجع.', $nMine)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete_all"><button class="btn-ghost text-red-700"><?= e($isOwner ? t('حذف كل الرموز') : t('حذف رموزي')) ?></button></form><?php endif; ?>
       </div>
       <?php if (!$tokens): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد رموز بعد.')) ?></p><?php else: ?>
-      <?php $scopeLbl = $SC; $sameN = array_count_values(array_map('strval', array_column($tokens, 'name'))); ?>
+      <?php $scopeLbl = $SC; $roles = []; $sameN = array_count_values(array_map('strval', array_column($tokens, 'name'))); ?>
       <div class="divide-y divide-ink-100">
         <?php foreach ($tokens as $tk): $sid = (int)$tk['id']; $cur = isset($scopeLbl[$tk['scopes']]) ? $tk['scopes'] : 'read'; $mine = (int)$tk['user_id'] === $myId;
-          $role0 = (int)$tk['user_id'] ? mcp_user_role((int)ws('id'), (int)$tk['user_id']) : 'owner'; $eff = $role0 === null ? null : mcp_cap_scope((int)ws('id'), $role0, $cur); $canT = !$imp && ($mine || $isOwner); ?>
+          $tu = (int)$tk['user_id']; $role0 = $tu ? (array_key_exists($tu, $roles) ? $roles[$tu] : ($roles[$tu] = mcp_user_role((int)ws('id'), $tu))) : 'owner'; $eff = $role0 === null ? null : mcp_cap_scope((int)ws('id'), $role0, $cur); $canT = !$imp && ($mine || $isOwner); ?>
         <div class="cax-tk">
           <span class="cax-tki <?= $tk['last_used_at'] ? 'on' : '' ?>"><?= ui_icon('key', 'w-4 h-4') ?></span>
           <div class="flex-1 min-w-0"><b class="block truncate text-ink-900"><?= e($tk['name']) ?></b>
@@ -193,7 +193,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
         <?php foreach ($recent as $ac): [$stL, $stC] = ['done' => [t('نُفذت'), 'text-lime-700'], 'pending' => [t('بانتظار موافقتك'), 'text-amber-700'], 'approved' => [t('جارٍ التنفيذ'), 'text-amber-700'], 'rejected' => [t('رُفضت'), 'text-ink-500'], 'failed' => [t('فشلت'), 'text-red-700']][$ac['status']] ?? [(string)$ac['status'], 'text-ink-500']; ?>
         <div class="flex items-center gap-3 py-2">
                     <div class="flex-1 min-w-0"><div class="truncate text-ink-800" dir="auto"><?= e($ac['summary']) ?></div>
-            <span class="text-xs text-ink-500"><b class="<?= $stC ?>"><?= e($stL) ?></b> · <?= e($when($ac['resolved_at'] ?: ($ac['created_at'] ?? ''))) ?><?= $ac['result'] ? ' · ' . e($ac['result']) : '' ?></span></div>
+            <span class="text-xs text-ink-500"><b class="<?= $stC ?>"><?= e($stL) ?></b> · <?= ($ac['tk_name'] ?? '') !== '' ? '<bdi>' . e(($ac['user_name'] ? $ac['user_name'] . ', ' : '') . $ac['tk_name']) . '</bdi> · ' : '' ?><?= e($when($ac['resolved_at'] ?: ($ac['created_at'] ?? ''))) ?><?= $ac['result'] ? ' · ' . e($ac['result']) : '' ?></span></div>
         </div>
         <?php endforeach; ?>
       </div>
@@ -213,7 +213,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }
       function copy(txt, el) {
         function bad() { toast(L.no, 'error'); if (el) { var r = document.createRange(); r.selectNodeContents(el); var s = getSelection(); s.removeAllRanges(); s.addRange(r); } }
-        if (!navigator.clipboard) return bad();
+        if (!navigator.clipboard) { var t = document.createElement('textarea'), y = false; t.value = txt; t.style.position = 'fixed'; document.body.appendChild(t); t.select(); try { y = document.execCommand('copy'); } catch (e) {} t.remove(); return y ? toast(L.ok) : bad(); }
         navigator.clipboard.writeText(txt).then(function () { toast(L.ok); }, bad);
       }
       document.addEventListener('click', function (e) {
@@ -233,7 +233,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       var g = document.getElementById('cax-apps'), tabs = [].slice.call(g.querySelectorAll('[role=tab]'));
       function pick(b, focus) { tabs.forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !on; }); if (focus) b.focus(); }
       g.addEventListener('click', function (e) { var b = e.target.closest('[role=tab]'); if (b) pick(b); });
-      g.addEventListener('keydown', function (e) { var i = tabs.indexOf(document.activeElement), d = { ArrowRight: document.dir === 'rtl' ? -1 : 1, ArrowLeft: document.dir === 'rtl' ? 1 : -1 }[e.key]; if (i < 0 || !d) return; e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length], true); });
+      g.addEventListener('keydown', function (e) { var i = tabs.indexOf(document.activeElement), d = { ArrowRight: document.dir === 'rtl' ? -1 : 1, ArrowLeft: document.dir === 'rtl' ? 1 : -1 }[e.key]; if (i < 0 || (!d && e.key !== 'Home' && e.key !== 'End')) return; e.preventDefault(); pick(e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1] : tabs[(i + d + tabs.length) % tabs.length], true); });
     })();
     </script>
 <?php }, ['hideTitle' => true]);
