@@ -125,12 +125,26 @@ function mi_clean(string $h): string
     return (string)preg_replace('#(<(?:a|area)\b[^>]*?)\starget\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)#i', '$1', $h);
 }
 
+/** الصور المضمّنة في نص الرسالة (الشعارات والتواقيع): cid => صورة جاهزة للعرض. لا تتصل بأي موقع خارجي */
+function mi_cid(int $uid, string $em, string $id): array
+{
+    if (!preg_match(MI_IDRX, $id)) return ['c' => []]; $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id) . '/attachments'; $o = []; $sum = 0; $n = 0; $t0 = microtime(true);
+    foreach ((array)(mi_get($uid, $em, $p . '?$select=id,name,size,isInline,contentType&$top=30')['value'] ?? []) as $f) {
+        $sz = (int)($f['size'] ?? 0); if ((empty($f['isInline']) && strpos((string)($f['contentType'] ?? ''), 'image/') !== 0) || $sz > 2 * 1048576 || $sum + $sz > 6 * 1048576) continue;
+        if (++$n > 12 || microtime(true) - $t0 > 20) break; $sum += $sz;
+        try { $x = mi_get($uid, $em, $p . '/' . rawurlencode((string)$f['id'])); } catch (Throwable $e) { continue; } // صورة تعذّرت لا تمنع البقية
+        $b = (string)base64_decode((string)($x['contentBytes'] ?? '')); $c = trim((string)($x['contentId'] ?? ''), '<> '); $ty = $b === '' ? '' : (string)((@getimagesizefromstring($b) ?: [])['mime'] ?? '');
+        if ($c !== '' && in_array($ty, ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'], true)) $o[$c] = "data:$ty;base64," . base64_encode($b);
+    }
+    return ['c' => $o ?: new stdClass()];
+}
+
 function mi_open(int $uid, string $em, string $id): array
 {
     if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $id)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
     $p = uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode($id);
     $x = mi_get($uid, $em, $p . '?$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments,webLink,conversationId,isRead'); $at = [];
-    if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=id,name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline'])) $at[] = ['i' => (string)($f['id'] ?? ''), 'v' => (int)(mi_att_type((string)($f['name'] ?? '')) !== ''), 'n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
+    if (!empty($x['hasAttachments'])) foreach ((array)(mi_get($uid, $em, $p . '/attachments?$select=id,name,size,isInline&$top=30')['value'] ?? []) as $f) if (empty($f['isInline']) || !preg_match('/\.(png|jpe?g|gif|webp|bmp)$|^[^.]*$/i', (string)($f['name'] ?? ''))) $at[] = ['i' => (string)($f['id'] ?? ''), 'v' => (int)(mi_att_type((string)($f['name'] ?? '')) !== ''), 'n' => (string)($f['name'] ?? ''), 'k' => max(1, (int)round(((int)($f['size'] ?? 0)) / 1024))];
     $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $b = (string)($x['body']['content'] ?? '');
     $w = (string)($x['webLink'] ?? ''); $fr = mi_who((array)($x['from'] ?? [])); $ck = ms_key($em, (string)($x['conversationId'] ?? '')); $ld = strcasecmp($fr['e'], $em) === 0 ? null : ms_lead($fr['e']);
     $ex = strcasecmp($fr['e'], $em) !== 0 && filter_var($fr['e'], FILTER_VALIDATE_EMAIL) && ms_crm(); $sg = $ex ? ms_sig($fr['n'], $fr['e'], $html ? vi_html_text($b) : $b) : null; $vc = $ex ? ms_vendor_card($fr['e'], $em, $sg) : null;
