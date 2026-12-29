@@ -133,6 +133,14 @@ function uc_ms_token(array $post, ?int $wid = null): array
     if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
     return $j;
 }
+/** رسالة خطأ تُعرض للمستخدم: رد Microsoft الخام يُسجَّل برقمه فقط ولا يُعرض */
+function uc_ms_say(Throwable $e): string
+{
+    $m = $e->getMessage(); if (!preg_match('/^Microsoft (\d+)/', $m, $x)) return $m;
+    error_log('ms: ' . $x[1]); $c = (int)$x[1];
+    if ($c === 401 || $c === 403) return t('رفضت Microsoft هذا الإجراء على حسابك.');
+    return $c === 429 ? t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.') : t('لم ترد Microsoft الآن. حاول مرة أخرى بعد قليل.');
+}
 function uc_ms_graph(string $method, string $path, string $tok, ?array $body = null): array
 {
     $ch = net_curl_init('https://graph.microsoft.com/v1.0' . $path);

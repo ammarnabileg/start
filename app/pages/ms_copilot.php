@@ -6,13 +6,13 @@ header('Cache-Control: no-store, private');
 if (!empty($_SESSION['impersonator'])) { $m = t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'); if ($post) $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
 if ($post) {
     if ($act === 'link') { if (!uc_ms_ready()) $out(['error' => t('لم تفعّل شركتك تكامل Microsoft بعد.')]); $u = uc_ms_auth_url($uid); $_SESSION['ms_cop'] = 1; $out(['url' => $u]); }
-    if ($act === 'on') { try { mc_on($uid, is_string($_POST['em'] ?? null) ? $_POST['em'] : ''); $out(['ok' => true]); } catch (RuntimeException $e) { $out(['error' => $e->getMessage(), 'need' => $e->getCode()]); } }
+    if ($act === 'on') { try { mc_on($uid, is_string($_POST['em'] ?? null) ? $_POST['em'] : ''); $out(['ok' => true]); } catch (RuntimeException $e) { $out(['error' => uc_ms_say($e), 'need' => $e->getCode()]); } }
     if ($act === 'unlink') { mc_forget($uid); log_activity('account.copilot_off', 'Microsoft Copilot'); $out(['ok' => true]); }
     if ($act !== 'ask') $out(['error' => t('طلب غير صحيح.')]);
     $q = is_string($_POST['q'] ?? null) ? trim($_POST['q']) : ''; $cv = is_string($_POST['conv'] ?? null) ? $_POST['conv'] : '';
     if ($q === '') $out(['error' => t('اكتب سؤالك أولًا.')]); if (mb_strlen($q) > 4000) $out(['error' => t('السؤال طويل. الحد 4000 حرف.')]); if ($cv !== '' && !preg_match('/^[A-Za-z0-9_-]{8,120}$/', $cv)) $out(['error' => t('طلب غير صحيح.')]);
     session_write_close(); @set_time_limit(230); if (!ai_lock('mc', $uid, 0)) $out(['error' => t('ما زال Copilot يجيب عن سؤالك السابق. انتظر حتى يكتمل.')]);
-    try { $r = ['ok' => true] + mc_ask($uid, $cv, $q, !empty($_POST['web'])); } catch (RuntimeException $e) { $r = ['error' => $e->getMessage()] + ($e->getCode() === 3 ? ['lic' => (array)($GLOBALS['mc_lic'] ?? [])] : []); } catch (Throwable $e) { error_log('ms_copilot: ' . get_class($e)); $r = ['error' => t('تعذّر الحصول على رد من Copilot. حاول مرة أخرى.')]; }
+    try { $r = ['ok' => true] + mc_ask($uid, $cv, $q, !empty($_POST['web'])); } catch (RuntimeException $e) { $r = ['error' => uc_ms_say($e)] + ($e->getCode() === 3 ? ['lic' => (array)($GLOBALS['mc_lic'] ?? [])] : []); } catch (Throwable $e) { error_log('ms_copilot: ' . get_class($e)); $r = ['error' => t('تعذّر الحصول على رد من Copilot. حاول مرة أخرى.')]; }
     ai_unlock('mc', $uid); $out($r);
 }
 if (($_GET['panel'] ?? '') !== '1') redirect(url('dashboard') . '#copilot'); // الروابط القديمة والعودة من Microsoft تفتح النافذة الجانبية
