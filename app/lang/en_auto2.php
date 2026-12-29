@@ -10170,4 +10170,5 @@ Here is your quote: %s
     "سجّلت الدخول بحساب آخر أو بشركة أخرى. انسخ ما كتبته، ثم أعد تحميل الصفحة." => "You signed in with a different account or company. Copy what you wrote, then reload the page.",
     "ابحث عن شركة" => "Find a company",
     "انقطع الاتصال أثناء الكتابة. لم نغيّر نصك، حاول مرة أخرى." => "The connection dropped while writing. Your text was not changed. Try again.",
+    "الشركة المفتوحة الآن غير شركة هذه الصفحة، أو دخلت بحساب آخر. افتح الشركة نفسها في التبويب الآخر ثم ارجع إلى هنا، وما كتبته باقٍ." => "The company open now is not this page's company, or you used a different account. Open the same company in the other tab and come back here. What you wrote is still here.",
 ];
