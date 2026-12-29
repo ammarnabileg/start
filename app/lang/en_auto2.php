@@ -10130,4 +10130,9 @@ Here is your quote: %s
     'فُعّل التحديث اليومي، وسيكمل إرسال الباقي في موعده.' => 'Daily updates are on and will send the rest on schedule.',
     'لم يُفعّل التحديث اليومي. فعّله بإضافة العملاء إلى الجمهور مرة أخرى.' => 'Daily updates were not turned on. Add your customers to the audience again to turn them on.',
     'أنشئ الأحجام الناقصة وحدها: %s' => 'Create only the missing sizes: %s',
+    'الحد الأقصى %s روابط لكل منافس. احذف الزائد ثم احفظ.' => 'Up to %s links per competitor. Remove the extra ones, then save.',
+    'يُحفظ تعديل آخر الآن. أعد المحاولة بعد لحظات.' => 'Another change is being saved. Try again in a moment.',
+    'لا يوجد رابط خرائط جوجل صالح، فلم يتغير المحفوظ. المرفوض: %s' => 'There is no valid Google Maps link, so nothing was changed. Rejected: %s',
+    'حُفظت الروابط الصالحة. لم تُحفظ هذه لأنها ليست روابط خرائط جوجل: %s' => 'The valid links were saved. These were not, because they are not Google Maps links: %s',
+    'الحد الأقصى %s رابطًا.' => 'Up to %s links.',
 ];
