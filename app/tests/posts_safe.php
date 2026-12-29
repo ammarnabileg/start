@@ -61,12 +61,73 @@ foreach (['422' => 1, '403' => 1, '400' => 2] as $code => $want) { $ctl(['put' =
 // posts-03: إعادة النشر التلقائي
 $mk('postev', 'ever', 'published', -5); $db->prepare('INSERT INTO post_evergreen (workspace_id, post_id, every_days, next_at) VALUES (?, ?, 7, ?)')->execute([$wid, 'postev', date('Y-m-d H:i:s', time() - 60)]); $c0 = count($ctl()['posts']);
 $ctl(['fail' => ['504', '504'], 'hide' => 9]); $z = new Zernio('k1'); ps_evergreen_tick($z); $db->exec("UPDATE post_evergreen SET next_at = next_at - INTERVAL 1 DAY WHERE workspace_id = $wid"); ps_evergreen_tick($z); $ctl(['hide' => 0, 'fail' => []]); $is('evergreen posts once', count($ctl()['posts']) - $c0, 1);
+// posts-09 و10 و11: ساعات مختلفة، وحد X، والنص الخاص بكل حساب
+$db->exec("DELETE FROM post_evergreen WHERE workspace_id = $wid"); $db->exec("DELETE FROM settings WHERE name = 'ps_ever_slot_$wid'"); $long = str_repeat('كلمة ', 54) . 'نهاية'; $tw = [['platform' => 'twitter', 'accountId' => 'acc_x9']];
+save_setting('ps_blackout_' . $wid, json_encode([['days' => range(0, 6), 'from' => '11:00', 'to' => '12:00']]));
+foreach (['posteva' => ['content' => 'eva'], 'postevb' => ['content' => $long, 'platforms' => $tw], 'postevc' => ['content' => 'evc', 'platforms' => [['platform' => 'facebook', 'accountId' => 'acc_fb1', 'customContent' => 'own words']]]] as $id => $x) { $mk($id, $x['content'], 'published', -5); $ctl(['posts' => [$id => $x + $ctl()['posts'][$id]] + $ctl()['posts']]); $db->prepare('INSERT INTO post_evergreen (workspace_id, post_id, every_days, next_at) VALUES (?, ?, 7, ?)')->execute([$wid, $id, date('Y-m-d H:i:s', time() - 60)]); }
+$old = $ctl()['posts']; ps_evergreen_tick(new Zernio('k1')); $new = array_values(array_diff_key($ctl()['posts'], $old)); $hrs = array_map(function ($p) use ($tz) { return (new DateTime($p['scheduledFor']))->setTimezone($tz)->format('H:i'); }, $new); sort($hrs); $is('three different hours outside the blocked one', $hrs, ['09:00', '10:00', '12:00']);
+$txt = array_column($new, 'content'); $lx = array_values(array_filter($txt, function ($t) { return strpos($t, 'كلمة') !== false; })); $is('fits X and no added call to action', [count($lx), cpl_x_len($lx[0] ?? '') <= 280, count(preg_grep('/قدّم|شارك|راسلنا|Apply|Share/u', $txt))], [1, true, 0]);
+$cu = array_values(array_filter(array_map(function ($p) { return $p['platforms'][0]['customContent'] ?? ''; }, $new)));
+$is('own text is kept', [count($cu), strpos($cu[0] ?? '', 'own words') !== false], [1, true]); $db->exec("DELETE FROM post_evergreen WHERE workspace_id = $wid");
+// posts-07 و08: قواعد الأوقات الممنوعة وتنبيه الخادم
+$rule = function (array $r) use ($quick, $web, &$tok, $form) { [$t] = $form('p=compose&r=' . mt_rand()); return json_decode($web('p=posts', ['_csrf' => $t, 'action' => 'blackout', 'rules' => json_encode($r)]), true) ?: []; }; $ev = range(0, 6);
+$r = $rule([['days' => $ev, 'from' => '99:99', 'to' => '25:70'], ['days' => $ev, 'from' => '10:00', 'to' => '10:00'], ['days' => $ev, 'from' => '22:00', 'to' => '02:00']]); $is('only the valid rule is saved', [count($r['rules'] ?? []), ($r['note'] ?? '') !== ''], [1, true]);
+$b = function (string $s) use ($tz) { return ps_blackout(new DateTime($s, $tz)); }; save_setting('ps_blackout_' . $wid, json_encode([['days' => [5], 'from' => '22:00', 'to' => '02:00']]));
+$is('crosses midnight', [$b('2027-01-01 23:30'), $b('2027-01-02 01:30'), $b('2027-01-02 02:00'), $b('2027-01-01 01:30'), $b('2027-01-02 23:30')], [true, true, false, false, false]); $rule([['days' => $ev, 'from' => '22:00', 'to' => '02:00']]);
+$mk('postq3', 'q3', 'scheduled', 5); $w1 = substr($day(31), 0, 10); $a = $quick(['op' => 'resched', 'ids' => ['postq3'], 'when' => $w1 . 'T23:30']); $c = $quick(['op' => 'resched', 'ids' => ['postq3'], 'when' => $w1 . 'T15:00']); $is('warned, not blocked', [$a['ok'], $a['warn'], $c['ok'], $c['warn']], [['postq3'], ['postq3'], ['postq3'], []]); $rule([]);
+// posts-13: الاستبدال في التعليق الأول
+$ctl(['posts' => ['postq3' => ['platforms' => [['platform' => 'facebook', 'accountId' => 'acc_fb1', 'platformSpecificData' => ['firstComment' => 'price 99 now']]]] + $ctl()['posts']['postq3']] + $ctl()['posts']]);
+$a = $quick(['op' => 'replace', 'ids' => ['postq3'], 'find' => '99', 'repl' => '79']); $is('replaced in the first comment', [$a['ok'] ?: $a['failed'], $ctl()['posts']['postq3']['platforms'][0]['platformSpecificData']['firstComment'] ?? ''], [['postq3'], 'price 79 now']);
+// posts-06: مسودة موعدها بعد 50 يومًا
+$mk('postq4', 'far draft', 'draft', 50); $ctl(['posts' => ['postq4' => ['createdAt' => date('c', time() - 200 * 86400)] + $ctl()['posts']['postq4']] + $ctl()['posts']]);
+$cal = function (int $a, int $b, string $st = '') use ($web, $day) { return array_column(json_decode($web('p=posts&ajax=cal&from=' . substr($day($a), 0, 10) . '&to=' . substr($day($b), 0, 10) . "&status=$st"), true)['items'] ?? [], 'id'); };
+$is('future draft in the calendar', [in_array('postq4', $cal(45, 60), true), in_array('postq4', $cal(45, 60, 'draft'), true), in_array('postq4', $cal(45, 60, 'published'), true), array_count_values($cal(-5, 60))['postq4'] ?? 0], [true, true, false, 1]);
+// posts-16 و17: أهداف الحسابات
+$goal = function (array $g) use ($web, $form) { [$t] = $form('p=compose&r=' . mt_rand()); return json_decode($web('p=posts', ['_csrf' => $t, 'action' => 'goals', 'goals' => json_encode($g)]), true) ?: []; }; $saved = function () use ($db, $wid) { return json_decode((string)$db->query("SELECT value FROM settings WHERE name = 'post_goals_$wid'")->fetchColumn(), true); };
+$goal(['acc_fb1' => 5, 'acc_ig1' => 3]); $r = $goal(['NOPE' => 5]); $is('unknown account is refused', [$r['ok'] ?? null, $saved()], [false, ['acc_fb1' => 5, 'acc_ig1' => 3]]);
+$goal(['acc_fb1' => 7]); $is('owner can clear a goal', $saved(), ['acc_fb1' => 7]);
+$rm = 'safem' . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Lim', ?, ?, 'user')")->execute([$rm, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId(); $goal(['acc_fb1' => 5, 'acc_ig1' => 3]);
+$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $u2]); save_setting('acc_perm_' . $wid, json_encode([$u2 => ['acc_ig1']])); $jar2 = tempnam(sys_get_temp_dir(), 'jar');
+$as2 = function (string $q, ?array $post = null) use ($base, $jar2) { $c = curl_init($base . '/index.php?' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar2, CURLOPT_COOKIEJAR => $jar2, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40] + ($post !== null ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)] : [])); return html_entity_decode((string)curl_exec($c), ENT_QUOTES); };
+$as2('p=login', ['_csrf' => $csrf($as2('p=login')), 'email' => $rm, 'password' => 'Safe-pass-1']); $t = $csrf($as2('p=compose')); $r = json_decode($as2('p=posts', ['_csrf' => $t, 'action' => 'goals', 'goals' => json_encode(['acc_ig1' => 9])]), true); $is('limited member keeps the others', [$r['ok'] ?? null, $saved()], [true, ['acc_ig1' => 9, 'acc_fb1' => 5]]);
+$r = json_decode($as2('p=posts', ['_csrf' => $t, 'action' => 'goals', 'goals' => json_encode(['acc_tt1' => 9])]), true); $is('and cannot set an account they do not see', $r['ok'] ?? null, false); @unlink($jar2);
 // queue-01: تعديل زميل
 $S = function (int $d, string $t) { return ['dayOfWeek' => $d, 'time' => $t]; }; $ctl(['queues' => ['queue1' => ['_id' => 'queue1', 'name' => 'Q', 'slots' => [$S(1, '10:00')], 'active' => true, 'timezone' => 'UTC', 'isDefault' => true]]]);
 $ver = function (string $h) { return preg_match('/name="ver" value="([^"]+)"/', $h, $m) ? $m[1] : ''; }; $h = $web('p=queue&edit=queue1'); $mine = ['_csrf' => $csrf($h), 'action' => 'save', 'queueId' => 'queue1', 'name' => 'Q', 'active' => 1, 'slot_day' => [2], 'slot_time' => ['12:00'], 'day' => [2], 'time' => ['12:00']]; $v1 = $ver($h);
 $ctl(['queues' => ['queue1' => ['slots' => [$S(3, '15:00')]] + $ctl()['queues']['queue1']]]); $h = $web('p=queue', $mine + ['ver' => $v1]); $is('clash is shown', strpos($h, 'id="q-clash"') !== false && strpos($h, '3:00') !== false, true); $web('p=queue', $mine + ['ver' => $ver($h)]); $is('second save keeps the other edit', $ctl()['queues']['queue1']['slots'], [$S(3, '15:00')]);
 $g = $web('p=queue', $mine + ['ver' => $v1, 'reshuffle' => 1]); $is('choices survive an error', [(bool)preg_match('/name="reshuffle"[^>]*checked/', $g), (bool)preg_match('/name="usetz"[^>]*checked/', $g)], [true, false]);
 preg_match("/elements\.force\.value='([a-f0-9]{16})'/", $h, $q); $web('p=queue', $mine + ['ver' => $v1, 'force' => $q[1] ?? '']); $is('chosen on purpose', $ctl()['queues']['queue1']['slots'][0]['time'] ?? '', '12:00');
+// queue-04: الحذف من نافذة قديمة يُرفض، و06 و07: عدد المنتظر
+$ctl(['queues' => ['queue1' => ['isDefault' => true] + $ctl()['queues']['queue1'], 'queue2' => ['_id' => 'queue2', 'name' => 'Q2', 'slots' => [$S(1, '09:00')], 'active' => true, 'timezone' => 'UTC']]]);
+foreach (['postw1' => ['queuedFromProfile' => 'prof1', 'queueId' => 'queue2'], 'postw2' => ['queuedFromProfile' => 'prof1'], 'postw3' => []] as $k => $x) { $mk($k, $k, 'scheduled', 5); if ($x) $ctl(['posts' => [$k => $x + $ctl()['posts'][$k]] + $ctl()['posts']]); }
+$r = $web('p=queue&ajax=wait'); $j = json_decode(substr($r, (int)strpos($r, '{')), true) ?: []; $is('waiting per queue', [$j['q']['queue1']['n'] ?? null, $j['q']['queue2']['n'] ?? null], [1, 1]);
+$h = $web('p=queue'); preg_match('/name="ver" value="([a-f0-9]{16})"><input type="hidden" name="queueId" value="queue2"/', $h, $q); $del = ['_csrf' => $csrf($h), 'action' => 'delete', 'queueId' => 'queue2', 'ver' => $q[1] ?? ''];
+$ctl(['queues' => ['queue2' => ['slots' => [$S(4, '11:00')]] + $ctl()['queues']['queue2']] + $ctl()['queues']]); $web('p=queue', $del); $is('old window cannot delete', isset($ctl()['queues']['queue2']), true);
+$h = $web('p=queue'); preg_match('/name="ver" value="([a-f0-9]{16})"><input type="hidden" name="queueId" value="queue2"/', $h, $q); $web('p=queue', ['ver' => $q[1] ?? ''] + $del); $is('fresh window deletes', isset($ctl()['queues']['queue2']), false);
+foreach (['postw1', 'postw2', 'postw3'] as $k) { $ps = $ctl()['posts']; unset($ps[$k]); $ctl(['posts' => $ps]); }
+// compose-05: النسخة (ب) والفاصل بعد خطأ
+$h = $send(['content' => 'five', 'mode' => 'schedule', 'when' => '2020-01-01T10:00', 'ab_text' => 'five bee', 'ab_gap' => 36]); $is('B text and gap stay', [(bool)preg_match('/name="ab_text"[^>]*>five bee</', $h), (bool)preg_match('/name="ab_gap"[^>]*value="36"/', $h)], [true, true]);
+// compose-09 و10: موعد بعيد أو غير موجود
+$far = (new DateTime('+6 years', $tz))->format('Y-m-d\TH:i'); $y = (int)date('Y') + 1;
+$h = $send(['content' => 'nine', 'mode' => 'schedule', 'when' => $day(3), 'extra_when' => [$far]]); $is('far extra date is refused', [$count('nine'), strpos($h, 'بعيد جدًّا') !== false], [0, true]);
+$send(['content' => 'ten', 'mode' => 'schedule', 'when' => "$y-02-31T10:00"]); $send(['content' => 'ten', 'mode' => 'schedule', 'when' => $day(3), 'extra_when' => ["$y-02-31T10:00"]]); $is('31 February is refused', $count('ten'), 0);
+$send(['content' => 'ten ok', 'mode' => 'schedule', 'when' => $day(3), 'extra_when' => [$day(5)]]); $is('real dates still work', $count('ten ok'), 2);
+// compose-07: ترتيب النموذج هو ترتيب النشر
+$km = array_map(function ($i) { return json_encode(['type' => 'image', 'url' => "https://media.example.com/$i.jpg"]); }, [1, 2, 3]);
+$urls = function (string $t) use ($ctl) { foreach ($ctl()['posts'] as $p) if ($p['content'] === $t) return array_map(function ($m) { return basename($m['url']) . (count(array_intersect(['_k', '_o'], array_keys($m))) ? '!' : ''); }, $p['mediaItems'] ?? []); return null; };
+$send(['content' => 'seven', 'keep_media' => $km, 'media_order' => ['k:https://media.example.com/3.jpg', 'k:https://media.example.com/1.jpg']]); $is('media order', $urls('seven'), ['3.jpg', '1.jpg', '2.jpg']);
+$send(['content' => 'seven b', 'keep_media' => $km]); $is('no order sent, same as before', $urls('seven b'), ['1.jpg', '2.jpg', '3.jpg']);
+// compose-06: زميل عدّل المنشور بعد فتحه
+$pv = function (string $h) { return preg_match('/name="ver" value="([a-f0-9]{16})"/', $h, $m) ? $m[1] : ''; }; $mk('postsix', 'six', 'scheduled', 9);
+[$t, $pn, $h] = $form('p=compose&edit=postsix'); $v = $pv($h); $e6 = ['_csrf' => $t, '_pn' => $pn, 'edit_id' => 'postsix', 'content' => 'six mine', 'accounts' => ['acc_fb1'], 'mode' => 'schedule', 'when' => $day(9), 'ver' => $v];
+$ctl(['posts' => ['postsix' => ['content' => 'six theirs'] + $ctl()['posts']['postsix']] + $ctl()['posts']]); $h = $web('p=compose', $e6);
+$is('their edit is kept and shown', [$ctl()['posts']['postsix']['content'], strpos($h, 'id="cp-clash"') !== false && strpos($h, 'six theirs') !== false, $pv($h) === $v], ['six theirs', true, true]);
+$web('p=compose', $e6); $is('second save is refused too', $ctl()['posts']['postsix']['content'], 'six theirs');
+preg_match("/elements\.force\.value='([a-f0-9]{16})'/", $h, $q); $web('p=compose', ['force' => $q[1] ?? ''] + $e6); $is('mine on purpose', $ctl()['posts']['postsix']['content'], 'six mine');
+[$t, $pn, $h] = $form('p=compose&edit=postsix'); $web('p=compose', ['_csrf' => $t, '_pn' => $pn, 'ver' => $pv($h), 'content' => 'six again'] + $e6); $is('no false alarm', $ctl()['posts']['postsix']['content'], 'six again');
+// compose-13 و14: واتساب ليس وجهة نشر، والمتوقف يظهر برابط
+$ctl(['accx' => [['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA'], ['_id' => 'acc_li9', 'platform' => 'linkedin', 'displayName' => 'Broken', 'needsReconnection' => true]]]); $web('p=ads&refresh=1');
+$h = $form('p=compose&x=' . mt_rand())[2]; $is('only places to publish', [strpos($h, 'value="acc_wa1"') !== false, strpos($h, 'value="acc_li9"') !== false, substr_count($h, 'cp-acc-off"')], [false, false, 1]); $ctl(['accx' => []]);
 // compose-03: اتصالان، يصل إلى أحدهما فقط
 save_connector($db, $wid, 'zernio', ['api_key' => 'k2'], ['profile_id' => 'prof2']); $ctl(['fail' => ['', '422']]); $h = $send(['content' => 'three', 'accounts' => ['acc_fb1', 'acc_x2']]);
 $on = function (string $a) use ($h) { return (bool)preg_match('/name="accounts\[\]" value="' . $a . '"\s+checked/', $h); }; $is('only the failed account stays', [$on('acc_fb1'), $on('acc_x2'), $count('three')], [false, true, 1]);
