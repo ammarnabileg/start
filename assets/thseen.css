@@ -3872,3 +3872,6 @@ main .adq{width:24px;height:24px;min-height:24px}
 /* مكتبة الوسائط: شارة الدقة المنخفضة مقروءة في الوضعين، والبعيد عن الشاشة لا يُرسم */
 .mx-low{background:#FFF5DA;color:#8B5A08;border-radius:4px}html.dark .mx-low{background:#3a2a08;color:#F5C75B}
 div.mx-it{content-visibility:auto;contain-intrinsic-size:auto 124px}
+/* قاعدة المعرفة: قسم كبير لم تصل صفوفه بعد، وصفوفه بعد وصولها لا تُرسم إلا قرب الشاشة */
+.kb-form[data-cold] :is(.kb-scopes,.kb-rows,.kb-add,.kb-sc-add){display:none}
+.kb-many .kb-row{content-visibility:auto;contain-intrinsic-size:auto 96px}
