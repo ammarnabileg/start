@@ -3910,3 +3910,4 @@ button.badge.cb-view{min-height:26px;padding-block:3px}.cb-card a.link{display:b
 /* خطط المحتوى: خطأ وعدّاد تحت الحقل */
 @media (max-width:639px){#it-stage+div{max-height:52vh}}
 .cpl-err{display:block;margin-top:4px;font-size:.8125rem;color:#c02637}html.dark .cpl-err{color:#fda4af}.cpl-cnt{display:block;margin-top:4px;font-size:.75rem;color:rgb(var(--ink-500));text-align:end;direction:ltr}.cpl-cnt.over{color:#c02637;font-weight:700}html.dark .cpl-cnt.over{color:#fda4af}.cpl-err[hidden],.cpl-cnt[hidden]{display:none}[data-step] h2:focus{outline:none}
+#bk-form .peer.sr-only:focus-visible+span{outline:2px solid rgb(var(--brand-600));outline-offset:2px}
