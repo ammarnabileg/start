@@ -83,6 +83,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$cur) throw new ZernioException(t('لم يُحدَّد طابور.'));
             if ($S('ver') !== pub_queue_ver($cur)) throw new ZernioException(t('عدّل شخص آخر هذا الطابور بعد أن فتحت الصفحة، فلم نحذفه. راجع نسخته الحالية ثم احذفه إن أردت.'));
             if (!empty($cur['isDefault']) && count($all) > 1) throw new ZernioException(t('هذا هو الطابور الأساسي. اجعل طابورًا آخر أساسيًا أولًا ثم احذفه.'));
+            $nm = (string)($cur['name'] ?? $qid);
+            if ($S('posts') === 'move') { // النقل أولًا، ولا يُحذف الطابور إلا بعد أن يفرغ
+                $tq = null; foreach ($all as $q) if ((string)$q['_id'] === $S('to') && (string)$q['_id'] !== $qid) $tq = $q;
+                if (!$tq || (isset($tq['active']) && !$tq['active']) || empty($tq['slots'])) throw new ZernioException(t('اختر طابورًا مفعّلًا له مواعيد لتنتقل إليه المنشورات. لم نحذف شيئًا.'));
+                $st = ['s' => 'run', 'op' => 'mv', 'at' => time(), 'n' => $nm, 'to' => (string)($tq['name'] ?? ''), 'by' => (int)$_SESSION['uid']]; pub_queue_rs($st); header('Location: ' . clean_url($to)); response_finish(); @set_time_limit(280);
+                try {
+                    $rs = pub_queue_move($z, $profileId, $qid, (string)$tq['_id']); $left = pub_queue_waiting($z, $profileId, [$cur])[$qid]['n'] ?? 0; $del = false;
+                    if (!$left && !$rs['failed']) { pub_queue_delete($z, $profileId, $qid); $del = true; log_activity('queue.delete', $nm); }
+                    pub_queue_rs(['s' => 'done', 'at' => time(), 'moved' => $rs['moved'], 'bad' => max($rs['failed'], $left), 'why' => $rs['why'], 'del' => $del] + $st);
+                } catch (Throwable $ex) { error_log('queue move: ' . $ex->getMessage()); pub_queue_rs(['s' => 'cut', 'at' => time()] + $st); }
+                exit;
+            }
             pub_queue_delete($z, $profileId, $qid);
             log_activity('queue.delete', (string)($cur['name'] ?? $qid));
             flash('success', t('حُذف الطابور «%s».', (string)($cur['name'] ?? '')));
@@ -105,7 +117,7 @@ if (($_GET['ajax'] ?? '') === 'wait') { // بعد ظهور الصفحة: كم م
                 $pv[$k][] = $dn[(int)$a->format('w')] . ' ' . $dt($a) . ' ' . pub_time($a) . ($a->format('YmdHi') === $b->format('YmdHi') ? '' : ' (' . t('%s بتوقيت الشركة', ($a->format('Ymd') === $b->format('Ymd') ? '' : $dn[(int)$b->format('w')] . ' ') . pub_time($b)) . ')'); }
             } catch (Throwable $ex) { $pv[$k] = null; } }
         foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
-            $r['q'][(string)$q['_id']] = ['pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t('منشورات تنتظر: %s. آخرها %s.', $x['n'], ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.'),
+            $r['q'][(string)$q['_id']] = ['c' => t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $x['n']), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t('منشورات تنتظر: %s. آخرها %s.', $x['n'], ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.'),
                 'del' => $x['n'] ? t('سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟', $nm, $x['n']) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm)]; }
     } catch (Throwable $ex) { error_log('queue wait: ' . $ex->getMessage()); }
     header('Content-Type: application/json; charset=utf-8'); exit(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
@@ -237,9 +249,21 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
       <div class="ui-kpi"><span><?= e(t('المفعّلة')) ?></span><b><?= $on ?></b></div>
       <div class="ui-kpi"><span><?= e(t('مواعيد أسبوعية')) ?></span><b><?= $slotN ?></b></div>
     </div>
+    <?php $can2 = array_values(array_filter($queues, function ($q) { return (!isset($q['active']) || $q['active']) && !empty($q['slots']); })); ?>
+    <dialog id="q-del" class="q-del" aria-labelledby="q-del-t"><form method="post" data-fx-reload><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="ver"><input type="hidden" name="queueId">
+      <h2 id="q-del-t" class="text-base font-bold text-ink-900"><?= e(t('حذف الطابور')) ?></h2><p class="text-sm text-ink-600 mt-1" data-c></p>
+      <fieldset class="mt-4 space-y-3 text-sm"><legend class="font-semibold text-ink-800 mb-2"><?= e(t('ماذا نفعل بهذه المنشورات؟')) ?></legend>
+        <label class="flex items-start gap-2"><input type="radio" name="posts" value="keep" class="mt-1" checked><span><?= e(t('أبقها مجدولة في مواعيدها الحالية')) ?><span class="block text-xs text-ink-500"><?= e(t('راجعها بعد الحذف من صفحة المنشورات، فخدمة النشر لا توضّح ما يحدث لها.')) ?></span></span></label>
+        <label class="flex items-start gap-2"><input type="radio" name="posts" value="move" class="mt-1"><span><?= e(t('انقلها إلى طابور آخر')) ?><span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيدها إلى أقرب المواعيد الفارغة فيه. وإن تعذّر نقل أي منشور فلن يُحذف الطابور.')) ?></span></span></label>
+        <select name="to" class="input w-full" aria-label="<?= e(t('الطابور الذي تنتقل إليه المنشورات')) ?>" hidden><?php foreach ($can2 as $q): ?><option value="<?= e((string)$q['_id']) ?>"><?= e((string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم')) ?></option><?php endforeach; ?></select></fieldset>
+      <div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn bg-red-600 text-[#fff]"><?= e(t('احذف الطابور')) ?></button></div></form></dialog>
     <?php $rs = $fx ? null : pub_queue_rs(); $rsS = (string)($rs['s'] ?? ''); if ($rs && ($rsS === 'run' || time() - (int)$rs['at'] < 900)): $rn = (string)($rs['n'] ?? ''); ?>
     <div class="mb-4 rounded-xl border text-sm p-3 <?= $rsS === 'cut' || !empty($rs['bad']) ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-brand-200 bg-brand-50 text-brand-800' ?>" role="status" id="q-rs" data-s="<?= e($rsS) ?>"><?php
-      if ($rsS === 'run') echo e(t('نوزّع منشورات الطابور «%s» على المواعيد الجديدة. يمكنك متابعة عملك.', $rn));
+      if (($rs['op'] ?? '') === 'mv') { $to = (string)($rs['to'] ?? '');
+        if ($rsS === 'run') echo e(t('ننقل منشورات الطابور «%s» إلى «%s»، ثم نحذفه. يمكنك متابعة عملك.', $rn, $to));
+        elseif ($rsS === 'cut') echo e(t('لم يكتمل نقل منشورات الطابور «%s». راجع الطوابير أدناه، ثم أعد حذفه إن بقي.', $rn));
+        else { echo e(t('منشورات نُقلت إلى الطابور «%s»: %s.', $to, (int)($rs['moved'] ?? 0)) . ' ' . (!empty($rs['del']) ? t('حُذف الطابور «%s».', $rn) : t('لم نحذف الطابور «%s»، ففيه منشورات لم تُنقل: %s.', $rn, (int)($rs['bad'] ?? 0)))); if (empty($rs['del']) && (string)($rs['why'] ?? '') !== '') echo ' ' . e((string)$rs['why']); }
+      } elseif ($rsS === 'run') echo e(t('نوزّع منشورات الطابور «%s» على المواعيد الجديدة. يمكنك متابعة عملك.', $rn));
       elseif ($rsS === 'cut') echo e(t('لم يكتمل توزيع منشورات الطابور «%s». افتح تعديله واحفظه مع إعادة التوزيع مرة أخرى.', $rn));
       else { echo e(t('اكتمل توزيع منشورات الطابور «%s».', $rn) . ' ' . (!empty($rs['moved']) ? t('منشورات تغيّر موعدها: %s.', $rs['moved']) : t('لم يتغير موعد أي منشور.')));
         if (!empty($rs['bad'])) echo ' ' . e(t('منشورات بقيت على موعدها القديم: %s.', $rs['bad']) . ' ' . ((string)($rs['why'] ?? '') !== '' ? $rs['why'] : t('لم تكفها المواعيد القريبة. أضف مواعيد أكثر أو احفظ مرة أخرى.'))); } ?></div>
@@ -290,6 +314,13 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
       function bad() { all.forEach(function (x) { x.textContent = L.bad; }); document.querySelectorAll('[data-qp]').forEach(function (x) { fill(x, null); }); }
       function fill(x, l) { var u = x.querySelector('ul'); u.textContent = ''; (l && l.length ? l : [l ? L.no : L.pv]).forEach(function (v) { var i = document.createElement('li'); i.textContent = v; if (!l) i.className = 'text-amber-800'; u.appendChild(i); }); }
       var R = document.getElementById('q-rs'); if (R && R.dataset.s === 'run') { var n = 0, tick = function () { if (!R.isConnected || ++n > 80) return; fetch(U + (U.indexOf('?') < 0 ? '?' : '&') + 'rs=1', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.s && j.s !== 'run') location.reload(); else setTimeout(tick, 4000); }).catch(function () { setTimeout(tick, 8000); }); }; setTimeout(tick, 3000); }
-      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); document.querySelectorAll('[data-qp]').forEach(function (x) { var q = j.q[x.dataset.qp]; fill(x, q ? q.pv : null); }); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P; a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-confirm] [value=delete]'); if (f) f = f.closest('form'); if (f) f.setAttribute('data-confirm', q.del); }); }).catch(bad); })();</script>
+      var G = document.getElementById('q-del'), gf = G.querySelector('form'), gs = gf.elements.to;
+      function gsync() { var m = gf.elements.posts.value === 'move'; gs.hidden = !m; gs.disabled = !m; }
+      gf.addEventListener('change', gsync); G.querySelector('[data-x]').onclick = function () { G.close(); };
+      if (window.qDel) window.removeEventListener('submit', window.qDel, true); // إعادة رسم الصفحة لا تكرر المستمع
+      window.addEventListener('submit', window.qDel = function (e) { var f = e.target; if (!f.dataset.c || !G.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); // فيه منشورات تنتظر: يختار مصيرها قبل الحذف
+        gf.elements.ver.value = f.elements.ver.value; gf.elements.queueId.value = f.elements.queueId.value; G.querySelector('[data-c]').textContent = f.dataset.c; var n = 0;
+        [].forEach.call(gs.options, function (o) { o.hidden = o.disabled = o.value === f.elements.queueId.value; if (!o.hidden && !n++) gs.value = o.value; }); gf.querySelector('[value=move]').disabled = !n; gf.querySelector('[value=keep]').checked = true; gsync(); G.showModal(); }, true);
+      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); document.querySelectorAll('[data-qp]').forEach(function (x) { var q = j.q[x.dataset.qp]; fill(x, q ? q.pv : null); }); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P; a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-confirm] [value=delete]'); if (f) f = f.closest('form'); if (f) { f.setAttribute('data-confirm', q.del); if (q.n) f.dataset.c = q.c; } }); }).catch(bad); })();</script>
     <?php
 }, ['hideTitle' => true]);
