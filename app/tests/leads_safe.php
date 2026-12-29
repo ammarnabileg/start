@@ -36,4 +36,22 @@ $db->exec("UPDATE crm_acts SET created_at = created_at - INTERVAL 2 MINUTE WHERE
 // prospects-21 و22: البحث
 $find = function (string $q) use ($web) { $r = $web('p=prospects&ajax=rows&page=0&q=' . rawurlencode($q)); $i = strpos($r, '"total":'); return $i === false ? -1 : (int)substr($r, $i + 8); };
 foreach (['Beta Sara' => 1, 'sara beta' => 1, 'nothinghere 966' => 0, '966' => 2, '050 000 0333' => 1, 'Sara 0333' => 1, 'Omar 0333' => 0, '٠٥٠٠٠٠٠٤٤٤' => 1, '%' => 0] as $q => $want) $is("search $q", $find((string)$q), $want);
+// prospects-16 و15 و23: طلب القائمة خفيف، والترتيب يعمل
+$one = function (string $q) use ($web) { $r = $web('p=prospects&ajax=rows&' . $q); $i = strpos($r, '{'); return $i === false ? '' : substr($r, $i); };
+$is('sorted by name', strpos($one('sort=name&dir=1'), 'Omar Gamma') < strpos($one('sort=name&dir=1'), 'Sara Alpha'), true); $is('sorted by name, reversed', strpos($one('sort=name&dir=-1'), 'Omar Gamma') > strpos($one('sort=name&dir=-1'), 'Sara Alpha'), true);
+$is('a row under 2.6 KB', strlen($one('')) / max(1, (int)$db->query("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = $wid")->fetchColumn()) < 2600, true);
+// prospects-17: ما بقي من اليوم ليس متأخرًا
+$is('later today is not late', [crm_next_out(['next_at' => date('Y-m-d H:i:s', min(time() + 60, strtotime(crm_eod())))])['due'], crm_next_out(['next_at' => date('Y-m-d H:i:s', time() - 60)])['due'], crm_next_out(['next_at' => null])['next']], [0, 1, '']);
+$is('tomorrow has a date only', strpos(crm_next_out(['next_at' => date('Y-m-d H:i:s', strtotime(crm_eod()) + 3600)])['next_s'], ':'), false);
+// prospects-19: «الجديد» يبقى بعد التحديث، وتبدأ زيارة جديدة بعد نصف ساعة بلا نشاط
+$sn = function () use ($web) { return preg_match('/"sinceN":(\d+)/', $web('p=prospects'), $m) ? (int)$m[1] : -1; }; $all = (int)$db->query("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = $wid")->fetchColumn();
+$vk = 'crm_lastvisit_' . $wid . '_' . $uid; save_setting($vk, date('Y-m-d H:i:s', time() - 7200)); $db->exec("UPDATE crm_leads SET created_at = NOW() - INTERVAL 1 HOUR WHERE workspace_id = $wid");
+$is('new since the last visit, three times', [$sn(), $sn(), $sn()], [$all, $all, $all]); save_setting($vk, date('Y-m-d H:i:s', time() - 1860)); $is('seen after half an hour away', $sn(), 0);
+// prospects-14: صفحة أخرى تفتح أثناء استيراد طويل
+$rows = []; for ($i = 0; $i < 1500; $i++) $rows[] = ['name' => 'Imp ' . $i, 'phone' => '+9665' . (20000000 + $i), 'email' => "imp$i@test.invalid", 'tags' => 'a,b', 'note' => 'x'];
+$mk = function (string $q, ?array $post) use ($base, $jar) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_TIMEOUT => 90]; if ($post) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); return $c; };
+$mh = curl_multi_init(); $ci = $mk('p=crm_leads', ['action' => 'import', 'rows' => json_encode($rows), '_csrf' => $t]); curl_multi_add_handle($mh, $ci); $co = null; $t0 = microtime(true); $order = [];
+do { curl_multi_exec($mh, $run); if (!$co && microtime(true) - $t0 > 0.4) { $co = $mk('p=prospects&ajax=ids', null); curl_multi_add_handle($mh, $co); $run = 1; } while ($x = curl_multi_info_read($mh)) $order[] = $x['handle'] === $ci ? 'import' : 'page'; curl_multi_select($mh, 0.05); } while ($run || !$co);
+while ($x = curl_multi_info_read($mh)) $order[] = $x['handle'] === $ci ? 'import' : 'page';
+$ir = (string)curl_multi_getcontent($ci); $is('page answers while importing', [$order, (int)preg_replace('/.*"new":(\d+).*/s', '$1', $ir)], [['page', 'import'], 1500]);
 @unlink($jar); echo ($bad ? "$bad failed of $n\n" : "OK leads: $n checks\n"); exit($bad ? 1 : 0);
