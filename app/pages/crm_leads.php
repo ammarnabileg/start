@@ -100,6 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $em = trim((string)($_POST['email'] ?? '')); $ph = trim((string)($_POST['phone'] ?? ''));
         if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $json(['ok' => false, 'error' => t('البريد الإلكتروني غير صحيح.')]);
         if ($ph !== '' && crm_norm_phone($ph) === '') $json(['ok' => false, 'error' => t('الرقم غير صحيح.')]);
+        // مسجّل من قبل: يختار المستخدم، ولا نقول «أُضيف» لعميل لم يُضف. عميل الزميل يرد عليه الشرط التالي دون ذكر اسمه
+        if (!empty($_POST['ask']) && ($dup = crm_dup_lead(0, crm_norm_phone($ph), $em)) && crm_can_edit($dup)) $json(['ok' => true, 'exists' => true, 'name' => (string)$dup['name']]);
         $l = crm_lead_upsert(['source' => 'manual', 'name' => $name, 'company' => $_POST['company'] ?? '', 'title' => $_POST['title'] ?? '',
             'email' => $_POST['email'] ?? '', 'phone' => $_POST['phone'] ?? '', 'owner_id' => $canManage ? null : $uid, 'respect_owner' => 1]);
         if (!empty($l['locked'])) $json(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')]);
@@ -444,6 +446,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $body = trim((isset($ocs[$oc]) ? '[' . $ocs[$oc] . '] ' : '') . (string)($_POST['body'] ?? ''));
         if ($oc !== '' && ($k !== 'call' || !isset($ocs[$oc]))) $json(['ok' => false, 'error' => t('نتيجة المكالمة غير معروفة.')]);
         if ($k === 'note' && $body === '') $json(['ok' => false, 'error' => t('اكتب الملاحظة.')]);
+        if (crm_act_again((int)$l['id'], $k, $body)) $json(['ok' => true, 'again' => true, 'lead' => $out($l)]);
         crm_act_add((int)$l['id'], $k, $body);
         if ($k === 'note' && function_exists('crm_mentions')) crm_mentions($body, (int)$l['id']);
         if ($k === 'call' && in_array($oc, ['no_answer', 'busy'], true)) {

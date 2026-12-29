@@ -85,8 +85,9 @@
   dl.addEventListener('keydown', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return; var rtl = document.documentElement.dir === 'rtl';
     if (e.key === 'ArrowLeft') { e.preventDefault(); navK(rtl ? 1 : -1); } if (e.key === 'ArrowRight') { e.preventDefault(); navK(rtl ? -1 : 1); } });
   function cApply(r, k, j) { var d = jd(r); d[k + 's'] = j.list; upd(r, k + 's', j.list); upd(r, k, j.main); if (k === 'phone') upd(r, 'wa', j.wa); d = jd(r);
-    r.dataset.phone = d.phone ? 1 : 0; r.dataset.email = d.email ? 1 : 0; r.dataset.none = d.phone || d.email ? 0 : 1; contactPaint(d); cDirty = true; }
-  var cDirty = false; dl.addEventListener('close', function () { if (cDirty && window.PRList) { cDirty = false; window.PRList.reload(); } });
+    r.dataset.phone = d.phone ? 1 : 0; r.dataset.email = d.email ? 1 : 0; r.dataset.none = d.phone || d.email ? 0 : 1; if (r === cur) contactPaint(d); dirty.push(r); }
+  var dirty = []; dl.addEventListener('close', function () { if (dirty.length && window.PRList) window.PRList.refresh(dirty); dirty = []; });
+  function no() { toast(L.err, 'error'); }
   $('pd-addc').addEventListener('submit', function (e) { e.preventDefault(); var f = this, r = cur, b = f.querySelector('button'), k = f.k.value, v = f.v.value.trim(); if (!v) return f.v.focus(); b.disabled = true;
     post(C.selfUrl, { action: 'contacts', id: jd(r).id, k: k, op: 'add', v: v }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); f.v.value = ''; cApply(r, k, j); toast(L.saved); }).catch(function () { b.disabled = false; toast(L.err, 'error'); }); });
   $('pd-contact').addEventListener('click', function (e) { if (!e.target.closest('[data-caddo]')) return; var af = $('pd-addc'); af.classList.toggle('hidden'); if (!af.classList.contains('hidden')) af.v.focus(); });
@@ -125,27 +126,28 @@
     r.dataset.cold = '0'; c.className = 'tabular-nums ' + (!j.next ? '' : r.dataset.due === '1' ? 'pr-late' : 'pr-soon'); c.innerHTML = j.next ? ic('calendar', 'w-3 h-3 inline') + ' ' + esc(j.next.slice(0, 5)) : ''; }
   function setNext(idsArr, when, extra) { var d = { action: 'next', when: when, 'ids[]': idsArr }; Object.keys(extra || {}).forEach(function (k) { d[k] = extra[k]; }); return post(C.selfUrl, d); }
   $('pd-next-b').addEventListener('click', function (e) { var b = e.target.closest('[data-when]'); if (!b || !cur) return; var r = cur;
-    setNext([jd(r).id], b.dataset.when, { note: $('pd-next-note').value }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); nextShow(j.next, j.due); rowNext(r, j); toast(L.saved); }); });
+    b.disabled = true; setNext([jd(r).id], b.dataset.when, { note: $('pd-next-note').value }).then(function (j) { b.disabled = false; if (!j.ok) return toast(j.error || L.err, 'error'); if (r === cur) nextShow(j.next, j.due); rowNext(r, j); toast(L.saved); }).catch(function () { b.disabled = false; no(); }); });
   $('pd-next-at').addEventListener('change', function () { var v = this.value, r = cur; if (!v) return;
-    setNext([jd(r).id], 'at', { at: v, note: $('pd-next-note').value }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); nextShow(j.next, j.due); rowNext(r, j); toast(L.saved); }); });
-  $('pd-next-note').addEventListener('change', function () { var r = cur, d = jd(r); if (!d.next) return; setNext([d.id], 'note', { note: this.value }).then(function (j) { if (j.ok) upd(r, 'next_note', j.next_note); }); });
-  function logged(r, j) { acts(j.acts); if (j.last) { upd(r, 'last', j.last); var a = q(r, '[data-c=ago]'); a.textContent = L.today; r.setAttribute('data-s-last', new Date().toISOString().slice(0, 19).replace('T', ' ')); r.dataset.cold = '0'; } }
+    setNext([jd(r).id], 'at', { at: v, note: $('pd-next-note').value }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); if (r === cur) nextShow(j.next, j.due); rowNext(r, j); toast(L.saved); }).catch(no); });
+  $('pd-next-note').addEventListener('change', function () { var r = cur, d = jd(r); if (!d.next) return; setNext([d.id], 'note', { note: this.value }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); upd(r, 'next_note', j.next_note); }).catch(no); });
+  function logged(r, j) { if (r === cur) acts(j.acts); if (j.last) { upd(r, 'last', j.last); var a = q(r, '[data-c=ago]'); a.textContent = L.today; r.setAttribute('data-s-last', new Date().toISOString().slice(0, 19).replace('T', ' ')); r.dataset.cold = '0'; } }
   function log(r, kind, body) { return post(C.selfUrl, { action: 'log', id: jd(r).id, kind: kind, body: body || '' }); }
-  dl.addEventListener('click', function (e) { var b = e.target.closest('[data-kind]'); if (!b || !cur) return; var r = cur, f = $('pd-note-f');
-    log(r, b.dataset.kind, f.b.value).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); f.b.value = ''; logged(r, j); toast(L.logged); }); });
-  $('pd-note-f').addEventListener('submit', function (e) { e.preventDefault(); var r = cur, f = this; if (!f.b.value.trim()) return;
-    log(r, 'note', f.b.value).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); f.b.value = ''; acts(j.acts); toast(L.logged); }); });
+  var busyLog = false; function logBusy(on) { busyLog = on; [].forEach.call(dl.querySelectorAll('[data-kind], #pd-note-f button'), function (x) { x.disabled = on; }); } // ضغطة ثانية قبل الرد لا تسجّل مرتين
+  dl.addEventListener('click', function (e) { var b = e.target.closest('[data-kind]'); if (!b || !cur) return; var r = cur, f = $('pd-note-f'); if (busyLog) return; logBusy(true);
+    log(r, b.dataset.kind, f.b.value).then(function (j) { logBusy(false); if (!j.ok) return toast(j.error || L.err, 'error'); if (r === cur) f.b.value = ''; logged(r, j); toast(L.logged); }).catch(function () { logBusy(false); no(); }); });
+  $('pd-note-f').addEventListener('submit', function (e) { e.preventDefault(); var r = cur, f = this; if (!f.b.value.trim() || busyLog) return; logBusy(true);
+    log(r, 'note', f.b.value).then(function (j) { logBusy(false); if (!j.ok) return toast(j.error || L.err, 'error'); if (r === cur) { f.b.value = ''; acts(j.acts); } toast(L.logged); }).catch(function () { logBusy(false); no(); }); });
   // الضغط على اتصال/واتساب/إيميل في الصف أو البوب أب بيتسجل لوحده
   document.addEventListener('click', function (e) { var a = e.target.closest('#pr [data-log], #pd-contact a'); if (!a) return; var r = a.closest('[data-mk-row]') || cur; if (!r) return;
     var k = a.dataset.log || (/^tel:/.test(a.href) ? 'call' : /wa\.me/.test(a.href) ? 'wa' : 'email'); log(r, k).then(function (j) { if (j.ok) { logged(r, j); } }).catch(function () {}); });
   function tags(t) { $('pd-tags').innerHTML = String(t || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).map(function (x) { return '<span class="pd-tag cp-pop">#' + esc(x) + '<button type="button" data-untag="' + esc(x) + '" title="' + esc(L.untag) + '">×</button></span>'; }).join(''); }
   function upd(r, k, v) { var d = jd(r); d[k] = v; r.dataset.j = JSON.stringify(d); if (k === 'stage' || k === 'owner') r.dataset[k] = String(v); if (k === 'stage' && r.querySelector) { var fs = r.querySelector('.pr-uf [name=stage]'); if (fs) fs.value = v; } if (r === cur) heatPaint(d); }
   function bulk(ids, op, extra) { var d = { action: 'bulk', op: op, 'ids[]': ids }; Object.keys(extra).forEach(function (k) { d[k] = extra[k]; }); return post(C.importUrl, d); }
-  $('pd-stage').addEventListener('change', function () { var v = this.value, r = cur; bulk([jd(r).id], 'stage', { stage: v }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error');
-    upd(r, 'stage', v); var sp = q(r, '[data-stage-pill]'); if (sp) { (sp.firstChild || sp).textContent = C.stages[v] || v; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + v); } r.dataset.sStage = v; if (v === 'won') { confetti(); toast(L.won); } else toast(L.saved); loadActs(r, jd(r)); }); });
-  if ($('pd-owner')) $('pd-owner').addEventListener('change', function () { var v = this.value, r = cur; bulk([jd(r).id], 'owner', { owner: v }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); upd(r, 'owner', +v); toast(L.saved); }); });
+  $('pd-stage').addEventListener('change', function () { var v = this.value, r = cur, was = jd(r).stage, back = function () { if (r === cur) { $('pd-stage').value = was; stagesPaint(was); } }; bulk([jd(r).id], 'stage', { stage: v }).then(function (j) { if (!j.ok) { back(); return toast(j.error || L.err, 'error'); }
+    upd(r, 'stage', v); var sp = q(r, '[data-stage-pill]'); if (sp) { (sp.firstChild || sp).textContent = C.stages[v] || v; sp.className = sp.className.replace(/pr-st-\S+/, 'pr-st-' + v); } r.dataset.sStage = v; if (v === 'won') { confetti(); toast(L.won); } else toast(L.saved); if (r === cur) loadActs(r, jd(r)); }).catch(function () { back(); no(); }); });
+  if ($('pd-owner')) $('pd-owner').addEventListener('change', function () { var el = this, v = el.value, r = cur, was = jd(r).owner, back = function () { if (r === cur) el.value = String(was || 0); }; bulk([jd(r).id], 'owner', { owner: v }).then(function (j) { if (!j.ok) { back(); return toast(j.error || L.err, 'error'); } upd(r, 'owner', +v); dirty.push(r); toast(L.saved); }).catch(function () { back(); no(); }); });
   $('pd-tag-f').addEventListener('submit', function (e) { e.preventDefault(); var t = this.t.value.trim(), r = cur, f = this; if (!t) return;
-    bulk([jd(r).id], 'tag', { tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); if (j.done === 0) { f.t.value = ''; return; } var d = jd(r), nt = (d.tags ? d.tags + ', ' : '') + t; upd(r, 'tags', nt); r.dataset.q += ' ' + t.toLowerCase(); tags(nt); f.t.value = ''; }); });
+    bulk([jd(r).id], 'tag', { tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); if (j.done === 0) { f.t.value = ''; return; } var d = jd(r), nt = (d.tags ? d.tags + ', ' : '') + t; upd(r, 'tags', nt); r.dataset.q += ' ' + t.toLowerCase(); dirty.push(r); if (r === cur) { tags(nt); f.t.value = ''; } }).catch(no); });
 
   /* ---------- تفاعل إضافي في البوب أب ---------- */
   function idEdit(on) { $('pd-idv').classList.toggle('hidden', on); $('pd-sub').classList.toggle('hidden', on); $('pd-idf').classList.toggle('hidden', !on);
@@ -156,15 +158,15 @@
   $('pd-idf').addEventListener('submit', function (e) { e.preventDefault(); var f = this, r = cur;
     post(C.selfUrl, { action: 'edit', id: jd(r).id, name: f.name.value, title: f.title.value, company: f.company.value }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error');
       upd(r, 'name', j.name); upd(r, 'title', j.title); upd(r, 'company', j.company); $('pd-name').textContent = j.name; subSet(j.title, j.company);
-      $('pd-av').textContent = j.name.trim().charAt(0).toUpperCase(); var nb = q(r, 'b'); if (nb) nb.textContent = j.name; idEdit(false); toast(L.saved); }).catch(function () { toast(L.err, 'error'); }); });
+      $('pd-av').textContent = j.name.trim().charAt(0).toUpperCase(); var nb = r.querySelector && (r.querySelector('.pr-nm bdi') || r.querySelector('b')); if (nb) nb.textContent = j.name; dirty.push(r); /* الاسم وحده: .pr-nm يحمل أزرار الصف والشركة */ idEdit(false); toast(L.saved); }).catch(function () { toast(L.err, 'error'); }); });
   // نسخ الرقم/الإيميل
   dl.addEventListener('click', function (e) { var c = e.target.closest('[data-copy]'); if (!c) return; e.preventDefault(); e.stopPropagation();
     var v = c.dataset.copy, ok = function () { toast(L.copied); c.classList.add('ok'); setTimeout(function () { c.classList.remove('ok'); }, 1200); };
     if (navigator.clipboard) navigator.clipboard.writeText(v).then(ok, ok); else ok(); }, true);
   // شيل تاج (مع تراجع)
   dl.addEventListener('click', function (e) { var b = e.target.closest('[data-untag]'); if (!b || !cur) return; var r = cur, t = b.dataset.untag, old = jd(r).tags;
-    post(C.selfUrl, { action: 'untag', id: jd(r).id, tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); upd(r, 'tags', j.tags); tags(j.tags);
-      undoBar(t, function () { bulk([jd(r).id], 'tag', { tag: t }).then(function (k) { if (k.ok) { upd(r, 'tags', old); if (cur === r) tags(old); } }); }); }); });
+    post(C.selfUrl, { action: 'untag', id: jd(r).id, tag: t }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); upd(r, 'tags', j.tags); dirty.push(r); if (cur === r) tags(j.tags);
+      undoBar(t, function () { bulk([jd(r).id], 'tag', { tag: t }).then(function (k) { if (!k.ok) return toast(k.error || L.err, 'error'); upd(r, 'tags', old); if (cur === r) tags(old); }).catch(no); }); }).catch(no); });
   function undoBar(label, fn) { var u = document.createElement('div'); u.className = 'pd-undo cp-pop'; u.innerHTML = '<span>#' + esc(label) + ' ✕</span><button type="button">' + esc(L.undo) + '</button>';
     dl.appendChild(u); var tm = setTimeout(function () { u.remove(); }, 5000); u.querySelector('button').onclick = function () { clearTimeout(tm); u.remove(); fn(); }; }
   // نتائج سريعة بتتكتب في الملاحظة
@@ -222,6 +224,6 @@
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-lead-pop]'); if (!b) return; e.preventDefault(); openId(+b.dataset.leadPop); });
   dl.addEventListener('close', function () { if (H.onClose && cur) H.onClose(jd(cur)); });
   function touched(r) { q(r, '[data-c=ago]').textContent = L.today; r.setAttribute('data-s-last', new Date().toISOString().slice(0, 19).replace('T', ' ')); r.dataset.cold = '0'; }
-  window.LeadPopup = { log: log, touched: touched, cur: function () { return cur; }, refresh: refresh, reload: function () { if (cur) loadActs(cur, jd(cur)); }, onData: function (f) { HK.data.push(f); }, onOpen: function (f) { HK.open.push(f); }, confetti: confetti, hostRows: function () { return vis(); }, H: function () { return H; }, open: open, openId: openId, jd: jd, upd: upd, rowNext: rowNext, setNext: setNext, bulk: bulk, host: function (h) { H = h || {}; } };
+  window.LeadPopup = { swap: function (a, b) { if (cur === a) cur = b; }, log: log, touched: touched, cur: function () { return cur; }, refresh: refresh, reload: function () { if (cur) loadActs(cur, jd(cur)); }, onData: function (f) { HK.data.push(f); }, onOpen: function (f) { HK.open.push(f); }, confetti: confetti, hostRows: function () { return vis(); }, H: function () { return H; }, open: open, openId: openId, jd: jd, upd: upd, rowNext: rowNext, setNext: setNext, bulk: bulk, host: function (h) { H = h || {}; } };
   var lm = /[?&]lead=(\d+)/.exec(location.search); if (lm && !/[?&]p=crm_leads/.test(location.search) && !/^\/crm_leads\/?$/.test(location.pathname)) openId(+lm[1]);
 })();
