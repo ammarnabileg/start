@@ -1161,7 +1161,7 @@ function notif_tender_url(array $n): string { if (!can('tenders.view') || !modul
 function notif_add(int $wid, ?int $uid, ?int $leadId, string $kind, $body): void
 {
     if (is_array($body)) {
-        $key = (string)array_shift($body); $args = array_map(function ($v) { return note_fit((string)$v, 200); }, array_values($body));
+        $key = (string)array_shift($body); $args = array_map(function ($v) { return note_fit(is_array($v) ? $v : (string)$v, 300); }, array_values($body));
         if (mb_strlen($key) <= 300) { try { db()->prepare('INSERT INTO crm_notifs (workspace_id, user_id, lead_id, kind, body, args) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $uid ?: null, $leadId, $kind, $key, json_encode($args, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]); return; } catch (PDOException $e) { if ((int)($e->errorInfo[1] ?? 0) !== 1054) throw $e; } }
         $body = t($key, ...array_map('note_text', $args)); // العمود لم يُضف بعد (بين النشر وأول طلب)
     }
@@ -2228,7 +2228,7 @@ function crm_seq_sync(bool $force = false): array
                             if ($rc === 'unsubscribe') db()->prepare('UPDATE crm_leads SET unsub = 1 WHERE id = ?')->execute([(int)$l['id']]);
                             if (in_array($rc, ['willing_to_meet', 'follow_up_question', 'person_referral', ''], true)) {
                                 db()->prepare("UPDATE crm_leads SET next_at = IF(next_at IS NULL OR next_at > NOW(), NOW(), next_at), next_note = ?, last_contact_at = NOW() WHERE id = ?")->execute([note('ردّ على السلسلة: تابِع الآن'), (int)$l['id']]);
-                                crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'reply', ['%s ردّ على سلسلة Apollo: %s', (string)$l['name'], $cls[$rc] ?? t('رد جديد')]);
+                                crm_notify($l['owner_id'] ? (int)$l['owner_id'] : null, (int)$l['id'], 'reply', ['%s ردّ على سلسلة Apollo: %s', (string)$l['name'], isset($cls[$rc]) ? note_by(function () use ($rc) { return crm_reply_classes()[$rc]; }) : note('رد جديد')]);
                             }
                         }
                     }
