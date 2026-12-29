@@ -164,7 +164,7 @@
   function bulk(op, keys, btn, sure) {
     if (!keys.length) { toast(X.pickFirst, true); return; }
     // التحليل يستهلك رصيدًا والأرشفة تخفي محادثات: تأكيد بالعدد قبل البدء
-    if (!sure && keys.length > 1 && (op === 'classify' || op === 'archive')) { fxOk((op === 'classify' ? X.confirmAi : X.archAsk).replace('%s', keys.length), function () { bulk(op, keys, btn, true); }, { danger: false }); return; }
+    if (!sure && keys.length > 1 && (op === 'classify' || op === 'archive')) { fxOk((op === 'classify' ? X.confirmAi : X.archAsk).replace('%s', keys.length), function () { bulk(op, keys, btn, true); }, { danger: false, ok: op === 'archive' ? X.arch : X.go }); return; }
     btn.disabled = true; btn.classList.add('animate-pulse');
     var size = op === 'classify' ? 40 : 25, done = 0, bad = 0, why = '';
     (function next(i) {
@@ -179,7 +179,7 @@
 
   /* ---------- حملة الرسائل ---------- */
   var dlg = document.getElementById('camp-dlg'), form = document.getElementById('camp-form'), mode = 'selected';
-  function openCamp() { if (!dlg || dlg.open) return; mode = sel.size ? 'selected' : 'all'; setMode(mode); document.getElementById('camp-err').textContent = ''; dlg.showModal(); setTimeout(function () { form.message.focus(); }, 50); }
+  function openCamp() { if (!dlg || dlg.open) return; mode = sel.size ? 'selected' : ''; setMode(mode); document.getElementById('camp-err').textContent = ''; dlg.showModal(); setTimeout(function () { form.message.focus(); }, 50); }
   function setMode(m) { mode = m; document.querySelectorAll('#camp-mode [data-mode]').forEach(function (a) { a.classList.toggle('on', a.dataset.mode === m); a.setAttribute('aria-pressed', a.dataset.mode === m ? 'true' : 'false'); }); }
   if (dlg) {
     document.querySelectorAll('#camp-mode [data-mode]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); setMode(a.dataset.mode); }); });
@@ -187,16 +187,17 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var err = document.getElementById('camp-err'), go = document.getElementById('camp-go');
+      if (!mode) { err.textContent = X.pickWho; document.querySelector('#camp-mode [data-mode]').focus(); return; } // لا يبدأ على «كل المحادثات» دون اختيار
       if (mode === 'selected' && !sel.size) { err.textContent = X.pickFirst; return; }
       go.disabled = true; err.textContent = '';
       var data = { action: 'camp_create', mode: mode, items: mode === 'selected' ? [...sel] : [], platform: X.platform, acct: X.acct, status: X.status, name: form.name.value, limit: form.limit.value, message: form.message.value,
-        personalize: form.personalize && form.personalize.checked ? 1 : '', only24: form.only24.checked ? 1 : '', skip_bad: form.skip_bad.checked ? 1 : '', per_minute: form.per_minute.value };
+        personalize: form.personalize && form.personalize.checked ? 1 : '', only24: form.only24.checked ? 1 : '', skip_bad: form.skip_bad.checked ? 1 : '', overlap: form.skip_busy.checked ? '' : 1, per_minute: form.per_minute.value };
       if (mode === 'selected') { var nn = {}; sel.forEach(function (k) { var c = String(k).split('|')[0]; if (nms[c]) nn[c] = nms[c]; }); data.names = JSON.stringify(nn); }
       var fail = function (d) { err.textContent = (d && d.error) || X.err; go.disabled = false; };
       // العدد الفعلي أولًا: لا تبدأ حملة قبل أن ترى كم عميلًا ستصل
       post(Object.assign({ dry: 1 }, data)).then(function (d) {
         if (d.error) return fail(d);
-        return fxAsk(f2(X.campAsk, d.total, d.skipped) + (d.more ? ' ' + X.campMore : ''), { ok: X.start }).then(function (ok) {
+        return fxAsk(f2(X.campAsk, d.total, d.skipped) + (d.busy ? ' ' + f2(X.busy, d.busy) : '') + (d.more ? ' ' + X.campMore : ''), { ok: X.start }).then(function (ok) {
           if (!ok) { go.disabled = false; return; }
           return post(data).then(function make(r) {
             // نص أُرسل خلال 24 ساعة: يُسأل عنه قبل إنشاء حملة ثانية
@@ -234,16 +235,52 @@
         + '<div class="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] text-ink-500"><span>' + X.sent + ': <b class="text-ink-900">' + c.sent + '</b>/' + c.total + '</span>' + (c.failed ? '<span class="text-red-600">' + X.failed + ': ' + c.failed + '</span>' : '') + (c.unsure ? '<span class="text-amber-700" title="' + esc(X.unsureT) + '">' + X.unsureL + ': ' + c.unsure + '</span>' : '') + (c.skipped ? '<span>' + X.skippedL + ': ' + c.skipped + '</span>' : '') + '<span>' + X.left + ': ' + c.left + '</span>' + (c.eta_min ? '<span>' + X.eta.replace('%s', c.eta_min) + '</span>' : '') + '<span class="ms-auto">' + esc(c.created) + '</span></div>'
         + '<div class="flex gap-1.5 mt-2.5 ctl"></div>';
       row.querySelector('b').textContent = c.name;
+      if (c.why) { var wy = document.createElement('p'); wy.className = 'mt-2 text-xs text-amber-700'; wy.dir = 'auto'; wy.textContent = X.why.replace('%s', c.why); row.querySelector('.ctl').before(wy); }
       var ctl = row.querySelector('.ctl'), btn = function (op, label, cls) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn-ghost !py-1 !px-2.5 !text-xs ' + (cls || ''); b.textContent = label; b.onclick = function () { var go = function () { b.disabled = true; post({ action: 'camp_ctl', id: c.id, op: op }).then(function (d) { if (d.error) toast(d.error, true); }).catch(function () { toast(X.err, true); }).then(function () { tick(true); }); }; if (op === 'cancel') fxOk(X.confirmCancel, go); else if (op === 'retry') fxOk(X.retryQ.replace('%s', c.unsure), go, { danger: false, ok: X.retry }); else go(); }; ctl.appendChild(b); };
       if (c.status === 'running') btn('pause', X.pause);
       if (c.status === 'paused') btn('resume', X.resume);
       if (c.status === 'running' || c.status === 'paused') btn('cancel', X.cancel, '!text-red-600');
       if (c.unsure && c.status !== 'cancelled') btn('retry', X.retry);
+      if (c.failed || c.skipped || c.unsure) { var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'btn-ghost !py-1 !px-2.5 !text-xs'; mb.textContent = X.missed; mb.onclick = function () { missed(c, mb); }; ctl.appendChild(mb); }
       box.appendChild(row);
     });
     dockEl.querySelector('[data-dock-x]').onclick = function () { dock(false); };
     return live;
   }
+  /** من لم تصلهم الرسالة: الاسم والسبب ورابط المحادثة، وإعادة لمن رفضته المنصة صراحةً وحده */
+  function missed(c, btn) {
+    btn.disabled = true;
+    post({ action: 'camp_ctl', id: c.id, op: 'items' }).then(function (d) {
+      if (d.error) throw d;
+      var g = document.createElement('dialog'); g.className = 'psx-dlg w-[min(520px,94vw)] p-0 shadow-2xl backdrop:bg-ink-900/40'; g.setAttribute('aria-labelledby', 'miss-t');
+      g.innerHTML = '<div class="flex items-center gap-2 px-5 h-14 border-b border-ink-200"><b id="miss-t" class="flex-1 truncate text-ink-900" dir="auto"></b><button type="button" class="x p-2 rounded-lg text-ink-500 hover:bg-ink-100">✕</button></div><ul class="ib-miss divide-y divide-ink-100 overflow-y-auto"></ul><div class="ft hidden px-5 py-3 border-t border-ink-200"></div>';
+      g.querySelector('#miss-t').textContent = X.missT.replace('%s', c.name); g.querySelector('.x').setAttribute('aria-label', X.close); g.querySelector('.x').onclick = function () { g.close(); }; g.addEventListener('close', function () { g.remove(); });
+      var ul = g.querySelector('ul'), n = 0;
+      if (!d.items.length) ul.innerHTML = '<li class="p-5 text-sm text-ink-500 text-center">' + esc(X.missNone) + '</li>';
+      d.items.forEach(function (i) { n += i.again; var li = document.createElement('li'); li.className = 'px-5 py-3 text-sm';
+        li.innerHTML = '<div class="flex items-center gap-2"><a class="link font-medium truncate" dir="auto"></a><span class="text-xs text-ink-500 shrink-0">' + esc(i.plat) + '</span><span class="ms-auto shrink-0 text-xs ' + (i.st === 'failed' ? 'text-red-600' : i.st === 'unsure' ? 'text-amber-700' : 'text-ink-500') + '">' + esc(X.missSt[i.st] || i.st) + '</span></div><p class="text-xs text-ink-600 mt-1" dir="auto">' + esc(i.why) + '</p>';
+        var a = li.querySelector('a'); a.href = i.url; a.textContent = i.name || i.plat; ul.appendChild(li); });
+      if (n && c.status !== 'cancelled') { var ft = g.querySelector('.ft'), rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn-primary !py-1.5 !text-xs'; rb.textContent = X.againB.replace('%s', n); ft.appendChild(rb); ft.classList.remove('hidden');
+        rb.onclick = function () { rb.disabled = true; post({ action: 'camp_ctl', id: c.id, op: 'again' }).then(function (r) { if (r.error) throw r; g.close(); tick(true); }).catch(function (r) { rb.disabled = false; toast((r && r.error) || X.err, true); }); }; }
+      document.body.appendChild(g); g.showModal();
+    }).catch(function (r) { toast((r && r.error) || X.err, true); }).then(function () { btn.disabled = false; });
+  }
+
+  // رسائل أقدم من المئة الظاهرة: تُضاف فوق، ويبقى ما تقرؤه في مكانه
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-older-go]'); if (!b) return; var t = document.getElementById('thread'), box = b.parentNode, u = new URL(location.href);
+    b.disabled = true; b.setAttribute('aria-busy', 'true');
+    u.searchParams.set('older', b.dataset.olderGo);
+    fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.error) throw d; if (!box.isConnected) return; // انتقل إلى محادثة أخرى
+      var tp = document.createElement('template'); tp.innerHTML = d.html; [].slice.call(tp.content.children).forEach(function (x) { if (x.dataset.mid && t.querySelector('[data-mid="' + CSS.escape(x.dataset.mid) + '"]')) x.remove(); });
+      var days = tp.content.querySelectorAll('[data-day]'), last = days[days.length - 1], same = last && t.querySelector('[data-day="' + last.dataset.day + '"]'), h = t.scrollHeight, y = t.scrollTop; if (same) same.remove(); // اليوم الواحد عنوان واحد
+      var f = tp.content.querySelector('[data-mid]'); t.setAttribute('aria-live', 'off'); box.after(tp.content); t.scrollTop = y + t.scrollHeight - h;
+      setTimeout(function () { t.setAttribute('aria-live', 'polite'); }, 500);
+      if (d.next) { b.dataset.olderGo = d.next; b.disabled = false; b.removeAttribute('aria-busy'); } else { box.remove(); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); } }
+    }).catch(function (d) { b.disabled = false; b.removeAttribute('aria-busy'); toast((d && d.error) || X.olderErr, true); });
+  });
+
   // كل 5 ثواني لو فيه حملة شغالة (بتبعت دفعة)، وإلا كل 30 ثانية تحديث بس
   function tick(statusOnly) {
     clearTimeout(timer);
@@ -284,7 +321,7 @@
     if (e.key === 'j' || e.key === 'k') { var n = its[Math.max(0, Math.min(its.length - 1, cur + (e.key === 'j' ? 1 : -1)))]; if (n) { n.querySelector('a').click(); n.scrollIntoView({ block: 'nearest' }); } e.preventDefault(); }
     if (e.key === 'x' && its[cur]) { var k = its[cur].dataset.key; sel.has(k) ? sel.delete(k) : sel.add(k); persist(); apply(); }
     if (e.key === 'r') { var t = document.querySelector('#ibx-compose textarea'); if (t) { t.focus(); e.preventDefault(); } }
-    if (e.key === 'e') { var a = document.querySelector('[data-ibx-archive]'); if (a) fxOk(X.archAsk.replace('%s', 1), function () { a.click(); }, { danger: false }); }
+    if (e.key === 'e') { var a = document.querySelector('[data-ibx-archive]'); if (a) { if (X.status === 'archived') a.click(); else fxOk(X.archOne, function () { a.click(); }, { danger: false, ok: X.arch }); } }
     if (e.key === '/') { var q = document.getElementById('ibx-q'); if (q) { q.focus(); e.preventDefault(); } }
   });
   // اسم الملف المرفق ظاهر ويمكن إزالته قبل الإرسال

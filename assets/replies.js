@@ -71,7 +71,8 @@
     }
     d.querySelector('.add').onclick = function () {
       var sc = d.querySelector('.sc'), bd = d.querySelector('.bd');
-      post({ action: 'reply_save', shortcut: sc.value, body: bd.value }).then(function (r) { if (r.error) { say(r.error); sc.focus(); return; } R.items = r.items; sc.value = ''; bd.value = ''; draw(); sc.focus(); }).catch(function () { say((window.T && T.liveFailed) || 'Error'); });
+      var save = function (x) { return post(Object.assign({ action: 'reply_save', shortcut: sc.value, body: bd.value }, x)); };
+      save({}).then(function (r) { return r.dup && r.can && r.ask && window.fxAsk ? fxAsk(r.ask, { ok: R.swap || R.save }).then(function (y) { return y ? save({ replace: 1 }) : null; }) : r; }).then(function (r) { if (!r) return; if (r.error) { say(r.error); sc.focus(); return; } R.items = r.items; sc.value = ''; bd.value = ''; draw(); sc.focus(); }).catch(function () { say((window.T && T.liveFailed) || 'Error'); });
     };
     d.querySelector('.x').onclick = function () { d.close(); };
     d.addEventListener('close', function () { d.remove(); });

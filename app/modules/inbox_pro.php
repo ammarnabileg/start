@@ -28,7 +28,7 @@ function ip_scan(Zernio $z, array $filters, array $f, int $wid, int $me): array
     for ($i = 0; $i < 10; $i++) {
         $r = ip_conversations($z, ['limit' => 100, 'cursor' => $cur] + $filters);
         foreach ($r['data'] ?? [] as $c) {
-            $id = (string)($c['id'] ?? ''); if ($id === '' || ($f['unread'] && empty($c['unreadCount'])) || ($want !== null && !isset($want[$id]))) continue;
+            $id = (string)($c['id'] ?? ''); if ($id === '' || !acc_ok((string)($c['accountId'] ?? '')) || ($f['unread'] && empty($c['unreadCount'])) || ($want !== null && !isset($want[$id]))) continue;
             if ($f['state'] === 'open' && ($meta[$id]['state'] ?? 'open') !== 'open') continue;
             $out[$id] = $c;
         }
