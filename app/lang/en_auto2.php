@@ -10424,4 +10424,8 @@ Here is your quote: %s
     "نُفّذ قبل التوقف: %s. تحقق منه قبل إعادة الطلب حتى لا يتكرر." => "Done before it stopped: %s. Check it before asking again so it isn't repeated.",
     "لم يرجع النموذج تصنيفًا مفهومًا. أعد المحاولة، أو اختر نموذجًا آخر." => "The model didn't return a usable classification. Try again or pick another model.",
     "توليد الصور" => "Image generation",
+    "صُنّفت %s محادثة." => "%s conversations classified.",
+    "لا توجد رسائل جديدة لتصنيفها." => "No new messages to classify.",
+    "يحدد العاجل ونية الشراء في أحدث الرسائل، ويُحسب من رصيد الذكاء الاصطناعي" => "Marks urgent messages and buying intent in the latest messages. Uses AI credit",
+    "صنّف الآن" => "Classify now",
 ];

@@ -573,6 +573,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
         <?php if ($fN): ?><a href="<?= e(url('inbox', array_intersect_key($base, ['folder' => 1, 'q' => 1]))) ?>" class="link text-xs !text-ink-500"><?= e(t('امسح الفلاتر')) ?></a><?php endif; ?></div>
       </form>
       <?php if ($folder === 'inbox'): ?><button type="button" id="camp-dock-btn" aria-expanded="false" aria-controls="camp-dock" class="tb h-10 gap-2 px-3 text-sm"><?= ui_icon('megaphone', 'w-4 h-4') ?><span><?= e(t('الحملات')) ?></span><span id="camp-live" class="hidden w-2 h-2 rounded-full bg-lime-500 animate-pulse"></span></button><?php endif; ?>
+      <?php if ($folder === 'inbox' && $convs && can('ai.use') && (can('inbox.reply') || can('inbox.manage')) && ai_feature_on('classify_btn') && ai_connection()): ?><button type="button" id="ibx-cls" class="tb h-10 gap-2 px-3 text-sm" title="<?= e(t('يحدد العاجل ونية الشراء في أحدث الرسائل، ويُحسب من رصيد الذكاء الاصطناعي')) ?>"><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('صنّف الآن')) ?></span></button><?php endif; ?>
     </div>
 
     <?php if ($folder === 'requests'): ?>
