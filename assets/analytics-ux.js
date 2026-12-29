@@ -82,25 +82,41 @@
       c.classList.add('cursor-pointer', 'transition', 'hover:ring-2', 'hover:ring-brand-500'); c.title = (c.title ? c.title + '\n' : '') + A.schedHint;
     });
     document.addEventListener('click', function (e) {
-      var c = e.target.closest && e.target.closest('.an-cell'); if (!c) return;
+      var c = e.target.closest && e.target.closest('.an-cell'); if (!c) return; plan(c);
+    });
+    document.addEventListener('focusin', function (e) {
+      var c = e.target.closest && e.target.closest('.an-cell'); if (!c || c.dataset.hint) return; c.dataset.hint = '1';
+      c.setAttribute('aria-label', (c.getAttribute('aria-label') || c.textContent.trim()) + '. ' + A.schedHint);
+    });
+  }
+  // لوحة المفاتيح: الأسهم تنتقل بين الخانات، وEnter يجدول
+  document.addEventListener('keydown', function (e) {
+    var c = e.target.closest && e.target.closest('.an-cell'); if (!c || c !== e.target) return;
+    if ((e.key === 'Enter' || e.key === ' ') && A.compose) { e.preventDefault(); plan(c); return; }
+    var mv = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key]; if (!mv || c.tagName !== 'TD') return;
+    var n = c.closest('table').querySelector('.an-cell[data-d="' + (+c.dataset.d + mv[0]) + '"][data-h="' + (+c.dataset.h + mv[1]) + '"]'); e.preventDefault(); if (!n) return;
+    c.tabIndex = -1; n.tabIndex = 0; n.focus();
+  });
+  function plan(c) {
       var dow = (+c.dataset.d + 1) % 7, h = +c.dataset.h, d = now0(), hr = d.getHours(); d.setMinutes(0, 0, 0);
       var add = (dow - d.getDay() + 7) % 7; if (add === 0 && hr >= h) add = 7; d.setDate(d.getDate() + add); d.setHours(h);
       var p2 = function (n) { return ('0' + n).slice(-2); };
       location.href = A.compose + '&when=' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(h) + ':00';
-    });
   }
 
   /* ---------- اختصارات ---------- */
+  function keysOff(v) { try { if (v === undefined) return localStorage.getItem('an_keys_off') === '1'; if (v) localStorage.setItem('an_keys_off', '1'); else localStorage.removeItem('an_keys_off'); } catch (e) {} return false; }
   function help() {
     var d = document.createElement('dialog'); d.className = 'w-[min(440px,94vw)] p-0 rounded-2xl border border-ink-200 bg-white shadow-2xl backdrop:bg-ink-900/40';
     d.innerHTML = '<div class="flex items-center px-5 h-12 border-b border-ink-200"><b class="flex-1 text-sm text-ink-900"></b><button type="button" class="x p-1.5 rounded-lg text-ink-400 hover:bg-ink-100" aria-label="' + esc(A.close || '') + '">✕</button></div><div class="p-4 grid gap-1.5 text-sm"></div>';
     d.querySelector('b').textContent = A.keysTitle;
     A.keys.forEach(function (k) { var r = document.createElement('div'); r.className = 'flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 hover:bg-ink-50'; r.innerHTML = '<span class="text-ink-700"></span><span class="flex gap-1">' + k[0].split(' ').map(function (x) { return '<kbd class="min-w-[1.6rem] text-center rounded-md border border-ink-300 border-b-2 bg-ink-50 px-1.5 py-0.5 text-[11px] font-mono text-ink-700">' + esc(x) + '</kbd>'; }).join('') + '</span>'; r.querySelector('span').textContent = k[1]; d.querySelector('.grid').appendChild(r); });
+    var ol = document.createElement('label'); ol.className = 'flex items-center gap-2 px-2 pt-3 mt-2 border-t border-ink-100 text-ink-700'; ol.innerHTML = '<input type="checkbox"> '; ol.appendChild(document.createTextNode(A.keysOff)); ol.firstChild.checked = keysOff(); ol.firstChild.onchange = function () { keysOff(this.checked); }; d.lastElementChild.appendChild(ol);
     d.querySelector('.x').onclick = function () { d.close(); }; d.addEventListener('close', function () { d.remove(); }); document.body.appendChild(d); d.showModal();
   }
   var hb = $('#an-help'); if (hb) hb.onclick = help;
   document.addEventListener('keydown', function (e) {
-    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]') || keysOff()) return;
     // ⇧1-7: القسم (كان مكتوبًا في القائمة ولا يعمل)
     var sk = e.shiftKey && /^Digit([1-9])$/.exec(e.code || ''); if (sk) { var sl = $('#an-sec [data-sec-k="' + sk[1] + '"]'); if (sl) { e.preventDefault(); location.href = sl.href; } return; }
     var rng = /^[1-9]$/.test(e.key) ? $('#an-bar [data-key="' + e.key + '"]') : null;

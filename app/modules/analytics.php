@@ -46,7 +46,8 @@ function an_try(callable $fn): array
         if ($st === 400 || $st === 404 || $st === 422) {
             return [null, t('البيانات دي مش متاحة للحساب ده دلوقتي.')];
         }
-        return [null, trim(str_ireplace('Zernio', t('خدمة النشر'), $msg))];
+        error_log('analytics ' . $st . ': ' . mb_substr($msg, 0, 300)); // نص المزوّد للسجل، لا للمستخدم
+        return [null, $st === 429 ? t('عدد الطلبات كبير الآن. انتظر دقيقة ثم أعد المحاولة.') : t('تعذّر جلب هذا الجزء من خدمة النشر. حدّث الصفحة بعد قليل.')];
     } catch (Throwable $t) {
         return [null, t('حصلت مشكلة وإحنا بنجيب البيانات. جرب تاني بعد شوية.')];
     }
@@ -192,7 +193,7 @@ function an_post_insights(array $posts): array
 /** #48 الحملات = التاجات: تقرير واحد لكل حملة من منشورات الفترة */
 function an_campaign_stats(array $posts): array
 {
-    $tm = an_tags_map(); if (!$tm) return [];
+    $tm = an_tags_map(array_map(function ($p) { return (string)($p['_id'] ?? ''); }, $posts)); if (!$tm) return [];
     $out = [];
     foreach ($posts as $p) {
         foreach ($tm[(string)($p['_id'] ?? '')] ?? [] as $tg) {
@@ -529,12 +530,18 @@ function an_heat_style(float $x): string
 }
 
 /** خريطة حرارية أيام × ساعات. $grid[day0..6][hour0..23] = قيمة. $tip(d,h,v) بيرجع نص التلميح */
-function an_heatmap(array $grid, callable $tip): string
+/** عدد المنشورات بصيغته: لا منشورات، منشور واحد، منشوران، 5 منشورات */
+function an_posts_n(int $n): string
+{
+    return $n === 0 ? t('لا منشورات') : ($n === 1 ? t('منشور واحد') : ($n === 2 ? t('منشوران') : t('%s منشور', $n)));
+}
+
+function an_heatmap(array $grid, callable $tip, string $name = ''): string
 {
     $mx = 0;
     foreach ($grid as $row) foreach ($row as $v) $mx = max($mx, (float)$v);
     $dn = an_day_names();
-    $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr">';
+    $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr" aria-label="' . e($name !== '' ? $name : t('التفاعل حسب اليوم والساعة')) . '">';
     $out .= '<thead><tr><th></th>';
     for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(lang() === 'ar' ? an_hour_label($h) : date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
     $out .= '</tr></thead><tbody>';
@@ -543,7 +550,7 @@ function an_heatmap(array $grid, callable $tip): string
         for ($h = 0; $h < 24; $h++) {
             $v = (float)($grid[$d][$h] ?? 0);
             $tt = e($tip($d, $h, $v));
-            $out .= '<td class="an-cell w-6 h-6 min-w-[1.25rem] rounded" data-d="' . $d . '" data-h="' . $h . '" style="' . an_heat_style($mx > 0 ? $v / $mx : 0) . '" title="' . $tt . '" aria-label="' . $tt . '"></td>';
+            $out .= '<td class="an-cell w-6 h-6 min-w-[1.25rem] rounded" data-d="' . $d . '" data-h="' . $h . '" tabindex="' . ($d === 0 && $h === 0 ? 0 : -1) . '" style="' . an_heat_style($mx > 0 ? $v / $mx : 0) . '" title="' . $tt . '" aria-label="' . $tt . '"></td>';
         }
         $out .= '</tr>';
     }
@@ -761,10 +768,10 @@ function an_health_score(array $in): array
 function an_follower_forecast(array $points, int $days = 30): ?array
 {
     // المحور السيني = عدد الأيام الفعلي منذ أول نقطة: الأيام الناقصة كانت تضاعف معدل النمو
-    $xs = []; $ys = []; $t0 = null;
+    $xs = []; $ys = []; $t0 = null; $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
     foreach ($points as $p) {
         $ts = strtotime(substr((string)($p['date'] ?? ''), 0, 10));
-        if (!$ts) continue;
+        if (!$ts || date('Y-m-d', $ts) >= $today) continue; // اليوم لم يكتمل: كان يغيّر المعدل باختلاف الفترة المعروضة
         $t0 = $t0 ?? $ts; $xs[] = ($ts - $t0) / 86400; $ys[] = (float)($p['followers'] ?? 0);
     }
     $n = count($ys);
@@ -772,9 +779,9 @@ function an_follower_forecast(array $points, int $days = 30): ?array
     $mx = array_sum($xs) / $n; $my = array_sum($ys) / $n; $num = 0; $den = 0;
     foreach ($xs as $i => $x) { $num += ($x - $mx) * ($ys[$i] - $my); $den += ($x - $mx) ** 2; }
     if ($den <= 0) return null;
-    $m = $num / $den; $last = end($ys);
+    $m = $num / $den; $lp = end($points); $last = (float)($lp['followers'] ?? end($ys));
     // نبدأ من آخر عدد فعلي حتى لا يخالف التوقع العدد المعروض فوقه
-    return ['perDay' => $m, 'value' => max(0, $last + $m * $days), 'last' => $last];
+    return ['perDay' => $m, 'value' => max(0, $last + $m * $days), 'last' => $last, 'n' => $n];
 }
 
 /** الهاشتاجات من النص (عربي ولاتيني). صيغة لينكدإن {hashtag|\#|X} مدعومة */
@@ -820,11 +827,13 @@ function an_tags_available(): bool
 }
 
 /** [postId => [tag, ...]] للشركة الحالية */
-function an_tags_map(): array
+/** وسوم المنشورات. $ids: منشورات بعينها فقط (الصفحة لا تقرأ وسوم الشركة كلها لتعرض بضع مئات) */
+function an_tags_map(?array $ids = null): array
 {
     if (!an_tags_available()) return [];
-    $st = db()->prepare("SELECT post_id, tag FROM post_tags WHERE workspace_id = ? ORDER BY tag");
-    $st->execute([(int)ws('id')]);
+    if ($ids !== null) { $ids = array_values(array_unique(array_filter(array_map('strval', $ids), 'strlen'))); if (!$ids) return []; }
+    $st = db()->prepare('SELECT post_id, tag FROM post_tags WHERE workspace_id = ?' . ($ids !== null ? ' AND post_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : '') . ' ORDER BY tag');
+    $st->execute(array_merge([(int)ws('id')], $ids ?? []));
     $out = [];
     foreach ($st->fetchAll() as $r) $out[$r['post_id']][] = $r['tag'];
     return $out;

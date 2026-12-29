@@ -11,7 +11,7 @@
 const MI_SINCE = '2026-09-20';      // أول أسبوع كامل متصل من المنافسات المؤرخة بتاريخ طرحها
 const MI_SEEN_SINCE = '2026-12-15'; // بداية الرصد المنتظم لبقية المصادر (ما قبله سحب أولي دفعة واحدة)
 const MI_REG_SINCE = '2026-12-24';  // بداية السحب المنتظم كل ساعة: قبله كان السحب متقطعًا فلا تصح مقارنة فترتين
-const MI_V = 21;                     // نسخة التصنيف: زيادتها تعيد البناء
+const MI_V = 22;                     // نسخة التصنيف: زيادتها تعيد البناء
 
 function mi_sectors(): array
 {
@@ -187,7 +187,7 @@ function mi_deal_sig(array $x): array
     if (preg_match_all('/(المرحلة|الحزمة|حزمة|المنطقة|phase|package)\s+(?:رقم\s+)?([\p{L}\d]+)/iu', $ti, $m, PREG_SET_ORDER)) foreach ($m as $y) if (preg_match('/^(?:ال)?(?:أول|اول|ثاني|ثالث|رابع|خامس|سادس|سابع|ثامن|تاسع|عاشر)|^\d|^[A-Z]\d*$/iu', $y[2])) $ph[preg_replace('/^ال/u', '', mb_strtolower($y[1]))] = tnd_key($y[2]);
     $w = mi_name_core($w); $c = mi_name_core($c);
     $u = (float)$x['usd']; if (!$u && $ti !== '' && ($v = mi_value($ti, (string)$x['co'], $ti))) $u = (float)$v[0];
-    return ['w' => $w, 'c' => $c, 't' => $t, 'u' => $u, 'ph' => $ph, 'd' => $x['d'], 'co' => $x['co'], 'ar' => (bool)preg_match('/\p{Arabic}/u', $ti), 'al' => (bool)preg_match('/تحالف|ائتلاف|اتحاد|consortium/iu', $ti . ' ' . ($x['wn'] ?? '')), 'agg' => !empty($x['agg'])];
+    return ['w' => $w, 'c' => $c, 't' => $t, 'u' => $u, 'ph' => $ph, 'd' => $x['d'], 'co' => $x['co'], 'ar' => (bool)preg_match('/\p{Arabic}/u', $ti), 'al' => (bool)preg_match('/تحالف|ائتلاف|اتحاد|consortium/iu', $ti . ' ' . ($x['wn'] ?? '')), 'agg' => !empty($x['agg']), 'one' => !empty($x['one'])];
 }
 /** اسم الجهة أو الشركة بلا الكلمات العامة التي تتكرر بين شركات مختلفة */
 function mi_name_core(array $n): array
@@ -242,7 +242,7 @@ function mi_name_clash(array $a, array $b, array $other): bool
 /** هل الخبران عن عقدين مختلفين حتمًا؟ */
 function mi_deal_conflict(array $a, array $b): bool
 {
-    if ($a['co'] !== $b['co'] || $a['agg'] !== $b['agg']) return true;
+    if ($a['co'] !== $b['co'] || $a['agg'] !== $b['agg'] || ($a['one'] && $b['one'])) return true; // مصدر ينشر كل ترسية مرة واحدة: خبران منه عقدان
     if ($a['u'] && $b['u'] && abs($a['u'] / $b['u'] - 1) >= .03) return true;
     foreach ($a['ph'] as $k => $v) if (isset($b['ph'][$k]) && $b['ph'][$k] !== $v) return true;
     if (mi_same_big($a, $b)) return false; // مبلغ ضخم غير مستدير: أسماء أطراف التحالف تختلف بين الأخبار
@@ -272,13 +272,13 @@ function mi_same_deal(array $a, array $b): bool
 /** دمج الأخبار المكررة. كل خبر يُقارن بالأخبار الأصلية في المجموعة لا بكلماتها المتراكمة: يكفي أن يطابق واحدًا منها، بشرط ألا يناقض أيًّا منها */
 function mi_merge_deals(array $aw): array
 {
-    $gs = []; foreach ($aw as $x) $gs[] = ['x' => $x, 'm' => [mi_deal_sig($x)]];
+    $gs = []; foreach ($aw as $x) $gs[] = ['x' => $x + ['ids' => [(int)$x['id']]], 'm' => [mi_deal_sig($x)]];
     $fit = function (array $a, array $b): bool { $ok = false; foreach ($a as $p) foreach ($b as $q) { if (mi_deal_conflict($p, $q)) return false; $ok = $ok || mi_same_deal($p, $q); } return $ok; };
     do {
         $ch = false; $out = [];
         foreach ($gs as $g) {
             foreach ($out as &$o) if ($fit($o['m'], $g['m'])) {
-                $x = $g['x']; $y = &$o['x']; if (!$y['usd'] && $x['usd']) foreach (['usd', 'multi', 'est', 'vt', 'id', 'ti'] as $k) $y[$k] = $x[$k]; // العنوان من الخبر الذي ذكر القيمة
+                $x = $g['x']; $y = &$o['x']; $y['ids'] = array_merge($y['ids'], $x['ids']); if (!$y['usd'] && $x['usd']) foreach (['usd', 'multi', 'est', 'vt', 'id', 'ti'] as $k) $y[$k] = $x[$k]; // العنوان من الخبر الذي ذكر القيمة
                 foreach ([['ck', 'cn'], ['wk', 'wn']] as [$k, $n]) if ($y[$k] === '' && $x[$k] !== '') { $y[$k] = $x[$k]; $y[$n] = $x[$n]; }
                 $y['cond'] |= $x['cond']; $y['multi'] |= $x['multi']; if ($y['sec'] === 'other') $y['sec'] = $x['sec']; unset($y); $o['m'] = array_merge($o['m'], $g['m']); $ch = true; unset($o); continue 2;
             }
@@ -388,15 +388,23 @@ function mi_rows(bool $force = false): array
             $ti = (string)$a['title'];
             $agg = taws_agg($ti); $v = $agg ? null : mi_value($a['value_text'], $co, $ti);
             $cl = (string)$a['client']; $wi = (string)$a['winner'];
-            $x = ['id' => (int)$a['id'], 'agg' => $agg, 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
+            $x = ['id' => (int)$a['id'], 'one' => $a['src'] === 'gcc', 'agg' => $agg, 'co' => $co, 'sec' => $news ? mi_sector($ti, '', $cl) : mi_award_sector((string)$a['sector'], $ti, $cl), 'd' => $d, 'usd' => $v ? round($v[0]) : 0, 'multi' => $v && $v[1] ? 1 : 0, 'est' => $v && $v[2] ? 1 : 0, 'cond' => $v ? (int)$v[3] : (int)preg_match('/مشروط|conditional/iu', $ti), 'ck' => $c1[0], 'cn' => $c1[1], 'wk' => $w1[0], 'wn' => $w1[1], 'ti' => $ti, 'vt' => (string)$a['value_text'], 'tk' => mi_tokens($ti . ' ' . $cl . ' ' . $wi . ' ' . $w1[1] . ' ' . $c1[1]), 'wt' => $w1[0] === '' ? [] : mi_tokens($wi . ' ' . $w1[1])];
             $aw[] = $x;
         }
-        $aw = mi_merge_deals($aw);
+        $aw = mi_merge_deals($aw); $dup = []; foreach ($aw as $o) foreach ($o['ids'] as $i) if ($i !== (int)$o['id']) $dup[$i] = (int)$o['id'];
         $aw = array_map(function ($o) { return [$o['id'], $o['co'], $o['sec'], $o['d'], $o['usd'], $o['multi'], $o['est'], $o['ck'], $o['cn'], $o['wk'], $o['wn'], $o['ti'], $o['vt'], $o['cond']]; }, $aw);
         $R = ['st' => $st, 'at' => $now, 'last' => $last, 'rows' => $rows, 'ag' => $agN, 'aw' => $aw, 'off' => $off, 'src' => $src, 'cs' => $cs, 'gn' => $gn];
-        mi_cache_put('rows', $R); mi_cache_put('rows_st', ['st' => $st]);
+        mi_cache_put('aw_dup', ['d' => (object)$dup]); mi_cache_put('rows', $R); mi_cache_put('rows_st', ['st' => $st]);
     } finally { if ($lock) try { db()->query("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '_mi'))"); } catch (Throwable $e) {} }
     return $R;
+}
+
+/** أخبار الصفقة الواحدة: [رقم الخبر المكرر => رقم الخبر الأصلي]، بالدمج نفسه الذي يعدّ به مركز المؤشرات */
+function mi_award_dup(): array
+{
+    static $D = null; if ($D !== null && PHP_SAPI !== 'cli') return $D;
+    $c = mi_cache_get('aw_dup', 30 * 86400); if ($c === null) { mi_rows(true); $c = mi_cache_get('aw_dup', 86400); }
+    return $D = array_map('intval', (array)($c['d'] ?? []));
 }
 
 /** الوسيط: متوسط القيمتين الوسطيين إذا كان العدد زوجيًا */

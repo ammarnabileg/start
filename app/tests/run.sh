@@ -51,5 +51,6 @@ PHP_CLI_SERVER_WORKERS=10 php -S 127.0.0.1:8794 "$T/site/app/tests/mock_msgs.php
 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8795 -t "$T/site" >"$T/web3.log" 2>&1 &
 sleep 1; php "$T/site/app/tests/msgs_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/sms_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/analytics_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mcp_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/gmb_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web3.log" | tail -${LOG:-15}; exit 1; }

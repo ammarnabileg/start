@@ -88,7 +88,10 @@ function taws_related(array $aw, int $cap = 12): array
     $wk = taws_keys(taws_blank($aw['winner'] ?? '')); $ck = taws_keys(taws_blank($aw['client'] ?? '')); $me = taws_deal_key($aw); $secs = $src === 'gnews' ? [] : taws_sectors($aw['sector'] ?? '');
     $key = fn(array $r, string $f) => taws_keys(taws_blank($r[$f] ?? ''));
     $D = []; $dk = function (array $r) use (&$D) { $i = (int)$r['id']; return $D[$i] ?? ($D[$i] = taws_deal_key($r)); };
-    $used = [$id => 1]; $groups = [];
+    $used = [$id => 1]; $groups = []; $dup = mi_award_dup(); $lead = $dup[$id] ?? $id; $same = [];
+    foreach ($all as $r) { $rid = (int)$r['id']; if ($rid !== $id && ($dup[$rid] ?? $rid) === $lead) { $same[] = $r; $used[$rid] = 1; } } // أخبار أخرى عن الصفقة نفسها: قائمة مستقلة
+    if ($same) $groups[] = ['k' => 'same', 'items' => array_slice($same, 0, 40), 'n' => count($same)];
+    foreach ($dup as $i => $l) $used[$i] = 1; // وما عداها يظهر مرة واحدة بخبره الأصلي
     // خبر آخر عن الصفقة نفسها (العنوان نفسه، أو القيمة نفسها مع الفائز نفسه أو الجهة نفسها) ليس «ترسية أخرى»
     foreach ($all as $r) { $rid = (int)$r['id']; if ($rid === $id || $dk($r) !== $me) continue; if ($me[0] === 't' || ($wk && taws_same($wk, $key($r, 'winner'))) || ($ck && taws_same($ck, $key($r, 'client')))) $used[$rid] = 1; }
     // $claim: كل ما يطابق يُحجز لهذه القائمة حتى لا يتكرر في قائمة لاحقة، ولو لم يُعرض
