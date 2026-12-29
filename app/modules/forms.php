@@ -51,24 +51,34 @@ function frm_put(int $wid, array $f, ?int $rev = null): array
     return $f;
 }
 
+/** نموذج الموقع: ما يفتحه الرابط القديم (بلا f). يُثبَّت على أول نموذج مرة واحدة، فلا ينتقل بصمت إلى نموذج آخر عند حذفه أو ترتيب القائمة */
+function frm_site_id(int $wid): string
+{
+    $s = (string)setting('frm_site_' . $wid, ''); if ($s !== '') return $s;
+    $a = frm_all($wid); if (!$a) return '';
+    save_setting('frm_site_' . $wid, (string)$a[0]['id']); return (string)$a[0]['id'];
+}
 /** حذف مؤقت: الردود والملفات تبقى، ويمكن الاستعادة */
 function frm_delete(int $wid, string $id): void
 {
+    frm_site_id($wid); // قبل الحذف: لو كان هو نموذج الموقع يتوقف رابطه بدل أن يفتح غيره
     frm_edit_list($wid, function (array $all) use ($id) { foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $id) $all[$i]['del'] = time(); return $all; });
 }
-function frm_restore(int $wid, string $id): void
+function frm_restore(int $wid, string $id): bool
 {
-    frm_edit_list($wid, function (array $all) use ($id) { foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $id) unset($all[$i]['del']); return $all; });
+    $hit = false; frm_edit_list($wid, function (array $all) use ($id, &$hit) { foreach ($all as $i => $x) if ((string)($x['id'] ?? '') === $id) { unset($all[$i]['del']); $hit = true; } return $all; });
+    return $hit;
 }
 /** حذف نهائي للنموذج المحذوف: الردود والملفات المرفوعة معه */
-function frm_purge(int $wid, string $id): int
+function frm_purge(int $wid, string $id): ?int
 {
-    $hit = array_filter(frm_deleted($wid), function ($x) use ($id) { return (string)$x['id'] === $id; }); if (!$hit) return 0;
-    frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]);
-    while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
+    // القائمة أولًا وتحت قفلها: زميل استعاده قبلنا يبقى له نموذجه بردوده كاملة، ومن يستعيده بعدنا يُخبَر أنه حُذف
+    $hit = false; frm_edit_list($wid, function (array $all) use ($id, &$hit) { return array_filter($all, function ($x) use ($id, &$hit) { if ((string)($x['id'] ?? '') !== $id || empty($x['del'])) return true; $hit = true; return false; }); }); if (!$hit) return null;
+    frm_db(); $st = db()->prepare('SELECT answers FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $st->execute([$wid, $id]); $fs = [];
+    while (($a = $st->fetchColumn()) !== false) if (preg_match_all('/\b([a-f0-9]{32}\.[a-z0-9]{2,5})\b/', (string)$a, $m)) foreach ($m[1] as $fn) $fs[$fn] = 1;
     $d = db()->prepare('DELETE FROM frm_responses WHERE workspace_id = ? AND form_id = ?'); $d->execute([$wid, $id]);
     try { frm_hits_db(); db()->prepare('DELETE FROM frm_hits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); frm_qhits_db(); db()->prepare('DELETE FROM frm_qhits WHERE workspace_id = ? AND form_id = ?')->execute([$wid, $id]); } catch (Throwable $e) {}
-    frm_edit_list($wid, function (array $all) use ($id) { return array_filter($all, function ($x) use ($id) { return (string)($x['id'] ?? '') !== $id || empty($x['del']); }); });
+    foreach ($fs as $fn => $_) { $p = UPLOADS_DIR . '/forms/' . $wid . '/' . $fn; if (is_file($p)) @unlink($p); }
     return $d->rowCount();
 }
 

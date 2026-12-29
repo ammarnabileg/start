@@ -276,7 +276,7 @@ $hasApollo = crm_has_key();
 $syncAt = explode('|', (string)setting('tg_sync_' . $wid, ''))[0];
 $syncDue = $syncAt === '' || strtotime($syncAt) < time() - 20 * 60;
 $nexts = ['today' => t('النهارده'), '1d' => t('بكرة'), '3d' => t('بعد 3 أيام'), 'week' => t('الأسبوع الجاي'), 'none' => t('من غير متابعة')];
-$srcIcon = ['inbox' => 'chat', 'comments' => 'chat', 'form' => 'file', 'ads' => 'megaphone', 'whatsapp' => 'chat', 'reveal' => 'eye', 'import' => 'upload', 'manual' => 'pencil', 'tender' => 'file'];
+$srcIcon = ['inbox' => 'chat', 'comments' => 'chat', 'form' => 'file', 'ads' => 'megaphone', 'whatsapp' => 'chat', 'reveal' => 'eye', 'import' => 'upload', 'sheet' => 'grid', 'manual' => 'pencil', 'tender' => 'file'];
 
 $ago = function ($d) { if (!$d) return ''; $n = (int)round((strtotime(fmt_date(date('Y-m-d H:i:s'), 'Y-m-d')) - strtotime(fmt_date($d, 'Y-m-d'))) / 86400); return $n <= 0 ? t('النهارده') : ($n === 1 ? t('امبارح') : t('من %s يوم', $n)); };
 $canReveal = $hasApollo && can('crm.reveal');
@@ -519,6 +519,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     <script>window.PCARD = <?= json_encode(['api' => url('crm_capture'), 'csrf' => csrf_token(), 'self' => url('prospects'), 'T' => ['camTip' => t('ضع البطاقة داخل الإطار'), 'camFile' => t('اختر صورة'), 'dropT' => t('اسحب صورة البطاقة هنا'), 'dropD' => t('أو اضغط تصوّرها بالموبايل، أو الصق صورة (Ctrl+V)'), 'reading' => t('بنقرا البطاقة…'), 'none' => t('مالقيناش كلام واضح. جرّب صورة أوضح وفي إضاءة كويسة.'),
       'lines' => t('الكلام اللي اتقرا - اضغط على سطر وبعدين على الخانة اللي يروح لها'), 'pick' => t('اختار الخانة دلوقتي'), 'name' => t('الاسم'), 'phone' => t('الرقم'), 'email' => t('الإيميل'), 'company' => t('الشركة'), 'title' => t('المسمى'), 'site' => t('الموقع'), 'event' => t('اتقابلنا فين؟'), 'eventP' => t('معرض، اجتماع، مناسبة…'),
       'keep' => t('افتكر المكان للبطاقات الجاية'), 'save' => t('احفظ وافتح ملفه'), 'saveNext' => t('احفظ وصوّر اللي بعدها'), 'retake' => t('صورة تانية'), 'dup' => t('موجود قبل كده: %s - هيتحدّث بدل ما يتكرر'), 'need' => t('لازم رقم أو إيميل'), 'saved' => t('اتضاف ✓'), 'merged' => t('كان موجود واتحدّث ✓'), 'count' => t('%s بطاقة النهارده'), 'err' => t('حصلت مشكلة. جرّب تاني.'), 'wa' => t('واتساب'), 'call' => t('اتصال')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script src="assets/card-ask.js?v=<?= asset_v('assets/card-ask.js') ?>"></script>
     <script src="assets/pr-card.js?v=<?= asset_v('assets/pr-card.js') ?>"></script>
     <script src="assets/prospects-pro.js?v=<?= asset_v('assets/prospects-pro.js') ?>"></script>
     <?php

@@ -110,7 +110,7 @@ function rpx_exec(int $wid, array $R, bool $email = false): string
     } elseif (!$w && $cmp) $h .= rpx_h2('why', t('ما الذي تغيّر ومن أين')) . '<p style="margin:0 0 6px;color:#5C6862">' . e(t('تعذّرت المقارنة لأن أرقام إحدى الفترتين لم تصل.')) . '</p>';
 
     $mon = $R['acc'] === '' && in_array($per['kind'], ['last_month', 'this_month'], true) ? substr($per['from'], 0, 7) : '';
-    if ($mon !== '' && ($gs = array_intersect_key(rp_goals($wid, $mon), $gm = rp_goal_metrics()))) {
+    if ($mon !== '' && ($gs = array_intersect_key(rp_goals($wid, $mon), $gm = $email ? rp_goal_metrics() : rp_goal_metrics_mine()))) {
         $crm = rp_month_crm($wid, $mon); $v = ['impressions' => $dl ? null : $ct['impressions'], 'engagement' => $dl ? null : $ct['engagement'], 'posts' => $dl ? null : $ct['postCount'], 'followers' => !empty($er['followers']) ? null : $cur['fol']['gain'], 'response' => $cur['resp']['median'] === null ? null : round($cur['resp']['median'] / 60, 1)] + $crm;
         $el = $per['kind'] === 'last_month' ? 1.0 : max(0.0001, min(0.9999, ((int)substr($per['to'], 8) - 0.5) / (int)date('t', strtotime($per['from']))));
         $nm = ['soon' => [t('لم يبدأ بعد'), '#5C6862'], 'nodata' => [t('لا توجد بيانات'), '#5C6862'], 'hit' => [t('تحقّق'), '#15803d'], 'ok' => [t('على المسار'), '#15803d'], 'late' => [t('متأخر'), '#b45309'], 'miss' => [t('لم يتحقق'), '#dc2626']];

@@ -26,7 +26,8 @@ if ($real === '' || $tok === '' || !hash_equals($real, $tok)) $fail(403, t('هذ
 // نظام النماذج: كل نموذج له أسئلته وإعداداته (بدون f = النموذج الأول)
 $F = null;
 if (function_exists('frm_all')) {
-    $F = ai_as_workspace($wid, function () use ($wid) { $fid = pub_str($_GET, 'f', 20); if ($fid !== '') return frm_get($wid, $fid); $a = frm_all($wid); return $a ? frm_norm($a[0]) : null; });
+    $F = ai_as_workspace($wid, function () use ($wid) { $fid = pub_str($_GET, 'f', 20); if ($fid !== '') return frm_get($wid, $fid); $sid = frm_site_id($wid); return $sid === '' ? null : (frm_get($wid, $sid) ?: ['gone' => 1]); });
+    if (!empty($F['gone'])) $fail(410, t('هذا النموذج غير متاح.')); // نموذج الموقع حُذف: لا نعرض نموذجًا غيره مكانه
     if (!$F && !empty($_GET['f'])) $fail(404, t('هذا النموذج غير موجود.'));
 }
 if (!$F && setting('crm_form_on_' . $wid, '1') !== '1') $fail(403, t('هذا النموذج غير متاح.'));
@@ -101,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($t === 'number') { $nv = strtr($s1, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => '', ',' => '']); if ($s1 !== '' && (!is_numeric($nv) || strlen($nv) > 30 || !is_finite((float)$nv))) $fail(422, t('اكتب رقمًا صحيحًا في: %s', $qq['q'])); $v = $s1 === '' ? '' : $nv; }
         elseif ($t === 'date') { $v = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s1, $dm) && checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]) ? $s1 : ''; if ($s1 !== '' && $v === '') $fail(422, t('التاريخ غير صحيح في: %s', $qq['q'])); }
         elseif ($t === 'email') { $v = filter_var($s1, FILTER_VALIDATE_EMAIL) ? mb_strtolower($s1) : ''; if ($s1 !== '' && $v === '') $fail(422, t('البريد الإلكتروني غير صحيح في: %s', $qq['q'])); if ($email === '') $email = $v; }
-        elseif ($t === 'phone') { $v = preg_match('/^\+?[\d\s()٠-٩.-]{6,24}$/u', $s1) ? $s1 : ''; if ($s1 !== '' && $v === '') $fail(422, t('رقم الجوال غير صحيح: %s', $qq['q'])); if ($phone === '') $phone = $v; }
+        elseif ($t === 'phone') { $v = preg_match('/^\+?[\d\s()٠-٩.-]{6,24}$/u', $s1) ? $s1 : ''; if ($s1 !== '' && ($v === '' || !ai_as_workspace($wid, function () use ($v) { return crm_phone_ok($v); }))) $fail(422, t('رقم الجوال غير صحيح: %s', $qq['q'])); if ($phone === '') $phone = $v; }
         elseif ($t === 'file') { $fl = $_FILES[$nm] ?? null; if (is_array($fl) && ($fl['error'] ?? 4) !== UPLOAD_ERR_NO_FILE) { if (($fe = frm_check_file($fl)) !== '') $fail(422, $qq['q'] . ': ' . $fe); $files[$qi] = $fl; $v = '…'; } }
         elseif ($t === 'name') { $v = $clean($s1, 120); if (!$isJson && preg_match('~https?://|www\.|[<>]~iu', $v)) $fail(422, t('اكتب اسمك فقط، بلا روابط.')); if ($name === '') $name = $v; }
         elseif ($t === 'slot') $v = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', pub_str($in, 'slot', 16)) ? pub_str($in, 'slot', 16) : '';
@@ -110,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($v !== '') $fv[$qi] = $v; elseif (!empty($qq['r']) && !$isCall && !$isJson) $fail(422, t('أجب عن: %s', $qq['q']));
         // النماذج القديمة تسأل عن الاسم والرقم والشركة بخانة نص عادية
         if ($F && $v !== '' && $t === 'text') { $qt = mb_strtolower($qq['q']);
-            if ($phone === '' && preg_match('/جوال|هاتف|موبايل|تليفون|واتس|phone|mobile|whatsapp/u', $qt) && preg_match('/^\+?[\d\s()-]{6,20}$/', $v)) $phone = $v;
+            if ($phone === '' && preg_match('/جوال|هاتف|موبايل|تليفون|واتس|phone|mobile|whatsapp/u', $qt) && preg_match('/^\+?[\d\s()٠-٩.-]{6,24}$/u', $v)) { if (!ai_as_workspace($wid, function () use ($v) { return crm_phone_ok($v); })) $fail(422, t('رقم الجوال غير صحيح: %s', $qq['q'])); $phone = $v; }
             elseif ($company === '' && preg_match('/شرك|مؤسس|company/u', $qt)) $company = mb_substr($v, 0, 150);
             elseif ($name === '' && preg_match('/اسم|name/u', $qt)) $name = mb_substr($v, 0, 120); }
     }

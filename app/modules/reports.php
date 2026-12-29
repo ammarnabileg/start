@@ -609,6 +609,8 @@ function rp_goal_metrics(): array
     ] + (module_enabled('crm') ? ['won' => ['label' => t('صفقات رابحة'), 'lower' => false], 'leads_new' => ['label' => t('عملاء جدد'), 'lower' => false]] : []);
 }
 
+/** ما يراه هذا المستخدم: أرقام عملاء الشركة وصفقاتها لمدير العملاء، كما في تقارير المبيعات */
+function rp_goal_metrics_mine(): array { $m = rp_goal_metrics(); return can('crm.manage') || is_ws_owner() ? $m : array_diff_key($m, ['won' => 1, 'leads_new' => 1]); }
 function rp_goals(int $wid, string $month): array
 {
     $st = db()->prepare("SELECT metric, target, achieved FROM report_goals WHERE workspace_id = ? AND month = ?");

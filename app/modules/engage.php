@@ -274,6 +274,8 @@ function lp_list(?int $wid = null): array
 {
     return json_decode((string)setting('crm_lp_' . ($wid ?? (int)ws('id')), '[]'), true) ?: [];
 }
+/** بصمة محتوى الصفحة كما فُتحت للتعديل: تتغير إن حفظها زميل، ولا تتغير بالزيارات */
+function lp_rev(array $x): string { unset($x['views'], $x['was'], $x['rev']); ksort($x); return substr(sha1((string)json_encode($x)), 0, 12); }
 function lp_url(string $slug): string
 {
     $wid = (int)ws('id'); crm_form_url();
@@ -310,8 +312,10 @@ function cap_link_code_in(string $text): string
 /* ---------- #60 Google Sheets (CSV منشور) ---------- */
 function cap_sheet_cfg(): array
 {
-    return (json_decode((string)setting('crm_sheet_' . (int)ws('id'), ''), true) ?: []) + ['url' => '', 'seen' => 0, 'last' => '', 'err' => '', 'rows' => 0, 'left' => 0];
+    return (json_decode((string)setting('crm_sheet_' . (int)ws('id'), ''), true) ?: []) + ['url' => '', 'seen' => 0, 'last' => '', 'err' => '', 'rows' => 0, 'left' => 0, 'bad' => 0, 'badRows' => [], 'heads' => [], 'cols' => [], 'map' => []];
 }
+/** ما يُقرأ من الجدول، بالترتيب الذي يظهر في خطوة اختيار الأعمدة */
+function cap_sheet_fields(): array { return ['name' => t('الاسم'), 'last' => t('اسم العائلة'), 'phone' => t('الجوال'), 'email' => t('البريد الإلكتروني'), 'company' => t('الشركة'), 'msg' => t('ملاحظة')]; }
 function cap_sheet_valid(string $u): bool { return strlen($u) <= 600 && (bool)preg_match('~^https://docs\.google\.com/spreadsheets/d/(?:e/)?[\w-]{10,}~', $u); }
 /** رابط CSV من أي صيغة لرابط الجدول، مع الحفاظ على الورقة المختارة (gid) */
 function cap_sheet_csv_url(string $url): string
@@ -335,7 +339,7 @@ function cap_sheet_tick(): int
         if (isset($r['err']) || $csv === '' || $html) { $save(['err' => 'read']); return 0; }
         if (strlen($csv) >= 5000000) { $save(['err' => 'big']); return 0; }
         $n = cap_sheet_import($csv, $c);
-        $save(['seen' => $c['seen'], 'last' => $c['last'], 'err' => $c['err'], 'rows' => $c['rows'], 'left' => $c['left']]);
+        $save(array_intersect_key($c, array_flip(['seen', 'last', 'err', 'rows', 'left', 'bad', 'badRows', 'heads', 'cols'])));
         return $n;
     } finally { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} }
 }
@@ -344,7 +348,7 @@ function cap_sheet_err(string $k): string
 {
     if ($k === '') return '';
     if ($k === 'big') return t('حجم الجدول أكبر من 5 ميجابايت. انقل الصفوف القديمة إلى جدول آخر.');
-    if ($k === 'cols') return t('لم نجد عمودًا للجوال أو البريد. اكتب أسماء الأعمدة في الصف الأول.');
+    if ($k === 'cols') return t('لم نجد عمودًا للجوال أو البريد. اختر الأعمدة بنفسك من «أعمدة الجدول».');
     return t('تعذّرت قراءة الجدول. تأكد من نشره بصيغة CSV من: ملف ← مشاركة ← النشر على الويب.');
 }
 /** يحوّل CSV إلى عملاء. الصف يُعرف ببصمة محتواه لا برقمه: حذف صف أو ترتيب الجدول لا يُسقط صفوفًا ولا يكررها */
@@ -352,27 +356,39 @@ function cap_sheet_import(string $csv, array &$c): int
 {
     $wid = (int)ws('id'); $csv = (string)preg_replace('/^\xEF\xBB\xBF/', '', $csv); $csv = mb_scrub($csv, 'UTF-8');
     $fh = fopen('php://temp', 'r+'); fwrite($fh, $csv); rewind($fh); // fgetcsv: خلية من عدة أسطر تبقى خلية واحدة
-    $rows = []; while (($r = fgetcsv($fh, 0, ',', '"', '')) !== false) { if (array_filter($r, function ($v) { return trim((string)$v) !== ''; })) $rows[] = $r; } fclose($fh);
-    $head = array_map(function ($h) { return strtr(mb_strtolower(preg_replace('/[\s_\-:*]+/u', '', (string)$h)), ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']); }, array_shift($rows) ?: []);
-    $used = [];
+    // الفاصل من صف العناوين، خارج علامات الاقتباس: فاصلة أو فاصلة منقوطة أو Tab
+    $l1 = (string)preg_replace('/"[^"]*"/', '', (string)strtok(ltrim($csv, "\r\n"), "\r\n")); $sep = ','; foreach ([';', "\t"] as $x) if (substr_count($l1, $x) > substr_count($l1, $sep)) $sep = $x;
+    $rows = []; $at = []; $ln = 0; while (($r = fgetcsv($fh, 0, $sep, '"', '')) !== false) { $ln++; if (array_filter($r, function ($v) { return trim((string)$v) !== ''; })) { $rows[] = $r; $at[] = $ln; } } fclose($fh); array_shift($at); // $at: رقم كل صف كما يظهر في الجدول
+    $norm = function ($h) { return strtr(mb_strtolower((string)preg_replace('/[\s_\-:*]+/u', '', (string)$h)), ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']); };
+    $h0 = array_shift($rows) ?: []; $head = array_map($norm, $h0); $c['heads'] = array_values(array_unique(array_filter(array_map(function ($h) { return mb_substr(trim((string)$h), 0, 80); }, array_slice($h0, 0, 60)), 'strlen')));
+    // ما اختاره المدير يسبق التخمين، ويُعرف باسم العمود فلا يتأثر بنقل الأعمدة. «-» تعني: لا تقرأ هذا الحقل
+    $used = []; $map = []; foreach (array_intersect_key((array)($c['map'] ?? []), cap_sheet_fields()) as $k => $h) { if ($h === '-') { $map[$k] = null; continue; } foreach ($head as $i => $x) if ($x !== '' && !isset($used[$i]) && ($x === $norm($h) || mb_substr(trim((string)$h0[$i]), 0, 80) === $h)) { $map[$k] = $i; $used[$i] = 1; break; } }
     $col = function (array $keys, string $not = '') use ($head, &$used) { foreach ([true, false] as $exact) foreach ($keys as $k) foreach ($head as $i => $h) { if ($h === '' || isset($used[$i]) || ($not !== '' && preg_match($not, $h))) continue; if ($exact ? $h === $k : mb_strpos($h, $k) !== false) { $used[$i] = 1; return $i; } } return null; };
-    $ix = ['email' => $col(['email', 'emailaddress', 'mail', 'البريدالالكتروني', 'ايميل', 'البريد']), 'phone' => $col(['phone', 'phonenumber', 'mobile', 'whatsapp', 'tel', 'رقمالجوال', 'رقمالهاتف', 'جوال', 'موبايل', 'هاتف', 'واتساب', 'رقم'], '/order|id$|طلب|هويه/u'),
-        'company' => $col(['company', 'companyname', 'organization', 'اسمالشركه', 'الشركه', 'شركه', 'موسسه']), 'msg' => $col(['message', 'notes', 'note', 'details', 'رساله', 'ملاحظات', 'تفاصيل'])];
-    $ix['name'] = $col(['name', 'fullname', 'الاسم', 'الاسمالكامل', 'اسمالعميل', 'اسم'], '/company|org|user|file|product|campaign|شركه|مستخدم|منتج|حمله/u');
-    $c['rows'] = count($rows); $c['last'] = date('Y-m-d H:i:s'); $c['left'] = 0; $c['err'] = '';
+    $pick = function (string $f, array $keys, string $not = '') use ($map, $col) { return array_key_exists($f, $map) ? $map[$f] : $col($keys, $not); };
+    $ix = ['email' => $pick('email', ['email', 'emailaddress', 'mail', 'البريدالالكتروني', 'ايميل', 'البريد']), 'phone' => $pick('phone', ['phone', 'phonenumber', 'mobile', 'whatsapp', 'tel', 'contactnumber', 'contactno', 'cell', 'رقمالتواصل', 'رقمالجوال', 'رقمالهاتف', 'جوال', 'موبايل', 'هاتف', 'واتساب', 'رقم'], '/order|id$|طلب|هويه/u'),
+        'company' => $pick('company', ['company', 'companyname', 'organization', 'اسمالشركه', 'الشركه', 'شركه', 'موسسه']), 'msg' => $pick('msg', ['message', 'notes', 'note', 'details', 'رساله', 'ملاحظات', 'تفاصيل'])];
+    $fst = $col(['firstname', 'givenname', 'الاسمالاول', 'الاسمالشخصي']); $ix['last'] = $pick('last', ['lastname', 'surname', 'familyname', 'الاسمالاخير', 'اسمالعائله', 'العائله', 'اللقب']);
+    $ix['name'] = $pick('name', ['name', 'fullname', 'الاسم', 'الاسمالكامل', 'اسمالعميل', 'اسم', 'customer', 'client', 'العميل'], '/company|org|user|file|product|campaign|id$|code|number|شركه|مستخدم|منتج|حمله|رقم|كود/u') ?? (array_key_exists('name', $map) ? null : $fst);
+    $c['cols'] = []; foreach ($ix as $k => $i) if ($i !== null) $c['cols'][$k] = mb_substr(trim((string)$h0[$i]), 0, 80);
+    $c['rows'] = count($rows); $c['last'] = date('Y-m-d H:i:s'); $c['left'] = 0; $c['err'] = ''; $c['bad'] = 0; $c['badRows'] = [];
     if ($ix['phone'] === null && $ix['email'] === null) { $c['err'] = 'cols'; return 0; }
     $g = function (array $r, string $k) use ($ix) { return $ix[$k] === null ? '' : trim((string)($r[$ix[$k]] ?? '')); };
     $hash = function (array $r) use ($g) { return substr(sha1(preg_replace('/\D/', '', $g($r, 'phone')) . '|' . mb_strtolower($g($r, 'email'))), 0, 10); };
+    // الاسم الأول واسم العائلة في عمودين اسم واحد، ولا يُكرر إن كان الاسم كاملًا أصلًا
+    $full = function (array $r) use ($g) { $a = $g($r, 'name'); $b = $g($r, 'last'); return $b === '' || ($a !== '' && mb_stripos($a, $b) !== false) ? $a : trim($a . ' ' . $b); };
     $old = array_flip(str_split((string)setting('crm_sheet_seen_' . $wid, '') ?: '-', 10)); $first = isset($old['-']); $skip = (int)$c['seen']; // أول سحب بعد التحديث: الصفوف المعدودة سابقًا تُعدّ مسحوبة
     $all = []; $n = 0; $budget = 500;
     foreach (array_slice($rows, -5000, null, true) as $i => $r) { // أحدث 5000 صف
         $em = $g($r, 'email'); $ph = $g($r, 'phone'); if ($ph === '' && $em === '') continue;
         $h = $hash($r); if (isset($all[$h])) continue;
         if (isset($old[$h]) || ($first && $i < $skip)) { $all[$h] = 1; continue; }
+        // رقم لا يُتصل به وبلا بريد صحيح: لا يصبح عميلًا، ويُذكر رقم صفه ليُصحَّح. لا يُعدّ مسحوبًا، فيدخل بعد تصحيحه
+        if ($ph !== '' && !crm_phone_ok(mb_substr($ph, 0, 40))) $ph = ''; if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $em = '';
+        if ($ph === '' && $em === '') { $c['bad']++; if (count($c['badRows']) < 20) $c['badRows'][] = $at[$i]; continue; }
         if ($budget <= 0) { $c['left']++; continue; }
         $budget--;
         try {
-            $l = crm_lead_upsert(['source' => 'import', 'name' => $g($r, 'name') ?: ($em ?: $ph), 'phone' => mb_substr($ph, 0, 40), 'email' => $em, 'company' => $g($r, 'company'), 'owner_id' => null, 'respect_owner' => 1]);
+            $l = crm_lead_upsert(['source' => 'sheet', 'name' => $full($r) ?: ($em ?: $ph), 'phone' => mb_substr($ph, 0, 40), 'email' => $em, 'company' => $g($r, 'company'), 'owner_id' => null, 'respect_owner' => 1]);
             $all[$h] = 1;
             if ($l && empty($l['merged'])) { $n++; crm_act_add((int)$l['id'], 'note', 'Google Sheets' . ($g($r, 'msg') !== '' ? ': ' . mb_substr($g($r, 'msg'), 0, 500) : '')); }
         } catch (Throwable $e) { $all[$h] = 1; error_log('sheet row: ' . get_class($e)); } // صف معطوب لا يوقف بقية الصفوف
