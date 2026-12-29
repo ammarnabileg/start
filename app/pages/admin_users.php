@@ -200,9 +200,9 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $q, $f,
               <details class="relative" data-dropdown><summary class="btn-ghost !py-1 text-xs cursor-pointer" aria-label="<?= e(t('إجراءات %s', $u['name'])) ?>">⋯</summary>
                 <div class="menu end-0 mt-2 !w-64 p-2">
                   <?php if (!$susp && !$adm): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-imp" <?= $d ?>><?= e(t('الدخول بحسابه')) ?></button><?php endif; ?>
-                  <?php if (!$susp): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-link" <?= $d ?>><?= e(t('رابط لتغيير كلمة المرور بنفسه')) ?></button><?php endif; ?>
-                  <button type="button" class="menu-item w-full text-start" data-dlg="du-pass" <?= $d ?>><?= e(t('تعيين كلمة مرور جديدة')) ?></button>
-                  <?php if (isset($tfaIds[(int)$u['id']])): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-tfa" <?= $d ?>><?= e(t('إيقاف التحقق بخطوتين')) ?></button><?php endif; ?>
+                  <?php if (!$susp && !$adm): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-link" <?= $d ?>><?= e(t('رابط لتغيير كلمة المرور بنفسه')) ?></button><?php endif; ?>
+                  <?php if (!$adm): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-pass" <?= $d ?>><?= e(t('تعيين كلمة مرور جديدة')) ?></button><?php endif; ?>
+                  <?php if (!$adm && isset($tfaIds[(int)$u['id']])): ?><button type="button" class="menu-item w-full text-start" data-dlg="du-tfa" <?= $d ?>><?= e(t('إيقاف التحقق بخطوتين')) ?></button><?php endif; ?>
                   <button type="button" class="menu-item w-full text-start" data-dlg="<?= $adm ? 'du-unadm' : 'du-adm' ?>" <?= $d ?>><?= e($adm ? t('إزالة صلاحية مدير المنصة') : t('منح صلاحية مدير المنصة')) ?></button>
                   <?php if (!$adm): ?>
                   <form method="post" data-confirm="<?= e($susp ? t('إعادة تشغيل حساب %s؟', $u['name']) : t('إيقاف حساب %s؟ سيخرج من المنصة فورًا، وتتوقف رموز المساعد الخارجي الخاصة به.', $u['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $susp ? 'activate' : 'suspend' ?>"><input type="hidden" name="id" value="<?= (int)$u['id'] ?>">

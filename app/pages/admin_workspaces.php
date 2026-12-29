@@ -234,14 +234,14 @@ render(t('الشركات والطلبات'), 'admin_workspaces', function () use
             <button type="button" class="menu-item w-full text-start" data-dlg="dw-name" <?= $d ?> data-v-new_name="<?= e($w['name']) ?>"><?= e(t('تغيير الاسم')) ?></button>
             <button type="button" class="menu-item w-full text-start" data-dlg="dw-own" <?= $d ?>><?= e(t('إضافة مالك')) ?></button>
             <?php if ($hasCap): ?><button type="button" class="menu-item w-full text-start" data-dlg="dw-cap" <?= $d ?> data-v-cap="<?= apify_cap($wid) ?>" data-v-was="<?= apify_cap($wid) ?>"><?= e(t('حد البحث الشهري')) ?></button><?php endif; ?>
-            <a class="menu-item w-full text-start block" href="<?= e(url('admin_activity', ['w' => $wid])) ?>"><?= e(t('سجل نشاط الشركة')) ?></a>
+            <a class="menu-item w-full text-start block" href="<?= e(url('admin_activity', ['w' => '#' . $wid])) ?>"><?= e(t('سجل نشاط الشركة')) ?></a>
             <?php if ($ap === 'approved' && !$susp): ?><button type="button" class="menu-item w-full text-start" data-dlg="dw-off" <?= $d ?>><?= e(t('إيقاف الشركة')) ?></button><?php endif; ?>
             <button type="button" class="menu-item w-full text-start text-red-600" data-dlg="dw-del" <?= $d ?>><?= e(t('حذف الشركة')) ?></button></div></details>
         </div>
         <?php if (!empty($decisions[$wid])): ?><details class="mt-3 text-xs"><summary class="cursor-pointer text-ink-600 adm-tap"><?= e(t('سجل القرارات')) ?></summary><ul class="mt-2 space-y-1.5">
           <?php foreach ($decisions[$wid] as $x): $st = function ($s) use ($states) { $s = (string)$s; if (!preg_match('/^([a-z_]+)(?: → (\d{4}-\d\d-\d\d))?( \+ override)?( \+ paid)?$/', $s, $m)) return preg_match('/^\d{4}-\d\d-\d\d$/', $s) ? adm_day($s) : $s;
               return implode(' · ', array_filter([$states[$m[1]] ?? $m[1], !empty($m[2]) ? t('حتى %s', adm_day($m[2])) : '', !empty($m[3]) ? t('استثناء إداري') : '', !empty($m[4]) ? t('تم التحقق من الدفع') : ''])); }; ?>
-            <li class="text-ink-700"><b><?= e($acts[$x['action']] ?? $x['action']) ?></b><?php if ((string)$x['old_state'] !== '' || (string)$x['new_state'] !== ''): ?> · <bdi><?= e(implode(is_rtl() ? ' ← ' : ' → ', array_filter([$st($x['old_state']), $st($x['new_state'])], 'strlen'))) ?></bdi><?php endif; ?> · <span class="text-ink-500"><?= e(adm_time((string)$x['created_at'])) ?><?= $x['admin_name'] ? ' · ' . e($x['admin_name']) : '' ?></span><?= (string)$x['reason'] !== '' ? '<div class="text-ink-500 ps-3">' . e($x['reason']) . '</div>' : '' ?></li><?php endforeach; ?></ul></details><?php endif; ?>
+            <li class="text-ink-700"><b><?= e($acts[$x['action']] ?? $x['action']) ?></b><?php if ((string)$x['old_state'] !== '' || (string)$x['new_state'] !== ''): ?> · <bdi><?= e(implode(is_rtl() ? ' ← ' : ' → ', array_filter([$st($x['old_state']), $st($x['new_state'])], 'strlen'))) ?></bdi><?php endif; ?> · <span class="text-ink-500"><?= e(adm_time((string)$x['created_at'])) ?><?= $x['admin_name'] ? ' · ' . e($x['admin_name']) : '' ?></span><?= (string)$x['reason'] !== '' ? '<div class="text-ink-500 ps-3">' . e(act_tr('admin.ws_' . $x['action'], (string)$x['reason'])) . '</div>' : '' ?></li><?php endforeach; ?></ul></details><?php endif; ?>
       </article>
     <?php endforeach; ?>
     </div>
