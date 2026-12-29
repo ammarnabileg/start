@@ -769,7 +769,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 if (!empty($args['stage']) && isset(crm_stages_in(!empty($args['pipeline']) && isset(crm_pipelines()[(string)$args['pipeline']]) ? (string)$args['pipeline'] : (string)(crm_lead($lid)['pipeline'] ?? 'sales'))[(string)$args['stage']])) { $set[] = 'stage = ?'; $vals[] = (string)$args['stage']; }
                 if (!empty($args['next_at']) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d$/', (string)$args['next_at'])) { $set[] = 'next_at = ?'; $vals[] = str_replace('T', ' ', (string)$args['next_at']) . ':00'; }
                 if ($set) { $vals[] = $lid; $vals[] = (int)ws('id'); try { db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?')->execute($vals); crm_pipe_settle($lid); } catch (Throwable $e) {} }
-                if (trim((string)($args['note'] ?? '')) !== '' && function_exists('crm_act_add')) { try { crm_act_add($lid, 'note', mb_substr(trim((string)$args['note']), 0, 2000)); } catch (Throwable $e) {} } }
+                if (trim((string)($args['note'] ?? '')) !== '' && function_exists('crm_act_add')) { try { crm_act_add($lid, 'note', crm_typed((string)$args['note'])); } catch (Throwable $e) {} } }
             return $text(json_encode(['ok' => true, 'lead_id' => (int)($l['id'] ?? 0), 'url' => clean_url(base_url() . '/index.php?p=prospects&lead=') . (int)($l['id'] ?? 0)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         case 'list_rfq_quotes':
             if (!function_exists('vendors_db10')) return $err('Not available.'); vendors_db10(); $wid = (int)ws('id'); $rid = (int)($args['rfq_id'] ?? 0);
@@ -1142,7 +1142,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $l = mcp_lead((int)($args['lead_id'] ?? 0)); if (!$l) return $err('Lead not found.');
             $kinds = function_exists('crm_act_kinds') ? crm_act_kinds() : []; $acts = function_exists('crm_acts') ? array_slice(crm_acts((int)$l['id']), 0, 20) : [];
             $ao = array_map(function ($x) use ($kinds) { return ['kind' => (string)$x['kind'], 'label' => (string)($kinds[$x['kind']][1] ?? $x['kind']), 'body' => (string)($x['body'] ?? ''), 'at' => (string)($x['created_at'] ?? '')]; }, $acts);
-            return $text(['id' => (int)$l['id'], 'name' => (string)($l['name'] ?? ''), 'company' => (string)($l['company'] ?? ''), 'title' => (string)($l['title'] ?? ''), 'email' => (string)($l['email'] ?? ''), 'phone' => (string)($l['phone'] ?? ''), 'stage' => (string)($l['stage'] ?? ''), 'country' => (string)($l['country'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null, 'next_at' => (string)($l['next_at'] ?? ''), 'next_note' => (string)($l['next_note'] ?? ''), 'activities' => $ao]);
+            return $text(['id' => (int)$l['id'], 'name' => (string)($l['name'] ?? ''), 'company' => (string)($l['company'] ?? ''), 'title' => (string)($l['title'] ?? ''), 'email' => (string)($l['email'] ?? ''), 'phone' => (string)($l['phone'] ?? ''), 'stage' => (string)($l['stage'] ?? ''), 'country' => (string)($l['country'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null, 'next_at' => (string)($l['next_at'] ?? ''), 'next_note' => crm_note_tr((string)($l['next_note'] ?? '')), 'activities' => $ao]);
         case 'crm_add_lead':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Adding leads needs a token with "write" permission.');
             if (!function_exists('crm_lead_upsert')) return $err('CRM not available.');
@@ -1161,7 +1161,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $lid = (int)($args['lead_id'] ?? 0); if (!mcp_lead($lid)) return $err('Lead not found.');
             $kind = (string)($args['kind'] ?? 'note'); if (!isset(crm_act_kinds()[$kind]) || $kind === 'stage') $kind = 'note';
             $na = trim((string)($args['next_at'] ?? '')); if ($na !== '') { $na = mcp_time($na); $nd = DateTime::createFromFormat('Y-m-d\TH:i:s', $na); if (!$nd || $nd->format('Y-m-d\TH:i:s') !== $na) return $err('next_at is not valid, so nothing was saved. Use YYYY-MM-DDTHH:MM.'); }
-            crm_act_add($lid, $kind, (string)($args['body'] ?? ''));
+            crm_act_add($lid, $kind, crm_typed((string)($args['body'] ?? '')));
             if ($na !== '') { try { db()->prepare('UPDATE crm_leads SET next_at = ? WHERE id = ? AND workspace_id = ?')->execute([str_replace('T', ' ', $na), $lid, (int)ws('id')]); } catch (Throwable $e) { return $text('Logged ' . $kind . ' on lead ' . $lid . ', but the follow-up time could not be saved.'); } }
             return $text('Logged ' . $kind . ' on lead ' . $lid . '.');
         case 'crm_move_stage':
