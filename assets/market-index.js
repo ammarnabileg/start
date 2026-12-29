@@ -46,6 +46,13 @@
     }
   });
 
+  /* ----- التقرير الأسبوعي بالبريد ----- */
+  function mail(f, act, btn) { if (btn.disabled) return; btn.disabled = true; var d = new FormData(f); d.append('_csrf', root.dataset.csrf); d.append('action', act);
+    fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; toast(j.msg); if (act !== 'mail') return; f.elements.rev.value = j.rev; $('[data-mst]').textContent = j.st; var m = $('[data-mon]'); m.textContent = j.on ? m.dataset.t1 : m.dataset.t0; m.classList.toggle('on', j.on); })
+      .catch(function (j) { toast((j && j.error) || root.dataset.err, 'error'); }).then(function () { btn.disabled = false; }); }
+  root.addEventListener('submit', function (e) { if (!e.target.matches('[data-mail]')) return; e.preventDefault(); mail(e.target, 'mail', $('.pri', e.target)); });
+  root.addEventListener('click', function (e) { var b = e.target.closest('[data-mtest]'); if (b) mail(b.closest('form'), 'mail_test', b); });
+
   function saveV(v) { var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'views'); d.append('v', JSON.stringify(v)); fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; go(location.href, false); }).catch(function (j) { toast((j && j.error) || root.dataset.err, 'error'); }); }
   document.addEventListener('click', function (e) { var x = $('.mx-ex[open]'); if (x && root.isConnected && (!x.contains(e.target) || e.target.closest('a'))) x.open = false; });
 
