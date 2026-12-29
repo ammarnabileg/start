@@ -832,8 +832,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Deleting needs an admin token.'); vendors_db(); $wid = (int)ws('id'); $vid = (int)($args['vendor_id'] ?? 0);
             $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$vid, $wid]); if (!$g->fetchColumn()) return $err('Vendor not found.');
             if (!empty($args['contact_id'])) { db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ?')->execute([(int)$args['contact_id'], $vid]); return $text(['ok' => true, 'deleted' => 'contact']); }
-            db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$vid]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$vid, $wid]);
-            return $text(['ok' => true, 'deleted' => 'vendor']);
+            db()->beginTransaction(); try { vendors_trash_put($wid, 'vendor', $vid, (int)mcp_actor_id()); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('vendor trash: ' . $e->getMessage()); return $err('Could not delete. Nothing changed.'); }
+            log_activity('vendors.del', '#' . $vid . ' mcp'); return $text(['ok' => true, 'deleted' => 'vendor', 'note' => 'Kept in the vendors page bin and can be restored from there.']);
         case 'add_target_company':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('tg_add')) return $err('Not available.');
             try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
