@@ -12,7 +12,7 @@ $try = function (callable $fn) {
     try {
         return [$fn(), null];
     } catch (Throwable $t) {
-        return [null, $t->getMessage()];
+        error_log('dashboard: ' . $t->getMessage()); return [null, t('تعذّر تحميل هذا الجزء الآن. حدّث الصفحة بعد قليل.')]; // النص الأصلي للسجل فقط
     }
 };
 
@@ -21,8 +21,10 @@ $layK = 'dash_lay_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
 $layIds = ['pulse', 'tenders', 'last', 'todo', 'aiteam', 'journey', 'myday', 'brief', 'kpis', 'inbox', 'ads', 'upcoming', 'comments', 'accounts', 'activity'];
 if (($_GET['ajax'] ?? '') === 'layout' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf(); header('Content-Type: application/json; charset=utf-8');
-    $in = json_decode((string)($_POST['lay'] ?? ''), true); $cl = function ($v) use ($layIds) { return array_values(array_unique(array_intersect(array_filter((array)$v, 'is_string'), $layIds))); };
-    save_setting($layK, is_array($in) ? json_encode(['order' => $cl($in['order'] ?? []), 'hidden' => $cl($in['hidden'] ?? [])]) : '');
+    if (!empty($_POST['reset'])) { save_setting($layK, ''); echo '{"ok":true}'; exit; } // استعادة الترتيب الأصلي بإجراء صريح
+    $in = is_string($_POST['lay'] ?? null) ? json_decode($_POST['lay'], true) : null; if (!is_array($in) || !is_array($in['order'] ?? null) && !is_array($in['hidden'] ?? null)) { http_response_code(422); echo '{"ok":false}'; exit; } // ما لا يُقرأ لا يمسح المحفوظ
+    $cl = function ($v) use ($layIds) { return array_values(array_unique(array_intersect(array_filter((array)$v, 'is_string'), $layIds))); };
+    save_setting($layK, json_encode(['order' => $cl($in['order'] ?? []), 'hidden' => $cl($in['hidden'] ?? [])]));
     echo '{"ok":true}'; exit;
 }
 $lay = json_decode((string)setting($layK, ''), true); $lay = is_array($lay) ? $lay : null;
@@ -55,7 +57,7 @@ if (($_GET['ajax'] ?? '') === 'ads') {
         $wk = $fx ?: ads_campaigns($z, ['fromDate' => $f7, 'toDate' => $t7, 'limit' => 100]);
         $td = $fx ? ['campaigns' => array_map(function ($c) { foreach ($c['metrics'] as $k => $v) $c['metrics'][$k] = is_numeric($v) && $k !== 'ctr' && $k !== 'cpc' ? $v / 7 : $v; return $c; }, $fx['campaigns'])] : ads_campaigns($z, ['fromDate' => $today, 'toDate' => $today, 'limit' => 100]);
     } catch (ZernioException $ex) {
-        echo '<div class="px-5 pb-5 text-sm text-ink-500">' . e($ex->getMessage()) . '</div>'; exit;
+        error_log('dashboard ads: ' . $ex->getMessage()); echo '<div class="px-5 pb-5 text-sm text-ink-500">' . e(t('تعذّر تحميل أرقام الإعلانات الآن. حدّث الصفحة بعد قليل.')) . '</div>'; exit; // النص الأصلي بلغة واحدة ويذكر اسم الخدمة: للسجل فقط
     }
     $camps = $wk['campaigns'] ?? []; if (!$fx) ads_names_put($camps);
     $sum = function (array $list, string $k) { $o = []; foreach ($list as $c) { $cur = (string)($c['currency'] ?? ''); $o[$cur] = ($o[$cur] ?? 0) + (float)($c['metrics'][$k] ?? 0); } return array_filter($o); };
