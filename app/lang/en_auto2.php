@@ -9914,4 +9914,12 @@ Here is your quote: %s
     'آخر تعديلاتك على المسودة لم تُحفظ لتعذّر الاتصال. هل تغلق وتفقدها؟' => 'Your latest draft changes weren\'t saved because the connection failed. Close and lose them?',
     'هذه الشركة هي الفائزة. تغيير ردّها يلغي الترسية. هل تتابع؟' => 'This company is the winner. Changing its reply cancels the award. Continue?',
     'تغيير الحالة يلغي اختيار الشركة الفائزة. هل تتابع؟' => 'Changing the status clears the winning company. Continue?',
+    "البيكسل" => "Pixel",
+    "الكتالوج" => "Catalog",
+    "التطبيق" => "App",
+    "رقم واتساب" => "WhatsApp number",
+    "الجماهير المخصصة" => "Custom audiences",
+    "نموذج العملاء" => "Lead form",
+    "اختر من جديد ما كان يخص الحساب السابق: %s." => "Choose these again, they belonged to the previous account: %s.",
+    "اخترت عناصر أكثر مما يُستقبل في الطلب الواحد، فلم يُنفَّذ شيء. حدّث الصفحة وقلّل المحدد ثم أعد المحاولة." => "You selected more items than one request can carry, so nothing was done. Refresh the page, select fewer and try again.",
 ];

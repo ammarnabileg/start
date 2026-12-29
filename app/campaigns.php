@@ -11,10 +11,12 @@ function camp_get(int $wid, int $id): ?array
     return $st->fetch() ?: null;
 }
 
-function camp_list(int $wid, int $limit = 10): array
+function camp_list(int $wid, int $limit = 10, ?array $accs = null): array
 {
-    $st = db()->prepare("SELECT * FROM msg_campaigns WHERE workspace_id = ? ORDER BY id DESC LIMIT " . (int)$limit);
-    $st->execute([$wid]);
+    $w = ''; $a = [$wid]; // العضو المقيّد: حملاته، وما كل مستلميه من حساباته
+    if ($accs !== null) { $w = ' AND (user_id = ? OR NOT EXISTS (SELECT 1 FROM msg_campaign_items i WHERE i.campaign_id = msg_campaigns.id AND i.account_id NOT IN (' . implode(',', array_fill(0, max(1, count($accs)), '?')) . ')))'; $a = array_merge($a, [(int)(current_user()['id'] ?? 0)], $accs ?: ['']); }
+    $st = db()->prepare("SELECT * FROM msg_campaigns WHERE workspace_id = ?$w ORDER BY id DESC LIMIT " . (int)$limit);
+    $st->execute($a);
     return $st->fetchAll();
 }
 
@@ -35,6 +37,14 @@ function camp_create(int $wid, string $name, string $message, array $items, bool
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     log_activity('campaign.create', $name . ' (' . count($items) . ')');
     return $id;
+}
+
+/** صاحب محادثة واتساب طلب إيقاف الرسائل؟ */
+function camp_opted_out(array $conv, ?array $outs = null): bool
+{
+    $outs = $outs ?? wa_optouts(); if (!$outs) return false;
+    foreach (array_merge([$conv['participantId'] ?? '', $conv['participantPhone'] ?? ''], array_column((array)($conv['participants'] ?? []), 'id')) as $p) if (is_scalar($p) && wa_opted_out((string)$p, $outs)) return true;
+    return false;
 }
 
 /** آخر رسالة من العميل نفسه (لا ردودنا) خلال 24 ساعة؟ */
@@ -94,6 +104,12 @@ function camp_tick(int $wid, int $max = 5): int
                 // الشرط يُفحص لحظة الإرسال: النافذة قد تنتهي والرسالة في الطابور
                 if ($z && setting('camp_only24_' . $camp['id'], '') === '1' && !camp_in_window($z, $it)) {
                     $pdo->prepare("UPDATE msg_campaign_items SET status = 'skipped', sent_at = UTC_TIMESTAMP(), error = '24h' WHERE id = ?")->execute([$it['id']]);
+                    $pdo->prepare("UPDATE msg_campaigns SET skipped = skipped + 1, last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
+                    continue;
+                }
+                // وقد يلغي الاشتراك بعد إنشاء الحملة
+                if ($z && in_array((string)$it['platform'], ['whatsapp', ''], true) && ($outs = wa_optouts()) && camp_opted_out(ip_conversation($z, (string)$it['conv_id'], (string)$it['account_id']), $outs)) {
+                    $pdo->prepare("UPDATE msg_campaign_items SET status = 'skipped', sent_at = UTC_TIMESTAMP(), error = 'optout' WHERE id = ?")->execute([$it['id']]);
                     $pdo->prepare("UPDATE msg_campaigns SET skipped = skipped + 1, last_tick = UTC_TIMESTAMP() WHERE id = ?")->execute([$camp['id']]);
                     continue;
                 }

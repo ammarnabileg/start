@@ -98,7 +98,7 @@ function saved_replies(int $wid): array
 }
 
 /** إجراءات الفريق (JSON) - مشتركة بين صفحة الرسائل والتعليقات */
-function team_post(string $act): void
+function team_post(string $act, ?Zernio $z = null): void
 {
     header('Content-Type: application/json; charset=utf-8');
     $J = function (array $d, int $c = 200) { http_response_code($c); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
@@ -109,7 +109,7 @@ function team_post(string $act): void
     $uid = (int)(current_user()['id'] ?? 0);
     if (strpos($act, 'team_') === 0) {
         if (!can('inbox.reply') && !can('inbox.manage')) $J(['error' => t('ليست لديك صلاحية.')], 403);
-        if (!acc_ok(msg_in($_POST, 'a'))) $J(['error' => t('هذا الحساب غير متاح لك.')], 403);
+        if ($act !== 'team_sug_drop' ? !conv_ok($z, $conv, msg_in($_POST, 'a')) : !acc_ok(msg_in($_POST, 'a'))) $J(['error' => t('هذا الحساب غير متاح لك.')], 403);
     }
     if ($act === 'team_assign' || $act === 'team_state') {
         if ($conv === '') $J(['error' => t('طلب غير صحيح.')], 400);
