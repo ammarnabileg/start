@@ -27,6 +27,7 @@ function permission_catalog(): array
         ],
         t('العملاء') => [
             'crm.view' => t('عرض الشركات المستهدفة والـ Leads والتعامل مع العملاء بتوعه'),
+            'crm.export' => t('تصدير بيانات العملاء إلى ملف'),
             'crm.reveal' => t('كشف أرقام وإيميلات الأشخاص (بيخصم كريديت)'),
             'crm.manage' => t('إدارة كل الـ Leads وتوزيعها وإعدادات العميل المثالي'),
             'crm.forms' => t('النماذج'),
@@ -75,12 +76,14 @@ const PERM_FROM = ['content.plan' => 'posts.create', 'content.design' => 'posts.
     'tenders.view' => 'crm.view', 'tenders.manage' => 'crm.manage', 'competitors.view' => 'analytics.view', 'competitors.manage' => 'settings.manage', 'vendors.view' => 'crm.view', 'vendors.edit' => 'crm.view', 'vendors.rfq' => 'crm.view', 'vendors.manage' => 'crm.manage',
     'goals.view' => 'analytics.view', 'goals.manage' => 'settings.manage', 'knowledge.view' => 'ai.use', 'knowledge.manage' => 'settings.manage'];
 /** علامة داخل الدور: حُفظ من النموذج الجديد، فما ليس فيه لم يُمنح */
-const PERM_MARK = '_v2';
+const PERM_MARK = '_v3';
+/** أُضيفت بعد علامة _v2: الأدوار المحفوظة بها تأخذ هذه وحدها من أصلها */
+const PERM_FROM3 = ['crm.export' => 'crm.view'];
 function perms_norm($raw): array
 {
     $p = array_values(array_filter(is_array($raw) ? $raw : (array)json_decode((string)$raw, true), 'is_string'));
-    if (!in_array(PERM_MARK, $p, true)) foreach (PERM_FROM as $n => $o) if (in_array($o, $p, true)) $p[] = $n;
-    return array_values(array_unique(array_diff($p, [PERM_MARK])));
+    if (!in_array(PERM_MARK, $p, true)) foreach ((in_array('_v2', $p, true) ? [] : PERM_FROM) + PERM_FROM3 as $n => $o) if (in_array($o, $p, true)) $p[] = $n;
+    return array_values(array_unique(array_diff($p, [PERM_MARK, '_v2'])));
 }
 
 function all_permissions(): array
