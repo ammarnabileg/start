@@ -3732,3 +3732,4 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 .adm-tbl,.adm-tbl tbody,.adm-tbl tr{display:block;width:100%;min-width:0}.adm-tbl td{min-width:0;overflow-wrap:anywhere}
 #rp-form .dp-btn{min-width:0!important;flex:1 1 0;overflow:hidden;text-overflow:ellipsis}div:has(>#rp-form){grid-template-columns:minmax(0,1fr)}#rp-form{min-width:0;max-width:100%}#rp-form fieldset,#rp-form select,#rp-form input:not([type=radio]):not([type=checkbox]){min-width:0;max-width:100%}
 }
+.pr-newbar{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border-radius:999px;border:1px solid rgb(var(--brand-700)/.35);background:rgb(var(--brand-700)/.1);color:rgb(var(--brand-700));font-size:.78rem;font-weight:600}

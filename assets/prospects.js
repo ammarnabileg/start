@@ -36,7 +36,7 @@
   root.addEventListener('click', function (e) { if (e.target.closest('[data-pr-first]')) { $('pr-add-btn').click(); return; } if (!e.target.closest('[data-pr-clear]')) return; var q = root.querySelector('[data-mk-q]'), all = root.querySelector('[data-mk-stat="_all"]'); q.value = ''; F.forEach(function (el) { el.value = ''; }); fcount(); all.click(); if (window.PRBoard) PRBoard(); q.focus(); });
   // جمع كل اللي اتعاملوا معانا (رسائل، تعليقات، واتساب، إعلانات) في الخلفية
   if (C.syncDue) { var sy = $('pr-sync'); sy.classList.remove('hidden');
-    post(C.selfUrl, { action: 'sync' }).then(function (j) { sy.classList.add('hidden'); if (j.ok && j.new > 0) { toast(L.synced.replace('%s', j.new)); setTimeout(function () { location.reload(); }, 1200); } }).catch(function () { sy.classList.add('hidden'); }); }
+    post(C.selfUrl, { action: 'sync' }).then(function (j) { sy.classList.add('hidden'); if (j.ok && j.new > 0) { /* لا تحديث تلقائي: قد يكون المستخدم يكتب */ var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'pr-newbar'; nb.textContent = L.synced.replace('%s', j.new) + ' · ' + QT.showNew; nb.onclick = function () { nb.remove(); list.reload(); }; sy.parentNode.insertBefore(nb, sy); } }).catch(function () { sy.classList.add('hidden'); }); }
 
   /* ---------- نافذة العميل (assets/lead-popup.js مشتركة مع باقي الصفحات) ---------- */
   /* ---------- إجراءات سريعة في الصف: المرحلة والمتابعة من غير ما تفتح العميل ---------- */
@@ -68,15 +68,16 @@
       if (ob) { ob.classList.toggle('none', !nm); ob.title = nm || QT.noOwn; ob.textContent = nm ? nm.charAt(0).toUpperCase() : '+'; ob.setAttribute('aria-label', QT.qOwn + ': ' + (nm || QT.noOwn)); } r.classList.add('pr-flash'); setTimeout(function () { r.classList.remove('pr-flash'); }, 900); toast(QT.qDone); }).catch(no); });
 
   /* ---------- نتيجة المكالمة من الصف: بعد ما تتصل بيسألك حصل إيه (مردّش = محاولة تانية بكرة لوحدها) ---------- */
+  var qTel = ''; // الرقم الذي ضُغط فعلًا: «رقم خاطئ» يحذفه هو لا الأساسي
   var OCC = { answered: 'check', no_answer: 'refresh', busy: 'pause', wrong: 'x', later: 'clock' };
-  root.addEventListener('click', function (e) { var a = e.target.closest('[data-mk-row] a[href^="tel:"]'); if (!a) return; e.stopPropagation(); var r = a.closest('[data-mk-row]');
+  root.addEventListener('click', function (e) { var a = e.target.closest('[data-mk-row] a[href^="tel:"]'); if (!a) return; e.stopPropagation(); var r = a.closest('[data-mk-row]'); qTel = decodeURIComponent(a.getAttribute('href').slice(4));
     setTimeout(function () { qRow = r; qOpen(a, '<b>' + esc(QT.ocQ) + '</b>' + Object.keys(C.oc || {}).map(function (k) { return '<button type="button" data-qoc="' + k + '" class="pr-oc-' + k + '"><i>' + ic(OCC[k] || 'dots', 'w-4 h-4') + '</i>' + esc(C.oc[k]) + '</button>'; }).join('')); }, 400); }, true);
   qm.addEventListener('click', function (e) { var b = e.target.closest('[data-qoc]'), r = qRow; if (!b || !r) return; var d = jd(r); qClose();
-    post(C.importUrl, { action: 'log', id: d.id, kind: 'call', outcome: b.dataset.qoc }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); var l = j.lead || {};
+    post(C.importUrl, { action: 'log', id: d.id, kind: 'call', outcome: b.dataset.qoc, num: qTel }).then(function (j) { if (!j.ok) return toast(j.error || L.err, 'error'); var l = j.lead || {};
       var ag = r.querySelector('[data-c=ago]'); if (ag) ag.textContent = L.today; r.dataset.cold = '0';
       if (l.stage && l.stage !== d.stage) { upd(r, 'stage', l.stage); pill(r, l.stage); }
       if (l.next_at) { var x = l.next_at.split('T'), dd = x[0].split('-'); rowNext(r, { next: dd[2] + '/' + dd[1] + '/' + dd[0] + ' ' + (x[1] || ''), next_note: l.next_note || '', due: 0 }); }
-      ctxLine(r, 'phone', '[' + (C.oc[b.dataset.qoc] || '') + ']'); r.classList.add('pr-flash'); setTimeout(function () { r.classList.remove('pr-flash'); }, 900); toast(QT.qDone); if (b.dataset.qoc === 'wrong') list.reload(); }).catch(no); });
+      ctxLine(r, 'phone', '[' + (C.oc[b.dataset.qoc] || '') + ']'); r.classList.add('pr-flash'); setTimeout(function () { r.classList.remove('pr-flash'); }, 900); toast(j.keep || QT.qDone); if (b.dataset.qoc === 'wrong') list.reload(); }).catch(no); });
 
   /* ---------- واتساب من الصف: قوالب جاهزة بالاسم + تسجيل في سجل العميل ---------- */
   function ctxLine(r, icon, text) { var n = r.querySelector('[data-c=note]'); if (n) { n.textContent = text; n.title = text; } var d = r.querySelector('[data-c=ago]'), t = new Date(), p2 = function (x) { return (x < 10 ? '0' : '') + x; }; if (d) { d.textContent = p2(t.getDate()) + '/' + p2(t.getMonth() + 1) + '/' + t.getFullYear(); var w = d.closest('.pr-nd'); if (w) w.classList.remove('hidden'); } }
