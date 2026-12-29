@@ -19,6 +19,7 @@ elseif (preg_match('#^/v1/inbox/conversations/(\w+)/read$#', $u, $q)) { $s['unre
 elseif (preg_match('#^/v1/inbox/(conversations/\w+/)?labels$#', $u)) $r = ['labels' => [['id' => '7', 'name' => 'LABEL7']]];
 elseif ($u === '/v1/phone-numbers') $r = ['numbers' => [['_id' => 'num1', 'phoneNumber' => '+14155550100', 'status' => 'active', 'smsCapable' => true, 'smsSendApproved' => true, 'capabilities' => ['sms' => true, 'voice' => true], 'features' => ['sms', 'voice'], 'pstnVoiceEnabled' => true] + ($s['voice'] ?? [])]];
 elseif ($u === '/v1/phone-numbers/num1/voice') { $s['voice'] = ['pstnForwardTo' => $b['forwardTo'] ?? '', 'voicemailEnabled' => !empty($b['voicemailEnabled']), 'voicemailGreeting' => $b['voicemailGreeting'] ?? '']; $r = ['ok' => true]; }
+elseif ($u === '/v1/calls/call1') $r = ['call' => $c1 = ['_id' => 'call1', 'from' => '+14155550100', 'to' => '+966501110003', 'direction' => 'outbound', 'status' => 'completed', 'startedAt' => $iso, 'durationSeconds' => 20, 'profileId' => 'prof1', 'transcript' => [['speaker' => 'a', 'text' => 'ZZ hello']]]] + $c1;
 elseif ($u === '/v1/sms/opt-outs') { if (!empty($s['optErr'])) $code = (int)$s['optErr']; else $r = ['optOuts' => $s['opts'] ?? []]; }
 elseif ($u === '/v1/sms/messages') { $s['log'][] = ['sms ' . ($b['to'] ?? ''), '', '']; $r = ['id' => 'sm1']; }
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => 'prof1', 'name' => 'P', 'isDefault' => true]]];
