@@ -57,14 +57,14 @@ function mo_send(string $key, callable $send, int $keep = 86400, ?callable $twin
 function mo_msg_twin(Zernio $z, string $conv, string $acc, string $text, int $since): bool
 {
     if (trim($text) === '') return false; $n = function ($s) { return preg_replace('/\s+/u', ' ', trim((string)$s)); };
-    foreach ((array)($z->messages($conv, $acc)['messages'] ?? []) as $m) if (($m['direction'] ?? '') === 'outgoing' && $n($m['message'] ?? $m['text'] ?? '') === $n($text) && (strtotime((string)($m['createdAt'] ?? '')) ?: 0) >= $since) return true;
+    foreach ((array)(wa_fresh(function () use ($z, $conv, $acc) { return $z->messages($conv, $acc); })['messages'] ?? []) as $m) if (($m['direction'] ?? '') === 'outgoing' && $n($m['message'] ?? $m['text'] ?? '') === $n($text) && (strtotime((string)($m['createdAt'] ?? '')) ?: 0) >= $since) return true;
     return false;
 }
 
 /** ردود الصفحة على تعليقات منشور: [رقم التعليق => [[النص، الوقت]، …]] */
 function mo_owner_replies(Zernio $z, string $post, string $acc): array
 {
-    $o = []; $r = $z->comments($post, $acc);
+    $o = []; $r = wa_fresh(function () use ($z, $post, $acc) { return $z->comments($post, $acc); });
     $walk = function ($l) use (&$walk, &$o) { foreach ((array)$l as $c) { foreach ((array)($c['replies'] ?? []) as $x) if (!empty($x['from']['isOwner'])) $o[(string)($c['id'] ?? '')][] = [preg_replace('/\s+/u', ' ', trim((string)($x['message'] ?? ''))), strtotime((string)($x['createdTime'] ?? $x['createdAt'] ?? '')) ?: 0]; $walk($c['replies'] ?? []); } };
     $walk($r['comments'] ?? $r['data'] ?? []); return $o;
 }
@@ -79,4 +79,23 @@ function mo_reply_twin(Zernio $z, string $post, string $acc, string $cid, string
 {
     foreach (mo_owner_replies($z, $post, $acc)[$cid] ?? [] as [$tx, $at]) if ($at >= $since && $tx === preg_replace('/\s+/u', ' ', trim($text))) return true;
     return false;
+}
+
+/** أحدث رسالة صادرة ظاهرة في المحادثة، تُكتب داخل #thread وتعود مع الإرسال */
+function mo_seen_msgs(array $messages): int { $t = 0; foreach ($messages as $m) if (($m['direction'] ?? '') === 'outgoing') $t = max($t, strtotime((string)($m['createdAt'] ?? '')) ?: 0); return $t; }
+/** أحدث رد من الصفحة ظاهر على تعليقات المنشور */
+function mo_seen_replies(array $comments): int { $t = 0; foreach ($comments as $c) { if (!empty($c['from']['isOwner'])) $t = max($t, strtotime((string)($c['createdTime'] ?? $c['createdAt'] ?? '')) ?: 0); $t = max($t, mo_seen_replies((array)($c['replies'] ?? []))); } return $t; }
+/** ما أرسله هذا العضو نفسه من جلسته لا يُنبَّه إليه، ولو تأخر ظهوره */
+function mo_own_mark(string $id, string $text): void { $l = (array)($_SESSION['mo_own'] ?? []); $l[] = md5($id . '|' . preg_replace('/\s+/u', ' ', trim($text))); $_SESSION['mo_own'] = array_slice($l, -60); }
+/** خرج رد من غير هذا العضو بعد ما رآه؟ قائمة [[النص، الوقت]] و$seen من الصفحة. $text: محاولته السابقة نفسها ليست ردًا آخر */
+function mo_other_since(string $id, array $list, int $seen, string $text): bool
+{
+    $own = (array)($_SESSION['mo_own'] ?? []); $n = preg_replace('/\s+/u', ' ', trim($text));
+    foreach ($list as [$tx, $at]) if ($at > $seen && ($n === '' || $tx !== $n) && !in_array(md5($id . '|' . $tx), $own, true)) return true;
+    return false;
+}
+function mo_out_list(Zernio $z, string $conv, string $acc): array
+{
+    $o = []; foreach ((array)(wa_fresh(function () use ($z, $conv, $acc) { return $z->messages($conv, $acc); })['messages'] ?? []) as $m) if (($m['direction'] ?? '') === 'outgoing') $o[] = [preg_replace('/\s+/u', ' ', trim((string)($m['message'] ?? $m['text'] ?? ''))), strtotime((string)($m['createdAt'] ?? '')) ?: 0];
+    return $o;
 }

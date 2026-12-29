@@ -276,7 +276,15 @@ if ($isPost) {
                     flash('error', t('اكتب رسالة الأول.'));
                 } else {
                     $snd = function () use ($z, $convId, $accId, $text, $attachUrl, $attachType) { $z->sendMessage($convId, $accId, $text, $attachUrl, $attachType); };
+                    // قفل للمحادثة: لا يرد اثنان في اللحظة نفسها. ثم فحص ما خرج بعد فتح الصفحة، وتعذّر الفحص لا يمنع الإرسال
+                    if (!ps_lock('conv:' . $convId)) { flash('error', t('يُرسل زميل ردًا إلى هذا العميل الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.')); $back .= '#bottom'; break; }
+                    $seen = msg_in($_POST, 'seen');
+                    if (ctype_digit($seen)) {
+                        $other = false; try { $other = mo_other_since($convId, mo_out_list($z, $convId, $accId), (int)$seen, $text); } catch (Throwable $e) { error_log('inbox seen: ' . $e->getMessage()); }
+                        if ($other) { flash('error', t('أُرسل رد آخر إلى هذا العميل بعد أن فتحت المحادثة، فلم تُرسل رسالتك. راجعه، ثم اضغط «إرسال» مرة أخرى إن أردت.')); $back .= '#bottom'; break; }
+                    }
                     $rs = $sid === '' ? (mo_try($mk . bin2hex(random_bytes(6)), $snd) ? 'ok' : 'unsure') : mo_send($mk, $snd, 86400, function (int $s) use ($z, $convId, $accId, $text) { return mo_msg_twin($z, $convId, $accId, $text, $s); });
+                    if ($rs !== 'busy') mo_own_mark($convId, $text);
                     if ($rs === 'busy') { flash('info', t('تُرسل هذه الرسالة الآن. انتظر لحظات ثم راجع المحادثة.')); $back .= '#bottom'; break; }
                     if ($rs === 'unsure') { log_activity('inbox.reply_unsure', $convId); flash('error', t('لم يصلنا تأكيد من المنصة، وربما وصلت الرسالة. راجع المحادثة قبل إعادة الإرسال.')); $back .= '#bottom'; break; }
                     if ($rs === 'dup') { $back .= '#bottom'; break; }
@@ -726,6 +734,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             </details>
           <?php endif; ?>
           <div class="flex-1 min-h-0 overflow-y-auto px-4 py-5 space-y-2.5 bg-ink-50/70" id="thread" role="log" aria-live="polite" aria-label="<?= e(t('المحادثة')) ?>" tabindex="0" style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px">
+            <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_msgs($messages) ?>"></i><?php endif; ?>
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$messages): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد رسائل في هذه المحادثة.')) ?></p><?php endif; ?>
             <?php if (count($messages) >= 100): ?><p class="text-center text-[11px] text-ink-500"><?= e(t('تظهر آخر 100 رسالة. الأقدم على المنصة نفسها.')) ?></p><?php endif; ?>
             <?php $lastDay = null; foreach ($messages as $m): $out = ($m['direction'] ?? '') === 'outgoing'; $mid = (string)($m['id'] ?? '');
@@ -805,7 +814,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
               </div>
             <?php endif; ?>
             <form method="post" enctype="multipart/form-data" data-optimistic class="m-3 mt-2 rounded-2xl border border-ink-200 bg-white focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10 transition flex gap-1.5 items-end p-1.5" id="ibx-compose">
-              <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="sid" value="<?= e(bin2hex(random_bytes(8))) ?>"><input type="hidden" name="platform" value="<?= e($plat) ?>">
+              <?= csrf_field() ?><input type="hidden" name="action" value="send"><input type="hidden" name="sid" value="<?= e(bin2hex(random_bytes(8))) ?>"><input type="hidden" name="seen" value="<?= $threadError ? '' : mo_seen_msgs($messages) ?>"><input type="hidden" name="platform" value="<?= e($plat) ?>">
               <label class="p-2.5 rounded-lg hover:bg-ink-100 cursor-pointer" title="<?= e(t('إرفاق ملف')) ?>">
                 <svg class="w-5 h-5 text-ink-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15.2 7l-6.6 6.6a2 2 0 102.8 2.8l6.4-6.6a4 4 0 00-5.6-5.6l-6.4 6.5a6 6 0 108.5 8.5L20.5 13"/></svg>
                 <input type="file" name="attachment" class="sr-only" aria-label="<?= e(t('إرفاق ملف')) ?>" data-lib="any" data-lib-inline="1">
