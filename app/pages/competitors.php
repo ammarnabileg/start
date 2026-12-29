@@ -103,9 +103,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $u = comp_url_in($_POST['url'] ?? '');
         if ($name === '' || $u === null) $fail(t('اكتب اسم المنافس ورابط موقعه.'), 'c' . (int)$c['id']);
         $moved = comp_site_key($u) !== comp_site_key((string)$c['url']);
-        if ($moved) foreach (comp_list() as $x0) if ((int)$x0['id'] !== (int)$c['id'] && (string)$x0['url'] !== '' && comp_site_key((string)$x0['url']) === comp_site_key($u)) $fail(t('هذا الموقع مضاف بالفعل باسم «%s».', $x0['name']), 'c' . (int)$c['id']);
-        $links = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['links'] ?? ''))), function ($x) { return preg_match('~^https?://~i', $x); })), 0, 6));
-        db()->prepare('UPDATE competitors SET name = ?, url = ?, links = ?, note = ? WHERE id = ? AND workspace_id = ?')->execute([$name, mb_substr($u, 0, 500), $links ?: null, mb_substr(trim((string)($_POST['note'] ?? '')), 0, 500) ?: null, (int)$c['id'], $wid]);
+        $links = comp_links_in((string)($_POST['links'] ?? '')); if ($links === null) $fail(comp_links_err(), 'c' . (int)$c['id']);
+        // قفل الإضافة نفسه حول الفحص والحفظ: تعديلان معًا لا ينقلان منافسين إلى الموقع نفسه
+        if (!ai_lock('comp_add', $wid, 10)) $fail(t('يُحفظ تعديل آخر الآن. أعد المحاولة بعد لحظات.'), 'c' . (int)$c['id']);
+        $dupN = null;
+        try {
+            if ($moved) { $dq = db()->prepare('SELECT id, name, url FROM competitors WHERE workspace_id = ?'); $dq->execute([$wid]); foreach ($dq->fetchAll() as $x0) if ((int)$x0['id'] !== (int)$c['id'] && (string)$x0['url'] !== '' && comp_site_key((string)$x0['url']) === comp_site_key($u)) $dupN = (string)$x0['name']; }
+            if ($dupN === null) db()->prepare('UPDATE competitors SET name = ?, url = ?, links = ?, note = ? WHERE id = ? AND workspace_id = ?')->execute([$name, mb_substr($u, 0, 500), $links ?: null, mb_substr(trim((string)($_POST['note'] ?? '')), 0, 500) ?: null, (int)$c['id'], $wid]);
+        } finally { ai_unlock('comp_add', $wid); }
+        if ($dupN !== null) $fail(t('هذا الموقع مضاف بالفعل باسم «%s».', $dupN), 'c' . (int)$c['id']);
         if ($moved) comp_reset_site((int)$c['id'], $wid); cs_sync(comp_get((int)$c['id'])); log_activity('competitor.edit', $name); flash('success', $moved ? t('تم تحديث بيانات المنافس. اضغط «افحص الآن» لقراءة الموقع الجديد.') : t('تم تحديث بيانات المنافس.')); $back('c' . (int)$c['id']);
     }
     // السوشيال: كل البيانات بتتجاب عند فتح التبويب بس
@@ -122,11 +128,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'reviews_poll') { $GLOBALS['cg_no_start'] = !can('settings.manage'); /* المشاهد يجمع نتيجة جاهزة ولا يبدأ قراءة مدفوعة */ cg_poll($c); $SJ(['ok' => true, 'r' => cg_report(comp_get((int)$c['id']))]); }
     if ($a === 'maps_save') {
-        $ls = array_slice(array_values(array_unique(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['maps'] ?? '')))))), 0, 30);
-        db()->prepare('UPDATE competitors SET maps = ? WHERE id = ? AND workspace_id = ?')->execute([implode("\n", $ls) ?: null, (int)$c['id'], $wid]);
-        $c = comp_get((int)$c['id']); $bad = count($ls) - count(cg_links($c));
+        $ls = array_values(array_unique(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['maps'] ?? ''))))));
+        $ok = cg_links(['maps' => implode("\n", $ls)]); $badL = array_values(array_diff($ls, $ok)); $show = implode('، ', array_map(function ($x) { return mb_substr($x, 0, 60); }, array_slice($badL, 0, 3))) . (count($badL) > 3 ? '…' : '');
+        if (count($ok) > 30) $SJ(['ok' => false, 'error' => t('الحد الأقصى %s رابطًا.', 30)]);
+        if ($badL && !$ok) $SJ(['ok' => false, 'error' => t('لا يوجد رابط خرائط جوجل صالح، فلم يتغير المحفوظ. المرفوض: %s', $show)]);
+        db()->prepare('UPDATE competitors SET maps = ? WHERE id = ? AND workspace_id = ?')->execute([implode("\n", $ok) ?: null, (int)$c['id'], $wid]);
+        $c = comp_get((int)$c['id']); $bad = count($badL);
         if (cg_links($c)) { try { save_setting('cg_run_' . (int)$c['id'], ''); cg_start($c, 'read'); } catch (Throwable $e) {} }
-        $SJ(['ok' => true, 'bad' => $bad, 'r' => cg_report($c)]);
+        $SJ(['ok' => true, 'bad' => $bad, 'badT' => $bad ? t('حُفظت الروابط الصالحة. لم تُحفظ هذه لأنها ليست روابط خرائط جوجل: %s', $show) : '', 'r' => cg_report($c)]);
     }
     if ($a === 'site') $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report($c))]);
     if ($a === 'site_check') { comp_check($c); $bgRead($c); $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report(comp_get((int)$c['id'])))]); }
@@ -149,8 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'social_poll') { $left = cs_poll((int)$c['id']); $SJ(['ok' => true, 'left' => $left, 'r' => cs_report((int)$c['id'])]); }
     if ($a === 'links') {
-        $links = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['links'] ?? ''))), function ($x) { return preg_match('~^https?://~i', $x) || preg_match('~^(www\.)?(instagram|tiktok|facebook|fb|youtube|x|twitter|linkedin)\.com/~i', $x); })), 0, 8));
-        $links = implode("\n", array_map(function ($l) { return preg_match('~^https?://~i', $l) ? $l : 'https://' . $l; }, array_filter(explode("\n", $links))));
+        $links = comp_links_in((string)($_POST['links'] ?? '')); if ($links === null) $SJ(['ok' => false, 'error' => comp_links_err()]);
         db()->prepare('UPDATE competitors SET links = ? WHERE id = ? AND workspace_id = ?')->execute([$links ?: null, (int)$c['id'], $wid]);
         $c = comp_get((int)$c['id']); cs_sync($c); $started = cs_on() ? cs_refresh($c) : 0; if (cs_on()) { try { ca_refresh($c); } catch (Throwable $e) {} }
         $SJ(['ok' => true, 'started' => $started, 'links' => array_values(array_filter(explode("\n", (string)$c['links']))), 'r' => cs_report((int)$c['id'])]);

@@ -1743,4 +1743,8 @@ return [
         "ALTER TABLE crm_leads ADD COLUMN mail_notified DATETIME NULL",
         "UPDATE crm_leads SET mail_notified = next_notified, updated_at = updated_at WHERE next_notified IS NOT NULL",
     ],
+    // عملة قيمة الصفقة في عملاء الإعلانات. فارغ = ما حُفظ قبل ذلك
+    '107_lead_deal_cur' => [
+        "ALTER TABLE lead_meta ADD COLUMN deal_cur CHAR(3) NULL",
+    ],
 ];

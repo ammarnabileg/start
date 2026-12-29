@@ -32,10 +32,22 @@ function comp_url_in($u): ?string
     return filter_var($u, FILTER_VALIDATE_URL) && strpos(trim($h, '.'), '.') !== false && (string)parse_url($u, PHP_URL_USER) === '' ? mb_substr($u, 0, 500) : null;
 }
 /** إضافة منافس، من الصفحة ومن المساعد معًا: ['id' => …] أو ['err' => …, 'at' => المنافس المطابق] */
+/** روابط المنافس من نص: الحد نفسه في الإضافة والتعديل والتبويب. null = أكثر من الحد */
+const COMP_LINKS_MAX = 8;
+function comp_links_in(string $s): ?string
+{
+    $l = [];
+    foreach (preg_split('/\s+/', $s) ?: [] as $x) {
+        if (preg_match('~^https?://~i', $x)) $l[] = $x; elseif (preg_match('~^(www\.)?(instagram|tiktok|facebook|fb|youtube|x|twitter|linkedin)\.com/~i', $x)) $l[] = 'https://' . $x;
+    }
+    $l = array_values(array_unique($l)); return count($l) > COMP_LINKS_MAX ? null : implode("\n", $l);
+}
+function comp_links_err(): string { return t('الحد الأقصى %s روابط لكل منافس. احذف الزائد ثم احفظ.', COMP_LINKS_MAX); }
 function comp_add(int $wid, string $name, $url, string $links = '', string $note = ''): array
 {
     $name = mb_substr(trim($name), 0, 120); $u = comp_url_in($url);
     if ($name === '' || $u === null) return ['err' => t('اكتب اسم المنافس ورابط موقعه.')];
+    $links = comp_links_in($links); if ($links === null) return ['err' => comp_links_err()];
     // القفل يبقى حتى الإضافة: ضغطتان لا تضيفان المنافس مرتين ولا تتخطيان الحد
     if (!ai_lock('comp_add', $wid, 10)) return ['err' => t('تُنفَّذ إضافة أخرى الآن. أعد المحاولة بعد لحظات.')];
     try {
@@ -45,7 +57,6 @@ function comp_add(int $wid, string $name, $url, string $links = '', string $note
             if (empty($x['is_self'])) $n++;
         }
         if ($n >= 15) return ['err' => t('الحد الأقصى 15 منافسًا.')];
-        $links = implode("\n", array_slice(array_values(array_filter(array_map('trim', preg_split('/\s+/', $links) ?: []), function ($x) { return (bool)preg_match('~^https?://~i', $x); })), 0, 6));
         db()->prepare('INSERT INTO competitors (workspace_id, name, url, links, note) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $name, $u, $links ?: null, mb_substr(trim($note), 0, 500) ?: null]);
         $id = (int)db()->lastInsertId();
     } finally { ai_unlock('comp_add', $wid); }
@@ -75,14 +86,20 @@ function comp_site_key(string $u): string
 /** عملة السعر إن كانت مكتوبة، وإلا نص فارغ */
 function comp_price_cur(string $p): string
 {
-    foreach (['SAR' => '/SAR|\bSR\b|ريال سعودي|ر\.?\s?س|⃁/iu', 'QAR' => '/QAR|ريال قطري|ر\.?\s?ق/iu', 'OMR' => '/OMR|ريال عماني/iu', 'EGP' => '/EGP|\bLE\b|L\.E|جنيه|ج\.?\s?م/iu', 'AED' => '/AED|درهم|د\.?\s?إ/iu', 'KWD' => '/KWD|د\.?\s?ك/iu', 'EUR' => '/EUR|€|يورو/iu', 'GBP' => '/GBP|£/iu', 'USD' => '/USD|\$|دولار/iu'] as $c => $re) if (preg_match($re, $p)) return $c;
-    return preg_match('/ريال|ريال/u', $p) ? 'RIAL' : ''; // «ريال» وحدها: سعودي أو قطري أو عماني
+    // الاختصار (ر.س، د.ب) كلمة قائمة بذاتها: «عود بخور» ليست دينارًا بحرينيًا
+    $ab = function (string $x, string $y): string { return '(?<!\p{L})' . $x . '\.?\s?' . $y . '(?!\p{L})'; };
+    foreach (['SAR' => 'SAR|(?<![A-Z])SR(?![A-Z])|ريال سعودي|⃁|' . $ab('ر', 'س'), 'QAR' => 'QAR|ريال قطري|' . $ab('ر', 'ق'), 'OMR' => 'OMR|ريال عماني|ريال عُماني|' . $ab('ر', 'ع'),
+        'EGP' => 'EGP|(?<![A-Z])LE(?![A-Z])|L\.E|جنيه|' . $ab('ج', 'م'), 'AED' => 'AED|درهم|' . $ab('د', 'إ'), 'KWD' => 'KWD|(?<![A-Z])KD(?![A-Z])|دينار كويتي|' . $ab('د', 'ك'),
+        'BHD' => 'BHD|(?<![A-Z])BD(?![A-Z])|دينار بحريني|' . $ab('د', 'ب'), 'JOD' => 'JOD|(?<![A-Z])JD(?![A-Z])|دينار [أا]ردني|' . $ab('د', '[أا]'),
+        'EUR' => 'EUR|€|يورو', 'GBP' => 'GBP|£', 'USD' => 'USD|\$|دولار'] as $c => $re) if (preg_match('/' . $re . '/iu', $p)) return $c;
+    return preg_match('/ريال/u', $p) ? 'RIAL' : (preg_match('/دينار/u', $p) ? 'DINAR' : ''); // «ريال» و«دينار» وحدهما: أكثر من دولة
 }
 /** هل السعران بعملتين مختلفتين يقينًا؟ (عملة غير مكتوبة لا تمنع المقارنة) */
 function comp_cur_diff(string $a, string $b): bool
 {
     $x = comp_price_cur($a); $y = comp_price_cur($b); if ($x === '' || $y === '' || $x === $y) return false;
-    $r = ['RIAL', 'SAR', 'QAR', 'OMR']; return !(($x === 'RIAL' || $y === 'RIAL') && in_array($x, $r, true) && in_array($y, $r, true));
+    foreach (['RIAL' => ['SAR', 'QAR', 'OMR'], 'DINAR' => ['KWD', 'BHD', 'JOD']] as $w => $l) if (($x === $w && in_array($y, $l, true)) || ($y === $w && in_array($x, $l, true))) return false;
+    return true;
 }
 
 function comp_list(): array
@@ -101,13 +118,26 @@ function comp_events(?int $cid = null, int $limit = 40, ?string $since = null): 
     try { $st = db()->prepare($sql); $st->execute(array_merge([(int)ws('id')], $cid ? [$cid] : [], $since ? [$since] : [])); return $st->fetchAll(); } catch (Throwable $e) { return []; }
 }
 
-/** رقم السعر من نص زي "85 ريال" أو "SAR 1,250" (أرقام عربي كمان). null لو مفيش */
-function comp_price_num(string $p): ?float
+/** رقم مكتوب بالصيغة العربية أو الإنجليزية أو الأوروبية: 1,250.00 و1.250,00 و49,99. الدينار والريال العماني بثلاث منازل: 1.250 = 1.25 */
+function comp_num(string $n, bool $d3 = false): float
+{
+    $n = preg_replace("/[\x{00A0}\x{202F}']/u", '', $n); $c = strrpos($n, ','); $d = strrpos($n, '.');
+    if ($c !== false && $d !== false) return (float)($c > $d ? str_replace(',', '.', str_replace('.', '', $n)) : str_replace(',', '', $n));
+    $s = $c !== false ? ',' : ($d !== false ? '.' : ''); if ($s === '') return (float)$n;
+    $th = substr_count($n, $s) > 1 || (preg_match('/^[1-9]\d{0,2}[.,]\d{3}$/', $n) && !($s === '.' && $d3)); // فاصل آلاف لا كسر
+    return (float)str_replace($s, $th ? '' : '.', $n);
+}
+/** حدّا السعر: «99 - 150 ريال» ← [99, 150]، و«85 ريال» ← [85, 85]. null لو مفيش رقم */
+function comp_price_range(string $p): ?array
 {
     $p = strtr($p, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٬' => ',', '٫' => '.']);
-    if (!preg_match('/\d[\d,]*(?:\.\d+)?/', $p, $m)) return null;
-    return (float)str_replace(',', '', $m[0]);
+    $d3 = in_array(comp_price_cur($p), ['KWD', 'BHD', 'OMR', 'JOD', 'DINAR'], true); $N = "\\d(?:[\\d.,'\\x{00A0}\\x{202F}]*\\d)?";
+    if (preg_match('/(' . $N . ')[^\d\-–—]{0,14}?(?:[\-–—]|\s(?:إلى|الى|حتى|to)\s)[^\d\-–—]{0,14}?(' . $N . ')/iu', $p, $m)) { $a = comp_num($m[1], $d3); $b = comp_num($m[2], $d3); if ($b > $a) return [$a, $b]; }
+    if (!preg_match('/' . $N . '/u', $p, $m)) return null;
+    $v = comp_num($m[0], $d3); return [$v, $v];
 }
+/** رقم السعر من نص زي "85 ريال" أو "SAR 1,250" (أرقام عربي كمان)، وأقل المدى. null لو مفيش */
+function comp_price_num(string $p): ?float { $r = comp_price_range($p); return $r ? $r[0] : null; }
 
 /** خدمة حقيقية: اسم فيه حروف (مش «3,») وسعر أكبر من صفر */
 function comp_svc_ok(string $name, string $price): bool
@@ -237,10 +267,13 @@ function comp_diff(array $old, array $new): array
     foreach ($n as $k => $s) {
         if (!isset($o[$k])) { $ev[] = ['svc_new', $s['name'], $s['price']]; continue; }
         if ($o[$k]['price'] === $s['price']) continue;
-        $a = comp_price_num($o[$k]['price']); $b = comp_price_num($s['price']);
-        $kind = ($a !== null && $b !== null) ? ($b > $a ? 'price_up' : ($b < $a ? 'price_down' : '')) : 'price';
-        if ($kind === '') continue;
-        $pct = ($a && $b !== null) ? ' (' . ($b > $a ? '+' : '') . round(($b - $a) / $a * 100) . '%)' : '';
+        $ra = comp_price_range($o[$k]['price']); $rb = comp_price_range($s['price']); $a = $ra[0] ?? null; $b = $rb[0] ?? null; $pct = '';
+        if ($ra === null || $rb === null || comp_cur_diff($o[$k]['price'], $s['price']) || ($ra[0] < $ra[1]) !== ($rb[0] < $rb[1])) $kind = 'price'; // عملة أخرى، أو رقم صار مدى: تغيير بلا رفع ولا خفض ولا نسبة
+        else {
+            if ($ra == $rb) continue; // الصيغة وحدها تغيرت
+            $kind = $rb[0] >= $ra[0] && $rb[1] >= $ra[1] ? 'price_up' : ($rb[0] <= $ra[0] && $rb[1] <= $ra[1] ? 'price_down' : 'price');
+            if ($kind !== 'price' && $a && $a != $b) $pct = ' (' . ($b > $a ? '+' : '') . round(($b - $a) / $a * 100) . '%)';
+        }
         $ev[] = [$kind, $s['name'], $o[$k]['price'] . ' → ' . $s['price'] . $pct];
     }
     foreach ($o as $k => $s) if (!isset($n[$k])) $ev[] = ['svc_gone', $s['name'], $s['price']];
