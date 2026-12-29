@@ -10834,4 +10834,10 @@ Here is your quote: %s
     'انسخ الطابور %s' => 'Copy queue %s',
     'لا مواعيد فارغة قريبة.' => 'No free slots coming up.',
     'لا مواعيد بعد' => 'No slots yet',
+    'منشور 4:5' => 'Post 4:5',
+    'منشور مربع 1:1' => 'Square post 1:1',
+    'منشور طولي 4:5' => 'Portrait post 4:5',
+    'النشر على' => 'Post to',
+    'كل الحسابات (%s)' => 'All accounts (%s)',
+    'قيد المعالجة، يُنشر خلال دقائق' => 'Processing, goes out in a few minutes',
 ];

@@ -32,9 +32,26 @@
     var tags = (content.value.match(/#[\p{L}\p{N}_]+/gu) || []).length, ht = $('#cp-tags'); if (ht) ht.textContent = tags ? P.tags.replace('%s', tags) : '';
   }
 
+  /* ---------- صف الحسابات فوق المحرر على الجوال: يعرف المستخدم المنصة وحدودها قبل الكتابة ---------- */
+  (function () {
+    var all = document.querySelectorAll('.cp-acc .acc'), host = content.closest('.card'); if (!all.length || !host) return;
+    var row = document.createElement('div'); row.id = 'cp-arow'; row.className = 'lg:hidden'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', P.rowT);
+    host.before(row);
+    function draw() {
+      var on = [].filter.call(all, function (x) { return x.checked; }), rest = [].filter.call(all, function (x) { return !x.checked; }), foc = document.activeElement && row.contains(document.activeElement) ? document.activeElement.dataset.v : '';
+      row.textContent = '';
+      on.concat(rest).slice(0, Math.max(10, on.length)).forEach(function (x) {
+        var b = document.createElement('button'), pic = x.parentNode.querySelector('.relative'); b.type = 'button'; b.className = 'cp-ab'; b.dataset.v = x.value; b.setAttribute('aria-pressed', x.checked); b.setAttribute('aria-label', x.dataset.name + ' · ' + (P.plat[x.dataset.plat] || x.dataset.plat));
+        if (pic) b.appendChild(pic.cloneNode(true)); b.onclick = function () { x.checked = !x.checked; x.dispatchEvent(new Event('change', { bubbles: true })); }; row.appendChild(b); if (x.value === foc) b.focus({ preventScroll: true });
+      });
+      var m = document.createElement('button'); m.type = 'button'; m.className = 'cp-am'; m.textContent = P.rowAll.replace('%s', all.length); m.onclick = function () { var c = document.getElementById('cp-right'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; row.appendChild(m);
+    }
+    draw(); document.addEventListener('change', function (e) { if (e.target.classList && e.target.classList.contains('acc')) draw(); });
+  })();
+
   /* ---------- 2) أدوات النص: إيموجي + هاشتاج ---------- */
   var bar = document.createElement('div'); bar.className = 'flex flex-wrap items-center gap-1 border-t border-ink-100 px-2 py-1.5';
-  bar.innerHTML = '<button type="button" data-tl="emoji" class="relative inline-flex items-center rounded-lg px-1.5 py-0.5 text-lg leading-none hover:bg-ink-100" title="' + esc(P.emoji) + '" aria-label="' + esc(P.emoji) + '">😊</button>'
+  bar.innerHTML = '<button type="button" data-tl="emoji" class="relative inline-flex items-center justify-center min-w-8 h-8 rounded-lg px-1.5 text-lg leading-none hover:bg-ink-100" title="' + esc(P.emoji) + '" aria-label="' + esc(P.emoji) + '">😊</button>'
     + '<span id="cp-tags" class="ms-auto text-[11px] text-ink-500"></span>' + (document.getElementById('cp-draft') ? '' : '<span id="cp-draft" class="text-[11px] text-ink-400"></span>');
   content.closest('label').after(bar);
   // قوائم منسدلة في شريط المحرر («الأدوات» و«الذكاء الاصطناعي»): العنصر نفسه بيتنقل جوه القائمة (مش نسخة) فكل حاجة بتفضل شغالة
@@ -42,7 +59,7 @@
   bar.style.position = 'relative'; var drops = [];
   window.cpDrop = function (id, label, icon, content, before) {
     var dd = document.createElement('div'); dd.className = 'cp-dd';
-    dd.innerHTML = '<button type="button" id="' + id + '-btn" aria-expanded="false" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-ink-700 hover:bg-ink-100">' + icon + esc(label) + '<svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>';
+    dd.innerHTML = '<button type="button" id="' + id + '-btn" aria-expanded="false" class="inline-flex items-center gap-1 rounded-lg px-2 h-8 text-xs font-medium text-ink-700 hover:bg-ink-100">' + icon + esc(label) + '<svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>';
     var panel = document.createElement('div'); panel.id = id + '-pop'; panel.className = 'hidden absolute z-40 top-full mt-2 rounded-2xl border border-ink-200 bg-white p-3 shadow-2xl'; panel.style.left = '6px'; panel.style.right = '6px';
     content.style.display = 'flex'; content.style.flexWrap = 'wrap'; content.style.gap = '.4rem'; content.style.padding = '0'; content.querySelectorAll(':scope > *').forEach(function (x) { if (x.id === 'cp-auto' || x.querySelector('input, textarea, select')) { x.style.whiteSpace = 'normal'; x.style.flexBasis = '100%'; return; } x.style.whiteSpace = 'nowrap'; });
     panel.appendChild(content); dd.appendChild(panel); bar.insertBefore(dd, before || bar.querySelector('#cp-tags'));
@@ -393,7 +410,8 @@
   var DL = (document.documentElement.lang || 'ar').slice(0, 2) === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-GB';
   function full(d) { return d.toLocaleString(DL, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }); } // التاريخ كاملًا، فلا يلتبس ترتيب اليوم والشهر في خانة المتصفح
   function relT(d) { var m = Math.round((d - nowC()) / 60000), u = Math.abs(m) < 60 ? [m, 'minute'] : Math.abs(m) < 1440 ? [Math.round(m / 60), 'hour'] : [Math.round(m / 1440), 'day']; try { return new Intl.RelativeTimeFormat(DL).format(u[0], u[1]); } catch (e) { return ''; } }
-  function isBlack(d) { var hm = pad(d.getHours()) + ':' + pad(d.getMinutes()); return (P.black || []).some(function (b) { return (b.days || []).map(Number).indexOf(d.getDay()) > -1 && hm >= b.from && hm < b.to; }); }
+  function isBlack(d) { var hm = pad(d.getHours()) + ':' + pad(d.getMinutes()); return (P.black || []).some(function (b) { var ds = (b.days || []).map(Number), on = ds.indexOf(d.getDay()) > -1; return b.from < b.to ? on && hm >= b.from && hm < b.to : b.from > b.to && ((on && hm >= b.from) || (ds.indexOf((d.getDay() + 6) % 7) > -1 && hm < b.to)); }); } // فترة تعبر منتصف الليل تخص يومها واليوم التالي
+  window.cpBlack = isBlack;
   function xDates() { return $$('#cp-extra input').filter(function (i) { return i.value; }).map(function (i) { return new Date(i.value); }); }
   function txtHash(t) { t = String(t || '').replace(/\s+/g, ' ').trim(); if (!t) return ''; var h = 2166136261; for (var i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619) >>> 0; return h.toString(16); }
   var qInfo = null;

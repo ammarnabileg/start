@@ -3885,3 +3885,7 @@ html:not(.dark) .an-more{color:#056B39}
 .qs-day .qs-dc button{width:2rem;height:2rem}.qs-in [for=qs-day],.qs-in #qs-day{display:none}.qs-in .input,.qs-in button{min-height:2.5rem}
 @media (max-width:640px){.qs-wide{display:none!important}.q-act :is(a,button),#queueForm .chip{min-height:2.5rem}}
 .q-tm{white-space:nowrap}#queueForm .chip{display:inline-flex;align-items:center}
+/* منشور جديد على الجوال: صف الحسابات فوق المحرر */
+#cp-arow{display:flex;align-items:center;gap:.5rem;overflow-x:auto;padding:.375rem .25rem;margin-bottom:.75rem;scrollbar-width:none}@media (min-width:1024px){#cp-arow{display:none}}
+.cp-ab{flex:none;border-radius:999px;padding:3px;border:2px solid transparent;opacity:.65}.cp-ab[aria-pressed=true]{border-color:rgb(var(--brand-600));opacity:1}.cp-ab img,.cp-ab .w-11{width:2.5rem;height:2.5rem}
+.cp-am{flex:none;min-height:2.75rem;padding:0 .75rem;font-size:.8125rem;font-weight:600;color:rgb(var(--brand-700))}
