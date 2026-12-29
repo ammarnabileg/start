@@ -1783,4 +1783,8 @@ return [
         "INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) SELECT w.id, RIGHT(s.name, 7), 'sales', CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.value')) + 0 END, NOW() FROM settings s JOIN workspaces w ON s.name = CONCAT('crm_goals_', w.id, '_', RIGHT(s.name, 7)) WHERE s.name LIKE 'crm\\_goals\\_%' AND CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.value')) + 0 ELSE 0 END > 0",
         "INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) SELECT w.id, RIGHT(s.name, 7), 'won', CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.won')) + 0 END, NOW() FROM settings s JOIN workspaces w ON s.name = CONCAT('crm_goals_', w.id, '_', RIGHT(s.name, 7)) WHERE s.name LIKE 'crm\\_goals\\_%' AND CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.won')) + 0 ELSE 0 END > 0",
     ],
+    // آخر نشاط لكل عضو في صفحة الفريق كان يقرأ نشاط كل الشركات
+    '123_activity_last_seen' => [
+        "ALTER TABLE activity_log ADD INDEX al_ws_time (workspace_id, created_at, user_id)",
+    ],
 ];
