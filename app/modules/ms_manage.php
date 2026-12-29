@@ -32,7 +32,7 @@ function mg_save(int $uid, string $k, string $em, array $tok, int $wid, string $
 {
     $have = array_map(function ($x) { return (string)preg_replace('#^https://graph\.microsoft\.com/#', '', $x); }, preg_split('/\s+/', mb_strtolower((string)($tok['scope'] ?? ''))));
     if (!in_array(mb_strtolower(MG_SCOPE[$k]), $have, true)) throw new MailException(t('لم تمنح Microsoft هذه الصلاحية. ربطك الحالي يعمل كما كان.'));
-    $me = uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']); $is = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
+    $me = sess_free(function () use ($tok) { return uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']); }); $is = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
     if ($is !== mb_strtolower($em)) throw new MailException(t('وافقت بحساب آخر. اختر الحساب %s في صفحة Microsoft.', $em));
     mg_edit($uid, $k, function ($l) use ($em, $tok, $wid, $refresh, $k) { if ($k === 'cal') $l = []; /* حساب Teams واحد: لا يبقى إذن لحساب سابق */ $l[mb_strtolower($em)] = ['ws' => $wid, 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? $refresh), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]; return $l; });
     log_activity('account.manage_on', $k === 'mail' ? 'Outlook Mail' : 'Outlook Calendar');
@@ -41,7 +41,7 @@ function mg_save(int $uid, string $k, string $em, array $tok, int $wid, string $
 function mg_on(int $uid, string $k, string $em): string
 {
     [$em, $rf, $wid] = mg_target($uid, $k, $em); if ($wid !== (int)ws('id')) throw new RuntimeException(t('رُبط هذا الحساب من شركة أخرى. افتحها ثم فعّل الإدارة منها.')); if (!uc_ms_ready()) throw new RuntimeException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
-    try { mg_save($uid, $k, $em, uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $rf, 'scope' => mg_scope($k)], $wid), $wid, $rf); return ''; } catch (Throwable $e) {}
+    try { $tk = sess_free(function () use ($rf, $k, $wid) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $rf, 'scope' => mg_scope($k)], $wid); }); mg_save($uid, $k, $em, $tk, $wid, $rf); return ''; } catch (Throwable $e) {}
     uc_ms_auth_url($uid); $_SESSION['ms_mg'] = [$k, $em]; $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => mg_scope($k), 'state' => $_SESSION['ms_oauth_state'], 'login_hint' => $em]);
 }

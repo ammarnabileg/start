@@ -13,7 +13,7 @@ function od_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersona
 function od_ui(int $uid): ?array
 {
     if (!od_show($uid)) return null;
-    return ['on' => (bool)od_get($uid), 'u' => url('ms_drive'), 'mx' => OD_MAX, 'ask' => t('اعرض ملفاتك في OneDrive من هنا. نطلب قراءة ملفاتك فقط ولا نعدّل فيها شيئًا. لا يراها غيرك إلا ما تضيفه إلى المكتبة أو ترسله.'), 'go' => t('ربط OneDrive'), 'wait' => t('أكمل الموافقة في نافذة Microsoft، ثم ارجع إلى هنا.'), 'bad' => t('لم يكتمل ربط OneDrive. حاول مرة أخرى، أو اطلب موافقة مسؤول Microsoft 365.'), 'pop' => t('منع المتصفح نافذة Microsoft. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.'), 'find' => t('ابحث في OneDrive'), 'none' => t('لا توجد ملفات هنا.'), 'nof' => t('لا توجد ملفات بهذا الاسم.'), 'items' => t('عدد العناصر: %s'), 'att' => t('إرفاق المحدد: %s'), 'lib' => t('إضافة إلى المكتبة: %s'), 'added' => t('أُضيفت إلى المكتبة: %s'), 'max' => t('اختر 20 ملفًا على الأكثر في المرة الواحدة.'), 'dl' => t('جارٍ التنزيل… %1$s من %2$s'), 'big' => t('أكبر من %s', "\u{2066}" . media_fmt_size(OD_MAX) . "\u{2069}"), 'typ' => t('نوع غير مدعوم'), 'off' => t('إلغاء الربط'), 'offq' => t('هل تريد إلغاء ربط OneDrive؟ لا يتأثر بريدك ولا ملفاتك.'), 'note' => t('ملفاتك في OneDrive لا يراها غيرك. ما تضيفه إلى المكتبة يراه أعضاء شركتك.'), 'close' => t('إغلاق')];
+    return ['on' => (bool)od_get($uid), 'hid' => t('لم نعرض %s من العناصر: ملفات شاركها معك غيرك أو دفاتر OneNote. افتحها من OneDrive.'), 'u' => url('ms_drive'), 'mx' => OD_MAX, 'ask' => t('اعرض ملفاتك في OneDrive من هنا. نطلب قراءة ملفاتك فقط ولا نعدّل فيها شيئًا. لا يراها غيرك إلا ما تضيفه إلى المكتبة أو ترسله.'), 'go' => t('ربط OneDrive'), 'wait' => t('أكمل الموافقة في نافذة Microsoft، ثم ارجع إلى هنا.'), 'bad' => t('لم يكتمل ربط OneDrive. حاول مرة أخرى، أو اطلب موافقة مسؤول Microsoft 365.'), 'pop' => t('منع المتصفح نافذة Microsoft. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.'), 'find' => t('ابحث في OneDrive'), 'none' => t('لا توجد ملفات هنا.'), 'nof' => t('لا توجد ملفات بهذا الاسم.'), 'items' => t('عدد العناصر: %s'), 'att' => t('إرفاق المحدد: %s'), 'lib' => t('إضافة إلى المكتبة: %s'), 'added' => t('أُضيفت إلى المكتبة: %s'), 'max' => t('اختر 20 ملفًا على الأكثر في المرة الواحدة.'), 'dl' => t('جارٍ التنزيل… %1$s من %2$s'), 'big' => t('أكبر من %s', "\u{2066}" . media_fmt_size(OD_MAX) . "\u{2069}"), 'typ' => t('نوع غير مدعوم'), 'off' => t('إلغاء الربط'), 'offq' => t('هل تريد إلغاء ربط OneDrive؟ لا يتأثر بريدك ولا ملفاتك.'), 'note' => t('ملفاتك في OneDrive لا يراها غيرك. ما تضيفه إلى المكتبة يراه أعضاء شركتك.'), 'close' => t('إغلاق')];
 }
 
 /** تسجيل دخول Microsoft بصلاحية قراءة الملفات وحدها. ربط البريد لا يتغير */
@@ -26,7 +26,7 @@ function od_save(int $uid, array $tok, int $wid, string $refresh = ''): void
 {
     $have = array_map(function ($x) { return (string)preg_replace('#^https://graph\.microsoft\.com/#', '', $x); }, preg_split('/\s+/', mb_strtolower((string)($tok['scope'] ?? ''))));
     if (!array_filter($have, function ($x) { return strpos($x, 'files.read') === 0; })) throw new MailException(t('لم تمنح Microsoft صلاحية قراءة ملفات OneDrive. أعد الربط ووافق على الصلاحية.'));
-    $me = uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']);
+    $me = sess_free(function () use ($tok) { return uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']); });
     od_put($uid, ['ws' => $wid, 'email' => mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? '')), 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? $refresh), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]);
     log_activity('account.drive_on', 'Microsoft OneDrive');
 }
@@ -35,7 +35,7 @@ function od_on(int $uid): string
 {
     if (!uc_ms_ready()) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
     $b = null; foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === (int)ws('id')) { $b = $x; break; }
-    if ($b) try { od_save($uid, uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => od_scope()], (int)$b['ws']), (int)$b['ws'], (string)$b['refresh']); return ''; } catch (Throwable $e) {}
+    if ($b) try { $tk = sess_free(function () use ($b) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => od_scope()], (int)$b['ws']); }); od_save($uid, $tk, (int)$b['ws'], (string)$b['refresh']); return ''; } catch (Throwable $e) {}
     return od_auth_url($uid, (string)($b['email'] ?? ''));
 }
 function od_access(int $uid): string
@@ -65,12 +65,12 @@ function od_list(int $uid, string $id, string $q, string $skip): array
     if ($id !== '' && !preg_match(OD_ID, $id)) throw new RuntimeException(t('طلب غير صحيح.')); if ($skip !== '' && !preg_match('/^[A-Za-z0-9_\-.~%+\/=!]{1,3000}$/', $skip)) throw new RuntimeException(t('طلب غير صحيح.'));
     $q = mb_substr(trim((string)preg_replace('/[\x00-\x1f]+/u', ' ', $q)), 0, 80); $root = $id === '' ? '/me/drive/root' : '/me/drive/items/' . rawurlencode($id);
     $path = $q !== '' ? '/me/drive/root/search(q=\'' . rawurlencode(str_replace("'", "''", $q)) . '\')?$top=60' : $root . '/children?$top=100&$orderby=name';
-    $j = od_api($uid, $path . '&$select=id,name,size,file,folder,remoteItem,lastModifiedDateTime' . ($skip !== '' ? '&$skiptoken=' . rawurlencode($skip) : '')); $o = [];
-    foreach ((array)($j['value'] ?? []) as $x) { if (!empty($x['remoteItem']) || (!isset($x['file']) && !isset($x['folder']))) continue; // ملفات مشاركة من حساب آخر ودفاتر OneNote لا تُنزَّل بهذه الصلاحية
+    $j = od_api($uid, $path . '&$select=id,name,size,file,folder,remoteItem,lastModifiedDateTime' . ($skip !== '' ? '&$skiptoken=' . rawurlencode($skip) : '')); $o = []; $hid = 0;
+    foreach ((array)($j['value'] ?? []) as $x) { if (!empty($x['remoteItem']) || (!isset($x['file']) && !isset($x['folder']))) { $hid++; continue; } // ملفات مشاركة من حساب آخر ودفاتر OneNote لا تُنزَّل بهذه الصلاحية
         $o[] = ['i' => (string)$x['id'], 'n' => (string)$x['name'], 'd' => isset($x['folder']), 'c' => (int)($x['folder']['childCount'] ?? 0), 's' => (int)($x['size'] ?? 0), 'm' => (string)($x['file']['mimeType'] ?? ''), 't' => empty($x['lastModifiedDateTime']) ? '' : fmt_date((string)$x['lastModifiedDateTime'], 'd/m/Y')]; }
     usort($o, function ($a, $b) { return $b['d'] <=> $a['d']; });
     $nx = ''; if (preg_match('/[?&](?:\$|%24)skiptoken=([^&]+)/i', (string)($j['@odata.nextLink'] ?? ''), $m)) $nx = rawurldecode($m[1]);
-    return ['items' => $o, 'skip' => $nx];
+    return ['items' => $o, 'skip' => $nx, 'hid' => $hid];
 }
 /** ينزّل الملف إلى ملف مؤقت بحد أقصى. المستدعي يحذفه. يعيد [المسار، الاسم] */
 function od_fetch(int $uid, string $id): array

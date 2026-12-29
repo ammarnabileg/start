@@ -6,8 +6,8 @@ self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(
 self.addEventListener('fetch', function (e) {
   var r = e.request; if (r.method !== 'GET') return;
   var u = new URL(r.url); if (u.origin !== location.origin) return;
-  if (/\/assets\/.+\.(css|js|png|svg|woff2?)$/.test(u.pathname)) { // ملفات ثابتة: من الكاش، وبتتحدث في الخلفية
-    e.respondWith(caches.open(V).then(function (c) { return fetch(r).then(function (res) { if (res.ok) c.put(r, res.clone()); return res; }).catch(function () { return c.match(r); }); }));
+  if (/\/assets\/.+\.(css|js|png|svg|woff2?)$/.test(u.pathname)) { // ملفات ثابتة: من الشبكة أولًا، والنسخة المحفوظة عند انقطاعها. ولكل ملف نسخة واحدة
+    e.respondWith(caches.open(V).then(function (c) { return fetch(r).then(function (res) { if (res.ok) { var cp = res.clone(); e.waitUntil(c.put(r, cp).then(function () { return c.keys(); }).then(function (ks) { return Promise.all(ks.filter(function (k) { return new URL(k.url).pathname === u.pathname && k.url !== r.url; }).map(function (k) { return c.delete(k); })); }).catch(function () {})); } return res; }).catch(function () { return c.match(r); }); }));
     return;
   }
   // الصفحات: الشبكة أولًا، ومع أي فشل مؤقت (نشر/انقطاع لحظي) نعيد المحاولة مرة قبل عرض صفحة "مفيش اتصال"

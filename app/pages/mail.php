@@ -46,11 +46,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $lg = array_filter((array)($_SESSION['mi_log'] ?? []), function ($x) { return $x > time() - 3600; }); if (count($lg) >= 60) $out(['error' => t('أرسلت رسائل كثيرة خلال ساعة. انتظر قليلًا ثم حاول مرة أخرى.')]);
     $_SESSION['mi_sent'] = array_slice((array)($_SESSION['mi_sent'] ?? []), -30, null, true) + [$nc => 2]; /* 2 = لم تتأكد بعد */ $_SESSION['mi_log'] = array_merge(array_values($lg), [time()]);
     @set_time_limit(90); ignore_user_abort(true);
-    try { mi_send($bx['id'], $bx['em'], $_POST, $fl['att'], $fl['inl']); }
+    try { sess_free(function () use ($bx, $fl) { mi_send($bx['id'], $bx['em'], $_POST, $fl['att'], $fl['inl']); }); } // المعرّف محفوظ قبل فتح الجلسة لغيرنا: الضغطة نفسها لا تُرسل ثانية
     catch (Throwable $e) { if ($e->getCode() !== 1) unset($_SESSION['mi_sent'][$nc]); $out(['error' => $e->getMessage(), 'maybe' => $e->getCode() === 1]); }
     $_SESSION['mi_sent'][$nc] = 1;
     if (in_array($_POST['rem'] ?? '', ['2', '3', '7'], true)) try { $rw = is_string($_POST['remto'] ?? null) ? $_POST['remto'] : ''; $sa = is_string($_POST['at'] ?? null) && empty($_POST['re']) ? mi_when($_POST['at']) : ''; mk_remind((int)ws('id'), $uid, $bx, mi_addrs($rw), (int)$_POST['rem'], $sa !== '' ? (int)strtotime($sa) : time()); } catch (Throwable $e) { error_log('mk_remind: ' . $e->getMessage()); $out(['ok' => true, 'note' => t('أُرسلت الرسالة، لكن لم يُحفظ التذكير.')]); }
-    log_activity('mail.send', $bx['em']); $out(['ok' => true]);
+    log_activity('mail.send', $bx['em'] . ' · ' . (in_str($_POST, 're', 2) === '' ? t('رسالة جديدة') : (!empty($_POST['fwd']) ? t('إعادة توجيه') : t('رد')))); $out(['ok' => true]);
 }
 
 if ($aj !== '') {

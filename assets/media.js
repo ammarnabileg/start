@@ -41,7 +41,7 @@
 
   // ---- OneDrive: يُعرض كفولدر في المكتبة وفي مرفقات البريد. o = {add: نص الزر, max, maxT, one(ملف, رابط) → Promise, done(النتائج)}
   function drive(M1, o) {
-    var O = M.od, path = [], pick = {}, skip = '', q = '', s = 0, tm = null, busyD = false, chn = null, dead = false;
+    var O = M.od, path = [], pick = {}, skip = '', q = '', s = 0, tm = null, busyD = false, chn = null, dead = false, hid = 0;
     M1.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape') ev.stopPropagation(); });
     function api(a) { var d = new FormData(); d.append('action', a); d.append('_csrf', M.csrf); return fetch(O.u, { method: 'POST', body: d, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-WS-ID': M.wid } }).then(function (x) { return x.json(); }).catch(function () { return { error: S.err }; }); }
     function u(p) { var x = new URL(O.u, location.href); for (var k in p) if (p[k]) x.searchParams.set(k, p[k]); return x; }
@@ -65,12 +65,13 @@
       fetch(u({ ajax: 'list', id: q ? '' : (path[path.length - 1] || {}).i, q: q, skip: more ? skip : '' }), { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(function (x) { return x.json(); }).catch(function () { return { error: S.err }; }).then(function (j) {
         if (my !== s || dead) return; if (j.off) return intro(j.error);
         if (!j.ok) { if (more) { var ob = L1.querySelector('[data-more]'); if (ob) ob.disabled = false; return toast(j.error || S.err, 'err'); } L1.innerHTML = '<div class="ds-state"><div class="ds-state-text">' + esc(j.error || S.err) + '</div><button type="button" class="btn-ghost">' + esc(S.retry) + '</button></div>'; L1.querySelector('button').onclick = function () { load(); }; return; }
-        M1.querySelector('footer bdi').textContent = j.em || ''; skip = j.skip; if (!more) L1.innerHTML = ''; var om = L1.querySelector('[data-more]'); if (om) om.remove();
+        M1.querySelector('footer bdi').textContent = j.em || ''; skip = j.skip; hid = (more ? hid : 0) + (j.hid || 0); if (!more) L1.innerHTML = ''; var oh = L1.querySelector('.od-h'); if (oh) oh.remove(); var om = L1.querySelector('[data-more]'); if (om) om.remove();
         j.items.forEach(function (x) {
           var b = document.createElement('button'), no = x.d ? '' : x.s > O.mx ? O.big : o.ok && !o.ok(x) ? O.typ : ''; b.type = 'button'; b.className = 'od-i' + (x.d ? ' dir' : ''); b.disabled = !!no; if (!x.d) b.setAttribute('aria-pressed', !!pick[x.i]);
           b.innerHTML = '<i aria-hidden="true"></i><b dir="auto">' + esc(x.n) + '</b><small>' + (x.d || no ? esc(no || fmt(O.items, x.c)) : '<bdi dir="ltr">' + size(x.s) + '</bdi>') + (x.t ? ' · <bdi>' + esc(x.t) + '</bdi>' : '') + '</small>';
-          b.onclick = function () { if (busyD) return; if (x.d) { q = ''; M1.querySelector('input').value = ''; path.push({ i: x.i, n: x.n }); return load(); } if (pick[x.i]) delete pick[x.i]; else { if (Object.keys(pick).length >= o.max) return toast(o.maxT, 'err'); pick[x.i] = x; } b.setAttribute('aria-pressed', !!pick[x.i]); count(); }; L1.appendChild(b);
+          b.onclick = function () { if (busyD) return; if (x.d) { q = ''; M1.querySelector('input').value = ''; path.push({ i: x.i, n: x.n }); return load(); } if (pick[x.i]) delete pick[x.i]; else { if (Object.keys(pick).length >= o.max) return toast(o.maxT, 'err'); pick[x.i] = x; } b.setAttribute('aria-pressed', !!pick[x.i]); count(); }; L1.insertBefore(b, x.d ? L1.querySelector('.od-i:not(.dir)') : null); // المجلدات أولًا ولو وصلت في دفعة لاحقة
         });
+        if (hid) { var hp = document.createElement('p'); hp.className = 'od-h text-xs text-ink-500 p-2'; hp.textContent = fmt(O.hid, hid); L1.appendChild(hp); }
         if (skip) { var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'btn-ghost'; mb.dataset.more = '1'; mb.textContent = S.stkMore; mb.onclick = function () { mb.disabled = true; load(true); }; L1.appendChild(mb); }
         if (!L1.querySelector('.od-i')) L1.insertAdjacentHTML('afterbegin', '<div class="ds-state"><div class="ds-state-text">' + esc(q ? O.nof : O.none) + '</div></div>');
       });
