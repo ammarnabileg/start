@@ -398,11 +398,10 @@ function wa_agent_handle(array $msg): void
         wa_agent_send($phone, $r ? "✅ تم ربط رقمك بشركة *{$r['workspace']}*.\n\n" . wa_agent_help() : 'الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من صفحة التكاملات في المنصة.');
         return;
     }
+    if (mv_ack($phone, $norm)) return; // رد على ملخص البريد الصباحي من الرقم الشخصي لصاحبه
     $links = wa_agent_links_phone($phone);
     if (!$links) return; // رقم غير مربوط: لا ردّ إطلاقًا ولا ترحيب، وتبقى رسالته في صفحة المحادثات
     $active = null; foreach ($links as $l) if ((int)$l['active'] === 1) $active = $l; if (!$active) { $active = end($links); wa_agent_activate($phone, (int)$active['id']); }
-
-    if (mv_ack($phone, $norm)) return; // رد على ملخص البريد الصباحي
 
     // أوامر
     if (in_array($norm, ['مساعده', 'help', 'الاوامر', 'اوامر', 'start', '/start'], true)) { wa_agent_send($phone, wa_agent_help()); return; }
