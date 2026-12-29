@@ -20,6 +20,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'mailtpl' && !empty($was['on']) && empty($_POST['on'])) $f['on'] = false;
         $_SESSION['cs_old'] = ['a' => $a, 'f' => array_slice($f, 0, 200, true)];
     };
+    $jout = function (array $d, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
+    // السجل يذكر ما تغيّر: القديم ← الجديد
+    $diff = function (array $x, array $y): string { $o = []; foreach ($y as $k => $v) if (!array_key_exists($k, $x)) $o[] = '+ «' . $v . '»'; elseif ((string)$x[$k] !== (string)$v) $o[] = '«' . $x[$k] . '» → «' . $v . '»'; foreach (array_diff_key($x, $y) as $v) $o[] = '- «' . $v . '»'; return implode('; ', $o); };
+    // الترتيب يُكتب إن غيّره المستخدم فقط
+    $ordIn = is_string($_POST['ord'] ?? null) && isset($was['ord']) && $was['ord'] !== $_POST['ord'] ? array_slice(array_filter(explode(',', $_POST['ord']), function ($k) { return (bool)preg_match('/^[a-z_0-9]{1,40}$/', $k); }), 0, 40) : null;
+    $tplIn = function () use ($txt) {
+        $lg = $txt($_POST['logo'] ?? '', 501); $sig = is_scalar($_POST['sig'] ?? '') ? mb_substr(trim((string)($_POST['sig'] ?? '')), 0, 500) : ''; $cl = $txt($_POST['color'] ?? '', 7);
+        // رابط http لا يظهر في أغلب برامج البريد
+        if ($lg !== '' && (mb_strlen($lg) > 500 || !preg_match(stripos(base_url(), 'http://') === 0 ? '~^https?://[^\s"\'<>]+$~i' : '~^https://[^\s"\'<>]+$~i', $lg))) throw new CrmException(t('رابط الشعار غير صحيح. اختر الشعار من مكتبة الوسائط، أو استخدم رابطًا يبدأ بـ https.'));
+        return ['on' => !empty($_POST['on']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', $cl) ? $cl : '#078248', 'logo' => $lg, 'sig' => mb_scrub($sig), 'footer' => $txt($_POST['footer'] ?? '', 300)];
+    };
+    if ($a === 'trash_back') { // استرجاع عدة عملاء بضغطة
+        $ids = array_slice(array_unique(array_filter(array_map('intval', $arr('ids')))), 0, 100); $ok = $er = []; $note = '';
+        foreach ($ids as $id) { $r = crm_trash_restore($id, (int)(current_user()['id'] ?? 0), true); if ($r['ok']) { $ok[] = $id; $note = $r['note'] ?: $note; } else $er[] = $r['error']; }
+        $jout(['ok' => true, 'done' => $ok, 'note' => $note, 'left' => crm_trash_list('', 0, 1)['n'], 'failed' => count($er), 'error' => $er[0] ?? '']);
+    }
+    if ($a === 'mail_test') { // نسخة إلى بريد صاحب الحساب نفسه فقط، بما هو مكتوب الآن
+        $me = current_user(); $to = (string)($me['email'] ?? '');
+        if (!empty($_SESSION['impersonator'])) $jout(['ok' => false, 'error' => t('لا يمكن إرسال التجربة أثناء الدخول بحساب مستخدم آخر.')], 403);
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) $jout(['ok' => false, 'error' => t('أضف بريدك في صفحة حسابي أولًا.')], 400);
+        if (throttle_count('mailtest', (string)$me['id'], 60) >= 5) $jout(['ok' => false, 'error' => t('أرسلت 5 تجارب خلال ساعة. حاول لاحقًا.')], 429);
+        try { $c = $tplIn(); throttle_hit('mailtest', (string)$me['id']); $h = crm_mail_wrap(nl2br(e(t("أهلًا أحمد،\nهذا مثال لشكل البريد الذي يصل إلى عملائك."))), url('crm_settings'), $c); sess_pause();
+            send_mail($to, t('تجربة قالب البريد: %s', (string)(ws('name') ?? '')), $h, null, $wid); $jout(['ok' => true, 'msg' => t('أُرسلت التجربة إلى %s. إن لم تجدها فابحث في البريد غير المرغوب.', $to)]);
+        } catch (CrmException $e) { $jout(['ok' => false, 'error' => $e->getMessage()], 400); }
+        catch (Throwable $e) { error_log('mail test: ' . $e->getMessage()); $jout(['ok' => false, 'error' => t('تعذّر إرسال التجربة. راجع إعدادات البريد في صفحة التكاملات.')], 502); }
+    }
     try {
         if ($a === 'seq_sync') {
             if (!crm_has_key()) throw new CrmException(t('اربط Apollo من التكاملات أولًا.'));
@@ -38,8 +64,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lb = $arr('label'); $le = $arr('label_en'); $co = $arr('color'); $del = $arr('del'); $nl = $txt($_POST['new_label'] ?? '', 40); $ne = $txt($_POST['new_label_en'] ?? '', 40); $nc = isset($pal[$txt($_POST['new_color'] ?? '', 20)]) ? $txt($_POST['new_color'], 20) : 'teal';
             if (!$lb) throw new CrmException(t('لم تصل بيانات المراحل كاملة. أعد تحميل الصفحة ثم حاول.'));
             if ($nl === '' && $ne !== '') $nl = $ne;
-            $lb = $new('label', $lb); $le = $new('label_en', $le); $co = $new('color', $co); $n = 0; $goneS = [];
-            setting_json_edit('crm_stages_' . $wid, function (array $c) use ($wid, $lb, $le, $co, $del, $nl, $ne, $nc, $pal, $txt, $low, &$n, &$goneS) {
+            $lb = $new('label', $lb); $le = $new('label_en', $le); $co = $new('color', $co); $n = 0; $goneS = []; $sto = $arr('sto'); $b0 = [crm_stages('ar'), crm_stages('en'), crm_stage_probs()]; $pr = array_diff_key($new('prob', $arr('prob')), ['won' => 1, 'lost' => 1]);
+            foreach ($pr as $k => $v) { if (!isset($b0[0][$k])) { unset($pr[$k]); continue; } $v = trim(strtr((string)$v, ['٠' => 0, '١' => 1, '٢' => 2, '٣' => 3, '٤' => 4, '٥' => 5, '٦' => 6, '٧' => 7, '٨' => 8, '٩' => 9, '%' => '', '٪' => ''])); if (!preg_match('/^\d{1,3}$/', $v) || (int)$v > 100) throw new CrmException(t('احتمال الإغلاق لمرحلة «%s» رقم بين 0 و100.', $b0[0][$k])); $pr[$k] = (int)$v; }
+            setting_json_edit('crm_stages_' . $wid, function (array $c) use ($wid, $lb, $le, $co, $del, $sto, $ordIn, $nl, $ne, $nc, $pal, $txt, $low, &$n, &$goneS) {
                 $c += ['labels' => [], 'colors' => [], 'custom' => [], 'en' => []];
                 $dA = crm_stage_defaults('ar'); $dE = crm_stage_defaults('en'); $use = ['ar' => [], 'en' => []];
                 $chk = function (string $lg, string $v) use (&$use, $low) { $k = $low($v); if ($v !== '' && isset($use[$lg][$k])) throw new CrmException(t('الاسم «%s» مكرر. اختر اسمًا مختلفًا لكل مرحلة.', $v)); $use[$lg][$k] = 1; };
@@ -55,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (empty($x['key'])) continue; $k = (string)$x['key'];
                     if (!empty($del[$k])) {
                         $st = db()->prepare('SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND stage = ?'); $st->execute([$wid, $k]);
-                        if ($cn = (int)$st->fetchColumn()) throw new CrmException(t('المرحلة «%s» فيها %s من العملاء. انقلهم إلى مرحلة أخرى أولًا.', $x['label'], $cn));
+                        if (($cn = (int)$st->fetchColumn()) && !isset($sto[$k])) throw new CrmException(t('المرحلة «%s» فيها %s من العملاء. انقلهم إلى مرحلة أخرى أولًا.', $x['label'], $cn));
                         $goneS[] = $k; unset($c['colors'][$k], $c['labels'][$k], $c['en'][$k]); continue;
                     }
                     if (array_key_exists($k, $lb)) $x['label'] = $txt($lb[$k], 40) ?: $x['label'];
@@ -67,23 +94,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (count($cust) >= 4) throw new CrmException(t('الحد الأقصى 4 مراحل إضافية. احذف مرحلة قبل إضافة أخرى.'));
                     $chk('ar', $nl); if ($ne !== '') $chk('en', $ne); $cust[] = ['key' => 'c' . bin2hex(random_bytes(3)), 'label' => $nl, 'label_en' => $ne, 'color' => $nc];
                 }
-                $c['custom'] = $cust; $n = count($cust); return $c;
+                $c['custom'] = $cust; $n = count($cust); if ($ordIn !== null) $c['order'] = $ordIn; return $c;
             });
+            if ($pr) setting_json_edit('crm_probs_' . $wid, function (array $c) use ($pr, $goneS) { return array_diff_key($pr + $c, array_flip($goneS)); });
             $say = t('حُفظت المراحل.');
             if ($goneS) {
-                // عميل نُقل إلى المرحلة بين الفحص والحذف لا يبقى في مرحلة لا وجود لها
-                $q = implode(',', array_fill(0, count($goneS), '?')); $st = db()->prepare("UPDATE crm_leads SET stage = 'new' WHERE workspace_id = ? AND stage IN ($q)"); $st->execute(array_merge([$wid], $goneS));
-                if ($mv = $st->rowCount()) $say .= ' ' . t('ونُقل %s من عملاء المرحلة المحذوفة إلى «%s».', $mv, crm_stages()['new']);
+                // ينتقل العملاء إلى المرحلة التي اختارها المدير، ومن وصل إليها بين الفحص والحذف كذلك
+                $now = crm_stages(); foreach ($goneS as $k) { $to = isset($now[$sto[$k] ?? '']) && !in_array($sto[$k], ['won', 'lost'], true) ? (string)$sto[$k] : 'new';
+                    $st = db()->prepare('UPDATE crm_leads SET stage = ? WHERE workspace_id = ? AND stage = ?'); $st->execute([$to, $wid, $k]); if ($mv = $st->rowCount()) $say .= ' ' . t('ونُقل %s من عملاء المرحلة المحذوفة إلى «%s».', $mv, $now[$to]); }
                 $tn = 0; foreach ($goneS as $k) { $st = db()->prepare('SELECT COUNT(*) FROM crm_trash WHERE workspace_id = ? AND created_at >= ? AND data LIKE ?'); $st->execute([$wid, date('Y-m-d H:i:s', time() - 30 * 86400), '%"stage":"' . $k . '"%']); $tn += (int)$st->fetchColumn(); }
                 if ($tn) $say .= ' ' . t('في المحذوفات %s من عملائها، وعند استرجاعهم يظهرون في «%s».', $tn, crm_stages()['new']);
             }
-            log_activity('crm.stages', (string)$n); flash('success', $say); $back('stages');
+            $a1 = [crm_stages('ar'), crm_stages('en'), crm_stage_probs()]; $dn = $diff($b0[0], $a1[0]); $en1 = $diff(array_intersect_key($b0[1], $a1[1]), array_intersect_key($a1[1], $b0[1])); $po = []; foreach (array_intersect_key($a1[2], $b0[2]) as $k => $v) if ((int)$v !== (int)$b0[2][$k] && isset($a1[0][$k])) $po[] = $a1[0][$k] . ': ' . (int)$b0[2][$k] . '% → ' . (int)$v . '%';
+            log_activity('crm.stages', implode('; ', array_filter([$dn, $en1 === $dn ? '' : $en1, implode('; ', $po), $ordIn !== null ? implode(' > ', $a1[0]) : ''])) ?: (string)$n); flash('success', $say); $back('stages');
         }
         if ($a === 'pipes') {
             $pl = $arr('pl'); $pe = $arr('pl_en'); $pd = $arr('pdel'); $newP = $txt($_POST['new_pipe'] ?? '', 40); $newE = $txt($_POST['new_pipe_en'] ?? '', 40); if ($newP === '') $newP = $newE;
             if (!$pl) throw new CrmException(t('لم تصل بيانات المسارات كاملة. أعد تحميل الصفحة ثم حاول.'));
-            $pl = $new('pl', $pl); $pe = $new('pl_en', $pe); $gone = []; $goneL = []; $pto = $arr('pto');
-            $left = setting_json_edit('crm_pipes_' . $wid, function (array $l) use ($pl, $pe, $pd, $newP, $newE, $txt, $low, &$gone, &$goneL) {
+            $pl = $new('pl', $pl); $pe = $new('pl_en', $pe); $gone = []; $goneL = []; $pto = $arr('pto'); $b0 = [crm_pipelines('ar'), crm_pipelines('en')];
+            $left = setting_json_edit('crm_pipes_' . $wid, function (array $l) use ($pl, $pe, $pd, $newP, $newE, $txt, $low, $ordIn, &$gone, &$goneL) {
                 $o = []; $use = []; $seen = false; $chk = function (string $v) use (&$use, $low) { $k = $low($v); if (isset($use[$k])) throw new CrmException(t('الاسم «%s» مكرر. اختر اسمًا مختلفًا لكل مسار.', $v)); $use[$k] = 1; };
                 foreach ($l as $x) if (($x['key'] ?? '') === 'sales') $seen = true; if (!$seen) array_unshift($l, ['key' => 'sales', 'label' => '', 'label_en' => '']);
                 foreach ($l as $x) { // القائمة المحفوظة هي الأصل: مسار لم يصل في الطلب يبقى كما هو
@@ -94,6 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $chk((string)($x['label'] ?: 'المبيعات')); $o[] = ['key' => $k, 'label' => (string)$x['label'], 'label_en' => (string)($x['label_en'] ?? '')];
                 }
                 if ($newP !== '') { if (count($o) >= 8) throw new CrmException(t('الحد الأقصى 8 مسارات. احذف مسارًا قبل إضافة آخر.')); $chk($newP); $o[] = ['key' => 'p' . bin2hex(random_bytes(3)), 'label' => $newP, 'label_en' => $newE]; }
+                if ($ordIn !== null) { $ps = array_flip($ordIn); $i = 0; foreach ($o as &$x) $x['_o'] = $x['key'] === 'sales' ? -1 : ($ps[$x['key']] ?? 99) * 100 + $i++; unset($x); usort($o, function ($p, $q) { return $p['_o'] <=> $q['_o']; }); foreach ($o as &$x) unset($x['_o']); unset($x); }
                 return $o;
             });
             // المنقولون يُوسمون باسم مسارهم القديم، فيمكن تمييزهم أو إعادتهم
@@ -101,15 +131,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($gone as $k) { $to = in_array($pto[$k] ?? '', $keys, true) ? (string)$pto[$k] : 'sales'; $tag = trim(mb_substr((string)preg_replace('/\s*[,،]\s*/u', ' ', $goneL[$k]), 0, 30));
                 $st = db()->prepare("UPDATE crm_leads SET pipeline = ?, tags = IF(? = '' OR FIND_IN_SET(?, REPLACE(COALESCE(tags, ''), ', ', ',')) > 0 OR CHAR_LENGTH(COALESCE(tags, '')) + CHAR_LENGTH(?) > 250, tags, CONCAT_WS(', ', NULLIF(tags, ''), ?)) WHERE workspace_id = ? AND pipeline = ?"); $st->execute([$to, $tag, $tag, $tag, $tag, $wid, $k]);
                 if ($c1 = $st->rowCount()) { $mv += $c1; $say[] = t('نُقل %s من العملاء إلى مسار «%s» بوسم «%s».', $c1, (string)($names[$to] ?? $to), $tag); } }
-            log_activity('crm.pipes', implode(',', $gone) . ($mv ? ' → ' . $mv : '')); flash('success', t('حُفظت المسارات.') . ($say ? ' ' . implode(' ', $say) : '')); $back('pipes');
+            $a1 = [crm_pipelines('ar'), crm_pipelines('en')]; $dn = $diff($b0[0], $a1[0]); $en1 = $diff(array_intersect_key($b0[1], $a1[1]), array_intersect_key($a1[1], $b0[1])); log_activity('crm.pipes', implode('; ', array_filter([$dn, $en1 === $dn ? '' : $en1, implode(' ', $say), $ordIn !== null ? implode(' > ', $a1[0]) : '']))); flash('success', t('حُفظت المسارات.') . ($say ? ' ' . implode(' ', $say) : '')); $back('pipes');
         }
         if ($a === 'lost') {
             $ar = $arr('ar'); $en = $arr('en'); $on = $arr('on'); $del = $arr('del'); $na = $txt($_POST['new_ar'] ?? '', 40); $ne = $txt($_POST['new_en'] ?? '', 40); if ($na === '') $na = $ne;
             if (!$ar) throw new CrmException(t('لم تصل البيانات كاملة. أعد تحميل الصفحة ثم حاول.'));
-            $sent = $ar; $ar = $new('ar', $ar); $en = $new('en', $en);
-            setting_json_edit('crm_lost_' . $wid, function (array $c) use ($wid, $ar, $en, $on, $del, $na, $ne, $txt, $low, $sent, $was) {
+            $sent = $ar; $ar = $new('ar', $ar); $en = $new('en', $en); $b0 = crm_lost_reasons(true); $b1 = crm_lost_reasons();
+            setting_json_edit('crm_lost_' . $wid, function (array $c) use ($wid, $ar, $en, $on, $del, $na, $ne, $txt, $low, $sent, $was, $ordIn) {
                 $hide = function (string $k) use ($c, $sent, $on, $was) { $cur = in_array($k, (array)($c['off'] ?? []), true); if (!array_key_exists($k, $sent)) return $cur; $now = !empty($on[$k]); return isset($was['on'][$k]) && !empty($was['on'][$k]) === $now ? $cur : !$now; };
-                $o = ['labels' => [], 'custom' => [], 'off' => []]; $use = [];
+                $o = ['labels' => [], 'custom' => [], 'off' => [], 'order' => $ordIn ?? (array)($c['order'] ?? [])]; $use = [];
                 $chk = function (string $v) use (&$use, $low) { $k = $low($v); if ($v !== '' && isset($use[$k])) throw new CrmException(t('السبب «%s» مكرر.', $v)); $use[$k] = 1; };
                 foreach (crm_lost_defaults() as $k => $v) {
                     $x = (array)($c['labels'][$k] ?? []); $x = ['ar' => array_key_exists($k, $ar) ? $txt($ar[$k], 40) : (string)($x['ar'] ?? ''), 'en' => array_key_exists($k, $en) ? $txt($en[$k], 40) : (string)($x['en'] ?? '')];
@@ -122,15 +152,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($na !== '') { if (count($o['custom']) >= 10) throw new CrmException(t('الحد الأقصى 10 أسباب إضافية.')); $chk($na); $o['custom'][] = ['key' => 'r' . bin2hex(random_bytes(3)), 'ar' => $na, 'en' => $ne]; }
                 return $o;
             });
-            log_activity('crm.lost', ''); flash('success', t('حُفظت أسباب الخسارة.')); $back('lost');
+            $a1 = crm_lost_reasons(true); $h = array_diff_key(array_diff_key($a1, crm_lost_reasons()), array_diff_key($b0, $b1)); $u = array_intersect_key(array_diff_key($b0, $b1), crm_lost_reasons());
+            log_activity('crm.lost', implode('; ', array_filter([$diff($b0, $a1), $h ? t('أُخفي: %s', implode(', ', $h)) : '', $u ? t('أُظهر: %s', implode(', ', $u)) : '', $ordIn !== null ? implode(' > ', $a1) : '']))); flash('success', t('حُفظت أسباب الخسارة.')); $back('lost');
         }
         if ($a === 'mailtpl') {
-            $lg = $txt($_POST['logo'] ?? '', 501); $sig = is_scalar($_POST['sig'] ?? '') ? mb_substr(trim((string)($_POST['sig'] ?? '')), 0, 500) : ''; $cl = $txt($_POST['color'] ?? '', 7);
-            // رابط http لا يظهر في أغلب برامج البريد
-            if ($lg !== '' && (mb_strlen($lg) > 500 || !preg_match(stripos(base_url(), 'http://') === 0 ? '~^https?://[^\s"\'<>]+$~i' : '~^https://[^\s"\'<>]+$~i', $lg))) throw new CrmException(t('رابط الشعار غير صحيح. اختر الشعار من مكتبة الوسائط، أو استخدم رابطًا يبدأ بـ https.'));
-            $in = ['on' => !empty($_POST['on']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', $cl) ? $cl : '#078248', 'logo' => $lg, 'sig' => mb_scrub($sig), 'footer' => $txt($_POST['footer'] ?? '', 300)];
+            $in = $tplIn();
             $fn = ['on' => t('استخدام القالب'), 'color' => t('اللون'), 'logo' => t('رابط الشعار'), 'sig' => t('التوقيع'), 'footer' => t('سطر التذييل (العنوان أو الرقم الضريبي)')];
-            setting_json_edit('crm_mail_tpl_' . $wid, function (array $c) use ($in, $was, $nl2, $fn) {
+            $b0 = crm_mail_tpl(); setting_json_edit('crm_mail_tpl_' . $wid, function (array $c) use ($in, $was, $nl2, $fn) {
                 $c += ['on' => 0, 'color' => '#078248', 'logo' => '', 'sig' => '', 'footer' => '']; $o = $c; $clash = []; $s = function ($v) use ($nl2) { return $nl2($v); };
                 foreach ($in as $k => $v) {
                     if (isset($was[$k]) && is_scalar($was[$k])) {
@@ -142,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($clash) throw new CrmException(t('لم يُحفظ القالب، فقد عدّله زميل بعد أن فتحت الصفحة. الموجود الآن: %s. ما كتبته باقٍ في خاناته، واحفظ مرة أخرى إن أردت استبداله.', implode(lang() === 'ar' ? '، ' : ', ', $clash)));
                 return $o;
             });
-            log_activity('crm.mail_tpl', !empty($_POST['on']) ? 'on' : 'off'); flash('success', t('حُفظ قالب البريد.')); $back('mail');
+            $a1 = crm_mail_tpl(); $dd = []; foreach ($fn as $k => $x) if ((string)$b0[$k] !== (string)$a1[$k]) $dd[] = $x . ($k === 'on' ? ': ' . ($a1['on'] ? 'on' : 'off') : ': «' . mb_substr($nl2($b0[$k]), 0, 120) . '» → «' . mb_substr($nl2($a1[$k]), 0, 120) . '»'); log_activity('crm.mail_tpl', implode('; ', $dd)); flash('success', t('حُفظ قالب البريد.')); $back('mail');
         }
         throw new CrmException(t('طلب غير صحيح.'));
     } catch (CrmException $e) { $keep(); flash('error', $e->getMessage()); }
@@ -150,6 +178,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $back(['seq_sync' => 'apollo', 'jobtrack' => 'apollo', 'pipes' => 'pipes', 'mailtpl' => 'mail', 'lost' => 'lost'][$a] ?? 'stages');
 }
 
+$trLi = function (array $x): string { $m = $x['kind'] === 'merge'; $d = max(1, 30 - (int)floor((time() - strtotime((string)$x['created_at'])) / 86400)); $n = (string)$x['name'] ?: t('بدون اسم');
+    return '<li><label class="cs-tck"><input type="checkbox" value="' . (int)$x['id'] . '" aria-label="' . e(t('تحديد %s', $n)) . '"></label><span class="min-w-0"><b dir="auto">' . e($n) . '</b><small>' . e(($m ? t('مدموج') : t('محذوف')) . ' · ' . act_ago((string)$x['created_at']) . ($x['who'] ? ' · ' . $x['who'] : '')) . ' · <span class="' . ($d <= 3 ? 'text-red-600' : '') . '">' . e(t('يُحذف نهائيًا بعد: %s يوم', $d)) . '</span></small></span><button type="button" class="btn-ghost !py-1.5 !text-xs" data-back="' . (int)$x['id'] . '">' . e($m ? t('التراجع عن الدمج') : t('استرجاع')) . '</button></li>'; };
+if (($_GET['ajax'] ?? '') === 'trash') {
+    header('Content-Type: application/json; charset=utf-8'); if (!$mgr) { http_response_code(403); echo json_encode(['ok' => false, 'error' => t('ليس لديك صلاحية.')], JSON_UNESCAPED_UNICODE); exit; } sess_pause();
+    $q = is_string($_GET['q'] ?? '') ? mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100) : ''; $r = crm_trash_list($q, (int)($_GET['off'] ?? 0)); echo json_encode(['ok' => true, 'html' => implode('', array_map($trLi, $r['rows'])), 'n' => $r['n']], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit;
+}
 $cnt = $pcnt = [];
 if ($mgr) {
     $st = db()->prepare('SELECT stage, COUNT(*) n FROM crm_leads WHERE workspace_id = ? GROUP BY stage'); $st->execute([$wid]); $cnt = array_column($st->fetchAll(), 'n', 'stage');
@@ -158,7 +192,8 @@ if ($mgr) {
 $old = $mgr && is_array($_SESSION['cs_old'] ?? null) ? $_SESSION['cs_old'] : null; unset($_SESSION['cs_old']);
 $sc = crm_stage_cfg(); $stages = crm_stages(); $pal = crm_stage_palette(); $colors = crm_stage_colors(); $custKeys = array_column((array)$sc['custom'], 'key');
 
-render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid, $mgr, $stages, $pal, $colors, $cnt, $pcnt, $custKeys, $old) {
+render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid, $mgr, $stages, $pal, $colors, $cnt, $pcnt, $custKeys, $old, $trLi) {
+    $noEn = '<span class="cs-noen">' . e(t('بلا اسم إنجليزي')) . '</span>'; $probs = $mgr ? crm_stage_probs() : [];
     $wasF = function (array $v) { return '<input type="hidden" name="was" value="' . e(json_encode($v, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT)) . '">'; };
     if (!is_embed()): ?>
   <header class="ui-head"><div><p><?= e(t('مراحل البيع ومساراته، ونتائج سلاسل Apollo، وشكل البريد المرسل إلى عملائك.')) ?></p></div></header>
@@ -177,25 +212,27 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     <section id="stages" class="<?= $sec ?> xl:col-span-2"><?= $h2('sliders', t('المراحل')) ?>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('غيّر الأسماء والألوان، وأضف حتى 4 مراحل تظهر قبل «%s». المراحل الأساسية تعتمد عليها التقارير فلا تُحذف.', $stages['won'])) ?></p>
       <?php $all = max(1, array_sum(array_map('intval', array_intersect_key($cnt, $stages)))); ?><div class="st-flow"><?php $i = 0; foreach ($stages as $k => $v): $n = (int)($cnt[$k] ?? 0); ?><div class="st-step"><span class="st-dot <?= e($colors[$k]) ?>"><?= ++$i ?></span><b dir="auto"><?= e($v) ?></b><em><?= number_format($n) ?></em><i style="--w:<?= (int)round(100 * $n / $all) ?>%"></i></div><?php endforeach; ?></div>
-      <form method="post" class="space-y-1.5 st-form" data-no-ajax data-confirm="<?= e(t('ستُحذف المراحل المحددة نهائيًا. هل تريد المتابعة؟')) ?>" data-confirm-danger data-confirm-if="[name^=del]:checked"><?= csrf_field() ?><input type="hidden" name="action" value="stages">
-        <?php $stAr = crm_stages('ar'); $stEn = crm_stages('en'); $stDefEn = crm_stage_defaults('en'); $w = ['label' => [], 'label_en' => [], 'color' => []]; foreach ($stages as $k => $v) { $w['label'][$k] = $stAr[$k] ?? $v; $w['label_en'][$k] = $stEn[$k] ?? ''; $w['color'][$k] = $curColor($k); } echo $wasF($w); ?>
-        <div class="st-langh flex items-center gap-2 text-[11px] text-ink-500 font-medium"><span class="w-24 shrink-0"></span><span class="flex-1"><?= e(t('الاسم بالعربية')) ?></span><span class="flex-1" dir="ltr" style="text-align:start"><?= e(t('الاسم بالإنجليزية')) ?></span><span class="w-[150px]"></span></div>
+      <form method="post" class="space-y-1.5 st-form" data-no-ajax data-confirm="<?= e(t('ستُحذف المراحل المحددة، وينتقل عملاؤها إلى المرحلة المختارة. هل تريد المتابعة؟')) ?>" data-confirm-danger data-confirm-if="[name^=del]:checked"><?= csrf_field() ?><input type="hidden" name="action" value="stages">
+        <?php $stAr = crm_stages('ar'); $stEn = crm_stages('en'); foreach ((array)crm_stage_cfg()['custom'] as $x) if (isset($stEn[$x['key'] ?? ''])) $stEn[$x['key']] = trim((string)($x['label_en'] ?? '')); // بلا اسم إنجليزي: الخانة فارغة، لا الاسم العربي
+        $stDefEn = crm_stage_defaults('en'); $w = ['label' => [], 'label_en' => [], 'color' => [], 'prob' => [], 'ord' => implode(',', array_keys($stages))]; foreach ($stages as $k => $v) { $w['label'][$k] = $stAr[$k] ?? $v; $w['label_en'][$k] = $stEn[$k] ?? ''; $w['color'][$k] = $curColor($k); if ($k !== 'won' && $k !== 'lost') $w['prob'][$k] = (string)(int)$probs[$k]; } echo $wasF($w); ?><input type="hidden" name="ord" value="<?= e($w['ord']) ?>">
+        <div class="st-langh flex items-center gap-2 text-[11px] text-ink-500 font-medium"><span class="w-24 shrink-0"></span><span class="flex-1"><?= e(t('الاسم بالعربية')) ?></span><span class="flex-1" dir="ltr" style="text-align:start"><?= e(t('الاسم بالإنجليزية')) ?></span><span></span><span title="<?= e(t('يظهر أثره في توقع الإيراد في تقارير المبيعات')) ?>"><?= e(t('احتمال الإغلاق')) ?></span></div>
         <?php foreach ($stages as $k => $v): $isC = in_array($k, $custKeys, true); $n = (int)($cnt[$k] ?? 0); ?>
-          <div class="st-row flex items-center gap-2 text-sm"><span class="st-pill w-24 shrink-0 text-center text-[11px] px-2 py-0.5 rounded-full <?= e($colors[$k]) ?>"><?= e($v) ?></span>
-            <label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="label[<?= e($k) ?>]" value="<?= e($stAr[$k] ?? $v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" lang="ar" aria-label="<?= e(t('الاسم العربي لمرحلة %s', $v)) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="label_en[<?= e($k) ?>]" value="<?= e($stEn[$k] ?? '') ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" lang="en" aria-label="<?= e(t('الاسم الإنجليزي لمرحلة %s', $v)) ?>" placeholder="<?= e($stDefEn[$k] ?? 'English name') ?>"></label><?= $palSel('color[' . $k . ']', $curColor($k), $v) ?>
+          <div class="st-row flex items-center gap-2 text-sm" data-k="<?= e($k) ?>"<?= in_array($k, ['new', 'won', 'lost'], true) ? ' data-fix' : '' ?>><span class="st-pill w-24 shrink-0 text-center text-[11px] px-2 py-0.5 rounded-full <?= e($colors[$k]) ?>"><?= e($v) ?></span>
+            <label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="label[<?= e($k) ?>]" value="<?= e($stAr[$k] ?? $v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" lang="ar" aria-label="<?= e(t('الاسم العربي لمرحلة %s', $v)) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="label_en[<?= e($k) ?>]" value="<?= e($stEn[$k] ?? '') ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" lang="en" aria-label="<?= e(t('الاسم الإنجليزي لمرحلة %s', $v)) ?>" placeholder="<?= e($stDefEn[$k] ?? 'English name') ?>"><?= $isC && ($stEn[$k] ?? '') === '' ? $noEn : '' ?></label><?= $palSel('color[' . $k . ']', $curColor($k), $v) ?>
+            <?php if ($k !== 'won' && $k !== 'lost'): ?><label class="st-prob"><span class="sl-ll"><?= e(t('احتمال الإغلاق')) ?></span><input name="prob[<?= e($k) ?>]" value="<?= (int)$probs[$k] ?>" inputmode="numeric" maxlength="4" dir="ltr" class="input !mt-0 !py-1 text-sm" aria-label="<?= e(t('احتمال الإغلاق لمرحلة %s بالمئة', $v)) ?>"><i aria-hidden="true">%</i></label><?php else: ?><span class="st-prob is-fix" dir="ltr"><?= $k === 'won' ? '100%' : '0%' ?></span><?php endif; ?>
             <span class="st-cnt w-10 text-[11px] text-ink-500 text-center" title="<?= e(t('عدد العملاء')) ?>"><b><?= number_format($n) ?></b></span>
-            <?php if ($isC): ?><label class="text-[11px] text-red-600 flex items-center gap-1"<?= $n ? ' title="' . e(t('انقل عملاء هذه المرحلة قبل حذفها')) . '"' : '' ?>><input type="checkbox" name="del[<?= e($k) ?>]" value="1" aria-label="<?= e(t('حذف مرحلة %s', $v)) ?>"<?= $n ? ' disabled' : '' ?>><?= e(t('حذف')) ?></label><?php else: ?><span class="w-6"></span><?php endif; ?></div>
+            <?php if ($isC): ?><select name="sto[<?= e($k) ?>]" class="st-to input !mt-0 !py-1 text-xs" hidden aria-label="<?= e(t('أين ينتقل عملاء %s؟', $v)) ?>"><?php foreach ($stages as $k2 => $v2) if ($k2 !== $k && $k2 !== 'won' && $k2 !== 'lost'): ?><option value="<?= e($k2) ?>"><?= e(t('إلى: %s', $v2)) ?></option><?php endif; ?></select><label class="text-[11px] text-red-600 flex items-center gap-1" title="<?= e(t('ينتقل عملاؤها إلى مرحلة تختارها')) ?>"><input type="checkbox" name="del[<?= e($k) ?>]" value="1" data-n="<?= $n ?>" data-pn="<?= e($v) ?>" aria-label="<?= e(t('حذف مرحلة %s', $v)) ?>"><?= e(t('حذف')) ?></label><?php else: ?><span class="w-6"></span><?php endif; ?></div>
         <?php endforeach; ?>
         <?php if (count($custKeys) < 4): ?><div class="flex items-center gap-2 pt-2 border-t border-ink-100"><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="new_label" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" aria-label="<?= e(t('اسم مرحلة جديدة بالعربية')) ?>" placeholder="<?= e(t('مرحلة جديدة، مثل: تفاوض')) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="new_label_en" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" aria-label="<?= e(t('اسم مرحلة جديدة بالإنجليزية')) ?>" placeholder="Negotiation"></label><?= $palSel('new_color', 'teal', t('المرحلة الجديدة')) ?></div><?php endif; ?>
         <button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ المراحل')) ?></button></form>
-      <p class="text-[11px] text-ink-500 mt-2"><?= e(t('احتمال الإغلاق لكل مرحلة يُضبط من «المصادر والإعدادات»، قسم «سرعة الرد والتوزيع»، ويظهر أثره في تقارير المبيعات.')) ?></p></section>
+      <p class="text-[11px] text-ink-500 mt-2"><?= e(t('احتمال الإغلاق يُستعمل في حساب توقع الإيراد في تقارير المبيعات.')) ?> <a class="link" href="<?= e(url('crm_reports')) ?>"><?= e(t('فتح تقارير المبيعات')) ?></a></p></section>
 
     <section id="pipes" class="<?= $sec ?> xl:col-span-2"><?= $h2('route', t('مسارات المبيعات')) ?>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('افصل المبيعات عن التوظيف أو الشراكات. لكل مسار قائمته ولوحته في صفحة العملاء، ويمكنك نقل العميل من ملفه.')) ?></p>
       <form method="post" class="space-y-1.5 st-form" data-no-ajax data-confirm="<?= e(t('ستُحذف المسارات المحددة، وينتقل عملاؤها إلى مسار المبيعات. هل تريد المتابعة؟')) ?>" data-confirm-danger data-confirm-if="[name^=pdel]:checked"><?= csrf_field() ?><input type="hidden" name="action" value="pipes">
-        <?php $plAr = crm_pipelines('ar'); $plRaw = []; foreach ((json_decode((string)setting('crm_pipes_' . $wid, ''), true) ?: []) as $x) if (!empty($x['key'])) $plRaw[$x['key']] = (string)($x['label_en'] ?? ''); $w = ['pl' => $plAr, 'pl_en' => []]; foreach ($plAr as $k => $v) $w['pl_en'][$k] = $plRaw[$k] ?? ''; echo $wasF($w); ?>
+        <?php $plAr = crm_pipelines('ar'); $plRaw = []; foreach ((json_decode((string)setting('crm_pipes_' . $wid, ''), true) ?: []) as $x) if (!empty($x['key'])) $plRaw[$x['key']] = (string)($x['label_en'] ?? ''); $w = ['pl' => $plAr, 'pl_en' => [], 'ord' => implode(',', array_keys($plAr))]; foreach ($plAr as $k => $v) $w['pl_en'][$k] = $plRaw[$k] ?? ''; echo $wasF($w); ?><input type="hidden" name="ord" value="<?= e($w['ord']) ?>">
         <div class="st-langh flex items-center gap-2 text-[11px] text-ink-500 font-medium"><span class="flex-1"><?= e(t('الاسم بالعربية')) ?></span><span class="flex-1" dir="ltr" style="text-align:start"><?= e(t('الاسم بالإنجليزية')) ?></span><span class="w-[110px]"></span></div>
-        <?php foreach ($plAr as $k => $v): ?><div class="pl-row flex items-center gap-2 text-sm"><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="pl[<?= e($k) ?>]" value="<?= e($v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" aria-label="<?= e(t('الاسم العربي لمسار %s', $v)) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="pl_en[<?= e($k) ?>]" value="<?= e($plRaw[$k] ?? '') ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" aria-label="<?= e(t('الاسم الإنجليزي لمسار %s', $v)) ?>" placeholder="<?= e($k === 'sales' ? 'Sales' : 'English name') ?>"></label><span class="text-[11px] text-ink-500 w-16 text-center" title="<?= e(t('عدد العملاء')) ?>"><?= number_format((int)($pcnt[$k] ?? 0)) ?></span>
+        <?php foreach ($plAr as $k => $v): ?><div class="pl-row flex items-center gap-2 text-sm" data-k="<?= e($k) ?>"<?= $k === 'sales' ? ' data-fix' : '' ?>><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="pl[<?= e($k) ?>]" value="<?= e($v) ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" aria-label="<?= e(t('الاسم العربي لمسار %s', $v)) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="pl_en[<?= e($k) ?>]" value="<?= e($plRaw[$k] ?? '') ?>" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" aria-label="<?= e(t('الاسم الإنجليزي لمسار %s', $v)) ?>" placeholder="<?= e($k === 'sales' ? 'Sales' : 'English name') ?>"><?= $k !== 'sales' && trim($plRaw[$k] ?? '') === '' ? $noEn : '' ?></label><span class="text-[11px] text-ink-500 w-16 text-center" title="<?= e(t('عدد العملاء')) ?>"><?= number_format((int)($pcnt[$k] ?? 0)) ?></span>
           <?php if ($k !== 'sales'): ?><select name="pto[<?= e($k) ?>]" class="input !mt-0 !py-1 !w-36 text-xs" hidden aria-label="<?= e(t('أين ينتقل عملاء %s؟', $v)) ?>"><?php foreach (crm_pipelines() as $k2 => $v2) if ($k2 !== $k): ?><option value="<?= e($k2) ?>"><?= e(t('إلى: %s', $v2)) ?></option><?php endif; ?></select><label class="text-[11px] text-red-600 flex items-center gap-1" title="<?= e(t('ينتقل عملاؤه إلى مسار تختاره')) ?>"><input type="checkbox" name="pdel[<?= e($k) ?>]" value="1" data-n="<?= (int)($pcnt[$k] ?? 0) ?>" data-pn="<?= e(crm_pipelines()[$k] ?? $v) ?>" aria-label="<?= e(t('حذف مسار %s', $v)) ?>"><?= e(t('حذف')) ?></label><?php else: ?><span class="w-6"></span><?php endif; ?></div><?php endforeach; ?>
         <?php if (count($plAr) < 8): ?><div class="sl-newp flex items-center gap-2"><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالعربية')) ?></span><input name="new_pipe" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="rtl" aria-label="<?= e(t('اسم مسار جديد بالعربية')) ?>" placeholder="<?= e(t('مسار جديد، مثل: توظيف')) ?>"></label><label class="sl-l"><span class="sl-ll"><?= e(t('الاسم بالإنجليزية')) ?></span><input name="new_pipe_en" maxlength="40" class="input !mt-0 !py-1 text-sm flex-1" dir="ltr" aria-label="<?= e(t('اسم مسار جديد بالإنجليزية')) ?>" placeholder="Hiring"></label></div><?php endif; ?>
         <button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ المسارات')) ?></button></form></section>
@@ -204,11 +241,11 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     <section id="lost" class="<?= $sec ?> xl:col-span-2"><?= $h2('list', t('أسباب الخسارة')) ?>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('تظهر عند نقل العميل إلى «%s»، وفي تقارير المبيعات. إخفاء السبب لا يغيّر ما سُجّل سابقًا.', $stages['lost'])) ?></p>
       <form method="post" class="ls-form" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="lost">
-        <?php $w = ['ar' => [], 'en' => [], 'on' => []]; foreach (crm_lost_reasons(true) as $k => $v) { $x = $lCus[$k] ?? ($lc['labels'][$k] ?? []); $w['ar'][$k] = (string)($x['ar'] ?? '') ?: (lang() === 'en' ? '' : $v); $w['en'][$k] = (string)($x['en'] ?? ''); if ($k !== 'other') $w['on'][$k] = in_array($k, $lOff, true) ? 0 : 1; } echo $wasF($w); ?>
+        <?php $w = ['ar' => [], 'en' => [], 'on' => []]; foreach (crm_lost_reasons(true) as $k => $v) { $x = $lCus[$k] ?? ($lc['labels'][$k] ?? []); $w['ar'][$k] = (string)($x['ar'] ?? '') ?: (lang() === 'en' ? '' : $v); $w['en'][$k] = (string)($x['en'] ?? ''); if ($k !== 'other') $w['on'][$k] = in_array($k, $lOff, true) ? 0 : 1; } $w['ord'] = implode(',', array_keys(crm_lost_reasons(true))); echo $wasF($w); ?><input type="hidden" name="ord" value="<?= e($w['ord']) ?>">
         <?php foreach (crm_lost_reasons(true) as $k => $v): $x = $lCus[$k] ?? ($lc['labels'][$k] ?? []); $isC = isset($lCus[$k]); ?>
-        <div class="ls-row"><label class="ls-on"><input type="checkbox" name="on[<?= e($k) ?>]" value="1" <?= in_array($k, $lOff, true) ? '' : 'checked' ?><?= $k === 'other' ? ' disabled' : '' ?>><span><?= e(t('ظاهر')) ?></span></label>
+        <div class="ls-row" data-k="<?= e($k) ?>"<?= $k === 'other' ? ' data-fix' : '' ?>><label class="ls-on"><input type="checkbox" name="on[<?= e($k) ?>]" value="1" <?= in_array($k, $lOff, true) ? '' : 'checked' ?><?= $k === 'other' ? ' disabled' : '' ?>><span><?= e(t('ظاهر')) ?></span></label>
           <?php ob_start(); ?><input name="ar[<?= e($k) ?>]" class="input !mt-0 !py-1 text-sm" dir="rtl" lang="ar" maxlength="40" value="<?= e((string)($x['ar'] ?? '') ?: (lang() === 'en' ? '' : $v)) ?>" placeholder="<?= e(lang() === 'en' ? t('الاسم بالعربية') : $v) ?>" aria-label="<?= e(t('السبب بالعربية: %s', $v)) ?>"><?php $iAr = ob_get_clean(); ob_start(); ?><input name="en[<?= e($k) ?>]" class="input !mt-0 !py-1 text-sm" dir="ltr" lang="en" maxlength="40" value="<?= e((string)($x['en'] ?? '')) ?>" placeholder="<?= e(lang() === 'en' ? $v : t('الاسم بالإنجليزية')) ?>" aria-label="<?= e(t('السبب بالإنجليزية: %s', $v)) ?>"><?php $iEn = ob_get_clean(); echo lang() === 'en' ? $iEn : $iAr; ?>
-          <details class="ls-tr"><summary><?= e(t('ترجمة')) ?></summary><?= lang() === 'en' ? $iAr : $iEn ?></details>
+          <details class="ls-tr"><summary><?= e(t('ترجمة')) ?><?= $isC && trim((string)($x['en'] ?? '')) === '' ? $noEn : '' ?></summary><?= lang() === 'en' ? $iAr : $iEn ?></details>
           <?php if ($isC): ?><label class="ls-del"><input type="checkbox" name="del[<?= e($k) ?>]" value="1"><?= e(t('حذف')) ?></label><?php else: ?><span></span><?php endif; ?></div>
         <?php endforeach; ?>
         <?php if (count($lCus) < 10): ?><div class="ls-row ls-new"><span class="ls-on"><?= e(t('سبب جديد')) ?></span><input name="new_ar" class="input !mt-0 !py-1 text-sm" dir="rtl" maxlength="40" placeholder="<?= e(t('الاسم بالعربية')) ?>" aria-label="<?= e(t('سبب جديد بالعربية')) ?>"><input name="new_en" class="input !mt-0 !py-1 text-sm" dir="ltr" maxlength="40" placeholder="<?= e(t('الاسم بالإنجليزية')) ?>" aria-label="<?= e(t('سبب جديد بالإنجليزية')) ?>"><span></span></div><?php endif; ?>
@@ -222,15 +259,17 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
         <fieldset class="mt-grp"><legend><?= e(t('هوية العلامة')) ?></legend><div class="grid grid-cols-[1fr_90px] gap-2"><label class="text-xs text-ink-600"><?= e(t('رابط الشعار')) ?><input name="logo" value="<?= e($mt['logo']) ?>" maxlength="500" class="input text-sm" dir="ltr" placeholder="https://"></label><label class="text-xs text-ink-600"><?= e(t('اللون')) ?><input type="color" name="color" value="<?= e($mt['color']) ?>" class="input !h-10 !p-1"></label></div>
         </fieldset><fieldset class="mt-grp"><legend><?= e(t('التوقيع والتذييل')) ?></legend><label class="block text-xs text-ink-600"><?= e(t('التوقيع')) ?><textarea name="sig" data-ai="auto_msg,improve" rows="3" maxlength="500" class="input text-sm" dir="auto"><?= e($mt['sig']) ?></textarea></label>
         <label class="block text-xs text-ink-600"><?= e(t('سطر التذييل (العنوان أو الرقم الضريبي)')) ?><input name="footer" value="<?= e($mt['footer']) ?>" maxlength="300" class="input text-sm" dir="auto"></label>
-        </fieldset><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ القالب')) ?></button></form>
+        </fieldset><div class="flex flex-wrap items-center gap-2"><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ القالب')) ?></button><button type="button" id="mt-test" class="btn-ghost !py-1.5 !text-xs"><?= ui_icon('mail', 'w-4 h-4') ?><?= e(t('أرسل تجربة إلى بريدي')) ?></button></div><p class="text-xs text-ink-500"><?= e(t('تصل التجربة إلى بريدك أنت فقط: %s', (string)(current_user()['email'] ?? ''))) ?></p></form>
         <div class="mt-side"><div class="mt-pvbar"><b><?= e(t('معاينة')) ?></b><span class="mt-dev" role="group" aria-label="<?= e(t('حجم المعاينة')) ?>"><button type="button" class="on" data-dev="d" aria-pressed="true"><?= e(t('حاسوب')) ?></button><button type="button" data-dev="m" aria-pressed="false"><?= e(t('جوال')) ?></button></span></div>
         <div class="mt-client"><div class="mt-mhead"><span class="mt-av" aria-hidden="true"><?= e(mb_substr((string)(ws('name') ?? 'A'), 0, 1)) ?></span><div><b><?= e((string)(ws('name') ?? '')) ?></b><small><?= e(t('إلى: أحمد')) ?></small></div><em><?= e(t('الآن')) ?></em></div><div class="mt-subj"><?= e(t('عرضنا الخاص لك')) ?></div><div id="mt-pv" class="rounded-xl border border-ink-200 overflow-hidden"><?= crm_mail_wrap(nl2br(e($demo)), '#') ?></div></div></div></div></section>
 
-    <?php $tq = db()->prepare('SELECT x.id, x.name, x.created_at, x.data LIKE \'%"merge":{%\' AS mg, u.name AS who FROM crm_trash x LEFT JOIN users u ON u.id = x.deleted_by WHERE x.workspace_id = ? AND x.created_at >= ? ORDER BY x.id DESC LIMIT 100'); $tq->execute([$wid, date('Y-m-d H:i:s', time() - 30 * 86400)]); $tr = $tq->fetchAll(); ?>
+    <?php $tr = crm_trash_list(); ?>
     <section id="trash" class="<?= $sec ?> xl:col-span-2"><?= $h2('trash', t('المحذوفات')) ?>
       <p class="text-xs text-ink-500 mb-3"><?= e(t('العملاء المحذوفون والمدموجون خلال آخر 30 يومًا. استرجاع المدموج يفكّ الدمج ويعيد إليه ما كان له.')) ?></p>
-      <?php if (!$tr): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد عملاء محذوفون.')) ?></p><?php else: ?>
-      <ul class="cs-trash" data-api="<?= e(url('crm_leads')) ?>" data-csrf="<?= e(csrf_token()) ?>"><?php foreach ($tr as $x): ?><li><span class="min-w-0"><b dir="auto"><?= e((string)$x['name'] ?: t('بدون اسم')) ?></b><small><?= e(((int)$x['mg'] ? t('مدموج') : t('محذوف')) . ' · ' . act_ago((string)$x['created_at']) . ($x['who'] ? ' · ' . $x['who'] : '')) ?></small></span><button type="button" class="btn-ghost !py-1.5 !text-xs" data-back="<?= (int)$x['id'] ?>"><?= e((int)$x['mg'] ? t('التراجع عن الدمج') : t('استرجاع')) ?></button></li><?php endforeach; ?></ul>
+      <?php if (!$tr['n']): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد عملاء محذوفون.')) ?></p><?php else: ?>
+      <div class="cs-tbar"><label class="cs-tck"><input type="checkbox" id="tr-all" aria-label="<?= e(t('تحديد كل الظاهر')) ?>"></label><input type="search" id="tr-q" class="input !mt-0 text-sm" maxlength="100" placeholder="<?= e(t('ابحث بالاسم في المحذوفات')) ?>" aria-label="<?= e(t('ابحث بالاسم في المحذوفات')) ?>"><b id="tr-n"><?= number_format($tr['n']) ?></b><button type="button" id="tr-sel" class="btn-primary !py-1.5 !text-xs" hidden></button></div>
+      <ul class="cs-trash" data-api="<?= e(url('crm_settings')) ?>" data-csrf="<?= e(csrf_token()) ?>"><?= implode('', array_map($trLi, $tr['rows'])) ?></ul>
+      <button type="button" id="tr-more" class="link text-xs mt-2"<?= $tr['n'] > count($tr['rows']) ? '' : ' hidden' ?>><?= e(t('عرض المزيد')) ?></button>
       <?php endif; ?></section>
 
     <?php if ($apollo): $ls = json_decode((string)setting('crm_seqsync_last_' . $wid, ''), true) ?: []; ?>
@@ -257,6 +296,6 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     <?php endif; ?>
   </div>
   <script>window.CSET = <?= json_encode(['old' => $old, 'pal' => $pal, 'cn' => $cn, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078248', '#147A4D', '#1d4ed8', '#7c3aed', '#be123c', '#c2410c', '#081510'],
-    'T' => ['del' => t('حذف'), 'main' => t('الأساسي'), 'colr' => t('اللون %s'), 'mailBody' => $demo, 'unsub' => t('إلغاء الاشتراك في الرسائل'), 'cta' => t('احجز موعدًا'), 'logoUp' => t('اختيار الشعار من المكتبة'), 'logoCh' => t('تغيير الشعار'), 'logoRm' => t('إزالة الشعار'), 'leave' => t('لديك تعديلات غير محفوظة في هذه الصفحة.'), 'err' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'back' => t('تم الاسترجاع.'), 'pdel' => t('سيُحذف مسار «%s»، وينتقل %n من عملائه إلى مسار «%t» بوسم «%s».'), 'pdel0' => t('سيُحذف مسار «%s»، ولا عملاء فيه.'), 'go' => t('هل تريد المتابعة؟')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    'T' => ['del' => t('حذف'), 'main' => t('الأساسي'), 'colr' => t('اللون %s'), 'mailBody' => $demo, 'unsub' => t('إلغاء الاشتراك في الرسائل'), 'cta' => t('احجز موعدًا'), 'logoUp' => t('اختيار الشعار من المكتبة'), 'logoCh' => t('تغيير الشعار'), 'logoRm' => t('إزالة الشعار'), 'leave' => t('لديك تعديلات غير محفوظة في هذه الصفحة.'), 'err' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'back' => t('تم الاسترجاع.'), 'pdel' => t('سيُحذف مسار «%s»، وينتقل %n من عملائه إلى مسار «%t» بوسم «%s».'), 'pdel0' => t('سيُحذف مسار «%s»، ولا عملاء فيه.'), 'sdel' => t('ستُحذف مرحلة «%s»، وينتقل %n من عملائها إلى مرحلة «%t».'), 'sdel0' => t('ستُحذف مرحلة «%s»، ولا عملاء فيها.'), 'ldel' => t('ستُحذف أسباب الخسارة المحددة نهائيًا.'), 'lone' => t('لن يبقى ظاهرًا إلا «سبب آخر»، فلن توضح التقارير لماذا تخسر العملاء.'), 'up' => t('تقديم %s'), 'down' => t('تأخير %s'), 'backN' => t('استرجاع المحدد (%s)'), 'backDone' => t('استُرجع من المحذوفات: %s'), 'backBad' => t('تعذّر استرجاع: %s'), 'tNone' => t('لا يوجد محذوف بهذا الاسم.'), 'go' => t('هل تريد المتابعة؟')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/crm-set-ux.js?v=<?= asset_v('assets/crm-set-ux.js') ?>"></script>
 <?php });

@@ -1758,4 +1758,9 @@ return [
     '117_company_lookup' => [
         "ALTER TABLE crm_companies ADD INDEX ws_dom (workspace_id, domain(64)), ADD INDEX ws_name (workspace_id, name(64))",
     ],
+    // نوع المحذوف في عمود: كانت القائمة تبحث في نسخة السجل الكاملة لكل عميل محذوف
+    '118_crm_trash_kind' => [
+        "ALTER TABLE crm_trash ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'del'",
+        "UPDATE crm_trash SET kind = 'merge' WHERE data LIKE '%\"merge\":{%'",
+    ],
 ];

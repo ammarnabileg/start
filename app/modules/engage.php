@@ -501,7 +501,7 @@ function crm_merge_leads(int $keep, int $drop, array $pick): int
         $mv = []; foreach (CRM_REL as $tb) { try { $q = $pdo->prepare("SELECT id FROM $tb WHERE lead_id = ? AND workspace_id = ?"); $q->execute([$drop, $wid]); if ($x = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN))) $mv[$tb] = $x; } catch (Throwable $e) {} }
         $q = $pdo->prepare('SELECT id FROM crm_leads WHERE referred_by = ? AND workspace_id = ?'); $q->execute([$drop, $wid]); $rf = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
         $snap = ['lead' => $b, 'rel' => [], 'merge' => ['keep' => $keep, 'before' => $a, 'after' => [], 'moved' => $mv, 'ref' => $rf]]; $enc = function (array $s): string { $j = json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); if ($j === false) throw new RuntimeException('merge snapshot'); return $j; };
-        $pdo->prepare('INSERT INTO crm_trash (workspace_id, lead_id, name, data, deleted_by) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $drop, mb_substr((string)$b['name'], 0, 255), $enc($snap), (int)(current_user()['id'] ?? 0) ?: null]); $tid = (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO crm_trash (workspace_id, lead_id, name, data, deleted_by, kind) VALUES (?, ?, ?, ?, ?, \'merge\')')->execute([$wid, $drop, mb_substr((string)$b['name'], 0, 255), $enc($snap), (int)(current_user()['id'] ?? 0) ?: null]); $tid = (int)$pdo->lastInsertId();
         if (array_key_exists('ext_id', $b) && $b['ext_id']) $pdo->prepare('UPDATE crm_leads SET ext_id = NULL WHERE id = ?')->execute([$drop]); // unique لو موجود
         $vals[] = $keep; $pdo->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($vals);
         foreach (CRM_REL as $tb) { try { $pdo->prepare("UPDATE $tb SET lead_id = ? WHERE lead_id = ? AND workspace_id = ?")->execute([$keep, $drop, $wid]); } catch (Throwable $e) {} }
@@ -532,6 +532,31 @@ function crm_row_in(string $tb, array $row, int $wid, string $ig = ''): void
 }
 /** يفكّ الدمج: تعود البطاقة بما كان لها، وما أُضيف أو عُدّل بعد الدمج يبقى كما هو. يُعيد رسالة خطأ أو فارغًا */
 /** نسخ المحذوفات الأقدم من 30 يومًا: تُمسح هي وتسجيلاتها الصوتية وبنود عروضها، ويبقى كل تسجيل ما زال نشاط يشير إليه */
+/** المحذوفات في آخر 30 يومًا: الصفوف والعدد. النوع في عمود kind، فلا تُقرأ نسخة السجل الكاملة */
+function crm_trash_list(string $q = '', int $off = 0, int $n = 50): array
+{
+    $w = 'x.workspace_id = ? AND x.created_at >= ?'; $v = [(int)ws('id'), date('Y-m-d H:i:s', time() - 30 * 86400)]; if ($q !== '') { $w .= ' AND x.name LIKE ?'; $v[] = like_q($q); }
+    $st = db()->prepare("SELECT x.id, x.name, x.created_at, x.kind, u.name AS who FROM crm_trash x LEFT JOIN users u ON u.id = x.deleted_by WHERE $w ORDER BY x.id DESC LIMIT $n OFFSET " . max(0, $off)); $st->execute($v); $rows = $st->fetchAll();
+    $st = db()->prepare("SELECT COUNT(*) FROM crm_trash x WHERE $w"); $st->execute($v); return ['rows' => $rows, 'n' => (int)$st->fetchColumn()];
+}
+/** استرجاع عميل محذوف أو فك دمجه. يرجع ['ok', 'id', 'note', 'error'] */
+function crm_trash_restore(int $id, int $uid, bool $mgr): array
+{
+    $wid = (int)ws('id'); $no = function (string $e) { return ['ok' => false, 'error' => $e]; };
+    $q = db()->prepare('SELECT * FROM crm_trash WHERE id = ? AND workspace_id = ? AND created_at >= ?'); $q->execute([$id, $wid, date('Y-m-d H:i:s', time() - 30 * 86400)]); $tr = $q->fetch();
+    if (!$mgr && $tr && ((int)$tr['deleted_by'] !== $uid || $tr['kind'] !== 'merge')) return $no(t('هذا الإجراء متاح لمدير العملاء فقط.')); // من دمج يتراجع عن دمجه
+    if (!$tr) return $no(t('لم يعد هذا العميل في سلة المحذوفات.'));
+    $snap = json_decode((string)$tr['data'], true); if (!is_array($snap) || empty($snap['lead']) || !is_array($snap['lead'])) return $no(t('تعذّر استرجاع العميل.'));
+    if (crm_lead((int)$tr['lead_id'])) return $no(t('هذا العميل موجود بالفعل.'));
+    if (!empty($snap['merge'])) { $k0 = crm_lead((int)($snap['merge']['keep'] ?? 0)); if ($k0 && !crm_can_edit($k0)) return $no(t('مش مسموحلك تعدّل العميل ده.')); }
+    if (!empty($snap['lead']['owner_id'])) { $m = db()->prepare("SELECT 1 FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $m->execute([$wid, (int)$snap['lead']['owner_id']]); if (!$m->fetchColumn()) $snap['lead']['owner_id'] = null; } // المسؤول ترك الشركة
+    if (!empty($snap['merge'])) { if (($er = crm_unmerge($tr, $snap)) !== '') return $no($er); } else
+    try { db()->beginTransaction(); crm_row_in('crm_leads', $snap['lead'], $wid);
+        foreach ((array)($snap['rel'] ?? []) as $tb => $rows) { if (!in_array($tb, CRM_REL, true)) continue; foreach ((array)$rows as $row) crm_row_in($tb, (array)$row, $wid, 'IGNORE'); } /* IGNORE: موعد حجزه عميل آخر بعد الحذف */
+        db()->prepare('DELETE FROM crm_trash WHERE id = ? AND workspace_id = ?')->execute([(int)$tr['id'], $wid]); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('crm restore: ' . $e->getMessage()); return $no(t('تعذّر استرجاع العميل.')); }
+    log_activity(empty($snap['merge']) ? 'crm.restore' : 'crm.unmerge', (string)$tr['lead_id']);
+    $sg = crm_stages(); return ['ok' => true, 'id' => (int)$tr['lead_id'], 'note' => isset($sg[(string)($snap['lead']['stage'] ?? '')]) ? '' : t('حُذفت مرحلته السابقة، فعاد إلى «%s».', $sg['new'])];
+}
 function crm_trash_purge(int $wid, int $lim = 200): int
 {
     $q = db()->prepare('SELECT id, lead_id, data FROM crm_trash WHERE workspace_id = ? AND created_at < ? ORDER BY id LIMIT ' . $lim); $q->execute([$wid, date('Y-m-d H:i:s', time() - 30 * 86400)]); $n = 0;

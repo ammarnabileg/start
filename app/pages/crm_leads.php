@@ -301,22 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_activity('crm.merge', $keep['id'] . ' <- ' . $drop['id']);
         $json(['ok' => true, 'lead' => $out(crm_lead((int)$keep['id'])), 'gone' => (int)$drop['id'], 'trash' => $mok]);
     }
-    if ($action === 'restore') {
-        $q = db()->prepare('SELECT * FROM crm_trash WHERE id = ? AND workspace_id = ? AND created_at >= ?'); $q->execute([(int)($_POST['trash'] ?? 0), $wid, date('Y-m-d H:i:s', time() - 30 * 86400)]); $tr = $q->fetch();
-        if (!$canManage && $tr && ((int)$tr['deleted_by'] !== $uid || strpos((string)$tr['data'], '"merge":{') === false)) $json(['ok' => false, 'error' => t('هذا الإجراء متاح لمدير العملاء فقط.')]); /* من دمج يتراجع عن دمجه */
-        if (!$tr) $json(['ok' => false, 'error' => t('لم يعد هذا العميل في سلة المحذوفات.')]);
-        $snap = json_decode((string)$tr['data'], true); if (!is_array($snap) || empty($snap['lead']) || !is_array($snap['lead'])) $json(['ok' => false, 'error' => t('تعذّر استرجاع العميل.')]);
-        if (crm_lead((int)$tr['lead_id'])) $json(['ok' => false, 'error' => t('هذا العميل موجود بالفعل.')]);
-        if (!empty($snap['merge'])) { $k0 = crm_lead((int)($snap['merge']['keep'] ?? 0)); if ($k0 && !crm_can_edit($k0)) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')]); }
-        if (!empty($snap['lead']['owner_id']) && !in_array((int)$snap['lead']['owner_id'], $memberIds, true)) $snap['lead']['owner_id'] = null; // المسؤول ترك الشركة
-        if (!empty($snap['merge'])) { if (($er = crm_unmerge($tr, $snap)) !== '') $json(['ok' => false, 'error' => $er]); } else
-        try { db()->beginTransaction(); crm_row_in('crm_leads', $snap['lead'], $wid);
-            foreach ((array)($snap['rel'] ?? []) as $tb => $rows) { if (!in_array($tb, CRM_REL, true)) continue; foreach ((array)$rows as $row) crm_row_in($tb, (array)$row, $wid, 'IGNORE'); } /* IGNORE: موعد حجزه عميل آخر بعد الحذف */
-            db()->prepare('DELETE FROM crm_trash WHERE id = ? AND workspace_id = ?')->execute([(int)$tr['id'], $wid]); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('crm restore: ' . $e->getMessage()); $json(['ok' => false, 'error' => t('تعذّر استرجاع العميل.')]); }
-        log_activity(empty($snap['merge']) ? 'crm.restore' : 'crm.unmerge', (string)$tr['lead_id']);
-        $lost = !isset($stages[(string)($snap['lead']['stage'] ?? '')]);
-        $json(['ok' => true, 'id' => (int)$tr['lead_id'], 'note' => $lost ? t('حُذفت مرحلته السابقة، فعاد إلى «%s».', $stages['new']) : '']);
-    }
+    if ($action === 'restore') $json(crm_trash_restore((int)($_POST['trash'] ?? 0), $uid, $canManage));
     $l = crm_lead((int)($_POST['id'] ?? 0));
     if ($l && $action === 'signals' && crm_can_edit($l)) { $json(crm_signals($l, !empty($_POST['fetch']) && can('crm.reveal'))); }
     if ($l && $action === 'acts' && crm_can_edit($l)) { $ac = crm_acts((int)$l['id']); $mails = crm_mails((int)$l['id']); $json(['ok' => true, 'acts' => $ac, 'run' => null, 'intel' => crm_intel($l, $ac), 'mails' => $mails, 'deals' => crm_deals((int)$l['id']), 'visits' => crm_visits((int)$l['id'])]); }
