@@ -10778,4 +10778,5 @@ Here is your quote: %s
     'الدفعة لا تكمل من آخر موضع محفوظ في الملف.' => 'This part does not follow the last saved position in the file.',
     'لم تكتمل قراءة الملف: وصلنا إلى %s من %s.' => 'The file has not been read in full: %s of %s so far.',
     'تعذّرت قراءة ترميز الملف. احفظه بترميز UTF-8 ثم ارفعه مرة أخرى.' => 'The file encoding could not be read. Save it as UTF-8 and upload it again.',
+    'الملفات الموجودة من قبل ولم تتكرر: %s' => 'Already in the library, not added again: %s',
 ];
