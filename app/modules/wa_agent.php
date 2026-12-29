@@ -380,7 +380,7 @@ function wa_agent_handle(array $msg): void
 {
     wa_agent_tables();
     $phone = $msg['phone'];
-    $msg['id'] = mb_substr((string)$msg['id'], 0, 80);
+    $msg['id'] = mb_substr((string)$msg['id'], 0, 80); if ($msg['id'] === '') error_log('wa_agent: message without id');
     if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id, name) VALUES (?, 'user', ?, ?, ?)")->execute([$phone, mb_strcut((string)$msg['text'], 0, 60000) ?: ($msg['audio'] ? '🎤' : '…'), $msg['id'], mb_substr((string)($msg['name'] ?? ''), 0, 120) ?: null]); } catch (Throwable $e) { if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) return; error_log('wa_agent save ' . mb_substr($e->getMessage(), 0, 200)); } } // 1062 وحده يعني رسالة مكررة
     $text = $msg['text'];
     $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
