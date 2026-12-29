@@ -107,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
     if (!function_exists('cpl_items')) $J(['ok' => true, 'items' => []]);
-    $wid = (int)ws('id'); $plans = []; foreach (cpl_plans() as $p) $plans[(int)$p['id']] = (string)$p['name'];
+    $wid = (int)ws('id'); $pq = db()->prepare('SELECT id, name FROM cp_plans WHERE workspace_id = ? ORDER BY id DESC LIMIT 1000'); $pq->execute([$wid]); $plans = array_map('strval', $pq->fetchAll(PDO::FETCH_KEY_PAIR)); // الأسماء وحدها
     $out = [];
     $bankItems = array_slice(cpl_items(0, ['approved']), 0, 300); $mimes = [];
     $allM = array_values(array_unique(array_filter(array_map('intval', array_merge([], ...array_map(function ($x) { return (array)$x['media_ids']; }, $bankItems))))));
