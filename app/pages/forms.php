@@ -41,9 +41,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { if ($a === 'spam_ok') frm_spam_ok($wid, $row); else db()->prepare('DELETE FROM frm_spam WHERE id = ? AND workspace_id = ?')->execute([(int)$row['id'], $wid]); } catch (Throwable $e) { error_log('spam ok: ' . $e->getMessage()); $out(false, t('تعذّر الحفظ الآن. حاول مرة أخرى.')); }
         log_activity('form.update', t('مشتبه به')); $out(true, $a === 'spam_ok' ? t('نُقل إلى الردود.') : t('حُذف.'));
     }
-    if (!in_array($a, ['new', 'dup', 'save', 'delete', 'restore', 'purge', 'toggle'], true)) $out(false, t('طلب غير صحيح.'));
+    if (!in_array($a, ['new', 'dup', 'save', 'delete', 'restore', 'purge', 'toggle', 'site'], true)) $out(false, t('طلب غير صحيح.'));
     if ($a !== 'new' && !$tgt) $out(false, t('هذا النموذج غير موجود. ربما حُذف من نافذة أخرى.'));
     if (!in_array($a, ['new', 'dup'], true) && !frm_can_edit($tgt)) $out(false, t('ليس لديك صلاحية على هذا النموذج.'));
+    if ($a === 'site' && !$mgr) $out(false, t('هذا الإجراء متاح لمدير العملاء فقط.'));
     if ($a === 'purge' && !$mgr) $out(false, t('الحذف النهائي لمدير العملاء فقط.'));
     try {
         if ($a === 'new') {
@@ -58,8 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $f = frm_put($wid, $src); log_activity('form.create', $f['title']); flash('success', t('تم نسخ النموذج.')); redirect(url('forms', ['id' => $f['id']]));
         }
         if ($a === 'delete') { frm_delete($wid, $tid); log_activity('form.delete', $tgt['title']); $out(true, t('حُذف النموذج «%s»، ويمكنك استعادته من النماذج المحذوفة.', $tgt['title'])); }
-        if ($a === 'restore') { frm_restore($wid, $tid); log_activity('form.restore', $tgt['title']); $out(true, t('استُعيد النموذج «%s» مع ردوده.', $tgt['title'])); }
-        if ($a === 'purge') { $n = frm_purge($wid, $tid); log_activity('form.purge', $tgt['title'] . ' (' . $n . ')'); $out(true, t('حُذف النموذج نهائيًا مع %s من ردوده.', $n)); }
+        if ($a === 'site') { save_setting('frm_site_' . $wid, $tid); log_activity('form.update', $tgt['title']); $out(true, t('رابط الموقع يفتح الآن النموذج «%s».', $tgt['title'])); }
+        if ($a === 'restore') { if (!frm_restore($wid, $tid)) $out(false, t('حذف زميل هذا النموذج نهائيًا قبل استعادته.')); log_activity('form.restore', $tgt['title']); $out(true, t('استُعيد النموذج «%s» مع ردوده.', $tgt['title'])); }
+        if ($a === 'purge') { $n = frm_purge($wid, $tid); if ($n === null) $out(false, t('لم يُحذف شيء، فقد استعاد زميل هذا النموذج أو حذفه قبلك.')); log_activity('form.purge', $tgt['title'] . ' (' . $n . ')'); $out(true, t('حُذف النموذج نهائيًا مع %s من ردوده.', $n)); }
         if ($a === 'toggle') { if (empty($tgt['on']) && empty($tgt['q'])) $out(false, t('أضف سؤالًا واحدًا على الأقل، أو أوقف استقبال الردود.')); $tgt['on'] = empty($tgt['on']) ? 1 : 0; unset($tgt['new']); frm_put($wid, $tgt, (int)$tgt['rev']); log_activity('form.update', $tgt['title']); $out(true, $tgt['on'] ? t('عاد النموذج «%s» لاستقبال الردود.', $tgt['title']) : t('توقف النموذج «%s» عن استقبال الردود.', $tgt['title'])); }
         // حفظ المحرر
         $f = $tgt; $back = url('forms', ['id' => $tid]);
@@ -105,7 +107,7 @@ if ($cur && ($_GET['export'] ?? '') === 'csv') {
 
 $forms = frm_all($wid); usort($forms, function ($a, $b) { return (int)($b['updated'] ?? 0) <=> (int)($a['updated'] ?? 0); });
 $gone = $cur ? [] : array_values(array_filter(frm_deleted($wid), function ($f) { return frm_can_edit(frm_norm($f)); }));
-$counts = frm_counts($wid); $names = frm_user_names(); $resp = []; $st4 = null;
+$counts = frm_counts($wid); $site = $cur ? '' : frm_site_id($wid); $names = frm_user_names(); $resp = []; $st4 = null;
 if ($cur) {
     $resp = $rowsJson(frm_responses($wid, $id, 300)); $tz = new DateTimeZone(site_timezone()); $now = new DateTime('now', $tz); $days = [];
     for ($i = 13; $i >= 0; $i--) $days[(clone $now)->modify("-$i days")->format('Y-m-d')] = 0;
@@ -115,7 +117,7 @@ if ($cur) {
     $st4 = ['n' => (int)($tt['n'] ?? 0), 'l' => (int)($tt['l'] ?? 0), 'today' => end($days), 'w' => array_sum(array_slice($days, -7)), 'days' => $days];
 }
 
-render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp, $st4, $counts, $mgr, $wid, $names, $me) {
+render(t('النماذج'), 'forms', function () use ($site, $forms, $gone, $cur, $resp, $st4, $counts, $mgr, $wid, $names, $me) {
     $IC = function ($n) { return ui_icon($n, 'w-4 h-4'); };
     $TYPES = ['name' => t('الاسم'), 'phone' => t('رقم الجوال'), 'slot' => t('موعد'), 'text' => t('إجابة قصيرة'), 'para' => t('فقرة'), 'choice' => t('اختيار من متعدد'), 'multi' => t('مربعات اختيار'), 'select' => t('قائمة منسدلة'), 'bool' => t('نعم / لا'), 'number' => t('قيمة رقمية'), 'date' => t('تاريخ'), 'email' => t('بريد إلكتروني'), 'file' => t('رفع ملف')];
     if ($cur) echo '<i hidden data-last="' . e((string)($cur['title'] ?? '') ?: t('نموذج')) . '" data-last-u="' . e(url('forms', ['id' => (string)$cur['id']])) . '" data-last-g="form"></i>';
@@ -134,6 +136,7 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
       <a class="fm-cover" href="<?= e($go) ?>"<?= $nw ?> style="--fc:<?= e($f['color']) ?>"><b dir="auto"><?= e($f['title']) ?></b><span><?= e(t('عدد الأسئلة: %s', count($f['q']))) ?></span></a>
       <div class="fm-meta">
         <span class="fm-st <?= $cr === '' ? 'on' : '' ?>"<?= $cr !== '' ? ' title="' . e($cr) . '"' : '' ?>><i></i><?= e($cr === '' ? t('يستقبل الردود') : ($f['on'] ? t('مغلق') : (!empty($f['new']) ? t('مسودة') : t('متوقف')))) ?></span>
+        <?php if ($f['id'] === $site): ?><span class="badge" title="<?= e(t('يفتحه رابط الموقع الذي لا يحدد نموذجًا')) ?>"><?= e(t('نموذج الموقع')) ?></span><?php endif; ?>
         <?php if ($ce): ?><a class="fm-n sl-n" href="<?= e($go) ?>#fm-res"><small><?= e(t('الردود')) ?></small> <?= number_format((int)($counts[$f['id']] ?? 0)) ?></a><?php else: ?><span class="fm-n"><small><?= e(t('الردود')) ?></small> <?= number_format((int)($counts[$f['id']] ?? 0)) ?></span><?php endif; ?>
       </div>
       <div class="fm-own"><span class="fm-qr" data-qr="<?= e($u) ?>" role="img" aria-label="<?= e(t('رمز QR لنموذج %s', $f['title'])) ?>"></span><div><small><?= e(t('المالك')) ?></small><b><?= e($on !== '' ? $on : t('غير محدد')) ?></b><small><?= e(t('آخر تعديل: %s', fmt_date(gmdate('c', (int)$f['updated']), 'd/m/Y'))) ?></small></div></div>
@@ -144,7 +147,8 @@ render(t('النماذج'), 'forms', function () use ($forms, $gone, $cur, $resp
         <a class="fm-mi" href="<?= e($u) ?>" target="_blank" rel="noopener"><?= e(t('فتح')) ?></a>
         <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="dup"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi"><?= e(t('إنشاء نسخة')) ?></button></form>
         <?php if ($ce): ?><form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi"><?= e($f['on'] ? t('إيقاف الاستقبال') : t('تشغيل الاستقبال')) ?></button></form>
-        <form method="post" data-no-ajax data-confirm-danger data-confirm="<?= e(t('حذف النموذج «%s»؟ رابطه يتوقف فورًا، وتبقى ردوده محفوظة ويمكنك استعادته.', $f['title'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi fm-del"><?= e(t('حذف')) ?></button></form><?php endif; ?>
+        <?php if ($mgr && $f['id'] !== $site): ?><form method="post" data-no-ajax data-confirm="<?= e(t('سيفتح رابط الموقع النموذج «%s» بدل النموذج الحالي. هل تريد المتابعة؟', $f['title'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="site"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi"><?= e(t('اجعله نموذج الموقع')) ?></button></form><?php endif; ?>
+        <form method="post" data-no-ajax data-confirm-danger data-confirm="<?= e(t('حذف النموذج «%s»؟ رابطه يتوقف فورًا، وتبقى ردوده محفوظة ويمكنك استعادته.', $f['title']) . ($f['id'] === $site ? ' ' . t('وهو نموذج الموقع، فيتوقف في موقعك أيضًا حتى تختار غيره.') : '')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= e($f['id']) ?>"><button class="fm-mi fm-del"><?= e(t('حذف')) ?></button></form><?php endif; ?>
         </div></details>
       </div>
     </div>

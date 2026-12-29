@@ -383,8 +383,7 @@ function cap_sheet_import(string $csv, array &$c): int
         $h = $hash($r); if (isset($all[$h])) continue;
         if (isset($old[$h]) || ($first && $i < $skip)) { $all[$h] = 1; continue; }
         // رقم لا يُتصل به وبلا بريد صحيح: لا يصبح عميلًا، ويُذكر رقم صفه ليُصحَّح. لا يُعدّ مسحوبًا، فيدخل بعد تصحيحه
-        $pn = $ph !== '' ? crm_norm_phone(mb_substr($ph, 0, 40)) : ''; $pd = strlen((string)preg_replace('/\D/', '', $pn)); $raw = mb_strlen((string)preg_replace('/[^\d٠-٩۰-۹]/u', '', $ph));
-        if ($raw < 7 || $pd < 8 || $pd > 15) $ph = ''; if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $em = '';
+        if ($ph !== '' && !crm_phone_ok(mb_substr($ph, 0, 40))) $ph = ''; if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $em = '';
         if ($ph === '' && $em === '') { $c['bad']++; if (count($c['badRows']) < 20) $c['badRows'][] = $at[$i]; continue; }
         if ($budget <= 0) { $c['left']++; continue; }
         $budget--;

@@ -2,7 +2,7 @@
 /** الأهداف الشهرية للشركة ومتابعة التقدم */
 $wid = (int)ws('id');
 $canManage = can('settings.manage');
-$metrics = rp_goal_metrics();
+$metrics = rp_goal_metrics_mine();
 $tz = rp_tz($wid);
 $now = new DateTime('now', new DateTimeZone($tz));
 $thisMonth = $now->format('Y-m');
@@ -33,22 +33,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($n ? 'success' : 'info', $n ? t('نُسخت الأهداف إلى الشهر التالي: %s', $n) : t('أهداف الشهر التالي محددة من قبل، ولم يتغيّر شيء.')); redirect(url('goals', ['m' => $to]));
     }
     // نتحقق من كل الخانات أولًا: قيمة خاطئة كانت تحذف الهدف بصمت
-    $in = (array)($_POST['target'] ?? []); $new = []; $bad = [];
+    $in = (array)($_POST['target'] ?? []); $new = []; $bad = []; $was0 = is_array($_POST['was'] ?? null) ? $_POST['was'] : [];
+    $keep = function () use ($m, $in) { $_SESSION['goals_old'] = ['m' => $m, 'v' => array_map('strval', array_filter($in, 'is_scalar'))]; };
     foreach ($metrics as $k => $mt) {
+        if (!array_key_exists($k, $in)) continue; // خانة لم تُعرض لا تُحذف
         $v = strtr(trim(is_string($in[$k] ?? null) ? $in[$k] : ''), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '٬' => '', ',' => '', ' ' => '']);
         if ($v === '') { $new[$k] = null; continue; }
         if (!is_numeric($v) || (float)$v <= 0 || (float)$v > 1e12 || ($k !== 'response' && floor((float)$v) != (float)$v)) { $bad[] = $mt['label']; continue; }
         $new[$k] = (float)$v;
     }
     if ($bad) {
-        $_SESSION['goals_old'] = ['m' => $m, 'v' => array_map('strval', array_filter($in, 'is_scalar'))];
-        flash('error', t('لم يُحفظ شيء. اكتب رقمًا صحيحًا أكبر من صفر في: %s', implode(is_rtl() ? '، ' : ', ', $bad)));
+        $keep(); flash('error', t('لم يُحفظ شيء. اكتب رقمًا صحيحًا أكبر من صفر في: %s', implode(is_rtl() ? '، ' : ', ', $bad)));
         redirect(url('goals', ['m' => $m]));
     }
-    $old = rp_goals($wid, $m); $log = [];
+    $log = []; $clash = [];
     $ins = db()->prepare("INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE target = VALUES(target), updated_at = NOW()");
     $del = db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = ?");
+    // نافذة قديمة لا تعيد قيمة غيّرها زميل ولا تحذف هدفًا وضعه: ما لم يُلمس يُترك، وما غيّره الاثنان يُسأل عنه
+    if (!ai_lock('goals', $wid, 5)) { $keep(); flash('error', t('تعذّر حفظ الأهداف. أعد المحاولة.')); redirect(url('goals', ['m' => $m])); }
+    $old = rp_goals($wid, $m);
+    foreach ($new as $k => $v) if (isset($was0[$k]) && is_scalar($was0[$k])) {
+        $w = $was0[$k] === '' ? null : (float)$was0[$k]; $cur = isset($old[$k]) ? (float)$old[$k]['target'] : null;
+        if ($v === $w) unset($new[$k]); elseif ($cur !== $w && $cur !== $v) $clash[] = $metrics[$k]['label'] . ' (' . ($cur === null ? t('بلا هدف') : $nf($cur)) . ')';
+    }
+    if ($clash) { ai_unlock('goals', $wid); $keep(); flash('error', t('لم يُحفظ شيء، فقد عدّل زميل هذه الأهداف بعد أن فتحت الصفحة: %s. ما كتبته باقٍ في خاناته، واحفظ مرة أخرى إن أردت استبدالها.', implode(is_rtl() ? '، ' : ', ', $clash))); redirect(url('goals', ['m' => $m])); }
     db()->beginTransaction();
     try {
         foreach ($new as $k => $v) {
@@ -57,9 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($v === null) $del->execute([$wid, $m, $k]); else $ins->execute([$wid, $m, $k, $v]);
             $log[] = $k . ': ' . ($was === null ? '-' : $nf($was)) . ' → ' . ($v === null ? '-' : $nf($v));
         }
-        db()->commit();
+        db()->commit(); ai_unlock('goals', $wid);
     } catch (Throwable $e) {
-        db()->rollBack();
+        db()->rollBack(); ai_unlock('goals', $wid); $keep();
         flash('error', t('تعذّر حفظ الأهداف. أعد المحاولة.'));
         redirect(url('goals', ['m' => $m]));
     }
@@ -69,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $goals = array_intersect_key(rp_goals($wid, $month), $metrics); // مقياس غير معروف (أُضيف من أداة خارجية) لا يدخل في العدد
-$hasApi = (bool)rp_clients($wid);
+$hid = array_diff_key(rp_goal_metrics(), $metrics) ? count(array_intersect_key(rp_goals($wid, $month), array_diff_key(rp_goal_metrics(), $metrics))) : 0; $hasApi = (bool)rp_clients($wid);
 $act = null;
 $fxd = getenv('UI_FIXTURES'); $fx = $fxd && is_file($fxd . '/goals.json') ? json_decode((string)file_get_contents($fxd . '/goals.json'), true) : null;
 if ($fx && $month === $thisMonth) { $hasApi = true; $act = ['values' => $fx['values'] + rp_month_crm($wid, $month), 'errors' => []]; }
@@ -78,8 +87,10 @@ elseif ($month <= $thisMonth && $goals) {
 }
 // شهر سابق تعذّر جلب أرقامه الآن: نستعمل النتيجة المحفوظة
 foreach ($goals as $k => $g) if (($act['values'][$k] ?? null) === null && $g['achieved'] !== null && $month < $thisMonth) $act['values'][$k] = (float)$g['achieved'];
+// أرقام العملاء محلية فتُحسب الآن دائمًا: صفقة سُجّلت متأخرة أو عميل حُذف يظهر أثره كما في تقارير المبيعات. التجميد للمنصات فقط
+$crmNow = function (string $m, array $g) use ($wid) { if (!array_intersect_key($g, ['won' => 1, 'leads_new' => 1])) return $g; foreach (rp_month_crm($wid, $m) as $k => $v) if (isset($g[$k]) && $v !== null) $g[$k]['achieved'] = $v; return $g; };
 // الشهر اللي قبله: أهدافه ونتيجته - للاقتراحات في الفورم
-$prevGoals = array_intersect_key(rp_goals($wid, date('Y-m', strtotime($month . '-01 -1 month'))), $metrics);
+$pvM = date('Y-m', strtotime($month . '-01 -1 month')); $prevGoals = array_intersect_key(rp_goals($wid, $pvM), $metrics); if ($pvM < $thisMonth) $prevGoals = $crmNow($pvM, $prevGoals);
 $oldIn = $_SESSION['goals_old'] ?? null; unset($_SESSION['goals_old']);
 $oldIn = is_array($oldIn) && ($oldIn['m'] ?? '') === $month ? $oldIn['v'] : null;
 
@@ -91,8 +102,8 @@ $hMonths = $st->fetchAll(PDO::FETCH_COLUMN);
 $moreHist = count($hMonths) > 6;
 $upd = db()->prepare("UPDATE report_goals SET achieved = ? WHERE workspace_id = ? AND month = ? AND metric = ? AND achieved IS NULL");
 foreach (array_slice($hMonths, 0, 6) as $hm) {
-    $g = array_intersect_key(rp_goals($wid, $hm), $metrics);
-    $missing = array_filter($g, function ($r) { return $r['achieved'] === null; });
+    $g = $crmNow($hm, array_intersect_key(rp_goals($wid, $hm), $metrics));
+    $missing = array_filter(array_diff_key($g, ['won' => 1, 'leads_new' => 1]), function ($r) { return $r['achieved'] === null; });
     $settled = strtotime($now->format('Y-m-d')) >= strtotime($hm . '-01 +1 month') + 3 * 86400;
     if ($missing && $settled && $fetches < 2) { // شهران كحد أقصى في الفتحة الواحدة حتى لا تتأخر الصفحة
         $fetches++;
@@ -102,7 +113,7 @@ foreach (array_slice($hMonths, 0, 6) as $hm) {
     if ($g) $history[$hm] = ['g' => $g, 'settled' => $settled];
 }
 
-render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $goals, $act, $month, $thisMonth, $minMonth, $maxMonth, $now, $history, $moreHist, $canManage, $hasApi, $prevGoals, $oldIn, $nf) {
+render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $goals, $act, $month, $thisMonth, $minMonth, $maxMonth, $now, $history, $moreHist, $canManage, $hasApi, $prevGoals, $oldIn, $nf, $hid) {
     $mLabel = function ($m) { $d = new DateTime($m . '-01'); return (function_exists('fmt_date_loc') && is_rtl() ? fmt_date_loc($d, 'F') : $d->format('F')) . ' ' . $d->format('Y'); };
     $daysIn = (int)date('t', strtotime($month . '-01'));
     $day = (int)$now->format('j');
@@ -133,6 +144,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
     </nav>
 
     <?php if (function_exists('acc_allowed') && acc_allowed() !== null): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('الأهداف وأرقامها على مستوى الشركة كلها، لا على حساباتك وحدها.')) ?></p><?php endif; ?>
+    <?php if ($hid): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('أهداف العملاء والصفقات تظهر لمدير العملاء فقط.')) ?></p><?php endif; ?>
     <?php if (!$hasApi): ?><div class="mb-5"><?php no_api_box(); ?></div><?php endif; ?>
 
     <?php if ($goals && $month <= $thisMonth): ?>
@@ -206,6 +218,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
             <?php endif; ?>
             <div class="grid sm:grid-cols-2 gap-x-4 gap-y-3">
             <?php foreach ($metrics as $k => $mt): $pg = $prevGoals[$k] ?? null; ?>
+              <input type="hidden" name="was[<?= e($k) ?>]" value="<?= isset($goals[$k]) ? e($nf($goals[$k]['target'])) : '' ?>">
               <label class="block"><span class="label"><?= e($mt['label']) ?></span>
                 <input type="number" min="<?= $k === 'response' ? '0.1' : '1' ?>" max="1000000000000" step="<?= $k === 'response' ? '0.1' : '1' ?>" inputmode="<?= $k === 'response' ? 'decimal' : 'numeric' ?>" name="target[<?= e($k) ?>]" class="input gl-in" dir="ltr" data-prev="<?= $pg ? e($nf($pg['target'])) : '' ?>" data-lower="<?= $mt['lower'] ? 1 : 0 ?>" value="<?= e($oldIn[$k] ?? (isset($goals[$k]) ? $nf($goals[$k]['target']) : '')) ?>" placeholder="<?= e(t('بلا هدف')) ?>">
                 <?php if ($pg): ?><span class="text-[11px] text-ink-500"><?= e(t('الشهر الماضي: الهدف %s', $fmtVal($k, (float)$pg['target']))) ?><?= $pg['achieved'] !== null ? ' · ' . e(t('المُنجَز %s', $fmtVal($k, (float)$pg['achieved']))) : '' ?></span><?php endif; ?></label>

@@ -10197,4 +10197,13 @@ Here is your quote: %s
     'استبدال تعديله' => 'Replace their changes',
     'اسم العائلة' => 'Last name',
     'لم نجد عمودًا للجوال أو البريد. اختر الأعمدة بنفسك من «أعمدة الجدول».' => 'We could not find a phone or email column. Choose the columns yourself under “Sheet columns”.',
+    'رابط الموقع يفتح الآن النموذج «%s».' => 'The website link now opens the form “%s”.',
+    'حذف زميل هذا النموذج نهائيًا قبل استعادته.' => 'A teammate permanently deleted this form before it could be restored.',
+    'لم يُحذف شيء، فقد استعاد زميل هذا النموذج أو حذفه قبلك.' => 'Nothing was deleted. A teammate has already restored or deleted this form.',
+    'يفتحه رابط الموقع الذي لا يحدد نموذجًا' => 'Opened by the website link that does not name a form',
+    'سيفتح رابط الموقع النموذج «%s» بدل النموذج الحالي. هل تريد المتابعة؟' => 'The website link will open the form “%s” instead of the current one. Do you want to continue?',
+    'اجعله نموذج الموقع' => 'Use as website form',
+    'وهو نموذج الموقع، فيتوقف في موقعك أيضًا حتى تختار غيره.' => 'It is also your website form, so it stops on your website until you choose another one.',
+    'لم يُحفظ شيء، فقد عدّل زميل هذه الأهداف بعد أن فتحت الصفحة: %s. ما كتبته باقٍ في خاناته، واحفظ مرة أخرى إن أردت استبدالها.' => 'Nothing was saved because a teammate changed these goals after you opened the page: %s. Your numbers are still in their fields. Save again if you want to replace theirs.',
+    'أهداف العملاء والصفقات تظهر لمدير العملاء فقط.' => 'Only the customer manager can see customer and deal goals.',
 ];

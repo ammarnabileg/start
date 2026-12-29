@@ -1439,6 +1439,13 @@ function crm_norm_phone(string $p, ?string $country = null): string
     return crm_intl_phone($p, crm_country_code($country) ?: ws_country());
 }
 
+/** رقم يمكن الاتصال به: 7 أرقام مكتوبة على الأقل، ومن 8 إلى 15 مع مفتاح الدولة. «123456» كان يصير +966123456 */
+function crm_phone_ok(string $raw): bool
+{
+    $n = strlen((string)preg_replace('/\D/', '', crm_norm_phone($raw)));
+    return mb_strlen((string)preg_replace('/[^\d٠-٩۰-۹]/u', '', $raw)) >= 7 && $n >= 8 && $n <= 15;
+}
+
 /** المسؤول التالي بالدور (لو التوزيع التلقائي شغال) */
 function crm_next_owner(): ?int
 {
