@@ -10666,4 +10666,9 @@ Here is your quote: %s
     'تعذّر تحميل العملاء. تحقق من الاتصال ثم أعد المحاولة.' => 'Leads could not be loaded. Check your connection, then try again.',
     'نجلب عملاء إعلاناتك من المنصات…' => 'Getting your ad leads from the platforms…',
     'ابحث في كل العملاء' => 'Search all customers',
+    'توقيت شركتك %s، وتوقيت حسابات الإعلانات مختلف (%s). تحسب المنصة اليوم بتوقيت الحساب، لذلك قد يختلف رقم «اليوم» و«أمس» عن مدير الإعلانات.' => 'Your company time zone is %s, and the ad accounts use a different one (%s). The platform counts days in the account time zone, so “Today” and “Yesterday” may differ from Ads Manager.',
+    'تم %s من %s' => '%s of %s done',
+    'بقي ولم يُرسل. الشبكة انقطعت.' => 'Not sent. The connection was lost.',
+    'لم يصلنا تأكيد من المنصة. راجع حالتها بعد تحديث الصفحة.' => 'The platform did not confirm. Check its status after refreshing the page.',
+    'حدّث الصفحة' => 'Refresh page',
 ];
