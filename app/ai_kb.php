@@ -229,17 +229,42 @@ function ai_kb_mode(int $wid): string
 }
 
 /** نص ملف معلومات الشركة المثبّت (الموجز التلقائي) فقط. */
+/** هل الملخص التلقائي مبني من البيانات الحالية؟ القديم قد يحمل سعرًا أو خدمة حُذفت، فلا يُستعمل */
+function ai_kb_brief_fresh(int $wid): bool
+{
+    return empty($GLOBALS['__kb_nobrief']) && (!function_exists('cpl_brief_hash') || setting('cpl_cbrief_hash_' . $wid, '') === cpl_brief_hash($wid));
+}
+
 function ai_kb_brief_text(int $wid): string
 {
+    if (!ai_kb_brief_fresh($wid)) return '';
     try { $s = db()->prepare("SELECT content FROM kb_files WHERE workspace_id = ? AND method = 'auto_brief' AND enabled = 1 LIMIT 1"); $s->execute([$wid]); return trim((string)$s->fetchColumn()); } catch (Throwable $e) { return ''; }
+}
+
+/** نبرة الكلام والممنوعات وضد المبالغة: تُرسل كاملة دائمًا قبل البيانات، ولا يشملها حد الطول */
+function kb_rules(array $k): array
+{
+    $out = [];
+    $tone = $k['tone'] ?? [];
+    if (!empty($tone['style']) || !empty($tone['dialect']) || trim((string)($tone['notes'] ?? '')) !== '') {
+        $styles = array_intersect_key(kb_tone_options(), array_flip((array)($tone['style'] ?? [])));
+        $out[] = "## TONE\n" . ($styles ? 'Style: ' . implode(', ', $styles) . "\n" : '') . (!empty($tone['dialect']) ? 'Language/dialect: ' . (kb_dialect_options()[$tone['dialect']] ?? $tone['dialect']) . "\n" : '')
+            . (!empty($tone['langs']) ? 'Supported languages: ' . implode(', ', array_intersect_key(kb_lang_options(), array_flip((array)$tone['langs']))) . '. ' . (($tone['lang_rule'] ?? 'match') === 'match' ? 'Reply in the language and dialect the customer writes in; use the default language/dialect only when the customer\'s language is unclear.' : 'Reply in the language the customer writes in first; use the default language/dialect only when the customer\'s language is unclear.') . "\n" : '')
+            . (isset($tone['emoji']) ? 'Emoji: ' . ['none' => 'never', 'light' => 'at most 1-2', 'normal' => 'normal'][$tone['emoji']] . "\n" : '') . trim((string)($tone['notes'] ?? ''));
+    }
+    if ($v = trim((string)($k['never_say']['text'] ?? ''))) $out[] = "## NEVER SAY (strictly forbidden words, topics and promises)\n" . implode("\n", array_map(function ($l) { return '- ' . trim($l); }, array_filter(explode("\n", $v), 'trim')));
+    $ah = $k['anti_hype'] ?? [];
+    $rules = array_intersect_key(kb_antihype_rules(), array_flip((array)($ah['rules'] ?? [])));
+    if ($rules || trim((string)($ah['words'] ?? '')) !== '') $out[] = "## ANTI-HYPE RULES\n" . implode("\n", array_map(function ($r) { return '- ' . $r; }, $rules)) . (trim((string)($ah['words'] ?? '')) !== '' ? "\n- Never use these words: " . trim($ah['words']) : '');
+    return $out;
 }
 
 function kb_compile(int $wid, string $query = '', bool $lean = false): string
 {
     // الذكاء البسيط: نكتفي بملف معلومات الشركة المثبّت بدل مراجعة القاعدة كاملة (أخف وأوفر).
     // يُطبَّق على القراءات الكاملة؛ الرد التلقائي (lean) يفضل يبحث بدقّة عشان الأسعار والمواعيد.
-    if (!$lean && ai_kb_mode($wid) === 'simple') { $b = ai_kb_brief_text($wid); if ($b !== '') return $b; }
-    $k = kb_get($wid);
+    $k = kb_get($wid); $rules = kb_rules($k); $head = implode("\n\n", $rules);
+    if (!$lean && empty($GLOBALS['__kb_nobrief']) && ai_kb_mode($wid) === 'simple') { $b = ai_kb_brief_text($wid); if ($b !== '') return ltrim($head . "\n\n" . $b); }
     $out = [];
     $sch = kb_schema();
     $fields = function ($sec) use ($k, $sch) { $l = []; foreach ($sch[$sec]['fields'] as $fk => $f) if ($f[1] !== 'media' && ($v = trim((string)($k[$sec][$fk] ?? ''))) !== '') $l[] = $f[0] . ': ' . (strpos($v, "\n") !== false ? "\n  " . str_replace("\n", "\n  ", $v) : $v); return implode("\n", $l); };
@@ -264,13 +289,6 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     $faq = array_filter((array)($k['faq']['rows'] ?? []), function ($r) { return trim((string)($r['q'] ?? '')) !== '' && trim((string)($r['a'] ?? '')) !== ''; });
     if ($lean) $faq = kb_top($faq, $query, $in && !in_array('policy', $in, true) ? 3 : 6, function ($r) { return $r['q'] . ' ' . $r['a']; });
     if ($faq) $out[] = "## FAQ (approved answers)\n" . implode("\n", array_map(function ($r) { return 'Q: ' . trim($r['q']) . "\nA: " . trim($r['a']); }, $faq));
-    $tone = $k['tone'] ?? [];
-    if (!empty($tone['style']) || !empty($tone['dialect']) || trim((string)($tone['notes'] ?? '')) !== '') {
-        $styles = array_intersect_key(kb_tone_options(), array_flip((array)($tone['style'] ?? [])));
-        $out[] = "## TONE\n" . ($styles ? 'Style: ' . implode(', ', $styles) . "\n" : '') . (!empty($tone['dialect']) ? 'Language/dialect: ' . (kb_dialect_options()[$tone['dialect']] ?? $tone['dialect']) . "\n" : '')
-            . (!empty($tone['langs']) ? 'Supported languages: ' . implode(', ', array_intersect_key(kb_lang_options(), array_flip((array)$tone['langs']))) . '. ' . (($tone['lang_rule'] ?? 'match') === 'match' ? 'Reply in the language and dialect the customer writes in; use the default language/dialect only when the customer\'s language is unclear.' : 'Reply in the language the customer writes in first; use the default language/dialect only when the customer\'s language is unclear.') . "\n" : '')
-            . (isset($tone['emoji']) ? 'Emoji: ' . ['none' => 'never', 'light' => 'at most 1-2', 'normal' => 'normal'][$tone['emoji']] . "\n" : '') . trim((string)($tone['notes'] ?? ''));
-    }
     $pos = [];
     if (!$lean) {
     if ($v = $fields('audience')) $pos[] = "### Target audience & their problem\n" . $v;
@@ -281,10 +299,6 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     }
     if ($pos) $out[] = "## POSITIONING STATEMENT (use it to frame strategy, content and replies; never overclaim beyond the proof)\n" . implode("\n", $pos);
     if ((!$in || $want('services')) && $v = trim((string)($k['focus']['text'] ?? ''))) $out[] = "## CURRENT FOCUS (what to promote now)\n" . ($lean ? mb_substr($v, 0, 300) : $v);
-    if ($v = trim((string)($k['never_say']['text'] ?? ''))) $out[] = "## NEVER SAY (strictly forbidden words, topics and promises)\n" . implode("\n", array_map(function ($l) { return '- ' . trim($l); }, array_filter(explode("\n", $v), 'trim')));
-    $ah = $k['anti_hype'] ?? [];
-    $rules = array_intersect_key(kb_antihype_rules(), array_flip((array)($ah['rules'] ?? [])));
-    if ($rules || trim((string)($ah['words'] ?? '')) !== '') $out[] = "## ANTI-HYPE RULES\n" . implode("\n", array_map(function ($r) { return '- ' . $r; }, $rules)) . (trim((string)($ah['words'] ?? '')) !== '' ? "\n- Never use these words: " . trim($ah['words']) : '');
     $vs = $k['visual_style'] ?? [];
     if (!$lean && trim((string)($vs['colors'] ?? '') . ($vs['style'] ?? '')) !== '') $out[] = "## VISUAL STYLE\nColors: " . trim((string)($vs['colors'] ?? '')) . "\nStyle: " . trim((string)($vs['style'] ?? ''));
     $txt = implode("\n\n", $out);
@@ -292,8 +306,9 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     // المواعيد/التواصل/الأسعار متسجلة في أقسامها، فمش محتاجين ملفات؛ السياسات والأسئلة الغامضة بس
     $chunks = $in && !in_array('policy', $in, true) ? [] : kb_relevant_chunks($wid, $query, $lean ? 2 : ($query !== '' ? 5 : 3));
     if ($chunks) $txt .= "\n\n## FROM COMPANY DOCUMENTS\n" . implode("\n---\n", $chunks);
-    if (!empty($GLOBALS['__kb_trace_on'])) kbs_trace($out, $chunks, $lean ? 6000 : 14000); // «جرّب الرد»: ما أُرسل فعلًا
-    return mb_substr($txt, 0, $lean ? 6000 : 14000);
+    if (!empty($GLOBALS['__kb_trace_on'])) kbs_trace(array_merge($rules, $out), $chunks, max($lean ? 6000 : 14000, mb_strlen($head) + 3002)); // «جرّب الرد»: ما أُرسل فعلًا
+    // القص على البيانات وحدها، ويبقى لها 3000 حرف على الأقل مهما طالت القواعد
+    return ltrim($head . "\n\n" . mb_substr($txt, 0, max(3000, ($lean ? 6000 : 14000) - mb_strlen($head) - 2)));
 }
 
 /** بيقسم النص لأجزاء ~900 حرف على حدود الفقرات */
@@ -389,10 +404,11 @@ function kb_big_finish(int $wid, int $id, string $method, int $replace = 0, bool
 function kb_relevant_chunks(int $wid, string $query, int $limit = 5, ?array $onlyIds = null): array
 {
     try {
-        $st = db()->prepare("SELECT id, name, IF(chunked = 1, '', content) content, chunked FROM kb_files WHERE workspace_id = ? AND enabled = 1 AND (read_state IS NULL OR read_state = 'done' OR chunked = 1) ORDER BY id");
+        $st = db()->prepare("SELECT id, name, method, IF(chunked = 1, '', content) content, chunked FROM kb_files WHERE workspace_id = ? AND enabled = 1 AND (read_state IS NULL OR read_state = 'done' OR chunked = 1) ORDER BY id");
         $st->execute([$wid]);
         $files = $st->fetchAll();
     } catch (Throwable $e) { return []; }
+    if (in_array('auto_brief', array_column($files, 'method'), true) && !ai_kb_brief_fresh($wid)) $files = array_values(array_filter($files, function ($f) { return $f['method'] !== 'auto_brief'; }));
     if ($onlyIds !== null) $files = array_values(array_filter($files, function ($f) use ($onlyIds) { return in_array((int)$f['id'], $onlyIds, true); }));
     if (!$files) return [];
     $q = kb_terms($query);
@@ -471,9 +487,8 @@ function kb_fetch(int $wid, array $look, string $query): string
         if ($l) $out[] = '## ' . $lab . "\n" . implode("\n", $l);
     }
     if ($files) { $ch = kb_relevant_chunks($wid, $query, 3, $files); if ($ch) $out[] = "## FROM COMPANY DOCUMENTS\n" . implode("\n---\n", $ch); }
-    // قواعد الأسلوب والممنوعات: من النسخة الكاملة
-    foreach (preg_split('/\n\n(?=## )/u', kb_compile($wid, '', false)) as $blk) if (preg_match('/^## (TONE|NEVER SAY|ANTI-HYPE)/u', $blk)) $out[] = $blk;
-    return mb_substr(implode("\n\n", $out), 0, 9000);
+    $head = implode("\n\n", kb_rules($k)); // كاملة، والقص على البيانات وحدها
+    return ltrim($head . "\n\n" . mb_substr(implode("\n\n", $out), 0, max(3000, 9000 - mb_strlen($head) - 2)));
 }
 
 /** الخطوة الأولى: الموديل يختار أنهي مدخلات فيها الإجابة. null = فشل (نرجع للبحث بالكلمات) */
