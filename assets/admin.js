@@ -47,4 +47,24 @@
     var f = e.target; if (!f.closest('dialog.wsx-dlg') || f.hasAttribute('data-plink')) return;
     if (f.dataset.sent) { e.preventDefault(); return; } f.dataset.sent = '1'; setTimeout(function () { delete f.dataset.sent; }, 8000);
   });
+  // اختيار الشركة بالبحث: القائمة تأتي عند الكتابة، ولا يُرسل اسم لم يُختر
+  document.querySelectorAll('[data-wsfind]').forEach(function (b) {
+    var i = b.querySelector('[role=combobox]'), h = b.querySelector('[name=workspace]'), l = b.querySelector('ul'), m = b.querySelector('[data-m]'), role = b.closest('form').querySelector('[name=ws_role]'), tm, seq = 0, at = -1;
+    function shut() { l.hidden = true; l.textContent = ''; at = -1; i.setAttribute('aria-expanded', 'false'); i.removeAttribute('aria-activedescendant'); }
+    function set(o) { h.value = o ? o.id : 0; role.disabled = !o; i.setCustomValidity(!o && i.value.trim() ? b.dataset.pick : ''); m.textContent = o ? o.w : ''; }
+    function pick(li) { i.value = li._o.n; set(li._o); shut(); i.focus(); }
+    function go() { var q = i.value.trim(), me = ++seq; if (!q) return shut();
+      fetch(b.dataset.wsfind + (b.dataset.wsfind.indexOf('?') < 0 ? '?' : '&') + 'ws_find=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+        if (me !== seq) return; shut(); m.textContent = d.l.length ? (d.more ? b.dataset.more : '') : b.dataset.none; if (!d.l.length) return;
+        d.l.forEach(function (o, k) { var li = document.createElement('li'), s = document.createElement('span'), n = document.createElement('bdi'); li.id = 'un-l' + k; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false'); s.textContent = o.n; n.textContent = o.no; n.dir = 'ltr'; li.append(s, n); li._o = o; l.append(li); });
+        l.hidden = false; i.setAttribute('aria-expanded', 'true');
+      }).catch(function () { if (me === seq) { shut(); m.textContent = b.dataset.fail; } }); }
+    i.addEventListener('input', function () { set(null); clearTimeout(tm); tm = setTimeout(go, 250); });
+    l.addEventListener('mousedown', function (e) { e.preventDefault(); }); l.addEventListener('click', function (e) { var li = e.target.closest('li'); if (li) pick(li); });
+    i.addEventListener('blur', shut);
+    i.addEventListener('keydown', function (e) { var a = l.children; if (l.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (at >= 0) a[at].setAttribute('aria-selected', 'false'); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + a.length) % a.length; a[at].setAttribute('aria-selected', 'true'); a[at].scrollIntoView({ block: 'nearest' }); i.setAttribute('aria-activedescendant', a[at].id); }
+      else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); pick(a[at]); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); } });
+    b.closest('form').addEventListener('reset', function () { seq++; clearTimeout(tm); shut(); setTimeout(function () { set(null); }, 0); });
+  });
 })();
