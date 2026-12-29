@@ -549,7 +549,7 @@
     function run(cmd) {
       var fs = selFiles(), one = fs.length === 1 ? fs[0] : null;
       if (cmd === 'allres') return selectAllRes(); if (cmd === 'more2') { st.moreErr = false; moreRow(); return loadMore(); } if (cmd === 'clearq') { if (st.q) { st.q = ''; $('.mx-q').value = ''; } else st.by = 0; return load(true); } if (cmd === 'allq') return go({ t: 'every', f: '' });
-      if (cmd === 'big') { st.sort = ['size', -1]; st.view = 'list'; store.set('sort', st.sort); store.set('view', 'list'); st.q = ''; return go({ t: 'every', f: '' }); } if (cmd === 'updir') return $('.mx-dirf').click();
+      if (cmd === 'big') { st.sort = ['size', -1]; st.view = 'list'; store.set('sort', st.sort); store.set('view', 'list'); st.q = ''; st.by = 0; return go({ t: 'every', f: '' }); } if (cmd === 'updir') return $('.mx-dirf').click();
       if (cmd === 'open') return st.sel[0] && openKey(st.sel[0]); if (cmd === 'rename') return st.sel[0] && renameKey(st.sel[0]); if (cmd === 'del') return del(st.sel.slice());
       if (cmd === 'link' && one) return copyLink(one); if (cmd === 'crop' && one) return cropper(one); if (cmd === 'dl' && one) { location.href = one.url + '&dl=1'; return; }
       if (cmd === 'move') return moveDialog(st.sel.slice());
