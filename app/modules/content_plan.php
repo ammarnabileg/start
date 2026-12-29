@@ -26,10 +26,13 @@ function cpl_plans_find(string $q, int $off = 0, int $n = 30): array
 {
     $w = 'p.workspace_id = ?'; $a = [(int)ws('id')]; if (trim($q) !== '') { $w .= ' AND p.name LIKE ?'; $a[] = like_q(trim($q)); }
     $c = db()->prepare("SELECT COUNT(*) FROM cp_plans p WHERE $w"); $c->execute($a); $total = (int)$c->fetchColumn();
-    $st = db()->prepare('SELECT p.*, (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.linkedin IS NOT NULL) AS ready,
-        (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.status IN ("approved","scheduled","queued","published")) AS approved
-        FROM cp_plans p WHERE ' . $w . ' ORDER BY p.id DESC LIMIT ' . max(1, min(100, $n)) . ' OFFSET ' . max(0, $off));
-    $st->execute($a); return [$st->fetchAll(), $total];
+    $st = db()->prepare("SELECT p.* FROM cp_plans p WHERE $w ORDER BY p.id DESC LIMIT " . max(1, min(100, $n)) . ' OFFSET ' . max(0, $off)); $st->execute($a); $rows = $st->fetchAll();
+    if ($rows) { // أعداد خطط الصفحة المعروضة باستعلام واحد
+        $ids = implode(',', array_map('intval', array_column($rows, 'id')));
+        $m = array_column(db()->query("SELECT plan_id, SUM(linkedin IS NOT NULL) AS ready, SUM(status IN ('approved','scheduled','queued','published')) AS approved FROM cp_items WHERE plan_id IN ($ids) GROUP BY plan_id")->fetchAll(), null, 'plan_id');
+        foreach ($rows as &$r) { $r['ready'] = (int)($m[$r['id']]['ready'] ?? 0); $r['approved'] = (int)($m[$r['id']]['approved'] ?? 0); } unset($r);
+    }
+    return [$rows, $total];
 }
 
 /** أعمدة المنشور بلا مستندات التصميم (قد يبلغ المستند ميغابايتات): وجود التصميم وعدد نسخه يُحسبان في القاعدة */
@@ -788,14 +791,17 @@ function cpl_delete_plan(int $pid, ?int &$gone = null, ?int &$left = null): bool
 {
     $gone = $left = 0; $wid = (int)ws('id'); if (!cpl_plan($pid)) return false;
     $q = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND workspace_id = ? AND status IN ("pending","skipped","draft","rejected","approved")'); $q->execute([$pid, $wid]); $ids = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    $own = !db()->inTransaction(); if ($own) db()->beginTransaction(); // كله أو لا شيء: انقطاع في المنتصف لا يترك خطة ناقصة
+    try {
     foreach (array_chunk($ids, 200) as $ch) { $in = implode(',', $ch);
-        db()->exec('DELETE FROM settings WHERE name IN (' . implode(',', array_map(function ($i) { return "'cpl_prev_" . $i . "'"; }, $ch)) . ')');
+        db()->exec('DELETE FROM settings WHERE name IN (' . implode(',', array_map(function ($i) { return "'cpl_prev_" . $i . "','cpl_part_" . $i . "'"; }, $ch)) . ')');
         db()->exec('DELETE FROM cp_jobs WHERE item_id IN (' . $in . ')'); db()->exec('DELETE FROM cp_items WHERE id IN (' . $in . ')'); }
     db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_hold_' . $pid]); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_bad_' . $pid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['cpl_hold_' . $pid]);
     $c = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $c->execute([$pid]);
     $gone = count($ids); $left = (int)$c->fetchColumn();
     if ($left) db()->prepare('UPDATE cp_plans SET status = "done", stage = "done", cnt = ? WHERE id = ?')->execute([$left, $pid]);
     else { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ?')->execute([$pid]); db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); }
+    if ($own) db()->commit(); } catch (Throwable $e) { if ($own && db()->inTransaction()) db()->rollBack(); throw $e; }
     return true;
 }
 
@@ -1173,6 +1179,8 @@ function cpl_jobs_add(int $planId, array $ids, string $kind): int
     if (!in_array($kind, ['image', 'video', 'carousel'], true)) throw new RuntimeException(t('طلب غير صحيح.'));
     if ($kind === 'video' && (!function_exists('vid_provider') || vid_provider() !== 'openrouter')) throw new RuntimeException(t('توليد الفيديو هنا يحتاج ربط OpenRouter بموديل فيديو من صفحة التكاملات.'));
     if ($kind !== 'video' && (!function_exists('img_provider') || img_provider() === '')) throw new RuntimeException(t('اربط OpenAI أو OpenRouter من التكاملات لتوليد الصور.'));
+    $lk = db()->prepare('SELECT GET_LOCK(?, 10)'); $lk->execute(['cpl_jobs_' . $planId]); if ((int)$lk->fetchColumn() !== 1) throw new RuntimeException(t('طلب توليد آخر لهذه الخطة قيد التنفيذ. انتظر لحظات ثم حاول مرة أخرى.')); // الفحص ثم الإدراج: طلبان معًا لا يولّدان الصورة مرتين
+    try {
     $n = 0; $posts = 0; $ins = db()->prepare('INSERT INTO cp_jobs (plan_id, item_id, workspace_id, kind, slide, status) VALUES (?,?,?,?,?, "queued")');
     $has = db()->prepare('SELECT COUNT(*) FROM cp_jobs WHERE item_id = ? AND kind = ? AND status IN ("queued","running")');
     foreach (array_map('intval', $ids) as $id) {
@@ -1182,6 +1190,7 @@ function cpl_jobs_add(int $planId, array $ids, string $kind): int
         foreach ($kind === 'carousel' ? array_keys(array_slice($it['carousel'], 0, 5)) : [null] as $sl) { $ins->execute([$planId, $id, (int)ws('id'), $kind, $sl]); $n++; }
         $posts++;
     }
+    } finally { db()->prepare('DO RELEASE_LOCK(?)')->execute(['cpl_jobs_' . $planId]); }
     if ($n) cpl_log($planId, t('أُضيفت %s مهمة توليد (%s) لـ %s منشور.', $n, ['image' => t('صورة'), 'video' => t('فيديو'), 'carousel' => t('كاروسيل')][$kind], $posts));
     return $n;
 }

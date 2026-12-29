@@ -3910,3 +3910,10 @@ button.badge.cb-view{min-height:26px;padding-block:3px}.cb-card a.link{display:b
 
 /* تقارير المبيعات: المقارنة بالفترة السابقة، وزر الفترة المخصصة */
 .rp-dl{display:block;font-size:.72rem;color:rgb(var(--ink-500));margin-top:.15rem}.rp-dl.up bdi{color:#15803d;font-weight:600}.rp-dl.dn bdi{color:#b91c1c;font-weight:600}html.dark .rp-dl.up bdi{color:#86efac}html.dark .rp-dl.dn bdi{color:#fca5a5}#won{scroll-margin-top:5rem}a.ui-kpi{color:inherit}
+/* خطط المحتوى: خطأ وعدّاد تحت الحقل */
+@media (max-width:639px){#it-stage+div{max-height:52vh}}
+.cpl-err{display:block;margin-top:4px;font-size:.8125rem;color:#c02637}html.dark .cpl-err{color:#fda4af}.cpl-cnt{display:block;margin-top:4px;font-size:.75rem;color:rgb(var(--ink-500));text-align:end;direction:ltr}.cpl-cnt.over{color:#c02637;font-weight:700}html.dark .cpl-cnt.over{color:#fda4af}.cpl-err[hidden],.cpl-cnt[hidden]{display:none}[data-step] h2:focus{outline:none}
+#bk-form .peer.sr-only:focus-visible+span{outline:2px solid rgb(var(--brand-600));outline-offset:2px}
+/* fxTop: تلميح أو قائمة صغيرة فوق النوافذ، دون تعتيم الصفحة */
+[popover=manual].fixed::backdrop,html.dark [popover=manual].fixed::backdrop,#fx-tip::backdrop,html.dark #fx-tip::backdrop{display:none!important}
+#fx-tip[popover]{white-space:pre-line;background:rgb(var(--ink-900));color:rgb(var(--ink-50));border:0!important;border-radius:10px!important;padding:6px 10px;overflow:visible}
