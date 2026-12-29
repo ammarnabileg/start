@@ -10066,4 +10066,11 @@ Here is your quote: %s
     'يُرسل زميل ردًا إلى هذا العميل الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.' => 'A teammate is replying to this customer now. Wait a moment, then read their reply before sending.',
     'يرد زميل على هذا التعليق الآن. انتظر لحظات، ثم راجع رده قبل الإرسال.' => 'A teammate is replying to this comment now. Wait a moment, then read their reply before sending.',
     'لا اسم لصاحب هذا التعليق، والرد هو الاسم وحده.' => 'This commenter has no name, and the reply is only the name.',
+    "لم يصلنا تأكيد من خدمة النشر، وربما نُشر المنشور. راجع صفحة المنشورات قبل إعادة المحاولة." => "We got no confirmation from the publishing service, and the post may be published. Check the Posts page before trying again.",
+    "رفضت المنصة الحملة «%s». عدّلها ثم أعد إرسالها." => "The platform rejected the campaign “%s”. Edit it and submit it again.",
+    "صرفت الحملة «%s» دون نتائج. راجع الاستهداف والعرض." => "The campaign “%s” spent money with no results. Review the targeting and the offer.",
+    "نسبة النقر في الحملة «%s» ضعيفة: %s. جرّب تصميمًا أو افتتاحية جديدة." => "The click-through rate of “%s” is low: %s. Try a new creative or opening line.",
+    "الحملة «%s» ما زالت قيد المراجعة." => "The campaign “%s” is still under review.",
+    "لا ملاحظات على حملات هذه الفترة." => "Nothing to flag in this period's campaigns.",
+    "لا حملات في هذه الفترة." => "No campaigns in this period.",
 ];

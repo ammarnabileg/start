@@ -34,7 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') { http_response_code(200); ech
 
 $body = json_decode((string)file_get_contents('php://input'), true);
 if (!is_array($body)) $rpcErr(null, -32700, 'Parse error');
-// دعم الدفعات غير مطلوب؛ نتعامل مع رسالة واحدة
+if (isset($body[0])) $rpcErr(null, -32600, 'Batch requests are not supported. Send one request at a time.');
 $id = $body['id'] ?? null; $method = (string)($body['method'] ?? ''); $params = (array)($body['params'] ?? []);
 
 // إشعارات (بدون id) مفيش رد
@@ -51,7 +51,7 @@ switch ($method) {
         break;
     case 'tools/list':
         // أدوات الأقسام المتوقفة في إعدادات الشركة لا تُعلَن
-        $rpc($id, ['tools' => ai_as_workspace($wid, function () { return mcp_tools_public(array_values(array_filter(mcp_tools(), function ($tl) { return module_enabled(mcp_tool_module((string)$tl['name'])); }))); }) ?: []]);
+        $rpc($id, ['tools' => ai_as_workspace($wid, function () use ($tok) { $lu = (int)($tok['user_id'] ?? 0); return mcp_tools_public(array_values(array_filter(mcp_tools(), function ($tl) use ($lu) { return mcp_user_tool_ok((int)ws('id'), $lu, (string)$tl['name']) && module_enabled(mcp_tool_module((string)$tl['name'])); }))); }) ?: []]);
         break;
     case 'tools/call':
         $name = (string)($params['name'] ?? ''); $args = (array)($params['arguments'] ?? []);
@@ -61,7 +61,8 @@ switch ($method) {
         if (setting('mcp_used_' . $wid, '') === '') save_setting('mcp_used_' . $wid, gmdate('Y-m-d H:i:s')); // خطوة «أول عملية»: القراءة تكفي
         // الرد الذكي قد يتجاوز 30 ثانية، وكروم يقطع طلب الإضافة إن لم يصله شيء قبلها: نبدأ الرد بمسافات (لا تؤثر في JSON)
         if ($name === 'ext_insight') { header('X-Accel-Buffering: no'); echo str_repeat(' ', 4096); while (ob_get_level() > 0) @ob_end_flush(); flush(); }
-        $res = ai_as_workspace($wid, function () use ($name, $args, $scopes, $tid) { return mcp_call($name, $args, $scopes, $tid); });
+        try { $res = ai_as_workspace($wid, function () use ($name, $args, $scopes, $tid) { return mcp_call($name, $args, $scopes, $tid); }); }
+        catch (Throwable $e) { error_log('mcp ' . $name . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine()); $res = ['content' => [['type' => 'text', 'text' => 'The tool failed because of an unexpected value. Check the arguments and try again.']], 'isError' => true]; }
         // رد نصي أطول مما تقبله تطبيقات المحادثة: نقطعه ونقول ذلك صراحة بدل أن يُرفض كله
         foreach ((array)($res['content'] ?? []) as $ci => $c) if (($c['type'] ?? '') === 'text' && mb_strlen((string)$c['text']) > 90000) $res['content'][$ci]['text'] = mb_substr((string)$c['text'], 0, 90000) . "\n\n[Truncated: the result is too long. Ask for fewer items with limit, or use a filter.]";
         if (!empty($res['isError'])) error_log('mcp ' . $name . ' ws' . $wid . ': ' . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 160)); // سبب الفشل يُعرف من السجل

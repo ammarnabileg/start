@@ -233,18 +233,19 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             $rq = $qs === null ? null : pub_queue_ready($qs); if ($qs !== null && !$rq) throw new RuntimeException(t('لا يوجد طابور مفعّل له مواعيد. فعّل الطابور أو أضف مواعيده، أو اختر «جدولة».'));
             $p['queuedFromProfile'] = $prof; if ($rq && empty($rq['isDefault']) && !empty($rq['_id'])) $p['queueId'] = (string)$rq['_id'];
         } else {
-            $at = (string)($payload['time'] ?? ''); $tz = new DateTimeZone(site_timezone());
+            $at = mcp_time((string)($payload['time'] ?? '')); $tz = new DateTimeZone(site_timezone());
             $dt = preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/', $at) ? DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz) : false;
-            if (!$dt || $dt->format('Y-m-d\TH:i:s') !== $at) throw new RuntimeException(t('موعد غير صحيح.')); // تاريخ حقيقي لا مجرد شكل
+            if (!$dt || $dt->format('Y-m-d\TH:i:s') !== $at) throw new RuntimeException(t('موعد غير صحيح.') . ' YYYY-MM-DDTHH:MM:SS'); // تاريخ حقيقي لا مجرد شكل
             if ($dt < new DateTime('now', $tz)) throw new RuntimeException(t('وقت النشر لازم يكون في المستقبل.'));
             $p['scheduledFor'] = $at;
         }
         // الطلب نفسه خلال دقيقتين (إعادة محاولة من الوكيل) لا يُنشر مرتين
-        $dk = 'mcp_post_dedupe_' . $wid; $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids])); $seen = json_decode((string)setting($dk, '[]'), true) ?: [];
-        $seen = array_filter($seen, function ($ts) { return (int)$ts > time() - 120; });
-        if (isset($seen[$sig])) throw new RuntimeException(t('المنشور اتبعت خلاص — منعنا نسخة مكررة.'));
-        try { $r = $z->createPost($p); } catch (ZernioException $e) { if (!ps_sure_fail($e)) { $seen[$sig] = time(); save_setting($dk, json_encode($seen)); } throw $e; } // ربما أُرسل: لا يكرره الوكيل
-        $seen[$sig] = time(); save_setting($dk, json_encode($seen));
+        $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids])); $r = [];
+        $rs = mo_send('mcp_post:' . $sig, function () use ($z, $p, &$r) { Zernio::$idem = 'mcp-' . bin2hex(random_bytes(12)); $r = $z->createPost($p); }, 120, function (int $s) use ($z, $text) {
+            foreach ((array)(wa_fresh(function () use ($z) { return $z->posts(['limit' => 30, 'profileId' => zernio_profile()]); })['posts'] ?? []) as $x) if (trim((string)($x['content'] ?? '')) === $text && (strtotime((string)($x['createdAt'] ?? '')) ?: 0) >= $s) return true;
+            return false; });
+        if ($rs === 'dup' || $rs === 'busy') throw new RuntimeException(t('المنشور اتبعت خلاص — منعنا نسخة مكررة.'));
+        if ($rs !== 'ok') throw new RuntimeException(t('لم يصلنا تأكيد من خدمة النشر، وربما نُشر المنشور. راجع صفحة المنشورات قبل إعادة المحاولة.'));
         if (function_exists('log_activity')) log_activity('post.create_pro', json_encode(['v' => 2, 'mode' => $when, 'id' => (string)($r['post']['_id'] ?? ''), 'plat' => array_values(array_unique(array_column($platforms, 'platform'))), 'n' => count($platforms), 'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', $text)), 0, 160), 'at' => (string)($p['scheduledFor'] ?? ''), 'x' => 1, 'media' => count((array)($p['mediaItems'] ?? [])), 'via' => 'mcp'], JSON_UNESCAPED_UNICODE));
         return t('تم إرسال المنشور (%s).', $when);
     });
@@ -254,7 +255,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
 /** ما يُعلَن للتطبيقات: بلا مفاتيح داخلية، ومعه تلميحات القراءة والحذف. بدونها يعامل ChatGPT وClaude كل أداة كأنها تعدّل البيانات، فيطلبان تأكيدًا أو يمنعانها */
 function mcp_tools_public(array $tools): array
 {
-    $ro = '/^(list_|get_|read_|tender_|crm_list_|crm_get_)|^(analytics_summary|best_posting_times|workspace_overview|daily_brief|sales_report|goals_status|ad_performance|crm_pipeline|market_index|ext_status)$/';
+    $ro = '/^(list_|get_|read_|tender_|crm_list_|crm_get_)|^(analytics_summary|best_posting_times|workspace_overview|daily_brief|sales_report|goals_status|ad_performance|crm_pipeline|market_index|ext_status|ext_company)$/';
     $clean = function ($s) use (&$clean) { // خيار فارغ في enum ترفضه بعض التطبيقات
         if (!is_array($s)) return $s;
         if (isset($s['enum']) && is_array($s['enum'])) $s['enum'] = array_values(array_filter($s['enum'], function ($x) { return $x !== ''; }));
@@ -353,7 +354,7 @@ function mcp_tools(): array
             'url' => ['type' => 'string'], 'with_phone' => ['type' => 'boolean'], 'peek' => ['type' => 'boolean', 'description' => 'Only read the held result (no credit).']], 'required' => ['url']]],
         ['name' => 'ext_status', 'description' => 'For the browser extension: workspace info, reveals left today, recent reveals, whether a LinkedIn person (url) is already a lead, whether a company (name/domain) is a target/competitor/vendor, and pipelines/stages/vendors to pick from.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string'], 'urls' => ['type' => 'array', 'items' => ['type' => 'string']], 'name' => ['type' => 'string'], 'domain' => ['type' => 'string']]]],
         ['name' => 'ext_message', 'description' => 'Write a short personalised first outreach message (WhatsApp or email) to a person, from this company profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'lang' => ['type' => 'string']], 'required' => ['name']]],
-        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), who (match a registered customer, no AI). Read-only; page text is not stored.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
+        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), who (match a registered customer, no AI). Uses AI credit; changes no data and does not store the page text.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
         ['name' => 'ext_company', 'description' => 'For the browser extension: a company\'s top 3 decision makers with the reason, and its public contract awards, bids and open tenders. Read-only, uses no reveal credit.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'domain' => ['type' => 'string'], 'part' => ['type' => 'string', 'enum' => ['people', 'awards']], 'lang' => ['type' => 'string'], 'seen' => ['type' => 'array', 'items' => ['type' => 'object']]], 'required' => ['name']]],
         ['name' => 'linkedin_add', 'description' => 'Add a person revealed by linkedin_lookup as a lead (pass its pid). Optional pipeline, stage, note, next_at (YYYY-MM-DDTHH:MM). Or pass vendor_id to add them as a contact of a vendor instead.', 'inputSchema' => ['type' => 'object', 'properties' => ['pid' => ['type' => 'string'], 'pipeline' => ['type' => 'string'], 'stage' => ['type' => 'string'], 'note' => ['type' => 'string'], 'next_at' => ['type' => 'string'], 'vendor_id' => ['type' => 'integer']], 'required' => ['pid']]],
         ['name' => 'save_vendor_contact', 'description' => 'Add or edit a contact person inside a vendor (pass id to edit). vendor_id and an email or phone are required. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'linkedin' => ['type' => 'string']]]],
@@ -480,6 +481,36 @@ function mcp_tools(): array
     ];
 }
 
+/** قائمة أو كائن حيث تطلب الأداة نصًا أو رقمًا: كانت تصبح كلمة «Array» وتصل إلى العميل */
+function mcp_args_bad(string $tool, array $args): ?string
+{
+    static $P = null; if ($P === null) foreach (mcp_tools() as $t) $P[$t['name']] = (array)($t['inputSchema']['properties'] ?? []);
+    foreach ($args as $k => $v) {
+        $s = $P[$tool][$k] ?? null; $ty = (array)($s['type'] ?? []); if (!$ty) continue;
+        if (is_array($v) && !array_intersect($ty, ['array', 'object'])) return $k . ' must be a ' . $ty[0] . ', not a list or object.';
+        $it = (array)($s['items']['type'] ?? []); if (is_array($v) && $it && !array_intersect($it, ['array', 'object'])) foreach ($v as $x) if (is_array($x)) return 'Each item of ' . $k . ' must be a ' . $it[0] . '.';
+    }
+    return null;
+}
+/** موعد بتوقيت الشركة: يقبل بلا ثوانٍ، ومسافة بدل T، ومنطقة زمنية صريحة (Z أو +03:00). غير الصالح يعود كما هو فيُرفض */
+function mcp_time(string $s): string
+{
+    $s = str_replace(' ', 'T', trim($s)); if (!preg_match('/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(:\d\d)?(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/', $s, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || (int)$m[4] > 23 || (int)$m[5] > 59) return $s;
+    if (!empty($m[7])) try { return (new DateTime($s))->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d\TH:i:s'); } catch (Throwable $e) { return $s; }
+    return substr($s, 0, 16) . (!empty($m[6]) ? $m[6] : ':00');
+}
+/** الحساب لهذه الشركة ومسموح لصاحب الرمز، والمحادثة (c) أو المنشور (p) يتبعانه فعلًا. مفتاح النشر نفسه قد يخدم أكثر من شركة، فلا يكفي أن تقبله الخدمة */
+function mcp_own(Zernio $z, string $acc, string $kind, string $id): bool
+{
+    if ($acc === '' || $id === '' || !acc_ok($acc)) return false;
+    if (!in_array($acc, array_map(function ($a) { return (string)($a['_id'] ?? ''); }, $z->allAccounts(zernio_profile())), true)) { // حساب فُصل: محادثاته تبقى في قائمة الشركة نفسها
+        if ($kind !== 'c') return false; $in = false;
+        foreach ((array)($z->conversations(['limit' => 100, 'profileId' => zernio_profile(), 'status' => 'active'])['data'] ?? []) as $c) if ((string)($c['id'] ?? '') === $id && (string)($c['accountId'] ?? '') === $acc) $in = true;
+        return $in;
+    }
+    return ($kind === 'c' ? conv_acc_read($z, $id, $acc) : post_acc_read($z, $id, $acc)) === $acc;
+}
+
 /** ينفّذ أداة ويرجّع نص النتيجة. بيشتغل جوه سياق الشركة (ai_as_workspace). */
 function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): array
 {
@@ -508,6 +539,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
     if (function_exists('module_enabled') && current_workspace() && !module_enabled(mcp_tool_module($name))) return $err('This section is switched off in the company settings.');
     if (is_array($GLOBALS['__mcp_actor'] ?? null) && !mcp_perms_allow($name, $GLOBALS['__mcp_actor'])) return $err('This user\'s role has no permission for this action.');
     if (!is_array($GLOBALS['__mcp_actor'] ?? null) && ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) > 0 && !mcp_user_tool_ok((int)ws('id'), $mu, $name)) return $err('Your role in this company does not allow this tool.'); // يشمل خطوات المهام
+    if (($bad = mcp_args_bad($name, $args)) !== null) return $err($bad);
     switch ($name) {
         case 'list_social_accounts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
@@ -542,7 +574,9 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 'video' => !empty($args['video']), 'refs' => $refs,
                 'audience' => (string)($args['audience'] ?? ''), 'tone' => (string)($args['tone'] ?? '')];
             if (!empty($args['dialect'])) { $in['dialect'] = (string)$args['dialect']; $in['dialect_k'] = in_array($args['dialect'], ['msa', 'saudi', 'gulf', 'emirati', 'kuwaiti', 'egyptian', 'levantine', 'maghrebi', 'white'], true) ? $args['dialect'] : 'other'; if ($in['dialect_k'] === 'other') $in['dialect_other'] = (string)$args['dialect']; }
-            try { $pid = cpl_create($in); return $text('Content plan started (id ' . $pid . '). The text generates in the background; when its status is "review" call generate_plan_media to create the images/videos. Use list_content_plans to check progress.'); }
+            if ((int)$in['count'] > 200 || (int)$in['count'] < 1) return $err('count must be between 1 and 200.');
+            $ck = substr(sha1('mcp_plan:' . json_encode($in)), 0, 24); if (in_array(mo_claim($ck, 600), ['s', 'd'], true)) return $err('The same content plan was started a few minutes ago. Use list_content_plans to follow it.');
+            try { $pid = cpl_create($in); mo_end($ck, 'd'); return $text('Content plan started (id ' . $pid . '). The text generates in the background; when its status is "review" call generate_plan_media to create the images/videos. Use list_content_plans to check progress.'); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'generate_plan_media':
             if (!mcp_scope_allows($scopes, 'write')) return $err('This token is read-only. Create a token with "write" permission.');
@@ -558,7 +592,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab);
             $txt = trim((string)($args['text'] ?? '')); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
             if ($txt === '' || !$accs) return $err('text and account_ids are required.');
-            $when = in_array($args['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $args['when'] : 'schedule';
+            $when = (string)($args['when'] ?? '') ?: 'schedule'; if (!in_array($when, ['now', 'queue', 'schedule'], true)) return $err('when must be one of: now, queue, schedule.');
+            if (count((array)($args['media_ids'] ?? [])) > 10) return $err('At most 10 media files per post.');
             $mids = array_values(array_filter(array_map('intval', (array)($args['media_ids'] ?? []))));
             $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? ''), 'media_ids' => array_slice($mids, 0, 10)];
             return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
@@ -568,7 +603,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $iid = (int)($args['item_id'] ?? 0); $accs = array_values(array_filter(array_map('strval', (array)($args['account_ids'] ?? []))));
             if (!$iid || !$accs) return $err('item_id and account_ids are required.');
             if (!function_exists('cpl_item') || !($it = cpl_item($iid)) || $it['status'] !== 'approved') return $err('Content bank item not found or not ready.');
-            $when = in_array($args['when'] ?? '', ['now', 'queue', 'schedule'], true) ? $args['when'] : 'schedule';
+            $when = (string)($args['when'] ?? '') ?: 'schedule'; if (!in_array($when, ['now', 'queue', 'schedule'], true)) return $err('when must be one of: now, queue, schedule.');
             $pl = ['item_ids' => [$iid], 'accounts' => $accs, 'when' => $when, 'times' => array_filter([(string)($args['time'] ?? '')])];
             return mcp_do_publish($tokenId, 'bank_publish', 'Bank #' . $iid . ' → ' . count($accs) . ' acct(s), ' . $when, $pl, $text, $err);
         case 'list_ad_campaigns':
@@ -646,7 +681,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text(['timezone' => site_timezone(), 'platform' => $plat ?: 'all', 'best_slots' => array_slice($res, 0, 8)]);
         case 'workspace_overview':
             $wid = (int)ws('id'); $o = [];
-            $try = function (string $k, callable $f) use (&$o) { try { $o[$k] = $f(); } catch (Throwable $ex) { $o[$k] = ['error' => mb_substr($ex->getMessage(), 0, 120)]; } };
+            $mod = ['pipeline' => 'crm', 'leads_last_7_days' => 'crm', 'followups' => 'crm', 'form_responses_7d' => 'crm', 'competitors' => 'competitors', 'tenders' => 'tenders', 'posts' => 'publishing', 'goals' => 'analytics', 'automations' => 'automations'];
+            $try = function (string $k, callable $f) use (&$o, $mod) { if (isset($mod[$k]) && !module_enabled($mod[$k])) return; try { $o[$k] = $f(); } catch (Throwable $ex) { $o[$k] = ['error' => mb_substr($ex->getMessage(), 0, 120)]; } };
             $try('pipeline', function () use ($wid) { $st = db()->prepare("SELECT stage, COUNT(*) n FROM crm_leads WHERE workspace_id = ?" . mcp_lead_sql() . " GROUP BY stage"); $st->execute([$wid]); return array_column($st->fetchAll(), 'n', 'stage'); });
             $try('leads_last_7_days', function () use ($wid) { $st = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= NOW() - INTERVAL 7 DAY" . mcp_lead_sql()); $st->execute([$wid]); return (int)$st->fetchColumn(); });
             $try('followups', function () use ($wid) { if (!function_exists('crm_brief_data')) return null; $B = crm_brief_data($wid, mcp_lead_uid()); return $B['totals'] + ['count' => $B['count']]; });
@@ -762,13 +798,14 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $dom = $f('domain'); if ($dom) $dom = strtolower(preg_replace('~[/?#].*$~', '', preg_replace('~^(https?://)?(www\.)?~i', '', $dom)));
             if (!$dom && !$f('name')) return $err('name or domain is required.');
             $name = $f('name') ?: ucfirst(preg_replace('~\..*$~', '', $dom));
-            $svc = array_key_exists('services', $args) ? json_encode(array_values(array_filter(array_map('trim', (array)$args['services']))), JSON_UNESCAPED_UNICODE) : ($cur['services'] ?? '[]');
+            $svc = array_key_exists('services', $args) ? json_encode(array_values(array_filter(array_map(function ($x) { return is_scalar($x) ? trim((string)$x) : ''; }, (array)$args['services']))), JSON_UNESCAPED_UNICODE) : ($cur['services'] ?? '[]');
             $stt = in_array($args['status'] ?? '', ['active', 'potential', 'paused'], true) ? $args['status'] : ($cur['status'] ?? 'potential');
             $rt = array_key_exists('rating', $args) ? max(0, min(5, (int)$args['rating'])) : (int)($cur['rating'] ?? 0);
             $vals = [$name, $dom ?: null, $f('country', 80), $f('city', 80), $svc, $stt, $rt, $f('notes', 4000), $f('email'), $f('phone', 40)];
             if ($id) db()->prepare('UPDATE vendors SET name = ?, domain = ?, country = ?, city = ?, services = ?, status = ?, rating = ?, notes = ?, email = ?, phone = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge($vals, [$id, $wid]));
             $par = (int)($args['distributor_of'] ?? 0);
             if (!$id) { if ($dom) { $d = db()->prepare('SELECT id, is_dist FROM vendors WHERE workspace_id = ? AND domain = ?'); $d->execute([$wid, $dom]); $x = $d->fetch(); if ($x && !$par) return $err('Vendor already exists (id ' . $x['id'] . ').'); if ($x) $id = (int)$x['id']; }
+                else { $d = db()->prepare('SELECT id FROM vendors WHERE workspace_id = ? AND name = ? LIMIT 1'); $d->execute([$wid, $name]); if ($xi = (int)$d->fetchColumn()) { if (!$par) return $err('Vendor already exists (id ' . $xi . '). Pass id to edit it.'); $id = $xi; } }
                 if (!$id) { db()->prepare('INSERT INTO vendors (workspace_id, name, domain, country, city, services, status, rating, notes, email, phone, is_dist, is_vendor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$wid], $vals, [$par ? 1 : 0, $par ? 0 : 1])); $id = (int)db()->lastInsertId(); } }
             if ($id) vendors_roles_sync($id);
             if ($par) { $g = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $g->execute([$par, $wid]); if ($g->fetchColumn()) { vendors_db7(); db()->prepare('UPDATE vendors SET is_dist = 1 WHERE id = ?')->execute([$id]); vendors_roles_sync($id); vendors_roles_sync($par); db()->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$par, $id]); } }
@@ -779,8 +816,10 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $em = mb_strtolower(trim((string)($args['email'] ?? ''))); $ph = trim((string)($args['phone'] ?? ''));
             $cid = (int)($args['id'] ?? 0);
             if (!$cid && $em === '' && $ph === '') return $err('An email or phone is required.');
-            $vals = [mb_substr(trim((string)($args['name'] ?? '')), 0, 160) ?: '-', trim((string)($args['title'] ?? '')) ?: null, $em ?: null, $ph ?: null, trim((string)($args['linkedin'] ?? '')) ?: null];
-            if ($cid) db()->prepare('UPDATE vendor_contacts SET name = ?, title = COALESCE(?, title), email = COALESCE(?, email), phone = COALESCE(?, phone), linkedin = COALESCE(?, linkedin) WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid]));
+            if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) return $err('email is not valid.');
+            if ($cid) { $g = db()->prepare('SELECT 1 FROM vendor_contacts WHERE id = ? AND vendor_id = ?'); $g->execute([$cid, $vid]); if (!$g->fetchColumn()) return $err('Contact not found in this vendor.'); }
+            $vals = [mb_substr(trim((string)($args['name'] ?? '')), 0, 160) ?: ($cid ? null : '-'), trim((string)($args['title'] ?? '')) ?: null, $em ?: null, $ph ?: null, trim((string)($args['linkedin'] ?? '')) ?: null];
+            if ($cid) db()->prepare('UPDATE vendor_contacts SET name = COALESCE(?, name), title = COALESCE(?, title), email = COALESCE(?, email), phone = COALESCE(?, phone), linkedin = COALESCE(?, linkedin) WHERE id = ? AND vendor_id = ?')->execute(array_merge($vals, [$cid, $vid]));
             else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute(array_merge([$vid, $wid], $vals)); $cid = (int)db()->lastInsertId(); }
             return $text(['ok' => true, 'id' => $cid]);
         case 'delete_vendor':
@@ -806,7 +845,11 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'crm_update_lead':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); $lid = (int)($args['lead_id'] ?? 0); $set = []; $v = [];
             foreach (['name' => 160, 'title' => 160, 'company' => 160, 'email' => 190, 'phone' => 40, 'country' => 80, 'notes' => 4000] as $k => $mx) if (array_key_exists($k, $args)) { $set[] = ($k === 'notes' ? 'note' : $k) . ' = ?'; $v[] = mb_substr(trim((string)$args[$k]), 0, $mx) ?: null; }
-            if (!$set) return $err('Nothing to update.'); if (!mcp_lead($lid)) return $err('Lead not found.');
+            if (!$set) return $err('Nothing to update.'); if (!($cl = mcp_lead($lid))) return $err('Lead not found.');
+            foreach ($set as $si => $sc) {
+                if ($sc === 'email = ?' && $v[$si] !== null) { $v[$si] = mb_strtolower($v[$si]); if (!filter_var($v[$si], FILTER_VALIDATE_EMAIL)) return $err('email is not valid.'); }
+                if ($sc === 'phone = ?' && $v[$si] !== null) { $np = crm_norm_phone($v[$si], (string)($args['country'] ?? $cl['country'] ?? '')); if ($np === '') return $err('phone is not valid. Use the international format, for example +9665XXXXXXXX.'); $v[$si] = $np; }
+            }
             try { $u = db()->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ', updated_at = NOW() WHERE id = ? AND workspace_id = ?'); $u->execute(array_merge($v, [$lid, (int)ws('id')])); } catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $u->rowCount() ? $text(['ok' => true]) : $err('Lead not found or unchanged.');
         case 'crm_delete_lead':
@@ -884,8 +927,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text($st->fetchAll());
         case 'list_forms':
             if (!function_exists('frm_all')) return $err('Not available.');
-            $wid = (int)ws('id'); $out = [];
-            foreach (frm_all($wid) as $f) $out[] = ['id' => (string)$f['id'], 'title' => (string)($f['title'] ?? $f['name'] ?? ''), 'link' => frm_url($wid, (string)$f['id']), 'active' => !empty($f['on']), 'questions' => count((array)($f['q'] ?? [])), 'responses' => count(frm_responses($wid, (string)$f['id'], 5000))];
+            $wid = (int)ws('id'); $out = []; $fc = frm_counts($wid);
+            foreach (frm_all($wid) as $f) $out[] = ['id' => (string)$f['id'], 'title' => (string)($f['title'] ?? $f['name'] ?? ''), 'link' => frm_url($wid, (string)$f['id']), 'active' => !empty($f['on']), 'questions' => count((array)($f['q'] ?? [])), 'responses' => (int)($fc[(string)$f['id']] ?? 0)];
             return $text($out);
         case 'list_form_responses':
             if (!function_exists('frm_responses')) return $err('Not available.');
@@ -909,7 +952,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text(['month' => $m, 'goals' => $out, 'note' => $out ? null : 'No goals set for this month.']);
         case 'set_goal':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
-            $m = preg_match('/^\d{4}-\d{2}$/', (string)($args['month'] ?? '')) ? $args['month'] : date('Y-m');
+            $m = (string)($args['month'] ?? '') ?: date('Y-m'); if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m)) return $err('month must be YYYY-MM.');
+            if (!is_numeric($args['target'] ?? null) || (float)$args['target'] < 0) return $err('target must be a number, 0 or more. 0 removes the goal.');
             $metric = preg_replace('/[^a-z_]/', '', strtolower((string)($args['metric'] ?? ''))); $tg = (float)($args['target'] ?? 0);
             if ($metric === 'leads') $metric = 'leads_new'; if (!isset(rp_goal_metrics()[$metric])) return $err('Unknown metric. Use one of: ' . implode(', ', array_keys(rp_goal_metrics())));
             db()->prepare("DELETE FROM report_goals WHERE workspace_id = ? AND month = ? AND metric = ?")->execute([(int)ws('id'), $m, $metric]);
@@ -973,11 +1017,11 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'ad_performance':
             if (!function_exists('ads_campaigns')) return $err('Ads module not available.');
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
-            $days = in_array((string)($args['days'] ?? '7'), ['7', '30', '90'], true) ? (string)$args['days'] : '7';
+            $days = (string)($args['days'] ?? '7'); if (!in_array($days, ['7', '30', '90'], true)) return $err('days must be 7, 30 or 90.');
             [$f, $t] = ads_date_range($days);
             try { $camps = ads_campaigns($z, ['fromDate' => $f, 'toDate' => $t, 'limit' => 100])['campaigns'] ?? []; }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
-            if (!$camps) return $text(['window_days' => (int)$days, 'campaigns' => [], 'note' => 'مفيش حملات شغالة في الفترة دي.']);
+            if (!$camps) return $text(['window_days' => (int)$days, 'campaigns' => [], 'note' => t('لا حملات في هذه الفترة.')]);
             $rows = []; $tot = []; $tI = 0; $tC = 0;
             foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $cur = (string)($c['currency'] ?? ''); $res = ads_results($m);
                 $rows[] = ['name' => (string)($c['campaignName'] ?? ''), 'platform' => (string)($c['platform'] ?? ''), 'state' => (string)($c['status'] ?? ''), 'currency' => $cur,
@@ -986,11 +1030,11 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 $tI += (int)($m['impressions'] ?? 0); $tC += (int)($m['clicks'] ?? 0); }
             $avgCtr = $tI ? $tC / $tI * 100 : 0; $issues = [];
             foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $n = (string)($c['campaignName'] ?? ''); $st = (string)($c['status'] ?? '');
-                if ($st === 'rejected') $issues[] = "«$n» مرفوضة من المنصة - عدّل وأعد الإرسال.";
-                elseif ((float)($m['spend'] ?? 0) > 0 && !ads_results($m)) $issues[] = "«$n» صرفت من غير نتائج - راجع الاستهداف والعرض.";
-                elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && (float)($m['ctr'] ?? 0) < $avgCtr * 0.6) $issues[] = "«$n» نسبة ضغط ضعيفة (" . number_format((float)($m['ctr'] ?? 0), 2) . "%) - جرّب كرييتف/هوك جديد.";
-                elseif ($st === 'pending_review') $issues[] = "«$n» تحت المراجعة لسه."; }
-            if (!$issues) $issues[] = 'كل الحملات تمام - فكّر تزوّد ميزانية الأفضل أداءً.';
+                if ($st === 'rejected') $issues[] = t('رفضت المنصة الحملة «%s». عدّلها ثم أعد إرسالها.', $n);
+                elseif ((float)($m['spend'] ?? 0) > 0 && !ads_results($m)) $issues[] = t('صرفت الحملة «%s» دون نتائج. راجع الاستهداف والعرض.', $n);
+                elseif ((int)($m['impressions'] ?? 0) >= 1000 && $avgCtr && (float)($m['ctr'] ?? 0) < $avgCtr * 0.6) $issues[] = t('نسبة النقر في الحملة «%s» ضعيفة: %s. جرّب تصميمًا أو افتتاحية جديدة.', $n, number_format((float)($m['ctr'] ?? 0), 2) . '%');
+                elseif ($st === 'pending_review') $issues[] = t('الحملة «%s» ما زالت قيد المراجعة.', $n); }
+            if (!$issues) $issues[] = t('لا ملاحظات على حملات هذه الفترة.');
             return $text(['window_days' => (int)$days, 'totals_by_currency' => $tot, 'avg_ctr' => round($avgCtr, 2), 'campaigns' => $rows, 'what_to_improve' => $issues]);
 
         case 'schedule_content_bank':
@@ -1027,7 +1071,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $budget = ab_main_budget($d); $curr = (string)($d['currency'] ?? '');
             if ($budget <= 0) return $err(t('لا توجد ميزانية يومية محددة لهذه الحملة. حدّدها في المنصة أولًا.'));
             $cc = strtoupper(trim(is_string($args['currency'] ?? null) ? $args['currency'] : '')); // 100 ريال ليست 100 دولار
-            if ($cc !== strtoupper($curr)) return $err('This campaign\'s budget is in ' . $curr . ' (' . $budget . ' per day). ASK the user for the highest daily budget in ' . $curr . ', then call again with max_daily_budget and currency= . $curr . .');
+            if ($cc !== strtoupper($curr)) return $err('This campaign\'s budget is in ' . $curr . ' (' . $budget . ' per day). ASK the user for the highest daily budget in ' . $curr . ', then call again with max_daily_budget and currency=' . $curr . '.');
             if ($budget > $cap) return $text(t('لن تُطلق الحملة: ميزانيتها اليومية %s أكبر من الحد المسموح به %s. اطلب من المستخدم رفع الحد أو خفض ميزانية الحملة.', ads_money($budget, $curr), ads_money($cap, $curr)));
             return mcp_do_admin($tokenId, 'ad_launch', 'Auto-launch ad build #' . $cid . ' (budget ' . $budget . ' ≤ cap ' . $cap . ' ' . $curr . ')', ['campaign_id' => $cid, 'max_daily' => $cap], $text, $err);
 
@@ -1082,21 +1126,24 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!function_exists('crm_stages')) return $err('CRM not available.');
             $n = max(1, min(100, (int)($args['limit'] ?? 30)));
             $w = ['workspace_id = ?']; $a = [(int)ws('id')];
-            if (!empty($args['stage']) && isset(crm_stages()[(string)$args['stage']])) { $w[] = 'stage = ?'; $a[] = (string)$args['stage']; }
-            if (!empty($args['q'])) { $w[] = '(company LIKE ? OR title LIKE ? OR email LIKE ? OR phone LIKE ?)'; $qq = '%' . addcslashes((string)$args['q'], '%_\\') . '%'; array_push($a, $qq, $qq, $qq, $qq); }
-            $st = db()->prepare('SELECT id, company, title, email, phone, stage, next_at, deal_value FROM crm_leads WHERE ' . implode(' AND ', $w) . mcp_lead_sql() . ' ORDER BY (next_at IS NULL), next_at, id DESC LIMIT ' . $n); $st->execute($a);
-            return $text(array_map(function ($l) { return ['id' => (int)$l['id'], 'company' => (string)$l['company'], 'title' => (string)$l['title'], 'email' => (string)$l['email'], 'phone' => (string)$l['phone'], 'stage' => (string)$l['stage'], 'next_at' => (string)($l['next_at'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null]; }, $st->fetchAll()));
+            if (!empty($args['stage']) && !isset(crm_stages()[(string)$args['stage']])) return $err('Unknown stage. Use one of: ' . implode(', ', array_keys(crm_stages())) . '.');
+            if (!empty($args['stage'])) { $w[] = 'stage = ?'; $a[] = (string)$args['stage']; }
+            if (!empty($args['q'])) { $w[] = '(name LIKE ? OR company LIKE ? OR title LIKE ? OR email LIKE ? OR phone LIKE ?)'; $qq = '%' . addcslashes((string)$args['q'], '%_\\') . '%'; array_push($a, $qq, $qq, $qq, $qq, $qq); }
+            $st = db()->prepare('SELECT id, name, company, title, email, phone, stage, next_at, deal_value FROM crm_leads WHERE ' . implode(' AND ', $w) . mcp_lead_sql() . ' ORDER BY (next_at IS NULL), next_at, id DESC LIMIT ' . $n); $st->execute($a);
+            return $text(array_map(function ($l) { return ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'company' => (string)$l['company'], 'title' => (string)$l['title'], 'email' => (string)$l['email'], 'phone' => (string)$l['phone'], 'stage' => (string)$l['stage'], 'next_at' => (string)($l['next_at'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null]; }, $st->fetchAll()));
         case 'crm_get_lead':
             if (!function_exists('crm_lead')) return $err('CRM not available.');
             $l = mcp_lead((int)($args['lead_id'] ?? 0)); if (!$l) return $err('Lead not found.');
             $kinds = function_exists('crm_act_kinds') ? crm_act_kinds() : []; $acts = function_exists('crm_acts') ? array_slice(crm_acts((int)$l['id']), 0, 20) : [];
             $ao = array_map(function ($x) use ($kinds) { return ['kind' => (string)$x['kind'], 'label' => (string)($kinds[$x['kind']][1] ?? $x['kind']), 'body' => (string)($x['body'] ?? ''), 'at' => (string)($x['created_at'] ?? '')]; }, $acts);
-            return $text(['id' => (int)$l['id'], 'company' => (string)($l['company'] ?? ''), 'title' => (string)($l['title'] ?? ''), 'email' => (string)($l['email'] ?? ''), 'phone' => (string)($l['phone'] ?? ''), 'stage' => (string)($l['stage'] ?? ''), 'country' => (string)($l['country'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null, 'next_at' => (string)($l['next_at'] ?? ''), 'next_note' => (string)($l['next_note'] ?? ''), 'activities' => $ao]);
+            return $text(['id' => (int)$l['id'], 'name' => (string)($l['name'] ?? ''), 'company' => (string)($l['company'] ?? ''), 'title' => (string)($l['title'] ?? ''), 'email' => (string)($l['email'] ?? ''), 'phone' => (string)($l['phone'] ?? ''), 'stage' => (string)($l['stage'] ?? ''), 'country' => (string)($l['country'] ?? ''), 'value' => $l['deal_value'] !== null ? (float)$l['deal_value'] : null, 'next_at' => (string)($l['next_at'] ?? ''), 'next_note' => (string)($l['next_note'] ?? ''), 'activities' => $ao]);
         case 'crm_add_lead':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Adding leads needs a token with "write" permission.');
             if (!function_exists('crm_lead_upsert')) return $err('CRM not available.');
             $company = trim((string)($args['company'] ?? '')); $email = trim((string)($args['email'] ?? '')); $phone = trim((string)($args['phone'] ?? ''));
             if ($company === '' && $email === '' && $phone === '') return $err('Provide at least a company, email, or phone.');
+            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) return $err('email is not valid.');
+            if ($phone !== '' && crm_norm_phone($phone, (string)($args['country'] ?? '')) === '') return $err('phone is not valid. Use the international format, for example +9665XXXXXXXX.');
             $lu = mcp_lead_uid(); if ($lu === 2147483647) $lu = 0;
             try { $l = crm_lead_upsert(['company' => $company, 'title' => (string)($args['title'] ?? ''), 'email' => $email, 'phone' => $phone, 'country' => (string)($args['country'] ?? ''), 'linkedin' => (string)($args['linkedin'] ?? ''), 'owner_id' => $lu, 'respect_owner' => 1]); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
@@ -1107,8 +1154,9 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!function_exists('crm_act_add') || !function_exists('crm_lead')) return $err('CRM not available.');
             $lid = (int)($args['lead_id'] ?? 0); if (!mcp_lead($lid)) return $err('Lead not found.');
             $kind = (string)($args['kind'] ?? 'note'); if (!isset(crm_act_kinds()[$kind]) || $kind === 'stage') $kind = 'note';
+            $na = trim((string)($args['next_at'] ?? '')); if ($na !== '') { $na = mcp_time($na); $nd = DateTime::createFromFormat('Y-m-d\TH:i:s', $na); if (!$nd || $nd->format('Y-m-d\TH:i:s') !== $na) return $err('next_at is not valid, so nothing was saved. Use YYYY-MM-DDTHH:MM.'); }
             crm_act_add($lid, $kind, (string)($args['body'] ?? ''));
-            if (!empty($args['next_at']) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/', (string)$args['next_at'])) { try { db()->prepare('UPDATE crm_leads SET next_at = ? WHERE id = ? AND workspace_id = ?')->execute([str_replace('T', ' ', (string)$args['next_at']), $lid, (int)ws('id')]); } catch (Throwable $e) {} }
+            if ($na !== '') { try { db()->prepare('UPDATE crm_leads SET next_at = ? WHERE id = ? AND workspace_id = ?')->execute([str_replace('T', ' ', $na), $lid, (int)ws('id')]); } catch (Throwable $e) { return $text('Logged ' . $kind . ' on lead ' . $lid . ', but the follow-up time could not be saved.'); } }
             return $text('Logged ' . $kind . ' on lead ' . $lid . '.');
         case 'crm_move_stage':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Moving a lead needs a token with "write" permission.');
@@ -1129,7 +1177,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!function_exists('tnd_list')) return $err('Tenders not available.');
             $n = max(1, min(100, (int)($args['limit'] ?? 30))); $all = !empty($args['include_all']);
             $region = trim((string)($args['region'] ?? '')); $q = trim((string)($args['q'] ?? '')); $out = [];
-            foreach (tnd_list($all, 500) as $t) {
+            foreach (tnd_list($all, $region !== '' || $q !== '' ? 20000 : 500) as $t) {
                 if ($region !== '' && (string)($t['region'] ?? '') !== $region) continue;
                 if ($q !== '' && mb_stripos(((string)($t['name'] ?? '')) . ' ' . ((string)($t['agency'] ?? '')) . ' ' . ((string)($t['activity'] ?? '')), $q) === false) continue;
                 $out[] = ['id' => (int)$t['id'], 'name' => (string)($t['name'] ?? ''), 'agency' => (string)($t['agency'] ?? ''), 'region' => (string)($t['region'] ?? ''), 'activity' => (string)($t['activity'] ?? ''), 'deadline' => (string)($t['deadline'] ?? ''), 'mark' => (string)($t['mark'] ?? '')];
@@ -1157,12 +1205,15 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $tid = (int)($args['tender_id'] ?? 0); if (!$tid) return $err('tender_id is required.');
             $map = ['watch' => 'fav', 'studying' => 'study', 'preparing' => 'prep', 'won' => 'won', 'lost' => 'lost', 'applied' => 'applied', 'hidden' => 'hidden', 'none' => '']; $sIn = (string)($args['status'] ?? 'watch');
             if (!isset($map[$sIn])) return $err('status must be one of: ' . implode(', ', array_keys($map)) . '.');
+            $tx = db()->prepare('SELECT 1 FROM tenders WHERE id = ?'); $tx->execute([$tid]); if (!$tx->fetchColumn()) return $err('Tender not found.');
+            if (!empty($args['lead_id']) && !mcp_lead((int)$args['lead_id'])) return $err('Lead not found.');
             try { tnd_mark($tid, $map[$sIn], ($note = trim((string)($args['note'] ?? ''))) !== '' ? $note : null, !empty($args['lead_id']) ? (int)$args['lead_id'] : null); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Tender ' . $tid . ' marked: ' . $sIn . '.');
         case 'backfill_tender_regions':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.');
             if (!function_exists('tnd_region_refill')) return $err('Tenders not available.');
+            if (setting('mcp_tnd_regions', '') === gmdate('Y-m-d')) return $err('Regions were already refreshed today. The data is shared, so it runs once a day.'); save_setting('mcp_tnd_regions', gmdate('Y-m-d'));
             $filled = 0; $scanned = 0; $reset = true;
             for ($i = 0; $i < 200; $i++) { $r = tnd_region_refill(2000, $reset); $reset = false; $filled += (int)$r['filled']; $scanned += (int)$r['scanned']; if (!empty($r['done'])) break; }
             return $text('Scanned ' . $scanned . ' tenders, filled region for ' . $filled . '.');
@@ -1173,7 +1224,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $n = max(1, min(50, (int)($args['limit'] ?? 20)));
             try { $cs = $z->conversations(array_filter(['limit' => $n, 'profileId' => zernio_profile(), 'status' => 'active'])); } catch (Throwable $ex) { return $err($ex->getMessage()); }
             $list = $cs['conversations'] ?? ($cs['data'] ?? (is_array($cs) ? $cs : []));
-            $out = []; foreach ((array)$list as $c) { if (!is_array($c)) continue; $out[] = ['id' => (string)($c['id'] ?? ''), 'account_id' => (string)($c['accountId'] ?? ''), 'platform' => (string)($c['platform'] ?? ''), 'contact' => (string)($c['participantName'] ?? ($c['participantUsername'] ?? '')), 'last' => mb_substr((string)($c['lastMessage'] ?? ''), 0, 200), 'at' => (string)($c['lastMessageAt'] ?? ($c['updatedTime'] ?? '')), 'unread' => (int)($c['unreadCount'] ?? 0)]; if (count($out) >= $n) break; }
+            $out = []; foreach ((array)$list as $c) { if (!is_array($c) || !acc_ok((string)($c['accountId'] ?? ''))) continue; $out[] = ['id' => (string)($c['id'] ?? ''), 'account_id' => (string)($c['accountId'] ?? ''), 'platform' => (string)($c['platform'] ?? ''), 'contact' => (string)($c['participantName'] ?? ($c['participantUsername'] ?? '')), 'last' => mb_substr((string)($c['lastMessage'] ?? ''), 0, 200), 'at' => (string)($c['lastMessageAt'] ?? ($c['updatedTime'] ?? '')), 'unread' => (int)($c['unreadCount'] ?? 0)]; if (count($out) >= $n) break; }
             return $text($out);
         case 'list_waiting_replies':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
@@ -1183,12 +1234,12 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'read_conversation':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $cid = (string)($args['conversation_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); if ($cid === '' || $aid === '') return $err('conversation_id and account_id are required (from list_conversations).');
-            try { $m = $z->messages($cid, $aid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            try { if (!mcp_own($z, $aid, 'c', $cid)) return $err('Conversation not found in this company.'); $m = $z->messages($cid, $aid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
             $out = []; foreach ((array)($m['messages'] ?? []) as $x) {
-                if (!is_array($x)) continue; $fr = $x['from'] ?? null; $who = is_array($fr) ? (!empty($fr['isOwner']) ? 'us' : (string)($fr['name'] ?? 'them')) : (string)($fr ?? '');
+                if (!is_array($x)) continue; $fr = $x['from'] ?? null; $who = is_array($fr) ? (!empty($fr['isOwner']) ? 'us' : (string)($fr['name'] ?? 'them')) : (string)($fr ?? ''); if (($x['direction'] ?? '') === 'outgoing') $who = 'us';
                 $mid = (string)($x['id'] ?? ($x['messageId'] ?? ''));
                 $atts = []; $ix = 0; foreach ((array)($x['attachments'] ?? []) as $att) { $u = $att['url'] ?? ($att['payload']['url'] ?? null); $a = ['type' => (string)($att['type'] ?? 'file'), 'index' => $ix]; if ($mid !== '') $a['message_id'] = $mid; if ($u) $a['url'] = (string)$u; $atts[] = $a; $ix++; }
-                $row = ['from' => $who, 'text' => mb_substr((string)($x['message'] ?? ($x['text'] ?? '')), 0, 500), 'at' => (string)($x['createdTime'] ?? '')];
+                $row = ['from' => $who, 'text' => mb_substr((string)($x['message'] ?? ($x['text'] ?? '')), 0, 500), 'at' => (string)($x['createdTime'] ?? ($x['createdAt'] ?? ''))];
                 // صور/صوت/فيديو: نادِ read_attachment ومرّر معه conversation_id + account_id + message_id + index عشان يجيب رابط طازة (روابط IG/FB بتنتهي صلاحيتها)
                 if ($atts) $row['attachments'] = $atts;
                 $out[] = $row;
@@ -1200,6 +1251,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $rcid = trim((string)($args['conversation_id'] ?? '')); $rmid = trim((string)($args['message_id'] ?? '')); $raid = trim((string)($args['account_id'] ?? ''));
             if ($rcid !== '' && $rmid !== '' && isset($args['index'])) {
                 $zf = zernio_or_null($e);
+                if ($zf) try { if (!mcp_own($zf, $raid, 'c', $rcid)) return $err('Conversation not found in this company.'); } catch (Throwable $ex) { return $err($ex->getMessage()); }
                 if ($zf && method_exists($zf, 'refreshAttachment')) { try { $fr = $zf->refreshAttachment($rcid, $rmid, (int)$args['index'], $raid); if ($fr && !empty($fr['url'])) $u = (string)$fr['url']; } catch (Throwable $ex) { /* fail-soft: نكمل بالرابط المخزّن */ } }
             }
             if ($u === '') return $err('Provide either url, or conversation_id + account_id + message_id + index (from read_conversation).');
@@ -1237,6 +1289,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $rcid = trim((string)($args['conversation_id'] ?? '')); $rmid = trim((string)($args['message_id'] ?? '')); $raid = trim((string)($args['account_id'] ?? ''));
             if ($rcid !== '' && $rmid !== '' && isset($args['index'])) {
                 $zf = zernio_or_null($e);
+                if ($zf) try { if (!mcp_own($zf, $raid, 'c', $rcid)) return $err('Conversation not found in this company.'); } catch (Throwable $ex) { return $err($ex->getMessage()); }
                 if ($zf && method_exists($zf, 'refreshAttachment')) { try { $fr = $zf->refreshAttachment($rcid, $rmid, (int)$args['index'], $raid); if ($fr && !empty($fr['url'])) $u = (string)$fr['url']; } catch (Throwable $ex) { } }
             }
             if ($u === '') return $err('Provide either url, or conversation_id + account_id + message_id + index (from read_conversation).');
@@ -1292,15 +1345,22 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $cid = (string)($args['conversation_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); $txt = trim((string)($args['text'] ?? ''));
             if ($cid === '' || $aid === '' || $txt === '') return $err('conversation_id, account_id, and text are required.');
-            try { $z->sendMessage($cid, $aid, $txt); if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'c:' . $cid); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            try {
+                if (!mcp_own($z, $aid, 'c', $cid)) return $err('Conversation not found in this company.');
+                $rs = mo_send('mcp_dm:' . $cid . ':' . sha1($txt), function () use ($z, $cid, $aid, $txt) { Zernio::$idem = 'mcp-' . bin2hex(random_bytes(12)); $z->sendMessage($cid, $aid, $txt); }, 600, function (int $s) use ($z, $cid, $aid, $txt) { return mo_msg_twin($z, $cid, $aid, $txt, $s); });
+                if ($rs === 'dup' || $rs === 'busy') return $text('This same reply was already sent a moment ago. It was not sent again.');
+                if ($rs !== 'ok') return $err('We could not confirm delivery: it may already be sent. Read the thread before trying again.');
+                if (function_exists('ai_human_mark')) ai_human_mark((int)ws('id'), 'c:' . $cid);
+            } catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Reply sent.');
         case 'list_comments':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $n = max(1, min(50, (int)($args['limit'] ?? 20)));
             try { $r = $z->commentedPosts(['limit' => 8, 'profileId' => zernio_profile()]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
-            $out = [];
-            foreach ((array)($r['data'] ?? []) as $p) {
-                $pid = (string)($p['id'] ?? ''); $acc = (string)($p['accountId'] ?? ''); if ($pid === '') continue;
+            $out = []; $cps = array_values(array_filter((array)($r['data'] ?? []), function ($p) { return is_array($p) && (string)($p['id'] ?? '') !== '' && acc_ok((string)($p['accountId'] ?? '')); }));
+            $z->prefetch(array_map(function ($p) { return ['/v1/inbox/comments/' . rawurlencode((string)$p['id']), ['accountId' => (string)$p['accountId'], 'limit' => 100]]; }, $cps));
+            foreach ($cps as $p) {
+                $pid = (string)($p['id'] ?? ''); $acc = (string)($p['accountId'] ?? '');
                 try { $cmts = $z->comments($pid, $acc)['comments'] ?? []; } catch (Throwable $e2) { $cmts = []; }
                 $walk = function ($list) use (&$walk, &$out, $pid, $acc, $p) { foreach ((array)$list as $c) { if (!is_array($c)) continue; $fr = $c['from'] ?? null; if (empty($c['from']['isOwner']) && trim((string)($c['message'] ?? '')) !== '') $out[] = ['comment_id' => (string)($c['id'] ?? ''), 'post_id' => $pid, 'account_id' => $acc, 'platform' => (string)($p['platform'] ?? ''), 'from' => is_array($fr) ? (string)($fr['name'] ?? '') : (string)($fr ?? ''), 'text' => mb_substr((string)($c['message'] ?? ''), 0, 300)]; $walk($c['replies'] ?? []); } };
                 $walk($cmts);
@@ -1312,7 +1372,12 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $pid = (string)($args['post_id'] ?? ''); $aid = (string)($args['account_id'] ?? ''); $txt = trim((string)($args['text'] ?? '')); $cmid = (string)($args['comment_id'] ?? '');
             if ($pid === '' || $aid === '' || $txt === '') return $err('post_id, account_id, and text are required (from list_comments).');
-            try { $z->replyComment($pid, $aid, $txt, $cmid !== '' ? $cmid : null); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            try {
+                if (!mcp_own($z, $aid, 'p', $pid)) return $err('Post not found in this company. Use the ids from list_comments.');
+                $rs = mo_send('mcp_cm:' . $pid . ':' . $cmid . ':' . sha1($txt), function () use ($z, $pid, $aid, $txt, $cmid) { Zernio::$idem = 'mcp-' . bin2hex(random_bytes(12)); $z->replyComment($pid, $aid, $txt, $cmid !== '' ? $cmid : null); }, 600, function (int $s) use ($z, $pid, $aid, $txt, $cmid) { if ($cmid === '') throw new RuntimeException('cannot verify'); return mo_reply_twin($z, $pid, $aid, $cmid, $txt, $s); });
+                if ($rs === 'dup' || $rs === 'busy') return $text('This same reply was already posted a moment ago. It was not posted again.');
+                if ($rs !== 'ok') return $err('We could not confirm delivery: it may already be sent. Read the thread before trying again.');
+            } catch (Throwable $ex) { return $err($ex->getMessage()); }
             return $text('Comment reply posted.');
 
         // ===== قاعدة المعرفة =====
@@ -1336,6 +1401,8 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!empty($_SESSION['uid']) && function_exists('can') && function_exists('is_ws_owner') && !(is_ws_owner() || can('settings.manage'))) return $err('Editing the knowledge base needs the company owner or the settings permission.'); // نفس شرط صفحة قاعدة المعرفة لمستخدم المساعد الداخلي
             $title = mb_substr(trim((string)($args['title'] ?? 'Note')), 0, 120) ?: 'Note'; $body = trim((string)($args['text'] ?? ''));
             if ($body === '') return $err('text is required.');
+            if (mb_strlen($body) > 40000) return $err('The note is ' . mb_strlen($body) . ' characters. The limit is 40000: split it into several notes.');
+            $kx = db()->prepare("SELECT 1 FROM kb_files WHERE workspace_id = ? AND method = 'note' AND name = ? AND content = ? LIMIT 1"); $kx->execute([(int)ws('id'), $title, $body]); if ($kx->fetchColumn()) return $text('The same note is already saved.');
             try { kb_file_store((int)ws('id'), $title, 'text/plain', strlen($body), 'note', mb_substr($body, 0, 40000)); } catch (Throwable $ex) { return $err($ex->getMessage()); }
             if (function_exists('log_activity')) log_activity('kb.file', $title);
             return $text('Knowledge note "' . $title . '" added.');
@@ -1566,7 +1633,13 @@ function agent_task_run(int $taskId, string $scopes, int $tokenId = 0): array
     if (in_array($task['status'], ['done', 'canceled'], true)) return agent_task_state($taskId);
     $wid = (int)$task['workspace_id'];
     return ai_as_workspace($wid, function () use ($db, $task, $taskId, $scopes, $tokenId) {
-        $db->prepare("UPDATE agent_tasks SET status='running' WHERE id=?")->execute([$taskId]);
+        if (!ps_lock('task:' . $taskId)) return agent_task_state($taskId) + ['note' => 'This task is already running.'];
+        // أول خطوة غير مكتملة تحكم: المنتظرة لا تُتجاوز، والفاشلة تُعاد قبل ما بعدها
+        $fs = $db->prepare("SELECT id, status, started_at FROM agent_task_steps WHERE task_id=? AND status <> 'done' ORDER BY seq LIMIT 1"); $fs->execute([$taskId]); $fs = $fs->fetch(PDO::FETCH_ASSOC);
+        if ($fs && $fs['status'] === 'waiting') { $db->prepare("UPDATE agent_tasks SET status='waiting' WHERE id=?")->execute([$taskId]); return agent_task_state($taskId) + ['note' => 'A step is waiting for approval. Nothing after it runs.']; }
+        if ($fs && $fs['status'] === 'running') { $db->prepare("UPDATE agent_task_steps SET status='failed', is_error=1, result='Stopped before it finished. It may have been carried out: check before running the task again.', done_at=NOW() WHERE id=?")->execute([$fs['id']]); $db->prepare("UPDATE agent_tasks SET status='failed', error='A step stopped before it finished', closed_at=NOW() WHERE id=?")->execute([$taskId]); return agent_task_state($taskId); }
+        if ($fs && $fs['status'] === 'failed') $db->prepare("UPDATE agent_task_steps SET status='pending', is_error=0, result=NULL, done_at=NULL WHERE id=?")->execute([$fs['id']]);
+        $db->prepare("UPDATE agent_tasks SET status='running', error=NULL, closed_at=NULL WHERE id=?")->execute([$taskId]);
         $autonomous = (int)$task['autonomous'] === 1;
         $q = $db->prepare("SELECT * FROM agent_task_steps WHERE task_id=? AND status IN ('pending','approved') ORDER BY seq ASC");
         $q->execute([$taskId]);
@@ -1667,7 +1740,7 @@ function mcp_tool_module(string $name): ?string
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
         '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
         '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message|ext_insight|ext_company)/' => 'crm',
-        '/(ad_campaign|ad_performance)/' => 'ads',
+        '/(ad_campaign|ad_performance|ad_audiences)/' => 'ads',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics',
         '/^(list_waiting_replies|list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
