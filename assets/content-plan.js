@@ -286,18 +286,22 @@
     if (P.status === 'generating') txt = P.stage === 'regen' ? T.stRegen : P.stage === 'visual' ? T.stVisual : P.stage === 'outline' ? T.stOutline : fmt(T.stPosts, P.ready, P.count);
     else if (P.status === 'paused') txt = !P.error && T.stStopped && (P.stage === 'outline' || P.stage === 'visual') ? T.stStopped : T.stPaused; else if (P.status === 'topics') txt = fmt(T.stTopics || 'راجع الأفكار (%s) واحذف ما لا تريده، ثم ولّد النصوص', P.topics || P.count); else txt = T.stReview;
     var live = P.status === 'generating', secs = live && P._t0 ? Math.round((Date.now() - P._t0) / 1000) : 0;
-    prog.innerHTML = '<div class="flex flex-wrap items-center gap-3">' + (live ? '<span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span>' : '') + '<b class="text-ink-900">' + esc(txt) + '</b>' + (live && secs > 5 ? '<span class="text-xs text-ink-400 tabular-nums">' + esc(fmt(T.elapsed, secs)) + (P.busy ? ' · ' + esc(T.busyBg) : '') + '</span>' : '') + '<span class="flex-1"></span>'
+    var html = '<div class="flex flex-wrap items-center gap-3">' + (live ? '<span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span>' : '') + '<b class="text-ink-900">' + esc(txt) + '</b>' + '<span class="text-xs text-ink-400 tabular-nums" data-el></span>' + '<span class="flex-1"></span>'
       + (P.status === 'topics' ? '<button type="button" id="cp-genposts" class="btn-primary !py-1.5">' + esc(fmt(T.genPosts || 'ولّد النصوص للأفكار المعتمدة (%s)', P.topics || P.count)) + fwd + '</button>' : '')
       + (P.status === 'review' && !P.held && left() ? '<button type="button" id="cp-resume" class="btn-primary !py-1.5">' + esc(fmt(T.contGen, left())) + '</button>' : '')
       + (P.held ? '<span class="text-xs font-bold text-amber-700 bg-amber-50 rounded-full px-2.5 py-1">' + esc(T.held) + '</span><button type="button" id="cp-unhold" class="btn-primary !py-1.5">▶ ' + esc(T.resumeH) + '</button>' : (live ? '<button type="button" id="cp-hold" class="btn-ghost !py-1.5">⏸ ' + esc(T.pause) + '</button>' : ''))
       + (!P.held && (P.status === 'paused' || (P.status === 'generating' && P.error)) ? '<button type="button" id="cp-resume" class="btn-primary !py-1.5">' + esc(T.resume) + '</button>' + (P.bad && T.aiUrl ? '<a href="' + esc(T.aiUrl) + '" class="btn-ghost !py-1.5">' + esc(T.aiPick) + '</a>' : '') : '') + ((P.status === 'generating' || (P.status === 'paused' && (P.error || (P.stage !== 'outline' && P.stage !== 'visual')))) ? '<button type="button" id="cp-stop" class="btn-ghost !py-1.5 !text-rose-600 hover:!bg-rose-50">' + esc(T.stop) + '</button>' : '') + '</div>'
       + '<div class="mt-2 h-2 rounded-full bg-ink-100 overflow-hidden">' + (live && !pct ? '<div class="h-full w-1/3 bg-brand-600 rounded-full animate-pulse"></div>' : '<div class="h-full bg-brand-600 transition-all" style="width:' + pct + '%"></div>') + '</div>'
       + (P.error ? '<p class="text-xs text-red-600 mt-2">' + esc(P.error) + '</p>' : '')
-      + queueHtml()
-      + logHtml()
-      + (note ? '<p class="text-xs text-amber-700 mt-2">' + esc(note) + '</p>' : (P.status === 'generating' ? '<p class="text-xs text-ink-500 mt-2">' + esc(T.bg) + '</p>' : ''));
-    scrollLog();
+      , foot = (note ? '<p class="text-xs text-amber-700 mt-2">' + esc(note) + '</p>' : (P.status === 'generating' ? '<p class="text-xs text-ink-500 mt-2">' + esc(T.bg) + '</p>' : ''));
+    // تُعاد كتابة الجزء الذي تغيّر وحده: ما طواه المستخدم يبقى مطويًا، والتركيز وموضع التمرير لا يضيعان
+    if (!$('[data-pg]', prog)) prog.innerHTML = '<div data-pg="h"></div><div data-pg="q"></div><div data-pg="l"></div><div data-pg="f"></div>';
+    part('h', html); part('q', queueHtml()); if (part('l', logHtml())) scrollLog(); part('f', foot);
+    var el = $('[data-el]', prog), et = live && secs > 5 ? fmt(T.elapsed, secs) + (P.busy ? ' · ' + T.busyBg : '') : ''; if (el && el.textContent !== et) el.textContent = et;
   }
+  var parts = {};
+  function part(k, h) { if (parts[k] === h) return false; var d = $('[data-pg="' + k + '"]', prog), o = $('details', d), op = o && o.open, sc = o && $('ol', o), y = sc ? sc.scrollTop : 0, a = document.activeElement, f = d.contains(a) ? (a.id ? '#' + a.id : a.dataset.id ? '[data-id="' + a.dataset.id + '"]' : a.tagName === 'SUMMARY' ? 'summary' : '') : '';
+    parts[k] = h; d.innerHTML = h; var n = $('details', d); if (o && n) { n.open = op; if (k === 'q') $('ol', n).scrollTop = y; } if (f) { var t = $(f, d); if (t) t.focus({ preventScroll: true }); } return true; }
   function left() { return (P.queue || []).filter(function (x) { return !x.skipped; }).length; } // أفكار لم تُكتب بعد أن أوقف المستخدم التوليد
   function queueHtml() { var q = P.queue || []; if (!q.length || !(P.status === 'generating' || P.status === 'paused' || P.status === 'topics')) return '';
     var first = true;
@@ -423,7 +427,7 @@
     var t = it.topic || {}, st = it.status, ready = it.linkedin != null;
     var tone = st === 'rejected' ? 'red' : st === 'pending' ? 'amber' : st === 'draft' ? 'ink' : st === 'skipped' ? 'ink' : 'green';
     var chips = [t.service, (T.cats || {})[t.category] || t.category, t.audience].filter(Boolean).slice(0, 3).map(function (x) { return '<span class="cpx-chip">' + esc(x) + '</span>'; }).join('');
-    var h = '<article class="cb-card cpx-card" data-id="' + it.id + '">'
+    var fold = ready && folded(it.id), h = '<article class="cb-card cpx-card' + (fold ? ' cpx-fold' : '') + '" data-id="' + it.id + '">'
       + '<header class="cpx-head">' + (ready && ['draft', 'approved', 'rejected'].indexOf(st) >= 0 ? '<input type="checkbox" class="cp-sel cpx-check"' + (sel[it.id] ? ' checked' : '') + '>' : '')
       + '<span class="cpx-num">' + it.seq + '</span><div class="min-w-0 flex-1"><h3 class="cpx-title" dir="auto">' + esc(t.title || '') + '</h3>'
       + (t.angle ? '<p class="cpx-angle" dir="auto">' + esc(t.angle) + '</p>' : '') + (chips ? '<div class="cpx-chips">' + chips + '</div>' : '') + '</div>'
@@ -441,7 +445,7 @@
       + tabs.map(function (x) { return '<div class="cpx-pane' + (x[0] === cur ? ' on' : '') + '" data-cpx-pane="' + x[0] + '">' + block(x[0] === 'image_prompt' && it.headline ? x[1] + ' - «' + it.headline + '»' : x[1], x[2], x[0], it, x[3]) + '</div>'; }).join('');
     if ((it.carousel || []).length) h += '<details class="cpx-car"><summary><span>' + esc(T.carL) + ' (' + it.carousel.length + ')</span>' + (C.canAi && ['draft', 'approved'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="cpx-link ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="cpx-slides">'
       + it.carousel.map(function (s, i) { return '<li><small>' + (i + 1) + ' · ' + esc(s.role) + '</small><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span></li>'; }).join('') + '</ol></details>';
-    h += media + '</div></div><footer class="cpx-foot">';
+    h += media + (canFold() ? '<button type="button" class="cpx-more" data-cpx-more aria-expanded="' + !fold + '">' + esc(fold ? T.unfold : T.fold) + '</button>' : '') + '</div></div><footer class="cpx-foot">';
     if (st === 'draft' || st === 'rejected') h += '<button type="button" data-st="approved" class="cpx-btn cpx-ok">✓ ' + esc(T.toBankOne) + '</button>';
     if (st === 'draft' || st === 'approved') h += '<button type="button" data-st="rejected" class="cpx-btn">' + esc(T.reject) + '</button>';
     if (st === 'approved' || st === 'rejected') h += '<button type="button" data-st="draft" class="cpx-btn">' + esc(T.undo) + '</button>';
@@ -451,6 +455,13 @@
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-cpx-tab]'); if (!b) return; var c = b.closest('.cpx-card'), k = b.dataset.cpxTab; card.tab = card.tab || {}; card.tab[c.dataset.id] = k;
     c.querySelectorAll('[data-cpx-tab]').forEach(function (x) { x.classList.toggle('on', x === b); }); c.querySelectorAll('[data-cpx-pane]').forEach(function (x) { x.classList.toggle('on', x.dataset.cpxPane === k); }); });
+  // الخطة الطويلة: بطاقات مختصرة تُفتح عند الحاجة، و20 منشورًا في كل مرة
+  var STEP = 20, lim = STEP, opened = {};
+  function canFold() { return items.length > 10; }
+  function folded(id) { return canFold() && !opened[id] && !Object.keys(eds).some(function (k) { return k.split(':')[0] === String(id); }); }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-cpx-more]'); if (!b) return; var c = b.closest('.cpx-card'), id = c.dataset.id, f = c.classList.contains('cpx-fold');
+    if (!f && $('.cp-ed', c)) return toast(T.edLose0, 'info'); if (f) opened[id] = 1; else delete opened[id]; c.classList.toggle('cpx-fold', !f); b.textContent = f ? T.fold : T.unfold; b.setAttribute('aria-expanded', f); });
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-cpx-next]'); if (!b) return; var from = lim; lim += STEP; paint(); var n = list.querySelectorAll('article')[from]; if (n) { var g = $('button, input', n); if (g) g.focus({ preventScroll: true }); } });
   var jobs = {};
   function murl(id, th) { return C.media + (C.media.indexOf('?') >= 0 ? '&' : '?') + 'file=' + id + (th ? '&thumb=1' : ''); }
   function designerUrl(mid, head) { return 'index.php?p=designer&img=' + encodeURIComponent('index.php?p=media&file=' + mid) + '&title=' + encodeURIComponent(String(head || '').replace(/[«»]/g, '')); }
@@ -507,7 +518,7 @@
     var vis = visItems(), vok = {}; vis.forEach(function (i) { if (selectable(i)) vok[i.id] = 1; }); Object.keys(sel).forEach(function (k) { if (!vok[k]) delete sel[k]; }); // لا يبقى محدَّدًا ما لا يراه المستخدم
     var ca = $('#cp-all'); if (ca) { var nv = Object.keys(vok).length, ns = Object.keys(sel).length; ca.checked = nv > 0 && ns === nv; ca.indeterminate = ns > 0 && ns < nv; }
     list.className = (view === 'grid' ? 'cpx-grid pb-28' : 'cpx-list pb-28');
-    list.innerHTML = vis.length ? vis.map(card).join('') : (items.length ? '<div class="card"><div class="ds-empty"><div class="ds-empty-ico">' + (window.uic ? uic('inbox', 'w-6 h-6') : '') + '</div>' + esc(query ? (T.noMatch || 'لا نتائج للبحث') : T.emptyHere || '') + '</div></div>' : '');
+    list.innerHTML = vis.length ? vis.slice(0, lim).map(card).join('') + (vis.length > lim ? '<button type="button" class="btn-ghost w-full cpx-next" data-cpx-next>' + esc(T.more) + ' (' + (vis.length - lim) + ')</button>' : '') : (items.length ? '<div class="card"><div class="ds-empty"><div class="ds-empty-ico">' + (window.uic ? uic('inbox', 'w-6 h-6') : '') + '</div>' + esc(query ? (T.noMatch || 'لا نتائج للبحث') : T.emptyHere || '') + '</div></div>' : '');
     var ready = items.filter(function (i) { return i.linkedin != null; }).length; bar.classList.toggle('hidden', !ready);
     var sx = $('#cpx-stats'); if (sx) { var ap2 = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'published'].indexOf(i.status) >= 0; }).length, md = items.filter(function (i) { return (i.media_ids || []).length; }).length;
       sx.classList.toggle('hidden', !items.length || P.status === 'topics');
@@ -524,8 +535,8 @@
   function editing() { return !!$('.cp-ed textarea', list); } // تحديث الخلفية لا يمحو نصًا يكتبه المستخدم الآن
   function setSt(ids, st, sure) { if (st === 'approved' && !sure && ids.some(function (id) { var it = items.filter(function (i) { return i.id == id; })[0]; return it && ((it.qc || []).length || !String(it.x || '').trim()); })) return (window.fxAsk ? fxAsk(T.apAsk) : Promise.resolve(confirm(T.apAsk))).then(function (ok) { if (ok) return setSt(ids, st, true); });
     return post({ action: 'set', ids: JSON.stringify(ids), status: st }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); ids.forEach(function (id) { delete sel[id]; }); load(); return j; }).catch(function () { toast(T.offline, 'error'); }); }
-  $('#cp-f').addEventListener('change', function () { filter = this.value; paint(); });
-  (function () { var qi = $('#cp-q'); if (qi) { var qt; qi.addEventListener('input', function () { clearTimeout(qt); var v = this.value; qt = setTimeout(function () { query = v.trim(); paint(); }, 200); }); }
+  $('#cp-f').addEventListener('change', function () { filter = this.value; lim = STEP; paint(); });
+  (function () { var qi = $('#cp-q'); if (qi) { var qt; qi.addEventListener('input', function () { clearTimeout(qt); var v = this.value; qt = setTimeout(function () { query = v.trim(); lim = STEP; paint(); }, 200); }); }
     var vl = $('#cp-v-list'), vg = $('#cp-v-grid'); function setView(x) { view = x; if (vl) { vl.classList.toggle('bg-brand-50', x === 'list'); vl.classList.toggle('text-brand-700', x === 'list'); } if (vg) { vg.classList.toggle('bg-brand-50', x === 'grid'); vg.classList.toggle('text-brand-700', x === 'grid'); } try { localStorage.setItem('cp_view', x); } catch (e) {} paint(); }
     try { var sv = localStorage.getItem('cp_view'); if (sv) view = sv; } catch (e) {}
     if (vl) vl.addEventListener('click', function () { setView('list'); }); if (vg) vg.addEventListener('click', function () { setView('grid'); }); setView(view); })();

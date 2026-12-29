@@ -10734,4 +10734,9 @@ Here is your quote: %s
     "هل تحذف الشركات المحددة (%s) وكل أشخاصها؟ يمكنك استعادتها من «المحذوفات»." => "Delete the selected companies (%s) and all their people? You can restore them from Trash.",
     "هل تحذف هذه المسودة؟ يمكنك استعادتها من «المحذوفات»." => "Delete this draft? You can restore it from Trash.",
     "هل تحذف هذا الطلب؟ يمكنك استعادته من «المحذوفات»." => "Delete this request? You can restore it from Trash.",
+    'عرض المنشور كاملًا' => 'Show full post',
+    'عرض مختصر' => 'Show less',
+    'احفظ التعديل أو ألغه أولًا.' => 'Save or cancel your edit first.',
+    'لا توجد خطة بهذا الاسم.' => 'No plan with this name.',
+    'تعذر تحميل المنشورات. حاول مرة أخرى.' => 'Could not load the posts. Try again.',
 ];
