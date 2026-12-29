@@ -650,19 +650,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <?php if (!$builtin): ?>
                   <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" value="<?= e($rname) ?>" required maxlength="80" class="input"></label>
                 <?php endif; ?>
-                <div class="grid sm:grid-cols-2 gap-4">
-                  <?php foreach ($catalog as $group => $perms): ?>
-                    <fieldset>
-                      <legend class="text-xs font-semibold text-ink-500 mb-2 flex items-center gap-2"><?= e($group) ?><?php if (!$builtin): ?><span class="tm-an"><button type="button" class="link text-[11px]" data-all="1"><?= e(t('الكل')) ?></button> <button type="button" class="link text-[11px]" data-all="0"><?= e(t('لا شيء')) ?></button></span><?php endif; ?></legend>
-                      <?php foreach ($perms as $pk => $pl): ?>
-                        <label class="flex items-start gap-2 py-1 text-sm <?= $builtin ? 'opacity-80' : 'cursor-pointer' ?>">
-                          <input type="checkbox" name="perms[]" value="<?= e($pk) ?>" class="mt-0.5 w-4 h-4" <?= in_array($pk, $rperms, true) ? 'checked' : '' ?> <?= $builtin ? 'disabled' : '' ?>>
-                          <span class="text-ink-700"><?= e($pl) ?></span>
-                        </label>
-                      <?php endforeach; ?>
-                    </fieldset>
-                  <?php endforeach; ?>
-                </div>
+                <div class="grid sm:grid-cols-2 gap-4" data-rp="<?= e(implode(' ', $rperms)) ?>"<?= $builtin ? ' data-ro' : '' ?>></div>
                 <?php if (!$builtin): ?>
                   <div class="flex items-center gap-3">
                     <button class="btn-primary" <?php if (!empty($counts[$rk])): ?>data-confirm="<?= e(t('يسري التعديل فورًا على أصحاب هذا الدور (%s). هل تحفظ؟', $plu((int)$counts[$rk], ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا', 'member', 'members']))) ?>"<?php endif; ?>><?= e(t('حفظ الدور')) ?></button>
@@ -679,7 +667,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <form method="post" class="px-5 pb-5 space-y-4">
               <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="3">
               <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" required maxlength="80" class="input" placeholder="<?= e(t('مثلًا: خدمة العملاء')) ?>"></label>
-              <div class="grid sm:grid-cols-2 gap-4">
+              <div class="grid sm:grid-cols-2 gap-4" id="rp-all">
                 <?php foreach ($catalog as $group => $perms): ?>
                   <fieldset>
                     <legend class="text-xs font-semibold text-ink-500 mb-2 flex items-center gap-2"><?= e($group) ?><span class="tm-an"><button type="button" class="link text-[11px]" data-all="1"><?= e(t('الكل')) ?></button> <button type="button" class="link text-[11px]" data-all="0"><?= e(t('لا شيء')) ?></button></span></legend>
@@ -862,6 +850,10 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           saveF({ y: window.scrollY || window.pageYOffset || 0 }); sel.form.submit();
         });
       }, true);
+      // خانات كل دور تُنسخ من نموذج «دور جديد» عند فتحه، بدل إرسال القائمة كاملة مع كل دور
+      function rpFill(d) { var g = d.open && d.querySelector('[data-rp]'), src = document.getElementById('rp-all'); if (!g || g.firstChild || !src) return; var on = ' ' + g.dataset.rp + ' ', ro = g.hasAttribute('data-ro');
+        [].forEach.call(src.children, function (f) { var c = f.cloneNode(true); if (ro) { var a = c.querySelector('.tm-an'); if (a) a.remove(); } c.querySelectorAll('input[type=checkbox]').forEach(function (i) { i.defaultChecked = i.checked = on.indexOf(' ' + i.value + ' ') > -1; i.disabled = ro; if (ro) { var l = i.closest('label'); l.classList.remove('cursor-pointer'); l.classList.add('opacity-80'); } }); g.appendChild(c); }); }
+      document.addEventListener('toggle', function (e) { if (e.target.closest && e.target.closest('#roles')) rpFill(e.target); }, true); document.querySelectorAll('#roles details[open]').forEach(rpFill);
       document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-all]'); if (!b) return; b.closest('fieldset').querySelectorAll('input[type=checkbox]').forEach(function (i) { i.checked = b.dataset.all === '1'; }); });
       try { var st = JSON.parse(sessionStorage.getItem(SK) || 'null'); sessionStorage.removeItem(SK); if (st && st.y != null) { if (st.q) q.value = st.q; if (st.r) rl.value = st.r; window.scrollTo(0, st.y); } } catch (e) {}
       f();
