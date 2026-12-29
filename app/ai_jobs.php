@@ -427,8 +427,9 @@ function DB_NAME_LOCK_PREFIX(): string { static $p = null; if ($p === null) { tr
 
 function ai_auto_reply(int $wid, bool $force = false, ?array $hookMsg = null, ?array $hookCmt = null): int
 {
-    if (!ai_lock('reply', $wid, ($hookMsg || $hookCmt) ? 10 : ($force ? 3 : 0))) { // الرسالة الفورية تستنى الدور شوية بدل ما تضيع
+    $hk = $hookMsg || $hookCmt; if (!ai_lock('reply', $wid, $hk ? 20 : ($force ? 3 : 0)) && !($hk && ai_lock('reply', $wid, 15))) { // الرسالة الفورية تستنى الدور شوية بدل ما تضيع
         if ($force) throw new AiException(t('فيه تشغيل للرد الذكي شغال دلوقتي. جرّب بعد دقيقة.'));
+        if ($hk) ai_skip($wid, (string)($hookMsg['participantName'] ?? $hookCmt['name'] ?? ''), (string)($hookMsg['platform'] ?? $hookCmt['platform'] ?? ''), (string)($hookMsg['lastMessage'] ?? $hookCmt['text'] ?? ''), 'تأخر الرد لكثرة الرسائل في اللحظة نفسها. يُعاد فحصها في التشغيل الدوري التالي', [], $hookMsg ? 'c:' . (string)$hookMsg['id'] : '');
         return 0;
     }
     // إشعار فوري تخصه قاعدة مفعّلة في «الردود التلقائية»: ترد القاعدة الآن بدل الرد العام
