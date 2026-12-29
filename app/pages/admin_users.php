@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // الدعوات المرسلة إلى هذا البريد لا تُسلَّم هنا: البريد لم يُثبت، ورابط الدعوة المرسل إليه هو الإثبات (كما في التسجيل)
                 if ($wsRow) $pdo->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wsId, $uid, $role]);
                 $pdo->commit();
-                log_activity('admin.user_create', $email . ($mkAdmin ? ' · ' . t('مدير منصة') : '') . ($wsRow ? ' · ' . $wsRow['name'] : ''));
+                log_activity('admin.user_create', $mkAdmin ? note_list([$email, ' · ', note('مدير منصة'), $wsRow ? ' · ' . $wsRow['name'] : ''], '') : $email . ($wsRow ? ' · ' . $wsRow['name'] : ''));
                 flash('success', t('أُنشئ حساب %s.', $email));
                 if ($wsRow && !($wa = ws_access_state($wsRow))['ok']) flash('info', t('لن يتمكن هذا الحساب من استخدام شركة «%s» الآن. حالتها: %s', $wsRow['name'], $wa['label']));
             } catch (Throwable $ex) {

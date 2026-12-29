@@ -73,13 +73,14 @@ function frm_revs(int $wid, string $fid): array
 /** أسماء ما تغيّر بين نسختين، لسجل النشاط. $names: أسماء المستخدمين */
 function frm_changes(array $a, array $b, array $names): string
 {
-    $o = []; $ft = function ($x, $l) { $x = (string)$x; return $l . ' ' . ($x === '' ? '—' : mb_substr($x, 0, 80)); };
-    $L = ['title' => t('العنوان'), 'limit' => t('أقصى عدد للردود'), 'close_at' => t('تاريخ الإغلاق')]; foreach ($L as $k => $l) if ((string)($a[$k] ?? '') !== (string)($b[$k] ?? '')) $o[] = $l . ': ' . $ft($a[$k] ?? '', t('من')) . ' ' . $ft($b[$k] ?? '', t('إلى'));
-    if ((int)$a['owner'] !== (int)$b['owner']) $o[] = t('مالك النموذج') . ': ' . $ft($names[(int)$a['owner']] ?? '', t('من')) . ' ' . $ft($names[(int)$b['owner']] ?? '', t('إلى'));
-    foreach (['on' => t('استقبال الردود'), 'lead' => t('إضافة المُرسِل إلى العملاء'), 'nm' => t('بريد عند وصول رد'), 'cf' => t('رسالة تأكيد للمُرسِل')] as $k => $l) if (empty($a[$k]) !== empty($b[$k])) $o[] = $l . ': ' . (empty($b[$k]) ? t('أُوقف') : t('فُعّل'));
-    foreach (['desc' => t('الوصف'), 'thanks' => t('رسالة الشكر'), 'color' => t('اللون'), 'nt' => t('من يصله التنبيه')] as $k => $l) if (($a[$k] ?? '') != ($b[$k] ?? '')) $o[] = $l;
-    if ($a['q'] != $b['q']) $o[] = count($a['q']) === count($b['q']) ? t('الأسئلة') : t('الأسئلة: من %s إلى %s', count($a['q']), count($b['q']));
-    return implode('، ', $o);
+    $o = []; $add = function (array $x) use (&$o) { $o[] = note_list($x, ''); };
+    $ft = function ($x, $y): array { $c = function ($v) { $v = (string)$v; return $v === '' ? '—' : note_raw(mb_substr($v, 0, 80)); }; return [': ', note('من %s إلى %s', $c($x), $c($y))]; };
+    foreach (['title' => 'العنوان', 'limit' => 'أقصى عدد للردود', 'close_at' => 'تاريخ الإغلاق'] as $k => $l) if ((string)($a[$k] ?? '') !== (string)($b[$k] ?? '')) $add(array_merge([note($l)], $ft($a[$k] ?? '', $b[$k] ?? '')));
+    if ((int)$a['owner'] !== (int)$b['owner']) $add(array_merge([note('مالك النموذج')], $ft($names[(int)$a['owner']] ?? '', $names[(int)$b['owner']] ?? '')));
+    foreach (['on' => 'استقبال الردود', 'lead' => 'إضافة المُرسِل إلى العملاء', 'nm' => 'بريد عند وصول رد', 'cf' => 'رسالة تأكيد للمُرسِل'] as $k => $l) if (empty($a[$k]) !== empty($b[$k])) $add([note($l), ': ', note(empty($b[$k]) ? 'أُوقف' : 'فُعّل')]);
+    foreach (['desc' => 'الوصف', 'thanks' => 'رسالة الشكر', 'color' => 'اللون', 'nt' => 'من يصله التنبيه'] as $k => $l) if (($a[$k] ?? '') != ($b[$k] ?? '')) $add([note($l)]);
+    if ($a['q'] != $b['q']) $add([count($a['q']) === count($b['q']) ? note('الأسئلة') : note('الأسئلة: من %s إلى %s', count($a['q']), count($b['q']))]);
+    return $o ? note_list($o) : '';
 }
 
 /** نموذج الموقع: ما يفتحه الرابط القديم (بلا f). يُثبَّت على أول نموذج مرة واحدة، فلا ينتقل بصمت إلى نموذج آخر عند حذفه أو ترتيب القائمة */
