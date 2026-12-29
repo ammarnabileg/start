@@ -30,12 +30,35 @@ foreach ([1, 2] as $w) $tok[$w] = $csrf($run($req($w, 'p=inbox'))); $is('both si
 $show = function (array $l) { if (getenv('DBG')) foreach ($l as $h) echo preg_match_all('/data-flash=[^>]*>([^<]*)/u', $h, $m) ? implode(' | ', $m[1]) : mb_substr(strip_tags($h), 0, 200), "\n"; }; // DBG=1: رسائل الصفحة
 $has = function (string $h, string $t): bool { return mb_strpos($h, $t) !== false; };
 $log = function (string $k) use ($ctl) { return array_values(array_filter($ctl()['log'], function ($x) use ($k) { return strpos($x[0], $k) === 0; })); };
-$zero = function (array $a = []) use ($ctl) { $ctl($a + ['msgs' => [], 'cm' => [], 'wf' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'log' => []]); };
+$zero = function (array $a = []) use ($ctl) { $ctl($a + ['gslow' => 0, 'unread' => [], 'many' => 6, 'gets' => [], 'msgs' => [], 'cm' => [], 'wf' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'log' => []]); };
 $post = function (int $w, string $q, array $a, bool $aj = false) use ($req, &$tok) { return $req($w, $q, $a + ['_csrf' => $tok[$w]], $aj); };
 $J = function (string $s) { return json_decode($s, true) ?: ['raw' => mb_substr($s, 0, 300)]; };
 // inbox-13 وcomments-06: الاسم الأول
 foreach (['عبد الرحمن العتيبي' => 'عبد الرحمن', 'عبدالله سالم' => 'عبدالله', 'أبو محمد' => 'أبو محمد', 'أم عبد الله' => 'أم عبد الله', 'د. سارة أحمد' => 'سارة', 'د.سارة' => 'سارة', 'م. أبو بكر' => 'أبو بكر', 'المهندس خالد' => 'خالد', 'Dr. Abdul Aziz' => 'Abdul Aziz', 'Drew Hall' => 'Drew', 'آل ثاني' => 'آل ثاني', 'أمل حسن' => 'أمل', 'د.' => '', '' => '', 'محمد' => 'محمد'] as $a => $b) $is("first name of $a", first_name((string)$a), $b);
 $is('name in text', [name_fill("مرحبًا {name}، عرض\nجديد", ''), name_fill('أهلًا {الاسم}!', 'عبد الله علي'), name_fill('a  b , c', 'x')], ["مرحبًا، عرض\nجديد", 'أهلًا عبد الله!', 'a  b , c']);
+// السرعة. inbox-10: صفحات العضو لا تنتظر رسالته
+$gets = function (string $re) use ($ctl) { return count(preg_grep($re, $ctl()['gets'])); }; $uc = function (string $id, string $a = 'acc_fb1') { return "p=inbox&c=$id&a=$a"; };
+$sd = function (string $id, string $t, string $sid, array $x = []) use ($post, $uc) { return $post(1, $uc($id), $x + ['action' => 'send', 'platform' => 'facebook', 'message' => $t, 'sid' => $sid, 'seen' => '0']); };
+$zero(['slow' => 3000]); $c1 = $sd('conv21', 'slow one', 's1'); $c2 = $req(1, 'p=account'); $mh = curl_multi_init(); curl_multi_add_handle($mh, $c1); $t0 = microtime(true); $c2t = null; $added = false;
+do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.05); if (!$added && microtime(true) - $t0 > 0.7) { curl_multi_add_handle($mh, $c2); $added = true; $on = 1; } } while ($on || !$added);
+$is('another page opens while a message is on its way', [curl_getinfo($c2, CURLINFO_HTTP_CODE), curl_getinfo($c2, CURLINFO_TOTAL_TIME) < 1.5, curl_getinfo($c1, CURLINFO_TOTAL_TIME) > 2.9], [200, true, true]);
+$zero(['slow' => 1200]); $h = $both([$sd('conv22', 'first of two', 't1'), $sd('conv22', 'second of two', 't2')]); $is('two quick messages from one person both go out', [count($ctl()['msgs']['conv22'] ?? []), $has(implode($h), 'زميل'), $has(implode($h), 'رد آخر')], [2, false, false]);
+$zero(['fail' => ['422']]); $h = $run($sd('conv23', 'rejected', 'u1')); $is('an error is still shown', $has($h, 'data-flash="error"'), true);
+// inbox-11 و28: القراءة لا تُبطل المحفوظ، والتصنيفات محفوظة
+$z = new Zernio('k1'); $z->freshen(); $zero(['unread' => ['conv5']]); $h = $run($req(1, $uc('conv5'))); $is('labels shown', $has($h, 'LABEL7'), true); usleep(300000); $is('marked read once', $log('read'), [['read conv5', '', '']]);
+$g = [$gets('#/labels$#'), $gets('#/v1/accounts$#')]; $h = $run($req(1, $uc('conv5'))); $is('labels and accounts are not read again', [$gets('#/labels$#'), $gets('#/v1/accounts$#')], $g); $is('but the list is, and shows no unread', [$gets('#/conversations$#'), preg_match('/data-key="conv5\|[^>]*data-unread="1"/', $h)], [2, 0]);
+$best = 9; for ($i = 0; $i < 3 && $best >= 2.4; $i++) { $z->freshen(); $zero(['gslow' => 500]); $t0 = microtime(true); $run($req(1, $uc('conv6'))); $best = min($best, microtime(true) - $t0); } // الخادم الوهمي قد يجمع طلبين على عامل واحد
+$is('messages and labels come together', [$best < 2.4, $gets('#conv6/(labels|messages)$|/v1/inbox/labels$#')], [true, 3]);
+// inbox-27
+$z->freshen(); $zero(); $run($req(1, $uc('convwa', 'acc_wa1'))); $z->freshen(); $run($req(1, $uc('convwa', 'acc_wa1'))); $is('sandbox number asked once', $gets('#sandbox#'), 1);
+// inbox-26: دورة التحديث
+$pl = function (string $q, string $tag) use ($req) { $c = $req(1, $q); curl_setopt_array($c, [CURLOPT_HTTPHEADER => ['X-Requested-With: fetch', 'X-Live-Poll: ' . $tag], CURLOPT_HEADER => true]); $r = (string)curl_exec($c); $n = curl_getinfo($c, CURLINFO_HEADER_SIZE); return [curl_getinfo($c, CURLINFO_HTTP_CODE), preg_match('/^X-Live-Tag: (\w+)/mi', substr($r, 0, $n), $m) ? $m[1] : '', substr($r, $n)]; };
+$zero(); $z->freshen(); $full = strlen($run($req(1, $uc('conv7')))); $p1 = $pl($uc('conv7'), '0'); $is('poll sends the list and thread only', [$p1[0], strlen($p1[2]) < $full / 2, $has($p1[2], 'data-key="conv7|'), $has($p1[2], 'id="thread"'), $has($p1[2], 'data-seen'), $has($p1[2], '<nav')], [200, true, true, true, true, false]);
+$p2 = $pl($uc('conv7'), $p1[1]); $is('nothing new, nothing sent', [$p2[0], $p2[2]], [204, '']); $ctl(['msgs' => ['conv7' => [['id' => 'z1', 'direction' => 'incoming', 'message' => 'NEWS', 'createdAt' => gmdate('c')]]]]); $z->freshen(); $p3 = $pl($uc('conv7'), $p1[1]); $is('a new message comes', [$p3[0], $has($p3[2], 'NEWS')], [200, true]);
+$z->freshen(); $p4 = $pl('p=comments&post=fbpost1&a=acc_fb1', '0'); $is('comments poll too', [$p4[0], $has($p4[2], 'text 6'), $pl('p=comments&post=fbpost1&a=acc_fb1', $p4[1])[0]], [200, true, 204]);
+// comments-07 و10
+$z->freshen(); $zero(['many' => 100]); $h = $run($req(1, 'p=comments&post=fbpost1&a=acc_fb1')); $is('a hundred comments under 300 KB', [$has($h, 'text 100'), strlen($h) < 300000], [true, true]); echo 'post page ', round(strlen($h) / 1000), " KB, inbox $full, poll ", strlen($p1[2]), "\n"; $is('icon drawn once and used', [substr_count($h, 'id="pi-facebook"'), substr_count($h, '#pi-facebook') > 50], [1, true]);
+$z->freshen(); $zero(); $fa = function (array $x = []) use ($run, $post, $J) { return $J($run($post(1, 'p=comments', ['action' => 'c_fans'] + $x, true))); }; $f1 = $fa(); $z->freshen(); $ctl(['gets' => []]); $f2 = $fa(); $is('fans kept for ten minutes', [$f1['ok'] ?? $f1, $f2 === $f1, $gets('#comments#'), !empty($f1['at'])], [true, true, 0, true]); $fa(['fresh' => 1]); $is('refresh asks again', $gets('#comments#') > 0, true);
 // inbox-02: رد وصل وضاع تأكيده
 $in = function (array $a) { return $a + ['action' => 'send', 'conversation_id' => 'conv1', 'account_id' => 'acc_fb1', 'platform' => 'facebook', 'c' => 'conv1', 'a' => 'acc_fb1']; };
 $sent = function (string $c, string $t) use ($ctl) { return count(array_filter($ctl()['msgs'][$c] ?? [], function ($x) use ($t) { return $x['message'] === $t; })); };

@@ -2,7 +2,7 @@
 // خدمة رسائل وتعليقات وواتساب وهمية (php -S): تنفّذ الطلب ثم ترد 504، أو ترفض، أو تتأخر. تُضبط من msgs_safe.php عبر /ctl
 if (PHP_SAPI !== 'cli-server') exit;
 $fh = fopen(getenv('MOCK_MSGS'), 'c+'); flock($fh, LOCK_EX);
-$s = (json_decode((string)stream_get_contents($fh), true) ?: []) + ['msgs' => [], 'cm' => [], 'wf' => [], 'bc' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'log' => [], 'n' => 0];
+$s = (json_decode((string)stream_get_contents($fh), true) ?: []) + ['msgs' => [], 'cm' => [], 'wf' => [], 'bc' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'gslow' => 0, 'unread' => [], 'many' => 6, 'gets' => [], 'log' => [], 'n' => 0];
 $m = $_SERVER['REQUEST_METHOD']; $u = rawurldecode((string)parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)); $b = json_decode((string)file_get_contents('php://input'), true) ?: []; $code = 200; $r = []; $slow = 0;
 $iso = gmdate('Y-m-d\TH:i:s.000\Z');
 // كل طلب كتابة يأخذ خطأه من القائمة: 504 نُفّذ وضاع الرد، none504 لم يُنفّذ، 422 رُفض
@@ -13,21 +13,24 @@ $do = function (string $what, callable $f) use (&$s, &$code, &$r, &$slow) {
     if ($x === '504' || $x === 'none504') { $code = 504; $r = []; }
 };
 $accs = [['_id' => 'acc_fb1', 'platform' => 'facebook', 'displayName' => 'FB one'], ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']];
+if ($m === 'GET' && $u !== '/ctl') { $s['gets'][] = $u . (isset($_GET['includeSandbox']) ? '?sandbox' : ''); $slow = (int)$s['gslow']; }
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
+elseif (preg_match('#^/v1/inbox/conversations/(\w+)/read$#', $u, $q)) { $s['unread'] = array_values(array_diff($s['unread'], [$q[1]])); $s['log'][] = ['read ' . $q[1], '', '']; $slow = (int)$s['gslow']; }
+elseif (preg_match('#^/v1/inbox/(conversations/\w+/)?labels$#', $u)) $r = ['labels' => [['id' => '7', 'name' => 'LABEL7']]];
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts' && ($_GET['profileId'] ?? '') === 'prof2') $r = ['accounts' => [['_id' => 'acc_z', 'platform' => 'facebook', 'username' => 'z', 'isActive' => true, 'profileId' => 'prof2']]]; // شركة ثانية بالمفتاح نفسه
 elseif (in_array($u, ['/v1/inbox/conversations', '/v1/inbox/comments'], true) && ($_GET['profileId'] ?? '') === 'prof2') $r = ['data' => []];
 elseif ($u === '/v1/posts' && $m === 'POST') $do('post', function () use (&$s, $b, $iso) { $s['posts'][] = $x = ['_id' => 'p' . ++$s['n'], 'content' => $b['content'] ?? '', 'status' => 'published', 'createdAt' => $iso, 'platforms' => $b['platforms'] ?? []]; return ['post' => $x]; });
 elseif ($u === '/v1/posts') $r = ['posts' => array_reverse($s['posts'] ?? [])];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, $accs), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
-elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso) { return ['id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
+elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
 elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q)) {
     if ($m === 'GET') { $l = $s['msgs'][$q[1]] ?? []; if ($s['hide']) $l = []; $r = ['messages' => array_merge([['id' => 'in1', 'direction' => 'incoming', 'message' => 'hi', 'createdAt' => gmdate('c', time() - 600)]], $l)]; }
     else $do($q[2] . ' ' . $q[1], function () use (&$s, $q, $b, $iso) { $s['msgs'][$q[1]][] = $x = ['id' => 'm' . ++$s['n'], 'direction' => 'outgoing', 'message' => $b['message'] ?? '', 'createdAt' => $iso]; return ['data' => $x]; });
-} elseif (preg_match('#^/v1/inbox/conversations/(\w+)$#', $u, $q)) $r = ['data' => ['id' => $q[1], 'accountId' => 'acc_fb1', 'platform' => 'facebook']];
+} elseif (preg_match('#^/v1/inbox/conversations/(\w+)$#', $u, $q)) $r = ['data' => ['id' => $q[1], 'accountId' => $q[1] === 'convwa' ? 'acc_wa1' : 'acc_fb1', 'platform' => $q[1] === 'convwa' ? 'whatsapp' : 'facebook']];
 elseif (preg_match('#^/v1/inbox/comments/(\w+)/(\w+)/private-reply$#', $u, $q)) $do('private ' . $q[2], function () use (&$s, $q, $b) { $s['msgs']['pr_' . $q[2]][] = ['message' => $b['message']]; return ['ok' => true]; });
 elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
-    if ($m === 'GET') { $r = ['comments' => []]; for ($i = 1; $i <= 6; $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; }
+    if ($m === 'GET') { $r = ['comments' => []]; for ($i = 1; $i <= $s['many']; $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; }
     else $do('comment ' . ($b['commentId'] ?? ''), function () use (&$s, $b, $iso) { $s['cm'][$b['commentId'] ?? ''][] = ['id' => 'r' . ++$s['n'], 'message' => $b['message'], 'createdTime' => $iso, 'from' => ['name' => 'Page', 'isOwner' => true]]; return ['ok' => true]; });
 } elseif ($u === '/v1/inbox/comments') $r = ['data' => [['id' => 'fbpost1', 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'commentCount' => 6]], 'pagination' => ['hasMore' => false]];
 elseif ($u === '/v1/workflows') {
