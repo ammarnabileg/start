@@ -145,6 +145,19 @@ function cw_domain(string $host): ?array
     return ['domain' => $d, 'created' => $ev['registration'] ?? '', 'expires' => $ev['expiration'] ?? '', 'changed' => $ev['last changed'] ?? '', 'registrar' => $reg];
 }
 
+/** سبب تعذّر قياس السرعة: يُحفظ بمفتاحه ويُترجم عند العرض */
+function cw_psi_err(int $code): string
+{
+    if ($code === 429) return note('تجاوزنا حد Google PageSpeed المجاني، نحاول لاحقًا.');
+    return $code >= 400 ? note('تعذّر قياس سرعة الموقع من Google PageSpeed (رمز الخطأ %s).', $code) : note('لم يصل رد من Google PageSpeed، فلم تُقس سرعة الموقع.');
+}
+/** السبب المحفوظ بلغة القارئ. قبل ذلك كان يُحفظ رمزًا مثل «PSI 500» */
+function cw_psi_show(?array $p): ?array
+{
+    if (!$p || empty($p['err'])) return $p;
+    $p['err'] = note_text(preg_match('/^PSI (\d+)$/', (string)$p['err'], $m) ? cw_psi_err((int)$m[1]) : $p['err']); return $p;
+}
+
 /** سرعة الموقع من Google PageSpeed (موبايل) */
 function cw_psi(string $url): ?array
 {
@@ -152,7 +165,7 @@ function cw_psi(string $url): ?array
     $ch = net_curl_init(rtrim((string)(getenv('PSI_BASE') ?: 'https://www.googleapis.com'), '/') . '/pagespeedonline/v5/runPagespeed?' . $q);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-    $j = json_decode($raw, true); if ($code !== 200 || !is_array($j)) return ['err' => $code === 429 ? t('تجاوزنا حد Google PageSpeed المجاني، نحاول لاحقًا.') : 'PSI ' . $code];
+    $j = json_decode($raw, true); if ($code !== 200 || !is_array($j)) return ['err' => cw_psi_err($code)];
     $a = (array)($j['lighthouseResult']['audits'] ?? []); $v = function ($k) use ($a) { return isset($a[$k]['numericValue']) ? round((float)$a[$k]['numericValue'], 3) : null; };
     $sc = $j['lighthouseResult']['categories']['performance']['score'] ?? null;
     return ['score' => $sc !== null ? (int)round($sc * 100) : null, 'lcp' => $v('largest-contentful-paint'), 'fcp' => $v('first-contentful-paint'), 'cls' => $v('cumulative-layout-shift'), 'tbt' => $v('total-blocking-time'), 'si' => $v('speed-index'), 'at' => date('Y-m-d')];
@@ -302,7 +315,7 @@ function cw_report(array $c): array
     $rank = cw_rank_table($wid, array_values(array_filter([$host, $mine])));
     $tech = json_decode((string)($r['tech'] ?? ''), true) ?: []; $g = ['platform' => [], 'track' => [], 'chat' => []]; foreach ($tech as $k => $grp) $g[$grp][] = $k;
     return ['checked' => !empty($r['checked_at']) ? fmt_date($r['checked_at'], 'd/m h:i A') : '', 'tech' => $g, 'pay' => json_decode((string)($r['pay'] ?? ''), true) ?: ['pay' => [], 'ship' => []],
-        'codes' => json_decode((string)($r['codes'] ?? ''), true) ?: [], 'seo' => json_decode((string)($r['seo'] ?? ''), true) ?: null, 'psi' => json_decode((string)($r['psi'] ?? ''), true) ?: null,
+        'codes' => json_decode((string)($r['codes'] ?? ''), true) ?: [], 'seo' => json_decode((string)($r['seo'] ?? ''), true) ?: null, 'psi' => cw_psi_show(json_decode((string)($r['psi'] ?? ''), true) ?: null),
         'domain' => $dom, 'pagesN' => $r['pages_n'] !== null ? (int)$r['pages_n'] : null, 'newPages' => $newPages,
         'up' => ['days' => count($dd), 'ok' => $okN, 'pct' => $dd ? round($okN / count($dd) * 100, 1) : null, 'ms' => $ms ? (int)round(array_sum($ms) / count($ms)) : null, 'series' => array_map(function ($x) { return [$x['day'], (int)$x['ok'], $x['ms'] !== null ? (int)$x['ms'] : null]; }, $dd)],
         'rank' => $rank + ['host' => $host, 'mine' => $mine, 'kw' => cw_kw($wid), 'on' => function_exists('cs_on') && cs_on()], 'b2b' => function_exists('cb_report') ? cb_report($r) : null,
