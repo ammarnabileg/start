@@ -10241,4 +10241,6 @@ Here is your quote: %s
     "كل الحالات" => "All statuses",
     "لا نتائج مطابقة." => "No matching results.",
     "تظهر أحدث 2000 شركة فقط." => "Only the latest 2,000 companies are shown.",
+    'شركات جديدة تواصلت معك: %s' => 'New companies contacted you: %s',
+    "يشمل الملف كل الشركات المطابقة: %s" => "The file includes all matching companies: %s",
 ];

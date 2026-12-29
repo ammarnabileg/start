@@ -47,6 +47,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($isXhr) $J(['ok' => true, 'id' => $r['id'], 'dup' => $r['dup'], 'message' => $msg]);
         flash($r['dup'] ? 'info' : 'success', $msg); redirect(url('crm', ['open' => $r['id']]));
     }
+    if ($a === 'sync') { // مرة كل 5 دقائق للمساحة
+        if ((int)setting('tg_in_at_' . $wid, '0') >= time() - 300) $J(['ok' => true, 'added' => 0]);
+        save_setting('tg_in_at_' . $wid, (string)time()); sess_pause(); try { $J(['ok' => true, 'added' => tg_sync_inbound()]); } catch (Throwable $e) { error_log('tg_sync: ' . $e->getMessage()); $J(['ok' => true, 'added' => 0]); }
+    }
     if ($a === 'ai') {
         if (!$canManage) $J(['ok' => false, 'error' => t('ليس لديك صلاحية.')], 403);
         try { $r = tg_suggest_once(); } catch (Throwable $e) { $J(['ok' => false, 'error' => $why($e)], 400); }
@@ -102,36 +106,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
-if ((int)setting('tg_in_at_' . $wid, '0') < time() - 300) { save_setting('tg_in_at_' . $wid, (string)time()); try { tg_sync_inbound(); } catch (Throwable $e) { error_log('tg_sync: ' . $e->getMessage()); } } // مرة كل 5 دقائق، لا مع كل فتح للصفحة
-$rows = tg_list($mine); $total = count($rows) < 2000 ? count($rows) : tg_total();
-$src = tg_sources(); $gone = $canManage ? tg_removed() : []; $goneN = count(array_filter($gone, function ($g) { return (int)$g['back_n'] > 0; }));
-$counts = array_fill_keys(array_keys($src), 0); foreach ($rows as $k => $r) { $sk = isset($src[(string)$r['source']]) ? (string)$r['source'] : 'apollo'; $rows[$k]['source'] = $sk; $counts[$sk]++; }
+$src = tg_sources(); $stl = tg_statuses(); $cur = (string)setting('crm_currency_' . $wid, '');
+$cols = 'md:grid-cols-[22px_minmax(0,2.1fr)_minmax(0,1.2fr)_80px_minmax(0,1fr)_100px_110px_110px_110px]';
+$rowsHtml = function (array $rows) use ($src, $stl, $cur, $cols, $canManage): string {
+    $pill = ['manual' => 'bg-ink-100 text-ink-700', 'inbound' => 'bg-lime-50 text-lime-800', 'ai' => 'bg-brand-50 text-brand-700', 'apollo' => 'bg-indigo-50 text-indigo-700']; ob_start();
+    foreach ($rows as $r): $s = $r['source']; $loc = tg_place($r); $ppl = (int)$r['people_n']; $ini = mb_strtoupper(mb_substr($r['name'], 0, 1)); $stk = $r['stk']; ?>
+        <div class="mk-row tg-row sl-tg <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-stt="<?= e($stl[$stk][0]) ?>" data-srct="<?= e($src[$s]) ?>" data-deal="<?= (float)$r['deal_sum'] > 0 ? e((string)(float)$r['deal_sum']) : '' ?>" data-emp="<?= (int)$r['employees'] ?>" data-loc="<?= e($loc) ?>" data-industry="<?= e(tg_ar('ind', (string)$r['industry'])) ?>" data-s-ppl="<?= $ppl ?>"
+          data-name="<?= e($r['name']) ?>" data-domain="<?= e((string)$r['domain']) ?>" data-logo="<?= e((string)$r['logo']) ?>" data-sub="<?= e(implode(' · ', array_filter([tg_ar('ind', (string)$r['industry']), $loc, $r['employees'] ? number_format((int)$r['employees']) . ' ' . t('موظف') : '']))) ?>">
+          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد %s', $r['name'])) ?>">
+          <span class="flex items-center gap-3 min-w-0">
+            <span class="mk-av"><?php if (preg_match('~^https://~i', (string)$r['logo'])): ?><img src="<?= e($r['logo']) ?>" alt="" class="w-full h-full object-contain bg-white" loading="lazy" referrerpolicy="no-referrer" data-ini="<?= e($ini) ?>"><?php else: ?><?= e($ini) ?><?php endif; ?></span>
+            <span class="min-w-0"><button type="button" class="block max-w-full text-start font-bold text-ink-900 truncate" data-nm data-open-co dir="auto" title="<?= e($r['name']) ?>"><?= e($r['name']) ?></button><span class="sl-dom" data-c="dom" dir="ltr"><?= e((string)$r['domain']) ?></span></span>
+          </span>
+          <span class="sl-c text-sm text-ink-600 truncate<?= $r['industry'] ? '' : ' sl-nil' ?>" data-c="ind" data-l="<?= e(t('المجال')) ?>" dir="auto" title="<?= e(tg_ar('ind', (string)$r['industry'])) ?>"><?php if (!$r['industry'] && !$r['employees'] && $loc === ''): ?><?php if ($r['domain']): ?><button type="button" class="mk-pill" data-enrich title="<?= e(t('إكمال البيانات')) ?>"><?= e(t('بيانات ناقصة')) ?></button><?php else: ?><span class="mk-pill"><?= e(t('بيانات ناقصة')) ?></span><?php endif; ?><?php else: ?><?= e($r['industry'] ? tg_ar('ind', (string)$r['industry']) : '-') ?><?php endif; ?></span>
+          <span class="sl-c text-sm text-ink-600 tabular-nums<?= $r['employees'] ? '' : ' sl-nil' ?>" data-c="emp" data-l="<?= e(t('الموظفون')) ?>"><?= $r['employees'] ? number_format((int)$r['employees']) : '-' ?></span>
+          <span class="sl-c text-sm text-ink-600 truncate<?= $loc !== '' ? '' : ' sl-nil' ?>" data-c="loc" data-l="<?= e(t('الموقع')) ?>" dir="auto" title="<?= e($loc) ?>"><?= e($loc ?: '-') ?></span>
+          <span class="sl-c sl-ppl text-sm<?= $ppl ? '' : ' sl-nil' ?>" data-c="ppl" data-l="<?= e(t('الأشخاص')) ?>"><b class="tabular-nums"><?= $ppl ?></b><i data-h="phone" role="img" aria-label="<?= e(t('لديك أرقام')) ?>" title="<?= e(t('لديك أرقام')) ?>"<?= (int)$r['phones'] ? '' : ' hidden' ?>><?= ui_icon('phone', 'w-3.5 h-3.5') ?></i><i data-h="mail" role="img" aria-label="<?= e(t('لديك بريد')) ?>" title="<?= e(t('لديك بريد')) ?>"<?= (int)$r['emails'] ? '' : ' hidden' ?>><?= ui_icon('mail', 'w-3.5 h-3.5') ?></i></span>
+          <span class="sl-c sl-st min-w-0" data-l="<?= e(t('الحالة')) ?>"><span class="mk-pill <?= $stl[$stk][1] ?>"><?= e($stl[$stk][0]) ?></span><?php if ((int)$r['mates_n']): ?><span class="block text-[11px] text-ink-500 mt-0.5" data-mates title="<?= e(t('زميل لك يتابع أشخاصًا من هذه الشركة. نسّق مع المدير قبل مراسلتهم.')) ?>"><?= e(t('لدى زميل')) ?></span><?php endif; ?><?php if ((float)$r['deal_sum'] > 0): ?><span class="block text-[11px] text-ink-500 tabular-nums mt-0.5"><?= number_format((float)$r['deal_sum']) . ($cur !== '' ? ' ' . e($cur) : '') ?></span><?php endif; ?></span>
+          <span class="sl-c sl-src" data-l="<?= e(t('المصدر')) ?>"><span class="mk-pill <?= $pill[$s] ?>"><?= e($src[$s]) ?></span></span>
+          <span class="mk-acts"><?php $nd = $r['domain'] ? '' : ' hidden'; ?><button type="button" class="mk-act" data-enrich<?= $nd ?> title="<?= e(t('إكمال البيانات')) ?>" aria-label="<?= e(t('إكمال بيانات %s', $r['name'])) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></button><a class="mk-act" data-site<?= $nd ?> href="https://<?= e((string)$r['domain']) ?>" target="_blank" rel="noopener" title="<?= e(t('موقع الشركة')) ?>" aria-label="<?= e(t('موقع %s', $r['name'])) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a>
+            <?php if ($canManage): ?><button type="button" class="mk-act" data-rm title="<?= e(t('إزالة من القائمة')) ?>" aria-label="<?= e(t('إزالة %s من القائمة', $r['name'])) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
+        </div>
+    <?php endforeach; return (string)preg_replace('/>\s*\n\s*</', '><', (string)ob_get_clean());
+};
+const TG_PAGE = 60;
+if (($_GET['ajax'] ?? '') === 'csv') { // كل الشركات المطابقة للبحث والتصفية، لا ما ظهر منها فقط
+    sess_pause(); $f = array_intersect_key($_GET, array_flip(['q', 'stat', 'ind', 'cty', 'st', 'ppl', 'sort', 'dir'])); $p = tg_page($mine, $f, 0, 100000);
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="target-companies.csv"'); header('Cache-Control: no-store'); $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
+    fputcsv($o, [t('الشركة'), t('النطاق'), t('المجال'), t('الموظفون'), t('الموقع'), t('الأشخاص'), t('الحالة'), t('المصدر'), t('قيمة الصفقات')]);
+    foreach ($p['rows'] as $r) fputcsv($o, csv_safe([$r['name'], $r['domain'], tg_ar('ind', (string)$r['industry']), (int)$r['employees'] ?: '', tg_place($r), (int)$r['people_n'], $stl[$r['stk']][0], $src[$r['source']], (float)$r['deal_sum'] > 0 ? (float)$r['deal_sum'] : '']));
+    exit;
+}
+if (($_GET['ajax'] ?? '') === 'rows') {
+    sess_pause(); $f = array_intersect_key($_GET, array_flip(['q', 'stat', 'ind', 'cty', 'st', 'ppl', 'sort', 'dir', 'max'])); if (isset($_GET['ids'])) $f = ['ids' => array_slice(explode(',', is_string($_GET['ids']) ? $_GET['ids'] : ''), 0, 100)];
+    $p = tg_page($mine, $f, max(0, (int)($_GET['off'] ?? 0)), TG_PAGE); $J(['ok' => true, 'html' => $rowsHtml($p['rows']), 'total' => $p['total'], 'counts' => $p['counts'], 'inds' => (object)$p['inds'], 'ctys' => (object)$p['ctys'], 'max' => $p['max']]);
+}
+$pg = tg_page($mine, [], 0, TG_PAGE); $rows = $pg['rows']; $counts = $pg['counts']; $inds = $pg['inds']; $ctys = $pg['ctys'];
+$syncDue = (int)setting('tg_in_at_' . $wid, '0') < time() - 300; // ربط من تواصلوا حديثًا بشركاتهم: يطلبه المتصفح بعد ظهور الصفحة، لا أثناء فتحها
+$gone = $canManage ? tg_removed() : []; $goneN = count(array_filter($gone, function ($g) { return (int)$g['back_n'] > 0; }));
 $aiOn = function_exists('ai_connection') && ai_connection();
-$stl = tg_statuses(); $stw = ['won' => 5, 'warm' => 4, 'talk' => 3, 'new' => 2, 'lost' => 1];
-$nWarm = 0; $nBare = 0; $nReach = 0; $inds = []; $ctys = [];
-foreach ($rows as $r) { $k = tg_status($r); if ($k === 'warm' || $k === 'won') $nWarm++; if (!$r['industry']) $nBare++; if ((int)$r['phones'] + (int)$r['emails']) $nReach++; if ($r['industry']) $inds[mb_strtolower($r['industry'])] = tg_ar('ind', (string)$r['industry']); if (($cn = tg_country((string)$r['country'])) !== '') $ctys[mb_strtolower($cn)] = $cn; }
-natcasesort($inds); natcasesort($ctys); $cur = (string)setting('crm_currency_' . $wid, '');
 
-render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $total, $gone, $goneN, $cur, $src, $counts, $stl, $stw, $nWarm, $nBare, $nReach, $inds, $ctys, $hasApollo, $aiOn, $canManage, $canReveal) {
-    $cols = 'md:grid-cols-[22px_minmax(0,2.1fr)_minmax(0,1.2fr)_80px_minmax(0,1fr)_100px_110px_110px_110px]';
-    $pill = ['manual' => 'bg-ink-100 text-ink-700', 'inbound' => 'bg-lime-50 text-lime-800', 'ai' => 'bg-brand-50 text-brand-700', 'apollo' => 'bg-indigo-50 text-indigo-700'];
+render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $pg, $rowsHtml, $cols, $syncDue, $gone, $goneN, $src, $counts, $stl, $inds, $ctys, $hasApollo, $aiOn, $canManage, $canReveal) {
     $ics = ['manual' => ['pencil', 'bg-ink-100 text-ink-700'], 'inbound' => ['chat', 'bg-lime-50 text-lime-700'], 'ai' => ['spark', 'bg-brand-50 text-brand-700'], 'apollo' => ['grid', 'bg-indigo-50 text-indigo-700']];
     ?>
-    <div id="tg" data-mk<?= $rows ? '' : ' class="sl-none"' ?>>
+    <div id="tg" data-mk data-mk-total="<?= (int)$pg['total'] ?>"<?= $rows ? '' : ' class="sl-none"' ?>>
     <header class="ui-head">
       <div><p><?= e(t('الشركات التي تريد البيع لها أو التي تواصلت معك، وأشخاص كل شركة.')) ?></p></div>
       <?php pa_start(); ?><?php if ($canManage): ?><button type="button" id="tg-ai" class="btn-primary" <?= $aiOn ? '' : 'data-off="1"' ?>><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('اقترح شركات')) ?></span></button><?php endif; ?><?php pa_end(); ?>
     </header>
     <?= crm_key_banner() ?>
-    <div class="ui-kpis"><?php foreach (['_all' => [count($rows), t('كل الشركات'), ''], 'warm' => [$nWarm, t('مهتمة أو عملاء'), 'st=warm|st=won'], 'reach' => [$nReach, t('لديك أرقام أشخاصها أو بريدهم'), 'reach=1'], 'bare' => [$nBare, t('بياناتها ناقصة'), 'bare=1']] as $k => [$n, $l, $test]): ?>
+    <div class="ui-kpis"><?php foreach (['_all' => [$counts['_all'], t('كل الشركات'), ''], 'warm' => [$counts['warm'], t('مهتمة أو عملاء'), 'st=warm|st=won'], 'reach' => [$counts['reach'], t('لديك أرقام أشخاصها أو بريدهم'), 'reach=1'], 'bare' => [$counts['bare'], t('بياناتها ناقصة'), 'bare=1']] as $k => [$n, $l, $test]): ?>
       <button type="button" class="ui-kpi text-start<?= $k === '_all' ? ' mk-on' : '' ?>" aria-pressed="<?= $k === '_all' ? 'true' : 'false' ?>" data-mk-stat="<?= $k ?>" data-mk-test="<?= e($test) ?>"><b><?= number_format($n) ?></b><span><?= e($l) ?></span></button><?php endforeach; ?>
     </div>
-    <?php if ($total > count($rows)): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('تظهر أحدث %s شركة من أصل %s.', number_format(count($rows)), number_format($total))) ?></p><?php endif; ?>
     <?php // المصدر: شرائح صغيرة بدل 4 كروت كبيرة (ونفس الفلترة)، والمصدر اللي عدده صفر مايظهرش
     $srcOn = array_filter($src, function ($k) use ($counts) { return (int)($counts[$k] ?? 0) > 0; }, ARRAY_FILTER_USE_KEY);
     if (count($srcOn) > 1): ?>
     <div class="flex flex-wrap items-center gap-1.5 -mt-1 mb-3 text-xs" role="group" aria-label="<?= e(t('المصدر')) ?>"><span class="text-ink-500"><?= e(t('المصدر:')) ?></span>
-      <?php foreach ($srcOn as $k => $l): ?><button type="button" aria-pressed="false" class="mk-stat-chip inline-flex items-center gap-1 rounded-full border border-ink-200 bg-white px-2.5 py-1 text-ink-700 hover:border-brand-300 [&.mk-on]:border-brand-400 [&.mk-on]:bg-brand-50 [&.mk-on]:text-brand-800" data-mk-stat="<?= e($k) ?>" data-mk-test="src=<?= e($k) ?>"><?= ui_icon($ics[$k][0], 'w-3.5 h-3.5') ?><?= e($l) ?> <b class="tabular-nums"><?= (int)$counts[$k] ?></b></button><?php endforeach; ?>
+      <?php foreach ($srcOn as $k => $l): ?><button type="button" aria-pressed="false" class="mk-stat-chip inline-flex items-center gap-1 rounded-full border border-ink-200 bg-white px-2.5 py-1 text-ink-700 hover:border-brand-300 [&.mk-on]:border-brand-400 [&.mk-on]:bg-brand-50 [&.mk-on]:text-brand-800" data-mk-stat="<?= e($k) ?>" data-mk-test="src=<?= e($k) ?>"><?= ui_icon($ics[$k][0], 'w-3.5 h-3.5') ?><?= e($l) ?> <b class="tabular-nums"><?= number_format((int)$counts[$k]) ?></b></button><?php endforeach; ?>
     </div>
     <?php endif; ?>
 
@@ -160,25 +191,7 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $t
         <span role="button" tabindex="0" data-mk-sort="name"><?= e(t('الشركة')) ?></span><span role="button" tabindex="0" data-mk-sort="ind"><?= e(t('المجال')) ?></span><span role="button" tabindex="0" data-mk-sort="emp"><?= e(t('الموظفون')) ?></span>
         <span role="button" tabindex="0" data-mk-sort="loc"><?= e(t('الموقع')) ?></span><span role="button" tabindex="0" data-mk-sort="ppl"><?= e(t('الأشخاص')) ?></span><span role="button" tabindex="0" data-mk-sort="st"><?= e(t('الحالة')) ?></span><span role="button" tabindex="0" data-mk-sort="src"><?= e(t('المصدر')) ?></span><span></span></div>
       <div id="tg-list" data-mk-body>
-      <?php foreach ($rows as $r): $s = $r['source'] ?: 'apollo'; $loc = tg_place($r); $ppl = (int)$r['people_n']; $ini = mb_strtoupper(mb_substr($r['name'], 0, 1)); $stk = tg_status($r); $bare = $r['industry'] ? 0 : 1; ?>
-        <div class="mk-row tg-row sl-tg <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-src="<?= e($s) ?>" data-st="<?= e($stk) ?>" data-bare="<?= $bare ?>" data-ind="<?= e(mb_strtolower((string)$r['industry'])) ?>" data-cty="<?= e(mb_strtolower(tg_country((string)$r['country']))) ?>" data-reach="<?= (int)$r['phones'] + (int)$r['emails'] ? 1 : 0 ?>" data-stt="<?= e($stl[$stk][0]) ?>" data-srct="<?= e($src[$s]) ?>" data-deal="<?= (float)$r['deal_sum'] > 0 ? e((string)(float)$r['deal_sum']) : '' ?>" data-emp="<?= (int)$r['employees'] ?>" data-loc="<?= e($loc) ?>" data-industry="<?= e(tg_ar('ind', (string)$r['industry'])) ?>" data-q="<?= e(mb_strtolower($r['name'] . ' ' . $r['domain'] . ' ' . $r['industry'] . ' ' . $loc . ' ' . $r['country'] . ' ' . tg_ar('ind', (string)$r['industry']) . ' ' . $r['city'] . ' ' . $r['country'])) ?>"
-          data-s-name="<?= e(mb_strtolower($r['name'])) ?>" data-s-ind="<?= e(mb_strtolower((string)$r['industry'])) ?>" data-s-emp="<?= (int)$r['employees'] ?>" data-s-loc="<?= e(mb_strtolower($loc)) ?>" data-s-ppl="<?= (int)$r['people_n'] ?>" data-s-src="<?= e($s) ?>" data-s-st="<?= $stw[$stk] ?>"
-          data-name="<?= e($r['name']) ?>" data-domain="<?= e((string)$r['domain']) ?>" data-logo="<?= e((string)$r['logo']) ?>" data-sub="<?= e(implode(' · ', array_filter([tg_ar('ind', (string)$r['industry']), $loc, $r['employees'] ? number_format((int)$r['employees']) . ' ' . t('موظف') : '']))) ?>">
-          <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد %s', $r['name'])) ?>">
-          <span class="flex items-center gap-3 min-w-0">
-            <span class="mk-av"><?php if (preg_match('~^https://~i', (string)$r['logo'])): ?><img src="<?= e($r['logo']) ?>" alt="" class="w-full h-full object-contain bg-white" loading="lazy" referrerpolicy="no-referrer" data-ini="<?= e($ini) ?>"><?php else: ?><?= e($ini) ?><?php endif; ?></span>
-            <span class="min-w-0"><button type="button" class="block max-w-full text-start font-bold text-ink-900 truncate" data-nm data-open-co dir="auto" title="<?= e($r['name']) ?>"><?= e($r['name']) ?></button><span class="sl-dom" data-c="dom" dir="ltr"><?= e((string)$r['domain']) ?></span></span>
-          </span>
-          <span class="sl-c text-sm text-ink-600 truncate<?= $r['industry'] ? '' : ' sl-nil' ?>" data-c="ind" data-l="<?= e(t('المجال')) ?>" dir="auto" title="<?= e(tg_ar('ind', (string)$r['industry'])) ?>"><?php if (!$r['industry'] && !$r['employees'] && $loc === ''): ?><?php if ($r['domain']): ?><button type="button" class="mk-pill" data-enrich title="<?= e(t('إكمال البيانات')) ?>"><?= e(t('بيانات ناقصة')) ?></button><?php else: ?><span class="mk-pill"><?= e(t('بيانات ناقصة')) ?></span><?php endif; ?><?php else: ?><?= e($r['industry'] ? tg_ar('ind', (string)$r['industry']) : '-') ?><?php endif; ?></span>
-          <span class="sl-c text-sm text-ink-600 tabular-nums<?= $r['employees'] ? '' : ' sl-nil' ?>" data-c="emp" data-l="<?= e(t('الموظفون')) ?>"><?= $r['employees'] ? number_format((int)$r['employees']) : '-' ?></span>
-          <span class="sl-c text-sm text-ink-600 truncate<?= $loc !== '' ? '' : ' sl-nil' ?>" data-c="loc" data-l="<?= e(t('الموقع')) ?>" dir="auto" title="<?= e($loc) ?>"><?= e($loc ?: '-') ?></span>
-          <span class="sl-c sl-ppl text-sm<?= $ppl ? '' : ' sl-nil' ?>" data-c="ppl" data-l="<?= e(t('الأشخاص')) ?>"><b class="tabular-nums"><?= $ppl ?></b><i data-h="phone" role="img" aria-label="<?= e(t('لديك أرقام')) ?>" title="<?= e(t('لديك أرقام')) ?>"<?= (int)$r['phones'] ? '' : ' hidden' ?>><?= ui_icon('phone', 'w-3.5 h-3.5') ?></i><i data-h="mail" role="img" aria-label="<?= e(t('لديك بريد')) ?>" title="<?= e(t('لديك بريد')) ?>"<?= (int)$r['emails'] ? '' : ' hidden' ?>><?= ui_icon('mail', 'w-3.5 h-3.5') ?></i></span>
-          <span class="sl-c sl-st min-w-0" data-l="<?= e(t('الحالة')) ?>"><span class="mk-pill <?= $stl[$stk][1] ?>"><?= e($stl[$stk][0]) ?></span><?php if ((int)$r['mates_n']): ?><span class="block text-[11px] text-ink-500 mt-0.5" data-mates title="<?= e(t('زميل لك يتابع أشخاصًا من هذه الشركة. نسّق مع المدير قبل مراسلتهم.')) ?>"><?= e(t('لدى زميل')) ?></span><?php endif; ?><?php if ((float)$r['deal_sum'] > 0): ?><span class="block text-[11px] text-ink-500 tabular-nums mt-0.5"><?= number_format((float)$r['deal_sum']) . ($cur !== '' ? ' ' . e($cur) : '') ?></span><?php endif; ?></span>
-          <span class="sl-c sl-src" data-l="<?= e(t('المصدر')) ?>"><span class="mk-pill <?= $pill[$s] ?>"><?= e($src[$s]) ?></span></span>
-          <span class="mk-acts"><?php $nd = $r['domain'] ? '' : ' hidden'; ?><button type="button" class="mk-act" data-enrich<?= $nd ?> title="<?= e(t('إكمال البيانات')) ?>" aria-label="<?= e(t('إكمال بيانات %s', $r['name'])) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></button><a class="mk-act" data-site<?= $nd ?> href="https://<?= e((string)$r['domain']) ?>" target="_blank" rel="noopener" title="<?= e(t('موقع الشركة')) ?>" aria-label="<?= e(t('موقع %s', $r['name'])) ?>"><?= ui_icon('link', 'w-4 h-4') ?></a>
-            <?php if ($canManage): ?><button type="button" class="mk-act" data-rm title="<?= e(t('إزالة من القائمة')) ?>" aria-label="<?= e(t('إزالة %s من القائمة', $r['name'])) ?>"><?= ui_icon('trash', 'w-4 h-4') ?></button><?php endif; ?></span>
-        </div>
-      <?php endforeach; ?>
+      <?= $rowsHtml($rows) ?>
       </div>
       <div data-mk-empty class="ds-state hidden m-4"><span class="ds-state-ico"><?= ui_icon('search', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e($rows ? t('لا توجد شركات بهذه التصفية') : t('لا توجد شركات بعد')) ?></b><p class="ds-state-text"><?= e($rows ? t('غيّر البحث أو امسح التصفية لترى كل الشركات.') : t('أضف نطاق شركة من الأعلى، أو اضغط «اقترح شركات». والشركات التي تتواصل معك تُضاف هنا تلقائيًا.')) ?></p>
         <div class="ds-state-actions"><button type="button" class="btn-ghost" data-tg-clear<?= $rows ? '' : ' hidden' ?>><?= e(t('مسح البحث والتصفية')) ?></button><button type="button" class="btn-primary" data-tg-first<?= $rows ? ' hidden' : '' ?>><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('إضافة أول شركة')) ?></button></div></div>
@@ -213,8 +226,8 @@ render(t('الشركات المستهدفة'), 'crm', function () use ($rows, $t
         <?php if ($canManage): ?><div class="flex justify-end pt-2 border-t border-ink-100"><button type="button" id="tg-remove" class="btn-ghost !py-1 !text-xs !text-red-600"><?= e(t('إزالة من القائمة')) ?></button></div><?php endif; ?>
       </div>
     </dialog>
-    <script>window.TG = <?= json_encode(['csrf' => csrf_token(), 'url' => url('crm'), 'apollo' => $hasApollo, 'reveal' => $canReveal, 'connectUrl' => url('connectors'),
-        'canRm' => $canManage, 'L' => ['back' => t('استعادة'), 'none' => t('لا يوجد أشخاص من هذه الشركة لديك بعد.'), 'others' => t('عدد الأشخاص المسجّلين لدى زملائك: %s'), 'noApollo' => t('اربط Apollo لترى أهم الأشخاص في الشركة.'), 'goConn' => t('فتح التكاملات'), 'domDone' => t('حُفظ النطاق.'), 'noDomainAdd' => t('أضف نطاق الشركة في الأعلى لنجد أهم أشخاصها في Apollo.'), 'noDomain' => t('الشركات المحددة ليس لها نطاق. افتح الشركة وأضف نطاقها أولًا.'),
+    <script>window.TG = <?= json_encode(['max' => (int)$pg['max'], 'sync' => $syncDue, 'csrf' => csrf_token(), 'url' => url('crm'), 'apollo' => $hasApollo, 'reveal' => $canReveal, 'connectUrl' => url('connectors'),
+        'canRm' => $canManage, 'L' => ['csvAll' => t('يشمل الملف كل الشركات المطابقة: %s'), 'newCo' => t('شركات جديدة تواصلت معك: %s'), 'back' => t('استعادة'), 'none' => t('لا يوجد أشخاص من هذه الشركة لديك بعد.'), 'others' => t('عدد الأشخاص المسجّلين لدى زملائك: %s'), 'noApollo' => t('اربط Apollo لترى أهم الأشخاص في الشركة.'), 'goConn' => t('فتح التكاملات'), 'domDone' => t('حُفظ النطاق.'), 'noDomainAdd' => t('أضف نطاق الشركة في الأعلى لنجد أهم أشخاصها في Apollo.'), 'noDomain' => t('الشركات المحددة ليس لها نطاق. افتح الشركة وأضف نطاقها أولًا.'),
         'nobody' => t('لم يجد Apollo أشخاصًا آخرين.'), 'reveal' => t('كشف البيانات'), 'busy' => t('جارٍ الكشف…'), 'err' => t('تعذّر تنفيذ الطلب. تحقق من الاتصال وحاول مرة أخرى.'), 'retry' => t('إعادة المحاولة'),
         'aiBusy' => t('جارٍ البحث عن شركات…'), 'aiDone' => t('الشركات المضافة: %s'), 'aiNone' => t('لم نجد شركات جديدة هذه المرة. حدّث قاعدة المعرفة أو حاول لاحقًا.'), 'aiOff' => t('اقتراح الشركات يحتاج إلى ربط مزوّد ذكاء اصطناعي من التكاملات.'), 'confirmRm' => t('إزالة هذه الشركة من القائمة؟ أشخاصها يبقون في العملاء، ويمكنك استعادتها.'),
         'confirmRmN' => t('إزالة %s من الشركات من القائمة؟ أشخاصها يبقون في العملاء، ويمكنك استعادتها.'), 'rm' => t('إزالة'), 'rmDone' => t('أُزيلت من القائمة: %s'), 'rmFail' => t('أُزيلت %s، وتعذّرت إزالة %s. حاول مرة أخرى.'), 'open' => t('فتح'), 'hasEmail' => t('له بريد'), 'hasPhone' => t('له رقم'), 'enBusy' => t('جارٍ إكمال البيانات… %s من %s'), 'enOne' => t('جارٍ إكمال البيانات…'), 'emp' => t('موظف'), 'enDone' => t('اكتملت البيانات.'), 'enNone' => t('لم نجد بيانات إضافية لهذه الشركة.'), 'enN' => t('اكتملت بيانات %s من %s'), 'enMax' => t('يمكنك إكمال بيانات 50 شركة في المرة الواحدة. سنبدأ بأول 50.'),

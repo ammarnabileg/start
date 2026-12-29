@@ -1754,4 +1754,8 @@ return [
     '109_mcp_token_expiry' => [
         "ALTER TABLE mcp_tokens ADD COLUMN ttl_days SMALLINT UNSIGNED NULL, ADD COLUMN expires_at DATETIME NULL",
     ],
+    // ربط العملاء بشركاتهم يبحث بالنطاق والاسم: كان يمر على كل شركات المساحة لكل عميل
+    '117_company_lookup' => [
+        "ALTER TABLE crm_companies ADD INDEX ws_dom (workspace_id, domain(64)), ADD INDEX ws_name (workspace_id, name(64))",
+    ],
 ];
