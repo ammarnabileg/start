@@ -4107,3 +4107,7 @@ body.dz-typing .dz-props{display:none}
 .adm-wsl{margin-top:.375rem;max-height:13rem;overflow-y:auto;border:1px solid var(--ui-line);border-radius:.75rem}
 .adm-wsl li{display:flex;justify-content:space-between;gap:.75rem;align-items:center;min-height:40px;padding:.375rem .75rem;font-size:.875rem;cursor:pointer;color:rgb(var(--ink-900))}.adm-wsl li span{min-width:0;overflow-wrap:anywhere}.adm-wsl li bdi{flex:none;font-size:.75rem;color:rgb(var(--ink-500))}
 .adm-wsl li:hover,.adm-wsl li[aria-selected=true]{background:rgb(var(--ink-100))}
+/* نافذة الشركة: القطاعات والشارات في سطر بعرض النافذة، لا في عمود الاسم الضيق */
+#vd-dlg .mk-dlg-head{flex-wrap:wrap;row-gap:.5rem}#vd-dlg .mk-dlg-head>.flex-1{flex:1 1 0}
+.vd-hrow{order:20;flex:1 0 100%;min-width:0}.vd-hrow .vd-secs{margin-top:0}.vd-hrow:not(:has(>:not([hidden]))){display:none}
+.vd-dom{display:inline-block;min-height:24px;line-height:24px;color:rgb(var(--brand-700));text-underline-offset:3px;overflow-wrap:anywhere}.vd-dom:hover{text-decoration:underline}@media(pointer:coarse){.vd-dom{min-height:36px;line-height:36px}}
