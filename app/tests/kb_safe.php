@@ -23,7 +23,7 @@ $row = function (int $id) use ($db) { return $db->query("SELECT * FROM kb_files 
 // 05 و17
 $ar = "الاسم,السعر\nغسيل سجاد فاخر,120 ريال\nتنظيف كنب,80 ريال";
 $r = $up('prices.csv', iconv('UTF-8', 'CP1256', $ar)); $is('05 Windows Arabic is read', [$r['ok'] ?? null, strpos((string)($row((int)($r['id'] ?? 0))['content'] ?? ''), 'غسيل سجاد فاخر') !== false], [true, true]);
-$r = $up('uni.txt', "\xFF\xFE" . mb_convert_encoding($ar, 'UTF-16LE', 'UTF-8')); $is('05 Unicode text is read', strpos((string)($row((int)($r['id'] ?? 0))['content'] ?? ''), 'تنظيف كنب') !== false, true);
+$r = $up('uni.txt', "\xFF\xFE" . mb_convert_encoding($ar . "\nغسيل ستائر,60 ريال", 'UTF-16LE', 'UTF-8')); $is('05 Unicode text is read', strpos((string)($row((int)($r['id'] ?? 0))['content'] ?? ''), 'تنظيف كنب') !== false, true);
 $c0 = (int)$db->query("SELECT COUNT(*) FROM kb_files WHERE workspace_id = $wid")->fetchColumn();
 foreach (['', 'x', "  \n a b c \n"] as $i => $b) { $r = $up("e$i.txt", $b); $is("17 empty file $i refused", isset($r['error']), true); }
 $is('17 nothing stored', (int)$db->query("SELECT COUNT(*) FROM kb_files WHERE workspace_id = $wid")->fetchColumn(), $c0);
@@ -84,4 +84,48 @@ $r = json_decode($web('p=knowledge&ajax=rows&k=faq'), true); $is('12 all rows ar
 $r = json_decode($web('p=knowledge&ajax=rows&k=pos_offers'), true); $is('12 services come with their cards', [array_keys($r['sec'] ?? []), substr_count($r['sec']['services']['html'] ?? '', 'kb-svc"')], [['services', 'pos_offers'], 60]);
 $is('12 other sections refused', isset(json_decode($web('p=knowledge&ajax=rows&k=company'), true)['error']), true);
 kb_save($wid, 'faq', ['rows' => array_slice($F, 0, 50)]); $is('12 fifty stay in the page', preg_match('/data-section="faq"[^>]*data-cold/', $web('p=knowledge')), 0);
+// 23 و24: كلمات كاملة بحروف موحدة
+foreach ([['اريد محامين', 'محامي', false], ['كلمت المحامي', 'محامي', true], ['ابلغ عنكم', 'أبلغ', true], ['عايز فلوسي!', 'فلوسي', true], ['وللمحامي حق', 'محامي', true], ['refund please', 'Refund', true], ['refunded', 'refund', false], ['x', '', false]] as $x) $is("23 {$x[0]} / {$x[1]}", kb_has_word($x[0], $x[1]), $x[2]);
+$is('24 discounts and place', kb_intent('في مكانكم خصومات'), ['services', 'contact']); $is('24 part of a word', kb_intent('قرأت احكام المسابقة'), []);
+foreach (['بكام الغسيل' => 'services', 'والأسعار؟' => 'services', 'بتفتحوا امتى' => 'hours', 'هيوصل لحد البيت' => 'policy', 'فين الفرع' => 'contact', 'do you deliver' => 'policy', 'يوم الجمعة' => 'hours', 'بالتقسيط' => 'policy'] as $q => $w) $is("24 $q", in_array($w, kb_intent($q), true), true);
+// 31 و55
+$r = $post('kb_save', ['section' => 'contact', 'base' => '', 'd' => ['website' => 'watad-example.com', 'mail' => 'a@b.co', 'phone' => '٠٥٠١٢٣٤٥٦٧']]); $is('31 good values', [$r['ok'] ?? $r, $r['soft'] ?? null, preg_match('/^\d\d:\d\d$/', (string)($r['at'] ?? ''))], [true, '', 1]);
+$r = $post('kb_save', ['section' => 'contact', 'base' => $r['rev'], 'd' => ['website' => 'zz bad', 'mail' => 'nope', 'phone' => 'abc', 'social' => 'kept']]); unset($GLOBALS['__kb_cache'][$wid]); $k = kb_get($wid)['contact'];
+$is('31 bad values keep the old ones', [$r['ok'] ?? $r, $r['soft'] !== '', $k['website'], $k['mail'], $k['phone'], $k['social']], [true, true, 'watad-example.com', 'a@b.co', '٠٥٠١٢٣٤٥٦٧', 'kept']);
+// 27
+$r = $post('kb_save', ['section' => 'contact', 'base' => 'old', 'd' => ['website' => 'x.com']]); $is('27 conflict shows the other side', [$r['conflict'] ?? null, $r['cur']['social'] ?? null, $r['last']['by'] ?? null, $r['rev'] !== ''], [true, 'kept', 'Kb', true]);
+// 28 و29
+$is('28 scope alone is empty', kb_filled(['rows' => [['name' => '', 'scope' => 'x']]], 'rows'), false); $is('29 defaults are not data', [kb_filled(['style' => [], 'langs' => [], 'lang_rule' => 'match', 'dialect' => 'match', 'emoji' => 'light', 'notes' => ''], 'tone'), kb_filled(['emoji' => 'none'], 'tone')], [false, true]);
+// 25 و49
+$r1 = $up('same1.txt', 'نص طويل كفاية عن الشركة وخدماتها'); $r2 = $up('same2.txt', 'نص طويل كفاية عن الشركة وخدماتها'); $is('25 same text once', [$r1['ok'] ?? $r1, $r2['same'] ?? null], [true, $r1['id']]);
+$r = $up('same3.txt', 'نص طويل كفاية عن الشركة وخدماتها', ['replace' => $r1['id']]); $is('25 replace still works', $r['ok'] ?? $r, true);
+$r = $up('old.xls', 'binary content of an old file'); $is('49 old Excel says what to do', strpos((string)($r['error'] ?? ''), 'xlsx') !== false, true);
+// 42 و41
+$db->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, chunked, chars) VALUES (?, 'huge.txt', 'text/plain', 1, 'big', 'p', 1, 1100000)")->execute([$wid]); $hid = (int)$db->lastInsertId();
+$ch = array_map(function ($i) { return ($i === 900 ? 'needle ' : '') . "part $i " . str_repeat('a', 890); }, range(1, 1300)); kb_chunks_put($wid, $hid, $ch);
+$r = $post('kb_file_get', ['id' => $hid]); $is('41 first page only', [$r['paged'] ?? null, $r['pg'], $r['pages'], strlen(json_encode($r)) < 100000], [1, 0, 22, true]);
+$r = $post('kb_file_get', ['id' => $hid, 'find' => 'needle']); $is('41 search finds the page', [$r['pg'] ?? $r, $r['hit'] ?? null, strpos((string)($r['content'] ?? ''), 'needle') !== false], [14, 900, true]);
+$r = $post('kb_file_get', ['id' => $hid, 'find' => 'needle', 'after' => 900]); $is('41 search wraps', $r['hit'] ?? null, 900); $r = $post('kb_file_get', ['id' => $hid, 'find' => 'zzzz']); $is('41 nothing found', $r['none'] ?? null, 1);
+$x = $web('p=knowledge', ['_csrf' => $t, 'action' => 'kb_file_get', 'id' => $hid, 'raw' => 1]); $is('41 whole text downloads', [substr_count($x, 'part '), strpos($x, 'part 1300 ') !== false], [1300, true]);
+$is('42 limit is checked before writing', (bool)preg_match('/mb_strlen\(\$nc\) > 4000000\) \$json/', (string)file_get_contents(__DIR__ . '/../pages/knowledge.php')), true);
+// 37
+$r = $post('kb_rows_read', ['section' => 'services', 'text' => "السعر\tاسم الخدمة\tالقسم\n10\tغسيل\tمنازل\n20\tكي\t"]); $is('37 titles in any order', [$r['rows'][0] ?? $r, count($r['rows'] ?? [])], [['name' => 'غسيل', 'details' => '', 'price' => '10', 'scope' => 'منازل'] == ($r['rows'][0] ?? null) ? $r['rows'][0] : null, 2]);
+$r = $post('kb_rows_read', ['section' => 'faq', 'text' => "هل يوجد ضمان؟\tنعم\nكم المدة؟\t\"سطر\nثان\""]); $is('37 no titles, cell with a new line', [count($r['rows'] ?? []), $r['rows'][1]['a'] ?? null], [2, "سطر\nثان"]);
+$f = tempnam(sys_get_temp_dir(), 'kb'); file_put_contents($f, iconv('UTF-8', 'CP1256', "السؤال;الإجابة\nسؤال;جواب")); $r = $post('kb_rows_read', ['section' => 'faq', 'file' => new CURLFile($f, 'text/csv', 'a.csv')], true); unlink($f); $is('37 Windows CSV', $r['rows'] ?? $r, [['q' => 'سؤال', 'a' => 'جواب']]);
+$r = $post('kb_rows_read', ['section' => 'company', 'text' => 'a']); $is('37 other sections refused', isset($r['error']), true);
+// 51 و39
+$w3 = $wid; $ids = []; for ($i = 0; $i < 120; $i++) { $db->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, chars) VALUES (?, ?, 'text/plain', 1, 'text', 'c', 1)")->execute([$wid, "bulk $i.txt"]); $ids[] = (int)$db->lastInsertId(); }
+$h = $web('p=knowledge'); $is('39 fifty files in the page', substr_count($h, 'class="kb-file ') - substr_count($h, 'data-auto="1"'), 50); $seen = []; for ($o = 0, $g = 0; $g < 9; $o += 50, $g++) { $j = json_decode($web("p=knowledge&ajax=files&off=$o"), true); preg_match_all('/data-id="(\d+)"/', $j['html'], $m); $seen = array_merge($seen, $m[1]); if (!$j['more']) break; }
+$is('39 every file once', [count($seen), count(array_unique($seen))], array_fill(0, 2, (int)$db->query("SELECT COUNT(*) FROM kb_files WHERE workspace_id = $wid")->fetchColumn()));
+$j = json_decode($web('p=knowledge&ajax=files&q=' . urlencode('bulk 11')), true); $is('39 search by name', substr_count($j['html'], 'class="kb-file '), 11);
+$ex = json_encode($db->query("EXPLAIN SELECT id FROM kb_files WHERE workspace_id = $wid AND method <> 'auto_brief' ORDER BY id DESC LIMIT 51")->fetchAll()); $is('40 no sorting of every file', strpos($ex, 'filesort'), false);
+$db->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, chars) VALUES (?, 'other', 'text/plain', 1, 'text', 'c', 1)")->execute([$w2]); $oid = (int)$db->lastInsertId();
+$r = $post('kb_files_bulk', ['op' => 'off', 'ids' => "{$ids[0]},{$ids[1]},$oid"]); $is('51 stop some, not another company', [count($r['ids'] ?? []), (int)$row($ids[0])['enabled'], (int)$row($oid)['enabled']], [2, 0, 1]);
+$r = $post('kb_files_bulk', ['op' => 'delete', 'ids' => implode(',', $ids) . ",$oid"]); $is('51 delete', [count($r['ids'] ?? []), $row($ids[5]), (int)$row($oid)['id']], [120, false, $oid]);
+// 43 و44 و45 و48
+$post('kb_save', ['section' => 'focus', 'base' => '', 'd' => ['text' => 'سطر أول']]); kb_save($wid, 'focus', ['text' => 'سطر ثان'], true); $r = $post('kb_hist_list', ['section' => 'focus']); $hh = $r['items'][0] ?? null; $is('43 length is stored', [$hh['n'] ?? $r, (int)$db->query('SELECT chars FROM kb_history WHERE id = ' . (int)($hh['id'] ?? 0))->fetchColumn()], [7, 7]);
+$r = $post('kb_hist_get', ['id' => $hh['id'] ?? 0]); $is('44 both versions', [$r['text'] ?? $r, $r['now'] ?? null], ['سطر أول', 'سطر ثان']);
+$r = $post('kb_test', ['message' => ' ']); $is('45 empty message first', in_array($r['error'] ?? null, ['اكتب رسالة العميل أولًا.', "Write the customer's message first."], true), true);
+$is('48 unknown export refused', [strpos($web('p=knowledge&export=pdf'), '# ') === 0, strpos($web('p=knowledge&export=pdf'), 'md') !== false], [false, true]);
+$h = $web('p=knowledge'); $is('46 and 47 names for readers', [strpos($h, 'id="kb-out" class="mt-4" role="status"') !== false, strpos($h, 'aria-labelledby="kbs-h"') !== false], [true, true]);
 echo $bad ? "$bad failed of $n\n" : "OK: $n knowledge checks\n"; exit($bad ? 1 : 0);
