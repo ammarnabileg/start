@@ -8,10 +8,14 @@
   function form(a) { var i = $('input[name=action][value="' + a + '"]'); return i ? i.form : null; }
   if (window.__csetOn === document.getElementById('cs-grid')) return; window.__csetOn = document.getElementById('cs-grid');
 
+  /* بعد رفض الحفظ: ما كتبه المستخدم يعود إلى خاناته قبل رسم الألوان والمعاينة، ويُعلَّم أنه غير محفوظ في آخر الملف */
+  var oldF = C.old && C.old.f && form(C.old.a), oldE = [];
+  if (oldF) Object.keys(C.old.f).forEach(function (n) { var x = oldF.elements[n], v = C.old.f[n]; if (!x || !x.tagName) return; if (x.type === 'checkbox') x.checked = !!v; else x.value = v; oldE.push(x); });
+
   /* استرجاع عميل محذوف أو مدموج */
   var tl = $('.cs-trash'); if (tl) tl.addEventListener('click', function (e) { var b = e.target.closest('[data-back]'); if (!b || b.disabled) return; b.disabled = true;
     var f = new FormData(), say = window.fxToast || function () {}; f.append('_csrf', tl.dataset.csrf); f.append('action', 'restore'); f.append('trash', b.dataset.back);
-    fetch(tl.dataset.api, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) { b.disabled = false; return say(j.error || T.err, 'error'); } b.closest('li').remove(); say(T.back, 'success'); }).catch(function () { b.disabled = false; say(T.err, 'error'); }); });
+    fetch(tl.dataset.api, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) { b.disabled = false; return say(j.error || T.err, 'error'); } b.closest('li').remove(); say(j.note ? T.back + ' ' + j.note : T.back, 'success'); }).catch(function () { b.disabled = false; say(T.err, 'error'); }); });
   /* زر حذف بدل مربع الاختيار */
   function trash(cb) { var row = cb.closest('div'), lb = cb.closest('label'); if (!lb) return; lb.className = 'cs-del'; lb.title = lb.title || T.del; lb.lastChild.nodeType === 3 && (lb.lastChild.textContent = ''); if (cb.disabled) lb.style.opacity = '.4';
     lb.insertAdjacentHTML('beforeend', ic('trash'));
@@ -37,6 +41,7 @@
       st.querySelector('b').textContent = p.textContent; st.querySelector('.st-dot').className = 'st-dot ' + p.className.replace(/\b(rounded-full|hidden|st-pill|w-24|shrink-0|text-center|text-\[11px\]|px-2|py-0\.5)(?=\s|$)/g, ''); st.style.opacity = r.classList.contains('cs-gone') ? '.35' : ''; }); }
     rows.forEach(function (r, ri) { var p = r.querySelector('span.rounded-full'), inp = r.querySelector('[name^="label["]'), sel = r.querySelector('select');
       p.classList.add('hidden'); r.classList.add('cs-row'); r.insertAdjacentHTML('afterbegin', '<span class="sl-no" aria-hidden="true">' + (ri + 1) + '</span>');
+      if (oldF === fs) p.className = 'rounded-full hidden ' + C.pal[sel.value];
       sw(sel, function (c) { p.className = 'rounded-full hidden ' + C.pal[c]; paint(); });
       inp.addEventListener('input', function () { p.textContent = inp.value || '…'; paint(); });
       var n = r.querySelector('.w-10'); if (n) n.className = 'cs-cnt';
@@ -48,7 +53,14 @@
   var fp = form('pipes');
   if (fp) { fp.classList.add('cs-pp'); $$('[name^="pl["]', fp).forEach(function (i) { var r = i.closest('div'); r.classList.add('cs-pipe'); r.insertAdjacentHTML('afterbegin', '<span class="cs-pi">' + ic('route') + '</span>');
       var d = r.querySelector('[name^="pdel["]'); if (d) trash(d); else r.insertAdjacentHTML('beforeend', '<em class="cs-main">' + esc(T.main) + '</em>'); });
-    if (fp.new_pipe) fp.new_pipe.classList.add('cs-addin'); }
+    if (fp.new_pipe) fp.new_pipe.classList.add('cs-addin');
+    // إلى أين ينتقل العملاء، وكم عددهم، في سؤال التأكيد نفسه
+    var q0 = fp.getAttribute('data-confirm'), del = $$('[name^="pdel["]', fp), ask = function () { var m = [];
+      del.forEach(function (x) { var s = fp.elements[x.name.replace('pdel', 'pto')], n = +x.dataset.n || 0; s.hidden = !(x.checked && n); if (!x.checked) return;
+        [].forEach.call(s.options, function (o) { var d = fp.elements['pdel[' + o.value + ']']; o.disabled = !!(d && d.checked); if (o.disabled && o.selected) s.value = 'sales'; });
+        m.push((n ? T.pdel : T.pdel0).split('%s').join(x.dataset.pn).replace('%n', n.toLocaleString('en-US')).replace('%t', s.selectedOptions[0] ? s.selectedOptions[0].dataset.l || s.selectedOptions[0].textContent.replace(/^[^:]*:\s*/, '') : '')); });
+      fp.setAttribute('data-confirm', m.length ? m.join(' ') + ' ' + T.go : q0); };
+    fp.addEventListener('change', ask); ask(); }
 
   /* ---------- قالب الإيميل ---------- */
   var fm = form('mailtpl');
@@ -83,6 +95,7 @@
     f.addEventListener('submit', function (e) { setTimeout(function () { if (e.defaultPrevented) return; sending = true; var x = b || f.querySelector('button'); if (x) x.disabled = true; }, 0); });
     if (!b) return; b.classList.add('cs-save'); b.disabled = true; var on = function () { b.disabled = false; b.classList.add('dirty'); dirty = true; };
     f.addEventListener('input', on); f.addEventListener('change', on); f.addEventListener('click', function (e) { if (e.target.closest('[data-c],[data-mc]')) on(); }); });
+  oldE.forEach(function (x) { x.dispatchEvent(new Event(x.type === 'checkbox' || x.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); });
   window.addEventListener('beforeunload', function (e) { if (dirty && !sending && document.getElementById('cs-grid') === window.__csetOn) { e.preventDefault(); e.returnValue = T.leave; } });
   window.addEventListener('pageshow', function (e) { if (e.persisted) { sending = false; $$('#cs-grid button').forEach(function (b) { b.disabled = false; }); } });
   $$('[data-dev]').forEach(function (b) { b.addEventListener('click', function () { var w = b.closest('.mt-side'); $$('[data-dev]', w).forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); w.classList.toggle('mob', b.dataset.dev === 'm'); }); });
