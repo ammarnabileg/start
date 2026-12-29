@@ -139,3 +139,18 @@ function ms_lead_add(array $p): array
     if (!empty($l['locked'])) throw new RuntimeException(t('هذه البيانات مسجّلة بالفعل لعميل لدى زميل آخر.'));
     if (empty($l['merged'])) crm_act_add((int)$l['id'], 'note', t('أُضيف من رسالة بريد')); return $l;
 }
+
+/** من راسلوك من شركة المرسل: من بريد العضو نفسه فقط، ولا يُحفظ شيء. البريد المجاني ليس شركة */
+function ms_people(int $uid, string $em, string $e): array
+{
+    $e = mb_strtolower(trim($e)); if (!filter_var($e, FILTER_VALIDATE_EMAIL) || mo_base($e) === '') return ['p' => []];
+    $d = mo_base($e); $o = [];
+    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/messages?$top=250&$select=from,receivedDateTime,isDraft&$search=' . rawurlencode('"from:' . $d . '"'));
+    foreach ((array)($j['value'] ?? []) as $x) {
+        $f = mi_who((array)($x['from'] ?? [])); $k = mb_strtolower($f['e']); $t = (string)($x['receivedDateTime'] ?? '');
+        if (!empty($x['isDraft']) || !filter_var($k, FILTER_VALIDATE_EMAIL) || $k === mb_strtolower($em) || mo_base($k) !== $d) continue;
+        if (!isset($o[$k])) $o[$k] = ['n' => $f['n'], 'e' => $k, 'c' => 0, 't' => $t]; $o[$k]['c']++; if ($t > $o[$k]['t']) { $o[$k]['t'] = $t; $o[$k]['n'] = $f['n']; }
+    }
+    usort($o, function ($a, $b) { return strcmp($b['t'], $a['t']); }); $n = count($o); $kd = $o ? mi_kinds(array_column($o, 'e')) : [];
+    return ['p' => array_map(function ($x) use ($kd) { return ['n' => $x['n'], 'e' => $x['e'], 'c' => $x['c'], 'd' => fmt_date($x['t'], 'd/m/Y'), 'k' => $kd[$x['e']] ?? '']; }, array_slice($o, 0, 50)), 'n' => $n, 'more' => !empty($j['@odata.nextLink'])];
+}
