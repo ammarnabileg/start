@@ -594,13 +594,40 @@ function crm_add_to_sequence(array $l, string $seq, string $acc, string $seqName
 function crm_add_tag(int $leadId, string $tag): bool
 {
     $tag = mb_substr(trim(str_replace([',', '،'], ' ', $tag)), 0, 30); if ($tag === '') return false;
-    $st = db()->prepare('SELECT tags FROM crm_leads WHERE id = ? AND workspace_id = ?'); $st->execute([$leadId, (int)ws('id')]);
-    $cur = array_filter(array_map('trim', explode(',', (string)$st->fetchColumn())));
-    foreach ($cur as $x) if (mb_strtolower($x) === mb_strtolower($tag)) return false;
-    $cur[] = $tag; $all = implode(', ', $cur);
-    if (count($cur) > 12 || mb_strlen($all) > 255) throw new CrmException(t('وصل العميل إلى الحد الأقصى من التاجات (12). احذف تاجًا أولًا.'));
-    db()->prepare('UPDATE crm_leads SET tags = ? WHERE id = ? AND workspace_id = ?')->execute([$all, $leadId, (int)ws('id')]);
-    return true;
+    /* جملة واحدة: تاجان من نافذتين معًا يبقيان كلاهما */
+    $up = db()->prepare("UPDATE crm_leads SET tags = IF(COALESCE(tags, '') = '', ?, CONCAT(tags, ', ', ?)) WHERE id = ? AND workspace_id = ? AND NOT FIND_IN_SET(LOWER(?), LOWER(REPLACE(COALESCE(tags, ''), ', ', ',')))
+        AND (COALESCE(tags, '') = '' OR (CHAR_LENGTH(tags) - CHAR_LENGTH(REPLACE(tags, ',', '')) < 11 AND CHAR_LENGTH(tags) + 2 + CHAR_LENGTH(?) <= 255))");
+    $up->execute([$tag, $tag, $leadId, (int)ws('id'), $tag, $tag]); if ($up->rowCount()) return true;
+    $st = db()->prepare('SELECT tags FROM crm_leads WHERE id = ? AND workspace_id = ?'); $st->execute([$leadId, (int)ws('id')]); $all = (string)$st->fetchColumn();
+    if ($all !== '' && (count(explode(',', $all)) >= 12 || mb_strlen($all . ', ' . $tag) > 255) && !in_array(mb_strtolower($tag), array_map('trim', explode(',', mb_strtolower($all))), true)) throw new CrmException(t('وصل العميل إلى الحد الأقصى من التاجات (12). احذف تاجًا أولًا.'));
+    return false;
+}
+/** قفل على عميل واحد حتى نهاية الطلب: ما يُقرأ ثم يُكتب (الأرقام والحقول المخصصة والتاجات) لا يمحو تعديل زميل */
+function crm_lead_lock(int $id): bool { return ai_lock('ldw' . $id, (int)ws('id'), 8); }
+/** يحذف العميل وما يتبعه بعد حفظ نسخته في سلة المحذوفات: كله أو لا شيء. يعيد رقمه في السلة */
+function crm_delete_lead(array $l, int $uid): int
+{
+    $wid = (int)ws('id'); $lid = (int)$l['id']; $rel = ['crm_acts', 'crm_deals', 'crm_tasks', 'crm_visits', 'crm_notifs', 'crm_mails', 'crm_bookings'];
+    try { db()->beginTransaction(); $snap = ['lead' => $l, 'rel' => []];
+        foreach ($rel as $tb) { $q = db()->prepare("SELECT * FROM $tb WHERE lead_id = ? AND workspace_id = ?"); $q->execute([$lid, $wid]); $snap['rel'][$tb] = $q->fetchAll(PDO::FETCH_ASSOC); }
+        $data = json_encode($snap, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); if ($data === false) throw new RuntimeException('trash snapshot');
+        db()->prepare('INSERT INTO crm_trash (workspace_id, lead_id, name, data, deleted_by) VALUES (?, ?, ?, ?, ?)')->execute([$wid, $lid, mb_substr((string)$l['name'], 0, 255), $data, $uid]); $id = (int)db()->lastInsertId();
+        foreach ($rel as $tb) db()->prepare("DELETE FROM $tb WHERE lead_id = ? AND workspace_id = ?")->execute([$lid, $wid]);
+        db()->prepare('DELETE FROM crm_leads WHERE id = ? AND workspace_id = ?')->execute([$lid, $wid]);
+        db()->commit(); return $id;
+    } catch (Throwable $ex) { if (db()->inTransaction()) db()->rollBack(); throw $ex; }
+}
+/** سطور السجل التي يكتبها النظام: تُعرض بلغة من يقرأ، ولو كُتبت بلغة أخرى. كلام الأشخاص يبقى كما هو */
+function crm_act_tr(string $b): string
+{
+    static $re = []; $l = lang();
+    if (!isset($re[$l])) { $re[$l] = [];
+        $keys = ['اتدمج معاه: %s', 'أُلغي الدمج مع: %s', 'أُنشئ رابط عرض السعر: %s', 'أُضيف من رسالة بريد', 'اتضاف لـ Sequence: %s', 'القيمة المكتوبة %s استُبدلت بمجموع الصفقات.', 'سبب الخسارة: %s', 'اتنقل لموظف تاني أوتوماتيك عشان محدش رد في %s ساعة', 'فتح صفحة مهمة على موقعك', 'إشارات شراء: %s إشارة توسع، %s خبرًا حديثًا', 'حجز اجتماع: %s (%s دقيقة)', 'اتحولت من منافسة: %s', 'مكالمة من رقم الشركة %s', 'أُضيف من بطاقة عمل', 'تغيّر المسؤول إلى %s', 'أُضيفت مهمة: %s', 'أُنجزت مهمة: %s', 'أُعيد فتح مهمة: %s', 'اتسلّم لـ %s', 'أُزيل المسؤول', 'حُذفت الصفقة: %s', 'الرقم الخاطئ الذي أُزيل: %s', 'نُقل إلى المسار: %s', 'لغى الاشتراك في الإيميلات', 'ضغط على رابط في الإيميل "%s"', 'جاء بإحالة من %s', 'نموذج الموقع', 'فتح الرابط اللي بعتهوله', 'تغيّر الاسم من «%s» إلى «%s»', 'تغيّرت الشركة من «%s» إلى «%s»'];
+        foreach ($keys as $k) { $now = t($k); $v = array_unique([$k, with_lang('ar', function () use ($k) { return t($k); }), with_lang('en', function () use ($k) { return t($k); })]);
+            foreach ($v as $x) if ($x !== $now) $re[$l][] = ['/^' . str_replace('%s', '(.+?)', preg_quote($x, '/')) . '$/u', $k]; } }
+    $p = explode("\n", $b, 2); if (!preg_match('/^((?:[^\p{L}\p{N}“"«(]+\s)?)(.+)$/u', $p[0], $m)) return $b;
+    foreach ($re[$l] as [$r, $k]) if (preg_match($r, $m[2], $a)) return $m[1] . t($k, ...array_slice($a, 1)) . (isset($p[1]) ? "\n" . $p[1] : '');
+    return $b;
 }
 /** قنوات التواصل مع العميل (للعرض في نافذة العميل) */
 function crm_channels(): array
@@ -612,7 +639,8 @@ function crm_fill_vars(string $b, array $l): string
 {
     $first = first_name((string)$l['name']);
     $me = '';
-    if (!empty($l['owner_id'])) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([(int)$l['owner_id']]); $me = (string)$st->fetchColumn(); }
+    static $own = []; $o = (int)($l['owner_id'] ?? 0); /* 25 رسالة لمسؤول واحد: قراءة اسمه مرة */
+    if ($o) { if (!isset($own[$o])) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([$o]); $own[$o] = (string)$st->fetchColumn(); } $me = $own[$o]; }
     $site = (string)setting('crm_site_url_' . (int)ws('id'), '');
     return strtr($b, ['{name}' => $first, '{company}' => (string)$l['company'], '{me}' => $me ?: (string)(current_user()['name'] ?? ''), '{book}' => strpos($b, '{book}') !== false ? crm_book_url() : '',
         '{site}' => strpos($b, '{site}') !== false && $site !== '' && !empty($l['id']) ? crm_track_link($l, $site) : $site]);
@@ -753,7 +781,8 @@ function fmt_minutes(?int $m): string
 }
 
 /* ---------- إيميل من المنصة + تتبع الفتح والضغط (بكسل صغير + روابط بتعدّي علينا) ---------- */
-function crm_send_email(array $l, string $subject, string $text, string $via = ''): array
+/** $once: مفتاح ثابت للرسالة نفسها. العنوان الذي حُجز بهذا المفتاح لا تُرسل إليه ثانية ولو أُعيد الطلب */
+function crm_send_email(array $l, string $subject, string $text, string $via = '', string $once = ''): array
 {
     $wid = (int)ws('id');
     if (empty($l['email'])) throw new CrmException(t('العميل ده مالوش إيميل.'));
@@ -761,20 +790,23 @@ function crm_send_email(array $l, string $subject, string $text, string $via = '
     if (!empty($l['unsub'])) throw new CrmException(t('العميل ده لغى الاشتراك في الإيميلات.'));
     if (trim($text) === '') throw new CrmException(t('اكتب نص الرسالة.'));
     $subject = mb_substr(trim($subject), 0, 255) ?: t('رسالة من %s', (string)(ws('name') ?? ''));
-    $tok = bin2hex(random_bytes(16));
+    $tok = $once !== '' ? substr(hash_hmac('sha256', $once, app_key()), 0, 32) : bin2hex(random_bytes(16));
     $base = base_url() . '/index.php?p=crm_t&k=' . $tok;
     // الروابط بتتحول عشان نعرف إنه ضغط، وبعدها بيروح للرابط الأصلي
     $html = preg_replace_callback('~https?://[^\s<>"\']+~u', function ($m) use ($base, $wid) { $u = html_entity_decode($m[0], ENT_QUOTES | ENT_HTML5, 'UTF-8'); return '<a href="' . e($base . '&u=' . rawurlencode($u) . '&s=' . crm_url_sig($wid, $u)) . '">' . e($u) . '</a>'; }, nl2br(e($text)));
     $html = crm_mail_wrap($html, $base . '&x=1') . '<img src="' . e($base . '&o=1') . '" width="1" height="1" alt="" style="display:block;border:0">';
     // كل إيميلات العميل (الأساسي + الإضافي)؛ كل عنوان بإيميل لوحده عشان التتبع يبقى لكل واحد
     $to = array_values(array_unique(array_filter(array_merge([(string)$l['email']], json_decode((string)($l['emails'] ?? ''), true) ?: []), function ($x) { return filter_var($x, FILTER_VALIDATE_EMAIL); })));
-    $sent = 0; $err = null;
+    $sent = 0; $had = 0; $err = null;
     foreach ($to as $i => $addr) {
-        $tk = $i ? bin2hex(random_bytes(16)) : $tok; $bs = base_url() . '/index.php?p=crm_t&k=' . $tk;
+        $tk = $i ? ($once !== '' ? substr(hash_hmac('sha256', $once . $addr, app_key()), 0, 32) : bin2hex(random_bytes(16))) : $tok; $bs = base_url() . '/index.php?p=crm_t&k=' . $tk;
         $h = $i ? str_replace([$base, e($base)], [$bs, e($bs)], $html) : $html;
-        try { send_mail($addr, $subject, $h, null, $wid); $sent++; } catch (Throwable $ex) { $err = $ex; continue; }
-        db()->prepare('INSERT INTO crm_mails (workspace_id, lead_id, user_id, token, subject) VALUES (?, ?, ?, ?, ?)')->execute([$wid, (int)$l['id'], (int)(current_user()['id'] ?? 0) ?: null, $tk, $subject]);
+        $keep = function () use ($wid, $l, $tk, $subject, $once) { $q = db()->prepare('INSERT ' . ($once !== '' ? 'IGNORE ' : '') . 'INTO crm_mails (workspace_id, lead_id, user_id, token, subject) VALUES (?, ?, ?, ?, ?)'); $q->execute([$wid, (int)$l['id'], (int)(current_user()['id'] ?? 0) ?: null, $tk, $subject]); return $q->rowCount(); };
+        if ($once !== '' && !$keep()) { $had++; continue; } // حُجز قبل الإرسال: انقطاع بعده لا يعيد الرسالة
+        try { send_mail($addr, $subject, $h, null, $wid); $sent++; } catch (Throwable $ex) { $err = $ex; if ($once !== '') db()->prepare('DELETE FROM crm_mails WHERE token = ? AND workspace_id = ?')->execute([$tk, $wid]); continue; }
+        if ($once === '') $keep();
     }
+    if (!$sent && $had) return ['token' => $tok, 'sent' => 0, 'had' => $had];
     if (!$sent) throw ($err ?: new CrmException(t('العميل ده مالوش إيميل.')));
     crm_act_add((int)$l['id'], 'email', ($via !== '' ? $via . ' ' : '') . '“' . $subject . '”' . "\n" . mb_substr($text, 0, 1500));
     db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]);
@@ -821,9 +853,11 @@ function crm_score(array $l, int $acts = 0, int $now = 0): array
     $ti = mb_strtolower((string)$l['title']);
     if (preg_match('/owner|founder|ceo|chief|president|partner|مالك|مؤسس|صاحب|رئيس تنفيذي|المدير العام|شريك/u', $ti)) { $s += 15; $why[] = t('صاحب قرار'); }
     elseif (preg_match('/director|head|vp|manager|gm|مدير|رئيس/u', $ti)) { $s += 9; $why[] = t('مدير'); }
-    $src = ['form' => [16, t('طلب بنفسه من الموقع')], 'inbox' => [12, t('كلّمك على السوشيال')], 'comments' => [10, t('علّق على منشورك')], 'ads' => [12, t('سجّل في إعلان')], 'whatsapp' => [12, t('كلّمك واتساب')], 'reveal' => [4, ''], 'manual' => [6, ''], 'import' => [2, '']][$l['source']] ?? [0, ''];
+    $src = ['form' => [16, t('طلب بنفسه من الموقع')], 'inbox' => [12, t('كلّمك على السوشيال')], 'comments' => [10, t('علّق على منشورك')], 'ads' => [12, t('سجّل في إعلان')], 'whatsapp' => [12, t('كلّمك واتساب')], 'reveal' => [4, ''], 'manual' => [6, ''], 'import' => [2, ''], 'sheet' => [2, ''], 'tender' => [8, t('من منافسة حكومية')]][$l['source']] ?? [0, ''];
     $s += $src[0]; if ($src[1] !== '') $why[] = $src[1];
-    $s += ['new' => 0, 'contacted' => 6, 'qualified' => 14, 'proposal' => 22][$l['stage']] ?? 0;
+    $sp = ['new' => 0, 'contacted' => 6, 'qualified' => 14, 'proposal' => 22]; static $fun = []; $pk = (string)($l['pipeline'] ?? 'sales') ?: 'sales';
+    if (!isset($sp[$l['stage']])) { if (!isset($fun[$pk])) $fun[$pk] = array_values(array_diff(array_map('strval', array_keys(crm_stages_in($pk))), ['won', 'lost'])); $i = array_search((string)$l['stage'], $fun[$pk], true); $s += $i === false ? 0 : (int)round(22 * $i / max(1, count($fun[$pk]) - 1)); } // مرحلة أضافتها الشركة: حسب ترتيبها في المسار
+    else $s += $sp[$l['stage']];
     // #51 أسئلة التأهيل في الفورم
     $qw = (string)($l['q_when'] ?? ''); if ($qw === 'now') { $s += 14; $why[] = t('عاوز يبدأ دلوقتي'); } elseif ($qw === 'month') { $s += 7; $why[] = t('هيبدأ خلال شهر'); }
     if (($l['q_budget'] ?? '') !== '' && $l['q_budget'] !== null) { $s += 4; $why[] = t('حدد ميزانية: %s', (string)$l['q_budget']); }
@@ -1537,6 +1571,7 @@ function crm_lead_upsert_run(array $d): array
         $found = $st->fetch() ?: null;
     }
     if (!$found && empty($d['bulk'])) $found = crm_dup_lead(0, $phone, $email); // رقم أو بريد إضافي عند عميل موجود
+    if (!$found && !empty($d['dup_id'])) $found = crm_lead((int)$d['dup_id']); // وجده الاستيراد بين الأرقام الإضافية
     $f = [
         'company_id' => !empty($d['company_id']) ? (int)$d['company_id'] : null,
         'company' => mb_substr(trim((string)($d['company'] ?? '')), 0, 255) ?: null,
@@ -1756,7 +1791,7 @@ function crm_act_stage(int $leadId, string $from, string $to): void
 }
 function crm_acts(int $leadId): array
 {
-    $st = db()->prepare('SELECT a.kind, a.body, a.created_at, u.name AS who FROM crm_acts a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.lead_id = ? ORDER BY a.id DESC LIMIT 100');
+    $st = db()->prepare('SELECT a.id, a.kind, a.body, a.created_at, u.name AS who FROM crm_acts a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.lead_id = ? ORDER BY a.id DESC LIMIT 100');
     $st->execute([(int)ws('id'), $leadId]);
     return $st->fetchAll();
 }
