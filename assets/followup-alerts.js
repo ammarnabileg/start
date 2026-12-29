@@ -27,12 +27,19 @@
     el.innerHTML = '<span class="flex-1">' + esc(L.perm) + '</span><button type="button" class="btn-primary !py-1 !text-xs">' + esc(L.permOn) + '</button><button type="button" class="text-ink-400 px-1" data-x>✕</button>';
     el.querySelector('.btn-primary').addEventListener('click', function () { set('fu_perm_asked', 1); el.remove(); Notification.requestPermission(); });
     el.querySelector('[data-x]').addEventListener('click', function () { set('fu_perm_asked', 1); el.remove(); }); box.appendChild(el); }
+  // متى نسأل؟ السيرفر يخبرنا بأقرب موعد، فنسأل عنده. وبلا مواعيد قريبة يطول الفاصل: دقيقة ثم دقيقتان ثم أربع، حتى عشر دقائق.
+  // التبويب المخفي يتوقف، إلا إن سمح المستخدم بإشعارات المتصفح: يسأل عند الموعد القادم فقط. وانتهاء الجلسة (401) يوقف الطلب حتى العودة إلى التبويب
+  var timer = null, gap = 60, due = null, at = 0;
+  function plan(changed) { clearTimeout(timer); gap = changed ? 60 : Math.min(gap * 2, 600); var left = due ? (due - Date.now()) / 1000 + 2 : null;
+    if (document.hidden) { if (!('Notification' in window) || Notification.permission !== 'granted' || left === null || left > 86400) return; timer = setTimeout(tick, Math.max(left, 60) * 1000); return; }
+    timer = setTimeout(tick, Math.max(20, left === null ? gap : Math.min(left, gap)) * 1000); }
   function tick() {
-    if (busy) return; busy = true; var last = +(get(key) || 0);
-    fetch(C.url + '&after=' + last, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) { busy = false; if (!j || !j.ok) return;
+    if (busy) return; busy = true; at = Date.now(); var last = +(get(key) || 0), again = true, ch = false;
+    fetch(C.url + '&after=' + last, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (r.status === 401 || r.status === 403) { again = false; return null; } return r.json(); }).then(function (j) { if (!j || !j.ok) return;
+      due = j.next === null || j.next === undefined ? null : Date.now() + j.next * 1000; ch = j.items.length > 0;
       j.items.forEach(function (it) { if (it.id > last) last = it.id; card(it); native(it); }); set(key, String(last)); if (first === null) first = j.unseen; var b0 = +((document.getElementById('tb-bell') || { dataset: {} }).dataset.n || 0); bell(Math.max(0, b0 + j.unseen - first));
-      if (j.items.length) ask(); }).catch(function () { busy = false; });
+      if (j.items.length) ask(); }).catch(function () {}).then(function () { busy = false; if (again) plan(ch); });
   }
-  setTimeout(tick, 1500); setInterval(tick, 60000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+  timer = setTimeout(tick, 1500);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { gap = 30; plan(); return; } clearTimeout(timer); gap = 30; if (Date.now() - at > 30000) tick(); else plan(); });
 })();

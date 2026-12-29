@@ -234,7 +234,18 @@ function start_session(): void
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
+    if (sess_poll_busy()) { http_response_code(200); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit('{"ok":false,"busy":true}'); }
     session_start();
+}
+/** طلب دوري من الخلفية (كل دقيقة أو أقل) والجلسة مشغولة بعملية طويلة: نرد فورًا بدل أن يحجز عملية على الخادم حتى تنتهي المهلة (504). يعيد الطلب نفسه في الجولة التالية */
+function sess_poll_busy(): bool
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return false;
+    $p = $_GET['p'] ?? ''; if (!isset($_GET['aiping']) && $p !== 'ai_tick' && !($p === 'prospects' && ($_GET['ajax'] ?? '') === 'due')) return false;
+    $id = $_COOKIE[session_name()] ?? ''; $sp = session_save_path();
+    if (!is_string($id) || !preg_match('/^[A-Za-z0-9,-]{16,256}$/', $id) || $sp === '' || $sp[0] !== '/') return false;
+    $h = @fopen($sp . '/sess_' . $id, 'r'); if (!$h) return false;
+    $free = flock($h, LOCK_EX | LOCK_NB); if ($free) flock($h, LOCK_UN); fclose($h); return !$free;
 }
 
 /**
@@ -291,7 +302,7 @@ function check_csrf(): void
         $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة - ما كتبته يبقى غالبًا في الصفحة السابقة.');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN']) || !empty($_SERVER['HTTP_X_WS_ID'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg, 'expired' => true], JSON_UNESCAPED_UNICODE)); }
         header('Content-Type: text/html; charset=utf-8');
-        exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #E2F0E9;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><p style="color:#0F2A1D;line-height:1.7">' . e($msg) . '</p><button onclick="history.back()" style="background:#25EB88;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div></html>');
+        exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #E2F0E9;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><h1 style="color:#0F2A1D;font-size:1rem;font-weight:500;line-height:1.7">' . e($msg) . '</h1><button onclick="history.back()" style="background:#07824A;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div></html>');
     }
 }
 
@@ -572,6 +583,12 @@ function clean_on(): bool
 }
 
 /** عناوين مسجّلة عند خدمات خارجية أو تستدعيها برامج: لا يتغير شكلها أبدًا */
+/** بصمة أيقونة التطبيق: تتغير مع الاسم أو اللغة أو الأيقونة المرفوعة فقط، فلا تُطلب من جديد مع كل إصدار */
+function app_icon_v(): string
+{
+    static $v = null; if ($v !== null) return $v; $f = ROOT_DIR . '/uploads/branding/app-icon.png'; $up = setting('app_icon', '') === '1' && is_file($f);
+    return $v = substr(sha1('2|' . (trim((string)setting('site_name', '')) ?: t('لوحة النشر')) . '|' . ($up ? filemtime($f) . filesize($f) : '')), 0, 10);
+}
 const CLEAN_SKIP = 'mcp|cron|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
 
 /** رابط واحد: نسبي (index.php?p=x) أو مطلق على موقعنا */

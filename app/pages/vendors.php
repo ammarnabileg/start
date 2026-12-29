@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!function_exists('fastcgi_finish_request')) $J($run());
         $jf = vendors_rfq_dir() . '/' . $wid . '_' . $tok . '.job'; $t0 = time(); @file_put_contents($jf, json_encode(['st' => 'run', 'at' => $t0]));
         $GLOBALS['rfq_prog'] = function ($p) use ($jf, $t0) { @file_put_contents($jf, json_encode(['st' => 'run', 'at' => $t0, 'p' => $p], JSON_UNESCAPED_UNICODE)); };
-        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'job' => $tok, 'draft' => $did]); ignore_user_abort(true); fastcgi_finish_request();
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'job' => $tok, 'draft' => $did]); ignore_user_abort(true); fastcgi_finish_request(); $GLOBALS['ai_bg'] = true;
         @set_time_limit(300); try { $r = $run(); } catch (Throwable $e) { $r = ['ok' => false, 'error' => t('تعذّر تحليل الملف.'), 'draft' => $did]; }
         @file_put_contents($jf, json_encode(['st' => 'done', 'r' => $r], JSON_UNESCAPED_UNICODE)); exit;
     }

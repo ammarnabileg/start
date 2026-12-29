@@ -18,7 +18,7 @@ $curLine = null; foreach ($lines as $ln) if ($ln['uid'] === $line) $curLine = $l
 $aiInst = (string)setting('wa_agent_instance', '');
 if (!empty($_GET['media']) && ($line || ($aiInst !== '' && !$mine))) {
     $md = uc_wa_media($line ?: $aiInst, is_string($_GET['media']) ? $_GET['media'] : '');
-    if (!$md) { http_response_code(404); exit; }
+    if (!$md) { http_response_code(404); header('Cache-Control: private, max-age=3600'); exit; }
     while (ob_get_level()) ob_end_clean();
     $inl = uc_wa_inline_mime($md['mime']);
     header('Content-Type: ' . ($inl ? $md['mime'] : 'application/octet-stream')); header('X-Content-Type-Options: nosniff'); if ($md['mime'] !== 'application/pdf') header("Content-Security-Policy: sandbox; default-src 'none'; media-src 'self'; img-src 'self'"); header('Content-Disposition: ' . ($inl ? 'inline' : 'attachment')); header('Content-Length: ' . strlen($md['bytes'])); header('Cache-Control: private, max-age=604800'); header('Accept-Ranges: none'); echo $md['bytes']; exit;

@@ -9,8 +9,8 @@ if (!$d || (!can('crm.manage') && !is_ws_owner() && (int)$d['lowner'] && (int)$d
     render(t('عرض سعر'), 'prospects', function () use ($m) { ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('wallet', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($m) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('prospects')) ?>"><?= e(t('العودة إلى العملاء')) ?></a></div></div></div><?php }); exit;
 }
 $isInv = ($_GET['t'] ?? '') === 'invoice';
-$mt = function_exists('crm_mail_tpl') ? crm_mail_tpl() : ['color' => '#078A4C', 'logo' => '', 'footer' => ''];
-$col = preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? $mt['color'] : '#078A4C';
+$mt = function_exists('crm_mail_tpl') ? crm_mail_tpl() : ['color' => '#078248', 'logo' => '', 'footer' => ''];
+$col = preg_match('/^#[0-9a-f]{6}$/i', (string)$mt['color']) ? $mt['color'] : '#078248';
 $tax = min(100.0, max(0.0, (float)setting('crm_tax_' . $wid, '0')));
 $no = ($isInv ? 'INV-' : 'Q-') . fmt_date((string)$d['created_at'], 'Y') . '-' . str_pad((string)$d['id'], 4, '0', STR_PAD_LEFT);
 $today = new DateTime('now', new DateTimeZone(site_timezone()));

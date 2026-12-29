@@ -24,7 +24,7 @@ if ($eid !== '' && !$dup) { $seen[$eid] = time(); save_setting('ai_hook_seen_' .
 
 // رد سريع وقفل الاتصال
 http_response_code(200); header('Content-Type: text/plain'); header('Connection: close'); $body = 'ok'; header('Content-Length: ' . strlen($body)); echo $body;
-if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); else { @ob_end_flush(); @flush(); }
+$GLOBALS['ai_bg'] = true; if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); else { @ob_end_flush(); @flush(); }
 ignore_user_abort(true); @set_time_limit(120);
 
 $incoming = ($type === 'message.received' && ($ev['message']['direction'] ?? 'incoming') === 'incoming')

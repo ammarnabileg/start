@@ -75,10 +75,10 @@ function frm_purge(int $wid, string $id): int
 /** القيم الافتراضية لكل نموذج */
 function frm_norm(array $f): array
 {
-    $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078A4C', 'thanks' => '', 'on' => 1,
+    $f += ['id' => 'f' . bin2hex(random_bytes(4)), 'title' => '', 'desc' => '', 'color' => '#078248', 'thanks' => '', 'on' => 1,
         'contact' => 'req', 'company' => 0, 'message' => 0, 'book' => 0, 'lead' => 1, 'limit' => 0, 'close_at' => '', 'notify' => 1, 'nt' => [], 'owner' => 0, 'bk_days' => [0, 1, 2, 3, 4], 'bk_from' => '10:00', 'bk_to' => '17:00', 'bk_len' => 30, 'bk_ahead' => 14, 'bk_notice' => 3, 'q' => [], 'rev' => 0, 'created' => time(), 'updated' => time()];
     if (!preg_match('/^[A-Za-z0-9]{1,20}$/', (string)$f['id'])) $f['id'] = 'f' . bin2hex(random_bytes(4)); // المعرّف يدخل في الروابط والاستعلامات
-    if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078A4C';
+    if (!preg_match('/^#[0-9a-f]{6}$/i', (string)$f['color'])) $f['color'] = '#078248';
     if (!in_array($f['contact'], ['req', 'opt', 'off'], true)) $f['contact'] = 'req';
     $f['nt'] = array_values(array_unique(array_filter(array_map('intval', array_filter((array)$f['nt'], 'is_scalar')))));
     $f['q'] = cap_questions(['questions' => (array)$f['q']]);
@@ -270,7 +270,7 @@ function frm_book_cfg(array $f): array
 {
     $tm = function ($v, $d) { return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$v) ? (string)$v : $d; };
     return ['days' => array_values(array_map('intval', (array)($f['bk_days'] ?? [0, 1, 2, 3, 4]))), 'from' => $tm($f['bk_from'] ?? '', '10:00'), 'to' => $tm($f['bk_to'] ?? '', '17:00'),
-        'len' => max(15, min(240, (int)($f['bk_len'] ?? 30))), 'ahead' => max(1, min(60, (int)($f['bk_ahead'] ?? 14))), 'notice' => max(0, min(168, (int)($f['bk_notice'] ?? 3))), 'title' => '', 'color' => (string)($f['color'] ?? '#078A4C')];
+        'len' => max(15, min(240, (int)($f['bk_len'] ?? 30))), 'ahead' => max(1, min(60, (int)($f['bk_ahead'] ?? 14))), 'notice' => max(0, min(168, (int)($f['bk_notice'] ?? 3))), 'title' => '', 'color' => (string)($f['color'] ?? '#078248')];
 }
 function frm_can_edit(array $f): bool
 {
@@ -290,7 +290,7 @@ function frm_user_names(): array
 }
 
 /** إعدادات الحجز من سؤال «موعد» */
-function frm_slot_cfg(array $q, string $color = '#078A4C'): array
+function frm_slot_cfg(array $q, string $color = '#078248'): array
 {
     $b = (array)($q['b'] ?? []);
     return frm_book_cfg(['bk_days' => $b['d'] ?? [0, 1, 2, 3, 4], 'bk_from' => $b['f'] ?? '10:00', 'bk_to' => $b['to'] ?? '17:00', 'bk_len' => $b['len'] ?? 30, 'bk_ahead' => $b['ah'] ?? 14, 'bk_notice' => $b['nt'] ?? 3, 'color' => $color]);

@@ -52,14 +52,14 @@ $empty = !empty($R['cur']['errors']['all']);
   body { margin: 0; background: var(--bg); }
   .bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--bar); color: var(--bar-text); border-bottom: 1px solid var(--bar-border); font-family: system-ui, sans-serif; font-size: 14px; }
   .bar a { color: inherit; }
-  .bar button { background: #078A4C; color: #fff; border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 14px; }
+  .bar button { background: #078248; color: #fff; border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 14px; }
   .bar button.ghost { background: transparent; color: inherit; border: 1px solid var(--bar-border); }
   .bar .secs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; opacity: .85; flex: 1; justify-content: center; }
   .bar .secs label { cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
-  .bar :focus-visible, #rp-note :focus-visible { outline: 2px solid #078A4C; outline-offset: 2px; }
+  .bar :focus-visible, #rp-note :focus-visible { outline: 2px solid #078248; outline-offset: 2px; }
   .bar .acts { display: flex; flex-wrap: wrap; gap: 8px; }
   .bar .warn { flex-basis: 100%; font-size: 12px; color: #92400e; background: #fffbeb; border-radius: 8px; padding: 6px 10px; }
-  [contenteditable][data-ph]:empty:before { content: attr(data-ph); color: #8C9992; }
+  [contenteditable][data-ph]:empty:before { content: attr(data-ph); color: #5F6D66; }
   @media print { #rp-note.is-empty { display: none; } }
   .sheet { background: #fff; width: 210mm; max-width: 100%; min-height: 297mm; margin: 20px auto; padding: 14mm; box-sizing: border-box; box-shadow: 0 4px 24px rgba(8,21,16, .15); }
   @media (max-width: 800px) { .sheet { padding: 12px; margin: 0; min-height: 0; overflow-x: auto; } }

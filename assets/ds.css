@@ -24,7 +24,7 @@ summary:focus-visible,
 /* رابط "تخطَّ إلى المحتوى" لقارئات الشاشة والكيبورد */
 .ds-skip {
   position: fixed; inset-inline-start: 12px; top: -48px; z-index: 100;
-  background: rgb(var(--brand-600)); color: #fff; padding: 8px 16px;
+  background: rgb(var(--brand-fill, 7 130 72)); color: #fff; padding: 8px 16px;
   border-radius: 10px; font-size: 14px; font-weight: 600;
   transition: top .15s ease;
 }

@@ -17,7 +17,9 @@ if (($_GET['ajax'] ?? '') === 'due') {
     try { crm_followup_tick(false); } catch (Throwable $e) {}
     $st = db()->prepare("SELECT n.*, l.name who FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? AND n.kind = 'followup' AND n.seen = 0 AND n.id > ? AND n.created_at > NOW() - INTERVAL 1 DAY AND l.id IS NOT NULL" . ($canManage ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')') . " ORDER BY n.id LIMIT 10");
     $st->execute([$wid, $uid, max(0, (int)($_GET['after'] ?? 0))]);
-    $J(['ok' => true, 'items' => array_map(function ($n) { return ['id' => (int)$n['id'], 'body' => notif_text($n), 'who' => (string)($n['who'] ?? ''), 'url' => url('prospects', ['lead' => (int)$n['lead_id']])]; }, $st->fetchAll()), 'unseen' => crm_notifs_unseen($wid, $uid)]);
+    // متى أقرب موعد قادم؟ الصفحة تسأل عنده بالضبط بدل السؤال كل دقيقة
+    $nq = db()->prepare("SELECT TIMESTAMPDIFF(SECOND, NOW(), MIN(next_at)) FROM crm_leads l WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at > NOW()" . ($canManage ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')')); $nq->execute([$wid]); $nx = $nq->fetchColumn();
+    $J(['ok' => true, 'next' => $nx === null || $nx === false ? null : (int)$nx, 'items' => array_map(function ($n) { return ['id' => (int)$n['id'], 'body' => notif_text($n), 'who' => (string)($n['who'] ?? ''), 'url' => url('prospects', ['lead' => (int)$n['lead_id']])]; }, $st->fetchAll()), 'unseen' => crm_notifs_unseen($wid, $uid)]);
 }
 // كارت العميل للنافذة المشتركة من أي صفحة
 if (($_GET['ajax'] ?? '') === 'card') {
@@ -353,7 +355,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     ?>
     <div id="pr" data-mk data-mk-total="<?= (int)$total ?>" data-mk-page="<?= (int)$PAGE ?>">
     <header class="ui-head"><div><p><?= e(t('كل العملاء من كل مكان في المنصة')) ?></p></div><?php pa_start(); ?>      <button type="button" popovertarget="pr-add-menu" class="btn-primary sl-new"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('عميل جديد')) ?><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
-      <div id="pr-add-menu" popover class="pr-menu"><button type="button" id="pr-add-btn"><span style="--c:#078A4C"><?= ui_icon('plus', 'w-5 h-5') ?></span><b><?= e(t('إضافة يدوي')) ?><small><?= e(t('اكتب الاسم والرقم')) ?></small></b></button>
+      <div id="pr-add-menu" popover class="pr-menu"><button type="button" id="pr-add-btn"><span style="--c:#078248"><?= ui_icon('plus', 'w-5 h-5') ?></span><b><?= e(t('إضافة يدوي')) ?><small><?= e(t('اكتب الاسم والرقم')) ?></small></b></button>
         <button type="button" id="pr-card-btn"><span style="--c:#ea580c"><?= ui_icon('image', 'w-5 h-5') ?></span><b><?= e(t('من بطاقة عمل')) ?><small><?= e(t('صوّرها وإحنا نقراها')) ?></small></b></button>
         <?php if ($canReveal): ?><button type="button" id="pr-li-btn"><span style="--c:#0a66c2"><?= ui_icon('link', 'w-5 h-5') ?></span><b><?= e(t('من لينكدإن')) ?><small><?= e(t('الصق الرابط ويجلب Apollo البيانات')) ?></small></b></button><?php endif; ?>
         <button type="button" id="pr-import-btn"><span style="--c:#147A4D"><?= ui_icon('upload', 'w-5 h-5') ?></span><b><?= e(t('استيراد ملف')) ?><small><?= e(t('Excel أو CSV، كذا عميل مرة واحدة')) ?></small></b></button></div>

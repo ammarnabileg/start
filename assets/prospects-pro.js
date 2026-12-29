@@ -12,15 +12,15 @@
   function no() { toast(L.err, 'error'); }
   function vis() { return list.rows().filter(function (r) { return r.style.display !== 'none'; }); }
   function dlg(id) { var d = $(id); d.addEventListener('click', function (e) { if ((e.target === d && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(d.getBoundingClientRect())) || e.target.closest('[data-close]')) d.close(); }); return d; }
-  var GR = [['#078A4C', '#0CD273'], ['#078A4C', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b'], ['#078A4C', '#2DD680'], ['#A52E3B', '#f97316']];
+  var GR = [['#078248', '#0CD273'], ['#078248', '#0CD273'], ['#147A4D', '#0CD273'], ['#ea580c', '#f59e0b'], ['#078248', '#2DD680'], ['#A52E3B', '#f97316']];
   function grad(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; var g = GR[h % GR.length]; return 'linear-gradient(135deg,' + g[0] + ',' + g[1] + ')'; }
   function num(v) { return Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
 
   /* ---------- لوحة المراحل ---------- */
   var board = $('pr-board'), table = root.querySelector('.mk-table'), view = 'list';
   try { view = localStorage.getItem('pr-view') || 'list'; } catch (e) {}
-  var SCOL = { new: '#5C6862', contacted: '#078A4C', qualified: '#078A4C', proposal: '#d97706', negotiation: '#ea580c', won: '#147A4D', lost: '#dc2626' };
-  function card(r) { var d = jd(r), heat = d.stage === 'won' ? 100 : d.stage === 'lost' ? 0 : +(d.score || 0), hc = heat >= 70 ? '#dc2626' : heat >= 40 ? '#d97706' : '#078A4C'; // ألوان أغمق: النص الأبيض بيتقري (كان 2.1 تباين)
+  var SCOL = { new: '#5C6862', contacted: '#078248', qualified: '#078248', proposal: '#d97706', negotiation: '#ea580c', won: '#147A4D', lost: '#dc2626' };
+  function card(r) { var d = jd(r), heat = d.stage === 'won' ? 100 : d.stage === 'lost' ? 0 : +(d.score || 0), hc = heat >= 70 ? '#dc2626' : heat >= 40 ? '#d97706' : '#078248'; // ألوان أغمق: النص الأبيض بيتقري (كان 2.1 تباين)
     return '<article class="pr-card" draggable="true" data-id="' + d.id + '" tabindex="0" aria-label="' + esc(L.card.replace('%s', d.name || '')) + '"><div class="flex items-center gap-2"><span class="pr-av" style="background:' + grad(d.name || '?') + '">' + esc((d.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
       '<div class="min-w-0 flex-1"><b class="block truncate text-sm text-ink-900" dir="auto">' + esc(d.name) + '</b><small class="block truncate text-[11px] text-ink-500" dir="auto">' + esc(d.company || d.title || d.src || '') + '</small></div><span class="pr-heat" style="--c:' + hc + '">' + heat + '</span></div>' +
       '<div class="flex flex-wrap items-center gap-1 mt-2">' + (d.next ? '<span class="pr-tag' + (d.due ? ' due' : '') + '">' + ic('calendar', 'w-3 h-3') + esc(d.next.slice(0, 5)) + '</span>' : '') + (d.value ? '<span class="pr-tag val">' + esc(num(d.value)) + '</span>' : '') +

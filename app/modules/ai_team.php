@@ -87,12 +87,12 @@ function ai_team_states(int $wid): array
     $states = [];
     foreach (ai_team_keys() as $k) $states[$k] = ['active' => false];
     $now = time();
-    // 1) حضور فعلي على صفحة الفانكشن (آخر ~45 ثانية، بتتجدّد بنبضة كل 15ث)
+    // 1) حضور فعلي على صفحة الفانكشن (آخر 75 ثانية، تتجدد بنبضة كل دقيقة)
     $f = ai_team_seen_file($wid);
     if (is_file($f)) {
         $seen = json_decode((string)@file_get_contents($f), true) ?: [];
         foreach ($seen as $sk => $ts) {
-            if (isset($states[$sk]) && $now - (int)$ts <= 45) $states[$sk]['active'] = true;
+            if (isset($states[$sk]) && $now - (int)$ts <= 75) $states[$sk]['active'] = true;
         }
     }
     // 2) استخدام فعلي للتوّ (حدث في activity_log آخر ~دقيقة ونص)

@@ -226,7 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($site !== '' && !preg_match('~^https?://~i', $site)) $site = 'https://' . $site;
         if ($site !== '' && (!filter_var($site, FILTER_VALIDATE_URL) || strpos((string)parse_url($site, PHP_URL_HOST), '.') === false)) $json(['ok' => false, 'error' => t('رابط الموقع غير صحيح.')]);
         save_setting('crm_track_cfg_' . $wid, json_encode(['hot' => mb_substr(trim((string)($_POST['hot'] ?? '')), 0, 300), 'wa' => preg_replace('/[^\d+]/', '', (string)($_POST['wa'] ?? '')),
-            'btn' => !empty($_POST['btn']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#078A4C', 'label' => mb_substr(trim((string)($_POST['label'] ?? '')), 0, 40)], JSON_UNESCAPED_UNICODE));
+            'btn' => !empty($_POST['btn']) ? 1 : 0, 'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#078248', 'label' => mb_substr(trim((string)($_POST['label'] ?? '')), 0, 40)], JSON_UNESCAPED_UNICODE));
         save_setting('crm_site_url_' . $wid, $site); log_activity('crm.track_save', '');
         $json(['ok' => true, 'site' => $site]);
     }
@@ -245,7 +245,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'form_save' && $canManage) {
         $c = ['title' => mb_substr(trim((string)($_POST['title'] ?? '')), 0, 120), 'thanks' => mb_substr(trim((string)($_POST['thanks'] ?? '')), 0, 300),
             'company' => !empty($_POST['company']) ? 1 : 0, 'message' => !empty($_POST['message']) ? 1 : 0,
-            'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#078A4C'] + (isset($_POST['qualify_set']) ? ['qualify' => !empty($_POST['qualify']) ? 1 : 0] : []);
+            'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($_POST['color'] ?? '')) ? $_POST['color'] : '#078248'] + (isset($_POST['qualify_set']) ? ['qualify' => !empty($_POST['qualify']) ? 1 : 0] : []);
         setting_json_edit('crm_form_cfg_' . $wid, function (array $cur) use ($c) { return $c + $cur; }); // أسئلة التأهيل المحفوظة تبقى كما هي
         save_setting('crm_form_on_' . $wid, !empty($_POST['on']) ? '1' : '0'); log_activity('crm.form_save', !empty($_POST['on']) ? 'on' : 'off');
         $json(['ok' => true, 'url' => crm_form_url(!empty($_POST['regen']))]);

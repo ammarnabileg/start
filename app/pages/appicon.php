@@ -3,7 +3,8 @@
 $sz = (int)($_GET['s'] ?? 192); if ($sz < 16 || $sz > 1024) $sz = 192;
 $name = trim((string)setting('site_name', '')) ?: t('لوحة النشر');
 $letter = mb_substr($name, 0, 1, 'UTF-8');
-header('Content-Type: image/png'); header('Cache-Control: public, max-age=86400');
+header('Content-Type: image/png'); header_remove('Pragma'); header_remove('Expires'); header('Cache-Control: private, max-age=' . (isset($_GET['v']) ? '31536000, immutable' : '86400')); // العنوان يحمل بصمة الاسم والأيقونة، فيتغير معهما
+$tag = '"' . substr(sha1($sz . '|' . app_icon_v()), 0, 16) . '"'; header('ETag: ' . $tag); if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $tag) { http_response_code(304); exit; }
 // أيقونة مرفوعة من إعدادات المنصة لها الأولوية
 $up = ROOT_DIR . '/uploads/branding/app-icon.png';
 if (setting('app_icon', '') === '1' && is_file($up) && function_exists('imagecreatefromstring')) {
