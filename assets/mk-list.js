@@ -74,10 +74,16 @@ window.MKList = function (root, o) {
     if (!stat) { var all = root.querySelector('[data-mk-stat="_all"]'); if (all) all.classList.add('mk-on'); }
     apply(); }); });
   if (q) q.addEventListener('input', apply);
-  // ترتيب
+  // ترتيب. الرؤوس أزرار لا أعمدة جدول، وaria-sort لا يُقرأ على زر: الاتجاه في اسم الزر، ويُعلن عند تغييره
+  var say = null;
+  function paintSort(on, tell) { var ar = document.documentElement.lang !== 'en';
+    root.querySelectorAll('[data-mk-sort]').forEach(function (x) { if (x.__lb == null) { x.__lb = x.getAttribute('aria-label') || ''; x.__tx = x.__lb || x.textContent.trim(); }
+      if (!on(x)) { x.dataset.dir = ''; if (x.__lb) x.setAttribute('aria-label', x.__lb); else x.removeAttribute('aria-label'); return; }
+      x.dataset.dir = sortDir > 0 ? 'asc' : 'desc'; var s = x.__tx + (ar ? '، ترتيب ' + (sortDir > 0 ? 'تصاعدي' : 'تنازلي') : ', sorted ' + (sortDir > 0 ? 'ascending' : 'descending')); x.setAttribute('aria-label', s);
+      if (tell) { if (!say) { say = document.createElement('span'); say.className = 'sr-only'; say.setAttribute('role', 'status'); root.appendChild(say); } say.textContent = s; } }); }
   root.querySelectorAll('[data-mk-sort]').forEach(function (h) { h.addEventListener('click', function () {
     var k = h.dataset.mkSort; sortDir = sortKey === k ? -sortDir : 1; sortKey = k;
-    root.querySelectorAll('[data-mk-sort]').forEach(function (x) { x.dataset.dir = x === h ? (sortDir > 0 ? 'asc' : 'desc') : ''; });
+    paintSort(function (x) { return x === h; }, true);
     if (R) { apply(); return; }
     if (restUrl) { withRest(function () { sortRows(k); }); return; }
     sortRows(k); }); });
@@ -127,5 +133,5 @@ window.MKList = function (root, o) {
         var c = r.querySelector('[data-mk-check]'), c2 = n.querySelector('[data-mk-check]'); if (c && c2) c2.checked = c.checked; if (r.classList.contains('mk-focus')) n.classList.add('mk-focus');
         rows[i] = n; r.replaceWith(n); fresh.push(n); if (o.onSwap) o.onSwap(r, n); });
       total -= gone; paintShown(); syncSel(); if (o.onRows) o.onRows(fresh, true, j); }); }
-  return { page0: function () { return pg; }, sortBy: function (k, d) { sortKey = k; sortDir = d < 0 ? -1 : 1; root.querySelectorAll('[data-mk-sort]').forEach(function (x) { x.dataset.dir = x.dataset.mkSort === k ? (sortDir > 0 ? 'asc' : 'desc') : ''; }); sortRows(k); }, page: function (n) { if (n != null) { pg = +n || 0; apply('keep'); } return pg; }, refresh: refresh, allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } if (order && sortKey) return sortRows(sortKey, 'keep'); /* ما وصل متأخرًا يأخذ مكانه في الترتيب المختار */ apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
+  return { page0: function () { return pg; }, sortBy: function (k, d) { sortKey = k; sortDir = d < 0 ? -1 : 1; paintSort(function (x) { return x.dataset.mkSort === k; }); sortRows(k); }, page: function (n) { if (n != null) { pg = +n || 0; apply('keep'); } return pg; }, refresh: refresh, allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { return load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } if (order && sortKey) return sortRows(sortKey, 'keep'); /* ما وصل متأخرًا يأخذ مكانه في الترتيب المختار */ apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
 };
