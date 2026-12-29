@@ -43,9 +43,9 @@ function vendors_rfq_ids(int $wid, array $f, int $lim): array
     $st = $s('st'); $so = $s('so'); $q = mb_strtolower(mb_substr($s('q'), 0, 100)); $w = 'r.workspace_id = ?'; $v = [$wid];
     if ($st !== '') { $w .= ' AND r.status = ?'; $v[] = $st; }
     $sql = "FROM vendor_rfqs r LEFT JOIN users u ON u.id = r.user_id WHERE $w";
-    if ($q !== '') { // أسماء الشركات داخل JSON: تُفك وتُطابق بالاسم فقط، لا بملاحظة أو سعر
-        $p = db()->prepare("SELECT r.id, r.status, r.deadline, r.title, r.client, r.file_name, u.name AS by_name, r.results $sql ORDER BY r.id DESC"); $p->execute($v); $all = [];
-        while ($r = $p->fetch()) { $n = array_column(json_decode((string)$r['results'], true) ?: [], 'name');
+    if ($q !== '') { vendors_rfq_sync($wid); // أسماء الشركات من الملخص، لا من نص الردود كله
+        $p = db()->prepare("SELECT r.id, r.status, r.deadline, r.title, r.client, r.file_name, u.name AS by_name, r.brief $sql ORDER BY r.id DESC"); $p->execute($v); $all = [];
+        while ($r = $p->fetch()) { $n = (array)((json_decode((string)$r['brief'], true) ?: [])['names'] ?? []);
             if (mb_strpos(mb_strtolower(implode(' ', array_merge([$r['title'], $r['client'], $r['file_name'], $r['by_name']], array_filter($n, 'is_string')))), $q) !== false) $all[] = ['id' => (int)$r['id'], 'status' => $r['status'], 'deadline' => (string)$r['deadline']]; }
     } else { $p = db()->prepare("SELECT r.id, r.status, r.deadline $sql ORDER BY r.id DESC"); $p->execute($v); $all = $p->fetchAll(); }
     if ($so === 'old') $all = array_reverse($all);
@@ -58,9 +58,9 @@ function vendors_rfq_ids(int $wid, array $f, int $lim): array
 /** أرقام أعلى السجل من كل الطلبات، لا من المعروض */
 function vendors_rfq_sum(int $wid): array
 {
-    $k = '"reply":"replied"'; $l = strlen($k);
-    $q = db()->prepare("SELECT status, COUNT(*) n, SUM(sent_n) s, SUM((LENGTH(results) - LENGTH(REPLACE(results, '$k', ''))) / $l) r FROM vendor_rfqs WHERE workspace_id = ? GROUP BY status"); $q->execute([$wid]);
-    $o = ['cnt' => [], 'sent' => 0, 'replied' => 0]; foreach ($q->fetchAll() as $x) { $o['cnt'][$x['status']] = (int)$x['n']; if ($x['status'] !== 'draft') { $o['sent'] += (int)$x['s']; $o['replied'] += (int)$x['r']; } }
+    vendors_rfq_sync($wid); $o = ['cnt' => [], 'sent' => 0, 'replied' => 0];
+    $q = db()->prepare('SELECT status, COUNT(*) n, SUM(sent_n) s FROM vendor_rfqs WHERE workspace_id = ? GROUP BY status'); $q->execute([$wid]); foreach ($q->fetchAll() as $x) { $o['cnt'][$x['status']] = (int)$x['n']; if ($x['status'] !== 'draft') $o['sent'] += (int)$x['s']; }
+    $q = db()->prepare("SELECT COUNT(*) FROM vendor_rfq_co c JOIN vendor_rfqs r ON r.id = c.rfq_id WHERE c.workspace_id = ? AND c.reply = 'replied' AND r.status <> 'draft'"); $q->execute([$wid]); $o['replied'] = (int)$q->fetchColumn();
     return $o;
 }
 
@@ -89,7 +89,7 @@ function vendors_trash_put(int $wid, string $kind, int $id, int $uid): int
     else $snap = ['row' => $row, 'vendor_contacts' => $all('SELECT * FROM vendor_contacts WHERE vendor_id = ?', [$id]), 'vendor_links' => $all('SELECT vendor_id, dist_id, created_at FROM vendor_links WHERE vendor_id = ? OR dist_id = ?', [$id, $id])];
     $nm = $kind === 'rfq' ? ((string)$row['title'] ?: (string)$row['file_name']) : (string)$row['name'];
     db()->prepare('INSERT INTO vendor_trash (workspace_id, kind, ref_id, name, data, deleted_by) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $kind, $id, mb_substr($nm, 0, 255), json_encode($snap, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $uid ?: null]); $tid = (int)db()->lastInsertId();
-    if ($kind === 'rfq') { foreach (['vendor_rfq_quotes', 'vendor_rfq_mail_skip'] as $tb) db()->prepare("DELETE FROM $tb WHERE rfq_id = ? AND workspace_id = ?")->execute([$id, $wid]); db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); return $tid; }
+    if ($kind === 'rfq') { foreach (['vendor_rfq_quotes', 'vendor_rfq_mail_skip'] as $tb) db()->prepare("DELETE FROM $tb WHERE rfq_id = ? AND workspace_id = ?")->execute([$id, $wid]); db()->prepare('DELETE FROM vendor_rfq_co WHERE rfq_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendor_rfqs WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); return $tid; }
     db()->prepare('DELETE FROM vendor_links WHERE vendor_id = ? OR dist_id = ?')->execute([$id, $id]);
     foreach ($snap['vendor_links'] as $l) vendors_roles_sync((int)$l['vendor_id'] === $id ? (int)$l['dist_id'] : (int)$l['vendor_id']);
     db()->prepare('DELETE FROM vendor_contacts WHERE vendor_id = ?')->execute([$id]); db()->prepare('DELETE FROM vendors WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]);
@@ -123,7 +123,7 @@ function vendors_trash_back(int $wid, int $tid, int $uid, bool $mgr): string
         foreach ((array)($s['vendor_links'] ?? []) as $l) { $v = (int)$l['vendor_id'] === $old ? $id : (int)$l['vendor_id']; $d = (int)$l['dist_id'] === $old ? $id : (int)$l['dist_id']; $o = $v === $id ? $d : $v; // الطرف الآخر قد يكون حُذف أيضًا
             $c = $pdo->prepare('SELECT 1 FROM vendors WHERE id = ? AND workspace_id = ?'); $c->execute([$o, $wid]); if ($c->fetchColumn()) { $pdo->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$v, $d]); vendors_roles_sync($o); } }
         if (!$rfq) vendors_roles_sync($id);
-        $pdo->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([$tid]); $pdo->commit();
+        if ($rfq) vendors_rfq_dirty($id); $pdo->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([$tid]); $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('vendor restore: ' . $e->getMessage()); return t('تعذّرت الاستعادة.'); }
     log_activity($rfq ? 'vendors.rfq_restore' : 'vendors.restore', '#' . $id . ' ' . $x['name']); return '';
 }
