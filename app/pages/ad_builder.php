@@ -217,7 +217,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relin
     $b = ab_get($wid, (int)($_POST['id'] ?? 0)); if (!$b || !ab_allowed($b) && ab_started($b)) redirect(url('ad_builder'));
     $bk = url('ad_builder', ['id' => (int)$b['id']]); [$cn, $ac] = array_pad(explode('|', is_string($_POST['target'] ?? null) ? $_POST['target'] : ''), 2, '');
     try { $tg = $z ? ads_target(ads_usable_accounts($z, ads_connections($z)), $cn, $ac) : null; } catch (Throwable $ex) { flash('error', ads_err($ex)); redirect($bk); }
-    $d = $b['data']; if (!$tg || ab_platform_of((string)($tg['conn']['platform'] ?? '')) !== (string)$d['platform'] || (string)($tg['acc']['currency'] ?? '') !== (string)$d['currency']) { flash('error', t('حساب الإعلانات غير متاح لك أو متوقف.')); redirect($bk); }
+    $d = $b['data']; if (!$tg || ab_platform_of((string)($tg['conn']['platform'] ?? '')) !== (string)$d['platform']) { flash('error', t('حساب الإعلانات غير متاح لك أو متوقف.')); redirect($bk); }
+    if (($tc = (string)($tg['acc']['currency'] ?? '')) !== (string)$d['currency']) { flash('error', t('عملة هذا الحساب %s وعملة الحملة %s، فلا يمكن نقلها إليه بمبالغها. انسخ الحملة إلى هذا الحساب واكتب ميزانيتها بعملته.', $tc ?: '-', (string)$d['currency'] ?: '-')); redirect($bk); }
     $lost = []; if ((string)$d['adAccountId'] !== $ac) $d = ab_drop_account($d, (string)$d['connId'] !== $cn, $lost);
     $d['connId'] = $cn; $d['adAccountId'] = $ac; $d['accName'] = (string)($tg['acc']['name'] ?? $ac);
     $ok = ab_save($wid, (int)$b['id'], $d) !== ''; flash($ok ? 'success' : 'error', $ok ? t('انتقلت الحملة إلى الحساب المختار.') . ($lost ? ' ' . t('اختر من جديد ما كان يخص الحساب السابق: %s.', implode('، ', $lost)) : '') : t('الحملة اتطلقت، مينفعش تتعدل.')); redirect($bk);
@@ -382,7 +383,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     }
     $d = $b['data']; unset($d['cloneOf']); $d['campaign']['startDate'] = $d['campaign']['endDate'] = ''; // النسخة لا ترث مواعيد قديمة
     $d['campaign']['name'] = mb_substr(t('نسخة من %s', $b['name']), 0, 200);
-    echo json_encode(['ok' => true, 'id' => ab_create($wid, $d, $d['campaign']['name'])]); exit;
+    echo json_encode(['ok' => true, 'id' => ab_create_once($wid, $d, $d['campaign']['name'])]); exit;
 }
 
 // ---- مشروع جديد
@@ -413,7 +414,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new')
         $mNote = t('أنشأنا مجموعة إعلانية لكل جمهور. جهّز الإعلان في الأولى، ثم انسخه إلى الباقي بزر «استخدمه في كل المجموعات».');
     }
     if (empty($_POST['aud']) && empty($_POST['auds']) && is_string($_POST['tpl'] ?? null) && isset(abp_templates()[$_POST['tpl']])) { $data = abp_apply($data, $_POST['tpl']); $mNote = t('أضفنا نصوص القالب. أكمل ما بين القوسين [ ] بمعلومات شركتك قبل الإطلاق.'); }
-    $nid = ab_create($wid, $data, $data['campaign']['name']);
+    $nid = ab_create_once($wid, $data, $data['campaign']['name']);
     $aNote = trim(($mNote ?? '') . ' ' . (!empty($aCo) ? t('حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.') : '')); if ($aNote !== '') flash('info', $aNote);
     redirect(url('ad_builder', array_filter(['id' => $nid, 'ai' => !empty($_POST['ai']) ? 1 : null])));
 }
@@ -467,7 +468,8 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
               <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?> <?= is_rtl() ? '←' : '→' ?></button></div></div>
         </form>
         <script>window.AB_GOALS = <?= json_encode(array_combine(array_map(function ($t) { return ab_platform_of((string)($t['conn']['platform'] ?? '')); }, $targets), array_map(function ($t) { return ab_caps(ab_platform_of((string)($t['conn']['platform'] ?? '')))['goals']; }, $targets))) ?>;
-          (function () { var f = document.getElementById('ab-new'); if (!f) return; function sync() { var pf = (f.querySelector('[name=target]:checked') || {}).dataset; var ok = (window.AB_GOALS[pf && pf.pf] || []);
+          (function () { var f = document.getElementById('ab-new'); if (!f) return; var lk = function (v) { f.querySelectorAll('[type=submit],button:not([type])').forEach(function (b) { b.disabled = v; }); }; f.addEventListener('submit', function (e) { setTimeout(function () { if (!e.defaultPrevented) lk(true); }, 0); }); addEventListener('pageshow', function (e) { if (e.persisted) lk(false); });
+          function sync() { var pf = (f.querySelector('[name=target]:checked') || {}).dataset; var ok = (window.AB_GOALS[pf && pf.pf] || []);
               f.querySelectorAll('[data-goal]').forEach(function (l) { var on = ok.indexOf(l.dataset.goal) > -1; l.hidden = !on; if (!on) l.querySelector('input').checked = false; });
               if (!f.querySelector('[name=goal]:checked')) { var first = f.querySelector('[data-goal]:not([hidden]) input'); if (first) first.checked = true; } }
             f.addEventListener('change', function (e) { if (e.target.name === 'target') sync(); }); sync();

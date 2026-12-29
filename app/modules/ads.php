@@ -523,6 +523,18 @@ function ads_set_campaign_status(Zernio $z, string $campaignId, string $platform
     return $z->request('PUT', '/v1/ads/campaigns/' . rawurlencode($campaignId) . '/status', [], ['status' => $status, 'platform' => $platform]);
 }
 
+/** مشروع حملة جديد. الطلب نفسه من العضو نفسه خلال 10 ثوانٍ (ضغطتان) يعيد المشروع الأول ولا ينشئ ثانيًا */
+function ab_create_once(int $wid, array $data, string $name): int
+{
+    $u = (int)(current_user()['id'] ?? 0); $nm = mb_substr($name, 0, 200); $lk = ai_lock('abnew' . $u, $wid, 10);
+    $flat = function (string $js): string { return (string)preg_replace('/"id":"[sa][0-9a-f]{6}"/', '""', $js); }; // معرّفات المجموعات والإعلانات عشوائية
+    try {
+        $st = db()->prepare('SELECT id, data FROM ad_builds WHERE workspace_id = ? AND created_by = ? AND name = ? AND created_at > NOW() - INTERVAL 10 SECOND ORDER BY id DESC LIMIT 5'); $st->execute([$wid, $u, $nm]);
+        $me = $flat((string)json_encode($data, JSON_UNESCAPED_UNICODE)); foreach ($st->fetchAll() as $r) if ($flat((string)$r['data']) === $me) return (int)$r['id'];
+        return ab_create($wid, $data, $name);
+    } finally { if ($lk) ai_unlock('abnew' . $u, $wid); }
+}
+
 /** تغيير حالة عدة حملات معًا: [مفتاح => [رقم الحملة، المنصة]]، ويعيد لكل مفتاح null عند النجاح أو الخطأ */
 function ads_set_status_many(Zernio $z, array $list, string $status): array
 {

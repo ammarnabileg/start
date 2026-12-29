@@ -35,6 +35,8 @@ function aud_max_days(string $plat, string $type): int
     if ($plat === 'redditads') return 90; // حد Reddit
     return $type === 'meta_engagement' ? 365 : (in_array($plat, ['googleads', 'pinterestads'], true) ? 540 : 180);
 }
+/** مدد الاحتفاظ التي تقبلها TikTok لجمهور الموقع */
+function aud_tt_days(): array { return [7, 14, 30, 60, 90, 180]; }
 /** جمهور التفاعل على LinkedIn: المصدر => [الاسم، الأفعال المقبولة] */
 function aud_li_sources(): array
 {
@@ -216,7 +218,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!in_array($p['pixelId'], array_map(function ($x) { return (string)($x['id'] ?? ''); }, ads_pixels($z, $connId, $adAccId)), true)) $bad = t('اختر بيكسل من هذا الحساب.');
                 }
                 if ($plat === 'tiktokads') {
-                    $ok = [7, 14, 30, 60, 90, 180]; $best = 7; foreach ($ok as $o) if (abs($o - $days) < abs($best - $days)) $best = $o; $p['retentionDays'] = $best;
+                    if (!in_array($days, aud_tt_days(), true)) $bad = t('المدد المتاحة على TikTok: %s يومًا. اختر واحدة منها.', implode('، ', aud_tt_days())); // لا نغيّر ما اختاره بصمت
                     $ev = (string)($_POST['event'] ?? ''); if ($ev !== '') { if (isset(aud_tt_events()[$ev])) $p['event'] = $ev; else $bad = t('اختر حدثًا من القائمة.'); }
                 }
                 if ($plat === 'redditads') { $ev = (string)($_POST['event'] ?? ''); if ($ev !== '') { if (isset(aud_rd_events()[$ev])) $p['event'] = $ev; else $bad = t('اختر حدثًا من القائمة.'); } }
@@ -591,7 +593,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <?php if (!in_array($plat, ['pinterestads', 'redditads'], true)): ?><div><label class="label" for="aud-f8"><?= e(t('الرابط بيحتوي على (اختياري)')) ?></label><input id="aud-f8" name="url_contains" class="input" dir="ltr" placeholder="/products"></div><?php endif; ?>
           </div>
           <div data-aud="meta_engagement website">
-            <label class="label" for="aud-f9"><?= e(t('آخر كام يوم')) ?></label><?php if ($plat === 'tiktokads'): ?><select id="aud-f9" name="days" class="input !w-auto"><?php foreach ([7, 14, 30, 60, 90, 180] as $k): ?><option value="<?= $k ?>" <?= (int)$ov('days', '30') === $k ? 'selected' : '' ?>><?= e(t('%s يوم', $k)) ?></option><?php endforeach; ?></select><?php else: ?><input id="aud-f9" name="days" type="number" min="1" max="<?= aud_max_days($plat, $allowed[0] ?? '') ?>" value="30" class="input !w-32"><?php endif; ?>
+            <label class="label" for="aud-f9"><?= e(t('آخر كام يوم')) ?></label><?php if ($plat === 'tiktokads'): ?><select id="aud-f9" name="days" class="input !w-auto"><?php foreach (aud_tt_days() as $k): ?><option value="<?= $k ?>" <?= (int)$ov('days', '30') === $k ? 'selected' : '' ?>><?= e(t('%s يوم', $k)) ?></option><?php endforeach; ?></select><?php else: ?><input id="aud-f9" name="days" type="number" min="1" max="<?= aud_max_days($plat, $allowed[0] ?? '') ?>" value="30" class="input !w-32"><?php endif; ?>
           </div>
           <div data-aud="lookalike" class="grid sm:grid-cols-3 gap-3">
             <div><label class="label" for="aud-f10"><?= e(t('الجمهور الأصلي')) ?></label>
