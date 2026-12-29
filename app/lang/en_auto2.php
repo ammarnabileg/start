@@ -10779,4 +10779,12 @@ Here is your quote: %s
     'لم تكتمل قراءة الملف: وصلنا إلى %s من %s.' => 'The file has not been read in full: %s of %s so far.',
     'تعذّرت قراءة ترميز الملف. احفظه بترميز UTF-8 ثم ارفعه مرة أخرى.' => 'The file encoding could not be read. Save it as UTF-8 and upload it again.',
     'الملفات الموجودة من قبل ولم تتكرر: %s' => 'Already in the library, not added again: %s',
+    'حُفظ، لكن الموعد الداخلي في الماضي.' => 'Saved, but the internal due date is in the past.',
+    'حُفظ، لكن الموعد الداخلي بعد إغلاق المنافسة (%s).' => 'Saved, but the internal due date is after the tender closes (%s).',
+    'تذكير: الموعد الداخلي %s لمنافسة: %s' => 'Reminder: internal due date %s for tender: %s',
+    'تذكير: تُغلق يوم %s منافسة: %s' => 'Reminder: closing on %s, tender: %s',
+    'تذكير المسؤول قبل الموعد' => 'Remind the owner before the due date',
+    'يصل إلى المسؤول في جرس التنبيهات قبل 3 أيام وقبل يوم من الموعد الداخلي ومن إغلاق المنافسة.' => 'Sent to the owner in the notification bell 3 days and 1 day before the internal due date and the tender closing date.',
+    'أي مسؤول' => 'Any owner',
+    'متأخرة عن موعدها الداخلي' => 'Past internal due date',
 ];

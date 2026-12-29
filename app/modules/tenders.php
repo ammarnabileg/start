@@ -269,7 +269,8 @@ function tnd_cfg(?array $v = null): array
 {
     if ($v === null) { $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : []; }
     $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2), 'freq' => in_array($v['freq'] ?? '', ['day', 'off'], true) ? (string)$v['freq'] : 'now', 'co' => array_values(array_filter(array_map('strval', (array)($v['co'] ?? [])), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))];
-    $c['add'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,،;\n]+/u', implode("\n", array_map('strval', $c['add'])))), 'strlen'))); // كلمات قديمة محفوظة مع فواصل تتقسم
+    $c['add'] = array_map('strval', array_filter($c['add'], 'is_scalar')); if ((int)($v['v'] ?? 0) < 2) $c['add'] = preg_split('/[,،;\n]+/u', implode("\n", $c['add'])); // الحفظ القديم كان يجمع الكلمات بفواصل. الجديد مصفوفة، والنشاط الذي في اسمه فاصلة يبقى كاملًا
+    $c['add'] = array_values(array_unique(array_filter(array_map('trim', $c['add']), 'strlen'))); $c['rem'] = !empty($v['rem']);
     $off = array_flip(array_map('tnd_norm', $c['off'])); $c['auto'] = tnd_kb_words(); $words = [];
     foreach (array_merge($c['auto'], $c['add']) as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($off[$k])) $words[$k] = $w; }
     $c['words'] = array_values($words);
@@ -281,7 +282,7 @@ function tnd_cfg_save(array $c): void { save_setting('tnd_cfg_' . (int)ws('id'),
 function tnd_cfg_edit(callable $fn): void { setting_json_edit('tnd_cfg_' . (int)ws('id'), fn(array $v) => tnd_cfg_pack($fn(tnd_cfg($v)))); }
 function tnd_cfg_pack(array $c): array
 {
-    return ['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'freq' => (string)($c['freq'] ?? 'now'), 'co' => array_values((array)($c['co'] ?? []))];
+    return ['v' => 2, 'rem' => !empty($c['rem']) ? 1 : 0, 'add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'freq' => (string)($c['freq'] ?? 'now'), 'co' => array_values((array)($c['co'] ?? []))];
 }
 
 function tnd_words_clean($raw, int $max = 60): array
@@ -457,7 +458,8 @@ function tnd_health(): array
 function tnd_tick(): int
 {
     if (!function_exists('crm_notify') || !module_enabled('crm') || !module_enabled('tenders')) return 0;
-    $wid = (int)ws('id'); $cfg = tnd_cfg(); if (!$cfg['words'] && $cfg['freq'] !== 'off') return 0;
+    $wid = (int)ws('id'); $cfg = tnd_cfg(); if ($cfg['rem'] && function_exists('tw_remind')) { try { tw_remind(); } catch (Throwable $e) { error_log('tender remind: ' . $e->getMessage()); } }
+    if (!$cfg['words'] && $cfg['freq'] !== 'off') return 0;
     $since = (string)setting('tnd_seen_' . $wid, '');
     if ($since === '') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // أول مرة: من دلوقتي، من غير ما نغرق الناس بالقديم
     if ($cfg['freq'] === 'off') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // متوقف: نتابع الوقت حتى لا يصل القديم دفعة واحدة عند إعادة التشغيل
