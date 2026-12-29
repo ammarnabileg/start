@@ -73,7 +73,7 @@ window.fxFirst = function (name) {
       d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.dataset.ownGuard = '1';
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7" style="white-space:pre-line">' + es(msg) + '</p>'
-        + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="' + (o.max || 80) + '"' + (o.ltr ? ' dir="ltr"' : '') + ' value="' + es(o.input) + '">' : '') + '</div></div>'
+        + (o.input != null ? '<input data-v aria-label="' + es(o.title || msg) + '" class="input w-full mt-3" maxlength="' + (o.max || 80) + '"' + (o.ltr ? ' dir="ltr"' : '') + ' value="' + es(o.input) + '">' : '') + '</div></div>'
         + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || (/^(نعم، ألغِ|Yes, cancel it)$/.test(okT) ? (AR ? 'رجوع' : 'Go back') : AR ? 'إلغاء' : 'Cancel')) + '</button><button type="submit" class="btn-primary' + (o.danger ? ' fx-dg' : '') + '" data-ok>' + es(okT) + '</button></div></form>';
       document.body.appendChild(d);
       d.querySelector('[data-x]').onclick = function () { d.close(); };
@@ -82,7 +82,14 @@ window.fxFirst = function (name) {
       d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector(o.danger ? '[data-x]' : '[data-ok]'); /* فعل خطر: Enter زائدة لا تنفذه */ setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
   // مسودات البريد لا تبقى على الجهاز بعد تسجيل الخروج
-  document.addEventListener('submit', function (e) { if (/[?&\/](p=)?logout(&|$)/.test(e.target.getAttribute('action') || '')) try { window.noDraft = 1; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);
+  document.addEventListener('submit', function (e) { if (/[?&\/](p=)?logout(&|$)/.test(e.target.getAttribute('action') || '')) try { window.noDraft = 1; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) localStorage.removeItem(k); }); Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('cpd|') === 0) sessionStorage.removeItem(k); }); } catch (x) {} }, true);
+  // نماذج data-guard: سؤال المتصفح قبل مغادرة الصفحة وفيها نص لم يُحفظ
+  (function () { var ch = new Set(), sent = false, val = function (f) { return [].filter.call(f.elements, function (x) { return x.name && x.name !== '_csrf' && x.name !== '_ws' && x.type !== 'password' && x.type !== 'file'; }).map(function (x) { return x.name + '=' + (/checkbox|radio/.test(x.type) ? x.checked : x.value); }).join('\n'); };
+    var base = new WeakMap(); document.addEventListener('focusin', function (e) { var f = e.target.form; if (f && f.hasAttribute && f.hasAttribute('data-guard') && !base.has(f)) base.set(f, val(f)); });
+    document.addEventListener('input', function (e) { var f = e.target.form; if (!f || !base.has(f)) return; if (val(f) !== base.get(f)) ch.add(f); else ch.delete(f); });
+    document.addEventListener('submit', function (e) { if (/logout/.test(e.target.getAttribute('action') || '')) sent = true; });
+    addEventListener('beforeunload', function (e) { if (sent || window.noDraft) return; ch.forEach(function (f) { if (!f.isConnected) ch.delete(f); }); if (ch.size) { e.preventDefault(); e.returnValue = ''; } });
+    document.addEventListener('fx:swapped', function () { ch.forEach(function (f) { if (!f.isConnected) ch.delete(f); }); }); })();
   // النوافذ: اسم مقروء عند الفتح، وسؤال قبل إغلاق نافذة فيها نص لم يُحفظ (إلا ما له سؤاله الخاص)
   (function () {
     var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#modal,[data-own-guard]', pass = null;
