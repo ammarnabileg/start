@@ -4164,3 +4164,7 @@ html.dark .cb-rv small{color:#fca5a5}html.dark .fm-cover>span{color:rgb(var(--in
 @media(max-width:640px){main .q-tm{white-space:normal!important;overflow-wrap:normal;text-align:center;font-size:12px!important;line-height:1.25!important}}
 /* رقم غير المقروء في القائمة الجانبية */
 .nav-un{margin-inline-start:auto;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:#078248;color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}.nav-un[hidden]{display:none}
+
+/* شعار المنصة: نسخة لكل وضع */
+.bl-l,.bl-d{flex:none;height:auto;max-width:100%}.bl-d,.dark .bl-l{display:none}.bl-l,.dark .bl-d{display:block}
+.bl-s{display:none;border-radius:10px;border:1px solid rgb(var(--ink-200))}@media(max-width:639px){.bl-s{display:block}.bl-w{display:none}}

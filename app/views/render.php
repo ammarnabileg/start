@@ -105,7 +105,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
 <div class="auth-shell">
   <div class="auth-pane">
     <header class="auth-top">
-      <a class="auth-logo" href="<?= e(url('home')) ?>"><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span></a>
+      <a class="auth-logo" href="<?= e(url('home')) ?>"><?php if (($bl = brand_logo(44)) !== ''): ?><?= $bl ?><?php else: ?><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span><?php endif; ?></a>
       <div class="auth-prefs"><?= pref_switch() ?></div>
     </header>
     <main class="auth-main<?= !empty($opts['tall']) ? ' auth-main--tall' : '' ?>">
