@@ -18,7 +18,7 @@ $actOut = function (array $a) use ($kinds, $actDay) { return ['id' => (int)$a['i
 $actPage = function (int $id, int $before = 0, string $kind = '') use ($wid, $actOut) { $w = ($before ? ' AND a.id < ' . $before : '') . ($kind !== '' ? ' AND a.kind = ' . db()->quote($kind) : '');
     $st = db()->prepare("SELECT a.id, a.kind, a.body, a.created_at, u.name AS who FROM crm_acts a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.lead_id = ?$w ORDER BY a.id DESC LIMIT 30"); $st->execute([$wid, $id]); $r = array_map($actOut, $st->fetchAll());
     $q = db()->prepare('SELECT kind, COUNT(*) FROM crm_acts WHERE workspace_id = ? AND lead_id = ? GROUP BY kind'); $q->execute([$wid, $id]); return ['acts' => $r, 'acts_n' => (object)array_map('intval', $q->fetchAll(PDO::FETCH_KEY_PAIR))]; };
-$nextOut = function (array $l) { return crm_next_out($l) + ['next_note' => (string)$l['next_note']]; };
+$nextOut = function (array $l) { return crm_next_out($l) + ['next_note' => crm_note_tr((string)$l['next_note'])]; };
 // تنبيهات المتابعة لأي صفحة مفتوحة (كل دقيقة): بيشغّل الفحص وبيرجع تنبيهات المتابعة الجديدة بتاعتي
 if (($_GET['ajax'] ?? '') === 'due') {
     try { crm_followup_tick(false); } catch (Throwable $e) {}
@@ -93,8 +93,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isExp) {
         $ti = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 255); $co = mb_substr(trim((string)($_POST['company'] ?? '')), 0, 255);
         db()->prepare('UPDATE crm_leads SET name = ?, title = ?, company = ? WHERE id = ?')->execute([$n, $ti !== '' ? $ti : null, $co !== '' ? $co : null, (int)$l['id']]);
         if ([$n, $ti, $co] !== [(string)$l['name'], (string)$l['title'], (string)$l['company']]) log_activity('crm.edit', (string)$l['id']);
-        if ($n !== (string)$l['name']) crm_act_add((int)$l['id'], 'note', t('تغيّر الاسم من «%s» إلى «%s»', (string)$l['name'], $n));
-        if ($co !== (string)$l['company']) crm_act_add((int)$l['id'], 'note', t('تغيّرت الشركة من «%s» إلى «%s»', (string)$l['company'] ?: '-', $co ?: '-'));
+        if ($n !== (string)$l['name']) crm_act_add((int)$l['id'], 'note', note('تغيّر الاسم من «%s» إلى «%s»', note_raw((string)$l['name']), note_raw($n)));
+        if ($co !== (string)$l['company']) crm_act_add((int)$l['id'], 'note', note('تغيّرت الشركة من «%s» إلى «%s»', note_raw((string)$l['company']) ?: '-', note_raw($co) ?: '-'));
         $J(['ok' => true, 'name' => $n, 'title' => $ti, 'company' => $co]);
     }
     // حقل واحد من تاب البيانات: قيمة الصفقة، الـ Pipeline، أو حقل مخصص (بيتحفظ لوحده)
@@ -103,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isExp) {
         $f = (string)($_POST['f'] ?? ''); $v = trim((string)($_POST['v'] ?? '')); $lid = (int)$l['id'];
         if ($f === 'value') { $n = crm_num($v); if ($n === false) $J(['ok' => false, 'error' => t('اكتب القيمة رقمًا صحيحًا.')], 422); if (crm_deals($lid)) $J(['ok' => false, 'error' => t('القيمة محسوبة من الصفقات. عدّلها من الصفقات.')], 422);
             db()->prepare('UPDATE crm_leads SET deal_value = ? WHERE id = ?')->execute([$n, $lid]); crm_push_ad_stage(crm_lead($lid)); }
-        elseif ($f === 'pipeline') { if (!isset(crm_pipelines()[$v])) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400); if ($v !== (string)($l['pipeline'] ?? 'sales')) { db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([$v, $lid]); crm_pipe_settle($lid); crm_act_add($lid, 'note', t('نُقل إلى المسار: %s', (string)crm_pipelines()[$v])); } }
+        elseif ($f === 'pipeline') { if (!isset(crm_pipelines()[$v])) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400); if ($v !== (string)($l['pipeline'] ?? 'sales')) { db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ?')->execute([$v, $lid]); crm_pipe_settle($lid); crm_act_add($lid, 'note', note('نُقل إلى المسار: %s', note_by(function () use ($v) { return (string)(crm_pipelines()[$v] ?? $v); }))); } }
         elseif (strpos($f, 'cf.') === 0) { $cf = json_decode((string)($l['custom'] ?? ''), true) ?: []; $cf[substr($f, 3)] = $v; $cf = crm_custom_clean($cf);
             db()->prepare('UPDATE crm_leads SET custom = ? WHERE id = ?')->execute([$cf ? json_encode($cf, JSON_UNESCAPED_UNICODE) : null, $lid]); }
         else $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
@@ -224,13 +224,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isExp) {
         elseif ($w === 'at') { $x = crm_local_dt($_POST['at'] ?? ''); if (!$x) $J(['ok' => false, 'error' => t('التاريخ مش صحيح.')], 400); $d = new DateTime($x); if ($d->getTimestamp() < time() - 3600) $J(['ok' => false, 'error' => t('اختر موعدًا قادمًا.')], 422); }
         elseif ($w === 'note') { $l = $getLead((int)($_POST['ids'][0] ?? $_POST['id'] ?? 0)); if (!$l) $J(['ok' => false], 404);
             if (!$l['next_at']) $J(['ok' => false, 'error' => t('حدّد موعد المتابعة أولًا.')], 422);
-            db()->prepare('UPDATE crm_leads SET next_note = ? WHERE id = ? AND next_at IS NOT NULL')->execute([$note !== '' ? $note : null, (int)$l['id']]); $J(['ok' => true, 'n' => 1] + $nextOut($getLead((int)$l['id']))); }
+            db()->prepare('UPDATE crm_leads SET next_note = ? WHERE id = ? AND next_at IS NOT NULL')->execute([crm_next_in($note, $l['next_note']), (int)$l['id']]); $J(['ok' => true, 'n' => 1] + $nextOut($getLead((int)$l['id']))); }
         elseif ($w !== 'none') $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
         $at = $d ? $d->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s') : null;
         $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [$_POST['id'] ?? 0])))));
         if (count($ids) > 500) $J(['ok' => false, 'error' => t('الحد الأقصى 500 عميل في الطلب الواحد.')], 422);
         foreach ($ids as $id) { $l = $getLead($id); if (!$l) { $skip++; continue; }
-            db()->prepare('UPDATE crm_leads SET next_at = ?, next_note = ? WHERE id = ?')->execute([$at, $at ? ($note !== '' ? $note : $l['next_note']) : null, (int)$l['id']]); if ((string)$l['next_at'] !== (string)$at) log_activity('crm.next', $l['id'] . ' ' . ($at ?? '-')); $n++; $last = (int)$l['id']; }
+            db()->prepare('UPDATE crm_leads SET next_at = ?, next_note = ? WHERE id = ?')->execute([$at, $at ? ($note !== '' ? crm_next_in($note, $l['next_note']) : $l['next_note']) : null, (int)$l['id']]); if ((string)$l['next_at'] !== (string)$at) log_activity('crm.next', $l['id'] . ' ' . ($at ?? '-')); $n++; $last = (int)$l['id']; }
         $one = $last ? $getLead($last) : null;
         if (!$n) $J(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')], 403);
         $J(['ok' => true, 'n' => $n, 'skip' => $skip] + ($one ? $nextOut($one) : []));
@@ -341,13 +341,13 @@ $rowsHtml = function (array $rows) use ($open, $ja, $ri, $canReveal, $cols, $ago
     if (!$rows) return '';
     $actN = []; $ids = array_map(function ($r) { return (int)$r['id']; }, $rows); $q = db()->prepare("SELECT DISTINCT lead_id FROM crm_deals WHERE workspace_id = ? AND status = 'open' AND lead_id IN (" . implode(',', $ids) . ')'); $q->execute([$wid]); $odl = array_flip($q->fetchAll(PDO::FETCH_COLUMN)); $q = db()->prepare('SELECT lead_id, COUNT(*) FROM crm_acts WHERE workspace_id = ? AND lead_id IN (' . implode(',', $ids) . ') GROUP BY lead_id'); $q->execute([$wid]); foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $actN[(int)$x[0]] = (int)$x[1];
     $wqL = can('inbox.reply') && function_exists('wq_leads') ? wq_leads($wid) : []; $lastAct = []; $q = db()->prepare("SELECT a.lead_id, a.kind, a.body, a.created_at FROM crm_acts a JOIN (SELECT lead_id, MAX(id) mid FROM crm_acts WHERE workspace_id = ? AND kind <> 'stage' AND lead_id IN (" . implode(',', $ids) . ") GROUP BY lead_id) m ON m.mid = a.id"); $q->execute([$wid]);
-    foreach ($q->fetchAll() as $x) $lastAct[(int)$x['lead_id']] = ['kind' => (string)$x['kind'], 'body' => trim(preg_replace('/\s+/u', ' ', (string)$x['body'])), 'created_at' => (string)$x['created_at']];
+    foreach ($q->fetchAll() as $x) $lastAct[(int)$x['lead_id']] = ['kind' => (string)$x['kind'], 'body' => trim(preg_replace('/\s+/u', ' ', crm_act_tr((string)$x['body']))), 'created_at' => (string)$x['created_at']];
     ob_start(); ?>
       <?php foreach ($rows as $r): $has = $r['phone'] || $r['email']; $wa = $r['phone'] ? crm_wa_digits($r['phone']) : '';
           $j = crm_lead_card($r, $actN[(int)$r['id']] ?? 0); ?>
         <div class="mk-row <?= $cols ?>" data-mk-row data-id="<?= (int)$r['id'] ?>" data-stage="<?= e($r['stage']) ?>" data-j='<?= $ja($j) ?>'>
           <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد') . ' ' . $r['name']) ?>">
-          <?php $la = $lastAct[(int)$r['id']] ?? null; if ($la) $la['body'] = crm_act_tr($la['body']); if ($la) $la['body'] = preg_match('/^🎙 voice:/u', (string)$la['body']) ? t('ملاحظة صوتية') : (string)preg_replace('/^[\x{2600}-\x{27BF}\x{1F300}-\x{1FAFF}]\x{FE0F}?\s+/u', '', (string)$la['body']); $due = $open($r) && $j['due']; $tg = array_slice(array_filter(array_map('trim', explode(',', (string)$r['tags']))), 0, 2); $sub = array_filter([(string)$r['company'], $sources[$r['source']] ?? $r['source']]); ?>
+          <?php $la = $lastAct[(int)$r['id']] ?? null; if ($la) $la['body'] = preg_match('/^🎙 voice:/u', (string)$la['body']) ? t('ملاحظة صوتية') : (string)preg_replace('/^[\x{2600}-\x{27BF}\x{1F300}-\x{1FAFF}]\x{FE0F}?\s+/u', '', (string)$la['body']); $due = $open($r) && $j['due']; $tg = array_slice(array_filter(array_map('trim', explode(',', (string)$r['tags']))), 0, 2); $sub = array_filter([(string)$r['company'], $sources[$r['source']] ?? $r['source']]); ?>
           <span class="pr-cn min-w-0">
             <b class="pr-nm <?= $has ? '' : 'dim' ?>"><?php if ((string)$r['created_at'] > $lastVisit): ?><i class="pr-newdot" title="<?= e(t('جديد من آخر زيارة')) ?>"></i><?php endif; ?><bdi dir="auto"><?= e($r['name']) ?></bdi><button class="pr-pin<?= !empty($r['pinned']) ? ' on' : '' ?>" data-qpin></button><span class="pr-ownw"><?php if ($canManage && $members): $on = (int)$r['owner_id']; $onm = $members[$on] ?? ''; ?><button class="pr-own<?= $onm ? '' : ' none' ?>" data-qown<?= $onm ? ' title="' . e($onm) . '"' : '' ?>><?= $onm ? e(mb_strtoupper(mb_substr($onm, 0, 1))) : '' ?></button><?php endif; ?></span><?php if ($r['company']): ?><small class="pr-co"><?= $ri('building', 'w-3.5 h-3.5') ?><bdi title="<?= e($r['company']) ?>"><?= e($r['company']) ?></bdi></small><?php endif; ?><small class="pr-sub"><?= e(implode(' · ', array_filter([(string)$r['title'], $sources[$r['source']] ?? $r['source']]))) ?></small></b>
             <span data-c="next" class="<?= $r['next_at'] ? ($due ? 'pr-late' : 'pr-soon') : '' ?>"><?php if ($r['next_at']): ?><?= $ri($due ? 'alert' : 'calendar', 'w-3 h-3 inline -mt-0.5') ?> <?= e(!$open($r) && $j['due'] ? fmt_date($r['next_at'], 'd/m') : $j['next_s']) ?><?php elseif (!in_array($r['stage'], ['won', 'lost'], true)): ?><i class="pr-nx"><?= e(!$r['last_contact_at'] && empty($wqL[(string)$r['ext_id']]) ? t('لم يُتواصل معه بعد') : t('بلا موعد متابعة')) ?></i><?php endif; ?></span>

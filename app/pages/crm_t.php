@@ -25,7 +25,7 @@ if (!empty($_GET['x']) && !$m) $page(404, t('رابط غير صالح'), $dead);
 if (!empty($_GET['x'])) {
     if ($m) ai_as_workspace((int)$m['workspace_id'], function () use ($m) {
         $uq = db()->prepare('UPDATE crm_leads SET unsub = 1 WHERE id = ? AND workspace_id = ? AND unsub = 0'); $uq->execute([(int)$m['lead_id'], (int)$m['workspace_id']]);
-        if ($uq->rowCount()) crm_act_add((int)$m['lead_id'], 'note', '🚫 ' . t('لغى الاشتراك في الإيميلات'));
+        if ($uq->rowCount()) crm_act_add((int)$m['lead_id'], 'note', note_list(['🚫 ', note('لغى الاشتراك في الإيميلات')], ''));
     });
     $page(200, t('أُلغي اشتراكك'), '<p>' . e(t('لن تصلك منا رسائل بريدية بعد الآن.')) . '</p>', '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#0A9A56" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>');
 }
@@ -37,8 +37,8 @@ if ($u !== '') {
         $fc = db()->prepare('UPDATE crm_mails SET clicked_at = NOW() WHERE id = ? AND clicked_at IS NULL'); $fc->execute([(int)$m['id']]); $first = $fc->rowCount() === 1; // أول ضغطة: مرة واحدة حتى لو الفاحص فتح كل الروابط مرة واحدة
         db()->prepare('UPDATE crm_mails SET clicks = clicks + 1, opens = GREATEST(opens, 1), opened_at = COALESCE(opened_at, NOW()) WHERE id = ?')->execute([(int)$m['id']]);
         if ($first) ai_as_workspace((int)$m['workspace_id'], function () use ($m, $u) {
-            crm_act_add((int)$m['lead_id'], 'note', '🔗 ' . t('ضغط على رابط في الإيميل "%s"', $m['subject']) . "\n" . mb_substr($u, 0, 300));
-            db()->prepare('UPDATE crm_leads SET next_at = COALESCE(next_at, NOW()), next_note = COALESCE(next_note, ?) WHERE id = ?')->execute([t('ضغط على رابط في إيميلك، كلّمه دلوقتي'), (int)$m['lead_id']]);
+            crm_act_add((int)$m['lead_id'], 'note', note_list(['🔗 ', note('ضغط على رابط في الإيميل "%s"', note_raw((string)$m['subject'])), "\n" . mb_substr($u, 0, 300)], ''));
+            db()->prepare('UPDATE crm_leads SET next_at = COALESCE(next_at, NOW()), next_note = COALESCE(next_note, ?) WHERE id = ?')->execute([note('ضغط على رابط في إيميلك، كلّمه دلوقتي'), (int)$m['lead_id']]);
         });
     }
     header('Location: ' . $u, true, 302); exit;

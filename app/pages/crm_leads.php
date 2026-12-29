@@ -15,7 +15,7 @@ $out = function (array $l) {
         'phone' => (string)$l['phone'], 'pending' => (int)$l['phone_pending'] === 1, 'wa' => crm_wa_digits($l['phone']), 'linkedin' => (string)$l['linkedin'],
         'country' => crm_country_label((string)$l['country']), 'cc' => crm_country_iso((string)$l['country']), 'stage' => $l['stage'], 'source' => $l['source'], 'value' => crm_num_out($l['deal_value']),
         'note' => (string)$l['note'], 'tags' => (string)$l['tags'], 'owner' => (int)$l['owner_id'], 'next_at' => $l['next_at'] ? fmt_date($l['next_at'], 'Y-m-d\TH:i') : '', // بتوقيت الشركة (اللي الموظف شايفه)
-        'next_note' => (string)$l['next_note'], 'created' => fmt_date((string)$l['created_at'], 'Y-m-d H:i'), 'last' => $l['last_contact_at'] ? fmt_date((string)$l['last_contact_at'], 'Y-m-d H:i') : '', 'src_url' => (string)($l['src_url'] ?? ''), 'es' => (string)($l['email_status'] ?? ''), 'edit' => crm_can_edit($l),
+        'next_note' => crm_note_tr((string)$l['next_note']), 'created' => fmt_date((string)$l['created_at'], 'Y-m-d H:i'), 'last' => $l['last_contact_at'] ? fmt_date((string)$l['last_contact_at'], 'Y-m-d H:i') : '', 'src_url' => (string)($l['src_url'] ?? ''), 'es' => (string)($l['email_status'] ?? ''), 'edit' => crm_can_edit($l),
         'pl' => (string)($l['pipeline'] ?? 'sales'), 'pin' => (int)($l['pinned'] ?? 0), 'cf' => json_decode((string)($l['custom'] ?? ''), true) ?: (object)[], 'unsub' => (int)($l['unsub'] ?? 0)];
 };
 
@@ -169,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = db()->prepare('UPDATE crm_leads SET tags = ? WHERE id = ? AND workspace_id = ? AND tags = ?'); $q->execute([$k1 ? implode(', ', $k1) : null, $id, $wid, $l['tags']]); if (!$q->rowCount()) { $skip++; continue; }
                 } elseif ($op === 'pipe') {
                     $np = (string)$_POST['pl']; if ($np === ((string)($l['pipeline'] ?? '') ?: 'sales')) { $skip++; continue; }
-                    db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ? AND workspace_id = ?')->execute([$np, $id, $wid]); crm_pipe_settle($id); crm_act_add($id, 'note', t('نُقل إلى المسار: %s', (string)crm_pipelines()[$np]));
+                    db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ? AND workspace_id = ?')->execute([$np, $id, $wid]); crm_pipe_settle($id); crm_act_add($id, 'note', note('نُقل إلى المسار: %s', note_by(function () use ($np) { return (string)(crm_pipelines()[$np] ?? $np); })));
                 } elseif ($op === 'delete') {
                     $trash[] = crm_delete_lead($l, $uid);
                 } elseif ($op === 'enrich') {
@@ -186,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($moved) { /* استعلامان مهما كان العدد */
             $o = $newOwner ?: null; db()->prepare('UPDATE crm_leads SET owner_id = ? WHERE workspace_id = ? AND id IN (' . implode(',', $moved) . ')')->execute([$o, $wid]);
-            $nt = $o ? t('تغيّر المسؤول إلى %s', (string)(array_column($members, 'name', 'id')[$o] ?? $o)) : t('أُزيل المسؤول'); $av = []; foreach ($moved as $id) array_push($av, $wid, $id, $uid ?: null, 'note', $nt);
+            $nt = $o ? note('تغيّر المسؤول إلى %s', note_raw((string)(array_column($members, 'name', 'id')[$o] ?? $o))) : note('أُزيل المسؤول'); $av = []; foreach ($moved as $id) array_push($av, $wid, $id, $uid ?: null, 'note', $nt);
             db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES ' . rtrim(str_repeat('(?, ?, ?, ?, ?),', count($moved)), ','))->execute($av);
         }
         if ($given) crm_notify($newOwner, count($given) === 1 ? (int)$given[0]['id'] : null, 'handoff', count($given) === 1 ? ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$given[0]['name']] : ['أسند إليك %s عدد %s من العملاء.', (string)(current_user()['name'] ?? ''), count($given)]);
@@ -306,7 +306,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lid = $ll ? (int)$ll['id'] : 0;
             db()->prepare('INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, $to, $ll ? (int)$ll['id'] : null, $title, $due, $uid]);
             if ($to !== $uid) crm_notify($to, $ll ? (int)$ll['id'] : null, 'task', ['%s ضاف لك مهمة: %s', (string)(current_user()['name'] ?? ''), $title]);
-            if ($ll) crm_act_add((int)$ll['id'], 'task', t('أُضيفت مهمة: %s', $title) . ($due ? ' · ' . fmt_date($due, 'd/m H:i') : ''));
+            if ($ll) crm_act_add((int)$ll['id'], 'task', note_list([note('أُضيفت مهمة: %s', note_raw($title)), $due ? ' · ' . fmt_date($due, 'd/m H:i') : ''], ''));
         } else {
             $tid = (int)($_POST['task'] ?? 0); $st = db()->prepare('SELECT lead_id, title, due_at, done_at, user_id, created_by FROM crm_tasks WHERE id = ? AND workspace_id = ?'); $st->execute([$tid, $wid]); $tk = $st->fetch() ?: [];
             if (!$tk) $json(['ok' => false, 'error' => t('المهمة غير موجودة.')]);
@@ -316,7 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* كان الحذف مربوطًا بشرط السجل: إنهاء مهمة مستقلة يمسحها، وحذف مهمة عميل لا يحذفها */
             if ($action === 'task_done') db()->prepare('UPDATE crm_tasks SET done_at = IF(done_at IS NULL, NOW(), NULL) WHERE id = ? AND workspace_id = ?')->execute([$tid, $wid]);
             else db()->prepare('DELETE FROM crm_tasks WHERE id = ? AND workspace_id = ?')->execute([$tid, $wid]);
-            if ($lid) crm_act_add($lid, 'task', $action === 'task_done' ? (empty($tk['done_at']) ? t('أُنجزت مهمة: %s', (string)$tk['title']) : t('أُعيد فتح مهمة: %s', (string)$tk['title'])) : t('حُذفت مهمة: %s', (string)$tk['title']));
+            if ($lid) crm_act_add($lid, 'task', $action === 'task_done' ? note(empty($tk['done_at']) ? 'أُنجزت مهمة: %s' : 'أُعيد فتح مهمة: %s', note_raw((string)$tk['title'])) : note('حُذفت مهمة: %s', note_raw((string)$tk['title'])));
         }
         // المهام والمتابعة حاجة واحدة: المتابعة الجاية = أقرب مهمة مفتوحة ليها ميعاد
         if (!empty($lid)) crm_sync_next_from_tasks((int)$lid, $doneDue ?? null);
@@ -358,7 +358,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $bad = function (string $m) use ($json) { $json(['ok' => false, 'error' => $m]); };
         $set = [];
         if ($has('name')) { if ($in('name', 255) === '') $bad(t('اكتب الاسم.')); $set['name'] = $in('name', 255); }
-        foreach (['company' => 255, 'title' => 255, 'note' => 2000, 'next_note' => 255] as $k => $n) if ($has($k)) $set[$k] = $in($k, $n) ?: null;
+        foreach (['company' => 255, 'title' => 255, 'note' => 2000, 'next_note' => 255] as $k => $n) if ($has($k)) $set[$k] = $k === 'next_note' ? crm_next_in($in($k, $n), $l['next_note']) : ($in($k, $n) ?: null);
         if ($has('stage') && !isset($stages[$_POST['stage']])) $bad(t('المرحلة غير موجودة.'));
         $np = $has('pipeline') && isset(crm_pipelines()[$_POST['pipeline']]) ? (string)$_POST['pipeline'] : (string)($l['pipeline'] ?? 'sales'); if ($has('stage') && (string)$_POST['stage'] !== (string)$l['stage'] && !isset(crm_stages_in($np)[$_POST['stage']])) $bad(t('هذه المرحلة ليست ضمن مراحل مسار هذا العميل.'));
         if ($has('value')) { $v = crm_num($_POST['value']); if ($v === false) $bad(t('اكتب القيمة رقمًا صحيحًا.')); if (crm_num_out($v) !== crm_num_out($l['deal_value'])) { if (crm_deals((int)$l['id'])) $bad(t('القيمة محسوبة من الصفقات. عدّلها من الصفقات.')); $set['deal_value'] = $v; } }
@@ -374,7 +374,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($set) db()->prepare('UPDATE crm_leads SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($set))) . ' WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($set), [(int)$l['id'], $wid]));
         if ($owner !== ((int)$l['owner_id'] ?: null)) {
             $hn = $in('handoff', 500); $toName = (string)(array_column($members, 'name', 'id')[$owner] ?? '');
-            crm_act_add((int)$l['id'], 'note', $owner ? '🤝 ' . t('اتسلّم لـ %s', $toName) . ($hn !== '' ? ': ' . $hn : '') : t('أُزيل المسؤول'));
+            crm_act_add((int)$l['id'], 'note', $owner ? note_list(['🤝 ', note('اتسلّم لـ %s', note_raw($toName)), $hn !== '' ? ': ' . $hn : ''], '') : note('أُزيل المسؤول'));
             if ($owner && $owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), $l['name'] . ($hn !== '' ? ' - ' . $hn : '')]);
         }
         if (isset($set['pipeline']) && $np !== (string)($l['pipeline'] ?? 'sales')) { crm_pipe_settle((int)$l['id']); $l = crm_lead((int)$l['id']); }
@@ -412,7 +412,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $did = (int)($_POST['deal'] ?? 0); $old = null;
         if ($did) { $q = db()->prepare('SELECT * FROM crm_deals WHERE id = ? AND workspace_id = ? AND lead_id = ?'); $q->execute([$did, $wid, (int)$l['id']]); $old = $q->fetch() ?: null; }
         if (($did || $action === 'deal_del') && !$old) $json(['ok' => false, 'error' => t('الصفقة غير موجودة.')]);
-        if ($action === 'deal_del') { crm_act_add((int)$l['id'], 'note', t('حُذفت الصفقة: %s', (string)$old['title'])); log_activity('crm.deal_del', $l['id'] . ' ' . $did); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['crm_deal_items_' . $did]); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['crm_doc_' . $did]); db()->prepare('DELETE FROM crm_deals WHERE id = ? AND workspace_id = ? AND lead_id = ?')->execute([$did, $wid, (int)$l['id']]); $dn = db()->prepare('SELECT COUNT(*) FROM crm_deals WHERE workspace_id = ? AND lead_id = ?'); $dn->execute([$wid, (int)$l['id']]); if (!(int)$dn->fetchColumn()) db()->prepare('UPDATE crm_leads SET deal_value = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)$l['id'], $wid]); } // آخر صفقة اتمسحت
+        if ($action === 'deal_del') { crm_act_add((int)$l['id'], 'note', note('حُذفت الصفقة: %s', note_raw((string)$old['title']))); log_activity('crm.deal_del', $l['id'] . ' ' . $did); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['crm_deal_items_' . $did]); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['crm_doc_' . $did]); db()->prepare('DELETE FROM crm_deals WHERE id = ? AND workspace_id = ? AND lead_id = ?')->execute([$did, $wid, (int)$l['id']]); $dn = db()->prepare('SELECT COUNT(*) FROM crm_deals WHERE workspace_id = ? AND lead_id = ?'); $dn->execute([$wid, (int)$l['id']]); if (!(int)$dn->fetchColumn()) db()->prepare('UPDATE crm_leads SET deal_value = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)$l['id'], $wid]); } // آخر صفقة اتمسحت
         else {
             $title = mb_substr(trim((string)($_POST['title'] ?? '')), 0, 190); if ($title === '') $json(['ok' => false, 'error' => t('اكتب اسم الصفقة.')]);
             $val = crm_num($_POST['value'] ?? ''); if ($val === false) $json(['ok' => false, 'error' => t('اكتب القيمة رقمًا صحيحًا.')]); $val = (float)$val;
@@ -427,7 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $past = crm_past_sale($l, $val, $stt);
                 db()->prepare('INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status, close_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)$l['id'], (int)$l['owner_id'] ?: ($uid ?: null), $title, $val, $stt, $close, $stt === 'open' ? null : ($stt === 'won' && $l['stage'] === 'won' && !empty($l['won_at']) && !$past && (float)$l['deal_value'] === $val && !crm_deals((int)$l['id']) ? (string)$l['won_at'] : date('Y-m-d H:i:s'))]); $did = (int)db()->lastInsertId(); }
             if ($ex) db()->prepare('UPDATE crm_deals SET ' . implode(' = ?, ', array_keys($ex)) . ' = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($ex), [$did, $wid]));
-            if (!$old || (string)$old['title'] !== $title || (float)$old['value'] !== (float)$val || $old['status'] !== $stt) crm_act_add((int)$l['id'], 'note', '💼 ' . $title . ' · ' . crm_num_out($val) . ' · ' . crm_deal_statuses()[$stt]);
+            if (!$old || (string)$old['title'] !== $title || (float)$old['value'] !== (float)$val || $old['status'] !== $stt) crm_act_add((int)$l['id'], 'note', note_list(['💼 ' . $title . ' · ' . crm_num_out($val) . ' · ', note_by(function () use ($stt) { return crm_deal_statuses()[$stt]; })], ''));
             // أول صفقة تتقفل بنجاح بتنقل العميل لـ "بقى عميل"
             if ($stt === 'won' && $l['stage'] !== 'won') $pushWon = crm_stage_set($l, 'won');
         }
@@ -483,19 +483,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $k = (string)($_POST['kind'] ?? '');
         if (!isset(crm_act_kinds()[$k]) || $k === 'stage') $json(['ok' => false, 'error' => t('بيانات ناقصة')]);
         $oc = (string)($_POST['outcome'] ?? ''); $ocs = crm_call_outcomes();
-        $body = trim((isset($ocs[$oc]) ? '[' . $ocs[$oc] . '] ' : '') . (string)($_POST['body'] ?? ''));
+        $typed = trim((string)($_POST['body'] ?? '')); $body = isset($ocs[$oc]) ? note_list(['[', note(CRM_OUTCOMES[$oc]), ']' . ($typed !== '' ? ' ' . $typed : '')], '') : crm_typed($typed);
         if ($oc !== '' && ($k !== 'call' || !isset($ocs[$oc]))) $json(['ok' => false, 'error' => t('نتيجة المكالمة غير معروفة.')]);
         if ($k === 'note' && $body === '') $json(['ok' => false, 'error' => t('اكتب الملاحظة.')]);
         /* الاتصال من الصف: يُسجَّل عند الضغط، ثم تُلحق النتيجة بالسجل نفسه */
         $of = 0; if ($k === 'call' && (int)($_POST['of'] ?? 0)) { $st = db()->prepare("SELECT id FROM crm_acts WHERE id = ? AND workspace_id = ? AND lead_id = ? AND user_id <=> ? AND kind = 'call' AND body IS NULL AND created_at > NOW() - INTERVAL 1 DAY"); $st->execute([(int)$_POST['of'], $wid, (int)$l['id'], $uid]); $of = (int)$st->fetchColumn(); }
-        if ($of) db()->prepare('UPDATE crm_acts SET body = ? WHERE id = ?')->execute([mb_substr($body, 0, 2000) ?: null, $of]);
+        if ($of) db()->prepare('UPDATE crm_acts SET body = ? WHERE id = ?')->execute([note_fit($body, 2000) ?: null, $of]);
         elseif (crm_act_again((int)$l['id'], $k, $body)) $json(['ok' => true, 'again' => true, 'lead' => $out($l)]);
         else crm_act_add((int)$l['id'], $k, $body);
         if ($k === 'call' && $oc === '' && !empty($_POST['pending'])) { $act = (int)db()->lastInsertId(); db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]); $json(['ok' => true, 'act' => $act, 'lead' => $out(crm_lead((int)$l['id']))]); }
-        if ($k === 'note' && function_exists('crm_mentions')) crm_mentions($body, (int)$l['id']);
+        if ($k === 'note' && function_exists('crm_mentions')) crm_mentions($typed, (int)$l['id']);
         if ($k === 'call' && in_array($oc, ['no_answer', 'busy'], true)) {
             // محاولة تانية بكرة في نفس الوقت تقريبًا
-            $ra = date('Y-m-d H:i:s', strtotime('+1 day')); db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ? OR next_at < NOW(), ?, next_note), next_at = IF(next_at IS NULL OR next_at > ? OR next_at < NOW(), ?, next_at) WHERE id = ?')->execute([$ra, t('محاولة اتصال تانية (%s)', $ocs[$oc]), $ra, $ra, (int)$l['id']]); // متابعة أقرب (زي اجتماع) تفضل
+            $ra = date('Y-m-d H:i:s', strtotime('+1 day')); db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ? OR next_at < NOW(), ?, next_note), next_at = IF(next_at IS NULL OR next_at > ? OR next_at < NOW(), ?, next_at) WHERE id = ?')->execute([$ra, note('محاولة اتصال تانية (%s)', note(CRM_OUTCOMES[$oc])), $ra, $ra, (int)$l['id']]); // متابعة أقرب (زي اجتماع) تفضل
         }
         $keep = '';
         if ($k === 'call' && $oc === 'wrong') {
@@ -505,7 +505,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $num = $dg($_POST['num'] ?? ''); $bad = count($all) === 1 && $num === '' ? $all : ($num === '' ? [] : array_values(array_filter($all, function ($x) use ($dg, $num) { return $dg($x) === $num; })));
             if ($bad) {
                 $left = array_values(array_diff($all, $bad)); $first = array_shift($left);
-                crm_act_add((int)$l['id'], 'note', t('الرقم الخاطئ الذي أُزيل: %s', implode('، ', $bad)));
+                crm_act_add((int)$l['id'], 'note', note('الرقم الخاطئ الذي أُزيل: %s', implode('، ', $bad)));
                 db()->prepare('UPDATE crm_leads SET phone = ?, phones = ? WHERE id = ?')->execute([$first, $left ? json_encode($left) : null, (int)$l['id']]);
             } elseif ($all) $keep = t('سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل.');
         }

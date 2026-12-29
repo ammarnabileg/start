@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st = db()->prepare('SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND referred_by = ?' . (cap_ref_cfg($wid)['when'] === 'lead' ? '' : " AND stage = 'won'")); $st->execute([$wid, $id]); $due = (int)$st->fetchColumn(); $was = 0;
             $p = setting_json_edit('crm_ref_paid_' . $wid, function (array $p) use ($id, $due, &$was) { $was = (int)($p[(string)$id] ?? 0); $p[(string)$id] = max($was, $due); return $p; });
             $n = (int)$p[(string)$id]; if ($n === $was) $J(['ok' => false, 'error' => t('لا توجد مكافأة مستحقة لهذا العميل. ربما سجّلها زميل قبلك.'), 'n' => $n], 409);
-            crm_act_add($id, 'note', t('سُلّمت مكافأة الإحالة (%s)', $n - $was)); log_activity('crm.ref_paid', (string)$id); $J(['ok' => true, 'n' => $n]);
+            crm_act_add($id, 'note', note('سُلّمت مكافأة الإحالة (%s)', $n - $was)); log_activity('crm.ref_paid', (string)$id); $J(['ok' => true, 'n' => $n]);
         }
         if ($a === 'card_parse') {
             $txt = mb_substr(is_scalar($_POST['text'] ?? '') ? (string)($_POST['text'] ?? '') : '', 0, 4000); $c = crm_extract_contacts($txt);
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) $J(['ok' => false, 'error' => t('البريد الإلكتروني غير صحيح.')], 422); // كان يُحذف بصمت
             if ($ph !== '' && strlen(preg_replace('/\D/', '', crm_norm_phone($ph))) < 8) $J(['ok' => false, 'error' => t('رقم الجوال غير صحيح.')], 422);
             if ($em === '' && $ph === '') $J(['ok' => false, 'error' => t('اكتب رقم الجوال أو البريد على الأقل.')], 422);
-            $lb = ['name' => t('الاسم'), 'company' => t('الشركة'), 'title' => t('المسمى الوظيفي'), 'phone' => t('الجوال'), 'email' => t('البريد الإلكتروني')]; $pn = crm_norm_phone($ph); $more = [];
+            $lk = ['name' => 'الاسم', 'company' => 'الشركة', 'title' => 'المسمى الوظيفي', 'phone' => 'الجوال', 'email' => 'البريد الإلكتروني']; $lb = array_map('t', $lk); $pn = crm_norm_phone($ph); $more = [];
             $byP = $pn !== '' ? crm_dup_lead(0, $pn, '') : null; $byE = $em !== '' ? crm_dup_lead(0, '', $em) : null; $to = (int)$S('to', 12);
             // الرقم لعميل والبريد لعميل آخر: لا نختار عن المستخدم ولا نُسقط أحدهما بصمت
             if ($byP && $byE && (int)$byP['id'] !== (int)$byE['id']) {
@@ -112,8 +112,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'use' => array_map(function ($k, $d) use ($lb) { return ['k' => $k, 'l' => $lb[$k], 'a' => $d[0], 'b' => $d[1]]; }, array_keys($diff), $diff), 'was' => t('الحالي'), 'now' => t('في البطاقة'), 'acts' => [['l' => t('حفظ'), 'd' => ['seen' => 1, 'to' => (int)$cu['id']], 'm' => 1]], 'n' => '', 'no' => t('إلغاء')], 409);
                 $use = array_flip(explode(',', $S('use', 80))); $set = [];
                 foreach ($diff as $k => [$was, $v]) {
-                    if (!isset($use[$k])) { $more[] = t('في البطاقة: %s: %s', $lb[$k], $k === 'phone' ? $ph : $v); continue; }
-                    $set[$k] = $v; $more[] = t('استُبدل %s، وكان: %s', $lb[$k], $was);
+                    if (!isset($use[$k])) { $more[] = note('في البطاقة: %s: %s', note($lk[$k]), note_raw($k === 'phone' ? $ph : $v)); continue; }
+                    $set[$k] = $v; $more[] = note('استُبدل %s، وكان: %s', note($lk[$k]), note_raw($was));
                     if ($k === 'company') $set['company_id'] = null; if ($k === 'email') $set['email_status'] = null; if ($k === 'phone') $set['phone_pending'] = 0;
                     if (($k === 'phone' || $k === 'email') && array_key_exists($k . 's', $cu)) $set[$k . 's'] = json_encode(array_slice(array_values(array_unique(array_merge([$was], (array)json_decode((string)$cu[$k . 's'], true)))), 0, 10)); // القديم يبقى رقمًا أو بريدًا إضافيًا
                 }
@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $l = crm_lead_upsert(['respect_owner' => 1, 'source' => 'manual', 'name' => $S('name') ?: ($S('company') ?: t('بطاقة عمل')), 'phone' => $ph, 'email' => $em, 'company' => $S('company'), 'title' => $S('title'), 'owner_id' => $uid]);
             if (!empty($l['locked'])) $J(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')], 409);
-            crm_act_add((int)$l['id'], 'note', implode(' · ', array_filter([t('أُضيف من بطاقة عمل'), $S('event', 120), $S('site', 200)], 'strlen')) . ($more ? "\n" . implode("\n", $more) : '')); log_activity('crm.card_save', (string)$l['id']);
+            crm_act_add((int)$l['id'], 'note', note_list([note_list(array_filter([note('أُضيف من بطاقة عمل'), note_raw($S('event', 120)), note_raw($S('site', 200))], 'strlen'), ' · '), $more ? "\n" : '', $more ? note_list($more, "\n") : ''], '')); log_activity('crm.card_save', (string)$l['id']);
             $J(['ok' => true, 'id' => (int)$l['id'], 'merged' => !empty($l['merged']), 'url' => url('prospects', ['lead' => (int)$l['id']])]);
         }
         if ($a === 'sheet_save') {

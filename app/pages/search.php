@@ -26,13 +26,13 @@ if (mb_strlen($q) >= 2 && module_enabled('crm') && can('crm.view')) {
         // الرقم محفوظ بمسافات أو شرطات أحيانًا: نقارن الأرقام وحدها
         $st = db()->prepare("SELECT $cols FROM crm_leads l WHERE l.workspace_id = ? AND (($wq)" . ($digits !== '' ? " OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(l.phone, ' ', ''), '-', ''), '(', ''), ')', ''), '.', '') LIKE ?" : '') . ")$own ORDER BY (l.name LIKE ?) DESC, l.id DESC LIMIT 60");
         $st->execute($args); $rows = array_slice(array_values(array_filter($st->fetchAll(), function ($r) use ($hasAll, $digits) { return $digits !== '' || $hasAll($r['name'] . ' ' . $r['company'] . ' ' . $r['email']); })), 0, 8); $seen = array_flip(array_column($rows, 'id'));
-        $nq1 = implode(' AND ', array_fill(0, count($likes), 'l.note LIKE ?')); $nq2 = str_replace('l.note', 'a.body', $nq1);
+        $nq1 = implode(' AND ', array_fill(0, count($likes), 'l.note LIKE ?')); $aq = []; $aa = []; foreach ($likes as $i => $x) { $z = array_merge([$x], crm_note_likes($words[$i])); $aq[] = '(' . implode(' OR ', array_fill(0, count($z), 'a.body LIKE ?')) . ')'; $aa = array_merge($aa, $z); } $nq2 = implode(' AND ', $aq); // سطر النظام محفوظ بمفتاحه: يُبحث عنه بلغة القارئ
         if (mb_strlen($q) >= 3 && count($rows) < 8) foreach ([ // نص الملاحظات والسجل أبطأ: عند الحاجة فقط
             "SELECT $cols, l.note hit FROM crm_leads l WHERE l.workspace_id = ? AND $nq1$own ORDER BY l.id DESC LIMIT 40",
             "SELECT $cols, a.body hit FROM crm_acts a JOIN crm_leads l ON l.id = a.lead_id AND l.workspace_id = a.workspace_id WHERE a.workspace_id = ? AND $nq2$own ORDER BY a.id DESC LIMIT 60",
-        ] as $sql) {
-            $s2 = db()->prepare($sql); $s2->execute(array_merge([$wid], $likes, $oa));
-            foreach ($s2->fetchAll() as $r) { if (count($rows) >= 12) break 2; if (isset($seen[$r['id']]) || !$hasAll(strip_tags((string)$r['hit']))) continue; $seen[$r['id']] = 1; $rows[] = $r; }
+        ] as $si => $sql) {
+            $s2 = db()->prepare($sql); $s2->execute(array_merge([$wid], $si ? $aa : $likes, $oa));
+            foreach ($s2->fetchAll() as $r) { if (count($rows) >= 12) break 2; if (isset($seen[$r['id']]) || !$hasAll(strip_tags(($r['hit'] = crm_act_tr((string)$r['hit']))))) continue; $seen[$r['id']] = 1; $rows[] = $r; }
         }
         $stg = crm_stages();
         foreach ($rows as $r) {
