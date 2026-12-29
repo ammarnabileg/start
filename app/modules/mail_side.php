@@ -139,7 +139,7 @@ function ms_lead_add(array $p): array
         ? t('هذا الرقم مسجّل للعميل «%s». امسح الرقم لإضافة المرسل عميلًا جديدًا، أو افتح ملف «%s» وأضف إليه هذا البريد.', (string)$o['name'], (string)$o['name']) : t('هذا الرقم مسجّل لعميل لدى زميل آخر. امسح الرقم لإضافة المرسل عميلًا جديدًا.'));
     $l = crm_lead_upsert(['name' => $v('name'), 'company' => $v('company'), 'title' => $v('title'), 'email' => $v('email'), 'phone' => $v('phone'), 'owner_id' => crm_uid() ?: null, 'respect_owner' => 1]);
     if (!empty($l['locked'])) throw new RuntimeException(t('هذه البيانات مسجّلة بالفعل لعميل لدى زميل آخر.'));
-    if (empty($l['merged'])) crm_act_add((int)$l['id'], 'note', t('أُضيف من رسالة بريد')); return $l;
+    if (empty($l['merged'])) crm_act_add((int)$l['id'], 'note', note('أُضيف من رسالة بريد')); return $l;
 }
 
 /** من راسلوك من شركة المرسل: من بريد العضو نفسه فقط، ولا يُحفظ شيء. البريد المجاني ليس شركة */

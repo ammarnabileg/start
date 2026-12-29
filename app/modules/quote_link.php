@@ -107,7 +107,7 @@ function ql_save(array $d, array $p): array
         $k = db()->prepare('SELECT GET_LOCK(?, 5)'); $k->execute(['qlink_' . $w . '_' . (int)$d['id']]); $k->fetchColumn(); if (ql_get((int)$d['id'])) throw new RuntimeException(t('تغيّرت حالة العرض الآن. حدّث الصفحة.')); // ضغطتان معًا: رابط واحد
         $tok = bin2hex(random_bytes(32));
         db()->prepare('INSERT INTO quote_links (workspace_id, deal_id, token_hash, token_enc, data, expires_at, created_by, hold) VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?), ?, ?)')->execute([$w, (int)$d['id'], hash('sha256', $tok), encrypt_secret($tok), $js, $e->getTimestamp(), (int)$me['id'], $hold]);
-        ql_event((int)db()->lastInsertId(), 'created'); log_activity('crm.quote_link', $s['no']); crm_act_add((int)$d['lead_id'], 'note', t('أُنشئ رابط عرض السعر: %s', $s['no']));
+        ql_event((int)db()->lastInsertId(), 'created'); log_activity('crm.quote_link', $s['no']); crm_act_add((int)$d['lead_id'], 'note', note('أُنشئ رابط عرض السعر: %s', $s['no']));
     }
     $l = ql_get((int)$d['id']); if ($hold && $l) { ql_event((int)$l['id'], 'hold', (string)$me['name']); foreach (ws_can_users('crm.manage') as $bu) crm_notify((int)$bu, (int)$d['lead_id'], 'quote', ['ينتظر اعتمادك عرض السعر %s من %s. أعلى إجمالي: %s', $s['no'], (string)$me['name'], ql_money(ql_top($s), $s['cur']), '#' . (int)$d['id']]); }
     return $l;
@@ -165,7 +165,7 @@ function ql_tell(array $l, string $kind, array $body): void
     });
 }
 
-function ql_note(array $l, string $body): void { db()->prepare("INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, NULL, 'note', ?)")->execute([(int)$l['workspace_id'], (int)$l['lead_id'], mb_substr($body, 0, 2000)]); }
+function ql_note(array $l, string $body): void { db()->prepare("INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES (?, ?, NULL, 'note', ?)")->execute([(int)$l['workspace_id'], (int)$l['lead_id'], note_fit($body, 2000)]); }
 
 /** نبضة القراءة كل بضع ثوان: الوقت لكل قسم، والاختيار الحالي. الوقت محدود بما مر فعلًا منذ آخر نبضة للجهاز */
 function ql_beat(array $l, array $p): void
@@ -201,7 +201,7 @@ function ql_accept(array $l, array $p): array
     $u = db()->prepare('UPDATE quote_links SET accepted_at = NOW(), accepted_name = ?, last_total = ?, pick = ? WHERE id = ? AND rev = ? AND hold = 0 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()');
     $u->execute([$n, $c['total'], json_encode(['on' => $c['on'], 'q' => (object)$c['q']]), (int)$l['id'], (int)($p['rev'] ?? 0)]);
     if (!$u->rowCount()) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.'));
-    $m = ql_money($c['total'], (string)$s['cur']); ql_event((int)$l['id'], 'accept', $n . ' · ' . $m); ql_note($l, t('وافق %s على عرض السعر %s. الإجمالي: %s', $n, (string)$s['no'], $m)); ql_tell($l, 'quote', ['وافق %s على عرض السعر. الإجمالي: %s', $n, $m]); return $c;
+    $m = ql_money($c['total'], (string)$s['cur']); ql_event((int)$l['id'], 'accept', $n . ' · ' . $m); ql_note($l, note('وافق %s على عرض السعر %s. الإجمالي: %s', note_raw($n), (string)$s['no'], $m)); ql_tell($l, 'quote', ['وافق %s على عرض السعر. الإجمالي: %s', $n, $m]); return $c;
 }
 
 /** حدث من العميل مرة واحدة في المدة: اعتذار أو طلب تجديد. false = سُجّل من قبل */
@@ -219,14 +219,14 @@ function ql_once(array $l, string $kind, string $body, int $hours): bool
 function ql_decline(array $l, array $p): void
 {
     $w = ql_txt($p['why'] ?? '', 500); if (!ql_once($l, 'no', $w, 24)) return; $n = (string)$l['lname'];
-    ql_note($l, $w !== '' ? t('اعتذر العميل عن عرض السعر: %s', $w) : t('اعتذر العميل عن عرض السعر.'));
+    ql_note($l, $w !== '' ? note('اعتذر العميل عن عرض السعر: %s', note_raw($w)) : note('اعتذر العميل عن عرض السعر.'));
     ql_tell($l, 'quote', $w !== '' ? ['اعتذر %s عن عرض السعر. السبب: %s', $n, $w] : ['اعتذر %s عن عرض السعر.', $n]);
 }
 /** طلب تجديد عرض انتهت صلاحيته: تنبيه واحد في اليوم */
 function ql_renew(array $l): void
 {
     if (!ql_once($l, 'renew', '', 24)) return;
-    ql_note($l, t('طلب العميل تجديد عرض السعر المنتهي.')); ql_tell($l, 'quote', ['طلب %s تجديد عرض السعر المنتهي.', (string)$l['lname']]);
+    ql_note($l, note('طلب العميل تجديد عرض السعر المنتهي.')); ql_tell($l, 'quote', ['طلب %s تجديد عرض السعر المنتهي.', (string)$l['lname']]);
 }
 /** رابط لا يُفتح الآن: السبب، وبيانات الشركة، وزر طلب التجديد إن انتهت الصلاحية */
 function ql_closed(int $code, string $msg, array $s, string $tok = '', bool $done = false): void
@@ -248,7 +248,7 @@ function ql_ask(array $l, array $p): void
         $c = $D->prepare("SELECT 1 FROM quote_events WHERE link_id = ? AND kind = 'ask' AND BINARY body = ? AND created_at > NOW() - INTERVAL 5 MINUTE LIMIT 1"); $c->execute([(int)$l['id'], $q]); if ($c->fetchColumn()) { $D->commit(); return; } // ضغطة ثانية: وصل السؤال من قبل
         if ((int)$n['h'] >= 10 || (int)$n['a'] >= 100) throw new RuntimeException(t('وصلت أسئلتك. انتظر الرد قبل إرسال المزيد.')); ql_event((int)$l['id'], 'ask', $q); $D->commit();
     } catch (Throwable $e) { if ($D->inTransaction()) $D->rollBack(); throw $e; }
-    ql_note($l, t('سؤال عن عرض السعر: %s', $q)); ql_tell($l, 'quote', ['سؤال من %s عن عرض السعر: %s', (string)$l['lname'], $q]);
+    ql_note($l, note('سؤال عن عرض السعر: %s', note_raw($q))); ql_tell($l, 'quote', ['سؤال من %s عن عرض السعر: %s', (string)$l['lname'], $q]);
 }
 
 /* ---------- متابعة العضو ---------- */

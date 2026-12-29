@@ -26,6 +26,11 @@ function note_dec($s): ?array
 function note(string $key, ...$args): string { return note_pack($key, $args, [], 4000); }
 function note_list(array $items, string $sep = '، '): string { return note_enc(['l' => array_map(function ($x) { return note_dec($x) ?? (string)$x; }, array_values($items))] + ($sep === '، ' ? [] : ['j' => $sep])); }
 
+/** يُقرأ باللغتين عند الحفظ: لأسماء يكتبها المدير بلغتين (مرحلة، مسار) وللتواريخ المكتوبة بالكلمات */
+function note_by(callable $fn) { $a = (string)with_lang('ar', $fn); $e = (string)with_lang('en', $fn); return $a === $e ? note_raw($a) : ['ar' => $a, 'en' => $e]; }
+/** كلام كتبه شخص: لا يُفك أبدًا ولو كُتب بصيغة المحفوظ نفسها */
+function note_raw(string $s): string { return note_dec($s) !== null ? "\u{200B}" . $s : $s; }
+
 /** fails: [[المنصة, رسالتها كما وصلت]]. max: طول العمود */
 function note_pack(string $key, array $args = [], array $fails = [], int $max = 300): string
 {
@@ -54,12 +59,14 @@ function note_text($s): string
 {
     $n = note_dec($s); if ($n === null) return is_array($s) ? implode(t('، '), array_map(function ($p) { return platform_label((string)$p); }, $s)) : trim((string)$s);
     $arg = function ($x): string { return is_array($x) ? note_text($x) : (string)$x; };
+    if (isset($n['ar'])) return (string)(lang() === 'ar' ? $n['ar'] : ($n['en'] ?? $n['ar']));
     if (isset($n['l'])) return implode(isset($n['j']) ? (string)$n['j'] : t('، '), array_map($arg, (array)$n['l']));
     if (!isset($n['t'])) return implode(t('، '), array_map(function ($p) { return platform_label((string)$p); }, $n));
     $why = implode(' | ', array_unique(array_map(function ($x) { $m = (string)($x[1] ?? ''); return platform_label((string)($x[0] ?? '')) . ($m !== '' ? ': ' . pub_err_text($m) : ''); }, array_filter((array)($n['p'] ?? []), 'is_array'))));
     $a = array_map($arg, (array)($n['a'] ?? [])); $need = substr_count($n['t'], '%s'); if ($why !== '' && count($a) < $need) { $a[] = $why; $why = ''; }
     while (count($a) < $need) $a[] = '';
-    return trim(($a ? t($n['t'], ...$a) : t($n['t'])) . ($why !== '' ? ' ' . $why : ''));
+    try { $s = $a ? t($n['t'], ...$a) : t($n['t']); } catch (ValueError | ArgumentCountError $e) { $s = (string)$n['t']; } // صيغة لا تناسب معطياتها: لا توقف الصفحة
+    return trim($s . ($why !== '' ? ' ' . $why : ''));
 }
 
 /** سبب الخطأ بمفتاحه إن عُرف */

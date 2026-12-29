@@ -315,8 +315,21 @@ class Zernio
 
     /** مفتاح يمنع تنفيذ الطلب التالي مرتين؛ يُستهلك مع أول إرسال */
     public static string $idem = '';
+    /** منصات تقبل ملفات أقل من غيرها: تأخذ أول ما تقبله بترتيب النشر، والبقية تأخذ الكل */
+    public const FEW_MEDIA = ['twitter' => 4, 'x' => 4, 'bluesky' => 4];
+    public static function fitMedia(array $body): array
+    {
+        $m = array_values((array)($body['mediaItems'] ?? [])); if (!$m || !is_array($body['platforms'] ?? null)) return $body;
+        foreach ($body['platforms'] as &$pl) {
+            $mx = is_array($pl) ? (self::FEW_MEDIA[strtolower((string)($pl['platform'] ?? ''))] ?? 0) : 0;
+            if ($mx && count($m) > $mx && empty($pl['customMedia'])) $pl['customMedia'] = array_slice($m, 0, $mx);
+        } unset($pl);
+        return $body;
+    }
+
     private function send(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
+        if (!$multipart && is_array($body) && in_array($method, ['POST', 'PUT'], true) && preg_match('~^/v1/(posts(/[^/]+)?|tools/validate/post)$~', $path)) $body = self::fitMedia($body);
         $idem = $method === 'GET' ? '' : self::$idem; if ($idem !== '') self::$idem = '';
         $read = $method === 'GET';
         // القراءة (اللي بتملا الصفحات) مابتستناش Zernio وهو بطيء؛ النشر والإرسال بيحاولوا دايمًا (فعل مقصود من المستخدم)
