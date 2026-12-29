@@ -57,13 +57,14 @@ function mi_bound(string $v, bool $end): string
 }
 
 /** قائمة مجلد أو نتيجة بحث. $f: r الفترة، fo المجلد، q البحث، from وto التاريخ، u غير المقروء، a بمرفقات */
-function mi_list(int $uid, string $em, array $f, string $skip): array
+const MI_SEL = 'id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
+function mi_list(int $uid, string $em, array $f, string $skip, int $top = MI_PAGE): array
 {
     $g = function (string $k, int $n = 120) use ($f): string { return is_string($f[$k] ?? null) ? trim(mb_substr($f[$k], 0, $n)) : ''; };
     $fo = in_array($g('fo'), MI_FOLDERS, true) ? $g('fo') : 'inbox'; $xf = $g('fo', 420); if (strpos($xf, 'x:') === 0 && preg_match(MN_RX, substr($xf, 2))) $fo = rawurlencode(substr($xf, 2)); $out = in_array($fo, ['sentitems', 'drafts'], true); $r = in_array($g('r'), ['yesterday', 'week', 'all'], true) ? $g('r') : 'today'; $u = $g('u') === '1'; $at = $g('a') === '1'; $big = $g('b') === '1'; $asc = $g('so') === 'old';
     $q = trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/["\\\\:()<>=*]|\b(AND|OR|NOT|NEAR)\b/u', ' ', $g('q')))); if ($g('q') !== '' && mb_strlen($q) < 2) throw new RuntimeException(t('اكتب حرفين على الأقل للبحث.'));
     $a = mi_bound($g('from'), false); $b = mi_bound($g('to'), true); if ($a !== '' && $b !== '' && $a >= $b) throw new RuntimeException(t('تاريخ البداية بعد تاريخ النهاية.')); if ($a === '' && $b === '' && $q === '' && $r !== 'all') [$a, $b] = mi_range($r);
-    $root = uc_ms_root(uc_mail_get($uid, $em)); $sel = '$top=' . MI_PAGE . '&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
+    $root = uc_ms_root(uc_mail_get($uid, $em)); $sel = '$top=' . $top . '&$select=' . MI_SEL;
     $sr = $q !== '' || $big; /* الحجم لا يُعرف إلا بالبحث */ if ($sr) { // Microsoft لا تجمع البحث مع التصفية أو الترتيب، فتُكتب الشروط داخل البحث نفسه وتأتي النتائج الأحدث أولًا
         $k = ltrim($q . ($big ? ' size>=5000000' : '')) . ($at ? ' hasattachments:true' : '') . ($g('from') !== '' ? ' received>=' . date('Y-m-d', strtotime($g('from') . ' -1 day')) : '') . ($g('to') !== '' ? ' received<=' . date('Y-m-d', strtotime($g('to') . ' +1 day')) : '');
         $path = $root . ($g('fo') === 'any' ? '' : '/mailFolders/' . $fo) . '/messages?' . $sel . '&$search=' . rawurlencode('"' . $k . '"') . (strlen($skip) > 1 && strlen($skip) < 3000 && $skip[0] === 't' ? '&$skiptoken=' . rawurlencode(substr($skip, 1)) : '');
@@ -71,16 +72,27 @@ function mi_list(int $uid, string $em, array $f, string $skip): array
         $w = []; if ($a !== '' || $u || $at || $b !== '') $w[] = 'receivedDateTime ge ' . ($a ?: '1970-01-01T00:00:00Z'); if ($b !== '') $w[] = 'receivedDateTime lt ' . $b; if ($u) $w[] = 'isRead eq false'; if ($at) $w[] = 'hasAttachments eq true';
         $path = $root . '/mailFolders/' . $fo . '/messages?$count=true&' . $sel . '&$skip=' . max(0, min(5000, (int)$skip)) . '&$orderby=receivedDateTime%20' . ($asc ? 'asc' : 'desc') . ($w ? '&$filter=' . rawurlencode(implode(' and ', $w)) : '');
     }
-    $j = mi_get($uid, $em, $path); $o = [];
+    $j = mi_get($uid, $em, $path); $l = [];
     foreach ((array)($j['value'] ?? []) as $x) {
         $d = (string)($x['receivedDateTime'] ?? ''); if ($sr && (($u && !empty($x['isRead'])) || ($at && empty($x['hasAttachments'])) || ($a !== '' && $d < $a) || ($b !== '' && $d >= $b))) continue; // البحث لا يعرف حالة القراءة، وحدود اليوم فيه ليست بتوقيت الشركة، فنطلب يومًا زائدًا من كل طرف ونقصّه هنا
-        $to = array_map('mi_who', (array)($x['toRecipients'] ?? [])); $fr = mi_who((array)($x['from'] ?? [])); $mine = $out || !empty($x['isDraft']) || strcasecmp($fr['e'], $em) === 0; $f1 = $mine && $to ? ['n' => implode('، ', array_column(array_slice($to, 0, 3), 'n')) . (count($to) > 3 ? ' +' . (count($to) - 3) : ''), 'e' => $to[0]['e']] : $fr;
+        $l[] = $x;
+    }
+    $o = mi_mrows($l, $uid, $em, $out);
+    $nx = (string)($j['@odata.nextLink'] ?? ''); $tk = $sr && preg_match('/[?&](?:\$|%24)skiptoken=([^&]+)/i', $nx, $m) ? 't' . rawurldecode($m[1]) : '';
+    return ['items' => $o, 'td' => fmt_date(gmdate('Y-m-d H:i:s'), 'd/m/Y'), 'yd' => fmt_date(gmdate('Y-m-d H:i:s', time() - 86400), 'd/m/Y'), 'total' => $sr ? null : max((int)($j['@odata.count'] ?? 0), (int)$skip + count($o)), 'next' => $sr ? $tk : ($nx !== '' ? (string)((int)$skip + $top) : '')];
+}
+/** صفوف القائمة: المرسل والمعاينة وما وُضع على المحادثة من علامات */
+function mi_mrows(array $l, int $uid, string $em, bool $out): array
+{
+    $o = []; foreach ($l as $x) {
+        $d = (string)($x['receivedDateTime'] ?? ''); $to = array_map('mi_who', (array)($x['toRecipients'] ?? [])); $fr = mi_who((array)($x['from'] ?? [])); $mine = $out || !empty($x['isDraft']) || strcasecmp($fr['e'], $em) === 0; $f1 = $mine && $to ? ['n' => implode('، ', array_column(array_slice($to, 0, 3), 'n')) . (count($to) > 3 ? ' +' . (count($to) - 3) : ''), 'e' => $to[0]['e']] : $fr;
         $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => $f1, 'to' => $mine && $to ? 1 : 0, 'dr' => !empty($x['isDraft']), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'ts' => (int)strtotime($d), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments'])];
     }
-    $mk = mk_state((int)ws('id'), $uid, (int)(current_user()['id'] ?? 0), array_column($o, 'ck')); $nc = ms_counts((int)ws('id'), $uid, array_column($o, 'ck')); $kd = mi_kinds(array_column(array_column($o, 'f'), 'e')); foreach ($o as $i => $x) { $o[$i]['as'] = $mk[$x['ck']]['as'] ?? null; $z = $mk[$x['ck']]['z'] ?? null; $o[$i]['z'] = $z && $x['ts'] <= $z[0] ? $z[1] : ''; /* رسالة جديدة في محادثة مؤجلة تظهر فورًا */ $o[$i]['nc'] = $nc[$x['ck']] ?? 0; $o[$i]['k'] = $kd[mb_strtolower($x['f']['e'])] ?? ''; $o[$i]['lg'] = mi_logo($x['f']['e']); }
-    $nx = (string)($j['@odata.nextLink'] ?? ''); $tk = $sr && preg_match('/[?&](?:\$|%24)skiptoken=([^&]+)/i', $nx, $m) ? 't' . rawurldecode($m[1]) : '';
-    return ['items' => $o, 'td' => fmt_date(gmdate('Y-m-d H:i:s'), 'd/m/Y'), 'yd' => fmt_date(gmdate('Y-m-d H:i:s', time() - 86400), 'd/m/Y'), 'total' => $sr ? null : max((int)($j['@odata.count'] ?? 0), (int)$skip + count($o)), 'next' => $sr ? $tk : ($nx !== '' ? (string)((int)$skip + MI_PAGE) : '')];
+    $mk = mk_state((int)ws('id'), $uid, (int)(current_user()['id'] ?? 0), array_column($o, 'ck')); $nc = ms_counts((int)ws('id'), $uid, array_column($o, 'ck')); $kd = mi_kinds(array_column(array_column($o, 'f'), 'e')); foreach ($o as $i => $x) { $o[$i]['as'] = $mk[$x['ck']]['as'] ?? null; $z = $mk[$x['ck']]['z'] ?? null; $o[$i]['z'] = $z && $x['ts'] <= $z[0] ? $z[1] : ''; /* رسالة جديدة في محادثة مؤجلة تظهر فورًا */ $o[$i]['nc'] = $nc[$x['ck']] ?? 0; $o[$i]['k'] = $kd[mb_strtolower($x['f']['e'])] ?? ''; $o[$i]['lg'] = mi_logo($x['f']['e']); $o[$i] += mi_tag($mk[$x['ck']] ?? [], $x['ts'], (bool)$x['to']); }
+    return $o;
 }
+/** التثبيت والتسميات والحالة. رد جديد من الطرف الآخر يعيد المحادثة المنتظرة أو المغلقة إلى مفتوحة */
+function mi_tag(array $m, int $ts, bool $mine): array { $s = $m['st'] ?? null; return ['pn' => $m['pn'] ?? 0, 'lb' => $m['lb'] ?? [], 'st' => $s ? ($s[0] !== 'open' && !$mine && $ts > $s[1] ? 'open' : $s[0]) : '', 'nr' => $s && $s[0] !== 'open' && !$mine && $ts > $s[1] ? 1 : 0]; }
 
 /** شعار محفوظ من قبل لنطاق الشركة. لا نجلب شيئًا هنا: طلب الشعار يكشف مع من يتراسل العضو */
 function mi_logo(string $em): string
@@ -155,7 +167,7 @@ function mi_open(int $uid, string $em, string $id): array
     $w = (string)($x['webLink'] ?? ''); $fr = mi_who((array)($x['from'] ?? [])); $ck = ms_key($em, (string)($x['conversationId'] ?? '')); $ld = strcasecmp($fr['e'], $em) === 0 ? null : ms_lead($fr['e']);
     $ex = strcasecmp($fr['e'], $em) !== 0 && filter_var($fr['e'], FILTER_VALIDATE_EMAIL) && ms_crm(); $sg = $ex ? ms_sig($fr['n'], $fr['e'], $html ? vi_html_text($b) : $b) : null; $vc = $ex ? ms_vendor_card($fr['e'], $em, $sg) : null;
     $mk = mk_state((int)ws('id'), $uid, (int)(current_user()['id'] ?? 0), [$ck])[$ck] ?? [];
-    return ['wr' => mi_warn($x, $em), 'io' => in_array(mb_strtolower($fr['e']), mi_img_ok(), true), 'u' => isset($x['isRead']) && !$x['isRead'], 'as' => $mk['as'] ?? null, 'ty' => $uid < 0 && $ck !== '' ? mk_typing((int)ws('id'), $uid, $ck, (int)(current_user()['id'] ?? 0)) : [], 'cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'og' => mo_card($fr['e'], $em, $fr['n']), 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
+    return ['wr' => mi_warn($x, $em), 'io' => in_array(mb_strtolower($fr['e']), mi_img_ok(), true), 'u' => isset($x['isRead']) && !$x['isRead'], 'as' => $mk['as'] ?? null, 'tg' => mi_tag($mk, (int)strtotime((string)($x['receivedDateTime'] ?? '')), strcasecmp($fr['e'], $em) === 0), 'ty' => $uid < 0 && $ck !== '' ? mk_typing((int)ws('id'), $uid, $ck, (int)(current_user()['id'] ?? 0)) : [], 'cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'og' => mo_card($fr['e'], $em, $fr['n']), 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
         'd' => fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A'), 'b' => $html ? mi_clean($b) : '<div style="white-space:pre-wrap">' . e($b) . '</div>', 'at' => $at, 'w' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', $w) ? $w : ''];
 }
 
