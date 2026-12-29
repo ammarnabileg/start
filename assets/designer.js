@@ -282,6 +282,12 @@
     layers();
   }
   cv.on('mouse:dblclick', function (e) { if (e.target && e.target.dzRole === 'ph') CMD.lib(); });
+  // الجوال: خصائص العنصر المحدد لوحة أسفل الشاشة، واللوحة تُرفع فوقها بعد رفع الإصبع لا أثناء السحب
+  var PH = window.matchMedia('(max-width:767px)');
+  $('dz-shx').addEventListener('click', function () { cv.discardActiveObject(); cv.requestRenderAll(); $('dz-stage').focus({ preventScroll: true }); });
+  cv.on('text:editing:entered', function () { document.body.classList.add('dz-typing'); }); cv.on('text:editing:exited', function () { document.body.classList.remove('dz-typing'); });
+  function raise() { if (!PH.matches || !cv.getActiveObject()) return; var r = $('dz-stage').getBoundingClientRect(), s = $('dz-props').getBoundingClientRect(); if (r.top > 90 && r.bottom > s.top || r.top < 0) window.scrollBy({ top: r.top - 72, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
+  cv.on('mouse:up', function () { setTimeout(raise, 60); });
   cv.on('selection:created', sync); cv.on('selection:updated', sync); cv.on('selection:cleared', sync); cv.on('object:modified', sync);
   function prop(k, v, live) { var o = cv.getActiveObject(); if (!o) return; o.set(k, v); if (o.type === 'textbox') o.initDimensions && o.initDimensions(); cv.requestRenderAll(); if (!live) snap(); }
   $('pp-font').addEventListener('change', function () { var f = this.value, o = cv.getActiveObject(); (document.fonts ? document.fonts.load('700 40px "' + f + '"') : Promise.resolve()).then(function () { if (o) { o.set('fontFamily', f); fabric.util.clearFabricFontCache(f); o.initDimensions(); cv.requestRenderAll(); snap(); } }); });
