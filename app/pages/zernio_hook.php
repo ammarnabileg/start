@@ -15,11 +15,11 @@ if ($ok && !empty($cfg['secret']) && $sig !== '') $ok = hash_equals(hash_hmac('s
 elseif ($ok && !empty($cfg['secret'])) $ok = false;
 if (!$ok) { http_response_code(401); exit('no'); }
 
-$ev = json_decode($raw, true) ?: [];
+$ev = json_decode($raw, true); if (!is_array($ev) || !$ev) { http_response_code(400); error_log('zernio_hook: invalid body, ws ' . $wid . ', ' . strlen($raw) . ' bytes'); exit('bad body'); }
 $type = (string)($ev['event'] ?? ($_SERVER['HTTP_X_ZERNIO_EVENT'] ?? ''));
 // تكرار نفس الحدث (Zernio بيبعت مرة أو أكتر): نتجاهله
 $eid = (string)($ev['id'] ?? ($_SERVER['HTTP_X_ZERNIO_EVENT_ID'] ?? ''));
-$dup = false;
+$dup = false; if ($eid === '') $eid = 'h' . substr(sha1($raw), 0, 32); // بلا معرّف: الجسم نفسه مرتين حدث واحد
 if ($eid !== '') setting_json_edit('ai_hook_seen_' . $wid, function (array $s) use ($eid, &$dup) { $dup = isset($s[$eid]); if (!$dup) $s[$eid] = time(); return array_slice($s, -300, null, true); }); // تحت قفل: أحداث متزامنة لا يمحو بعضها بعضًا
 
 // رد سريع وقفل الاتصال
