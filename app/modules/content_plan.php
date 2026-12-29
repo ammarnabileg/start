@@ -21,17 +21,69 @@ function cpl_plans(int $limit = 1000): array
     $st->execute([(int)ws('id')]); return $st->fetchAll();
 }
 
-function cpl_items(int $planId = 0, array $status = []): array
+/** بحث في كل الخطط بالاسم، صفحة صفحة: [الصفوف، العدد الكلي] */
+function cpl_plans_find(string $q, int $off = 0, int $n = 30): array
 {
-    $sql = 'SELECT * FROM cp_items WHERE workspace_id = ?'; $a = [(int)ws('id')];
+    $w = 'p.workspace_id = ?'; $a = [(int)ws('id')]; if (trim($q) !== '') { $w .= ' AND p.name LIKE ?'; $a[] = like_q(trim($q)); }
+    $c = db()->prepare("SELECT COUNT(*) FROM cp_plans p WHERE $w"); $c->execute($a); $total = (int)$c->fetchColumn();
+    $st = db()->prepare('SELECT p.*, (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.linkedin IS NOT NULL) AS ready,
+        (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.status IN ("approved","scheduled","queued","published")) AS approved
+        FROM cp_plans p WHERE ' . $w . ' ORDER BY p.id DESC LIMIT ' . max(1, min(100, $n)) . ' OFFSET ' . max(0, $off));
+    $st->execute($a); return [$st->fetchAll(), $total];
+}
+
+/** أعمدة المنشور بلا مستندات التصميم (قد يبلغ المستند ميغابايتات): وجود التصميم وعدد نسخه يُحسبان في القاعدة */
+function cpl_item_cols(): string
+{
+    static $c = null; if ($c !== null) return $c;
+    $k = array_diff(db()->query('SHOW COLUMNS FROM cp_items')->fetchAll(PDO::FETCH_COLUMN), ['design_doc', 'design_doc_hist']);
+    return $c = '`' . implode('`, `', $k) . '`, (design_doc IS NOT NULL AND design_doc <> "") AS has_doc, IF(design_doc_hist IS NOT NULL AND JSON_VALID(design_doc_hist), JSON_LENGTH(design_doc_hist), 0) AS n_vers';
+}
+
+/** منشورات المخزون بالتصفية والترتيب من الخادم: صفوف خفيفة لكل المعتمد، ثم المنشورات الكاملة لهذه الصفحة وحدها.
+ *  f: plan وq وty (img|noimg|vid|car|text) وso (nomedia|title). يعيد items وtotal */
+function cpl_bank(array $f, int $off = 0, int $n = 30): array
+{
+    $wid = (int)ws('id'); $q = trim(mb_substr((string)($f['q'] ?? ''), 0, 200)); $ty = (string)($f['ty'] ?? ''); $so = (string)($f['so'] ?? ''); $plan = (int)($f['plan'] ?? 0); $hit = '1'; $a = [];
+    if ($q !== '') { // النص داخل JSON قد يكون محفوظًا بصيغة \uXXXX
+        $c = []; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 'carousel'] as $k) { $c[] = "$k LIKE ?"; $a[] = like_q($q); }
+        $c[] = 'carousel LIKE ?'; $a[] = like_q(trim(json_encode($q), '"')); $hit = '(' . implode(' OR ', $c) . ')';
+    }
+    $st = db()->prepare("SELECT id, plan_id, seq, topic, headline, media_id, media_ids, linkedin IS NOT NULL AS li, (carousel IS NOT NULL AND carousel NOT IN ('', '[]', 'null')) AS car, $hit AS hit FROM cp_items WHERE workspace_id = ? AND status = 'approved' ORDER BY plan_id DESC, seq ASC");
+    $st->execute(array_merge($a, [$wid])); $rows = $st->fetchAll(); $seen = []; $dup = []; $all = [];
+    foreach ($rows as &$r) { // التكرار يُحسب على كل منشورات الخطة لا على الصفحة
+        $r['title'] = (string)((json_decode((string)$r['topic'], true) ?: [])['title'] ?? ''); $r['ms'] = array_values(array_filter(array_map('intval', (array)json_decode((string)$r['media_ids'], true)))); if (!$r['ms'] && $r['media_id']) $r['ms'] = [(int)$r['media_id']];
+        foreach ($r['ms'] as $m) $all[$m] = 1;
+        if ($r['li']) foreach (['headline' => t('عنوان صورة مكرر مع المنشور %s'), 'title' => t('موضوع مكرر مع المنشور %s')] as $k => $msg) { $v = (string)$r[$k]; if ($v === '') continue; $key = $r['plan_id'] . '|' . $k . '|' . mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $v)); if (isset($seen[$key])) $dup[(int)$r['id']][] = sprintf($msg, $seen[$key]); else $seen[$key] = $r['seq']; }
+    } unset($r);
+    $mime = []; foreach (array_chunk(array_keys($all), 500) as $ch) { $mq = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $mq->execute(array_merge([$wid], $ch)); foreach ($mq->fetchAll() as $x) $mime[(int)$x['id']] = (string)$x['mime']; }
+    $kinds = function (array $r) use ($mime): array { $o = []; foreach ($r['ms'] as $m) if (isset($mime[$m])) $o[media_kind($mime[$m])] = 1; return $o; }; $noM = 0;
+    foreach ($rows as &$r) { $r['k'] = $kinds($r); if (!$r['k']) $noM++; } unset($r); $n0 = count($rows); $plans = array_values(array_unique(array_map('intval', array_column($rows, 'plan_id'))));
+    $lq = mb_strtolower($q);
+    $rows = array_values(array_filter($rows, function ($r) use ($q, $lq, $ty, $plan) {
+        if ($plan && (int)$r['plan_id'] !== $plan) return false; if ($q !== '' && !$r['hit'] && mb_strpos(mb_strtolower($r['title']), $lq) === false) return false;
+        return $ty === 'img' ? isset($r['k']['image']) : ($ty === 'vid' ? isset($r['k']['video']) : ($ty === 'noimg' ? !$r['k'] : ($ty === 'car' ? (bool)$r['car'] : ($ty === 'text' ? !$r['k'] && !$r['car'] : true))));
+    }));
+    if ($so === 'nomedia') usort($rows, function ($x, $y) { return ($x['k'] ? 1 : 0) <=> ($y['k'] ? 1 : 0); }); // الترتيب ثابت منذ PHP 8
+    if ($so === 'title') { $co = class_exists('Collator') ? new Collator('ar') : null; usort($rows, function ($x, $y) use ($co) { return $co ? $co->compare($x['title'], $y['title']) : strcmp($x['title'], $y['title']); }); }
+    $ids = array_map('intval', array_column(array_slice($rows, max(0, $off), max(1, min(100, $n))), 'id')); $full = [];
+    foreach ($ids ? cpl_items(0, ['approved'], $ids) : [] as $i) { $i['qc'] = array_merge($i['qc'], $dup[$i['id']] ?? []); $full[$i['id']] = $i; }
+    return ['items' => array_values(array_filter(array_map(function ($i) use ($full) { return $full[$i] ?? null; }, $ids))), 'total' => count($rows), 'n' => $n0, 'nom' => $noM, 'plans' => $plans, 'mime' => $mime];
+}
+
+/** $ids: منشورات بعينها (التكرار داخل الخطة يحسبه المستدعي) */
+function cpl_items(int $planId = 0, array $status = [], array $ids = []): array
+{
+    $sql = 'SELECT ' . cpl_item_cols() . ' FROM cp_items WHERE workspace_id = ?'; $a = [(int)ws('id')];
     if ($planId) { $sql .= ' AND plan_id = ?'; $a[] = $planId; }
     if ($status) { $sql .= ' AND status IN (' . implode(',', array_fill(0, count($status), '?')) . ')'; $a = array_merge($a, $status); }
+    if ($ids) { $sql .= ' AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'; $a = array_merge($a, array_map('intval', $ids)); }
     $st = db()->prepare($sql . ' ORDER BY plan_id DESC, seq ASC LIMIT 2000'); $st->execute($a);
     $rows = array_map('cpl_item_row', $st->fetchAll()); $opts = []; $seen = [];
     foreach ($rows as &$r) {
         if (!isset($opts[$r['plan_id']])) { $pp = cpl_plan($r['plan_id']); $opts[$r['plan_id']] = $pp ? cpl_opts($pp) : []; }
         $r['qc'] = cpl_qc($r, $opts[$r['plan_id']]);
-        foreach (['headline' => t('عنوان صورة مكرر مع المنشور %s'), 'title' => t('موضوع مكرر مع المنشور %s')] as $k => $msg) { // تكرار داخل نفس الخطة
+        if (!$ids) foreach (['headline' => t('عنوان صورة مكرر مع المنشور %s'), 'title' => t('موضوع مكرر مع المنشور %s')] as $k => $msg) { // تكرار داخل نفس الخطة
             $v = $k === 'title' ? ($r['topic']['title'] ?? '') : (string)$r['headline']; $key = $r['plan_id'] . '|' . $k . '|' . mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $v));
             if ($v === '' || $r['linkedin'] === null) continue; if (isset($seen[$key])) $r['qc'][] = sprintf($msg, $seen[$key]); else $seen[$key] = $r['seq'];
         }
@@ -41,7 +93,7 @@ function cpl_items(int $planId = 0, array $status = []): array
 
 function cpl_item(int $id): ?array
 {
-    $st = db()->prepare('SELECT * FROM cp_items WHERE id = ? AND workspace_id = ?'); $st->execute([$id, (int)ws('id')]);
+    $st = db()->prepare('SELECT ' . cpl_item_cols() . ' FROM cp_items WHERE id = ? AND workspace_id = ?'); $st->execute([$id, (int)ws('id')]);
     $r = $st->fetch(); return $r ? cpl_item_row($r) : null;
 }
 
@@ -68,6 +120,7 @@ function cpl_item_row(array $r): array
     }
     unset($r['refs']);
     $r['rev'] = substr(md5(json_encode([$r['linkedin'] ?? null, $r['x'] ?? null, $r['headline'] ?? null, $r['image_prompt'] ?? null, $r['video_prompt'] ?? null, $r['carousel']])), 0, 12); // بصمة النص: بتكشف إن حد تاني عدّل قبل الحفظ
+    if (isset($r['has_doc'], $r['n_vers'])) { $r['has_doc'] = (int)$r['has_doc']; $r['n_vers'] = (int)$r['n_vers']; return $r; }
     $r['has_doc'] = !empty($r['design_doc']) ? 1 : 0; unset($r['design_doc']); // لا نرسل المستند الكامل في القائمة (ثقيل) - فقط وجوده
     $hh = json_decode((string)($r['design_doc_hist'] ?? ''), true); $r['n_vers'] = is_array($hh) ? count($hh) : 0; unset($r['design_doc_hist']);
     return $r;
