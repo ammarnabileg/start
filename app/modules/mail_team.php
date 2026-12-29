@@ -14,7 +14,7 @@ function mk_put(int $wid, array $bx, string $kind, int $uid, int $slot, string $
     db()->prepare('INSERT INTO mail_marks (workspace_id, box_id, box, conv, kind, slot, user_id, by_id, msg, who, since, due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), by_id = VALUES(by_id), msg = VALUES(msg), who = VALUES(who), since = VALUES(since), due = VALUES(due), told = 0')
         ->execute([$wid, $bx['id'], $bx['em'], $conv, $kind, $slot, $uid, (int)(current_user()['id'] ?? 0), $msg, $who, $since ?: time(), $due]);
 }
-function mk_room(int $wid, int $uid, int $add): void { $q = db()->prepare("SELECT COUNT(*) FROM mail_marks WHERE workspace_id = ? AND user_id = ? AND kind <> 'typing'"); $q->execute([$wid, $uid]); if ((int)$q->fetchColumn() + $add > MK_MAX) throw new RuntimeException(t('وصلت قائمة المتابعة إلى %s رسالة. أنهِ بعضها أولًا.', (string)MK_MAX)); }
+function mk_room(int $wid, int $uid, int $add): void { $q = db()->prepare("SELECT COUNT(*) FROM mail_marks WHERE workspace_id = ? AND user_id = ? AND kind IN ('snooze', 'remind', 'assign')"); $q->execute([$wid, $uid]); if ((int)$q->fetchColumn() + $add > MK_MAX) throw new RuntimeException(t('وصلت قائمة المتابعة إلى %s رسالة. أنهِ بعضها أولًا.', (string)MK_MAX)); }
 /** أعضاء الشركة النشطون: كلهم يقرؤون البريد المشترك */
 function mk_members(int $wid): array { $q = db()->prepare("SELECT u.id, u.name FROM workspace_users w JOIN users u ON u.id = w.user_id WHERE w.workspace_id = ? AND w.status = 'active' ORDER BY u.name LIMIT 300"); $q->execute([$wid]); return array_map(function ($r) { return ['id' => (int)$r['id'], 'n' => (string)$r['name']]; }, $q->fetchAll()); }
 
@@ -27,7 +27,7 @@ function mk_act(int $wid, int $uid, array $bx, array $p): array
         return ['who' => mk_typing($wid, $bx['id'], $c, $uid)];
     }
     if ($op === 'end') { // ينهي العضو متابعته هو، ويلغي الإسناد من أُسندت إليه أو من أسندها أو المدير
-        $q = db()->prepare("SELECT id, kind, user_id, by_id FROM mail_marks WHERE id = ? AND workspace_id = ? AND box_id = ? AND kind <> 'typing'"); $q->execute([(int)(is_string($p['id'] ?? null) ? $p['id'] : 0), $wid, $bx['id']]); $r = $q->fetch(); if (!$r) return [];
+        $q = db()->prepare("SELECT id, kind, user_id, by_id FROM mail_marks WHERE id = ? AND workspace_id = ? AND box_id = ? AND kind IN ('snooze', 'remind', 'assign')"); $q->execute([(int)(is_string($p['id'] ?? null) ? $p['id'] : 0), $wid, $bx['id']]); $r = $q->fetch(); if (!$r) return [];
         if ((int)$r['user_id'] !== $uid && !($r['kind'] === 'assign' && ((int)$r['by_id'] === $uid || can('team.manage')))) throw new RuntimeException(t('هذه المتابعة تخص عضوًا آخر.'));
         db()->prepare('DELETE FROM mail_marks WHERE id = ?')->execute([(int)$r['id']]); return [];
     }
@@ -53,14 +53,14 @@ function mk_remind(int $wid, int $uid, array $bx, array $who, int $days, int $si
 function mk_state(int $wid, int $box, int $uid, array $cks): array
 {
     $cks = array_values(array_unique(array_filter($cks))); if (!$cks) return [];
-    $q = db()->prepare("SELECT m.conv, m.kind, m.user_id, m.due, m.since, u.name FROM mail_marks m LEFT JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND m.box_id = ? AND m.conv IN (" . implode(',', array_fill(0, count($cks), '?')) . ") AND (m.kind = 'assign' OR (m.kind = 'snooze' AND m.user_id = ? AND m.due > ?))"); $q->execute(array_merge([$wid, $box], $cks, [$uid, time()])); $o = [];
-    foreach ($q->fetchAll() as $r) if ($r['kind'] === 'assign') $o[$r['conv']]['as'] = ['n' => (string)$r['name'], 'me' => (int)$r['user_id'] === $uid]; else $o[$r['conv']]['z'] = [(int)$r['since'], fmt_date(gmdate('Y-m-d\TH:i:s\Z', (int)$r['due']), 'd/m/Y h:i A')];
+    $q = db()->prepare("SELECT m.conv, m.kind, m.slot, m.who, m.user_id, m.due, m.since, u.name FROM mail_marks m LEFT JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND m.box_id = ? AND m.conv IN (" . implode(',', array_fill(0, count($cks), '?')) . ") AND (m.kind IN ('assign', 'label', 'state') OR (m.kind = 'pin' AND m.slot = ?) OR (m.kind = 'snooze' AND m.user_id = ? AND m.due > ?))"); $q->execute(array_merge([$wid, $box], $cks, [$uid, $uid, time()])); $o = [];
+    foreach ($q->fetchAll() as $r) if ($r['kind'] === 'pin') $o[$r['conv']]['pn'] = 1; elseif ($r['kind'] === 'label') $o[$r['conv']]['lb'][] = (int)$r['slot']; elseif ($r['kind'] === 'state') $o[$r['conv']]['st'] = [(string)$r['who'], (int)$r['since']]; elseif ($r['kind'] === 'assign') $o[$r['conv']]['as'] = ['n' => (string)$r['name'], 'me' => (int)$r['user_id'] === $uid]; else $o[$r['conv']]['z'] = [(int)$r['since'], fmt_date(gmdate('Y-m-d\TH:i:s\Z', (int)$r['due']), 'd/m/Y h:i A')];
     return $o;
 }
 /** قائمة «متابعتي»: عنوان كل رسالة يُقرأ من Microsoft وقت العرض */
 function mk_mine(int $wid, int $uid, array $bx): array
 {
-    $q = db()->prepare("SELECT m.*, u.name AS byn FROM mail_marks m LEFT JOIN users u ON u.id = m.by_id WHERE m.workspace_id = ? AND m.box_id = ? AND m.box = ? AND m.user_id = ? AND m.kind <> 'typing' ORDER BY m.kind = 'assign', m.due, m.id DESC LIMIT 100"); $q->execute([$wid, $bx['id'], $bx['em'], $uid]); $l = $q->fetchAll(); $ms = [];
+    $q = db()->prepare("SELECT m.*, u.name AS byn FROM mail_marks m LEFT JOIN users u ON u.id = m.by_id WHERE m.workspace_id = ? AND m.box_id = ? AND m.box = ? AND m.user_id = ? AND m.kind IN ('snooze', 'remind', 'assign') ORDER BY m.kind = 'assign', m.due, m.id DESC LIMIT 100"); $q->execute([$wid, $bx['id'], $bx['em'], $uid]); $l = $q->fetchAll(); $ms = [];
     $ids = array_values(array_unique(array_filter(array_column($l, 'msg')))); if ($ids) { $root = uc_ms_root(uc_mail_get($bx['id'], $bx['em'])); $tok = uc_ms_access($bx['id'], $bx['em']);
         foreach (array_chunk($ids, 20) as $k) { $rq = []; foreach ($k as $i => $id) $rq[] = ['id' => (string)$i, 'method' => 'GET', 'url' => $root . '/messages/' . rawurlencode($id) . '?$select=subject,from,receivedDateTime'];
             foreach ((array)(uc_ms_graph('POST', '/$batch', $tok, ['requests' => $rq])['responses'] ?? []) as $r) if (isset($k[(int)$r['id']])) $ms[$k[(int)$r['id']]] = (int)($r['status'] ?? 0) === 200 ? (array)$r['body'] : ['x' => (int)($r['status'] ?? 0)]; } }
