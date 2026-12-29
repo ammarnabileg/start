@@ -228,6 +228,7 @@ render(t('المصمم'), 'designer', function () use ($brand, $co, $img, $kbd, 
     ?>
   <script>/* خطوط اللوحة: تُحمَّل دون حجب رسم الصفحة، والمصمم ينتظرها 5 ثوانٍ بحد أقصى */
   window.dzFontCss = new Promise(function (done) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>'; l.onload = l.onerror = done; setTimeout(done, 5000); document.head.appendChild(l); });</script>
+  <script>(function(s){if(s)s.classList.add("sb-mini")})(document.getElementById("sidebar"))</script>
   <div id="dz" class="dz-shell">
     <!-- شريط أعلى -->
     <div class="dz-top">
