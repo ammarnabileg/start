@@ -9,6 +9,7 @@ function render(string $title, string $active, callable $body, array $opts = [])
     ob_start();
     $body();
     $content = ob_get_clean();
+    if (live_polling() && live_poll_reply($content)) exit;
     if (clean_on()) ob_start('clean_links');
     require __DIR__ . (is_embed() ? '/embed.php' : '/layout.php');
     exit;

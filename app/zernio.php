@@ -120,6 +120,13 @@ class Zernio
         if ($dir) @file_put_contents($dir . '/gen_' . sha1($this->key), (string)microtime(true), LOCK_EX);
     }
 
+    /** جيل قوائم المحادثات وحدها: تعليم محادثة مقروءة يغيّر عدّادها فقط، فلا تُقرأ الحسابات والتصنيفات من جديد */
+    private function pathGen(string $path): string
+    {
+        if (!preg_match('#^/v1/inbox/conversations(?:/[^/]+)?$#', $path) || !($dir = self::cacheDir())) return '';
+        return '|' . (string)@file_get_contents($dir . '/genc_' . sha1($this->key));
+    }
+
     public function request(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
         if (defined('DEMO_MODE') && DEMO_MODE) return DemoZernio::request($method, $path, $query, $body); // الديمو: محاكاة كاملة لخدمة النشر
@@ -129,7 +136,7 @@ class Zernio
         if ($ttl > 0 && ($dir = self::cacheDir())) {
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; });
             ksort($q);
-            $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
+            $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
             $cacheFile = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (!self::$noCache && is_file($cacheFile) && filemtime($cacheFile) > time() - $ttl) {
                 $hit = json_decode((string)@file_get_contents($cacheFile), true);
@@ -173,7 +180,7 @@ class Zernio
         foreach ($reqs as $r) {
             [$path, $query] = $r + [1 => []]; $ttl = self::ttl($path); if ($ttl <= 0) continue;
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; }); ksort($q);
-            $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
+            $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
             $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (is_file($f) && filemtime($f) > time() - $ttl) continue; // جاهز في الكاش
             self::miss();
@@ -573,7 +580,9 @@ class Zernio
     public function markRead(string $conversationId, string $accountId): void
     {
         try {
-            $this->request('POST', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/read', [], ['accountId' => $accountId]);
+            if (defined('DEMO_MODE') && DEMO_MODE) { $this->request('POST', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/read', [], ['accountId' => $accountId]); return; }
+            $this->send('POST', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/read', [], ['accountId' => $accountId], false);
+            if ($dir = self::cacheDir()) @file_put_contents($dir . '/genc_' . sha1($this->key), (string)microtime(true), LOCK_EX);
         } catch (Throwable $t) {
             // مش ضروري
         }
