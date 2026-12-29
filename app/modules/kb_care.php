@@ -206,7 +206,7 @@ function kbx_scan(int $wid): array
     $fs = $st->fetchAll(); $get = db()->prepare('SELECT LEFT(content, 400000) FROM kb_files WHERE id = ? AND workspace_id = ?'); $n = 0; $cut = 0; $t0 = microtime(true); $seen = [];
     foreach ($fs as $f) {
         if (microtime(true) - $t0 > 15) { $cut++; continue; }
-        $get->execute([(int)$f['id'], $wid]); $tx = (string)$get->fetchColumn(); $n++; if ((int)$f['len'] > 400000 || !empty($f['chunked'])) $cut++;
+        $get->execute([(int)$f['id'], $wid]); $tx = (string)$get->fetchColumn(); $n++; if ((int)$f['len'] > 400000 || (int)$f['chunked'] === 1) $cut++;
         $h = md5($tx); if (isset($seen[$h])) continue; $seen[$h] = 1; // نسخة مطابقة من ملف آخر
         $check(['k' => 'files', 'label' => (string)$f['name']], $tx, true);
     }
