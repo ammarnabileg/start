@@ -91,7 +91,8 @@
     }).join('') + (camp !== null ? '<span class="ms-auto inline-flex items-center gap-2 text-xs rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">' + esc(X.filterCamp) + ' <button type="button" id="ld-camp-x" class="font-semibold underline">' + esc(X.clear) + '</button></span>' : '');
   }
   if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('[data-s]'); if (b) { stage = b.dataset.s; drawChips(); apply(); } if (e.target.id === 'ld-camp-x') { camp = null; drawChips(); apply(); hl(); } });
-  if (q) q.addEventListener('input', apply);
+  var all = $('#ld-all'), allU = all ? all.getAttribute('href') : ''; // خارج هذه الصفحة: القائمة الموحدة بالكلمة نفسها
+  if (q) q.addEventListener('input', function () { apply(); if (all) { var v = q.value.trim(); all.hidden = !v; all.href = allU + (allU.indexOf('?') < 0 ? '?' : '&') + 'q=' + encodeURIComponent(v); } });
   function hl() { $$('.ld-arow').forEach(function (r) { var on = camp !== null && r.dataset.camp === camp, b = $('.ld-cf', r); r.classList.toggle('bg-brand-50', on); if (b) b.setAttribute('aria-pressed', on); }); }
   $$('.ld-arow').forEach(function (r) { var b = $('.ld-cf', r); if (b) b.addEventListener('click', function () { camp = camp === r.dataset.camp ? null : r.dataset.camp; drawChips(); apply(); hl(); var f = rows.filter(function (x) { return x.style.display !== 'none'; })[0]; if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); });
   drawChips();
