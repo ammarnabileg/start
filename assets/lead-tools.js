@@ -51,10 +51,12 @@
     o.innerHTML = '<div class="flex items-center gap-2 mb-2"><span class="pd-ring">' + ic('phone', 'w-4 h-4') + '</span><b class="text-sm text-ink-900">' + esc(T.how) + '</b><button type="button" class="ms-auto text-ink-400 hover:text-ink-700" data-oc-x>' + ic('x', 'w-4 h-4') + '</button></div><div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">' +
       Object.keys(X.oc).map(function (k) { var c = OCC[k] || ['#5C6862', '•']; return '<button type="button" class="pd-ocb" data-oc="' + k + '" style="--c:' + c[0] + '"><b>' + ic(c[1], 'w-4 h-4') + '</b><span>' + esc(X.oc[k]) + '</span></button>'; }).join('') + '</div>';
     o.classList.remove('hidden'); o.classList.remove('pd-in-a'); void o.offsetWidth; o.classList.add('pd-in-a'); }
+  var tel = { id: 0, n: '' }; // آخر رقم ضُغط لهذا العميل
+  document.addEventListener('click', function (e) { var a = e.target.closest('a[href^="tel:"]'); if (a) tel = { id: a.closest('[data-mk-row]') ? 0 : +lead().id, n: decodeURIComponent(a.getAttribute('href').slice(4)) }; }, true);
   function ocHide() { $('pd-oc').classList.add('hidden'); }
   $('pd-oc').addEventListener('click', function (e) { if (e.target.closest('[data-oc-x]')) return ocHide(); var b = e.target.closest('[data-oc]'); if (!b) return; var ta = $('pd-note-f').b, oc = b.dataset.oc;
-    busy(b, true); api({ action: 'log', id: lead().id, kind: 'call', outcome: oc, body: ta.value.trim() }).then(function (j) { busy(b, false); if (!j.ok) return fail(j);
-      ta.value = ''; ocHide(); toast(T.saved); LP.touched(LP.cur()); LP.refresh().then(function () { if (Q.on) qAuto(); }); }).catch(function () { busy(b, false); fail(); }); });
+    busy(b, true); api({ action: 'log', id: lead().id, kind: 'call', outcome: oc, num: tel.id && tel.id === +lead().id ? tel.n : '', body: ta.value.trim() }).then(function (j) { busy(b, false); if (!j.ok) return fail(j);
+      ta.value = ''; ocHide(); toast(j.keep || T.saved); LP.touched(LP.cur()); LP.refresh().then(function () { if (Q.on) qAuto(); }); }).catch(function () { busy(b, false); fail(); }); });
   // أي اتصال (زرار المكالمة، كارت الاتصال، أو C) بيسأل عن النتيجة بدل ما يتسجل أعمى
   dl.addEventListener('click', function (e) { var qa = e.target.closest('[data-qa]'); if (qa) { var inp = $('pd-p-tk').querySelector('[data-tform] input[name=note]'); if (inp) { inp.value = qa.dataset.qa + (inp.value ? ' — ' + inp.value.replace(/^[^—]*—\s*/, '') : ': '); inp.focus(); } return; }
     if (e.target.closest('[data-kind="call"]')) { e.stopImmediatePropagation(); e.preventDefault(); return ocShow(); }

@@ -9876,4 +9876,6 @@ Here is your quote: %s
     "منشورات بقيت على موعدها القديم: %s." => "Posts that kept their old time: %s.",
     "لم تكفها المواعيد القريبة. أضف مواعيد أكثر أو احفظ مرة أخرى." => "There were not enough upcoming slots. Add more times or save again.",
     "استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة." => "Use the company time zone when saving. The hours stay as written and are read in the company time zone.",
+    "اعرضهم الآن" => "Show them now",
+    "سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل." => "Outcome logged. No number was removed: delete the wrong one from the contact details.",
 ];
