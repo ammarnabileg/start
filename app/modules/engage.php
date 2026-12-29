@@ -850,7 +850,20 @@ function crm_comm_cfg(): array
 {
     return (json_decode((string)setting('crm_comm_' . (int)ws('id'), ''), true) ?: []) + ['def' => 0, 'users' => []];
 }
-function crm_comm_rate(int $uid): float { $c = crm_comm_cfg(); return (float)($c['users'][$uid] ?? $c['def']); }
+/** نسبة عضو في شهر (Y-m). hist: النسب القديمة، وكل مفتاح آخر شهر سرت فيه */
+function crm_comm_rate(int $uid, string $ym = '', ?array $c = null): float
+{
+    $c = $c ?? crm_comm_cfg(); $h = (array)($c['hist'] ?? []); ksort($h);
+    if ($ym !== '') foreach ($h as $last => $x) if ($ym <= (string)$last) { $c = (array)$x + ['def' => 0, 'users' => []]; break; }
+    return (float)($c['users'][$uid] ?? $c['def']);
+}
+/** عمولة كل عضو عن صفقات الفترة، وكل صفقة بنسبة شهرها */
+function crm_comm_sum(array $sales): array
+{
+    $c = crm_comm_cfg(); $tz = new DateTimeZone(site_timezone()); $o = [];
+    foreach ($sales as $s) $o[$s['o']] = ($o[$s['o']] ?? 0) + $s['v'] * crm_comm_rate((int)$s['o'], (new DateTime($s['at']))->setTimezone($tz)->format('Y-m'), $c) / 100;
+    return $o;
+}
 
 /* ---------- #100 تقرير شهري تلقائي للمدير بالإيميل (أول يوم في الشهر عن الشهر اللي فات) ---------- */
 function crm_monthly_report(bool $force = false): int

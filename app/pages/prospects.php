@@ -228,6 +228,7 @@ $open = function ($r) { return !in_array($r['stage'], ['won', 'lost'], true); };
 $SQ = ['phone' => "phone IS NOT NULL AND phone <> ''", 'email' => "email IS NOT NULL AND email <> ''", 'none' => "(phone IS NULL OR phone = '') AND (email IS NULL OR email = '')",
     'new' => 'created_at >= ' . db()->quote($week), 'due' => "stage NOT IN ('won','lost') AND next_at IS NOT NULL AND next_at <= " . db()->quote($eodS),
     'cold' => "stage NOT IN ('won','lost') AND next_at IS NULL AND COALESCE(last_contact_at, created_at) < " . db()->quote($coldS), 'ads' => "source = 'ads'", 'nonext' => "stage NOT IN ('won','lost') AND next_at IS NULL",
+    'noimp' => "COALESCE(source, '') <> 'import'", // «عملاء جدد» في تقارير المبيعات لا تعد المستورد
     'openlost' => "stage = 'lost' AND id IN (SELECT lead_id FROM crm_deals WHERE workspace_id = " . (int)$wid . " AND status = 'open')",
     'late' => "stage NOT IN ('won','lost') AND next_at IS NOT NULL AND next_at < " . db()->quote(date('Y-m-d H:i:s'))];
 // "جديد من آخر زيارة": آخر مرة المستخدم فتح الصفحة (بيتحدّث بعد ما الصفحة تتعرض)
