@@ -878,27 +878,84 @@ function cpl_text_for(array $it, string $pf): string
     return in_array(strtolower($pf), ['twitter', 'x', 'bluesky', 'mastodon', 'threads'], true) && trim((string)$it['x']) !== '' ? trim((string)$it['x']) : trim((string)$it['linkedin']);
 }
 
+/** سبب فشل يُحفظ مفتاحًا ومعطياته، فيظهر بلغة القارئ لا بلغة من نشر. المعطى المصفوفة: أسماء منصات */
+class CplNote extends RuntimeException
+{
+    public $note;
+    public function __construct(string $key, ...$args) { $this->note = cpl_note_pack($key, $args); parent::__construct(cpl_note_text($this->note)); }
+}
+
+/** fails: [[المنصة, رسالتها كما وصلت]]. العمود 300 حرف: نقصّ أطول رسالة لا الصيغة نفسها */
+function cpl_note_pack(string $key, array $args = [], array $fails = []): string
+{
+    $n = ['t' => $key]; if ($args) $n['a'] = array_values($args); if ($fails) $n['p'] = array_values(array_unique($fails, SORT_REGULAR));
+    $enc = function () use (&$n) { return (string)json_encode($n, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); };
+    while (($over = mb_strlen($enc()) - 300) > 0) {
+        $c = []; foreach ($n['p'] ?? [] as $i => $x) $c[] = ['p', $i, mb_strlen($x[1])]; foreach ($n['a'] ?? [] as $i => $x) if (is_string($x)) $c[] = ['a', $i, mb_strlen($x)];
+        usort($c, function ($x, $y) { return $y[2] <=> $x[2]; }); if (!$c || $c[0][2] < 2) { if (empty($n['p'])) break; array_pop($n['p']); continue; }
+        [$w, $i, $l] = $c[0]; $keep = max(0, $l - max(2, min($over + 1, (int)ceil($l / 2)))); // تدريجيًا: لا تضيع رسالة منصة كاملة لأجل غيرها
+        if ($w === 'p') $n['p'][$i][1] = mb_substr($n['p'][$i][1], 0, $keep) . '…'; else $n['a'][$i] = mb_substr($n['a'][$i], 0, $keep) . '…';
+    }
+    return $enc();
+}
+
+/** نص السبب بلغة القارئ. ما حُفظ قبل ذلك نصًا يُعرض كما هو */
+function cpl_note_text(?string $s): string
+{
+    $s = trim((string)$s); $n = strncmp($s, '{"t":', 5) === 0 ? json_decode($s, true) : null; if (!is_array($n) || !is_string($n['t'] ?? null)) return $s;
+    $pl = function (array $x): string { return implode(t('، '), array_map(function ($p) { return platform_label((string)$p); }, $x)); };
+    $why = implode(' | ', array_unique(array_map(function ($x) { $m = (string)($x[1] ?? ''); return platform_label((string)($x[0] ?? '')) . ($m !== '' ? ': ' . pub_err_text($m) : ''); }, array_filter((array)($n['p'] ?? []), 'is_array'))));
+    $a = array_map(function ($x) use ($pl) { return is_array($x) ? $pl($x) : (string)$x; }, (array)($n['a'] ?? []));
+    $need = preg_match_all('/%s/', $n['t']); if ($why !== '' && count($a) < $need) { $a[] = $why; $why = ''; }
+    while (count($a) < $need) $a[] = '';
+    return trim(($a ? t($n['t'], ...$a) : t($n['t'])) . ($why !== '' ? ' ' . $why : ''));
+}
+
+/** رسالة خدمة النشر تصل مترجمة: نرجعها إلى مفتاحها إن عُرف، وإلا تُحفظ كما وصلت */
+function cpl_note_from(string $m): string
+{
+    $m = trim($m); if ($m === '') return '';
+    foreach (cpl_lang_maps() as $x) { if (isset($x[$m])) return cpl_note_pack($m); $k = array_search($m, $x, true); if ($k !== false && strpos((string)$k, '%') === false) return cpl_note_pack((string)$k); }
+    foreach (['خطأ من Zernio (%s): %s'] as $k) if (preg_match('/^' . str_replace('%s', '(.*?)', preg_quote(t($k), '/')) . '$/us', $m, $g)) return cpl_note_pack($k, [$g[1], $g[2]]);
+    return mb_substr($m, 0, 300);
+}
+
+/** [en => […], ar => […]]: ملفات الترجمة كلها */
+function cpl_lang_maps(): array
+{
+    static $all = null;
+    if ($all === null) { $all = []; foreach (['en', 'ar'] as $l) { $m = []; foreach (glob(dirname(__DIR__) . '/lang/' . $l . '*.php') ?: [] as $f) $m += (array)(require $f); $all[$l] = $m; } }
+    return $all;
+}
+
+/** المنصات التي فشلت ورسائلها كما وصلت */
+function cpl_fails(array $platforms): array
+{
+    $o = []; foreach ($platforms as $x) if (is_array($x) && ($x['status'] ?? '') === 'failed') { $m = $x['errorMessage'] ?? $x['error'] ?? ''; $o[] = [(string)($x['platform'] ?? ''), is_scalar($m) ? (string)$m : '']; }
+    return $o;
+}
+
 /** فحص المنشور قبل إرساله: نص، طول لكل منصة، وسائط موجودة ومقبولة. يرمي رسالة واضحة بدل فشل عند المنصة */
 function cpl_check_publish(array $it, array $accounts): void
 {
     $wid = (int)ws('id'); $img = 0; $vid = 0;
     foreach ($it['media_ids'] as $mid) {
-        $m = media_get($wid, (int)$mid); if (!$m || !empty($m['deleted_at'])) throw new RuntimeException(t('أحد ملفات المنشور حُذف من مكتبة الوسائط. أزِله من المنشور أو أرفق غيره.'));
-        $k = media_kind((string)$m['mime']); if ($k === 'video') $vid++; elseif ($k === 'image') $img++; else throw new RuntimeException(t('أرفق صورة أو فيديو فقط.'));
+        $m = media_get($wid, (int)$mid); if (!$m || !empty($m['deleted_at'])) throw new CplNote('أحد ملفات المنشور حُذف من مكتبة الوسائط. أزِله من المنشور أو أرفق غيره.');
+        $k = media_kind((string)$m['mime']); if ($k === 'video') $vid++; elseif ($k === 'image') $img++; else throw new CplNote('أرفق صورة أو فيديو فقط.');
     }
-    if (trim((string)$it['linkedin']) === '') throw new RuntimeException(t('النص الطويل لا يمكن أن يكون فارغًا.'));
+    if (trim((string)$it['linkedin']) === '') throw new CplNote('النص الطويل لا يمكن أن يكون فارغًا.');
     $pfs = array_values(array_unique(array_map(function ($a) { return strtolower((string)$a['platform']); }, $accounts)));
-    foreach ($pfs as $pf) if (!ps_can_post($pf)) throw new RuntimeException(t('%s لا يستقبل منشورات. أزِل الحساب من الاختيار.', platform_label($pf)));
+    foreach ($pfs as $pf) if (!ps_can_post($pf)) throw new CplNote('%s لا يستقبل منشورات. أزِل الحساب من الاختيار.', [$pf]);
     foreach ($pfs as $pf) {
         $txt = cpl_text_for($it, $pf); $x = in_array($pf, ['twitter', 'x'], true); $len = $x ? cpl_x_len($txt) : mb_strlen($txt);
         $max = ['twitter' => 280, 'x' => 280, 'bluesky' => 300, 'threads' => 500, 'mastodon' => 500, 'instagram' => 2200, 'tiktok' => 2200, 'linkedin' => 3000, 'pinterest' => 500][$pf] ?? 0;
-        if ($max && $len > $max) throw new RuntimeException(t('النص أطول من حد %s (%s من %s حرف). اختصره من «تعديل» ثم أعد المحاولة.', platform_label($pf), $len, $max));
-        $mx = ['twitter' => 4, 'x' => 4, 'bluesky' => 4][$pf] ?? 10; if ($img + $vid > $mx) throw new RuntimeException(t('%s يقبل %s ملفات على الأكثر في المنشور.', platform_label($pf), $mx));
+        if ($max && $len > $max) throw new CplNote('النص أطول من حد %s (%s من %s حرف). اختصره من «تعديل» ثم أعد المحاولة.', [$pf], $len, $max);
+        $mx = ['twitter' => 4, 'x' => 4, 'bluesky' => 4][$pf] ?? 10; if ($img + $vid > $mx) throw new CplNote('%s يقبل %s ملفات على الأكثر في المنشور.', [$pf], $mx);
     }
     $need = array_values(array_intersect($pfs, ['instagram', 'tiktok', 'pinterest']));
-    if ($need && !$img && !$vid) throw new RuntimeException(t('%s يحتاج صورة أو فيديو. أرفق ملفًا أو أزِل الحساب.', implode('، ', array_map('platform_label', $need))));
-    if (in_array('youtube', $pfs, true) && !$vid) throw new RuntimeException(t('يوتيوب يحتاج فيديو.'));
-    if (in_array('tiktok', $pfs, true) && $vid && $img + $vid > 1) throw new RuntimeException(t('تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا صور معه.'));
+    if ($need && !$img && !$vid) throw new CplNote('%s يحتاج صورة أو فيديو. أرفق ملفًا أو أزِل الحساب.', $need);
+    if (in_array('youtube', $pfs, true) && !$vid) throw new CplNote('يوتيوب يحتاج فيديو.');
+    if (in_array('tiktok', $pfs, true) && $vid && $img + $vid > 1) throw new CplNote('تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا صور معه.');
 }
 
 /** يبني طلب زيرنيو لعنصر: لينكدإن (وأي منصة غير X) بنص لينكدإن، وX بنصه الخاص */
@@ -944,9 +1001,9 @@ function cpl_sync_posts(Zernio $z): int
     save_setting($k, json_encode(['at' => time(), 'cur' => $cur])); $n = 0;
     $up = db()->prepare('UPDATE cp_items SET status = ?, pub_error = ? WHERE id = ? AND workspace_id = ? AND post_id = ? AND status IN ("scheduled","queued")'); $known = 0;
     foreach ($rows as $r) { $p = $by[(string)$r['post_id']] ?? null; if (!$p) continue; $known++; $st = (string)($p['status'] ?? '');
-        $why = implode(' | ', array_unique(array_filter(array_map(function ($x) { if (!is_array($x) || ($x['status'] ?? '') !== 'failed') return ''; $m = (string)($x['errorMessage'] ?? $x['error'] ?? ''); return platform_label((string)($x['platform'] ?? '')) . ($m !== '' ? ': ' . pub_err_text($m) : ''); }, (array)($p['platforms'] ?? [])))));
-        $to = $st === 'published' ? ['published', null] : ($st === 'partial' ? ['published', t('لم يُنشر على: %s', $why)] : ($st === 'failed' ? ['approved', t('رفضت المنصة المنشور.') . ($why !== '' ? ' ' . $why : '')] : null));
-        if ($to) { $up->execute([$to[0], $to[1] === null ? null : mb_substr($to[1], 0, 300), (int)$r['id'], $wid, (string)$r['post_id']]); $n += $up->rowCount(); }
+        $bad = cpl_fails((array)($p['platforms'] ?? []));
+        $to = $st === 'published' ? ['published', null] : ($st === 'partial' ? ['published', cpl_note_pack('لم يُنشر على: %s', [], $bad)] : ($st === 'failed' ? ['approved', cpl_note_pack('رفضت المنصة المنشور.', [], $bad)] : null));
+        if ($to) { $up->execute([$to[0], $to[1], (int)$r['id'], $wid, (string)$r['post_id']]); $n += $up->rowCount(); }
         elseif ($st === 'cancelled') $n += cpl_post_gone((string)$r['post_id']); }
     if ($known) foreach ($gone as $g) $n += cpl_post_gone($g); // لا يُعرف أي منشور منها: الأرجح أن الربط تغيّر، لا أنها حُذفت كلها
     return $n;
@@ -955,10 +1012,10 @@ function cpl_sync_posts(Zernio $z): int
 /** ينشر/يجدول/يطابر مجموعة عناصر من المخزون (المعتمد فقط). at: لكل عنصر وقت محلي Y-m-d\TH:i:s لو جدولة */
 function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null): array
 {
-    $used = []; if (!in_array($type, ['now', 'queue', 'schedule'], true)) throw new RuntimeException(t('طلب غير صحيح.'));
+    $used = []; if (!in_array($type, ['now', 'queue', 'schedule'], true)) throw new CplNote('طلب غير صحيح.');
     $byId = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $byId[(string)$a['_id']] = $a;
     $accs = array_values(array_filter(array_map(function ($id) use ($byId) { return $byId[$id] ?? null; }, array_unique($accIds))));
-    if (!$accs) throw new RuntimeException(t('اختر حسابًا واحدًا على الأقل.'));
+    if (!$accs) throw new CplNote('اختر حسابًا واحدًا على الأقل.');
     $used = array_values(array_map(function ($a) { return (string)$a['_id']; }, array_filter($accs, function ($a) { return ps_can_post((string)$a['platform']); }))); // ما يصح حفظه اختيارًا للمرة القادمة
     $out = []; $seen = []; $tz = new DateTimeZone(site_timezone()); $err = db()->prepare('UPDATE cp_items SET pub_error = ? WHERE id = ? AND workspace_id = ?');
     foreach (array_values($ids) as $i => $id) {
@@ -968,34 +1025,33 @@ function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $
             $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz) {
                 $it = cpl_item($id); if (!$it || $it['status'] !== 'approved') return ['id' => $id, 'ok' => false, 'gone' => $it && in_array($it['status'], ['scheduled', 'queued', 'published'], true) ? 1 : 0, 'error' => $it && in_array($it['status'], ['scheduled', 'queued', 'published'], true) ? t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') : t('العنصر غير معتمد.')];
                 $at = $type === 'schedule' ? (string)($times[$i] ?? '') : '';
-                if ($type === 'schedule') { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz); if (!$d || $d->format('Y-m-d\TH:i:s') !== $at) throw new RuntimeException(t('الموعد غير صحيح.')); if ($d <= new DateTime('now', $tz)) throw new RuntimeException(t('اختر موعدًا في المستقبل.')); }
+                if ($type === 'schedule') { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz); if (!$d || $d->format('Y-m-d\TH:i:s') !== $at) throw new CplNote('الموعد غير صحيح.'); if ($d <= new DateTime('now', $tz)) throw new CplNote('اختر موعدًا في المستقبل.'); }
                 cpl_check_publish($it, $accs);
                 $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at]);
                 if ((string)$it['post_id'] !== '') { // محاولة سابقة فشلت عند المنصة: نمسحها الأول. لو المسح فشل مانبعتش تاني (خطر نشر مزدوج)
                     try { $was = (string)(pub_get_post($z, (string)$it['post_id'])['status'] ?? ''); } catch (ZernioException $e) { $was = ''; } // أُعيد نشره من صفحة المنشورات: لا يُرسل ثانية
                     if (in_array($was, ['published', 'partial', 'publishing', 'scheduled'], true)) { $ns = $was === 'scheduled' ? 'scheduled' : 'published'; db()->prepare('UPDATE cp_items SET status = ?, pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([$ns, $id, (int)ws('id')]); return ['id' => $id, 'ok' => false, 'gone' => 1, 'error' => t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.')]; }
                     try { $z->deletePost((string)$it['post_id']); }
-                    catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) throw new RuntimeException(t('تعذّر حذف المحاولة السابقة عند مزوّد النشر، فلم نُرسل المنشور مرة أخرى تجنبًا للتكرار.')); }
+                    catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) throw new CplNote('تعذّر حذف المحاولة السابقة عند مزوّد النشر، فلم نُرسل المنشور مرة أخرى تجنبًا للتكرار.'); }
                     db()->prepare('UPDATE cp_items SET post_id = NULL WHERE id = ? AND workspace_id = ?')->execute([$id, (int)ws('id')]);
                 }
-                try { $c = $z->createPost($pay); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if ((int)$e->status === 0 || (int)$e->status >= 502) throw new RuntimeException(t('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.')); throw $e; }
+                try { $c = $z->createPost($pay); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if ((int)$e->status === 0 || (int)$e->status >= 502) throw new CplNote('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.'); throw $e; }
                 $po = (array)($c['post'] ?? $c); $new = (string)($po['_id'] ?? $po['id'] ?? '');
                 $many = count((array)($c['posts'] ?? [])) > 1; $pl = (array)($po['platforms'] ?? []); if ($many) { $pl = []; foreach ($c['posts'] as $c1) $pl = array_merge($pl, (array)($c1['post']['platforms'] ?? [])); } // كل الأجزاء، لا الأول وحده
                 $pl = array_filter($pl, 'is_array'); $bad = array_values(array_filter($pl, function ($x) { return ($x['status'] ?? '') === 'failed'; }));
-                $why = implode(' | ', array_unique(array_filter(array_map(function ($x) { $m = (string)($x['errorMessage'] ?? $x['error'] ?? ''); return platform_label((string)($x['platform'] ?? '')) . ($m !== '' ? ': ' . pub_err_text($m) : ''); }, $bad))));
                 if ((!$many && ($po['status'] ?? '') === 'failed') || ($pl && count($bad) === count($pl))) { // المنصة رفضت: يفضل في المخزون بسبب الرفض، ورقمه محفوظ عشان المحاولة الجاية تمسحه
                     db()->prepare('UPDATE cp_items SET post_id = ? WHERE id = ? AND workspace_id = ?')->execute([$new !== '' ? $new : null, $id, (int)ws('id')]);
-                    throw new RuntimeException(t('رفضت المنصة المنشور.') . ($why !== '' ? ' ' . $why : ''));
+                    $ex = new CplNote('رفضت المنصة المنشور.'); $ex->note = cpl_note_pack('رفضت المنصة المنشور.', [], cpl_fails($bad)); throw $ex;
                 }
                 $st = ['now' => 'published', 'queue' => 'queued', 'schedule' => 'scheduled'][$type];
-                $note = $bad ? t('لم يُنشر على: %s', $why) : ($new === '' ? t('أُرسل المنشور لكن مزوّد النشر لم يُعد رقمه. راجعه في صفحة المنشورات.') : null);
-                db()->prepare('UPDATE cp_items SET status = ?, post_id = ?, scheduled_at = ?, pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([$st, $new !== '' ? $new : null, $at !== '' ? str_replace('T', ' ', $at) : null, $note !== null ? mb_substr($note, 0, 300) : null, $id, (int)ws('id')]);
+                $note = $bad ? cpl_note_pack('لم يُنشر على: %s', [], cpl_fails($bad)) : ($new === '' ? cpl_note_pack('أُرسل المنشور لكن مزوّد النشر لم يُعد رقمه. راجعه في صفحة المنشورات.') : null);
+                db()->prepare('UPDATE cp_items SET status = ?, post_id = ?, scheduled_at = ?, pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([$st, $new !== '' ? $new : null, $at !== '' ? str_replace('T', ' ', $at) : null, $note, $id, (int)ws('id')]);
                 log_activity('content_bank.' . $type, '#' . $id . ' ' . mb_substr((string)($it['topic']['title'] ?? ''), 0, 80) . ($at !== '' ? ' @ ' . $at : ''));
-                return ['id' => $id, 'ok' => true, 'status' => $st] + ($note !== null ? ['warn' => $note] : []);
+                return ['id' => $id, 'ok' => true, 'status' => $st] + ($note !== null ? ['warn' => cpl_note_text($note)] : []);
             }, 0);
         } catch (Throwable $e) {
-            if ($e instanceof PDOException || $e instanceof Error) { error_log('cpl_publish: ' . $e->getMessage()); $m = t('حصلت مشكلة. حاول مرة أخرى.'); } else $m = pub_err_text($e->getMessage());
-            $err->execute([mb_substr($m, 0, 300), $id, (int)ws('id')]); $out[] = ['id' => $id, 'ok' => false, 'error' => $m];
+            if ($e instanceof PDOException || $e instanceof Error) { error_log('cpl_publish: ' . $e->getMessage()); $n = cpl_note_pack('حصلت مشكلة. حاول مرة أخرى.'); } else $n = $e instanceof CplNote ? $e->note : cpl_note_from(pub_err_text($e->getMessage()));
+            $err->execute([$n, $id, (int)ws('id')]); $out[] = ['id' => $id, 'ok' => false, 'error' => cpl_note_text($n)];
         }
     }
     return $out;
@@ -1125,9 +1181,7 @@ function cpl_export_xlsx(array $p, array $items): string
 /** النص العربي ومقابلاته في كل لغات الواجهة: ملف صُدّر بلغة ينفع يترفع من واجهة بلغة تانية */
 function cpl_words(string $ar): array
 {
-    static $all = null;
-    if ($all === null) { $all = []; foreach (['en', 'ar'] as $l) { $m = []; foreach (glob(dirname(__DIR__) . '/lang/' . $l . '*.php') ?: [] as $f) $m += (array)(require $f); $all[] = $m; } }
-    $o = [$ar, t($ar)]; foreach ($all as $m) if (isset($m[$ar])) $o[] = (string)$m[$ar];
+    $o = [$ar, t($ar)]; foreach (cpl_lang_maps() as $m) if (isset($m[$ar])) $o[] = (string)$m[$ar];
     return array_values(array_unique(array_map(function ($s) { return mb_strtolower(trim($s)); }, $o)));
 }
 

@@ -11969,4 +11969,13 @@ Here is your quote: %s
     "نُسخ الجدول." => "Table copied.",
     "نقرأ ملفات PDF وExcel وWord وCSV فقط." => "Only PDF, Excel, Word and CSV files can be read.",
     "راجعها بعد الحذف من صفحة المنشورات، فخدمة النشر لا توضّح ما يحدث لها." => "Check them on the Posts page after deleting. The publishing service does not say what happens to them.",
+    "إضافة إلى المورد" => "Add to vendor",
+    "إضافة %s إلى المورد" => "Add %s to the vendor",
+    "إضافة الكل إلى المورد (%s)" => "Add all to vendor (%s)",
+    "مسجّل لدى المورد" => "Saved with the vendor",
+    "المورد:" => "Vendor:",
+    "أُضيف الأشخاص إلى المورد: %s" => "People added to the vendor: %s",
+    "ليست لديك صلاحية تعديل الموردين." => "You do not have permission to edit vendors.",
+    "اختر من شخص واحد إلى 50 شخصًا." => "Choose between 1 and 50 people.",
+    "هذه الشركة ليست شركة الأشخاص الذين اخترتهم." => "The people you chose are not from this company.",
 ];
