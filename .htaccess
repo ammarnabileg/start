@@ -29,10 +29,10 @@ DirectoryIndex index.php
 <IfModule mod_setenvif.c>
   SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
 </IfModule>
-# ردود البيانات (JSON) تُضغط كبقية الصفحات: كانت تُرسل كاملة
+# الضغط: هذه القائمة تحل محل قائمة الخادم ولا تضاف إليها، فلا بد أن تشمل كل الأنواع
 <IfModule mod_filter.c>
   <IfModule mod_deflate.c>
-    AddOutputFilterByType DEFLATE application/json application/manifest+json image/svg+xml text/javascript
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml text/javascript application/javascript application/x-javascript application/xml application/rss+xml application/json application/manifest+json image/svg+xml
   </IfModule>
 </IfModule>
 # الملف الثابت الذي يحمل رقم إصداره (?v=) لا يتغير: يُحفظ في المتصفح سنة. وsw.js يُراجع دائمًا حتى يصل تحديثه
