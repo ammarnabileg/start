@@ -85,6 +85,7 @@ $empty = !empty($R['cur']['errors']['all']);
       <button type="button" onclick="window.print()"><?= e(t('طباعة / حفظ PDF')) ?></button>
     </span><?php endif; ?>
   </div>
+  <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0"><?= e($R['ws'] . ' - ' . t('تقرير الأداء')) ?></h1>
   <main class="sheet"><?= $body ?></main>
   <script>
   (function () {

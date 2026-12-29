@@ -171,7 +171,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
     $pbBack = $ret !== '' ? $ret : url('posts');
     $bad = $id === '' ? t('لم يُحدَّد منشور.') : $apiError;
     if ($bad) { ?>
-      <div class="ds-state ds-state--error"><div class="ds-state-ico"><?= ui_icon('alert', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e(t('تعذّر فتح المنشور')) ?></div><div class="ds-state-text"><?= e($bad) ?></div>
+      <div class="ds-state ds-state--error"><div class="ds-state-ico"><?= ui_icon('alert', 'w-7 h-7') ?></div><h1 class="ds-state-title"><?= e(t('تعذّر فتح المنشور')) ?></h1><div class="ds-state-text"><?= e($bad) ?></div>
         <div class="ds-state-actions"><a class="btn-primary" href="<?= e($pbBack) ?>"><?= e(t('رجوع للمنشورات')) ?></a></div></div>
     <?php return; }
     $http = function ($u) { return preg_match('~^https?://~i', (string)$u) ? (string)$u : ''; };

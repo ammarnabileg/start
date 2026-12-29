@@ -3,6 +3,7 @@
 if (preg_match('#^/[a-z0-9_]+&([^?]*)(?:\?(.*))?$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $amp)) { parse_str($amp[1] . (isset($amp[2]) ? '&' . $amp[2] : ''), $ampq); foreach ($ampq as $k => $v) if ($k !== 'p') { $_GET[$k] = $v; $_REQUEST[$k] = $_REQUEST[$k] ?? $v; } }
 require __DIR__ . '/app/demo/boot.php'; // وضع الديمو (/demo/...) لازم يتحدد قبل أي اتصال بقاعدة البيانات
 require __DIR__ . '/app/core.php';
+if (($_GET['p'] ?? '') === 'ui_js') js_shared_send(); // ملف محفوظ في المتصفح: بلا جلسة ولا قاعدة بيانات
 require __DIR__ . '/app/zernio.php';
 require __DIR__ . '/app/views/render.php';
 // الأجزاء الإضافية (تحليلات، واتساب، ...): كل ملف في app/modules بيضيف دوال Zernio بتاعته

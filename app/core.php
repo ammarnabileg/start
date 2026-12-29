@@ -589,7 +589,7 @@ function app_icon_v(): string
     static $v = null; if ($v !== null) return $v; $f = ROOT_DIR . '/uploads/branding/app-icon.png'; $up = setting('app_icon', '') === '1' && is_file($f);
     return $v = substr(sha1('2|' . (trim((string)setting('site_name', '')) ?: t('لوحة النشر')) . '|' . ($up ? filemtime($f) . filesize($f) : '')), 0, 10);
 }
-const CLEAN_SKIP = 'mcp|cron|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
+const CLEAN_SKIP = 'mcp|cron|ui_js|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
 
 /** رابط واحد: نسبي (index.php?p=x) أو مطلق على موقعنا */
 function clean_url(string $u): string
@@ -605,6 +605,32 @@ function clean_links(string $s): string
 {
     if (!clean_on() || strpos($s, 'index.php?p=') === false) return $s;
     return preg_replace_callback('#(?<=\shref=")[^"\s<>]*index\.php\?p=[^"<>]*(?=")#', function ($m) { return clean_url($m[0]); }, $s) ?? $s;
+}
+
+/**
+ * بيانات تتكرر في كل صفحة (أيقونات، نصوص، قائمة الصفحات): ملف باسم بصمة محتواه يحفظه المتصفح سنة بدل إرساله مع كل صفحة.
+ * $own مفاتيح تخص المستخدم أو الجلسة: تبقى داخل الصفحة ولا تدخل الملف. وللزائر، أو إن تعذرت الكتابة، يبقى كل شيء داخل الصفحة.
+ */
+function js_shared(string $name, array $data, array $own = []): string
+{
+    $f = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG; $mine = array_intersect_key($data, array_flip($own)); $pub = array_diff_key($data, $mine); $js = 'window.' . $name . ' = ' . json_encode($pub ?: new stdClass(), $f) . ';';
+    $in = $mine ? '<script>Object.assign(window.' . $name . ', ' . json_encode($mine, $f) . ');</script>' : '';
+    if (session_status() !== PHP_SESSION_ACTIVE || !current_user()) return '<script>' . $js . '</script>' . $in;
+    $dir = UPLOADS_DIR . '/cache/js'; $h = substr(hash('sha256', $js), 0, 32); $p = $dir . '/' . $h . '.js';
+    if (!is_file($p)) {
+        if (!is_dir($dir)) @mkdir($dir, 0750, true); $t = $p . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($t, $js) !== strlen($js) || !@rename($t, $p)) { @unlink($t); return '<script>' . $js . '</script>' . $in; }
+        foreach ((array)glob($dir . '/*') as $o) if (@filemtime($o) < time() - 30 * 86400) @unlink($o); // نسخ قديمة
+    } elseif (@filemtime($p) < time() - 86400) @touch($p);
+    return '<script src="index.php?p=ui_js&amp;h=' . $h . '"></script>' . $in;
+}
+/** يرد قبل فتح الجلسة وقاعدة البيانات: لا ينتظر عملية طويلة، والمحتوى نصوص واجهة لا بيانات */
+function js_shared_send(): void
+{
+    $h = $_GET['h'] ?? ''; $p = UPLOADS_DIR . '/cache/js/' . (is_string($h) ? $h : '') . '.js';
+    header('Content-Type: text/javascript; charset=utf-8'); header('X-Content-Type-Options: nosniff');
+    if (!is_string($h) || !preg_match('/^[a-f0-9]{32}$/', $h) || !is_file($p)) { http_response_code(404); header('Cache-Control: no-store'); exit; }
+    header('Cache-Control: public, max-age=31536000, immutable'); readfile($p); exit;
 }
 
 /** الجزء الذي يعمل في المتصفح: عنوان الصفحة، والروابط التي تبنيها السكربتات */
