@@ -10,7 +10,12 @@ function acc_perm_map(): array
 function acc_allowed(?int $uid = null): ?array
 {
     $self = (int)(current_user()['id'] ?? 0); $uid = $uid ?? $self;
-    if ($uid === $self && ($pv = (int)ws('__pv'))) { if (can('team.manage')) return null; $uid = $pv; } // معاينة كعضو: حساباته هو
+    // أداة خارجية تعمل بدور المالك مؤقتًا: القيد قيد صاحب الرمز لا قيد المالك
+    if ($uid === $self && ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) > 0 && function_exists('mcp_user_role')) {
+        static $rc = []; $rk = (int)ws('id') . ':' . $mu; $rl = $rc[$rk] ?? ($rc[$rk] = (string)mcp_user_role((int)ws('id'), $mu));
+        if ($rl === '') return ['-']; if ($rl === 'owner' || in_array('team.manage', role_permissions($rl, (int)ws('id')), true)) return null; $uid = $mu;
+    }
+    elseif ($uid === $self && ($pv = (int)ws('__pv'))) { if (can('team.manage')) return null; $uid = $pv; } // معاينة كعضو: حساباته هو
     elseif ($uid === $self && (is_ws_owner() || can('team.manage'))) return null;
     $m = acc_perm_map();
     return isset($m[$uid]) && is_array($m[$uid]) && $m[$uid] ? array_values(array_map('strval', $m[$uid])) : null;
@@ -48,22 +53,25 @@ function conv_ok(?Zernio $z, string $conv, string $acc): bool
 {
     if (!acc_ok($acc)) return false;
     if (acc_allowed() === null || $conv === '') return true;
-    return acc_owns('c', $conv, $acc, function () use ($z, $conv, $acc) { $r = $z ? $z->request('GET', '/v1/inbox/conversations/' . rawurlencode($conv), ['accountId' => $acc]) : []; return (string)(($r['data'] ?? $r)['accountId'] ?? ''); });
+    return acc_owns('c', $conv, $acc, function () use ($z, $conv, $acc) { return conv_acc_read($z, $conv, $acc); });
 }
+function conv_acc_read(?Zernio $z, string $conv, string $acc): string { $r = $z ? $z->request('GET', '/v1/inbox/conversations/' . rawurlencode($conv), ['accountId' => $acc]) : []; return (string)(($r['data'] ?? $r)['accountId'] ?? ''); }
 /** مثلها لمنشور في صفحة التعليقات */
 function post_ok(?Zernio $z, string $post, string $acc): bool
 {
     if (!acc_ok($acc)) return false;
     if (acc_allowed() === null || $post === '') return true;
-    return acc_owns('p', $post, $acc, function () use ($z, $post, $acc) {
-        $cur = null;
-        for ($i = 0; $z && $i < 10; $i++) {
-            $r = $z->commentedPosts(['limit' => 50, 'cursor' => $cur, 'profileId' => zernio_profile(), 'accountId' => $acc]);
-            foreach ((array)($r['data'] ?? []) as $p) if ((string)($p['id'] ?? '') === $post && (string)($p['accountId'] ?? '') === $acc) return $acc;
-            $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null; if (!$cur) break;
-        }
-        return '';
-    });
+    return acc_owns('p', $post, $acc, function () use ($z, $post, $acc) { return post_acc_read($z, $post, $acc); });
+}
+function post_acc_read(?Zernio $z, string $post, string $acc): string
+{
+    $cur = null;
+    for ($i = 0; $z && $i < 10; $i++) {
+        $r = $z->commentedPosts(['limit' => 50, 'cursor' => $cur, 'profileId' => zernio_profile(), 'accountId' => $acc]);
+        foreach ((array)($r['data'] ?? []) as $p) if ((string)($p['id'] ?? '') === $post && (string)($p['accountId'] ?? '') === $acc) return $acc;
+        $cur = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null; if (!$cur) break;
+    }
+    return '';
 }
 /** نتيجة الفحص ثابتة (المحادثة لا تنتقل بين الحسابات) فتُحفظ في الجلسة. تعذّر القراءة = رفض دون حفظ */
 function acc_owns(string $kind, string $id, string $acc, callable $read): bool
