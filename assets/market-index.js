@@ -9,6 +9,7 @@
   var live = document.createElement('div'); live.className = 'sr-only'; live.setAttribute('role', 'status'); root.parentNode.insertBefore(live, root.nextSibling); // يُعلن لقارئ الشاشة بعد كل تغيير
   function keyOf(x) { if (!x || !root.contains(x)) return null; if (x.name) return { s: '[name="' + x.name + '"]' }; if (x.matches('[data-pull]')) return { s: '[data-pull]' }; if (x.tagName === 'A') { var c = x.closest('section[id],div[id]'); return { t: x.textContent.trim(), c: c && c !== root ? c.id : '' }; } return { t: '' }; }
   function back(k) { if (!k) return; var x = k.s ? $(k.s) : null, c = k.c && document.getElementById(k.c); if (!x && k.t) x = $$('a', c || root).filter(function (a) { return a.textContent.trim() === k.t; })[0]; if (!x) { x = c || root; x.setAttribute('tabindex', '-1'); x.style.outline = 'none'; } x.focus({ preventScroll: true }); }
+  if (location.hash === '#mx-mail') { var ml = document.getElementById('mx-mail'); if (ml && ml.tagName === 'DETAILS') ml.open = true; }
   function go(u, push) {
     if (root.dataset.rep) { location.href = u; return; }
     if (ctl) ctl.abort(); var c = ctl = new AbortController(); root.classList.add('busy');
@@ -51,7 +52,8 @@
     fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; toast(j.msg); if (act !== 'mail') return; f.elements.rev.value = j.rev; $('[data-mst]').textContent = j.st; var m = $('[data-mon]'); m.textContent = j.on ? m.dataset.t1 : m.dataset.t0; m.classList.toggle('on', j.on); })
       .catch(function (j) { toast((j && j.error) || root.dataset.err, 'error'); }).then(function () { btn.disabled = false; }); }
   root.addEventListener('submit', function (e) { if (!e.target.matches('[data-mail]')) return; e.preventDefault(); mail(e.target, 'mail', $('.pri', e.target)); });
-  root.addEventListener('click', function (e) { var b = e.target.closest('[data-mtest]'); if (b) mail(b.closest('form'), 'mail_test', b); });
+  root.addEventListener('click', function (e) { var o = e.target.closest('[data-mout]'); if (o) { o.disabled = true; var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'mail_out'); fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; toast(j.msg); go(location.href, false); }).catch(function (j) { o.disabled = false; toast((j && j.error) || root.dataset.err, 'error'); }); return; }
+    var b = e.target.closest('[data-mtest]'); if (b) mail(b.closest('form'), 'mail_test', b); });
 
   function saveV(v) { var d = new FormData(); d.append('_csrf', root.dataset.csrf); d.append('action', 'views'); d.append('v', JSON.stringify(v)); fetch(root.dataset.url, { method: 'POST', body: d, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw j; go(location.href, false); }).catch(function (j) { toast((j && j.error) || root.dataset.err, 'error'); }); }
   document.addEventListener('click', function (e) { var x = $('.mx-ex[open]'); if (x && root.isConnected && (!x.contains(e.target) || e.target.closest('a'))) x.open = false; });

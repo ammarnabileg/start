@@ -12020,6 +12020,10 @@ Here is your quote: %s
     'يوم الإرسال' => 'Send day',
     'الساعة 8 صباحًا بتوقيت الشركة' => '8:00 AM, company time',
     'أرسل نسخة تجريبية إلى بريدي' => 'Send a test copy to my email',
-    "التقرير لأعضاء الشركة فقط. ليس عضوًا: %s" => "This report is for company members only. Not a member: %s",
-    "أعضاء الشركة فقط. عنوان في كل سطر، وبحد أقصى %s عنوانًا." => "Company members only. One address per line, up to %s.",
+    'اختر عضوًا واحدًا على الأقل قبل التفعيل.' => 'Choose at least one member before turning it on.',
+    'يصلك هذا التقرير لأنك ضمن من اختارتهم شركة %s لاستلامه.' => 'You get this report because %s chose you to receive it.',
+    'إيقاف وصوله إليّ' => 'Stop sending it to me',
+    'لن يصلك التقرير بعد الآن.' => 'You will no longer get this report.',
+    'يصلك تقرير السوق الأسبوعي بالبريد.' => 'You get the weekly market report by email.',
+    'من يصله التقرير' => 'Who gets the report',
 ];
