@@ -145,7 +145,7 @@ function tndf_parse(array $f, string $body, string $base): array
             if (!is_array($n) || empty($n['id'])) continue;
             $title = tndf_txt((string)($n['bid_description'] ?? '')) ?: tndf_txt((string)($n['project_name'] ?? ''));
             if ($title === '') continue;
-            $nt = tndf_txt((string)($n['notice_type'] ?? '')); if (stripos($nt, 'award') !== false) continue; // ترسيات مش منافسات if ($nt !== '' && stripos($title, $nt) === false) $title = $nt . ': ' . $title;
+            $nt = tndf_txt((string)($n['notice_type'] ?? '')); if (stripos($nt, 'award') !== false) continue; // ترسيات لا منافسات
             $dl = !empty($n['submission_deadline_date']) && ($t = strtotime((string)$n['submission_deadline_date'])) ? date('Y-m-d H:i:s', $t) : null;
             $pub = !empty($n['noticedate']) && ($t = strtotime((string)$n['noticedate'])) ? date('Y-m-d H:i:s', $t) : null;
             if ($dl === null && $pub !== null && $pub < date('Y-m-d', time() - 60 * 86400)) continue; // إشعار قديم مالوش موعد
