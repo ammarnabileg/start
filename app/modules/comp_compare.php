@@ -66,7 +66,7 @@ function cmp_metrics(array $c, array $priceRows = []): array
     $rt = $pdo->prepare('SELECT SUM(rating * reviews_count) / NULLIF(SUM(reviews_count), 0) a, SUM(reviews_count) n FROM competitor_places WHERE competitor_id = ? AND rating IS NOT NULL'); $rt->execute([$cid]); $rr = $rt->fetch() ?: [];
     $rv = $pdo->prepare('SELECT COUNT(*) n, SUM(r.reply IS NOT NULL AND r.reply <> "") y FROM competitor_reviews r JOIN competitor_places p ON p.id = r.place_row WHERE p.competitor_id = ? AND (r.at IS NULL OR r.at >= ?)'); $rv->execute([$cid, date('Y-m-d', strtotime('-90 days'))]); $rvr = $rv->fetch() ?: [];
     $site = $pdo->prepare('SELECT psi, b2b FROM competitor_site WHERE competitor_id = ?'); $site->execute([$cid]); $sr = $site->fetch() ?: []; $psi = json_decode((string)($sr['psi'] ?? ''), true) ?: []; $bb = json_decode((string)($sr['b2b'] ?? ''), true);
-    $up = $pdo->prepare('SELECT COUNT(*) n, SUM(ok) y FROM competitor_site_days WHERE competitor_id = ? AND day >= ?'); $up->execute([$cid, date('Y-m-d', strtotime('-29 days'))]); $upr = $up->fetch() ?: [];
+    $up = $pdo->prepare('SELECT COUNT(*) n, SUM(ok) y FROM competitor_site_days WHERE competitor_id = ? AND day >= ?'); $up->execute([$cid, comp_day('-29 days')]); $upr = $up->fetch() ?: [];
     // آخر نشاط: آخر منشور، آخر إعلان بدأ، آخر تغيير مسجّل
     $last = max(strtotime((string)$one('SELECT MAX(p.posted_at) FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE s.competitor_id = ?', [$cid])) ?: 0,
         strtotime((string)$one('SELECT MAX(COALESCE(started, DATE(first_seen))) FROM competitor_ads WHERE competitor_id = ?', [$cid])) ?: 0,
