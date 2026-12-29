@@ -396,11 +396,11 @@ function acr_cm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg, boo
             try {
                 // النصوص أولًا، ثم الحجز، ثم الإرسال: انقطاع التشغيل بعد الحجز لا يكرر الرد
                 $hand = false; $why = ''; $tag = false;
-                if (($rule['mode'] ?? 'ai') === 'fixed') $rt = trim((string)($rule['reply'] ?? ''));
+                if (($rule['mode'] ?? 'ai') === 'fixed') $rt = trim(name_fill((string)($rule['reply'] ?? ''), $who));
                 else { $ar = acr_ai_text($wid, $cfg, $tx, 'comment', (string)($rule['ins'] ?? ''), '', $acc); [$rt, $hand, $why] = $ar; $tag = !empty($ar[3]); if (!empty($ar[4])) { $rt = ''; $hand = true; $why = $ar[4]; } }
                 $dt = ''; $dmode = (string)($rule['dmode'] ?? 'none');
                 if (!$hand && !$tag && !$pmDone && ip_automation_dm_platform((string)($rule['plat'] ?? ''))) {
-                    if ($dmode === 'fixed') $dt = trim((string)($rule['dtext'] ?? ''));
+                    if ($dmode === 'fixed') $dt = trim(name_fill((string)($rule['dtext'] ?? ''), $who));
                     elseif ($dmode === 'ai' && $aiOk) { $da = acr_ai_text($wid, $cfg, $tx, 'message', (string)($rule['dins'] ?? '')); if (empty($da[4])) $dt = $da[0]; else { acr_handoff($wid, $rule, $who, $tx, $da[4], $link); acr_note($wid, $rid, $who, $contact, $tx, $da[4], 'handoff'); } }
                 }
                 $done[$k] = 1; $save();
@@ -480,7 +480,7 @@ function acr_dm_run(int $wid, Zernio $z, array $rules, int $max, array $cfg = []
             $stop = acr_human($wid, 'c:' . $id, $cfg, $human, ['name' => $who, 'platform' => (string)($c['platform'] ?? $rule['plat']), 'kind' => 'msg']);
             if ($stop !== '') { $hit([$rule], 'team'); if (!isset($done['hs:' . $k])) { $done['hs:' . $k] = 1; $save(); acr_note($wid, $rid, $who, $id, $m, $stop, 'paused'); } continue; } // بلا حجز: بعد انتهاء المدة يُرد عليها إن بقيت آخر رسالة
             $hand = false; $why = ''; $guard = '';
-            if ($fixed) $rt = trim((string)($rule['text'] ?? ''));
+            if ($fixed) $rt = trim(name_fill((string)($rule['text'] ?? ''), $who));
             else { $ar = acr_ai_text($wid, $cfg, $m, 'message', (string)($rule['ins'] ?? ''), implode("\n", array_slice($hist, -7, 6)), $acc); [$rt, $hand, $why] = $ar; $guard = (string)($ar[4] ?? ''); }
             $mark(); $save();
             if (!empty($rule['sug']) && $rt !== '') { acr_sug_add($wid, $rule, ['kind' => 'dm', 'key' => 'dm:' . $id, 'conv' => $id, 'acc' => $acc, 'who' => $who, 'contact' => $id, 'in' => mb_substr($m, 0, 600), 'rt' => $rt, 'dt' => '', 'why' => $guard, 'mt' => (int)$lt]); if ($fixed) { $done['q:' . $rid . ':' . $id] = time(); $save(); } acr_note($wid, $rid, $who, $id, $m, $rt, 'suggested'); $n++; continue; }

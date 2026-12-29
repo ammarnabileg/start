@@ -58,9 +58,7 @@ function camp_in_window($z, array $it): bool
 /** الرسالة لكل عميل: {name} بالاسم، ولو التخصيص شغال الذكاء الاصطناعي بيكتبها من رسالته الأخيرة */
 function camp_render(array $camp, array $item): string
 {
-    $first = trim(explode(' ', trim((string)$item['name']))[0] ?? '');
-    $msg = str_replace(['{name}', '{الاسم}'], $first !== '' ? $first : '', (string)$camp['message']);
-    $msg = trim(preg_replace('/\s+([،,!.])/u', '$1', preg_replace('/ {2,}/', ' ', $msg)));
+    $msg = trim(name_fill((string)$camp['message'], (string)$item['name']));
     if (!$camp['personalize'] || !ai_connection()) return $msg;
     $r = ai_chat([
         ['role' => 'system', 'content' => 'Rewrite this campaign message for ONE customer so it feels personal: use their first name if given, and lightly connect to their last message if relevant. Keep the offer, facts, links and length the same. Same language/dialect as the message. Return ONLY the message.'],

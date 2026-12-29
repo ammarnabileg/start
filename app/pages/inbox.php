@@ -138,7 +138,7 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
         if ($mode !== 'all') $rows = array_intersect_key($rows, $items);
         $labels = $skipBad ? ai_labels($wid) : [];
         $isBad = function (string $cid) use ($labels): bool { $lb = $labels[$cid] ?? null; return $lb && (in_array($lb['sentiment'], ['angry', 'upset'], true) || in_array($lb['category'], ['complaint', 'spam'], true)); };
-        $list = []; $skipped = 0;
+        $list = []; $skipped = 0; $plats = null; $names = (array)(json_decode(msg_in($_POST, 'names'), true) ?: []);
         foreach ($rows as $cid => $c) {
             $cid = (string)$cid;
             if ($limit && count($list) >= $limit) break;
@@ -154,7 +154,9 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
         if ($mode !== 'all') foreach ($items as $cid => $ac) {
             if (isset($rows[$cid]) || ($limit && count($list) >= $limit)) continue;
             if ($isBad((string)$cid) || acc_allowed() !== null) { $skipped++; continue; } // العضو المقيّد: ما لم نره في حساباته لا يدخل
-            $list[] = [(string)$cid, $ac, '', '', ''];
+            // خارج ما قرأناه: الاسم مما ظهر في الصفحة، والمنصة من الحساب نفسه حتى يُطبق حد طولها
+            if ($plats === null) { $plats = []; try { foreach ($z->allAccounts(zernio_profile()) as $x) $plats[(string)($x['_id'] ?? '')] = (string)($x['platform'] ?? ''); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); } }
+            $nm = $names[$cid] ?? ''; $list[] = [(string)$cid, $ac, is_scalar($nm) ? mb_substr(trim((string)$nm), 0, 190) : '', $plats[$ac] ?? '', ''];
         }
         $short = [];
         foreach ($list as $it) if ($it[3] !== '' && mb_strlen($message) > msg_limit($it[3])) $short[$it[3]] = platform_label($it[3]) . ' (' . msg_limit($it[3]) . ')';
@@ -634,7 +636,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $folder, $status, $pla
             <div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(mb_strlen($q) >= 2 ? t('لا توجد نتائج لهذا البحث.') : ($fN ? t('لا توجد محادثات تطابق الفلاتر الحالية.') : t('لا توجد رسائل.'))) ?></div></div>
           <?php endif; ?>
           <?php foreach ($convs as $c): $on = (string)$c['id'] === $convId; $lb = $aiLab[$c['id']] ?? null; $un = (int)($c['unreadCount'] ?? 0); $nm = (string)($c['participantName'] ?? $c['participantUsername'] ?? t('بدون اسم')); ?>
-            <div class="ibx-item group relative flex items-stretch border-b border-ink-100 transition <?= $on ? 'bg-brand-50/70' : 'hover:bg-ink-50' ?>" data-key="<?= e($c['id'] . '|' . $c['accountId']) ?>" data-urg="<?= (int)($lb['urgency'] ?? 0) ?>" data-intent="<?= (int)($lb['intent'] ?? 0) ?>" data-unread="<?= $un ? 1 : 0 ?>" data-mine="<?= (int)(($meta[(string)$c['id']]['assignee_id'] ?? 0) == $me && $me) ?>" data-state="<?= e($meta[(string)$c['id']]['state'] ?? 'open') ?>"<?= $on ? ' data-on="1"' : '' ?>>
+            <div class="ibx-item group relative flex items-stretch border-b border-ink-100 transition <?= $on ? 'bg-brand-50/70' : 'hover:bg-ink-50' ?>" data-key="<?= e($c['id'] . '|' . $c['accountId']) ?>" data-nm="<?= e((string)($c['participantName'] ?? '')) ?>" data-urg="<?= (int)($lb['urgency'] ?? 0) ?>" data-intent="<?= (int)($lb['intent'] ?? 0) ?>" data-unread="<?= $un ? 1 : 0 ?>" data-mine="<?= (int)(($meta[(string)$c['id']]['assignee_id'] ?? 0) == $me && $me) ?>" data-state="<?= e($meta[(string)$c['id']]['state'] ?? 'open') ?>"<?= $on ? ' data-on="1"' : '' ?>>
               <?php if ($on): ?><span class="absolute inset-y-0 start-0 w-1 bg-brand-600 rounded-e"></span><?php endif; ?>
               <label class="ibx-cb flex items-center ps-3 pe-1 cursor-pointer"><input type="checkbox" class="ibx-sel w-4 h-4 rounded opacity-60 group-hover:opacity-100 checked:opacity-100 focus:opacity-100 transition" aria-label="<?= e($nm) ?>"></label>
               <a href="<?= e(url('inbox', $here + ['c' => $c['id'], 'a' => $c['accountId']])) ?>"<?= $on ? ' aria-current="true"' : '' ?> class="flex-1 min-w-0 flex gap-3 py-3 pe-3">

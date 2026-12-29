@@ -158,7 +158,7 @@
 
   /* ---------- الإيميل ---------- */
   var VARS = ['{name}', '{company}', '{me}', '{book}'];
-  function fill(t) { var d = lead(); return t.replace(/\{name\}/g, (d.name || '').split(/\s+/)[0]).replace(/\{company\}/g, d.company || '').replace(/\{me\}/g, C.L.me || '').replace(/\{book\}/g, C.L.book || ''); }
+  function fill(t) { var d = lead(); return t.replace(/\{name\}/g, fxFirst(d.name)).replace(/\{company\}/g, d.company || '').replace(/\{me\}/g, C.L.me || '').replace(/\{book\}/g, C.L.book || ''); }
   function emPaint(mails) { var p = $('pd-p-em'), d = lead(), keep = p.querySelector('[data-ef]'), sv = keep ? { s: keep.subject.value, b: keep.body.value } : null;
     if (!d.email) { p.innerHTML = '<div class="pd-empty">' + ic('mail', 'w-8 h-8') + '<p>' + esc(T.noEmail) + '</p></div>'; badge('em', 0); return; }
     if (C.L.smtpOk === false) { p.innerHTML = '<div class="pd-lock"><div class="pd-lock-bg" aria-hidden="true"><i></i><i></i><i class="t"></i><i></i></div><div class="pd-lock-c"><div class="pd-lock-card"><span class="pd-lock-ic"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></span><b>' + esc(C.L.lockT) + '</b><p>' + esc(C.L.canConn ? C.L.lockD : C.L.lockD2) + '</p>' + (C.L.canConn ? '<a href="' + esc(C.L.connUrl) + '">' + ic('mail', 'w-4 h-4') + esc(C.L.lockB) + '</a>' : '') + '</div></div></div>'; badge('em', mails.length); return; } // مفيش إيميل متوصل: بطاقة ربط بدل فورم هيفشل

@@ -105,9 +105,8 @@ if ($isPost && strpos($act, 'c_') === 0) {
         if (!is_array($ans)) { try { $ans = mo_answered($z, $postId, $accId); mi_cache_put($ak, $ans); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); } }
         if (in_array($cid, $ans, true)) $J(['ok' => true, 'skip' => 'answered']);
     }
-    $name = trim(explode(' ', trim(msg_in($_POST, 'name')))[0] ?? '');
-    $text = str_replace(['{name}', '{الاسم}'], $name, $text);
-    $text = trim(preg_replace('/[ \t]+([،,!.؟?])/u', '$1', preg_replace('/[ \t]{2,}/', ' ', $text))); // بلا اسم: لا تبقى مسافة معلّقة قبل الفاصلة
+    $text = trim(name_fill($text, msg_in($_POST, 'name')));
+    if ($text === '') $J(['error' => t('لا اسم لصاحب هذا التعليق، والرد هو الاسم وحده.')], 422);
     if (mb_strlen($text) > 2000) $J(['error' => t('نص الرد أطول من %s حرف.', 2000)], 422);
     if (!empty($_POST['vary']) && ai_connection() && can('ai.use')) {
         try {

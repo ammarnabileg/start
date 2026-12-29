@@ -5,6 +5,7 @@
   var csrf = function () { return (document.querySelector('meta[name=csrf-token]') || {}).content || ''; };
   var sel = new Set(), filt = { urgent: false, intent: false, unread: false, mine: false, state: '' };
   // محفوظة لكل شركة وعضو: التحديد في شركة لا يظهر في شركة أخرى على الجهاز نفسه
+  var nms = {}; // أسماء المحددين: المحادثة القديمة قد لا تكون في أول صفحات الخدمة وقت إنشاء الحملة
   var KS = 'ibx-sel-' + X.ws, KF = 'ibx-filt-' + X.ws;
   try { sessionStorage.removeItem('ibx-sel'); localStorage.removeItem('ibx-filt'); JSON.parse(sessionStorage.getItem(KS) || '[]').forEach(function (k) { sel.add(String(k)); }); var sf = JSON.parse(localStorage.getItem(KF) || '{}'); Object.keys(filt).forEach(function (k) { if (sf && typeof sf[k] === typeof filt[k]) filt[k] = sf[k]; }); } catch (e) {}
   function persist() { try { sessionStorage.setItem(KS, JSON.stringify([...sel])); localStorage.setItem(KF, JSON.stringify(filt)); } catch (e) {} }
@@ -24,7 +25,7 @@
     var its = items();
     its.forEach(function (el, i) {
       if (!el.dataset.ord) el.dataset.ord = i;
-      var cb = el.querySelector('.ibx-sel'), on = sel.has(el.dataset.key);
+      var cb = el.querySelector('.ibx-sel'), on = sel.has(el.dataset.key); if (on && el.dataset.nm) nms[el.dataset.key.split('|')[0]] = el.dataset.nm;
       if (cb) cb.checked = on; el.classList.toggle('bg-brand-50/40', on);
       el.classList.toggle('hidden', (filt.intent && el.dataset.intent !== '1') || (filt.unread && el.dataset.unread !== '1') || (filt.mine && el.dataset.mine !== '1') || (filt.state && el.dataset.state !== filt.state));
     });
@@ -187,6 +188,7 @@
       go.disabled = true; err.textContent = '';
       var data = { action: 'camp_create', mode: mode, items: mode === 'selected' ? [...sel] : [], platform: X.platform, acct: X.acct, status: X.status, name: form.name.value, limit: form.limit.value, message: form.message.value,
         personalize: form.personalize && form.personalize.checked ? 1 : '', only24: form.only24.checked ? 1 : '', skip_bad: form.skip_bad.checked ? 1 : '', per_minute: form.per_minute.value };
+      if (mode === 'selected') { var nn = {}; sel.forEach(function (k) { var c = String(k).split('|')[0]; if (nms[c]) nn[c] = nms[c]; }); data.names = JSON.stringify(nn); }
       var fail = function (d) { err.textContent = (d && d.error) || X.err; go.disabled = false; };
       // العدد الفعلي أولًا: لا تبدأ حملة قبل أن ترى كم عميلًا ستصل
       post(Object.assign({ dry: 1 }, data)).then(function (d) {

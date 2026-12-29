@@ -152,7 +152,7 @@
   B.ref = function (body) { var D = X.ref || {}, L = D.T || {}, C = D.cfg || {}, paid = D.paid || {}, A = D.amb || [], st = {}, tab = 'amb', flt = 'all', q = '', opened = {}; body = fresh(body);
     var SG = D.stages || {}; Object.keys(SG).forEach(function (k) { st[k] = String(SG[k]); });
     function due(a) { return Math.max(0, (C.when === 'lead' ? a.n : a.w) - (+paid[a.id] || 0)); }
-    function msg(a) { return String(C.msg || '').split('{name}').join((a.name || '').split(/\s+/)[0]).split('{link}').join(a.link).split('{give}').join(C.give || '').split('{get}').join(C.get || ''); }
+    function msg(a) { return String(C.msg || '').split('{name}').join(fxFirst(a.name)).split('{link}').join(a.link).split('{give}').join(C.give || '').split('{get}').join(C.get || ''); }
     function pct(o) { return o && o.a ? Math.round(o.w / o.a * 100) : null; }
     var rev = A.reduce(function (s, a) { return s + a.v; }, 0), p1 = pct(D.all), p2 = pct(D.oth), cur = D.cur ? ' ' + D.cur : '';
     function kpis() { return '<div class="ui-kpis">' + kpi(num((D.all || {}).a), L.k1) + kpi(p1 == null ? '—' : p1 + '%', L.k2) + kpi(p2 == null ? '—' : p2 + '%', L.k3) + kpi(num(Math.round(rev)) + cur, L.k4) + '</div>' + ((D.all || {}).a >= 5 && p2 && p1 > p2 ? '<p class="hx-note mb-3">' + ic('chart') + ' ' + esc(f(L.better, (p1 / p2).toFixed(1))) + '</p>' : '') + (+C.on ? '' : '<p class="hx-note mb-3">' + ic('alert') + ' ' + esc(L.offN) + '</p>'); }
