@@ -3748,3 +3748,7 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 @media(max-width:640px){.rfq-ft .rfq-dst:not([hidden]){order:-1;flex-basis:100%}}
 /* نوافذ التسعير: يتمرّر المحتوى وحده، ويبقى العنوان والأزرار ظاهرة مهما قصرت الشاشة */
 .rfq-dlg[open]{display:flex;flex-direction:column;overflow:hidden}.rfq-dlg>*{flex:none}.rfq-dlg>.rfq-body{flex:0 1 auto;min-height:0;overflow:auto}
+/* مخزون المحتوى: ما أُرسل ولم يكتمل. والجرس: تعليم الكل */
+.cb-rv ul{margin-top:.75rem;display:grid;gap:.5rem}.cb-rv li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.65rem .8rem}.cb-rv li>div{min-width:min(100%,14rem)}.cb-rv li b{display:block;font-size:.875rem;color:rgb(var(--ink-900))}.cb-rv li small{display:block;font-size:.8rem;color:#b91c1c;overflow-wrap:anywhere;margin-top:.15rem}.cb-rvn{font-size:.75rem;background:rgb(var(--ink-100));border-radius:999px;padding:.1rem .5rem}
+.cb-synced:not([hidden]){display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:1rem;font-size:.875rem;color:rgb(var(--ink-700))}
+.nt-allr{margin-inline-start:auto;font-size:.8rem;min-height:32px}

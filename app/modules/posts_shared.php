@@ -174,6 +174,8 @@ function ps_sent_accounts(ZernioPartial $p): array
     $o = []; foreach ($p->sent as $x) foreach ((array)($x['platforms'] ?? []) as $a) if (is_array($a) && ($i = pub_acc_id($a['accountId'] ?? '')) !== '') $o[$i] = $i;
     return array_values($o);
 }
+/** هل تستقبل هذه المنصة منشورات؟ منصات صفحة «منشور جديد» وحدها، لا حسابات الإعلانات والمراسلة */
+function ps_can_post(string $pf): bool { $pf = strtolower($pf); return isset(ps_text_limits()[$pf]) || in_array($pf, ['snapchat', 'discord', 'slack'], true); }
 /** حدود طول النص المعروفة لكل منصة (للعدّاد والتنبيه في الصفحات) */
 function ps_text_limits(): array
 {
