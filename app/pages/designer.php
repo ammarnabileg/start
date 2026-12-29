@@ -96,6 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120) ?: t('تصميم بدون اسم');
         $w = max(50, min(5000, (int)($_POST['w'] ?? 1080))); $h = max(50, min(5000, (int)($_POST['h'] ?? 1080))); $pg = max(1, min(30, (int)($_POST['pages'] ?? 1)));
         $id = (int)($_POST['id'] ?? 0); $base = (string)($_POST['base'] ?? '');
+        // معرّف الحفظ الأول: إن ضاع الرد وأُعيد الطلب نحدّث النسخة نفسها ولا ننشئ ثانية
+        $rk = is_string($_POST['rk'] ?? null) && preg_match('/^[a-z0-9]{12,40}$/', $_POST['rk']) ? $_POST['rk'] : ''; if (!$id && !$asTpl && $rk !== '' && isset($_SESSION['dz_rk'][$rk]) && $_SESSION['dz_rk'][$rk][0] === $wid) $id = (int)$_SESSION['dz_rk'][$rk][1];
         // الفحص والحفظ داخل معاملة واحدة تحجز الصف: لا يمر حفظان متزامنان دون كشف التعارض
         $pdo = db(); $pdo->beginTransaction();
         try {
@@ -109,6 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else $pdo->prepare('UPDATE designs SET name = ?, w = ?, h = ?, pages = ?, data = ?, thumb = ? WHERE id = ? AND workspace_id = ?')->execute([$name, $w, $h, $pg, $data, $thumb ?: null, $id, $wid]);
             $rq = $pdo->prepare("SELECT $revSql FROM designs WHERE id = ?"); $rq->execute([$id]); $rv = (string)$rq->fetchColumn(); $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); $J(['ok' => false, 'error' => $dzErr($e, 'dsave')], 500); }
+        if ($new && $rk !== '') $_SESSION['dz_rk'] = array_slice((array)($_SESSION['dz_rk'] ?? []), -20, null, true) + [$rk => [$wid, $id]];
         if ($asTpl) setting_json_edit('dz_tpls_' . $wid, function (array $a) use ($id) { $a[] = $id; return $a; });
         if ($new) log_activity($asTpl ? 'designer.template' : 'designer.create', $name);
         $J(['ok' => true, 'id' => $id, 'rev' => $rv]);
