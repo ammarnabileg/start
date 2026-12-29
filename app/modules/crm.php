@@ -656,6 +656,14 @@ function crm_deals(int $leadId): array
     $st->execute([(int)ws('id'), $leadId]);
     return array_map(function ($d) { $d['id'] = (int)$d['id']; $d['value'] = (float)$d['value']; return $d; }, $st->fetchAll());
 }
+/** قبل أول صفقة: بيع مكتوب على العميل يبقى صفقة بتاريخه، إلا إن كانت الصفقة الجديدة هي البيع نفسه. والتقدير يُذكر في السجل قبل أن تحل محله الصفقات */
+function crm_past_sale(array $l, float $val, string $status): bool
+{
+    $v = (float)$l['deal_value']; if ($v <= 0 || crm_deals((int)$l['id'])) return false;
+    if ($l['stage'] === 'won' && !($status === 'won' && $v === $val)) { db()->prepare("INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status, closed_at) VALUES (?, ?, ?, ?, ?, 'won', COALESCE(?, NOW()))")->execute([(int)ws('id'), (int)$l['id'], (int)$l['owner_id'] ?: null, t('بيع سابق'), $v, $l['won_at'] ?? null]); return true; }
+    if ($l['stage'] !== 'won' && $v !== $val) crm_act_add((int)$l['id'], 'note', t('القيمة المكتوبة %s استُبدلت بمجموع الصفقات.', crm_num_out($l['deal_value'])));
+    return false;
+}
 /** قيمة الصفقات المفتوحة على العميل بتتحسب في deal_value عشان القمع والتقييم يفضلوا شغالين */
 function crm_deals_rollup(int $leadId): void
 {
@@ -1241,17 +1249,28 @@ function crm_track_cfg(int $wid): array
     $c = json_decode((string)setting('crm_track_cfg_' . $wid, ''), true) ?: [];
     return $c + ['hot' => 'price, pricing, plans, اسعار, أسعار, الباقات, checkout, cart', 'wa' => '', 'btn' => 1, 'color' => '#078248', 'label' => ''];
 }
+/** هل الرابط لصفحة مهمة؟ $words بفواصل. الكلمة كاملة مع ما يلتصق بها: «الأسعار» و«بأسعارنا» و«prices»، وليس «planset» */
+function crm_hot_url(string $url, string $words): bool
+{
+    $nz = function (string $s): string { return strtr(mb_strtolower($s), ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']); };
+    $u = parse_url($url) ?: []; parse_str((string)($u['query'] ?? ''), $q); $q = array_filter($q, function ($v, $k) { return is_string($v) && !preg_match('/^(utm_|gclid|fbclid|ref$)/i', (string)$k); }, ARRAY_FILTER_USE_BOTH); // اسم الحملة ليس صفحة
+    $in = $nz(rawurldecode((string)($u['path'] ?? '/')) . ' ' . implode(' ', array_keys($q)) . ' ' . implode(' ', $q) . ' ' . rawurldecode((string)($u['fragment'] ?? '')));
+    foreach (explode(',', $nz($words)) as $w) {
+        if (($w = trim($w)) === '') continue;
+        if (preg_match('/^\p{Arabic}/u', $w)) { $w = preg_replace('/^ال(?=\p{L}{3})/u', '', $w); $re = '(?:[وف]?[بكل]?(?:ال|لل)?)' . preg_quote($w, '~') . '(?:نا|كم|ها|ه|ك|ي)?'; } else $re = preg_quote($w, '~') . 's?';
+        if (preg_match('~(?<![\p{L}\p{N}])' . $re . '(?![\p{L}\p{N}])~u', $in)) return true;
+    }
+    return false;
+}
 /** تسجيل زيارة (مرة لكل صفحة في الساعة). الصفحات "السخنة" (الأسعار…) بتعمل متابعة "كلّمه دلوقتي" */
 function crm_track_visit(int $wid, int $leadId, string $url): void
 {
     // المسار ومعاملات الحملة فقط: بقية المعاملات قد تحمل رموزًا أو بيانات شخصية، وتغيّرها يكرر الزيارة نفسها
     $u = parse_url($url) ?: []; parse_str((string)($u['query'] ?? ''), $qs); $qs = array_filter($qs, function ($v, $k) { return is_string($v) && strpos((string)$k, 'utm_') === 0; }, ARRAY_FILTER_USE_BOTH);
-    if (empty($u['host'])) return; $path = (string)($u['path'] ?? '/'); $base = ($u['scheme'] ?? 'https') . '://' . $u['host'] . $path; $url = mb_substr($base . ($qs ? '?' . http_build_query($qs) : ''), 0, 500);
-    $st = db()->prepare('SELECT COUNT(*) FROM crm_visits WHERE workspace_id = ? AND lead_id = ? AND (url = ? OR url LIKE ?) AND created_at > ?');
-    $st->execute([$wid, $leadId, mb_substr($base, 0, 500), addcslashes(mb_substr($base, 0, 490), '%_\\') . '?%', date('Y-m-d H:i:s', time() - 3600)]);
+    if (empty($u['host'])) return; $hot = crm_hot_url($url, (string)crm_track_cfg($wid)['hot']) ? 1 : 0; $path = (string)($u['path'] ?? '/'); $base = ($u['scheme'] ?? 'https') . '://' . $u['host'] . $path; $url = mb_substr($base . ($qs ? '?' . http_build_query($qs) : ''), 0, 500);
+    $st = db()->prepare('SELECT COUNT(*) FROM crm_visits WHERE workspace_id = ? AND lead_id = ? AND (url = ? OR url LIKE ?) AND hot >= ? AND created_at > ?'); // تبويب الأسعار في صفحة فُتحت قبل قليل زيارة مهمة جديدة
+    $st->execute([$wid, $leadId, mb_substr($base, 0, 500), addcslashes(mb_substr($base, 0, 490), '%_\\') . '?%', $hot, date('Y-m-d H:i:s', time() - 3600)]);
     if ((int)$st->fetchColumn()) return;
-    $hot = 0;
-    foreach (array_filter(array_map('trim', explode(',', mb_strtolower(crm_track_cfg($wid)['hot'])))) as $w) if ($w !== '' && preg_match('~(?<![\p{L}\p{N}])' . preg_quote($w, '~') . '(?![\p{L}\p{N}])~u', mb_strtolower(rawurldecode($path)))) { $hot = 1; break; }
     db()->prepare('INSERT INTO crm_visits (workspace_id, lead_id, url, hot) VALUES (?, ?, ?, ?)')->execute([$wid, $leadId, $url, $hot]);
     if ($hot) { $h1 = db()->prepare('SELECT COUNT(*) FROM crm_visits WHERE workspace_id = ? AND lead_id = ? AND hot = 1 AND created_at > ?'); $h1->execute([$wid, $leadId, date('Y-m-d H:i:s', time() - 3600)]); if ((int)$h1->fetchColumn() > 1) return; } // ملاحظة واحدة في الساعة
     ai_as_workspace($wid, function () use ($leadId, $url, $hot) {
