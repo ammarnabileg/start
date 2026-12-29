@@ -49,7 +49,7 @@ function cpl_bank(array $f, int $off = 0, int $n = 30): array
         $c = []; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 'carousel'] as $k) { $c[] = "$k LIKE ?"; $a[] = like_q($q); }
         $c[] = 'carousel LIKE ?'; $a[] = like_q(trim(json_encode($q), '"')); $hit = '(' . implode(' OR ', $c) . ')';
     }
-    $st = db()->prepare("SELECT id, plan_id, seq, topic, headline, media_id, media_ids, linkedin IS NOT NULL AS li, (carousel IS NOT NULL AND carousel NOT IN ('', '[]', 'null')) AS car, $hit AS hit FROM cp_items WHERE workspace_id = ? AND status = 'approved' ORDER BY plan_id DESC, seq ASC");
+    $st = db()->prepare("SELECT id, plan_id, seq, topic, headline, media_id, media_ids, updated_at, (pub_error IS NOT NULL AND pub_error <> '') AS bad, linkedin IS NOT NULL AS li, (carousel IS NOT NULL AND carousel NOT IN ('', '[]', 'null')) AS car, $hit AS hit FROM cp_items WHERE workspace_id = ? AND status = 'approved' ORDER BY plan_id DESC, seq ASC");
     $st->execute(array_merge($a, [$wid])); $rows = $st->fetchAll(); $seen = []; $dup = []; $all = [];
     foreach ($rows as &$r) { // التكرار يُحسب على كل منشورات الخطة لا على الصفحة
         $r['title'] = (string)((json_decode((string)$r['topic'], true) ?: [])['title'] ?? ''); $r['ms'] = array_values(array_filter(array_map('intval', (array)json_decode((string)$r['media_ids'], true)))); if (!$r['ms'] && $r['media_id']) $r['ms'] = [(int)$r['media_id']];
@@ -58,17 +58,18 @@ function cpl_bank(array $f, int $off = 0, int $n = 30): array
     } unset($r);
     $mime = []; foreach (array_chunk(array_keys($all), 500) as $ch) { $mq = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $mq->execute(array_merge([$wid], $ch)); foreach ($mq->fetchAll() as $x) $mime[(int)$x['id']] = (string)$x['mime']; }
     $kinds = function (array $r) use ($mime): array { $o = []; foreach ($r['ms'] as $m) if (isset($mime[$m])) $o[media_kind($mime[$m])] = 1; return $o; }; $noM = 0;
-    foreach ($rows as &$r) { $r['k'] = $kinds($r); if (!$r['k']) $noM++; } unset($r); $n0 = count($rows); $plans = array_values(array_unique(array_map('intval', array_column($rows, 'plan_id'))));
+    foreach ($rows as &$r) { $r['k'] = $kinds($r); if (!$r['k']) $noM++; } unset($r); $nBad = count(array_filter(array_column($rows, 'bad'))); $n0 = count($rows); $plans = array_values(array_unique(array_map('intval', array_column($rows, 'plan_id'))));
     $lq = mb_strtolower($q);
     $rows = array_values(array_filter($rows, function ($r) use ($q, $lq, $ty, $plan) {
         if ($plan && (int)$r['plan_id'] !== $plan) return false; if ($q !== '' && !$r['hit'] && mb_strpos(mb_strtolower($r['title']), $lq) === false) return false;
-        return $ty === 'img' ? isset($r['k']['image']) : ($ty === 'vid' ? isset($r['k']['video']) : ($ty === 'noimg' ? !$r['k'] : ($ty === 'car' ? (bool)$r['car'] : ($ty === 'text' ? !$r['k'] && !$r['car'] : true))));
+        return $ty === 'img' ? isset($r['k']['image']) : ($ty === 'vid' ? isset($r['k']['video']) : ($ty === 'noimg' ? !$r['k'] : ($ty === 'car' ? (bool)$r['car'] : ($ty === 'text' ? !$r['k'] && !$r['car'] : ($ty === 'err' ? (bool)$r['bad'] : true)))));
     }));
     if ($so === 'nomedia') usort($rows, function ($x, $y) { return ($x['k'] ? 1 : 0) <=> ($y['k'] ? 1 : 0); }); // الترتيب ثابت منذ PHP 8
+    if ($so === 'new' || $so === 'old') usort($rows, function ($x, $y) use ($so) { return ($so === 'new' ? -1 : 1) * strcmp((string)$x['updated_at'], (string)$y['updated_at']); });
     if ($so === 'title') { $co = class_exists('Collator') ? new Collator('ar') : null; usort($rows, function ($x, $y) use ($co) { return $co ? $co->compare($x['title'], $y['title']) : strcmp($x['title'], $y['title']); }); }
     $ids = array_map('intval', array_column(array_slice($rows, max(0, $off), max(1, min(100, $n))), 'id')); $full = [];
     foreach ($ids ? cpl_items(0, ['approved'], $ids) : [] as $i) { $i['qc'] = array_merge($i['qc'], $dup[$i['id']] ?? []); $full[$i['id']] = $i; }
-    return ['items' => array_values(array_filter(array_map(function ($i) use ($full) { return $full[$i] ?? null; }, $ids))), 'total' => count($rows), 'n' => $n0, 'nom' => $noM, 'plans' => $plans, 'mime' => $mime];
+    return ['items' => array_values(array_filter(array_map(function ($i) use ($full) { return $full[$i] ?? null; }, $ids))), 'total' => count($rows), 'n' => $n0, 'nom' => $noM, 'bad' => $nBad, 'plans' => $plans, 'mime' => $mime];
 }
 
 /** $ids: منشورات بعينها (التكرار داخل الخطة يحسبه المستدعي) */
@@ -1000,9 +1001,12 @@ function cpl_spread(string $start, int $everyH, int $n, int $fromH = 9, int $toH
     $tz = new DateTimeZone(site_timezone());
     $d = DateTime::createFromFormat('Y-m-d\TH:i', substr($start, 0, 16), $tz); if (!$d) throw new RuntimeException(t('الموعد غير صحيح.'));
     if ($d < new DateTime('+5 minutes', $tz)) throw new RuntimeException(t('اختر موعدًا في المستقبل.'));
-    if ($everyH < 1 || $everyH > 24 * 14) throw new RuntimeException(t('الفاصل بين المنشورات من ساعة واحدة إلى 14 يومًا.')); $out = [];
+    if ($everyH < 1 || $everyH > 24 * 14) throw new RuntimeException(t('الفاصل بين المنشورات من ساعة واحدة إلى 14 يومًا.'));
+    if ($fromH < 0 || $fromH > 23 || $toH < 1 || $toH > 24) throw new RuntimeException(t('ساعة البداية من 0 إلى 23، وساعة النهاية من 1 إلى 24.'));
+    if ($fromH === $toH) throw new RuntimeException(t('ساعة البداية تساوي ساعة النهاية. اختر ساعتين مختلفتين.'));
+    $in = function (int $h) use ($fromH, $toH) { return $fromH < $toH ? $h >= $fromH && $h < $toH : $h >= $fromH || $h < $toH; }; $out = []; // من 20 إلى 2: نافذة تعبر منتصف الليل
     for ($i = 0; $i < $n; $i++) {
-        $guard = 0; while (((int)$d->format('G') < $fromH || (int)$d->format('G') >= $toH) && $guard++ < 48) $d->modify('+1 hour');
+        $guard = 0; while (!$in((int)$d->format('G')) && $guard++ < 48) $d->modify('+1 hour');
         $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+' . $everyH . ' hours');
     }
     return $out;
