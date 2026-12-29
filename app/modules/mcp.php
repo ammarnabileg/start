@@ -1873,6 +1873,7 @@ function copilot_agent_loop(array $m, string $scopes, ?callable $onStep = null):
         }
         if (!empty($j['tool'])) {
             $name = (string)$j['tool']; $used[] = $name; if ($onStep) $onStep($name);
+            if (copilot_tool_ok($name) && cpok_label($name, (array)($j['args'] ?? [])) !== null) return ['text' => t('هذه الخطوة تحتاج موافقتك. راجع التفاصيل ثم اضغط «نفّذ».'), 'act' => cpok_hold((int)(current_user()['id'] ?? 0), $name, (array)($j['args'] ?? []))] + $last + ['tools' => $used];
             $res = copilot_tool_ok($name) ? mcp_call($name, (array)($j['args'] ?? []), $scopes, 0)
                 : ['content' => [['type' => 'text', 'text' => !module_enabled(mcp_tool_module($name)) ? 'This section is switched off in the company settings. Tell them politely; someone who manages the settings can switch it on.' : 'The current user has no permission for this section. Tell them politely.']], 'isError' => true];
             $m[] = ['role' => 'assistant', 'content' => $raw];
