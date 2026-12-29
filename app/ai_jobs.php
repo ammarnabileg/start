@@ -23,10 +23,11 @@ function ai_auto_enabled(int $wid, string $what): bool
 }
 
 /** تصنيفات المحادثات المحفوظة: [conv_id => row] */
-function ai_labels(int $wid): array
+function ai_labels(int $wid, ?array $ids = null): array // $ids: عناصر الصفحة وحدها
 {
-    $st = db()->prepare("SELECT * FROM ai_labels WHERE workspace_id = ?");
-    $st->execute([$wid]);
+    if ($ids === []) return [];
+    $st = db()->prepare("SELECT * FROM ai_labels WHERE workspace_id = ?" . ($ids !== null ? ' AND item_key IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : ''));
+    $st->execute(array_merge([$wid], array_map('strval', array_values($ids ?? []))));
     $out = [];
     foreach ($st->fetchAll() as $r) $out[$r['item_key']] = $r;
     return $out;

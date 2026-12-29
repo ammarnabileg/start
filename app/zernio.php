@@ -536,13 +536,19 @@ class Zernio
         return $this->request('GET', '/v1/inbox/conversations', $filters);
     }
 
-    public function messages(string $conversationId, string $accountId): array
+    /** أحدث 100 رسالة مرتبة من الأقدم إلى الأحدث، و$cursor لما قبلها. الترتيب الافتراضي في الخدمة يبدأ من أول المحادثة، فيغيب آخرها إن زادت على 100 */
+    public function messages(string $conversationId, string $accountId, ?string $cursor = null): array
     {
-        return $this->request('GET', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/messages', [
-            'accountId' => $accountId,
-            'limit' => 100,
-        ]);
+        $r = $this->request('GET', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/messages', self::messagesQuery($accountId, $cursor));
+        $l = $r['messages'] ?? null;
+        if (is_array($l) && count($l) > 1) {
+            $at = function ($m) { return strtotime((string)($m['createdAt'] ?? '')) ?: 0; };
+            if (isset($r['sortOrderApplied']) ? $r['sortOrderApplied'] === 'desc' : $at($l[0]) > $at($l[count($l) - 1])) $r['messages'] = array_reverse($l);
+        }
+        if (is_array($l)) $r['sortOrderApplied'] = 'asc';
+        return $r;
     }
+    public static function messagesQuery(string $accountId, ?string $cursor = null): array { return ['accountId' => $accountId, 'limit' => 100, 'sortOrder' => 'desc'] + ($cursor !== null && $cursor !== '' ? ['cursor' => $cursor] : []); }
 
     /**
      * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).

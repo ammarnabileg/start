@@ -3965,3 +3965,8 @@ html:not(.dark) #pr .pr-st-lost{color:#b01717}html.dark #pr .pr-st-lost{color:#f
 @media (max-width:480px){#pr-dlg .pd-sec .pd-meta{grid-template-columns:1fr}#pr-dlg .pd-own select{min-width:0;text-overflow:clip}}
 
 html:not(.dark) :is(#pr,.pr-menu,.pr-qwa,.pr-bf,#pr-dlg) :is(.pr-num.x,.pr-nm.dim,[data-c=next].pr-soon,.pr-plm label b,.pr-xh>b,.pr-xrow label,.pr-bsub,.pd-cts .pd-act small,.pd-info .pd-meta),html:not(.dark) :is(.pr-menu,.pr-qwa) small,html:not(.dark) #pr .pr-cn [data-c]:not(.pr-late){color:rgb(var(--ink-600))}
+/* الرسائل: على الجوال تأخذ المحادثة المفتوحة الشاشة، والمحرر يبقى ظاهرًا */
+@media(max-width:1023px){#ibx[data-open]{position:fixed;inset:4rem 0 0;height:auto;min-height:0;z-index:10;gap:0}#ibx[data-open]>.card{border-radius:0;border-inline:0;border-bottom:0}body:has(#ibx[data-open]) #cp-fab,#ibx[data-open] .ib-hl{display:none}}
+#camp-mode{flex-wrap:wrap;gap:.25rem}#camp-mode>button{border-radius:.6rem;padding:.5rem .9rem;min-height:40px;color:rgb(var(--ink-600));font-weight:500}#camp-mode>button.on{background:rgb(7 130 72);color:#fff}
+.ib-miss{max-height:min(60vh,30rem)}.ib-optout{background:rgb(254 243 199);color:rgb(120 53 15);white-space:nowrap}html.dark .ib-optout{background:rgb(69 39 8);color:rgb(253 230 138)}
+@media(pointer:coarse){#ibx .ibx-cb{min-width:40px;justify-content:center}#ibx .ibx-sel,#ibx-all{width:20px;height:20px}#ibx .ibx-qa button{width:40px;height:40px}#thread button[name=emoji]{min-width:40px;min-height:40px}#thread .ibx-mtools button{min-height:40px;padding-inline:.6rem}.ibx-note-del{min-width:40px;min-height:40px;justify-content:center;align-items:center;display:inline-flex}#ibx .ibx-f,#ibx #ibx-state,.msgx-ch .tb{min-height:40px!important}.msgx-ch .tb{width:40px!important}}

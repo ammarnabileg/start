@@ -109,7 +109,7 @@ function wa_bc_replies(Zernio $z, array $b, int $cap = 80): array
     $conv = array_filter($conv, function ($c) use ($first) { return $c[1] >= $first; }); $yes = 0; $seen = 0;
     foreach (array_chunk(array_slice($conv, 0, $cap, true), 8, true) as $g) {
         if (time() - $t0 > 40) break;
-        $z->prefetch(array_map(function ($c) use ($acc) { return ['/v1/inbox/conversations/' . rawurlencode($c[0]) . '/messages', ['accountId' => $acc, 'limit' => 100]]; }, array_values($g)));
+        $z->prefetch(array_map(function ($c) use ($acc) { return ['/v1/inbox/conversations/' . rawurlencode($c[0]) . '/messages', Zernio::messagesQuery((string)$acc)]; }, array_values($g)));
         foreach ($g as $d => $c) try {
             $ms = $z->messages($c[0], $acc); $seen++;
             foreach ((array)($ms['messages'] ?? $ms['data'] ?? []) as $m) { $at = strtotime((string)($m['createdAt'] ?? '')) ?: 0; if (($m['direction'] ?? '') === 'incoming' && $at > $to[$d] && $at <= $to[$d] + 259200) { $yes++; break; } }
