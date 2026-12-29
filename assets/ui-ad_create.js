@@ -2,7 +2,10 @@
 /** مبلغ كما يكتبه الناس: أرقام عربية، 1,250، 12,5. يرجع 0 إن كان غير صالح */
 window.adcAmt = function (s) {
   s = String(s || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[\s\u00a0\u200e\u200f]/g, '');
-  s = s.indexOf('.') >= 0 || /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(/,/g, '.');
+  // مثل ads_amount في الخادم
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+,\d+$/.test(s)) s = s.replace(',', '.');
   return /^\d+(\.\d+)?$/.test(s) ? +s : 0;
 };
 (function () {

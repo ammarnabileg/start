@@ -27,8 +27,10 @@ function ads_amount($raw, string $cur = '', ?string &$err = null, float $min = 0
         '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٫' => '.', '٬' => ',', '،' => ',']);
     $v = (string)preg_replace('/[\s\x{00A0}\x{200E}\x{200F}]+/u', '', $v);
     if ($v === '') { $err = t('اكتب المبلغ.'); return null; }
-    if (strpos($v, '.') !== false || preg_match('/^\d{1,3}(,\d{3})+$/', $v)) $v = str_replace(',', '', $v);
-    else $v = str_replace(',', '.', $v);
+    // الفاصل الأخير هو العشري حين يجتمع الاثنان: 1,250.50 و1.250,50 مبلغ واحد. وأي تجميع آخر (12,5.0) يُرفض بدل أن يُخمَّن
+    if (preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $v)) $v = str_replace(',', '', $v);
+    elseif (preg_match('/^\d{1,3}(\.\d{3})+,\d+$/', $v) || preg_match('/^\d{1,3}(\.\d{3}){2,}$/', $v)) $v = strtr($v, ['.' => '', ',' => '.']);
+    elseif (preg_match('/^\d+,\d+$/', $v)) $v = str_replace(',', '.', $v);
     if (!preg_match('/^\d+(\.\d+)?$/', $v)) { $err = t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'); return null; }
     $n = round((float)$v, ads_cur_decimals($cur));
     if ($n <= 0) { $err = t('اكتب مبلغًا أكبر من صفر.'); return null; }
@@ -90,7 +92,7 @@ function ads_once(string $token, callable $fn): array
     if ($state !== 'new') return [$state, $old];
     $end = function (?array $v) use ($key, $token) { setting_json_edit($key, function (array $m) use ($token, $v) { if ($v === null) unset($m[$token]); else $m[$token] = $v + ['t' => time()]; return $m; }); };
     try { $r = (array)$fn(); }
-    catch (Throwable $ex) { $end(ads_unknown($ex) ? ['s' => 'unknown'] : null); throw $ex; }
+    catch (Throwable $ex) { $end(ads_unknown($ex) || (int)($ex->status ?? 0) === 409 ? ['s' => 'unknown'] : null); throw $ex; }
     $end(['s' => 'done']);
     return ['ok', $r];
 }

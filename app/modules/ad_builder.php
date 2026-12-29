@@ -173,11 +173,14 @@ function ab_days(array $d): int
     return max(1, (int)ceil(($e->getTimestamp() - $s->getTimestamp()) / 86400));
 }
 
+/** مبلغ ميزانية بالقراءة نفسها التي تُرسل للمنصة: «1,000» ألف لا واحد، و«٥٠٠» خمسمئة لا صفر */
+function ab_amt($v, array $d): float { return (float)ads_amount($v, (string)($d['currency'] ?? '')); }
+
 /** كل الميزانيات الفعلية التي ستُرسل: [[المبلغ, النوع], ...] (الحملة وحدها مع CBO، وإلا كل المجموعات) */
 function ab_budgets(array $d): array
 {
-    if (($d['campaign']['budgetLevel'] ?? '') === 'campaign' && ab_caps((string)($d['platform'] ?? ''))['cbo']) return [[(float)($d['campaign']['budget']['amount'] ?? 0), (string)($d['campaign']['budget']['type'] ?? 'daily')]];
-    return array_map(function ($s) { return [(float)($s['budget']['amount'] ?? 0), (string)($s['budget']['type'] ?? 'daily')]; }, array_values((array)($d['adSets'] ?? [])));
+    if (($d['campaign']['budgetLevel'] ?? '') === 'campaign' && ab_caps((string)($d['platform'] ?? ''))['cbo']) return [[ab_amt($d['campaign']['budget']['amount'] ?? 0, $d), (string)($d['campaign']['budget']['type'] ?? 'daily')]];
+    return array_map(function ($s) use ($d) { return [ab_amt($s['budget']['amount'] ?? 0, $d), (string)($s['budget']['type'] ?? 'daily')]; }, array_values((array)($d['adSets'] ?? [])));
 }
 /** نسخ حملة على حسابات تانية (cloneOf): [adAccountId => ['id','name','state']] - عشان مانعملش نسختين لنفس الحساب */
 function ab_copies(int $wid, int $srcId): array
@@ -213,10 +216,24 @@ function ab_scale_budget(array $d, float $amount): array
     return $d;
 }
 
+/** عند الانتقال إلى حساب آخر: يفرغ ما يخص الحساب القديم. $lost = أسماء ما أُفرغ ليختاره المستخدم من جديد */
+function ab_drop_account(array $d, bool $newConn, ?array &$lost = null): array
+{
+    $lost = []; $c = &$d['campaign'];
+    foreach (['pixelId' => t('البيكسل'), 'productSetId' => t('الكتالوج'), 'appId' => t('التطبيق')] + ($newConn ? ['waNumber' => t('رقم واتساب')] : []) as $k => $n) if (!empty($c[$k])) { $lost[$n] = 1; $c[$k] = ''; if ($k === 'productSetId') $c['productSetName'] = ''; }
+    foreach ((array)($d['adSets'] ?? []) as $i => $s) {
+        if (!empty($s['targeting']['audienceId']) || !empty($s['targeting']['audienceExclude'])) $lost[t('الجماهير المخصصة')] = 1;
+        $d['adSets'][$i]['targeting']['audienceId'] = ''; $d['adSets'][$i]['targeting']['audienceExclude'] = [];
+        foreach ((array)($s['ads'] ?? []) as $j => $a) { if (!empty($a['leadGenFormId'])) $lost[t('نموذج العملاء')] = 1; $d['adSets'][$i]['ads'][$j]['leadGenFormId'] = ''; }
+    }
+    $lost = array_keys($lost);
+    return $d;
+}
+
 /** يفرغ المبالغ ويحفظ نسبها (عند النسخ إلى حساب بعملة أخرى: 500 جنيه ليست 500 دولار) */
 function ab_blank_budget(array $d): array
 {
-    $d['shares'] = array_column(array_map(function ($s) { return [(float)($s['budget']['amount'] ?? 0)]; }, array_values((array)$d['adSets'])), 0);
+    $d['shares'] = array_map(function ($s) use ($d) { return ab_amt($s['budget']['amount'] ?? 0, $d); }, array_values((array)$d['adSets']));
     $d['campaign']['budget']['amount'] = ''; $d['campaign']['bidAmount'] = '';
     foreach ((array)$d['adSets'] as $i => $s) $d['adSets'][$i]['budget']['amount'] = '';
     return $d;
@@ -464,18 +481,22 @@ function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
     ignore_user_abort(true); // إغلاق الصفحة لا يقطع تسجيل النتيجة
     $d = ab_get($wid, $id)['data']; // الحفظ مقفول منذ الحجز: نقرأ آخر نسخة محفوظة
     if ($d != $b['data']) { $pr['inflight'] = null; ab_set_progress($wid, $id, $b['state'], $b['progress']); return ['ok' => false, 'error' => t('تغيّرت الحملة أثناء الإطلاق. راجعها ثم حاول مرة أخرى.')]; }
+    // إعادة خطوة لم يصل ردها ترسل الطلب الأول نفسه بمفتاحه: مرور موعد البدء أو تجدد رابط الصورة كان يغيّر المفتاح فتتكرر الحملة
+    $sIds = (array)($pr['ids'] ?? []) + ['campaign' => null, 'sets' => []]; $same = null;
     try {
-        if (isset($plan[$i]['si'])) { try { $d['adSets'][$plan[$i]['si']] = ab_public_media($d['adSets'][$plan[$i]['si']], $z, $wid, $id); } catch (Throwable $me) { throw new RuntimeException(t('تعذّر رفع صورة الإعلان: %s', ads_err($me))); } }
-        $d = ab_fix_audiences($z, $d);
-        [, $warn, $pr['ids']] = ab_run_step($z, $d, $plan[$i], (array)($pr['ids'] ?? []) + ['campaign' => null, 'sets' => []], (string)$pr['key'][$i]);
-        $pr['done'][] = $i; unset($pr['errors'][$i]); $pr['log'][] = ['i' => $i, 't' => date('H:i:s'), 'warn' => $warn]; $pr['inflight'] = null;
+        $sg = ab_payload($d, $plan[$i], $sIds); unset($sg['startDate']); $sg = sha1((string)json_encode($sg, JSON_INVALID_UTF8_SUBSTITUTE));
+        if (($pr['sent'][$i]['sig'] ?? '') === $sg) $same = (array)$pr['sent'][$i]['body'];
+        if ($same === null && isset($plan[$i]['si'])) { try { $d['adSets'][$plan[$i]['si']] = ab_public_media($d['adSets'][$plan[$i]['si']], $z, $wid, $id); } catch (Throwable $me) { throw new RuntimeException(t('تعذّر رفع صورة الإعلان: %s', ads_err($me))); } }
+        if ($same === null) { $d = ab_fix_audiences($z, $d); $same = ab_payload($d, $plan[$i], $sIds); $pr['sent'][$i] = ['sig' => $sg, 'body' => $same]; ab_set_progress($wid, $id, 'launching', $pr); } // يُحفظ قبل الإرسال: انقطاع الخادم لا يضيّعه
+        [, $warn, $pr['ids']] = ab_run_step($z, $d, $plan[$i], $sIds, (string)$pr['key'][$i], $same);
+        $pr['done'][] = $i; unset($pr['errors'][$i], $pr['sent'][$i]); $pr['log'][] = ['i' => $i, 't' => date('H:i:s'), 'warn' => $warn]; $pr['inflight'] = null;
         $fin = count($pr['done']) >= count($plan); ab_set_progress($wid, $id, $fin ? 'launched' : 'launching', $pr);
         log_activity('ads.builder_step', $id . ' #' . $i . ($i === 0 ? ' ' . $b['name'] . ' ' . ab_main_budget($d) . ' ' . $d['currency'] . '/day ' . $d['adAccountId'] : ''));
         return ['ok' => true, 'step' => $i, 'warn' => $warn, 'finished' => $fin, 'progress' => $pr];
     } catch (Throwable $ex) {
         $unk = $ex instanceof AbCreatedNoId || ads_unknown($ex) || (int)($ex->status ?? 0) === 409; // 409: الطلب الأول ما زال قيد التنفيذ
         $msg = $ex instanceof AbCreatedNoId ? $ex->getMessage() : ads_err($ex, true);
-        $pr['inflight'] = $unk ? $i : null; $pr['errors'][$i] = $msg; if (!$unk) unset($pr['key'][$i]); ab_set_progress($wid, $id, 'failed', $pr);
+        $pr['inflight'] = $unk ? $i : null; $pr['errors'][$i] = $msg; if (!$unk) unset($pr['key'][$i], $pr['sent'][$i]); ab_set_progress($wid, $id, 'failed', $pr);
         return ['ok' => false, 'unknown' => $unk, 'step' => $i, 'error' => $msg, 'progress' => $pr];
     }
 }
@@ -484,7 +505,7 @@ function ab_launch_next(Zernio $z, int $wid, int $id, ?float $cap = null): array
 function ab_claim(int $wid, int $id, array $b, array $pr): bool
 {
     $st = db()->prepare("UPDATE ad_builds SET state = 'launching', progress = ? WHERE workspace_id = ? AND id = ? AND state = ? AND COALESCE(progress, '') = ?");
-    $st->execute([json_encode($pr, JSON_UNESCAPED_UNICODE), $wid, $id, $b['state'], (string)$b['progress_raw']]);
+    $st->execute([json_encode($pr, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $wid, $id, $b['state'], (string)$b['progress_raw']]);
     return $st->rowCount() === 1;
 }
 
@@ -534,7 +555,7 @@ function ab_save(int $wid, int $id, array $data, bool $partial = false): string
 function ab_set_progress(int $wid, int $id, string $state, ?array $progress): void
 {
     $st = db()->prepare("UPDATE ad_builds SET state = ?, progress = ? WHERE workspace_id = ? AND id = ?");
-    $st->execute([$state, $progress === null ? null : json_encode($progress, JSON_UNESCAPED_UNICODE), $wid, $id]);
+    $st->execute([$state, $progress === null ? null : json_encode($progress, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $wid, $id]);
 }
 
 /**
@@ -1061,9 +1082,9 @@ function ab_fix_audiences(Zernio $z, array $d): array
     return $d;
 }
 function ab_create_path(array $d): string { return ($d['campaign']['goal'] ?? '') === 'messages' ? '/v1/ads/messaging' : '/v1/ads/create'; }
-function ab_run_step(Zernio $z, array $d, array $step, array $ids, string $nonce = ''): array
+function ab_run_step(Zernio $z, array $d, array $step, array $ids, string $nonce = '', ?array $body = null): array
 {
-    $body = ab_payload($d, $step, $ids);
+    $body = $body ?? ab_payload($d, $step, $ids);
     Zernio::$idem = $nonce === '' ? '' : 'ab-' . sha1($nonce . json_encode($body)); // إعادة الطلب نفسه بعد انقطاع ترجع النتيجة الأولى ولا تنشئ نسخة ثانية
     if ($step['k'] === 'campaign') {
         $r = $z->request('POST', '/v1/ads/campaigns', [], $body);

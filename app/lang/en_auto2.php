@@ -9896,4 +9896,11 @@ Here is your quote: %s
     "سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل." => "Outcome logged. No number was removed: delete the wrong one from the contact details.",
     "لديك نص لم يُحفظ في هذا الحقل. هل تتجاهله؟" => "This field has unsaved text. Discard it?",
     "اختر من يشاهده" => "Choose who can see it",
+    "البيكسل" => "Pixel",
+    "الكتالوج" => "Catalog",
+    "التطبيق" => "App",
+    "رقم واتساب" => "WhatsApp number",
+    "الجماهير المخصصة" => "Custom audiences",
+    "نموذج العملاء" => "Lead form",
+    "اختر من جديد ما كان يخص الحساب السابق: %s." => "Choose these again, they belonged to the previous account: %s.",
 ];
