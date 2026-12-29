@@ -45,10 +45,11 @@ function conv_states(): array
 }
 
 /** [conv_id => ['assignee_id','state']] لكل محادثات الشركة */
-function conv_meta_all(int $wid): array
+function conv_meta_all(int $wid, ?array $ids = null): array // $ids: محادثات الصفحة وحدها بدل كل محادثات الشركة
 {
-    $st = db()->prepare("SELECT conv_id, assignee_id, state FROM conv_meta WHERE workspace_id = ?");
-    $st->execute([$wid]);
+    if ($ids === []) return [];
+    $st = db()->prepare("SELECT conv_id, assignee_id, state FROM conv_meta WHERE workspace_id = ?" . ($ids !== null ? ' AND conv_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : ''));
+    $st->execute(array_merge([$wid], array_map('strval', array_values($ids ?? []))));
     $o = [];
     foreach ($st->fetchAll() as $r) $o[(string)$r['conv_id']] = $r;
     return $o;
@@ -92,7 +93,7 @@ function conv_notes(int $wid, string $conv): array
 
 function saved_replies(int $wid): array
 {
-    $st = db()->prepare("SELECT id, shortcut, body FROM saved_replies WHERE workspace_id = ? ORDER BY uses DESC, shortcut");
+    $st = db()->prepare("SELECT id, shortcut, body, user_id FROM saved_replies WHERE workspace_id = ? ORDER BY uses DESC, shortcut");
     $st->execute([$wid]);
     return $st->fetchAll();
 }
@@ -134,7 +135,7 @@ function team_post(string $act, ?Zernio $z = null): void
     if ($act === 'team_note') {
         $body = mb_substr(trim((string)($_POST['body'] ?? '')), 0, 2000);
         if ($conv === '' || $body === '') $J(['error' => t('اكتب الملاحظة أولًا.')], 422);
-        db()->prepare("INSERT INTO conv_notes (workspace_id, conv_id, user_id, body) VALUES (?, ?, ?, ?)")->execute([$wid, $conv, $uid ?: null, $body]);
+        db()->prepare("INSERT INTO conv_notes (workspace_id, conv_id, user_id, body, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP())")->execute([$wid, $conv, $uid ?: null, $body]);
         $J(['ok' => true, 'id' => (int)db()->lastInsertId(), 'name' => (string)(current_user()['name'] ?? ''), 'time' => fmt_date(gmdate('c'), 'd/m h:i A')]);
     }
     if ($act === 'team_note_del') {
@@ -148,14 +149,20 @@ function team_post(string $act, ?Zernio $z = null): void
         $body = mb_substr(trim((string)($_POST['body'] ?? '')), 0, 2000);
         if ($sc === '' || $body === '') $J(['error' => t('اكتب الاختصار والرد.')], 422);
         $sc = mb_substr($sc, 0, 40);
-        $st = db()->prepare("SELECT id FROM saved_replies WHERE workspace_id = ? AND shortcut = ?"); $st->execute([$wid, $sc]); $old = (int)$st->fetchColumn();
-        if ($old && msg_in($_POST, 'replace') !== '1') $J(['error' => t('الاختصار #%s مستخدم. اختر اختصارًا آخر.', $sc), 'dup' => true], 409);
+        $st = db()->prepare("SELECT id, user_id FROM saved_replies WHERE workspace_id = ? AND shortcut = ?"); $st->execute([$wid, $sc]); $ow = $st->fetch(); $old = (int)($ow['id'] ?? 0);
+        $may = $old && (can('inbox.manage') || is_ws_owner() || ($uid && (int)$ow['user_id'] === $uid)); // رد كتبه غيره: لا يستبدله إلا من يدير الرسائل
+        $dup = function (bool $may) use ($J, $sc) { $J(['error' => $may ? t('الاختصار #%s مستخدم.', $sc) : t('الاختصار #%s مستخدم. اختر اختصارًا آخر.', $sc), 'dup' => true, 'can' => $may, 'ask' => t('الاختصار #%s مستخدم لرد آخر. هل تستبدل نصه بالنص الجديد؟', $sc)], 409); };
+        if ($old && msg_in($_POST, 'replace') !== '1') $dup($may);
+        if ($old && !$may) $J(['error' => t('كتب هذا الرد زميل، ولا يستبدله إلا كاتبه أو من يدير الرسائل.')], 403);
         if ($old) db()->prepare("UPDATE saved_replies SET body = ? WHERE id = ? AND workspace_id = ?")->execute([$body, $old, $wid]);
-        else db()->prepare("INSERT INTO saved_replies (workspace_id, shortcut, body) VALUES (?, ?, ?)")->execute([$wid, $sc, $body]);
+        else {
+            try { db()->prepare("INSERT INTO saved_replies (workspace_id, shortcut, body, user_id) VALUES (?, ?, ?, ?)")->execute([$wid, $sc, $body, $uid ?: null]); }
+            catch (PDOException $e) { if ($e->getCode() !== '23000') throw $e; $dup(false); } // حفظه زميل في اللحظة نفسها
+        }
         $J(['ok' => true, 'items' => saved_replies($wid)]);
     }
     if ($act === 'reply_del') {
-        if (!can('inbox.manage') && !is_ws_owner()) $J(['error' => t('مالكش صلاحية.')], 403);
+        if (!can('inbox.manage') && !is_ws_owner()) $J(['error' => t('ليست لديك صلاحية.')], 403);
         db()->prepare("DELETE FROM saved_replies WHERE id = ? AND workspace_id = ?")->execute([(int)($_POST['id'] ?? 0), $wid]);
         $J(['ok' => true, 'items' => saved_replies($wid)]);
     }

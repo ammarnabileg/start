@@ -70,7 +70,7 @@ if (can('inbox.reply') || can('inbox.manage')) {
         foreach ($TM['team']['recent'] as $r) { if (count($sel) >= IA2_SAMPLE) break; if (isset($byId[$r['conv_id']])) $sel[$r['conv_id']] = 1; }
         $timed = $sel;
         foreach ($convs as $c) { if (count($sel) >= IA2_SAMPLE) break; $u = ia2_ts($c['updatedTime'] ?? null); if ($u === null || $u >= $fromTs) $sel[(string)$c['id']] = 1; }
-        try { $z->prefetch(array_map(function ($id) use ($byId) { return ['/v1/inbox/conversations/' . rawurlencode((string)$id) . '/messages', ['accountId' => $byId[$id]['accountId'], 'limit' => 100]]; }, array_keys($sel))); } catch (Throwable $e) {}
+        try { $z->prefetch(array_map(function ($id) use ($byId) { return ['/v1/inbox/conversations/' . rawurlencode((string)$id) . '/messages', Zernio::messagesQuery((string)$byId[$id]['accountId'])]; }, array_keys($sel))); } catch (Throwable $e) {}
         $msgsBy = []; $texts = [];
         foreach ($sel as $cid => $_) {
             [$mr, $me] = an_try(function () use ($z, $cid, $byId) { return $z->messages((string)$cid, (string)$byId[$cid]['accountId']); });

@@ -13,13 +13,17 @@ function wf_bad_vars(string $text): array
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = (string)($_POST['action'] ?? ''); $id = (string)($_POST['id'] ?? ''); $json = $action === 'toggle_json'; $home = url('workflows');
+    $action = (string)($_POST['action'] ?? ''); $id = (string)($_POST['id'] ?? ''); $json = in_array($action, ['toggle_json', 'overlap'], true); $home = url('workflows');
     $J = function (array $d, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
     $fail = function (string $m, ?string $to = null, int $code = 422) use ($json, $J, $home) { if ($json) $J(['ok' => false, 'error' => $m], $code); flash('error', $m); redirect($to ?? $home); };
     if (!can('automations.manage')) $fail(t('ليست لديك صلاحية إدارة الردود التلقائية.'), null, 403);
     if (!$z) $fail(t('اربط حساب النشر من صفحة التكاملات أولًا.'));
     $back = $action === 'create' ? url('workflows', ['new' => 1]) : ($id !== '' ? url('workflows', ['id' => $id]) : $home);
     try {
+        if ($action === 'overlap') { // قراءة فقط
+            $ac = (string)($_POST['account_id'] ?? ''); if (!acr_acc_ok($ac)) $J(['ok' => true, 'ask' => '']);
+            $J(['ok' => true, 'ask' => acr_overlap_ask(acr_overlaps($wid0, $z, $ac, acr_keywords((string)($_POST['keywords'] ?? '')), (string)($_POST['match_type'] ?? 'contains'), !empty($_POST['stop_old']) ? [(string)($_POST['stop_from'] ?? '')] : []))]);
+        }
         $name = $id;
         if ($id !== '' && ($action === 'delete' || (function_exists('acc_allowed') && acc_allowed() !== null))) {
             $cur = ip_workflow($z, $id); if (!$cur) $fail(t('هذا الرد التلقائي لم يعد موجودًا.'), $home, 404);
@@ -27,7 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name = (string)($cur['name'] ?? $id);
         }
         if ($json && $id !== '') {
-            $on = ($_POST['on'] ?? '') === '1'; $r = ip_workflow_action($z, $id, $on ? 'activate' : 'pause');
+            $on = ($_POST['on'] ?? '') === '1';
+            if ($on && empty($_POST['force'])) { // رد آخر يعمل على الرسائل نفسها؟ يُسأل المستخدم قبل التشغيل
+                $w0 = ip_workflow($z, $id); $t0 = null; foreach ((array)($w0['nodes'] ?? []) as $x) if (($x['type'] ?? '') === 'trigger') { $t0 = (array)($x['config'] ?? []); break; }
+                if ($t0 !== null && ($t0['triggerType'] ?? 'inbound_message') === 'inbound_message' && ($ask = acr_overlap_ask(acr_overlaps($wid0, $z, acr_item_acc($w0), (array)($t0['keywords'] ?? []), (string)($t0['matchType'] ?? 'contains'), [$id]))) !== '') $J(['ok' => false, 'ask' => $ask]);
+            }
+            $r = ip_workflow_action($z, $id, $on ? 'activate' : 'pause');
             $name = (string)($r['workflow']['name'] ?? $name); $now = (string)($r['workflow']['status'] ?? '');
             log_activity('workflow.' . ($on ? 'activate' : 'pause'), $name);
             $J(['ok' => true, 'on' => $on, 'status' => in_array($now, ['active', 'paused', 'draft'], true) ? $now : ($on ? 'active' : 'paused')]);
@@ -39,10 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'create') {
             $accountId = (string)($_POST['account_id'] ?? ''); $account = null;
             foreach (ip_accounts($z, ip_workflow_platforms()) as $a) if ((string)$a['_id'] === $accountId && acr_acc_ok($accountId)) $account = $a;
-            $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 100); $text = trim(preg_replace('/(?<!\{)\{\s*(?:name|الاسم)\s*\}(?!\})|\{\{\s*(?:name|الاسم)\s*\}\}/iu', '{{contact.name}}', (string)($_POST['text'] ?? ''))); // {name} معتمد في الحملات: يُحوّل إلى ما يفهمه المزوّد
+            $name = trim((string)($_POST['name'] ?? '')); $text = trim(preg_replace('/(?<!\{)\{\s*(?:name|الاسم)\s*\}(?!\})|\{\{\s*(?:name|الاسم)\s*\}\}/iu', '{{contact.name}}', (string)($_POST['text'] ?? ''))); // {name} معتمد في الحملات: يُحوّل إلى ما يفهمه المزوّد
             $match = ($_POST['match_type'] ?? '') === 'exact' ? 'exact' : 'contains';
             if (!$account) $fail(t('اختر الحساب.'), $back);
             if ($name === '' || $text === '') $fail(t('الاسم ونص الرسالة مطلوبان.'), $back);
+            if (mb_strlen($name) > 100) $fail(t('الاسم أطول من 100 حرف.'), $back);
             if (mb_strlen($text) > 1000) $fail(t('نص الرسالة أطول من 1000 حرف.'), $back);
             if ($bad = wf_bad_vars($text)) $fail(t('هذا المتغير غير مدعوم وسيصل إلى العميل كما هو: %s', '{{' . implode('}}، {{', $bad) . '}}'), $back);
             $profileId = is_string($account['profileId'] ?? null) ? $account['profileId'] : (string)($account['profileId']['_id'] ?? '');
@@ -55,7 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newId = (string)($r['workflow']['id'] ?? $r['workflow']['_id'] ?? ''); $to = $newId !== '' ? url('workflows', ['id' => $newId]) : $home;
             log_activity('workflow.create', $name);
             if (!empty($_POST['run']) && $newId !== '') {
-                try { ip_workflow_action($z, $newId, 'activate'); log_activity('workflow.activate', $name); flash('success', t('تم إنشاء المحادثة التلقائية وتشغيلها.')); }
+                try { ip_workflow_action($z, $newId, 'activate'); log_activity('workflow.activate', $name); $msg = t('تم إنشاء المحادثة التلقائية وتشغيلها.');
+                    $of = (string)($_POST['stop_from'] ?? '');
+                    if ($of !== '' && !empty($_POST['stop_old'])) try { // تعديل = نسخة جديدة والأصل يتوقف، حتى لا يصل ردان
+                        $o = ip_workflow($z, $of); if ($o && acr_acc_ok(acr_item_acc($o)) && ($o['status'] ?? '') === 'active') { ip_workflow_action($z, $of, 'pause'); log_activity('workflow.pause', (string)($o['name'] ?? $of)); $msg .= ' ' . t('وأُوقف الأصل: «%s».', (string)($o['name'] ?? '')); }
+                    } catch (ZernioException $ex) { $msg .= ' ' . t('لكن تعذّر إيقاف الأصل، فأوقفه من القائمة حتى لا يصل ردان.'); }
+                    flash('success', $msg); }
                 catch (ZernioException $ex) { flash('info', t('حُفظت المحادثة التلقائية مسودةً، لكن تعذّر تشغيلها. %s', acr_error_text($ex))); } // حُفظت: لا نعرضها خطأً حتى لا تُنشأ مرتين
                 redirect($to);
             }
@@ -256,6 +271,7 @@ render(t('المحادثات التلقائية'), 'workflows', function () use 
                 <p id="wf-badvar" class="hidden text-xs text-red-600" role="alert"></p>
                 <p class="text-xs text-ink-500"><?= e(t('تسمح معظم المنصات بالرد خلال 24 ساعة من آخر رسالة للعميل.')) ?></p>
               </section>
+              <?php if ($copy && ($copy['status'] ?? '') === 'active'): ?><section><input type="hidden" name="stop_from" value="<?= e((string)($copy['id'] ?? $copy['_id'] ?? '')) ?>"><label class="flex items-start gap-2.5 text-sm text-ink-800"><input type="checkbox" name="stop_old" value="1" checked class="mt-1"><span><?= e(t('إيقاف الأصل «%s» عند تشغيل النسخة', (string)($copy['name'] ?? ''))) ?><small class="block text-xs text-ink-500"><?= e(t('لو بقي الاثنان يعملان، فقد يصل العميل ردان على الرسالة نفسها.')) ?></small></span></label></section><?php endif; ?>
             </div>
             <div class="px-4 py-3 border-t border-ink-200 flex flex-wrap items-center gap-3 shrink-0 bg-white">
               <span id="au-dirty" class="hidden text-xs text-amber-700" role="status"><?= e(t('تعديلات غير محفوظة')) ?></span><span id="au-err" class="text-xs text-red-600" role="alert"></span>
@@ -284,8 +300,8 @@ render(t('المحادثات التلقائية'), 'workflows', function () use 
       <!-- التجربة أو السجل -->
       <aside class="card au-side flex flex-col min-h-0" aria-label="<?= e($isNew ? t('التجربة والمعاينة') : ($viewing ? t('الإحصائيات') : t('طريقة العمل'))) ?>">
         <?php if ($isNew): ?>
-          <div class="p-4 border-b border-ink-100"><label class="text-sm font-semibold text-ink-900" for="wf-try"><?= e(t('جرّب رسالة')) ?></label><input id="wf-try" class="input mt-2 text-sm" dir="auto" placeholder="<?= e(t('اكتب رسالة كما سيكتبها العميل')) ?>"><div id="wf-res" class="hidden" role="status"></div></div>
-          <div class="p-4 space-y-3">
+          <div class="p-4 border-b border-ink-100" data-mpv><label class="text-sm font-semibold text-ink-900" for="wf-try"><?= e(t('جرّب رسالة')) ?></label><input id="wf-try" class="input mt-2 text-sm" dir="auto" placeholder="<?= e(t('اكتب رسالة كما سيكتبها العميل')) ?>"><div id="wf-res" class="hidden" role="status"></div></div>
+          <div class="p-4 space-y-3" data-mpv>
             <h3 class="text-sm font-semibold text-ink-900"><?= e(t('المعاينة')) ?></h3>
             <div class="rounded-2xl bg-ink-50 border border-ink-200 p-3 space-y-2 text-sm">
               <div class="flex justify-end"><div class="max-w-[85%] rounded-2xl rounded-se-md bg-white border border-ink-200 px-3 py-1.5 text-ink-800 break-words" id="pv-in" dir="auto"></div></div>
@@ -313,7 +329,7 @@ render(t('المحادثات التلقائية'), 'workflows', function () use 
       </aside>
     </div>
     <?php endif; ?>
-    <script>window.WFX = <?= au_json(['id' => $viewing ? $viewId : '', 'st' => ['active' => wf_status_badge('active'), 'paused' => wf_status_badge('paused'), 'draft' => wf_status_badge('draft')], 'run' => t('تشغيل'), 'stop' => t('إيقاف'),
+    <script>window.WFX = <?= au_json(['mpv' => t('التجربة والمعاينة'), 'go' => t('تشغيل مع ذلك'), 'id' => $viewing ? $viewId : '', 'st' => ['active' => wf_status_badge('active'), 'paused' => wf_status_badge('paused'), 'draft' => wf_status_badge('draft')], 'run' => t('تشغيل'), 'stop' => t('إيقاف'),
       'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'err' => t('تعذّر الاتصال. أعد المحاولة.'), 'kwN' => t('عدد الكلمات: %s. أي رسالة تحتوي إحداها تشغّل الرد.'), 'kwAny' => t('إذا تركتها فارغة، فسيعمل الرد على كل رسالة جديدة.'), 'kwMax' => t('الحد الأقصى 30 كلمة، و60 حرفًا للكلمة.'), 'rm' => t('حذف الكلمة %s'),
       'sugg' => lang() === 'en' ? ['price', 'order', 'hello', 'support', 'details', 'available'] : ['سعر', 'طلب', 'مرحبا', 'استفسار', 'تفاصيل', 'متاح'], 'match' => t('سيعمل: تطابق مع «%s»'), 'nomatch' => t('لن يعمل: لا توجد كلمة مطابقة'), 'any' => t('سيعمل: أي رسالة تشغّله'), 'sampleIn' => t('مرحبًا، أريد معرفة التفاصيل'), 'sampleName' => t('أحمد'), 'emptyOut' => t('(اكتب الرسالة)'),
       'needName' => t('الاسم ونص الرسالة مطلوبان.'), 'needAcc' => t('اختر الحساب.'), 'badVar' => t('هذا المتغير غير مدعوم وسيصل إلى العميل كما هو: %s'), 'leave' => t('لديك تعديلات غير محفوظة. هل تريد المغادرة من دون حفظ؟'), 'keysTitle' => t('اختصارات لوحة المفاتيح'), 'close' => t('إغلاق'), 'keys' => au_keys()]) ?>;</script>

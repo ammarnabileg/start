@@ -56,7 +56,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   function allSvc() { var a = V.kb.slice(); svcSel.forEach(function (s) { if (a.indexOf(s) < 0) a.push(s); }); return a; }
   function drawPick() {
     pick.innerHTML = svcSel.map(function (s) { return '<i>' + esc(s) + '<button type="button" data-x="' + esc(s) + '" aria-label="' + esc((L.rmSvc || '%s').replace('%s', s)) + '">×</button></i>'; }).join('');
-    pkBox.classList.toggle('has', svcSel.length > 0);
+    pkBox.classList.toggle('has', svcSel.length > 0); drawSec();
     var v = (pkQ.value || '').trim(), lv = v.toLowerCase();
     pkList.innerHTML = allSvc().filter(function (s) { return !lv || s.toLowerCase().indexOf(lv) >= 0; }).map(function (s) { return '<label><input type="checkbox" value="' + esc(s) + '"' + (svcSel.indexOf(s) >= 0 ? ' checked' : '') + '><span>' + esc(s) + '</span></label>'; }).join('');
     var exists = allSvc().some(function (s) { return s.toLowerCase() === lv; });
@@ -75,7 +75,13 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   function drawStars(n) { f.rating.value = n; stars.querySelectorAll('[data-r]').forEach(function (b) { b.classList.toggle('on', +b.dataset.r <= n); b.setAttribute('aria-pressed', String(+b.dataset.r === +n)); }); }
   stars.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (b) { drawStars(+b.dataset.r === +f.rating.value ? 0 : +b.dataset.r); mark(); } });
 
-  (function () { var kp = document.getElementById('vd-kp'), hb = document.getElementById('vd-t').parentNode; hb.appendChild(kp); kp.classList.add('in-head');
+  // القطاعات أعلى النافذة: من خدمات الشركة، أو خدمات من يوزّع لهم، بحسب نطاق كل خدمة في قاعدة المعرفة
+  var secB = document.createElement('div'), secOf = [], secOn = 0; secB.id = 'vd-sec'; secB.className = 'vd-secs'; secB.hidden = true;
+  function drawSec() { var m = {}, o = []; svcSel.concat(secOf).forEach(function (s) { (V.kbS[String(s).toLowerCase()] || []).forEach(function (c) { if (!m[c]) { m[c] = []; o.push(c); } if (m[c].indexOf(s) < 0) m[c].push(s); }); });
+    var ask = !o.length && !svcSel.length && !secOf.length && V.edit && Object.keys(V.kbS).length; secB.hidden = !secOn || !(o.length || ask);
+    secB.innerHTML = o.length ? '<span class="vd-secs-l">' + esc(V.B.sec) + '</span>' + o.map(function (c) { return '<span class="vd-secs-i" title="' + esc(m[c].join(L.sep || '، ')) + '"><bdi>' + esc(c) + '</bdi></span>'; }).join('') : (ask ? '<button type="button" class="link">' + esc(V.B.secAdd) + '</button>' : ''); }
+  secB.addEventListener('click', function (e) { if (!e.target.closest('button')) return; tab('info'); pkBox.scrollIntoView({ block: 'center' }); pkQ.focus({ preventScroll: true }); });
+  (function () { var kp = document.getElementById('vd-kp'), hb = document.getElementById('vd-t').parentNode; hb.appendChild(secB); hb.appendChild(kp); kp.classList.add('in-head');
     var hd = dlg.querySelector('.mk-dlg-head'); if (window.ResizeObserver) new ResizeObserver(function () { dlg.style.setProperty('--vdh', hd.offsetHeight + 'px'); }).observe(hd); })();
   // الشعار فوق الحرف الأول، ويبقى الحرف إن لم يوجد شعار
   // سجل النشاط: يُجلب عند فتحه فقط
@@ -170,7 +176,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
         '<div class="vd-d-p"><p class="vd-d-l">' + esc(L.people) + ' (' + (d.contacts || []).length + ')</p>' + plist(d.contacts || [], d.id) + '</div></div>'; }).join('') : '<p class="text-sm text-ink-500">' + esc(isD ? L.noVend : L.noDist) + '</p>'; }
   function svcs(x) { try { var a = JSON.parse(x || '[]'); if (typeof a === 'string') a = JSON.parse(a); return (Array.isArray(a) ? a : []).filter(function (t) { return typeof t === 'string' && t.trim() && t !== '[]'; }); } catch (e) { return []; } }
   function drawKp(j) { var k = document.getElementById('vd-kp'), v = j.v || {}, d = isD, both = (+v.is_vendor || (j.dist || []).length) && (+v.is_dist || (j.of || []).length), w = v.wa || '', n = d ? (j.of || []).length : (j.dist || []).length, pp = (j.contacts || []).length;
-    var via = document.getElementById('vd-via'), u = {}; (j.of || []).forEach(function (o) { svcs(o.services).forEach(function (x) { (u[x] = u[x] || []).push(o.name); }); }); var ks = Object.keys(u);
+    var via = document.getElementById('vd-via'), u = {}; (j.of || []).forEach(function (o) { svcs(o.services).forEach(function (x) { (u[x] = u[x] || []).push(o.name); }); }); var ks = Object.keys(u); secOf = ks; secOn = 1; drawSec();
     via.hidden = !(j.of || []).length; via.innerHTML = '<p class="vd-via-h">' + ic('share', 'w-3.5 h-3.5') + esc(L.via) + ' <b>' + ks.length + '</b></p>' + (ks.length ? '<div class="vd-via-l">' + ks.map(function (x) { return '<span class="vd-via-i"><b>' + esc(x) + '</b><small>' + esc(u[x].join(L.sep || '، ')) + '</small></span>'; }).join('') + '</div>' : '<p class="vd-via-0">' + esc(L.viaNone) + '</p>');
     k.innerHTML = (+v.is_vendor ? '<span class="vd-kp-role v">' + ic('building', 'w-3.5 h-3.5') + esc(L.kpV) + '</span>' : '') + (+v.is_dist ? '<span class="vd-kp-role d">' + ic('share', 'w-3.5 h-3.5') + esc(L.kpD) + '</span>' : '') + (v.status ? '<span class="vd-st vd-st-' + v.status + '">' + esc((L.st || {})[v.status] || v.status) + '</span>' : '') + (+v.rating ? '<span class="vd-stars">' + '★'.repeat(+v.rating) + '</span>' : '') +
       '<button type="button" class="vd-kp-c" data-kt="dist">' + esc(vdN((j.dist || []).length, 'dist')) + '</button>' + ((j.of || []).length ? '<button type="button" class="vd-kp-c" data-kt="of">' + esc(vdN((j.of || []).length, 'vend')) + '</button>' : '') + '<button type="button" class="vd-kp-c" data-kt="ppl">' + esc(vdN(pp, 'ppl')) + '</button><span class="ms-auto"></span>' +
@@ -181,7 +187,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   document.getElementById('vd-kp').addEventListener('click', function (e) { var b = e.target.closest('[data-kt]'); if (b) tab(b.dataset.kt); });
   var seq = 0; // رد متأخر لشركة سابقة لا يُعرض فوق الشركة المفتوحة
   function refresh() { var id = cur, s = ++seq; return post({ action: 'get', id: id }).then(function (j) { if (s !== seq || id !== cur) return; if (j.ok) draw(j); else toast(j.error || L.err, 'error'); }); }
-  function reset() { f.reset(); f.id.value = ''; svcSel = []; drawPick(); drawStars(0); blank(document.getElementById('vd-df')); dlg.querySelectorAll('.vd-pform').forEach(blank); document.getElementById('vd-dadd').open = false; tab('info'); }
+  function reset() { f.reset(); f.id.value = ''; svcSel = []; secOf = []; secOn = 0; drawPick(); drawStars(0); blank(document.getElementById('vd-df')); dlg.querySelectorAll('.vd-pform').forEach(blank); document.getElementById('vd-dadd').open = false; tab('info'); }
   function lockTabs(on) { tabs.querySelectorAll('[data-tab=ppl],[data-tab=dist],[data-tab=of],[data-tab=rfq]').forEach(function (b) { b.disabled = on; }); }
   // تغييرات غير محفوظة + Ctrl+S
   var dirtyEl = document.getElementById('vd-dirty');
@@ -193,6 +199,25 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   function forms() { return [].filter.call(dlg.querySelectorAll('.vd-pform,#vd-df'), function (fm) { return sig(fm) !== (fm._s || ''); }); }
   function dirty() { return !dirtyEl.hidden || forms().length > 0; }
   function typed() { return forms().map(function (fm) { return { df: fm.id && fm.getAttribute('id') === 'vd-df', at: cur, vid: fm.dataset.vid, s: fm._s, v: [].map.call(fm.elements, function (x) { return [x.name, x.value, x.checked]; }) }; }); }
+  // نبذة الشركة من موقعها: تُقرأ بعد ثبات النافذة على الشركة، فلا يُقرأ موقع لكل ضغطة «التالي»
+  var vb = document.getElementById('vd-brief'), vbB = document.getElementById('vb-b'), vbRe = document.getElementById('vb-re'), B = V.B, vbT = 0, vbN = 0;
+  function vbLink(u, h, c) { return /^https?:\/\//i.test(u || '') ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer"' + (c ? ' class="' + c + '"' : '') + '>' + h + '</a>' : h; }
+  function vbMsg(t, btn, dom) { vbB.innerHTML = '<p class="vb-m">' + esc(t) + '</p>' + (btn || dom ? '<p class="vb-a">' + (btn ? '<button type="button" class="btn-ghost" data-vb-go>' + esc(B.retry) + '</button>' : '') + (dom ? vbLink('https://' + dom, esc(B.site), 'link') : '') + '</p>' : ''); }
+  function vbDay(s) { return new Date(s * 1000).toLocaleDateString(document.documentElement.lang || 'ar', { dateStyle: 'medium' }); }
+  function vbDraw(j) { var d = j.d, s = d.src || {}, txt = [d.desc, d.about].filter(Boolean).join('\n'), rows = '';
+    ['founded', 'staff', 'countries'].forEach(function (k) { if ((d.facts || {})[k]) rows += '<div><dt>' + esc(B[k]) + '</dt><dd>' + vbLink(s[k], '<bdi>' + esc(d.facts[k]) + '</bdi>') + '</dd></div>'; });
+    ['address', 'email', 'phone'].forEach(function (k) { if (!d[k]) return; var can = k !== 'address' && !f[k].value.trim(); rows += '<div' + (k === 'address' ? ' class="w"' : '') + '><dt>' + esc(B[k]) + '</dt><dd><bdi' + (k === 'address' ? '' : ' dir="ltr"') + '>' + esc(d[k]) + '</bdi>' + (can ? '<button type="button" class="link" data-vb-use="' + k + '" data-v="' + esc(d[k]) + '">' + esc(B.use) + '</button>' : '') + '</dd></div>'; });
+    var pr = (d.products || []).map(function (p) { return vbLink(p.u, '<bdi>' + esc(p.n) + '</bdi>', 'vb-p'); }).join(''), so = Object.keys(d.social || {}).map(function (k) { return vbLink(d.social[k], esc({ x: 'X', linkedin: 'LinkedIn', youtube: 'YouTube', tiktok: 'TikTok', facebook: 'Facebook', instagram: 'Instagram' }[k] || k), 'link'); }).join('');
+    vbB.innerHTML = (txt ? '<p class="vb-x" id="vb-x" dir="auto">' + esc(txt) + '</p><button type="button" class="link vb-mr" data-vb-more aria-expanded="false" aria-controls="vb-x" hidden>' + esc(B.more) + '</button>' : '') + (rows ? '<dl class="vb-f">' + rows + '</dl>' : '') + (pr ? '<p class="vd-lbl">' + esc(B.products) + '</p><div class="vb-ps">' + pr + '</div>' : '') + (so ? '<p class="vb-a">' + so + '</p>' : '')
+      + '<p class="vb-s">' + (j.stale ? esc(B.stale.replace('%s', vbDay(j.stale))) : B.from.split(/(%1\$s|%2\$s)/).map(function (x) { return x === '%1$s' ? vbLink((d.pages || [])[0], '<bdi>' + esc(j.dom) + '</bdi>', 'link') : (x === '%2$s' ? esc(vbDay(j.at)) : esc(x)); }).join('')) + '</p>';
+    var x = document.getElementById('vb-x'); if (x) requestAnimationFrame(function () { x.nextElementSibling.hidden = x.scrollHeight <= x.clientHeight + 2; }); }
+  function vbLoad(re, tries) { clearTimeout(vbT); var id = cur, n = ++vbN; vb.hidden = !id; vbRe.hidden = true; if (!id) { vbB.innerHTML = ''; return; } vb.setAttribute('aria-busy', 'true'); vbB.innerHTML = '<p class="vb-m">' + esc(B.load) + '</p><div class="h-3 mk-sk"></div><div class="h-3 mk-sk"></div>';
+    vbT = setTimeout(function () { fetch(V.url + (V.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=brief&id=' + id + (re ? '&re=1' : ''), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (n !== vbN) return; if (!j.ok) throw 0;
+      if (j.busy && (tries || 0) < 5) { vbT = setTimeout(function () { if (n === vbN) vbLoad(re, (tries || 0) + 1); }, 3500); return; }
+      vb.removeAttribute('aria-busy'); if (j.none) return vbMsg(B.none); if (j.busy) return vbMsg(B.busy, 1, j.dom); vbRe.hidden = false; if (j.d) vbDraw(j); else vbMsg(B[j.err] || B.err, 0, j.dom); }).catch(function () { if (n !== vbN) return; vb.removeAttribute('aria-busy'); vbMsg(B.err, 1); }); }, re || tries ? 0 : 350); }
+  vbRe.addEventListener('click', function () { vbLoad(1); });
+  vb.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-vb-go')) return vbLoad(1); if (b.hasAttribute('data-vb-more')) { var o = vb.classList.toggle('on'); b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.textContent = o ? B.less : B.more; return; }
+    if (b.dataset.vbUse) { f[b.dataset.vbUse].value = b.dataset.v; mark(); b.outerHTML = '<small role="status">' + esc(B.used) + '</small>'; } });
   function retype(a) { a.forEach(function (k) { if (k.at !== cur) return; var fm = k.df ? document.getElementById('vd-df') : dlg.querySelector('.vd-pform[data-vid="' + k.vid + '"]'); if (!fm) return; var d = fm.closest('details'); d.hidden = false; d.open = true; fm._s = k.s; if (k.df) return;
     [].forEach.call(fm.elements, function (x, i) { if (k.v[i] && x.name && x.name === k.v[i][0]) { x.value = k.v[i][1]; x.checked = k.v[i][2]; } }); }); }
   function blank(fm) { fm.reset(); fm.id.value = ''; fm._s = ''; }
@@ -200,7 +225,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   dlg.addEventListener('input', function (e) { var q = e.target.closest('[data-pq]'); if (!q) return; var v = q.value.trim().toLowerCase(); q.closest('.vd-p2-tb').parentNode.querySelectorAll(':scope > .vd-p2').forEach(function (r) { r.hidden = v && r.dataset.q.indexOf(v) < 0; }); });
   document.getElementById('vd-dmode').addEventListener('click', function (e) { var b = e.target.closest('[data-dm]'); if (b && lastJ) { dMode = b.dataset.dm; lq.value = ''; lr.hidden = true; draw(lastJ); } });
   document.addEventListener('click', function (e) { var vo = e.target.closest('[data-vopen]'); if (!vo || !+vo.dataset.vopen) return; e.preventDefault(); e.stopPropagation(); open(+vo.dataset.vopen, vo.dataset.vtab || 'dist', vo.hasAttribute('data-vfind')); }, true);
-  function openNew() { document.getElementById('vd-cplink').hidden = true; dMode = ''; cur = 0; seq++; document.getElementById('vd-nav').hidden = true; reset(); dirtyEl.hidden = true; document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); top0(); setTimeout(function () { f.name.focus({ preventScroll: true }); }, 50); }
+  function openNew() { document.getElementById('vd-cplink').hidden = true; dMode = ''; cur = 0; seq++; document.getElementById('vd-nav').hidden = true; reset(); dirtyEl.hidden = true; document.getElementById('vd-kp').hidden = true; document.getElementById('vd-via').hidden = true; head(null); vbLoad(); lockTabs(true); document.getElementById('vd-ppl-n').textContent = ''; document.getElementById('vd-dist-n').textContent = ''; document.getElementById('vd-del').classList.add('hidden'); dlg.showModal(); top0(); setTimeout(function () { f.name.focus({ preventScroll: true }); }, 50); }
   function fill(v) { ['name', 'domain', 'email', 'phone', 'country', 'city', 'notes'].forEach(function (k) { f[k].value = v[k] || ''; }); (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = (v.services || []).slice(); drawPick(); drawStars(+v.rating || 0); }
   function top0() { [dlg].concat([].slice.call(dlg.querySelectorAll('*'))).forEach(function (x) { if (x.scrollTop) x.scrollTop = 0; }); } // شركة أخرى تبدأ من أعلى النافذة
   function rowsVis() { return Array.prototype.filter.call(document.querySelectorAll('#vd [data-mk-row]'), function (r) { return r.offsetParent !== null; }); }
@@ -213,7 +238,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
     document.getElementById('vd-del').classList.add('hidden'); f.setAttribute('aria-busy', 'true'); var s = ++seq;
     post({ action: 'get', id: id }).then(function (j) { if (s !== seq) return; f.removeAttribute('aria-busy'); if (!j.ok) { toast(j.error || L.err, 'error'); dlg.close(); return; } document.getElementById('vd-cplink').hidden = false; var v = j.v; rev = v.rev || ''; orig = { name: v.name, domain: v.domain, email: v.email, phone: v.phone, country: v.country, city: v.city, notes: v.notes, rating: +v.rating || 0, status: v.status, services: v.services || [] }; head(v);
       ['id', 'name', 'domain', 'email', 'phone', 'country', 'city', 'notes'].forEach(function (k) { f[k].value = v[k] || ''; });
-      (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = v.services || []; drawPick(); drawStars(+v.rating || 0);
+      (f.querySelector('[name=status][value="' + v.status + '"]') || {}).checked = true; svcSel = v.services || []; drawPick(); drawStars(+v.rating || 0); vb.classList.remove('on'); vbLoad();
       document.getElementById('vd-del').classList.toggle('hidden', !v.can_del); draw(j); }); }
   [document.getElementById('vd-new')].concat([].slice.call(root.querySelectorAll('[data-vd-new]'))).forEach(function (b) { if (b) b.addEventListener('click', openNew); });
   dlg.addEventListener('click', function (e) { if ((e.target === dlg && !(function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })(dlg.getBoundingClientRect())) || e.target.closest('[data-close]')) leave(); });

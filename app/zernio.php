@@ -173,28 +173,29 @@ class Zernio
      * بعدها الطلبات العادية بتلاقيهم جاهزين، فوقت الصفحة = أبطأ طلب بس مش مجموعهم.
      * $reqs = [[path, query], ...]
      */
-    public function prefetch(array $reqs): void
+    public function prefetch(array $reqs, int $timeout = 15): ?array
     {
-        if (defined('DEMO_MODE') && DEMO_MODE) return; // الديمو: الطلبات العادية بتروح للمحاكي مباشرة
-        if (self::$noCache || self::isSlow() || !function_exists('curl_multi_init') || !($dir = self::cacheDir())) return;
+        $ok = []; // مفاتيح $reqs الجاهزة في الكاش بعد الجلب؛ null = لا جلب مسبق هنا
+        if (defined('DEMO_MODE') && DEMO_MODE) return null; // الديمو: الطلبات العادية بتروح للمحاكي مباشرة
+        if (self::$noCache || self::isSlow() || !function_exists('curl_multi_init') || !($dir = self::cacheDir())) return null;
         $mh = curl_multi_init(); $jobs = [];
-        foreach ($reqs as $r) {
+        foreach ($reqs as $rk => $r) {
             [$path, $query] = $r + [1 => []]; $ttl = self::ttl($path); if ($ttl <= 0) continue;
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; }); ksort($q);
             $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
             $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
-            if (is_file($f) && filemtime($f) > time() - $ttl) continue; // جاهز في الكاش
+            if (is_file($f) && filemtime($f) > time() - $ttl) { $ok[] = $rk; continue; } // جاهز في الكاش
             self::miss();
             $ch = net_curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 6,
                 CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
-            curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f];
+            curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f, $rk];
         }
         if ($jobs) {
             $sp = sess_pause();
             do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
             sess_resume($sp);
-            foreach ($jobs as [$ch, $f]) {
+            foreach ($jobs as [$ch, $f, $rk]) {
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $raw = curl_multi_getcontent($ch);
                 if ($code === 0 && $raw === '' && (curl_getinfo($ch, CURLINFO_TOTAL_TIME) >= 14)) self::markSlow(); // اتأخر لحد الحد: الخدمة بطيئة، باقي الطلبات ماتستناش
                 // الأخطاء مابتتحفظش: الطلب العادي بعدين هيجربها ويتعامل مع الخطأ زي الأول
@@ -202,12 +203,13 @@ class Zernio
                 if ($code === 422 && strpos((string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL), '/v1/ads/accounts?') !== false && preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first/i', (string)$raw)) { $code = 200; $raw = '{"accounts":[]}'; }
                 if ($code >= 200 && $code < 300 && is_array($d = json_decode((string)$raw, true))) {
                     @mkdir(dirname($f), 0750, true); $tmp = $f . '.' . getmypid() . '.tmp';
-                    if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $f);
+                    if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false && @rename($tmp, $f)) $ok[] = $rk;
                 }
                 curl_multi_remove_handle($mh, $ch); curl_close($ch);
             }
         }
         curl_multi_close($mh);
+        return $ok;
     }
 
     /**
@@ -536,13 +538,19 @@ class Zernio
         return $this->request('GET', '/v1/inbox/conversations', $filters);
     }
 
-    public function messages(string $conversationId, string $accountId): array
+    /** أحدث 100 رسالة مرتبة من الأقدم إلى الأحدث، و$cursor لما قبلها. الترتيب الافتراضي في الخدمة يبدأ من أول المحادثة، فيغيب آخرها إن زادت على 100 */
+    public function messages(string $conversationId, string $accountId, ?string $cursor = null): array
     {
-        return $this->request('GET', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/messages', [
-            'accountId' => $accountId,
-            'limit' => 100,
-        ]);
+        $r = $this->request('GET', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/messages', self::messagesQuery($accountId, $cursor));
+        $l = $r['messages'] ?? null;
+        if (is_array($l) && count($l) > 1) {
+            $at = function ($m) { return strtotime((string)($m['createdAt'] ?? '')) ?: 0; };
+            if (isset($r['sortOrderApplied']) ? $r['sortOrderApplied'] === 'desc' : $at($l[0]) > $at($l[count($l) - 1])) $r['messages'] = array_reverse($l);
+        }
+        if (is_array($l)) $r['sortOrderApplied'] = 'asc';
+        return $r;
     }
+    public static function messagesQuery(string $accountId, ?string $cursor = null): array { return ['accountId' => $accountId, 'limit' => 100, 'sortOrder' => 'desc'] + ($cursor !== null && $cursor !== '' ? ['cursor' => $cursor] : []); }
 
     /**
      * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).
@@ -629,12 +637,21 @@ class Zernio
         return $this->request('GET', '/v1/inbox/comments', $filters);
     }
 
-    public function comments(string $postId, string $accountId): array
+    /** $pages: كم مئة تعليق تُقرأ متتابعة. pagination في النتيجة لآخر صفحة قُرئت */
+    public function comments(string $postId, string $accountId, int $pages = 1): array
     {
-        return $this->request('GET', '/v1/inbox/comments/' . rawurlencode($postId), [
-            'accountId' => $accountId,
-            'limit' => 100,
-        ]);
+        $out = []; $cur = null; $seen = [];
+        for ($i = 0; $i < $pages; $i++) {
+            $r = $this->request('GET', '/v1/inbox/comments/' . rawurlencode($postId), ['accountId' => $accountId, 'limit' => 100] + ($cur !== null ? ['cursor' => $cur] : []));
+            if (!$i && $pages === 1) return $r;
+            if (!$i) $out = ['comments' => []] + $r;
+            foreach ((array)($r['comments'] ?? $r['data'] ?? []) as $c) { $id = (string)($c['id'] ?? ''); if ($id !== '' && isset($seen[$id])) continue; $seen[$id] = 1; $out['comments'][] = $c; }
+            $out['pagination'] = (array)($r['pagination'] ?? []);
+            $nx = (string)($out['pagination']['cursor'] ?? $out['pagination']['nextCursor'] ?? '');
+            if (empty($out['pagination']['hasMore']) || $nx === '' || $nx === $cur) break;
+            $cur = $nx;
+        }
+        return $out;
     }
 
     public function replyComment(string $postId, string $accountId, string $text, ?string $commentId = null): array
@@ -754,15 +771,17 @@ class ZernioMulti extends Zernio
 
     /** profileId: لو الصفحة سابتاه فاضي، كل اتصال بياخد البروفايل المختار بتاعه */
     /** الجلب المتوازي: كل طلب بيروح للاتصال اللي هيتطلب منه فعلًا (نفس توجيه request) */
-    public function prefetch(array $reqs): void
+    public function prefetch(array $reqs, int $timeout = 15): ?array
     {
         $by = [];
-        foreach ($reqs as $r) {
+        foreach ($reqs as $rk => $r) {
             [$path, $query] = $r + [1 => []];
-            if (count($this->clients) === 1) { $id = $this->firstId(); $by[$id][] = [$path, $this->q($id, $query)]; continue; }
-            if (!empty($query['profileId'])) foreach ($this->profiles as $id => $p) if ($p === $query['profileId']) { $by[$id][] = [$path, $query]; break; }
+            if (count($this->clients) === 1) { $id = $this->firstId(); $by[$id][$rk] = [$path, $this->q($id, $query)]; continue; }
+            $acc = self::accountIn($path, $query, null); if ($acc !== null && ($id = $this->connectionOf($acc)) !== null) { $by[$id][$rk] = [$path, $this->q($id, $query)]; continue; }
+            if (!empty($query['profileId'])) foreach ($this->profiles as $id => $p) if ($p === $query['profileId']) { $by[$id][$rk] = [$path, $query]; break; }
         }
-        foreach ($by as $id => $list) $this->clients[$id]->prefetch($list);
+        $ok = []; foreach ($by as $id => $list) { $k = $this->clients[$id]->prefetch($list, $timeout); if ($k === null) return null; $ok = array_merge($ok, $k); }
+        return $ok;
     }
 
     private function q(int $id, array $query): array

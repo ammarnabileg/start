@@ -10,6 +10,7 @@ $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 $act = $isPost ? msg_in($_POST, 'action') : '';
 $accDenied = $accId !== '' && !post_ok($z, $postId, $accId);
 $accAllowed = acc_allowed();
+$cmPages = mo_cm_pages(); $cmMore = false; // كل صفحة 100 تعليق، حتى 1000
 
 // أدوات الفريق (ردود محفوظة)
 if ($isPost && strpos($act, 'reply_') === 0) team_post($act);
@@ -70,7 +71,7 @@ if ($isPost && strpos($act, 'c_') === 0) {
         if (!ai_connection() || !can('ai.use') || !ai_feature_on('classify_btn')) $J(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
         $all = [];
         $walk = function ($list) use (&$walk, &$all) { foreach ($list as $c) { $all[(string)$c['id']] = $c; $walk($c['replies'] ?? []); } };
-        try { $walk($z->comments($postId, $accId)['comments'] ?? []); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
+        try { $walk($z->comments($postId, $accId, mo_cm_pages())['comments'] ?? []); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
         $todo = array_values(array_filter(array_intersect_key($all, array_flip($ids)), function ($c) { return empty($c['from']['isOwner']) && trim((string)($c['message'] ?? '')) !== '' && !ai_tag_only((string)$c['message']); }));
         if (!$todo) $J(['ok' => true, 'done' => 0, 'failed' => count($ids), 'why' => t('التعليقات المحددة بلا نص يمكن تحليله.')]);
         $n = 0;
@@ -140,7 +141,7 @@ if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.'))
 if ($isPost) {
     $commentId = msg_in($_POST, 'comment_id');
     if ($act === '') $act = 'reply';
-    $back = url('comments', $here + ['post' => $postId, 'a' => $accId]);
+    $back = url('comments', $here + ['post' => $postId, 'a' => $accId] + ($cmPages > 1 ? ['n' => $cmPages] : []));
     if (!$z || $postId === '' || $accId === '') { flash('error', !$z ? ($err ?: t('اربط حسابات التواصل أولًا.')) : t('اختر منشورًا أولًا.')); redirect($back); }
     if (!can('comments.reply')) { flash('error', t('ليست لديك صلاحية.')); redirect($back); }
     try {
@@ -217,7 +218,8 @@ if ($z && empty($shell)) {
     // تعطّل القائمة لا يمنع عرض التعليقات، والعكس
     if ($postId !== '' && $accId !== '') {
         try {
-            $comments = $z->comments($postId, $accId)['comments'] ?? [];
+            $cr = $z->comments($postId, $accId, $cmPages); $comments = $cr['comments'] ?? [];
+            $cmMore = !empty($cr['pagination']['hasMore']);
             // منشور من صفحة أقدم: منصته من الحساب نفسه بدل عنوان فارغ
             if (!$current) foreach (ip_accounts($z) as $a) if ((string)$a['_id'] === $accId) $current = ['id' => $postId, 'accountId' => $accId, 'platform' => $a['platform'] ?? '', 'partial' => true];
         } catch (Throwable $ex) {
@@ -282,7 +284,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     <?php
 }
 
-render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $here, $cursor, $showAll) {
+render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $here, $cursor, $showAll, $cmPages, $cmMore) {
     $shell = !empty($GLOBALS['cm_shell']);
     if (!$z) { no_api_box(); return; }
     $retry = '<a class="btn-ghost !py-1.5 !text-xs" href="' . e(url('comments', $here + ['post' => $postId, 'a' => $accId])) . '">' . e(t('إعادة المحاولة')) . '</a>';
@@ -429,8 +431,10 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_replies($comments) ?>"></i><?php endif; ?>
             <?php ob_start(); foreach ($comments as $c) comment_block($c, $labels, false, $cx); echo preg_replace('/>\s{2,}</', '> <', (string)ob_get_clean()); // مسافات القالب بين الوسوم وحدها، لا نص التعليق ?>
+            <?php if ($cmMore && $cmPages < 10): ?><p class="text-center"><a href="<?= e(url('comments', $here + ['post' => $postId, 'a' => $accId, 'n' => $cmPages + 1])) ?>" data-cm-more class="btn-ghost !text-xs"><?= e(t('تعليقات أخرى (المحمّل %s من %s)', $totalC, max($totalC, $realC))) ?></a></p><?php elseif ($cmMore): ?><p class="text-center text-xs text-ink-500"><?= e(t('يظهر أول %s تعليق. البقية على المنصة نفسها.', $totalC)) ?></p><?php endif; ?>
           <?= live_mark('/thread') ?></div>
           <div id="cm-none" class="hidden px-4 py-2 text-xs text-ink-600 border-t border-ink-100 text-center"><?= e(t('لا توجد تعليقات تطابق الفلاتر الحالية.')) ?> <button type="button" id="cm-freset" class="link"><?= e(t('امسح الفلاتر')) ?></button></div>
+          <div id="cm-left" class="hidden shrink-0 border-t border-amber-200 bg-amber-50 px-3 py-2 flex-wrap items-center gap-2 text-xs text-amber-900" role="status"><span class="flex-1"></span><button type="button" data-cl="go" class="btn-ghost !py-1.5 !text-xs"><?= e(t('إكمال الرد')) ?></button><button type="button" data-cl="no" class="link text-xs"><?= e(t('تجاهل')) ?></button></div>
           <!-- شريط الإجراءات على المحدد -->
           <div id="cm-bar" class="hidden shrink-0 border-t border-ink-200 bg-white px-3 py-2 flex flex-wrap items-center gap-1.5">
             <b class="text-xs text-ink-900" id="cm-n">0</b><span class="text-xs text-ink-500 me-2"><?= e(t('محدد')) ?></span>
@@ -489,6 +493,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <div class="p-5 space-y-3">
           <textarea name="message" data-saved-replies data-ai="improve,shorten,tone_friendly" rows="4" required maxlength="1900" dir="auto" aria-label="<?= e(t('نص الرسالة')) ?>" class="input text-sm" placeholder="<?= e(t('أهلًا {name}، شكرًا لتعليقك! بعتنالك التفاصيل في الخاص.')) ?>"></textarea>
           <p class="text-xs text-ink-500 -mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
+          <p id="cm-prev" class="hidden rounded-xl bg-ink-50 border border-ink-200 px-3 py-2 text-sm text-ink-800" dir="auto"></p>
           <?php if ($aiOn): ?><label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="vary" value="1" class="mt-1" checked><span><b class="text-ink-900"><?= e(t('صياغة مختلفة لكل تعليق')) ?></b><span class="block text-xs text-ink-500"><?= e(t('حتى لا تبدو الردود آلية ولا يعدّها فيسبوك رسائل مزعجة. يستهلك طلبًا لكل تعليق.')) ?></span></span></label><?php endif; ?>
           <div id="cm-ans" class="hidden rounded-xl border border-ink-200 p-3 text-sm space-y-2"><p class="text-ink-700"></p><label class="flex items-center gap-2.5"><input type="checkbox" name="again" value="1"><span><?= e(t('تضمينها والرد عليها مرة أخرى')) ?></span></label></div>
           <div id="cm-prog" class="hidden"><div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-brand-600 to-lime-500 transition-all" style="width:0"></div></div><p class="text-xs text-ink-500 mt-1.5" role="status"></p></div>
@@ -496,8 +501,8 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-ink-200"><span id="cm-err" role="alert" class="text-xs text-red-600 basis-full empty:hidden"></span><button type="button" data-cm-close class="ms-auto btn-ghost"><?= e(t('إلغاء')) ?></button><button type="submit" id="cm-go" class="btn-primary"><?= e(t('ابدأ الرد')) ?></button></div>
       </form>
     </dialog>
-    <script>window.CMX = <?= json_encode(['ansN' => t('%s من المحدد ردّت عليه الصفحة من قبل، وسيُستبعد.'), 'ansAll' => t('كل المحدد ردّت عليه الصفحة من قبل. اختر «تضمينها» للرد مرة أخرى.'), 'skipN' => t('استُبعد %s لأن الصفحة ردّت عليه.'), 'busyN' => t('%s يرد عليه زميل الآن.'), 'unsN' => t('%s لم يصلنا تأكيده وربما نُشر. راجعه قبل إعادة الرد.'), 'partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <script>window.SAVED_REPLIES = <?= json_encode(['me' => (string)(current_user()['name'] ?? ''), 'co' => (string)ws('name'), 'vars' => t('متغيرات تُملأ وحدها: {الاسم} اسم العميل، {أنا} اسمك، {الشركة} اسم شركتك.'), 'delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.CMX = <?= json_encode(['ws' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), 'prev' => t('مثال لما سيُنشر: %s'), 'prevNo' => t('(بلا اسم)'), 'left' => t('توقف رد جماعي قبل أن يكتمل. التعليقات الباقية: %s.'), 'ansN' => t('%s من المحدد ردّت عليه الصفحة من قبل، وسيُستبعد.'), 'ansAll' => t('كل المحدد ردّت عليه الصفحة من قبل. اختر «تضمينها» للرد مرة أخرى.'), 'skipN' => t('استُبعد %s لأن الصفحة ردّت عليه.'), 'busyN' => t('%s يرد عليه زميل الآن.'), 'unsN' => t('%s لم يصلنا تأكيده وربما نُشر. راجعه قبل إعادة الرد.'), 'partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.SAVED_REPLIES = <?= json_encode(['me' => (string)(current_user()['name'] ?? ''), 'co' => (string)ws('name'), 'vars' => t('متغيرات تُملأ وحدها: {الاسم} اسم العميل، {أنا} اسمك، {الشركة} اسم شركتك.'), 'delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'swap' => t('استبدل'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/comments.js?v=<?= asset_v('assets/comments.js') ?>"></script>
     <script>window.CMXU = <?= json_encode(['ws' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًا.'), 'close' => t('إغلاق'), 'prev' => t('النتيجة السابقة'), 'nextHit' => t('النتيجة التالية'), 'near' => t('بقي %s حرف'),
@@ -506,7 +511,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
       'nextUn' => t('التعليق التالي من غير رد'), 'allAnswered' => t('كل التعليقات متردّ عليها'),
       'keysTitle' => t('اختصارات الكيبورد'), 'keys' => [['j k', t('المنشور التالي / السابق')], ['u', t('التعليق التالي من غير رد')], ['r', t('اكتب رد')], ['/', t('ابحث في المنشورات')], ['Ctrl F', t('بحث في التعليقات')], ['g', t('انزل لآخر تعليق')], ['#', t('الردود المحفوظة')], ['?', t('الاختصارات')]]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/comments-ux.js?v=<?= asset_v('assets/comments-ux.js') ?>"></script>
-    <script>window.CMT = <?= json_encode(['crm' => $crmOn, 'del' => t('حذف'), 'delQ' => t('حذف هذا الرد الجاهز؟'), 'partNote' => t('السحب بين أصحاب %s تعليق محمّل فقط، والمنشور عليه أكثر.'), 'few' => t('المطابقون أقل من العدد المطلوب.'), 'copyWin' => t('نسخ النتيجة'), 'copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًا.'), 'refresh' => t('تحديث القائمة'), 'fansPart' => t('تعذّرت قراءة %s منشور، فالقائمة غير كاملة.'),
+    <script>window.CMT = <?= json_encode(['tz' => site_timezone(), 'crm' => $crmOn, 'del' => t('حذف'), 'delQ' => t('حذف هذا الرد الجاهز؟'), 'partNote' => t('السحب بين أصحاب %s تعليق محمّل فقط، والمنشور عليه أكثر.'), 'few' => t('المطابقون أقل من العدد المطلوب.'), 'copyWin' => t('نسخ النتيجة'), 'copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد النص وانسخه يدويًا.'), 'refresh' => t('تحديث القائمة'), 'fansPart' => t('تعذّرت قراءة %s منشور، فالقائمة غير كاملة.'),
       'none' => t('لا أحد يطابق الشروط.'), 'win' => t('الفايز'), 'wins' => t('الفايزين'), 'of' => t('من %s مشارك'), 'saved' => t('اتحفظ ✓'), 'hidden' => t('اتخفى %s تعليق'), 'empty' => t('لا توجد ردود لهذا المنشور بعد.'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'),
       'cm' => t('%s تعليق'), 'onp' => t('على %s منشور'), 'price' => t('💰 سأل عن السعر %s'), 'lead' => t('ضيفه Lead'), 'loading' => t('بنحمّل…'), 'noFans' => t('لا توجد تعليقات كافية.'), 'confirmRun' => t('هنلف على آخر 8 منشورات ونخفي المطابق. تكمل؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/comments-tools.js?v=<?= asset_v('assets/comments-tools.js') ?>"></script>

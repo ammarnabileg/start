@@ -1819,4 +1819,17 @@ return [
     '130_crm_opps' => [
         "ALTER TABLE crm_deals ADD COLUMN ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN ref_key VARCHAR(80) NOT NULL DEFAULT '', ADD COLUMN our_ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN phase VARCHAR(60) NOT NULL DEFAULT '', ADD COLUMN note TEXT NULL, ADD INDEX ws_ref (workspace_id, ref_key), ADD INDEX ws_our (workspace_id, our_ref)",
     ],
+    // حملات الرسائل: خياراتها وسبب توقفها في صفها لا في الإعدادات، وفهارس للطابور والقائمة. والاختصار الواحد لرد محفوظ واحد:
+    // المكرر المطابق يُحذف، والمكرر المختلف يبقى باختصار مرقّم حتى لا يضيع نصه
+    '131_msg_campaign_columns' => [
+        "ALTER TABLE msg_campaigns ADD COLUMN only24 TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN resumed_at DATETIME NULL, ADD COLUMN pause_why VARCHAR(255) NULL, ADD INDEX ws_id (workspace_id, id)",
+        "ALTER TABLE msg_campaign_items ADD INDEX camp_sent (campaign_id, sent_at)",
+        "UPDATE msg_campaigns c JOIN settings s ON s.name = CONCAT('camp_only24_', c.id) SET c.only24 = 1 WHERE s.value = '1'",
+        "UPDATE msg_campaigns c JOIN settings s ON s.name = CONCAT('camp_resumed_', c.id) SET c.resumed_at = s.value WHERE s.value LIKE '20__-__-__ __:__:__'",
+        "DELETE FROM settings WHERE name LIKE 'camp\\_only24\\_%' OR name LIKE 'camp\\_resumed\\_%'",
+        "ALTER TABLE saved_replies ADD COLUMN user_id INT UNSIGNED NULL",
+        "DELETE a FROM saved_replies a JOIN saved_replies b ON b.workspace_id = a.workspace_id AND b.shortcut = a.shortcut AND b.id < a.id WHERE BINARY a.body = BINARY b.body",
+        "UPDATE saved_replies a JOIN saved_replies b ON b.workspace_id = a.workspace_id AND b.shortcut = a.shortcut AND b.id < a.id SET a.shortcut = CONCAT(LEFT(a.shortcut, 28), '-', a.id)",
+        "ALTER TABLE saved_replies ADD UNIQUE INDEX ws_short (workspace_id, shortcut)",
+    ],
 ];

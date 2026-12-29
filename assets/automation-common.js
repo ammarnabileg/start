@@ -37,17 +37,32 @@ window.AuCommon = function (X) {
   if ($('#au-f')) setF('all'); else apply();
 
   /* ---------- تشغيل/إيقاف من دون تحميل ---------- */
-  function setStatus(id, url, on) {
-    var fd = new FormData(); fd.append('action', 'toggle_json'); fd.append('id', id); fd.append('on', on ? '1' : '');
+  function setStatus(id, url, on, force) {
+    var fd = new FormData(); fd.append('action', 'toggle_json'); fd.append('id', id); fd.append('on', on ? '1' : ''); if (force) fd.append('force', '1');
     return fetch(url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': ($('meta[name=csrf-token]') || {}).content || '' } }).then(function (r) {
       return r.json().catch(function () { throw new Error(X.err); });
     }).then(function (d) {
+      if (d.ask) return fxAsk(d.ask, { ok: X.go || '' }).then(function (y) { return y ? setStatus(id, url, on, true) : false; });
       if (d.error || !d.ok) throw new Error(d.error || X.err);
       items().forEach(function (it) { if (it.dataset.id !== id) return; it.dataset.st = d.status; it.dataset.on = on ? '1' : '0'; var b = $('.au-badge', it); if (b) b.outerHTML = X.st[d.status]; var c = $('[data-au-toggle]', it); if (c) c.checked = on; });
       apply(); toast(on ? X.toggled_on : X.toggled_off, true);
       document.dispatchEvent(new CustomEvent('au:status', { detail: { id: id, on: on, status: d.status } }));
       return true;
     }).catch(function (er) { toast(er instanceof TypeError ? X.err : er.message); return false; });
+  }
+  /** قبل حفظ رد يعمل على الرسائل: هل يوجد آخر يعمل عليها؟ تعذّر السؤال لا يمنع الحفظ */
+  function overlap(form, url, submitter) {
+    var fd = new FormData(form); fd.set('action', 'overlap'); submitter = submitter && submitter.isConnected ? submitter : null; if (submitter) submitter.disabled = true;
+    fetch(url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': ($('meta[name=csrf-token]') || {}).content || '' } }).then(function (r) { return r.json(); }).catch(function () { return {}; })
+      .then(function (d) { return d.ask ? fxAsk(d.ask, { ok: X.go || '' }) : true; }).then(function (y) { if (submitter) submitter.disabled = false; if (!y) return; form.dataset.ovOk = '1'; if (submitter) form.requestSubmit(submitter); else form.requestSubmit(); });
+  }
+  /** على الجوال: التجربة والمعاينة مطويتان فوق أزرار الحفظ بدل أسفلها */
+  function mobilePreview(form) {
+    var bl = $$('[data-mpv]'), side = bl[0] && bl[0].parentNode, sc = $('.au-scroll', form); if (!side || !sc) return;
+    var d = document.createElement('details'), s = document.createElement('summary'); d.className = 'au-mpv'; s.textContent = X.mpv; d.appendChild(s); sc.appendChild(d);
+    d.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+    var mq = matchMedia('(max-width:1023px)'), put = function () { if (mq.matches) bl.forEach(function (b) { d.appendChild(b); }); else bl.slice().reverse().forEach(function (b) { side.prepend(b); }); d.hidden = !mq.matches; };
+    mq.addEventListener('change', put); put();
   }
   document.addEventListener('change', function (e) {
     var c = e.target.closest && e.target.closest('[data-au-toggle]'); if (!c) return; var it = c.closest('.au-item'), on = c.checked; c.disabled = true;
@@ -119,5 +134,5 @@ window.AuCommon = function (X) {
     else if (e.key === 't' && vis[cur]) $('[data-au-toggle]', vis[cur]).click();
     else if (e.key === '?') { e.preventDefault(); help(); }
   });
-  return { $: $, $$: $$, norm: norm, match: match, chips: chips, guard: guard, setStatus: setStatus, result: result, counter: counter };
+  return { $: $, $$: $$, norm: norm, match: match, chips: chips, guard: guard, setStatus: setStatus, overlap: overlap, mobilePreview: mobilePreview, result: result, counter: counter };
 };
