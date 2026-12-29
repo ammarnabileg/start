@@ -15,6 +15,10 @@ $do = function (string $what, callable $f) use (&$s, &$code, &$r, &$slow) {
 $accs = [['_id' => 'acc_fb1', 'platform' => 'facebook', 'displayName' => 'FB one'], ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']];
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => 'prof1', 'name' => 'P', 'isDefault' => true]]];
+elseif ($u === '/v1/accounts' && ($_GET['profileId'] ?? '') === 'prof2') $r = ['accounts' => [['_id' => 'acc_z', 'platform' => 'facebook', 'username' => 'z', 'isActive' => true, 'profileId' => 'prof2']]]; // شركة ثانية بالمفتاح نفسه
+elseif (in_array($u, ['/v1/inbox/conversations', '/v1/inbox/comments'], true) && ($_GET['profileId'] ?? '') === 'prof2') $r = ['data' => []];
+elseif ($u === '/v1/posts' && $m === 'POST') $do('post', function () use (&$s, $b, $iso) { $s['posts'][] = $x = ['_id' => 'p' . ++$s['n'], 'content' => $b['content'] ?? '', 'status' => 'published', 'createdAt' => $iso, 'platforms' => $b['platforms'] ?? []]; return ['post' => $x]; });
+elseif ($u === '/v1/posts') $r = ['posts' => array_reverse($s['posts'] ?? [])];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, $accs), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
 elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso) { return ['id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
 elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q)) {
