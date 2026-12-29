@@ -83,6 +83,15 @@
     if (fp.new_pipe) fp.new_pipe.classList.add('cs-addin');
     movers($$('[data-k]', fp), fp); moveAsk(fp, 'pdel', 'pto', 'sales', T.pdel, T.pdel0); }
 
+  /* ---------- مراحل كل مسار: إخفاء مرحلة فيها عملاء يسأل إلى أين ينتقلون ---------- */
+  var fq = form('pstages');
+  if (fq) { var hid = $$('[name^="on["][data-n]', fq).filter(function (x) { return x.checked || (oldF === fq && x.defaultChecked); }), pask = function () { var m = [];
+      hid.forEach(function (x) { var s = fq.elements[x.name.replace('on[', 'hto[')], p = x.closest('.ps-p'); if (!s) return; s.hidden = x.checked; if (x.checked) return;
+        [].forEach.call(s.options, function (o) { var c = fq.elements['on[' + p.dataset.p + '~' + o.value + ']']; o.disabled = !!(c && !c.checked); if (o.disabled && o.selected) s.value = 'new'; });
+        m.push(T.phid.replace('%s', x.dataset.pn).replace('%p', p.querySelector('summary b').textContent).replace('%n', (+x.dataset.n).toLocaleString('en-US')).replace('%t', s.selectedOptions[0].textContent.replace(/^[^:]*:\s*/, ''))); });
+      if (m.length) fq.setAttribute('data-confirm', m.join(' ') + ' ' + T.go); else fq.removeAttribute('data-confirm'); };
+    fq.addEventListener('change', pask); pask(); if (oldF === fq) oldE.forEach(function (x) { var d = x.closest('.ps-p'); if (d) d.open = true; }); }
+
   /* ---------- أسباب الخسارة: تأكيد قبل إخفائها كلها أو حذف سبب ---------- */
   var fl = form('lost');
   if (fl) { movers($$('[data-k]', fl), fl);
