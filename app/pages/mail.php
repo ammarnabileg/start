@@ -43,8 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['nf']) && (int)(is_string($_POST['nf']) ? $_POST['nf'] : 0) !== count($fl['att']) + count($fl['inl'])) $out(['error' => t('لم يكتمل رفع مرفق. حاول مرة أخرى.')]); // PHP يُسقط ما زاد على max_file_uploads بصمت
     $nc = (string)($_POST['nonce'] ?? ''); if (!preg_match('/^[a-z0-9]{12,40}$/', $nc)) $out(['error' => t('طلب غير صحيح.')]);
     if (isset($_SESSION['mi_sent'][$nc])) $out($_SESSION['mi_sent'][$nc] === 1 ? ['ok' => true] : ['error' => t('انقطع الاتصال أثناء الإرسال، وقد تكون الرسالة أُرسلت. راجع «العناصر المرسلة» في Outlook قبل أن تعيد الإرسال.'), 'maybe' => true]); // الضغطة نفسها وصلت مرتين: لا تُرسل ثانية
-    $lg = array_filter((array)($_SESSION['mi_log'] ?? []), function ($x) { return $x > time() - 3600; }); if (count($lg) >= 60) $out(['error' => t('أرسلت رسائل كثيرة خلال ساعة. انتظر قليلًا ثم حاول مرة أخرى.')]);
-    $_SESSION['mi_sent'] = array_slice((array)($_SESSION['mi_sent'] ?? []), -30, null, true) + [$nc => 2]; /* 2 = لم تتأكد بعد */ $_SESSION['mi_log'] = array_merge(array_values($lg), [time()]);
+    if (throttle_count('mis', (string)$uid, 60) >= 60) /* برقم المستخدم: الخروج والدخول لا يصفّران الحد */ $out(['error' => t('أرسلت رسائل كثيرة خلال ساعة. انتظر قليلًا ثم حاول مرة أخرى.')]);
+    $_SESSION['mi_sent'] = array_slice((array)($_SESSION['mi_sent'] ?? []), -30, null, true) + [$nc => 2]; /* 2 = لم تتأكد بعد */ throttle_hit('mis', (string)$uid);
     @set_time_limit(90); ignore_user_abort(true);
     try { sess_free(function () use ($bx, $fl) { mi_send($bx['id'], $bx['em'], $_POST, $fl['att'], $fl['inl']); }); } // المعرّف محفوظ قبل فتح الجلسة لغيرنا: الضغطة نفسها لا تُرسل ثانية
     catch (Throwable $e) { if ($e->getCode() !== 1) unset($_SESSION['mi_sent'][$nc]); $out(['error' => $e->getMessage(), 'maybe' => $e->getCode() === 1]); }

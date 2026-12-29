@@ -27,7 +27,7 @@
   var tab = 'chat', all = [], next = '', today = '', yest = '', kind = '', cur = null, ls = 0, cs = 0, older = '', ms = [], drafts = {}, busy = false, at = 0, info = {}, pres = {}, hits = null, seenNew = '', edit = null, quote = null, imgs = [], hi = false, firstUn = '';
 
   // ---- صورة رمزية وحالة
-  var HU = ['#8764B8', '#0F6CBD', '#C239B3', '#CA5010', '#038387', '#986F0B', '#4F6BED', '#A4262C', '#498205', '#005B70'];
+  var HU = ['#8764B8', '#0F6CBD', '#C239B3', '#B7470C', '#038387', '#8A6409', '#4F6BED', '#A4262C', '#498205', '#005B70'];
   function ini(n) { var p = String(n || '?').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/); return ((p[0] || '?')[0] || '?') + (p.length > 1 && /^[a-z]/i.test(n) ? p[p.length - 1][0] : ''); }
   function av(n, uid, k, dot) { var h = 0; String(uid || n).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return '<span class="ta-av" style="--h:' + HU[h % HU.length] + '" aria-hidden="true">' + (k === 'group' ? svg('M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20a6 6 0 0112 0M16 4.5a3.5 3.5 0 010 6.5M17 14a6 6 0 014 6') : k === 'meeting' ? svg('M5 5h14v15H5zM5 10h14M9 3v4M15 3v4') : e(ini(n)) + (C.more && uid ? '<img loading="lazy" alt="" src="' + e(url({ ajax: 'photo', u: uid })) + '">' : '')) + (dot && uid ? '<i data-p="' + e(uid) + '"></i>' : '') + '</span>'; }
   W.addEventListener('error', function (ev) { var i = ev.target, pc = i.tagName === 'IMG' && i.closest('.ta-pic'); if (i.tagName === 'IMG' && i.closest('.ta-av')) i.remove(); if (pc) { var s = document.createElement('p'); s.className = 'mi-mu'; s.textContent = T.img; if (pc.closest('.ta-n')) pc.remove(); else pc.replaceWith(s); } }, true);
