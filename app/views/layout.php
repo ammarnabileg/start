@@ -87,6 +87,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 <?= html_open() ?>
 <head>
 <?php page_head($title . ' · ' . $siteName); ?>
+<?php foreach (is_rtl() ? ['arabic', 'latin'] : ['latin'] as $fs): ?><link rel="preload" href="assets/fonts/alexandria/alexandria-<?= $fs ?>.woff2" as="font" type="font/woff2" crossorigin><?php endforeach; ?>
 </head>
 <body class="min-h-screen">
 <a href="#main" class="ds-skip"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
@@ -433,7 +434,8 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
 <script>
 (function () {
   var p = pgOf();
-  var off = false; function ping() { if (document.hidden || off) return; fetch('index.php?p=' + encodeURIComponent(p) + '&aiping=1', { cache: 'no-store' }).then(function (r) { off = r.status === 401 || r.redirected; }).catch(function () {}); }
+  var off = false, act = Date.now(); ['pointermove', 'keydown', 'scroll', 'touchstart'].forEach(function (v) { document.addEventListener(v, function () { act = Date.now(); }, { passive: true }); }); // بلا نشاط ربع ساعة: يتوقف
+  function ping() { if (document.hidden || off || Date.now() - act > 900000) return; fetch('index.php?p=' + encodeURIComponent(p) + '&aiping=1', { cache: 'no-store' }).then(function (r) { off = r.status === 401 || r.redirected; }).catch(function () {}); }
   document.addEventListener('visibilitychange', function () { off = false; });
   setInterval(ping, 60000); // فتح الصفحة نفسه يسجّل الحضور
 })();
