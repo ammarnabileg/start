@@ -167,7 +167,7 @@ function mi_open(int $uid, string $em, string $id): array
     $w = (string)($x['webLink'] ?? ''); $fr = mi_who((array)($x['from'] ?? [])); $ck = ms_key($em, (string)($x['conversationId'] ?? '')); $ld = strcasecmp($fr['e'], $em) === 0 ? null : ms_lead($fr['e']);
     $ex = strcasecmp($fr['e'], $em) !== 0 && filter_var($fr['e'], FILTER_VALIDATE_EMAIL) && ms_crm(); $sg = $ex ? ms_sig($fr['n'], $fr['e'], $html ? vi_html_text($b) : $b) : null; $vc = $ex ? ms_vendor_card($fr['e'], $em, $sg) : null;
     $mk = mk_state((int)ws('id'), $uid, (int)(current_user()['id'] ?? 0), [$ck])[$ck] ?? [];
-    return ['qs' => array_map('mq_card', mq_links($b)), 'ev' => (int)(stripos((string)($x['@odata.type'] ?? ''), 'eventMessage') !== false && stripos((string)$x['@odata.type'], 'eventMessageResponse') === false), 'wr' => mi_warn($x, $em), 'io' => in_array(mb_strtolower($fr['e']), mi_img_ok(), true), 'u' => isset($x['isRead']) && !$x['isRead'], 'as' => $mk['as'] ?? null, 'tg' => mi_tag($mk, (int)strtotime((string)($x['receivedDateTime'] ?? '')), strcasecmp($fr['e'], $em) === 0), 'ty' => $uid < 0 && $ck !== '' ? mk_typing((int)ws('id'), $uid, $ck, (int)(current_user()['id'] ?? 0)) : [], 'cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'og' => mo_card($fr['e'], $em, $fr['n']), 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
+    return ['sq' => sq_with($uid, $em, array_merge([$fr['e']], array_map(function ($a) { return mi_who((array)$a)['e']; }, (array)($x['toRecipients'] ?? [])))), 'qs' => array_map('mq_card', mq_links($b)), 'ev' => (int)(stripos((string)($x['@odata.type'] ?? ''), 'eventMessage') !== false && stripos((string)$x['@odata.type'], 'eventMessageResponse') === false), 'wr' => mi_warn($x, $em), 'io' => in_array(mb_strtolower($fr['e']), mi_img_ok(), true), 'u' => isset($x['isRead']) && !$x['isRead'], 'as' => $mk['as'] ?? null, 'tg' => mi_tag($mk, (int)strtotime((string)($x['receivedDateTime'] ?? '')), strcasecmp($fr['e'], $em) === 0), 'ty' => $uid < 0 && $ck !== '' ? mk_typing((int)ws('id'), $uid, $ck, (int)(current_user()['id'] ?? 0)) : [], 'cv' => (string)($x['conversationId'] ?? ''), 'v' => $vc ? $vc + ['auto' => $uid < 0 && $vc['new'] && !$vc['seen']] : null, 'me' => strcasecmp($fr['e'], $em) === 0, 'og' => mo_card($fr['e'], $em, $fr['n']), 'ck' => $ck, 'notes' => ms_notes((int)ws('id'), $uid, $ck), 'lead' => $ld, 'sig' => !$ld || $vc ? $sg : null, 's' => (string)($x['subject'] ?? ''), 'f' => mi_who((array)($x['from'] ?? [])), 'to' => array_map('mi_who', (array)($x['toRecipients'] ?? [])), 'cc' => array_map('mi_who', (array)($x['ccRecipients'] ?? [])),
         'd' => fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A'), 'b' => $html ? mi_clean($b) : '<div style="white-space:pre-wrap">' . e($b) . '</div>', 'at' => $at, 'w' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', $w) ? $w : ''];
 }
 
@@ -251,7 +251,7 @@ function mi_when(string $v): string
 }
 
 /** إرسال رسالة جديدة، أو رد على $re (وللجميع إن كان $all) */
-function mi_send(int $uid, string $em, array $p, array $files, array $inl = []): void
+function mi_send(int $uid, string $em, array $p, array $files, array $inl = [], string $sq = ''): void
 {
     foreach (['re', 'body', 'html', 'subject', 'to', 'cc', 'bcc', 'rto', 'at', 'imp'] as $k) if (isset($p[$k]) && !is_string($p[$k])) throw new RuntimeException(t('طلب غير صحيح.'));
     $re = (string)($p['re'] ?? ''); $fwd = $re !== '' && !empty($p['fwd']); $when = $re === '' ? mi_when((string)($p['at'] ?? '')) : ''; if (strlen((string)($p['html'] ?? '')) > 400000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
@@ -280,7 +280,7 @@ function mi_send(int $uid, string $em, array $p, array $files, array $inl = []):
     } else {
         $to = $who();
         if ($sub === '') throw new RuntimeException(t('اكتب عنوان الرسالة.'));
-        $msg = ['subject' => mb_substr($sub, 0, 250)] + $to; if ($when !== '') $msg['singleValueExtendedProperties'] = [['id' => 'SystemTime 0x3FEF', 'value' => $when]]; // PidTagDeferredSendTime: يبقى عند Microsoft حتى موعده
+        $msg = ['subject' => mb_substr($sub, 0, 250)] + $to; if ($when !== '') $msg['singleValueExtendedProperties'][] = ['id' => 'SystemTime 0x3FEF', 'value' => $when]; if (preg_match('/^[a-f0-9]{32}$/', $sq)) $msg['singleValueExtendedProperties'][] = ['id' => SQ_PROP, 'value' => $sq]; // PidTagDeferredSendTime: يبقى عند Microsoft حتى موعده
     }
     if (in_array($p['imp'] ?? '', ['high', 'low'], true)) $msg['importance'] = $p['imp']; if (!empty($p['rr'])) $msg['isReadReceiptRequested'] = true; if (!empty($p['dr'])) $msg['isDeliveryReceiptRequested'] = true;
     $msg['body'] = ['contentType' => 'HTML', 'content' => $html]; $n = 0;
