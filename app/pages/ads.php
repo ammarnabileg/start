@@ -25,7 +25,7 @@ $back = url('ad_builder', array_filter(['mine' => $mine ? 1 : null, 'tag' => $ta
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'ai_analyze') {
     header('Content-Type: application/json; charset=utf-8');
-    if (!can('ai.use')) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE));
+    if (!can('ai.use')) exit(json_encode(['ok' => false, 'error' => t('ليست لديك صلاحية.')], JSON_UNESCAPED_UNICODE));
     if (!ai_connection()) exit(json_encode(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا من التكاملات.'), 'connect' => url('connectors')], JSON_UNESCAPED_UNICODE));
     $d = json_decode((string)($_POST['data'] ?? '{}'), true) ?: [];
     $lines = [];
@@ -155,13 +155,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($more) $miss[] = t('يوجد أكثر من %s حملة. أعد الإيقاف مرة أخرى.', 5000);
                 }
                 if (!empty($z->partial)) $miss[] = t('أحد حسابات الربط لم يرد.');
-                $stop = function (array $c) use ($z): ?ZernioException { try { ads_set_campaign_status($z, (string)$c['platformCampaignId'], (string)$c['platform'], 'paused'); log_activity('ads.campaign_paused', ($c['campaignName'] ?? $c['platformCampaignId']) . ' (' . $c['platformCampaignId'] . ')'); return null; } catch (ZernioException $ex) { return $ex; } };
-                $left = []; foreach ($list as $c) { $ex = $stop($c); if (!$ex) $ok++; else $left[] = [$c, $ex]; }
-                if (array_filter($left, function ($x) { return ads_unknown($x[1]) || (int)$x[1]->status === 429; })) sleep(2);
-                foreach ($left as [$c, $ex]) { // الإيقاف لا يضر تكراره: محاولة ثانية بعد انقطاع أو ازدحام
-                    if (ads_unknown($ex) || (int)$ex->status === 429) $ex = $stop($c);
-                    if (!$ex) $ok++; else $bad($fail, (string)($c['campaignName'] ?? $c['platformCampaignId'] ?? '-'), (string)$c['platformCampaignId'], ads_err($ex, true));
-                }
+                $stop = function (array $cs) use ($z, &$ok): array { // معًا لا واحدة بعد الأخرى: كل ثانية هنا إنفاق
+                    $bad = []; foreach (ads_set_status_many($z, array_map(function ($c) { return [(string)$c['platformCampaignId'], (string)$c['platform']]; }, $cs), 'paused') as $k => $ex) { if ($ex) { $bad[$k] = $ex; continue; } $ok++; log_activity('ads.campaign_paused', ($cs[$k]['campaignName'] ?? $cs[$k]['platformCampaignId']) . ' (' . $cs[$k]['platformCampaignId'] . ')'); }
+                    return $bad;
+                };
+                $left = $stop($list);
+                // الإيقاف لا يضر تكراره: محاولة ثانية بعد انقطاع أو ازدحام
+                if ($again = array_filter($left, function ($x) { return ads_unknown($x) || (int)$x->status === 429; })) { sleep(2); $left = $stop(array_intersect_key($list, $again)) + array_diff_key($left, $again); }
+                foreach ($left as $k => $ex) { $c = $list[$k]; $bad($fail, (string)($c['campaignName'] ?? $c['platformCampaignId'] ?? '-'), (string)$c['platformCampaignId'], ads_err($ex, true)); }
                 log_activity('ads.stop_all', $ok . ' / ' . ($ok + count($fail)) . ($miss ? ' (incomplete)' : ''));
                 if ($miss) { $n5 = []; foreach (array_slice($fail, 0, 5, true) as $n => $why) $n5[] = '«' . $n . '»: ' . $why; $say(false, trim(t('حملات أُوقفت: %s. قد تبقى حملات تعمل لأننا لم نستطع جلبها كلها. %s أعد المحاولة أو أوقفها من مدير الإعلانات.', $ok, implode(' ', $miss)) . ($fail ? ' ' . t('حملات لم تتغيّر: %s. %s', count($fail), implode(' ', $n5)) : ''))); }
                 elseif (!$ok && !$fail) $say(true, t('لا توجد حملات نشطة لإيقافها.')); else $sum($ok, $fail, t('حملات أُوقفت: %s.', $ok));
@@ -174,15 +175,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             else {
                 $ok = 0; $fail = []; $kn = [];
                 foreach ($ids as $pair) { [$cid, $cpf] = array_pad(explode('|', $pair, 2), 2, ''); $kn[$pair] = in_array($cpf, ads_campaign_platforms(), true) ? ads_known($z, $cid, $cpf) : null; }
-                $free();
+                @set_time_limit(180); ignore_user_abort(true); // إغلاق الصفحة لا يقطع التنفيذ في منتصفه
+                $free(); $go = []; $res = [];
                 foreach ($ids as $pair) {
                     [$cid, $cpf] = array_pad(explode('|', $pair, 2), 2, '');
-                    if (!($k = $kn[$pair])) { $fail[$cid ?: '-'] = t('هذه الحملة غير متاحة لك.'); continue; }
-                    if ($toS === 'active' && ($ab = ada_block_run((int)ws('id'), $cid)) !== '') { $bad($fail, $k['n'] ?: $cid, $cid, $ab); continue; }
-                    try { ads_set_campaign_status($z, $cid, $cpf, $toS); log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $after[] = function () use ($cid, $cpf) { $_SESSION['ads_done'][] = $cid . '|' . $cpf; }; }
-                    catch (ZernioException $ex) { $bad($fail, $k['n'] ?: $cid, $cid, ads_err($ex, true)); }
+                    if (!($k = $kn[$pair])) { $fail[$cid ?: '-'] = $res[$pair] = t('هذه الحملة غير متاحة لك.'); continue; }
+                    if ($toS === 'active' && ($ab = ada_block_run((int)ws('id'), $cid)) !== '') { $res[$pair] = $ab; $bad($fail, $k['n'] ?: $cid, $cid, $ab); continue; }
+                    $go[$pair] = [$cid, $cpf];
                 }
-                $sum($ok, $fail, $toS === 'active' ? t('حملات شُغّلت: %s.', $ok) : t('حملات أُوقفت: %s.', $ok));
+                foreach (ads_set_status_many($z, $go, $toS) as $pair => $ex) {
+                    [$cid, $cpf] = $go[$pair]; $k = $kn[$pair];
+                    if (!$ex) { $res[$pair] = ''; log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')'); $ok++; $after[] = function () use ($cid, $cpf) { $_SESSION['ads_done'][] = $cid . '|' . $cpf; }; }
+                    else { $res[$pair] = ads_err($ex, true); $bad($fail, $k['n'] ?: $cid, $cid, $res[$pair]); }
+                }
+                $sum($ok, $fail, $toS === 'active' ? t('حملات شُغّلت: %s.', $ok) : t('حملات أُوقفت: %s.', $ok)); $out['res'] = $res;
             }
         } elseif ($action === 'connect') {
             $pfm = (string)($_POST['platform'] ?? ''); $aid = (string)($_POST['account_id'] ?? '');
@@ -341,6 +347,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
       <?php foreach ($adAccounts as $row) if ($row['error']): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error']) ?></p><?php endif; ?>
 
 
+      <?php $oz = []; foreach ($hRows as $row) $oz += ads_other_zones(array_filter((array)$row['accounts'], function ($a) use ($accList) { return ads_account_usable($a) && (!$accList || in_array((string)$a['id'], $accList, true)); }), site_timezone()); if ($oz && $all): $o3 = []; foreach (array_slice($oz, 0, 3, true) as $on => $ot) $o3[] = '«' . $on . '»: ' . $ot; ?><p id="ads-tz" class="text-sm rounded-xl border border-ink-200 bg-ink-50 text-ink-700 px-4 py-2.5"><?= e(t('توقيت شركتك %s، وتوقيت حسابات الإعلانات مختلف (%s). تحسب المنصة اليوم بتوقيت الحساب، لذلك قد يختلف رقم «اليوم» و«أمس» عن مدير الإعلانات.', site_timezone(), implode('، ', $o3) . (count($oz) > 3 ? '…' : ''))) ?></p><?php endif; ?>
       <?php if (!$all && !$apiError && !$usableCount) { ads_empty_state($connections); if (!$adAccounts || !$platform && !$accList) { echo '</div>'; return; } } ?>
 
       <!-- الفلاتر -->
@@ -546,7 +553,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
       'myCur' => countries()[ws_country()]['cur'] ?? 'USD', 'aiUrl' => url('ads'), 'repUrl' => url('ad_report', ['r' => $range]), 'bulkUrl' => url('ads', array_filter(['pf' => $platform, 'acc' => $adAcc, 'st' => $status, 'r' => $range, 'c' => $cmp])), 'campUrl' => url('ad_campaign'),
       's' => ['close' => t('إغلاق'), 'edit' => t('تعديل'), 'showAll' => t('عرض الكل (%s)'), 'attn' => t('ابدأ بهذه الحملات'), 'attnNone' => $all && !array_filter($all, function ($c) { return ($c['metrics']['impressions'] ?? 0) > 0 || strtolower((string)($c['status'] ?? '')) === 'active'; }) ? t('حملاتك متوقفة ولم تظهر لأحد في هذه الفترة. افتح الحملة لمراجعتها ثم شغّلها.') : t('لا ملاحظات على حملاتك (%s) في هذه الفترة', count($all)), 'attnPart' => t('لا ملاحظات على الحملات التي وصلتنا (%s). بعض الحملات لم تُجلب.', count($all)), 'attnCut' => t('أهم %s من %s'), 'grpN' => t('عدد الحملات: %s'), 'grpHere' => t('%s في هذه الصفحة'), 'useNo' => t('بدأت الحملة قبل هذه الفترة، فإنفاق الفترة وحده لا يكفي لحساب النسبة.'),
         'selected' => t('%s مختارة'), 'selPage' => t('اخترت حملات هذه الصفحة (%s من %s). انتقل بين الصفحات لتضيف غيرها، فالاختيار يبقى.'), 'selOther' => t('منها %s في صفحات أخرى'), 'selMax' => t('الحد 50 حملة في المرة الواحدة.'), 'moreCards' => t('عرض المزيد (%s)'), 'isNew' => t('جديد'), 'updAgo' => t('آخر تحديث قبل %s دقيقة'), 'updNow' => t('آخر تحديث الآن'), 'fxShared' => t('السعر محفوظ لكل أعضاء شركتك.'), 'pause' => t('إيقاف'), 'activate' => t('تشغيل…'), 'compare' => t('قارن'), 'clear' => t('إلغاء الاختيار'),
-        'pauseOff' => t('خارج الصفحة الحالية:'), 'pauseQ' => t('إيقاف الحملات المختارة (%s)؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('أوافق على أن تبدأ الحملات المختارة (%s) الإنفاق فعليًا.'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
+        'pauseOff' => t('خارج الصفحة الحالية:'), 'pauseQ' => t('إيقاف الحملات المختارة (%s)؟'), 'actTitle' => t('تشغيل الحملات المختارة'), 'actConfirm' => t('أوافق على أن تبدأ الحملات المختارة (%s) الإنفاق فعليًا.'), 'prog' => t('تم %s من %s'), 'left' => t('بقي ولم يُرسل. الشبكة انقطعت.'), 'unsure' => t('لم يصلنا تأكيد من المنصة. راجع حالتها بعد تحديث الصفحة.'), 'okd' => t('تم'), 'wait' => t('جارٍ التنفيذ…'), 'done' => t('حدّث الصفحة'), 'run' => t('تشغيل'), 'cancel' => t('إلغاء'),
         'cmpTitle' => t('مقارنة الحملات'), 'cmpMax' => t('اختار من 2 لـ 4 حملات للمقارنة'), 'metric' => t('المؤشر'),
         'cols' => [t('الصرف'), t('الظهور'), t('النقرات'), t('نسبة النقر'), t('تكلفة النقرة'), t('النتائج')], 'costRes' => t('تكلفة النتيجة'),
         'vsPrev' => $cmp !== '' ? t('عن فترة المقارنة') : t('مقارنة بالفترة اللي قبلها'), 'share' => t('%s من صرف حملات %s'),
