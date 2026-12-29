@@ -186,7 +186,7 @@ function ps_text_limits(): array
  * صياغة مختلفة لنفس المنشور بالقواعد (من غير AI): بنغير إيموجي الافتتاحية، ونلف ترتيب السطور اللي في النص
  * (السطر الأول والهاشتاجات بيفضلوا مكانهم)، ونرتب الهاشتاجات، ونضيف ختام قصير مختلف. المعلومات نفسها مابتتغيرش.
  */
-function ps_vary_text(string $base, int $i): string
+function ps_vary_text(string $base, int $i, ?callable $fits = null, bool $end = true): string
 {
     if ($i === 0) return $base;
     $ar = (bool)preg_match('/\p{Arabic}/u', $base);
@@ -200,10 +200,41 @@ function ps_vary_text(string $base, int $i): string
     $mid = array_values(array_filter($lines, function ($x) { return trim($x) !== ''; }));
     if (count($mid) > 2) { $r = $i % count($mid); $mid = array_merge(array_slice($mid, $r), array_slice($mid, 0, $r)); }
     if ($tags) { $r = $i % count($tags); $tags = array_merge(array_slice($tags, $r), array_slice($tags, 0, $r)); }
-    $ends = $ar ? ['قدّم الآن ولا تفوّت الفرصة 👇', 'شارك المنشور مع من يحتاجه 🙌', 'كل التفاصيل في الأعلى ✅', 'راسلنا لأي استفسار 💬'] : ['Apply now 👇', 'Share this with someone who needs it 🙌', 'Full details above ✅', 'Message us with any questions 💬'];
-    $out = $first . "\n\n" . implode("\n", $mid) . "\n\n" . $ends[($i - 1) % count($ends)];
-    if ($tags) $out .= "\n\n" . implode(' ', $tags);
-    return mb_substr($out, 0, 5000);
+    $ends = $ar ? ['التفاصيل كاملة في المنشور 👇', 'شارك المنشور مع من يحتاجه 🙌', 'كل التفاصيل في الأعلى ✅', 'راسلنا لأي استفسار 💬'] : ['All the details are in this post 👇', 'Share this with someone who needs it 🙌', 'Full details above ✅', 'Message us with any questions 💬'];
+    $mk = function (bool $e) use ($first, $mid, $ends, $tags, $i) { return implode("\n\n", array_filter([$first, implode("\n", $mid), $e ? $ends[($i - 1) % count($ends)] : '', implode(' ', $tags)], 'strlen')); };
+    if ($end && (!$fits || $fits($mk(true)))) return mb_substr($mk(true), 0, 5000);
+    return !$fits || $fits($mk(false)) ? mb_substr($mk(false), 0, 5000) : $base; // أطول من حد المنصة: يبقى النص كما كُتب
+}
+/** يناسب النص حدود كل هذه المنصات؟ */
+function ps_fits(string $s, array $pfs): bool
+{
+    $lim = ps_text_limits();
+    foreach ($pfs as $pf) { $pf = strtolower((string)$pf); if ($pf === 'x') $pf = 'twitter'; if (isset($lim[$pf]) && ($pf === 'twitter' && function_exists('cpl_x_len') ? cpl_x_len($s) : mb_strlen($s)) > $lim[$pf]) return false; }
+    return true;
+}
+/** الموعد داخل وقت ممنوع حدده مدير المنشورات؟ من 22:00 إلى 02:00 تعبر منتصف الليل وتتبع يوم البداية */
+function ps_blackout(DateTime $at): bool
+{
+    $d = clone $at; $d->setTimezone(new DateTimeZone(site_timezone())); $w = (int)$d->format('w'); $hm = $d->format('H:i');
+    foreach ((array)json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) as $r) {
+        $days = (array)($r['days'] ?? []); $f = (string)($r['from'] ?? ''); $t = (string)($r['to'] ?? '');
+        if ($f < $t ? in_array($w, $days, true) && $hm >= $f && $hm < $t : $f > $t && ((in_array($w, $days, true) && $hm >= $f) || (in_array(($w + 6) % 7, $days, true) && $hm < $t))) return true;
+    }
+    return false;
+}
+/** موعد غدًا لإعادة نشر تلقائية: ساعة لم تُستعمل لغيرها، بأفضل الساعات أولًا ثم الأقرب إليها، وخارج الأوقات الممنوعة ما أمكن */
+function ps_evergreen_slot(array $best): DateTime
+{
+    $day = new DateTime('tomorrow', new DateTimeZone(site_timezone())); $k = $day->format('Y-m-d'); $b0 = $best[0] ?? 11; $pick = null;
+    $near = range(8, 22); usort($near, function ($a, $b) use ($b0) { return [abs($a - $b0), $a] <=> [abs($b - $b0), $b]; });
+    $hours = array_values(array_unique(array_merge($best ?: [11], $near)));
+    setting_json_edit('ps_ever_slot_' . (int)ws('id'), function (array $v) use ($k, $day, $hours, &$pick) {
+        $used = ($v['d'] ?? '') === $k ? (array)($v['u'] ?? []) : []; $free = null;
+        foreach ([0, 30, 15, 45] as $m) foreach ($hours as $h) { $x = sprintf('%02d:%02d', $h, $m); if (in_array($x, $used, true)) continue; $free = $free ?? $x; if (!ps_blackout((clone $day)->setTime($h, $m))) { $pick = $x; break 2; } }
+        $pick = $pick ?? $free ?? sprintf('%02d:00', $hours[0]); $used[] = $pick;
+        return ['d' => $k, 'u' => $used];
+    });
+    return $day->setTime((int)substr($pick, 0, 2), (int)substr($pick, 3, 2));
 }
 
 /** #34 حل مقترح لأشهر أسباب فشل النشر */
@@ -230,8 +261,7 @@ function ps_evergreen_tick(Zernio $z, int $max = 10): int
     $wid = (int)ws('id'); $n = 0;
     $st = db()->prepare('SELECT * FROM post_evergreen WHERE workspace_id = ? AND next_at <= ? ORDER BY next_at LIMIT ' . (int)$max);
     $st->execute([$wid, date('Y-m-d H:i:s')]);
-    $tz = new DateTimeZone(site_timezone());
-    $hour = function_exists('best_slots_local') ? (int)((best_slots_local($z, 1)[0]['hour'] ?? 11)) : 11;
+    $best = null;
     foreach ($st->fetchAll() as $e) {
         // الموعد التالي يُحجز قبل الإنشاء: خطأ بعده لا ينشر نسخة إضافية كل يوم، ودورتان معًا لا تنشران مرتين
         $nx = date('Y-m-d H:i:s', time() + 86400 * max(1, (int)$e['every_days']));
@@ -240,8 +270,11 @@ function ps_evergreen_tick(Zernio $z, int $max = 10): int
         try {
             $p = pub_get_post($z, (string)$e['post_id']);
             $pl = ps_platforms($p); if (!$pl) throw new ZernioException(t('المنشور ده مالوش حسابات.'));
-            $at = new DateTime('tomorrow', $tz); $at->setTime($hour, 0);
-            $copy = ['content' => ps_vary_text((string)($p['content'] ?? ''), (int)$e['runs'] + 1), 'platforms' => array_map(function ($x) { unset($x['customContent']); return $x; }, $pl), 'timezone' => site_timezone(), 'scheduledFor' => ps_utc($at)];
+            if ($best === null) $best = function_exists('best_slots_local') ? array_values(array_unique(array_map(function ($s) { return (int)$s['hour']; }, best_slots_local($z, 5)))) : [];
+            $at = ps_evergreen_slot($best); $vn = (int)$e['runs'] + 1; $gen = [];
+            // لكل حساب نصه الخاص بصياغة جديدة، ولا يُضاف ختام لم يكتبه أحد
+            foreach ($pl as &$x) { if (trim((string)($x['customContent'] ?? '')) === '') { $gen[] = $x['platform']; continue; } $x['customContent'] = ps_vary_text((string)$x['customContent'], $vn, function ($s) use ($x) { return ps_fits($s, [$x['platform']]); }, false); } unset($x);
+            $copy = ['content' => ps_vary_text((string)($p['content'] ?? ''), $vn, function ($s) use ($gen) { return ps_fits($s, $gen); }, false), 'platforms' => $pl, 'timezone' => site_timezone(), 'scheduledFor' => ps_utc($at)];
             if ($m = ps_media($p)) $copy['mediaItems'] = $m;
             $sent = true; ps_create($z, $copy);
             db()->prepare('UPDATE post_evergreen SET runs = runs + 1, last_error = NULL WHERE id = ?')->execute([(int)$e['id']]);
