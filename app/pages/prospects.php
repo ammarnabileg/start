@@ -568,9 +568,10 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     </dialog>
 
     <dialog id="pr-import" aria-labelledby="pr-import-h" class="mk-dlg wsx-dlg !w-[min(620px,96vw)]">
-      <div class="mk-dlg-head"><b id="pr-import-h" class="flex-1 text-ink-900"><?= e(t('استيراد عملاء من ملف')) ?></b><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
+      <div class="mk-dlg-head"><b id="pr-import-h" class="flex-1 text-ink-900"><?= e(t('استيراد عملاء أو فرص من ملف')) ?></b><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5 space-y-3 text-sm">
         <p class="text-xs text-ink-500"><?= e(t('ملف Excel (.xlsx أو .xls) أو CSV فيه سطر للعناوين. الأعمدة بتتعرف لوحدها: الاسم، الموبايل، الإيميل، الشركة، المسمى، الدولة، تاجات، ملاحظة. أي صف من غير رقم ولا إيميل بيتشال، والمكرر بيتدمج.')) ?></p>
+        <p class="text-xs text-ink-500"><?= e(t('وإن كان الملف فيه فرص أو طلبات عروض، عرفنا أعمدتها وعرضنا ما سيحدث قبل أن تؤكد.')) ?></p>
         <label tabindex="0" class="block rounded-2xl border-2 border-dashed border-ink-200 p-6 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/40 transition"><input type="file" id="pr-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden"><?= ui_icon('upload', 'w-6 h-6 mx-auto text-ink-400') ?><span class="block mt-2 text-ink-600" id="pr-file-l"><?= e(t('اختار الملف أو اسحبه هنا')) ?></span></label>
         <div id="pr-map" class="hidden space-y-2"></div>
         <div id="pr-imp-res" class="hidden space-y-2" role="status"></div>

@@ -8,7 +8,7 @@ $sources = crm_sources();
 $members = crm_members();
 $memberIds = array_map('intval', array_column($members, 'id'));
 /* مزامنة «تم البيع» بعد ما قد يغيّر المرحلة وحده، لا مع كل تثبيت ومهمة وملاحظة */
-$noStage = ['acts', 'signals', 'pin', 'task_add', 'task_done', 'notifs_seen', 'voice', 'log', 'send_email', 'track_link', 'next_quick', 'import', 'seqs', 'social', 'tpl_save', 'cta_save', 'auto_capture', 'sla_save', 'track_save', 'book_save', 'form_save', 'ai_scan', 'enrich', 'enrich_stale', 'add'];
+$noStage = ['acts', 'signals', 'pin', 'task_add', 'task_done', 'notifs_seen', 'voice', 'log', 'send_email', 'track_link', 'next_quick', 'import', 'opp_import', 'seqs', 'social', 'tpl_save', 'cta_save', 'auto_capture', 'sla_save', 'track_save', 'book_save', 'form_save', 'ai_scan', 'enrich', 'enrich_stale', 'add'];
 $json = function (array $a) use ($noStage) { if ($_SERVER['REQUEST_METHOD'] === 'POST') { $x = (string)($_POST['action'] ?? ''); if (!in_array($x, $noStage, true) && ($x !== 'bulk' || in_array($_POST['op'] ?? '', ['stage', 'pipe', 'delete'], true))) crm_sync_won(); if (($a['ok'] ?? null) === false) http_response_code(400); } header('Cache-Control: no-store'); header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
 $out = function (array $l) {
     return ['id' => (int)$l['id'], 'name' => $l['name'], 'title' => (string)$l['title'], 'company' => (string)$l['company'], 'email' => (string)$l['email'],
@@ -213,6 +213,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pr = []; $pin = is_array($_POST['prob'] ?? null) ? $_POST['prob'] : []; foreach (array_keys(crm_stages()) as $k) if ($k !== 'won' && $k !== 'lost' && isset($pin[$k]) && is_scalar($pin[$k])) $pr[$k] = max(0, min(100, (int)$pin[$k]));
         if ($pr) setting_json_edit('crm_probs_' . $wid, function (array $c) use ($pr) { return $pr + $c; }); log_activity('crm.sla_save', count($rules) . ' rules');
         $json(['ok' => true]);
+    }
+    if ($action === 'opp_import') {
+        // فرص من ملف: المعاينة أولًا، ثم التنفيذ بالخطة نفسها. إن تغيّر شيء بينهما تُعرض المعاينة من جديد
+        $rows = json_decode((string)($_POST['rows'] ?? ''), true); if (!is_array($rows) || !$rows) $json(['ok' => false, 'error' => t('مفيش صفوف')]); if (count($rows) > 2000) $json(['ok' => false, 'error' => t('الحد الأقصى 2000 صف في الطلب الواحد. قسّم الملف.')]);
+        session_write_close(); @set_time_limit(300); $sg = is_string($_POST['sig'] ?? null) ? $_POST['sig'] : '';
+        if ($sg === '') $json(['ok' => true, 'plan' => opi_public(opi_plan($rows, $canManage, $uid))]);
+        if (!ai_lock('opp_import', $wid, 15)) $json(['ok' => false, 'error' => t('يستورد زميل ملفًا الآن. انتظر لحظات ثم أعد المحاولة.')]);
+        $P = null; $er = ''; try { $P = opi_plan($rows, $canManage, $uid); if ($P['sig'] === $sg && $P['deals']) opi_apply($P, $uid); } catch (Throwable $e) { error_log('opp import: ' . $e->getMessage()); $er = t('تعذّر الاستيراد، ولم يُحفظ شيء. أعد المحاولة.'); } finally { ai_unlock('opp_import', $wid); }
+        if ($er !== '') $json(['ok' => false, 'error' => $er]); if ($P['sig'] !== $sg) $json(['ok' => true, 'again' => 1, 'plan' => opi_public($P)]);
+        log_activity('crm.opp_import', count($P['deals']) . ' opportunities, ' . count($P['new']) . ' clients'); $json(['ok' => true, 'done' => 1, 'plan' => opi_public($P)]);
     }
     if ($action === 'import') {
         // صفوف جاية من المتصفح بعد ربط الأعمدة: [{name, phone, email, company, title, country, tags, note}]
