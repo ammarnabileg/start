@@ -7,7 +7,7 @@
  * window.KBBig.read(file, { images: true, onProgress: fn({done,total,chars,unit,stage}) }) => Promise<{id, chars, method}>
  */
 (function () {
-  var ZIPJS = 'https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.7.52/index.min.js';
+  var ZIPJS = new URL('assets/vendor/zipjs-2.7.52.min.js', document.baseURI).href;
   var K = function () { return window.extractKit; };
   function csrf() { var m = document.querySelector('meta[name=csrf-token]'); return m ? m.content : ''; }
   function hard(m) { var e = new Error(m || (window.KB && KB.bigFail) || 'error'); e.kb = true; return e; } // خطأ نهائي برسالة من الخادم
