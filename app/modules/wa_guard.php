@@ -46,24 +46,25 @@ function wa_must_own(array $o, array $accounts): array
     return $o;
 }
 
-/** كل الصفحات حتى الحد: ['rows' => [], 'complete' => bool, 'total' => int] */
-function wa_pages(callable $page, string $key, int $max = 1000, int $limit = 200): array
+/** كل الصفحات حتى الحد: ['rows' => [], 'complete' => bool, 'total' => int, 'first' => رد الصفحة الأولى]. $warm(قائمة skip) يجلب بقية الصفحات معًا بعد معرفة العدد */
+function wa_pages(callable $page, string $key, int $max = 1000, int $limit = 200, ?callable $warm = null): array
 {
-    $rows = []; $total = 0; $complete = false;
+    $rows = []; $total = 0; $complete = false; $first = [];
     for ($skip = 0; count($rows) < $max; $skip += $limit) {
         $r = $page($limit, $skip); $new = 0; $got = (array)($r[$key] ?? []);
+        if (!$skip) { $first = $r; $end = min($max, (int)($r['pagination']['total'] ?? 0)); if ($warm && $end > 2 * $limit) try { $warm(range($limit, $end - 1, $limit)); } catch (Throwable $e) {} }
         foreach ($got as $x) { $k = wa_id($x) ?: md5(json_encode($x)); if (isset($rows[$k])) continue; $rows[$k] = $x; $new++; }
         $total = max($total, (int)($r['pagination']['total'] ?? 0));
         $more = array_key_exists('hasMore', (array)($r['pagination'] ?? [])) ? !empty($r['pagination']['hasMore']) : ($total ? count($rows) < $total : count($got) >= $limit);
         if (!$more) { $complete = true; break; }
         if (!$new) break; // الخدمة أعادت الصفحة نفسها: لا نعدّها قراءة كاملة
     }
-    return ['rows' => array_values($rows), 'complete' => $complete, 'total' => max($total, count($rows))];
+    return ['rows' => array_values($rows), 'complete' => $complete, 'total' => max($total, count($rows)), 'first' => $first];
 }
 
 function wa_contacts_all(Zernio $z, array $f, int $max = 1000): array
 {
-    return wa_pages(function ($l, $s) use ($z, $f) { return wa_contacts($z, $f + ['limit' => $l, 'skip' => $s]); }, 'contacts', $max);
+    return wa_pages(function ($l, $s) use ($z, $f) { return wa_contacts($z, $f + ['limit' => $l, 'skip' => $s]); }, 'contacts', $max, 200, function (array $sk) use ($z, $f) { $z->prefetch(array_map(function ($s) use ($f) { return ['/v1/contacts', $f + ['limit' => 200, 'skip' => $s, 'profileId' => zernio_profile()]]; }, $sk)); });
 }
 
 /* ---------- من ألغى الاشتراك: سجل دائم يبقى بعد حذف جهة الاتصال ---------- */
@@ -165,6 +166,8 @@ function wa_broadcast_block(Zernio $z, array $b, ?int &$fix = null): string
     $acc = wa_id($b['accountId'] ?? ''); $tn = (string)($b['template']['name'] ?? ''); $tl = (string)($b['template']['language'] ?? '');
     if ($acc !== '' && $tn !== '' && !wa_find_template(wa_fresh(function () use ($z, $acc) { return wa_templates($z, $acc, 'APPROVED'); }), $tn, $tl)) return t('القالب «%s» لم يعد مقبولًا لدى Meta، فلن تصل الرسالة. أنشئ حملة بقالب آخر.', $tn);
     $p = wa_broadcast_people($z, $b); $fix = $p['bad'] + $p['dup'];
+    if ($p['bad'] === 1) return t('لم يُرسل شيء: في المسودة شخص واحد ألغى الاشتراك أو حُظر.');
+    if ($p['dup'] === 1 && !$p['bad']) return t('لم يُرسل شيء: في المسودة رقم واحد مكرر، وستصل الرسالة إلى صاحبه مرتين.');
     if ($p['bad']) return t('لم يُرسل شيء: في المسودة %s ممن ألغوا الاشتراك أو حُظروا.', $p['bad']);
     if ($p['dup']) return t('لم يُرسل شيء: في المسودة %s رقم مكرر، وستصل الرسالة إلى صاحبه مرتين.', $p['dup']);
     if (!$p['sure'] && $p['risk']) return t('تعذّر التأكد من أن القائمة كلها خالية ممن ألغوا الاشتراك بعد إنشاء المسودة. احذفها وأنشئ حملة جديدة ثم أرسلها مباشرة.');

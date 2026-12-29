@@ -89,6 +89,26 @@
     };
   }
 
+  /** رسائل المحادثة برقم الرسالة: تُضاف الجديدة وتُبدَّل المتغيّرة وحدها، فلا يعيد قارئ الشاشة المحادثة كلها ولا تضيع «رسائل أقدم». false = بنية أخرى، فيُستبدل المحتوى كله */
+  function mergeThread(t, n) {
+    var key = function (e) { return e.dataset && e.dataset.mid ? 'm' + e.dataset.mid : e.dataset && e.dataset.day ? 'd' + e.dataset.day : ''; };
+    var fixed = function (e) { return e.id === 'bottom' || (e.dataset && ('seen' in e.dataset || 'older' in e.dataset)); };
+    var kids = [].slice.call(n.children), old = {}, seen = {}, first = null, bottom = t.querySelector('#bottom');
+    if (!bottom || !t.querySelector('[data-mid]') || !kids.length) return false;
+    for (var i = 0; i < kids.length; i++) { var k = key(kids[i]); if (fixed(kids[i])) continue; if (!k || seen[k]) return false; seen[k] = 1; }
+    [].forEach.call(t.children, function (e) { var k = key(e); if (k) old[k] = e; });
+    var ref = bottom;
+    for (i = kids.length - 1; i >= 0; i--) {
+      if (fixed(kids[i])) continue; var kk = key(kids[i]), o = old[kk], nw;
+      if (o && o.dataset.h === kids[i].dataset.h) nw = o; else { nw = document.importNode(kids[i], true); if (o) o.replaceWith(nw); else t.insertBefore(nw, ref); }
+      ref = nw; if (nw.dataset.mid) first = nw; // لا عنوان اليوم: قد يكون فوق رسائل أقدم من اليوم نفسه
+    }
+    // ما حُذف بعد أول رسالة في الصفحة الجديدة يُحذف، وما قبلها أقدم فيبقى. وصف الإرسال المؤقت بلا رقم يُزال
+    var past = false; [].slice.call(t.children).forEach(function (e) { if (e === first) past = true; if (fixed(e)) return; var k = key(e); if (!k || (past && !seen[k])) e.remove(); });
+    var s1 = t.querySelector('[data-seen]'), s2 = n.querySelector('[data-seen]'); if (s1 && s2) s1.dataset.seen = s2.dataset.seen;
+    return true;
+  }
+
   /** يبدّل محتوى الصفحة بالجديد مع الحفاظ على مكان السكرول والكتابة */
   function swap(doc, mode) {
     var next = doc.querySelector('[data-live-root]');
@@ -104,7 +124,7 @@
         var act = document.activeElement;
         if (act && thread.contains(act) && /^(TEXTAREA|INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') { tag = '0'; return; } // تكتب داخل المحادثة الآن: ننتظر الدورة التالية
         var top = thread.scrollTop, kept = keepForms(thread);
-        thread.innerHTML = nt.innerHTML;
+        if (thread.hasAttribute('data-comments') || !mergeThread(thread, nt)) thread.innerHTML = nt.innerHTML;
         kept();
         if (wasBottom) toBottom(); else thread.scrollTop = top;
       }
@@ -221,7 +241,7 @@
       list.appendChild(row);
     } else {
       row.className = 'flex justify-start';
-      row.innerHTML = '<div class="max-w-[80%] rounded-2xl px-4 py-2 text-sm bg-brand-600 text-white opacity-80"><p class="whitespace-pre-line break-words"></p><div data-meta class="text-[10px] mt-1 text-brand-100"></div></div>';
+      row.innerHTML = '<div class="max-w-[80%] rounded-2xl px-4 py-2 text-sm bg-brand-600 text-white opacity-80"><p class="whitespace-pre-line break-words"></p><div data-meta class="text-[11px] mt-1 text-white"></div></div>';
       row.querySelector('p').textContent = text;
       row.querySelector('[data-meta]').textContent = T.sending || '...';
       var bottom = document.getElementById('bottom');

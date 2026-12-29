@@ -20,8 +20,8 @@
   if (real) real.onclick = function () {
     var fd = new FormData(form); fd.set('action', 'try_real'); fd.set('id', S.id); real.disabled = true; rl.textContent = S.wait;
     post(fd).then(function (j) {
-      real.disabled = false; rl.textContent = ''; if (!j.ok) { rl.textContent = j.error || S.err; return; } if (!j.items.length) { rl.textContent = S.none; return; }
-      var p = document.createElement('p'); p.className = 'text-xs font-semibold text-ink-900'; p.textContent = S.sum.replace('%a', j.items.filter(function (x) { return x.hit; }).length).replace('%b', j.items.length); rl.appendChild(p);
+      real.disabled = false; rl.textContent = ''; if (!j.ok) { rl.textContent = j.error || S.err; return; } if (!j.items.length) { rl.textContent = j.part ? S.part : S.none; return; }
+      var p = document.createElement('p'); p.className = 'text-xs font-semibold text-ink-900'; p.textContent = S.sum.replace('%a', j.items.filter(function (x) { return x.hit; }).length).replace('%b', j.items.length); rl.appendChild(p); if (j.part) { var q = document.createElement('p'); q.className = 'text-xs text-amber-700'; q.textContent = S.part; rl.appendChild(q); }
       j.items.forEach(function (x) { var d = document.createElement('div'), h = document.createElement('div'), s = document.createElement('span'), t = document.createElement('p'), w = document.createElement('b'); d.className = 'au-rr' + (x.hit ? ' on' : ''); s.textContent = x.hit ? S.hit : S.no; w.textContent = x.who || S.cust; w.dir = 'auto'; h.append(w, s); t.textContent = x.tx; t.dir = 'auto'; d.append(h, t); rl.appendChild(d); });
     }).catch(function () { real.disabled = false; rl.textContent = S.err; });
   };
