@@ -1,0 +1,16 @@
+<?php
+/* مرفقات البريد ودعوات الاجتماعات: أسماء آمنة، ولا رد على دعوة إلا من صاحب التقويم نفسه */
+$_SERVER['HTTP_HOST'] = '127.0.0.1'; ob_start(); chdir(dirname(__DIR__, 2)); require 'app/core.php'; foreach (['zernio', 'ai', 'ai_jobs', 'connectors', 'mailer'] as $q) if (is_file("app/$q.php")) require_once "app/$q.php"; foreach (glob('app/modules/*.php') as $m) require_once $m; ob_end_clean();
+$n = 0; $bad = 0; $is = function (string $k, $got, $want) use (&$n, &$bad) { $n++; if ($got !== $want) { $bad++; echo "FAIL $k: ", json_encode($got, JSON_UNESCAPED_UNICODE), ' wanted ', json_encode($want, JSON_UNESCAPED_UNICODE), "\n"; } }; $er = function (callable $f) { try { $f(); return ''; } catch (RuntimeException $e) { return $e->getMessage(); } };
+$u = []; $is('zip names are safe and unique', [mfl_name('../../etc/passwd', $u), mfl_name('a.pdf', $u), mfl_name('A.pdf', $u), mfl_name('a.pdf', $u), mfl_name("..", $u), mfl_name("عرض\0سعر/1.pdf", $u)], ['etc passwd', 'a.pdf', 'A (2).pdf', 'a (3).pdf', 'file', 'عرض سعر 1.pdf']);
+$is('long name keeps its extension', substr(mfl_name(str_repeat('x', 300) . '.xlsx', $u), -5), '.xlsx');
+$is('logos are not attachments', [mfl_real(['name' => 'logo.png', 'isInline' => true]), mfl_real(['name' => 'image001', 'isInline' => true]), mfl_real(['name' => 'photo.png', 'isInline' => false]), mfl_real(['name' => 'q.pdf', 'isInline' => true])], [false, false, true, true]);
+$is('types', [mfl_type('a.PDF'), mfl_type('b.docx'), mfl_type('c.csv'), mfl_type('d.jpeg'), mfl_type('e.zip')], ['pdf', 'doc', 'xls', 'img', 'oth']);
+$is('search words cannot change the query', mfl_words('price" OR from:boss (x) hasattachments:true'), ['price', 'from', 'boss', 'x', 'hasattachments', 'true']);
+$bx = ['id' => 900001, 'em' => 'me@watad.test', 'sh' => false]; $is('no calendar account', mfl_can(900001, $bx), 'no'); $is('shared mailbox', mfl_can(900001, ['id' => -5, 'em' => 'me@watad.test', 'sh' => true]), 'no');
+save_setting('uc_tm_900001', encrypt_secret(json_encode(['email' => 'other@watad.test', 'refresh' => 'r', 'ws' => 1]))); $is('calendar of another account', mfl_can(900001, $bx), 'no');
+save_setting('uc_tm_900001', encrypt_secret(json_encode(['email' => 'Me@watad.test', 'refresh' => 'r', 'ws' => 1]))); $is('calendar managing not allowed yet', mfl_can(900001, $bx), 'on'); $is('reply refused until allowed', $er(function () use ($bx) { mfl_rsvp(900001, $bx, 'AAMkmessage0001', 'a', ''); }), t('فعّل إدارة المواعيد أولًا.')); $is('another member', mfl_can(900002, $bx), 'no');
+$is('unknown answer refused', $er(function () use ($bx) { mfl_rsvp(900001, $bx, 'AAMkmessage0001', 'x', ''); }), t('طلب غير صحيح.')); $is('bad id refused', $er(function () use ($bx) { mfl_event($bx, '../x'); }), t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.')); $is('bad zip id', $er(function () use ($bx) { mfl_zip(900001, $bx, '../x'); }), t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
+$z = function (int $s) { return ['dateTime' => gmdate('Y-m-d\TH:i:s', time() + $s) . '.0000000', 'timeZone' => 'UTC']; }; $is('ended', [mfl_ended(['end' => $z(-60)]), mfl_ended(['end' => $z(60)]), mfl_ended(['end' => $z(-60), 'type' => 'seriesMaster'])], [true, false, false]);
+db()->exec("DELETE FROM settings WHERE name = 'uc_tm_900001'");
+echo $bad ? "mail_files_safe: $bad failed\n" : "mail_files_safe OK ($n checks)\n"; exit($bad ? 1 : 0);
