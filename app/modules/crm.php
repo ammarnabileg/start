@@ -680,10 +680,10 @@ function crm_sales(int $wid, string $from, string $to, ?int $uid = null, bool $f
 }
 /** SQL: ما كسبناه من العميل l حتى الآن (صفقاته المكسوبة، أو قيمته المكتوبة إن لم تكن له صفقات) */
 const CRM_WON_VALUE = "(CASE WHEN l.pipeline <> 'sales' THEN 0 WHEN EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id) THEN (SELECT COALESCE(SUM(d.value), 0) FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id AND d.status = 'won') WHEN l.stage = 'won' THEN COALESCE(l.deal_value, 0) ELSE 0 END)";
-function crm_deal_statuses(): array { return ['open' => t('مفتوحة'), 'won' => t('اتقفلت بنجاح'), 'lost' => t('خسرناها')]; }
+function crm_deal_statuses(): array { return ['open' => t('مفتوحة'), 'won' => t('اتقفلت بنجاح'), 'lost' => t('خسرناها'), 'skip' => t('لم نشارك')]; }
 function crm_deals(int $leadId): array
 {
-    $st = db()->prepare('SELECT id, title, value, status, close_at, closed_at FROM crm_deals WHERE workspace_id = ? AND lead_id = ? ORDER BY status = \'open\' DESC, id DESC');
+    $st = db()->prepare('SELECT id, title, value, status, close_at, closed_at, ref, ref_key, our_ref, phase, note FROM crm_deals WHERE workspace_id = ? AND lead_id = ? ORDER BY status = \'open\' DESC, id DESC');
     $st->execute([(int)ws('id'), $leadId]);
     return array_map(function ($d) { $d['id'] = (int)$d['id']; $d['value'] = (float)$d['value']; return $d; }, $st->fetchAll());
 }
@@ -698,7 +698,7 @@ function crm_past_sale(array $l, float $val, string $status): bool
 /** قيمة الصفقات المفتوحة على العميل بتتحسب في deal_value عشان القمع والتقييم يفضلوا شغالين */
 function crm_deals_rollup(int $leadId): void
 {
-    $st = db()->prepare("SELECT COUNT(*), COALESCE(SUM(CASE WHEN status <> 'lost' THEN value END), 0) FROM crm_deals WHERE workspace_id = ? AND lead_id = ?");
+    $st = db()->prepare("SELECT COUNT(*), COALESCE(SUM(CASE WHEN status NOT IN ('lost', 'skip') THEN value END), 0) FROM crm_deals WHERE workspace_id = ? AND lead_id = ?");
     $st->execute([(int)ws('id'), $leadId]); [$n, $sum] = $st->fetch(PDO::FETCH_NUM);
     if ((int)$n) db()->prepare('UPDATE crm_leads SET deal_value = ? WHERE id = ? AND workspace_id = ?')->execute([(float)$sum, $leadId, (int)ws('id')]);
 }

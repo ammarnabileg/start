@@ -42,7 +42,7 @@ $sd = function (string $id, string $t, string $sid, array $x = []) use ($post, $
 $zero(['slow' => 3000]); $c1 = $sd('conv21', 'slow one', 's1'); $c2 = $req(1, 'p=account'); $mh = curl_multi_init(); curl_multi_add_handle($mh, $c1); $t0 = microtime(true); $c2t = null; $added = false;
 do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.05); if (!$added && microtime(true) - $t0 > 0.7) { curl_multi_add_handle($mh, $c2); $added = true; $on = 1; } } while ($on || !$added);
 $is('another page opens while a message is on its way', [curl_getinfo($c2, CURLINFO_HTTP_CODE), curl_getinfo($c2, CURLINFO_TOTAL_TIME) < 1.5, curl_getinfo($c1, CURLINFO_TOTAL_TIME) > 2.9], [200, true, true]);
-$zero(['slow' => 1200]); $h = $both([$sd('conv22', 'first of two', 't1'), $sd('conv22', 'second of two', 't2')]); $is('two quick messages from one person both go out', [count($ctl()['msgs']['conv22'] ?? []), $has(implode($h), 'زميل'), $has(implode($h), 'رد آخر')], [2, false, false]);
+$zero(['slow' => 1200]); $h = $both([$sd('conv22', 'first of two', 't1'), $sd('conv22', 'second of two', 't2')]); $is('two quick messages from one person both go out', [count($ctl()['msgs']['conv22'] ?? []), $has(implode($h), 'يُرسل زميل ردًا'), $has(implode($h), 'رد آخر')], [2, false, false]);
 $zero(['fail' => ['422']]); $h = $run($sd('conv23', 'rejected', 'u1')); $is('an error is still shown', $has($h, 'data-flash="error"'), true);
 // inbox-11 و28: القراءة لا تُبطل المحفوظ، والتصنيفات محفوظة
 $z = new Zernio('k1'); $z->freshen(); $zero(['unread' => ['conv5']]); $h = $run($req(1, $uc('conv5'))); $is('labels shown', $has($h, 'LABEL7'), true); usleep(300000); $is('marked read once', $log('read'), [['read conv5', '', '']]);

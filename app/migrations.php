@@ -1815,9 +1815,13 @@ return [
     '129_mail_sigs' => [
         "CREATE TABLE IF NOT EXISTS mail_sigs (user_id INT UNSIGNED NOT NULL, box VARCHAR(190) NOT NULL, html MEDIUMTEXT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (user_id, box)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // الفرص: رقم العميل ورقمنا والملاحظات والمرحلة
+    '130_crm_opps' => [
+        "ALTER TABLE crm_deals ADD COLUMN ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN ref_key VARCHAR(80) NOT NULL DEFAULT '', ADD COLUMN our_ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN phase VARCHAR(60) NOT NULL DEFAULT '', ADD COLUMN note TEXT NULL, ADD INDEX ws_ref (workspace_id, ref_key), ADD INDEX ws_our (workspace_id, our_ref)",
+    ],
     // حملات الرسائل: خياراتها وسبب توقفها في صفها لا في الإعدادات، وفهارس للطابور والقائمة. والاختصار الواحد لرد محفوظ واحد:
     // المكرر المطابق يُحذف، والمكرر المختلف يبقى باختصار مرقّم حتى لا يضيع نصه
-    '130_msg_campaign_columns' => [
+    '131_msg_campaign_columns' => [
         "ALTER TABLE msg_campaigns ADD COLUMN only24 TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN resumed_at DATETIME NULL, ADD COLUMN pause_why VARCHAR(255) NULL, ADD INDEX ws_id (workspace_id, id)",
         "ALTER TABLE msg_campaign_items ADD INDEX camp_sent (campaign_id, sent_at)",
         "UPDATE msg_campaigns c JOIN settings s ON s.name = CONCAT('camp_only24_', c.id) SET c.only24 = 1 WHERE s.value = '1'",
