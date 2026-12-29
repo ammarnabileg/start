@@ -17,7 +17,7 @@
 - `needs_confirm: true`: للبريد حساب سابق هنا. يسجّل صاحبه الدخول بنفسه ويوافق (الرابط 15 دقيقة).
 
 ## 3. إدارة المستخدمين
-`user.remove` مع `company` و`user_id`: يمنع دخوله ويخرجه فورًا. `still_member: true` تعني أنه كان عضوًا قبل الربط فبقيت عضويته. `users.list` مع `company`.
+`user.remove` مع `company` و`user_id`: يمنع دخوله ويخرجه فورًا. `still_member: true` تعني أنه كان عضوًا قبل الربط فبقيت عضويته. `users.list` مع `company`: يعيد حتى 500 مستخدم. إن كانت `has_more` تساوي `true` فأعد النداء مع `after` بقيمة `next`.
 
 ## الأخطاء
 `unauthorized` 401 · `company_unknown` 404 · `company_pending|rejected|stopped|cancelled`، `system_off`، `workspace_blocked`، `user_blocked`، `member_removed`، `users_limit`، `owner_protected` 403 · `busy` 409 (أعد المحاولة) · `role_missing` 409 · `owner_email` 403 (بريد المالك يختلف عن البريد الذي ووفق عليه) · `rate_limited` 429 · `bad_…` 422
