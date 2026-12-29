@@ -58,7 +58,7 @@ render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $
     <a href="#bf-stuck" class="ui-kpi"><b><?= $f($T['stuck']) ?></b><span><?= e(t('صفقات متوقفة')) ?></span></a>
     <a href="<?= e(url('prospects', ['from' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')])) ?>" class="ui-kpi"><b><?= $f($xtra['new']) ?></b><span><?= e(t('عملاء جدد اليوم')) ?></span></a>
     <a href="<?= e(url('forms')) ?>" class="ui-kpi"><b><?= $f($xtra['forms']) ?></b><span><?= e(t('ردود النماذج اليوم')) ?></span></a>
-    <div class="ui-kpi"><b><bdi><?= e($xtra['pipe'] === null ? '—' : $cur($xtra['pipe'])) ?></bdi></b><span><?= e(t('قيمة الصفقات المفتوحة')) ?></span></div>
+    <div class="ui-kpi"><b><bdi><?= e($xtra['pipe'] === null ? '—' : $cur($xtra['pipe'])) ?></bdi></b><span><?= e(t('القيمة المكتوبة للعملاء المفتوحين')) ?></span></div>
   </div>
 
   <?php if ($sum !== ''): ?>

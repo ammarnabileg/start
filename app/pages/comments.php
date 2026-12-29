@@ -512,7 +512,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
     <script src="assets/comments-tools.js?v=<?= asset_v('assets/comments-tools.js') ?>"></script>
     <script>window.MSGU = <?= json_encode(['hello' => t('عندك %s محادثة مفتوحة'), 'sub' => t('ابدأ بالعاجل ونية الشراء، ثم غير المقروء.'), 'urgent' => t('عاجل'), 'intent' => t('نية شراء'), 'unread' => t('غير مقروء'), 'mine' => t('مسندة ليك'),
       'start' => t('ابدأ بالأهم'), 'clear' => t('لا شيء بانتظارك. عمل رائع 👏'), 'nav' => t('للتنقل بين المحادثات'),
-      'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور الأكثر تعليقات، وردّ على التعليقات التي بلا رد بزر "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عميل محتمل منهم'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
+      'cHello' => t('%s تعليق على %s منشور'), 'cSub' => t('افتح المنشور الأكثر تعليقات، وردّ على التعليقات التي بلا رد بزر "التالي".'), 'comments' => t('تعليق'), 'leads' => t('عملاء محتملون من التعليقات'), 'hot' => t('أكتر منشورات عليها تعليقات'), 'nC' => t('%s تعليق'),
       'next' => t('التالي من غير رد')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/msg-ux.js?v=<?= asset_v('assets/msg-ux.js') ?>"></script>
     <?php if (module_enabled('crm') && can('crm.view')): require_once __DIR__ . '/../partials/lead_popup.php'; ?><?= lead_popup() ?><script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script><?php endif; ?>

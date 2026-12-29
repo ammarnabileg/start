@@ -449,7 +449,7 @@ function an_delta(float $cur, float $prev, bool $points = false, bool $lowerIsBe
 {
     $tone = function (bool $up) use ($lowerIsBetter) { return $up !== $lowerIsBetter ? 'text-lime-700' : 'text-red-600'; }; // «متابعون فُقدوا» الزيادة فيها سيئة
     $title = e(t('مقارنة بالفترة السابقة: %s', an_num($prev)));
-    if ($points) {
+    if ($points && ($prev > 0 || $cur <= 0)) { // بلا فترة سابقة: «جديد» كبقية الأرقام، لا فرق عن صفر
         $d = $cur - $prev;
         if (abs($d) < 0.005) return '<span class="text-xs text-ink-500" title="' . $title . '">- 0</span>';
         $up = $d > 0;
