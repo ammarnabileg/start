@@ -41,7 +41,7 @@ function ca_collect_run(array $c): bool
     $key = 'ca_run_' . (int)$c['id']; $run = json_decode((string)setting($key, ''), true); if (empty($run['id'])) return true;
     $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($run['id'])); $st = (string)($r['data']['status'] ?? '');
     if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-    if ($st !== 'SUCCEEDED') { save_setting($key, ''); save_setting('ca_err_' . (int)$c['id'], t('تعذّرت قراءة مكتبة الإعلانات (%s)', $st ?: '?')); return true; }
+    if ($st !== 'SUCCEEDED') { save_setting($key, ''); save_setting('ca_err_' . (int)$c['id'], note('تعذّرت قراءة مكتبة الإعلانات (%s)', $st ?: '?')); return true; }
     $items = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=300');
     save_setting($key, ''); // بعد وصول النتيجة لا قبلها: انقطاع التنزيل كان يضيّع قراءة مدفوعة
     ca_store($c, $items); save_setting('ca_err_' . (int)$c['id'], '');
@@ -236,7 +236,7 @@ function ca_report(array $c): array
         return ['n' => count($set), 'fmt' => $topKey($f), 'cta' => $topKey($ct), 'avgDays' => $set ? (int)round(array_sum(array_column($set, 'days')) / count($set)) : 0];
     };
     $insight = ['win' => $mix($win), 'weak' => $mix($weak)];
-    return ['page' => ca_page($c), 'lib' => ca_lib_url($c), 'pid' => (string)setting('ca_pid_' . (int)$c['id'], ''), 'on' => function_exists('cs_on') && cs_on(), 'pending' => ca_pending($cid), 'err' => (string)setting('ca_err_' . $cid, ''), 'old' => $old ? 1 : 0, 'checked' => $c['ads_check'] ? fmt_date($c['ads_check'], 'd/m h:i A') : '',
+    return ['page' => ca_page($c), 'lib' => ca_lib_url($c), 'pid' => (string)setting('ca_pid_' . (int)$c['id'], ''), 'on' => function_exists('cs_on') && cs_on(), 'pending' => ca_pending($cid), 'err' => note_text(setting('ca_err_' . $cid, '')), 'old' => $old ? 1 : 0, 'checked' => $c['ads_check'] ? fmt_date($c['ads_check'], 'd/m h:i A') : '',
         'k' => ['active' => count($act), 'win' => count($win), 'weak' => count($weak), 'new' => count($new), 'avgDays' => $act ? (int)round(array_sum(array_column($act, 'days')) / count($act)) : 0, 'started30' => $started30, 'stopped' => count($all) - count($act)],
         'active' => $act, 'win' => array_slice($win, 0, 20), 'weak' => array_slice($weak, 0, 20), 'new' => $new, 'insight' => $insight, 'platforms' => $pl, 'formats' => $fmt, 'ctas' => array_slice($cta, 0, 8, true), 'landing' => array_slice($lp, 0, 15),
         'stopped' => array_slice(array_values(array_filter($all, function ($a) { return !$a['active']; })), 0, 20)];

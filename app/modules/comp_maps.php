@@ -56,7 +56,7 @@ function cg_collect_run(array $c): bool
     foreach ($run['runs'] as $k => $id) {
         $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($id)); $st = (string)($r['data']['status'] ?? '');
         if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-        if ($st !== 'SUCCEEDED') { $err = t('تعذّرت قراءة خرائط جوجل (%s)', $st ?: '?'); continue; }
+        if ($st !== 'SUCCEEDED') { $err = note('تعذّرت قراءة خرائط جوجل (%s)', $st ?: '?'); continue; }
         $items[$k] = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=500');
     }
     save_setting($key, ''); save_setting('cg_err_' . (int)$c['id'], $err);
@@ -199,7 +199,7 @@ function cg_report(array $c): array
     elseif ($negShare >= 25 && count($rev) >= 8) $insight = t('%s%% من مراجعاته سلبية. نقاط ضعفه واضحة في الشكاوى بالأسفل — اجعلها نقاط تميّزك.', $negShare);
     elseif ($mom !== null && $mom >= 0.2) $insight = t('تقييمه يتحسّن (+%s خلال 90 يومًا). راقب ما الذي يفعله بشكل صحيح.', $mom);
 
-    return ['on' => true, 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => (string)setting('cg_err_' . $cid, ''), 'found' => setting('cg_found_' . $cid, null),
+    return ['on' => true, 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => note_text(setting('cg_err_' . $cid, '')), 'found' => setting('cg_found_' . $cid, null),
         'branches' => $P, 'avg' => $sumN ? round($sumW / $sumN, 2) : null, 'total' => array_sum(array_column($P, 'count')),
         'insight' => $insight, 'mom' => $mom, 'v30' => $v30, 'negShare' => $negShare,
         'rev' => ['n' => count($rev), 'dist' => $dist, 'replied' => $rep, 'rate' => $rate, 'median' => $mins ? (int)round($mins[(int)floor((count($mins) - 1) / 2)]) : null, 'words' => array_slice($words, 0, 12, true), 'bad' => $bad]];
@@ -252,8 +252,8 @@ function cg_free(array $c, string $mode): bool
             usleep(400000);
         }
         if ($items) cg_store_places($c, $items);
-        save_setting('cg_err_' . (int)$c['id'], $items ? ($cut ? t('قُرئت %s من الفروع فقط لأن القراءة طالت. أعد التحديث بعد قليل.', count($items)) : '') : t('تعذّرت قراءة الفروع من هذه الروابط.'));
-    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], comp_err($e)); }
+        save_setting('cg_err_' . (int)$c['id'], $items ? ($cut ? note('قُرئت %s من الفروع فقط لأن القراءة طالت. أعد التحديث بعد قليل.', count($items)) : '') : note('تعذّرت قراءة الفروع من هذه الروابط.'));
+    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], note_from(comp_err($e))); }
     return false;
 }
 
