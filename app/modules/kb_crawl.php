@@ -76,7 +76,7 @@ function kbc_start(int $wid, string $url): array
     // robots.txt: المسارات الممنوعة + روابط الـ sitemap
     $dis = []; $sm = [];
     $rb = safe_fetch(preg_replace('~^(https?://[^/]+).*$~', '$1', $root) . '/robots.txt', ['max' => 300000, 'timeout' => 8]);
-    if (empty($rb['err'])) { $ua = false; foreach (preg_split('/\R/', (string)($rb['body'] ?? '')) as $ln) { $ln = trim(preg_replace('/#.*$/', '', $ln));
+    if (empty($rb['err'])) { $ua = false; foreach (preg_split('/\r\n|\r|\n/', (string)($rb['body'] ?? '')) as $ln) { $ln = trim(preg_replace('/#.*$/', '', $ln));
         if (preg_match('/^user-agent:\s*(.+)$/i', $ln, $mm)) $ua = trim($mm[1]) === '*';
         elseif ($ua && preg_match('/^disallow:\s*(\S+)/i', $ln, $mm)) $dis[] = $mm[1];
         elseif (preg_match('/^sitemap:\s*(\S+)/i', $ln, $mm)) $sm[] = $mm[1]; } }

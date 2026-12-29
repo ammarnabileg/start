@@ -86,9 +86,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else flash('success', t('حُفظت قواعد التنبيهات.'));
     } elseif ($action === 'clear') {
         if ($canManage) {
-            $del = db()->prepare("DELETE FROM alerts WHERE workspace_id = ? AND seen = 1"); $del->execute([$wid]);
-            log_activity('alerts.clear', (string)$del->rowCount());
-            flash('success', t('حُذفت التنبيهات المقروءة: %s', $del->rowCount()));
+            // ما يراه العضو وحده: تنبيهات حساب لا يصل إليه تبقى
+            $ids = []; foreach (rp_alerts_list($wid, 100000) as $x) if (!empty($x['seen'])) $ids[] = (int)$x['id']; $dn = 0;
+            foreach (array_chunk($ids, 500) as $ch) { $del = db()->prepare('DELETE FROM alerts WHERE workspace_id = ? AND seen = 1 AND id IN (' . implode(',', $ch) . ')'); $del->execute([$wid]); $dn += $del->rowCount(); }
+            log_activity('alerts.clear', (string)$dn);
+            flash('success', t('حُذفت التنبيهات المقروءة: %s', $dn));
         } else flash('error', t('مالكش صلاحية تعدل الإعدادات دي.'));
     }
     redirect(url('alerts'));

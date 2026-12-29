@@ -44,7 +44,7 @@ function gmb_parse_services(string $text, string $currency, array $old): array
         if (!empty($s['structuredServiceItem']['serviceTypeId'])) { $items[] = $s; continue; } // خدمات جوجل الجاهزة كما هي بوصفها وسعرها
         $by[mb_strtolower((string)($s['freeFormServiceItem']['label']['displayName'] ?? ''))][] = $s;
     }
-    foreach (preg_split('/\R/', $text) as $n => $line) {
+    foreach (preg_split('/\r\n|\r|\n/', $text) as $n => $line) {
         if (trim($line) === '') continue;
         $parts = array_map('trim', explode('|', $line)); $pr = count($parts) > 1 ? (string)array_pop($parts) : ''; $name = implode(' / ', $parts);
         if ($name === '') throw new GmbInputException(t('السطر %s بلا اسم.', $n + 1));
@@ -196,7 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sl = (string)($sx['labels'][0]['displayName'] ?? ''); $oldSec[mb_strtolower($sl)] = $sx;
                 foreach ((array)($sx['items'] ?? []) as $ix) $old[mb_strtolower($sl . '|' . (string)($ix['labels'][0]['displayName'] ?? ''))][] = $ix;
             }
-            foreach (preg_split('/\R/', $in('menu')) as $n => $line) {
+            foreach (preg_split('/\r\n|\r|\n/', $in('menu')) as $n => $line) {
                 if (trim($line) === '') continue;
                 $parts = array_map('trim', explode('|', $line));
                 if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') throw new GmbInputException(t('السطر %s ناقص. اكتب القسم والصنف.', $n + 1));

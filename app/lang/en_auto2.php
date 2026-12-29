@@ -9991,4 +9991,7 @@ Here is your quote: %s
     'ترجم التفاصيل' => 'Translate details',
     'تعذّرت الترجمة الآن. حاول بعد قليل.' => 'Couldn\'t translate right now. Try again shortly.',
     'لم تُحمَّل كل المنافسات، فالبحث والفلاتر تعمل على المحمّل وحده.' => 'Not all tenders loaded, so search and filters only cover the ones that did.',
+    "لم يُرسل الطلب: في النص رموز تالفة. أعد كتابته ثم حاول." => "Request not sent: the text contains broken characters. Retype it and try again.",
+    "طُلبت مكالمة إلى هذا الرقم قبل لحظات. انتظر حتى ثلاث دقائق قبل إعادة الاتصال." => "A call to this number was just requested. Wait up to three minutes before calling again.",
+    "تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل، فلم تُرسل الرسالة ولم تُحتسب. حاول بعد قليل." => "Couldn't check the list of people who opted out, so the message wasn't sent or charged. Try again shortly.",
 ];
