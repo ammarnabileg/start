@@ -1839,4 +1839,24 @@ return [
     '133_media_sort_indexes' => [ // ترتيب المكتبة بالاسم، والمفضلة، بلا فرز في الذاكرة. إضافة فهارس مباشرة لا توقف القراءة ولا الكتابة
         "ALTER TABLE media_files ADD INDEX ws_name (workspace_id, deleted_at, name), ADD INDEX ws_star (workspace_id, starred, deleted_at, created_at)",
     ],
+    '134_mail_seqs' => [ // متابعة تلقائية يكتبها العضو وتتوقف عند الرد. النص مشفّر
+        "CREATE TABLE IF NOT EXISTS mail_seqs (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            box VARCHAR(190) NOT NULL,
+            tok CHAR(32) NOT NULL,
+            rcpt VARCHAR(190) NOT NULL,
+            body MEDIUMTEXT NOT NULL,
+            step TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            n TINYINT UNSIGNED NOT NULL,
+            state VARCHAR(10) NOT NULL,
+            tries TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            since INT UNSIGNED NOT NULL,
+            due INT UNSIGNED NOT NULL,
+            claimed INT UNSIGNED NOT NULL DEFAULT 0,
+            last INT UNSIGNED NOT NULL DEFAULT 0,
+            UNIQUE KEY tok (tok), KEY st (state, due), KEY us (user_id, state)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
 ];
