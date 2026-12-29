@@ -291,6 +291,13 @@ function utrim(?string $s, string $chars): string
 
 function check_csrf(): void
 {
+    // قوائم التحديد الطويلة تصل في حقل واحد (fx-forms.js): حد PHP لعدد الحقول كان يُسقط ما بعد الألف بلا أي رسالة
+    if (is_array($_POST['_pack'] ?? null)) { foreach ($_POST['_pack'] as $pk => $pv) { $pv = is_string($pv) ? json_decode($pv, true) : null; if (is_array($pv) && !isset($_POST[$pk])) $_POST[$pk] = array_values(array_filter($pv, 'is_string')); } unset($_POST['_pack']); }
+    elseif (($pm = (int)ini_get('max_input_vars')) > 0 && count($_POST, COUNT_RECURSIVE) >= $pm) { // ما بعد الحد لم يصل: لا ننفذ طلبًا ناقصًا
+        $msg = t('اخترت عناصر أكثر مما يُستقبل في الطلب الواحد، فلم يُنفَّذ شيء. حدّث الصفحة وقلّل المحدد ثم أعد المحاولة.');
+        if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN'])) { http_response_code(413); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE)); }
+        flash('error', $msg); redirect((string)($_SERVER['REQUEST_URI'] ?? url('home')));
+    }
     $sent = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
         // طلب أكبر من حد الخادم: PHP يُفرغه كله فيبدو كجلسة منتهية. نقول السبب الحقيقي ونعيد الصفحة نفسها.

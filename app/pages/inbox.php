@@ -20,7 +20,7 @@ $msgPlatforms = ['facebook', 'instagram', 'twitter', 'bluesky', 'reddit', 'teleg
 if ($platform !== '' && !in_array($platform, $msgPlatforms, true)) $platform = '';
 $accAllowed = acc_allowed(); // null = كل الحسابات
 if ($acctFilter !== '' && !acc_ok($acctFilter)) $acctFilter = '';
-$accDenied = $accId !== '' && !acc_ok($accId);
+$accDenied = $accId !== '' && !(conv_ok($z, $convId, $accId) && post_ok($z, $postId, $accId));
 // عضو مقيد بحساب واحد: نطلب حسابه مباشرة فتأتي الصفحات كاملة
 $acctQ = $acctFilter !== '' ? $acctFilter : ($accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null);
 
@@ -56,7 +56,7 @@ if (isset($_GET['img_proxy'])) {
 $isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 $postAct = $isPost ? msg_in($_POST, 'action') : '';
 // أدوات الفريق: إسناد، حالة، ملاحظات، ردود محفوظة
-if ($isPost && (strpos($postAct, 'team_') === 0 || strpos($postAct, 'reply_') === 0)) team_post($postAct);
+if ($isPost && (strpos($postAct, 'team_') === 0 || strpos($postAct, 'reply_') === 0)) team_post($postAct, $z);
 
 // إجراءات جماعية وحملات الرسائل (JSON): على المحادثات اللي المستخدم حددها
 if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_ctl', 'camp_tick'], true)) {
@@ -78,6 +78,8 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
         if (!in_array($op, ['classify', 'read', 'archive', 'unarchive'], true)) $J(['error' => t('طلب غير صحيح.')], 400);
         if (!$items) $J(['error' => t('حدد محادثة واحدة على الأقل.')], 422);
         if (count($items) > 50) $J(['error' => t('الحد الأقصى 50 محادثة في الطلب الواحد.')], 422); // الواجهة تقسم الأكبر على دفعات
+        foreach ($items as $cv => $ac) if (!conv_ok($z, (string)$cv, $ac)) unset($items[$cv]);
+        if (!$items) $J(['error' => t('هذا الحساب غير متاح لك.')], 403);
         session_write_close();
         if ($op === 'classify') {
             if (!ai_connection() || !can('ai.use') || !ai_feature_on('classify_btn')) $J(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
@@ -142,13 +144,14 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
             if ($ac === '') continue;
             $last = strtotime((string)($c['lastMessageAt'] ?? $c['updatedTime'] ?? '')) ?: 0;
             if (($only24 && $last < time() - 86400) || $isBad($cid)) { $skipped++; continue; } // فحص أولي؛ والفحص الدقيق لرسالة العميل لحظة الإرسال
+            if (($c['platform'] ?? '') === 'whatsapp' && camp_opted_out($c)) { $skipped++; continue; } // ألغى الاشتراك في الرسائل الجماعية
             $lm = $c['lastMessage'] ?? ''; $lm = is_array($lm) ? (string)($lm['text'] ?? '') : (string)$lm;
             $list[] = [$cid, $ac, (string)($c['participantName'] ?? ''), (string)($c['platform'] ?? ''), mb_substr($lm, 0, 380)];
         }
         // المحددين اللي مش في أول صفحات القائمة: نضيفهم من غير معلومات إضافية (نافذة 24 ساعة تُفحص لحظة الإرسال)
         if ($mode !== 'all') foreach ($items as $cid => $ac) {
             if (isset($rows[$cid]) || ($limit && count($list) >= $limit)) continue;
-            if ($isBad((string)$cid)) { $skipped++; continue; }
+            if ($isBad((string)$cid) || acc_allowed() !== null) { $skipped++; continue; } // العضو المقيّد: ما لم نره في حساباته لا يدخل
             $list[] = [(string)$cid, $ac, '', '', ''];
         }
         $short = [];
@@ -178,7 +181,7 @@ if ($isPost && in_array($postAct, ['bulk', 'camp_create', 'camp_status', 'camp_c
     }
     // الصفحة وهي مفتوحة بتبعت دفعة صغيرة كل شوية، عشان الحملة تمشي حتى لو مفيش cron
     if ($act === 'camp_tick') { session_write_close(); try { camp_tick($wid, 4); } catch (Throwable $e) { error_log('camp_tick: ' . $e->getMessage()); } }
-    $J(['ok' => true, 'campaigns' => array_map('camp_public', camp_list($wid, 8))]);
+    $J(['ok' => true, 'campaigns' => array_map('camp_public', camp_list($wid, 8, acc_allowed()))]);
 }
 
 if ($isPost && !$z) { flash('error', $err ?: t('اربط حسابات التواصل أولًا.')); redirect(url('inbox', $here)); }
@@ -398,6 +401,7 @@ if ($z) {
         }
         $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null;
         $convs = array_values(array_filter($convs, function ($c) { return !empty($c['id']) && acc_ok((string)($c['accountId'] ?? '')); }));
+        acc_owns_mark('c', array_column($convs, 'accountId', 'id'));
     } catch (Throwable $ex) {
         $apiError = msg_err($ex);
     }

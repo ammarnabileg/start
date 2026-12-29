@@ -9905,4 +9905,5 @@ Here is your quote: %s
     "الجماهير المخصصة" => "Custom audiences",
     "نموذج العملاء" => "Lead form",
     "اختر من جديد ما كان يخص الحساب السابق: %s." => "Choose these again, they belonged to the previous account: %s.",
+    "اخترت عناصر أكثر مما يُستقبل في الطلب الواحد، فلم يُنفَّذ شيء. حدّث الصفحة وقلّل المحدد ثم أعد المحاولة." => "You selected more items than one request can carry, so nothing was done. Refresh the page, select fewer and try again.",
 ];
