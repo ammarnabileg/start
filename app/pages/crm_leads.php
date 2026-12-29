@@ -314,7 +314,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ((array)($snap['rel'] ?? []) as $tb => $rows) { if (!in_array($tb, CRM_REL, true)) continue; foreach ((array)$rows as $row) crm_row_in($tb, (array)$row, $wid, 'IGNORE'); } /* IGNORE: موعد حجزه عميل آخر بعد الحذف */
             db()->prepare('DELETE FROM crm_trash WHERE id = ? AND workspace_id = ?')->execute([(int)$tr['id'], $wid]); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('crm restore: ' . $e->getMessage()); $json(['ok' => false, 'error' => t('تعذّر استرجاع العميل.')]); }
         log_activity(empty($snap['merge']) ? 'crm.restore' : 'crm.unmerge', (string)$tr['lead_id']);
-        $json(['ok' => true, 'id' => (int)$tr['lead_id']]);
+        $lost = !isset($stages[(string)($snap['lead']['stage'] ?? '')]);
+        $json(['ok' => true, 'id' => (int)$tr['lead_id'], 'note' => $lost ? t('حُذفت مرحلته السابقة، فعاد إلى «%s».', $stages['new']) : '']);
     }
     $l = crm_lead((int)($_POST['id'] ?? 0));
     if ($l && $action === 'signals' && crm_can_edit($l)) { $json(crm_signals($l, !empty($_POST['fetch']) && can('crm.reveal'))); }

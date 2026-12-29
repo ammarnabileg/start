@@ -508,6 +508,10 @@ function crm_row_in(string $tb, array $row, int $wid, string $ig = ''): void
     static $cols = [];
     if (!isset($cols[$tb])) { $c = db()->query("SELECT * FROM $tb LIMIT 1"); $cols[$tb] = []; for ($i = 0; $i < $c->columnCount(); $i++) $cols[$tb][] = $c->getColumnMeta($i)['name']; $c->closeCursor(); }
     $row = array_intersect_key($row, array_flip($cols[$tb])); $row['workspace_id'] = $wid;
+    if ($tb === 'crm_leads') { // مرحلة أو مسار حُذف بعد العميل: بقيمته القديمة لا يظهر في اللوحة ولا في أي عدّاد
+        if (array_key_exists('stage', $row) && !isset(crm_stages()[(string)$row['stage']])) $row['stage'] = 'new';
+        if (array_key_exists('pipeline', $row) && !isset(crm_pipelines()[(string)$row['pipeline']])) $row['pipeline'] = 'sales';
+    }
     db()->prepare("INSERT $ig INTO $tb (`" . implode('`,`', array_keys($row)) . '`) VALUES (' . implode(',', array_fill(0, count($row), '?')) . ')')->execute(array_values($row));
 }
 /** يفكّ الدمج: تعود البطاقة بما كان لها، وما أُضيف أو عُدّل بعد الدمج يبقى كما هو. يُعيد رسالة خطأ أو فارغًا */
@@ -538,7 +542,7 @@ function crm_unmerge(array $tr, array $snap): string
     $pdo = db(); $pdo->beginTransaction();
     try {
         $set = []; $vals = [];
-        foreach ((array)$m['after'] as $k => $v) if (preg_match('/^[a-z_]+$/', (string)$k) && array_key_exists($k, $now) && array_key_exists($k, (array)$m['before']) && (string)$now[$k] === (string)$v && !($k === 'unsub' && (int)$now[$k])) { $set[] = "`$k` = ?"; $vals[] = $m['before'][$k]; }
+        foreach ((array)$m['after'] as $k => $v) if (preg_match('/^[a-z_]+$/', (string)$k) && array_key_exists($k, $now) && array_key_exists($k, (array)$m['before']) && (string)$now[$k] === (string)$v && !($k === 'unsub' && (int)$now[$k])) { $set[] = "`$k` = ?"; $vals[] = $k === 'stage' && !isset(crm_stages()[(string)$m['before'][$k]]) ? 'new' : ($k === 'pipeline' && !isset(crm_pipelines()[(string)$m['before'][$k]]) ? 'sales' : $m['before'][$k]); }
         if ($set) { $vals[] = $keep; $vals[] = $wid; $pdo->prepare('UPDATE crm_leads SET ' . implode(', ', $set) . ' WHERE id = ? AND workspace_id = ?')->execute($vals); }
         crm_row_in('crm_leads', (array)$snap['lead'], $wid);
         foreach ((array)$m['moved'] as $tb => $ids) { $ids = array_filter(array_map('intval', (array)$ids)); if (!in_array($tb, CRM_REL, true)) continue; foreach (array_chunk($ids, 500) as $p) $pdo->prepare("UPDATE $tb SET lead_id = ? WHERE lead_id = ? AND workspace_id = ? AND id IN (" . implode(',', $p) . ')')->execute([$drop, $keep, $wid]); }
