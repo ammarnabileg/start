@@ -80,9 +80,11 @@ function crm_stages(?string $l = null): array
     $l = $l ?? (function_exists('lang') ? lang() : 'ar'); $l = $l === 'en' ? 'en' : 'ar';
     $ar = crm_stage_defaults('ar'); $en = crm_stage_defaults('en');
     $c = function_exists('crm_stage_cfg') && function_exists('ws') && ws('id') ? crm_stage_cfg() : ['labels' => [], 'custom' => [], 'en' => []];
-    $order = ['new', 'contacted', 'qualified', 'proposal'];
-    $cust = []; foreach ((array)$c['custom'] as $x) if (!empty($x['key'])) { $order[] = $x['key']; $cust[$x['key']] = $x; }
-    $order[] = 'won'; $order[] = 'lost';
+    $mid = ['contacted', 'qualified', 'proposal'];
+    $cust = []; foreach ((array)$c['custom'] as $x) if (!empty($x['key'])) { $mid[] = $x['key']; $cust[$x['key']] = $x; }
+    // «جديد» أولًا و«عميل» و«غير مناسب» آخرًا دائمًا، وما بينها بالترتيب الذي اختاره المدير
+    $o = array_values(array_unique(array_intersect(array_map('strval', array_filter((array)($c['order'] ?? []), 'is_scalar')), $mid)));
+    $order = array_merge(['new'], $o, array_diff($mid, $o), ['won', 'lost']);
     $out = [];
     foreach ($order as $k) {
         $a = trim((string)($c['labels'][$k] ?? '')) ?: (isset($cust[$k]) ? (string)$cust[$k]['label'] : $ar[$k]);
@@ -760,9 +762,9 @@ function crm_mail_tpl(): array
 {
     return (json_decode((string)setting('crm_mail_tpl_' . (int)ws('id'), ''), true) ?: []) + ['on' => 0, 'color' => '#078248', 'logo' => '', 'sig' => '', 'footer' => ''];
 }
-function crm_mail_wrap(string $body, string $unsubUrl): string
+function crm_mail_wrap(string $body, string $unsubUrl, ?array $c = null): string
 {
-    $c = crm_mail_tpl(); $dir = is_rtl() ? 'rtl' : 'ltr';
+    $c = $c ?? crm_mail_tpl(); $dir = is_rtl() ? 'rtl' : 'ltr';
     $un = '<a href="' . e($unsubUrl) . '" style="color:#5C6862">' . e(t('إلغاء الاشتراك في الرسائل')) . '</a>';
     if (empty($c['on'])) return '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7" dir="auto">' . $body . '</div><p style="font-family:Tahoma,Arial,sans-serif;font-size:11px;color:#8C9992;margin-top:24px">' . $un . '</p>';
     $col = preg_match('/^#[0-9a-f]{6}$/i', (string)$c['color']) ? $c['color'] : '#078248';
@@ -927,6 +929,7 @@ function crm_lost_reasons(bool $all = false): array
     foreach (crm_lost_defaults() as $k => $v) { $x = (array)($c['labels'][$k] ?? []); $o[$k] = trim((string)($en ? ($x['en'] ?? '') : ($x['ar'] ?? ''))) ?: $v; }
     $oth = $o['other']; unset($o['other']);
     foreach ((array)($c['custom'] ?? []) as $x) if (!empty($x['key'])) $o[(string)$x['key']] = $en && trim((string)($x['en'] ?? '')) !== '' ? (string)$x['en'] : (string)$x['ar'];
+    $s = []; foreach ((array)($c['order'] ?? []) as $k) if (is_string($k) && isset($o[$k])) $s[$k] = $o[$k]; $o = $s + $o;
     if (!$all) foreach ((array)($c['off'] ?? []) as $k) unset($o[$k]);
     return $o + ['other' => $oth];
 }
