@@ -109,25 +109,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('ads.campaign_copy', ($k['n'] ?: $cid) . ' (' . $cid . ')' . ($nid !== '' ? ' (' . $nid . ')' : ''));
             $say(true, t('أُنشئت نسخة متوقفة لا تنفق شيئًا. تظهر في قائمة الحملات خلال دقائق، فراجعها ثم شغّلها.'));
         } elseif ($action === 'campaign_status') {
-            $r = ads_set_campaign_status($z, $cid, $k['p'], $toS);
+            $r = sess_free(function () use ($z, $cid, $k, $toS) { return ads_set_campaign_status($z, $cid, $k['p'], $toS); }); // طلب المنصة لا يحجز بقية صفحات العضو
             log_activity('ads.campaign_' . $toS, ($k['n'] ?: $cid) . ' (' . $cid . ')');
             $say(true, !empty($r['skipped']) ? t('الحملة في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل الحملة.') : t('تم إيقاف الحملة.')));
         } elseif ($action === 'adset_status') {
-            $r = ads_set_adset_status($z, $sid, $k['p'], $toS);
+            $r = sess_free(function () use ($z, $sid, $k, $toS) { return ads_set_adset_status($z, $sid, $k['p'], $toS); });
             log_activity('ads.adset_' . $toS, $k['n'] . ' / ' . $kid['s'][$sid]['n'] . ' (' . $sid . ')');
             $say(true, !empty($r['skipped']) ? t('المجموعة في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل المجموعة.') : t('تم إيقاف المجموعة.')));
         } elseif ($action === 'ad_status') {
-            $r = ads_set_ad_status($z, $aid, $toS);
+            $r = sess_free(function () use ($z, $aid, $toS) { return ads_set_ad_status($z, $aid, $toS); });
             log_activity('ads.ad_' . $toS, $k['n'] . ' / ' . $kid['a'][$aid] . ' (' . $aid . ')');
             $say(true, !empty($r['skipped']) ? t('الإعلان في هذه الحالة أصلًا.') : ($toS === 'active' ? t('تم تشغيل الإعلان.') : t('تم إيقاف الإعلان.')));
         } else {
             $type = ($_POST['type'] ?? '') === 'lifetime' ? 'lifetime' : 'daily'; $why = null; $amount = ads_amount($_POST['amount'] ?? '', $k['c'], $why, ads_budget_min((string)$k['p'], (string)$k['c']));
             // تعديلان في اللحظة نفسها (أو نقل ميزانية): الثاني ينتظر الأول ثم يقارن بنتيجته. القفل يُفك مع نهاية الطلب
-            if (!ai_lock('adtransfer', (int)ws('id'), 20)) throw new RuntimeException(t('تعديل آخر للميزانية قيد التنفيذ الآن. انتظر لحظات ثم راجعها.'));
+            if (!sess_free(function () { return ai_lock('adtransfer', (int)ws('id'), 20); })) throw new RuntimeException(t('تعديل آخر للميزانية قيد التنفيذ الآن. انتظر لحظات ثم راجعها.'));
             // المقارنة بميزانية المنصة الآن: قد يكون زميل غيّرها بعد فتح الصفحة
             $moved = '';
             try {
-                [$lf, $lt] = ads_date_range('7'); $lc = $amount === null ? null : ads_fresh($z, function () use ($z, $cid, $k, $lf, $lt) { return ads_campaign_tree($z, $cid, $lf, $lt, $k['p'] ?: null); });
+                [$lf, $lt] = ads_date_range('7'); $lc = $amount === null ? null : sess_free(function () use ($z, $cid, $k, $lf, $lt) { return ads_fresh($z, function () use ($z, $cid, $k, $lf, $lt) { return ads_campaign_tree($z, $cid, $lf, $lt, $k['p'] ?: null); }); });
                 if ($amount !== null && !$lc) throw new RuntimeException(t('تعذّرت قراءة ميزانيتها الحالية، فلم تُعدّل. حاول بعد قليل.')); // لا نكتب فوق رقم لا نعرفه
                 if ($lc) {
                     $hit = $sid === ''; ads_remember([$lc + ['platformCampaignId' => $cid]]); $seen = $sid !== '' ? $kid['s'][$sid] : $k; $k = ads_known($z, $cid, $pf) ?: $k;
@@ -147,8 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif (($ab = ada_block_raise((int)ws('id'), (float)$old['b'], (string)$old['bt'], $amount, $type)) !== '') $say(false, $ab);
             elseif (($big !== '' || $moved !== '') && empty($_POST['confirm_big'])) $say(false, trim($moved . ' ' . $big), ['need' => 'big']);
             else {
-                if ($sid !== '') { ads_update_adset_budget($z, $sid, $k['p'], $amount, $type); $_SESSION['ads_kids_' . (int)ws('id')][$cid]['s'][$sid] = ['b' => $amount, 'bt' => $type, 'n' => $old['n']]; }
-                else { ads_update_campaign_budget($z, $cid, $k['p'], $amount, $type); ads_known_budget($cid, $amount, $type); }
+                if ($sid !== '') { sess_free(function () use ($z, $sid, $k, $amount, $type) { ads_update_adset_budget($z, $sid, $k['p'], $amount, $type); }); $_SESSION['ads_kids_' . (int)ws('id')][$cid]['s'][$sid] = ['b' => $amount, 'bt' => $type, 'n' => $old['n']]; }
+                else { sess_free(function () use ($z, $cid, $k, $amount, $type) { ads_update_campaign_budget($z, $cid, $k['p'], $amount, $type); }); ads_known_budget($cid, $amount, $type); }
                 log_activity('ads.budget', $k['n'] . ($sid !== '' ? ' / ' . $old['n'] : '') . ' (' . ($sid ?: $cid) . '): ' . ads_money($old['b'], $k['c']) . ' ' . $old['bt'] . ' => ' . ads_money($amount, $k['c']) . ' ' . $type);
                 $say(true, t('أصبحت الميزانية %s.', ads_budget_text(['amount' => $amount, 'type' => $type], $k['c'])), ['amount' => $amount, 'type' => $type]);
             }

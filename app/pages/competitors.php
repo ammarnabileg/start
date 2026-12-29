@@ -83,14 +83,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit(json_encode(['ok' => true, 'started' => $started, 'dropped' => max(0, count($kw) - 10), 'msg' => count($kw) > 10 ? t('حُفظت أول 10 كلمات فقط (الحد الأقصى)، وتُركت %s.', count($kw) - 10) : '', 'r' => $c0 ? cw_report($c0) : null], JSON_UNESCAPED_UNICODE));
     }
     if ($a === 'add') {
-        $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120); $ad = comp_add($wid, $name, $_POST['url'] ?? '', (string)($_POST['links'] ?? ''), (string)($_POST['note'] ?? ''));
+        csrf_token(); $name = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 120); $ad = comp_add($wid, $name, $_POST['url'] ?? '', (string)($_POST['links'] ?? ''), (string)($_POST['note'] ?? ''));
         if (isset($ad['err'])) { if (!empty($ad['at'])) $fail($ad['err'], 'c' . $ad['at']); $fail($ad['err']); }
         $c = comp_get($ad['id']);
         // القراءة الكاملة بتاخد وقت على المواقع الكبيرة وكانت بتوقع الطلب: قراءة سريعة بحد زمني، والباقي في الخلفية
         register_shutdown_function(function () { $e = error_get_last(); if ($e && in_array($e['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR], true)) { error_log('comp add fatal: ' . $e['message'] . ' @' . $e['file'] . ':' . $e['line']); if (!headers_sent()) { http_response_code(200); header('Content-Type: application/json; charset=utf-8'); } echo json_encode(['ok' => false, 'error' => t('أُضيف المنافس، لكن قراءة موقعه لم تكتمل. سنعيدها تلقائيًا؛ حدّث الصفحة.')], JSON_UNESCAPED_UNICODE); } });
         @set_time_limit(90); $GLOBALS['net_quick'] = true; $t0 = microtime(true);
-        try { comp_check($c); } catch (Throwable $e) { error_log('comp add check: ' . $e->getMessage()); } $c = comp_get((int)$c['id']); $bg = $bgRead($c) || (microtime(true) - $t0 > 40);
-        try { cs_sync($c); if (cs_on() && cmp_apify_auto($wid)) { cs_refresh($c); ca_refresh($c); cg_start($c, 'find'); } } catch (Throwable $e) {}
+        // قراءة موقع خارجي قد تطول: لا نحجز بها بقية صفحات العضو
+        [$c, $bg] = sess_free(function () use ($c, $bgRead, $t0, $wid) {
+            try { comp_check($c); } catch (Throwable $e) { error_log('comp add check: ' . $e->getMessage()); } $c = comp_get((int)$c['id']); $bg = $bgRead($c) || (microtime(true) - $t0 > 40);
+            try { cs_sync($c); if (cs_on() && cmp_apify_auto($wid)) { cs_refresh($c); ca_refresh($c); cg_start($c, 'find'); } } catch (Throwable $e) {}
+            return [$c, $bg];
+        });
         if ($bg) flash('success', t('أُضيف %s. موقعه يحتاج قراءة متقدمة، وستكتمل بياناته تلقائيًا خلال دقائق.', $name));
         elseif ($c['last_ok']) flash('success', t('أُضيف %s وقُرئ موقعه ✓', $name)); else flash('error', t('أُضيف %s، لكن موقعه لا يفتح الآن. سنحاول مرة أخرى تلقائيًا.', $name));
         $back('c' . (int)$c['id']);
@@ -138,8 +142,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $SJ(['ok' => true, 'bad' => $bad, 'badT' => $bad ? t('حُفظت الروابط الصالحة. لم تُحفظ هذه لأنها ليست روابط خرائط جوجل: %s', $show) : '', 'r' => cg_report($c)]);
     }
     if ($a === 'site') $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report($c))]);
-    if ($a === 'site_check') { comp_check($c); $bgRead($c); $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report(comp_get((int)$c['id'])))]); }
-    if ($a === 'seo_crawl') { @set_time_limit(120); $GLOBALS['net_quick'] = true; try { $prog = cw_seo_crawl($c, 8); } catch (Throwable $ex) { $SJ(['ok' => false, 'error' => comp_err($ex)]); } $SJ(['ok' => true, 'prog' => $prog, 'seo' => cw_tr_deep(cw_seo_report($c))]); }
+    if ($a === 'site_check') { session_write_close(); comp_check($c); $bgRead($c); $SJ(['ok' => true, 'r' => cw_tr_deep(cw_report(comp_get((int)$c['id'])))]); }
+    if ($a === 'seo_crawl') { session_write_close(); @set_time_limit(120); $GLOBALS['net_quick'] = true; try { $prog = cw_seo_crawl($c, 8); } catch (Throwable $ex) { $SJ(['ok' => false, 'error' => comp_err($ex)]); } $SJ(['ok' => true, 'prog' => $prog, 'seo' => cw_tr_deep(cw_seo_report($c))]); }
     if ($a === 'rank_poll') { if (cw_rank_pending($wid)) { try { cw_rank_collect($wid); } catch (Throwable $e) {} } $SJ(['ok' => true, 'r' => cw_report($c)]); }
     if ($a === 'ads_pid') { $v = trim((string)($_POST['v'] ?? '')); $pid = preg_match('~view_all_page_id=(\d+)~', $v, $m) ? $m[1] : (preg_match('~^\d{5,25}$~', $v) ? $v : ''); if ($v !== '' && $pid === '') $SJ(['ok' => false, 'error' => t('الصق رابط صفحة إعلاناته من مكتبة ميتا (فيه view_all_page_id) أو رقم الصفحة.')]); save_setting('ca_pid_' . (int)$c['id'], $pid); $SJ(['ok' => true, 'r' => ca_report($c)]); }
     if ($a === 'ads_lib') { if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); $SJ(['ok' => true, 'r' => adlib_competitor_view(adlib_competitor($c, !empty($_POST['force'])))]); } // مكتبتا Meta وLinkedIn كما في صفحات الحملات
@@ -165,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'check') {
         if (trim((string)$c['url']) === '') $fail(t('أضف موقع شركتك في ملف الشركة أولًا.'));
-        $n = comp_check($c); $c = comp_get((int)$c['id']); $bg = $bgRead($c); try { cmp_alert_tick(); } catch (Throwable $e) {}
+        [$n, $c, $bg] = sess_free(function () use ($c, $bgRead) { $n = comp_check($c); $c = comp_get((int)$c['id']); $bg = $bgRead($c); try { cmp_alert_tick(); } catch (Throwable $e) {} return [$n, $c, $bg]; });
         if ($bg) flash('success', t('موقع %s يحتاج قراءة متقدمة، وستكتمل خلال دقائق تلقائيًا.', $c['name']));
         elseif (!$c['last_ok']) flash('error', t('موقع %s لا يفتح الآن.', $c['name']));
         else flash('success', $n ? t('سُجّل %s من التغييرات ✓', $n) : t('لا تغيير منذ آخر مرة.'));
