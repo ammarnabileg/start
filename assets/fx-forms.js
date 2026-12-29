@@ -17,10 +17,18 @@ window.fxFirst = function (name) {
 (function () {
   var SKIP = /[?&]p=(login|logout|register|invite|switch|impersonate_stop|pref|workspaces|account)(&|$)/;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var stack = null;
+  var stack = null, stIv = null;
+  // فوق أي نافذة مفتوحة: داخل آخر نافذة حتى تبقى أزرار الرسالة قابلة للضغط، ثم تعود إلى الصفحة بعد إغلاقها
+  function place() {
+    if (!stack) return; if (!stack.children.length) { clearInterval(stIv); stIv = null; if (stack.hidePopover && stack.matches(':popover-open')) stack.hidePopover(); return; }
+    var m = null; try { var l = document.querySelectorAll('dialog:modal'); m = l[l.length - 1] || null; } catch (e) {}
+    var h = m || document.body; if (stack.parentNode !== h) h.appendChild(stack);
+    if (stack.showPopover && !stack.matches(':popover-open')) try { stack.showPopover(); } catch (e) {}
+    if (!stIv) stIv = setInterval(place, 300);
+  }
   function toast(msg, type) {
     if (!msg) return;
-    if (!stack) { stack = document.createElement('div'); stack.className = 'fixed bottom-4 inset-x-0 z-[110] flex flex-col items-center gap-2 pointer-events-none px-4'; document.body.appendChild(stack); }
+    if (!stack) { stack = document.createElement('div'); stack.className = 'fixed bottom-4 inset-x-0 z-[110] flex flex-col items-center gap-2 pointer-events-none px-4 fx-stack'; if ('popover' in stack) stack.popover = 'manual'; document.body.appendChild(stack); }
     // الرسالة نفسها لا تتكرر: نهزّ الموجودة ونمدّد وقتها بدل تكديس نسخ
     var same = [].filter.call(stack.children, function (x) { return x._m === msg && !x._out && x.isConnected; })[0];
     if (same && same._own) { clearTimeout(same._tm); same._tm = setTimeout(same._hide, 6000); if (same.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) same.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], 220); return same; }
@@ -30,7 +38,8 @@ window.fxFirst = function (name) {
     t.innerHTML = (window.uic ? uic(ok ? 'check' : 'alert', 'w-4 h-4') : '') + '<span>' + esc(msg) + '</span>';
     t._m = msg; t._own = !ok; // الأخطاء فقط: رسالة النجاح قد يُضاف إليها زر «تراجع» خاص بها
     t._hide = function () { t._out = true; t.style.transition = 'opacity .3s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; setTimeout(function () { t.remove(); }, 320); };
-    stack.appendChild(t); t._tm = setTimeout(t._hide, ok ? 5000 : 6000);
+    stack.appendChild(t); if (stack.hidePopover && stack.matches(':popover-open')) stack.hidePopover(); place(); t._tm = setTimeout(t._hide, ok ? 5000 : 6000);
+    ['mouseenter', 'focusin'].forEach(function (v) { t.addEventListener(v, function () { clearTimeout(t._tm); }); }); ['mouseleave', 'focusout'].forEach(function (v) { t.addEventListener(v, function () { clearTimeout(t._tm); if (!t._out) t._tm = setTimeout(t._hide, 3000); }); }); // لا تختفي والمؤشر أو التركيز عليها
     var errs = [].filter.call(stack.children, function (x) { return !x._out; }); if (errs.length > 3) errs[0]._hide();
     return t;
   }
@@ -161,11 +170,13 @@ window.fxFirst = function (name) {
     f.dataset.fxBusy = '1'; var oldHTML = null; if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); oldHTML = btn.innerHTML; btn.style.minWidth = btn.offsetWidth + 'px'; btn.innerHTML = '<span class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin align-[-3px]"></span>'; }
     var bar = document.getElementById('nav-bar'); if (bar) { bar.classList.remove('done'); void bar.offsetWidth; bar.classList.add('go'); }
     var finish = function () { delete f.dataset.fxBusy; if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); if (oldHTML !== null) btn.innerHTML = oldHTML; btn.style.minWidth = ''; } if (bar) { bar.classList.remove('go'); bar.classList.add('done'); } };
-    fetch(act, { method: 'POST', body: fd, credentials: 'same-origin', redirect: 'follow' }).then(function (r) {
+    fetch(act, { method: 'POST', body: fd, credentials: 'same-origin', redirect: 'follow', headers: { 'X-Fx': '1' } }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
+      if (r.status === 401) { finish(); return; } // نافذة انتهاء الجلسة في head.php، والنص باقٍ
       if (/json/.test(ct)) return r.json().then(function (j) { finish(); if (j && (j.error || j.ok === false)) toast(j.error || j.message, 'error'); else toast(j && j.message ? j.message : (window.T && T.saved) || '✓'); });
       return r.text().then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html'), nm = doc.getElementById('main');
+        if (!r.ok && !r.redirected && !nm) { finish(); toast(AR ? 'تعذّر الحفظ بسبب خطأ في الخادم. ما كتبته باقٍ، فحاول مرة أخرى.' : 'Could not save because of a server error. Your text is still here, so try again.', 'error'); return; }
         // صفحة تانية خالص (تحويل لمكان تاني، أو تسجيل دخول): نروح لها
         if (!nm || pageOf(r.url) !== pageOf(location.href)) { location.href = r.url; return; }
         var flashes = Array.prototype.map.call(doc.querySelectorAll('[data-flash]'), function (x) { return [x.textContent.trim(), x.dataset.flash]; });
@@ -173,6 +184,7 @@ window.fxFirst = function (name) {
         finish();
         flashes.forEach(function (x) { toast(x[0], x[1]); });
         if (!flashes.length && r.ok) toast((window.T && T.saved) || '✓');
+        if (!r.ok && !flashes.length) toast(AR ? 'تعذّر الحفظ. ما كتبته باقٍ، فحاول مرة أخرى.' : 'Could not save. Your text is still here, so try again.', 'error');
         if (hasErr || !r.ok) return; // الخطأ: سيب اللي المستخدم كاتبه
         if (f.hasAttribute('data-fx-reload')) { setTimeout(function () { var base = location.href.split('#')[0]; if (r.url.split('#')[0] === base) { if (r.url.indexOf('#') > -1) location.hash = r.url.split('#')[1]; location.reload(); } else location.href = r.url; }, 450); return; } /* نفس الصفحة: إعادة تحميل حقيقية مع بقاء النافذة المفتوحة (#) */ // إعدادات بتغيّر القايمة أو اللغة
         // تحديث الجزء بتاع الفورم + أي قسم ليه id مطابق ومافيهوش سكربتات

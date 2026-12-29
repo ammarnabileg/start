@@ -10163,4 +10163,11 @@ Here is your quote: %s
     'سيُحذف مسار «%s»، ولا عملاء فيه.' => 'The “%s” pipeline will be deleted. It has no contacts.',
     'هل تريد المتابعة؟' => 'Do you want to continue?',
     'حُذفت مرحلته السابقة، فعاد إلى «%s».' => 'Its previous stage was deleted, so the contact is back under “%s”.',
+    "فُتحت شركة أخرى في تبويب آخر. حدّث الصفحة لتكمل." => "Another company was opened in a different tab. Refresh this page to continue.",
+    "ما كتبته باقٍ في هذه الصفحة. سجّل الدخول في التبويب الجديد، ثم ارجع إلى هنا وأكمل." => "What you wrote is still on this page. Sign in on the new tab, then come back here and continue.",
+    "إعادة تحميل الصفحة" => "Reload the page",
+    "عادت جلستك. أعد الحفظ أو الإرسال." => "Your session is back. Save or send again.",
+    "سجّلت الدخول بحساب آخر أو بشركة أخرى. انسخ ما كتبته، ثم أعد تحميل الصفحة." => "You signed in with a different account or company. Copy what you wrote, then reload the page.",
+    "ابحث عن شركة" => "Find a company",
+    "انقطع الاتصال أثناء الكتابة. لم نغيّر نصك، حاول مرة أخرى." => "The connection dropped while writing. Your text was not changed. Try again.",
 ];
