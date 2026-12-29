@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $J = function (array $d, int $c = 200) { http_response_code($c); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
     $dzErr = function (Throwable $e, string $what) { error_log('designer ' . $what . ': ' . $e->getMessage()); $m = trim((string)preg_replace('~https?://\S+|\b(sk|key|pk)[-_][\w-]{8,}|\{.*\}~su', '', $e->getMessage())); return $m !== '' && mb_strlen($m) <= 160 && !preg_match('/cURL|SQLSTATE|Stack trace|line \d+/i', $m) ? $m : t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى بعد قليل.'); };
-    if (!can('posts.create')) $J(['error' => t('مالكش صلاحية.')], 403);
+    if (!can('content.design')) $J(['error' => t('مالكش صلاحية.')], 403);
     // حفظ التصميم كصورة PNG في مكتبة الوسائط (فولدر التصميمات)
     if (($_POST['action'] ?? '') === 'save') {
         $f = $_FILES['file'] ?? null;

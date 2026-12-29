@@ -174,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'role_save') {
         $name = trim(mb_substr(trim((string)preg_replace('/\s+/u', ' ', mb_scrub(is_string($_POST['name'] ?? null) ? $_POST['name'] : ''))), 0, 80)); if (preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $name) === '') $name = '';
         if (!ai_lock('team_roles', $wid, 8)) { flash('error', t('تعذر الحفظ، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team') . '#roles'); } // طلبان معًا: دور واحد بالاسم
-        $perms = array_values(array_intersect(array_filter((array)($_POST['perms'] ?? []), 'is_string'), all_permissions()));
+        $perms = array_filter((array)($_POST['perms'] ?? []), 'is_string'); if (($_POST['pv'] ?? '') !== '2') $perms = perms_norm($perms); /* نموذج فُتح قبل فصل الصلاحيات */ $perms = array_values(array_intersect($perms, all_permissions()));
         if (!is_ws_owner()) $perms = array_values(array_intersect($perms, role_permissions((string)ws('my_role'), $wid))); // مفيش ترقية لنفسك عن طريق دور جديد
         $rid = (int)($_POST['role_id'] ?? 0);
         $dq = $pdo->prepare('SELECT COUNT(*) FROM workspace_roles WHERE workspace_id = ? AND LOWER(name) = ? AND id <> ?'); $dq->execute([$wid, mb_strtolower($name), $rid]);
@@ -184,16 +184,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اختر صلاحية واحدة على الأقل لهذا الدور.'));
         } elseif ((int)$dq->fetchColumn() || in_array(mb_strtolower($name), array_map('mb_strtolower', [t('صاحب الشركة'), t('محرر'), 'صاحب الشركة', 'محرر', 'المالك', 'owner', 'editor', 'company owner']), true)) {
             flash('error', t('يوجد دور بهذا الاسم. اختر اسمًا آخر.'));
-        } elseif ($rid && !(function () use ($pdo, $rid, $wid, &$oldPerms) { $q = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $v = $q->fetchColumn(); $oldPerms = $v === false ? null : (array)json_decode((string)$v, true); return $v !== false; })()) {
+        } elseif ($rid && !(function () use ($pdo, $rid, $wid, &$oldPerms) { $q = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $v = $q->fetchColumn(); $oldPerms = $v === false ? null : perms_norm((string)$v); return $v !== false; })()) {
             flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.'));
         } elseif ($rid) {
-            if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff((array)json_decode((string)$rp->fetchColumn(), true), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
-            $pdo->prepare("UPDATE workspace_roles SET name = ?, permissions = ? WHERE id = ? AND workspace_id = ?")->execute([$name, json_encode($perms), $rid, $wid]);
+            if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff(perms_norm((string)$rp->fetchColumn()), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
+            $pdo->prepare("UPDATE workspace_roles SET name = ?, permissions = ? WHERE id = ? AND workspace_id = ?")->execute([$name, json_encode(array_merge($perms, [PERM_MARK])), $rid, $wid]);
             $pAdd = array_diff($perms, (array)$oldPerms); $pDel = array_diff((array)$oldPerms, $perms);
             log_activity('team.role_update', $name . ($pAdd ? ' +' . implode(',', $pAdd) : '') . ($pDel ? ' -' . implode(',', $pDel) : ''));
             flash('success', t('اتحفظ الدور "%s".', $name));
         } else {
-            $pdo->prepare("INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)")->execute([$wid, $name, json_encode($perms)]);
+            $pdo->prepare("INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)")->execute([$wid, $name, json_encode(array_merge($perms, [PERM_MARK]))]);
             log_activity('team.role_create', $name);
             flash('success', t('اتعمل الدور "%s". تقدر تديه لأي عضو من القائمة.', $name));
         }
@@ -201,7 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'role_delete') {
         $rid = (int)($_POST['role_id'] ?? 0);
-        if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff((array)json_decode((string)$rp->fetchColumn(), true), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
+        if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff(perms_norm((string)$rp->fetchColumn()), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
         // دور مستخدم لا يُحذف: تحويل أصحابه إلى «محرر» قد يمنحهم صلاحيات لم تكن لهم
         $uq = $pdo->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = ?) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ? AND role = ? AND expires_at > NOW())"); $uq->execute([$wid, 'r' . $rid, $wid, 'r' . $rid]); $inUse = (int)$uq->fetchColumn() + rt_back_count($wid, 'r' . $rid) + xl_role_count($wid, 'r' . $rid);
         if ($inUse) { flash('error', t('الدور مستخدم، فلا يُحذف. الأعضاء والدعوات عليه: %s. انقلهم إلى دور آخر أولًا.', $inUse)); redirect(url('team') . '#roles'); }
@@ -646,7 +646,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <svg class="w-4 h-4 text-ink-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
               </summary>
               <form method="post" class="px-5 pb-5 pt-2 space-y-4">
-                <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="role_id" value="<?= (int)$rid ?>">
+                <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="2"><input type="hidden" name="role_id" value="<?= (int)$rid ?>">
                 <?php if (!$builtin): ?>
                   <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" value="<?= e($rname) ?>" required maxlength="80" class="input"></label>
                 <?php endif; ?>
@@ -677,7 +677,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <details class="group" <?= workspace_roles() ? '' : 'open' ?>>
             <summary class="px-5 py-3 cursor-pointer link text-sm"><?= e(t('+ دور جديد')) ?></summary>
             <form method="post" class="px-5 pb-5 space-y-4">
-              <?= csrf_field() ?><input type="hidden" name="action" value="role_save">
+              <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="2">
               <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" required maxlength="80" class="input" placeholder="<?= e(t('مثلًا: خدمة العملاء')) ?>"></label>
               <div class="grid sm:grid-cols-2 gap-4">
                 <?php foreach ($catalog as $group => $perms): ?>

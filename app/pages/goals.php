@@ -1,7 +1,7 @@
 <?php
 /** الأهداف الشهرية للشركة ومتابعة التقدم */
 $wid = (int)ws('id');
-$canManage = can('settings.manage');
+$canManage = can('goals.manage');
 $metrics = rp_goal_metrics_mine();
 $tz = rp_tz($wid);
 $now = new DateTime('now', new DateTimeZone($tz));

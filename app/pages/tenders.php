@@ -1,7 +1,7 @@
 <?php
 /** المنافسات: اللي بيطابق مجال الشركة من اعتماد وغيره — شريط فلاتر جانبي + كروت */
 $wid = (int)ws('id');
-$mgr = is_ws_owner() || can('crm.manage');
+$mgr = is_ws_owner() || can('tenders.manage');
 $J = function ($a, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
 
 if (($_GET['ajax'] ?? '') === 'rest') { // دفعة من القائمة باسم بصمة محتواها: ما لم يتغير يأتي من ذاكرة المتصفح بلا تنزيل

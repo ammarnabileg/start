@@ -1,9 +1,9 @@
 <?php
 /** الموردون: شركات توفّر نفس خدمات/منتجات الشركة (من قاعدة المعرفة)، ولكل شركة أكثر من شخص تواصل */
-if (!can('crm.view')) redirect(url('dashboard'));
+if (!can('vendors.view')) redirect(url('dashboard'));
 $wid = (int)ws('id');
-$canEdit = true; // من يفتح الصفحة (crm.view) يضيف ويعدّل ويرسل طلبات التسعير
-$canManage = can('crm.manage'); $me = (int)(current_user()['id'] ?? 0); // الحذف والاستيراد والتصدير: لمن يدير العملاء، أو لصاحب السجل نفسه
+$canEdit = can('vendors.edit'); $canRfq = can('vendors.rfq');
+$canManage = can('vendors.manage'); $me = (int)(current_user()['id'] ?? 0); // الحذف والاستيراد والتصدير: لمن يدير العملاء، أو لصاحب السجل نفسه
 $mine = function ($owner) use ($canManage, $me) { return $canManage || ($me && (int)$owner === $me); };
 vendors_db12();
 
@@ -17,6 +17,7 @@ if (($_GET['xl'] ?? '') === 'export') {
     echo $bin; exit;
 }
 
+if (!$canRfq && (isset($_GET['rfq_file']) || isset($_GET['rfq_qfile']) || in_array($_GET['ajax'] ?? '', ['rfq', 'rfqs', 'rfq_logo'], true))) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('طلبات التسعير غير متاحة لدورك. اطلبها من مالك الشركة.')], JSON_UNESCAPED_UNICODE)); }
 // خدمات ومنتجات الشركة من قاعدة المعرفة
 $kbSvc = [];
 if (function_exists('kb_get')) foreach ((array)(kb_get($wid)['services']['rows'] ?? []) as $r) { $n = trim((string)($r['name'] ?? '')); if ($n !== '') $kbSvc[$n] = true; }
@@ -95,7 +96,9 @@ if (($_GET['ajax'] ?? '') === 'apollo') {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
-    if (in_array($a, ['xl_preview', 'xl_apply'], true) && !$canManage) $J(['ok' => false, 'error' => t('استيراد الموردين متاح لمن يدير العملاء فقط.')], 403);
+    if (!$canEdit && in_array($a, ['save', 'del', 'restore', 'link', 'unlink', 'dist', 'contact', 'contact_del'], true)) $J(['ok' => false, 'error' => t('دورك يسمح بعرض الموردين فقط. اطلب صلاحية التعديل من مالك الشركة.')], 403);
+    if (!$canRfq && strncmp($a, 'rfq_', 4) === 0) $J(['ok' => false, 'error' => t('طلبات التسعير غير متاحة لدورك. اطلبها من مالك الشركة.')], 403);
+    if (in_array($a, ['xl_preview', 'xl_apply'], true) && !$canManage) $J(['ok' => false, 'error' => t('استيراد الموردين متاح لمن يدير الموردين فقط.')], 403);
     if ($a === 'xl_preview' || $a === 'xl_apply') { // Excel: معاينة ملف الاستيراد، ثم حفظه بعد التأكيد
         $f = $_FILES['file'] ?? null; $fe = (int)($f['error'] ?? UPLOAD_ERR_NO_FILE);
         if (!$f || $fe !== UPLOAD_ERR_OK) $J(['ok' => false, 'error' => in_array($fe, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) ? t('حجم الملف أكبر من المسموح على الخادم.') : t('تعذّر رفع الملف.')]);
@@ -195,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $J($h !== '' ? ['ok' => true, 'h' => $h] : ['ok' => false, 'error' => t('تعذّر حفظ الشعار. جرّب صورة أخرى.')]);
     }
     if ($a === 'rfq_logo_def') { // اعتماد الشعار الحالي لكل الطلبات القادمة (أو الرجوع لشعار ملف الشركة)
-        if (!$canManage) $J(['ok' => false, 'error' => t('الشعار الافتراضي لكل الطلبات يغيّره من يدير العملاء فقط.')], 403);
+        if (!$canManage) $J(['ok' => false, 'error' => t('الشعار الافتراضي لكل الطلبات يغيّره من يدير الموردين فقط.')], 403);
         $c = vendors_rfq_lg_clean($wid, json_decode((string)($_POST['cfg'] ?? ''), true)); save_setting('rfq_logo_' . $wid, $c ? json_encode($c) : ''); $J(['ok' => true, 'def' => $c]);
     }
     if ($a === 'rfq_prep') { // إيميلات كل شركة مختارة + المرسِل المتاح
@@ -279,7 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_q_del') { // حذف ملف عرض مستلم (لا يغيّر ردّ الشركة ولا سعرها المسجّل)
         $q = db()->prepare('SELECT id, rfq_id, vendor_id, created_by, (SELECT user_id FROM vendor_rfqs WHERE id = rfq_id) sender, file_path, total, cur, valid, `lead`, items, msg_id, part FROM vendor_rfq_quotes WHERE id = ? AND workspace_id = ?'); $q->execute([(int)($_POST['qid'] ?? 0), $wid]); $r = $q->fetch(); if (!$r) $J(['ok' => false, 'error' => t('الملف غير موجود.')], 404);
-        if (!$mine($r['sender']) && !$mine($r['created_by'])) $J(['ok' => false, 'error' => t('يحذف ملف العرض من رفعه أو من أرسل الطلب أو من يدير العملاء فقط.')], 403);
+        if (!$mine($r['sender']) && !$mine($r['created_by'])) $J(['ok' => false, 'error' => t('يحذف ملف العرض من رفعه أو من أرسل الطلب أو من يدير الموردين فقط.')], 403);
         if ($r['msg_id'] && $r['part']) db()->prepare('INSERT IGNORE INTO vendor_rfq_mail_skip (workspace_id, rfq_id, msg_id, part) VALUES (?, ?, ?, ?)')->execute([$wid, (int)$r['rfq_id'], $r['msg_id'], $r['part']]); // لا يعيده السحب التالي
         if ($r['file_path'] && preg_match('#^\d+/q_[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$r['file_path'])) @unlink(UPLOADS_DIR . '/rfq/' . $r['file_path']);
         // الأسعار المسجَّلة لا تُحذف مع الملف: إن كان هذا أحدث عرض للشركة تنتقل أسعاره إلى العرض الباقي، وإن لم يبقَ غيره يبقى سجلًّا يدويًّا بلا ملف
@@ -310,7 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'rfq_del') { $id = (int)($_POST['id'] ?? 0); $q = db()->prepare('SELECT user_id, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $dr = $q->fetch();
         if (!$dr) $J(['ok' => false, 'error' => t('الطلب غير موجود.')], 404);
-        if (!$mine($dr['user_id'])) $J(['ok' => false, 'error' => t('يحذف الطلب من أرسله أو من يدير العملاء فقط.')], 403);
+        if (!$mine($dr['user_id'])) $J(['ok' => false, 'error' => t('يحذف الطلب من أرسله أو من يدير الموردين فقط.')], 403);
         if (array_filter(json_decode((string)$dr['results'], true) ?: [], 'vendors_rfq_sending')) $J(['ok' => false, 'error' => t('رسائل هذا الطلب تُرسل الآن. انتظر انتهاءها ثم احذفه.')], 409);
         db()->beginTransaction(); try { $tid = vendors_trash_put($wid, 'rfq', $id, $me); db()->commit(); } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('rfq trash: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّر الحذف، ولم يتغيّر شيء.')], 500); }
         log_activity('vendors.rfq_del', (string)$id); $J(['ok' => true, 'trash' => [$tid]]); }
@@ -469,7 +472,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { foreach (array_slice(array_unique($ids), 0, 500) as $id) { $vd = $getV($id); if (!$vd) continue; if (!$mine($vd['created_by'])) { $deny++; continue; } if (!($tid = vendors_trash_put($wid, 'vendor', $id, $me))) continue; $done++; $tr[] = $tid; $names[] = '#' . $id . ' ' . $vd['name']; } db()->commit(); }
         catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); error_log('vendor trash: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّر الحذف، ولم يتغيّر شيء.')], 500); }
         if ($done) log_activity('vendors.del', mb_substr(implode(' · ', $names), 0, 480));
-        if (!$done) $J(['ok' => false, 'error' => $deny ? t('يحذف الشركة من أضافها أو من يدير العملاء فقط.') : t('الشركة غير موجودة.')], $deny ? 403 : 404);
+        if (!$done) $J(['ok' => false, 'error' => $deny ? t('يحذف الشركة من أضافها أو من يدير الموردين فقط.') : t('الشركة غير موجودة.')], $deny ? 403 : 404);
         $J(['ok' => true, 'n' => $done, 'denied' => $deny, 'trash' => $tr]); }
     if ($a === 'contact') {
         $vid = (int)($_POST['vendor_id'] ?? 0); if (!$getV($vid)) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
@@ -506,7 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         log_activity('vendors.reveal', $pid);
         $J(['ok' => true, 'contacts' => $contacts((int)$v['id'])]);
     }
-    if ($a === 'contact_del') { $vid = (int)($_POST['vendor_id'] ?? 0); $vd = $getV($vid); if (!$vd) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); if (!$mine($vd['created_by'])) $J(['ok' => false, 'error' => t('يحذف أشخاص الشركة من أضافها أو من يدير العملاء فقط.')], 403); $dq = db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ? AND workspace_id = ?'); $dq->execute([(int)($_POST['id'] ?? 0), $vid, $wid]); if ($dq->rowCount()) log_activity('vendors.contact_del', '#' . $vid . ' · ' . (int)$_POST['id']); $J(['ok' => true, 'contacts' => $contacts($vid)]); }
+    if ($a === 'contact_del') { $vid = (int)($_POST['vendor_id'] ?? 0); $vd = $getV($vid); if (!$vd) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404); if (!$mine($vd['created_by'])) $J(['ok' => false, 'error' => t('يحذف أشخاص الشركة من أضافها أو من يدير الموردين فقط.')], 403); $dq = db()->prepare('DELETE FROM vendor_contacts WHERE id = ? AND vendor_id = ? AND workspace_id = ?'); $dq->execute([(int)($_POST['id'] ?? 0), $vid, $wid]); if ($dq->rowCount()) log_activity('vendors.contact_del', '#' . $vid . ' · ' . (int)$_POST['id']); $J(['ok' => true, 'contacts' => $contacts($vid)]); }
     $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 400);
 }
 
@@ -738,4 +741,4 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
     <script src="assets/vendors.js?v=<?= asset_v('assets/vendors.js') ?>"></script>
     <?php
-}, ['actions' => ($canManage ? '<button type="button" class="btn-ghost" id="vd-xl-btn">' . ui_icon('grid', 'w-4 h-4') . '<span>' . e(t('تصدير واستيراد')) . '</span></button>' : '') . '<button type="button" class="btn-ghost" id="vd-tr-btn">' . ui_icon('trash', 'w-4 h-4') . '<span>' . e(t('المحذوفات')) . '</span></button><button type="button" class="btn-ghost" id="vd-rfqh-btn">' . ui_icon('clock', 'w-4 h-4') . e(t('التسعيرات السابقة')) . '</button><button type="button" class="btn-primary" id="vd-rfq-btn">' . ui_icon('file', 'w-4 h-4') . e(t('تسعير RFQ')) . '</button>']);
+}, ['actions' => ($canManage ? '<button type="button" class="btn-ghost" id="vd-xl-btn">' . ui_icon('grid', 'w-4 h-4') . '<span>' . e(t('تصدير واستيراد')) . '</span></button>' : '') . (!$canEdit ? '' : '<button type="button" class="btn-ghost" id="vd-tr-btn">' . ui_icon('trash', 'w-4 h-4') . '<span>' . e(t('المحذوفات')) . '</span></button>') . (!$canRfq ? '' : '<button type="button" class="btn-ghost" id="vd-rfqh-btn">' . ui_icon('clock', 'w-4 h-4') . e(t('التسعيرات السابقة')) . '</button><button type="button" class="btn-primary" id="vd-rfq-btn">' . ui_icon('file', 'w-4 h-4') . e(t('تسعير RFQ')) . '</button>')]);
