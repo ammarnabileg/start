@@ -291,6 +291,46 @@
     content.addEventListener('paste', function (e) { var it = [].slice.call((e.clipboardData || {}).files || []).filter(function (f) { return /^image\//.test(f.type); }); if (it.length) { e.preventDefault(); addLocal(it); } });
   }
 
+  /* ---------- 4ب) ترتيب الوسائط: قائمة واحدة للمعاينة والنشر ---------- */
+  var ord = [], fIds = new Map(), fSeq = 0, ordSig = '', OT = P.ordT || {}, ordBox = $('#cp-order'), ordWant = P.order || [];
+  function fKey(f) { if (!fIds.has(f)) fIds.set(f, 'F' + (++fSeq)); return fIds.get(f); }
+  function mRaw() {
+    var o = files.map(function (f, i) { return { k: fKey(f), t: 'f:' + i, u: /^(image|video)\//.test(f.type) ? ou(f) : '', v: /^video/.test(f.type), n: f.name }; });
+    $$('#libMedia > div').forEach(function (w) { var m = $('img, video', w), l = $('input[name="lib_media[]"]', w), p = $('input[name="keep_media[]"]', w), t = ''; if (l) t = 'l:' + l.value; else if (p) try { t = 'k:' + JSON.parse(p.value).url; } catch (e) {} if (t) o.push({ k: t, t: t, u: m ? m.src : '', v: !!m && m.tagName === 'VIDEO', n: w.title || '' }); });
+    $$('#cpRemoteMedia input[name="keep_media[]"]').forEach(function (i) { try { var x = JSON.parse(i.value).url; o.push({ k: 'k:' + x, t: 'k:' + x, u: x, v: true, n: '' }); } catch (e) {} });
+    $$('input[name="ai_media[]"]').forEach(function (i) { var w = $$('.hf-img').filter(function (x) { return x.dataset.name === i.value; })[0], m = w && $('img, video', w); o.push({ k: 'a:' + i.value, t: 'a:' + i.value, u: m ? m.src : '', v: /\.mp4$/i.test(i.value), n: '' }); });
+    return o;
+  }
+  // الموجود يبقى مكانه، والجديد يأتي في الآخر
+  function mItems() {
+    var raw = mRaw(), by = {}; raw.forEach(function (x) { by[x.k] = x; });
+    if (ordWant.length) { var w = ordWant.map(function (t) { return (raw.filter(function (x) { return x.t === t; })[0] || {}).k; }); if (w.every(Boolean)) { ord = w; ordWant = []; } } // ترتيب محفوظ يعود بعد أن تكتمل ملفاته
+    ord = ord.filter(function (k) { return by[k]; }); raw.forEach(function (x) { if (ord.indexOf(x.k) < 0) ord.push(x.k); });
+    return ord.map(function (k) { return by[k]; });
+  }
+  function mMove(k, to) { var i = ord.indexOf(k); if (i < 0 || to < 0 || to >= ord.length || i === to) return; ordWant = []; ord.splice(to, 0, ord.splice(i, 1)[0]); ordSig = ''; drawOrder(); render(); if (window.cpSaveDraft && !restoring) window.cpSaveDraft(); $('[role=status]', ordBox).textContent = (OT.now || '').replace('%1$s', to + 1).replace('%2$s', ord.length); }
+  function drawOrder() {
+    if (!ordBox) return false; var it = mItems(), sig = it.map(function (x) { return x.k + '=' + x.t; }).join('|'); if (sig === ordSig) return false; ordSig = sig;
+    var ol = $('ol', ordBox), rtl = document.documentElement.dir === 'rtl', AR = { p: 'M15 6l-6 6 6 6', n: 'M9 6l6 6-6 6' }; ol.innerHTML = ''; ordBox.classList.toggle('hidden', it.length < 2);
+    it.forEach(function (x, i) {
+      var li = document.createElement('li'); li.className = 'cp-ord'; li.draggable = true; li.dataset.k = x.k;
+      li.innerHTML = '<div class="cp-ord-i"></div><b class="cp-ord-n tabular-nums"></b><div class="cp-ord-b"><button type="button" data-mv="-1"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (rtl ? AR.n : AR.p) + '"/></svg></button><button type="button" data-mv="1"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (rtl ? AR.p : AR.n) + '"/></svg></button></div><input type="hidden" name="media_order[]">';
+      var im = $('.cp-ord-i', li); if (x.u) { var m = document.createElement(x.v ? 'video' : 'img'); if (x.v) { m.muted = true; m.preload = 'metadata'; } else m.alt = ''; m.draggable = false; m.src = x.u; im.appendChild(m); } else im.textContent = x.n || OT.doc || '';
+      $('b', li).textContent = i + 1; $('input', li).value = x.t; var bs = $$('button', li); bs[0].disabled = i === 0; bs[1].disabled = i === it.length - 1; bs[0].setAttribute('aria-label', (OT.up || '').replace('%s', i + 1)); bs[1].setAttribute('aria-label', (OT.down || '').replace('%s', i + 1)); ol.appendChild(li);
+    });
+    return true;
+  }
+  if (ordBox) {
+    var ordDrag = '';
+    ordBox.addEventListener('click', function (e) { var b = e.target.closest('[data-mv]'); if (!b) return; var k = b.closest('li').dataset.k, d = +b.dataset.mv; mMove(k, ord.indexOf(k) + d);
+      var li = $$('li', ordBox).filter(function (x) { return x.dataset.k === k; })[0], q = li && $('[data-mv="' + d + '"]', li); if (q && q.disabled) q = $('[data-mv="' + (-d) + '"]', li); if (q) q.focus(); });
+    ordBox.addEventListener('dragstart', function (e) { var li = e.target.closest('li'); if (!li) return; ordDrag = li.dataset.k; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); li.classList.add('drag'); });
+    ordBox.addEventListener('dragover', function (e) { if (!ordDrag) return; e.preventDefault(); $$('li', ordBox).forEach(function (x) { x.classList.toggle('over', x === e.target.closest('li') && x.dataset.k !== ordDrag); }); });
+    ordBox.addEventListener('drop', function (e) { if (!ordDrag) return; e.preventDefault(); e.stopPropagation(); var li = e.target.closest('li'), k = ordDrag; ordDrag = ''; if (li) mMove(k, ord.indexOf(li.dataset.k)); });
+    ordBox.addEventListener('dragend', function () { ordDrag = ''; $$('li', ordBox).forEach(function (x) { x.classList.remove('drag', 'over'); }); });
+    var ordTm = null; if (window.MutationObserver) new MutationObserver(function () { clearTimeout(ordTm); ordTm = setTimeout(function () { if (drawOrder()) render(); }, 60); }).observe(form, { childList: true, subtree: true });
+  }
+
   /* ---------- 5) معاينة حية لكل حساب ---------- */
   var right = accBox && accBox.closest('.card'), pv = document.createElement('div'); pv.className = 'card p-0 overflow-hidden'; pv.id = 'cp-pv';
   pv.innerHTML = '<div class="flex items-center gap-2 px-4 h-11 border-b border-ink-100"><b class="text-sm text-ink-900 flex-1"></b><div class="flex gap-1 overflow-x-auto" id="cp-tabs" style="scrollbar-width:none"></div></div><div class="p-4 bg-gradient-to-b from-ink-50 to-white"><div class="mx-auto max-w-[340px] rounded-[2.2rem] border-[10px] border-[#0B1912] ring-1 ring-ink-200 bg-ink-100 shadow-2xl overflow-hidden"><div class="h-5 flex justify-center bg-[#0B1912]"><span class="w-20 h-3.5 rounded-b-xl bg-[#0B1912]"></span></div><div id="cp-card" class="p-3 max-h-[60vh] overflow-y-auto" style="scrollbar-width:thin"></div></div></div>';
@@ -308,10 +348,7 @@
     s.forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.className = 'shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition ' + (c.value === tab ? 'bg-brand-50 ring-2 ring-brand-500/30' : 'hover:bg-ink-100 opacity-60'); b.innerHTML = P.icons[c.dataset.plat] || ''; b.title = c.dataset.name + ' · ' + (P.plat[c.dataset.plat] || ''); b.onclick = function () { tab = c.value; render(); }; tabs.appendChild(b); });
     var c = s.filter(function (x) { return x.value === tab; })[0], p = c.dataset.plat, txt = textFor(c), kind = (($('input[name="cp_kind"]:checked') || {}).value) || 'post';
     var lim = LIM[p], over = lim && Array.from(txt).length > lim, fold = FOLD[p], long = fold && Array.from(txt).length > fold, shown = long ? Array.from(txt).slice(0, fold).join('') + '… ' : txt;
-    var med = files.filter(function (f) { return /^(image|video)\//.test(f.type); }).map(function (f) { return { u: ou(f), v: /^video/.test(f.type) }; })
-      .concat($$('#libMedia > div').map(function (w) { var m = $('img, video', w); return m ? { u: m.src, v: m.tagName === 'VIDEO' } : null; }).filter(Boolean))
-      .concat($$('#cpRemoteMedia input[name="keep_media[]"]').map(function (i) { try { return { u: JSON.parse(i.value).url, v: true }; } catch (e) { return null; } }).filter(Boolean))
-      .concat($$('.hf-img[data-on="1"]').map(function (w) { var m = $('img, video', w); return m ? { u: m.src, v: m.tagName === 'VIDEO' } : null; }).filter(Boolean)).slice(0, 4);
+    var med = mItems().filter(function (x) { return x.u; }).slice(0, 4); // بترتيب النشر نفسه
     var nm = esc(c.dataset.name || ''), un = esc(c.dataset.user || c.dataset.name || '');
     var av = function (z) { return c.dataset.pic ? '<img src="' + esc(c.dataset.pic) + '" class="' + z + ' rounded-full object-cover shrink-0" referrerpolicy="no-referrer">' : '<span class="' + z + ' rounded-full bg-gradient-to-br from-brand-600 to-cyan-500 shrink-0"></span>'; };
     var mtag = function (m, cls) { return m.v ? '<video src="' + esc(m.u) + '" class="' + cls + ' object-cover bg-ink-900" muted playsinline></video>' : '<img src="' + esc(m.u) + '" class="' + cls + ' object-cover">'; };
@@ -465,7 +502,7 @@
     card.querySelector('button').onclick = function () { card.remove(); mediaWarn(); render(); summary(); saveDraft(); };
     remoteBox().appendChild(card); }
   var filesDirty = true; // ملفات الصور تُكتب في IndexedDB عند تغيّرها فقط، لا مع كل حرف
-  function draftObj() { return { t: content.value, a: sel().map(function (c) { return c.value; }), m: libItems(), nf: files.length, f: fieldVals(), x: $$('#cp-extra input').map(function (i) { return i.value; }).filter(Boolean), k: P.edit ? [] : remoteVids(), at: Date.now() }; }
+  function draftObj() { return { t: content.value, a: sel().map(function (c) { return c.value; }), m: libItems(), nf: files.length, f: fieldVals(), x: $$('#cp-extra input').map(function (i) { return i.value; }).filter(Boolean), k: P.edit ? [] : remoteVids(), o: mItems().map(function (x) { return x.t; }), at: Date.now() }; }
   function saveDraft() {
     clearTimeout(tm); tm = setTimeout(function () {
       var o = draftObj();
@@ -486,7 +523,7 @@
     bn.innerHTML = '<span class="flex-1 text-amber-900"></span><button type="button" class="r btn-primary !py-1.5 !text-xs"></button><button type="button" class="x btn-ghost !py-1.5 !text-xs"></button>';
     var nM = (saved.m || []).length + (saved.nf || 0) + (saved.k || []).length; bn.querySelector('span').textContent = P.restore + ' «' + (saved.t || '').slice(0, 60) + ((saved.t || '').length > 60 ? '…' : '') + '»' + (nM ? ' + ' + nM + ' 🖼' : ''); bn.querySelector('.r').textContent = P.restoreBtn; bn.querySelector('.x').textContent = P.discard;
     form.before(bn);
-    bn.querySelector('.r').onclick = function () { restoring = true; window.cpRestored = true; window.cpRestoring = true; setTimeout(function () { window.cpRestoring = false; }, 300); document.querySelectorAll('input.acc').forEach(function (c) { if (c.checked && (saved.a || []).indexOf(c.value) < 0) { c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); } }); /* حسابات المسودة بس */ (saved.m || []).forEach(function (f) { if (window.cpAddLib) window.cpAddLib(f); }); if (saved.nf) getFiles(function (fs) { if (fs.length) setFiles(files.concat(fs)); }); setTimeout(function () { restoring = false; }, 300); content.value = saved.t || ''; accs.forEach(function (c) { if ((saved.a || []).indexOf(c.value) > -1 && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } }); fieldSet(saved.f); (saved.x || []).forEach(function (v) { addExtra(v); }); (saved.k || []).forEach(restoreVid); content.dispatchEvent(new Event('input', { bubbles: true })); bn.remove(); content.focus(); };
+    bn.querySelector('.r').onclick = function () { restoring = true; ordWant = files.length ? [] : saved.o || []; window.cpRestored = true; window.cpRestoring = true; setTimeout(function () { window.cpRestoring = false; }, 300); document.querySelectorAll('input.acc').forEach(function (c) { if (c.checked && (saved.a || []).indexOf(c.value) < 0) { c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); } }); /* حسابات المسودة بس */ (saved.m || []).forEach(function (f) { if (window.cpAddLib) window.cpAddLib(f); }); if (saved.nf) getFiles(function (fs) { if (fs.length) setFiles(files.concat(fs)); }); setTimeout(function () { restoring = false; }, 300); content.value = saved.t || ''; accs.forEach(function (c) { if ((saved.a || []).indexOf(c.value) > -1 && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } }); fieldSet(saved.f); (saved.x || []).forEach(function (v) { addExtra(v); }); (saved.k || []).forEach(restoreVid); content.dispatchEvent(new Event('input', { bubbles: true })); bn.remove(); content.focus(); };
     bn.querySelector('.x').onclick = function () { store.set(DK, ''); putFiles([]); bn.remove(); };
   }
   var LK = 'cp_last_acc_' + (P.ws || '');

@@ -362,7 +362,7 @@ function agent_today_card(int $wid): string
         <?= csrf_field() ?><input type="hidden" name="action" value="agent_content">
         <label class="at-sw"><input type="checkbox" name="content_on" value="1" <?= $cfg['content_on'] ? 'checked' : '' ?>><i></i><?= e(t('يكتب خطة محتوى كل أسبوع لوحده')) ?></label>
         <div class="at-row">
-          <label><?= e(t('يوم')) ?> <select name="content_day"><?php foreach ($days as $i => $dn): ?><option value="<?= $i ?>" <?= $cfg['content_day'] === $i ? 'selected' : '' ?>><?= e($dn) ?></option><?php endforeach; ?></select></label>
+          <label><?= e(t('يوم النشر')) ?> <select name="content_day"><?php foreach ($days as $i => $dn): ?><option value="<?= $i ?>" <?= $cfg['content_day'] === $i ? 'selected' : '' ?>><?= e($dn) ?></option><?php endforeach; ?></select></label>
           <label><?= e(t('عدد المنشورات')) ?> <input type="number" name="content_count" min="3" max="14" value="<?= (int)$cfg['content_count'] ?>"></label>
         </div>
         <div class="at-btns">
