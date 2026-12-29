@@ -34,6 +34,20 @@ $is('mi-01 months apart stays', $one([$D(1, 'أدنوك للحفر تفوز بع
 $is('mi-01 same language untouched', $one([$D(1, 'أدنوك للحفر توقع اتفاقية منصات بحرية متطورة', 'أدنوك البحرية', 'أدنوك للحفر', '300 مليون دولار', 0), $D(2, 'أدنوك للحفر تحصل على خدمات تكسير هيدروليكي', 'أدنوك البرية', 'أدنوك للحفر', '300 مليون دولار', 10)]), [1, 2]);
 foreach ([['أدنوك للحفر', 'ADNOC Drilling Company', 'AE'], ['مِراس', 'Meraas', 'AE'], ['المجموعة المشتركة للمقاولات', 'Combined Group Contracting', 'KW'], ['الخريف', 'Alkhorayef Petroleum', 'SA'], ['نيسر', 'NESR', 'SA'], ['مدينة إكسبو دبي', 'Expo City Dubai', 'AE']] as [$x, $y, $z]) $is("mi-02 $y", mi_org($x, $z, true)[0], mi_org($y, $z, true)[0]);
 $is('mi-02 others keep their names', [mi_org('شركة المراسلات', 'SA')[1], mi_org('مراسم الخليج', 'SA')[1]], ['شركة المراسلات', 'مراسم الخليج']);
+// ترسيات العقود: الخبر المكرر بطاقة واحدة، والعدّ بالصفقات
+$is('mi-01 one source, two awards', $one([['one' => 1] + $D(1, 'لجنة الشراء العليا ترسي مناقصة معدات', 'تنمية نفط عمان', 'أبراج', '', 0, 'OM'), ['one' => 1] + $D(2, 'لجنة الشراء العليا ترسي مناقصة معدات', 'تنمية نفط عمان', 'أبراج', '', 1, 'OM')]), [1, 2]);
+$db->exec("DELETE FROM gcc_awards WHERE ext_id BETWEEN 991000000 AND 991000200"); $aws = [];
+$aw = function (int $e, string $ti, string $win, string $v, string $co = 'SA', string $src = 'gnews') use ($db, &$aws) { $db->prepare("INSERT INTO gcc_awards (src, ext_id, country, title, client, winner, sector, value_text, awarded_at, published_at, first_seen, last_seen, url, detail) VALUES (?, ?, ?, ?, '', ?, '', ?, NULL, NOW(), NOW(), NOW(), 'https://example.invalid/', '{\"facts\":[[\"x\",\"y\"]],\"story\":[],\"scope\":\"\",\"sources\":[]}')")->execute([$src, 991000000 + $e, $co, $ti, $win, $v]); return $aws[] = (int)$db->lastInsertId(); };
+$a1 = $aw(1, 'مجموعة زمرد ترسي عقود بناء جناح المعرض الدولي', '', ''); $a2 = $aw(2, 'مجموعة زمرد ترسي عقود بناء جناح المعرض الدولي بقيمة 977 مليون ريال', 'مقاولات الفيروز', '977 مليون ريال'); $a3 = $aw(3, 'مجموعة زمرد ترسي عقود بناء جناح المعرض الدولي بـ977 مليون ريال', '', '977 مليون ريال'); $a4 = $aw(4, 'هيئة أخرى ترسي توريد قوارب إنقاذ', 'بحار', '12 مليون درهم', 'AE');
+mi_rows(true); $L = array_column(array_filter(tnd_awards_list('', 5000), fn($r) => in_array((int)$r['id'], $aws, true)), null, 'id'); $lead = array_key_first(array_diff_key($L, [$a4 => 1]));
+$is('award-07 one card per deal', [count($L), (int)$L[$lead]['more'], (int)$L[$a4]['more'], $L[$lead]['winner'], $L[$lead]['value_text']], [2, 2, 0, 'مقاولات الفيروز', '977 مليون ريال']);
+$is('award-07 counts deals', tnd_awards_counts()['all'], (int)$db->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0')->fetchColumn() - count(mi_award_dup()));
+$h = $web('p=tender_awards&co=SA'); preg_match('~id="aw-data">(.*?)</script>~s', $h, $m); $J = json_decode($m[1] ?? '', true); $c13 = array_column($J['r'] ?? [], 13, 0); $is('award-07 page', [$c13[$lead] ?? null, count(array_intersect(array_keys($c13), $aws))], ['في 3 مصادر', count($J['r']) >= $J['n'] ? 2 : 1]);
+$h = $web('p=tender_awards&id=' . $lead); $is('award-07 other coverage', strpos($h, 'الخبر نفسه في مصادر أخرى') !== false, true);
+$web('p=tender_awards'); $m1 = mi_cache_get('aw_mine_' . $wid, 60); $web('p=tender_awards'); $is('award-13 matched once', [isset($m1['h']), $m1 === mi_cache_get('aw_mine_' . $wid, 60)], [true, true]);
+for ($i = 10; $i < 130; $i++) $aw($i, 'ترسية رقم ' . md5((string)$i), 'فائز ' . md5('w' . $i), '', $i < 15 ? 'KW' : 'SA'); mi_rows(true);
+$h = $web('p=tender_awards&co=KW'); preg_match('~id="aw-data">(.*?)</script>~s', $h, $m); $J = json_decode($m[1] ?? '', true); $is('award-14 a country link brings its rows only', [array_values(array_unique(array_column($J['r'], 5))), $J['n'] > count($J['r']), $J['pre']], [['KW'], true, 'KW||']);
+$db->exec('DELETE FROM gcc_awards WHERE id IN (' . implode(',', $aws) . ')'); mi_rows(true);
 // tender-02: المنتهية من زمن لا تُفهرس
 $anon = fn(int $i) => (string)@file_get_contents($base . '/index.php?p=tender&id=' . $i); $is('tender-02', array_map(fn($i) => strpos($anon($i), 'noindex') !== false, [$a, $old]), [false, true]);
 // 14
