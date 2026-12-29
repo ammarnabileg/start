@@ -3,8 +3,8 @@
 $name = trim((string)setting('site_name', '')) ?: t('لوحة النشر');
 $short = mb_substr($name, 0, 14);
 header('Content-Type: application/manifest+json; charset=utf-8');
-header('Cache-Control: public, max-age=3600');
-$theme = '#078A4C';
+header_remove('Pragma'); header_remove('Expires'); header('Cache-Control: private, max-age=86400');
+$theme = '#078248';
 echo json_encode([
     'name' => $name,
     'short_name' => $short,
@@ -16,9 +16,9 @@ echo json_encode([
     'dir' => 'auto',
     'lang' => function_exists('is_rtl') && is_rtl() ? 'ar' : 'en',
     'icons' => [
-        ['src' => 'index.php?p=appicon&s=192', 'sizes' => '192x192', 'type' => 'image/png'],
-        ['src' => 'index.php?p=appicon&s=512', 'sizes' => '512x512', 'type' => 'image/png'],
-        ['src' => 'index.php?p=appicon&s=512', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+        ['src' => 'index.php?p=appicon&s=192&v=' . app_icon_v(), 'sizes' => '192x192', 'type' => 'image/png'],
+        ['src' => 'index.php?p=appicon&s=512&v=' . app_icon_v(), 'sizes' => '512x512', 'type' => 'image/png'],
+        ['src' => 'index.php?p=appicon&s=512&v=' . app_icon_v(), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
     ],
     'shortcuts' => [
         ['name' => t('شغل النهارده'), 'url' => 'index.php?p=prospects&stat=due'],

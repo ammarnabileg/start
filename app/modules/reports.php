@@ -270,7 +270,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
         foreach ($vals as $i => $v) {
             $h = (int)round($v / $max * 110);
             $out .= '<td valign="bottom" style="padding:0 1px;height:120px" title="' . e($dates[$i] . ': ' . an_num($v)) . '">'
-                . '<div style="background:#078A4C;height:' . max(1, $h) . 'px;line-height:1px;font-size:1px;border-radius:2px 2px 0 0">&nbsp;</div></td>';
+                . '<div style="background:#078248;height:' . max(1, $h) . 'px;line-height:1px;font-size:1px;border-radius:2px 2px 0 0">&nbsp;</div></td>';
         }
         $out .= '</tr></table>';
         $out .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:10px;color:#5C6862" dir="ltr"><tr><td width="50%" style="text-align:left">' . e(date('d/m', strtotime($dates[0]))) . '</td><td width="50%" style="text-align:right">' . e(date('d/m', strtotime($dates[$n - 1]))) . '</td></tr></table>';
@@ -287,7 +287,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
     foreach ($vals as $i => $v) {
         $h = $v / $max * ($H - 10);
         $x = $pad + $i * $bw + $bw * 0.15;
-        $svg .= '<rect x="' . round($x, 1) . '" y="' . round($H - $h, 1) . '" width="' . round(max(1, $bw * 0.7), 1) . '" height="' . round($h, 1) . '" rx="2" fill="#078A4C"><title>' . e(date('d/m', strtotime($dates[$i])) . ': ' . an_num($v)) . '</title></rect>';
+        $svg .= '<rect x="' . round($x, 1) . '" y="' . round($H - $h, 1) . '" width="' . round(max(1, $bw * 0.7), 1) . '" height="' . round($h, 1) . '" rx="2" fill="#078248"><title>' . e(date('d/m', strtotime($dates[$i])) . ': ' . an_num($v)) . '</title></rect>';
     }
     $step = max(1, (int)ceil($n / 8));
     for ($i = 0; $i < $n; $i += $step) {
@@ -364,8 +364,8 @@ function rp_render(array $R, bool $email = false): string
         if ($i === 3) $o .= '</tr><tr>';
         $o .= '<td width="33%" style="' . $card . 'vertical-align:top;text-align:' . $al . '">'
             . '<div style="font-size:11px;color:#5C6862">' . e($k[0]) . '</div>'
-            . ($k[3] ? '<div style="font-size:13px;color:#8C9992;margin-top:4px">' . e(t('مش متاح')) . '</div>'
-                : '<div style="font-size:22px;font-weight:800" dir="ltr"><bdi>' . e($k[1]) . '</bdi></div><div style="font-size:11px">' . $k[2] . ' <span style="color:#8C9992">' . e(t('عن الفترة السابقة')) . '</span></div>')
+            . ($k[3] ? '<div style="font-size:13px;color:#5F6D66;margin-top:4px">' . e(t('مش متاح')) . '</div>'
+                : '<div style="font-size:22px;font-weight:800" dir="ltr"><bdi>' . e($k[1]) . '</bdi></div><div style="font-size:11px">' . $k[2] . ' <span style="color:#5F6D66">' . e(t('عن الفترة السابقة')) . '</span></div>')
             . '</td>';
     }
     $o .= '</tr></table>';
@@ -470,7 +470,7 @@ function rp_render(array $R, bool $email = false): string
         }
     }
 
-    $o .= '<div style="margin-top:22px;padding-top:8px;border-top:1px solid #DDE5E0;font-size:10px;color:#8C9992">'
+    $o .= '<div style="margin-top:22px;padding-top:8px;border-top:1px solid #DDE5E0;font-size:10px;color:#5F6D66">'
         . e(t('اتعمل في %s · التواريخ بتوقيت %s', rp_fmt($R['generated'], $R['tz'], 'd/m/Y h:i A'), $R['tz'])) . '</div>';
     return $o . '</div>';
 }

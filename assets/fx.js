@@ -72,7 +72,7 @@
     });
     if (rows().length >= 10 && !tb.hasAttribute('data-no-search')) {
       var wrap = document.createElement('div'); wrap.className = 'relative mb-2 max-w-xs';
-      wrap.innerHTML = '<span class="absolute inset-y-0 start-3 grid place-items-center text-ink-400 pointer-events-none">' + (window.uic ? uic('search', 'w-4 h-4') : '⌕') + '</span><input type="search" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" placeholder="' + (rtl ? 'ابحث في الجدول…' : 'Search this table…') + '"><span class="absolute inset-y-0 end-3 grid place-items-center text-[11px] text-ink-400 pointer-events-none" data-n></span>';
+      wrap.innerHTML = '<span class="absolute inset-y-0 start-3 grid place-items-center text-ink-400 pointer-events-none">' + (window.uic ? uic('search', 'w-4 h-4') : '⌕') + '</span><input type="search" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" aria-label="' + (rtl ? 'ابحث في الجدول' : 'Search this table') + '" placeholder="' + (rtl ? 'ابحث في الجدول…' : 'Search this table…') + '"><span class="absolute inset-y-0 end-3 grid place-items-center text-[11px] text-ink-400 pointer-events-none" data-n></span>';
       var host = tb.closest('.overflow-x-auto') || tb; host.parentNode.insertBefore(wrap, host);
       var inp = wrap.querySelector('input'), cnt = wrap.querySelector('[data-n]');
       inp.addEventListener('input', function () { var q = inp.value.trim().toLowerCase(), n = 0; rows().forEach(function (r) { var ok = !q || txt(r).toLowerCase().indexOf(q) > -1; r.style.display = ok ? '' : 'none'; if (ok) n++; r.classList.toggle('fx-hit', !!q && ok); }); cnt.textContent = q ? n + '/' + rows().length : ''; });

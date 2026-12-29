@@ -446,8 +446,9 @@ function uc_wa_media($uid, string $msgId): ?array
     if ($msgId === '' || strlen($k) > 200) return null;
     if (mt_rand(1, 50) === 1) foreach (glob($dir . '/ucm_*') ?: [] as $o) if (@filemtime($o) < time() - 7 * 86400) @unlink($o);
     if (is_file($f . '.bin') && is_file($f . '.t')) return ['bytes' => file_get_contents($f . '.bin'), 'mime' => file_get_contents($f . '.t')];
-    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . $inst, ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { return null; }
-    $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') return null;
+    if (is_file($f . '.no') && filemtime($f . '.no') > time() - 21600) return null; // ملف انتهت صلاحيته في واتساب: لا نطلبه مع كل فتح للمحادثة
+    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . $inst, ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { if ((int)($GLOBALS['uc_wa_http'] ?? 0) >= 400) @touch($f . '.no', time() - 18000); return null; } // رفض صريح: نعيد المحاولة بعد ساعة
+    $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') { @touch($f . '.no'); return null; }
     $mime = (string)($r['mimetype'] ?? 'application/octet-stream'); $mime = trim(explode(';', $mime)[0]);
     @file_put_contents($f . '.bin', $b); @file_put_contents($f . '.t', $mime);
     return ['bytes' => $b, 'mime' => $mime];

@@ -4,14 +4,14 @@ $wid = (int)ws('id');
 $mgr = is_ws_owner() || can('crm.manage');
 $J = function ($a, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
 
+if (($_GET['ajax'] ?? '') === 'rest') { // دفعة من القائمة باسم بصمة محتواها: ما لم يتغير يأتي من ذاكرة المتصفح بلا تنزيل
+    $k = (string)($_GET['k'] ?? ''); if (!preg_match('/^[a-f0-9]{24}$/', $k)) $J(['ok' => false], 400);
+    $f = sys_get_temp_dir() . '/aipush_tnd/' . (int)(current_user()['id'] ?? 0) . '_' . $wid . '_' . $k . '.json';
+    if (!is_file($f)) $J(['ok' => false, 'gone' => true]);
+    header_remove('Pragma'); header_remove('Expires'); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: private, max-age=86400, immutable'); readfile($f); exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = (string)($_POST['action'] ?? '');
-    if ($a === 'rest') { session_write_close(); // بقية المنافسات: دفعات مجهّزة عند فتح الصفحة
-        $tk = (string)($_POST['tk'] ?? ''); $i = (int)($_POST['i'] ?? 0);
-        if (!preg_match('/^[a-f0-9]{24}$/', $tk)) $J(['ok' => false], 400);
-        $f = sys_get_temp_dir() . '/aipush_tnd/' . (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id') . '_' . $tk . '_' . $i . '.json';
-        if (!is_file($f)) $J(['ok' => false, 'gone' => true]);
-        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: private, max-age=1200'); readfile($f); exit; }
     if ($a === 'detail') { session_write_close(); @set_time_limit(60);
         try { $v = tnd_view((int)($_POST['id'] ?? 0)); if ($v && !empty($v['bids']) && function_exists('taws_of_tender')) try { $v['aws'] = taws_of_tender((int)$_POST['id']); } catch (Throwable $e) {} if (lang() === 'en' && $v) $J(['ok' => true] + tnl_view((int)$_POST['id'], $v, !empty($_POST['tr']))); $J(['ok' => (bool)$v, 'd' => $v]); } catch (Throwable $e) { error_log('tender detail: ' . $e->getMessage()); $J(['ok' => false], 502); } }
     if ($a === 'ss') { // عمليات البحث المحفوظة: لصاحبها وحده
@@ -27,10 +27,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $J(['ok' => true, 'r' => $r]); } catch (Throwable $e) { error_log('tender bidder: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّر تحميل مشاركات الشركة. حاول مرة أخرى.')], 500); } }
     // تحديث تلقائي خلفي: بيشتغل مع فتح الصفحة، بيسحب كل ساعة بحد أقصى (محمي داخليًا)، ومابيعطّلش العرض
     if ($a === 'autopull') {
-        session_write_close(); ignore_user_abort(true); @set_time_limit(600);
+        if (!tnd_auto_due()) $J(['ok' => true, 'new' => 0, 'at' => (string)setting('tenders_pulled_at', '')]); // لا مصدر حان وقته
+        $bg = tnd_bg_respond(['ok' => true, 'bg' => true, 'since' => time()]); // السحب قد يتجاوز مهلة الخادم: نرد فورًا ونكمل، والصفحة تسأل عن النتيجة
+        if (!$bg) { session_write_close(); ignore_user_abort(true); @set_time_limit(600); }
         $new = 0;
         if (tnd_ai_on()) { try { $cf = tnd_cfg(); tnd_en_fill(array_merge((array)$cf['words'], (array)$cf['not'])); } catch (Throwable $e) {} }
         try { foreach (tnd_sources_tick() as $line) { if (!str_starts_with($line, 'awards') && preg_match('/^\w+: \w+\+(\d+)/', $line, $m)) $new += (int)$m[1]; } } catch (Throwable $e) {}
+        save_setting('tenders_auto_last', json_encode(['at' => time(), 'new' => $new])); if ($bg) exit;
         $J(['ok' => true, 'new' => $new, 'at' => (string)setting('tenders_pulled_at', '')]);
     }
     // ترجمة البطاقات الظاهرة إلى الإنجليزية: تصل أرقام المنافسات فقط (المحفوظ يرجع فورًا، والناقص يُطلب إن كان الذكاء الاصطناعي مشغّلًا)
@@ -54,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { $res = tnd_pull_all_now(); $J(['ok' => true, 'res' => $res]); }
         catch (Throwable $e) { error_log('tenders refresh: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذّر التحديث الآن. حاول بعد قليل.')], 502); }
     }
+    if ($a === 'auto_state') { session_write_close(); $r = json_decode(tnd_live('tenders_auto_last'), true); $J(['ok' => true, 'last' => is_array($r) ? $r : null]); }
     if ($a === 'refresh_state') { session_write_close(); $r = json_decode(tnd_live('tenders_refresh_last'), true); $J(['ok' => true, 'last' => is_array($r) ? $r : null]); } // الصفحة تسأل: هل انتهى التحديث؟ وماذا وجد؟
     // كلمات البحث: بتيجي من معرفة الشركة، والمستخدم بيقفل أي كلمة أو يضيف كلماته
     if ($a === 'kw_ai') { // اقتراح من كل المصادر على ثلاث خطوات (tender_words.php)، كل خطوة طلب مستقل ليظهر التقدّم
@@ -137,7 +141,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $tot = ['new' => 0, 'updated' => 0, 'skipped' => 0]; $pulled = 0; $errs = [];
         $fd = 'tenders_pull_day_f_' . $co; if ($feeds && !is_admin() && tnd_live($fd) === gmdate('Y-m-d')) $feeds = []; // مرة في اليوم للجهات الأصغر أيضًا
         if ($feeds) { save_setting($fd, gmdate('Y-m-d')); foreach (tndf_run($feeds) as $fs) { if ($fs['n'] > 0) { $pulled++; $tot['new'] += $fs['new']; $tot['updated'] += $fs['n'] - $fs['new']; } elseif ($fs['err'] !== '') $errs[] = $fs['err']; } }
-        foreach ($srcs as $key => $s) {
+        $pend = 0; foreach ($srcs as $key => $s) {
+            if (microtime(true) - (float)$_SERVER['REQUEST_TIME_FLOAT'] > 150) { $pend++; continue; } // قبل مهلة الخادم: ما لم يُسحب يكمله التحديث التلقائي
             $day = 'tenders_pull_day_' . $key;
             if (!is_admin() && tnd_live($day) === gmdate('Y-m-d')) continue; // المصدر ده اتسحب النهاردة
             try { $res = tnd_source_pull_now($key); save_setting($day, gmdate('Y-m-d')); $pulled++;
@@ -145,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } catch (Throwable $e) { $errs[] = $e->getMessage(); }
         }
         if ($errs) error_log('tenders pull ' . $co . ': ' . implode(' | ', $errs));
-        if ($pulled === 0) $J(['ok' => false, 'error' => $errs ? t('لم تستجب مصادر هذه الدولة الآن. حاول بعد قليل.') : t('تم سحب مصادر هذه الدولة اليوم بالفعل. التحديث التالي غدًا.')], $errs ? 502 : 429);
+        if ($pulled === 0) $J(['ok' => false, 'error' => $errs || $pend ? t('لم تستجب مصادر هذه الدولة الآن. حاول بعد قليل.') : t('تم سحب مصادر هذه الدولة اليوم بالفعل. التحديث التالي غدًا.')], $errs || $pend ? 502 : 429);
         $J(['ok' => true, 'res' => $tot + ['sources' => $pulled, 'errors' => count($errs)]]);
     }
     if ($a === 'marks') { // علامة واحدة لعدة منافسات في طلب واحد، ونعيد ما حُفظ فعلًا
@@ -267,7 +272,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-side-grp{border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.85rem}
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.75rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}
-      .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.mk-pager button.on{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.mk-pager button[disabled]{opacity:.4}
+      .mk-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin:1.2rem 0 .5rem}.mk-pager button,.mk-pager span{min-width:2.3rem;height:2.3rem;padding:0 .6rem;border-radius:10px;border:1px solid var(--tline);background:var(--tbg);font-weight:600;font-size:.85rem;color:inherit}.mk-pager span{border:0;background:none;display:grid;place-items:center;color:rgb(var(--ink-400))}.mk-pager button.on{background:rgb(var(--brand-fill,7 130 72));border-color:rgb(var(--brand-600));color:#fff}.mk-pager button[disabled]{opacity:.4}
       #tnd:not(.tnd-ready) .t-card:not(.pre):not(.tnd-sk){display:none} /* قبل ما الجافاسكربت يخلص: تناسبك بس */
       .t-card.t-ev{opacity:.5;filter:grayscale(.6)}.t-card.t-ev:hover{opacity:.85;filter:none}
       .t-flag{display:inline-block;width:1.15rem;height:.8rem;border-radius:2px;vertical-align:-1px;box-shadow:0 0 0 1px rgb(15 42 29/.12)}
@@ -321,8 +326,8 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-hbtn{display:inline-flex;align-items:center;gap:.35rem;height:2.6rem;padding:0 .85rem;border:1px solid var(--tline);border-radius:12px;background:var(--tbg);font-size:.82rem;font-weight:600;color:rgb(var(--ink-700))}
       .dark .tnd-hbtn{color:rgb(var(--ink-700))}
       .tnd-hbtn:hover{border-color:rgb(var(--brand-200))}
-      .tnd-hbtn em{font-style:normal;font-size:.75rem;font-weight:800;background:rgb(var(--brand-600));color:#fff;border-radius:99px;padding:0 .4rem}
-      .tnd-hbtn-pri{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600));color:#fff}.tnd-hbtn-pri:hover{background:rgb(var(--brand-600));border-color:rgb(var(--brand-600))}
+      .tnd-hbtn em{font-style:normal;font-size:.75rem;font-weight:800;background:rgb(var(--brand-fill,7 130 72));color:#fff;border-radius:99px;padding:0 .4rem}
+      .tnd-hbtn-pri{background:rgb(var(--brand-fill,7 130 72));border-color:rgb(var(--brand-600));color:#fff}.tnd-hbtn-pri:hover{background:rgb(var(--brand-fill,7 130 72));border-color:rgb(var(--brand-600))}
       .tnd-upd{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--tmut);white-space:nowrap}
       .tnd-upd svg{color:rgb(var(--ink-400));flex:none}
       .js-tnd-refresh.is-busy{opacity:.65;pointer-events:none}.js-tnd-refresh.is-busy svg{animation:tndspin 1s linear infinite}
@@ -347,7 +352,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .dark .t-co{background:rgb(37 235 136/.16);color:#6ee7b7}
       .t-name{font-size:.92rem;font-weight:700;color:var(--tink);line-height:1.5;overflow-wrap:anywhere}
       .t-tag{display:inline-block;font-size:.75rem;font-weight:800;border-radius:6px;padding:.08rem .35rem;vertical-align:middle;margin-inline-end:.25rem}
-      .t-tag-new{background:rgb(var(--brand-600));color:#fff}
+      .t-tag-new{background:rgb(var(--brand-fill,7 130 72));color:#fff}
       .t-tag-mark{background:rgb(var(--amber-100));color:#92400e}.dark .t-tag-mark{background:rgb(120 53 15/.35);color:#fcd34d}
       .t-agency{display:flex;align-items:center;gap:.3rem;font-size:.76rem;color:var(--tmut);min-width:0}
       .t-agency svg{flex:none;color:rgb(var(--ink-400))}
@@ -432,7 +437,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .kwp-x{width:1.7rem;height:1.7rem;border-radius:8px;display:grid;place-items:center;color:rgb(var(--ink-500))}.kwp-x:hover{background:rgb(var(--ink-100))}
       .kwp-note{display:flex;gap:.3rem;align-items:flex-start;font-size:.75rem;color:rgb(var(--ink-500));line-height:1.5;margin-bottom:.5rem}
       .kwp-add{display:flex;gap:.3rem;margin:0 0 .5rem}.kwp-add input{flex:1;min-width:0;height:2rem;border:1px solid rgb(var(--ink-200));border-radius:10px;padding:0 .6rem;font-size:.8rem;outline:none}.kwp-add input:focus{border-color:rgb(var(--brand-200))}
-      .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:rgb(var(--brand-600));color:#fff}
+      .kwp-add button{width:2rem;height:2rem;border-radius:10px;display:grid;place-items:center;background:rgb(var(--brand-fill,7 130 72));color:#fff}
       .kwp-tabs{display:flex;gap:.2rem;padding:.2rem;background:rgb(var(--ink-100));border-radius:10px;margin-bottom:.5rem}
       .kwp-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;font-size:.75rem;font-weight:600;color:rgb(var(--ink-500));padding:.3rem;border-radius:8px}
       .kwp-tabs button.on{background:rgb(var(--surface));color:rgb(var(--brand-600));box-shadow:0 1px 3px rgb(15 42 29/.08)}.kwp-tabs i{font-style:normal;font-size:.75rem;opacity:.7}
@@ -447,14 +452,14 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .kwp-prog{border:1px solid rgb(var(--ink-200));border-radius:12px;padding:.6rem .7rem;margin-bottom:.55rem;display:grid;gap:.5rem}.kwp-prog[hidden]{display:none}
       .kwp-prog>div{display:flex;gap:.5rem;align-items:flex-start;color:rgb(var(--ink-400));font-size:.78rem;line-height:1.5}.kwp-prog i{width:1rem;height:1rem;flex:none;margin-top:.12rem;border-radius:50%;border:2px solid rgb(var(--ink-200))}
       .kwp-prog small{display:block;font-size:.75rem;color:rgb(var(--ink-500))}.kwp-prog .now{color:rgb(var(--ink-900));font-weight:600}.kwp-prog .now i{border-color:rgb(var(--brand-600));border-top-color:transparent;animation:kwsp .8s linear infinite}
-      .kwp-prog .ok{color:rgb(var(--ink-700))}.kwp-prog .ok i{border-color:rgb(var(--brand-600));background:rgb(var(--brand-600));box-shadow:inset 0 0 0 2px rgb(var(--surface))}@keyframes kwsp{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.kwp-prog .now i{animation-duration:3s}}
+      .kwp-prog .ok{color:rgb(var(--ink-700))}.kwp-prog .ok i{border-color:rgb(var(--brand-600));background:rgb(var(--brand-fill,7 130 72));box-shadow:inset 0 0 0 2px rgb(var(--surface))}@keyframes kwsp{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.kwp-prog .now i{animation-duration:3s}}
       .kwp-sum{display:flex;gap:.4rem;align-items:flex-start;font-size:.75rem;line-height:1.6;color:rgb(var(--ink-600));background:rgb(var(--brand-50));border-radius:10px;padding:.45rem .6rem;margin-bottom:.55rem}.kwp-sum svg{flex:none;margin-top:.2rem;color:rgb(var(--brand-600))}
       .kwp-sc{font-size:.75rem;font-weight:700;color:rgb(var(--ink-700));margin:.7rem 0 .35rem}.kwp-pane>.kwp-sc:first-child{margin-top:.1rem}
       .kwp-cfg fieldset{border:0;padding:0;margin:0;min-width:0}.kwp-cfg legend,.kwp-cfg b{font-size:.8rem;font-weight:700;color:rgb(var(--ink-900));padding:0}.kwp-cfg small{display:block;font-size:.75rem;line-height:1.6;color:rgb(var(--ink-500));font-weight:400;margin:.1rem 0 .35rem}
       .kwp-cfg label.col{display:block}.kwp-cfg label.col textarea{width:100%}.kwp-co{display:flex;flex-wrap:wrap;gap:.35rem;max-height:9.5rem;overflow-y:auto}.kwp-cfg .kwp-co label{display:inline-flex;gap:0}
       .kwp-cfg .kwp-co input{position:absolute;opacity:0;width:1px;height:1px}.kwp-co span{display:inline-flex;gap:.3rem;align-items:center;padding:.25rem .6rem;border-radius:99px;border:1px solid rgb(var(--ink-200));font-size:.76rem;color:rgb(var(--ink-700));cursor:pointer}
       .kwp-co i{font-style:normal;font-size:.75rem;color:rgb(var(--ink-400))}.kwp-co input:checked+span{border-color:rgb(var(--brand-600));background:rgb(var(--brand-50));color:rgb(var(--brand-700));font-weight:600}.kwp-co input:focus-visible+span{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
-      .kwp-sv{align-self:flex-start;background:rgb(var(--brand-600));color:#fff;font-weight:700;font-size:.78rem;border-radius:9px;padding:.42rem 1rem}
+      .kwp-sv{align-self:flex-start;background:rgb(var(--brand-fill,7 130 72));color:#fff;font-weight:700;font-size:.78rem;border-radius:9px;padding:.42rem 1rem}
       .kwp-kb{display:block;margin-top:.6rem;font-size:.75rem;color:rgb(var(--brand-600))}
       .dark .kwp{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.1)}.dark .kwp-h b{color:rgb(var(--ink-800))}.dark .kwp-tabs{background:rgb(var(--ink-100))}.dark .kwp-tabs button.on{background:rgb(var(--ink-50));color:#6ee7b7}
       .dark .kwp-add input,.dark .kwp-cfg textarea,.dark .kwp-cfg input{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-700))}
@@ -465,7 +470,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .kwc-it{display:flex;align-items:center;gap:.45rem;padding:.38rem .55rem;border-bottom:1px solid rgb(var(--ink-100));cursor:pointer;font-size:.78rem}.kwc-it:hover{background:rgb(var(--ink-50))}.kwc-it span{flex:1}
       .kwc-it i{font-style:normal;font-size:.75rem;font-weight:700;color:rgb(var(--ink-900));font-variant-numeric:tabular-nums}.kwc-it i small{font-weight:500;color:rgb(var(--ink-400))}.kwc-it[data-live="0"] span{color:rgb(var(--ink-400))}
       .kwc-it input{accent-color:rgb(var(--brand-600));width:.95rem;height:.95rem}
-      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:rgb(var(--brand-50));font-size:.75rem;color:rgb(var(--brand-600))}.kwc-save button{background:rgb(var(--brand-600));color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
+      .kwc-save{position:sticky;bottom:0;display:flex;align-items:center;gap:.5rem;justify-content:space-between;margin-top:.45rem;padding:.45rem .55rem;border-radius:10px;background:rgb(var(--brand-50));font-size:.75rem;color:rgb(var(--brand-600))}.kwc-save button{background:rgb(var(--brand-fill,7 130 72));color:#fff;font-weight:700;border-radius:8px;padding:.3rem .8rem}
       .dark .kwc-list{border-color:rgb(255 255 255/.08)}.dark .kwc-it{border-color:rgb(255 255 255/.05)}.dark .kwc-it:hover{background:rgb(var(--ink-100))}.dark .kwc-it i{color:rgb(var(--ink-700))}.dark .kwc-bar input{background:rgb(var(--ink-50));border-color:rgb(255 255 255/.12);color:rgb(var(--ink-700))}.dark .kwc-save{background:rgb(37 235 136/.15);color:#6ee7b7}
     .kw{display:inline-flex;align-items:center;gap:.2rem;font-size:.75rem;border-radius:9999px;padding:.15rem .5rem;border:1px solid rgb(252 211 77);background:rgb(255 251 235);color:rgb(146 64 14)}.kw.off{border-color:rgb(226 240 233);border-style:dashed;background:rgb(var(--ink-50));color:rgb(148 184 166)}.kw.off::before{content:'+';font-weight:700;margin-inline-end:.15rem}.kw:not(.off):not(.mine)::before{content:'✓';font-weight:700;margin-inline-end:.1rem;font-size:.75rem}.kw.mine{border-color:rgb(153 247 200);background:rgb(240 254 247);color:rgb(30 175 103)}.kw .kw-n{margin-inline-start:.35rem;border-radius:9999px;background:rgba(255,255,255,.8);padding:0 .35rem;font-size:.75rem;font-weight:700}.kw.zero{opacity:.55;border-style:dashed}</style>
     <script>
@@ -557,7 +562,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
       .tnd-srcp-ic{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:12px;background:rgb(var(--brand-50));color:rgb(var(--brand-600));flex:none}
       .tnd-srcp-h b{display:block;font-size:1.05rem;color:rgb(var(--ink-900));line-height:1.3}.tnd-srcp-h small{display:block;font-size:.78rem;color:rgb(var(--ink-500));line-height:1.4}
       .tnd-srcp-x{margin-inline-start:auto;flex:none;width:1.9rem;height:1.9rem;border-radius:9px;display:grid;place-items:center;color:rgb(var(--ink-500))}.tnd-srcp-x:hover{background:rgb(var(--ink-100))}
-      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:rgb(var(--brand-600));color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:rgb(var(--brand-600))}
+      .tnd-srcp-all{display:flex;align-items:center;justify-content:center;gap:.5rem;width:100%;padding:.8rem;border-radius:14px;background:rgb(var(--brand-fill,7 130 72));color:#fff;font-weight:700;font-size:.95rem;transition:.15s}.tnd-srcp-all:hover{background:rgb(var(--brand-fill,7 130 72))}
       .tnd-srcp-sep{display:flex;align-items:center;gap:.6rem;margin:1rem 0 .75rem;font-size:.75rem;color:rgb(var(--ink-400))}.tnd-srcp-sep::before,.tnd-srcp-sep::after{content:"";flex:1;height:1px;background:rgb(var(--ink-200))}
       .tnd-srcp-b{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem}@media(max-width:640px){.tnd-srcp-b{grid-template-columns:repeat(3,1fr)}}@media(max-width:440px){.tnd-srcp-b{grid-template-columns:repeat(2,1fr)}}
       .tnd-src{display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem .5rem .75rem;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));text-align:center;transition:.15s}
@@ -675,7 +680,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
                 $D[] = [(int)$t['id'], (string)$t['name'], (string)$t['agency'], (string)$t['branch'], trim((string)($t['region'] ?? '')), trim((string)$t['activity']), (string)$t['type'], (string)$t['ref'],
                   $bk, $dlTxt, $t['inquiry_at'] ? fmt_date($t['inquiry_at'], 'd/m/Y') : '', $t['published_at'] ? fmt_date($t['published_at'], 'd/m/Y') : '', tnd_src_url($t), array_values($t['hits']),
                   !empty($t['lead_id']) ? url('prospects', ['lead' => (int)$t['lead_id']]) : '', $d, (string)$t['mark'], $act ? 1 : 0, $ev ? 1 : 0, strtotime($t['first_seen']) > time() - 86400 ? 1 : 0,
-                  $left === null ? 99999999 : ($ev ? 90000000 - (int)$left : (int)$left), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0, 0, $t['also'] ?? [], $fits[(int)$t['id']] ?? 0, $wk[(int)$t['id']] ?? 0];
+                  $left === null ? 0 : strtotime($t['deadline']), (float)$t['booklet'], trim((string)($t['src'] ?? '')), $co, tnd_act_group((string)$t['activity']), (int)($t['bids_n'] ?? 0), (int)($t['bids_st'] ?? 0), $EN ? ($EN[trim((string)$t['name'])] ?? 0) : 0, 0, $t['also'] ?? [], $fits[(int)$t['id']] ?? 0, $wk[(int)$t['id']] ?? 0];
                 if ($EN) foreach (array_merge([$t['agency'], $t['branch'], $t['region'] ?? '', $t['activity'], $t['type']], array_values($t['hits'])) as $v) { $v = (string)$v; $k = $EN[$v] ?? $EN[trim($v)] ?? ''; if ($k !== '') { $ED[$v] = $k; $ED[trim($v)] = $k; } } }
               $dict = [2 => [], 3 => [], 5 => [], 6 => [], 24 => []]; $dix = $dict; $upre = []; $upx = [];
               foreach ($D as &$r0) {
@@ -685,28 +690,29 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixIn, $cfg, $h
                   $r0[12] = ($pp === '' ? '' : $upx[$pp]) . '|' . substr($u, strlen($pp));
               } unset($r0);
               // الصفحة تحمل ما يطابق كلمات الشركة وما علّمه المستخدم فقط، والباقي يُجلب بعد ظهورها على دفعات
-              $restTk = ''; $restN = 0; $ord = array_keys($D);
+              $restTk = []; $restN = 0; $ord = array_keys($D);
               if (count($D) > 400) {
                   $in = []; $out = [];
                   foreach ($D as $i0 => $r0) { if (($r0[13] && $r0[17] && $r0[16] !== 'hidden') || ($r0[16] !== '' && $r0[16] !== 'hidden') || $r0[0] === $openId || isset($ixIn[$r0[0]])) $in[] = $i0; else $out[] = $i0; }
+                  if (count($in) > 250) { $keep = array_slice($in, 0, 250); foreach (array_slice($in, 250) as $i0) if ($D[$i0][0] === $openId) $keep[] = $i0; else $out[] = $i0; $in = $keep; sort($out); } // شركة تطابقها آلاف المنافسات: الأقرب موعدًا أولًا، والباقي مع الدفعات
                   if (count($in) < 60) { $take = []; foreach ($out as $x => $i0) { if ($D[$i0][17] && $D[$i0][16] !== 'hidden') { $take[] = $i0; unset($out[$x]); if (count($in) + count($take) >= 120) break; } } $in = array_merge($in, $take); sort($in); $out = array_values($out); }
                   $dir = sys_get_temp_dir() . '/aipush_tnd'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
                   if (is_dir($dir) && is_writable($dir)) {
-                      foreach ((array)glob($dir . '/*.json') as $old) if (@filemtime($old) < time() - 1800) @unlink($old);
-                      $restTk = bin2hex(random_bytes(12)); $pre0 = $dir . '/' . (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id') . '_' . $restTk . '_'; $okW = true;
+                      foreach ((array)glob($dir . '/*.json') as $old) if (@filemtime($old) < time() - 7200) @unlink($old);
+                      $pre0 = $dir . '/' . (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id') . '_'; $okW = true;
                       foreach (array_chunk($out, 1500) as $ci => $ch) { $rr = []; foreach ($ch as $i0) $rr[] = $D[$i0];
-                          if (@file_put_contents($pre0 . $ci . '.json', json_encode(['ok' => true, 'o' => $ch, 'r' => $rr], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) { $okW = false; break; } $restN++; }
-                      if ($okW) { $D2 = []; foreach ($in as $i0) $D2[] = $D[$i0]; $D = $D2; $ord = $in; } else { $restTk = ''; $restN = 0; }
+                          $js = json_encode(['ok' => true, 'o' => $ch, 'r' => $rr], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $restTk[] = $hk = substr(hash('sha256', $js), 0, 24); if (is_file($pre0 . $hk . '.json') ? !@touch($pre0 . $hk . '.json') : @file_put_contents($pre0 . $hk . '.json', $js, LOCK_EX) === false) { $okW = false; break; } $restN++; }
+                      if ($okW) { $D2 = []; foreach ($in as $i0) $D2[] = $D[$i0]; $D = $D2; $ord = $in; } else { $restTk = []; $restN = 0; }
                   }
               }
               $srcL = []; foreach (array_keys($facets['src']) as $sk0) $srcL[$sk0] = tnd_src_label((string)$sk0);
               $crmOk = module_enabled('crm') && can('crm.view');
               $TC = ['flags' => $flags, 'crm' => $crmOk, 'tr' => lang() === 'en' && tnd_ai_on(), 'ic' => ['star' => ui_icon('star', 'w-4 h-4'), 'check' => ui_icon('check', 'w-4 h-4'), 'up' => ui_icon('user_plus', 'w-4 h-4'), 'x' => ui_icon('x', 'w-4 h-4'), 'users' => ui_icon('users', 'w-3 h-3'), 'link' => ui_icon('link', 'w-3.5 h-3.5'), 'id' => ui_icon('id', 'w-3.5 h-3.5'), 'spark' => ui_icon('spark', 'w-3 h-3'), 'file' => ui_icon('file', 'w-3 h-3')],
                 'L' => ['also' => t('منشورة أيضًا في:'), 'bidN' => t('%s شركات متقدمة'), 'bid1' => t('متقدم واحد'), 'bid2' => t('شركتان متقدمتان'), 'bidM' => t('%s شركة متقدمة'), 'won' => t('تمّت الترسية'), 'opened' => t('فُتحت العروض'), 'eval' => t('تحت التقييم'), 'ended' => t('انتهت'), 'nodl' => t('بلا موعد معلن'), 'today' => t('اليوم'), 'd1' => t('يوم واحد'), 'd2' => t('يومان'), 'dN' => t('%s أيام'), 'dM' => t('%s يومًا'), 'new' => t('جديدة'), 'booklet' => t('الكراسة'), 'fav' => t('احفظ'), 'applied' => t('قدّمت عليها'), 'deal' => t('حوّلها لصفقة في العملاء'), 'hidden' => t('مش مناسبة'), 'src' => t('المصدر'), 'open' => t('افتحها في المصدر'), 'sel' => t('تحديد'), 'stg' => tw_stages(), 'fit' => t('ملاءمتها لشركتك'), 'own' => t('المسؤول'), 'due' => t('الموعد الداخلي'), 'tsk' => t('المهام'), 'late' => t('متأخر'), 'unhide' => t('إظهارها من جديد'), 'openD' => t('عرض التفاصيل')], 'mgr' => $mgr]; ?>
-            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre, 'o' => $ord, 'rest' => $restTk === '' ? null : ['tk' => $restTk, 'n' => $restN, 'total' => count($rows)]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
+            <script type="application/json" id="tnd-data"><?= str_replace('</', '<\/', json_encode(['c' => $TC + ['src' => (object)$srcL], 'r' => $D, 'e' => (object)$ED, 'd' => $dict, 'u' => $upre, 'o' => $ord, 'now' => time(), 'rest' => !$restTk ? null : ['k' => $restTk, 'n' => $restN, 'total' => count($rows)]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></script>
             <script>
             (function () { var J = JSON.parse(document.getElementById('tnd-data').textContent), C = J.c;
-              function dec(t) { for (var k in J.d) t[k] = J.d[k][t[k]]; var p = t[12].indexOf('|'), i = t[12].slice(0, p); t[12] = (i === '' ? '' : J.u[+i]) + t[12].slice(p + 1); }
+              function dec(t) { t[20] = !t[20] ? 99999999 : (t[18] ? 90000000 - (t[20] - J.now) : t[20] - J.now); for (var k in J.d) t[k] = J.d[k][t[k]]; var p = t[12].indexOf('|'), i = t[12].slice(0, p); t[12] = (i === '' ? '' : J.u[+i]) + t[12].slice(p + 1); }
               if (J.d) J.r.forEach(dec);
               var body = document.currentScript.parentNode, frag = document.createDocumentFragment();
               function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

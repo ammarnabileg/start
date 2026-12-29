@@ -411,8 +411,8 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
 <script src="assets/followup-alerts.js?v=<?= asset_v('assets/followup-alerts.js') ?>" defer></script>
 <?php if ($curWs && function_exists('ai_auto_enabled') && ai_auto_enabled((int)$curWs['id'], 'reply')): ?><script>
 // الرد الذكي بيشتغل وانت فاتح اللوحة حتى لو مفيش cron على السيرفر (مرة كل دقيقة للشركة)
-(function () { var u = <?= json_encode(url('ai_tick')) ?>; function go() { if (document.hidden) return; fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).catch(function () {}); }
-  setTimeout(go, 4000); setInterval(go, 60000); })();
+(function () { var u = <?= json_encode(url('ai_tick')) ?>, off = false; function go() { if (document.hidden || off) return; fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { off = r.status === 401; }).catch(function () {}); }
+  setTimeout(go, 4000); setInterval(go, 60000); document.addEventListener('visibilitychange', function () { off = false; }); })();
 </script><?php endif; ?>
 <?php endif; ?>
 <?php endif; ?>
@@ -426,12 +426,13 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
 })();
 </script>
 <?php endif; ?>
-<?php if ($curWs): /* فريق الوكلاء: نبضة حضور تحافظ على إضاءة وكيل الصفحة طول ما أنت فيها */ ?>
+<?php if ($curWs && function_exists('ai_team_page_map') && isset(ai_team_page_map()[(string)($_GET['p'] ?? '')])): /* صفحة لها وكيل فقط. فريق الوكلاء: نبضة حضور تحافظ على إضاءة وكيل الصفحة طول ما أنت فيها */ ?>
 <script>
 (function () {
   var p = pgOf();
-  function ping() { if (document.hidden) return; fetch('index.php?p=' + encodeURIComponent(p) + '&aiping=1', { cache: 'no-store' }).catch(function () {}); }
-  ping(); setInterval(ping, 15000);
+  var off = false; function ping() { if (document.hidden || off) return; fetch('index.php?p=' + encodeURIComponent(p) + '&aiping=1', { cache: 'no-store' }).then(function (r) { off = r.status === 401 || r.redirected; }).catch(function () {}); }
+  document.addEventListener('visibilitychange', function () { off = false; });
+  setInterval(ping, 60000); // فتح الصفحة نفسه يسجّل الحضور
 })();
 </script>
 <?php endif; ?>

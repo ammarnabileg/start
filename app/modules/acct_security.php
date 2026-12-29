@@ -132,7 +132,7 @@ function ll_send(array $u): void
     db()->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'security.login_link')")->execute([(int)$u['id']]);
     $l = site_base() . '/' . url('login', ['lt' => $tok]);
     send_mail((string)$u['email'], t('رابط الدخول إلى حسابك'), '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('اضغط الزر للدخول إلى حسابك دون كلمة مرور. الرابط صالح %s دقيقة ولمرة واحدة.', LL_MIN)) . '</p>'
-        . '<p><a href="' . e($l) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('سجّل دخولك')) . '</a></p><p style="color:#5C6862;font-size:13px">' . e(t('إن لم يعمل الزر فانسخ هذا الرابط:')) . '<br><span dir="ltr">' . e($l) . '</span></p>'
+        . '<p><a href="' . e($l) . '" style="display:inline-block;background:#078248;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('سجّل دخولك')) . '</a></p><p style="color:#5C6862;font-size:13px">' . e(t('إن لم يعمل الزر فانسخ هذا الرابط:')) . '<br><span dir="ltr">' . e($l) . '</span></p>'
         . '<p style="color:#5C6862;font-size:13px">' . e(t('لا ترسل هذا الرابط إلى أحد. إن لم تطلبه فتجاهل الرسالة.')) . '</p></div>', smtp_platform_config());
 }
 /** صاحب رابط صالح، دون استهلاكه */

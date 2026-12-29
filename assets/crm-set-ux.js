@@ -53,7 +53,7 @@
   /* ---------- قالب الإيميل ---------- */
   var fm = form('mailtpl');
   if (fm) { var pvBox = $('#mt-pv');
-    function mail() { if (!pvBox) return; var on = fm.on.checked, col = /^#[0-9a-f]{6}$/i.test(fm.color.value) ? fm.color.value : '#078A4C', lg = fm.logo.value.trim(), sig = fm.sig.value.trim(), ft2 = fm.footer.value.trim();
+    function mail() { if (!pvBox) return; var on = fm.on.checked, col = /^#[0-9a-f]{6}$/i.test(fm.color.value) ? fm.color.value : '#078248', lg = fm.logo.value.trim(), sig = fm.sig.value.trim(), ft2 = fm.footer.value.trim();
       var body = '<div style="font-size:15px;line-height:1.8">' + esc(T.mailBody).replace(/\n/g, '<br>') + '</div>', un = '<a style="color:rgb(var(--ink-600))">' + esc(T.unsub) + '</a>';
       pvBox.innerHTML = !on ? '<div style="padding:20px;font-family:Tahoma,Arial,sans-serif">' + body + '<p style="font-size:12px;color:rgb(var(--ink-600));margin-top:24px">' + un + '</p></div>' :
         '<div style="background:rgb(var(--ink-100));padding:20px 12px"><div style="max-width:600px;margin:0 auto;background:rgb(var(--surface));border-radius:14px;overflow:hidden;font-family:Tahoma,Arial,sans-serif;box-shadow:0 8px 24px -12px rgb(0 0 0/.2)">' +
