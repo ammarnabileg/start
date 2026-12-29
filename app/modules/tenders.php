@@ -387,8 +387,9 @@ function tnd_same_agency(array $a, array $b): bool { return $a && $b && !(count(
 /** يطبّق الدمج على صفوف القائمة: يحذف المكرر، وينقل علامة الشركة إلى الأصل */
 function tnd_merge_rows(array $rows): array
 {
-    $M = tnd_merge(); $mk = []; $st = db()->prepare('SELECT tender_id, status, note, lead_id FROM tender_marks WHERE workspace_id = ?'); $st->execute([(int)ws('id')]);
-    foreach ($st->fetchAll() as $m) if (isset($M['to'][$m['tender_id']])) $mk[$M['to'][$m['tender_id']]] = $m;
+    $M = tnd_merge(); $mk = []; static $memo = []; $w = (int)ws('id'); $all = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['p'] ?? '') === 'tenders' ? ($memo[$w] ?? null) : null; // صفحة المنافسات تستدعيها للنشطة ثم للمغلقة
+    if ($all === null) { $st = db()->prepare('SELECT tender_id, status, note, lead_id FROM tender_marks WHERE workspace_id = ?'); $st->execute([$w]); $all = $memo[$w] = $st->fetchAll(); }
+    foreach ($all as $m) if (isset($M['to'][$m['tender_id']])) $mk[$M['to'][$m['tender_id']]] = $m;
     $out = [];
     foreach ($rows as $t) { $id = (int)$t['id']; if (isset($M['to'][$id]) || isset($M['skip'][$id])) continue;
         if (empty($t['deadline']) && isset($M['dl'][$id])) $t['deadline'] = $M['dl'][$id]; $t['also'] = $M['also'][$id] ?? [];

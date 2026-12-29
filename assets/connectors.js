@@ -123,6 +123,10 @@
     $$('form', b).forEach(function (f) { if (f.hasAttribute('data-cn-save')) form(f); });
     $$('[data-as]', b).forEach(function (x) { x.addEventListener('change', function () { x.form.requestSubmit(); }); if (x.tagName === 'SELECT') x.__v = x.value; });
   }
+  /* فصل خدمة النشر: عدد المنشورات المجدولة يُجلب عند الضغط ويُضاف إلى سؤال التأكيد */
+  window.addEventListener('submit', function (e) { var f = e.target, u = f.getAttribute('data-sched'), b = $('button', f); if (!u) return; e.preventDefault(); e.stopImmediatePropagation(); if (b.disabled) return; b.disabled = true; f.setAttribute('aria-busy', 'true');
+    var go = function (s) { if (!f.isConnected || !f.hasAttribute('data-sched')) return; f.removeAttribute('data-sched'); if (s) f.setAttribute('data-confirm', f.getAttribute('data-confirm') + ' ' + s); b.disabled = false; f.removeAttribute('aria-busy'); f.requestSubmit(b); }, c = new AbortController(), k = setTimeout(function () { c.abort(); }, 8000);
+    fetch(u, { credentials: 'same-origin', signal: c.signal }).then(function (r) { return r.json(); }).then(function (j) { clearTimeout(k); go(j.t); }).catch(function () { go(''); }); }, true);
   /* الأفعال الصغيرة (تشغيل، موديل، فصل، اختبار…): تُنفّذ داخل النافذة */
   $$('.intg-drawer [data-body]').forEach(function (box) { box.addEventListener('submit', function (e) {
     var f = e.target; if (e.defaultPrevented || f.hasAttribute('data-cn-save') || f.hasAttribute('data-no-ajax')) return;
