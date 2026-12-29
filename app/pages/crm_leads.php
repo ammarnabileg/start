@@ -393,6 +393,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $json(['ok' => false, 'error' => $ex instanceof CrmPlanException && $action !== 'enrich' ? t('خطة Apollo بتاعتك مش بتسمح بالعملية دي. الـ Sequences محتاجة خطة مدفوعة و Master Key.') . ' (' . $ex->getMessage() . ')' : $ex->getMessage()]);
         } catch (Throwable $ex) { $fail($ex, t('تعذّر الاتصال بـ Apollo. حاول مرة أخرى.')); }
     }
+    if ($action === 'deal_move') {
+        $q = db()->prepare('SELECT * FROM crm_deals WHERE id = ? AND workspace_id = ? AND lead_id = ?'); $q->execute([(int)($_POST['deal'] ?? 0), $wid, (int)$l['id']]); $dv = $q->fetch(); if (!$dv) $json(['ok' => false, 'error' => t('الصفقة غير موجودة.')]);
+        $to = crm_lead((int)($_POST['to'] ?? 0)); if (!$to || !crm_can_edit($to)) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')]); if ((int)$to['id'] === (int)$l['id']) $json(['ok' => false, 'error' => t('اختر عميلين مختلفين.')]);
+        opp_move($l, $to, $dv); $json(['ok' => true]);
+    }
     if ($action === 'deal_save' || $action === 'deal_del') {
         $did = (int)($_POST['deal'] ?? 0); $old = null;
         if ($did) { $q = db()->prepare('SELECT * FROM crm_deals WHERE id = ? AND workspace_id = ? AND lead_id = ?'); $q->execute([$did, $wid, (int)$l['id']]); $old = $q->fetch() ?: null; }
@@ -403,11 +408,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $val = crm_num($_POST['value'] ?? ''); if ($val === false) $json(['ok' => false, 'error' => t('اكتب القيمة رقمًا صحيحًا.')]); $val = (float)$val;
             $stt = isset(crm_deal_statuses()[$_POST['status'] ?? '']) ? $_POST['status'] : 'open';
             $close = trim((string)($_POST['close_at'] ?? '')) ?: null; if ($close !== null && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $close, $cm) || !checkdate((int)$cm[2], (int)$cm[3], (int)$cm[1]))) $json(['ok' => false, 'error' => t('التاريخ مش صحيح.')]);
+            $ex = []; foreach (['ref' => 120, 'our_ref' => 120, 'phase' => 60, 'note' => 4000] as $k => $m) if (isset($_POST[$k]) && is_string($_POST[$k])) $ex[$k] = mb_substr(trim($_POST[$k]), 0, $m); // ما لم يُرسل يبقى كما هو
+            if (isset($ex['ref'])) { $ex['ref_key'] = opp_key($ex['ref']);
+                if ($ex['ref_key'] !== '' && $ex['ref_key'] !== (string)($old['ref_key'] ?? '') && empty($_POST['force']) && ($dx = array_values(array_filter(opp_dups($wid, [$ex['ref_key']])[$ex['ref_key']] ?? [], function ($r) use ($did) { return $r['id'] !== $did; })))) $json(['ok' => false, 'dup' => array_slice($dx, 0, 3), 'error' => t('رقم العميل نفسه مسجّل في فرصة أخرى.')]); }
             if ($did) db()->prepare("UPDATE crm_deals SET title = ?, value = ?, close_at = ?, closed_at = IF(? = 'open', NULL, IF(status = ?, closed_at, NOW())), owner_id = IF(? = 'won' AND status <> 'won', COALESCE(?, owner_id), owner_id), status = ? WHERE id = ? AND workspace_id = ? AND lead_id = ?")->execute([$title, $val, $close, $stt, $stt, $stt, (int)$l['owner_id'] ?: null, $stt, $did, $wid, (int)$l['id']]);
             else {
                 // قيمة مكتوبة على العميل قبل أول صفقة: بيع سابق يبقى صفقة بتاريخه، وتقدير يُذكر في السجل قبل أن تحل محله الصفقات
                 $past = crm_past_sale($l, $val, $stt);
-                db()->prepare('INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status, close_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)$l['id'], (int)$l['owner_id'] ?: ($uid ?: null), $title, $val, $stt, $close, $stt === 'open' ? null : ($stt === 'won' && $l['stage'] === 'won' && !empty($l['won_at']) && !$past && (float)$l['deal_value'] === $val && !crm_deals((int)$l['id']) ? (string)$l['won_at'] : date('Y-m-d H:i:s'))]); }
+                db()->prepare('INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status, close_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, (int)$l['id'], (int)$l['owner_id'] ?: ($uid ?: null), $title, $val, $stt, $close, $stt === 'open' ? null : ($stt === 'won' && $l['stage'] === 'won' && !empty($l['won_at']) && !$past && (float)$l['deal_value'] === $val && !crm_deals((int)$l['id']) ? (string)$l['won_at'] : date('Y-m-d H:i:s'))]); $did = (int)db()->lastInsertId(); }
+            if ($ex) db()->prepare('UPDATE crm_deals SET ' . implode(' = ?, ', array_keys($ex)) . ' = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($ex), [$did, $wid]));
             if (!$old || (string)$old['title'] !== $title || (float)$old['value'] !== (float)$val || $old['status'] !== $stt) crm_act_add((int)$l['id'], 'note', '💼 ' . $title . ' · ' . crm_num_out($val) . ' · ' . crm_deal_statuses()[$stt]);
             // أول صفقة تتقفل بنجاح بتنقل العميل لـ "بقى عميل"
             if ($stt === 'won' && $l['stage'] !== 'won') $pushWon = crm_stage_set($l, 'won');
