@@ -56,7 +56,7 @@ function connector_registry(): array
             'steps_open' => [
                 [t('أنشئ التطبيق'), e(t('اضغط New registration واكتب أي اسم. في نوع الحسابات اختر مؤسستك فقط (Single tenant).'))],
                 [t('الصق عنوان الرجوع'), e(t('في Redirect URI اختر Web، والصق هذا العنوان، ثم اضغط Register.')) . connector_copy(function_exists('uc_ms_redirect') ? uc_ms_redirect() : '')],
-                [t('أضف الصلاحيات'), e(t('من API permissions اضغط Add a permission، ثم Microsoft Graph، ثم Delegated permissions. ابحث عن كل اسم وأضفه:')) . '<span class="cnd-perm" dir="ltr"><code>Mail.Send</code><code>Mail.Read</code><code>User.Read</code><code>offline_access</code></span>'],
+                [t('أضف الصلاحيات'), e(t('من API permissions اضغط Add a permission، ثم Microsoft Graph، ثم Delegated permissions. ابحث عن كل اسم وأضفه:')) . '<span class="cnd-perm" dir="ltr"><code>offline_access</code>' . (function_exists('msa_perms') ? implode('', array_map(function ($p) { return '<code>' . e($p) . '</code>'; }, msa_perms())) : '<code>Mail.Send</code><code>Mail.Read</code><code>User.Read</code>') . '</span><p>' . e(t('أضفها كلها الآن ثم اضغط Grant admin consent، فلا يحتاج أي موظف إلى طلب جديد.')) . '</p>'],
             ],
             'fields' => [
                 ['key' => 'client_id', 'label' => 'Application (client) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000', 'guid' => true,
