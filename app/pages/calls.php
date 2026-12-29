@@ -177,6 +177,8 @@ if ($z) {
         $numbers = array_values(array_filter(ph_numbers($z)['numbers'] ?? [], function ($n) { return ($n['status'] ?? '') !== 'released'; }));
         if ($id) {
             $detail = ph_call($z, $id);
+            // نص المكالمة يُسجَّل فتحه كما يُسجَّل الاستماع إليها: مرة في الساعة لكل عضو
+            if (!empty($detail['transcript']) && ph_claim('transcript', (int)(current_user()['id'] ?? 0) . '|' . $id, 3600)) log_activity('call.transcript', (string)($detail['from'] ?? '') . ' -> ' . (string)($detail['to'] ?? ''));
         } else {
             $r = ph_calls($z, ['direction' => $direction, 'channel' => $channel, 'before' => $before, 'limit' => 50]);
             $calls = array_values(array_filter((array)($r['calls'] ?? []), function ($c) { return is_array($c) && ph_call_ok($c); }));
