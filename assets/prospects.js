@@ -332,14 +332,17 @@
     var sh = sheets.length > 1 ? '<div id="pr-sheets" class="rounded-xl border border-ink-200 p-2.5 space-y-1"><b class="text-xs text-ink-700">' + esc(L.sheets) + '</b>' + sheets.map(function (x, i) {
       var on = !document.querySelector('#pr-sheets') || document.querySelector('#pr-sheets input[value="' + i + '"]:checked');
       return '<label class="flex items-center gap-2 text-sm"><input type="checkbox" value="' + i + '"' + (on ? ' checked' : '') + '><span class="flex-1">' + esc(x.name) + '</span><span class="text-xs text-ink-400">' + esc(L.sheetRows.replace('%s', Math.max(0, x.rows.length - 1))) + '</span></label>'; }).join('') + '</div>' : '';
-    m.innerHTML = sh + '<p class="text-xs text-ink-500">' + esc(L.rows.replace('%s', count())) + '</p>' + Object.keys(L.cols).map(function (k) {
+    if (opp) { var ko = omap; omap = omapOf(head); Object.keys(ko).forEach(function (k) { if (head.indexOf(ko[k]) >= 0) omap[k] = ko[k]; }); }
+    var cn = '<p class="text-xs text-ink-500">' + esc(L.rows.replace('%s', count())) + '</p>';
+    m.innerHTML = opp ? sh + cn + omapHtml(head) : sh + cn + (omapOf(head).client ? '<button type="button" class="oi-l" data-oi="o">' + esc(O.toO) + '</button>' : '') + Object.keys(L.cols).map(function (k) {
       return '<label class="flex items-center gap-2"><span class="w-24 text-xs text-ink-600">' + esc(L.cols[k]) + '</span><select data-col="' + k + '" class="input !mt-0 !py-1 text-sm flex-1"><option value="">' + esc(L.skip) + '</option>' +
         (k === 'name' && combo ? [combo] : []).concat(head).map(function (h) { return '<option value="' + esc(h) + '"' + (map[k] === h ? ' selected' : '') + '>' + esc(h.replace(CB, ' + ')) + ' - ' + esc(sample(h)) + '</option>'; }).join('') + '</select></label>'; }).join('');
-    m.classList.remove('hidden'); var go = $('pr-import-go'); go.textContent = L.go.replace('%s', count()); go.classList.remove('hidden'); go.disabled = !count();
-    m.querySelectorAll('select').forEach(function (s) { s.addEventListener('change', function () { if (s.value === '') delete map[s.dataset.col]; else map[s.dataset.col] = s.value; }); });
+    m.classList.remove('hidden'); var go = $('pr-import-go'); go.textContent = L.go.replace('%s', count()); go.classList.remove('hidden'); go.disabled = !count(); if (opp) go.textContent = O.see; oc.hidden = true;
+    m.querySelectorAll('[data-oi]').forEach(function (b) { b.onclick = function () { oset(b.dataset.oi === 'o'); }; }); m.querySelectorAll('[data-ocol]').forEach(function (x) { x.onchange = function () { if (x.value) omap[x.dataset.ocol] = x.value; else delete omap[x.dataset.ocol]; }; });
+    m.querySelectorAll('select[data-col]').forEach(function (s) { s.addEventListener('change', function () { if (s.value === '') delete map[s.dataset.col]; else map[s.dataset.col] = s.value; }); });
     m.querySelectorAll('#pr-sheets input').forEach(function (c) { c.addEventListener('change', showMap); });
   }
-  function ready(list) { sheets = list.map(function (x) { return { name: x.name, rows: clean(x.rows) }; }).filter(function (x) { return x.rows.length > 1; }); map = {};
+  function ready(list) { sheets = list.map(function (x) { return { name: x.name, rows: clean(x.rows) }; }).filter(function (x) { return x.rows.length > 1; }); map = {}; omap = {}; oc.hidden = true; var om = omapOf(heads()), am = autoMap(heads()); opp = !!(om.client && (om.our || om.ref || om.status) && !am.phone && !am.email); // ملف فيه جوال أو بريد يبقى ملف عملاء
     var old = document.getElementById('pr-sheets'); if (old) old.remove();
     if (!sheets.length) { $('pr-map').classList.add('hidden'); $('pr-import-go').classList.add('hidden'); return toast(L.noRows, 'error'); } showMap(); }
   function readFile(f) { if (!f) return; $('pr-file-l').textContent = f.name;
@@ -359,15 +362,40 @@
     var r = new FileReader(); r.onerror = no; r.onload = function () { var u = new Uint8Array(r.result), t = ''; try { t = new TextDecoder(u[0] === 255 && u[1] === 254 ? 'utf-16le' : 'utf-8', { fatal: true }).decode(u); } catch (e) { t = new TextDecoder('windows-1256').decode(u); } ready([{ name: f.name, rows: parseCSV(t) }]); }; r.readAsArrayBuffer(f); } // Excel العربي يحفظ CSV بترميز ويندوز
   $('pr-file').addEventListener('change', function () { readFile(this.files[0]); this.value = ''; });
   var drop = $('pr-file').closest('label'); drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('pr-file').click(); } }); ['dragover', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); if (ev === 'drop') readFile(e.dataTransfer.files[0]); }); });
+  /* فرص من ملف: تُعرف من أعمدتها، وتُعرض خطتها قبل الحفظ */
+  var O = L.opi, opp = false, omap = {}, oc = document.createElement('div'); oc.className = 'oi'; oc.hidden = true; $('pr-map').after(oc);
+  var og = { our: /^(watad ref|our ref.*|internal ref.*|rfx( ?no\.?| ?id)?|رقمنا|رقم الفرصة|رقمنا الداخلي)$/i, ref: /^(client ref.*|customer ref.*|rfq( ?no\.?)?|tender ?(no|number|ref).*|reference.*|رقم العميل|رقم الطلب|رقم المنافسة)$/i, client: /^(client|customer|account|client name|customer name|العميل|اسم العميل|الجهة)$/i, title: /^(name|title|opportunity.*|project.*|deal.*|subject|الاسم|اسم الفرصة|الفرصة|المشروع|اسم المشروع)$/i,
+    status: /^(status|stage|الحالة|المرحلة)$/i, close: /^(bcd|closing.*|close.*|due.*|deadline|submission date|bid clos.*|موعد الإغلاق|آخر موعد.*|تاريخ الإغلاق)$/i, value: /^(value|amount|price|budget|total|القيمة|المبلغ|السعر)$/i, owner: /^(sales ?rep.*|owner|sales|salesperson|assigned.*|account manager|المسؤول|مندوب المبيعات)$/i, note: /^(notes?|remarks?|comments?|technical +notes|ملاحظات|ملاحظة)$/i };
+  function omapOf(h) { var m = {}, used = {}; Object.keys(og).forEach(function (k) { h.some(function (x) { if (!used[x] && og[k].test(x.replace(/\s+/g, ' '))) { m[k] = x; used[x] = 1; return true; } }); }); return m; }
+  function orows() { var o = []; picked().forEach(function (sh) { var h = sh.rows[0].map(function (x) { return String(x).trim(); }); sh.rows.slice(1).forEach(function (r) { var x = {}; for (var k in omap) { var v = colOf(h, r, omap[k]); if (v) x[k] = v.slice(0, 4000); } o.push(x); }); }); return o; }
+  function oset(on) { opp = on; showMap(); }
+  function omapHtml(head) { return '<p class="oi-ok"><span>' + esc(O.found) + '</span> <button type="button" data-oi="c">' + esc(O.toC) + '</button></p><div class="oi-g">' + Object.keys(O.cols).map(function (k) { return '<label><span>' + esc(O.cols[k]) + '</span><select data-ocol="' + k + '" class="input"><option value="">' + esc(L.skip) + '</option>' + head.map(function (h) { return '<option value="' + esc(h) + '"' + (omap[k] === h ? ' selected' : '') + '>' + esc(h) + '</option>'; }).join('') + '</select></label>'; }).join('') + '</div>'; }
+  function osend(rows, sig, b, cb) { var tx = b.textContent; b.disabled = true; b.textContent = L.busy; var fd = new FormData(); fd.append('_csrf', C.csrf); fd.append('action', 'opp_import'); fd.append('rows', JSON.stringify(rows)); if (sig) fd.append('sig', sig);
+    fetch(C.importUrl, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { b.disabled = false; b.textContent = tx; if (!j.ok) return toast(j.error || L.err, 'error'); cb(j); }).catch(function () { b.disabled = false; b.textContent = tx; no(); }); }
+  function osee(b) { if (!omap.client) return toast(O.need, 'error'); var rows = orows(); if (rows.length > 2000) return toast(O.max, 'error'); osend(rows, '', b, function (j) { oplan(j.plan, rows); }); }
+  function oplan(p, rows, msg) {
+    var ln = function (n, tx, sub) { return n ? '<li><b>' + n + '</b><span>' + esc(tx) + (sub ? '<small>' + sub + '</small>' : '') + '</span></li>' : ''; }, by = {}; p.bad.forEach(function (x) { by[x[1]] = (by[x[1]] || 0) + 1; });
+    var st = O.st.replace('%1$s', p.st.open).replace('%2$s', p.st.won).replace('%3$s', p.st.lost).replace('%4$s', p.st.skip), hint = [];
+    if (p.mdy !== null) hint.push(esc(p.mdy ? O.mdy : O.dmy)); if (p.odd.length) hint.push(esc(O.odd) + ' <bdi>' + p.odd.map(esc).join('</bdi>، <bdi>') + '</bdi>'); if (p.who.length) hint.push(esc(O.who) + ' <bdi>' + p.who.map(esc).join('</bdi>، <bdi>') + '</bdi>');
+    $('pr-map').classList.add('hidden'); $('pr-import-go').classList.add('hidden'); oc.hidden = false;
+    oc.innerHTML = '<h3 tabindex="-1">' + esc(O.h) + '</h3>' + (msg ? '<p class="oi-w">' + esc(msg) + '</p>' : '') + (by.lost ? '<p class="oi-w">' + esc(O.lostH) + '</p>' : '') + '<ul>' + ln(p.deals, O.deals, esc(st)) + ln(p['new'], O['new']) + ln(p.old, O.old) + ln(p.tasks, O.tasks) + ln(p.same, O.same) +
+      ln(p.ndup, O.dup, p.dup.slice(0, 5).map(function (d) { return '<bdi>' + esc(d[0]) + '</bdi>: ' + d[1].map(function (x) { return '<bdi>' + esc(x) + '</bdi>'; }).join('، '); }).join('<br>')) + ln(p.nodate, O.nodate) + ln(p.bad.length, O.bad, Object.keys(by).map(function (k) { return esc(O.why[k] || k) + ': ' + by[k]; }).join('<br>')) + '</ul>' + (p.deals ? '' : '<p>' + esc(O.none) + '</p>') + (hint.length ? '<p class="oi-h">' + hint.join('<br>') + '</p>' : '') +
+      '<div class="oi-f">' + (p.deals ? '<button type="button" class="btn-primary" data-oi="go">' + esc(O.go) + '</button>' : '') + '<button type="button" class="btn-ghost" data-oi="back">' + esc(O.back) + '</button>' + (p.bad.length ? '<button type="button" class="btn-ghost" data-oi="dl">' + ic('download', 'w-4 h-4') + esc(O.dl) + '</button>' : '') + '</div>';
+    oc.querySelector('h3').focus();
+    oc.onclick = function (e) { var b = e.target.closest('[data-oi]'); if (!b) return; var a = b.dataset.oi;
+      if (a === 'back') { oc.hidden = true; showMap(); } else if (a === 'dl') badFile(p.bad, rows, O.cols, O.why);
+      else osend(rows, p.sig, b, function (j) { if (!j.done) return oplan(j.plan, rows, O.again); toast(O.done.replace('%s', j.plan.deals)); oc.innerHTML = '<p role="status"><b>' + esc(O.done.replace('%s', j.plan.deals)) + '</b></p>'; setTimeout(function () { location.reload(); }, 1300); }); };
+  }
+  function badFile(bad, out, cols, why) { var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && !/^\+?[\d\s().-]+$/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }, ks = Object.keys(cols);
+    var t = [ks.map(function (k) { return cols[k]; }).concat([C.P.T.impWhy]).map(q).join(',')].concat(bad.map(function (x) { var o = out[x[0]] || {}; return ks.map(function (k) { return o[k]; }).concat([why[x[1]] || x[1]]).map(q).join(','); })).join('\n');
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' })); a.download = 'rejected-rows.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }
   // صفوف لم تُستورد: كل صف بسببه، في ملف يُصحَّح ثم يُرفع من جديد
   function impRes(tot, bad, out) { var b = $('pr-imp-res'), P3 = C.P.T; $('pr-import-go').classList.add('hidden'); $('pr-map').classList.add('hidden'); b.classList.remove('hidden');
     b.innerHTML = '<p><b>' + esc(P3.impDone.replace('%s', tot['new']).replace('%s', tot.merged).replace('%s', tot.skip)) + '</b></p>' + (tot.locked ? '<p>' + esc(P3.impMate.replace('%s', tot.locked)) + '</p>' : '') + '<div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost" data-dl>' + ic('download', 'w-4 h-4') + esc(P3.impBad) + '</button><button type="button" class="btn-primary" data-okb>' + esc(P3.impOk) + '</button></div>';
     b.querySelector('[data-okb]').onclick = function () { location.reload(); }; imp.addEventListener('close', function () { location.reload(); }, { once: true });
-    b.querySelector('[data-dl]').onclick = function () { var q = function (v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v) && !/^\+?[\d\s().-]+$/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }, ks = Object.keys(L.cols);
-      var t = [ks.map(function (k) { return L.cols[k]; }).concat([P3.impWhy]).map(q).join(',')].concat(bad.map(function (x) { var o = out[x[0]] || {}; return ks.map(function (k) { return o[k]; }).concat([P3.bad[x[1]] || x[1]]).map(q).join(','); })).join('\n');
-      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' })); a.download = 'rejected-rows.csv'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }; }
+    b.querySelector('[data-dl]').onclick = function () { badFile(bad, out, L.cols, P3.bad); }; }
   $('pr-import-go').addEventListener('click', function () {
-    var b = this; if (!count()) return toast(L.noSheet, 'error');
+    var b = this; if (!count()) return toast(L.noSheet, 'error'); if (opp) return osee(b);
     if (!map.phone && !map.email) return toast(L.xNoMap, 'error'); // دون رقم أو بريد يُتخطّى كل صف
     b.disabled = true; b.textContent = L.busy;
     var out = []; picked().forEach(function (sh) { var h = sh.rows[0].map(function (x) { return String(x).trim(); });
