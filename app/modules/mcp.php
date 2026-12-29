@@ -9,11 +9,11 @@
 const MCP_KEY_PREFIX = 'sk-an-';
 
 /** ينشئ توكن جديد (يرجّع النص الصريح مرة واحدة فقط؛ نخزّن الهاش بس) */
-function mcp_token_create(int $wid, int $uid, string $name, string $scopes = 'read'): string
+function mcp_token_create(int $wid, int $uid, string $name, string $scopes = 'read', int $days = 0): string
 {
     $plain = MCP_KEY_PREFIX . bin2hex(random_bytes(24));
-    db()->prepare('INSERT INTO mcp_tokens (workspace_id, user_id, name, token_hash, scopes) VALUES (?, ?, ?, ?, ?)')
-        ->execute([$wid, $uid ?: null, mb_substr(trim($name), 0, 120) ?: 'MCP', hash('sha256', $plain), in_array($scopes, ['read', 'write', 'publish', 'admin'], true) ? $scopes : 'read']);
+    db()->prepare('INSERT INTO mcp_tokens (workspace_id, user_id, name, token_hash, scopes, ttl_days, expires_at) VALUES (?, ?, ?, ?, ?, ?, NOW() + INTERVAL ? DAY)') // بلا مدة: الناتج NULL
+        ->execute([$wid, $uid ?: null, mb_substr(trim($name), 0, 120) ?: 'MCP', hash('sha256', $plain), in_array($scopes, ['read', 'write', 'publish', 'admin'], true) ? $scopes : 'read', $days ?: null, $days ?: null]);
     return $plain;
 }
 
@@ -55,8 +55,8 @@ function mcp_user_tool_ok(int $wid, int $uid, string $name): bool
 function mcp_token_resolve(string $plain): ?array
 {
     $plain = trim($plain); if ($plain === '') return null;
-    $st = db()->prepare('SELECT * FROM mcp_tokens WHERE token_hash = ? LIMIT 1'); $st->execute([hash('sha256', $plain)]);
-    $row = $st->fetch(); if (!$row) return null;
+    $st = db()->prepare('SELECT *, NOW() AS db_now FROM mcp_tokens WHERE token_hash = ? LIMIT 1'); $st->execute([hash('sha256', $plain)]);
+    $row = $st->fetch(); if (!$row || (!empty($row['expires_at']) && $row['expires_at'] <= $row['db_now'])) return null;
     if (ws_closed((int)$row['workspace_id'])) return null;
     if ((int)($row['user_id'] ?? 0) > 0) { // رمز عضو أُزيل من الشركة لا يعمل (مدير المنصة مستثنى)
         $role = mcp_user_role((int)$row['workspace_id'], (int)$row['user_id']); if ($role === null) return null;
@@ -68,7 +68,7 @@ function mcp_token_resolve(string $plain): ?array
 
 function mcp_tokens_list(int $wid): array
 {
-    $st = db()->prepare('SELECT t.id, t.name, t.scopes, t.last_used_at, t.created_at, t.user_id, u.name AS user_name FROM mcp_tokens t LEFT JOIN users u ON u.id = t.user_id WHERE t.workspace_id = ? ORDER BY t.id DESC'); $st->execute([$wid]);
+    $st = db()->prepare('SELECT t.id, t.name, t.scopes, t.last_used_at, t.created_at, t.expires_at, (t.expires_at IS NOT NULL AND t.expires_at <= NOW()) AS dead, t.user_id, u.name AS user_name FROM mcp_tokens t LEFT JOIN users u ON u.id = t.user_id WHERE t.workspace_id = ? ORDER BY t.id DESC'); $st->execute([$wid]);
     return $st->fetchAll();
 }
 /** صف رمز واحد في هذه الشركة، أو null */
@@ -93,7 +93,7 @@ function mcp_token_regen(int $wid, int $id, int $uid): string
 {
     if ($uid <= 0) return '';
     $plain = MCP_KEY_PREFIX . bin2hex(random_bytes(24));
-    $st = db()->prepare('UPDATE mcp_tokens SET token_hash = ?, last_used_at = NULL WHERE id = ? AND workspace_id = ? AND user_id = ?');
+    $st = db()->prepare('UPDATE mcp_tokens SET token_hash = ?, last_used_at = NULL, expires_at = NOW() + INTERVAL ttl_days DAY WHERE id = ? AND workspace_id = ? AND user_id = ?');
     $st->execute([hash('sha256', $plain), $id, $wid, $uid]);
     return $st->rowCount() > 0 ? $plain : '';
 }
