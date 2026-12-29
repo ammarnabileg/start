@@ -129,14 +129,15 @@ if (in_array($task, ['image', 'image_status'], true)) {
         $lk = 'vid' . $aiUid; if (!ai_lock($lk, $aiWid)) $out(['error' => t('يجري بدء فيديو آخر لك الآن. انتظر لحظات.')], 429);
         $free();
         try { $vid = vid_or_start($prompt, $ar); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); }
-        $rid = 'orv-' . $vid; $sess(function () use ($rid, $aiWid) { $_SESSION['orv'][$rid] = $aiWid; }); log_activity('ai.video', 'openrouter');
+        $rid = 'orv-' . $vid; $sess(function () use ($rid, $aiWid) { $_SESSION['orv'][$rid] = $aiWid; }); gen_job_add($aiWid, (int)$aiUid, 'openrouter', $vid); log_activity('ai.video', 'openrouter');
         $out(['id' => $rid, 'ids' => [$rid], 'status' => 'queued', 'provider' => 'openrouter']);
     }
     if ($task === 'image_status' && strpos((string)($_POST['id'] ?? ''), 'orv-') === 0) {
-        $rid = (string)$_POST['id']; if (empty($_SESSION['orv'][$rid])) $out(['error' => t('طلب غير صحيح.')], 400);
+        $rid = (string)$_POST['id']; if (empty($_SESSION['orv'][$rid]) && ($jw = gen_job_ws('openrouter', substr($rid, 4), (int)$aiUid))) $_SESSION['orv'][$rid] = $jw; if (empty($_SESSION['orv'][$rid])) $out(['error' => t('طلب غير صحيح.')], 400);
         if ((int)$_SESSION['orv'][$rid] !== (int)ws('id')) $out(['status' => 'pending', 'error' => t('ارجع إلى الشركة التي بدأت فيها الفيديو لاستلامه.')]); // مايتحفظش في شركة تانية
         $free(); $lk = 'vp' . substr(md5($rid), 0, 10); if (!ai_lock($lk, $aiWid)) $out(['status' => 'in_progress']); // متابعة أخرى تنزّل الفيديو الآن
         try { $r = vid_or_poll(substr($rid, 4)); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); }
+        if ($r['status'] === 'completed' || ($r['status'] === 'failed' && !isset($r['names']))) gen_job_end('openrouter', substr($rid, 4), $r['status'] === 'completed' ? 'done' : 'failed');
         if ($r['status'] === 'completed') { $sess(function () use ($rid) { unset($_SESSION['orv'][$rid]); }); $out(['status' => 'completed', 'images' => array_map(function ($n) { return ['name' => $n, 'src' => url('ai_task', ['img' => $n]), 'video' => true]; }, $r['names'])]); }
         if ($r['status'] === 'failed') { $sess(function () use ($rid) { unset($_SESSION['orv'][$rid]); }); $out(['status' => 'failed', 'error' => $r['error'] ?: t('فشل توليد الفيديو. جرّب وصفًا مختلفًا.')]); }
         $out(['status' => 'in_progress']);
@@ -168,7 +169,7 @@ if (in_array($task, ['image', 'image_status'], true)) {
                 try { $r = hf_request($c, 'POST', $path, $body); } catch (Throwable $e) { if ($ids) break; throw $e; } // الطلب الأول مدفوع: لا يضيع رقمه بفشل الثاني
                 $id = (string)($r['request_id'] ?? '');
                 if ($id === '') { if ($ids) break; throw new RuntimeException(t('لم يرجع Higgsfield رقم الطلب.')); } // بدأ طلب مدفوع بالفعل: نكمل به
-                $sess(function () use ($id, $aiWid) { $_SESSION['hf_req'][$id] = $aiWid; });
+                $sess(function () use ($id, $aiWid) { $_SESSION['hf_req'][$id] = $aiWid; }); gen_job_add($aiWid, (int)$aiUid, 'higgsfield', $id);
                 $ids[] = $id;
                 ai_log_usage($aiWid, $video ? 'video' : 'image', 'higgsfield', $path, []); // بلا تكلفة معروفة: يظهر عدد الطلبات في الاستهلاك
             }
@@ -176,6 +177,7 @@ if (in_array($task, ['image', 'image_status'], true)) {
             $out(['id' => $ids[0], 'ids' => $ids, 'status' => 'queued']);
         }
         $id = (string)($_POST['id'] ?? '');
+        if (preg_match('/^[\w-]{8,80}$/', $id) && empty($_SESSION['hf_req'][$id]) && ($jw = gen_job_ws('higgsfield', $id, (int)$aiUid))) $_SESSION['hf_req'][$id] = $jw;
         if (!preg_match('/^[\w-]{8,80}$/', $id) || empty($_SESSION['hf_req'][$id])) $out(['error' => t('طلب غير صحيح.')], 400);
         if ((int)$_SESSION['hf_req'][$id] !== $aiWid) $out(['status' => 'pending', 'error' => t('ارجع إلى الشركة التي بدأت فيها الطلب لاستلامه.')]); // لا يُحفظ في مكتبة شركة أخرى
         $free(); $lk = 'vp' . substr(md5($id), 0, 10); if (!ai_lock($lk, $aiWid)) $out(['status' => 'in_progress']);
@@ -188,12 +190,13 @@ if (in_array($task, ['image', 'image_status'], true)) {
             $lib = [];
             foreach ($urls as $u) { $n = hf_lib_save((int)ws('id'), $u); if ($n) $lib[] = $n; }
             $try = 0; $sess(function () use ($id, $lib, &$try) { $try = (int)($_SESSION['hf_try'][$id] ?? 0) + 1; if ($lib || $try >= 4) unset($_SESSION['hf_req'][$id], $_SESSION['hf_try'][$id]); else $_SESSION['hf_try'][$id] = $try; });
+            if ($lib) gen_job_end('higgsfield', $id, 'done'); // تعذّر الحفظ: يبقى الطلب مفتوحًا ويكمله التشغيل الدوري
             if (!$lib && $try < 4) $out(['status' => 'in_progress']); // تعذّر التنزيل: نعيد المحاولة قبل أن نستسلم
             if (!$lib) $out(['status' => 'failed', 'error' => t('اكتمل التوليد لكن تعذر حفظ الملف في المكتبة. ستجده في حسابك على Higgsfield.')]);
             $out(['status' => 'completed', 'images' => array_map(function ($n) { return ['name' => $n, 'src' => url('ai_task', ['img' => $n]), 'video' => substr($n, -4) === '.mp4']; }, $lib)]);
         }
         if (in_array($st, ['failed', 'nsfw', 'canceled'], true)) {
-            $sess(function () use ($id) { unset($_SESSION['hf_req'][$id]); });
+            $sess(function () use ($id) { unset($_SESSION['hf_req'][$id]); }); gen_job_end('higgsfield', $id, 'failed');
             $out(['status' => $st, 'error' => $st === 'nsfw' ? t('رفض Higgsfield الوصف لأنه مخالف لسياسة المحتوى.') : t('فشل توليد الصورة. جرّب وصفًا مختلفًا.')]);
         }
         $out(['status' => $st ?: 'queued']);
