@@ -577,6 +577,7 @@ function crm_trash_restore(int $id, int $uid, bool $mgr): array
 }
 function crm_trash_purge(int $wid, int $lim = 200): int
 {
+    frm_gc($wid); // ردود النماذج المحذوفة والمشتبه بها: المدة نفسها
     $q = db()->prepare('SELECT id, lead_id, data FROM crm_trash WHERE workspace_id = ? AND created_at < ? ORDER BY id LIMIT ' . $lim); $q->execute([$wid, date('Y-m-d H:i:s', time() - 30 * 86400)]); $n = 0;
     foreach ($q->fetchAll() as $o) {
         $d = (string)$o['data'];
