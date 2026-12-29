@@ -3851,3 +3851,5 @@ button.ui-kpi{text-align:start;font:inherit;cursor:pointer;width:100%}button.ui-
 /* حسابي: تباين المنجز، وعدد الجلسات، ورابط تغيير البريد */
 .acx-rd .ok{color:rgb(var(--ink-600))}.acx-dv>li[hidden]{display:none}.acx-dv .acx-n{font-style:normal;font-size:.75rem;color:rgb(var(--ink-600));margin-inline-start:.4rem}.acx-em{min-height:32px;font-weight:700}
 #ck-in:focus,#ck-in:focus-visible{outline:none!important;box-shadow:none!important}
+/* الحسابات: إعادة ربط المتوقفة واحدًا بعد الآخر */
+.acc-next{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-top:.75rem;font-size:.875rem;color:rgb(var(--ink-900))}.acc-next>span{display:inline-flex;align-items:center;gap:.4rem;min-width:0}

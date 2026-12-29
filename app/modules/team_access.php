@@ -103,11 +103,13 @@ function ach_record(int $wid, array $accs): void
         if (!sec_try(function () { db()->query('SELECT 1 FROM acc_health LIMIT 1'); return true; }, false))
             db()->exec('CREATE TABLE IF NOT EXISTS acc_health (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, acc_id VARCHAR(64) NOT NULL, st TINYINT NOT NULL, at DATETIME NOT NULL, KEY acc (workspace_id, acc_id, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
         $st = db()->prepare('SELECT h.acc_id, h.st FROM acc_health h JOIN (SELECT MAX(id) id FROM acc_health WHERE workspace_id = ? GROUP BY acc_id) m ON m.id = h.id'); $st->execute([$wid]); $last = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+        $now = gmdate('Y-m-d H:i:s'); $add = [];
         foreach ($accs as $a) {
             $id = (string)($a['_id'] ?? ''); if ($id === '' || strlen($id) > 64) continue; $s = isset($a['__st']) ? (int)$a['__st'] : ((!empty($a['needsReconnection']) || (isset($a['isActive']) && !$a['isActive'])) ? 0 : 1);
             if (isset($last[$id]) && (int)$last[$id] === $s) continue;
-            db()->prepare('INSERT INTO acc_health (workspace_id, acc_id, st, at) VALUES (?,?,?,?)')->execute([$wid, $id, $s, gmdate('Y-m-d H:i:s')]);
+            $last[$id] = $s; array_push($add, $wid, $id, $s, $now);
         }
+        foreach (array_chunk($add, 800) as $c) db()->prepare('INSERT INTO acc_health (workspace_id, acc_id, st, at) VALUES ' . rtrim(str_repeat('(?,?,?,?),', intdiv(count($c), 4)), ','))->execute($c);
     } catch (Throwable $e) { error_log('ach_record: ' . $e->getMessage()); }
 }
 /** سجل كل حساب: عدد أحداثه، ومرات توقفه في 90 يومًا، وآخر 8 أحداث. لكل حساب وحده، فحساب كثير التذبذب لا يخفي سجل غيره */
