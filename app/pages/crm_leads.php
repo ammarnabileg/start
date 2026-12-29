@@ -450,13 +450,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // محاولة تانية بكرة في نفس الوقت تقريبًا
             $ra = date('Y-m-d H:i:s', strtotime('+1 day')); db()->prepare('UPDATE crm_leads SET next_note = IF(next_at IS NULL OR next_at > ? OR next_at < NOW(), ?, next_note), next_at = IF(next_at IS NULL OR next_at > ? OR next_at < NOW(), ?, next_at) WHERE id = ?')->execute([$ra, t('محاولة اتصال تانية (%s)', $ocs[$oc]), $ra, $ra, (int)$l['id']]); // متابعة أقرب (زي اجتماع) تفضل
         }
-        if ($k === 'call' && $oc === 'wrong') { if ((string)$l['phone'] !== '') crm_act_add((int)$l['id'], 'note', t('الرقم الخاطئ الذي أُزيل: %s', (string)$l['phone'])); $oth = array_values(array_filter(json_decode((string)($l['phones'] ?? ''), true) ?: [])); $nxt = array_shift($oth); db()->prepare('UPDATE crm_leads SET phone = ?, phones = ? WHERE id = ?')->execute([$nxt, $oth ? json_encode($oth) : null, (int)$l['id']]); } /* الرقم التالي يصبح الأساسي */
+        $keep = '';
+        if ($k === 'call' && $oc === 'wrong') {
+            // يُحذف الرقم الذي اتُّصل به وحده؛ وإن لم يُعرف وللعميل أكثر من رقم فلا يُحذف شيء
+            $all = array_values(array_filter(array_merge([(string)$l['phone']], json_decode((string)($l['phones'] ?? ''), true) ?: []), 'strlen'));
+            $dg = function ($x) { return substr(preg_replace('/\D+/', '', (string)$x), -9); };
+            $num = $dg($_POST['num'] ?? ''); $bad = count($all) === 1 && $num === '' ? $all : ($num === '' ? [] : array_values(array_filter($all, function ($x) use ($dg, $num) { return $dg($x) === $num; })));
+            if ($bad) {
+                $left = array_values(array_diff($all, $bad)); $first = array_shift($left);
+                crm_act_add((int)$l['id'], 'note', t('الرقم الخاطئ الذي أُزيل: %s', implode('، ', $bad)));
+                db()->prepare('UPDATE crm_leads SET phone = ?, phones = ? WHERE id = ?')->execute([$first, $left ? json_encode($left) : null, (int)$l['id']]);
+            } elseif ($all) $keep = t('سُجّلت النتيجة ولم يُحذف أي رقم. احذف الرقم الخاطئ من بيانات التواصل.');
+        }
         if ($k === 'call' && function_exists('crm_on_call_outcome')) crm_on_call_outcome($l, $oc);
         if ($k !== 'note' && $l['stage'] === 'new' && !in_array($oc, ['no_answer', 'busy', 'wrong'], true)) {
             crm_stage_set($l, 'contacted');
         }
         if (!in_array($k, ['note', 'task'], true)) db()->prepare('UPDATE crm_leads SET last_contact_at = NOW() WHERE id = ?')->execute([(int)$l['id']]); /* الملاحظة الداخلية ليست تواصلًا */
-        $json(['ok' => true, 'lead' => $out(crm_lead((int)$l['id'])), 'acts' => crm_acts((int)$l['id'])]);
+        $json(['ok' => true, 'keep' => $keep, 'lead' => $out(crm_lead((int)$l['id'])), 'acts' => crm_acts((int)$l['id'])]);
     }
     if ($action === 'delete' && $canManage) {
         /* كله أو لا شيء: لا يُحذف العميل إلا بعد حفظ نسخته في سلة المحذوفات */
