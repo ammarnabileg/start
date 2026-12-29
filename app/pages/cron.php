@@ -5,7 +5,7 @@
  */
 header('Content-Type: text/plain; charset=utf-8');
 $token = (string)setting('cron_token', '');
-if (strlen($token) < 32 || !hash_equals($token, (string)($_GET['token'] ?? ''))) {
+if (strlen($token) < 32 || !hash_equals($token, (string)($_SERVER['HTTP_X_CRON_TOKEN'] ?? $_GET['token'] ?? ''))) { // الترويسة لا تظهر في سجل الخادم
     http_response_code(403);
     exit("forbidden\n");
 }
@@ -13,16 +13,18 @@ if (strlen($token) < 32 || !hash_equals($token, (string)($_GET['token'] ?? '')))
 ignore_user_abort(true);
 
 // منع تشغيلين في نفس الوقت: قفل من قاعدة البيانات (ذرّي، وبيتفك لوحده لو العملية وقعت)
-if ((int)db()->query("SELECT GET_LOCK(CONCAT(DATABASE(), '_cron'), 0)")->fetchColumn() !== 1) {
+$only = ($_GET['only'] ?? '') === 'cplan'; // تكملة خطط المحتوى وحدها: بقية المهام لا تُعاد معها
+if (!$only && (int)db()->query("SELECT GET_LOCK(CONCAT(DATABASE(), '_cron'), 0)")->fetchColumn() !== 1) {
     exit("already running\n");
 }
 // التشغيلة قد تأخذ دقائق وخادم الويب يقطعها بعد 300 ثانية (504): نرد فورًا ونكمل. للنتيجة الكاملة في الرد نفسه: &wait=1
 if (empty($_GET['wait']) && function_exists('fastcgi_finish_request')) { echo "started\n"; if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); fastcgi_finish_request(); }
 $GLOBALS['ai_bg'] = true;
-save_setting('cron_running', (string)time()); // للعرض بس (آخر تشغيل)
+if (!$only) save_setting('cron_running', (string)time()); // للعرض بس (آخر تشغيل)
 
 $out = [];
-try {
+if ($only) $rows = db()->query('SELECT w.id, w.name FROM workspaces w WHERE ' . ws_access_where('w') . ' ORDER BY w.id')->fetchAll();
+else try {
     // كل الشركات النشطة: شغل الـ CRM (المتابعات، سرعة الرد، الاجتماعات، الإيميلات) مالوش علاقة بـ Zernio
     // والخطوات اللي محتاجة Zernio (تنبيهات الأداء، الرد الآلي، الحملات، تقارير التحليلات) بتتعدى للي مش رابطه
     $rows = db()->query("SELECT w.id, w.name, EXISTS (SELECT 1 FROM connectors c WHERE c.workspace_id = w.id AND c.provider = 'zernio') has_z
@@ -201,11 +203,19 @@ try {
         if ($hasZ) try {
             $s = rp_schedule($wid);
             $kind = rp_due($s, rp_tz($wid));
+            // مستلمون رُفضت رسالتهم في آخر إرسال: يُعاد لهم وحدهم بعد 6 ساعات، حتى 4 مرات
+            $rt = json_decode((string)setting('rp_retry_' . $wid, ''), true) ?: [];
+            if (!$kind && $rt && (int)$rt['at'] < time() - 6 * 3600) {
+                [$cur] = rp_parse_emails((string)$s['recipients']); $to = array_values(array_intersect((array)$rt['to'], $cur));
+                if ($to) { [$ok, $fail] = rp_send_report($wid, $to, (string)$rt['kind'], (string)$s['lang']); $to = $ok ? (array)$GLOBALS['rp_failed'] : $to; $line .= ' report_retry ok=' . $ok . ' fail=' . $fail; }
+                save_setting('rp_retry_' . $wid, $to && (int)$rt['n'] < 4 ? json_encode(['kind' => $rt['kind'], 'to' => $to, 'at' => time(), 'n' => (int)$rt['n'] + 1]) : '');
+            }
             if ($kind && (int)setting('rp_fail_' . $wid, '0') > time() - 6 * 3600) $kind = null; // فشل كله من قريب: نستنى 6 ساعات قبل إعادة المحاولة
             if ($kind) {
                 [$emails] = rp_parse_emails((string)$s['recipients']);
                 [$ok, $fail] = rp_send_report($wid, $emails, $kind, (string)$s['lang']);
                 $res = gmdate('Y-m-d H:i') . ' ' . $kind . ' ok=' . $ok . ' fail=' . $fail;
+                save_setting('rp_retry_' . $wid, $ok > 0 && $fail > 0 ? json_encode(['kind' => $kind, 'to' => (array)$GLOBALS['rp_failed'], 'at' => time(), 'n' => 1]) : '');
                 rp_mark_sent($wid, $res, $ok > 0); save_setting('rp_fail_' . $wid, $ok > 0 ? '0' : (string)time());
                 $line .= ' report ' . $res;
             } else {
@@ -256,9 +266,11 @@ try {
     if ($bidsDue && function_exists('tnl_queue')) {
         try {
             $tl0 = microtime(true);
-            foreach (db()->query('SELECT w.id FROM workspaces w WHERE ' . ws_access_where('w'))->fetchAll(PDO::FETCH_COLUMN) as $lw) {
-                if (microtime(true) - $tl0 > 60) break; @set_time_limit(120);
-                $n = (int)ai_as_workspace((int)$lw, fn() => tnd_ai_on() ? tnl_fill(tnl_queue(240), 45, 240) + (function_exists('taws_enrich') ? taws_enrich(30) : 0) : 0); /* وتعريب أخبار الترسيات الجديدة */ if ($n) $out[] = 'ws ' . (int)$lw . ': tenders_en+' . $n;
+            $lws = array_map('intval', db()->query("SELECT w.id FROM workspaces w JOIN settings s ON s.name = CONCAT('tnd_ai_on_', w.id) AND s.value = '1' WHERE " . ws_access_where('w') . ' ORDER BY w.id')->fetchAll(PDO::FETCH_COLUMN));
+            $rot = (int)setting('tnl_rot', '0'); usort($lws, function ($a, $b) use ($rot) { return [$a <= $rot, $a] <=> [$b <= $rot, $b]; }); // الترجمة مشتركة: كل تشغيل يبدأ بشركة غير السابقة
+            foreach ($lws as $lw) {
+                if (microtime(true) - $tl0 > 60) break; save_setting('tnl_rot', (string)$lw); @set_time_limit(120);
+                $n = (int)ai_as_workspace((int)$lw, fn() => tnd_ai_on() ? tnl_fill(tnl_queue(240), count($lws) > 1 ? 25 : 45, 240) + (function_exists('taws_enrich') ? taws_enrich(30) : 0) : 0); /* وتعريب أخبار الترسيات الجديدة */ if ($n) $out[] = 'ws ' . (int)$lw . ': tenders_en+' . $n;
             }
         } catch (Throwable $t) { $out[] = 'tenders_translate=error'; }
     }
@@ -308,12 +320,13 @@ if (function_exists('cpl_tick')) foreach ($rows ?? [] as $w) {
 // (سلسلة محدودة بعمق أقصى عشان ما تجريش للأبد؛ القفل بيمنع تشغيلين في نفس الوقت)
 $depth = (int)($_GET['d'] ?? 0);
 if ($depth < 40 && !empty($cplN) && function_exists('cpl_pending_any') && cpl_pending_any()) {
-    $nextUrl = base_url() . '/index.php?p=cron&token=' . rawurlencode($token) . '&d=' . ($depth + 1);
+    $nextUrl = base_url() . '/index.php?p=cron&only=cplan&d=' . ($depth + 1);
     $ch = net_curl_init($nextUrl);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 300, CURLOPT_NOSIGNAL => 1, CURLOPT_CONNECTTIMEOUT => 2]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['X-Cron-Token: ' . $token], CURLOPT_TIMEOUT_MS => 300, CURLOPT_NOSIGNAL => 1, CURLOPT_CONNECTTIMEOUT => 2]);
     @curl_exec($ch); @curl_close($ch); // fire-and-forget؛ ما بنستناش الرد
     $out[] = 'continue d=' . ($depth + 1);
 }
+if ($only) { echo "ok\n" . implode("\n", $out) . "\n"; exit; }
 // ردود الموردين على طلبات التسعير المفتوحة: قراءة فقط، ولا اتصال بأي بريد إن لم توجد طلبات مفتوحة
 try { if (function_exists('vi_tick')) { $vi = vi_tick(); if ($vi['boxes'] || $vi['errors']) $out[] = 'rfq_inbox boxes=' . $vi['boxes'] . ' added=' . $vi['added'] . ' errors=' . count($vi['errors']); } } catch (Throwable $e) { $out[] = 'rfq_inbox error'; }
 try { if (function_exists('mk_tick') && ($mk = mk_tick()) !== '') $out[] = $mk; } catch (Throwable $e) { $out[] = 'mail_marks error'; } // رسائل مؤجلة وتذكير بمن لم يرد

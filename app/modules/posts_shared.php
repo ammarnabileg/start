@@ -33,14 +33,14 @@ function ps_err(Throwable $e): string
 /** مسودات تنتظر موافقة المدير [رقم المسودة => 1]: التصرف فيها يكون من صفحة الموافقات فقط */
 function ps_pending(): array
 {
-    static $m = null; if ($m !== null) return $m; $m = [];
+    static $all = []; $w = (int)ws('id'); if (isset($all[$w])) return $all[$w]; $m = [];
     try { $s = db()->prepare("SELECT draft_id FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving') AND draft_id <> ''"); $s->execute([(int)ws('id')]); foreach ($s->fetchAll() as $r) $m[(string)$r['draft_id']] = 1; } catch (Throwable $e) {}
-    return $m;
+    return $all[$w] = $m;
 }
 /** هل يظهر المنشور للعضو؟ المقيَّد بحسابات محددة يرى منشوراتها وحدها ($all: كل حسابات المنشور يجب أن تكون مسموحة) */
 function ps_allowed(array $p, bool $all = false): bool
 {
-    static $al = false; if ($al === false) $al = acc_allowed();
+    static $by = []; $k = (int)ws('id') . ':' . (int)($GLOBALS['__mcp_uid'] ?? 0); if (!array_key_exists($k, $by)) $by[$k] = acc_allowed(); $al = $by[$k];
     if ($al === null || empty($p['platforms'])) return true;
     $in = 0; foreach ((array)$p['platforms'] as $pl) if (in_array(pub_acc_id($pl['accountId'] ?? ''), $al, true)) $in++;
     return $all ? $in === count((array)$p['platforms']) : $in > 0;
