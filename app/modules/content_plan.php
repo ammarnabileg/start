@@ -2116,7 +2116,7 @@ function cpl_company_brief(int $wid, bool $force = false, bool $ai = true): stri
     $GLOBALS['__kb_nobrief'] = true; // لا يقرأ الملخص نفسه، وإلا بقي فيه ما حُذف
     try { $structured = function_exists('kb_compile') ? kb_compile($wid) : ''; } finally { unset($GLOBALS['__kb_nobrief']); }
     $files = '';
-    foreach (db()->query("SELECT name, content, chunked FROM kb_files WHERE workspace_id = " . (int)$wid . " AND method <> 'auto_brief' AND enabled = 1 ORDER BY id")->fetchAll() as $f) {
+    foreach (db()->query("SELECT name, content, chunked FROM kb_files WHERE workspace_id = " . (int)$wid . " AND method <> 'auto_brief' AND enabled = 1 AND COALESCE(read_state, '') <> 'reading' ORDER BY id")->fetchAll() as $f) {
         $txt = (string)$f['content'];
         if ($txt === '' && (int)$f['chunked']) { $c = db()->prepare('SELECT body FROM kb_chunks WHERE file_id = (SELECT id FROM kb_files WHERE workspace_id = ? AND name = ? LIMIT 1) ORDER BY id LIMIT 3'); $c->execute([$wid, $f['name']]); $txt = implode("\n", $c->fetchAll(PDO::FETCH_COLUMN)); }
         if (trim($txt) !== '') $files .= "\n\n### " . $f['name'] . "\n" . mb_substr(trim($txt), 0, 4000);

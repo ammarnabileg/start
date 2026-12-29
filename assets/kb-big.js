@@ -109,10 +109,11 @@
   }
   /* ---------- نصوص: أجزاء 2 ميجا ---------- */
   function openText(file) {
-    var SZ = 2 * 1048576, dec = new TextDecoder('utf-8'), html = /\.html?$|\.xml$/i.test(file.name);
-    return Promise.resolve({ total: Math.max(1, Math.ceil(file.size / SZ)), unit: function (i) {
+    var SZ = 2 * 1048576, dec = null, html = /\.html?$|\.xml$/i.test(file.name);
+    // ملف عربي من Excel على ويندوز: ليس UTF-8، فيُقرأ بترميزه
+    return file.slice(0, 262144).arrayBuffer().then(function (b) { var u = new Uint8Array(b), enc = 'utf-8'; if (u[0] === 255 && u[1] === 254) enc = 'utf-16le'; else if (u[0] === 254 && u[1] === 255) enc = 'utf-16be'; else try { new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: true }); } catch (e) { enc = 'windows-1256'; } dec = new TextDecoder(enc); }).then(function () { return { total: Math.max(1, Math.ceil(file.size / SZ)), unit: function (i) {
       return file.slice((i - 1) * SZ, i * SZ).arrayBuffer().then(function (b) { var t = dec.decode(b, { stream: true }); return html ? decode(t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')) : t; });
-    } });
+    } }; });
   }
 
   window.KBBig = {
@@ -125,14 +126,16 @@
       return open.then(function (src) {
         return postRetry({ action: 'kb_big_start', name: file.name, mime: file.type || '', size: file.size, fp: fp, total: src.total }).then(function (s) {
           if (!s.ok) throw hard(s.error);
-          chars = s.chars || 0; var id = s.id, buf = '', from = s.done + 1, i = s.done + 1;
+          chars = s.chars || 0; var id = s.id, seeks = 0, buf = '', from = s.done + 1, i = s.done + 1;
           var tell = function () { if (o.onProgress) o.onProgress({ done: i - 1, total: src.total, chars: chars + buf.length, stage: stage, resumed: s.resumed }); };
           var flush = function (to) { if (to < from) return Promise.resolve(); var d = { action: 'kb_big_append', id: id, from: from, to: to, text: buf };
-            return postRetry(d, function () { if (o.onProgress) o.onProgress({ done: i - 1, total: src.total, chars: chars + buf.length, stage: 'offline' }); }).then(function (r) { if (!r.ok) throw hard(r.error); chars = r.chars; buf = ''; from = to + 1; }); };
+            return postRetry(d, function () { if (o.onProgress) o.onProgress({ done: i - 1, total: src.total, chars: chars + buf.length, stage: 'offline' }); }).then(function (r) {
+              if (r.seek && ++seeks <= 5) { chars = r.chars; buf = ''; from = i = r.done + 1; return; } // نافذة أخرى تقرأ الملف نفسه: نكمل من الموضع المحفوظ
+              if (!r.ok) throw hard(r.error); chars = r.chars; buf = ''; from = to + 1; }); };
           tell();
           return (function next() {
-            if (i > src.total) return flush(src.total).then(function () { if (src.close) src.close(); return postRetry({ action: 'kb_big_finish', id: id, replace: o.replace || 0, method: k === 'pdf' ? (used.ocr ? 'pdfjs+ocr' : 'pdfjs') : k === 'img' ? 'ocr' : k + (used.ocr ? '+ocr' : '') }); })
-              .then(function (r) { if (!r.ok) throw hard(r.error); return { id: r.id || id, chars: chars, method: k }; });
+            if (i > src.total) return flush(src.total).then(function () { if (i <= src.total) return next(); if (src.close) src.close(); return postRetry({ action: 'kb_big_finish', id: id, replace: o.replace || 0, method: k === 'pdf' ? (used.ocr ? 'pdfjs+ocr' : 'pdfjs') : k === 'img' ? 'ocr' : k + (used.ocr ? '+ocr' : '') }); })
+              .then(function (r) { if (!r.ok) throw hard(r.error); return { ok: true, id: r.id || id, chars: chars, method: k }; });
             stage = 'read';
             return Promise.resolve(src.unit(i, opt)).catch(function () { return ''; }).then(function (t) {
               t = K().clean(t || ''); if (t) buf += (buf ? '\n\n' : '') + t; i++; tell();
