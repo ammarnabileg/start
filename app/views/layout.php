@@ -167,7 +167,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 
 <!-- القائمة الجانبية: ثابتة، واختيار الشركة في آخرها -->
 <aside id="sidebar" class="fixed top-16 bottom-0 start-0 w-64 z-30 bg-white border-e border-ink-200 flex flex-col ltr:-translate-x-full rtl:translate-x-full lg:!translate-x-0 transition-transform">
-  <nav class="flex-1 overflow-y-auto p-3">
+  <nav class="flex-1 overflow-y-auto p-3" aria-label="<?= e(t('القائمة الرئيسية')) ?>">
     <?php $lastSection = null; foreach ($navItems as $it): ?>
       <?php if ($it['section'] !== $lastSection): $lastSection = $it['section']; if ($lastSection !== ''): ?><div class="nav-label"><?= e($lastSection) ?></div><?php endif; endif; ?>
       <?php $isAct = $navActive && $navActive['key'] === $it['key']; if (!empty($it['tabs']) && count($it['tabs']) > 1 && empty($it['flat'])): ?>
@@ -175,12 +175,12 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
           <summary class="nav-item list-none cursor-pointer select-none <?= $isAct ? 'text-ink-900 font-medium' : '' ?>"><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span class="flex-1"><?= e($it['label']) ?></span><?= $icon('M6 9l6 6 6-6', 'w-4 h-4 text-ink-400 transition group-open/ng:rotate-180') ?></summary>
           <div class="relative ms-[22px] ps-3 border-s border-ink-200 my-0.5 space-y-0.5">
             <?php foreach ($it['tabs'] as $tk => $tl): $sub = $tk === $active || ($tk === $it['key'] && in_array($active, $it['also'] ?? [], true)); ?>
-              <a href="<?= e(url($tk)) ?>" class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[14px] transition <?= $sub ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900' ?>"><span class="w-1.5 h-1.5 rounded-full <?= $sub ? 'bg-brand-600' : 'bg-ink-300' ?>"></span><span class="truncate"><?= e($tl) ?></span></a>
+              <a href="<?= e(url($tk)) ?>"<?= $sub ? ' aria-current="page"' : '' ?> class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[14px] transition <?= $sub ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900' ?>"><span class="w-1.5 h-1.5 rounded-full <?= $sub ? 'bg-brand-600' : 'bg-ink-300' ?>"></span><span class="truncate"><?= e($tl) ?></span></a>
             <?php endforeach; ?>
           </div>
         </details>
       <?php else: ?>
-      <a href="<?= e(nav_href($it)) ?>" class="nav-item <?= $isAct ? 'nav-on' : '' ?>"<?= ($active ?? '') === 'designer' ? ' title="' . e($it['label']) . '"' : '' ?>><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span></a>
+      <a href="<?= e(nav_href($it)) ?>"<?= $isAct ? ' aria-current="page"' : '' ?> class="nav-item <?= $isAct ? 'nav-on' : '' ?>"<?= ($active ?? '') === 'designer' ? ' title="' . e($it['label']) . '"' : '' ?>><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span></a>
       <?php endif; ?>
     <?php endforeach; ?>
     <?php if (!$curWs): ?>
@@ -268,15 +268,15 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
     <?php if (empty($hideTitle)): ?>
     <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0">
       <?php if ($hasPop): ?>
-        <button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start" aria-haspopup="menu">
-          <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs text-ink-500"><?= e($navActive['label']) ?></span><?php endif; ?>
-            <span class="flex items-center gap-2"><h1 class="pg-t truncate"><?= e($title) ?></h1><?= $icon('M6 9l6 6 6-6', 'w-5 h-5 text-ink-400 group-hover:text-ink-700 transition') ?></span></span>
-        </button>
+        <h1 class="min-w-0 max-w-full m-0"><button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start max-w-full">
+          <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs font-normal text-ink-500" aria-hidden="true"><?= e($navActive['label']) ?></span><?php endif; ?>
+            <span class="flex items-center gap-2"><span class="pg-t truncate"><?= e($title) ?></span><?= $icon('M6 9l6 6 6-6', 'w-5 h-5 text-ink-400 group-hover:text-ink-700 transition') ?></span></span>
+        </button></h1>
         <div id="pg-sw" popover class="m-0 w-[min(560px,94vw)] rounded-2xl border border-ink-200 bg-white p-0 shadow-2xl text-ink-900 backdrop:bg-transparent">
           <div class="grid <?= $sibs && $rel ? 'sm:grid-cols-[1.3fr_1fr]' : '' ?>">
             <?php if ($sibs): ?><div class="p-2"><div class="px-2 pt-1 pb-2 text-[11px] font-semibold text-ink-400"><?= e($navActive['label']) ?></div>
               <?php $n = 0; foreach ($sibs as $tk => $tl): $n++; $on = $sibOn($tk); ?>
-                <a href="<?= e(url($tk)) ?>" data-sw-k="<?= $n ?>" class="flex items-center gap-3 rounded-xl px-2.5 py-2 <?= $on ? 'bg-brand-50' : 'hover:bg-ink-50' ?>">
+                <a href="<?= e(url($tk)) ?>" data-sw-k="<?= $n ?>"<?= $on ? ' aria-current="page"' : '' ?> class="flex items-center gap-3 rounded-xl px-2.5 py-2 <?= $on ? 'bg-brand-50' : 'hover:bg-ink-50' ?>">
                   <span class="w-8 h-8 rounded-lg grid place-items-center <?= $on ? 'bg-brand-600 text-[#fff]' : 'bg-ink-100 text-ink-600' ?>"><?= $icon($I[$tk] ?? $I[$navActive['key']] ?? $I['dashboard'], 'w-4 h-4') ?></span>
                   <span class="flex-1 min-w-0"><span class="block text-sm <?= $on ? 'font-semibold text-brand-800' : 'font-medium' ?>"><?= e($tl) ?></span><?php if (!empty($pgDesc[$tk])): ?><span class="block text-[11px] text-ink-500 truncate"><?= e($pgDesc[$tk]) ?></span><?php endif; ?></span>
                   <kbd class="text-[10px] font-mono text-ink-400 border border-ink-200 rounded px-1"><?= $n ?></kbd>
@@ -363,7 +363,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
     <button type="button" data-cp-toggle class="p-2 rounded-lg text-ink-400 hover:text-ink-900 hover:bg-ink-100" title="<?= e(t('إغلاق')) ?> (Esc)"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <?php if ($cpMs): ?><div class="cp-tabs<?= $cpAi ? '' : ' hidden' ?>"><div class="mi-seg" role="group" aria-label="<?= e(t('من يجيب؟')) ?>"><button type="button" data-cpm="ai" aria-pressed="true"><?= e(t('مساعد المنصة')) ?></button><button type="button" data-cpm="ms" aria-pressed="false">Copilot</button></div></div><div id="cp-ms" class="hidden" data-u="<?= e(url('ms_copilot', ['panel' => 1])) ?>"></div><?php endif; ?>
-  <div id="cp-thread" class="flex-1 overflow-y-auto px-4 py-4 space-y-4 scroll-smooth"></div>
+  <div id="cp-thread" role="log" aria-live="off" aria-label="<?= e(t('محادثة المساعد')) ?>" class="flex-1 overflow-y-auto px-4 py-4 space-y-4 scroll-smooth"></div>
   <?php if ($cpAi && ai_feature_on('assistant')): ?>
   <form id="cp-form" class="p-3 border-t border-ink-200 shrink-0">
     <div class="rounded-2xl border border-ink-200 bg-ink-50 focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/15 transition">
