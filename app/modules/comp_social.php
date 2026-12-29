@@ -133,7 +133,7 @@ function cs_collect_run(array $s): bool
     foreach ($run['runs'] as $a => $id) {
         $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($id)); $st = (string)($r['data']['status'] ?? '');
         if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-        if ($st !== 'SUCCEEDED') { if (strpos($a, 'c:') !== 0) $fail = t('تعذّرت قراءة الحساب (%s)', $st ?: '?'); continue; }
+        if ($st !== 'SUCCEEDED') { if (strpos($a, 'c:') !== 0) $fail = note('تعذّرت قراءة الحساب (%s)', $st ?: '?'); continue; }
         $items[$a] = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=100');
     }
     save_setting($key, '');
@@ -197,7 +197,7 @@ function cs_store(array $s, array $p, string $fail = ''): void
 {
     $pdo = db(); $pr = $p['profile'];
     $ok = $pr && ($pr['followers'] !== null || $p['posts']);
-    if (!$ok) { $pdo->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([mb_substr($fail ?: t('لم نجد بيانات لهذا الحساب. تأكد من الرابط وأن الحساب عام.'), 0, 300), (int)$s['id']]); return; }
+    if (!$ok) { $pdo->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([note_fit($fail ?: note('لم نجد بيانات لهذا الحساب. تأكد من الرابط وأن الحساب عام.'), 300), (int)$s['id']]); return; }
     // تغييرات البروفايل (الاسم، البايو، اللينك) تتسجل في سجل التغييرات (مش أول قراءة)
     if (!empty($s['last_ok'])) {
         $ev = []; $pn = cs_platforms()[$s['platform']]['name'] ?? $s['platform'];
@@ -242,7 +242,7 @@ function cs_store_comments(array $s, array $items): void
 /** تحديث كل حسابات منافس (يبدأ التشغيلات). بيرجع عدد الحسابات اللي بدأت */
 function cs_refresh(array $c): int
 {
-    $n = 0; foreach (cs_sync($c) as $s) { if (cs_pending((int)$s['id'])) { $n++; continue; } try { if (cs_start($s)) $n++; } catch (Throwable $e) { db()->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([mb_substr(comp_err($e), 0, 300), (int)$s['id']]); } }
+    $n = 0; foreach (cs_sync($c) as $s) { if (cs_pending((int)$s['id'])) { $n++; continue; } try { if (cs_start($s)) $n++; } catch (Throwable $e) { db()->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([note_from(comp_err($e), 300), (int)$s['id']]); } }
     return $n;
 }
 
@@ -287,7 +287,7 @@ function cs_report(int $cid): array
         $first = $series ? $series[0]['day'] : null;
         $P[] = ['id' => (int)$s['id'], 'platform' => $s['platform'], 'pname' => cs_platforms()[$s['platform']]['name'] ?? $s['platform'], 'handle' => $s['handle'], 'url' => $s['url'], 'name' => (string)$s['name'], 'avatar' => (string)$s['avatar'], 'bio' => (string)$s['bio'],
             'followers' => $f, 'following' => $s['following'] !== null ? (int)$s['following'] : null, 'posts' => $s['posts_count'] !== null ? (int)$s['posts_count'] : null,
-            'ok' => (int)$s['last_ok'], 'err' => (string)$s['err'], 'checked' => $s['last_check'] ? fmt_date($s['last_check'], 'd/m h:i A') : '', 'pending' => cs_pending((int)$s['id']),
+            'ok' => (int)$s['last_ok'], 'err' => note_text($s['err']), 'checked' => $s['last_check'] ? fmt_date($s['last_check'], 'd/m h:i A') : '', 'pending' => cs_pending((int)$s['id']),
             'series' => array_map(function ($r) { return [$r['day'], (int)$r['followers']]; }, $series), 'g7' => $g(7), 'g30' => $g(30), 'tracked' => $first,
             'perWeek' => round(count($recent) / 4, 1), 'er' => $er ? round(array_sum($er) / count($er), 2) : null, 'erN' => count($er),
             'reach' => (function () use ($ps, $f, $since30) { $r = []; foreach ($ps as $x) if ($f && $x['views'] !== null && in_array($x['type'], ['reel', 'video', 'short'], true) && $x['posted_at'] && $x['posted_at'] >= $since30) $r[] = (int)$x['views'] / $f * 100; return $r ? round(array_sum($r) / count($r)) : null; })(),

@@ -11978,4 +11978,7 @@ Here is your quote: %s
     "ليست لديك صلاحية تعديل الموردين." => "You do not have permission to edit vendors.",
     "اختر من شخص واحد إلى 50 شخصًا." => "Choose between 1 and 50 people.",
     "هذه الشركة ليست شركة الأشخاص الذين اخترتهم." => "The people you chose are not from this company.",
+    'رابط غير صالح' => 'Invalid link',
+    'أُلغي اشتراكك' => 'You are unsubscribed',
+    'لن تصلك منا رسائل بريدية بعد الآن.' => 'You will not get any more emails from us.',
 ];
