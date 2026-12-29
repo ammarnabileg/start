@@ -9,6 +9,8 @@ $acc = $k2 ? [['_id' => 'acc_x2', 'platform' => 'twitter', 'displayName' => 'X t
 if (!empty($s['wa']) && !$k2) $acc[] = ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']; // خدمة لا تصفّي حسابات المراسلة
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
 elseif (!empty($s['ads400']) && strpos($u, '/v1/ads') === 0) { $code = 400; $r = ['error' => 'boom']; }
+elseif ($u === '/v1/ads/leads') $r = ['leads' => $s['leads'] ?? [], 'pagination' => ['hasMore' => false]];
+elseif (!empty($s['camps']) && $u === '/v1/ads/campaigns') $r = ['campaigns' => $s['camps'], 'pagination' => ['pages' => 1]];
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => $k2 ? 'prof2' : 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_map(function ($a) use ($k2) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => $k2 ? 'prof2' : 'prof1']; }, $acc)];
 elseif (strpos($u, '/validate') !== false) $r = ['valid' => true];
