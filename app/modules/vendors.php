@@ -60,12 +60,12 @@ function vendors_db7(): void
     save_setting('vendors_db_v8', '1');
 }
 
-/** الدور تلقائي: موزّع إن رُبط بمورد، ومورد إن كانت له خدمات أو موزعون */
+/** الدور تلقائي: موزّع إن رُبط بمورد، ومورد إن كانت له خدمات أو موزعون. وما دام بلا خدمات ولا روابط يبقى على دور التبويب الذي أُضيف منه */
 function vendors_roles_sync(int $id): void
 {
     $r = db()->prepare('SELECT services, is_vendor, is_dist, (SELECT COUNT(*) FROM vendor_links WHERE dist_id = v.id) asd, (SELECT COUNT(*) FROM vendor_links WHERE vendor_id = v.id) asv FROM vendors v WHERE id = ?'); $r->execute([$id]); $x = $r->fetch(); if (!$x) return;
     $svc = count(json_decode((string)$x['services'], true) ?: []);
-    $v = ($svc || (int)$x['asv']) ? 1 : 0; $d = (int)$x['asd'] ? 1 : 0;
+    $v = ($svc || (int)$x['asv']) ? 1 : 0; $d = (int)$x['asd'] ? 1 : 0; if (!$v && !$d) return;
     db()->prepare('UPDATE vendors SET is_vendor = ?, is_dist = ? WHERE id = ?')->execute([$v, $d, $id]);
 }
 
@@ -324,22 +324,42 @@ function vendors_db10(): void
         src VARCHAR(10) NOT NULL DEFAULT 'upload', created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX r (workspace_id, rfq_id, vendor_id)) DEFAULT CHARSET=utf8mb4");
     save_setting('vendors_db_v11', '1');
 }
-/** رقم مكتوب بأي صيغة (أرقام عربية، فواصل آلاف) إلى نص عشري، أو '' */
-function vendors_q_num($s): string
+/** رقم واتساب الدولي (أرقام فقط) من رقم الشركة ودولتها، أو '' إن تعذّر */
+function vendors_wa($phone, $country): string
 {
-    $s = strtr((string)$s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']);
-    $s = preg_replace('/[^0-9.]/', '', str_replace([',', '٬', '،', '٫'], ['', '', '', '.'], $s)); if ($s === '' || !is_numeric($s)) return '';
-    return (string)round((float)$s, 2);
+    $p = trim((string)$phone); if ($p === '') return '';
+    $d = preg_replace('/\D/', '', crm_norm_phone($p, (string)$country)); return strlen($d) >= 8 && strlen($d) <= 15 ? $d : '';
 }
+/**
+ * سعر كما كتبه المستخدم إلى نص عشري: «1,234.50» و«1.234,50» و«١٢٣٤٫٥» كلها 1234.5.
+ * '' إن كان فارغًا، وnull إن كان سالبًا أو غير مفهوم أو ملتبسًا (1.234 قد تعني 1234 أو 1.23).
+ */
+/** دنانير وريال عُمان بثلاث خانات عشرية: 125.750 فيها كسر لا آلاف */
+function vendors_dec3(string $cur): bool { return in_array(strtoupper($cur), ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'], true); }
+function vendors_price($s, string $cur = ''): ?string
+{
+    $d3 = vendors_dec3($cur);
+    $s = strtr(trim((string)$s), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٬' => "'", '’' => "'", '،' => ',']);
+    if ($s === '') return ''; if (!preg_match('/^([^\d]*)(\d(?:[\d.,٫\'\s]*\d)?)([^\d]*)$/u', $s, $m) || preg_match('/[-−–(]/u', $m[1])) return null;
+    $n = preg_replace('/\s+/u', "'", $m[2]);
+    if (preg_match('/^\d+$/', $n) || ($d3 && preg_match('/^\d+\.\d{3}$/', $n))) return (string)round((float)$n, 3);
+    if (preg_match('/^(\d{1,3}(?:\'\d{3})+|\d+)(?:[.,٫](\d+))?$/u', $n, $x) && !(preg_match('/^[1-9]\d{0,2}[.,]\d{3}$/', $n))) $v = str_replace("'", '', $x[1]) . '.' . ($x[2] ?? '0');
+    elseif (preg_match('/^\d{1,3}(?:,\d{3})+(?:[.٫](\d+))?$/u', $n, $x)) $v = str_replace(',', '', preg_replace('/[.٫]\d+$/u', '', $n)) . '.' . ($x[1] ?? '0'); // 1,234 و1,234.50
+    elseif (preg_match('/^\d{1,3}(?:\.\d{3})+[,٫](\d+)$/u', $n, $x) || preg_match('/^\d{1,3}(?:\.\d{3}){2,}$/', $n)) $v = str_replace('.', '', preg_replace('/[,٫]\d+$/u', '', $n)) . '.' . ($x[1] ?? '0'); // 1.234,50 و1.234.567
+    else return null;
+    return (string)round((float)$v, $d3 ? 3 : 2);
+}
+/** رقم مكتوب بأي صيغة إلى نص عشري، أو '' إن كان فارغًا أو غير مفهوم */
+function vendors_q_num($s, string $cur = ''): string { return (string)vendors_price($s, $cur); }
 /** قراءة أولية من نص عرض السعر دون ذكاء اصطناعي: الإجمالي والعملة ومدة التوريد وصلاحية العرض. تُعرض على المستخدم ليعتمدها، ولا تُحفظ تلقائيًّا. */
 function vendors_q_guess(string $txt): array
 {
     $g = ['total' => '', 'cur' => '', 'lead' => '', 'valid' => '']; if ($txt === '') return $g;
     $curs = ['SAR' => 'SAR|SR\b|ر\.?\s?س|ريال', 'USD' => 'USD|US\$|\$|دولار', 'EUR' => 'EUR|€|يورو', 'AED' => 'AED|درهم', 'EGP' => 'EGP|جنيه', 'KWD' => 'KWD|د\.?\s?ك', 'QAR' => 'QAR', 'BHD' => 'BHD', 'OMR' => 'OMR', 'GBP' => 'GBP|£'];
     $best = 0; foreach ($curs as $c => $re) { $n = preg_match_all('/' . $re . '/iu', $txt); if ($n > $best) { $best = $n; $g['cur'] = $c; } }
-    $num = '((?:\d{1,3}(?:[,٬]\d{3})+|\d+)(?:\.\d{1,2})?)'; $tot = [];
+    $num = '(\d(?:[\d.,٬٫]*\d)?)'; $tot = [];
     foreach ([['/(?:grand\s*total|total\s*(?:incl[a-z.]*\s*vat|with\s*vat|amount\s*due|payable)|net\s*(?:total|amount)|الإجمالي\s*(?:الكلي|النهائي|شامل[^\n\d]{0,25})|المبلغ\s*الإجمالي|الصافي)[^\d\n]{0,40}' . $num . '/iu', 2], ['/(?:\btotal\b|الإجمالي|الاجمالي|المجموع)[^\d\n]{0,40}' . $num . '/iu', 1]] as [$re, $w])
-        if (preg_match_all($re, $txt, $m)) foreach ($m[1] as $x) { $v = (float)vendors_q_num($x); if ($v > 0) $tot[] = [$w, $v]; }
+        if (preg_match_all($re, $txt, $m)) foreach ($m[1] as $x) { $v = (float)vendors_q_num($x, (string)$g['cur']); if ($v > 0) $tot[] = [$w, $v]; }
     if ($tot) { usort($tot, function ($a, $b) { return [$b[0], $b[1]] <=> [$a[0], $a[1]]; }); $g['total'] = (string)round($tot[0][1], 2); }
     $per = '(\d{1,3}\s*(?:(?:-|to|–|إلى)\s*\d{1,3}\s*)?(?:working\s+|business\s+|calendar\s+)?(?:days?|weeks?|months?|يوم(?:ًا)?|أيام|ايام|أسبوع|أسابيع|اسابيع|شهر|أشهر))';
     if (preg_match('/(?:delivery|lead\s*time|ETA|التوريد|التسليم)[^\n]{0,50}?' . $per . '/iu', $txt, $m)) $g['lead'] = mb_substr(trim(preg_replace('/\s+/u', ' ', $m[1])), 0, 40);
@@ -350,9 +370,9 @@ function vendors_q_guess(string $txt): array
 function vendors_q_list(int $wid, int $rid): array
 {
     if (function_exists('vendors_db11')) vendors_db11();
-    $q = db()->prepare('SELECT q.id, q.vendor_id, q.file_name, q.file_path, q.total, q.cur, q.valid, q.`lead`, q.items, q.src, q.created_at, q.from_addr, q.guess, IF(q.file_path IS NULL AND q.src = \'mail\', LEFT(q.txt, 1500), NULL) body, u.name by_name FROM vendor_rfq_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.workspace_id = ? AND q.rfq_id = ? ORDER BY q.id DESC');
+    $q = db()->prepare('SELECT q.id, q.vendor_id, q.file_name, q.file_path, q.total, q.cur, q.valid, q.`lead`, q.items, q.src, q.created_at, q.from_addr, q.created_by, q.guess, IF(q.file_path IS NULL AND q.src = \'mail\', LEFT(q.txt, 1500), NULL) body, u.name by_name FROM vendor_rfq_quotes q LEFT JOIN users u ON u.id = q.created_by WHERE q.workspace_id = ? AND q.rfq_id = ? ORDER BY q.id DESC');
     $q->execute([$wid, $rid]); $o = [];
-    foreach ($q->fetchAll() as $r) $o[] = ['id' => (int)$r['id'], 'cid' => (int)$r['vendor_id'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'total' => $r['total'] === null ? '' : (string)(float)$r['total'], 'cur' => (string)$r['cur'], 'valid' => (string)$r['valid'], 'lead' => (string)$r['lead'],
+    foreach ($q->fetchAll() as $r) $o[] = ['id' => (int)$r['id'], 'cid' => (int)$r['vendor_id'], 'uid' => (int)$r['created_by'], 'file' => (string)$r['file_name'], 'has_file' => (bool)$r['file_path'], 'total' => $r['total'] === null ? '' : (string)(float)$r['total'], 'cur' => (string)$r['cur'], 'valid' => (string)$r['valid'], 'lead' => (string)$r['lead'],
         'items' => json_decode((string)$r['items'], true) ?: [], 'src' => (string)$r['src'], 'at' => (string)$r['created_at'], 'by' => (string)$r['by_name'], 'from' => (string)$r['from_addr'], 'guess' => json_decode((string)$r['guess'], true) ?: null, 'body' => (string)$r['body'], 'dl' => url('vendors', ['rfq_qfile' => (int)$r['id']])];
     return $o;
 }
@@ -449,12 +469,12 @@ function vendors_q_save(int $wid, int $rid, int $cid, array $d, int $uid = 0): ?
 {
     $q = db()->prepare("SELECT items, results FROM vendor_rfqs WHERE id = ? AND workspace_id = ? AND status <> 'draft'"); $q->execute([$rid, $wid]); $row = $q->fetch(); if (!$row) return null;
     $all = json_decode((string)$row['items'], true) ?: []; $ln = [];
-    foreach (array_slice((array)($d['items'] ?? []), 0, 200) as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || isset($ln[$i])) continue; $p = vendors_q_num($x['p'] ?? ''); $nt = mb_substr(trim((string)($x['n'] ?? '')), 0, 200); if ($p === '' && $nt === '') continue; $ln[$i] = ['i' => $i, 'p' => $p, 'n' => $nt]; }
+    foreach (array_slice((array)($d['items'] ?? []), 0, 200) as $x) { $i = (int)($x['i'] ?? -1); if (!isset($all[$i]) || isset($ln[$i])) continue; $p = vendors_q_num($x['p'] ?? '', (string)($d['cur'] ?? '')); $nt = mb_substr(trim((string)($x['n'] ?? '')), 0, 200); if ($p === '' && $nt === '') continue; $ln[$i] = ['i' => $i, 'p' => $p, 'n' => $nt]; }
     $ln = array_values($ln); $sum = vendors_q_sum($all, $ln);
     $q = db()->prepare('SELECT id, items FROM vendor_rfq_quotes WHERE workspace_id = ? AND rfq_id = ? AND vendor_id = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $rid, $cid]); $old = $q->fetch();
     $oldSum = $old ? vendors_q_sum($all, json_decode((string)$old['items'], true) ?: []) : null;
     // الإجمالي المسجَّل يتبع مجموع البنود ما دام فارغًا أو مساويًا لمجموعها السابق؛ وإن كتبه المستخدم بنفسه (مثلًا شاملًا الضريبة) يبقى كما هو
-    $tot = vendors_q_num($d['total'] ?? ''); if ($sum !== null && ($tot === '' || ($oldSum !== null && abs((float)$tot - $oldSum) < 0.005))) $tot = (string)$sum;
+    $tot = vendors_q_num($d['total'] ?? '', (string)($d['cur'] ?? '')); if ($sum !== null && ($tot === '' || ($oldSum !== null && abs((float)$tot - $oldSum) < 0.005))) $tot = (string)$sum;
     $cur = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', (string)($d['cur'] ?? '')), 0, 3)); $valid = mb_substr(trim((string)($d['valid'] ?? '')), 0, 60); $lead = mb_substr(trim((string)($d['lead'] ?? '')), 0, 40);
     $sy = vendors_q_sync($wid, $rid, $cid, ['price' => $tot, 'cur' => $cur, 'lead' => $lead]); if (!$sy) return null;
     $vals = [$tot === '' ? null : $tot, $cur ?: null, $valid ?: null, $lead ?: null, json_encode($ln, JSON_UNESCAPED_UNICODE)];

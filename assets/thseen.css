@@ -3742,3 +3742,9 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 .cnd-log{border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.75rem 1rem;font-size:.83rem}.cnd-log summary{cursor:pointer;font-weight:600;color:rgb(var(--ink-700));min-height:28px}.cnd-log li{padding:.55rem 0;border-top:1px solid rgb(var(--ink-100));display:flex;flex-wrap:wrap;gap:.15rem .7rem;justify-content:space-between}.cnd-log ul{margin-top:.5rem}.cnd-log b{font-weight:600;color:rgb(var(--ink-900))}.cnd-log span{color:rgb(var(--ink-500))}.cnd-log small{flex-basis:100%;color:rgb(var(--ink-600));overflow-wrap:anywhere;font-size:.8rem}.cnd-log .bad b{color:rgb(185 28 28)}.dark .cnd-log .bad b{color:rgb(252 165 165)}
 @media (prefers-reduced-motion:reduce){.cnd-sk i{animation:none}}
 @media(max-width:1023px){.cnx-side button,.cnx-seg button{min-height:44px}.cnd-b,.cnd-eye{min-height:44px;min-width:44px}.cnx-side>div{scrollbar-width:none;padding-inline-end:28px}}
+.rfq-dst{font-size:.75rem;color:rgb(var(--ink-500));display:inline-flex;align-items:center;gap:.4rem}.rfq-dst[hidden]{display:none}.rfq-dst.bad{color:#b91c1c;font-weight:700}.rfq-dst button{text-decoration:underline;font-weight:700;min-height:28px}
+.rfqh-qi.bad,.rfqh-price input[aria-invalid=true]{border-color:#dc2626;box-shadow:0 0 0 2px rgb(220 38 38/.15)}.rfqh-ferr{flex-basis:100%;font-size:.75rem}.rfqh-award.ask{outline:3px solid rgb(var(--brand-500)/.55);outline-offset:2px}
+#rfqh-saved.rfqh-err,#rfqh-saved.rfqh-err .link{color:#b91c1c}.rfqh-toast{width:max-content;max-width:min(26rem,calc(100% - 2rem))}
+@media(max-width:640px){.rfq-ft .rfq-dst:not([hidden]){order:-1;flex-basis:100%}}
+/* نوافذ التسعير: يتمرّر المحتوى وحده، ويبقى العنوان والأزرار ظاهرة مهما قصرت الشاشة */
+.rfq-dlg[open]{display:flex;flex-direction:column;overflow:hidden}.rfq-dlg>*{flex:none}.rfq-dlg>.rfq-body{flex:0 1 auto;min-height:0;overflow:auto}
