@@ -6,9 +6,24 @@ $s = (json_decode((string)stream_get_contents($fh), true) ?: []) + ['posts' => [
 $m = $_SERVER['REQUEST_METHOD']; $u = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH); $b = json_decode((string)file_get_contents('php://input'), true) ?: []; $code = 200; $r = [];
 $key = substr((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''), 7); $k2 = $key === 'k2';
 $acc = $k2 ? [['_id' => 'acc_x2', 'platform' => 'twitter', 'displayName' => 'X two']] : [['_id' => 'acc_fb1', 'platform' => 'facebook', 'displayName' => 'FB one'], ['_id' => 'acc_ig1', 'platform' => 'instagram', 'displayName' => 'IG one'], ['_id' => 'acc_tt1', 'platform' => 'tiktok', 'displayName' => 'TT one']];
+if (!empty($s['ads']) && !$k2) $acc[] = ['_id' => 'acc_ma1', 'platform' => 'metaads', 'displayName' => 'Meta ads'];
 if (!empty($s['wa']) && !$k2) $acc[] = ['_id' => 'acc_wa1', 'platform' => 'whatsapp', 'displayName' => 'WA one']; // خدمة لا تصفّي حسابات المراسلة
 if ($u === '/ctl') { $s = $b + $s; $r = $s; }
 elseif (!empty($s['ads400']) && strpos($u, '/v1/ads') === 0) { $code = 400; $r = ['error' => 'boom']; }
+elseif (!empty($s['ads']) && strpos($u, '/v1/ads/') === 0) { // حملات وجماهير وهمية: cut = لكل كتابة 'do504' (تُنفَّذ ثم تنقطع) أو 'no504' أو رقم خطأ
+    $A = &$s['ads']; $f = ''; if ($m !== 'GET') { usleep((int)($A['slow'] ?? 0) * 1000); if (!empty($A['cut'])) $f = (string)array_shift($A['cut']); $s['log'][] = "$m $u $f"; } $do = $f === '' || $f === 'do504'; if ($f !== '') { $code = in_array($f, ['do504', 'no504'], true) ? 504 : (int)$f; $r = ['error' => 'mock ' . $f]; }
+    $tree = function (array $c) { return ['platformCampaignId' => $c['id'], 'campaignName' => $c['name'], 'platform' => 'facebook', 'platformAdAccountId' => 'act_1', 'currency' => 'USD', 'status' => $c['status'], 'budgetLevel' => 'campaign', 'campaignBudget' => ['amount' => $c['b'], 'type' => 'daily'], 'metrics' => ['spend' => 1, 'impressions' => 5], 'adSets' => [['platformAdSetId' => 's' . $c['id'], 'adSetName' => 'ZZ set', 'status' => 'active', 'ads' => [['_id' => 'a' . $c['id'], 'name' => 'ZZ ad', 'status' => 'active', 'metrics' => []]]]]]; };
+    if ($u === '/v1/ads/accounts') $r = ['accounts' => [['id' => 'act_1', 'name' => 'ZZ act', 'currency' => 'USD', 'selectable' => true]]];
+    elseif ($u === '/v1/ads/campaigns') $r = ['campaigns' => array_values(array_map($tree, array_filter($A['camps'], function ($c) { return empty($_GET['status']) || $c['status'] === $_GET['status']; }))), 'pagination' => ['pages' => 1]];
+    elseif ($u === '/v1/ads/tree') $r = ['campaigns' => isset($A['camps'][$_GET['campaignId'] ?? '']) ? [$tree($A['camps'][$_GET['campaignId']])] : []];
+    elseif (preg_match('#^/v1/ads/campaigns/(\w+)(/status)?$#', $u, $q)) { if ($do) { if (isset($b['status'])) $A['camps'][$q[1]]['status'] = $b['status']; if (isset($b['budget'])) $A['camps'][$q[1]]['b'] = $b['budget']['amount']; if ($f === '') $r = ['ok' => true]; } }
+    elseif ($u === '/v1/ads/audiences' && $m === 'GET') $r = ['audiences' => array_values($A['auds'])];
+    elseif ($u === '/v1/ads/audiences') { if ($do) { $id = 'aud' . (count($A['auds']) + 1 + (int)($A['n'] ?? 0)); $A['auds'][$id] = ['id' => $id, 'name' => $b['name'], 'type' => $b['type'], 'status' => 'ready']; if ($f === '') $r = ['audience' => $A['auds'][$id]]; } }
+    elseif (preg_match('#^/v1/ads/audiences/(\w+)(/users)?$#', $u, $q)) { if ($do) { if (empty($q[2])) { unset($A['auds'][$q[1]]); $A['n'] = ($A['n'] ?? 0) + 1; } else $A['sent'] = ($A['sent'] ?? 0) + count($b['users'] ?? []); if ($f === '') $r = ['ok' => true]; } }
+    unset($A);
+}
+elseif ($u === '/v1/ads/leads') $r = ['leads' => $s['leads'] ?? [], 'pagination' => ['hasMore' => false]];
+elseif (!empty($s['camps']) && $u === '/v1/ads/campaigns') $r = ['campaigns' => $s['camps'], 'pagination' => ['pages' => 1]];
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => $k2 ? 'prof2' : 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_map(function ($a) use ($k2) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => $k2 ? 'prof2' : 'prof1']; }, $acc)];
 elseif (strpos($u, '/validate') !== false) $r = ['valid' => true];
