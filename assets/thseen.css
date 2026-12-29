@@ -3992,7 +3992,7 @@ iframe.mc-se{display:block;width:100%;height:130px;min-height:130px;padding:0;ba
 @media(pointer:coarse){#vb-re{width:44px;height:44px;margin-block:-8px}.vb-p,.vb-a a,.vb-mr,.vb-f dd .link{min-height:40px;display:inline-flex;align-items:center}.vb-mr[hidden]{display:none}}
 .vd-secs{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin-top:.5rem;font-size:.78rem}.vd-secs[hidden]{display:none}.vd-secs-l{color:rgb(var(--ink-600))}.vd-secs-i{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:8px;padding:.2rem .6rem;font-weight:700;background:rgb(var(--ink-100));color:rgb(var(--ink-900))}.vd-secs .link{min-height:28px;text-align:start}@media(pointer:coarse){.vd-secs .link{min-height:40px}}
 .vd-cov-all{max-height:min(560px,65vh);overflow:auto;padding:0 1rem 1rem}.vd-cov-all .vd-cov-grid{max-height:none;overflow:visible;padding:0}.vd-cov-s+.vd-cov-s{margin-top:1.1rem}.vd-cov-s h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .6rem;margin-bottom:.5rem;font-size:.88rem;font-weight:800;color:rgb(var(--ink-900))}.vd-cov-s h3 small{font-size:.75rem;font-weight:500;color:rgb(var(--ink-600))}.vd-cov-all .vd-cov-grid button{min-height:40px}.vd-cov-all .vd-cov-grid button span{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
-.vb-f dd a,.vb-s a{display:inline-block;min-height:24px;line-height:24px}@media(pointer:coarse){.vb-mr{min-height:40px!important}.vb-f dd a,.vb-s a{min-height:40px;line-height:40px}}
+.vb-f dd a,.vb-s a{display:inline-block;min-height:26px;line-height:26px}@media(pointer:coarse){.vb-mr{min-height:40px!important}.vb-f dd a,.vb-s a{min-height:40px;line-height:40px}}
 
 /* قاعدة المعرفة: اسم القطاع يبقى ظاهرًا ما دام التمرير داخل خدماته، بشريط ملوّن يميّزه عنها */
 .kb-scope{border-color:rgb(var(--brand-200))}.kb-scope>.kb-sc-h{position:sticky;top:var(--kb-top,63px);z-index:6;margin:-.9rem -.9rem .8rem;padding:.55rem .9rem;border-radius:15px 15px 0 0;background:#dcf5e6;border-bottom:1px solid #a9dfc0;box-shadow:0 6px 12px -10px rgb(0 0 0/.35)}
@@ -4102,3 +4102,8 @@ body:has(.dz-props>#dz-p:not([hidden])) #cp-fab,body:has(.dz-props>#dz-multi:not
 body.dz-typing .dz-props{display:none}
 .dz-shell:has(.dz-props>#dz-p:not([hidden])),.dz-shell:has(.dz-props>#dz-multi:not([hidden])){margin-bottom:42vh}}
 @media(max-width:480px){.dz-float{max-width:calc(100vw - 8px);overflow-x:auto;gap:0}.dz-float .dz-fsep{display:none}}
+/* إدارة المنصة: أسماء طويلة بلا مسافات، ومساحة لمس، وقائمة اختيار الشركة */
+.adm-any{overflow-wrap:anywhere}.adm-tap{min-height:26px;line-height:26px}a.adm-tap{display:inline-block}
+.adm-wsl{margin-top:.375rem;max-height:13rem;overflow-y:auto;border:1px solid var(--ui-line);border-radius:.75rem}
+.adm-wsl li{display:flex;justify-content:space-between;gap:.75rem;align-items:center;min-height:40px;padding:.375rem .75rem;font-size:.875rem;cursor:pointer;color:rgb(var(--ink-900))}.adm-wsl li span{min-width:0;overflow-wrap:anywhere}.adm-wsl li bdi{flex:none;font-size:.75rem;color:rgb(var(--ink-500))}
+.adm-wsl li:hover,.adm-wsl li[aria-selected=true]{background:rgb(var(--ink-100))}
