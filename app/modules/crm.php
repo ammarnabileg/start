@@ -663,10 +663,10 @@ const CRM_LOG_KEYS = [
     'سُلّمت مكافأة الإحالة (%s)', 'رد', 'مارد', 'مشغول/قفل', 'رقم غلط', 'قال كلّمني بعدين',
 ];
 /** صيغ LIKE لأسطر النظام التي تظهر فيها الكلمة بلغة القارئ (المحفوظ مفتاح عربي) */
-function crm_note_likes(string $word): array
+function crm_note_likes(string $word, array $keys = CRM_LOG_KEYS): array
 {
     $o = []; $w = mb_strtolower(trim($word)); if (mb_strlen($w) < 2) return [];
-    foreach (CRM_LOG_KEYS as $k) if (mb_strpos(mb_strtolower(t($k)), $w) !== false) $o[] = '%"t":"' . addcslashes(substr(note_enc(['x' => $k]), 6, -2), '%_\\') . '"%';
+    foreach ($keys as $k) if (mb_strpos(mb_strtolower(t($k)), $w) !== false) $o[] = '%"t":"' . addcslashes(substr(note_enc(['x' => $k]), 6, -2), '%_\\') . '"%';
     return $o;
 }
 /** قنوات التواصل مع العميل (للعرض في نافذة العميل) */
