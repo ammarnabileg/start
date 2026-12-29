@@ -4,6 +4,16 @@
    - لو الخطأ: اللي انت كاتبه بيفضل زي ما هو
    - لو التحويل لصفحة تانية: بينقلك عادي
    استثناء: data-no-ajax، أو فورم جوه [data-live-root] (ليه نظامه)، أو صفحات الدخول والخروج والتبديل */
+/* الاسم الأول الذي نخاطب به العميل. القواعد نفسها في app/modules/first_name.php: عدّلهما معًا */
+window.fxFirst = function (name) {
+  var n = String(name || '').replace(/[\s\u200E\u200F\u061C\u0640]+/g, ' ').trim().replace(/^((?:أ\.?د|م|د|أ|ا|dr|eng|mr|mrs|ms|prof)\.)(?=\S)/i, '$1 '), w = n.split(' ').filter(Boolean);
+  var title = /^(?:(?:أ\.د|ا\.د|م|د|أ|ا)[.\/]?|دكتور|دكتورة|الدكتور|الدكتورة|مهندس|مهندسة|المهندس|المهندسة|أستاذ|أستاذة|الأستاذ|الأستاذة|استاذ|الاستاذ|الشيخ|السيد|السيدة|(?:dr|eng|mr|mrs|ms|prof)\.?)$/i;
+  var two = /^(?:عبد|أبو|ابو|أبا|أم|ام|بن|ابن|بنت|آل|abd|abdul|abdel|abdal|abu|umm|um|bin|ibn)$/i;
+  while (w.length && title.test(w[0])) w.shift();
+  if (!w.length) return '';
+  if (two.test(w[0]) && w[1]) return w[0] + ' ' + w[1] + (two.test(w[1]) && w[2] ? ' ' + w[2] : '');
+  return w[0].replace(/[،,.]+$/, '');
+};
 (function () {
   var SKIP = /[?&]p=(login|logout|register|invite|switch|impersonate_stop|pref|workspaces|account)(&|$)/;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

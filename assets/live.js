@@ -73,6 +73,22 @@
     doc.querySelectorAll('[data-flash]').forEach(function (f) { toast(f.textContent.trim(), f.dataset.flash); });
   }
 
+  /** ما كُتب في نماذج داخل المحادثة (رد خاص، تعديل) يعود بعد استبدالها. كل نموذج يُعرف بحقوله المخفية */
+  function keepForms(box) {
+    var key = function (f) { return ['action', 'comment_id', 'message_id'].map(function (k) { var i = f.querySelector('input[type=hidden][name="' + k + '"]'); return i ? i.value : ''; }).join('|'); };
+    var fields = function (f) { return [].slice.call(f.querySelectorAll('textarea[name],input[name]:not([type=hidden]):not([type=file])')); }, old = {};
+    [].forEach.call(box.querySelectorAll('form'), function (f) {
+      var dt = f.closest('details'), v = fields(f).map(function (i) { return i.type === 'checkbox' || i.type === 'radio' ? i.checked : i.value; });
+      if ((dt && dt.open) || fields(f).some(function (i) { return i.value !== i.defaultValue; })) old[key(f)] = { v: v, open: !!(dt && dt.open) };
+    });
+    return function () {
+      [].forEach.call(box.querySelectorAll('form'), function (f) {
+        var o = old[key(f)]; if (!o) return; var dt = f.closest('details'); if (dt && o.open) dt.open = true;
+        fields(f).forEach(function (i, n) { if (o.v[n] === undefined) return; if (i.type === 'checkbox' || i.type === 'radio') i.checked = o.v[n]; else i.value = o.v[n]; });
+      });
+    };
+  }
+
   /** يبدّل محتوى الصفحة بالجديد مع الحفاظ على مكان السكرول والكتابة */
   function swap(doc, mode) {
     var next = doc.querySelector('[data-live-root]');
@@ -85,8 +101,11 @@
       if (list && nl && list.innerHTML !== nl.innerHTML) { list.innerHTML = nl.innerHTML; list.scrollTop = listTop; }
       var nt = next.querySelector('#thread');
       if (thread && nt && thread.innerHTML !== nt.innerHTML) {
-        var top = thread.scrollTop;
+        var act = document.activeElement;
+        if (act && thread.contains(act) && /^(TEXTAREA|INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') return; // تكتب داخل المحادثة الآن: ننتظر الدورة التالية
+        var top = thread.scrollTop, kept = keepForms(thread);
         thread.innerHTML = nt.innerHTML;
+        kept();
         if (wasBottom) toBottom(); else thread.scrollTop = top;
       }
       return;
@@ -137,6 +156,7 @@
     if (e.defaultPrevented || f.hasAttribute('data-no-live') || f.hasAttribute('data-no-ajax')) return; // confirm() اتلغى، أو فورم عايز ريفرش (data-no-ajax = الاسم المستخدم في باقي الصفحات)
     e.preventDefault();
     if (sending) return;
+    var sn = f.querySelector('input[name="seen"]'), mk = document.querySelector('#thread [data-seen]'); if (sn && mk) sn.value = mk.dataset.seen; // آخر رد ظهر أمامك، ولو وصل بالتحديث التلقائي
     var method = (f.getAttribute('method') || 'get').toUpperCase();
     var action = f.getAttribute('action') || location.href;
     var fd = new FormData(f);

@@ -177,7 +177,7 @@
   $('pd-tf').addEventListener('click', function (e) { var b = e.target.closest('[data-tf]'); if (!b) return; tf = b.dataset.tf; acts(lastActs); });
   // رسائل واتساب الجاهزة
   function popsClose() { ['pd-wa', 'pd-keys'].forEach(function (i) { $(i).classList.add('hidden'); }); }
-  function fill(t) { var d = jd(cur); return t.replace(/\{name\}/g, (d.name || '').split(/\s+/)[0]).replace(/\{company\}/g, d.company || '').replace(/\{me\}/g, L.me || '').replace(/\{book\}/g, L.book || ''); }
+  function fill(t) { var d = jd(cur); return t.replace(/\{name\}/g, fxFirst(d.name)).replace(/\{company\}/g, d.company || '').replace(/\{me\}/g, L.me || '').replace(/\{book\}/g, L.book || ''); }
   function waOpen() { var d = jd(cur); if (!d.wa) return; var p = $('pd-wa');
     var T = L.waTpl || []; $('pd-wa-l').innerHTML = T.map(function (t, i) { return '<button type="button" class="pd-wat" data-wat="' + i + '"><b>' + esc(t.n) + '</b><span>' + esc(fill(t.b)) + '</span></button>'; }).join('') + (L.editTpl ? '<a class="link text-[11px] px-2" href="' + esc(L.editTpl + d.id) + '">' + esc(L.editTplL) + '</a>' : '');
     $('pd-wa-t').value = T[0] ? fill(T[0].b) : ''; p.classList.remove('hidden'); $('pd-keys').classList.add('hidden'); }
