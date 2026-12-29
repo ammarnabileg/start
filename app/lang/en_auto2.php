@@ -10787,4 +10787,7 @@ Here is your quote: %s
     'يصل إلى المسؤول في جرس التنبيهات قبل 3 أيام وقبل يوم من الموعد الداخلي ومن إغلاق المنافسة.' => 'Sent to the owner in the notification bell 3 days and 1 day before the internal due date and the tender closing date.',
     'أي مسؤول' => 'Any owner',
     'متأخرة عن موعدها الداخلي' => 'Past internal due date',
+    'جارٍ تحديث البيانات…' => 'Updating data…',
+    'تعذّر تحديث البيانات الآن.' => 'Could not update the data right now.',
+    'تعذّر تحميل أرقام الإعلانات الآن.' => 'Could not load the ad numbers right now.',
 ];

@@ -1,7 +1,7 @@
 <?php
 /**
  * فريق الوكلاء على الصفحة الرئيسية: 8 وكلاء، كل وكيل = فانكشن.
- * المشهد = رسمة الوكلاء (assets/workspace_signal.png) فوقها طبقة SVG لشبكة الإشارات المتحرّكة،
+ * المشهد = رسمة الوكلاء (assets/workspace_signal.webp) فوقها طبقة SVG لشبكة الإشارات المتحرّكة،
  * والقسم بيشتغل (إشاراته بتتحرّك + كارت الوكيل بينوّر) لما تكون موجود على صفحته أو بتستخدمها فعليًا.
  */
 
@@ -33,14 +33,14 @@ function ai_team_passive(string $a): bool { return (bool)preg_match('/\.(?:view|
 function ai_team_page_map(): array
 {
     return [
-        'content_plan' => 'content', 'content_bank' => 'content', 'designer' => 'content',
-        'posts' => 'publishing', 'calendar' => 'publishing', 'queue' => 'publishing', 'compose' => 'publishing', 'post_log' => 'publishing', 'approvals' => 'publishing',
-        'ad_builder' => 'ads', 'ads' => 'ads', 'ad_campaign' => 'ads', 'audiences' => 'ads',
-        'analytics' => 'analytics', 'inbox_analytics' => 'analytics', 'reports' => 'analytics', 'report_print' => 'analytics', 'goals' => 'analytics',
-        'tenders' => 'tenders', 'tender_awards' => 'tenders', 'market_index' => 'tenders', 'market_party' => 'tenders',
-        'crm' => 'crm', 'crm_leads' => 'crm', 'prospects' => 'crm', 'crm_find' => 'crm', 'contacts' => 'crm', 'crm_reports' => 'crm',
-        'workflows' => 'automation', 'automation' => 'automation', 'auto_replies' => 'automation',
-        'inbox' => 'communications', 'messages' => 'communications', 'comments' => 'communications', 'broadcasts' => 'communications', 'sequences' => 'communications', 'wa_templates' => 'communications', 'calls' => 'communications', 'sms' => 'communications',
+        'content_plan' => 'content', 'content_bank' => 'content', 'designer' => 'content', 'media' => 'content', 'knowledge' => 'content',
+        'posts' => 'publishing', 'calendar' => 'publishing', 'queue' => 'publishing', 'compose' => 'publishing', 'post_log' => 'publishing', 'approvals' => 'publishing', 'bulk' => 'publishing', 'post_edit' => 'publishing', 'post_view' => 'publishing',
+        'ad_builder' => 'ads', 'ads' => 'ads', 'ad_campaign' => 'ads', 'audiences' => 'ads', 'ad_audiences' => 'ads', 'ad_create' => 'ads', 'ad_report' => 'ads', 'leads' => 'ads',
+        'analytics' => 'analytics', 'inbox_analytics' => 'analytics', 'reports' => 'analytics', 'report_print' => 'analytics', 'goals' => 'analytics', 'alerts' => 'analytics', 'analyze' => 'analytics',
+        'tenders' => 'tenders', 'tender_awards' => 'tenders', 'market_index' => 'tenders', 'market_party' => 'tenders', 'tender' => 'tenders', 'competitors' => 'tenders', 'vendors' => 'tenders',
+        'crm' => 'crm', 'crm_leads' => 'crm', 'prospects' => 'crm', 'crm_find' => 'crm', 'contacts' => 'crm', 'crm_reports' => 'crm', 'crm_brief' => 'crm', 'crm_capture' => 'crm', 'crm_settings' => 'crm', 'crm_doc' => 'crm', 'quote' => 'crm', 'forms' => 'crm', 'lp' => 'crm',
+        'workflows' => 'automation', 'automation' => 'automation', 'automations' => 'automation', 'auto_replies' => 'automation',
+        'inbox' => 'communications', 'messages' => 'communications', 'comments' => 'communications', 'broadcasts' => 'communications', 'sequences' => 'communications', 'wa_templates' => 'communications', 'calls' => 'communications', 'sms' => 'communications', 'sms_mine' => 'communications', 'phone_numbers' => 'communications', 'wa_profile' => 'communications', 'my_wa' => 'communications', 'mail' => 'communications', 'ms_teams' => 'communications', 'gmb_reviews' => 'communications', 'gmb_media' => 'communications', 'gmb_location' => 'communications',
     ];
 }
 
@@ -164,7 +164,7 @@ function ai_team_overlay_names(): array
 
 function ai_team_svg(string $wsName, array $states): string
 {
-    $file = ROOT_DIR . '/assets/workspace_signal.png';
+    $file = ROOT_DIR . '/assets/workspace_signal.webp';
     if (!is_file($file)) return '';
     $ver = defined('APP_VERSION') ? APP_VERSION : (string)@filemtime($file);
     $ar = function_exists('lang') && lang() === 'ar';
@@ -246,8 +246,12 @@ CSS;
     $js = <<<JS
 <script>
 (function(){
-  if(window.__awInit)return; window.__awInit=true;
   var root=document.getElementById('ai-workforce'); if(!root)return;
+  /* الصورة لا تُطلب والمشهد مطوي، والجوال يأخذ مقاسًا أصغر */
+  var im=root.querySelector('#original-art'), fold=root.closest('details');
+  function art(){ if(im && !im.getAttribute('href') && (!fold || fold.open)) im.setAttribute('href', im.getAttribute(innerWidth<560?'data-s':'data-h')); }
+  art(); if(fold) fold.addEventListener('toggle', art);
+  if(window.__awInit)return; window.__awInit=true;
   var roleKeys=['content','publishing','ads','analytics','tenders','crm','automation','communications'];
   var LIVE_T='$live', READY_T='$ready', TODAY_T='$todayT';
   var tags=[].slice.call(root.querySelectorAll('.aw-tag'));

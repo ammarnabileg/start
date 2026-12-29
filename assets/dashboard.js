@@ -132,10 +132,10 @@
   if (!D.lay && store.get(KK)) push(); // تخصيص محفوظ في هذا المتصفح من قبل: يُنقل إلى الحساب
 
   /* ---------- ما يحتاجك الآن: تم، أو غدًا، مع تراجع ---------- */
-  var td = $('#home-todo');
+  var td = $('#home-todo'), show;
   if (td) {
     var left = function () { return $$('li[data-k]:not(.gone)', td); };
-    var show = function () { var l = left(); l.forEach(function (x, i) { x.hidden = i >= +td.dataset.n; }); var c = $('.ht-c', td); c.textContent = l.length; c.hidden = !l.length; $('.ht-e', td).hidden = l.length > 0 || !!$('.ht-ur', td); };
+    show = function () { var l = left(); l.forEach(function (x, i) { x.hidden = i >= +td.dataset.n; }); var c = $('.ht-c', td); c.textContent = l.length; c.hidden = !l.length; $('.ht-e', td).hidden = l.length > 0 || !!$('.ht-ur', td); };
     var send = function (k, act) { var f = new FormData(); f.append('_csrf', D.csrf); f.append('k', k); f.append('act', act); return fetch(D.todoUrl, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw 0; }); };
     td.addEventListener('click', function (e) {
       var b = e.target.closest('[data-ht]'); if (!b) return; var li = b.closest('li'), act = b.dataset.ht, k = li.dataset.k, back = function () { li.classList.remove('gone'); li.hidden = false; u.remove(); show(); };
@@ -146,6 +146,32 @@
       send(k, act).catch(function () { clearTimeout(tm); back(); if (window.fxToast) fxToast(D.saveErr, false); });
     });
   }
+  /* ---------- الصفحة ظهرت بآخر نسخة: نجلب الجديد ثم نبدّل البطاقات التي تغيّرت وحدها ---------- */
+  var FILL = ['brief', 'kpis', 'inbox', 'upcoming', 'comments', 'accounts', 'journey'];
+  function put(doc) {
+    if (document.body.classList.contains('dash-editing')) { setTimeout(function () { put(doc); }, 1500); return; } // يرتّب البطاقات الآن
+    FILL.forEach(function (k) {
+      var o = $('main [data-w="' + k + '"]'), n = doc.querySelector('main [data-w="' + k + '"]');
+      if (o && n) { if (!o.contains(document.activeElement)) o.replaceWith(document.importNode(n, true)); }
+      else if (o) o.remove();
+      else if (n && grid && n.parentNode.id === 'dash-grid') grid.appendChild(document.importNode(n, true));
+    });
+    ['[data-dv="setup"]', '#dash-bad'].forEach(function (x) { var o = $(x), n = doc.querySelector(x), a = $('#home-todo'); if (o) o.remove(); if (n && a) a.before(document.importNode(n, true)); });
+    var nt = doc.querySelector('#home-todo ul'), ot = $('#home-todo ul'); if (nt && ot && !$('.ht-ur', ot)) { ot.innerHTML = nt.innerHTML; if (show) show(); }
+    var a0 = $('#dash-age'), a1 = doc.querySelector('#dash-age'); if (a0 && a1) a0.textContent = a1.textContent;
+    applyLayout(); paint(); hidNote();
+  }
+  function fillNow() {
+    var a = $('#dash-age'), here = $('#dash-grid'); if (a) a.textContent = D.fillMsg;
+    var ok = function (r) { if (!r.ok || r.redirected) throw 0; return r; };
+    fetch(D.fill, { credentials: 'same-origin' }).then(ok).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) throw 0; return fetch(D.home, { credentials: 'same-origin' }); }).then(ok).then(function (r) { return r.text(); })
+      .then(function (h) { if (here && here.isConnected) put(new DOMParser().parseFromString(h, 'text/html')); })
+      .catch(function () {
+        if (!here || !here.isConnected || !a) return; $$('[data-wait]').forEach(function (x) { x.classList.remove('animate-pulse'); });
+        a.textContent = D.fillErr + ' '; var b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = D.again; b.onclick = fillNow; a.appendChild(b);
+      });
+  }
+  if (D.fill) fillNow();
   var tm0 = $('.dh-team'); if (tm0) tm0.addEventListener('toggle', function () { if (innerWidth < 768) store.set('dash_team_open', tm0.open ? '1' : ''); });
 
   /* ---------- تحديث: مؤشر انشغال ومنع الضغط المتكرر ---------- */
