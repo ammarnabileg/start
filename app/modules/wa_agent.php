@@ -380,7 +380,8 @@ function wa_agent_handle(array $msg): void
 {
     wa_agent_tables();
     $phone = $msg['phone'];
-    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id, name) VALUES (?, 'user', ?, ?, ?)")->execute([$phone, $msg['text'] ?: ($msg['audio'] ? '🎤' : '…'), $msg['id'], mb_substr((string)($msg['name'] ?? ''), 0, 120) ?: null]); } catch (Throwable $e) { return; } } // مكرر
+    $msg['id'] = mb_substr((string)$msg['id'], 0, 80);
+    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id, name) VALUES (?, 'user', ?, ?, ?)")->execute([$phone, mb_strcut((string)$msg['text'], 0, 60000) ?: ($msg['audio'] ? '🎤' : '…'), $msg['id'], mb_substr((string)($msg['name'] ?? ''), 0, 120) ?: null]); } catch (Throwable $e) { if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) return; error_log('wa_agent save ' . mb_substr($e->getMessage(), 0, 200)); } } // 1062 وحده يعني رسالة مكررة
     $text = $msg['text'];
     $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
 
@@ -452,7 +453,7 @@ function wa_agent_handle(array $msg): void
             if (!function_exists('crm_li_pull') || !crm_has_key()) return 'خدمة كشف البيانات غير مفعّلة لهذه الشركة. فعّلها من صفحة التكاملات أولًا.';
             try { $pf = crm_prefs(); $h = crm_reveal_guard($pf, fn() => crm_li_pull((string)$liPend['url'], $liChoice === 'both', $pf, false)); }
             catch (Throwable $e) { return '⚠️ تعذّر جلب البيانات: ' . trim(preg_replace('/\s*\(?\b(Apollo(\.io)?|Kaspr|Zernio|Apify)\b\)?/i', '', $e->getMessage())); }
-            $hk = 'crm_hold_' . $h['pid'];
+            $hk = crm_hold_key((string)$h['pid']);
             for ($i = 0; $liChoice === 'both' && $h['pending'] && $i < 20; $i++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h = json_decode((string)$q->fetchColumn(), true) ?: $h; } // الرقم يصل عادةً خلال ثوانٍ
             $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h2 = json_decode((string)$q->fetchColumn(), true); // آخر حالة: ربما وصل الرد للتو
             if ($h2) { if (($h2['phone'] ?? '') !== '') $h['phone'] = $h2['phone']; if (empty($h2['pending'])) $h['pending'] = 0; }

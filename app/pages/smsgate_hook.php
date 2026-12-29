@@ -25,8 +25,9 @@ $p = (array)($j['payload'] ?? []);
 $mid = mb_substr((string)($p['messageId'] ?? $p['id'] ?? ''), 0, 64);
 
 if ($ev === 'sms:received') {
-    $from = (string)($p['sender'] ?? $p['phoneNumber'] ?? '');
-    $text = (string)($p['message'] ?? $p['text'] ?? '');
+    $from = $p['sender'] ?? $p['phoneNumber'] ?? ''; $from = is_scalar($from) ? (string)$from : '';
+    $text = $p['message'] ?? $p['text'] ?? ''; $text = is_scalar($text) ? (string)$text : '';
+    if ($mid === '' && $from !== '' && !empty($p['receivedAt']) && is_scalar($p['receivedAt'])) $mid = 'h' . substr(sha1($from . '|' . $text . '|' . $p['receivedAt']), 0, 40); // بلا معرّف: بصمة تمنع حفظ إعادة التسليم مرتين
     if ($from !== '' && $text !== '') {
         // التطبيق يعيد المحاولة لو تأخر الرد: القفل يمنع حفظ الرسالة نفسها مرتين من طلبين متزامنين
         $lk = 'smsg_' . substr(sha1($wid . '|' . $mid), 0, 40);
@@ -35,7 +36,7 @@ if ($ev === 'sms:received') {
         if ($mid !== '') { $st = db()->prepare('SELECT 1 FROM sms_gate_messages WHERE workspace_id = ? AND ext_id = ? AND direction = \'in\' LIMIT 1'); $st->execute([$wid, $mid]); $dup = (bool)$st->fetchColumn(); }
         if (!$dup) {
             $at = !empty($p['receivedAt']) && strtotime((string)$p['receivedAt']) && strtotime((string)$p['receivedAt']) <= time() + 300 ? date('Y-m-d H:i:s', strtotime((string)$p['receivedAt'])) : null;
-            smsgate_log($wid, 'in', $from, $text, $mid, 'received', isset($p['simNumber']) ? (int)$p['simNumber'] : null, null, $at);
+            smsgate_log($wid, 'in', $from, $text, $mid, 'received', isset($p['simNumber']) && (int)$p['simNumber'] >= 1 && (int)$p['simNumber'] <= 9 ? (int)$p['simNumber'] : null, null, $at);
         }
         if ($mid !== '') { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $e) {} }
     }
@@ -43,7 +44,7 @@ if ($ev === 'sms:received') {
     $state = substr($ev, 4);
     $err = $ev === 'sms:failed' ? mb_substr((string)($p['reason'] ?? $p['error'] ?? ''), 0, 250) : null;
     // "delivered" مايرجعش لـ "sent" لو الترتيب اتلخبط
-    db()->prepare("UPDATE sms_gate_messages SET state = ?, error = COALESCE(?, error) WHERE workspace_id = ? AND ext_id = ? AND direction = 'out' AND NOT (state IN ('delivered', 'failed') AND ? = 'sent') AND NOT (state = 'delivered' AND ? = 'failed')")
+    db()->prepare("UPDATE sms_gate_messages SET state = ?, error = ? WHERE workspace_id = ? AND ext_id = ? AND direction = 'out' AND NOT (state IN ('delivered', 'failed') AND ? = 'sent') AND NOT (state = 'delivered' AND ? = 'failed')")
         ->execute([$state, $err, $wid, $mid, $state, $state]); // الحالة النهائية ماترجعش لورا
 }
 echo json_encode(['ok' => true]);
