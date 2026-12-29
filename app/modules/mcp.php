@@ -158,7 +158,7 @@ function mcp_post_media_errors(array $types, array $plNames): array
         if ($nv && $n > 1) $errs[] = ($nv > 1 ? t('تيك توك يقبل فيديو واحدًا في المنشور. أبقِ فيديو واحدًا فقط.') : t('تيك توك لا يقبل صورًا أو ملفات مع الفيديو في المنشور نفسه. أبقِ الفيديو وحده، أو أزِل حساب تيك توك من هذا المنشور.')) . ' ' . t('المرفق الآن — فيديو: %s، ملفات أخرى: %s.', (string)$nv, (string)($n - $nv));
         elseif (in_array('document', $types, true)) $errs[] = t('تيك توك لا يقبل ملفات PDF. أزِل الملف، أو أزِل حساب تيك توك من هذا المنشور.');
     }
-    foreach (['twitter' => 4, 'instagram' => 10, 'threads' => 10, 'bluesky' => 4] as $pk => $mx) if (in_array($pk, $plNames, true) && $n > $mx) $errs[] = t('%s يقبل %s ملفات على الأكثر في المنشور، وأضفت %s.', platform_label($pk), $mx, $n);
+    foreach (['instagram' => 10, 'threads' => 10] as $pk => $mx) if (in_array($pk, $plNames, true) && $n > $mx) $errs[] = t('%s يقبل %s ملفات على الأكثر في المنشور، وأضفت %s.', platform_label($pk), $mx, $n);
     return $errs;
 }
 

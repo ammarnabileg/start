@@ -96,7 +96,7 @@ $place = function () use ($z, $fx, $leadBy, &$leadId): ?string {
         ph_unclaim('call', $claim); ph_claim('call', $claim, 60); // الحجز أطول من مهلة الطلب (120 ثانية)، ويقصر بعد نجاح مؤكد
         log_activity('call.place', $from . ' -> ' . $to);
         $l = $leadBy($to); // النشاط يُكتب في ملف عميل يحق للعضو تعديله فقط
-        if ($l) { $leadId = (int)$l['id']; crm_act_add($leadId, 'call', t('مكالمة من رقم الشركة %s', $from)); }
+        if ($l) { $leadId = (int)$l['id']; crm_act_add($leadId, 'call', note('مكالمة من رقم الشركة %s', $from)); }
         return null;
     } catch (ZernioException $ex) {
         if ($claim) { if (ph_unknown($ex)) log_activity('call.unknown', $from . ' -> ' . $to); else ph_unclaim('call', $claim); }
