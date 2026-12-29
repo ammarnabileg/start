@@ -62,6 +62,13 @@ function pub_queues(Zernio $z, string $profileId): array
 
 /** بصمة ما يراه المستخدم من الطابور: تختلف إن عدّله غيره */
 function pub_queue_ver(array $q): string { return substr(sha1(json_encode([$q['name'] ?? '', $q['slots'] ?? [], $q['active'] ?? true, $q['timezone'] ?? '', !empty($q['isDefault'])])), 0, 16); }
+/** بصمة المنشور كما يراه من يعدّله: تختلف إن غيّر زميل نصه أو موعده أو وسائطه أو حساباته */
+function pub_post_ver(array $p): string
+{
+    $pl = array_map(function ($x) { $d = (array)($x['platformSpecificData'] ?? []); ksort($d); return [function_exists('pub_acc_id') ? pub_acc_id($x['accountId'] ?? '') : '', (string)($x['customContent'] ?? ''), $d]; }, array_values((array)($p['platforms'] ?? [])));
+    usort($pl, function ($a, $b) { return strcmp($a[0], $b[0]); }); $rc = (array)($p['recycling'] ?? []);
+    return substr(sha1(json_encode([(string)($p['content'] ?? ''), (string)($p['status'] ?? ''), (int)strtotime((string)($p['scheduledFor'] ?? '')), array_map(function ($m) { return explode('?', (string)($m['url'] ?? ''))[0]; /* الرابط الموقّع يتغير في كل قراءة */ }, array_values((array)($p['mediaItems'] ?? []))), $pl, [!empty($rc['enabled']), $rc['gap'] ?? 0, $rc['gapFreq'] ?? '']])), 0, 16);
+}
 function pub_queue_create(Zernio $z, array $body): array
 {
     return $z->request('POST', '/v1/queue/slots', [], $body);
@@ -135,6 +142,21 @@ function pub_queue_redistribute(Zernio $z, array $body): array
         catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); error_log('queue redistribute: ' . $e->getMessage()); }
     }
     return $res;
+}
+
+/** المنشورات المنتظرة في كل طابور: [رقم الطابور => ['n' => العدد, 'last' => آخر موعد]] */
+function pub_queue_waiting(Zernio $z, string $pid, array $queues): array
+{
+    $out = []; $def = ''; foreach ($queues as $q) { $out[(string)$q['_id']] = ['n' => 0, 'last' => '']; if (!empty($q['isDefault'])) $def = (string)$q['_id']; }
+    if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
+    else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 5; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
+    $log = count($all) > 1 ? pub_queue_mode_ids((int)ws('id')) : [];
+    foreach ($all as $cid => $list) foreach ($list as $id => $p) {
+        $t = (string)($p['scheduledFor'] ?? ''); if ($t === '' || strtotime($t) < time()) continue;
+        if ($cid === $own) { if (empty($p['queuedFromProfile'])) continue; $k = (string)($p['queueId'] ?? '') ?: $def; } else { if (empty($log[$id])) continue; $k = $def; } // بقية الاتصالات: من سجل الإضافة إلى الطابور
+        if (!isset($out[$k])) continue; $out[$k]['n']++; if ($out[$k]['last'] === '' || strtotime($t) > strtotime($out[$k]['last'])) $out[$k]['last'] = $t;
+    }
+    return $out;
 }
 
 function pub_queue_delete(Zernio $z, string $profileId, string $queueId): array
