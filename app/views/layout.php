@@ -411,7 +411,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
 <script src="assets/followup-alerts.js?v=<?= asset_v('assets/followup-alerts.js') ?>" defer></script>
 <?php if ($curWs && function_exists('ai_auto_enabled') && ai_auto_enabled((int)$curWs['id'], 'reply')): ?><script>
 // الرد الذكي بيشتغل وانت فاتح اللوحة حتى لو مفيش cron على السيرفر (مرة كل دقيقة للشركة)
-(function () { var u = <?= json_encode(url('ai_tick')) ?>; off = false; function go() { if (document.hidden || off) return; fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { off = r.status === 401; }).catch(function () {}); }
+(function () { var u = <?= json_encode(url('ai_tick')) ?>, off = false; function go() { if (document.hidden || off) return; fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { off = r.status === 401; }).catch(function () {}); }
   setTimeout(go, 4000); setInterval(go, 60000); document.addEventListener('visibilitychange', function () { off = false; }); })();
 </script><?php endif; ?>
 <?php endif; ?>
