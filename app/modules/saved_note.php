@@ -10,6 +10,8 @@ class KeyNote extends RuntimeException
 {
     public $note;
     public function __construct(string $key, ...$args) { $this->note = note_pack($key, $args); parent::__construct(note_text($this->note)); }
+    /** من سبب محفوظ جاهز: الرسالة تبقى جملة مقروءة لو عُرضت مباشرة */
+    public static function from(string $note): self { $e = new self(''); $e->note = $note; $e->message = note_text($note); return $e; }
 }
 
 function note_enc(array $n): string { return (string)json_encode($n, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); }

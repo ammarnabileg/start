@@ -671,8 +671,8 @@ function cpl_do_posts(array $p): void
         $up->execute([mb_substr(ai_strip_dashes(trim((string)$x['linkedin'])), 0, 6000), mb_substr(ai_strip_dashes(trim((string)($x['x'] ?? ''))), 0, 600), mb_substr(ai_strip_dashes(trim((string)($x['headline'] ?? ''))), 0, 120), mb_substr(trim((string)($x['image_prompt'] ?? '')), 0, 6000), mb_substr(trim((string)($x['video_prompt'] ?? '')), 0, 8000), json_encode(array_slice($car, 0, 5), JSON_UNESCAPED_UNICODE), (int)$row['id']]);
         $done++;
     }
-    if (!$done) throw new RuntimeException(($r['finish'] ?? '') === 'length'
-        ? t('رد الذكاء الاصطناعي اتقطع قبل ما يكمل (الموديل بيفكّر كتير). جرّب موديل أسرع للكتابة من صفحة التكاملات، أو أعد المحاولة.')
+    if (!$done) throw KeyNote::from(($r['finish'] ?? '') === 'length'
+        ? note('رد الذكاء الاصطناعي اتقطع قبل ما يكمل (الموديل بيفكّر كتير). جرّب موديل أسرع للكتابة من صفحة التكاملات، أو أعد المحاولة.')
         : $why);
     cpl_log((int)$p['id'], note('كُتب %s منشور في %s ثانية (%s).', $done, round(microtime(true) - $tw), note_list($seqs)), 'ok');
 }
@@ -1992,7 +1992,7 @@ function cpl_jobs_tick(int $planId): bool
         foreach ($st->fetchAll() as $j) {
             try { $r = vid_or_poll((string)$j['ext_id']); } catch (Throwable $e) { $r = ['status' => 'pending']; }
             if ($r['status'] === 'completed') { $ms = cpl_media_for_names($r['names']); db()->prepare('UPDATE cp_jobs SET status = "done", result = ? WHERE id = ?')->execute([json_encode($ms), $j['id']]); cpl_jobs_finalize((int)$j['item_id'], 'video'); cpl_log($planId, note('اكتمل فيديو المنشور %s.', cpl_item((int)$j['item_id'])['seq'] ?? ''), 'ok'); }
-            elseif ($r['status'] === 'failed') { db()->prepare('UPDATE cp_jobs SET status = "failed", error = ? WHERE id = ?')->execute([mb_substr((string)($r['error'] ?? ''), 0, 300), $j['id']]); cpl_log($planId, note('فشل فيديو المنشور %s: %s', cpl_item((int)$j['item_id'])['seq'] ?? '', note_from((string)($r['error'] ?? ''))), 'err'); }
+            elseif ($r['status'] === 'failed') { db()->prepare('UPDATE cp_jobs SET status = "failed", error = ? WHERE id = ?')->execute([note_from((string)($r['error'] ?? '')), $j['id']]); cpl_log($planId, note('فشل فيديو المنشور %s: %s', cpl_item((int)$j['item_id'])['seq'] ?? '', note_from((string)($r['error'] ?? ''))), 'err'); }
         }
         $st = db()->prepare('SELECT * FROM cp_jobs WHERE plan_id = ? AND status = "queued" ORDER BY id LIMIT 1'); $st->execute([$planId]); $j = $st->fetch();
         if (!$j) return false;
@@ -2015,7 +2015,7 @@ function cpl_jobs_tick(int $planId): bool
             }
         } catch (Throwable $e) {
             $retry = (int)$j['tries'] + 1 < 2; // محاولتين لكل مهمة
-            db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', mb_substr($e->getMessage(), 0, 300), $j['id']]);
+            db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', note_fit(note_err($e), 300), $j['id']]);
             cpl_log($planId, $retry ? note('%s %s', note('فشل توليد %s للمنشور %s: %s', $label, $it['seq'], note_err($e)), note('(سنعيد المحاولة)')) : note('فشل توليد %s للمنشور %s: %s', $label, $it['seq'], note_err($e)), 'err');
             if (!$retry) cpl_jobs_finalize($it['id'], $j['kind']);
         }
@@ -2040,7 +2040,7 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
         foreach ($st->fetchAll() as $j) {
             try { $r = vid_or_poll((string)$j['ext_id']); } catch (Throwable $e) { $r = ['status' => 'pending']; }
             if ($r['status'] === 'completed') { $ms = cpl_media_for_names($r['names']); db()->prepare('UPDATE cp_jobs SET status = "done", result = ? WHERE id = ?')->execute([json_encode($ms), $j['id']]); cpl_jobs_finalize((int)$j['item_id'], 'video'); cpl_log($planId, note('اكتمل فيديو المنشور %s.', cpl_item((int)$j['item_id'])['seq'] ?? ''), 'ok'); }
-            elseif ($r['status'] === 'failed') { db()->prepare('UPDATE cp_jobs SET status = "failed", error = ? WHERE id = ?')->execute([mb_substr((string)($r['error'] ?? ''), 0, 300), $j['id']]); cpl_log($planId, note('فشل فيديو المنشور %s.', cpl_item((int)$j['item_id'])['seq'] ?? ''), 'err'); }
+            elseif ($r['status'] === 'failed') { db()->prepare('UPDATE cp_jobs SET status = "failed", error = ? WHERE id = ?')->execute([note_from((string)($r['error'] ?? '')), $j['id']]); cpl_log($planId, note('فشل فيديو المنشور %s.', cpl_item((int)$j['item_id'])['seq'] ?? ''), 'err'); }
         }
         // مهام الصور/الكاروسيل المنتظرة: دفعة واحدة متوازية
         $st = db()->prepare('SELECT * FROM cp_jobs WHERE plan_id = ? AND status = "queued" AND kind IN ("image","carousel") ORDER BY id LIMIT ' . max(1, min(8, (int)$concurrency))); $st->execute([$planId]);
@@ -2061,9 +2061,9 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
             $meta[] = ['job' => $j, 'it' => $it];
             cpl_log($planId, note('توليد صورة للمنشور %s…', $it['seq']));
         }
-        $fail_all = function (string $msg) use ($meta) { foreach ($meta as $mm) { $retry = (int)$mm['job']['tries'] + 1 < 2; db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', mb_substr($msg, 0, 300), $mm['job']['id']]); if (!$retry) cpl_jobs_finalize((int)$mm['it']['id'], $mm['job']['kind']); } };
+        $fail_all = function (string $msg) use ($meta) { foreach ($meta as $mm) { $retry = (int)$mm['job']['tries'] + 1 < 2; db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', note_fit($msg, 300), $mm['job']['id']]); if (!$retry) cpl_jobs_finalize((int)$mm['it']['id'], $mm['job']['kind']); } };
         try { $res = img_openai_batch($batch, cpl_aspect($p), cpl_img_quality($p)); }
-        catch (Throwable $e) { $fail_all($e->getMessage()); foreach (array_merge($refFiles, $extraFiles) as $tf) @unlink($tf); return 0; }
+        catch (Throwable $e) { $fail_all(note_err($e)); foreach (array_merge($refFiles, $extraFiles) as $tf) @unlink($tf); return 0; }
         $n = 0;
         foreach ($meta as $k => $mm) {
             $j = $mm['job']; $it = $mm['it']; $r = $res[$k] ?? ['error' => 'no result'];
@@ -2071,7 +2071,7 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
                 db()->prepare('UPDATE cp_jobs SET status = "done", result = ? WHERE id = ?')->execute([json_encode($ms), $j['id']]);
                 cpl_jobs_finalize((int)$it['id'], $j['kind']); cpl_log($planId, note('اكتملت صورة المنشور %s.', $it['seq']), 'ok'); $n++;
             } else {
-                $retry = (int)$j['tries'] + 1 < 2; db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', mb_substr((string)($r['error'] ?? 'fail'), 0, 300), $j['id']]);
+                $retry = (int)$j['tries'] + 1 < 2; db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', note_from((string)($r['error'] ?? 'fail')), $j['id']]);
                 cpl_log($planId, $retry ? note('%s %s', note('فشل توليد صورة المنشور %s: %s', $it['seq'], note_from((string)($r['error'] ?? ''))), note('(سنعيد المحاولة)')) : note('فشل توليد صورة المنشور %s: %s', $it['seq'], note_from((string)($r['error'] ?? ''))), 'err');
                 if (!$retry) cpl_jobs_finalize((int)$it['id'], $j['kind']);
             }
@@ -2081,10 +2081,16 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
     } finally { db()->query('SELECT RELEASE_LOCK(' . db()->quote($lk) . ')'); }
 }
 
+/** سبب فشل المهمة بلغة القارئ. الرموز القصيرة يكتبها الخادم نفسه */
+function cpl_job_err(string $e): string
+{
+    return ['timed out' => t('انتهت مهلة التوليد.'), 'item' => t('حُذف المنشور قبل توليد ملفاته.'), 'fail' => t('لم تصل نتيجة من خدمة التوليد.'), 'no result' => t('لم تصل نتيجة من خدمة التوليد.')][$e] ?? note_text($e);
+}
+
 function cpl_jobs_status(int $planId): array
 {
     $by = []; $pending = 0;
-    foreach (cpl_jobs($planId) as $j) { $k = (int)$j['item_id']; $by[$k][$j['kind']][(string)$j['slide']] = ['s' => $j['status'], 'e' => (string)$j['error']]; if (in_array($j['status'], ['queued', 'running'], true)) $pending++; }
+    foreach (cpl_jobs($planId) as $j) { $k = (int)$j['item_id']; $by[$k][$j['kind']][(string)$j['slide']] = ['s' => $j['status'], 'e' => cpl_job_err((string)$j['error'])]; if (in_array($j['status'], ['queued', 'running'], true)) $pending++; }
     $out = []; foreach ($by as $item => $kinds) foreach ($kinds as $kind => $sl) { $c = array_count_values(array_column($sl, 's')); $out[$item][$kind] = ['done' => $c['done'] ?? 0, 'total' => count($sl), 'failed' => $c['failed'] ?? 0, 'busy' => ($c['queued'] ?? 0) + ($c['running'] ?? 0), 'err' => implode(' | ', array_filter(array_unique(array_column($sl, 'e'))))]; }
     return ['pending' => $pending, 'items' => $out];
 }
