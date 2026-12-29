@@ -3798,3 +3798,8 @@ html.dark main .mk-pill.bg-indigo-50{color:#c7d2fe!important}
 #tg .ui-kpis{display:flex!important;overflow-x:auto;scroll-snap-type:x proximity;gap:.5rem;padding-bottom:.25rem;scrollbar-width:none}#tg .ui-kpis::-webkit-scrollbar,#tg .tg-src::-webkit-scrollbar{display:none}
 #tg .ui-kpis>*{flex:0 0 auto;min-width:8.5rem;max-width:12rem;padding:.6rem .8rem!important;scroll-snap-align:start}
 #tg .tg-src{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#tg .tg-src>*{flex:none}}
+/* المصادر والإعدادات: بحث الأقسام، والصفوف المخفية */
+.hub2-nav [hidden],#cap-grid .cap-row[hidden],.hub-body .cap-row[hidden]{display:none!important}
+.hub2-q{width:100%!important;height:40px!important;margin-bottom:.35rem;flex:none}.hub2-no{padding:0 .5rem}.hub2-no:empty{display:none}
+#cap-ov .sl-tap,#wa .sl-tap,.hx-sl .sl-tap{min-height:40px}
+@media (max-width:899px){.hub2-nav .hub2-q{width:9.5rem!important;margin:0}.hub2-no{align-self:center;white-space:nowrap}}
