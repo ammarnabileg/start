@@ -126,6 +126,7 @@ function vendors_trash_back(int $wid, int $tid, int $uid, bool $mgr): string
         if (!$rfq && $id !== $old) foreach (['vendor_notes', 'vendor_docs', 'vendor_deliv'] as $t2) $pdo->prepare("UPDATE $t2 SET vendor_id = ? WHERE vendor_id = ? AND workspace_id = ?")->execute([$id, $old, $wid]);
         foreach ((array)($s['vendor_links'] ?? []) as $l) { $v = (int)$l['vendor_id'] === $old ? $id : (int)$l['vendor_id']; $d = (int)$l['dist_id'] === $old ? $id : (int)$l['dist_id']; $o = $v === $id ? $d : $v; // الطرف الآخر قد يكون حُذف أيضًا
             $c = $pdo->prepare('SELECT 1 FROM vendors WHERE id = ? AND workspace_id = ?'); $c->execute([$o, $wid]); if ($c->fetchColumn()) { $pdo->prepare('INSERT IGNORE INTO vendor_links (vendor_id, dist_id) VALUES (?, ?)')->execute([$v, $d]); vendors_roles_sync($o); } }
+        if ($rfq && $id !== $old) foreach (['vendor_rfq_ask', 'vendor_rfq_pub'] as $t2) $pdo->prepare("UPDATE $t2 SET rfq_id = ? WHERE rfq_id = ? AND workspace_id = ?")->execute([$id, $old, $wid]);
         if (!$rfq) vendors_roles_sync($id);
         if ($rfq) vendors_rfq_dirty($id); $pdo->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([$tid]); $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('vendor restore: ' . $e->getMessage()); return t('تعذّرت الاستعادة.'); }
@@ -139,6 +140,7 @@ function vendors_trash_purge(int $wid, int $lim = 200): int
     $q = db()->prepare('SELECT id, kind, data FROM vendor_trash WHERE workspace_id = ? AND created_at < NOW() - INTERVAL ' . VENDORS_KEEP_DAYS . ' DAY ORDER BY id LIMIT ' . $lim); $q->execute([$wid]); $n = 0;
     foreach ($q->fetchAll() as $x) { $s = json_decode((string)$x['data'], true) ?: [];
         if ($x['kind'] === 'rfq') { if (!empty($s['row']['state'])) vendors_rfq_unpin($wid, (string)$s['row']['state']);
+            foreach (['vendor_rfq_ask', 'vendor_rfq_pub'] as $t2) db()->prepare("DELETE FROM $t2 WHERE rfq_id = ? AND workspace_id = ?")->execute([(int)$x['ref_id'], $wid]);
             foreach (array_merge([$s['row']['file_path'] ?? ''], array_column((array)($s['vendor_rfq_quotes'] ?? []), 'file_path')) as $p) if ($p && preg_match('#^' . $wid . '/(q_)?[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p)) @unlink(UPLOADS_DIR . '/rfq/' . $p); }
         else vendors_file_purge($wid, (int)$x['ref_id']);
         db()->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([(int)$x['id']]); $n++; }
