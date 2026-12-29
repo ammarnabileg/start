@@ -159,6 +159,28 @@ function pub_queue_waiting(Zernio $z, string $pid, array $queues): array
     return $out;
 }
 
+/** اسم المنطقة الزمنية كما يفهمه المستخدم: «توقيت السعودية (GMT+3)» بدل Asia/Riyadh */
+function pub_tz_label(string $tz): string
+{
+    static $memo = []; if (isset($memo[$tz])) return $memo[$tz];
+    try { $o = intdiv((new DateTime('now', new DateTimeZone($tz)))->getOffset(), 60); } catch (Throwable $e) { return $tz; }
+    $g = 'GMT' . ($o ? ($o < 0 ? '-' : '+') . intdiv(abs($o), 60) . (abs($o) % 60 ? ':' . sprintf('%02d', abs($o) % 60) : '') : ''); $n = '';
+    foreach (countries() as $cc => $c) if (cx_zones((string)$cc) === [$tz]) { $n = (string)($c[lang() === 'ar' ? 'ar' : 'en'] ?? ''); break; }
+    if ($n === '') $n = str_replace('_', ' ', (string)substr((string)strrchr('/' . $tz, '/'), 1));
+    return $memo[$tz] = t('توقيت %s', $n) . ' (' . "\u{2066}" . $g . "\u{2069}" . ')';
+}
+/** عدد المواعيد بصيغة العدد العربية الصحيحة */
+function pub_queue_n(int $n): string { $f = pub_queue_nf(); $m = $n % 100; return $n === 1 ? $f[0] : ($n === 2 ? $f[1] : str_replace('%s', (string)$n, $m >= 3 && $m <= 10 ? $f[2] : ($m >= 11 ? $f[3] : $f[4]))); }
+function pub_queue_nf(): array { return [t('موعد واحد في الأسبوع'), t('موعدان في الأسبوع'), t('%s مواعيد في الأسبوع'), t('%s موعدًا في الأسبوع'), t('%s موعد في الأسبوع')]; }
+/** إعادة توزيع بعد إرسال الصفحة: الحالة محفوظة لتعرضها صفحة الطوابير. توقف قبل النهاية يظهر بعد خمس دقائق */
+function pub_queue_rs(?array $v = null): ?array
+{
+    $k = 'q_rs_' . (int)ws('id'); if ($v !== null) { save_setting($k, json_encode($v, JSON_UNESCAPED_UNICODE)); return $v; }
+    $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$k]); $x = json_decode((string)$q->fetchColumn(), true); if (!is_array($x)) return null;
+    if (($x['s'] ?? '') === 'run' && time() - (int)$x['at'] > 300) $x['s'] = 'cut';
+    return $x;
+}
+
 function pub_queue_delete(Zernio $z, string $profileId, string $queueId): array
 {
     return $z->request('DELETE', '/v1/queue/slots', ['profileId' => $profileId, 'queueId' => $queueId]);
