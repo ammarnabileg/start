@@ -9983,4 +9983,12 @@ Here is your quote: %s
     "لخّص الخبر بالذكاء الاصطناعي" => "Summarize this news with AI",
     "تعذّرت الترجمة الآن. حاول مرة أخرى بعد قليل." => "Translation failed. Try again shortly.",
     "ليس لديك صلاحية لهذا الإجراء." => "You do not have permission for this action.",
+    'لم نقترح كلمات بحث لشركتك بعد. نقرأ خدماتك ونقترح كلمات تجلب منافسات تناسبك.' => 'We haven\'t suggested search words for your company yet. We read your services and suggest words that bring tenders that fit you.',
+    'الكلمات المقترحة قديمة: تغيّرت معرفة الشركة بعد آخر اقتراح.' => 'The suggested words are out of date: your company knowledge changed since the last suggestion.',
+    'اقترح كلمات' => 'Suggest words',
+    'حدّث الكلمات' => 'Update words',
+    'ترجم هذه الصفحة' => 'Translate this page',
+    'ترجم التفاصيل' => 'Translate details',
+    'تعذّرت الترجمة الآن. حاول بعد قليل.' => 'Couldn\'t translate right now. Try again shortly.',
+    'لم تُحمَّل كل المنافسات، فالبحث والفلاتر تعمل على المحمّل وحده.' => 'Not all tenders loaded, so search and filters only cover the ones that did.',
 ];
