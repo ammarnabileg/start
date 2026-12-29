@@ -3,9 +3,13 @@
 $wid = (int)ws('id');
 $uid = (int)(current_user()['id'] ?? 0);
 $canManage = can('crm.manage') || is_ws_owner();
-$period = in_array($_GET['period'] ?? '', ['month', 'last_month', '7d', '30d'], true) ? $_GET['period'] : 'month';
+$period = in_array($_GET['period'] ?? '', ['month', 'last_month', '7d', '30d', 'quarter', 'year', 'custom'], true) ? $_GET['period'] : 'month';
+// فترة يختارها المستخدم: يومان صحيحان، والبداية قبل النهاية، وسنتان على الأكثر
+$cd = function ($v) { return is_string($v) && preg_match('/^(20\d{2})-(\d{2})-(\d{2})$/', $v, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $v : ''; }; $cf = $cd($_GET['from'] ?? ''); $ct = $cd($_GET['to'] ?? '');
+if ($period === 'custom') { $bad = $cf === '' || $ct === '' ? t('اختر تاريخ البداية وتاريخ النهاية.') : ($cf > $ct ? t('تاريخ البداية بعد تاريخ النهاية.') : ((strtotime($ct) - strtotime($cf)) / 86400 > 731 ? t('اختر فترة لا تزيد على سنتين.') : '')); if ($bad !== '') { flash('error', $bad); redirect(url('crm_reports')); } }
+$pq = ['period' => $period] + ($period === 'custom' ? ['from' => $cf, 'to' => $ct] : []);
 $ym = (new DateTime($period === 'last_month' ? 'first day of last month' : 'now', new DateTimeZone(site_timezone())))->format('Y-m');
-[$from, $to] = crm_period($period);
+[$from, $to] = crm_period($period, $cf, $ct);
 
 // اختيار العميل في نافذة «سجّل صفقة»: من يراه المستخدم فقط
 if (($_GET['ajax'] ?? '') === 'leads') {
@@ -15,7 +19,7 @@ if (($_GET['ajax'] ?? '') === 'leads') {
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = is_scalar($_POST['action'] ?? '') ? (string)($_POST['action'] ?? '') : '';
-    $go = function (string $h = '') use ($period) { redirect(url('crm_reports', ['period' => $period]) . ($h ? '#' . $h : '')); }; $anc = ['comm' => 'comm', 'bshift' => 'bshift', 'bshift_cfg' => 'bshift', 'bshift_undo' => 'bshift'][$a] ?? '';
+    $go = function (string $h = '') use ($pq) { redirect(url('crm_reports', $pq) . ($h ? '#' . $h : '')); }; $anc = ['comm' => 'comm', 'bshift' => 'bshift', 'bshift_cfg' => 'bshift', 'bshift_undo' => 'bshift'][$a] ?? '';
     // رقم يُقبل بالأرقام العربية والفواصل، والمكتوب خطأ يُرفض بدل أن يصبح صفرًا
     $num = function ($v, string $l) { $v = is_scalar($v) ? trim((string)$v) : ''; if ($v === '') return 0.0; $n = crm_num($v); if ($n === null || $n === false) throw new CrmException(t('الرقم «%s» في خانة «%s» غير صحيح.', mb_substr($v, 0, 20), $l)); return (float)$n; };
     if (!$canManage) { flash('error', t('هذا الإجراء متاح لمدير العملاء فقط.')); $go($anc); }
@@ -33,7 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pc = function ($v, $l) use ($num) { $n = $num($v, $l); if ($n > 100) throw new CrmException(t('نسبة العمولة لا تزيد على 100%.')); return $n; };
             $def = $pc($_POST['def'] ?? '', t('النسبة العامة')); $u = []; $clr = [];
             foreach ((array)($_POST['rate'] ?? []) as $id => $v) { $id = (int)$id; if (!isset($mem[$id]) && $id !== 0) continue; if (is_scalar($v) && trim((string)$v) !== '') $u[$id] = $pc($v, t('النسبة')); else $clr[$id] = 1; }
-            setting_json_edit('crm_comm_' . $wid, function (array $c) use ($def, $u, $clr) { return ['def' => $def, 'users' => $u + array_diff_key((array)($c['users'] ?? []), $clr)]; });
+            $pm = (new DateTime('first day of last month', new DateTimeZone(site_timezone())))->format('Y-m'); $all = !empty($_POST['all_months']);
+            setting_json_edit('crm_comm_' . $wid, function (array $c) use ($def, $u, $clr, $pm, $all) {
+                $new = ['def' => $def, 'users' => $u + array_diff_key((array)($c['users'] ?? []), $clr)]; $h = $all ? [] : (array)($c['hist'] ?? []); // النسبة الجديدة من الشهر الجاري، وما قبله يبقى على نسبته
+                if (!$all && isset($c['def']) && !isset($h[$pm]) && ((float)$c['def'] !== (float)$def || (array)($c['users'] ?? []) != $new['users'])) $h[$pm] = ['def' => $c['def'], 'users' => (array)($c['users'] ?? [])];
+                ksort($h); return $new + ($h ? ['hist' => array_slice($h, -36, null, true)] : []); });
             log_activity('crm.commission', $def . '%'); flash('success', t('حُفظت نسب العمولات.')); $go('comm');
         }
         if (in_array($a, ['bshift_cfg', 'bshift', 'bshift_undo'], true)) {
@@ -97,27 +105,39 @@ $camp = $canManage ? crm_report_campaigns($from, $to) : ['rows' => [], 'err' => 
 [$bPlan, $bNotes] = $camp['rows'] ? crm_bshift_plan($camp['rows']) : [[], []];
 $cycle = crm_cycle($from, $to, $mine);
 $comm = crm_comm_cfg();
+$sales = crm_sales_list($from, $to, $mine); $commBy = crm_comm_sum($sales); $nmBy = array_column($rows, 'name', 'id');
+// الفترة السابقة للمقارنة
+[$pf, $pt] = crm_period_prev($period, $from, $to); $pv = crm_sales($wid, $pf, $pt, $mine); $st = db()->prepare("SELECT COUNT(*) FROM crm_acts WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND kind IN ('call','wa','email','meet') AND user_id " . ($mine === null ? 'IS NOT NULL' : '= ' . $mine)); $st->execute([$wid, $pf, $pt]);
+$prev = ['won' => count($pv), 'value' => array_sum(array_column($pv, 2)), 'contacts' => (int)$st->fetchColumn()]; $lcl = function (string $d, int $s = 0) { return (new DateTime($d))->modify($s . ' seconds')->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d'); }; $prevT = t('مقارنةً بالفترة من %s إلى %s', $lcl($pf), $lcl($pt, -1));
 // تصدير CSV (يفتح في Excel مباشرة)
 if (($_GET['export'] ?? '') === 'csv') {
-    if (!$canManage) { flash('error', t('تصدير التقرير متاح لمدير العملاء فقط.')); redirect(url('crm_reports', ['period' => $period])); }
+    if (!$canManage) { flash('error', t('تصدير التقرير متاح لمدير العملاء فقط.')); redirect(url('crm_reports', $pq)); }
     log_activity('crm.report_export', $period);
     header('Content-Type: text/csv; charset=utf-8'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store'); header('Content-Disposition: attachment; filename="sales-report-' . $period . '-' . $today . '.csv"');
     $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF"); $vl = trim(t('القيمة') . ' ' . $cur); $put = function (array $r) use ($o) { fputcsv($o, csv_safe($r)); };
     $put([t('الفترة'), fmt_date($from, 'Y-m-d'), fmt_date(date('Y-m-d H:i:s', strtotime($to) - 1), 'Y-m-d')]); $put([]);
-    $put([t('الفريق')]); $put([t('الموظف'), t('عملاء جدد'), t('تواصل'), t('مكالمات'), t('مكالمات أُجيب عنها'), t('صفقات مكسوبة'), $vl, t('العمولة'), t('متابعات متأخرة')]);
-    foreach ($rows as $r) $put([$r['name'], $r['leads'], $r['contacts'], $r['calls'], $r['answered'], $r['won'], $r['value'], round($r['value'] * crm_comm_rate((int)$r['id']) / 100, 2), $r['overdue']]);
+    $put([t('الفريق')]); $put([t('الموظف'), t('عملاء جدد'), t('تواصل'), t('مكالمات'), t('مكالمات أُجيب عنها'), t('صفقات مكسوبة'), $vl, t('العمولة'), t('متابعات متأخرة'), t('سرعة أول رد (بالدقائق)'), t('لم يُتواصل معهم')]);
+    foreach ($rows as $r) $put([$r['name'], $r['leads'], $r['contacts'], $r['calls'], $r['answered'], $r['won'], $r['value'], round($commBy[$r['id']] ?? 0, 2), $r['overdue'], $r['resp'] ?? '', (int)($noCon[$r['id']] ?? 0)]);
     $put([]); $put([t('المصادر')]); $put([t('المصدر'), t('عملاء'), t('تم التواصل معهم'), t('صفقات مكسوبة'), $vl]);
     foreach ($srcRows as $r) $put([crm_sources()[$r['source']] ?? $r['source'], $r['n'], $r['c'], $r['w'], $r['v']]);
+    $put([]); $put([t('الصفقات المكسوبة')]); $put([t('تاريخ الكسب'), t('العميل'), t('الشركة'), t('المسؤول'), t('المصدر'), $vl]);
+    foreach ($sales as $d) $put([fmt_date($d['at'], 'Y-m-d'), $d['name'], $d['company'], $nmBy[$d['o']] ?? '', crm_sources()[$d['src']] ?? $d['src'], $d['v']]);
+    if ($cycle['n']) { $put([]); $put([t('مدة البيع') . ' (' . t('بالأيام') . ')']); $put([t('المتوسط'), round($cycle['avg'], 1), t('الوسيط'), $cycle['med']]); }
+    if ($lostRows) { $put([]); $put([t('أسباب خسارة العملاء')]); $lr = crm_lost_reasons(true); foreach ($lostRows as $r) $put([$lr[$r['lost_reason']] ?? $r['lost_reason'], $r['n']]); }
+    $put([]); $put([t('الإيراد المتوقع'), round($fc['total'], 2)]); foreach ($fc['rows'] as $k => $r) if ($r['n']) $put([crm_stages()[$k], $r['n'], $r['v'], $r['p'] . '%', round($r['w'], 2)]);
+    if (in_array($period, ['month', 'last_month'], true) && array_filter((array)($goals['team'] ?? []))) { $put([]); $put([t('أهداف %s', $ym)]); foreach (['won' => t('صفقات مكسوبة'), 'value' => t('قيمة المبيعات'), 'contacts' => t('مرات التواصل')] as $k => $l) if (!empty($goals['team'][$k])) $put([$l, $goals['team'][$k], $tot[$k]]); }
     if ($camp['err']) { $put([]); $put([$camp['err']]); }
     if ($camp['rows']) { $put([]); $put([t('الحملات الإعلانية')]); $put([t('الحملة'), t('الصرف'), t('العملة'), t('عملاء'), t('صفقات مكسوبة'), t('المبيعات'), t('تكلفة العميل'), t('العائد') . ' %']);
         foreach ($camp['rows'] as $c) $put([$c['name'], round($c['spend'], 2), $c['cur'], $c['leads'], $c['won'], $c['value'], $c['cpl'] !== null ? round($c['cpl'], 2) : '', $c['roi'] !== null && $c['value'] > 0 ? round($c['roi']) : '']); }
     fclose($o); exit;
 }
 
-render(t('تقارير المبيعات'), 'crm_reports', function () use ($from, $to, $wonOpen, $fcM, $sDays, $noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
-    $periods = ['month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي'), '7d' => t('آخر 7 أيام'), '30d' => t('آخر 30 يومًا')];
+render(t('تقارير المبيعات'), 'crm_reports', function () use ($pq, $cf, $ct, $sales, $commBy, $nmBy, $prev, $prevT, $lcl, $from, $to, $wonOpen, $fcM, $sDays, $noCon, $rows, $tot, $goals, $period, $canManage, $ym, $openDeals, $openVal, $closing, $limit, $srcRows, $links, $cur, $today, $uid, $fc, $lostRows, $coupons, $camp, $cycle, $comm, $bPlan, $bNotes) {
+    $periods = ['month' => t('هذا الشهر'), 'last_month' => t('الشهر الماضي'), '7d' => t('آخر 7 أيام'), '30d' => t('آخر 30 يومًا'), 'quarter' => t('هذا الربع'), 'year' => t('هذه السنة')]; $perL = $periods[$period] ?? t('من %s إلى %s', $cf, $ct);
     $money = function ($v, int $d = 0) use ($cur) { return '<bdi>' . e(trim(number_format((float)$v, $d) . ' ' . $cur)) . '</bdi>'; };
     $h2 = function (string $ic, string $t, string $sub = '') { return '<h2 class="font-semibold text-ink-900 mb-1 flex items-center gap-1.5">' . ui_icon($ic, 'w-4 h-4 shrink-0 text-brand-600') . e($t) . ($sub !== '' ? ' <span class="text-xs text-ink-500 font-normal">' . e($sub) . '</span>' : '') . '</h2>'; };
+    $delta = function (string $k, $now) use ($prev, $prevT) { $p = (float)$prev[$k]; if (!$p && !(float)$now) return ''; $d = $p ? round(((float)$now - $p) / $p * 100) : null; // لا نسبة من صفر
+        return '<small class="rp-dl' . ($d === null || $d == 0 ? '' : ($d > 0 ? ' up' : ' dn')) . '" title="' . e($prevT) . '">' . ($d === null ? e(t('لا شيء في الفترة السابقة')) : '<bdi dir="ltr">' . ($d > 0 ? '+' : '') . $d . '%</bdi> ' . e(t('عن الفترة السابقة'))) . '</small>'; };
     $isMonth = in_array($period, ['month', 'last_month'], true);
     $bar = function ($val, $goal) {
         if (!$goal) return '';
@@ -129,17 +149,21 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($from
     <header class="ui-head">
       <div><p><?= e($canManage ? t('أداء الفريق والمصادر والحملات والعمولات في الفترة المختارة.') : t('أرقامك في الفترة المختارة. تقارير الشركة كلها لمدير العملاء.')) ?></p></div>
       <div class="flex flex-wrap gap-2 no-print"><?php if ($canManage && $period === 'month'): ?><button type="button" class="btn-ghost" id="rp-goals-b" aria-expanded="false" aria-controls="rp-goals"><?= ui_icon('chart', 'w-4 h-4') ?><?= e(t('الأهداف الشهرية')) ?></button><?php endif; ?>
-      <?php if ($canManage): ?><a href="<?= e(url('crm_reports', ['period' => $period, 'export' => 'csv'])) ?>" class="btn-ghost" download><?= ui_icon('download', 'w-4 h-4') ?>CSV</a><?php endif; ?>
+      <?php if ($canManage): ?><a href="<?= e(url('crm_reports', $pq + ['export' => 'csv'])) ?>" class="btn-ghost" download><?= ui_icon('download', 'w-4 h-4') ?>CSV</a><?php endif; ?>
       <button type="button" class="btn-ghost" id="rp-print"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('طباعة أو PDF')) ?></button></div>
     </header>
-    <nav class="ui-tabs" aria-label="<?= e(t('الفترة')) ?>"><?php foreach ($periods as $k => $v): ?><a href="<?= e(url('crm_reports', ['period' => $k])) ?>"<?= $k === $period ? ' class="on" aria-current="page"' : '' ?>><?= e($v) ?></a><?php endforeach; ?></nav>
+    <nav class="ui-tabs" aria-label="<?= e(t('الفترة')) ?>"><?php foreach ($periods as $k => $v): ?><a href="<?= e(url('crm_reports', ['period' => $k])) ?>"<?= $k === $period ? ' class="on" aria-current="page"' : '' ?>><?= e($v) ?></a><?php endforeach; ?><button type="button" popovertarget="rp-cp"<?= $period === 'custom' ? ' class="on" aria-current="page"' : '' ?>><?= e($period === 'custom' ? $perL : t('فترة أخرى')) ?></button></nav>
+    <form id="rp-cp" popover method="get" action="index.php" class="m-0 w-[min(320px,92vw)] rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl space-y-3 text-sm" data-no-ajax><input type="hidden" name="p" value="crm_reports"><input type="hidden" name="period" value="custom">
+      <label class="block"><span class="label"><?= e(t('من تاريخ')) ?></span><input type="date" name="from" class="input" required value="<?= e($cf ?: $lcl($from)) ?>"></label>
+      <label class="block"><span class="label"><?= e(t('إلى تاريخ')) ?></span><input type="date" name="to" class="input" required value="<?= e($ct ?: min($lcl($to, -1), $today)) ?>"></label>
+      <button class="btn-primary w-full justify-center"><?= e(t('عرض')) ?></button></form>
 
     <div class="ui-kpis sl-k5">
-      <div class="ui-kpi"><b class="text-lime-700"><?= number_format($tot['won']) ?></b><span><?= e(t('صفقات مكسوبة')) ?></span><?= $isMonth ? $bar($tot['won'], $tg['won'] ?? 0) : '' ?></div>
-      <div class="ui-kpi"><b><?= $money($tot['value']) ?></b><span><?= e(t('قيمة المبيعات')) ?></span><?= $isMonth ? $bar($tot['value'], $tg['value'] ?? 0) : '' ?></div>
-      <div class="ui-kpi"><b><?= number_format($tot['contacts']) ?></b><span><?= e(t('مرات التواصل')) ?></span><?= $isMonth ? $bar($tot['contacts'], $tg['contacts'] ?? 0) : '' ?></div>
+      <?php $kt = $sales ? 'a href="#won"' : 'div'; $ke = $sales ? 'a' : 'div'; ?><<?= $kt ?> class="ui-kpi"><b class="text-lime-700"><?= number_format($tot['won']) ?></b><span><?= e(t('صفقات مكسوبة')) ?></span><?= $delta('won', $tot['won']) ?><?= $isMonth ? $bar($tot['won'], $tg['won'] ?? 0) : '' ?></<?= $ke ?>>
+      <<?= $kt ?> class="ui-kpi"><b><?= $money($tot['value']) ?></b><span><?= e(t('قيمة المبيعات')) ?></span><?= $delta('value', $tot['value']) ?><?= $isMonth ? $bar($tot['value'], $tg['value'] ?? 0) : '' ?></<?= $ke ?>>
+      <div class="ui-kpi"><b><?= number_format($tot['contacts']) ?></b><span><?= e(t('مرات التواصل')) ?></span><?= $delta('contacts', $tot['contacts']) ?><?= $isMonth ? $bar($tot['contacts'], $tg['contacts'] ?? 0) : '' ?></div>
       <div class="ui-kpi"><b><?= $money($openVal) ?></b><span><?= e(t('صفقات مفتوحة الآن: %s', number_format((int)$openDeals))) ?></span></div>
-      <div class="ui-kpi"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة · العملاء المفتوحون: %s', number_format($tot['open']))) ?></span></div>
+      <a class="ui-kpi" href="<?= e(url('prospects', ['stat' => 'late'] + ($canManage ? [] : ['owner' => $uid]))) ?>"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة · العملاء المفتوحون: %s', number_format($tot['open']))) ?></span></a>
     </div>
 
     <?php if ($wonOpen): ?><p class="text-sm text-amber-700 mb-4"><?= e(t('عملاء في مرحلة الكسب وصفقاتهم ما زالت مفتوحة: %s. أغلق الصفقة من نافذة العميل لتُحسب في المبيعات.', number_format($wonOpen))) ?> <a class="underline" href="<?= e(url('prospects', ['stage' => 'won'])) ?>"><?= e(t('افتحهم')) ?></a></p><?php endif; ?>
@@ -163,7 +187,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($from
       $medal = ['text-amber-500 bg-amber-50 border-amber-200', 'text-ink-500 bg-ink-50 border-ink-200', 'text-orange-600 bg-orange-50 border-orange-200']; ?>
     <?php $rank = array_filter($lb, function ($r) { return (float)$r['value'] > 0 || (int)$r['won'] > 0 || (int)$r['contacts'] > 0; }); $twoC = $rank || $cycle['n']; // لا ترتيب والجميع عند الصفر ?>
     <?php if ($twoC): ?><div class="grid lg:grid-cols-[1.4fr_1fr] gap-4 mb-5">
-      <section class="card p-4" id="lb"><div class="flex items-center gap-2 mb-3"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('trophy', 'w-4 h-4 text-amber-500') ?><?= e(t('ترتيب الفريق')) ?></b><span class="text-xs text-ink-500"><?= e($periods[$period]) ?></span></div>
+      <section class="card p-4" id="lb"><div class="flex items-center gap-2 mb-3"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('trophy', 'w-4 h-4 text-amber-500') ?><?= e(t('ترتيب الفريق')) ?></b><span class="text-xs text-ink-500"><?= e($perL) ?></span></div>
         <?php if (!$rank): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد مبيعات ولا تواصل منسوب إلى عضو في هذه الفترة.')) ?></p><?php endif; $lb = array_values($rank); // من له نشاط فقط، والبقية في الجدول ?>
         <div class="space-y-2"><?php $mx = max(1, (float)($lb[0]['value'] ?? 0), 1); foreach (array_slice($lb, 0, 8) as $i => $r): $cup = $i < 3 && ((float)$r['value'] > 0 || (int)$r['won'] > 0); // لا كأس بلا بيع ?>
           <div class="flex items-center gap-3 rounded-xl border px-3 py-2 <?= $cup ? $medal[$i] : 'border-ink-100' ?>">
@@ -188,13 +212,13 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($from
         foreach (array_diff_key($rows, $idle) as $r): $ug = $goals['users'][$r['id']] ?? []; $conv = $r['leads'] ? round($r['cwon'] / $r['leads'] * 100) : null; ?>
           <tr class="border-b border-ink-50 align-top">
             <td class="p-3 font-medium text-ink-900"><?= e($r['name']) ?><?php if ($conv !== null): ?><div class="text-[11px] text-ink-500 font-normal"><?= e(t('نسبة الكسب من عملاء الفترة: %s', $conv . '%')) ?></div><?php endif; ?></td>
-            <td data-l="<?= e(t('عملاء جدد')) ?>" class="text-center p-2"><?= (int)$r['leads'] ?></td>
+            <td data-l="<?= e(t('عملاء جدد')) ?>" class="text-center p-2"><?php if ($r['leads']): ?><a class="hover:underline" href="<?= e(url('prospects', ['stat' => 'noimp', 'owner' => (int)$r['id'], 'from' => $lcl($from), 'to' => $lcl($to, -1)])) ?>"><?= (int)$r['leads'] ?></a><?php else: ?>0<?php endif; ?></td>
             <td data-l="<?= e(t('تواصل')) ?>" class="text-center p-2"><?= (int)$r['contacts'] ?><?= $isMonth ? $bar($r['contacts'], $ug['contacts'] ?? 0) : '' ?></td>
             <td data-l="<?= e(t('مكالمات (أُجيب عنها)')) ?>" class="text-center p-2"><?= (int)$r['calls'] ?> <span class="text-ink-500">(<?= (int)$r['answered'] ?>)</span></td>
             <td data-l="<?= e(t('صفقات مكسوبة')) ?>" class="text-center p-2 <?= $r['won'] ? 'font-semibold text-lime-700' : 'text-ink-500' ?>"><?= (int)$r['won'] ?><?= $isMonth ? $bar($r['won'], $ug['won'] ?? 0) : '' ?></td>
             <td data-l="<?= e(t('القيمة')) ?>" class="text-center p-2"><?= $money($r['value']) ?><?= $isMonth ? $bar($r['value'], $ug['value'] ?? 0) : '' ?></td>
-            <td data-l="<?= e(t('سرعة أول رد')) ?>" class="text-center p-2 <?= $r['resp'] !== null && $r['resp'] > 1440 ? 'text-red-600' : '' ?>"><?= $r['resp'] === null && !empty($noCon[$r['id']]) ? '<span class="text-xs text-ink-500">' . e(t('لم يُتواصل معهم: %s', number_format((int)$noCon[$r['id']]))) . '</span>' : e(fmt_minutes($r['resp'])) ?></td>
-            <td data-l="<?= e(t('متأخرة')) ?>" class="text-center p-2 <?= $r['overdue'] ? 'text-amber-700 font-semibold' : 'text-ink-500' ?>"><?= (int)$r['overdue'] ?></td>
+            <td data-l="<?= e(t('سرعة أول رد')) ?>" class="text-center p-2 <?= $r['resp'] !== null && $r['resp'] > 1440 ? 'text-red-600' : '' ?>"><?= $r['resp'] === null && !empty($noCon[$r['id']]) ? '<span class="text-xs text-ink-500">' . e(t('لم يُتواصل معهم: %s', number_format((int)$noCon[$r['id']]))) . '</span>' : e(fmt_minutes($r['resp'])) . (!empty($noCon[$r['id']]) ? '<div class="text-[11px] text-ink-500">' . e(t('لم يُتواصل معهم: %s', number_format((int)$noCon[$r['id']]))) . '</div>' : '') ?></td>
+            <td data-l="<?= e(t('متأخرة')) ?>" class="text-center p-2 <?= $r['overdue'] ? 'text-amber-700 font-semibold' : 'text-ink-500' ?>"><?php if ($r['overdue']): ?><a class="hover:underline" href="<?= e(url('prospects', ['stat' => 'late', 'owner' => (int)$r['id']])) ?>"><?= (int)$r['overdue'] ?></a><?php else: ?>0<?php endif; ?></td>
             <td data-l="<?= e(t('كشف Apollo')) ?>" class="text-center p-2"><?= (int)$r['reveals'] ?></td>
           </tr>
         <?php endforeach; ?>
@@ -203,7 +227,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($from
       </table>
     </div>
     <?php if (!empty($idle)): ?><details class="-mt-3 mb-5 text-sm"><summary class="cursor-pointer text-ink-600 py-2"><?= e(t('أعضاء بلا نشاط في هذه الفترة: %s', count($idle))) ?></summary><p class="text-ink-700" dir="auto"><?= e(implode(lang() === 'ar' ? '، ' : ', ', array_column($idle, 'name'))) ?></p></details><?php endif; ?>
-    <p class="text-[11px] text-ink-500 -mt-3 mb-5"><?= e(t('«تواصل»: المكالمات ورسائل واتساب والبريد والاجتماعات المسجّلة. «سرعة أول رد»: من إضافة العميل حتى أول تواصل معه. حد الكشف اليومي لكل موظف: %s.', $limit)) ?></p>
+    <p class="text-[11px] text-ink-500 -mt-3 mb-5"><?= e(t('«تواصل»: المكالمات ورسائل واتساب والبريد والاجتماعات المسجّلة. «سرعة أول رد»: من إضافة العميل حتى أول تواصل معه من أي زميل، وتُنسب إلى مسؤول العميل. حد الكشف اليومي لكل موظف: %s.', $limit)) ?></p>
 
     <?php if ($srcRows): $srcL = crm_sources(); $best = 0; $locDay = function (string $d, int $s = 0) { return (new DateTime($d))->modify($s . ' seconds')->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d'); }; foreach ($srcRows as $r) if ($r['n'] >= 3) $best = max($best, $r['w'] / $r['n']); ?>
     <div class="card p-4 mb-5"><div class="font-semibold text-ink-900 mb-1"><?= e(t('مصادر العملاء')) ?></div>
@@ -227,7 +251,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($from
         <p class="text-[11px] text-ink-500 mb-2"><?= e(t('قيمة كل عميل مفتوح الآن × احتمال مرحلته. تُعدَّل الاحتمالات من «المصادر والإعدادات»، قسم «سرعة الرد والتوزيع».')) ?></p>
         <?php foreach ($fc['rows'] as $k => $r): ?>
           <div class="flex items-center gap-2 text-sm py-1"><span class="w-24 text-ink-600"><?= e(crm_stages()[$k]) ?></span><span class="text-[11px] text-ink-500 w-24"><?= (int)$r['n'] ?> · <?= (int)$r['p'] ?>%</span><span class="flex-1 text-ink-500 text-xs"><?= e(number_format($r['v'])) ?></span><b class="text-ink-900"><?= e(number_format($r['w'])) ?></b></div>
-        <?php endforeach; ?></div>
+        <?php endforeach; ?><?php if ($fc['nodeal']['n']): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('منها قيم مكتوبة على عملاء بلا صفقة مفتوحة: %s (العملاء: %s). لا تظهر في جدول الصفقات المفتوحة.', trim(number_format($fc['nodeal']['v']) . ' ' . $cur), number_format($fc['nodeal']['n']))) ?></p><?php endif; ?></div>
       <div class="card p-4"><div class="font-semibold text-ink-900 mb-2"><?= e(t('أسباب خسارة العملاء')) ?></div>
         <?php if (!$lostRows): ?><p class="text-xs text-ink-500"><?= e(t('لا توجد أسباب مسجّلة في هذه الفترة. عند نقل عميل إلى «%s» يُطلب السبب.', crm_stages()['lost'])) ?></p><?php endif; ?>
         <?php $lm = $lostRows ? max(array_column($lostRows, 'n')) : 1; $lr = crm_lost_reasons(true); foreach ($lostRows as $r): ?>
@@ -312,18 +336,26 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($from
     </section>
     <?php endif; ?>
 
+    <?php if ($sales): ?>
+    <section class="card p-4 mb-5" id="won"><div class="flex items-center gap-2 mb-2"><b class="text-ink-900"><?= e(t('الصفقات المكسوبة')) ?></b><span class="text-xs text-ink-500"><?= e($perL) ?></span></div>
+      <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm" data-top="10"><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('العميل')) ?></th><th scope="col"><?= e(t('المسؤول')) ?></th><th scope="col"><?= e(t('المصدر')) ?></th><th scope="col"><?= e(t('تاريخ الكسب')) ?></th><th scope="col"><?= e(t('القيمة')) ?></th></tr></thead><tbody>
+      <?php foreach (array_slice($sales, 0, 200) as $d): ?><tr class="border-b border-ink-50"><td class="py-2"><a class="hover:underline text-ink-900" href="<?= e(url('prospects', ['lead' => $d['id']])) ?>"><bdi><?= e($d['name'] ?: '-') ?></bdi></a><?php if ($d['company'] !== ''): ?> <span class="text-xs text-ink-500"><bdi><?= e($d['company']) ?></bdi></span><?php endif; ?></td>
+        <td data-l="<?= e(t('المسؤول')) ?>" class="text-center"><bdi><?= e($nmBy[$d['o']] ?? '-') ?></bdi></td><td data-l="<?= e(t('المصدر')) ?>" class="text-center"><?= e(crm_sources()[$d['src']] ?? ($d['src'] ?: '-')) ?></td><td data-l="<?= e(t('تاريخ الكسب')) ?>" class="text-center tabular-nums"><?= e(fmt_date($d['at'], 'd/m/Y')) ?></td><td data-l="<?= e(t('القيمة')) ?>" class="text-center tabular-nums font-semibold"><?= $money($d['v']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+      <?php if (count($sales) > 200): ?><p class="text-xs text-ink-500 mt-2"><?= e(t('يظهر أحدث 200 من %s صفقة. البقية في ملف CSV.', number_format(count($sales)))) ?></p><?php endif; ?></section>
+    <?php endif; ?>
+
     <?php if ($rows): ?>
-    <section class="card p-4 mb-5" id="comm"><div class="flex items-center gap-2 mb-1"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('wallet', 'w-4 h-4 text-lime-600') ?><?= e(t('العمولات')) ?></b><span class="text-xs text-ink-500"><?= e($periods[$period]) ?></span></div>
+    <section class="card p-4 mb-5" id="comm"><div class="flex items-center gap-2 mb-1"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('wallet', 'w-4 h-4 text-lime-600') ?><?= e(t('العمولات')) ?></b><span class="text-xs text-ink-500"><?= e($perL) ?></span></div>
       <p class="text-[11px] text-ink-500 mb-3"><?= e($canManage ? t('نسبة من قيمة المبيعات المكسوبة. حدّد نسبة عامة، ويمكنك تغييرها لأي موظف.') : t('عمولتك من قيمة مبيعاتك المكسوبة.')) ?></p>
       <?php if ($canManage): ?><form method="post" class="space-y-2"><?= csrf_field() ?><input type="hidden" name="action" value="comm"><?php endif; ?>
         <div class="overflow-x-auto"><table class="t-stack sl-tb w-full text-sm" data-no-sort><thead><tr class="text-xs text-ink-500 border-b border-ink-100"><th scope="col" class="text-start py-1.5"><?= e(t('الموظف')) ?></th><th scope="col"><?= e(t('المبيعات')) ?></th><th scope="col"><?= e(t('النسبة %')) ?></th><th scope="col"><?= e(t('العمولة')) ?></th></tr></thead><tbody>
-        <?php $ctot = 0; foreach ($rows as $r): $rate = isset($comm['users'][$r['id']]) ? (float)$comm['users'][$r['id']] : (float)$comm['def']; $cv = (float)$r['value'] * $rate / 100; $ctot += $cv; ?>
+        <?php $ctot = 0; foreach ($rows as $r): $rate = isset($comm['users'][$r['id']]) ? (float)$comm['users'][$r['id']] : (float)$comm['def']; $cv = (float)($commBy[$r['id']] ?? 0); $eff = (float)$r['value'] > 0 ? round($cv / (float)$r['value'] * 100, 2) : $rate; $ctot += $cv; ?>
           <tr class="border-b border-ink-50"><td class="py-1.5"><?= e($r['name']) ?></td><td data-l="<?= e(t('المبيعات')) ?>" class="text-center tabular-nums"><?= $money($r['value']) ?></td>
-            <td data-l="<?= e(t('النسبة %')) ?>" class="text-center"><?php if ($canManage): ?><input name="rate[<?= (int)$r['id'] ?>]" aria-label="<?= e(t('نسبة عمولة %s', $r['name'])) ?>"<?= !empty($r['gone']) ? ' disabled' : '' ?> value="<?= isset($comm['users'][$r['id']]) ? e((string)$comm['users'][$r['id']]) : '' ?>" placeholder="<?= e((string)$comm['def']) ?>" class="input !mt-0 !py-1 !w-20 text-center text-sm" inputmode="decimal" dir="ltr"><?php else: ?><?= e((string)$rate) ?>%<?php endif; ?></td>
+            <td data-l="<?= e(t('النسبة %')) ?>" class="text-center"><?php if ($canManage): ?><input name="rate[<?= (int)$r['id'] ?>]" aria-label="<?= e(t('نسبة عمولة %s', $r['name'])) ?>"<?= !empty($r['gone']) ? ' disabled' : '' ?> value="<?= isset($comm['users'][$r['id']]) ? e((string)$comm['users'][$r['id']]) : '' ?>" placeholder="<?= e((string)$comm['def']) ?>" class="input !mt-0 !py-1 !w-20 text-center text-sm" inputmode="decimal" dir="ltr"><?php if (abs($eff - $rate) > 0.01): ?><div class="text-[11px] text-ink-500 mt-0.5"><?= e(t('المطبَّق في الفترة: %s', $eff . '%')) ?></div><?php endif; ?><?php else: ?><?= e((string)$eff) ?>%<?php endif; ?></td>
             <td data-l="<?= e(t('العمولة')) ?>" class="text-center font-semibold tabular-nums text-lime-700"><?= $money($cv, 2) ?></td></tr>
         <?php endforeach; ?>
           <tr><td class="py-2 font-semibold"><?= e(t('الإجمالي')) ?></td><td class="sl-hm"></td><td class="sl-hm"></td><td class="text-center font-bold tabular-nums"><?= $money($ctot, 2) ?></td></tr></tbody></table></div>
-        <?php if ($canManage): ?><div class="flex flex-wrap items-center gap-2 text-sm no-print"><label class="flex items-center gap-2"><?= e(t('النسبة العامة')) ?> <input name="def" value="<?= e((string)$comm['def']) ?>" class="input !mt-0 !py-1 !w-20 text-center" inputmode="decimal" dir="ltr">%</label><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ النسب')) ?></button></div></form><?php endif; ?></section>
+        <?php if ($canManage): ?><div class="flex flex-wrap items-center gap-2 text-sm no-print"><label class="flex items-center gap-2"><?= e(t('النسبة العامة')) ?> <input name="def" value="<?= e((string)$comm['def']) ?>" class="input !mt-0 !py-1 !w-20 text-center" inputmode="decimal" dir="ltr">%</label><button class="btn-primary !py-1.5 !text-xs"><?= e(t('حفظ النسب')) ?></button></div><label class="flex items-center gap-2 text-xs text-ink-600 min-h-[2rem] no-print"><input type="checkbox" name="all_months" value="1" class="w-4 h-4"><?= e(t('طبّق النسب الجديدة على الأشهر السابقة أيضًا')) ?></label><p class="text-xs text-ink-500 no-print"><?= e(t('دون هذا الخيار تسري النسبة الجديدة من الشهر الجاري، وتبقى عمولات الأشهر السابقة كما هي.')) ?></p></form><?php endif; ?></section>
     <?php endif; ?>
 
     <?php if ($closing): ?>

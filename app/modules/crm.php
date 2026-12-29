@@ -674,14 +674,37 @@ function crm_deals_rollup(int $leadId): void
     $st->execute([(int)ws('id'), $leadId]); [$n, $sum] = $st->fetch(PDO::FETCH_NUM);
     if ((int)$n) db()->prepare('UPDATE crm_leads SET deal_value = ? WHERE id = ? AND workspace_id = ?')->execute([(float)$sum, $leadId, (int)ws('id')]);
 }
+/** الفترة السابقة للمقارنة: الشهر والربع والسنة بالقدر نفسه الذي مضى منها، وغيرها بعدد الأيام نفسه قبلها مباشرة */
+function crm_period_prev(string $p, string $from, string $to): array
+{
+    $s = new DateTimeZone(date_default_timezone_get()); $tz = new DateTimeZone(site_timezone()); $n = new DateTime('now', $tz);
+    $a = (new DateTime($from, $s))->setTimezone($tz); $b = (new DateTime($to, $s))->setTimezone($tz); $cut = $b > $n; if ($cut) $b = clone $n; if ($b < $a) $b = clone $a;
+    $mv = ['month' => '-1 month', 'last_month' => '-1 month', 'quarter' => '-3 months', 'year' => '-1 year'][$p] ?? '';
+    if ($mv !== '') { $x = (clone $a)->modify($mv); $y = $cut ? min((clone $x)->modify('+' . (int)$a->diff($b)->days . ' days')->setTime((int)$b->format('H'), (int)$b->format('i')), clone $a) : clone $a; }
+    else { $d = max(1, (int)(clone $a)->setTime(0, 0)->diff((clone $b)->modify('-1 second')->setTime(0, 0))->days + 1); $x = (clone $a)->modify('-' . $d . ' days'); $y = (clone $b)->modify('-' . $d . ' days'); }
+    return [$x->setTimezone($s)->format('Y-m-d H:i:s'), $y->setTimezone($s)->format('Y-m-d H:i:s')];
+}
+/** صفقات crm_sales بأسمائها للعرض والتصدير، الأحدث أولًا */
+function crm_sales_list(string $from, string $to, ?int $uid = null): array
+{
+    $wid = (int)ws('id'); $S = crm_sales($wid, $from, $to, $uid); usort($S, function ($a, $b) { return strcmp($b[3], $a[3]); }); $L = [];
+    foreach (array_chunk(array_values(array_unique(array_column($S, 1))), 500) as $ch) { $q = db()->prepare('SELECT id, name, company, source FROM crm_leads WHERE workspace_id = ? AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $r) $L[(int)$r['id']] = $r; }
+    return array_map(function ($r) use ($L) { $l = $L[$r[1]] ?? []; return ['o' => $r[0], 'id' => $r[1], 'v' => $r[2], 'at' => $r[3], 'name' => (string)($l['name'] ?? ''), 'company' => (string)($l['company'] ?? ''), 'src' => (string)($l['source'] ?? '')]; }, $S);
+}
 /** فترة التقرير */
-function crm_period(string $p): array
+function crm_period(string $p, string $cf = '', string $ct = ''): array
 {
     $tz = new DateTimeZone(site_timezone()); $n = new DateTime('now', $tz);
+    if ($p === 'custom') { // يومان يختارهما المستخدم، واليوم الأخير داخل الفترة
+        $a = new DateTime($cf . ' 00:00:00', $tz); $b = (new DateTime($ct . ' 00:00:00', $tz))->modify('+1 day'); $s = new DateTimeZone(date_default_timezone_get());
+        return [$a->setTimezone($s)->format('Y-m-d H:i:s'), $b->setTimezone($s)->format('Y-m-d H:i:s')];
+    }
     switch ($p) {
         case 'last_month': $a = (new DateTime('first day of last month', $tz))->setTime(0, 0); $b = (new DateTime('first day of this month', $tz))->setTime(0, 0); break;
         case '7d': $a = (clone $n)->modify('-6 days')->setTime(0, 0); /* أيام كاملة بتوقيت الشركة، واليوم منها: الرقم لا يتغير بساعة الفتح */ $b = (clone $n)->modify('+1 minute'); break;
         case '30d': $a = (clone $n)->modify('-29 days')->setTime(0, 0); $b = (clone $n)->modify('+1 minute'); break;
+        case 'quarter': $a = (new DateTime('now', $tz))->setDate((int)$n->format('Y'), intdiv((int)$n->format('n') - 1, 3) * 3 + 1, 1)->setTime(0, 0); $b = (clone $a)->modify('+3 months'); break;
+        case 'year': $a = (new DateTime('now', $tz))->setDate((int)$n->format('Y'), 1, 1)->setTime(0, 0); $b = (clone $a)->modify('+1 year'); break;
         default: $a = (new DateTime('first day of this month', $tz))->setTime(0, 0); $b = (new DateTime('first day of next month', $tz))->setTime(0, 0);
     }
     $a->setTimezone(new DateTimeZone(date_default_timezone_get())); $b->setTimezone(new DateTimeZone(date_default_timezone_get()));
@@ -705,7 +728,7 @@ function crm_team_report(string $from, string $to): array
     }
     foreach (crm_sales($wid, $from, $to) as [$u, , $v]) { if (!isset($rows[$u])) { $nq = db()->prepare('SELECT name FROM users WHERE id = ?'); $nq->execute([$u]); $rows[$u] = ['id' => $u, 'name' => t('%s (عضو سابق)', (string)$nq->fetchColumn()), 'gone' => 1, 'cwon' => 0] + $blank; } $rows[$u]['won']++; $rows[$u]['value'] += $v; }
     // سرعة أول رد: من وقت ما العميل اتضاف لحد أول تواصل
-    foreach ($q("SELECT COALESCE(l.owner_id, 0), TIMESTAMPDIFF(MINUTE, l.created_at, MIN(a.created_at)) FROM crm_leads l JOIN crm_acts a ON a.lead_id = l.id AND a.workspace_id = l.workspace_id AND a.kind IN ('call','wa','email','meet') WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ? GROUP BY l.id, l.owner_id", [$wid, $from, $to]) as [$u, $mins]) if (isset($rows[$u]) && $mins !== null) $rows[$u]['resp'][] = max(0, (int)$mins);
+    foreach ($q("SELECT COALESCE(l.owner_id, 0), TIMESTAMPDIFF(MINUTE, l.created_at, MIN(a.created_at)) FROM crm_leads l JOIN crm_acts a ON a.lead_id = l.id AND a.workspace_id = l.workspace_id AND a.kind IN ('call','wa','email','meet') WHERE l.workspace_id = ? AND l.created_at >= ? AND l.created_at < ? AND COALESCE(l.source, '') <> 'import' GROUP BY l.id, l.owner_id", [$wid, $from, $to]) as [$u, $mins]) if (isset($rows[$u]) && $mins !== null) $rows[$u]['resp'][] = max(0, (int)$mins);
     foreach ($q('SELECT user_id, COUNT(*) FROM crm_reveals WHERE workspace_id = ? AND created_at >= ? AND created_at < ? GROUP BY user_id', [$wid, $from, $to]) as [$u, $n]) if (isset($rows[$u])) $rows[$u]['reveals'] = (int)$n;
     foreach ($q("SELECT COALESCE(owner_id, 0) o, COUNT(*), SUM(next_at IS NOT NULL AND next_at < NOW()) FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') GROUP BY o", [$wid]) as [$u, $n, $od]) if (isset($rows[$u])) { $rows[$u]['open'] = (int)$n; $rows[$u]['overdue'] = (int)$od; }
     $any = false; foreach ($rows[0] as $k => $v) if (is_numeric($v) && $k !== 'id' && $v) $any = true;
@@ -992,7 +1015,8 @@ function crm_forecast(?int $uid = null): array
     $st->execute([(int)ws('id')]); $by = []; foreach ($st->fetchAll() as $r) $by[(string)$r['stage']] = $r;
     $tot = 0; $rows = [];
     foreach (array_keys(crm_stages()) as $k) { if ($k === 'won' || $k === 'lost') continue; $r = $by[$k] ?? ['n' => 0, 'v' => 0]; $w = (float)$r['v'] * ($p[$k] ?? 0) / 100; $tot += $w; $rows[$k] = ['n' => (int)$r['n'], 'v' => (float)$r['v'], 'w' => $w, 'p' => (int)($p[$k] ?? 0)]; }
-    return ['total' => $tot, 'rows' => $rows];
+    $st = db()->prepare("SELECT COUNT(*), COALESCE(SUM(l.deal_value), 0) FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost') AND l.deal_value > 0 AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id AND d.status = 'open')" . str_replace('owner_id', 'l.owner_id', $own)); $st->execute([(int)ws('id')]); $nd = $st->fetch(PDO::FETCH_NUM);
+    return ['total' => $tot, 'rows' => $rows, 'nodeal' => ['n' => (int)$nd[0], 'v' => (float)$nd[1]]];
 }
 
 /* ---------- #61 قواعد التوزيع: لو المصدر/الدولة/القيمة كذا → الموظف ده (قبل التوزيع بالتناوب) ---------- */
