@@ -46,6 +46,13 @@ $is('21/57 a message with no id is saved once, arrays are ignored', [(int)$db->q
 smsgate_log($a, 'out', '+966501110007', 'x', 'zo1', 'pending'); foreach (['failed', 'delivered'] as $e) $go($req("p=smsgate_hook&w=$a&t=smstok", json_encode(['event' => "sms:$e", 'payload' => ['messageId' => 'zo1', 'reason' => 'NO_SERVICE']]))); $is('22 delivered clears the old error', $db->query("SELECT state, error FROM sms_gate_messages WHERE ext_id = 'zo1'")->fetch(PDO::FETCH_NUM), ['delivered', null]);
 $m = $lead($a, '777'); $go($req("p=crm_hook&w=$a&t=tok$a", json_encode([['id' => 777, 'phone_numbers' => [['sanitized_number' => '+966501110008']]]]))); $is('60 a numeric id works', $ph($m), '+966501110008');
 
+// 24 و25 و33 و56
+$sms('+966501110009', 'newest', 'zt1', $t + 3600); $sms('+966501110009', 'older', 'zt2', $t); $th = array_values(array_filter(smsgate_threads($a), function ($r) { return $r['phone'] === '+966501110009'; })); $is('25 the thread shows the newest by time', [$th[0]['body'] ?? '', array_column(smsgate_thread($a, '+966501110009'), 'body')], ['newest', ['older', 'newest']]);
+$sms('+966501110010', str_repeat('ط', 3000), 'zt3', $t); $is('24 a long message is not cut', (int)$db->query("SELECT CHAR_LENGTH(body) FROM sms_gate_messages WHERE workspace_id = $a AND ext_id = 'zt3'")->fetchColumn(), 3000);
+$is('33 oversized body refused', $go($req("p=zernio_hook&w=$a&k=x", str_repeat('x', 2200000)))[0], 413);
+$hd = function (string $q) use ($base): bool { $c = curl_init($base . '/index.php?' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_POSTFIELDS => '{}']); return stripos((string)curl_exec($c), 'Set-Cookie: ZSESS') !== false; };
+$is('56 system calls get no session', [$hd("p=crm_hook&w=$a&t=no"), $hd('p=zernio_hook&w=1'), $hd('p=wa_agent_hook'), $hd('p=login')], [false, false, false, true]);
+
 // 04 أحداث متزامنة: لا يضيع أي معرّف
 save_setting('ai_hook_' . $a, json_encode(['token' => 'ht', 'secret' => 'hs', 'on' => 1])); $ev = function (string $id) use ($req, $a) { $j = json_encode(['id' => $id, 'event' => 'message.received', 'message' => ['direction' => 'incoming', 'text' => 'hi', 'platform' => 'instagram', 'conversationId' => 'zc', 'sender' => ['name' => 'ZZ']]]); return $req("p=zernio_hook&w=$a&k=ht", $j, ['X-Zernio-Signature: ' . hash_hmac('sha256', $j, 'hs')]); };
 $mh = curl_multi_init(); $hs = []; for ($i = 0; $i < 24; $i++) { $hs[] = $k = $ev("ze$i"); curl_multi_add_handle($mh, $k); } do { curl_multi_exec($mh, $run); curl_multi_select($mh, 0.2); } while ($run);
