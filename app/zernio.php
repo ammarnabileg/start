@@ -1009,6 +1009,9 @@ class ZernioMulti extends Zernio
     }
 
     /** قائمة: أجزاء المنشور الواحد في بطاقة واحدة، مكان أول جزء */
+    /** أكثر من اتصال: منشور واحد قد يكون له جزء على كل منها، فالعدد لا يُعرف من مجموع أعدادها */
+    public function several(): bool { return count($this->clients) > 1; }
+
     private static function joinList(array $posts): array
     {
         $by = []; foreach ($posts as $p) if (is_array($p) && ($k = self::linkOf($p)) !== '') $by[$k][] = $p;
@@ -1202,6 +1205,7 @@ class ZernioMulti extends Zernio
                 }
             }
             if (isset($r['pagination']['total'], $out['pagination']['total'])) $out['pagination']['total'] += $r['pagination']['total'];
+            if (isset($r['pagination']['pages'], $out['pagination']['pages'])) $out['pagination']['pages'] = max((int)$out['pagination']['pages'], (int)$r['pagination']['pages']); // الأطول منها، وإلا اختفت صفحاته الأخيرة
         }
         if ($path === '/v1/posts' && !self::$solo && isset($out['posts']) && is_array($out['posts'])) { $n = count($out['posts']); $out['posts'] = self::joinList($out['posts']); if (isset($out['pagination']['total']) && ($d = $n - count($out['posts']))) $out['pagination']['total'] = max(count($out['posts']), $out['pagination']['total'] - $d); }
         return $out;
