@@ -10739,4 +10739,11 @@ Here is your quote: %s
     'احفظ التعديل أو ألغه أولًا.' => 'Save or cancel your edit first.',
     'لا توجد خطة بهذا الاسم.' => 'No plan with this name.',
     'تعذر تحميل المنشورات. حاول مرة أخرى.' => 'Could not load the posts. Try again.',
+    'عدّل شخص آخر هذا الطابور بعد أن فتحت الصفحة، فلم نحذفه. راجع نسخته الحالية ثم احذفه إن أردت.' => 'Someone else edited this queue after you opened the page, so we did not delete it. Review the current version, then delete it if you still want to.',
+    'منشورات تنتظر: %s. آخرها %s.' => 'Posts waiting: %s. The last one is on %s.',
+    'لا منشورات تنتظر في هذا الطابور.' => 'No posts are waiting in this queue.',
+    'سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟' => 'The queue “%s” will be permanently deleted. Posts waiting in it now: %s. Review them on the Posts page afterwards. Continue?',
+    'سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟' => 'The queue “%s” will be permanently deleted. No posts are waiting in it. Continue?',
+    'جارٍ عدّ المنشورات المنتظرة…' => 'Counting waiting posts…',
+    'تعذّر عدّ المنشورات المنتظرة الآن.' => 'Could not count the waiting posts right now.',
 ];

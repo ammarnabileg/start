@@ -70,6 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!empty($rs) && $rs['failed'] + $rs['left']) flash('error', t('منشورات بقيت على موعدها القديم: %s.', $rs['failed'] + $rs['left']) . ' ' . ($rs['why'] !== '' ? $rs['why'] : t('لم تكفها المواعيد القريبة. أضف مواعيد أكثر أو احفظ مرة أخرى.')));
         } else {
             if (!$cur) throw new ZernioException(t('لم يُحدَّد طابور.'));
+            if ($S('ver') !== pub_queue_ver($cur)) throw new ZernioException(t('عدّل شخص آخر هذا الطابور بعد أن فتحت الصفحة، فلم نحذفه. راجع نسخته الحالية ثم احذفه إن أردت.'));
             if (!empty($cur['isDefault']) && count($all) > 1) throw new ZernioException(t('هذا هو الطابور الأساسي. اجعل طابورًا آخر أساسيًا أولًا ثم احذفه.'));
             pub_queue_delete($z, $profileId, $qid);
             log_activity('queue.delete', (string)($cur['name'] ?? $qid));
@@ -79,6 +80,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', $ex instanceof ZernioException && !ps_sure_fail($ex) && (int)$ex->status >= 500 ? t('لم يصل رد مؤكد من خدمة النشر. راجع الطوابير أدناه قبل أن تعيد المحاولة.') : ps_err($ex));
     }
     redirect($to);
+}
+
+if (($_GET['ajax'] ?? '') === 'wait') { // بعد ظهور الصفحة: كم منشورًا ينتظر في كل طابور
+    session_write_close(); $r = ['ok' => false]; $dn = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
+    if ($z && $profileId) try { Zernio::$noCache = true; $qs = pub_queues($z, $profileId); $w = pub_queue_waiting($z, $profileId, $qs); $r = ['ok' => true, 'q' => []];
+        foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
+            $r['q'][(string)$q['_id']] = ['n' => $x['n'], 't' => $x['n'] ? t('منشورات تنتظر: %s. آخرها %s.', $x['n'], ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], 'd/m')) : t('لا منشورات تنتظر في هذا الطابور.'),
+                'del' => $x['n'] ? t('سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟', $nm, $x['n']) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm)]; }
+    } catch (Throwable $ex) { error_log('queue wait: ' . $ex->getMessage()); }
+    header('Content-Type: application/json; charset=utf-8'); exit(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
 
 $fxd = getenv('UI_FIXTURES'); $fx = $fxd && is_file($fxd . '/queue.json') ? json_decode((string)file_get_contents($fxd . '/queue.json'), true) : null;
@@ -223,6 +234,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
             <?php endforeach; ?>
           </div>
           <div class="text-xs text-ink-500"><?= e(t('%s موعد في الأسبوع', count((array)($q['slots'] ?? [])))) ?> · <bdi dir="ltr"><?= e($tzq) ?></bdi></div>
+          <p class="text-sm text-ink-700" data-qw="<?= e($qk) ?>" role="status"><span class="text-ink-500"><?= e(t('جارٍ عدّ المنشورات المنتظرة…')) ?></span></p>
           <?php if (!empty($previews[$qk])): ?>
             <div>
               <p class="text-xs font-semibold text-ink-600 mb-1"><?= e(t('أقرب مواعيد فارغة بتوقيت الشركة:')) ?></p>
@@ -236,7 +248,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
             <a class="btn-ghost text-sm" href="<?= e(url('queue', ['edit' => $qk])) ?>" aria-label="<?= e(t('عدّل الطابور %s', $qn)) ?>"><?= e(t('تعديل')) ?></a>
             <?php if (empty($q['isDefault']) || count($queues) === 1): ?>
             <form method="post" data-confirm="<?= e(t('سيُحذف الطابور «%s» نهائيًا. راجع بعده المنشورات المجدولة فيه من صفحة المنشورات. هل تتابع؟', $qn)) ?>">
-              <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="queueId" value="<?= e($qk) ?>">
+              <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="ver" value="<?= e(pub_queue_ver($q)) ?>"><input type="hidden" name="queueId" value="<?= e($qk) ?>">
               <button class="text-sm text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg" aria-label="<?= e(t('احذف الطابور %s', $qn)) ?>"><?= e(t('حذف')) ?></button>
             </form>
             <?php endif; ?>
@@ -244,5 +256,8 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
         </article>
       <?php endforeach; ?>
     </div>
+    <script>(function () { var U = <?= json_encode(url('queue', ['ajax' => 'wait'])) ?>, P = <?= json_encode(can('posts.view') ? url('posts', ['status' => 'scheduled']) : '') ?>, L = <?= json_encode(['open' => t('افتحها'), 'bad' => t('تعذّر عدّ المنشورات المنتظرة الآن.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, all = document.querySelectorAll('[data-qw]');
+      function bad() { all.forEach(function (x) { x.textContent = L.bad; }); }
+      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P; a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-confirm]'); if (f) f.setAttribute('data-confirm', q.del); }); }).catch(bad); })();</script>
     <?php
 }, ['hideTitle' => true]);

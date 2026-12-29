@@ -137,6 +137,21 @@ function pub_queue_redistribute(Zernio $z, array $body): array
     return $res;
 }
 
+/** المنشورات المنتظرة في كل طابور: [رقم الطابور => ['n' => العدد, 'last' => آخر موعد]] */
+function pub_queue_waiting(Zernio $z, string $pid, array $queues): array
+{
+    $out = []; $def = ''; foreach ($queues as $q) { $out[(string)$q['_id']] = ['n' => 0, 'last' => '']; if (!empty($q['isDefault'])) $def = (string)$q['_id']; }
+    if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
+    else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 5; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
+    $log = count($all) > 1 ? pub_queue_mode_ids((int)ws('id')) : [];
+    foreach ($all as $cid => $list) foreach ($list as $id => $p) {
+        $t = (string)($p['scheduledFor'] ?? ''); if ($t === '' || strtotime($t) < time()) continue;
+        if ($cid === $own) { if (empty($p['queuedFromProfile'])) continue; $k = (string)($p['queueId'] ?? '') ?: $def; } else { if (empty($log[$id])) continue; $k = $def; } // بقية الاتصالات: من سجل الإضافة إلى الطابور
+        if (!isset($out[$k])) continue; $out[$k]['n']++; if ($out[$k]['last'] === '' || strtotime($t) > strtotime($out[$k]['last'])) $out[$k]['last'] = $t;
+    }
+    return $out;
+}
+
 function pub_queue_delete(Zernio $z, string $profileId, string $queueId): array
 {
     return $z->request('DELETE', '/v1/queue/slots', ['profileId' => $profileId, 'queueId' => $queueId]);
