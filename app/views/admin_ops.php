@@ -16,7 +16,7 @@ $stl = ['ok' => ['ok', t('يعمل')], 'warn' => ['warn', t('يعمل، وفيه
     <p class="text-xs text-ink-500 mb-3"><?= e(t('آخر 30 يومًا: %s · الثلاثون السابقة: %s. التكلفة محسوبة من أسعار الموديلات، وقد تختلف قليلًا عن فاتورة المزوّد.', $m($sum), $m($prev))) ?></p>
     <?php if (!$costs): ?><p class="text-sm text-ink-500"><?= e(t('لم تستخدم أي شركة الذكاء الاصطناعي خلال 60 يومًا.')) ?></p><?php endif; ?>
     <ul class="po-c"><?php foreach ($costs as $i => $c): if ($i === 8): ?></ul><details><summary class="adx-sum text-sm link"><?= e(t('عرض بقية الشركات (%s)', count($costs) - 8)) ?></summary><ul class="po-c"><?php endif; ?>
-      <li><div class="flex items-baseline gap-2"><a class="flex-1 min-w-0 truncate hover:underline" href="<?= e(url('admin_activity', ['w' => (int)$c['id']])) ?>"><?= e($c['name']) ?></a><bdi class="font-bold text-ink-900" dir="ltr"><?= e($m($c['c30'])) ?></bdi></div>
+      <li><div class="flex items-baseline gap-2"><a class="flex-1 min-w-0 truncate hover:underline" href="<?= e(url('admin_activity', ['w' => '#' . (int)$c['id']])) ?>"><?= e($c['name']) ?></a><bdi class="font-bold text-ink-900" dir="ltr"><?= e($m($c['c30'])) ?></bdi></div>
         <?= an_hbar($c['c30'], $mx, $c['spike'] ? 'po-sp' : 'bg-brand-500') ?>
         <small><?= e(t('الطلبات: %s · الثلاثون السابقة: %s · آخر 24 ساعة: %s', number_format((int)$c['n30']), $m($c['p30']), $m($c['d1']))) ?></small>
         <?php if ($c['spike']): ?><small class="text-amber-700 font-semibold"><?= e(t('ارتفاع غير معتاد: متوسط اليوم في الأسبوعين السابقين %s', $m($c['avg14']))) ?></small><?php endif; ?></li><?php endforeach; ?></ul><?php if (count($costs) > 8) echo '</details>'; ?>
