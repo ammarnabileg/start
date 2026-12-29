@@ -1395,9 +1395,13 @@ function tnd_awards_list(string $country = '', int $limit = 400): array
         $sql = 'SELECT id, src, country, title, client, winner, sector, value_text, awarded_at, published_at, first_seen, url FROM gcc_awards WHERE hidden = 0';
         $args = [];
         if ($country !== '') { $sql .= ' AND country = ?'; $args[] = strtoupper($country); }
-        $sql .= ' ORDER BY COALESCE(awarded_at, published_at, first_seen) DESC, id DESC LIMIT ' . max(1, (int)$limit);
-        $st = db()->prepare($sql); $st->execute($args);
-        return $st->fetchAll();
+        $dup = mi_award_dup(); $limit = max(1, $limit);
+        $sql .= ' ORDER BY COALESCE(awarded_at, published_at, first_seen) DESC, id DESC LIMIT ' . ($limit + count($dup));
+        $st = db()->prepare($sql); $st->execute($args); $all = $st->fetchAll(); $at = []; $out = [];
+        foreach ($all as $r) if (!isset($dup[$r['id']])) { $at[$r['id']] = count($out); $out[] = $r + ['more' => 0]; }
+        // خبر آخر عن الصفقة نفسها: بطاقة واحدة، ويُكمل ما ينقصها من اسم الجهة أو الفائز أو القيمة
+        foreach ($all as $r) if (isset($dup[$r['id']], $at[$dup[$r['id']]])) { $o = &$out[$at[$dup[$r['id']]]]; $o['more']++; foreach (['client', 'winner', 'value_text'] as $k) if (taws_blank($o[$k]) === '') $o[$k] = $r[$k]; unset($o); }
+        return array_slice($out, 0, $limit);
     } catch (Throwable $e) { return []; }
 }
 
@@ -1406,10 +1410,11 @@ function tnd_awards_counts(): array
 {
     tnd_awards_ensure();
     try {
+        $no = ($dup = array_keys(mi_award_dup())) ? ' AND id NOT IN (' . implode(',', array_map('intval', $dup)) . ')' : ''; // العدّ بالصفقات لا بالأخبار
         $z = new DateTimeZone(site_timezone()); $ut = new DateTimeZone('UTC'); $m0 = (new DateTime('first day of this month 00:00', $z))->setTimezone($ut)->format('Y-m-d H:i:s'); // الشهر بتوقيت الشركة
-        $mq = db()->prepare('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0 AND COALESCE(awarded_at, published_at) >= ? AND COALESCE(awarded_at, published_at) <= ?'); $mq->execute([$m0, gmdate('Y-m-d H:i:s')]);
-        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0')->fetchColumn();
-        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE hidden = 0 AND country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
+        $mq = db()->prepare('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0 AND COALESCE(awarded_at, published_at) >= ? AND COALESCE(awarded_at, published_at) <= ?' . $no); $mq->execute([$m0, gmdate('Y-m-d H:i:s')]);
+        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0' . $no)->fetchColumn();
+        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE hidden = 0 AND country <> ''$no GROUP BY country ORDER BY n DESC")->fetchAll();
         return ['all' => $all, 'month' => (int)$mq->fetchColumn(), 'by' => array_column($by, 'n', 'country')];
     } catch (Throwable $e) { return ['all' => 0, 'month' => 0, 'by' => []]; }
 }

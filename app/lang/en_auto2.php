@@ -11462,4 +11462,8 @@ Here is your quote: %s
     "اعرض أرقام هذا الحساب" => "Show this account's numbers",
     "إيقاف الاختصارات على هذا المتصفح" => "Turn off shortcuts in this browser",
     "أنواع المحتوى" => "Content types",
+    "الخبر نفسه في مصادر أخرى" => "Same news in other sources",
+    "في مصدرين" => "In 2 sources",
+    "في %s مصادر" => "In %s sources",
+    "في %s مصدرًا" => "In %s sources",
 ];
