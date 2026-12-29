@@ -91,13 +91,13 @@ function wa_sched_tell(string $bid, string $why, callable $text, bool $mail = tr
 {
     $e = wa_sched_note($bid); if (!empty($e['told'][$why])) return;
     wa_sched_note($bid, ['told' => [$why => time()] + (array)($e['told'] ?? [])]);
-    $body = with_lang((string)setting('ws_lang_' . (int)ws('id'), '') ?: lang(), $text);
+    $body = $text(); $txt = with_lang((string)setting('ws_lang_' . (int)ws('id'), '') ?: lang(), function () use ($body) { return t(...array_map(function ($x) { return note_text((string)$x); }, $body)); });
     $uid = (int)($e['uid'] ?? 0);
     try {
         $st = db()->prepare("SELECT u.id, u.email FROM workspace_users m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND u.id = ? AND m.status = 'active'");
         $st->execute([(int)ws('id'), $uid]); $u = $st->fetch() ?: null;
-        crm_notify($u ? (int)$u['id'] : null, null, is_array($body) ? 'bc' : 'team', $body); // المصفوفة: [النص، القيم...، رقم الحملة للرابط]
-        if ($mail && $u) send_mail((string)$u['email'], mb_substr($body, 0, 90), '<p dir="auto">' . e($body) . '</p><p><a href="' . e(clean_url(base_url() . '/index.php?p=broadcasts&id=') . rawurlencode($bid)) . '">' . e((string)ws('name')) . '</a></p>', null, (int)ws('id'));
+        crm_notify($u ? (int)$u['id'] : null, null, 'bc', $body); // المصفوفة: [النص، القيم...، رقم الحملة للرابط]
+        if ($mail && $u) send_mail((string)$u['email'], mb_substr($txt, 0, 90), '<p dir="auto">' . e($txt) . '</p><p><a href="' . e(clean_url(base_url() . '/index.php?p=broadcasts&id=') . rawurlencode($bid)) . '">' . e((string)ws('name')) . '</a></p>', null, (int)ws('id'));
     } catch (Throwable $t) { error_log('wa_sched notify: ' . $t->getMessage()); }
 }
 
@@ -118,7 +118,7 @@ function wa_sched_guard(Zernio $z, int $within = 10800): int
             try { $k = wa_sched_one($z, $id); $n += $k; wa_sched_near($z, $k ? (string)(wa_sched_note($id)['new'] ?? '') : $id, $accounts); }
             catch (Throwable $t) {
                 error_log('wa_sched ' . $id . ': ' . $t->getMessage());
-                if (empty(wa_sched_note($id)['stage'])) wa_sched_tell($id, 'check', function () use ($b) { return t('تعذّر فحص الحملة المجدولة «%s» بحثًا عمن ألغوا الاشتراك. راجعها قبل موعدها.', (string)($b['name'] ?? '')); });
+                if (empty(wa_sched_note($id)['stage'])) wa_sched_tell($id, 'check', function () use ($b, $id) { return ['تعذّر فحص الحملة المجدولة «%s» بحثًا عمن ألغوا الاشتراك. راجعها قبل موعدها.', (string)($b['name'] ?? ''), $id]; });
             }
         }
     } finally { try { $q = db()->prepare('SELECT RELEASE_LOCK(?)'); $q->execute([$lk]); $q->fetchColumn(); } catch (Throwable $t) {} }
@@ -146,12 +146,12 @@ function wa_sched_one(Zernio $z, string $id): int
     if (($b['status'] ?? '') !== 'scheduled' || $at <= time()) return 0;
     $p = wa_broadcast_people($z, $b);
     if (!$p['bad']) {
-        if (!$p['sure'] && $p['risk']) wa_sched_tell($id, 'check', function () use ($name) { return t('تعذّر فحص الحملة المجدولة «%s» بحثًا عمن ألغوا الاشتراك. راجعها قبل موعدها.', $name); });
+        if (!$p['sure'] && $p['risk']) wa_sched_tell($id, 'check', function () use ($name, $id) { return ['تعذّر فحص الحملة المجدولة «%s» بحثًا عمن ألغوا الاشتراك. راجعها قبل موعدها.', $name, $id]; });
         return 0;
     }
     $left = function (string $why, string $reason) use ($id, $name) {
         wa_sched_note($id, ['stage' => '']);
-        wa_sched_tell($id, $why, function () use ($name, $reason) { return t('أُلغيت الحملة المجدولة «%s» لأن فيها من ألغى الاشتراك، ولم تُجدول من جديد: %s', $name, $reason); });
+        wa_sched_tell($id, $why, function () use ($name, $reason, $id) { return ['أُلغيت الحملة المجدولة «%s» لأن فيها من ألغى الاشتراك، ولم تُجدول من جديد: %s', $name, $reason, $id]; });
     };
 
     // 1) الإلغاء، ولا نكمل إلا بعد أن تؤكده الخدمة
@@ -160,13 +160,13 @@ function wa_sched_one(Zernio $z, string $id): int
     $b = $read($id); $st = (string)($b['status'] ?? ''); // فشل القراءة: تبقى المرحلة مسجلة ويكملها الفحص التالي
     if (!wa_is_cancelled($st)) {
         wa_sched_note($id, ['stage' => '']);
-        wa_sched_tell($id, 'nocancel', function () use ($name) { return t('في الحملة «%s» من ألغى الاشتراك وتعذّر إلغاؤها. ألغها بنفسك الآن.', $name); });
+        wa_sched_tell($id, 'nocancel', function () use ($name, $id) { return ['في الحملة «%s» من ألغى الاشتراك وتعذّر إلغاؤها. ألغها بنفسك الآن.', $name, $id]; });
         return 0;
     }
     log_activity('broadcast.cancel', $name . ' (' . $p['bad'] . ')');
     $p = wa_broadcast_people($z, $b);
-    if ($p['started']) { $left('left', t('كان الإرسال قد بدأ لبعض المستلمين.')); return 0; }
-    if ($at < time() + 180) { $left('left', t('الموعد قريب جدًا.')); return 0; }
+    if ($p['started']) { $left('left', note('كان الإرسال قد بدأ لبعض المستلمين.')); return 0; }
+    if ($at < time() + 180) { $left('left', note('الموعد قريب جدًا.')); return 0; }
 
     // 2) النسخة الجديدة (مسودة)
     wa_sched_note($id, ['stage' => 'build']);
@@ -177,10 +177,10 @@ function wa_sched_one(Zernio $z, string $id): int
         try { wa_delete_broadcast($z, $new); } catch (ZernioException $ex) {}
         wa_sched_note($id, ['stage' => '', 'new' => '']); return 0;
     }
-    $n = $read($new); $why = wa_broadcast_block($z, $n);
-    if ($why === '' && $at < time() + 60) $why = t('الموعد قريب جدًا.');
-    if ($why === '' && !wa_is_cancelled((string)($read($id)['status'] ?? ''))) $why = t('تغيّرت حالة الحملة الأصلية.');
-    if ($why !== '') { $left('left', $why . ' ' . t('جهّزنا مسودة بلا المستبعدين لتراجعها.')); return 0; }
+    $n = $read($new); $why = note_from(wa_broadcast_block($z, $n));
+    if ($why === '' && $at < time() + 60) $why = note('الموعد قريب جدًا.');
+    if ($why === '' && !wa_is_cancelled((string)($read($id)['status'] ?? ''))) $why = note('تغيّرت حالة الحملة الأصلية.');
+    if ($why !== '') { $left('left', note_list([$why, ' ', note('جهّزنا مسودة بلا المستبعدين لتراجعها.')], '')); return 0; }
 
     // 3) جدولة النسخة في الموعد نفسه، محاولة واحدة
     $o = wa_sched_note($id); wa_sched_note($new, ['uid' => (int)($o['uid'] ?? 0), 'at' => $at] + (!empty($o['ex']['gap']) ? ['ex' => ['gap' => (int)$o['ex']['gap']]] : []));
@@ -198,10 +198,10 @@ function wa_sched_finish(Zernio $z, string $id): int
     wa_sched_note($id, ['stage' => '']);
     if (in_array($st, ['scheduled', 'sending', 'completed'], true)) {
         log_activity('broadcast.schedule', $name . ' ' . gmdate('Y-m-d\TH:i:s\Z', (int)($e['at'] ?? 0)));
-        wa_sched_tell($id, 'ok', function () use ($name, $e) { return t('استُبعد %s من الحملة المجدولة «%s» وبقي موعدها كما هو. المستلمون الآن: %s.', (int)($e['removed'] ?? 0), $name, (int)($e['count'] ?? 0)); }, false);
+        wa_sched_tell($id, 'ok', function () use ($name, $e, $id) { return ['استُبعد %s من الحملة المجدولة «%s» وبقي موعدها كما هو. المستلمون الآن: %s.', (int)($e['removed'] ?? 0), $name, (int)($e['count'] ?? 0), $id]; }, false);
         return 1;
     }
-    wa_sched_tell($id, 'left', function () use ($name) { return t('أُلغيت الحملة المجدولة «%s» لأن فيها من ألغى الاشتراك، ولم تُجدول من جديد: %s', $name, t('جهّزنا مسودة بلا المستبعدين لتراجعها.')); });
+    wa_sched_tell($id, 'left', function () use ($name, $id) { return ['أُلغيت الحملة المجدولة «%s» لأن فيها من ألغى الاشتراك، ولم تُجدول من جديد: %s', $name, note('جهّزنا مسودة بلا المستبعدين لتراجعها.'), $id]; });
     return 0;
 }
 
@@ -217,7 +217,7 @@ function wa_sched_resume(Zernio $z, string $id, array $e): void
             if ($ns === 'draft') wa_delete_broadcast($z, $new); // قد تكون ناقصة
         }
         wa_sched_note($id, ['stage' => '', 'new' => '']);
-        if (wa_is_cancelled($st)) wa_sched_tell($id, 'left', function () use ($e) { return t('أُلغيت الحملة المجدولة «%s» لأن فيها من ألغى الاشتراك، ولم تُجدول من جديد: %s', (string)($e['name'] ?? ''), t('انقطع الاتصال أثناء العمل.')); });
+        if (wa_is_cancelled($st)) wa_sched_tell($id, 'left', function () use ($e, $id) { return ['أُلغيت الحملة المجدولة «%s» لأن فيها من ألغى الاشتراك، ولم تُجدول من جديد: %s', (string)($e['name'] ?? ''), note('انقطع الاتصال أثناء العمل.'), $id]; });
     } catch (Throwable $t) { error_log('wa_sched resume ' . $id . ': ' . $t->getMessage()); }
 }
 

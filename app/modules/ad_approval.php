@@ -52,7 +52,7 @@ function ada_request(int $wid, array $b): void
     db()->prepare("INSERT INTO ad_approvals (workspace_id, build_id, fp, state, asked_by, created_at) VALUES (?, ?, ?, 'pending', ?, UTC_TIMESTAMP())")->execute([$wid, (int)$b['id'], $fp, $me]);
     log_activity('ads.approval_ask', $b['name'] . ' (#' . (int)$b['id'] . ')');
     $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([$wid]);
-    $who = trim((string)(current_user()['name'] ?? '')) ?: t('المساعد الذكي');
+    $who = trim((string)(current_user()['name'] ?? '')) ?: note('المساعد الذكي');
     foreach (array_unique(array_merge($q->fetchAll(PDO::FETCH_COLUMN), ada_approvers($wid))) as $o) if ((int)$o !== $me) crm_notify((int)$o, null, 'adapp', ['طلب %s اعتمادك لإطلاق الحملة «%s».', $who, (string)$b['name']]);
 }
 

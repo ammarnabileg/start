@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $row = null; foreach (frm_spam_list($wid) as $x) if ((int)$x['id'] === (int)($P['id'] ?? 0)) $row = $x;
         if (!$row || !frm_spam_can($wid, $row)) $out(false, t('لم يعد هذا الرد في القائمة.'));
         try { if ($a === 'spam_ok') frm_spam_ok($wid, $row, !empty($P['force'])); else db()->prepare('DELETE FROM frm_spam WHERE id = ? AND workspace_id = ?')->execute([(int)$row['id'], $wid]); } catch (CrmException $e) { $out(false, $e->getMessage()); } catch (Throwable $e) { error_log('spam ok: ' . $e->getMessage()); $out(false, t('تعذّر الحفظ الآن. حاول مرة أخرى.')); }
-        log_activity('form.update', ($a === 'spam_ok' ? t('مشتبه به نُقل إلى الردود') : t('مشتبه به حُذف')) . ': ' . ((string)($row['d']['name'] ?? '') ?: t('بلا اسم'))); $out(true, $a === 'spam_ok' ? t('نُقل إلى الردود.') : t('حُذف.'));
+        log_activity('form.update', note_list([note($a === 'spam_ok' ? 'مشتبه به نُقل إلى الردود' : 'مشتبه به حُذف'), ': ', (string)($row['d']['name'] ?? '') !== '' ? note_raw((string)$row['d']['name']) : note('بلا اسم')], '')); $out(true, $a === 'spam_ok' ? t('نُقل إلى الردود.') : t('حُذف.'));
     }
     if (!in_array($a, ['new', 'dup', 'save', 'delete', 'restore', 'purge', 'toggle', 'site', 'r_done', 'r_undone', 'r_del', 'r_restore', 'r_purge', 'r_lead', 'ver'], true)) $out(false, t('طلب غير صحيح.'));
     if ($a !== 'new' && !$tgt) $out(false, t('هذا النموذج غير موجود. ربما حُذف من نافذة أخرى.'));
@@ -68,16 +68,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strpos($a, 'r_') === 0) {
             $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($P['ids'] ?? '')))))), 0, 500); if (!$ids) $out(false, t('لم تحدد أي رد.')); frm_db(); $in = implode(',', $ids);
             if ($a === 'r_lead') { $c = ['new' => 0, 'link' => 0, 'none' => 0, 'had' => 0]; foreach ($ids as $x) $c[frm_to_lead($wid, $tgt, $x)]++; $n = $c['new'] + $c['link'];
-                $m = array_filter([$c['new'] ? t('أُضيف إلى العملاء: %s', $c['new']) : '', $c['link'] ? t('رُبط بعميل مسجّل من قبل: %s', $c['link']) : '', $c['had'] ? t('مسجّل في العملاء من قبل: %s', $c['had']) : '', $c['none'] ? t('بلا رقم أو بريد صالح: %s', $c['none']) : '']); if ($n) log_activity('form.update', $tgt['title'] . ': ' . t('أُضيف إلى العملاء: %s', $n)); $out($n > 0, implode('. ', $m) . '.', '', ['n' => $n]); }
+                $m = array_filter([$c['new'] ? t('أُضيف إلى العملاء: %s', $c['new']) : '', $c['link'] ? t('رُبط بعميل مسجّل من قبل: %s', $c['link']) : '', $c['had'] ? t('مسجّل في العملاء من قبل: %s', $c['had']) : '', $c['none'] ? t('بلا رقم أو بريد صالح: %s', $c['none']) : '']); if ($n) log_activity('form.update', act_line((string)$tgt['title'], note('أُضيف إلى العملاء: %s', $n))); $out($n > 0, implode('. ', $m) . '.', '', ['n' => $n]); }
             if ($a === 'r_purge') { $q = db()->prepare("SELECT id FROM frm_responses WHERE workspace_id = ? AND form_id = ? AND id IN ($in)"); $q->execute([$wid, $tid]); $n = frm_resp_purge($wid, $q->fetchAll(PDO::FETCH_COLUMN)); }
             else { $q = db()->prepare('UPDATE frm_responses SET ' . ['r_done' => 'done = 1', 'r_undone' => 'done = 0', 'r_del' => 'deleted_at = NOW()', 'r_restore' => 'deleted_at = NULL'][$a] . " WHERE workspace_id = ? AND form_id = ? AND id IN ($in) AND deleted_at IS " . ($a === 'r_restore' ? 'NOT NULL' : 'NULL')); $q->execute([$wid, $tid]); $n = $q->rowCount(); }
-            $m = ['r_done' => 'عُلّم «تمت معالجته»: %s', 'r_undone' => 'أُعيد إلى «بلا معالجة»: %s', 'r_del' => 'حُذف من الردود: %s', 'r_restore' => 'استُعيد من الردود: %s', 'r_purge' => 'حُذف نهائيًا من الردود: %s'][$a]; if ($n && $a !== 'r_done' && $a !== 'r_undone') log_activity($a === 'r_purge' ? 'form.purge' : 'form.update', $tgt['title'] . ': ' . t($m, $n));
+            $m = ['r_done' => 'عُلّم «تمت معالجته»: %s', 'r_undone' => 'أُعيد إلى «بلا معالجة»: %s', 'r_del' => 'حُذف من الردود: %s', 'r_restore' => 'استُعيد من الردود: %s', 'r_purge' => 'حُذف نهائيًا من الردود: %s'][$a]; if ($n && $a !== 'r_done' && $a !== 'r_undone') log_activity($a === 'r_purge' ? 'form.purge' : 'form.update', act_line((string)$tgt['title'], note($m, $n)));
             $out(true, $n || in_array($a, ['r_done', 'r_undone'], true) ? t($m, $n ?: count($ids)) : t('لم يتغير شيء. ربما سبقك زميل إلى هذا الرد.'), '', ['n' => $n]);
         }
         if ($a === 'ver') {
             $v = null; foreach (frm_revs($wid, $tid) as $x) if ((int)$x['id'] === (int)($P['ver'] ?? 0)) $v = $x; if (!$v) $out(false, t('هذه النسخة لم تعد محفوظة.'));
             $n = array_diff_key((array)$v['d'], array_flip(['id', 'on', 'new', 'owner', 'created', 'rev'])) + $tgt; if (!frm_norm($n)['q']) $n['on'] = 0; $f = frm_put($wid, $n, (int)($P['rev'] ?? -1));
-            log_activity('form.update', $f['title'] . ': ' . t('استعادة نسخة %s', fmt_date((string)$v['created_at'], 'd/m/Y H:i'))); $out(true, t('استُعيدت النسخة. النسخة التي كانت قبلها محفوظة في القائمة نفسها.'));
+            log_activity('form.update', act_line((string)$f['title'], note('استعادة نسخة %s', fmt_date((string)$v['created_at'], 'd/m/Y H:i')))); $out(true, t('استُعيدت النسخة. النسخة التي كانت قبلها محفوظة في القائمة نفسها.'));
         }
         // حفظ المحرر
         $f = $tgt; $back = url('forms', ['id' => $tid]);
@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cl = (string)($P['close_at'] ?? ''); if ($cl !== '' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $cl, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]))) $out(false, t('تاريخ الإغلاق غير صحيح.'), $back); $f['close_at'] = $cl;
         $new = !empty($f['new']); if ($new && $q) { $f['on'] = 1; unset($f['new']); }
         if (!$q && $f['on']) { if (empty($f['new'])) $out(false, t('أضف سؤالًا واحدًا على الأقل، أو أوقف استقبال الردود.'), $back); $f['on'] = 0; }
-        $f['q'] = $q; $f = frm_put($wid, $f, empty($P['force']) ? (int)($P['rev'] ?? 0) : null); $df = frm_changes($tgt, $f, frm_user_names()); log_activity('form.update', $f['title'] . ($df !== '' ? ': ' . $df : ''));
+        $f['q'] = $q; $f = frm_put($wid, $f, empty($P['force']) ? (int)($P['rev'] ?? 0) : null); $df = frm_changes($tgt, $f, frm_user_names()); log_activity('form.update', $df !== '' ? act_line((string)$f['title'], $df) : (string)$f['title']);
         $warn = !$q ? t('النموذج مسودة: أضف سؤالًا واحدًا على الأقل ليبدأ استقبال الردود.') : ($f['on'] ? frm_closed_reason($wid, $f) : '');
         $out(true, $new && $f['on'] ? t('حُفظ النموذج، وبدأ استقبال الردود.') : t('تم حفظ النموذج.'), $back, ['live' => $new && $f['on'] ? 1 : 0, 'rev' => (int)$f['rev'], 'q' => $f['q'], 'warn' => $warn]);
     } catch (CrmException $e) { $out(false, $e->getMessage(), $a === 'save' ? url('forms', ['id' => $tid]) : '', ['conflict' => $e->getCode() === 409]); }
