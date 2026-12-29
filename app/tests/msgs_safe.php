@@ -136,6 +136,23 @@ $zero(['fail' => ['504']]); $dr(); $r = $J($run($post(1, 'p=assistant', $dp, tru
 // sequences-02
 $once = function (int $w) use ($run, $req) { return preg_match('/name="once" value="(\w+)"/', $run($req($w, 'p=sequences&id=seq00001')), $m) ? $m[1] : ''; };
 $zero(['slow' => 1500]); $en = ['action' => 'enroll', 'id' => 'seq00001', 'was' => 'active', 'contacts' => ['contact1', 'contact2']]; $show($both([$post(1, 'p=sequences&id=seq00001', $en + ['once' => $once(1)]), $post(2, 'p=sequences&id=seq00001', $en + ['once' => $once(2)])])); $is('enrolled once', $ctl()['en'], ['contact1', 'contact2']);
+// sequences-03 و05 و06، broadcasts-04 و05
+$sq = 'p=sequences&id=seqbig01'; $onceB = function () use ($run, $req, &$sq) { return preg_match('/name="once" value="(\w+)"/', $run($req(1, $sq)), $m) ? $m[1] : ''; }; $ids = function (string $h): array { return array_column(json_decode($h, true)['c'] ?? [], 3, 0); };
+$z->freshen(); $zero(['ens' => 250, 'cts' => 700]); $h = $run($req(1, $sq)); $is('seq opens light', [substr_count($h, 'class="en '), $gets('#/enrollments$#'), $gets('#/v1/contacts$#'), $has($h, 'id="en-more"')], [100, 1, 0, true]);
+$ct = $ids($run($req(1, $sq . '&part=ct&q=p+10', null, true))); $is('ended offered, live hidden', [$ct['contact10'] ?? null, $ct['contact105'] ?? null, isset($ct['contact101']), $ct['contact10'] ?? null], [1, 1, false, 1]);
+$is('digits reach page 4', $ids($run($req(1, $sq . '&part=ct&q=966500000690', null, true))), ['contact690' => 0]);
+$p = $J($run($req(1, $sq . '&part=en&s=completed', null, true))); $is('status page', [$p['n'], $p['next'], substr_count($p['h'], 'data-s="completed"')], [25, 0, 25]);
+$p = $J($run($req(1, $sq . '&part=en&skip=200', null, true))); $is('last page', [$p['n'], $p['next']], [50, 0]);
+$p = $J($run($req(1, $sq . '&part=en&q=P+249', null, true))); $is('search beyond first page', [$p['n'], strpos($p['h'], 'contact249') > 0], [1, true]);
+$is('reach from all', $J($run($req(1, $sq . '&part=rc', null, true)))['r'], [100, 10]);
+$f = ['action' => 'enroll', 'id' => 'seqbig01', 'was' => 'active', 'contacts' => ['contact10', 'contact20', 'contact1', 'contact300']];
+$run($post(1, $sq, $f + ['once' => $onceB(), 'again' => ['contact10', 'contact1']])); $is('only chosen ended person again', $ctl()['en'], ['contact10', 'contact300']);
+$zero(['ens' => 250, 'cts' => 700, 'deny' => 1]); $sq = 'p=sequences&id=seqbig02'; $f['id'] = 'seqbig02'; $h = $run($post(1, $sq, ['contacts' => ['contact20'], 'again' => ['contact20'], 'once' => $onceB()] + $f)); $is('refused re-enrol is said', [$has($h, 'لم تقبل خدمة واتساب إعادة تسجيل 1'), $has($h, 'سُجّل 0')], [true, false]);
+$zero(['ens' => 0, 'cts' => 0, 'deny' => 0]); $mkS = function (array $st) use ($run, $post, $req) { $o = preg_match('/name="once" value="(\w+)"/', $run($req(1, 'p=sequences&new=1')), $m) ? $m[1] : ''; return $run($post(1, 'p=sequences', ['action' => 'create', 'name' => 'T', 'once' => $o, 'steps' => $st])); };
+foreach (['-5', '99999999', '', '1.5', '600000'] as $d) { $h = $mkS([['on' => 1, 'template' => 'tpl|ar', 'delay' => '0', 'unit' => 'm'], ['on' => 1, 'template' => 'tpl|ar', 'delay' => $d, 'unit' => 'm']]); $is("delay '$d' refused", $has($h, 'مدة الخطوة 2 غير صحيحة'), true); }
+$zero(['bcl' => 130]); $h = $run($req(1, 'p=broadcasts')); $is('own number campaigns found', [$has($h, 'Camp 71<') || $has($h, 'Camp 71 '), $has($h, 'Camp 70 '), $has($h, 'Camp 120 '), $has($h, 'Camp 121 ')], [true, false, true, false]);
+$is('next starts where it stopped', preg_match('/skip=(\d+)/', $h, $m) ? $m[1] : '', '120'); $h = $run($req(1, 'p=broadcasts&skip=120&back=0')); $is('second page', [$has($h, 'Camp 121 '), $has($h, 'Camp 130 '), $has($h, 'Camp 120 ')], [true, true, false]);
+$z->freshen(); $zero(['bcl' => 0, 'cts' => 700]); $h = $run($req(1, 'p=broadcasts&new=1')); $is('contacts pages once', [$gets('#/v1/contacts$#'), $has($h, '"contact700"'), $has($h, 'value="odd"')], [4, true, true]); $zero(['cts' => 0]);
 // broadcasts-02 و03
 $bc = function (string $id) { return ['_id' => $id, 'name' => 'B', 'status' => 'draft', 'accountId' => 'acc_wa1', 'profileId' => 'prof1', 'platform' => 'whatsapp', 'recipientCount' => 3, 'createdAt' => gmdate('c'), 'template' => ['name' => 'tpl', 'language' => 'ar']]; };
 $go = ['action' => 'send', 'confirm' => 1, 'expected' => 3];

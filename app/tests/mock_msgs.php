@@ -56,8 +56,16 @@ elseif ($u === '/v1/workflows') {
     else $do('workflow', function () use (&$s, $b) { $id = 'wf' . ++$s['n']; $s['wf'][$id] = ['_id' => $id, 'name' => $b['name'], 'accountId' => $b['accountId'] ?? 'acc_fb1', 'status' => 'draft', 'nodes' => $b['nodes'] ?? [], 'body' => json_encode($b, JSON_UNESCAPED_UNICODE)]; return ['workflow' => $s['wf'][$id]]; });
 } elseif (preg_match('#^/v1/workflows/(\w+)/(activate|pause)$#', $u, $q)) $do('wf ' . $q[2], function () use (&$s, $q) { $s['wf'][$q[1]]['status'] = $q[2] === 'pause' ? 'paused' : 'active'; return ['workflow' => $s['wf'][$q[1]]]; });
 elseif (preg_match('#^/v1/workflows/(\w+)$#', $u, $q)) $r = ['workflow' => $s['wf'][$q[1]] ?? []];
+elseif ($u === '/v1/contacts' && !empty($s['cts'])) { // قائمة كبيرة بصفحات وبحث بالاسم
+    $l = ($_GET['isSubscribed'] ?? '') === 'false' ? [] : range(1, (int)$s['cts']); if (($sq = strtolower($_GET['search'] ?? '')) !== '') $l = array_values(array_filter($l, function ($i) use ($sq) { return strpos("p $i", $sq) !== false; }));
+    $sk = (int)($_GET['skip'] ?? 0); $lm = (int)($_GET['limit'] ?? 50);
+    $r = ['contacts' => array_map(function ($i) { return ['_id' => 'contact' . $i, 'name' => "P $i", 'phone' => '9665' . sprintf('%08d', $i), 'platformIdentifier' => '9665' . sprintf('%08d', $i), 'isSubscribed' => true, 'tags' => $i % 2 ? ['odd'] : []]; }, array_slice($l, $sk, $lm)), 'filters' => ['tags' => ['odd']], 'pagination' => ['hasMore' => $sk + $lm < count($l), 'total' => count($l)]];
+}
 elseif ($u === '/v1/contacts') $r = ['contacts' => ($_GET['isSubscribed'] ?? '') === 'false' ? [] : array_map(function ($i) { return ['_id' => 'contact' . $i, 'name' => "P $i", 'phone' => '96650000000' . $i, 'isSubscribed' => true, 'updatedAt' => gmdate('c', time() - 9e5)]; }, range(1, 3)), 'pagination' => ['hasMore' => false, 'total' => 3]];
 elseif ($u === '/v1/whatsapp/templates') $r = ['templates' => [['name' => 'tpl', 'language' => 'ar', 'status' => 'APPROVED']]];
+elseif ($u === '/v1/broadcasts' && $m === 'GET' && !empty($s['bcl'])) { // أول 70 حملة لرقم آخر
+    $sk = (int)($_GET['skip'] ?? 0); $l = range(1, (int)$s['bcl']); $r = ['broadcasts' => array_map(function ($i) { return ['id' => 'bl' . $i, 'name' => "Camp $i", 'status' => 'completed', 'accountId' => $i <= 70 ? 'acc_wa2' : 'acc_wa1', 'profileId' => 'prof1']; }, array_slice($l, $sk, 50)), 'pagination' => ['hasMore' => $sk + 50 < count($l), 'total' => count($l)]];
+}
 elseif (preg_match('#^/v1/broadcasts/(\w+)(?:/(\w+))?$#', $u, $q)) {
     $id = $q[1]; $o = $q[2] ?? '';
     if (!isset($s['bc'][$id])) $code = 404;
@@ -67,9 +75,13 @@ elseif (preg_match('#^/v1/broadcasts/(\w+)(?:/(\w+))?$#', $u, $q)) {
     else $r = ['broadcast' => $s['bc'][$id]];
 } elseif (preg_match('#^/v1/sequences/(\w+)(?:/(\w+))?$#', $u, $q)) {
     $o = $q[2] ?? '';
-    if ($o === 'enrollments') $r = ['enrollments' => array_map(function ($c) { return ['_id' => 'en_' . $c, 'contactId' => $c]; }, $s['en']), 'pagination' => ['hasMore' => false, 'total' => count($s['en'])]];
-    elseif ($o === 'enroll') $do('enroll', function () use (&$s, $b) { $s['en'] = array_merge($s['en'], $b['contactIds']); return ['enrolled' => count($b['contactIds'])]; });
-    else $r = ['sequence' => ['_id' => $q[1], 'name' => 'Seq', 'status' => 'active', 'accountId' => 'acc_wa1', 'profileId' => 'prof1', 'steps' => []]];
+    if ($o === 'enrollments' && !empty($s['ens'])) { // [العدد]: المضاعف 10 أكمل، والمضاعف 7 خرج
+        $l = array_values(array_filter(array_map(function ($i) { return ['_id' => 'e' . $i, 'contactId' => 'contact' . $i, 'contactName' => "P $i", 'platformIdentifier' => '9665' . sprintf('%08d', $i), 'status' => $i % 10 ? ($i % 7 ? 'active' : 'exited') : 'completed', 'stepsSent' => $i % 10 ? 1 : 2]; }, range(1, (int)$s['ens'])), function ($x) { return empty($_GET['status']) || $x['status'] === $_GET['status']; }));
+        $sk = (int)($_GET['skip'] ?? 0); $lm = (int)($_GET['limit'] ?? 50); $r = ['enrollments' => array_slice($l, $sk, $lm), 'pagination' => ['hasMore' => $sk + $lm < count($l), 'total' => count($l)]];
+    }
+    elseif ($o === 'enrollments') $r = ['enrollments' => array_map(function ($c) { return ['_id' => 'en_' . $c, 'contactId' => $c]; }, $s['en']), 'pagination' => ['hasMore' => false, 'total' => count($s['en'])]];
+    elseif ($o === 'enroll') $do('enroll', function () use (&$s, $b) { $s['en'] = array_merge($s['en'], $b['contactIds']); return ['enrolled' => empty($s['deny']) ? count($b['contactIds']) : 0]; });
+    else $r = ['sequence' => ['_id' => $q[1], 'name' => 'Seq', 'status' => 'active', 'accountId' => 'acc_wa1', 'profileId' => 'prof1', 'totalEnrolled' => (int)($s['ens'] ?? 0), 'steps' => empty($s['ens']) ? [] : [['delayMinutes' => 0, 'template' => ['name' => 'tpl', 'language' => 'ar']], ['delayMinutes' => 60, 'template' => ['name' => 'tpl', 'language' => 'ar']]]]];
 }
 ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);
 if ($slow) usleep($slow * 1000); // نُفّذ الطلب وتأخر رده: يصل الطلب الثاني وهو معلّق
