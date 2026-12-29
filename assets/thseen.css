@@ -3869,3 +3869,6 @@ main .adq{width:24px;height:24px;min-height:24px}
 /* قاعدة المعرفة: «النسخ السابقة» ظاهرة على الجوال، وشريط التعديل غير المرسل */
 @media (max-width:639px){.kb-hist{display:inline-flex}.kb-form>div:first-of-type{flex-wrap:wrap}.kb-form>div:first-of-type>div:last-child{flex-wrap:wrap}}
 .kb-draft{flex-wrap:wrap}
+/* مكتبة الوسائط: شارة الدقة المنخفضة مقروءة في الوضعين، والبعيد عن الشاشة لا يُرسم */
+.mx-low{background:#FFF5DA;color:#8B5A08;border-radius:4px}html.dark .mx-low{background:#3a2a08;color:#F5C75B}
+div.mx-it{content-visibility:auto;contain-intrinsic-size:auto 124px}
