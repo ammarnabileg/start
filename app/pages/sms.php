@@ -195,7 +195,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
             <p class="text-sm text-amber-700"><?= e(t('مفيش رقم من أرقام الشركة شغال عليه SMS. فعّل الـ SMS على رقم من لوحة التكامل أو اشتري رقم بيبعت SMS.')) ?></p>
             <a class="link text-sm" href="<?= e(url('sms_mine')) ?>"><?= e(t('أو ابعت من رقمك نفسه ←')) ?></a>
           <?php else: ?>
-            <form method="post" id="sms-form" data-fx-reload class="space-y-4">
+            <form method="post" id="sms-form" data-fx-reload data-guard class="space-y-4">
               <?= csrf_field() ?>
               <div>
                 <span class="label" id="sms-fl"><?= e(t('من رقم')) ?></span>
@@ -212,7 +212,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
                   <?php if ($gate): ?>
                     <label class="cursor-pointer"><input type="radio" name="from" value="mine" data-kind="mine" class="peer sr-only" <?= $pick === 'mine' ? 'checked' : '' ?>>
                       <span class="flex items-center gap-3 rounded-xl border border-ink-200 px-3 py-2 peer-checked:border-lime-600 peer-checked:bg-lime-50 peer-checked:ring-2 peer-checked:ring-lime-200 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 transition">
-                        <span class="w-7 h-7 rounded-lg bg-lime-600 text-white text-[11px] font-bold flex items-center justify-center">SIM</span>
+                        <span class="w-7 h-7 rounded-lg bg-lime-700 text-white text-[11px] font-bold flex items-center justify-center">SIM</span>
                         <span class="flex-1 min-w-0"><span class="block font-medium text-ink-900 text-sm"><?= e(t('رقمي (من الموبايل)')) ?></span><span class="block text-[11px] text-ink-500"><?= e(t('من باقة الخط نفسه · مش بيتحسب على الاشتراك')) ?></span></span>
                       </span></label>
                   <?php endif; ?>
@@ -296,7 +296,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
                     <span class="rounded-full text-[11px] px-1.5 py-0.5 <?= $chCls[$c['ch']] ?>"><?= e($chLabel[$c['ch']]) ?></span>
                     <span class="ms-auto text-[11px] text-ink-500 whitespace-nowrap"><?= e($c['at'] ? fmt_date(date('c', $c['at']), 'd/m H:i') : '') ?></span></span>
                   <span class="flex items-center gap-2"><span class="text-sm text-ink-500 truncate flex-1" dir="auto"><?= e($c['last']) ?></span>
-                    <?php if ($c['unread']): ?><span class="rounded-full bg-lime-600 text-white text-[11px] px-1.5"><?= $c['unread'] ?></span><?php endif; ?></span>
+                    <?php if ($c['unread']): ?><span class="rounded-full bg-lime-700 text-white text-[11px] px-1.5"><?= $c['unread'] ?></span><?php endif; ?></span>
                 </span>
               </<?= $tg ?>>
             <?php endforeach; ?>

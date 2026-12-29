@@ -20,7 +20,7 @@ $tag = trim((string)(is_string($_GET['tag'] ?? '') ? $_GET['tag'] ?? '' : ''));
 $sub = (string)($_GET['sub'] ?? '');
 if (!in_array($sub, ['', 'true', 'false'], true)) $sub = '';
 $skip = max(0, min(100000, (int)($_GET['skip'] ?? 0)));
-$keep = array_filter(['q' => $q, 'tag' => $tag, 'sub' => $sub, 'skip' => $skip ?: null], function ($v) { return $v !== null && $v !== ''; });
+$keep = array_filter(['wa' => count($accounts) > 1 ? $acc : null, 'q' => $q, 'tag' => $tag, 'sub' => $sub, 'skip' => $skip ?: null], function ($v) { return $v !== null && $v !== ''; });
 $back = url('contacts', $keep);
 $ctKey = 'wa_ct_form_' . (int)ws('id');
 
@@ -146,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
         }
         $form = $back;
     } catch (ZernioException $ex) {
-        flash('error', $ex->getMessage());
+        flash('error', ads_unknown($ex) ? t('انقطع الاتصال قبل أن يصل التأكيد، وربما نُفّذ طلبك. راجع القائمة قبل أن تعيد المحاولة.') : $ex->getMessage());
         if ($action === 'import') $form = url('contacts', $keep + ['import' => 1]);
     }
     redirect($form);
@@ -161,7 +161,7 @@ $limit = 50;
 $editId = $canEdit && is_string($_GET['edit'] ?? null) && wa_valid_id($_GET['edit']) ? $_GET['edit'] : '';
 if ($z && !$apiError && $acc) {
     try {
-        $r = wa_contacts($z, ['search' => $q !== '' ? $q : null, 'tag' => $tag !== '' ? $tag : null, 'isSubscribed' => $sub ?: null, 'limit' => $limit, 'skip' => $skip]);
+        $r = wa_contacts($z, ['accountId' => $acc, 'search' => $q !== '' ? $q : null, 'tag' => $tag !== '' ? $tag : null, 'isSubscribed' => $sub ?: null, 'limit' => $limit, 'skip' => $skip]);
         $contacts = array_values(array_filter($r['contacts'] ?? [], function ($c) use ($accounts) { return wa_owned($c, $accounts); }));
         $allTags = $r['filters']['tags'] ?? [];
         $total = (int)($r['pagination']['total'] ?? count($contacts));
@@ -185,9 +185,9 @@ render(t('جهات الاتصال'), 'contacts', function () use ($z, $accounts,
     if (!$acc) { wa_no_account_box(); return; }
     wa_account_picker($accounts, $acc, 'contacts');
     $outs = wa_optouts(); $filtered = $q !== '' || $tag !== '' || $sub !== '' || $skip > 0;
-    $tagLinks = function ($tags) use ($q, $sub) {
+    $tagLinks = function ($tags) use ($q, $sub, $keep) {
         $h = '';
-        foreach ((array)$tags as $t) $h .= '<a href="' . e(url('contacts', array_filter(['tag' => $t, 'q' => $q, 'sub' => $sub], 'strlen'))) . '" class="badge msgx-tag hover:bg-ink-200">' . e($t) . '</a> ';
+        foreach ((array)$tags as $t) $h .= '<a href="' . e(url('contacts', array_filter(['wa' => $keep['wa'] ?? '', 'tag' => $t, 'q' => $q, 'sub' => $sub], 'strlen'))) . '" class="badge msgx-tag hover:bg-ink-200">' . e($t) . '</a> ';
         return $h;
     };
     $add = $canEdit ? '<a href="' . e(url('contacts', $keep + ['import' => 1])) . '" class="btn-ghost">' . e(t('استيراد CSV')) . '</a><a href="' . e(url('contacts', $keep + ['new' => 1])) . '" class="btn-primary">' . ui_icon('plus', 'w-4 h-4') . e(t('جهة اتصال')) . '</a>' : '';
@@ -212,7 +212,7 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
 
     <?php if ($edit || $isNew): $c = $edit ?: []; $v = function ($k, $d = '') use ($c, $old) { return (string)($old[$k] ?? ($c[$k] ?? $d)); };
       $wasOut = $edit && (empty($c['isSubscribed']) || wa_opted_out(wa_contact_phone($c), $outs)); $on = $old ? !empty($old['isSubscribed']) : ($edit && !$wasOut); ?>
-    <form method="post" data-no-ajax class="card p-5 mb-4 space-y-3" id="ct-form">
+    <form method="post" data-no-ajax class="card p-5 mb-4 space-y-3" id="ct-form" data-guard>
       <?= csrf_field() ?><?= wa_once_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="<?= e($editId) ?>"><input type="hidden" name="rev" value="<?= e($c ? wa_contact_rev($c) : '') ?>"><input type="hidden" name="wa" value="<?= e((string)$acc) ?>">
       <div class="flex items-start justify-between gap-3"><h2 class="font-semibold"><?= e($edit ? t('تعديل جهة اتصال') : t('جهة اتصال جديدة')) ?></h2><a href="<?= e($back) ?>" class="btn-ghost"><?= e(t('إلغاء')) ?></a></div>
       <div class="grid sm:grid-cols-2 gap-3">
