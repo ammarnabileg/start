@@ -3985,3 +3985,15 @@ html:not(.dark) :is(#pr,.pr-menu,.pr-qwa,.pr-bf,#pr-dlg) :is(.pr-num.x,.pr-nm.di
 iframe.mc-se{display:block;width:100%;height:130px;min-height:130px;padding:0;background:#fff}iframe.mc-se[hidden],.mc-sh[hidden]{display:none}.mc-sg>small{display:block;margin-top:.25rem;color:rgb(var(--ink-600));font-size:.8rem}.mc-sh{font-family:monospace;font-size:.8rem;margin:.6rem 0}.mc-sn{margin:.25rem 0 .6rem;color:#B42318;font-size:.84rem}.dark .mc-sn{color:#FDA29B}.mc-sg .mi-ln{flex-wrap:wrap}.mc-sg [aria-pressed=true]{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
 /* شركة المرسل في البريد */
 .mi-og{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;margin-top:.8rem;padding:.55rem .75rem;border:1px solid rgb(var(--ink-200));border-radius:10px;font-size:.86rem}.mi-og p{margin:0;overflow-wrap:anywhere}.mi-og div{display:flex;flex-wrap:wrap;gap:.4rem}.mi-og bdi{color:rgb(var(--ink-600))}.mi-og a{text-decoration:underline}.mi-og .mi-er{flex-basis:100%}
+
+/* السلاسل: معاينة المحادثة بألوان ثابتة في الوضعين، ومساحات لمس */
+#sq-tl{background:#e7ddd3;color:#2f3b42}
+#sq-tl .sq-tm{background:#fff;color:#2f3b42}
+#sq-tl .sq-bb{background:#d9fdd3;color:#112119}
+#sq-tl .sq-b0{background:#f6f1ec;color:#4a555b}
+.enr{min-height:44px}
+.enr input{width:20px;height:20px;flex:none}
+.sq-un{min-height:40px}
+#wa-new .wa-crow{min-height:40px}
+#wa-new .wa-crow input,#wa-new input[type=radio],#wa-new #modeTags input,.bc-ok input{width:20px;height:20px;flex:none}
+.bc-ok input{margin-top:1px}
