@@ -82,15 +82,15 @@ function tg_add(string $in, bool $apollo = true): array
         $ext = !empty($o['id']) ? mb_substr((string)$o['id'], 0, 64) : tg_ext($d);
         if ($c = $by('ext_id = ?', [$ext])) return tg_back($c);
         $s = function ($k, $n) use ($o) { return is_scalar($o[$k] ?? null) && (string)$o[$k] !== '' ? mb_substr((string)$o[$k], 0, $n) : null; };
-        db()->prepare('INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, phone, source, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'manual\', 0, 0)')
-            ->execute([$wid, $ext, $s('name', 255) ?? $d, $d, $s('industry', 160), isset($o['estimated_num_employees']) ? max(0, (int)$o['estimated_num_employees']) : null, $s('city', 120), $s('country', 120), $s('logo_url', 500), $s('linkedin_url', 500), mb_substr((string)crm_org_phone($o), 0, 40) ?: null]);
-        $c = $by('ext_id = ?', [$ext]); if (!$c) throw new RuntimeException('tg insert'); return ['id' => (int)$c['id'], 'dup' => false, 'back' => false];
+        $in1 = db()->prepare('INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, industry, employees, city, country, logo, linkedin, phone, source, first_batch, last_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'manual\', 0, 0)');
+        $in1->execute([$wid, $ext, $s('name', 255) ?? $d, $d, $s('industry', 160), isset($o['estimated_num_employees']) ? max(0, (int)$o['estimated_num_employees']) : null, $s('city', 120), $s('country', 120), $s('logo_url', 500), $s('linkedin_url', 500), mb_substr((string)crm_org_phone($o), 0, 40) ?: null]);
+        $c = $by('ext_id = ?', [$ext]); if (!$c) throw new RuntimeException('tg insert'); return ['id' => (int)$c['id'], 'dup' => !$in1->rowCount(), 'back' => false]; // أضافها زميل في اللحظة نفسها
     }
     $name = trim((string)preg_replace('/\s+/u', ' ', $in)); if (mb_strlen($name) < 2 || !preg_match('/[\p{L}\p{N}]{2}/u', $name)) throw new CrmException(t('اكتب اسم الشركة كاملًا.'));
     if ($c = $by('LOWER(name) = LOWER(?)', [$name])) return tg_back($c);
     $ext = 'name:' . md5(mb_strtolower($name));
-    db()->prepare('INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, source, first_batch, last_batch) VALUES (?, ?, ?, \'manual\', 0, 0)')->execute([$wid, $ext, $name]);
-    $c = $by('ext_id = ?', [$ext]); if (!$c) throw new RuntimeException('tg insert'); return ['id' => (int)$c['id'], 'dup' => false, 'back' => false];
+    $in1 = db()->prepare('INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, source, first_batch, last_batch) VALUES (?, ?, ?, \'manual\', 0, 0)'); $in1->execute([$wid, $ext, $name]);
+    $c = $by('ext_id = ?', [$ext]); if (!$c) throw new RuntimeException('tg insert'); return ['id' => (int)$c['id'], 'dup' => !$in1->rowCount(), 'back' => false];
 }
 
 /** ملخص قاعدة المعرفة اللي الذكاء الاصطناعي بيحلله */
@@ -196,7 +196,7 @@ function tg_list(?int $owner = null, int $max = 100000): array
 {
     $own = $owner === null ? 'l.id IS NOT NULL' : 'l.id IS NOT NULL AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')';
     $st = db()->prepare("SELECT c.id, c.name, c.domain, c.industry, c.employees, c.city, c.country, c.logo, c.source, c.enriched_at, COUNT(l.id) all_n, COALESCE(SUM(IF($own, 1, 0)), 0) people_n, COUNT(l.id) - COALESCE(SUM(IF($own, 1, 0)), 0) mates_n, SUM(IF($own AND l.phone IS NOT NULL AND l.phone <> '', 1, 0)) phones, SUM(IF($own AND l.email IS NOT NULL AND l.email <> '', 1, 0)) emails,
-        SUM(IF(l.stage = 'won', 1, 0)) won_n, SUM(IF(l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF($own AND l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
+        SUM(IF(l.pipeline = 'sales' AND l.stage = 'won', 1, 0)) won_n, SUM(IF(l.pipeline = 'sales' AND l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.pipeline = 'sales' AND l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.pipeline = 'sales', 1, 0)) sale_n, SUM(IF(l.pipeline = 'sales' AND l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF($own AND l.pipeline = 'sales' AND l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
         FROM crm_companies c LEFT JOIN crm_leads l FORCE INDEX (ws_company) ON l.company_id = c.id AND l.workspace_id = c.workspace_id
         WHERE c.workspace_id = ? AND c.hidden = 0 GROUP BY c.id ORDER BY c.id DESC LIMIT " . max(1, $max));
     $st->execute([(int)ws('id')]); return $st->fetchAll();
@@ -237,17 +237,41 @@ function tg_country(?string $raw): string
     return $x ? (string)($x[lang() === 'ar' ? 'ar' : 'en'] ?? $iso) : trim((string)$raw);
 }
 /** اسم المجال أو المدينة بالعربية من قائمة ثابتة، وما ليس فيها يبقى كما هو */
-function tg_ar(string $k, string $v): string
+function tg_ar(string $k, string $v, bool $back = false): string
 {
-    $v = trim($v); if ($v === '' || lang() !== 'ar') return $v; static $m = [];
+    $v = trim($v); if ($v === '') return $v; static $m = [];
+    if (lang() !== 'ar') return $k === 'ind' && !$back && $v === mb_strtolower($v) ? mb_strtoupper(mb_substr($v, 0, 1)) . preg_replace_callback('/(?<=[\s\/&-])(?!(?:and|or|of|for|the)\b)\p{Ll}/u', function ($x) { return mb_strtoupper($x[0]); }, mb_substr($v, 1)) : $v;
     if (!$m) foreach (['ind' => 'accounting=المحاسبة|airlines/aviation=الطيران|apparel & fashion=الملابس والأزياء|architecture & planning=العمارة والتخطيط|automotive=السيارات|aviation & aerospace=الطيران والفضاء|banking=الخدمات المصرفية|biotechnology=التقنية الحيوية|broadcast media=الإعلام المرئي والمسموع|building materials=مواد البناء|business supplies & equipment=مستلزمات الأعمال|capital markets=أسواق المال|chemicals=الكيماويات|civic & social organization=المنظمات المجتمعية|civil engineering=الهندسة المدنية|commercial real estate=العقارات التجارية|computer & network security=أمن الشبكات والمعلومات|computer hardware=عتاد الحاسوب|computer networking=شبكات الحاسوب|computer software=البرمجيات|construction=المقاولات والبناء|consumer electronics=الإلكترونيات الاستهلاكية|consumer goods=السلع الاستهلاكية|consumer services=خدمات المستهلك|cosmetics=مستحضرات التجميل|defense & space=الدفاع والفضاء|design=التصميم|e-learning=التعليم الإلكتروني|education management=إدارة التعليم|electrical/electronic manufacturing=صناعة الكهرباء والإلكترونيات|entertainment=الترفيه|environmental services=الخدمات البيئية|events services=تنظيم الفعاليات|facilities services=خدمات المرافق|farming=الزراعة|financial services=الخدمات المالية|food & beverages=الأغذية والمشروبات|food production=إنتاج الأغذية|furniture=الأثاث|glass, ceramics & concrete=الزجاج والسيراميك والخرسانة|government administration=الإدارة الحكومية|government relations=العلاقات الحكومية|health, wellness & fitness=الصحة واللياقة|higher education=التعليم العالي|hospital & health care=المستشفيات والرعاية الصحية|hospitality=الضيافة|human resources=الموارد البشرية|import & export=الاستيراد والتصدير|industrial automation=الأتمتة الصناعية|information services=خدمات المعلومات|information technology & services=تقنية المعلومات وخدماتها|insurance=التأمين|international trade & development=التجارة والتنمية الدولية|internet=الإنترنت|investment banking=الخدمات المصرفية الاستثمارية|investment management=إدارة الاستثمار|law practice=المحاماة|legal services=الخدمات القانونية|leisure, travel & tourism=السفر والسياحة|logistics & supply chain=الخدمات اللوجستية وسلاسل الإمداد|luxury goods & jewelry=السلع الفاخرة والمجوهرات|machinery=الآلات|management consulting=الاستشارات الإدارية|maritime=النقل البحري|market research=أبحاث السوق|marketing & advertising=التسويق والإعلان|mechanical or industrial engineering=الهندسة الميكانيكية والصناعية|media production=الإنتاج الإعلامي|medical devices=الأجهزة الطبية|medical practice=العيادات الطبية|military=القطاع العسكري|mining & metals=التعدين والمعادن|nonprofit organization management=المنظمات غير الربحية|oil & energy=النفط والطاقة|online media=الإعلام الرقمي|outsourcing/offshoring=خدمات التعهيد|package/freight delivery=الشحن والتوصيل|packaging & containers=التغليف والعبوات|petrochemicals=البتروكيماويات|pharmaceuticals=الأدوية|plastics=البلاستيك|printing=الطباعة|professional training & coaching=التدريب المهني|public relations & communications=العلاقات العامة والاتصال|public safety=السلامة العامة|publishing=النشر|railroad manufacture=صناعة السكك الحديدية|real estate=العقارات|renewables & environment=الطاقة المتجددة والبيئة|research=الأبحاث|restaurants=المطاعم|retail=تجارة التجزئة|security & investigations=الأمن والحراسة|semiconductors=أشباه الموصلات|sports=الرياضة|staffing & recruiting=التوظيف|supermarkets=المتاجر الكبرى|telecommunications=الاتصالات|textiles=المنسوجات|transportation/trucking/railroad=النقل البري والسكك الحديدية|utilities=المرافق العامة|venture capital & private equity=رأس المال الجريء|warehousing=التخزين|wholesale=تجارة الجملة|wireless=الاتصالات اللاسلكية', 'city' => 'riyadh=الرياض|jeddah=جدة|mecca=مكة المكرمة|makkah=مكة المكرمة|medina=المدينة المنورة|dammam=الدمام|al khobar=الخبر|khobar=الخبر|dhahran=الظهران|al jubail=الجبيل|jubail=الجبيل|yanbu=ينبع|rabigh=رابغ|tabuk=تبوك|abha=أبها|khafji=الخفجي|al-kharj=الخرج|al kharj=الخرج|az zulfi=الزلفي|al qatif=القطيف|qatif=القطيف|hail=حائل|jazan=جازان|najran=نجران|buraidah=بريدة|taif=الطائف|al hofuf=الهفوف|neom=نيوم|dubai=دبي|abu dhabi=أبوظبي|sharjah=الشارقة|ajman=عجمان|doha=الدوحة|manama=المنامة|kuwait city=مدينة الكويت|muscat=مسقط|cairo=القاهرة|giza=الجيزة|alexandria=الإسكندرية|amman=عمّان|beirut=بيروت|baghdad=بغداد|basra=البصرة|erbil=أربيل|damascus=دمشق|casablanca=الدار البيضاء|rabat=الرباط|tunis=تونس|algiers=الجزائر|tripoli=طرابلس|khartoum=الخرطوم'] as $g => $l) foreach (explode('|', $l) as $x) { [$a, $b] = explode('=', $x, 2); $m[$g][$a] = $b; }
+    if ($back) return (string)(array_search($v, $m[$k], true) ?: $v); // ما يكتبه المستخدم بالعربية يُحفظ بمفتاحه، فلا يظهر المجال مرتين في التصفية
     return $m[$k][str_replace(' and ', ' & ', mb_strtolower($v))] ?? $v;
 }
 /** المدينة والدولة بلغة الواجهة وفاصلتها */
 function tg_place(array $r): string { return implode(lang() === 'ar' ? '، ' : ', ', array_filter([tg_ar('city', (string)($r['city'] ?? '')), tg_country((string)($r['country'] ?? ''))], 'strlen')); }
 
 /** الشركات المزالة. back_n = عملاء جدد منها بعد إزالتها، وهي أولًا */
-function tg_removed(int $n = 500): array { $st = db()->prepare('SELECT c.id, c.name, c.domain, (SELECT COUNT(*) FROM crm_leads l WHERE l.workspace_id = c.workspace_id AND l.company_id = c.id AND l.created_at > c.hidden_at) back_n FROM crm_companies c WHERE c.workspace_id = ? AND c.hidden = 1 ORDER BY back_n > 0 DESC, c.id DESC LIMIT ' . $n); $st->execute([(int)ws('id')]); return $st->fetchAll(); }
+function tg_removed(string $q = '', int $off = 0, int $n = 100): array { $l = '%' . addcslashes($q, '%_\\') . '%'; $st = db()->prepare('SELECT c.id, c.name, c.domain, (SELECT COUNT(*) FROM crm_leads l WHERE l.workspace_id = c.workspace_id AND l.company_id = c.id AND l.created_at > c.hidden_at) back_n FROM crm_companies c WHERE c.workspace_id = ? AND c.hidden = 1 AND (? = \'\' OR c.name LIKE ? OR c.domain LIKE ?) ORDER BY back_n > 0 DESC, c.id DESC LIMIT ' . $n . ' OFFSET ' . max(0, $off)); $st->execute([(int)ws('id'), $q, $l, $l]); return $st->fetchAll(); }
+function tg_removed_n(string $q = ''): int { $l = '%' . addcslashes($q, '%_\\') . '%'; $st = db()->prepare('SELECT COUNT(*) FROM crm_companies WHERE workspace_id = ? AND hidden = 1 AND (? = \'\' OR name LIKE ? OR domain LIKE ?)'); $st->execute([(int)ws('id'), $q, $l, $l]); return (int)$st->fetchColumn(); }
+/** حقول التعديل اليدوي كما تظهر للمستخدم بلغته */
+function tg_form(array $c): array { return ['name' => (string)$c['name'], 'industry' => tg_ar('ind', (string)$c['industry']), 'employees' => (int)$c['employees'] ? (string)(int)$c['employees'] : '', 'city' => tg_ar('city', (string)$c['city']), 'country' => tg_country((string)$c['country']), 'phone' => (string)$c['phone'], 'linkedin' => (string)$c['linkedin']]; }
+/** تعديل بيانات الشركة. يُكتب ما تغيّر عن القيمة التي فُتح عليها النموذج فقط. يرجع أسماء الحقول التي غيّرها زميل في الأثناء، ولا يُكتب شيء إن وُجدت */
+function tg_edit(int $id, array $in, array $was): array
+{
+    $wid = (int)ws('id'); $mx = ['name' => 255, 'industry' => 160, 'employees' => 12, 'city' => 120, 'country' => 120, 'phone' => 40, 'linkedin' => 500]; $new = [];
+    foreach ($mx as $k => $m) if (isset($in[$k], $was[$k]) && is_string($in[$k]) && is_string($was[$k])) { $x = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $in[$k])); if ($x === trim($was[$k])) continue; if (mb_strlen($x) > $m) throw new CrmException(t('النص أطول من المسموح.')); $new[$k] = $x; }
+    if (isset($new['name']) && $new['name'] === '') throw new CrmException(t('اكتب اسم الشركة.'));
+    if (($new['employees'] ?? '') !== '') { $e = str_replace([',', '٬', ' '], '', strtr($new['employees'], array_combine(['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'], range(0, 9)))); if (!preg_match('/^\d{1,8}$/', $e)) throw new CrmException(t('عدد الموظفين رقم صحيح، مثل: 250')); $new['employees'] = $e; }
+    if (($new['phone'] ?? '') !== '' && !preg_match('/^\+?[\d\s().-]{5,}$/', $new['phone'])) throw new CrmException(t('رقم الهاتف غير صحيح.'));
+    if (($new['linkedin'] ?? '') !== '') { if (!preg_match('~^https?://~i', $new['linkedin'])) $new['linkedin'] = 'https://' . $new['linkedin']; if (!preg_match('~^https?://([a-z]+\.)?linkedin\.com/~i', $new['linkedin'])) throw new CrmException(t('اكتب رابط صفحة الشركة في لينكدإن.')); }
+    if (!$new) return [];
+    $pd = db(); $pd->beginTransaction();
+    try {
+        $st = $pd->prepare('SELECT * FROM crm_companies WHERE id = ? AND workspace_id = ? FOR UPDATE'); $st->execute([$id, $wid]); $now = tg_form($st->fetch() ?: []); $bad = [];
+        foreach ($new as $k => $x) if ($now[$k] !== trim($was[$k]) && $now[$k] !== $x) $bad[] = $k; if ($bad) { $pd->rollBack(); return $bad; }
+        foreach (['industry' => 'ind', 'city' => 'city'] as $k => $g) if (isset($new[$k])) $new[$k] = tg_ar($g, $new[$k], true);
+        $pd->prepare('UPDATE crm_companies SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($new))) . ' WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_map(function ($x) { return $x === '' ? null : $x; }, array_values($new)), [$id, $wid])); $pd->commit();
+    } catch (Throwable $e) { if ($pd->inTransaction()) $pd->rollBack(); throw $e; }
+    return [];
+}
 
 /** أهم الأشخاص في الشركة من Apollo (من غير كشف)، 5 في الصفحة */
 function tg_people(array $co, int $page = 1): array
@@ -379,11 +403,11 @@ function tg_enrich(array $co, bool $apollo = true): array
 {
     $wid = (int)ws('id'); $dom = trim((string)$co['domain']); $set = []; $v = [];
     $mx = ['industry' => 160, 'city' => 120, 'country' => 120, 'logo' => 500, 'linkedin' => 500, 'phone' => 40, 'about' => 500];
-    $fill = function (string $col, $val) use ($co, &$set, &$v, $mx) { if (is_string($val) && isset($mx[$col])) $val = mb_substr($val, 0, $mx[$col]); if ($val === null || $val === '' || (isset($co[$col]) && $co[$col] !== null && $co[$col] !== '')) return; $set[] = "$col = ?"; $v[] = $val; };
+    $fill = function (string $col, $val) use ($co, &$set, &$v, $mx) { if (is_string($val) && isset($mx[$col])) $val = mb_substr($val, 0, $mx[$col]); if ($val === null || $val === '' || (isset($co[$col]) && $co[$col] !== null && $co[$col] !== '')) return; $set[$col] = "$col = IF($col IS NULL OR $col = '', ?, $col)"; $v[] = $val; }; // ما كتبه المستخدم أثناء الفحص يبقى
     if ($apollo && $dom !== '' && function_exists('crm_has_key') && crm_has_key()) {
         try { $o = (array)(crm_api('/organizations/enrich', ['domain' => $dom], null, 'GET')['organization'] ?? []); } catch (Throwable $e) { error_log('tg_enrich: ' . $e->getMessage()); $o = []; }
         if ($o) {
-            if (($co['name'] === $dom || $co['name'] === '' ) && !empty($o['name'])) { $set[] = 'name = ?'; $v[] = mb_substr((string)$o['name'], 0, 255); }
+            if (($co['name'] === $dom || $co['name'] === '' ) && !empty($o['name'])) { $set['name'] = "name = IF(name = '' OR name = domain, ?, name)"; $v[] = mb_substr((string)$o['name'], 0, 255); }
             $fill('industry', $o['industry'] ?? null); $fill('employees', isset($o['estimated_num_employees']) ? (int)$o['estimated_num_employees'] : null);
             $fill('city', $o['city'] ?? null); $fill('country', $o['country'] ?? null); $fill('logo', $o['logo_url'] ?? null); $fill('linkedin', $o['linkedin_url'] ?? null);
             $fill('phone', crm_org_phone($o)); $fill('about', mb_substr(trim((string)($o['short_description'] ?? '')), 0, 500));
@@ -391,7 +415,7 @@ function tg_enrich(array $co, bool $apollo = true): array
             if (!empty($o['id']) && strpos((string)$co['ext_id'], 'dom:') === 0 && !$dq->fetchColumn()) { $set[] = 'ext_id = ?'; $v[] = mb_substr((string)$o['id'], 0, 64); }
         }
     }
-    if ($dom !== '' && (empty($co['logo']) || empty($co['about'])) && !in_array('logo = ?', $set, true) && function_exists('safe_fetch')) {
+    if ($dom !== '' && (empty($co['logo']) || empty($co['about'])) && !isset($set['logo']) && function_exists('safe_fetch')) {
         $r = safe_fetch('https://' . $dom, ['max' => 300000, 'accept' => '~html~i', 'timeout' => 8]);
         if (!empty($r['body'])) { $h = (string)$r['body'];
             $meta = function ($n) use ($h) { return preg_match('~<meta[^>]+(?:property|name)=["\']' . preg_quote($n, '~') . '["\'][^>]*content=["\']([^"\']+)~i', $h, $m) || preg_match('~<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name)=["\']' . preg_quote($n, '~') . '["\']~i', $h, $m) ? trim(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8')) : ''; };
@@ -399,7 +423,7 @@ function tg_enrich(array $co, bool $apollo = true): array
             if ($img !== '' && !preg_match('~^https?://~i', $img)) $img = 'https://' . $dom . '/' . ltrim($img, '/');
             if ($img !== '' && preg_match('~^https://~i', $img)) $fill('logo', mb_substr($img, 0, 500));
             $fill('about', mb_substr($meta('og:description') ?: $meta('description'), 0, 500));
-            $sn = $meta('og:site_name'); if ($sn !== '' && $co['name'] === $dom) { $set[] = 'name = ?'; $v[] = mb_substr($sn, 0, 255); }
+            $sn = $meta('og:site_name'); if ($sn !== '' && $co['name'] === $dom) { $set['name'] = "name = IF(name = '' OR name = domain, ?, name)"; $v[] = mb_substr($sn, 0, 255); }
         }
     }
     $set[] = 'enriched_at = NOW()'; $v[] = (int)$co['id']; $v[] = $wid;
@@ -424,5 +448,5 @@ function tg_statuses(): array
 function tg_status(array $r): string
 {
     if ((int)$r['won_n']) return 'won'; if ((int)$r['warm_n']) return 'warm'; if ((int)$r['talk_n']) return 'talk';
-    return (int)$r['all_n'] && (int)$r['lost_n'] === (int)$r['all_n'] ? 'lost' : 'new';
+    return (int)$r['sale_n'] && (int)$r['lost_n'] === (int)$r['sale_n'] ? 'lost' : 'new';
 }

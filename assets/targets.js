@@ -15,6 +15,7 @@
   // الرد دائمًا كائن: أي عطل في الشبكة أو الخادم يصبح {ok:false,error}
   function read(p) { return p.then(function (r) { return r.json(); }).then(function (j) { return j && typeof j === 'object' ? j : { ok: false, error: L.err }; }).catch(function () { return { ok: false, error: L.err }; }); }
   function post(d) { var f = new FormData(); f.append('_csrf', C.csrf); Object.keys(d).forEach(function (k) { f.append(k, d[k]); }); return read(fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } })); }
+  function get(qs) { return read(fetch(C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + qs, { credentials: 'same-origin', headers: { Accept: 'application/json' } })); }
   function rowOf(id) { return list.querySelector('[data-mk-row][data-id="' + (+id || 0) + '"]'); }
   function logo(box, u, name) { box.textContent = ''; var ini = (name || '?').charAt(0).toUpperCase(); if (!/^https:\/\//i.test(u || '')) { box.textContent = ini; return; }
     var i = new Image(); i.alt = ''; i.className = 'w-full h-full object-contain bg-white'; i.referrerPolicy = 'no-referrer'; i.onerror = function () { box.textContent = ini; }; i.src = u; box.appendChild(i); }
@@ -24,12 +25,15 @@
   // التصفية: المجال، والدولة، والحالة، ومن لديه أشخاص يمكن الوصول إليهم
   var F = { ind: $('tf-ind'), cty: $('tf-cty'), st: $('tf-st'), ppl: $('tf-ppl') };
   // الشركات صفحات من الخادم: البحث والتصفية والترتيب والأعداد على كل الشركات، لا على ما ظهر منها
-  var max = C.max, last = {}, tot = +(root.dataset.mkTotal || 0);
+  var max = C.max, last = {};
   function remote(st, more, ids) {
-    if (!ids) last = st;
     var o = ids ? { ids: ids.join(',') } : { q: st.q, stat: st.stat, sort: st.sort, dir: st.dir, ind: F.ind.value, cty: F.cty.value, st: F.st.value, ppl: F.ppl.checked ? '1' : '', off: more ? mk.rows().length : 0, max: more ? max : '' };
-    return read(fetch(C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=rows&' + new URLSearchParams(o), { credentials: 'same-origin', headers: { Accept: 'application/json' } })).then(function (j) { if (j.ok && !ids) { max = j.max; tot = j.total; } return j; });
+    if (!ids && !more) { last = o; keep(o); }
+    return get('ajax=rows&' + new URLSearchParams(o)).then(function (j) { if (j.ok && !ids) max = j.max; return j; });
   }
+  // البحث والتصفية والترتيب في العنوان: التحديث والرابط المرسل لزميل يعيدان القائمة نفسها
+  var UK = ['q', 'stat', 'ind', 'cty', 'st', 'ppl', 'sort', 'dir'];
+  function keep(o) { try { var u = new URL(location.href); UK.forEach(function (k) { if (o[k] && !(k === 'dir' && !o.sort)) u.searchParams.set(k, o[k]); else u.searchParams.delete(k); }); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (x) {} }
   var mk = MKList(root, { onOpen: function (r) { open(r.dataset.id); }, remote: remote, onRows: function (nr, append, j) { nr.forEach(imgs); recount(j); } });
   function redo(id) { var r = rowOf(id); if (!r) return Promise.resolve(); return mk.refresh([r]); }
   root.querySelectorAll('[data-mk-stat]').forEach(function (b) { b.addEventListener('click', function () { root.querySelectorAll('[data-mk-stat]').forEach(function (x) { x.setAttribute('aria-pressed', x.classList.contains('mk-on')); }); }); });
@@ -60,34 +64,41 @@
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-enrich]'); if (b && !b.classList.contains('mk-act')) b = b.closest('[data-mk-row]').querySelector('.mk-act[data-enrich]'); if (!b || b.disabled) return; b.disabled = true; b.classList.add('animate-spin');
     enrich(b.closest('[data-mk-row]').dataset.id).then(function (j) { b.disabled = false; b.classList.remove('animate-spin'); enrichMsg(j); }); });
   // الأزرار الجماعية: تقدّم ظاهر، وزر واحد لا يعمل مرتين، وتوقف عند أول رفض عام
-  var enSel = $('tg-en-sel');
+  var enSel = $('tg-en-sel'); function stay(e) { e.preventDefault(); e.returnValue = ''; }
   enSel.addEventListener('click', function () { if (enSel.disabled) return; var s = mk.selected().filter(function (r) { return r.dataset.domain; }), ok = 0, i = 0, bad = 0, err = ''; if (!s.length) return toast(L.noDomain, 'error');
     if (s.length > 50) { s = s.slice(0, 50); toast(L.enMax, 'info'); }
-    var html = enSel.innerHTML; enSel.disabled = true;
+    var html = enSel.innerHTML; enSel.disabled = true; window.addEventListener('beforeunload', stay);
     (function next() {
-      if (i >= s.length || bad >= 3) { enSel.disabled = false; enSel.innerHTML = html; toast(fmt(L.enN, ok, s.length) + (err ? ' · ' + err : ''), err ? 'error' : 'success'); return; }
+      if (i >= s.length || bad >= 3) { window.removeEventListener('beforeunload', stay); enSel.disabled = false; enSel.innerHTML = html; toast(fmt(L.enN, ok, s.length) + (err ? ' · ' + err : ''), err ? 'error' : 'success'); return; }
       enSel.textContent = fmt(L.enBusy, i + 1, s.length);
       enrich(s[i++].dataset.id).then(function (j) { if (j.ok) { bad = 0; if (j.changed) ok++; } else { bad++; err = j.error || L.err; } next(); });
     })(); });
   $('tg-csv').addEventListener('click', function () {
     var s = mk.selected(); if (!s.length) return;
-    // حُدّد كل ما ظهر وفي الخادم أكثر منه: الملف يشمل كل الشركات المطابقة
-    if (s.length >= mk.rows().length && tot > s.length) { var x = { ajax: 'csv', q: last.q || '', stat: last.stat || '', sort: last.sort || '', dir: last.dir || '', ind: F.ind.value, cty: F.cty.value, st: F.st.value, ppl: F.ppl.checked ? '1' : '' }, l = document.createElement('a'); l.href = C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams(x); l.download = 'target-companies.csv'; l.dataset.noAjax = '1'; document.body.appendChild(l); l.click(); l.remove(); toast(fmt(L.csvAll, tot.toLocaleString('en-US'))); return; }
+    // «تحديد كل النتائج»: الملف من الخادم ويشمل ما لم يُحمَّل بعد
+    if (mk.allMode()) { var l = document.createElement('a'); l.href = C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=csv&' + new URLSearchParams(Object.assign({}, last, { max: max })); l.download = 'target-companies.csv'; l.dataset.noAjax = '1'; document.body.appendChild(l); l.click(); l.remove(); toast(fmt(L.csvAll, mk.total().toLocaleString('en-US'))); return; }
     var q = function (v) { v = String(v == null ? '' : v); if (/^\s*[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var lines = [L.csv.map(q).join(',')].concat(s.map(function (r) { var d = r.dataset; return [d.name, d.domain, d.industry, d.emp > 0 ? d.emp : '', d.loc, r.getAttribute('data-s-ppl'), d.stt, d.srct, d.deal].map(q).join(','); }));
     var a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.href = u; a.download = 'target-companies.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); });
 
   // الإزالة والاستعادة
-  function gone(id, name) { var g = $('tg-gone'); if (!g) return; var li = document.createElement('li'), s = g.querySelector('summary'); li.className = 'flex items-center gap-2 text-sm'; li.innerHTML = '<span class="me-auto min-w-0 truncate" dir="auto">' + esc(name) + '</span><button type="button" class="btn-ghost !py-1 !text-xs" data-back="' + (+id) + '">' + esc(L.back) + '</button>'; g.querySelector('ul').prepend(li); g.hidden = false; s.textContent = fmt(s.dataset.t, g.querySelectorAll('li').length); }
+  var gb = $('tg-gone'), gq = $('tg-gq'), gm = $('tg-gmore'), gs = 0, gt = null;
+  function goneRow(g) { return '<li class="flex items-center gap-2"><span class="me-auto min-w-0 truncate" dir="auto">' + esc(g.name) + '</span>' + (g.back ? '<span class="mk-pill bg-amber-50 text-amber-800" data-returned>' + esc(fmt(L.gNew, g.back)) + '</span>' : '') + '<button type="button" class="btn-ghost !py-1 !text-xs" data-back="' + (+g.id) + '">' + esc(L.back) + '</button></li>'; }
+  function gone(more) { if (!gb) return Promise.resolve(); var my = ++gs, ul = gb.querySelector('ul'), sm = gb.querySelector('summary');
+    return get('ajax=gone&q=' + encodeURIComponent(gq.value.trim()) + '&off=' + (more ? ul.querySelectorAll('[data-back]').length : 0)).then(function (j) { if (my !== gs) return; if (!j.ok) return toast(j.error || L.err, 'error');
+      var h = j.rows.map(goneRow).join(''); if (more) ul.insertAdjacentHTML('beforeend', h); else ul.innerHTML = h || '<li class="text-ink-500">' + esc(L.gNone) + '</li>';
+      gb.hidden = !j.n; gq.hidden = j.n <= 10 && !gq.value; sm.textContent = fmt(sm.dataset.t, j.n.toLocaleString('en-US')); gm.hidden = ul.querySelectorAll('[data-back]').length >= j.hit; }); }
+  if (gb) { gq.addEventListener('input', function () { clearTimeout(gt); gt = setTimeout(function () { gone(false); }, 250); }); gm.addEventListener('click', function () { gone(true); }); }
+  // إزالة شركة أو شركات في طلب واحد. ids = null: كل ما يطابق البحث والتصفية
   function rm(ids, msg) {
-    return ask(msg).then(function (yes) { if (!yes) return false; var ok = 0, i = 0, out = [];
-      return new Promise(function (done) { (function next() { if (i >= ids.length) return done(); var id = ids[i++]; post({ action: 'remove', id: id }).then(function (j) { if (j.ok) { ok++; var r = rowOf(id); if (r) { gone(id, r.dataset.name); out.push(r); } } next(); }); })(); })
-        .then(function () { return mk.refresh(out).then(mk.more); }).then(function () { if (ok === ids.length) toast(fmt(L.rmDone, ok)); else toast(fmt(L.rmFail, ok, ids.length - ok), 'error'); return ok === ids.length; }); });
+    return ask(msg).then(function (yes) { if (!yes) return false;
+      return post(ids ? { action: 'remove', ids: ids.join(',') } : Object.assign({ action: 'remove', all: 1 }, last, { max: max })).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); return false; }
+        gone(false); toast(fmt(L.rmDone, j.n)); if (!ids) { mk.clear(); mk.reload(); return true; } return mk.refresh(ids.map(rowOf).filter(Boolean)).then(mk.more).then(function () { return true; }); }); });
   }
   root.addEventListener('click', function (e) { var b = e.target.closest('[data-rm]'); if (b) { rm([b.closest('[data-mk-row]').dataset.id], L.confirmRm); return; }
-    var k = e.target.closest('[data-back]'); if (!k || k.disabled) return; k.disabled = true; post({ action: 'restore', id: k.dataset.back }).then(function (j) { if (j.ok) location.href = C.url; else { k.disabled = false; toast(j.error || L.err, 'error'); } }); });
+    var k = e.target.closest('[data-back]'); if (!k || k.disabled) return; k.disabled = true; post({ action: 'restore', id: k.dataset.back }).then(function (j) { if (!j.ok) { k.disabled = false; return toast(j.error || L.err, 'error'); } toast(L.backDone); gone(false); mk.reload(); }); });
   var rmSel = $('tg-rm-sel');
-  if (rmSel) rmSel.addEventListener('click', function () { var s = mk.selected(); if (!s.length || rmSel.disabled) return; rmSel.disabled = true; rm(s.map(function (r) { return r.dataset.id; }), fmt(L.confirmRmN, s.length)).then(function () { rmSel.disabled = false; }); });
+  if (rmSel) rmSel.addEventListener('click', function () { var s = mk.selected(), all = mk.allMode(); if (!s.length || rmSel.disabled) return; rmSel.disabled = true; rm(all ? null : s.map(function (r) { return r.dataset.id; }), fmt(L.confirmRmN, (all ? mk.total() : s.length).toLocaleString('en-US'))).then(function () { rmSel.disabled = false; }); });
 
   // إضافة
   var add = $('tg-add');
@@ -125,21 +136,23 @@
       C.reveal ? '<button type="button" class="btn-primary !py-1 !text-xs" data-reveal>' + ic('eye', 'w-3.5 h-3.5') + esc(L.reveal) + '</button>' : '');
   }
   function addKnown(p) { [].forEach.call(known.querySelectorAll('[data-none],[data-lid="' + (+p.id || 0) + '"]'), function (x) { x.remove(); }); known.insertAdjacentHTML('afterbegin', personRow(p)); }
-  function loadPeople(id, pg) { return read(fetch(C.url + (C.url.indexOf('?') < 0 ? '?' : '&') + 'ajax=company&id=' + id + '&page=' + pg + (pg > 1 ? '&more=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })); }
+  function loadPeople(id, pg, part) { return get('ajax=company&id=' + id + '&page=' + pg + (pg > 1 ? '&more=1' : '&part=' + part)); }
   function err(msg) { return '<div class="text-sm text-red-600" role="alert">' + esc(msg) + ' <button type="button" class="link" data-again>' + esc(L.retry) + '</button></div>'; }
   function open(id) {
-    id = String(+id || 0); if (id !== cur) { pf.reset(); addp.open = false; $('tg-dom').reset(); } // المكتوب لشركة لا ينتقل إلى أخرى
+    id = String(+id || 0); if (id !== cur) { pf.reset(); addp.open = false; $('tg-dom').reset(); if (ed) ed.open = false; } // المكتوب لشركة لا ينتقل إلى أخرى
     var row = rowOf(id), my = ++seq, d = row ? row.dataset : {}; cur = id; page = 1; more.disabled = false;
     logo($('tg-dlg-logo'), d.logo, d.name); $('tg-dlg-name').textContent = d.name || ''; $('tg-dlg-sub').textContent = d.sub || '';
-    info(d); known.innerHTML = '<div class="h-14 mk-sk"></div>'; ap.innerHTML = '<div class="h-16 mk-sk"></div><div class="h-16 mk-sk"></div>'; more.classList.add('hidden');
+    chd.classList.add('hidden'); info(d); known.innerHTML = '<div class="h-14 mk-sk"></div>'; ap.innerHTML = '<div class="h-16 mk-sk"></div><div class="h-16 mk-sk"></div>'; more.classList.add('hidden');
     if (!dlg.open) dlg.showModal();
-    loadPeople(id, 1).then(function (j) {
+    if (C.apollo) loadPeople(id, 1, 'apollo').then(function (j) { if (my !== seq) return; if (j.ok) renderAp(j.apollo, false); else ap.innerHTML = j.missing ? '' : err(j.error || L.err); }); else renderAp(null, false);
+    loadPeople(id, 1, 'known').then(function (j) {
       if (my !== seq) return; // فُتحت شركة أخرى أثناء التحميل
-      if (!j.ok) { known.innerHTML = err(j.error || L.err); ap.innerHTML = ''; return; }
+      if (j.missing) { dlg.close(); return toast(j.error, 'error'); }
+      if (!j.ok) { known.innerHTML = err(j.error || L.err); return; }
+      form(j.co.form); chd.classList.toggle('hidden', !j.co.fix);
       if (row) { d.linkedin = j.co.linkedin; d.phone = j.co.phone; d.about = j.co.about; } else { d = { name: j.co.name, domain: j.co.domain, linkedin: j.co.linkedin, phone: j.co.phone, about: j.co.about }; $('tg-dlg-name').textContent = d.name; logo($('tg-dlg-logo'), '', d.name); }
       info(d);
       known.innerHTML = (j.known.length ? j.known.map(personRow).join('') : '<p data-none class="text-sm text-ink-500">' + esc(L.none) + '</p>') + (j.others ? '<p class="text-xs text-ink-500">' + esc(fmt(L.others, j.others)) + '</p>' : '');
-      renderAp(j.apollo, false);
     });
   }
   function info(d) {
@@ -151,6 +164,14 @@
     $('tg-dom').classList.toggle('hidden', !!d.domain);
     ab.textContent = d.about || ''; ab.classList.toggle('hidden', !d.about); $('tg-enrich').classList.toggle('hidden', !d.domain);
   }
+  // تعديل بيانات الشركة: نرسل القيم التي فُتح عليها النموذج، فلا يمحو الحفظ تعديل زميل
+  var ed = $('tg-edit'), ef = ed && ed.querySelector('form'), was = {}, chd = $('tg-chdom');
+  function form(v) { if (!ef || !v) return; Object.keys(v).forEach(function (k) { var x = ef.elements[k]; if (x && (!ed.open || x.value === (was[k] || ''))) x.value = v[k]; }); was = v; }
+  if (ef) ef.addEventListener('submit', function (e) { e.preventDefault(); var b = ef.querySelector('button'), id = cur, o = { action: 'edit', id: id }; if (b.disabled) return; b.disabled = true;
+    Object.keys(was).forEach(function (k) { o['f[' + k + ']'] = ef.elements[k].value; o['was[' + k + ']'] = was[k]; });
+    post(o).then(function (j) { b.disabled = false; if (cur === id && j.form && j.conflict) { j.conflict.forEach(function (k) { was[k] = j.form[k]; ef.elements[k].value = j.form[k]; }); ef.elements[j.conflict[0]].focus(); }
+      if (!j.ok) return toast(j.error || L.err, 'error'); toast(L.edDone); redo(id).then(function () { if (cur === id) { ed.open = false; open(id); } }); }); });
+  chd.addEventListener('click', function () { var f = $('tg-dom'), r = rowOf(cur); f.classList.remove('hidden'); f.elements.domain.value = r ? r.dataset.domain : ''; f.elements.domain.focus(); f.elements.domain.select(); });
   function refresh(id) { var r = rowOf(id); if (!r || cur !== id) return; info(r.dataset); $('tg-dlg-name').textContent = r.dataset.name; $('tg-dlg-sub').textContent = r.dataset.sub || ''; logo($('tg-dlg-logo'), r.dataset.logo, r.dataset.name); }
   $('tg-enrich').addEventListener('click', function () { var b = this, id = cur, sp = b.querySelector('span'), old = sp.textContent; if (b.disabled) return; b.disabled = true; sp.textContent = L.enOne;
     enrich(id).then(function (j) { b.disabled = false; sp.textContent = old; enrichMsg(j); if (j.ok) refresh(id); }); });
@@ -183,6 +204,9 @@
   if ($('tg-remove')) $('tg-remove').addEventListener('click', function () { rm([cur], L.confirmRm).then(function (ok) { if (ok) dlg.close(); }); });
   dlg.addEventListener('click', function (e) { var r = dlg.getBoundingClientRect(); if ((e.target === dlg && !(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) || e.target.closest('[data-close]')) dlg.close(); });
   dlg.addEventListener('close', function () { seq++; }); // رد متأخر لا يكتب في نافذة مغلقة
+  // ما في العنوان يُطبَّق عند الفتح
+  (function () { var u = new URL(location.href).searchParams, v = function (k) { return u.get(k) || ''; }; if (!UK.some(v)) return; var so = v('sort'), dn = v('dir') === '-1', b = v('stat') && root.querySelector('[data-mk-stat="' + CSS.escape(v('stat')) + '"]'), h = so && root.querySelector('[data-mk-sort="' + CSS.escape(so) + '"]');
+    root.querySelector('[data-mk-q]').value = v('q'); F.ind.value = v('ind'); F.cty.value = v('cty'); F.st.value = v('st'); F.ppl.checked = !!v('ppl'); [F.ind, F.cty, F.st].forEach(function (x) { if (x.selectedIndex < 0) x.value = ''; }); if (b) b.click(); if (h) { h.click(); if (dn) h.click(); } fchg(); })();
   // ربط من تواصلوا حديثًا بشركاتهم بعد ظهور الصفحة: القائمة تتحدّث وحدها إن لم يبدأ المستخدم العمل عليها، وإلا يظهر تنبيه
   if (C.sync) { C.sync = false; post({ action: 'sync' }).then(function (j) { if (!j.ok || !j.added || !root.isConnected) return; if (window.scrollY < 200 && !dlg.open && !mk.selected().length) mk.reload(); toast(fmt(L.newCo, j.added), 'info'); }); }
   var m = /[?&]open=(\d+)/.exec(location.search); if (m) { open(m[1]); try { history.replaceState(history.state, '', location.href.replace(/([?&])open=\d+&?/, '$1').replace(/[?&]$/, '')); } catch (x) {} }
