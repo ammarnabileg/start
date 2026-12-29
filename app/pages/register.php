@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (too_many_attempts($pdo) || throttle_count('reg', client_ip(), 60) >= 10) $errors[] = t('محاولات كتير. استنى 15 دقيقة.');
     else {
         if (!$openSignup && $inviteMail !== '' && $inviteMail !== $old['email']) $errors[] = t('هذه الدعوة مخصصة لبريد إلكتروني آخر. سجّل بنفس البريد الذي وصلته الدعوة.');
-        if ($old['name'] === '') $errors[] = t('اكتب اسمك.');
+        if ($old['name'] === '') $errors[] = t('اكتب اسمك.'); elseif (mb_strlen($old['name']) < 2 || !preg_match('/\p{L}/u', $old['name'])) $errors[] = t('اكتب اسمك الحقيقي: حرفان على الأقل.');
         if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || strlen($old['email']) > 190) $errors[] = t('الإيميل مش صحيح.');
         if ($pass !== in_pass('password2')) $errors[] = t('كلمتين السر مش متطابقين.');
         elseif ($old['email'] !== '' && strcasecmp($pass, $old['email']) === 0) $errors[] = t('لا تستخدم بريدك الإلكتروني ككلمة مرور.');
@@ -60,15 +60,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('register'));
 }
 
-auth_page(t('حساب جديد'), function () use ($open, $old, $maint) {
+auth_page(t('حساب جديد'), function () use ($open, $old, $maint, $invRow) { $im = trim((string)($invRow['email'] ?? ''));
     if (!$open): ?>
       <div class="auth-alert auth-alert--warn" role="status"><?= ui_icon('lock', 'auth-alert-i') ?><p><?= e($maint ? ((string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) : t('التسجيل مقفول. اطلب لينك دعوة من صاحب الشركة.')) ?></p></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('رجوع للدخول')) ?></a>
     <?php return; endif; ?>
     <form method="post">
-      <?= csrf_field() ?>
+      <?= csrf_field() ?><?php if ($invRow): ?><input type="hidden" name="it" value="<?= e((string)$_SESSION['invite_token']) ?>"><?php endif; ?>
       <?= auth_input('name', t('اسمك'), 'text', $old['name']) ?>
-      <?= auth_input('email', t('الإيميل'), 'email', $old['email'], true) ?>
+      <?= auth_input('email', t('الإيميل'), 'email', $old['email'], true, $im !== '' ? ['hint' => t('الدعوة مرسلة إلى %s، ولا تنضم بها ببريد آخر.', $im)] : []) ?>
       <?= auth_input('password', t('كلمة السر'), 'password', '', true, ['new' => true]) ?>
       <?= auth_input('password2', t('اكتب كلمة السر تاني'), 'password', '', true, ['match' => 'password']) ?>
       <button type="submit" class="btn-primary"><?= e(t('إنشاء الحساب')) ?></button>

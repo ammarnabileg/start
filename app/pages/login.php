@@ -122,7 +122,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('login')); // تحديث الصفحة بعد الخطأ لا يعيد إرسال كلمة المرور ولا يُحسب محاولة جديدة
 }
 
-$email = (string)($_SESSION['login_email'] ?? ''); unset($_SESSION['login_email']);
+$email = (string)($_SESSION['login_email'] ?? ''); unset($_SESSION['login_email']); if ($email !== '') $_SESSION['forgot_email'] = $email; // «نسيت كلمة المرور؟» تبدأ بالبريد نفسه
+if ($email === '' && !empty($_SESSION['invite_token'])) { $st = db()->prepare('SELECT email FROM workspace_invites WHERE token = ? AND expires_at > NOW()'); $st->execute([(string)$_SESSION['invite_token']]); $email = (string)$st->fetchColumn(); }
 $canRegister = !$maint && (setting('allow_signup', '1') === '1' || !empty($_SESSION['invite_token']));
 if ($maint && empty($_SESSION['flash'])) flash('info', (string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.'));
 auth_page(t('سجّل دخولك'), function () use ($email, $canRegister) {

@@ -1,5 +1,6 @@
 <?php
 /** فتح لينك دعوة: يوافق أو يرفض */
+header('Referrer-Policy: no-referrer'); // الرمز في العنوان: لا يخرج إلى موقع آخر
 $pdo = db();
 $token = preg_replace('/[^a-f0-9]/', '', (string)($_GET['t'] ?? $_POST['t'] ?? ''));
 
@@ -35,6 +36,7 @@ if (!$me) {
     auth_page(t('دعوة'), function () use ($inv) {
         ?>
         <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
+    <p class="auth-hint"><?php if ($inv['email']): ?><?= e(t('الدعوة لبريد %s.', (string)$inv['email'])) ?> <?php endif; ?><?= e(t('تنتهي في %s.', fmt_date((string)$inv['expires_at'], 'd/m/Y'))) ?></p>
         <a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a>
         <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('عندي حساب، سجل دخول')) ?></a>
         <?php
@@ -43,9 +45,15 @@ if (!$me) {
 
 // دعوة لإيميل معين: لازم يكون نفس الإيميل
 if ($inv['email'] && strtolower($inv['email']) !== strtolower($me['email'])) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['answer'] ?? '') === 'switch' && empty($_SESSION['impersonator'])) { // خروج ثم متابعة الدعوة نفسها
+        log_activity('logout'); if (!empty($_SESSION['sk'])) sess_end_token((int)$me['id'], (string)$_SESSION['sk']);
+        session_regenerate_id(true); $_SESSION = ['invite_token' => $token, 'login_email' => strtolower((string)$inv['email'])];
+        setcookie('zin', '', ['expires' => time() - 3600, 'path' => '/']); redirect(url('login'));
+    }
     unset($_SESSION['invite_token']);
-    auth_page(t('دعوة'), function () use ($inv, $me) {
+    auth_page(t('دعوة'), function () use ($inv, $me, $token) {
         echo '<div class="auth-alert auth-alert--warn" role="alert">' . ui_icon('alert', 'auth-alert-i') . t('<p class="text-center text-sm text-slate-600">الدعوة دي متبعتة لإيميل تاني. انت داخل بـ <span dir="ltr">') . e($me['email']) . t('</span>. اخرج وادخل بالإيميل الصح، أو اطلب دعوة جديدة.</p>') . '</div>';
+        if (empty($_SESSION['impersonator'])) echo '<form method="post">' . csrf_field() . '<input type="hidden" name="t" value="' . e($token) . '"><button name="answer" value="switch" class="btn-primary">' . e(t('اخرج وتابع ببريد الدعوة')) . '</button></form>';
         echo '<a href="' . e(url('dashboard')) . '" class="btn-ghost">' . e(t('للصفحة الرئيسية')) . '</a>';
     });
 }
@@ -101,6 +109,7 @@ if ($status === 'active') {
 auth_page(t('دعوة'), function () use ($inv, $token) {
     ?>
     <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
+    <p class="auth-hint"><?php if ($inv['email']): ?><?= e(t('الدعوة لبريد %s.', (string)$inv['email'])) ?> <?php endif; ?><?= e(t('تنتهي في %s.', fmt_date((string)$inv['expires_at'], 'd/m/Y'))) ?></p>
     <form method="post">
       <?= csrf_field() ?><input type="hidden" name="t" value="<?= e($token) ?>">
       <button name="answer" value="accept" class="btn-primary"><?= e(t('موافق، انضم')) ?></button>

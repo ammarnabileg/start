@@ -93,6 +93,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
 <?= html_open() ?>
 <head>
 <?php page_head($title . ' · ' . $siteName); ?>
+<?php if (in_array((string)($GLOBALS['page'] ?? ''), ['reset', 'invite', 'forgot'], true)): ?><meta name="robots" content="noindex"><?php endif; ?>
 <?php foreach (is_rtl() ? ['arabic', 'latin'] : ['latin'] as $subset): /* the page's own font, fetched early so the text does not reflow when it arrives */ ?>
 <link rel="preload" href="assets/fonts/alexandria/alexandria-<?= $subset ?>.woff2" as="font" type="font/woff2" crossorigin>
 <?php endforeach; ?>

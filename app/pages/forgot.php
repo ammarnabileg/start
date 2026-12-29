@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (throttle_count('fp', client_ip(), 60) >= 5) {
         flash('error', t('طلبات كثيرة. انتظر ساعة ثم حاول مرة أخرى.'));
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
-        flash('error', t('اكتب بريدًا إلكترونيًا صحيحًا.'));
+        $_SESSION['login_email'] = $email; flash('error', t('اكتب بريدًا إلكترونيًا صحيحًا.'));
     } else {
         throttle_hit('fp', client_ip()); // عداد خاص بطلبات الاسترجاع (5 في الساعة)
         // حد لكل بريد أيضًا: لا يُغرق أحد صندوق غيره من عناوين مختلفة. الرد لا يتغير حتى لا يكشف شيئًا
@@ -56,17 +56,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('forgot'));
 }
 $sent = !empty($_SESSION['forgot_sent']); unset($_SESSION['forgot_sent']);
+$pre = (string)($_SESSION['login_email'] ?? $_SESSION['forgot_email'] ?? ''); unset($_SESSION['login_email']); if ($sent) unset($_SESSION['forgot_email']);
 
 $tabs = function (bool $wa) use ($waOn) { if (!$waOn) return;
     echo '<nav class="auth-seg" aria-label="' . e(t('طريقة الاستعادة')) . '"><a href="' . e(url('forgot')) . '"' . ($wa ? '' : ' aria-current="page"') . '>' . e(t('البريد الإلكتروني')) . '</a><a href="' . e(url('forgot', ['via' => 'wa'])) . '"' . ($wa ? ' aria-current="page"' : '') . '>' . e(t('واتساب')) . '</a></nav>'; };
 if ($via) {
     $ws = $waCode !== '' ? wr_state($waCode) : '';
-    auth_page(t('استعادة كلمة المرور عبر واتساب'), function () use ($ws, $waCode, $tabs) {
+    auth_page(t('استعادة كلمة المرور عبر واتساب'), function () use ($ws, $waCode, $tabs, $pre) {
         $tabs(true);
         if ($waCode === ''): ?>
       <form method="post">
         <?= csrf_field() ?><input type="hidden" name="via" value="wa">
-        <?= auth_input('email', t('الإيميل'), 'email', '', true) ?>
+        <?= auth_input('email', t('الإيميل'), 'email', $pre, true) ?>
         <button type="submit" class="btn-primary"><?= e(t('أعطني الكود')) ?></button>
       </form>
     <?php else:
@@ -82,7 +83,7 @@ if ($via) {
     return;
 }
 
-auth_page($sent ? t('تحقّق من بريدك الإلكتروني') : t('نسيت كلمة المرور؟'), function () use ($sent, $tabs) {
+auth_page($sent ? t('تحقّق من بريدك الإلكتروني') : t('نسيت كلمة المرور؟'), function () use ($sent, $tabs, $pre) {
     if ($sent): ?>
       <div class="auth-alert auth-alert--success" role="status"><?= ui_icon('mail', 'auth-alert-i') ?><p><?= e(t('إن كان هذا البريد مسجّلًا لدينا، فستصلك خلال دقائق رسالة فيها رابط لإعادة تعيين كلمة المرور. تفقّد أيضًا مجلد الرسائل غير المرغوبة.')) ?></p></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('العودة لتسجيل الدخول')) ?></a>
@@ -90,7 +91,7 @@ auth_page($sent ? t('تحقّق من بريدك الإلكتروني') : t('نس
     <?php else: $tabs(false); ?>
       <form method="post">
         <?= csrf_field() ?>
-        <?= auth_input('email', t('الإيميل'), 'email', '', true) ?>
+        <?= auth_input('email', t('الإيميل'), 'email', $pre, true) ?>
         <button type="submit" class="btn-primary"><?= e(t('أرسل رابط إعادة التعيين')) ?></button>
       </form>
       <p class="auth-alt"><a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('العودة لتسجيل الدخول')) ?></a></p>
