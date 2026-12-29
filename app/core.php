@@ -740,12 +740,13 @@ function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
         return '-';
     }
     static $zones = [], $memo = []; // القوائم الطويلة تكرر التواريخ نفسها آلاف المرات
-    $zn = site_timezone(); $k = $zn . '|' . $format . '|' . $iso;
+    $ar = preg_match('/(?<!\\\\)[aA]/', $format) && lang() === 'ar'; $zn = site_timezone(); $k = ($ar ? 'ar|' : '') . $zn . '|' . $format . '|' . $iso;
     if (isset($memo[$k])) return $memo[$k];
     try {
         $d = new DateTime($iso);
         $d->setTimezone($zones[$zn] ?? ($zones[$zn] = new DateTimeZone($zn)));
         $s = $d->format($format);
+        if ($ar) $s = preg_replace(['/(?<![a-z])AM(?![a-z])/i', '/(?<![a-z])PM(?![a-z])/i'], ['ص', 'م'], $s); // الواجهة العربية: ص وم
         if (count($memo) > 5000) $memo = [];
         return preg_match('/^\d{4}-\d\d-\d\d/', $iso) ? $memo[$k] = $s : $s; // «now» وأمثالها لا تُحفظ
     } catch (Throwable $t) {
