@@ -182,3 +182,7 @@
 /* البريد يملأ الشاشة تمامًا: القائمة وحدها تتمرر، لا الصفحة */
 #main>.w-full>.ver{display:none}
 @media(min-width:901px){#main>.w-full{padding-block:20px}#mi.mb{height:max(420px,calc(100dvh - 104px))}}
+@media(max-width:999px){#main{padding-bottom:0!important}#main>.w-full{padding:0}#mi.mb{display:flex;flex-direction:column;height:calc(100dvh - 64px);padding-bottom:calc(61px + env(safe-area-inset-bottom));border:0;border-radius:0;overflow:hidden}#mi .mb-main{flex:1;min-height:0;display:flex;flex-direction:column}#mi .mb-nav{flex:none}#mi .mi-g{flex:1;min-height:0}#mi .mi-list{overflow-y:auto!important;overscroll-behavior:contain;height:100%;padding-bottom:84px}#mi .mi-day{top:0}#mi .mi-sel{position:fixed;top:auto;bottom:calc(70px + env(safe-area-inset-bottom));inset-inline:.75rem;z-index:44}}
+@media(min-width:1000px){.mi-focus #mi.mb{height:calc(100dvh - 40px)}}@media(max-width:999px){.mi-focus #mi.mb{height:100dvh}}
+@media(max-width:999px){#mi:has(.mi-sel:not([hidden])) .mb-bb [data-b=cp]{display:none}}
+.fl-h{padding-top:.7rem}
