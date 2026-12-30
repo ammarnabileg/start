@@ -195,7 +195,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
                 <?php elseif ($tp === 'image' && $mu): ?><a href="<?= e($mu) ?>" data-zoom><img class="wx-img" src="<?= e($mu) ?>" loading="lazy" alt="<?= e(t('صورة في المحادثة')) ?>"></a>
                 <?php elseif ($tp === 'video' && $mu): ?><video class="wx-img" src="<?= e($mu) ?>" preload="none" controls playsinline></video>
                 <?php elseif ($tp === 'audio' && $mu): ?><div class="wx-au" data-src="<?= e($mu) ?>"><button type="button" class="wx-play" aria-label="<?= e(t('تشغيل الرسالة الصوتية')) ?>"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button><span class="wx-wave"><i style="--p:0%"></i></span><small class="wx-dur"><?= (int)($m['dur'] ?? 0) ? sprintf('%d:%02d', intdiv((int)$m['dur'], 60), (int)$m['dur'] % 60) : '0:00' ?></small><span class="wx-mic">🎤</span></div>
-                <?php elseif ($tp === 'document' && $mu): ?><a class="wx-doc" href="<?= e($mu) ?>" target="_blank" rel="noopener"><span>📄</span><b dir="auto"><?= e(($m['file'] ?? '') ?: t('ملف')) ?></b></a>
+                <?php elseif ($tp === 'document' && $mu): ?><a class="wx-doc" href="<?= e($mu) ?>" target="_blank" rel="noopener"><span><?= ui_icon('file', 'w-5 h-5') ?></span><b dir="auto"><?= e(($m['file'] ?? '') ?: t('ملف')) ?></b></a>
                 <?php endif; ?>
                 <?php if (!empty($m['transcript'])): ?><div class="wx-tr" dir="auto"><?= e($m['transcript']) ?></div><?php endif; ?>
                 <?php $cap = $tp === 'text' ? $m['body'] : (in_array($tp, ['image', 'video'], true) ? (string)$m['body'] : ''); if ($cap !== '' && !($tp !== 'text' && preg_match('/^(🎤|🖼️|📄|📎)/u', $cap))): ?><div dir="auto"><?= nl2br(e($cap)) ?></div><?php endif; ?>
@@ -207,7 +207,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
           </div>
           <button type="button" class="wx-down" id="wx-down" hidden aria-label="<?= e(t('إلى الأسفل')) ?>"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
           <aside class="wx-info" id="wx-info" hidden>
-            <button type="button" class="wx-x" data-info aria-label="<?= e(t('إغلاق')) ?>">✕</button>
+            <button type="button" class="wx-x" data-info aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button>
             <div class="wx-ic"><?= waa_av($title, $phone) ?><b><?= e($title) ?></b><small dir="<?= $anon ? 'auto' : 'ltr' ?>"><?= e($anon ? t('الرقم غير معروف') : '+' . $phone) ?></small></div>
             <?php if ($lead): ?>
               <dl class="wx-dl">
