@@ -82,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'off': // إلغاء ربط خدمة: يمسح مفاتيحها فقط ويبقي بقية القيم لإعادة الربط
             $sec = in_str($_POST, 'svc', 20); $offs = ['pixabay' => ['stock_pixabay_key'], 'pexels' => ['stock_pexels_key'], 'smtp' => ['smtp_host', 'smtp_pass'], 'wa-agent' => ['wa_agent_key'], 'fx' => ['fx_render_url', 'fx_render_token']];
             if (!$intg || !isset($offs[$sec])) { $err = t('إجراء غير معروف.'); break; }
+            if ($sec === 'wa-agent' && wa_agent_ready()) { try { sess_free(function () { wa_agent_api('POST', '/webhook/set/{instance}', ['webhook' => ['enabled' => false, 'url' => wa_agent_hook_url(), 'events' => ['MESSAGES_UPSERT']]]); }); } catch (Throwable $ex) { error_log('wa unhook: ' . $ex->getMessage()); } } // يوقف الإرسال من جهة الخادم أيضًا
             foreach ($offs[$sec] as $k) save_setting($k, ''); $log = $sec; $msg = t('أُلغي ربط الخدمة.'); break;
         case 'fx_save': $sec = 'fx';
             $u = $link('fx_render_url', 'fx_render_url'); if (!$err && $u !== rtrim((string)setting('fx_render_url', ''), '/')) $err = $keep(['fx_render_token' => 'fx_render_token']) ?: admin_password_error(); if ($err) break;

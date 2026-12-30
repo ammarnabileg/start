@@ -12694,4 +12694,13 @@ Here is your quote: %s
     "الخدمة تعمل" => "The service works",
     "تعذّر الاتصال بالخدمة أو رفضت البيانات. راجع القيم، والتفاصيل في سجل أخطاء الخادم." => "Could not reach the service, or it rejected the details. Check the values. Details are in the server error log.",
     "احذف مفتاح الذكاء الاصطناعي المحفوظ" => "Delete the saved AI key",
+    "محسوب من أحدث 100 منشور في الفترة، لا من كلها." => "Based on the latest 100 posts in the period, not all of them.",
+    "المقارنة مع" => "Compare with",
+    "الفترة التي قبلها" => "The period before",
+    "الفترة نفسها من العام الماضي" => "Same period last year",
+    "الأرقام حتى أمس، لأن اليوم لم يكتمل بعد." => "Numbers run to yesterday, because today is not over yet.",
+    "الخط المتقطع في آخر الرسم: اليوم لم يكتمل بعد." => "Dashed end of the line: today is not over yet.",
+    "عرض كل الحسابات (%s)" => "Show all accounts (%s)",
+    "آخر طلب: %s" => "Last request: %s",
+    "لم يصل منه طلب بعد" => "No requests yet",
 ];
