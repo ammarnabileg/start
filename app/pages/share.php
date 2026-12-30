@@ -60,7 +60,7 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style
 </head>
 <body class="font-sans bg-ink-50 min-h-screen">
   <main class="max-w-6xl mx-auto px-4 py-6">
-    <header class="ui-head"><div class="min-w-0"><h1 class="break-words" dir="auto"><?= e($title) ?></h1><p><?= e(t('من %s · عدد الملفات: %s · %s', $wsName, $total, "\u{2068}" . ($total ? media_fmt_size((int)$sum['s']) : '0 KB') . "\u{2069}")) ?><?php if ($sh['expires_at']): ?> · <?= e(t('الرابط صالح حتى %s', fmt_date($sh['expires_at'] . 'Z', 'd/m/Y'))) ?><?php endif; ?></p></div>
+    <header class="ui-head sh-hd"><?= pub_logo($wid, $wsName) ?><div class="min-w-0 flex-1"><h1 class="break-words" dir="auto"><?= e($title) ?></h1><p><?= e(t('من %s · عدد الملفات: %s · %s', $wsName, $total, "\u{2068}" . ($total ? media_fmt_size((int)$sum['s']) : '0 KB') . "\u{2069}")) ?><?php if ($sh['expires_at']): ?> · <?= e(t('الرابط صالح حتى %s', fmt_date($sh['expires_at'] . 'Z', 'd/m/Y'))) ?><?php endif; ?></p></div>
       <div class="flex items-center gap-2"><?= pref_switch('share', ['t' => $tok]) ?><?php if ($canZip && $q === ''): ?><a href="<?= e($u(['zip' => 1])) ?>" class="btn-primary"><?= ui_icon('download', 'w-4 h-4') ?> <?= e(t('تحميل الكل (ZIP)')) ?></a><?php endif; ?></div></header>
     <?php if ($all > 12 || $q !== ''): ?><form class="sh-find" method="get" action="<?= e(url('share')) ?>" role="search"><input type="hidden" name="p" value="share"><input type="hidden" name="t" value="<?= e($tok) ?>"><input type="search" name="q" value="<?= e($q) ?>" class="input" placeholder="<?= e(t('ابحث باسم الملف')) ?>" aria-label="<?= e(t('ابحث باسم الملف')) ?>"><button class="btn-ghost"><?= e(t('بحث')) ?></button><?php if ($q !== ''): ?><a class="btn-ghost" href="<?= e($u([])) ?>"><?= e(t('كل الملفات')) ?></a><?php endif; ?></form><?php endif; ?>
     <?php if ($sh['allow_download'] && !$canZip && $total): ?><p class="text-sm text-ink-600 mb-4"><?= e(t('حجم الملفات أكبر من أن يُحمّل دفعة واحدة. اختر ملفات الصفحة وحمّلها على دفعات.')) ?></p><?php endif; ?>
@@ -68,7 +68,7 @@ header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style
     <?php foreach ($groups as $rel => $list): ?>
       <section class="mb-8">
         <?php if ($rel !== '' || count($groups) > 1): ?><h2 class="font-semibold text-ink-800 mb-3 flex items-center gap-2"><?= ui_icon('folder', 'w-4 h-4') ?> <span dir="auto"><?= e($rel !== '' ? $rel : t('المجلد الرئيسي')) ?></span></h2><?php endif; ?>
-        <ul class="grid gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <ul class="sh-g">
           <?php foreach ($list as $r): $k = media_kind($r['mime']); $view = in_array($k, ['image', 'video'], true); $see = $k !== 'doc' || $r['mime'] === 'application/pdf'; $dl = (bool)$sh['allow_download'];
             $box = 'block aspect-square bg-ink-100 grid place-items-center overflow-hidden'; ?>
             <li class="card overflow-hidden sh-li"><?php if ($dl): ?><label class="sh-ck"><input type="checkbox" value="<?= (int)$r['id'] ?>" data-s="<?= (int)$r['size'] ?>" aria-label="<?= e(t('اختيار %s', $r['name'])) ?>"></label><?php endif; ?>

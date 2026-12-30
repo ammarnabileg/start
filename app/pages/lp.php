@@ -31,27 +31,31 @@ $img = filter_var($g('img', 600), FILTER_VALIDATE_URL) && preg_match('~^https://
 $st = db()->prepare('SELECT name FROM workspaces WHERE id = ?'); $st->execute([$wid]); $co = (string)$st->fetchColumn();
 $title = $g('title', 160) ?: ($co ?: t('سجّل اهتمامك')); $sub = $g('sub', 300); $desc = mb_substr($sub !== '' ? $sub : (string)preg_replace('/\s+/u', ' ', $g('body')), 0, 160);
 $canon = clean_url(base_url() . '/index.php?' . http_build_query(['p' => 'lp', 'w' => $wid, 's' => $slug])); $rtl = is_rtl();
-pub_headers(true); header("Content-Security-Policy: default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'self'");
+pub_headers(true); header("Content-Security-Policy: default-src 'none'; font-src 'self'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <html lang="<?= $rtl ? 'ar' : 'en' ?>" dir="<?= $rtl ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= e($title . ($co !== '' && $co !== $title ? ' · ' . $co : '')) ?></title><meta name="description" content="<?= e($desc) ?>"><link rel="canonical" href="<?= e($canon) ?>"><meta name="theme-color" content="<?= e($color) ?>">
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($title) ?>"><meta property="og:description" content="<?= e($desc) ?>"><meta property="og:url" content="<?= e($canon) ?>"><meta property="og:locale" content="<?= $rtl ? 'ar_AR' : 'en_US' ?>"><?php if ($co !== ''): ?><meta property="og:site_name" content="<?= e($co) ?>"><?php endif; ?><?php if ($img): ?><meta property="og:image" content="<?= e($img) ?>"><meta name="twitter:card" content="summary_large_image"><?php endif; ?>
 <style>
-:root{color-scheme:light dark;--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>;--bg:#F6F8F6;--sf:#fff;--ink:#081510;--mut:#424E48;--ln:#DDE5E0}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
-.w{max-width:760px;margin:0 auto;padding:24px 16px 48px}.co{margin:0 0 12px;font-weight:700;font-size:15px}.hero,.form{background:var(--sf);border:1px solid var(--ln);border-radius:20px;overflow:hidden}
-.hero img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;display:block;background:var(--ln)}.in{padding:28px 24px}h1{margin:0 0 8px;font-size:clamp(24px,5vw,34px);line-height:1.3;overflow-wrap:anywhere}.sub{color:var(--mut);font-size:18px;margin:0 0 14px;overflow-wrap:anywhere}
-.body{white-space:pre-line;overflow-wrap:anywhere}.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;padding:10px 22px;font-weight:700;text-decoration:none;color:var(--ci);background:var(--c)}
-.btn.wa{background:#147A4D;color:#fff}.btn:focus-visible{outline:3px solid var(--c);outline-offset:3px}.form{margin-top:20px;scroll-margin-top:12px;background:#fff}iframe{display:block;width:100%;border:0;min-height:430px;color-scheme:light}@media (max-width:480px){.btn{flex:1 1 100%}}
+<?= pub_font() ?>:root{color-scheme:light dark;--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>;--bg:#F6F8F6;--sf:#fff;--ink:#081510;--mut:#424E48;--ln:#DDE5E0}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:"Pub",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+.w{max-width:1140px;margin:0 auto;padding:20px 16px 56px}.co{display:flex;align-items:center;gap:12px;margin:0 0 24px;font-weight:700;font-size:17px}<?= pub_logo_css() ?>
+.form{border-radius:20px;overflow:hidden;border:1px solid var(--ln)}
+.hero img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;display:block;background:var(--ln);border-radius:20px;margin-bottom:24px}h1{margin:0 0 12px;font-size:clamp(28px,6vw,46px);line-height:1.3;text-wrap:balance;overflow-wrap:anywhere}.sub{color:var(--mut);font-size:18px;margin:0 0 14px;overflow-wrap:anywhere}
+.body{max-width:62ch;font-size:16.5px;line-height:1.9;white-space:pre-line;overflow-wrap:anywhere}.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;padding:10px 22px;font-weight:700;text-decoration:none;color:var(--ci);background:var(--c)}
+.btn.wa{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}.btn:focus-visible{outline:3px solid var(--c);outline-offset:3px}.form{margin-top:20px;scroll-margin-top:12px;background:#fff}iframe{display:block;width:100%;border:0;min-height:430px;color-scheme:light}@media (max-width:480px){.btn{flex:1 1 100%}}
+@media (min-width:980px){.w{padding-top:32px}.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,500px);gap:56px;align-items:start}.two .hero{position:sticky;top:32px}.two .form{margin-top:0}.two .btn.fo{display:none}}
 @media (prefers-color-scheme:dark){:root{--bg:#0B1511;--sf:#13201A;--ink:#E8EFEA;--mut:#A6B4AC;--ln:#31443A}}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style></head><body><main class="w">
-<?php if ($co !== ''): ?><p class="co"><?= e($co) ?></p><?php endif; ?>
+<?php if ($co !== ''): ?><header class="co"><?= pub_logo($wid, $co) ?><span dir="auto"><?= e($co) ?></span></header><?php endif; ?>
+<div<?= $has ? ' class="two"' : '' ?>>
 <div class="hero"><?php if ($img): ?><img src="<?= e($img) ?>" alt="" width="1200" height="675" referrerpolicy="no-referrer" fetchpriority="high" onerror="this.remove()"><?php endif; ?><div class="in">
 <h1 dir="auto"><?= e($title) ?></h1><?php if ($sub !== ''): ?><p class="sub" dir="auto"><?= e($sub) ?></p><?php endif; ?>
 <?php if ($g('body') !== ''): ?><div class="body" dir="auto"><?= e($g('body')) ?></div><?php endif; ?>
-<?php if ($has || $waUrl): ?><div class="cta"><?php if ($has): ?><a class="btn" href="#form"><?= e($g('cta', 60) ?: t('سجّل اهتمامك')) ?></a><?php endif; ?><?php if ($waUrl): ?><a class="btn wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener"><?= e(t('تواصل عبر واتساب')) ?></a><?php endif; ?></div><?php endif; ?>
+<?php if ($has || $waUrl): ?><div class="cta"><?php if ($has): ?><a class="btn fo" href="#form"><?= e($g('cta', 60) ?: t('سجّل اهتمامك')) ?></a><?php endif; ?><?php if ($waUrl): ?><a class="btn wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener"><?= e(t('تواصل عبر واتساب')) ?></a><?php endif; ?></div><?php endif; ?>
 </div></div>
 <?php if ($has): ?><section class="form" id="form" aria-label="<?= e(t('نموذج التسجيل')) ?>"><iframe id="lf" src="<?= e($form) ?>" title="<?= e(t('نموذج التسجيل')) ?>"></iframe></section>
 <script>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';if(e.data.aipushLead)setTimeout(function(){document.getElementById('form').scrollIntoView({block:'start'});},60);});})();</script>
 <?php elseif (!$waUrl || $pick !== ''): ?><p class="sub" style="text-align:center;margin-top:24px"><?= e(t('التسجيل مغلق حاليًا.')) ?></p><?php endif; ?>
+</div>
 </main></body></html>
 <?php exit;
