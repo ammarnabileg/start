@@ -1,8 +1,8 @@
 <?php
 /** إدارة بريد Microsoft وتقويمه: إذن منفصل يوافق عليه العضو نفسه. ربط البريد وTeams يبقى كما هو إن رفض أو ألغى الإذن.
     لا يحدث شيء تلقائيًا، ولا حذف نهائي للرسائل، ولا يُحفظ أي محتوى في المنصة. البريد المشترك غير مشمول. */
-const MG_SCOPE = ['mail' => 'Mail.ReadWrite', 'cal' => 'Calendars.ReadWrite', 'set' => 'MailboxSettings.ReadWrite'];
-const MG_MAX = 50; const MG_NAME = ['mail' => 'Outlook Mail', 'cal' => 'Outlook Calendar', 'set' => 'Outlook Automatic replies'];
+const MG_SCOPE = ['mail' => 'Mail.ReadWrite', 'cal' => 'Calendars.ReadWrite', 'set' => 'MailboxSettings.ReadWrite', 'con' => 'Contacts.Read'];
+const MG_MAX = 50; const MG_NAME = ['mail' => 'Outlook Mail', 'cal' => 'Outlook Calendar', 'set' => 'Outlook Automatic replies', 'con' => 'Outlook Contacts'];
 
 function mg_scope(string $k): string { return 'offline_access openid email User.Read ' . MG_SCOPE[$k]; }
 /** كل أذون العضو من هذا النوع: البريد => الرمز */
@@ -18,7 +18,7 @@ function mg_off(int $uid, string $k, string $em): void { if (!mg_get($uid, $k, $
 /** بعد إلغاء ربط بريد: يُلغى إذن إدارته معه */
 function mg_keep(int $uid, array $ems): void
 {
-    $ems = array_map('mb_strtolower', $ems); foreach (['mail', 'set'] as $k) if (array_diff(array_keys(mg_all($uid, $k)), $ems)) mg_edit($uid, $k, function ($l) use ($ems) { return array_intersect_key($l, array_flip($ems)); });
+    $ems = array_map('mb_strtolower', $ems); foreach (['mail', 'set', 'con'] as $k) if (array_diff(array_keys(mg_all($uid, $k)), $ems)) mg_edit($uid, $k, function ($l) use ($ems) { return array_intersect_key($l, array_flip($ems)); });
 }
 /** الحساب الذي يُدار: بريد شخصي مربوط، أو حساب Teams الذي يعرض التقويم. [البريد، رمز التجديد، الشركة] */
 function mg_target(int $uid, string $k, string $em): array
