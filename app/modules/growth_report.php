@@ -169,7 +169,7 @@ function gr_prompt(string $cEn, string $lgEn): string
 function gr_clean($v)
 {
     if (is_array($v)) return array_map('gr_clean', $v); if (!is_string($v)) return $v;
-    $v = ai_strip_dashes($v);
+    $v = ai_strip_dashes((string)preg_replace('/[\x{2012}\x{2015}\x{2E3A}\x{2E3B}]|&[mn]dash;|&#821[12];/u', "\u{2014}", $v));
     $v = (string)preg_replace(['/\*\*|__/', '/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]/u', '/[ \t]{2,}/', '/^[ \t]+|[ \t]+$/m'], ['', '', ' ', ''], $v); return trim($v);
 }
 

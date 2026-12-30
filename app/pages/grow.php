@@ -6,6 +6,7 @@ $canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !=
 if (!$GC['on']) redirect(url($me ? 'dashboard' : 'home'));
 $CTRY = grow_countries(); $LANGS = grow_langs(); $who = $me ? 'u' . $me['id'] : client_ip();
 $G = is_array($_SESSION['grow'] ?? null) && isset($_SESSION['grow']['v3']) ? $_SESSION['grow'] : null; // v3: صيغة التقرير الحالية
+if ($G) $G = gr_clean($G); // التقارير المحفوظة من قبل وأسماء المنافسات والعقود أيضًا: بلا شرطة طويلة في أي مكان من الصفحة
 if ($G) foreach ($G['ppl'] as $i => $l) if (!isset($l[0]['em'])) unset($G['ppl'][$i]); // نتيجة فارغة أو قديمة الصيغة: تُطلب من جديد عند فتح الشركة
 
 /** أشخاص الشركة المختارة: بحث واحد لكل شركة في الجلسة، وبحد يومي للزائر */
