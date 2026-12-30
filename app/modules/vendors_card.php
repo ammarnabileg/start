@@ -123,3 +123,31 @@ function vcd_words(): array
         'more' => t('إضافة بطاقات'), 'save' => t('حفظ البطاقات: %s'), 'saving' => t('نحفظ %1$s من %2$s…'), 'none' => t('لا توجد بطاقات بعد. صوّر بطاقة أو ارفع صورة.'), 'sNew' => t('أُضيفت الشركة والشخص'), 'sCo' => t('أُضيفت الشركة'), 'sP' => t('أُضيف الشخص إلى «%s»'), 'sFill' => t('استُكملت بيانات الشخص في «%s»'), 'sHad' => t('مسجّل من قبل في «%s»'),
         'done' => t('شركات جديدة: %1$s · أشخاص: %2$s'), 'doneX' => t('بطاقات لم تُحفظ: %s'), 'open' => t('فتح الشركة'), 'fin' => t('إنهاء'), 'lq' => t('لديك بطاقات لم تُحفظ. هل تغلق النافذة؟'), 'lo' => t('إغلاق دون حفظ'), 'err' => t('تعذّر الاتصال. حاول مرة أخرى.')];
 }
+
+/** البطاقات في صفحة العملاء: القراءة نفسها، والمطابقة بالعملاء وشركاتهم. عميل الزميل لا يُذكر اسمه */
+function vcd_lead_act(string $a, int $wid): array
+{
+    if ($a === 'c_read') return ['ok' => true, 'd' => vcd_parse(mb_substr(is_string($_POST['text'] ?? null) ? $_POST['text'] : '', 0, 4000))];
+    $l = json_decode(is_string($_POST['l'] ?? null) ? $_POST['l'] : '', true); if (!is_array($l) || !array_is_list($l) || count($l) > VCD_MAX) return ['ok' => false, 'error' => t('طلب غير صحيح.')];
+    $m = []; $seen = []; $cs = [];
+    foreach ($l as $x) {
+        $c = vcd_clean($x)[0]; $ph = crm_norm_phone($c['phone']); $em = filter_var($c['email'], FILTER_VALIDATE_EMAIL) ? $c['email'] : ''; $p = $ph !== '' ? crm_dup_lead(0, $ph, '') : null; $e = $em !== '' ? crm_dup_lead(0, '', $em) : null; $d = $p ?: $e; $r = ['k' => 'new', 'no' => 0];
+        $ks = array_filter([$ph, $em]); $sm = (bool)array_intersect($ks, $seen); $seen = array_merge($seen, $ks);
+        if (!$ks) $r['t'] = t('اكتب رقم الهاتف أو البريد لحفظ العميل.');
+        elseif ($p && $e && (int)$p['id'] !== (int)$e['id'] && (crm_can_edit($p) || crm_can_edit($e))) $r = ['k' => 'may', 'no' => 0, 't' => t('الرقم مسجّل لعميل، والبريد لعميل آخر. ستختار عند الحفظ.')];
+        elseif ($d && !crm_can_edit($d)) $r = ['k' => 'may', 'no' => 1, 't' => t('مسجّل لدى زميل آخر، ولن يُحفظ.')];
+        elseif ($d) $r = ['k' => 'old', 'no' => 0, 't' => t('«%s» مسجّل من قبل. ستُستكمل بياناته دون تكرار.', (string)$d['name'])];
+        elseif ($sm) $r['t'] = t('معها بطاقة أخرى للشخص نفسه. سيُسجّل مرة واحدة.');
+        else {
+            $dom = tg_domain($c['domain']); if ($dom === '' || tg_free_mail($dom)) $dom = tg_email_domain($em); $k = $dom !== '' ? $dom : mb_strtolower($c['company']); $id = $k === '' ? 0 : ($cs[$k] ?? ($cs[$k] = tg_card_co($wid, $c['company'], $dom)));
+            if ($id) { $q = db()->prepare('SELECT name FROM crm_companies WHERE id = ? AND workspace_id = ?'); $q->execute([$id, $wid]); $r = ['k' => 'old', 'no' => 0, 't' => t('عميل جديد. شركته «%s» مسجّلة وسيُربط بها.', (string)$q->fetchColumn())]; }
+            else $r['t'] = $k !== '' ? t('عميل جديد. ستُضاف شركته ويُربط بها.') : t('عميل جديد.');
+        }
+        $m[] = $r;
+    }
+    return ['ok' => true, 'm' => $m];
+}
+function vcd_lead_words(): array
+{
+    return ['open' => t('فتح ملف العميل'), 'done' => t('شركات جديدة: %1$s · عملاء جدد: %2$s'), 'upd' => t('عملاء محدّثون: %s'), 'ev' => t('مكان اللقاء'), 'evP' => t('معرض، اجتماع، مناسبة…'), 'evK' => t('تذكّر المكان للبطاقات القادمة')] + vcd_words();
+}
