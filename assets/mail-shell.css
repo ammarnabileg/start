@@ -182,3 +182,11 @@
 /* زر السحب من البريد بجانب عدد الرسائل */
 #mi .ms-pl{position:relative;display:inline-flex;align-items:center;gap:.45rem;min-height:36px;padding:0 .8rem;border:1px solid rgb(var(--ink-200));border-radius:99px;font-size:.84rem;font-weight:600;white-space:nowrap;overflow:hidden;color:rgb(var(--ink-800))}#mi .ms-pl:is(:hover,[aria-expanded=true]){border-color:var(--ma);background:rgb(var(--mt)/.1)}#mi .ms-pl[aria-busy=true]{opacity:.6}.ms-pl b{min-width:20px;padding:0 .4rem;border-radius:99px;background:var(--ma);color:#fff;font-size:.72rem;line-height:1.6;text-align:center;font-variant-numeric:tabular-nums}.ms-pl b[hidden]{display:none}.ms-pl.run::after{content:"";position:absolute;inset-block-end:0;inset-inline-start:0;height:3px;width:var(--p);background:var(--ma);transition:width .6s}
 @media(max-width:1300px){#mi .ms-pl>span{display:none}#mi .ms-pl{padding:0 .6rem}}
+/* القائمة بجانب رسالة مفتوحة: اسم المرسل والوقت لا يختفيان بسبب الوسوم */
+#mi .mi-g.on.rd .mi-row .mi-top>b{flex:1 1 auto;min-width:4.5rem;padding:0}
+#mi .mi-g.on.rd .mi-row .mi-top>.mi-kd.vo{flex:0 1 auto;min-width:0;max-width:7rem}
+#mi .mi-g.on.rd .mi-row .mi-top:has(>.mi-kd:not(.vo)) .mi-kd.vo{display:none}
+#mi .mi-g.on.rd .mi-row .mi-top time{flex:none}
+/* الجوال: التبويبات في سطر كامل ومفتاح الموردين تحتها */
+@media(max-width:640px){#mi .ms-tr:has(.ms-vt){flex-wrap:wrap;row-gap:0}#mi .ms-tr:has(.ms-vt) :is(.mt-tb,.ms-ft){flex:1 1 0}#mi .ms-tr>.ms-vt{order:9;flex:1 0 100%;min-height:40px}}
+@media(max-width:760px){#mi .mi-row .mi-top:has(>.mi-kd:is(.v,.d):not(.vo)) .mi-kd.vo{display:none}}
