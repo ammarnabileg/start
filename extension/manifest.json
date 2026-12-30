@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "ungiz.com",
-  "version": "3.2.0",
-  "description": "Your sales and personal-brand assistant on LinkedIn, Gmail and WhatsApp Web.",
+  "version": "3.4.0",
+  "description": "Your sales and marketing assistant on LinkedIn, Gmail, WhatsApp and social media.",
   "permissions": [
     "storage",
     "activeTab",
     "contextMenus",
-    "tabs"
+    "tabs",
+    "scripting"
   ],
   "host_permissions": [
     "https://ungiz.com/*",
@@ -54,7 +55,29 @@
       ],
       "js": [
         "kit.js",
+        "talk.js",
         "chat.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.facebook.com/*",
+        "https://www.messenger.com/*",
+        "https://www.instagram.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.tiktok.com/*",
+        "https://library.tiktok.com/*",
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "kit.js",
+        "talk.js",
+        "social.js"
       ],
       "css": [
         "content.css"
