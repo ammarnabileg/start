@@ -14,12 +14,12 @@ function tm_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((str
 function tm_put(int $uid, array $m): void { save_setting('uc_tm_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
 function tm_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name IN (?, ?, ?, ?)')->execute(['uc_tf_' . $uid, 'uc_tm_' . $uid, 'uc_tmt_' . $uid, 'tm_aw_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_tm_' . $uid]); ts_drop($uid); }
 /** يظهر في القائمة لمن ربطه، أو لمن فعّلت شركته تكامل Microsoft */
-function tm_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (tm_get($uid) || uc_ms_ready()); }
+function tm_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (tm_get($uid) || ms_home($uid) > 0); }
 
 /** تسجيل دخول Microsoft بصلاحيات Teams وحدها. ربط البريد لا يتغير */
-function tm_auth_url(int $uid, string $hint = '', int $lvl = 1): string
+function tm_auth_url(int $uid, string $hint = '', int $lvl = 1, int $wid = 0): string
 {
-    uc_ms_auth_url($uid); $_SESSION['ms_tm'] = $lvl; $c = uc_ms_cfg(); // يُنشئ رمز الحالة ويحفظ الشركة التي بدأ منها الربط
+    uc_ms_auth_url($uid); $_SESSION['ms_tm'] = $lvl; $c = uc_ms_cfg($wid ?: null); if ($wid) $_SESSION['ms_oauth_ws'] = $wid; // يُنشئ رمز الحالة ويحفظ الشركة التي بدأ منها الربط
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => tm_scope($lvl), 'state' => $_SESSION['ms_oauth_state']] + ($hint !== '' ? ['login_hint' => $hint] : ['prompt' => 'select_account']));
 }
 /** رابط موافقة المسؤول مرة واحدة للشركة كلها. لا يحمل أي سر */
@@ -36,10 +36,10 @@ function tm_save(int $uid, array $tok, int $wid, string $refresh = '', int $lvl 
 /** ربط بلا تسجيل دخول جديد إن سبقت الموافقة. '' = تم، وإلا رابط Microsoft الذي يجب فتحه */
 function tm_on(int $uid, int $lvl = 1): string
 {
-    if (!uc_ms_ready()) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
-    $b = null; foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === (int)ws('id')) { $b = $x; break; }
+    $w = ms_home($uid, (int)(tm_get($uid)['ws'] ?? 0)); if (!$w) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
+    $b = null; foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === $w) { $b = $x; break; }
     if ($b) try { $tk = sess_free(function () use ($b, $lvl) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => tm_scope($lvl)], (int)$b['ws']); }); tm_save($uid, $tk, (int)$b['ws'], (string)$b['refresh'], $lvl); return ''; } catch (Throwable $e) {}
-    return tm_auth_url($uid, (string)(tm_get($uid)['email'] ?? $b['email'] ?? ''), $lvl);
+    return tm_auth_url($uid, (string)(tm_get($uid)['email'] ?? $b['email'] ?? ''), $lvl, $w);
 }
 function tm_access(int $uid): array
 {

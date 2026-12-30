@@ -8,7 +8,15 @@ function od_scope(bool $rw = false): string { return 'offline_access openid emai
 function od_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((string)setting('uc_od_' . $uid, '')), true); return is_array($m) && !empty($m['refresh']) ? $m : null; }
 function od_put(int $uid, array $m): void { save_setting('uc_od_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
 function od_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['uc_od_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_od_' . $uid]); }
-function od_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (od_get($uid) || uc_ms_ready()); }
+function od_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (od_get($uid) || od_ws($uid) > 0); }
+function od_ws(int $uid): int { return ms_home($uid, (int)(od_get($uid)['ws'] ?? 0)); }
+/** الشركة التي يُستعمل تكاملها: التي رُبطت منها الميزة، ثم المفتوحة الآن، ثم التي رُبط منها بريد العضو. 0 = لا يوجد. الحساب شخصي فلا يتوقف على الشركة المفتوحة */
+function ms_home(int $uid, int $first = 0): int
+{
+    $c = [$first, (int)ws('id')]; foreach (mc_boxes($uid) as $x) $c[] = (int)($x['ws'] ?? 0);
+    foreach (array_unique($c) as $w) if ($w > 0 && uc_ms_ready($w)) return $w;
+    return 0;
+}
 
 /** إعدادات ونصوص فولدر OneDrive في المتصفح. null = لا يظهر */
 function od_ui(int $uid): ?array
@@ -18,9 +26,9 @@ function od_ui(int $uid): ?array
 }
 
 /** تسجيل دخول Microsoft بصلاحية قراءة الملفات وحدها. ربط البريد لا يتغير */
-function od_auth_url(int $uid, string $hint = '', bool $rw = true): string
+function od_auth_url(int $uid, string $hint = '', bool $rw = true, int $wid = 0): string
 {
-    uc_ms_auth_url($uid); $_SESSION['ms_od'] = $rw ? 'rw' : 'ro'; $c = uc_ms_cfg();
+    uc_ms_auth_url($uid); $_SESSION['ms_od'] = $rw ? 'rw' : 'ro'; $c = uc_ms_cfg($wid ?: null); if ($wid) $_SESSION['ms_oauth_ws'] = $wid;
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => od_scope($rw), 'state' => $_SESSION['ms_oauth_state']] + ($hint !== '' ? ['login_hint' => $hint] : ['prompt' => 'select_account']));
 }
 function od_save(int $uid, array $tok, int $wid, string $refresh = ''): void
@@ -35,10 +43,10 @@ function od_save(int $uid, array $tok, int $wid, string $refresh = ''): void
 /** '' = تم الربط بموافقة سابقة، وإلا رابط Microsoft الذي يجب فتحه */
 function od_on(int $uid, bool $rw = true): string
 {
-    if (!uc_ms_ready()) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
-    $b = null; $o = od_get($uid); if ($o) $b = $o; else foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === (int)ws('id')) { $b = $x; break; }
+    $w = od_ws($uid); if (!$w) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
+    $b = null; $o = od_get($uid); if ($o && (int)$o['ws'] === $w) $b = $o; else foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === $w) { $b = $x; break; }
     if ($b) try { $tk = sess_free(function () use ($b, $rw) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => od_scope($rw)], (int)$b['ws']); }); od_save($uid, $tk, (int)$b['ws'], (string)$b['refresh']); if (!$rw || od_rw(od_get($uid))) return ''; } catch (Throwable $e) {}
-    return od_auth_url($uid, (string)($b['email'] ?? ''), $rw);
+    return od_auth_url($uid, (string)($b['email'] ?? $o['email'] ?? ''), $rw, $w);
 }
 function od_access(int $uid): string
 {

@@ -44,11 +44,11 @@ function msa_apply(int $uid, array $tok, int $wid, string $refresh = '', string 
 /** [الرابط الذي يجب فتحه أو ''، ما لم يكتمل]. إن سبقت الموافقة يتم كل شيء دون صفحة Microsoft */
 function msa_on(int $uid): array
 {
-    if (!uc_ms_ready()) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
-    $b = null; foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === (int)ws('id')) { $b = $x; break; }
+    $w = ms_home($uid); if (!$w) throw new MailException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
+    $b = null; foreach (mc_boxes($uid) as $x) if ((int)($x['ws'] ?? 0) === $w) { $b = $x; break; }
     if ($b) { $tk = null; try { $tk = sess_free(function () use ($b) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh'], 'scope' => msa_scope()], (int)$b['ws']); }); } catch (Throwable $e) {}
         if ($tk) { uc_mail_put($uid, ['access' => $tk['access_token'], 'refresh' => (string)($tk['refresh_token'] ?? $b['refresh']), 'exp' => time() + (int)($tk['expires_in'] ?? 3600) - 120, 'scope' => (string)($tk['scope'] ?? msa_scope())] + $b); return ['', msa_apply($uid, $tk, (int)$b['ws'], (string)$b['refresh'], (string)$b['email'])]; } }
-    uc_ms_auth_url($uid); $_SESSION['ms_all'] = 1; $c = uc_ms_cfg();
+    uc_ms_auth_url($uid); $_SESSION['ms_all'] = 1; $_SESSION['ms_oauth_ws'] = $w; $c = uc_ms_cfg($w);
     return ['https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => msa_scope(), 'state' => $_SESSION['ms_oauth_state']] + ($b ? ['login_hint' => (string)$b['email']] : ['prompt' => 'select_account'])), []];
 }
 function msa_say(int $uid, array $bad): string
