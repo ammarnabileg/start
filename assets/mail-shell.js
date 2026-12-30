@@ -11,10 +11,11 @@
   function opn(on) { NV.classList.toggle('mo', on); MB.setAttribute('aria-expanded', on ? 'true' : 'false'); }
   MB.onclick = function () { opn(!NV.classList.contains('mo')); }; FN.onclick = function () { W.querySelector('[data-f=board]').click(); }; PN.onclick = function () { NV.querySelector('[data-v=pin]').click(); };
   NV.appendChild(NV.querySelector('.mb-cl')); NV.appendChild(NV.querySelector('.mb-acc'));
+  var NW = NV.querySelector('.mb-new'); NW.setAttribute('aria-label', NW.textContent.trim()); NW.title = NW.textContent.trim();
   if (NV.classList.contains('nc') || W.classList.contains('nc')) [FN, PN, MB].forEach(function (b) { b.title = b.textContent; });
   // ---- رأس واحد: العنوان والبحث، ثم سطر التبويبات والتصفية
   var H = el('<h2 class="ms-h"><span></span></h2>'), R2 = el('<div class="ms-tr"></div>'), FT = NV.querySelector('.mb-gg .mb-g'), TB = W.querySelector('.mt-tb'), BAR = W.querySelector('.mi-bar'), SEG = BAR.querySelector('.mi-seg'), VB = W.querySelector('[data-vw]'), V = document.getElementById('mi-vw'), FP = Q.querySelector('.mi-ft'), FB = Q.querySelector('[data-ft]');
-  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), VB); VB.innerHTML = ic('dots', I18);
+  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB); VB.innerHTML = ic('dots', I18);
   FT.classList.add('ms-ft'); FT.querySelector('h2').remove(); FT.removeAttribute('aria-labelledby'); FT.setAttribute('aria-label', X.fl); var BD = el('<button type="button" data-f="board" aria-pressed="false">' + ic('kanban', I18) + '<span>' + e(X.all) + '</span></button>'); FT.prepend(BD);
   FP.before(R2); R2.append(TB, FT, FB); var PR = el('<div class="ms-pr"><span>' + e(X.per) + '</span></div>'); PR.appendChild(SEG); FP.prepend(PR);
   var ACT = el('<div class="ms-ac"></div>'), KY = NV.querySelector('[data-mi-ky]'); [[W.querySelector('[data-ms]'), X.pick], [W.querySelector('[data-mi-sp]'), X.split]].forEach(function (x) { x[0].classList.remove('mb-ib'); x[0].insertAdjacentHTML('beforeend', '<span>' + e(x[1]) + '</span>'); ACT.appendChild(x[0]); }); if (KY) ACT.appendChild(KY);
