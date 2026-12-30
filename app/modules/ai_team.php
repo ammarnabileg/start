@@ -89,9 +89,9 @@ function ai_team_tool_agent(string $tool): ?string
     return ['studio' => 'content', 'media' => 'content', 'knowledge' => 'content', 'publishing' => 'publishing', 'ads' => 'ads', 'analytics' => 'analytics', 'tenders' => 'tenders', 'competitors' => 'tenders', 'crm' => 'crm', 'automations' => 'automation', 'inbox' => 'communications'][(string)mcp_tool_module($tool)] ?? null;
 }
 /** الأداة بدأت العمل: وكيلها يضيء الآن. لا يوقف الأداة إن تعذّر */
-function ai_team_tool_mark(string $tool): void
+function ai_team_tool_mark(string $tool, int $tokenId = 0): void
 {
-    try { if (($w = (int)(ws('id') ?? 0)) && ($k = ai_team_tool_agent($tool))) ai_team_mark($w, $k); } catch (Throwable $e) {}
+    try { if (($w = (int)(ws('id') ?? 0)) && ($k = ai_team_tool_agent($tool))) { ai_team_mark($w, $k); $GLOBALS['__ail_ref'] = ail_start($tool, $k, $tokenId); } } catch (Throwable $e) {}
 }
 
 /** حالة كل وكيل: active فقط وقت الوجود على صفحته أو استخدامه فعليًا للتوّ. */
@@ -122,11 +122,11 @@ function ai_team_states(int $wid): array
     return $states;
 }
 
-/** الحالة نفسها لكل أعضاء الشركة: تُحسب مرة كل 5 ثوانٍ مهما كثرت النوافذ المفتوحة */
+/** الحالة نفسها لكل أعضاء الشركة: تُحسب مرة كل ثانيتين مهما كثرت النوافذ المفتوحة */
 function ai_team_states_shared(int $wid): string
 {
     $f = UPLOADS_DIR . '/cache/aiteam_st_' . $wid . '.json';
-    if (is_file($f) && filemtime($f) > time() - 5 && ($v = (string)@file_get_contents($f)) !== '') return $v;
+    if (is_file($f) && filemtime($f) > time() - 2 && ($v = (string)@file_get_contents($f)) !== '') return $v;
     $v = (string)json_encode(array_map(function ($s) { return $s['active'] ? 1 : 0; }, ai_team_states($wid)));
     @file_put_contents($f, $v, LOCK_EX); return $v;
 }
@@ -245,6 +245,7 @@ html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at
 #ai-workforce .aw-tag.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 6px 18px -6px var(--accent)}
 #ai-workforce .aw-tag.on .aw-tdot{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 24%,transparent);animation:awBlink 1.4s infinite}
 #ai-workforce .aw-tag.on .aw-tst{color:var(--awm)}
+#ai-workforce .aw-tag.was:not(.on) .aw-tdot{background:#34B27B;box-shadow:0 0 0 3px rgba(52,178,123,.2)}#ai-workforce .aw-tag.was:not(.on) .aw-tst{color:var(--awm)}
 @keyframes awBlink{0%,100%{opacity:1}50%{opacity:.35}}
 #ai-workforce .aw-cap{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--awm);font-size:11px;padding:6px 11px 12px;flex-wrap:wrap}
 #ai-workforce .aw-cap .mark{color:#52D091;font-weight:750}
@@ -271,11 +272,11 @@ CSS;
   var tags=[].slice.call(root.querySelectorAll('.aw-tag'));
   var INIT=$initJson; var active=[];
   roleKeys.forEach(function(k){ if(INIT[k]) active.push(k); });
-  function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); var st=b.querySelector('.aw-tst'); var n=+(b.getAttribute('data-n')||0); if(st) st.textContent=on?LIVE_T:(n>0?n+' '+TODAY_T:READY_T); }); }
+  function paintTags(){ tags.forEach(function(b){ var on=active.indexOf(b.getAttribute('data-role'))>=0; b.classList.toggle('on',on); var st=b.querySelector('.aw-tst'); var n=+(b.getAttribute('data-n')||0); if(st) st.textContent=on?LIVE_T:(n>0?n+' '+TODAY_T:b.dataset.ago||READY_T); }); }
   function drive(){ var api=window.aiTeamNetwork; if(!api){ setTimeout(drive,160); return; } if(active.length && !(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)) api.cycleMany(active.slice()); else if(api.stop) api.stop(); }
   function apply(){ paintTags(); drive(); }
   window.AIWorkforceSignals={
-    setStates:function(s){ active=[]; roleKeys.forEach(function(k){ var v=s&&s[k]; if(v===true||v===1||(v&&v.active)) active.push(k); }); apply(); },
+    setStates:function(s){ var was=active.join(); active=[]; roleKeys.forEach(function(k){ var v=s&&s[k]; if(v===true||v===1||(v&&v.active)) active.push(k); }); if(was===active.join()) paintTags(); else apply(); },
     setActive:function(r,on){ var i=active.indexOf(r); if(on&&i<0)active.push(r); if(!on&&i>=0)active.splice(i,1); apply(); },
     getState:function(){ return active.slice(); }
   };

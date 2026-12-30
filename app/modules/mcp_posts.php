@@ -44,6 +44,18 @@ function mcpp_get(Zernio $z, string $id): array
 /** تعديل منشور لم يُنشر: النص العام أو نص منصة أو الموعد. ما لم يُذكر يبقى كما هو، ومنه الصور والحسابات */
 function mcpp_update(Zernio $z, string $id, array $a): array
 {
+    // تعديل مئات المنشورات متتابعة يصطدم بحد الطلبات لدى مزوّد النشر: ننتظر ونعيد، فالطلب المرفوض لم يغيّر شيئًا
+    foreach ([7, 14, 0] as $wait) {
+        try { return mcpp_update_once($z, $id, $a); } catch (ZernioException $e) {
+            if ((int)$e->status !== 429) throw $e;
+            if (!$wait) throw new RuntimeException('The publishing service is busy right now and this post was not changed. Wait 60 seconds, then send the same update_post again and continue one post at a time.');
+            sleep(defined('MCP_TEST_FAST') ? 0 : $wait);
+        }
+    }
+    return [];
+}
+function mcpp_update_once(Zernio $z, string $id, array $a): array
+{
     Zernio::$noCache = true; $lk = 'post:' . $id; if (!ps_lock($lk)) throw new RuntimeException(t('هذا المنشور قيد عملية أخرى الآن. انتظر لحظات ثم حدّث الصفحة.'));
     try {
         $p = ps_own($z, $id, true); $st = (string)($p['status'] ?? '');
@@ -59,7 +71,7 @@ function mcpp_update(Zernio $z, string $id, array $a): array
         else throw new RuntimeException('This post has no future time. Send time as well.');
         if (empty($pay['isDraft'])) {
             if ($me = mcp_post_media_errors(array_map(function ($m) { return (string)($m['type'] ?? 'image'); }, $media), array_values(array_unique(array_column($pls, 'platform'))))) throw new RuntimeException(implode(' ', $me));
-            try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $pls] + ($media ? ['mediaItems' => $media] : [])); } catch (ZernioException $e) { throw new RuntimeException(t('تعذّر فحص المنشور على حدود المنصات الآن، فلم يُحفظ. حاول بعد قليل.')); }
+            try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $pls] + ($media ? ['mediaItems' => $media] : [])); } catch (ZernioException $e) { if ((int)$e->status === 429) throw $e; throw new RuntimeException(t('تعذّر فحص المنشور على حدود المنصات الآن، فلم يُحفظ. حاول بعد قليل.')); }
             if (empty($v['valid']) && !empty($v['errors'])) throw new RuntimeException(implode(' · ', array_map(function ($x) { return trim(platform_label((string)($x['platform'] ?? '')) . ': ' . pub_err_text((string)($x['error'] ?? $x['message'] ?? '')), ': '); }, array_slice((array)$v['errors'], 0, 5))));
         }
         pub_update_post($z, $id, $pay); log_activity('post.update', $id . ' ' . mb_substr($text, 0, 200));
