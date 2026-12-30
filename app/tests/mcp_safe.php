@@ -2,6 +2,7 @@
 // أدوات المساعد الخارجي: لا تتخطى حدود الشركة ولا حسابات العضو، ولا تنشر أو ترد مرتين. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (['ai', 'ai_kb', 'ai_jobs', 'messages'] as $f) if (is_file(__DIR__ . "/../$f.php")) require_once __DIR__ . "/../$f.php";
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $url = getenv('TEST_BASE3') . '/index.php?p=mcp'; $mock = getenv('ZERNIO_BASE'); $bad = 0; $n = 0; $db = db();
@@ -19,7 +20,7 @@ $tool = function (string $name, array $a) { return ['jsonrpc' => '2.0', 'id' => 
 $read = function (string $s) { $j = json_decode(trim($s), true); return [!empty($j['result']['isError']) || isset($j['error']) || !$j, (string)($j['result']['content'][0]['text'] ?? ($j['error']['message'] ?? $s))]; };
 $call = function (string $t, string $name, array $a = []) use ($req, $tool, $read) { return $read((string)curl_exec($req($t, $tool($name, $a)))); };
 $many = function (array $l) { $mh = curl_multi_init(); foreach ($l as $c) curl_multi_add_handle($mh, $c); do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.2); } while ($on); return array_map('curl_multi_getcontent', $l); };
-$A = $ws('prof1'); $B = $ws('prof2'); [$ta, $ua] = $tok($A, 'owner'); [$tb] = $tok($B, 'owner'); [$te, $ue] = $tok($A, 'editor', 'publish');
+$A = $ws('prof1'); $B = $ws('prof2'); [$ta, $ua] = $tok($A, 'owner'); [$tb] = $tok($B, 'owner'); [$te, $ue] = $tok($A, ed_role($A), 'publish');
 $dm = ['conversation_id' => 'conv1', 'account_id' => 'acc_fb1', 'text' => 'hello']; $cm = ['post_id' => 'fbpost1', 'account_id' => 'acc_fb1', 'comment_id' => 'cm1', 'text' => 'thanks'];
 
 // شركة أخرى بالمفتاح نفسه

@@ -2,6 +2,7 @@
 // مصادر العملاء: جدول جوجل وبطاقة العمل وصفحات الهبوط وسرعة الرد. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db(); $jar = tempnam(sys_get_temp_dir(), 'jar');
 $is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 700) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
@@ -52,7 +53,7 @@ $ed = ['old' => 'zz-cap', 'rev' => $rev] + $pg; $r = $do(['body' => 'two'] + $ed
 $db->exec("DELETE FROM crm_leads WHERE workspace_id = $wid"); $l = $lead(['created_at' => date('Y-m-d H:i:s', time() - 5 * 86400), 'last_contact_at' => date('Y-m-d H:i:s')]); foreach ([5 * 86400 - 600, 0] as $s) $db->prepare("INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, created_at) VALUES (?, ?, ?, 'call', ?)")->execute([$wid, $l, $uid, date('Y-m-d H:i:s', time() - $s)]);
 $h = $web('p=crm_capture'); $is('01 time to the first reply', [preg_match('/"slStat":\{[^}]*\}/', $h, $m) ? array_intersect_key(json_decode('{' . $m[0] . '}', true)['slStat'], ['pct' => 1, 'avg' => 1]) : null], [['pct' => 100, 'avg' => 10]]);
 // 02
-$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Mate', ?, ?, 'user')")->execute(['m' . $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $u2]);
+$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Mate', ?, ?, 'user')")->execute(['m' . $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, '" . ed_role((int)$wid) . "', 'active')")->execute([$wid, $u2]);
 $ra = $lead(['name' => 'ZZ hidden ref', 'owner_id' => $uid]); $lead(['name' => 'ZZ invited', 'referred_by' => $ra, 'owner_id' => $u2]); $is('02 a manager sees the name', strpos($web('p=crm_capture&ajax=amb&first=1'), 'ZZ hidden ref') !== false, true);
 $jar2 = tempnam(sys_get_temp_dir(), 'jar'); $web2 = function (string $q, ?array $post = null) use ($base, $jar2): string { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar2, CURLOPT_COOKIEJAR => $jar2, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); return (string)curl_exec($c); };
 $web2('p=pref&lang=ar'); $web2('p=login', ['_csrf' => $tok($web2('p=login')), 'email' => 'm' . $mail, 'password' => 'Safe-pass-1']); $h = $web2('p=crm_capture&ajax=amb&first=1'); $is('02 a member does not', [strpos($h, 'ZZ invited') !== false, strpos($h, 'ZZ hidden ref'), strpos($h, 'عميل لدى زميل') !== false], [true, false, true]);

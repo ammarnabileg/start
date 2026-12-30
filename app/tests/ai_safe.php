@@ -2,6 +2,7 @@
 // مهام الذكاء الاصطناعي: لا نص يُحذف بصمت، ولا دفع مرتين. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (['ai', 'connectors', 'ai_jobs'] as $q) require_once __DIR__ . "/../$q.php";
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db();
@@ -12,7 +13,7 @@ if (!(int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn()) $db->exec("IN
 $db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) SELECT 'Ai', id, 'approved', 'active', NOW() FROM users ORDER BY id LIMIT 1"); $wid = (int)$db->lastInsertId();
 $user = function (string $role) use ($db, $wid, $req, $tok) { static $u = 0; $mail = "ai$role" . ++$u . "x" . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute(["Ai $role", $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId();
     $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $id, $role]); $jar = tempnam(sys_get_temp_dir(), 'jar'); curl_exec($req($jar, 'p=pref&lang=ar')); curl_exec($req($jar, 'p=login', ['_csrf' => $tok((string)curl_exec($req($jar, 'p=login'))), 'email' => $mail, 'password' => 'Safe-pass-1'])); return [$id, $jar]; };
-[$oid, $oj] = $user('owner'); $db->exec("UPDATE workspaces SET created_by = $oid WHERE id = $wid"); [$eid, $ej] = $user('editor');
+[$oid, $oj] = $user('owner'); $db->exec("UPDATE workspaces SET created_by = $oid WHERE id = $wid"); [$eid, $ej] = $user(ed_role((int)$wid));
 $GLOBALS['__ws_override'] = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w WHERE id = $wid")->fetch();
 $db->prepare("INSERT INTO connectors (workspace_id, provider, credentials, settings, info, label, checked_at) VALUES (?, 'anthropic', ?, '{\"model\":\"mock\"}', '{}', 'ZZ', NOW())")->execute([$wid, encrypt_secret(json_encode(['api_key' => 'zz']))]);
 $t = $tok((string)curl_exec($req($oj, 'p=crm'))); $is('page opens', $t !== '', true);
