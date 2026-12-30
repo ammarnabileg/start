@@ -53,6 +53,8 @@ function taws_value_num(?string $v): float
 /** قيمة العقد بالريال السعودي تقريبًا للترتيب والتصفية فقط. عملة لا نعرف سعرها الثابت = 0 (لا تُقارن) */
 function taws_value_sar(?string $v, string $country = ''): float
 {
+    if (function_exists('mi_value') && ($x = mi_value($v, $country))) return round($x[0] * 3.75, 2); // حساب مركز المؤشرات نفسه: أول مبلغ بوحدته وعملته، لا رقم من مبلغ ووحدة من آخر
+    if (preg_match('/مليار|مليون|ملايين|ملياري|billion|million|\(/iu', (string)$v)) return 0.0; // نص مركّب قرر الحساب أعلاه أنه ليس مبلغ عقد
     $n = taws_value_num($v); if ($n <= 0) return 0.0; $v = ' ' . (string)$v . ' ';
     static $m = ['/عماني|عُماني|omani|OMR|ر\.ع/iu' => 9.74, '/قطري|qatari|QAR|ر\.ق/iu' => 1.03, '/كويتي|kuwaiti|KWD|KD\b|د\.ك/iu' => 12.2, '/بحريني|bahraini|BHD|BD\b|د\.ب/iu' => 9.95,
         '/ريال سعودي|saudi|SAR|SR\b|ر\.س|﷼/iu' => 1.0, '/درهم(?! مغربي)|dirham|AED|Dhs?\b|د\.إ/iu' => 1.02, '/جنيه|دينار (?:أردني|اردني|عراقي|جزائري|تونسي|ليبي)|درهم مغربي|ليرة|روبية|يورو|استرليني|يوان|EUR|GBP|EGP|INR|MAD|IQD|€|£|₹/iu' => 0.0, '/دولار|dollar|USD|US\$|\$/iu' => 3.75];
@@ -86,7 +88,10 @@ function taws_related(array $aw, int $cap = 12): array
     $wk = taws_keys(taws_blank($aw['winner'] ?? '')); $ck = taws_keys(taws_blank($aw['client'] ?? '')); $me = taws_deal_key($aw); $secs = $src === 'gnews' ? [] : taws_sectors($aw['sector'] ?? '');
     $key = fn(array $r, string $f) => taws_keys(taws_blank($r[$f] ?? ''));
     $D = []; $dk = function (array $r) use (&$D) { $i = (int)$r['id']; return $D[$i] ?? ($D[$i] = taws_deal_key($r)); };
-    $used = [$id => 1]; $groups = [];
+    $used = [$id => 1]; $groups = []; $dup = mi_award_dup(); $lead = $dup[$id] ?? $id; $same = [];
+    foreach ($all as $r) { $rid = (int)$r['id']; if ($rid !== $id && ($dup[$rid] ?? $rid) === $lead) { $same[] = $r; $used[$rid] = 1; } } // أخبار أخرى عن الصفقة نفسها: قائمة مستقلة
+    if ($same) $groups[] = ['k' => 'same', 'items' => array_slice($same, 0, 40), 'n' => count($same)];
+    foreach ($dup as $i => $l) $used[$i] = 1; // وما عداها يظهر مرة واحدة بخبره الأصلي
     // خبر آخر عن الصفقة نفسها (العنوان نفسه، أو القيمة نفسها مع الفائز نفسه أو الجهة نفسها) ليس «ترسية أخرى»
     foreach ($all as $r) { $rid = (int)$r['id']; if ($rid === $id || $dk($r) !== $me) continue; if ($me[0] === 't' || ($wk && taws_same($wk, $key($r, 'winner'))) || ($ck && taws_same($ck, $key($r, 'client')))) $used[$rid] = 1; }
     // $claim: كل ما يطابق يُحجز لهذه القائمة حتى لا يتكرر في قائمة لاحقة، ولو لم يُعرض

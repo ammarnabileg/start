@@ -11,13 +11,13 @@ $bkLang = lang() !== 'ar' ? 'en' : (ws_country() === 'EG' ? 'eg' : (in_array(ws_
 /* كتابة منشورات بالذكاء الاصطناعي - بترجع نصوص بس، والمستخدم بيراجعها في الجدول قبل أي رفع */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'gen') {
     header('Content-Type: application/json; charset=utf-8');
-    if (!can('ai.use')) { echo json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE); exit; }
+    if (!can('ai.use')) { http_response_code(403); echo json_encode(['ok' => false, 'error' => t('ليست لديك صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE); exit; }
     $topic = trim(mb_substr(is_string($_POST['topic'] ?? null) ? $_POST['topic'] : '', 0, 1500));
     $n = max(1, min(30, (int)($_POST['count'] ?? 10)));
     $tones = ['normal' => 'ودود وطبيعي', 'formal' => 'رسمي ومحترف', 'fun' => 'خفيف ومرح', 'sales' => 'بيعي ومقنع مع دعوة واضحة لاتخاذ إجراء'];
     $tone = $tones[is_string($_POST['tone'] ?? null) ? $_POST['tone'] : ''] ?? $tones['normal'];
     $lng = $bkLangs[is_string($_POST['lang'] ?? null) ? $_POST['lang'] : ''] ?? $bkLangs[$bkLang];
-    if ($topic === '') { echo json_encode(['ok' => false, 'error' => t('اكتب الموضوع أو الفكرة الأول.')], JSON_UNESCAPED_UNICODE); exit; }
+    if ($topic === '') { http_response_code(422); echo json_encode(['ok' => false, 'error' => t('اكتب الموضوع أو الفكرة أولًا.')], JSON_UNESCAPED_UNICODE); exit; }
     $sys = 'BULK_POSTS_JSON. أنت كاتب محتوى سوشيال ميديا محترف. اكتب ' . $n . ' منشورات مختلفة عن الموضوع، كل واحد بزاوية مختلفة (معلومة، سؤال للجمهور، عرض، قصة قصيرة، نصيحة...)، بدون تكرار الافتتاحية. '
         . 'اللغة: ' . $lng . '. الأسلوب: ' . $tone . '. ' . (!empty($_POST['emoji']) ? 'استخدم إيموجي باعتدال. ' : 'بدون إيموجي. ') . (!empty($_POST['tags']) ? 'اختم كل منشور بـ 2 إلى 4 هاشتاجات مناسبة. ' : 'بدون هاشتاجات. ')
         . 'كل منشور أقل من 600 حرف. أعد JSON فقط بالشكل {"posts":[{"text":"..."}]} بدون أي شرح.';
@@ -28,11 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'gen') {
         $j = json_decode($txt, true);
         $posts = [];
         foreach ((array)($j['posts'] ?? []) as $p) { $t = trim((string)(is_array($p) ? ($p['text'] ?? '') : $p)); if ($t !== '') $posts[] = mb_substr($t, 0, 3000); }
-        if (!$posts) throw new RuntimeException(t('الرد مكانش بالشكل المتوقع، جرّب تاني.'));
+        if (!$posts) throw new RuntimeException(t('لم يصل الرد بالشكل المتوقع. حاول مرة أخرى.'));
         log_activity('ai.bulk_posts', count($posts) . ' ' . mb_substr($topic, 0, 60));
         echo json_encode(['ok' => true, 'posts' => array_slice($posts, 0, $n)], JSON_UNESCAPED_UNICODE);
     } catch (Throwable $ex) {
-        echo json_encode(['ok' => false, 'error' => $bkErrMsg($ex)], JSON_UNESCAPED_UNICODE);
+        http_response_code(502); echo json_encode(['ok' => false, 'error' => $bkErrMsg($ex)], JSON_UNESCAPED_UNICODE);
     }
     exit;
 }
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'gen') {
 /* نص لكل صورة/سطر بالذكاء الاصطناعي (دفعات لحد 20) - بيرجع النصوص بس */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'caption') {
     header('Content-Type: application/json; charset=utf-8');
-    if (!can('ai.use')) { echo json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE); exit; }
+    if (!can('ai.use')) { http_response_code(403); echo json_encode(['ok' => false, 'error' => t('ليست لديك صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE); exit; }
     $vision = !empty($_POST['vision']);
     $items = array_slice((array)json_decode(is_string($_POST['items'] ?? null) ? $_POST['items'] : '[]', true), 0, $vision ? 5 : 20);
     $wid = (int)ws('id');
@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'caption
     $lines = [];
     $items = array_values(array_filter($items, 'is_array'));
     foreach ($items as $k => $it) $lines[] = ($k + 1) . '. ' . mb_substr(trim((string)($it['hint'] ?? '')), 0, 300);
-    if (!$lines) { echo json_encode(['ok' => false, 'error' => t('مفيش سطور')], JSON_UNESCAPED_UNICODE); exit; }
+    if (!$lines) { http_response_code(422); echo json_encode(['ok' => false, 'error' => t('لا توجد أسطر.')], JSON_UNESCAPED_UNICODE); exit; }
     // الصور نفسها (لما المستخدم يختار إن الذكاء الاصطناعي يشوفها): من المكتبة كملف مصغر، أو رابط عام
     $content = [];
     $libIds = [];
@@ -91,11 +91,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ajax'] ?? '') === 'caption
             $dsc = trim((string)($pp['desc'] ?? ''));
             if ($dsc !== '' && isset($libIds[$n])) db()->prepare('UPDATE media_files SET ai_desc = ?, ai_at = COALESCE(ai_at, NOW()) WHERE workspace_id = ? AND id = ? AND (ai_desc IS NULL OR ai_desc = \'\')')->execute([mb_substr($dsc, 0, 500), $wid, $libIds[$n]]);
         }
-        if (!$out) throw new RuntimeException(t('الرد مكانش بالشكل المتوقع، جرّب تاني.'));
+        if (!$out) throw new RuntimeException(t('لم يصل الرد بالشكل المتوقع. حاول مرة أخرى.'));
         if ($content) log_activity('ai.bulk_vision', count($libIds) . ' images');
         echo json_encode(['ok' => true, 'posts' => $out, 'saw' => count(array_filter($content, function ($c) { return $c['type'] === 'image_url'; }))], JSON_UNESCAPED_UNICODE);
     } catch (Throwable $ex) {
-        echo json_encode(['ok' => false, 'error' => $bkErrMsg($ex)], JSON_UNESCAPED_UNICODE);
+        http_response_code(502); echo json_encode(['ok' => false, 'error' => $bkErrMsg($ex)], JSON_UNESCAPED_UNICODE);
     }
     exit;
 }
@@ -105,6 +105,7 @@ $bkAcc = []; $accErr = '';
 if ($fxd && is_file($fxd . '/bulk.json')) { foreach ((array)(json_decode((string)file_get_contents($fxd . '/bulk.json'), true)['profiles'] ?? []) as $p) foreach ((array)($p['accounts'] ?? []) as $a) $bkAcc[] = $a; }
 elseif ($z) {
     try {
+        if (method_exists($z, 'prefetch')) $z->prefetch([['/v1/accounts', ['profileId' => zernio_profile(), 'category' => 'social']], ['/v1/queue/slots', ['profileId' => (string)current_profile_id($z), 'all' => 'true']]]);
         foreach (acc_filter($z->accounts(zernio_profile())) as $a) {
             if (empty($a['platform']) || ($a['enabled'] ?? true) === false || !($a['isActive'] ?? true) || !empty($a['needsReconnection'])) continue;
             $bkAcc[] = ['id' => (string)$a['_id'], 'name' => (string)($a['displayName'] ?? $a['username'] ?? ''), 'user' => (string)($a['username'] ?? ''), 'pf' => strtolower((string)$a['platform'])];
@@ -295,19 +296,19 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <div class="flex items-center gap-2">
                     <div class="text-xs font-semibold text-ink-700"><?= e(t('وزّع المواعيد')) ?></div>
                     <div class="ms-auto inline-flex rounded-lg border border-ink-200 p-0.5 text-[11px]" role="group">
-                      <button type="button" class="bk-spm px-2 py-0.5 rounded-md bg-ink-900 text-white" data-m="gap"><?= e(t('مسافة ثابتة')) ?></button>
-                      <button type="button" class="bk-spm px-2 py-0.5 rounded-md text-ink-600 <?= $best ? '' : 'opacity-50' ?>" data-m="best" <?= $best ? '' : 'disabled title="' . e(t('محتاج منشورات قديمة عشان نعرف أحسن أوقاتك')) . '"' ?>>★ <?= e(t('أحسن أوقاتك')) ?></button>
-                      <button type="button" class="bk-spm px-2 py-0.5 rounded-md text-ink-600 <?= $bqueues ? '' : 'opacity-50' ?>" data-m="queue" <?= $bqueues ? '' : 'disabled title="' . e(t('اعمل طابور الأول من مواعيد الطابور')) . '"' ?>><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg> <?= e(t('من الطابور')) ?></button>
+                      <button type="button" class="bk-spm px-2 py-0.5 rounded-md bg-ink-900 text-white" aria-pressed="true" data-m="gap"><?= e(t('مسافة ثابتة')) ?></button>
+                      <button type="button" class="bk-spm px-2 py-0.5 rounded-md text-ink-600 <?= $best ? '' : 'opacity-50' ?>" aria-pressed="false" data-m="best" <?= $best ? '' : 'disabled title="' . e(t('محتاج منشورات قديمة عشان نعرف أحسن أوقاتك')) . '"' ?>>★ <?= e(t('أحسن أوقاتك')) ?></button>
+                      <button type="button" class="bk-spm px-2 py-0.5 rounded-md text-ink-600 <?= $bqueues ? '' : 'opacity-50' ?>" aria-pressed="false" data-m="queue" <?= $bqueues ? '' : 'disabled title="' . e(t('اعمل طابور الأول من مواعيد الطابور')) . '"' ?>><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h11v12H8zM5 16V4h11"/></svg> <?= e(t('من الطابور')) ?></button>
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span><?= e(t('من')) ?></span><input type="datetime-local" data-dp-now id="bk-sp-start" aria-label="<?= e(t('موعد البداية')) ?>" class="input !h-8 !py-0 text-xs !w-auto">
+                    <span><?= e(t('موعد البداية')) ?></span><input type="datetime-local" data-dp-now id="bk-sp-start" aria-label="<?= e(t('موعد البداية')) ?>" class="input !h-8 !py-0 text-xs !w-auto">
 
                   </div>
                   <div class="bk-gap flex flex-wrap items-center gap-1.5 text-xs">
                     <div class="inline-flex rounded-lg border border-ink-200 p-0.5 text-[11px]" role="group">
-                      <button type="button" class="bk-rnd px-2 py-0.5 rounded-md bg-ink-900 text-white" data-r="0"><?= e(t('كل')) ?></button>
-                      <button type="button" class="bk-rnd px-2 py-0.5 rounded-md text-ink-600" data-r="1">🎲 <?= e(t('عشوائي بين')) ?></button>
+                      <button type="button" class="bk-rnd px-2 py-0.5 rounded-md bg-ink-900 text-white" aria-pressed="true" data-r="0"><?= e(t('كل')) ?></button>
+                      <button type="button" class="bk-rnd px-2 py-0.5 rounded-md text-ink-600" aria-pressed="false" data-r="1"><?= ui_icon('refresh', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('عشوائي بين')) ?></button>
                     </div>
                     <input type="number" id="bk-sp-n" aria-label="<?= e(t('المدة بين منشورين')) ?>" min="1" max="720" value="1" class="input !h-8 !py-0 text-xs !w-16">
                     <span class="bk-rnd-on hidden">-</span><input type="number" id="bk-sp-n2" aria-label="<?= e(t('أطول مدة بين منشورين')) ?>" min="1" max="720" value="3" class="bk-rnd-on hidden input !h-8 !py-0 text-xs !w-16">
@@ -328,7 +329,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                     </select>
                     <div class="text-[11px] text-ink-500"><?= e(t('بنحط مواعيد الطابور الجاية في السطور كمواعيد عادية، وتقدر تعدّل أي واحد منهم.')) ?> <a class="link" href="<?= e(url('queue')) ?>" data-modal="<?= e(url('queue')) ?>"><?= e(t('مواعيد الطابور')) ?></a></div>
                   </div>
-                  <div class="flex flex-wrap gap-1" id="bk-sp-days" aria-label="<?= e(t('أيام النشر')) ?>">
+                  <div class="flex flex-wrap gap-1" id="bk-sp-days" role="group" aria-label="<?= e(t('أيام النشر')) ?>">
                     <?php foreach ([6, 0, 1, 2, 3, 4, 5] as $dw): ?><label class="cursor-pointer"><input type="checkbox" value="<?= $dw ?>" checked class="peer sr-only"><span class="inline-block px-2 text-center py-1 rounded-md border border-ink-200 text-[11px] text-ink-500 peer-checked:bg-brand-600 peer-checked:text-white peer-checked:border-brand-600"><?= e(is_rtl() ? preg_replace('/^ال/u', '', weekday_name($dw)) : mb_substr(weekday_name($dw), 0, 3)) ?></span></label><?php endforeach; ?>
                   </div>
                   <button type="button" id="bk-sp-apply" class="btn-primary !py-1 text-xs"><?= e(t('طبّق')) ?></button>
@@ -347,7 +348,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <div class="rounded-lg bg-ink-50 px-2 py-1.5 text-[11px] text-ink-700 whitespace-pre-line" id="bk-v-pv" dir="auto"></div>
                   <div class="flex flex-wrap items-center gap-2">
                     <button type="button" id="bk-v-apply" class="btn-primary !py-1 text-xs"><?= e(t('طبّق')) ?></button>
-                    <button type="button" id="bk-v-shuf" class="btn-ghost !py-1 text-xs">🎲 <?= e(t('مثال آخر')) ?></button>
+                    <button type="button" id="bk-v-shuf" class="btn-ghost !py-1 text-xs"><?= ui_icon('refresh', 'w-3.5 h-3.5 inline-block align-[-2px]') ?> <?= e(t('مثال آخر')) ?></button>
                     <button type="button" id="bk-v-undo" class="btn-ghost !py-1 text-xs"><?= e(t('أزل التنويع')) ?></button>
                   </div>
                 </div>
@@ -358,9 +359,9 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
 
             <div class="flex flex-wrap items-center gap-2">
               <div id="bk-filter" class="flex flex-wrap gap-1.5" role="group">
-                <button type="button" class="chip on text-xs" data-f=""><?= e(t('الكل')) ?></button>
-                <button type="button" class="chip text-xs" data-f="bad"><?= e(t('فيها مشكلة')) ?></button>
-                <button type="button" class="chip text-xs hidden" data-f="srv"><?= e(t('مرفوضة في الفحص')) ?></button>
+                <button type="button" class="chip on text-xs" aria-pressed="true" data-f=""><?= e(t('الكل')) ?></button>
+                <button type="button" class="chip text-xs" aria-pressed="false" data-f="bad"><?= e(t('فيها مشكلة')) ?></button>
+                <button type="button" class="chip text-xs hidden" aria-pressed="false" data-f="srv"><?= e(t('مرفوضة في الفحص')) ?></button>
               </div>
               <input id="bk-q" type="search" aria-label="<?= e(t('ابحث في النصوص')) ?>" class="input !h-8 text-xs w-full sm:w-48 ms-auto" placeholder="<?= e(t('دوّر في النصوص…')) ?>">
             </div>
@@ -392,8 +393,8 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
               <span id="bk-go-hint" class="text-xs text-ink-500"></span>
             </div>
             <div id="bk-prog" class="hidden">
-              <div class="flex justify-between text-xs text-ink-600 mb-1"><span id="bk-prog-t" role="status"></span><span id="bk-prog-p"></span></div>
-              <div class="h-2 rounded-full bg-ink-100 overflow-hidden"><div id="bk-prog-bar" class="h-full bg-gradient-to-l from-brand-600 to-cyan-500 transition-all" style="width:0"></div></div>
+              <div class="flex justify-between text-xs text-ink-600 mb-1"><span id="bk-prog-t"></span><span id="bk-prog-say" class="sr-only" role="status"></span><span id="bk-prog-p"></span></div>
+              <div id="bk-prog-pb" class="h-2 rounded-full bg-ink-100 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="<?= e(t('تقدّم الرفع')) ?>"><div id="bk-prog-bar" class="h-full bg-gradient-to-l from-brand-600 to-cyan-500 transition-all" style="width:0"></div></div>
               <div class="flex items-center gap-2 mt-2 flex-wrap">
                 <button type="button" id="bk-pause" class="btn-ghost !py-1 text-xs"><?= e(t('إيقاف مؤقت')) ?></button>
                 <button type="button" id="bk-stop" class="btn-ghost !py-1 text-xs !text-red-600"><?= e(t('إيقاف نهائي')) ?></button>
@@ -510,8 +511,11 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
         'tz' => site_timezone(), 'url' => url('bulk'), 'csrf' => csrf_token(), 'cal' => url('calendar'), 'edit' => url('post_edit'),
         'platforms' => array_keys(platform_icons()), 'connected' => $allPl, 'accounts' => array_values($allAcc ?? []), 'qslots' => url('bulk', ['ajax' => 'qslots']), 'icons' => array_map(function ($i) { return $i; }, $icons),
         'rtl' => is_rtl(), 'lang' => lang(), 'media' => ['list' => url('media', ['ajax' => 'list']), 'post' => url('media'), 'thumb' => url('media', ['file' => '__ID__', 'thumb' => 1]), 'file' => url('media', ['file' => '__ID__']), 'canUp' => can('posts.create')], 'best' => $best, 'ws' => (int)ws('id'), 'brand' => (string)ws('name'),
+        'plNames' => array_combine(array_keys(platform_icons()), array_map('platform_label', array_keys(platform_icons()))),
+        'cols' => ['post_content' => t('نص المنشور'), 'accounts' => t('الحسابات'), 'platforms' => t('المنصات'), 'schedule_time' => t('موعد النشر'), 'tz' => t('المنطقة الزمنية'), 'media_urls' => t('الصور والفيديو'), 'title' => t('العنوان'), 'use_queue' => t('في الطابور'), 'publish_now' => t('نشر الآن'), 'is_draft' => t('مسودة')],
         'lim' => ps_text_limits(), 'uid' => (int)(current_user()['id'] ?? 0), 'approval' => $needAp, 'posts' => url('posts'), 'approvals' => url('approvals'),
         's' => [
+            'nomatch' => t('لا يوجد سطر يطابق البحث أو التصفية.'), 'draftDel' => t('ستُحذف المسودة المحفوظة على هذا الجهاز (%s سطر)، ولا يمكن التراجع.'),
             'rows' => t('%s سطر'), 'ok' => t('%s سليم'), 'bad' => t('%s فيه مشكلة'), 'need' => t('عمود ناقص: %s'), 'req' => t('اكتب نصًا أو أضف صورة'), 'conf' => t('اختر طريقة واحدة: نشر الآن أو مسودة أو طابور.'), 'confT' => t('السطر فيه موعد و«نشر الآن» معًا. أبقِ واحدًا منهما.'), 'amb' => t('أكثر من حساب بهذا الاسم: %s. اكتبه مثل facebook:الاسم'), 'plNone' => t('لا يوجد حساب مربوط على: %s'), 'plConv' => t('حوّلنا عمود المنصات إلى حساباتك على كل منصة. راجع الحسابات قبل الرفع.'), 'tzBad' => t('المنطقة الزمنية غير صحيحة'),
             'xlsx' => t('هذا ملف Excel. احفظه بصيغة CSV من «حفظ باسم»، أو انسخ الخلايا والصقها هنا.'), 'big' => t('الملف أكبر من 5 ميجا.'), 'noread' => t('تعذّرت قراءة الملف.'), 'norows' => t('لا توجد أسطر تحت أسماء الأعمدة.'), 'legacy' => t('قُرئ الملف بترميز عربي قديم. راجع النصوص.'), 'first600' => t('يعرض الجدول أول 600 سطر من %s. استخدم البحث للوصول إلى الباقي، وكلها تُرفع.'),
             'selOnly' => t('المحدد فقط:'), 'modeC' => t('إنشاء'), 'modeK' => t('فحص فقط'), 'okCheck' => t('سليم، ولم يُنشأ بعد'), 'skip' => t('أُنشئ من قبل، فلم يتكرر'), 'okAp' => t('أُرسل للموافقة'), 'okNew' => t('أُنشئ'), 'busy' => t('خدمة النشر مشغولة. نكمل بعد %s ث، ونبدأ بـ %s سطر مؤجل.'), 'rest' => t('استراحة قصيرة. الدفعة %s من %s بعد %s ث'), 'giveup' => t('لم نتأكد من نتيجته. راجع صفحة المنشورات قبل رفعه مرة أخرى.'), 'net' => t('انقطع الاتصال بالموقع.'), 'sess' => t('انتهت جلستك أو تغيّرت الصفحة. حدّث الصفحة، وأسطرك محفوظة.'),

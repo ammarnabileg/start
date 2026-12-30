@@ -70,7 +70,7 @@ if (can('inbox.reply') || can('inbox.manage')) {
         foreach ($TM['team']['recent'] as $r) { if (count($sel) >= IA2_SAMPLE) break; if (isset($byId[$r['conv_id']])) $sel[$r['conv_id']] = 1; }
         $timed = $sel;
         foreach ($convs as $c) { if (count($sel) >= IA2_SAMPLE) break; $u = ia2_ts($c['updatedTime'] ?? null); if ($u === null || $u >= $fromTs) $sel[(string)$c['id']] = 1; }
-        try { $z->prefetch(array_map(function ($id) use ($byId) { return ['/v1/inbox/conversations/' . rawurlencode((string)$id) . '/messages', ['accountId' => $byId[$id]['accountId'], 'limit' => 100]]; }, array_keys($sel))); } catch (Throwable $e) {}
+        try { $z->prefetch(array_map(function ($id) use ($byId) { return ['/v1/inbox/conversations/' . rawurlencode((string)$id) . '/messages', Zernio::messagesQuery((string)$byId[$id]['accountId'])]; }, array_keys($sel))); } catch (Throwable $e) {}
         $msgsBy = []; $texts = [];
         foreach ($sel as $cid => $_) {
             [$mr, $me] = an_try(function () use ($z, $cid, $byId) { return $z->messages((string)$cid, (string)$byId[$cid]['accountId']); });
@@ -108,7 +108,7 @@ $__sec = function () use ($z, $fx, $inline, $res, $errs, $per, $plat, $platforms
           </select>
         </div>
         <button class="btn-primary"><?= e(t('عرض')) ?></button>
-        <p class="text-xs text-ink-500 self-center"><?= e(t('من %s إلى %s', $per['from'], $per['to'])) ?></p>
+        <p class="text-xs text-ink-500 self-center"><?= e(t('من %s إلى %s', day_txt($per['from']), day_txt($per['to']))) ?></p>
         <?php if ($byDate && $allowed === null): ?><a class="btn-ghost ms-auto" href="<?= e(url('inbox_analytics', ['csv' => 1] + $keep + array_filter(['pl' => $plat]))) ?>" download><?= e(t('نزّل CSV')) ?></a><?php endif; ?>
       </form>
       <?php if ($allowed !== null): ?><?= an_notice(t('تظهر أرقام الحسابات المتاحة لك فقط. الأرقام المجمّعة للشركة متاحة لمن يرى كل الحسابات.')) ?><?php endif; ?>
@@ -156,7 +156,7 @@ $__sec = function () use ($z, $fx, $inline, $res, $errs, $per, $plat, $platforms
               <?= $kpi($label, an_num($sum[$k] ?? 0), $pp && ($pp[0] || $pp[1]) ? '<div class="mt-0.5">' . an_delta($pp[0], $pp[1], false, $k === 'failed') . '</div>' : '', $k === 'failed' && !empty($sum[$k])) ?>
             <?php endforeach; ?>
           </div>
-          <?php if ($prevVol && $cmp): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('المقارنة: %s إلى %s مع %s إلى %s.', $cmp['from'], $cmp['to'], $cmp['pfrom'], $cmp['pto'])) ?><?= $cmp['partial'] ? ' ' . e(t('اليوم الجاري غير محسوب في النسبة.')) : '' ?></p><?php endif; ?>
+          <?php if ($prevVol && $cmp): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('المقارنة: %s إلى %s مع %s إلى %s.', day_txt($cmp['from']), day_txt($cmp['to']), day_txt($cmp['pfrom']), day_txt($cmp['pto']))) ?><?= $cmp['partial'] ? ' ' . e(t('اليوم الجاري غير محسوب في النسبة.')) : '' ?></p><?php endif; ?>
           <div class="card p-5">
           <?php if (!$rc && !$sent && !$byDate): ?><?= $none(t('مفيش رسائل في الفترة دي.'), t('جرّب فترة أطول أو منصة أخرى.')) ?>
           <?php else:

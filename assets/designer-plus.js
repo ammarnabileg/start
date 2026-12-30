@@ -22,14 +22,15 @@
     var r = cv.upperCanvasEl.getBoundingClientRect(), b = o.getBoundingRect(), z = 1; // getBoundingRect بعد التكبير بالفعل
     var top = r.top + b.top - 50, left = r.left + b.left + b.width / 2;
     if (top < 70) top = r.top + b.top + b.height + 10;
-    fl.style.top = Math.max(70, top) + 'px'; fl.style.left = Math.min(window.innerWidth - 20, Math.max(20, left)) + 'px'; fl.classList.remove('hidden');
+    var sh = $('dz-props'), lim = getComputedStyle(sh).position === 'fixed' ? sh.getBoundingClientRect().top - 48 : window.innerHeight - 48; // فوق لوحة الخصائص على الجوال
+    fl.style.top = Math.max(70, Math.min(lim, top)) + 'px'; fl.classList.remove('hidden'); var hw = fl.offsetWidth / 2 + 4; fl.style.left = Math.max(hw, Math.min(window.innerWidth - hw, left)) + 'px'; // كاملًا داخل الشاشة
   }
   function showFloat() { var o = cv.getActiveObject(); if (!o || o.type === 'activeSelection') { fl.classList.add('hidden'); return; } fl.innerHTML = floatHTML(o); placeFloat(); }
   ['selection:created', 'selection:updated'].forEach(function (ev) { cv.on(ev, function () { setTimeout(showFloat, 0); }); });
   cv.on('selection:cleared', function () { fl.classList.add('hidden'); fontBox.classList.add('hidden'); });
   ['object:moving', 'object:scaling', 'object:rotating'].forEach(function (ev) { cv.on(ev, function () { fl.classList.add('hidden'); }); });
   cv.on('object:modified', function () { setTimeout(showFloat, 0); }); cv.on('text:editing:entered', function () { fl.classList.add('hidden'); }); cv.on('text:editing:exited', showFloat);
-  $('dz-stage').addEventListener('scroll', function () { if (!fl.classList.contains('hidden')) placeFloat(); }); window.addEventListener('resize', placeFloat);
+  $('dz-stage').addEventListener('scroll', function () { if (!fl.classList.contains('hidden')) placeFloat(); }); window.addEventListener('resize', placeFloat); window.addEventListener('scroll', function () { if (!fl.classList.contains('hidden')) placeFloat(); }, { passive: true });
   var zr = new MutationObserver(function () { if (cv.getActiveObject()) setTimeout(placeFloat, 30); }); zr.observe($('dz-zoom'), { childList: true });
   fl.addEventListener('input', function (e) { if (e.target.matches('[data-flc]')) { var o = cv.getActiveObject(); if (!o) return; if (o.type === 'group') o.getObjects().forEach(function (x) { if (x.type !== 'textbox') x.set('fill', e.target.value); }); else o.set(o.type === 'line' ? 'stroke' : 'fill', e.target.value); cv.requestRenderAll(); } });
   fl.addEventListener('change', function (e) { if (e.target.matches('[data-flc]')) { X.snap(); showFloat(); } });

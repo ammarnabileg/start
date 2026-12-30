@@ -145,6 +145,19 @@ function cw_domain(string $host): ?array
     return ['domain' => $d, 'created' => $ev['registration'] ?? '', 'expires' => $ev['expiration'] ?? '', 'changed' => $ev['last changed'] ?? '', 'registrar' => $reg];
 }
 
+/** سبب تعذّر قياس السرعة: يُحفظ بمفتاحه ويُترجم عند العرض */
+function cw_psi_err(int $code): string
+{
+    if ($code === 429) return note('تجاوزنا حد Google PageSpeed المجاني، نحاول لاحقًا.');
+    return $code >= 400 ? note('تعذّر قياس سرعة الموقع من Google PageSpeed (رمز الخطأ %s).', $code) : note('لم يصل رد من Google PageSpeed، فلم تُقس سرعة الموقع.');
+}
+/** السبب المحفوظ بلغة القارئ. قبل ذلك كان يُحفظ رمزًا مثل «PSI 500» */
+function cw_psi_show(?array $p): ?array
+{
+    if (!$p || empty($p['err'])) return $p;
+    $p['err'] = note_text(preg_match('/^PSI (\d+)$/', (string)$p['err'], $m) ? cw_psi_err((int)$m[1]) : $p['err']); return $p;
+}
+
 /** سرعة الموقع من Google PageSpeed (موبايل) */
 function cw_psi(string $url): ?array
 {
@@ -152,7 +165,7 @@ function cw_psi(string $url): ?array
     $ch = net_curl_init(rtrim((string)(getenv('PSI_BASE') ?: 'https://www.googleapis.com'), '/') . '/pagespeedonline/v5/runPagespeed?' . $q);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 90, CURLOPT_CONNECTTIMEOUT => 10]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-    $j = json_decode($raw, true); if ($code !== 200 || !is_array($j)) return ['err' => $code === 429 ? t('تجاوزنا حد Google PageSpeed المجاني، نحاول لاحقًا.') : 'PSI ' . $code];
+    $j = json_decode($raw, true); if ($code !== 200 || !is_array($j)) return ['err' => cw_psi_err($code)];
     $a = (array)($j['lighthouseResult']['audits'] ?? []); $v = function ($k) use ($a) { return isset($a[$k]['numericValue']) ? round((float)$a[$k]['numericValue'], 3) : null; };
     $sc = $j['lighthouseResult']['categories']['performance']['score'] ?? null;
     return ['score' => $sc !== null ? (int)round($sc * 100) : null, 'lcp' => $v('largest-contentful-paint'), 'fcp' => $v('first-contentful-paint'), 'cls' => $v('cumulative-layout-shift'), 'tbt' => $v('total-blocking-time'), 'si' => $v('speed-index'), 'at' => date('Y-m-d')];
@@ -181,7 +194,7 @@ function cw_check(array $c, bool $force = false): int
     }
     $ms = (int)round((microtime(true) - $t0) * 1000); $ok = empty($r['err']) && (string)($r['body'] ?? '') !== '';
     if ($ok && ($k['via'] ?? '') === 'apify') $ms = null; // الوقت هنا وقت Apify مش وقت الموقع
-    $pdo->prepare('REPLACE INTO competitor_site_days (competitor_id, day, ok, ms) VALUES (?, ?, ?, ?)')->execute([$cid, date('Y-m-d'), $ok ? 1 : 0, $ok && $ms !== null ? $ms : null]);
+    $pdo->prepare('REPLACE INTO competitor_site_days (competitor_id, day, ok, ms) VALUES (?, ?, ?, ?)')->execute([$cid, comp_day('now', (int)$c['workspace_id']), $ok ? 1 : 0, $ok && $ms !== null ? $ms : null]);
     $set = []; $had = !empty($old['checked_at']);
     if ($ok) {
         $html = cw_utf8((string)$r['body']); $clean = preg_replace('~<(script|style|noscript|svg)[^>]*>.*?</\1>~is', ' ', $html);
@@ -219,7 +232,7 @@ function cw_check(array $c, bool $force = false): int
         // الدومين كل 30 يوم
         if ($force || empty($old['domain_at']) || strtotime((string)$old['domain_at']) < time() - 30 * 86400) { $d = cw_domain((string)parse_url((string)$r['url'], PHP_URL_HOST)); if ($d && !empty($d['err']) && !empty((json_decode((string)($old['domain'] ?? ''), true) ?: [])['created'])) $set['domain_at'] = date('Y-m-d H:i:s', time() - 27 * 86400); /* تعذّرت القراءة: نُبقي المعروف ونعيد بعد 3 أيام */ elseif ($d) { $set['domain'] = json_encode($d, JSON_UNESCAPED_UNICODE); $set['domain_at'] = date('Y-m-d H:i:s'); } }
         // السرعة كل 7 أيام
-        if (empty($GLOBALS['cw_no_psi']) && ($force || empty($old['psi_at']) || strtotime((string)$old['psi_at']) < time() - 7 * 86400) && $psiBudget > 0) { $psiBudget--; $p = cw_psi((string)$r['url']); if ($p && !empty($p['err']) && !empty((json_decode((string)($old['psi'] ?? ''), true) ?: [])['lcp'])) $set['psi_at'] = date('Y-m-d H:i:s', time() - 6 * 86400); /* فشل مؤقت: نُبقي آخر قياس ونعيد غدًا */ elseif ($p) { $set['psi'] = json_encode($p); $set['psi_at'] = date('Y-m-d H:i:s'); } }
+        if (empty($GLOBALS['cw_no_psi']) && ($force || empty($old['psi_at']) || strtotime((string)$old['psi_at']) < time() - 7 * 86400) && $psiBudget > 0) { $psiBudget--; $p = cw_psi((string)$r['url']); $bad = !empty($p['err']); if ($p) $set['psi_at'] = date('Y-m-d H:i:s', $bad ? time() - 6 * 86400 : time()); /* فشل مؤقت: نعيد غدًا، ونُبقي آخر قياس إن وُجد */ if ($p && !($bad && !empty((json_decode((string)($old['psi'] ?? ''), true) ?: [])['lcp']))) $set['psi'] = json_encode($p); }
     }
     if ($set) $pdo->prepare('UPDATE competitor_site SET ' . implode(', ', array_map(function ($k) { return $k . ' = ?'; }, array_keys($set))) . ' WHERE competitor_id = ?')->execute(array_merge(array_values($set), [$cid]));
     $ins = $pdo->prepare('INSERT INTO competitor_events (workspace_id, competitor_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)');
@@ -290,7 +303,7 @@ function cw_my_domain(int $wid): string
 function cw_report(array $c): array
 {
     $pdo = db(); $cid = (int)$c['id']; $wid = (int)ws('id'); $r = cw_row($cid);
-    $days = $pdo->prepare('SELECT day, ok, ms FROM competitor_site_days WHERE competitor_id = ? AND day >= ? ORDER BY day'); $days->execute([$cid, date('Y-m-d', strtotime('-29 days'))]); $dd = $days->fetchAll();
+    $days = $pdo->prepare('SELECT day, ok, ms FROM competitor_site_days WHERE competitor_id = ? AND day >= ? ORDER BY day'); $days->execute([$cid, comp_day('-29 days')]); $dd = $days->fetchAll();
     $okN = count(array_filter($dd, function ($x) { return (int)$x['ok']; })); $ms = array_filter(array_map(function ($x) { return $x['ms'] !== null ? (int)$x['ms'] : null; }, $dd), function ($v) { return $v !== null; });
     $np = $pdo->prepare('SELECT url, lastmod, first_seen FROM competitor_pages WHERE competitor_id = ? AND first_seen >= ? ORDER BY first_seen DESC LIMIT 60'); $np->execute([$cid, date('Y-m-d', strtotime('-30 days'))]);
     // أول قراءة بتسجل كل الصفحات مرة واحدة: دي مش «جديدة»، فبنستبعد أول دفعة
@@ -302,7 +315,7 @@ function cw_report(array $c): array
     $rank = cw_rank_table($wid, array_values(array_filter([$host, $mine])));
     $tech = json_decode((string)($r['tech'] ?? ''), true) ?: []; $g = ['platform' => [], 'track' => [], 'chat' => []]; foreach ($tech as $k => $grp) $g[$grp][] = $k;
     return ['checked' => !empty($r['checked_at']) ? fmt_date($r['checked_at'], 'd/m h:i A') : '', 'tech' => $g, 'pay' => json_decode((string)($r['pay'] ?? ''), true) ?: ['pay' => [], 'ship' => []],
-        'codes' => json_decode((string)($r['codes'] ?? ''), true) ?: [], 'seo' => json_decode((string)($r['seo'] ?? ''), true) ?: null, 'psi' => json_decode((string)($r['psi'] ?? ''), true) ?: null,
+        'codes' => json_decode((string)($r['codes'] ?? ''), true) ?: [], 'seo' => json_decode((string)($r['seo'] ?? ''), true) ?: null, 'psi' => cw_psi_show(json_decode((string)($r['psi'] ?? ''), true) ?: null),
         'domain' => $dom, 'pagesN' => $r['pages_n'] !== null ? (int)$r['pages_n'] : null, 'newPages' => $newPages,
         'up' => ['days' => count($dd), 'ok' => $okN, 'pct' => $dd ? round($okN / count($dd) * 100, 1) : null, 'ms' => $ms ? (int)round(array_sum($ms) / count($ms)) : null, 'series' => array_map(function ($x) { return [$x['day'], (int)$x['ok'], $x['ms'] !== null ? (int)$x['ms'] : null]; }, $dd)],
         'rank' => $rank + ['host' => $host, 'mine' => $mine, 'kw' => cw_kw($wid), 'on' => function_exists('cs_on') && cs_on()], 'b2b' => function_exists('cb_report') ? cb_report($r) : null,
@@ -372,7 +385,7 @@ function cw_robots(string $home): array
     $body = (string)($r['body'] ?? '');
     // قواعد كل الزواحف (*) وGooglebot فقط: منع زاحف بعينه (AhrefsBot مثلًا) لا يحجب الموقع عن جوجل
     $dis = []; $delay = null; $ag = []; $inR = false;
-    foreach (preg_split('/\R/', $body) ?: [] as $ln) {
+    foreach (preg_split('/\r\n|\r|\n/', $body) ?: [] as $ln) {
         $ln = trim((string)preg_replace('/#.*$/', '', $ln)); if (!preg_match('/^([a-z-]+)\s*:\s*(.*)$/i', $ln, $x)) continue; $f = strtolower($x[1]); $v = trim($x[2]);
         if ($f === 'user-agent') { if ($inR) { $ag = []; $inR = false; } $ag[] = strtolower($v); continue; }
         if (!in_array($f, ['disallow', 'allow', 'crawl-delay'], true)) continue; $inR = true;

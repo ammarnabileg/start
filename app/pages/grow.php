@@ -8,14 +8,15 @@ $CTRY = grow_countries(); $LANGS = grow_langs(); $who = $me ? 'u' . $me['id'] : 
 $G = is_array($_SESSION['grow'] ?? null) && isset($_SESSION['grow']['v2']) ? $_SESSION['grow'] : null; // v2: صيغة لا تحمل أسماء كاملة
 
 /** أشخاص الشركة المختارة: بحث واحد لكل شركة في الجلسة، وبحد يومي للزائر */
-$people = function (int $ci) use (&$G, $who, $me): ?string {
+$pCode = 200;
+$people = function (int $ci) use (&$G, $who, $me, &$pCode): ?string {
     if (isset($G['ppl'][$ci])) return null;
-    if (throttle_count('gpp', $who, 1439) >= ($me ? 50 : 15)) return t('وصلت إلى حد البحث اليومي. حاول غدًا.');
+    if (throttle_count('gpp', $who, 1439) >= ($me ? 50 : 15)) { $pCode = 429; return t('وصلت إلى حد البحث اليومي. حاول غدًا.'); }
     throttle_hit('gpp', $who); $c = $G['ag'][$ci]; $ppl = [];
     $byName = $c['oid'] === '' && $c['domain'] === ''; // بالاسم فقط: Apollo يتجاهل المرشّح، فنبحث بالكلمات ونقبل من شركته بالاسم نفسه
     $body = $c['oid'] !== '' ? ['organization_ids' => [$c['oid']]] : ($c['domain'] !== '' ? ['q_organization_domains_list' => [$c['domain']]] : ['q_keywords' => $c['name']]);
     $norm = function ($x) { return (string)preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string)$x)); }; $cn = $norm($c['name']);
-    $res = grow_people($body + ['per_page' => $byName ? 25 : 5]); if ($res === null) return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.');
+    $res = sess_free(function () use ($body, $byName) { return grow_people($body + ['per_page' => $byName ? 25 : 5]); }); if ($res === null) { throttle_undo('gpp', $who); $pCode = 503; return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.'); }
     foreach ($res as $p) {
         $on = $norm($p['organization']['name'] ?? '');
         if ($byName && ($on === '' || $cn === '' || (strpos($on, $cn) === false && strpos($cn, $on) === false))) continue;
@@ -35,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['co'])) {
     $ajax = in_str($_POST, 'ajax', 1) === '1'; $co = in_str($_POST, 'co', 2); $ci = ctype_digit($co) ? (int)$co : -1;
     if (!$G || !isset($G['ag'][$ci])) { if ($ajax) { http_response_code(410); exit(e(t('انتهت الجلسة. أعد التحليل.'))); } redirect(url('grow')); }
     $e = $people($ci);
-    if ($ajax) { header('Cache-Control: no-store'); if ($e !== null) http_response_code(429); exit($peopleHtml($ci, $e)); }
+    if ($ajax) { header('Cache-Control: no-store'); if ($e !== null) http_response_code($pCode); exit($peopleHtml($ci, $e)); }
     $_SESSION['grow_open'] = [$ci, $e]; redirect(url('grow') . '#targets');
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -48,10 +49,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($F && (int)$F['error'] !== UPLOAD_ERR_NO_FILE && ((int)$F['error'] !== UPLOAD_ERR_OK || (int)$F['size'] > 15 * 1048576)) $err = t('تعذّر رفع الملف. الحد 15 ميجابايت.');
     elseif ($F && (int)$F['error'] === UPLOAD_ERR_OK && !in_array($ext, ['pdf', 'docx', 'pptx', 'txt'], true)) $err = t('نوع الملف غير مدعوم. ارفع PDF أو Word أو PowerPoint أو ملفًا نصيًا.');
     elseif (($used = throttle_count('grow', $who, 1439)) >= ($me ? 30 : $GC['ip'])) $err = $me || !$canReg ? t('وصلت إلى حد اليوم. حاول غدًا.') : t('وصلت إلى حد اليوم. أنشئ حسابًا للمتابعة، أو حاول غدًا.');
+    elseif (throttle_count('growf', $who, 1439) >= ($me ? 60 : 20)) $err = t('محاولات كثيرة لم تكتمل اليوم. حاول غدًا.'); // حد منفصل للمواقع التي لا تُقرأ
     elseif (!grow_take('run', 1000, $used ? [] : ['vis'])) $err = t('وصلت الأداة إلى حدها اليومي. حاول غدًا.');
     if ($err === '') {
         throttle_hit('grow', $who); session_write_close(); set_time_limit(150); $html = ''; $prof = '';
         try { $x = anl_extra($u, $html); } catch (Throwable $e) { error_log('grow: ' . $e->getMessage()); $x = []; }
+        if (!$x) { throttle_undo('grow', $who); throttle_hit('growf', $who); grow_give('run', $used ? [] : ['vis']); } // لم يخرج تقرير: لا يُحسب من حصته
         if (!$x) $err = t('تعذّرت قراءة موقعك. تأكد من الرابط، أو من أن الموقع لا يمنع القراءة الآلية.');
         else {
             $html = (string)$html; $heads = [];
@@ -105,20 +108,23 @@ $err = (string)($_SESSION['grow_err'] ?? ''); $in = (array)($_SESSION['grow_in']
 $pc = strtoupper(in_str($_GET, 'c', 2)); $in += ['u' => (string)($G['u'] ?? ''), 'c' => $G['c'] ?? (isset($CTRY[$pc]) ? $pc : 'SA'), 'l' => $G['l'] ?? (lang() === 'ar' ? 'ar' : 'en')];
 if ($G) header('X-Robots-Tag: noindex');
 $tags = function (array $l) { return '<div class="flex flex-wrap gap-2">' . implode('', array_map(function ($s) { return '<span class="badge" dir="auto">' . e((string)$s) . '</span>'; }, $l)) . '</div>'; };
-$cta = function (string $title, string $text) use ($reg, $canReg, $me) { return '<div class="ds-state mt-5 rounded-2xl border border-ink-200"><span class="ds-state-title">' . e($title) . '</span><span class="ds-state-text">' . e($text) . '</span><span class="ds-state-actions"><a class="btn-primary" href="' . e($me ? url('dashboard') : $reg) . '">' . e($me ? t('لوحة التحكم') : ($canReg ? t('إنشاء حساب') : t('تسجيل الدخول'))) . '</a></span></div>'; };
+$cta = function (string $title, string $text) use ($reg, $canReg, $me) { return '<div class="ds-state gr-np mt-5 rounded-2xl border border-ink-200"><span class="ds-state-title">' . e($title) . '</span><span class="ds-state-text">' . e($text) . '</span><span class="ds-state-actions"><a class="btn-primary" href="' . e($me ? url('dashboard') : $reg) . '">' . e($me ? t('لوحة التحكم') : ($canReg ? t('إنشاء حساب') : t('تسجيل الدخول'))) . '</a></span></div>'; };
 $title = t('خطة نمو مجانية لشركتك');
 ?><!doctype html>
 <?= html_open() ?>
 <head>
 <?php page_head($title . ' · ' . $siteName); ?>
 <meta name="description" content="<?= e(t('اكتب رابط موقعك واحصل على تموضع مقترح، وفحص لموقعك في محركات البحث، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')) ?>">
+<?php if ($hb = site_base()): $gu = $hb . '/index.php?p=grow'; $gu = function_exists('clean_url') ? clean_url($gu) : $gu; ?><link rel="canonical" href="<?= e($gu) ?>"><meta property="og:url" content="<?= e($gu) ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
+<meta property="og:type" content="website"><meta property="og:title" content="<?= e($title . ' · ' . $siteName) ?>"><meta property="og:description" content="<?= e(t('اكتب رابط موقعك واحصل على تموضع مقترح، وفحص لموقعك في محركات البحث، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')) ?>">
 <?= grow_picker_css() ?>
+<style>@media print{@page{size:A4;margin:12mm}.gr-np,#gr-f,main .ds-state-actions,#gr-c [aria-live][hidden]{display:none!important}body{background:#fff!important}html.dark{color-scheme:light}.card{border:0!important;padding:0!important}li,h2,h3,#gr-c>div{break-inside:avoid}h2,h3{break-after:avoid}}</style>
 </head>
 <body class="font-sans bg-ink-50">
 <div class="max-w-4xl mx-auto px-4 py-5">
-  <div class="flex items-center justify-between gap-3 mb-6"><a href="<?= e(url($me ? 'dashboard' : 'home')) ?>" class="font-bold text-lg text-ink-900"><?= e($siteName) ?></a><div class="flex items-center gap-2"><?= pref_switch() ?><?php if (!$me): ?><a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('تسجيل الدخول')) ?></a><?php endif; ?></div></div>
+  <div class="flex items-center justify-between gap-3 mb-6 gr-np"><a href="<?= e(url($me ? 'dashboard' : 'home')) ?>" class="font-bold text-lg text-ink-900"><?= e($siteName) ?></a><div class="flex items-center gap-2"><?= pref_switch() ?><?php if (!$me): ?><a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('تسجيل الدخول')) ?></a><?php endif; ?></div></div>
   <main>
-  <header class="ui-head"><div><h1><?= e($title) ?></h1><p><?= e(t('اكتب رابط موقعك. نقرأ صفحته الرئيسية ونعرض لك تموضعًا مقترحًا، وفحصًا لموقعك، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')) ?></p></div></header>
+  <header class="ui-head gr-np"><div><h1><?= e($title) ?></h1><p><?= e(t('اكتب رابط موقعك. نقرأ صفحته الرئيسية ونعرض لك تموضعًا مقترحًا، وفحصًا لموقعك، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')) ?></p></div></header>
   <form method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data" class="card p-5 space-y-4" id="gr-f"><?= csrf_field() ?>
     <div><label class="label" for="gr-u"><?= e(t('رابط موقع شركتك')) ?></label><input class="input" id="gr-u" name="u" value="<?= e((string)$in['u']) ?>" placeholder="yourcompany.com" dir="ltr" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" required<?= $err !== '' ? ' aria-invalid="true" aria-describedby="gr-e"' : '' ?>></div>
     <div class="grid sm:grid-cols-2 gap-4"><label class="block"><span class="label"><?= e(t('السوق المستهدف')) ?></span><?= grow_country_picker((string)$in['c']) ?></label>
@@ -134,16 +140,16 @@ $title = t('خطة نمو مجانية لشركتك');
     <ul class="grid sm:grid-cols-2 gap-3"><?php foreach ([['target', t('تموضع مقترح'), t('جملة توضّح من تخدم ولماذا يختارك العميل.')], ['users', t('حتى 5 شركات قد تشتري منك'), t('مقترحة حسب نشاطك والسوق الذي تختاره.')], ['chart', t('فحص موقعك في محركات البحث'), t('50 فحصًا للصفحة الرئيسية، مع تفاصيل أول 15.')], ['file', t('منافسات مفتوحة في مجالك'), t('من قاعدة المنافسات في المنصة، مع آخر موعد للتقديم.')]] as $f): ?><li class="card p-4 flex gap-3"><span class="text-brand-700"><?= ui_icon($f[0], 'w-5 h-5') ?></span><span><b class="block text-ink-900"><?= e($f[1]) ?></b><span class="text-sm text-ink-600"><?= e($f[2]) ?></span></span></li><?php endforeach; ?></ul></section>
   <?php else: $A = (array)$G['ai']; $svc = $G['svc']; ?>
   <section class="card p-5 mt-6 scroll-mt-20" id="report" aria-labelledby="gr-n">
-    <p class="text-sm text-ink-500"><bdi dir="ltr"><?= e((string)parse_url($G['u'], PHP_URL_HOST)) ?></bdi></p><h2 id="gr-n" class="text-xl font-bold text-ink-900 mb-4" dir="auto"><?= e($G['name']) ?></h2>
+    <p class="text-sm text-ink-500"><bdi dir="ltr"><?= e((string)parse_url($G['u'], PHP_URL_HOST)) ?></bdi></p><h2 id="gr-n" class="text-xl font-bold text-ink-900 mb-4" dir="auto"><?= e($G['name']) ?></h2><button type="button" class="btn-ghost gr-np mb-4" onclick="window.print()"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button>
     <?php if ($G['file'] && !$G['prof']): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4"><?= e(t('لم نتمكن من قراءة نص الملف، فاعتمد التقرير على الموقع وحده.')) ?></p><?php endif; ?>
     <?= ui_kpis([[round($G['chk'][0] / max(1, $G['chk'][1]) * 100) . '%', t('جاهزية الموقع')], [t('%s ثانية', number_format($G['ms'] / 1000, 1)), t('زمن استجابة الصفحة')], [(int)$G['soc'], t('منصات تواصل في الموقع')], [(int)$G['ads'], t('أدوات قياس إعلانات')]]) ?>
     <h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('التموضع المقترح')) ?></h3>
     <p class="rounded-xl bg-ink-50 border border-ink-200 p-4 leading-relaxed" dir="auto"><?= e(($A['positioning'] ?? '') !== '' ? $A['positioning'] : ($svc ? t('%s: متخصصون في %s.', $G['name'], implode(t('، '), array_slice($svc, 0, 2))) : t('لم نجد في صفحتك الرئيسية وصفًا واضحًا لخدماتك. أضف عنوانًا يذكر ما تقدمه ولمن.'))) ?></p>
     <?php foreach (['about' => t('نبذة'), 'audience' => t('عملاؤك')] as $k => $l) if (!empty($A[$k])): ?><p class="text-sm text-ink-700 mt-3" dir="auto"><b><?= e($l) ?>:</b> <?= e($A[$k]) ?></p><?php endif; ?>
-    <?php if (!empty($A['usp'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('ما يميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['usp'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if (!empty($A['usp'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('ما يميّزك')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['usp'] as $s): ?><li><bdi><?= e($s) ?></bdi></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($G['desc'] !== ''): ?><p class="text-sm text-ink-600 mt-3" dir="auto"><b><?= e(t('وصفك لنفسك في موقعك:')) ?></b> <?= e($G['desc']) ?></p><?php endif; ?>
     <?php if ($svc): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('خدماتك')) ?></h3><?= $tags($svc) ?><?php endif; if ($G['kw']): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('كلمات مجالك')) ?></h3><?= $tags($G['kw']) ?><?php endif; ?>
-    <?php if (!empty($A['posts'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('عناوين منشورات مقترحة')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['posts'] as $s): ?><li dir="auto"><?= e($s) ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if (!empty($A['posts'])): ?><h3 class="font-bold text-ink-900 mt-5 mb-2"><?= e(t('عناوين منشورات مقترحة')) ?></h3><ul class="list-disc ps-5 text-sm space-y-1"><?php foreach ($A['posts'] as $s): ?><li><bdi><?= e($s) ?></bdi></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($A): ?><p class="text-xs text-ink-500 mt-4"><?= e(t('كتب الذكاء الاصطناعي هذا الجزء من نص موقعك. راجعه قبل استخدامه.')) ?></p><?php endif; ?>
     <?= $cta(t('اكتب المنشورات وانشرها من حسابك'), t('كتابة النص والصورة والجدولة على حساباتك من مكان واحد.')) ?>
   </section>
@@ -170,6 +176,7 @@ $title = t('خطة نمو مجانية لشركتك');
 </div>
 <script>
 (function () {
+  var H = document.documentElement, dk = false; addEventListener('beforeprint', function () { if ((dk = H.classList.contains('dark'))) H.classList.remove('dark'); }); addEventListener('afterprint', function () { if (dk) H.classList.add('dark'); }); // الورق أبيض دائمًا
   var f = document.getElementById('gr-f'), file = f.querySelector('input[type=file]');
   file.addEventListener('change', function () { var b = file.files[0] && file.files[0].size > file.dataset.max * 1048576; file.setCustomValidity(b ? file.dataset.msg : ''); if (b) file.reportValidity(); });
   f.addEventListener('submit', function () { f.querySelector('button').disabled = true; document.getElementById('gr-w').hidden = false; });

@@ -8,6 +8,7 @@
 class SmsGateException extends Exception
 {
     public $unknown = false; // لم تصل نتيجة الطلب: قد تكون الرسالة أُرسلت
+    public $ask = 0; // يُرسل بعد تأكيد صريح من المرسل: 1 طلب الإيقاف، 2 تعذّر التأكد
 }
 
 function smsgate_conf(): ?array
@@ -78,13 +79,16 @@ function smsgate_deliver(array $c, string $to, string $text, bool $optOk = false
     if (!preg_match('/^\+\d{7,15}$/', $to)) throw new SmsGateException(t('اكتب الرقم بالصيغة الدولية، مثلاً %s.', cx_phone()));
     if ($text === '') throw new SmsGateException(t('اكتب الرسالة الأول.'));
     if (ph_sms_parts($text)['parts'] > 10) throw new SmsGateException(t('الرسالة طويلة: الحد الأقصى 10 أجزاء. اختصر النص أو قسّمه.'));
-    if (!$optOk && smsgate_opted_out($wid, $to)) throw new SmsGateException(t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP). أكّد الإرسال صراحة إن كان لديك سبب.'));
+    if (!$optOk && ($st = ph_sms_stop(zernio_or_null(), $wid, $to, false)) !== '') {
+        $x = new SmsGateException($st === 'stop' ? t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP). أكّد الإرسال صراحة إن كان لديك سبب.') : t('تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل. أكّد الإرسال صراحة إن كنت متأكدًا أن هذا الرقم لم يطلب الإيقاف.'));
+        $x->ask = $st === 'stop' ? 1 : 2; throw $x;
+    }
     if (!ph_claim('mine', $to . '|' . $text, 60)) throw new SmsGateException(t('أُرسلت الرسالة نفسها إلى هذا الرقم قبل لحظات. انتظر دقيقة إن أردت تكرارها.'));
     if (!ph_quota('mine', 20, 60)) { ph_unclaim('mine', $to . '|' . $text); throw new SmsGateException(t('بعت رسايل كتير في دقيقة. استنى شوية عشان شركة الاتصالات ماتوقفش الخط.')); }
     $ext = bin2hex(random_bytes(16));
     $id = smsgate_log($wid, 'out', $to, $text, $ext, 'pending', null, (int)(current_user()['id'] ?? 0) ?: null);
     try {
-        $r = $fake ? $fake('send', $to, $text) : smsgate_send($c, $to, $text, $ext);
+        $r = $fake ? $fake('send', $to, $text) : sess_free(function () use ($c, $to, $text, $ext) { return smsgate_send($c, $to, $text, $ext); });
         $rid = mb_substr((string)($r['id'] ?? ''), 0, 64);
         if ($rid !== '' && $rid !== $ext) db()->prepare('UPDATE sms_gate_messages SET ext_id = ? WHERE id = ? AND workspace_id = ?')->execute([$rid, $id, $wid]);
         $s = strtolower((string)($r['state'] ?? 'pending'));
@@ -102,7 +106,7 @@ function smsgate_deliver(array $c, string $to, string $text, bool $optOk = false
 /** هل آخر كلمة تحكم أرسلها صاحب الرقم هي طلب إيقاف؟ (STOP ثم START ترجع الاشتراك) */
 function smsgate_opted_out(int $wid, string $phone): bool
 {
-    $st = db()->prepare("SELECT body FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 ORDER BY id DESC LIMIT 100");
+    $st = db()->prepare("SELECT body FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 ORDER BY created_at DESC, id DESC LIMIT 100");
     $st->execute([$wid, smsgate_norm($phone, $wid)]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $b) {
         $w = mb_strtolower((string)preg_replace('/^[\s\p{P}\p{S}\p{Cf}]+|[\s\p{P}\p{S}\p{Cf}]+$/u', '', (string)$b));
@@ -110,6 +114,14 @@ function smsgate_opted_out(int $wid, string $phone): bool
         if (in_array($w, ['start', 'unstop', 'اشتراك', 'تفعيل'], true)) return false;
     }
     return false;
+}
+
+/** أرقام طلبت الإيقاف برسالة إلى «رقمي»: الرقم => وقت الطلب */
+function smsgate_opt_list(int $wid): array
+{
+    $st = db()->prepare("SELECT phone, MAX(created_at) FROM sms_gate_messages WHERE workspace_id = ? AND direction = 'in' AND CHAR_LENGTH(body) <= 20 AND body REGEXP 'stop|unsubscribe|cancel|quit|end|إلغاء|الغاء|إيقاف|ايقاف|وقف' GROUP BY phone ORDER BY 2 DESC LIMIT 1000");
+    $st->execute([$wid]); $o = []; foreach ($st->fetchAll(PDO::FETCH_NUM) as $r) if (smsgate_opted_out($wid, (string)$r[0])) $o[(string)$r[0]] = (string)$r[1];
+    return $o;
 }
 
 /** رابط الويبهوك الخاص بالشركة دي (بتوكن سري) */
@@ -123,7 +135,7 @@ function smsgate_hook_url(array $c): string
             $q = $pdo->prepare('SELECT settings FROM connectors WHERE id = ? AND workspace_id = ? FOR UPDATE'); $q->execute([(int)$c['_id'], (int)ws('id')]);
             $set = json_decode((string)$q->fetchColumn(), true) ?: [];
             $tok = (string)($set['hook_token'] ?? '');
-            if ($tok === '') { $tok = bin2hex(random_bytes(16)); $set['hook_token'] = $tok; $pdo->prepare('UPDATE connectors SET settings = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($set, JSON_UNESCAPED_UNICODE), (int)$c['_id'], (int)ws('id')]); }
+            if ($tok === '') { $tok = bin2hex(random_bytes(16)); $set['hook_token'] = $tok; $pdo->prepare('UPDATE connectors SET settings = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($set, JSON_UNESCAPED_UNICODE), (int)$c['_id'], (int)ws('id')]); $GLOBALS['conn_cache_drop'] = true; }
             $pdo->commit();
         } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     }
@@ -168,7 +180,7 @@ function smsgate_norm(string $phone, ?int $wid = null): string
 function smsgate_log(int $wid, string $dir, string $phone, string $body, string $ext = '', string $state = '', ?int $sim = null, ?int $by = null, ?string $at = null): int
 {
     db()->prepare('INSERT INTO sms_gate_messages (workspace_id, direction, phone, body, ext_id, state, sim, sent_by, seen, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$wid, $dir, smsgate_norm($phone, $wid), mb_substr($body, 0, 2000), $ext ?: null, $state, $sim, $by, $dir === 'out' ? 1 : 0, $at ?: date('Y-m-d H:i:s')]);
+        ->execute([$wid, $dir, smsgate_norm($phone, $wid), mb_substr($body, 0, $dir === 'in' ? 10000 : 2000), $ext ?: null, $state, $sim, $by, $dir === 'out' ? 1 : 0, $at ?: date('Y-m-d H:i:s')]);
     return (int)db()->lastInsertId();
 }
 
@@ -176,15 +188,15 @@ function smsgate_log(int $wid, string $dir, string $phone, string $body, string 
 function smsgate_threads(int $wid, int $limit = 200): array
 {
     $st = db()->prepare("SELECT m.phone, m.body, m.direction, m.state, m.created_at, x.unread, x.total FROM sms_gate_messages m
-        JOIN (SELECT phone, MAX(id) mid, SUM(direction = 'in' AND seen = 0) unread, COUNT(*) total FROM sms_gate_messages WHERE workspace_id = ? GROUP BY phone) x ON x.mid = m.id
-        ORDER BY m.id DESC LIMIT " . (int)$limit);
+        JOIN (SELECT phone, MAX(CONCAT(created_at, LPAD(id, 12, '0'))) k, SUM(direction = 'in' AND seen = 0) unread, COUNT(*) total FROM sms_gate_messages WHERE workspace_id = ? GROUP BY phone) x ON m.id = CAST(SUBSTRING(x.k, 20) AS UNSIGNED)
+        ORDER BY x.k DESC LIMIT " . (int)$limit);
     $st->execute([$wid]);
     return $st->fetchAll();
 }
 
 function smsgate_thread(int $wid, string $phone, int $limit = 300): array
 {
-    $st = db()->prepare('SELECT * FROM (SELECT * FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? ORDER BY id DESC LIMIT ' . (int)$limit . ') t ORDER BY id');
+    $st = db()->prepare('SELECT * FROM (SELECT * FROM sms_gate_messages WHERE workspace_id = ? AND phone = ? ORDER BY created_at DESC, id DESC LIMIT ' . (int)$limit . ') t ORDER BY created_at, id');
     $st->execute([$wid, smsgate_norm($phone, $wid)]);
     db()->prepare("UPDATE sms_gate_messages SET seen = 1 WHERE workspace_id = ? AND phone = ? AND direction = 'in' AND seen = 0")->execute([$wid, smsgate_norm($phone, $wid)]);
     return $st->fetchAll();

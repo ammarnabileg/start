@@ -5,14 +5,14 @@ function uc_mail_presets(): array
 {
     return [
         'gmail' => ['label' => 'Gmail / Google Workspace', 'host' => 'smtp.gmail.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('فعّل التحقق بخطوتين في حساب Google، ثم أنشئ «كلمة مرور للتطبيقات» من myaccount.google.com/apppasswords والصقها هنا.'),
-            'steps' => [t('افتح حساب Google ثم «الأمان»، وفعّل «التحقق بخطوتين» إن لم يكن مفعّلًا.'), t('افتح صفحة «كلمات مرور التطبيقات» من الزر أدناه.'), t('اكتب اسمًا للتطبيق مثل AIPush، ثم اضغط «إنشاء».'), t('انسخ الرمز المكوّن من 16 حرفًا والصقه في خانة كلمة المرور هنا، دون مسافات.')],
+            'steps' => [t('افتح حساب Google ثم «الأمان»، وفعّل «التحقق بخطوتين» إن لم يكن مفعّلًا.'), t('افتح صفحة «كلمات مرور التطبيقات» من الزر أدناه.'), t('اكتب اسمًا للتطبيق مثل ungiz.com، ثم اضغط «إنشاء».'), t('انسخ الرمز المكوّن من 16 حرفًا والصقه في خانة كلمة المرور هنا، دون مسافات.')],
             'link' => 'https://myaccount.google.com/apppasswords', 'link_l' => t('افتح كلمات مرور التطبيقات في Google'),
             'note' => t('في حسابات Google Workspace: إن لم تظهر الصفحة فاطلب من مسؤول الحساب السماح بكلمات مرور التطبيقات.')],
         'outlook' => ['label' => 'Outlook / Microsoft 365', 'host' => 'smtp.office365.com', 'port' => 587, 'secure' => 'tls', 'help' => t('تعمل كلمة المرور مع بعض حسابات الشركات فقط. الأسهل تسجيل الدخول بحساب Microsoft.'),
             'steps' => [t('اكتب بريد شركتك وكلمة مروره المعتادة، ثم اضغط «اختبار وحفظ». إن نجح فقد انتهيت.'), t('إن ظهر خطأ: افتح مركز إدارة Microsoft 365 من الزر أدناه، أو اطلب ذلك من مسؤول البريد.'), t('اختر Users ثم Active users ثم اسمك، وافتح تبويب Mail ثم Manage email apps.'), t('فعّل Authenticated SMTP واحفظ، ثم انتظر دقائق وأعد «اختبار وحفظ» هنا.')],
             'link' => 'https://admin.microsoft.com/#/users', 'link_l' => t('افتح مركز إدارة Microsoft 365'), 'note' => t('حسابات Outlook وHotmail الشخصية لا تقبل الربط بكلمة المرور، وهذا قرار من Microsoft.')],
         'zoho' => ['label' => 'Zoho Mail', 'host' => 'smtp.zoho.com', 'port' => 465, 'secure' => 'ssl', 'help' => t('استخدم إيميلك وكلمة مرور تطبيق من إعدادات أمان Zoho.'),
-            'steps' => [t('افتح حساب Zoho ثم «الأمان» ثم «كلمات مرور خاصة بالتطبيقات» من الزر أدناه.'), t('اضغط «إنشاء كلمة مرور جديدة» واكتب اسمًا مثل AIPush.'), t('انسخ كلمة المرور والصقها في خانة كلمة المرور هنا.')],
+            'steps' => [t('افتح حساب Zoho ثم «الأمان» ثم «كلمات مرور خاصة بالتطبيقات» من الزر أدناه.'), t('اضغط «إنشاء كلمة مرور جديدة» واكتب اسمًا مثل ungiz.com.'), t('انسخ كلمة المرور والصقها في خانة كلمة المرور هنا.')],
             'link' => 'https://accounts.zoho.com/home#security/app_password', 'link_l' => t('افتح كلمات مرور التطبيقات في Zoho'),
             'note' => t('إن كان حسابك على مركز بيانات آخر (مثل zoho.sa أو zoho.eu) فغيّر الخادم من «إعدادات متقدمة».')],
         'custom' => ['label' => t('خادم آخر (SMTP)'), 'host' => '', 'port' => 587, 'secure' => 'tls', 'help' => t('اطلب بيانات SMTP من مسؤول البريد في شركتك.'),
@@ -118,20 +118,28 @@ function uc_ms_from(?array $m): array { return !empty($m['via']) ? ['from' => ['
 /** $share: الصندوق الذي سيُسجَّل الدخول به يصبح مشتركًا لكل أعضاء الشركة المفتوحة */
 function uc_ms_auth_url(int $uid, bool $share = false, string $via = ''): string
 {
-    unset($_SESSION['ms_cop'], $_SESSION['ms_tm'], $_SESSION['ms_od'], $_SESSION['ms_mg']); $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
+    unset($_SESSION['ms_all'], $_SESSION['ms_cop'], $_SESSION['ms_tm'], $_SESSION['ms_od'], $_SESSION['ms_mg']); $_SESSION['ms_oauth_via'] = $via; // عنوان Shared mailbox يُفتح بحساب عضو له صلاحية عليه
     $st = bin2hex(random_bytes(16)); $_SESSION['ms_oauth_share'] = $share ? 1 : 0; $_SESSION['ms_oauth_state'] = $st; $_SESSION['ms_oauth_uid'] = $uid; $_SESSION['ms_oauth_ws'] = (int)ws('id'); $c = uc_ms_cfg();
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(),
         'response_mode' => 'query', 'scope' => $via !== '' ? UC_MS_VIA : 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
 /** خطأ في تطبيق الشركة نفسه (السر أو المعرّف)، لا في ربط العضو. '' = ليس كذلك */
-function uc_ms_why(Throwable $e): string { return preg_match('/invalid_client|AADSTS(7000215|7000222|700016)\b/', $e->getMessage()) ? t('تكامل Microsoft في شركتك يحتاج إلى تحديث بياناته من «التكاملات». لا حاجة إلى إعادة ربط حسابك.') : ''; }
+function uc_ms_why(Throwable $e): string { return preg_match('/invalid_client|AADSTS(7000215|7000222|700016|50011)\b/', $e->getMessage()) ? t('تكامل Microsoft في شركتك يحتاج إلى تحديث بياناته من «التكاملات». لا حاجة إلى إعادة ربط حسابك.') : ''; }
 function uc_ms_token(array $post, ?int $wid = null): array
 {
     $c = uc_ms_cfg($wid); if ($c['id'] === '' || $c['tenant'] === '') throw new MailException(t('ألغت الشركة تكامل Microsoft الذي رُبط به بريدك. أعد ربط بريدك من «حسابي».')); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret'], 'redirect_uri' => uc_ms_redirect()] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret']] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['redirect_uri' => uc_ms_redirect(), 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط، وبلا عنوان الموقع: إرساله يُسقط كل ربط قائم إن تغيّر الدومين
     $j = json_decode((string)curl_exec($ch), true) ?: []; curl_close($ch);
     if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
     return $j;
+}
+/** رسالة خطأ تُعرض للمستخدم: رد Microsoft الخام يُسجَّل برقمه فقط ولا يُعرض */
+function uc_ms_say(Throwable $e): string
+{
+    $m = $e->getMessage(); if (preg_match('/AADSTS\d+/', $m, $x)) { error_log('ms: ' . $x[0]); return uc_ms_why($e) ?: t('انتهى ربط بريدك مع Microsoft. أعد ربطه من «حسابي».'); } if (!preg_match('/^Microsoft (\d+)/', $m, $x)) return $m;
+    error_log('ms: ' . $x[1]); $c = (int)$x[1];
+    if ($c === 401 || $c === 403) return t('رفضت Microsoft هذا الإجراء على حسابك.');
+    return $c === 429 ? t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.') : t('لم ترد Microsoft الآن. حاول مرة أخرى بعد قليل.');
 }
 function uc_ms_graph(string $method, string $path, string $tok, ?array $body = null): array
 {
@@ -446,8 +454,9 @@ function uc_wa_media($uid, string $msgId): ?array
     if ($msgId === '' || strlen($k) > 200) return null;
     if (mt_rand(1, 50) === 1) foreach (glob($dir . '/ucm_*') ?: [] as $o) if (@filemtime($o) < time() - 7 * 86400) @unlink($o);
     if (is_file($f . '.bin') && is_file($f . '.t')) return ['bytes' => file_get_contents($f . '.bin'), 'mime' => file_get_contents($f . '.t')];
-    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . $inst, ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { return null; }
-    $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') return null;
+    if (is_file($f . '.no') && filemtime($f . '.no') > time() - 21600) return null; // ملف انتهت صلاحيته في واتساب: لا نطلبه مع كل فتح للمحادثة
+    try { $r = uc_wa_api('POST', '/chat/getBase64FromMediaMessage/' . $inst, ['message' => ['key' => ['id' => $msgId]], 'convertToMp4' => false]); } catch (Throwable $e) { if ((int)($GLOBALS['uc_wa_http'] ?? 0) >= 400) @touch($f . '.no', time() - 18000); return null; } // رفض صريح: نعيد المحاولة بعد ساعة
+    $b = base64_decode((string)($r['base64'] ?? ''), true); if ($b === false || $b === '') { @touch($f . '.no'); return null; }
     $mime = (string)($r['mimetype'] ?? 'application/octet-stream'); $mime = trim(explode(';', $mime)[0]);
     @file_put_contents($f . '.bin', $b); @file_put_contents($f . '.t', $mime);
     return ['bytes' => $b, 'mime' => $mime];

@@ -128,6 +128,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
                 if ($hit) throw new ZernioException(t('لم يُرسل شيء: %s من المستلمين وصلتهم رسالة جماعية أو جُدولت لهم بعد إنشاء هذه المسودة. أنشئ حملة جديدة لتستبعدهم.', $hit), 409);
             }
             if (!wa_send_claim($bid)) throw new ZernioException(t('بدأ إرسال هذه الحملة قبل قليل. راجع حالتها ولا تكرر الإرسال.'), 409);
+            if (!empty(wa_sched_note($bid)['unsure'])) { // محاولة سابقة انقطعت: لا نعيد قبل قراءة المستلمين، ثم بإقرار صريح
+                $go = false;
+                try {
+                    $p = wa_broadcast_people($z, wa_fresh(function () use ($z, $bid) { return wa_broadcast($z, $bid); }));
+                    if (!$p || $p['started']) throw new ZernioException(t('خرجت رسائل من هذه الحملة في المحاولة السابقة، فلم تُرسل مرة أخرى.'), 409);
+                    if (empty($_POST['sure'])) throw new ZernioException(t('انقطع الاتصال في محاولة سابقة. لم تظهر رسائل خارجة حتى الآن، لكن ظهورها قد يتأخر. أكّد أنك راجعت ذلك ثم أعد الإرسال.'), 409);
+                    $go = true;
+                } finally { if (!$go) wa_send_release($bid); }
+            }
             $claimed = true;
             if ($action === 'send') {
                 $r = wa_broadcast_action($z, $bid, 'send');
@@ -172,13 +181,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             flash('success', $st === 'sending' ? t('أُوقفت الحملة. الرسائل التي خرجت قبل الإيقاف لا يمكن سحبها.') : t('أُلغيت الحملة قبل إرسالها.'));
         } elseif ($action === 'delete') {
             if (!in_array($st, ['draft', 'cancelled', 'completed', 'failed'], true)) throw new ZernioException(t('ألغِ الحملة أولًا ثم احذفها.'), 409);
-            wa_delete_broadcast($z, $bid);
+            if ($st === 'draft') { // المسودة قد تكون في طريقها إلى الإرسال من زميل
+                if (!wa_send_claim($bid)) throw new ZernioException(t('يُرسل أحد هذه الحملة الآن، فلا يمكن حذفها. راجع حالتها بعد قليل.'), 409);
+                try { $now = (string)(wa_fresh(function () use ($z, $bid) { return wa_broadcast($z, $bid); })['status'] ?? ''); if ($now !== 'draft') throw new ZernioException(t('تغيّرت حالة الحملة بعد أن فتحت الصفحة. راجعها أولًا.'), 409); wa_delete_broadcast($z, $bid); }
+                catch (ZernioException $ex2) { wa_send_release($bid); throw $ex2; }
+            } else wa_delete_broadcast($z, $bid);
             log_activity('broadcast.delete', $label);
             flash('success', t('حُذفت الحملة.'));
             redirect(url('broadcasts', ['wa' => $acc]));
         }
     } catch (ZernioException $ex) {
         if ($claimed && wa_definite_fail($ex)) wa_send_release($bid);
+        if ($claimed && !wa_definite_fail($ex)) wa_sched_note($bid, ['unsure' => time()]);
         if ($claimed && !wa_definite_fail($ex)) flash('error', t('انقطع الاتصال أثناء الإرسال، وربما بدأ فعلًا. انتظر وراجع الحالة والأرقام أدناه قبل أي محاولة أخرى.'));
         else flash('error', $ex->getMessage());
         if ($action === 'create') redirect($newUrl);
@@ -190,9 +204,9 @@ $tabs = ['' => t('الكل'), 'draft' => t('مسودات'), 'scheduled' => t('م
 $status = (string)($_GET['status'] ?? '');
 if (!isset($tabs[$status])) $status = '';
 $showNew = !empty($_GET['new']) && $canSend;
-$skip = max(0, min(5000, (int)($_GET['skip'] ?? 0)));
+$skip = max(0, min(100000, (int)($_GET['skip'] ?? 0)));
 $rskip = max(0, min(100000, (int)($_GET['rskip'] ?? 0)));
-$list = []; $detail = null; $recips = []; $summary = []; $templates = []; $contacts = []; $allTags = []; $more = false; $cMore = false; $rMore = false; $pv = null; $notFound = false;
+$list = []; $detail = null; $recips = []; $summary = []; $templates = []; $contacts = []; $allTags = []; $more = false; $nextAt = 0; $back = array_values(array_filter(explode('.', (string)(is_string($_GET['back'] ?? null) ? $_GET['back'] : '')), 'ctype_digit')); $cMore = false; $rMore = false; $pv = null; $notFound = false;
 $old = $showNew ? (array)($_SESSION[$bcKey] ?? []) : [];
 if ($z && !$apiError && $acc) {
     try {
@@ -215,17 +229,23 @@ if ($z && !$apiError && $acc) {
             }
         } elseif ($showNew) {
             $templates = wa_templates($z, $acc, 'APPROVED');
-            $first = wa_contacts($z, ['limit' => 200, 'isSubscribed' => 'true', 'platform' => 'whatsapp']);
-            $allTags = $first['filters']['tags'] ?? [];
             $cr = wa_contacts_all($z, ['isSubscribed' => 'true', 'platform' => 'whatsapp'], 1000);
+            $allTags = $cr['first']['filters']['tags'] ?? []; // الوسوم تأتي مع الصفحة الأولى نفسها
             $outs = wa_optouts(); $cMore = !$cr['complete'];
             $contacts = array_values(array_filter($cr['rows'], function ($c) use ($outs) { return wa_can_message($c, $outs); }));
         } else {
-            $r = wa_broadcasts($z, ['status' => $status ?: null, 'limit' => 50, 'skip' => $skip ?: null]);
-            $rows = $r['broadcasts'] ?? [];
-            $more = !empty($r['pagination']['hasMore']) || (!isset($r['pagination']['hasMore']) && count($rows) >= 50 && $skip + 50 < (int)($r['pagination']['total'] ?? 0));
-            // حملات الرقم المختار فقط: خلط الأرقام يجعل الشخص يرسل من الرقم الخطأ
-            $list = array_values(array_filter($rows, function ($b) use ($accounts, $acc) { $a = wa_id($b['accountId'] ?? ''); return wa_owned($b, $accounts) && ($a === '' || $a === $acc); }));
+            // الخدمة لا تصفّي بالرقم: نقرأ حتى تمتلئ الصفحة بحملات الرقم المختار، وبحد 10 قراءات
+            for ($i = 0, $pos = $skip; $i < 10; $i++, $pos += 50) {
+                $r = wa_broadcasts($z, ['status' => $status ?: null, 'limit' => 50, 'skip' => $pos ?: null]); $rows = array_values((array)($r['broadcasts'] ?? [])); $all = (int)($r['pagination']['total'] ?? 0);
+                $more = !empty($r['pagination']['hasMore']) || (!isset($r['pagination']['hasMore']) && count($rows) >= 50 && $pos + 50 < $all);
+                foreach ($rows as $n => $b) {
+                    $a = wa_id($b['accountId'] ?? ''); if (!wa_owned($b, $accounts) || ($a !== '' && $a !== $acc)) continue;
+                    if (count($list) >= 50) { $nextAt = $pos + $n; $more = true; break 2; }
+                    $list[] = $b;
+                }
+                $nextAt = $pos + 50; if (!$more || !$rows) { $more = false; break; }
+                if (!$i && $all > $pos + 100) $z->prefetch(array_map(function ($s) use ($status) { return ['/v1/broadcasts', ['status' => $status ?: null, 'limit' => 50, 'skip' => $s, 'profileId' => zernio_profile(), 'platform' => 'whatsapp']]; }, range($pos + 50, min($pos + 450, $all - 1), 50)));
+            }
         }
     } catch (ZernioException $ex) {
         if ($id && $ex->status === 404) $notFound = true; else $apiError = $ex->getMessage();
@@ -244,7 +264,7 @@ function wa_stat_bar(array $b): string
     return $h . '</div>';
 }
 
-render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, $accounts, $acc, $apiError, $status, $tabs, $showNew, $list, $detail, $recips, $summary, $templates, $contacts, $allTags, $id, $canSend, $skip, $more, $rskip, $rMore, $cMore, $notFound, $old, $pv) {
+render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, $accounts, $acc, $apiError, $status, $tabs, $showNew, $list, $detail, $recips, $summary, $templates, $contacts, $allTags, $id, $canSend, $skip, $more, $nextAt, $back, $rskip, $rMore, $cMore, $notFound, $old, $pv) {
     if (!$z) { no_api_box(); return; }
     if ($apiError) { wa_error_state($apiError, url('broadcasts', array_filter(['id' => $id ?: null, 'status' => $status, 'new' => $showNew ? 1 : null, 'wa' => $acc]))); return; }
     if (!$acc) { wa_no_account_box(); return; }
@@ -284,7 +304,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
           <?= wa_stat_bar($b) ?>
           <?php if ($bn['out']): ?><div class="flex flex-wrap items-center gap-3 mt-3 text-sm"><button type="button" id="bc-rp" class="btn-ghost !py-1.5 !text-xs"><?= e(t('احسب من ردّ على الحملة')) ?></button><span id="bc-rpo" class="text-ink-700" role="status"></span></div>
           <script>(function () { var T = <?= json_encode([t('نقرأ محادثات المستلمين...'), t('تعذّر الحساب. أعد المحاولة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, b = document.getElementById('bc-rp'), o = document.getElementById('bc-rpo'); b.onclick = function () { b.disabled = true; o.textContent = T[0]; fetch(location.href.split('#')[0] + '&replies=1', { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) { o.textContent = j.m; b.disabled = !!j.ok; }).catch(function () { b.disabled = false; o.textContent = T[1]; }); }; })();</script><?php endif; ?>
-          <?php if ($st === 'sending'): ?><p class="text-sm text-ink-500 mt-3" role="status"><?= e(t('الإرسال جارٍ، وتتحدث الأرقام تلقائيًا كل نصف دقيقة.')) ?></p><script>setTimeout(function () { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', function () { location.reload(); }, { once: true }); }, 35000);</script><?php endif; ?>
+          <?php if ($st === 'sending'): ?><p class="text-sm text-ink-500 mt-3" role="status"><?= e(t('الإرسال جارٍ، وتتحدث الأرقام تلقائيًا كل نصف دقيقة.')) ?></p><script>(function () { var K = 'bcY:' + location.search + location.pathname, go = function () { try { sessionStorage.setItem(K, String(window.scrollY)); } catch (e) {} location.reload(); }, y = 0; try { y = +sessionStorage.getItem(K) || 0; sessionStorage.removeItem(K); } catch (e) {} if (y) window.addEventListener('load', function () { window.scrollTo({ top: y, behavior: 'instant' }); }); setTimeout(function () { if (!document.hidden) go(); else document.addEventListener('visibilitychange', go, { once: true }); }, 35000); })();</script><?php endif; ?>
         </div>
 
         <?php $jn = wa_sched_note($id); $newer = (string)($jn['by'] ?? '') ?: (wa_is_cancelled($st) ? (string)($jn['new'] ?? '') : ''); $fixN = (int)($_SESSION['wa_fix'][$id] ?? 0); $unsent = !$bn['out'] && !$bn['fail'] && $count > 0;
@@ -313,7 +333,8 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
           <?php elseif (!$canSend): ?>
             <p class="text-sm text-ink-600"><?= e(t('الإرسال يتطلب صلاحية إدارة واتساب. اطلبها من مالك الشركة.')) ?></p>
           <?php else: $f = csrf_field() . '<input type="hidden" name="wa" value="' . e($acc) . '"><input type="hidden" name="id" value="' . e($id) . '"><input type="hidden" name="expected" value="' . $count . '">';
-            $chk = '<label class="flex items-start gap-2 text-sm font-medium min-h-[44px]"><input type="checkbox" name="confirm" value="1" required class="mt-1"><span>' . e(t('راجعت الرسالة والعدد، وأوافق على إرسالها إلى %s شخص بتكلفتها.', $count)) . '</span></label>'; ?>
+            $chk = '<label class="bc-ok flex items-start gap-2 text-sm font-medium min-h-[44px]"><input type="checkbox" name="confirm" value="1" required><span>' . e(t('راجعت الرسالة والعدد، وأوافق على إرسالها إلى %s شخص بتكلفتها.', $count)) . '</span></label>'
+              . (!empty(wa_sched_note($id)['unsure']) ? '<label class="bc-ok flex items-start gap-2 text-sm font-medium min-h-[44px] text-amber-700"><input type="checkbox" name="sure" value="1" required><span>' . e(t('انقطعت محاولة إرسال سابقة. راجعت المستلمين ولم تصل رسائل إلى أحد.')) . '</span></label>' : ''); ?>
           <?php $tn = wa_test_number(); if ($tn !== ''): ?>
             <form method="post" data-no-ajax class="flex flex-wrap items-center gap-3" data-confirm="<?= e(t('إرسال رسالة تجربة واحدة إلى رقمك %s؟ تحاسبك Meta عليها.', "\u{2066}+" . $tn . "\u{2069}")) ?>" data-confirm-ok="<?= e(t('إرسال التجربة')) ?>"><?= csrf_field() . wa_once_field() ?><input type="hidden" name="wa" value="<?= e($acc) ?>"><input type="hidden" name="id" value="<?= e($id) ?>"><input type="hidden" name="action" value="test"><button class="btn-ghost"><?= e(t('جرّبها على رقمي أولًا')) ?></button><span class="text-sm text-ink-600"><?= e(t('تُرسل إلى رقمك المربوط فقط:')) ?> <bdi dir="ltr">+<?= e($tn) ?></bdi></span></form>
           <?php else: ?><p class="text-sm text-ink-600"><?= e(t('لتجربة الرسالة على هاتفك أولًا، اربط رقمك في')) ?> <a class="link" href="<?= e(url('account')) ?>"><?= e(t('حسابي')) ?></a>.</p><?php endif; ?>
@@ -390,9 +411,7 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
             <label class="flex items-center gap-2 text-sm min-h-[36px]"><input type="radio" name="mode" value="contacts" <?= $om === 'contacts' ? 'checked' : '' ?>> <?= e(t('جهات اتصال أختارها')) ?></label>
             <div id="modeContacts" class="ps-6 <?= $om === 'contacts' ? '' : 'hidden' ?> max-h-72 overflow-y-auto border border-ink-200 rounded-xl p-3 space-y-1">
               <?php if (!$contacts): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد جهات اتصال مشتركة على واتساب.')) ?></p><?php endif; ?>
-              <?php foreach ($contacts as $c): $ph = (string)($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? ''); ?>
-                <label class="wa-crow flex items-center gap-2 text-sm rounded-lg px-2 py-1.5 hover:bg-ink-50 cursor-pointer has-[:checked]:bg-brand-50" data-q="<?= e(mb_strtolower(($c['name'] ?? '') . ' ' . $ph . ' ' . wa_digits($ph))) ?>"><input type="checkbox" name="contacts[]" value="<?= e(wa_id($c)) ?>" class="accent-brand-600" <?= in_array(wa_id($c), $oc, true) ? 'checked' : '' ?>> <?= e(($c['name'] ?? '') ?: t('بلا اسم')) ?> <span class="text-xs text-ink-500" dir="ltr"><?= e($ph) ?></span></label>
-              <?php endforeach; ?>
+              <div id="wa-crows"></div>
               <?php if ($cMore): ?><p class="text-xs text-amber-700"><?= e(t('تظهر هنا أول %s جهة فقط. للوصول إلى الباقي استخدم الوسوم.', count($contacts))) ?></p><?php endif; ?>
             </div>
             <label class="flex items-center gap-2 text-sm min-h-[36px]"><input type="radio" name="mode" value="all" <?= $om === 'all' ? 'checked' : '' ?>> <?= e(t('كل المشتركين (%s)', count($contacts) . ($cMore ? '+' : ''))) ?></label>
@@ -403,9 +422,9 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
         </form>
         <script>document.querySelectorAll('#wa-new input[name=mode]').forEach(function (r) { r.addEventListener('change', function () { document.getElementById('modeTags').classList.toggle('hidden', r.value !== 'tags'); document.getElementById('modeContacts').classList.toggle('hidden', r.value !== 'contacts'); }); });</script>
         <?= wa_mapping_script() ?>
-        <script>window.WAB = <?= json_encode(['more' => $cMore, 'contacts' => array_map(function ($c) { return ['id' => wa_id($c), 'name' => (string)($c['name'] ?? ''), 'phone' => (string)($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? ''), 'email' => (string)($c['email'] ?? ''), 'company' => (string)($c['company'] ?? ''), 'tags' => array_values(array_map('strval', (array)($c['tags'] ?? [])))]; }, $contacts),
+        <script>window.WAB = <?= json_encode(['more' => $cMore, 'on' => $oc, 'nn' => t('بلا اسم'), 'c' => array_map(function ($c) { return [wa_id($c), (string)($c['name'] ?? ''), (string)($c['displayIdentifier'] ?? $c['platformIdentifier'] ?? ''), (string)($c['email'] ?? ''), (string)($c['company'] ?? ''), array_values(array_map('strval', (array)($c['tags'] ?? [])))]; }, $contacts),
           'biz' => ws('name'), 'sample' => t('أحمد'), 'noRes' => t('لا توجد نتائج. غيّر البحث.'), 'searchTpl' => t('ابحث في القوالب...'), 'searchC' => t('ابحث بالاسم أو الرقم...'), 'selAll' => t('تحديد الظاهر'), 'none' => t('لا أحد بعد'),
-          'approx' => t('نحو %s شخص'), 'exact' => t('%s شخص'), 'allSubs' => t('كل المشتركين (%s)'), 'noTpl' => t('اختر قالبًا'), 'pickTpl' => t('اختر قالبًا لتظهر المعاينة'),
+          'approx' => t('نحو %s شخص'), 'exact' => t('%s شخص'), 'one' => t('شخص واحد'), 'allSubs' => t('كل المشتركين (%s)'), 'noTpl' => t('اختر قالبًا'), 'pickTpl' => t('اختر قالبًا لتظهر المعاينة'),
           'needTpl' => t('اختر قالبًا أولًا.'), 'needTo' => t('اختر مستلمًا واحدًا على الأقل.'),
           'sumName' => t('الحملة'), 'sumTpl' => t('القالب'), 'sumTo' => t('المستلمون'), 'note' => t('يُحسب العدد النهائي في الخطوة التالية قبل الإرسال.'), 'cat' => ['MARKETING' => t('تسويق'), 'UTILITY' => t('خدمي'), 'AUTHENTICATION' => t('تحقق')], 'tplCats' => array_combine(array_map(function ($t) { return ($t['name'] ?? '') . '|' . ($t['language'] ?? ''); }, $templates), array_map(function ($t) { return strtoupper((string)($t['category'] ?? '')); }, $templates)) ?: new stdClass()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
         <script src="assets/wa-ux.js?v=<?= asset_v('assets/wa-ux.js') ?>"></script>
@@ -420,8 +439,8 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
     <nav class="ui-tabs" aria-label="<?= e(t('حالة الحملات')) ?>">
       <?php foreach ($tabs as $k => $l): ?><a <?= $status === $k ? 'class="on" aria-current="page"' : '' ?> href="<?= e(url('broadcasts', array_filter(['status' => $k, 'wa' => $acc]))) ?>"><?= e($l) ?></a><?php endforeach; ?>
     </nav>
-    <?php if (!$list): $filtered = $status !== '' || $skip > 0;
-      wa_state_box('megaphone', $filtered ? t('لا توجد حملات بهذه الحالة') : t('لا توجد حملات بعد'), $filtered ? t('اختر حالة أخرى من الأعلى.') : t('أنشئ أول حملة: اختر قالبًا، ثم المستلمين، ثم راجع قبل الإرسال.'), $filtered ? '<a class="btn-ghost" href="' . e(url('broadcasts', ['wa' => $acc])) . '">' . e(t('كل الحملات')) . '</a>' : $newBtn);
+    <?php if (!$list): $filtered = $status !== '' || $skip > 0 || $more;
+      wa_state_box('megaphone', $more || $skip ? t('لا توجد حملات أخرى لهذا الرقم هنا') : ($filtered ? t('لا توجد حملات بهذه الحالة') : t('لا توجد حملات بعد')), $more ? t('أحدث الحملات تخص أرقامًا أخرى. اضغط «التالي» للبحث في الأقدم.') : ($skip ? t('وصلت إلى آخر القائمة.') : ($filtered ? t('اختر حالة أخرى من الأعلى.') : t('أنشئ أول حملة: اختر قالبًا، ثم المستلمين، ثم راجع قبل الإرسال.'))), $filtered ? '<a class="btn-ghost" href="' . e(url('broadcasts', ['wa' => $acc])) . '">' . e(t('كل الحملات')) . '</a>' : $newBtn);
     else: ?>
     <div class="card overflow-hidden">
       <?php foreach ($list as $b): $sch = ($b['status'] ?? '') === 'scheduled' && !empty($b['scheduledAt']); ?>
@@ -439,6 +458,6 @@ render(t('الرسائل الجماعية'), 'broadcasts', function () use ($z, 
     </div>
     <?php endif; ?>
     <?php if ($skip || $more): ?><div class="flex justify-end gap-3 mt-3">
-      <?php if ($skip): ?><a class="btn-ghost" href="<?= e(url('broadcasts', array_filter(['status' => $status, 'wa' => $acc, 'skip' => max(0, $skip - 50)]))) ?>"><?= e(t('السابق')) ?></a><?php endif; ?>
-      <?php if ($more): ?><a class="btn-ghost" href="<?= e(url('broadcasts', array_filter(['status' => $status, 'wa' => $acc, 'skip' => $skip + 50]))) ?>"><?= e(t('التالي')) ?></a><?php endif; ?></div><?php endif;
+      <?php if ($skip): ?><a class="btn-ghost" href="<?= e(url('broadcasts', array_filter(['status' => $status, 'wa' => $acc, 'skip' => (int)end($back), 'back' => implode('.', array_slice($back, 0, -1))]))) ?>"><?= e(t('السابق')) ?></a><?php endif; ?>
+      <?php if ($more): ?><a class="btn-ghost" href="<?= e(url('broadcasts', array_filter(['status' => $status, 'wa' => $acc, 'skip' => $nextAt, 'back' => implode('.', array_slice(array_merge($back, [$skip]), -40))]))) ?>"><?= e(t('التالي')) ?></a><?php endif; ?></div><?php endif;
 });

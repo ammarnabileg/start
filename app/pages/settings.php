@@ -7,6 +7,11 @@ $st0 = ws_settings_norm($w, (string)setting('country_' . $wid, ''), (string)sett
 $stLang = $st0['lang']; $stHash = ws_settings_hash($st0);
 $tzStored = (string)$w['timezone']; $tzBad = $tzStored !== '' && !in_array($tzStored, $allZ, true); // اسم قديم لا تعتمده المنصة: يُستعمل بدله توقيت افتراضي
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos(in_str($_POST, 'action', 20), 'xl_') === 0) { // دخول الشركة من نظام آخر: للمالك وحده
+    $xa = in_str($_POST, 'action', 20);
+    $xe = !is_ws_owner() ? t('ليست لديك صلاحية.') : ($xa === 'xl_request' ? xl_owner_request($wid, (int)current_user()['id'], (int)in_str($_POST, 'system', 12), in_str($_POST, 'role', 20)) : xl_owner_act($wid, (int)current_user()['id'], $xa, (int)in_str($_POST, 'id', 12)));
+    flash($xe ? 'error' : 'success', $xe ?: ($xa === 'xl_request' ? t('أُرسل الطلب. يبدأ الربط بعد موافقة إدارة المنصة.') : t('تم الحفظ.'))); redirect(url('settings') . '#stx-xl');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errs = [];
     $name = trim(preg_replace('/\s+/u', ' ', (string)($_POST['ws_name'] ?? '')));
@@ -17,7 +22,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cc = strtoupper(trim((string)($_POST['country'] ?? '')));
     if ($cc !== '' && !isset($cs[$cc])) $errs[] = t('الدولة غير صحيحة.');
     $lg = (string)($_POST['ws_lang'] ?? '');
-    if ($errs) { foreach ($errs as $m) flash('error', $m); redirect(url('settings')); }
+    // ما غيّره المستخدم وحده يعود إلى النموذج إن لم يُحفظ، فوق أحدث القيم
+    $dirty = array_intersect(explode(',', in_str($_POST, 'dirty', 200)), ['ws_name', 'timezone', 'country', 'ws_lang', 'modules']);
+    $keep = function () use ($wid, $dirty) { $o = []; foreach ($dirty as $k) $o[$k] = $k === 'modules' ? ['seen' => array_values(array_filter((array)($_POST['mods_seen'] ?? []), 'is_string')), 'on' => array_values(array_filter((array)($_POST['modules'] ?? []), 'is_string'))] : in_str($_POST, $k, 160); if ($o) $_SESSION['st_old'] = [$wid, $o]; };
+    if ($errs) { $keep(); foreach ($errs as $m) flash('error', $m); redirect(url('settings')); }
     // الأقسام: لا يتغير إلا ما عُرض في النموذج، فلا يتوقف قسم أُضيف بعد فتح الصفحة ولا يتأثر طلب بلا قائمة الأقسام
     $seen = array_values(array_intersect((array)($_POST['mods_seen'] ?? []), array_keys(module_catalog()))); $on = (array)($_POST['modules'] ?? []);
     // المقارنة ببصمة النموذج تتم داخل قفل على أحدث القيم. طلب بلا بصمة يُرفض كأنه نموذج قديم
@@ -29,9 +37,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         return $s;
     }, (string)($_POST['base'] ?? ''));
     if (!$sr['ok']) {
-        flash('error', $sr['error'] === 'conflict' ? t('عُدّلت الإعدادات من نافذة أو مستخدم آخر بعد فتح الصفحة، فلم يُحفظ شيء. حدّث الصفحة لرؤية القيم الحالية ثم أعد التعديل.') : t('تعذر الحفظ. حاول مرة أخرى.'));
+        $keep(); flash('error', $sr['error'] === 'conflict' ? t('عُدّلت الإعدادات من نافذة أو مستخدم آخر بعد فتح الصفحة، فلم يُحفظ شيء. حدّث الصفحة لرؤية أحدث القيم، وتعديلاتك فوقها، ثم راجعها واحفظ.') : t('تعذر الحفظ. حاول مرة أخرى.'));
         redirect(url('settings'));
     }
+    unset($_SESSION['st_old']);
     $msg = $sr['chg'] ? t('تم الحفظ.') : t('لا توجد تغييرات للحفظ.');
     if ($name !== $st0['name']) foreach (user_workspaces() as $ow) if ((int)$ow['id'] !== $wid && mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string)$ow['name']))) === mb_strtolower($name)) { $msg .= ' ' . t('تنبيه: لديك شركة أخرى بالاسم نفسه، وقد يصعب التمييز بينهما في القائمة.'); break; }
     flash('success', $msg);
@@ -65,7 +74,9 @@ $modDesc = [
     'media' => t('مكتبة الصور والفيديو. يعتمد عليها إنشاء المنشورات والمصمم.'),
 ];
 
-render(t('الإعدادات العامة'), 'settings', function () use ($w, $zones, $cs, $czones, $zoneOf, $stHash, $stLang, $modDesc, $tzBad, $tzStored) {
+$old = (array)($_SESSION['st_old'] ?? []); $old = $_SERVER['REQUEST_METHOD'] === 'GET' && ($old[0] ?? 0) === $wid ? (array)$old[1] : [];
+if ($old && empty($_SERVER['HTTP_X_FX'])) unset($_SESSION['st_old']);
+render(t('الإعدادات العامة'), 'settings', function () use ($old, $w, $zones, $cs, $czones, $zoneOf, $stHash, $stLang, $modDesc, $tzBad, $tzStored) {
     $cur = site_timezone();
     if (!isset($zones[$cur])) $zones[$cur] = (new DateTimeZone($cur))->getOffset(new DateTime('now', new DateTimeZone('UTC')));
     uksort($zones, function ($a, $b) use ($zones) { return $zones[$a] <=> $zones[$b] ?: strcmp($a, $b); });
@@ -80,11 +91,11 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
       <a href="#stx-id" class="on"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('هوية الشركة')) ?></a>
       <a href="#stx-geo"><?= ui_icon('globe', 'w-4 h-4') ?><?= e(t('الدولة والتوقيت')) ?></a>
       <a href="#stx-mod"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('الأقسام')) ?></a>
-      <?php if (is_ws_owner()): ?><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
+      <?php if (is_ws_owner()): ?><a href="#stx-xl"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('الدخول من نظام آخر')) ?></a><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
     </nav>
     <form method="post" id="st-form" data-fx-reload class="stx-main space-y-5 pb-24">
       <?= csrf_field() ?>
-      <input type="hidden" name="base" value="<?= e($stHash) ?>"><input type="hidden" name="country_clear" value="">
+      <input type="hidden" name="base" value="<?= e($stHash) ?>"><input type="hidden" name="country_clear" value=""><input type="hidden" name="dirty" value="">
       <section class="card p-6 stx-sec" id="stx-id">
         <h2 class="font-bold text-ink-900 mb-1"><?= e(t('هوية الشركة')) ?></h2>
         <p class="text-xs text-ink-500 mb-4"><?= e(t('يظهر الاسم للفريق في القائمة وفي التقارير.')) ?></p>
@@ -130,9 +141,10 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         </div>
         <div id="cty-prev" class="rounded-2xl bg-brand-50 border border-brand-100 p-4 text-sm"></div>
       </div>
+      <?= js_shared('CTY', array_map(function ($c) { return ['code' => $c['cur'], 'rg' => $c['region'], 'dial' => $c['dial'], 'q' => mb_strtolower($c['ar'] . ' ' . $c['en'] . ' ' . $c['cur'] . ' ' . $c['dial']), 'name' => lang() === 'ar' ? $c['ar'] : $c['en'], 'flag' => $c['flag'], 'tz' => $c['tz'], 'cur' => (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']) === $c['cur'] ? $c['cur'] : $c['cur'] . ' · ' . (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']), 'phone' => $c['area_en'] === '' ? $c['dial'] . ' …' : $c['phone'], 'city' => implode(lang() === 'ar' ? '، ' : ', ', array_filter(lang() === 'ar' ? [$c['city_ar'], $c['area_ar']] : [$c['city_en'], $c['area_en']])), 'pay' => lang() === 'ar' ? $c['pay_ar'] : $c['pay_en'], 'wk' => $c['weekend'], 'dia' => lang() === 'ar' ? $c['dialect_ar'] : $c['dialect_en']]; }, $cs)) ?>
       <script>
       (function () {
-        var C = <?= json_encode(array_map(function ($c) { return ['code' => $c['cur'], 'rg' => $c['region'], 'dial' => $c['dial'], 'q' => mb_strtolower($c['ar'] . ' ' . $c['en'] . ' ' . $c['cur'] . ' ' . $c['dial']), 'name' => lang() === 'ar' ? $c['ar'] : $c['en'], 'flag' => $c['flag'], 'tz' => $c['tz'], 'cur' => (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']) === $c['cur'] ? $c['cur'] : $c['cur'] . ' · ' . (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']), 'phone' => $c['area_en'] === '' ? $c['dial'] . ' …' : $c['phone'], 'city' => implode(lang() === 'ar' ? '، ' : ', ', array_filter(lang() === 'ar' ? [$c['city_ar'], $c['area_ar']] : [$c['city_en'], $c['area_en']])), 'pay' => lang() === 'ar' ? $c['pay_ar'] : $c['pay_en'], 'wk' => $c['weekend'], 'dia' => lang() === 'ar' ? $c['dialect_ar'] : $c['dialect_en']]; }, $cs), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+        var C = window.CTY; // بيانات الدول ملف محفوظ في المتصفح
         var L = <?= json_encode(['cur' => t('العملة'), 'phone' => t('صيغة رقم الهاتف'), 'city' => t('مثال للمدينة'), 'pay' => t('طرق الدفع الشائعة'), 'wk' => t('الإجازة الأسبوعية'), 'dia' => t('اللهجة المحلية'), 'tz' => t('المنطقة الزمنية'), 'title' => t('كده هتبان الأمثلة'), 'tzSet' => t('غُيّرت المنطقة الزمنية إلى %s لتوافق الدولة.'), 'infer' => t('غير محددة: تُستنتج من المنطقة الزمنية'), 'pick' => t('اختر الدولة'), 'days' => ['sat' => t('السبت'), 'sun' => t('الأحد'), 'mon' => t('الاثنين'), 'tue' => t('الثلاثاء'), 'wed' => t('الأربعاء'), 'thu' => t('الخميس'), 'fri' => t('الجمعة')]], JSON_UNESCAPED_UNICODE) ?>;
         var RG = <?= json_encode(country_regions(), JSON_UNESCAPED_UNICODE) ?>, ZM = <?= json_encode(array_filter($czones, function ($l) { return count($l) > 1; })) ?>, DEF = <?= json_encode($cur_c) ?>, LG = <?= json_encode(lang()) ?>;
         var box = document.getElementById('cty'), hid = box.querySelector('[name=country]'), prev = document.getElementById('cty-prev'), items = document.getElementById('cty-items');
@@ -202,10 +214,18 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
           <span class="tzq"><input type="search" id="tz-q" class="input" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="tz-list" aria-label="<?= e(t('ابحث عن منطقة زمنية')) ?>" placeholder="<?= e(t('ابحث باسم المدينة أو الدولة أو الفارق، مثل ‎+3')) ?>"><span id="tz-list" role="listbox" aria-label="<?= e(t('نتائج البحث')) ?>" hidden></span></span>
           <select name="timezone" id="st-tz" class="input">
             <?php if ($tzBad): ?><option value="<?= e($tzStored) ?>" data-eff="<?= e($cur) ?>" selected><?= e(t('%s (غير معتمدة، والمستخدم فعليًّا %s)', $tzStored, $cur)) ?></option><?php endif; ?>
-            <?php $zg = ['mine' => [], 'arab' => [], 'rest' => []]; foreach ($zones as $z => $zo) { $zcc = $zoneOf[$z] ?? ''; $zg[$zcc !== '' && $zcc === $cur_c0 ? 'mine' : (in_array($cs[$zcc]['region'] ?? '', ['gulf', 'nile', 'levant', 'maghreb', 'arab'], true) ? 'arab' : 'rest')][$z] = $zo; }
-            foreach (['mine' => t('توقيت دولتك'), 'arab' => t('الدول العربية'), 'rest' => t('بقية العالم')] as $gk => $gl): if (!$zg[$gk]) continue; ?><optgroup label="<?= e($gl) ?>">
-            <?php foreach ($zg[$gk] as $z => $zo): $zc = $cs[$zoneOf[$z] ?? ''] ?? null; ?><option value="<?= e($z) ?>" data-k="<?= e($zc ? $zc['ar'] . ' ' . $zc['en'] . ' ' . ($zc['city_ar'] ?? '') : '') ?>" <?= $z === $cur && !$tzBad ? 'selected' : '' ?>>(<?= $offLbl($zo) ?>) <?php $zn = $zName($z); ?><?= e($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : '')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
+            <?php $zg = []; foreach ($zones as $z => $zo) { $zc = $cs[$zoneOf[$z] ?? ''] ?? null; $zn = $zName($z);
+              $zl[$z] = '(' . $offLbl($zo) . ') ' . ($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : ''));
+              $zg[] = [$z, $zl[$z], $zc ? $zc['ar'] . ' ' . $zc['en'] . ' ' . ($zc['city_ar'] ?? '') : '', $zoneOf[$z] ?? '', in_array($zc['region'] ?? '', ['gulf', 'nile', 'levant', 'maghreb', 'arab'], true) ? 1 : 0]; } ?>
+            <?php if (!$tzBad): ?><option value="<?= e($cur) ?>" selected><?= e($zl[$cur]) ?></option><?php endif; ?>
           </select>
+          <?= js_shared('TZL', ['l' => $zg]) /* القائمة في ملف محفوظ مشترك بين الشركات */ ?>
+          <script>(function () {
+            var s = document.getElementById('st-tz'), me = <?= json_encode($tzBad ? '' : $cur) ?>, cc = <?= json_encode($cur_c0) ?>, G = <?= json_encode([t('توقيت دولتك'), t('الدول العربية'), t('بقية العالم')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, g = [[], [], []];
+            if (!window.TZL) return; TZL.l.forEach(function (z) { g[z[3] && z[3] === cc ? 0 : (z[4] ? 1 : 2)].push(z); });
+            if (me) s.remove(s.options.length - 1); // يعود في مكانه من القائمة
+            g.forEach(function (l, i) { if (!l.length) return; var o = document.createElement('optgroup'); o.label = G[i]; l.forEach(function (z) { var x = new Option(z[1], z[0], z[0] === me, z[0] === me); x.dataset.k = z[2]; o.appendChild(x); }); s.appendChild(o); });
+          })();</script>
           <span class="text-xs text-ink-400"><?= e(t('تظهر مواعيد الجدولة والتواريخ بهذا التوقيت. بعد تغييرها راجع مواعيد المنشورات المجدولة.')) ?></span><?php if ($tzBad): ?><span class="block text-xs text-amber-700 mt-1"><?= e(t('المنطقة المحفوظة لا تعتمدها المنصة. اختر منطقة من القائمة ثم احفظ.')) ?></span><?php endif; ?></div>
         <div class="rounded-2xl bg-ink-900 text-white px-5 py-3 text-center min-w-[10rem]">
           <div class="text-[11px] opacity-70"><?= e(t('الساعة الآن لديكم')) ?></div>
@@ -262,7 +282,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         <p class="text-xs text-ink-500 mb-4"><?= e(t('إجراءات للمالك فقط، وكل منها يطلب تأكيدًا في صفحته.')) ?></p>
         <div class="grid sm:grid-cols-2 gap-2">
           <a href="<?= e(url('team')) ?>#transfer" class="st-own"><b><?= e(t('نقل ملكية الشركة')) ?></b><span><?= e(t('اجعل عضوًا آخر مالكًا للشركة من صفحة الفريق.')) ?></span></a>
-          <a href="<?= e(url('workspaces')) ?>" class="st-own st-own-d"><b><?= e(t('حذف الشركة')) ?></b><span><?= e(t('يُحذف كل ما يخصها نهائيًّا من صفحة الشركات.')) ?></span></a>
+          <a href="<?= e(url('workspaces')) ?>" class="st-own st-own-d"><b><?= e(t('حذف الشركة')) ?></b><span><?= e(t('تُغلق الشركة ويفقد كل الفريق الوصول إليها، وتبقى بياناتها محفوظة لدى المنصة. تُنفَّذ من صفحة الشركات.')) ?></span></a>
         </div>
       </section><?php endif; ?>
       <div id="st-bar" class="fixed bottom-5 inset-x-0 z-50 flex justify-center pointer-events-none transition-all" style="opacity:0;transform:translateY(1rem);visibility:hidden">
@@ -273,7 +293,9 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         </div>
       </div>
       <noscript><button class="btn-primary"><?= e(t('حفظ')) ?></button></noscript>
-    </form></div>
+    </form>
+    <?php if (is_ws_owner()) require __DIR__ . '/../views/xl_settings.php'; ?>
+    </div>
     <script>
     (function () {
       var nav = document.getElementById('stx-nav'), L = [].slice.call(nav.querySelectorAll('a'));
@@ -286,7 +308,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
     (function () {
       var f = document.getElementById('st-form'), bar = document.getElementById('st-bar'), init = new FormData(f), sending = false, pass = false, c0 = f.querySelector('[name=country]').value, tz0 = f.querySelector('select[name=timezone]').value;
       var ASK = <?= json_encode(['off' => t('سيتوقف: %s. تختفي صفحاته من القائمة وتتوقف مهامه التلقائية، ولا تُحذف أي بيانات.'), 'on' => t('ستُفعَّل: %s. تظهر صفحاتها للفريق وتعمل مهامها التلقائية.'), 'tz' => t('ستصبح المنطقة الزمنية %s. تُعرض المواعيد بها، فراجع مواعيد المنشورات المجدولة بعد الحفظ.'), 'go' => t('هل تريد الحفظ؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
-      var ser = function (fd) { var a = []; fd.forEach(function (v, k) { if (k !== '_csrf' && k !== 'country_clear' && k !== 'base') a.push(k + '=' + v); }); return a.sort().join('&'); };
+      var ser = function (fd) { var a = []; fd.forEach(function (v, k) { if (k !== '_csrf' && k !== 'country_clear' && k !== 'base' && k !== 'dirty') a.push(k + '=' + v); }); return a.sort().join('&'); };
       var base = ser(init), mn = document.getElementById('st-mn'), mods = f.querySelectorAll('input[name="modules[]"]');
       var OTH = <?= json_encode($others, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, sent = '', sw = 0, LIST = <?= json_encode(lang() === 'ar' ? '، ' : ', ', JSON_UNESCAPED_UNICODE) ?>, LBL = <?= json_encode(t('%s من %s مفعّلة'), JSON_UNESCAPED_UNICODE) ?>, LEAVE = <?= json_encode(t('توجد تعديلات غير محفوظة. هل تريد الخروج؟'), JSON_UNESCAPED_UNICODE) ?>;
       function dirty() { return ser(new FormData(f)) !== base; }
@@ -305,6 +327,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
         if (ons.length > 1) ask.push(ASK.on.replace('%s', function () { return ons.join(LIST); }));
         if (tzn !== tz0) ask.push(ASK.tz.replace('%s', function () { return tzn; }));
         if (ask.length && !pass && window.fxAsk) { e.preventDefault(); e.stopImmediatePropagation(); fxAsk(ask.concat(ASK.go).join(' '), { danger: !!offs.length, ok: <?= json_encode(t('حفظ'), JSON_UNESCAPED_UNICODE) ?> }).then(function (ok) { if (!ok) return; pass = true; f.requestSubmit ? f.requestSubmit() : f.submit(); }); return; }
+        var F = { ws_name: 'ws_name', timezone: 'timezone', country: 'country', ws_lang: 'ws_lang', modules: 'modules[]' }, nw = new FormData(f); f.elements.dirty.value = Object.keys(F).filter(function (k) { return nw.getAll(F[k]).join() !== init.getAll(F[k]).join(); }).join(',');
         pass = false; sent = ser(new FormData(f)); sending = true; clearTimeout(sw);
         // fx-forms يضع data-fx-busy طوال الطلب ويزيله عند انتهائه؛ النجاح يعيد تحميل الصفحة خلال نصف ثانية، وغير ذلك يعني أن الحفظ لم يتم
         if (window.MutationObserver && !f.__mo) { f.__mo = new MutationObserver(function () { clearTimeout(sw); if (!f.hasAttribute('data-fx-busy')) sw = setTimeout(function () { sending = false; }, 2000); }); f.__mo.observe(f, { attributes: true, attributeFilter: ['data-fx-busy'] }); }
@@ -319,7 +342,11 @@ render(t('الإعدادات العامة'), 'settings', function () use ($w, $z
           dt.textContent = now.toLocaleDateString(<?= lang() === 'ar' ? "'ar-' + (f.querySelector('[name=country]').value || " . json_encode($cur_c0) . ") + '-u-ca-gregory-nu-latn'" : "'en-GB'" ?>, Object.assign({ weekday: 'long', day: 'numeric', month: 'long' }, o));
         } catch (e) { ck.textContent = '--:--'; dt.textContent = ''; }
       }
-      tz.addEventListener('change', tick); setInterval(tick, 1000); tick(); paint();
+      tz.addEventListener('change', tick); setInterval(tick, 1000);
+      // محاولة لم تُحفظ: تعود كتعديلات غير محفوظة فوق القيم الحالية
+      var OLD = <?= json_encode($old ?: null, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+      if (OLD) { if (OLD.ws_name != null) f.elements.ws_name.value = OLD.ws_name; if (OLD.ws_lang && f.querySelector('[name=ws_lang] option[value="' + (OLD.ws_lang === 'en' ? 'en' : 'ar') + '"]')) f.elements.ws_lang.value = OLD.ws_lang === 'en' ? 'en' : 'ar'; if (OLD.country != null) window.stCountry(OLD.country); if (OLD.timezone && [].some.call(tz.options, function (o) { return o.value === OLD.timezone; })) tz.value = OLD.timezone; if (OLD.modules) mods.forEach(function (i) { if (OLD.modules.seen.indexOf(i.value) > -1) i.checked = OLD.modules.on.indexOf(i.value) > -1; }); }
+      tick(); paint();
     })();
     </script>
     <?php

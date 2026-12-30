@@ -2,14 +2,22 @@
 /** إدارة المنصة: إعدادات المنصة (لمدير النظام). كل قسم نموذج مستقل بإجراء خاص: حفظ قسم لا يمس غيره */
 admin_only(); $intg = !empty($intg); $here = $intg ? 'admin_integrations' : 'system'; // الصفحتان تشتركان في المعالجة: الإعدادات هنا، والخدمات الخارجية في «تكاملات المنصة»
 
+// بصمة كل قسم: من فتح الصفحة قبل تعديل مدير آخر لا يمسح تعديله
+$sysKeys = ['brand' => ['site_name', 'app_icon', 'app_icon_v', 'default_lang', 'default_theme'], 'access' => ['allow_signup', 'login_link', 'maintenance', 'maintenance_message'], 'announce' => ['announcement', 'announcement_type', 'announcement_until'], 'grow' => ['grow_on', 'grow_ai', 'grow_ai_daily', 'grow_ip', 'grow_apollo_daily', 'grow_ws']];
+$sysRev = function (string $s) use ($sysKeys): string { return substr(sha1((string)json_encode(array_map(function ($k) { return (string)setting($k, ''); }, $sysKeys[$s] ?? []))), 0, 12); };
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = in_str($_POST, 'action', 20); $err = null; $msg = t('حُفظت الإعدادات.'); $sec = 'brand'; $log = '';
     $num = function (string $k, int $min, int $max) use (&$err): string { $v = in_str($_POST, $k, 9); if (!ctype_digit($v) || (int)$v < $min || (int)$v > $max) { $err = $err ?: t('اكتب رقمًا بين %s و%s.', $min, $max); return ''; } return (string)(int)$v; };
     /** سر: فارغ = يبقى كما هو، ومربع «حذف» يمسحه */
     $secret = function (string $field, string $key) { $v = in_str($_POST, $field, 500); if ($v !== '') save_setting($key, encrypt_secret($v)); elseif (!empty($_POST[$field . '_del'])) save_setting($key, ''); };
+    /** تغيّر الخادم: السر المحفوظ لا يُرسل إلى غير من أُعطي له، فيُكتب من جديد أو يُحذف */
+    $keep = function (array $f): ?string { foreach ($f as $in => $k) if ((string)setting($k, '') !== '' && in_pass($in) === '' && empty($_POST[$in . '_del'])) return t('غيّرت الخادم، فاكتب كلمة المرور أو المفتاح من جديد. لا تُرسل القيمة القديمة إلى خادم آخر. لم يُحفظ شيء.'); return null; };
     /** رابط خدمة: القيمة المحفوظة تبقى مقبولة ولو كانت داخلية، والجديد عام وآمن فقط */
     $link = function (string $field, string $key) use (&$err): string { $u = rtrim(in_str($_POST, $field, 190), '/'); if ($u !== rtrim((string)setting($key, ''), '/')) $err = $err ?: service_url_error($u); return $u; };
 
+    $was0 = []; foreach ($sysKeys[$a] ?? [] as $k) $was0[$k] = (string)setting($k, '');
+    if (isset($sysKeys[$a]) && in_str($_POST, '_rev', 12) !== '' && in_str($_POST, '_rev', 12) !== $sysRev($a)) { flash('error', t('عدّل مدير آخر هذا القسم بعد أن فتحت الصفحة، فلم يُحفظ شيء. حدّث الصفحة ثم أعد تعديلك.')); redirect(url($here) . '#' . $a); }
     switch ($a) {
         case 'brand':
             $name = in_str($_POST, 'site_name', 100); if ($name === '') { $err = t('اكتب اسم المنصة.'); break; }
@@ -27,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 @chmod($icon, 0640); save_setting('app_icon', '1'); save_setting('app_icon_v', (string)time());
             } elseif (isset($_POST['app_icon_remove'])) { @unlink($icon); save_setting('app_icon', ''); save_setting('app_icon_v', (string)time()); }
             save_setting('site_name', $name);
-            save_setting('default_lang', in_str($_POST, 'default_lang', 2) === 'ar' ? 'ar' : 'en'); save_setting('default_theme', in_str($_POST, 'default_theme', 5) === 'dark' ? 'dark' : 'light');
+            foreach (['default_lang' => ['ar', 'en'], 'default_theme' => ['light', 'dark']] as $k => $ok) if (in_array($v = in_str($_POST, $k, 5), $ok, true)) save_setting($k, $v); // الحقل الغائب لا يغيّر المحفوظ
             break;
         case 'access': $sec = 'access';
             $m = isset($_POST['maintenance']) ? '1' : '0'; $su = isset($_POST['allow_signup']) ? '1' : '0';
@@ -40,8 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = $on === '1' ? t('الروابط المختصرة مفعّلة الآن في كل الصفحات.') : t('عادت الروابط إلى الشكل الأصلي. الروابط المختصرة التي شاركتها تبقى تعمل.');
             break;
         case 'announce': $sec = 'announce';
-            save_setting('announcement', in_str($_POST, 'announcement', 1000)); save_setting('announcement_type', in_str($_POST, 'announcement_type', 10) === 'warning' ? 'warning' : 'info');
-            $msg = in_str($_POST, 'announcement', 5) !== '' ? t('تظهر الرسالة الآن لكل المستخدمين.') : t('أُخفيت الرسالة العامة.');
+            $raw = is_string($_POST['announcement'] ?? null) ? $_POST['announcement'] : ''; $txt = trim((string)preg_replace('/^[\s\p{Cf}\p{Z}]+|[\s\p{Cf}\p{Z}]+$/u', '', $raw));
+            if (mb_strlen($txt) > 1000) { $err = t('الرسالة أطول من 1000 حرف. اختصرها ثم احفظ.'); break; }
+            $dur = in_str($_POST, 'announcement_for', 5); if ($dur !== 'keep') save_setting('announcement_until', in_array($dur, ['1', '3', '7', '30'], true) && $txt !== '' ? (string)(time() + (int)$dur * 86400) : '');
+            save_setting('announcement', $txt); save_setting('announcement_type', in_str($_POST, 'announcement_type', 10) === 'warning' ? 'warning' : 'info');
+            $msg = $txt !== '' ? t('تظهر الرسالة الآن لكل المستخدمين.') : t('أُخفيت الرسالة العامة.');
             break;
         case 'grow': $sec = 'grow';
             $d = $num('grow_ai_daily', 0, 100000); $ip = $num('grow_ip', 1, 100); $ap = $num('grow_apollo_daily', 0, 100000);
@@ -52,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (['grow_on' => isset($_POST['grow_on']) ? '1' : '0', 'grow_ai' => isset($_POST['grow_ai']) ? '1' : '0', 'grow_ai_daily' => $d, 'grow_ip' => $ip, 'grow_apollo_daily' => $ap, 'grow_ws' => (string)$gw] as $k => $v) save_setting($k, $v);
             break;
         case 'wa_save': case 'wa_hook': $sec = 'wa-agent';
-            $u = $link('wa_url', 'wa_agent_url'); $no = preg_replace('/\D+/', '', in_str($_POST, 'wa_number', 30)); if ($no !== '' && !preg_match('/^[1-9]\d{7,14}$/', $no)) $err = $err ?: t('اكتب الرقم مع رمز الدولة، بلا أصفار في البداية.');
+            $u = $link('wa_url', 'wa_agent_url'); $mv = $u !== rtrim((string)setting('wa_agent_url', ''), '/'); if ($mv && !$err) $err = $keep(['wa_key' => 'wa_agent_key', 'wa_evo_global' => 'wa_evo_global']) ?: admin_password_error(); $no = preg_replace('/\D+/', '', in_str($_POST, 'wa_number', 30)); if ($no !== '' && !preg_match('/^[1-9]\d{7,14}$/', $no)) $err = $err ?: t('اكتب الرقم مع رمز الدولة، بلا أصفار في البداية.');
             if ($err) break;
             save_setting('wa_agent_url', $u); save_setting('wa_agent_instance', in_str($_POST, 'wa_instance', 120)); save_setting('wa_agent_number', $no); save_setting('wa_agent_model', in_str($_POST, 'wa_model', 120));
             $secret('wa_key', 'wa_agent_key'); $secret('wa_evo_global', 'wa_evo_global'); $secret('wa_gemini', 'wa_agent_gemini');
@@ -73,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$intg || !isset($offs[$sec])) { $err = t('إجراء غير معروف.'); break; }
             foreach ($offs[$sec] as $k) save_setting($k, ''); $log = $sec; $msg = t('أُلغي ربط الخدمة.'); break;
         case 'fx_save': $sec = 'fx';
-            $u = $link('fx_render_url', 'fx_render_url'); if ($err) break;
+            $u = $link('fx_render_url', 'fx_render_url'); if (!$err && $u !== rtrim((string)setting('fx_render_url', ''), '/')) $err = $keep(['fx_render_token' => 'fx_render_token']) ?: admin_password_error(); if ($err) break;
             save_setting('fx_render_url', $u); $secret('fx_render_token', 'fx_render_token'); break;
         case 'smtp_save': case 'smtp_test': $sec = 'smtp';
             $host = strtolower(in_str($_POST, 'smtp_host', 190)); $from = in_str($_POST, 'smtp_from', 190); $user = in_str($_POST, 'smtp_user', 190); $port = $host === '' ? '587' : $num('smtp_port', 1, 65535); $scr = in_str($_POST, 'smtp_secure', 5);
@@ -81,6 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif ($from !== '' && !filter_var($from, FILTER_VALIDATE_EMAIL)) $err = t('بريد المرسل غير صحيح.');
             elseif ($host !== '' && $from === '' && !filter_var($user, FILTER_VALIDATE_EMAIL)) $err = t('اكتب بريد المرسل.');
             elseif (!in_array($scr, ['tls', 'ssl', 'none'], true)) $err = t('اختر نوع التشفير.');
+            // روابط استعادة كلمات المرور تمر من هذا الخادم: تغييره يطلب كلمة مرور المدير، ولا تُرسل كلمة مرور الخادم القديم إلى الجديد
+            $was = [strtolower((string)setting('smtp_host', '')), (string)setting('smtp_port', '587'), (string)setting('smtp_secure', 'tls'), (string)setting('smtp_user', '')];
+            if (!$err && $was !== [$host, $port, $scr, $user]) $err = $keep(['smtp_pass' => 'smtp_pass']) ?: admin_password_error();
             if ($err) break; // لا يُحفظ شيء إن كان أي حقل خاطئًا
             foreach (['smtp_host' => $host, 'smtp_port' => $port, 'smtp_secure' => $scr, 'smtp_user' => $user, 'smtp_from' => $from, 'smtp_from_name' => in_str($_POST, 'smtp_from_name', 120)] as $k => $v) save_setting($k, $v);
             if (($pw = in_pass('smtp_pass')) !== '') save_setting('smtp_pass', encrypt_secret($pw)); elseif (!empty($_POST['smtp_pass_del'])) save_setting('smtp_pass', '');
@@ -95,6 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             break;
         default: $err = t('إجراء غير معروف.');
     }
+    if (!$err && $was0 && $log === '') { $lb = ['site_name' => t('الاسم'), 'app_icon' => t('الأيقونة'), 'app_icon_v' => t('الأيقونة'), 'default_lang' => t('اللغة الافتراضية'), 'default_theme' => t('المظهر الافتراضي'), 'announcement' => t('نص الرسالة'), 'announcement_type' => t('النوع'), 'announcement_until' => t('مدة العرض')]; $ch = []; foreach ($was0 as $k => $v) if ($v !== (string)setting($k, '')) $ch[$lb[$k] ?? $k] = 1; $log = implode(' · ', array_keys($ch)); } // أسماء ما تغيّر، بلا القيم
     if (!$err || strpos($a, 'smtp') === 0 || strpos($a, 'wa_') === 0) log_activity('system.' . ($a === 'brand' ? 'update_settings' : ($a ?: 'unknown')), $log);
     if ($intg) setting_json_edit('intg_st', function ($j) use ($sec) { $j = (array)$j; unset($j[$sec]); return $j; }); // تغيّرت القيم: نتيجة الفحص القديمة لا تصح
     flash($err ? 'error' : 'success', $err ?: $msg);
@@ -103,11 +118,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if ($intg) return; // العرض في admin_integrations.php
 $wsList = db()->query('SELECT w.id, w.name FROM workspaces w WHERE ' . ws_access_where('w') . ' ORDER BY w.name')->fetchAll();
-render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
+render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sysKeys, $sysRev) {
     $gc = grow_cfg(); $gs = grow_stats(); $S = function (string $k, string $d = '') { return (string)setting($k, $d); };
     $in = function (string $n, string $l, string $v, string $attr = '', string $hint = '') { return '<label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" value="' . e($v) . '" class="input" ' . $attr . '>' . ($hint !== '' ? '<span class="block text-xs text-ink-500 mt-1">' . e($hint) . '</span>' : '') . '</label>'; };
     $sec = function (string $n, string $l, bool $has) { return '<div><label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="' . e($has ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : t('غير محفوظ')) . '"></label>' . ($has ? '<label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="' . $n . '_del" value="1"> ' . e(t('حذف القيمة المحفوظة')) . '</label>' : '') . '</div>'; };
-    $open = function (string $id, string $title, string $p, string $extra = '') { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24 adx-f" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
+    $open = function (string $id, string $title, string $p, string $extra = '') use ($sysKeys, $sysRev) { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24 adx-f" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . (isset($sysKeys[$id]) ? '<input type="hidden" name="_rev" value="' . $sysRev($id) . '">' : '') . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
     $save = function (string $a) { return '<button name="action" value="' . $a . '" class="btn-primary">' . e(t('حفظ')) . '</button>'; };
     $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'links' => t('الروابط'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
     ?>
@@ -145,6 +160,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList) {
     <?php $open('announce', t('رسالة عامة لكل المستخدمين'), t('تظهر أعلى كل الصفحات. امسح النص لإخفائها.')); ?>
       <label class="block"><span class="label"><?= e(t('نص الرسالة')) ?></span><textarea name="announcement" dir="auto" data-ai="auto_msg,improve,shorten,translate_en,translate_ar" rows="3" maxlength="1000" class="input" placeholder="<?= e(t('مثال: تحديث للمنصة يوم الجمعة الساعة 10 مساءً.')) ?>"><?= e($S('announcement')) ?></textarea></label>
       <fieldset class="flex flex-wrap gap-4 text-sm"><legend class="label"><?= e(t('النوع')) ?></legend><?php foreach (['info' => t('معلومة'), 'warning' => t('تنبيه مهم')] as $k => $l): ?><label class="flex items-center gap-2"><input type="radio" name="announcement_type" value="<?= $k ?>" <?= $S('announcement_type', 'info') === $k ? 'checked' : '' ?>> <?= e($l) ?></label><?php endforeach; ?></fieldset>
+      <?php $au = (int)$S('announcement_until'); ?><label class="block"><span class="label"><?= e(t('مدة العرض')) ?></span><select name="announcement_for" class="input"><?php if ($au > 0): ?><option value="keep" selected><?= e($au > time() ? t('كما هي: حتى %s', fmt_date('@' . $au, 'd/m/Y H:i')) : t('انتهت في %s', fmt_date('@' . $au, 'd/m/Y H:i'))) ?></option><?php endif; ?><?php foreach (['' => t('حتى أحذفها'), '1' => t('يوم'), '3' => t('3 أيام'), '7' => t('أسبوع'), '30' => t('شهر')] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label>
       <?= $save('announce') ?></form>
 
     <?php $open('grow', t('أداة خطة النمو المجانية للزوار'), t('أداة عامة على الصفحة الرئيسية، ولها حدود يومية للتحكم في التكلفة.')); ?>

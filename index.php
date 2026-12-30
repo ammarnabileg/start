@@ -3,6 +3,8 @@
 if (preg_match('#^/[a-z0-9_]+&([^?]*)(?:\?(.*))?$#', (string)($_SERVER['REQUEST_URI'] ?? ''), $amp)) { parse_str($amp[1] . (isset($amp[2]) ? '&' . $amp[2] : ''), $ampq); foreach ($ampq as $k => $v) if ($k !== 'p') { $_GET[$k] = $v; $_REQUEST[$k] = $_REQUEST[$k] ?? $v; } }
 require __DIR__ . '/app/demo/boot.php'; // وضع الديمو (/demo/...) لازم يتحدد قبل أي اتصال بقاعدة البيانات
 require __DIR__ . '/app/core.php';
+if (($_GET['p'] ?? '') === 'ui_js') js_shared_send(); // ملف محفوظ في المتصفح: بلا جلسة ولا قاعدة بيانات
+if (($_GET['p'] ?? '') === 'co_logo') co_logo_quick(); // شعار محفوظ برابط موقّع: كذلك
 require __DIR__ . '/app/zernio.php';
 require __DIR__ . '/app/views/render.php';
 // الأجزاء الإضافية (تحليلات، واتساب، ...): كل ملف في app/modules بيضيف دوال Zernio بتاعته
@@ -23,7 +25,8 @@ if (!is_installed()) {
 date_default_timezone_set('UTC');
 // ?refresh=1 بيجيب البيانات جديدة من غير الحفظ المؤقت
 if (!empty($_GET['refresh'])) Zernio::$noCache = true;
-start_session();
+// طلبات الأنظمة الأخرى بلا متصفح: لا يُنشأ لها ملف جلسة في كل مرة
+if (in_array($_GET['p'] ?? '', ['zernio_hook', 'smsgate_hook', 'crm_hook', 'wa_agent_hook', 'crm_v', 'sitemap'], true) || (($_GET['p'] ?? '') === 'tender' && !isset($_GET['go']) && !isset($_COOKIE['ZSESS']) && !isset($_COOKIE['AIPDEMO']))) $_SESSION = []; else start_session(); // زائر رابط منافسة أو روبوت: بلا جلسة، فتُحفظ الصفحة وسيطًا
 
 try {
     db();
@@ -68,16 +71,20 @@ if (isset($merged[$page])) {
 }
 
 if ($page === 'preview_exit' && $_SERVER['REQUEST_METHOD'] !== 'POST') redirect(url('team')); // رابط محفوظ أو رجوع للخلف
+xl_guard($page); // جلسة قادمة من نظام خارجي: محصورة في شركتها وتنتهي بإيقاف الربط
 ws_roles_expire(); // قبل أي قراءة للأدوار، ومع كل مدخل (المتصفح، والتشغيل الدوري، والربط الخارجي)
 
-$public = ['partner_api', 'home', 'tender', 'analyze', 'grow', 'login', 'forgot', 'reset', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'wa_agent_hook'];
+// حالة الجلسة لصفحة مفتوحة انتهت جلستها: بعد الدخول في تبويب آخر تأخذ الرمز الجديد وتكمل دون إعادة تحميل
+if ($page === 'sess' && $_SERVER['REQUEST_METHOD'] === 'GET') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); $su = current_user(); exit(json_encode($su ? ['in' => true, 'uid' => (int)$su['id'], 'ws' => current_workspace() ? (int)ws('id') : 0, 'csrf' => csrf_token()] : ['in' => false])); }
+$public = ['link_api', 'link_enter', 'partner_api', 'home', 'tender', 'sitemap', 'analyze', 'grow', 'login', 'forgot', 'reset', 'email_change', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'vendor_quote', 'vendor_link', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'wa_agent_hook'];
 // علامة «كان مسجّل دخول» (مش سر، مجرد 1): بتتحط طول ما المستخدم داخل وبتتمسح عند الخروج.
 // لو موجودة ومفيش مستخدم = الجلسة انتهت فعلًا (مش زائر جديد).
 if (current_user() && empty($_COOKIE['zin'])) setcookie('zin', '1', ['expires' => time() + 31536000, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', 'httponly' => true, 'samesite' => 'Lax']);
+if (!in_array($page, $public, true) && !current_user() && !is_file(__DIR__ . '/app/pages/' . $page . '.php')) { require __DIR__ . '/app/pages/not_found.php'; exit; } // رابط خاطئ لزائر: 404، لا صفحة الدخول
 if (!in_array($page, $public, true) && !current_user()) {
     // الجلسة انتهت: نقول له السبب ونرجعه لنفس الصفحة بعد الدخول
     // طلبات الخلفية (fetch / ajax / POST من الصفحة) لا تُحفظ صفحةً للرجوع إليها، ولا تستهلك علامة انتهاء الجلسة: نردّ JSON فقط
-    $json = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']);
+    $json = stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']) || !empty($_SERVER['HTTP_X_FX']);
     // فتح الرابط في تبويب (تنقّل صريح من المتصفح) ليس طلب خلفية حتى لو كان رابط ajax: نحوّله لصفحة الدخول بدل عرض JSON خام
     $nav = ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') === 'navigate'; // وضع navigate لا يستطيع أي سكربت تزويره، فهو تحميل صفحة حقيقي مهما كانت بقية الترويسات (تطبيق مثبَّت، إضافات المتصفح)
     $bg = !$nav && ($json || isset($_GET['ajax']) || (($_SERVER['HTTP_SEC_FETCH_MODE'] ?? 'navigate') !== 'navigate') || (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? 'document') !== 'document'));
@@ -94,7 +101,7 @@ if (!in_array($page, $public, true) && !current_user()) {
 if (empty($_SESSION['sk']) && empty($_SESSION['impersonator']) && !in_array($page, $public, true) && ($cu = current_user())) sess_open((int)$cu['id']);
 
 // لوحة إدارة النظام لمدير النظام بس
-$adminPages = ['system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'admin_wa', 'admin_partners'];
+$adminPages = ['system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'admin_wa', 'admin_partners', 'admin_links'];
 if (in_array($page, $adminPages, true) && !is_admin()) {
     redirect(url('dashboard'));
 }
@@ -113,13 +120,13 @@ if (current_user() && !is_admin() && empty($_SESSION['impersonator']) && setting
 }
 
 // الويبهوك جاي من موبايل/سيرفر بره ومحمي بتوكن وتوقيع، مش بـ CSRF
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page !== 'smsgate_hook' && $page !== 'zernio_hook' && $page !== 'crm_hook' && $page !== 'crm_t' && $page !== 'lead_form' && $page !== 'quote_view' && $page !== 'crm_book' && $page !== 'lp' && $page !== 'mcp' && $page !== 'partner_api' && $page !== 'wa_agent_hook') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page !== 'smsgate_hook' && $page !== 'zernio_hook' && $page !== 'crm_hook' && $page !== 'crm_t' && $page !== 'lead_form' && $page !== 'quote_view' && $page !== 'vendor_quote' && $page !== 'vendor_link' && $page !== 'crm_book' && $page !== 'lp' && $page !== 'mcp' && $page !== 'partner_api' && $page !== 'link_api' && $page !== 'wa_agent_hook') {
     check_csrf();
     pv_guard($page);
 }
 
 // كل الصفحات بتشتغل جوه شركة. لو مالوش شركات، يروح صفحة الشركات (ينشئ واحدة أو يوافق على دعوة)
-$noWorkspacePages = ['partner_api', 'admin_partners', 'link_wa', 'wa_agent_hook', 'home', 'tender', 'analyze', 'grow', 'login', 'forgot', 'reset', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'logout', 'workspaces', 'switch', 'account', 'ws_status', 'system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'impersonate_stop'];
+$noWorkspacePages = ['link_api', 'link_enter', 'admin_links', 'partner_api', 'admin_partners', 'link_wa', 'wa_agent_hook', 'home', 'tender', 'sitemap', 'analyze', 'grow', 'login', 'forgot', 'reset', 'email_change', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'vendor_quote', 'vendor_link', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'logout', 'workspaces', 'switch', 'account', 'ws_status', 'system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'impersonate_stop'];
 // أول خطوة لكل مستخدم لم يربط واتساب: تظهر عند فتح الرئيسية أو صفحة الشركات، ويمكن تخطيها
 if (in_array($page, ['dashboard', 'workspaces'], true) && $_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['ajax']) && empty($_SERVER['HTTP_X_REQUESTED_WITH']) && stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html') !== false && wr_step_due()) {
     if (empty($_SESSION['after_login'])) $_SESSION['after_login'] = 'index.php?' . http_build_query(['p' => $page] + $_GET);
@@ -157,6 +164,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && current_workspace() && !in_array($p
     }
 }
 
+// والقراءة من الخلفية كذلك: تبويب مفتوح على شركة لا يعرض نتائج شركة أخرى تحت اسمها
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($gw = (string)($_SERVER['HTTP_X_WS_ID'] ?? '')) !== '' && ctype_digit($gw) && !in_array($page, $noWorkspacePages, true) && current_workspace() && (int)$gw !== (int)ws('id')) {
+    http_response_code(409); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+    exit(json_encode(['ok' => false, 'ws_changed' => true, 'error' => t('فُتحت شركة أخرى في تبويب آخر. حدّث الصفحة لتكمل.')], JSON_UNESCAPED_UNICODE));
+}
+
 // قسم مقفول للشركة دي
 // مكتبة الوسائط بتخدم الصور والرفع لباقي الصفحات (المنشورات، المصمم، الجماعي)، فقفلها بيقفل صفحتها بس
 $mediaSvc = $page === 'media' && (isset($_GET['file']) || isset($_GET['ajax']) || $_SERVER['REQUEST_METHOD'] === 'POST');
@@ -167,7 +180,9 @@ if (current_workspace() && !$mediaSvc && !module_enabled(page_module($page))) {
 
 // الصلاحيات: كل صفحة ليها صلاحية مطلوبة حسب دور المستخدم في الشركة
 $need = page_permission($page);
+if ($page === 'ai_task' && ($_GET['img'] ?? '') !== '' && $_SERVER['REQUEST_METHOD'] === 'GET') $need = null; // صورة من مكتبة الشركة: الصفحة نفسها تفحص صلاحية المنشورات
 if ($need !== null && current_workspace() && !can($need)) {
+    if ($page === 'ai_task') { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], JSON_UNESCAPED_UNICODE)); }
     flash('error', t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
     redirect(url('dashboard'));
 }

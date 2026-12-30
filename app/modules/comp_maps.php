@@ -56,7 +56,7 @@ function cg_collect_run(array $c): bool
     foreach ($run['runs'] as $k => $id) {
         $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($id)); $st = (string)($r['data']['status'] ?? '');
         if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-        if ($st !== 'SUCCEEDED') { $err = t('تعذّرت قراءة خرائط جوجل (%s)', $st ?: '?'); continue; }
+        if ($st !== 'SUCCEEDED') { $err = note('تعذّرت قراءة خرائط جوجل (%s)', $st ?: '?'); continue; }
         $items[$k] = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=500');
     }
     save_setting($key, ''); save_setting('cg_err_' . (int)$c['id'], $err);
@@ -99,7 +99,7 @@ function cg_store_places(array $c, array $items): void
         if ($o) { $pdo->prepare('UPDATE competitor_places SET title = ?, address = ?, category = ?, lat = ?, lng = ?, rating = ?, reviews_count = ?, hours = ?, url = ?, closed = ?, last_check = NOW() WHERE id = ?')->execute(array_merge($vals, [(int)$o['id']])); $rowId = (int)$o['id'];
             if ($o['rating'] !== null && $rating !== null && abs((float)$o['rating'] - $rating) >= 0.1) $ev->execute([$wid, $cid, 'rating', mb_substr($vals[0], 0, 255), $o['rating'] . ' → ' . $rating]); }
         else { $pdo->prepare('INSERT INTO competitor_places (title, address, category, lat, lng, rating, reviews_count, hours, url, closed, last_check, workspace_id, competitor_id, place_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?)')->execute(array_merge($vals, [$wid, $cid, $pid])); $rowId = (int)$pdo->lastInsertId(); }
-        if ($rating !== null || $cnt !== null) $pdo->prepare('REPLACE INTO competitor_place_days (place_row, day, rating, reviews_count) VALUES (?, ?, ?, ?)')->execute([$rowId, date('Y-m-d'), $rating, $cnt]);
+        if ($rating !== null || $cnt !== null) $pdo->prepare('REPLACE INTO competitor_place_days (place_row, day, rating, reviews_count) VALUES (?, ?, ?, ?)')->execute([$rowId, comp_day('now', (int)$wid), $rating, $cnt]);
     }
     // فرع اتشال رابطه: بيتشال (بس لو القراءة رجّعت بيانات فعلًا)
     if ($seen && count($seen) >= count(cg_links($c))) { $all = $pdo->prepare('SELECT id, place_id FROM competitor_places WHERE competitor_id = ?'); $all->execute([$cid]); foreach ($all->fetchAll() as $r) if (!isset($seen[$r['place_id']])) $pdo->prepare('DELETE FROM competitor_places WHERE id = ?')->execute([(int)$r['id']]); }
@@ -157,8 +157,8 @@ function cg_report(array $c): array
     $P = []; $sumW = 0; $sumN = 0; $ids = [];
     foreach ($pl as $p) {
         $ids[] = (int)$p['id'];
-        $d = $pdo->prepare('SELECT day, rating, reviews_count FROM competitor_place_days WHERE place_row = ? AND day >= ? ORDER BY day'); $d->execute([(int)$p['id'], date('Y-m-d', strtotime('-90 days'))]); $ser = $d->fetchAll();
-        $base = null; $lim = date('Y-m-d', strtotime('-30 days')); foreach ($ser as $r) if ($r['day'] <= $lim) $base = $r; if (!$base && count($ser) > 1) $base = $ser[0];
+        $d = $pdo->prepare('SELECT day, rating, reviews_count FROM competitor_place_days WHERE place_row = ? AND day >= ? ORDER BY day'); $d->execute([(int)$p['id'], comp_day('-90 days')]); $ser = $d->fetchAll();
+        $base = null; $lim = comp_day('-30 days'); foreach ($ser as $r) if ($r['day'] <= $lim) $base = $r; if (!$base && count($ser) > 1) $base = $ser[0];
         $rt = $p['rating'] !== null ? (float)$p['rating'] : null; $cn = $p['reviews_count'] !== null ? (int)$p['reviews_count'] : null;
         if ($rt !== null && $cn) { $sumW += $rt * $cn; $sumN += $cn; }
         $P[] = ['id' => (int)$p['id'], 'title' => (string)$p['title'], 'address' => (string)$p['address'], 'category' => (string)$p['category'], 'rating' => $rt, 'count' => $cn, 'closed' => (int)$p['closed'], 'url' => (string)$p['url'],
@@ -199,7 +199,7 @@ function cg_report(array $c): array
     elseif ($negShare >= 25 && count($rev) >= 8) $insight = t('%s%% من مراجعاته سلبية. نقاط ضعفه واضحة في الشكاوى بالأسفل — اجعلها نقاط تميّزك.', $negShare);
     elseif ($mom !== null && $mom >= 0.2) $insight = t('تقييمه يتحسّن (+%s خلال 90 يومًا). راقب ما الذي يفعله بشكل صحيح.', $mom);
 
-    return ['on' => true, 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => (string)setting('cg_err_' . $cid, ''), 'found' => setting('cg_found_' . $cid, null),
+    return ['on' => true, 'links' => cg_links($c), 'pending' => cg_pending($cid), 'err' => note_text(setting('cg_err_' . $cid, '')), 'found' => setting('cg_found_' . $cid, null),
         'branches' => $P, 'avg' => $sumN ? round($sumW / $sumN, 2) : null, 'total' => array_sum(array_column($P, 'count')),
         'insight' => $insight, 'mom' => $mom, 'v30' => $v30, 'negShare' => $negShare,
         'rev' => ['n' => count($rev), 'dist' => $dist, 'replied' => $rep, 'rate' => $rate, 'median' => $mins ? (int)round($mins[(int)floor((count($mins) - 1) / 2)]) : null, 'words' => array_slice($words, 0, 12, true), 'bad' => $bad]];
@@ -252,8 +252,8 @@ function cg_free(array $c, string $mode): bool
             usleep(400000);
         }
         if ($items) cg_store_places($c, $items);
-        save_setting('cg_err_' . (int)$c['id'], $items ? ($cut ? t('قُرئت %s من الفروع فقط لأن القراءة طالت. أعد التحديث بعد قليل.', count($items)) : '') : t('تعذّرت قراءة الفروع من هذه الروابط.'));
-    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], comp_err($e)); }
+        save_setting('cg_err_' . (int)$c['id'], $items ? ($cut ? note('قُرئت %s من الفروع فقط لأن القراءة طالت. أعد التحديث بعد قليل.', count($items)) : '') : note('تعذّرت قراءة الفروع من هذه الروابط.'));
+    } catch (Throwable $e) { save_setting('cg_err_' . (int)$c['id'], note_from(comp_err($e))); }
     return false;
 }
 

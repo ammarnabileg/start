@@ -133,7 +133,7 @@ function cs_collect_run(array $s): bool
     foreach ($run['runs'] as $a => $id) {
         $r = tnd_apify_req('GET', '/v2/actor-runs/' . rawurlencode($id)); $st = (string)($r['data']['status'] ?? '');
         if (in_array($st, ['READY', 'RUNNING'], true) && (int)$run['at'] > time() - 1800) return false;
-        if ($st !== 'SUCCEEDED') { if (strpos($a, 'c:') !== 0) $fail = t('تعذّرت قراءة الحساب (%s)', $st ?: '?'); continue; }
+        if ($st !== 'SUCCEEDED') { if (strpos($a, 'c:') !== 0) $fail = note('تعذّرت قراءة الحساب (%s)', $st ?: '?'); continue; }
         $items[$a] = tnd_apify_req('GET', '/v2/datasets/' . rawurlencode((string)$r['data']['defaultDatasetId']) . '/items?clean=1&limit=100');
     }
     save_setting($key, '');
@@ -197,7 +197,7 @@ function cs_store(array $s, array $p, string $fail = ''): void
 {
     $pdo = db(); $pr = $p['profile'];
     $ok = $pr && ($pr['followers'] !== null || $p['posts']);
-    if (!$ok) { $pdo->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([mb_substr($fail ?: t('لم نجد بيانات لهذا الحساب. تأكد من الرابط وأن الحساب عام.'), 0, 300), (int)$s['id']]); return; }
+    if (!$ok) { $pdo->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([note_fit($fail ?: note('لم نجد بيانات لهذا الحساب. تأكد من الرابط وأن الحساب عام.'), 300), (int)$s['id']]); return; }
     // تغييرات البروفايل (الاسم، البايو، اللينك) تتسجل في سجل التغييرات (مش أول قراءة)
     if (!empty($s['last_ok'])) {
         $ev = []; $pn = cs_platforms()[$s['platform']]['name'] ?? $s['platform'];
@@ -210,7 +210,7 @@ function cs_store(array $s, array $p, string $fail = ''): void
     if (array_key_exists('link', $pr) && $pr['link'] !== null) $pdo->prepare('UPDATE competitor_social SET ext_url = ? WHERE id = ?')->execute([mb_substr((string)$pr['link'], 0, 500), (int)$s['id']]);
     $pdo->prepare('UPDATE competitor_social SET name = ?, followers = COALESCE(?, followers), following = COALESCE(?, following), posts_count = COALESCE(?, posts_count), bio = ?, avatar = ?, last_check = NOW(), last_ok = 1, err = NULL WHERE id = ?')
         ->execute([$pr['name'] !== null ? mb_substr((string)$pr['name'], 0, 190) : null, $pr['followers'], $pr['following'], $pr['posts'], $pr['bio'] !== null ? mb_substr((string)$pr['bio'], 0, 2000) : null, $pr['avatar'] !== null ? mb_substr((string)$pr['avatar'], 0, 500) : null, (int)$s['id']]);
-    if ($pr['followers'] !== null) $pdo->prepare('REPLACE INTO competitor_social_days (social_id, day, followers, posts_count) VALUES (?, ?, ?, ?)')->execute([(int)$s['id'], date('Y-m-d'), $pr['followers'], $pr['posts']]);
+    if ($pr['followers'] !== null) $pdo->prepare('REPLACE INTO competitor_social_days (social_id, day, followers, posts_count) VALUES (?, ?, ?, ?)')->execute([(int)$s['id'], comp_day('now', (int)$s['workspace_id']), $pr['followers'], $pr['posts']]);
     // views7: مشاهدات الفيديو لما يكون عمره 6-9 أيام (أقرب قراءة لأسبوع)، بتتسجل مرة واحدة
     $up = $pdo->prepare('INSERT INTO competitor_posts (social_id, ext_id, url, type, caption, thumb, hashtags, mentions, likes, comments, views, shares, paid, posted_at, music, views7, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE likes = VALUES(likes), comments = VALUES(comments), views = VALUES(views), shares = VALUES(shares), thumb = VALUES(thumb), music = COALESCE(VALUES(music), music), views7 = COALESCE(views7, VALUES(views7)), updated_at = NOW()');
@@ -242,7 +242,7 @@ function cs_store_comments(array $s, array $items): void
 /** تحديث كل حسابات منافس (يبدأ التشغيلات). بيرجع عدد الحسابات اللي بدأت */
 function cs_refresh(array $c): int
 {
-    $n = 0; foreach (cs_sync($c) as $s) { if (cs_pending((int)$s['id'])) { $n++; continue; } try { if (cs_start($s)) $n++; } catch (Throwable $e) { db()->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([mb_substr(comp_err($e), 0, 300), (int)$s['id']]); } }
+    $n = 0; foreach (cs_sync($c) as $s) { if (cs_pending((int)$s['id'])) { $n++; continue; } try { if (cs_start($s)) $n++; } catch (Throwable $e) { db()->prepare('UPDATE competitor_social SET last_check = NOW(), last_ok = 0, err = ? WHERE id = ?')->execute([note_from(comp_err($e), 300), (int)$s['id']]); } }
     return $n;
 }
 
@@ -277,8 +277,8 @@ function cs_report(int $cid): array
     $st = $pdo->prepare('SELECT * FROM competitor_social WHERE competitor_id = ? AND workspace_id = ? ORDER BY FIELD(platform, "instagram", "tiktok", "facebook", "youtube")'); $st->execute([$cid, (int)ws('id')]); $acc = $st->fetchAll();
     $P = []; $posts = []; $since30 = date('Y-m-d H:i:s', strtotime('-30 days'));
     foreach ($acc as $s) {
-        $d = $pdo->prepare('SELECT day, followers FROM competitor_social_days WHERE social_id = ? AND day >= ? ORDER BY day'); $d->execute([(int)$s['id'], date('Y-m-d', strtotime('-90 days'))]); $series = $d->fetchAll();
-        $at = function ($days) use ($series) { $lim = date('Y-m-d', strtotime('-' . $days . ' days')); $v = null; foreach ($series as $r) { if ($r['day'] <= $lim) $v = (int)$r['followers']; } return $v ?? ($series ? (int)$series[0]['followers'] : null); };
+        $d = $pdo->prepare('SELECT day, followers FROM competitor_social_days WHERE social_id = ? AND day >= ? ORDER BY day'); $d->execute([(int)$s['id'], comp_day('-90 days')]); $series = $d->fetchAll();
+        $at = function ($days) use ($series) { $lim = comp_day('-' . $days . ' days'); $v = null; foreach ($series as $r) { if ($r['day'] <= $lim) $v = (int)$r['followers']; } return $v ?? ($series ? (int)$series[0]['followers'] : null); };
         $f = $s['followers'] !== null ? (int)$s['followers'] : null;
         $g = function ($days) use ($at, $f, $series) { $b = $at($days); if ($f === null || $b === null || count($series) < 2) return null; return ['abs' => $f - $b, 'pct' => $b ? round(($f - $b) / $b * 100, 2) : null]; };
         $q = $pdo->prepare('SELECT * FROM competitor_posts WHERE social_id = ? ORDER BY COALESCE(posted_at, first_seen) DESC LIMIT 300'); $q->execute([(int)$s['id']]); $ps = $q->fetchAll();
@@ -287,7 +287,7 @@ function cs_report(int $cid): array
         $first = $series ? $series[0]['day'] : null;
         $P[] = ['id' => (int)$s['id'], 'platform' => $s['platform'], 'pname' => cs_platforms()[$s['platform']]['name'] ?? $s['platform'], 'handle' => $s['handle'], 'url' => $s['url'], 'name' => (string)$s['name'], 'avatar' => (string)$s['avatar'], 'bio' => (string)$s['bio'],
             'followers' => $f, 'following' => $s['following'] !== null ? (int)$s['following'] : null, 'posts' => $s['posts_count'] !== null ? (int)$s['posts_count'] : null,
-            'ok' => (int)$s['last_ok'], 'err' => (string)$s['err'], 'checked' => $s['last_check'] ? fmt_date($s['last_check'], 'd/m h:i A') : '', 'pending' => cs_pending((int)$s['id']),
+            'ok' => (int)$s['last_ok'], 'err' => note_text($s['err']), 'checked' => $s['last_check'] ? fmt_date($s['last_check'], 'd/m h:i A') : '', 'pending' => cs_pending((int)$s['id']),
             'series' => array_map(function ($r) { return [$r['day'], (int)$r['followers']]; }, $series), 'g7' => $g(7), 'g30' => $g(30), 'tracked' => $first,
             'perWeek' => round(count($recent) / 4, 1), 'er' => $er ? round(array_sum($er) / count($er), 2) : null, 'erN' => count($er),
             'reach' => (function () use ($ps, $f, $since30) { $r = []; foreach ($ps as $x) if ($f && $x['views'] !== null && in_array($x['type'], ['reel', 'video', 'short'], true) && $x['posted_at'] && $x['posted_at'] >= $since30) $r[] = (int)$x['views'] / $f * 100; return $r ? round(array_sum($r) / count($r)) : null; })(),
@@ -393,13 +393,18 @@ function cs_comment_stats(array $sids, array $plOf): array
 }
 
 /** ملخص للكارت: إجمالي المتابعين ونمو الأسبوع */
-function cs_card(int $cid): ?array
+function cs_card(int $cid): ?array { return cs_cards([$cid])[$cid] ?? null; }
+/** ملخص حسابات عدة منافسين باستعلام واحد: [رقم المنافس => العدد والمتابعون وفرق 7 أيام والمنصات] */
+function cs_cards(array $cids): array
 {
+    $cids = array_values(array_unique(array_filter(array_map('intval', $cids)))); if (!$cids) return []; $o = [];
     try {
-        $st = db()->prepare('SELECT s.id, s.followers, s.platform, (SELECT d.followers FROM competitor_social_days d WHERE d.social_id = s.id AND d.day <= ? ORDER BY d.day DESC LIMIT 1) w FROM competitor_social s WHERE s.competitor_id = ?');
-        $st->execute([date('Y-m-d', strtotime('-7 days')), $cid]); $r = $st->fetchAll();
-    } catch (Throwable $e) { return null; }
-    if (!$r) return null;
-    $f = 0; $w = 0; $has = false; foreach ($r as $x) { if ($x['followers'] === null) continue; $f += (int)$x['followers']; if ($x['w'] !== null) { $w += (int)$x['w']; $has = true; } else $w += (int)$x['followers']; }
-    return ['n' => count($r), 'followers' => $f, 'g7' => $has ? $f - $w : null, 'plats' => array_column($r, 'platform')];
+        $st = db()->prepare('SELECT s.competitor_id, s.followers, s.platform, (SELECT d.followers FROM competitor_social_days d WHERE d.social_id = s.id AND d.day <= ? ORDER BY d.day DESC LIMIT 1) w FROM competitor_social s WHERE s.competitor_id IN (' . implode(',', $cids) . ') ORDER BY s.id');
+        $st->execute([comp_day('-7 days')]); $by = []; foreach ($st->fetchAll() as $r) $by[(int)$r['competitor_id']][] = $r;
+    } catch (Throwable $e) { return []; }
+    foreach ($by as $cid => $r) {
+        $f = 0; $w = 0; $has = false; foreach ($r as $x) { if ($x['followers'] === null) continue; $f += (int)$x['followers']; if ($x['w'] !== null) { $w += (int)$x['w']; $has = true; } else $w += (int)$x['followers']; }
+        $o[$cid] = ['n' => count($r), 'followers' => $f, 'g7' => $has ? $f - $w : null, 'plats' => array_column($r, 'platform')];
+    }
+    return $o;
 }

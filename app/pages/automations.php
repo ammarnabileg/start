@@ -17,6 +17,7 @@ function au_post_fields(): array
     if (!empty($_POST['hours_on'])) { $hr = function (string $k) { $v = (string)($_POST[$k] ?? ''); return ctype_digit($v) && (int)$v < 24 ? (string)(int)$v : ''; }; $f['hf'] = $hr('hf'); $f['ht'] = $hr('ht');
         $f['hd'] = array_values(array_unique(array_filter(array_map('intval', array_filter((array)($_POST['hd'] ?? []), 'is_scalar')), function ($d) { return $d >= 0 && $d < 7; }))); if (count($f['hd']) === 7) $f['hd'] = [];
         if ($f['hf'] === '' || $f['ht'] === '' || $f['hf'] === $f['ht']) return [$f, t('اختر بداية ونهاية مختلفتين لساعات العمل.')]; if (!is_array($_POST['hd'] ?? null) || !$_POST['hd']) return [$f, t('اختر يوم عمل واحدًا على الأقل.')]; }
+    if (is_scalar($_POST['cap'] ?? 0) && (int)($_POST['cap'] ?? 0) > 1000) return [$f, t('الحد الأقصى للردود في اليوم 1000. اكتب رقمًا أقل، أو اترك الخانة فارغة بلا حد.')];
     return [$f, $f['name'] === '' ? t('اكتب اسمًا للرد التلقائي.') : null];
 }
 
@@ -35,7 +36,7 @@ function au_local_rule(array $f, bool $isDm, string $plat): array
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = (string)($_POST['action'] ?? ''); $id = (string)($_POST['id'] ?? ''); $local = acr_is_id($id); $json = in_array($action, ['toggle_json', 'sug_send', 'sug_drop', 'try_real'], true);
+    $action = (string)($_POST['action'] ?? ''); $id = (string)($_POST['id'] ?? ''); $local = acr_is_id($id); $json = in_array($action, ['toggle_json', 'sug_send', 'sug_drop', 'try_real', 'overlap', 'posts'], true);
     $home = url('automations'); $self = $id !== '' ? url('automations', ['id' => $id]) : url('automations', ['new' => 1]);
     $J = function (array $d, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($d, JSON_UNESCAPED_UNICODE)); };
     $fail = function (string $m, ?string $to = null, int $code = 422) use ($json, $J, $self) { if ($json) $J(['ok' => false, 'error' => $m], $code); flash('error', $m); redirect($to ?? $self); };
@@ -47,12 +48,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $er = acr_sug_send($wid0, $z, $sid, mb_substr(trim((string)($_POST['rt'] ?? '')), 0, 1000), mb_substr(trim((string)($_POST['dt'] ?? '')), 0, 1000));
         $has = (bool)array_filter(acr_sug_all($wid0), function ($x) use ($sid) { return $x['id'] === $sid; }); $J(['ok' => $er === '', 'error' => $er, 'gone' => !$has], $er === '' || !$has ? 200 : 422);
     }
+    if ($action === 'overlap' || $action === 'posts') { // قراءة فقط: هل يعمل رد آخر على الرسائل نفسها؟ ومنشورات الحساب للاختيار منها
+        $acs = array_slice(array_values(array_filter(array_map('strval', array_filter((array)($_POST['account_ids'] ?? []), 'is_scalar')), 'acr_acc_ok')), 0, 20); session_write_close(); $o = [];
+        try {
+            if ($action === 'overlap') { foreach ($acs as $ac) $o = array_merge($o, acr_overlaps($wid0, $z, $ac, acr_keywords((string)($_POST['keywords'] ?? '')), (string)($_POST['match_mode'] ?? 'contains'), [$id])); $J(['ok' => true, 'ask' => acr_overlap_ask(array_values(array_unique($o)))]); }
+            if ($acs) foreach ((array)($z->commentedPosts(['limit' => 50, 'profileId' => zernio_profile(), 'accountId' => $acs[0]])['data'] ?? []) as $p) { if ((string)($p['accountId'] ?? '') !== $acs[0]) continue; $pi = (string)($p['platformPostId'] ?? '') ?: (string)($p['id'] ?? ''); if ($pi === '') continue;
+                $th = (string)($p['picture'] ?? $p['thumbnail'] ?? $p['image'] ?? ''); $o[] = ['id' => $pi, 'tx' => mb_substr(trim(preg_replace('/\s+/u', ' ', (string)($p['content'] ?? $p['message'] ?? ''))), 0, 90), 'img' => strncmp($th, 'https://', 8) === 0 ? $th : '', 'at' => ($d0 = (string)($p['createdTime'] ?? $p['createdAt'] ?? '')) !== '' ? fmt_date($d0, 'd/m/Y') : '', 'n' => (int)($p['commentCount'] ?? 0)]; }
+            $J(['ok' => true, 'items' => $o]);
+        } catch (Throwable $ex) { $J(['ok' => false, 'error' => acr_error_text($ex)], 502); }
+    }
     if ($action === 'try_real') { // قراءة فقط: لا يُرسل شيء ولا يُستدعى الذكاء الاصطناعي
         [$f] = au_post_fields(); $r0 = $id !== '' ? acr_get($wid0, $id) : null; $isDm = $r0 ? ($r0['trig'] ?? '') === 'dm' : in_array('dm', (array)($_POST['targets'] ?? []), true);
         $ac = $r0 ? (string)$r0['acc'] : (string)(((array)($_POST['account_ids'] ?? []))[0] ?? ''); if ($ac === '' || !acr_acc_ok($ac)) $J(['ok' => false, 'error' => t('اختر حسابًا واحدًا على الأقل.')], 422);
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
-        try { $rec = acr_recent($z, $ac, $isDm, $isDm ? '' : (string)($r0['post'] ?? trim((string)($_POST['platform_post_id'] ?? '')))); } catch (Throwable $ex) { $J(['ok' => false, 'error' => acr_error_text($ex)], 502); }
-        $J(['ok' => true, 'items' => array_map(function ($x) use ($f) { return ['who' => $x['who'], 'tx' => mb_substr($x['tx'], 0, 300), 'at' => $x['at'] ? fmt_date(gmdate('c', $x['at']), 'd/m h:i A') : '', 'hit' => acr_match(['kw' => $f['kw'], 'match' => $f['match']], $x['tx'])]; }, $rec)]);
+        try { $rec = acr_recent($z, $ac, $isDm, $isDm ? '' : (string)($r0['post'] ?? trim((string)($_POST['platform_post_id'] ?? ''))), $part); } catch (Throwable $ex) { $J(['ok' => false, 'error' => acr_error_text($ex)], 502); }
+        $J(['ok' => true, 'part' => $part, 'items' => array_map(function ($x) use ($f) { return ['who' => $x['who'], 'tx' => mb_substr($x['tx'], 0, 300), 'at' => $x['at'] ? fmt_date(gmdate('c', $x['at']), 'd/m h:i A') : '', 'hit' => acr_match(['kw' => $f['kw'], 'match' => $f['match']], $x['tx'])]; }, $rec)]);
     }
     $gone = t('هذا الرد التلقائي لم يعد موجودًا.'); $aiOk = function_exists('ai_connection') && ai_connection();
     try {
@@ -69,6 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (($json || $action === 'toggle') && $id !== '') {
             $on = $json ? ($_POST['on'] ?? '') === '1' : !empty($_POST['on']);
             if ($on && $local && !$aiOk && ((($cur['mode'] ?? 'ai') === 'ai') || ($cur['dmode'] ?? '') === 'ai')) $fail(t('اربط الذكاء الاصطناعي من صفحة التكاملات أولًا.'), $home);
+            if ($json && $on && $local && ($cur['trig'] ?? '') === 'dm' && empty($_POST['force'])) { try { $ask = acr_overlap_ask(acr_overlaps($wid0, $z, (string)$cur['acc'], (array)($cur['kw'] ?? []), (string)($cur['match'] ?? 'contains'), [$id])); } catch (Throwable $ex) { $ask = ''; } if ($ask !== '') $J(['ok' => false, 'ask' => $ask]); }
             if ($local) { if (!acr_set_on($wid0, $id, $on)) $fail($gone, $home, 404); } else ip_update_automation($z, $id, ['isActive' => $on]);
             log_activity('automation.' . ($on ? 'enable' : 'disable'), $name);
             if ($json) $J(['ok' => true, 'on' => $on, 'status' => $on ? 'active' : 'paused']);
@@ -95,7 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$cfg, $e2] = au_local_rule($f, $isDm, (string)$a['platform']); if ($e2) $fail($e2);
                 $new[] = acr_on($cfg + ['id' => 'ai_' . bin2hex(random_bytes(5)), 'trig' => $tg, 'acc' => (string)$a['_id'], 'plat' => (string)$a['platform'], 'acc_name' => (string)($a['displayName'] ?? $a['username'] ?? ''), 'post' => $post, 'n' => 0, 'log' => [], 'created' => time()], $f['on']);
             }
-            acr_edit($wid0, function (array $all) use ($new) { return array_merge($all, $new); });
+            // القاعدة نفسها (الحساب والمنشور والكلمات والمواعيد) موجودة؟ الفحص والحفظ داخل القفل نفسه: نقرتان = قاعدة واحدة
+            $sig = function (array $r) { $k = array_values(array_unique(array_map(function ($x) { return acr_norm((string)$x); }, (array)($r['kw'] ?? [])))); sort($k); return json_encode([$r['trig'] ?? 'comment', (string)($r['acc'] ?? ''), (string)($r['post'] ?? ''), $k, $k ? ($r['match'] ?? 'contains') : '', $r['hf'] ?? '', $r['ht'] ?? '', $r['hd'] ?? '']); };
+            $twin = null;
+            acr_edit($wid0, function (array $all) use ($new, $sig, &$twin) { $have = []; foreach ($all as $r) $have[$sig($r)] = $r; foreach ($new as $r) if (isset($have[$sig($r)])) { $twin = $have[$sig($r)]; return $all; } return array_merge($all, $new); });
+            if ($twin) $fail(t('يوجد رد تلقائي للحساب والكلمات نفسها: «%s». عدّله بدل إنشاء رد آخر.', (string)($twin['name'] ?? '')), url('automations', ['id' => (string)$twin['id']]), 409);
             log_activity('automation.create', $f['name']);
             flash('success', count($new) > 1 ? t('تم إنشاء الرد التلقائي. عدد الحسابات: %s.', count($new)) : t('تم إنشاء الرد التلقائي.'));
             redirect(url('automations', ['id' => $new[0]['id']]));
@@ -247,7 +262,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                   <?php if (!$accounts && !$apiErrors): ?><?= au_state('plug', t('لا يوجد حساب مربوط يدعم الردود التلقائية'), t('اربط حسابًا على إنستجرام أو فيسبوك أو واتساب أو غيرها ثم عُد إلى هنا.'), '<a class="btn-primary" href="' . e(url('accounts')) . '">' . e(t('ربط حساب')) . '</a>') ?><?php endif; ?>
                   <p id="au-acchint" class="hidden text-xs text-ink-500" data-c="<?= e(t('الحسابات التي لا تدعم الرد على التعليقات مخفية (%s).')) ?>" data-d="<?= e(t('الحسابات التي لا تدعم الرد على الرسائل الخاصة مخفية (%s).')) ?>"></p>
                   <details class="text-sm" data-cmonly><summary class="cursor-pointer text-xs text-brand-700"><?= e(t('على منشور واحد فقط؟ (اختياري)')) ?></summary>
-                    <label class="block text-xs text-ink-600 mt-2" for="au-post"><?= e(t('رقم المنشور على المنصة')) ?></label><input id="au-post" name="platform_post_id" maxlength="200" class="input mt-1" dir="ltr">
+                    <div id="au-posts" class="mt-2" aria-live="polite"></div><label class="block text-xs text-ink-600 mt-2" for="au-post"><?= e(t('أو اكتب رقم المنشور على المنصة')) ?></label><input id="au-post" name="platform_post_id" maxlength="200" class="input mt-1" dir="ltr">
                     <p class="text-xs text-ink-500 mt-1"><?= e(t('اتركه فارغًا ليعمل على كل المنشورات. المنشور المحدد يحتاج إلى اختيار حساب واحد.')) ?></p></details>
                 <?php else: ?>
                   <p class="flex flex-wrap items-center gap-2 text-sm text-ink-700"><?= platform_icon($plat, 'w-5 h-5') ?><bdi><?= e(trim((string)($a['accountName'] ?? '')) !== '' ? platform_label($plat) . ' · ' . $a['accountName'] : platform_label($plat)) ?></bdi> · <?= e($isDm ? t('الرسائل الخاصة') : (!empty($a['platformPostId']) ? t('منشور واحد: %s', $a['postTitle'] ?? $a['platformPostId']) : t('كل المنشورات'))) ?></p>
@@ -283,6 +298,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <div data-for-mode="reply_mode:fixed">
                   <div class="flex items-center justify-between"><label class="label !mb-0" for="au-reply"><?= e(t('نص الرد العام')) ?> <span class="text-ink-500 font-normal" id="au-reqlbl"></span></label><span class="au-cnt text-xs text-ink-500 tabular-nums" data-for="comment_reply" dir="ltr"></span></div>
                   <textarea id="au-reply" data-ai="auto_msg,polish_reply" name="comment_reply" rows="2" maxlength="1000" class="input" dir="auto"><?= e($a['commentReply'] ?? '') ?></textarea>
+                  <p class="text-xs text-ink-500 mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
                 </div>
               </section>
               <?php endif; ?>
@@ -293,6 +309,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <div data-for-mode="dm_mode:fixed">
                   <div class="flex items-center justify-between"><label class="label !mb-0" for="au-dm"><?= e(t('نص الرسالة')) ?></label><span class="au-cnt text-xs text-ink-500 tabular-nums" data-for="dm_message" dir="ltr"></span></div>
                   <textarea id="au-dm" data-ai="auto_msg,improve" name="dm_message" rows="3" maxlength="1000" class="input" dir="auto" placeholder="<?= e(t('أهلًا! السعر ... وللطلب راسلنا هنا')) ?>"><?= e($a['dmMessage'] ?? '') ?></textarea>
+                  <p class="text-xs text-ink-500 mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
                   <p class="text-xs text-ink-500 mt-1 <?= $isDm ? '' : 'hidden' ?>" data-dmonly><?= e(t('من دون كلمات محددة، لا يتكرر النص الثابت في المحادثة نفسها قبل مرور 12 ساعة.')) ?></p>
                 </div>
                 <div data-for-mode="dm_mode:ai" class="hidden space-y-2">
@@ -315,7 +332,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                   <label class="flex items-center gap-2 text-sm text-ink-700"><input type="checkbox" name="hours_on" value="1"<?= $hOn ? ' checked' : '' ?>><?= e(t('أرسل في ساعات العمل فقط')) ?></label>
                   <div id="au-hrs" class="space-y-2"><div class="flex flex-wrap gap-3"><?= $hSel('hf', $hOn ? (string)$a['hf'] : '9', t('من')) . $hSel('ht', $hOn ? (string)$a['ht'] : '18', t('إلى')) ?></div>
                     <div class="flex flex-wrap gap-1.5"><?php foreach ([t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')] as $di => $dn): ?><label class="au-day"><input type="checkbox" name="hd[]" value="<?= $di ?>"<?= !$hd || in_array($di, $hd, true) ? ' checked' : '' ?>><?= e($dn) ?></label><?php endforeach; ?></div>
-                    <p class="text-xs text-ink-500" <?= $sw(t('بتوقيت الشركة. ما يصل خارجها يُرَدّ عليه عند بدء الدوام، ما لم يمر عليه أكثر من 3 أيام.'), t('بتوقيت الشركة. ما يصل خارجها يُرَدّ عليه عند بدء الدوام، ما لم يمر عليه أكثر من 24 ساعة.')) ?></p></div>
+                    <p class="text-xs text-ink-500" <?= $sw(t('بتوقيت الشركة. ما يصل خارجها يُرَدّ عليه عند بدء الدوام، ما لم يمر عليه أكثر من 3 أيام.'), t('بتوقيت الشركة. ما يصل خارجها يُرَدّ عليه عند بدء الدوام، ما لم يمر عليه أكثر من 24 ساعة.')) ?></p><p class="text-xs text-ink-500"><?= e(t('توقيت الشركة: %s', '')) ?><bdi><?= e(site_timezone()) ?></bdi> · <a class="link" href="<?= e(url('settings')) ?>"><?= e(t('تغيير التوقيت')) ?></a></p></div>
                   <label class="flex flex-wrap items-center gap-2 text-sm text-ink-700"><?= e(t('أقصى عدد ردود في اليوم')) ?><input type="number" name="cap" min="0" max="1000" class="input !mt-0 !w-32" value="<?= !empty($a['cap']) ? (int)$a['cap'] : '' ?>" placeholder="<?= e(t('بلا حد')) ?>"></label>
                 </div>
                 <p class="text-xs text-ink-500"><?= e(t('بعد 3 أخطاء متتالية يتوقف الرد من نفسه ويصل تنبيه إلى المديرين.')) ?></p>
@@ -336,13 +353,13 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       <!-- التجربة والمعاينة والأرقام -->
       <aside class="card au-side <?= $auto ? 'hidden lg:flex' : 'flex' ?> flex-col min-h-0 overflow-y-auto" aria-label="<?= e($editing ? t('التجربة والمعاينة') : t('طريقة العمل')) ?>">
         <?php if ($editing): ?>
-          <div class="p-4 border-b border-ink-100">
+          <div class="p-4 border-b border-ink-100" data-mpv>
             <label class="text-sm font-semibold text-ink-900" for="au-try" <?= $sw(t('جرّب تعليقًا'), t('جرّب رسالة')) ?></label>
             <input id="au-try" class="input mt-2 text-sm" dir="auto">
             <div id="au-res" class="hidden" role="status"></div>
             <?php if ($local): ?><button type="button" class="btn-ghost mt-3 w-full" id="au-real"><span <?= $sw(t('جرّبه على آخر 10 تعليقات'), t('جرّبه على آخر 10 رسائل')) ?></span></button><p class="text-xs text-ink-500 mt-1"><?= e(t('قراءة فقط، ولا يُرسل شيء.')) ?></p><div id="au-rl" class="mt-2 space-y-2" aria-live="polite"></div><?php endif; ?>
           </div>
-          <div class="p-4 border-b border-ink-100 space-y-3">
+          <div class="p-4 border-b border-ink-100 space-y-3" data-mpv>
             <h3 class="text-sm font-semibold text-ink-900"><?= e(t('المعاينة')) ?></h3>
             <div class="rounded-2xl bg-ink-50 border border-ink-200 p-3 space-y-2.5 text-sm">
               <div class="flex gap-2"><span class="w-7 h-7 rounded-full bg-ink-200 shrink-0" aria-hidden="true"></span><div class="rounded-2xl rounded-ss-md bg-white border border-ink-200 px-3 py-1.5"><b class="block text-xs text-ink-900"><?= e(t('عميل')) ?></b><span id="pv-c" class="text-ink-700" dir="auto"></span></div></div>
@@ -380,7 +397,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
         <?php endif; ?>
       </aside>
     </div>
-    <script>window.AUX = <?= au_json(['plat' => $plat, 'dm' => array_values(array_filter(ip_automation_platforms(), 'ip_automation_dm_platform')), 'isDm' => $isDm, 'id' => $current ? $editId : '', 'newUrl' => $newUrl, 'st' => ['active' => wf_status_badge('active'), 'paused' => wf_status_badge('paused'), 'draft' => wf_status_badge('draft')],
+    <script>window.AUX = <?= au_json(['mpv' => t('التجربة والمعاينة'), 'go' => t('تشغيل مع ذلك'), 'pAll' => t('كل المنشورات'), 'pWait' => t('يجري تحميل المنشورات...'), 'pNone' => t('لا منشورات عليها تعليقات على هذا الحساب.'), 'pOne' => t('اختر حسابًا واحدًا لتظهر منشوراته.'), 'pNoTx' => t('منشور بلا نص'), 'pN' => t('التعليقات: %s'), 'capMax' => t('الحد الأقصى للردود في اليوم 1000. اكتب رقمًا أقل، أو اترك الخانة فارغة بلا حد.'), 'plat' => $plat, 'dm' => array_values(array_filter(ip_automation_platforms(), 'ip_automation_dm_platform')), 'isDm' => $isDm, 'id' => $current ? $editId : '', 'newUrl' => $newUrl, 'st' => ['active' => wf_status_badge('active'), 'paused' => wf_status_badge('paused'), 'draft' => wf_status_badge('draft')],
       'on' => t('يعمل'), 'off' => t('متوقف'), 'match' => t('سيعمل: تطابق مع «%s»'), 'nomatch' => t('لن يعمل: لا توجد كلمة مطابقة'), 'anyC' => t('سيعمل: أي تعليق يشغّله'), 'anyD' => t('سيعمل: أي رسالة تشغّله'), 'sampleC' => t('كم السعر؟'), 'emptyR' => t('(من دون رد عام)'), 'emptyD' => t('(من دون رسالة خاصة)'),
       'kwN' => t('عدد الكلمات: %s. أي تعليق يحتوي إحداها يشغّل الرد.'), 'kwNd' => t('عدد الكلمات: %s. أي رسالة تحتوي إحداها تشغّل الرد.'), 'kwAny' => t('إذا تركتها فارغة، فسيعمل الرد على كل تعليق جديد.'), 'kwAnyD' => t('إذا تركتها فارغة، فسيعمل الرد على كل رسالة جديدة.'), 'kwMax' => t('الحد الأقصى 30 كلمة، و60 حرفًا للكلمة.'), 'rm' => t('حذف الكلمة %s'),
       'sugg' => lang() === 'en' ? ['price', 'how much', 'details', 'available', 'order', 'offer', 'info'] : ['سعر', 'كم السعر', 'تفاصيل', 'متاح', 'طلب', 'عرض', 'توصيل'], 'suggD' => lang() === 'en' ? ['price', 'order', 'hello', 'support', 'details', 'available'] : ['سعر', 'طلب', 'مرحبا', 'استفسار', 'تفاصيل', 'متاح'],
@@ -388,7 +405,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       'needName' => t('اكتب اسمًا للرد التلقائي.'), 'needDm' => t('اكتب نص الرسالة الخاصة.'), 'needReply' => t('هذه المنصة تدعم الرد العام فقط، فاكتب الرد العام.'), 'needAny' => t('اكتب ردًا عامًا أو رسالة خاصة على الأقل.'), 'needAcc' => t('اختر حسابًا واحدًا على الأقل.'), 'onePost' => t('المنشور المحدد يخص حسابًا واحدًا. اختر حسابًا واحدًا أو اترك خانة المنشور فارغة.'),
       'leave' => t('لديك تعديلات غير محفوظة. هل تريد المغادرة من دون حفظ؟'), 'err' => t('تعذّر الاتصال. أعد المحاولة.'), 'toggled_on' => t('تم تشغيل الرد التلقائي.'), 'toggled_off' => t('تم إيقاف الرد التلقائي.'), 'keysTitle' => t('اختصارات لوحة المفاتيح'), 'close' => t('إغلاق'), 'keys' => au_keys()]) ?>;</script>
     <script src="assets/automation-common.js?v=<?= asset_v('assets/automation-common.js') ?>"></script>
-    <script>window.AUS = <?= au_json(['csrf' => csrf_token(), 'id' => $current ? $editId : '', 'hit' => t('سيرد'), 'no' => t('لن يرد'), 'none' => t('لا توجد تعليقات أو رسائل حديثة على هذا الحساب.'), 'sum' => t('سيرد على %a من %b'), 'wait' => t('جارٍ القراءة...'), 'err' => t('تعذّر الاتصال. أعد المحاولة.'), 'sent' => t('أُرسل الرد.'), 'cust' => t('عميل')]) ?>;</script>
+    <script>window.AUS = <?= au_json(['part' => t('تأخرت المنصة، فهذا ما وصل خلال 10 ثوانٍ. أعد المحاولة لقراءة الباقي.'), 'csrf' => csrf_token(), 'id' => $current ? $editId : '', 'hit' => t('سيرد'), 'no' => t('لن يرد'), 'none' => t('لا توجد تعليقات أو رسائل حديثة على هذا الحساب.'), 'sum' => t('سيرد على %a من %b'), 'wait' => t('جارٍ القراءة...'), 'err' => t('تعذّر الاتصال. أعد المحاولة.'), 'sent' => t('أُرسل الرد.'), 'cust' => t('عميل')]) ?>;</script>
     <script src="assets/automations-real.js?v=<?= asset_v('assets/automations-real.js') ?>"></script>
     <script src="assets/automations.js?v=<?= asset_v('assets/automations.js') ?>"></script>
     <?php

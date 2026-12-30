@@ -42,22 +42,32 @@
 
   // ---- حالة العميل + قيمة الصفقة + ملاحظة: حفظ تلقائي
   function paintStage(r) { var s = $('.ld-stage', r); s.className = 'ld-stage input !mt-0 !h-9 !py-0 !w-auto text-sm font-medium border-0 ' + (tone[s.value] || ''); r.dataset.stage = s.value; $$('.ld-val,.ld-cur', r).forEach(function (x) { x.classList.toggle('hidden', s.value !== 'converted'); }); }
-  var timers = {}, pend = {};
+  var timers = {}, pend = {}, lost = {}; // lost: طلب لم يصل رده. يُعاد كما هو قبل أي تعديل بعده، فيعرف الخادم أنه ليس تعديل زميل
   function mark(r, t, bad) { var s = $('.ld-sv', r); if (s) { s.textContent = t; s.style.color = bad ? 'rgb(var(--red-700, 185 28 28))' : ''; } }
-  function save(r, wait) { var id = r.dataset.id; if (pend[id] === 'dead') return; clearTimeout(timers[id]); pend[id] = pend[id] === 'run' ? 'again' : 'wait'; mark(r, X.saving); if (pend[id] !== 'again') timers[id] = setTimeout(function () { send(r); }, wait == null ? 700 : wait); }
+  function save(r, wait) {
+    var id = r.dataset.id; if (pend[id] === 'dead') { mark(r, X.unsaved, true); return; }
+    mark(r, X.saving); if (pend[id] === 'run' || pend[id] === 'again') { pend[id] = 'again'; return; }
+    clearTimeout(timers[id]); pend[id] = 'wait'; timers[id] = setTimeout(function () { send(r); }, wait == null ? 700 : wait);
+  }
   // طلب واحد لكل عميل في كل مرة، والتعديل أثناءه يُرسل بعده بالنسخة الجديدة
   function send(r, tries) {
-    var id = r.dataset.id; pend[id] = 'run';
-    var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('action', 'lead_save'); fd.append('lead_id', id); fd.append('rev', r.dataset.rev);
-    fd.append('stage', $('.ld-stage', r).value); fd.append('value', $('.ld-val', r).value); fd.append('note', $('.ld-note', r).value);
+    var id = r.dataset.id, fd = lost[id]; if (!tries) pend[id] = fd ? 'again' : 'run';
+    if (!fd) { fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('action', 'lead_save'); fd.append('lead_id', id); fd.append('rev', r.dataset.rev);
+      fd.append('stage', $('.ld-stage', r).value); fd.append('value', $('.ld-val', r).value); fd.append('note', $('.ld-note', r).value); }
     fetch(X.url, { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true }).then(function (x) { return x.json(); }).then(function (j) {
-      if (j.ok) { r.dataset.rev = j.rev; if (pend[id] === 'again') return send(r); delete pend[id]; mark(r, X.saved); drawChips(); return; }
+      delete lost[id];
+      if (j.ok) { r.dataset.rev = j.rev; var cu = $('.ld-cur', r); if (cu && j.cur) cu.textContent = j.cur; if (pend[id] === 'again') return send(r); delete pend[id]; mark(r, X.saved); drawChips(); return; }
       if (pend[id] === 'again' && !j.conflict) return send(r);
-      pend[id] = j.conflict ? 'dead' : 'err'; mark(r, X.unsaved, true); toast(j.error || X.err, 'err');
-    }).catch(function () { if ((tries || 0) < 2) { timers[id] = setTimeout(function () { send(r, (tries || 0) + 1); }, 3000); return; } pend[id] = 'err'; mark(r, X.unsaved, true); toast(X.err, 'err'); });
+      pend[id] = j.conflict ? 'dead' : 'err'; mark(r, X.unsaved, true); toast(j.error || X.err, 'err'); if (j.field === 'value') { $('.ld-val', r).classList.remove('hidden'); $('.ld-val', r).focus(); }
+    }).catch(function () { lost[id] = fd; if ((tries || 0) < 2) { timers[id] = setTimeout(function () { send(r, (tries || 0) + 1); }, 3000); return; } pend[id] = 'err'; mark(r, X.unsaved, true); toast(X.err, 'err'); });
   }
-  window.addEventListener('beforeunload', function (e) { if (Object.keys(pend).some(function (k) { return pend[k] !== 'dead'; })) { e.preventDefault(); e.returnValue = ''; } });
-  if (X.imp) { var fi = new FormData(); fi.append('_csrf', X.csrf); fi.append('action', 'import'); fetch(X.url, { method: 'POST', body: fi, credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (j) { var o = $('#ld-imp'); if (!j.ok) toast(j.error || X.err, 'err'); else if (j.n && o) o.textContent = X.impN.replace('%s', j.n); }).catch(function () {}); }
+  window.addEventListener('beforeunload', function (e) { if (Object.keys(pend).length) { e.preventDefault(); e.returnValue = ''; } }); // ومنها الصف المتعارض: آخر ما كُتب فيه لم يُحفظ
+  function imp() {
+    var o = $('#ld-imp'), bad = function (m) { if (!o) { toast(m, 'err'); return; } o.textContent = m + ' '; var b = document.createElement('button'); b.type = 'button'; b.className = 'link font-semibold'; b.textContent = X.retry; b.onclick = function () { b.disabled = true; imp(); }; o.appendChild(b); };
+    var fi = new FormData(); fi.append('_csrf', X.csrf); fi.append('action', 'import');
+    fetch(X.url, { method: 'POST', body: fi, credentials: 'same-origin' }).then(function (x) { return x.json(); }).then(function (j) { if (!j.ok) bad(j.error || X.impErr); else if (o && (j.n || $('button', o))) o.textContent = X.impN.replace('%s', j.n); }).catch(function () { bad(X.impErr); });
+  }
+  if (X.imp) imp();
   rows.forEach(function (r) {
     paintStage(r);
     $('.ld-stage', r).addEventListener('change', function () { paintStage(r); save(r, 0); if (this.value === 'converted') $('.ld-val', r).focus(); });
@@ -81,7 +91,8 @@
     }).join('') + (camp !== null ? '<span class="ms-auto inline-flex items-center gap-2 text-xs rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">' + esc(X.filterCamp) + ' <button type="button" id="ld-camp-x" class="font-semibold underline">' + esc(X.clear) + '</button></span>' : '');
   }
   if (chips) chips.addEventListener('click', function (e) { var b = e.target.closest('[data-s]'); if (b) { stage = b.dataset.s; drawChips(); apply(); } if (e.target.id === 'ld-camp-x') { camp = null; drawChips(); apply(); hl(); } });
-  if (q) q.addEventListener('input', apply);
+  var all = $('#ld-all'), allU = all ? all.getAttribute('href') : ''; // خارج هذه الصفحة: القائمة الموحدة بالكلمة نفسها
+  if (q) q.addEventListener('input', function () { apply(); if (all) { var v = q.value.trim(); all.hidden = !v; all.href = allU + (allU.indexOf('?') < 0 ? '?' : '&') + 'q=' + encodeURIComponent(v); } });
   function hl() { $$('.ld-arow').forEach(function (r) { var on = camp !== null && r.dataset.camp === camp, b = $('.ld-cf', r); r.classList.toggle('bg-brand-50', on); if (b) b.setAttribute('aria-pressed', on); }); }
   $$('.ld-arow').forEach(function (r) { var b = $('.ld-cf', r); if (b) b.addEventListener('click', function () { camp = camp === r.dataset.camp ? null : r.dataset.camp; drawChips(); apply(); hl(); var f = rows.filter(function (x) { return x.style.display !== 'none'; })[0]; if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); });
   drawChips();

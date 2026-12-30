@@ -1,5 +1,6 @@
 <?php
 /** فتح لينك دعوة: يوافق أو يرفض */
+header('Referrer-Policy: no-referrer'); // الرمز في العنوان: لا يخرج إلى موقع آخر
 $pdo = db();
 $token = preg_replace('/[^a-f0-9]/', '', (string)($_GET['t'] ?? $_POST['t'] ?? ''));
 
@@ -35,7 +36,9 @@ if (!$me) {
     auth_page(t('دعوة'), function () use ($inv) {
         ?>
         <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
-        <a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a>
+    <p class="auth-hint"><?php if ($inv['email']): ?><?= e(t('الدعوة لبريد %s.', (string)$inv['email'])) ?> <?php endif; ?><?= e(t('تنتهي في %s.', fmt_date((string)$inv['expires_at'], 'd/m/Y'))) ?></p>
+        <?php if (setting('maintenance', '0') === '1'): // لا حساب جديد أثناء الصيانة: تُقال هنا لا بعد الضغط ?><div class="auth-alert auth-alert--warn" role="status"><?= ui_icon('lock', 'auth-alert-i') ?><p><?= e((string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) ?></p></div>
+        <?php else: ?><a href="<?= e(url('register')) ?>" class="btn-primary"><?= e(t('اعمل حساب')) ?></a><?php endif; ?>
         <a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('عندي حساب، سجل دخول')) ?></a>
         <?php
     });
@@ -43,9 +46,15 @@ if (!$me) {
 
 // دعوة لإيميل معين: لازم يكون نفس الإيميل
 if ($inv['email'] && strtolower($inv['email']) !== strtolower($me['email'])) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['answer'] ?? '') === 'switch' && empty($_SESSION['impersonator'])) { // خروج ثم متابعة الدعوة نفسها
+        log_activity('logout'); if (!empty($_SESSION['sk'])) sess_end_token((int)$me['id'], (string)$_SESSION['sk']);
+        session_regenerate_id(true); $_SESSION = ['invite_token' => $token, 'login_email' => strtolower((string)$inv['email'])];
+        setcookie('zin', '', ['expires' => time() - 3600, 'path' => '/']); redirect(url('login'));
+    }
     unset($_SESSION['invite_token']);
-    auth_page(t('دعوة'), function () use ($inv, $me) {
+    auth_page(t('دعوة'), function () use ($inv, $me, $token) {
         echo '<div class="auth-alert auth-alert--warn" role="alert">' . ui_icon('alert', 'auth-alert-i') . t('<p class="text-center text-sm text-slate-600">الدعوة دي متبعتة لإيميل تاني. انت داخل بـ <span dir="ltr">') . e($me['email']) . t('</span>. اخرج وادخل بالإيميل الصح، أو اطلب دعوة جديدة.</p>') . '</div>';
+        if (empty($_SESSION['impersonator'])) echo '<form method="post">' . csrf_field() . '<input type="hidden" name="t" value="' . e($token) . '"><button name="answer" value="switch" class="btn-primary">' . e(t('اخرج وتابع ببريد الدعوة')) . '</button></form>';
         echo '<a href="' . e(url('dashboard')) . '" class="btn-ghost">' . e(t('للصفحة الرئيسية')) . '</a>';
     });
 }
@@ -62,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($rm[(string)$me['id']]) && !($status === false && empty($inv['email']))) { setting_json_edit('ws_removed_' . (int)$inv['workspace_id'], function (array $r) use ($me) { unset($r[(string)$me['id']]); return $r; }); }
         if (empty($inv['email']) && $inv['role'] === 'owner') { flash('error', t('هذا الرابط لم يعد صالحًا. اطلب دعوة باسمك.')); redirect(url('dashboard')); }
         if (!valid_role((string)$inv['role'], (int)$inv['workspace_id'])) { flash('error', t('دور هذه الدعوة لم يعد موجودًا. اطلب دعوة جديدة.')); redirect(url('dashboard')); }
+        if ($status !== 'active') inv_acc_join((int)$inv['workspace_id'], (int)$inv['id'], (int)$me['id'], $status === 'pending'); // قبل العضوية لا بعدها
         $pdo->beginTransaction(); // المقعد والعضوية معًا: فشل الإدراج لا يستهلك مقعدًا
         try {
         if ($status !== 'active' && empty($inv['email'])) { // الرابط العام: مقعد واحد لكل منضم (ومنهم من له دعوة معلّقة)، يُحجز ذرّيًّا
@@ -84,8 +94,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('success', t('أهلاً بيك في %s.', $inv['ws_name']));
         redirect(url('dashboard'));
     }
+    if (($_POST['answer'] ?? '') !== 'decline') { $_SESSION['invite_token'] = $token; redirect(url('invite', ['t' => $token])); } // زر من نافذة قديمة ليس رفضًا: لا تُلغى الدعوة إلا بضغطة «رفض»
     if ($status === 'pending' && !empty($inv['email'])) {
-        $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$inv['workspace_id'], $me['id']]);
+        $pdo->prepare("DELETE FROM workspace_users WHERE workspace_id = ? AND user_id = ?")->execute([$inv['workspace_id'], $me['id']]); acc_perm_put((int)$inv['workspace_id'], (int)$me['id'], []);
     }
     if (!empty($inv['email']) && !empty($inv['id'])) $pdo->prepare('DELETE FROM workspace_invites WHERE id = ?')->execute([(int)$inv['id']]); // دعوة باسمه: رفضها تتلغي
     flash('success', t('رفضت الدعوة.'));
@@ -101,6 +112,7 @@ if ($status === 'active') {
 auth_page(t('دعوة'), function () use ($inv, $token) {
     ?>
     <p class="auth-lead"><b><?= e($inv['by_name'] ?: t('حد')) ?></b> <?= e(t('بيدعوك تنضم لشركة')) ?> <b><?= e($inv['ws_name']) ?></b> <?= e(t('كـ')) ?> <?= e(role_label($inv['role'], (int)$inv['workspace_id'])) ?></p>
+    <p class="auth-hint"><?php if ($inv['email']): ?><?= e(t('الدعوة لبريد %s.', (string)$inv['email'])) ?> <?php endif; ?><?= e(t('تنتهي في %s.', fmt_date((string)$inv['expires_at'], 'd/m/Y'))) ?></p>
     <form method="post">
       <?= csrf_field() ?><input type="hidden" name="t" value="<?= e($token) ?>">
       <button name="answer" value="accept" class="btn-primary"><?= e(t('موافق، انضم')) ?></button>

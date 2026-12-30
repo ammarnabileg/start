@@ -1,9 +1,14 @@
 <?php
 /** التقارير: إنشاء تقرير للطباعة، وإعدادات التقرير المجدول بالإيميل */
 $wid = (int)ws('id');
-$canManage = can('settings.manage');
+$limited = function_exists('acc_allowed') && acc_allowed() !== null; // عضو مقيّد بحسابات
+$canManage = can('settings.manage') && !$limited; // التقرير الدوري والتجربة يحملان أرقام الشركة كلها
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (in_array($pa = in_str($_POST, 'action', 20), ['preset_save', 'preset_del'], true)) { // إعدادات محفوظة: لكل من يفتح الصفحة، والقيد داخل الدالتين
+        [$ok, $msg] = $pa === 'preset_save' ? rp_preset_save($wid, $_POST) : rp_preset_del($wid, in_str($_POST, 'id', 20));
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => $ok, 'msg' => $msg, 'list' => rp_presets($wid)], JSON_UNESCAPED_UNICODE); exit;
+    }
     if (!$canManage) {
         flash('error', t('مالكش صلاحية تعدل الإعدادات دي.'));
         redirect(url('reports'));
@@ -31,8 +36,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($cur === 'exec' && $norm($emails) !== $norm(rp_parse_emails((string)rp_schedule($wid)['recipients'])[0])) { flash('error', t('لم يُحفظ شيء. التقرير الدوري مضبوط على ملخص الإدارة، وتغيير مستلميه يحتاج صلاحية عرض العملاء.')); redirect(url('reports')); }
             $view = $cur;
         }
-        rp_save_schedule($wid, implode(', ', $emails), $freq, $lang);
-        save_setting('rp_view_' . $wid, $view);
+        $lk = ai_lock('rpsched', $wid, 5); $same = $lk && hash_equals(rp_sched_base($wid), in_str($_POST, 'base', 40)); // الفحص والحفظ تحت قفل واحد
+        if ($same) { rp_save_schedule($wid, implode(', ', $emails), $freq, $lang); save_setting('rp_view_' . $wid, $view); }
+        if ($lk) ai_unlock('rpsched', $wid);
+        if (!$same) { flash('error', t('لم يُحفظ شيء. تغيّرت إعدادات الإرسال بعد أن فتحت هذه الصفحة. حدّث الصفحة لترى آخر نسخة، ثم أعد تعديلك.')); redirect(url('reports')); }
         log_activity('reports.schedule', $freq . ' ' . implode(',', $emails));
         flash('success', $freq === 'off' ? t('حُفظت الإعدادات. الإرسال الدوري متوقف.') : t('حُفظت إعدادات التقرير الدوري.'));
     } elseif ($action === 'send_test') {
@@ -57,7 +64,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $accErr = null;
 $accounts = rp_clients($wid) ? rp_accounts($wid, $accErr) : [];
-$limited = function_exists('acc_allowed') && acc_allowed() !== null; // عضو مقيّد بحسابات
 if ($limited) $accounts = acc_filter($accounts);
 $oldRc = $_SESSION['rp_old'] ?? null; unset($_SESSION['rp_old']);
 $sched = rp_schedule($wid);
@@ -92,6 +98,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
               <span class="text-xs text-ink-500 ms-auto text-end"><bdi dir="ltr" data-n="<?= (int)$p['len'] ?>"><?= e($dmy($p['from']) . ' - ' . $dmy($p['to'])) ?></bdi><span class="block text-[11px] text-ink-500"><?= e(t('مقارنة بـ')) ?> <bdi dir="ltr"><?= e($p['cmp'] ? $dmy($p['cmp']['pfrom']) . ' - ' . $dmy($p['cmp']['pto']) : '-') ?></bdi></span></span>
             </label>
           <?php endforeach; ?>
+          <p class="text-xs text-ink-500"><?= e(rp_week_text($wid)) ?></p>
           <label class="flex flex-wrap items-center gap-3 rounded-xl border border-ink-200 px-3 py-2.5 cursor-pointer hover:bg-ink-50">
             <input type="radio" name="period" value="custom" class="w-4 h-4 accent-brand-600" id="rp-custom">
             <span class="text-sm text-ink-800"><?= e(t('فترة مخصصة')) ?></span>
@@ -124,10 +131,11 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
           <div class="flex flex-wrap items-center gap-2">
             <button class="btn-primary"><?= e(t('إنشاء التقرير')) ?></button>
             <button class="btn-ghost" name="view" value="exec" title="<?= e(t('الأرقام الرئيسية وسبب تغيّرها والأهداف والمبيعات في صفحة A4 واحدة')) ?>"><?= e(t('ملخص الإدارة (صفحة واحدة)')) ?></button>
-            <button type="button" id="rp-save" class="btn-ghost" title="<?= e(t('محفوظ على هذا المتصفح فقط')) ?>"><?= e(t('احفظ الإعداد ده')) ?></button>
-            <span class="text-xs text-ink-500"><?= e(t('بيفتح في تبويب جديد.')) ?> · <?= e(t('الإعدادات المحفوظة على هذا المتصفح فقط.')) ?></span>
+            <button type="button" id="rp-save" class="btn-ghost" title="<?= e(t('يراه كل من يفتح التقارير في شركتك')) ?>"><?= e(t('احفظ الإعداد ده')) ?></button>
+            <span class="text-xs text-ink-500"><?= e(t('بيفتح في تبويب جديد.')) ?> · <?= e(t('الإعدادات المحفوظة يراها أعضاء الشركة.')) ?></span>
           </div>
           <div id="rp-saved" class="flex flex-wrap gap-1.5"></div>
+          <button type="button" id="rp-move" class="btn-ghost text-xs" hidden></button>
         <?php endif; ?>
       </form>
 
@@ -153,7 +161,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
           <?php else: ?>
             <form method="post" data-fx-reload action="<?= e(url('reports')) ?>" class="space-y-4 mt-4">
               <?= csrf_field() ?>
-              <input type="hidden" name="action" value="save_schedule">
+              <input type="hidden" name="action" value="save_schedule"><input type="hidden" name="base" value="<?= e(rp_sched_base($wid)) ?>">
               <label class="block"><span class="label"><?= e(t('المستلمين')) ?></span>
                 <input name="recipients" class="input" dir="ltr" value="<?= e((string)($oldRc ?? $sched['recipients'])) ?>" placeholder="name@company.com, boss@company.com">
                 <span class="text-xs text-ink-500"><?= e(t('افصل بين الإيميلات بفاصلة.')) ?></span></label>
@@ -172,11 +180,11 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
               </div>
               <label class="block"><span class="label"><?= e(t('المحتوى')) ?></span>
                 <select name="view" class="input" <?= can('crm.view') ? '' : 'disabled' ?>><option value="full"><?= e(t('التقرير الكامل')) ?></option><option value="exec" <?= rp_mail_view($wid) === 'exec' ? 'selected' : '' ?>><?= e(t('ملخص الإدارة')) ?></option></select>
-                <span class="text-xs text-ink-500"><?= e(can('crm.view') ? t('ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة.') : t('اختيار المحتوى يحتاج صلاحية عرض العملاء، لأن ملخص الإدارة يعرض أرقامهم.')) ?></span></label>
+                <span class="text-xs text-ink-500"><?= e(t('التقرير الأسبوعي يُرسل يوم الاثنين.') . ' ' . rp_week_text($wid)) ?> <?= e(can('crm.view') ? t('ملخص الإدارة يعرض للمستلمين أيضًا الأهداف وعدد العملاء الجدد والصفقات الرابحة.') : t('اختيار المحتوى يحتاج صلاحية عرض العملاء، لأن ملخص الإدارة يعرض أرقامهم.')) ?></span></label>
               <?php
               $nx = rp_next_send($sched, $tz); $dueNow = (bool)rp_due($sched, $tz);
               ?>
-              <?php if ($nx): ?><p class="text-xs rounded-xl bg-brand-50 text-brand-800 px-3 py-2"><?= e($dueNow ? t('التقرير مستحق الآن، وسيُرسل مع أول تشغيل تلقائي قادم.') : t('الإرسال الجاي: %s (لو الـ Cron شغال).', $nx->format('d/m/Y'))) ?></p><?php endif; ?>
+              <?php if ($nx): ?><p class="text-xs rounded-xl bg-brand-50 text-brand-800 px-3 py-2"><?= e($dueNow ? t('التقرير مستحق الآن، وسيُرسل مع أول تشغيل تلقائي قادم.') : t('الإرسال القادم: %1$s بعد الساعة %2$s.', "\u{2066}" . $nx->format('d/m/Y') . "\u{2069}", an_hour_label(RP_HOUR))) ?></p><?php endif; ?>
               <div id="rp-rc" class="flex flex-wrap gap-1"></div>
               <button class="btn-primary"><?= e(t('حفظ')) ?></button>
             </form>
@@ -227,13 +235,13 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
       var f = document.getElementById('rp-form'); if (!f) return;
       var from = f.querySelector('[name=from]'), to = f.querySelector('[name=to]'), cus = document.getElementById('rp-custom'), days = document.getElementById('rp-days');
       var say = function (m) { if (window.fxToast) fxToast(m, 'error'); };
-      var T = <?= json_encode(['save' => t('حفظ'), 'days' => t('%s يوم'), 'name' => t('اسم للإعداد ده؟'), 'del' => t('امسح'), 'bad' => t('إيميل مش صحيح'), 'need' => t('اختر تاريخ البداية وتاريخ النهاية.'), 'order' => t('تاريخ النهاية يسبق تاريخ البداية.'), 'long' => t('أقصى فترة سنة واحدة.'), 'copied' => t('اتنسخ'), 'gone' => t('الحساب المحفوظ في هذا الإعداد لم يعد متاحًا.'), 'full' => t('تعذّر الحفظ على هذا المتصفح.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      var T = <?= json_encode(['save' => t('حفظ'), 'days' => t('%s يوم'), 'name' => t('اسم للإعداد ده؟'), 'del' => t('امسح'), 'bad' => t('إيميل مش صحيح'), 'need' => t('اختر تاريخ البداية وتاريخ النهاية.'), 'order' => t('تاريخ النهاية يسبق تاريخ البداية.'), 'long' => t('أقصى فترة سنة واحدة.'), 'copied' => t('اتنسخ'), 'gone' => t('الحساب المحفوظ في هذا الإعداد لم يعد متاحًا.'), 'fail' => t('انقطع الاتصال. حدّث الصفحة لتعرف هل تم الحفظ، ثم حاول مجددًا.'), 'by' => t('أضافه %s'), 'move' => t('انقل الإعدادات المحفوظة في هذا المتصفح إلى الشركة (%s)')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function count() {
         var r = f.querySelector('[name=period]:checked'), n = 0;
         if (r && r.value === 'custom') {
           var a = Date.parse(from.value), b = Date.parse(to.value); n = a && b ? Math.round((b - a) / 864e5) + 1 : 0;
           var msg = !a || !b ? T.need : (n < 1 ? T.order : (n > 366 ? T.long : '')); to.setCustomValidity(msg); days.textContent = msg || (window.en1 || String)(T.days.replace('%s', n)); days.classList.toggle('text-red-600', !!msg);
-        } else { to.setCustomValidity(''); var sp = r && r.closest('label').querySelector('[data-n]'); days.classList.remove('text-red-600'); days.textContent = sp ? T.days.replace('%s', sp.dataset.n) : ''; }
+        } else { to.setCustomValidity(''); var sp = r && r.closest('label').querySelector('[data-n]'); days.classList.remove('text-red-600'); days.textContent = sp ? (window.en1 || String)(T.days.replace('%s', sp.dataset.n)) : ''; }
         f.querySelectorAll('#rp-quick [data-q]').forEach(function (x) { var on = !!r && r.value === 'custom' && x.dataset.f === from.value && x.dataset.t === to.value; x.classList.toggle('bg-brand-600', on); x.classList.toggle('text-white', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       }
       document.getElementById('rp-quick').addEventListener('click', function (e) {
@@ -241,22 +249,29 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
         from.value = b.dataset.f; to.value = b.dataset.t; cus.checked = true; count();
       });
       f.addEventListener('change', count); count();
-      // إعدادات محفوظة (على الجهاز ده)
-      var KEY = 'rp_saved_<?= (int)$wid ?>', box = document.getElementById('rp-saved');
-      function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+      // إعدادات محفوظة للشركة. ما حُفظ في المتصفح من قبل ينتقل بضغطة من صاحبه، لا تلقائيًا
+      var KEY = 'rp_saved_<?= (int)$wid ?>', box = document.getElementById('rp-saved'), mv = document.getElementById('rp-move'), L = <?= json_encode(rp_presets($wid), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+      function old() { try { var o = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(o) ? o : []; } catch (e) { return []; } }
+      function keep(o) { try { o.length ? localStorage.setItem(KEY, JSON.stringify(o)) : localStorage.removeItem(KEY); } catch (e) {} }
+      function send(d) {
+        var b = new FormData(); b.append('_csrf', <?= json_encode(csrf_token()) ?>); Object.keys(d).forEach(function (k) { b.append(k, d[k] == null ? '' : d[k]); });
+        return fetch(<?= json_encode(url('reports')) ?>, { method: 'POST', body: b, headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (r) { if (r.list) { L = r.list; paint(); } if (!r.ok) say(r.msg || T.fail); return r; }).catch(function () { say(T.fail); return { ok: false }; });
+      }
       function paint() {
         if (!box) return;
         box.textContent = ''; // عناصر لا نص HTML: الاسم من المستخدم
-        load().forEach(function (x, i) {
+        L.forEach(function (x, i) {
           var w = document.createElement('span'), a = document.createElement('button'), d = document.createElement('button');
           w.className = 'inline-flex items-center rounded-full bg-ink-50 text-xs'; a.type = d.type = 'button';
-          a.className = 'ps-3 py-1.5 hover:text-brand-700'; a.dataset.i = i; a.textContent = x.n; d.className = 'px-2 py-1.5 text-ink-500 hover:text-red-600'; d.dataset.d = i; d.textContent = '×'; d.title = T.del; d.setAttribute('aria-label', T.del + ': ' + x.n);
-          w.append(a, d); box.appendChild(w);
+          a.className = 'ps-3 pe-2 py-1.5 hover:text-brand-700'; a.dataset.i = i; a.textContent = x.n + (x.by ? ' · ' + x.by : ''); a.title = x.by ? T.by.replace('%s', x.by) : ''; w.append(a);
+          if (x.del) { d.className = 'px-2 py-1.5 text-ink-500 hover:text-red-600'; d.dataset.d = i; d.textContent = '×'; d.title = T.del; d.setAttribute('aria-label', T.del + ': ' + x.n); w.append(d); }
+          box.appendChild(w);
         });
+        var n = old().length; mv.hidden = !n; mv.textContent = T.move.replace('%s', n);
       }
       if (box) box.addEventListener('click', function (e) {
-        var b = e.target.closest('button'); if (!b) return; var L = load();
-        if (b.dataset.d != null) { L.splice(+b.dataset.d, 1); try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} return paint(); }
+        var b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.d != null) { b.disabled = true; send({ action: 'preset_del', id: L[+b.dataset.d].id }).then(function (r) { if (r.ok) (window.fxToast || function () {})(r.msg, 'success'); else b.disabled = false; }); return; }
         var x = L[+b.dataset.i]; if (!x) return;
         f.querySelectorAll('[name=period]').forEach(function (r) { r.checked = r.value === x.p; });
         if (x.p === 'custom') { var qb = x.q && f.querySelector('#rp-quick [data-q="' + String(x.q).replace(/\W/g, '') + '"]'); from.value = qb ? qb.dataset.f : x.f; to.value = qb ? qb.dataset.t : x.t; } // «آخر 7 أيام» المحفوظة تتحرك مع التاريخ
@@ -264,9 +279,15 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
       });
       var sv = document.getElementById('rp-save');
       if (sv) sv.onclick = function () {
-        window.fxAsk(T.name, { input: '', ok: T.save }).then(function (n) { if (!n) return; n = String(n).trim(); if (!n) return; var qa = f.querySelector('#rp-quick [aria-pressed=true]');
-        var L = load(); L = L.filter(function (x) { return x.n !== n.slice(0, 30); }); L.unshift({ n: n.slice(0, 30), q: qa ? qa.dataset.q : '', p: f.querySelector('[name=period]:checked').value, f: from.value, t: to.value, a: f.querySelector('[name=a]').value });
-        try { localStorage.setItem(KEY, JSON.stringify(L.slice(0, 8))); } catch (e) { say(T.full); } paint(); });
+        window.fxAsk(T.name, { input: '', ok: T.save }).then(function (n) {
+          n = String(n || '').trim(); if (!n) return; var qa = f.querySelector('#rp-quick [aria-pressed=true]');
+          sv.disabled = true; send({ action: 'preset_save', n: n, q: qa ? qa.dataset.q : '', period: f.querySelector('[name=period]:checked').value, from: from.value, to: to.value, a: f.querySelector('[name=a]').value }).then(function (r) { sv.disabled = false; if (r.ok) (window.fxToast || function () {})(r.msg, 'success'); });
+        });
+      };
+      if (mv) mv.onclick = function () {
+        mv.disabled = true; // واحدًا بعد الآخر، ولا يُحذف من المتصفح إلا ما حُفظ فعلًا
+        (function next(i) { var o = old(), x = o[i]; if (!x) { mv.disabled = false; return paint(); }
+          send({ action: 'preset_save', n: x.n, q: x.q, period: x.p, from: x.f, to: x.t, a: x.a }).then(function (r) { if (!r.ok) return next(i + 1); o.splice(i, 1); keep(o); next(i); }); })(0);
       };
       paint();
       var cc = document.getElementById('rp-cron-copy');

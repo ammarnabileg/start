@@ -1,10 +1,15 @@
 /* منشئ الحملات: حملة ← مجموعات ← إعلانات. الحالة كلها في AB.data، وبتتحفظ لوحدها.
    كل حقل بيظهر حسب AB.caps (قدرات المنصة في زيرنيو)، عشان مفيش اختيار يفشل وقت الإطلاق. */
 /** مبلغ كما يكتبه الناس: أرقام عربية، 1,250، 12,5 */
-window.abAmt = function (s) {
+window.abAmt = function (s, cur) {
   s = String(s || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[\s\u00a0\u200e\u200f]/g, '');
-  s = s.indexOf('.') >= 0 || /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(/,/g, '.');
-  return /^\d+(\.\d+)?$/.test(s) ? +s : 0;
+  // مثل ads_amount في الخادم
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) return 0;
+  // ما يُرسل فعلًا: منزلتان إلى الأسفل، وبلا كسور في عملات مثل الين (كما في ads_cur_decimals)
+  var q = ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'ISK', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'TWD', 'CRC'].indexOf(cur) > -1 ? 1 : 100; return Math.floor(+s * q + 1e-6) / q;
 };
 (function () {
   var A = window.AB, root = document.getElementById('ab-app'); if (!A || !root) return;
@@ -40,7 +45,7 @@ window.abAmt = function (s) {
   // مواعيد قديمة محفوظة: البداية الماضية تعني «فور التشغيل»، والنهاية الماضية تُمسح ليختار المستخدم غيرها
   var oldDates = false; if (!locked && !part()) ['startDate', 'endDate'].forEach(function (k) { if (D.campaign[k] && D.campaign[k] <= A.now) { D.campaign[k] = ''; oldDates = true; } });
   var sel = { t: 'campaign', s: 0, a: 0 };
-  var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(+n || 0); } catch (e) { return (+n || 0) + ' ' + (cur || ''); } };
+  var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(cur) > -1 ? 3 : 2 }).format(+n || 0); } catch (e) { return (+n || 0) + ' ' + (cur || ''); } };
 
   // ---- كل دول العالم بالعربي/الإنجليزي من المتصفح
   var ISO = 'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CU CV CW CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
@@ -86,11 +91,11 @@ window.abAmt = function (s) {
     if (!String(c.name || '').trim()) add('err', S.iName, 'campaign');
     if (C.goals.indexOf(c.goal) < 0) add('err', S.iGoal, 'campaign');
     var PEG = { SAR: 3.75, AED: 3.6725, QAR: 3.64, BHD: .376, OMR: .3845, JOD: .709 }[D.currency]; // عملات مثبتة على الدولار
-    var bud = function (b, m, t, s) { var n = abAmt(b.amount), mn = D.currency === 'USD' ? C.minDaily || 0 : 0; if (PEG && C.minDaily && n > 0 && (b.type === 'lifetime' ? n / span() : n) < C.minDaily * PEG) add('warn', fmt(S.iMinAbout, money(C.minDaily * PEG, D.currency)), t, s); if (b.amount === '' || b.amount == null) add('err', m, t, s); else if (!(n > 0)) add('err', S.iAmt, t, s); else if (mn && (b.type === 'lifetime' ? n / span() : n) < mn) add('err', fmt(S.iMinDaily, money(mn, D.currency)), t, s); if (b.type === 'lifetime' && !c.endDate) add('err', S.iLifeEnd, t, s); };
+    var bud = function (b, m, t, s) { var n = abAmt(b.amount, D.currency), mn = D.currency === 'USD' ? C.minDaily || 0 : 0; if (PEG && C.minDaily && n > 0 && (b.type === 'lifetime' ? n / span() : n) < C.minDaily * PEG) add('warn', fmt(S.iMinAbout, money(C.minDaily * PEG, D.currency)), t, s); if (b.amount === '' || b.amount == null) add('err', m, t, s); else if (!(n > 0)) add('err', S.iAmt, t, s); else if (mn && (b.type === 'lifetime' ? n / span() : n) < mn) add('err', fmt(S.iMinDaily, money(mn, D.currency)), t, s); if (b.type === 'lifetime' && !c.endDate) add('err', S.iLifeEnd, t, s); };
     if (cbo) bud(c.budget, S.iBudget, 'campaign');
     if (c.endDate && c.endDate <= A.now) add('err', S.iPast, 'campaign'); else if (c.startDate && c.endDate && c.endDate <= c.startDate) add('err', S.iDates, 'campaign');
     if (/^\d{4}-\d\d-\d\d$/.test(c.offerEnd || '')) { if (c.offerEnd < String(A.now).slice(0, 10)) add('warn', fmt(S.iOfferPast, '\u2068' + c.offerEnd + '\u2069'), 'campaign'); else if (!c.endDate || c.endDate.slice(0, 10) > c.offerEnd) add('warn', fmt(S.iOffer, '\u2068' + c.offerEnd + '\u2069'), 'campaign'); }
-    if ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') && !(abAmt(c.bidAmount) > 0)) add('err', S.iBid, 'campaign');
+    if ((c.bidStrategy === 'LOWEST_COST_WITH_BID_CAP' || c.bidStrategy === 'COST_CAP') && !(abAmt(c.bidAmount, D.currency) > 0)) add('err', S.iBid, 'campaign');
     if (c.bidStrategy === 'LOWEST_COST_WITH_MIN_ROAS' && !(+c.roasFloor > 0)) add('err', S.iRoas, 'campaign');
     var kd = kindOf(), evs = (S.eventsP || {})[D.platform] || {}; if (gk() && (D.adSets.length > 1 || (D.adSets[0] || { ads: [] }).ads.length > 1)) add('err', S.iKindOne, 'campaign');
     if (kd === 'smart') { if (D.adSets.length > 1) add('err', S.iSmartOne, 'campaign'); if (['conversions', 'lead_generation', 'app_promotion'].indexOf(c.goal) < 0) add('err', S.iSmartGoal, 'campaign'); else if (c.goal === 'lead_generation' && !c.pixelId) add('err', S.iPixel, 'campaign'); if (c.goal !== 'app_promotion' && !evs[c.event]) add('err', S.iEvent, 'campaign'); }
@@ -137,7 +142,7 @@ window.abAmt = function (s) {
     }
     // ---- مستشار الحملة: قواعد مبنية على توصيات المنصات ودراسات حالة B2B (مش أخطاء: مابتمنعش الإطلاق)
     var A2 = S.adv || {}, pf = D.platform, tip = function (key, t, s2, a2) { if (A2[key]) add('tip', A2[key], t, s2, a2); };
-    var dailyOf = function (st) { return cbo ? abAmt(c.budget.amount) / Math.max(1, D.adSets.length) : abAmt(st.budget.amount); };
+    var dailyOf = function (st) { return cbo ? abAmt(c.budget.amount, D.currency) / Math.max(1, D.adSets.length) : abAmt(st.budget.amount, D.currency); };
     if ((pf === 'linkedin' || pf === 'meta') && ['traffic', 'engagement'].indexOf(c.goal) >= 0 && C.goals.indexOf('lead_generation') >= 0) tip('leadGoal', 'campaign');
     if (pf === 'meta' && D.adSets.length > 3) tip('consolidate', 'campaign');
     if ((pf === 'meta' || pf === 'tiktok') && ['lead_generation', 'conversions'].indexOf(c.goal) >= 0) tip('learning', 'campaign');
@@ -166,7 +171,7 @@ window.abAmt = function (s) {
   /** أيام الحملة من الآن (أو البداية) حتى النهاية. 1 إن لم تُحدد نهاية */
   function span() { var c = D.campaign, s = c.startDate > A.now ? c.startDate : A.now; return c.endDate ? Math.max(1, Math.ceil((new Date(c.endDate) - new Date(s)) / 864e5)) : 1; }
   /** [يومي, إجمالي ثابت] لكل ما سيُصرف فعلًا */
-  function spend() { var cbo = D.campaign.budgetLevel === 'campaign' && C.cbo, r = [0, 0]; (cbo ? [D.campaign] : D.adSets).forEach(function (x) { r[x.budget.type === 'lifetime' ? 1 : 0] += abAmt(x.budget.amount); }); return r; }
+  function spend() { var cbo = D.campaign.budgetLevel === 'campaign' && C.cbo, r = [0, 0]; (cbo ? [D.campaign] : D.adSets).forEach(function (x) { r[x.budget.type === 'lifetime' ? 1 : 0] += abAmt(x.budget.amount, D.currency); }); return r; }
   var setName = function (si) { return D.adSets[si].name || fmt(S.setN, si + 1); };
   var adName = function (si, ai) { return D.adSets[si].ads[ai].name || fmt(S.adN, ai + 1); };
 
@@ -179,7 +184,7 @@ window.abAmt = function (s) {
       + '<span class="text-[11px] rounded bg-ink-100 text-ink-700 px-1.5 py-0.5">' + esc(A.platformLabel) + ' · ' + esc(D.accName) + ' · ' + esc(D.currency) + '</span>'
       + (locked ? '<span class="text-[11px] rounded bg-lime-100 text-lime-800 px-1.5 py-0.5">' + esc(S.lockedTag) + '</span>' : '')
       + '<span id="ab-save" class="text-xs text-ink-500 ms-auto">' + esc(locked ? '' : S.autosave) + '</span>'
-      + '<span id="ab-tools" class="flex gap-2"></span></div>'
+      + '<span id="ab-tools" class="flex flex-wrap gap-2"></span></div>'
       + '<div class="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_340px] items-start">'
       + '<aside class="card p-3 xl:sticky xl:top-4" id="ab-tree">' + tree(iss) + '</aside>'
       + '<main id="ab-editor" class="space-y-4">' + editor() + '</main>'
@@ -196,9 +201,9 @@ window.abAmt = function (s) {
         + (t === 'campaign' || locked ? '' : '<span class="ab-tact hidden group-hover:flex shrink-0"><button type="button" data-x="dup|' + t + '|' + s + '|' + (a == null ? '' : a) + '" class="p-1 text-ink-400 hover:text-ink-900" title="' + esc(S.duplicate) + '" aria-label="' + esc(S.duplicate) + '">⧉</button><button type="button" data-x="del|' + t + '|' + s + '|' + (a == null ? '' : a) + '" class="p-1 text-ink-400 hover:text-red-600" title="' + esc(S.del) + '">✕</button></span>') + '</div>';
     };
     var cbo = D.campaign.budgetLevel === 'campaign' && C.cbo;
-    var h = item('campaign', null, null, D.campaign.name || S.untitled, cbo && D.campaign.budget.amount ? money(abAmt(D.campaign.budget.amount), D.currency) : '', '▣', 0);
+    var h = item('campaign', null, null, D.campaign.name || S.untitled, cbo && D.campaign.budget.amount ? money(abAmt(D.campaign.budget.amount, D.currency), D.currency) : '', '▣', 0);
     D.adSets.forEach(function (st, si) {
-      h += item('adset', si, null, setName(si), !cbo && st.budget.amount ? money(abAmt(st.budget.amount), D.currency) : '', '◫', 1);
+      h += item('adset', si, null, setName(si), !cbo && st.budget.amount ? money(abAmt(st.budget.amount, D.currency), D.currency) : '', '◫', 1);
       st.ads.forEach(function (ad, ai) { h += item('ad', si, ai, adName(si, ai), ad.format === 'video' ? '▶' : ad.format === 'carousel' ? '⧉' : '', '▭', 2); });
       if (!locked) h += '<button type="button" data-x="addad|' + si + '" class="text-xs link py-1" style="padding-inline-start:' + (2 * 14 + 10) + 'px">+ ' + esc(S.addAd) + '</button>';
     });

@@ -5,7 +5,11 @@
  */
 
 /** خطأ في مدخلات المستخدم: نصه يُعرض كما هو (بعكس أخطاء الخدمة) */
-class GmbInputException extends RuntimeException {}
+class GmbInputException extends RuntimeException
+{
+    public $row = null; // رقم السطر الذي فيه الخطأ، من الصفر
+    public static function at(string $m, int $row): self { $e = new self($m); $e->row = $row; return $e; }
+}
 
 /** رسالة خطأ من Google للمستخدم. رفض البيانات يعرض ملاحظة الخدمة لأنها تحدد الحقل */
 function gmb_err(Throwable $ex, bool $write = false): string
@@ -14,8 +18,62 @@ function gmb_err(Throwable $ex, bool $write = false): string
     $s = $ex instanceof ZernioException ? (int)$ex->status : 0; $m = ph_err($ex, $write);
     if ($s === 401 || $s === 403) return t('رفضت Google الطلب لأن ربط الحساب يحتاج إلى مراجعة. أعد ربط حساب Google Business من صفحة الحسابات.');
     if ($s !== 400 && $s !== 422) return $m;
+    if (!$write) return t('لم تقبل Google طلب قراءة هذه البيانات. حدّث الصفحة بعد دقائق، وإن تكرر ذلك فأعد ربط الحساب من صفحة الحسابات.'); // قراءة: العضو لم يُدخل قيمة ليراجعها
     $note = trim((string)preg_replace('/^[^:]{0,60}\(\d+\):\s*/u', '', $ex->getMessage()));
-    return $m . ($note !== '' && $note[0] !== '{' && $note[0] !== '[' ? ' ' . t('ملاحظة المزود: %s', mb_substr($note, 0, 200)) : '');
+    return $m . ($note !== '' && $note[0] !== '{' && $note[0] !== '[' ? ' ' . t('ملاحظة المزود: %s', mb_substr(gmb_field_names($note), 0, 200)) : '');
+}
+
+/** المواعيد الخاصة لفرع بعد إضافة مواعيد جديدة: اليوم المذكور في الجديد يأخذ الجديد، وما عداه يبقى */
+function gmb_special_merge(array $old, array $new): array
+{
+    $day = function (string $d, int $n): string { return (new DateTime($d))->modify(($n < 0 ? '' : '+') . $n . ' day')->format('Y-m-d'); };
+    $taken = []; foreach ($new as $p) { $s = gmb_date_str($p['startDate'] ?? null); $e = !empty($p['closed']) ? (gmb_date_str($p['endDate'] ?? null) ?: $s) : $s; for ($i = 0; $s <= $e && $i < 400; $i++) { $taken[$s] = 1; $s = $day($s, 1); } }
+    $out = [];
+    foreach ($old as $p) {
+        $s = gmb_date_str($p['startDate'] ?? null); if ($s === '' || (int)$s < 1) { $out[] = $p; continue; }
+        if (empty($p['closed'])) { if (!isset($taken[$s])) $out[] = $p; continue; }
+        // فترة مغلقة طويلة: يُقتطع منها اليوم الجديد وحده
+        $e = gmb_date_str($p['endDate'] ?? null) ?: $s; $from = null; $hit = false; $parts = [];
+        for ($d = $s, $i = 0; $d <= $e && $i < 800; $i++, $d = $day($d, 1)) { if (isset($taken[$d])) { $hit = true; if ($from !== null) $parts[] = [$from, $day($d, -1)]; $from = null; } elseif ($from === null) $from = $d; }
+        if (!$hit) { $out[] = $p; continue; } if ($from !== null) $parts[] = [$from, $e];
+        foreach ($parts as [$a, $b]) $out[] = ['startDate' => gmb_date_obj($a), 'endDate' => gmb_date_obj($b)] + $p;
+    }
+    return array_merge($out, $new);
+}
+/** أيام في القديم ليست في الجديد، ولم تمضِ: ما سيُحذف عند الاستبدال */
+function gmb_special_lost(array $old, array $new): array
+{
+    $have = array_map(function ($p) { return gmb_date_str($p['startDate'] ?? null); }, $new); $out = [];
+    foreach ($old as $p) { $s = gmb_date_str($p['startDate'] ?? null); $e = gmb_date_str($p['endDate'] ?? null) ?: $s; if ($e >= date('Y-m-d') && !in_array($s, $have, true)) $out[] = $s; }
+    return $out;
+}
+/** محتوى قسم كما هو على Google الآن، نصًا يقرأه العضو عند التعارض */
+function gmb_brief(string $action, $x): string
+{
+    $r = [];
+    if ($action === 'basic') { $b = gmb_basic_part($x); foreach ([t('الهاتف'), t('الموقع الإلكتروني'), t('الوصف')] as $i => $l) $r[] = $l . ': ' . ($b[$i] !== '' ? mb_substr($b[$i], 0, 300) : '-'); }
+    elseif ($action === 'hours') { $h = gmb_hours_by_day((array)($x['regularHours']['periods'] ?? [])); foreach (gmb_days() as $k => $l) $r[] = $l . ': ' . (implode('، ', array_map(function ($w) { return $w['from'] . '-' . $w['to']; }, $h[$k] ?? [])) ?: t('مغلق')); }
+    elseif ($action === 'special') { foreach ((array)($x['specialHours']['specialHourPeriods'] ?? []) as $p) { $s = gmb_date_str($p['startDate'] ?? null); $e = gmb_date_str($p['endDate'] ?? null); $r[] = $s . (!empty($p['closed']) && $e > $s ? ' - ' . $e : '') . ': ' . (!empty($p['closed']) ? t('مغلق') : gmb_time($p['openTime'] ?? []) . '-' . gmb_time($p['closeTime'] ?? [])); } }
+    elseif ($action === 'attributes') { foreach ((array)$x as $a) if (!empty($a['values'][0])) $r[] = ucfirst(str_replace('_', ' ', preg_replace('#^attributes/#', '', (string)($a['name'] ?? '')))); }
+    elseif ($action === 'services') { foreach ((array)$x as $s) if (($n = (string)($s['freeFormServiceItem']['label']['displayName'] ?? '')) !== '') { $p = gmb_money($s['price'] ?? null); $r[] = $n . ($p !== '' ? ' | ' . $p : ''); } }
+    elseif ($action === 'menu') { foreach ((array)($x[0]['sections'] ?? []) as $s) foreach ((array)($s['items'] ?? []) as $i) if (($n = (string)($i['labels'][0]['displayName'] ?? '')) !== '') { $p = gmb_money($i['attributes']['price'] ?? null); $r[] = ($s['labels'][0]['displayName'] ?? '') . ' | ' . $n . ($p !== '' ? ' | ' . $p : ''); } }
+    $n = count($r); if ($n > 40) $r = array_merge(array_slice($r, 0, 40), [t('وغيرها: %s', $n - 40)]);
+    return implode("\n", $r) ?: t('لا شيء');
+}
+/** أيام الأسبوع بترتيب العرض: يبدأ بأول يوم بعد عطلة الدولة */
+function gmb_week(): array
+{
+    $d = gmb_days(); $k = array_keys($d); $map = ['mon' => 0, 'tue' => 1, 'wed' => 2, 'thu' => 3, 'fri' => 4, 'sat' => 5, 'sun' => 6]; $w = array_map(function ($x) use ($map) { return $map[$x] ?? 6; }, (array)(cx('weekend') ?: [])); $at = 0;
+    foreach ($w as $x) if (!in_array(($x + 1) % 7, $w, true)) $at = ($x + 1) % 7;
+    $o = []; for ($i = 0; $i < 7; $i++) $o[$k[($at + $i) % 7]] = $d[$k[($at + $i) % 7]]; return $o;
+}
+
+/** أسماء حقول Google بلغة العضو */
+function gmb_field_names(string $s): string
+{
+    $s = strtr($s, ['phone_numbers.primary_phone' => t('رقم الهاتف'), 'phoneNumbers.primaryPhone' => t('رقم الهاتف'), 'website_uri' => t('الموقع الإلكتروني'), 'websiteUri' => t('الموقع الإلكتروني'), 'profile.description' => t('الوصف'), 'regular_hours' => t('مواعيد العمل'), 'regularHours' => t('مواعيد العمل'), 'special_hours' => t('المواعيد الخاصة'), 'specialHours' => t('المواعيد الخاصة'),
+        'INVALID_PHONE_NUMBER' => t('رقم غير صحيح'), 'INVALID_URL' => t('رابط غير صحيح'), 'PHONE_NUMBER_IN_DESCRIPTION' => t('يحتوي على رقم هاتف')]);
+    return trim((string)preg_replace('/^fieldViolations:\s*/i', '', $s));
 }
 
 /** توقيع عنصر عرضناه للعضو (تقييم، صورة، رابط): يمنع إرسال معرّف لم يظهر له */
@@ -63,7 +121,7 @@ function gmb_accounts(Zernio $z): array
 /** فروع (Locations) حساب جوجل بيزنس */
 function gmb_locations(Zernio $z, string $accountId): array
 {
-    return $z->request('GET', '/v1/accounts/' . rawurlencode($accountId) . '/gmb-locations', ['limit' => 100]);
+    return $z->request('GET', '/v1/accounts/' . rawurlencode($accountId) . '/gmb-locations', ['limit' => 500]); // الحد الأعلى المتاح، وما زاد عنه يظهر له تنبيه
 }
 
 /**
@@ -76,23 +134,23 @@ function gmb_location_options(Zernio $z, array $accounts): array
     foreach ($accounts as $a) {
         $accId = (string)($a['_id'] ?? '');
         $accName = trim((string)($a['displayName'] ?? $a['username'] ?? $accId));
-        $locs = []; $bad = false;
+        $locs = []; $bad = false; $st = 0;
         try {
             $r = gmb_locations($z, $accId);
             $locs = $r['locations'] ?? [];
             $sel = (string)($r['selectedLocationId'] ?? '');
         } catch (ZernioException $ex) {
-            $sel = ''; $bad = true; error_log('gmb locations: ' . mb_substr($ex->getMessage(), 0, 300));
+            $sel = ''; $bad = true; $st = (int)$ex->status; error_log('gmb locations: ' . mb_substr($ex->getMessage(), 0, 300));
         }
         if (!$locs) {
-            $out[] = ['key' => $accId . '|', 'account' => $accId, 'location' => $sel, 'label' => $accName, 'failed' => $bad];
+            $out[] = ['key' => $accId . '|', 'account' => $accId, 'location' => $sel, 'label' => $accName, 'failed' => $bad, 'st' => $st];
             continue;
         }
         foreach ($locs as $l) {
             $name = trim((string)($l['name'] ?? ''));
             $label = $name ?: $accName;
             if (!empty($l['address'])) $label .= ' · ' . $l['address'];
-            $out[] = ['key' => $accId . '|' . ($l['id'] ?? ''), 'account' => $accId, 'location' => (string)($l['id'] ?? ''), 'label' => $label];
+            $out[] = ['key' => $accId . '|' . ($l['id'] ?? ''), 'account' => $accId, 'location' => (string)($l['id'] ?? ''), 'label' => $label] + (!empty($r['hasMore']) ? ['more' => $accName] : []);
         }
     }
     return $out;
@@ -119,6 +177,10 @@ function gmb_pick_location(array $options, bool $allowAll = false): ?array
 function gmb_options_note(array $options): void
 {
     $bad = array_filter($options, function ($o) { return !empty($o['failed']); });
+    if ($m = array_unique(array_filter(array_column($options, 'more')))) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4" role="status">' . e(t('تظهر أول 500 فرع فقط من: %s', implode('، ', $m))) . '</div>';
+    // ربط مرفوض يحتاج تجديدًا، وعطل مؤقت يحتاج انتظارًا
+    $auth = array_filter($bad, function ($o) { return in_array($o['st'] ?? 0, [401, 403], true); }); $bad = array_diff_key($bad, $auth);
+    if ($auth) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4 flex flex-wrap items-center gap-3" role="alert"><span class="me-auto">' . e(t('رفضت Google ربط هذه الحسابات، فلم تظهر فروعها: %s', implode('، ', array_column($auth, 'label')))) . '</span>' . (can('accounts.manage') ? '<a class="btn-ghost !py-1.5" href="' . e(url('accounts')) . '">' . e(t('أعد الربط')) . '</a>' : '') . '</div>';
     if ($bad) echo '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-sm mb-4" role="status">' . e(t('تعذّر تحميل فروع هذه الحسابات، فالقائمة قد تكون ناقصة: %s', implode('، ', array_column($bad, 'label')))) . '</div>';
 }
 
@@ -145,6 +207,7 @@ function gmb_location_picker(array $options, ?array $current, string $page, bool
 /** صندوق: مفيش حساب جوجل بيزنس مربوط (زرار الربط لصاحب الشركة بس) */
 function gmb_no_account_box(): void
 {
+    if (function_exists('acc_allowed') && acc_allowed() !== null) { echo '<div class="ds-state"><p class="ds-state-title">' . e(t('لا يوجد حساب Google Business ضمن الحسابات المتاحة لك')) . '</p><p class="ds-state-text">' . e(t('اطلب من مالك الشركة أن يتيح لك الحساب من صفحة الفريق.')) . '</p></div>'; return; }
     ?>
     <div class="ds-state">
       <div class="ds-state-ico">
@@ -238,11 +301,29 @@ function gmb_stars(int $n, string $cls = 'w-4 h-4'): string
 
 /* ---------- بيانات الفرع ---------- */
 
+/** رابط بحروف عربية في النطاق أو المسار يُحوَّل إلى صيغته القياسية، وما عداه كما كُتب */
+function gmb_url(string $u): string
+{
+    if (!preg_match('/[^\x20-\x7e]/', $u) || !preg_match('~^(https?://)([^/?#]+)(.*)$~isu', $u, $m)) return $u;
+    if (preg_match('/[^\x20-\x7e]/', $m[2]) && function_exists('idn_to_ascii')) $m[2] = (string)(@idn_to_ascii($m[2], 0, INTL_IDNA_VARIANT_UTS46) ?: $m[2]);
+    return $m[1] . $m[2] . preg_replace_callback('/[^\x20-\x7e]+/', function ($x) { return rawurlencode($x[0]); }, $m[3]);
+}
+const GMB_READ_MASK = 'name,title,phoneNumbers,websiteUri,regularHours,specialHours,profile,categories,serviceItems,metadata,openInfo,storefrontAddress';
+
+/** جلب أقسام الفرع معًا إلى الكاش، على الاتصال الذي يتبعه الحساب: زمن الصفحة = أبطأ طلب لا مجموعها */
+function gmb_prefetch(Zernio $z, string $acc, array $subs): void
+{
+    try {
+        $c = $z; if ($z instanceof ZernioMulti && $z->isMulti()) { $id = $z->connectionOf($acc); if ($id === null) return; $c = $z->client($id); }
+        $c->prefetch(array_map(function ($s) use ($acc) { return [gmb_path($acc, $s[0]), $s[1]]; }, $subs));
+    } catch (Throwable $e) {} // تسريع فقط
+}
+
 function gmb_location_details(Zernio $z, string $accountId, string $locationId): array
 {
     return $z->request('GET', gmb_path($accountId, 'gmb-location-details'), [
         'locationId' => $locationId ?: null,
-        'readMask' => 'name,title,phoneNumbers,websiteUri,regularHours,specialHours,profile,categories,serviceItems,metadata,openInfo,storefrontAddress',
+        'readMask' => GMB_READ_MASK,
     ]);
 }
 
@@ -404,15 +485,15 @@ function gmb_switcher(array $options, ?array $loc, string $page): void
         <div class="relative w-full sm:w-auto" id="gl-sw">
           <button type="button" id="gl-sw-btn" class="w-full sm:w-auto flex items-center gap-2 rounded-xl border border-ink-200 bg-white hover:border-brand-400 hover:shadow-sm px-3 py-2 text-sm transition" aria-controls="gl-sw-pop" aria-expanded="false">
             <svg class="w-4 h-4 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.7 16.7L13.4 21a2 2 0 01-2.8 0l-4.3-4.3a8 8 0 1111.4 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span class="font-medium text-ink-800"><?= e(t('%s فروع', count($options))) ?></span>
+            <span class="font-medium text-ink-800"><?= e(t('عدد الفروع: %s', count($options))) ?></span>
             <span class="text-ink-500 text-xs"><?= e(t('بدّل')) ?></span>
             <svg class="w-4 h-4 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
           </button>
           <div id="gl-sw-pop" class="absolute end-0 top-full mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-ink-200 bg-white shadow-xl z-40 p-2" style="display:none">
-            <input id="gl-sw-q" type="search" class="input !mt-0 mb-2" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" aria-label="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" autocomplete="off">
-            <div id="gl-sw-list" class="max-h-80 overflow-y-auto space-y-0.5">
-              <?php foreach ($options as $o): [$n, $a] = $splitLabel($o['label']); $cur = $loc && $o['key'] === $loc['key']; ?>
-                <a <?= $cur ? 'aria-current="page"' : '' ?> href="<?= e(url($page, ['loc' => $o['key']])) ?>" data-q="<?= e(mb_strtolower($o['label'])) ?>"
+            <input id="gl-sw-q" type="search" role="combobox" aria-expanded="true" aria-controls="gl-sw-list" aria-autocomplete="list" class="input !mt-0 mb-2" placeholder="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" aria-label="<?= e(t('دوّر على فرع بالاسم أو العنوان...')) ?>" autocomplete="off">
+            <div id="gl-sw-list" role="listbox" aria-label="<?= e(t('الفروع')) ?>" class="max-h-80 overflow-y-auto space-y-0.5">
+              <?php foreach ($options as $oi => $o): [$n, $a] = $splitLabel($o['label']); $cur = $loc && $o['key'] === $loc['key']; ?>
+                <a id="gl-o<?= (int)$oi ?>" role="option" aria-selected="<?= $cur ? 'true' : 'false' ?>" <?= $cur ? 'aria-current="page"' : '' ?> href="<?= e(url($page, ['loc' => $o['key']])) ?>" data-q="<?= e(mb_strtolower($o['label'])) ?>"
                    class="gl-sw-it flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-ink-50 <?= $cur ? 'bg-brand-50' : '' ?>">
                   <span class="w-9 h-9 shrink-0 rounded-lg <?= $cur ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600' ?> flex items-center justify-center font-bold"><?= e(mb_substr($n, 0, 1)) ?></span>
                   <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-ink-900 truncate"><?= e($n) ?></span><?php if ($a !== ''): ?><span class="block text-xs text-ink-500 truncate"><?= e($a) ?></span><?php endif; ?></span>
@@ -425,4 +506,88 @@ function gmb_switcher(array $options, ?array $loc, string $page): void
         </div>
     <script src="assets/gmb-switch.js?v=<?= asset_v('assets/gmb-switch.js') ?>"></script>
     <?php
+}
+
+/** أرقام العناصر الأصلية المرسلة مع السطور ("3,-,0.2"): السطر يبقى مربوطًا بعنصره ولو تغيّر اسمه. null = لم تُرسل */
+function gmb_src(string $s, int $lines): ?array
+{
+    if ($s === '') return null; $l = explode(',', $s); return count($l) === $lines ? $l : null;
+}
+/** سعر السطر: عملة العنصر الأصلية تبقى ما لم يغيّر العضو خانة العملة بنفسه، فلا تتوحد عملتان مختلفتان */
+function gmb_row_price(array $price, ?array $old, string $cur, string $cur0): array
+{
+    $c = (string)($old['currencyCode'] ?? ''); return ['currencyCode' => $c !== '' && $cur === $cur0 ? $c : $cur] + $price;
+}
+function gmb_lines(string $t): array { return array_values(array_filter(preg_split('/\r\n|\r|\n/', $t), function ($l) { return trim($l) !== ''; })); }
+
+/** سطور "اسم | سعر" إلى خدمات. $old: الخدمات الحالية على Google، نحافظ منها على الوصف والتصنيف. $rows: رقم كل سطر في القائمة الجديدة */
+function gmb_parse_services(string $text, string $currency, array $old, string $src = '', string $cur0 = '', array &$rows = []): array
+{
+    $items = []; $by = []; $rows = []; $fix = []; $lines = gmb_lines($text); $ids = gmb_src($src, count($lines)); $free = [];
+    foreach ($old as $i => $s) {
+        $nm = (string)($s['freeFormServiceItem']['label']['displayName'] ?? '');
+        if (!empty($s['structuredServiceItem']['serviceTypeId']) || $nm === '') { $fix[$i] = $s; continue; } // خدمات Google الجاهزة، وما لا تعرضه الصفحة، يبقى كما هو وفي مكانه
+        $free[$i] = $s;
+    }
+    foreach ($free as $i => $s) if (!$ids || !in_array((string)$i, $ids, true)) $by[mb_strtolower((string)$s['freeFormServiceItem']['label']['displayName'])][] = $s;
+    foreach ($lines as $n => $line) {
+        $parts = array_map('trim', explode('|', $line)); $pr = count($parts) > 1 ? (string)array_pop($parts) : ''; $name = implode(' / ', $parts);
+        if ($name === '') throw GmbInputException::at(t('السطر %s بلا اسم.', $n + 1), $n);
+        if (mb_strlen($name) > 140) throw GmbInputException::at(t('اسم الخدمة «%s» أطول من 140 حرفًا.', mb_substr($name, 0, 40) . '…'), $n);
+        $price = gmb_price_parse($pr); if ($price === false) throw GmbInputException::at(t('سعر «%1$s» غير صحيح: %2$s', $name, $pr), $n);
+        $k = mb_strtolower($name); $o = $ids && ctype_digit($ids[$n]) ? (int)$ids[$n] : -1;
+        if (isset($free[$o])) { $it = $free[$o]; unset($free[$o]); } else $it = !empty($by[$k]) ? array_shift($by[$k]) : ['freeFormServiceItem' => ['category' => '', 'label' => []]];
+        $it['freeFormServiceItem']['label']['displayName'] = $name;
+        if ($price) $it['price'] = gmb_row_price($price, $it['price'] ?? null, $currency, $cur0); else unset($it['price']);
+        $items[] = $it;
+    }
+    // كل خدمة ثابتة تعود إلى رقمها الأصلي، والمكتوبة تملأ ما حولها بترتيبها
+    $out = []; foreach ($items as $it) { while (isset($fix[count($out)])) { $k = count($out); $out[] = $fix[$k]; unset($fix[$k]); } $rows[] = (string)count($out); $out[] = $it; }
+    foreach ($fix as $x) $out[] = $x; return $out;
+}
+/** ما نقارنه بين المكتوب والمقروء بعده: الأسماء والأسعار بترتيبها */
+function gmb_services_sig(array $l): array
+{
+    return array_map(function ($s) { return [(string)($s['structuredServiceItem']['serviceTypeId'] ?? ''), (string)($s['freeFormServiceItem']['label']['displayName'] ?? ''), gmb_money($s['price'] ?? null), empty($s['price']) ? '' : (string)($s['price']['currencyCode'] ?? '')]; }, array_values($l));
+}
+/** سطور "القسم | الصنف | السعر" إلى أول منيو. الأصناف والأقسام التي لا تعرضها الصفحة (بلا اسم) تبقى */
+function gmb_parse_menu(string $text, string $currency, array $first, string $src = '', string $cur0 = '', array &$rows = []): array
+{
+    $lines = gmb_lines($text); $ids = gmb_src($src, count($lines)); $rows = []; $osec = array_values((array)($first['sections'] ?? [])); $old = []; $by = []; $secBy = []; $keep = []; $keepSec = [];
+    foreach ($osec as $si => $sx) {
+        $sl = (string)($sx['labels'][0]['displayName'] ?? ''); $its = array_values((array)($sx['items'] ?? []));
+        if ($sl === '' || !$its) { $keepSec[] = $sx; continue; }
+        $secBy[mb_strtolower($sl)] = $si;
+        foreach ($its as $ii => $ix) { $nm = (string)($ix['labels'][0]['displayName'] ?? ''); if ($nm === '') { $keep[$si][] = $ix; continue; } $old["$si.$ii"] = $ix; if (!$ids || !in_array("$si.$ii", $ids, true)) $by[mb_strtolower($sl . '|' . $nm)][] = $ix; }
+    }
+    $sections = []; $from = []; $at = [];
+    foreach ($lines as $n => $line) {
+        $parts = array_map('trim', explode('|', $line));
+        if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') throw GmbInputException::at(t('السطر %s ناقص. اكتب القسم والصنف.', $n + 1), $n);
+        if (count($parts) > 3) $parts = [$parts[0], implode(' | ', array_slice($parts, 1, -1)), end($parts)]; // | داخل اسم الصنف
+        $k = mb_strtolower($parts[0] . '|' . $parts[1]); $o = $ids[$n] ?? '-';
+        if (isset($old[$o])) { $item = $old[$o]; unset($old[$o]); $from[$parts[0]][] = (int)$o; } else $item = !empty($by[$k]) ? array_shift($by[$k]) : [];
+        $item['labels'] = $item['labels'] ?? [[]]; $item['labels'][0]['displayName'] = $parts[1];
+        $price = gmb_price_parse($parts[2] ?? ''); if ($price === false) throw GmbInputException::at(t('سعر «%1$s» غير صحيح: %2$s', $parts[1], $parts[2]), $n);
+        if ($price) { $item['attributes'] = (array)($item['attributes'] ?? []); $item['attributes']['price'] = gmb_row_price($price, $item['attributes']['price'] ?? null, $currency, $cur0); }
+        else unset($item['attributes']['price']);
+        $sections[$parts[0]][] = $item; $at[] = [$parts[0], count($sections[$parts[0]]) - 1];
+    }
+    if (!$sections) throw new GmbInputException(t('اكتب صنف واحد على الأقل بالشكل: القسم | الصنف | السعر'));
+    $secs = []; $pos = []; $used = []; foreach ($sections as $sn => $_) if (isset($secBy[mb_strtolower((string)$sn)])) $used[$secBy[mb_strtolower((string)$sn)]] = 1;
+    foreach ($sections as $sn => $its) {
+        $si = $secBy[mb_strtolower((string)$sn)] ?? null;
+        if ($si === null) foreach ($from[$sn] ?? [] as $f) if (empty($used[$f])) { $si = $f; $used[$f] = 1; break; } // قسم تغيّر اسمه
+        $sx = $si === null ? [] : $osec[$si]; $sx['labels'] = $sx['labels'] ?? [[]]; $sx['labels'][0]['displayName'] = (string)$sn;
+        $sx['items'] = array_merge($its, $si === null ? [] : ($keep[$si] ?? [])); if ($si !== null) unset($keep[$si]); $pos[$sn] = count($secs); $secs[] = $sx;
+    }
+    foreach ($keep as $si => $its) { $sx = $osec[$si]; $sx['items'] = $its; $secs[] = $sx; }
+    foreach ($at as [$sn, $i]) $rows[] = $pos[$sn] . '.' . $i;
+    $first['sections'] = array_merge($secs, $keepSec); return $first;
+}
+function gmb_menu_sig(array $menus): array
+{
+    $o = [(string)($menus[0]['labels'][0]['displayName'] ?? '')];
+    foreach ((array)($menus[0]['sections'] ?? []) as $s) $o[] = [(string)($s['labels'][0]['displayName'] ?? ''), array_map(function ($i) { $p = $i['attributes']['price'] ?? null; return [(string)($i['labels'][0]['displayName'] ?? ''), gmb_money($p), empty($p) ? '' : (string)($p['currencyCode'] ?? '')]; }, array_values((array)($s['items'] ?? [])))];
+    return $o;
 }

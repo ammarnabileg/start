@@ -13,7 +13,7 @@ const MF_DUE = '/تجديد|تنتهي|ينتهي|انتهاء|\b(renew(al|als|s
 const MF_DUE_NO = '/password|passcode|verification|one[- ]time|\botp\b|reset link|sign[- ]?in|discount|\bsale\b|coupon|voucher|كلمة المرور|رمز التحقق|رمز الدخول|خصم|قسيمة/iu';
 
 /** تواريخ قريبة من كلمة انتهاء أو تجديد في النص: [وقت، هل ترتيب اليوم والشهر غير مؤكد] أو null */
-function mf_due_date(string $s): ?array
+function mf_due_date(string $s, int $ts = 0): ?array
 {
     static $mo = ['jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'may' => 5, 'jun' => 6, 'jul' => 7, 'aug' => 8, 'sep' => 9, 'oct' => 10, 'nov' => 11, 'dec' => 12, 'يناير' => 1, 'فبراير' => 2, 'مارس' => 3, 'أبريل' => 4, 'ابريل' => 4, 'إبريل' => 4, 'مايو' => 5, 'يونيو' => 6, 'يوليو' => 7, 'أغسطس' => 8, 'اغسطس' => 8, 'سبتمبر' => 9, 'أكتوبر' => 10, 'اكتوبر' => 10, 'نوفمبر' => 11, 'ديسمبر' => 12];
     $s = mb_substr(strtr($s, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']), 0, 20000);
@@ -23,6 +23,10 @@ function mf_due_date(string $s): ?array
     preg_match_all('~(?<![\d/.-])(\d{1,2})[-/.](\d{1,2})[-/.](20\d\d)(?!\d)~', $s, $a, PREG_SET_ORDER | PREG_OFFSET_CAPTURE); foreach ($a as $x) { $p = (int)$x[1][0]; $q = (int)$x[2][0]; if ($q > 12) $add($x[0][1], (int)$x[3][0], $p, $q); else $add($x[0][1], (int)$x[3][0], $q, $p, $p <= 12 && $p !== $q); }
     preg_match_all('~(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s-]+(?:of\s+)?(' . $M . ')[\s,،-]+(20\d\d)~iu', $s, $a, PREG_SET_ORDER | PREG_OFFSET_CAPTURE); foreach ($a as $x) $add($x[0][1], (int)end($x)[0], $mo[mb_strtolower($x[2][0])] ?? $mo[strtolower(substr($x[2][0], 0, 3))] ?? 0, (int)$x[1][0]);
     preg_match_all('~\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d\d)~i', $s, $a, PREG_SET_ORDER | PREG_OFFSET_CAPTURE); foreach ($a as $x) $add($x[0][1], (int)$x[3][0], $mo[strtolower(substr($x[1][0], 0, 3))], (int)$x[2][0]);
+    if (!$c && $ts) { // مدة نسبية: «ينتهي خلال 30 يومًا» تُحسب من تاريخ الرسالة. تُقبل بعد كلمة الانتهاء مباشرة فقط
+        $U = '(days?|weeks?|months?|يوم[اً]*|أيام|ايام|أسبوع[اً]*|أسابيع|اسابيع|شهر[اً]*|أشهر|اشهر|شهور)';
+        if (preg_match('/(?:expir(?:y|es|e|ing)|renew(?:al)?(?:\s+is)?(?:\s+due)?|due\s+for\s+renewal|ت?ينتهي|تنتهي|تجديد\S*)[^.\n]{0,40}?(?:within|in|خلال|بعد)\s+(?:the\s+next\s+)?(\d{1,3})\s*' . $U . '/iu', $s, $m)) { $n = (int)$m[1]; $n *= preg_match('/week|سبوع|سابيع/iu', $m[2]) ? 7 : (preg_match('/month|شهر|شهور/iu', $m[2]) ? 30 : 1); if ($n >= 1 && $n <= 400) return [$ts + $n * 86400, false]; }
+    }
     if (!$c) return null; sort($c); return [$c[0][1], $c[0][2]];
 }
 function mf_left(int $d): string { return $d === 0 ? t('اليوم') : ($d === 1 ? t('غدًا') : ($d === 2 ? t('بعد يومين') : ($d <= 10 ? t('بعد %s أيام', (string)$d) : t('بعد %s يومًا', (string)$d)))); }
@@ -42,7 +46,7 @@ function mf_read(int $uid, string $em, int $days): array
 function mf_ext(string $a, string $em): bool
 {
     if (!filter_var($a, FILTER_VALIDATE_EMAIL) || strcasecmp($a, $em) === 0 || preg_match(MF_BOT, $a)) return false; $d = mb_strtolower(substr((string)strrchr($a, '@'), 1)); $m = mb_strtolower(substr((string)strrchr($em, '@'), 1));
-    return $d !== $m || (bool)preg_match(MS_FREE, $d);
+    return $d !== $m || ms_free($d);
 }
 
 function mf_skip_key(int $uid, string $em): string { return 'mi_skip_' . $uid . '_' . uc_mail_key($em); }
@@ -77,53 +81,74 @@ function mf_text(string $k, string $n, string $sub, bool $ar): string
 
 function mf_scan(int $uid, string $em): array
 {
-    [$ms, $cut] = mf_read($uid, $em, 365); $now = time(); $in = []; $out = []; $q = []; $P = []; $cin = []; $want = []; $of = []; $co = []; $due = []; $skip = array_flip(mf_skips($uid, $em));
+    [$ms, $cut] = mf_read($uid, $em, 365); $r = mf_calc($ms, $cut, $uid, $em, time());
+    save_setting('mi_fn_' . $uid . '_' . uc_mail_key($em), json_encode(['t' => time()] + $r['n'])); return $r; // أرقام فقط لملخص الصباح، بلا أسماء ولا نصوص
+}
+const MF_ACK = '/^\W*(شكر[اً]*|وصل(ت|نا|ني)?|تم (الاستلام|استلام)|سن(راجع|طلع|درس|رد|عود)|سوف (نراجع|نرد)|thanks?|thank you|received|noted|we( will|\'ll) (review|get back|check)|i( will|\'ll) (review|get back|check)|will (review|check|revert|get back))/iu';
+/** رد قصير يفيد الاستلام فقط، لا قرارًا ولا سؤالًا */
+function mf_ack(string $s): bool { $s = trim((string)preg_replace('/\s+/u', ' ', $s)); $s = (string)preg_split('/(From:|من:|-----|_____|On .{5,60} wrote:)/u', $s, 2)[0]; return $s !== '' && mb_strlen($s) <= 160 && (bool)preg_match(MF_ACK, $s) && !preg_match('/[?؟]|موافق|نعتمد|اعتمد|approved|accept|proceed|go ahead|\bPO\b|غالي|مرتفع|expensive|discount|خصم/iu', $s); }
+function mf_dom(string $a): string { $d = mb_strtolower(substr((string)strrchr($a, '@'), 1)); return $d === '' || ms_free($d) ? mb_strtolower($a) : $d; }
+function mf_med(array $l): float { sort($l); $n = count($l); return $n ? ($n % 2 ? (float)$l[intdiv($n, 2)] : ($l[$n / 2 - 1] + $l[$n / 2]) / 2) : 0.0; }
+/** المعتاد في رد هذا العميل بالأيام: وسيط الزمن بين رسالتنا وأول رد بعدها. null إن قلّت الردود عن 3 */
+function mf_pace(array $out, array $in): ?float
+{
+    $g = []; $i = 0; $n = count($in); foreach ($out as $k => $t) { while ($i < $n && $in[$i] <= $t) $i++; if ($i >= $n) break; if (isset($out[$k + 1]) && $in[$i] > $out[$k + 1]) continue; if ($in[$i] - $t < 45 * 86400) $g[] = ($in[$i] - $t) / 86400; }
+    return count($g) < 3 ? null : mf_med($g);
+}
+function mf_calc(array $ms, bool $cut, int $uid, string $em, int $now): array
+{
+    $ind = []; $ack = []; $real = []; $dl = []; $vol = []; $in = []; $out = []; $q = []; $P = []; $cin = []; $want = []; $of = []; $co = []; $due = []; $skip = array_flip(mf_skips($uid, $em));
     $sub = function (string $s): string { return trim((string)preg_replace('/^(\s*(re|fw|fwd|رد|إعادة توجيه)\s*:\s*)+/iu', '', $s)); }; $isAr = function (string $s): bool { return (bool)preg_match('/\p{Arabic}/u', $s); };
     foreach (array_reverse($ms) as $x) { // من الأقدم إلى الأحدث
         $dt = (string)($x['subject'] ?? '') . " \n" . (string)($x['bodyPreview'] ?? ''); if (preg_match(MF_DUE, $dt) && !preg_match(MF_DUE_NO, $dt) && !preg_match(MF_AUTO, $dt)) $due[] = $x;
         $f = mi_who((array)($x['from'] ?? [])); $a = mb_strtolower($f['e']); $ts = (int)strtotime((string)($x['receivedDateTime'] ?? '')); $s = (string)($x['subject'] ?? ''); $cv = (string)($x['conversationId'] ?? ''); if (!$ts || $a === '') continue;
+        $dy = intdiv($now - $ts, 604800); if ($dy >= 0 && $dy < 12) { $mine = strcasecmp($a, $em) === 0; if ($mine || !preg_match(MF_BOT, $a)) $vol[$dy][$mine ? 1 : 0] = ($vol[$dy][$mine ? 1 : 0] ?? 0) + 1; }
         if (strcasecmp($a, $em) === 0) {
             $to = []; foreach ((array)($x['toRecipients'] ?? []) as $r) { $w = mi_who((array)$r); if (mf_ext($w['e'], $em)) $to[mb_strtolower($w['e'])] = $w; }
             if ($cv !== '') $co[$cv] = $ts; foreach ($to as $k => $w) { $out[$k][] = $ts; $P[$k]['n'] = $P[$k]['n'] ?? $w['n']; }
             if (!$to || $cv === '') continue; $txt = $s . ' ' . (string)($x['bodyPreview'] ?? '');
             if (isset($q[$cv])) { $q[$cv]['sent'][] = $ts; } elseif ($ts > $now - 90 * 86400 && preg_match(MF_QUOTE, $txt) && !preg_match(MF_BUY, $s)) $q[$cv] = ['id' => (string)$x['id'], 's' => $s, 'to' => $to, 't' => $ts, 'sent' => [], 'ar' => $isAr($txt)];
-        } elseif (mf_ext($a, $em) && !preg_match(MF_AUTO, $s)) { $in[$a][] = $ts; $P[$a] = ['n' => $f['n'], 'id' => (string)$x['id'], 's' => $s, 'ar' => $isAr($s . ' ' . (string)($x['bodyPreview'] ?? ''))]; if ($cv !== '') $cin[$cv] = $ts;
+        } elseif (mf_ext($a, $em) && !preg_match(MF_AUTO, $s)) { $in[$a][] = $ts; $dk = mf_dom($a); $dl[$dk] = $ts; if (mf_ack((string)($x['bodyPreview'] ?? ''))) $ack[$a] = $ts; else { $real[$a] = $ts; $ind[$dk . '|' . mb_strtolower($sub($s))] = $ts; } $P[$a] = ['n' => $f['n'], 'id' => (string)$x['id'], 's' => $s, 'ar' => $isAr($s . ' ' . (string)($x['bodyPreview'] ?? ''))]; if ($cv !== '' && ($ack[$a] ?? 0) !== $ts) $cin[$cv] = $ts;
             if (!empty($x['hasAttachments']) && $ts > $now - 90 * 86400 && preg_match(MF_QUOTE, $s . ' ' . (string)($x['bodyPreview'] ?? '')) && !preg_match(MF_BULK, (string)($x['bodyPreview'] ?? ''))) $of[] = ['id' => (string)$x['id'], 'n' => $f['n'], 'e' => $a, 's' => $s, 't' => $ts];
-            $tx = $s . " \n" . (string)($x['bodyPreview'] ?? ''); if (preg_match(MF_WANT, $tx) && !preg_match(MF_BULK, $tx)) $want[$a] = ['t' => $ts, 'cv' => $cv] + $P[$a]; }
+            $tx = $s . " \n" . (string)($x['bodyPreview'] ?? ''); $me = false; foreach ((array)($x['toRecipients'] ?? []) as $r) if (strcasecmp(mi_who((array)$r)['e'], $em) === 0) $me = true;
+            $ask = !preg_match(MF_WANT, $tx) && $me && !empty($out[$a]) && !mf_ack((string)($x['bodyPreview'] ?? '')) && preg_match('/[؟?](\s|$)/u', mb_substr((string)($x['bodyPreview'] ?? ''), 0, 240)); if ((preg_match(MF_WANT, $tx) || $ask) && !preg_match(MF_BULK, $tx) && (!$of || end($of)['id'] !== (string)$x['id'])) { $wk = $a . '|' . ($cv ?: $x['id']); if (!$ask || !isset($want[$wk])) $want[$wk] = ['t' => $ts, 'cv' => $cv, 'a' => $a, 'ask' => $ask] + $P[$a]; else $want[$wk]['t'] = $ts; } }
     }
     $Q = [];
     foreach ($q as $cv => $x) { // أي رد لاحق من أحد المستلمين، ولو في رسالة منفصلة، يُسقط العرض من القائمة
-        $last = max([$x['t'], ...$x['sent']]); if ($now - $last < 3 * 86400 || ($cin[$cv] ?? 0) > $x['t']) continue; foreach ($x['to'] as $a => $w) if (isset($in[$a]) && max($in[$a]) > $x['t']) continue 2;
+        $last = max([$x['t'], ...$x['sent']]); $ps = null; $ak = 0; foreach ($x['to'] as $a => $w) { $z = mf_pace($out[$a] ?? [], $in[$a] ?? []); if ($z !== null) $ps = max($ps ?? 0, $z); if (($ack[$a] ?? 0) > $x['t']) $ak = max($ak, $ack[$a]); }
+        $wt = $ps === null ? 3 : max(2, min(10, (int)ceil(2 * $ps))); if ($now - max($last, $ak) < $wt * 86400 || ($cin[$cv] ?? 0) > $x['t']) continue; $sj = mb_strtolower($sub($x['s'])); foreach ($x['to'] as $a => $w) if (($real[$a] ?? 0) > $x['t'] || ($sj !== '' && ($ind[mf_dom((string)$a) . '|' . $sj] ?? 0) > $x['t'])) continue 2;
         if (!array_filter(array_keys($x['to']), function ($a) { return !ms_vendor((string)$a); })) continue; // كل المستلمين موردون: ليس عرضًا لعميل
         $k = substr(sha1('q|' . mb_strtolower($em) . '|' . $cv . '|' . $x['t']), 0, 24); if (isset($skip[$k])) continue; $w = reset($x['to']); $ss = $sub($x['s']) ?: t('(بلا عنوان)'); $d = intdiv($now - $x['t'], 86400);
-        $Q[] = ['k' => $k, 'id' => $x['id'], 'n' => $w['n'], 'e' => $w['e'], 'more' => count($x['to']) - 1, 's' => $ss, 'ago' => mf_ago($d), 'x' => $x['sent'] ? t('متابعات بلا رد: %s', (string)count($x['sent'])) : t('لم تتابعه بعد'), 'd' => $d, 'pre' => ['to' => implode(',', array_column($x['to'], 'e')), 'subject' => 'RE: ' . $ss, 'body' => mf_text('quote', count($x['to']) === 1 ? $w['n'] : '', $ss, $x['ar'])]];
+        $Q[] = ['k' => $k, 'id' => $x['id'], 'n' => $w['n'], 'e' => $w['e'], 'more' => count($x['to']) - 1, 's' => $ss, 'ago' => mf_ago($d), 'x' => ($ak ? t('أفاد بالاستلام فقط') . ' · ' : '') . ($x['sent'] ? t('متابعات بلا رد: %s', (string)count($x['sent'])) : t('لم تتابعه بعد')) . ($ps !== null ? ' · ' . t('يرد عادة خلال %s', max(1, (int)round($ps)) === 1 ? t('يوم واحد') : t('%s أيام', (string)max(1, (int)round($ps)))) : ''), 'd' => $d, 'pre' => ['to' => implode(',', array_column($x['to'], 'e')), 'subject' => 'RE: ' . $ss, 'body' => mf_text('quote', count($x['to']) === 1 ? $w['n'] : '', $ss, $x['ar'])]];
     }
-    $V = [];
+    $V = []; $dseen = []; uasort($in, function ($x, $y) { return end($y) <=> end($x); }); // شخص واحد لكل شركة: آخر من راسلنا منها
     foreach ($in as $a => $l) { // الموردون والموزعون ليسوا عملاء. مراسلة متبادلة ثم صمت أطول بكثير من المعتاد بينكم
-        $n = count($l); if ($n < 3 || empty($out[$a]) || ms_vendor($a)) continue; $last = max(end($l), max($out[$a])); $d = intdiv($now - end($l), 86400); $gap = max(1, (int)round((end($l) - $l[0]) / 86400 / ($n - 1)));
-        if ($now - $last < 45 * 86400 || $d < 3 * $gap) continue; $k = substr(sha1('v|' . mb_strtolower($em) . '|' . $a . '|' . end($l)), 0, 24); if (isset($skip[$k])) continue; $p = $P[$a];
-        $V[] = ['k' => $k, 'id' => $p['id'] ?? '', 'n' => $p['n'], 'e' => $a, 'more' => 0, 's' => $sub($p['s'] ?? '') ?: t('(بلا عنوان)'), 'ago' => mf_ago($d), 'x' => t('عدد رسائله: %s · متوسط الأيام بينها: %s', (string)$n, (string)$gap), 'd' => $d, 'w' => $n + 2 * count($out[$a]), 'pre' => ['to' => $a, 'subject' => !empty($p['ar']) ? 'للاطمئنان والمتابعة' : 'Checking in', 'body' => mf_text('gone', $p['n'], '', !empty($p['ar']))]];
+        $n = count($l); if ($n < 3 || empty($out[$a]) || ms_vendor($a)) continue; $last = max(end($l), max($out[$a])); $d = intdiv($now - end($l), 86400); $gp = []; for ($i = 1; $i < $n; $i++) $gp[] = ($l[$i] - $l[$i - 1]) / 86400; $gap = max(1, (int)round(mf_med($gp))); if ($now - ($dl[mf_dom((string)$a)] ?? 0) < 45 * 86400 || isset($dseen[mf_dom((string)$a)])) continue;
+        if ($now - $last < 45 * 86400 || $d < 3 * $gap) continue; $dseen[mf_dom((string)$a)] = 1; $k = substr(sha1('v|' . mb_strtolower($em) . '|' . $a . '|' . end($l)), 0, 24); if (isset($skip[$k])) continue; $p = $P[$a];
+        $V[] = ['k' => $k, 'id' => $p['id'] ?? '', 'n' => $p['n'], 'e' => $a, 'more' => 0, 's' => $sub($p['s'] ?? '') ?: t('(بلا عنوان)'), 'ago' => mf_ago($d), 'x' => t('عدد رسائله: %s · المعتاد بين الرسائل بالأيام: %s', (string)$n, (string)$gap), 'd' => $d, 'w' => $n + 2 * count($out[$a]), 'pre' => ['to' => $a, 'subject' => !empty($p['ar']) ? 'للاطمئنان والمتابعة' : 'Checking in', 'body' => mf_text('gone', $p['n'], '', !empty($p['ar']))]];
     }
     $O = [];
     foreach (array_reverse($of) as $x) { // عروض وصلتنا بمرفق: الموردون المسجلون أولًا ثم الأحدث
         $a = mb_strtolower($x['e']); $k = substr(sha1('o|' . mb_strtolower($em) . '|' . $x['id']), 0, 24); if (isset($skip[$k])) continue; $d = intdiv($now - $x['t'], 86400); $vn = ms_vendor($a);
         $O[] = ['k' => $k, 'id' => $x['id'], 'n' => $x['n'], 'e' => $a, 'more' => 0, 's' => $sub($x['s']) ?: t('(بلا عنوان)'), 'ago' => $d ? ($d === 1 ? t('أمس') : mf_ago($d)) : t('اليوم'), 'x' => $vn ? t('مورد: %s', (string)$vn['name']) : t('ليس في قائمة الموردين'), 'd' => $d, 'v' => $vn ? 1 : 0, 'pre' => null];
     }
+    $gc = []; $gk = function (array $x): string { return trim((string)preg_replace('/[^\p{L}]+/u', ' ', mb_strtolower($x['s']))); }; foreach ($O as $x) $gc[$gk($x)][$x['e']] = 1;
+    foreach ($O as &$x) if (mb_strlen($gk($x)) > 5 && count($gc[$gk($x)]) > 1) { $x['g'] = substr(sha1($gk($x)), 0, 8); $x['x'] .= ' · ' . t('%s عروض للطلب نفسه', (string)count($gc[$gk($x)])); } unset($x);
     usort($O, function ($a, $b) { return [$b['v'], $a['d']] <=> [$a['v'], $b['d']]; });
     $M = [];
-    foreach ($want as $a => $x) { // طلب شراء لم نرد عليه، لا في المحادثة ولا في رسالة منفصلة. من يراسل كثيرًا بلا أي رد منا مرسل جماعي غالبًا
-        $d = intdiv($now - $x['t'], 86400); if ($d < 3 || (!empty($out[$a]) && max($out[$a]) >= $x['t']) || ($co[$x['cv']] ?? 0) >= $x['t'] || (empty($out[$a]) && count($in[$a]) > 5) || ms_vendor($a)) continue;
+    foreach ($want as $x) { $a = $x['a']; // طلب شراء لم نرد عليه، لا في المحادثة ولا في رسالة منفصلة. من يراسل كثيرًا بلا أي رد منا مرسل جماعي غالبًا
+        $d = intdiv($now - $x['t'], 86400); if ($d < 3 || ($x['ask'] && $d > 60) || (!empty($out[$a]) && max($out[$a]) >= $x['t']) || ($co[$x['cv']] ?? 0) >= $x['t'] || (empty($out[$a]) && count($in[$a]) > 5) || ms_vendor($a)) continue;
         $k = substr(sha1('m|' . mb_strtolower($em) . '|' . $a . '|' . $x['t']), 0, 24); if (isset($skip[$k])) continue; $ss = $sub($x['s']) ?: t('(بلا عنوان)');
-        $M[] = ['k' => $k, 'id' => $x['id'], 'n' => $x['n'], 'e' => $a, 'more' => 0, 's' => $ss, 'ago' => mf_ago($d), 'x' => empty($out[$a]) ? t('لم ترد عليه من قبل') : t('سبق التواصل بينكما'), 'd' => $d, 'pre' => ['to' => $a, 'subject' => 'RE: ' . $ss, 'body' => mf_text('miss', $x['n'], $ss, $x['ar'])]];
+        $M[] = ['k' => $k, 'id' => $x['id'], 'n' => $x['n'], 'e' => $a, 'more' => 0, 's' => $ss, 'ago' => mf_ago($d), 'x' => $x['ask'] ? t('سؤال لم يُجب عنه') : (empty($out[$a]) ? t('لم ترد عليه من قبل') : t('سبق التواصل بينكما')), 'd' => $d, 'pre' => ['to' => $a, 'subject' => 'RE: ' . $ss, 'body' => mf_text('miss', $x['n'], $ss, $x['ar'])]];
     }
     $D = []; $nb = 0; $t0 = microtime(true); $skd = 0; $done = [];
     foreach (array_reverse($due) as $x) { // الأحدث أولًا: آخر رسالة عن العقد تحدد موعده
         $s = (string)($x['subject'] ?? ''); $txt = $s . " \n" . (string)($x['bodyPreview'] ?? ''); $cv = (string)($x['conversationId'] ?? ''); if ($cv !== '' && isset($done[$cv])) continue;
         if (preg_match('/تم (ال)?تجديد|has been renewed|renewed successfully|successfully renewed/iu', $txt)) { $done[$cv] = 1; continue; } // جُدد بالفعل
-        if (!($dd = mf_due_date($txt))) { if ($nb >= 25 || microtime(true) - $t0 > 12) { $skd++; continue; } $nb++; try { $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode((string)$x['id']) . '?$select=body'); } catch (Throwable $e) { $skd++; continue; } $b = (string)($j['body']['content'] ?? ''); $b = ($j['body']['contentType'] ?? '') === 'html' ? vi_html_text($b) : $b; if (preg_match(MF_DUE_NO, mb_substr($b, 0, 3000)) || !($dd = mf_due_date($b))) continue; }
+        $mt = (int)strtotime((string)($x['receivedDateTime'] ?? '')); if (!($dd = mf_due_date($txt, $mt))) { if ($nb >= 25 || microtime(true) - $t0 > 12) { $skd++; continue; } $nb++; try { $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode((string)$x['id']) . '?$select=body'); } catch (Throwable $e) { $skd++; continue; } $b = (string)($j['body']['content'] ?? ''); $b = ($j['body']['contentType'] ?? '') === 'html' ? vi_html_text($b) : $b; if (preg_match(MF_DUE_NO, mb_substr($b, 0, 3000)) || !($dd = mf_due_date($b, $mt))) continue; }
         $left = (int)floor(($dd[0] - gmmktime(0, 0, 0)) / 86400); if ($cv !== '') $done[$cv] = 1; if ($left < 0 || $left > 90) continue; $w = mi_who((array)($x['from'] ?? [])); $a = mb_strtolower($w['e']); if (strcasecmp($a, $em) === 0) { $w = mi_who((array)($x['toRecipients'][0] ?? [])); $a = mb_strtolower($w['e']); } if ($a === '') continue;
         $k = substr(sha1('d|' . mb_strtolower($em) . '|' . substr((string)strrchr($a, '@'), 1) . '|' . gmdate('Ymd', $dd[0]) . '|' . $sub($s)), 0, 24); if (isset($skip[$k]) || isset($D[$k])) continue; $ss = $sub($s) ?: t('(بلا عنوان)');
-        $D[$k] = ['k' => $k, 'id' => (string)$x['id'], 'n' => $w['n'], 'e' => $w['e'], 'more' => 0, 's' => $ss, 'ago' => mf_left($left), 'x' => t('التاريخ في الرسالة: %s', gmdate('d/m/Y', $dd[0])) . ($dd[1] ? ' · ' . t('ترتيب اليوم والشهر غير مؤكد، راجع الرسالة') : ''), 'd' => $left, 'hot' => $left <= 30, 'pre' => preg_match(MF_BOT, $a) ? null : ['to' => $a, 'subject' => 'RE: ' . $ss, 'body' => mf_text('due', '', $ss, $isAr($txt))]];
+        $D[$k] = ['k' => $k, 'id' => (string)$x['id'], 'n' => $w['n'], 'e' => $w['e'], 'more' => 0, 's' => $ss, 'ago' => mf_left($left), 'x' => t('التاريخ في الرسالة: %s', gmdate('d/m/Y', $dd[0])) . ($dd[1] ? ' · ' . t('ترتيب اليوم والشهر غير مؤكد، راجع الرسالة') : ''), 'd' => $left, 'dt' => gmdate('Y-m-d', $dd[0]), 'hot' => $left <= 30, 'pre' => preg_match(MF_BOT, $a) ? null : ['to' => $a, 'subject' => 'RE: ' . $ss, 'body' => mf_text('due', '', $ss, $isAr($txt))]];
     }
     $D = array_values($D); usort($D, function ($a, $b) { return $a['d'] <=> $b['d']; });
     $L = mf_leads(array_merge(array_column($Q, 'e'), array_column($V, 'e'), array_column($M, 'e'), array_column($D, 'e'))); foreach ([&$Q, &$V, &$M, &$D] as &$l) foreach ($l as &$x) { $x['lead'] = $L[mb_strtolower($x['e'])] ?? null; unset($x); } unset($l);
@@ -132,7 +157,8 @@ function mf_scan(int $uid, string $em): array
     $au = []; // جمهور إعلاني: للبريد المشترك فقط، ومراسلة متبادلة فقط، بلا موردين
     if ($uid < 0 && module_enabled('ads') && can('ads.spend') && can('crm.manage')) foreach ($in as $a => $l) if (!empty($out[$a]) && !ms_vendor((string)$a)) $au[] = (string)$a;
     $old = $ms ? (string)end($ms)['receivedDateTime'] : ''; $f = t('راجعنا %s رسالة من آخر سنة. لم نحفظ شيئًا منها.', number_format(count($ms))); if ($cut) $f = t('راجعنا أحدث %s رسالة فقط، حتى %s. لم نحفظ شيئًا منها.', number_format(count($ms)), fmt_date($old, 'd/m/Y'));
-    return ['aud' => array_slice($au, 0, 5000), 'quote' => array_slice($Q, 0, 100), 'gone' => array_slice($V, 0, 100), 'miss' => array_slice($M, 0, 100), 'due' => array_slice($D, 0, 100), 'offer' => array_slice($O, 0, 100), 'n' => ['offer' => count($O)] + ['quote' => count($Q), 'gone' => count($V), 'miss' => count($M), 'due' => count($D)], 'foot' => $f . ($skd ? ' ' . t('رسائل تجديد لم نقرأ نصها كاملًا: %s', (string)$skd) : '')];
+    $vl = []; for ($i = 11; $i >= 0; $i--) $vl[] = [date('d/m', $now - ($i + 1) * 604800 + 86400), $vol[$i][0] ?? 0, $vol[$i][1] ?? 0];
+    return ['vol' => $vl, 'aud' => array_slice($au, 0, 5000), 'quote' => array_slice($Q, 0, 100), 'gone' => array_slice($V, 0, 100), 'miss' => array_slice($M, 0, 100), 'due' => array_slice($D, 0, 100), 'offer' => array_slice($O, 0, 100), 'n' => ['offer' => count($O)] + ['quote' => count($Q), 'gone' => count($V), 'miss' => count($M), 'due' => count($D)], 'foot' => $f . ($skd ? ' ' . t('رسائل تجديد لم نقرأ نصها كاملًا: %s', (string)$skd) : '')];
 }
 
 /** أيام التوريد من نصه: «2-3 weeks» = 21. الحد الأعلى، لأن المقارنة على أسوأ موعد. null إن لم يُفهم */

@@ -1,6 +1,8 @@
 // كل الطلبات إلى المنصة (MCP بتوكن المستخدم) + قائمة الزر الأيمن
-const DEF = 'https://shohad.com';
-async function cfg() { const v = await chrome.storage.local.get(['token', 'server']); return { token: v.token || '', server: (v.server || DEF).replace(/\/+$/, '') }; }
+const DEF = 'https://ungiz.com';
+const tidy = p => String(p).replace(/^\/index\.php\?p=([a-z_]+)(&?)/, (x, n, a) => '/' + n + (a ? '?' : '')); // عناوين مختصرة بلا index.php
+const AR = (chrome.i18n.getUILanguage() || '').startsWith('ar'), T = (a, e) => AR ? a : e;
+async function cfg() { const v = await chrome.storage.local.get(['token', 'server']); return { token: v.token || '', server: (/^https?:\/\/(www\.)?shohad\.com/i.test(v.server || '') ? DEF : v.server || DEF).replace(/\/+$/, '') }; }
 async function call(name, args) {
   const { token, server } = await cfg(); if (!token) return { error: 'NO_TOKEN' };
   const alive = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000); // الرد الذكي قد يتأخر: لا يتوقف العامل قبله
@@ -17,17 +19,18 @@ async function call(name, args) {
 chrome.runtime.onMessage.addListener((m, s, send) => {
   if (m.setup) { chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#key' }); return; }
   if (m.sheet) { chrome.storage.local.set({ apSheet: m.sheet }).then(() => chrome.tabs.create({ url: chrome.runtime.getURL('sheet.html') })); return; }
-  if (m.open) { cfg().then(c => chrome.tabs.create({ url: c.server + m.open })); return; }
+  if (m.open) { cfg().then(c => chrome.tabs.create({ url: c.server + tidy(m.open) })); return; }
   call(m.tool, m.args || {}).then(send).catch(e => send({ error: String(e.message || e) })); return true;
 });
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: 'ask', title: 'AIPush: اسأل المساعد الذكي عن «%s»', contexts: ['selection'] });
-  chrome.contextMenus.create({ id: 'site', title: 'AIPush: أضف هذا الموقع كشركة…', contexts: ['page'] });
-  chrome.contextMenus.create({ id: 'why', title: 'AIPush: لماذا نجح هذا المنشور؟', contexts: ['selection'], documentUrlPatterns: ['https://www.linkedin.com/*'] });
+chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.contextMenus.removeAll();
+  chrome.contextMenus.create({ id: 'ask', title: T('ungiz.com: اسأل المساعد الذكي عن «%s»', 'ungiz.com: ask the assistant about “%s”'), contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'site', title: T('ungiz.com: أضف هذا الموقع كشركة…', 'ungiz.com: add this site as a company…'), contexts: ['page'] });
+  chrome.contextMenus.create({ id: 'why', title: T('ungiz.com: لماذا نجح هذا المنشور؟', 'ungiz.com: why did this post work?'), contexts: ['selection'], documentUrlPatterns: ['https://www.linkedin.com/*'] });
 });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const c = await cfg();
   if (info.menuItemId === 'why' && tab) chrome.tabs.sendMessage(tab.id, { why: String(info.selectionText || '').slice(0, 6000) }).catch(() => {});
-  if (info.menuItemId === 'ask') chrome.tabs.create({ url: c.server + '/index.php?p=dashboard&ask=' + encodeURIComponent(String(info.selectionText || '').slice(0, 1500)) });
+  if (info.menuItemId === 'ask') chrome.tabs.create({ url: c.server + '/dashboard?ask=' + encodeURIComponent(String(info.selectionText || '').slice(0, 1500)) });
   if (info.menuItemId === 'site') chrome.action.openPopup ? chrome.action.openPopup().catch(() => {}) : null;
 });

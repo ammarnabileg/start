@@ -17,18 +17,24 @@ ai_as_workspace($wid, function () use ($wid, $tok) {
     $self = base_url() . '/index.php?' . http_build_query(['p' => 'crm_book', 'w' => $wid, 't' => $tok]);
     $camp = substr((string)preg_replace('/[^A-Za-z0-9]/', '', pub_str($_GET, 'utm_campaign', 60)), 0, 16);
     $sig = function (int $id) use ($wid) { return substr(hash_hmac('sha256', 'bk:' . $wid . ':' . $id, crm_link_key($wid)), 0, 20); };
-    $in = ['slot' => '', 'name' => '', 'phone' => '', 'email' => '', 'note' => '']; $err = ''; $bad = ''; $done = null;
+    $in = ['slot' => '', 'name' => '', 'phone' => '', 'email' => '', 'note' => '']; $err = ''; $bad = ''; $done = null; $curD0 = '';
     // بعد الحجز نحوّل إلى صفحة تأكيد موقّعة: تحديث الصفحة لا يعيد الإرسال
     if (($dn = pub_str($_GET, 'done', 40)) !== '' && preg_match('/^(\d{1,10})\.([0-9a-f]{20})$/', $dn, $m) && hash_equals($sig((int)$m[1]), $m[2])) {
-        $st = db()->prepare('SELECT start_at, len FROM crm_bookings WHERE id = ? AND workspace_id = ?'); $st->execute([(int)$m[1], $wid]);
-        if ($b = $st->fetch()) $done = (new DateTime((string)$b['start_at'], new DateTimeZone(date_default_timezone_get())))->setTimezone($tz);
+        $st = db()->prepare('SELECT start_at, COALESCE(len, 0) len FROM crm_bookings WHERE id = ? AND workspace_id = ?'); $st->execute([(int)$m[1], $wid]);
+        if ($b = $st->fetch()) $done = (new DateTime((string)$b['start_at'], new DateTimeZone(date_default_timezone_get())))->setTimezone($tz); if ($b && (int)$b['len']) $len = (int)$b['len'];
     }
     if (!$done && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $sid = pub_sid(pub_str($_POST, '_sid', 24));
         foreach (['slot' => 16, 'name' => 120, 'phone' => 40, 'email' => 255, 'note' => 1000] as $k => $mx) $in[$k] = pub_str($_POST, $k, $mx);
         $in['name'] = trim((string)preg_replace('/\s+/u', ' ', $in['name'])); $in['email'] = mb_strtolower($in['email']);
         $ph = $in['phone'] !== '' ? crm_norm_phone($in['phone']) : ''; $okMail = $in['email'] !== '' && filter_var($in['email'], FILTER_VALIDATE_EMAIL);
+        // الطلب نفسه حُجز من قبل (انقطع الاتصال أو نقرتان): نعرض التأكيد نفسه لا «الموعد محجوز»
+        $again = function () use ($wid, $sid, $in, $tz, $self, $sig) { if (!pub_sid_done($wid, $sid) || $in['slot'] === '') return; try { $at = (new DateTime($in['slot'], $tz))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'); } catch (Throwable $e) { return; }
+            $q = db()->prepare('SELECT id FROM crm_bookings WHERE workspace_id = ? AND start_at = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $at]); if ($id = (int)$q->fetchColumn()) { header('Cache-Control: no-store'); header('Location: ' . $self . '&done=' . $id . '.' . $sig($id), true, 303); exit; } };
+        if (!pub_lock($wid)) $err = t('الخدمة مشغولة الآن. انتظر لحظات وأرسل مرة أخرى، وإجاباتك باقية.'); $again();
         $ts = pub_ts_bad($wid, pub_str($_POST, '_ts', 40));
-        if ($in['name'] === '') [$err, $bad] = [t('اكتب اسمك.'), 'name'];
+        if ($err !== '') { /* لا شيء: الرسالة جاهزة */ }
+        elseif ($in['name'] === '') [$err, $bad] = [t('اكتب اسمك.'), 'name'];
         elseif (preg_match('~https?://|www\.|[<>]~iu', $in['name'])) [$err, $bad] = [t('اكتب اسمك فقط، بلا روابط.'), 'name'];
         elseif ($in['phone'] === '' && $in['email'] === '') [$err, $bad] = [t('اكتب رقم جوالك أو بريدك لنتواصل معك.'), 'phone'];
         elseif ($in['phone'] !== '' && $ph === '') [$err, $bad] = [t('رقم الجوال غير صحيح. اكتبه مع رمز الدولة، مثل: +9665xxxxxxxx'), 'phone'];
@@ -37,29 +43,36 @@ ai_as_workspace($wid, function () use ($wid, $tok) {
         elseif ($in['slot'] === '') [$err, $bad] = [t('اختر موعدًا من القائمة.'), 'slot'];
         elseif ($ts === 'old') $err = t('بقيت الصفحة مفتوحة مدة طويلة. راجع بياناتك واضغط «احجز» مرة أخرى.');
         elseif ($ts === 'fast') $err = t('أُرسل الطلب بسرعة كبيرة. انتظر ثانيتين واضغط «احجز» مرة أخرى.');
-        elseif (pub_upcoming($wid, $ph, $okMail ? $in['email'] : '') >= 2) $err = t('لديك موعدان قادمان بالفعل. تواصل معنا إن أردت تغيير أحدهما.');
+        elseif (pub_upcoming($wid, $ph, $okMail ? $in['email'] : '') >= 2) $err = t('تعذّر حجز موعد آخر بهذه البيانات. تواصل معنا مباشرة.');
         elseif (pub_rate($wid, [$ph, $okMail ? $in['email'] : ''])) $err = t('وصلتنا طلبات كثيرة من جهتك. حاول مرة أخرى بعد ساعة.');
         elseif (pub_str($_POST, 'website_url', 200) !== '') { frm_spam_add($wid, '', ['name' => $in['name'], 'phone' => $in['phone'], 'email' => $in['email'], 'note' => $in['note'], 'slot' => $in['slot']]); pub_notice(200, t('شكرًا لك'), t('وصلنا طلبك.')); } // روبوت أو إضافة متصفح: لا نخبره أنه كُشف، ولا نحجز
         else {
             try {
-                $bid = pub_reserve($wid, $cfg, $in['slot'], function (int $bid, string $start) use ($wid, $in, $ph, $tz, $len, $camp) {
-                    $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => $in['name'], 'phone' => $ph, 'email' => $in['email'], 'owner_id' => null]);
+                $bid = pub_reserve($wid, $cfg, $in['slot'], function (int $bid, string $start) use ($wid, $in, $ph, $tz, $len, $camp, $sid) {
+                    pub_sid_put($wid, $sid); $l = crm_lead_upsert(['public' => 1, 'source' => 'form', 'name' => $in['name'], 'phone' => $ph, 'email' => $in['email'], 'owner_id' => null]);
                     if (empty($l['id'])) throw new RuntimeException('no lead');
                     if ($camp !== '') db()->prepare('UPDATE crm_leads SET link_code = COALESCE(link_code, ?) WHERE id = ? AND workspace_id = ?')->execute([$camp, (int)$l['id'], $wid]);
-                    pub_book_lead($wid, $bid, $l, $start, new DateTime($in['slot'], $tz), $len, $in['note']);
+                    with_lang((string)setting('ws_lang_' . $wid, '') ?: lang(), function () use ($wid, $bid, $l, $start, $in, $ph, $tz, $len) {
+                        pub_book_lead($wid, $bid, $l, $start, new DateTime($in['slot'], $tz), $len, $in['note']);
+                        if (($dn = pub_diff_note($l, $in['name'], $ph, $in['email'])) !== '') crm_act_add((int)$l['id'], 'note', $dn);
+                    });
                 });
                 if ($bid) { header('Cache-Control: no-store'); header('Location: ' . $self . '&done=' . $bid . '.' . $sig($bid), true, 303); exit; }
-                [$err, $bad] = [t('حُجز هذا الموعد قبل لحظات. اختر موعدًا آخر.'), 'slot']; $in['slot'] = '';
+                [$err, $bad] = [t('حُجز هذا الموعد قبل لحظات. اختر موعدًا آخر.'), 'slot']; $curD0 = substr($in['slot'], 0, 10); $in['slot'] = '';
             } catch (Throwable $e) { error_log('crm_book: ' . $e->getMessage()); $err = t('تعذّر الحجز الآن. حاول مرة أخرى.'); }
         }
         http_response_code(422);
     }
     $slots = $done ? [] : crm_book_slots($cfg);
-    $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078A4C';
+    $color = preg_match('/^#[0-9a-f]{6}$/i', (string)$cfg['color']) ? $cfg['color'] : '#078248';
     $title = trim((string)$cfg['title']) ?: t('احجز موعدًا'); $rtl = is_rtl();
-    $curDay = $in['slot'] !== '' && isset($slots[substr($in['slot'], 0, 10)]) ? substr($in['slot'], 0, 10) : (string)(array_key_first($slots) ?? '');
+    $curDay = $in['slot'] !== '' && isset($slots[substr($in['slot'], 0, 10)]) ? substr($in['slot'], 0, 10) : (isset($slots[$curD0]) ? $curD0 : (string)(array_key_first($slots) ?? ''));
     $st = db()->prepare('SELECT name FROM workspaces WHERE id = ?'); $st->execute([$wid]); $co = (string)$st->fetchColumn();
     $inv = function (string $k) use ($bad) { return $bad === $k ? ' aria-invalid="true" aria-describedby="err"' : ''; };
+    $past = $done && $done->getTimestamp() < time(); $ics = $gcal = $wa = '';
+    if ($done && !$past) { $u0 = gmdate('Ymd\THis\Z', $done->getTimestamp()); $u1 = gmdate('Ymd\THis\Z', $done->getTimestamp() + $len * 60); $ttl = $title . ($co !== '' ? ' - ' . $co : ''); $ie = function (string $s) { return str_replace(['\\', ';', ',', "\r", "\n"], ['\\\\', '\\;', '\\,', '', '\\n'], $s); };
+        $ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//booking//EN\r\nBEGIN:VEVENT\r\nUID:" . substr(sha1($dn), 0, 20) . "@booking\r\nDTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\nDTSTART:$u0\r\nDTEND:$u1\r\nSUMMARY:" . $ie($ttl) . "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        $gcal = 'https://calendar.google.com/calendar/render?' . http_build_query(['action' => 'TEMPLATE', 'text' => $ttl, 'dates' => $u0 . '/' . $u1]); $wa = preg_replace('/\D+/', '', (string)crm_track_cfg($wid)['wa']); }
     pub_headers();
     ?><!doctype html>
 <html lang="<?= $rtl ? 'ar' : 'en' ?>" dir="<?= $rtl ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="<?= e($color) ?>"><title><?= e($title . ($co !== '' ? ' · ' . $co : '')) ?></title>
@@ -72,9 +85,12 @@ main{max-width:600px;margin:0 auto;padding:28px 16px 48px}.co{font-size:14px;col
 input.t,textarea{width:100%;border:1px solid var(--ln);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;background:var(--sf);color:var(--ink)}input.t:focus,textarea:focus{outline:2px solid var(--c);outline-offset:0;border-color:transparent}[aria-invalid=true]{border-color:var(--er)!important}.two{display:grid;gap:0 12px}@media (min-width:520px){.two{grid-template-columns:1fr 1fr}}
 .go{width:100%;border:0;border-radius:12px;min-height:48px;padding:12px;font:inherit;font-weight:700;color:var(--ci);background:var(--c);cursor:pointer}.go:disabled{opacity:.6;cursor:wait}.err{border:1px solid var(--er);color:var(--er);border-radius:12px;font-size:14px;font-weight:600;padding:10px 14px;margin:0 0 14px}
 .pick{font-size:14px;margin:12px 0 0;font-weight:600}.pick.bad{color:var(--er)}.done{text-align:center;padding:36px 20px}.done svg{width:56px;height:56px;padding:14px;border-radius:50%;background:var(--c);color:var(--ci);margin-bottom:10px}.hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);top:0}.none{text-align:center;color:var(--mut)}
+.lks{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:0}.lk{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--ln);border-radius:12px;color:var(--ink);font-weight:600;font-size:14px;text-decoration:none}.lk:focus-visible{outline:3px solid var(--c);outline-offset:2px}
 @media (prefers-color-scheme:dark){:root{--bg:#0B1511;--sf:#13201A;--ink:#E8EFEA;--mut:#A6B4AC;--ln:#31443A;--er:#fca5a5}}</style></head><body><main>
 <?php if ($co !== ''): ?><p class="co"><?= e($co) ?></p><?php endif; ?>
-<?php if ($done): ?><div class="card done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><h1><?= e(t('تم حجز موعدك')) ?></h1><p><b><?= e(pub_when($done)) ?></b><br><span class="sub"><?= e(t('بتوقيت %s', $tzn)) ?></span></p><p class="sub"><?= e(t('سنتواصل معك في الموعد. لتغييره أو إلغائه تواصل معنا.')) ?></p></div>
+<?php if ($done): ?><div class="card done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><h1><?= e($past ? t('انتهى هذا الموعد') : t('تم حجز موعدك')) ?></h1><p><b><?= e(pub_when($done)) ?></b><br><span class="sub"><?= e(t('بتوقيت %s', $tzn)) ?></span></p><p class="sub" id="yt" hidden></p><?php if ($past): ?><p><a class="lk" href="<?= e($self) ?>"><?= e(t('احجز موعدًا جديدًا')) ?></a></p><?php else: ?><p class="sub"><?= e(t('سنتواصل معك في الموعد. لتغييره أو إلغائه تواصل معنا.')) ?></p>
+  <p class="lks"><a class="lk" download="appointment.ics" href="data:text/calendar;charset=utf-8,<?= e(rawurlencode($ics)) ?>"><?= e(t('أضفه إلى التقويم')) ?></a><a class="lk" target="_blank" rel="noopener" href="<?= e($gcal) ?>"><?= e(t('تقويم Google')) ?></a><?php if ($wa !== ''): ?><a class="lk" target="_blank" rel="noopener" href="https://wa.me/<?= e($wa) ?>"><?= e(t('تواصل عبر واتساب')) ?></a><?php endif; ?></p><?php endif; ?></div>
+<script>(function(){try{sessionStorage.removeItem('bkd');var d=new Date('<?= $done->format('c') ?>'),z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(d.getTimezoneOffset()!==<?= -intdiv($done->getOffset(), 60) ?>){var y=document.getElementById('yt');y.textContent=<?= json_encode(t('بتوقيتك (%s):'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>.replace('%s',z)+' '+d.toLocaleString(<?= json_encode($rtl ? 'ar-u-nu-latn' : 'en') ?>,{dateStyle:'full',timeStyle:'short'});y.hidden=false;}}catch(e){}})();</script>
 <?php else: ?>
   <h1><?= e($title) ?></h1>
   <p class="sub"><?= e(t('مدة الموعد %s دقيقة، والأوقات بتوقيت %s', $len, $tzn)) ?></p>
@@ -91,15 +107,18 @@ input.t,textarea{width:100%;border:1px solid var(--ln);border-radius:10px;paddin
       <div class="two"><div class="f"><label class="lb" for="bp"><?= e(t('رقم الجوال أو واتساب')) ?></label><input class="t" id="bp" type="tel" name="phone" dir="ltr" maxlength="40" autocomplete="tel" inputmode="tel" value="<?= e($in['phone']) ?>"<?= $inv('phone') ?>></div>
       <div class="f"><label class="lb" for="be"><?= e(t('البريد الإلكتروني')) ?></label><input class="t" id="be" type="email" name="email" dir="ltr" maxlength="255" autocomplete="email" value="<?= e($in['email']) ?>"<?= $inv('email') ?>></div></div>
       <div class="f"><label class="lb" for="bt"><?= e(t('موضوع الاجتماع (اختياري)')) ?></label><textarea id="bt" name="note" rows="3" maxlength="1000" dir="auto"<?= $inv('note') ?>><?= e($in['note']) ?></textarea></div>
-      <div class="hp" aria-hidden="true"><input name="website_url" tabindex="-1" autocomplete="off"></div><input type="hidden" name="_ts" value="<?= e(pub_ts($wid)) ?>">
+      <div class="hp" aria-hidden="true"><input name="website_url" tabindex="-1" autocomplete="off"></div><input type="hidden" name="_ts" value="<?= e(pub_ts($wid)) ?>"><input type="hidden" name="_sid" value="<?= bin2hex(random_bytes(12)) ?>">
       <button class="go" id="go"><?= e(t('احجز الموعد')) ?></button>
     </div>
   </form>
-  <script>(function(){var f=document.getElementById('bf'),dy=document.getElementById('days'),pk=document.getElementById('pick'),go=document.getElementById('go'),T=<?= json_encode(['pick' => t('الموعد المختار:'), 'need' => t('اختر موعدًا من القائمة.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+  <script>(function(){var f=document.getElementById('bf'),dy=document.getElementById('days'),pk=document.getElementById('pick'),go=document.getElementById('go'),T=<?= json_encode(['pick' => t('الموعد المختار:'), 'need' => t('اختر موعدًا من القائمة.'), 'who' => t('اكتب رقم جوالك أو بريدك لنتواصل معك.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
 function show(){var c=f.querySelector('[name=slot]:checked');pk.classList.remove('bad');pk.textContent=c?T.pick+' '+c.dataset.l:'';}
 dy.addEventListener('click',function(e){var d=e.target.closest('.day');if(!d)return;dy.querySelectorAll('.day').forEach(function(x){x.setAttribute('aria-pressed',x===d?'true':'false');});f.querySelectorAll('.slots').forEach(function(s){s.hidden=s.dataset.for!==d.dataset.d;});});
 f.addEventListener('change',function(e){if(e.target.name==='slot')show();});show();
-f.addEventListener('submit',function(e){if(!f.querySelector('[name=slot]:checked')){e.preventDefault();pk.textContent=T.need;pk.classList.add('bad');dy.scrollIntoView({block:'center'});dy.querySelector('[aria-pressed=true]').focus();return;}if(go.disabled){e.preventDefault();return;}go.disabled=true;});
+f.addEventListener('submit',function(e){if(!f.querySelector('[name=slot]:checked')){e.preventDefault();pk.textContent=T.need;pk.classList.add('bad');dy.scrollIntoView({block:'center'});dy.querySelector('[aria-pressed=true]').focus();return;}if(!f.phone.value.trim()&&!f.email.value.trim()){e.preventDefault();f.phone.setCustomValidity(T.who);f.phone.reportValidity();return;}if(go.disabled){e.preventDefault();return;}go.disabled=true;});
+// مسودة على جهاز الزائر حتى يتم الحجز
+var F4=['name','phone','email','note'];try{var sv=JSON.parse(sessionStorage.getItem('bkd')||'null');if(sv)F4.forEach(function(k){if(!f[k].value&&sv[k])f[k].value=sv[k];});}catch(e){}
+f.addEventListener('input',function(){f.phone.setCustomValidity('');var o={};F4.forEach(function(k){o[k]=f[k].value;});try{sessionStorage.setItem('bkd',JSON.stringify(o));}catch(e){}});
 window.addEventListener('pageshow',function(){go.disabled=false;});var er=document.getElementById('err');if(er)er.focus();})();</script>
   <?php endif; ?>
 <?php endif; ?>

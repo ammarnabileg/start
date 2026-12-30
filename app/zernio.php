@@ -84,6 +84,7 @@ class Zernio
             '#^/v1/queue#' => 60,
             '#^/v1/ads/(campaigns|tree)$#' => 300, // أي تعديل يصفّر الكاش، وزر التحديث يتجاوزه
             '#^/v1/ads#' => 120,
+            '#^/v1/(calls|phone-numbers|sms/registrations|rcs/agents|branded-calling/identities)$#' => 10, // تُطلب متوازية قبل الصفحة. إلغاءات الاشتراك تُقرأ حية دائمًا
             '#^/v1/connect/#' => 0, // روابط الربط لازم تكون جديدة كل مرة
             '#^/v1/media#' => 0,
         ];
@@ -120,6 +121,13 @@ class Zernio
         if ($dir) @file_put_contents($dir . '/gen_' . sha1($this->key), (string)microtime(true), LOCK_EX);
     }
 
+    /** جيل قوائم المحادثات وحدها: تعليم محادثة مقروءة يغيّر عدّادها فقط، فلا تُقرأ الحسابات والتصنيفات من جديد */
+    private function pathGen(string $path): string
+    {
+        if (!preg_match('#^/v1/inbox/conversations(?:/[^/]+)?$#', $path) || !($dir = self::cacheDir())) return '';
+        return '|' . (string)@file_get_contents($dir . '/genc_' . sha1($this->key));
+    }
+
     public function request(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
         if (defined('DEMO_MODE') && DEMO_MODE) return DemoZernio::request($method, $path, $query, $body); // الديمو: محاكاة كاملة لخدمة النشر
@@ -129,7 +137,7 @@ class Zernio
         if ($ttl > 0 && ($dir = self::cacheDir())) {
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; });
             ksort($q);
-            $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
+            $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
             $cacheFile = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
             if (!self::$noCache && is_file($cacheFile) && filemtime($cacheFile) > time() - $ttl) {
                 $hit = json_decode((string)@file_get_contents($cacheFile), true);
@@ -165,28 +173,29 @@ class Zernio
      * بعدها الطلبات العادية بتلاقيهم جاهزين، فوقت الصفحة = أبطأ طلب بس مش مجموعهم.
      * $reqs = [[path, query], ...]
      */
-    public function prefetch(array $reqs): void
+    public function prefetch(array $reqs, int $timeout = 15): ?array
     {
-        if (defined('DEMO_MODE') && DEMO_MODE) return; // الديمو: الطلبات العادية بتروح للمحاكي مباشرة
-        if (self::$noCache || self::isSlow() || !function_exists('curl_multi_init') || !($dir = self::cacheDir())) return;
+        $ok = []; // مفاتيح $reqs الجاهزة في الكاش بعد الجلب؛ null = لا جلب مسبق هنا
+        if (defined('DEMO_MODE') && DEMO_MODE) return null; // الديمو: الطلبات العادية بتروح للمحاكي مباشرة
+        if (self::$noCache || self::isSlow() || !function_exists('curl_multi_init') || !($dir = self::cacheDir())) return null;
         $mh = curl_multi_init(); $jobs = [];
-        foreach ($reqs as $r) {
+        foreach ($reqs as $rk => $r) {
             [$path, $query] = $r + [1 => []]; $ttl = self::ttl($path); if ($ttl <= 0) continue;
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; }); ksort($q);
-            $h = sha1($this->key . '|' . $this->cacheGen() . '|' . $path . '?' . http_build_query($q));
+            $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
             $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
-            if (is_file($f) && filemtime($f) > time() - $ttl) continue; // جاهز في الكاش
+            if (is_file($f) && filemtime($f) > time() - $ttl) { $ok[] = $rk; continue; } // جاهز في الكاش
             self::miss();
             $ch = net_curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_CONNECTTIMEOUT => 6,
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 6,
                 CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
-            curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f];
+            curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f, $rk];
         }
         if ($jobs) {
             $sp = sess_pause();
             do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
             sess_resume($sp);
-            foreach ($jobs as [$ch, $f]) {
+            foreach ($jobs as [$ch, $f, $rk]) {
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $raw = curl_multi_getcontent($ch);
                 if ($code === 0 && $raw === '' && (curl_getinfo($ch, CURLINFO_TOTAL_TIME) >= 14)) self::markSlow(); // اتأخر لحد الحد: الخدمة بطيئة، باقي الطلبات ماتستناش
                 // الأخطاء مابتتحفظش: الطلب العادي بعدين هيجربها ويتعامل مع الخطأ زي الأول
@@ -194,12 +203,13 @@ class Zernio
                 if ($code === 422 && strpos((string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL), '/v1/ads/accounts?') !== false && preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first/i', (string)$raw)) { $code = 200; $raw = '{"accounts":[]}'; }
                 if ($code >= 200 && $code < 300 && is_array($d = json_decode((string)$raw, true))) {
                     @mkdir(dirname($f), 0750, true); $tmp = $f . '.' . getmypid() . '.tmp';
-                    if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false) @rename($tmp, $f);
+                    if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false && @rename($tmp, $f)) $ok[] = $rk;
                 }
                 curl_multi_remove_handle($mh, $ch); curl_close($ch);
             }
         }
         curl_multi_close($mh);
+        return $ok;
     }
 
     /**
@@ -254,6 +264,39 @@ class Zernio
         return $out;
     }
 
+    /**
+     * تعديلات مستقلة ترسل معًا (8 في المرة) بدل واحد بعد الآخر. لا تُستعمل لما يُنشئ أو يُنفق مرتين إن تكرر.
+     * $reqs = [مفتاح => [method, path, body]]، ويعيد لكل مفتاح الرد أو ZernioException. لا يعيد المحاولة بنفسه.
+     * عند 429 ينتظر ثانيتين ويكمل بأربعة في المرة.
+     */
+    public function writeMany(array $reqs): array
+    {
+        $out = [];
+        if (count($reqs) < 2 || !function_exists('curl_multi_init') || (defined('DEMO_MODE') && DEMO_MODE)) {
+            foreach ($reqs as $k => [$m, $p, $b]) { try { $out[$k] = $this->request($m, $p, [], $b); } catch (ZernioException $e) { $out[$k] = $e; } }
+            return $out;
+        }
+        $left = $reqs; $size = 8;
+        while ($left) {
+            $grp = array_slice($left, 0, $size, true); $left = array_diff_key($left, $grp); $mh = curl_multi_init(); $hs = []; $busy = false;
+            foreach ($grp as $k => [$m, $p, $b]) {
+                $ch = net_curl_init(self::base() . $p);
+                curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $m, CURLOPT_TIMEOUT => 60, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_POSTFIELDS => json_encode($b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
+                    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json', 'Content-Type: application/json']]);
+                curl_multi_add_handle($mh, $ch); $hs[$k] = $ch;
+            }
+            do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
+            foreach ($hs as $k => $ch) {
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $d = json_decode((string)curl_multi_getcontent($ch), true); $d = is_array($d) ? $d : [];
+                $out[$k] = $code >= 200 && $code < 300 ? $d : new ZernioException($code ? self::errorMessage($code, $d) : t('تعذّر الاتصال بخدمة النشر (Zernio) الآن. غالبًا مشكلة مؤقتة؛ حاول مرة أخرى بعد دقائق.'), $code);
+                if ($code === 429) $busy = true;
+                curl_multi_remove_handle($mh, $ch); curl_close($ch);
+            }
+            curl_multi_close($mh); if ($busy && $left) { $size = 4; sleep(2); }
+        }
+        $this->bumpCacheGen(); return $out;
+    }
+
     /** تنظيف ملفات الكاش القديمة (أقدم من ساعة) */
     private static function cacheGc(): void
     {
@@ -272,8 +315,21 @@ class Zernio
 
     /** مفتاح يمنع تنفيذ الطلب التالي مرتين؛ يُستهلك مع أول إرسال */
     public static string $idem = '';
+    /** منصات تقبل ملفات أقل من غيرها: تأخذ أول ما تقبله بترتيب النشر، والبقية تأخذ الكل */
+    public const FEW_MEDIA = ['twitter' => 4, 'x' => 4, 'bluesky' => 4];
+    public static function fitMedia(array $body): array
+    {
+        $m = array_values((array)($body['mediaItems'] ?? [])); if (!$m || !is_array($body['platforms'] ?? null)) return $body;
+        foreach ($body['platforms'] as &$pl) {
+            $mx = is_array($pl) ? (self::FEW_MEDIA[strtolower((string)($pl['platform'] ?? ''))] ?? 0) : 0;
+            if ($mx && count($m) > $mx && empty($pl['customMedia'])) $pl['customMedia'] = array_slice($m, 0, $mx);
+        } unset($pl);
+        return $body;
+    }
+
     private function send(string $method, string $path, array $query = [], $body = null, bool $multipart = false): array
     {
+        if (!$multipart && is_array($body) && in_array($method, ['POST', 'PUT'], true) && preg_match('~^/v1/(posts(/[^/]+)?|tools/validate/post)$~', $path)) $body = self::fitMedia($body);
         $idem = $method === 'GET' ? '' : self::$idem; if ($idem !== '') self::$idem = '';
         $read = $method === 'GET';
         // القراءة (اللي بتملا الصفحات) مابتستناش Zernio وهو بطيء؛ النشر والإرسال بيحاولوا دايمًا (فعل مقصود من المستخدم)
@@ -297,7 +353,9 @@ class Zernio
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
             } else {
                 $headers[] = 'Content-Type: application/json';
-                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                $js = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if ($js === false) { curl_close($ch); error_log('Zernio body: ' . json_last_error_msg()); throw new ZernioException(t('لم يُرسل الطلب: في النص رموز تالفة. أعد كتابته ثم حاول.'), 422); } // نص تالف كان يُرسل فارغًا ويظهر «تم الحفظ»
+                curl_setopt($ch, CURLOPT_POSTFIELDS, $js);
             }
         }
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
@@ -450,6 +508,7 @@ class Zernio
         // فلازم اسم الملف يكون امتداده مطابق لنوعه الحقيقي: «video» بدون امتداد أو بـ .MOV كبيرة = يوتيوب يقول مفيش فيديو.
         $extMap = ['video/mp4' => 'mp4', 'video/quicktime' => 'mov', 'video/webm' => 'webm', 'video/x-m4v' => 'm4v', 'video/mpeg' => 'mpeg', 'video/x-msvideo' => 'avi',
             'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp', 'application/pdf' => 'pdf'];
+        if (($cv = webp_convert($path)) !== null) { try { return $this->uploadFile($cv, pathinfo($filename, PATHINFO_FILENAME) . '.jpg', (string)mime_content_type($cv)); } finally { @unlink($cv); } }
         if (function_exists('finfo_open') && is_file($path)) { $real = (string)@finfo_file(finfo_open(FILEINFO_MIME_TYPE), $path); if (isset($extMap[$real])) $mime = $real; }
         if (isset($extMap[$mime])) {
             $base = preg_replace('/[^\w\-]+/u', '-', pathinfo($filename, PATHINFO_FILENAME)) ?: 'file';
@@ -492,13 +551,19 @@ class Zernio
         return $this->request('GET', '/v1/inbox/conversations', $filters);
     }
 
-    public function messages(string $conversationId, string $accountId): array
+    /** أحدث 100 رسالة مرتبة من الأقدم إلى الأحدث، و$cursor لما قبلها. الترتيب الافتراضي في الخدمة يبدأ من أول المحادثة، فيغيب آخرها إن زادت على 100 */
+    public function messages(string $conversationId, string $accountId, ?string $cursor = null): array
     {
-        return $this->request('GET', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/messages', [
-            'accountId' => $accountId,
-            'limit' => 100,
-        ]);
+        $r = $this->request('GET', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/messages', self::messagesQuery($accountId, $cursor));
+        $l = $r['messages'] ?? null;
+        if (is_array($l) && count($l) > 1) {
+            $at = function ($m) { return strtotime((string)($m['createdAt'] ?? '')) ?: 0; };
+            if (isset($r['sortOrderApplied']) ? $r['sortOrderApplied'] === 'desc' : $at($l[0]) > $at($l[count($l) - 1])) $r['messages'] = array_reverse($l);
+        }
+        if (is_array($l)) $r['sortOrderApplied'] = 'asc';
+        return $r;
     }
+    public static function messagesQuery(string $accountId, ?string $cursor = null): array { return ['accountId' => $accountId, 'limit' => 100, 'sortOrder' => 'desc'] + ($cursor !== null && $cursor !== '' ? ['cursor' => $cursor] : []); }
 
     /**
      * يجيب رابط طازة لمرفق رسالة من v2 (روابط صور IG/FB الموقّعة بتنتهي صلاحيتها).
@@ -570,7 +635,9 @@ class Zernio
     public function markRead(string $conversationId, string $accountId): void
     {
         try {
-            $this->request('POST', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/read', [], ['accountId' => $accountId]);
+            if (defined('DEMO_MODE') && DEMO_MODE) { $this->request('POST', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/read', [], ['accountId' => $accountId]); return; }
+            $this->send('POST', '/v1/inbox/conversations/' . rawurlencode($conversationId) . '/read', [], ['accountId' => $accountId], false);
+            if ($dir = self::cacheDir()) @file_put_contents($dir . '/genc_' . sha1($this->key), (string)microtime(true), LOCK_EX);
         } catch (Throwable $t) {
             // مش ضروري
         }
@@ -583,12 +650,21 @@ class Zernio
         return $this->request('GET', '/v1/inbox/comments', $filters);
     }
 
-    public function comments(string $postId, string $accountId): array
+    /** $pages: كم مئة تعليق تُقرأ متتابعة. pagination في النتيجة لآخر صفحة قُرئت */
+    public function comments(string $postId, string $accountId, int $pages = 1): array
     {
-        return $this->request('GET', '/v1/inbox/comments/' . rawurlencode($postId), [
-            'accountId' => $accountId,
-            'limit' => 100,
-        ]);
+        $out = []; $cur = null; $seen = [];
+        for ($i = 0; $i < $pages; $i++) {
+            $r = $this->request('GET', '/v1/inbox/comments/' . rawurlencode($postId), ['accountId' => $accountId, 'limit' => 100] + ($cur !== null ? ['cursor' => $cur] : []));
+            if (!$i && $pages === 1) return $r;
+            if (!$i) $out = ['comments' => []] + $r;
+            foreach ((array)($r['comments'] ?? $r['data'] ?? []) as $c) { $id = (string)($c['id'] ?? ''); if ($id !== '' && isset($seen[$id])) continue; $seen[$id] = 1; $out['comments'][] = $c; }
+            $out['pagination'] = (array)($r['pagination'] ?? []);
+            $nx = (string)($out['pagination']['cursor'] ?? $out['pagination']['nextCursor'] ?? '');
+            if (empty($out['pagination']['hasMore']) || $nx === '' || $nx === $cur) break;
+            $cur = $nx;
+        }
+        return $out;
     }
 
     public function replyComment(string $postId, string $accountId, string $text, ?string $commentId = null): array
@@ -666,6 +742,23 @@ class ZernioMulti extends Zernio
         if (!isset($this->clients[$id])) throw new ZernioException(t('الاتصال ده مش موجود.'));
         return $this->clients[$id];
     }
+    /** كل المنشورات المجدولة لكل اتصال على حدة، من المصدر مباشرة: [رقم الاتصال => منشورات] */
+    public function scheduledByConnection(): array
+    {
+        $was = Zernio::$noCache; Zernio::$noCache = true; $out = [];
+        try {
+            foreach ($this->clients as $id => $c) { $out[$id] = [];
+                for ($pg = 1; $pg <= 30; $pg++) {
+                    $l = (array)($c->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
+                    foreach ($l as $p) if (!empty($p['_id']) && !empty($p['scheduledFor'])) $out[$id][(string)$p['_id']] = $p;
+                    if (count($l) < 100) break;
+                }
+            }
+        } finally { Zernio::$noCache = $was; }
+        return $out;
+    }
+    /** الاتصال صاحب هذا البروفايل (وطوابيره) */
+    public function connectionOfProfile(string $profileId): int { $o = array_search($profileId, $this->profiles, true); return $o === false ? $this->firstId() : (int)$o; }
     public function profileOf(int $id): ?string { return $this->profiles[$id] ?? null; }
 
     /** الاتصال اللي الحساب ده تبعه */
@@ -691,15 +784,17 @@ class ZernioMulti extends Zernio
 
     /** profileId: لو الصفحة سابتاه فاضي، كل اتصال بياخد البروفايل المختار بتاعه */
     /** الجلب المتوازي: كل طلب بيروح للاتصال اللي هيتطلب منه فعلًا (نفس توجيه request) */
-    public function prefetch(array $reqs): void
+    public function prefetch(array $reqs, int $timeout = 15): ?array
     {
         $by = [];
-        foreach ($reqs as $r) {
+        foreach ($reqs as $rk => $r) {
             [$path, $query] = $r + [1 => []];
-            if (count($this->clients) === 1) { $id = $this->firstId(); $by[$id][] = [$path, $this->q($id, $query)]; continue; }
-            if (!empty($query['profileId'])) foreach ($this->profiles as $id => $p) if ($p === $query['profileId']) { $by[$id][] = [$path, $query]; break; }
+            if (count($this->clients) === 1) { $id = $this->firstId(); $by[$id][$rk] = [$path, $this->q($id, $query)]; continue; }
+            $acc = self::accountIn($path, $query, null); if ($acc !== null && ($id = $this->connectionOf($acc)) !== null) { $by[$id][$rk] = [$path, $this->q($id, $query)]; continue; }
+            if (!empty($query['profileId'])) foreach ($this->profiles as $id => $p) if ($p === $query['profileId']) { $by[$id][$rk] = [$path, $query]; break; }
         }
-        foreach ($by as $id => $list) $this->clients[$id]->prefetch($list);
+        $ok = []; foreach ($by as $id => $list) { $k = $this->clients[$id]->prefetch($list, $timeout); if ($k === null) return null; $ok = array_merge($ok, $k); }
+        return $ok;
     }
 
     private function q(int $id, array $query): array
@@ -711,6 +806,14 @@ class ZernioMulti extends Zernio
     }
 
     /** فحص متوازي بتوجيه صح: كل منشور بيتفحص على الاتصال اللي حساباته تبعه (مش كله على الأساسي) */
+    /** العنصر لا نعرف اتصاله: كل اتصال يأخذ ما قال الذي قبله إنه ليس عنده (404) */
+    public function writeMany(array $reqs): array
+    {
+        $out = []; $left = $reqs;
+        foreach ($this->clients as $c) { if (!$left) break; $r = $c->writeMany($left); $left = []; foreach ($r as $k => $x) { $out[$k] = $x; if ($x instanceof ZernioException && (int)$x->status === 404) $left[$k] = $reqs[$k]; } }
+        return $out;
+    }
+
     public function validateBatch(array $posts): array
     {
         if (count($this->clients) <= 1) return parent::validateBatch($posts);
@@ -748,6 +851,8 @@ class ZernioMulti extends Zernio
             return $this->clients[$id]->request($method, $path, $this->q($id, $query), $body, $multipart);
         }
 
+        if (($r1 = $this->onePost($method, $path, $query, $body)) !== null) return $r1;
+
         // 1) طلب خاص بحساب معين
         $acc = self::accountIn($path, $query, $body);
         if ($acc !== null && ($id = $this->connectionOf($acc)) !== null) {
@@ -772,9 +877,10 @@ class ZernioMulti extends Zernio
         }
 
         // 3) profileId محدد: يروح للاتصال صاحب البروفايل
-        if (!empty($query['profileId'])) {
+        $pf = $query['profileId'] ?? ($method !== 'GET' && strpos($path, '/v1/queue') === 0 && is_array($body) ? ($body['profileId'] ?? '') : ''); // تعديل الطابور يحمل البروفايل في الجسم: كان يذهب إلى أول اتصال
+        if (!empty($pf)) {
             foreach ($this->profiles as $id => $p) {
-                if ($p === $query['profileId']) return $this->clients[$id]->request($method, $path, $query, $body, $multipart);
+                if ($p === $pf) return $this->clients[$id]->request($method, $path, $query, $body, $multipart);
             }
         }
 
@@ -815,6 +921,7 @@ class ZernioMulti extends Zernio
             if (isset($groups[$owner])) $groups = [$owner => $groups[$owner]] + $groups; // صاحب الطابور أولًا ليحجز الموعد
             if (count($groups) > 1 || !isset($groups[$owner])) $slot = $this->freeSlot($owner, $qp, array_keys($groups), (string)($body['queueId'] ?? ''));
         }
+        if (count($groups) > 1) $body['externalId'] = self::LINK . bin2hex(random_bytes(9)); // يجمع الأجزاء في منشور واحد
         $results = []; $made = []; $t0 = time();
         foreach ($groups as $id => $pls) {
             $b = ['platforms' => $pls] + $body;
@@ -850,6 +957,172 @@ class ZernioMulti extends Zernio
         return $out;
     }
 
+    /* ————— المنشور الواحد على أكثر من اتصال —————
+     * خدمة النشر لا تقبل في المنشور حسابات من مفتاحين، فنحفظ لكل اتصال جزءًا ونختم الأجزاء برقم مشترك (externalId).
+     * كل ما فوق هذه الطبقة يرى منشورًا واحدًا: القراءة تدمج، والتعديل والحذف وإعادة المحاولة تسري على الأجزاء كلها.
+     */
+    private const LINK = 'mp-';
+    /** true: التعامل مع الجزء وحده (إعادة توزيع الطوابير تنقل كل جزء بنفسها) */
+    public static $solo = false;
+    /** منصات كان لها منشور مستقل في الموعد نفسه فجُمع مع هذا المنشور وبقي نصه */
+    public $joined = [];
+
+    private static function aidOf($p): string { $a = is_array($p) ? ($p['accountId'] ?? '') : ''; return is_array($a) ? (string)($a['_id'] ?? '') : (string)$a; }
+    private static function linkOf(array $p): string { $x = $p['externalId'] ?? ''; return is_string($x) && strncmp($x, self::LINK, 3) === 0 ? $x : ''; }
+    private static function mediaSig(array $p): array { return array_map(function ($m) { return is_array($m) ? explode('?', (string)($m['url'] ?? ''))[0] : ''; }, array_values((array)($p['mediaItems'] ?? []))); }
+
+    /** [رقم الاتصال، المنشور كما هو محفوظ فيه] */
+    private function locate(string $id): array
+    {
+        $last = null;
+        foreach ($this->clients as $cid => $c) {
+            try { $r = $c->request('GET', '/v1/posts/' . rawurlencode($id)); return [(int)$cid, (array)($r['post'] ?? $r)]; } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; $last = $e; }
+        }
+        throw $last ?: new ZernioException(t('المنشور غير موجود. ربما حُذف أو نُشر.'), 404);
+    }
+
+    /** كل أجزاء المنشور: [رقم الاتصال => منشور] */
+    private function partsOf(int $cid, array $post): array
+    {
+        $out = [$cid => $post]; $k = self::linkOf($post); if ($k === '') return $out;
+        foreach ($this->clients as $id => $c) {
+            if ($id === $cid) continue;
+            foreach ((array)($c->request('GET', '/v1/posts', $this->q((int)$id, ['externalId' => $k, 'limit' => 10, 'profileId' => null]))['posts'] ?? []) as $x) if (is_array($x) && self::linkOf($x) === $k) { $out[$id] = $x; break; }
+        }
+        return $out;
+    }
+
+    /** أجزاء منشور واحد → منشور واحد */
+    private static function joinParts(array $parts): array
+    {
+        $parts = array_values($parts); if (count($parts) < 2) return $parts[0];
+        usort($parts, function ($a, $b) { return [(string)($a['createdAt'] ?? ''), (string)($a['_id'] ?? '')] <=> [(string)($b['createdAt'] ?? ''), (string)($b['_id'] ?? '')]; });
+        $o = $parts[0]; $pls = []; $st = [];
+        foreach ($parts as $x) {
+            $st[(string)($x['status'] ?? '')] = 1; $own = trim((string)($x['content'] ?? '')) !== trim((string)($o['content'] ?? '')) ? (string)$x['content'] : '';
+            foreach ((array)($x['platforms'] ?? []) as $pl) { if (is_array($pl) && $own !== '' && trim((string)($pl['customContent'] ?? '')) === '') $pl['customContent'] = $own; $pls[] = $pl; }
+            if (empty($o['queuedFromProfile']) && !empty($x['queuedFromProfile'])) { $o['queuedFromProfile'] = $x['queuedFromProfile']; if (!empty($x['queueId'])) $o['queueId'] = $x['queueId']; }
+        }
+        $o['platforms'] = $pls;
+        if (count($st) > 1) $o['status'] = isset($st['scheduled']) ? 'scheduled' : (isset($st['draft']) ? 'draft' : (isset($st['publishing']) ? 'publishing' : (isset($st['published']) || isset($st['partial']) ? 'partial' : 'failed')));
+        return $o;
+    }
+
+    /** قائمة: أجزاء المنشور الواحد في بطاقة واحدة، مكان أول جزء */
+    /** أكثر من اتصال: منشور واحد قد يكون له جزء على كل منها، فالعدد لا يُعرف من مجموع أعدادها */
+    public function several(): bool { return count($this->clients) > 1; }
+
+    private static function joinList(array $posts): array
+    {
+        $by = []; foreach ($posts as $p) if (is_array($p) && ($k = self::linkOf($p)) !== '') $by[$k][] = $p;
+        $out = []; foreach ($posts as $p) { $k = is_array($p) ? self::linkOf($p) : ''; if ($k === '') { $out[] = $p; continue; } if (isset($by[$k])) { $out[] = self::joinParts($by[$k]); unset($by[$k]); } }
+        return $out;
+    }
+
+    /** طلب على منشور برقمه. null: ليس من هذه الطلبات */
+    private function onePost(string $method, string $path, array $query, $body): ?array
+    {
+        if (self::$solo || !preg_match('#^/v1/posts/([A-Za-z0-9]{6,64})(/edit|/unpublish|/retry)?$#', $path, $m)) return null;
+        $id = $m[1]; $act = $m[2] ?? ''; $body = is_array($body) ? $body : [];
+        if ($act === '' && $method === 'PUT') return $this->updateSplit($id, $body);
+        if (!($act === '' && in_array($method, ['GET', 'DELETE'], true)) && !($act !== '' && $method === 'POST')) return null;
+        $was = Zernio::$noCache; if ($method !== 'GET') Zernio::$noCache = true;
+        try { [$own, $post] = $this->locate($id); $parts = $this->partsOf($own, $post); } finally { Zernio::$noCache = $was; }
+        $send = function (int $cid) use ($method, $act, $parts, $query, $body) { return $this->clients[$cid]->request($method, '/v1/posts/' . rawurlencode((string)$parts[$cid]['_id']) . $act, $query, $body ?: null); };
+        if ($method === 'GET') return ['post' => ['_id' => $id] + self::joinParts($parts)];
+        if ($method === 'DELETE') { // المطلوب آخرًا: إن فشل جزء قبله بقي الرقم صالحًا لإعادة المحاولة
+            foreach ($parts as $cid => $x) if ($cid !== $own) { try { $send((int)$cid); } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; } }
+            return $send($own);
+        }
+        if ($act === '/retry') {
+            $r = null; foreach ($parts as $cid => $x) if (count($parts) === 1 || in_array((string)($x['status'] ?? ''), ['failed', 'partial'], true)) $r = $send((int)$cid);
+            return $r ?? $send($own);
+        }
+        $acc = (string)($body['accountId'] ?? ''); $pf = (string)($body['platform'] ?? '');
+        foreach ($parts as $cid => $x) foreach ((array)($x['platforms'] ?? []) as $pl) if ($acc !== '' ? self::aidOf($pl) === $acc : ($pl['platform'] ?? '') === $pf) return $send((int)$cid);
+        return $send($own);
+    }
+
+    /**
+     * تعديل منشور: كل اتصال يأخذ حساباته. جزء موجود يُعدَّل، وناقص يُنشأ، وما أُزيلت حساباته كلها يُحذف.
+     * حساب له منشور مستقل في الموعد نفسه: نجمعهما ويبقى نصه، فلا يتكرر النشر ولا يضيع نص.
+     */
+    public function updateSplit(string $id, array $payload): array
+    {
+        $path = function (array $p): string { return '/v1/posts/' . rawurlencode((string)$p['_id']); };
+        $this->joined = []; $was = Zernio::$noCache; Zernio::$noCache = true;
+        try {
+            [$owner, $old] = $this->locate($id); $old += ['_id' => $id]; $parts = $this->partsOf($owner, $old);
+            $has = isset($payload['platforms']) && is_array($payload['platforms']) && $payload['platforms']; $groups = [];
+            if ($has) foreach ($payload['platforms'] as $pl) $groups[$this->connectionOf(self::aidOf($pl)) ?? $owner][] = $pl;
+            else foreach ($parts as $cid => $x) $groups[$cid] = null;
+            $qp = (string)($payload['queuedFromProfile'] ?? ''); $qo = $qp === '' ? $owner : array_search($qp, $this->profiles, true); $qo = $qo === false ? $owner : (int)$qo;
+            if (count($parts) === 1 && array_keys($groups) === [$owner] && $qo === $owner) return $this->clients[$owner]->request('PUT', $path($old), [], $payload);
+
+            $tz = (string)($payload['timezone'] ?? 'UTC') ?: 'UTC'; $at = function ($v) use ($tz): int { try { return (string)$v === '' ? 0 : (new DateTime((string)$v, new DateTimeZone($tz)))->getTimestamp(); } catch (Throwable $e) { return 0; } };
+            $txt = function ($p): string { return trim((string)($p['content'] ?? '')); };
+            $when = $qp !== '' && !isset($groups[$qo]) ? $this->freeSlot($qo, $qp, array_keys($groups), (string)($payload['queueId'] ?? '')) : '';
+            $t0 = $at($old['scheduledFor'] ?? ''); $t1 = $when !== '' ? $at($when) : $at($payload['scheduledFor'] ?? ''); $join = [];
+            foreach ($groups as $cid => $pls) {
+                if (isset($parts[$cid])) continue;
+                $mine = array_map([self::class, 'aidOf'], $pls);
+                foreach (['scheduled', 'draft'] as $st) for ($pg = 1; $pg <= 5; $pg++) {
+                    $l = (array)($this->clients[$cid]->request('GET', '/v1/posts', $this->q((int)$cid, ['status' => $st, 'limit' => 100, 'page' => $pg, 'sortBy' => $st === 'draft' ? 'created-desc' : 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
+                    foreach ($l as $x) {
+                        if (!is_array($x) || self::linkOf($x) !== '' || !array_intersect($mine, array_map([self::class, 'aidOf'], (array)($x['platforms'] ?? [])))) continue;
+                        $tx = $at($x['scheduledFor'] ?? ''); $eq = in_array($txt($x), [$txt($old), $txt($payload)], true);
+                        if (($tx || $eq) && ($tx === $t0 || ($t1 && $tx === $t1))) { $parts[$cid] = $x; if (!$eq) $join[$cid] = 1; break 3; }
+                    }
+                    if (count($l) < 100) break;
+                }
+            }
+        } finally { Zernio::$noCache = $was; }
+
+        $fix = function (array $b, string $w) use ($tz): array { // موعد ثابت بتوقيت الشركة، بدل طابور لا يملكه هذا الاتصال
+            unset($b['queuedFromProfile'], $b['queueId']); $z = new DateTimeZone($tz); $b['scheduledFor'] = (new DateTime($w, $z))->setTimezone($z)->format('Y-m-d\TH:i:s'); $b['timezone'] = $tz; return $b; };
+        $order = array_keys($groups); $lead = $qp !== '' ? $qo : $owner; usort($order, function ($a, $b) use ($lead) { return ($b === $lead) <=> ($a === $lead); });
+        $link = ''; foreach ($parts as $x) if ($link === '') $link = self::linkOf($x); if ($link === '' && count($order) > 1) $link = self::LINK . bin2hex(random_bytes(9));
+        $keepMedia = isset($payload['mediaItems']) && self::mediaSig($payload) === self::mediaSig($old); $live = ['published', 'publishing'];
+        $out = null; $done = []; $bad = []; $gone = [];
+        foreach ($order as $cid) {
+            $x = $parts[$cid] ?? null; $pls = $groups[$cid]; $b = $payload; $t = time(); $names = self::partNames($pls ?? (array)($x['platforms'] ?? []));
+            if ($x && in_array((string)($x['status'] ?? ''), $live, true)) continue; // نُشر جزؤه
+            if ($pls !== null) {
+                if ($x && ($cid !== $owner)) {
+                    $mine = array_map([self::class, 'aidOf'], $pls); $theirs = []; foreach ((array)($x['platforms'] ?? []) as $p0) $theirs[self::aidOf($p0)] = $p0;
+                    if (isset($join[$cid])) {
+                        $own = function (array $p0) use ($x) { return trim((string)($p0['customContent'] ?? '')) !== '' ? (string)$p0['customContent'] : (string)($x['content'] ?? ''); };
+                        foreach ($pls as &$pl) if (isset($theirs[self::aidOf($pl)]) && trim((string)($pl['customContent'] ?? '')) === '') { $pl['customContent'] = $own($theirs[self::aidOf($pl)]); $this->joined[] = self::partNames([$pl]); } unset($pl);
+                        foreach ($theirs as $a => $p0) if (!in_array((string)$a, $mine, true)) $pls[] = ['customContent' => $own($p0)] + $p0;
+                        unset($b['mediaItems']);
+                    } elseif (self::linkOf($x) === '') foreach ($theirs as $a => $p0) if (!in_array((string)$a, $mine, true)) $pls[] = $p0;
+                }
+                $b['platforms'] = $pls;
+            }
+            if ($x && $cid !== $owner && $keepMedia && self::mediaSig($x) !== self::mediaSig($old)) unset($b['mediaItems']); // صورته الخاصة لم يغيّرها أحد
+            if ($link !== '') $b['externalId'] = $link;
+            try {
+                if ($qp !== '' && $cid !== $qo) { if ($when === '') $when = $this->freeSlot($qo, $qp, $order, (string)($payload['queueId'] ?? '')); $b = $fix($b, $when); }
+                if ($x) $r = $this->clients[$cid]->request('PUT', $path($x), [], $b);
+                else {
+                    if (!empty($b['scheduledFor'])) $b = $fix($b, (string)$b['scheduledFor']);
+                    if (!isset($b['recycling']) && !empty($old['recycling']['enabled'])) $b['recycling'] = array_intersect_key((array)$old['recycling'], array_flip(['enabled', 'gap', 'gapFreq', 'expireCount']));
+                    if (isset($b['recycling']) && empty($b['recycling']['enabled'])) unset($b['recycling']);
+                    try { $r = $this->clients[$cid]->request('POST', '/v1/posts', $this->q((int)$cid, []), $b); }
+                    catch (ZernioException $e) { $st = (int)$e->status; if (!($st === 0 || $st === 408 || $st >= 500) || ($r = $this->findPart((int)$cid, $b, $t)) === null) throw $e; }
+                }
+                if ($out === null || $cid === $owner) $out = $r; if ($qp !== '' && $cid === $qo) $when = (string)($r['post']['scheduledFor'] ?? $r['scheduledFor'] ?? '');
+                $done[] = $names;
+            } catch (Throwable $e) { if (!$done) throw $e; $bad[] = [$names, $e->getMessage()]; }
+        }
+        if (!$bad && $has) foreach ($parts as $cid => $x) if (!isset($groups[$cid]) && !in_array((string)($x['status'] ?? ''), array_merge($live, ['partial']), true)) {
+            try { $this->clients[$cid]->request('DELETE', $path($x)); } catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) $bad[] = [self::partNames((array)($x['platforms'] ?? [])), $e->getMessage()]; }
+        }
+        if ($bad) throw new ZernioPartial(t('حُفظ التعديل على: %1$s، ولم يُحفظ على: %2$s. السبب: %3$s', implode('، ', $done), implode('، ', array_column($bad, 0)), implode(' | ', array_unique(array_column($bad, 1)))), [(array)($out['post'] ?? $out)], true);
+        if ($out === null) throw new ZernioException(t('نُشر المنشور بالفعل. عدّله من صفحة التعديل على كل منصة.'), 409);
+        return $out;
+    }
+
     private static function partNames(array $pls): string
     {
         return implode('، ', array_unique(array_map(function ($p) { return function_exists('platform_label') ? platform_label((string)($p['platform'] ?? '')) : (string)($p['platform'] ?? ''); }, $pls)));
@@ -874,7 +1147,8 @@ class ZernioMulti extends Zernio
     /** مسودة طلب الموافقة تحتاج نسخة واحدة: يحذف الأجزاء الزائدة إن قُسّمت على أكثر من اتصال */
     public static function keepFirst(Zernio $z, array $r): void
     {
-        foreach (array_slice((array)($r['posts'] ?? []), 1) as $x) if (!empty($x['post']['_id'])) { try { $z->deletePost((string)$x['post']['_id']); } catch (Throwable $e) { error_log('keepFirst: ' . $e->getMessage()); } }
+        $was = self::$solo; self::$solo = true;
+        try { foreach (array_slice((array)($r['posts'] ?? []), 1) as $x) if (!empty($x['post']['_id'])) { try { $z->deletePost((string)$x['post']['_id']); } catch (Throwable $e) { error_log('keepFirst: ' . $e->getMessage()); } } } finally { self::$solo = $was; }
     }
 
     /** أقرب موعد في الطابور ليس فيه منشور مجدول على الاتصالات المطلوبة */
@@ -931,7 +1205,9 @@ class ZernioMulti extends Zernio
                 }
             }
             if (isset($r['pagination']['total'], $out['pagination']['total'])) $out['pagination']['total'] += $r['pagination']['total'];
+            if (isset($r['pagination']['pages'], $out['pagination']['pages'])) $out['pagination']['pages'] = max((int)$out['pagination']['pages'], (int)$r['pagination']['pages']); // الأطول منها، وإلا اختفت صفحاته الأخيرة
         }
+        if ($path === '/v1/posts' && !self::$solo && isset($out['posts']) && is_array($out['posts'])) { $n = count($out['posts']); $out['posts'] = self::joinList($out['posts']); if (isset($out['pagination']['total']) && ($d = $n - count($out['posts']))) $out['pagination']['total'] = max(count($out['posts']), $out['pagination']['total'] - $d); }
         return $out;
     }
 

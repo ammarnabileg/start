@@ -1,10 +1,11 @@
-// AIPush على لينكدإن: لوحة جانبية + زر داخل الصفحة + كشف بالجملة
+// ungiz.com على لينكدإن: لوحة جانبية + زر داخل الصفحة + كشف بالجملة
 (function () {
   if (window.__aipush) return; window.__aipush = 1;
   const AR = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('ar');
   const T = (a, e) => AR ? a : e;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ask = (tool, args) => new Promise(r => { try { chrome.runtime.sendMessage({ tool, args }, x => r(x || { error: 'No response' })); } catch (e) { r({ error: T('أعد تحميل الصفحة (حُدّثت الإضافة).', 'Reload the page (extension updated).') }); } });
+  const K = window.__ungizKit;
   const openApp = path => chrome.runtime.sendMessage({ open: path });
   const I = {
     mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
@@ -26,9 +27,9 @@
 
   function ensure() {
     if (panel) return;
-    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>AI</b>'; tab.title = T('AIPush · اسحبها لأي مكان', 'AIPush · drag to move'); document.body.appendChild(tab); dragTab(tab);
+    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>' + K.MARK + '</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); dragTab(tab);
     panel = document.createElement('aside'); panel.id = 'ap-panel'; panel.setAttribute('dir', AR ? 'rtl' : 'ltr');
-    panel.innerHTML = '<header class="ap-h"><span class="ap-logo">AI</span><div class="ap-ht"><b>AIPush</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
+    panel.innerHTML = '<header class="ap-h"><span class="ap-logo">' + K.MARK + '</span><div class="ap-ht"><b>ungiz.com</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
     document.body.appendChild(panel);
     panel.addEventListener('click', onClick); panel.addEventListener('submit', onSubmit);
   }
@@ -45,7 +46,7 @@
   const avatar = (src, name) => src ? '<img class="ap-av" src="' + esc(src) + '" alt="">' : '<span class="ap-av">' + esc((name || '?').charAt(0)) + '</span>';
 
   const X = window.__apx = { T, AR, esc, ask, toast, copy, I, C, errText, avatar, kind, pageName, pageHeadline, pageDomain, open: () => toggle(true), held: () => held, status: () => st };
-  const extra = k => { try { if (X.after) X.after(k); } catch (e) { console.warn('AIPush', e); } };
+  const extra = k => { try { if (X.after) X.after(k); } catch (e) { console.warn('ungiz.com', e); } };
   async function render() {
     if (X.lock) return; const k = kind(); C(skel());
     if (k === 'person') return renderPerson();
@@ -60,10 +61,11 @@
     const at = location.href, r = await ask('ext_status', { url: at }); if (at !== location.href || X.lock) return; if (r.error) return C(errBox(r.error)); st = r.data; head();
     let h = '<div class="ap-card ap-hero">' + avatar(photo, name) + '<div class="ap-hi"><b>' + esc(name || T('حساب لينكدإن', 'LinkedIn profile')) + '</b><small>' + esc(hl) + '</small>';
     const p = st.person;
-    h += p ? (p.locked ? '<span class="ap-badge new">' + esc(p.stage || T('مسجّل لزميل آخر', 'Registered to a colleague')) + '</span>' : p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد — غير موجود عندك', 'New — not in your workspace') + '</span>';
+    h += p ? (p.locked ? '<span class="ap-badge new">' + esc(p.stage || T('مسجّل لزميل آخر', 'Registered to a colleague')) + '</span>' : p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors' + (p.vid ? '#v=' + (+p.vid) : '') + '">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد — غير موجود عندك', 'New — not in your workspace') + '</span>';
     h += '</div></div>';
     if (!st.apollo) h += '<p class="ap-note">' + T('اربط Apollo من «التكاملات» في المنصة لتفعيل الكشف.', 'Connect Apollo in Integrations to enable reveals.') + '</p>';
     h += '<div id="ap-res">' + (held ? resHtml(held) : '<div class="ap-actions"><button class="ap-btn" data-rev="0">' + I.mail + T('اكشف الإيميل', 'Reveal email') + '</button><button class="ap-btn pri" data-rev="1">' + I.phone + T('اكشف الإيميل والرقم', 'Reveal email + phone') + '</button></div>' + (p ? '<p class="ap-hint">' + T('هذا الشخص موجود عندك، فالكشف سيصرف رصيدًا إضافيًّا.', 'Already in your workspace: revealing uses extra credit.') + '</p>' : '')) + '</div>';
+    if (p && p.lead_id && !p.locked) h += K.follow(p.lead_id);
     h += msgBox(name, hl);
     C(h); extra('person');
   }
@@ -72,7 +74,7 @@
     const row = (ic, v, act) => '<div class="ap-field"><span class="ap-fi">' + ic + '</span><span class="ap-fv" dir="ltr">' + (v ? esc(v) : '<em>' + (act || T('غير متوفر', 'Not available')) + '</em>') + '</span>' + (v ? '<button class="ap-ib" data-copy="' + esc(v) + '" title="' + T('نسخ', 'Copy') + '">' + I.copy + '</button>' : '') + '</div>';
     let h = '<div class="ap-card"><h4 class="ap-sec">' + T('بيانات التواصل', 'Contact details') + '</h4>' + row(I.mail, d.email) + row(I.phone, d.phone, d.pending ? T('الرقم في الطريق…', 'Phone on its way…') : '') +
       '<div class="ap-quick">' + (wa.length >= 8 ? '<a class="ap-btn wa" target="_blank" href="https://wa.me/' + wa + '">' + I.wa + 'WhatsApp</a>' : '') + (d.email ? '<a class="ap-btn" href="mailto:' + esc(d.email) + '">' + I.mail + T('إيميل', 'Email') + '</a>' : '') + (d.phone ? '<a class="ap-btn" href="tel:' + esc(d.phone) + '">' + I.phone + T('اتصال', 'Call') + '</a>' : '') + '</div></div>';
-    if (d.added) return h + '<a class="ap-btn pri full" data-open="' + esc(d.added) + '">' + I.check + T('أُضيف — افتح في المنصة', 'Added — open in AIPush') + '</a>';
+    if (d.added) return h + '<a class="ap-btn pri full" data-open="' + esc(d.added) + '">' + I.check + T('أُضيف — افتح في المنصة', 'Added — open in ungiz.com') + '</a>';
     const pipes = Object.entries(st.pipelines || {}), stages = Object.entries(st.stages || {});
     h += '<form class="ap-card ap-form" id="ap-add"><h4 class="ap-sec">' + T('أضفه إلى', 'Add to') + '</h4>' +
       '<div class="ap-seg"><label><input type="radio" name="dest" value="lead" checked><span>' + T('عملائي', 'My leads') + '</span></label><label><input type="radio" name="dest" value="vendor"' + ((st.vendors || []).length ? '' : ' disabled') + '><span>' + T('أشخاص مورد', 'A vendor') + '</span></label></div>' +
@@ -99,6 +101,7 @@
     C(h); extra('company');
   }
   async function onClick(e) {
+    if (K.click(e, { ask, open: openApp, toast, err: errText })) return;
     const t = e.target.closest('button, a, [data-open]'); if (!t) return;
     if (t.matches('[data-close]')) { X.lock = 0; return toggle(false); }
     if (t.dataset.setup != null) { try { chrome.runtime.sendMessage({ setup: 1 }); } catch (x) { toast(T('أعد تحميل الصفحة (حُدّثت الإضافة).', 'Reload the page (extension updated).'), 1); } return; }
@@ -169,7 +172,7 @@
     let row = btns[0].parentElement; const need = Math.min(2, same.length);
     while (row && row !== document.body && same.filter(b => row.contains(b)).length < need) row = row.parentElement;
     if (!row || row === document.body) return;
-    const b = document.createElement('button'); b.id = 'ap-inline'; b.type = 'button'; b.innerHTML = '<span class="ap-dot">AI</span><span>' + T('كشف بـ AIPush', 'Reveal with AIPush') + '</span>'; b.onclick = () => toggle(true);
+    const b = document.createElement('button'); b.id = 'ap-inline'; b.type = 'button'; b.innerHTML = '<span class="ap-dot">' + K.MARK + '</span><span>' + T('كشف بـ ungiz.com', 'Reveal with ungiz.com') + '</span>'; b.onclick = () => toggle(true);
     const h = Math.round(btns[0].getBoundingClientRect().height); if (h >= 28 && h <= 48) b.style.height = h + 'px';
     row.appendChild(b);
   }
@@ -192,11 +195,11 @@
     if (!bar) { bar = document.createElement('div'); bar.id = 'ap-bar'; document.body.appendChild(bar);
       bar.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'clear') { sel.clear(); document.querySelectorAll('.ap-pick input').forEach(i => i.checked = false); return drawBar(); } if (b.dataset.a === 'all') { document.querySelectorAll('.ap-pick:not(.known) input').forEach(i => { if (!i.checked) { i.checked = true; i.onchange({ target: i }); } }); return; } if (b.dataset.a) runBulk(b.dataset.a === 'both'); }); }
     bar.hidden = false; const n = sel.size;
-    bar.innerHTML = '<span class="ap-logo sm">AI</span><b>' + (n ? n + ' ' + T('محدد', 'selected') : T('حدّد أشخاصًا لكشفهم', 'Select people to reveal')) + '</b><button data-a="all">' + T('تحديد الكل', 'Select all') + '</button>' + (n ? '<button data-a="clear">' + T('إلغاء', 'Clear') + '</button><button class="pri" data-a="email">' + T('اكشف الإيميل وأضف', 'Reveal email & add') + '</button><button class="pri" data-a="both">' + T('اكشف الإيميل والرقم وأضف', 'Reveal email + phone & add') + '</button>' : '');
+    bar.innerHTML = '<span class="ap-logo sm">' + K.MARK + '</span><b>' + (n ? n + ' ' + T('محدد', 'selected') : T('حدّد أشخاصًا لكشفهم', 'Select people to reveal')) + '</b><button data-a="all">' + T('تحديد الكل', 'Select all') + '</button>' + (n ? '<button data-a="clear">' + T('إلغاء', 'Clear') + '</button><button class="pri" data-a="email">' + T('اكشف الإيميل وأضف', 'Reveal email & add') + '</button><button class="pri" data-a="both">' + T('اكشف الإيميل والرقم وأضف', 'Reveal email + phone & add') + '</button>' : '');
   }
   async function runBulk(phone) {
     const items = [...sel.entries()]; let ok = 0, bad = 0;
-    for (let i = 0; i < items.length; i++) { bar.innerHTML = '<span class="ap-logo sm">AI</span><b>' + T('جارٍ الكشف ', 'Revealing ') + (i + 1) + '/' + items.length + '…</b><span class="ap-prog"><i style="width:' + Math.round(i / items.length * 100) + '%"></i></span>';
+    for (let i = 0; i < items.length; i++) { bar.innerHTML = '<span class="ap-logo sm">' + K.MARK + '</span><b>' + T('جارٍ الكشف ', 'Revealing ') + (i + 1) + '/' + items.length + '…</b><span class="ap-prog"><i style="width:' + Math.round(i / items.length * 100) + '%"></i></span>';
       const r = await ask('linkedin_lookup', { url: items[i][0], with_phone: phone }); if (r.error) { bad++; if (/limit|حد/.test(r.error)) { toast(r.error, 1); break; } continue; }
       const a = await ask('linkedin_add', { pid: r.data.pid }); if (a.error) bad++; else { ok++; const p = document.querySelector('.ap-pick[data-u="' + CSS.escape(items[i][0]) + '"]'); if (p) { p.classList.add('known'); p.querySelector('input').checked = false; } } sel.delete(items[i][0]); }
     toast(T('أُضيف ', 'Added ') + ok + (bad ? T('، وتعذّر ', ', failed ') + bad : ''), !ok); drawBar();

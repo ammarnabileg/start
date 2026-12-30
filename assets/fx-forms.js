@@ -4,13 +4,31 @@
    - لو الخطأ: اللي انت كاتبه بيفضل زي ما هو
    - لو التحويل لصفحة تانية: بينقلك عادي
    استثناء: data-no-ajax، أو فورم جوه [data-live-root] (ليه نظامه)، أو صفحات الدخول والخروج والتبديل */
+/* الاسم الأول الذي نخاطب به العميل. القواعد نفسها في app/modules/first_name.php: عدّلهما معًا */
+window.fxFirst = function (name) {
+  var n = String(name || '').replace(/[\u200E\u200F\u061C\u0640]+/g, '').replace(/\s+/g, ' ').trim().replace(/^((?:أ\.?د|م|د|أ|ا|dr|eng|mr|mrs|ms|prof)\.)(?=\S)/i, '$1 '), w = n.split(' ').filter(Boolean);
+  var title = /^(?:(?:أ\.د|ا\.د|م|د|أ|ا)[.\/]?|دكتور|دكتورة|الدكتور|الدكتورة|مهندس|مهندسة|المهندس|المهندسة|أستاذ|أستاذة|الأستاذ|الأستاذة|استاذ|الاستاذ|الشيخ|السيدة|(?:dr|eng|mr|mrs|ms|prof)\.?)$/i;
+  var two = /^(?:عبد|أبو|ابو|أبا|أم|ام|بن|ابن|بنت|آل|السيد|abd|abdul|abdel|abdal|abu|umm|um|bin|ibn)$/i;
+  while (w.length && title.test(w[0])) w.shift();
+  if (!w.length) return '';
+  if (two.test(w[0]) && w[1]) return w[0] + ' ' + w[1] + (two.test(w[1]) && w[2] ? ' ' + w[2] : '');
+  return w[0].replace(/[،,.]+$/, '');
+};
 (function () {
   var SKIP = /[?&]p=(login|logout|register|invite|switch|impersonate_stop|pref|workspaces|account)(&|$)/;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var stack = null;
+  var stack = null, stIv = null;
+  // فوق أي نافذة مفتوحة: داخل آخر نافذة حتى تبقى أزرار الرسالة قابلة للضغط، ثم تعود إلى الصفحة بعد إغلاقها
+  function place() {
+    if (!stack) return; if (!stack.children.length) { clearInterval(stIv); stIv = null; if (stack.hidePopover && stack.matches(':popover-open')) stack.hidePopover(); return; }
+    var m = null; try { var l = document.querySelectorAll('dialog:modal'); m = l[l.length - 1] || null; } catch (e) {}
+    var h = m || document.body; if (stack.parentNode !== h) h.appendChild(stack);
+    if (stack.showPopover && !stack.matches(':popover-open')) try { stack.showPopover(); } catch (e) {}
+    if (!stIv) stIv = setInterval(place, 300);
+  }
   function toast(msg, type) {
-    if (!msg) return;
-    if (!stack) { stack = document.createElement('div'); stack.className = 'fixed bottom-4 inset-x-0 z-[110] flex flex-col items-center gap-2 pointer-events-none px-4'; document.body.appendChild(stack); }
+    msg = msg && String(msg).replace(/\s*[✓✔✅]\s*$/, ''); if (!msg) return; // للرسالة أيقونتها
+    if (!stack) { stack = document.createElement('div'); stack.className = 'fixed bottom-4 inset-x-0 z-[110] flex flex-col items-center gap-2 pointer-events-none px-4 fx-stack'; if ('popover' in stack) stack.popover = 'manual'; document.body.appendChild(stack); }
     // الرسالة نفسها لا تتكرر: نهزّ الموجودة ونمدّد وقتها بدل تكديس نسخ
     var same = [].filter.call(stack.children, function (x) { return x._m === msg && !x._out && x.isConnected; })[0];
     if (same && same._own) { clearTimeout(same._tm); same._tm = setTimeout(same._hide, 6000); if (same.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) same.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], 220); return same; }
@@ -20,7 +38,8 @@
     t.innerHTML = (window.uic ? uic(ok ? 'check' : 'alert', 'w-4 h-4') : '') + '<span>' + esc(msg) + '</span>';
     t._m = msg; t._own = !ok; // الأخطاء فقط: رسالة النجاح قد يُضاف إليها زر «تراجع» خاص بها
     t._hide = function () { t._out = true; t.style.transition = 'opacity .3s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; setTimeout(function () { t.remove(); }, 320); };
-    stack.appendChild(t); t._tm = setTimeout(t._hide, ok ? 5000 : 6000);
+    stack.appendChild(t); if (stack.hidePopover && stack.matches(':popover-open')) stack.hidePopover(); place(); t._tm = setTimeout(t._hide, ok ? 5000 : 6000);
+    ['mouseenter', 'focusin'].forEach(function (v) { t.addEventListener(v, function () { clearTimeout(t._tm); }); }); ['mouseleave', 'focusout'].forEach(function (v) { t.addEventListener(v, function () { clearTimeout(t._tm); if (!t._out) t._tm = setTimeout(t._hide, 3000); }); }); // لا تختفي والمؤشر أو التركيز عليها
     var errs = [].filter.call(stack.children, function (x) { return !x._out; }); if (errs.length > 3) errs[0]._hide();
     return t;
   }
@@ -39,24 +58,39 @@
   // تأكيد قبل إرسال فورم: يمنع الإرسال، يسأل، ولو وافق يعيد الإرسال بنفس الزر
   window.fxGate = function (e, msg, o) { var f = e.target; if (f.dataset.fxOk === '1') { delete f.dataset.fxOk; return true; } e.preventDefault(); var sb = e.submitter; window.fxAsk(msg, o).then(function (ok) { if (!ok) return; f.dataset.fxOk = '1'; if (f.requestSubmit) f.requestSubmit(sb && sb.form === f ? sb : undefined); else f.submit(); }); return false; };
   // تأكيد متزامن الشكل لأي زر: يوقف الضغطة، يسأل بنافذة المنصة، ولو وافق يعيد نفس الضغطة فتكمل الكود زي ما هو
-  var dz = function (m) { return /حذف|تحذف|امسح|تمسح|مسح|إزالة|شيل|Delete|delete|Remove|remove|revoke|Revoke|إلغاء الرابط|إلغاء المشاركة/.test(String(m)); };
+  // نص زر التأكيد يُؤخذ من الفعل الذي يبدأ به السؤال، فلا يُكتب «حذف» على إجراء ليس حذفًا
+  var bare = function (m) { return String(m == null ? '' : m).replace(/[\u064B-\u0652\u2066-\u2069]/g, '').trim(); };
+  var verb = function (m) { m = bare(m).replace(/^(هل |تريد |متأكد من )+/, '');
+    var A = [[/^(سيتم )?(س[تي]|[تن])?(حذف|مسح)/, 'حذف'], [/^(إزالة|تشيل|شيل)/, 'إزالة'], [/^(إيقاف|س[تي]وقف|أوقف|توقف)/, 'إيقاف'], [/^(إلغاء ربط|فصل)/, 'فصل'], [/^إلغاء إتاحة/, 'إيقاف الإتاحة'], [/^(إلغاء|تلغي)/, 'نعم، ألغِ'], [/^(رفض|ترفض)/, 'رفض'], [/^سحب/, 'سحب'], [/^منع/, 'منع'], [/^تغادر/, 'مغادرة'], [/^اعتماد/, 'اعتماد'], [/^إرسال/, 'إرسال'], [/^جدولة/, 'جدولة'], [/^(إعادة إصدار|إصدار)/, 'إصدار رمز جديد'], [/^(تشغيل|إعادة تشغيل)/, 'تشغيل'], [/^تفعيل/, 'تفعيل'], [/^إغلاق/, 'إغلاق']];
+    var E = [[/^(this will )?(permanently )?(delete|clear)/i, 'Delete'], [/^remove/i, 'Remove'], [/^(stop|pause|suspend|turn off|disable)/i, 'Stop'], [/^(disconnect|unlink)/i, 'Disconnect'], [/^(cancel|revoke)/i, 'Yes, cancel it'], [/^(reject|decline)/i, 'Reject'], [/^withdraw/i, 'Withdraw'], [/^block/i, 'Block'], [/^leave/i, 'Leave'], [/^approve/i, 'Approve'], [/^send/i, 'Send'], [/^schedule/i, 'Schedule'], [/^(reissue|issue)/i, 'Issue a new one'], [/^(turn on|enable|activate)/i, 'Turn on']];
+    var L = AR ? A : E; for (var i = 0; i < L.length; i++) if (L[i][0].test(m)) return L[i][1]; return (AR ? /(تريد|متأكد من) حذف\S*$/.test(m) : /(want to )?delete (it|this|the page)\?$/i.test(m)) ? L[0][1] : ''; };
+  var dz = function (m) { m = bare(m).replace(/(^|\s)و?(لا|لن) [تي]?[تي]حذف\S*/g, ' ').replace(/لا يمكن حذف\S*/g, ' ').replace(/(nothing is|not|isn't|aren't|never) (be )?(deleted|removed)/ig, ' '); return /حذف|امسح|تمسح|مسح|إزالة|شيل|delete|remove|revoke|إلغاء (الرابط|المشاركة|ربط)|^(فصل|إلغاء)/i.test(m); };
   window.fxRe = function (msg, o) { var ev = window.event; if (window.__fxPass) return true; if (!ev || ev.type !== 'click' || !ev.target || !window.fxAsk) return confirm(msg); var t = ev.target; ev.preventDefault(); ev.stopImmediatePropagation(); window.fxAsk(msg, o || { danger: dz(msg) }).then(function (ok) { if (!ok) return; window.__fxPass = true; try { t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, shiftKey: ev.shiftKey, altKey: ev.altKey, button: ev.button, clientX: ev.clientX, clientY: ev.clientY })); } finally { window.__fxPass = false; } }); return false; };
   window.fxOk = function (msg, fn, o) { (window.fxAsk ? window.fxAsk(msg, o || { danger: dz(msg) }) : Promise.resolve(confirm(msg))).then(function (ok) { if (ok) fn(); }); };
   window.fxAsk = function (msg, o) { o = o || {}; var es = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var okT = o.ok || verb(msg) || (o.danger || /(تتابع|المتابعة|متابعة|تكمل|نكمل)؟|continue\?/i.test(msg) ? (AR ? 'متابعة' : 'Continue') : AR ? 'تأكيد' : 'OK');
     return new Promise(function (res) { var d = document.createElement('dialog'), out = o.input != null ? null : false;
       d.className = 'w-[min(440px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.dataset.ownGuard = '1';
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7" style="white-space:pre-line">' + es(msg) + '</p>'
-        + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="' + (o.max || 80) + '"' + (o.ltr ? ' dir="ltr"' : '') + ' value="' + es(o.input) + '">' : '') + '</div></div>'
-        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || (AR ? 'إلغاء' : 'Cancel')) + '</button><button type="submit" class="btn-primary' + (o.danger ? ' !bg-none !bg-red-600 hover:!bg-red-700 !border-red-600' : '') + '" data-ok>' + es(o.ok || (o.danger ? (AR ? 'حذف' : 'Delete') : (AR ? 'تأكيد' : 'OK'))) + '</button></div></form>';
+        + (o.input != null ? '<input data-v aria-label="' + es(o.title || msg) + '" class="input w-full mt-3" maxlength="' + (o.max || 80) + '"' + (o.ltr ? ' dir="ltr"' : '') + ' value="' + es(o.input) + '">' : '') + '</div></div>'
+        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || (/^(نعم، ألغِ|Yes, cancel it)$/.test(okT) ? (AR ? 'رجوع' : 'Go back') : AR ? 'إلغاء' : 'Cancel')) + '</button><button type="submit" class="btn-primary' + (o.danger ? ' fx-dg' : '') + '" data-ok>' + es(okT) + '</button></div></form>';
       document.body.appendChild(d);
       d.querySelector('[data-x]').onclick = function () { d.close(); };
       d.querySelector('form').onsubmit = function (e) { e.preventDefault(); var v = d.querySelector('[data-v]'); out = v ? v.value.trim() : true; if (v && !out) { v.focus(); return; } d.close(); };
       d.addEventListener('close', function () { d.remove(); res(out); });
-      d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector('[data-ok]'); setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
+      d.showModal(); var f = d.querySelector('[data-v]') || d.querySelector(o.danger ? '[data-x]' : '[data-ok]'); /* فعل خطر: Enter زائدة لا تنفذه */ setTimeout(function () { f.focus(); if (f.select) f.select(); }, 30); }); };
   if (!window.dzAsk) window.dzAsk = window.fxAsk;
   // مسودات البريد لا تبقى على الجهاز بعد تسجيل الخروج
-  document.addEventListener('submit', function (e) { if (/[?&\/](p=)?logout(&|$)/.test(e.target.getAttribute('action') || '')) try { window.noDraft = 1; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);
+  document.addEventListener('submit', function (e) { if (/[?&\/](p=)?logout(&|$)/.test(e.target.getAttribute('action') || '')) try { window.noDraft = 1; Object.keys(localStorage).forEach(function (k) { if (k.indexOf('mid|') === 0) localStorage.removeItem(k); }); Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('cpd|') === 0) sessionStorage.removeItem(k); }); } catch (x) {} }, true);
+  // نماذج data-guard: سؤال المتصفح قبل مغادرة الصفحة وفيها نص لم يُحفظ
+  (function () { var ch = new Set(), sent = false, val = function (f) { return [].filter.call(f.elements, function (x) { return x.name && x.name !== '_csrf' && x.name !== '_ws' && x.type !== 'password' && x.type !== 'file'; }).map(function (x) { return x.name + '=' + (/checkbox|radio/.test(x.type) ? x.checked : x.value); }).join('\n'); };
+    var base = new WeakMap(); document.addEventListener('focusin', function (e) { var f = e.target.form; if (f && f.hasAttribute && f.hasAttribute('data-guard') && !base.has(f)) base.set(f, val(f)); });
+    document.addEventListener('input', function (e) { var f = e.target.form; if (!f || !base.has(f)) return; if (val(f) !== base.get(f)) ch.add(f); else ch.delete(f); });
+    document.addEventListener('submit', function (e) { if (!e.defaultPrevented && e.target.hasAttribute('data-no-ajax')) ch.delete(e.target); if (/logout/.test(e.target.getAttribute('action') || '')) sent = true; });
+    addEventListener('beforeunload', function (e) { if (sent || window.noDraft) return; ch.forEach(function (f) { if (!f.isConnected) ch.delete(f); }); if (ch.size) { e.preventDefault(); e.returnValue = ''; } });
+    document.addEventListener('fx:saved', function (e) { ch.delete(e.detail); });
+    document.addEventListener('fx:swapped', function () { ch.forEach(function (f) { if (!f.isConnected) ch.delete(f); }); }); })();
   // النوافذ: اسم مقروء عند الفتح، وسؤال قبل إغلاق نافذة فيها نص لم يُحفظ (إلا ما له سؤاله الخاص)
   (function () {
     var OWN = '#vd-dlg,#vd-rfq,#aud-dlg,#modal,[data-own-guard]', pass = null;
@@ -109,7 +143,7 @@
     if (!m) return; if (f.dataset.confirmed === '1') { delete f.dataset.confirmed; return; }
     var cond = f.getAttribute('data-confirm-if'); if (cond && !f.querySelector(cond)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    var danger = (b && b.hasAttribute('data-confirm-danger')) || f.hasAttribute('data-confirm-danger') || /حذف|إزالة|delete|remove|فصل|إلغاء/i.test(m);
+    var danger = (b && b.hasAttribute('data-confirm-danger')) || f.hasAttribute('data-confirm-danger') || dz(m);
     window.fxAsk(m, { danger: danger, ok: (b && b.getAttribute('data-confirm-ok')) || f.getAttribute('data-confirm-ok') || undefined }).then(function (ok) { if (!ok) return; f.dataset.confirmed = '1'; if (f.requestSubmit) f.requestSubmit(b || undefined); else f.submit(); });
   }, true);
 
@@ -144,11 +178,13 @@
     f.dataset.fxBusy = '1'; var oldHTML = null; if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); oldHTML = btn.innerHTML; btn.style.minWidth = btn.offsetWidth + 'px'; btn.innerHTML = '<span class="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin align-[-3px]"></span>'; }
     var bar = document.getElementById('nav-bar'); if (bar) { bar.classList.remove('done'); void bar.offsetWidth; bar.classList.add('go'); }
     var finish = function () { delete f.dataset.fxBusy; if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); if (oldHTML !== null) btn.innerHTML = oldHTML; btn.style.minWidth = ''; } if (bar) { bar.classList.remove('go'); bar.classList.add('done'); } };
-    fetch(act, { method: 'POST', body: fd, credentials: 'same-origin', redirect: 'follow' }).then(function (r) {
+    fetch(act, { method: 'POST', body: fd, credentials: 'same-origin', redirect: 'follow', headers: { 'X-Fx': '1' } }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
+      if (r.status === 401) { finish(); return; } // نافذة انتهاء الجلسة في head.php، والنص باقٍ
       if (/json/.test(ct)) return r.json().then(function (j) { finish(); if (j && (j.error || j.ok === false)) toast(j.error || j.message, 'error'); else toast(j && j.message ? j.message : (window.T && T.saved) || '✓'); });
       return r.text().then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html'), nm = doc.getElementById('main');
+        if (!r.ok && !r.redirected && !nm) { finish(); toast(AR ? 'تعذّر الحفظ بسبب خطأ في الخادم. ما كتبته باقٍ، فحاول مرة أخرى.' : 'Could not save because of a server error. Your text is still here, so try again.', 'error'); return; }
         // صفحة تانية خالص (تحويل لمكان تاني، أو تسجيل دخول): نروح لها
         if (!nm || pageOf(r.url) !== pageOf(location.href)) { location.href = r.url; return; }
         var flashes = Array.prototype.map.call(doc.querySelectorAll('[data-flash]'), function (x) { return [x.textContent.trim(), x.dataset.flash]; });
@@ -156,8 +192,9 @@
         finish();
         flashes.forEach(function (x) { toast(x[0], x[1]); });
         if (!flashes.length && r.ok) toast((window.T && T.saved) || '✓');
+        if (!r.ok && !flashes.length) toast(AR ? 'تعذّر الحفظ. ما كتبته باقٍ، فحاول مرة أخرى.' : 'Could not save. Your text is still here, so try again.', 'error');
         if (hasErr || !r.ok) return; // الخطأ: سيب اللي المستخدم كاتبه
-        if (f.hasAttribute('data-fx-reload')) { setTimeout(function () { var base = location.href.split('#')[0]; if (r.url.split('#')[0] === base) { if (r.url.indexOf('#') > -1) location.hash = r.url.split('#')[1]; location.reload(); } else location.href = r.url; }, 450); return; } /* نفس الصفحة: إعادة تحميل حقيقية مع بقاء النافذة المفتوحة (#) */ // إعدادات بتغيّر القايمة أو اللغة
+        if (f.hasAttribute('data-fx-reload')) { document.dispatchEvent(new CustomEvent('fx:saved', { detail: f })); f.dataset.fxBusy = '1'; if (btn) btn.disabled = true; /* الزر مقفل حتى تتحدث الصفحة، فلا تُرسل ضغطة ثانية بنسخة قديمة */ setTimeout(function () { var base = location.href.split('#')[0]; if (r.url.split('#')[0] === base) { if (r.url.indexOf('#') > -1) location.hash = r.url.split('#')[1]; location.reload(); } else location.href = r.url; }, 450); return; } /* نفس الصفحة: إعادة تحميل حقيقية مع بقاء النافذة المفتوحة (#) */ // إعدادات بتغيّر القايمة أو اللغة
         // تحديث الجزء بتاع الفورم + أي قسم ليه id مطابق ومافيهوش سكربتات
         var nr = reg.id ? nm.querySelector('#' + CSS.escape(reg.id)) : (regPath ? byPath(nm, regPath) : null);
         if (nr && nr.tagName === reg.tagName && noScripts(nr) && noScripts(reg)) { var nw = document.importNode(nr, true); if (reg.getAttribute('role') === 'tabpanel') nw.hidden = reg.hidden; reg.replaceWith(nw); } /* التبويب المفتوح يبقى مفتوحًا */
@@ -175,3 +212,9 @@
     }).catch(function () { finish(); toast((window.T && T.liveFailed) || 'Error', 'error'); });
   });
 })();
+
+/* قائمة تحديد طويلة (أكثر من 100) تُرسل في حقل واحد: الخادم يُسقط الحقول بعد الألف. يعمل مع الإرسال العادي وبـ FormData */
+document.addEventListener('formdata', function (e) {
+  var n = {}, d = e.formData; d.forEach(function (v, k) { if (typeof v === 'string' && /^\w+\[\]$/.test(k)) (n[k] = n[k] || []).push(v); });
+  Object.keys(n).forEach(function (k) { if (n[k].length > 100) { d.delete(k); d.append('_pack[' + k.slice(0, -2) + ']', JSON.stringify(n[k])); } });
+});

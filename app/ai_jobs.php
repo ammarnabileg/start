@@ -23,10 +23,11 @@ function ai_auto_enabled(int $wid, string $what): bool
 }
 
 /** تصنيفات المحادثات المحفوظة: [conv_id => row] */
-function ai_labels(int $wid): array
+function ai_labels(int $wid, ?array $ids = null): array // $ids: عناصر الصفحة وحدها
 {
-    $st = db()->prepare("SELECT * FROM ai_labels WHERE workspace_id = ?");
-    $st->execute([$wid]);
+    if ($ids === []) return [];
+    $st = db()->prepare("SELECT * FROM ai_labels WHERE workspace_id = ?" . ($ids !== null ? ' AND item_key IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : ''));
+    $st->execute(array_merge([$wid], array_map('strval', array_values($ids ?? []))));
     $out = [];
     foreach ($st->fetchAll() as $r) $out[$r['item_key']] = $r;
     return $out;
@@ -66,7 +67,7 @@ function ai_classify_conversations(int $wid, int $max = 20, ?array $onlyIds = nu
     $json = $r['text'];
     if (preg_match('/\[.*\]/s', $json, $m)) $json = $m[0];
     $arr = json_decode($json, true);
-    if (!is_array($arr)) return 0;
+    if (!is_array($arr)) throw new AiException(t('لم يرجع النموذج تصنيفًا مفهومًا. أعد المحاولة، أو اختر نموذجًا آخر.'));
     $cats = ['inquiry', 'complaint', 'purchase', 'support', 'praise', 'spam', 'other'];
     $sents = ['positive', 'neutral', 'upset', 'angry'];
     $st = db()->prepare("INSERT INTO ai_labels (workspace_id, item_key, category, sentiment, urgency, intent, summary, src_hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
@@ -120,18 +121,32 @@ function ai_admin_context(): string
             (SELECT MAX(created_at) FROM activity_log l WHERE l.workspace_id = w.id) last_activity,
             (SELECT GROUP_CONCAT(DISTINCT provider) FROM connectors c WHERE c.workspace_id = w.id) integrations
         FROM workspaces w ORDER BY w.id LIMIT 200")->fetchAll();
-    $users = $pdo->query("SELECT name, email, role, COALESCE(status,'active') status, DATE(created_at) created, DATE(last_login_at) last_login FROM users ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 300")->fetchAll();
+    $users = $pdo->query("SELECT id, name, role, COALESCE(status,'active') status, DATE(created_at) created, DATE(last_login_at) last_login FROM users ORDER BY last_login_at IS NULL, last_login_at DESC LIMIT 300")->fetchAll();
     return json_encode(['today' => gmdate('Y-m-d'), 'workspaces' => $ws, 'users' => $users], JSON_UNESCAPED_UNICODE);
 }
 
 /** نص المكالمة: من Zernio لو موجود، وإلا تفريغ التسجيل عن طريق OpenAI (بيتحفظ) */
 function ai_call_transcript(Zernio $z, string $id): string
 {
-    $wid = (int)ws('id');
+    // الملخص والتقييم معًا، أو عضوان، على المكالمة نفسها: تفريغ واحد مدفوع
+    $w = (int)ws('id'); $l = 'tr' . substr(md5($id), 0, 10); $ok = false; for ($i = 0; $i < 10 && !$ok; $i++) $ok = ai_lock($l, $w, 20);
+    if (!$ok) throw new AiException(t('هذا الطلب قيد التنفيذ. انتظر انتهاءه.'));
+    try { return ai_call_transcript_run($z, $id); } finally { ai_unlock($l, $w); }
+}
+/** نصوص المكالمات في جدولها: الإعدادات تُقرأ كاملة مع كل طلب، فلا تحمل نصوصًا طويلة */
+function ai_tr_db(): void
+{
+    if (setting('call_texts_v1', '') === '1') return;
+    db()->exec('CREATE TABLE IF NOT EXISTS call_texts (name VARCHAR(120) NOT NULL PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, body MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX w (workspace_id)) DEFAULT CHARSET=utf8mb4');
+    save_setting('call_texts_v1', '1');
+}
+function ai_call_transcript_run(Zernio $z, string $id): string
+{
+    $wid = (int)ws('id'); ai_tr_db();
     $key = 'ai_tr_' . $wid . '_' . md5($id);
-    $saved = (string)setting($key, '');
+    $c = ph_call($z, $id); // أولًا: يفحص أن المكالمة ضمن حسابات العضو، ولو كان نصها محفوظًا
+    $q = db()->prepare('SELECT body FROM call_texts WHERE name = ? UNION ALL SELECT value FROM settings WHERE name = ? LIMIT 1'); $q->execute([$key, $key]); $saved = (string)$q->fetchColumn(); // من القاعدة: قد يكون طلب آخر حفظه أثناء الانتظار
     if ($saved !== '') return $saved;
-    $c = ph_call($z, $id);
     $lines = [];
     foreach ((array)($c['transcript'] ?? []) as $seg) {
         $sp = $seg['speaker'] ?? $seg['role'] ?? $seg['track'] ?? '';
@@ -142,7 +157,7 @@ function ai_call_transcript(Zernio $z, string $id): string
     if ($text === '') {
         $oa = connector('openai');
         if (!$oa || !empty($oa['settings']['disabled'])) throw new AiException(t('لا يوجد نص لهذه المكالمة. اربط OpenAI لتفريغ التسجيل صوتيًا.'));
-        $bw = (int)ws('id'); if (ai_budget($bw) > 0 && ai_month_spend($bw) >= ai_budget($bw)) throw new AiException(t('وصلت الشركة لحد استهلاك الذكاء الاصطناعي هذا الشهر ($%s). صاحب الشركة يقدر يرفعه من صفحة التكاملات.', number_format(ai_budget($bw), 2)));
+        ai_budget_guard($wid);
         $url = ph_call_recording($z, $id);
         if ($url === '') throw new AiException(t('هذه المكالمة غير مسجلة.'));
         // safe_fetch: عناوين عامة بس وكل تحويل بيتفحص، وحد 25 ميجا
@@ -162,7 +177,7 @@ function ai_call_transcript(Zernio $z, string $id): string
         $mins = max(1, (int)ceil(((int)($c['durationSeconds'] ?? 60)) / 60));
         try { db()->prepare("INSERT INTO ai_usage (workspace_id, user_id, task, provider, model, cost) VALUES (?, ?, 'calls', 'openai', 'gpt-4o-mini-transcribe', ?)")->execute([$wid, (int)(current_user()['id'] ?? 0) ?: null, $mins * 0.003]); } catch (Throwable $e) {}
     }
-    save_setting($key, mb_substr($text, 0, 60000));
+    db()->prepare('INSERT INTO call_texts (name, workspace_id, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)')->execute([$key, $wid, mb_substr($text, 0, 60000)]);
     return $text;
 }
 
@@ -340,9 +355,8 @@ function ai_sign(array $c, string $text): string
 /** $why = النص الأصلي (بيتترجم وقت العرض بلغة اللي بيقرا، مش وقت الحفظ: الإشعار الفوري مالوش لغة) */
 function ai_skip(int $wid, string $who, string $plat, string $in, string $why, array $args = [], string $link = ''): void
 {
-    $l = json_decode((string)setting('ai_skip_' . $wid, ''), true) ?: [];
-    $l[] = ['t' => time(), 'who' => mb_substr($who, 0, 80), 'platform' => $plat, 'in' => mb_substr($in, 0, 200), 'why' => mb_substr($why, 0, 200), 'args' => array_map('strval', $args), 'link' => $link];
-    save_setting('ai_skip_' . $wid, json_encode(array_slice($l, -40), JSON_UNESCAPED_UNICODE));
+    setting_json_edit('ai_skip_' . $wid, function (array $l) use ($who, $plat, $in, $why, $args, $link) { $l[] = ['t' => time(), 'who' => mb_substr($who, 0, 80), 'platform' => $plat, 'in' => mb_substr($in, 0, 200), 'why' => mb_substr($why, 0, 200), 'args' => array_map('strval', $args), 'link' => $link];
+        return array_slice($l, -40); });
 }
 
 /** شكل موحد للنص قبل المقارنة: المنصات بتغيّر المسافات والسطور والإيموجي والحروف الخفية، فالمقارنة الحرفية كانت بتفشل
@@ -414,8 +428,9 @@ function DB_NAME_LOCK_PREFIX(): string { static $p = null; if ($p === null) { tr
 
 function ai_auto_reply(int $wid, bool $force = false, ?array $hookMsg = null, ?array $hookCmt = null): int
 {
-    if (!ai_lock('reply', $wid, ($hookMsg || $hookCmt) ? 10 : ($force ? 3 : 0))) { // الرسالة الفورية تستنى الدور شوية بدل ما تضيع
+    $hk = $hookMsg || $hookCmt; if (!ai_lock('reply', $wid, $hk ? 20 : ($force ? 3 : 0)) && !($hk && ai_lock('reply', $wid, 15))) { // الرسالة الفورية تستنى الدور شوية بدل ما تضيع
         if ($force) throw new AiException(t('فيه تشغيل للرد الذكي شغال دلوقتي. جرّب بعد دقيقة.'));
+        if ($hk) ai_skip($wid, (string)($hookMsg['participantName'] ?? $hookCmt['name'] ?? ''), (string)($hookMsg['platform'] ?? $hookCmt['platform'] ?? ''), (string)($hookMsg['lastMessage'] ?? $hookCmt['text'] ?? ''), 'تأخر الرد لكثرة الرسائل في اللحظة نفسها. يُعاد فحصها في التشغيل الدوري التالي', [], $hookMsg ? 'c:' . (string)$hookMsg['id'] : '');
         return 0;
     }
     // إشعار فوري تخصه قاعدة مفعّلة في «الردود التلقائية»: ترد القاعدة الآن بدل الرد العام
@@ -489,7 +504,7 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
                 log_activity('ai.handoff', $id . ' ' . $d['reason']);
             }
             if ($text === '') { $done[$id] = $h; $done['t:' . $id] = md5($m) . '|' . time(); if ($d['action'] === 'handoff') ai_agent_log_add($wid, ['kind' => 'msg', 'who' => $who, 'platform' => $plat, 'in' => mb_substr($m, 0, 300), 'out' => '', 'handoff' => true, 'reason' => (string)$d['reason'], 'link' => url('inbox', ['c' => $id, 'a' => $acc])]); continue; }
-            if ($cfg['mode'] === 'send' && empty($d['guard'])) { $z->sendMessage($id, $acc, $text); ai_sent_mark($wid, $text, 'c:' . $id); log_activity('ai.auto_reply', $id); }
+            if ($cfg['mode'] === 'send' && empty($d['guard'])) { mo_try('ai:dm:' . $id . ':' . $h, function () use ($z, $id, $acc, $text) { $z->sendMessage($id, $acc, $text); }); ai_sent_mark($wid, $text, 'c:' . $id); log_activity('ai.auto_reply', $id); }
             else $drafts[$id] = ['text' => $text, 't' => time(), 'handoff' => $d['action'] === 'handoff', 'reason' => !empty($d['guard']) ? '⚠ ' . $d['guard'] : $d['reason'], 'guard' => !empty($d['guard']) ? 1 : 0, 'acc' => $acc, 'who' => $who, 'platform' => $plat, 'in' => mb_substr($m, 0, 400)];
             if (!empty($d['guard']) && $cfg['mode'] === 'send') kb_handoff_email($wid, $who, $plat, $m, '⚠ ' . $d['guard'] . ' - ' . t('الرد محفوظ كمسودة بانتظار مراجعتك'), base_url() . '/' . url('assistant', ['tab' => 'agent']));
             ai_agent_log_add($wid, ['kind' => 'msg', 'who' => $who, 'platform' => $plat, 'in' => mb_substr($m, 0, 300), 'out' => mb_substr($text, 0, 400), 'handoff' => $d['action'] === 'handoff', 'draft' => $cfg['mode'] !== 'send' || !empty($d['guard']), 'reason' => (string)$d['reason'], 'link' => url('inbox', ['c' => $id, 'a' => $acc])]);
@@ -506,12 +521,12 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
             try {
                 $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, $acc, $d, 'comment'); $rt = ai_sign($cfg, utrim($d['reply'], " \n\"'«»"));
                 if ($d['action'] === 'handoff') { kb_handoff_email($wid, (string)$hookCmt['name'], (string)$hookCmt['platform'], $tx, $d['reason'], base_url() . '/' . url('comments', ['post' => $pid])); }
-                if ($rt !== '') { $z->replyComment($pid, $acc, $rt, $cid); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
+                if ($rt !== '') { mo_try('ai:cm:' . $cid, function () use ($z, $pid, $acc, $rt, $cid) { $z->replyComment($pid, $acc, $rt, $cid); }); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
                 ai_agent_log_add($wid, ['kind' => 'comment', 'who' => (string)$hookCmt['name'], 'platform' => (string)$hookCmt['platform'], 'in' => mb_substr($tx, 0, 300), 'out' => mb_substr($rt, 0, 400), 'handoff' => $d['action'] === 'handoff', 'reason' => (string)$d['reason'], 'link' => url('comments', ['post' => $pid])]);
-                $done[$k] = 1;
+                $done[$k] = time();
             } catch (Throwable $e) { ai_agent_log_add($wid, ['kind' => 'comment', 'who' => (string)$hookCmt['name'], 'platform' => (string)$hookCmt['platform'], 'in' => mb_substr($tx, 0, 300), 'out' => '', 'reason' => 'خطأ: ' . mb_substr($e->getMessage(), 0, 160)]); }
         }
-        save_setting('ai_replied_' . $wid, json_encode(array_slice($done, -600, null, true)));
+        save_setting('ai_replied_' . $wid, json_encode(acr_done_trim($done)));
         save_setting('ai_drafts_' . $wid, json_encode($drafts, JSON_UNESCAPED_UNICODE)); // علامة «اتبعت رسالة الانتظار» ماتضيعش
         return $n;
     }
@@ -537,19 +552,19 @@ function ai_auto_reply_run(int $wid, bool $force = false, ?array $hookMsg = null
                 if (array_filter((array)($c['replies'] ?? []), function ($r) { return !empty($r['from']['isOwner']); })) continue; // اترد عليه
                 $k = 'cm:' . $cid; if (isset($done[$k])) continue;
                 if (function_exists('acr_claim') && acr_claim($wid, 'comment', $acc, $tx, ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null), [$pid, (string)($p['platformPostId'] ?? '')])) continue; // لها قاعدة خاصة ترد عليها
-                if (ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null) < $now - 3 * 86400) { $done[$k] = 1; continue; } // قديم: مانردش
+                if (ai_ts($c['createdTime'] ?? $c['createdAt'] ?? null) < $now - 3 * 86400) continue; // قديم: مانردش
                 try {
                     $d = ai_decide($wid, $cfg, $tx, 'comment'); kbq_log($wid, $tx, (string)($p['accountId'] ?? ''), $d, 'comment');
                     $rt = ai_sign($cfg, utrim($d['reply'], " \n\"'«»"));
                     if ($d['action'] === 'handoff') { kb_handoff_email($wid, (string)($c['from']['name'] ?? ''), (string)($p['platform'] ?? ''), $tx, $d['reason'], base_url() . '/' . url('comments', ['post' => $pid])); log_activity('ai.handoff', 'comment ' . $cid . ' ' . $d['reason']); }
-                    if ($rt !== '') { $z->replyComment($pid, $acc, $rt, $cid); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
+                    if ($rt !== '') { mo_try('ai:cm:' . $cid, function () use ($z, $pid, $acc, $rt, $cid) { $z->replyComment($pid, $acc, $rt, $cid); }); ai_sent_mark($wid, $rt, 'p:' . $pid); log_activity('ai.auto_comment', $cid); $n++; }
                     if ($rt !== '' || $d['action'] === 'handoff') ai_agent_log_add($wid, ['kind' => 'comment', 'who' => (string)($c['from']['name'] ?? ''), 'platform' => (string)($p['platform'] ?? ''), 'in' => mb_substr($tx, 0, 300), 'out' => mb_substr($rt, 0, 400), 'handoff' => $d['action'] === 'handoff', 'reason' => (string)$d['reason'], 'link' => url('comments', ['post' => $pid])]);
-                    $done[$k] = 1;
+                    $done[$k] = time();
                 } catch (Throwable $e) { break 2; }
             }
         }
     }
-    save_setting('ai_replied_' . $wid, json_encode(array_slice($done, -600, null, true)));
+    save_setting('ai_replied_' . $wid, json_encode(acr_done_trim($done)));
     save_setting('ai_drafts_' . $wid, json_encode($drafts, JSON_UNESCAPED_UNICODE));
     return $n;
 }

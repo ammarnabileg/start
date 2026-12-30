@@ -18,6 +18,15 @@ function in_date(array $src, string $k): ?string
     return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && (int)$m[1] >= 1970 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $v : null;
 }
 /** نص بحث داخل LIKE: الرموز % و _ تُقرأ حرفيًا */
+/** بحث يوحّد الحروف العربية: «شركه» تجد «شركة». العمود من الكود لا من المستخدم */
+function ar_like(string $col): string { foreach (['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي'] as $a => $b) $col = "REPLACE($col, '$a', '$b')"; return $col . ' LIKE ?'; }
+function ar_like_q(string $q): string { return like_q(crm_ar_norm($q)); }
+/** خطأ اسم كتبه المدير: فارغ أو من أحرف لا تُرى أو أطول من الحد، بدل أن يُقص بصمت */
+function name_error(string $k, int $max, string $empty): ?string
+{
+    $v = in_str($_POST, $k, 5000); if (preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $v) === '') return $empty;
+    return mb_strlen($v) > $max ? t('الاسم أطول من المسموح. اكتبه في %s حرفًا على الأكثر.', $max) : null;
+}
 function like_q(string $q): string { return '%' . addcslashes($q, '%_\\') . '%'; }
 
 /** بصمة قصيرة لا يمكن عكسها دون مفتاح المنصة (عنوان الزائر أو بريده لا يُحفظ كما هو) */
@@ -31,6 +40,8 @@ function throttle_count(string $kind, string $id, int $minutes): int
     return (int)$st->fetchColumn();
 }
 function throttle_hit(string $kind, string $id): void { db()->prepare('INSERT INTO login_attempts (ip) VALUES (?)')->execute([$kind . ':' . priv_hash($id)]); }
+/** إلغاء آخر محاولة محسوبة: فشلت لسبب من عندنا أو من موقع لا يُقرأ */
+function throttle_undo(string $kind, string $id): void { db()->prepare('DELETE FROM login_attempts WHERE ip = ? ORDER BY id DESC LIMIT 1')->execute([$kind . ':' . priv_hash($id)]); }
 function throttle_clear(string $kind, string $id): void { db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([$kind . ':' . priv_hash($id)]); }
 
 /* ---------- كلمات المرور والجلسة ---------- */
@@ -115,6 +126,9 @@ function user_delete(int $uid): ?string
         if ($sole) { $pdo->rollBack(); return t('لا يمكن حذف الحساب لأنه المالك الوحيد في: %s. عيّن مالكًا آخر من صفحة الشركات أولًا.', implode('، ', $sole)); }
         $pdo->prepare('DELETE FROM mcp_tokens WHERE user_id = ?')->execute([$uid]); // رموز المساعد الخارجي باسمه
         $ucn = ['uc_cop_' . $uid, 'uc_tm_' . $uid, 'uc_od_' . $uid, 'uc_mgmail_' . $uid, 'uc_mgcal_' . $uid, 'ma_day_' . $uid, 'uc_mail_' . $uid, 'uc_mails_' . $uid, 'uc_mail0_' . $uid, 'uc_wa_main_' . $uid]; foreach (uc_wa_slots($uid) as $s1) { $ucn[] = 'uc_wa_num_' . $s1; $ucn[] = 'uc_wa_lid_' . $s1; } $pdo->prepare('DELETE FROM settings WHERE name IN (' . implode(',', array_fill(0, count($ucn), '?')) . ')')->execute($ucn); // بيانات دخول بريده الشخصي
+        // محادثاته مع المساعد الذكي تُحذف مع حسابه
+        if (setting('copilot_db_v1', '') === '1') { $pdo->prepare('DELETE m FROM copilot_msgs m JOIN copilot_convs c ON c.id = m.conv_id WHERE c.user_id = ?')->execute([$uid]); $pdo->prepare('DELETE FROM copilot_convs WHERE user_id = ?')->execute([$uid]); }
+        if (setting('copilot_acts_v1', '') === '1') $pdo->prepare('DELETE FROM copilot_acts WHERE user_id = ?')->execute([$uid]);
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
         $pdo->commit();
         return null;
@@ -130,7 +144,7 @@ function ws_owner_mail(int $wid, string $subjectKey, array $lineKeys, string $ws
     [$sub, $html] = with_lang($l, function () use ($subjectKey, $lineKeys, $wsName) {
         $h = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '">';
         foreach ($lineKeys as $k) $h .= '<p>' . e(is_array($k) ? t(...$k) : t($k)) . '</p>';
-        if (site_base() !== '') $h .= '<p><a href="' . e(site_base() . '/' . url('workspaces')) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('فتح شركاتي')) . '</a></p>';
+        if (site_base() !== '') $h .= '<p><a href="' . e(site_base() . '/' . url('workspaces')) . '" style="display:inline-block;background:#078248;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('فتح شركاتي')) . '</a></p>';
         return [t($subjectKey, $wsName), $h . '</div>'];
     });
     mail_after_response($to, $sub, $html);

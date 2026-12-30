@@ -29,6 +29,18 @@ function ada_last(int $wid, int $bid): ?array
     $q = db()->prepare('SELECT * FROM ad_approvals WHERE workspace_id = ? AND build_id = ? ORDER BY id DESC LIMIT 1'); $q->execute([$wid, $bid]); return $q->fetch() ?: null;
 }
 
+/** [المشاريع بمحتواها، آخر طلب اعتماد لكل مشروع] باستعلامين مهما كان عددها */
+function ada_load(int $wid, array $ids): array
+{
+    if (!$ids) return [[], []];
+    $in = implode(',', array_map('intval', $ids)); $bs = $rs = []; $def = ab_default_adset('EG', 1)['targeting'];
+    $q = db()->prepare("SELECT * FROM ad_builds WHERE workspace_id = ? AND id IN ($in)"); $q->execute([$wid]);
+    foreach ($q->fetchAll() as $r) { $r['data'] = json_decode((string)$r['data'], true) ?: []; foreach ((array)($r['data']['adSets'] ?? []) as $i => $s) $r['data']['adSets'][$i]['targeting'] = (array)($s['targeting'] ?? []) + $def; $bs[(int)$r['id']] = $r; } // كما في ab_get
+    $q = db()->prepare("SELECT a.* FROM ad_approvals a JOIN (SELECT MAX(id) id FROM ad_approvals WHERE workspace_id = ? AND build_id IN ($in) GROUP BY build_id) m ON m.id = a.id"); $q->execute([$wid]);
+    foreach ($q->fetchAll() as $r) $rs[(int)$r['build_id']] = $r;
+    return [$bs, $rs];
+}
+
 /** حالة الطلب كما هي الآن: '' لا طلب، pending، approved، rejected، stale تغيّرت الحملة بعد الاعتماد أو الرفض */
 function ada_state(?array $r, string $fp): string { return !$r ? '' : ($r['fp'] === $fp ? (string)$r['state'] : ($r['state'] === 'pending' ? 'pending' : 'stale')); }
 
@@ -40,7 +52,7 @@ function ada_request(int $wid, array $b): void
     db()->prepare("INSERT INTO ad_approvals (workspace_id, build_id, fp, state, asked_by, created_at) VALUES (?, ?, ?, 'pending', ?, UTC_TIMESTAMP())")->execute([$wid, (int)$b['id'], $fp, $me]);
     log_activity('ads.approval_ask', $b['name'] . ' (#' . (int)$b['id'] . ')');
     $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([$wid]);
-    $who = trim((string)(current_user()['name'] ?? '')) ?: t('المساعد الذكي');
+    $who = trim((string)(current_user()['name'] ?? '')) ?: note('المساعد الذكي');
     foreach (array_unique(array_merge($q->fetchAll(PDO::FETCH_COLUMN), ada_approvers($wid))) as $o) if ((int)$o !== $me) crm_notify((int)$o, null, 'adapp', ['طلب %s اعتمادك لإطلاق الحملة «%s».', $who, (string)$b['name']]);
 }
 
@@ -127,9 +139,11 @@ function ada_render(): void
     $wid = (int)ws('id');
     if ($_SERVER['REQUEST_METHOD'] === 'POST') { [$ok, $m] = ada_do($wid, $_POST); flash($ok ? 'success' : 'error', $m); redirect(url('ad_builder', ['view' => 'approvals'])); }
     $own = ada_owner($wid); $on = ada_on($wid); $rows = []; $names = [];
-    if ($on) foreach (ab_list($wid) as $x) {
-        if ($x['state'] === 'launched') continue; $b = ab_get($wid, (int)$x['id']); if (!$b) continue;
-        $fp = ada_fp($b['data']); $r = ada_last($wid, (int)$b['id']); $s = ada_state($r, $fp); if ($own && $s === '') continue; $can = ada_can($wid, $r); $b['data'] += ['platform' => 'meta', 'currency' => ''];
+    $ls = $on ? array_values(array_filter(ab_list($wid), function ($x) { return $x['state'] !== 'launched'; })) : []; [$bs, $rs] = ada_load($wid, array_column($ls, 'id'));
+    $meId = mcp_actor_id(); $apm = !$own && $meId > 0 && $ls && in_array($meId, ada_approvers($wid), true); // قاعدة ada_can نفسها، تُقرأ مرة واحدة
+    foreach ($ls as $x) {
+        $b = $bs[(int)$x['id']] ?? null; if (!$b) continue;
+        $fp = ada_fp($b['data']); $r = $rs[(int)$b['id']] ?? null; $s = ada_state($r, $fp); if ($own && $s === '') continue; $can = $own || $apm && $r && (int)$r['asked_by'] !== $meId; $b['data'] += ['platform' => 'meta', 'currency' => ''];
         $rows[] = ['b' => $b, 'fp' => $fp, 'r' => $r, 's' => $s, 'can' => $can, 'er' => $s === '' || $s === 'stale' ? (string)(ab_errors(ab_clean($b['data'], $b['data']))[0] ?? '') : ''];
     }
     usort($rows, function ($a, $b) { $o = ['pending' => 0, 'rejected' => 1, 'stale' => 1, '' => 2, 'approved' => 3]; return $o[$a['s']] <=> $o[$b['s']]; });

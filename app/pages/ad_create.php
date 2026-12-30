@@ -144,7 +144,8 @@ function adc_read_form(array $in, array $goals, array $ctas, ?array $targets = n
     if ($f['goal'] === 'messages' && $f['dest'] === 'whatsapp' && $f['wa_number'] !== '' && ab_phone($f['wa_number']) === '') $errors[] = ab_strings()['iWaNum'];
     if ($f['goal'] === 'lead_generation' && !preg_match('/^\d{5,30}$/', $f['lead_form'])) $errors[] = t('اختر نموذج جمع البيانات.');
     if ($f['goal'] === 'conversions' && !preg_match('/^\d{5,30}$/', $f['pixel'])) $errors[] = ab_strings()['iPixel'];
-    $amt = ads_amount($f['budget'], $cur, $aErr, 1); if ($amt === null) $errors[] = t('الميزانية: %s', $aErr); else $f['budget'] = $amt;
+    $min = max(1.0, isset($tg['conn']) ? ads_budget_min(ab_platform_of((string)($tg['conn']['platform'] ?? '')), $cur) : 0.0); if ($f['budget_type'] === 'lifetime') $min *= max(1, adc_days(array_map(function ($x) { return is_string($x) && adc_iso($x) ? $x : ''; }, ['start' => $f['start'], 'end' => $f['end']]))); // الإجمالية توزّع على الأيام
+    $amt = ads_amount($f['budget'], $cur, $aErr, $min); if ($amt === null) $errors[] = t('الميزانية: %s', $aErr); else $f['budget'] = $amt;
     if ($f['mode'] === 'boost' && $f['post'] === '' && $f['post_manual'] === '') $errors[] = t('اختار المنشور اللي عايز تروّجه.');
     if ($f['mode'] === 'new') {
         if ($f['headline'] === '' || $f['body'] === '') $errors[] = t('اكتب العنوان ونص الإعلان.');
@@ -231,14 +232,20 @@ $sk = 'adc_form_' . (int)ws('id');
 $form = ($_SERVER['REQUEST_METHOD'] !== 'POST' && (!empty($_GET['draft']) || !empty($_GET['dup']))) ? null : ($_SESSION[$sk] ?? null); // رابط مسودة أو نسخة بيفتح هو
 if (!empty($_GET['boost_post'])) { $form = ['mode' => 'boost', 'post' => mb_substr(is_string($_GET['boost_post']) ? $_GET['boost_post'] : '', 0, 80), 'boost_acc' => is_string($_GET['boost_acc'] ?? null) ? $_GET['boost_acc'] : '', 'goal' => 'engagement']; unset($_SESSION[$sk]); }
 if (!$form && !empty($_GET['dup'])) {
-    $form = ['name' => mb_substr(t('نسخة من %s', (string)($_GET['dup_name'] ?? '')), 0, 200), 'dup_acc' => (string)($_GET['dup_acc'] ?? ''),
+    $form = ['name' => mb_substr(t('نسخة من %s', (string)($_GET['dup_name'] ?? '')), 0, 200), 'dup_acc' => (string)($_GET['dup_acc'] ?? ''), 'dup_cur' => preg_match('/^[A-Z]{3}$/', is_string($_GET['dup_cur'] ?? null) ? $_GET['dup_cur'] : '') ? $_GET['dup_cur'] : '',
         'budget' => (float)($_GET['dup_budget'] ?? 0) ?: '', 'budget_type' => ($_GET['dup_bt'] ?? '') === 'lifetime' ? 'lifetime' : 'daily'];
 }
 $step = 'form';
 
 // المسودات: محفوظة على مستوى الشركة (آخر 20)
 $draftKey = 'adc_drafts_' . (int)ws('id');
-$drafts = json_decode((string)setting($draftKey, '[]'), true) ?: [];
+/** مسودة حساب لا يصل إليه العضو لا يراها ولا يفتحها ولا يحذفها. مسودة بلا حساب بعد: لصاحبها */
+function adc_draft_ok(array $d): bool
+{
+    if (acc_allowed() === null) return true;
+    $c = explode('|', (string)($d['form']['target'] ?? ''))[0]; return $c !== '' ? acc_ok($c) : (int)($d['uid'] ?? 0) === (int)(current_user()['id'] ?? 0);
+}
+$drafts = array_values(array_filter(json_decode((string)setting($draftKey, '[]'), true) ?: [], 'adc_draft_ok'));
 if (!$form && !empty($_GET['draft'])) {
     foreach ($drafts as $d) if ($d['id'] === $_GET['draft']) { $form = $d['form']; $form['_draft'] = $d['id']; $form['launch'] = 'paused'; } // المسودة تُفتح متوقفة دائمًا
     if (!$form) { flash('error', t('هذه المسودة غير موجودة. ربما حذفها أحد زملائك.')); redirect(url('ad_builder')); }
@@ -275,8 +282,8 @@ function adc_image(Zernio $z, array &$f): ?string
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['draft_save', 'draft_delete'], true)) {
     $did = preg_replace('/[^a-f0-9]/', '', is_string($_POST['draft_id'] ?? null) ? $_POST['draft_id'] : ''); $uid = (int)(current_user()['id'] ?? 0);
     if ($_POST['action'] === 'draft_save') {
-        [$f] = adc_read_form($_POST, $goals, $ctas); $iErr = $z ? adc_image($z, $f) : null; $f['launch'] = 'paused';
-        $id = $did ?: bin2hex(random_bytes(6));
+        [$f] = adc_read_form($_POST, $goals, $ctas); $iErr = $z ? sess_free(function () use ($z, &$f) { return adc_image($z, $f); }) : null; $f['launch'] = 'paused';
+        $id = $did && !array_filter(json_decode((string)setting($draftKey, '[]'), true) ?: [], function ($d) use ($did) { return ($d['id'] ?? '') === $did && !adc_draft_ok($d); }) ? $did : bin2hex(random_bytes(6));
         $row = ['id' => $id, 'name' => $f['name'] !== '' ? $f['name'] : t('مسودة بدون اسم'), 'saved' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d H:i'), 'by' => (string)(current_user()['name'] ?? ''), 'uid' => $uid, 'form' => $f];
         setting_json_edit($draftKey, function (array $all) use ($id, $row) { // قفل: زميلان يحفظان معًا لا يمحو أحدهما الآخر
             $all = array_values(array_filter($all, function ($d) use ($id, &$row) { if (($d['id'] ?? '') !== $id) return true; $row['uid'] = $d['uid'] ?? $row['uid']; return false; }));
@@ -288,7 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     }
     $res = 'none';
     setting_json_edit($draftKey, function (array $all) use ($did, $uid, &$res) {
-        foreach ($all as $k => $d) if (($d['id'] ?? '') === $did && $did !== '') {
+        foreach ($all as $k => $d) if (($d['id'] ?? '') === $did && $did !== '' && adc_draft_ok($d)) {
             if (!empty($d['uid']) && (int)$d['uid'] !== $uid && !can('team.manage')) { $res = 'no'; continue; }
             unset($all[$k]); $res = 'ok';
         }
@@ -306,17 +313,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!can('ads.spend')) { flash('error', t('إنشاء الحملات يتطلب صلاحية إدارة الإنفاق الإعلاني.')); redirect(url('ad_builder')); }
     try { $okTargets = ads_usable_accounts($z, ads_connections($z), true); }
     catch (Throwable $ex) {
-        if ($action === 'review') $_SESSION[$sk] = adc_read_form($_POST, $goals, $ctas)[0] + array_intersect_key((array)$form, ['_tok' => 1, '_unk' => 1]);
+        if ($action === 'review') $_SESSION[$sk] = adc_read_form($_POST, $goals, $ctas)[0] + array_intersect_key((array)$form, ['_tok' => 1, '_unk' => 1, '_idem' => 1]);
         flash('error', ads_err($ex)); redirect($action === 'review' ? $toEdit : $toReview);
     }
     if ($action === 'review') {
-        unset($_POST['_tok'], $_POST['_unk']);
+        unset($_POST['_tok'], $_POST['_unk'], $_POST['_idem']);
         [$f, $errors] = adc_read_form($_POST, $goals, $ctas, $okTargets);
-        if (!$errors && ($m = adc_image($z, $f))) $errors[] = $m;
+        if (!$errors && ($m = sess_free(function () use ($z, &$f) { return adc_image($z, $f); }))) $errors[] = $m; // الرفع قد يطول: بقية الصفحات تفتح أثناءه
         if (!$errors && $f['mode'] === 'new' && $f['media'] === 'video' && (!filter_var($f['video_url'], FILTER_VALIDATE_URL) || !preg_match('~^https://~i', $f['video_url']))) $errors[] = t('ارفع فيديو للإعلان أو ضع رابطًا يبدأ بـ https://');
         if (!$errors && $f['mode'] === 'new' && ($f['media'] === 'image' || $f['image_url'] !== '') && (!filter_var($f['image_url'], FILTER_VALIDATE_URL) || !preg_match('~^https://~i', $f['image_url']))) $errors[] = t('ارفع صورة للإعلان أو ضع رابط صورة يبدأ بـ https://');
         // رمز لمرة واحدة لكل مراجعة. إن كانت نتيجة الإرسال السابق مجهولة يبقى الرمز نفسه حتى لا تُنشأ الحملة مرتين
-        if (!empty($form['_unk'])) { $f['_unk'] = 1; $f['_tok'] = $form['_tok'] ?? ''; } else $f['_tok'] = bin2hex(random_bytes(16));
+        if (!empty($form['_unk'])) { $f['_unk'] = 1; $f['_tok'] = $form['_tok'] ?? ''; $f['_idem'] = $form['_idem'] ?? ''; } else { $f['_tok'] = bin2hex(random_bytes(16)); $f['_idem'] = bin2hex(random_bytes(12)); }
         $_SESSION[$sk] = $f;
         foreach ($errors as $m) flash('error', $m);
         redirect($errors ? $toEdit : $toReview);
@@ -335,7 +342,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($f['launch'] === 'active' && ($ab = ada_block_run((int)ws('id'))) !== '') { flash('error', $ab . ' ' . t('اختر إنشاءها متوقفة.')); redirect($toEdit); }
         try {
             $payload = adc_payload($f);
-            [$st, $r] = ads_once($tok, function () use ($z, $f, $payload) { return $f['goal'] === 'messages' ? ads_messaging($z, $payload) : ($f['mode'] === 'boost' ? ads_boost($z, $payload) : ads_create($z, $payload)); });
+            // مفتاح يبقى نفسه بعد «راجعتُ ولم أجدها»: إن كانت الأولى أُنشئت فعلًا أعادت المنصة نتيجتها ولم تنشئ ثانية. تعديل البيانات يعطي مفتاحًا آخر
+            $ik = (string)($form['_idem'] ?? ''); $ik = $ik === '' ? '' : 'adc-' . sha1($ik . json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE));
+            [$st, $r] = sess_free(function () use ($z, $f, $payload, $ik, $tok) { return ads_once($tok, function () use ($z, $f, $payload, $ik) { Zernio::$idem = $ik; return $f['goal'] === 'messages' ? ads_messaging($z, $payload) : ($f['mode'] === 'boost' ? ads_boost($z, $payload) : ads_create($z, $payload)); }); });
             if ($st === 'busy') { flash('error', t('الطلب قيد التنفيذ الآن. انتظر لحظات ثم راجع القائمة.')); redirect($toReview); }
             if ($st === 'done') { unset($_SESSION[$sk]); flash('success', t('أُنشئت هذه الحملة من قبل، ولم نكررها.')); redirect(url('ad_builder', ['refresh' => 1])); }
             if ($st !== 'ok') { $_SESSION[$sk]['_unk'] = 1; redirect($toReview); }
@@ -346,7 +355,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cid = (string)($r['ad']['platformCampaignId'] ?? $r['platformCampaignId'] ?? '');
             redirect($cid !== '' ? url('ad_campaign', ['id' => $cid, 'pf' => (string)($r['ad']['platform'] ?? '')]) : url('ad_builder', ['refresh' => 1]));
         } catch (Throwable $ex) {
-            if (ads_unknown($ex)) $_SESSION[$sk]['_unk'] = 1; else flash('error', ads_err($ex, true));
+            if (ads_unknown($ex) || (int)($ex->status ?? 0) === 409) $_SESSION[$sk]['_unk'] = 1; /* 409: الطلب الأول ما زال قيد التنفيذ */ else flash('error', ads_err($ex, true));
             redirect($toReview);
         }
     }
@@ -479,7 +488,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
               <label class="label" for="adcTarget"><?= e(t('حساب الإعلانات')) ?></label>
               <select name="target" class="input" id="adcTarget" required>
                 <?php foreach ($targets as $t): $val = $t['conn']['_id'] . '|' . $t['acc']['id'] . '|' . ($t['acc']['currency'] ?? ''); ?>
-                  <option value="<?= e($val) ?>" data-name="<?= e($t['acc']['name'] ?? $t['acc']['id']) ?>" data-conn="<?= e($t['conn']['_id']) ?>" data-acc="<?= e($t['acc']['id']) ?>" <?= implode('|', array_slice(explode('|', (string)$v('target')), 0, 2)) === $t['conn']['_id'] . '|' . $t['acc']['id'] || ($v('boost_acc') !== '' && $v('boost_acc') === (string)$t['conn']['_id']) || ($v('dup_acc') !== '' && preg_replace('/^act_/', '', (string)$v('dup_acc')) === preg_replace('/^act_/', '', (string)$t['acc']['id'])) ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' · ' . ($t['acc']['currency'] ?? '') . ' - ' . (ads_target_via($targets, $t) ?: ($t['conn']['displayName'] ?? ''))) ?></option>
+                  <option value="<?= e($val) ?>" data-name="<?= e($t['acc']['name'] ?? $t['acc']['id']) ?>" data-conn="<?= e($t['conn']['_id']) ?>" data-acc="<?= e($t['acc']['id']) ?>" data-min="<?= e((string)max(1, ads_budget_min(ab_platform_of((string)($t['conn']['platform'] ?? '')), (string)($t['acc']['currency'] ?? '')))) ?>" <?= implode('|', array_slice(explode('|', (string)$v('target')), 0, 2)) === $t['conn']['_id'] . '|' . $t['acc']['id'] || ($v('boost_acc') !== '' && $v('boost_acc') === (string)$t['conn']['_id']) || ($v('dup_acc') !== '' && preg_replace('/^act_/', '', (string)$v('dup_acc')) === preg_replace('/^act_/', '', (string)$t['acc']['id'])) ? 'selected' : '' ?>><?= e(($t['acc']['name'] ?? $t['acc']['id']) . ' · ' . ($t['acc']['currency'] ?? '') . ' - ' . (ads_target_via($targets, $t) ?: ($t['conn']['displayName'] ?? ''))) ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
@@ -551,7 +560,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           <section class="card p-5 space-y-4">
             <h2 class="font-bold text-ink-900"><?= e(t('3. الميزانية والمدة')) ?></h2>
             <div class="grid sm:grid-cols-2 gap-3">
-              <div><label class="label" for="adc-f12"><?= e(t('المبلغ')) ?></label><input id="adc-f12" name="budget" type="text" inputmode="decimal" dir="ltr" maxlength="20" required class="input text-start" value="<?= e((string)$v('budget', '')) ?>"></div>
+              <div><label class="label" for="adc-f12"><?= e(t('المبلغ')) ?></label><input id="adc-f12" name="budget" type="text" inputmode="decimal" dir="ltr" maxlength="20" required class="input text-start" aria-describedby="adc-bn" data-cur="<?= e((string)$v('dup_cur')) ?>" value="<?= e((string)$v('budget', '')) ?>"><p id="adc-bn" class="text-xs text-ink-600 mt-1" role="status"></p></div>
               <div><label class="label" for="adc-f13"><?= e(t('نوع الميزانية')) ?></label>
                 <select id="adc-f13" name="budget_type" class="input">
                   <option value="daily" <?= $v('budget_type', 'daily') === 'daily' ? 'selected' : '' ?>><?= e(t('يومية')) ?></option>
@@ -623,6 +632,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
             'fmt' => [t('فيد فيسبوك'), t('ستوري'), t('انستجرام')], 'tpl' => t('ابدأ من قالب'),
             'tpls' => [['engagement', 'boost', t('تفاعل على منشور'), t('روّج منشور نجح لوحده عشان يوصل لناس أكتر')], ['traffic', 'new', t('زيارات للموقع'), t('إعلان بصورة ورابط يودّي على صفحة المنتج')], ['awareness', 'new', t('انتشار في منطقتك'), t('أكبر وصول بأقل تكلفة لناس في دولتك')], ['video_views', 'boost', t('مشاهدات فيديو'), t('روّج فيديو منشور عندك')]],
             'reach' => t('الظهور المتوقع'), 'reachTxt' => t('حوالي %s - %s ظهور'), 'reachBase' => t('محسوب من تكلفة الألف ظهور في حملاتك (%s). تقدير تقريبي، مش وعد.'), 'reachNone' => t('مفيش أرقام من حملاتك بالعملة دي عشان نقدّر الوصول'),
+            'minD' => t('أقل ميزانية يومية: %s'), 'curCh' => t('أفرغنا المبلغ لأنه كان بعملة %s، وعملة هذا الحساب %s. اكتبه بعملة الحساب.'),
             'save' => t('احفظ كمسودة'), 'drafts' => t('المسودات'), 'del' => t('امسح'), 'delQ' => t('تمسح المسودة دي؟'), 'by' => t('%s · %s')],
           'ai' => ['copyBtn' => t('اكتب 3 نسخ بالذكاء الاصطناعي'), 'audBtn' => t('اقترح الجمهور بالذكاء الاصطناعي'), 'focus' => t('بتعلن عن إيه؟ (اختياري: منتج أو خدمة أو عرض)'),
             'wait' => t('بيكتب...'), 'waitAud' => t('بيختار الجمهور...'), 'use' => t('استخدم النسخة دي'), 'err' => t('ما قدرناش نكمل'), 'applied' => t('اتطبق الجمهور المقترح'),

@@ -82,8 +82,74 @@ function ua_label(string $ua): array
     return [$b !== '' && $s !== '' ? t('%s على %s', $b, $s) : ($b ?: ($s ?: t('جهاز غير معروف'))), $mob];
 }
 
+/** الجهاز نفسه من العنوان نفسه سطر واحد بعدد جلساته. الجلسة الحالية تبقى وحدها */
+function sess_group(array $rows): array
+{
+    $o = [];
+    foreach ($rows as $r) { $k = $r['me'] ? 'me' : $r['dev'][0] . '|' . $r['ip']; if (isset($o[$k])) { $o[$k]['n']++; $o[$k]['ids'][] = (int)$r['id']; if ($r['created_at'] < $o[$k]['created_at']) $o[$k]['created_at'] = $r['created_at']; } else $o[$k] = $r + ['n' => 1, 'ids' => [(int)$r['id']]]; }
+    return array_values($o);
+}
+
+/* ---------- تغيير بريد الدخول ---------- */
+
+const EC_HOURS = 24;
+/** تغيّر كلمة المرور أو البريد الحالي بعد الطلب يبطله */
+function ec_fp(string $email, string $hash): string { return hash('sha256', strtolower($email) . '|' . $hash); }
+function ec_on(): bool { return smtp_platform_config() !== null && site_base() !== ''; }
+/** طلب التغيير القائم. تغيير كلمة المرور أو انتهاء المهلة يبطله */
+function ec_row(int $uid): ?array
+{
+    return sec_try(function () use ($uid) { $st = db()->prepare('SELECT c.*, u.email em, u.password_hash ph FROM email_changes c JOIN users u ON u.id = c.user_id WHERE c.user_id = ? AND c.expires_at > ?'); $st->execute([$uid, gmdate('Y-m-d H:i:s')]); $r = $st->fetch(); if (!$r || !hash_equals((string)$r['fp'], ec_fp((string)$r['em'], (string)$r['ph']))) return null; unset($r['ph'], $r['em']); return $r; }, null) ?: null;
+}
+function ec_start(array $u, string $new): void
+{
+    $o = bin2hex(random_bytes(32)); $n = bin2hex(random_bytes(32)); $old = (string)$u['email']; $st = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $st->execute([(int)$u['id']]);
+    db()->prepare('REPLACE INTO email_changes (user_id, new_email, tok_old, tok_new, fp, expires_at) VALUES (?,?,?,?,?,?)')->execute([(int)$u['id'], $new, hash('sha256', $o), hash('sha256', $n), ec_fp($old, (string)$st->fetchColumn()), gmdate('Y-m-d H:i:s', time() + EC_HOURS * 3600)]);
+    $html = function (string $line, string $tok, string $end): string { $l = site_base() . '/' . url('email_change', ['t' => $tok]);
+        return '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e($line) . '</p><p><a href="' . e($l) . '" style="display:inline-block;background:#078248;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('مراجعة الطلب')) . '</a></p><p style="color:#5C6862;font-size:13px">' . e(t('إن لم يعمل الزر فانسخ هذا الرابط:')) . '<br><span dir="ltr">' . e($l) . '</span></p><p style="color:#5C6862;font-size:13px">' . e($end) . '</p></div>'; };
+    mail_after_response([$old], t('طلب تغيير بريد الدخول إلى حسابك'), $html(t('طُلب تغيير بريد الدخول إلى حسابك من %1$s إلى %2$s. لا يتغير البريد قبل أن توافق من هنا، وتؤكد من البريد الجديد أيضًا. الرابط صالح %3$s ساعة.', $old, $new, EC_HOURS), $o, t('إن لم تطلب ذلك فافتح الرابط واختر «لم أطلب هذا»، ثم غيّر كلمة مرورك.')));
+    mail_after_response([$new], t('تأكيد بريد الدخول الجديد'), $html(t('طُلب استعمال هذا البريد للدخول إلى حساب على المنصة. أكّده من هنا. الرابط صالح %s ساعة.', EC_HOURS), $n, t('إن لم تطلب ذلك فتجاهل الرسالة.')));
+}
+/** صاحب الرابط: [الطلب، old|new] دون استهلاكه */
+function ec_find(string $tok): ?array
+{
+    if (strlen($tok) !== 64) return null; $h = hash('sha256', $tok);
+    return sec_try(function () use ($h) {
+        $st = db()->prepare("SELECT c.*, u.email, u.name, u.password_hash ph FROM email_changes c JOIN users u ON u.id = c.user_id WHERE (c.tok_old = ? OR c.tok_new = ?) AND c.expires_at > ? AND COALESCE(u.status, 'active') = 'active'"); $st->execute([$h, $h, gmdate('Y-m-d H:i:s')]); $r = $st->fetch();
+        if (!$r || !hash_equals((string)$r['fp'], ec_fp((string)$r['email'], (string)$r['ph']))) return null; unset($r['ph']); $r['side'] = hash_equals((string)$r['tok_old'], $h) ? 'old' : 'new'; return $r;
+    }, null) ?: null;
+}
+function ec_cancel(int $uid): void { db()->prepare('DELETE FROM email_changes WHERE user_id = ?')->execute([$uid]); }
+/** wait = بقي البريد الآخر، done = تغيّر، taken = صار البريد لحساب آخر، gone = لم يعد الطلب قائمًا */
+function ec_confirm(array $r): string
+{
+    $pdo = db(); $uid = (int)$r['user_id']; $col = $r['side'] === 'old' ? 'ok_old' : 'ok_new'; $out = 'gone'; $now = gmdate('Y-m-d H:i:s');
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare('SELECT * FROM email_changes WHERE user_id = ? FOR UPDATE'); $st->execute([$uid]); $c = $st->fetch();
+        if ($c && $c['tok_' . $r['side']] === $r['tok_' . $r['side']] && $c['expires_at'] > $now) {
+            $pdo->prepare("UPDATE email_changes SET $col = COALESCE($col, ?) WHERE user_id = ?")->execute([$now, $uid]); $c[$col] = $now; $out = 'wait';
+            if ($c['ok_old'] && $c['ok_new']) {
+                $q = $pdo->prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?'); $q->execute([$c['new_email'], $uid]);
+                if ($q->fetchColumn()) $out = 'taken'; else {
+                    $pdo->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([$c['new_email'], $uid]); $out = 'done';
+                    $pdo->prepare('DELETE FROM password_resets WHERE user_id = ?')->execute([$uid]); // روابط وصلت إلى البريد القديم لا تبقى صالحة
+                    $pdo->prepare("INSERT INTO activity_log (user_id, action, details) VALUES (?, 'account.email', ?)")->execute([$uid, $r['email'] . ' -> ' . $c['new_email']]);
+                }
+                $pdo->prepare('DELETE FROM email_changes WHERE user_id = ?')->execute([$uid]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('email change: ' . $e->getMessage()); if ((string)$e->getCode() === '23000') return 'taken'; throw $e; }
+    if ($out === 'done') {
+        sec_try(function () use ($uid) { db()->prepare('DELETE FROM login_links WHERE user_id = ?')->execute([$uid]); }); if ((int)(current_user()['id'] ?? 0) === $uid) device_remember((string)$r['new_email']);
+        foreach ([$r['email'], $r['new_email']] as $m) sec_mail(['email' => $m], t('تغيّر بريد الدخول إلى حسابك'), t('صار بريد الدخول إلى حسابك %s. إن لم تكن أنت من غيّره فتواصل مع إدارة المنصة فورًا.', $r['new_email']));
+    }
+    return $out;
+}
+
 /** حذف بيانات الأمان مع حذف الحساب */
-function sec_forget(int $uid): void { foreach (['user_sessions', 'user_2fa', 'login_links'] as $tb) sec_try(function () use ($tb, $uid) { db()->prepare("DELETE FROM $tb WHERE user_id = ?")->execute([$uid]); }); }
+function sec_forget(int $uid): void { foreach (['user_sessions', 'user_2fa', 'login_links', 'email_changes'] as $tb) sec_try(function () use ($tb, $uid) { db()->prepare("DELETE FROM $tb WHERE user_id = ?")->execute([$uid]); }); }
 
 /* ---------- إتمام الدخول ---------- */
 
@@ -132,7 +198,7 @@ function ll_send(array $u): void
     db()->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'security.login_link')")->execute([(int)$u['id']]);
     $l = site_base() . '/' . url('login', ['lt' => $tok]);
     send_mail((string)$u['email'], t('رابط الدخول إلى حسابك'), '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><p>' . e(t('اضغط الزر للدخول إلى حسابك دون كلمة مرور. الرابط صالح %s دقيقة ولمرة واحدة.', LL_MIN)) . '</p>'
-        . '<p><a href="' . e($l) . '" style="display:inline-block;background:#078A4C;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('سجّل دخولك')) . '</a></p><p style="color:#5C6862;font-size:13px">' . e(t('إن لم يعمل الزر فانسخ هذا الرابط:')) . '<br><span dir="ltr">' . e($l) . '</span></p>'
+        . '<p><a href="' . e($l) . '" style="display:inline-block;background:#078248;color:#fff;padding:10px 20px;border-radius:10px;text-decoration:none">' . e(t('سجّل دخولك')) . '</a></p><p style="color:#5C6862;font-size:13px">' . e(t('إن لم يعمل الزر فانسخ هذا الرابط:')) . '<br><span dir="ltr">' . e($l) . '</span></p>'
         . '<p style="color:#5C6862;font-size:13px">' . e(t('لا ترسل هذا الرابط إلى أحد. إن لم تطلبه فتجاهل الرسالة.')) . '</p></div>', smtp_platform_config());
 }
 /** صاحب رابط صالح، دون استهلاكه */

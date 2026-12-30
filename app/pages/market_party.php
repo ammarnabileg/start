@@ -2,7 +2,7 @@
 /** ملف جهة حكومية أو شركة فائزة، من البيانات المرصودة على المنصة (app/modules/market_party.php) */
 $k = in_str($_REQUEST, 'k', 10) === 'company' ? 'company' : 'agency'; $name = trim((string)preg_replace('/\s+/u', ' ', in_str($_REQUEST, 'n', 400)));
 if ($name === '' || !taws_keys(taws_blank($name))) { flash('error', t('لم نجد هذا الاسم.')); redirect(url('tender_awards')); }
-$isCo = $k === 'company'; $canT = $isCo && module_enabled('crm') && can('crm.view'); $canC = $isCo && module_enabled('competitors') && can('analytics.view') && can('settings.manage'); // شرط الإضافة نفسه في صفحة المنافسين
+$isCo = $k === 'company'; $canT = $isCo && module_enabled('crm') && can('crm.view'); $canC = $isCo && module_enabled('competitors') && can('competitors.view') && can('competitors.manage'); // شرط الإضافة نفسه في صفحة المنافسين
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = in_str($_POST, 'action', 20);
     if ($a === 'target' && $canT) { try { $r = tg_add($name, false); flash('success', $r['dup'] ? t('هذه الشركة موجودة في الشركات المستهدفة.') : t('أُضيفت إلى الشركات المستهدفة.')); } catch (CrmException $e) { flash('error', $e->getMessage()); } } // بلا أي خدمة مدفوعة

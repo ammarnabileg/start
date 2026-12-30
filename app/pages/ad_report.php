@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!$canLink) $o['msg'] = t('مالكش صلاحية.');
         elseif (($_POST['action'] ?? '') === 'revoke') { $ok = adr_revoke((int)($_POST['id'] ?? 0)); $o = ['ok' => $ok, 'msg' => $ok ? t('أُلغي الرابط، ولم يعد يفتح.') : t('هذا الرابط غير موجود أو أُلغي من قبل.'), 'links' => adr_links()]; }
-        elseif (($_POST['action'] ?? '') === 'link' && $z && !$bad) $o = ['ok' => true, 'url' => adr_create($z, $ids, $range, $ttl, (int)($_POST['days'] ?? 30), ($_POST['spend'] ?? '') === '1'), 'links' => adr_links(), 'msg' => t('أُنشئ الرابط. انسخه الآن، فلن يظهر مرة أخرى.')];
+        elseif (($_POST['action'] ?? '') === 'link' && $z && !$bad) $o = ['ok' => true, 'url' => adr_create($z, $ids, ($_POST['fix'] ?? '') === '1' ? implode('_', ads_date_range($range)) : $range, $ttl, (int)($_POST['days'] ?? 30), ($_POST['spend'] ?? '') === '1'), 'links' => adr_links(), 'msg' => t('أُنشئ الرابط. انسخه الآن، فلن يظهر مرة أخرى.')];
     } catch (Exception $e) { $o['msg'] = ads_err($e); }
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); echo json_encode($o, JSON_UNESCAPED_UNICODE); exit;
 }
@@ -32,6 +32,7 @@ render(t('تقرير الحملات'), 'ads', function () use ($snap, $err, $ttl
     <form id="adl-f" class="grid gap-4"><label class="block"><span class="label"><?= e(t('عنوان التقرير')) ?></span><input class="input" name="title" maxlength="120" value="<?= e($ttl) ?>"></label>
       <label class="block"><span class="label"><?= e(t('مدة الرابط')) ?></span><select class="input" name="days"><?php foreach ([7, 30, 90] as $d): ?><option value="<?= $d ?>" <?= $d === 30 ? 'selected' : '' ?>><?= e(t('%s يومًا', (string)$d)) ?></option><?php endforeach; ?></select></label>
       <label class="flex items-center gap-2 text-sm text-ink-800 min-h-[32px]"><input type="checkbox" name="spend" value="1"><span><?= e(t('اعرض الإنفاق وتكلفة النتيجة للعميل')) ?></span></label>
+      <?php if (!ads_custom_range($range)): ?><label class="flex items-center gap-2 text-sm text-ink-800 min-h-[32px]"><input type="checkbox" name="fix" value="1"><span><?= e(t('ثبّت الفترة على %s. من دون ذلك تتقدم الفترة مع كل تحديث', implode(' - ', array_map(function ($x) { return date('d/m/Y', strtotime($x)); }, ads_date_range($range))))) ?></span></label><?php endif; ?>
       <button class="btn-primary justify-center"><?= e(t('أنشئ الرابط')) ?></button></form>
     <div id="adl-u" hidden class="grid gap-2 mt-4 rounded-xl bg-brand-50 p-3"><p class="text-sm text-brand-800"><?= e(t('انسخ الرابط الآن، فلن يظهر مرة أخرى.')) ?></p><div class="flex gap-2"><input class="input" readonly dir="ltr" aria-label="<?= e(t('رابط التقرير')) ?>"><button type="button" class="btn-primary" id="adl-c"><?= e(t('نسخ')) ?></button></div></div>
     <h3 class="font-semibold text-ink-900 mt-5 mb-2"><?= e(t('الروابط السارية')) ?></h3><ul id="adl-l" class="grid gap-1 text-sm max-h-60 overflow-auto"></ul>

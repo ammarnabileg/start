@@ -217,10 +217,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'relin
     $b = ab_get($wid, (int)($_POST['id'] ?? 0)); if (!$b || !ab_allowed($b) && ab_started($b)) redirect(url('ad_builder'));
     $bk = url('ad_builder', ['id' => (int)$b['id']]); [$cn, $ac] = array_pad(explode('|', is_string($_POST['target'] ?? null) ? $_POST['target'] : ''), 2, '');
     try { $tg = $z ? ads_target(ads_usable_accounts($z, ads_connections($z)), $cn, $ac) : null; } catch (Throwable $ex) { flash('error', ads_err($ex)); redirect($bk); }
-    $d = $b['data']; if (!$tg || ab_platform_of((string)($tg['conn']['platform'] ?? '')) !== (string)$d['platform'] || (string)($tg['acc']['currency'] ?? '') !== (string)$d['currency']) { flash('error', t('حساب الإعلانات غير متاح لك أو متوقف.')); redirect($bk); }
-    if ((string)$d['adAccountId'] !== $ac) foreach ($d['adSets'] as $k => $_) { $d['adSets'][$k]['targeting']['audienceId'] = ''; $d['adSets'][$k]['targeting']['audienceExclude'] = []; } // الجماهير المخصصة تخص الحساب القديم
+    $d = $b['data']; if (!$tg || ab_platform_of((string)($tg['conn']['platform'] ?? '')) !== (string)$d['platform']) { flash('error', t('حساب الإعلانات غير متاح لك أو متوقف.')); redirect($bk); }
+    if (($tc = (string)($tg['acc']['currency'] ?? '')) !== (string)$d['currency']) { flash('error', t('عملة هذا الحساب %s وعملة الحملة %s، فلا يمكن نقلها إليه بمبالغها. انسخ الحملة إلى هذا الحساب واكتب ميزانيتها بعملته.', $tc ?: '-', (string)$d['currency'] ?: '-')); redirect($bk); }
+    $lost = []; if ((string)$d['adAccountId'] !== $ac) $d = ab_drop_account($d, (string)$d['connId'] !== $cn, $lost);
     $d['connId'] = $cn; $d['adAccountId'] = $ac; $d['accName'] = (string)($tg['acc']['name'] ?? $ac);
-    $ok = ab_save($wid, (int)$b['id'], $d) !== ''; flash($ok ? 'success' : 'error', $ok ? t('انتقلت الحملة إلى الحساب المختار.') : t('الحملة اتطلقت، مينفعش تتعدل.')); redirect($bk);
+    $ok = ab_save($wid, (int)$b['id'], $d) !== ''; flash($ok ? 'success' : 'error', $ok ? t('انتقلت الحملة إلى الحساب المختار.') . ($lost ? ' ' . t('اختر من جديد ما كان يخص الحساب السابق: %s.', implode('، ', $lost)) : '') : t('الحملة اتطلقت، مينفعش تتعدل.')); redirect($bk);
 }
 
 // ---- تقدير الوصول من المنصة (تقدير بس، مفيش إنشاء)
@@ -237,7 +238,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reach
     header('Content-Type: application/json; charset=utf-8');
     $b = ab_get($wid, (int)($_POST['id'] ?? 0)); $si = (int)($_POST['si'] ?? 0);
     if (!$b || !$z || empty($b['data']['adSets'][$si]) || !ab_caps((string)$b['data']['platform'])['reach']) { echo json_encode(['ok' => false]); exit; }
-    $tg = json_decode((string)($_POST['targeting'] ?? ''), true) ?: $b['data']['adSets'][$si]['targeting'];
+    $tg = json_decode((string)($_POST['targeting'] ?? ''), true) ?: $b['data']['adSets'][$si]['targeting']; session_write_close(); // طلب المنصة لا يحجز بقية صفحات العضو
     try {
         $r = $z->request('POST', '/v1/ads/targeting/reach-estimate', [], ['accountId' => $b['data']['connId'], 'adAccountId' => $b['data']['adAccountId'], 'spec' => ab_targeting($tg, (string)$b['data']['platform'])]);
         echo json_encode(['ok' => true, 'available' => (bool)($r['available'] ?? false), 'lower' => $r['lower'] ?? null, 'upper' => $r['upper'] ?? null, 'daily' => $r['daily'] ?? null, 'ready' => $r['estimateReady'] ?? true]);
@@ -280,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     }
     // launch_step
     if (empty($_POST['confirm_spend'])) { echo json_encode(['ok' => false, 'error' => t('لازم تعلّم على خانة التأكيد الأول.')]); exit; }
-    $abJ(ab_launch_next($z, $wid, (int)$b['id']));
+    session_write_close(); $abJ(ab_launch_next($z, $wid, (int)$b['id'])); // الخطوة قد تستغرق دقيقتين: لا تُحجز بها بقية الصفحات
 }
 
 // ---- «اقترح من عملائي»: استهداف لينكدإن من ملف عملاء الـ CRM
@@ -336,7 +337,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'clone
     $want = array_slice(array_values(array_filter(array_map('strval', (array)($_POST['targets'] ?? [])))), 0, 20);
     if (!$want) { echo json_encode(['ok' => false, 'error' => t('اختار حساب واحد على الأقل.')]); exit; }
     $src = $b['data']; $self = $src['connId'] . '|' . $src['adAccountId']; $made = []; if (!empty($src['cloneOf'])) $abJ(['ok' => false, 'error' => t('هذه نسخة. انسخ من الحملة الأصلية.')]);
-    if (!ai_lock('adc' . (int)$b['id'], $wid, 5)) $abJ(['ok' => false, 'error' => t('طلب آخر قيد التنفيذ على هذه الحملة. انتظر حتى ينتهي.')]); // ضغطتان لا تصنعان نسختين
+    session_write_close(); if (!ai_lock('adc' . (int)$b['id'], $wid, 5)) $abJ(['ok' => false, 'error' => t('طلب آخر قيد التنفيذ على هذه الحملة. انتظر حتى ينتهي.')]); // ضغطتان لا تصنعان نسختين
     $have = ab_copies($wid, (int)$b['id']); $skipped = [];
     try { $all = ads_usable_accounts($z, ads_connections($z)); } catch (Throwable $ex) { $abJ(['ok' => false, 'error' => ads_err($ex)]); }
     foreach ($all as $t) {
@@ -348,15 +349,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'clone
         $d['currency'] = (string)($t['acc']['currency'] ?? $d['currency']); $d['accName'] = (string)($t['acc']['name'] ?? $t['acc']['id']);
         if ($d['currency'] !== (string)$src['currency']) $d = ab_blank_budget($d); // الرقم نفسه بعملة أخرى مبلغ مختلف: يُكتب من جديد
         // الجماهير المخصصة ونماذج العملاء المحتملين خاصة بالحساب الأصلي: مالهاش وجود في الحساب التاني
-        $stripped = false;
-        foreach ((array)($d['adSets'] ?? []) as $si => $set) {
-            if (!empty($set['targeting']['audienceId']) || !empty($set['targeting']['audienceExclude'])) $stripped = true;
-            $d['adSets'][$si]['targeting']['audienceId'] = ''; $d['adSets'][$si]['targeting']['audienceExclude'] = [];
-            foreach ((array)($set['ads'] ?? []) as $ai => $ad) { if (!empty($ad['leadGenFormId'])) $stripped = true; $d['adSets'][$si]['ads'][$ai]['leadGenFormId'] = ''; }
-        }
+        $d = ab_drop_account($d, (string)$src['connId'] !== $d['connId'], $lost); $stripped = (bool)$lost;
         $d['campaign']['name'] = mb_substr($src['campaign']['name'] ?: $b['name'], 0, 80) . ' - ' . $d['accName'];
         $nid = ab_create($wid, $d, $d['campaign']['name']);
-        $made[] = ['id' => $nid, 'name' => $d['campaign']['name'], 'acc' => $d['accName'], 'cur' => $d['currency'], 'curDiff' => $d['currency'] !== (string)$src['currency'], 'stripped' => $stripped, 'url' => url('ad_builder', ['id' => $nid]), 'budget' => ab_total_budget($d) ?: '', 'state' => 'draft'];
+        $made[] = ['id' => $nid, 'name' => $d['campaign']['name'], 'acc' => $d['accName'], 'cur' => $d['currency'], 'curDiff' => $d['currency'] !== (string)$src['currency'], 'stripped' => $stripped, 'lost' => implode('، ', $lost), 'url' => url('ad_builder', ['id' => $nid]), 'budget' => ab_total_budget($d) ?: '', 'state' => 'draft'];
     }
     if (!$made) { echo json_encode(['ok' => false, 'error' => $skipped ? t('فيه نسخة بالفعل على: %s', implode('، ', $skipped)) : t('مفيش حسابات صالحة على نفس المنصة.')], JSON_UNESCAPED_UNICODE); exit; }
     log_activity('ads.builder_clone', $b['id'] . ' → ' . count($made));
@@ -387,7 +383,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     }
     $d = $b['data']; unset($d['cloneOf']); $d['campaign']['startDate'] = $d['campaign']['endDate'] = ''; // النسخة لا ترث مواعيد قديمة
     $d['campaign']['name'] = mb_substr(t('نسخة من %s', $b['name']), 0, 200);
-    echo json_encode(['ok' => true, 'id' => ab_create($wid, $d, $d['campaign']['name'])]); exit;
+    echo json_encode(['ok' => true, 'id' => ab_create_once($wid, $d, $d['campaign']['name'])]); exit;
 }
 
 // ---- مشروع جديد
@@ -418,7 +414,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'new')
         $mNote = t('أنشأنا مجموعة إعلانية لكل جمهور. جهّز الإعلان في الأولى، ثم انسخه إلى الباقي بزر «استخدمه في كل المجموعات».');
     }
     if (empty($_POST['aud']) && empty($_POST['auds']) && is_string($_POST['tpl'] ?? null) && isset(abp_templates()[$_POST['tpl']])) { $data = abp_apply($data, $_POST['tpl']); $mNote = t('أضفنا نصوص القالب. أكمل ما بين القوسين [ ] بمعلومات شركتك قبل الإطلاق.'); }
-    $nid = ab_create($wid, $data, $data['campaign']['name']);
+    $nid = ab_create_once($wid, $data, $data['campaign']['name']);
     $aNote = trim(($mNote ?? '') . ' ' . (!empty($aCo) ? t('حددنا أصحاب القرار في شركات القائمة: مدير إدارة فأعلى. غيّر المستويات من خطوة الجمهور إن أردت.') : '')); if ($aNote !== '') flash('info', $aNote);
     redirect(url('ad_builder', array_filter(['id' => $nid, 'ai' => !empty($_POST['ai']) ? 1 : null])));
 }
@@ -472,7 +468,8 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
               <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?> <?= is_rtl() ? '←' : '→' ?></button></div></div>
         </form>
         <script>window.AB_GOALS = <?= json_encode(array_combine(array_map(function ($t) { return ab_platform_of((string)($t['conn']['platform'] ?? '')); }, $targets), array_map(function ($t) { return ab_caps(ab_platform_of((string)($t['conn']['platform'] ?? '')))['goals']; }, $targets))) ?>;
-          (function () { var f = document.getElementById('ab-new'); if (!f) return; function sync() { var pf = (f.querySelector('[name=target]:checked') || {}).dataset; var ok = (window.AB_GOALS[pf && pf.pf] || []);
+          (function () { var f = document.getElementById('ab-new'); if (!f) return; var lk = function (v) { f.querySelectorAll('[type=submit],button:not([type])').forEach(function (b) { b.disabled = v; }); }; f.addEventListener('submit', function (e) { setTimeout(function () { if (!e.defaultPrevented) lk(true); }, 0); }); addEventListener('pageshow', function (e) { if (e.persisted) lk(false); });
+          function sync() { var pf = (f.querySelector('[name=target]:checked') || {}).dataset; var ok = (window.AB_GOALS[pf && pf.pf] || []);
               f.querySelectorAll('[data-goal]').forEach(function (l) { var on = ok.indexOf(l.dataset.goal) > -1; l.hidden = !on; if (!on) l.querySelector('input').checked = false; });
               if (!f.querySelector('[name=goal]:checked')) { var first = f.querySelector('[data-goal]:not([hidden]) input'); if (first) first.checked = true; } }
             f.addEventListener('change', function (e) { if (e.target.name === 'target') sync(); }); sync();
@@ -609,7 +606,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           'note' => t('الصور والفيديوهات مش بتتعمل هنا: كل إعلان بييجي معاه توجيه فني ووصف صورة جاهز تستخدمه في المصمم أو توليد الصور.'), 'planning' => t('بيحلل السوق ويبني الاستراتيجية والمجموعات…'), 'lv' => ['ctx' => t('قراءة ملف الشركة والعملاء'), 'kbY' => t('قرأ ملف الشركة'), 'kbN' => t('ملف الشركة فارغ، فسيعتمد على وصفك فقط'), 'crmY' => t('عملاؤك الفعليون: %s'), 'crmN' => t('لا يوجد عملاء كافون في CRM للاستناد إليهم'),
             'think' => t('التفكير في السوق والجمهور'), 'thinkH' => t('يقرأ النموذج طلبك قبل أن يبدأ الكتابة. قد يستغرق هذا دقيقة.'), 'camp' => t('الهدف والميزانية'), 'sets' => t('المجموعات والجماهير'), 'ads' => t('كتابة الإعلانات'), 'el' => t('مضى %s'), 'now' => t('يكتب الآن'), 'retry' => t('توقف النموذج، ويكمل نموذج آخر من حيث وصل…'), 'slow' => t('النموذج أبطأ من المعتاد. ما زلنا ننتظر رده.'), 'of' => t('%s من %s'),
             'k' => ['name' => t('الاسم'), 'why' => t('السبب'), 'kpis' => t('النتائج المتوقعة'), 'persona' => t('وصف المشتري'), 'targetingWhy' => t('سبب اختيار الجمهور'), 'angle' => t('زاوية الإعلان'), 'hook' => t('الجملة الأولى'), 'headline' => t('العنوان'), 'body' => t('نص الإعلان'), 'concept' => t('الفكرة البصرية'), 'composition' => t('التكوين'), 'palette' => t('الألوان'), 'overlay' => t('النص على التصميم'), 'prompt' => t('وصف الصورة')]], 'writing' => t('بيكتب إعلانات المجموعة %s من %s…'),
-          'ready' => t('جاهز للمراجعة'), 'empty' => t('الرد رجع فاضي. جرّب تاني.'), 'warm' => t('دافي'), 'cold' => t('بارد'), 'summary' => t('%s مجموعة و%s إعلان'),
+          'ready' => t('جاهز للمراجعة'), 'empty' => t('الرد رجع فاضي. جرّب تاني.'), 'warm' => t('دافي'), 'cold' => t('بارد'), 'summary' => t('المجموعات: %s · الإعلانات: %s'),
           'artT' => t('التوجيه الفني'), 'concept' => t('الفكرة'), 'composition' => t('التكوين'), 'palette' => t('الألوان'), 'overlay' => t('النص على التصميم'), 'prompt' => t('وصف الصورة لأداة التوليد'), 'copy' => t('نسخ'), 'copied' => t('اتنسخ ✓'), 'design' => t('صمّمه في المصمم'), 'designUrl' => url('designer'), 'miss' => t('استُبعد %s من العناصر المقترحة لأنها غير موجودة في المنصة.'), 'platErr' => t('رفضت منصة الإعلانات البحث: %s'), 'matching' => t('جارٍ مطابقة الاقتراح مع المنصة...'), 'retry' => t('أعد المحاولة'), 'other' => t('اقتراح آخر'), 'found' => t('موجود في المنصة وسيُطبَّق'), 'dropped' => t('استُبعد لعدم وجوده في المنصة: %s'),
           'noneFound' => t('لم نجد أيًا من العناصر المقترحة في المنصة. سيُطبَّق المكان والسن والنوع فقط، أو اطلب اقتراحًا آخر.'), 'geoOnly' => t('هذه المنصة تستهدف بالمكان والسن والنوع فقط.'), 'audDone' => t('طُبِّق الجمهور.'), 'briefShort' => t('اكتب الهدف والتفاصيل أولًا.'), 'noPrompt' => t('اكتب وصف الصورة أولًا.'), 'timeout' => t('طال الانتظار. قد يكتمل الفيديو لاحقًا في مكتبة الوسائط.'), 'stop' => t('إغلاق النافذة يوقف كتابة باقي الإعلانات. تغلقها؟'), 'posL' => t('مكان اللوجو %s'), 'x' => t('إغلاق'),
           'gen' => t('ولّد الصورة'), 'genCar' => t('ولّد الكاروسيل (%s صور)'), 'genVidBtn' => t('ولّد الفيديو'), 'genning' => t('جارٍ التوليد… قد يأخذ دقيقة'), 'genVidWait' => t('جارٍ توليد الفيديو… قد يأخذ عدة دقائق، سيبها مفتوحة'), 'genErr' => t('فشل التوليد: %s'), 'genVid' => t('توليد الفيديو من التكاملات (OpenRouter)'), 'regen' => t('أعد التوليد'), 'promptEdit' => t('وصف الصورة (قابل للتعديل)'),

@@ -1,9 +1,14 @@
 // حملة جديدة: معاينة حية + حاسبة ميزانية + ملخص + دول كشرائح + حماية من الخروج
 /** مبلغ كما يكتبه الناس: أرقام عربية، 1,250، 12,5. يرجع 0 إن كان غير صالح */
-window.adcAmt = function (s) {
+window.adcAmt = function (s, cur) {
   s = String(s || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[\s\u00a0\u200e\u200f]/g, '');
-  s = s.indexOf('.') >= 0 || /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(/,/g, '.');
-  return /^\d+(\.\d+)?$/.test(s) ? +s : 0;
+  // مثل ads_amount في الخادم
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(s)) return 0;
+  // ما يُرسل فعلًا: منزلتان إلى الأسفل، وبلا كسور في عملات مثل الين (كما في ads_cur_decimals)
+  var q = ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'ISK', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'TWD', 'CRC'].indexOf(cur) > -1 ? 1 : 100; return Math.floor(+s * q + 1e-6) / q;
 };
 (function () {
   var X = window.ADC || {}, form = document.getElementById('adcForm');
@@ -50,7 +55,7 @@ window.adcAmt = function (s) {
 
   var vidUrl = ''; if (el.video) el.video.addEventListener('change', function () { if (vidUrl) URL.revokeObjectURL(vidUrl); vidUrl = el.video.files[0] ? URL.createObjectURL(el.video.files[0]) : ''; draw(); });
 
-  function money(n, cur) { try { return new Intl.NumberFormat(document.documentElement.lang || 'ar', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(n); } catch (e) { return n.toFixed(2) + ' ' + (cur || ''); } }
+  function money(n, cur) { try { return new Intl.NumberFormat(document.documentElement.lang || 'ar', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(cur) > -1 ? 3 : 2 }).format(n); } catch (e) { return n.toFixed(2) + ' ' + (cur || ''); } }
 
   function draw() {
     var tSel = el.target, opt = tSel && tSel.options[tSel.selectedIndex], parts = (val('target') || '').split('|'), cur = parts[2] || '';
@@ -83,7 +88,7 @@ window.adcAmt = function (s) {
         + '<p class="text-sm mt-2"><b>' + esc(accName) + '</b> ' + esc(val('body') || X.noText) + '</p>';
     } else prevEl.innerHTML = head + body + foot;
     // الميزانية
-    var amt = adcAmt(val('budget')), type = val('budget_type'), s = new Date(val('start') || X.today), e = val('end') ? new Date(val('end')) : null; // كلها أيام بتوقيت الشركة
+    var amt = adcAmt(val('budget'), (val('target') || '').split('|')[2] || ''), type = val('budget_type'), s = new Date(val('start') || X.today), e = val('end') ? new Date(val('end')) : null; // كلها أيام بتوقيت الشركة
     var days = e ? Math.max(1, Math.round((e - s) / 864e5) + 1) : 30, h = '';
     if (type === 'daily') h = '<div class="text-2xl font-bold text-ink-900 tabular-nums">' + esc(fmt(X.perDay, money(amt, cur))) + '</div><div class="text-sm text-ink-600 mt-1">' + esc(fmt(X.estimate, money(amt * days, cur), (window.en1 || String)(fmt(X.days, days)))) + '</div>' + (e ? '' : '<div class="text-[11px] text-ink-500 mt-1">' + esc(X.openEnd) + '</div>');
     else h = '<div class="text-2xl font-bold text-ink-900 tabular-nums">' + esc(fmt(X.total, money(amt, cur))) + '</div>' + (e ? '<div class="text-sm text-ink-600 mt-1">' + esc(fmt(X.perDay, money(amt / days, cur))) + ' · ' + esc((window.en1 || String)(fmt(X.days, days))) + '</div>' : '');
@@ -187,7 +192,7 @@ window.adcAmt = function (s) {
     }
     var a1 = +val('age_min') || 18, a2 = +val('age_max') || 65; if (a2 - a1 < 5) add('warn', fmt(K.narrow, a1, a2));
     if (val('end') && val('end') <= (val('start') || X.today)) add('block', K.endBefore);
-    if (adcAmt(val('budget')) < 1) add('block', K.noAmt); if (val('budget_type') === 'lifetime' && !val('end')) add('block', K.noEnd);
+    if (adcAmt(val('budget'), (val('target') || '').split('|')[2] || '') < 1) add('block', K.noAmt); if (val('budget_type') === 'lifetime' && !val('end')) add('block', K.noEnd);
     if (!val('countries').trim()) add('block', K.noCountry);
     if (val('goal') === 'lead_generation' && !/^\d{5,30}$/.test(val('lead_form'))) add('block', K.noForm); if (val('goal') === 'conversions' && !/^\d{5,30}$/.test(val('pixel'))) add('block', K.noPixel);
     if (val('goal') === 'messages' && val('dest') === 'whatsapp' && val('wa_number') && !/^(\+|00)[1-9]\d{7,14}$/.test(val('wa_number').replace(/[\s().-]/g, ''))) add('block', K.waNum);

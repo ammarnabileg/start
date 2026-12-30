@@ -1,6 +1,6 @@
 <?php
 /**
- * وكيل واتساب (AIPush عبر واتساب): المستخدم يربط رقمه بشركة من صفحة التكاملات بكود يرسله إلى رقم المنصة،
+ * وكيل واتساب (ungiz.com عبر واتساب): المستخدم يربط رقمه بشركة من صفحة التكاملات بكود يرسله إلى رقم المنصة،
  * ثم يكلّم الوكيل نصًّا أو بتسجيل صوتي. الوكيل يستخدم أدوات المساعد الخارجي (MCP) نفسها وبصلاحيات الربط نفسها.
  * الإرسال والاستقبال عبر Evolution API (إعدادات المنصة: wa_agent_*).
  */
@@ -136,15 +136,22 @@ function wa_agent_links_ws(int $wid): array
 function wa_agent_links_phone(string $phone): array
 {
     wa_agent_tables();
-    $st = db()->prepare("SELECT l.*, w.name wname FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id WHERE l.phone = ? ORDER BY l.id");
+    $st = db()->prepare("SELECT l.*, w.name wname, k.scopes kscopes FROM wa_agent_links l JOIN workspaces w ON w.id = l.workspace_id LEFT JOIN mcp_tokens k ON k.id = l.token_id AND k.workspace_id = l.workspace_id WHERE l.phone = ? AND (l.token_id IS NULL OR k.id IS NOT NULL) ORDER BY l.id");
     $st->execute([$phone]); $out = [];
-    foreach ($st->fetchAll() ?: [] as $l) { // ربط عضو أُزيل يتوقف، والنطاق لا يتجاوز دوره الحالي
+    foreach ($st->fetchAll() ?: [] as $l) { // ربط عضو أُزيل يتوقف، والنطاق لا يتجاوز دوره الحالي. حذف رمز الربط يوقفه، وتغيير صلاحية الرمز يغيّره
+        if ($l['kscopes'] !== null) $l['scopes'] = $l['kscopes']; unset($l['kscopes']);
         if ((int)($l['user_id'] ?? 0) > 0) { $role = mcp_user_role((int)$l['workspace_id'], (int)$l['user_id']); if ($role === null) continue; $l['scopes'] = mcp_cap_scope((int)$l['workspace_id'], $role, (string)$l['scopes']); }
         $out[] = $l;
     }
     return $out;
 }
 
+/** ربط واتساب الذي حُذف رمزه: يُزال ويُفعَّل ربط آخر للرقم إن وُجد */
+function wa_agent_prune(int $wid): void
+{
+    try { $st = db()->prepare('SELECT l.id FROM wa_agent_links l LEFT JOIN mcp_tokens k ON k.id = l.token_id AND k.workspace_id = l.workspace_id WHERE l.workspace_id = ? AND l.token_id IS NOT NULL AND k.id IS NULL'); $st->execute([$wid]); foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) wa_agent_unlink((int)$id); }
+    catch (Throwable $e) {} // لم يُستخدم الربط بعد: لا جدول
+}
 function wa_agent_unlink(int $linkId): void
 {
     $st = db()->prepare("SELECT * FROM wa_agent_links WHERE id = ?"); $st->execute([$linkId]); $l = $st->fetch();
@@ -348,7 +355,7 @@ function wa_agent_send_voice(string $phone, string $text): bool
 
 function wa_agent_help(): string
 {
-    return "أنا مساعد AIPush على واتساب 👋\nاكتب لي أو أرسل تسجيلًا صوتيًّا، مثل:\n• «ما حالة منشوراتي المجدولة؟»\n• «ابدأ خطة محتوى لأسبوع»\n• «لخّص لي أداء الشهر»\n\nأوامر:\n• *شركاتي*: الشركات المربوطة والتبديل بينها\n• *إلغاء الربط*: فصل الشركة الحالية\n• لربط شركة أخرى: أنشئ كودًا من صفحة التكاملات فيها وأرسله هنا.";
+    return "أنا مساعد ungiz.com على واتساب 👋\nاكتب لي أو أرسل تسجيلًا صوتيًّا، مثل:\n• «ما حالة منشوراتي المجدولة؟»\n• «ابدأ خطة محتوى لأسبوع»\n• «لخّص لي أداء الشهر»\n\nأوامر:\n• *شركاتي*: الشركات المربوطة والتبديل بينها\n• *إلغاء الربط*: فصل الشركة الحالية\n• لربط شركة أخرى: أنشئ كودًا من صفحة التكاملات فيها وأرسله هنا.";
 }
 
 /** معالجة رسالة واردة كاملة (بعد إغلاق الاتصال مع Evolution) */
@@ -373,7 +380,8 @@ function wa_agent_handle(array $msg): void
 {
     wa_agent_tables();
     $phone = $msg['phone'];
-    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id, name) VALUES (?, 'user', ?, ?, ?)")->execute([$phone, $msg['text'] ?: ($msg['audio'] ? '🎤' : '…'), $msg['id'], mb_substr((string)($msg['name'] ?? ''), 0, 120) ?: null]); } catch (Throwable $e) { return; } } // مكرر
+    $msg['id'] = mb_substr((string)$msg['id'], 0, 80); if ($msg['id'] === '') error_log('wa_agent: message without id');
+    if ($msg['id'] !== '') { try { db()->prepare("INSERT INTO wa_agent_msgs (phone, role, body, msg_id, name) VALUES (?, 'user', ?, ?, ?)")->execute([$phone, mb_strcut((string)$msg['text'], 0, 60000) ?: ($msg['audio'] ? '🎤' : '…'), $msg['id'], mb_substr((string)($msg['name'] ?? ''), 0, 120) ?: null]); } catch (Throwable $e) { if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) return; error_log('wa_agent save ' . mb_substr($e->getMessage(), 0, 200)); } } // 1062 وحده يعني رسالة مكررة
     $text = $msg['text'];
     $norm = mb_strtolower(trim(strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه'])));
 
@@ -390,11 +398,10 @@ function wa_agent_handle(array $msg): void
         wa_agent_send($phone, $r ? "✅ تم ربط رقمك بشركة *{$r['workspace']}*.\n\n" . wa_agent_help() : 'الكود غير صحيح أو انتهت صلاحيته. أنشئ كودًا جديدًا من صفحة التكاملات في المنصة.');
         return;
     }
+    if (mv_ack($phone, $norm)) return; // رد على ملخص البريد الصباحي من الرقم الشخصي لصاحبه
     $links = wa_agent_links_phone($phone);
     if (!$links) return; // رقم غير مربوط: لا ردّ إطلاقًا ولا ترحيب، وتبقى رسالته في صفحة المحادثات
     $active = null; foreach ($links as $l) if ((int)$l['active'] === 1) $active = $l; if (!$active) { $active = end($links); wa_agent_activate($phone, (int)$active['id']); }
-
-    if (mv_ack($phone, $norm)) return; // رد على ملخص البريد الصباحي
 
     // أوامر
     if (in_array($norm, ['مساعده', 'help', 'الاوامر', 'اوامر', 'start', '/start'], true)) { wa_agent_send($phone, wa_agent_help()); return; }
@@ -428,7 +435,7 @@ function wa_agent_handle(array $msg): void
     $liNeed = function (string $tool) use ($active, $phone, $wid, $perms) {
         if (!ai_as_workspace($wid, function () { return module_enabled('crm'); })) { wa_agent_send($phone, 'قسم إدارة العملاء متوقف في إعدادات الشركة.'); return false; }
         if (!mcp_perms_allow($tool, $perms)) { wa_agent_send($phone, 'دورك في الشركة لا يسمح بهذا الإجراء. اطلب الصلاحية من مالك الشركة.'); return false; }
-        if (mcp_scope_allows((string)$active['scopes'], 'write')) { if (!empty($active['user_id'])) $_SESSION['uid'] = (int)$active['user_id']; return true; }
+        if (mcp_scope_allows((string)$active['scopes'], 'write')) { if (!empty($active['user_id'])) { if (session_status() === PHP_SESSION_ACTIVE) session_abort(); $_SESSION = ['uid' => (int)$active['user_id']]; } return true; }
         wa_agent_send($phone, 'هذا يحتاج صلاحية «قراءة وتعديل» لهذا الربط. أنشئ كود ربط جديدًا بهذه الصلاحية من صفحة التكاملات.'); return false; };
     if ($liChoice === 'other') { save_setting($liKey, json_encode(['url' => $liPend['url'], 't' => time(), 'step' => 'free'])); wa_agent_send($phone, 'اكتب ما تريد أن أفعله بهذا الرابط.'); return; }
     // بعد عرض البيانات: «أضف» لإضافته إلى العملاء
@@ -445,7 +452,7 @@ function wa_agent_handle(array $msg): void
             if (!function_exists('crm_li_pull') || !crm_has_key()) return 'خدمة كشف البيانات غير مفعّلة لهذه الشركة. فعّلها من صفحة التكاملات أولًا.';
             try { $pf = crm_prefs(); $h = crm_reveal_guard($pf, fn() => crm_li_pull((string)$liPend['url'], $liChoice === 'both', $pf, false)); }
             catch (Throwable $e) { return '⚠️ تعذّر جلب البيانات: ' . trim(preg_replace('/\s*\(?\b(Apollo(\.io)?|Kaspr|Zernio|Apify)\b\)?/i', '', $e->getMessage())); }
-            $hk = 'crm_hold_' . $h['pid'];
+            $hk = crm_hold_key((string)$h['pid']);
             for ($i = 0; $liChoice === 'both' && $h['pending'] && $i < 20; $i++) { sleep(1); $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h = json_decode((string)$q->fetchColumn(), true) ?: $h; } // الرقم يصل عادةً خلال ثوانٍ
             $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$hk]); $h2 = json_decode((string)$q->fetchColumn(), true); // آخر حالة: ربما وصل الرد للتو
             if ($h2) { if (($h2['phone'] ?? '') !== '') $h['phone'] = $h2['phone']; if (empty($h2['pending'])) $h['pending'] = 0; }
@@ -479,6 +486,9 @@ function wa_agent_handle(array $msg): void
                 if ($q === '') return 'التسجيل فارغ. أعد إرساله أو اكتب رسالتك.';
             }
             if ($q === '') return wa_agent_help();
+            $au = (int)($active['user_id'] ?? 0);
+            $ans = cpok_wa_answer($phone, $q, $au, function (string $tool, array $args) use ($perms, $active, $au) { return mcp_as_actor($perms, function () use ($tool, $args, $active, $au) { return mcp_user_tool_ok((int)ws('id'), $au, $tool) ? mcp_call($tool, $args, (string)$active['scopes'], (int)$active['token_id']) : ['content' => [['text' => 'لم تعد لديك صلاحية لهذه العملية.']], 'isError' => true]; }); });
+            if ($ans !== null) return $ans;
             return mcp_as_actor($perms, function () use ($phone, $q, $active) { return wa_agent_think($phone, $q, (string)$active['scopes'], (int)$active['token_id'], (int)($active['user_id'] ?? 0)); });
         });
     } catch (Throwable $e) { $reply = 'حدث خطأ: ' . mb_substr($e->getMessage(), 0, 300); }
@@ -531,12 +541,12 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, 
     $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, array_values(array_filter(mcp_tools(), function ($t) { return mcp_tool_usable((string)$t['name']); })));
     $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
     $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
-    $sys = "أنت مساعد منصة AIPush على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
+    $sys = "أنت مساعد منصة ungiz.com على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
         . "لا تذكر أبدًا أسماء مزوّدي الخدمات أو الأدوات الخارجية التي تعمل خلف المنصة (مثل Apollo أو Kaspr أو Zernio أو Apify)، وقل «لم نعثر على…» أو «خدمة البيانات» بدلها. "
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
         . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
         . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، أفضل وقت للنشر → best_posting_times (مع platform إن ذُكرت منصة)، نظرة شاملة على كل شيء → workspace_overview، الموجز اليومي → daily_brief، المنافسون → list_competitors، النماذج → list_forms، تقارير المبيعات → sales_report، الأهداف → goals_status، الردود التلقائية → list_automations، التكاملات → list_integrations، الفريق → list_team، روابط الصفحات → list_site_pages، ويمكنك استدعاء عدة أدوات متتالية وجمع نتائجها، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
-        . "إن لم تكفِ أداة فجرّب أداة أخرى قبل أن تقول إن البيانات غير متاحة. لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        . "إن لم تكفِ أداة فجرّب أداة أخرى قبل أن تقول إن البيانات غير متاحة. لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. الحذف والنشر والإرسال والصرف وتغيير الإعدادات: استدعِ الأداة مباشرة، والمنصة تعرض التفاصيل على المستخدم وتنتظر كلمة «نفّذ» منه، فلا تسأله أنت. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $m = [['role' => 'system', 'content' => $sys]];
     foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
     $m[] = ['role' => 'user', 'content' => $q];
@@ -556,6 +566,8 @@ function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, 
         }
         if (!empty($j['tool'])) {
             $usedTool = true;
+            // الحذف والنشر والإرسال والصرف: لا تُنفَّذ إلا برسالة موافقة من صاحب الرقم
+            if (mcp_user_tool_ok((int)ws('id'), $actUid, (string)$j['tool']) && cpok_label((string)$j['tool'], (array)($j['args'] ?? [])) !== null) return cpok_wa_ask($phone, $actUid, (string)$j['tool'], (array)($j['args'] ?? []));
             $res = mcp_user_tool_ok((int)ws('id'), $actUid, (string)$j['tool']) ? mcp_call((string)$j['tool'], (array)($j['args'] ?? []), $scopes, $tokenId)
                 : ['content' => [['type' => 'text', 'text' => 'دور هذا المستخدم في الشركة لا يسمح بهذا الإجراء. أخبره بلطف.']], 'isError' => true];
             $out = (string)($res['content'][0]['text'] ?? '');

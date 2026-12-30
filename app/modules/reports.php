@@ -75,16 +75,17 @@ function rp_fmt(?string $iso, string $tz, string $format = 'd/m/Y'): string
 /* ---------- الفترات ---------- */
 
 /** الفترة: last_week = الاتنين للحد اللي فاتوا، last_month = الشهر اللي فات، custom = من/إلى */
-function rp_period(string $kind, string $tz, string $from = '', string $to = ''): array
+function rp_period(string $kind, string $tz, string $from = '', string $to = '', ?int $wid = null): array
 {
     $now = new DateTime('now', new DateTimeZone($tz));
+    $wk = (clone $now)->modify('-' . (((int)$now->format('w') - rp_week_start($wid ?? (int)ws('id')) + 7) % 7) . ' days'); // أول يوم في أسبوع الشركة
     $ok = function ($s) { return is_string($s) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
     if ($kind === 'this_month') {
         // الوضع الحالي: من أول الشهر حتى اليوم، والمقارنة بالفترة المماثلة قبلها
         $f = (clone $now)->modify('first day of this month')->format('Y-m-d');
         $t = $now->format('Y-m-d');
     } elseif ($kind === 'this_week') {
-        $f = (clone $now)->modify('monday this week')->format('Y-m-d');
+        $f = $wk->format('Y-m-d');
         $t = $now->format('Y-m-d');
     } elseif ($kind === 'last_month') {
         $f = (clone $now)->modify('first day of last month')->format('Y-m-d');
@@ -96,7 +97,7 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
         if ((strtotime($t) - strtotime($f)) / 86400 > 365) $f = gmdate('Y-m-d', strtotime($t) - 365 * 86400);
     } else {
         $kind = 'last_week';
-        $mon = (clone $now)->modify('monday this week')->modify('-7 days');
+        $mon = $wk->modify('-7 days');
         $f = $mon->format('Y-m-d');
         $t = $mon->modify('+6 days')->format('Y-m-d');
     }
@@ -104,8 +105,13 @@ function rp_period(string $kind, string $tz, string $from = '', string $to = '')
     $pto = gmdate('Y-m-d', strtotime($f) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
     if ($kind === 'last_month') $pfrom = substr($pto, 0, 8) . '01'; // الشهر بالشهر السابق كاملًا، ولو اختلف عدد الأيام
-    $today = $now->format('Y-m-d');
-    return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len, 'today' => $today, 'cmp' => an_compare_range($f, $t, $pfrom, $pto, $today)];
+    $today = $now->format('Y-m-d'); $cmp = null;
+    if ($kind === 'this_week' || $kind === 'this_month') { // الأيام نفسها من الأسبوع أو الشهر الماضي، لا الأيام الملاصقة: الثلاثاء لا يُقارن بعطلة
+        $back = function (string $d) use ($kind): string { if ($kind === 'this_week') return gmdate('Y-m-d', strtotime($d) - 7 * 86400); $m = (new DateTime($d))->modify('first day of last month'); return $m->format('Y-m-') . sprintf('%02d', min((int)$m->format('t'), (int)substr($d, 8))); };
+        $pfrom = $back($f); $pto = $back($t); $y = gmdate('Y-m-d', strtotime($today) - 86400); // يوم اليوم ناقص: النسبة حتى أمس
+        if ($f < $today) $cmp = ['from' => $f, 'to' => $y, 'pfrom' => $pfrom, 'pto' => $back($y), 'partial' => true];
+    } else $cmp = an_compare_range($f, $t, $pfrom, $pto, $today);
+    return ['kind' => $kind, 'from' => $f, 'to' => $t, 'pfrom' => $pfrom, 'pto' => $pto, 'len' => $len, 'today' => $today, 'cmp' => $cmp];
 }
 
 /** شهران بعدد أيام مختلف: يُذكر تحت سطر المقارنة. فارغ إن تساويا */
@@ -227,7 +233,7 @@ function rp_ads(int $wid, array $per): ?array
     $get = function (string $from, string $to, string $fx) use ($clients, $fxd) {
         if ($fxd && is_file($fxd . '/' . $fx)) return json_decode((string)file_get_contents($fxd . '/' . $fx), true)['campaigns'] ?? [];
         $all = [];
-        foreach ($clients as $c) $all = array_merge($all, (array)(ads_campaigns($c['z'], array_filter(['fromDate' => $from, 'toDate' => $to, 'limit' => 100, 'profileId' => $c['pid']]))['campaigns'] ?? []));
+        foreach ($clients as $c) $all = array_merge($all, ads_campaigns_all($c['z'], array_filter(['fromDate' => $from, 'toDate' => $to, 'profileId' => $c['pid']]), $mo, 10)); // كل الصفحات: أول 100 حملة وحدها تُنقص الإنفاق
         return ads_unique($all); // اتصالان بالحساب نفسه لا يضاعفان الإنفاق
     };
     [$cur, $err] = an_try(function () use ($get, $per) { return $get($per['from'], $per['to'], 'ads.json'); });
@@ -270,7 +276,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
         foreach ($vals as $i => $v) {
             $h = (int)round($v / $max * 110);
             $out .= '<td valign="bottom" style="padding:0 1px;height:120px" title="' . e($dates[$i] . ': ' . an_num($v)) . '">'
-                . '<div style="background:#078A4C;height:' . max(1, $h) . 'px;line-height:1px;font-size:1px;border-radius:2px 2px 0 0">&nbsp;</div></td>';
+                . '<div style="background:#078248;height:' . max(1, $h) . 'px;line-height:1px;font-size:1px;border-radius:2px 2px 0 0">&nbsp;</div></td>';
         }
         $out .= '</tr></table>';
         $out .= '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:10px;color:#5C6862" dir="ltr"><tr><td width="50%" style="text-align:left">' . e(date('d/m', strtotime($dates[0]))) . '</td><td width="50%" style="text-align:right">' . e(date('d/m', strtotime($dates[$n - 1]))) . '</td></tr></table>';
@@ -287,7 +293,7 @@ function rp_chart(array $dates, array $vals, bool $email): string
     foreach ($vals as $i => $v) {
         $h = $v / $max * ($H - 10);
         $x = $pad + $i * $bw + $bw * 0.15;
-        $svg .= '<rect x="' . round($x, 1) . '" y="' . round($H - $h, 1) . '" width="' . round(max(1, $bw * 0.7), 1) . '" height="' . round($h, 1) . '" rx="2" fill="#078A4C"><title>' . e(date('d/m', strtotime($dates[$i])) . ': ' . an_num($v)) . '</title></rect>';
+        $svg .= '<rect x="' . round($x, 1) . '" y="' . round($H - $h, 1) . '" width="' . round(max(1, $bw * 0.7), 1) . '" height="' . round($h, 1) . '" rx="2" fill="#078248"><title>' . e(date('d/m', strtotime($dates[$i])) . ': ' . an_num($v)) . '</title></rect>';
     }
     $step = max(1, (int)ceil($n / 8));
     for ($i = 0; $i < $n; $i += $step) {
@@ -330,11 +336,11 @@ function rp_render(array $R, bool $email = false): string
     // لو جزء أو أكتر من البيانات رجع بخطأ من خدمة النشر: نعرضه بوضوح بدل ما التقرير يبان فاضي بأصفار
     $errMsgs = [];
     foreach (['daily' => t('التحليلات'), 'followers' => t('المتابعين'), 'top' => t('أفضل المنشورات'), 'inbox' => t('الرسائل'), 'response' => t('وقت الرد')] as $ek => $elabel) {
-        if (!empty($cur['errors'][$ek])) $errMsgs[] = $elabel . ': ' . (string)$cur['errors'][$ek];
+        if (!empty($cur['errors'][$ek])) { $errMsgs[] = $elabel; error_log('report ' . $ek . ': ' . $cur['errors'][$ek]); $cur['errors'][$ek] = t('تعذّر جلب هذه البيانات الآن.'); }
     }
     if ($errMsgs) {
         $o .= '<div style="border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px">'
-            . '<b>' . e(t('تعذّر جلب بعض البيانات من خدمة النشر:')) . '</b><br>' . e(implode(' · ', array_slice($errMsgs, 0, 5))) . '</div>';
+            . '<b>' . e(t('بعض الأرقام لم تصل:')) . '</b> ' . e(implode(lang() === 'ar' ? '، ' : ', ', $errMsgs)) . '</div>';
     }
 
     // ملخص الأرقام
@@ -364,8 +370,8 @@ function rp_render(array $R, bool $email = false): string
         if ($i === 3) $o .= '</tr><tr>';
         $o .= '<td width="33%" style="' . $card . 'vertical-align:top;text-align:' . $al . '">'
             . '<div style="font-size:11px;color:#5C6862">' . e($k[0]) . '</div>'
-            . ($k[3] ? '<div style="font-size:13px;color:#8C9992;margin-top:4px">' . e(t('مش متاح')) . '</div>'
-                : '<div style="font-size:22px;font-weight:800" dir="ltr"><bdi>' . e($k[1]) . '</bdi></div><div style="font-size:11px">' . $k[2] . ' <span style="color:#8C9992">' . e(t('عن الفترة السابقة')) . '</span></div>')
+            . ($k[3] ? '<div style="font-size:13px;color:#5F6D66;margin-top:4px">' . e(t('مش متاح')) . '</div>'
+                : '<div style="font-size:22px;font-weight:800" dir="ltr"><bdi>' . e($k[1]) . '</bdi></div><div style="font-size:11px">' . $k[2] . ' <span style="color:#5F6D66">' . e(t('عن الفترة السابقة')) . '</span></div>')
             . '</td>';
     }
     $o .= '</tr></table>';
@@ -384,7 +390,7 @@ function rp_render(array $R, bool $email = false): string
         $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['top']) ? $cur['errors']['top'] : t('مفيش منشورات اتنشرت في الفترة دي.')) . '</div>';
     } else {
         $th = 'font-size:11px;color:#5C6862;font-weight:600;padding:6px;border-bottom:1px solid #DDE5E0;text-align:';
-        $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr>'
+        $o .= '<table aria-label="' . e(t('أفضل المنشورات')) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px"><tr>'
             . '<th scope="col" style="' . $th . $al . '">' . e(t('المنشور')) . '</th><th style="' . $th . 'center">' . e(t('مرات الظهور')) . '</th><th style="' . $th . 'center">' . e(t('التفاعل')) . '</th><th style="' . $th . 'center">' . e(t('معدل التفاعل')) . '</th></tr>';
         foreach ($cur['top'] as $p) {
             $an = (array)($p['analytics'] ?? []);
@@ -406,7 +412,7 @@ function rp_render(array $R, bool $email = false): string
     if (!$cur['fol']['accounts']) {
         $o .= '<div style="' . $card . 'color:#5C6862">' . e(!empty($cur['errors']['followers']) ? $cur['errors']['followers'] : t('مفيش بيانات متابعين.')) . '</div>';
     } else {
-        $o .= '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
+        $o .= '<table aria-label="' . e(t('المتابعين')) . '" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">';
         foreach ($cur['fol']['accounts'] as $a) {
             $g = (float)($a['growth'] ?? 0);
             $o .= '<tr><td style="padding:6px;border-bottom:1px solid #F0F4F1;text-align:' . $al . '"><b>' . e(rp_acc_name($a)) . '</b> <span style="color:#5C6862;font-size:11px">' . e(platform_label((string)($a['platform'] ?? ''))) . '</span></td>'
@@ -459,8 +465,8 @@ function rp_render(array $R, bool $email = false): string
                 $o .= '</tr></table>';
             }
             if ($A['top']) {
-                $o .= '<table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="color:#5C6862;font-size:11px">'
-                    . '<td style="text-align:' . $al . '">' . e(t('أعلى الحملات صرفًا')) . '</td><td>' . e(t('الصرف')) . '</td><td>' . e(t('النتايج')) . '</td><td>CTR</td></tr>';
+                $o .= '<table aria-label="' . e(t('أعلى الحملات صرفًا')) . '" width="100%" cellpadding="6" cellspacing="0" style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="color:#5C6862;font-size:11px">'
+                    . '<th scope="col" style="font-weight:400;text-align:' . $al . '">' . e(t('أعلى الحملات صرفًا')) . '</th>' . implode('', array_map(function ($x) use ($al) { return '<th scope="col" style="font-weight:400;text-align:' . $al . '">' . e($x) . '</th>'; }, [t('الصرف'), t('النتايج'), 'CTR'])) . '</tr>';
                 foreach ($A['top'] as $c) {
                     $m = $c['metrics'] ?? [];
                     $o .= '<tr style="border-top:1px solid #DDE5E0"><td style="text-align:' . $al . ';font-weight:600">' . e($c['campaignName'] ?? '') . '</td><td dir="ltr">' . e(ads_money($m['spend'] ?? 0, $c['currency'] ?? null)) . '</td><td>' . e(an_num(ads_results($m))) . '</td><td dir="ltr">' . e(number_format((float)($m['ctr'] ?? 0), 2)) . '%</td></tr>';
@@ -470,7 +476,7 @@ function rp_render(array $R, bool $email = false): string
         }
     }
 
-    $o .= '<div style="margin-top:22px;padding-top:8px;border-top:1px solid #DDE5E0;font-size:10px;color:#8C9992">'
+    $o .= '<div style="margin-top:22px;padding-top:8px;border-top:1px solid #DDE5E0;font-size:10px;color:#5F6D66">'
         . e(t('اتعمل في %s · التواريخ بتوقيت %s', rp_fmt($R['generated'], $R['tz'], 'd/m/Y h:i A'), $R['tz'])) . '</div>';
     return $o . '</div>';
 }
@@ -512,11 +518,13 @@ function rp_parse_emails(string $s): array
 }
 
 /** لو التقرير مستحق دلوقتي يرجع نوع الفترة، وإلا null */
-function rp_due(array $s, string $tz): ?string
+const RP_HOUR = 8; // ساعة الإرسال بتوقيت الشركة
+function rp_due(array $s, string $tz, bool $any = false): ?string
 {
     if (!in_array($s['frequency'], ['weekly', 'monthly'], true) || trim((string)$s['recipients']) === '') return null;
     $now = new DateTime('now', new DateTimeZone($tz));
     $boundary = $s['frequency'] === 'weekly' ? (clone $now)->modify('monday this week')->setTime(0, 0) : (clone $now)->modify('first day of this month')->setTime(0, 0);
+    if (!$any && $now->getTimestamp() < (clone $boundary)->setTime(RP_HOUR, 0)->getTimestamp()) return null; // أرقام اليوم الأخير تكتمل خلال الليل
     // آخر إرسال أو لحظة التفعيل، أيهما أحدث: الشاشة تعد بالاثنين القادم، فلا يصح الإرسال فور الحفظ
     $last = max($s['last_sent'] ? (int)strtotime($s['last_sent'] . ' UTC') : 0, (int)setting('rp_from_' . (int)($s['workspace_id'] ?? 0), 0));
     return $last < $boundary->getTimestamp() ? ($s['frequency'] === 'weekly' ? 'last_week' : 'last_month') : null;
@@ -528,7 +536,8 @@ function rp_next_send(array $s, string $tz): ?DateTime
     if (!in_array($s['frequency'], ['weekly', 'monthly'], true) || trim((string)$s['recipients']) === '') return null;
     $now = new DateTime('now', new DateTimeZone($tz));
     if (rp_due($s, $tz)) return $now;
-    return $s['frequency'] === 'weekly' ? $now->modify('next monday')->setTime(0, 0) : $now->modify('first day of next month')->setTime(0, 0);
+    $pre = (int)$now->format('G') < RP_HOUR && ($s['frequency'] === 'weekly' ? $now->format('N') === '1' : $now->format('j') === '1') && rp_due($s, $tz, true); // صباح يوم الإرسال قبل موعده
+    return $s['frequency'] === 'weekly' ? $now->modify($pre ? 'today' : 'next monday')->setTime(RP_HOUR, 0) : $now->modify($pre ? 'today' : 'first day of next month')->setTime(RP_HOUR, 0);
 }
 
 /** نتيجة آخر إرسال بكلام مفهوم بدل «test ok=1 fail=0» */
@@ -541,7 +550,51 @@ function rp_result_text(string $raw): string
 }
 
 /** ما يُرسل في التقرير الدوري: full (الافتراضي) أو exec */
+/** بصمة إعدادات الإرسال: تكشف حفظًا من صفحة فُتحت قبل تعديل زميل */
+function rp_sched_base(int $wid): string { $s = rp_schedule($wid); return md5(json_encode([(string)$s['recipients'], (string)$s['frequency'], $s['frequency'] === 'off' && $s['recipients'] === '' ? '' : (string)$s['lang'], rp_mail_view($wid)])); }
+
+/** الإعدادات المحفوظة للشركة كما يراها العضو: المقيّد بحسابات يرى ما يخص حساباته فقط */
+function rp_presets(int $wid): array
+{
+    $al = acc_allowed(); $me = (int)(current_user()['id'] ?? 0); $adm = can('settings.manage') && $al === null; $o = [];
+    foreach ((array)json_decode((string)setting('rp_presets_' . $wid, '[]'), true) as $x) if (is_array($x) && ($al === null || in_array((string)$x['a'], $al, true)))
+        $o[] = ['id' => (string)$x['id'], 'n' => (string)$x['n'], 'q' => (string)$x['q'], 'p' => (string)$x['p'], 'f' => (string)$x['f'], 't' => (string)$x['t'], 'a' => (string)$x['a'], 'by' => (string)$x['un'], 'del' => $adm || (int)$x['u'] === $me];
+    return $o;
+}
+/** حفظ إعداد: [نجح، رسالة]. الاسم نفسه من العضو نفسه يُحدَّث، وإعداد الزميل لا يُمس */
+function rp_preset_save(int $wid, array $src): array
+{
+    $n = in_str($src, 'n', 30); $p = in_str($src, 'period', 20); $a = in_str($src, 'a', 80); $q = in_str($src, 'q', 5); $al = acc_allowed(); $u = current_user(); $me = (int)($u['id'] ?? 0);
+    if (preg_replace('/[\s\p{C}]+/u', '', $n) === '') return [false, t('اكتب اسمًا للإعداد.')];
+    if (!in_array($p, ['this_month', 'this_week', 'last_week', 'last_month', 'custom'], true) || !preg_match('/^[a-zA-Z0-9_\-]*$/', $a) || !in_array($q, ['', 'd7', 'd30', 'q', 'ytd'], true)) return [false, t('تعذّر حفظ هذا الإعداد. حدّث الصفحة وحاول مجددًا.')];
+    $f = (string)in_date($src, 'from'); $t = (string)in_date($src, 'to'); if ($p === 'custom' && ($f === '' || $t === '' || $t < $f)) return [false, t('تواريخ الفترة المخصصة غير صحيحة. اخترها من جديد.')];
+    if ($al !== null && !in_array($a, $al, true)) return [false, t('هذا الحساب غير متاح لك.')];
+    $full = false; setting_json_edit('rp_presets_' . $wid, function (array $l) use ($n, $p, $a, $q, $f, $t, $me, $u, &$full): array {
+        $k = array_values(array_filter($l, function ($x) use ($n, $me) { return !((int)$x['u'] === $me && $x['n'] === $n); }));
+        if (count($k) >= 30) { $full = true; return $l; }
+        array_unshift($k, ['id' => bin2hex(random_bytes(6)), 'n' => $n, 'q' => $q, 'p' => $p, 'f' => $f, 't' => $t, 'a' => $a, 'u' => $me, 'un' => mb_substr((string)($u['name'] ?? ''), 0, 60)]); return $k;
+    });
+    return $full ? [false, t('وصلت الشركة إلى 30 إعدادًا محفوظًا. احذف إعدادًا أولًا.')] : [true, t('حُفظ الإعداد لكل الشركة.')];
+}
+function rp_preset_del(int $wid, string $id): array
+{
+    $ok = false; foreach (rp_presets($wid) as $x) if ($x['id'] === $id) $ok = $x['del'] ? true : null;
+    if ($ok === null) return [false, t('يحذف هذا الإعداد منشئه أو مدير الشركة.')]; // المفقود حذفه زميل من قبل: لا شيء يُمنع
+    if ($ok) setting_json_edit('rp_presets_' . $wid, function (array $l) use ($id): array { return array_values(array_filter($l, function ($x) use ($id) { return (string)$x['id'] !== $id; })); });
+    return [true, t('حُذف الإعداد.')];
+}
 function rp_mail_view(int $wid): string { return setting('rp_view_' . $wid, '') === 'exec' ? 'exec' : 'full'; }
+
+/** أول يوم في أسبوع الشركة (0 = الأحد): اليوم التالي لعطلتها الأسبوعية. من دولتها، وإلا فمن توقيتها. موعد الإرسال لا يتبعه، ويبقى الاثنين */
+function rp_week_start(int $wid): int
+{
+    static $c = []; if (isset($c[$wid])) return $c[$wid]; $all = countries(); $cc = strtoupper((string)setting('country_' . $wid, ''));
+    if (!isset($all[$cc])) { $cc = ''; $tz = rp_tz($wid); foreach ($all as $k => $x) if ($x['tz'] === $tz) { $cc = $k; break; } }
+    $d = array_map(function ($x) { return (int)array_search($x, ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], true); }, $cc === '' ? [] : (array)$all[$cc]['weekend']);
+    foreach ($d as $x) if (!in_array(($x + 1) % 7, $d, true)) return $c[$wid] = ($x + 1) % 7;
+    return $c[$wid] = 1;
+}
+function rp_week_text(int $wid): string { $n = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')]; $s = rp_week_start($wid); return t('الأسبوع في التقرير من %s إلى %s.', $n[$s], $n[($s + 6) % 7]); }
 
 /** يبعت التقرير لكل المستلمين. بيرجع [عدد اللي اتبعتلهم, عدد اللي فشل] */
 function rp_send_report(int $wid, array $recipients, string $kind, string $lang, ?string $view = null): array
@@ -549,7 +602,7 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang,
     $oldLang = $_COOKIE['lang'] ?? null;
     $_COOKIE['lang'] = $lang === 'ar' ? 'ar' : 'en';
     try {
-        $per = rp_period($kind, rp_tz($wid));
+        $per = rp_period($kind, rp_tz($wid), '', '', $wid);
         $R = rp_build($wid, $per);
         // لا نرسل للعملاء تقريرًا بأصفار سببها تعطل الخدمة: نُعدّه فشلًا فيُعاد لاحقًا
         if ($bad = (string)($R['cur']['errors']['all'] ?? $R['cur']['errors']['daily'] ?? '')) { $GLOBALS['rp_last_mail_error'] = $bad; return [0, count($recipients)]; }
@@ -561,13 +614,13 @@ function rp_send_report(int $wid, array $recipients, string $kind, string $lang,
         if ($oldLang === null) unset($_COOKIE['lang']); else $_COOKIE['lang'] = $oldLang;
     }
     // SMTP لو متظبط من إعدادات المنصة، وإلا mail() بتاعة الاستضافة
-    $ok = 0; $fail = 0;
+    $ok = 0; $fail = 0; $GLOBALS['rp_failed'] = [];
     foreach ($recipients as $to) {
         try {
             send_mail($to, $subject, $html, null, $wid);
             $ok++;
         } catch (Throwable $e) { // خطأ غير متوقع مع مستلم لا يوقف الباقين
-            $fail++;
+            $fail++; $GLOBALS['rp_failed'][] = $to;
             $GLOBALS['rp_last_mail_error'] = $e instanceof MailException ? $e->getMessage() : t('حدث خطأ غير متوقع أثناء الإرسال.');
         }
     }
@@ -606,9 +659,13 @@ function rp_goal_metrics(): array
         'followers' => ['label' => t('متابعين جداد'), 'lower' => false],
         'posts' => ['label' => t('منشورات اتنشرت'), 'lower' => false],
         'response' => ['label' => t('وقت الرد المعتاد (بالدقائق)'), 'lower' => true],
-    ] + (module_enabled('crm') ? ['won' => ['label' => t('صفقات رابحة'), 'lower' => false], 'leads_new' => ['label' => t('عملاء جدد'), 'lower' => false]] : []);
+    ] + (module_enabled('crm') ? ['won' => ['label' => t('صفقات رابحة'), 'lower' => false], 'sales' => ['label' => t('قيمة المبيعات') . (($c = crm_cur()) !== '' ? ' (' . $c . ')' : ''), 'lower' => false], 'leads_new' => ['label' => t('عملاء جدد'), 'lower' => false]] : []);
 }
+/** مقاييس تُحسب من بيانات العملاء، لا من المنصات */
+function rp_goal_crm_keys(): array { return ['won' => 1, 'sales' => 1, 'leads_new' => 1]; }
 
+/** ما يراه هذا المستخدم: أرقام عملاء الشركة وصفقاتها لمدير العملاء، كما في تقارير المبيعات */
+function rp_goal_metrics_mine(): array { $m = rp_goal_metrics(); return can('crm.manage') || is_ws_owner() ? $m : array_diff_key($m, rp_goal_crm_keys()); }
 function rp_goals(int $wid, string $month): array
 {
     $st = db()->prepare("SELECT metric, target, achieved FROM report_goals WHERE workspace_id = ? AND month = ?");
@@ -646,9 +703,9 @@ function rp_month_actuals(int $wid, string $month, ?array $only = null): array
 function rp_month_crm(int $wid, string $month): array
 {
     if (!module_enabled('crm')) return [];
-    $db = new DateTimeZone(date_default_timezone_get()); $a = new DateTime($month . '-01 00:00:00', new DateTimeZone(rp_tz($wid))); if ($a->getTimestamp() > time()) return ['won' => null, 'leads_new' => null];
+    $db = new DateTimeZone(date_default_timezone_get()); $a = new DateTime($month . '-01 00:00:00', new DateTimeZone(rp_tz($wid))); if ($a->getTimestamp() > time()) return ['won' => null, 'sales' => null, 'leads_new' => null];
     $f = (clone $a)->setTimezone($db)->format('Y-m-d H:i:s'); $t = (clone $a)->modify('+1 month')->setTimezone($db)->format('Y-m-d H:i:s');
-    try { $q = db()->prepare("SELECT SUM(stage = 'won' AND won_at >= ? AND won_at < ?), SUM(created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import') FROM crm_leads WHERE workspace_id = ?"); $q->execute([$f, $t, $f, $t, $wid]); $r = $q->fetch(PDO::FETCH_NUM); return ['won' => (float)$r[0], 'leads_new' => (float)$r[1]]; } catch (Throwable $e) { return ['won' => null, 'leads_new' => null]; }
+    try { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'"); $q->execute([$wid, $f, $t]); $s = crm_sales($wid, $f, $t); return ['won' => (float)count($s), 'sales' => round((float)array_sum(array_column($s, 2)), 3), 'leads_new' => (float)$q->fetchColumn()]; } catch (Throwable $e) { return ['won' => null, 'sales' => null, 'leads_new' => null]; }
 }
 function rp_month_social(int $wid, string $month): array
 {

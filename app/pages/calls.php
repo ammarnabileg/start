@@ -86,16 +86,17 @@ $place = function () use ($z, $fx, $leadBy, &$leadId): ?string {
         if (empty($_POST['confirm'])) return t('لازم تعلّم على مربع التأكيد إن المكالمة بتتحسب.');
         if ($fwd === '') return t('اكتب رقم جوالك في «حوّلها إلى» حتى تصلك المكالمة.');
         if ($to === $from || $fwd === $to || $fwd === $from) return t('يجب أن تكون الأرقام الثلاثة مختلفة: رقم الشركة، ورقم العميل، ورقم جوالك.');
-        if (!ph_claim('call', $from . '|' . $to, 60)) return t('طُلبت مكالمة إلى هذا الرقم قبل لحظات. انتظر دقيقة قبل إعادة الاتصال.');
+        if (!ph_claim('call', $from . '|' . $to, 180)) return t('طُلبت مكالمة إلى هذا الرقم قبل لحظات. انتظر حتى ثلاث دقائق قبل إعادة الاتصال.');
         $claim = $from . '|' . $to;
         if (!ph_quota('call', 10, 60)) { ph_unclaim('call', $claim); return t('طلبت مكالمات كثيرة خلال دقيقة. انتظر قليلًا ثم تابع.'); }
         $body = ['to' => $to, 'fromNumber' => $from, 'forwardTo' => 'tel:' . $fwd];
         $g = trim((string)($_POST['greeting'] ?? '')); if ($g !== '') $body['greeting'] = mb_substr($g, 0, 1000);
         if (session_status() === PHP_SESSION_ACTIVE && !empty($_POST['action']) && $_POST['action'] === 'call_json') session_write_close();
-        if (!$fx) ph_place_call($z, $body);
+        if (!$fx) sess_free(function () use ($z, $body) { return ph_place_call($z, $body); });
+        ph_unclaim('call', $claim); ph_claim('call', $claim, 60); // الحجز أطول من مهلة الطلب (120 ثانية)، ويقصر بعد نجاح مؤكد
         log_activity('call.place', $from . ' -> ' . $to);
         $l = $leadBy($to); // النشاط يُكتب في ملف عميل يحق للعضو تعديله فقط
-        if ($l) { $leadId = (int)$l['id']; crm_act_add($leadId, 'call', t('مكالمة من رقم الشركة %s', $from)); }
+        if ($l) { $leadId = (int)$l['id']; crm_act_add($leadId, 'call', note('مكالمة من رقم الشركة %s', $from)); }
         return null;
     } catch (ZernioException $ex) {
         if ($claim) { if (ph_unknown($ex)) log_activity('call.unknown', $from . ' -> ' . $to); else ph_unclaim('call', $claim); }
@@ -129,6 +130,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $adv = $own && !empty($own['pstnForwardTo']) && !preg_match('/^tel:/', (string)$own['pstnForwardTo']);
             if (!$own || ($own['status'] ?? '') !== 'active' || (isset($own['hostedByZernio']) && !$own['hostedByZernio'])) {
                 flash('error', t('الرقم مش موجود.'));
+            } elseif (is_string($_POST['was'] ?? null) && $_POST['was'] !== ph_voice_sig($own)) {
+                flash('error', t('غيّر زميلك إعدادات هذا الرقم بعد أن فتحت الصفحة، فلم نحفظ حتى لا يضيع تعديله. راجع القيم الجديدة ثم احفظ.'));
             } elseif (!empty($own['ivrEnabled'])) {
                 flash('error', t('على هذا الرقم قائمة اختيارات آلية، فلم تُحفظ الإعدادات حتى لا تُمسح. عدّلها من حساب خدمة الاتصال.'));
             } elseif ($fwdRaw !== '' && $fwd === '') {
@@ -142,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'voicemailGreeting' => mb_substr(trim((string)($_POST['greeting'] ?? '')), 0, 1000),
                 ];
                 if ($fwd === '' && $adv) unset($body['forwardTo']); // تحويل متقدم (sip/wss) قائم والخانة فارغة: يبقى كما هو
-                ph_voice_settings($z, (string)$_POST['id'], $body);
+                sess_free(function () use ($z, $body) { return ph_voice_settings($z, (string)$_POST['id'], $body); });
                 log_activity('call.settings', (string)($own['phoneNumber'] ?? '') . ($fwd !== '' ? ' -> ' . $fwd : ''));
                 flash('success', t('إعدادات المكالمات اتحفظت.'));
             }
@@ -170,9 +173,12 @@ $dialTo = ph_e164((string)($_GET['to'] ?? ''));
 $dialFrom = ph_e164((string)($_GET['from'] ?? ''));
 if ($z) {
     try {
+        if (!$id && method_exists($z, 'prefetch')) $z->prefetch([['/v1/phone-numbers', ['profileId' => zernio_profile()]], ['/v1/calls', ['direction' => $direction, 'channel' => $channel, 'before' => $before, 'limit' => 50, 'profileId' => zernio_profile()]], ['/v1/branded-calling/identities']]);
         $numbers = array_values(array_filter(ph_numbers($z)['numbers'] ?? [], function ($n) { return ($n['status'] ?? '') !== 'released'; }));
         if ($id) {
             $detail = ph_call($z, $id);
+            // نص المكالمة يُسجَّل فتحه كما يُسجَّل الاستماع إليها: مرة في الساعة لكل عضو
+            if (!empty($detail['transcript']) && ph_claim('transcript', (int)(current_user()['id'] ?? 0) . '|' . $id, 3600)) log_activity('call.transcript', (string)($detail['from'] ?? '') . ' -> ' . (string)($detail['to'] ?? ''));
         } else {
             $r = ph_calls($z, ['direction' => $direction, 'channel' => $channel, 'before' => $before, 'limit' => 50]);
             $calls = array_values(array_filter((array)($r['calls'] ?? []), function ($c) { return is_array($c) && ph_call_ok($c); }));
@@ -345,7 +351,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
         if (!$setN): ?><p class="text-sm text-ink-600"><?= e(t('لا يوجد رقم مفعّل يمكن ضبط مكالماته الآن. تظهر الإعدادات هنا بعد تفعيل الرقم.')) ?> <a class="link" href="<?= e(url('phone_numbers')) ?>"><?= e(t('أرقام الشركة')) ?></a></p><?php endif; ?>
         <?php foreach ($numbers as $n): if (($n['status'] ?? '') !== 'active' || (isset($n['hostedByZernio']) && !$n['hostedByZernio'])) continue; ?>
           <form method="post" id="n-<?= e((string)($n['_id'] ?? '')) ?>" class="border-t border-ink-100 pt-4 mt-4 grid sm:grid-cols-2 gap-3 scroll-mt-24">
-            <?= csrf_field() ?><input type="hidden" name="action" value="settings"><input type="hidden" name="id" value="<?= e($n['_id'] ?? '') ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="settings"><input type="hidden" name="was" value="<?= e(ph_voice_sig($n)) ?>"><input type="hidden" name="id" value="<?= e($n['_id'] ?? '') ?>">
             <?php $customFwd = !empty($n['pstnForwardTo']) && !preg_match('/^tel:/', (string)$n['pstnForwardTo']); $ivr = !empty($n['ivrEnabled']); ?>
             <div class="sm:col-span-2 font-semibold" dir="ltr" style="unicode-bidi:plaintext"><?= e($n['phoneNumber'] ?? '') ?> <?php if (empty($n['pstnVoiceEnabled'])): ?><span class="badge"><?= e(t('المكالمات مقفولة')) ?></span><?php endif; ?></div>
             <label class="block"><span class="label"><?= e(t('حوّل المكالمات على')) ?></span><input name="forward" data-phone="any" data-phone-req <?= $ivr ? 'disabled' : '' ?> class="input" dir="ltr" placeholder="<?= e(cx_phone()) ?>" value="<?= e($customFwd ? '' : preg_replace('/^tel:/', '', (string)($n['pstnForwardTo'] ?? ''))) ?>"></label>

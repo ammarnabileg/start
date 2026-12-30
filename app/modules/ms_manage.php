@@ -1,8 +1,8 @@
 <?php
 /** إدارة بريد Microsoft وتقويمه: إذن منفصل يوافق عليه العضو نفسه. ربط البريد وTeams يبقى كما هو إن رفض أو ألغى الإذن.
     لا يحدث شيء تلقائيًا، ولا حذف نهائي للرسائل، ولا يُحفظ أي محتوى في المنصة. البريد المشترك غير مشمول. */
-const MG_SCOPE = ['mail' => 'Mail.ReadWrite', 'cal' => 'Calendars.ReadWrite'];
-const MG_MAX = 50;
+const MG_SCOPE = ['mail' => 'Mail.ReadWrite', 'cal' => 'Calendars.ReadWrite', 'set' => 'MailboxSettings.ReadWrite'];
+const MG_MAX = 50; const MG_NAME = ['mail' => 'Outlook Mail', 'cal' => 'Outlook Calendar', 'set' => 'Outlook Automatic replies'];
 
 function mg_scope(string $k): string { return 'offline_access openid email User.Read ' . MG_SCOPE[$k]; }
 /** كل أذون العضو من هذا النوع: البريد => الرمز */
@@ -14,12 +14,11 @@ function mg_edit(int $uid, string $k, callable $f): void
     $lk = ai_lock('uc_mg' . $k, $uid, 5); if (!$lk) throw new RuntimeException(t('العملية قيد التنفيذ الآن. انتظر لحظات ثم حاول.'));
     try { unset($GLOBALS['__settings']); $n = $f(mg_all($uid, $k)); save_setting('uc_mg' . $k . '_' . $uid, $n ? encrypt_secret(json_encode($n, JSON_UNESCAPED_UNICODE)) : ''); } finally { ai_unlock('uc_mg' . $k, $uid); }
 }
-function mg_off(int $uid, string $k, string $em): void { if (!mg_get($uid, $k, $em)) return; mg_edit($uid, $k, function ($l) use ($em) { unset($l[mb_strtolower($em)]); return $l; }); log_activity('account.manage_off', $k === 'mail' ? 'Outlook Mail' : 'Outlook Calendar'); }
+function mg_off(int $uid, string $k, string $em): void { if (!mg_get($uid, $k, $em)) return; mg_edit($uid, $k, function ($l) use ($em) { unset($l[mb_strtolower($em)]); return $l; }); log_activity('account.manage_off', MG_NAME[$k]); }
 /** بعد إلغاء ربط بريد: يُلغى إذن إدارته معه */
 function mg_keep(int $uid, array $ems): void
 {
-    $ems = array_map('mb_strtolower', $ems); if (!array_diff(array_keys(mg_all($uid, 'mail')), $ems)) return;
-    mg_edit($uid, 'mail', function ($l) use ($ems) { return array_intersect_key($l, array_flip($ems)); });
+    $ems = array_map('mb_strtolower', $ems); foreach (['mail', 'set'] as $k) if (array_diff(array_keys(mg_all($uid, $k)), $ems)) mg_edit($uid, $k, function ($l) use ($ems) { return array_intersect_key($l, array_flip($ems)); });
 }
 /** الحساب الذي يُدار: بريد شخصي مربوط، أو حساب Teams الذي يعرض التقويم. [البريد، رمز التجديد، الشركة] */
 function mg_target(int $uid, string $k, string $em): array
@@ -32,17 +31,17 @@ function mg_save(int $uid, string $k, string $em, array $tok, int $wid, string $
 {
     $have = array_map(function ($x) { return (string)preg_replace('#^https://graph\.microsoft\.com/#', '', $x); }, preg_split('/\s+/', mb_strtolower((string)($tok['scope'] ?? ''))));
     if (!in_array(mb_strtolower(MG_SCOPE[$k]), $have, true)) throw new MailException(t('لم تمنح Microsoft هذه الصلاحية. ربطك الحالي يعمل كما كان.'));
-    $me = uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']); $is = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
+    $me = sess_free(function () use ($tok) { return uc_ms_graph('GET', '/me?$select=id,mail,userPrincipalName', $tok['access_token']); }); $is = mb_strtolower((string)($me['mail'] ?? $me['userPrincipalName'] ?? ''));
     if ($is !== mb_strtolower($em)) throw new MailException(t('وافقت بحساب آخر. اختر الحساب %s في صفحة Microsoft.', $em));
     mg_edit($uid, $k, function ($l) use ($em, $tok, $wid, $refresh, $k) { if ($k === 'cal') $l = []; /* حساب Teams واحد: لا يبقى إذن لحساب سابق */ $l[mb_strtolower($em)] = ['ws' => $wid, 'access' => $tok['access_token'], 'refresh' => (string)($tok['refresh_token'] ?? $refresh), 'exp' => time() + (int)($tok['expires_in'] ?? 3600) - 120]; return $l; });
-    log_activity('account.manage_on', $k === 'mail' ? 'Outlook Mail' : 'Outlook Calendar');
+    log_activity('account.manage_on', MG_NAME[$k]);
 }
 /** '' = تم بموافقة سابقة، وإلا رابط Microsoft الذي يجب فتحه */
 function mg_on(int $uid, string $k, string $em): string
 {
-    [$em, $rf, $wid] = mg_target($uid, $k, $em); if ($wid !== (int)ws('id')) throw new RuntimeException(t('رُبط هذا الحساب من شركة أخرى. افتحها ثم فعّل الإدارة منها.')); if (!uc_ms_ready()) throw new RuntimeException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
-    try { mg_save($uid, $k, $em, uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $rf, 'scope' => mg_scope($k)], $wid), $wid, $rf); return ''; } catch (Throwable $e) {}
-    uc_ms_auth_url($uid); $_SESSION['ms_mg'] = [$k, $em]; $c = uc_ms_cfg();
+    [$em, $rf, $wid] = mg_target($uid, $k, $em); $c = uc_ms_cfg($wid); /* الحساب الشخصي يبقى على تطبيق الشركة التي رُبط منها، أيًّا كانت الشركة المفتوحة الآن */ if ($c['id'] === '' || $c['tenant'] === '' || $c['secret'] === '') throw new RuntimeException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
+    try { $tk = sess_free(function () use ($rf, $k, $wid) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $rf, 'scope' => mg_scope($k)], $wid); }); mg_save($uid, $k, $em, $tk, $wid, $rf); return ''; } catch (Throwable $e) {}
+    uc_ms_auth_url($uid); $_SESSION['ms_mg'] = [$k, $em]; $_SESSION['ms_oauth_ws'] = $wid;
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => mg_scope($k), 'state' => $_SESSION['ms_oauth_state'], 'login_hint' => $em]);
 }
 function mg_access(int $uid, string $k, string $em): string

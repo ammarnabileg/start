@@ -18,7 +18,12 @@ const AI_BASE = 'https://openrouter.ai/api/v1';
 function ai_limit(int $timeout): int
 {
     if (!empty($GLOBALS['ai_timeout'])) $timeout = max($timeout, (int)$GLOBALS['ai_timeout']);
-    if (empty($GLOBALS['ai_deadline'])) return $timeout;
+    if (empty($GLOBALS['ai_deadline'])) { // خادم الويب يقطع الطلب بعد 300 ثانية: ننتهي قبله برسالة واضحة بدل صفحة 504. لا يشمل ما يكمل بعد الرد (ai_bg) ولا سطر الأوامر
+        if (!empty($GLOBALS['ai_bg']) || PHP_SAPI === 'cli' || empty($_SERVER['REQUEST_TIME_FLOAT'])) return $timeout;
+        $left = (float)$_SERVER['REQUEST_TIME_FLOAT'] + 270 - microtime(true);
+        if ($left < 20) throw new AiException(t('انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد.'), AI_LATE);
+        return (int)max(1, min($timeout, $left));
+    }
     $left = (float)$GLOBALS['ai_deadline'] - microtime(true);
     if ($left < 20) throw new AiException(t('انتهى الوقت المخصص للخطوة قبل أن يكتمل الرد.'), AI_LATE);
     return (int)max(1, min($timeout, !empty($GLOBALS['ai_more']) && empty($GLOBALS['ai_live']) ? 150 : $left, $left)); // المهمة الحية تترك البطيء من بدايته بدل قطع ردّه بعد 150 ثانية
@@ -101,7 +106,7 @@ function ai_key_info(string $key): array
 function ai_ranked_models(): array
 {
     if (defined('DEMO_MODE') && DEMO_MODE) return [['id' => 'demo/simulated-text', 'name' => 'Demo model (محاكاة)', 'cost' => 0.0, 'free' => true, 'ctx' => 128000, 'in' => 0, 'out' => 0, 'vision' => true]]; // الديمو: مفيش طلب لـ OpenRouter
-    $file = UPLOADS_DIR . '/cache/openrouter_models3.json';
+    $file = UPLOADS_DIR . '/cache/openrouter_models4.json';
     if (is_file($file) && filemtime($file) > time() - 21600) {
         $c = json_decode((string)file_get_contents($file), true);
         if (is_array($c) && $c) return $c;
@@ -119,6 +124,8 @@ function ai_ranked_models(): array
         // لازم يكون موديل محادثة نصوص بس (مش صور ولا صوت) وبسياق كفاية للبيانات
         if ($id === '' || $ctx < 16000 || array_values($outMods) !== ['text'] || !in_array('text', $mods, true) || $in < 0 || $out < 0) continue;
         if (preg_match('#(summarize|embed|guard|moderation|rerank|legal)#i', $id) || substr($id, -6) === ':batch') continue;
+        // نسخ :tee تحتاج مفتاحًا خاصًّا وهي مكررة من نماذج موجودة، ونماذج الأدوات والاستخراج لا تكتب نصًّا
+        if (preg_match('#:tee$|/(toolcall|extract)\b#i', $id)) continue;
         if (strpos($id, 'openrouter/auto') === 0) continue;
         $cost = $in * 3000 + $out * 800; // تكلفة تقريبية لسؤال عادي (3000 كلمة داخلة، 800 خارجة)
         $rank[] = ['id' => $id, 'name' => (string)($m['name'] ?? $id), 'cost' => $cost, 'free' => $cost == 0.0, 'ctx' => $ctx, 'in' => round($in * 1e6, 4), 'out' => round($out * 1e6, 4), 'vision' => in_array('image', $mods, true)];
@@ -246,9 +253,12 @@ function ai_budget(int $wid): float
 /** المصروف الشهر ده بالدولار */
 function ai_month_spend(int $wid): float
 {
+    static $memo = []; $ro = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && !in_array((string)($_GET['p'] ?? ''), ['cron', 'ai_tick', 'ai_task'], true); // عرض صفحة: يُقرأ مرة كل ثانيتين. المهام الدورية طلبات GET أيضًا، والرقم يكبر أثناءها فلا يُحفظ لها
+    if ($ro && isset($memo[$wid]) && time() - $memo[$wid][1] < 2) return $memo[$wid][0];
     $st = db()->prepare("SELECT COALESCE(SUM(cost), 0) FROM ai_usage WHERE workspace_id = ? AND created_at >= ?");
-    $st->execute([$wid, ai_month_start()]);
-    return (float)$st->fetchColumn();
+    $st->execute([$wid, ai_month_start()]); $n = (float)$st->fetchColumn();
+    if ($ro) $memo[$wid] = [$n, time()];
+    return $n;
 }
 /** أول الشهر بتوقيت الشركة، مكتوبًا بتوقيت UTC كما هو مخزّن في السجل */
 function ai_month_start(): string
@@ -264,7 +274,7 @@ function ai_budget_guard(int $wid): void
         // الردود التلقائية تتوقف عند الحد: يُبلَّغ مالك الشركة مرة واحدة في الشهر
         try { $mk = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m'); if (setting('ai_full_' . $wid, '') !== $mk && function_exists('notif_add')) { save_setting('ai_full_' . $wid, $mk); $oq = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $oq->execute([$wid]);
             foreach ($oq->fetchAll(PDO::FETCH_COLUMN) as $ou) notif_add($wid, (int)$ou, null, 'ai', ['بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$)، فتوقفت الردود التلقائية والأدوات الذكية. ارفع الحد من صفحة المساعد الذكي.', number_format($b, 2)]); } } catch (Throwable $e) { error_log('ai full notice: ' . $e->getMessage()); }
-        throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)));
+        throw new AiException(t('بلغت الشركة حد استهلاك الذكاء الاصطناعي لهذا الشهر (%s$). يستطيع مالك الشركة رفعه من صفحة المساعد الذكي.', number_format($b, 2)), 402);
     }
 }
 
@@ -576,6 +586,12 @@ function ai_test_key(string $p, string $key): array
     return $models;
 }
 
+function ai_claude_thinks(string $model): bool
+{
+    // هذه النماذج تفكّر تلقائيًّا، والتفكير يُخصم من max_tokens، فنضيف مساحة له حتى لا يعود الرد فارغًا أو مقطوعًا
+    return (bool)preg_match('/^claude-(opus|sonnet|haiku|fable|mythos)-[5-9]/', $model);
+}
+
 /** سؤال لمزود مباشر (Anthropic / OpenAI / Gemini) */
 function ai_chat_direct(array $c, array $messages, int $maxTokens): array
 {
@@ -598,6 +614,7 @@ function ai_chat_direct(array $c, array $messages, int $maxTokens): array
         }
         unset($mm);
         $body = ['model' => $model, 'max_tokens' => $maxTokens, 'messages' => $msgs];
+        if (ai_claude_thinks($model)) { $body['max_tokens'] += 8000; $body['output_config'] = ['effort' => 'low']; }
         if ($system !== '') $body['system'] = $system;
         $r = ai_req($p, 'POST', '/messages', $key, $body);
         $text = '';
@@ -626,7 +643,7 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
     ai_budget_guard($wid);
     $messages = ai_with_style(ai_with_kb($messages, $task), $task);
     $conns = ai_task_chain($task);
-    if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'));
+    if (!$conns) throw new AiException(t('اربط مزود ذكاء اصطناعي الأول من صفحة التكاملات (OpenRouter أو Anthropic أو OpenAI أو Gemini).'), 422);
     // نموذج أعاد ردًّا ناقصًا في هذه المهمة: لا نعود إليه ما دام هناك غيره مما اختاره المستخدم
     if (!empty($GLOBALS['ai_skip'])) $conns = array_values(array_filter($conns, function ($c) { return !ai_skipped((string)($c['provider'] === 'openrouter' ? ($c['settings']['or_model'] ?? '') : ($c['settings']['model'] ?? ''))); })) ?: $conns;
     $errors = []; $nC = count($conns);
@@ -711,6 +728,60 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
     throw new AiException(t('المساعد مش قادر يرد دلوقتي: %s', $last ? $last->getMessage() : ''));
 }
 
+/**
+ * سؤال يبحث نموذجه في الويب ثم يجيب بمصادره. Claude (أداة web_search) أولًا في الوضع التلقائي، ثم OpenRouter (إضافة web).
+ * يرجع text وsrc (روابط المصادر) وcost بالدولار شاملة البحث
+ */
+function ai_web(string $sys, string $q, int $maxTokens, string $task, int $uses = 4): array
+{
+    $wid = (int)ws('id'); ai_budget_guard($wid);
+    $cs = array_values(array_filter(ai_task_chain($task), function ($c) { return in_array($c['provider'], ['anthropic', 'openrouter'], true); }));
+    if (!$cs) $cs = array_values(array_filter(ai_connections(), function ($c) { return in_array($c['provider'], ['anthropic', 'openrouter'], true); }));
+    if (!$cs) throw new AiException(t('البحث في الويب يحتاج ربط Claude أو OpenRouter من صفحة التكاملات.'), 422);
+    if (ai_mode() !== 'manual') usort($cs, function ($a, $b) { return ($a['provider'] !== 'anthropic') <=> ($b['provider'] !== 'anthropic'); });
+    $err = []; $was = $GLOBALS['ai_deadline'] ?? null; $GLOBALS['ai_deadline'] = microtime(true) + 150;
+    try {
+        foreach (array_slice($cs, 0, 3) as $c) {
+            try {
+                $r = $c['provider'] === 'anthropic' ? ai_web_claude($c, $sys, $q, $maxTokens, $uses) : ai_web_or($c, $sys, $q, $maxTokens);
+                $r['cost'] = ai_log_usage($wid, $task, $c['provider'], (string)$r['model'], $r['usage']);
+                if ($r['text'] !== '') return $r; $err[] = ai_provider_name($c['provider']) . ': ' . t('الموديل رجع رد فاضي.');
+            } catch (AiException $e) { $err[] = ai_provider_name($c['provider']) . ': ' . $e->getMessage(); if ($e->getCode() === AI_LATE) break; }
+        }
+    } finally { if ($was === null) unset($GLOBALS['ai_deadline']); else $GLOBALS['ai_deadline'] = $was; }
+    throw new AiException(implode(' | ', array_unique($err)));
+}
+/** روابط المصادر بلا تكرار، 8 على الأكثر */
+function ai_web_src(array $l): array
+{
+    $o = []; foreach ($l as $x) { $u = (string)($x['url'] ?? ''); if (preg_match('~^https?://~i', $u) && !isset($o[$u]) && count($o) < 8) $o[$u] = ['u' => mb_substr($u, 0, 500), 't' => mb_substr(trim((string)($x['title'] ?? '')) ?: (string)parse_url($u, PHP_URL_HOST), 0, 120)]; }
+    return array_values($o);
+}
+function ai_web_claude(array $c, string $sys, string $q, int $maxTokens, int $uses = 4): array
+{
+    $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []); $msgs = [['role' => 'user', 'content' => $q]]; $in = $out = $n = 0; $all = [];
+    for ($i = 0; $i < 3; $i++) {
+        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'system' => $sys, 'messages' => $msgs, 'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => $uses]]];
+        if (ai_claude_thinks($model)) { $body['max_tokens'] += 8000; $body['output_config'] = ['effort' => 'low']; }
+        $r = ai_req('anthropic', 'POST', '/messages', $c['credentials']['api_key'], $body, 140); $u = $r['usage'] ?? [];
+        $in += (int)($u['input_tokens'] ?? 0); $out += (int)($u['output_tokens'] ?? 0); $n += (int)($u['server_tool_use']['web_search_requests'] ?? 0); $all = array_merge($all, $r['content'] ?? []);
+        if (($r['stop_reason'] ?? '') !== 'pause_turn') break; $msgs = [['role' => 'user', 'content' => $q], ['role' => 'assistant', 'content' => $all]];
+    }
+    $text = ''; $cite = []; $found = [];
+    foreach ($all as $b) { $ty = $b['type'] ?? '';
+        if ($ty === 'web_search_tool_result') { $text = ''; $cite = []; foreach ((array)$b['content'] as $x) if (is_array($x) && isset($x['url'])) $found[] = $x; } // ما كُتب قبل آخر بحث تمهيد لا إجابة
+        elseif ($ty === 'text') { $text .= $b['text']; foreach ($b['citations'] ?? [] as $x) $cite[] = $x; } }
+    $use = ['input_tokens' => $in, 'output_tokens' => $out]; $p = ai_model_price($model) ?: ['in' => 5, 'out' => 15]; $use['cost'] = ($p['in'] * $in + $p['out'] * $out) / 1e6 + $n * 0.01; // البحث 10 دولارات لكل ألف
+    return ['text' => $found ? trim($text) : '', 'src' => ai_web_src($cite ?: array_slice($found, 0, 5)), 'model' => $model, 'usage' => $use, 'provider' => 'anthropic'];
+}
+function ai_web_or(array $c, string $sys, string $q, int $maxTokens): array
+{
+    $ms = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_slice(array_column(ai_allowed_models((string)($c['settings']['tier'] ?? 'cheap')), 'id'), 0, 3); if (!$ms) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
+    $r = ai_http('POST', '/chat/completions', $c['credentials']['api_key'], ['models' => $ms, 'messages' => [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $q]], 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'reasoning' => ['effort' => 'low', 'exclude' => true], 'plugins' => [['id' => 'web', 'max_results' => 8]]], 120);
+    $m = $r['choices'][0]['message'] ?? []; $src = []; foreach ($m['annotations'] ?? [] as $x) if (($x['type'] ?? '') === 'url_citation') $src[] = $x['url_citation'] ?? [];
+    return ['text' => $src ? trim((string)($m['content'] ?? '')) : '', 'src' => ai_web_src($src), 'model' => (string)($r['model'] ?? $ms[0]), 'usage' => (array)($r['usage'] ?? []), 'provider' => 'openrouter'];
+}
+
 /** تحويل بسيط وآمن للـ Markdown اللي الموديل بيرجعه */
 function ai_render(string $md): string
 {
@@ -781,7 +852,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
     if (defined('DEMO_MODE') && DEMO_MODE) { $r = demo_ai_chat($messages, $maxTokens); foreach (preg_split('/(?<=\s)/u', $r['text']) as $piece) $onDelta($piece); return $r; }
     $p = $c['provider'];
     $key = $c['credentials']['api_key'];
-    $text = ''; $model = ''; $usage = [];
+    $text = ''; $model = ''; $usage = []; $fin = '';
     if ($p === 'anthropic') {
         $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []);
         $system = implode("\n\n", array_column(array_filter($messages, function ($m) { return $m['role'] === 'system'; }), 'content'));
@@ -795,26 +866,27 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
             }, $mm['content']);
         }
         unset($mm);
-        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'messages' => $msgs, 'stream' => true];
+        $body = ['model' => $model, 'max_tokens' => $maxTokens + (ai_claude_thinks($model) ? 8000 : 0), 'messages' => $msgs, 'stream' => true];
         if ($system !== '') $body['system'] = $system;
-        ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, $onDelta) {
+        ai_stream_request(ai_base('anthropic') . '/messages', ['x-api-key: ' . $key, 'anthropic-version: 2023-06-01'], $body, function ($d) use (&$text, &$model, &$usage, &$fin, $onDelta) {
             $e = json_decode($d, true); if (!$e) return;
             $t = $e['type'] ?? '';
             if ($t === 'message_start') { $GLOBALS['ai_live_model'] = $model = (string)($e['message']['model'] ?? $model); $usage['input_tokens'] = (int)($e['message']['usage']['input_tokens'] ?? 0); }
             elseif ($t === 'content_block_delta' && isset($e['delta']['text'])) { $text .= $e['delta']['text']; $onDelta($e['delta']['text']); }
-            elseif ($t === 'message_delta') { $usage['output_tokens'] = (int)($e['usage']['output_tokens'] ?? 0); }
+            elseif ($t === 'message_delta') { if (($e['delta']['stop_reason'] ?? '') === 'max_tokens') $fin = 'length'; $usage['output_tokens'] = (int)($e['usage']['output_tokens'] ?? 0); }
             elseif ($t === 'error') throw new AiException((string)($e['error']['message'] ?? 'error'));
         });
         $usage['total_tokens'] = ($usage['input_tokens'] ?? 0) + ($usage['output_tokens'] ?? 0);
         if (trim($text) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.'));
-        return ['text' => trim($text), 'model' => $model, 'usage' => $usage];
+        return ['text' => trim($text), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
     }
     // OpenAI و Gemini و OpenRouter: نفس شكل OpenAI
-    $parse = function ($d) use (&$text, &$model, &$usage, $onDelta) {
+    $parse = function ($d) use (&$text, &$model, &$usage, &$fin, $onDelta) {
         $e = json_decode($d, true); if (!$e) return;
         if (isset($e['error'])) throw new AiException((string)($e['error']['message'] ?? 'error'), (int)($e['error']['code'] ?? 0));
         if (!empty($e['model'])) $GLOBALS['ai_live_model'] = $model = (string)$e['model'];
         if (!empty($e['usage'])) $usage = $e['usage'];
+        if (!empty($e['choices'][0]['finish_reason'])) $fin = (string)$e['choices'][0]['finish_reason'];
         $piece = $e['choices'][0]['delta']['content'] ?? '';
         if (is_string($piece) && $piece !== '') { $text .= $piece; $onDelta($piece); }
     };
@@ -834,7 +906,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
             try {
                 ai_stream_request(ai_base('openrouter') . '/chat/completions', ['Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
                     ['models' => $group, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'stream' => true, 'usage' => ['include' => true]] + ($gi < count($quick) ? ['reasoning' => ['enabled' => false], 'provider' => ['sort' => 'throughput']] : ['reasoning' => ['effort' => 'low', 'exclude' => true]]), $parse);
-                if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage];
+                if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage, 'finish' => $fin];
             } catch (AiException $e) {
                 if ($e->getCode() === AI_LATE) throw $last ?: $e;
                 $last = $e;
@@ -852,5 +924,5 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
     $auth = $p === 'gemini' ? ['x-goog-api-key: ' . $key, 'Authorization: Bearer ' . $key] : ['Authorization: Bearer ' . $key];
     ai_stream_request(ai_base($p) . $path, $auth, $body, $parse);
     if (trim($text) === '') { $r = ai_chat_direct($c, $messages, $maxTokens); if (trim((string)$r['text']) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.')); $onDelta($r['text']); return $r; }
-    return ['text' => trim($text), 'model' => $model, 'usage' => $usage];
+    return ['text' => trim($text), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
 }

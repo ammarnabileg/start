@@ -16,6 +16,9 @@ DirectoryIndex index.php
   RewriteRule ^demo/app/(index\.php)?$ index.php [QSA,L]
   RewriteRule ^demo/?$ index.php?__demo_entry= [QSA,L]
   RewriteRule ^demo/([a-z-]+)/?$ index.php?__demo_entry=$1 [QSA,L]
+  # خريطة الموقع لمحركات البحث
+  RewriteRule ^sitemap\.xml$ index.php?p=sitemap [L]
+  RewriteRule ^robots\.txt$ index.php?p=sitemap&robots=1 [L]
   # روابط نضيفة: /tenders?x=1 → index.php?p=tenders&x=1 (الروابط القديمة index.php?p= لسه شغالة)
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
@@ -28,4 +31,22 @@ DirectoryIndex index.php
 </IfModule>
 <IfModule mod_setenvif.c>
   SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+# الضغط: هذه القائمة تحل محل قائمة الخادم ولا تضاف إليها، فلا بد أن تشمل كل الأنواع
+<IfModule mod_filter.c>
+  <IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml text/javascript application/javascript application/x-javascript application/xml application/rss+xml application/json application/manifest+json image/svg+xml
+  </IfModule>
+</IfModule>
+# الملف الثابت الذي يحمل رقم إصداره (?v=) لا يتغير: يُحفظ في المتصفح سنة. وsw.js يُراجع دائمًا حتى يصل تحديثه
+<IfModule mod_headers.c>
+  <If "%{REQUEST_URI} =~ m#/assets/# && %{QUERY_STRING} =~ /(^|&)v=/">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+  <FilesMatch "\.woff2$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "^sw\.js$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
 </IfModule>

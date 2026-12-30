@@ -55,6 +55,7 @@ auth_page(t('كلمة سر جديدة'), function () use ($row) {
         <input type="email" name="u" value="<?= e((string)$row['email']) ?>" autocomplete="username" readonly hidden>
         <?= auth_input('password', t('كلمة السر الجديدة'), 'password', '', true, ['new' => true]) ?>
         <?= auth_input('password2', t('اكتب كلمة السر تاني'), 'password', '', true, ['match' => 'password']) ?>
+        <p class="auth-hint"><?= e(t('بعد الحفظ يخرج حسابك من كل الأجهزة، ثم تدخل بالكلمة الجديدة.')) ?></p>
         <button type="submit" class="btn-primary"><?= e(t('حفظ كلمة المرور')) ?></button>
       </form>
     <?php endif;

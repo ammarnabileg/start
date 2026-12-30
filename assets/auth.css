@@ -138,10 +138,10 @@ html.auth-js .auth-meter{display:flex}
   linear-gradient(180deg,#F5FDF9 0%,#E9FAF1 100%)}
 html[dir=rtl] .auth-aside-in{--gx1:12%;--gx2:94%}
 html.dark .auth-aside-in{border-color:rgb(255 255 255/.07);background:
-  radial-gradient(58% 50% at var(--gx1) 0%,rgb(7 138 76/.36),transparent 62%),
+  radial-gradient(58% 50% at var(--gx1) 0%,rgb(7 130 72/.36),transparent 62%),
   radial-gradient(52% 44% at var(--gx2) 100%,rgb(16 202 109/.16),transparent 60%),
   linear-gradient(180deg,#071A10 0%,#0B2A1A 70%,#0C3320 100%)}
-.auth-aside-in::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 1px 1px,rgb(7 138 76/.13) 1px,transparent 0);background-size:26px 26px;-webkit-mask-image:radial-gradient(120% 85% at 50% 0%,#000,transparent 72%);mask-image:radial-gradient(120% 85% at 50% 0%,#000,transparent 72%)}
+.auth-aside-in::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 1px 1px,rgb(7 130 72/.13) 1px,transparent 0);background-size:26px 26px;-webkit-mask-image:radial-gradient(120% 85% at 50% 0%,#000,transparent 72%);mask-image:radial-gradient(120% 85% at 50% 0%,#000,transparent 72%)}
 html.dark .auth-aside-in::before{background-image:radial-gradient(circle at 1px 1px,rgb(148 184 166/.16) 1px,transparent 0)}
 .auth-aside-body{position:relative;width:100%;max-width:40rem;margin-inline:auto}
 .auth-pitch{margin:0;font-size:clamp(1.75rem,2.7vw,2.5rem);font-weight:700;line-height:1.35;letter-spacing:-.02em;color:rgb(var(--ink-900))}

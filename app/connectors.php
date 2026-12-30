@@ -22,7 +22,7 @@ function connector_registry(): array
             // بيتأكد إن المفاتيح شغالة قبل الحفظ. يرجع وصف قصير أو يرمي Exception
             'test' => function (array $c): string {
                 $profiles = (new Zernio($c['api_key']))->profiles();
-                return count($profiles) . ' Profile';
+                return t('عدد ملفات النشر: %s', count($profiles));
             },
         ],
         'sms_gate' => [
@@ -34,7 +34,7 @@ function connector_registry(): array
             'help' => t('نزّل تطبيق SMS Gateway for Android على الموبايل اللي فيه الخط، افتح Settings ← Cloud server وسجّل، وانسخ اليوزر والباسورد من هناك.'),
             'fields' => [
                 ['key' => 'server', 'label' => t('السيرفر'), 'type' => 'select', 'options' => ['cloud' => t('سحابة التطبيق (الأسهل)'), 'private' => t('سيرفر خاص بيك')], 'default' => 'cloud'],
-                ['key' => 'url', 'label' => t('رابط السيرفر الخاص (للسيرفر الخاص بس)'), 'placeholder' => 'https://sms.yourdomain.com', 'optional' => true],
+                ['key' => 'url', 'label' => t('رابط السيرفر الخاص'), 'placeholder' => 'https://sms.yourdomain.com', 'optional' => true, 'only' => ['server', 'private']],
                 ['key' => 'user', 'label' => t('اسم المستخدم'), 'placeholder' => 'ABCDEF'],
                 ['key' => 'pass', 'label' => t('كلمة السر'), 'secret' => true],
                 ['key' => 'sim', 'label' => t('رقم الشريحة (لو الموبايل فيه أكتر من خط)'), 'placeholder' => '1', 'optional' => true],
@@ -56,7 +56,7 @@ function connector_registry(): array
             'steps_open' => [
                 [t('أنشئ التطبيق'), e(t('اضغط New registration واكتب أي اسم. في نوع الحسابات اختر مؤسستك فقط (Single tenant).'))],
                 [t('الصق عنوان الرجوع'), e(t('في Redirect URI اختر Web، والصق هذا العنوان، ثم اضغط Register.')) . connector_copy(function_exists('uc_ms_redirect') ? uc_ms_redirect() : '')],
-                [t('أضف الصلاحيات'), e(t('من API permissions اضغط Add a permission، ثم Microsoft Graph، ثم Delegated permissions. ابحث عن كل اسم وأضفه:')) . '<span class="cnd-perm" dir="ltr"><code>Mail.Send</code><code>Mail.Read</code><code>User.Read</code><code>offline_access</code></span>'],
+                [t('أضف الصلاحيات'), e(t('من API permissions اضغط Add a permission، ثم Microsoft Graph، ثم Delegated permissions. ابحث عن كل اسم وأضفه:')) . '<span class="cnd-perm" dir="ltr"><code>offline_access</code>' . (function_exists('msa_perms') ? implode('', array_map(function ($p) { return '<code>' . e($p) . '</code>'; }, msa_perms())) : '<code>Mail.Send</code><code>Mail.Read</code><code>User.Read</code>') . '</span><p>' . e(t('أضفها كلها الآن ثم اضغط Grant admin consent، فلا يحتاج أي موظف إلى طلب جديد.')) . '</p>'],
             ],
             'fields' => [
                 ['key' => 'client_id', 'label' => 'Application (client) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000', 'guid' => true,
@@ -138,7 +138,7 @@ function connector_registry(): array
             ]]],
             'fields' => [
                 ['key' => 'host', 'label' => t('سيرفر SMTP'), 'placeholder' => 'mail.yourdomain.com'],
-                ['key' => 'port', 'label' => t('البورت'), 'placeholder' => '465', 'default' => '465'],
+                ['key' => 'port', 'label' => t('البورت'), 'placeholder' => '465', 'default' => '465', 'port' => true],
                 ['key' => 'secure', 'label' => t('التشفير'), 'type' => 'select', 'options' => ['ssl' => 'SSL (465)', 'tls' => 'TLS (587)', 'none' => t('من غير تشفير (25)')], 'default' => 'ssl'],
                 ['key' => 'user', 'label' => t('اسم المستخدم'), 'placeholder' => 'reports@yourdomain.com'],
                 ['key' => 'pass', 'label' => t('كلمة السر'), 'secret' => true],
@@ -233,17 +233,19 @@ function connections(string $provider, ?int $workspaceId = null, bool $includeDi
         $w0 = $workspaceId ?? (int)ws('id'); if ($w0 && function_exists('ws_closed') && ws_closed((int)$w0)) return [];
         return array_values(array_filter(connections($provider, $workspaceId, true), function ($c) { return empty($c['settings']['disabled']); }));
     }
-    static $cache = [];
-    if (!empty($GLOBALS['conn_cache_drop'])) { $cache = []; $GLOBALS['conn_cache_drop'] = false; } // حُفظ اتصال في هذا الطلب: لا نقرأ نسخة قديمة
+    static $cache = [], $raw = []; // $raw: كل اتصالات الشركة باستعلام واحد في الطلب، وفكّ التشفير لما يُطلب فقط
+    if (!empty($GLOBALS['conn_cache_drop'])) { $cache = $raw = []; $GLOBALS['conn_cache_drop'] = false; } // حُفظ اتصال في هذا الطلب: لا نقرأ نسخة قديمة
     $wid = $workspaceId ?? (int)ws('id');
     if (!$wid) {
         return [];
     }
     $k = $wid . ':' . $provider;
     if (!array_key_exists($k, $cache)) {
-        $st = db()->prepare("SELECT * FROM connectors WHERE workspace_id = ? AND provider = ? ORDER BY id");
-        $st->execute([$wid, $provider]);
-        $rows = $st->fetchAll();
+        if (!isset($raw[$wid])) {
+            $raw[$wid] = []; $st = db()->prepare("SELECT * FROM connectors WHERE workspace_id = ? ORDER BY id");
+            $st->execute([$wid]); foreach ($st->fetchAll() as $r) $raw[$wid][strtolower((string)$r['provider'])][] = $r;
+        }
+        $rows = $raw[$wid][strtolower($provider)] ?? [];
         foreach ($rows as &$row) {
             $row['credentials'] = json_decode(decrypt_secret($row['credentials']), true) ?: [];
             $row['settings'] = json_decode((string)$row['settings'], true) ?: [];
@@ -304,7 +306,7 @@ function connector_err_clean(string $msg, array $creds = []): string
 /** يضيف اتصال جديد، أو يعدّل اتصال موجود لو اتبعت $id */
 function save_connector(PDO $pdo, int $wid, string $provider, array $credentials, array $settings = [], string $info = '', ?string $label = null, ?int $id = null): int
 {
-    $enc = encrypt_secret(json_encode($credentials)); $GLOBALS['conn_cache_drop'] = true;
+    $info = mb_substr($info, 0, 255); $enc = encrypt_secret(json_encode($credentials)); $GLOBALS['conn_cache_drop'] = true;
     if ($id) {
         $pdo->prepare("UPDATE connectors SET credentials = ?, settings = ?, info = ?, label = COALESCE(?, label), checked_at = NOW() WHERE id = ? AND workspace_id = ?")
             ->execute([$enc, json_encode($settings), $info, $label, $id, $wid]);

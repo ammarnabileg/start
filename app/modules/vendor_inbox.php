@@ -16,9 +16,10 @@ function vendors_db11(): void
 /** v13: رسائل حذف المستخدم عرضها، فلا يعيدها السحب التالي */
 function vendors_db12(): void
 {
-    vendors_db11(); if (setting('vendors_db_v13', '') === '1') return;
+    vendors_db11(); if (setting('vendors_db_v14', '') === '1') return;
+    db()->exec('ALTER TABLE vendor_rfq_quotes MODIFY total DECIMAL(17,3) NULL'); // الدينار بثلاث خانات
     db()->exec('CREATE TABLE IF NOT EXISTS vendor_rfq_mail_skip (workspace_id INT UNSIGNED NOT NULL, rfq_id INT UNSIGNED NOT NULL, msg_id VARCHAR(190) NOT NULL, part VARCHAR(40) NOT NULL, PRIMARY KEY (workspace_id, msg_id, part), INDEX r (workspace_id, rfq_id)) DEFAULT CHARSET=utf8mb4');
-    save_setting('vendors_db_v13', '1');
+    save_setting('vendors_db_v14', '1');
 }
 /** رمز مرجعي لكل رسالة تسعير: يُضاف إلى العنوان فيعود مع ردّ المورد */
 function vi_code(): string { return 'RQ-' . strtoupper(bin2hex(random_bytes(4))); }

@@ -11,6 +11,16 @@
   document.head.appendChild(css);
   var conv = U.conv || '';
   var curConv = function () { return new URLSearchParams(location.search).get('c') || ''; };
+  var cls = document.getElementById('ibx-cls');
+  if (cls) cls.onclick = function () {
+    if (cls.disabled) return; cls.disabled = true; cls.setAttribute('aria-busy', 'true'); cls.classList.add('opacity-60');
+    var fd = new FormData(); fd.append('task', 'classify_now');
+    fetch(location.pathname + '?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': (document.querySelector('meta[name=csrf-token]') || {}).content || '' } }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.error) { toast(d.error, true); return; }
+      var ta = document.querySelector('#ibx-compose textarea'); // نص مكتوب لم يُرسل: لا نعيد تحميل الصفحة
+      toast(d.text); if (d.count && !(ta && ta.value.trim())) setTimeout(function () { location.reload(); }, 900);
+    }).catch(function () { toast(U.err, true); }).then(function () { cls.disabled = false; cls.removeAttribute('aria-busy'); cls.classList.remove('opacity-60'); });
+  };
   var toast = function (m, bad) { if (window.fxToast) fxToast(m, bad ? 'error' : 'success'); else if (window.aiToast) aiToast(m, bad ? 'err' : 'ok'); };
   function copy(t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(); }
   // المسودات لكل عضو وشركة، وتُحذف بعد 14 يومًا

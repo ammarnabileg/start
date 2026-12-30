@@ -1,10 +1,10 @@
 /* Copilot داخل النافذة الجانبية. المحادثة في sessionStorage لهذا التبويب فقط، ولصاحبها فقط، وتُمسح عند الخروج */
 window.msCopilot = function (W, reload) {
   var T = JSON.parse(W.querySelector('#mcp-j').textContent), L = W.querySelector('.mcp-l'), F = W.querySelector('.mcp-f'), conv = '', busy = false, OFF = W.querySelector('[data-mc-off]'), K = 'cp-ms', H = [];
-  function keep() { try { if (H.length) sessionStorage.setItem(K, JSON.stringify({ u: T.uid, c: conv, h: H.slice(-20) })); else sessionStorage.removeItem(K); } catch (e) {} }
+  function keep() { var h = H.slice(-20); while (h.length) try { sessionStorage.setItem(K, JSON.stringify({ u: T.uid, c: conv, h: h })); return; } catch (e) { h.shift(); } /* امتلأ المخزن: يُحذف الأقدم */ try { sessionStorage.removeItem(K); } catch (e) {} }
   function dirOf(s) { return (s.match(/[\u0600-\u06ff]/g) || []).length > (s.match(/[a-z]/gi) || []).length / 2 ? 'rtl' : 'ltr'; }
   function say(m, k) { if (window.fxToast) fxToast(m, k); }
-  function post(d) { var f = new FormData(); for (var k in d) f.append(k, d[k]); return fetch(W.dataset.u, { method: 'POST', body: f, headers: { Accept: 'application/json', 'X-CSRF-Token': T.csrf, 'X-WS-ID': T.ws } }).then(function (r) { return r.json(); }).catch(function () { return { error: T.err }; }); }
+  function post(d, sig) { var f = new FormData(); for (var k in d) f.append(k, d[k]); return fetch(W.dataset.u, { method: 'POST', body: f, signal: sig, headers: { Accept: 'application/json', 'X-CSRF-Token': T.csrf, 'X-WS-ID': T.ws } }).then(function (r) { return r.json(); }).catch(function (e) { return { error: T.err, stop: e && e.name === 'AbortError' }; }); }
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function inl(s) { // يُهرّب النص أولًا، ثم يُسمح بتنسيقات محدودة وروابط https فقط
@@ -25,11 +25,14 @@ window.msCopilot = function (W, reload) {
   }
   function add(e) { var x = L.querySelector('.mcp-e'); if (x) x.hidden = true; L.appendChild(e); L.scrollTop = L.scrollHeight; }
   function ask(q, web) {
-    if (busy || !q) return; busy = true; F.querySelector('button').disabled = true;
+    if (busy || !q) return; busy = true; var B = F.querySelector('button'), ac = window.AbortController ? new AbortController() : null; if (X.value.trim() === q) X.value = ''; // الزر نفسه يصير «إيقاف» أثناء الانتظار
+    if (ac) { B.type = 'button'; B.textContent = T.stop; B.className = 'btn-ghost'; B.onclick = function () { ac.abort(); }; } else B.disabled = true;
     var u = el('div', 'mcp-q'); u.dir = 'auto'; u.textContent = q; add(u); var a = el('div', 'mcp-a'), w = el('p', 'mcp-w', T.wait); w.setAttribute('role', 'status'); a.appendChild(w); add(a);
     var d = { action: 'ask', q: q, conv: conv }; if (web) d.web = 1;
-    post(d).then(function (j) {
-      busy = false; F.querySelector('button').disabled = false; a.textContent = '';
+    post(d, ac ? ac.signal : undefined).then(function (j) {
+      busy = false; B.disabled = false; B.onclick = null; B.className = 'btn-primary'; B.textContent = T.send; setTimeout(function () { B.type = 'submit'; }, 0); a.textContent = '';
+      if (!j.ok && !X.value.trim()) X.value = q; // يبقى السؤال لتعدّله
+      if (j.stop) { a.remove(); u.remove(); if (!L.querySelector('.mcp-q')) L.querySelector('.mcp-e').hidden = false; X.focus(); return; }
       if (!j.ok) { a.appendChild(why(j, function () { if (busy) return; a.remove(); u.remove(); ask(q, web); })); L.scrollTop = L.scrollHeight; return; }
       conv = j.conv; H.push([q, j.text, j.src]); keep(); reply(a, j); L.scrollTop = u.offsetTop - L.offsetTop - 12;
     });
@@ -46,7 +49,7 @@ window.msCopilot = function (W, reload) {
       if (j.src.length) { var s = el('div', 'mcp-s'); s.appendChild(el('b', '', T.src)); j.src.forEach(function (x) { var k = el('a', '', x.t); k.href = x.u; k.target = '_blank'; k.rel = 'noopener noreferrer'; k.dir = 'auto'; s.appendChild(k); }); a.appendChild(s); }
       var c = el('button', 'btn-ghost', T.copy); c.type = 'button'; c.onclick = function () { copy(b.innerText, T.copied); }; a.appendChild(c);
   }
-  function copy(x, m) { var ok = function () { say(m, 'success'); }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(x).then(ok, function () { say(T.err, 'error'); }); else { var t = el('textarea'); t.value = x; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); ok(); } }
+  function copy(x, m) { var ok = function () { say(m, 'success'); }; if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(x).then(ok, function () { say(T.err, 'error'); }); else { var t = el('textarea'); t.value = x; document.body.appendChild(t); t.select(); var y = false; try { y = document.execCommand('copy'); } catch (e) {} t.remove(); if (y) ok(); else say(T.err, 'error'); } }
   function sure(m, b, d) { return window.fxAsk ? fxAsk(m, { ok: b, danger: d }) : Promise.resolve(false); }
   W.addEventListener('click', function (e) {
     var s = e.target.closest('[data-mc-s]'), c = e.target.closest('[data-mc-copy]'), l = e.target.closest('[data-mc-link]');

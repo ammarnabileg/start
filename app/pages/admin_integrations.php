@@ -44,7 +44,7 @@ render(t('تكاملات المنصة'), 'admin_integrations', function () use (
         'fx' => ['name' => t('خدمة مؤثرات النص'), 'logo' => 'Fx', 'color' => '#7C3AED', 'cat' => 'tools', 'description' => t('خادم يرسم عناوين التصاميم بمؤثرات مثل الذهبي والنيون. اتركه فارغًا لاستخدام الرسم الأساسي.'), 'docs' => ''],
     ];
     $uses = ['smtp' => [t('روابط استعادة كلمة المرور ودعوات الفريق'), t('التقارير والتنبيهات لكل شركة لم تربط بريدها')],
-        'wa-agent' => [t('وكيل AIPush يرد على العملاء بالنص والصوت'), t('ربط واتساب الشخصي لكل مستخدم'), t('صفحة محادثات واتساب للإدارة')],
+        'wa-agent' => [t('وكيل ungiz.com يرد على العملاء بالنص والصوت'), t('ربط واتساب الشخصي لكل مستخدم'), t('صفحة محادثات واتساب للإدارة')],
         'openverse' => [t('صور مجانية في مكتبة الوسائط والمصمم')], 'pixabay' => [t('فيديوهات مجانية لكل الشركات'), t('صور أكثر في مكتبة الوسائط والمصمم')], 'pexels' => [t('مصدر إضافي للصور والفيديوهات')],
         'fx' => [t('مؤثرات الذهبي والنيون في عناوين التصاميم')]];
     $guide = ['pixabay' => [t('أنشئ حسابًا مجانيًّا في Pixabay وسجّل الدخول.'), t('افتح صفحة المفاتيح من الزر أدناه.'), t('انسخ المفتاح الظاهر بجوار كلمة key والصقه هنا.')],
@@ -84,7 +84,8 @@ render(t('تكاملات المنصة'), 'admin_integrations', function () use (
     </div>
 
     <div id="intg-overlay" class="fixed inset-0 z-[55] bg-ink-900/40 backdrop-blur-[2px] opacity-0 pointer-events-none transition-opacity duration-200"></div>
-    <?php foreach ($R as $k => $d): $on = $igOn[$k]; $t = $st[$k] ?? null; ?>
+    <?php $pwf = function (string $k) { return '<div class="rounded-xl bg-ink-50 p-3"><p class="text-xs text-ink-600 mb-2">' . e(t('لتغيير الخادم أو الحساب فقط: اكتب كلمة مرورك، واكتب سر الخادم الجديد من جديد.')) . '</p>' . str_replace(' required ', ' ', admin_password_field('ap-' . $k)) . '</div>'; };
+    foreach ($R as $k => $d): $on = $igOn[$k]; $t = $st[$k] ?? null; ?>
     <aside id="drawer-<?= $k ?>" role="dialog" aria-modal="true" aria-labelledby="dh-<?= $k ?>" tabindex="-1" inert class="intg-drawer fixed top-0 bottom-0 end-0 z-[60] w-full max-w-lg bg-white border-s border-ink-200 flex flex-col translate-x-full rtl:-translate-x-full">
       <div class="p-5 border-b border-ink-200 flex items-start gap-3.5"><?= connector_logo($d) ?><div class="flex-1 min-w-0"><div class="cnd-hd"><h2 id="dh-<?= $k ?>" class="font-semibold text-lg text-ink-900"><?= e($d['name']) ?></h2><span class="cnx-s <?= $stOf[$k] ?>" data-badge="<?= $k ?>"><?= e($stL[$stOf[$k]]) ?></span></div><p class="text-sm text-ink-500"><?= e($d['description']) ?></p></div>
         <button type="button" data-close class="p-2 -m-1 rounded-xl text-ink-400 hover:text-ink-900 hover:bg-ink-100" aria-label="<?= e(t('إغلاق')) ?>"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -104,15 +105,17 @@ render(t('تكاملات المنصة'), 'admin_integrations', function () use (
             <?= $in('smtp_host', t('خادم SMTP'), $S('smtp_host'), 'dir="ltr" maxlength="190" placeholder="smtp.example.com"') ?>
             <div class="grid grid-cols-2 gap-3"><?= $in('smtp_port', t('المنفذ'), $S('smtp_port', '587'), 'type="number" min="1" max="65535" dir="ltr"') ?><label class="block"><span class="label"><?= e(t('التشفير')) ?></span><select name="smtp_secure" class="input" id="smtpSecure"><?php foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', 'none' => t('بلا تشفير (25)')] as $x => $l): ?><option value="<?= $x ?>" <?= $S('smtp_secure', 'tls') === $x ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label></div>
             <?= $in('smtp_user', t('اسم المستخدم'), $S('smtp_user'), 'dir="ltr" autocomplete="off" maxlength="190"') . $sec('smtp_pass', t('كلمة المرور'), $S('smtp_pass') !== '', true) . $in('smtp_from', t('بريد المرسل'), $S('smtp_from'), 'type="email" dir="ltr" maxlength="190"') . $in('smtp_from_name', t('اسم المرسل'), $S('smtp_from_name'), 'maxlength="120" placeholder="' . e($S('site_name')) . '"') ?>
+            <?= $pwf('smtp') ?>
             <?php if ($ml = mail_last_status()): ?><p class="text-sm <?= $ml[0] ? 'text-ink-600' : 'text-red-700' ?>"><?= e($ml[1]) ?></p><?php endif; ?>
             <?= $btn('smtp_save', t('حفظ')) ?>
             <div class="pt-4 border-t border-ink-100 space-y-3"><?= $in('test_to', t('إرسال رسالة تجربة إلى'), (string)(current_user()['email'] ?? ''), 'type="email" dir="ltr"') . $btn('smtp_test', t('حفظ وإرسال تجربة'), 'btn-ghost w-full') ?></div>
           <?php elseif ($k === 'wa-agent'): ?>
             <?= $in('wa_url', t('رابط Evolution API'), $wc['url'], 'dir="ltr" maxlength="190" placeholder="https://"') . $in('wa_instance', t('اسم الجلسة (Instance)'), $wc['instance'], 'dir="ltr" maxlength="120"') . $sec('wa_key', t('مفتاح الجلسة'), $wc['key'] !== '', true) . $in('wa_number', t('رقم الدعم على واتساب'), $wc['number'], 'dir="ltr" inputmode="tel" maxlength="30" placeholder="9665XXXXXXXX"', t('مع رمز الدولة. يظهر أيضًا في صفحة حالة طلب الشركة.')) ?>
             <details class="cn-guide"><summary><?= e(t('خيارات متقدمة')) ?></summary><div class="space-y-4 mt-3"><?= $sec('wa_evo_global', t('المفتاح العام للخادم (لربط واتساب كل مستخدم)'), $S('wa_evo_global') !== '', true) . $sec('wa_gemini', t('مفتاح Gemini لتحويل الصوت (اختياري)'), $S('wa_agent_gemini') !== '', true) . $in('wa_model', t('نموذج الذكاء الاصطناعي (OpenRouter)'), $S('wa_agent_model'), 'dir="ltr" maxlength="120"', t('اتركه فارغًا لاستخدام النموذج الافتراضي.')) . $copy(t('رابط استقبال الرسائل (سري)'), wa_agent_hook_url(), false) ?></div></details>
+            <?= $pwf('wa') ?>
             <?= $btn('wa_save', t('حفظ')) . $btn('wa_hook', t('حفظ وربط الاستقبال'), 'btn-ghost w-full') ?>
           <?php else: ?>
-            <?= $in('fx_render_url', t('رابط الخدمة'), $S('fx_render_url'), 'dir="ltr" maxlength="190" placeholder="https://fx.example.com"') . $sec('fx_render_token', t('رمز الوصول'), $S('fx_render_token') !== '') . $btn('fx_save', t('حفظ')) ?>
+            <?= $in('fx_render_url', t('رابط الخدمة'), $S('fx_render_url'), 'dir="ltr" maxlength="190" placeholder="https://fx.example.com"') . $sec('fx_render_token', t('رمز الوصول'), $S('fx_render_token') !== '') . $pwf('fx') . $btn('fx_save', t('حفظ')) ?>
           <?php endif; ?></form>
         <?php if (!$on): ?></li></ol><p class="cnd-safe"><?= ui_icon('lock', 'w-3.5 h-3.5') ?><?= e(t('تُحفظ المفاتيح مشفّرة ولا تظهر لأحد بعد الحفظ.')) ?></p><?php endif; ?>
         <?php if ($on): ?><form method="post" data-fx-reload data-confirm="<?= e(t('إلغاء ربط %s؟ ستتوقف الخدمة عند كل الشركات حتى تربطها من جديد.', $d['name'])) ?>"><?= csrf_field() ?><input type="hidden" name="svc" value="<?= $k ?>"><button name="action" value="off" class="text-sm text-red-600 hover:underline"><?= e(t('إلغاء الربط')) ?></button></form><?php endif; ?>

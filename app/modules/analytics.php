@@ -46,7 +46,8 @@ function an_try(callable $fn): array
         if ($st === 400 || $st === 404 || $st === 422) {
             return [null, t('البيانات دي مش متاحة للحساب ده دلوقتي.')];
         }
-        return [null, trim(str_ireplace('Zernio', t('خدمة النشر'), $msg))];
+        error_log('analytics ' . $st . ': ' . mb_substr($msg, 0, 300)); // نص المزوّد للسجل، لا للمستخدم
+        return [null, $st === 429 ? t('عدد الطلبات كبير الآن. انتظر دقيقة ثم أعد المحاولة.') : t('تعذّر جلب هذا الجزء من خدمة النشر. حدّث الصفحة بعد قليل.')];
     } catch (Throwable $t) {
         return [null, t('حصلت مشكلة وإحنا بنجيب البيانات. جرب تاني بعد شوية.')];
     }
@@ -154,11 +155,11 @@ function an_post_insights(array $posts): array
         $h = null; if (!empty($p['publishedAt'])) { try { $h = (int)(new DateTime((string)$p['publishedAt']))->setTimezone($tz)->format('G'); } catch (Exception $e) {} }
         $rows[] = ['er' => $er, 'f' => [
             'media' => !empty($p['thumbnailUrl']) || !empty($p['mediaItems']) || !empty($p['mediaType']),
-            'short' => mb_strlen($txt) > 0 && mb_strlen($txt) < 120,
-            'long' => mb_strlen($txt) > 400,
+            'short' => mb_strlen($txt) > 0 && mb_strlen($txt) < 100,
+            'long' => mb_strlen($txt) > 500,
             'tags' => preg_match_all('/#\S+/u', $txt) >= 3,
             'ask' => (bool)preg_match('/[?؟]/u', $txt),
-            'link' => (bool)preg_match('~https?://~i', $txt),
+            'link' => (bool)preg_match('~https?://|www\.~i', $txt),
             'emoji' => (bool)preg_match('/^[\p{So}\x{1F300}-\x{1FAFF}]/u', trim($txt)),
             'evening' => $h !== null && $h >= 18 && $h <= 23,
             'morning' => $h !== null && $h >= 6 && $h <= 11,
@@ -166,8 +167,8 @@ function an_post_insights(array $posts): array
     }
     if (count($rows) < 6) return [];
     $label = ['media' => [t('المنشورات اللي فيها صورة أو فيديو بتجيب تفاعل %s مرة أكتر من اللي من غيرها.'), t('المنشورات اللي فيها صورة بتجيب تفاعل أقل %s مرة؛ جرّب منشورات نص.')],
-        'short' => [t('المنشورات القصيرة (أقل من 120 حرف) تفاعلها %s مرة أعلى.'), t('المنشورات القصيرة تفاعلها أقل %s مرة؛ جمهورك بيحب التفاصيل.')],
-        'long' => [t('المنشورات الطويلة (أكتر من 400 حرف) تفاعلها %s مرة أعلى.'), t('المنشورات الطويلة تفاعلها أقل %s مرة؛ اختصر.')],
+        'short' => [t('المنشورات القصيرة (أقل من 100 حرف) تفاعلها أعلى %s مرة.'), t('المنشورات القصيرة تفاعلها أقل %s مرة؛ جمهورك بيحب التفاصيل.')],
+        'long' => [t('المنشورات الطويلة (أكثر من 500 حرف) تفاعلها أعلى %s مرة.'), t('المنشورات الطويلة تفاعلها أقل %s مرة؛ اختصر.')],
         'tags' => [t('3 هاشتاجات أو أكتر بتزوّد التفاعل %s مرة.'), t('الهاشتاجات الكتير بتقلل التفاعل %s مرة؛ قللها.')],
         'ask' => [t('المنشورات اللي فيها سؤال بتجيب تفاعل %s مرة أكتر. اسأل جمهورك.'), t('المنشورات اللي فيها سؤال تفاعلها أقل %s مرة.')],
         'link' => [t('المنشورات اللي فيها لينك تفاعلها %s مرة أعلى.'), t('المنشورات اللي فيها لينك تفاعلها أقل %s مرة؛ حط اللينك في أول كومنت.')],
@@ -192,7 +193,7 @@ function an_post_insights(array $posts): array
 /** #48 الحملات = التاجات: تقرير واحد لكل حملة من منشورات الفترة */
 function an_campaign_stats(array $posts): array
 {
-    $tm = an_tags_map(); if (!$tm) return [];
+    $tm = an_tags_map(array_map(function ($p) { return (string)($p['_id'] ?? ''); }, $posts)); if (!$tm) return [];
     $out = [];
     foreach ($posts as $p) {
         foreach ($tm[(string)($p['_id'] ?? '')] ?? [] as $tg) {
@@ -225,8 +226,11 @@ function an_ab_results(array $posts): array
 {
     $by = []; foreach ($posts as $p) if (!empty($p['_id'])) $by[(string)$p['_id']] = $p;
     try { $st = db()->prepare('SELECT * FROM post_ab WHERE workspace_id = ? ORDER BY id DESC LIMIT 10'); $st->execute([(int)ws('id')]); $rows = $st->fetchAll(); } catch (Throwable $e) { return []; }
+    $lim = function_exists('acc_allowed') && acc_allowed() !== null; // المقيّد لا يرى نص منشور ليس في حساباته
+    if ($lim) $rows = array_filter($rows, function ($r) use ($by) { return isset($by[(string)$r['a_id']]) || isset($by[(string)$r['b_id']]); });
     $out = [];
-    $pick = function ($id, $txt) use ($by) {
+    $pick = function ($id, $txt) use ($by, $lim) {
+        if ($lim) $txt = t('منشور خارج حساباتك');
         $p = $by[$id] ?? null; if (!$p) return ['text' => $txt, 'er' => 0, 'imp' => 0, 'none' => true];
         $an = (array)($p['analytics'] ?? []); $imp = (float)($an['impressions'] ?? 0);
         return ['text' => (string)($p['content'] ?? $txt), 'imp' => $imp, 'er' => (float)(an_post_rate($an) ?? 0)];
@@ -313,7 +317,7 @@ function an_local_slot(int $dow0, int $hour): array
 
 function an_hour_label(int $h): string
 {
-    return date('g A', mktime($h, 0, 0, 1, 1, 2000));
+    return ($h % 12 ?: 12) . ' ' . (lang() === 'ar' ? ($h < 12 ? 'ص' : 'م') : ($h < 12 ? 'AM' : 'PM'));
 }
 
 function an_num($n): string
@@ -446,7 +450,7 @@ function an_delta(float $cur, float $prev, bool $points = false, bool $lowerIsBe
 {
     $tone = function (bool $up) use ($lowerIsBetter) { return $up !== $lowerIsBetter ? 'text-lime-700' : 'text-red-600'; }; // «متابعون فُقدوا» الزيادة فيها سيئة
     $title = e(t('مقارنة بالفترة السابقة: %s', an_num($prev)));
-    if ($points) {
+    if ($points && ($prev > 0 || $cur <= 0)) { // بلا فترة سابقة: «جديد» كبقية الأرقام، لا فرق عن صفر
         $d = $cur - $prev;
         if (abs($d) < 0.005) return '<span class="text-xs text-ink-500" title="' . $title . '">- 0</span>';
         $up = $d > 0;
@@ -526,21 +530,27 @@ function an_heat_style(float $x): string
 }
 
 /** خريطة حرارية أيام × ساعات. $grid[day0..6][hour0..23] = قيمة. $tip(d,h,v) بيرجع نص التلميح */
-function an_heatmap(array $grid, callable $tip): string
+/** عدد المنشورات بصيغته: لا منشورات، منشور واحد، منشوران، 5 منشورات */
+function an_posts_n(int $n): string
+{
+    return $n === 0 ? t('لا منشورات') : ($n === 1 ? t('منشور واحد') : ($n === 2 ? t('منشوران') : t('%s منشور', $n)));
+}
+
+function an_heatmap(array $grid, callable $tip, string $name = ''): string
 {
     $mx = 0;
     foreach ($grid as $row) foreach ($row as $v) $mx = max($mx, (float)$v);
     $dn = an_day_names();
-    $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr">';
+    $out = '<div class="overflow-x-auto"><table class="border-separate text-[10px] text-ink-500" style="border-spacing:2px" dir="ltr" aria-label="' . e($name !== '' ? $name : t('التفاعل حسب اليوم والساعة')) . '">';
     $out .= '<thead><tr><th></th>';
-    for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
+    for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(lang() === 'ar' ? an_hour_label($h) : date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
     $out .= '</tr></thead><tbody>';
     for ($d = 0; $d < 7; $d++) {
         $out .= '<tr><th class="font-normal text-end pe-1 whitespace-nowrap text-ink-600">' . e($dn[$d]) . '</th>';
         for ($h = 0; $h < 24; $h++) {
             $v = (float)($grid[$d][$h] ?? 0);
             $tt = e($tip($d, $h, $v));
-            $out .= '<td class="an-cell w-6 h-6 min-w-[1.25rem] rounded" data-d="' . $d . '" data-h="' . $h . '" style="' . an_heat_style($mx > 0 ? $v / $mx : 0) . '" title="' . $tt . '" aria-label="' . $tt . '"></td>';
+            $out .= '<td class="an-cell w-6 h-6 min-w-[1.25rem] rounded" data-d="' . $d . '" data-h="' . $h . '" tabindex="' . ($d === 0 && $h === 0 ? 0 : -1) . '" style="' . an_heat_style($mx > 0 ? $v / $mx : 0) . '" title="' . $tt . '" aria-label="' . $tt . '"></td>';
         }
         $out .= '</tr>';
     }
@@ -758,10 +768,10 @@ function an_health_score(array $in): array
 function an_follower_forecast(array $points, int $days = 30): ?array
 {
     // المحور السيني = عدد الأيام الفعلي منذ أول نقطة: الأيام الناقصة كانت تضاعف معدل النمو
-    $xs = []; $ys = []; $t0 = null;
+    $xs = []; $ys = []; $t0 = null; $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
     foreach ($points as $p) {
         $ts = strtotime(substr((string)($p['date'] ?? ''), 0, 10));
-        if (!$ts) continue;
+        if (!$ts || date('Y-m-d', $ts) >= $today) continue; // اليوم لم يكتمل: كان يغيّر المعدل باختلاف الفترة المعروضة
         $t0 = $t0 ?? $ts; $xs[] = ($ts - $t0) / 86400; $ys[] = (float)($p['followers'] ?? 0);
     }
     $n = count($ys);
@@ -769,9 +779,9 @@ function an_follower_forecast(array $points, int $days = 30): ?array
     $mx = array_sum($xs) / $n; $my = array_sum($ys) / $n; $num = 0; $den = 0;
     foreach ($xs as $i => $x) { $num += ($x - $mx) * ($ys[$i] - $my); $den += ($x - $mx) ** 2; }
     if ($den <= 0) return null;
-    $m = $num / $den; $last = end($ys);
+    $m = $num / $den; $lp = end($points); $last = (float)($lp['followers'] ?? end($ys));
     // نبدأ من آخر عدد فعلي حتى لا يخالف التوقع العدد المعروض فوقه
-    return ['perDay' => $m, 'value' => max(0, $last + $m * $days), 'last' => $last];
+    return ['perDay' => $m, 'value' => max(0, $last + $m * $days), 'last' => $last, 'n' => $n];
 }
 
 /** الهاشتاجات من النص (عربي ولاتيني). صيغة لينكدإن {hashtag|\#|X} مدعومة */
@@ -817,11 +827,13 @@ function an_tags_available(): bool
 }
 
 /** [postId => [tag, ...]] للشركة الحالية */
-function an_tags_map(): array
+/** وسوم المنشورات. $ids: منشورات بعينها فقط (الصفحة لا تقرأ وسوم الشركة كلها لتعرض بضع مئات) */
+function an_tags_map(?array $ids = null): array
 {
     if (!an_tags_available()) return [];
-    $st = db()->prepare("SELECT post_id, tag FROM post_tags WHERE workspace_id = ? ORDER BY tag");
-    $st->execute([(int)ws('id')]);
+    if ($ids !== null) { $ids = array_values(array_unique(array_filter(array_map('strval', $ids), 'strlen'))); if (!$ids) return []; }
+    $st = db()->prepare('SELECT post_id, tag FROM post_tags WHERE workspace_id = ?' . ($ids !== null ? ' AND post_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : '') . ' ORDER BY tag');
+    $st->execute(array_merge([(int)ws('id')], $ids ?? []));
     $out = [];
     foreach ($st->fetchAll() as $r) $out[$r['post_id']][] = $r['tag'];
     return $out;
@@ -866,6 +878,7 @@ function an_other_workspace_client(int $wid, ?string &$profile = null): ?Zernio
     $mine = false;
     foreach (user_workspaces() as $w) if ((int)$w['id'] === $wid) { $role = (string)($w['my_role'] ?? $w['role'] ?? ''); $mine = $role === 'owner' || (function_exists('role_permissions') && in_array('analytics.view', (array)role_permissions($role, $wid), true)); }
     if (!$mine || an_other_ws_limited($wid)) return null;
+    $wq = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $wq->execute([$wid]); $wr = $wq->fetch(); if (!$wr || empty(ws_access_state($wr)['ok'])) return null; // شركة موقوفة أو منتهية: لا تُقرأ أرقامها من شركة أخرى
     $cs = array_values(array_filter(connections('zernio', $wid), function ($c) { return (string)($c['credentials']['api_key'] ?? '') !== ''; }));
     if (!$cs) return null;
     if (count($cs) === 1) $profile = $cs[0]['settings']['profile_id'] ?? null; // أكثر من اتصال: لكل اتصال ملفه، وتُجمع أرقامها كلها

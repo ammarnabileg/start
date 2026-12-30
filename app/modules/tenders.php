@@ -158,7 +158,7 @@ function tnd_country_flag(string $c): string
 function tnd_country_name(string $c, bool $flag = true): string
 {
     $m = ['SA' => t('السعودية'), 'BH' => t('البحرين'), 'AE' => t('الإمارات'), 'QA' => t('قطر'), 'KW' => t('الكويت'), 'OM' => t('عُمان'), 'EG' => t('مصر'), 'JO' => t('الأردن'), 'IQ' => t('العراق'), 'LB' => t('لبنان'), 'SY' => t('سوريا'), 'PS' => t('فلسطين'), 'YE' => t('اليمن'), 'LY' => t('ليبيا'), 'TN' => t('تونس'), 'DZ' => t('الجزائر'), 'MA' => t('المغرب'), 'MR' => t('موريتانيا'), 'SD' => t('السودان'), 'SO' => t('الصومال'), 'DJ' => t('جيبوتي'), 'KM' => t('جزر القمر'), 'US' => t('الولايات المتحدة'), 'GB' => t('المملكة المتحدة'), 'DE' => t('ألمانيا'), 'FR' => t('فرنسا'), 'IT' => t('إيطاليا'), 'ES' => t('إسبانيا'), 'NL' => t('هولندا'), 'BE' => t('بلجيكا'), 'AT' => t('النمسا'), 'CH' => t('سويسرا'), 'SE' => t('السويد'), 'FI' => t('فنلندا'), 'DK' => t('الدنمارك'), 'NO' => t('النرويج'), 'CZ' => t('التشيك'), 'PL' => t('بولندا'), 'IE' => t('أيرلندا'), 'RU' => t('روسيا'), 'TW' => t('تايوان'), 'CN' => t('الصين'), 'JP' => t('اليابان'), 'KR' => t('كوريا الجنوبية'), 'IN' => t('الهند'), 'TR' => t('تركيا'), 'PK' => t('باكستان'), 'SG' => t('سنغافورة'), 'MY' => t('ماليزيا'), 'ID' => t('إندونيسيا'), 'CA' => t('كندا'), 'AU' => t('أستراليا')];
-    $name = $m[$c] ?? $c;
+    $name = $m[$c] ?? (function_exists('country_name') ? country_name($c) : $c);
     $fl = $flag ? tnd_country_flag($c) : '';
     return $fl !== '' ? $fl . ' ' . $name : $name;
 }
@@ -269,7 +269,8 @@ function tnd_cfg(?array $v = null): array
 {
     if ($v === null) { $v = json_decode((string)setting('tnd_cfg_' . (int)ws('id'), ''), true); $v = is_array($v) ? $v : []; }
     $c = ['add' => (array)($v['add'] ?? $v['words'] ?? []), 'off' => (array)($v['off'] ?? []), 'not' => (array)($v['not'] ?? []), 'min_days' => (int)($v['min_days'] ?? 2), 'freq' => in_array($v['freq'] ?? '', ['day', 'off'], true) ? (string)$v['freq'] : 'now', 'co' => array_values(array_filter(array_map('strval', (array)($v['co'] ?? [])), function ($x) { return (bool)preg_match('/^[A-Z]{2}$/', $x); }))];
-    $c['add'] = array_values(array_unique(array_filter(array_map('trim', preg_split('/[,،;\n]+/u', implode("\n", array_map('strval', $c['add'])))), 'strlen'))); // كلمات قديمة محفوظة مع فواصل تتقسم
+    $c['add'] = array_map('strval', array_filter($c['add'], 'is_scalar')); if ((int)($v['v'] ?? 0) < 2) $c['add'] = preg_split('/[,،;\n]+/u', implode("\n", $c['add'])); // الحفظ القديم كان يجمع الكلمات بفواصل. الجديد مصفوفة، والنشاط الذي في اسمه فاصلة يبقى كاملًا
+    $c['add'] = array_values(array_unique(array_filter(array_map('trim', $c['add']), 'strlen'))); $c['rem'] = !empty($v['rem']);
     $off = array_flip(array_map('tnd_norm', $c['off'])); $c['auto'] = tnd_kb_words(); $words = [];
     foreach (array_merge($c['auto'], $c['add']) as $w) { $k = tnd_norm($w); if ($k !== '' && !isset($off[$k])) $words[$k] = $w; }
     $c['words'] = array_values($words);
@@ -281,7 +282,7 @@ function tnd_cfg_save(array $c): void { save_setting('tnd_cfg_' . (int)ws('id'),
 function tnd_cfg_edit(callable $fn): void { setting_json_edit('tnd_cfg_' . (int)ws('id'), fn(array $v) => tnd_cfg_pack($fn(tnd_cfg($v)))); }
 function tnd_cfg_pack(array $c): array
 {
-    return ['add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'freq' => (string)($c['freq'] ?? 'now'), 'co' => array_values((array)($c['co'] ?? []))];
+    return ['v' => 2, 'rem' => !empty($c['rem']) ? 1 : 0, 'add' => array_values(array_slice($c['add'], 0, 300)), 'off' => array_values(array_slice($c['off'], 0, 500)), 'not' => array_values(array_slice($c['not'], 0, 40)), 'min_days' => max(0, min(30, (int)$c['min_days'])), 'freq' => (string)($c['freq'] ?? 'now'), 'co' => array_values((array)($c['co'] ?? []))];
 }
 
 function tnd_words_clean($raw, int $max = 60): array
@@ -337,6 +338,20 @@ function tnd_hits(array $t, array $words, array $not, array $co = [], array $noE
     return $hits;
 }
 
+/** كلمات المطابقة لقائمة كاملة: تُحسب مرة لكل منافسة وتُحفظ. بصمة الاسم والنشاط والدولة مع كل نتيجة، فتغيّر أيها يعيد حسابها */
+function tnd_hits_all(array $rows, array $cfg, string $set): array
+{
+    $sig = substr(sha1(json_encode([3, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)), 0, 12); $key = 'thits_' . (int)ws('id') . '_' . $set;
+    $c = count($rows) > 200 ? mi_cache_get($key, 86400 * 7) : null; $old = ($c['s'] ?? '') === $sig ? (array)$c['h'] : []; $new = []; $miss = 0; $W = array_values($cfg['words']); $ix = array_flip($W);
+    foreach ($rows as &$t) {
+        $id = (int)$t['id']; $f = crc32($t['name'] . '|' . ($t['activity'] ?? '') . '|' . ($t['country'] ?? ''));
+        if (isset($old[$id]) && $old[$id][0] === $f) { $new[$id] = $old[$id]; $t['hits'] = array_map(function ($i) use ($W) { return $W[$i]; }, $old[$id][1]); continue; }
+        $miss++; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); $new[$id] = [$f, array_values(array_filter(array_map(function ($w) use ($ix) { return $ix[$w] ?? null; }, $t['hits']), 'is_int'))];
+    }
+    unset($t); if ($miss && count($rows) > 200) mi_cache_put($key, ['s' => $sig, 'h' => $new]);
+    return $rows;
+}
+
 /** المنافسات اللي انتهى تقديمها خلال آخر كام يوم بتتعرض باهتة كـ"تحت التقييم" (اعتماد بيعدّها نشطة) */
 const TND_EVAL_DAYS = 60;
 const TND_MAX = 8000; // أقصى ما تحمّله القائمة، وتُحسب منه أرقام الكلمات أيضًا
@@ -372,8 +387,9 @@ function tnd_same_agency(array $a, array $b): bool { return $a && $b && !(count(
 /** يطبّق الدمج على صفوف القائمة: يحذف المكرر، وينقل علامة الشركة إلى الأصل */
 function tnd_merge_rows(array $rows): array
 {
-    $M = tnd_merge(); $mk = []; $st = db()->prepare('SELECT tender_id, status, note, lead_id FROM tender_marks WHERE workspace_id = ?'); $st->execute([(int)ws('id')]);
-    foreach ($st->fetchAll() as $m) if (isset($M['to'][$m['tender_id']])) $mk[$M['to'][$m['tender_id']]] = $m;
+    $M = tnd_merge(); $mk = []; static $memo = []; $w = (int)ws('id'); $all = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['p'] ?? '') === 'tenders' ? ($memo[$w] ?? null) : null; // صفحة المنافسات تستدعيها للنشطة ثم للمغلقة
+    if ($all === null) { $st = db()->prepare('SELECT tender_id, status, note, lead_id FROM tender_marks WHERE workspace_id = ?'); $st->execute([$w]); $all = $memo[$w] = $st->fetchAll(); }
+    foreach ($all as $m) if (isset($M['to'][$m['tender_id']])) $mk[$M['to'][$m['tender_id']]] = $m;
     $out = [];
     foreach ($rows as $t) { $id = (int)$t['id']; if (isset($M['to'][$id]) || isset($M['skip'][$id])) continue;
         if (empty($t['deadline']) && isset($M['dl'][$id])) $t['deadline'] = $M['dl'][$id]; $t['also'] = $M['also'][$id] ?? [];
@@ -396,8 +412,7 @@ function tnd_list(bool $all = false, int $limit = 400): array
     $from = date('Y-m-d H:i:s', $all ? time() - 86400 * TND_EVAL_DAYS : time() + 86400 * max(0, (int)$cfg['min_days'])); // في عرض الكل: اللي انتهى تقديمها قريب = تحت التقييم
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY COALESCE(t.deadline < NOW(), 0), IF(t.deadline < NOW(), 0, t.deadline IS NULL), IF(t.deadline < NOW(), NULL, t.deadline), t.deadline DESC LIMIT ' . TND_MAX); // النشطة أولًا، ثم ما تحت التقييم (الأحدث انتهاءً أولًا)
     $st->execute([$wid, $from]); $out = [];
-    foreach (tnd_merge_rows($st->fetchAll()) as $t) {
-        $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']);
+    foreach (tnd_hits_all(tnd_merge_rows($st->fetchAll()), $cfg, $all ? 'a' : 'm') as $t) {
         if (!$all && !$t['hits'] && !$t['mark']) continue;
         if ($t['mark'] === 'hidden' && !$all) continue;
         $out[] = $t; if (count($out) >= $limit) break;
@@ -411,7 +426,7 @@ function tnd_with_bids(int $limit = 1000): array
     $cfg = tnd_cfg(); tb_db(); $out = [];
     $st = db()->prepare('SELECT t.id, t.src, t.ext_id, t.ref, t.id_str, t.name, t.agency, t.branch, t.type, t.activity, t.booklet, t.published_at, t.inquiry_at, t.deadline, t.first_seen, t.last_seen, t.region, t.country, t.url, t.bids_st, t.bids_n, m.status mark, m.note mnote, m.lead_id FROM tenders t LEFT JOIN tender_marks m ON m.tender_id = t.id AND m.workspace_id = ? WHERE ' . TND_ONE . ' AND t.bids_st IN (1, 2) AND t.bids_n > 0 AND t.deadline < ? ORDER BY t.deadline DESC LIMIT 6000');
     $st->execute([(int)ws('id'), date('Y-m-d H:i:s')]);
-    foreach (tnd_merge_rows($st->fetchAll()) as $t) { if ($t['mark'] === 'hidden') continue; $t['hits'] = tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
+    foreach (tnd_hits_all(tnd_merge_rows($st->fetchAll()), $cfg, 'b') as $t) { if ($t['mark'] === 'hidden') continue; if (!$t['hits']) continue; $out[] = $t; if (count($out) >= $limit) break; }
     return $out;
 }
 
@@ -444,18 +459,32 @@ function tnd_health(): array
 function tnd_tick(): int
 {
     if (!function_exists('crm_notify') || !module_enabled('crm') || !module_enabled('tenders')) return 0;
-    $wid = (int)ws('id'); $cfg = tnd_cfg(); if (!$cfg['words'] && $cfg['freq'] !== 'off') return 0;
+    $wid = (int)ws('id'); $cfg = tnd_cfg(); if ($cfg['rem'] && function_exists('tw_remind')) { try { tw_remind(); } catch (Throwable $e) { error_log('tender remind: ' . $e->getMessage()); } }
+    if (!$cfg['words'] && $cfg['freq'] !== 'off') return 0;
     $since = (string)setting('tnd_seen_' . $wid, '');
     if ($since === '') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // أول مرة: من دلوقتي، من غير ما نغرق الناس بالقديم
     if ($cfg['freq'] === 'off') { save_setting('tnd_seen_' . $wid, date('Y-m-d H:i:s')); return 0; } // متوقف: نتابع الوقت حتى لا يصل القديم دفعة واحدة عند إعادة التشغيل
     if ($cfg['freq'] === 'day' && strtotime($since) > time() - 23 * 3600 - 1800) return 0; // مرة يوميًّا: يتجمع الجديد حتى يكتمل اليوم
     $now = date('Y-m-d H:i:s'); // قبل القراءة: ما يصل أثناءها يدخل في التنبيه التالي ولا يضيع
-    $st = db()->prepare('SELECT t.id, t.name, t.activity, t.country FROM tenders t WHERE ' . TND_ONE . ' AND t.first_seen >= ? AND t.first_seen < ? AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.first_seen'); $st->execute([$since, $now, date('Y-m-d H:i:s', time() + 86400 * max(0, (int)$cfg['min_days']))]);
-    $hit = array_values(array_filter($st->fetchAll(), function ($t) use ($cfg) { return (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen']); }));
+    $hit = tnd_new_between($since, $now);
     save_setting('tnd_seen_' . $wid, $now);
     if (!$hit) return 0;
-    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120), '#' . (int)$hit[0]['id']] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100)]);
+    crm_notify(null, null, 'tender', count($hit) === 1 ? ['منافسة جديدة تناسبك: %s', mb_substr($hit[0]['name'], 0, 120), '#' . (int)$hit[0]['id']] : ['منافسات جديدة تناسبك: %s. أولها: %s', count($hit), mb_substr($hit[0]['name'], 0, 100), '~' . strtotime($since) . '-' . strtotime($now)]);
     return count($hit);
+}
+/** ما وصل في هذه المدة ويطابق كلمات الشركة: ما يعدّه التنبيه هو ما تعرضه الصفحة عند فتحه */
+function tnd_new_between(string $from, string $to): array
+{
+    $cfg = tnd_cfg();
+    $st = db()->prepare('SELECT t.id, t.name, t.activity, t.country FROM tenders t WHERE ' . TND_ONE . ' AND t.first_seen >= ? AND t.first_seen < ? AND (t.deadline IS NULL OR t.deadline >= ?) ORDER BY t.first_seen'); $st->execute([$from, $to, date('Y-m-d H:i:s', strtotime($to) + 86400 * max(0, (int)$cfg['min_days']))]);
+    return array_values(array_filter($st->fetchAll(), fn($t) => (bool)tnd_hits($t, $cfg['words'], $cfg['not'], $cfg['co'], $cfg['noen'])));
+}
+/** «منذ ساعة»، «منذ ساعتين»، «منذ 3 ساعات» */
+function tnd_ago(?int $sec): string
+{
+    if ($sec === null) return t('لم تصل بيانات بعد');
+    [$n, $f] = $sec < 3600 ? [max(1, intdiv($sec, 60)), ['منذ دقيقة', 'منذ دقيقتين', 'منذ %s دقائق', 'منذ %s دقيقة']] : ($sec < 86400 ? [intdiv($sec, 3600), ['منذ ساعة', 'منذ ساعتين', 'منذ %s ساعات', 'منذ %s ساعة']] : [intdiv($sec, 86400), ['منذ يوم', 'منذ يومين', 'منذ %s أيام', 'منذ %s يومًا']]);
+    return $n === 1 ? t($f[0]) : ($n === 2 ? t($f[1]) : t($n % 100 >= 3 && $n % 100 <= 10 ? $f[2] : $f[3], $n));
 }
 
 /* ---------- مصدر جاهز: Apify (Etimad Tender Radar) - من غير سيرفر ولا متصفح عندنا ---------- */
@@ -1185,8 +1214,10 @@ function tnd_gcc_tick(): string
     if (!tnd_gcc_on()) return '';
     $today = gmdate('Y-m-d');
     if (!tnd_pull_due('gcc')) return '';
+    $fl = json_decode((string)setting('tnd_gcc_fail', ''), true) ?: []; if ($fl && time() - (int)$fl['at'] < ((int)$fl['n'] > 1 ? 6 : 2) * 3600) return ''; // مصدر متعطل: لا ينتظره كل تشغيل
     $first = (string)setting('tenders_gcc_full_v2', '') === '';
     $rows = tnd_gcc_pull_rows($first ? 16 : 3);
+    save_setting('tnd_gcc_fail', $rows ? '' : json_encode(['at' => time(), 'n' => (int)($fl['n'] ?? 0) + 1]));
     if (!$rows) { save_setting('tenders_last_stats', json_encode(['at' => gmdate('c'), 'src' => 'gcc', 'new' => 0, 'updated' => 0, 'skipped' => 0, 'note' => 'empty/blocked'])); return 'gcc:empty'; }
     $res = tnd_ingest('gcc', $rows);
     tnd_pull_stamp('gcc');
@@ -1365,9 +1396,13 @@ function tnd_awards_list(string $country = '', int $limit = 400): array
         $sql = 'SELECT id, src, country, title, client, winner, sector, value_text, awarded_at, published_at, first_seen, url FROM gcc_awards WHERE hidden = 0';
         $args = [];
         if ($country !== '') { $sql .= ' AND country = ?'; $args[] = strtoupper($country); }
-        $sql .= ' ORDER BY COALESCE(awarded_at, published_at, first_seen) DESC, id DESC LIMIT ' . max(1, (int)$limit);
-        $st = db()->prepare($sql); $st->execute($args);
-        return $st->fetchAll();
+        $dup = mi_award_dup(); $limit = max(1, $limit);
+        $sql .= ' ORDER BY COALESCE(awarded_at, published_at, first_seen) DESC, id DESC LIMIT ' . ($limit + count($dup));
+        $st = db()->prepare($sql); $st->execute($args); $all = $st->fetchAll(); $at = []; $out = [];
+        foreach ($all as $r) if (!isset($dup[$r['id']])) { $at[$r['id']] = count($out); $out[] = $r + ['more' => 0]; }
+        // خبر آخر عن الصفقة نفسها: بطاقة واحدة، ويُكمل ما ينقصها من اسم الجهة أو الفائز أو القيمة
+        foreach ($all as $r) if (isset($dup[$r['id']], $at[$dup[$r['id']]])) { $o = &$out[$at[$dup[$r['id']]]]; $o['more']++; foreach (['client', 'winner', 'value_text'] as $k) if (taws_blank($o[$k]) === '') $o[$k] = $r[$k]; unset($o); }
+        return array_slice($out, 0, $limit);
     } catch (Throwable $e) { return []; }
 }
 
@@ -1376,10 +1411,11 @@ function tnd_awards_counts(): array
 {
     tnd_awards_ensure();
     try {
+        $no = ($dup = array_keys(mi_award_dup())) ? ' AND id NOT IN (' . implode(',', array_map('intval', $dup)) . ')' : ''; // العدّ بالصفقات لا بالأخبار
         $z = new DateTimeZone(site_timezone()); $ut = new DateTimeZone('UTC'); $m0 = (new DateTime('first day of this month 00:00', $z))->setTimezone($ut)->format('Y-m-d H:i:s'); // الشهر بتوقيت الشركة
-        $mq = db()->prepare('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0 AND COALESCE(awarded_at, published_at) >= ? AND COALESCE(awarded_at, published_at) <= ?'); $mq->execute([$m0, gmdate('Y-m-d H:i:s')]);
-        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0')->fetchColumn();
-        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE hidden = 0 AND country <> '' GROUP BY country ORDER BY n DESC")->fetchAll();
+        $mq = db()->prepare('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0 AND COALESCE(awarded_at, published_at) >= ? AND COALESCE(awarded_at, published_at) <= ?' . $no); $mq->execute([$m0, gmdate('Y-m-d H:i:s')]);
+        $all = (int)db()->query('SELECT COUNT(*) FROM gcc_awards WHERE hidden = 0' . $no)->fetchColumn();
+        $by = db()->query("SELECT country, COUNT(*) n FROM gcc_awards WHERE hidden = 0 AND country <> ''$no GROUP BY country ORDER BY n DESC")->fetchAll();
         return ['all' => $all, 'month' => (int)$mq->fetchColumn(), 'by' => array_column($by, 'n', 'country')];
     } catch (Throwable $e) { return ['all' => 0, 'month' => 0, 'by' => []]; }
 }
@@ -1392,7 +1428,7 @@ function tnd_bg_respond(array $payload): bool
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
     http_response_code(200); header('Content-Type: application/json; charset=utf-8');
     echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-    fastcgi_finish_request();
+    fastcgi_finish_request(); $GLOBALS['ai_bg'] = true;
     return true;
 }
 
@@ -1479,6 +1515,12 @@ function tnd_pull_all_now(): array
 }
 
 /** تشغيل يومي موحّد لكل المصادر المجانية (من الكرون). بيرجّع سطور وصف. */
+/** هل يوجد ما يُسحب الآن؟ فحص خفيف قبل بدء عملية خلفية مع كل فتح للصفحة */
+function tnd_auto_due(): bool
+{
+    foreach (tnd_sources_on() as $key => $src) if (!empty($src['free']) && function_exists($src['tick']) && tnd_pull_due($key)) return true;
+    return function_exists('tnd_awards_tick') && tnd_pull_due('awards_gcc');
+}
 function tnd_sources_tick(): array
 {
     if (defined('DEMO_MODE') && DEMO_MODE) { if (function_exists('demo_tenders_ensure')) demo_tenders_ensure(); return []; } // الديمو: منافسات اصطناعية، صفر سحب خارجي

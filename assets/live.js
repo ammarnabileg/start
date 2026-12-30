@@ -11,7 +11,7 @@
   var root = document.querySelector('[data-live-root]');
   if (!root || !window.fetch || !window.DOMParser) return;
   var T = window.T || {};
-  var busy = false, sending = false, navCtl = null, pollTimer = null, POLL_MS = 20000, backoff = 1;
+  var busy = false, sending = false, navCtl = null, pollTimer = null, POLL_MS = 20000, backoff = 1, tag = '0'; // tag: بصمة آخر تحديث طُبّق كاملًا
 
   /* ---------- رسائل صغيرة (toast) ---------- */
   var box = document.createElement('div');
@@ -59,10 +59,10 @@
   function load(u, opts) {
     opts = opts || {};
     if (!opts.silent) loading(true);
-    return fetch(u, { method: opts.method || 'GET', body: opts.body, signal: opts.signal, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+    return fetch(u, { method: opts.method || 'GET', body: opts.body, signal: opts.signal, credentials: 'same-origin', headers: opts.poll ? { 'X-Requested-With': 'fetch', 'X-Live-Poll': tag } : { 'X-Requested-With': 'fetch' } })
       .then(function (r) {
         if (!r.ok && r.status !== 302) throw new Error(r.status);
-        return r.text().then(function (html) { return { html: html, url: r.url }; });
+        return r.text().then(function (html) { return { html: html, url: r.url, same: r.status === 204, tag: r.headers.get('X-Live-Tag') || '0' }; });
       })
       .finally(function () { if (!opts.silent) loading(false); });
   }
@@ -71,6 +71,42 @@
 
   function flashesFrom(doc) {
     doc.querySelectorAll('[data-flash]').forEach(function (f) { toast(f.textContent.trim(), f.dataset.flash); });
+  }
+
+  /** ما كُتب في نماذج داخل المحادثة (رد خاص، تعديل) يعود بعد استبدالها. كل نموذج يُعرف بحقوله المخفية */
+  function keepForms(box) {
+    var key = function (f) { return ['action', 'comment_id', 'message_id'].map(function (k) { var i = f.querySelector('input[type=hidden][name="' + k + '"]'); return i ? i.value : ''; }).join('|'); };
+    var fields = function (f) { return [].slice.call(f.querySelectorAll('textarea[name],input[name]:not([type=hidden]):not([type=file])')); }, old = {};
+    [].forEach.call(box.querySelectorAll('form'), function (f) {
+      var dt = f.closest('details'), v = fields(f).map(function (i) { return i.type === 'checkbox' || i.type === 'radio' ? i.checked : i.value; });
+      if ((dt && dt.open) || fields(f).some(function (i) { return i.value !== i.defaultValue; })) old[key(f)] = { v: v, open: !!(dt && dt.open) };
+    });
+    return function () {
+      [].forEach.call(box.querySelectorAll('form'), function (f) {
+        var o = old[key(f)]; if (!o) return; var dt = f.closest('details'); if (dt && o.open) dt.open = true;
+        fields(f).forEach(function (i, n) { if (o.v[n] === undefined) return; if (i.type === 'checkbox' || i.type === 'radio') i.checked = o.v[n]; else i.value = o.v[n]; });
+      });
+    };
+  }
+
+  /** رسائل المحادثة برقم الرسالة: تُضاف الجديدة وتُبدَّل المتغيّرة وحدها، فلا يعيد قارئ الشاشة المحادثة كلها ولا تضيع «رسائل أقدم». false = بنية أخرى، فيُستبدل المحتوى كله */
+  function mergeThread(t, n) {
+    var key = function (e) { return e.dataset && e.dataset.mid ? 'm' + e.dataset.mid : e.dataset && e.dataset.day ? 'd' + e.dataset.day : ''; };
+    var fixed = function (e) { return e.id === 'bottom' || (e.dataset && ('seen' in e.dataset || 'older' in e.dataset)); };
+    var kids = [].slice.call(n.children), old = {}, seen = {}, first = null, bottom = t.querySelector('#bottom');
+    if (!bottom || !t.querySelector('[data-mid]') || !kids.length) return false;
+    for (var i = 0; i < kids.length; i++) { var k = key(kids[i]); if (fixed(kids[i])) continue; if (!k || seen[k]) return false; seen[k] = 1; }
+    [].forEach.call(t.children, function (e) { var k = key(e); if (k) old[k] = e; });
+    var ref = bottom;
+    for (i = kids.length - 1; i >= 0; i--) {
+      if (fixed(kids[i])) continue; var kk = key(kids[i]), o = old[kk], nw;
+      if (o && o.dataset.h === kids[i].dataset.h) nw = o; else { nw = document.importNode(kids[i], true); if (o) o.replaceWith(nw); else t.insertBefore(nw, ref); }
+      ref = nw; if (nw.dataset.mid) first = nw; // لا عنوان اليوم: قد يكون فوق رسائل أقدم من اليوم نفسه
+    }
+    // ما حُذف بعد أول رسالة في الصفحة الجديدة يُحذف، وما قبلها أقدم فيبقى. وصف الإرسال المؤقت بلا رقم يُزال
+    var past = false; [].slice.call(t.children).forEach(function (e) { if (e === first) past = true; if (fixed(e)) return; var k = key(e); if (!k || (past && !seen[k])) e.remove(); });
+    var s1 = t.querySelector('[data-seen]'), s2 = n.querySelector('[data-seen]'); if (s1 && s2) s1.dataset.seen = s2.dataset.seen;
+    return true;
   }
 
   /** يبدّل محتوى الصفحة بالجديد مع الحفاظ على مكان السكرول والكتابة */
@@ -85,12 +121,16 @@
       if (list && nl && list.innerHTML !== nl.innerHTML) { list.innerHTML = nl.innerHTML; list.scrollTop = listTop; }
       var nt = next.querySelector('#thread');
       if (thread && nt && thread.innerHTML !== nt.innerHTML) {
-        var top = thread.scrollTop;
-        thread.innerHTML = nt.innerHTML;
+        var act = document.activeElement;
+        if (act && thread.contains(act) && /^(TEXTAREA|INPUT|SELECT)$/.test(act.tagName) && act.type !== 'checkbox') { tag = '0'; return; } // تكتب داخل المحادثة الآن: ننتظر الدورة التالية
+        var top = thread.scrollTop, kept = keepForms(thread);
+        if (thread.hasAttribute('data-comments') || !mergeThread(thread, nt)) thread.innerHTML = nt.innerHTML;
+        kept();
         if (wasBottom) toBottom(); else thread.scrollTop = top;
       }
       return;
     }
+    tag = '0';
     root.innerHTML = next.innerHTML;
     // سكربتات البيانات (window.X = ...) بس بتتشغل تاني؛ الملفات الخارجية لأ (عشان الأحداث ماتتكررش)
     Array.prototype.forEach.call(root.querySelectorAll('script:not([src]):not([type]), script[type="text/javascript"]:not([src])'), function (o) { var n = document.createElement('script'); n.textContent = o.textContent; o.parentNode.replaceChild(n, o); });
@@ -137,6 +177,7 @@
     if (e.defaultPrevented || f.hasAttribute('data-no-live') || f.hasAttribute('data-no-ajax')) return; // confirm() اتلغى، أو فورم عايز ريفرش (data-no-ajax = الاسم المستخدم في باقي الصفحات)
     e.preventDefault();
     if (sending) return;
+    var sn = f.querySelector('input[name="seen"]'), mk = document.querySelector('#thread [data-seen]'); if (sn && mk) sn.value = mk.dataset.seen; // آخر رد ظهر أمامك، ولو وصل بالتحديث التلقائي
     var method = (f.getAttribute('method') || 'get').toUpperCase();
     var action = f.getAttribute('action') || location.href;
     var fd = new FormData(f);
@@ -160,7 +201,7 @@
       var failed = pending && doc.querySelector('[data-flash=error]');
       swap(doc, 'submit');
       flashesFrom(doc);
-      if (failed) { var ta2 = document.querySelector('#' + (f.id || '_') + ' textarea, [data-live-root] form[data-optimistic] textarea'); if (ta2 && !ta2.value) { ta2.value = pending.dataset.text || ''; var rc = fd.get('comment_id'), rb = rc && document.querySelector('[data-reply-to="' + CSS.escape(rc) + '"]'); if (rb) rb.click(); ta2.dispatchEvent(new Event('input', { bubbles: true })); } } // الإرسال اترفض: النص يرجع، والرد يبقى على التعليق نفسه
+      if (failed) { var ta2 = document.querySelector('#' + (f.id || '_') + ' textarea, [data-live-root] form[data-optimistic] textarea'); if (ta2 && !ta2.value) { ta2.value = pending.dataset.text || ''; var rc = fd.get('comment_id'), rb = rc && document.querySelector('[data-reply-to="' + CSS.escape(rc) + '"]'); if (rb) rb.click(); keepSid(ta2.form, fd); ta2.dispatchEvent(new Event('input', { bubbles: true })); } } // الإرسال اترفض: النص يرجع، والرد يبقى على التعليق نفسه
       else if (!pending && doc.querySelector('[data-flash=error]')) { // فورم عادي (قبول طلب، رسالة خاصة، تعديل): ما كتبته يرجع في مكانه
         var same = [].slice.call(root.querySelectorAll('form')).filter(function (g) { return ['action', 'comment_id', 'message_id'].every(function (k) { var i = g.querySelector('input[type=hidden][name="' + k + '"]'); return (i ? i.value : null) === fd.get(k); }); })[0];
         if (same) [].forEach.call(same.querySelectorAll('textarea[name],input:not([type]):not([type=hidden])[name]'), function (i) { if (fd.get(i.name)) i.value = fd.get(i.name); var dt = i.closest('details'); if (dt) dt.open = true; });
@@ -181,6 +222,9 @@
     }).finally(function () { sending = busy = false; });
   });
 
+  /** النص العائد بعد فشل يحمل رقم إرساله نفسه: الخادم يعرف أنها المحاولة نفسها فلا تصل الرسالة مرتين */
+  function keepSid(form, fd) { var i = form && form.querySelector('input[name="sid"]'); if (i && fd.get('sid')) i.value = fd.get('sid'); }
+
   /** رسالتك أو ردك يظهر فوراً */
   function optimistic(f, fd) {
     if (!f.hasAttribute('data-optimistic')) return null;
@@ -197,14 +241,14 @@
       list.appendChild(row);
     } else {
       row.className = 'flex justify-start';
-      row.innerHTML = '<div class="max-w-[80%] rounded-2xl px-4 py-2 text-sm bg-brand-600 text-white opacity-80"><p class="whitespace-pre-line break-words"></p><div data-meta class="text-[10px] mt-1 text-brand-100"></div></div>';
+      row.innerHTML = '<div class="max-w-[80%] rounded-2xl px-4 py-2 text-sm bg-brand-600 text-white opacity-80"><p class="whitespace-pre-line break-words"></p><div data-meta class="text-[11px] mt-1 text-white"></div></div>';
       row.querySelector('p').textContent = text;
       row.querySelector('[data-meta]').textContent = T.sending || '...';
       var bottom = document.getElementById('bottom');
       thread.insertBefore(row, bottom || null);
     }
     f.querySelectorAll('textarea').forEach(function (t) { t.value = ''; });
-    toBottom();
+    tag = '0'; toBottom();
     return row;
   }
 
@@ -219,12 +263,13 @@
       if (document.hidden) return; // التاب مش ظاهر: نوقف لحد ما يرجع
       if (Date.now() - lastAct > 900000) { idleStopped = true; return; } // مفيش حد قدام الشاشة من ربع ساعة
       if (busy) { poll(); return; }
-      load(location.href, { silent: true }).then(function (res) {
+      load(location.href, { silent: true, poll: true }).then(function (res) {
+        if (res.same) { backoff = 1; return; }
         var doc = parse(res.html), next = doc.querySelector('[data-live-root]');
         // لو الخدمة رجعت خطأ (زي كتر الطلبات) منمسحش اللي قدامك، ونستنى أكتر المرة الجاية
         if (!next || next.hasAttribute('data-live-error')) { backoff = Math.min(backoff * 2, 8); return; }
         backoff = 1;
-        if (!busy) swap(doc, 'poll');
+        if (!busy) { tag = res.tag; swap(doc, 'poll'); }
       }).catch(function () { backoff = Math.min(backoff * 2, 8); }).finally(poll);
     }, pollMs() * backoff);
   }

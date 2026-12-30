@@ -14,14 +14,15 @@ $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? ''); $ck = 'lpv_' . substr(sha1($w
 $pre = (string)($_SERVER['HTTP_SEC_PURPOSE'] ?? $_SERVER['HTTP_PURPOSE'] ?? '');
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_COOKIE[$ck]) && !current_user() && $ua !== '' && stripos($pre, 'prefetch') === false && !preg_match('/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|headless|curl|wget|python|monitor/i', $ua)) {
     setcookie($ck, '1', ['expires' => time() + 86400, 'path' => '/', 'secure' => stripos(base_url(), 'https') === 0, 'httponly' => true, 'samesite' => 'Lax']);
-    try { db()->prepare("INSERT INTO settings (name, value) VALUES (?, '1') ON DUPLICATE KEY UPDATE value = CAST(value AS UNSIGNED) + 1")->execute(['lpv_' . $wid . '_' . $slug]); } catch (Throwable $e) { error_log('lp views: ' . $e->getMessage()); }
+    lp_hit('lpv', $wid, $slug); lp_hit('lpt', $wid, $slug);
 }
-$color = preg_match('/^#[0-9a-f]{6}$/i', $g('color', 7)) ? $g('color', 7) : '#078A4C';
-// النموذج: المختار للصفحة إن كان مفتوحًا، وإلا أول نموذج مفتوح، وإلا نموذج التواصل العام
+$color = preg_match('/^#[0-9a-f]{6}$/i', $g('color', 7)) ? $g('color', 7) : '#078248';
+// النموذج: المختار للصفحة وحده، فإن أُغلق أو حُذف فالتسجيل مغلق ولا تظهر أسئلة حملة أخرى. وبلا اختيار: أول نموذج مفتوح، وإلا نموذج التواصل العام
 $forms = frm_all($wid); $fid = ''; $has = false;
-foreach (array_merge(array_values(array_filter($forms, function ($f) use ($g) { return (string)($f['id'] ?? '') === $g('form', 20); })), $forms) as $f) { $f = frm_norm($f); if (ai_as_workspace($wid, function () use ($wid, $f) { return frm_closed_reason($wid, $f); }) === '') { $fid = (string)$f['id']; $has = true; break; } }
-if (!$forms && setting('crm_form_on_' . $wid, '1') === '1') $has = true;
-$q = ['p' => 'lead_form', 'w' => $wid, 't' => $tok, 'emb' => 1, 'utm_source' => 'landing', 'utm_campaign' => $slug] + ($fid !== '' ? ['f' => $fid] : []);
+$pick = $g('form', 20);
+foreach ($pick === '' ? $forms : array_filter($forms, function ($f) use ($pick) { return (string)($f['id'] ?? '') === $pick; }) as $f) { $f = frm_norm($f); if (ai_as_workspace($wid, function () use ($wid, $f) { return frm_closed_reason($wid, $f); }) === '') { $fid = (string)$f['id']; $has = true; break; } }
+if ($pick === '' && !$forms && setting('crm_form_on_' . $wid, '1') === '1') $has = true;
+$q = ['p' => 'lead_form', 'w' => $wid, 't' => $tok, 'emb' => 1, 'lp' => $slug, 'utm_source' => 'landing', 'utm_campaign' => $slug] + ($fid !== '' ? ['f' => $fid] : []);
 foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_id'] as $u) if (($v = pub_str($_GET, $u, 60)) !== '') $q[$u] = $v;
 $form = base_url() . '/index.php?' . http_build_query($q);
 $wa = preg_replace('/\D/', '', $g('wa', 30)); if (strlen($wa) < 8 || strlen($wa) > 15) $wa = '';
@@ -50,7 +51,7 @@ pub_headers(true); header("Content-Security-Policy: default-src 'none'; img-src 
 <?php if ($has || $waUrl): ?><div class="cta"><?php if ($has): ?><a class="btn" href="#form"><?= e($g('cta', 60) ?: t('سجّل اهتمامك')) ?></a><?php endif; ?><?php if ($waUrl): ?><a class="btn wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener"><?= e(t('تواصل عبر واتساب')) ?></a><?php endif; ?></div><?php endif; ?>
 </div></div>
 <?php if ($has): ?><section class="form" id="form" aria-label="<?= e(t('نموذج التسجيل')) ?>"><iframe id="lf" src="<?= e($form) ?>" title="<?= e(t('نموذج التسجيل')) ?>"></iframe></section>
-<script>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';});})();</script>
-<?php elseif (!$waUrl): ?><p class="sub" style="text-align:center;margin-top:24px"><?= e(t('التسجيل مغلق حاليًا.')) ?></p><?php endif; ?>
+<script>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';if(e.data.aipushLead)setTimeout(function(){document.getElementById('form').scrollIntoView({block:'start'});},60);});})();</script>
+<?php elseif (!$waUrl || $pick !== ''): ?><p class="sub" style="text-align:center;margin-top:24px"><?= e(t('التسجيل مغلق حاليًا.')) ?></p><?php endif; ?>
 </main></body></html>
 <?php exit;

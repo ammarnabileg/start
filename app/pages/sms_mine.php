@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $ex) {
         if (!($ex instanceof SmsGateException)) error_log('sms_mine: ' . $ex->getMessage());
         $m = $ex instanceof SmsGateException ? $ex->getMessage() . ($ex->unknown && $action === 'send' ? ' ' . t('قد تكون الرسالة أُرسلت؛ راجع حالتها قبل تكرارها.') : '') : t('حدث خطأ غير متوقع. حاول مرة أخرى.');
-        $out = ['ok' => false, 'error' => $m];
+        $out = ['ok' => false, 'error' => $m, 'ask' => $ex instanceof SmsGateException && $ex->ask > 0];
         if (!$ajax) flash('error', $m);
     }
     if ($ajax) { header('Content-Type: application/json; charset=utf-8'); echo json_encode($out, JSON_UNESCAPED_UNICODE); exit; }

@@ -7,32 +7,66 @@
   function post(fd) { return fetch('index.php?p=knowledge', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json().catch(function (e) { if ((r.status === 419 || r.status === 401) && K.expired) return { error: K.expired }; throw e; }); }).then(function (j) { if (j && j.cut && K.cutNote) say(K.cutNote); return j || {}; }); }
 
   // التنقل
-  function go(k) {
+  function go(k, push) { // push: اختيار المستخدم يُضاف إلى سجل المتصفح، فيعود «رجوع» إلى القسم السابق
     root.querySelectorAll('[data-kb]').forEach(function (s) { s.classList.toggle('hidden', s.dataset.kb !== k); });
-    root.querySelectorAll('.kb-tab').forEach(function (b) { var on = b.dataset.kbGo === k; b.classList.toggle('bg-brand-50', on); b.classList.toggle('text-brand-700', on); b.classList.toggle('font-medium', on); });
-    history.replaceState(null, '', '#' + k); var ks = document.getElementById('kb-sel'); if (ks) ks.value = k;
+    root.querySelectorAll('.kb-tab').forEach(function (b) { var on = b.dataset.kbGo === k; b.classList.toggle('bg-brand-50', on); b.classList.toggle('text-brand-700', on); b.classList.toggle('font-medium', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    history[push && location.hash !== '#' + k ? 'pushState' : 'replaceState'](null, '', '#' + k); var cf = root.querySelector('.kb-form[data-section="' + k + '"][data-cold]'); if (cf) setTimeout(function () { K.warm(cf).catch(function () {}); }, 0); var ks = document.getElementById('kb-sel'); if (ks) ks.value = k;
   }
   // على الجوال: قائمة منسدلة بكل الأقسام بدل شريط لا يظهر منه إلا قسم أو اثنان
   (function () { var nav = document.getElementById('kb-nav'); if (!nav) return; var sel = document.createElement('select'); sel.id = 'kb-sel'; sel.className = 'input'; sel.setAttribute('aria-label', K.secs || ''); var grp = sel;
     [].forEach.call(nav.children, function (el) { if (el.matches('.kb-tab')) { var o = document.createElement('option'); o.value = el.dataset.kbGo; o.textContent = (el.querySelector('.kb-dot.bg-lime-500') ? '✓ ' : '') + (el.querySelector('span.flex-1') || el).textContent.trim(); grp.appendChild(o); } else if (el.textContent.trim()) { grp = document.createElement('optgroup'); grp.label = el.textContent.trim(); sel.appendChild(grp); } else grp = sel; });
-    nav.before(sel); sel.addEventListener('change', function () { go(sel.value); }); })();
-  document.addEventListener('click', function (e) { var b = e.target.closest('[data-kb-go]'); if (b) { go(b.dataset.kbGo); if (innerWidth < 1024) root.scrollIntoView({ behavior: 'smooth' }); } });
+    nav.before(sel); sel.addEventListener('change', function () { go(sel.value, true); }); })();
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-kb-go]'); if (b) { go(b.dataset.kbGo, true); if (innerWidth < 1024) root.scrollIntoView({ behavior: 'smooth' }); } });
   function fromHash() { var start = location.hash.slice(1); if (!start || !root.querySelector('[data-kb="' + start + '"]')) start = 'files'; go(start); }
   fromHash(); window.addEventListener('hashchange', fromHash);
 
   function progress() {
     var dots = root.querySelectorAll('.kb-dot'), done = 0; dots.forEach(function (d) { if (d.classList.contains('bg-lime-500')) done++; });
-    document.getElementById('kb-done').textContent = done;
+    document.getElementById('kb-done').textContent = Math.round(100 * done / K.total);
+    var ms = document.getElementById('kb-miss'), left = 0; if (ms) { ms.querySelectorAll('[data-miss]').forEach(function (b) { var d = root.querySelector('[data-dot="' + b.dataset.miss + '"]'); b.hidden = !!d && d.classList.contains('bg-lime-500'); if (!b.hidden) left++; }); ms.hidden = !left; }
     document.getElementById('kb-ring').setAttribute('stroke-dasharray', (97.4 * done / K.total).toFixed(1) + ' 97.4');
   }
   function dot(k, ok) { var so = document.querySelector('#kb-sel option[value="' + k + '"]'); if (so) so.textContent = (ok ? '✓ ' : '') + so.textContent.replace(/^✓ /, ''); var d = root.querySelector('[data-dot="' + k + '"]'); if (d) { d.classList.toggle('bg-lime-500', ok); d.classList.toggle('bg-ink-300', !ok); d.setAttribute('aria-label', (ok ? K.stFull : K.stEmpty) || ''); progress(); } }
 
+  // قسم كبير لم يصل مع الصفحة: يُجلب عند فتحه، وقبل أي عمل يقرأ صفوفه. ولا يُحفظ أبدًا قبل وصولها
+  var warming = {};
+  K.warm = function (form) {
+    if (form.dataset.cold === undefined) return Promise.resolve(form);
+    var k = form.dataset.section, g = k === 'pos_offers' ? 'services' : k; if (warming[g]) return warming[g].then(function () { return form; });
+    var msg = function (t, bad) { root.querySelectorAll('.kb-form[data-cold]').forEach(function (f) { if (f !== form && !(g === 'services' && /^(services|pos_offers)$/.test(f.dataset.section))) return; var m = f.querySelector('.kb-coldmsg'); m.textContent = t + ' '; if (bad) { var b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = K.again; b.onclick = function () { K.warm(f).catch(function () {}); }; m.appendChild(b); } }); };
+    msg(K.loading);
+    warming[g] = fetch(K.rowsU + '&k=' + encodeURIComponent(k), { credentials: 'same-origin' }).then(function (r) { if (!r.ok || r.redirected) throw new Error('rows'); return r.json(); }).then(function (j) {
+      if (!j.ok) throw new Error('rows'); var fs = [];
+      Object.keys(j.sec).forEach(function (s) {
+        var f = root.querySelector('.kb-form[data-section="' + s + '"]'); if (!f || f.dataset.cold === undefined) return;
+        (f.querySelector('.kb-scopes') || f.querySelector('.kb-rows')).innerHTML = j.sec[s].html; f.dataset.rev = j.sec[s].rev; delete f.dataset.cold; f.classList.add('kb-many'); var m = f.querySelector('.kb-coldmsg'); if (m) m.remove(); baseRows(f); fs.push(f);
+      });
+      var dl = document.getElementById('kb-offers'); if (dl && j.sec.services) dl.innerHTML = [].map.call(root.querySelectorAll('.kb-form[data-section="services"] [data-col="name"]'), function (i) { return i.value.trim() ? '<option value="' + esc(i.value.trim()) + '">' : ''; }).join('');
+      fs.forEach(function (f) { f.dispatchEvent(new Event('kb:warm')); }); return form;
+    });
+    var done = function () { delete warming[g]; }; warming[g].then(done, function () { done(); msg(K.rowsErr, true); }); return warming[g];
+  };
   // الحفظ التلقائي (بعد ما يبطّل كتابة بثانية)
-  function collect(form) {
+  function rowVals(row) { var o = {}; row.querySelectorAll('[data-col]').forEach(function (el) { o[el.dataset.col] = el.value; }); return o; }
+  function rowBlank(o) { return !Object.keys(o).some(function (k) { return k !== 'scope' && o[k].trim(); }) && !(o.scope || '').trim(); }
+  // رقم كل صف في النسخة المحفوظة ونصه وقتها: ما لم يتغير يُرسل رقمه وحده لا نصه
+  function baseRows(form) { form.__base = []; syncScopes(form); form.querySelectorAll('.kb-row').forEach(function (row) { if (row.dataset.i !== undefined && row.dataset.i !== '') { row.__i = +row.dataset.i; row.__v = JSON.stringify(rowVals(row)); form.__base.push([row]); } row.removeAttribute('data-i'); }); }
+  function rowsPatch(list) {
+    var out = [], last = null;
+    list.forEach(function (x) {
+      if (x[0].__i === undefined || x[0].__v !== x[1]) { out.push(JSON.parse(x[1])); last = null; return; }
+      if (last && last[1] === x[0].__i - 1) last[1]++; else { last = [x[0].__i, x[0].__i]; out.push(last); }
+    });
+    return JSON.stringify(out);
+  }
+  function collect(form, full) {
     var fd = new FormData(form);
     // الصفوف بتتبعت JSON واحد: آلاف الخانات المنفصلة PHP بيقطعها (max_input_vars) من غير ما يقول
-    syncScopes(form); var rows = []; form.querySelectorAll('.kb-row').forEach(function (row) { var o = {}; row.querySelectorAll('[data-col]').forEach(function (el) { o[el.dataset.col] = el.value; }); rows.push(o); });
-    if (rows.length) fd.append('rows_json', JSON.stringify(rows));
+    syncScopes(form); if (form.dataset.type === 'rows') {
+      var list = []; form.querySelectorAll('.kb-row').forEach(function (row) { var o = rowVals(row); if (!rowBlank(o)) list.push([row, JSON.stringify(o)]); });
+      form.__sent = list;
+      if (form.dataset.rev && !full && !form.__full) fd.append('rows_patch', rowsPatch(list)); else fd.append('rows_json', '[' + list.map(function (x) { return x[1]; }).join(',') + ']');
+    }
     fd.append('action', 'kb_save'); fd.append('section', form.dataset.section); fd.append('base', form.dataset.rev || ''); fd.append('_csrf', csrf()); return fd;
   }
   function syncScopes(form) { var oth = (form.querySelector('.kb-scopes') || {}).dataset; oth = oth ? oth.other : '';
@@ -41,23 +75,30 @@
   var timers = {};
   var pending = {}, inflight = 0;
   function mark(form, txt, bad) { var b = form.querySelector('.kb-saved'); if (!b) return; b.textContent = txt; b.classList.remove('opacity-0'); b.classList.toggle('kb-bad', !!bad); }
+  // بعد فشل نهائي: زر «أعد الحفظ» بجانب الحالة، ومحاولة تلقائية عند عودة الاتصال
+  function failed(form) { form.__failed = true; mark(form, K.notSaved + ' ', true); var b = form.querySelector('.kb-saved'); if (!b) return; var x = document.createElement('button'); x.type = 'button'; x.className = 'link kb-again'; x.textContent = K.saveAgain; x.onclick = function () { doSave(form); }; b.appendChild(x); }
+  window.addEventListener('online', function () { root.querySelectorAll('.kb-form').forEach(function (f) { if (f.__failed) doSave(f); }); });
   function doSave(form, force, tries) {
+    if (form.dataset.cold !== undefined) return K.warm(form).then(function () { return doSave(form, force, tries); }); // صفوفه لم تصل بعد: حفظها الآن يمحوها
     delete pending[form.dataset.section];
     if (form.__busy) { form.__again = true; pending[form.dataset.section] = form; return; } // حفظ واحد في كل مرة للقسم، حتى لا يُرسل التالي برقم نسخة قديم
-    form.__busy = true; inflight++;
+    form.__busy = true; form.__failed = false; inflight++;
     var counted = true, dec = function () { if (counted) { counted = false; inflight--; } };
     var next = function () { form.__busy = false; if (form.__again) { form.__again = false; doSave(form); } };
-    var fd = collect(form); if (force) fd.append('force', '1');
+    var fd = collect(form, force), sent = form.__sent; if (force) fd.append('force', '1');
     return post(fd).then(function (d) { dec(); setTimeout(next, 0);
       if (d.conflict) { mark(form, K.conflictT, true); if (form.__asking) return; form.__asking = true;
-        return ask(K.conflictQ).then(function (ok) { form.__asking = false; if (ok) doSave(form, true); else mark(form, K.notSaved, true); }); }
-      if (d.error) { mark(form, K.notSaved, true); say(d.error); return; }
+        if (K.merge && d.cur) return K.merge(form, d, current(form)).then(function (r) { form.__asking = false; if (!r) return failed(form); form.dataset.rev = d.rev; form.__full = true; applyData(form, r); });
+        return ask(K.conflictQ).then(function (ok) { form.__asking = false; if (ok) doSave(form, true); else failed(form); }); }
+      if (d.full && !form.__full) { form.__full = true; form.__again = true; return; } // تعذّر تركيب الصفوف من النسخة المحفوظة: يُرسل القسم كاملًا
+      if (d.error) { failed(form); say(d.error); return; }
       if (d.rev != null) form.dataset.rev = d.rev;
+      form.__full = !!d.rowsCut; if (sent) { (form.__base || []).forEach(function (x) { delete x[0].__i; }); sent.forEach(function (x, i) { x[0].__i = i; x[0].__v = x[1]; }); form.__base = sent; } // ومنها صف محذوف قد يعيده «تراجع»: رقمه القديم لم يعد صحيحًا
+      dropDraft(form);
       if (!form.__again && !pending[form.dataset.section]) { form.__dirty = false; (form.__saved || []).splice(0).forEach(function (f) { f(); }); }
-      var nw = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
-      if (d.soft) mark(form, d.soft, true); else mark(form, K.savedAt.replace('%s', p2(nw.getHours()) + ':' + p2(nw.getMinutes())), false); if (d.note) say(d.note);
+      if (d.soft) mark(form, d.soft, true); else mark(form, K.savedAt.replace('%s', d.at || ''), false); if (d.note) say(d.note);
       dot(form.dataset.section, !!d.filled);
-    }).catch(function () { dec(); form.__busy = false; if ((tries || 0) < 2) { mark(form, K.retrying, true); pending[form.dataset.section] = form; setTimeout(function () { doSave(form, force, (tries || 0) + 1); }, 3000); } else { mark(form, K.notSaved, true); say(K.err); } });
+    }).catch(function () { dec(); form.__busy = false; if ((tries || 0) < 2) { mark(form, K.retrying, true); pending[form.dataset.section] = form; setTimeout(function () { doSave(form, force, (tries || 0) + 1); }, 3000); } else { failed(form); say(K.err); } });
   }
   K.saveNow = function (form, cb) { (form.__saved = form.__saved || []).push(cb); form.__dirty = true; doSave(form); };
   function save(form) {
@@ -65,22 +106,26 @@
     timers[sec] = setTimeout(function () { doSave(form); }, 700);
   }
   // لا يضيع تعديل لم يكتمل حفظه: تنبيه عند المغادرة، وإرسال ما بقي عند إغلاق الصفحة
-  var delPend = null;
-  window.addEventListener('beforeunload', function (e) { if (Object.keys(pending).length || inflight > 0 || [].some.call(root.querySelectorAll('.kb-form'), function (f) { return f.__dirty; })) { e.preventDefault(); e.returnValue = ''; } });
-  window.addEventListener('pagehide', function () { Object.keys(pending).forEach(function (k) { clearTimeout(timers[k]); try { navigator.sendBeacon('index.php?p=knowledge', collect(pending[k])); } catch (e) {} }); pending = {};
+  var delPend = null, uploads = 0;
+  // المتصفح يرفض الإرسال الأخير فوق نحو 64 ك.ب: تبقى نسخة على الجهاز وتُعرض استعادتها في الزيارة التالية
+  function draftKey(f) { return 'kbDraft:' + K.who + ':' + f.dataset.section; }
+  function keepDraft(f) { try { localStorage.setItem(draftKey(f), JSON.stringify({ rev: f.dataset.rev || '', t: Date.now(), d: current(f) })); } catch (e) {} }
+  function dropDraft(f) { try { localStorage.removeItem(draftKey(f)); } catch (e) {} }
+  window.addEventListener('beforeunload', function (e) { if (Object.keys(pending).length || inflight > 0 || [].some.call(root.querySelectorAll('.kb-form,.kb-prev textarea'), function (f) { return f.__dirty; }) || uploads > 0) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', function () { root.querySelectorAll('.kb-form').forEach(function (f) { if (!f.__dirty || f.dataset.cold !== undefined) return; clearTimeout(timers[f.dataset.section]); var sent = false; try { sent = navigator.sendBeacon('index.php?p=knowledge', collect(f)); } catch (e) {} if (!sent) keepDraft(f); }); pending = {};
     if (delPend) { var f = new FormData(); f.append('action', 'kb_file_delete'); f.append('id', delPend.id); f.append('_csrf', csrf()); try { navigator.sendBeacon('index.php?p=knowledge', f); } catch (e) {} delPend = null; } });
   // النسخ السابقة من القسم
   root.addEventListener('click', function (e) { var hb = e.target.closest('.kb-hist'); if (!hb) return; var form = hb.closest('.kb-form'), fd = new FormData(); fd.append('action', 'kb_hist_list'); fd.append('section', form.dataset.section);
     post(fd).then(function (j) { if (!j.ok) return say(j.error || K.err);
       var d = document.createElement('dialog'); d.className = 'kb-hdlg';
       d.innerHTML = '<div class="kb-hdlg-h"><b>' + esc(K.histT) + '</b><button type="button" data-hx aria-label="' + esc(K.close) + '">×</button></div><p class="kb-hdlg-n">' + esc(K.histNote) + '</p>' +
-        (j.items.length ? '<ul>' + j.items.map(function (it) { return '<li><span><bdi dir="ltr">' + esc(it.at) + '</bdi>' + (it.by ? ' · ' + esc(it.by) : '') + ' · ' + Number(it.n).toLocaleString('en-US') + ' ' + esc(K.chars) + '</span><span class="kb-hbtns"><button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" data-hp="' + it.id + '" aria-expanded="false">' + esc(K.preview) + '</button><button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" data-hr="' + it.id + '">' + esc(K.histRestore) + '</button></span></li>'; }).join('') + '</ul>' : '<p class="kb-hdlg-e">' + esc(K.histNone) + '</p>');
+        (j.items.length ? '<ul>' + j.items.map(function (it) { return '<li><span><bdi dir="ltr">' + esc(it.at) + '</bdi>' + (it.by ? ' · ' + esc(it.by) : '') + ' · ' + Number(it.n).toLocaleString('en-US') + ' ' + esc(K.chars) + '</span><span class="kb-hbtns"><button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" data-hp="' + it.id + '" aria-expanded="false">' + esc(K.preview) + '</button><button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" data-hr="' + it.id + '" data-n="' + it.n + '">' + esc(K.histRestore) + '</button></span></li>'; }).join('') + '</ul>' : '<p class="kb-hdlg-e">' + esc(K.histNone) + '</p>');
       document.body.appendChild(d); d.showModal(); d.addEventListener('close', function () { d.remove(); });
       d.addEventListener('click', function (ev) { if (ev.target.closest('[data-hx]')) return d.close();
         var hp = ev.target.closest('[data-hp]'); if (hp) { var li = hp.closest('li'), pre = li.nextElementSibling; if (pre && pre.matches('.kb-hpre')) { pre.remove(); hp.textContent = K.preview; hp.setAttribute('aria-expanded', 'false'); return; }
-          hp.disabled = true; var fp = new FormData(); fp.append('action', 'kb_hist_get'); fp.append('id', hp.dataset.hp); post(fp).then(function (x) { hp.disabled = false; if (!x.ok) return say(x.error || K.err); var n = document.createElement('li'); n.className = 'kb-hpre'; var q = document.createElement('pre'); q.dir = 'auto'; q.textContent = x.text || K.histEmpty; n.appendChild(q); li.after(n); hp.textContent = K.hide; hp.setAttribute('aria-expanded', 'true'); }).catch(function () { hp.disabled = false; say(K.err); }); return; }
-        var r = ev.target.closest('[data-hr]'); if (!r) return; var id = r.dataset.hr; d.close();
-        ask(K.histQ).then(function (ok) { if (!ok) return; var f2 = new FormData(); f2.append('action', 'kb_hist_restore'); f2.append('id', id); f2.append('base', form.dataset.rev || '');
+          hp.disabled = true; var fp = new FormData(); fp.append('action', 'kb_hist_get'); fp.append('id', hp.dataset.hp); post(fp).then(function (x) { hp.disabled = false; if (!x.ok) return say(x.error || K.err); var n = document.createElement('li'); n.className = 'kb-hpre'; var q = document.createElement('pre'); q.dir = 'auto'; q.textContent = x.text || K.histEmpty; if (K.diff) K.diff(q, x.text || '', x.now || ''); n.appendChild(q); li.after(n); hp.textContent = K.hide; hp.setAttribute('aria-expanded', 'true'); }).catch(function () { hp.disabled = false; say(K.err); }); return; }
+        var r = ev.target.closest('[data-hr]'); if (!r) return; var id = r.dataset.hr, empty = r.dataset.n === '0'; d.close();
+        ask(empty ? K.histEmptyQ : K.histQ, { danger: empty }).then(function (ok) { if (!ok) return; var f2 = new FormData(); f2.append('action', 'kb_hist_restore'); f2.append('id', id); f2.append('base', form.dataset.rev || '');
           (function send() { return post(f2).then(function (x) { if (x.conflict) return ask(K.conflictQ).then(function (ok2) { if (ok2) { f2.set('force', '1'); return send(); } });
             if (!x.ok) return say(x.error || K.err); clearTimeout(timers[form.dataset.section]); delete pending[form.dataset.section]; form.__dirty = false; location.reload(); }); })().catch(function () { say(K.err); }); }); });
     }).catch(function () { say(K.err); }); });
@@ -90,23 +135,39 @@
     f.addEventListener('input', sv); f.addEventListener('change', sv);
     f.addEventListener('submit', function (e) { e.preventDefault(); });
   });
+  // قالب الصف محفوظ من البداية: «إضافة» تعمل في نطاق حُذفت كل خدماته
+  function blankRow(form) { var n = form.__tpl.cloneNode(true); n.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); return n; }
+  root.querySelectorAll('.kb-form[data-type="rows"]').forEach(function (f) { baseRows(f); var r0 = f.querySelector('.kb-row'); if (r0) f.__tpl = r0.cloneNode(true); });
+  // حذف صف: شريط «تراجع» سبع ثوانٍ في مكانه
+  function rowDelete(f, row) {
+    var o = rowVals(row), title = (o.name || o.q || o.offer || '').trim(), blank = null, bar = null, rows = row.parentNode;
+    if (!rowBlank(Object.assign({}, o, { scope: '' }))) {
+      bar = document.createElement('div'); bar.className = 'kb-undobar'; bar.setAttribute('role', 'status'); bar.innerHTML = '<span></span><button type="button"></button>';
+      bar.querySelector('span').textContent = K.rowDel.replace('%s', title.slice(0, 60)); bar.querySelector('button').textContent = K.undo;
+      var t = setTimeout(function () { bar.remove(); }, 7000);
+      bar.querySelector('button').onclick = function () { clearTimeout(t); bar.replaceWith(row); if (blank && blank.isConnected && rowBlank(Object.assign(rowVals(blank), { scope: '' }))) blank.remove(); save(f); var c = row.querySelector('[data-col]'); if (c) c.focus(); };
+      row.replaceWith(bar);
+    } else if (f.querySelectorAll('.kb-row').length > 1) row.remove();
+    if (!f.querySelector('.kb-row')) { blank = blankRow(f); rows.appendChild(blank); }
+    if (bar) bar.querySelector('button').focus();
+    save(f);
+  }
   // صفوف الخدمات والأسئلة
   root.addEventListener('click', function (e) {
     var add = e.target.closest('.kb-add');
     if (add) {
-      var form = add.closest('form'), rows = (add.closest('.kb-scope') || form).querySelector('.kb-rows'), last = rows.querySelector('.kb-row:last-child');
-      var n = last.cloneNode(true); n.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); rows.appendChild(n); n.querySelector('[data-col]').focus(); return;
+      var form = add.closest('form'), rows = (add.closest('.kb-scope') || form).querySelector('.kb-rows'), n = blankRow(form); rows.appendChild(n); n.querySelector('[data-col]').focus(); return;
     }
     var sa = e.target.closest('.kb-sc-add');
     if (sa) { var f0 = sa.closest('form'), box0 = f0.querySelector('.kb-scopes'), g0 = box0.querySelector('.kb-scope').cloneNode(true);
-      g0.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); else r.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); });
-      var nm = g0.querySelector('.kb-sc-name'); nm.value = ''; box0.insertBefore(g0, box0.firstChild); nm.focus(); return; }
+      var gr = g0.querySelector('.kb-rows'); gr.replaceChildren(blankRow(f0));
+      var nm = g0.querySelector('.kb-sc-name'); nm.value = ''; g0.querySelector('.kb-sc-n').textContent = '0'; box0.appendChild(g0); nm.focus(); return; }
     var sd = e.target.closest('.kb-sc-del');
     if (sd) { var f1 = sd.closest('form'), g1 = sd.closest('.kb-scope'); ask(K.scDel, { danger: true }).then(function (ok) { if (!ok) return;
       if (f1.querySelectorAll('.kb-scope').length > 1) g1.remove(); else { g1.querySelectorAll('.kb-row').forEach(function (r, i) { if (i) r.remove(); else r.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); }); g1.querySelector('.kb-sc-name').value = ''; }
       save(f1); }); return; }
     var del = e.target.closest('.kb-del');
-    if (del) { var f = del.closest('form'), row = del.closest('.kb-row'); if (f.querySelectorAll('.kb-row').length > 1) row.remove(); else row.querySelectorAll('[data-col]').forEach(function (x) { x.value = ''; }); save(f); }
+    if (del) { var f = del.closest('form'), row = del.closest('.kb-row'); rowDelete(f, row); }
   });
   /* ---------- الملء/التحديث بالذكاء الاصطناعي: اقتراح الأول، ومفيش حفظ غير لما المستخدم يعتمد ---------- */
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -120,8 +181,10 @@
     });
     return o;
   }
+  K.api = { post: post, say: say, ask: ask, esc: esc, current: current, apply: function (f, d) { applyData(f, d); }, blankRow: blankRow, save: save, rowVals: rowVals, rowBlank: rowBlank, dot: dot };
   function undoKey(form) { return 'kbUndo:' + form.dataset.section; }
   function applyData(form, d, undo) {
+    if (form.dataset.cold !== undefined) return K.warm(form).then(function () { applyData(form, d, undo); }).catch(function () { say(K.rowsErr); });
     var type = form.dataset.type;
     if (type === 'rows' && form.querySelector('.kb-scopes')) { var fd2 = new FormData(); fd2.append('action', 'kb_save'); fd2.append('section', form.dataset.section); fd2.append('rows_json', JSON.stringify(d.rows || [])); fd2.append('base', form.dataset.rev || '');
       var send = function (force) { if (force) fd2.set('force', '1'); return post(fd2).then(function (j) {
@@ -224,6 +287,7 @@
   // ملء قسم؛ ينفع يتوقف في أي لحظة (form.__ac)
   var STOP = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
   function fill(form, mode) {
+    if (form.dataset.cold !== undefined) return K.warm(form).then(function () { return fill(form, mode); }, function () { say(K.rowsErr); return false; });
     var btn = form.querySelector('.kb-fill'), ico = btn.innerHTML;
     var ac = window.AbortController ? new AbortController() : null; form.__ac = ac;
     btn.classList.add('kb-running', '!border-red-200', '!bg-red-50', '!text-red-700'); btn.innerHTML = STOP + '<span></span>'; btn.querySelector('span').textContent = K.filling + ' · ' + K.stop; btn.title = K.stop;
@@ -278,6 +342,16 @@
     }).finally(function () { form.__ac = null; if (prog && prog.remove) prog.remove(); btn.classList.remove('kb-running', '!border-red-200', '!bg-red-50', '!text-red-700'); btn.innerHTML = ico; btn.title = K.aiCost || ''; });
   }
   root.querySelectorAll('.kb-form').forEach(function (f) { if (!f.querySelector('.kb-scopes')) return; try { var u = JSON.parse(sessionStorage.getItem(undoKey(f)) || 'null'); if (u && u.d && u.rev === f.dataset.rev) { f.__undo = u.d; f.querySelector('.kb-undo').classList.remove('hidden'); } else sessionStorage.removeItem(undoKey(f)); } catch (e) {} });
+  // تعديل بقي على الجهاز لأن الصفحة أُغلقت قبل إرساله
+  if (K.canEdit) root.querySelectorAll('.kb-form').forEach(function (f) {
+    var x = null; try { x = JSON.parse(localStorage.getItem(draftKey(f)) || 'null'); } catch (e) {}
+    if (!x || !x.d) return; if (Date.now() - x.t > 7 * 864e5 || (f.dataset.cold === undefined && JSON.stringify(x.d) === JSON.stringify(current(f)))) return dropDraft(f);
+    var b = document.createElement('div'); b.className = 'kb-undobar kb-draft'; b.setAttribute('role', 'status');
+    b.innerHTML = '<span>' + esc(K.draftT + (x.rev !== (f.dataset.rev || '') ? ' ' + K.draftOld : '')) + '</span><button type="button" data-y>' + esc(K.draftY) + '</button><button type="button" data-n>' + esc(K.dismiss) + '</button>';
+    f.prepend(b); go(f.dataset.section);
+    b.querySelector('[data-y]').onclick = function () { b.remove(); applyData(f, x.d); if (f.querySelector('.kb-scopes')) dropDraft(f); };
+    b.querySelector('[data-n]').onclick = function () { b.remove(); dropDraft(f); };
+  });
   root.addEventListener('click', function (e) {
     var b = e.target.closest('.kb-fill'); if (b) { var fm = b.closest('form'); if (fm.__ac) { fm.__ac.abort(); return; } fill(fm, 'update'); return; }
     var u = e.target.closest('.kb-undo');
@@ -415,16 +489,17 @@
   }
   function upload(files, replace, opt) {
     opt = opt || {};
-    var okAny = false, bad = false;
+    var okAny = false, bad = false; uploads++;
     // ملف ورا التاني (الـ OCR تقيل)، ونحدّث الصفحة مرة واحدة في الآخر
     [].slice.call(files).reduce(function (chain, file) { return chain.then(function () { return one(file); }); }, Promise.resolve())
-      .then(function () { if (!okAny) return; if (!bad) { location.hash = 'files'; location.reload(); return; }
-        // بعضها فشل: نجلب القائمة وحدها لتظهر الملفات الناجحة بأزرارها، وتبقى رسائل الفشل فوقها
-        return fetch('index.php?p=knowledge', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) { var nl = new DOMParser().parseFromString(h, 'text/html').getElementById('kb-files'); if (!nl) return; var errs = [].filter.call(list.children, function (x) { return x.classList.contains('bg-red-50'); }); list.replaceChildren.apply(list, errs.concat([].slice.call(nl.children))); if (delPend) { var nr = list.querySelector('.kb-file[data-id="' + delPend.id + '"]'); if (nr) { nr.before(delPend.bar); nr.classList.add('hidden'); delPend.row = nr; } } dot('files', !!list.querySelector('.kb-file')); }).catch(function () {}); });
+      .then(function () { uploads--; if (!okAny) return;
+        // نجلب القائمة وحدها: لا يضيع نص مفتوح ولا قسم لم يُحفظ، وتبقى رسائل الفشل فوقها
+        return fetch('index.php?p=knowledge', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) { var nd = new DOMParser().parseFromString(h, 'text/html'), nl = nd.getElementById('kb-files'); if (!nl) return; var errs = [].filter.call(list.children, function (x) { return x.classList.contains('bg-red-50'); }); var open = {}, keep = [].filter.call(list.children, function (x) { return x.__up; }); list.querySelectorAll('.kb-file').forEach(function (x) { var ta = x.querySelector('.kb-prev textarea'); if (ta && (ta.__dirty || String(x.dataset.id) !== String(replace || ''))) open[x.dataset.id] = x; }); if (K.filesReset) K.filesReset(nd);
+          list.replaceChildren.apply(list, keep.concat(errs, [].map.call(nl.children, function (x) { return open[x.dataset.id] || x; }))); var fnb = root.querySelector('.kb-fn'), nfn = nd.querySelector('.kb-fn'); if (fnb && nfn) fnb.textContent = nfn.textContent; if (delPend) { var nr = list.querySelector('.kb-file[data-id="' + delPend.id + '"]'); if (nr) { nr.before(delPend.bar); nr.classList.add('hidden'); delPend.row = nr; } } dot('files', !!list.querySelector('.kb-file')); }).catch(function () {}); });
     function one(file) {
       var ph = document.createElement('div'); ph.className = 'rounded-xl border border-brand-200 bg-brand-50/50 p-3 text-sm flex items-center gap-3';
       ph.innerHTML = '<svg class="w-4 h-4 animate-spin text-brand-600" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".25" stroke-width="3"/><path d="M21 12a9 9 0 00-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="flex-1 truncate"></span><span class="text-xs text-ink-500"></span>';
-      ph.querySelector('span').textContent = file.name; var st = ph.querySelectorAll('span')[1]; st.textContent = K.uploading; list.prepend(ph);
+      ph.querySelector('span').textContent = file.name; var st = ph.querySelectorAll('span')[1]; st.textContent = K.uploading; ph.__up = true; list.prepend(ph); var doneUp = function (v) { ph.__up = false; return v; };
       // الملفات الكبيرة وPDF وWord/PowerPoint/Excel: القارئ الكبير (صفحة صفحة، مع قراءة الصور، ويتحفظ أول بأول ويكمّل بعد أي انقطاع)
       if (!opt.fromOrig && window.KBBig && KBBig.supports(file) && (file.size > (K.maxUp || 15728640) || /\.(pdf|docx|pptx|xlsx)$/i.test(file.name))) {
         var nf = function (n) { return Number(n || 0).toLocaleString('en-US'); };
@@ -433,7 +508,7 @@
         } }).then(function (d) {
           okAny = true; ph.className = 'rounded-xl border border-lime-200 bg-lime-50 p-3 text-sm flex items-center gap-3'; st.textContent = '✓ ' + K.bigChars.replace('%s', nf(d.chars));
           if (file.size <= 15728640 && typeof chunkUp === 'function') return chunkUp(d.id, file).catch(function () {});
-        }).catch(function (e) { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = file.name + ': ' + ((e && e.kb) ? e.message : K.bigFail); });
+        }).catch(function (e) { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = file.name + ': ' + ((e && e.kb) ? e.message : K.bigFail); }).then(doneUp);
       }
       var fd = new FormData(); fd.append('action', 'kb_upload'); fd.append('file', file); if (replace) fd.append('replace', replace);
       // PDF والصور: المتصفح بيطلّع النص الأول (PDF.js / OCR) عشان مانستخدمش الذكاء الاصطناعي
@@ -463,7 +538,7 @@
       }).then(function (d) {
         if (d.error) { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = d.error; return; }
         okAny = true; ph.className = 'rounded-xl border border-lime-200 bg-lime-50 p-3 text-sm flex items-center gap-3'; st.textContent = '✓ ' + K.bigChars.replace('%s', Number(d.chars || 0).toLocaleString('en-US'));
-      }).catch(function () { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = file.name + ': ' + K.err; });
+      }).catch(function () { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = file.name + ': ' + K.err; }).then(doneUp);
     }
   }
   if (input) input.addEventListener('change', function () { upload(input.files); input.value = ''; });
@@ -499,6 +574,11 @@
           .catch(function () { rb.disabled = false; rb.innerHTML = old; say(K.err); }); });
         return;
       }
+      if (e.target.closest('.kb-resume')) { // الملف على جهاز المستخدم: يختاره مرة أخرى فتكمل القراءة من آخر موضع
+        var rp = document.createElement('input'); rp.type = 'file'; rp.accept = input ? input.accept : '';
+        rp.onchange = function () { var fl = rp.files[0]; if (!fl) return; if (row.dataset.fp && [fl.name, fl.size, fl.lastModified || 0].join('|') !== row.dataset.fp) return say(K.sameFile.replace('%s', row.dataset.fp.split('|')[0])); upload([fl]); };
+        rp.click(); return;
+      }
       if (e.target.closest('.kb-reread')) {
         var btn = e.target.closest('.kb-reread'); btn.disabled = true;
         reread(row).then(function (ok) {
@@ -516,6 +596,7 @@
         // النص الكامل، وتقدر تعدّله (تمسح سطور الـ OCR اللي ملهاش معنى مثلًا) وتنزّله
         var g = new FormData(); g.append('action', 'kb_file_get'); g.append('id', row.dataset.id);
         post(g).then(function (d) {
+          if (d && d.paged && K.pager) return K.pager(row, pv, d);
           if (!d || d.error) { pv.dataset.full = ''; pv.innerHTML = '<p class="text-xs text-red-600"></p>'; pv.querySelector('p').textContent = (d && d.error) || K.getErr; return; }
           var fname = ((row.querySelector('.kb-name') || {}).textContent || 'text').trim().replace(/[\\\/:*?"<>|]+/g, '_').slice(0, 80) || 'text';
           var dlBtn = function () { return '<button type="button" class="kb-dl btn-ghost !py-1.5 !text-xs border border-ink-200">' + esc(K.dlTxt) + '</button>'; };
@@ -527,11 +608,11 @@
           pv.innerHTML = '<p class="text-xs text-ink-500 mb-2"></p><textarea class="input !mt-0 text-xs font-mono w-full resize-y max-h-[32rem]" rows="18" dir="auto"></textarea><div class="flex flex-wrap items-center gap-3 mt-2"><button type="button" class="kb-save-txt btn-primary !py-1.5 !text-xs"></button>' + dlBtn() + '<span class="kb-cnt text-xs text-ink-500"></span></div>';
           pv.querySelector('p').textContent = K.editHint; var ta = pv.querySelector('textarea'), cnt = pv.querySelector('.kb-cnt'), btn = pv.querySelector('.kb-save-txt');
           ta.value = d.content; btn.textContent = K.saveText;
-          var upd = function () { cnt.textContent = ta.value.length.toLocaleString('en-US') + ' ' + K.chars; }; upd(); ta.addEventListener('input', upd);
+          var upd = function () { cnt.textContent = ta.value.length.toLocaleString('en-US') + ' ' + K.chars; }; upd(); ta.addEventListener('input', function () { upd(); ta.__dirty = true; });
           pv.querySelector('.kb-dl').onclick = function () { doDl(ta.value); };
           btn.onclick = function () {
-            var f = new FormData(); f.append('action', 'kb_file_save'); f.append('id', row.dataset.id); f.append('content', ta.value);
-            btn.disabled = true; post(f).then(function (r) { btn.disabled = false; cnt.textContent = (r && r.ok ? '✓ ' + K.saved + ' · ' : (r && r.error ? r.error + ' · ' : '')) + ta.value.length.toLocaleString('en-US') + ' ' + K.chars; }).catch(function () { btn.disabled = false; say(K.err); });
+            var f = new FormData(); f.append('action', 'kb_file_save'); f.append('id', row.dataset.id); f.append('content', ta.value); var was = ta.value;
+            btn.disabled = true; post(f).then(function (r) { btn.disabled = false; if (r && r.ok && ta.value === was) ta.__dirty = false; cnt.textContent = (r && r.ok ? '✓ ' + K.saved + ' · ' : (r && r.error ? r.error + ' · ' : '')) + ta.value.length.toLocaleString('en-US') + ' ' + K.chars; }).catch(function () { btn.disabled = false; say(K.err); });
           };
         }).catch(function () { pv.dataset.full = ''; pv.innerHTML = '<p class="text-xs text-red-600">' + esc(K.getErr) + '</p>'; });
         return;
@@ -555,8 +636,9 @@
   // قائمة التصدير تُغلق بالنقر خارجها وبمفتاح Escape
   var exp = document.getElementById('kb-exp'); if (exp) { document.addEventListener('click', function (e) { if (exp.open && (!exp.contains(e.target) || e.target.closest('a'))) exp.open = false; }); exp.addEventListener('keydown', function (e) { if (e.key === 'Escape' && exp.open) { exp.open = false; exp.querySelector('summary').focus(); } }); }
   document.querySelectorAll('#kb-samples button').forEach(function (b) { b.addEventListener('click', function () { msg.value = b.textContent; msg.focus(); }); });
+  if (msg) msg.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!run.disabled) run.click(); } });
   if (run) run.addEventListener('click', function () {
-    if (!msg.value.trim()) { msg.focus(); return; }
+    var me = document.getElementById('kb-msg-err'), no = !msg.value.trim(); if (me) me.hidden = !no; if (no) { msg.setAttribute('aria-invalid', 'true'); msg.setAttribute('aria-describedby', 'kb-msg-err'); msg.focus(); return; } msg.removeAttribute('aria-invalid');
     run.disabled = true; out.innerHTML = '<div class="rounded-2xl border border-ink-200 bg-ink-50 p-4 text-sm text-ink-500 animate-pulse">…</div>';
     var fd = new FormData(); fd.append('action', 'kb_test'); fd.append('message', msg.value); fd.append('channel', ch);
     post(fd).then(function (d) {

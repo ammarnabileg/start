@@ -181,7 +181,7 @@
     if (/\{[a-z_]+\}/i.test(txt)) issues.push(T.cVar);
     if (/\[[^\]]{2,30}\]/.test(txt)) issues.push(T.cFill);
     var wi = document.getElementById('whenInput'), md = document.querySelector('input.mode:checked');
-    if (wi && wi.value && (!md || md.value === 'schedule') && (X.black || []).length) { var wd = new Date(wi.value), dw = wd.getDay(), hm = wi.value.slice(11, 16); if ((X.black || []).some(function (b) { return b.days.indexOf(dw) > -1 && hm >= b.from && hm < b.to; })) issues.push(T.cBlack); }
+    if (wi && wi.value && (!md || md.value === 'schedule') && (X.black || []).length) { if (window.cpBlack && cpBlack(new Date(wi.value))) issues.push(T.cBlack); }
     if (!issues.length && document.querySelector('input[name="accounts[]"]:checked')) ok.push(T.cOk);
     chk.innerHTML = issues.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 px-2 py-0.5">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(x) + '</span>'; }).join('') +
       ok.map(function (x) { return '<span class="inline-flex items-center gap-1 rounded-full bg-lime-50 border border-lime-200 text-lime-800 px-2 py-0.5">✓ ' + esc(x) + '</span>'; }).join('') + (s.some(bad) ? '<button type="button" class="link" data-fixall>' + esc(T.fixT) + '</button>' : '');
@@ -230,7 +230,7 @@
       '<label class="block">' + esc(T.pos) + '<select id="cpt-pos" class="input !py-1 text-xs">' + [['br', T.posBR], ['bl', T.posBL], ['tr', T.posTR], ['tl', T.posTL]].map(function (o) { return '<option value="' + o[0] + '"' + (BR.pos === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>' +
       '<label class="block">' + esc(T.wm) + '<input id="cpt-wm" class="input !py-1 text-xs" dir="auto" value="' + esc(BR.wm || '') + '" placeholder="@yourbrand"></label>' +
       '<label class="block">' + esc(T.size) + '<input type="range" id="cpt-size" min="8" max="30" value="' + (BR.size || 16) + '" class="w-full"></label>' +
-      '<label class="flex items-center gap-2"><input type="checkbox" id="cpt-frame" class="rounded"' + (BR.frame ? ' checked' : '') + '> ' + esc(T.frame) + ' <input type="color" id="cpt-color" value="' + (BR.color || '#078A4C') + '" class="h-7 w-10 rounded"></label></div>' +
+      '<label class="flex items-center gap-2"><input type="checkbox" id="cpt-frame" class="rounded"' + (BR.frame ? ' checked' : '') + '> ' + esc(T.frame) + ' <input type="color" id="cpt-color" value="' + (BR.color || '#078248') + '" class="h-7 w-10 rounded"></label></div>' +
       (BR.logo ? '<div class="mt-2 flex items-center gap-2 text-[11px] text-ink-500"><img src="' + BR.logo + '" class="h-8 rounded bg-white border border-ink-200 p-0.5"> ✓</div>' : '') +
       '<div id="cpt-prev" class="mt-2"></div><button type="button" class="btn-primary !py-1.5 !text-xs w-full mt-2" data-x="brandgo">' + esc(T.apply) + '</button>');
     ['cpt-pos', 'cpt-wm', 'cpt-size', 'cpt-frame', 'cpt-color'].forEach(function (id) { var el = document.getElementById(id); if (el) { el.addEventListener('input', function () { readBR(); saveBR(); brandPreview(); }); el.addEventListener('change', function () { readBR(); saveBR(); brandPreview(); }); } }); brandPreview();
@@ -244,7 +244,7 @@
       img.onload = function () {
         var W = img.width, H = img.height, c = document.createElement('canvas'), x = c.getContext('2d'), pad = BR.frame ? Math.round(Math.min(W, H) * 0.035) : 0;
         c.width = W + pad * 2; c.height = H + pad * 2;
-        if (pad) { x.fillStyle = BR.color || '#078A4C'; x.fillRect(0, 0, c.width, c.height); }
+        if (pad) { x.fillStyle = BR.color || '#078248'; x.fillRect(0, 0, c.width, c.height); }
         x.drawImage(img, pad, pad, W, H);
         var m = Math.round(Math.min(W, H) * 0.03), pos = BR.pos || 'br', sz = (BR.size || 16) / 100;
         function place(w, h) { return { x: pos[1] === 'r' ? c.width - pad - m - w : pad + m, y: pos[0] === 'b' ? c.height - pad - m - h : pad + m }; }

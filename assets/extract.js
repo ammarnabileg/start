@@ -22,6 +22,7 @@
     worker = loadTess().then(function (T) {
       return T.createWorker(['ara', 'eng'], 1, { logger: function (m) { if (m.status === 'recognizing text' && onProgress) onProgress(m.progress); } });
     });
+    worker.catch(function () { worker = tessP = null; }); // انقطاع الشبكة لا يعطّل القراءة حتى تحديث الصفحة
     return worker;
   }
   // OCR: نسيب السطور اللي Tesseract واثق منها بس (اللوجوهات والرسومات بتطلع حروف عشوائية)

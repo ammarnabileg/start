@@ -8,6 +8,7 @@
 /* ---------- حماية المال: المبالغ، والملكية، ومنع التكرار ---------- */
 
 /** عدد خانات الكسور التي تقبلها منصات الإعلانات لهذه العملة */
+/** منازل المبلغ المرسل للمنصة. الدينار بمنزلتين أيضًا: Meta تقبله بجزء من مئة (معامل 100 لـBHD وJOD) */
 function ads_cur_decimals(string $cur): int
 {
     return in_array(strtoupper($cur), ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'ISK', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'TWD', 'CRC'], true) ? 0 : 2;
@@ -16,6 +17,7 @@ function ads_cur_decimals(string $cur): int
 /** حد أعلى يمنع خطأ الكتابة (أصفار زائدة)، لا سياسة إنفاق */
 function ads_budget_cap(string $cur): float
 {
+    if (in_array(strtoupper($cur), ['KWD', 'BHD', 'OMR', 'JOD'], true)) return 300000.0; // الدينار أعلى قيمة، فالسقف أقل
     return in_array(strtoupper($cur), ['JPY', 'KRW', 'VND', 'CLP', 'PYG', 'UGX', 'XAF', 'XOF', 'IDR', 'COP', 'HUF', 'IQD', 'LBP', 'SYP', 'NGN', 'PKR', 'INR'], true) ? 100000000.0 : 1000000.0;
 }
 
@@ -27,10 +29,12 @@ function ads_amount($raw, string $cur = '', ?string &$err = null, float $min = 0
         '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٫' => '.', '٬' => ',', '،' => ',']);
     $v = (string)preg_replace('/[\s\x{00A0}\x{200E}\x{200F}]+/u', '', $v);
     if ($v === '') { $err = t('اكتب المبلغ.'); return null; }
-    if (strpos($v, '.') !== false || preg_match('/^\d{1,3}(,\d{3})+$/', $v)) $v = str_replace(',', '', $v);
-    else $v = str_replace(',', '.', $v);
+    // الفاصل الأخير هو العشري حين يجتمع الاثنان: 1,250.50 و1.250,50 مبلغ واحد. وأي تجميع آخر (12,5.0) يُرفض بدل أن يُخمَّن
+    if (preg_match('/^\d{1,3}(,\d{3})+(\.\d+)?$/', $v)) $v = str_replace(',', '', $v);
+    elseif (preg_match('/^\d{1,3}(\.\d{3})+,\d+$/', $v) || preg_match('/^\d{1,3}(\.\d{3}){2,}$/', $v)) $v = strtr($v, ['.' => '', ',' => '.']);
+    elseif (preg_match('/^\d+,\d+$/', $v)) $v = str_replace(',', '.', $v);
     if (!preg_match('/^\d+(\.\d+)?$/', $v)) { $err = t('المبلغ غير صحيح. اكتب رقمًا مثل 50 أو 1,250.'); return null; }
-    $n = round((float)$v, ads_cur_decimals($cur));
+    $q = pow(10, ads_cur_decimals($cur)); $n = floor((float)$v * $q + 1e-6) / $q; // إلى الأسفل دائمًا: لا يُرسل للمنصة أكثر مما كُتب
     if ($n <= 0) { $err = t('اكتب مبلغًا أكبر من صفر.'); return null; }
     if ($min > 0 && $n < $min) { $err = t('أقل مبلغ تقبله المنصة هو %s.', ads_money($min, $cur)); return null; }
     if ($n > ads_budget_cap($cur)) { $err = t('المبلغ أكبر من الحد المسموح به هنا (%s). راجع عدد الأصفار.', ads_money(ads_budget_cap($cur), $cur)); return null; }
@@ -90,7 +94,7 @@ function ads_once(string $token, callable $fn): array
     if ($state !== 'new') return [$state, $old];
     $end = function (?array $v) use ($key, $token) { setting_json_edit($key, function (array $m) use ($token, $v) { if ($v === null) unset($m[$token]); else $m[$token] = $v + ['t' => time()]; return $m; }); };
     try { $r = (array)$fn(); }
-    catch (Throwable $ex) { $end(ads_unknown($ex) ? ['s' => 'unknown'] : null); throw $ex; }
+    catch (Throwable $ex) { $end(ads_unknown($ex) || (int)($ex->status ?? 0) === 409 ? ['s' => 'unknown'] : null); throw $ex; }
     $end(['s' => 'done']);
     return ['ok', $r];
 }
@@ -498,7 +502,7 @@ function ads_count(int $n, string $kind = 'ad'): string
 }
 function ads_period_text(string $f, string $t): string
 {
-    return $f === $t ? $f : t('من %s إلى %s', $f, $t);
+    $f = day_txt($f); $t = day_txt($t); return $f === $t ? $f : t('من %s إلى %s', $f, $t);
 }
 
 /** حملة واحدة بمجموعاتها وإعلاناتها، ومعاها أرقام يوم بيوم */
@@ -519,6 +523,32 @@ function ads_campaign_tree(Zernio $z, string $campaignId, string $from, string $
 function ads_set_campaign_status(Zernio $z, string $campaignId, string $platform, string $status): array
 {
     return $z->request('PUT', '/v1/ads/campaigns/' . rawurlencode($campaignId) . '/status', [], ['status' => $status, 'platform' => $platform]);
+}
+
+/** مشروع حملة جديد. الطلب نفسه من العضو نفسه خلال 10 ثوانٍ (ضغطتان) يعيد المشروع الأول ولا ينشئ ثانيًا */
+function ab_create_once(int $wid, array $data, string $name): int
+{
+    $u = (int)(current_user()['id'] ?? 0); $nm = mb_substr($name, 0, 200); $lk = ai_lock('abnew' . $u, $wid, 10);
+    $flat = function (string $js): string { return (string)preg_replace('/"id":"[sa][0-9a-f]{6}"/', '""', $js); }; // معرّفات المجموعات والإعلانات عشوائية
+    try {
+        $st = db()->prepare('SELECT id, data FROM ad_builds WHERE workspace_id = ? AND created_by = ? AND name = ? AND created_at > NOW() - INTERVAL 10 SECOND ORDER BY id DESC LIMIT 5'); $st->execute([$wid, $u, $nm]);
+        $me = $flat((string)json_encode($data, JSON_UNESCAPED_UNICODE)); foreach ($st->fetchAll() as $r) if ($flat((string)$r['data']) === $me) return (int)$r['id'];
+        return ab_create($wid, $data, $name);
+    } finally { if ($lk) ai_unlock('abnew' . $u, $wid); }
+}
+
+/** تغيير حالة عدة حملات معًا: [مفتاح => [رقم الحملة، المنصة]]، ويعيد لكل مفتاح null عند النجاح أو الخطأ */
+function ads_set_status_many(Zernio $z, array $list, string $status): array
+{
+    $rq = []; foreach ($list as $k => [$id, $pf]) $rq[$k] = ['PUT', '/v1/ads/campaigns/' . rawurlencode($id) . '/status', ['status' => $status, 'platform' => $pf]];
+    return array_map(function ($x) { return $x instanceof ZernioException ? $x : null; }, $z->writeMany($rq));
+}
+/** حسابات توقيتها غير توقيت الشركة: [اسم الحساب => توقيته]. أيام المنصة تُحسب بتوقيت الحساب، فيختلف رقم «اليوم» عن مدير الإعلانات */
+function ads_other_zones(array $accounts, string $tz): array
+{
+    $o = []; $of = function (string $z): ?int { try { return (new DateTime('now', new DateTimeZone($z)))->getOffset(); } catch (Throwable $e) { return null; } }; $me = $of($tz);
+    foreach ($accounts as $a) { $z = trim((string)($a['timezoneName'] ?? $a['timezone'] ?? $a['timeZone'] ?? '')); if ($z !== '' && ($x = $of($z)) !== null && $x !== $me) $o[(string)($a['name'] ?? $a['id'] ?? '')] = $z; }
+    return $o;
 }
 
 /** المنصات التي تنسخ الحملة بمجموعاتها وإعلاناتها. Google تنسخ Performance Max وحدها ولا تصلنا نوع الحملة، فلا نعرضه لها */
@@ -686,7 +716,7 @@ function ads_money($v, ?string $cur = null): string
 {
     $n = (float)$v;
     $d = ads_cur_decimals((string)$cur);
-    $s = number_format($n, $d === 0 || $n == floor($n) && abs($n) >= 1000 ? 0 : 2); // الكسور تبقى ظاهرة في المبالغ الكبيرة
+    $s = number_format($n, $d === 0 || $n == floor($n) && abs($n) >= 1000 ? 0 : (vendors_dec3((string)$cur) ? 3 : 2)); // الكسور تبقى ظاهرة في المبالغ الكبيرة
     return $cur ? $s . ' ' . $cur : $s;
 }
 

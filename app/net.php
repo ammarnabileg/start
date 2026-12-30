@@ -4,6 +4,27 @@
  * في الديمو: ممنوع أي اتصال خارجي — الطلب بيتوجّه لعنوان مقفول محليًا فيفشل فورًا
  * (حاجز أخير؛ الخدمات نفسها ليها محاكاة في app/demo/sim.php قبل ما توصل هنا).
  */
+/** WebP ثابتة (غير متحركة) */
+function webp_still(string $path): bool
+{
+    $h = (string)@file_get_contents($path, false, null, 0, 32); if (strlen($h) < 21 || substr($h, 0, 4) !== 'RIFF' || substr($h, 8, 4) !== 'WEBP') return false;
+    return !(substr($h, 12, 4) === 'VP8X' && (ord($h[20]) & 2));
+}
+/** إنستغرام ومنصات أخرى ترفض WebP: نسخة JPG، أو PNG إن كان فيها شفافية. null = ليست WebP ثابتة أو تعذّر التحويل، فيُرسل الأصل. على المستدعي حذف الملف */
+function webp_convert(string $path): ?string
+{
+    if (!function_exists('imagecreatefromwebp') || !webp_still($path)) return null;
+    $gi = @getimagesize($path); if (!$gi || $gi[0] * $gi[1] > 50000000) return null;
+    $m = trim((string)ini_get('memory_limit')); if ($m !== '-1' && (int)$m < 512 && $gi[0] * $gi[1] > 8000000) @ini_set('memory_limit', '512M');
+    $im = @imagecreatefromwebp($path); if (!$im) return null;
+    $h = (string)file_get_contents($path, false, null, 0, 32); $k = substr($h, 12, 4); $clear = false; // الشفافية محتملة: نتأكد من البكسلات
+    if ($k === 'VP8L' || ($k === 'VP8X' && (ord($h[20]) & 16))) { $w = imagesx($im); $hh = imagesy($im); $sx = max(1, intdiv($w, 400)); $sy = max(1, intdiv($hh, 400)); for ($y = 0; $y < $hh && !$clear; $y += $sy) for ($x = 0; $x < $w; $x += $sx) if (((imagecolorat($im, $x, $y) >> 24) & 127) > 2) { $clear = true; break; } }
+    $out = (string)tempnam(sys_get_temp_dir(), 'wj'); if ($clear) imagesavealpha($im, true);
+    $ok = $clear ? @imagepng($im, $out, 7) : @imagejpeg($im, $out, 92); imagedestroy($im);
+    if (!$ok || !@filesize($out)) { @unlink($out); return null; }
+    return $out;
+}
+
 function net_curl_init(?string $url = null)
 {
     if (defined('DEMO_MODE') && DEMO_MODE) {
@@ -50,7 +71,7 @@ function safe_fetch(string $url, array $o = []): array
         curl_setopt_array($ch, [
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => (int)($o['timeout'] ?? 12), CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_RESOLVE => [$host . ':' . $port . ':' . $ips[0]],
-            CURLOPT_USERAGENT => (string)($o['ua'] ?? 'Mozilla/5.0 (compatible; AIPush/1.0)'),
+            CURLOPT_USERAGENT => (string)($o['ua'] ?? 'Mozilla/5.0 (compatible; link-check)'),
             CURLOPT_HTTPHEADER => (array)($o['headers'] ?? ['Accept-Language: ar,en;q=0.8']),
             CURLOPT_HEADERFUNCTION => function ($c, $h) { return strlen($h); },
             CURLOPT_WRITEFUNCTION => function ($c, $d) use (&$size, &$body, $fh, $max) {

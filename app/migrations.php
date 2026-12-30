@@ -1702,8 +1702,165 @@ return [
             FOREIGN KEY (company_id) REFERENCES partner_companies(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ],
+    // دخول مستخدمي الشركات من أنظمتهم (app/modules/ext_link.php)
+    '103_ext_link' => [
+        "CREATE TABLE IF NOT EXISTS xl_systems (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL, key_hash CHAR(64) NOT NULL UNIQUE, home_url VARCHAR(300) NOT NULL DEFAULT '',
+            active TINYINT(1) NOT NULL DEFAULT 1, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_links (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, system_id INT UNSIGNED NOT NULL, workspace_id INT UNSIGNED NULL, ref VARCHAR(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL, code VARCHAR(40) NOT NULL UNIQUE,
+            status VARCHAR(10) NOT NULL DEFAULT 'pending', role VARCHAR(20) NOT NULL DEFAULT 'editor', max_users INT UNSIGNED NULL, request TEXT NULL, note VARCHAR(300) NOT NULL DEFAULT '',
+            requested_by INT UNSIGNED NULL, decided_by INT UNSIGNED NULL, decided_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY sw (system_id, workspace_id), UNIQUE KEY sr (system_id, ref), INDEX st (status),
+            FOREIGN KEY (system_id) REFERENCES xl_systems(id) ON DELETE CASCADE, FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_users (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, link_id INT UNSIGNED NOT NULL, ext_id VARCHAR(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL, user_id INT UNSIGNED NULL, created TINYINT(1) NOT NULL DEFAULT 0, joined TINYINT(1) NOT NULL DEFAULT 0,
+            name VARCHAR(120) NOT NULL, email VARCHAR(190) NOT NULL, role VARCHAR(20) NOT NULL DEFAULT 'editor', status VARCHAR(5) NOT NULL DEFAULT 'on', last_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY le (link_id, ext_id), INDEX us (user_id),
+            FOREIGN KEY (link_id) REFERENCES xl_links(id) ON DELETE CASCADE, FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_tickets (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, hash CHAR(64) NOT NULL UNIQUE, xl_user_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME NULL,
+            INDEX ex (expires_at), FOREIGN KEY (xl_user_id) REFERENCES xl_users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS xl_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, system_id INT UNSIGNED NULL, link_id INT UNSIGNED NULL, user_id INT UNSIGNED NULL, op VARCHAR(20) NOT NULL, detail VARCHAR(190) NOT NULL DEFAULT '', ip VARCHAR(64) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX lk (link_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
+    // عدّ منافسات الجهة في 90 يومًا: يقرأ الفهرس وحده بدل المرور على الجدول كله
+    '104_tenders_agency' => [
+        "ALTER TABLE tenders ADD INDEX ag_seen (agency, first_seen)",
+    ],
+    // من نفّذ العملية فعلًا إن كان مدير المنصة داخلًا بحساب المستخدم. فارغ = صاحب الحساب نفسه
+    '105_activity_acted_by' => [
+        "ALTER TABLE activity_log ADD COLUMN acted_by INT UNSIGNED NULL",
+    ],
+    // تذكير المتابعة بالبريد بعلامة مستقلة عن تنبيه الموقع. ما سبق التنبيه إليه لا يُرسل من جديد
+    '106_crm_mail_notified' => [
+        "ALTER TABLE crm_leads ADD COLUMN mail_notified DATETIME NULL",
+        "UPDATE crm_leads SET mail_notified = next_notified, updated_at = updated_at WHERE next_notified IS NOT NULL",
+    ],
+    // عملة قيمة الصفقة في عملاء الإعلانات. فارغ = ما حُفظ قبل ذلك
+    '107_lead_deal_cur' => [
+        "ALTER TABLE lead_meta ADD COLUMN deal_cur CHAR(3) NULL",
+    ],
+    // وقت إزالة الشركة من القائمة، لنعرف من تواصل منها بعد ذلك. فارغ = أُزيلت قبل هذا الترحيل
+    '108_company_hidden_at' => [
+        "ALTER TABLE crm_companies ADD COLUMN hidden_at DATETIME NULL",
+    ],
+    '109_mcp_token_expiry' => [
+        "ALTER TABLE mcp_tokens ADD COLUMN ttl_days SMALLINT UNSIGNED NULL, ADD COLUMN expires_at DATETIME NULL",
+    ],
+    // ربط العملاء بشركاتهم يبحث بالنطاق والاسم: كان يمر على كل شركات المساحة لكل عميل
+    '117_company_lookup' => [
+        "ALTER TABLE crm_companies ADD INDEX ws_dom (workspace_id, domain(64)), ADD INDEX ws_name (workspace_id, name(64))",
+    ],
+    // نوع المحذوف في عمود: كانت القائمة تبحث في نسخة السجل الكاملة لكل عميل محذوف
+    '118_crm_trash_kind' => [
+        "ALTER TABLE crm_trash ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'del'",
+        "UPDATE crm_trash SET kind = 'merge' WHERE data LIKE '%\"merge\":{%'",
+    ],
+    // مسؤول الشركة، والشركة التي دُمجت في غيرها (مخفية وتحوّل من يصل بنطاقها إلى الباقية)، وما يلزم للتراجع
+    '119_company_owner_merge' => [
+        "ALTER TABLE crm_companies ADD COLUMN owner_id INT UNSIGNED NULL, ADD COLUMN merged_into INT UNSIGNED NULL, ADD COLUMN merge_undo MEDIUMTEXT NULL",
+    ],
+    // رابط واتساب مؤرشف: يختفي من القائمة ويبقى يعمل
+    '120_link_archive' => [
+        "ALTER TABLE crm_links ADD COLUMN archived TINYINT(1) NOT NULL DEFAULT 0",
+    ],
+    // ردود النماذج: حالة لكل رد وحذف يمكن التراجع عنه، وفهرس للقائمة، وجدول لملفات الردود (كان فتح الملف يبحث في نص كل الردود)، وآخر نسخ كل نموذج
+    '121_form_responses' => [
+        'CREATE TABLE IF NOT EXISTS frm_responses (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, lead_id INT NULL, answers MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, form_id, created_at)) DEFAULT CHARSET=utf8mb4',
+        "ALTER TABLE frm_responses ADD COLUMN done TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN deleted_at DATETIME NULL, ADD INDEX fr_list (workspace_id, form_id, deleted_at, id)",
+        "CREATE TABLE IF NOT EXISTS frm_files (name VARCHAR(40) NOT NULL PRIMARY KEY, workspace_id INT NOT NULL, response_id INT NOT NULL, INDEX (response_id)) DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS frm_revs (id INT AUTO_INCREMENT PRIMARY KEY, workspace_id INT NOT NULL, form_id VARCHAR(20) NOT NULL, user_id INT NULL, data MEDIUMTEXT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (workspace_id, form_id, id)) DEFAULT CHARSET=utf8mb4",
+    ],
+    // هدف الشركة للصفقات ولقيمة المبيعات مكانه واحد: جدول الأهداف. ما كُتب من قبل في تقارير المبيعات يُنقل إليه، والموجود فيه يبقى
+    '122_goals_one_place' => [
+        "INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) SELECT w.id, RIGHT(s.name, 7), 'sales', CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.value')) + 0 END, NOW() FROM settings s JOIN workspaces w ON s.name = CONCAT('crm_goals_', w.id, '_', RIGHT(s.name, 7)) WHERE s.name LIKE 'crm\\_goals\\_%' AND CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.value')) + 0 ELSE 0 END > 0",
+        "INSERT IGNORE INTO report_goals (workspace_id, month, metric, target, updated_at) SELECT w.id, RIGHT(s.name, 7), 'won', CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.won')) + 0 END, NOW() FROM settings s JOIN workspaces w ON s.name = CONCAT('crm_goals_', w.id, '_', RIGHT(s.name, 7)) WHERE s.name LIKE 'crm\\_goals\\_%' AND CASE WHEN JSON_VALID(s.value) THEN JSON_UNQUOTE(JSON_EXTRACT(s.value, '$.team.won')) + 0 ELSE 0 END > 0",
+    ],
+    // آخر نشاط لكل عضو في صفحة الفريق كان يقرأ نشاط كل الشركات
+    '123_activity_last_seen' => [
+        "ALTER TABLE activity_log ADD INDEX al_ws_time (workspace_id, created_at, user_id)",
+    ],
+    // تغيير بريد الدخول: لا يسري قبل تأكيده من البريدين
+    '124_email_changes' => [
+        "CREATE TABLE IF NOT EXISTS email_changes (user_id INT UNSIGNED NOT NULL PRIMARY KEY, new_email VARCHAR(190) NOT NULL, tok_old CHAR(64) NOT NULL, tok_new CHAR(64) NOT NULL, ok_old DATETIME NULL, ok_new DATETIME NULL, fp CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, INDEX (tok_old), INDEX (tok_new)) DEFAULT CHARSET=utf8mb4",
+    ],
+    // قيمة الصفقة بالدينار والريال العماني ثلاث منازل: 1.255 كانت تصبح 1.26
+    '125_deal_three_decimals' => [
+        "ALTER TABLE lead_meta MODIFY deal_value DECIMAL(15,3) NULL",
+        "ALTER TABLE crm_leads MODIFY deal_value DECIMAL(15,3) NULL",
+        "ALTER TABLE crm_deals MODIFY value DECIMAL(15,3) NOT NULL DEFAULT 0",
+    ],
+    // محذوفات الموردين وطلبات التسعير: تُستعاد خلال 30 يومًا
+    '126_vendor_trash' => [
+        "CREATE TABLE IF NOT EXISTS vendor_trash (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, kind VARCHAR(10) NOT NULL, ref_id INT UNSIGNED NOT NULL, name VARCHAR(255) NULL, data LONGTEXT NOT NULL, deleted_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_time (workspace_id, created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
+    // فتح مجلد في الوسائط كان يقرأ ملفات الشركة كلها: BINARY folder يعطّل الفهرس، والترتيب الثنائي في العمود نفسه يغني عنه
+    '127_media_folder_index' => [
+        "ALTER TABLE media_files MODIFY folder VARCHAR(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '', DROP INDEX ws_folder, ADD INDEX ws_folder (workspace_id, folder, deleted_at, created_at)",
+        "ALTER TABLE media_files DROP INDEX ws_sha, ADD INDEX ws_sha (workspace_id, sha1, deleted_at)",
+    ],
+    // العملاء: ترتيب القائمة الافتراضي ومهام العميل الواحد من الفهرس
+    '128_leads_list_index' => [
+        "ALTER TABLE crm_leads ADD INDEX ws_pin (workspace_id, pinned, id)",
+        "ALTER TABLE crm_tasks ADD INDEX ws_lead (workspace_id, lead_id, done_at)",
+    ],
+    // توقيع البريد بصوره: خارج settings التي تُقرأ مع كل صفحة
+    '129_mail_sigs' => [
+        "CREATE TABLE IF NOT EXISTS mail_sigs (user_id INT UNSIGNED NOT NULL, box VARCHAR(190) NOT NULL, html MEDIUMTEXT NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (user_id, box)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+    ],
+    // الفرص: رقم العميل ورقمنا والملاحظات والمرحلة
+    '130_crm_opps' => [
+        "ALTER TABLE crm_deals ADD COLUMN ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN ref_key VARCHAR(80) NOT NULL DEFAULT '', ADD COLUMN our_ref VARCHAR(120) NOT NULL DEFAULT '', ADD COLUMN phase VARCHAR(60) NOT NULL DEFAULT '', ADD COLUMN note TEXT NULL, ADD INDEX ws_ref (workspace_id, ref_key), ADD INDEX ws_our (workspace_id, our_ref)",
+    ],
+    // حملات الرسائل: خياراتها وسبب توقفها في صفها لا في الإعدادات، وفهارس للطابور والقائمة. والاختصار الواحد لرد محفوظ واحد:
+    // المكرر المطابق يُحذف، والمكرر المختلف يبقى باختصار مرقّم حتى لا يضيع نصه
+    '131_msg_campaign_columns' => [
+        "ALTER TABLE msg_campaigns ADD COLUMN only24 TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN resumed_at DATETIME NULL, ADD COLUMN pause_why VARCHAR(255) NULL, ADD INDEX ws_id (workspace_id, id)",
+        "ALTER TABLE msg_campaign_items ADD INDEX camp_sent (campaign_id, sent_at)",
+        "UPDATE msg_campaigns c JOIN settings s ON s.name = CONCAT('camp_only24_', c.id) SET c.only24 = 1 WHERE s.value = '1'",
+        "UPDATE msg_campaigns c JOIN settings s ON s.name = CONCAT('camp_resumed_', c.id) SET c.resumed_at = s.value WHERE s.value LIKE '20__-__-__ __:__:__'",
+        "DELETE FROM settings WHERE name LIKE 'camp\\_only24\\_%' OR name LIKE 'camp\\_resumed\\_%'",
+        "ALTER TABLE saved_replies ADD COLUMN user_id INT UNSIGNED NULL",
+        "DELETE a FROM saved_replies a JOIN saved_replies b ON b.workspace_id = a.workspace_id AND b.shortcut = a.shortcut AND b.id < a.id WHERE BINARY a.body = BINARY b.body",
+        "UPDATE saved_replies a JOIN saved_replies b ON b.workspace_id = a.workspace_id AND b.shortcut = a.shortcut AND b.id < a.id SET a.shortcut = CONCAT(LEFT(a.shortcut, 28), '-', a.id)",
+        "ALTER TABLE saved_replies ADD UNIQUE INDEX ws_short (workspace_id, shortcut)",
+    ],
+    // عدد أحرف كل نسخة سابقة يُحفظ في صفها (20 نسخة لكل قسم)، فلا يُقرأ محتواها كله لعرض القائمة
+    '132_kb_history_chars' => [
+        "ALTER TABLE kb_history ADD COLUMN chars INT UNSIGNED NULL",
+    ],
+    '133_media_sort_indexes' => [ // ترتيب المكتبة بالاسم، والمفضلة، بلا فرز في الذاكرة. إضافة فهارس مباشرة لا توقف القراءة ولا الكتابة
+        "ALTER TABLE media_files ADD INDEX ws_name (workspace_id, deleted_at, name), ADD INDEX ws_star (workspace_id, starred, deleted_at, created_at)",
+    ],
+    '134_mail_seqs' => [ // متابعة تلقائية يكتبها العضو وتتوقف عند الرد. النص مشفّر
+        "CREATE TABLE IF NOT EXISTS mail_seqs (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            workspace_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            box VARCHAR(190) NOT NULL,
+            tok CHAR(32) NOT NULL,
+            rcpt VARCHAR(190) NOT NULL,
+            body MEDIUMTEXT NOT NULL,
+            step TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            n TINYINT UNSIGNED NOT NULL,
+            state VARCHAR(10) NOT NULL,
+            tries TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            since INT UNSIGNED NOT NULL,
+            due INT UNSIGNED NOT NULL,
+            claimed INT UNSIGNED NOT NULL DEFAULT 0,
+            last INT UNSIGNED NOT NULL DEFAULT 0,
+            UNIQUE KEY tok (tok), KEY st (state, due), KEY us (user_id, state)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ],
     // مفتاح خدمة النشر الخاص بكل شركة شريك، مشفّر ومحدود بملفها
-    '117_partner_company_keys' => [
+    '135_partner_company_keys' => [
         "ALTER TABLE partner_companies ADD COLUMN zernio_key VARCHAR(600) NOT NULL DEFAULT '' AFTER profile_id",
         "ALTER TABLE partner_companies ADD COLUMN closed_at DATETIME NULL",
     ],

@@ -32,7 +32,7 @@
   add(X.msgs);
   box.scrollTop = box.scrollHeight;
 
-  var live = $('#sm-live'), busy = false, dead = false, wait = 8000, first = X.msgs.length ? +X.msgs[0].id : 0;
+  var live = $('#sm-live'), busy = false, dead = false, wait = 8000, first = X.msgs.reduce(function (n, m) { return Math.min(n, +m.id); }, X.msgs.length ? Infinity : 0);
   function say(ok, msg) { live.textContent = msg; live.classList.toggle('text-red-600', !ok); }
   function post(d) { var fd = new FormData(); fd.append('_csrf', X.csrf); fd.append('ajax', '1'); fd.append('to', X.to); Object.keys(d).forEach(function (k) { fd.append(k, d[k]); }); return fetch(X.url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(json); }
   function json(r) { if (r.redirected || (r.headers.get('content-type') || '').indexOf('json') < 0) { dead = true; say(false, S.gone); throw new Error(S.gone); } return r.json(); }
@@ -50,7 +50,7 @@
   say(true, S.live);
   function ask(m) { return window.fxAsk ? window.fxAsk(m) : Promise.resolve(confirm(m)); }
   function send(text) {
-    var go = function (o) { return post({ action: 'send', text: text, opt_ok: o ? '1' : '' }).then(function (d) { if (!d.ok) window.aiToast && window.aiToast(d.error || S.err, 'error'); poll(); return !!d.ok; }, function (e) { window.aiToast && window.aiToast(e && e.message === S.gone ? S.gone : S.off, 'error'); return false; }); };
+    var go = function (o) { return post({ action: 'send', text: text, opt_ok: o ? '1' : '' }).then(function (d) { if (!d.ok && d.ask && !o) return ask(d.error).then(function (y) { return y ? go(true) : false; }); if (!d.ok) window.aiToast && window.aiToast(d.error || S.err, 'error'); poll(); return !!d.ok; }, function (e) { window.aiToast && window.aiToast(e && e.message === S.gone ? S.gone : S.off, 'error'); return false; }); };
     return X.opted ? ask(S.optQ).then(function (y) { return y ? go(true) : false; }) : go(false);
   }
   box.addEventListener('click', function (e) {

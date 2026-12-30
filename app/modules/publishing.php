@@ -60,6 +60,15 @@ function pub_queues(Zernio $z, string $profileId): array
     return $z->request('GET', '/v1/queue/slots', ['profileId' => $profileId, 'all' => 'true'])['queues'] ?? [];
 }
 
+/** بصمة ما يراه المستخدم من الطابور: تختلف إن عدّله غيره */
+function pub_queue_ver(array $q): string { return substr(sha1(json_encode([$q['name'] ?? '', $q['slots'] ?? [], $q['active'] ?? true, $q['timezone'] ?? '', !empty($q['isDefault'])])), 0, 16); }
+/** بصمة المنشور كما يراه من يعدّله: تختلف إن غيّر زميل نصه أو موعده أو وسائطه أو حساباته */
+function pub_post_ver(array $p): string
+{
+    $pl = array_map(function ($x) { $d = (array)($x['platformSpecificData'] ?? []); ksort($d); return [function_exists('pub_acc_id') ? pub_acc_id($x['accountId'] ?? '') : '', (string)($x['customContent'] ?? ''), $d]; }, array_values((array)($p['platforms'] ?? [])));
+    usort($pl, function ($a, $b) { return strcmp($a[0], $b[0]); }); $rc = (array)($p['recycling'] ?? []);
+    return substr(sha1(json_encode([(string)($p['content'] ?? ''), (string)($p['status'] ?? ''), (int)strtotime((string)($p['scheduledFor'] ?? '')), array_map(function ($m) { return explode('?', (string)($m['url'] ?? ''))[0]; /* الرابط الموقّع يتغير في كل قراءة */ }, array_values((array)($p['mediaItems'] ?? []))), $pl, [!empty($rc['enabled']), $rc['gap'] ?? 0, $rc['gapFreq'] ?? '']])), 0, 16);
+}
 function pub_queue_create(Zernio $z, array $body): array
 {
     return $z->request('POST', '/v1/queue/slots', [], $body);
@@ -68,6 +77,110 @@ function pub_queue_create(Zernio $z, array $body): array
 function pub_queue_update(Zernio $z, array $body): array
 {
     return $z->request('PUT', '/v1/queue/slots', [], $body);
+}
+
+/** منشورات أُضيفت «إلى الطابور»: 1 ما زالت على موعده، و0 نقلها أحد يدويًّا بعدها */
+function pub_queue_mode_ids(int $wid): array
+{
+    $ids = [];
+    $q = db()->prepare("SELECT action, details FROM activity_log WHERE workspace_id = ? AND action IN ('post.create_pro', 'post.reschedule', 'post.shift') AND created_at > DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id"); $q->execute([$wid]);
+    foreach ($q->fetchAll() as $r) {
+        $d = (string)$r['details'];
+        if ($r['action'] === 'post.create_pro') { if (strpos($d, '"mode":"queue"') !== false && preg_match('/"id":"([^"]+)"/', $d, $m)) $ids[$m[1]] = 1; }
+        elseif (isset($ids[$k = (string)strtok($d, ' ')])) $ids[$k] = 0; // نقله أحد إلى موعد اختاره بنفسه
+    }
+    return $ids;
+}
+
+/**
+ * حفظ الطابور مع إعادة توزيع منشوراته. خدمة النشر توزّع منشورات الاتصال صاحب الطابور؛
+ * وما دخل منه إلى بقية الاتصالات يرجع في others لتنقله الخطة (queue_redist.php). يُستدعى و ZernioMulti::$solo مفعّل
+ */
+function pub_queue_redistribute1(Zernio $z, array $body): array
+{
+    $pid = (string)$body['profileId']; $qid = (string)$body['queueId']; $ts = function ($p) { return (int)strtotime((string)($p['scheduledFor'] ?? '')); }; $txt = function ($p) { return trim((string)($p['content'] ?? '')); };
+    [$before, $own] = prq_all($z, $pid); $isDef = true; foreach (pub_queues($z, $pid) as $q) if ((string)$q['_id'] === $qid) $isDef = !empty($q['isDefault']);
+    $log = pub_queue_mode_ids((int)ws('id')); $was = []; $others = []; $res = ['moved' => 0];
+    foreach ($before[$own] ?? [] as $id => $p) if (!empty($p['queuedFromProfile']) && ((string)($p['queueId'] ?? '') === $qid || (empty($p['queueId']) && $isDef))) $was[$id] = $p;
+    foreach ($before as $cid => $list) if ($cid !== $own) foreach ($list as $id => $p) {
+        if ($ts($p) <= time() + 60) continue;
+        $pair = ''; foreach ($was as $wid => $w) if ($txt($w) === $txt($p) && $txt($p) !== '') { $pair = $wid; if ($ts($w) === $ts($p)) break; }
+        $same = $pair !== '' && $ts($was[$pair]) === $ts($p);
+        // المنقول يدويًّا يُترك، إلا إن كان نسخة من منشور في الطابور: النسختان تُنشران معًا
+        if ($same || (isset($log[$id]) && $isDef && ($log[$id] || $pair !== ''))) $others[$id] = $p;
+    }
+    pub_queue_update($z, ['reshuffleExisting' => true] + $body); $after = $before; $ids = array_flip(array_map('strval', array_keys($was)));
+    // ننتظر حتى تستقر المواعيد الجديدة عند خدمة النشر
+    if ($was) { $ok = array_flip(prq_slots((array)$body['slots'], (string)$body['timezone'], count($was) * 2 + 50));
+        for ($i = 0; $i < 4; $i++) { if ($i) usleep(1500000); $after = prq_all($z, $pid)[0]; $off = 0; foreach (array_intersect_key($after[$own] ?? [], $ids) as $p) if ($ts($p) > time() + 300 && !isset($ok[$ts($p)])) $off++; if (!$off) break; } }
+    foreach ($was as $id => $p) if (isset($after[$own][$id]) && $ts($after[$own][$id]) !== $ts($p)) $res['moved']++;
+    return $res + ['after' => $after, 'own' => $own, 'others' => $others, 'was' => $was];
+}
+
+/** المنشورات المنتظرة في كل طابور: [رقم الطابور => ['n' => العدد, 'last' => آخر موعد]] */
+function pub_queue_waiting(Zernio $z, string $pid, array $queues): array
+{
+    $out = []; $def = ''; foreach ($queues as $q) { $out[(string)$q['_id']] = ['n' => 0, 'last' => '']; if (!empty($q['isDefault'])) $def = (string)$q['_id']; }
+    if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
+    else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 30; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
+    $log = count($all) > 1 ? pub_queue_mode_ids((int)ws('id')) : [];
+    foreach ($all as $cid => $list) foreach ($list as $id => $p) {
+        $t = (string)($p['scheduledFor'] ?? ''); if ($t === '' || strtotime($t) < time()) continue;
+        if ($cid === $own) { if (empty($p['queuedFromProfile'])) continue; $k = (string)($p['queueId'] ?? '') ?: $def; } else { if (empty($log[$id])) continue; $k = $def; } // بقية الاتصالات: من سجل الإضافة إلى الطابور
+        if (!isset($out[$k])) continue; $out[$k]['n']++; if ($out[$k]['last'] === '' || strtotime($t) > strtotime($out[$k]['last'])) $out[$k]['last'] = $t;
+    }
+    return $out;
+}
+
+/** اسم المنطقة الزمنية كما يفهمه المستخدم: «توقيت السعودية (GMT+3)» بدل Asia/Riyadh */
+function pub_tz_label(string $tz): string
+{
+    static $memo = []; if (isset($memo[$tz])) return $memo[$tz];
+    try { $o = intdiv((new DateTime('now', new DateTimeZone($tz)))->getOffset(), 60); } catch (Throwable $e) { return $tz; }
+    $g = 'GMT' . ($o ? ($o < 0 ? '-' : '+') . intdiv(abs($o), 60) . (abs($o) % 60 ? ':' . sprintf('%02d', abs($o) % 60) : '') : ''); $n = '';
+    foreach (countries() as $cc => $c) if (cx_zones((string)$cc) === [$tz]) { $n = (string)($c[lang() === 'ar' ? 'ar' : 'en'] ?? ''); break; }
+    if ($n === '') $n = str_replace('_', ' ', (string)substr((string)strrchr('/' . $tz, '/'), 1));
+    return $memo[$tz] = t('توقيت %s', $n) . ' (' . "\u{2066}" . $g . "\u{2069}" . ')';
+}
+/** عدد المواعيد بصيغة العدد العربية الصحيحة */
+function pub_queue_n(int $n): string { $f = pub_queue_nf(); $m = $n % 100; return $n === 1 ? $f[0] : ($n === 2 ? $f[1] : str_replace('%s', (string)$n, $m >= 3 && $m <= 10 ? $f[2] : ($m >= 11 ? $f[3] : $f[4]))); }
+function pub_queue_nf(): array { return [t('موعد واحد في الأسبوع'), t('موعدان في الأسبوع'), t('%s مواعيد في الأسبوع'), t('%s موعدًا في الأسبوع'), t('%s موعد في الأسبوع')]; }
+/** إعادة توزيع بعد إرسال الصفحة: الحالة محفوظة لتعرضها صفحة الطوابير. توقف قبل النهاية يظهر بعد خمس دقائق */
+function pub_queue_rs(?array $v = null): ?array
+{
+    $k = 'q_rs_' . (int)ws('id'); if ($v !== null) { save_setting($k, json_encode($v, JSON_UNESCAPED_UNICODE)); return $v; }
+    $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$k]); $x = json_decode((string)$q->fetchColumn(), true); if (!is_array($x)) return null;
+    if (($x['s'] ?? '') === 'run' && empty($x['job']) && time() - (int)$x['at'] > 300) $x['s'] = 'cut';
+    return $x;
+}
+
+/**
+ * ينقل منشورات طابور إلى مواعيد طابور آخر. خدمة النشر تختار أقرب موعد فارغ بنفسها، ونتأكد بقراءة المنشور بعدها.
+ * نسخة المنشور على اتصال آخر (بلا طابور هناك) تلحقه إلى الموعد نفسه.
+ */
+function pub_queue_move(Zernio $z, string $pid, string $from, string $to): array
+{
+    $res = ['moved' => 0, 'failed' => 0, 'why' => '']; $was = Zernio::$noCache; Zernio::$noCache = true; $so = ZernioMulti::$solo; ZernioMulti::$solo = true; @set_time_limit(280); $end = time() + 200;
+    try {
+        if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
+        else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 30; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
+        $ts = function ($p) { return (int)strtotime((string)($p['scheduledFor'] ?? '')); }; $txt = function ($p) { return trim((string)($p['content'] ?? '')); };
+        $list = array_filter($all[$own] ?? [], function ($p) use ($from, $ts) { return !empty($p['queuedFromProfile']) && (string)($p['queueId'] ?? '') === $from && $ts($p) > time() + 60; });
+        uasort($list, function ($a, $b) use ($ts) { return $ts($a) <=> $ts($b); }); $used = [];
+        foreach ($list as $id => $p) {
+            if (time() > $end) { $res['failed']++; continue; }
+            try {
+                try { pub_update_post($z, (string)$id, ['queuedFromProfile' => $pid, 'queueId' => $to]); } catch (ZernioException $e) { if (ps_sure_fail($e)) throw $e; } // رد ضائع: القراءة التالية تحسم
+                $now = pub_get_post($z, (string)$id);
+                if ((string)($now['queueId'] ?? '') !== $to || $ts($now) <= time()) throw new ZernioException(t('لم تؤكد خدمة النشر نقل المنشور.'));
+                $res['moved']++;
+            } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); error_log('queue move: ' . $e->getMessage()); continue; }
+            if ($txt($p) !== '') foreach ($all as $cid => $l) if ($cid !== $own) foreach ($l as $oid => $o) if (!isset($used[$oid]) && $ts($o) === $ts($p) && $txt($o) === $txt($p)) {
+                $used[$oid] = 1; try { ps_reschedule($z, (string)$oid, new DateTime('@' . $ts($now))); } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); }
+            }
+        }
+    } finally { Zernio::$noCache = $was; ZernioMulti::$solo = $so; }
+    return $res;
 }
 
 function pub_queue_delete(Zernio $z, string $profileId, string $queueId): array

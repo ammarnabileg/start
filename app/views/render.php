@@ -9,6 +9,7 @@ function render(string $title, string $active, callable $body, array $opts = [])
     ob_start();
     $body();
     $content = ob_get_clean();
+    if (live_polling() && live_poll_reply($content)) exit;
     if (clean_on()) ob_start('clean_links');
     require __DIR__ . (is_embed() ? '/embed.php' : '/layout.php');
     exit;
@@ -93,6 +94,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
 <?= html_open() ?>
 <head>
 <?php page_head($title . ' · ' . $siteName); ?>
+<?php if (in_array((string)($GLOBALS['page'] ?? ''), ['reset', 'invite', 'forgot'], true)): ?><meta name="robots" content="noindex"><?php endif; ?>
 <?php foreach (is_rtl() ? ['arabic', 'latin'] : ['latin'] as $subset): /* the page's own font, fetched early so the text does not reflow when it arrives */ ?>
 <link rel="preload" href="assets/fonts/alexandria/alexandria-<?= $subset ?>.woff2" as="font" type="font/woff2" crossorigin>
 <?php endforeach; ?>
@@ -103,7 +105,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
 <div class="auth-shell">
   <div class="auth-pane">
     <header class="auth-top">
-      <a class="auth-logo" href="<?= e(url('home')) ?>"><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span></a>
+      <a class="auth-logo" href="<?= e(url('home')) ?>"><?php if (($bl = brand_logo(44)) !== ''): ?><?= $bl ?><?php else: ?><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span><?php endif; ?></a>
       <div class="auth-prefs"><?= pref_switch() ?></div>
     </header>
     <main class="auth-main<?= !empty($opts['tall']) ? ' auth-main--tall' : '' ?>">

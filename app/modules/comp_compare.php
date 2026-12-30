@@ -66,7 +66,7 @@ function cmp_metrics(array $c, array $priceRows = []): array
     $rt = $pdo->prepare('SELECT SUM(rating * reviews_count) / NULLIF(SUM(reviews_count), 0) a, SUM(reviews_count) n FROM competitor_places WHERE competitor_id = ? AND rating IS NOT NULL'); $rt->execute([$cid]); $rr = $rt->fetch() ?: [];
     $rv = $pdo->prepare('SELECT COUNT(*) n, SUM(r.reply IS NOT NULL AND r.reply <> "") y FROM competitor_reviews r JOIN competitor_places p ON p.id = r.place_row WHERE p.competitor_id = ? AND (r.at IS NULL OR r.at >= ?)'); $rv->execute([$cid, date('Y-m-d', strtotime('-90 days'))]); $rvr = $rv->fetch() ?: [];
     $site = $pdo->prepare('SELECT psi, b2b FROM competitor_site WHERE competitor_id = ?'); $site->execute([$cid]); $sr = $site->fetch() ?: []; $psi = json_decode((string)($sr['psi'] ?? ''), true) ?: []; $bb = json_decode((string)($sr['b2b'] ?? ''), true);
-    $up = $pdo->prepare('SELECT COUNT(*) n, SUM(ok) y FROM competitor_site_days WHERE competitor_id = ? AND day >= ?'); $up->execute([$cid, date('Y-m-d', strtotime('-29 days'))]); $upr = $up->fetch() ?: [];
+    $up = $pdo->prepare('SELECT COUNT(*) n, SUM(ok) y FROM competitor_site_days WHERE competitor_id = ? AND day >= ?'); $up->execute([$cid, comp_day('-29 days')]); $upr = $up->fetch() ?: [];
     // آخر نشاط: آخر منشور، آخر إعلان بدأ، آخر تغيير مسجّل
     $last = max(strtotime((string)$one('SELECT MAX(p.posted_at) FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE s.competitor_id = ?', [$cid])) ?: 0,
         strtotime((string)$one('SELECT MAX(COALESCE(started, DATE(first_seen))) FROM competitor_ads WHERE competitor_id = ?', [$cid])) ?: 0,
@@ -130,20 +130,20 @@ function cmp_alert_run(): int
         $hit = ($k === 'price_down' && $R['price_drop']['on'] && ($pct === null || $pct >= $R['price_drop']['pct'])) || ($k === 'price_up' && $R['price_up']['on'] && ($pct === null || $pct >= $R['price_up']['pct']))
             || ($k === 'rating' && $R['rating_drop']['on'] && preg_match('/([\d.]+)\s*→\s*([\d.]+)/u', $d, $m) && ((float)$m[1] - (float)$m[2]) >= (float)$R['rating_drop']['d'] - 0.001)
             || (in_array($k, ['rev_bad', 'code_new', 'offer_new', 'page_new', 'tech_new', 'down', 'ad_new', 'client_new', 'project_new', 'cert_new', 'jobs_up'], true) && !empty($R[$k]['on']));
-        if ($hit) $out[] = ['c' => (string)$e['cname'], 'cid' => (int)$e['competitor_id'], 't' => comp_ev_title($k, (string)$e['title']), 'd' => $d];
+        if ($hit) $out[] = ['c' => (string)$e['cname'], 'cid' => (int)$e['competitor_id'], 't' => comp_ev_title($k, (string)$e['title']), 'n' => note_by(function () use ($k, $e) { return comp_ev_title($k, (string)$e['title']); }), 'd' => $d];
     }
     save_setting($key, (string)$lastId);
     // بدأ يعلن (كان 0 إعلان) وكثافة النشر: من البيانات مش من الأحداث
     foreach (comp_list() as $c) {
         if (!empty($c['is_self'])) continue; $cid = (int)$c['id'];
         $n = (int)$pdo->query('SELECT COUNT(*) FROM competitor_ads WHERE active = 1 AND competitor_id = ' . $cid)->fetchColumn(); $pk = 'cmp_ads_prev_' . $cid; $prev = setting($pk, null);
-        if ($R['ads_start']['on'] && $prev !== null && (int)$prev === 0 && $n > 0) $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('بدأ يعلن: %s إعلان شغّال', $n), 'd' => ''];
+        if ($R['ads_start']['on'] && $prev !== null && (int)$prev === 0 && $n > 0) $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('بدأ يعلن: %s إعلان شغّال', $n), 'n' => note('بدأ يعلن: %s إعلان شغّال', $n), 'd' => ''];
         if ((string)$prev !== (string)$n) save_setting($pk, (string)$n);
         if ($R['burst']['on']) { $td = new DateTime('today', new DateTimeZone(site_timezone())); $today = $td->format('Y-m-d'); $from = $td->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s'); $bk = 'cmp_burst_' . $cid; $b = (int)$pdo->query("SELECT COUNT(*) FROM competitor_posts p JOIN competitor_social s ON s.id = p.social_id WHERE s.competitor_id = $cid AND p.posted_at >= '$from'")->fetchColumn();
-            if ($b >= max(1, (int)$R['burst']['n']) && setting($bk, '') !== $today) { save_setting($bk, $today); $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('نشر %s منشورات اليوم', $b), 'd' => '']; } }
+            if ($b >= max(1, (int)$R['burst']['n']) && setting($bk, '') !== $today) { save_setting($bk, $today); $out[] = ['c' => (string)$c['name'], 'cid' => $cid, 't' => t('نشر %s منشورات اليوم', $b), 'n' => note('نشر %s منشورات اليوم', $b), 'd' => '']; } }
     }
     if (!$out) return 0;
-    if (function_exists('crm_notify') && module_enabled('crm')) { $byC = []; foreach ($out as $o) $byC[$o['c']][] = $o['t']; foreach ($byC as $nm => $ts) crm_notify(null, null, 'competitor', '👀 ' . $nm . ': ' . $ts[0] . (count($ts) > 1 ? ' ' . t('و%s تنبيه آخر', count($ts) - 1) : '')); }
+    if (function_exists('crm_notify') && module_enabled('crm')) { $byC = []; foreach ($out as $o) $byC[$o['c']][] = $o['n']; foreach ($byC as $nm => $ts) crm_notify(null, null, 'competitor', ['%s: %s%s', (string)$nm, $ts[0], count($ts) > 1 ? note_list([' ', note('و%s تنبيه آخر', count($ts) - 1)], '') : '']); }
     if ($R['email']['on']) { $html = '<div dir="' . (lang() === 'en' ? 'ltr' : 'rtl') . '" style="font-family:Tahoma,sans-serif"><h3>' . e(t('تنبيهات المنافسين')) . '</h3><ul>' . implode('', array_map(function ($o) { return '<li><b>' . e($o['c']) . '</b>: ' . e($o['t']) . ($o['d'] !== '' ? ' <span style="color:#5C6862">(' . e(mb_substr($o['d'], 0, 160)) . ')</span>' : '') . '</li>'; }, array_slice($out, 0, 30))) . '</ul><p><a href="' . e(base_url() . '/' . url('competitors')) . '">' . e(t('افتح صفحة المنافسين')) . '</a></p></div>';
         foreach (cmp_recipients() as $to) { try { send_mail($to, t('تنبيهات المنافسين: %s تنبيه', count($out)), $html, null, $wid); } catch (Throwable $e) {} } }
     return count($out);

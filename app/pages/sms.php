@@ -16,15 +16,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     if (!$canSend) { http_response_code(403); exit(json_encode(['ok' => false, 'error' => t('إرسال الرسائل النصية يتطلب صلاحية الإنفاق على الأرقام.')], JSON_UNESCAPED_UNICODE)); }
     $n = mb_substr(trim((string)($_POST['name'] ?? '')), 0, 30); $tx = mb_substr(trim((string)($_POST['text'] ?? '')), 0, 1530); $del = (string)($_POST['id'] ?? '');
     if ($_POST['action'] === 'tpl_save' && ($n === '' || $tx === '')) { http_response_code(422); exit(json_encode(['ok' => false, 'error' => t('اكتب اسم القالب ونصه.')], JSON_UNESCAPED_UNICODE)); }
-    $full = false;
-    $list = setting_json_edit($tplKey, function ($L) use ($n, $tx, $del, &$full) {
+    $full = false; $dn = '';
+    $list = setting_json_edit($tplKey, function ($L) use ($n, $tx, $del, &$full, &$dn) {
         $L = array_values(array_filter((array)$L, 'is_array'));
+        if ($_POST['action'] === 'tpl_del') foreach ($L as $x) if (($x['id'] ?? '') === $del) $dn = (string)($x['n'] ?? '');
         if ($_POST['action'] === 'tpl_del') return array_values(array_filter($L, function ($x) use ($del) { return ($x['id'] ?? '') !== $del; }));
+        foreach ($L as $x) if (($x['n'] ?? '') === $n && ($x['t'] ?? '') === $tx) return $L; // ضغطتان: القالب نفسه مرة واحدة
         if (count($L) >= 30) { $full = true; return $L; }
         array_unshift($L, ['id' => bin2hex(random_bytes(4)), 'n' => $n, 't' => $tx]); return $L;
     });
     if ($full) { http_response_code(422); exit(json_encode(['ok' => false, 'error' => t('بلغت الحد الأقصى: 30 قالبًا. احذف قالبًا لا تستخدمه أولًا.')], JSON_UNESCAPED_UNICODE)); }
-    log_activity($_POST['action'] === 'tpl_del' ? 'sms.tpl_del' : 'sms.tpl_save', $n !== '' ? $n : $del);
+    log_activity($_POST['action'] === 'tpl_del' ? 'sms.tpl_del' : 'sms.tpl_save', $_POST['action'] === 'tpl_del' ? $dn : $n);
     exit(json_encode(['ok' => true, 'list' => $list], JSON_UNESCAPED_UNICODE));
 }
 
@@ -63,19 +65,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (empty($_POST['confirm'])) {
                 flash('error', t('لازم تعلّم على مربع التأكيد إن الرسالة بتتحسب.'));
             } else {
-                $d = preg_replace('/\D/', '', $to);
-                foreach ((array)(ph_opt_outs($z, 500)['optOuts'] ?? []) as $o) if (preg_replace('/\D/', '', (string)($o['phoneNumber'] ?? '')) === $d) throw new SmsGateException(t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP)، فلم تُرسل الرسالة ولم تُحتسب.'));
+                $st = ph_sms_stop($z, (int)ws('id'), $to); // طلب إيقاف وصل قبل لحظات، على أي من القناتين، يجب أن يُحترم
+                if ($st === 'stop') { $_SESSION['sms_draft']['stop'] = 1; throw new SmsGateException(t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP)، فلم تُرسل الرسالة ولم تُحتسب.')); }
+                if ($st !== '') throw new SmsGateException(t('تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل، فلم تُرسل الرسالة ولم تُحتسب. حاول بعد قليل.'));
                 $sig = $from . '|' . $to . '|' . $text;
                 if (!ph_claim('sms', $sig, 180)) throw new SmsGateException(t('أُرسلت الرسالة نفسها إلى هذا الرقم قبل لحظات. راجع المحادثة قبل تكرارها، فكل إرسال يُحتسب.'));
                 if (!ph_quota('sms', 30, 60)) { ph_unclaim('sms', $sig); throw new SmsGateException(t('أرسلت رسائل كثيرة خلال دقيقة. انتظر قليلًا ثم تابع.')); }
                 $claim = $sig;
-                ph_send_sms($z, $from, $to, $text);
+                sess_free(function () use ($z, $from, $to, $text) { return ph_send_sms($z, $from, $to, $text); });
                 unset($_SESSION['sms_draft']);
                 log_activity('sms.send', $from . ' -> ' . $to . ' · ' . $parts . ' SMS');
                 flash('success', t('الرسالة اتبعتت. الرد هيظهر في صندوق الرسائل.'));
             }
         }
     } catch (SmsGateException $ex) {
+        if ($ex->ask) $_SESSION['sms_draft']['stop'] = $ex->ask; // الصفحة تعرض التأكيد الصريح في المحاولة التالية
         flash('error', $ex->getMessage());
     } catch (ZernioException $ex) {
         if ($claim !== null) { if (ph_unknown($ex)) log_activity('sms.unknown', $from . ' -> ' . $to); else ph_unclaim('sms', $claim); }
@@ -101,6 +105,7 @@ if ($fx) {
     $smsNumbers = ph_sms_numbers($numbers);
 } elseif ($z) {
     try {
+        if (method_exists($z, 'prefetch')) $z->prefetch(array_merge([['/v1/phone-numbers', ['profileId' => zernio_profile()]], ['/v1/sms/registrations'], ['/v1/rcs/agents']], array_map(function ($p) { return ['/v1/inbox/conversations', ['profileId' => zernio_profile(), 'platform' => $p, 'limit' => 30]]; }, ['sms', 'imessage'])));
         $numbers = ph_numbers($z)['numbers'] ?? [];
         $smsNumbers = ph_sms_numbers($numbers);
     } catch (ZernioException $ex) {
@@ -128,6 +133,13 @@ if ($fx) {
 if (!empty($_GET['csv'])) {
     if (!$canSend) { flash('error', t('تنزيل هذه القائمة يتطلب صلاحية الإنفاق على الأرقام.')); redirect(url('sms')); }
     if ((!$z && !$fx) || $apiError || !empty($failed['optOuts'])) { flash('error', t('تعذّر تحميل القائمة الآن. حاول مرة أخرى بعد قليل.')); redirect(url('sms')); }
+    if ($z && !$fx) { // القائمة كاملة أو لا ملف: ملف ناقص يُستعمل قائمة حظر أخطر من عدم وجوده
+        $nc = Zernio::$noCache; Zernio::$noCache = true;
+        try { $optOuts = ph_opt_outs($z, 5000)['optOuts'] ?? null; if (Zernio::$lastStale) $optOuts = null; } catch (ZernioException $ex) { $optOuts = null; } finally { Zernio::$noCache = $nc; }
+        if (!is_array($optOuts)) { flash('error', t('تعذّر تحميل القائمة الآن. حاول مرة أخرى بعد قليل.')); redirect(url('sms')); }
+        if (count($optOuts) >= 5000) { flash('error', t('القائمة أكبر من 5000 رقم، فلم يُنزَّل ملف ناقص. نزّلها من حساب خدمة الأرقام.')); redirect(url('sms')); }
+    }
+    foreach ($gate ? smsgate_opt_list((int)ws('id')) : [] as $ph => $at) $optOuts[] = ['phoneNumber' => (string)$ph, 'optedOutAt' => $at, 'keyword' => 'STOP', 'from' => t('رقمي')];
     log_activity('sms.optouts_export', (string)count($optOuts));
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="sms-opt-outs.csv"');
@@ -141,6 +153,7 @@ if (!empty($_GET['csv'])) {
 }
 
 $mineThreads = $gate ? smsgate_threads((int)ws('id'), 50) : [];
+$gateOpt = $gate && $canSend ? array_map('strval', array_keys(smsgate_opt_list((int)ws('id')))) : [];
 $draft = (array)($_SESSION['sms_draft'] ?? []); if ((int)($draft['ws'] ?? 0) !== (int)ws('id')) $draft = [];
 if (!$draft && isset($_GET['from'])) $draft = ['to' => '', 'text' => '', 'from' => ph_e164((string)$_GET['from'])];
 $convs = array_values(array_filter((array)$convs, function ($c) { return !function_exists('acc_ok') || empty($c['accountId']) || acc_ok((string)$c['accountId']); }));
@@ -148,7 +161,7 @@ $imsg = array_values(array_filter((array)$imsg, function ($c) { return !function
 if (isset($_GET['to']) && ($draft['text'] ?? '') === '') $draft = ['to' => mb_substr(preg_replace('/[^\d+ ]/', '', ph_digits((string)$_GET['to'])), 0, 30), 'text' => '', 'from' => ph_e164((string)($_GET['from'] ?? ''))]; // جاي من بطاقة العميل
 unset($_SESSION['sms_draft']);
 
-render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $numbers, $smsNumbers, $convs, $imsg, $regs, $optOuts, $rcs, $partial, $failed, $draft, $mineThreads, $tplKey) {
+render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $numbers, $smsNumbers, $convs, $imsg, $regs, $optOuts, $rcs, $partial, $failed, $draft, $mineThreads, $tplKey, $gateOpt) {
     if (!$z && !$fx && !$gate) { no_api_box(); return; }
     if ($apiError && !$gate) { ph_error_state($apiError); return; }
     if ($apiError) $partial[] = $apiError; // خط الموبايل شغال من غير Zernio
@@ -192,7 +205,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
             <p class="text-sm text-amber-700"><?= e(t('مفيش رقم من أرقام الشركة شغال عليه SMS. فعّل الـ SMS على رقم من لوحة التكامل أو اشتري رقم بيبعت SMS.')) ?></p>
             <a class="link text-sm" href="<?= e(url('sms_mine')) ?>"><?= e(t('أو ابعت من رقمك نفسه ←')) ?></a>
           <?php else: ?>
-            <form method="post" id="sms-form" data-fx-reload class="space-y-4">
+            <form method="post" id="sms-form" data-fx-reload data-guard class="space-y-4">
               <?= csrf_field() ?>
               <div>
                 <span class="label" id="sms-fl"><?= e(t('من رقم')) ?></span>
@@ -209,7 +222,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
                   <?php if ($gate): ?>
                     <label class="cursor-pointer"><input type="radio" name="from" value="mine" data-kind="mine" class="peer sr-only" <?= $pick === 'mine' ? 'checked' : '' ?>>
                       <span class="flex items-center gap-3 rounded-xl border border-ink-200 px-3 py-2 peer-checked:border-lime-600 peer-checked:bg-lime-50 peer-checked:ring-2 peer-checked:ring-lime-200 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 transition">
-                        <span class="w-7 h-7 rounded-lg bg-lime-600 text-white text-[11px] font-bold flex items-center justify-center">SIM</span>
+                        <span class="w-7 h-7 rounded-lg bg-lime-700 text-white text-[11px] font-bold flex items-center justify-center">SIM</span>
                         <span class="flex-1 min-w-0"><span class="block font-medium text-ink-900 text-sm"><?= e(t('رقمي (من الموبايل)')) ?></span><span class="block text-[11px] text-ink-500"><?= e(t('من باقة الخط نفسه · مش بيتحسب على الاشتراك')) ?></span></span>
                       </span></label>
                   <?php endif; ?>
@@ -293,7 +306,7 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
                     <span class="rounded-full text-[11px] px-1.5 py-0.5 <?= $chCls[$c['ch']] ?>"><?= e($chLabel[$c['ch']]) ?></span>
                     <span class="ms-auto text-[11px] text-ink-500 whitespace-nowrap"><?= e($c['at'] ? fmt_date(date('c', $c['at']), 'd/m H:i') : '') ?></span></span>
                   <span class="flex items-center gap-2"><span class="text-sm text-ink-500 truncate flex-1" dir="auto"><?= e($c['last']) ?></span>
-                    <?php if ($c['unread']): ?><span class="rounded-full bg-lime-600 text-white text-[11px] px-1.5"><?= $c['unread'] ?></span><?php endif; ?></span>
+                    <?php if ($c['unread']): ?><span class="rounded-full bg-lime-700 text-white text-[11px] px-1.5"><?= $c['unread'] ?></span><?php endif; ?></span>
                 </span>
               </<?= $tg ?>>
             <?php endforeach; ?>
@@ -331,10 +344,10 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
         </div>
       </div>
     </div>
-    <script>window.SMSX = <?= json_encode(['ws' => (int)ws('id'), 'url' => url('sms'), 'csrf' => csrf_token(), 'tpl' => $owner ? array_values((array)(json_decode((string)setting($tplKey, '[]'), true) ?: [])) : [], 'opt' => !$owner ? [] : array_values(array_filter(array_map(function ($o) { return preg_replace('/\D/', '', (string)($o['phoneNumber'] ?? '')); }, $optOuts))), 's' => [
+    <script>window.SMSX = <?= json_encode(['ws' => (int)ws('id'), 'url' => url('sms'), 'csrf' => csrf_token(), 'tpl' => $owner ? array_values((array)(json_decode((string)setting($tplKey, '[]'), true) ?: [])) : [], 'opt' => !$owner ? [] : array_values(array_filter(array_map(function ($o) { return preg_replace('/\D/', '', (string)($o['phoneNumber'] ?? '')); }, array_merge($optOuts, array_map(function ($p) { return ['phoneNumber' => $p]; }, array_merge($gateOpt, !empty($draft['stop']) ? [ph_e164((string)$draft['to'])] : [])))))), 's' => [
       'count' => t('%s حرف · %s رسالة'), 'uni' => t('فيه حروف عربي أو رموز، فالرسالة الواحدة 70 حرف بس بدل 160.'), 'stop' => t('للإلغاء ابعت STOP'),
       'saved' => t('اتحفظ القالب'), 'tplName' => t('اسم القالب؟'), 'del' => t('امسح'), 'delAsk' => t('حذف القالب «%s» من قوالب الشركة؟'), 'err' => t('تعذّر الحفظ. حاول مرة أخرى.'), 'long' => t('الرسالة طويلة: الحد الأقصى 10 أجزاء. اختصر النص أو قسّمه.'), 'paidQ' => t('ستُرسل الرسالة إلى %s وتُحتسب %s جزء SMS. هل تريد المتابعة؟'), 'mineQ' => t('ستُرسل الرسالة إلى %s من خطك (%s جزء SMS). هل تريد المتابعة؟'), 'blocked' => t('طلب صاحب هذا الرقم إيقاف الرسائل (STOP)، ولا يمكن مراسلته من أرقام الشركة.'), 'many' => t('الرسالة هتتقسم على %s رسايل وكل واحدة بتتحسب.'),
-      'optMine' => t('تنبيه: الرقم ده لغى الاشتراك (STOP) قبل كده. هيتبعت عادي من خطك.'), 'optConfirm' => t('الرقم ده لغى الاشتراك قبل كده.'),
+      'optMine' => (int)($draft['stop'] ?? 0) === 2 ? t('تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل لهذا الرقم.') : t('تنبيه: الرقم ده لغى الاشتراك (STOP) قبل كده. هيتبعت عادي من خطك.'), 'optConfirm' => (int)($draft['stop'] ?? 0) === 2 ? t('تعذّر التأكد من قائمة من طلبوا إيقاف الرسائل لهذا الرقم.') : t('الرقم ده لغى الاشتراك قبل كده.'),
     ]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-sms.js?v=<?= asset_v('assets/ui-sms.js') ?>"></script>
     <?php

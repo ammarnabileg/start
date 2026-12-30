@@ -123,9 +123,21 @@
     });
     // أحدث رد بس اللي يظهر تحته الاقتراحات
     thread.querySelectorAll('.cp-refine').forEach(function (x) { if (x !== rf) x.innerHTML = ''; });
-    if (!lastField || !document.body.contains(lastField)) ins.remove();
-    else ins.onclick = function () { lastField.value = text; lastField.dispatchEvent(new Event('input', { bubbles: true })); lastField.focus(); lastField.classList.add('ring-4', 'ring-brand-500/20'); setTimeout(function () { lastField.classList.remove('ring-4', 'ring-brand-500/20'); }, 1200); };
+    if (d.act) { rf.innerHTML = ''; if (rg) rg.remove(); ins.remove(); ins = null; actCard(box, d.act); }
+    if (!ins) {} else if (!lastField || !document.body.contains(lastField)) ins.remove();
+    else ins.onclick = function () { // عند المؤشر: ما كتبه العضو يبقى
+      if (lastField.value && lastField.setRangeText) { var a0 = lastField.selectionStart, b0 = lastField.selectionEnd, v0 = lastField.value, pre = a0 && !/\s$/.test(v0.slice(0, a0)) ? (lastField.tagName === 'TEXTAREA' ? '\n' : ' ') : ''; lastField.setRangeText(pre + text, a0, b0, 'end'); } else lastField.value = text; lastField.dispatchEvent(new Event('input', { bubbles: true })); lastField.focus(); lastField.classList.add('ring-4', 'ring-brand-500/20'); setTimeout(function () { lastField.classList.remove('ring-4', 'ring-brand-500/20'); }, 1200); };
     scroll();
+  }
+  // بطاقة عملية تحذف أو تنشر أو ترسل أو تصرف: لا تُنفّذ إلا بضغطة هنا
+  function actCard(box, a) {
+    var c = el('<div class="mt-3 rounded-xl border border-ink-200 bg-white p-3" role="group"><b class="block text-sm text-ink-900 break-words"></b><dl class="mt-2 space-y-1.5 text-xs max-h-72 overflow-y-auto"></dl><div class="flex flex-wrap gap-2 mt-3"><button type="button" data-y></button><button type="button" data-n class="btn-ghost !py-1.5 !text-xs"></button></div></div>'), dl = c.querySelector('dl'), y = c.querySelector('[data-y]'), n = c.querySelector('[data-n]');
+    c.querySelector('b').textContent = a.label || ''; c.setAttribute('aria-label', a.label || '');
+    (a.rows || []).forEach(function (r) { var w = el('<div><dt class="text-ink-500"></dt><dd class="text-ink-900 break-words whitespace-pre-wrap" dir="auto"></dd></div>'); w.firstChild.textContent = r[0]; w.lastChild.textContent = r[1]; dl.appendChild(w); });
+    y.className = (a.red ? 'btn-danger' : 'btn-primary') + ' !py-1.5 !text-xs'; y.textContent = C.actYes; n.textContent = C.actNo;
+    function go(yes) { if (busy) return; setBusy(true); y.disabled = n.disabled = true; y.textContent = yes ? C.actRun : C.actYes;
+      post({ task: 'chat_do', id: a.id, yes: yes ? 1 : 0 }).then(must).then(function (d) { c.remove(); fill(bubbleAI(), d); }).catch(function (e) { c.remove(); fill(bubbleAI(), { error: e.message || C.err }); }).finally(function () { setBusy(false); }); }
+    y.onclick = function () { go(true); }; n.onclick = function () { go(false); }; box.appendChild(c); scroll();
   }
   function welcome() {
     if (thread.children.length) return;
@@ -143,7 +155,7 @@
     var last = null;
     (items || []).forEach(function (h) {
       if (h.role === 'user') { bubbleUser(h.html, !!h.label); last = h.label ? null : el('<div>' + h.html + '</div>').innerText; if (last) lastQ = last; }
-      else { var box = bubbleAI(); if (last) box.dataset.q = last; fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta }); }
+      else { var box = bubbleAI(); if (last) box.dataset.q = last; fill(box, { html: h.html, text: (el('<div>' + h.html + '</div>').innerText), meta: h.meta === '-' ? '' : h.meta, act: h.act }); }
     });
     if (!thread.children.length) welcome(); scroll(true);
   }
@@ -166,7 +178,7 @@
     var data = { task: 'chat', message: q, page_title: C.title };
     if (withPage && withPage.checked) data.page = pageText();
     streamInto(box, data).catch(function () { fill(box, { error: C.err }); })
-      .finally(function () { setBusy(false); ctrl = null; });
+      .finally(function () { setBusy(false); ctrl = null; tell(box); });
   }
   function insight(key, extra) {
     var it = I[key]; if (!it || busy) return;
@@ -187,10 +199,18 @@
     box.dataset.i = key; if (extra) box.dataset.x = extra;
     if (it.page) data.page = pageText();
     if (it.csv && window.AbortController) ctrl = new AbortController();
-    (it.csv ? post(data, ctrl ? ctrl.signal : undefined).then(function (d) { fill(box, d); }) : streamInto(box, data)).catch(function (e) { fill(box, { error: e && e.name === 'AbortError' ? C.stopped : C.err }); }).finally(function () { setBusy(false); ctrl = null; });
+    (it.csv ? post(data, ctrl ? ctrl.signal : undefined).then(function (d) { fill(box, d); }) : streamInto(box, data)).catch(function (e) { fill(box, { error: e && e.name === 'AbortError' ? C.stopped : C.err }); }).finally(function () { setBusy(false); ctrl = null; tell(box); });
   }
 
+  // من فتح اللوحة يستعيد التركيز عند إغلاقها، وما تحتها على الجوال خارج التنقل
+  var opener = null, small = window.matchMedia ? matchMedia('(max-width:1023px)') : { matches: false };
+  function cover() { if (main) main.inert = small.matches && isOpen(); }
+  if (small.addEventListener) small.addEventListener('change', cover);
+  // إعلان واحد بعد اكتمال الرد، لا مع كل كلمة
+  var live = el('<span class="sr-only" role="status"></span>'); panel.appendChild(live);
+  function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
   function setOpen(on) {
+    if (on && !isOpen()) opener = document.activeElement; var inside = panel.contains(document.activeElement);
     panel.classList.toggle('translate-x-full', !on); panel.classList.toggle('rtl:-translate-x-full', !on);
     panel.classList.toggle('opacity-0', !on); panel.classList.toggle('pointer-events-none', !on); panel.inert = !on; panel.setAttribute('aria-hidden', on ? 'false' : 'true'); /* مقفول: مايخدش تركيز الكيبورد */
     // العمود كله زرار: بيختفي لما الشات يتفتح ويرجع لما يتقفل
@@ -198,7 +218,8 @@
     if (rail) { rail.classList.toggle('lg:flex', !on); }
     if (main) { main.classList.toggle('lg:pe-[26rem]', on && !wide); main.classList.toggle('lg:pe-14', !on && !!rail); }
     document.querySelectorAll('.cp-spark').forEach(function (b) { b.classList.toggle('ring-4', on); b.classList.toggle('ring-brand-500/25', on); });
-    store.set('cp-open', on ? '1' : '');
+    store.set('cp-open', on ? '1' : ''); cover();
+    if (!on && inside) { var bk = opener && opener !== document.body && opener.isConnected && opener.offsetWidth ? opener : rail && rail.offsetWidth ? rail : document.querySelector('.cp-spark'); if (bk) bk.focus({ preventScroll: true }); }
     if (on) { if (C.ai) load(); setTimeout(function () { if (input && innerWidth >= 1024 && !input.closest('.hidden')) input.focus(); }, 300); }
   }
   function isOpen() { return !panel.classList.contains('pointer-events-none'); }
@@ -239,20 +260,25 @@
   document.getElementById('cp-clear').onclick = function () { (window.fxAsk ? fxAsk(C.confirmClear, { danger: true }) : Promise.resolve(confirm(C.confirmClear))).then(function (ok) { if (!ok) return; if (ctrl) ctrl.abort(); post({ task: 'chat_clear' }).then(must).then(function () { thread.innerHTML = ''; lastQ = ''; welcome(); }).catch(function (e) { toast(e.message || C.err); }); });
   };
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); setOpen(!isOpen()); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'j' || e.key === 'J' || e.code === 'KeyJ' && !/^[a-z]$/i.test(e.key))) { e.preventDefault(); setOpen(!isOpen()); }
     if (e.key === 'Escape' && isOpen() && !document.querySelector('dialog[open]')) setOpen(false);
   });
   if (form) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (busy) { if (ctrl) ctrl.abort(); return; } // زرار الإرسال بيبقى إيقاف وهو بيكتب
-      var q = input.value; if (slash.open && slash.run()) return; input.value = ''; input.style.height = ''; ask(q);
+      var q = input.value; if (slash.open && slash.run()) return; input.value = ''; input.style.height = ''; keepDraft(); ask(q);
     });
     input.addEventListener('keydown', function (e) {
       if (slash.open && slash.key(e)) return;
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
       if (e.key === 'ArrowUp' && !input.value && lastQ) { e.preventDefault(); input.value = lastQ; }
     });
+    // سؤال لم يُرسل يبقى عند الانتقال إلى صفحة أخرى، لكل مستخدم وشركة، حتى يُغلق التبويب
+    var DK = 'cpd|' + ((document.querySelector('meta[name=ws-id]') || {}).content || '0') + '|' + ((window.CK || {}).uid || 0);
+    function keepDraft() { try { if (input.value.trim()) sessionStorage.setItem(DK, input.value.slice(0, 2000)); else sessionStorage.removeItem(DK); } catch (e) {} }
+    try { if (!input.value) input.value = sessionStorage.getItem(DK) || ''; } catch (e) {}
+    input.addEventListener('input', keepDraft);
     input.addEventListener('input', function () { slash.update(); });
     input.addEventListener('input', function () { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; });
   }

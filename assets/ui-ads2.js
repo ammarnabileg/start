@@ -7,7 +7,7 @@
   var fmt = function (s) { var a = [].slice.call(arguments, 1); return String(s).replace(/%s/g, function () { return a.length ? a.shift() : ''; }); };
   var rows = $$('.ads-row'); if (!rows.length) return;
   var D = rows.map(function (r) { return { r: r, id: r.dataset.id, pf: r.dataset.pf, st: r.dataset.st, cur: r.dataset.cur, name: r.dataset.name, accn: r.dataset.accn, v: JSON.parse(r.dataset.v), p: JSON.parse(r.dataset.p || 'null'), b: JSON.parse(r.dataset.b || 'null'), x: JSON.parse(r.dataset.x || '{}'), href: r.dataset.href }; });
-  var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: 2 }).format(n); } catch (e) { return (+n).toFixed(2) + ' ' + (cur || ''); } };
+  var money = function (n, cur) { try { return new Intl.NumberFormat('en-US', { style: cur ? 'currency' : 'decimal', currency: cur || undefined, maximumFractionDigits: ['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'].indexOf(cur) > -1 ? 3 : 2 }).format(n); } catch (e) { return (+n).toFixed(2) + ' ' + (cur || ''); } };
   var num = function (n) { return (+n).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   function dialog(title, html, wide) {
     var d = document.createElement('dialog'); d.className = (wide ? 'w-[min(760px,96vw)]' : 'w-[min(440px,94vw)]') + ' p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl backdrop:bg-ink-900/40';
@@ -21,6 +21,24 @@
     fields._csrf = C.csrf;
     Object.keys(fields).forEach(function (k) { [].concat(fields[k]).forEach(function (v) { var i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = v; f.appendChild(i); }); });
     document.body.appendChild(f); f.submit();
+  }
+
+  // تشغيل أو إيقاف على دفعات من 8، ونتيجة كل حملة تظهر عند وصولها
+  function runStatus(d, list, to) {
+    var box = d.querySelector('.p-5'), n = 0, bad = 0, done = false;
+    box.innerHTML = '<p class="text-sm font-semibold text-ink-900 mb-2" role="status">' + esc(fmt(S.prog, 0, list.length)) + '</p><ul class="text-sm space-y-1 max-h-[50vh] overflow-y-auto">' + list.map(function (x) { return '<li class="flex items-start gap-2"><span class="flex-1 min-w-0 break-words" dir="auto">' + esc(x.name) + '</span><span class="rs text-xs text-ink-500 text-end max-w-[60%]">' + esc(S.wait) + '</span></li>'; }).join('') + '</ul><div class="flex justify-end mt-4"><button type="button" class="btn-primary dn" disabled>' + esc(S.done) + '</button></div>';
+    var li = box.querySelectorAll('.rs'), head = box.querySelector('[role=status]'), dn = box.querySelector('.dn'); dn.onclick = function () { location.reload(); };
+    d.addEventListener('close', function () { if (n || done) location.reload(); });
+    var put = function (i, m, ok) { li[i].textContent = ok ? '✓ ' + S.okd : m; li[i].className = 'rs text-xs text-end max-w-[60%] ' + (ok ? 'text-lime-700' : 'text-red-700'); };
+    var end = function () { done = true; dn.disabled = false; dn.focus(); if (!bad) setTimeout(function () { if (d.open) location.reload(); }, 900); };
+    (function step(at) {
+      var part = list.slice(at, at + 8); if (!part.length) return end();
+      var f = new FormData(); f.append('_csrf', C.csrf); f.append('ajax', '1'); f.append('action', 'bulk_status'); f.append('to', to); if (to === 'active') f.append('confirm_spend', '1'); part.forEach(function (x) { f.append('ids[]', x.id + '|' + x.pf); });
+      fetch(C.bulkUrl, { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+        part.forEach(function (x, k) { var m = (j.res || {})[x.id + '|' + x.pf], ok = m === ''; n++; if (!ok) bad++; put(at + k, m || j.msg || S.unsure, ok); });
+        head.textContent = fmt(S.prog, n - bad, list.length); step(at + 8);
+      }).catch(function () { list.slice(at).forEach(function (x, k) { bad++; put(at + k, k < part.length ? S.unsure : S.left, false); }); n = n || 1; end(); });
+    })(0);
   }
 
   // ---- متوسطات لكل عملة
@@ -94,13 +112,13 @@
     if (b.dataset.b === 'clr') { endSel(); $$('.ads-sel').forEach(function (c) { c.checked = false; }); drawBulk(); }
     else if (b.dataset.b === 'pause') { var hr = here(), off = s.filter(function (x) { return hr.indexOf(x) < 0; }), li = function (x) { return '<li dir="auto">• ' + esc(x.name) + '</li>'; }, ul = '<ul class="text-sm text-ink-700 space-y-1">';
       var pd = dialog(fmt(S.pauseQ, s.length), '<div class="max-h-[50vh] overflow-y-auto">' + (hr.length ? ul + hr.map(li).join('') + '</ul>' : '') + (off.length ? '<p class="text-sm font-semibold text-amber-800 mt-3 mb-1">' + esc(S.pauseOff) + '</p>' + ul + off.map(li).join('') + '</ul>' : '') + '</div><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go">' + esc(S.pause) + '</button></div>');
-      $('.cn', pd).onclick = function () { pd.close(); }; $('.go', pd).onclick = function () { this.disabled = true; postForm(C.bulkUrl, { action: 'bulk_status', to: 'paused', 'ids[]': ids }); }; }
+      $('.cn', pd).onclick = function () { pd.close(); }; $('.go', pd).onclick = function () { runStatus(pd, s, 'paused'); }; }
     else if (b.dataset.b === 'act') {
       var d = dialog(S.actTitle, '<ul class="text-sm text-ink-700 mb-3 space-y-1">' + s.map(function (x) { return '<li>• ' + esc(x.name) + (x.b ? ' <span class="text-ink-500">(' + esc(money(x.b[0], x.cur)) + ')</span>' : '') + '</li>'; }).join('') + '</ul>'
         + '<label class="flex items-start gap-2 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3"><input type="checkbox" class="cf mt-0.5"><span>' + esc(fmt(S.actConfirm, s.length)) + '</span></label>'
         + '<div class="flex justify-end gap-2 mt-4"><button type="button" class="btn-ghost cn">' + esc(S.cancel) + '</button><button type="button" class="btn-primary go" disabled>' + esc(S.run) + '</button></div>');
       var cf = $('.cf', d), go = $('.go', d); cf.onchange = function () { go.disabled = !cf.checked; }; $('.cn', d).onclick = function () { d.close(); };
-      go.onclick = function () { go.disabled = true; postForm(C.bulkUrl, { action: 'bulk_status', to: 'active', confirm_spend: '1', 'ids[]': ids }); };
+      go.onclick = function () { runStatus(d, s, 'active'); };
     } else if (b.dataset.b === 'cmp') compare(s);
   });
   function compare(s) { if (s.length < 2 || s.length > 4) { if (window.fxToast) fxToast(S.cmpMax, 'info'); return; } if (window.adsCompare) window.adsCompare(s); }

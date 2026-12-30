@@ -234,7 +234,18 @@ function start_session(): void
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
+    if (sess_poll_busy()) { http_response_code(200); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit('{"ok":false,"busy":true}'); }
     session_start();
+}
+/** طلب دوري من الخلفية (كل دقيقة أو أقل) والجلسة مشغولة بعملية طويلة: نرد فورًا بدل أن يحجز عملية على الخادم حتى تنتهي المهلة (504). يعيد الطلب نفسه في الجولة التالية */
+function sess_poll_busy(): bool
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return false;
+    $p = $_GET['p'] ?? ''; if (!isset($_GET['aiping']) && $p !== 'ai_tick' && !($p === 'prospects' && ($_GET['ajax'] ?? '') === 'due')) return false;
+    $id = $_COOKIE[session_name()] ?? ''; $sp = session_save_path();
+    if (!is_string($id) || !preg_match('/^[A-Za-z0-9,-]{16,256}$/', $id) || $sp === '' || $sp[0] !== '/') return false;
+    $h = @fopen($sp . '/sess_' . $id, 'r'); if (!$h) return false;
+    $free = flock($h, LOCK_EX | LOCK_NB); if ($free) flock($h, LOCK_UN); fclose($h); return !$free;
 }
 
 /**
@@ -246,6 +257,13 @@ function sess_pause(): bool
     if (session_status() !== PHP_SESSION_ACTIVE || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || headers_sent()) return false;
     session_write_close();
     return true;
+}
+/** عمل بطيء داخل POST (إرسال إلى المنصة) والجلسة مفتوحة لغيره: لا تتجمد بقية صفحات المستخدم. ما يكتبه $fn في الجلسة لا يُحفظ */
+function sess_free(callable $fn)
+{
+    $on = session_status() === PHP_SESSION_ACTIVE && !headers_sent();
+    if ($on) session_write_close();
+    try { return $fn(); } finally { sess_resume($on); }
 }
 function sess_resume(bool $paused): void
 {
@@ -280,6 +298,13 @@ function utrim(?string $s, string $chars): string
 
 function check_csrf(): void
 {
+    // قوائم التحديد الطويلة تصل في حقل واحد (fx-forms.js): حد PHP لعدد الحقول كان يُسقط ما بعد الألف بلا أي رسالة
+    if (is_array($_POST['_pack'] ?? null)) { foreach ($_POST['_pack'] as $pk => $pv) { $pv = is_string($pv) ? json_decode($pv, true) : null; if (is_array($pv) && !isset($_POST[$pk])) $_POST[$pk] = array_values(array_filter($pv, 'is_string')); } unset($_POST['_pack']); }
+    elseif (($pm = (int)ini_get('max_input_vars')) > 0 && count($_POST, COUNT_RECURSIVE) >= $pm) { // ما بعد الحد لم يصل: لا ننفذ طلبًا ناقصًا
+        $msg = t('اخترت عناصر أكثر مما يُستقبل في الطلب الواحد، فلم يُنفَّذ شيء. حدّث الصفحة وقلّل المحدد ثم أعد المحاولة.');
+        if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN'])) { http_response_code(413); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_UNICODE)); }
+        flash('error', $msg); redirect((string)($_SERVER['REQUEST_URI'] ?? url('home')));
+    }
     $sent = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
         // طلب أكبر من حد الخادم: PHP يُفرغه كله فيبدو كجلسة منتهية. نقول السبب الحقيقي ونعيد الصفحة نفسها.
@@ -287,11 +312,19 @@ function check_csrf(): void
             $pm = trim((string)ini_get('post_max_size')); flash('error', t('الملفات المرفوعة أكبر من الحد المسموح للطلب الواحد (%s). صغّر الملفات أو ارفعها على دفعات.', $pm !== '' ? $pm : '8M'));
             redirect((string)($_SERVER['REQUEST_URI'] ?? url('home')));
         }
+        // صفحات الحساب: تعود الصفحة نفسها بما كُتب عدا كلمة المرور، لا صفحة خطأ مسدودة
+        $pg = (string)($GLOBALS['page'] ?? '');
+        if (in_array($pg, ['login', 'register', 'forgot'], true) && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && empty($_SERVER['HTTP_X_CSRF_TOKEN']) && function_exists('auth_page')) {
+            $f = function (string $k) { $v = $_POST[$k] ?? ''; return is_string($v) ? mb_substr(trim(preg_replace('/[\p{C}<>]+/u', ' ', $v) ?? ''), 0, 190) : ''; };
+            if ($pg === 'register') { $_SESSION['reg_old'] = ['name' => $f('name'), 'email' => $f('email')]; if (preg_match('/^[a-f0-9]{16,128}$/', $f('it'))) $_SESSION['invite_token'] = $f('it'); }
+            else $_SESSION['login_email'] = $f('email');
+            flash('info', $pg === 'forgot' ? t('انتهت صلاحية الصفحة، فلم يُرسل شيء. أعد المحاولة.') : t('انتهت صلاحية الصفحة. أدخل كلمة المرور مرة أخرى.')); redirect(url($pg));
+        }
         http_response_code(419);
         $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة - ما كتبته يبقى غالبًا في الصفحة السابقة.');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN']) || !empty($_SERVER['HTTP_X_WS_ID'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg, 'expired' => true], JSON_UNESCAPED_UNICODE)); }
         header('Content-Type: text/html; charset=utf-8');
-        exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #E2F0E9;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><p style="color:#0F2A1D;line-height:1.7">' . e($msg) . '</p><button onclick="history.back()" style="background:#25EB88;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div></html>');
+        exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #E2F0E9;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><h1 style="color:#0F2A1D;font-size:1rem;font-weight:500;line-height:1.7">' . e($msg) . '</h1><button onclick="history.back()" style="background:#07824A;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div></html>');
     }
 }
 
@@ -349,6 +382,8 @@ function current_user(): ?array
                 if (!isset($_SESSION['pwfp'])) $_SESSION['pwfp'] = $fp;
                 elseif (!hash_equals((string)$_SESSION['pwfp'], $fp) && empty($_SESSION['impersonator'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp']); return null; }
                 if (!empty($_SESSION['impersonator']) && isset($_SESSION['imp_pwfp'])) { $ip = db()->prepare('SELECT password_hash, role, status FROM users WHERE id = ?'); $ip->execute([(int)$_SESSION['impersonator']]); $ir = $ip->fetch() ?: []; if (($ir['role'] ?? '') !== 'admin' || ($ir['status'] ?? 'active') !== 'active' || !hash_equals((string)$_SESSION['imp_pwfp'], substr(hash('sha256', (string)($ir['password_hash'] ?? '')), 0, 16))) { $user = null; unset($_SESSION['uid'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['pwfp']); return null; } }
+                // الدخول بحساب مستخدم ينتهي بعد ساعتين، مثل دخول الدعم إلى شركة
+                if (!empty($_SESSION['impersonator'])) { if (empty($_SESSION['imp_at'])) $_SESSION['imp_at'] = time(); if (time() - (int)$_SESSION['imp_at'] > 7200) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp'], $_SESSION['sk'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['imp_sk'], $_SESSION['imp_at']); return null; } }
                 // جهاز أنهاه صاحب الحساب من صفحة «حسابي». أثناء الدخول بحساب آخر تُفحص جلسة المدير نفسه. جلسة بلا رمز تمر كما هي
                 $imp = !empty($_SESSION['impersonator']); $sk = (string)($_SESSION[$imp ? 'imp_sk' : 'sk'] ?? '');
                 if ($sk !== '' && function_exists('sess_alive') && !sess_alive($sk, (int)$_SESSION[$imp ? 'impersonator' : 'uid'])) { $user = null; unset($_SESSION['uid'], $_SESSION['pwfp'], $_SESSION['sk'], $_SESSION['impersonator'], $_SESSION['imp_pwfp'], $_SESSION['imp_sk']); return null; }
@@ -375,8 +410,8 @@ function log_activity(string $action, string $details = ''): void
     try {
         $u = current_user();
         $w = current_workspace();
-        db()->prepare("INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)")
-            ->execute([$u['id'] ?? null, $w['id'] ?? null, $action, mb_substr($details, 0, 2000)]);
+        $v = [$u['id'] ?? null, $w['id'] ?? null, $action, mb_substr($details, 0, 2000)]; $by = (int)($_SESSION['impersonator'] ?? 0);
+        db()->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details' . ($by ? ', acted_by' : '') . ') VALUES (?, ?, ?, ?' . ($by ? ', ' . $by : '') . ')')->execute($v);
     } catch (Throwable $t) {
         // لا نوقف البرنامج بسبب السجل
     }
@@ -400,6 +435,7 @@ function user_workspaces(bool $fresh = false): array
             WHERE wu.user_id = ? AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name");
         $st->execute([$u['id']]);
         $list = $st->fetchAll();
+        if (!empty($_SESSION['xl'])) $list = array_values(array_filter($list, function ($w) { return (int)$w['id'] === (int)$_SESSION['xl']['wid']; })); // قادم من نظام خارجي: شركته وحدها
     }
     return $list;
 }
@@ -426,6 +462,8 @@ function current_workspace(): ?array
         unset($_SESSION['admin_enter'][$id]);
     }
     if (!$list) return null;
+    $lw = !$id && ($lu = current_user()) ? (int)setting('last_ws_u' . (int)$lu['id'], '0') : 0; // دخول جديد: آخر شركة اختارها، إن بقي عضوًا فيها
+    foreach ($lw ? $list : [] as $w) if ((int)$w['id'] === $lw && ws_access_state($w)['ok']) { $_SESSION['ws'] = $lw; return function_exists('pv_apply') ? pv_apply($w) : $w; }
     $_SESSION['ws'] = (int)$list[0]['id'];
     return $list[0];
 }
@@ -451,13 +489,16 @@ function ws_access_state(array $w): array
 
     // الاعتماد الإداري وحده لا يكفي: لازم شروط الاشتراك كمان، إلا باستثناء إداري صريح مسجّل
     if (!$override) {
-        if ($end !== '' && $end < date('Y-m-d')) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
+        if ($end !== '' && $end < platform_today()) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
         if (in_array($sub, ['canceled', 'expired'], true)) return $mk('expired', t('انتهى اشتراك الشركة. جدّد الاشتراك للمتابعة.'));
         if ($sub === 'pending_payment') return $mk('pending_payment', t('طلب شركتك معتمد - في انتظار تأكيد الدفع لتفعيل الخدمات.'));
         // past_due = مهلة سماح: الوصول متاح مع تنبيه (مش حجب)
     }
     return ['ok' => true, 'reason' => 'active', 'label' => ''];
 }
+
+/** يوم المنصة: نهاية الاشتراك تُقاس به، لا بيوم الخادم (UTC) الذي يتأخر عنه بعد منتصف الليل */
+function platform_today(): string { return (new DateTime('now', new DateTimeZone('Africa/Cairo')))->format('Y-m-d'); }
 
 /** شرط SQL لتصفية الشركات المتاح الوصول إليها فعليًا (للـ cron والاستعلامات المجمّعة). */
 function ws_access_where(string $a = 'w'): string
@@ -466,7 +507,7 @@ function ws_access_where(string $a = 'w'): string
         . " AND COALESCE($a.approval_status,'approved')='approved'"
         . " AND ($a.admin_override=1 OR ("
         . "COALESCE($a.sub_status,'active') NOT IN ('canceled','expired','pending_payment')"
-        . " AND ($a.sub_end IS NULL OR $a.sub_end >= CURDATE())))";
+        . " AND ($a.sub_end IS NULL OR $a.sub_end >= '" . platform_today() . "')))";
 }
 
 /** رقم طلب الشركة المعروض للمستخدم ومالك المنصة. */
@@ -571,7 +612,13 @@ function clean_on(): bool
 }
 
 /** عناوين مسجّلة عند خدمات خارجية أو تستدعيها برامج: لا يتغير شكلها أبدًا */
-const CLEAN_SKIP = 'mcp|cron|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
+/** بصمة أيقونة التطبيق: تتغير مع الاسم أو اللغة أو الأيقونة المرفوعة فقط، فلا تُطلب من جديد مع كل إصدار */
+function app_icon_v(): string
+{
+    static $v = null; if ($v !== null) return $v; $f = ROOT_DIR . '/uploads/branding/app-icon.png'; $up = setting('app_icon', '') === '1' && is_file($f);
+    return $v = substr(sha1('2|' . (trim((string)setting('site_name', '')) ?: t('لوحة النشر')) . '|' . ($up ? filemtime($f) . filesize($f) : '')), 0, 10);
+}
+const CLEAN_SKIP = 'mcp|cron|ui_js|co_logo|appicon|manifest|crm_js|crm_v|[a-z_]*_hook|[a-z_]*oauth[a-z_]*';
 
 /** رابط واحد: نسبي (index.php?p=x) أو مطلق على موقعنا */
 function clean_url(string $u): string
@@ -587,6 +634,46 @@ function clean_links(string $s): string
 {
     if (!clean_on() || strpos($s, 'index.php?p=') === false) return $s;
     return preg_replace_callback('#(?<=\shref=")[^"\s<>]*index\.php\?p=[^"<>]*(?=")#', function ($m) { return clean_url($m[0]); }, $s) ?? $s;
+}
+
+/**
+ * بيانات تتكرر في كل صفحة (أيقونات، نصوص، قائمة الصفحات): ملف باسم بصمة محتواه يحفظه المتصفح سنة بدل إرساله مع كل صفحة.
+ * $own مفاتيح تخص المستخدم أو الجلسة: تبقى داخل الصفحة ولا تدخل الملف. وللزائر، أو إن تعذرت الكتابة، يبقى كل شيء داخل الصفحة.
+ */
+function js_shared(string $name, array $data, array $own = []): string
+{
+    $f = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG; $mine = array_intersect_key($data, array_flip($own)); $pub = array_diff_key($data, $mine); $js = 'window.' . $name . ' = ' . json_encode($pub ?: new stdClass(), $f) . ';';
+    $in = $mine ? '<script>Object.assign(window.' . $name . ', ' . json_encode($mine, $f) . ');</script>' : '';
+    if (session_status() !== PHP_SESSION_ACTIVE || !current_user()) return '<script>' . $js . '</script>' . $in;
+    $dir = UPLOADS_DIR . '/cache/js'; $h = substr(hash('sha256', $js), 0, 32); $p = $dir . '/' . $h . '.js';
+    if (!is_file($p)) {
+        if (!is_dir($dir)) @mkdir($dir, 0750, true); $t = $p . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($t, $js) !== strlen($js) || !@rename($t, $p)) { @unlink($t); return '<script>' . $js . '</script>' . $in; }
+        foreach ((array)glob($dir . '/*') as $o) if (@filemtime($o) < time() - 30 * 86400) @unlink($o); // نسخ قديمة
+    } elseif (@filemtime($p) < time() - 86400) @touch($p);
+    return '<script src="index.php?p=ui_js&amp;h=' . $h . '"></script>' . $in;
+}
+/** شعار شركة محفوظ على الخادم: رابط موقّع يخرج قبل الجلسة وقاعدة البيانات ويحفظه المتصفح شهرًا. '' إن لم يكن الشعار محفوظًا */
+function co_logo_url(string $file): string
+{
+    $n = basename($file, '.img'); $m = (int)@filemtime($file);
+    return preg_match('/^[a-f0-9]{40}$/', $n) && $m && @filesize($file) ? 'index.php?p=co_logo&h=' . $n . '&v=' . $m . '&s=' . substr(hash_hmac('sha256', 'co_logo' . $n, app_key()), 0, 24) : '';
+}
+function co_logo_quick(): void
+{
+    $h = $_GET['h'] ?? ''; $s = $_GET['s'] ?? ''; $f = UPLOADS_DIR . '/logos/' . (is_string($h) ? $h : '') . '.img'; $i = false;
+    if (is_string($h) && is_string($s) && preg_match('/^[a-f0-9]{40}$/', $h) && hash_equals(substr(hash_hmac('sha256', 'co_logo' . $h, app_key()), 0, 24), $s)) $i = @getimagesize($f);
+    header('X-Content-Type-Options: nosniff');
+    if (!$i || !in_array($i['mime'], ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) { http_response_code(404); header('Cache-Control: no-store'); exit; }
+    header('Content-Type: ' . $i['mime']); header('Content-Length: ' . filesize($f)); header('Cache-Control: private, max-age=2592000, immutable'); readfile($f); exit;
+}
+/** يرد قبل فتح الجلسة وقاعدة البيانات: لا ينتظر عملية طويلة، والمحتوى نصوص واجهة لا بيانات */
+function js_shared_send(): void
+{
+    $h = $_GET['h'] ?? ''; $p = UPLOADS_DIR . '/cache/js/' . (is_string($h) ? $h : '') . '.js';
+    header('Content-Type: text/javascript; charset=utf-8'); header('X-Content-Type-Options: nosniff');
+    if (!is_string($h) || !preg_match('/^[a-f0-9]{32}$/', $h) || !is_file($p)) { http_response_code(404); header('Cache-Control: no-store'); exit; }
+    header('Cache-Control: public, max-age=31536000, immutable'); readfile($p); exit;
 }
 
 /** الجزء الذي يعمل في المتصفح: عنوان الصفحة، والروابط التي تبنيها السكربتات */
@@ -646,6 +733,9 @@ function site_timezone(): string
     return $ok[$tz] ? $tz : 'Africa/Cairo';
 }
 
+/** يوم محفوظ «2026-11-30» يُعرض «30/11/2026» كما هو، بلا تحويل منطقة زمنية */
+function day_txt(string $d): string { return preg_match('/^(\d{4})-(\d\d)-(\d\d)$/', $d, $m) ? "\u{2066}$m[3]/$m[2]/$m[1]\u{2069}" : $d; }
+
 /** يعرض تاريخ من Zernio (UTC) بتوقيت الموقع */
 function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
 {
@@ -653,12 +743,13 @@ function fmt_date(?string $iso, string $format = 'Y-m-d h:i A'): string
         return '-';
     }
     static $zones = [], $memo = []; // القوائم الطويلة تكرر التواريخ نفسها آلاف المرات
-    $zn = site_timezone(); $k = $zn . '|' . $format . '|' . $iso;
+    $ar = preg_match('/(?<!\\\\)[aA]/', $format) && lang() === 'ar'; $zn = site_timezone(); $k = ($ar ? 'ar|' : '') . $zn . '|' . $format . '|' . $iso;
     if (isset($memo[$k])) return $memo[$k];
     try {
         $d = new DateTime($iso);
         $d->setTimezone($zones[$zn] ?? ($zones[$zn] = new DateTimeZone($zn)));
         $s = $d->format($format);
+        if ($ar) $s = preg_replace(['/(?<![a-z])AM(?![a-z])/i', '/(?<![a-z])PM(?![a-z])/i'], ['ص', 'م'], $s); // الواجهة العربية: ص وم
         if (count($memo) > 5000) $memo = [];
         return preg_match('/^\d{4}-\d\d-\d\d/', $iso) ? $memo[$k] = $s : $s; // «now» وأمثالها لا تُحفظ
     } catch (Throwable $t) {

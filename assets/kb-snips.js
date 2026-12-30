@@ -12,7 +12,7 @@
     if (ta.dataset.kbp) return; ta.dataset.kbp = '1';
     var b = document.createElement('button'); b.type = 'button'; b.className = 'kbp-btn inline-flex items-center gap-1 rounded-lg border border-lime-200 bg-lime-50 px-2 py-1 text-[11px] font-medium text-lime-800 hover:bg-lime-100 mb-1';
     b.innerHTML = (window.uic ? uic('layers', 'w-3.5 h-3.5') : '') + esc(K.btn); b.setAttribute('popovertarget', 'kbp-pop');
-    b.addEventListener('click', function () { target = ta; });
+    b.addEventListener('click', function () { target = ta; var h = ta.closest('dialog[open]') || document.body; if (pop.parentNode !== h) h.appendChild(pop); }); // داخل النافذة، وإلا لا يُنقر
     ta.parentNode.insertBefore(b, ta);
   }
   function scan() { Array.prototype.forEach.call(document.querySelectorAll('textarea[data-saved-replies], textarea[data-kb-snips], #ld-log-body'), attach); }

@@ -57,7 +57,7 @@ function wr_handle(string $phone, string $text): bool
         if (wa_agent_links_phone($phone)) wa_agent_send($phone, "كود الاستعادة غير صحيح أو انتهت صلاحيته. اطلب كودًا جديدًا من صفحة «نسيت كلمة المرور».\n\nThis reset code is wrong or has expired. Request a new one from the “Forgot password” page.");
         return true;
     }
-    if (!$uid || $r['name'] === null || !in_array($phone, wr_user_phones($uid), true)) { // لا نردّ على رقم غير مربوط، والصفحة تخبر صاحبها
+    if (!$uid || $r['name'] === null || xl_made($uid) || !in_array($phone, wr_user_phones($uid), true)) { // لا نردّ على رقم غير مربوط، والصفحة تخبر صاحبها
         $pdo->prepare("UPDATE wa_resets SET state = 'nomatch' WHERE code = ? AND state <> 'sent'")->execute([$code]); return true;
     }
     $up = $pdo->prepare("UPDATE wa_resets SET state = 'sent' WHERE code = ? AND state <> 'sent'"); $up->execute([$code]);
@@ -92,16 +92,16 @@ function wr_link(string $phone, string $code, int $uid, string $name): void
             foreach ($st->fetchAll() as $w) if (ws_access_state($w)['ok']) { $c = wa_agent_claim($phone, wa_agent_code_new((int)$w['id'], $uid, 'read')); $ws = (string)($c['workspace'] ?? ''); break; }
         } catch (Throwable $e) { error_log('wa_link: ' . $e->getMessage()); }
     }
-    try { wa_agent_send($phone, "✅ مرحبًا {$name}، تم ربط رقمك بحسابك في AIPush، ويمكنك الآن استعادة كلمة المرور من واتساب.\nYour number is now linked to your AIPush account. You can recover your password from WhatsApp." . ($ws !== '' ? "\n\n*{$ws}*\n" . wa_agent_help() : '')); }
+    try { wa_agent_send($phone, "✅ مرحبًا {$name}، تم ربط رقمك بحسابك في ungiz.com، ويمكنك الآن استعادة كلمة المرور من واتساب.\nYour number is now linked to your ungiz.com account. You can recover your password from WhatsApp." . ($ws !== '' ? "\n\n*{$ws}*\n" . wa_agent_help() : '')); }
     catch (Throwable $e) { error_log('wa_link send: ' . $e->getMessage()); }
 }
 
 /** هل نعرض خطوة الربط لهذا المستخدم؟ مرة واحدة، ولا تعود بعد التخطي */
 function wr_step_due(): bool
 {
-    $u = current_user(); if (!$u || !empty($_SESSION['impersonator']) || !empty($_SESSION['wa_step_ok']) || !wa_agent_ready()) return false;
+    $u = current_user(); if (!$u || !empty($_SESSION['impersonator']) || !empty($_SESSION['xl']) || !empty($_SESSION['wa_step_ok']) || !wa_agent_ready()) return false;
     $uid = (int)$u['id'];
-    if (setting('wa_step_' . $uid, '') !== '' || wr_user_phones($uid)) { $_SESSION['wa_step_ok'] = 1; return false; }
+    if (xl_made($uid) || setting('wa_step_' . $uid, '') !== '' || wr_user_phones($uid)) { $_SESSION['wa_step_ok'] = 1; return false; }
     return true;
 }
 

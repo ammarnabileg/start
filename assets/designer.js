@@ -8,7 +8,7 @@
       d.innerHTML = '<form method="dialog" class="p-6"><div class="flex items-start gap-4"><span class="shrink-0 w-11 h-11 rounded-2xl grid place-items-center text-lg font-black ' + (o.danger ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-600') + '">' + (o.icon || (o.danger ? '!' : '?')) + '</span><div class="flex-1 min-w-0">'
         + (o.title ? '<h3 class="text-base font-bold text-ink-900 mb-1">' + es(o.title) + '</h3>' : '') + '<p class="text-sm text-ink-600 leading-7">' + es(msg) + '</p>'
         + (o.input != null ? '<input data-v class="input w-full mt-3" maxlength="80" value="' + es(o.input) + '">' : '') + '</div></div>'
-        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || L.cancel || 'Cancel') + '</button><button type="submit" class="btn-primary' + (o.danger ? ' !bg-none !bg-red-600 hover:!bg-red-700 !border-red-600' : '') + '" data-ok>' + es(o.ok || L.ok || 'OK') + '</button></div></form>';
+        + '<div class="flex flex-wrap justify-end gap-2 mt-6"><button type="button" class="btn-ghost" data-x>' + es(o.cancel || L.cancel || 'Cancel') + '</button><button type="submit" class="btn-primary' + (o.danger ? ' fx-dg' : '') + '" data-ok>' + es(o.ok || L.ok || 'OK') + '</button></div></form>';
       document.body.appendChild(d);
       d.querySelector('[data-x]').onclick = function () { d.close(); };
       d.querySelector('form').onsubmit = function (e) { e.preventDefault(); var v = d.querySelector('[data-v]'); out = v ? v.value.trim() : true; if (v && !out) { v.focus(); return; } d.close(); };
@@ -56,17 +56,23 @@
     if (window.dzTouched) { try { localStorage.setItem(KEY, window.dzDraft ? window.dzDraft() : json()); } catch (e) { ok = false; } if (cloud ? window.dzDirty : true) $('dz-saved').textContent = cloud ? L.unsaved : (ok ? L.draft : L.draftFail); }
     if (window.dzAuto) window.dzAuto(); }
   function clearDraft() { clearTimeout(saveT); try { localStorage.removeItem(KEY); } catch (e) {} }
-  function snap() { clearTimeout(snapT); snapT = 0; if (lock) return; var j = json(); if (hist.length && hist[hist.length - 1] === j) { layers(); return; } hist.push(j); if (hist.length > 60) hist.shift(); fut = []; layers(); mark(); }
+  // خطوة التراجع {s, a}: الصور المضمّنة في a بمرجع مشترك مع الخطوة السابقة، فصورة 1 ميجابايت تُحفظ مرة لا 60 مرة
+  function pack(j, old) { var a = [], s = j.replace(/"data:[^"\\]{200,}"/g, function (m) { var v = m.slice(1, -1), k; if (old) for (k = 0; k < old.a.length; k++) if (old.a[k].length === v.length && old.a[k] === v) { v = old.a[k]; break; }
+      if (!old || k === old.a.length) { for (k = 0; k < a.length; k++) if (a[k] === v) break; v = k < a.length ? a[k] : JSON.parse(m); } a.push(v); return '"\uE000' + (a.length - 1) + '"'; }); return { s: s, a: a }; }
+  function unpack(e) { return e.s.replace(/"\uE000(\d+)"/g, function (m, i) { return e.a[+i] == null ? m : '"' + e.a[+i] + '"'; }); }
+  function same(x, y) { return x.s === y.s && x.a.length === y.a.length && x.a.every(function (v, i) { return v === y.a[i]; }); }
+  function snap() { clearTimeout(snapT); snapT = 0; if (lock) return; var o = hist[hist.length - 1], j = pack(json(), o); if (o && same(o, j)) { layers(); return; } hist.push(j); if (hist.length > 60) hist.shift(); fut = []; layers(); mark(); }
   // إضافة أو حذف عدة عناصر معًا = خطوة تراجع واحدة
   function queueSnap() { if (lock) return; clearTimeout(snapT); snapT = setTimeout(snap, 0); }
   function flush() { if (snapT) snap(); }
   // لا تُعدّ الصفحة معدَّلة قبل أول تفاعل من المستخدم (تحميل القالب الافتتاحي لا يُحسب)
   ['pointerdown', 'keydown', 'drop'].forEach(function (ev) { document.addEventListener(ev, function () { window.dzTouched = true; }, true); });
-  window.addEventListener('beforeunload', function (e) { if (window.dzDirty && cv.getObjects().length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', function (e) { if (window.dzDirty && (cv.getObjects().length || (window.dzCloudId && window.dzCloudId()) || (window.dzPro && window.dzPro.pages().length > 1))) { // تفريغ مشروع محفوظ تعديل أيضًا
+    e.preventDefault(); e.returnValue = ''; } });
   function load(s, cb, withName) { var d = JSON.parse(s); lock = true; W = d.w; H = d.h; sizeOpt(W + 'x' + H); if (withName && d.name) $('dz-name').value = d.name;
     cv.loadFromJSON(d.c, function () { fit(); cv.requestRenderAll(); lock = false; layers(); if (cb) cb(); }); }
-  function undo() { if (lock) return; flush(); if (hist.length < 2) return; fut.push(hist.pop()); load(hist[hist.length - 1], mark); }
-  function redo() { if (lock || !fut.length) return; var s = fut.pop(); hist.push(s); load(s, mark); }
+  function undo() { if (lock) return; flush(); if (hist.length < 2) return; fut.push(hist.pop()); load(unpack(hist[hist.length - 1]), mark); }
+  function redo() { if (lock || !fut.length) return; var s = fut.pop(); hist.push(s); load(unpack(s), mark); }
   cv.on('object:modified', snap); cv.on('object:added', queueSnap); cv.on('object:removed', queueSnap);
   cv.on('text:changed', function () { clearTimeout(snapT); snapT = setTimeout(snap, 500); });
 
@@ -96,10 +102,10 @@
   document.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { var o = ADD[b.dataset.add](); center(o); }); });
 
   /* ---------- الصور ---------- */
-  function addImg(url) { fabric.Image.fromURL(url, function (im) { if (!im || !im.width) return toast(L.err, 'error'); var k = Math.min(W * 0.8 / im.width, H * 0.8 / im.height, 1); im.set({ scaleX: k, scaleY: k }); center(im); }, { crossOrigin: 'anonymous' }); }
+  function addImg(url, n) { fabric.Image.fromURL(url, function (im) { if (!im || !im.width) return toast(L.err, 'error'); var k = Math.min(W * 0.8 / im.width, H * 0.8 / im.height, 1); im.set({ scaleX: k, scaleY: k }); center(im); if (n) { im.set({ left: im.left + n * 40, top: im.top + n * 40 }); im.setCoords(); cv.requestRenderAll(); } }, { crossOrigin: 'anonymous' }); }
   // صور الجهاز: الأنواع التي يعرضها المتصفح فقط، والكبيرة تُصغَّر حتى يبقى المشروع قابلًا للحفظ
-  function addFile(f) { if (!/^image\/(png|jpe?g|webp|gif)$/i.test(f.type)) return toast(L.badImg, 'error');
-    var o = cv.getActiveObject(), use = function (d) { if (o && o.dzRole === 'ph' && cv.contains(o)) fillPh(o, d); else addImg(d); }, u = URL.createObjectURL(f), im = new Image();
+  function addFile(f, n) { if (!/^image\/(png|jpe?g|webp|gif)$/i.test(f.type)) return toast(L.badImg, 'error');
+    var o = cv.getActiveObject(), use = function (d) { if (!n && o && o.dzRole === 'ph' && cv.contains(o)) fillPh(o, d); else addImg(d, (n || 0) % 8); }, u = URL.createObjectURL(f), im = new Image();
     im.onerror = function () { URL.revokeObjectURL(u); toast(L.badImg, 'error'); };
     im.onload = function () { var k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
       if (k === 1 && f.size <= 1572864) { var r = new FileReader(); r.onload = function () { URL.revokeObjectURL(u); use(r.result); }; r.onerror = im.onerror; r.readAsDataURL(f); return; }
@@ -276,6 +282,12 @@
     layers();
   }
   cv.on('mouse:dblclick', function (e) { if (e.target && e.target.dzRole === 'ph') CMD.lib(); });
+  // الجوال: خصائص العنصر المحدد لوحة أسفل الشاشة، واللوحة تُرفع فوقها بعد رفع الإصبع لا أثناء السحب
+  var PH = window.matchMedia('(max-width:767px)');
+  $('dz-shx').addEventListener('click', function () { cv.discardActiveObject(); cv.requestRenderAll(); $('dz-stage').focus({ preventScroll: true }); });
+  cv.on('text:editing:entered', function () { document.body.classList.add('dz-typing'); }); cv.on('text:editing:exited', function () { document.body.classList.remove('dz-typing'); });
+  function raise() { if (!PH.matches || !cv.getActiveObject()) return; var r = $('dz-stage').getBoundingClientRect(), s = $('dz-props').getBoundingClientRect(); if (r.top > 90 && r.bottom > s.top || r.top < 0) window.scrollBy({ top: r.top - 72, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
+  cv.on('mouse:up', function () { setTimeout(raise, 60); });
   cv.on('selection:created', sync); cv.on('selection:updated', sync); cv.on('selection:cleared', sync); cv.on('object:modified', sync);
   function prop(k, v, live) { var o = cv.getActiveObject(); if (!o) return; o.set(k, v); if (o.type === 'textbox') o.initDimensions && o.initDimensions(); cv.requestRenderAll(); if (!live) snap(); }
   $('pp-font').addEventListener('change', function () { var f = this.value, o = cv.getActiveObject(); (document.fonts ? document.fonts.load('700 40px "' + f + '"') : Promise.resolve()).then(function () { if (o) { o.set('fontFamily', f); fabric.util.clearFabricFontCache(f); o.initDimensions(); cv.requestRenderAll(); snap(); } }); });
@@ -311,10 +323,15 @@
       upOne(urls[i], nm + (urls.length > 1 ? ' ' + (i + 1) : '')).then(function (j) { if (!j.ok) return fail(j.error); out.push(j); next(i + 1); }).catch(function () { fail(); }); })(0); };
     try { if (all && window.dzPro && window.dzPro.pages().length > 1) window.dzPro.eachURL(send, fail); else send([exportURL()]); } catch (e) { fail(); } }
   function publish() { save(function (out) { var ids = out.map(function (j) { return j.id; }).slice(0, 10); window.dzDirty = false; location.href = out[0].compose.replace(/([?&]lib=)[^&]*/, '$1' + ids.join(',')); }, true); }
+  // Ctrl+A: كل عناصر اللوحة الظاهرة غير المقفلة
+  function selectAll() { cv.discardActiveObject(); var a = cv.getObjects().filter(function (o) { return o.selectable !== false && o.visible !== false; }); if (a.length) cv.setActiveObject(a.length === 1 ? a[0] : new fabric.ActiveSelection(a, { canvas: cv })); cv.requestRenderAll(); sync(); }
+  // قبل أن يخرج التصميم من المصمم: مكان صورة فارغ يُسأل عنه (all = كل الصفحات)
+  function phAsk(all) { return window.dzPro && window.dzPro.phAsk ? window.dzPro.phAsk(all) : Promise.resolve(true); }
   var CMD = {
     undo: undo, redo: redo, 'zoom+': function () { zoom = Math.min(3, zoom * 1.2); apply(); }, 'zoom-': function () { zoom = Math.max(0.05, zoom / 1.2); apply(); },
-    save: function () { save(); },
-    post: function () { var n = window.dzPro ? window.dzPro.pages().length : 1; if (n > 10) return window.dzAsk(L.post10, { title: L.lPost, ok: L.go }).then(function (ok) { if (ok) publish(); }); publish(); },
+    save: function () { phAsk(false).then(function (ok) { if (ok) save(); }); },
+    post: function () { phAsk(true).then(function (ok) { if (ok) CMD.postNow(); }); },
+    postNow: function () { var n = window.dzPro ? window.dzPro.pages().length : 1; if (n > 10) return window.dzAsk(L.post10, { title: L.lPost, ok: L.go }).then(function (ok) { if (ok) publish(); }); publish(); },
     lib: function () { if (!window.mediaPick) return; var o = cv.getActiveObject(); window.mediaPick({ accept: 'image', multiple: false }).then(function (fs) { if (!fs || !fs[0]) return; if (o && o.dzRole === 'ph') fillPh(o, fs[0].url); else addImg(fs[0].url); }); },
     phlib: function () { CMD.lib(); },
     del: function () { cv.getActiveObjects().forEach(function (o) { cv.remove(o); }); cv.discardActiveObject(); cv.requestRenderAll(); sync(); },
@@ -330,10 +347,11 @@
   document.addEventListener('keydown', function (e) {
     var o = cv.getActiveObject(); if (window.dzTyping()) return;
     var k = window.dzKey(e), mod = e.ctrlKey || e.metaKey;
-    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && k === 'y') { e.preventDefault(); redo(); } else if (mod && k === 'd') { e.preventDefault(); CMD.dup(); }
+    if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (mod && k === 'y') { e.preventDefault(); redo(); } else if (mod && k === 'd') { e.preventDefault(); CMD.dup(); } else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
     else if (mod && k === 's') { e.preventDefault(); save(); }
     else if ((k === 'delete' || k === 'backspace') && o) { e.preventDefault(); CMD.del(); }
-    else if (o && /^arrow/.test(k)) { e.preventDefault(); var st = e.shiftKey ? 20 : 2; o.set({ left: o.left + (k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0), top: o.top + (k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0) }); o.setCoords(); cv.requestRenderAll(); clearTimeout(snapT); snapT = setTimeout(snap, 400); }
+    else if (o && /^arrow/.test(k) && !(document.activeElement && document.activeElement.type === 'range')) { // أسهم شريط التمرير تضبط قيمته هو
+      e.preventDefault(); var st = e.shiftKey ? 20 : 2; o.set({ left: o.left + (k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0), top: o.top + (k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0) }); o.setCoords(); cv.requestRenderAll(); clearTimeout(snapT); snapT = setTimeout(snap, 400); }
   });
   $('dz-name').addEventListener('change', snap);
 
@@ -349,7 +367,7 @@
     else if (C.title || C.text) { useTplNow(6); }
     else if (draft) { window.dzAsk(L.restore, { title: L.restoreT, ok: L.cont, cancel: L.fresh, icon: '✎', escVal: true }).then(function (ok) {
         if (!ok) { clearDraft(); return useTplNow(0); }
-        try { var d = JSON.parse(draft); if (d.v === 2 && window.dzPro) window.dzPro.loadDraft(d); else load(draft, function () { hist = [json()]; }, true); } catch (e) { clearDraft(); lock = false; useTplNow(0); } }); return; }
+        try { var d = JSON.parse(draft); if (d.v === 2 && window.dzPro) window.dzPro.loadDraft(d); else load(draft, function () { hist = [pack(json())]; }, true); } catch (e) { clearDraft(); lock = false; useTplNow(0); } }); return; }
     else { useTplNow(0); }
     snap();
   }
@@ -359,6 +377,6 @@
   window.DZX = { cv: cv, CMD: CMD, snap: snap, sync: sync, load: load, json: json, mark: mark, flush: flush, refit: refit, clearDraft: clearDraft, PROPS: PROPS, addFile: addFile, setSize: setSize, fillPh: fillPh, useTpl: useTpl, useTplNow: useTplNow, exportURL: exportURL, addImg: addImg, layers: layers, fit: fit, apply: apply,
     T: T, TC: TC, pill: pill, R: R, circ: circ, ph: ph, grad: grad, TPL: TPL, thumbs: thumbs, isAr: isAr, toast: toast, P: P, S: S, A: A, K: K, SVS: SVS, CO: CO, WA: WA, HANDLE: HANDLE, FOOT: FOOT, L: L, C: C,
     get W() { return W; }, get H() { return H; }, get zoom() { return zoom; }, setZoom: function (z) { zoom = z; apply(); },
-    setLock: function (v) { lock = v; }, resetHist: function () { clearTimeout(snapT); snapT = 0; hist = [json()]; fut = []; layers(); }, get hist() { return { h: hist, f: fut }; }, set hist(v) { clearTimeout(snapT); snapT = 0; hist = v.h; fut = v.f; layers(); }, setBuilderSize: function (w, h) { W = w; H = h; } };
+    setLock: function (v) { lock = v; }, resetHist: function () { clearTimeout(snapT); snapT = 0; hist = [pack(json())]; fut = []; layers(); }, get hist() { return { h: hist, f: fut }; }, set hist(v) { clearTimeout(snapT); snapT = 0; hist = v.h; fut = v.f; layers(); }, setBuilderSize: function (w, h) { W = w; H = h; } };
   document.dispatchEvent(new CustomEvent('dz:ready'));
 })();

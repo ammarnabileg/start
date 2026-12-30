@@ -100,7 +100,7 @@ function kb_hist_table(): void
     static $ok = false; if ($ok) return; $ok = true;
     // الجدول من الترحيل 093_kb_history. هنا احتياط فقط لخادم لم تُشغَّل ترحيلاته بعد (لا أمر إنشاء في كل طلب).
     try { db()->query('SELECT 1 FROM kb_history LIMIT 1'); return; } catch (Throwable $e) {}
-    db()->exec("CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    db()->exec("CREATE TABLE IF NOT EXISTS kb_history (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, section VARCHAR(30) NOT NULL, data MEDIUMTEXT NOT NULL, chars INT UNSIGNED NULL, user_id INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX ws_sec (workspace_id, section, id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
 /** رقم نسخة القسم: بصمة محتواه، فلا يتساوى رقمان لمحتويين مختلفين حُفظا في الثانية نفسها */
@@ -142,6 +142,37 @@ function kb_save(int $wid, string $section, array $data, bool $snap = false): vo
     kb_update($wid, $section, function () use ($data) { return $data; }, null, $snap);
 }
 
+/** قائمة النسخ السابقة مع عدد أحرف كل نسخة، يُحسب مرة ويُحفظ في صفها */
+function kb_hist_items(int $wid, string $sec): array
+{
+    $st = db()->prepare('SELECT h.id, h.created_at, h.chars, u.name FROM kb_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.workspace_id = ? AND h.section = ? ORDER BY h.id DESC LIMIT 20'); $st->execute([$wid, $sec]); $rows = $st->fetchAll();
+    $one = db()->prepare('SELECT data FROM kb_history WHERE id = ?'); $set = db()->prepare('UPDATE kb_history SET chars = ? WHERE id = ?');
+    foreach ($rows as &$r) if ($r['chars'] === null) { $one->execute([(int)$r['id']]); $r['chars'] = mb_strlen(kb_plain($sec, (array)json_decode((string)$one->fetchColumn(), true))); $set->execute([$r['chars'], (int)$r['id']]); }
+    return $rows;
+}
+
+/** آخر من حفظ القسم (غير المستخدم الحالي أولًا)، لنافذة التعارض */
+function kb_last_editor(int $wid, string $sec): array
+{
+    $q = db()->prepare("SELECT u.name, a.created_at FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.action IN ('kb.save','kb.restore') AND a.details = ? AND a.created_at > NOW() - INTERVAL 30 DAY ORDER BY a.id DESC LIMIT 1");
+    try { $q->execute([$wid, $sec]); $r = $q->fetch(); } catch (Throwable $e) { $r = null; }
+    return $r ? ['by' => (string)$r['name'], 'at' => fmt_date($r['created_at'], 'H:i')] : ['by' => '', 'at' => ''];
+}
+
+/** جدول ملصوق أو ملف CSV/XLSX ← صفوف القسم. أول صف عناوين إن عُرف منها عمود. يعيد [صفوف، أعمدة معروفة بالاسم] */
+function kb_table_rows(array $grid, array $cols): array
+{
+    $grid = array_values(array_filter(array_map(function ($r) { return array_map(function ($c) { return trim((string)$c); }, array_values((array)$r)); }, $grid), function ($r) { return implode('', $r) !== ''; }));
+    if (!$grid) return ['rows' => [], 'map' => []];
+    $names = ['name' => ['الاسم', 'اسم الخدمه', 'اسم المنتج', 'الخدمه', 'المنتج', 'الصنف', 'name', 'service', 'product', 'item', 'title'], 'price' => ['السعر', 'سعر', 'التكلفه', 'price', 'cost', 'rate'],
+        'details' => ['التفاصيل', 'الوصف', 'وصف', 'details', 'description', 'desc'], 'scope' => ['النطاق', 'القسم', 'التصنيف', 'الفئه', 'المجال', 'scope', 'category', 'group', 'section'],
+        'q' => ['السوال', 'سوال', 'question', 'q'], 'a' => ['الاجابه', 'اجابه', 'الجواب', 'جواب', 'answer', 'a']];
+    $map = []; foreach ($grid[0] as $i => $h) { $h = strtr(kb_fold($h), ['ؤ' => 'و']); foreach (array_keys($cols) as $c) if (!in_array($c, $map, true) && in_array($h, $names[$c] ?? [$c], true)) { $map[$i] = $c; break; } }
+    if ($map) array_shift($grid); else foreach (array_slice(array_keys($cols), 0, count($grid[0])) as $i => $c) $map[$i] = $c; // بلا عناوين: بترتيب الأعمدة
+    $o = []; foreach (array_slice($grid, 0, 3000) as $r) { $x = array_fill_keys(array_keys($cols), ''); foreach ($map as $i => $c) $x[$c] = mb_substr($r[$i] ?? '', 0, 2000); if (implode('', $x) !== '') $o[] = $x; }
+    return ['rows' => $o, 'map' => array_values($map)];
+}
+
 /** محتوى قسم كنص مقروء (لمعاينة نسخة سابقة وعدّ أحرفها) */
 function kb_plain(string $section, array $data): string
 {
@@ -152,10 +183,27 @@ function kb_plain(string $section, array $data): string
     return implode("\n", $l);
 }
 
+/** قيمة صالحة لنوع الحقل (رابط، بريد، هاتف)؟ الفارغ صالح */
+function kb_field_ok(string $type, string $v): bool
+{
+    $v = trim($v); if ($v === '') return true;
+    if ($type === 'url') return preg_match('~^(https?://)?([\p{L}\p{N}_-]+\.)+[\p{L}]{2,}(:\d+)?([/?#]\S*)?$~iu', $v) === 1;
+    if ($type === 'email') return filter_var($v, FILTER_VALIDATE_EMAIL) !== false;
+    if ($type === 'tel') { $v = vxl_digits($v); $d = preg_replace('/\D/', '', $v); return preg_match('/^\+?[\d\s().\/-]+$/', $v) === 1 && strlen($d) >= 3 && strlen($d) <= 20; }
+    return true;
+}
+
+/** ملف آخر بالنص نفسه تمامًا (المحتوى المجزّأ لا يُقارن) */
+function kb_file_same(int $wid, string $text): ?array
+{
+    $q = db()->prepare("SELECT id, name, enabled FROM kb_files WHERE workspace_id = ? AND chunked <> 1 AND method <> 'auto_brief' AND chars = ? AND BINARY content = ? ORDER BY id LIMIT 1"); $q->execute([$wid, mb_strlen($text), $text]); return $q->fetch() ?: null;
+}
+
 /** القسم ده متعبّي؟ */
 function kb_filled(array $sec, string $type): bool
 {
-    if ($type === 'rows') return !empty(array_filter((array)($sec['rows'] ?? []), function ($r) { return trim(implode('', (array)$r)) !== ''; }));
+    if ($type === 'rows') return !empty(array_filter((array)($sec['rows'] ?? []), function ($r) { $r = (array)$r; unset($r['scope']); return trim(implode('', $r)) !== ''; }));
+    if ($type === 'tone') { unset($sec['lang_rule']); foreach (['dialect' => 'match', 'emoji' => 'light'] as $k => $def) if (($sec[$k] ?? $def) === $def) unset($sec[$k]); } // قيم افتراضية لم يخترها أحد
     // أي قسم تاني: يُعتبر متعبّي لو فيه أي قيمة (نص أو اختيار) غير فاضية - عشان النقطة الخضرا تظهر صح لكل الأنواع
     foreach ((array)$sec as $v) {
         if (is_scalar($v)) { if (trim((string)$v) !== '') return true; }
@@ -208,16 +256,33 @@ function kb_top(array $rows, string $query, int $n, callable $text): array
 }
 
 /** تصنيف السؤال لأقسام قاعدة المعرفة بالكلمات (بدون استدعاء ذكاء = بدون رصيد). [] = مش واضح → كل الأقسام المختصرة */
+/** توحيد الحروف للمطابقة: الهمزات والتاء المربوطة والتشكيل والتطويل والمسافات */
+function kb_fold(string $s): string
+{
+    return trim((string)preg_replace(['/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '/\s+/u'], ['', ' '], mb_strtolower(strtr($s, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']))));
+}
+
+/** الكلمة موجودة كاملة في الرسالة (ومعها حروف العطف والجر والتعريف)، لا جزءًا من كلمة أطول */
+function kb_has_word(string $text, string $word): bool
+{
+    $w = kb_fold($word); if ($w === '') return false;
+    // من 4 أحرف فأكثر تُقبل اللواحق الشائعة: refunds وcancelled ومديركم وشكوتي. تفويت طلب التحويل أسوأ من تحويل زائد
+    $re = preg_quote($w, '/'); $suf = '';
+    if (mb_strlen($w) >= 4) { $suf = "(?:'?s|es|l?ed|l?ing|d|كم|كن|هم|ها|نا|ني|ين|ون|ات|ان|ك|ه|ي)?"; if (mb_substr($w, -1) === 'ه') $re = preg_quote(mb_substr($w, 0, -1), '/') . '[هت]'; }
+    return preg_match('/(?<![\p{L}\p{N}])(?:[وف]?[بلك]?(?:ال)?|[وف]?لل)?' . $re . $suf . '(?![\p{L}\p{N}])/u', kb_fold($text)) === 1;
+}
+
 function kb_intent(string $q): array
 {
-    $q = mb_strtolower(strtr($q, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']));
+    $q = kb_fold($q);
     $map = [
-        'services' => '/(سعر|اسعار|بكام|بكم|كام|تكلف|تكلفه|ثمن|خدم|باق|عرض|عروض|خصم|منتج|متوفر|موجود عندكم|انواع|منيو|قائمه|price|cost|how much|service|package|offer|discount|product|menu|available)/u',
-        'hours' => '/(مواعيد|ميعاد|الساعه كام|امتي|متي|تفتح|تقفل|تغلق|مفتوح|دوام|اجاز|عطل|الجمعه|السبت|hours|open|close|when|holiday|friday)/u',
-        'contact' => '/(عنوان|مكان|موقع|فين|وين|فرع|فروع|لوكيشن|خريطه|رقم|تليفون|هاتف|واتس|ايميل|تواصل|اتصل|حجز|احجز|موعد|address|location|where|branch|map|phone|number|whatsapp|email|contact|book|appointment)/u',
-        'policy' => '/(توصيل|شحن|دفع|فيزا|كاش|تقسيط|استرجاع|استرداد|ارجاع|استبدال|الغاء|الغي|ضمان|سياس|شروط|مده|يوصل|delivery|shipping|pay|card|cash|install|refund|return|exchange|cancel|warranty|policy|terms)/u',
+        'services' => 'سعر|اسعار|بكام\b|بكم\b|كام\b|تكلف|ثمن|خدم|باقه|باقات|باقت|عرض|عروض|خصم|خصوم|منتج|متوفر|موجود عندكم|انواع|منيو|قائمه|price|pricing|cost|how much|service|package|offer|discount|product|menu|available',
+        'hours' => 'مواعيد|ميعاد|الساعه كام|امتي\b|متي\b|تفتح|تقفل|تغلق|مفتوح|دوام|اجاز|عطل|جمعه\b|سبت\b|hours|open|close|when\b|holiday|friday',
+        'contact' => 'عنوان|مكان|موقع|فين\b|وين\b|فرع|فروع|لوكيشن|خريطه|رقم|تليفون|هاتف|واتس|ايميل|تواصل|اتصل|حجز|احجز|موعد|address|location|where|branch|maps?\b|phone|number|whatsapp|email|contact|book|appointment',
+        'policy' => 'توصيل|شحن|دفع|فيزا|كاش|تقسيط|استرجاع|استرداد|ارجاع|استبدال|الغاء|الغي|ضمان|سياس|شروط|مده\b|مدت|يوصل|وصل|deliver|shipping|ship\b|pay|cards?\b|cash|install|refund|return|exchange|cancel|warranty|policy|policies|terms',
     ];
-    $o = []; foreach ($map as $k => $re) if (preg_match($re, $q)) $o[] = $k;
+    // أول الكلمة فقط، مع ما يلتصق بها: و، ف، ب، ل، ك، ه، ال، وحرف المضارعة. و«كام» داخل «احكام» ليست سؤالًا عن السعر
+    $o = []; foreach ($map as $k => $re) if (preg_match('/(?<![\p{L}\p{N}])(?:[وف]?[بلكه]?(?:ال|لل|[اتين])?)?(?:' . $re . ')/u', $q)) $o[] = $k;
     return $o;
 }
 
@@ -229,17 +294,42 @@ function ai_kb_mode(int $wid): string
 }
 
 /** نص ملف معلومات الشركة المثبّت (الموجز التلقائي) فقط. */
+/** هل الملخص التلقائي مبني من البيانات الحالية؟ القديم قد يحمل سعرًا أو خدمة حُذفت، فلا يُستعمل */
+function ai_kb_brief_fresh(int $wid): bool
+{
+    return empty($GLOBALS['__kb_nobrief']) && (!function_exists('cpl_brief_hash') || setting('cpl_cbrief_hash_' . $wid, '') === cpl_brief_hash($wid));
+}
+
 function ai_kb_brief_text(int $wid): string
 {
+    if (!ai_kb_brief_fresh($wid)) return '';
     try { $s = db()->prepare("SELECT content FROM kb_files WHERE workspace_id = ? AND method = 'auto_brief' AND enabled = 1 LIMIT 1"); $s->execute([$wid]); return trim((string)$s->fetchColumn()); } catch (Throwable $e) { return ''; }
+}
+
+/** نبرة الكلام والممنوعات وضد المبالغة: تُرسل كاملة دائمًا قبل البيانات، ولا يشملها حد الطول */
+function kb_rules(array $k): array
+{
+    $out = [];
+    $tone = $k['tone'] ?? [];
+    if (!empty($tone['style']) || !empty($tone['dialect']) || trim((string)($tone['notes'] ?? '')) !== '') {
+        $styles = array_intersect_key(kb_tone_options(), array_flip((array)($tone['style'] ?? [])));
+        $out[] = "## TONE\n" . ($styles ? 'Style: ' . implode(', ', $styles) . "\n" : '') . (!empty($tone['dialect']) ? 'Language/dialect: ' . (kb_dialect_options()[$tone['dialect']] ?? $tone['dialect']) . "\n" : '')
+            . (!empty($tone['langs']) ? 'Supported languages: ' . implode(', ', array_intersect_key(kb_lang_options(), array_flip((array)$tone['langs']))) . '. ' . (($tone['lang_rule'] ?? 'match') === 'match' ? 'Reply in the language and dialect the customer writes in; use the default language/dialect only when the customer\'s language is unclear.' : 'Reply in the language the customer writes in first; use the default language/dialect only when the customer\'s language is unclear.') . "\n" : '')
+            . (isset($tone['emoji']) ? 'Emoji: ' . ['none' => 'never', 'light' => 'at most 1-2', 'normal' => 'normal'][$tone['emoji']] . "\n" : '') . trim((string)($tone['notes'] ?? ''));
+    }
+    if ($v = trim((string)($k['never_say']['text'] ?? ''))) $out[] = "## NEVER SAY (strictly forbidden words, topics and promises)\n" . implode("\n", array_map(function ($l) { return '- ' . trim($l); }, array_filter(explode("\n", $v), 'trim')));
+    $ah = $k['anti_hype'] ?? [];
+    $rules = array_intersect_key(kb_antihype_rules(), array_flip((array)($ah['rules'] ?? [])));
+    if ($rules || trim((string)($ah['words'] ?? '')) !== '') $out[] = "## ANTI-HYPE RULES\n" . implode("\n", array_map(function ($r) { return '- ' . $r; }, $rules)) . (trim((string)($ah['words'] ?? '')) !== '' ? "\n- Never use these words: " . trim($ah['words']) : '');
+    return $out;
 }
 
 function kb_compile(int $wid, string $query = '', bool $lean = false): string
 {
     // الذكاء البسيط: نكتفي بملف معلومات الشركة المثبّت بدل مراجعة القاعدة كاملة (أخف وأوفر).
     // يُطبَّق على القراءات الكاملة؛ الرد التلقائي (lean) يفضل يبحث بدقّة عشان الأسعار والمواعيد.
-    if (!$lean && ai_kb_mode($wid) === 'simple') { $b = ai_kb_brief_text($wid); if ($b !== '') return $b; }
-    $k = kb_get($wid);
+    $k = kb_get($wid); $rules = kb_rules($k); $head = implode("\n\n", $rules);
+    if (!$lean && empty($GLOBALS['__kb_nobrief']) && ai_kb_mode($wid) === 'simple') { $b = ai_kb_brief_text($wid); if ($b !== '') return ltrim($head . "\n\n" . $b); }
     $out = [];
     $sch = kb_schema();
     $fields = function ($sec) use ($k, $sch) { $l = []; foreach ($sch[$sec]['fields'] as $fk => $f) if ($f[1] !== 'media' && ($v = trim((string)($k[$sec][$fk] ?? ''))) !== '') $l[] = $f[0] . ': ' . (strpos($v, "\n") !== false ? "\n  " . str_replace("\n", "\n  ", $v) : $v); return implode("\n", $l); };
@@ -264,13 +354,6 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     $faq = array_filter((array)($k['faq']['rows'] ?? []), function ($r) { return trim((string)($r['q'] ?? '')) !== '' && trim((string)($r['a'] ?? '')) !== ''; });
     if ($lean) $faq = kb_top($faq, $query, $in && !in_array('policy', $in, true) ? 3 : 6, function ($r) { return $r['q'] . ' ' . $r['a']; });
     if ($faq) $out[] = "## FAQ (approved answers)\n" . implode("\n", array_map(function ($r) { return 'Q: ' . trim($r['q']) . "\nA: " . trim($r['a']); }, $faq));
-    $tone = $k['tone'] ?? [];
-    if (!empty($tone['style']) || !empty($tone['dialect']) || trim((string)($tone['notes'] ?? '')) !== '') {
-        $styles = array_intersect_key(kb_tone_options(), array_flip((array)($tone['style'] ?? [])));
-        $out[] = "## TONE\n" . ($styles ? 'Style: ' . implode(', ', $styles) . "\n" : '') . (!empty($tone['dialect']) ? 'Language/dialect: ' . (kb_dialect_options()[$tone['dialect']] ?? $tone['dialect']) . "\n" : '')
-            . (!empty($tone['langs']) ? 'Supported languages: ' . implode(', ', array_intersect_key(kb_lang_options(), array_flip((array)$tone['langs']))) . '. ' . (($tone['lang_rule'] ?? 'match') === 'match' ? 'Reply in the language and dialect the customer writes in; use the default language/dialect only when the customer\'s language is unclear.' : 'Reply in the language the customer writes in first; use the default language/dialect only when the customer\'s language is unclear.') . "\n" : '')
-            . (isset($tone['emoji']) ? 'Emoji: ' . ['none' => 'never', 'light' => 'at most 1-2', 'normal' => 'normal'][$tone['emoji']] . "\n" : '') . trim((string)($tone['notes'] ?? ''));
-    }
     $pos = [];
     if (!$lean) {
     if ($v = $fields('audience')) $pos[] = "### Target audience & their problem\n" . $v;
@@ -281,10 +364,6 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     }
     if ($pos) $out[] = "## POSITIONING STATEMENT (use it to frame strategy, content and replies; never overclaim beyond the proof)\n" . implode("\n", $pos);
     if ((!$in || $want('services')) && $v = trim((string)($k['focus']['text'] ?? ''))) $out[] = "## CURRENT FOCUS (what to promote now)\n" . ($lean ? mb_substr($v, 0, 300) : $v);
-    if ($v = trim((string)($k['never_say']['text'] ?? ''))) $out[] = "## NEVER SAY (strictly forbidden words, topics and promises)\n" . implode("\n", array_map(function ($l) { return '- ' . trim($l); }, array_filter(explode("\n", $v), 'trim')));
-    $ah = $k['anti_hype'] ?? [];
-    $rules = array_intersect_key(kb_antihype_rules(), array_flip((array)($ah['rules'] ?? [])));
-    if ($rules || trim((string)($ah['words'] ?? '')) !== '') $out[] = "## ANTI-HYPE RULES\n" . implode("\n", array_map(function ($r) { return '- ' . $r; }, $rules)) . (trim((string)($ah['words'] ?? '')) !== '' ? "\n- Never use these words: " . trim($ah['words']) : '');
     $vs = $k['visual_style'] ?? [];
     if (!$lean && trim((string)($vs['colors'] ?? '') . ($vs['style'] ?? '')) !== '') $out[] = "## VISUAL STYLE\nColors: " . trim((string)($vs['colors'] ?? '')) . "\nStyle: " . trim((string)($vs['style'] ?? ''));
     $txt = implode("\n\n", $out);
@@ -292,8 +371,9 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     // المواعيد/التواصل/الأسعار متسجلة في أقسامها، فمش محتاجين ملفات؛ السياسات والأسئلة الغامضة بس
     $chunks = $in && !in_array('policy', $in, true) ? [] : kb_relevant_chunks($wid, $query, $lean ? 2 : ($query !== '' ? 5 : 3));
     if ($chunks) $txt .= "\n\n## FROM COMPANY DOCUMENTS\n" . implode("\n---\n", $chunks);
-    if (!empty($GLOBALS['__kb_trace_on'])) kbs_trace($out, $chunks, $lean ? 6000 : 14000); // «جرّب الرد»: ما أُرسل فعلًا
-    return mb_substr($txt, 0, $lean ? 6000 : 14000);
+    if (!empty($GLOBALS['__kb_trace_on'])) kbs_trace(array_merge($rules, $out), $chunks, max($lean ? 6000 : 14000, mb_strlen($head) + 3002)); // «جرّب الرد»: ما أُرسل فعلًا
+    // القص على البيانات وحدها، ويبقى لها 3000 حرف على الأقل مهما طالت القواعد
+    return ltrim($head . "\n\n" . mb_substr($txt, 0, max(3000, ($lean ? 6000 : 14000) - mb_strlen($head) - 2)));
 }
 
 /** بيقسم النص لأجزاء ~900 حرف على حدود الفقرات */
@@ -343,29 +423,45 @@ function kb_big_start(int $wid, string $name, string $mime, int $size, string $f
 /** دفعة نص: من الوحدة (صفحة/جزء) رقم $from لحد $to. بتتقبل بس لو بتكمّل من آخر نقطة (عشان التكرار بعد انقطاع) */
 function kb_big_append(int $wid, int $id, int $from, int $to, string $text): array
 {
-    $st = db()->prepare("SELECT read_done, chars, CHAR_LENGTH(content) clen FROM kb_files WHERE id = ? AND workspace_id = ? AND read_state = 'reading'"); $st->execute([$id, $wid]); $f = $st->fetch();
-    if (!$f) return ['ok' => false, 'error' => t('طلب غير صحيح.')];
-    if ($to <= (int)$f['read_done']) return ['ok' => true, 'done' => (int)$f['read_done'], 'chars' => (int)$f['chars'], 'dup' => true]; // اتبعتت قبل كده
-    $text = kb_clean($text); $n = mb_strlen($text);
-    if ((int)$f['chars'] + $n > KB_FILE_CHARS_MAX) return ['ok' => false, 'error' => t('نص الملف أطول من الحد المسموح (%s حرف). قسّمه إلى ملفات أصغر.', number_format(KB_FILE_CHARS_MAX))];
-    if ($n) {
-        $seq = (int)db()->query('SELECT COALESCE(MAX(seq), 0) FROM kb_chunks WHERE file_id = ' . $id)->fetchColumn();
-        $ins = db()->prepare('INSERT INTO kb_chunks (workspace_id, file_id, seq, body) VALUES (?, ?, ?, ?)');
-        foreach (kb_chunks($text, 1500) as $c) $ins->execute([$wid, $id, ++$seq, $c]);
-        $room = KB_BIG_PREVIEW - (int)$f['clen'];
-        if ($room > 0) db()->prepare("UPDATE kb_files SET content = CONCAT(content, ?) WHERE id = ?")->execute([((int)$f['clen'] ? "
-
-" : '') . mb_substr($text, 0, $room), $id]);
-    }
-    db()->prepare('UPDATE kb_files SET read_done = ?, chars = chars + ? WHERE id = ?')->execute([$to, $n, $id]);
+    $pdo = db(); $text = kb_clean($text); $n = mb_strlen($text); $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("SELECT read_done, read_total, chars, CHAR_LENGTH(content) clen FROM kb_files WHERE id = ? AND workspace_id = ? AND read_state = 'reading' FOR UPDATE"); $st->execute([$id, $wid]); $f = $st->fetch();
+        $out = null; $done = $f ? (int)$f['read_done'] : 0;
+        if (!$f) $out = ['ok' => false, 'error' => t('طلب غير صحيح.')];
+        elseif ($to <= $done) $out = ['ok' => true, 'done' => $done, 'chars' => (int)$f['chars'], 'dup' => true]; // وصلت من قبل
+        elseif ($from !== $done + 1 || $to > (int)$f['read_total']) $out = ['ok' => false, 'seek' => true, 'done' => $done, 'chars' => (int)$f['chars'], 'error' => t('الدفعة لا تكمل من آخر موضع محفوظ في الملف.')]; // لا قفز عن صفحات: المتصفح يعود إلى الموضع الصحيح
+        elseif ((int)$f['chars'] + $n > KB_FILE_CHARS_MAX) $out = ['ok' => false, 'error' => t('نص الملف أطول من الحد المسموح (%s حرف). قسّمه إلى ملفات أصغر.', number_format(KB_FILE_CHARS_MAX))];
+        if ($out) { $pdo->rollBack(); return $out; }
+        if ($n) {
+            $seq = (int)$pdo->query('SELECT COALESCE(MAX(seq), 0) FROM kb_chunks WHERE file_id = ' . $id . ' AND workspace_id = ' . $wid)->fetchColumn();
+            kb_chunks_put($wid, $id, kb_chunks($text, 1500), $seq);
+            $room = KB_BIG_PREVIEW - (int)$f['clen'];
+            if ($room > 0) $pdo->prepare("UPDATE kb_files SET content = CONCAT(content, ?) WHERE id = ?")->execute([((int)$f['clen'] ? "\n\n" : '') . mb_substr($text, 0, $room), $id]);
+        }
+        $pdo->prepare('UPDATE kb_files SET read_done = ?, chars = chars + ? WHERE id = ?')->execute([$to, $n, $id]);
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('kb_big_append: ' . $e->getMessage()); return ['ok' => false, 'error' => t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى بعد قليل.')]; }
     return ['ok' => true, 'done' => $to, 'chars' => (int)$f['chars'] + $n];
 }
+/** يكتب أجزاء نص ملف دفعات */
+function kb_chunks_put(int $wid, int $id, array $chunks, int $seq = 0): void
+{
+    foreach (array_chunk($chunks, 100) as $g) { $v = []; foreach ($g as $c) array_push($v, $wid, $id, ++$seq, $c);
+        db()->prepare('INSERT INTO kb_chunks (workspace_id, file_id, seq, body) VALUES ' . implode(',', array_fill(0, count($g), '(?, ?, ?, ?)')))->execute($v); }
+}
+/** النص الفعلي أقل من 15 حرفًا: لا يفيد في أي رد */
+function kb_too_short(string $text): bool { return mb_strlen((string)preg_replace('/\s+/u', '', $text)) < 15; }
 /** يُنهي القراءة. $replace: معرّف ملف قديم يحلّ النص الجديد محلّه (إعادة قراءة ملف كبير)، ويبقى القديم كما هو حتى تكتمل القراءة. يعيد معرّف الملف النهائي. */
 function kb_big_finish(int $wid, int $id, string $method, int $replace = 0, bool $keepName = false): int
 {
     $method = mb_substr(preg_replace('/[^a-z+]/', '', $method) ?: 'big', 0, 30); $pdo = db();
-    $q = $pdo->prepare("SELECT name, mime, size, content, chars FROM kb_files WHERE id = ? AND workspace_id = ? AND read_state = 'reading'"); $q->execute([$id, $wid]); $f = $q->fetch();
+    $q = $pdo->prepare("SELECT name, mime, size, content, chars, read_done, read_total FROM kb_files WHERE id = ? AND workspace_id = ? AND read_state = 'reading'"); $q->execute([$id, $wid]); $f = $q->fetch();
     if (!$f) return $id; // مكتمل من قبل، أو ليس ملفًا قيد القراءة
+    if ((int)$f['read_done'] < (int)$f['read_total']) throw new RuntimeException(t('لم تكتمل قراءة الملف: وصلنا إلى %s من %s.', number_format((int)$f['read_done']), number_format((int)$f['read_total'])));
+    if ((int)$f['chars'] < 1000000 && kb_too_short((string)$f['content'])) { // لا نص فيه: لا يبقى ملف فارغ في القائمة
+        $pdo->prepare('DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?')->execute([$id, $wid]); $pdo->prepare('DELETE FROM kb_files WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]);
+        throw new RuntimeException(t('لم نجد في الملف نصًا كافيًا للقراءة.'));
+    }
     if ($replace > 0 && $replace !== $id) {
         $q = $pdo->prepare('SELECT method, name FROM kb_files WHERE id = ? AND workspace_id = ?'); $q->execute([$replace, $wid]); $o = $q->fetch();
         if ($o && $o['method'] === 'auto_brief') throw new RuntimeException(t('هذا الملف مرجع تلقائي للذكاء الاصطناعي؛ لا يمكن تعديله.'));
@@ -385,36 +481,62 @@ function kb_big_finish(int $wid, int $id, string $method, int $replace = 0, bool
     return $id;
 }
 
-/** أنسب أجزاء الملفات لسؤال معين (بحث بالكلمات المشتركة) */
+/** يفهرس ملفًا قديمًا لم تُجزَّأ نصوصه (chunked = 2: الأجزاء للبحث، والنص الكامل يبقى في content) */
+function kb_file_index(int $wid, int $id): void
+{
+    $pdo = db(); if ($pdo->inTransaction()) return; $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("SELECT content FROM kb_files WHERE id = ? AND workspace_id = ? AND chunked = 0 AND method <> 'auto_brief' FOR UPDATE"); $st->execute([$id, $wid]); $tx = $st->fetchColumn();
+        if ($tx !== false) { $pdo->prepare('DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?')->execute([$id, $wid]); kb_chunks_put($wid, $id, kb_chunks((string)$tx)); $pdo->prepare('UPDATE kb_files SET chunked = 2 WHERE id = ?')->execute([$id]); }
+        $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); error_log('kb_file_index: ' . $e->getMessage()); }
+}
+/** صيغة البحث في فهرس الأجزاء: الكلمة ببداياتها الشائعة وهمزاتها ونهاياتها المتبدلة، لأن الفهرس يخزن النص كما كُتب */
+function kb_ft_query(array $terms): string
+{
+    $o = [];
+    foreach (array_slice($terms, 0, 20) as $w) {
+        if (mb_strlen($w) < 3) continue;
+        $last = mb_substr($w, -1); $forms = [$w];
+        // الهمزة على الألف تُكتب ولا تُكتب: «اسعار/أسعار» و«تامين/تأمين»
+        for ($i = 0, $L = mb_strlen($w); $i < $L && count($forms) < 8; $i++) if (mb_substr($w, $i, 1) === 'ا') foreach ($forms as $f) foreach ($i ? ['أ'] : ['أ', 'إ', 'آ'] as $h) $forms[] = mb_substr($f, 0, $i) . $h . mb_substr($f, $i + 1);
+        if ($last === 'ه' || $last === 'ي') foreach ($forms as $f) $forms[] = mb_substr($f, 0, -1) . ($last === 'ه' ? 'ة' : 'ى');
+        $ar = (bool)preg_match('/\p{Arabic}/u', $w); $star = mb_strlen($w) > 4 ? '*' : '';
+        foreach ($forms as $f) { $o[] = $f . $star; if ($ar) foreach (['ال', 'وال', 'بال', 'لل'] as $pre) $o[] = $pre . $f . $star; }
+    }
+    return implode(' ', $o);
+}
+/** أنسب أجزاء الملفات لسؤال معين (بحث بالكلمات المشتركة في فهرس الأجزاء، بلا تحميل نصوص الملفات) */
 function kb_relevant_chunks(int $wid, string $query, int $limit = 5, ?array $onlyIds = null): array
 {
     try {
-        $st = db()->prepare("SELECT id, name, IF(chunked = 1, '', content) content, chunked FROM kb_files WHERE workspace_id = ? AND enabled = 1 AND (read_state IS NULL OR read_state = 'done' OR chunked = 1) ORDER BY id");
+        $st = db()->prepare("SELECT id, name, method, chunked FROM kb_files WHERE workspace_id = ? AND enabled = 1 AND (read_state IS NULL OR read_state <> 'reading') ORDER BY id");
         $st->execute([$wid]);
         $files = $st->fetchAll();
     } catch (Throwable $e) { return []; }
+    if (in_array('auto_brief', array_column($files, 'method'), true) && !ai_kb_brief_fresh($wid)) $files = array_values(array_filter($files, function ($f) { return $f['method'] !== 'auto_brief'; }));
     if ($onlyIds !== null) $files = array_values(array_filter($files, function ($f) use ($onlyIds) { return in_array((int)$f['id'], $onlyIds, true); }));
     if (!$files) return [];
-    $q = kb_terms($query);
-    $scored = [];
-    $big = array_values(array_filter($files, function ($f) { return !empty($f['chunked']); }));
-    $files = array_values(array_filter($files, function ($f) { return empty($f['chunked']); }));
-    if ($big && $q) {
-        try { $ids = implode(',', array_map(function ($f) { return (int)$f['id']; }, $big)); $names = array_column($big, 'name', 'id');
-            $st = db()->prepare("SELECT file_id, body FROM kb_chunks WHERE workspace_id = ? AND file_id IN ($ids) AND MATCH(body) AGAINST (? IN NATURAL LANGUAGE MODE) LIMIT 80"); $st->execute([$wid, implode(' ', $q)]);
-            foreach ($st->fetchAll() as $c) { $score = 0; $ct = kb_terms($c['body']); foreach ($q as $w) foreach ($ct as $x) if ($x === $w || (mb_strlen($w) > 4 && mb_strpos($x, $w) === 0)) { $score++; break; }
-                if ($score > 0) $scored[] = [$score, '[' . ($names[$c['file_id']] ?? '') . "]\n" . $c['body']]; }
-        } catch (Throwable $e) {}
-    }
+    $q = kb_terms($query); $scored = []; $names = []; $plain = []; $t0 = microtime(true);
+    $score = function (string $body) use ($q): int { $n = 0; $ct = kb_terms($body); foreach ($q as $w) foreach ($ct as $x) if ($x === $w || (mb_strlen($w) > 4 && mb_strpos($x, $w) === 0)) { $n++; break; } return $n; };
     foreach ($files as $f) {
-        foreach (kb_chunks((string)$f['content']) as $i => $c) {
-            $score = 0;
-            if ($q) { $ct = kb_terms($c); foreach ($q as $w) foreach ($ct as $x) if ($x === $w || (mb_strlen($w) > 4 && mb_strpos($x, $w) === 0)) { $score++; break; } }
-            else $score = $i === 0 ? 1 : 0;
-            if ($score > 0) $scored[] = [$score, '[' . $f['name'] . "]\n" . $c];
-        }
+        if ((int)$f['chunked'] || $f['method'] === 'auto_brief') { if ((int)$f['chunked']) $names[(int)$f['id']] = $f['name']; else $plain[] = $f; continue; }
+        // ملف من قبل الفهرسة: يُفهرس مرة واحدة، ثانيتان على الأكثر في الطلب، والباقي يُقرأ مباشرة هذه المرة
+        if (microtime(true) - $t0 < 2 && !db()->inTransaction()) { kb_file_index($wid, (int)$f['id']); $names[(int)$f['id']] = $f['name']; } else $plain[] = $f;
     }
-    if (!$scored && $onlyIds) foreach ($files as $f) foreach (array_slice(kb_chunks((string)$f['content']), 0, 2) as $c) $scored[] = [1, '[' . $f['name'] . "]\n" . $c];
+    if ($names) try {
+        $ids = implode(',', array_keys($names)); $rows = [];
+        if ($q) {
+            if (($ft = kb_ft_query($q)) !== '') { $st = db()->prepare("SELECT file_id, body, MATCH(body) AGAINST (? IN BOOLEAN MODE) s FROM kb_chunks WHERE workspace_id = ? AND file_id IN ($ids) AND MATCH(body) AGAINST (? IN BOOLEAN MODE) ORDER BY s DESC LIMIT 80"); $st->execute([$ft, $wid, $ft]); $rows = $st->fetchAll(); }
+            // الأرقام من خانتين أقصر من أقل كلمة في الفهرس
+            if (!$rows && ($two = array_slice(array_values(array_filter($q, function ($w) { return mb_strlen($w) === 2; })), 0, 3))) { $st = db()->prepare("SELECT file_id, body FROM kb_chunks WHERE workspace_id = ? AND file_id IN ($ids) AND (" . implode(' OR ', array_fill(0, count($two), 'body LIKE ?')) . ') LIMIT 80'); $st->execute(array_merge([$wid], array_map(function ($w) { return '%' . $w . '%'; }, $two))); $rows = $st->fetchAll(); }
+        } else { $st = db()->query("SELECT file_id, body FROM kb_chunks WHERE workspace_id = $wid AND file_id IN ($ids) AND seq = 1 ORDER BY file_id LIMIT 80"); $rows = $st->fetchAll(); }
+        foreach ($rows as $c) if (($n = $q ? $score((string)$c['body']) : 1) > 0) $scored[] = [$n, '[' . $names[(int)$c['file_id']] . "]\n" . $c['body']];
+    } catch (Throwable $e) { error_log('kb_relevant_chunks: ' . $e->getMessage()); }
+    $gc = db()->prepare('SELECT content FROM kb_files WHERE id = ? AND workspace_id = ?');
+    foreach ($plain as $f) { $gc->execute([(int)$f['id'], $wid]);
+        foreach (kb_chunks((string)$gc->fetchColumn()) as $i => $c) if (($n = $q ? $score($c) : ($i === 0 ? 1 : 0)) > 0) $scored[] = [$n, '[' . $f['name'] . "]\n" . $c]; }
+    if (!$scored && $onlyIds && $names) try { foreach (db()->query("SELECT file_id, body FROM kb_chunks WHERE workspace_id = $wid AND file_id IN (" . implode(',', array_keys($names)) . ') AND seq <= 2 ORDER BY file_id, seq LIMIT 40')->fetchAll() as $c) $scored[] = [1, '[' . $names[(int)$c['file_id']] . "]\n" . $c['body']]; } catch (Throwable $e) {}
     usort($scored, function ($a, $b) { return $b[0] <=> $a[0]; });
     return array_column(array_slice($scored, 0, $limit), 1);
 }
@@ -424,7 +546,8 @@ function kb_relevant_chunks(int $wid, string $query, int $limit = 5, ?array $onl
 function kb_rule_secs(): array { return ['tone', 'never_say', 'anti_hype', 'escalation', 'visual_style']; }
 
 /** خريطة: كل قسم فيه بيانات + أسماء المدخلات اللي مش فاضية (وأسماء الخدمات وأسئلة الشائعة والملفات) */
-function kb_map(int $wid): array
+const KB_MAP_MAX = 7000; // طول الخريطة المرسلة مع كل سؤال
+function kb_map(int $wid, string $query = ''): array
 {
     $k = kb_get($wid); $lines = []; $paths = []; $labels = [];
     foreach (kb_schema() as $sec => $d) {
@@ -432,22 +555,34 @@ function kb_map(int $wid): array
         $type = $d['type'] ?? ''; $lab = (string)($d['nav'] ?? $d['label']);
         if ($type === 'fields') {
             $f = []; foreach ($d['fields'] as $fk => $fd) if ($fd[1] !== 'media' && trim((string)($k[$sec][$fk] ?? '')) !== '') { $f[] = $sec . '.' . $fk . '=' . $fd[0]; $paths[$sec . '.' . $fk] = 1; $labels[$sec . '.' . $fk] = $lab . ' › ' . $fd[0]; }
-            if ($f) { $lines[] = '[' . $sec . '] ' . $lab . ': ' . implode(' | ', $f); $paths[$sec] = 1; $labels[$sec] = $lab; }
+            if ($f) { $lines[] = ['[' . $sec . '] ' . $lab . ': ', $f]; $paths[$sec] = 1; $labels[$sec] = $lab; }
         } elseif ($type === 'rows') {
             $cols = array_keys($d['cols'] ?? []); $first = $cols[0] ?? 'name';
             $rows = array_values(array_filter((array)($k[$sec]['rows'] ?? []), function ($r) use ($first) { return trim((string)($r[$first] ?? '')) !== ''; }));
             if (!$rows) continue;
             $it = []; foreach ($rows as $i => $r) { $it[] = '#' . ($i + 1) . ' ' . mb_substr(trim((string)$r[$first]), 0, 60); $paths[$sec . '#' . ($i + 1)] = 1; $labels[$sec . '#' . ($i + 1)] = $lab . ' › ' . mb_substr(trim((string)$r[$first]), 0, 40); }
-            $lines[] = '[' . $sec . '] ' . $lab . ' (' . count($rows) . '): ' . implode(' | ', $it); $paths[$sec] = 1; $labels[$sec] = $lab;
+            $lines[] = ['[' . $sec . '] ' . $lab . ' (' . count($rows) . '): ', $it]; $paths[$sec] = 1; $labels[$sec] = $lab;
         } else {
             $v = trim((string)($k[$sec]['text'] ?? '')); if ($v === '') continue;
-            $lines[] = '[' . $sec . '] ' . $lab . ' (text)'; $paths[$sec] = 1; $labels[$sec] = $lab;
+            $lines[] = ['[' . $sec . '] ' . $lab . ' (text)', []]; $paths[$sec] = 1; $labels[$sec] = $lab;
         }
     }
-    try { $st = db()->prepare('SELECT id, name FROM kb_files WHERE workspace_id = ? AND enabled = 1 ORDER BY id'); $st->execute([$wid]);
-        foreach ($st->fetchAll() as $f) { $lines[] = '[file:' . (int)$f['id'] . '] ' . t('ملف') . ': ' . mb_substr((string)$f['name'], 0, 80); $paths['file:' . (int)$f['id']] = 1; $labels['file:' . (int)$f['id']] = t('ملف') . ' › ' . mb_substr((string)$f['name'], 0, 40); }
+    try { $st = db()->prepare('SELECT id, name FROM kb_files WHERE workspace_id = ? AND enabled = 1 AND (read_state IS NULL OR read_state <> ?) ORDER BY id DESC'); $st->execute([$wid, 'reading']); $fl = [];
+        foreach ($st->fetchAll() as $f) { $fl[] = '[file:' . (int)$f['id'] . '] ' . t('ملف') . ': ' . mb_substr((string)$f['name'], 0, 80); $paths['file:' . (int)$f['id']] = 1; $labels['file:' . (int)$f['id']] = t('ملف') . ' › ' . mb_substr((string)$f['name'], 0, 40); }
+        if ($fl) $lines[] = ['', $fl, "\n"];
     } catch (Throwable $e) {}
-    return ['text' => mb_substr(implode("\n", $lines), 0, 7000), 'paths' => $paths, 'labels' => $labels];
+    // حصة لكل قسم: القصير يأخذ ما يكفيه، وما زاد يُقسم على الطويل، فلا تخفي 400 خدمة الأسئلة والملفات
+    $len = array_map(function ($l) { return mb_strlen($l[0]) + array_sum(array_map('mb_strlen', $l[1])) + 3 * count($l[1]) + 1; }, $lines);
+    asort($len); $left = KB_MAP_MAX; $n = count($len); $share = []; foreach ($len as $i => $x) { $share[$i] = min($x, (int)floor($left / $n)); $left -= $share[$i]; $n--; }
+    $q = $query !== '' ? kb_terms($query) : []; $txt = [];
+    foreach ($lines as $i => $l) {
+        $sep = $l[2] ?? ' | '; if ($len[$i] <= $share[$i]) { $txt[] = $l[0] . implode($sep, $l[1]); continue; }
+        $it = $l[1]; // عند القص تتقدم العناصر التي تشبه السؤال
+        if ($q) { $sc = array_map(function ($x) use ($q) { return count(array_intersect($q, kb_terms($x))); }, $it); $k = array_keys($it); usort($k, function ($a, $b) use ($sc) { return ($sc[$b] <=> $sc[$a]) ?: ($a <=> $b); }); $it = array_map(function ($x) use ($l) { return $l[1][$x]; }, $k); }
+        $room = $share[$i] - mb_strlen($l[0]) - 16; $keep = []; foreach ($it as $x) { if (($room -= mb_strlen($x) + 3) < 0) break; $keep[] = $x; }
+        $txt[] = $l[0] . implode($sep, $keep) . $sep . '(+' . (count($it) - count($keep)) . ' more)';
+    }
+    return ['text' => implode("\n", $txt), 'paths' => $paths, 'labels' => $labels];
 }
 
 /** محتوى المدخلات المختارة بس + قواعد الأسلوب والممنوعات دايمًا */
@@ -471,15 +606,14 @@ function kb_fetch(int $wid, array $look, string $query): string
         if ($l) $out[] = '## ' . $lab . "\n" . implode("\n", $l);
     }
     if ($files) { $ch = kb_relevant_chunks($wid, $query, 3, $files); if ($ch) $out[] = "## FROM COMPANY DOCUMENTS\n" . implode("\n---\n", $ch); }
-    // قواعد الأسلوب والممنوعات: من النسخة الكاملة
-    foreach (preg_split('/\n\n(?=## )/u', kb_compile($wid, '', false)) as $blk) if (preg_match('/^## (TONE|NEVER SAY|ANTI-HYPE)/u', $blk)) $out[] = $blk;
-    return mb_substr(implode("\n\n", $out), 0, 9000);
+    $head = implode("\n\n", kb_rules($k)); // كاملة، والقص على البيانات وحدها
+    return ltrim($head . "\n\n" . mb_substr(implode("\n\n", $out), 0, max(3000, 9000 - mb_strlen($head) - 2)));
 }
 
 /** الخطوة الأولى: الموديل يختار أنهي مدخلات فيها الإجابة. null = فشل (نرجع للبحث بالكلمات) */
 function kb_route(int $wid, string $message, string $history = ''): ?array
 {
-    $map = kb_map($wid); if (!$map['paths']) return null;
+    $map = kb_map($wid, $message); if (!$map['paths']) return null;
     $sys = "You route customer questions to the right parts of a company knowledge base. Below is the MAP: each line is [section] then the available inputs (path=label) or items (#n name).\n"
         . "Pick the smallest set of paths that contain the facts needed to answer the customer's latest message (use the conversation for context, e.g. pronouns). Paths: \"section\" (whole), \"section.field\", \"section#n\" (one item), \"file:ID\". Max 8.\n"
         . "If the message needs no company facts (greeting, thanks, small talk, off-topic), return an empty list.\n"
@@ -514,9 +648,21 @@ function kb_extract(string $path, string $name, string $mime, ?array $client = n
     throw new Exception(t('نوع الملف غير مدعوم: %s', $ext));
 }
 
+/** نص ملف بأي ترميز شائع ← UTF-8 */
+function kb_utf8(string $s): string
+{
+    if (strncmp($s, "\xFF\xFE", 2) === 0 || strncmp($s, "\xFE\xFF", 2) === 0) $s = mb_convert_encoding(substr($s, 2), 'UTF-8', $s[0] === "\xFF" ? 'UTF-16LE' : 'UTF-16BE'); // «نص Unicode» من Excel
+    if (!mb_check_encoding($s, 'UTF-8')) { // CSV عربي من Excel على ويندوز: mbstring لا تعرف هذا الترميز
+        $c = function_exists('iconv') ? @iconv('CP1256', 'UTF-8//IGNORE', $s) : false;
+        if ($c === false || $c === '') throw new RuntimeException(t('تعذّرت قراءة ترميز الملف. احفظه بترميز UTF-8 ثم ارفعه مرة أخرى.'));
+        $s = $c;
+    }
+    return $s;
+}
+
 function kb_clean(string $s): string
 {
-    if (!mb_check_encoding($s, 'UTF-8')) $s = mb_convert_encoding($s, 'UTF-8', 'Windows-1256');
+    $s = kb_utf8($s);
     $s = preg_replace("/^\xEF\xBB\xBF/", '', $s);
     // أشكال الحروف العربية المرسومة (من الـ PDF) لحروف عادية، عشان البحث يلاقيها
     if (class_exists('Normalizer')) $s = Normalizer::normalize($s, Normalizer::FORM_KC) ?: $s;
@@ -694,7 +840,7 @@ function kb_decide(int $wid, string $message, string $channel = 'message', strin
     $trig = array_intersect_key(kb_trigger_options(), array_flip($esc['triggers']));
     // كلمات بتحوّل فورًا من غير ما نسأل الموديل
     foreach (array_filter(array_map('trim', preg_split('/[,،\n]/u', $esc['keywords']))) as $kw) {
-        if ($kw !== '' && mb_stripos($message, $kw) !== false) return ['action' => 'handoff', 'reply' => kb_handoff_text($wid, $esc['message'], $message, $history), 'reason' => t('فيها كلمة تحويل: %s', $kw), 'confidence' => 1, 'model' => '', 'cost' => 0];
+        if (kb_has_word($message, $kw)) return ['action' => 'handoff', 'reply' => kb_handoff_text($wid, $esc['message'], $message, $history), 'reason' => t('فيها كلمة تحويل: %s', $kw), 'confidence' => 1, 'model' => '', 'cost' => 0];
     }
     $sys = 'You are the customer service AI for "' . ws('name') . '". Decide whether to answer this customer ' . ($channel === 'comment' ? 'public comment' : 'private message') . ' yourself or hand it off to a human employee.' . "\n"
         . 'Hand off when ANY of these is true: ' . implode('; ', $trig) . ($trig ? '' : 'never') . '. Also hand off if answering would require facts not in the knowledge base.' . "\n"
@@ -770,6 +916,7 @@ function kb_file_store(int $wid, string $name, string $mime, int $size, string $
     kb_files_room($wid);
     db()->prepare("INSERT INTO kb_files (workspace_id, name, mime, size, method, content, chars) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute([$wid, $name, $mime, max(0, $size), $method, $text, mb_strlen($text)]);
     $GLOBALS['kb_last_id'] = (int)db()->lastInsertId();
+    if ($method !== 'auto_brief') kb_file_index($wid, $GLOBALS['kb_last_id']); // للبحث في الردود
 }
 
 /** يبدّل نص ملف موجود: المحتوى وعدد الأحرف، ومع الملف المجزّأ تُعاد تجزئته (الذكاء الاصطناعي يقرأ الأجزاء لا المعاينة). في معاملة واحدة. */
@@ -783,9 +930,8 @@ function kb_file_set_text(int $wid, int $id, string $text, ?string $method = nul
         $content = $text;
         if ((int)$ch) {
             $pdo->prepare('DELETE FROM kb_chunks WHERE file_id = ? AND workspace_id = ?')->execute([$id, $wid]);
-            $ins = $pdo->prepare('INSERT INTO kb_chunks (workspace_id, file_id, seq, body) VALUES (?, ?, ?, ?)'); $seq = 0;
-            foreach (kb_chunks($text, 1500) as $c) $ins->execute([$wid, $id, ++$seq, $c]);
-            $content = mb_substr($text, 0, KB_BIG_PREVIEW);
+            kb_chunks_put($wid, $id, kb_chunks($text, (int)$ch === 1 ? 1500 : 900));
+            if ((int)$ch === 1) $content = mb_substr($text, 0, KB_BIG_PREVIEW);
         }
         if ($method !== null) $pdo->prepare('UPDATE kb_files SET content = ?, chars = ?, method = ? WHERE id = ? AND workspace_id = ?')->execute([$content, mb_strlen($text), $method, $id, $wid]);
         else $pdo->prepare('UPDATE kb_files SET content = ?, chars = ? WHERE id = ? AND workspace_id = ?')->execute([$content, mb_strlen($text), $id, $wid]);
@@ -980,7 +1126,7 @@ function kb_export(int $wid, string $fmt = 'md', bool $withFiles = true): string
         $cs = db()->prepare('SELECT body FROM kb_chunks WHERE file_id = ? AND workspace_id = ? ORDER BY seq'); $cap = 1000000;
         foreach ($st->fetchAll() as $f) {
             $txt = (string)$f['content'];
-            if (!empty($f['chunked'])) { $txt = ''; $len = 0; $cs->execute([(int)$f['id'], $wid]); while (($b = $cs->fetchColumn()) !== false) { $txt .= ($txt !== '' ? "\n\n" : '') . $b; $len += mb_strlen($b); if ($len > $cap) break; } $cs->closeCursor(); }
+            if ((int)$f['chunked'] === 1) { $txt = ''; $len = 0; $cs->execute([(int)$f['id'], $wid]); while (($b = $cs->fetchColumn()) !== false) { $txt .= ($txt !== '' ? "\n\n" : '') . $b; $len += mb_strlen($b); if ($len > $cap) break; } $cs->closeCursor(); }
             if (trim($txt) === '') continue;
             if (mb_strlen($txt) > $cap) $txt = mb_substr($txt, 0, $cap) . "\n\n[" . t('قُصّ النص هنا: الملف أطول من %s حرف.', number_format($cap)) . ']';
             $files[] = ['name' => (string)$f['name'], 'content' => $txt];

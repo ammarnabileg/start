@@ -53,7 +53,7 @@ function ms_sig(string $name, string $em, string $text): array
     $fn = mb_strtolower((string)(preg_split('/\s+/u', $o['name'])[0] ?? ''));
     if (mb_strlen($fn) > 1) for ($i = count($l) - 2; $i >= 0; $i--) if (mb_strlen($l[$i]) <= 60 && mb_strpos(mb_strtolower($l[$i]), $fn) === 0) { $x = $l[$i + 1]; if (mb_strlen($x) <= 70 && $x !== $o['company'] && preg_match(MS_ROLE, $x) && !preg_match('/[@\d]|https?|www\./i', $x) && !preg_match('/[.!؟?،,]$/u', $x)) $o['title'] = $x; break; }
     $d = (string)substr((string)strrchr($em, '@'), 1);
-    if ($o['company'] === '' && $d !== '' && !preg_match(MS_FREE, $d)) { $p = explode('.', $d); $n = count($p); $c = $n > 2 && preg_match('/^(com|co|net|org|gov|edu)$/', $p[$n - 2]) ? $p[$n - 3] : $p[max(0, $n - 2)]; $o['company'] = mb_convert_case($c, MB_CASE_TITLE); }
+    if ($o['company'] === '' && $d !== '' && !ms_free($d)) { $p = explode('.', $d); $n = count($p); $c = $n > 2 && preg_match('/^(com|co|net|org|gov|edu)$/', $p[$n - 2]) ? $p[$n - 3] : $p[max(0, $n - 2)]; $o['company'] = mb_convert_case($c, MB_CASE_TITLE); }
     return $o;
 }
 
@@ -69,16 +69,18 @@ function ms_lead(string $em): ?array
     $d = db()->prepare("SELECT title, value, status FROM crm_deals WHERE workspace_id = ? AND lead_id = ? ORDER BY status = 'open' DESC, id DESC LIMIT 4"); $d->execute([$wid, $id]);
     $ow = ''; if ($l['owner_id']) { $u = db()->prepare('SELECT name FROM users WHERE id = ?'); $u->execute([(int)$l['owner_id']]); $ow = (string)$u->fetchColumn(); }
     $ks = crm_act_kinds(); $ac = []; foreach (array_slice(crm_acts($id), 0, 4) as $a) $ac[] = ['k' => is_array($ks[$a['kind']] ?? '') ? (string)end($ks[$a['kind']]) : (string)($ks[$a['kind']] ?? ''), 'b' => mb_substr((string)$a['body'], 0, 160), 'd' => fmt_date((string)$a['created_at'], 'd/m/Y')];
-    $st = ['open' => t('مفتوحة'), 'won' => t('رابحة'), 'lost' => t('خاسرة')]; $cur = (string)setting('crm_currency_' . $wid, '');
-    return ['id' => $id, 'n' => (string)$l['name'], 'c' => utrim((string)$l['title'] . ' · ' . (string)$l['company'], ' ·'), 'st' => (string)(crm_stages()[$l['stage']] ?? $l['stage']), 'o' => $ow, 'ph' => (string)$l['phone'],
+    $st = ['open' => t('مفتوحة'), 'won' => t('رابحة'), 'lost' => t('خاسرة'), 'skip' => t('لم نشارك')]; $cur = (string)setting('crm_currency_' . $wid, '');
+    return ['id' => $id, 'n' => (string)$l['name'], 'c' => utrim((string)$l['title'] . ' · ' . (string)$l['company'], ' ·'), 'st' => crm_stage_name($l), 'o' => $ow, 'ph' => (string)$l['phone'],
         'nx' => $l['next_at'] ? fmt_date((string)$l['next_at'], 'd/m/Y') : '', 'u' => url('prospects', ['lead' => $id]), 'a' => $ac,
         'dl' => array_map(function ($x) use ($st, $cur) { return ['t' => (string)$x['title'], 'v' => (float)$x['value'] ? trim(number_format((float)$x['value']) . ' ' . $cur) : '', 's' => $st[$x['status']] ?? '']; }, $d->fetchAll())];
 }
 
+/** خدمة بريد عامة؟ يُنظر إلى نطاق الشركة نفسه: mail.acme.com شركة، وmail.com خدمة عامة */
+function ms_free(string $d): bool { return (bool)preg_match(MS_FREE, mo_reg($d)); }
 /** نطاق البريد وما فوقه: sales.acme.com ثم acme.com. فارغ لخدمات البريد العامة */
 function ms_doms(string $em): array
 {
-    $d = mb_strtolower(substr((string)strrchr($em, '@'), 1)); if ($d === '' || preg_match(MS_FREE, $d)) return []; $o = []; for ($p = explode('.', $d); count($p) > 1; array_shift($p)) $o[] = implode('.', $p); return $o;
+    $d = mb_strtolower(substr((string)strrchr($em, '@'), 1)); if ($d === '' || ms_free($d)) return []; $o = []; for ($p = explode('.', $d); count($p) > 1; array_shift($p)) $o[] = implode('.', $p); return $o;
 }
 
 /** المورد أو الموزع صاحب هذا البريد: ببريد شخص مسجّل، أو بريد الشركة، أو نطاق موقعها */
@@ -118,9 +120,9 @@ function ms_vendor_add(array $p, string $box, bool $auto): array
         if (!$auto || !in_array($mk, $seen, true)) {
             $st = db()->prepare('SELECT id, name, title, phone FROM vendor_contacts WHERE vendor_id = ? AND workspace_id = ? AND LOWER(email) = ? ORDER BY id LIMIT 1'); $st->execute([$id, $wid, $em]);
             if ($c = $st->fetch()) { if (!$auto) { $u = db()->prepare("UPDATE vendor_contacts SET name = IF(name IN ('', '-') AND ? <> '', ?, name), title = IF(COALESCE(title, '') = '', NULLIF(?, ''), title), phone = IF(COALESCE(phone, '') = '', NULLIF(?, ''), phone) WHERE id = ?"); $u->execute([$v('name', 160), $v('name', 160), $v('title', 160), $ph, (int)$c['id']]); $did = $u->rowCount() > 0; } }
-            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160) ?: '-', $v('title', 160) ?: null, $em, $ph ?: null, $auto ? t('أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.') : null]); $did = true; }
+            else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $wid, $v('name', 160), $v('title', 160) ?: null, $em, $ph ?: null, $auto ? t('أُضيف تلقائيًا من توقيع رسالة بريد. تأكد من الرقم قبل استخدامه.') : null]); $did = true; }
             if (!in_array($mk, $seen, true)) { $seen[] = $mk; save_setting('mi_vc_' . $wid, implode(',', array_slice($seen, -3000))); }
-            if ($did) log_activity('vendors.contact', '#' . $id . ' · ' . ($v('name', 160) ?: '-'));
+            if ($did) log_activity('vendors.contact', '#' . $id . ' · ' . ($v('name', 160) ?: $em));
         }
     } finally { ai_unlock('ms_vc', $wid); }
     return ['did' => $did, 'v' => ms_vendor_card($em, $box, null)];
@@ -137,5 +139,20 @@ function ms_lead_add(array $p): array
         ? t('هذا الرقم مسجّل للعميل «%s». امسح الرقم لإضافة المرسل عميلًا جديدًا، أو افتح ملف «%s» وأضف إليه هذا البريد.', (string)$o['name'], (string)$o['name']) : t('هذا الرقم مسجّل لعميل لدى زميل آخر. امسح الرقم لإضافة المرسل عميلًا جديدًا.'));
     $l = crm_lead_upsert(['name' => $v('name'), 'company' => $v('company'), 'title' => $v('title'), 'email' => $v('email'), 'phone' => $v('phone'), 'owner_id' => crm_uid() ?: null, 'respect_owner' => 1]);
     if (!empty($l['locked'])) throw new RuntimeException(t('هذه البيانات مسجّلة بالفعل لعميل لدى زميل آخر.'));
-    if (empty($l['merged'])) crm_act_add((int)$l['id'], 'note', t('أُضيف من رسالة بريد')); return $l;
+    if (empty($l['merged'])) crm_act_add((int)$l['id'], 'note', note('أُضيف من رسالة بريد')); return $l;
+}
+
+/** من راسلوك من شركة المرسل: من بريد العضو نفسه فقط، ولا يُحفظ شيء. البريد المجاني ليس شركة */
+function ms_people(int $uid, string $em, string $e): array
+{
+    $e = mb_strtolower(trim($e)); if (!filter_var($e, FILTER_VALIDATE_EMAIL) || mo_base($e) === '') return ['p' => []];
+    $d = mo_base($e); $o = [];
+    $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/messages?$top=250&$select=from,receivedDateTime,isDraft&$search=' . rawurlencode('"from:' . $d . '"'));
+    foreach ((array)($j['value'] ?? []) as $x) {
+        $f = mi_who((array)($x['from'] ?? [])); $k = mb_strtolower($f['e']); $t = (string)($x['receivedDateTime'] ?? '');
+        if (!empty($x['isDraft']) || !filter_var($k, FILTER_VALIDATE_EMAIL) || $k === mb_strtolower($em) || mo_base($k) !== $d) continue;
+        if (!isset($o[$k])) $o[$k] = ['n' => $f['n'], 'e' => $k, 'c' => 0, 't' => $t]; $o[$k]['c']++; if ($t > $o[$k]['t']) { $o[$k]['t'] = $t; $o[$k]['n'] = $f['n']; }
+    }
+    usort($o, function ($a, $b) { return strcmp($b['t'], $a['t']); }); $n = count($o); $kd = $o ? mi_kinds(array_column($o, 'e')) : [];
+    return ['p' => array_map(function ($x) use ($kd) { return ['n' => $x['n'], 'e' => $x['e'], 'c' => $x['c'], 'd' => fmt_date($x['t'], 'd/m/Y'), 'k' => $kd[$x['e']] ?? '']; }, array_slice($o, 0, 50)), 'n' => $n, 'more' => !empty($j['@odata.nextLink'])];
 }

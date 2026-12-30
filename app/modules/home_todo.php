@@ -50,9 +50,12 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
 }
 
 /** «تم» يخفي البند حتى تتغيّر حالته (أو 30 يومًا)، و«غدًا» يعيده صباح الغد، و«تراجع» يعيده الآن */
-function home_todo_set(string $k, string $act): bool
+/** توقيع مفتاح البند: لا نقبل إلا مفتاحًا عرضناه نحن لهذا العضو في هذه الشركة */
+function home_todo_sig(string $k): string { return substr(hash_hmac('sha256', 'todo|' . (int)ws('id') . '|' . (int)(current_user()['id'] ?? 0) . '|' . $k, thumb_key()), 0, 20); }
+
+function home_todo_set(string $k, string $act, string $sig): bool
 {
-    if (!preg_match('/^[a-z]{2,4}:[\w:]{1,60}$/', $k) || !in_array($act, ['done', 'later', 'undo'], true) || $act === 'done' && preg_match('/^(acc|ada|pa):/', $k)) return false; // ما زال معطلًا أو ينتظره غيره: يُؤجَّل ولا يُخفى
+    if (!hash_equals(home_todo_sig($k), $sig) || !preg_match('/^[a-z]{2,4}:[\w:]{1,60}$/', $k) || !in_array($act, ['done', 'later', 'undo'], true) || $act === 'done' && preg_match('/^(acc|ada|pa):/', $k)) return false; // ما زال معطلًا أو ينتظره غيره: يُؤجَّل ولا يُخفى
     $at = $act === 'done' ? time() + 30 * 86400 : (new DateTime('tomorrow 06:00', new DateTimeZone(site_timezone())))->getTimestamp();
     setting_json_edit(home_done_key(), function (array $v) use ($k, $act, $at) { foreach ($v as $x => $t) if ((int)$t < time()) unset($v[$x]); unset($v[$k]); if ($act !== 'undo') $v[$k] = $at; return array_slice($v, -60, null, true); });
     return true;
@@ -64,9 +67,10 @@ function home_todo_html(array $items): string
     <section class="card mb-6 ht" data-w="todo" id="home-todo" aria-labelledby="ht-h" data-n="7">
       <header><b id="ht-h"><?= e(t('ما يحتاجك الآن')) ?></b><span class="ht-c"<?= $items ? '' : ' hidden' ?>><?= count($items) ?></span><?php if (can((string)page_permission('crm_brief')) && (!function_exists('module_enabled') || module_enabled('crm'))): ?><a class="link ht-br" href="<?= e(url('crm_brief')) ?>"><?= e(t('الموجز اليومي')) ?></a><?php endif; ?></header>
       <ul><?php foreach ($items as $i => $x): ?>
-        <li data-k="<?= e($x['k']) ?>"<?= $i >= 7 ? ' hidden' : '' ?>><span class="ht-i<?= $x['red'] ? ' red' : '' ?>"><?= ui_icon($x['ic'], 'w-4 h-4') ?></span>
+        <li data-k="<?= e($x['k']) ?>" data-s="<?= e(home_todo_sig($x['k'])) ?>"<?= $i >= 7 ? ' hidden' : '' ?>><span class="ht-i<?= $x['red'] ? ' red' : '' ?>"><?= ui_icon($x['ic'], 'w-4 h-4') ?></span>
           <div class="ht-t"><b dir="auto"><?= e($x['l']) ?></b><?php if ($x['s'] !== ''): ?><small><?= e($x['s']) ?></small><?php endif; ?></div>
           <div class="ht-b"><a class="btn-ghost" href="<?= e($x['u']) ?>"><?= e($x['b']) ?></a><button type="button" data-ht="later" title="<?= e(t('تأجيل إلى الغد')) ?>" aria-label="<?= e(t('تأجيل إلى الغد')) ?>"><?= ui_icon('clock', 'w-4 h-4') ?></button><?php if (!preg_match('/^(acc|ada|pa):/', $x['k'])): ?><button type="button" data-ht="done" title="<?= e(t('تم')) ?>" aria-label="<?= e(t('تم')) ?>"><?= ui_icon('check', 'w-4 h-4') ?></button><?php endif; ?></div></li><?php endforeach; ?></ul>
+      <button type="button" class="link ht-more"<?= count($items) > 7 ? '' : ' hidden' ?>><?= e(t('عرض الباقي (%s)', max(0, count($items) - 7))) ?></button>
       <p class="ht-e"<?= $items ? ' hidden' : '' ?>><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('لا شيء عاجل.')) ?></p>
     </section>
     <?php return (string)ob_get_clean();
@@ -86,17 +90,17 @@ function home_pulse_html(callable $go): string
     $wid = (int)ws('id'); $uid = (int)(current_user()['id'] ?? 0); $N = []; $tz = new DateTimeZone(site_timezone()); $day = (new DateTime('now', $tz))->format('Y-m-d');
     if ($go('prospects') !== '') try {
         $own = can('crm.manage') ? '' : " AND (owner_id = $uid OR owner_id IS NULL)";
-        $q = db()->prepare("SELECT SUM(created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'), SUM(created_at < NOW() - INTERVAL 7 DAY AND created_at >= NOW() - INTERVAL 14 DAY AND COALESCE(source, '') <> 'import'), SUM(stage = 'won' AND won_at >= NOW() - INTERVAL 7 DAY), SUM(stage = 'won' AND won_at < NOW() - INTERVAL 7 DAY AND won_at >= NOW() - INTERVAL 14 DAY), MIN(created_at) < NOW() - INTERVAL 14 DAY FROM crm_leads WHERE workspace_id = ?$own");
-        $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $old = (bool)$r[4]; // شركة أحدث من أسبوعين: لا أسبوع سابق للمقارنة
-        $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects'), true]; $N[] = [t('صفقات رابحة'), number_format((int)$r[2]), (float)$r[2], $old ? (float)$r[3] : null, $go('prospects'), true];
+        $q = db()->prepare("SELECT SUM(created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'), SUM(created_at < NOW() - INTERVAL 7 DAY AND created_at >= NOW() - INTERVAL 14 DAY AND COALESCE(source, '') <> 'import'), MIN(created_at) < NOW() - INTERVAL 14 DAY FROM crm_leads WHERE workspace_id = ?$own");
+        $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $old = (bool)$r[2]; $w7 = date('Y-m-d H:i:s', time() - 7 * 86400); $wN = 0; $wP = 0; foreach (crm_sales($wid, date('Y-m-d H:i:s', time() - 14 * 86400), date('Y-m-d H:i:s', time() + 60), can('crm.manage') ? null : $uid, true) as $x) $x[3] >= $w7 ? $wN++ : $wP++; // شركة أحدث من أسبوعين: لا أسبوع سابق للمقارنة
+        $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects', ['stat' => 'newweek']), true]; $N[] = [t('صفقات رابحة'), number_format($wN), (float)$wN, $old ? (float)$wP : null, $go('prospects', ['stat' => 'wonweek']), true];
     } catch (Throwable $e) { error_log('home pulse: ' . $e->getMessage()); }
     if (can('ads.view') && module_enabled('ads') && acc_allowed() === null) {
         $v = mi_cache_get('adsp.' . $wid, 90 * 86400) ?: []; $last = $v ? array_key_last($v) : ''; $cur = $v[$last]['s'] ?? []; $pv = $last !== '' ? ($v[date('Y-m-d', strtotime($last . ' -7 day'))]['s'] ?? null) : null;
         if (!$cur && $pv && count($pv) === 1 && reset($pv) > 0) $cur = [array_key_first($pv) => 0.0]; // توقّف الإنفاق بعد أسبوع فيه إنفاق
         if ($last >= date('Y-m-d', strtotime($day . ' -1 day')) && count($cur) === 1) { $c = (string)array_key_first($cur); $N[] = [t('إنفاق الإعلانات'), ads_money((float)$cur[$c], $c ?: null), (float)$cur[$c], $pv === null ? null : (float)($pv[$c] ?? 0), $go('ad_builder'), false]; }
     }
-    $G = []; $gSet = false; $canG = can('analytics.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
-    if ($canG) { $mt = rp_goal_metrics(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
+    $G = []; $gSet = false; $canG = can('goals.view') && module_enabled('analytics') && $go('goals') !== ''; $m = (new DateTime('now', new DateTimeZone(rp_tz($wid))));
+    if ($canG) { $mt = rp_goal_metrics_mine(); $gs = array_intersect_key(rp_goals($wid, $m->format('Y-m')), $mt); $gSet = (bool)$gs; $val = rp_month_crm($wid, $m->format('Y-m')) + (mi_cache_get('goal.' . $wid . '.' . $m->format('Y-m'), 3 * 86400) ?: []);
         $el = max(0.0001, ((int)$m->format('j') - 1 + (int)$m->format('G') / 24) / (int)$m->format('t'));
         foreach ($gs as $k => $g) { $x = $val[$k] ?? null; $x = $x === null ? null : (float)$x; $tg = (float)$g['target']; $st = rp_goal_state($mt[$k]['lower'], $tg, $x, $el); $G[] = [$mt[$k]['label'], $x, $tg, $x === null || $tg <= 0 ? 0 : ($mt[$k]['lower'] ? ($x <= $tg ? 100 : $tg / $x * 100) : min(100, $x / $tg * 100)), $st]; }
         usort($G, function ($a, $b) { return ($a[1] === null) <=> ($b[1] === null) ?: ($b[4] === 'late') <=> ($a[4] === 'late'); }); $G = array_slice($G, 0, 3); }
@@ -105,7 +109,7 @@ function home_pulse_html(callable $go): string
     <section class="card mb-6 hp" data-w="pulse"><?php if ($N): ?>
       <div class="hp-n"><b class="hp-h"><?= e(t('آخر 7 أيام')) ?></b><div><?php foreach ($N as [$l, $f, $a, $b, $u, $good]): $p = $b === null ? null : ($b > 0 ? (int)round(($a - $b) / $b * 100) : ($a > 0 ? 'new' : 0)); ?>
         <a href="<?= e($u) ?>"><span><?= e($l) ?></span><strong dir="auto"><?= e($f) ?></strong><?php if ($p !== null): ?><small class="<?= $p === 'new' || $p > 0 ? ($good ? 'up' : '') : ($p < 0 && $good ? 'dn' : '') ?>"><?= e($p === 'new' ? t('لا شيء في الأسبوع السابق') : ($p === 0 ? t('مثل الأسبوع السابق') : t('%s عن الأسبوع السابق', "\u{2066}" . ($p > 0 ? '+' : '') . $p . "%\u{2069}"))) ?></small><?php endif; ?></a><?php endforeach; ?></div></div><?php endif; ?>
-      <?php if ($canG && ($G || can('settings.manage'))): ?><div class="hp-g"><div class="hp-h2"><b class="hp-h"><?= e(t('أهداف الشهر')) ?></b><?php if ($G): ?><a class="link text-sm" href="<?= e($go('goals')) ?>"><?= e(t('عرض الكل')) ?></a><?php endif; ?></div>
+      <?php if ($canG && ($G || can('goals.manage'))): ?><div class="hp-g"><div class="hp-h2"><b class="hp-h"><?= e(t('أهداف الشهر')) ?></b><?php if ($G): ?><a class="link text-sm" href="<?= e($go('goals')) ?>"><?= e(t('عرض الكل')) ?></a><?php endif; ?></div>
       <?php if (!$G): ?><p><?= e(t('لم تُحدَّد أهداف لهذا الشهر.')) ?></p><a class="btn-ghost" href="<?= e($go('goals')) ?>"><?= ui_icon('target', 'w-4 h-4') ?><?= e(t('حدّد هدف الشهر')) ?></a><?php endif; ?>
       <?php foreach ($G as [$l, $x, $tg, $p, $st]): ?><div class="hp-b"><span><?= e($l) ?></span><bdi><?= $x === null ? e(t('افتح الأهداف لتحديث الرقم')) : e(an_num($x) . ' / ' . an_num($tg)) ?></bdi><i role="progressbar" aria-label="<?= e($l) ?>" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= (int)$p ?>"><u class="<?= $st === 'late' ? 'late' : '' ?>" style="width:<?= (int)$p ?>%"></u></i></div><?php endforeach; ?></div><?php endif; ?>
     </section>

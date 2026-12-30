@@ -84,7 +84,7 @@ function ws_settings_apply(int $wid, callable $mut, ?string $base = null, string
     if ((int)($GLOBALS['__ws_override']['id'] ?? 0) === $wid) $GLOBALS['__ws_override'] = ['name' => $new['name'], 'timezone' => $new['timezone'], 'disabled_modules' => json_encode($new['off'])] + $GLOBALS['__ws_override'];
     try { user_workspaces(true); } catch (Throwable $e) {}
     if ($chg) {
-        log_activity('settings.update', settings_change_text(($via !== '' ? 'via: ' . $via . '; ' : '') . implode('; ', $chg)));
+        log_activity('settings.update', ($via !== '' ? 'via: ' . $via . '; ' : '') . implode('; ', $chg)); // خامًا، ويُبنى النص بلغة القارئ
         try { // كل مالك غير من أجرى التغيير يصله إشعار، من الصفحة كان التغيير أو من المساعد أو من ربط خارجي
             $meId = function_exists('mcp_actor_id') ? mcp_actor_id() : (int)(current_user()['id'] ?? 0); $q = $db->prepare('SELECT name FROM users WHERE id = ?'); $q->execute([$meId]); $meName = (string)($q->fetchColumn() ?: '-');
             $q = $db->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active' AND user_id <> ?"); $q->execute([$wid, $meId]);
@@ -171,7 +171,7 @@ function nav_items(): array
     ];
     if (is_admin()) {
         $items[] = ['key' => 'admin', 'label' => t('إدارة المنصة'), 'section' => t('النظام'),
-            'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_wa' => t('محادثات واتساب'), 'admin_integrations' => t('تكاملات المنصة'), 'admin_partners' => t('الشركاء'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
+            'tabs' => ['admin' => t('نظرة عامة'), 'admin_workspaces' => t('الشركات'), 'admin_users' => t('المستخدمين'), 'admin_activity' => t('سجل النشاط'), 'admin_compare' => t('مقارنة الشركات'), 'admin_wa' => t('محادثات واتساب'), 'admin_integrations' => t('تكاملات المنصة'), 'admin_links' => t('دخول الشركات'), 'admin_partners' => t('الشركاء'), 'styleguide' => t('نظام التصميم'), 'system' => t('إعدادات المنصة')]];
     }
     $out = [];
     foreach ($items as $i) { if (!empty($i['mine_wa']) && !$myWa) continue;

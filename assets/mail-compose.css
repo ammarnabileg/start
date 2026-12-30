@@ -1,0 +1,35 @@
+/* البريد: شكل نافذة الكتابة */
+#mi .mi-cmp:modal:not(.mc-big){width:min(880px,calc(100vw - 1.5rem));height:min(760px,calc(100dvh - 2rem));border-radius:20px}
+#mi .mi-cmp header{background:none;border-bottom:1px solid rgb(var(--ink-200));min-height:60px}
+#mi .mi-cmp h2{font-size:1.05rem;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+.mc-me{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:rgb(var(--ink-500));margin-inline-start:.4rem}
+#mi .mi-cmp .mc-sv{margin-inline:auto .5rem;font-size:.76rem;text-align:end}
+.mi-cmp .mc-r{margin-inline:1.25rem;padding-inline:0;min-height:50px}.mi-cmp .mc-r[data-row]:not([data-row=subject]){align-items:flex-start;padding-block:.4rem}.mi-cmp .mc-r[data-row]:not([data-row=subject])>:is(label,.mc-rl){line-height:36px}.mi-cmp .mc-r>:is(label,.mc-rl){width:auto;min-width:3.6rem}.mi-cmp .mc-ch{padding:0;min-height:36px}
+.mi-cmp .mc-r[data-row=subject]>input{font-size:1.08rem;font-weight:700;height:48px;padding:0}.mi-cmp .mc-r[data-row=subject]>input::placeholder{font-weight:500;color:rgb(var(--ink-500))}
+.mi-cmp .mc-c{border:1px solid rgb(var(--ink-200));border-radius:99px;background:rgb(var(--ink-50));min-height:34px}.mi-cmp .mc-c.bad{background:#FDECEC;border-color:#f3b8b8}.mi-cmp:has(.mc-ex:not([hidden])) .mc-c.ex{border-color:#d97706}
+.mi-cmp .mc-ed{padding:1.2rem 1.25rem;font-size:1rem}
+#mi .mi-cmp .mc-tb{position:static;order:0;flex:none;flex-wrap:nowrap;align-self:stretch;max-width:none;margin:0;padding:.4rem 1.1rem;gap:.15rem;border:0;border-top:1px solid rgb(var(--ink-200));border-radius:0;overflow:visible}
+.mi-cmp .mc-tb>i{flex:none}.mc-mb{margin-inline-start:auto}.mc-tl{display:none}
+.mi-cmp form:has(.mc-sg:not([hidden]))>.mc-tb{visibility:hidden}
+.mc-mo{position:fixed;inset:auto;margin:0;padding:.4rem;width:250px;max-height:calc(100dvh - 90px);overflow-y:auto}.mc-mo::backdrop{display:none!important}
+#mi .mc-mo button{display:flex;align-items:center;justify-content:flex-start;gap:.8rem;width:100%;height:auto;min-height:40px;padding:0 .7rem;border-radius:10px;font-size:.88rem;color:rgb(var(--ink-900));text-align:start}#mi .mc-mo button[hidden]{display:none}#mi .mc-mo button:hover,#mi .mc-mo button[aria-pressed=true]{background:rgb(var(--ink-100))}.mc-mo button>:first-child{flex:none;width:18px;text-align:center}.mc-mo .mc-tl{display:block}
+#mi .mi-cmp footer{gap:.4rem;padding:.75rem 1.1rem;border-top:1px solid rgb(var(--ink-200))}#mi .mc-go .btn-primary{min-height:44px;font-size:.95rem}
+#mi .mi-cmp footer .mc-gp{padding-inline:.4rem;gap:.15rem}#mi .mi-cmp:not(.mc-ns) footer .mc-wd{width:auto;display:inline-flex;align-items:center;gap:.45rem;padding-inline:.7rem;font-size:.86rem}.mi-cmp:not(.mc-ns) footer .mc-wd .mc-tl{display:inline;white-space:nowrap}
+#mi .mi-cmp footer [aria-expanded=true]:not(.btn-primary){background:rgb(var(--brand-500)/.14)}
+/* اللوحات: عمود جانبي في الشاشة العريضة، وورقة سفلية في الضيقة. نص الرسالة يبقى ظاهرًا */
+.mc-pn{position:absolute;z-index:5;inset:auto 0 0 0;max-height:62%;border-radius:18px 18px 0 0;background:rgb(var(--surface));border:1px solid rgb(var(--ink-200));outline:200px solid transparent}
+.mc-pn .mc-ph{padding-block:.8rem .5rem!important;font-size:1rem}.mc-pn>.mc-op:not([hidden]){grid-template-columns:minmax(0,1fr);gap:1rem;padding-bottom:1.4rem}.mc-pn .mc-op [data-slots]{display:grid;gap:.4rem;margin-top:-.4rem}.mc-pn .mc-op [data-slots] .btn-ghost:not([hidden]){width:100%;justify-content:flex-start}
+@media(min-width:1000px){
+#mi .mi-cmp:modal:not(.mc-big):has(.mc-pn:not([hidden])){width:min(1200px,calc(100vw - 1.5rem))}
+.mi-cmp:modal form:has(>.mc-pn:not([hidden])){padding-inline-end:360px}
+.mi-cmp:modal .mc-pn{inset:0;inset-inline-start:auto;width:360px;max-height:none;border-radius:0;border:0;border-inline-start:1px solid rgb(var(--ink-200));background:rgb(var(--ink-50))}.mi-cmp:modal .mc-ph{min-height:60px;border-bottom:1px solid rgb(var(--ink-200))}.mi-cmp:modal .mc-pn>:is(.mc-ai,.mc-op){padding-top:1rem}
+.mi-cmp:modal .mc-pn .mc-gl>div{grid-template-columns:repeat(2,minmax(0,1fr))}.mi-cmp:modal .mc-pn .mc-tp ul{max-height:none}}
+/* النافذة المصغرة */
+#mi .mi-cmp.mc-mi:not(:modal){width:500px}#mi .mi-cmp.mc-mi:not(:modal) .mc-me{display:none}
+.mc-nr .mc-tb{gap:0!important;padding-inline:.7rem!important}.mc-nr .mc-tb>i{margin-inline:.15rem}
+@media(max-width:640px){#mi .mi-cmp:modal:not(.mc-big),#mi .mi-cmp:modal{width:100vw;height:100dvh;border-radius:0}.mi-cmp .mc-r{margin-inline:1rem}.mi-cmp .mc-ed{padding-inline:1rem}.mc-me{display:none}
+.mi-cmp .mc-r[data-row=to]{flex-wrap:nowrap}.mi-cmp .mc-r[data-row=to] .mc-ch{flex:1 1 0}.mi-cmp .mc-r[data-row=to] .mc-x{flex:none}.mi-cmp .mc-ch input{min-width:70px}.mi-cmp .mc-x button{padding-inline:.35rem}
+#mi .mi-cmp .mc-tb>button{width:auto;flex:1 1 0;min-width:0;max-width:40px;padding:0}#mi .mi-cmp footer{overflow:visible;gap:.25rem;padding:.6rem .8rem calc(.6rem + env(safe-area-inset-bottom))}#mi .mi-cmp footer .mc-gp{padding-inline:.15rem}}
+.mi-cmp .mc-ch:not(:focus-within):has(.mc-c)>input{position:absolute;min-width:0;width:1px;padding:0;opacity:0}
+.mc-mb svg,#mi [data-vw] svg,#mi .mi-rd [data-mo] svg{stroke-width:3.4}
+.mc-pn>.mc-ai{grid-auto-rows:max-content;align-content:start}.mc-gl>div{align-items:start}

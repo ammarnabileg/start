@@ -1,10 +1,26 @@
+/* توحيد الحروف في كل بحث: الهمزات والتاء المربوطة والألف المقصورة والتشكيل والأرقام */
+window.arNorm = function (s) { return String(s || '').toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; }); };
 (function () {
   var T = window.T || {};
   // القائمة الجانبية على الموبايل
   var sb = document.getElementById('sidebar'), bd = document.getElementById('backdrop'), btn = document.getElementById('menuBtn');
-  function toggle(open) { if (!sb) return; sb.classList.toggle('sb-open', open); bd.classList.toggle('hidden', !open); }
+  var mq = window.matchMedia ? matchMedia('(max-width:1023px)') : { matches: false };
+  function hush() { if (!sb) return; var open = sb.classList.contains('sb-open'); sb.inert = mq.matches && !open; if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false'); document.documentElement.style.overflow = mq.matches && open ? 'hidden' : ''; } // المغلقة على الجوال خارج ترتيب التنقل
+  function toggle(open) { if (!sb) return; sb.classList.toggle('sb-open', open); bd.classList.toggle('hidden', !open); hush(); if (!mq.matches) return; if (open) { var a = sb.querySelector('nav a, nav summary'); if (a) a.focus({ preventScroll: true }); } else if (btn) btn.focus({ preventScroll: true }); }
+  if (btn) btn.setAttribute('aria-controls', 'sidebar'); hush(); if (mq.addEventListener) mq.addEventListener('change', hush);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented && mq.matches && sb && sb.classList.contains('sb-open')) { e.preventDefault(); toggle(false); } });
+  var wq = document.getElementById('ws-q'); if (wq) wq.addEventListener('input', function () { var v = window.arNorm(wq.value.trim()); document.querySelectorAll('[data-wsn]').forEach(function (f) { f.hidden = !!v && window.arNorm(f.dataset.wsn).indexOf(v) < 0; }); });
   if (btn) btn.addEventListener('click', function () { toggle(!sb.classList.contains('sb-open')); });
   if (bd) bd.addEventListener('click', function () { toggle(false); });
+
+  // زر الرجوع على الجوال يغلق القائمة أو البحث أو المساعد بدل مغادرة الصفحة. النوافذ المنبثقة يغلقها المتصفح نفسه
+  if (window.CloseWatcher && mq.matches) document.addEventListener('DOMContentLoaded', function () { [[sb, function () { return sb.classList.contains('sb-open'); }, function () { toggle(false); }],
+    [document.getElementById('ck'), function (x) { return !x.classList.contains('hidden'); }, function (x) { var i = x.querySelector('input'); (i || x).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }],
+    [document.getElementById('cp'), function (x) { return x.getAttribute('aria-hidden') === 'false'; }, function (x) { var t = x.querySelector('[data-cp-toggle]'); if (t) t.click(); }]].forEach(function (l) {
+    if (!l[0]) return; var w = null;
+    function sync() { var o = l[1](l[0]); if (o && !w) { w = new CloseWatcher(); w.onclose = function () { w = null; if (l[1](l[0])) l[2](l[0]); }; } else if (!o && w) { var k = w; w = null; k.destroy(); } }
+    new MutationObserver(sync).observe(l[0], { attributes: true, attributeFilter: ['class', 'aria-hidden'] }); sync();
+  }); });
 
   // منع الضغط مرتين على أي زرار إرسال (الفورمز اللي بتتبعت من غير ريفرش ليها معاملة خاصة في live.js)
   document.addEventListener('submit', function (ev) {
@@ -117,11 +133,22 @@
   function closeFloating(e) {
     document.querySelectorAll('details[data-dropdown][open]').forEach(function (d) {
       var m = d.querySelector('.menu');
-      if (m && m.style.position === 'fixed' && !(e && e.target && m.contains(e.target))) d.removeAttribute('open');
+      if (m && m.style.position === 'fixed' && !(e && e.target instanceof Node && m.contains(e.target))) d.removeAttribute('open');
     });
   }
   window.addEventListener('resize', closeFloating);
   document.addEventListener('scroll', closeFloating, true);
+
+  // Esc يغلق القائمة المنسدلة ويعيد التركيز إلى زرها
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || e.defaultPrevented) return; var d = document.querySelector('details[data-dropdown][open]'); if (!d) return; e.preventDefault(); e.stopPropagation(); d.removeAttribute('open'); var s = d.querySelector('summary'); if (s) s.focus(); }, true);
+  // اسم الجرس يتضمن العدد، ويتغير معه
+  (function () { var b = document.getElementById('tb-bell'); if (!b) return; var nm = b.getAttribute('title') || b.dataset.tip || '', ar = document.documentElement.lang !== 'en';
+    function paint() { var s = b.querySelector('span'), n = s ? s.textContent.trim() : '', v = nm + (n && n !== '0' ? (ar ? '، غير المقروء: ' : ', unread: ') + n : ''); if (b.getAttribute('aria-label') !== v) b.setAttribute('aria-label', v); }
+    paint(); new MutationObserver(paint).observe(b, { childList: true, subtree: true, characterData: true }); })();
+  // انقطاع الشبكة: شريط ثابت حتى تعود
+  (function () { var ar = document.documentElement.lang !== 'en', x = null;
+    addEventListener('offline', function () { if (x) x.remove(); x = document.createElement('div'); x.className = 'net-bar'; x.setAttribute('role', 'alert'); x.textContent = ar ? 'لا يوجد اتصال بالإنترنت. ما كتبته باقٍ في الصفحة.' : 'You are offline. What you typed stays on this page.'; document.body.appendChild(x); });
+    addEventListener('online', function () { if (!x) return; var y = x; x = null; y.className = 'net-bar ok'; y.textContent = ar ? 'عاد الاتصال.' : 'Back online.'; setTimeout(function () { y.remove(); }, 2500); }); })();
 
   // قفل القوايم المنسدلة لما تدوس برا
   document.addEventListener('click', function (e) {
@@ -243,7 +270,7 @@ document.addEventListener('click', function (e) {
       }
     }
     // الاستضافة أحيانًا بتخزّن أو بتقطع البث: لو البث مارجّعش نتيجة، نعيد الطلب مرة من غير بث
-    function plain() { var f2 = new FormData(); fd.forEach(function (v, k) { if (k !== 'stream') f2.append(k, v); }); acc = ''; if (live) { live.remove(); live = null; } if (mode !== 'show') ta.value = orig;
+    function plain() { var f2 = new FormData(); fd.forEach(function (v, k) { if (k !== 'stream') f2.append(k, v); }); f2.append('again', '1'); acc = ''; if (live) { live.remove(); live = null; } if (mode !== 'show') ta.value = orig;
       return fetch('index.php?p=ai_task', { method: 'POST', body: f2, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.text(); }).then(function (t) { try { return JSON.parse(t); } catch (e) { return { error: ((window.T && T.liveFailed) || 'Error') + ' (' + (t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || 'HTTP') + ')' }; } }); }
     fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
@@ -292,7 +319,7 @@ document.addEventListener('click', function (e) {
       it.className = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-700 hover:bg-brand-50 hover:text-brand-700 text-start';
       it.textContent = P.items[k]; it.onclick = function () { run(ta, k, btn); }; menu.appendChild(it);
     });
-    document.body.appendChild(menu);
+    if (window.fxTop) fxTop(menu, btn); else document.body.appendChild(menu);
     var r = btn.getBoundingClientRect(), mw = 240, mh = menu.offsetHeight;
     var left = Math.min(Math.max(8, (document.dir === 'rtl' ? r.left : r.right - mw)), innerWidth - mw - 8);
     var top = r.bottom + 6 + mh > innerHeight ? Math.max(8, r.top - mh - 6) : r.bottom + 6;
@@ -341,6 +368,11 @@ document.addEventListener('click', function (e) {
     seg.querySelectorAll('[data-lang]').forEach(function (x) { x.classList.toggle('text-ink-500', x !== a); x.classList.toggle('text-[#fff]', x === a); });
     document.body.style.transition = 'opacity .2s'; setTimeout(function () { document.body.style.opacity = '.55'; }, 120);
     setTimeout(function () { location.href = a.href; }, 260);
+    // بقي في الصفحة لأن فيها نصًا لم يُحفظ: يعود لونها والمؤشر كما كانا
+    var gone = false; addEventListener('pagehide', function () { gone = true; }, { once: true });
+    var back = function () { document.body.style.opacity = ''; var l = document.documentElement.lang; pill.dataset.on = l; seg.querySelectorAll('[data-lang]').forEach(function (x) { x.classList.toggle('text-ink-500', x.dataset.lang !== l); x.classList.toggle('text-[#fff]', x.dataset.lang === l); }); };
+    addEventListener('pageshow', function (ev) { if (ev.persisted) back(); }, { once: true });
+    var asked = function (ev) { setTimeout(function () { if (ev.defaultPrevented && !gone) back(); }, 600); }; addEventListener('beforeunload', asked); setTimeout(function () { removeEventListener('beforeunload', asked); }, 1000);
   }
 });
 
@@ -376,7 +408,7 @@ document.addEventListener('click', function (e) {
   document.addEventListener('keydown', function (e) {
     var tg = (document.activeElement || {}).tagName || ''; if (/INPUT|TEXTAREA|SELECT/.test(tg) || (document.activeElement && document.activeElement.isContentEditable) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (open() && /^[1-9]$/.test(e.key)) { var a = pop.querySelector('[data-sw-k="' + e.key + '"]'); if (a) { e.preventDefault(); e.stopImmediatePropagation(); location.href = a.href; } return; }
-    if ((e.key === '[' || e.key === ']') && btn && !document.getElementById('an-bar')) { var ar = btn.parentNode.querySelectorAll('span.rounded-xl a'); var t = ar[e.key === '[' ? 0 : 1]; if (t) { e.preventDefault(); location.href = t.href; } }
+    if ((e.key === '[' || e.key === ']') && btn && !document.getElementById('an-bar')) { var ar = [].slice.call(pop ? pop.querySelectorAll('[data-sw-k]') : []), at = ar.findIndex(function (x) { return x.hasAttribute('aria-current'); }), t = at < 0 ? null : ar[at + (e.key === '[' ? -1 : 1)]; if (t) { e.preventDefault(); location.href = t.href; } }
   }, true);
 })();
 
@@ -391,7 +423,9 @@ document.addEventListener('click', function (e) {
 
 /* #90 تطبيق الموبايل: تسجيل الـ service worker (على HTTPS أو localhost بس) */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localhost|127\.)/.test(location.hostname))) {
-  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  window.addEventListener('load', function () { // تسجيل مرة كل ست ساعات لا مع كل صفحة (التسجيل يطلب الملف من الخادم كل مرة)، والمتصفح يفحص التحديث وحده أيضًا
+    var k = 'sw_at', t = 0; try { t = +localStorage.getItem(k) || 0; } catch (e) {} if (navigator.serviceWorker.controller && Date.now() - t < 216e5) return;
+    navigator.serviceWorker.register('sw.js').then(function () { try { localStorage.setItem(k, Date.now()); } catch (e) {} }).catch(function () {}); });
 }
 
 // تصغير الصور الكبيرة في أي حقل رفع في المنصة قبل ما الصفحة تقراها (أقصى ضلع 2560px، جودة 0.86)
@@ -453,3 +487,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || /^(localh
 /* روابط «انشره / كرّره» بالنص الطويل: النص بيتنقل عبر sessionStorage بدل الرابط (الروابط الطويلة بترجع 414) */
 document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href*="dup_text="]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button || (a.target && a.target !== '_self')) return;
   try { var u = new URL(a.href, location.href), t = u.searchParams.get('dup_text') || ''; if (!t.length) return; sessionStorage.setItem('cp_handoff', t); u.searchParams.delete('dup_text'); u.searchParams.set('handoff', '1'); e.preventDefault(); location.href = u.toString(); } catch (x) {} }, true);
+
+/* الخروج من الحساب يمسح مسودات عروض الأسعار من هذا الجهاز: فيها اسم العميل وأسعاره */
+document.addEventListener('submit', function (e) { var f = e.target, a = f && f.getAttribute ? f.getAttribute('action') || '' : ''; if (!/(p=|\/)logout(\b|$)/.test(a)) return;
+  try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('crmdoc-') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);

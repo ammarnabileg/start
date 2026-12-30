@@ -139,7 +139,10 @@ function ph_sms_parts(string $text): array
 /** كل أرقام الشركة: ['numbers'=>[], 'connected'=>[], 'imessage'=>[], 'sandbox'=>?] */
 function ph_numbers(Zernio $z): array
 {
-    return $z->request('GET', '/v1/phone-numbers', ['profileId' => zernio_profile()]);
+    $r = $z->request('GET', '/v1/phone-numbers', ['profileId' => zernio_profile()]);
+    // رقم مربوط بحساب لا يراه العضو المقيّد: لا يُعرض عليه ولا يتصل أو يرسل منه ولا يلغيه
+    if (function_exists('acc_allowed') && acc_allowed() !== null) $r['numbers'] = array_values(array_filter((array)($r['numbers'] ?? []), function ($n) { $a = $n['socialAccountId'] ?? ''; if (is_array($a)) $a = $a['_id'] ?? ''; return (string)$a === '' || acc_ok((string)$a); }));
+    return $r;
 }
 
 function ph_number(Zernio $z, string $id): array
@@ -191,6 +194,27 @@ function ph_registrations(Zernio $z): array
 function ph_opt_outs(Zernio $z, int $limit = 200): array
 {
     return $z->request('GET', '/v1/sms/opt-outs', ['limit' => $limit]);
+}
+
+/**
+ * هل طلب صاحب الرقم إيقاف الرسائل؟ فحص واحد للقناتين: قائمة خدمة الأرقام، وما وصل إلى «رقمي».
+ * $paid = false: الإرسال من «رقمي»، فلا يتعطل إن كانت خدمة الأرقام غير متاحة لهذه الشركة أصلًا.
+ * يعيد '' (لم يطلب)، أو 'stop'، أو 'unsure' إن تعذّرت قراءة القائمة حديثة وكاملة.
+ */
+function ph_sms_stop(?Zernio $z, int $wid, string $to, bool $paid = true): string
+{
+    if (function_exists('smsgate_opted_out') && smsgate_opted_out($wid, $to)) return 'stop';
+    if (!$z) return '';
+    $d = preg_replace('/\D/', '', $to); $nc = Zernio::$noCache; Zernio::$noCache = true; $old = false; $oo = [];
+    try { $oo = sess_free(function () use ($z) { return ph_opt_outs($z, 5000); }); $old = Zernio::$lastStale; } catch (ZernioException $ex) { if (!$paid && in_array((int)$ex->status, [401, 402, 403, 404], true)) return ''; $old = true; } finally { Zernio::$noCache = $nc; }
+    foreach ((array)($oo['optOuts'] ?? []) as $o) if (preg_replace('/\D/', '', (string)($o['phoneNumber'] ?? '')) === $d) return 'stop';
+    return $old || !is_array($oo['optOuts'] ?? null) || count($oo['optOuts']) >= 5000 ? 'unsure' : '';
+}
+
+/** بصمة إعدادات المكالمات لرقم: يرسلها النموذج، فلا تعيد نافذة قديمة ما عدّله زميل */
+function ph_voice_sig(array $n): string
+{
+    return substr(sha1(json_encode([(string)($n['pstnForwardTo'] ?? ''), !isset($n['voicemailEnabled']) || $n['voicemailEnabled'], (string)($n['voicemailGreeting'] ?? '')])), 0, 16);
 }
 
 /** محادثات SMS / iMessage من صندوق الرسائل الموحد */

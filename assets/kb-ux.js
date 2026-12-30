@@ -18,7 +18,8 @@
   // 2) تقدّم كل قسم: عدّاد في القايمة وشريط فوق الحقول
   function fieldsOf(form) { return [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["]'), function (el) { return el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'hidden'; }); }
   function stat(form) {
-    if (form.dataset.type === 'rows') { var n = [].filter.call(form.querySelectorAll('.kb-row'), function (r) { return [].some.call(r.querySelectorAll('[data-col]'), function (x) { return x.value.trim(); }); }).length; return { done: n, total: null }; }
+    if (form.dataset.cold !== undefined) return { done: +form.dataset.cold, total: null }; // لم يُحمَّل بعد: العدد من الخادم
+    if (form.dataset.type === 'rows') { var n = [].filter.call(form.querySelectorAll('.kb-row'), function (r) { return [].some.call(r.querySelectorAll('[data-col]'), function (x) { return x.type !== 'hidden' && x.value.trim(); }); }).length; return { done: n, total: null }; }
     // أي قسم تاني: نعدّ الحقول الظاهرة فعلًا (نص/اختيار)، والاختيارات بنفس الاسم تُحسب حقلًا واحدًا - عدّاد حقيقي لكل الأنواع
     var els = [].filter.call(form.querySelectorAll('input[name^="d["],textarea[name^="d["],select[name^="d["]'), function (el) { return el.type !== 'hidden' && !el.disabled; });
     var groups = {}, order = [];
@@ -39,25 +40,32 @@
       bar.innerHTML = '<div class="flex-1 h-1.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-lime-500 to-brand-600 transition-all duration-500" style="width:0"></div></div><span class="text-[11px] tabular-nums text-ink-500 whitespace-nowrap"></span>';
       var grid = form.querySelector('.grid'); grid.parentNode.insertBefore(bar, grid);
     }
-    var was = null;
+    var was = null, touched = form.dataset.filled === '1'; form.addEventListener('input', function () { touched = true; }, true); form.addEventListener('change', function () { touched = true; }, true);
     function upd() {
+      if (!touched && /^(tone|escalation|antihype)$/.test(form.dataset.type)) { pill.textContent = K.def; pill.className = 'kb-cnt-pill text-[10px] rounded-full px-1.5 py-0.5 bg-ink-100 text-ink-500'; return; } // اختيارات مبدئية لم يحفظها أحد
       var s = stat(form);
       pill.textContent = s.total ? s.done + '/' + s.total : (s.done || '');
       pill.classList.toggle('hidden', !s.done && !s.total);
       var full = s.total ? s.done === s.total : s.done > 0;
       pill.className = 'kb-cnt-pill text-[10px] tabular-nums rounded-full px-1.5 py-0.5 ' + (full ? 'bg-lime-100 text-lime-700' : s.done ? 'bg-brand-50 text-brand-700' : 'bg-ink-100 text-ink-500') + (!s.done && !s.total ? ' hidden' : '');
-      // النقطة الخضرا في القايمة تتبع المحتوى الفعلي: خضرا لو فيه أي محتوى
-      var dot = tab && tab.querySelector('.kb-dot'); if (dot) { var has = s.done > 0; dot.classList.toggle('bg-lime-500', has); dot.classList.toggle('bg-ink-300', !has); }
       if (bar) { bar.querySelector('.h-full').style.width = (100 * s.done / s.total) + '%'; bar.querySelector('span').textContent = (U.filledOf || '%1 / %2').replace('%1', s.done).replace('%2', s.total); }
       if (was === false && full) { var d = tab && tab.querySelector('.kb-dot'); if (d) { d.classList.remove('kb-pop'); void d.offsetWidth; d.classList.add('kb-pop'); } }
       was = full;
     }
-    form.addEventListener('input', upd); form.addEventListener('click', function () { setTimeout(upd, 0); }); upd();
+    form.addEventListener('input', upd); form.addEventListener('kb:warm', upd); form.addEventListener('click', function () { setTimeout(upd, 0); }); upd();
     new MutationObserver(function () { setTimeout(upd, 0); }).observe(form, { childList: true, subtree: true });
   });
 
   // 3) حالة كل حقل: علامة ✓، تحقق فوري، وزرار فتح/اتصال
   var ok = '<svg class="kb-ok-ic w-3.5 h-3.5 text-lime-600 inline-block ms-1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>';
+  // رقم محلي: مفتاح دولة الشركة قبله؛ ودولة غير محددة بلا رابط بدل محادثة شخص آخر
+  function waNum(n) {
+    var d = n.replace(/\D/g, ''), c = String(U.dial || '').replace(/\D/g, '');
+    if (n[0] === '+') return d; if (d.slice(0, 2) === '00') return d.slice(2);
+    if (c && d.indexOf(c) === 0 && d.length >= c.length + 8) return d;
+    if (!c) return d.length > 10 && d[0] !== '0' ? d : '';
+    return c + d.replace(/^0/, '');
+  }
   var rx = { url: /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i, email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, tel: /^\+?[\d\s()-]{7,20}$/ };
   root.querySelectorAll('.kb-form[data-type="fields"] label').forEach(function (l) {
     var el = l.querySelector('input,textarea'), cap = l.querySelector('.label'); if (!el || !cap) return;
@@ -67,22 +75,22 @@
       wrap = document.createElement('div'); wrap.className = 'relative'; el.parentNode.insertBefore(wrap, el); wrap.appendChild(el);
       act = document.createElement('a'); act.target = '_blank'; act.rel = 'noopener'; act.className = 'hidden absolute top-1/2 -translate-y-1/2 right-2 rtl:right-auto rtl:left-2 mt-0.5 rounded-lg px-2 py-1 text-[11px] font-medium text-brand-700 bg-brand-50 hover:bg-brand-100';
       wrap.appendChild(act); el.classList.add('pr-20', 'rtl:pr-3', 'rtl:pl-20');
-      msg = document.createElement('p'); msg.className = 'hidden text-[11px] text-red-600 mt-1'; l.appendChild(msg);
+      msg = document.createElement('p'); msg.id = 'kb-e-' + el.name.replace(/\W+/g, ''); msg.className = 'hidden text-[11px] text-red-600 mt-1'; l.appendChild(msg);
     }
     function chk() {
       var v = el.value.trim(); l.classList.toggle('kb-ok', !!v && (!rx[kind] || rx[kind].test(v)));
       if (!rx[kind]) return;
       var bad = v && !rx[kind].test(v);
-      el.classList.toggle('!border-red-400', !!bad); msg.classList.toggle('hidden', !bad); msg.textContent = bad ? (U['bad_' + kind] || '') : '';
+      el.classList.toggle('!border-red-400', !!bad); msg.classList.toggle('hidden', !bad); msg.textContent = bad ? (U['bad_' + kind] || '') : ''; if (bad) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', msg.id); } else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
       var good = v && !bad; act.classList.toggle('hidden', !good);
       if (good) {
         if (kind === 'url') { act.href = /^https?:/i.test(v) ? v : 'https://' + v; act.textContent = U.open; }
         else if (kind === 'email') { act.href = 'mailto:' + v; act.textContent = U.mail; }
-        else { var n = v.replace(/[^\d+]/g, ''); var wa = el.name === 'd[whatsapp]'; act.href = wa ? 'https://wa.me/' + n.replace(/^\+/, '').replace(/^0(?=1)/, '20') : 'tel:' + n; act.textContent = wa ? U.chat : U.call; }
+        else { var n = v.replace(/[^\d+]/g, ''), wa = el.name === 'd[whatsapp]', w = wa ? waNum(n) : ''; if (wa && !w) act.classList.add('hidden'); act.href = wa ? 'https://wa.me/' + w : 'tel:' + n; act.textContent = wa ? U.chat : U.call; }
       }
     }
     el.addEventListener('input', chk); el.addEventListener('blur', function () { if (kind === 'url' && el.value.trim() && !/^https?:/i.test(el.value.trim()) && rx.url.test(el.value.trim())) { el.value = 'https://' + el.value.trim(); el.dispatchEvent(new Event('input', { bubbles: true })); } });
-    new MutationObserver(chk).observe(el, { attributes: true }); chk();
+    new MutationObserver(chk).observe(el, { attributes: true, attributeFilter: ['value', 'class', 'disabled'] }); chk(); // لا يراقب aria-*: الفحص نفسه يكتبها فيدور بلا نهاية
     if (el.tagName === 'TEXTAREA') { var fit = function () { el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, 60) + 'px'; }; el.addEventListener('input', fit); setTimeout(fit, 0); }
   });
 
@@ -149,7 +157,7 @@
     };
     var syncing = false;
     function sync() {
-      if (syncing) return; syncing = true;
+      if (syncing || sf.dataset.cold !== undefined || pf.dataset.cold !== undefined) return; syncing = true;
       // فهرس واحد اسم ← بطاقة (بدل البحث في كل البطاقات جوه كل لفة: كان 12 ثانية مع 1500 خدمة)
       var ns = names(), all = cards(), byOffer = {}, nsSet = {};
       ns.forEach(function (n) { nsSet[n] = 1; });
@@ -184,7 +192,7 @@
     }
     var st = null, later = function () { clearTimeout(st); st = setTimeout(sync, 350); };
     sf.addEventListener('input', later); pf.addEventListener('input', later);
-    new MutationObserver(later).observe(sf.querySelector('.kb-rows'), { childList: true });
+    var seeSf = function () { var x = sf.querySelector('.kb-rows'); if (x) new MutationObserver(later).observe(x, { childList: true }); }; seeSf(); sf.addEventListener('kb:warm', function () { seeSf(); sync(); });
     new MutationObserver(later).observe(pf.querySelector('.kb-rows'), { childList: true });
     sf.addEventListener('click', function (e) {
       var b = e.target.closest('.kb-to-pos'); if (!b) return;
@@ -222,10 +230,11 @@
     var b = e.target.closest('[data-kb-logo-colors]'); if (!b) return;
     var form = b.closest('form'), inp = form && form.querySelector('[name="d[colors]"]'); if (!inp) return;
     var fd = new FormData(); fd.append('action', 'kb_logo_colors'); var tk = document.querySelector('meta[name=csrf-token]'); if (tk) fd.append('_csrf', tk.content);
-    b.disabled = true;
+    var put = null; b.disabled = true;
     fetch(location.pathname + '?p=knowledge', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'X-CSRF-Token': tk ? tk.content : '' } }).then(function (r) { return r.json(); }).then(function (j) {
-      b.disabled = false; if (!j.ok) { (window.toast || alert)(j.error || '✗'); return; }
-      if (inp.value.trim() && inp.value.trim() !== j.colors && !(window.fxRe ? fxRe : confirm)(j.colors + '\n\n' + (document.documentElement.lang === 'en' ? 'Replace the current colors?' : 'استبدال الألوان الحالية؟'))) return; inp.value = j.colors; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+      b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || (window.KB || {}).err, 'error'); return; }
+      put = function () { inp.value = j.colors; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+      if (inp.value.trim() && inp.value.trim() !== j.colors && window.fxAsk) return fxAsk((window.KB || {}).colQ + ' ' + j.colors, {}).then(function (ok) { if (ok) put(); }); put();
     }).catch(function () { b.disabled = false; });
   });
 })();

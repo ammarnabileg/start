@@ -18,10 +18,10 @@ function demo_unavailable(string $why = ''): void
     if (PHP_SAPI === 'cli') { fwrite(STDERR, "demo unavailable: $why\n"); exit(2); }
     http_response_code(503);
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AIPush Demo</title>'
+    echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ungiz.com Demo</title>'
         . '<div style="font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;text-align:center;padding:0 16px">'
         . '<h1 style="font-size:22px">البيئة التجريبية غير متاحة حاليًا</h1><p style="color:#64748b">The demo environment is temporarily unavailable.</p>'
-        . '<p><a href="/" style="color:#2563eb">AIPush</a></p></div>';
+        . '<p><a href="/" style="color:#2563eb">ungiz.com</a></p></div>';
     exit;
 }
 

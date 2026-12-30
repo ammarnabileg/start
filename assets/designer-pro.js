@@ -156,12 +156,14 @@
   function stamp() { var d = new Date(), h; try { h = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: L.tz || undefined }); } catch (e) { h = d.toTimeString().slice(0, 5); } $('dz-saved').textContent = L.cloudAt.replace('%s', h); } // بتوقيت الشركة، كما في «مشاريعي»
   // حفظ تلقائي في مشاريعي بعد توقف التعديل (للمشاريع المحفوظة التي تملك تعديلها)
   window.dzAuto = function () { clearTimeout(autoT); if (!designId || !canSave || (openBy && !okOther)) return; autoT = setTimeout(function () { if (!window.dzDirty) return; if (saving || busy) return window.dzAuto(); saveDesign(true); }, 20000); };
-  function saveDesign(silent, force) { if (saving) return; silent = silent === true; if (busy) return silent ? null : X.toast(L.waitLoad, 'info');
+  var rk = {}; // معرّف الحفظ الأول لكل مشروع جديد
+  var renP = null; // إعادة تسمية جارية: الحفظ ينتظر رقم نسختها، وإلا ظنّ الخادم أن شخصًا آخر عدّل المشروع
+  function saveDesign(silent, force) { if (saving) return; silent = silent === true; if (renP) { var gR = gen; renP.then(function () { if (gR === gen) saveDesign(silent, force); }); return; } if (busy) return silent ? null : X.toast(L.waitLoad, 'info');
     if (designId && openBy && canSave && !okOther && !silent) return window.dzAsk(L.otherQ.replace('%s', openBy), { title: L.otherT, ok: L.lSave }).then(function (ok) { if (ok) { okOther = true; saveDesign(false, force); } });
     saving = true; var g0 = gen, b = document.querySelector('[data-cmd="dsave"]'), end = function () { saving = false; b.disabled = false; }, ps = allPages(), q0 = window.dzSeq; b.disabled = true;
     // فشل الحفظ التلقائي يظهر في الشريط ويُعاد لاحقًا
     var fail = function (m) { if (silent) { if (g0 === gen) { $('dz-saved').textContent = L.autoFail; window.dzAuto(); } } else X.toast(m || L.err, 'error'); };
-    post({ action: 'dsave', id: designId, name: $('dz-name').value, w: X.W, h: X.H, pages: ps.length, data: JSON.stringify({ v: 2, pages: ps }), thumb: (pages[0] && pages[0].t) || '', base: rev, force: force === true ? 1 : '' }).then(function (j) { end();
+    post({ action: 'dsave', id: designId, name: $('dz-name').value, w: X.W, h: X.H, pages: ps.length, data: JSON.stringify({ v: 2, pages: ps }), thumb: (pages[0] && pages[0].t) || '', base: rev, rk: designId ? '' : (rk[g0] = rk[g0] || (Date.now().toString(36) + Math.random().toString(36).slice(2, 12) + 'zz')), force: force === true ? 1 : '' }).then(function (j) { end();
       if (j.conflict) { if (g0 !== gen) return; if (silent) { $('dz-saved').textContent = L.conflictT; return; } return window.dzAsk(L.conflictQ, { danger: true, title: L.conflictT, ok: L.overwrite }).then(function (ok) { if (ok) saveDesign(false, true); }); }
       if (j.gone) { if (g0 !== gen) return; if (silent) { $('dz-saved').textContent = L.goneT; return; } return window.dzAsk(L.goneQ, { title: L.goneT, ok: L.goneOk }).then(function (ok) { if (ok && g0 === gen) { fresh(); saveDesign(false); } }); }
       if (!j.ok) return fail(j.error);
@@ -200,17 +202,19 @@
   function delLater(id, nm) { delNow(); var bar = document.createElement('div'); bar.className = 'dz-undo'; bar.innerHTML = '<span>' + esc(L.deleting.replace('%s', nm)) + '</span><button type="button">' + esc(L.undoDel) + '</button>'; $('dz-mine').parentNode.insertBefore(bar, $('dz-mine'));
     pend = { id: id, bar: bar, t: setTimeout(delNow, 7000) }; bar.querySelector('button').addEventListener('click', function () { clearTimeout(pend.t); bar.remove(); pend = null; mineDraw(); }); mineDraw(); }
   window.addEventListener('pagehide', function () { if (!pend) return; var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', 'ddel'); f.append('id', pend.id); try { navigator.sendBeacon(C.url, f); } catch (e) {} pend = null; });
+  var duping = false; // نسخة واحدة لكل ضغطتين متتاليتين
   $('dz-mine').addEventListener('click', function (e) {
     if (e.target.closest('[data-dmore]')) return mine(true); if (e.target.closest('[data-dretry]')) return mine();
     var d = e.target.closest('[data-ddel]'); if (d) { e.stopPropagation(); var id = +d.dataset.ddel, nm = (mineAll.filter(function (x) { return x.id === id; })[0] || {}).name || '';
       window.dzAsk(L.delQ.replace('%s', nm), { danger: true, title: L.delT, ok: L.del }).then(function (ok) { if (ok) delLater(id, nm); }); return; }
     var r = e.target.closest('[data-dren]'); if (r) { e.stopPropagation(); var rid = +r.dataset.dren, cur0 = (mineAll.filter(function (x) { return x.id === rid; })[0] || {}).name || '';
       window.dzAsk(L.renameQ, { title: L.rename, ok: L.saveName, input: cur0, }).then(function (v) { if (!v || v === cur0) return; ren(rid, v, function () { if (rid === designId) $('dz-name').value = v; }); }); return; }
-    var u = e.target.closest('[data-ddup]'); if (u) { e.stopPropagation(); post({ action: 'ddup', id: u.dataset.ddup }).then(function (j) { if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.duped); mine(); }).catch(function () { X.toast(L.err, 'error'); }); return; }
+    var u = e.target.closest('[data-ddup]'); if (u) { e.stopPropagation(); if (duping) return; duping = u.disabled = true; var dEnd = function () { duping = u.disabled = false; }; post({ action: 'ddup', id: u.dataset.ddup }).then(function (j) { dEnd(); if (!j.ok) return X.toast(j.error || L.err, 'error'); X.toast(L.duped); mine(); }).catch(function () { dEnd(); X.toast(L.err, 'error'); }); return; }
     var o = e.target.closest('[data-dopen]'); if (o) openDesign(+o.dataset.dopen); });
   $('dz-mine').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('dz-pj-th')) { e.preventDefault(); openDesign(+e.target.closest('[data-dopen]').dataset.dopen); } });
   // إعادة التسمية لا تُخفي تعديل زميل: رقم النسخة يتحدث فقط إن كان المشروع كما فتحناه
-  function ren(id, v, done) { var mineIt = id === designId; post({ action: 'drename', id: id, name: v, base: mineIt ? rev : '' }).then(function (j) { if (!j || !j.ok) return X.toast((j && j.error) || L.err, 'error'); if (mineIt && id === designId && j.rev && !j.stale) rev = j.rev; if (done) done(); mine(); }).catch(function () { X.toast(L.err, 'error'); }); }
+  function ren(id, v, done) { var mineIt = id === designId, g0 = gen; if (mineIt && (saving || renP)) { setTimeout(function () { if (g0 === gen) ren(id, v, done); }, 120); return; }
+    var rq = post({ action: 'drename', id: id, name: v, base: mineIt ? rev : '' }).then(function (j) { if (!j || !j.ok) return X.toast((j && j.error) || L.err, 'error'); if (mineIt && id === designId && j.rev && !j.stale) rev = j.rev; if (done) done(); mine(); }).catch(function () { X.toast(L.err, 'error'); }); if (mineIt) { renP = rq; rq.then(function () { if (renP === rq) renP = null; }); } }
   // تغيير الاسم من الشريط العلوي يتحفظ للمشروع المفتوح
   $('dz-name').addEventListener('change', function () { var v = this.value.trim(); if (!v) { v = this.value = L.untitled; } X.mark(); if (designId && canSave) ren(designId, v); });
   MORE.dsave = function () { saveDesign(); };
@@ -231,10 +235,17 @@
     if (k === 'pdf') { if (!window.jspdf) { if (exportAs.pdf) return; exportAs.pdf = true; X.toast(L.pdfLoad, 'info'); var sc = document.createElement('script'); sc.src = 'assets/vendor/jspdf-4.2.1.umd.min.js?v=4.2.1'; sc.onload = function () { exportAs.pdf = false; if (window.jspdf) exportAs('pdf'); else X.toast(L.expErr, 'error'); }; sc.onerror = function () { exportAs.pdf = false; sc.remove(); X.toast(L.expErr, 'error'); }; document.head.appendChild(sc); return; } var W = X.W, H = X.H;
       eachPage(function () { return exportJPG(); }, function (urls) { try { var doc = null; // كل صفحة بمقاسها هي (مش مقاس الصفحة الحالية)
         urls.forEach(function (u, i) { var pr = new window.jspdf.jsPDF().getImageProperties(u), pw = pr.width || W, ph = pr.height || H, o = pw > ph ? 'l' : 'p'; if (!doc) doc = new window.jspdf.jsPDF({ orientation: o, unit: 'px', format: [pw, ph], hotfixes: ['px_scaling'] }); else doc.addPage([pw, ph], o); doc.addImage(u, 'JPEG', 0, 0, pw, ph); }); if (!doc) return; doc.save(nm + '.pdf'); } catch (e) { X.toast(L.expErr, 'error'); } }); } }
+  /* مكان صورة فارغ في ما سيُصدَّر أو يُنشر: متابعة، أو العودة إليه محددًا */
+  function hasPh(p) { try { return p && p.j && (JSON.parse(p.j).c.objects || []).some(function (o) { return o.dzRole === 'ph' && o.visible !== false; }); } catch (e) { return false; } }
+  function phAsk(all) { if (busy) return Promise.resolve(true); storeCur(); var at = hasPh(pages[cur]) ? cur : -1; if (at < 0 && all) pages.some(function (p, i) { if (hasPh(p)) { at = i; return true; } }); if (at < 0) return Promise.resolve(true);
+    return window.dzAsk((pages.length > 1 ? L.pageN.replace('%s', at + 1) + ': ' : '') + L.phQ, { title: L.phT, ok: L.go, cancel: L.phBack, icon: '▧' }).then(function (ok) { if (ok) return true; var pick = function () { var o = cv.getObjects().filter(function (x) { return x.dzRole === 'ph' && x.visible !== false; })[0]; if (o) { cv.setActiveObject(o); cv.requestRenderAll(); X.sync(); } }; if (at === cur) pick(); else go(at, pick); return false; }); }
+  /* قالب بمقاس يخالف بقية الصفحات: المنصات تقص صور الكاروسيل المختلفة، فنعرض توحيد المقاس */
+  document.addEventListener('dz:tpl', function () { if (busy || pages.length < 2) return; var o = pages.filter(function (p, i) { return i !== cur && p && p.j; })[0], d; if (!o) return; try { d = JSON.parse(o.j); } catch (e) { return; } if (d.w === X.W && d.h === X.H) return;
+    var key = pageKey(), sz = d.w + '×' + d.h; window.dzAsk(L.sizeQ.replace('%1', X.W + '×' + X.H).replace('%2', sz), { title: L.sizeT, ok: L.sizeOk, cancel: L.sizeNo, icon: '▭' }).then(function (ok) { if (!ok || busy || key !== pageKey()) return; X.flush(); X.load(JSON.stringify(X.refit(JSON.parse(X.json()), d.w, d.h)), X.snap); }); });
   function expMenu(open) { $('dz-exp').classList.toggle('hidden', !open); $('dz-exp-b').setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { var f = $('dz-exp').querySelector('[data-exp]'); if (f) f.focus(); } }
   $('dz-exp-b').addEventListener('click', function (e) { e.stopPropagation(); expMenu($('dz-exp').classList.contains('hidden')); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('dz-exp').classList.contains('hidden')) { e.preventDefault(); expMenu(false); $('dz-exp-b').focus(); } });
-  document.addEventListener('click', function (e) { var b = e.target.closest('[data-exp]'); if (b) { expMenu(false); exportAs(b.dataset.exp); } else if (!e.target.closest('#dz-exp') && !$('dz-exp').classList.contains('hidden')) expMenu(false); });
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-exp]'); if (b) { expMenu(false); var kx = b.dataset.exp; phAsk(kx === 'all' || kx === 'pdf').then(function (ok) { if (ok) exportAs(kx); }); } else if (!e.target.closest('#dz-exp') && !$('dz-exp').classList.contains('hidden')) expMenu(false); });
 
   /* ---------- 9) مقاس مخصص ---------- */
   var sizeSel = $('dz-size');
@@ -313,7 +324,7 @@
     { n: L.x13, cat: 'offer', size: '1080x1080', b: function () { var W = w(), H = h(); return { bg: '#fef2f2', objs: [R(W * 0.1, H * 0.25, W * 0.8, H * 0.42, '#fff', { rx: 30, ry: 30, stroke: P, strokeWidth: 4, strokeDashArray: [18, 12] }),
       circ(W * 0.1, H * 0.46, W * 0.05, '#fef2f2'), circ(W * 0.9, H * 0.46, W * 0.05, '#fef2f2'), TC(L.coupon, { top: H * 0.31, fontSize: W * 0.045, fill: '#5C6862' }), TC('SAVE20', { top: H * 0.39, fontSize: W * 0.12, fill: P, fontWeight: 900, fontFamily: 'Inter' }),
       TC(L.couponSub, { top: H * 0.56, fontSize: W * 0.035, fill: S }), TC(L.offer, { top: H * 0.1, fontSize: W * 0.065, fontWeight: 900, fill: S }), TC(FOOT || CO, { top: H * 0.82, fontSize: W * 0.03, fill: '#5C6862' })] }; } },
-    { n: L.x14, cat: 'quote', size: '1080x1080', b: function () { var W = w(), H = h(); return { bg: grad([P, '#078A4C']), objs: [TC('💛', { top: H * 0.16, fontSize: W * 0.14, fontFamily: 'Inter' }), TC(L.thanks, { top: H * 0.38, fontSize: W * 0.1, fill: '#fff', fontWeight: 900 }),
+    { n: L.x14, cat: 'quote', size: '1080x1080', b: function () { var W = w(), H = h(); return { bg: grad([P, '#078248']), objs: [TC('💛', { top: H * 0.16, fontSize: W * 0.14, fontFamily: 'Inter' }), TC(L.thanks, { top: H * 0.38, fontSize: W * 0.1, fill: '#fff', fontWeight: 900 }),
       TC(L.thanksSub, { top: H * 0.55, fontSize: W * 0.042, fill: lt, left: W * 0.12, width: W * 0.76 }), TC(CO + (FOOT ? '\n' + FOOT : ''), { top: H * 0.78, fontSize: W * 0.032, fill: '#fff', fontWeight: 700 })] }; } }
   ];
   function FAQ0() { return (K.faq || []).filter(function (q) { return /توصيل|delivery/i.test(q.q + q.a); })[0] || (K.faq || [])[0]; }
@@ -330,5 +341,5 @@
   [600, 1800].forEach(function (ms) { setTimeout(function () { if (!busy && cv.getObjects().length) { thumbCur(); drawPages(); } }, ms); });
   function loadPages(list, name) { fresh(); pages = list.map(function (j) { return pg(j); }); if (name) $('dz-name').value = name;
     show(0, function () { window.dzTouched = true; X.mark(); fillThumbs(); mineDraw(); }); }
-  window.dzPro = { loadPages: loadPages, loadDraft: loadDraft, thumbOf: thumbOf, askAI: askAI, genImage: genImage, place: place, pageKey: pageKey, aspect: aspect, isBusy: function () { return busy; }, eachURL: function (done, fail) { eachPage(function () { return X.exportURL(); }, done, fail); }, mine: mine, current: function () { storeCur(); return pages.map(function (p) { return p && p.j; }); }, pages: function () { return pages; }, go: go, saveDesign: saveDesign, openDesign: openDesign, exportAs: exportAs, align: align, id: function () { return designId; } };
+  window.dzPro = { phAsk: phAsk, loadPages: loadPages, loadDraft: loadDraft, thumbOf: thumbOf, askAI: askAI, genImage: genImage, place: place, pageKey: pageKey, aspect: aspect, isBusy: function () { return busy; }, eachURL: function (done, fail) { eachPage(function () { return X.exportURL(); }, done, fail); }, mine: mine, current: function () { storeCur(); return pages.map(function (p) { return p && p.j; }); }, pages: function () { return pages; }, go: go, saveDesign: saveDesign, openDesign: openDesign, exportAs: exportAs, align: align, id: function () { return designId; } };
 })();

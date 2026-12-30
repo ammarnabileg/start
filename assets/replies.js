@@ -11,7 +11,7 @@
   function render() {
     if (!menu) {
       menu = document.createElement('div'); menu.className = 'fixed z-[70] w-80 max-h-72 overflow-y-auto rounded-2xl border border-ink-200 bg-white shadow-2xl p-1.5';
-      document.body.appendChild(menu);
+      if (window.fxTop) fxTop(menu, ta); else document.body.appendChild(menu);
     }
     var r = ta.getBoundingClientRect(); menu.style.left = Math.max(8, Math.min(r.left, innerWidth - 330)) + 'px'; menu.style.bottom = (innerHeight - r.top + 6) + 'px';
     menu.innerHTML = '';
@@ -71,7 +71,8 @@
     }
     d.querySelector('.add').onclick = function () {
       var sc = d.querySelector('.sc'), bd = d.querySelector('.bd');
-      post({ action: 'reply_save', shortcut: sc.value, body: bd.value }).then(function (r) { if (r.error) { say(r.error); sc.focus(); return; } R.items = r.items; sc.value = ''; bd.value = ''; draw(); sc.focus(); }).catch(function () { say((window.T && T.liveFailed) || 'Error'); });
+      var save = function (x) { return post(Object.assign({ action: 'reply_save', shortcut: sc.value, body: bd.value }, x)); };
+      save({}).then(function (r) { return r.dup && r.can && r.ask && window.fxAsk ? fxAsk(r.ask, { ok: R.swap || R.save }).then(function (y) { return y ? save({ replace: 1 }) : null; }) : r; }).then(function (r) { if (!r) return; if (r.error) { say(r.error); sc.focus(); return; } R.items = r.items; sc.value = ''; bd.value = ''; draw(); sc.focus(); }).catch(function () { say((window.T && T.liveFailed) || 'Error'); });
     };
     d.querySelector('.x').onclick = function () { d.close(); };
     d.addEventListener('close', function () { d.remove(); });
