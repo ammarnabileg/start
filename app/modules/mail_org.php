@@ -65,7 +65,8 @@ function mo_add(string $em, string $box, string $kind): array
 /** أشخاص شركة المرسل: من مسجّل منهم لدى المورد ومن يمكن إضافته. v فارغ إن لم تكن الشركة موردًا */
 function mo_people(array $r, string $em, string $box): array
 {
-    if (empty($r['p']) || !ms_crm() || !can('vendors.view') || !ms_vendor_card($em, $box, null)) return $r; $v = ms_vendor($em); $id = (int)$v['id'];
+    if (!empty($r['p']) && ms_crm()) { $ld = mi_leads(array_column($r['p'], 'e')); foreach ($r['p'] as &$x) $x['lc'] = $ld[mb_strtolower((string)$x['e'])] ?? 0; unset($x); }
+    $r += ['p' => []]; if (!ms_crm() || !can('vendors.view') || !ms_vendor_card($em, $box, null)) return $r; $v = ms_vendor($em); $id = (int)$v['id'];
     $q = db()->prepare("SELECT LOWER(TRIM(email)) FROM vendor_contacts WHERE workspace_id = ? AND vendor_id = ? AND email <> ''"); $q->execute([(int)ws('id'), $id]); $has = array_flip($q->fetchAll(PDO::FETCH_COLUMN));
     foreach ($r['p'] as &$x) { $o = ms_vendor((string)$x['e']); $x['vc'] = isset($has[mb_strtolower((string)$x['e'])]) ? 1 : ($o && (int)$o['id'] === $id ? 0 : -1); } unset($x);
     return $r + ['v' => ['n' => (string)$v['name'], 'u' => url('vendors') . '#v=' . $id, 'ed' => (int)can('vendors.edit')]];
