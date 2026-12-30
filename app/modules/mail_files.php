@@ -24,7 +24,7 @@ function mfl_list(array $bx, string $q, string $ty, string $skip): array
                 $nm = (string)($a['name'] ?? ''); if (!mfl_real($a) || ($ty !== '' && mfl_type($nm) !== $ty)) continue; $low = mb_strtolower($nm); foreach ($w as $z) if (mb_strpos($low, mb_strtolower($z)) === false) continue 2;
                 $f[] = ['i' => (string)($a['id'] ?? ''), 'n' => $nm, 'v' => (int)(mi_att_type($nm) !== ''), 'k' => max(1, (int)round((int)($a['size'] ?? 0) / 1024))];
             }
-            if ($f) { $fr = mi_who((array)($x['from'] ?? [])); $d = (string)($x['receivedDateTime'] ?? ''); $o[] = ['id' => (string)$x['id'], 's' => (string)($x['subject'] ?? ''), 'f' => $fr['n'], 'd' => fmt_date($d, 'd/m/Y'), 'at' => $f]; }
+            if ($f) { $fr = mi_who((array)($x['from'] ?? [])); $d = (string)($x['receivedDateTime'] ?? ''); $o[] = ['id' => (string)$x['id'], 's' => (string)($x['subject'] ?? ''), 'f' => $fr['n'], 'd' => fmt_date($d, 'd/m/Y'), 'ts' => (int)strtotime($d), 'at' => $f]; }
         }
         $u = (string)($j['@odata.nextLink'] ?? ''); if ($u === '') { $nx = ''; break; }
         if ($w) { if (!preg_match('/[?&](?:\$|%24)skiptoken=([^&]+)/i', $u, $m)) { $nx = ''; break; } $nx = 't' . rawurldecode($m[1]); } else $nx = (string)((int)$nx + 25);

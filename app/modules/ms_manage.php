@@ -39,9 +39,9 @@ function mg_save(int $uid, string $k, string $em, array $tok, int $wid, string $
 /** '' = تم بموافقة سابقة، وإلا رابط Microsoft الذي يجب فتحه */
 function mg_on(int $uid, string $k, string $em): string
 {
-    [$em, $rf, $wid] = mg_target($uid, $k, $em); if ($wid !== (int)ws('id')) throw new RuntimeException(t('رُبط هذا الحساب من شركة أخرى. افتحها ثم فعّل الإدارة منها.')); if (!uc_ms_ready()) throw new RuntimeException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
+    [$em, $rf, $wid] = mg_target($uid, $k, $em); $c = uc_ms_cfg($wid); /* الحساب الشخصي يبقى على تطبيق الشركة التي رُبط منها، أيًّا كانت الشركة المفتوحة الآن */ if ($c['id'] === '' || $c['tenant'] === '' || $c['secret'] === '') throw new RuntimeException(t('لم تفعّل شركتك تكامل Microsoft بعد.'));
     try { $tk = sess_free(function () use ($rf, $k, $wid) { return uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $rf, 'scope' => mg_scope($k)], $wid); }); mg_save($uid, $k, $em, $tk, $wid, $rf); return ''; } catch (Throwable $e) {}
-    uc_ms_auth_url($uid); $_SESSION['ms_mg'] = [$k, $em]; $c = uc_ms_cfg();
+    uc_ms_auth_url($uid); $_SESSION['ms_mg'] = [$k, $em]; $_SESSION['ms_oauth_ws'] = $wid;
     return 'https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/authorize?' . http_build_query(['client_id' => $c['id'], 'response_type' => 'code', 'redirect_uri' => uc_ms_redirect(), 'response_mode' => 'query', 'scope' => mg_scope($k), 'state' => $_SESSION['ms_oauth_state'], 'login_hint' => $em]);
 }
 function mg_access(int $uid, string $k, string $em): string
