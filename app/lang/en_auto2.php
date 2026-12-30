@@ -12461,4 +12461,13 @@ Here is your quote: %s
     "رسائل كبيرة" => "Large messages",
     "تُحفظ في مهام العملاء وتظهر في الموجز اليومي" => "Saved to customer tasks and shown in the daily brief",
     "يفتح موعدًا جديدًا في تقويم Outlook" => "Opens a new event in Outlook calendar",
+    "التواقيع" => "Signatures",
+    "يُضاف تلقائيًا" => "Added automatically",
+    "الرسائل الجديدة" => "New messages",
+    "تحرير" => "Edit",
+    "التوقيع المستخدم في هذه الرسالة" => "Used in this message",
+    "ستُرسل هذه الرسالة دون توقيع. اختر توقيعًا من القائمة لتعديله أو استخدامه." => "This message will be sent without a signature. Choose one from the list to edit or use it.",
+    "لديك تعديل لم يُحفظ في هذا التوقيع. هل تتركه؟" => "You have unsaved changes to this signature. Leave them?",
+    "ترك التعديل" => "Discard changes",
+    "الصق كود HTML هنا. سيحل محل التوقيع الحالي." => "Paste HTML here. It replaces the current signature.",
 ];
