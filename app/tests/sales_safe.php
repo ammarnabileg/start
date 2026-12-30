@@ -2,6 +2,7 @@
 // أرقام المبيعات والعمولة وهدف الصفقات من مصدر واحد. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require $f;
 $base = getenv('TEST_BASE2'); $mock = getenv('ZERNIO_BASE'); $bad = 0; $n = 0; $jar = tempnam(sys_get_temp_dir(), 'jar');
 $is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . json_encode($got, JSON_UNESCAPED_UNICODE) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
@@ -42,7 +43,7 @@ $is('previous month same length', (function () { [$a, $b] = crm_period('month');
 $H = $lead(['stage' => 'won', 'won_at' => $now, 'pipeline' => 'hiring', 'deal_value' => 99999]); $is('hiring is no sale', $tot($mf, $mt), [3, 2000.0]);
 $tz = new DateTimeZone(rp_tz($wid)); $is('goals page same number', rp_month_crm($wid, (new DateTime('now', $tz))->format('Y-m'))['won'], 3.0); $d0 = (new DateTime('first day of this month', $tz))->format('Y-m-d'); $is('report same number', rpx_crm($wid, $d0, (new DateTime('now', $tz))->format('Y-m-d'), true)['w'], 3);
 // نقل العميل لا ينقل مبيعاته
-$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Two', ?, 'x', 'user')")->execute(['two' . $mail]); $u2 = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $u2]);
+$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Two', ?, 'x', 'user')")->execute(['two' . $mail]); $u2 = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, '" . ed_role((int)$wid) . "', 'active')")->execute([$wid, $u2]);
 $db->exec("UPDATE crm_leads SET owner_id = $u2 WHERE id = $A"); $is('sale stays with seller', array_sum(array_column(crm_sales($wid, $mf, $mt, $uid), 2)), 2000.0); $is('own list', crm_sales($wid, $mf, $mt, $u2), []);
 // إرجاع بالخطأ ثم إعادة
 $D = $lead(['stage' => 'won', 'won_at' => $old, 'deal_value' => 50]); $act = function (int $l, string $st, string $at) use ($db, $wid) { $db->prepare("INSERT INTO crm_acts (workspace_id, lead_id, kind, body, st, created_at) VALUES (?, ?, 'stage', 'x', ?, ?)")->execute([$wid, $l, $st, $at]); };

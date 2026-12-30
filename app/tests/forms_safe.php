@@ -2,6 +2,7 @@
 // النماذج والأهداف الشهرية: نموذج الموقع، ورقم الجوال، والحذف النهائي، وتعديل زميلين للأهداف. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db(); $jar = tempnam(sys_get_temp_dir(), 'jar');
 $is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 700) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
@@ -84,7 +85,7 @@ $pm = (new DateTime('first day of -2 months'))->format('Y-m'); $db->prepare('INS
 $h = preg_replace('/\s+/u', ' ', strip_tags($web('p=goals'))); $is('goals-05 last months follow the data', preg_match('/عملاء جدد (\d+) \/ 5/u', $h, $x) ? $x[1] : mb_substr($h, -600), '3');
 // goals-07
 $n7 = function (string $h): bool { return (bool)preg_match('/(?<![\w#.])777(?!\w)/', strip_tags(preg_replace('#<(script|style|head)\b.*?</\1>#s', '', $h))); }; // محتوى الصفحة وحده: رقم إصدار ملف قد يحوي 777
-$db->prepare('INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, 777, NOW())')->execute([$wid, $m, 'leads_new']); $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Mate', ?, ?, 'user')")->execute(['m' . $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $u2]);
+$db->prepare('INSERT INTO report_goals (workspace_id, month, metric, target, updated_at) VALUES (?, ?, ?, 777, NOW())')->execute([$wid, $m, 'leads_new']); $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Mate', ?, ?, 'user')")->execute(['m' . $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, '" . ed_role((int)$wid) . "', 'active')")->execute([$wid, $u2]);
 $h1 = $web('p=goals'); $web('p=logout', ['_csrf' => $csrf]); @unlink($jar); $web3 = function (string $q, ?array $post = null) use ($base, $j2): string { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $j2, CURLOPT_COOKIEJAR => $j2, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); return (string)curl_exec($c); };
 $web3('p=pref&lang=ar'); $web3('p=login', ['_csrf' => $tok($web3('p=login')), 'email' => 'm' . $mail, 'password' => 'Safe-pass-1']); $h = $web3('p=goals'); $is('goals-07 owner sees it, member does not', [$n7($h1), $n7($h), strpos($h, 'عملاء جدد'), strpos($h, 'تظهر لمدير العملاء فقط') !== false], [true, false, false, true]); $is('goals-07 home page', $n7($web3('p=dashboard')), false);
 // بقية بنود الأهداف

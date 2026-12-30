@@ -2,6 +2,7 @@
 // الدخول برمز تطبيق المصادقة عند نسيان كلمة المرور. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db(); $_COOKIE['lang'] = 'ar'; $db->exec("DELETE FROM login_attempts");
 $is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 500) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
@@ -9,7 +10,7 @@ $new = function () use ($base): callable { $j = tempnam(sys_get_temp_dir(), 'jar
 $tok = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
 $go = function (callable $w, string $q, array $p) use ($tok): string { return $w($q, $p + ['_csrf' => $tok($w($q))]); };
 $pw = 'Safe-pass-1'; $user = function (string $k) use ($db, $pw): array { $m = $k . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute([$k, $m, password_hash($pw, PASSWORD_DEFAULT)]); $u = (int)$db->lastInsertId();
-    $db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES (?, ?, 'approved', 'active', NOW())")->execute([$k, $u]); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([(int)$db->lastInsertId(), $u]); return [$u, $m]; };
+    $db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES (?, ?, 'approved', 'active', NOW())")->execute([$k, $u]); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$nw = (int)$db->lastInsertId(), $u, ed_role($nw)]); return [$u, $m]; };
 $sec = b32_enc(str_repeat('k', 20)); $code = function (int $d = 0) use ($sec) { return totp_at(b32_dec($sec), intdiv(time(), 30) + $d); }; $in = function (string $h) { return strpos($h, 'p=logout') !== false || strpos($h, '/logout') !== false; };
 $rst = function (int $u) use ($db) { $db->prepare('UPDATE user_2fa SET last_step = 0 WHERE user_id = ?')->execute([$u]); $db->exec('DELETE FROM login_attempts'); };
 $msg = function (string $h) { return strpos($h, 'تعذّر الدخول. تأكد من البريد') !== false; }; $page = 'p=login&via=app';
