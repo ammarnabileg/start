@@ -748,7 +748,7 @@ class ZernioMulti extends Zernio
         $was = Zernio::$noCache; Zernio::$noCache = true; $out = [];
         try {
             foreach ($this->clients as $id => $c) { $out[$id] = [];
-                for ($pg = 1; $pg <= 5; $pg++) {
+                for ($pg = 1; $pg <= 30; $pg++) {
                     $l = (array)($c->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
                     foreach ($l as $p) if (!empty($p['_id']) && !empty($p['scheduledFor'])) $out[$id][(string)$p['_id']] = $p;
                     if (count($l) < 100) break;

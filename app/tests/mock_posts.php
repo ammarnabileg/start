@@ -60,6 +60,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     if (!isset($s['posts'][$id])) $code = 404;
     elseif ($m === 'DELETE') unset($s['posts'][$id]);
     elseif ($m === 'GET') $r = ['post' => $s['posts'][$id]];
+    elseif ($m === 'PUT' && ($s['busy'] ?? 0) > 0) { $s['busy']--; $code = 429; $r = ['error' => 'rate limited']; } // زحمة مؤقتة
     elseif (($s['put'] ?? '') !== '') { $code = (int)$s['put']; $r = ['error' => 'rejected']; }
     else { if (!empty($b['queuedFromProfile']) && empty($b['scheduledFor']) && empty($s['qstuck'])) $b['scheduledFor'] = gmdate('Y-m-d\TH:00:00.000\Z', time() + 86400 * (20 + count(array_filter($s['posts'], function ($x) use ($b) { return ($x['queueId'] ?? '') === ($b['queueId'] ?? '-'); })))); elseif (!empty($s['qstuck'])) unset($b['queueId']); // الخدمة تختار أقرب موعد فارغ
         if (!empty($b['scheduledFor'])) $b['scheduledFor'] = (new DateTime($b['scheduledFor'], new DateTimeZone($b['timezone'] ?? 'UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z'); $s['posts'][$id] = $b + $s['posts'][$id]; $r = ['post' => $s['posts'][$id]]; }
