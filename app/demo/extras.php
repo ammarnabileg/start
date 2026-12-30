@@ -16,13 +16,14 @@ function demo_seed_extras(int $wid, string $ind, array $T): void
         save_connector($pdo, $wid, $prov, ['api_key' => 'demo-simulated-' . $prov], ['demo' => true], $lbl, $lbl);
 
     // ---------- الفريق ----------
-    $team = [['سارة المطيري', 'manager'], ['خالد الحربي', 'editor'], ['نورة الشمري', 'editor'], ['فيصل الدوسري', 'viewer']];
+    $mkRole = function (string $n, array $p) use ($pdo, $wid): string { $pdo->prepare('INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)')->execute([$wid, $n, json_encode(array_merge($p, [PERM_MARK]))]); return 'r' . (int)$pdo->lastInsertId(); };
+    $rMan = $mkRole('مدير', array_values(array_diff(all_permissions(), ['settings.manage']))); $rPub = $mkRole('مسؤول النشر', ['posts.view', 'posts.create', 'posts.manage', 'inbox.reply', 'comments.reply', 'analytics.view']); $rSee = $mkRole('مطّلع', ['posts.view', 'analytics.view']);
+    $team = [['سارة المطيري', $rMan], ['خالد الحربي', $rPub], ['نورة الشمري', $rPub], ['فيصل الدوسري', $rSee]];
     $uids = [];
     foreach ($team as $i => [$nm, $role]) {
         $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'editor')")->execute([$nm, 'team-' . $wid . '-' . $i . '@demo.invalid', password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT, ['cost' => 4])]);
         $uid = (int)$pdo->lastInsertId(); $uids[] = $uid;
-        try { $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $uid, $role]); }
-        catch (Throwable $e) { $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $uid]); }
+        $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $uid, $role]);
     }
 
     // ---------- سجل النشاط ----------

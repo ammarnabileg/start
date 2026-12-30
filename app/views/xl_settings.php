@@ -30,7 +30,7 @@ $sy = array_values(array_filter(db()->query('SELECT id, name FROM xl_systems WHE
   <?php if ($sy): ?>
   <form method="post" class="grid sm:grid-cols-2 gap-3 items-end"><?= csrf_field() ?>
     <label class="block"><span class="label"><?= e(t('النظام')) ?></span><select class="input" name="system"><?php foreach ($sy as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['name']) ?></option><?php endforeach; ?></select></label>
-    <label class="block"><span class="label"><?= e(t('دور المستخدمين الجدد')) ?></span><select class="input" name="role"><?php foreach (role_options($xw) as $k => $n): if ($k === 'owner') continue; ?><option value="<?= e($k) ?>"<?= $k === 'editor' ? ' selected' : '' ?>><?= e($n) ?></option><?php endforeach; ?></select></label>
+    <label class="block"><span class="label"><?= e(t('دور المستخدمين الجدد')) ?></span><select class="input" name="role" required><option value=""><?= e(t('اختر الدور')) ?></option><?php foreach (role_options($xw) as $k => $n): if ($k === 'owner') continue; ?><option value="<?= e($k) ?>"><?= e($n) ?></option><?php endforeach; ?></select></label>
     <p class="text-xs text-ink-500 sm:col-span-2"><?= e(t('يمكنك تغيير دور أي مستخدم بعد دخوله من صفحة الفريق.')) ?></p>
     <div class="sm:col-span-2"><button class="btn-primary" name="action" value="xl_request"><?= e(t('إرسال طلب الربط')) ?></button></div>
   </form>
