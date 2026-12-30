@@ -24,7 +24,6 @@
   var nar = null; function fit() { if (!K.open) return; K.classList.toggle('mc-ns', FT.clientWidth < 880); var n = F.clientWidth < 640; if (n === nar) return; nar = n; K.classList.toggle('mc-nr', n); if (n) P.prepend(tp, sg, pv); else GP.prepend(tp, sg, pv); }
   var RO = new ResizeObserver(fit); RO.observe(F); RO.observe(FT);
   // ---- لوحة واحدة ظاهرة. فتح لوحة أخرى لا يضيّع تعديلًا لم يُحفظ في التوقيع
-  F.addEventListener('click', function (ev) { var b = ev.target.closest('[data-opt],[data-tpb],[data-aib],[data-when],[data-sig]'), g = q('.mc-sg'); if (!b || g.hidden) return; var o = b.matches('[data-sig]'); if (!M.sgdirty()) { if (o) { ev.preventDefault(); ev.stopPropagation(); q('[data-sc]').click(); } else w.sign(); return; } ev.preventDefault(); ev.stopPropagation(); window.fxAsk(M.T.gp.sg.lq, { ok: M.T.gp.sg.lo, danger: true }).then(function (y) { if (!y) return; M.sgbase(); q('[data-sc]').click(); if (!o) b.click(); }); }, true);
   K.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape' || ev.defaultPrevented || document.querySelector(':popover-open')) return; var n = [].filter.call(F.querySelectorAll('.mc-pn'), function (x) { return !x.hidden; })[0]; if (!n) return; ev.preventDefault(); ev.stopPropagation(); n.querySelector('.mc-ph button').click(); }, true);
   // ---- الضغط في المساحة الفارغة يضع المؤشر في نص الرسالة لا داخل التوقيع
   ED.addEventListener('click', function (ev) {
