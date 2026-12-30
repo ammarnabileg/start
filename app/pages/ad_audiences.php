@@ -349,7 +349,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       <?php if (!empty($coNo)): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(t('استهداف موظفي شركات محددة متاح على LinkedIn Ads فقط. اربط حساب LinkedIn Ads أو اختره من الأعلى.')) ?></p><?php endif; ?>
 
       <?php if ($apiError) error_box($apiError); ?>
-      <?php foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php echo ads_notes_html($accErrs); ?>
       <?php if (!$targets && !$apiError): ads_empty_state(); elseif ($targets): ?>
 <?php $curT = null; foreach ($targets as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $curT = $t0; $byPf = []; foreach ($targets as $t0) $byPf[(string)($t0['conn']['platform'] ?? '')][] = $t0;
         $nReady = 0; $maxA = 0; foreach ($audiences as $a0) { if (($a0['status'] ?? '') === 'ready') { $nReady++; if (($a0['type'] ?? '') !== 'saved_targeting') $maxA = max($maxA, (float)($a0['size'] ?? 0)); } } ?>

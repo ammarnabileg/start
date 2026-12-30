@@ -22,6 +22,7 @@ function cpok_label(string $tool, array $a): ?string
         case 'launch_ad_campaign': case 'auto_launch_ad_campaign': return t('إطلاق حملة إعلانية بصرف حقيقي');
         case 'schedule_post': case 'publish_content_bank_item':
             return ($a['when'] ?? '') === 'now' ? t('نشر الآن على حساباتك') : t('جدولة منشور على حساباتك');
+        case 'update_post': return t('تعديل منشور لم يُنشر');
         case 'schedule_content_bank': return t('جدولة مجموعة من مخزون المحتوى');
         case 'reply_message': return t('إرسال رد إلى عميل');
         case 'reply_comment': return t('نشر رد علني على تعليق');

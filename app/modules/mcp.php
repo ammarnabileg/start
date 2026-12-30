@@ -208,6 +208,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             elseif ($plat === 'youtube') $it0['platformSpecificData'] = ['title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100), 'visibility' => 'public', 'madeForKids' => false];
             elseif ($plat === 'pinterest') { $bd = []; try { $bd = pub_pinterest_boards($z, (string)$id); } catch (Throwable $e) {} if (empty($bd[0]['id'])) throw new RuntimeException(t('اختر لوحة بنترست التي يُنشر عليها المنشور.')); $it0['platformSpecificData'] = ['boardId' => (string)$bd[0]['id'], 'title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100)]; }
             $platforms[] = $it0; }
+        $own = mcpp_texts($payload['platform_texts'] ?? null); if ($own) $platforms = mcpp_apply($platforms, $own);
         $p = ['content' => $text, 'platforms' => $platforms, 'timezone' => site_timezone()];
         // ميديا من المكتبة: نحوّل كل id لرابط عام يفهمه Zernio (صورة/فيديو/مستند)
         $mids = array_slice(array_values(array_filter(array_map('intval', (array)($payload['media_ids'] ?? [])))), 0, 10);
@@ -240,7 +241,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             $p['scheduledFor'] = $at;
         }
         // الطلب نفسه خلال دقيقتين (إعادة محاولة من الوكيل) لا يُنشر مرتين
-        $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids])); $r = [];
+        $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids] + ($own ? ['own' => $own] : []))); $r = [];
         $rs = mo_send('mcp_post:' . $sig, function () use ($z, $p, &$r) { Zernio::$idem = 'mcp-' . bin2hex(random_bytes(12)); $r = $z->createPost($p); }, 120, function (int $s) use ($z, $text) {
             foreach ((array)(wa_fresh(function () use ($z) { return $z->posts(['limit' => 30, 'profileId' => zernio_profile()]); })['posts'] ?? []) as $x) if (trim((string)($x['content'] ?? '')) === $text && (strtotime((string)($x['createdAt'] ?? '')) ?: 0) >= $s) return true;
             return false; });
@@ -310,6 +311,14 @@ function mcp_tools(): array
             'when' => ['type' => 'string', 'enum' => ['now', 'queue', 'schedule'], 'description' => 'now, queue, or schedule (default schedule)'],
             'time' => ['type' => 'string', 'description' => 'For schedule: local time YYYY-MM-DDTHH:MM:SS'],
             'media_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Optional media library ids (images or videos, from list_media) to attach to the post. Up to 10.'],
+            'platform_texts' => ['type' => 'array', 'description' => 'Optional own text per platform or per account inside the same post. Platforms not listed use the general text.', 'items' => ['type' => 'object', 'required' => ['text'], 'properties' => ['platform' => ['type' => 'string', 'description' => 'linkedin, twitter (X), instagram, facebook, tiktok, youtube, threads...'], 'account_id' => ['type' => 'string', 'description' => 'Use instead of platform to target one account'], 'text' => ['type' => 'string', 'description' => 'Text for it. When editing, an empty text returns it to the general text']]]],
+        ]]],
+        ['name' => 'get_post', 'description' => 'Read one post in full: the whole text, the own text of each platform, the accounts, media, time and status, and whether it can be edited. Use it before update_post.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string', 'description' => 'Id from list_posts']]]],
+        ['name' => 'update_post', 'description' => 'Edit a scheduled, draft or failed post in place, without deleting or duplicating it: change the general text, give each platform its own text, or move its time. Anything you do not send stays the same, including images, accounts and time. A post that is already live cannot be edited here. Needs a token with publish permission.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => [
+            'post_id' => ['type' => 'string', 'description' => 'Id from list_posts'],
+            'text' => ['type' => 'string', 'description' => 'New general text (optional)'],
+            'platform_texts' => ['type' => 'array', 'description' => 'Optional own text per platform or per account inside the same post. Platforms not listed use the general text.', 'items' => ['type' => 'object', 'required' => ['text'], 'properties' => ['platform' => ['type' => 'string', 'description' => 'linkedin, twitter (X), instagram, facebook, tiktok, youtube, threads...'], 'account_id' => ['type' => 'string', 'description' => 'Use instead of platform to target one account'], 'text' => ['type' => 'string', 'description' => 'Text for it. When editing, an empty text returns it to the general text']]]],
+            'time' => ['type' => 'string', 'description' => 'New local time YYYY-MM-DDTHH:MM:SS (optional; keeps the current time when omitted)'],
         ]]],
         ['name' => 'publish_content_bank_item', 'description' => 'Publish or schedule a ready item from the content bank by its id. This needs a token with publish permission. It runs right away with no approval step, and the platform records it in its activity log.', 'inputSchema' => ['type' => 'object', 'required' => ['item_id', 'account_ids'], 'properties' => [
             'item_id' => ['type' => 'integer', 'description' => 'Content bank item id (from list_content_bank)'],
@@ -605,7 +614,13 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (count((array)($args['media_ids'] ?? [])) > 10) return $err('At most 10 media files per post.');
             $mids = array_values(array_filter(array_map('intval', (array)($args['media_ids'] ?? []))));
             $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? ''), 'media_ids' => array_slice($mids, 0, 10)];
+            try { if ($own = mcpp_texts($args['platform_texts'] ?? null)) $pl['platform_texts'] = $own; } catch (RuntimeException $ex) { return $err($ex->getMessage()); }
             return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
+        case 'get_post': case 'update_post':
+            $gp = is_string($args['post_id'] ?? null) ? trim($args['post_id']) : ''; if (!preg_match('/^[\w-]{1,64}$/', $gp)) return $err('post_id is not valid. Use the id from list_posts.');
+            if ($name === 'update_post') { if (!mcp_scope_allows($scopes, 'publish')) return $err('Editing posts needs a token with "publish" permission.'); if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab); }
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            try { return $text($name === 'get_post' ? mcpp_get($z, $gp) : mcpp_update($z, $gp, $args)); } catch (Throwable $ex) { return $err($ex instanceof ZernioException || get_class($ex) === 'RuntimeException' ? ps_err($ex instanceof ZernioException ? $ex : new ZernioException($ex->getMessage())) : ps_err($ex)); }
         case 'publish_content_bank_item':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission.');
             if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab);
@@ -1767,7 +1782,7 @@ function mcp_tool_module(string $name): ?string
         '/^(list_waiting_replies|list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment|ext_replies)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
         '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan|ext_idea_save)$/' => 'studio',
-        '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
+        '/^(list_posts|get_post|update_post|schedule_post|delete_post)$/' => 'publishing',
         '/^(get_knowledge|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
         '/^(daily_brief|linkedin_lookup|linkedin_add|ext_status|ext_message)$/' => 'crm',
         '/^(list_media|get_media|upload_media|ext_files|ext_file_link)$/' => 'media',
@@ -1804,10 +1819,10 @@ function mcp_tool_perms(string $name): ?array
         '/^list_integrations$/' => ['integrations.manage'],
         '/^list_team$/' => ['team.manage'],
         '/^list_social_accounts$/' => ['accounts.view|posts.create'],
-        '/^(list_posts|list_media|get_media|ext_files)$/' => ['posts.view'],
+        '/^(list_posts|get_post|list_media|get_media|ext_files)$/' => ['posts.view'],
         '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'content.plan', 'ai.use'],
         '/^(upload_media|ext_file_link)$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans|ext_idea_save)$/' => ['posts.create', 'content.plan'],
-        '/^(schedule_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
+        '/^(schedule_post|update_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
         '/^(get_knowledge|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],
     ];
