@@ -143,6 +143,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <script>document.documentElement.classList.add('js');</script>
 <link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>">
 <?= grow_picker_css() ?>
+<noscript><style>#studio,#sales,#inbox,#assistant,#journey{display:none}</style></noscript>
 </head>
 <body class="hn">
 <a class="hn-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
