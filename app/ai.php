@@ -728,6 +728,60 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
     throw new AiException(t('المساعد مش قادر يرد دلوقتي: %s', $last ? $last->getMessage() : ''));
 }
 
+/**
+ * سؤال يبحث نموذجه في الويب ثم يجيب بمصادره. Claude (أداة web_search) أولًا في الوضع التلقائي، ثم OpenRouter (إضافة web).
+ * يرجع text وsrc (روابط المصادر) وcost بالدولار شاملة البحث
+ */
+function ai_web(string $sys, string $q, int $maxTokens, string $task): array
+{
+    $wid = (int)ws('id'); ai_budget_guard($wid);
+    $cs = array_values(array_filter(ai_task_chain($task), function ($c) { return in_array($c['provider'], ['anthropic', 'openrouter'], true); }));
+    if (!$cs) $cs = array_values(array_filter(ai_connections(), function ($c) { return in_array($c['provider'], ['anthropic', 'openrouter'], true); }));
+    if (!$cs) throw new AiException(t('البحث في الويب يحتاج ربط Claude أو OpenRouter من صفحة التكاملات.'), 422);
+    if (ai_mode() !== 'manual') usort($cs, function ($a, $b) { return ($a['provider'] !== 'anthropic') <=> ($b['provider'] !== 'anthropic'); });
+    $err = []; $was = $GLOBALS['ai_deadline'] ?? null; $GLOBALS['ai_deadline'] = microtime(true) + 150;
+    try {
+        foreach (array_slice($cs, 0, 3) as $c) {
+            try {
+                $r = $c['provider'] === 'anthropic' ? ai_web_claude($c, $sys, $q, $maxTokens) : ai_web_or($c, $sys, $q, $maxTokens);
+                $r['cost'] = ai_log_usage($wid, $task, $c['provider'], (string)$r['model'], $r['usage']);
+                if ($r['text'] !== '') return $r; $err[] = ai_provider_name($c['provider']) . ': ' . t('الموديل رجع رد فاضي.');
+            } catch (AiException $e) { $err[] = ai_provider_name($c['provider']) . ': ' . $e->getMessage(); if ($e->getCode() === AI_LATE) break; }
+        }
+    } finally { if ($was === null) unset($GLOBALS['ai_deadline']); else $GLOBALS['ai_deadline'] = $was; }
+    throw new AiException(implode(' | ', array_unique($err)));
+}
+/** روابط المصادر بلا تكرار، 8 على الأكثر */
+function ai_web_src(array $l): array
+{
+    $o = []; foreach ($l as $x) { $u = (string)($x['url'] ?? ''); if (preg_match('~^https?://~i', $u) && !isset($o[$u]) && count($o) < 8) $o[$u] = ['u' => mb_substr($u, 0, 500), 't' => mb_substr(trim((string)($x['title'] ?? '')) ?: (string)parse_url($u, PHP_URL_HOST), 0, 120)]; }
+    return array_values($o);
+}
+function ai_web_claude(array $c, string $sys, string $q, int $maxTokens): array
+{
+    $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []); $msgs = [['role' => 'user', 'content' => $q]]; $in = $out = $n = 0; $all = [];
+    for ($i = 0; $i < 3; $i++) {
+        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'system' => $sys, 'messages' => $msgs, 'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => 4]]];
+        if (ai_claude_thinks($model)) { $body['max_tokens'] += 8000; $body['output_config'] = ['effort' => 'low']; }
+        $r = ai_req('anthropic', 'POST', '/messages', $c['credentials']['api_key'], $body, 140); $u = $r['usage'] ?? [];
+        $in += (int)($u['input_tokens'] ?? 0); $out += (int)($u['output_tokens'] ?? 0); $n += (int)($u['server_tool_use']['web_search_requests'] ?? 0); $all = array_merge($all, $r['content'] ?? []);
+        if (($r['stop_reason'] ?? '') !== 'pause_turn') break; $msgs = [['role' => 'user', 'content' => $q], ['role' => 'assistant', 'content' => $all]];
+    }
+    $text = ''; $cite = []; $found = [];
+    foreach ($all as $b) { $ty = $b['type'] ?? '';
+        if ($ty === 'web_search_tool_result') { $text = ''; $cite = []; foreach ((array)$b['content'] as $x) if (is_array($x) && isset($x['url'])) $found[] = $x; } // ما كُتب قبل آخر بحث تمهيد لا إجابة
+        elseif ($ty === 'text') { $text .= $b['text']; foreach ($b['citations'] ?? [] as $x) $cite[] = $x; } }
+    $use = ['input_tokens' => $in, 'output_tokens' => $out]; $p = ai_model_price($model) ?: ['in' => 5, 'out' => 15]; $use['cost'] = ($p['in'] * $in + $p['out'] * $out) / 1e6 + $n * 0.01; // البحث 10 دولارات لكل ألف
+    return ['text' => $found ? trim($text) : '', 'src' => ai_web_src($cite ?: array_slice($found, 0, 5)), 'model' => $model, 'usage' => $use, 'provider' => 'anthropic'];
+}
+function ai_web_or(array $c, string $sys, string $q, int $maxTokens): array
+{
+    $ms = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_slice(array_column(ai_allowed_models((string)($c['settings']['tier'] ?? 'cheap')), 'id'), 0, 3); if (!$ms) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
+    $r = ai_http('POST', '/chat/completions', $c['credentials']['api_key'], ['models' => $ms, 'messages' => [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $q]], 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'reasoning' => ['effort' => 'low', 'exclude' => true], 'plugins' => [['id' => 'web', 'max_results' => 8]]], 120);
+    $m = $r['choices'][0]['message'] ?? []; $src = []; foreach ($m['annotations'] ?? [] as $x) if (($x['type'] ?? '') === 'url_citation') $src[] = $x['url_citation'] ?? [];
+    return ['text' => $src ? trim((string)($m['content'] ?? '')) : '', 'src' => ai_web_src($src), 'model' => (string)($r['model'] ?? $ms[0]), 'usage' => (array)($r['usage'] ?? []), 'provider' => 'openrouter'];
+}
+
 /** تحويل بسيط وآمن للـ Markdown اللي الموديل بيرجعه */
 function ai_render(string $md): string
 {
