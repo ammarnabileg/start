@@ -707,7 +707,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
       <div class="rfq-body rfq-res" id="rfq-res" hidden></div>
       <div class="rfq-ft"><button type="button" class="btn-ghost" id="rfq-back" hidden><?= e(t('ملف آخر')) ?></button><button type="button" class="btn-ghost" data-rfq-close><?= e(t('إلغاء')) ?></button><button type="button" class="btn-primary"<?= $rfqAi ? '' : ' style="display:none"' ?> id="rfq-next" disabled><?= e(t('حلّل الملف')) ?></button></div>
     </dialog>
-    <dialog id="vd-rfqh" class="rfq-dlg rfq-wide rfqh rfqh-xl" aria-labelledby="rfqh-t">
+    <dialog id="vd-rfqh" class="rfq-dlg rfq-wide rfqh rfqh-xl rfq-big" aria-labelledby="rfqh-t">
       <div class="rfq-hd"><span class="rfq-ic"><?= ui_icon('clock', 'w-5 h-5') ?></span><div class="min-w-0"><h2 id="rfqh-t"><?= e(t('التسعيرات السابقة')) ?></h2><p id="rfqh-sub"><?= e(t('كل طلبات التسعير التي أُرسلت للموردين والموزعين، وحالة كل طلب.')) ?></p></div><button type="button" class="rfq-x" data-rfqh-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="rfq-body" id="rfqh-body"></div>
     </dialog>
