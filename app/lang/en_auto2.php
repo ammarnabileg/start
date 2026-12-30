@@ -12687,4 +12687,11 @@ Here is your quote: %s
     "ترتيب الأقسام" => "Arrange tabs",
     "اسحب القسم إلى مكانه، أو استخدم السهمين. الترتيب يخصك وحدك." => "Drag a tab into place, or use the arrows. The order is yours only.",
     "الترتيب الأصلي" => "Original order",
+    "الترتيب بعدد التفاعلات، لا بنسبتها." => "Ranked by number of interactions, not by rate.",
+    "%s تفاعل" => "%s interactions",
+    "تعذّر الاتصال بخدمة %s. حاول بعد قليل." => "Could not reach %s. Try again shortly.",
+    "الخدمة لم ترسم الصورة التجريبية. راجع الرابط والرمز." => "The service did not render the test image. Check the link and token.",
+    "الخدمة تعمل" => "The service works",
+    "تعذّر الاتصال بالخدمة أو رفضت البيانات. راجع القيم، والتفاصيل في سجل أخطاء الخادم." => "Could not reach the service, or it rejected the details. Check the values. Details are in the server error log.",
+    "احذف مفتاح الذكاء الاصطناعي المحفوظ" => "Delete the saved AI key",
 ];

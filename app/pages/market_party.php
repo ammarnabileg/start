@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = in_str($_POST, 'action', 20);
     if ($a === 'target' && $canT) { try { $r = tg_add($name, false); flash('success', $r['dup'] ? t('هذه الشركة موجودة في الشركات المستهدفة.') : t('أُضيفت إلى الشركات المستهدفة.')); } catch (CrmException $e) { flash('error', $e->getMessage()); } } // بلا أي خدمة مدفوعة
     elseif ($a === 'rival' && $canC) { $r = comp_add((int)ws('id'), $name, in_str($_POST, 'url', 500)); if (isset($r['err'])) flash('error', $r['err']); else flash('success', t('أُضيفت إلى المنافسين.')); }
-    else flash('error', t('مالكش صلاحية.'));
+    else flash('error', t('ليس لديك صلاحية لهذا الإجراء.'));
     redirect(mp_url($k, $name));
 }
 $D = mp_data($k, $name);

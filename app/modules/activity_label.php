@@ -149,11 +149,14 @@ function act_tr(string $a, string $d): string
 {
     if (note_dec($d) !== null) return note_text($d); // حُفظ بمفتاحه: يُقرأ بلغة القارئ، وما كتبه الأشخاص حرفي
     if (strpos($a, 'form.') === 0 && strpos($d, ': ') === false) return $d; // عنوان نموذج وحده
+    if ($a === 'system.access') $d = preg_replace_callback('/^(?:التسجيل|Sign-up): (.+?) · (?:الصيانة|Maintenance): (.+)$/u', function ($m) { return t('التسجيل: %s · الصيانة: %s', $m[1], $m[2]); }, $d) ?? $d;
     static $set = [
         '/^ai\.(auto_|call_consent$|humanize$|agent_cfg$|kb_mode$|mode$)/' => ['مفعّل', 'متوقف', 'إرسال مباشر', 'مسودة للمراجعة', 'مختصر', 'موسّع', 'توجيه يدوي', 'توجيه تلقائي'],
         '/^ai\.budget$/' => ['بدون حد'], '/^admin\.user_create$/' => ['مدير منصة'], '/^admin\.activity_export$/' => ['%s سجل'], '/^admin\.ws_extend$/' => ['%s يوم'], '/^mail\.send$/' => ['رسالة جديدة', 'إعادة توجيه', 'رد'],
         '/^media\.(purge|move)$/' => ['تفريغ السلة: %s', 'من غير فولدر'], '/^system\.(auto_)?update$/' => ['غير معروف'], '/^crm\.lost$/' => ['أُخفي: %s', 'أُظهر: %s'],
         '/^form\.(update|purge)$/' => ['مشتبه به نُقل إلى الردود', 'مشتبه به حُذف', 'بلا اسم', 'أُضيف إلى العملاء: %s', 'استعادة نسخة %s', 'حُذف من الردود: %s', 'استُعيد من الردود: %s', 'حُذف نهائيًا من الردود: %s'],
+        '/^system\.(access|links)$/' => ['مفتوح', 'مغلق', 'مفعّلة', 'متوقفة'], '/^system\.update_settings$/' => ['الاسم', 'الأيقونة', 'اللغة الافتراضية', 'المظهر الافتراضي', 'نص الرسالة', 'النوع', 'مدة العرض'],
+        '/^gmb\.(location|hours)_update$/' => array_merge(['الهاتف', 'الموقع', 'الوصف', 'مغلق'], array_values(with_lang('ar', 'gmb_days'))),
     ], $rx = [];
     foreach ($set as $p => $keys) { if (!preg_match($p, $a)) continue;
         foreach ($keys as $k) foreach (['ar', 'en'] as $l) { if ($l === lang()) continue;
