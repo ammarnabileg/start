@@ -14,7 +14,7 @@ function ail_edit(int $wid, callable $fn): void
     $h = @fopen(ail_file($wid), 'c+'); if (!$h) return;
     if (flock($h, LOCK_EX)) {
         $s = json_decode((string)stream_get_contents($h), true); $s = is_array($s) ? $s : [];
-        if (($s['d'] ?? '') !== ail_day()) $s = ['d' => ail_day(), 'src' => [], 'ag' => [], 'bad' => 0, 'tl' => []] + $s;
+        if (($s['d'] ?? '') !== ail_day()) $s = ['d' => ail_day(), 'src' => [], 'ag' => [], 'bad' => 0] + $s;
         $s = $fn($s); ftruncate($h, 0); rewind($h); fwrite($h, (string)json_encode($s)); fflush($h); flock($h, LOCK_UN);
     }
     fclose($h);
@@ -32,7 +32,6 @@ function ail_source(string $tool, int $tokenId): string
     return 'other';
 }
 
-function ail_now(string $f): string { return (new DateTime('now', new DateTimeZone(site_timezone())))->format($f); }
 /** شريط تقدّم لدفعة طويلة: يتقدّم وحده مع كل عملية ناجحة من التطبيق نفسه */
 function ail_batch(string $title, int $total, string $tool, int $done, string $src): void
 {
@@ -51,8 +50,8 @@ function ail_start(string $tool, string $agent, int $tokenId): string
         if ($hit !== null) { $e = $ev[$hit]; array_splice($ev, $hit, 1); $e['n']++; $e['t'] = $now; $e['r'] = (int)$e['r'] + 1; } else $e = ['i' => bin2hex(random_bytes(4)), 't' => $now, 'k' => $agent, 'o' => $tool, 's' => $src, 'n' => 1, 'r' => 1, 'b' => 0];
         $id = $e['i']; array_unshift($ev, $e); $s['ev'] = array_slice($ev, 0, 24);
         $s['src'][$src] = (int)($s['src'][$src] ?? 0) + 1; $s['ag'][$agent] = (int)($s['ag'][$agent] ?? 0) + 1;
-        // لإعادة عرض اليوم (كل 5 دقائق) ولأداء الأسبوع
-        $q = (string)intdiv((int)ail_now('G') * 60 + (int)ail_now('i'), 5); $s['tl'][$q][$agent][$src] = (int)($s['tl'][$q][$agent][$src] ?? 0) + 1; $h = (array)($s['h'][$s['d']][$agent] ?? [0, 0, 0]); $h[0]++; $h[2] = round($h[2] + adk_min($tool), 1); $s['h'][$s['d']][$agent] = $h; ksort($s['h']); $s['h'] = array_slice($s['h'], -14, null, true); return $s;
+        unset($s['tl']); // لأداء الأسبوع
+        $h = (array)($s['h'][$s['d']][$agent] ?? [0, 0, 0]); $h[0]++; $h[2] = round($h[2] + adk_min($tool), 1); $s['h'][$s['d']][$agent] = $h; ksort($s['h']); $s['h'] = array_slice($s['h'], -14, null, true); return $s;
     });
     return $id === '' ? '' : $wid . ':' . $id;
 }
@@ -114,14 +113,7 @@ function ail_panel(int $wid): string
 <link rel="stylesheet" href="assets/ai-live.css?v=<?= asset_v('assets/ai-live.css') ?>">
 <section id="ai-live" class="card" aria-label="<?= e(t('البث الحي لعمل الوكلاء')) ?>">
   <div class="al-top"><span class="al-dot"></span><div><h2 id="al-h" aria-live="polite"></h2><p><b><?= e((string)ws('name')) ?></b> · <?= e(t('كل أمر من ChatGPT أو Claude أو واتساب يظهر هنا لحظة تنفيذه')) ?></p></div><div class="al-num"><b id="al-n"><?= (int)$st['n'] ?></b><span><?= e(t('عملية اليوم')) ?></span></div></div>
-  <div class="al-bar" role="toolbar" aria-label="<?= e(t('أدوات الفريق')) ?>">
-    <button type="button" class="al-tb" data-adk="_wait"><?= ui_icon('check', 'w-4 h-4') ?><span><?= e(t('ينتظر موافقتك')) ?></span><em id="al-w" hidden></em></button>
-    <button type="button" class="al-tb" data-adk="_fail"><?= ui_icon('alert', 'w-4 h-4') ?><span><?= e(t('لم يكتمل')) ?></span><em id="al-f" hidden></em></button>
-    <button type="button" class="al-tb" data-adk="_day"><?= ui_icon('clock', 'w-4 h-4') ?><span><?= e(t('أعد عرض اليوم')) ?></span></button>
-    <button type="button" class="al-tb" data-adk="_eve"><?= ui_icon('whatsapp', 'w-4 h-4') ?><span><?= e(t('الملخص المسائي')) ?></span></button>
-    <button type="button" class="al-tb" data-adk="_tv" hidden><?= ui_icon('film', 'w-4 h-4') ?><span><?= e(t('شاشة العرض')) ?></span></button>
-  </div>
-  <div id="al-play" class="al-play" hidden></div><div id="al-bt" class="al-bt" hidden></div>
+  <div id="al-bt" class="al-bt" hidden></div>
   <ul class="al-src" id="al-src"><?php foreach ($src as $k => $v): $opt = in_array($k, ['browser', 'task', 'panel', 'other'], true); ?><li data-s="<?= $k ?>"<?= $opt && !isset($used[$k]) ? ' hidden' : '' ?>><i><?= $v[1] !== '' && isset($ic[$v[1]]) ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' . $ic[$v[1]] . '"/></svg>' : ui_icon($fb[$k] ?? 'plug', 'w-5 h-5') ?></i><span><b><?= e($v[0]) ?></b><small></small></span></li><?php endforeach; ?></ul>
   <div class="al-empty" id="al-empty" hidden><p><?= e(t('اربط ChatGPT أو Claude، ثم اطلب أي شيء من المحادثة وشاهد الوكيل المختص ينفّذه هنا.')) ?></p><?php if (page_permission('connect_ai') === null || can((string)page_permission('connect_ai'))): ?><a class="btn-primary" href="<?= e(url('connect_ai')) ?>"><?= e(t('اربط مساعدك')) ?></a><?php endif; ?></div>
 </section>
