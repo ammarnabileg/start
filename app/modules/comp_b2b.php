@@ -61,6 +61,9 @@ function cb_main(string $html): string
     return preg_match('~<body\b[^>]*>(.*)</body>~is', $html, $m) ? $m[1] : $html;
 }
 
+/** صورة زخرفية وليست شعار عميل */
+function cb_decor(string $n): bool { return (bool)preg_match('/^(background|خلفية)(\s|$)|(^|[\s_-])(background|bg|overlay|placeholder|خلفية)$/iu', trim($n)); }
+
 /** أسماء العملاء: من alt/title بتاع اللوجوهات، وعناصر القوائم القصيرة */
 function cb_clients(string $html): array
 {
@@ -74,7 +77,7 @@ function cb_clients(string $html): array
     foreach ($names as $n) {
         $n = trim(preg_replace('/\s+/u', ' ', html_entity_decode($n, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         $n = utrim(preg_replace('/^(شعار|لوجو|logo( of)?)\s+|\s+(logo|شعار|لوجو)$/iu', '', $n), " -–|·");
-        if (mb_strlen($n) < 2 || mb_strlen($n) > 60 || preg_match('/^(logo|image|img|icon|banner|slider|photo|picture|صورة|\d+|[\w-]+\.(png|jpe?g|svg|webp))$/iu', $n)) continue;
+        if (mb_strlen($n) < 2 || mb_strlen($n) > 60 || cb_decor($n) || preg_match('/^(logo|image|img|icon|banner|slider|photo|picture|صورة|\d+|[\w-]+\.(png|jpe?g|svg|webp))$/iu', $n)) continue;
         $out[mb_strtolower($n)] = $n;
     }
     return array_slice(array_values($out), 0, 80);
@@ -174,6 +177,7 @@ function cb_check(string $homeHtml, string $homeUrl, array $old): array
 function cb_report(array $siteRow): ?array
 {
     $d = json_decode((string)($siteRow['b2b'] ?? ''), true); if (!is_array($d)) return null;
+    $d['clients'] = array_values(array_filter((array)($d['clients'] ?? []), function ($x) { return !cb_decor((string)$x); })); // ما حُفظ قبل هذا الاستبعاد
     $d['at'] = !empty($siteRow['b2b_at']) ? fmt_date($siteRow['b2b_at'], 'd/m') : '';
     return $d;
 }
