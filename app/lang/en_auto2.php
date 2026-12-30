@@ -12604,5 +12604,7 @@ Here is your quote: %s
     "قطاع الخدمة" => "Sector",
     "ابحث عن بيانات التواصل المهنية من صفحة لينكدإن وأضفها إلى عملائك. وفي لينكدإن وGmail تضيف الشركة مستهدفةً أو موردةً أو منافسةً، وتسجّل ملاحظة أو موعد متابعة من مكانك." => "Find work contact details from a LinkedIn page and add them to your leads. On LinkedIn and Gmail, add the company as a target, vendor or competitor, and log a note or follow-up without leaving the page.",
     "للتحديث: ضع محتوى الملف الجديد مكان القديم في المجلد نفسه، ثم اضغط زر إعادة التحميل على بطاقة الإضافة. لا يتغير مفتاح الربط." => "To update: put the new files in the same folder over the old ones, then press reload on the extension card. Your connection key stays the same.",
-    "كتبها الذكاء الاصطناعي من معرفته العامة، ولم يراجعها أحد بعد · %2\$s" => "Written by AI from general knowledge, not reviewed yet · %2\$s",
+    "كتبها الذكاء الاصطناعي، ولم يراجعها أحد بعد · %2\$s" => "Written by AI, not reviewed yet · %2\$s",
+    "رفع صورة جديدة" => "Upload a new image",
+    "تعذّر فتح الصور من المكتبة. أعد المحاولة." => "Could not open the images from the library. Try again.",
 ];
