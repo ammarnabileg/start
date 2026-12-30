@@ -74,6 +74,7 @@ else try {
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () { return function_exists('adst_tick') ? adst_tick() : 0; }); if ($n) $line .= ' ad_stages+' . $n; } catch (Throwable $t) { $line .= ' ad_stages=error'; error_log('ad stages: ' . $t->getMessage()); }
         // تنبيه التقييم المنخفض ومهام المكالمات الفائتة: مغلقان حتى يفعّلهما صاحب الصلاحية
         if ($hasZ) try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('cw_tick') ? cw_tick($wid) : 0; }); if ($n) $line .= ' watch+' . $n; } catch (Throwable $t) { $line .= ' watch=error'; }
+        if ($hasZ) try { ai_as_workspace($wid, function () { if (function_exists('prq_stalled') && prq_stalled() && ($z = zernio_or_null())) prq_run($z, 60); }); } catch (Throwable $t) { $line .= ' queue_move=error'; error_log('queue redistribute: ' . $t->getMessage()); }
         // تذكير داخل المنصة بأقسام قاعدة المعرفة التي مضى على مراجعتها 90 يومًا
         try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return kbr_tick($wid); }); if ($n) $line .= ' kb_review+' . $n; } catch (Throwable $t) { $line .= ' kb_review=error'; }
         // العملاء المستهدفين: كل اللي اتعاملوا معانا (رسائل، تعليقات، واتساب، إعلانات)، كل ساعتين
