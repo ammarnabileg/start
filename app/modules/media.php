@@ -120,7 +120,7 @@ function media_folder_canon(int $wid, string $f): string
     return $o;
 }
 /** المجلدات التلقائية: لكل مجلد اسم واحد محفوظ مهما كانت لغة من أنشأه، ويُترجم عند العرض */
-const MEDIA_AUTO = [['المنشورات', 'Posts'], ['الإعلانات', 'Ads'], ['الرسائل', 'Messages'], ['من لينكات', 'From links'], ['مرفقات البريد', 'Email attachments']];
+const MEDIA_AUTO = [['المنشورات', 'Posts'], ['الإعلانات', 'Ads'], ['الرسائل', 'Messages'], ['من لينكات', 'From links'], ['مرفقات البريد', 'Email attachments'], ['الصور المرجعية', 'References']];
 function media_auto_name(int $wid, string $f): string
 {
     foreach (MEDIA_AUTO as [$ar, $en]) if (($f === $ar || $f === $en) && !media_folder_exists($wid, $f)) { $o = $f === $ar ? $en : $ar; if (media_folder_exists($wid, $o)) return $o; }
@@ -129,7 +129,7 @@ function media_auto_name(int $wid, string $f): string
 /** اسم كل مجلد تلقائي بلغة العضو */
 function media_auto_labels(): array
 {
-    return ['AI Generated' => t('صور الذكاء الاصطناعي'), 'Designs' => t('التصاميم'), 'Stock Photos' => t('صور مجانية'), 'Stock Videos' => t('فيديوهات مجانية'), 'Posts' => t('المنشورات'), 'المنشورات' => t('المنشورات'), 'الإعلانات' => t('الإعلانات'),
+    return ['AI Generated' => t('صور الذكاء الاصطناعي'), 'Designs' => t('التصاميم'), 'Stock Photos' => t('صور مجانية'), 'Stock Videos' => t('فيديوهات مجانية'), 'Posts' => t('المنشورات'), 'المنشورات' => t('المنشورات'), 'الإعلانات' => t('الإعلانات'), 'Ads' => t('الإعلانات'), 'من لينكات' => t('من روابط'), 'From links' => t('من روابط'), 'References' => t('الصور المرجعية'), 'الصور المرجعية' => t('الصور المرجعية'),
         'Messages' => t('الرسائل'), 'الرسائل' => t('الرسائل'), 'Email attachments' => t('مرفقات البريد'), 'مرفقات البريد' => t('مرفقات البريد')];
 }
 

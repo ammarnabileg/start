@@ -148,7 +148,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <body class="hn">
 <a class="hn-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
 <header class="hn-head"><div class="hn-w">
-  <div class="lgw"><a class="hn-logo" href="<?= e(url('home')) ?>"><?= $logo(36) ?></a><span class="pwb" dir="ltr">by <b>Navid</b></span></div>
+  <a class="lgw" href="<?= e(url('home')) ?>"><span class="hn-logo"><?= $logo(36) ?></span><span class="pwb" dir="ltr">by <b>Navid</b></span></a>
   <nav aria-label="<?= e(t('أقسام الصفحة')) ?>">
     <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?><div class="hn-mp"><?= pref_switch() ?></div></div></details>
     <a href="#market"><?= e($l('السوق', 'Market')) ?></a><a href="#studio"><?= e($l('المحتوى', 'Content')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#assistant"><?= e($l('المساعد', 'Assistant')) ?></a><a href="#faq"><?= e(t('الأسئلة')) ?></a>
