@@ -136,7 +136,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 ?><!doctype html>
 <?= html_open() ?>
 <head>
-<?php page_head($siteName . ' · ' . $title); ?>
+<?php page_head($siteName . ' · ' . $title, 'assets/home-base.css'); ?>
 <meta name="description" content="<?= e($desc) ?>">
 <?php if ($hb): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName . ' · ' . $title) ?>"><meta property="og:description" content="<?= e($desc) ?>">

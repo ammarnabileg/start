@@ -25,7 +25,8 @@
     var h = x.classList.contains('nv-s') ? M : N.querySelector('.nv-s[data-nv="' + x.dataset.h + '"] .nv-b'); if (!h) return;
     h.insertBefore(x, kids(h).filter(function (y) { return +y.dataset.o > +x.dataset.o; })[0] || null);
   }
-  function pin(x) { var on = x.parentNode !== P; if (on) P.appendChild(x); else home(x); label(x); say.textContent = on ? T.ok : T.no; if (window.fxToast) window.fxToast(on ? T.ok : T.no, 'success'); save(); var b = x.querySelector(':scope>.nv-t [data-p]'); b.focus({ preventScroll: true }); if (matchMedia('(hover:hover)').matches && !on) b.blur(); }
+  var last = null; /* رسالة تثبيت واحدة تُستبدل بدل أن تتكدّس */
+  function pin(x) { var on = x.parentNode !== P; if (on) P.appendChild(x); else home(x); label(x); say.textContent = on ? T.ok : T.no; if (window.fxToast) { if (last) { clearTimeout(last._tm); last.remove(); } last = window.fxToast(on ? T.ok : T.no, 'success'); } save(); var b = x.querySelector(':scope>.nv-t [data-p]'); b.focus({ preventScroll: true }); if (matchMedia('(hover:hover)').matches && !on) b.blur(); }
   N.addEventListener('click', function (e) { var b = e.target.closest('.nv-t button'); if (!b) return; e.preventDefault(); if (b.hasAttribute('data-p')) pin(b.closest('.nv')); });
   N.addEventListener('keydown', function (e) { var b = e.target.closest && e.target.closest('[data-g]'); if (!b || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); var x = b.closest('.nv'), y = e.key === 'ArrowUp' ? x.previousElementSibling : x.nextElementSibling; if (!y) return; P.insertBefore(x, e.key === 'ArrowUp' ? y : y.nextSibling); b.focus(); save(1); });
   // السحب بالفأرة أو الإصبع

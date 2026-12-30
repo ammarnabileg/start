@@ -238,6 +238,11 @@
   function tzOk(z) { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch (e) { return false; } }
   function timeErr(v, z) { var d = WallClock.parse(v); return !d ? S.date : d <= now(z) ? S.past : ''; }
   function rowPls(r) { return accList(r[col('accounts')]).filter(function (a) { return ACC[a]; }).map(function (a) { return ACC[a].pf; }).filter(function (x, i, a) { return a.indexOf(x) === i; }); }
+  // الأوقات الممنوعة بتوقيت الشركة، وموعد السطر قد يكون بمنطقة أخرى. فترة تعبر منتصف الليل تتبع يوم بدايتها
+  function black(v, z) {
+    if (!(X.black || []).length) return false; var d = window.WallClock && WallClock.parse(v); if (!d) return false; d = new Date(d.getTime() + Math.round((now() - now(z)) / 9e5) * 9e5);
+    var w = d.getDay(), hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); return X.black.some(function (b) { var on = b.days.map(Number), t = on.indexOf(w) > -1; return b.from < b.to ? t && hm >= b.from && hm < b.to : b.from > b.to && ((t && hm >= b.from) || (on.indexOf((w + 6) % 7) > -1 && hm < b.to)); });
+  }
   function check(r) {
     var errs = {}, get = function (n) { var i = col(n); return i < 0 ? '' : String(r[i] || '').trim(); };
     if (!get('post_content') && !get('media_urls')) errs.post_content = S.req;
@@ -283,7 +288,7 @@
       body += '<tr class="border-t border-ink-100 ' + (sel[ri] ? 'bg-brand-50/70' : isBad ? 'bg-red-50/40' : '') + '" data-r="' + ri + '">'
         + '<td class="px-1.5 py-1 align-top sticky left-0 z-[1] border-e border-ink-100 ' + (sel[ri] ? 'bg-brand-50' : isBad ? 'bg-red-50' : 'bg-white') + '"><label class="flex items-center gap-1 text-ink-500 min-h-[32px] pe-1"><input type="checkbox" class="bk-sel"' + (sel[ri] ? 'checked' : '') + ' aria-label="' + (ri + 1) + '">' + (ri + 1) + '</label></td>'
         + head.map(function (h, ci) {
-          var er = e[h], ig = ignored[h], mv = h === 'post_content' && !er ? missVars(r) : [], warn = mv.length ? f(S.vars, mv.join(' ')) : (h === 'post_content' && dup && !er ? S.dup : '');
+          var tzc = col('tz'), er = e[h], ig = ignored[h], mv = h === 'post_content' && !er ? missVars(r) : [], warn = mv.length ? f(S.vars, mv.join(' ')) : (h === 'post_content' && dup && !er ? S.dup : /^schedule_time/.test(h) && !er && r[ci] && black(r[ci], tzc < 0 ? '' : String(r[tzc] || '').trim()) ? S.black : '');
           var extra = '';
           if (h === 'accounts') {
             extra = '<div class="flex flex-wrap gap-1 px-1 pb-1">' + accList(r[ci]).map(function (a) { var o = ACC[a]; return '<span class="inline-flex items-center gap-1 rounded-md bg-brand-50 text-brand-800 text-[10px] px-1.5 py-0.5">' + (o ? (icon(o.pf) + esc(o.name || o.user)) : uic('alert', 'w-3.5 h-3.5 inline-block align-[-2px]') + ' ' + esc(a.replace(/^[؟✗]/, ''))) + '</span>'; }).join('') + '</div>';
