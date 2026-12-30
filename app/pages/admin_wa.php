@@ -81,8 +81,22 @@ if ($line) {
     $replyTo = $phone; $sendTo = array_values(array_filter($members, function ($p) { return strpos((string)$p, 'lid') !== 0; }));
     if (count($sendTo) > 1) foreach (array_reverse($thread) as $m) if ($m['role'] === 'user') { $j0 = (string)($m['jid'] ?? ''); $p0 = uc_wa_jid_phone($j0) ?: uc_wa_lid_phone($line, $j0); if (in_array($p0, $sendTo, true)) $replyTo = $p0; break; } // الرد على الرقم الذي كتب منه آخر مرة
 } else {
-$convs = wa_agent_convs($q, $onlyUnread);
+$srv = $aiInst !== '' && function_exists('uc_wa_ready') && uc_wa_ready() ? uc_wa_chats($aiInst) : []; // كل محادثات الرقم على واتساب، لا ما سجّله الوكيل وحده
+if (strpos($phone, 'lid') === 0) $phone = uc_wa_lid_phone($aiInst, substr($phone, 3) . '@lid') ?: $phone;
+$convs = wa_agent_convs($q, $onlyUnread); $inDb = $srv ? array_flip(array_map('strval', array_column(wa_agent_convs(), 'phone'))) : []; $jids = [];
+foreach ($srv as $c) {
+    if ((string)$c['phone'] === $phone) $jids = $c['jids'];
+    if (isset($inDb[(string)$c['phone']]) || ($onlyUnread && !$c['unread']) || !$c['ts']) continue;
+    if ($q !== '' && mb_stripos($c['name'] . ' ' . (strpos((string)$c['phone'], 'lid') === 0 ? '' : $c['phone']), $q) === false) continue;
+    $convs[] = ['phone' => (string)$c['phone'], 'name' => $c['name'], 'body' => $c['body'], 'role' => $c['fromMe'] ? 'staff' : 'user', 'failed' => 0, 'wss' => '', 'created_at' => gmdate('Y-m-d H:i:s', $c['ts']), 'unread' => (string)$c['phone'] === $phone ? 0 : $c['unread']];
+}
+if ($srv) usort($convs, function ($a, $b) { return strcmp((string)$b['created_at'], (string)$a['created_at']); });
 $thread = $phone !== '' ? wa_agent_thread($phone) : [];
+if ($jids) { // ما سبق سجل الوكيل من رسائل المحادثة نفسها
+    $t0 = $thread ? (int)strtotime($thread[0]['created_at'] . ' UTC') : PHP_INT_MAX; $ids = array_flip(array_filter(array_map(function ($m) { return (string)($m['msg_id'] ?? ''); }, $thread))); $old = [];
+    foreach (uc_wa_messages_all($aiInst, $jids) as $m) if (($m['ts'] ?: 0) < $t0 - 5 && !isset($ids[$m['id']])) $old[] = $m + ['failed' => 0, 'created_at' => gmdate('Y-m-d H:i:s', $m['ts'] ?: time())];
+    $thread = array_merge($old, $thread);
+}
 // وسائط رقم ungiz.com: نطابق رسائل القاعدة مع رسائل الخادم بمعرّف الرسالة
 if ($thread && $aiInst !== '' && function_exists('uc_wa_ready') && uc_wa_ready()) {
     // بعض جهات الاتصال يحفظها واتساب بمعرّف @lid لا بالرقم: نعرفه من أي رسالة محفوظة
@@ -130,7 +144,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
     <?php if (!$mine): ?><nav class="wx-rail" aria-label="<?= e(t('الأرقام')) ?>">
       <a href="<?= e(url('admin_wa')) ?>" class="wx-ln<?= !$line ? ' on' : '' ?>" title="<?= e('ungiz.com' . ($cfg['number'] !== '' ? ' · +' . $cfg['number'] : '')) ?>"><span class="wx-lav wx-lav-ai">AI</span><i class="wx-dot on"></i></a>
       <?php foreach ($lines as $ln): ?>
-        <a href="<?= $ln['open'] ? e(url('admin_wa', ['l' => $ln['uid']])) : '#' ?>" class="wx-ln<?= $line === $ln['uid'] ? ' on' : '' ?><?= $ln['open'] ? '' : ' off' ?>" title="<?= e($ln['name'] . ($ln['number'] ? ' · +' . $ln['number'] : '') . ($ln['ws'] ? ' · ' . $ln['ws'] : '') . ($ln['open'] ? '' : ' · ' . t('غير متصل'))) ?>"><?= waa_av($ln['name'], (string)$ln['uid']) ?><i class="wx-dot<?= $ln['open'] ? ' on' : '' ?>"></i></a>
+        <a href="<?= $ln['open'] ? e(url('admin_wa', ['l' => $ln['uid']])) : '#' ?>" class="wx-ln<?= $line === $ln['uid'] ? ' on' : '' ?><?= $ln['open'] ? '' : ' off' ?>"<?= $ln['open'] ? '' : ' data-off="' . e(t('رقم %s غير متصل بواتساب، فلا تُفتح محادثاته. يعيد صاحبه ربطه من «حسابي» ثم «البريد وواتساب».', $ln['name'])) . '"' ?> title="<?= e($ln['name'] . ($ln['number'] ? ' · +' . $ln['number'] : '') . ($ln['ws'] ? ' · ' . $ln['ws'] : '') . ($ln['open'] ? '' : ' · ' . t('غير متصل'))) ?>"><?= waa_av($ln['name'], (string)$ln['uid']) ?><i class="wx-dot<?= $ln['open'] ? ' on' : '' ?>"></i></a>
       <?php endforeach; ?>
     </nav><?php endif; ?>
 
@@ -189,7 +203,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
               <div class="wx-day"><span><?= e($d === waa_date('now', 'Y-m-d') ? t('اليوم') : ($d === waa_date('-1 day', 'Y-m-d') ? t('أمس') : $d)) ?></span></div>
             <?php $first = true; endif; ?>
               <div class="wx-b <?= $first ? 'first ' : '' ?><?= $m['role'] === 'user' ? 'in' : 'out' ?><?= in_array($m['type'] ?? '', ['sticker'], true) ? ' bare' : '' ?><?= $m['role'] === 'staff' && !$line ? ' staff' : '' ?>">
-                <?php if ($m['role'] !== 'user' && !$line): ?><span class="wx-bw"><?= e($m['role'] === 'staff' ? t('فريق الدعم') : t('الوكيل')) ?></span><?php endif; ?>
+                <?php if ($m['role'] !== 'user' && !$line && !isset($m['ts'])): ?><span class="wx-bw"><?= e($m['role'] === 'staff' ? t('فريق الدعم') : t('الوكيل')) ?></span><?php endif; ?>
                 <?php $tp = $m['type'] ?? 'text'; $mu = ($tp !== 'text' && !empty($m['id'])) ? url($P, $L + ($line ? ['l' => $line] : []) + ['media' => $m['id']]) : ''; ?>
                 <?php if ($tp === 'sticker' && $mu): ?><img class="wx-stk" src="<?= e($mu) ?>" loading="lazy" alt="<?= e(t('ملصق')) ?>">
                 <?php elseif ($tp === 'image' && $mu): ?><a href="<?= e($mu) ?>" data-zoom><img class="wx-img" src="<?= e($mu) ?>" loading="lazy" alt="<?= e(t('صورة في المحادثة')) ?>"></a>

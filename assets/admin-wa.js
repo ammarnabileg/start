@@ -19,23 +19,24 @@
   function grow(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; }
 
   /* تنقّل بلا إعادة تحميل: نجلب الصفحة ونستبدل اللوحة فقط */
-  var busy = false;
+  var busy = false, ctl = null; // ضغطة جديدة أثناء التحميل تلغي السابقة، ولا تُهمل
   function go(href, push) {
-    if (busy) return; busy = true; var wx = $('wx'); wx.classList.add('loading');
-    fetch(href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
-      var d = new DOMParser().parseFromString(h, 'text/html'), n = d.getElementById('wx'); if (!n) { location.href = href; return; }
+    if (ctl) ctl.abort(); var my = ctl = new AbortController(), wx = $('wx'); busy = true; wx.classList.add('loading');
+    fetch(href, { credentials: 'same-origin', signal: my.signal }).then(function (r) { return r.text(); }).then(function (h) {
+      var d = new DOMParser().parseFromString(h, 'text/html'), n = d.getElementById('wx'); if (my !== ctl) return; if (!n) { location.href = href; return; }
       keepDraft();
       var st = ($('wx-list') || {}).scrollTop || 0, q = ($('wx-q') || {}).value || '';
       wx.className = n.className; wx.innerHTML = n.innerHTML; wx.dataset.c = n.dataset.c || ''; wx.dataset.line = n.dataset.line || '0';
       if ($('wx-list')) $('wx-list').scrollTop = st; if ($('wx-q')) { $('wx-q').value = q; filter(); }
       if (push) history.pushState({}, '', href); document.title = d.title; init(); toBottom();
       var ta = document.querySelector('#wx-cmp textarea'); showDraft(); if (ta && innerWidth > 820) ta.focus();
-    }).catch(function () { location.href = href; }).finally(function () { busy = false; wx.classList.remove('loading'); });
+    }).catch(function () { if (my === ctl) location.href = href; }).finally(function () { if (my !== ctl) return; ctl = null; busy = false; wx.classList.remove('loading'); });
   }
   window.addEventListener('popstate', function () { go(location.href, false); });
 
   document.addEventListener('click', function (e) {
     var a = e.target.closest('.wx-it, .wx-back, .wx-tabs a, .wx-ln');
+    if (a && a.dataset.off) { e.preventDefault(); if (window.fxToast) fxToast(a.dataset.off, 'error'); return; }
     if (a && a.href && !e.metaKey && !e.ctrlKey && a.getAttribute('href') !== '#') { e.preventDefault(); return go(a.href, true); }
     if (e.target.closest('[data-info]')) { var i = $('wx-info'); if (i) { i.hidden = !i.hidden; try { localStorage.wxInfo = i.hidden ? '0' : '1'; } catch (x) {} } }
     var c = e.target.closest('[data-copy]'); if (c) { if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.copy).then(function () { c.classList.add('ok'); if (window.fxToast) fxToast(T('نُسخ', 'Copied'), 'success'); setTimeout(function () { c.classList.remove('ok'); }, 1200); }, function () { if (window.fxToast) fxToast(T('تعذّر النسخ', 'Could not copy'), 'error'); }); }
