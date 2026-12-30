@@ -1,0 +1,89 @@
+/* هيكل صفحة البريد: ترتيب العناصر فقط. الوظائف نفسها في بقية ملفات البريد */
+(function () {
+  var M = window.MI, T = M && M.T, X = T && T.sh2; if (!X) return;
+  var W = M.W, L = M.L, D = M.D, e = M.e, ic = M.ic, I18 = 'w-[18px] h-[18px]', rtl = document.documentElement.dir === 'rtl', NV = W.querySelector('.mb-nav'), Q = W.querySelector('form.mi-fl'), G = NV.querySelector('nav.mb-g'), FL = /^(board|day|mine|later|seq|quote|gone|miss|due|offer)$/;
+  function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; }
+  function svg(d) { return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+  var OUT = svg('M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'), INN = svg('M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7');
+  // ---- القائمة الجانبية: الأساسي ظاهر، والباقي خلف «المزيد»، والبريد الحالي في الأسفل
+  var FN = el('<button type="button" class="ms-fn" aria-pressed="false">' + ic('check', I18) + '<span>' + e(X.fl) + '</span></button>'), PN = el('<button type="button" class="ms-pn" aria-pressed="false">' + ic('pin', I18) + '<span>' + e(T.tg.pins) + '</span></button>'), MB = el('<button type="button" class="ms-mb" aria-expanded="false">' + ic('dots', I18) + '<span>' + e(X.more) + '</span></button>');
+  G.querySelector('[data-fo=inbox]').after(FN, PN); G.querySelector('[data-fo=archive]').after(MB); [].forEach.call(G.querySelectorAll('.mb-fr'), function (x) { MB.before(x); });
+  function opn(on) { NV.classList.toggle('mo', on); MB.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+  MB.onclick = function () { opn(!NV.classList.contains('mo')); }; FN.onclick = function () { W.querySelector('[data-f=board]').click(); }; PN.onclick = function () { NV.querySelector('[data-v=pin]').click(); };
+  NV.appendChild(NV.querySelector('.mb-cl')); NV.appendChild(NV.querySelector('.mb-acc'));
+  if (NV.classList.contains('nc') || W.classList.contains('nc')) [FN, PN, MB].forEach(function (b) { b.title = b.textContent; });
+  // ---- رأس واحد: العنوان والبحث، ثم سطر التبويبات والتصفية
+  var H = el('<h2 class="ms-h"><span></span></h2>'), R2 = el('<div class="ms-tr"></div>'), FT = NV.querySelector('.mb-gg .mb-g'), TB = W.querySelector('.mt-tb'), BAR = W.querySelector('.mi-bar'), SEG = BAR.querySelector('.mi-seg'), VB = W.querySelector('[data-vw]'), V = document.getElementById('mi-vw'), FP = Q.querySelector('.mi-ft'), FB = Q.querySelector('[data-ft]');
+  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), VB); VB.innerHTML = ic('dots', I18);
+  FT.classList.add('ms-ft'); FT.querySelector('h2').remove(); FT.removeAttribute('aria-labelledby'); FT.setAttribute('aria-label', X.fl); var BD = el('<button type="button" data-f="board" aria-pressed="false">' + ic('kanban', I18) + '<span>' + e(X.all) + '</span></button>'); FT.prepend(BD);
+  FP.before(R2); R2.append(TB, FT, FB); var PR = el('<div class="ms-pr"><span>' + e(X.per) + '</span></div>'); PR.appendChild(SEG); FP.prepend(PR);
+  var ACT = el('<div class="ms-ac"></div>'), KY = NV.querySelector('[data-mi-ky]'); [[W.querySelector('[data-ms]'), X.pick], [W.querySelector('[data-mi-sp]'), X.split]].forEach(function (x) { x[0].classList.remove('mb-ib'); x[0].insertAdjacentHTML('beforeend', '<span>' + e(x[1]) + '</span>'); ACT.appendChild(x[0]); }); if (KY) ACT.appendChild(KY);
+  V.prepend(ACT); ACT.addEventListener('click', function (ev) { if (ev.target.closest('button')) V.hidePopover(); }); BAR.remove();
+  function title() { var b = W.querySelectorAll('.mb-cr nav [aria-current], .mb-cr nav b'), f = M.fv(); H.firstChild.textContent = FL.test(f) ? X.fl : b.length ? b[b.length - 1].textContent : ''; }
+  var nv0 = M.nav; M.nav = function (f, fo, q) {
+    if (nv0) nv0(f, fo, q); var fl = FL.test(f); FT.hidden = !fl; FB.hidden = !!f; if (f) { FP.hidden = true; FB.setAttribute('aria-expanded', 'false'); } FN.setAttribute('aria-pressed', fl ? 'true' : 'false'); PN.setAttribute('aria-pressed', f === 't:pin' ? 'true' : 'false'); W.classList.toggle('fv', fl);
+    if (!f && /^(junkemail|deleteditems)$/.test(fo) || /^(t:state|files|sentq)/.test(f)) opn(true); setTimeout(title, 0);
+    if (fl) setTimeout(function () { var o = FT.querySelector('[aria-pressed=true]'); if (o && FT.scrollWidth > FT.clientWidth) FT.scrollLeft += o.getBoundingClientRect().left - FT.getBoundingClientRect().left - 40; }, 0);
+  };
+  // ---- القائمة بعرض الصفحة حتى تُفتح رسالة بجانبها
+  var GR = W.querySelector('.mi-g'); new MutationObserver(function () { var on = D.open && !D.matches(':modal'); if (GR.classList.contains('rd') === on) return; GR.classList.toggle('rd', on); if (on) { var c = L.querySelector('.mi-row[aria-current]'); if (c) c.scrollIntoView({ block: 'nearest' }); } }).observe(D, { attributes: true, attributeFilter: ['open'] });
+  function pops() { if (!M.can()) return; L.querySelectorAll('.mi-qa:not([data-x])').forEach(function (q) { q.dataset.x = '1'; q.insertAdjacentHTML('afterbegin', '<button type="button" data-pop title="' + e(X.pop) + '" aria-label="' + e(X.pop) + '">' + OUT + '</button>'); }); }
+  pops(); new MutationObserver(pops).observe(L, { childList: true });
+  // ---- المتابعة: كل ما ينتظر في ثلاثة أعمدة. لا يبدأ الفحص إلا بضغطة
+  var bn = 0; M.views = M.views || {};
+  M.views.board = function (b) {
+    M.view('board', b); var s = ++bn, S = { follow: null, mine: null, later: null }, K = T.mk; L.setAttribute('aria-busy', 'true'); L.innerHTML = '<div class="ms-b">' + X.cols.map(function (c, i) { return '<section aria-label="' + e(c[0]) + '"><header>' + ic(['mail', 'clock', 'calendar'][i], I18) + '<div><h3>' + e(c[0]) + ' <span hidden></span></h3><p>' + e(c[1]) + '</p></div></header><div class="ms-l"><div class="mi-sk"></div></div><footer></footer></section>'; }).join('') + '</div>';
+    var C = L.querySelectorAll('.ms-b>section');
+    function one(x) { var o = []; if (x.pre) o.push([x.pl, function () { M.compose({ pre: x.pre }); }, 1]); if (x.id) o.push([T.fo, function () { M.open(x.id); }]); if (x.w) o.push([T.mk.lout, x.w]);
+      var a = el('<article class="ms-c mf-x"><div class="ms-ct"><i class="mi-av" data-c="' + M.tone(x.e || x.n) + '" aria-hidden="true">' + e(M.ini(x.n)) + '</i><div><b dir="auto">' + e(x.n || T.nosub) + '</b><span dir="auto">' + e(x.s || T.nosub) + '</span></div></div><p><time' + (x.hot ? ' class="mf-hot"' : '') + '>' + e(x.t) + '</time></p></article>'), p = a.querySelector('p');
+      o.forEach(function (y) { var z; if (typeof y[1] === 'string') { z = el('<a class="btn-ghost" target="_blank" rel="noopener noreferrer">' + e(y[0]) + '</a>'); z.href = y[1]; } else { z = el('<button type="button" class="' + (y[2] ? 'btn-primary' : 'btn-ghost') + '">' + e(y[0]) + '</button>'); z.onclick = y[1]; } p.appendChild(z); }); return a; }
+    function f(k, l) { return (S.follow && S.follow[k] || []).map(function (x) { return { n: x.n, e: x.e, s: x.s, t: x.ago, hot: x.hot, id: x.id, pre: x.pre, pl: l }; }); }
+    function n(k) { return S.follow ? S.follow.n[k] : 0; }
+    function draw() {
+      if (s !== bn || M.fv() !== 'board' || !C[0].isConnected) return; var mi = (S.mine || []), as = mi.filter(function (x) { return x.k !== 'remind'; }), rm = mi.filter(function (x) { return x.k === 'remind'; });
+      var mt = function (x) { return { n: x.n || (x.gone ? K.gone : ''), e: x.n, s: x.k === 'remind' ? K.remind : x.s, t: x.k === 'assign' ? (x.w ? K.by.replace('%s', function () { return x.w; }) : K.tome) : (x.due ? K.due : x.k === 'remind' ? K.remind : K.snooze) + ' · ' + x.w, hot: x.due, id: x.id, pre: x.k === 'remind' ? { to: x.to, subject: '', body: '' } : null, pl: K.again }; };
+      var lt = (S.later || []).map(function (x) { return { n: x.n, s: x.s, t: K.later.replace('%s', x.t), w: x.w }; }), FX = T.fx2.k, my = FT.querySelector('[data-my] span').textContent, la = FT.querySelector('[data-la] span').textContent;
+      [[f('miss', T.fr).concat(as.map(mt)), [['miss', FX.miss, n('miss')], ['mine', my, as.length]], ['follow', 'mine']], [f('quote', T.fw).concat(rm.map(mt), f('gone', T.fw)), [['quote', FX.quote, n('quote')], ['gone', FX.gone, n('gone')], ['mine', my, rm.length]], ['follow', 'mine']], [f('due', T.fw).concat(lt), [['due', FX.due, n('due')], ['later', la, lt.length]], ['follow', 'later']]].forEach(function (c, i) {
+        var wait = c[2].some(function (k) { return S[k] === null; }), bad = c[2].filter(function (k) { return S[k] === false; }), o = C[i].querySelector('.ms-l'), t = c[1].reduce(function (a, x) { return a + x[2]; }, 0), h = C[i].querySelector('h3 span'); o.innerHTML = ''; c[0].slice(0, 6).forEach(function (x) { o.appendChild(one(x)); });
+        if (bad.length) { var er = el('<div class="ms-e" role="alert"><p>' + e(S.err || T.err) + '</p><button type="button" class="btn-ghost">' + e(X.retry) + '</button></div>'); er.querySelector('button').onclick = function () { M.views.board(BD); }; o.prepend(er); } else if (wait) o.insertAdjacentHTML('beforeend', '<div class="mi-sk"></div>'); else if (!c[0].length) o.innerHTML = '<p class="ms-0">' + e(T.fx2.none) + '</p>';
+        h.hidden = wait || !!bad.length; h.textContent = t; var fo = C[i].querySelector('footer'); fo.innerHTML = c[1].filter(function (x) { return x[2]; }).map(function (x) { return '<button type="button" class="btn-ghost mf-x" data-k2="' + x[0] + '">' + e(x[1]) + ' <b>' + x[2] + '</b></button>'; }).join('');
+        fo.querySelectorAll('button').forEach(function (b) { b.onclick = function () { var k = b.dataset.k2; FT.querySelector(k === 'mine' ? '[data-my]' : k === 'later' ? '[data-la]' : '[data-f=' + k + ']').click(); }; });
+      }); if (S.follow !== null && S.mine !== null && S.later !== null) L.setAttribute('aria-busy', 'false');
+    }
+    function put(k, p) { p.then(function (v) { S[k] = v; draw(); }, function (x) { S[k] = false; S.err = x.message; draw(); }); }
+    draw(); put('follow', M.fget()); put('mine', M.get({ ajax: 'mine' }).then(function (j) { return j.items; })); put('later', M.get({ ajax: 'later' }).then(function (j) { return j.items; }));
+  };
+  BD.onclick = function () { M.views.board(BD); };
+  // ---- شريط الرسالة: الأساسي ظاهر، والنادر في قائمة، وزر النافذة
+  var MO = document.getElementById('mr-mo'), HD = D.querySelector('header'), DB = HD.querySelector('[data-mo]'), OV = null, carry = null;
+  var PB = el('<button type="button" class="mr-b ms-po"></button>'); HD.querySelector('.mr-n').before(DB, PB);
+  new MutationObserver(function () { if (OV && !MO.contains(OV)) MO.prepend(OV); }).observe(MO, { childList: true });
+  PB.onclick = function () { var c = L.querySelector('.mi-row[aria-current]'), id = PB.dataset.id, t = D.querySelector('.mr-rp textarea'); if (!id) return; carry = t && t.value.trim() ? { id: id, v: t.value } : null; M.pop(id, !M.popped()); if (c) c.scrollIntoView({ block: 'nearest' }); };
+  var FO = el('<div class="ms-fb" role="group"></div>'); D.appendChild(FO);
+  function lab(b) { if (!b.querySelector('span:not(.sr-only)')) b.insertAdjacentHTML('beforeend', '<span>' + e(b.getAttribute('aria-label') || b.title) + '</span>'); b.classList.remove('mr-b', 'btn-ghost'); return b; }
+  var op0 = M.opened; M.opened = function (m, id, ro) {
+    if (op0) op0(m, id, ro); var B = D.querySelector('.mr-t'), I = D.querySelector('.mi-in'), p = M.popped(), big = matchMedia('(min-width:1000px)').matches, mod = D.matches(':modal');
+    PB.dataset.id = id; PB.hidden = !M.can(); PB.innerHTML = p ? INN : OUT; PB.title = p ? X.dock : X.pop; PB.setAttribute('aria-label', PB.title);
+    // الترتيب: الرد، ثم الأرشفة والتأجيل والحذف، ثم بقية الإجراءات في القائمة
+    var row = [].filter.call(L.querySelectorAll('.mi-row'), function (x) { return x.dataset.id === id; })[0], ar = row && row.querySelector('[data-q=arch]'), del = B.querySelector('[data-g=del]'), sn = B.querySelector('[data-t=snooze]'), re = B.querySelectorAll('[data-re]'), rb = B.querySelector('.mt-rb');
+    OV = document.createElement('div'); OV.className = 'ms-ov'; [B.querySelector('[data-t=turn]'), B.querySelector('[data-t=assign]')].concat(rb ? [].slice.call(rb.children) : [], [B.querySelector('[data-g=read],[data-g=unread]'), B.querySelector('[data-g=move]'), B.querySelector('a.mr-b')]).forEach(function (b) { if (b) OV.appendChild(lab(b)); }); if (rb) rb.remove();
+    B.querySelectorAll(':scope>i').forEach(function (x) { x.remove(); }); re.forEach(function (b) { B.appendChild(b); }); B.insertAdjacentHTML('beforeend', '<i></i>');
+    if (ar) { var AB = el('<button type="button" class="mr-b" title="' + e(T.li.ar) + '" aria-label="' + e(T.li.ar) + '">' + ic('folder', I18) + '</button>'); AB.onclick = function () { M.act(row, 'arch'); }; B.appendChild(AB); } [sn, del].forEach(function (b) { if (b) B.appendChild(b); });
+    OV.onclick = function (ev) { var b = ev.target.closest('button'); if (MO.matches(':popover-open')) MO.hidePopover(); var P = document.querySelector('.mt-p'); if (b && 'to' in b.dataset && P && P.matches(':popover-open')) { var a = DB.getBoundingClientRect(); P.style.left = Math.max(8, Math.min(rtl ? a.left : a.right - P.offsetWidth, innerWidth - P.offsetWidth - 8)) + 'px'; P.style.top = Math.max(8, Math.min(a.bottom + 6, innerHeight - P.offsetHeight - 8)) + 'px'; } };
+    MO.innerHTML = ''; MO.appendChild(OV);
+    // الرد من النافذة نفسها
+    var rp = I.querySelector('.mr-rp'), r0 = B.querySelector('[data-re="0"]'); function quick() { var b = rp.querySelector('button[data-re]'); if (b) b.click(); var t = rp.querySelector('textarea'); if (t) { t.scrollIntoView({ block: 'nearest' }); t.focus(); } return t; }
+    if (p && rp && r0) r0.onclick = quick; if (carry && rp && carry.id === id) { var t0 = quick(); if (t0) { t0.value = carry.v; t0.dispatchEvent(new Event('input', { bubbles: true })); } } carry = null;
+    FO.innerHTML = ''; re.forEach(function (b) { var c = el('<button type="button" class="' + (b.dataset.re === '0' ? 'btn-primary' : 'btn-ghost') + '">' + (b.dataset.re === '0' ? ic('undo', I18) : '') + '<span>' + e(b.getAttribute('aria-label')) + '</span></button>'); c.onclick = function () { b.click(); }; FO.appendChild(c); });
+    // بقية المحادثة سطر واحد فوق الرسالة
+    new MutationObserver(function (l, ob) { var th = I.querySelector('.mi-th'); if (!th) return; ob.disconnect(); var F = I.querySelector('.mb-from'), h = th.querySelector('h3'); if (!F || !h) return; var b = el('<button type="button" class="ms-th" aria-expanded="false">' + ic('chat', I18) + '<span>' + e(h.textContent) + '</span>' + ic('chevron-down', 'w-4 h-4') + '</button>'); h.replaceWith(b); th.classList.add('sh'); b.onclick = function () { var on = th.classList.toggle('sh'); b.setAttribute('aria-expanded', on ? 'false' : 'true'); }; F.before(th); }).observe(I, { childList: true, subtree: true });
+    // بطاقة المرسل: في النافذة لوحة جانبية، وبجانب القائمة زر يفتحها
+    if (m.me) return; var c = I.querySelector('.mi-side'), F0 = I.querySelector('.mb-from');
+    if (!mod) { if (c && M.can()) { var ob = el('<button type="button" class="ms-cb">' + ic('user', 'w-4 h-4') + '<span>' + e(X.card) + '</span></button>'); ob.onclick = function () { PB.click(); }; F0.appendChild(ob); } return; }
+    if (!c || !big) return; var ph = String(m.lead && m.lead.ph || m.v && m.v.c && m.v.c.p || m.sig && m.sig.phone || '').replace(/[^\d+]/g, ''), dg = ph.replace(/\D/g, ''), row0 = row && T.kd[row.dataset.kd] ? '<em class="mi-kd ' + row.dataset.kd + '">' + e(T.kd[row.dataset.kd]) + '</em>' : '', og = I.querySelector('.mi-og');
+    var cd = el('<div class="ms-cd"><i class="mi-av" data-c="' + M.tone(m.f.e || m.f.n) + '" aria-hidden="true">' + e(M.ini(m.f.n)) + '</i><b dir="auto">' + e(m.f.n) + '</b>' + (m.f.n === m.f.e ? '' : '<bdi dir="ltr">' + e(m.f.e) + '</bdi>') + row0 + '<div class="ms-q">' + (dg.length > 6 ? '<a href="tel:' + e(ph) + '">' + ic('phone', I18) + '<span>' + e(X.call) + '</span></a><a href="https://wa.me/' + e(dg.replace(/^00/, '')) + '" target="_blank" rel="noopener noreferrer">' + ic('chat', I18) + '<span>' + e(X.wa) + '</span></a>' : '') + '<button type="button">' + ic('calendar', I18) + '<span>' + e(X.meet) + '</span></button></div></div>');
+    cd.querySelector('button').onclick = function () { OV.querySelector('[data-t=turn]').click(); }; c.prepend(cd); if (og) cd.after(og);
+  };
+  D.addEventListener('close', function () { FO.innerHTML = ''; OV = null; MO.innerHTML = ''; });
+  setTimeout(function () { M.nav(M.fv(), Q.elements.fo.value, M.last()); }, 0);
+})();
