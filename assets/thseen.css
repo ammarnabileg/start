@@ -4375,3 +4375,38 @@ html[dir=rtl] .rfqh-meta b{text-align:right}
 @media(max-width:639px){header.fixed .lgw .pwb{display:none}}
 .pwf{display:inline-flex;align-items:center;gap:.45rem;min-height:1.75rem;color:inherit;text-decoration:none;white-space:nowrap}.pwf img{width:55px;height:26px;max-width:none}.pwf .pw-d,.dark .pwf .pw-l{display:none}.pwf .pw-l,.dark .pwf .pw-d{display:block}.pwf:hover span,.pwf:focus-visible span{text-decoration:underline;text-underline-offset:3px}
 .ver,.auth-foot{display:flex;align-items:center;justify-content:space-between;gap:.4rem 2rem;flex-wrap:wrap}
+
+/* ===== طبقة التصميم 2 ===== الأرقام شريط واحد بفواصل، لا بطاقات متفرقة. القاعدة في docs/DESIGN.md */
+:is(.ui-kpis,.psx-st):not(.wq-k){gap:0!important;border:1px solid var(--ui-line);border-radius:var(--ui-r);background:rgb(var(--surface));overflow:hidden}
+:is(.ui-kpis,.psx-st):not(.wq-k)>*{border:0!important;border-radius:0!important;border-inline-end:1px solid var(--ui-line)!important;border-bottom:1px solid var(--ui-line)!important;margin:0 0 -1px!important;margin-inline-end:-1px!important;background-color:transparent!important;padding:1rem 1.15rem .95rem;min-width:0;background-image:none;background-repeat:no-repeat!important;background-position:bottom!important;background-size:100% 3px!important;box-shadow:none!important}
+:is(.ui-kpis,.psx-st):not(.wq-k)>:is(a,button):hover{background-color:rgb(var(--ink-50))!important}
+:is(.ui-kpis,.psx-st):not(.wq-k)>:is(.on,.mk-on,[aria-pressed=true],[aria-current=page]){background-color:rgb(var(--brand-500)/.07)!important;background-image:linear-gradient(rgb(var(--brand-600)),rgb(var(--brand-600)))!important}
+:is(.ui-kpis,.psx-st):not(.wq-k)>*>b{font-size:clamp(1.35rem,1.9vw,1.75rem)!important;line-height:1.25!important;letter-spacing:-.01em}
+:is(.ui-kpis,.psx-st):not(.wq-k)>*>span{font-size:.82rem;line-height:1.5;color:rgb(var(--ink-600))}
+:is(#tg .ui-kpis,.ui-kpis.sl-strip,#tnd-kpis){overflow-x:auto;padding:0!important}
+:is(#tg .ui-kpis,.ui-kpis.sl-strip,#tnd-kpis)>*{width:auto!important;max-width:none!important}
+/* الترويسة: عنوان أوضح ووصف بعرض مقروء */
+.pg-t,.ui-head h1{font-size:1.85rem;line-height:1.3;font-weight:800;letter-spacing:-.015em}
+.ui-head p,.tmx-hero p,.psx-hero p{font-size:.92rem;color:rgb(var(--ink-600));max-width:60ch;text-wrap:pretty}
+.ui-head h1,.pg-t{text-wrap:balance}
+/* الحالة الفارغة: سطح هادئ بلا إطار متقطع، والإجراء أوضح ما فيها */
+.ds-state{border-style:solid!important;border-color:transparent!important;border-radius:var(--ui-r)!important}
+.ds-state-text{max-width:46ch;text-wrap:pretty}
+/* أرقام الجداول مصفوفة */
+.mk-table,.mk-row,table td{font-variant-numeric:tabular-nums}
+@media (max-width:820px){.pg-t,.ui-head h1{font-size:1.45rem}}
+@media (max-width:760px){:is(.ui-kpis,.psx-st):not(.wq-k)>*{padding:.8rem .9rem .75rem!important}:is(.ui-kpis,.psx-st):not(.wq-k)>*>b{font-size:1.3rem!important}}
+/* الحركة: ظهور سريع بلا تتابع يؤخر القراءة */
+.fx-in{animation-duration:.16s!important;animation-delay:0s!important}
+.pa-more .fm-menu{min-width:220px;display:grid;gap:2px}
+.pa-more[open]{z-index:70}.pg-head:has(.pa-more[open]){position:relative;z-index:70}
+.pa-more .fm-menu>*{display:flex!important;width:100%!important;justify-content:flex-start!important;text-align:start;margin:0!important;border-color:transparent!important;background:none!important;min-height:44px;border-radius:10px}
+.pa-more .fm-menu>:hover{background:rgb(var(--ink-100))!important}
+.is-fold>[hidden]{display:none!important}
+.fold-x{min-height:32px;padding:.2rem .8rem;border:1px solid var(--ui-line);border-radius:999px;background:none;font-size:.82rem;font-weight:700;color:rgb(var(--brand-700));cursor:pointer;font-variant-numeric:tabular-nums}
+.fold-x:hover{background:rgb(var(--brand-50))}
+/* رفع المنشورات: مصادر بوزن واحد، والأيقونة بلون الهوية لا لون لكل بطاقة */
+.adx-src>:is(label,button){border:1px solid var(--ui-line)!important;background:none!important;align-items:flex-start!important;text-align:start!important}
+.adx-src>:is(label,button):hover{border-color:rgb(var(--brand-600))!important;background:rgb(var(--brand-50))!important}
+.adx-src>label{border-style:dashed!important}
+.adx-src>* >span:first-child{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-700))!important}

@@ -12965,4 +12965,6 @@ Here is your quote: %s
     "بعد الإيقاف يحتاج الدخول كلمة المرور والرمز معًا." => "After turning it off, signing in needs both the password and the code.",
     "مفعّل" => "On",
     "متوقف" => "Off",
+    "هذا الرابط لم يعد يعمل" => "This link no longer works",
+    "اطلب رابطًا جديدًا ممن أرسله إليك." => "Ask the person who sent it for a new link.",
 ];

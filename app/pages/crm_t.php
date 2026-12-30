@@ -30,10 +30,10 @@ if (!empty($_GET['x'])) {
     $page(200, t('أُلغي اشتراكك'), '<p>' . e(t('لن تصلك منا رسائل بريدية بعد الآن.')) . '</p>', '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#0A9A56" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>');
 }
 if ($u !== '') {
-    if (!preg_match('~^https?://~i', $u)) { http_response_code(400); exit('bad link'); }
-    if (!$m) { http_response_code(404); exit('link expired'); }
-    if (!hash_equals(crm_url_sig((int)$m['workspace_id'], $u), (string)($_GET['s'] ?? ''))) { http_response_code(404); exit('link expired'); } // الرابط لازم يكون نفس اللي في الإيميل // من غير إيميل حقيقي: مانحوّلش لأي موقع (محوّل مفتوح)
-    if ($m) {
+    if (!preg_match('~^https?://~i', $u)) lv_dead(400);
+    if (!$m) lv_dead(404);
+    if (!hash_equals(crm_url_sig((int)$m['workspace_id'], $u), (string)($_GET['s'] ?? ''))) lv_dead(404); // الرابط لازم يكون نفس اللي في الإيميل // من غير إيميل حقيقي: مانحوّلش لأي موقع (محوّل مفتوح)
+    if ($m && lv_real((int)$m['workspace_id'])) {
         $fc = db()->prepare('UPDATE crm_mails SET clicked_at = NOW() WHERE id = ? AND clicked_at IS NULL'); $fc->execute([(int)$m['id']]); $first = $fc->rowCount() === 1; // أول ضغطة: مرة واحدة حتى لو الفاحص فتح كل الروابط مرة واحدة
         db()->prepare('UPDATE crm_mails SET clicks = clicks + 1, opens = GREATEST(opens, 1), opened_at = COALESCE(opened_at, NOW()) WHERE id = ?')->execute([(int)$m['id']]);
         if ($first) ai_as_workspace((int)$m['workspace_id'], function () use ($m, $u) {
@@ -43,7 +43,7 @@ if ($u !== '') {
     }
     header('Location: ' . $u, true, 302); exit;
 }
-if ($m) db()->prepare('UPDATE crm_mails SET opens = opens + 1, opened_at = COALESCE(opened_at, NOW()) WHERE id = ?')->execute([(int)$m['id']]);
+if ($m && lv_real((int)$m['workspace_id'], true)) db()->prepare('UPDATE crm_mails SET opens = opens + 1, opened_at = COALESCE(opened_at, NOW()) WHERE id = ?')->execute([(int)$m['id']]);
 header('Content-Type: image/gif'); header('Cache-Control: no-store, max-age=0');
 echo base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
 exit;
