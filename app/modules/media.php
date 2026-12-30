@@ -287,8 +287,7 @@ function media_msg_page(int $code, string $msg): void
 {
     while (ob_get_level() > 0) @ob_end_clean();
     http_response_code($code); header('Content-Type: text/html; charset=utf-8'); header('Cache-Control: no-store');
-    echo '<!doctype html>' . html_open() . '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . e($msg) . '</title></head>'
-        . '<body style="margin:0;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;color:#424E48;background:#F6F8F6"><h1 role="alert" style="max-width:32rem;padding:2rem;text-align:center;line-height:1.8;font-size:1rem;font-weight:500">' . e($msg) . '</h1></body></html>';
+    echo pub_msg_html($code, $msg);
     exit;
 }
 

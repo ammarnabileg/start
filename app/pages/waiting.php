@@ -18,7 +18,7 @@ if (isset($_GET['data']) || $_SERVER['REQUEST_METHOD'] === 'POST') {
 render(t('بانتظار ردّنا'), 'waiting', function () use ($z, $dm, $cm) {
     if (!$z) { no_api_box(); return; } ?>
   <div id="wq" class="wq">
-    <p class="text-sm text-ink-600 mb-4"><?= e(t('كل رسالة وتعليق ينتظر ردّكم، والأطول انتظارًا أولًا. نفحص آخر 100 محادثة و30 منشورًا خلال %s يومًا.', wq_days())) ?></p>
+    <div class="ui-head"><p><?= e(t('كل رسالة وتعليق ينتظر ردّكم، والأطول انتظارًا أولًا. نفحص آخر 100 محادثة و30 منشورًا خلال %s يومًا.', wq_days())) ?></p></div>
     <div class="ui-kpis wq-k"><?php foreach (['n' => t('ينتظر الرد'), 'dm' => t('رسائل'), 'cm' => t('تعليقات'), 'old' => t('أكثر من 24 ساعة')] as $k => $l): if (($k === 'dm' && !$dm) || ($k === 'cm' && !$cm)) continue; ?><div class="ui-kpi"><b data-n="<?= $k ?>">…</b><span><?= e($l) ?></span></div><?php endforeach; ?></div>
     <div class="flex flex-wrap items-center gap-2 mb-3">
       <div class="wq-tabs" role="group" aria-label="<?= e(t('النوع')) ?>"><?php foreach (['' => t('الكل')] + ($dm ? ['dm' => t('رسائل')] : []) + ($cm ? ['cm' => t('تعليقات')] : []) + ['old' => t('أكثر من 24 ساعة')] as $k => $l): ?><button type="button" data-f="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>"><?= e($l) ?></button><?php endforeach; ?></div>
