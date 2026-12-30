@@ -1,9 +1,8 @@
-/* البث الحي للوكلاء: سجل العمليات، ومن طلبها، وما يفعله كل وكيل الآن */
+/* البث الحي للوكلاء: من طلب العمل، وما يفعله كل وكيل الآن */
 (function () {
   var D = window.AIL, R = document.getElementById('ai-live'), F = document.getElementById('ai-workforce'); if (!D || !R) return;
   var $ = function (i) { return document.getElementById(i); }, W = D.w, S = null, seen = {}, skew = 0, first = true, shown = +$('al-n').textContent || 0;
   var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
-  var OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>', NO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 6v7M12 18h.01"/></svg>';
   var CX = { content: 152, publishing: 378, ads: 604, analytics: 830, tenders: 1220, crm: 1446, automation: 1672, communications: 1900 }, acts = {};
   var box = F && F.querySelector('.aw-tags');
   if (box) Object.keys(CX).forEach(function (k) { if (!box.querySelector('[data-role="' + k + '"]')) return; var d = document.createElement('div'); d.className = 'al-act'; d.style.left = CX[k] / 20.48 + '%'; d.dir = document.documentElement.dir; box.appendChild(d); acts[k] = d; });
@@ -19,13 +18,8 @@
     o.animate([Object.assign(tr(p[0], .4), { offset: 0, easing: 'ease-in' }), Object.assign(tr(p[1], 1.9), { offset: .5, easing: 'ease-in-out' }), Object.assign(tr(p[2], .7), { offset: 1 })], { duration: 1500 }).onfinish = function () { o.remove(); };
   }
   function draw(st) {
-    S = st; var ev = st.ev || [], feed = $('al-feed'), run = {}, fresh = []; feed.textContent = '';
-    ev.slice(0, 5).forEach(function (e) {
-      var li = el('li', (e.r ? 'run' : e.b ? 'bad' : '')), tx = el('span', 'tx', e.l), i = el('span', 'st'); if (!first && seen[e.i] !== e.n) { if (seen[e.i] == null) li.classList.add('new'); fresh.push(e); }
-      if (e.n > 1) { var em = el('em', '', '×' + e.n); em.dir = 'ltr'; tx.appendChild(em); } tx.appendChild(el('small', '', (D.src[e.s] || '') + (e.b ? ' · ' + W.bad + (e.n > 1 ? ' (' + e.b + ')' : '') : '')));
-      i.innerHTML = e.r ? '' : e.b ? NO : OK; i.setAttribute('role', 'img'); i.setAttribute('aria-label', e.r ? W.work : e.b ? W.bad : W.done);
-      li.append(el('span', 'ag', D.names[e.k] || ''), tx, el('span', 'tm', ago(e.t)), i); feed.appendChild(li);
-    });
+    S = st; var ev = st.ev || [], run = {}, fresh = [];
+    ev.slice(0, 5).forEach(function (e) { if (!first && seen[e.i] !== e.n) fresh.push(e); });
     /* وكيل تسلّم العمل من زميله: التطبيق نفسه انتقل بينهما خلال ثلاث دقائق */
     fresh.forEach(function (e) { var i = ev.indexOf(e), q = ev.slice(i + 1).filter(function (x) { return x.s === e.s; })[0]; if (q && q.k !== e.k && e.t - q.t < 180) e.pk = q.k; });
     seen = {}; ev.forEach(function (e) { seen[e.i] = e.n; }); fresh.slice(0, 3).forEach(function (e, i) { setTimeout(function () { fly(e); }, i * 260); });
