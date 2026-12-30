@@ -450,7 +450,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($name === '' && $dom === '') $J(['ok' => false, 'field' => 'name', 'error' => t('اكتب اسم الشركة أو دومينها على الأقل.')], 422);
         if ($name === '') $name = ucfirst(preg_replace('~\..*$~', '', $dom));
         $stt = isset(vendors_st()[is_string($_POST['status'] ?? null) ? $_POST['status'] : '']) ? $_POST['status'] : 'potential';
-        $vals = [$name, $dom ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $ph ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $stt, max(0, min(5, (int)($_POST['rating'] ?? 0))), $clean($_POST['notes'] ?? '', 3000) ?: null];
+        $vals = [$name, $dom ?: null, mb_strtolower($clean($_POST['email'] ?? '', 190)) ?: null, $ph ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $stt, $id ? (int)($getV($id)['rating'] ?? 0) : 0, $clean($_POST['notes'] ?? '', 3000) ?: null];
         if ($id && !empty($_POST['merge'])) { $nt = $clean($_POST['notes'] ?? '', 3000); // تحديث شركة مسجّلة بما كُتب فقط: الخانة الفارغة لا تمحو شيئًا، والملاحظة تُضاف
             $w = array_filter(['name' => $nm0, 'email' => $em0, 'phone' => $ph, 'country' => $clean($_POST['country'] ?? '', 80), 'city' => $clean($_POST['city'] ?? '', 80), 'notes' => $nt === '' || mb_strpos((string)$ov['notes'], $nt) !== false ? '' : mb_substr(trim($ov['notes'] . "\n" . $nt), 0, 4000), 'rating' => max(0, min(5, (int)($_POST['rating'] ?? 0)))]);
             if ($w) db()->prepare('UPDATE vendors SET ' . implode(' = ?, ', array_keys($w)) . ' = ? WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($w), [$id, $wid])); log_activity('vendors.save', '#' . $id); $J(['ok' => true]); }
@@ -477,7 +477,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cv = $id ? $getV($id) : null; $ph = $phone($_POST['phone'] ?? '', $cv['phone'] ?? ''); $sv0 = $_POST['services'] ?? []; if (is_string($sv0)) $sv0 = json_decode($sv0, true) ?: []; // قائمة فارغة تصل نصًّا "[]"
         $svc = array_values(array_unique(array_filter(array_map(function ($x) { return is_scalar($x) ? mb_substr(trim((string)$x), 0, 80) : ''; }, (array)$sv0), function ($x) { return $x !== '' && $x !== '[]'; })));
         $st = isset(vendors_st()[is_string($_POST['status'] ?? null) ? $_POST['status'] : '']) ? $_POST['status'] : 'potential';
-        $vals = [$name, $dom ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $clean($_POST['city'] ?? '', 80) ?: null, json_encode($svc, JSON_UNESCAPED_UNICODE), $st, max(0, min(5, (int)($_POST['rating'] ?? 0))), $clean($_POST['notes'] ?? '', 4000) ?: null, $em0 ?: null, $ph ?: null];
+        $vals = [$name, $dom ?: null, $clean($_POST['country'] ?? '', 80) ?: null, $clean($_POST['city'] ?? '', 80) ?: null, json_encode($svc, JSON_UNESCAPED_UNICODE), $st, (int)($cv['rating'] ?? 0), $clean($_POST['notes'] ?? '', 4000) ?: null, $em0 ?: null, $ph ?: null];
         $rv = isset($_POST['role_v']) ? (int)!empty($_POST['role_v']) : null; $rd = isset($_POST['role_d']) ? (int)!empty($_POST['role_d']) : null; if ($rv === 0 && $rd === 0) $rv = 1;
         $lock(); if ($dom !== '') { $q = db()->prepare('SELECT name FROM vendors WHERE workspace_id = ? AND domain = ? AND id <> ?'); $q->execute([$wid, $dom, $id]); $dn = $q->fetchColumn(); if ($dn !== false) $J(['ok' => false, 'field' => 'domain', 'error' => t('الدومين مسجّل بالفعل لشركة «%s».', (string)$dn)], 409); }
         $twin = null; if ($name !== (string)($cv['name'] ?? '')) { $q = db()->prepare('SELECT id, name FROM vendors WHERE workspace_id = ? AND name = ? AND id <> ? ORDER BY id LIMIT 1'); $q->execute([$wid, $name, $id]); $twin = $q->fetch() ?: null; } // تنبيه لا يمنع الحفظ
@@ -778,9 +778,9 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
                 <button type="button" id="vd-svc-add" class="vd-pk-add hidden"></button>
               </div></div><div class="vd-via" id="vd-via" hidden></div></div></section>
           <section class="vd-sec"><h4><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('التقييم والملاحظات')) ?></h4>
-          <div class="grid sm:grid-cols-2 gap-3 items-start">
+          <div>
             <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
-            <div><p class="vd-lbl"><?= e(t('التقييم')) ?></p><div class="vd-stars" id="vd-stars"><?php for ($i = 1; $i <= 5; $i++): ?><button type="button" data-r="<?= $i ?>" aria-label="<?= e($star($i)) ?>" aria-pressed="false">★</button><?php endfor; ?><input type="hidden" name="rating" value="0"></div></div>
+            <input type="hidden" name="rating" value="0">
           </div>
           <label class="pr-fl block w-full"><textarea name="notes" rows="3" maxlength="4000" class="w-full" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
           </section>
@@ -802,7 +802,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
               <label class="pr-fl"><input name="country" maxlength="80" placeholder=" " dir="auto"><span><?= e(t('الدولة')) ?></span></label><label class="pr-fl"><input name="city" maxlength="80" placeholder=" " dir="auto"><span><?= e(t('المدينة')) ?></span></label>
               <div class="sm:col-span-2 flex flex-wrap items-center gap-3"><span class="text-xs font-bold text-ink-600"><?= e(t('الحالة')) ?></span>
                 <div class="vd-dst"><?php foreach (vendors_st_names() as $k => $lb): ?><label><input type="radio" name="status" value="<?= $k ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($lb) ?></span></label><?php endforeach; ?></div>
-                <span class="text-xs font-bold text-ink-600 ms-auto"><?= e(t('التقييم')) ?></span><div class="vd-drt"><?php for ($i = 5; $i >= 1; $i--): ?><input type="radio" name="rating" value="<?= $i ?>" id="vdr<?= $i ?>" aria-label="<?= e($star($i)) ?>"><label for="vdr<?= $i ?>" title="<?= e($star($i)) ?>">★</label><?php endfor; ?></div></div>
+              </div>
               <label class="vd-dnote sm:col-span-2"><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span><textarea name="notes" rows="2" maxlength="3000" class="input !mt-1 text-sm" dir="auto"></textarea></label>
               <div class="sm:col-span-2 flex gap-2"><button class="btn-primary flex-1 !py-2 text-sm"><?= e(t('حفظ الموزّع')) ?></button><button type="button" class="btn-ghost !py-2 text-sm" data-pcancel><?= e(t('إلغاء')) ?></button></div></form></details>
           <div id="vd-dist" class="space-y-3 mt-4"></div>

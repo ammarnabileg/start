@@ -12554,4 +12554,7 @@ Here is your quote: %s
     "شروط العرض" => "Offer terms",
     "الأسعار بالعملة التي اخترتها، دون تحويل." => "Prices are in the currency you choose, with no conversion.",
     "ما تقدّمه شركتك، ليصلك ما يناسبك من طلبات التسعير" => "What your company offers, to get the right quote requests",
+    "متوسط ما قيّمته هنا" => "The average of your ratings here",
+    "مسح التقييم" => "Clear rating",
+    "التقييم العام" => "Overall rating",
 ];
