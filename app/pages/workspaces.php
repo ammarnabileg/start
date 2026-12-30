@@ -279,7 +279,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
         <div class="wsx-seg" id="ws-seg" role="group" aria-label="<?= e(t('تصفية الشركات')) ?>"><button type="button" class="on" aria-pressed="true" data-f=""><?= e(t('الكل')) ?></button><button type="button" aria-pressed="false" data-f="owner"><?= e(t('أملكها')) ?></button><button type="button" aria-pressed="false" data-f="member"><?= e(t('عضو فيها')) ?></button></div></div><?php endif; ?>
       <div class="wsx-grid" id="ws-list">
       <?php foreach ($list as $w): $wid = (int)$w['id']; $isCur = $cur && (int)$cur['id'] === $wid; $owner = $w['my_role'] === 'owner';
-          $cc = $ccW[$wid] ?? ''; $linked = $linkedW[$wid] ?? false; $n = $members[$wid] ?? 1; $rl = $rolesW[$wid][$w['my_role']] ?? ($owner ? t('صاحب الشركة') : ($w['my_role'] === 'editor' ? t('محرر') : t('دور محذوف'))); $down = $linked ? ($downW[$wid] ?? 0) : 0;
+          $cc = $ccW[$wid] ?? ''; $linked = $linkedW[$wid] ?? false; $n = $members[$wid] ?? 1; $rl = $rolesW[$wid][$w['my_role']] ?? ($owner ? t('صاحب الشركة') : t('دور محذوف')); $down = $linked ? ($downW[$wid] ?? 0) : 0;
           $gate = ws_access_state($w); $gated = !$gate['ok'];
           $stChip = ['pending_review' => ['bg-amber-100 text-amber-800', t('قيد المراجعة')], 'rejected' => ['bg-red-100 text-red-700', t('مرفوضة')], 'suspended' => ['bg-red-100 text-red-700', t('موقوفة')], 'expired' => ['bg-orange-100 text-orange-800', t('اشتراك منتهي')], 'pending_payment' => ['bg-indigo-100 text-indigo-800', t('بانتظار الدفع')]][$gate['reason']] ?? null; ?>
         <article class="ws wsx-card <?= $isCur ? 'cur' : '' ?>" data-q="<?= e(mb_strtolower($w['name'])) ?>" data-r="<?= $owner ? 'owner' : 'member' ?>" aria-label="<?= e($w['name']) ?>">

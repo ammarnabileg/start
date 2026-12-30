@@ -51,7 +51,7 @@
   document.querySelectorAll('[data-wsfind]').forEach(function (b) {
     var i = b.querySelector('[role=combobox]'), h = b.querySelector('[name=workspace]'), l = b.querySelector('ul'), m = b.querySelector('[data-m]'), role = b.closest('form').querySelector('[name=ws_role]'), tm, seq = 0, at = -1;
     function shut() { l.hidden = true; l.textContent = ''; at = -1; i.setAttribute('aria-expanded', 'false'); i.removeAttribute('aria-activedescendant'); }
-    function set(o) { h.value = o ? o.id : 0; role.disabled = !o; i.setCustomValidity(!o && i.value.trim() ? b.dataset.pick : ''); m.textContent = o ? o.w : ''; }
+    function set(o) { h.value = o ? o.id : 0; role.disabled = !o; role.length = 1; (o ? o.r : []).forEach(function (x) { role.add(new Option(x[1], x[0])); }); i.setCustomValidity(!o && i.value.trim() ? b.dataset.pick : ''); m.textContent = o ? o.w : ''; }
     function pick(li) { i.value = li._o.n; set(li._o); shut(); i.focus(); }
     function go() { var q = i.value.trim(), me = ++seq; if (!q) return shut();
       fetch(b.dataset.wsfind + (b.dataset.wsfind.indexOf('?') < 0 ? '?' : '&') + 'ws_find=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {

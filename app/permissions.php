@@ -2,7 +2,6 @@
 /**
  * الأدوار والصلاحيات داخل الشركة.
  * - owner: كل الصلاحيات (ثابت).
- * - editor: دور جاهز بصلاحيات النشر والرد.
  * - r<id>: دور مخصص عمله المالك من صفحة الفريق.
  */
 
@@ -96,12 +95,6 @@ function all_permissions(): array
     return $all;
 }
 
-function editor_permissions(): array
-{
-    return perms_norm(['posts.view', 'posts.create', 'posts.manage', 'crm.view', 'inbox.reply', 'comments.reply', 'whatsapp.view',
-        'analytics.view', 'ai.use', 'ads.view', 'gmb.view', 'phone.view', 'accounts.view']);
-}
-
 /** الأدوار المخصصة للشركة */
 function workspace_roles(?int $wid = null): array
 {
@@ -127,7 +120,6 @@ function workspace_roles(?int $wid = null): array
 function role_permissions(string $role, ?int $wid = null): array
 {
     if ($role === 'owner') return all_permissions();
-    if ($role === 'editor') return editor_permissions();
     $roles = workspace_roles($wid);
     return isset($roles[$role]) ? array_values(array_intersect($roles[$role]['permissions'], all_permissions())) : [];
 }
@@ -144,7 +136,7 @@ function can(string $perm): bool
 /** كل الأدوار اللي ينفع تتختار (للقوائم) */
 function role_options(?int $wid = null): array
 {
-    $o = ['owner' => t('صاحب الشركة'), 'editor' => t('محرر')];
+    $o = ['owner' => t('صاحب الشركة')];
     foreach (workspace_roles($wid) as $k => $r) {
         $o[$k] = $r['name'];
     }

@@ -547,7 +547,7 @@ function owners_count(int $workspaceId): int
 function role_label(string $r, ?int $wid = null): string // $wid: دور في شركة غير المفتوحة (الأدوار المخصصة تختلف بين الشركات)
 {
     $o = function_exists('role_options') ? role_options($wid) : [];
-    return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : ($r === 'editor' ? t('محرر') : t('دور محذوف')));
+    return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : t('دور محذوف'));
 }
 
 function ws(string $field)

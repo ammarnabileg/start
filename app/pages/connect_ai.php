@@ -3,7 +3,7 @@
 $wid = (int)ws('id'); $myId = (int)(current_user()['id'] ?? 0); $isOwner = is_ws_owner(); $imp = !empty($_SESSION['impersonator']);
 $SC = ['read' => t('قراءة فقط'), 'write' => t('قراءة وإعداد خطط'), 'publish' => t('نشر وجدولة'), 'admin' => t('إدارة كاملة')];
 // أعلى نطاق يسمح به دور هذا العضو: يُطبَّق عند كل استخدام، فلا نعرض ما لن يعمل
-$maxScope = mcp_cap_scope($wid, (string)(mcp_user_role($wid, $myId) ?? 'editor'), 'admin');
+$maxScope = mcp_cap_scope($wid, (string)(mcp_user_role($wid, $myId) ?? ''), 'admin');
 // الرمز الجديد يُعرض مرة واحدة، لصاحبه وفي شركته فقط، ولعشر دقائق
 $nt = $_SESSION['mcp_new_token'] ?? null; unset($_SESSION['mcp_new_token']);
 $newToken = is_array($nt) && (int)$nt['ws'] === $wid && (int)$nt['uid'] === $myId && time() - (int)$nt['at'] < 600 ? (string)$nt['t'] : '';

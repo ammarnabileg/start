@@ -66,10 +66,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'breac
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
-    $role = (string)($_POST['role'] ?? 'editor');
+    $role = (string)($_POST['role'] ?? '');
     if (!valid_role($role)) {
-        if (isset($_POST['role']) && in_array($action, ['role', 'invite_email', 'invite_link'], true)) { flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.')); redirect(url('team')); }
-        $role = 'editor';
+        if (in_array($action, ['role', 'invite_email', 'invite_link'], true)) { flash('error', $role === '' ? t('اختر الدور أولًا. إن لم تجد أدوارًا فأنشئ دورًا من تبويب «الأدوار».') : t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.')); redirect(url('team')); }
+        $role = '';
     }
     // منح الملكية يعطي حق إزالة المالك الحالي، فيشترط ما يشترطه نقلها
     $pwOk = function () use ($me) { if (!empty($_SESSION['impersonator'])) return false; $q = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); };
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $myPerms = array_filter(all_permissions(), 'can');
     $myRt = is_ws_owner() ? null : (rt_map($wid)[(int)$me['id']] ?? null); if ($myRt) $myPerms = array_intersect($myPerms, role_permissions((string)$myRt['role_back'], $wid)); // حامل دور مؤقت لا يمنح أكثر من دوره الأصلي: ما يمنحه يبقى بعد انتهاء دوره
     if (!is_ws_owner() && in_array($action, ['invite_email', 'invite_link'], true) && array_diff(role_permissions($role, (int)ws('id')), $myPerms)) { flash('error', t('لا يمكنك منح دور فيه صلاحيات أكثر من صلاحياتك.')); redirect(url('team')); }
-    if ($role === 'owner' && !is_ws_owner()) $role = 'editor'; // صلاحية المالك يديها المالك بس
+    if ($role === 'owner' && !is_ws_owner()) { if (in_array($action, ['role', 'invite_email', 'invite_link'], true)) { flash('error', t('لا يمكنك منح دور فيه صلاحيات أكثر من صلاحياتك.')); redirect(url('team')); } $role = ''; } // الملكية يمنحها المالك وحده
     $uid = (int)($_POST['user_id'] ?? 0);
     $above = function ($r) use ($wid, $myPerms) { return !is_ws_owner() && ($r === 'owner' || ($r !== false && array_diff(role_permissions((string)$r, $wid), $myPerms))); };
     // حد أقصى للدعوات في الساعة حتى لا تُستعمل المنصة للإرسال العشوائي
@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اكتب اسم الدور.'));
         } elseif (!$perms) {
             flash('error', t('اختر صلاحية واحدة على الأقل لهذا الدور.'));
-        } elseif ((int)$dq->fetchColumn() || in_array(mb_strtolower($name), array_map('mb_strtolower', [t('صاحب الشركة'), t('محرر'), 'صاحب الشركة', 'محرر', 'المالك', 'owner', 'editor', 'company owner']), true)) {
+        } elseif ((int)$dq->fetchColumn() || in_array(mb_strtolower($name), array_map('mb_strtolower', [t('صاحب الشركة'), 'صاحب الشركة', 'المالك', 'owner', 'company owner']), true)) {
             flash('error', t('يوجد دور بهذا الاسم. اختر اسمًا آخر.'));
         } elseif ($rid && !(function () use ($pdo, $rid, $wid, &$oldPerms) { $q = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $q->execute([$rid, $wid]); $v = $q->fetchColumn(); $oldPerms = $v === false ? null : perms_norm((string)$v); return $v !== false; })()) {
             flash('error', t('هذا الدور لم يعد موجودًا. حدّث الصفحة واختر دورًا آخر.'));
@@ -202,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'role_delete') {
         $rid = (int)($_POST['role_id'] ?? 0);
         if (!is_ws_owner()) { $rp = $pdo->prepare('SELECT permissions FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rp->execute([$rid, $wid]); if (array_diff(perms_norm((string)$rp->fetchColumn()), role_permissions((string)ws('my_role'), $wid))) { flash('error', t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.')); redirect(url('team') . '#roles'); } }
-        // دور مستخدم لا يُحذف: تحويل أصحابه إلى «محرر» قد يمنحهم صلاحيات لم تكن لهم
+        // دور مستخدم لا يُحذف: لا دور بديل يُنقل إليه أصحابه
         $uq = $pdo->prepare("SELECT (SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = ?) + (SELECT COUNT(*) FROM workspace_invites WHERE workspace_id = ? AND role = ? AND expires_at > NOW())"); $uq->execute([$wid, 'r' . $rid, $wid, 'r' . $rid]); $inUse = (int)$uq->fetchColumn() + rt_back_count($wid, 'r' . $rid) + xl_role_count($wid, 'r' . $rid);
         if ($inUse) { flash('error', t('الدور مستخدم، فلا يُحذف. الأعضاء والدعوات عليه: %s. انقلهم إلى دور آخر أولًا.', $inUse)); redirect(url('team') . '#roles'); }
         $rn = $pdo->prepare('SELECT name FROM workspace_roles WHERE id = ? AND workspace_id = ?'); $rn->execute([$rid, $wid]); $rnm = $rn->fetchColumn();
@@ -215,8 +215,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // نقل الملكية لعضو تاني (للمالك بس)
     if ($action === 'transfer') {
-        $myNew = (string)($_POST['my_role'] ?? 'editor');
-        if (!valid_role($myNew) || $myNew === 'owner') $myNew = 'editor';
+        $myNew = (string)($_POST['my_role'] ?? '');
+        if (!valid_role($myNew) || $myNew === 'owner') { flash('error', t('اختر دورك بعد النقل. إن لم تجد أدوارًا فأنشئ دورًا من تبويب «الأدوار».')); redirect(url('team') . '#transfer'); }
         $st = $pdo->prepare("SELECT u.name, u.email, wu.role FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'active'");
         $st->execute([$wid, $uid]);
         $target = $st->fetch();
@@ -447,14 +447,15 @@ $zAccs = []; $zErr = false; if (can('team.manage')) { try { $zt = zernio_or_null
 render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, $me, $newLink, $w, $act, $zAccs, $zErr, $tlog) {
     $myPermsV = array_filter(all_permissions(), 'can'); $myRtV = is_ws_owner() ? null : (rt_map((int)$w['id'])[(int)$me['id']] ?? null); if ($myRtV) $myPermsV = array_intersect($myPermsV, role_permissions((string)$myRtV['role_back']));
     $select = function (bool $noOwner = false, bool $pub = false) use ($myPermsV) { // المالك لا يُدعى، والرابط العام لا يحمل دورًا إداريًّا
-        $h = '<select name="role" class="input" aria-label="' . e(t('الدور')) . '">';
+        $h = '<select name="role" class="input" required aria-label="' . e(t('الدور')) . '"><option value="" selected disabled>' . e(t('اختر الدور')) . '</option>';
         foreach (role_options() as $k => $l) {
             if ($k === 'owner' && ($noOwner || $pub || !is_ws_owner())) continue;
             // ما لا يُمنح هنا يظهر معطّلًا ومعه السبب، فلا يبدو ناقصًا من القائمة
             $why = !is_ws_owner() && array_diff(role_permissions((string)$k), $myPermsV) ? t('أعلى من صلاحياتك') : ($pub && !role_public_ok((string)$k, (int)ws('id')) ? t('بالبريد فقط') : '');
             if ($why !== '') { $h .= '<option disabled>' . e($l . ' (' . $why . ')') . '</option>'; continue; }
-            $h .= '<option value="' . e($k) . '"' . ($k === 'editor' ? ' selected' : '') . '>' . e($l) . '</option>';
+            $h .= '<option value="' . e($k) . '">' . e($l) . '</option>';
         }
+        if (substr_count($h, '<option value="') === 2 && !strpos($h, 'value="owner"')) $h = str_replace(['<option value="r', ' selected disabled>'], ['<option selected value="r', ' disabled>'], $h); // دور واحد متاح: يُختار تلقائيًّا
         return $h . '</select>';
     };
     if ($newLink): ?>
@@ -479,7 +480,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
     $pend = array_values(array_filter($members, function ($m) { return $m['status'] !== 'active'; }));
     $mailInv = count(array_filter($links, function ($l) { return (bool)$l['email']; }));
     $pubN = count($links) - $mailInv; $pendN = count(array_filter($pend, function ($m) { return strtotime((string)$m['joined_at']) > time() - 30 * 86400; })) + $mailInv;
-    $noRole = t('لا يوجد دور تستطيع منحه: كل الأدوار تتضمن صلاحيات ليست في دورك الأصلي. اطلب الدعوة من صاحب الشركة.');
+    $noRole = !workspace_roles() ? t('لا توجد أدوار في شركتك بعد. أنشئ دورًا من تبويب «الأدوار»، ثم ادعُ الأعضاء به.') : t('لا يوجد دور تستطيع منحه: كل الأدوار تتضمن صلاحيات ليست في دورك الأصلي. اطلب الدعوة من صاحب الشركة.');
     $aboveV = function (string $r) use ($myPermsV) { return !is_ws_owner() && ($r === 'owner' || array_diff(role_permissions($r), $myPermsV)); };
     $live7 = count(array_filter($members, function ($m) use ($act) { return !empty($act[(int)$m['id']]['n7']); }));
     $plu = function (int $n, array $f) { // [مفرد، مثنى، جمع قلة، جمع كثرة، en one، en many]
@@ -619,7 +620,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <?php endif; ?>
 
         <?php /* مين يقدر يعمل إيه - مقارنة سريعة للأدوار */
-        $matrixRoles = [['owner', t('صاحب الشركة'), all_permissions()], ['editor', t('محرر'), editor_permissions()]];
+        $matrixRoles = [['owner', t('صاحب الشركة'), all_permissions()]];
         foreach (workspace_roles() as $rk => $r) $matrixRoles[] = [$rk, $r['name'], $r['permissions']];
         ?>
         <!-- الأدوار والصلاحيات -->
@@ -632,7 +633,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             $catalog = permission_catalog();
             $counts = [];
             foreach ($members as $m) { if ($m['status'] === 'active') $counts[$m['role']] = ($counts[$m['role']] ?? 0) + 1; }
-            $roleRows = [['owner', t('صاحب الشركة'), all_permissions(), true], ['editor', t('محرر'), editor_permissions(), true]];
+            $roleRows = [['owner', t('صاحب الشركة'), all_permissions(), true]];
             foreach (workspace_roles() as $rk => $r) $roleRows[] = [$rk, $r['name'], $r['permissions'], false, (int)$r['id']];
           ?>
           <?php foreach ($roleRows as $row): [$rk, $rname, $rperms, $builtin] = $row; $rid = $row[4] ?? 0; ?>
@@ -657,7 +658,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                     <button formaction="<?= e(url('team')) ?>" name="action" value="role_delete" class="text-sm text-red-600 hover:underline" data-confirm="<?= e(t('حذف الدور "%s"؟ لا يُحذف الدور إن كان لدى عضو أو في دعوة.', $rname)) ?>"><?= e(t('حذف الدور')) ?></button>
                   </div>
                 <?php else: ?>
-                  <p class="text-xs text-ink-500"><?= e($rk === 'owner' ? t('للمالك كل الصلاحيات دائمًا.') : t('لا يمكن تعديل الدور الجاهز. أنشئ دورًا جديدًا إن احتجت صلاحيات مختلفة.')) ?></p>
+                  <p class="text-xs text-ink-500"><?= e(t('للمالك كل الصلاحيات دائمًا.')) ?></p>
                 <?php endif; ?>
               </form>
             </details>
@@ -716,7 +717,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <label class="block"><span class="label"><?= e(t('المالك الجديد')) ?></span>
               <select name="user_id" class="input"><?php foreach ($others as $m): ?><option value="<?= (int)$m['id'] ?>"><?= e($m['name']) ?> · <?= e(role_label($m['role'])) ?></option><?php endforeach; ?></select></label>
             <label class="block"><span class="label"><?= e(t('دورك بعد النقل')) ?></span>
-              <select name="my_role" class="input"><?php foreach (role_options() as $rk => $rl): if ($rk === 'owner') continue; ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select></label>
+              <select name="my_role" class="input" required><option value=""><?= e(t('اختر الدور')) ?></option><?php foreach (role_options() as $rk => $rl): if ($rk === 'owner') continue; ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select></label>
           </div>
           <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="mt-0.5 w-4 h-4"> <span><?= e(t('أفهم أنني سأفقد صلاحيات المالك، وأن المالك الجديد وحده يستطيع إعادتها إليّ.')) ?></span></label>
           <label class="block max-w-sm"><span class="label"><?= e(t('كلمة مرورك للتأكيد')) ?></span><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
@@ -778,7 +779,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         <form method="post" class="space-y-3" data-i="e" data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_email">
           <input name="email" type="email" required placeholder="<?= e(t('البريد الإلكتروني')) ?>" aria-label="<?= e(t('البريد الإلكتروني')) ?>" class="input" dir="ltr">
-          <?php if (strpos($sl = $select(true), '<option value') === false): ?><p class="text-sm text-ink-600" role="note"><?= e($noRole) ?></p><?php else: echo $sl; ?>
+          <?php if (!preg_match('/<option[^>]* value="r|<option value="r/', $sl = $select(true))): ?><p class="text-sm text-ink-600" role="note"><?= e($noRole) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <?php $accSel(); ?>
           <button class="btn-primary w-full"><?= e(t('إرسال الدعوة')) ?></button>
@@ -787,7 +788,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
 
         <form method="post" class="space-y-3" data-i="l" hidden data-no-ajax>
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
-          <?php if (strpos($sl = $select(true, true), '<option value') === false): ?><p class="text-sm text-ink-600" role="note"><?= e(strpos($select(true), '<option value') === false ? $noRole : t('لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد.')) ?></p><?php else: echo $sl; ?>
+          <?php if (!preg_match('/<option[^>]* value="r|<option value="r/', $sl = $select(true, true))): ?><p class="text-sm text-ink-600" role="note"><?= e(!preg_match('/<option[^>]* value="r/', $select(true)) ? $noRole : t('لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد.')) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
           <?php if (strpos($sl, '(' . e(t('بالبريد فقط')) . ')') !== false): ?><p class="text-xs text-ink-600" role="note"><?= e(t('الأدوار التي تدير الفريق أو إعدادات الشركة لا تُمنح برابط عام، لأن أي شخص يصله الرابط سيصبح مديرًا.')) ?> <button type="button" class="font-semibold text-brand-700 underline" onclick="document.querySelector('#tmx-iseg [data-i=e]').click()"><?= e(t('ادعُه بالبريد')) ?></button></p><?php endif; ?>
           <select name="days" class="input" aria-label="<?= e(t('مدة صلاحية الرابط')) ?>">

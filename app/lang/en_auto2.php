@@ -13126,4 +13126,9 @@ Here is your quote: %s
     "سجل النشاط" => "Activity log",
     "رقم %s غير متصل بواتساب، فلا تُفتح محادثاته. يعيد صاحبه ربطه من «حسابي» ثم «البريد وواتساب»." => "%s's number is disconnected from WhatsApp, so its chats can't open. The owner reconnects it from My account, then Email & WhatsApp.",
     "ابحث في المحادثات" => "Search chats",
+    "اختر الدور أولًا. إن لم تجد أدوارًا فأنشئ دورًا من تبويب «الأدوار»." => "Choose a role first. If there are none, create one in the Roles tab.",
+    "اختر دورك بعد النقل. إن لم تجد أدوارًا فأنشئ دورًا من تبويب «الأدوار»." => "Choose your role after the transfer. If there are none, create one in the Roles tab.",
+    "اختر الدور" => "Choose a role",
+    "لا توجد أدوار في شركتك بعد. أنشئ دورًا من تبويب «الأدوار»، ثم ادعُ الأعضاء به." => "Your company has no roles yet. Create one in the Roles tab, then invite members with it.",
+    "اختر دور المستخدم في الشركة." => "Choose the user's role in the company.",
 ];
