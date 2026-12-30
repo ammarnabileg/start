@@ -100,7 +100,7 @@ function kbc_fetch_many(array $urls, string $host): array
         $ch = net_curl_init($u);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_RESOLVE => [$h . ':' . $port . ':' . $ips[0]], CURLOPT_ENCODING => '',
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; AIPushProfile/1.0)', CURLOPT_HTTPHEADER => ['Accept: text/html', 'Accept-Language: ar,en;q=0.8'],
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; link-check)', CURLOPT_HTTPHEADER => ['Accept: text/html', 'Accept-Language: ar,en;q=0.8'],
             CURLOPT_BUFFERSIZE => 65536, CURLOPT_MAXFILESIZE => 1500000]);
         curl_multi_add_handle($mh, $ch); $hs[$u] = $ch;
     }

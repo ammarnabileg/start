@@ -92,7 +92,7 @@ function wr_link(string $phone, string $code, int $uid, string $name): void
             foreach ($st->fetchAll() as $w) if (ws_access_state($w)['ok']) { $c = wa_agent_claim($phone, wa_agent_code_new((int)$w['id'], $uid, 'read')); $ws = (string)($c['workspace'] ?? ''); break; }
         } catch (Throwable $e) { error_log('wa_link: ' . $e->getMessage()); }
     }
-    try { wa_agent_send($phone, "✅ مرحبًا {$name}، تم ربط رقمك بحسابك في AIPush، ويمكنك الآن استعادة كلمة المرور من واتساب.\nYour number is now linked to your AIPush account. You can recover your password from WhatsApp." . ($ws !== '' ? "\n\n*{$ws}*\n" . wa_agent_help() : '')); }
+    try { wa_agent_send($phone, "✅ مرحبًا {$name}، تم ربط رقمك بحسابك في ungiz.com، ويمكنك الآن استعادة كلمة المرور من واتساب.\nYour number is now linked to your ungiz.com account. You can recover your password from WhatsApp." . ($ws !== '' ? "\n\n*{$ws}*\n" . wa_agent_help() : '')); }
     catch (Throwable $e) { error_log('wa_link send: ' . $e->getMessage()); }
 }
 

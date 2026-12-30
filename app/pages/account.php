@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos((string)($_POST['action'] ??
         $c = ['host' => $m['host'], 'port' => $m['port'], 'secure' => $m['secure'], 'user' => $m['user'], 'pass' => $m['pass'], 'from' => $em, 'from_name' => $m['name'], 'scope' => 'user'];
         try { smtp_check($c); } catch (Throwable $e) { $J(['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 400)]); }
         try { uc_mail_put($uid, $m, $was); } catch (Throwable $e) { $J(['ok' => false, 'error' => $e->getMessage()]); }
-        $sent = true; try { uc_mail_send($uid, $em, t('تم ربط بريدك بـ %s', (string)setting('site_name', 'AIPush')), '<p>' . e(t('تم ربط بريدك بنجاح، وستُرسل منه طلبات التسعير والرسائل.')) . '</p>', [], $em); } catch (Throwable $e) { $sent = false; }
+        $sent = true; try { uc_mail_send($uid, $em, t('تم ربط بريدك بـ %s', (string)setting('site_name', 'ungiz.com')), '<p>' . e(t('تم ربط بريدك بنجاح، وستُرسل منه طلبات التسعير والرسائل.')) . '</p>', [], $em); } catch (Throwable $e) { $sent = false; }
         log_activity('account.mail_connect', $em); $J(['ok' => true, 'email' => $em, 'test' => $sent]);
     }
     if ($a === 'uc_ms_all') { @set_time_limit(120); try { [$u, $bad] = msa_on($uid); } catch (Throwable $e) { $J(['ok' => false, 'error' => uc_ms_say($e)]); } if ($u === '') flash($bad ? 'info' : 'success', msa_say($uid, $bad)); $J(['ok' => true, 'url' => $u]); }

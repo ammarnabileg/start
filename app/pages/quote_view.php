@@ -62,7 +62,7 @@ $unit = function (float $v) use ($s, $dp) { return abs(round($v, $dp) - $v) < 1e
     <form class="sign" id="qf" hidden novalidate><label><?= e(t('سؤالك')) ?><textarea name="q" rows="3" maxlength="1000" dir="auto" aria-describedby="er" required></textarea></label><button class="pb"><?= e(t('إرسال السؤال')) ?></button><button type="button" class="gb" data-b><?= e(t('رجوع')) ?></button></form>
     <p class="er" id="er" role="alert" hidden></p><p class="ok" id="ok" role="status" hidden></p></div>
     <p class="mut c"><?= e(t('يعرف مُعدّ العرض متى تفتحه، ووقت قراءته، والبنود التي تختارها.')) ?></p>
-    <a class="by" href="<?= e(clean_url(rtrim(base_url(), '/') . '/' . url('home'))) ?>" target="_blank" rel="noopener"><?= t('صُنع بواسطة %s', '<b>AIPush</b>') ?></a></aside></div>
+    <a class="by" href="<?= e(clean_url(rtrim(base_url(), '/') . '/' . url('home'))) ?>" target="_blank" rel="noopener"><?= t('صُنع بواسطة %s', '<b>ungiz.com</b>') ?></a></aside></div>
   <?php if (!$acc): ?><div class="mb" id="mb"><div><span><?= e($s['tax'] > 0 ? t('الإجمالي مع الضريبة') : t('الإجمالي')) ?></span><b><bdi id="s4"><?= e(ql_money($c['total'], $s['cur'])) ?></bdi></b></div><button type="button" class="pb" id="acc2"><?= e(t('الموافقة')) ?></button></div><?php endif; ?>
 </main>
 <script type="application/json" id="qd"><?= json_encode(['k' => substr(hash('sha256', 'pick|' . $tok), 0, 16), 'u' => url('quote_view', ['t' => $tok]), 'rev' => (int)$l['rev'], 'acc' => $acc, 'prev' => $prev, 'tax' => (float)$s['tax'], 'disc' => $s['disc'] ?? null, 'cur' => $s['cur'], 'dp' => $dp, 'it' => array_map(function ($x) { return [$x['q'], $x['p'], $x['m'], $x['max']]; }, $s['items']), 'err' => t('تعذّر الإرسال. حاول مرة أخرى.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) ?></script>

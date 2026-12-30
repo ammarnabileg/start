@@ -71,7 +71,7 @@ function safe_fetch(string $url, array $o = []): array
         curl_setopt_array($ch, [
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => (int)($o['timeout'] ?? 12), CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_RESOLVE => [$host . ':' . $port . ':' . $ips[0]],
-            CURLOPT_USERAGENT => (string)($o['ua'] ?? 'Mozilla/5.0 (compatible; AIPush/1.0)'),
+            CURLOPT_USERAGENT => (string)($o['ua'] ?? 'Mozilla/5.0 (compatible; link-check)'),
             CURLOPT_HTTPHEADER => (array)($o['headers'] ?? ['Accept-Language: ar,en;q=0.8']),
             CURLOPT_HEADERFUNCTION => function ($c, $h) { return strlen($h); },
             CURLOPT_WRITEFUNCTION => function ($c, $d) use (&$size, &$body, $fh, $max) {

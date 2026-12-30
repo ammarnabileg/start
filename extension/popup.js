@@ -6,7 +6,7 @@ const open = p => chrome.runtime.sendMessage({ open: p });
 function show(m, ok) { $('st').textContent = m; $('st').className = ok === true ? 'ok' : ok === false ? 'bad' : ''; }
 $('hint').textContent = T('أنشئ رمزًا من المنصة (المساعد الخارجي) بصلاحية «قراءة وإعداد خطط»، ثم الصقه هنا.', 'Create a token in the platform (External assistant) with “read and prepare plans” access, then paste it here.');
 $('lk').textContent = T('مفتاح الربط', 'Connection key'); $('ls').textContent = T('عنوان المنصة', 'Platform URL'); $('save').textContent = T('حفظ واختبار', 'Save & test');
-$('credL').textContent = T('رصيد الكشف اليوم', 'Reveals left today'); $('openL').textContent = T('افتح المنصة', 'Open AIPush'); $('recL').textContent = T('آخر ما كشفته', 'Recently revealed'); $('editKey').textContent = T('تغيير مفتاح الربط', 'Change key');
+$('credL').textContent = T('رصيد الكشف اليوم', 'Reveals left today'); $('openL').textContent = T('افتح المنصة', 'Open ungiz.com'); $('recL').textContent = T('آخر ما كشفته', 'Recently revealed'); $('editKey').textContent = T('تغيير مفتاح الربط', 'Change key');
 $('mk').textContent = T('أنشئ مفتاحًا جديدًا', 'Create a new key'); $('mk').onclick = () => open('/index.php?p=connect_ai');
 $('openApp').onclick = () => open('/index.php?p=dashboard'); $('editKey').onclick = () => { $('setup').hidden = false; $('dash').hidden = true; };
 async function dash() {
@@ -21,9 +21,9 @@ async function dash() {
       const a = x.dataset.t === 'add_target_company' ? { q: dom } : x.dataset.t === 'save_vendor' ? { name: nm, domain: dom } : { name: nm, url: 'https://' + dom };
       const q = await call(x.dataset.t, a); if (q.error) { x.disabled = false; return show('✗ ' + q.error, false); } x.className = 'on'; x.textContent = '✓ ' + x.textContent.slice(2); show('✓ ' + T('تمت الإضافة', 'Added'), true); }; }
 }
-chrome.storage.local.get(['token', 'server'], v => { $('token').value = v.token || ''; $('server').value = v.server || 'https://shohad.com'; if (v.token && location.hash !== '#key') dash(); else $('token').focus(); });
+chrome.storage.local.get(['token', 'server'], v => { $('token').value = v.token || ''; $('server').value = /^https?:\/\/(www\.)?shohad\.com/i.test(v.server || '') ? 'https://ungiz.com' : v.server || 'https://ungiz.com'; if (v.token && location.hash !== '#key') dash(); else $('token').focus(); });
 $('save').addEventListener('click', async () => {
-  const t = $('token').value.trim(), s = ($('server').value.trim() || 'https://shohad.com').replace(/\/+$/, '');
+  const t = $('token').value.trim(), s = ($('server').value.trim() || 'https://ungiz.com').replace(/\/+$/, '');
   if (!t) return show(T('الصق مفتاح الربط أولًا.', 'Paste the key first.'), false);
   show(T('جارٍ الاختبار…', 'Testing…')); await chrome.storage.local.set({ token: t, server: s });
   const r = await call('ext_status', {}); if (r.error) return show('✗ ' + (r.error === 'BAD_TOKEN' ? T('المفتاح أُلغي أو غير صحيح. أنشئ مفتاحًا جديدًا.', 'This key was revoked or is invalid. Create a new one.') : r.error), false);

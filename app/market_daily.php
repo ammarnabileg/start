@@ -4,7 +4,7 @@
  * لا يشغّل التشغيل الدوري العام للمنصة (الردود والتنبيهات والنشر).
  */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
-$_SERVER['HTTP_HOST'] = $_SERVER['HTTP_HOST'] ?? 'shohad.com';
+$_SERVER['HTTP_HOST'] = $_SERVER['HTTP_HOST'] ?? 'ungiz.com';
 require __DIR__ . '/core.php';
 foreach (glob(__DIR__ . '/modules/*.php') as $m) require_once $m;
 if (defined('DEMO_MODE') && DEMO_MODE) exit(1);

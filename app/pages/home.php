@@ -342,7 +342,7 @@ html{scroll-behavior:smooth}
 
 <header class="lp-head border-b border-transparent">
   <div class="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
-    <a href="<?= e(url('home')) ?>" class="hd-logo flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white grid place-items-center shadow-lg shadow-brand-600/30"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
+    <a href="<?= e(url('home')) ?>" class="hd-logo flex items-center gap-2 font-bold text-ink-900"><?php if (($bl = brand_logo(38)) !== ''): ?><?= $bl ?><?php else: ?><span class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white grid place-items-center shadow-lg shadow-brand-600/30"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?><?php endif; ?></a>
     <nav aria-label="<?= e(t('أقسام الصفحة')) ?>" class="hidden lg:flex items-center gap-5 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><?php if ($growOn): ?><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><?php endif; ?><a href="#ai" class="lp-navlink hover:text-brand-600">Claude · ChatGPT</a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
     <div class="ms-auto flex items-center gap-2"><div class="hidden sm:flex gap-2"><?= pref_switch() ?></div>
       <a href="<?= e(url('login')) ?>" class="btn-ghost !py-2"><?= e(t('دخول')) ?></a>
@@ -651,7 +651,7 @@ foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
 <footer class="lp-foot">
   <div class="max-w-6xl mx-auto px-4 pt-12 pb-8">
     <div class="lp-foot-g">
-      <div class="lp-foot-b"><a href="<?= e(url('home')) ?>" class="flex items-center gap-2 font-bold text-ink-900"><span class="w-9 h-9 rounded-xl bg-brand-600 text-white grid place-items-center"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?></a>
+      <div class="lp-foot-b"><a href="<?= e(url('home')) ?>" class="flex items-center gap-2 font-bold text-ink-900"><?php if (($bl = brand_logo(38)) !== ''): ?><?= $bl ?><?php else: ?><span class="w-9 h-9 rounded-xl bg-brand-600 text-white grid place-items-center"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?><?php endif; ?></a>
         <p class="mt-3 text-sm leading-relaxed text-ink-600 max-w-xs"><?= e(t('منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج.')) ?></p></div>
       <div><h3><?= e(t('المنصة')) ?></h3><ul><li><a href="#features"><?= e(t('المزايا')) ?></a></li><li><a href="#ai">Claude · ChatGPT</a></li><li><a href="#how"><?= e(t('كيف يعمل')) ?></a></li><li><a href="#faq"><?= e(t('الأسئلة الشائعة')) ?></a></li></ul></div>
       <div><h3><?= e(t('ابدأ مجانًا')) ?></h3><ul><li><a href="<?= e($start) ?>"><?= e(t('حلّل شركتي مجانًا')) ?></a></li><?php if ($growOn): ?><li><a href="#free"><?= e(t('ماذا يتضمن التحليل؟')) ?></a></li><?php endif; ?><li><a href="#hero-map"><?= e(t('خريطة المنافسات المفتوحة')) ?></a></li></ul></div>

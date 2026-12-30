@@ -9,7 +9,7 @@ header('Content-Type: text/html; charset=utf-8');
 <html lang="<?= $ar ? 'ar' : 'en' ?>" dir="<?= $ar ? 'rtl' : 'ltr' ?>">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= $ar ? 'جرّب AIPush في قطاعك' : 'Experience AIPush in Your Industry' ?></title>
+<title><?= $ar ? 'جرّب ungiz.com في قطاعك' : 'Experience ungiz.com in Your Industry' ?></title>
 <style>@font-face{font-family:Alexandria;font-weight:400 700;font-display:swap;src:url(/assets/fonts/alexandria/alexandria-arabic.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFC}@font-face{font-family:Alexandria;font-weight:400 700;font-display:swap;src:url(/assets/fonts/alexandria/alexandria-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}</style>
 <style>
 :root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0}
@@ -39,8 +39,8 @@ h1{font-size:clamp(28px,4vw,44px);margin:0 0 10px;letter-spacing:-.02em}
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><strong>AIPush</strong><span><a href="/demo?lang=<?= $ar ? 'en' : 'ar' ?>"><?= $ar ? 'English' : 'العربية' ?></a> · <a href="/demo/go-register"><?= $ar ? 'إنشاء حساب' : 'Create account' ?></a></span></div>
-  <h1><?= $ar ? 'جرّب AIPush في قطاعك' : 'Experience AIPush in Your Industry' ?></h1>
+  <div class="top"><strong>ungiz.com</strong><span><a href="/demo?lang=<?= $ar ? 'en' : 'ar' ?>"><?= $ar ? 'English' : 'العربية' ?></a> · <a href="/demo/go-register"><?= $ar ? 'إنشاء حساب' : 'Create account' ?></a></span></div>
+  <h1><?= $ar ? 'جرّب ungiz.com في قطاعك' : 'Experience ungiz.com in Your Industry' ?></h1>
   <p class="lead"><?= $ar ? 'اختر قطاعًا وادخل إلى المنصة الحقيقية بشركة افتراضية جاهزة: منشورات، حملات، محادثات، عملاء، أتمتة وتقارير. كل تعديلاتك محفوظة مؤقتًا لك وحدك لمدة 24 ساعة، ولا يُرسل أي شيء للخارج.' : 'Pick an industry and step into the real platform with a ready-made sample company: posts, campaigns, conversations, leads, automation and reports. Your changes are private to you for 24 hours, and nothing is ever sent outside.' ?></p>
   <div class="grid">
   <?php foreach (demo_industries() as $k => $I): $off = in_array($k, $disabled, true); ?>

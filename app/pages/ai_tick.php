@@ -30,4 +30,5 @@ try {
     }
 } catch (Throwable $e) { error_log('ai_tick ' . $e->getMessage()); $out = ['ok' => false, 'error' => t('حدث خطأ. حاول مرة أخرى.')]; }
 echo json_encode($out, JSON_UNESCAPED_UNICODE);
+if ($wid && function_exists('prq_stalled') && prq_stalled()) { response_finish(); try { $z = zernio_or_null(); if ($z) prq_run($z, 100); } catch (Throwable $e) { error_log('queue redistribute: ' . $e->getMessage()); } } // توزيع طابور توقف قبل نهايته
 exit;

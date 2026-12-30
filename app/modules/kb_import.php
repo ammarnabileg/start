@@ -9,7 +9,7 @@ function kbi_fetch(string $url, int $max = 600000): array
     static $blocked = []; static $viaApify = 3; // لو الموقع رافض سيرفرنا: باقي صفحاته تتقري من Apify على طول (لحد 3 صفحات في الطلب)
     $host = strtolower((string)parse_url($url, PHP_URL_HOST));
     if (!isset($blocked[$host])) {
-        $r = safe_fetch($url, ['max' => $max, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (compatible; AIPushProfile/1.0)']);
+        $r = safe_fetch($url, ['max' => $max, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (compatible; link-check)']);
         // مواقع كتير بترفض أي متصفح مش معروف: محاولة تانية بهوية متصفح عادي
         if (!empty($r['err'])) $r = safe_fetch($url, ['max' => $max, 'accept' => '~html~i', 'ua' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36']);
         if (empty($r['err'])) return ['url' => $r['url'], 'html' => $r['body']];
