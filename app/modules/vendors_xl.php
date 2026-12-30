@@ -22,7 +22,7 @@ function vxl_def(): array
             'country' => ['الدولة', 'Country', 16, 0],
             'city' => ['المدينة', 'City', 16, 0],
             'status' => ['الحالة', 'Status', 15, 0],
-            'rating' => ['التقييم (0-5)', 'Rating (0-5)', 13, 0],
+            'rating' => ['متوسط التقييم (للقراءة فقط)', 'Average rating (read-only)', 18, 0],
             'services' => ['الخدمات والمنتجات (افصل بينها بـ ; )', 'Services & products (separate with ;)', 62, 0],
             'notes' => ['ملاحظات', 'Notes', 42, 0],
             'role' => ['النوع (يُحدَّد تلقائيًا)', 'Type (set automatically)', 22, 1],
@@ -53,7 +53,7 @@ function vxl_alias(): array
     return [
         'c' => ['code' => ['كود المورد', 'الكود', 'vendor code', 'code'], 'name' => ['الشركة', 'اسم المورد', 'المورد', 'الاسم', 'company', 'vendor', 'vendor name', 'name'],
             'domain' => ['الموقع', 'الموقع الإلكتروني', 'الموقع الالكتروني', 'website', 'site', 'url'], 'email' => ['الإيميل', 'البريد', 'البريد الإلكتروني', 'email', 'e-mail'],
-            'phone' => ['الهاتف', 'الجوال', 'رقم الهاتف', 'رقم الجوال', 'phone', 'mobile', 'tel'], 'country' => ['البلد'], 'city' => [], 'status' => [], 'rating' => ['التقييم', 'rating'],
+            'phone' => ['الهاتف', 'الجوال', 'رقم الهاتف', 'رقم الجوال', 'phone', 'mobile', 'tel'], 'country' => ['البلد'], 'city' => [], 'status' => [], 'rating' => ['التقييم', 'rating', 'التقييم (0-5)', 'rating (0-5)'],
             'services' => ['الخدمات والمنتجات', 'الخدمات', 'المجالات', 'المجال', 'التخصصات', 'services', 'products', 'services & products', 'fields', 'scopes'], 'notes' => ['ملاحظة', 'note'], 'role' => ['النوع', 'type', 'role']],
         'p' => ['pcode' => [], 'ccode' => ['كود المورد', 'vendor code'], 'company' => ['الشركة', 'اسم المورد', 'المورد', 'company', 'vendor', 'vendor name'], 'name' => ['الاسم', 'الشخص', 'اسم جهة الاتصال', 'جهة الاتصال', 'الاسم الكامل', 'name', 'person', 'contact name', 'contact person', 'contact', 'full name'],
             'title' => ['المسمى', 'الوظيفة', 'title', 'position'], 'email' => ['البريد', 'البريد الإلكتروني', 'إيميل الشخص', 'e-mail'], 'phone' => ['الجوال', 'الهاتف', 'واتساب', 'رقم الجوال', 'mobile', 'phone', 'whatsapp'],
@@ -371,12 +371,6 @@ function vxl_plan(int $wid, string $path): array
             if (!$st) $bad = sprintf($T(['الحالة «%s» غير معروفة. المقبول: %s.', 'The status "%s" is unknown. Accepted: %s.']), $cut($v, 40), implode($T(['، ', ', ']), array_map($T, array_values(vxl_status()))));
             elseif ($old) { if ($st !== (string)$old['status']) { $set['status'] = $st; $ch[] = ['f' => $T($F['status']), 'a' => $T(vxl_status()[$old['status']] ?? [$old['status'], $old['status']]), 'b' => $T(vxl_status()[$st])]; } }
             else $set['status'] = $st;
-        }
-        if ($bad === '' && isset($has['rating']) && ($v = $g('rating')) !== '') {
-            if ($v === '-') $v = '0';
-            if (!preg_match('/^[0-5]$/', $v)) $bad = $T(['التقييم رقم صحيح من 0 إلى 5.', 'The rating is a whole number from 0 to 5.']);
-            elseif ($old) { if ((int)$v !== (int)$old['rating']) { $set['rating'] = (int)$v; $ch[] = ['f' => $T($F['rating']), 'a' => (string)(int)$old['rating'], 'b' => $v]; } }
-            else $set['rating'] = (int)$v;
         }
         $newSvc = [];
         if ($bad === '' && isset($has['services']) && ($v = $g('services')) !== '') {

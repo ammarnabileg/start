@@ -71,9 +71,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   pkQ.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addSvc(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pkShow(false); pkBox.focus(); } });
   dlg.addEventListener('click', function (e) { if (!document.getElementById('vd-pk').contains(e.target) && !pkPop.classList.contains('hidden')) pkShow(false); });
   // التقييم
-  var stars = document.getElementById('vd-stars');
-  function drawStars(n) { f.rating.value = n; stars.querySelectorAll('[data-r]').forEach(function (b) { b.classList.toggle('on', +b.dataset.r <= n); b.setAttribute('aria-pressed', String(+b.dataset.r === +n)); }); }
-  stars.addEventListener('click', function (e) { var b = e.target.closest('[data-r]'); if (b) { drawStars(+b.dataset.r === +f.rating.value ? 0 : +b.dataset.r); mark(); } });
+  function drawStars(n) { f.rating.value = n; }
 
   // القطاعات أعلى النافذة: من خدمات الشركة، أو خدمات من يوزّع لهم، بحسب نطاق كل خدمة في قاعدة المعرفة
   var secB = document.createElement('div'), secOf = [], secOn = 0; secB.id = 'vd-sec'; secB.className = 'vd-secs'; secB.hidden = true;
