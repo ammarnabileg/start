@@ -57,3 +57,4 @@
 @media(max-width:640px){#mi .ms-zn{display:none}}
 .ms-bt{display:contents}
 @media(min-width:1000px){.ms-bt{display:block;position:sticky;bottom:-.6rem;z-index:3;flex:none;margin:auto -.75rem -.6rem;padding:.3rem .75rem .6rem;background:rgb(var(--surface));border-top:1px solid rgb(var(--ink-200))}#mi .mb-cl{margin:0;width:100%}#mi .mb-acc{border:0;padding-top:.2rem}#mi.nc .ms-bt{margin-inline:-12px;padding-inline:12px}#mi.nc .mb-pv{display:none}}
+.mb-fb .mi-mu{overflow-wrap:anywhere;padding:.4rem .75rem}#mi .mb-nav{min-width:0;overflow-x:hidden}

@@ -124,11 +124,11 @@ function uc_ms_auth_url(int $uid, bool $share = false, string $via = ''): string
         'response_mode' => 'query', 'scope' => $via !== '' ? UC_MS_VIA : 'offline_access openid email User.Read Mail.Send Mail.Read', 'state' => $st, 'prompt' => 'select_account']);
 }
 /** خطأ في تطبيق الشركة نفسه (السر أو المعرّف)، لا في ربط العضو. '' = ليس كذلك */
-function uc_ms_why(Throwable $e): string { return preg_match('/invalid_client|AADSTS(7000215|7000222|700016)\b/', $e->getMessage()) ? t('تكامل Microsoft في شركتك يحتاج إلى تحديث بياناته من «التكاملات». لا حاجة إلى إعادة ربط حسابك.') : ''; }
+function uc_ms_why(Throwable $e): string { return preg_match('/invalid_client|AADSTS(7000215|7000222|700016|50011)\b/', $e->getMessage()) ? t('تكامل Microsoft في شركتك يحتاج إلى تحديث بياناته من «التكاملات». لا حاجة إلى إعادة ربط حسابك.') : ''; }
 function uc_ms_token(array $post, ?int $wid = null): array
 {
     $c = uc_ms_cfg($wid); if ($c['id'] === '' || $c['tenant'] === '') throw new MailException(t('ألغت الشركة تكامل Microsoft الذي رُبط به بريدك. أعد ربط بريدك من «حسابي».')); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret'], 'redirect_uri' => uc_ms_redirect()] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret']] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['redirect_uri' => uc_ms_redirect(), 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط، وبلا عنوان الموقع: إرساله يُسقط كل ربط قائم إن تغيّر الدومين
     $j = json_decode((string)curl_exec($ch), true) ?: []; curl_close($ch);
     if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
     return $j;
@@ -136,7 +136,7 @@ function uc_ms_token(array $post, ?int $wid = null): array
 /** رسالة خطأ تُعرض للمستخدم: رد Microsoft الخام يُسجَّل برقمه فقط ولا يُعرض */
 function uc_ms_say(Throwable $e): string
 {
-    $m = $e->getMessage(); if (!preg_match('/^Microsoft (\d+)/', $m, $x)) return $m;
+    $m = $e->getMessage(); if (preg_match('/AADSTS\d+/', $m, $x)) { error_log('ms: ' . $x[0]); return uc_ms_why($e) ?: t('انتهى ربط بريدك مع Microsoft. أعد ربطه من «حسابي».'); } if (!preg_match('/^Microsoft (\d+)/', $m, $x)) return $m;
     error_log('ms: ' . $x[1]); $c = (int)$x[1];
     if ($c === 401 || $c === 403) return t('رفضت Microsoft هذا الإجراء على حسابك.');
     return $c === 429 ? t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.') : t('لم ترد Microsoft الآن. حاول مرة أخرى بعد قليل.');
