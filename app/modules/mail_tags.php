@@ -66,13 +66,15 @@ function mt_pins(int $wid, int $uid, array $bx): array
 /** النشرات والرسائل الآلية: من عنوان المرسل أو صيغة إلغاء الاشتراك في المعاينة */
 function mt_bulk(string $e, string $s): bool { return preg_match(MF_BOT, $e) || preg_match('/^(marketing|campaigns?|promo(tions?)?|offers?|deals|mailer|news[a-z]*|digest|community|events?|webinars?)[@._+-]/i', $e) || preg_match('/@(e?mail|news|newsletters?|mailer|mkt|marketing|campaigns?|em|e|t|go|info)\.[^@]+\.[a-z]{2,}$/i', $e) || preg_match(MF_BULK, $s); }
 function mt_class(array $x): string { return $x['k'] !== '' ? $x['k'] : (mt_bulk($x['f']['e'], $x['s'] . ' ' . $x['p']) ? 'n' : 'o'); }
+/** المرسل قد يكون عميلًا وموردًا معًا، فيظهر في التبويبين */
+function mt_in(array $x, string $tab): bool { return mt_class($x) === $tab || ($tab === 'c' && !empty($x['cl'])); }
 /** تبويب من الوارد: نقرأ 100 رسالة في المرة ونتوقف عند 25 مطابقة أو 600 رسالة */
 function mt_tab(int $uid, string $em, array $f, string $skip, string $tab): array
 {
     $off = max(0, (int)$skip); $o = []; $nx = ''; $t0 = microtime(true); $r = [];
     for ($n = 0; $n < 6; $n++) {
         $r = mi_list($uid, $em, $f, (string)$off, 100);
-        foreach ($r['items'] as $i => $x) { if (mt_class($x) === $tab) $o[] = $x; if (count($o) >= MI_PAGE) { $last = $i === count($r['items']) - 1; $nx = $last ? $r['next'] : (string)($off + $i + 1); break 2; } }
+        foreach ($r['items'] as $i => $x) { if (mt_in($x, $tab)) $o[] = $x; if (count($o) >= MI_PAGE) { $last = $i === count($r['items']) - 1; $nx = $last ? $r['next'] : (string)($off + $i + 1); break 2; } }
         $nx = $r['next']; $off += 100; if ($nx === '' || microtime(true) - $t0 > 15) break;
     }
     return ['items' => $o, 'td' => $r['td'], 'yd' => $r['yd'], 'total' => null, 'next' => $nx, 'pins' => []];
