@@ -3,7 +3,9 @@
  *  يُحفظ الاسم والبريد وعدد الرسائل، والمسمى والهاتف من التوقيع. لا يُحفظ عنوان رسالة ولا نصها */
 const MPL_KEEP = 30;   // يومًا تبقى المراجعة
 const MPL_TOP = 500;   // رسالة في كل طلب
-const MPL_SIG = 5000;  // أكثر عدد توقيعات تُقرأ في السحبة
+const MPL_SIG = 5000;  // أكثر عدد أشخاص تُقرأ رسائلهم في السحبة
+const MPL_MSG = 5;     // رسائل تُقرأ لكل شخص
+const MPL_DOCS = 200;  // مستندات تُقرأ في السحبة
 
 function mpl_on(int $wid): bool { return setting('mail_pull_' . $wid, '0') === '1'; }
 /** القائمتان اللتان يحق للعضو السحب إليهما: v الموردون والموزعون، t الشركات المستهدفة */
@@ -13,11 +15,14 @@ function mpl_kinds(): array
 }
 function mpl_db(): void
 {
-    if (setting('mail_pull_db', '') === '1') return; if (!ai_lock('mpl_db', 0, 10)) throw new RuntimeException(t('تعذّر الحفظ. حاول مرة أخرى.'));
+    if (setting('mail_pull_db', '') === '2') return; if (!ai_lock('mpl_db', 0, 10)) throw new RuntimeException(t('تعذّر الحفظ. حاول مرة أخرى.'));
     try {
         db()->exec("CREATE TABLE IF NOT EXISTS mail_pulls (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, box_id INT NOT NULL, box VARCHAR(190) NOT NULL, kind CHAR(1) NOT NULL, shared TINYINT(1) NOT NULL DEFAULT 0, status VARCHAR(6) NOT NULL DEFAULT 'run', phase TINYINT NOT NULL DEFAULT 0, since INT UNSIGNED NOT NULL, cur VARCHAR(40) NOT NULL DEFAULT '', edge TEXT NULL, skipf TEXT NULL, seen INT UNSIGNED NOT NULL DEFAULT 0, had INT UNSIGNED NOT NULL DEFAULT 0, sig INT UNSIGNED NOT NULL DEFAULT 0, fails TINYINT UNSIGNED NOT NULL DEFAULT 0, err VARCHAR(300) NOT NULL DEFAULT '', beat INT UNSIGNED NOT NULL DEFAULT 0, made INT UNSIGNED NOT NULL, done_at INT UNSIGNED NOT NULL DEFAULT 0, KEY ws (workspace_id, status), KEY made (made)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         db()->exec("CREATE TABLE IF NOT EXISTS mail_pull_rows (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, pull_id INT UNSIGNED NOT NULL, email VARCHAR(190) NOT NULL, name VARCHAR(160) NOT NULL DEFAULT '', title VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(40) NOT NULL DEFAULT '', co_id INT UNSIGNED NOT NULL, co VARCHAR(190) NOT NULL DEFAULT '', n_in INT UNSIGNED NOT NULL DEFAULT 0, n_out INT UNSIGNED NOT NULL DEFAULT 0, n_cc INT UNSIGNED NOT NULL DEFAULT 0, last INT UNSIGNED NOT NULL DEFAULT 0, mid VARCHAR(400) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '', sug TINYINT(1) NOT NULL DEFAULT 0, dup VARCHAR(16) NOT NULL DEFAULT '', st TINYINT NOT NULL DEFAULT 0, UNIQUE KEY one (pull_id, email), KEY co (pull_id, st, co_id)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-        save_setting('mail_pull_db', '1');
+        $c = function (string $t): array { return db()->query("SHOW COLUMNS FROM $t")->fetchAll(PDO::FETCH_COLUMN); }; $a = $c('mail_pulls'); $b = $c('mail_pull_rows');
+        foreach (['ev' => 'MEDIUMTEXT NULL', 'reg' => 'MEDIUMTEXT NULL', 'docs' => 'INT UNSIGNED NOT NULL DEFAULT 0'] as $k => $v) if (!in_array($k, $a, true)) db()->exec("ALTER TABLE mail_pulls ADD $k $v");
+        if (!in_array('x', $b, true)) db()->exec('ALTER TABLE mail_pull_rows ADD x TEXT NULL'); if (!in_array('mids', $b, true)) { db()->exec('ALTER TABLE mail_pull_rows ADD mids TEXT NULL'); db()->exec("UPDATE mail_pull_rows SET mids = CONCAT('i ', mid, '\n') WHERE mid <> ''"); }
+        save_setting('mail_pull_db', '2');
     } finally { ai_unlock('mpl_db', 0); }
 }
 
@@ -67,7 +72,7 @@ function mpl_list(): array
 /** ما يلزم زر الشريط عند فتح الصفحة: سحب جارٍ، وعدد من ينتظر المراجعة */
 function mpl_badge(): ?array
 {
-    $k = mpl_kinds(); if (!$k) return null; $o = ['k' => $k, 'n' => 0, 'run' => 0]; if (setting('mail_pull_db', '') !== '1') return $o;
+    $k = mpl_kinds(); if (!$k) return null; $o = ['k' => $k, 'n' => 0, 'run' => 0]; if (setting('mail_pull_db', '') === '') return $o;
     foreach (mpl_list() as $r) { $o['n'] += $r['s'] === 'done' ? $r['n'] : 0; if ($r['s'] === 'run' && $r['me']) $o['run'] = 1; } return $o;
 }
 
@@ -110,29 +115,31 @@ function mpl_run(int $id, int $secs): void
 function mpl_page(array &$r, callable $save): bool
 {
     $bi = (int)$r['box_id']; $em = (string)$r['box']; $f = 'receivedDateTime ge ' . gmdate('Y-m-d\TH:i:s\Z', (int)$r['since']) . ($r['cur'] !== '' ? ' and receivedDateTime le ' . $r['cur'] : '');
-    $top = (int)$r['fails'] ? 100 : MPL_TOP; $j = mi_get($bi, $em, uc_ms_root(uc_mail_get($bi, $em)) . '/messages?$top=' . $top . '&$select=id,from,toRecipients,ccRecipients,bccRecipients,receivedDateTime,isDraft,parentFolderId&$orderby=receivedDateTime%20desc&$filter=' . rawurlencode($f));
+    $top = (int)$r['fails'] ? 100 : MPL_TOP; $j = mi_get($bi, $em, uc_ms_root(uc_mail_get($bi, $em)) . '/messages?$top=' . $top . '&$select=id,from,toRecipients,ccRecipients,bccRecipients,receivedDateTime,isDraft,parentFolderId,subject,hasAttachments&$orderby=receivedDateTime%20desc&$filter=' . rawurlencode($f));
     return mpl_take($r, (array)($j['value'] ?? []), $top, $save);
 }
 /** يجمع عناوين صفحة رسائل ويحفظ الموضع معها في معاملة واحدة، فلا يُعد أحد مرتين عند الاستكمال */
 function mpl_take(array &$r, array $l, int $top, callable $save): bool
 {
-    static $memo = []; $em = (string)$r['box']; $k = (string)$r['kind']; $edge = array_flip((array)json_decode((string)$r['edge'], true)); $bad = array_flip((array)json_decode((string)$r['skipf'], true)); $A = []; $n = 0; $lt = (string)$r['cur'];
+    static $memo = []; $em = (string)$r['box']; $k = (string)$r['kind']; $edge = array_flip((array)json_decode((string)$r['edge'], true)); $bad = array_flip((array)json_decode((string)$r['skipf'], true)); $A = []; $n = 0; $lt = (string)$r['cur']; $ev = '';
     foreach ($l as $x) {
         $id = (string)($x['id'] ?? ''); $lt = (string)($x['receivedDateTime'] ?? $lt); if ($id === '' || isset($edge[$id])) continue; $n++; if (!empty($x['isDraft']) || isset($bad[(string)($x['parentFolderId'] ?? '')])) continue;
-        $ts = (int)strtotime($lt); $fr = mb_strtolower(mi_who((array)($x['from'] ?? []))['e']); $mine = $fr === '' || strcasecmp($fr, $em) === 0; $got = [];
+        $ts = (int)strtotime($lt); $fr = mb_strtolower(mi_who((array)($x['from'] ?? []))['e']); $mine = $fr === '' || strcasecmp($fr, $em) === 0; $got = []; $sp = (bool)preg_match(MPS_OOO, (string)($x['subject'] ?? '')) || preg_match(MPS_LEFT, (string)($x['subject'] ?? '')) || preg_match(MPS_NEW, (string)($x['subject'] ?? '')); // رسالة تحمل بديلًا أو بريدًا جديدًا تُقرأ أولًا
+        if (strlen($id) < 400 && stripos((string)($x['@odata.type'] ?? ''), 'eventMessage') !== false && strlen((string)$r['ev']) + strlen($ev) < 120000) $ev .= $id . "\n";
         foreach (['n_in' => [$x['from'] ?? []], 'n_out' => $x['toRecipients'] ?? [], 'n_cc' => array_merge((array)($x['ccRecipients'] ?? []), (array)($x['bccRecipients'] ?? []))] as $w => $who) foreach (array_slice((array)$who, 0, 200) as $a) {
             $p = mi_who((array)$a); $e = mb_strtolower(trim($p['e'])); if ($e === '' || isset($got[$e]) || strlen($e) > 190) continue; $mk = $r['id'] . '|' . $e;
             if (!array_key_exists($mk, $memo)) $memo[$mk] = filter_var($e, FILTER_VALIDATE_EMAIL) && !mpl_robot($e) && !mpt_mine($e, $em) ? mpl_co($k, $e) : null; if (!($co = $memo[$mk])) continue; $got[$e] = 1;
             $w2 = $w === 'n_out' && !$mine ? 'n_cc' : $w; // مستلم في رسالة كتبها غيرك يُعد في نسخة
-            if (!isset($A[$e])) $A[$e] = ['name' => '', 'co' => $co, 'n_in' => 0, 'n_out' => 0, 'n_cc' => 0, 'last' => $ts, 'mid' => '']; $A[$e][$w2]++; $A[$e]['last'] = max($A[$e]['last'], $ts); if ($A[$e]['name'] === '' && strcasecmp($p['n'], $p['e']) !== 0) $A[$e]['name'] = mpl_name($p['n'], $e); if ($w === 'n_in' && $A[$e]['mid'] === '' && strlen($id) < 400) $A[$e]['mid'] = $id;
+            if (!isset($A[$e])) $A[$e] = ['name' => '', 'co' => $co, 'n_in' => 0, 'n_out' => 0, 'n_cc' => 0, 'last' => $ts, 'mids' => []]; $A[$e][$w2]++; $A[$e]['last'] = max($A[$e]['last'], $ts); if ($A[$e]['name'] === '' && strcasecmp($p['n'], $p['e']) !== 0) $A[$e]['name'] = mpl_name($p['n'], $e); if (strlen($id) < 400) { if ($w === 'n_in' && $sp) array_unshift($A[$e]['mids'], 's ' . $id); elseif ($w === 'n_in' && count($A[$e]['mids']) < MPL_MSG) $A[$e]['mids'][] = (empty($x['hasAttachments']) ? 'i ' : 'a ') . $id; elseif ($w === 'n_out' && $mine && count((array)$x['toRecipients']) === 1 && $A[$e]['name'] === '' && !preg_grep('/^o /', $A[$e]['mids'])) $A[$e]['mids'][] = 'o ' . $id; }
         }
     }
     $pdo = db(); $pdo->beginTransaction();
     try {
         foreach (array_chunk($A, 100, true) as $c) {
-            $v = []; foreach ($c as $e => $x) array_push($v, (int)$r['id'], $e, $x['name'], $x['co'][0], mb_substr($x['co'][1], 0, 190), $x['n_in'], $x['n_out'], $x['n_cc'], $x['last'], $x['mid']);
-            $pdo->prepare('INSERT INTO mail_pull_rows (pull_id, email, name, co_id, co, n_in, n_out, n_cc, last, mid) VALUES ' . implode(',', array_fill(0, count($c), '(?,?,?,?,?,?,?,?,?,?)')) . " ON DUPLICATE KEY UPDATE name = IF(name = '', VALUES(name), name), n_in = n_in + VALUES(n_in), n_out = n_out + VALUES(n_out), n_cc = n_cc + VALUES(n_cc), last = GREATEST(last, VALUES(last)), mid = IF(mid = '', VALUES(mid), mid)")->execute($v);
+            $v = []; foreach ($c as $e => $x) array_push($v, (int)$r['id'], $e, $x['name'], $x['co'][0], mb_substr($x['co'][1], 0, 190), $x['n_in'], $x['n_out'], $x['n_cc'], $x['last'], $x['mids'] ? implode("\n", array_slice($x['mids'], 0, MPL_MSG + 1)) . "\n" : '');
+            $pdo->prepare('INSERT INTO mail_pull_rows (pull_id, email, name, co_id, co, n_in, n_out, n_cc, last, mids) VALUES ' . implode(',', array_fill(0, count($c), '(?,?,?,?,?,?,?,?,?,?)')) . " ON DUPLICATE KEY UPDATE name = IF(name = '', VALUES(name), name), n_in = n_in + VALUES(n_in), n_out = n_out + VALUES(n_out), n_cc = n_cc + VALUES(n_cc), last = GREATEST(last, VALUES(last)), mids = IF(VALUES(mids) = '' OR CHAR_LENGTH(COALESCE(mids, '')) - CHAR_LENGTH(REPLACE(COALESCE(mids, ''), '\n', '')) >= " . MPL_MSG . " AND VALUES(mids) NOT LIKE 's %', mids, IF(VALUES(mids) LIKE 's %', CONCAT(VALUES(mids), COALESCE(mids, '')), CONCAT(COALESCE(mids, ''), VALUES(mids))))")->execute($v);
         }
+        if ($ev !== '') { $r['ev'] .= $ev; $pdo->prepare('UPDATE mail_pulls SET ev = ? WHERE id = ?')->execute([$r['ev'], (int)$r['id']]); }
         $r['seen'] = (int)$r['seen'] + $n; $r['fails'] = 0;
         if (count($l) < $top || !$n) { $r['phase'] = 1; $r['edge'] = null; mpl_mark($r); } else { $r['cur'] = $lt; $r['edge'] = json_encode(array_values(array_column(array_filter($l, function ($x) use ($lt) { return ($x['receivedDateTime'] ?? '') === $lt; }), 'id'))); }
         $ok = $save(); if ($ok) $pdo->commit(); else $pdo->rollBack(); return $ok; // أُوقف أثناء العمل
@@ -173,23 +180,87 @@ function mpl_mark(array $r): void
     $id = (int)$r['id']; $wid = (int)$r['workspace_id']; $pdo = db();
     $K = mpl_known((string)$r['kind'], $wid, $id); $l = []; $q = $pdo->prepare('SELECT id, email, co_id FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); foreach ($q->fetchAll() as $x) if (isset($K['e'][$K['c'] ? $x['co_id'] . '|' . $x['email'] : $x['email']])) $l[] = (int)$x['id'];
     foreach (array_chunk($l, 1000) as $c) $pdo->exec('UPDATE mail_pull_rows SET st = 3 WHERE id IN (' . implode(',', $c) . ')');
-    $q = $pdo->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 3'); $q->execute([$id]); $pdo->prepare('UPDATE mail_pulls SET had = ? WHERE id = ?')->execute([(int)$q->fetchColumn(), $id]);
+    $q = $pdo->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 3'); $q->execute([$id]); $pdo->prepare('UPDATE mail_pulls SET had = had + ? WHERE id = ?')->execute([(int)$q->fetchColumn(), $id]);
     // من استُبعد، أو ينتظر في مراجعة سابقة للبريد نفسه، لا يتكرر هنا
     $q = $pdo->prepare("SELECT DISTINCT r.email FROM mail_pull_rows r JOIN mail_pulls p ON p.id = r.pull_id WHERE p.workspace_id = ? AND p.kind = ? AND p.id <> ? AND r.st = 2 AND (p.user_id = ? OR p.box_id < 0 OR p.shared = 1)"); $q->execute([$wid, $r['kind'], $id, (int)$r['user_id']]);
     foreach (array_chunk($q->fetchAll(PDO::FETCH_COLUMN), 300) as $c) $pdo->prepare('DELETE FROM mail_pull_rows WHERE pull_id = ? AND st = 0 AND email IN (' . implode(',', array_fill(0, count($c), '?')) . ')')->execute(array_merge([$id], $c));
     $pdo->prepare('DELETE FROM mail_pull_rows WHERE pull_id = ? AND st = 3')->execute([$id]);
-    $q = $pdo->prepare('SELECT id, email, name, n_in, n_out FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); $s = []; $u = $pdo->prepare('UPDATE mail_pull_rows SET name = ? WHERE id = ?');
-    foreach ($q->fetchAll() as $x) { if ($x['name'] === '' && ($n = mpl_name('', $x['email'])) !== '') $u->execute([$n, $x['id']]); if (!mpl_team($x['email']) && ((int)$x['n_out'] > 0 || (int)$x['n_in'] > 1)) $s[] = (int)$x['id']; }
-    foreach (array_chunk($s, 1000) as $c) $pdo->exec('UPDATE mail_pull_rows SET sug = 1 WHERE id IN (' . implode(',', $c) . ')');
+    $q = $pdo->prepare('SELECT id, email, name, n_in, n_out, x FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); $s = []; $u = $pdo->prepare('UPDATE mail_pull_rows SET name = ? WHERE id = ?');
+    foreach ($q->fetchAll() as $x) { if ($x['name'] === '' && ($n = mpl_name('', $x['email'])) !== '') $u->execute([$n, $x['id']]); $z = json_decode((string)$x['x'], true) ?: []; if (!mpl_team($x['email']) && empty($z['left']) && empty($z['new']) && ((int)$x['n_out'] > 0 || (int)$x['n_in'] > 1)) $s[] = (int)$x['id']; }
+    $pdo->prepare('UPDATE mail_pull_rows SET sug = 0 WHERE pull_id = ?')->execute([$id]); foreach (array_chunk($s, 1000) as $c) $pdo->exec('UPDATE mail_pull_rows SET sug = 1 WHERE id IN (' . implode(',', $c) . ')');
 }
-/** المسمى والهاتف من توقيع آخر رسالة للشخص، بقواعد ثابتة. uniqueBody هو ما كتبه هو دون الرسائل المقتبسة */
+/** عنوان يخص شخصًا من شركات القائمة، ولم يُطلب استبعاده */
+function mpl_ok(array $r): callable
+{
+    static $m = []; $k = (string)$r['kind']; $em = (string)$r['box']; return function (string $e) use (&$m, $k, $em, $r): bool { $z = $r['id'] . '|' . $e; if (!isset($m[$z])) $m[$z] = strlen($e) <= 190 && filter_var($e, FILTER_VALIDATE_EMAIL) && strcasecmp($e, $em) !== 0 && !mpl_robot($e) && !mpt_mine($e, $em) && mpl_co($k, $e); return $m[$z]; };
+}
+/** يضيف من ذُكر في النص أو المرفق أو الدعوة، أو يكمل خاناته الفارغة إن كان موجودًا */
+function mpl_put(array $r, array $f): void
+{
+    static $q = null, $i = null, $u = null; if (!$q) { $q = db()->prepare('SELECT id, name, x FROM mail_pull_rows WHERE pull_id = ? AND email = ?'); $i = db()->prepare("INSERT IGNORE INTO mail_pull_rows (pull_id, email, name, co_id, co, last, x) VALUES (?, ?, ?, ?, ?, ?, ?)"); $u = db()->prepare("UPDATE mail_pull_rows SET name = IF(name = '', ?, name), x = ? WHERE id = ?"); }
+    foreach ($f as $e => $d) { $n = mb_substr((string)($d['n'] ?? ''), 0, 160); $at = (int)($d['at'] ?? 0); unset($d['n'], $d['at']); if ($n === '') $n = mpl_name('', $e); $q->execute([(int)$r['id'], $e]); $x = $q->fetch(); $q->closeCursor();
+        if ($x) { $o = json_decode((string)$x['x'], true) ?: []; unset($d['via']); $o['f'] = ($o['f'] ?? []) + $d; $u->execute([$n, json_encode($o, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), (int)$x['id']]); continue; }
+        if (!($co = mpl_co((string)$r['kind'], $e))) continue; $v = (string)($d['via'] ?? 'txt'); unset($d['via']); $i->execute([(int)$r['id'], $e, $n, $co[0], mb_substr($co[1], 0, 190), $at ?: (int)$r['made'], json_encode(['via' => $v, 'f' => $d], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]); }
+}
+/** المرحلة الثانية: الدعوات، ثم آخر رسائل كل شخص. القراءة بقواعد ثابتة، والنص لا يُحفظ */
 function mpl_sigs(array &$r, array $bx, callable $save): bool
 {
-    $q = db()->prepare("SELECT id, email, name, mid FROM mail_pull_rows WHERE pull_id = ? AND st = 0 AND mid <> '' ORDER BY sug DESC, n_out DESC, n_in DESC LIMIT 15"); $q->execute([(int)$r['id']]); $l = $q->fetchAll();
-    if (!$l || (int)$r['sig'] >= MPL_SIG) { db()->prepare("UPDATE mail_pull_rows SET mid = '' WHERE pull_id = ? AND mid <> ''")->execute([(int)$r['id']]); mpl_dups($r); $r['phase'] = 2; $r['status'] = 'done'; if (!$save()) return false; $q = db()->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([(int)$r['id']]); $n = (int)$q->fetchColumn(); db()->prepare('UPDATE mail_pulls SET done_at = ? WHERE id = ?')->execute([time(), (int)$r['id']]); if ($n) notif_add((int)$r['workspace_id'], (int)$r['user_id'], null, 'mail', ['اكتمل الربط بالسحب. أشخاص ينتظرون مراجعتك: %s', $n]); return true; }
-    $p = uc_ms_root(uc_mail_get($bx['id'], $bx['em'])); $rq = []; foreach ($l as $x) $rq[(string)$x['id']] = $p . '/messages/' . rawurlencode((string)$x['mid']) . '?$select=uniqueBody'; $b = mn_batch($bx, $rq); $u = db()->prepare("UPDATE mail_pull_rows SET mid = '', title = ?, phone = ? WHERE id = ?");
-    foreach ($l as $x) { $t = (string)($b[(string)$x['id']]['uniqueBody']['content'] ?? ''); if ($t !== '' && strtolower((string)($b[(string)$x['id']]['uniqueBody']['contentType'] ?? '')) === 'html') $t = vi_html_text(substr($t, 0, 600000)); $s = $t !== '' ? ms_sig((string)$x['name'], (string)$x['email'], mb_scrub($t, 'UTF-8')) : ['title' => '', 'phone' => '']; $u->execute([mb_substr($s['title'], 0, 160), strlen((string)preg_replace('/\D/', '', $s['phone'])) > 7 ? mb_substr($s['phone'], 0, 40) : '', (int)$x['id']]); }
-    $r['sig'] = (int)$r['sig'] + count($l); return $save();
+    $p = uc_ms_root(uc_mail_get($bx['id'], $bx['em'])); $ok = mpl_ok($r); $pdo = db();
+    if ((string)($r['ev'] ?? '') !== '') { // الدعوات: المنظّم وكل المدعوين
+        $l = array_values(array_filter(explode("\n", (string)$r['ev']))); $n = array_splice($l, 0, 20); $rq = []; foreach ($n as $z => $id) $rq['e' . $z] = $p . '/messages/' . rawurlencode($id) . '?$select=id&$expand=microsoft.graph.eventMessage/event($select=organizer,attendees)'; $f = [];
+        foreach (mn_batch($bx, $rq) as $j) foreach (array_slice(array_merge([$j['event']['organizer'] ?? []], (array)($j['event']['attendees'] ?? [])), 0, 200) as $a) { $w = mi_who((array)$a); $e = mb_strtolower(trim($w['e'])); if ($e !== '' && $ok($e)) $f[$e] = ['n' => strcasecmp($w['n'], $w['e']) !== 0 ? mpl_name($w['n'], $e) : '', 'via' => 'meet']; }
+        $pdo->beginTransaction(); try { mpl_put($r, $f); $r['ev'] = implode("\n", $l) . ($l ? "\n" : ''); $pdo->prepare('UPDATE mail_pulls SET ev = ? WHERE id = ?')->execute([$r['ev'], (int)$r['id']]); $k = $save(); $k ? $pdo->commit() : $pdo->rollBack(); return $k; } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    }
+    $q = $pdo->prepare("SELECT id, email, name, mids, x, co_id FROM mail_pull_rows WHERE pull_id = ? AND st = 0 AND mids <> '' ORDER BY sug DESC, n_out DESC, n_in DESC, id LIMIT 6"); $q->execute([(int)$r['id']]); $l = $q->fetchAll();
+    if (!$l || (int)$r['sig'] >= MPL_SIG) return mpl_finish($r, $save);
+    $rq = []; foreach ($l as $x) foreach (array_slice(array_filter(explode("\n", (string)$x['mids'])), 0, MPL_MSG + 1) as $z => $m) $rq[$x['id'] . '-' . $z . '-' . $m[0]] = $p . '/messages/' . rawurlencode(substr($m, 2)) . '?$select=id,subject,uniqueBody,body,hasAttachments' . ($m[0] === 'a' ? '&$expand=attachments($select=id,name,size,contentType,isInline)' : '');
+    $b = mn_batch($bx, $rq); $no = array_diff_key($rq, $b); if ($no) { sleep(2); $b += mn_batch($bx, $no); } if ($rq && !$b) { if ((int)$r['fails'] < 3) throw new RuntimeException(t('تعذّر الاتصال. تحقق من الإنترنت ثم حاول مرة أخرى.')); } // ما رفضته Microsoft مؤقتًا يُطلب مرة ثانية قبل تجاوزه
+    $f = []; $up = []; $docs = []; $t0 = time();
+    foreach ($l as $x) {
+        $em = (string)$x['email']; $nm = (string)$x['name']; $me = []; $o = json_decode((string)$x['x'], true) ?: [];
+        foreach ($rq as $k => $_) { if (strpos($k, $x['id'] . '-') !== 0 || !isset($b[$k])) continue; $j = $b[$k]; $tx = function (string $w) use ($j): string { return mps_text((string)($j[$w]['content'] ?? ''), strtolower((string)($j[$w]['contentType'] ?? '')) === 'html'); }; $own = $tx('uniqueBody');
+            if (substr($k, -1) === 'o') { if ($nm === '') $nm = mps_hello($own); continue; } $z = mps_read($nm, $em, ['own' => $own, 'all' => $tx('body'), 'sub' => mb_substr((string)($j['subject'] ?? ''), 0, 200)], $ok); $me[] = $z['me']; if ($z['left']) $o['left'] = 1; if ($z['new'] !== '') $o['new'] = $z['new'];
+            foreach ($z['f'] as $e => $d) { if ($d['via'] === 'new') $d['old'] = $em; elseif (in_array($d['via'], ['ooo', 'rep', 'int'], true)) $d['by'] = $nm !== '' ? $nm : $em; $f[$e] = ($f[$e] ?? []) + $d; }
+            foreach ((array)($j['attachments'] ?? []) as $a) { $an = (string)($a['name'] ?? ''); $sz = (int)($a['size'] ?? 0); if (preg_match('/\.vcf$/i', $an) && $sz < 400000 || empty($a['isInline']) && preg_match('/\.(pdf|docx|xlsx)$/i', $an) && $sz < 3500000 && count(array_filter($docs, function ($d) use ($x) { return $d[2] === (int)$x['co_id']; })) < 3) $docs[] = [$p . '/messages/' . rawurlencode((string)$j['id']) . '/attachments/' . rawurlencode((string)$a['id']), $an, (int)$x['co_id']]; } }
+        $up[] = [$x, $nm, $me, $o];
+    }
+    $pdo->beginTransaction();
+    try {
+        $u = $pdo->prepare("UPDATE mail_pull_rows SET mids = '', name = ?, title = ?, phone = ?, x = ? WHERE id = ?");
+        foreach ($up as [$x, $nm, $me, $o]) { $v = mps_vote($me); if (count(preg_split('/\s+/u', trim($nm))) < 2 && ($z = $v['ne'] ?? $v['na'] ?? '') !== '') $nm = $z; $o['f'] = array_diff_key($v, ['v' => 1]) + ($o['f'] ?? []); if (!empty($v['v'])) $o['v'] = $v['v']; $u->execute([mb_substr($nm, 0, 160), mb_substr((string)($o['f']['title'] ?? ''), 0, 160), mb_substr((string)($o['f']['mob'] ?? $o['f']['off'] ?? ''), 0, 40), json_encode($o, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), (int)$x['id']]); }
+        mpl_put($r, $f); $r['sig'] = (int)$r['sig'] + count($l); $k = $save(); $k ? $pdo->commit() : $pdo->rollBack();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    if (!$k || !$docs) return $k; $f = []; // الأشخاص حُفظوا، فملف معطوب لا يعيد قراءتهم ولا يوقف السحب
+    foreach ($docs as [$url, $an, $co]) { if ((int)$r['docs'] >= MPL_DOCS || time() - $t0 > 20) break; $r['docs'] = (int)$r['docs'] + 1; try { $raw = base64_decode((string)(mi_get($bx['id'], $bx['em'], $url)['contentBytes'] ?? ''), true); } catch (RuntimeException $e) { continue; } if (!$raw) continue;
+        if (preg_match('/\.vcf$/i', $an)) { foreach (mps_vcf($raw) as $e => $d) if ($ok($e)) $f[$e] = $d + ($f[$e] ?? []); continue; }
+        $t = tempnam(sys_get_temp_dir(), 'mpl'); try { file_put_contents($t, $raw); $d = mps_doc(vendors_q_text($t, $an), $ok); } catch (Throwable $e) { $d = ['f' => [], 'cr' => [], 'vat' => []]; } finally { @unlink($t); }
+        foreach ($d['f'] as $e => $v) $f[$e] = ($f[$e] ?? []) + $v; $g = json_decode((string)($r['reg'] ?? ''), true) ?: []; foreach (['cr', 'vat'] as $k) foreach (array_slice($d[$k], 0, 4) as $v) $g[$k][$v][$co] = ($g[$k][$v][$co] ?? 0) + 1; $r['reg'] = json_encode($g); }
+    mpl_put($r, $f); $pdo->prepare('UPDATE mail_pulls SET docs = ?, reg = ? WHERE id = ?')->execute([(int)$r['docs'], $r['reg'] ?? null, (int)$r['id']]); return true;
+}
+/** الختام: خانات من ذُكروا، ثم المسجّلون والمكررون، ثم التنبيه */
+function mpl_finish(array &$r, callable $save): bool
+{
+    $id = (int)$r['id']; $pdo = db(); $q = $pdo->prepare("SELECT id, title, phone, x FROM mail_pull_rows WHERE pull_id = ? AND st = 0 AND x IS NOT NULL AND (title = '' OR phone = '')"); $q->execute([$id]); $u = $pdo->prepare("UPDATE mail_pull_rows SET mids = '', title = ?, phone = ? WHERE id = ?");
+    foreach ($q->fetchAll() as $x) { $f = (json_decode((string)$x['x'], true) ?: [])['f'] ?? []; $t = $x['title'] ?: (string)($f['title'] ?? ''); $p = $x['phone'] ?: (string)($f['mob'] ?? $f['off'] ?? ''); if ($t !== $x['title'] || $p !== $x['phone']) $u->execute([mb_substr($t, 0, 160), mb_substr($p, 0, 40), (int)$x['id']]); }
+    $pdo->prepare("UPDATE mail_pull_rows SET mids = '' WHERE pull_id = ?")->execute([$id]); mpl_mark($r); mpl_dups($r); $r['phase'] = 2; $r['status'] = 'done'; if (!$save()) return false;
+    $q = $pdo->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); $n = (int)$q->fetchColumn(); $pdo->prepare('UPDATE mail_pulls SET done_at = ? WHERE id = ?')->execute([time(), $id]); if ($n) notif_add((int)$r['workspace_id'], (int)$r['user_id'], null, 'mail', ['اكتمل الربط بالسحب. أشخاص ينتظرون مراجعتك: %s', $n]); return true;
+}
+/** السجل التجاري والرقم الضريبي للشركة: رقم ظهر عند أكثر من شركة هو رقم شركتك أنت، وأكثر من رقم للشركة الواحدة لا يُعتمد */
+function mpl_reg(array $r, int $co): array
+{
+    $o = []; foreach (json_decode((string)($r['reg'] ?? ''), true) ?: [] as $k => $l) { $c = []; foreach ($l as $v => $by) if (count($by) === 1 && isset($by[$co])) $c[] = (string)$v; if (count($c) === 1) $o[$k] = $c[0]; } return $o;
+}
+/** بيانات الشخص الإضافية كما تُعرض وتُحفظ */
+function mpl_x(array $x): array
+{
+    $o = json_decode((string)($x['x'] ?? ''), true) ?: []; $f = $o['f'] ?? []; $r = []; foreach (['dept', 'off', 'ext', 'fax', 'wa', 'li', 'web', 'addr', 'city', 'country', 'by', 'old'] as $k) if (is_string($f[$k] ?? null) && $f[$k] !== '') $r[$k] = $f[$k]; if (($r['off'] ?? '') === (string)$x['phone']) unset($r['off']);
+    foreach (['na', 'ne'] as $k) if (($f[$k] ?? '') !== '' && mpl_same($f[$k]) !== mpl_same((string)$x['name']) && preg_match('/\p{Arabic}/u', $f[$k]) !== preg_match('/\p{Arabic}/u', (string)$x['name'])) $r['alt'] = $f[$k];
+    if (!empty($o['via'])) $r['via'] = $o['via']; if (!empty($o['left'])) $r['left'] = 1; if (!empty($o['new'])) $r['new'] = $o['new']; if (!empty($o['v'])) $r['v'] = $o['v']; return $r;
+}
+/** ما لا خانة له يُحفظ في الملاحظات بأسمائه */
+function mpl_note(array $d): string
+{
+    $o = []; foreach (['alt' => t('الاسم الآخر'), 'dept' => t('القسم'), 'off' => t('المكتب'), 'ext' => t('التحويلة'), 'fax' => t('الفاكس'), 'wa' => t('واتساب'), 'addr' => t('العنوان'), 'old' => t('بريده السابق')] as $k => $n) if (!empty($d[$k])) $o[] = $n . ': ' . $d[$k]; return mb_substr(implode("\n", $o), 0, 900);
 }
 
 /** المراجعة: 12 شركة في الصفحة، و30 شخصًا من كل شركة ثم الباقي بالطلب */
@@ -197,10 +268,10 @@ function mpl_open(int $id, array $g): array
 {
     $r = mpl_get($id); $s = trim(in_str($g, 'q', 80)); $off = max(0, min(100000, (int)in_str($g, 'off', 6))); $co = (int)in_str($g, 'co', 10); $w = 'pull_id = ? AND st = 0'; $a = [$id];
     if ($s !== '') { $w .= ' AND (email LIKE ? OR name LIKE ? OR co LIKE ?)'; $k = '%' . addcslashes($s, '%_\\') . '%'; array_push($a, $k, $k, $k); }
-    $ppl = function (int $c, int $o, int $n) use ($w, $a): array { $q = db()->prepare("SELECT * FROM mail_pull_rows WHERE $w AND co_id = ? ORDER BY sug DESC, n_out DESC, n_in DESC, id LIMIT $o, $n"); $q->execute(array_merge($a, [$c])); return array_map(function ($x) { return ['i' => (int)$x['id'], 'n' => (string)$x['name'], 'e' => (string)$x['email'], 't' => (string)$x['title'], 'p' => (string)$x['phone'], 'c' => [(int)$x['n_in'], (int)$x['n_out'], (int)$x['n_cc']], 'd' => fmt_date(gmdate('Y-m-d H:i:s', (int)$x['last']), 'd/m/Y'), 's' => (int)$x['sug'], 'du' => mpl_who((string)$x['dup']), 'g' => mpl_team((string)$x['email']) ? 1 : 0]; }, $q->fetchAll()); };
+    $ppl = function (int $c, int $o, int $n) use ($w, $a): array { $q = db()->prepare("SELECT * FROM mail_pull_rows WHERE $w AND co_id = ? ORDER BY sug DESC, n_out DESC, n_in DESC, id LIMIT $o, $n"); $q->execute(array_merge($a, [$c])); return array_map(function ($x) { return ['i' => (int)$x['id'], 'n' => (string)$x['name'], 'e' => (string)$x['email'], 'x' => mpl_x($x), 't' => (string)$x['title'], 'p' => (string)$x['phone'], 'c' => [(int)$x['n_in'], (int)$x['n_out'], (int)$x['n_cc']], 'd' => fmt_date(gmdate('Y-m-d H:i:s', (int)$x['last']), 'd/m/Y'), 's' => (int)$x['sug'], 'du' => mpl_who((string)$x['dup']), 'g' => mpl_team((string)$x['email']) ? 1 : 0]; }, $q->fetchAll()); };
     if ($co) return ['p' => $ppl($co, $off, 200)];
     $q = db()->prepare("SELECT co_id, MAX(co) co, COUNT(*) n, SUM(sug) s FROM mail_pull_rows WHERE $w GROUP BY co_id ORDER BY s DESC, n DESC, co_id LIMIT $off, 13"); $q->execute($a); $l = $q->fetchAll(); $o = ['more' => count($l) > 12, 'l' => []];
-    foreach (array_slice($l, 0, 12) as $c) $o['l'][] = ['i' => (int)$c['co_id'], 'n' => (string)$c['co'], 'c' => (int)$c['n'], 'u' => $r['kind'] === 'v' ? url('vendors') . '#v=' . (int)$c['co_id'] : url('crm', ['open' => (int)$c['co_id']]), 'p' => $ppl((int)$c['co_id'], 0, 30)];
+    foreach (array_slice($l, 0, 12) as $c) $o['l'][] = ['i' => (int)$c['co_id'], 'n' => (string)$c['co'], 'c' => (int)$c['n'], 'u' => $r['kind'] === 'v' ? url('vendors') . '#v=' . (int)$c['co_id'] : url('crm', ['open' => (int)$c['co_id']]), 'rg' => ($g2 = mpl_reg($r, (int)$c['co_id'])) + ($g2 && mpl_regok((string)$r['kind'], (int)$c['co_id']) ? ['ok' => 1] : []), 'p' => $ppl((int)$c['co_id'], 0, 30)];
     if (!$off) { $q = db()->prepare("SELECT id, co_id, sug FROM mail_pull_rows WHERE $w"); $q->execute($a); $o['all'] = array_map(function ($x) { return [(int)$x['id'], (int)$x['co_id'], (int)$x['sug']]; }, $q->fetchAll(PDO::FETCH_ASSOC)); } // أرقام فقط، ليعمل التحديد على كل الصفحات
     return $o;
 }
@@ -213,20 +284,31 @@ function mpl_add(int $id, string $json): array
     try {
         $q = db()->prepare('SELECT * FROM mail_pull_rows WHERE pull_id = ? AND st = 0 AND id IN (' . implode(',', $ids) . ')'); $q->execute([$id]); $set = db()->prepare('UPDATE mail_pull_rows SET st = ? WHERE id = ? AND st = 0');
         foreach ($q->fetchAll() as $x) {
-            $e = (string)$x['email']; $co = mpl_co($k, $e); if (!$co) { $gone++; $set->execute([4, (int)$x['id']]); continue; } $nm = $x['name'] !== '' ? (string)$x['name'] : $e; $ph = (string)$x['phone'];
+            $e = (string)$x['email']; $co = mpl_co($k, $e); if (!$co) { $gone++; $set->execute([4, (int)$x['id']]); continue; } $nm = $x['name'] !== '' ? (string)$x['name'] : $e; $ph = (string)$x['phone']; $d = mpl_x($x); $nt = mpl_note($d);
             if ($k === 'v') {
                 $c = db()->prepare('SELECT 1 FROM vendor_contacts WHERE workspace_id = ? AND vendor_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1'); $c->execute([$wid, $co[0], $e]);
-                if ($c->fetchColumn()) $had++; else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$co[0], $wid, $nm, $x['title'] ?: null, $e, $ph ?: null, $ph !== '' || $x['title'] !== '' ? t('أُضيف من البريد. المسمى والهاتف من توقيعه.') : null]); $n++; }
+                if ($c->fetchColumn()) $had++; else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$co[0], $wid, $nm, $x['title'] ?: null, $e, $ph ?: null, $d['li'] ?? null, trim(t('أُضيف من البريد.') . "\n" . $nt)]); $n++; }
             } else {
                 $p = ['name' => $nm, 'company' => $co[1], 'title' => $x['title'], 'email' => $e, 'phone' => $ph, 'both' => 1];
                 try { try { $l = ms_lead_add($p); } catch (RuntimeException $z) { if ($ph === '') throw $z; $l = ms_lead_add(['phone' => ''] + $p); } // رقم مسجّل لغيره: قد يكون رقم الشركة
-                    if (empty($l['merged'])) { db()->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL')->execute([$co[0], (int)$l['id'], $wid]); $n++; } else $had++;
+                    if (empty($l['merged'])) { db()->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL')->execute([$co[0], (int)$l['id'], $wid]); if (!empty($d['li']) || !empty($d['country'])) db()->prepare('UPDATE crm_leads SET linkedin = COALESCE(NULLIF(linkedin, \'\'), ?), country = COALESCE(NULLIF(country, \'\'), ?) WHERE id = ? AND workspace_id = ?')->execute([$d['li'] ?? null, $d['country'] ?? null, (int)$l['id'], $wid]); if ($nt !== '') crm_act_add((int)$l['id'], 'note', $nt); $n++; } else $had++;
                 } catch (RuntimeException $z) { $had++; }
             }
             $set->execute([1, (int)$x['id']]);
         }
     } finally { ai_unlock('mpl_add', $wid); }
     if ($n) log_activity($k === 'v' ? 'vendors.contact' : 'crm.lead_add', t('الربط بالسحب') . ' · ' . $n); $q = db()->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); return ['n' => $n, 'had' => $had, 'gone' => $gone, 'left' => (int)$q->fetchColumn()];
+}
+/** من يعدّل ملف الشركة: الموردون بصلاحية تعديلهم، والمستهدفة لصاحبها أو لمدير العملاء */
+function mpl_regok(string $k, int $co): bool
+{
+    if ($k === 'v') return can('vendors.edit'); if (can('crm.manage')) return true; $q = db()->prepare('SELECT owner_id FROM crm_companies WHERE id = ? AND workspace_id = ?'); $q->execute([$co, (int)ws('id')]); $o = $q->fetchColumn(); return $o !== false && (int)$o === (int)(current_user()['id'] ?? 0);
+}
+/** يحفظ السجل التجاري والرقم الضريبي في ملف الشركة، دون مسح ما كُتب فيه */
+function mpl_regsave(int $id, int $co): array
+{
+    $r = mpl_get($id); $g = mpl_reg($r, $co); if (!$g) throw new RuntimeException(t('لا توجد أرقام لحفظها.')); if (!mpl_regok((string)$r['kind'], $co)) throw new RuntimeException(t('ليست لديك صلاحية الإضافة إلى هذه القائمة.')); $wid = (int)ws('id'); [$tb, $cl, $mx] = $r['kind'] === 'v' ? ['vendors', 'notes', 5000] : ['crm_companies', 'about', 500]; $q = db()->prepare("SELECT $cl FROM $tb WHERE id = ? AND workspace_id = ?"); $q->execute([$co, $wid]); $o = $q->fetchColumn(); if ($o === false) throw new RuntimeException(t('لم نجد هذه الشركة.'));
+    $a = []; foreach (['cr' => t('السجل التجاري'), 'vat' => t('الرقم الضريبي')] as $k => $n) if (isset($g[$k]) && strpos((string)$o, $g[$k]) === false) $a[] = $n . ': ' . $g[$k]; $v = trim($o . "\n" . implode("\n", $a)); if (mb_strlen($v) > $mx) throw new RuntimeException(t('خانة الملاحظات ممتلئة. احذف منها شيئًا ثم أعد المحاولة.')); if ($a) { db()->prepare("UPDATE $tb SET $cl = ? WHERE id = ? AND workspace_id = ?")->execute([$v, $co, $wid]); log_activity($r['kind'] === 'v' ? 'vendors.update' : 'crm.company_edit', '#' . $co); } return ['n' => count($a)];
 }
 /** لا يُقترح مرة أخرى في سحب قادم إلى القائمة نفسها */
 function mpl_hide(int $id, string $json): array { mpl_get($id); $l = mpl_pick($json); $q = db()->prepare('UPDATE mail_pull_rows SET st = 2 WHERE pull_id = ? AND st = 0 AND id IN (' . implode(',', $l) . ')'); $q->execute([$id]); return ['n' => $q->rowCount()]; }
@@ -241,7 +323,7 @@ function mpl_end(int $id, string $op): void
 /** كل دورة: يكمل ما أُغلقت صفحته بدور من بدأه الآن، ويمسح القديم */
 function mpl_tick(): string
 {
-    if (setting('mail_pull_db', '') !== '1') return ''; $old = time() - MPL_KEEP * 86400; $pdo = db(); $n = 0; $t0 = time();
+    if (setting('mail_pull_db', '') === '') return ''; mpl_db(); $old = time() - MPL_KEEP * 86400; $pdo = db(); $n = 0; $t0 = time();
     foreach ($pdo->query("SELECT id FROM mail_pulls WHERE made < $old AND status <> 'old' LIMIT 50")->fetchAll(PDO::FETCH_COLUMN) as $id) { $pdo->exec("UPDATE mail_pulls SET status = 'old' WHERE id = " . (int)$id); $pdo->exec('DELETE FROM mail_pull_rows WHERE st <> 2 AND pull_id = ' . (int)$id); }
     foreach ($pdo->query("SELECT * FROM mail_pulls WHERE status = 'run' ORDER BY id LIMIT 10")->fetchAll() as $r) {
         if (time() - $t0 > 100) break; $wid = (int)$r['workspace_id']; $uid = (int)$r['user_id']; $id = (int)$r['id']; $role = mcp_user_role($wid, $uid);
@@ -256,7 +338,7 @@ function mpl_tick(): string
 function mpl_words(): array
 {
     return ['k' => ['v' => t('الموردون والموزعون'), 't' => t('الشركات المستهدفة')], 'kd' => ['v' => t('يضيف الأشخاص إلى شركاتهم في الموردين'), 't' => t('يضيف الأشخاص إلى العملاء، كل شخص تحت شركته')], 'rv' => t('المراجعة'), 'rvd' => t('راجع الأشخاص قبل إضافتهم'), 'sh' => t('السحب: %s'), 'sp' => t('نقرأ عناوين المرسلين والمستلمين والنسخ في %s، ونطابق نطاقاتها مع شركاتك. لا يُضاف أحد قبل أن تراجعه.'), 'per' => t('الرسائل'), 'ps' => ['new' => t('الجديد منذ آخر سحب'), '3' => t('آخر 3 أشهر'), '12' => t('آخر سنة'), '36' => t('آخر 3 سنوات')],
-        'pr' => t('نحفظ الاسم والبريد وعدد الرسائل، والمسمى والهاتف من التوقيع. لا نحفظ عناوين الرسائل ولا نصوصها، وتُحذف المراجعة بعد 30 يومًا.'), 'shr' => t('السماح لزملائي أصحاب الصلاحية بفتح هذه المراجعة'), 'shp' => t('بريدك شخصي، فلا يراها غيرك ما لم تسمح.'), 'shs' => t('هذا بريد مشترك، فيفتح المراجعة كل من له الصلاحية.'), 'go' => t('بدء السحب'), 'ca' => t('إلغاء'), 'cl' => t('إغلاق'), 'st' => t('بدأ السحب في الخلفية. يمكنك متابعة عملك، وسيصلك تنبيه عند اكتماله.'), 'run' => t('جارٍ السحب'), 'sig' => t('نقرأ المسمى والهاتف من التوقيعات'), 'seen' => t('رسائل فُحصت: %s'), 'dn' => t('اكتمل السحب. ينتظر مراجعتك: %s'), 'dn0' => t('اكتمل السحب، ولا أشخاص جدد.'),
+        'pr' => t('نقرأ آخر رسائل كل شخص ومرفقاتها بقواعد ثابتة دون ذكاء اصطناعي، ونحفظ بيانات الاتصال وحدها. لا نحفظ نصوص الرسائل ولا الملفات، وتُحذف المراجعة بعد 30 يومًا.'), 'shr' => t('السماح لزملائي أصحاب الصلاحية بفتح هذه المراجعة'), 'shp' => t('بريدك شخصي، فلا يراها غيرك ما لم تسمح.'), 'shs' => t('هذا بريد مشترك، فيفتح المراجعة كل من له الصلاحية.'), 'go' => t('بدء السحب'), 'ca' => t('إلغاء'), 'cl' => t('إغلاق'), 'st' => t('بدأ السحب في الخلفية. يمكنك متابعة عملك، وسيصلك تنبيه عند اكتماله.'), 'run' => t('جارٍ السحب'), 'sig' => t('نقرأ التوقيعات والمرفقات والدعوات'), 'seen' => t('رسائل فُحصت: %s'), 'dn' => t('اكتمل السحب. ينتظر مراجعتك: %s'), 'dn0' => t('اكتمل السحب، ولا أشخاص جدد.'),
         'rs' => t('السحب: %s'), 'by' => t('بدأه %s'), 'tn' => t('ينتظرون المراجعة: %s'), 'ta' => t('أُضيف: %s'), 'th' => t('مسجّلون من قبل: %s'), 't0' => t('لا أشخاص بانتظار المراجعة'), 'r0' => t('لا مراجعات بعد'), 'r1' => t('ابدأ سحبًا من الموردين أو الشركات المستهدفة، وستظهر نتيجته هنا للمراجعة.'), 'bk' => t('كل المراجعات'), 'q' => t('ابحث باسم شخص أو شركة أو بريد'), 'all' => t('تحديد الكل'), 'sg' => t('المقترحون فقط'), 'no' => t('إلغاء التحديد'), 'sel' => t('المحدد: %1$s من %2$s'), 'add' => t('إضافة المحددين'), 'ad1' => t('جارٍ الإضافة: %1$s من %2$s'), 'hd' => t('لا تقترحهم مرة أخرى'), 'hq' => t('استبعاد المحددين؟ العدد: %s. لن يظهروا في أي سحب قادم إلى هذه القائمة.'), 'ho' => t('استبعاد'), 'hk' => t('استُبعد أشخاص: %s'), 'okn' => t('أُضيف أشخاص: %s'), 'okh' => t('مسجّلون من قبل: %s'), 'okg' => t('شركات لم تعد في القائمة: %s'),
-        'ck' => t('تحديد كل أشخاص %s'), 'co' => t('فتح الشركة'), 'cn' => t('الأشخاص: %s'), 'mo' => t('عرض بقية أشخاص الشركة'), 'pg' => t('تحميل شركات أخرى'), 'in' => t('راسلك: %s'), 'ou' => t('راسلته: %s'), 'cc' => t('في نسخة: %s'), 'l' => t('آخر رسالة %s'), 'gn' => t('بريد قسم'), 'on' => t('وارد مرة واحدة'), 'du' => t('قد يكون مكررًا: %s'), 'x' => t('لا نتائج لهذا البحث.'), 'fin' => t('انتهت المراجعة. لا أشخاص بانتظارك هنا.'), 'sgp' => t('حددنا من راسلته أو راسلك أكثر من مرة. لا نحدد من يبدو مكررًا أو راسلك مرة واحدة، فراجعه قبل إضافته.'), 'del' => t('حذف المراجعة'), 'delq' => t('حذف هذه المراجعة؟ من أُضيفوا يبقون في مكانهم.'), 'stp' => t('إيقاف السحب'), 'stq' => t('إيقاف السحب وحذف نتيجته؟'), 're' => t('إعادة المحاولة')];
+        'ck' => t('تحديد كل أشخاص %s'), 'co' => t('فتح الشركة'), 'cn' => t('الأشخاص: %s'), 'mo' => t('عرض بقية أشخاص الشركة'), 'pg' => t('تحميل شركات أخرى'), 'in' => t('راسلك: %s'), 'ou' => t('راسلته: %s'), 'cc' => t('في نسخة: %s'), 'l' => t('آخر رسالة %s'), 'gn' => t('بريد قسم'), 'on' => t('وارد مرة واحدة'), 'du' => t('قد يكون مكررًا: %s'), 'x' => t('لا نتائج لهذا البحث.'), 'fin' => t('انتهت المراجعة. لا أشخاص بانتظارك هنا.'), 'sgp' => t('حددنا من راسلته أو راسلك أكثر من مرة. لا نحدد من يبدو مكررًا أو راسلك مرة واحدة، فراجعه قبل إضافته.'), 'via' => ['txt' => t('ذُكر في رسالة'), 'fwd' => t('من رسالة معاد توجيهها'), 'int' => t('عرّفك به %s'), 'ooo' => t('بديل %s أثناء غيابه'), 'rep' => t('حلّ مكان %s'), 'new' => t('البريد الجديد بدل %s'), 'vcf' => t('من بطاقة اتصال مرفقة'), 'doc' => t('من مستند مرفق'), 'meet' => t('من دعوة اجتماع')], 'lf' => t('غادر الشركة'), 'nw' => t('بريده الجديد: %s'), 'xl' => ['off' => t('المكتب'), 'ext' => t('التحويلة'), 'fax' => t('الفاكس'), 'wa' => t('واتساب')], 'cr' => t('السجل التجاري'), 'vat' => t('الرقم الضريبي'), 'rs2' => t('حفظ في ملف الشركة'), 'rok' => t('حُفظ في ملف الشركة.'), 'vt' => t('تكرر في %s رسائل'), 'del' => t('حذف المراجعة'), 'delq' => t('حذف هذه المراجعة؟ من أُضيفوا يبقون في مكانهم.'), 'stp' => t('إيقاف السحب'), 'stq' => t('إيقاف السحب وحذف نتيجته؟'), 're' => t('إعادة المحاولة')];
 }
