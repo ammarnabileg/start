@@ -6,13 +6,13 @@
   function svg(d) { return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; }
   var OUT = svg('M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'), INN = svg('M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7');
   // ---- القائمة الجانبية: الأساسي ظاهر، والباقي خلف «المزيد»، والبريد الحالي في الأسفل
-  var FN = el('<button type="button" class="ms-fn" aria-pressed="false">' + ic('check', I18) + '<span>' + e(X.fl) + '</span></button>'), PN = el('<button type="button" class="ms-pn" aria-pressed="false">' + ic('pin', I18) + '<span>' + e(T.tg.pins) + '</span></button>'), MB = el('<button type="button" class="ms-mb" aria-expanded="false">' + ic('dots', I18) + '<span>' + e(X.more) + '</span></button>');
-  G.querySelector('[data-fo=inbox]').after(FN, PN); G.querySelector('[data-fo=archive]').after(MB); [].forEach.call(G.querySelectorAll('.mb-fr'), function (x) { MB.before(x); });
-  function opn(on) { NV.classList.toggle('mo', on); MB.setAttribute('aria-expanded', on ? 'true' : 'false'); }
-  MB.onclick = function () { opn(!NV.classList.contains('mo')); }; FN.onclick = function () { W.querySelector('[data-f=board]').click(); }; PN.onclick = function () { NV.querySelector('[data-v=pin]').click(); };
-  NV.appendChild(NV.querySelector('.mb-cl')); NV.appendChild(NV.querySelector('.mb-acc'));
+  var FN = el('<button type="button" class="ms-fn" aria-pressed="false">' + ic('check', I18) + '<span>' + e(X.fl) + '</span></button>'), PN = el('<button type="button" class="ms-pn" aria-pressed="false">' + ic('pin', I18) + '<span>' + e(T.tg.pins) + '</span></button>');
+  G.querySelector('[data-fo=inbox]').after(FN, PN);
+  NV.classList.add('mo');
+  FN.onclick = function () { W.querySelector('[data-f=board]').click(); }; PN.onclick = function () { NV.querySelector('[data-v=pin]').click(); };
+  var BT = el('<div class="ms-bt"></div>'); BT.append(NV.querySelector('.mb-cl'), NV.querySelector('.mb-acc')); NV.appendChild(BT);
   var NW = NV.querySelector('.mb-new'); NW.setAttribute('aria-label', NW.textContent.trim()); NW.title = NW.textContent.trim();
-  if (NV.classList.contains('nc') || W.classList.contains('nc')) [FN, PN, MB].forEach(function (b) { b.title = b.textContent; });
+  if (NV.classList.contains('nc') || W.classList.contains('nc')) [FN, PN].forEach(function (b) { b.title = b.textContent; });
   // ---- رأس واحد: العنوان والبحث، ثم سطر التبويبات والتصفية
   var H = el('<h2 class="ms-h"><span></span></h2>'), R2 = el('<div class="ms-tr"></div>'), FT = NV.querySelector('.mb-gg .mb-g'), TB = W.querySelector('.mt-tb'), BAR = W.querySelector('.mi-bar'), SEG = BAR.querySelector('.mi-seg'), VB = W.querySelector('[data-vw]'), V = document.getElementById('mi-vw'), FP = Q.querySelector('.mi-ft'), FB = Q.querySelector('[data-ft]');
   Q.prepend(H); H.after(BAR.querySelector('.mi-n')); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB); VB.innerHTML = ic('dots', I18);
@@ -23,7 +23,7 @@
   function title() { var b = W.querySelectorAll('.mb-cr nav [aria-current], .mb-cr nav b'), f = M.fv(); H.firstChild.textContent = FL.test(f) ? X.fl : b.length ? b[b.length - 1].textContent : ''; }
   var nv0 = M.nav; M.nav = function (f, fo, q) {
     if (nv0) nv0(f, fo, q); var fl = FL.test(f); FT.hidden = !fl; FB.hidden = !!f; if (f) { FP.hidden = true; FB.setAttribute('aria-expanded', 'false'); } FN.setAttribute('aria-pressed', fl ? 'true' : 'false'); PN.setAttribute('aria-pressed', f === 't:pin' ? 'true' : 'false'); W.classList.toggle('fv', fl);
-    if (!f && /^(junkemail|deleteditems)$/.test(fo) || /^(t:state|files|sentq)/.test(f)) opn(true); setTimeout(title, 0);
+    setTimeout(title, 0);
     if (fl) setTimeout(function () { var o = FT.querySelector('[aria-pressed=true]'); if (o && FT.scrollWidth > FT.clientWidth) FT.scrollLeft += o.getBoundingClientRect().left - FT.getBoundingClientRect().left - 40; }, 0);
   };
   // ---- القائمة بعرض الصفحة حتى تُفتح رسالة بجانبها
