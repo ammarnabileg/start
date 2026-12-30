@@ -79,15 +79,19 @@ function ai_team_touch(int $wid, string $page): void
     if ($k !== null) ai_team_mark($wid, $k);
 }
 
-/** ربط أدوات الـMCP بوكلائها (شغل المساعد الخارجي بيشعّل القسم المناسب). */
-function ai_team_mcp_tool_map(): array
+/** وكيل أداة الربط الخارجي: استثناءات بالاسم، ثم القسم الذي تتبعه الأداة، فتُشعل كل أداة جديدة وكيلها دون إضافة يدوية */
+function ai_team_tool_agent(string $tool): ?string
 {
-    return [
-        'list_content_bank' => 'content', 'list_content_plans' => 'content', 'create_content_plan' => 'content', 'delete_content_plan' => 'content', 'get_company_brief' => 'content', 'list_media' => 'content', 'upload_media' => 'content',
-        'list_posts' => 'publishing', 'get_post' => 'publishing', 'update_post' => 'publishing', 'schedule_post' => 'publishing', 'publish_content_bank_item' => 'publishing', 'delete_post' => 'publishing', 'list_social_accounts' => 'publishing', 'schedule_content_bank' => 'publishing',
-        'launch_ad_campaign' => 'ads', 'list_ad_campaigns' => 'ads', 'list_ad_audiences' => 'ads', 'create_ad_campaign' => 'ads', 'auto_launch_ad_campaign' => 'ads',
-        'analytics_summary' => 'analytics', 'ad_performance' => 'analytics',
-    ];
+    // فحص صامت تجريه إضافة المتصفح مع كل صفحة: ليس عملًا
+    if ($tool === 'ext_status') return null;
+    $own = ['list_social_accounts' => 'publishing', 'publish_content_bank_item' => 'publishing', 'schedule_content_bank' => 'publishing', 'daily_brief' => 'crm', 'workspace_overview' => 'analytics', 'plan_task' => 'automation', 'create_task' => 'automation', 'run_task' => 'automation', 'list_vendors' => 'tenders', 'save_vendor' => 'tenders', 'save_vendor_contact' => 'tenders', 'delete_vendor' => 'tenders', 'list_rfq_quotes' => 'tenders', 'record_rfq_quote' => 'tenders', 'ext_text' => 'content'];
+    if (isset($own[$tool])) return $own[$tool];
+    return ['studio' => 'content', 'media' => 'content', 'knowledge' => 'content', 'publishing' => 'publishing', 'ads' => 'ads', 'analytics' => 'analytics', 'tenders' => 'tenders', 'competitors' => 'tenders', 'crm' => 'crm', 'automations' => 'automation', 'inbox' => 'communications'][(string)mcp_tool_module($tool)] ?? null;
+}
+/** الأداة بدأت العمل: وكيلها يضيء الآن. لا يوقف الأداة إن تعذّر */
+function ai_team_tool_mark(string $tool): void
+{
+    try { if (($w = (int)(ws('id') ?? 0)) && ($k = ai_team_tool_agent($tool))) ai_team_mark($w, $k); } catch (Throwable $e) {}
 }
 
 /** حالة كل وكيل: active فقط وقت الوجود على صفحته أو استخدامه فعليًا للتوّ. */
