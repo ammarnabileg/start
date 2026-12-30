@@ -25,5 +25,30 @@
     const f = b.closest('[data-kf]'), n = f.querySelector('[data-kn]').value.trim(), a = f.querySelector('[data-ka]').value; if (!n && !a) { o.toast(T('اكتب ملاحظة أو اختر موعدًا.', 'Write a note or pick a time.'), 1); return true; }
     b.disabled = true; o.ask('crm_log_activity', Object.assign({ lead_id: +f.dataset.kf, kind: 'note', body: n || T('موعد متابعة', 'Follow-up') }, a ? { next_at: a } : {})).then(r => { b.disabled = false; if (r.error) return o.toast(o.err(r.error), 1); f.open = false; f.querySelector('[data-kn]').value = ''; f.querySelector('[data-ka]').value = ''; o.toast(T('حُفظ في سجل العميل', 'Saved to the lead history')); }); return true;
   }
-  window.__ungizKit = { MARK, company, coArgs, follow, click, domOf, rel };
+  // الأيقونة العائمة: تُسحب لأي مكان في الشاشة، فتبقى دائرة حيث تُترك، أو تلتصق بأقرب حافة من الأربع إن اقتربت منها
+  function drag(t, tap) {
+    const SNAP = 72, KEY = 'apTab'; let st = { e: 'right', o: .42 }, drag = null, moved = false;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function place() { const W = innerWidth, H = innerHeight; t.className = (st.e ? 'ap-dock ap-dock-' + st.e : 'ap-free') + (t.classList.contains('hide') ? ' hide' : ''); const w = t.offsetWidth, h = t.offsetHeight; let x, y;
+      if (st.e === 'right' || st.e === 'left') { x = st.e === 'right' ? W - w : 0; y = clamp(st.o * H - h / 2, 8, H - h - 8); }
+      else if (st.e === 'top' || st.e === 'bottom') { y = st.e === 'bottom' ? H - h : 0; x = clamp(st.o * W - w / 2, 8, W - w - 8); }
+      else { x = clamp(st.x * W, 8, W - w - 8); y = clamp(st.y * H, 8, H - h - 8); }
+      Object.assign(t.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', insetInlineEnd: 'auto' }); }
+    t.addEventListener('pointerdown', ev => { if (ev.button) return; const r = t.getBoundingClientRect(); drag = { sx: ev.clientX, sy: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false }; t.setPointerCapture(ev.pointerId); });
+    t.addEventListener('pointermove', ev => { if (!drag) return; if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 6) return;
+      if (!drag.moved) { drag.moved = true; t.className = 'ap-free ap-drag'; const r = t.getBoundingClientRect(); drag.dx = Math.min(drag.dx, r.width); drag.dy = Math.min(drag.dy, r.height); }
+      const w = t.offsetWidth, h = t.offsetHeight; t.style.left = clamp(ev.clientX - drag.dx, 0, innerWidth - w) + 'px'; t.style.top = clamp(ev.clientY - drag.dy, 0, innerHeight - h) + 'px';
+      const near = Math.min(ev.clientX, innerWidth - ev.clientX, ev.clientY, innerHeight - ev.clientY) < SNAP; t.classList.toggle('ap-near', near); });
+    const end = ev => { if (!drag) return; const d = drag; drag = null; moved = d.moved; try { t.releasePointerCapture(ev.pointerId); } catch (er) {}
+      if (!d.moved) { return; }
+      const r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, W = innerWidth, H = innerHeight;
+      const ds = { left: cx, right: W - cx, top: cy, bottom: H - cy }, e = Object.keys(ds).sort((a, b) => ds[a] - ds[b])[0];
+      st = ds[e] < SNAP ? { e: e, o: (e === 'left' || e === 'right') ? cy / H : cx / W } : { e: '', x: r.left / W, y: r.top / H };
+      place(); try { chrome.storage.local.set({ [KEY]: st }); } catch (er) {} };
+    t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+    t.addEventListener('click', () => { if (moved) { moved = false; return; } tap(); });
+    addEventListener('resize', () => { if (t.isConnected) place(); }); place();
+    try { chrome.storage.local.get(KEY, v => { if (v && v[KEY]) { st = v[KEY]; place(); } }); } catch (er) {}
+  }
+  window.__ungizKit = { drag, MARK, company, coArgs, follow, click, domOf, rel };
 })();

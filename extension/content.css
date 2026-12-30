@@ -76,7 +76,7 @@
 .ap-dec{display:flex;gap:10px;border:1px solid var(--l);border-radius:14px;padding:12px;position:relative}.ap-dec>div{flex:1;min-width:0}.ap-dec b{display:block;font-size:14px;padding-inline-end:74px}.ap-dec small{display:block;color:var(--m);font-size:12px}.ap-dec>em,.ap-win{font-style:normal;font-size:11px;font-weight:700;color:var(--g7);background:var(--g0);border-radius:99px;padding:2px 8px;white-space:nowrap}.ap-dec>em{position:absolute;top:11px;inset-inline-end:11px}
 .ap-num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--k);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:800}
 .ap-find{display:flex;gap:8px}.ap-find input{flex:1;min-width:0;border:1px solid var(--l);border-radius:12px;padding:9px 12px;font:inherit;font-size:13px;background:#fff;color:var(--k)}.ap-find input:focus{outline:2px solid var(--g);border-color:transparent}
-#ap-panel .ap-rep p{white-space:pre-wrap}#ap-tab.ap-chat-tab{cursor:pointer}
+#ap-panel .ap-rep p{white-space:pre-wrap}
 .ap-why{display:inline-flex;align-items:center;gap:7px;margin:4px 14px 12px;padding:5px 12px 5px 6px;border:1px solid #dde5e0;border-radius:99px;background:#fff;color:#081510;font:600 13px/1.4 system-ui,"Segoe UI",Tahoma,sans-serif;cursor:pointer}[dir=rtl] .ap-why{padding:5px 6px 5px 12px}.ap-why i{font-style:normal;font-size:9.5px;font-weight:800;width:22px;height:22px;border-radius:50%;background:#0cd273;color:#06140d;display:grid;place-items:center}.ap-why:hover{border-color:#087a45}.ap-why:focus-visible{outline:2px solid #087a45;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){#ap-panel,.ap-toast{transition:none}.ap-sk{animation:none}}
 

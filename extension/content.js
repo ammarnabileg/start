@@ -27,7 +27,7 @@
 
   function ensure() {
     if (panel) return;
-    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>' + K.MARK + '</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); dragTab(tab);
+    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>' + K.MARK + '</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); K.drag(tab, () => toggle(true));
     panel = document.createElement('aside'); panel.id = 'ap-panel'; panel.setAttribute('dir', AR ? 'rtl' : 'ltr');
     panel.innerHTML = '<header class="ap-h"><span class="ap-logo">' + K.MARK + '</span><div class="ap-ht"><b>ungiz.com</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
     document.body.appendChild(panel);
@@ -134,32 +134,6 @@
     b.disabled = true; const r = await ask('linkedin_add', a); b.disabled = false;
     if (r.error) return toast(errText(r.error), 1);
     held.added = String(r.data.url || '').replace(/^https?:\/\/[^/]+/, ''); document.getElementById('ap-res').innerHTML = resHtml(held); toast(T('تم الحفظ ✓', 'Saved ✓'));
-  }
-
-  // الأيقونة العائمة: تُسحب لأي مكان في الشاشة، فتبقى دائرة حيث تُترك، أو تلتصق بأقرب حافة من الأربع إن اقتربت منها
-  function dragTab(t) {
-    const SNAP = 72, K = 'apTab'; let st = { e: 'right', o: .42 }, drag = null;
-    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    function place() { const W = innerWidth, H = innerHeight; t.className = st.e ? 'ap-dock ap-dock-' + st.e : 'ap-free'; const w = t.offsetWidth, h = t.offsetHeight; let x, y;
-      if (st.e === 'right' || st.e === 'left') { x = st.e === 'right' ? W - w : 0; y = clamp(st.o * H - h / 2, 8, H - h - 8); }
-      else if (st.e === 'top' || st.e === 'bottom') { y = st.e === 'bottom' ? H - h : 0; x = clamp(st.o * W - w / 2, 8, W - w - 8); }
-      else { x = clamp(st.x * W, 8, W - w - 8); y = clamp(st.y * H, 8, H - h - 8); }
-      Object.assign(t.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', insetInlineEnd: 'auto' }); }
-    t.addEventListener('pointerdown', ev => { if (ev.button) return; const r = t.getBoundingClientRect(); drag = { sx: ev.clientX, sy: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false }; t.setPointerCapture(ev.pointerId); });
-    t.addEventListener('pointermove', ev => { if (!drag) return; if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 6) return;
-      if (!drag.moved) { drag.moved = true; t.className = 'ap-free ap-drag'; const r = t.getBoundingClientRect(); drag.dx = Math.min(drag.dx, r.width); drag.dy = Math.min(drag.dy, r.height); }
-      const w = t.offsetWidth, h = t.offsetHeight; t.style.left = clamp(ev.clientX - drag.dx, 0, innerWidth - w) + 'px'; t.style.top = clamp(ev.clientY - drag.dy, 0, innerHeight - h) + 'px';
-      const near = Math.min(ev.clientX, innerWidth - ev.clientX, ev.clientY, innerHeight - ev.clientY) < SNAP; t.classList.toggle('ap-near', near); });
-    const end = ev => { if (!drag) return; const d = drag; drag = null; try { t.releasePointerCapture(ev.pointerId); } catch (er) {}
-      if (!d.moved) { if (ev.type === 'pointerup') toggle(true); return; }
-      const r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, W = innerWidth, H = innerHeight;
-      const ds = { left: cx, right: W - cx, top: cy, bottom: H - cy }, e = Object.keys(ds).sort((a, b) => ds[a] - ds[b])[0];
-      st = ds[e] < SNAP ? { e: e, o: (e === 'left' || e === 'right') ? cy / H : cx / W } : { e: '', x: r.left / W, y: r.top / H };
-      place(); try { chrome.storage.local.set({ [K]: st }); } catch (er) {} };
-    t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
-    t.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(true); } });
-    addEventListener('resize', place); place();
-    try { chrome.storage.local.get(K, v => { if (v && v[K]) { st = v[K]; place(); } }); } catch (er) {}
   }
 
   // زر داخل صفحة الحساب: في نفس صف أزرار Message / Follow / More، وبنفس ارتفاعها

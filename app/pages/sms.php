@@ -105,7 +105,7 @@ if ($fx) {
     $smsNumbers = ph_sms_numbers($numbers);
 } elseif ($z) {
     try {
-        if (method_exists($z, 'prefetch')) $z->prefetch(array_merge([['/v1/phone-numbers', ['profileId' => zernio_profile()]], ['/v1/sms/registrations'], ['/v1/rcs/agents']], array_map(function ($p) { return ['/v1/inbox/conversations', ['profileId' => zernio_profile(), 'platform' => $p, 'limit' => 30]]; }, ['sms', 'imessage'])));
+        if (method_exists($z, 'prefetch')) $z->prefetch(array_merge([['/v1/phone-numbers', ['profileId' => zernio_profile()]], ['/v1/sms/registrations'], ['/v1/sms/opt-outs', ['limit' => 500]], ['/v1/rcs/agents']], array_map(function ($p) { return ['/v1/inbox/conversations', ['profileId' => zernio_profile(), 'platform' => $p, 'limit' => 30]]; }, ['sms', 'imessage'])));
         $numbers = ph_numbers($z)['numbers'] ?? [];
         $smsNumbers = ph_sms_numbers($numbers);
     } catch (ZernioException $ex) {
