@@ -1,4 +1,4 @@
-/* الموردون: رابط تحديث البيانات واعتماده، ومشاركة قائمة، ومورد من بطاقة عمل، والسحب للاتصال أو واتساب */
+/* الموردون: رابط تحديث البيانات واعتماده، ومشاركة قائمة، والسحب للاتصال أو واتساب */
 (function () {
   var V = window.VD, K = window.vdLs, W = V && V.PB, root = document.getElementById('vd'); if (!W || !K || !root) return;
   var esc = K.esc, post = K.post, seq = 0, cid = 0, ids = [], busy = false;
@@ -28,18 +28,8 @@
   function drawSh(j) { show(W.shH, '<p>' + esc(W.shP) + '</p>' + (j.set.list ? '<form class="vp-f" data-mk-sh data-no-ajax><p><b>' + esc(f(W.shN, ids.length)) + '</b></p><label class="w">' + esc(W.shT) + '<input name="title" maxlength="160" required dir="auto"></label>' + days() + '<label class="c"><input type="checkbox" name="reach" value="1"> ' + esc(W.shR) + '</label><button class="btn-primary">' + esc(W.make) + '</button></form>' + lists(j.items) + offAll('list') : gate('list', W.onL))); }
   function lists(l) { return '<div id="vp-ls">' + (l.length ? '<h3>' + esc(W.shL) + '</h3>' + l.map(function (x) { return link(x, 1); }).join('') : '') + '</div>'; }
 
-  /* مورد من بطاقة عمل: الصورة تُقرأ في المتصفح */
-  function cardF(d) { return '<form class="vp-f" data-cd data-no-ajax>' + Object.keys(W.cd).map(function (k) { return '<label>' + esc(W.cd[k]) + '<input name="' + k + '" maxlength="' + (k === 'phone' ? 40 : 160) + '" dir="' + (/domain|email|phone/.test(k) ? 'ltr' : 'auto') + '" value="' + esc(d[k] || '') + '"></label>'; }).join('') + '<button class="btn-primary">' + esc(W.save) + '</button></form>'; }
-  function card() { ++seq; show(W.cdB, '<p>' + esc(W.cdP) + '</p><label class="btn-primary vp-up">' + K.ic('camera', 'w-4 h-4') + esc(W.cdF) + '<input type="file" accept="image/*" capture="environment" class="sr-only"></label><p class="vp-st" role="status"></p>'); }
-  function read(file) { if (!file) return; if (!/^image\//.test(file.type) || file.size > 15728640) return err(W.cdI); var me = ++seq, st = m.querySelector('.vp-st'); st.textContent = W.cdR; m.querySelector('.vp-er').hidden = true;
-    Promise.resolve().then(function () { return window.extractText(file, function (p) { if (me === seq && st.isConnected) st.textContent = W.cdR + ' ' + Math.round(p * 100) + '%'; }); }).then(function (r) { return r.text.replace(/\s/g, '').length < 5 ? null : post({ action: 'p_card', text: r.text.slice(0, 4000) }); }).catch(function () { return null; }).then(function (j) { if (me !== seq || !m.open) return; show(W.cdH, '<p>' + esc(j && j.ok ? W.cdP : W.cdN) + '</p>' + cardF(j && j.ok ? j : {})); }); }
-  function saveCard(fm) { var d = {}; [].forEach.call(fm.querySelectorAll('input'), function (i) { d[i.name] = i.value.trim(); }); var ppl = d.person && (d.email || d.phone);
-    send({ action: 'save', id: 0, name: d.company, domain: d.domain, email: ppl ? '' : d.email, phone: ppl ? '' : d.phone, services: '[]', status: 'potential', kind: '' }, function (j) { var done = function (e) { m.close(); K.list.apply(); window.vdOpen(j.id); if (e) K.toast(f(W.half, e), 'error'); };
-      if (!ppl) return done(); post({ action: 'contact', vendor_id: j.id, id: 0, name: d.person, title: d.title, email: d.email, phone: d.phone, linkedin: '' }).then(function (c) { done(c.ok ? '' : c.error); }, function () { done(W.err); }); }); }
-
   function copy(t) { var i = t.closest('.vp-l').querySelector('input'); i.select(); var ok = function () { K.toast(W.copied); }; if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(ok, function () { if (document.execCommand('copy')) ok(); }); else if (document.execCommand('copy')) ok(); }
   m.addEventListener('close', function () { ++seq; });
-  m.addEventListener('change', function (e) { if (e.target.type === 'file') read(e.target.files[0]); });
   m.addEventListener('click', function (e) { var t = e.target.closest('button'); if (!t) return; var d = t.dataset;
     if ('x' in d) m.close(); else if ('copy' in d) copy(t);
     else if (d.on || d.off) { var k = d.on || d.off; send({ action: 'p_set', k: k, on: d.on ? 1 : 0 }, function () { if (k === 'up') up(cid); else share(); }); }
@@ -48,12 +38,10 @@
     else if (d.dec) { var ks = [].map.call(m.querySelectorAll('.vp-t input:checked'), function (i) { return i.value; }); if (ks.length) decide(d.dec, ks, W.done); else err(W.pick); } });
   m.addEventListener('submit', function (e) { e.preventDefault(); var fm = e.target;
     if (fm.matches('[data-mk-up]')) send({ action: 'p_up', id: cid, days: fm.days.value }, drawUp);
-    else if (fm.matches('[data-mk-sh]')) send({ action: 'p_list', ids: ids.join(','), title: fm.title.value, days: fm.days.value, reach: fm.reach.checked ? 1 : 0 }, function (j) { document.getElementById('vp-ls').outerHTML = lists(j.items); fm.reset(); document.querySelector('#vp-ls input').focus(); });
-    else if (fm.matches('[data-cd]')) saveCard(fm); });
+    else if (fm.matches('[data-mk-sh]')) send({ action: 'p_list', ids: ids.join(','), title: fm.title.value, days: fm.days.value, reach: fm.reach.checked ? 1 : 0 }, function (j) { document.getElementById('vp-ls').outerHTML = lists(j.items); fm.reset(); document.querySelector('#vp-ls input').focus(); }); });
 
   var bar0 = window.vdActsBar; if (V.edit && bar0) window.vdActsBar = function (j) { return bar0(j).replace(/<\/span>$/, '<button type="button" class="vf-a" data-vp-up>' + K.ic('pencil') + '<span>' + esc(W.upB) + '</span></button></span>'); };
   K.dlg.addEventListener('click', function (e) { if (e.target.closest('[data-vp-up]')) up(+K.cur()); });
-  var cb = document.getElementById('vd-card'); if (cb) cb.addEventListener('click', card);
   var sb = document.getElementById('vd-share'); if (sb) sb.addEventListener('click', function () { var all = +root.querySelector('[data-mk-bar] [data-mk-nsel]').textContent.replace(/\D/g, ''); ids = [].slice.call(root.querySelectorAll('[data-mk-row] [data-mk-check]:checked')).map(function (c) { return c.closest('[data-mk-row]').dataset.id; }); if (!ids.length || ids.length > 100 || all > ids.length) return K.toast(W.shM, 'info'); share(); });
 
   /* السحب على الجوال: يمينًا للاتصال، ويسارًا لواتساب */

@@ -75,24 +75,12 @@ function vpb_decide(int $wid, int $id, array $keys, int $uid): string
     log_activity($ok ? 'vendors.pub_ok' : 'vendors.pub_no', '#' . (int)$v['id'] . ' ' . $v['name']); return '';
 }
 
-/** نص بطاقة العمل إلى خانات. بلا ذكاء اصطناعي */
-function vpb_card(string $txt): array
-{
-    $c = crm_extract_contacts($txt); $o = ['company' => '', 'person' => '', 'title' => '', 'email' => (string)($c['email'] ?? ''), 'phone' => (string)($c['phone'] ?? ''), 'domain' => ''];
-    foreach (array_filter(array_map('trim', preg_split('/\r\n|\n/', $txt)), function ($x) { return mb_strlen($x) >= 2; }) as $ln) {
-        if ($o['domain'] === '' && !strpos($ln, '@') && preg_match('~(?:https?://|www\.)?((?:[a-z0-9-]+\.)+(?:com|net|org|co|io|sa|eg|ae|qa|kw|bh|om|jo|biz|info|me)(?:\.[a-z]{2})?)\b~i', $ln, $m)) { $o['domain'] = (string)vendors_dom($m[1]); continue; } if (preg_match('/@|\d{5,}/', $ln)) continue;
-        if ($o['title'] === '' && preg_match('/\b(manager|director|ceo|cto|cfo|founder|owner|sales|engineer|consultant|head|supervisor|executive|officer)\b|مدير|مؤسس|مهندس|مستشار|مسؤول|رئيس|مندوب|مشرف/iu', $ln)) { $o['title'] = mb_substr($ln, 0, 160); continue; }
-        if ($o['company'] === '' && preg_match('/\b(co|company|ltd|llc|inc|group|est|trading|solutions|systems|technologies)\b|شركة|مؤسسة|مجموعة|للتجارة|للمقاولات/iu', $ln)) { $o['company'] = mb_substr($ln, 0, 190); continue; }
-        if ($o['person'] === '' && mb_strlen($ln) <= 40 && preg_match('/^[\p{L}\s.\'-]+$/u', $ln)) $o['person'] = $ln; }
-    if ($o['domain'] === '' && preg_match('/@(.+)$/', $o['email'], $m) && !preg_match('/^(gmail|yahoo|hotmail|outlook|icloud|live)\./i', $m[1])) $o['domain'] = (string)vendors_dom($m[1]); return $o;
-}
 
 /** عمليات الروابط والبطاقة. null إن لم تكن منها */
 function vpb_act(string $a, int $wid, int $uid, bool $edit, bool $mgr): ?array
 {
-    if (!in_array($a, ['p_set', 'p_up', 'p_list', 'p_stop', 'p_dec', 'p_card'], true)) return null; $s = function (string $k, int $n) { return is_scalar($_POST[$k] ?? '') ? mb_substr(trim((string)($_POST[$k] ?? '')), 0, $n) : ''; }; $no = function (string $m, int $c = 422) { return ['ok' => false, 'error' => $m, '_c' => $c]; };
+    if (!in_array($a, ['p_set', 'p_up', 'p_list', 'p_stop', 'p_dec'], true)) return null; $s = function (string $k, int $n) { return is_scalar($_POST[$k] ?? '') ? mb_substr(trim((string)($_POST[$k] ?? '')), 0, $n) : ''; }; $no = function (string $m, int $c = 422) { return ['ok' => false, 'error' => $m, '_c' => $c]; };
     if (!$edit) return $no(t('دورك يسمح بعرض الموردين فقط. اطلب صلاحية التعديل من مالك الشركة.'), 403); if (in_array($a, ['p_set', 'p_list'], true) && !$mgr) return $no(t('هذه الروابط يديرها مدير الموردين فقط.'), 403);
-    if ($a === 'p_card') return ['ok' => true] + vpb_card($s('text', 4000));
     if ($a === 'p_set') { $k = $s('k', 4); if (!in_array($k, ['up', 'list'], true)) return $no(t('طلب غير صحيح.')); $on = $s('on', 1) === '1'; setting_json_edit('vendor_pub_set_' . $wid, function (array $x) use ($k, $on) { $x[$k] = $on ? 1 : 0; return $x; }); log_activity('vendors.pub_set', $k . ':' . ($on ? 1 : 0)); return ['ok' => true]; }
     $set = vpb_set($wid); $off = t('هذه الروابط متوقفة. يفعّلها مدير الموردين.');
     if ($a === 'p_up') { if (!$set['up']) return $no($off, 403); $v = (int)$s('id', 12); if (!vpb_info($wid, $v)) return $no(t('الشركة غير موجودة.'), 404); vpb_make($wid, 'up', $v, [], '', false, (int)$s('days', 3) ?: 7, $uid); return ['ok' => true] + vpb_info($wid, $v); }
@@ -107,6 +95,5 @@ function vpb_words(): array
     return ['upB' => t('رابط تحديث البيانات'), 'upH' => t('تحديث بيانات «%s»'), 'upP' => t('يكتب المورد بياناته من الرابط، ولا يتغيّر شيء حتى تعتمده.'), 'on' => t('تفعيل روابط تحديث البيانات'), 'onL' => t('تفعيل روابط القوائم'), 'off' => t('هذه الروابط متوقفة. يفعّلها مدير الموردين.'), 'stopAll' => t('إيقاف كل الروابط من هذا النوع'), 'make' => t('أنشئ رابطًا'), 'again' => t('رابط جديد'), 'copy' => t('نسخ الرابط'), 'copied' => t('نُسخ الرابط.'), 'stop' => t('إيقاف الرابط'), 'stopped' => t('توقف الرابط.'), 'days' => t('مدة الرابط'), 'dn' => [7 => t('7 أيام'), 14 => t('14 يومًا'), 30 => t('30 يومًا')], 'exp' => t('ينتهي في %s'), 'late' => t('انتهت مدته'), 'seen' => t('فُتح %s'), 'unseen' => t('لم يُفتح بعد'),
         'wait' => t('أرسل المورد هذه البيانات في %s. اختر ما تعتمده.'), 'f' => t('الحقل'), 'now' => t('المحفوظ الآن'), 'new' => t('ما كتبه المورد'), 'ok' => t('اعتماد المحدد'), 'no' => t('رفض الكل'), 'done' => t('حُفظت البيانات المعتمدة.'), 'rej' => t('رُفضت البيانات.'), 'same' => t('ما أرسله المورد مطابق للمحفوظ الآن.'), 'pick' => t('اختر حقلًا واحدًا على الأقل، أو ارفض الكل.'),
         'shB' => t('مشاركة'), 'shH' => t('مشاركة قائمة مختصرة'), 'shP' => t('صفحة للقراءة فقط: الاسم والموقع والدولة والخدمات. لا تعرض التقييم ولا الملاحظات ولا الأسعار.'), 'shT' => t('عنوان القائمة'), 'shR' => t('اعرض بريد الشركة وهاتفها'), 'shN' => t('الشركات: %s'), 'shL' => t('القوائم المشاركة'), 'shM' => t('تصل القائمة إلى 100 شركة.'),
-        'cdB' => t('تصوير بطاقة عمل'), 'cdH' => t('مورد من بطاقة عمل'), 'cdP' => t('تُقرأ الصورة على جهازك. راجع البيانات قبل الحفظ.'), 'cdF' => t('اختر صورة البطاقة'), 'cdR' => t('نقرأ البطاقة…'), 'cdN' => t('لم نستطع قراءة البطاقة. اكتب البيانات أو جرّب صورة أوضح.'), 'cdI' => t('اختر صورة أصغر من 15 ميجابايت.'), 'cd' => ['company' => t('اسم الشركة'), 'domain' => t('الموقع الإلكتروني'), 'person' => t('اسم الشخص'), 'title' => t('المسمى الوظيفي'), 'email' => t('البريد الإلكتروني'), 'phone' => t('الهاتف')], 'save' => t('حفظ'), 'half' => t('حُفظت الشركة، ولم يُحفظ الشخص: %s'),
         'call' => t('اتصال'), 'noTel' => t('لا يوجد رقم لهذه الشركة.'), 'sw' => t('اسحب الشركة يمينًا للاتصال، ويسارًا لواتساب.'), 'close' => t('إغلاق'), 'err' => t('تعذّر التحميل. حاول مرة أخرى.')];
 }
