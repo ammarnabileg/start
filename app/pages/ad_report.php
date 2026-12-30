@@ -24,7 +24,7 @@ render(t('تقرير الحملات'), 'ads', function () use ($snap, $err, $ttl
     <form method="get"><input type="hidden" name="p" value="ad_report"><?php if ($raw !== ''): ?><input type="hidden" name="ids" value="<?= e($raw) ?>"><?php endif; ?><select class="input !w-auto" name="r" aria-label="<?= e(t('الفترة')) ?>" onchange="this.form.submit()"><?php foreach (ads_date_presets() + (ads_custom_range($range) ? [$range => implode(' - ', ads_custom_range($range))] : []) as $k => $l): ?><option value="<?= e((string)$k) ?>" <?= (string)$k === $range ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></form>
     <?php if ($snap && $snap['rows']): ?><button type="button" class="btn-ghost" onclick="window.print()"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button><?php if ($canLink): ?><button type="button" class="btn-primary" id="adl-open"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('رابط للعميل')) ?></button><?php endif; endif; ?>
   </div>
-  <?php if ($snap) echo adr_html($snap, $ttl, (string)ws('name')); else echo '<div class="card">' . ui_empty(t('تعذّر إعداد التقرير'), (string)$err, 'megaphone') . '</div>'; ?>
+  <?php if ($snap) echo adr_html($snap, $ttl, (string)ws('name'), adr_logo((int)ws('id'))); else echo '<div class="card">' . ui_empty(t('تعذّر إعداد التقرير'), (string)$err, 'megaphone') . '</div>'; ?>
   <?php if ($canLink): ?>
   <dialog id="adl" class="card p-0 w-[34rem] max-w-[calc(100vw-2rem)]" aria-labelledby="adl-h"><div class="p-5">
     <div class="flex items-center gap-2 mb-3"><h2 id="adl-h" class="font-bold text-ink-900 me-auto"><?= e(t('رابط للعميل')) ?></h2><button type="button" class="btn-ghost !p-2" data-x aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>

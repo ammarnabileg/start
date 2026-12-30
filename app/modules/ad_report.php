@@ -17,8 +17,11 @@ function adr_build(Zernio $z, array $ids, string $range, bool $spend, ?callable 
     }, $all)];
 }
 
+/** شعار الشركة من قاعدة المعرفة، وبدونه يظهر التقرير باسمها فقط */
+function adr_logo(int $wid): ?array { try { return vendors_rfq_logo($wid); } catch (Throwable $e) { return null; } }
+
 /** جسم التقرير من اللقطة، لصفحة العضو وللصفحة العامة معًا */
-function adr_html(array $s, string $title, string $company): string
+function adr_html(array $s, string $title, string $company, ?array $logo = null): string
 {
     $rows = (array)($s['rows'] ?? []); $sp = !empty($s['spend']); $T = [];
     foreach ($rows as $r) { $k = (string)$r['cur']; $x = $T[$k] ?? ['m' => ['s' => 0, 'i' => 0, 'c' => 0, 'v' => 0, 'g' => 0], 'o' => ['s' => 0, 'i' => 0, 'c' => 0, 'v' => 0, 'g' => 0], 'has' => false];
@@ -27,7 +30,7 @@ function adr_html(array $s, string $title, string $company): string
     $d = function ($x) { return '<bdi>' . e(date('d/m/Y', strtotime((string)$x))) . '</bdi>'; };
     ob_start(); ?>
     <article id="adr" class="card p-5 sm:p-8">
-      <header class="adr-h"><div class="min-w-0"><p class="text-sm text-ink-600"><bdi><?= e($company) ?></bdi></p><h2 class="text-xl font-bold text-ink-900 break-words" dir="auto"><?= e($title) ?></h2></div>
+      <header class="adr-h"><?php if ($logo): $lv = vpb_logo($logo); ?><img class="adr-lg <?= e($lv['cls']) ?>" src="<?= e($lv['src']) ?>" alt=""><?php endif; ?><div class="min-w-0 flex-1"><p class="text-sm text-ink-600"><bdi><?= e($company) ?></bdi></p><h2 class="text-xl font-bold text-ink-900 break-words" dir="auto"><?= e($title) ?></h2></div>
         <p class="text-sm text-ink-600"><?= t('من %s إلى %s', $d($s['f']), $d($s['t'])) ?></p></header>
       <?php if (!$rows): ?><p class="text-center text-ink-600 py-10"><?= e(t('لا توجد حملات لها أرقام في هذه الفترة.')) ?></p><?php endif; ?>
       <?php foreach ($T as $cur => $x): $m = $x['m']; $o = $x['o']; ?>

@@ -201,6 +201,7 @@
     attrFilt = function () {
       var s = aq.value.trim().toLowerCase(), oo = $('input', only).checked;
       $$('.gl-attr', attrBox).forEach(function (l) { var c = $('input[type=checkbox]', l).checked; l.style.display = (!s || l.textContent.toLowerCase().indexOf(s) > -1) && (!oo || c) ? '' : 'none'; });
+      $$('.gl-ag', attrBox).forEach(function (g) { g.hidden = !$$('.gl-attr', g).some(function (l) { return l.style.display !== 'none'; }); });
       var c = attrCount(); cnt.textContent = f(S.attrOn, c[0], c[1]);
     };
     aq.addEventListener('input', attrFilt); only.addEventListener('change', attrFilt);

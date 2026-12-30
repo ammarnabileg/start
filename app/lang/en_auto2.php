@@ -12747,4 +12747,5 @@ Here is your quote: %s
     'في النسخة' => 'in Cc',
     'في النسخة المخفية' => 'in Bcc',
     'مذكور في الرسالة' => 'mentioned in the message',
+    "الموديل «%1\$s» ليس في قائمة %2\$s المعروفة هنا. تأكد من كتابة اسمه." => "“%1\$s” isn’t in the %2\$s models known here. Check the name.",
 ];
