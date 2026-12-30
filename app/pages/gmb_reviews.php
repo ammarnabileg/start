@@ -197,9 +197,9 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     $total = max(1, array_sum($dist));
     ?>
     <div class="ui-kpis">
-      <div class="ui-kpi"><b><?= $summary['avg'] ? e(number_format((float)$summary['avg'], 1)) : '—' ?></b><span class="block"><?= e(t('متوسط التقييم')) ?></span></div>
-      <div class="ui-kpi"><b><?= $summary['total'] === null ? '—' : e(number_format((int)$summary['total'])) ?></b><span class="block"><?= e(t('إجمالي التقييمات')) ?></span></div>
-      <div class="ui-kpi"><b id="rv-k-rate"><?= $n ? $rate . '%' : '—' ?></b><span class="block"><?= e(t('نسبة الرد في المعروض (%s)', $n)) ?></span></div>
+      <div class="ui-kpi"><b><?= $summary['avg'] ? e(number_format((float)$summary['avg'], 1)) : '-' ?></b><span class="block"><?= e(t('متوسط التقييم')) ?></span></div>
+      <div class="ui-kpi"><b><?= $summary['total'] === null ? '-' : e(number_format((int)$summary['total'])) ?></b><span class="block"><?= e(t('إجمالي التقييمات')) ?></span></div>
+      <div class="ui-kpi"><b id="rv-k-rate"><?= $n ? $rate . '%' : '-' ?></b><span class="block"><?= e(t('نسبة الرد في المعروض (%s)', $n)) ?></span></div>
       <button type="button" class="ui-kpi text-start" data-f="un"><b id="rv-k-un" class="<?= $unreplied ? 'text-amber-700' : '' ?>"><?= $unreplied ?></b><span class="block"><?= e(t('تحتاج ردًا من المعروض')) ?></span></button>
     </div>
     <?php if ($reviews): ?><div class="mb-4">

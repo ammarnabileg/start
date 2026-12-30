@@ -6,7 +6,7 @@ $canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !=
 if (!$GC['on']) redirect(url($me ? 'dashboard' : 'home'));
 $CTRY = grow_countries(); $LANGS = grow_langs(); $who = $me ? 'u' . $me['id'] : client_ip();
 $G = is_array($_SESSION['grow'] ?? null) && isset($_SESSION['grow']['v3']) ? $_SESSION['grow'] : null; // v3: صيغة التقرير الحالية
-if ($G) foreach ($G['ppl'] as $i => $l) if ($l && !isset($l[0]['em'])) unset($G['ppl'][$i]); // نتائج محفوظة قبل حقلي البريد والجوال: تُطلب من جديد
+if ($G) foreach ($G['ppl'] as $i => $l) if (!isset($l[0]['em'])) unset($G['ppl'][$i]); // نتيجة فارغة أو قديمة الصيغة: تُطلب من جديد عند فتح الشركة
 
 /** أشخاص الشركة المختارة: بحث واحد لكل شركة في الجلسة، وبحد يومي للزائر */
 $pCode = 200;
@@ -14,15 +14,19 @@ $people = function (int $ci) use (&$G, $who, $me, &$pCode, $CTRY): ?string {
     if (isset($G['ppl'][$ci])) return null;
     if (throttle_count('gpp', $who, 1439) >= ($me ? 50 : 15)) { $pCode = 429; return t('وصلت إلى حد البحث اليومي. حاول غدًا.'); }
     throttle_hit('gpp', $who); $c = $G['ag'][$ci]; $ppl = [];
-    $byName = $c['oid'] === '' && $c['domain'] === ''; // بالاسم فقط: Apollo يتجاهل المرشّح، فنبحث بالكلمات ونقبل من شركته بالاسم نفسه
-    $body = $c['oid'] !== '' ? ['organization_ids' => [$c['oid']]] : ($c['domain'] !== '' ? ['q_organization_domains_list' => [$c['domain']]] : ['q_keywords' => $c['name']]);
-    $norm = function ($x) { return (string)preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string)$x)); }; $cn = $norm($c['name']);
-    $res = sess_free(function () use ($body, $byName, $CTRY, &$G) { return grow_people($body + ['person_locations' => [$CTRY[$G['c']]], 'per_page' => $byName ? 25 : 5]); }); if ($res === null) { throttle_undo('gpp', $who); $pCode = 503; return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.'); }
-    foreach ($res as $p) {
-        $on = $norm($p['organization']['name'] ?? '');
-        if ($byName && ($on === '' || $cn === '' || (strpos($on, $cn) === false && strpos($cn, $on) === false))) continue;
-        $ppl[] = ['name' => grow_mask_name((string)($p['first_name'] ?? ''), (string)($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => mb_substr((string)($p['title'] ?? ''), 0, 120), 'em' => !empty($p['has_email']), 'ph' => !empty($p['has_direct_phone']) && $p['has_direct_phone'] !== 'No']; // وجود البيانات فقط، لا قيمتها
-        if (count($ppl) >= 5) break;
+    // النطاق المقترح قد يكون لشركة أخرى: إن لم يجد أحدًا في البلد المختار نبحث بالاسم، ونقبل من شركته بالاسم نفسه فقط
+    $tries = array_values(array_filter([$c['oid'] !== '' ? [['organization_ids' => [$c['oid']]], false] : null, $c['oid'] === '' && $c['domain'] !== '' ? [['q_organization_domains_list' => [$c['domain']]], false] : null, [['q_keywords' => $c['name']], true]]));
+    $norm = function ($x) { return (string)preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string)$x)); }; $cn = $norm($c['name']); $loc = [$CTRY[$G['c']]];
+    foreach ($tries as $k => [$body, $byName]) {
+        $res = sess_free(function () use ($body, $byName, $loc) { return grow_people($body + ['person_locations' => $loc, 'per_page' => $byName ? 25 : 5]); });
+        if ($res === null && !$k) { throttle_undo('gpp', $who); $pCode = 503; return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.'); }
+        foreach ((array)$res as $p) {
+            $on = $norm($p['organization']['name'] ?? '');
+            if ($byName && ($on === '' || $cn === '' || (strpos($on, $cn) === false && (strpos($cn, $on) === false || mb_strlen($on) * 2 < mb_strlen($cn))))) continue;
+            $ppl[] = ['name' => grow_mask_name((string)($p['first_name'] ?? ''), (string)($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => mb_substr((string)($p['title'] ?? ''), 0, 120), 'em' => !empty($p['has_email']), 'ph' => !empty($p['has_direct_phone']) && $p['has_direct_phone'] !== 'No']; // وجود البيانات فقط، لا قيمتها
+            if (count($ppl) >= 5) break;
+        }
+        if ($ppl) break;
     }
     $G['ppl'][$ci] = $ppl; $_SESSION['grow'] = $G; return null;
 };
@@ -31,7 +35,7 @@ $peopleHtml = function (int $ci, ?string $e) use (&$G, $reg, $canReg): string {
     $l = (array)($G['ppl'][$ci] ?? []); if (!$l) return '<p class="text-sm text-ink-600 py-2">' . e(t('لم نجد أشخاصًا في البحث السريع. جرّب شركة أخرى.')) . '</p>';
     // نص شكلي ثابت تحت التمويه: البيانات الحقيقية لا تُطلب ولا تصل إلى المتصفح
     $hid = function (string $ic, string $lbl, string $fake) { return '<span class="gw-bl">' . ui_icon($ic, 'w-4 h-4') . '<span class="sr-only">' . e($lbl . ': ' . gr_l('مخفي', 'hidden')) . '</span><i aria-hidden="true" dir="ltr">' . $fake . '</i></span>'; };
-    $h = '<ul class="divide-y divide-ink-100">'; foreach ($l as $p) $h .= '<li class="gw-pr"><span><b class="text-ink-900" dir="auto">' . e($p['name']) . '</b><small class="block" dir="auto">' . e($p['title']) . '</small></span><span class="gw-ct2">' . (!empty($p['em']) ? $hid('mail', t('البريد'), 'xxxxxxx@xxxxxxx.xxx') : '') . (!empty($p['ph']) ? $hid('phone', t('الجوال'), '+000 00 000 0000') : '') . '</span></li>';
+    $h = '<ul class="divide-y divide-ink-100">'; foreach ($l as $p) $h .= '<li class="gw-pr"><span><b class="text-ink-900" dir="auto">' . e($p['name']) . '</b><small class="block" dir="auto">' . e($p['title']) . '</small></span><span class="gw-ct2">' . (!empty($p['em']) ? $hid('mail', t('البريد'), gr_fake($p['name'] . $p['title'], true)) : '') . (!empty($p['ph']) ? $hid('phone', t('الجوال'), gr_fake($p['name'] . $p['title'], false)) : '') . '</span></li>';
     return $h . '</ul><p class="text-sm text-ink-600 mt-2">' . e(gr_l('الاسم مختصر والبريد والجوال مخفيان هنا. تكشفهما من داخل حسابك.', 'Names are shortened, and email and phone are hidden here. Reveal them from inside your account.')) . ' <a class="link" href="' . e($reg) . '">' . e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) . '</a></p>';
 };
 

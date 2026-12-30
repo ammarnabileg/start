@@ -345,7 +345,7 @@ function cw_page_audit(string $html, string $text, string $url, int $http = 200)
     $ratio = $bytes ? round(mb_strlen($text) / $bytes * 100, 1) : 0;
     $iss = (array)$seo['issues']; $score = (int)$seo['score'];
     $add = function ($sev, $m, $pts) use (&$iss, &$score) { $iss[] = ['s' => $sev, 'm' => $m]; $score -= $pts; };
-    if ($http >= 400 || $http === 0) $add('bad', t('الصفحة مش بتفتح (رد %s)', $http ?: '—'), 40);
+    if ($http >= 400 || $http === 0) $add('bad', t('الصفحة مش بتفتح (رد %s)', $http ?: '-'), 40);
     elseif ($http >= 300) $add('warn', t('الصفحة بتحوّل (redirect %s)', $http), 6);
     if (!$isHttps) $add('bad', t('الصفحة مش HTTPS'), 15);
     if ($mixed) $add('warn', t('محتوى مختلط: %s مورد http على صفحة HTTPS', $mixed), 6);

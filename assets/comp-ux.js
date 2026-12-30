@@ -342,7 +342,7 @@
     var h = '<section class="cs-sec"><h4>' + esc(T.wOffT) + '</h4><p class="cs-sub">' + esc(T.wOffH) + '</p>';
     if (o.maxDisc) h += '<div class="off-max">' + ic('tag', 'w-4 h-4') + '<b>' + esc(f(T.wOffMax, o.maxDisc)) + '</b></div>';
     if ((o.disc || []).length) h += '<div class="cs-chips mb-2">' + o.disc.map(function (p) { return '<span class="cs-chip off-d" dir="ltr">' + p + '% ' + esc(T.wOffOff) + '</span>'; }).join('') + '</div>';
-    if (o.priceN) h += '<div class="cw-facts"><span>' + esc(T.wOffPrices) + ': <b dir="ltr">' + o.priceN + '</b></span>' + (o.priceMin != null && o.priceMax != null ? '<span>' + esc(T.wOffRange) + ': <b dir="ltr">' + kfmt(o.priceMin) + ' – ' + kfmt(o.priceMax) + '</b></span>' : '') + '</div>';
+    if (o.priceN) h += '<div class="cw-facts"><span>' + esc(T.wOffPrices) + ': <b dir="ltr">' + o.priceN + '</b></span>' + (o.priceMin != null && o.priceMax != null ? '<span>' + esc(T.wOffRange) + ': <b dir="ltr">' + kfmt(o.priceMin) + ' - ' + kfmt(o.priceMax) + '</b></span>' : '') + '</div>';
     if ((o.snips || []).length) h += '<p class="cs-sub mt-2 font-semibold">' + esc(T.wOffSnips) + '</p>' + o.snips.map(function (s) { return '<a class="off-s" href="' + hu(s.url || '#') + '" target="_blank" rel="noopener"><span dir="auto">' + esc(s.t) + '</span>' + ic('external', 'w-3 h-3') + '</a>'; }).join('');
     if ((o.prices || []).length) h += '<p class="cs-sub mt-2">' + esc(T.wOffAll) + '</p><div class="cs-chips">' + o.prices.slice(0, 24).map(function (p) { return '<span class="cs-chip" dir="auto">' + esc(p) + '</span>'; }).join('') + '</div>';
     return h + '</section>';
@@ -423,7 +423,7 @@
     else h += '<p class="text-sm text-ink-400">' + esc(T.oNoData) + '</p>';
     h += '</section>';
     // 47: التقويم
-    var se = o.seasons, mn0 = T.oMonths.split(','), mn = (se.ym || []).length === 12 ? se.ym.map(function (k, i) { var p = k.split('-'), nm = mn0[+p[1] - 1]; return nm; }) : mn0, seR = (se.ym || []).length === 12 ? se.ym[0].split('-').reverse().join('/') + ' – ' + se.ym[11].split('-').reverse().join('/') : '';
+    var se = o.seasons, mn0 = T.oMonths.split(','), mn = (se.ym || []).length === 12 ? se.ym.map(function (k, i) { var p = k.split('-'), nm = mn0[+p[1] - 1]; return nm; }) : mn0, seR = (se.ym || []).length === 12 ? se.ym[0].split('-').reverse().join('/') + ' - ' + se.ym[11].split('-').reverse().join('/') : '';
     var hSeas = h.length;
     h += '<section class="cx-box"><div class="cx-bh"><b>' + esc(T.oSeas) + '</b>' + (seR ? '<small class="text-ink-400" dir="ltr">' + esc(seR) + '</small>' : se.since ? '<small class="text-ink-400">' + esc(f(T.oSince, se.since)) + '</small>' : '') + '</div><p class="cs-sub">' + esc(T.oSeasH) + '</p>';
     if (se.rows.length) { var mx = 1; se.rows.forEach(function (r) { r.m.forEach(function (v) { if (v > mx) mx = v; }); });

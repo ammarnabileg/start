@@ -88,7 +88,7 @@ function tdx_fetch(array $t): ?array
             'place' => implode(' · ', array_slice((array)($j['regions'] ?? []), 0, 14)), 'cur' => 'SAR', 'signin' => 1];
     } elseif ($src === 'forsah' && preg_match('#([0-9a-f]{8}-[0-9a-f\-]{27})#', $url, $m)) {
         $j = json_decode((string)(tdx_multi(['f' => 'https://forsah-api.910ths.sa/api/v1/opportunities/' . $m[1]])['f'] ?? ''), true); if (!is_array($j) || empty($j['id'])) return null;
-        $nm = fn($n) => tdx_clean(is_array($n) ? ($n['ar'] ?? $n['en'] ?? '') : $n); $pd = preg_match('/days_(\d+)_(\d+)/', (string)($j['paymentDays'] ?? ''), $pm) ? $pm[1] . '–' . $pm[2] : '';
+        $nm = fn($n) => tdx_clean(is_array($n) ? ($n['ar'] ?? $n['en'] ?? '') : $n); $pd = preg_match('/days_(\d+)_(\d+)/', (string)($j['paymentDays'] ?? ''), $pm) ? $pm[1] . '-' . $pm[2] : '';
         $desc = tdx_clean($j['description'] ?? '');
         $x = ['status' => ($j['statusKey'] ?? '') === 'open' ? 'open' : (string)($j['statusKey'] ?? ''), 'deadline' => tdx_date((string)($j['dueDate'] ?? '')), 'type' => $nm($j['type']['name'] ?? ''), 'value' => $nm($j['valueRange']['name'] ?? ''), 'pay_days' => $pd,
             'deliver' => isset($j['daysToDeliver']) ? (string)$j['daysToDeliver'] : '', 'acts' => array_values(array_filter(array_map(fn($c) => $nm($c['name'] ?? ''), array_slice((array)($j['categories'] ?? []), 0, 8)))),

@@ -46,7 +46,7 @@
     s = String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, ',').replace(/[\u200e\u200f\u00a0]/g, ' '); const m = /(\d[\d.,]*)\s*(K|M|B|ألف|آلاف|الف|مليون|ملايين|مليار)?/i.exec(s); if (!m) return null;
     const u = (m[2] || '').toLowerCase(), k = { k: 1e3, 'ألف': 1e3, 'آلاف': 1e3, 'الف': 1e3, m: 1e6, 'مليون': 1e6, 'ملايين': 1e6, b: 1e9, 'مليار': 1e9 }[u] || 1; let v = m[1].replace(/[.,]$/, ''); v = k > 1 ? v.replace(',', '.') : v.replace(/,/g, '').replace(/\.(?=\d{3}(\D|$))/g, ''); return Math.round(parseFloat(v) * k);
   }
-  const fmt = n => n == null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1).replace('.0', '') + 'K' : n.toLocaleString('en-US'), avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const fmt = n => n == null ? '-' : n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1).replace('.0', '') + 'K' : n.toLocaleString('en-US'), avg = a => a.reduce((s, x) => s + x, 0) / a.length;
 
   // ---- نسبة التفاعل: من الأرقام الظاهرة في الصفحة وحدها ----
   const igSeen = {}; let igWho = '';
@@ -59,7 +59,7 @@
   }
   function rateBox(c) {
     const r = rate(c); if (!r) return ''; const p = r.f && r.a != null ? r.a / r.f * 100 : null;
-    return '<div class="ap-card" data-rate><h4 class="ap-sec">' + T('نسبة التفاعل', 'Engagement rate') + '</h4><div class="ap-nums"><div><b>' + (p == null ? '–' : p.toFixed(p < 1 ? 2 : 1) + '%') + '</b><small>' + T('النسبة', 'Rate') + '</small></div><div><b>' + fmt(r.f) + '</b><small>' + T('المتابعون', 'Followers') + '</small></div><div><b>' + (r.a == null ? '–' : fmt(Math.round(r.a))) + '</b><small>' + T('متوسط التفاعل', 'Avg. interactions') + '</small></div></div><p class="ap-hint">' + (p == null ? esc(r.f ? r.need : T('عدد المتابعين غير ظاهر في هذه الصفحة.', 'The follower count is not visible on this page.')) : r.all ? T('متوسط الإعجابات لكل فيديو، على ' , 'Average likes per video, over ') + r.n + T(' فيديو.', ' videos.') : T('محسوبة من ', 'Based on ') + r.n + T(' منشورات ظهرت أرقامها.', ' posts with visible numbers.')) + '</p><button type="button" class="ap-btn full" data-s="rate">' + T('أعد الحساب', 'Recalculate') + '</button></div>';
+    return '<div class="ap-card" data-rate><h4 class="ap-sec">' + T('نسبة التفاعل', 'Engagement rate') + '</h4><div class="ap-nums"><div><b>' + (p == null ? '-' : p.toFixed(p < 1 ? 2 : 1) + '%') + '</b><small>' + T('النسبة', 'Rate') + '</small></div><div><b>' + fmt(r.f) + '</b><small>' + T('المتابعون', 'Followers') + '</small></div><div><b>' + (r.a == null ? '-' : fmt(Math.round(r.a))) + '</b><small>' + T('متوسط التفاعل', 'Avg. interactions') + '</small></div></div><p class="ap-hint">' + (p == null ? esc(r.f ? r.need : T('عدد المتابعين غير ظاهر في هذه الصفحة.', 'The follower count is not visible on this page.')) : r.all ? T('متوسط الإعجابات لكل فيديو، على ' , 'Average likes per video, over ') + r.n + T(' فيديو.', ' videos.') : T('محسوبة من ', 'Based on ') + r.n + T(' منشورات ظهرت أرقامها.', ' posts with visible numbers.')) + '</p><button type="button" class="ap-btn full" data-s="rate">' + T('أعد الحساب', 'Recalculate') + '</button></div>';
   }
 
   // ---- المنشور والتعليقات والفيديو ----

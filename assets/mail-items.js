@@ -2,7 +2,7 @@
 (function () {
   var M = window.MI, T = M && M.T, X = T && T.itx; if (!X) return;
   var D = M.D, e = M.e, ic = M.ic, RX = /\.(pdf|xlsx|docx|csv)$/i;
-  function num(v) { return v === null ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 3 }); }
+  function num(v) { return v === null ? '-' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 3 }); }
   function show(id, f) {
     document.querySelectorAll('[popover]').forEach(function (p) { if (p.matches(':popover-open')) p.hidePopover(); });
     var z = M.dlg(X.h, '<p class="mi-mu" dir="auto"></p><div class="ix"></div>'), TM = z[0], O = z[1].querySelector('.ix'); z[1].querySelector('.mi-mu').textContent = f.n; TM.classList.add('ix-w'); TM.addEventListener('close', function () { TM.classList.remove('ix-w'); }, { once: true });

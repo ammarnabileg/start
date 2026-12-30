@@ -17,7 +17,7 @@ function demo_ai_chat(array $messages, int $maxTokens = 800): array
 
     $lines = [
         str_replace(['{p}', '{c}'], [$prod, $I['city']], $pick($I['post_tpl'])),
-        $pick(['اكتشف', 'جرّب', 'تعرّف على', 'لا تفوّت']) . ' ' . $prod . ' من ' . $brand . ' — ' . $pick(['تجربة تستحق', 'جودة تثق بها', 'قيمة حقيقية لعملائنا', 'اختيار يناسبك']) . '.',
+        $pick(['اكتشف', 'جرّب', 'تعرّف على', 'لا تفوّت']) . ' ' . $prod . ' من ' . $brand . ' · ' . $pick(['تجربة تستحق', 'جودة تثق بها', 'قيمة حقيقية لعملائنا', 'اختيار يناسبك']) . '.',
         $pick(['💡', '✨', '📌', '🚀']) . ' ' . $pick($I['pillars']) . ': ' . $pick(['٣ نصائح سريعة', 'سؤال اليوم', 'قصة من عملائنا', 'خلف الكواليس']) . ' عن ' . $prod . '.',
     ];
     $tags = '#' . str_replace(' ', '_', $brand) . ' #' . str_replace(' ', '_', $pick($I['pillars'])) . ' #' . str_replace(' ', '_', $I['city']);
@@ -31,14 +31,14 @@ function demo_ai_chat(array $messages, int $maxTokens = 800): array
         }
     }
     if ($en) {
-        $text = "Here is a draft for {$I['name']}:\n\n" . $pick(['Discover', 'Meet', 'Try']) . " our {$prod} — built for customers who value quality. " . $pick(['Book now.', 'Learn more today.', 'Limited availability.']) . "\n\n(Simulated AI output — demo mode, no tokens used.)";
+        $text = "Here is a draft for {$I['name']}:\n\n" . $pick(['Discover', 'Meet', 'Try']) . " our {$prod}, built for customers who value quality. " . $pick(['Book now.', 'Learn more today.', 'Limited availability.']) . "\n\n(Simulated AI output, demo mode, no tokens used.)";
     } else {
         shuffle($lines);
         $text = implode("\n\n", array_slice($lines, 0, mt_rand(2, 3))) . "\n\n" . $tags;
         if (mb_strlen($user) > 400 || preg_match('/خطة|تحليل|تقرير|استراتيجية|plan|analy|report|strategy/ui', $user)) {
             $text = "ملخص سريع لـ {$brand}:\n"
                 . "1. ركّز على محور «" . $pick($I['pillars']) . "» لأنه الأعلى تفاعلًا خلال آخر 30 يومًا.\n"
-                . "2. أفضل وقت للنشر: " . $pick(['8–10 مساءً', '9–11 مساءً', '1–3 ظهرًا']) . " بتوقيت الرياض.\n"
+                . "2. أفضل وقت للنشر: " . $pick(['8-10 مساءً', '9-11 مساءً', '1-3 ظهرًا']) . " بتوقيت الرياض.\n"
                 . "3. حملة «" . $pick($I['campaigns']) . "» تستحق زيادة الميزانية 15% بناءً على العائد.\n"
                 . "4. فعّل مسار «" . $pick($I['workflows']) . "» لتقليل زمن الاستجابة.\n"
                 . "5. جرّب محتوى قصير عن {$prod} بصيغة فيديو.";
@@ -71,7 +71,7 @@ function demo_ai_fill($v, array $I, callable $pick, array $lines, string $key = 
     if (is_bool($v)) return (bool)mt_rand(0, 1);
     $k = strtolower($key);
     if (preg_match('/tag|keyword/', $k)) return $pick($I['pillars']);
-    if (preg_match('/title|headline|name|topic/', $k)) return $pick($I['products']) . ' — ' . $pick($I['pillars']);
+    if (preg_match('/title|headline|name|topic/', $k)) return $pick($I['products']) . ' · ' . $pick($I['pillars']);
     if (preg_match('/platform/', $k)) return $pick(['instagram', 'tiktok', 'x', 'linkedin']);
     if (preg_match('/date|time|at$/', $k)) return gmdate('Y-m-d', time() + mt_rand(1, 20) * 86400);
     return $pick($lines);

@@ -61,7 +61,7 @@ function mm_build(array $c): ?array
 {
     $f = mi_filters(['co' => $c['co'], 'sec' => $c['sec'], 'cur' => $c['cur'], 'per' => '7']); $D = mi_data($f); if (!$D['open'] && !$D['new'] && !$D['an']) return null;
     $S = mi_sectors(); $n = 'number_format'; $rtl = lang() !== 'en'; $st = $rtl ? 'right' : 'left'; $home = base_url() . '/';
-    $scope = implode(' · ', [$c['co'] !== '' ? tnd_country_name($c['co'], false) : t('كل الأسواق'), $c['sec'] !== '' ? $S[$c['sec']][0] : t('كل القطاعات')]); $rg = mi_date($D['from']) . ' – ' . mi_date($D['to'], true);
+    $scope = implode(' · ', [$c['co'] !== '' ? tnd_country_name($c['co'], false) : t('كل الأسواق'), $c['sec'] !== '' ? $S[$c['sec']][0] : t('كل القطاعات')]); $rg = mi_date($D['from']) . ' - ' . mi_date($D['to'], true);
     $M = mi_match(); $ids = []; foreach ($M['ids'] as [$i, $s, $k]) if (($c['co'] === '' || $c['co'] === $k) && ($c['sec'] === '' || $c['sec'] === $s)) $ids[] = $i;
     $fit = array_values(array_filter(mi_tenders($ids), function ($r) { return $r['deadline'] && strtotime($r['deadline']) > time(); })); usort($fit, function ($a, $b) { return strcmp($a['deadline'], $b['deadline']); }); $fit = array_slice($fit, 0, 5);
     $aw = array_slice(array_values(array_filter($D['aw'], function ($a) { return $a['usd'] > 0; })), 0, 5);
@@ -72,7 +72,7 @@ function mm_build(array $c): ?array
     $sub = function (string $t) { return $t === '' ? '' : '<br><span style="color:#5C6862;font-size:12px">' . $t . '</span>'; };
     $r = [[e(t('منافسات مفتوحة الآن')), $n($D['open'])], [e(t('تُغلق خلال 7 أيام')), $n($D['c7'])]];
     if ($D['newOk']) $r[] = [e(t('منافسات جديدة في الفترة')) . ($D['g'] === null ? '' : $sub(e(t('التغيّر عن الفترة السابقة')) . ': <bdi dir="ltr">' . ($D['g'] > 0 ? '+' : '') . $D['g'] . '%</bdi>')), $n($D['new'])];
-    $r[] = [e(t('قيمة العقود المعلنة')) . $sub(e(t('عدد العقود المعلنة')) . ': ' . $n($D['an'])), $D['val'] ? e(mi_money($D['val'], $c['cur'])) : '—'];
+    $r[] = [e(t('قيمة العقود المعلنة')) . $sub(e(t('عدد العقود المعلنة')) . ': ' . $n($D['an'])), $D['val'] ? e(mi_money($D['val'], $c['cur'])) : '-'];
     $b = $tb($r);
     if ($i = array_column(mi_insights($D), 1)) $b .= $h2(t('أبرز ما في السوق')) . '<ul style="margin:0;padding-inline-start:20px;font-size:14px;line-height:1.9">' . implode('', array_map(function ($x) { return '<li>' . e($x) . '</li>'; }, $i)) . '</ul>';
     if ($fit) $b .= $h2(t('منافسات تناسب شركتك وتُغلق قريبًا')) . $tb(array_map(function ($x) use ($nm, $home, $sub) { return ['<a style="color:#0B6B4B" href="' . e($home . url('tenders', ['open' => $x['id'], 'all' => '1'])) . '">' . $nm((string)$x['name']) . '</a>' . $sub(e(tnd_country_name((string)$x['country'], false))), e(fmt_date($x['deadline'], 'd/m/Y'))]; }, $fit));

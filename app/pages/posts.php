@@ -585,7 +585,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
       <?php foreach ($stMeta as $k => [$lbl, $ic, $col]): $n = $k === '' ? $allN : ($counts[$k] ?? null); $on = $status === $k; $bad = $k === 'failed' && (int)$n > 0; ?>
         <a<?= !$counts && !$on && in_array($k, ['partial', 'cancelled'], true) ? ' style="display:none"' : '' ?> href="<?= e(url('posts', array_filter(['status' => $k, 'view' => $view === 'cal' ? 'cal' : '', 'q' => $q]))) ?>" <?= $on ? 'aria-current="page"' : '' ?>
            class="ui-kpi<?= $on ? ' on' : '' ?><?= $bad ? ' ix-bad' : '' ?>">
-          <b data-cnt="<?= e($k === '' ? 'all' : $k) ?>"><?= $n === null ? '–' : (int)$n ?></b><span class="flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4 shrink-0') ?><?= e($lbl) ?></span><?php if ($k === 'failed' && !$on): ?><span class="psx-fix<?= $bad ? '' : ' hidden' ?>"><?= e(t('اعرضها وأصلحها')) ?></span><?php endif; ?>
+          <b data-cnt="<?= e($k === '' ? 'all' : $k) ?>"><?= $n === null ? '-' : (int)$n ?></b><span class="flex items-center gap-1.5"><?= ui_icon($ic, 'w-4 h-4 shrink-0') ?><?= e($lbl) ?></span><?php if ($k === 'failed' && !$on): ?><span class="psx-fix<?= $bad ? '' : ' hidden' ?>"><?= e(t('اعرضها وأصلحها')) ?></span><?php endif; ?>
         </a>
       <?php endforeach; ?>
     </nav>

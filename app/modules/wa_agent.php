@@ -459,7 +459,7 @@ function wa_agent_handle(array $msg): void
             $h['wa'] = $phone; $h['sent'] = 1; save_setting($hk, json_encode($h, JSON_UNESCAPED_UNICODE));
             $nm = $h['name'] !== '' ? $h['name'] : ucwords(str_replace('-', ' ', preg_replace('~-[a-z0-9]*\d[a-z0-9]*$~i', '', preg_replace('~^.*/in/([^/?#]+).*$~i', '$1', (string)$liPend['url']))));
             $o = "👤 *" . $nm . "*";
-            if ($h['title'] !== '' || $h['company'] !== '') $o .= "\n💼 " . implode(' — ', array_filter([trim($h['title']), trim($h['company'])], 'strlen'));
+            if ($h['title'] !== '' || $h['company'] !== '') $o .= "\n💼 " . implode(' · ', array_filter([trim($h['title']), trim($h['company'])], 'strlen'));
             $o .= "\n📧 " . ($h['email'] !== '' ? $h['email'] : 'لم يُعثر على إيميل');
             if ($liChoice === 'both') $o .= "\n📱 " . ($h['phone'] !== '' ? $h['phone'] : ($h['pending'] ? 'لم يصل بعد، وسأرسله هنا فور وصوله' : 'لم يُعثر على رقم'));
             save_setting($liKey, json_encode(['url' => $liPend['url'], 'pid' => $h['pid'], 't' => time(), 'step' => 'add']));
