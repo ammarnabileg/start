@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (['ck', 'body', 'id'] as $k) if (isset($_POST[$k]) && !is_string($_POST[$k])) throw new RuntimeException(t('طلب غير صحيح.')); $ck = (string)($_POST['ck'] ?? ''); if (!preg_match('/^[a-f0-9]{40}$/', $ck)) throw new RuntimeException(t('طلب غير صحيح.'));
             if ($act === 'note_add') ms_note_add((int)ws('id'), $bx['id'], $ck, (string)($_POST['body'] ?? '')); else ms_note_del((int)ws('id'), $bx['id'], (int)($_POST['id'] ?? 0));
             $out(['ok' => true, 'notes' => ms_notes((int)ws('id'), $bx['id'], $ck)]);
-        } catch (PDOException $e) { error_log('mail_side: ' . $e->getMessage()); $out(['error' => t('تعذّر الحفظ. حاول مرة أخرى.')]); } catch (RuntimeException $e) { $out(['error' => $e->getMessage()]); }
+        } catch (PDOException $e) { error_log('mail_side: ' . $e->getMessage()); $out(['error' => t('تعذّر الحفظ. حاول مرة أخرى.')]); } catch (RuntimeException $e) { $out(['error' => uc_ms_say($e)]); }
     }
     $fl = ['att' => [], 'inl' => []]; foreach (['att', 'inl'] as $k) foreach ((array)($_FILES[$k]['tmp_name'] ?? []) as $i => $tmp) {
         if ((int)$_FILES[$k]['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     @set_time_limit(90); ignore_user_abort(true);
     $sq = null; try { $ss = sq_parse($_POST, $bx); $sw = $ss ? mi_when(in_str($_POST, 'at', 20)) : ''; if ($ss) $sq = sq_add((int)ws('id'), $uid, $bx['em'], mi_addrs(in_str($_POST, 'to', 4000))[0], in_str($_POST, 'subject', 250), $ss, $sw !== '' ? (int)strtotime($sw) : time());
         sess_free(function () use ($bx, $fl, $sq) { mi_send($bx['id'], $bx['em'], $_POST, $fl['att'], $fl['inl'], $sq[1] ?? ''); }); if ($sq) try { sq_go($sq[0], true); log_activity('mail.seq', $bx['em']); } catch (Throwable $e) { error_log('mail_seq: ' . $e->getMessage()); } } // المعرّف محفوظ قبل فتح الجلسة لغيرنا: الضغطة نفسها لا تُرسل ثانية
-    catch (Throwable $e) { if ($sq) sq_go($sq[0], false); if ($e->getCode() !== 1) unset($_SESSION['mi_sent'][$nc]); $out(['error' => $e->getMessage(), 'maybe' => $e->getCode() === 1]); }
+    catch (Throwable $e) { if ($sq) sq_go($sq[0], false); if ($e->getCode() !== 1) unset($_SESSION['mi_sent'][$nc]); $out(['error' => uc_ms_say($e), 'maybe' => $e->getCode() === 1]); }
     $_SESSION['mi_sent'][$nc] = 1; try { $qw = in_str($_POST, empty($_POST['re']) || !empty($_POST['fwd']) ? 'to' : 'qw', 4000); $qw = trim(explode(',', $qw)[0]); if (filter_var($qw, FILTER_VALIDATE_EMAIL)) mq_track((int)ws('id'), $uid, $bx, in_str($_POST, 'html', 400000), $qw); } catch (Throwable $e) { error_log('mq_track: ' . $e->getMessage()); }
     if (in_array($_POST['rem'] ?? '', ['2', '3', '7'], true)) try { $rw = is_string($_POST['remto'] ?? null) ? $_POST['remto'] : ''; $sa = is_string($_POST['at'] ?? null) && empty($_POST['re']) ? mi_when($_POST['at']) : ''; mk_remind((int)ws('id'), $uid, $bx, mi_addrs($rw), (int)$_POST['rem'], $sa !== '' ? (int)strtotime($sa) : time()); } catch (Throwable $e) { error_log('mk_remind: ' . $e->getMessage()); $out(['ok' => true, 'note' => t('أُرسلت الرسالة، لكن لم يُحفظ التذكير.')]); }
     log_activity('mail.send', $bx['em'] . ' · ' . (in_str($_POST, 're', 2) === '' ? t('رسالة جديدة') : (!empty($_POST['fwd']) ? t('إعادة توجيه') : t('رد')))); $out(['ok' => true]);
@@ -101,7 +101,7 @@ if ($aj !== '') {
         if ($aj === 'thread') exit(json_encode(mi_thread($box['id'], $box['em'], $gs('cv'), $gs('id')), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $o = $aj === 'open' ? mi_open($box['id'], $box['em'], $gs('id')) : (in_array($gs('tb'), ['c', 'v', 'n', 'o'], true) && $gs('q') === '' && $gs('b') !== '1' ? mt_tab($box['id'], $box['em'], $_GET, $gs('skip'), $gs('tb')) : mi_list($box['id'], $box['em'], $_GET, $gs('skip')));
         if ($aj !== 'open' && (int)$gs('skip') === 0 && $gs('fo') === 'inbox' && $gs('r') === 'all' && $gs('tb') === '' && $gs('q') . $gs('from') . $gs('to') === '' && $gs('u') !== '1' && $gs('a') !== '1' && $gs('b') !== '1') try { $o['pins'] = mt_pins((int)ws('id'), $uid, $box); } catch (RuntimeException $e) { $o['pins'] = []; } // المثبت لا يمنع عرض القائمة
-    } catch (Throwable $e) { $o = ['error' => $e->getMessage()]; }
+    } catch (Throwable $e) { $o = ['error' => uc_ms_say($e)]; }
     exit(json_encode($o, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
 
