@@ -102,7 +102,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
   </a>
   <div class="flex-1 flex justify-center px-2">
     <?php if ($curWs): ?><button type="button" id="ck-open" class="hidden md:flex items-center gap-2 w-full max-w-md h-10 rounded-xl border border-ink-200 bg-ink-50 px-3 text-sm text-ink-400 hover:border-brand-300 hover:bg-white transition">
-      <?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z', 'w-4 h-4') ?><span class="flex-1 text-start"><?= e(t('ابحث عن صفحة أو عميل أو حملة أو منشور…')) ?></span><kbd class="rounded border border-ink-200 bg-white px-1.5 text-[10px] font-mono" dir="ltr">Ctrl K</kbd></button>
+      <?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z', 'w-4 h-4') ?><span class="flex-1 min-w-0 truncate text-start"><?= e(t('ابحث عن صفحة أو عميل أو حملة أو منشور…')) ?></span><kbd class="whitespace-nowrap rounded border border-ink-200 bg-white px-1.5 text-[10px] font-mono" dir="ltr">Ctrl K</kbd></button>
     <button type="button" id="ck-open-m" class="md:hidden tb w-10 justify-center" aria-label="<?= e(t('بحث')) ?>"><?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z') ?></button><?php endif; ?>
   </div>
   <div class="hd-prefs flex items-center gap-2"><?= pref_switch() ?></div>

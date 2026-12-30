@@ -45,8 +45,7 @@
     if (m === 'rs') { var d = { dn: 'cozy', ln: '1', so: 'new', gr: '1', ac: 'green', bg: 'none', hc: '0', mo: '1', kc: '1' }; Object.keys(d).forEach(function (k) { if (M.pr()[k] !== d[k]) M.setp(k, d[k]); }); V.querySelectorAll('input[name^=v_]').forEach(function (i) { i.checked = d[i.name.slice(2)] === i.value; }); ['sz', 'dk', 'hi', 'sd'].forEach(function (k) { M.rp(k, k === 'sz' ? 100 : 1); }); M.say(X.rsd); }
   });
   // ---- وضع التركيز: يخفي قوائم الموقع والبريد
-  var FX = el('<button type="button" class="mu-fx btn-ghost" hidden>' + ic('x', 'w-4 h-4') + '<span>' + e(X.fox) + '</span></button>'); W.appendChild(FX); FX.onclick = function () { focus(false); };
-  function focus(on) { HT.classList.toggle('mi-focus', on); FX.hidden = !on; FB.setAttribute('aria-pressed', on ? 'true' : 'false'); if (on) FX.focus(); }
+  function focus(on) { HT.classList.toggle('mi-focus', on); FB.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   var FB = el('<button type="button" class="mb-ib ms-zn" aria-pressed="false" title="' + e(X.fo) + '" aria-label="' + e(X.fo) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>'); q('[data-mi-re]').after(FB); FB.onclick = function () { focus(!HT.classList.contains('mi-focus')); };
   // ---- الجولة: تُعرض مرة واحدة، ولا تحجب الصفحة
   var TC = el('<div class="mu-t" role="dialog" aria-live="polite" hidden></div>'), hl = null; W.appendChild(TC);
