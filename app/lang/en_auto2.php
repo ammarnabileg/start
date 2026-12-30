@@ -12684,4 +12684,7 @@ Here is your quote: %s
     "ابحث عن بيانات التواصل المهنية من صفحة لينكدإن وأضفها إلى عملائك. وفي واتساب وMessenger وإنستجرام ترى بيانات العميل بجانب المحادثة. وعلى Facebook وX وTikTok وYouTube تحفظ المنافسين وإعلاناتهم، وتقترح الردود والأفكار. وفي أي موقع: حدّد نصًا واضغط الزر الأيمن لتلخيصه أو شرحه أو إعادة صياغته." => "Find professional contact details from a LinkedIn page and add them to your leads. On WhatsApp, Messenger and Instagram, see the lead's details beside the chat. On Facebook, X, TikTok and YouTube, save competitors and their ads, and get suggested replies and ideas. On any site, select text and right-click to summarise, explain or rephrase it.",
     "هذه الأداة غير متاحة." => "This tool is not available.",
     "النص المحدد طويل. حدّد حتى 5000 حرف." => "The selected text is too long. Select up to 5000 characters.",
+    "ترتيب الأقسام" => "Arrange tabs",
+    "اسحب القسم إلى مكانه، أو استخدم السهمين. الترتيب يخصك وحدك." => "Drag a tab into place, or use the arrows. The order is yours only.",
+    "الترتيب الأصلي" => "Original order",
 ];
