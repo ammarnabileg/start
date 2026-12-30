@@ -7,13 +7,13 @@ header('Content-Type: image/png'); header_remove('Pragma'); header_remove('Expir
 $tag = '"' . substr(sha1($sz . '|' . (int)$mask . '|' . app_icon_v()), 0, 16) . '"'; header('ETag: ' . $tag); if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $tag) { http_response_code(304); exit; }
 // أيقونة مرفوعة من إعدادات المنصة لها الأولوية
 $up = ROOT_DIR . '/uploads/branding/app-icon.png'; $own = setting('app_icon', '') === '1' && is_file($up);
-if (!$own && brand_is_ungiz()) $up = ROOT_DIR . '/assets/icon-512.png'; // أيقونة الهوية
+if (!$own && brand_is_ungiz()) $up = ROOT_DIR . '/assets/' . ($mask ? 'icon-512.png' : 'ungiz-icon.png'); // أيقونة الهوية: ممتلئة لأندرويد، ومدوّرة الزوايا لغيره
 if (($own || brand_is_ungiz()) && is_file($up) && function_exists('imagecreatefromstring')) {
     $src = @imagecreatefromstring((string)file_get_contents($up));
     if ($src) {
         $sw = imagesx($src); $sh = imagesy($src); $out = imagecreatetruecolor($sz, $sz); imagesavealpha($out, true); imagealphablending($out, false); imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127)); imagealphablending($out, true);
         if ($mask) imagefilledrectangle($out, 0, 0, $sz, $sz, imagecolorallocate($out, 255, 255, 255));
-        $k = $mask ? min($sz / $sw, $sz / $sh) * 0.8 : max($sz / $sw, $sz / $sh); $nw = (int)round($sw * $k); $nh = (int)round($sh * $k); // cover
+        $k = $mask ? min($sz / $sw, $sz / $sh) * ($own ? 0.8 : 1) : max($sz / $sw, $sz / $sh); $nw = (int)round($sw * $k); $nh = (int)round($sh * $k); // cover
         imagecopyresampled($out, $src, (int)(($sz - $nw) / 2), (int)(($sz - $nh) / 2), 0, 0, $nw, $nh, $sw, $sh);
         imagepng($out); imagedestroy($src); imagedestroy($out); exit;
     }

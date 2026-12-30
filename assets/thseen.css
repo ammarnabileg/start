@@ -4167,4 +4167,4 @@ html.dark .cb-rv small{color:#fca5a5}html.dark .fm-cover>span{color:rgb(var(--in
 
 /* شعار المنصة: نسخة لكل وضع */
 .bl-l,.bl-d{flex:none;height:auto;max-width:100%}.bl-d,.dark .bl-l{display:none}.bl-l,.dark .bl-d{display:block}
-.bl-s{display:none;border-radius:10px;border:1px solid rgb(var(--ink-200))}@media(max-width:639px){.bl-s{display:block}.bl-w{display:none}}
+.bl-s{display:none}@media(max-width:639px){.bl-s{display:block}.bl-w{display:none}}
