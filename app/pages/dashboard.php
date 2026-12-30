@@ -146,7 +146,7 @@ $locNow = new DateTime('now', $tz); $dFrom = (clone $locNow)->modify('-13 day')-
 $dashDir = UPLOADS_DIR . '/cache'; @mkdir($dashDir, 0750, true);
 $dashPerm = implode(',', array_map(function ($k) { return can($k) ? 1 : 0; }, ['accounts.view', 'posts.create', 'posts.view', 'inbox.reply', 'comments.reply', 'analytics.view'])) . (module_enabled('analytics') ? 'a' : '') . ($wantCm ? 'c' : '');
 $dashT = []; // وقت آخر جلب ناجح لكل قسم
-$dashVer = $z && method_exists($z, 'dataVersion') ? (string)$z->dataVersion() : '';
+$dashVer = $z && method_exists($z, 'postsVersion') ? (string)$z->postsVersion() : '';
 $dashF = $dashDir . '/dash_' . (int)ws('id') . '_' . md5($dashPerm . '|' . $pid) . '.json';
 $dailyF = $dashDir . '/dashd_' . (int)ws('id') . '_' . md5($pid . '|' . $dTo) . '.json';
 if (!empty($dashRedirect)) { if (is_file($dailyF)) @touch($dailyF, 1); header('Location: ' . url('dashboard')); exit; } // نسخة الرسم تُعلَّم قديمة فتُجلب من جديد

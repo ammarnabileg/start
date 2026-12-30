@@ -108,14 +108,14 @@ function ps_cal_other(Zernio $z, int $from, int $to, string $status = '', bool $
 function ps_counts_key(): string { return 'ps_counts_' . (int)ws('id') . (acc_allowed() !== null ? '_r' : ''); }
 function ps_counts_kept(Zernio $z): array
 {
-    $c = $_SESSION[ps_counts_key()] ?? null; $v = method_exists($z, 'dataVersion') ? $z->dataVersion() : '';
+    $c = $_SESSION[ps_counts_key()] ?? null; $v = method_exists($z, 'postsVersion') ? $z->postsVersion() : '';
     return $c && ($c['v'] ?? '') === $v && $c['t'] > time() - 180 && !isset($_GET['refresh']) ? (array)$c['d'] : [];
 }
 if ($z && ($_GET['ajax'] ?? '') === 'counts') {
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     $sts = ['scheduled', 'failed', 'draft', 'published', 'partial', 'cancelled']; $counts = ps_counts_kept($z);
     if (!$counts) {
-        $v = method_exists($z, 'dataVersion') ? $z->dataVersion() : ''; $ck = ps_counts_key(); $held = sess_pause();
+        $v = method_exists($z, 'postsVersion') ? $z->postsVersion() : ''; $ck = ps_counts_key(); $held = sess_pause();
         try {
             $all = null; $lim = acc_allowed() !== null;
             if ($lim || ($z instanceof ZernioMulti && $z->several())) { [$all, $n0] = ps_fetch_all($z, '', 'created-desc'); if (!$lim && $n0 > 2000) $all = null; } // المقيَّد بحسابات يُعد ما يراه، والمنشور المقسّم يُعد مرة
@@ -550,7 +550,7 @@ if ($z && $fixture && is_file($fixture)) {
 } elseif ($z && !$apiError) $counts = ps_counts_kept($z); // إن لم تكن محفوظة تُطلب بعد ظهور القائمة
 if ($z && !$fixture && !$apiError && $view === 'list' && $status === '' && !$deep && $pageNo === 1 && $pages === 1 && !$capped && empty($z->partial)) { // كل المنشورات أمامه: الأرقام منها مباشرة
     $counts = array_fill_keys(['scheduled', 'failed', 'draft', 'published', 'partial', 'cancelled'], 0); foreach ($posts as $p) { $k = (string)($p['status'] ?? ''); if (isset($counts[$k])) $counts[$k]++; }
-    $_SESSION[ps_counts_key()] = ['t' => time(), 'v' => method_exists($z, 'dataVersion') ? $z->dataVersion() : '', 'd' => $counts];
+    $_SESSION[ps_counts_key()] = ['t' => time(), 'v' => method_exists($z, 'postsVersion') ? $z->postsVersion() : '', 'd' => $counts];
 }
 
 if ($z && function_exists('page_wait_done')) page_wait_done('posts', $apiError);
@@ -887,7 +887,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
       $calRange = $view === 'cal' ? [(new DateTime('first day of this month', $tzc2))->modify('-7 day')->format('Y-m-d'), (new DateTime('last day of next month', $tzc2))->modify('+7 day')->format('Y-m-d')] : null;
       if ($view === 'cal' && getenv('UI_FIXTURES')) $calRange = ['2000-01-01', '2000-01-01']; // اختبار: نجبر التحميل بالفترات
     ?>
-    <script>window.PSX = <?= json_encode(['cntUrl' => !$counts && $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'calPref' => json_decode((string)setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), ''), true) ?: null, 'calRange' => $calRange, 'calUrl' => url('posts', array_filter(['ajax' => 'cal', 'status' => $status])), 'calPartial' => $calPartial, 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
+    <script>window.PSX = <?= json_encode(['cntLive' => $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'cntUrl' => !$counts && $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'calPref' => json_decode((string)setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), ''), true) ?: null, 'calRange' => $calRange, 'calUrl' => url('posts', array_filter(['ajax' => 'cal', 'status' => $status])), 'calPartial' => $calPartial, 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
       'compose' => $mk ? url('compose') : '', 'more' => $pageNo < $pages || $pageNo > 1, 'deep' => $deep, 'edit' => url('post_edit', ['id' => '__ID__', 'ret' => $editRet]), 'canDel' => can('posts.manage'), 'canDup' => can('posts.create'), 'url' => url('posts'), 'csrf' => csrf_token(), 'calToolsLbl' => t('أدوات التقويم'),
       'posts' => $pdata ?: new stdClass(), 'plab' => array_combine(array_keys($plats) ?: [], array_map('platform_label', array_keys($plats))) ?: new stdClass(),
       'hid' => t('(ومحدد مخفي: %s)'), 'dupAsk' => t('ينتقل النص والحسابات فقط، دون الصور والفيديو. لنسخة كاملة استخدم «نسخة كمسودة». هل تريد المتابعة؟'), 'blackT' => t('مواعيد وقعت في وقت ممنوع: %s. نُفّذ طلبك، ويمكنك تغيير الموعد.'), 'keptT' => t('منشورات فيها نص خاص بحساب لم يتغير: %s'), 'custL' => t('لهذه الحسابات نص خاص يُنشر بدل هذا النص:'), 'custC' => t('استخدم النص الجديد لها أيضًا'), 'pendL' => t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».'), 'partDone' => t('توقفت العملية قبل اكتمالها'),

@@ -105,6 +105,14 @@ class Zernio
     /** للصفحات اللي عاملة كاش خاص (الرئيسية): بيتغير مع أي تعديل (نشر، رد، ربط حساب) */
     public function dataVersion(): string { return $this->cacheGen(); }
 
+    /** نسخة قوائم المنشورات: تتغير مع كل كتابة من أي مدخل للمنصة (المساعد الخارجي على العنوان القديم له مجلد حفظ آخر، والسجل واحد) */
+    public function postsVersion(): string { return $this->cacheGen() . '|' . self::postStamp(); }
+    private static function postStamp(): string
+    {
+        static $m = []; $w = (int)(ws('id') ?? 0); if (isset($m[$w])) return $m[$w];
+        try { $q = db()->prepare("SELECT MAX(id) FROM activity_log WHERE workspace_id = ? AND created_at > NOW() - INTERVAL 1 DAY AND action LIKE 'post.%'"); $q->execute([$w]); return $m[$w] = (string)$q->fetchColumn(); } catch (Throwable $e) { return $m[$w] = ''; }
+    }
+
     /** «تحديث» صريح: يتجاهل كل ما حُفظ لهذا الاتصال، ويبقى الجلب المتوازي يعمل */
     public function freshen(): void { $this->bumpCacheGen(); }
 
@@ -124,6 +132,7 @@ class Zernio
     /** جيل قوائم المحادثات وحدها: تعليم محادثة مقروءة يغيّر عدّادها فقط، فلا تُقرأ الحسابات والتصنيفات من جديد */
     private function pathGen(string $path): string
     {
+        if (preg_match('#^/v1/posts(?:/[^/]+)?$#', $path)) return '|' . self::postStamp();
         if (!preg_match('#^/v1/inbox/conversations(?:/[^/]+)?$#', $path) || !($dir = self::cacheDir())) return '';
         return '|' . (string)@file_get_contents($dir . '/genc_' . sha1($this->key));
     }
