@@ -4419,3 +4419,10 @@ html[dir=rtl] .rfqh-meta b{text-align:right}
 /* صف العميل: أزراره أفقية فيقصر الصف وتظهر أسماء أكثر في الشاشة */
 @media (min-width:1280px){.pr-g{grid-template-columns:20px minmax(140px,1.3fr) minmax(150px,1.2fr) 112px minmax(120px,1.2fr) minmax(190px,1.3fr) 104px}.mk-row.pr-g .pr-acts2{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-end;gap:.25rem}}
 #cp-cta [data-cta]{display:flex!important;flex-direction:row!important;align-items:center;gap:.5rem;text-align:start}#cp-cta [data-cta] svg{flex:none}
+/* الهاتف: زر اللغة المتاحة وحده في الوسط، وبداية الصفحة أقرب */
+@media (max-width:640px){.hd-prefs .lang-seg [aria-current=true]{display:none!important}.hd-prefs .lang-seg [data-lang]{width:40px!important}
+main>.px-4.py-8{padding-top:1.25rem!important}
+#vd .mk-tools>:is(.btn-ghost,.btn-primary){padding-inline:.8rem!important}
+#vd .ui-kpis>.ui-kpi{flex:0 0 auto!important;width:max-content!important}}
+#vd .ui-kpis{gap:0!important}#vd .ui-kpis>.ui-kpi{border-radius:0!important}
+@media (max-width:640px){#vd .mk-row :has(>.vu-star){align-items:flex-start!important}}
