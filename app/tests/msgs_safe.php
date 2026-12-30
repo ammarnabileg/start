@@ -33,11 +33,17 @@ $log = function (string $k) use ($ctl) { return array_values(array_filter($ctl()
 $zero = function (array $a = []) use ($ctl) { $ctl($a + ['gslow' => 0, 'unread' => [], 'many' => 6, 'gets' => [], 'msgs' => [], 'cm' => [], 'wf' => [], 'en' => [], 'fail' => [], 'hide' => 0, 'slow' => 0, 'log' => []]); };
 $post = function (int $w, string $q, array $a, bool $aj = false) use ($req, &$tok) { return $req($w, $q, $a + ['_csrf' => $tok[$w]], $aj); };
 $J = function (string $s) { return json_decode($s, true) ?: ['raw' => mb_substr($s, 0, 300)]; };
+$gets = function (string $re) use ($ctl) { return count(preg_grep($re, $ctl()['gets'])); };
+// التعليقات: منشورات X تظهر ولو كانت قراءة تعليقاتها غير مفعّلة، واختيار المنصات
+$z = new Zernio('k1'); $z->freshen(); $zero(['xoff' => 1]); $h = $run($req(1, 'p=comments')); $is('X posts listed', [$has($h, 'X POST ONE'), $has($h, 'Spring offer'), $has($h, 'OTHER ACCOUNT'), $has($h, 'تعليقات X غير مفعّلة'), $has($h, 'class="cm-pf"')], [true, true, false, true, true]);
+$h = $run($req(1, 'p=comments&pf=facebook')); $is('one platform', [$has($h, 'X POST ONE'), $has($h, 'Spring offer')], [false, true]); $h = $run($req(1, 'p=comments')); $is('choice is remembered', [$has($h, 'X POST ONE'), $has($h, 'Spring offer')], [false, true]);
+$h = $run($req(1, 'p=comments&pf=facebook,twitter')); $is('two platforms', [$has($h, 'X POST ONE'), $has($h, 'Spring offer')], [true, true]); $h = $run($req(1, 'p=comments&pf=twitter')); $is('X only', [$has($h, 'X POST ONE'), $has($h, 'Spring offer')], [true, false]); $run($req(1, 'p=comments&pf=all'));
+$h = $run($req(1, 'p=comments&post=1900000000000000001&a=acc_x1')); $is('an X post opens with the reason', [$has($h, 'قراءة تعليقات X غير مفعّلة'), $gets('#/comments/19#')], [true, 0]); $is('flip', [cm_pick_flip([], 'twitter', ['facebook', 'twitter']), cm_pick_flip(['twitter'], 'facebook', ['facebook', 'twitter']), cm_pick_flip(['twitter'], 'twitter', ['facebook', 'twitter'])], ['twitter', 'all', 'all']); $z->freshen(); $zero(['xoff' => 0]);
 // inbox-13 وcomments-06: الاسم الأول
 foreach (['عبد الرحمن العتيبي' => 'عبد الرحمن', 'عبدالله سالم' => 'عبدالله', 'أبو محمد' => 'أبو محمد', 'أم عبد الله' => 'أم عبد الله', 'د. سارة أحمد' => 'سارة', 'د.سارة' => 'سارة', 'م. أبو بكر' => 'أبو بكر', 'المهندس خالد' => 'خالد', 'Dr. Abdul Aziz' => 'Abdul Aziz', 'Drew Hall' => 'Drew', 'آل ثاني' => 'آل ثاني', 'أمل حسن' => 'أمل', 'د.' => '', '' => '', 'محمد' => 'محمد'] as $a => $b) $is("first name of $a", first_name((string)$a), $b);
 $is('name in text', [name_fill("مرحبًا {name}، عرض\nجديد", ''), name_fill('أهلًا {الاسم}!', 'عبد الله علي'), name_fill('a  b , c', 'x')], ["مرحبًا، عرض\nجديد", 'أهلًا عبد الله!', 'a  b , c']);
 // السرعة. inbox-10: صفحات العضو لا تنتظر رسالته
-$gets = function (string $re) use ($ctl) { return count(preg_grep($re, $ctl()['gets'])); }; $uc = function (string $id, string $a = 'acc_fb1') { return "p=inbox&c=$id&a=$a"; };
+ $uc = function (string $id, string $a = 'acc_fb1') { return "p=inbox&c=$id&a=$a"; };
 $sd = function (string $id, string $t, string $sid, array $x = []) use ($post, $uc) { return $post(1, $uc($id), $x + ['action' => 'send', 'platform' => 'facebook', 'message' => $t, 'sid' => $sid, 'seen' => '0']); };
 $zero(['slow' => 3000]); $c1 = $sd('conv21', 'slow one', 's1'); $c2 = $req(1, 'p=account'); $mh = curl_multi_init(); curl_multi_add_handle($mh, $c1); $t0 = microtime(true); $c2t = null; $added = false;
 do { curl_multi_exec($mh, $on); curl_multi_select($mh, 0.05); if (!$added && microtime(true) - $t0 > 0.7) { curl_multi_add_handle($mh, $c2); $added = true; $on = 1; } } while ($on || !$added);

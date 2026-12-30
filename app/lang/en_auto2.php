@@ -12748,4 +12748,10 @@ Here is your quote: %s
     'في النسخة المخفية' => 'in Bcc',
     'مذكور في الرسالة' => 'mentioned in the message',
     "الموديل «%1\$s» ليس في قائمة %2\$s المعروفة هنا. تأكد من كتابة اسمه." => "“%1\$s” isn’t in the %2\$s models known here. Check the name.",
+    'المنصات المعروضة' => 'Platforms shown',
+    'معروضة' => 'shown',
+    'تعليقات X غير مفعّلة لدى خدمة النشر، فتظهر المنشورات بلا عدد تعليقات.' => 'X comments are not enabled at the publishing service, so posts show without a comment count.',
+    'العدد غير معروف' => 'Count unknown',
+    'لا توجد منشورات من المنصات المختارة في هذه الصفحة.' => 'No posts from the selected platforms on this page.',
+    'قراءة تعليقات X غير مفعّلة لهذا الحساب لدى خدمة النشر، وهي خدمة مدفوعة هناك. يظهر المنشور هنا، وتعليقاته على X نفسها.' => 'Reading X comments is not enabled for this account at the publishing service, where it is a paid option. The post shows here; its comments are on X.',
 ];
