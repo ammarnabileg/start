@@ -166,17 +166,6 @@
 @media(max-width:640px){#mi .mi-ft.fp{inset-inline:.5rem;width:auto;max-width:none}.fp-k{min-height:58px;gap:.5rem;padding:.5rem}}
 #mi .ms-q{display:grid;grid-template-columns:1fr 1fr}
 #mi .mi-day{background:rgb(var(--surface))}#mi:not([data-bg=none]) .mi-day{background:var(--mb)}
-/* صفحة التوقيع: القائمة بجانب المحرر */
-.mi-cmp .mc-sgb{display:grid;grid-template-columns:250px minmax(0,1fr);gap:0;padding:0;overflow:hidden}
-.sg-a{display:flex;flex-direction:column;gap:.8rem;padding:1.1rem;overflow-y:auto;border-inline-end:1px solid rgb(var(--ink-200));background:rgb(var(--ink-50))}
-.sg-ah{display:flex;align-items:center;justify-content:space-between}.sg-l{display:grid;gap:.3rem}
-.sg-l button{display:grid;gap:.1rem;min-height:46px;align-content:center;padding:.5rem .8rem;border-radius:11px;text-align:start;font-size:.88rem;font-weight:500;min-width:0}.sg-l button:hover{background:rgb(var(--ink-100))}.sg-l button[aria-pressed=true]{background:rgb(var(--brand-500)/.14);font-weight:700}.sg-l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg-l small{font-size:.73rem;font-weight:500;color:rgb(var(--ink-600))}
-.sg-a fieldset{display:grid;gap:.7rem;margin-top:.3rem;padding-top:1rem;border-top:1px solid rgb(var(--ink-200))}.sg-a legend{float:inline-start;width:100%;font-size:.85rem;font-weight:700}.sg-a label span{display:block;margin-bottom:.3rem;font-size:.78rem;color:rgb(var(--ink-600))}
-.sg-w{display:flex;flex-direction:column;gap:.8rem;padding:1.1rem 1.25rem;overflow-y:auto;min-width:0}.sg-t{display:flex;align-items:center;gap:.4rem}.sg-t>div{flex:1;min-width:0}.sg-t b,.sg-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg-t b{font-size:1.02rem}.sg-t small{font-size:.78rem;color:rgb(var(--ink-500))}.sg-t .btn-ghost{min-height:38px;font-size:.82rem;gap:.4rem;padding-inline:.7rem}
-.mc-sgr{justify-content:space-between;align-items:center}.sg-v{display:inline-flex;padding:3px;border-radius:10px;background:rgb(var(--ink-200)/.6)}
-#mi .sg-v button{display:inline-flex;align-items:center;gap:.4rem;min-height:34px;padding:0 .85rem;border:0;border-radius:8px;background:none;font-size:.83rem;font-weight:600;color:rgb(var(--ink-700))}#mi .sg-v button[aria-pressed=true]{background:rgb(var(--surface));color:rgb(var(--ink-900))}.sg-v button:disabled,.mc-sgr [data-si]:disabled{opacity:.45}
-.sg-n{display:none;margin:auto;max-width:320px;text-align:center}.sg0 .sg-n{display:block}.sg-n p{margin-top:.4rem;font-size:.87rem;line-height:1.8;color:rgb(var(--ink-600))}
-@media(max-width:760px){.mi-cmp .mc-sgb{display:block;overflow-y:auto}.sg-a,.sg-w{overflow:visible}.sg-a{border-inline-end:0;border-bottom:1px solid rgb(var(--ink-200));padding:.8rem 1rem}.sg-l{display:flex;overflow-x:auto}.sg-l button{flex:none;max-width:200px;border:1px solid rgb(var(--ink-200))}.sg-a fieldset{grid-template-columns:1fr 1fr;padding-top:.7rem}.sg-w{padding:1rem}.sg-v svg{display:none}}
 .mc-sh::placeholder{unicode-bidi:plaintext;font-family:inherit}.dark #mi .sg-v button[aria-pressed=true]{background:rgb(var(--ink-300))}
 @media(max-width:760px){.sg-a legend{grid-column:1/-1}}
 /* البريد يملأ الشاشة تمامًا: القائمة وحدها تتمرر، لا الصفحة */

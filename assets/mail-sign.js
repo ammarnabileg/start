@@ -1,0 +1,57 @@
+/* البريد: لوحة التوقيع. تصاميم جاهزة تُملأ ببيانات العضو، أو توقيع يُلصق كما هو، والنتيجة تظهر في الرسالة نفسها */
+(function () {
+  var M = window.MI, w = M && M.w, X = M && M.T.sd; if (!w || !X || !M.sgbody) return;
+  var e = M.e, ic = M.ic, F = w.F, ED = w.ED, SB = F.querySelector('.mc-sg'), BX = SB.querySelector('.mc-sgb'), WK = SB.querySelector('.sg-w'), LS = SB.querySelector('.sg-a'), ED2 = SB.querySelector('.mc-sgx'), HP = WK.querySelector('p.mi-mu'), c = M.T.card || {}, on = false;
+  function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstElementChild; }
+  BX.append(LS.querySelector('fieldset'));
+  var FL = ['n', 't', 'c', 'p', 'm', 'w', 'a', 'l', 'h'], V = {}, ph = '', cols = (M.swatch || ['#078248']).slice(), col, st, ci = 'ci-' + Math.random().toString(16).slice(2, 14).padEnd(12, '0');
+  FL.forEach(function (k) { V[k] = c[k] || X.d[k] || ''; }); col = /^#[0-9a-f]{6}$/.test(c.col || '') ? c.col : cols[0]; st = +c.st || 0;
+  if (cols.indexOf(col) < 0) cols.push(col);
+  // ---- التصاميم الستة. جداول بتنسيق داخلي حتى تظهر كما هي في Outlook وGmail
+  function sig(i) {
+    var ar = /[\u0600-\u06ff]/.test(V.n + V.t), s = ar ? 'right' : 'left', E = function (k) { return e(V[k].trim()); }, z = 'font-family:Arial,Tahoma,sans-serif;', L = X.lb[ar ? 'ar' : 'en'], web = V.w.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''), wa = V.h.replace(/[^\d]/g, '').replace(/^00/, ''), tel = V.p.replace(/[^\d+]/g, '');
+    function a(h, t, k) { return '<a href="' + e(h) + '" style="color:' + (k || '#374151') + ';text-decoration:none"><span dir="ltr">' + e(t) + '</span></a>'; }
+    var R = []; if (tel) R.push([L[0], a('tel:' + tel, V.p.trim())]); if (V.m.trim()) R.push([L[1], a('mailto:' + V.m.trim(), V.m.trim())]); if (web) R.push([L[2], a('https://' + web, web, col)]); if (V.a.trim()) R.push([L[3], E('a')]);
+    var so = []; if (/^https?:\/\//i.test(V.l.trim())) so.push(a(V.l.trim(), 'LinkedIn', col)); if (wa.length > 7) so.push(a('https://wa.me/' + wa, 'WhatsApp', col)); var SO = so.join('<span style="color:#9ca3af"> · </span>');
+    function img(n, r) { return ph ? '<img src="' + ph + '" data-ci="' + ci + '" alt="' + E('n') + '" width="' + n + '" style="width:' + n + 'px;height:auto;display:block' + (r ? ';border-radius:' + r : '') + '">' : ''; }
+    function td(css, h) { return '<td valign="top" style="' + z + 'text-align:' + s + ';' + css + '">' + h + '</td>'; }
+    function name(k, n) { return '<div style="font-size:' + (n || 18) + 'px;font-weight:bold;line-height:1.35;color:' + (k || '#111827') + '">' + E('n') + '</div>'; }
+    function job(k) { var t = [E('t'), E('c')].filter(Boolean).join(ar ? '، ' : ', '); return t ? '<div style="font-size:13px;line-height:1.5;color:' + (k || '#6b7280') + '">' + t + '</div>' : ''; }
+    function rows(lb) { return R.length ? '<table cellpadding="0" cellspacing="0" border="0" dir="' + (ar ? 'rtl' : 'ltr') + '">' + R.map(function (r) { return '<tr>' + (lb ? td('font-size:12px;line-height:1.7;color:#9ca3af;padding-' + (ar ? 'left' : 'right') + ':12px', r[0]) : '') + td('font-size:13px;line-height:1.7;color:#374151', r[1]) + '</tr>'; }).join('') + '</table>' : ''; }
+    function line() { return R.map(function (r) { return r[1]; }).join('<span style="color:#d1d5db"> &nbsp;|&nbsp; </span>'); }
+    function box(h, css) { return '<table cellpadding="0" cellspacing="0" border="0" dir="' + (ar ? 'rtl' : 'ltr') + '" style="' + z + (css || '') + '">' + h + '</table>'; }
+    var soc = SO ? '<div style="font-size:13px;line-height:1.8;padding-top:4px">' + SO + '</div>' : '', P = ar ? 'left' : 'right';
+    if (i === 0) return box('<tr>' + (ph ? td('padding-' + P + ':16px', img(84, '42px')) : '') + td('border-' + s + ':3px solid ' + col + ';padding-' + s + ':16px', name() + job() + '<div style="font-size:6px;line-height:8px">&nbsp;</div>' + rows() + soc) + '</tr>');
+    if (i === 1) return box('<tr><td colspan="2" bgcolor="' + col + '" style="background-color:' + col + ';font-size:5px;line-height:6px;height:6px">&nbsp;</td></tr><tr>' + td('padding:14px 0;padding-' + P + ':22px', (ph ? img(96) + '<div style="font-size:8px;line-height:10px">&nbsp;</div>' : '') + name('', 20) + job(col) + soc) + td('padding:14px 0;border-' + s + ':1px solid #e5e7eb;padding-' + s + ':22px', rows(true)) + '</tr>', 'min-width:340px');
+    if (i === 2) return box('<tr>' + td('', name('', 16) + job() + (R.length ? '<div style="font-size:13px;line-height:1.8;padding-top:6px;color:#374151">' + line() + '</div>' : '') + soc) + '</tr>');
+    if (i === 3) return box('<tr>' + (ph ? '<td valign="middle" bgcolor="' + col + '" style="background-color:' + col + ';padding:16px;padding-' + P + ':0">' + img(64, '32px') + '</td>' : '') + '<td valign="middle" bgcolor="' + col + '" style="' + z + 'text-align:' + s + ';background-color:' + col + ';padding:16px 18px">' + name(M.onc(col), 18) + job(M.onc(col)) + '</td></tr><tr><td' + (ph ? ' colspan="2"' : '') + ' bgcolor="#f9fafb" style="' + z + 'text-align:' + s + ';background-color:#f9fafb;padding:14px 18px">' + rows(true) + soc + '</td></tr>', 'min-width:360px');
+    if (i === 4) return box('<tr><td align="center" style="' + z + 'text-align:center;padding:4px 10px">' + (ph ? '<table align="center" cellpadding="0" cellspacing="0" border="0"><tr><td>' + img(72, '36px') + '</td></tr></table><div style="font-size:8px;line-height:8px">&nbsp;</div>' : '') + name('', 19) + job(col) + '<div style="font-size:13px;line-height:1.8;padding-top:8px;color:#374151">' + line() + '</div>' + soc + '</td></tr>');
+    return box('<tr>' + td('padding-' + P + ':18px', name(col, 20) + job()) + '</tr><tr>' + td('border-top:2px solid ' + col + ';padding-top:10px', rows() + soc) + '</tr>' + (ph ? '<tr>' + td('padding-top:12px', img(110)) + '</tr>' : ''), 'min-width:300px');
+  }
+  // ---- الواجهة
+  var TG = el('<div class="tg-g sd-m" role="group" aria-label="' + e(X.md) + '"><button type="button" data-m="1">' + e(X.m1) + '</button><button type="button" data-m="0">' + e(X.m0) + '</button></div>'), DS = el('<div class="sd-f"><div class="sd-t" role="group" aria-label="' + e(X.st) + '"></div><div class="tg-c" role="group" aria-label="' + e(X.co) + '"></div><div class="sd-p"><span></span><button type="button" class="btn-ghost" data-ph>' + ic('image', 'w-[18px] h-[18px]') + '<span>' + e(X.ph) + '</span></button><button type="button" class="btn-ghost" data-px hidden>' + e(X.px) + '</button><input type="file" accept="image/*" hidden></div>' + FL.map(function (k) { return '<label' + (/[nac]/.test(k) || k === 't' ? '' : ' class="sd-h"') + '><span>' + e(X.f[k]) + '</span><input class="input" data-v="' + k + '" maxlength="' + (k === 'a' || k === 'l' ? 160 : 90) + '" autocomplete="off" dir="' + (/[pmwlh]/.test(k) ? 'ltr' : 'auto') + '"></label>'; }).join('') + '</div>');
+  WK.querySelector('.sg-t').after(TG); TG.after(DS); var PH = DS.querySelector('.sd-p'), PI = PH.querySelector('input');
+  function paint() {
+    var d = V; TG.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', (b.dataset.m === '1') === on ? 'true' : 'false'); }); DS.hidden = !on; SB.classList.toggle('sd', on); HP.hidden = on;
+    if (!on) return; DS.querySelector('.sd-t').innerHTML = X.nm.map(function (n, i) { return '<button type="button" data-s="' + i + '" aria-pressed="' + (i === st) + '" aria-label="' + e(n) + '" title="' + e(n) + '"><span inert><span>' + M.sgsafe(sig(i)) + '</span></span></button>'; }).join('');
+    DS.querySelector('.tg-c').innerHTML = cols.map(function (x) { return '<button type="button" data-c="' + x + '" style="--c:' + x + '" aria-pressed="' + (x === col) + '" aria-label="' + x + '"></button>'; }).join('') + '<label title="' + e(X.oc) + '"><input type="color" value="' + col + '" aria-label="' + e(X.oc) + '"></label>'; DS.querySelector('.tg-c input').onchange = function () { col = this.value; if (cols.indexOf(col) < 0) cols.push(col); put(); };
+    DS.querySelectorAll('[data-v]').forEach(function (x) { if (document.activeElement !== x) x.value = d[x.dataset.v]; }); PH.querySelector('span').innerHTML = ph ? '<img alt="" src="' + ph + '">' : ''; PH.querySelector('[data-px]').hidden = !ph; PH.querySelector('[data-ph] span').textContent = ph ? X.pc : X.ph;
+  }
+  function put() { M.sgbody().innerHTML = M.sgsafe(sig(st)); used = true; paint(); M.sgh(); }
+  var used = false, tm; M.sgcard = function () { if (!used) return null; var o = { st: st, col: col }; FL.forEach(function (k) { o[k] = V[k].trim(); }); return JSON.stringify(o); };
+  // المعاينة الحية: ما في اللوحة يظهر في الرسالة، ويعود المحفوظ إن أُلغي التعديل
+  M.sgchg = function () { if (SB.hidden || !M.sgdirty()) return; var o = ED.querySelector('[data-sigb]'), h = M.sgsafe(M.sgbody().innerHTML); if (!o) { o = el('<div data-sigb="1" dir="auto"></div>'); ED.appendChild(o); } o.innerHTML = h; w.ph(); };
+  M.sgshown = function (h) {
+    used = false; var d = new DOMParser().parseFromString(h || '', 'text/html'), i = d.querySelector('img[src^="data:"]'), t = d.body.textContent; ph = i && i.naturalWidth !== 0 ? i.getAttribute('src') : ph;
+    // أول مرة: نملأ الخانات مما في التوقيع الحالي
+    if (!c.n && t.trim()) { d.querySelectorAll('a[href]').forEach(function (x) { var u = x.getAttribute('href'); if (/^https?:.*linkedin\.com/i.test(u)) V.l = V.l || u; else if (/^https?:/i.test(u) && !/facebook|instagram|twitter|\/\/x\.com|youtube|wa\.me|tiktok/i.test(u) && !V.w) V.w = u.replace(/^https?:\/\//i, '').replace(/\/+$/, ''); }); var p = /(?:\+|00)\d[\d ()-]{7,17}\d/.exec(t); if (p && !V.p) V.p = p[0]; }
+    on = !h || !!(c.k && c.k.indexOf(M.sgkey()) >= 0); if (!h) { put(); used = true; M.sgbase(); } paint();
+  };
+  M.sgsaved = function (k) { var o = M.sgcard(); if (o) { c = JSON.parse(o); c.k = (M.T.card && M.T.card.k || []).filter(function (x) { return x !== k; }).concat(k); M.T.card = c; } else if (c.k) c.k = c.k.filter(function (x) { return x !== k; }); };
+  TG.onclick = function (ev) { var b = ev.target.closest('button'); if (!b) return; on = b.dataset.m === '1'; paint(); if (!on) used = false; M.sgh(); };
+  DS.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b) return; if (b.dataset.s) { st = +b.dataset.s; put(); DS.querySelector('[data-s="' + st + '"]').focus(); } else if (b.dataset.c) { col = b.dataset.c; put(); } else if ('ph' in b.dataset) PI.click(); else if ('px' in b.dataset) { ph = ''; put(); } });
+  DS.addEventListener('input', function (ev) { var k = ev.target.dataset.v; if (!k) return; V[k] = ev.target.value; clearTimeout(tm); tm = setTimeout(put, 200); });
+  DS.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target.dataset.v) ev.preventDefault(); });
+  // صورة شخصية مربعة تُقص من المنتصف، والشعار العريض يبقى بنسبته
+  PI.onchange = function () { var f = this.files[0]; this.value = ''; if (!f) return; createImageBitmap(f).then(function (b) { var r = b.width / b.height, sq = r > .6 && r < 1.4, m = Math.min(b.width, b.height), W0 = sq ? m : b.width, H0 = sq ? m : b.height, k = Math.min(1, 220 / Math.max(W0, H0)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(W0 * k)); cv.height = Math.max(1, Math.round(H0 * k)); cv.getContext('2d').drawImage(b, (b.width - W0) / 2, (b.height - H0) / 2, W0, H0, 0, 0, cv.width, cv.height); ph = cv.toDataURL(/png|gif|webp|svg/.test(f.type) ? 'image/png' : 'image/jpeg', .9); put(); }).catch(function () { M.say(M.T.sgx.bad, 'error'); }); };
+})();

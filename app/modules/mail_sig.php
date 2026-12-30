@@ -61,3 +61,14 @@ function sig_get(int $me, string $k): string
     return $h !== false ? (string)$h : (string)setting(mi_sig_key($me, $k), ''); // ما حُفظ قبل دعم الصور
 }
 function sig_put(int $me, string $k, string $h): void { db()->prepare('INSERT INTO mail_sigs (user_id, box, html) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE html = VALUES(html)')->execute([$me, $k, $h]); }
+/** بيانات التوقيع المصمم: تُحفظ للعضو ليعدّلها لاحقًا. k: التواقيع التي بُنيت منها */
+function sig_card(int $me): array { $c = json_decode((string)setting('mi_card_' . $me, ''), true); return is_array($c) && $c ? $c : ['k' => []]; }
+function sig_card_put(int $me, string $key, $json): void
+{
+    $p = is_string($json) && strlen($json) < 8000 ? json_decode($json, true) : null; if (!is_array($p) && !in_array($key, sig_card($me)['k'] ?? [], true)) return;
+    setting_json_edit('mi_card_' . $me, function (array $s) use ($p, $key) {
+        $k = array_values(array_diff(array_filter((array)($s['k'] ?? []), 'is_string'), [$key]));
+        if (is_array($p)) { $k[] = $key; foreach (['n', 't', 'c', 'p', 'm', 'w', 'a', 'l', 'h'] as $f) $s[$f] = is_string($p[$f] ?? null) ? mb_substr(trim((string)preg_replace('/\s+/u', ' ', mb_scrub($p[$f], 'UTF-8'))), 0, 160) : ''; $s['st'] = max(0, min(5, (int)(is_scalar($p['st'] ?? 0) ? $p['st'] ?? 0 : 0))); $s['col'] = is_string($p['col'] ?? null) && preg_match('/^#[0-9a-f]{6}$/', $p['col']) ? $p['col'] : ''; }
+        $s['k'] = array_slice($k, -40); return $s;
+    });
+}
