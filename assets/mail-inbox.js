@@ -361,11 +361,15 @@
   SL.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { mgo(b.dataset.g, all(selN()).map(function (x) { return x.dataset.id; }), b); }; });
   function meet(m) { var u = 'https://outlook.office.com/calendar/deeplink/compose?subject=' + encodeURIComponent(m.s || '') + (m.me ? '' : '&to=' + encodeURIComponent(m.f.e)); window.open(u, '_blank', 'noopener,noreferrer'); }
   TM.querySelector('[data-x]').onclick = function () { TM.close(); };
-  function selN() { var l = [].slice.call(L.querySelectorAll('.mi-row.pk:not([hidden])')); var n = all(l).length; SL.querySelector('b').textContent = T.mk.n.replace('%s', n); SL.querySelectorAll('[data-t],[data-g]').forEach(function (b) { b.disabled = !n || n > 50; }); return l; }
-  function selOff() { if (!pk) return; pk = false; MS.setAttribute('aria-pressed', 'false'); SL.hidden = true; L.classList.remove('pk'); L.querySelectorAll('.mi-row').forEach(function (x) { x.classList.remove('pk'); x.querySelector('.mi-rb').removeAttribute('aria-pressed'); }); }
-  function pkOn() { pk = true; lastRow = null; MS.setAttribute('aria-pressed', 'true'); SL.hidden = false; L.classList.add('pk'); L.querySelectorAll('.mi-rb').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); }); selN(); }
+  function selN() { var l = [].slice.call(L.querySelectorAll('.mi-row.pk:not([hidden])')); var n = all(l).length; SL.querySelector('b').textContent = T.mk.n.replace('%s', n); SL.querySelectorAll('[data-t],[data-g]').forEach(function (b) { b.disabled = !n || n > 50; }); if (n > 50) SL.querySelector('b').textContent += ' · ' + T.mk.max; msD(); return l; }
+  // زر «تحديد» بثلاث ضغطات: إظهار المربعات، ثم تحديد الكل، ثم إلغاء الكل
+  function msR() { return [].filter.call(L.querySelectorAll('.mi-row'), function (x) { return !x.hidden; }); }
+  function msA() { var a = msR(); return !!a.length && a.every(function (x) { return x.classList.contains('pk'); }); }
+  function msD() { var s = MS.querySelector('span'), a = pk && msA(), some = pk && !a && !!L.querySelector('.mi-row.pk:not([hidden])'), t = !pk ? T.mk.s0 : a ? T.mk.s2 : T.mk.s1; if (s) s.textContent = t; MS.setAttribute('aria-label', t); MS.setAttribute('aria-pressed', pk ? 'true' : 'false'); MS.dataset.s = a ? 'all' : some ? 'some' : ''; }
+  function selOff() { if (!pk) return; pk = false; msD(); SL.hidden = true; L.classList.remove('pk'); L.querySelectorAll('.mi-row').forEach(function (x) { x.classList.remove('pk'); x.querySelector('.mi-rb').removeAttribute('aria-pressed'); }); }
+  function pkOn() { pk = true; lastRow = null; SL.hidden = false; L.classList.add('pk'); L.querySelectorAll('.mi-rb').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); }); selN(); }
   function rowSel(x, on) { x.classList.toggle('pk', on); x.querySelector('.mi-rb').setAttribute('aria-pressed', on ? 'true' : 'false'); }
-  var lastRow = null; MS.onclick = function () { if (pk) return selOff(); if (fv) return again(); pkOn(); };
+  var lastRow = null; MS.onclick = function () { if (!pk) { if (fv) return again(); return pkOn(); } if (msA() || !msR().length) return selOff(); msR().forEach(function (x) { rowSel(x, true); }); selN(); };
   // النقر على الصورة أو مع Shift أو Ctrl يبدأ التحديد، وShift يحدد ما بين صفين
   L.addEventListener('click', function (ev) {
     var b = ev.target.closest('.mi-row'); if (!b || ev.target.closest('.mi-qa,.mi-cn')) return; if (!pk) { if (!ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.target.closest('.mi-av')) return; pkOn(); } ev.preventDefault(); ev.stopImmediatePropagation(); var s = getSelection(); if (s && ev.shiftKey) s.removeAllRanges();

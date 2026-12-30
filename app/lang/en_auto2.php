@@ -12761,4 +12761,7 @@ Here is your quote: %s
     'أُلغي التثبيت' => 'Unpinned',
     'لم يُحفظ ترتيب القائمة. أعد المحاولة.' => 'The menu order was not saved. Try again.',
     'المثبّت' => 'Pinned',
+    "تحديد الكل" => "Select all",
+    "إلغاء تحديد الكل" => "Clear selection",
+    "الحد 50 رسالة في المرة" => "up to 50 at a time",
 ];
