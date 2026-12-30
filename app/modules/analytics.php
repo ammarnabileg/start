@@ -405,8 +405,11 @@ function an_period(array $g): array
     }
     $pto = gmdate('Y-m-d', strtotime($from) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
+    $year = ($g['cmp'] ?? '') === 'y'; // التواريخ نفسها قبل سنة، فتُقارن المواسم ببعضها
+    if ($year) { $pfrom = gmdate('Y-m-d', strtotime($from . ' -1 year UTC')); $pto = gmdate('Y-m-d', strtotime($pfrom . ' UTC') + ($len - 1) * 86400); }
     $cmp = an_compare_range($from, $to, $pfrom, $pto, $today);
-    return compact('from', 'to', 'pfrom', 'pto', 'len', 'days', 'custom', 'today', 'cmp');
+    if ($year && $cmp && $cmp['partial']) { $cmp['pfrom'] = $pfrom; $cmp['pto'] = gmdate('Y-m-d', strtotime($pto . ' UTC') - 86400); }
+    return compact('from', 'to', 'pfrom', 'pto', 'len', 'days', 'custom', 'today', 'cmp', 'year');
 }
 
 /**

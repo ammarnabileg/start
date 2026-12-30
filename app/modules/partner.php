@@ -30,13 +30,15 @@ function partner_auth(string $key): ?array
     $h = hash('sha256', $key);
     if ($m[1] === 'partner') {
         $st = db()->prepare('SELECT * FROM partners WHERE key_hash = ? AND active = 1'); $st->execute([$h]); $p = $st->fetch();
-        return $p ? ['partner' => $p, 'company' => null] : null;
+        if ($p) partner_seen((int)$p['id']); return $p ? ['partner' => $p, 'company' => null] : null;
     }
     $st = db()->prepare('SELECT * FROM partner_companies WHERE key_hash = ?'); $st->execute([$h]); $c = $st->fetch();
     if (!$c) return null;
     $st = db()->prepare('SELECT * FROM partners WHERE id = ? AND active = 1'); $st->execute([(int)$c['partner_id']]); $p = $st->fetch();
-    return $p ? ['partner' => $p, 'company' => $c] : null;
+    if ($p) partner_seen((int)$p['id']); return $p ? ['partner' => $p, 'company' => $c] : null;
 }
+/** وقت آخر طلب للشريك، يُكتب مرة كل عشر دقائق على الأكثر */
+function partner_seen(int $id): void { if (time() - (int)setting('partner_seen_' . $id, '0') > 600) save_setting('partner_seen_' . $id, (string)time()); }
 
 /* ---------- أدوات القراءة ---------- */
 
