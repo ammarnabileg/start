@@ -132,9 +132,25 @@ function vb_db(): void
 }
 /** ما يراه المستخدم: النص والمصادر ومن كتبها */
 function vb_own($raw): ?array { $j = json_decode((string)$raw, true); return is_array($j) && trim((string)($j['t'] ?? '')) !== '' ? ['t' => (string)$j['t'], 'at' => (int)($j['at'] ?? 0), 'by' => (string)($j['by'] ?? ''), 'ai' => !empty($j['ai']), 'src' => ai_web_src(array_map(function ($x) { return ['url' => $x['u'] ?? '', 'title' => $x['t'] ?? '']; }, (array)($j['src'] ?? [])))] : null; }
+function vb_kb_can(): bool { return is_ws_owner() || can('knowledge.manage'); }
+/** إضافة خدمة من نبذة مورد إلى خدمات الشركة في قاعدة المعرفة، داخل قطاع (نطاق) موجود أو جديد */
+function vb_kb_svc(int $wid): array
+{
+    $no = function (string $m, int $c = 422): array { return ['ok' => false, 'error' => $m, '_c' => $c]; }; if (!vb_kb_can()) return $no(t('ليست لديك صلاحية تعديل قاعدة المعرفة.'), 403);
+    $in = function (string $k, int $n): string { return mb_substr(vb_txt(is_string($_POST[$k] ?? null) ? $_POST[$k] : ''), 0, $n); }; $name = $in('name', 80); $sc = $in('scope', 80);
+    if ($name === '') return $no(t('اكتب اسم الخدمة.')); if ($sc === '') return $no(t('اختر القطاع أو اكتب اسم قطاع جديد.')); $err = ''; $had = false;
+    kb_update($wid, 'services', function (array $cur) use (&$name, &$sc, &$err, &$had) {
+        $rows = array_values((array)($cur['rows'] ?? [])); $l = function ($x) { return mb_strtolower(trim((string)$x), 'UTF-8'); };
+        foreach ($rows as $r) if ($l($r['scope'] ?? '') === $l($sc)) { $sc = trim((string)$r['scope']); break; }
+        foreach ($rows as $r) if ($l($r['name'] ?? '') === $l($name)) { $name = trim((string)$r['name']); $sc = trim((string)($r['scope'] ?? '')); $had = true; return $cur; }
+        if (count($rows) >= 3000) { $err = t('وصلت قائمة خدماتك إلى الحد الأقصى.'); return $cur; }
+        $rows[] = ['name' => $name, 'price' => '', 'details' => '', 'scope' => $sc]; $cur['rows'] = $rows; return $cur;
+    });
+    if ($err !== '') return $no($err); if (!$had) log_activity('kb.save', 'services'); return ['ok' => true, 'name' => $name, 'scope' => $sc, 'had' => $had];
+}
 function vb_act(string $a, int $wid, bool $edit, callable $getV): ?array
 {
-    if ($a !== 'brief_save' && $a !== 'brief_ai') return null;
+    if ($a === 'kb_svc') return vb_kb_svc($wid); if ($a !== 'brief_save' && $a !== 'brief_ai') return null;
     $no = function (string $m, int $c = 422): array { return ['ok' => false, 'error' => $m, '_c' => $c]; }; if (!$edit) return $no(t('ليست لديك صلاحية تعديل الموردين.'), 403);
     $v = $getV((int)($_POST['id'] ?? 0)); if (!$v) return $no(t('الشركة غير موجودة.'), 404); $id = (int)$v['id'];
     if ($a === 'brief_save') {
