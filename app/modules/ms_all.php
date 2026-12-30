@@ -2,7 +2,7 @@
 /** طلب واحد يشمل كل صلاحيات Microsoft التي تستخدمها المنصة، بدل طلب منفصل لكل ميزة. كلها Delegated: لا يصل العضو إلا إلى ما تتيحه له Microsoft أصلًا */
 function msa_perms(): array { return array_values(array_unique(array_merge(['User.Read', 'Mail.Send', 'Mail.Read'], [MG_SCOPE['mail'], MG_SCOPE['cal']], tm_perms(3), OD_PERMS, MC_PERMS, ['Mail.Read.Shared', 'Mail.Send.Shared']))); }
 /** رابط المسؤول وحده يضيف إذن رد الإجازة: لو أُضيف إلى طلب العضو لتوقف «تفعيل كل المزايا» عند من وافق مسؤوله على القائمة السابقة */
-function msa_admin_perms(): array { return array_merge(msa_perms(), [MG_SCOPE['set']]); }
+function msa_admin_perms(): array { return array_merge(msa_perms(), [MG_SCOPE['set'], TF_PERM]); }
 function msa_scope(): string { return 'offline_access openid email ' . implode(' ', msa_perms()); }
 /** رابط موافقة المسؤول مرة واحدة للشركة كلها. لا يحمل أي سر. $st: الصفحة التي يعود إليها */
 function msa_admin_url(string $st = 'all'): string
