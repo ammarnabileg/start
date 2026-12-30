@@ -1,0 +1,18 @@
+<?php
+/* التقرير المجاني: الألوان والمطابقة والنقل الذي يملأ الفارغ فقط، بلا اتصال ولا ذكاء اصطناعي */
+$_SERVER['HTTP_HOST'] = '127.0.0.1'; ob_start(); chdir(dirname(__DIR__, 2)); require 'app/core.php'; foreach (['zernio', 'ai', 'ai_kb', 'connectors', 'mailer'] as $q) if (is_file("app/$q.php")) require_once "app/$q.php"; foreach (glob('app/modules/*.php') as $m) require_once $m; ob_end_clean();
+$n = 0; $bad = 0; $is = function (string $k, $got, $want) use (&$n, &$bad) { $n++; if ($got !== $want) { $bad++; echo "FAIL $k: ", json_encode($got, JSON_UNESCAPED_UNICODE), ' wanted ', json_encode($want, JSON_UNESCAPED_UNICODE), "\n"; } };
+$is('colors skip gray, white and one-offs', gr_colors('<meta name="theme-color" content="#1B4DD8">#ffffff #ffffff #777777 #777777 #f08a24 #F08A24 #aa0000'), ['#1b4dd8', '#f08a24']);
+$html = ''; foreach (seo50('<html></html>', 'https://a.test', 100, '', '', '', 0, 0, 0) as $z) $is('check is named: ' . $z[0], isset(gr_checks()[$z[0]]), true);
+$is('no words, no query', gr_market('SA', [])['n'], 0); $w = 990077; $m = gr_market('SA', ['zzq%']); $is('wildcards are escaped', [$m['n'], $m['tn'], $m['aw']], [0, [], []]);
+$G = ['name' => 'Acme', 'u' => 'https://a.test', 'desc' => 'd', 'svc' => ['One', 'Two'], 'ag' => [['name' => 'Buyer', 'domain' => 'buyer-zz.test', 'why' => '']], 'cp' => [], 'socl' => [], 'adsl' => [], 'mk' => ['tn' => []], 'seo' => ['top' => [['HTTPS', false, '']]],
+    'ai' => ['about' => 'About text', 'audience' => 'Who', 'usp' => ['x'], 'qa' => [['Q', 'A']], 'positioning' => 'P', 'industry' => 'I', 'problem' => 'Pr']];
+$is('steps from findings', array_column(gr_next($G), 3), ['leads', 'site', 'ads', 'content']);
+try {
+    db()->prepare('INSERT INTO workspaces (id, name, created_at) VALUES (?, \'gr\', NOW())')->execute([$w]); $q = db()->prepare('SELECT * FROM workspaces WHERE id = ?'); $q->execute([$w]); $GLOBALS['__ws_override'] = $q->fetch(PDO::FETCH_ASSOC);
+    kb_update($w, 'company', function ($c) { $c['about'] = 'Mine'; return $c; }); kb_update($w, 'services', function ($c) { $c['rows'] = [['name' => 'one', 'price' => '5', 'details' => '', 'scope' => '']]; return $c; });
+    $r = gr_import($w, $G, true, true); $k = kb_get($w); $is('company added', $r[1], 1);
+    $is('written text is kept', [$k['company']['about'], $k['company']['name'], count($k['services']['rows']), (string)$k['services']['rows'][0]['price']], ['Mine', 'Acme', 2, '5']);
+    $is('second time adds nothing', gr_import($w, $G, true, true), [0, 0]); $is('nothing chosen', gr_import($w, $G, false, false), [0, 0]);
+} finally { foreach (['kb_sections', 'kb_history', 'crm_companies'] as $t) db()->prepare("DELETE FROM $t WHERE workspace_id = ?")->execute([$w]); db()->prepare('DELETE FROM workspaces WHERE id = ?')->execute([$w]); }
+echo $bad ? "$bad failed of $n\n" : "OK: $n grow checks\n"; exit($bad ? 1 : 0);
