@@ -4410,3 +4410,12 @@ html[dir=rtl] .rfqh-meta b{text-align:right}
 .adx-src>:is(label,button):hover{border-color:rgb(var(--brand-600))!important;background:rgb(var(--brand-50))!important}
 .adx-src>label{border-style:dashed!important}
 .adx-src>* >span:first-child{background:rgb(var(--brand-50))!important;color:rgb(var(--brand-700))!important}
+/* لوحة الدخول: قائمة بفواصل بدل ستة صناديق متطابقة */
+.auth-feats{gap:0!important;margin-top:2.25rem!important}
+.auth-feat,html.dark .auth-feat{border:0!important;border-top:1px solid rgb(var(--brand-600)/.18)!important;border-radius:0!important;background:none!important;padding:.95rem 0!important}
+.auth-feat-i{width:2rem!important;height:2rem!important;background:none!important}
+@media (min-width:1280px){.auth-feats{grid-template-columns:repeat(2,minmax(0,1fr))!important;column-gap:2.25rem!important}}
+.sl-mv{font-size:12px!important}.ps-flow i{font-size:12px!important}
+/* صف العميل: أزراره أفقية فيقصر الصف وتظهر أسماء أكثر في الشاشة */
+@media (min-width:1280px){.pr-g{grid-template-columns:20px minmax(140px,1.3fr) minmax(150px,1.2fr) 112px minmax(120px,1.2fr) minmax(190px,1.3fr) 104px}.mk-row.pr-g .pr-acts2{display:flex!important;flex-direction:row!important;align-items:center;justify-content:flex-end;gap:.25rem}}
+#cp-cta [data-cta]{display:flex!important;flex-direction:row!important;align-items:center;gap:.5rem;text-align:start}#cp-cta [data-cta] svg{flex:none}

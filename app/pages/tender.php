@@ -74,7 +74,7 @@ body{background:rgb(var(--ink-50))}
 </head>
 <body class="font-sans">
 <main class="tp">
-  <div class="tp-top"><a href="<?= e(url('home')) ?>" class="font-extrabold text-lg text-ink-900"><?= e($siteName) ?></a><a href="<?= e($goL) ?>" rel="nofollow" class="text-sm tp-l tp-lg"><?= e(t('تسجيل الدخول')) ?></a></div>
+  <div class="tp-top"><a href="<?= e(url('home')) ?>" class="font-extrabold text-lg text-ink-900"><?= brand_logo(36) ?: e($siteName) ?></a><a href="<?= e($goL) ?>" rel="nofollow" class="text-sm tp-l tp-lg"><?= e(t('تسجيل الدخول')) ?></a></div>
   <article class="tp-card">
     <div class="flex flex-wrap gap-2">
       <span class="tp-chip"><?= tnd_flag_svg($co, 'tp-flag') ?> <?= e(tnd_country_name($co, false)) ?></span>

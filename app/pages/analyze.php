@@ -55,7 +55,7 @@ $list = function (array $p) { if (!$p[0]) return ''; $h = ''; foreach ($p[1] as 
 </head>
 <body class="font-sans bg-ink-50">
 <div class="max-w-3xl mx-auto px-4 py-5">
-  <div class="flex items-center justify-between gap-3 mb-6"><a href="<?= e(url($me ? 'dashboard' : 'home')) ?>" class="font-bold text-lg text-ink-900"><?= e($siteName) ?></a><div class="flex items-center gap-2"><?= pref_switch() ?><?php if (!$me): ?><a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('تسجيل الدخول')) ?></a><?php endif; ?></div></div>
+  <div class="flex items-center justify-between gap-3 mb-6"><a href="<?= e(url($me ? 'dashboard' : 'home')) ?>" class="font-bold text-lg text-ink-900"><?= brand_logo(36) ?: e($siteName) ?></a><div class="flex items-center gap-2"><?= pref_switch() ?><?php if (!$me): ?><a href="<?= e(url('login')) ?>" class="btn-ghost"><?= e(t('تسجيل الدخول')) ?></a><?php endif; ?></div></div>
   <main>
   <header class="ui-head"><div><h1><?= e(t('حلّل موقع منافسك مجانًا')) ?></h1><p><?= e(t('اكتب رابط موقع أي منافس، ونقرأ صفحاته العامة ونلخّص خدماته وعروضه وحالة موقعه. قد يستغرق ذلك دقيقة.')) ?></p></div></header>
   <form class="card p-5" method="post" action="<?= e(url('analyze')) ?>" id="an-f"><?= csrf_field() ?>
