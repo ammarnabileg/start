@@ -733,7 +733,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 @media(max-width:760px){.wsx-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Settings page */
-.stx-wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:1.5rem;align-items:start;max-width:1200px}
+.stx-wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:1.5rem;align-items:start}
 .stx-nav{position:sticky;top:90px;display:flex;flex-direction:column;gap:2px;border:1px solid rgb(var(--ink-200));border-radius:16px;background:rgb(var(--surface));padding:.5rem}
 .stx-nav a{display:flex;align-items:center;gap:.55rem;padding:.6rem .75rem;border-radius:10px;font-size:.86rem;font-weight:600;color:rgb(var(--ink-600))}
 .stx-nav a:hover{background:rgb(var(--ink-50))}.stx-nav a.on{background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
@@ -4446,7 +4446,7 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 @media (max-width:820px){.wx{grid-template-columns:minmax(0,1fr)}}
 #cx .ui-head:not(:has(*)){display:none}
 /* حسابي: قائمة أقسام جانبية وقسم واحد ظاهر */
-.acx#acx{grid-template-columns:220px minmax(0,1fr);gap:1.25rem 1.5rem;max-width:1240px}.acx-top{grid-column:1/-1}.acx-top .ui-head{margin-bottom:0}
+.acx#acx{grid-template-columns:220px minmax(0,1fr);gap:1.25rem 1.5rem;max-width:none}.acx-top{grid-column:1/-1}.acx-top .ui-head{margin-bottom:0}
 .acx-off,.acx[data-on=ms] #uc>:not(#ms-all),.acx[data-on=ch] #ms-all{display:none!important}
 .acx-body{display:flex;flex-direction:column;gap:1.25rem;min-width:0}.acx-body>.acx-side:has(>.acx-rd:not(.acx-off)){order:-1}.acx-body>:is(.acx-main,.acx-side):not(:has(>[data-s]:not(.acx-off),>.acx-col>[data-s]:not(.acx-off))){display:none}
 #acx .acx-main{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem}#acx .acx-col{display:contents}#acx :is(.uc,.acx-out,#acx-dev){grid-column:1/-1}#acx .acx-out{order:9}
@@ -4455,3 +4455,13 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 @media(max-width:900px){.acx#acx{grid-template-columns:minmax(0,1fr);gap:1rem}.acx-nav{min-width:0;scrollbar-width:none}.acx-nav a{min-height:44px;flex:none}}
 @media(max-width:640px){#acx .ms-l{grid-template-columns:minmax(0,1fr)}}
 #acx .acx-rc{grid-column:1/-1}#acx .acx-main{grid-auto-flow:dense}.acx-body>.ui-kpis{margin:0!important}.acx-body>.ui-kpis{order:-2}
+/* منشئ الحملات: صف أوامر واحد يُسحب على الجوال، ولا حقل يخرج عن بطاقته */
+#ab-editor .grid>*{min-width:0}
+@media(max-width:767px){#ab-tools{flex-wrap:nowrap!important;width:100%;overflow-x:auto;scrollbar-width:none}#ab-tools>*{flex:none}}
+.aud-dlg .aud-go{position:sticky;bottom:0;z-index:2;width:100%;justify-content:center;min-height:44px;outline:12px solid rgb(var(--surface));outline-offset:0}
+.aud-dlg .aud-go:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
+#ab-editor .abx-head{row-gap:.6rem}
+@media(max-width:767px){.acp .ui-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.acp .ui-tabs>*{flex:none;white-space:nowrap}}
+#kbs>div:first-child{min-height:56px;padding-block:.7rem}
+.wsx-q input:focus-visible{outline:0!important;box-shadow:none!important}.wsx-q:focus-within{border-color:rgb(var(--brand-500));outline:2px solid rgb(var(--brand-500)/.25)}
+@media(max-width:640px){#pr-dlg .pd-tabs button{flex:1 0 auto!important;width:auto!important;min-width:max-content!important}#pd-queue>*{white-space:nowrap}#pd-queue>b{overflow:hidden;text-overflow:ellipsis}#pd-queue .pd-qprog{min-width:24px}}

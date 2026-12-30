@@ -97,7 +97,7 @@ return [
     'مفيش منشورات عليها تعليقات.' => 'No posts with comments.',
     '<span class="text-slate-400">(منشور بدون نص)</span>' => '<span class="text-slate-400">(post without text)</span>',
     'تعليق ·' => 'comments ·',
-    'أقدم ←' => 'Older →',
+    'أقدم ←' => 'Older',
     'اختار منشور عشان تشوف تعليقاته' => 'Pick a post to see its comments',
     '→ رجوع' => '← Back',
     'فتح المنشور ↗' => 'Open post ↗',

@@ -465,7 +465,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
             <div class="flex flex-wrap items-center gap-3"><input name="name" class="input !mt-0 flex-1 min-w-[240px]" maxlength="200" placeholder="<?= e(t('مثلاً: عرض نوفمبر')) ?>" aria-label="<?= e(t('اسم الحملة')) ?>">
               <select name="tpl" class="input !mt-0 !w-auto min-w-[200px]" aria-label="<?= e(t('قالب حسب النشاط')) ?>"><option value=""><?= e(t('بلا قالب')) ?></option><?php foreach (abp_templates() as $k => $tp): ?><option value="<?= e($k) ?>"><?= e(t('قالب: %s', $tp[0])) ?></option><?php endforeach; ?></select>
               <label class="ab-aitg"><input type="checkbox" name="ai" value="1"><span class="ab-aitg-ic"><?= ui_icon('spark', 'w-5 h-5') ?><i></i><i></i><i></i></span><span class="ab-aitg-tx"><b><?= e(t('ابنيها بالذكاء الاصطناعي من ملف الشركة')) ?></b><small><?= e(t('جمهور ونصوص وإعلانات جاهزة في دقيقة')) ?></small></span><span class="ab-aitg-sw"><i></i></span></label>
-              <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?> <?= is_rtl() ? '←' : '→' ?></button></div></div>
+              <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?></button></div></div>
         </form>
         <script>window.AB_GOALS = <?= json_encode(array_combine(array_map(function ($t) { return ab_platform_of((string)($t['conn']['platform'] ?? '')); }, $targets), array_map(function ($t) { return ab_caps(ab_platform_of((string)($t['conn']['platform'] ?? '')))['goals']; }, $targets))) ?>;
           (function () { var f = document.getElementById('ab-new'); if (!f) return; var lk = function (v) { f.querySelectorAll('[type=submit],button:not([type])').forEach(function (b) { b.disabled = v; }); }; f.addEventListener('submit', function (e) { setTimeout(function () { if (!e.defaultPrevented) lk(true); }, 0); }); addEventListener('pageshow', function (e) { if (e.persisted) lk(false); });
@@ -504,13 +504,13 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           var top = document.createElement('div'); top.className = 'wz-top'; top.innerHTML = '<div class="wz-dots">' + st.map(function () { return '<i></i>'; }).join('') + '</div><span class="wz-cnt"></span>'; f.insertBefore(top, st[0]);
           var sum = document.createElement('div'); sum.className = 'wz-sum'; f.insertBefore(sum, st[0]);
           st.forEach(function (s, i) { var h = document.createElement('p'); h.className = 'wz-hint'; h.textContent = T.hints[i] || ''; s.querySelector('b').after(h); });
-          var nav = document.createElement('div'); nav.className = 'wz-nav'; nav.innerHTML = '<button type="button" class="btn-ghost" data-wz-back>' + (rtl ? '→ ' : '← ') + T.back + '</button><button type="button" class="btn-primary !px-6" data-wz-next>' + T.next + (rtl ? ' ←' : ' →') + '</button>'; f.appendChild(nav);
+          var nav = document.createElement('div'); nav.className = 'wz-nav'; nav.innerHTML = '<button type="button" class="btn-ghost" data-wz-back>' + T.back + '</button><button type="button" class="btn-primary !px-6" data-wz-next>' + T.next + '</button>'; f.appendChild(nav);
           var back = nav.querySelector('[data-wz-back]'), next = nav.querySelector('[data-wz-next]');
           function label(i) { var c = st[i].querySelector('input[type=radio]:checked'); if (!c) return ''; var l = c.closest('label'); var b = l && (l.querySelector('b') || l.querySelector('.font-semibold')); return b ? b.textContent.trim() : ''; }
           function show(i) { cur = Math.max(0, Math.min(st.length - 1, i)); st.forEach(function (s, k) { s.classList.toggle('cur', k === cur); });
             [].forEach.call(top.querySelectorAll('i'), function (d, k) { d.classList.toggle('on', k <= cur); }); top.querySelector('.wz-cnt').textContent = T.of.replace('%1', cur + 1).replace('%2', st.length);
             back.style.visibility = cur ? '' : 'hidden'; next.style.display = cur === st.length - 1 ? 'none' : '';
-            sum.innerHTML = ''; for (var k = 0; k < cur; k++) { var t = label(k); if (t) { var sp = document.createElement('button'); sp.type = 'button'; sp.dataset.go = k; sp.innerHTML = '✓ <b></b>'; sp.querySelector('b').textContent = t; sum.appendChild(sp); } }
+            sum.innerHTML = ''; for (var k = 0; k < cur; k++) { var t = label(k); if (t) { var sp = document.createElement('button'); sp.type = 'button'; sp.dataset.go = k; sp.innerHTML = '<b></b>'; sp.querySelector('b').textContent = t; sum.appendChild(sp); } }
             var fi = st[cur].querySelector('input[name=name]'); if (fi) setTimeout(function () { fi.focus(); }, 60); }
           back.addEventListener('click', function () { show(cur - 1); }); next.addEventListener('click', function () { show(cur + 1); });
           sum.addEventListener('click', function (e) { var s = e.target.closest('[data-go]'); if (s) show(+s.dataset.go); });

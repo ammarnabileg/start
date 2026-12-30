@@ -542,7 +542,7 @@
   function drawList() {
     cur = null; d.classList.remove('rfqh-one'); if (sub) sub.textContent = sub0;
     var all = Object.keys(sum.cnt).reduce(function (n, k) { return n + sum.cnt[k]; }, 0);
-    if (!all) { body.innerHTML = '<div class="rfqh-empty"><span class="rfqh-empty-ic">📄</span><b>' + esc(T('لا توجد تسعيرات سابقة بعد')) + '</b><span>' + esc(T('أرسل أول طلب تسعير من زر «تسعير RFQ»، وسيظهر هنا.')) + '</span><button type="button" class="btn-primary" data-rfqh-new>' + esc(T('تسعير RFQ')) + '</button></div>'; return; }
+    if (!all) { body.innerHTML = '<div class="rfqh-empty"><b>' + esc(T('لا توجد تسعيرات سابقة بعد')) + '</b><span>' + esc(T('أرسل أول طلب تسعير من زر «تسعير RFQ»، وسيظهر هنا.')) + '</span><button type="button" class="btn-primary" data-rfqh-new>' + esc(T('تسعير RFQ')) + '</button></div>'; return; }
     var cnt = sum.cnt, sentCos = sum.sent, repCos = sum.replied, sentN = all - (cnt.draft || 0);
     var openN = (cnt.waiting || 0) + (cnt.quoted || 0), rate = sentCos ? Math.round(100 * repCos / sentCos) : 0, closedN = (cnt.won || 0) + (cnt.lost || 0), winR = closedN ? Math.round(100 * (cnt.won || 0) / closedN) : null;
     var k = function (v, l, s2, cls) { return '<div class="rfqh-k' + (cls ? ' ' + cls : '') + '"><span>' + esc(l) + '</span><b>' + v + '</b>' + (s2 ? '<small>' + s2 + '</small>' : '') + '</div>'; };

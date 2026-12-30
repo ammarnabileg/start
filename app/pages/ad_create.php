@@ -612,7 +612,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           </section>
 
           <div class="flex gap-2">
-            <button class="btn-primary"><?= e(t('مراجعة')) ?> <?= is_rtl() ? '←' : '→' ?></button>
+            <button class="btn-primary"><?= e(t('مراجعة')) ?></button>
             <?php if ($form): ?><button form="adcReset" class="btn-ghost"><?= e(t('ابدأ من الأول')) ?></button><?php endif; ?>
           </div>
         </form>

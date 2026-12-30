@@ -269,7 +269,7 @@
   var Q = { on: false, list: [], i: 0, tm: null };
   function qBar() { var b = $('pd-queue'); if (!Q.on) { b.classList.add('hidden'); return; }
     b.innerHTML = '<span class="pd-ring">' + ic('phone', 'w-4 h-4') + '</span><b>' + esc(T.queue) + '</b><span class="tabular-nums">' + esc(T.qOf.replace('%s', Q.i + 1).replace('%s', Q.list.length)) + '</span><span class="pd-qprog"><i style="width:' + Math.round((Q.i + 1) / Q.list.length * 100) + '%"></i></span><span data-qmsg class="text-[11px] opacity-90"></span>' +
-      '<button type="button" data-qn>' + esc(T.qNext) + ' ←</button><button type="button" data-qx title="' + esc(T.qExit) + '">' + ic('x', 'w-4 h-4') + '</button>'; b.classList.remove('hidden'); }
+      '<button type="button" data-qn>' + esc(T.qNext) + '</button><button type="button" data-qx title="' + esc(T.qExit) + '">' + ic('x', 'w-4 h-4') + '</button>'; b.classList.remove('hidden'); }
   function qGo(i) { clearInterval(Q.tm); if (i >= Q.list.length) { Q.on = false; qBar(); toast(T.qEnd); LP.confetti(); return; } Q.i = i; LP.open(Q.list[i]); qBar(); setTimeout(ocShow, 350); }
   function qAuto() { var n = 3, m = $('pd-queue').querySelector('[data-qmsg]'); clearInterval(Q.tm);
     m.innerHTML = esc(T.qAuto.replace('%s', n)) + ' <button type="button" data-qs>' + esc(T.qStay) + '</button>';
