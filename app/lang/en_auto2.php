@@ -12578,4 +12578,8 @@ Here is your quote: %s
     "يُجهّز بحث لهذه الشركة الآن. انتظر لحظات." => "A search for this company is already running. Wait a moment.",
     "لم نجد معلومات موثوقة عن هذه الشركة. تأكد من الاسم والدومين." => "We found no reliable information about this company. Check its name and domain.",
     "البحث في الويب يحتاج ربط Claude أو OpenRouter من صفحة التكاملات." => "Web search needs Claude or OpenRouter connected from the integrations page.",
+    "الشركات المختارة" => "Selected companies",
+    "تفاصيل الطلب" => "Request details",
+    "تظهر هنا الشركات التي تختارها، وما سيُطلب من كل منها." => "Companies you select appear here, with what each one will be asked for.",
+    "إزالة من الطلب" => "Remove from request",
 ];
