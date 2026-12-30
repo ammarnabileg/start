@@ -72,9 +72,9 @@ function mv_build(int $wid, int $uid, array $bx, string $name): array
     $cl = []; if ($em && ms_crm()) foreach (array_chunk(array_keys($em), 300) as $c) { $q = db()->prepare('SELECT email FROM crm_leads WHERE workspace_id = ? AND email IN (' . implode(',', array_fill(0, count($c), '?')) . ') AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)'); $q->execute(array_merge([$wid], $c, [$uid])); foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $e) $cl[mb_strtolower((string)$e)] = 1; }
     $by = [];
     foreach ($R as $r) {
-        $x = $r['x']; $vn = ms_vendor($r['a']); $c = isset($cl[$r['a']]) && !$vn; $p = ($c ? 5 : 0) + ($vn ? 2 : 0) + (($x['importance'] ?? '') === 'high' ? 2 : 0) + (empty($x['isRead']) ? 1 : 0); $why = '';
+        $x = $r['x']; $vn = ms_vendor($r['a']); $c = isset($cl[$r['a']]); $p = ($c ? 5 : 0) + ($vn ? 2 : 0) + (($x['importance'] ?? '') === 'high' ? 2 : 0) + (empty($x['isRead']) ? 1 : 0); $why = '';
         if (preg_match(MF_WANT, $r['t'])) { $p += 4; $why = 'يطلب سعرًا أو خدمة'; } elseif (preg_match(MF_QUOTE, $r['t'])) { $p += 3; $why = 'بخصوص عرض سعر'; } elseif (preg_match(MF_DUE, $r['t']) && !preg_match(MF_DUE_NO, $r['t'])) { $p += 3; $why = 'بخصوص تجديد أو انتهاء'; }
-        $k = (string)($x['conversationId'] ?? '') ?: (string)$x['id']; if (isset($by[$k]) && $by[$k]['p'] >= $p) continue; $by[$k] = ['p' => $p, 't' => (string)$x['receivedDateTime'], 'n' => $r['w']['n'], 'r' => $c ? 'عميل' : ($vn ? 'مورد' : ''), 's' => $r['s'], 'why' => $why];
+        $k = (string)($x['conversationId'] ?? '') ?: (string)$x['id']; if (isset($by[$k]) && $by[$k]['p'] >= $p) continue; $by[$k] = ['p' => $p, 't' => (string)$x['receivedDateTime'], 'n' => $r['w']['n'], 'r' => $c && $vn ? 'عميل ومورد' : ($c ? 'عميل' : ($vn ? 'مورد' : '')), 's' => $r['s'], 'why' => $why];
     }
     usort($by, function ($a, $b) { return [$b['p'], $b['t']] <=> [$a['p'], $a['t']]; });
     $cl1 = function (string $s, int $m): string { $s = trim((string)preg_replace(['~https?://\S+|[*_\~`#>•\[\]]+~u', '/^(\s*(re|fw|fwd|رد|إعادة توجيه)\s*:\s*)+/iu', '/\s+/u'], [' ', '', ' '], $s)); return mb_strlen($s) > $m ? mb_substr($s, 0, $m) . '…' : $s; };
