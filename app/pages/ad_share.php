@@ -13,7 +13,7 @@ $gone = function () { media_msg_page(410, t('هذا الرابط لم يعد م�
 if (!$w || ws_closed((int)$l['workspace_id']) || empty(ws_access_state($w)['ok']) || $l['blocked'] || !($s = json_decode((string)$l['snap'], true))) $gone();
 if (!ai_as_workspace((int)$w['id'], function () use ($l, $w) { return module_enabled('ads') && adr_creator_ok((int)$l['created_by']) && connections('zernio', (int)$w['id']); })) $gone();
 if (!isset($_COOKIE['lang'])) $_COOKIE['lang'] = (string)setting('ws_lang_' . (int)$w['id'], '') ?: platform_default('default_lang', 'en');
-$html = adr_html($s, (string)$l['title'], (string)$w['name']); // خارج سياق الشركة: لغة الزائر لا لغتها
+$html = adr_html($s, (string)$l['title'], (string)$w['name'], adr_logo((int)$w['id'])); // خارج سياق الشركة: لغة الزائر لا لغتها
 // معاينة الرابط في المحادثات وفتح أعضاء الشركة ليسا فتحًا من العميل
 $bot = (bool)preg_match('~bot|crawl|spider|preview|whatsapp|facebookexternalhit|telegram|slack|discord|skype|teams|linkedin|twitter|curl|wget|python~i', (string)($_SERVER['HTTP_USER_AGENT'] ?? 'bot')); $cu = current_user(); $mine = $cu && mcp_user_role((int)$w['id'], (int)$cu['id']) !== null;
 if (!$bot && !$mine) {

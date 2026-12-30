@@ -21,10 +21,9 @@
   P.addEventListener('click', function (ev) { if (ev.target.closest('button')) P.hidePopover(); });
   // ---- التذييل: أسماء ظاهرة لأهم الأزرار، وفي الشاشة الضيقة ينتقل الباقي إلى «المزيد»
   var tp = q('[data-tpb]'), sg = q('[data-sig]'), pv = q('[data-prv]'), GP = tp.parentNode; [q('[data-file]'), tp, sg].forEach(function (b) { lab(b).classList.add('mc-wd'); }); lab(pv);
-  var nar = null; function fit() { if (!K.open) return; K.classList.toggle('mc-ns', FT.clientWidth < 720); var n = F.clientWidth < 640; if (n === nar) return; nar = n; K.classList.toggle('mc-nr', n); if (n) P.prepend(tp, sg, pv); else GP.prepend(tp, sg, pv); }
+  var nar = null; function fit() { if (!K.open) return; K.classList.toggle('mc-ns', FT.clientWidth < 880); var n = F.clientWidth < 640; if (n === nar) return; nar = n; K.classList.toggle('mc-nr', n); if (n) P.prepend(tp, sg, pv); else GP.prepend(tp, sg, pv); }
   var RO = new ResizeObserver(fit); RO.observe(F); RO.observe(FT);
-  // ---- لوحة واحدة ظاهرة: الخيارات أو القوالب أو المساعد أو معاينة الجوال
-  F.addEventListener('click', function (ev) { var b = ev.target.closest('[data-opt],[data-tpb],[data-aib],[data-when]'), l = q('.mc-lb'); if (b && l && l.getAttribute('aria-pressed') === 'true') l.click(); }, true);
+  // ---- لوحة واحدة ظاهرة. فتح لوحة أخرى لا يضيّع تعديلًا لم يُحفظ في التوقيع
   K.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape' || ev.defaultPrevented || document.querySelector(':popover-open')) return; var n = [].filter.call(F.querySelectorAll('.mc-pn'), function (x) { return !x.hidden; })[0]; if (!n) return; ev.preventDefault(); ev.stopPropagation(); n.querySelector('.mc-ph button').click(); }, true);
   // ---- الضغط في المساحة الفارغة يضع المؤشر في نص الرسالة لا داخل التوقيع
   ED.addEventListener('click', function (ev) {

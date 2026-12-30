@@ -248,13 +248,11 @@ function tfa_clean(string $s): string
 }
 function tfa_row(int $uid): ?array { return sec_try(function () use ($uid) { $st = db()->prepare('SELECT * FROM user_2fa WHERE user_id = ?'); $st->execute([$uid]); return $st->fetch() ?: null; }); }
 function tfa_on(int $uid): bool { return tfa_row($uid) !== null; }
-/** لمديري المنصة وملاك الشركات، ومن فعّلها يستطيع إيقافها ولو تغيّر دوره */
+/** لكل الأعضاء، عدا حسابات أنشأها ربط الشركات: دخولها من نظام شركتها يتوقف مع الخطوة الثانية */
 function tfa_allowed(array $u): bool
 {
     if (defined('DEMO_MODE') && DEMO_MODE) return false;
-    if (($u['role'] ?? '') === 'admin') return true;
-    foreach (user_workspaces() as $w) if ($w['my_role'] === 'owner') return true;
-    return tfa_on((int)$u['id']);
+    return ($u['role'] ?? '') === 'admin' || !xl_made((int)$u['id']) || tfa_on((int)$u['id']);
 }
 function tfa_code_hash(int $uid, string $c): string { return hash('sha256', 'rc|' . $uid . '|' . $c); }
 /** ثمانية رموز احتياطية جديدة: [نصوص تُعرض مرة واحدة، بصماتها] */
@@ -263,12 +261,19 @@ function tfa_new_codes(int $uid): array
     $t = []; $h = []; for ($i = 0; $i < 8; $i++) { $c = substr(b32_enc(random_bytes(10)), 0, 12); $t[] = implode('-', str_split($c, 4)); $h[] = tfa_code_hash($uid, $c); }
     return [$t, $h];
 }
-function tfa_enable(int $uid, string $secret, int $step): array
+/** عمود «الدخول بالرمز وحده» يُضاف عند أول حاجة إليه. من فعّل التحقق قبله يبقى عنده متوقفًا */
+function tfa_col(): void
+{
+    $has = function () { return (bool)db()->query("SHOW COLUMNS FROM user_2fa LIKE 'app_login'")->fetch(); };
+    if ($has()) return; $l = db()->query("SELECT GET_LOCK('user_2fa_col', 10)"); $l->fetchColumn();
+    try { if (!$has()) db()->exec('ALTER TABLE user_2fa ADD COLUMN app_login TINYINT(1) NOT NULL DEFAULT 0'); } finally { $l = db()->query("SELECT RELEASE_LOCK('user_2fa_col')"); $l->fetchColumn(); }
+}
+function tfa_enable(int $uid, string $secret, int $step, bool $app = false): array
 {
     if (!sec_try(function () { db()->query('SELECT 1 FROM user_2fa LIMIT 1'); return true; }, false))
         db()->exec('CREATE TABLE IF NOT EXISTS user_2fa (user_id INT UNSIGNED PRIMARY KEY, secret TEXT NOT NULL, last_step BIGINT NOT NULL DEFAULT 0, codes TEXT NOT NULL, created_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
-    [$t, $h] = tfa_new_codes($uid);
-    db()->prepare('INSERT INTO user_2fa (user_id, secret, last_step, codes, created_at) VALUES (?,?,?,?,?)')->execute([$uid, encrypt_secret($secret), $step, json_encode($h), gmdate('Y-m-d H:i:s')]);
+    [$t, $h] = tfa_new_codes($uid); tfa_col();
+    db()->prepare('INSERT INTO user_2fa (user_id, secret, last_step, codes, created_at, app_login) VALUES (?,?,?,?,?,?)')->execute([$uid, encrypt_secret($secret), $step, json_encode($h), gmdate('Y-m-d H:i:s'), (int)$app]);
     return $t;
 }
 function tfa_disable(int $uid): bool { return (bool)sec_try(function () use ($uid) { $st = db()->prepare('DELETE FROM user_2fa WHERE user_id = ?'); $st->execute([$uid]); return $st->rowCount() > 0; }, false); }
@@ -284,9 +289,7 @@ function tfa_verify(int $uid, string $email, string $raw, ?string &$err = null):
     $row = tfa_row($uid); $c = tfa_clean($raw); $ok = null;
     if ($row) {
         if (strlen($c) === 6 && ctype_digit($c)) {
-            $sec = ''; try { $sec = decrypt_secret((string)$row['secret']); } catch (Throwable $e) { error_log('tfa: ' . $e->getMessage()); }
-            // الرمز يُقبل مرة واحدة: لا يمر رمز من خطوة استُخدمت أو أقدم منها، ولو وصل طلبان معًا
-            if ($sec !== '' && ($s = totp_match($sec, $c))) { $st = db()->prepare('UPDATE user_2fa SET last_step = ? WHERE user_id = ? AND last_step < ?'); $st->execute([$s, $uid, $s]); if ($st->rowCount() === 1) $ok = 'app'; }
+            if (tfa_take($uid, $row, $c)) $ok = 'app';
         } elseif (strlen($c) === 12) {
             $old = (string)$row['codes']; $l = (array)json_decode($old, true); $h = tfa_code_hash($uid, $c); $left = array_values(array_filter($l, function ($x) use ($h) { return !hash_equals((string)$x, $h); }));
             if (count($left) < count($l)) { $st = db()->prepare('UPDATE user_2fa SET codes = ? WHERE user_id = ? AND codes = ?'); $st->execute([json_encode($left), $uid, $old]); if ($st->rowCount() === 1) $ok = 'code'; }
@@ -295,6 +298,30 @@ function tfa_verify(int $uid, string $email, string $raw, ?string &$err = null):
     if ($ok) { throttle_clear('tfa', $key); return $ok; }
     throttle_hit('tfa', $key); $err = t('الرمز غير صحيح أو استُخدم من قبل. اكتب الرمز الظاهر الآن في التطبيق.'); return null;
 }
+/** رمز التطبيق يطابق الآن ولم يُستخدم: يُستهلك فورًا، ولو وصل طلبان معًا نجح واحد */
+function tfa_take(int $uid, array $row, string $c): bool
+{
+    $sec = ''; try { $sec = decrypt_secret((string)$row['secret']); } catch (Throwable $e) { error_log('tfa: ' . $e->getMessage()); }
+    if ($sec === '' || !($s = totp_match($sec, $c))) return false;
+    $st = db()->prepare('UPDATE user_2fa SET last_step = ? WHERE user_id = ? AND last_step < ?'); $st->execute([$s, $uid, $s]); return $st->rowCount() === 1;
+}
+const APP_IN_MIN = 15;
+/**
+ * الدخول بالبريد ورمز التطبيق دون كلمة مرور، لمن اختاره في حسابه. رسالة واحدة لكل أسباب الرفض: لا تكشف من له حساب.
+ * الحد على البريد المكتوب ولو لم يكن مسجّلًا، وله عدّاد مستقل فلا يقفل الدخول بكلمة المرور.
+ */
+function tfa_direct(string $email, string $raw, bool $maint, ?string &$err = null): ?array
+{
+    $pdo = db(); $key = $email . '|' . (device_known($email) ? 'k' : 'n');
+    if (too_many_attempts($pdo) || throttle_count('apl', $key, 15) >= 5 || throttle_count('apl', $key, 1440) >= 15) { $err = t('محاولات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى، أو استخدم «نسيت كلمة المرور؟».'); return null; }
+    throttle_hit('apl', $key); // تُحسب قبل الفحص: طلبات متزامنة لا تتجاوز الحد
+    $st = $pdo->prepare('SELECT id, email, role, status FROM users WHERE email = ?'); $st->execute([$email]); $u = $st->fetch() ?: null;
+    $row = $u ? tfa_row((int)$u['id']) : null; $c = tfa_clean($raw);
+    if ($u && $row && !empty($row['app_login']) && ($u['status'] ?? 'active') === 'active' && (!$maint || $u['role'] === 'admin') && tfa_take((int)$u['id'], $row, $c)) { throttle_clear('apl', $key); return $u; }
+    record_failed_attempt($pdo); $err = t('تعذّر الدخول. تأكد من البريد ومن الرمز الظاهر الآن في التطبيق. هذه الطريقة تعمل لمن فعّلها من صفحة «حسابي» فقط.'); return null;
+}
+/** دخل بالرمز وحده قبل قليل: يختار كلمة مرور جديدة دون الحالية التي نسيها */
+function app_in(int $uid): bool { $a = (array)($_SESSION['app_in'] ?? []); return $a && (int)$a['uid'] === $uid && time() - (int)$a['at'] < APP_IN_MIN * 60; }
 /** بريد لصاحب الحساب عند تغيير إعداد أمني */
 function sec_mail(array $u, string $sub, string $line): void
 {

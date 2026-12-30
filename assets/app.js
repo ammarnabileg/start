@@ -359,10 +359,9 @@ document.addEventListener('click', function (e) {
     return;
   }
   // اللغة: المؤشر يتحرك الأول، وبعدين الصفحة تتحمل باللغة الجديدة
-  var a = e.target.closest('.lang-seg [data-lang]');
+  // الضغط في أي مكان من الزر ينقل إلى اللغة الأخرى
+  var seg = e.target.closest('.lang-seg'), pill = seg && seg.querySelector('.lang-pill'), a = pill && seg.querySelector('[data-lang]:not([data-lang="' + pill.dataset.on + '"])');
   if (a && !e.metaKey && !e.ctrlKey) {
-    var seg = a.closest('.lang-seg'), pill = seg.querySelector('.lang-pill');
-    if (pill.dataset.on === a.dataset.lang) { e.preventDefault(); return; }
     e.preventDefault();
     pill.dataset.on = a.dataset.lang;
     seg.querySelectorAll('[data-lang]').forEach(function (x) { x.classList.toggle('text-ink-500', x !== a); x.classList.toggle('text-[#fff]', x === a); });

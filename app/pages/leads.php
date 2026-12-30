@@ -244,11 +244,11 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
     ?>
     <div class="space-y-5" id="ld-root">
       <?php if (!is_embed()): ?><div class="ui-head"><p><?= e(t('من أرسلوا نماذج إعلاناتك على فيسبوك ولينكدإن: تواصل معهم وسجّل نتيجة كل واحد.')) ?></p></div><?php endif; ?>
-      <?php if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php if ($apiError) error_box($apiError); echo ads_notes_html($accErrs); ?>
       <?php if (module_enabled('crm') && can('crm.view') && $leads): ?>
         <div class="rounded-xl border border-lime-200 bg-lime-50/60 px-4 py-2.5 text-sm text-ink-700 flex flex-wrap items-center gap-2">
           <span id="ld-imp" role="status"><?= ui_icon('link', 'w-4 h-4 inline') ?> <?= e($canEdit ? t('هؤلاء العملاء مرتبطون بقائمة العملاء الموحدة، والمرحلة تتحدّث في المكانين.') : t('تتبّع هؤلاء العملاء من قائمة العملاء الموحدة.')) ?></span>
-          <a class="link ms-auto ld-lk" target="_top" href="<?= e(url('prospects', ['stat' => 'ads'])) ?>"><?= e(t('عملاء الإعلانات في صفحة العملاء')) ?> <?= is_rtl() ? '←' : '→' ?></a>
+          <a class="link ms-auto ld-lk" target="_top" href="<?= e(url('prospects', ['stat' => 'ads'])) ?>"><?= e(t('عملاء الإعلانات في صفحة العملاء')) ?></a>
         </div>
       <?php endif; ?>
       <?php if (!$conns && !$apiError): ?>

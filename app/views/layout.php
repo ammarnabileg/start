@@ -96,14 +96,14 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 <!-- الشريط العلوي -->
 <header class="fixed top-0 inset-x-0 h-16 z-[56] bg-white/90 backdrop-blur border-b border-ink-200 flex items-center gap-1.5 sm:gap-3 px-2.5 sm:px-4">
   <button id="menuBtn" class="lg:hidden p-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('القائمة')) ?>"><?= $icon('M4 6h16M4 12h16M4 18h16', 'w-6 h-6') ?></button>
-  <a href="<?= e(url('dashboard')) ?>" class="flex items-center gap-2.5">
-    <?php if (($bl = brand_logo(34)) !== ''): ?><img class="bl-s" src="assets/icon-192.png?v=<?= asset_v('assets/icon-192.png') ?>" alt="ungiz.com" width="34" height="34"><span class="bl-w"><?= $bl ?></span><?php else: ?><span class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></span>
+  <a class="lgw" href="<?= e(url('dashboard')) ?>"><span class="flex items-center gap-2.5">
+    <?php if (($bl = brand_logo(34)) !== ''): ?><span class="bl-w"><?= $bl ?></span><?php else: ?><span class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></span>
     <span class="text-lg font-semibold text-ink-900 hidden sm:inline"><?= e($siteName) ?></span><?php endif; ?>
-  </a>
+  </span><span class="pwb" dir="ltr">by <b>Navid</b></span></a>
   <div class="flex-1 flex justify-center px-2">
-    <?php if ($curWs): ?><button type="button" id="ck-open" class="hidden md:flex items-center gap-2 w-full max-w-md h-10 rounded-xl border border-ink-200 bg-ink-50 px-3 text-sm text-ink-400 hover:border-brand-300 hover:bg-white transition">
+    <?php if ($curWs): ?><button type="button" id="ck-open" class="hidden lg:flex items-center gap-2 w-full max-w-md h-10 rounded-xl border border-ink-200 bg-ink-50 px-3 text-sm text-ink-400 hover:border-brand-300 hover:bg-white transition">
       <?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z', 'w-4 h-4') ?><span class="flex-1 min-w-0 truncate text-start"><?= e(t('ابحث عن صفحة أو عميل أو حملة أو منشور…')) ?></span><kbd class="whitespace-nowrap rounded border border-ink-200 bg-white px-1.5 text-[10px] font-mono" dir="ltr">Ctrl K</kbd></button>
-    <button type="button" id="ck-open-m" class="md:hidden tb w-10 justify-center" aria-label="<?= e(t('بحث')) ?>"><?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z') ?></button><?php endif; ?>
+    <button type="button" id="ck-open-m" class="lg:hidden tb w-10 justify-center" aria-label="<?= e(t('بحث')) ?>"><?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z') ?></button><?php endif; ?>
   </div>
   <div class="hd-prefs flex items-center gap-2"><?= pref_switch() ?></div>
   <span class="hidden sm:block w-px h-6 bg-ink-200 mx-1"></span>
@@ -123,25 +123,25 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     <?php if ($bellN): ?><span data-bell-badge data-other="<?= (int)(count($invites) + $crmN + $apN) ?>" class="absolute -top-1.5 -end-1.5 bg-rose-600 text-[#fff] text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center ring-2 ring-white"><?= (int)$bellN ?></span><?php endif; ?>
   </a>
   <?php if ($hasAlerts || $hasCrm || $apN): ?>
-  <div id="nt-pop" class="nt-pop" hidden data-feed="<?= e(url('alerts', ['feed' => 1])) ?>" data-all="<?= e($bellHref) ?>" data-seen="<?= e(url('alerts')) ?>" data-csrf="<?= e(csrf_token()) ?>">
-    <div class="nt-head"><b><?= e(t('التنبيهات')) ?></b><span class="nt-cnt"></span><button type="button" class="nt-allr link" hidden><?= e(t('تعليم الكل كمقروء')) ?></button></div>
-    <div class="nt-tabs"><button type="button" class="on" data-f="all"><?= e(t('الكل')) ?></button><button type="button" data-f="new"><?= e(t('غير المقروءة')) ?></button></div>
+  <div id="nt-pop" class="nt-pop" role="dialog" aria-labelledby="nt-t" tabindex="-1" hidden data-feed="<?= e(url('alerts', ['feed' => 1])) ?>" data-all="<?= e($bellHref) ?>" data-seen="<?= e(url('alerts')) ?>" data-csrf="<?= e(csrf_token()) ?>">
+    <div class="nt-head"><b id="nt-t"><?= e(t('التنبيهات')) ?></b><span class="nt-cnt"></span><button type="button" class="nt-allr link" hidden><?= e(t('تعليم الكل كمقروء')) ?></button></div>
+    <div class="nt-tabs"><button type="button" class="on" aria-pressed="true" data-f="all"><?= e(t('الكل')) ?></button><button type="button" aria-pressed="false" data-f="new"><?= e(t('غير المقروءة')) ?></button></div>
     <div class="nt-list"><div class="nt-sk"></div><div class="nt-sk"></div><div class="nt-sk"></div></div>
     <a class="nt-foot" href="<?= e(url('alerts')) ?>"><?= e(t('عرض كل التنبيهات')) ?> <span aria-hidden="true">←</span></a>
   </div>
-  <script>(function(){var b=document.getElementById('tb-bell'),P=document.getElementById('nt-pop');if(!b||!P)return;var L=P.querySelector('.nt-list'),items=[],f='all',loaded=false;
+  <script>(function(){var b=document.getElementById('tb-bell'),P=document.getElementById('nt-pop');if(!b||!P)return;var L=P.querySelector('.nt-list'),items=[],f='all',at=0,busy=false;
     var IC={crm:'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',an:'M3 3v18h18M7 15l4-4 3 3 5-6',ap:'M9 12l2 2 4-4M7 3h10a2 2 0 012 2v14l-7-3-7 3V5a2 2 0 012-2z'};
     function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
     function draw(){var r=items.filter(function(x){return f==='all'||x.new});var n=items.filter(function(x){return x.new}).length;P.querySelector('.nt-cnt').textContent=n?n:'';
       L.innerHTML=r.length?r.map(function(x){return '<a class="nt-it'+(x.new?' new':'')+'" href="'+esc(x.href)+'"><span class="nt-ic k-'+x.k+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+IC[x.k]+'"/></svg></span><span class="nt-tx"><b>'+esc(x.title)+'</b><small>'+esc(x.body)+'</small><em>'+esc(x.ago)+'</em></span>'+(x.new?'<i class="nt-dot"></i>':'')+'</a>'}).join(''):'<div class="nt-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3A6 6 0 006 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1"/></svg><b>'+esc(f==='new'?<?= json_encode(t('لا توجد تنبيهات غير مقروءة')) ?>:<?= json_encode(t('لا توجد تنبيهات بعد')) ?>)+'</b></div>'}
-    function load(){fetch(P.dataset.feed,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){items=j.items||[];loaded=true;draw();seen()}).catch(function(){L.innerHTML='<div class="nt-empty"><b>'+<?= json_encode(t('تعذّر تحميل التنبيهات.')) ?>+'</b></div>'})}
+    function load(){if(busy)return;busy=true;fetch(P.dataset.feed,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){items=j.items||[];at=Date.now();sent=false;draw();seen()}).catch(function(){if(!at)L.innerHTML='<div class="nt-empty"><b>'+<?= json_encode(t('تعذّر تحميل التنبيهات.')) ?>+'</b></div>'}).then(function(){busy=false})}
     function place(){var r=b.getBoundingClientRect(),w=P.offsetWidth;P.style.top=(r.bottom+8)+'px';var x=document.dir==='rtl'?r.left:r.right-w;P.style.left=Math.max(8,Math.min(innerWidth-w-8,x))+'px'}
-    function open(){P.hidden=false;place();requestAnimationFrame(function(){P.classList.add('in')});b.setAttribute('aria-expanded','true');if(!loaded)load();else{draw();seen()}}
-    function close(){P.classList.remove('in');b.setAttribute('aria-expanded','false');setTimeout(function(){if(!P.classList.contains('in'))P.hidden=true},160)}
+    function open(){P.hidden=false;place();requestAnimationFrame(function(){P.classList.add('in')});b.setAttribute('aria-expanded','true');P.focus({preventScroll:true});if(at){draw();seen()}if(Date.now()-at>6e4)load()}
+    function close(){if(P.contains(document.activeElement))b.focus({preventScroll:true});P.classList.remove('in');b.setAttribute('aria-expanded','false');setTimeout(function(){if(!P.classList.contains('in'))P.hidden=true},160)}
     b.addEventListener('click',function(e){if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();P.hidden?open():close()});
     document.addEventListener('click',function(e){if(!P.hidden&&!P.contains(e.target)&&!b.contains(e.target))close()});
     document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!P.hidden)close()});addEventListener('resize',function(){if(!P.hidden)place()});
-    P.querySelector('.nt-tabs').addEventListener('click',function(e){var t=e.target.closest('[data-f]');if(!t)return;f=t.dataset.f;P.querySelectorAll('.nt-tabs button').forEach(function(x){x.classList.toggle('on',x===t)});draw()});
+    P.querySelector('.nt-tabs').addEventListener('click',function(e){var t=e.target.closest('[data-f]');if(!t)return;f=t.dataset.f;P.querySelectorAll('.nt-tabs button').forEach(function(x){x.classList.toggle('on',x===t);x.setAttribute('aria-pressed',x===t)});draw()});
     var sent=false,all=P.querySelector('.nt-allr');function badge(n){var bd=b.querySelector('[data-bell-badge]');b.dataset.n=n;b.dataset.rz=1;if(bd){if(n>0)bd.textContent=n;else bd.remove()}all.hidden=!(n>+b.dataset.fix)}
     function send(d){var fd=new FormData();for(var k in d)fd.append(k,d[k]);fd.append('_csrf',P.dataset.csrf);return fetch(P.dataset.seen,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-CSRF-Token':P.dataset.csrf}}).then(function(r){return r.json()})}
     /* يُعلَّم ما عُرض في القائمة وحده، والباقي يبقى في العدّاد */
@@ -167,9 +167,10 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 
 <!-- القائمة الجانبية: ثابتة، واختيار الشركة في آخرها -->
 <aside id="sidebar" class="fixed top-16 bottom-0 start-0 w-64 z-30 bg-white border-e border-ink-200 flex flex-col ltr:-translate-x-full rtl:translate-x-full lg:!translate-x-0 transition-transform">
-  <nav class="flex-1 overflow-y-auto p-3" aria-label="<?= e(t('القائمة الرئيسية')) ?>">
-    <?php $lastSection = null; foreach ($navItems as $it): ?>
-      <?php if ($it['section'] !== $lastSection): $lastSection = $it['section']; if ($lastSection !== ''): ?><div class="nav-label"><?= e($lastSection) ?></div><?php endif; endif; ?>
+  <nav class="flex-1 overflow-y-auto p-3" id="nv" aria-label="<?= e(t('القائمة الرئيسية')) ?>" data-u="<?= e(url('nav_prefs')) ?>" data-t="<?= e(json_encode(['pin' => t('تثبيت «%s» أعلى القائمة'), 'un' => t('إلغاء تثبيت «%s»'), 'mv' => t('ترتيب «%s»: اسحب، أو استعمل السهمين أعلى وأسفل'), 'ok' => t('ثُبّت أعلى القائمة'), 'no' => t('أُلغي التثبيت'), 'err' => t('لم يُحفظ ترتيب القائمة. أعد المحاولة.')], JSON_UNESCAPED_UNICODE)) ?>">
+    <?php // كل صف وكل قسم له موضع أصلي (data-o) يعود إليه عند إلغاء تثبيته
+    $np = np_get((int)$user['id']); $nvRow = []; $nvSec = []; $nvTop = ''; $nvLbl = []; $nvO = 0; $nvAct = '';
+    foreach ($navItems as $it): ob_start(); ?>
       <?php $isAct = $navActive && $navActive['key'] === $it['key']; if (!empty($it['tabs']) && count($it['tabs']) > 1 && empty($it['flat'])): ?>
         <details class="nav-grp group/ng" data-ng="<?= e($it['key']) ?>" <?= $isAct ? 'open' : '' ?>>
           <summary class="nav-item list-none cursor-pointer select-none <?= $isAct ? 'text-ink-900 font-medium' : '' ?>"><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span class="flex-1"><?= e($it['label']) ?></span><?= $icon('M6 9l6 6 6-6', 'w-4 h-4 text-ink-400 transition group-open/ng:rotate-180') ?></summary>
@@ -182,11 +183,17 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?php else: ?>
       <a href="<?= e(nav_href($it)) ?>"<?= $isAct ? ' aria-current="page"' : '' ?> class="nav-item <?= $isAct ? 'nav-on' : '' ?>"<?= ($active ?? '') === 'designer' ? ' title="' . e($it['label']) . '"' : '' ?>><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span><?php if (in_array($it['key'], ['mail', 'ms_teams'], true) && ($active ?? '') !== 'designer'): $navUn = true; ?><span data-un="<?= e($it['key']) ?>" hidden class="nav-un"></span><?php endif; ?></a>
       <?php endif; ?>
-    <?php endforeach; ?>
+    <?php $h = ob_get_clean(); if ($it['section'] === '') { $nvTop .= $h; continue; } $sk = np_section($it['section']); $nvLbl[$sk] = $it['section']; if ($isAct) $nvAct = $sk; $nvO++;
+      $h = '<div class="nv" data-nv="' . e($it['key']) . '" data-h="' . $sk . '" data-o="' . $nvO . '" data-l="' . e($it['label']) . '">' . $h . '</div>'; if (in_array($it['key'], $np['p'], true)) { $nvRow[$it['key']] = $h; $nvSec[$sk] = $nvSec[$sk] ?? ''; } else $nvSec[$sk] = ($nvSec[$sk] ?? '') . $h; endforeach;
+    $nvO = 0; foreach ($nvSec as $sk => $h) { $nvO++; $nvSec[$sk] = '<div class="nv nv-s" data-nv="' . $sk . '" data-o="' . $nvO . '" data-l="' . e($nvLbl[$sk]) . '"><details' . (in_array($sk, $np['c'], true) ? '' : ' open') . ($nvAct === $sk ? ' data-on' : '') . '><summary class="nav-label">' . e($nvLbl[$sk]) . $icon('M6 9l6 6 6-6', 'w-4 h-4') . '</summary><div class="nv-b">' . $h . '</div></details></div>'; }
+    echo $nvTop; ?>
+    <div id="nv-p" role="group" aria-label="<?= e(t('المثبّت')) ?>"><?php foreach ($np['p'] as $k) { echo $nvRow[$k] ?? $nvSec[$k] ?? ''; unset($nvSec[$k]); } ?></div>
+    <div id="nv-m"><?= implode('', $nvSec) ?></div><p class="sr-only" id="nv-say" role="status"></p>
     <?php if (!$curWs): ?>
       <a href="<?= e(url('workspaces')) ?>" class="nav-item nav-on"><?= $icon($I['team']) ?><span><?= e(t('شركاتي')) ?></span></a>
     <?php endif; ?>
   </nav>
+  <script>(function(){var n=document.getElementById('nv'),k='nv-y',w='<?= (int)($curWs['id'] ?? 0) ?>:';try{var v=sessionStorage.getItem(k)||'';if(v.indexOf(w)===0)n.scrollTop=+v.slice(w.length)}catch(e){}var a=n.querySelector('[aria-current=page]');if(a&&a.offsetParent){var r=a.getBoundingClientRect(),b=n.getBoundingClientRect();if(b.height&&(r.top<b.top+8||r.bottom>b.bottom-8))n.scrollTop+=r.top-b.top-b.height/2}addEventListener('pagehide',function(){try{sessionStorage.setItem(k,w+Math.round(n.scrollTop))}catch(e){}})})()</script>
 
   <details class="relative border-t border-ink-200" data-dropdown>
     <summary class="flex items-center gap-3 p-4 cursor-pointer hover:bg-ink-100">
@@ -265,8 +272,19 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
         'waiting' => t('الأطول انتظارًا أولًا'), 'inbox' => t('كل المحادثات'), 'comments' => t('تعليقات منشوراتك'), 'knowledge' => t('خدماتك وأسعارك وجمهورك'), 'media' => t('صورك وفيديوهاتك'), 'accounts' => t('حسابات السوشيال'), 'connectors' => t('SMTP وApollo والذكاء الاصطناعي'),
         'crm_find' => t('دوّر على صناع القرار'), 'ads' => t('حملاتك الشغالة'), 'ad_builder' => t('حملة خطوة بخطوة'), 'ad_create' => t('حملة في دقيقة'), 'ad_audiences' => t('جماهير محفوظة')];
     ?>
-    <?php if (empty($hideTitle)): ?>
-    <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0">
+    <?php if (empty($hideTitle)):
+      // وصف الصفحة يُرسم تحت عنوانها مباشرة، والأزرار بجوارهما
+      $pgD = ''; $hx = substr($content, 0, 9000);
+      if (preg_match('~<(div|header) class="(?:ui-head|psx-hero|tmx-hero)[^"]*">\s*(<div(?: class="min-w-0")?>\s*)?(<p(?: class="!mt-0")?>(?:(?!</p>|\sid=).)*</p>)\s*~su', $hx, $hm, PREG_OFFSET_CAPTURE)) {
+        $at = $hm[0][1]; $end = $at + strlen($hm[0][0]); $tail = substr($content, $end, 60); $ok = true; $keep = substr($hm[0][0], 0, strcspn($hm[0][0], '>') + 1);
+        if (($hm[2][0] ?? '') !== '') { if (strncmp($tail, '</div>', 6) === 0) { $end += 6; $tail = substr($tail, 6); } else $ok = false; }
+        if ($ok && !preg_match('~<h1|<form|<table~', substr($content, 0, $at))) {
+          $pgD = $hm[3][0]; $cl = '</' . $hm[1][0] . '>'; $lt = ltrim($tail);
+          if (strncmp($lt, $cl, strlen($cl)) === 0) { $keep = ''; $end += strlen($tail) - strlen($lt) + strlen($cl); }
+          $content = substr($content, 0, $at) . $keep . substr($content, $end);
+        }
+      } ?>
+    <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0<?= $pgD !== '' ? ' has-d' : '' ?>">
       <?php if ($hasPop): ?>
         <h1 class="min-w-0 max-w-full m-0"><button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start max-w-full">
           <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs font-normal text-ink-500" aria-hidden="true"><?= e($navActive['label']) ?></span><?php endif; ?>
@@ -290,12 +308,19 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
       <?php else: ?>
         <h1 class="pg-t"><?= e($title) ?></h1>
       <?php endif; ?>
+      <?php if ($pgD !== ''): ?><div class="pg-desc"><?= $pgD ?></div><?php endif; ?>
       <div class="pg-acts" id="pg-acts"><?= ($opts['actions'] ?? '') . trim((string)($GLOBALS['__pa'] ?? '')) ?></div>
+      <script>/* أزرار الترويسة الزائدة في قائمة واحدة، قبل أول رسم للصفحة */
+      (function () { var box = document.getElementById('pg-acts'), it = [], out = function (n) { [].forEach.call(n.children, function (c) { if (getComputedStyle(c).display === 'contents') out(c); else if (c.offsetWidth) it.push(c); }); }; out(box);
+        if (it.length < 5) return; var mv = it.filter(function (c) { return /^(A|BUTTON)$/.test(c.tagName) && c.classList.contains('btn-ghost') && !c.hasAttribute('aria-haspopup') && !c.hasAttribute('aria-expanded') && c.textContent.trim(); }).slice(1); if (mv.length < 2) return;
+        var d = document.createElement('details'), m = document.createElement('div'); d.className = 'fm-more pa-more'; d.innerHTML = '<summary class="btn-ghost"><?= str_replace(["'", "\n"], ['&#39;', ''], ui_icon('dots', 'w-4 h-4')) ?><span></span></summary>'; d.querySelector('span').textContent = <?= json_encode(t('المزيد'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; m.className = 'fm-menu'; d.appendChild(m); mv[0].before(d); mv.forEach(function (b) { m.appendChild(b); });
+        d.addEventListener('toggle', function () { m.style.translate = ''; if (!d.open) return; var r = m.getBoundingClientRect(), x = r.left < 8 ? 8 - r.left : (r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0); if (x) m.style.translate = x + 'px 0'; });
+        document.addEventListener('click', function (e) { if (d.open && !(d.contains(e.target) && !m.contains(e.target))) d.open = false; }); d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; d.firstChild.focus(); } }); })();</script>
     </div>
     <?php endif; ?>
     <?php foreach (take_flashes() as $f):
-      $cls = $f['type'] === 'error' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'; ?>
-      <div data-flash="<?= e($f['type']) ?>" class="mb-4 border rounded-lg px-4 py-3 text-sm <?= $cls ?>"><?= e($f['msg']) ?></div>
+      $cls = $f['type'] === 'error' ? 'bg-red-50 text-red-700 border-red-200' : ($f['type'] === 'info' ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'); ?>
+      <div data-flash="<?= e($f['type']) ?>" role="<?= $f['type'] === 'error' ? 'alert' : 'status' ?>" class="mb-4 border rounded-lg px-4 py-3 text-sm <?= $cls ?>"><?= e($f['msg']) ?></div>
     <?php endforeach; ?>
     <?php if (!empty($_SESSION['impersonator'])): ?>
       <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
@@ -320,7 +345,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
       <a href="<?= e(url('workspaces')) ?>" class="block mb-4 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg px-4 py-3 text-sm"><?= e(t('عندك')) ?> <?= count($invites) ?> <?= e(t('دعوة لشركة مستنية ردك ←')) ?></a>
     <?php endif; ?>
     <?= $content ?>
-    <p class="mt-12 text-xs text-ink-400 ver"><?= e(t('الإصدار')) ?> <?= e(APP_VERSION) ?></p>
+    <p class="mt-12 text-xs text-ink-400 ver"><span><?= e(t('الإصدار')) ?> <?= e(APP_VERSION) ?></span><a class="pwf" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></p>
   </div>
 </main>
 <dialog id="modal" aria-labelledby="modalTitle" class="w-[min(960px,95vw)] h-[min(760px,90vh)] p-0 rounded-2xl border border-ink-200 bg-ink-50 shadow-2xl backdrop:bg-black/50">
@@ -352,7 +377,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
 </button>
 <script>(function(){var f=document.getElementById('cp-fab'),y=0,k=0;if(!f)return;function on(e){var t=e.target===document?document.scrollingElement:e.target;if(!t||t.scrollTop===undefined||t.closest&&t.closest('#cp')||t.clientHeight<innerHeight*.4)return;var s=t.scrollTop;if(t!==k){k=t;y=s;return}if(Math.abs(s-y)<12)return;f.classList.toggle('off',s>y&&s>60);y=s}
 addEventListener('scroll',on,{passive:true,capture:true});document.addEventListener('focusin',function(e){if(e.target.matches('textarea,input:not([type=checkbox]):not([type=radio])')&&!e.target.closest('#cp'))f.classList.add('off')});document.addEventListener('focusout',function(){f.classList.remove('off')})})();</script>
-<aside id="cp" inert aria-hidden="true" role="dialog" aria-label="AI" class="group/cp fixed z-40 top-16 bottom-0 end-0 w-full sm:w-[26rem] bg-white border-s border-ink-200 shadow-2xl lg:shadow-none flex flex-col translate-x-full rtl:-translate-x-full opacity-0 pointer-events-none transition-all duration-300 ease-out">
+<aside id="cp" inert aria-hidden="true" role="dialog" aria-label="<?= e(t('اسأل الذكاء الاصطناعي')) ?>" class="group/cp fixed z-40 top-16 bottom-0 end-0 w-full sm:w-[26rem] bg-white border-s border-ink-200 shadow-2xl lg:shadow-none flex flex-col translate-x-full rtl:-translate-x-full opacity-0 pointer-events-none transition-all duration-300 ease-out">
   <div id="cp-grip" class="hidden lg:block absolute inset-y-0 -start-1 w-2 cursor-col-resize z-10 after:absolute after:inset-y-0 after:start-[3px] after:w-0.5 after:bg-brand-500 after:opacity-0 hover:after:opacity-100 after:transition" title="<?= e(t('اسحب لتغيير العرض')) ?>"></div>
   <div class="flex items-center gap-2 px-4 h-14 border-b border-ink-200 shrink-0">
     <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-[#fff] flex items-center justify-center"><?= ai_icon('spark', 'w-4 h-4') ?></span>
@@ -409,6 +434,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   $ckSyn = ['tenders' => 'مناقصة مناقصات منافسة عطاء tender bid', 'tender_awards' => 'مناقصة ترسية عقد award contract', 'ad_builder' => 'حملة حملات إعلان ممول campaign ads', 'ad_audiences' => 'جمهور audience', 'prospects' => 'عميل زبون زبائن lead customer client', 'crm' => 'شركة زبون company', 'posts' => 'بوست منشور post', 'compose' => 'بوست منشور post', 'forms' => 'فورم نموذج استمارة form', 'inbox' => 'رسالة محادثة شات message chat', 'connectors' => 'ربط api integration', 'team' => 'عضو موظف member user', 'vendors' => 'مورد موزع vendor supplier'];
   foreach ($ckPages as &$cp) $cp['x'] = trim(($ckO[$cp['k']] ?? '') . ' ' . ($ckSyn[$cp['k']] ?? '')); unset($cp); ?>
 <?= js_shared('CK', ['cop' => empty($_SESSION['impersonator']) && function_exists('mc_get') && mc_get((int)(current_user()['id'] ?? 0)) ? '#copilot=' : '', 'uid' => (int)(current_user()['id'] ?? 0), 'add' => module_enabled('crm') && can('crm.view') ? url('prospects') . '#add=' : '', 'pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب'), 'wait' => t('جارٍ البحث…'), 'fail' => t('تعذر البحث الآن. حدّث الصفحة وحاول مرة أخرى.'), 'add' => t('إضافة عميل بهذا الاسم: %s'), 'cop' => 'Copilot', 'copq' => t('اسأل Copilot: %s')]], ['cop', 'uid']) ?>
+<script src="assets/nav-order.js?v=<?= asset_v('assets/nav-order.js') ?>"></script>
 <?php if (!empty($navUn)): ?><script src="assets/nav-unread.js?v=<?= asset_v('assets/nav-unread.js') ?>" data-u="<?= e(url('nav_unread')) ?>" data-k="<?= (int)$curWs['id'] . '_' . (int)$user['id'] ?>"<?= in_array($active ?? '', ['mail', 'ms_teams'], true) ? ' data-on="1"' : '' ?>></script><?php endif; ?>
 <script src="assets/cmdk.js?v=<?= asset_v('assets/cmdk.js') ?>"></script>
 <?php if (module_enabled('crm') && can('crm.view')): ?>

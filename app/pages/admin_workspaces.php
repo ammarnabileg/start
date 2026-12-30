@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $log = function (int $wid, string $action, ?string $old, ?string $new, string $reason = '') use ($pdo, $me) {
         $pdo->prepare('INSERT INTO ws_approvals (workspace_id, admin_id, action, old_state, new_state, reason) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute([$wid, $me['id'], $action, $old === null ? null : mb_substr($old, 0, 60), $new === null ? null : mb_substr($new, 0, 60), mb_substr($reason, 0, 400)]);
-        $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $wid, 'admin.ws_' . $action, mb_substr('#' . $wid . ($reason !== '' ? ($action === 'enter' ? ' — ' : ' - ') . $reason : ''), 0, 500)]);
+        $pdo->prepare('INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (?, ?, ?, ?)')->execute([$me['id'], $wid, 'admin.ws_' . $action, mb_substr('#' . $wid . ($reason !== '' ? ($action === 'enter' ? ' · ' : ' - ') . $reason : ''), 0, 500)]);
     };
     $userByMail = function (string $mail) use ($pdo): ?array { $st = $pdo->prepare("SELECT id, name, email FROM users WHERE email = ? AND COALESCE(status, 'active') = 'active'"); $st->execute([strtolower($mail)]); return $st->fetch() ?: null; };
 

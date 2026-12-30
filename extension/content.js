@@ -27,7 +27,7 @@
 
   function ensure() {
     if (panel) return;
-    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>' + K.MARK + '</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); dragTab(tab);
+    tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>' + K.MARK + '</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); K.drag(tab, () => toggle(true));
     panel = document.createElement('aside'); panel.id = 'ap-panel'; panel.setAttribute('dir', AR ? 'rtl' : 'ltr');
     panel.innerHTML = '<header class="ap-h"><span class="ap-logo">' + K.MARK + '</span><div class="ap-ht"><b>ungiz.com</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
     document.body.appendChild(panel);
@@ -61,7 +61,7 @@
     const at = location.href, r = await ask('ext_status', { url: at }); if (at !== location.href || X.lock) return; if (r.error) return C(errBox(r.error)); st = r.data; head();
     let h = '<div class="ap-card ap-hero">' + avatar(photo, name) + '<div class="ap-hi"><b>' + esc(name || T('حساب لينكدإن', 'LinkedIn profile')) + '</b><small>' + esc(hl) + '</small>';
     const p = st.person;
-    h += p ? (p.locked ? '<span class="ap-badge new">' + esc(p.stage || T('مسجّل لزميل آخر', 'Registered to a colleague')) + '</span>' : p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors' + (p.vid ? '#v=' + (+p.vid) : '') + '">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد — غير موجود عندك', 'New — not in your workspace') + '</span>';
+    h += p ? (p.locked ? '<span class="ap-badge new">' + esc(p.stage || T('مسجّل لزميل آخر', 'Registered to a colleague')) + '</span>' : p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors' + (p.vid ? '#v=' + (+p.vid) : '') + '">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد، غير موجود عندك', 'New, not in your workspace') + '</span>';
     h += '</div></div>';
     if (!st.apollo) h += '<p class="ap-note">' + T('اربط Apollo من «التكاملات» في المنصة لتفعيل الكشف.', 'Connect Apollo in Integrations to enable reveals.') + '</p>';
     h += '<div id="ap-res">' + (held ? resHtml(held) : '<div class="ap-actions"><button class="ap-btn" data-rev="0">' + I.mail + T('اكشف الإيميل', 'Reveal email') + '</button><button class="ap-btn pri" data-rev="1">' + I.phone + T('اكشف الإيميل والرقم', 'Reveal email + phone') + '</button></div>' + (p ? '<p class="ap-hint">' + T('هذا الشخص موجود عندك، فالكشف سيصرف رصيدًا إضافيًّا.', 'Already in your workspace: revealing uses extra credit.') + '</p>' : '')) + '</div>';
@@ -74,7 +74,7 @@
     const row = (ic, v, act) => '<div class="ap-field"><span class="ap-fi">' + ic + '</span><span class="ap-fv" dir="ltr">' + (v ? esc(v) : '<em>' + (act || T('غير متوفر', 'Not available')) + '</em>') + '</span>' + (v ? '<button class="ap-ib" data-copy="' + esc(v) + '" title="' + T('نسخ', 'Copy') + '">' + I.copy + '</button>' : '') + '</div>';
     let h = '<div class="ap-card"><h4 class="ap-sec">' + T('بيانات التواصل', 'Contact details') + '</h4>' + row(I.mail, d.email) + row(I.phone, d.phone, d.pending ? T('الرقم في الطريق…', 'Phone on its way…') : '') +
       '<div class="ap-quick">' + (wa.length >= 8 ? '<a class="ap-btn wa" target="_blank" href="https://wa.me/' + wa + '">' + I.wa + 'WhatsApp</a>' : '') + (d.email ? '<a class="ap-btn" href="mailto:' + esc(d.email) + '">' + I.mail + T('إيميل', 'Email') + '</a>' : '') + (d.phone ? '<a class="ap-btn" href="tel:' + esc(d.phone) + '">' + I.phone + T('اتصال', 'Call') + '</a>' : '') + '</div></div>';
-    if (d.added) return h + '<a class="ap-btn pri full" data-open="' + esc(d.added) + '">' + I.check + T('أُضيف — افتح في المنصة', 'Added — open in ungiz.com') + '</a>';
+    if (d.added) return h + '<a class="ap-btn pri full" data-open="' + esc(d.added) + '">' + I.check + T('أُضيف، افتح في المنصة', 'Added, open in ungiz.com') + '</a>';
     const pipes = Object.entries(st.pipelines || {}), stages = Object.entries(st.stages || {});
     h += '<form class="ap-card ap-form" id="ap-add"><h4 class="ap-sec">' + T('أضفه إلى', 'Add to') + '</h4>' +
       '<div class="ap-seg"><label><input type="radio" name="dest" value="lead" checked><span>' + T('عملائي', 'My leads') + '</span></label><label><input type="radio" name="dest" value="vendor"' + ((st.vendors || []).length ? '' : ' disabled') + '><span>' + T('أشخاص مورد', 'A vendor') + '</span></label></div>' +
@@ -94,8 +94,8 @@
     const at = location.href, r = await ask('ext_status', { name, domain: dom }); if (at !== location.href || X.lock) return; if (r.error) return C(errBox(r.error)); st = r.data; head();
     const co = st.company || {};
     const chip = (o, lbl, tool) => o ? '<a class="ap-chip on" data-open="' + esc(o.url.replace(/^https?:\/\/[^/]+/, '')) + '">' + I.check + lbl + '</a>' : '<button class="ap-chip" data-co="' + tool + '">+ ' + lbl + '</button>';
-    let h = '<div class="ap-card ap-hero">' + avatar(logo, name) + '<div class="ap-hi"><b>' + esc(name) + '</b><small dir="ltr">' + esc(dom || T('لم يُعثر على الموقع — افتح تبويب «نبذة»', 'Website not found — open the About tab')) + '</small></div></div>';
-    h += '<div class="ap-stats"><div><b>' + (co.leads || 0) + '</b><small>' + T('أشخاص عندك منها', 'Your contacts there') + '</small></div><div><b>' + (co.last_contact ? esc(String(co.last_contact).slice(0, 10)) : '—') + '</b><small>' + T('آخر تواصل', 'Last contact') + '</small></div></div>';
+    let h = '<div class="ap-card ap-hero">' + avatar(logo, name) + '<div class="ap-hi"><b>' + esc(name) + '</b><small dir="ltr">' + esc(dom || T('لم يُعثر على الموقع، افتح تبويب «نبذة»', 'Website not found, open the About tab')) + '</small></div></div>';
+    h += '<div class="ap-stats"><div><b>' + (co.leads || 0) + '</b><small>' + T('أشخاص عندك منها', 'Your contacts there') + '</small></div><div><b>' + (co.last_contact ? esc(String(co.last_contact).slice(0, 10)) : '-') + '</b><small>' + T('آخر تواصل', 'Last contact') + '</small></div></div>';
     h += '<h4 class="ap-sec">' + T('في منصتك', 'In your workspace') + '</h4><div class="ap-chips">' + chip(co.target, T('شركة مستهدفة', 'Target'), 'add_target_company') + chip(co.vendor, T('مورد', 'Vendor'), 'save_vendor') + chip(co.competitor, T('منافس', 'Competitor'), 'add_competitor') + '</div>';
     h += '<p class="ap-hint">' + T('لكشف أشخاص الشركة افتح تبويب «الأشخاص» (People) وحدّدهم، أو افتح حساب أي شخص.', 'To reveal people, open the People tab and tick them, or open any profile.') + '</p>';
     C(h); extra('company');
@@ -134,32 +134,6 @@
     b.disabled = true; const r = await ask('linkedin_add', a); b.disabled = false;
     if (r.error) return toast(errText(r.error), 1);
     held.added = String(r.data.url || '').replace(/^https?:\/\/[^/]+/, ''); document.getElementById('ap-res').innerHTML = resHtml(held); toast(T('تم الحفظ ✓', 'Saved ✓'));
-  }
-
-  // الأيقونة العائمة: تُسحب لأي مكان في الشاشة، فتبقى دائرة حيث تُترك، أو تلتصق بأقرب حافة من الأربع إن اقتربت منها
-  function dragTab(t) {
-    const SNAP = 72, K = 'apTab'; let st = { e: 'right', o: .42 }, drag = null;
-    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    function place() { const W = innerWidth, H = innerHeight; t.className = st.e ? 'ap-dock ap-dock-' + st.e : 'ap-free'; const w = t.offsetWidth, h = t.offsetHeight; let x, y;
-      if (st.e === 'right' || st.e === 'left') { x = st.e === 'right' ? W - w : 0; y = clamp(st.o * H - h / 2, 8, H - h - 8); }
-      else if (st.e === 'top' || st.e === 'bottom') { y = st.e === 'bottom' ? H - h : 0; x = clamp(st.o * W - w / 2, 8, W - w - 8); }
-      else { x = clamp(st.x * W, 8, W - w - 8); y = clamp(st.y * H, 8, H - h - 8); }
-      Object.assign(t.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', insetInlineEnd: 'auto' }); }
-    t.addEventListener('pointerdown', ev => { if (ev.button) return; const r = t.getBoundingClientRect(); drag = { sx: ev.clientX, sy: ev.clientY, dx: ev.clientX - r.left, dy: ev.clientY - r.top, moved: false }; t.setPointerCapture(ev.pointerId); });
-    t.addEventListener('pointermove', ev => { if (!drag) return; if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 6) return;
-      if (!drag.moved) { drag.moved = true; t.className = 'ap-free ap-drag'; const r = t.getBoundingClientRect(); drag.dx = Math.min(drag.dx, r.width); drag.dy = Math.min(drag.dy, r.height); }
-      const w = t.offsetWidth, h = t.offsetHeight; t.style.left = clamp(ev.clientX - drag.dx, 0, innerWidth - w) + 'px'; t.style.top = clamp(ev.clientY - drag.dy, 0, innerHeight - h) + 'px';
-      const near = Math.min(ev.clientX, innerWidth - ev.clientX, ev.clientY, innerHeight - ev.clientY) < SNAP; t.classList.toggle('ap-near', near); });
-    const end = ev => { if (!drag) return; const d = drag; drag = null; try { t.releasePointerCapture(ev.pointerId); } catch (er) {}
-      if (!d.moved) { if (ev.type === 'pointerup') toggle(true); return; }
-      const r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, W = innerWidth, H = innerHeight;
-      const ds = { left: cx, right: W - cx, top: cy, bottom: H - cy }, e = Object.keys(ds).sort((a, b) => ds[a] - ds[b])[0];
-      st = ds[e] < SNAP ? { e: e, o: (e === 'left' || e === 'right') ? cy / H : cx / W } : { e: '', x: r.left / W, y: r.top / H };
-      place(); try { chrome.storage.local.set({ [K]: st }); } catch (er) {} };
-    t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
-    t.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(true); } });
-    addEventListener('resize', place); place();
-    try { chrome.storage.local.get(K, v => { if (v && v[K]) { st = v[K]; place(); } }); } catch (er) {}
   }
 
   // زر داخل صفحة الحساب: في نفس صف أزرار Message / Follow / More، وبنفس ارتفاعها

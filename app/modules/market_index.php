@@ -450,7 +450,7 @@ function mi_ix_awards(array $in): ?array
 {
     if (($in['ix'] ?? '') !== '1') return null; $f = mi_filters($in); $D = mi_data($f); $S = mi_sectors(); $cl = (string)($in['cl'] ?? ''); $wn = (string)($in['win'] ?? ''); $nm = '';
     if (!empty($in['off'])) $ids = $D['off']['ids'] ?? []; else { $ids = []; foreach ($D['aw'] as $a) { if (($cl !== '' && $a['ck'] !== $cl) || ($wn !== '' && $a['wk'] !== $wn)) continue; $ids[] = $a['id']; if ($nm === '') $nm = $cl !== '' ? $a['cl'] : ($wn !== '' ? $a['win'] : ''); } }
-    $lb = array_filter([$f['co'] ? tnd_country_name($f['co'], false) : '', $f['sec'] ? $S[$f['sec']][0] : '', $nm !== '' ? mi_name($nm) : '', mi_date($D['from']) . ' – ' . mi_date($D['to'], true)]);
+    $lb = array_filter([$f['co'] ? tnd_country_name($f['co'], false) : '', $f['sec'] ? $S[$f['sec']][0] : '', $nm !== '' ? mi_name($nm) : '', mi_date($D['from']) . ' - ' . mi_date($D['to'], true)]);
     return [$ids, implode(' · ', $lb)];
 }
 /** اسم جهة أو شركة بلغة العرض إن توفرت ترجمته */
@@ -597,7 +597,7 @@ function mi_tenders(array $ids): array
 /** مبلغ مختصر بعملة العرض */
 function mi_money(float $usd, string $cur = 'sar'): string
 {
-    $c = mi_curs()[$cur] ?? mi_curs()['sar']; $v = $usd * $c[2]; if ($v <= 0) return '—'; $en = lang() === 'en'; $cn = $en ? ($cur === 'usd' ? '$' : strtoupper($cur) . ' ') : $c[1];
+    $c = mi_curs()[$cur] ?? mi_curs()['sar']; $v = $usd * $c[2]; if ($v <= 0) return '-'; $en = lang() === 'en'; $cn = $en ? ($cur === 'usd' ? '$' : strtoupper($cur) . ' ') : $c[1];
     if ($v < 1000) { $n = number_format($v, $v < 10 ? 1 : 0); return $en ? $cn . $n : $n . ' ' . $cn; }
     [$n, $u] = $v >= 999.5e6 ? [$v / 1e9, 'b'] : ($v >= 999.5e3 ? [$v / 1e6, 'm'] : [$v / 1e3, 'k']); $r = round($n, $n >= 100 ? 0 : ($u === 'b' ? 2 : 1)); $n = $n >= 100 ? number_format($n) : rtrim(rtrim(number_format($n, $u === 'b' ? 2 : 1), '0'), '.');
     if ($en) return $cn . $n . strtoupper($u);

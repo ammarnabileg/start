@@ -47,7 +47,7 @@ function demo_comp_snapshot(array $c): array
     $cid = (int)($c['id'] ?? 0); $ind = demo_comp_ind((int)($c['workspace_id'] ?? 0));
     mt_srand($cid * 911 + (int)floor(time() / 86400)); $svc = [];
     foreach (demo_comp_services($ind) as $i => $n) { $base = 80 + (($cid * 37 + $i * 53) % 900); $svc[comp_norm($n)] = ['name' => $n, 'price' => (string)round($base * (0.9 + mt_rand(0, 20) / 100)) . ' ر.س']; }
-    return ['ok' => true, 'at' => time(), 'title' => (string)($c['name'] ?? ''), 'services' => $svc, 'offers' => mt_rand(0, 1) ? ['خصم 20% لفترة محدودة'] : [], 'hours' => '9 ص – 11 م', 'phone' => '+966 11 555 0' . ($cid % 1000), 'pages' => 20 + $cid % 60];
+    return ['ok' => true, 'at' => time(), 'title' => (string)($c['name'] ?? ''), 'services' => $svc, 'offers' => mt_rand(0, 1) ? ['خصم 20% لفترة محدودة'] : [], 'hours' => '9 ص - 11 م', 'phone' => '+966 11 555 0' . ($cid % 1000), 'pages' => 20 + $cid % 60];
 }
 
 function demo_comp_ind(int $wid): string
@@ -81,12 +81,12 @@ function demo_comp_fill(array $c, string $ind = '', int $days = 365, bool $fresh
     $pdo->prepare('UPDATE competitors SET snap = ?, last_check = NOW(), last_ok = 1, ads_check = NOW() WHERE id = ?')->execute([json_encode($snap, JSON_UNESCAPED_UNICODE), $cid]);
     if (function_exists('cs_sync')) cs_sync($c);
     $st = $pdo->prepare('SELECT * FROM competitor_social WHERE competitor_id = ?'); $st->execute([$cid]);
-    $caps = ['عرض الأسبوع: خصم خاص لعملائنا 🔥', 'وصل حديثًا — اكتشف المجموعة الجديدة', 'شكرًا لثقتكم، تجاوزنا 10 آلاف عميل', 'نصيحة اليوم من فريقنا', 'خلف الكواليس: كيف نجهّز طلباتكم', 'مسابقة: شارك واربح', 'آراء عملائنا تهمّنا ⭐', 'افتتاح فرع جديد قريبًا'];
+    $caps = ['عرض الأسبوع: خصم خاص لعملائنا 🔥', 'وصل حديثًا، اكتشف المجموعة الجديدة', 'شكرًا لثقتكم، تجاوزنا 10 آلاف عميل', 'نصيحة اليوم من فريقنا', 'خلف الكواليس: كيف نجهّز طلباتكم', 'مسابقة: شارك واربح', 'آراء عملائنا تهمّنا ⭐', 'افتتاح فرع جديد قريبًا'];
     foreach ($st->fetchAll() as $s) {
         $sid = (int)$s['id']; $f0 = mt_rand(3000, 60000); $g = mt_rand(5, 45) / 1000; // نمو أسبوعي
         $weeks = max(1, intdiv($days, 7)); $fol = (int)($f0 * pow(1 + $g, $weeks)); $posts0 = mt_rand(150, 900);
         $pdo->prepare('UPDATE competitor_social SET name = ?, followers = ?, following = ?, posts_count = ?, bio = ?, last_check = NOW(), last_ok = 1, err = NULL WHERE id = ?')
-            ->execute([$c['name'], $fol, mt_rand(50, 900), $posts0 + $weeks * 3, 'حساب تجريبي — ' . $c['name'], $sid]);
+            ->execute([$c['name'], $fol, mt_rand(50, 900), $posts0 + $weeks * 3, 'حساب تجريبي، ' . $c['name'], $sid]);
         if (!$fresh) $pdo->prepare('DELETE FROM competitor_social_days WHERE social_id = ?')->execute([$sid]);
         $rows = []; $args = [];
         for ($w = $weeks; $w >= 0; $w--) { $rows[] = '(?,?,?,?)'; array_push($args, $sid, date('Y-m-d', time() - $w * 7 * 86400), (int)($f0 * pow(1 + $g, $weeks - $w) * (1 + mt_rand(-5, 5) / 1000)), $posts0 + ($weeks - $w) * 3); }
@@ -106,7 +106,7 @@ function demo_comp_fill(array $c, string $ind = '', int $days = 365, bool $fresh
     $na = mt_rand(3, 9);
     for ($i = 0; $i < $na; $i++) { $st0 = time() - mt_rand(1, 200) * 86400; $act = $i < $na / 2;
         $adRows[] = ([$wid, $cid, 'demoad' . $cid . '_' . $i, $c['name'], $act ? 1 : 0, date('Y-m-d', $st0), $act ? null : date('Y-m-d', $st0 + mt_rand(5, 40) * 86400), 'facebook,instagram',
-            $caps[mt_rand(0, 7)] . ' — اطلب الآن', 'عرض محدود من ' . $c['name'], ['تسوّق الآن', 'احجز الآن', 'تواصل معنا', 'اعرف المزيد'][mt_rand(0, 3)], '', ['image', 'video', 'carousel'][mt_rand(0, 2)], demo_media_url(demo_industries()[$ind] ?? reset(demo_industries()), $cid * 10 + $i), mt_rand(1, 5), $nowS, $nowS]); }
+            $caps[mt_rand(0, 7)] . '، اطلب الآن', 'عرض محدود من ' . $c['name'], ['تسوّق الآن', 'احجز الآن', 'تواصل معنا', 'اعرف المزيد'][mt_rand(0, 3)], '', ['image', 'video', 'carousel'][mt_rand(0, 2)], demo_media_url(demo_industries()[$ind] ?? reset(demo_industries()), $cid * 10 + $i), mt_rand(1, 5), $nowS, $nowS]); }
     demo_bulk('competitor_ads', ['workspace_id', 'competitor_id', 'ext_id', 'page_name', 'active', 'started', 'ended', 'platforms', 'body', 'title', 'cta', 'link', 'format', 'thumb', 'variants', 'first_seen', 'last_seen'], $adRows);
     // فرع على الخريطة + تقييمات
     if (!$fresh) $pdo->prepare('DELETE pd FROM competitor_place_days pd JOIN competitor_places p ON p.id = pd.place_row WHERE p.competitor_id = ?')->execute([$cid]);
@@ -114,7 +114,7 @@ function demo_comp_fill(array $c, string $ind = '', int $days = 365, bool $fresh
     if (!$fresh) $pdo->prepare('DELETE FROM competitor_places WHERE competitor_id = ?')->execute([$cid]);
     $rating = mt_rand(36, 49) / 10; $rc = mt_rand(40, 2400);
     $pdo->prepare('INSERT INTO competitor_places (workspace_id, competitor_id, place_id, title, address, category, lat, lng, rating, reviews_count, hours, url, closed, last_check, reviews_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,NOW(),NOW())')
-        ->execute([$wid, $cid, 'demo_place_' . $cid, $c['name'] . ' — الفرع الرئيسي', 'حي العليا، الرياض (عنوان تجريبي)', $ind, 24.69 + mt_rand(0, 300) / 10000, 46.68 + mt_rand(0, 300) / 10000, $rating, $rc, '9:00–23:00', '']);
+        ->execute([$wid, $cid, 'demo_place_' . $cid, $c['name'] . '، الفرع الرئيسي', 'حي العليا، الرياض (عنوان تجريبي)', $ind, 24.69 + mt_rand(0, 300) / 10000, 46.68 + mt_rand(0, 300) / 10000, $rating, $rc, '9:00-23:00', '']);
     $pr = (int)$pdo->lastInsertId(); $rows = []; $args = []; $weeks = intdiv($days, 7);
     for ($w = $weeks; $w >= 0; $w--) { $rows[] = '(?,?,?,?)'; array_push($args, $pr, date('Y-m-d', time() - $w * 7 * 86400), max(1, min(5, $rating - $w * 0.002 + mt_rand(-1, 1) / 10)), (int)($rc * (1 - $w / ($weeks * 1.6)))); }
     $pdo->prepare('INSERT IGNORE INTO competitor_place_days (place_row, day, rating, reviews_count) VALUES ' . implode(',', $rows))->execute($args);

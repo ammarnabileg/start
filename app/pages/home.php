@@ -1,358 +1,12 @@
 <?php
-/* الصفحة الرئيسية العامة (لاندنج): عربي/إنجليزي، فاتح/داكن */
+/* الصفحة الرئيسية العامة: تموضع «نظام تشغيل نمو الأعمال»، وعروض تفاعلية يجرّبها الزائر بنفسه.
+   بيانات العروض أمثلة مكتوبة هنا ومعلّمة بأنها توضيحية، ولا يُرسل منها طلب إلى الخادم. الأرقام الحقيقية الوحيدة هي أعداد المنافسات المفتوحة. */
 if (current_user()) redirect(url('dashboard'));
-$siteName = setting('site_name', t('لوحة النشر'));
-$canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !== '1'; $growOn = grow_cfg()['on']; $start = $growOn ? '#start' : url($canReg ? 'register' : 'login');
-$ic = function (string $d, string $c = 'w-6 h-6') { return '<svg class="' . $c . '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $d . '"/></svg>'; };
-$groups = [
-    ['M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', t('السوق والفرص'), [
-        ['M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', t('منافسات 22 دولة عربية'), t('اعتماد ونحو 30 بوابة وموقعًا للمنافسات كل يوم، مطابقة مع نشاطك، ووصف كل منافسة وموعدها قبل أن يفوت.')],
-        ['M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4', t('المنافسات المرساة'), t('من كسب وبكم ومن تقدّم، ثم بيانات التواصل مع الفائز وعرض سعر من خدماتك المطابقة.')],
-        ['M4 21V8l8-5 8 5v13M9 21v-6h6v6', t('الشركات المستهدفة'), t('شركات بالمجال والحجم والمدينة، وصنّاع القرار وأرقامهم، وإشارات الشراء: من يوظّف ومن حصل على تمويل الآن.')],
-        ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('إدارة العملاء'), t('مراحل ومتابعات ومهام وصفقات، وطابور مكالمات يومي، وبريفنج صباحي بمن تكلّم اليوم ولماذا.')],
-        ['M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z', t('مصادر العملاء'), t('نماذج وصفحات هبوط وروابط واتساب متتبَّعة وحجز مواعيد وبرنامج إحالة، وكلها تصب في العملاء.')],
-        ['M15 12a3 3 0 11-6 0 3 3 0 016 0zM2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z', t('مراقبة المنافسين'), t('أسعارهم وإعلاناتهم ومواقعهم وتقييماتهم وحساباتهم، مع تنبيه عند كل تغيير مهم.')],
-    ]],
-    ['M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z', t('إنشاء المحتوى'), [
-        ['M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z', t('الكتابة بالذكاء الاصطناعي'), t('منشورات وإعلانات وردود بلغة شركتك ومن ملفها، دون مبالغات أو معلومات مختلقة.')],
-        ['M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15 9h.01', t('الصور والفيديو'), t('توليد صور وفيديوهات قصيرة لمنشوراتك وإعلاناتك من وصف بسيط.')],
-        ['M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z', t('المصمم'), t('قوالب جاهزة بهوية شركتك لكل المقاسات، تعدّلها بالسحب وتنشرها مباشرة.')],
-        ['M4 6h16M4 12h16M4 18h10', t('مكتبة الوسائط'), t('كل صورك وفيديوهاتك في مجلدات، مع بحث وروابط مشاركة وسلة محذوفات.')],
-    ]],
-    ['M4 12l16-8-6 16-2-6z', t('النشر والإعلانات'), [
-        ['M4 5h16v14H4zM8 3v4M16 3v4M4 10h16', t('جدولة على كل المنصات'), t('فيسبوك وإنستجرام وتيك توك ولينكدإن وإكس ويوتيوب وجوجل بيزنس من شاشة واحدة، مع تقويم وطابور نشر.')],
-        ['M9 12l2 2 4-4M4 5h16v14H4z', t('موافقات النشر'), t('الموظف يكتب والمدير يوافق قبل النشر، مع سجل لكل تعديل.')],
-        ['M3 11l18-6-6 18-3-8z', t('الحملات الإعلانية'), t('أنشئ حملات ميتا وتابع نتائجها وميزانياتها، مع اقتراحات لتحسين الأداء.')],
-        ['M17 20h5v-2a4 4 0 00-5-3.87M12 12a4 4 0 100-8 4 4 0 000 8zM3 20v-2a6 6 0 0112 0v2', t('الجماهير'), t('جماهير مخصصة ومشابهة من عملائك وزوار موقعك.')],
-    ]],
-    ['M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z', t('التواصل مع العملاء'), [
-        ['M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z', t('صندوق رسائل موحّد'), t('رسائل كل الحسابات في مكان واحد، مع توزيع على الفريق وملاحظات داخلية وردود محفوظة.')],
-        ['M7 8h10M7 12h6M5 20l2-4h12V4H5z', t('التعليقات'), t('رد على تعليقات كل منشوراتك، وصنّفها، وأخفِ المسيء منها بضغطة.')],
-        ['M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7z', t('الوكيل الذكي والردود التلقائية'), t('يرد على العملاء من ملف شركتك فقط، ويحوّل للموظف عند الحاجة.')],
-        ['M3 21l1.6-5A9 9 0 1112 21a9 9 0 01-4.6-1.3z', t('واتساب للأعمال'), t('رسائل جماعية وقوالب معتمدة وتسلسلات متابعة تلقائية وجهات اتصال.')],
-        ['M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a1 1 0 01-1 1A16 16 0 014 5a1 1 0 011-1z', t('الهاتف والرسائل النصية'), t('أرقام للشركة ومكالمات تصل جوالك وتُسجّل في ملف العميل، ورسائل SMS.')],
-        ['M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z', t('تقييمات جوجل'), t('رد على تقييمات فروعك في جوجل بيزنس وحدّث بياناتها وصورها.')],
-    ]],
-    ['M4 20V10M10 20V4M16 20v-6M22 20H2', t('النتائج'), [
-        ['M4 20V10M10 20V4M16 20v-6M22 20H2', t('التحليلات'), t('أداء المنشورات والحسابات والإعلانات والرسائل في لوحة واحدة.')],
-        ['M9 17v-6M13 17V7M17 17v-3M3 21h18', t('تقارير المبيعات'), t('مصادر العملاء ونسب التحويل وعائد الإعلانات وأداء كل موظف.')],
-        ['M12 22a10 10 0 110-20 10 10 0 010 20zM12 6v6l4 2', t('الأهداف'), t('أهداف شهرية للفريق ومتابعة التقدم يومًا بيوم.')],
-        ['M4 4h16v16H4zM8 9h8M8 13h5', t('تقارير جاهزة'), t('تقارير دورية تُرسل للمديرين بالبريد، قابلة للطباعة.')],
-    ]],
-    ['M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', t('الأساس'), [
-        ['M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5zM4 19.5A2.5 2.5 0 006.5 22H20v-5', t('قاعدة المعرفة'), t('نقرأ صفحات موقعك وملفاتك، ونبني منها مرجعًا واحدًا تستخدمه الكتابة والردود.')],
-        ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('الفريق والصلاحيات'), t('دعوة الموظفين وأدوار بصلاحيات دقيقة لكل صفحة، وسجل نشاط كامل.')],
-        ['M4 7h16v13H4zM9 7V4h6v3', t('عدة شركات'), t('أدر أكثر من شركة أو عميل من حساب واحد، ولكل منها بياناتها المنفصلة.')],
-        ['M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6z', t('Claude وChatGPT داخل شركتك'), t('اسأل مساعدك المفضّل عن منافساتك وعملائك ومحتواك، ودعه ينفّذ، بصلاحيات تحددها أنت.')],
-        ['M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', t('التكاملات'), t('Apollo وZernio ومزوّدو الذكاء الاصطناعي، مع حد استهلاك شهري تضعه أنت.')],
-    ]],
-];
-$steps = [[t('اكتب رابط موقعك'), t('دون تسجيل. نقرأ صفحتك الرئيسية وملف شركتك إن رفعته.')], [t('خد تقريرك المجاني'), t('تموضع مقترح، وفحص لموقعك، وشركات قد تشتري منك، ومنافسات مفتوحة في مجالك.')],
-    [t('افتح حسابك واشتغل عليه'), t('تابع المنافسات، وتواصل مع العملاء، وانشر محتواك من مكان واحد.')], [t('قِس اللي بيجيب فلوس'), t('أي منافسة كسبتها، وأي منشور جاب عملاء، وفين بتروح الميزانية.')]];
-$faq = [[t('التحليل مجاني فعلًا؟'), t('نعم، دون تسجيل ولا بطاقة، وبعدد محدود من التحليلات في اليوم. يظهر التقرير في متصفحك ولا يُحفظ في حساب.')],
-    [t('من أين تأتي بيانات المنافسات؟'), t('من منصة اعتماد ونحو 30 بوابة وموقعًا للمنافسات في 22 دولة عربية، وتُحدَّث يوميًا.')],
-    [t('من أين تأتي الشركات المقترحة؟'), t('من قواعد بيانات شركات ومن اقتراحات الذكاء الاصطناعي حسب نشاطك. هي اقتراحات للبحث لا طلبات شراء، فتحقق منها قبل التواصل.')],
-    [t('هل أحتاج حسابًا في اعتماد؟'), t('لمتابعة المنافسات لا. التقديم نفسه وشراء الكراسة يتمان من حسابك في اعتماد.')],
-    [t('هل يعمل مع Claude وChatGPT؟'), t('نعم. تربط مساعدك من حسابك، فيقرأ بيانات شركتك وينفّذ بالصلاحيات التي تحددها، ويمكنك إيقافه في أي لحظة.')],
-    [t('هل أحتاج كل الخدمات؟'), t('لا. فعّل ما تحتاجه فقط، وتختفي باقي الأقسام من القائمة.')],
-    [t('هل بياناتي آمنة؟'), t('كل شركة لها مساحة منفصلة، والصلاحيات لكل موظف حسب دوره، والمفاتيح محفوظة مشفّرة. ملفك المرفوع يُستخدم للتقرير فقط.')]];
-$svcCount = array_sum(array_map(function ($g) { return count($g[2]); }, $groups));
-$stats = [
-    [count($groups), '', t('أقسام متكاملة')],
-    [$svcCount, '', t('خدمة في منصة واحدة')],
-];
-$replaces = [t('مساعد ذكاء اصطناعي منفصل'), t('أداة جدولة'), t('أداة تصميم'), t('نظام CRM'), t('صندوق رسائل'), t('أداة إعلانات'), t('مراقبة منافسين'), t('قراءة منافسات'), t('لوحة تحليلات'), t('واتساب API'), t('صفحات هبوط'), t('ردود تلقائية'), t('قاعدة معرفة')];
-// مواضع عُقد المخطط الدائري (بيضاوي حول المركز)
-$cx = 300; $cy = 205; $rx = 212; $ry = 150; $diag = [];
-foreach ($groups as $gi => $g) {
-    $ang = deg2rad(-90 + 60 * $gi);
-    $diag[] = [round($cx + $rx * cos($ang), 1), round($cy + $ry * sin($ang), 1), $g[0], $g[1]];
-}
-?><!doctype html>
-<?= html_open() ?>
-<head>
-<?php page_head($siteName . ' · ' . t('الفرص والمبيعات والتسويق والتواصل في منصة واحدة')); ?>
-<meta name="description" content="<?= e(t('منصة واحدة للمنافسات والعملاء والمحتوى والنشر والإعلانات والرسائل وواتساب والهاتف والتحليلات.')) ?>">
-<?php if ($hb = site_base()): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
-<meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName) ?>"><meta property="og:description" content="<?= e(t('منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج.')) ?>">
-<script>document.documentElement.classList.add('js');</script>
-<style>
-.lp-ex{display:inline-block;font-size:.72rem;font-weight:700;padding:.2rem .6rem;border-radius:99px;background:#F0F4F1;color:#424E48;border:1px solid #CCD7D0}
-.h-auto{height:auto}.mt-7{margin-top:1.75rem}.mt-9{margin-top:2.25rem}.mt-14{margin-top:3.5rem}.pb-8{padding-bottom:2rem}.pt-12{padding-top:3rem}.px-7{padding-inline:1.75rem}.py-7{padding-block:1.75rem}.overflow-x-hidden{overflow-x:hidden;overflow-x:clip}.tracking-tight{letter-spacing:-.02em}@media(min-width:1024px){.lg\:flex-row{flex-direction:row}.lg\:flex-1{flex:1}.lg\:justify-start{justify-content:flex-start}.lg\:pt-8{padding-top:2rem}}
-.lp-skip{position:absolute;inset-inline-start:-999px}.lp-skip:focus{inset-inline-start:1rem;top:1rem;z-index:99;background:#fff;color:#081510;padding:.6rem 1rem;border-radius:10px}
-.h-file:focus-within,.sx-jump a:focus-visible{outline:2px solid #078248;outline-offset:2px}
-/* =========================================================
-   محرّك البهجة والحركة - ~50 تقنية (hero داكن جريء + أقسام حيّة)
-   يحترم prefers-reduced-motion بالكامل في آخر الملف
-   ========================================================= */
-:root{--b1:#078248;--b2:#0CD273;--b3:#0CD273;--navy:#071A10;--navy2:#0C301E}
-html{scroll-behavior:smooth}
-/* 1) شريط تقدّم التمرير أعلى الصفحة */
-.lp-progress{position:fixed;inset-block-start:0;inset-inline-start:0;height:3px;width:0;z-index:60;background:linear-gradient(90deg,var(--b1),var(--b2),var(--b3));box-shadow:0 0 12px rgba(7,138,76,.6);transition:width .1s linear}
-/* 2) الهيدر الزجاجي اللي بيصغّر عند النزول */
-.lp-head{position:sticky;inset-block-start:0;z-index:50;transition:background .35s,box-shadow .35s,backdrop-filter .35s,border-color .35s}
-.lp-head.shrunk{background:rgba(255,255,255,.82);backdrop-filter:blur(14px);box-shadow:0 8px 30px -18px rgba(8,21,16,.35);border-bottom:1px solid rgba(226,240,233,.9)}
-.dark .lp-head.shrunk{background:rgba(10,30,20,.72);border-bottom-color:rgba(255,255,255,.08)}
-/* فوق الهيرو الداكن (قبل التمرير): نصوص فاتحة */
-.dark .lp-head:not(.shrunk){color:#fff}
-.dark .lp-head:not(.shrunk) .hd-logo{color:#fff}
-.dark .lp-head:not(.shrunk) nav a{color:rgba(226,240,233,.82)}
-.dark .lp-head:not(.shrunk) nav a:hover{color:#fff}
-.dark .lp-head:not(.shrunk) .btn-ghost{color:#fff;border-color:rgba(255,255,255,.25)}
-.dark .lp-head:not(.shrunk) .btn-ghost:hover{background:rgba(255,255,255,.1)}
-.lp-head:not(.shrunk){background:#F6FEFA}.dark .lp-head:not(.shrunk){background:#0A301D}
-.lp-navlink{position:relative}
-.lp-navlink::after{content:"";position:absolute;inset-inline-start:0;inset-block-end:-4px;height:2px;width:100%;background:linear-gradient(90deg,var(--b1),var(--b2));transform:scaleX(0);transform-origin:inline-start;transition:transform .3s cubic-bezier(.22,1,.36,1)}
-.lp-navlink:hover::after{transform:scaleX(1)}
-
-/* 3) الهيرو الداكن + توهّجات مموّهة + شبكة + حبوب ضوضاء */
-/* الهيرو: فاتح افتراضيًا، وداكن مع .dark */
-.hero{--hfg:#081510;--hmute:#424E48;position:relative;overflow:hidden;background:
-  radial-gradient(55% 55% at 80% 10%,rgba(7,138,76,.14),transparent 60%),
-  radial-gradient(50% 50% at 10% 90%,rgba(132,204,22,.12),transparent 60%),
-  linear-gradient(180deg,#F6FEFA 0%,#EAFBF2 70%,#fff 100%)}
-.dark .hero{--hfg:#fff;--hmute:rgba(226,240,233,.78);background:linear-gradient(180deg,#0A301D,transparent 140px),
-  radial-gradient(60% 55% at 78% 8%,rgba(7,138,76,.42),transparent 60%),
-  radial-gradient(55% 55% at 15% 85%,rgba(16,202,109,.30),transparent 60%),
-  radial-gradient(40% 40% at 55% 60%,rgba(132,204,22,.14),transparent 60%),
-  linear-gradient(180deg,var(--navy) 0%,var(--navy2) 70%,#0E3F27 100%)}
-.hero-fade{background:linear-gradient(180deg,transparent,#fff 70%)!important}.dark .hero-fade{background:linear-gradient(180deg,transparent,var(--navy2) 60%)!important}
-.dark .hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:radial-gradient(circle at 1px 1px,rgba(148,184,166,.14) 1px,transparent 0);background-size:26px 26px;mask-image:radial-gradient(120% 90% at 50% 10%,#000,transparent 75%)}
-.hero-fade{position:absolute;inset-inline:0;inset-block-end:-1px;height:120px;background:linear-gradient(180deg,transparent,var(--navy2) 60%);pointer-events:none}
-/* 4) توهّجات طايرة بعمق مختلف (parallax) */
-.glow{position:absolute;border-radius:9999px;filter:blur(80px);pointer-events:none;will-change:transform}
-.glow.g1{width:460px;height:460px;background:radial-gradient(circle,rgba(7,138,76,.6),transparent 70%);top:-120px;inset-inline-end:-80px}
-.glow.g2{width:380px;height:380px;background:radial-gradient(circle,rgba(16,202,109,.5),transparent 70%);bottom:-120px;inset-inline-start:-60px}
-.glow.g3{width:300px;height:300px;background:radial-gradient(circle,rgba(132,204,22,.38),transparent 70%);top:35%;inset-inline-start:40%}
-.lp-net{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.6}
-/* توهّج يتبع المؤشر */
-.hero-spot{position:absolute;inset:0;pointer-events:none;background:radial-gradient(240px 240px at var(--mx,50%) var(--my,30%),rgba(99,237,168,.16),transparent 70%);transition:background .2s}
-
-/* 5) تايبوغرافي الهيرو */
-.hero h1{letter-spacing:-.02em}
-.shine{background:linear-gradient(100deg,#fff 10%,#84F5BD 30%,#5EDE9B 50%,#84F5BD 70%,#fff 90%);background-size:200% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite}
-@keyframes shine{to{background-position:-200% center}}
-/* 6) rotator الكلمات */
-.rot{display:inline-grid;vertical-align:bottom;overflow:hidden;height:1.15em}
-.rot>span{grid-area:1/1;opacity:0;transform:translateY(100%);transition:opacity .5s,transform .5s cubic-bezier(.22,1,.36,1);background:linear-gradient(90deg,#5EDE9B,#2DD680);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
-.rot>span.on{opacity:1;transform:none}
-.rot>span.off{opacity:0;transform:translateY(-100%)}
-
-/* 7) أزرار */
-.btn-shine{position:relative;overflow:hidden}
-.btn-shine::before{content:"";position:absolute;top:0;inset-inline-start:-120%;width:60%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-18deg);transition:none}
-.btn-shine:hover::before{animation:sweep .8s ease}
-@keyframes sweep{to{inset-inline-start:140%}}
-.mag{will-change:transform;transition:transform .25s cubic-bezier(.22,1,.36,1)}
-
-/* 8) كارت الهيرو الزجاجي + 3D tilt */
-.tilt{transform-style:preserve-3d;transition:transform .2s ease}
-.glass{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(14px);box-shadow:0 30px 80px -30px rgba(8,21,16,.8)}
-.glass-row{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
-.depth{transform:translateZ(40px)}
-.depth-sm{transform:translateZ(22px)}
-
-/* 9) مخطّطات حيّة صغيرة */
-.bar{width:100%;background:linear-gradient(180deg,#5EDE9B,#2DD680);border-radius:6px 6px 2px 2px;height:0;transition:height 1s cubic-bezier(.22,1,.36,1)}
-.ring-track{stroke:rgba(148,184,166,.25)}
-.ring-val{stroke:url(#ringg);stroke-linecap:round;transition:stroke-dashoffset 1.3s cubic-bezier(.22,1,.36,1)}
-/* شريط فعاليات يجري تلقائيًا */
-.ticker{height:112px;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent)}
-.ticker-track{display:flex;flex-direction:column;gap:8px;animation:tick 9s linear infinite}
-@keyframes tick{to{transform:translateY(-50%)}}
-.ticker:hover .ticker-track{animation-play-state:paused}
-/* فقاعة كتابة */
-.typing span{display:inline-block;width:6px;height:6px;border-radius:9999px;background:#8C9992;animation:typing 1.2s infinite}
-.typing span:nth-child(2){animation-delay:.2s}.typing span:nth-child(3){animation-delay:.4s}
-@keyframes typing{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
-
-/* 10) ظهور عند التمرير (عدة اتجاهات) */
-.js [data-reveal]{opacity:0;transform:translateY(30px);transition:opacity .8s cubic-bezier(.22,1,.36,1),transform .8s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
-.js [data-reveal="left"]{transform:translateX(-36px)}
-.js [data-reveal="right"]{transform:translateX(36px)}
-.js [data-reveal="scale"]{transform:scale(.9)}
-.js [data-reveal].in{opacity:1;transform:none}
-
-/* 11) ماركي الشعارات */
-.marq{display:flex;gap:2.75rem;width:max-content;animation:marq 28s linear infinite}
-.marq:hover{animation-play-state:paused}
-@keyframes marq{to{transform:translateX(50%)}}
-[dir=ltr] .marq{animation-name:marqL}@keyframes marqL{to{transform:translateX(-50%)}}
-
-/* 12) كروت المزايا: tilt + spotlight + حافة متوهجة */
-.card{position:relative;transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s,border-color .35s;transform-style:preserve-3d}
-.card:hover{transform:translateY(-6px)}
-.card::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .35s;background:radial-gradient(260px 260px at var(--mx,50%) var(--my,50%),rgba(7,138,76,.12),transparent 65%);pointer-events:none}
-.card:hover::before{opacity:1}
-.card .cic{transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
-.card:hover .cic{transform:translateY(-3px) rotate(-6deg) scale(1.1)}
-.pulse{animation:pls 1.8s ease-in-out infinite}@keyframes pls{0%,100%{box-shadow:0 0 0 0 rgba(132,204,22,.6)}50%{box-shadow:0 0 0 7px rgba(132,204,22,0)}}
-
-
-/* 14) المخطّط الدائري SVG */
-.js .diag .spoke{stroke-dashoffset:1;transition:stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)}
-.js .diag.in .spoke{stroke-dashoffset:0}
-.js .diag .node{opacity:0;transform:translateY(10px) scale(.7);transform-box:fill-box;transform-origin:center;transition:opacity .55s,transform .55s cubic-bezier(.34,1.56,.64,1)}
-.js .diag.in .node{opacity:1;transform:none}
-.diag .node:hover{transform:scale(1.08)}
-.nlabel{fill:#2C3A33;font-size:13px;font-weight:700}.dark .nlabel{fill:#CCD7D0}
-.hub{animation:hub 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes hub{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
-[dir=rtl] .arrow svg{transform:scaleX(-1)}
-
-/* 15) شرائح الأدوات المستبدلة */
-.strike{position:relative;transition:color .4s,border-color .4s,background .4s}
-.strike::after{content:"";position:absolute;inset-inline:12%;top:50%;height:2px;background:currentColor;transform:scaleX(0);transform-origin:inline-start;transition:transform .5s cubic-bezier(.22,1,.36,1)}
-[data-reveal].in .strike::after{transform:scaleX(1)}[data-reveal].in .strike{color:#8C9992}
-
-/* 16) خطوات "كيف يعمل" بخط تقدّم مربوط بالتمرير */
-.steps-line{position:absolute;inset-inline-start:0;inset-block-start:0;width:100%;height:3px;background:rgba(148,184,166,.25);border-radius:9999px;overflow:hidden}
-.steps-line i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--b1),var(--b2),var(--b3))}
-.step-dot{transition:transform .4s,background .4s,color .4s,box-shadow .4s}
-.step.on .step-dot{transform:scale(1.12);box-shadow:0 12px 26px -8px rgba(7,138,76,.6)}
-
-/* 17) FAQ أكورديون ناعم */
-.faq{overflow:hidden}
-.faq .ans{display:grid;grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.22,1,.36,1)}
-.faq[open] .ans{grid-template-rows:1fr}
-.faq .ans>div{overflow:hidden}
-.faq summary::-webkit-details-marker{display:none}
-.faq[open] .chev{transform:rotate(180deg)}
-
-/* 18) CTA بتدرّج متحرك + لمعة */
-.cta{position:relative;overflow:hidden;background:linear-gradient(120deg,#078248,#078248,#0CD273,#078248);background-size:220% 220%;animation:mesh 10s ease infinite}
-@keyframes mesh{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
-
-/* 18ب) عرض المحادثة الحيّة */
-.chat-wrap{background:radial-gradient(60% 60% at 70% 20%,rgba(7,138,76,.08),transparent),linear-gradient(180deg,#F6F8F6,#F0F4F1)}
-.dark .chat-wrap{background:radial-gradient(60% 60% at 70% 20%,rgba(7,138,76,.14),transparent),linear-gradient(180deg,#0B2418,#0E301F);border-color:rgba(255,255,255,.06)}
-.dark #chatDemo{background:#081510;border-color:rgba(255,255,255,.1)}.dark #chatDemo>div:nth-child(2){background:#0B2217!important}
-.dark .bub-in{background:#1B2A24;color:#DDE5E0;border-color:rgba(255,255,255,.08)}
-.cta input[name=u]{background:#fff!important;color:#081510!important}
-.lp-head nav a,.lp-head .btn-primary,.lp-head .btn-ghost,.hd-logo{white-space:nowrap}
-.js .msg{opacity:0;transform:translateY(14px) scale(.98);transition:opacity .5s cubic-bezier(.22,1,.36,1),transform .5s cubic-bezier(.22,1,.36,1)}
-.js .msg.show{opacity:1;transform:none}
-.bub{max-width:82%;border-radius:18px;padding:10px 13px;font-size:14px;line-height:1.6;box-shadow:0 8px 24px -16px rgba(8,21,16,.4)}
-.bub-in{background:#fff;border:1px solid #DDE5E0;color:#1B2A24;border-start-start-radius:6px}
-.bub-out{background:linear-gradient(135deg,#078248,#0CD273);color:#fff;border-start-end-radius:6px}
-.js .chip-deal{opacity:0;transform:translateY(10px);transition:opacity .5s,transform .5s cubic-bezier(.34,1.56,.64,1)}
-.js .chip-deal.show{opacity:1;transform:none}
-.typwrap{opacity:0;transition:opacity .3s}.typwrap.show{opacity:1}
-
-
-.h-fg{color:var(--hfg)}.h-mute{color:var(--hmute)}
-.h-grad{background:linear-gradient(90deg,#078248,#078248 45%,#147A4D);-webkit-background-clip:text;background-clip:text;color:transparent}
-.dark .h-grad{background-image:linear-gradient(90deg,#5EDE9B,#2DD680 45%,#5EDE9B)}
-.h-pill{color:#1E8A54;background:#fff;border:1px solid #CFF6E1;box-shadow:0 6px 20px -10px rgba(7,138,76,.4)}.dark .h-pill{color:rgba(255,255,255,.9);background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.15);box-shadow:none}
-.h-form{background:#fff;border:1px solid #DBF0E5;box-shadow:0 24px 50px -24px rgba(8,21,16,.25)}.dark .h-form{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16);box-shadow:none;backdrop-filter:blur(12px)}
-.h-in{background:#F6F8F6;border:1px solid #DDE5E0;color:#081510;outline:none}.h-in:focus{border-color:#078248;box-shadow:0 0 0 3px rgba(7,138,76,.15)}
-.dark .h-in{background:#fff!important;color:#081510!important;border-color:transparent}
-.h-lbl{display:block;font-size:12px;font-weight:600;color:var(--hmute);margin-bottom:.3rem}
-.h-opts{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}@media(max-width:479px){.h-opts{grid-template-columns:1.45fr 1fr}.h-opts .gcp{font-size:.82rem;padding-inline:.6rem}}.h-opts .gcp{margin-top:0;min-width:0;height:2.9rem;min-height:0;padding-block:0;border-color:#DDE5E0;background:#F6F8F6}
-.h-sel{height:2.9rem}
-.dark .h-in,.dark .h-opts .gcp{background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.16)!important;color:#F0F4F1!important}
-.dark .h-in::placeholder{color:rgba(226,240,233,.45)}.dark .h-in:focus{border-color:#5EDE9B!important;box-shadow:0 0 0 3px rgba(103,243,173,.2)}
-.dark .h-sel option,.dark .h-opts .gcp option{background:#081510;color:#F0F4F1}
-.h-more summary{color:var(--hmute)}.h-file{border:1px dashed #CCD7D0;color:var(--hmute)}.dark .h-file{border-color:rgba(255,255,255,.25)}
-.h-stat{border-radius:16px;padding:12px;background:rgba(255,255,255,.7);border:1px solid #DDE5E0}.dark .h-stat{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
-.h-stat b{display:block;font-size:1.6rem;font-weight:800;color:var(--hfg);line-height:1.1}.h-stat span{font-size:12px;color:var(--hmute)}
-.h-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:2rem;align-items:center}@media(min-width:1024px){.h-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:1rem}}
-.hub3{position:relative;height:clamp(340px,38vw,470px)}.hub3[hidden]{display:none}.hub3 canvas{position:absolute;inset:0;width:100%;height:100%}.diag.is3d>svg{display:none}
-.h3-i,.h3-c{position:absolute;top:0;left:0}.h3-c{color:#fff;font-size:1.05rem;line-height:1.2;max-width:6rem;text-align:center;pointer-events:none;text-shadow:0 1px 6px rgba(0,50,25,.55)}
-.h3-i{display:grid;justify-items:center;gap:.3rem;color:#076B3C;text-align:center}.h3-i i{display:grid;place-items:center;width:2.4rem;height:2.4rem}.h3-i i svg{width:1.6rem;height:1.6rem}.h3-i span{font-size:.75rem;font-weight:700;color:#1B2A23;background:rgba(255,255,255,.9);border-radius:99px;padding:.1rem .6rem;white-space:nowrap}.h3-i.on span{background:#078248;color:#fff}.h3-i:focus-visible{outline:2px solid #078248;outline-offset:4px;border-radius:12px}
-@media(max-width:640px){.h3-i span{white-space:normal;max-width:6.2rem;font-size:.75rem;line-height:1.25;border-radius:10px}.h3-c{font-size:.85rem;max-width:4.5rem}.h3-i i{width:1.8rem;height:1.8rem}.h3-i i svg{width:1.2rem;height:1.2rem}}.dark .h3-i{color:#B9F5D6}.dark .h3-i.on{color:#06210A}.dark .h3-i span{background:rgba(6,34,20,.9);color:#E3F6EC}.dark .h3-i.on span{background:#0A7D45;color:#fff}
-[data-h3]{border-radius:12px;transition:background .25s}[data-h3].on{background:rgb(var(--brand-50))}
-.amap-box{height:clamp(360px,40vw,520px)}.amap-box canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
-@media(max-width:1023px){.amap-box{height:420px}}
-.sx-jump{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem}.sx-jump a{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;font-weight:600;padding:.45rem .9rem;border-radius:99px;border:1px solid #DDE5E0;background:#fff;color:#2C3A33}.sx-jump a:hover{border-color:#078248;color:#078248}.dark .sx-jump a{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12);color:#CCD7D0}
-.h-h1{font-size:clamp(1.55rem,6.6vw,2.2rem);line-height:1.34}.h-h1 span{white-space:nowrap}[dir=ltr] .h-h1{font-size:clamp(1.3rem,5.9vw,2rem)}@media(max-width:340px){[dir=ltr] .h-h1 span{white-space:normal}}@media(min-width:1024px){.h-h1{font-size:clamp(2rem,3.25vw,2.75rem)}[dir=ltr] .h-h1{font-size:clamp(1.6rem,2.5vw,2.15rem)}}
-.sx-jump a.on{background:#078248;border-color:#078248;color:#fff}.dark .sx-jump a.on{background:#0CD273;border-color:#0CD273;color:#04130c}
-.sx-tabbed .sx{display:none;background:none}.sx-tabbed .sx.on{display:block;animation:sxIn .45s cubic-bezier(.22,1,.36,1)}.sx-tabbed .sx-in{padding-block:2.5rem 4rem}.sx-tabbed .sx-vis{order:0}.js .sx-tabbed .sx [data-reveal]{opacity:1;transform:none}@media(min-width:1024px){.sx-tabbed .sx-in{padding-block:3.5rem 4.5rem}}
-@keyframes sxIn{from{opacity:0;transform:translateY(14px)}}@media(max-width:767px){.sx-tabbed .sx-jump{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-inline:-1rem;padding-inline:1rem;scroll-snap-type:x proximity}.sx-tabbed .sx-jump::-webkit-scrollbar{display:none}.sx-tabbed .sx-jump a{flex:none;scroll-snap-align:center}}
-.lp-foot{border-top:1px solid #E6ECE8;background:#F6F8F6}.dark .lp-foot{border-color:rgba(255,255,255,.08);background:rgba(255,255,255,.02)}
-.lp-foot-g{display:grid;gap:2rem;grid-template-columns:1fr 1fr}@media(min-width:768px){.lp-foot-g{grid-template-columns:1.6fr 1fr 1fr 1fr}}.lp-foot-b{grid-column:1/-1}@media(min-width:768px){.lp-foot-b{grid-column:auto}}
-.lp-foot h3{font-size:.8rem;font-weight:700;color:#081510;margin-bottom:.8rem}.dark .lp-foot h3{color:#F0F4F1}.lp-foot ul{display:grid;gap:.55rem;font-size:.9rem}.lp-foot a:not([data-lang]){color:#56635C}.lp-foot a:not([data-lang]):hover{color:#078248}.dark .lp-foot a:not([data-lang]){color:#8C9992}.dark .lp-foot a:not([data-lang]):hover{color:#0CD273}
-.lp-foot-e{border-top:1px solid #E6ECE8;margin-top:2.5rem;padding-top:1.25rem;display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem;font-size:.8rem;color:#6B7871}.dark .lp-foot-e{border-color:rgba(255,255,255,.08);color:#8C9992}
-.sx{position:relative;overflow:hidden}.sx-alt{background:#F6F8F6}.dark .sx-alt{background:rgba(255,255,255,.02)}
-.sx-in{display:grid;gap:3rem;align-items:center;padding-block:5.5rem}@media(min-width:1024px){.sx-in{grid-template-columns:1.1fr .9fr}.sx-alt .sx-vis{order:-1}}
-.sx-eye{display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:700;padding:.35rem .8rem;border-radius:99px;color:var(--c1);background:color-mix(in srgb,var(--c1) 10%,transparent);border:1px solid color-mix(in srgb,var(--c1) 25%,transparent)}.dark .sx-eye{color:#DDE5E0}
-.sx-h{margin-top:1rem;font-weight:800;font-size:clamp(1.9rem,3.4vw,2.8rem);line-height:1.2;color:#081510;background:linear-gradient(90deg,#081510 40%,var(--c1));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-.dark .sx-h{background-image:linear-gradient(90deg,#fff 40%,var(--c2))}
-.sx-p{margin-top:1rem;font-size:1.08rem;line-height:1.75;color:#424E48;max-width:36rem}.dark .sx-p{color:#8C9992}
-.sx-list{margin-top:1.75rem;display:grid;gap:.9rem}@media(min-width:640px){.sx-list{grid-template-columns:1fr 1fr}}
-.sx-list>div{display:flex;gap:.7rem;align-items:flex-start}.sx-list b{display:block;font-size:.95rem;color:#081510}.dark .sx-list b{color:#F0F4F1}.sx-list small{display:block;margin-top:.2rem;font-size:.8rem;line-height:1.55;color:#5C6862}.dark .sx-list small{color:#8C9992}
-.sx-ic{flex-shrink:0;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2))}
-.sx-vis{position:relative}.sx-glow{position:absolute;inset:8% 8%;border-radius:40px;filter:blur(60px);opacity:.35;background:linear-gradient(135deg,var(--c1),var(--c2))}
-.mk{position:relative;border-radius:24px;padding:1.4rem;background:rgba(255,255,255,.85);border:1px solid #DDE5E0;box-shadow:0 30px 60px -20px rgba(8,21,16,.25);backdrop-filter:blur(8px)}.dark .mk{background:rgba(8,21,16,.75);border-color:rgba(255,255,255,.1)}
-.mk-t{font-weight:800;font-size:.9rem;color:#081510;margin-bottom:.9rem}.dark .mk-t{color:#F0F4F1}
-.mk-row{display:flex;align-items:center;gap:.7rem;padding:.75rem;border-radius:14px;background:#F6F8F6;border:1px solid #F0F4F1;margin-top:.55rem}.dark .mk-row{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.07)}
-.mk-dot{width:10px;height:10px;border-radius:99px;flex-shrink:0;background:linear-gradient(135deg,var(--c1),var(--c2))}
-.mk-row b{display:block;font-size:.85rem;color:#081510;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dark .mk-row b{color:#F0F4F1}.mk-row small{display:block;font-size:.75rem;color:#5C6862}
-.mk-row em{font-style:normal;font-size:.72rem;font-weight:700;padding:.2rem .55rem;border-radius:99px;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));white-space:nowrap}
-.mk-img{height:120px;border-radius:14px;background:linear-gradient(135deg,var(--c1),var(--c2));opacity:.85;margin-bottom:.8rem}
-.mk-l{height:9px;border-radius:9px;background:#DDE5E0;margin-top:.5rem}.dark .mk-l{background:rgba(255,255,255,.1)}.w-90{width:90%}.w-75{width:75%}.w-50{width:50%}
-.mk-tags{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.9rem}.mk-tags span{font-size:.72rem;font-weight:700;padding:.25rem .6rem;border-radius:99px;color:var(--c1);background:color-mix(in srgb,var(--c1) 12%,transparent)}.dark .mk-tags span{color:#DDE5E0}
-.mk-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:.35rem}.mk-day{border-radius:10px;padding:.4rem .3rem;min-height:80px;background:#F6F8F6;border:1px solid #F0F4F1;display:flex;flex-direction:column;gap:.25rem}.dark .mk-day{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.07)}
-.mk-day small{font-size:.65rem;color:#8C9992}.mk-day i{font-style:normal;font-size:.6rem;font-weight:800;text-align:center;border-radius:6px;padding:.15rem 0;color:#fff}.mk-day .c0{background:#078248}.mk-day .c1{background:#ea580c}.mk-day .c2{background:#078248}.mk-day .c3{background:#081510}
-.mk-kpi{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:.9rem}.mk-kpi>div{border-radius:14px;padding:.8rem;background:#F6F8F6;border:1px solid #F0F4F1}.dark .mk-kpi>div{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.07)}
-.mk-kpi b{display:block;font-size:1.4rem;font-weight:800;background:linear-gradient(90deg,var(--c1),var(--c2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}.mk-kpi small{font-size:.72rem;color:#5C6862}
-.mk-bars{display:flex;align-items:flex-end;gap:.5rem;height:150px}.mk-bars i{flex:1;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,var(--c2),var(--c1))}
-.logos{background:#F6F8F6;border-block:1px solid #F0F4F1;color:#5C6862}.dark .logos{background:var(--navy2);border-color:transparent;color:rgba(226,240,233,.6)}
-.ai-sec{background:radial-gradient(60% 70% at 80% 30%,rgba(58,237,148,.35),transparent 60%),radial-gradient(50% 60% at 10% 90%,rgba(35,237,136,.2),transparent 60%),#05160E}
-.ai-glow{position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,rgba(163,230,53,.08),transparent 30%,rgba(58,237,148,.12),transparent 60%);animation:aiSpin 24s linear infinite;pointer-events:none}
-@keyframes aiSpin{to{transform:rotate(1turn)}}
-.ai-grad{background:linear-gradient(90deg,#B9F9D9,#2DD680,#5EDE9B);-webkit-background-clip:text;background-clip:text;color:transparent}
-.ai-chip{font-size:12px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:9999px;padding:.3rem .8rem}
-.ai-dot{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:rgba(163,230,53,.15);color:#bef264;margin-top:2px}
-.ai-win{border-radius:24px;border:1px solid rgba(255,255,255,.12);background:rgba(8,21,16,.75);backdrop-filter:blur(14px);box-shadow:0 40px 90px -30px rgba(58,237,148,.6)}
-.ai-grid{display:grid;gap:3rem;align-items:center;padding-block:6rem}@media(min-width:1024px){.ai-grid{grid-template-columns:1fr 1fr}}
-.ai-sec ul{margin-top:1.4rem;display:grid;gap:.7rem}
-.ai-sec h2,.dark .ai-sec h2,.ai-sec .ai-li,.dark .ai-sec .ai-li{color:#fff!important}
-.ai-li{display:flex;align-items:flex-start;gap:.7rem;font-size:1rem;line-height:1.6}
-.ai-sec p.text-lg{color:rgba(226,240,233,.8)!important;line-height:1.7!important;font-size:1.05rem!important}
-.ai-ic{width:15px;height:15px;flex-shrink:0}.ai-chip{display:inline-flex;align-items:center;gap:.4rem}
-.ai-grid{padding-block:4.5rem!important}.ai-sec .btn-shine{margin-top:2.2rem;padding:.9rem 1.8rem}.ai-sec p.text-lg{margin-top:1.2rem}
-.ai-bar{background:transparent!important;display:flex;align-items:center;gap:6px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.08);color:rgba(226,240,233,.6);font-size:12px}.ai-bar i{display:block;width:10px;height:10px;border-radius:9999px;background:rgba(255,255,255,.15)}.ai-bar span{margin-inline-start:8px}
-.ai-me{margin-inline-start:auto;max-width:85%;width:fit-content;background:linear-gradient(135deg,#078248,#078248);color:#fff;border-radius:16px;padding:10px 14px}
-.ai-bot{max-width:92%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#DDE5E0;border-radius:16px;padding:12px 14px;line-height:1.7}
-.ai-tool{display:inline-flex;align-items:center;gap:6px;margin-inline-end:6px;margin-bottom:4px;font-size:11px;color:#bef264;background:rgba(163,230,53,.1);border-radius:8px;padding:3px 8px}
-.ai-act{font-size:12px;font-weight:700;color:#081510;background:#5EDE9B;border-radius:10px;padding:5px 10px}
-@media (prefers-reduced-motion:reduce){.ai-glow{animation:none}}
-.lp-btn{padding:.95rem 2rem!important;justify-content:center;line-height:1.2;white-space:nowrap}
-/* 19) زر العودة للأعلى */
-.totop{position:fixed;inset-block-end:22px;inset-inline-end:22px;z-index:40;opacity:0;visibility:hidden;transform:translateY(16px) scale(.9);pointer-events:none;transition:opacity .3s,transform .3s}
-.totop.on{opacity:1;visibility:visible;transform:none;pointer-events:auto}
-
-/* sparkle على الـCTA */
-.spark{position:absolute;width:6px;height:6px;border-radius:9999px;background:#fff;opacity:0;pointer-events:none}
-
-@media (prefers-reduced-motion:reduce){
-  *{animation:none!important}
-  [data-reveal],.diag .node,.msg,.chip-deal{opacity:1!important;transform:none!important;transition:none!important}
-  .diag .spoke{stroke-dashoffset:0!important}
-  .hero-spot,.typwrap{display:none!important}
-  .bar{height:var(--rh,40%)!important;transition:none}
-  html{scroll-behavior:auto}
-}
-</style>
-<?= grow_picker_css() ?>
-</head>
-<body class="bg-white text-ink-800 antialiased overflow-x-hidden">
-<a class="lp-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
-<div class="lp-progress" id="lpProg" aria-hidden="true"></div>
-
-<header class="lp-head border-b border-transparent">
-  <div class="max-w-6xl mx-auto px-4 h-16 flex items-center gap-4">
-    <a href="<?= e(url('home')) ?>" class="hd-logo flex items-center gap-2 font-bold text-ink-900"><?php if (($bl = brand_logo(38)) !== ''): ?><?= $bl ?><?php else: ?><span class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white grid place-items-center shadow-lg shadow-brand-600/30"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?><?php endif; ?></a>
-    <nav aria-label="<?= e(t('أقسام الصفحة')) ?>" class="hidden lg:flex items-center gap-5 text-sm text-ink-600 ms-6"><a href="#hero-map" class="lp-navlink hover:text-brand-600"><?= e(t('المنافسات')) ?></a><?php if ($growOn): ?><a href="#free" class="lp-navlink hover:text-brand-600"><?= e(t('التحليل المجاني')) ?></a><?php endif; ?><a href="#ai" class="lp-navlink hover:text-brand-600">Claude · ChatGPT</a><a href="#features" class="lp-navlink hover:text-brand-600"><?= e(t('المزايا')) ?></a><a href="#how" class="lp-navlink hover:text-brand-600"><?= e(t('كيف يعمل')) ?></a><a href="#faq" class="lp-navlink hover:text-brand-600"><?= e(t('الأسئلة')) ?></a></nav>
-    <div class="ms-auto flex items-center gap-2"><div class="hidden sm:flex gap-2"><?= pref_switch() ?></div>
-      <a href="<?= e(url('login')) ?>" class="btn-ghost !py-2"><?= e(t('دخول')) ?></a>
-      <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="btn-primary btn-shine mag !py-2 hidden sm:inline-flex"><?= e(t('سجّل الآن')) ?></a><?php endif; ?></div>
-  </div>
-</header>
-<main id="main">
-
-<!-- ============ HERO = أول خطوة في الفانل: عرض واحد، فورم واحد، والخريطة الحية جنبه ============ -->
-<?php $amN = 0; $am = mi_cache_get('home_tenders', 600); // الأرقام تُحسب مرة كل 10 دقائق لا مع كل زائر
+$siteName = setting('site_name', t('لوحة النشر')); $ar = lang() === 'ar';
+$canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !== '1'; $growOn = grow_cfg()['on']; $reg = url($canReg ? 'register' : 'login'); $start = $growOn ? '#start' : $reg;
+$l = function (string $a, string $b) use ($ar): string { return $ar ? $a : $b; }; // نص الصفحة بلغتيه في مكان واحد
+$ic = function (string $d, string $c = 'hn-i') { return '<svg class="' . $c . '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $d . '"/></svg>'; };
+$am = mi_cache_get('home_tenders', 600); // الأرقام تُحسب مرة كل 10 دقائق لا مع كل زائر
 if (!is_array($am)) {
     $am = ['co' => [], 'feed' => []];
     try {
@@ -365,433 +19,222 @@ if (!is_array($am)) {
         mi_cache_put('home_tenders', $am);
     } catch (Throwable $e) { error_log('home: ' . $e->getMessage()); }
 }
-$amCo = (array)$am['co']; $amFeed = (array)$am['feed']; $amN = array_sum($amCo);
-if ($amN > 0) { $stats[] = [$amN, '', t('منافسة مفتوحة الآن')]; $stats[] = [count($amCo), '', t('سوقًا فيها منافسات مفتوحة الآن')]; }
-$lgDef = lang() === 'ar' ? 'ar' : 'en'; ?>
-<section class="hero" id="hero">
-  <div class="glow g1" data-parallax="24"></div><div class="glow g2" data-parallax="-18"></div>
-  <div class="hero-spot" id="heroSpot"></div>
-  <div class="relative max-w-6xl mx-auto px-4 h-grid" style="padding-block:3rem 5rem">
-    <div data-reveal="right" class="min-w-0 relative z-10">
-      <?php if ($amN > 0): ?><a href="#hero-map" class="h-pill inline-flex items-center gap-2 rounded-full text-xs font-semibold px-3 py-1.5"><span class="w-1.5 h-1.5 rounded-full bg-lime-400 pulse"></span><?= e(number_format($amN) . ' ' . t('منافسة مفتوحة الآن')) ?></a><?php endif; ?>
-      <h1 class="h-fg h-h1 mt-5 font-extrabold"><span><?= e(t('اعرف مين هيشتري منك')) ?></span><br><span class="h-grad"><?= e(t('قبل ما منافسك يعرف')) ?></span></h1>
-      <p class="h-mute mt-5 text-lg leading-relaxed max-w-xl"><?= e(t('منصة واحدة للمنافسات والعملاء والمحتوى والنشر والإعلانات والرسائل والنتائج. ابدأ بتحليل مجاني لشركتك.')) ?></p>
-      <?php if ($growOn): ?><form id="start" method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data" class="h-form mt-7 max-w-xl rounded-2xl p-3 scroll-mt-24">
-        <?= csrf_field() ?>
-        <label class="h-lbl" for="lp-u"><?= e(t('رابط موقع شركتك')) ?></label>
-        <input id="lp-u" name="u" required maxlength="300" dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com" class="h-in w-full rounded-xl px-4 py-3.5 text-base">
-        <div class="h-opts mt-2.5">
-          <div><span class="h-lbl"><?= e(t('السوق المستهدف')) ?></span><?= grow_country_picker('SA', 'light') ?></div>
-          <div><label class="h-lbl" for="lp-l"><?= e(t('لغة التقرير')) ?></label><select id="lp-l" name="l" class="h-in h-sel w-full rounded-xl px-3"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= $k ?>"<?= $k === $lgDef ? ' selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
-        </div>
-        <label class="h-file mt-2.5 flex items-center gap-2 text-sm rounded-xl px-3 py-2.5 cursor-pointer"><?= $ic('M12 16V4M7 9l5-5 5 5M4 20h16', 'w-4 h-4 shrink-0') ?><span class="truncate"><?= e(t('ملف الشركة PDF/Word (اختياري، لنتيجة أدق)')) ?></span><input type="file" name="f" accept=".pdf,.docx,.pptx,.txt" class="sr-only" data-file data-msg="<?= e(t('حجم الملف أكبر من 15 ميجابايت.')) ?>"></label>
-        <button class="btn-shine mag mt-3 w-full rounded-xl font-bold px-6 py-3.5 text-white text-base" style="background:linear-gradient(90deg,#147A4D,#0CD273)"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
-      </form><?php else: ?><a class="btn-primary mt-7" href="<?= e($start) ?>"><?= e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) ?></a><?php endif; ?>
-    </div>
-    <div id="hero-map" class="amap-box relative" data-reveal="left"><canvas id="amap" data-arab-map-data="assets/arab-map-data.js?v=<?= asset_v('assets/arab-map-data.js') ?>" data-arab-map="assets/arab-map.js?v=<?= asset_v('assets/arab-map.js') ?>" data-hint="<?= e(t('اسحب لتدوير الخريطة. كلما ارتفع العمود زادت المنافسات المفتوحة.')) ?>" data-none="<?= e(t('لا توجد منافسات مفتوحة الآن')) ?>" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas>
-      </div>
-  </div>
-  <div class="hero-fade"></div>
-</section>
-<link rel="stylesheet" href="assets/home-3d.css?v=<?= asset_v('assets/home-3d.css') ?>">
-<script src="assets/home-3d-scene.js?v=<?= asset_v('assets/home-3d-scene.js') ?>" defer></script>
-<script src="assets/home-3d.js?v=<?= asset_v('assets/home-3d.js') ?>" defer></script>
+$amCo = (array)$am['co']; $amFeed = (array)$am['feed']; $amN = array_sum($amCo); arsort($amCo);
+$P = ['find' => 'M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z', 'make' => 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z', 'grow' => 'M3 17l6-6 4 4 8-8M15 7h6v6', 'talk' => 'M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z', 'sell' => 'M20 6L9 17l-5-5', 'ai' => 'M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z'];
 
-<!-- ============ إيه اللي هتاخده مجانًا (القيمة قبل التسجيل) ============ -->
-<?php if ($growOn): ?><section id="free" class="max-w-6xl mx-auto px-4 pt-20 scroll-mt-20" style="padding-bottom:4.5rem">
-  <div data-reveal class="text-center max-w-2xl mx-auto">
-    <span class="inline-flex items-center gap-2 rounded-full border border-lime-300 bg-lime-50 text-lime-800 dark:bg-lime-500/10 dark:border-lime-500/30 dark:text-lime-300 text-xs font-semibold px-3 py-1"><?= e(t('تحليل مجاني · بدون تسجيل')) ?></span>
-    <h2 class="mt-4 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('ماذا ستعرف عن سوقك؟')) ?></h2>
-    <p class="mt-3 text-ink-600"><?= e(t('تقرير مبني على موقعك أنت، مش قالب عام.')) ?></p>
-  </div>
-  <div class="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-    <?php foreach ([
-      ['M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', t('منافسات مفتوحة في مجالك'), t('من اعتماد ونحو 30 بوابة وموقعًا للمنافسات، مع آخر موعد للتقديم.')],
-      ['M4 21V8l8-5 8 5v13M9 21v-6h6v6', t('حتى 5 شركات قد تشتري منك'), t('مقترحة حسب نشاطك والسوق الذي تختاره.')],
-      ['M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', t('المسؤولون فيها'), t('مناصبهم وأسماؤهم مختصرة. والبحث الكامل من داخل الحساب.')],
-      ['M12 3l2.1 5.4L19.5 10l-5.4 2.1L12 17.5l-2.1-5.4L4.5 10l5.4-1.6z', t('تموضع مقترح وفحص لموقعك'), t('جملة توضّح من تخدم ولماذا يختارك العميل، و50 فحصًا لصفحتك الرئيسية.')],
-    ] as $fi => $f): ?>
-      <div data-reveal data-reveal-delay="<?= $fi * 80 ?>" class="card rounded-3xl border border-ink-200 bg-white p-6" data-tilt data-spotlight>
-        <span class="w-12 h-12 rounded-2xl bg-lime-50 text-lime-700 dark:bg-lime-500/10 dark:text-lime-300 grid place-items-center"><?= $ic($f[0]) ?></span>
-        <h3 class="mt-4 font-bold text-lg text-ink-900"><?= e($f[1]) ?></h3><p class="mt-2 text-sm text-ink-600 leading-relaxed"><?= e($f[2]) ?></p>
-      </div>
-    <?php endforeach; ?>
-  </div>
-  <div class="mt-8 text-center"><a href="<?= e($start) ?>" class="btn-shine mag inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-white" style="background:linear-gradient(90deg,#078248,#0CD273)"><?= e(t('جرّبه على موقعك الآن')) ?></a></div>
-</section><?php endif; ?>
-
-
-<!-- ============ Claude و ChatGPT (الرهبة: قوة من غير شرح التقنية) ============ -->
-<section id="ai" class="ai-sec relative overflow-hidden scroll-mt-20">
-  <div class="ai-glow"></div>
-  <div class="relative max-w-6xl mx-auto px-4 ai-grid">
-    <div data-reveal="right">
-      <div class="flex items-center gap-2"><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#D97757" stroke-width="2.2" stroke-linecap="round"><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6M5.3 5.3l4.2 4.2M14.5 14.5l4.2 4.2M18.7 5.3l-4.2 4.2M9.5 14.5l-4.2 4.2"/></g></svg>Claude</span><span class="ai-chip"><svg class="ai-ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#10A37F" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.2l7.6 4.4v8.8L12 20.8l-7.6-4.4V7.6z"/><path d="M12 3.2v8.8l7.6 4.4M12 12l-7.6 4.4M4.4 7.6L12 12"/></g></svg>ChatGPT</span></div>
-      <h2 class="font-extrabold text-white" style="margin-top:1.2rem;font-size:clamp(1.8rem,3.2vw,2.6rem);line-height:1.25"><?= e(t('Claude وChatGPT')) ?> <span class="ai-grad"><?= e(t('داخل شركتك')) ?></span></h2>
-      <p class="mt-5 text-lg leading-relaxed" style="color:rgba(226,240,233,.78)"><?= e(t('مساعدك من Claude أو ChatGPT يرى ما تراه: منافساتك، وعملاءك، ومحتواك، ونتائجك. اسأله بلغتك فيجيبك من بيانات شركتك الحقيقية، ثم ينفّذ.')) ?></p>
-      <ul class="mt-7 space-y-3">
-        <?php foreach ([t('يحلل كل منافسة مفتوحة ويخبرك أيها تستحق التقديم'), t('يكتب العرض والإيميل والمنشور بأسلوب شركتك'), t('أنت تحدد ما يقرؤه وما ينفّذه، وتوقفه بضغطة')] as $b): ?>
-          <li class="ai-li"><span class="ai-dot"><?= $ic('M20 6L9 17l-5-5', 'w-3.5 h-3.5') ?></span><span><?= e($b) ?></span></li>
-        <?php endforeach; ?>
-      </ul>
-      <a href="<?= e($start) ?>" class="btn-shine mag mt-9 inline-flex items-center gap-2 rounded-2xl font-bold px-7 py-3.5 lp-btn text-ink-900" style="background:linear-gradient(90deg,#5EDE9B,#2DD680)"><?= e(t('ابدأ بتحليل شركتك مجانًا')) ?></a>
-    </div>
-    <div data-reveal="left" class="min-w-0">
-      <div class="ai-win">
-        <div class="ai-bar"><i></i><i></i><i></i><span><?= e(t('محادثة مع مساعدك')) ?> · <?= e(t('مثال توضيحي')) ?></span></div>
-        <div class="p-5 space-y-4 text-sm">
-          <div class="ai-me"><?= e(t('ما أهم 3 منافسات تناسبنا هذا الأسبوع؟ ومن العملاء الذين يجب أن أتصل بهم اليوم؟')) ?></div>
-          <div class="ai-bot">
-            <div class="ai-tool"><?= $ic('M3 21h18M5 21V10m14 11V10M9 21v-6h6v6M2 10l10-6 10 6z', 'w-3.5 h-3.5') ?><?= e(t('قرأ المنافسات المفتوحة')) ?></div>
-            <div class="ai-tool"><?= $ic('M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0z', 'w-3.5 h-3.5') ?><?= e(t('راجع العملاء في مسار المبيعات')) ?></div>
-            <p class="mt-3"><?= e(t('3 منافسات تطابق نشاطكم، أقربها يُغلق بعد 6 أيام. و4 عملاء طلبوا عرض سعر ولم يتابعهم أحد منذ أسبوع، جهّزت لك رسالة لكل واحد منهم.')) ?></p>
-            <div class="mt-3 flex flex-wrap gap-2"><span class="ai-act"><?= e(t('أرسل الرسائل')) ?></span><span class="ai-act"><?= e(t('أضفها لطابور المكالمات')) ?></span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- شعارات متحركة -->
-<section class="logos">
-  <div class="max-w-6xl mx-auto px-4 py-7 flex items-center gap-4">
-    <span class="shrink-0 font-semibold text-sm"><?= e(t('يعمل مع')) ?></span>
-    <div class="relative flex-1 overflow-hidden" style="-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)">
-      <div class="marq py-1 text-sm">
-        <?php for ($k = 0; $k < 2; $k++): foreach ([t('منصة اعتماد'), 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'YouTube', t('واتساب'), 'Google Business', 'Apollo', 'Meta Ads', 'Claude', 'ChatGPT'] as $s): ?><span<?= $k ? ' aria-hidden="true"' : '' ?> class="whitespace-nowrap font-medium"><?= e($s) ?></span><?php endforeach; endfor; ?>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ محادثة حيّة (الوكيل الذكي) ============ -->
-<section id="live" class="chat-wrap border-b border-ink-100 scroll-mt-20">
-  <div class="max-w-6xl mx-auto px-4 py-20 grid lg:grid-cols-2 gap-12 items-center">
-    <div data-reveal="right">
-      <span class="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold px-3 py-1"><?= e(t('الوكيل الذكي')) ?></span>
-      <h2 class="mt-5 text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('الوكيل الذكي يرد على عميلك… ويحوّله لصفقة')) ?></h2>
-      <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('رسالة على أي قناة تدخل صندوقًا واحدًا، يرد عليها الوكيل من ملف شركتك فقط، ويحوّل للموظف عند الحاجة - وكل محادثة تُسجَّل في ملف العميل.')) ?></p>
-      <ul class="mt-6 space-y-3">
-        <?php foreach ([[t('رد فوري من ملف شركتك'), t('بلا معلومات مختلقة، وبلغة شركتك.')], [t('تحويل ذكي للموظف'), t('عند الأسئلة الحسّاسة أو طلب عرض سعر.')], [t('تتحوّل لصفقة تلقائيًا'), t('مع إسناد للموظف وتسجيل في ملف العميل.')]] as $b): ?>
-          <li class="flex items-start gap-3"><span class="w-7 h-7 rounded-lg bg-lime-100 text-lime-700 grid place-items-center shrink-0 mt-0.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?></span><span><b class="block text-sm font-semibold text-ink-900"><?= e($b[0]) ?></b><span class="block text-sm text-ink-600"><?= e($b[1]) ?></span></span></li>
-        <?php endforeach; ?>
-      </ul>
-    </div>
-    <div data-reveal="left" class="min-w-0">
-      <div class="rounded-3xl border border-ink-200 bg-white shadow-2xl shadow-brand-900/10 overflow-hidden mx-auto" style="max-width:420px" id="chatDemo">
-        <div class="flex items-center gap-3 px-4 py-3 text-white" style="background:linear-gradient(135deg,#0B301E,#078248)">
-          <span class="w-9 h-9 rounded-full bg-white/15 grid place-items-center"><?= $ic('M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.4A8 8 0 1121 12z', 'w-4 h-4') ?></span>
-          <div class="flex-1 min-w-0"><div class="text-sm font-bold"><?= e(t('صندوق الرسائل الموحّد')) ?></div><div class="text-[11px]" style="color:rgba(255,255,255,.7)"><?= e(t('واتساب · إنستجرام · تيك توك · X')) ?></div></div>
-          <span class="inline-flex items-center gap-1 text-[10px]"><?= e(t('مثال توضيحي')) ?></span>
-        </div>
-        <div class="p-4 space-y-3" style="background:#F0F4F1;min-height:330px">
-          <div class="msg flex justify-start" data-seq="0"><div><span class="block text-[10px] text-ink-400 mb-1 ms-1"><?= e(t('عميل · واتساب')) ?></span><div class="bub bub-in"><?= e(t('السلام عليكم، هل لديكم توريد أثاث مكاتب لخمسين موظفًا؟')) ?></div></div></div>
-          <div class="typwrap flex justify-end" data-typ="1"><div class="bub bub-out inline-flex items-center gap-2 py-3"><span class="typing inline-flex gap-1"><span></span><span></span><span></span></span></div></div>
-          <div class="msg flex justify-end" data-seq="2"><div><span class="block text-[10px] text-ink-400 mb-1 text-end me-1"><?= e(t('الوكيل الذكي')) ?></span><div class="bub bub-out"><?= e(t('وعليكم السلام. نعم، لدينا باقات أثاث مكاتب جاهزة. هل أرسل لك عرض سعر يناسب عددكم؟')) ?></div></div></div>
-          <div class="msg flex justify-start" data-seq="3"><div><div class="bub bub-in"><?= e(t('نعم، من فضلك')) ?></div></div></div>
-          <div class="chip-deal flex justify-center pt-1" data-chip="4"><div class="inline-flex items-center gap-2 rounded-full bg-lime-50 border border-lime-200 text-lime-800 text-xs font-semibold px-3 py-1.5"><?= $ic('M20 6L9 17l-5-5', 'w-4 h-4') ?><?= e(t('أصبحت صفقة وأُسندت إلى موظف المبيعات')) ?></div></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ أرقام المنصة ============ -->
-<section class="max-w-6xl mx-auto px-4 pt-20">
-  <div data-reveal class="grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-    <?php foreach ($stats as $si => $st): ?>
-      <div data-reveal data-reveal-delay="<?= $si * 90 ?>" class="rounded-3xl border border-ink-100 bg-ink-50/60 p-6">
-        <div class="text-4xl sm:text-5xl font-extrabold tracking-tight text-brand-600"><span class="lp-count" data-to="<?= $st[0] ?>"<?= $st[0] >= 1000 ? ' data-format="comma"' : '' ?>><?= $st[0] >= 1000 ? number_format($st[0]) : $st[0] ?></span><?= $st[1] ?></div>
-        <div class="mt-2 text-sm text-ink-600"><?= e($st[2]) ?></div>
-      </div>
-    <?php endforeach; ?>
-  </div>
-</section>
-
-<!-- ============ المزايا (تبويبات + كروت tilt/spotlight) ============ -->
-<section id="features" class="scroll-mt-20">
-  <div data-reveal class="text-center max-w-2xl mx-auto px-4 pt-20"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كل خدمات شركتك في منصة واحدة')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('من أول فرصة إلى المحتوى والنشر والتواصل والنتائج، دون التنقل بين أدوات متفرقة.')) ?></p>
-    <div class="sx-jump mt-6" id="sxTabs" role="tablist" aria-label="<?= e(t('أقسام المنصة')) ?>"><?php foreach ($groups as $gi => $g): ?><a href="#sx-<?= $gi ?>" role="tab" id="sxt-<?= $gi ?>" aria-controls="sx-<?= $gi ?>" data-sx="<?= $gi ?>"<?= $gi ? ' aria-selected="false" tabindex="-1"' : ' class="on" aria-selected="true"' ?>><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?></a><?php endforeach; ?></div></div>
-<?php
-$sx = [
-  [t('لا تنتظر العميل. اعرف من يحتاجك الآن'), t('منافسات حكومية وشركات تُظهر إشارات شراء وصنّاع قرار بأرقامهم، كلها مطابقة لنشاطك وتصل إليك كل صباح قبل منافسيك.'), '#078248', '#0CD273'],
-  [t('محتوى يبيع، بصوت شركتك، في دقائق'), t('منشورات وإعلانات وصور وفيديو تُكتب من ملف شركتك الحقيقي، فلا عبارات عامة ولا معلومات مختلقة.'), '#078248', '#0CD273'],
-  [t('انشر في كل مكان من شاشة واحدة'), t('منصات التواصل وتقويم واحد وحملات ميتا، مع موافقة المدير قبل النشر إن فعّلتها.'), '#ea580c', '#f59e0b'],
-  [t('لا رسالة تضيع، ولا عميل ينتظر'), t('واتساب وإنستجرام وفيسبوك والتعليقات وتقييمات جوجل والمكالمات في صندوق واحد، ووكيل ذكي يرد فورًا من ملف شركتك.'), '#147A4D', '#0CD273'],
-  [t('اعرف ما الذي يجلب المال فعلًا'), t('من أي منشور جاء العميل، وكم كلّف، ومن في فريقك يغلق الصفقات. أرقام واضحة بدل التخمين.'), '#078248', '#078248'],
-  [t('أساس متين لشركة تكبر'), t('منصة تقرأ موقعك وملفاتك كلها، وصلاحيات دقيقة لكل موظف، وأكثر من شركة في حساب واحد، وClaude وChatGPT متصلان ببياناتك.'), '#2C3A33', '#078248'],
+/* كل الخدمات: [القسم، الاسم، الوصف] */
+$svc = [
+    ['find', $l('المنافسات الحكومية', 'Government tenders'), $l('منافسات من منصة اعتماد وبوابات عربية أخرى، مرتبة حسب مطابقتها لنشاطك وموعد إغلاقها.', 'Tenders from Etimad and other Arab portals, ranked by how well they fit your business and when they close.')],
+    ['find', $l('المنافسات المرساة', 'Awarded contracts'), $l('من فاز وبكم ومن تقدّم، لتعرف أسعار السوق قبل أن تسعّر.', 'Who won, at what price, and who else bid, so you know the market before you quote.')],
+    ['find', $l('مؤشرات السوق', 'Market indicators'), $l('الإنفاق حسب الدولة والقطاع، وأكبر الجهات المشترية والشركات الفائزة، بعملة واحدة للمقارنة.', 'Spend by country and sector, top buyers and winners, compared in one currency.')],
+    ['find', $l('مراقبة المنافسين', 'Competitor monitoring'), $l('تغيّر المواقع والأسعار والخدمات والوظائف والإعلانات، مع تنبيه عند كل تغيير مهم.', 'Changes in sites, prices, services, jobs and ads, with an alert when something important moves.')],
+    ['find', $l('الشركات المستهدفة', 'Target companies'), $l('شركات بالمجال والحجم والمدينة، والمسؤولون فيها.', 'Companies by industry, size and city, with the people in charge.')],
+    ['find', $l('الموردون', 'Vendors'), $l('ملف لكل مورد، وطلبات تسعير، ومقارنة للعروض في جدول واحد.', 'A file for every vendor, quote requests, and offers compared in one table.')],
+    ['make', $l('استوديو المحتوى', 'Content studio'), $l('خطط ومنشورات بالعربية ولهجاتها والإنجليزية، بهوية شركتك.', 'Plans and posts in Arabic, its dialects and English, in your brand voice.')],
+    ['make', $l('المصمم', 'Designer'), $l('تصاميم بشعارك وألوانك وخطوطك، وإزالة الخلفية، وصور بالذكاء الاصطناعي.', 'Designs with your logo, colors and fonts, background removal, and AI images.')],
+    ['make', $l('النشر والجدولة', 'Publishing and scheduling'), $l('تقويم وطوابير وأفضل الأوقات، ونص مناسب لكل منصة.', 'A calendar, queues and best times, with text adapted to each platform.')],
+    ['make', $l('موافقات النشر', 'Publishing approvals'), $l('الموظف يكتب، والمدير يوافق قبل النشر.', 'Your team writes, and a manager approves before anything goes out.')],
+    ['make', $l('مكتبة الوسائط', 'Media library'), $l('صورك وفيديوهاتك وملفات OneDrive في مكان واحد.', 'Your images, videos and OneDrive files in one place.')],
+    ['grow', $l('الحملات الإعلانية', 'Ad campaigns'), $l('حملات على Meta وGoogle وLinkedIn وTikTok ومنصات أخرى، بميزانية وموافقات وتنبيهات تكلفة.', 'Campaigns on Meta, Google, LinkedIn, TikTok and more, with budgets, approvals and cost alerts.')],
+    ['grow', $l('الجماهير', 'Audiences'), $l('جماهير من عملائك وزوار موقعك، واستهداف للشركات.', 'Audiences from your customers and site visitors, plus B2B targeting.')],
+    ['grow', $l('التحليلات والتقارير', 'Analytics and reports'), $l('الوصول والتفاعل وأفضل الساعات ومؤشرات الأداء، وتقارير دورية بالبريد.', 'Reach, engagement, best hours and KPIs, with regular reports by email.')],
+    ['talk', $l('صندوق الرسائل', 'Unified inbox'), $l('رسائل وتعليقات كل الحسابات، مع تصنيفها واقتراح الرد.', 'Messages and comments from every account, sorted, with a suggested reply.')],
+    ['talk', $l('واتساب', 'WhatsApp'), $l('قوالب ورسائل جماعية وتسلسلات متابعة، ومساعد يفهم الرسائل الصوتية.', 'Templates, broadcasts and follow-up sequences, and an assistant that understands voice notes.')],
+    ['talk', $l('البريد وMicrosoft 365', 'Email and Microsoft 365'), $l('بريدك وصناديق الشركة المشتركة والتقويم وTeams وOneDrive.', 'Your mail, shared company mailboxes, calendar, Teams and OneDrive.')],
+    ['talk', $l('المكالمات والرسائل القصيرة', 'Calls and SMS'), $l('أرقام للشركة، ومكالمات تُسجّل في ملف العميل.', 'Company numbers, with calls logged in the customer record.')],
+    ['talk', $l('نشاط Google التجاري', 'Google Business'), $l('بيانات فروعك وصورها والرد على التقييمات.', 'Your locations’ details, photos and review replies.')],
+    ['sell', $l('إدارة العملاء', 'CRM'), $l('مراحل ومتابعات وصفقات وتوزيع على الفريق، بلا عملاء مكررين.', 'Stages, follow-ups, deals and assignment, without duplicate contacts.')],
+    ['sell', $l('عروض الأسعار التفاعلية', 'Interactive quotes'), $l('عرض برابط: تعرف متى فُتح، والعميل يوافق أو يرفض منه مباشرة.', 'A quote as a link: see when it was opened, and let the customer accept or decline in place.')],
+    ['sell', $l('النماذج والحجز', 'Forms and booking'), $l('نماذج وصفحات هبوط وحجز مواعيد، وكل رد يصبح عميلًا.', 'Forms, landing pages and booking, where each response becomes a lead.')],
+    ['sell', $l('الأهداف وتقارير المبيعات', 'Goals and sales reports'), $l('أهداف شهرية، ومصادر العملاء، ونسب التحويل، وأداء الفريق.', 'Monthly goals, lead sources, conversion rates and team performance.')],
+    ['ai', $l('قاعدة المعرفة', 'Knowledge base'), $l('ملفاتك وصفحات موقعك مرجع واحد تعتمد عليه الكتابة والردود.', 'Your files and site pages as the one source that writing and replies rely on.')],
+    ['ai', $l('الأتمتة وسير العمل', 'Automations and workflows'), $l('شروط وانتظار وتفرعات، وتحويل إلى موظف عند الحاجة.', 'Conditions, waits and branches, with a handover to a person when needed.')],
+    ['ai', $l('نماذج الذكاء الاصطناعي', 'AI models'), $l('OpenAI وAnthropic وGoogle Gemini وOpenRouter، بنموذج لكل مهمة وحد إنفاق شهري.', 'OpenAI, Anthropic, Google Gemini and OpenRouter, with a model per task and a monthly spending limit.')],
+    ['ai', $l('الربط مع Claude وChatGPT', 'Claude and ChatGPT connection'), $l('مساعدك يقرأ بيانات شركتك وينفّذ بالصلاحيات التي تمنحها له.', 'Your assistant reads your company data and acts within the permissions you give it.')],
+    ['ai', $l('واجهة الشركاء البرمجية', 'Partner API'), $l('أنشئ شركات تابعة ومفاتيح وحدودًا من نظامك.', 'Create sub-companies, keys and limits from your own system.')],
+    ['ai', $l('إضافة المتصفح', 'Browser extension'), $l('أدواتك داخل LinkedIn وGmail وواتساب ويب.', 'Your tools inside LinkedIn, Gmail and WhatsApp Web.')],
 ];
-$mock = function ($i) use ($ic) {
-  $r = function ($a, $b, $c = '') { return '<div class="mk-row"><span class="mk-dot"></span><div class="min-w-0 flex-1"><b>' . e($a) . '</b><small>' . e($b) . '</small></div>' . ($c !== '' ? '<em>' . e($c) . '</em>' : '') . '</div>'; };
-  switch ($i) {
-    case 0: return '<div class="mk-t">' . e(t('فرص اليوم')) . '</div>' . $r(t('توريد أجهزة شبكات - وزارة'), t('يغلق بعد 6 أيام'), '92%') . $r(t('شركة لوجستيات توظّف 12 مندوبًا'), t('إشارة شراء جديدة'), '87%') . $r(t('مدير المشتريات - مجموعة صناعية'), t('رقم مباشر متاح'), '81%');
-    case 1: return '<div class="mk-t">' . e(t('منشور جديد')) . '</div><div class="mk-img"></div><div class="mk-l w-90"></div><div class="mk-l w-75"></div><div class="mk-l w-50"></div><div class="mk-tags"><span>' . e(t('بهوية شركتك')) . '</span><span>' . e(t('دون مبالغات')) . '</span></div>';
-    case 2: $d=''; foreach ([['FB',1],['IG',2],['in',0],['TT',3],['X',1],['YT',2],['G',0]] as $k=>$x) $d.='<div class="mk-day"><small>'.($k+1).'</small>'.str_repeat('<i class="c'.$x[1].'">'.$x[0].'</i>',1+($k%2)).'</div>'; return '<div class="mk-t">' . e(t('أسبوع النشر')) . '</div><div class="mk-cal">'.$d.'</div><div class="mk-kpi"><div><b>4.2x</b><small>'.e(t('عائد الإعلانات')).'</small></div><div><b>63</b><small>'.e(t('منشورًا مجدولًا')).'</small></div></div>';
-    case 3: return '<div class="mk-t">' . e(t('صندوق الرسائل')) . '</div>' . $r(t('واتساب · أحمد'), t('كم سعر الباقة السنوية؟'), t('رُدّ تلقائيًا')) . $r(t('إنستجرام · سارة'), t('هل يوجد توصيل للرياض؟'), t('رُدّ تلقائيًا')) . $r(t('تقييم جوجل ★★★★★'), t('خدمة ممتازة وسرعة في التنفيذ'), t('جديد'));
-    case 4: $bars=''; foreach ([38,52,45,68,61,80,92] as $h) $bars.='<i style="height:'.$h.'%"></i>'; return '<div class="mk-t">' . e(t('أداء الشهر')) . '</div><div class="mk-bars">'.$bars.'</div><div class="mk-kpi"><div><b>+38%</b><small>'.e(t('عملاء جدد')).'</small></div><div><b>27%</b><small>'.e(t('نسبة الإغلاق')).'</small></div></div>';
-    default: return '<div class="mk-t">' . e(t('الفريق والصلاحيات')) . '</div>' . $r(t('المدير'), t('كل الصلاحيات'), '') . $r(t('المبيعات'), t('العملاء والمنافسات فقط'), '') . $r(t('التسويق'), t('المحتوى والنشر بموافقة'), '') . '<div class="mk-tags"><span>Claude</span><span>ChatGPT</span><span>' . e(t('قاعدة المعرفة')) . '</span></div>';
-  }
-};
-foreach ($groups as $gi => $g): $x = $sx[$gi]; ?>
-  <div id="sx-<?= $gi ?>" role="tabpanel" aria-labelledby="sxt-<?= $gi ?>" class="sx scroll-mt-20<?= $gi % 2 ? ' sx-alt' : '' ?><?= $gi ? '' : ' on' ?>" style="--c1:<?= $x[2] ?>;--c2:<?= $x[3] ?>">
-    <div class="max-w-6xl mx-auto px-4 sx-in">
-      <div data-reveal class="min-w-0">
-        <span class="sx-eye"><?= $ic($g[0], 'w-4 h-4') ?><?= e($g[1]) ?> · <?= count($g[2]) ?></span>
-        <h2 class="sx-h"><?= e($x[0]) ?></h2>
-        <p class="sx-p"><?= e($x[1]) ?></p>
-        <div class="sx-list"><?php foreach ($g[2] as $f): ?><div><span class="sx-ic"><?= $ic($f[0], 'w-4 h-4') ?></span><div><b><?= e($f[1]) ?></b><small><?= e($f[2]) ?></small></div></div><?php endforeach; ?></div>
-      </div>
-      <div data-reveal class="sx-vis"><div class="sx-glow"></div><div class="mk" role="img" aria-label="<?= e(t('مثال توضيحي لقسم %s', $g[1])) ?>"><div aria-hidden="true"><span class="lp-ex"><?= e(t('مثال توضيحي')) ?></span><?= $mock($gi) ?></div></div></div>
-    </div>
-  </div>
-<?php endforeach; ?>
+$pil = ['find' => $l('اكتشاف الفرص', 'Find opportunities'), 'make' => $l('المحتوى والنشر', 'Content and publishing'), 'grow' => $l('التسويق والقياس', 'Marketing and measurement'), 'talk' => $l('التواصل', 'Conversations'), 'sell' => $l('المبيعات', 'Sales'), 'ai' => $l('الذكاء والتكامل', 'AI and integrations')];
+
+/* العرض الأول: فرصة واحدة تمر بالمراحل الخمس، حسب نشاط الزائر */
+$sar = $l('ر.س', 'SAR');
+$ind = [
+    ['n' => $l('تقنية المعلومات', 'IT services'), 't' => $l('توريد وتشغيل شبكة لمبنى إداري', 'Supply and run a network for an office building'), 'w' => $l('الرياض', 'Riyadh'), 'd' => 9, 'y' => [$l('نشاطك يشمل الشبكات', 'Your services include networking'), $l('نفذتم مشروعًا مشابهًا', 'You delivered a similar project'), $l('المدينة ضمن نطاق عملك', 'The city is in your service area')],
+        'p' => $l("انقطاع الشبكة ساعة واحدة يوقف فريقًا كاملًا.\n\nقبل أن تختار مورد شبكتك، اسأله ثلاثة أسئلة:\n• من يرد عليك بعد التشغيل؟\n• كم يستغرق تبديل القطعة المعطلة؟\n• هل المخططات ملك لك؟", "One hour of downtime stops a whole team.\n\nBefore you pick a network supplier, ask three questions:\n• Who answers after go-live?\n• How long does it take to swap a failed part?\n• Do you own the diagrams?"),
+        'a' => $l('مديرو تقنية المعلومات في الرياض', 'IT managers in Riyadh'), 'q' => $l('هل يشمل العرض الدعم بعد التشغيل؟', 'Does the offer include support after go-live?'), 'r' => $l('نعم، يشمل دعمًا لمدة سنة وفق ملف خدماتنا. هل أرسل لك تفاصيل مستويات الدعم؟', 'Yes, it includes one year of support, as set out in our service file. Shall I send you the support levels?'), 'i' => [[$l('أجهزة الشبكة', 'Network equipment'), 310000], [$l('التركيب والتشغيل', 'Installation and setup'), 95000], [$l('دعم سنة', 'One year of support'), 55000]]],
+    ['n' => $l('المقاولات', 'Contracting'), 't' => $l('ترميم وصيانة مدرسة', 'Renovate and maintain a school'), 'w' => $l('جدة', 'Jeddah'), 'd' => 14, 'y' => [$l('تصنيفك يغطي أعمال المباني', 'Your classification covers building works'), $l('القيمة ضمن حدود مشاريعك', 'The value is within your project range'), $l('الموعد يكفي لإعداد العرض', 'There is time to prepare a bid')],
+        'p' => $l("إجازة الصيف قصيرة، وترميم المدرسة لا ينتظر.\n\nهكذا نقسّم العمل على ثمانية أسابيع:\n• أسبوعان للكهرباء والسباكة\n• أربعة للتشطيبات\n• أسبوعان للاختبار والتسليم", "Summer break is short, and a school renovation can’t wait.\n\nHere is how we split eight weeks:\n• Two for electrical and plumbing\n• Four for finishes\n• Two for testing and handover"),
+        'a' => $l('مديرو المرافق والمشاريع في جدة', 'Facilities and project managers in Jeddah'), 'q' => $l('متى يمكنكم معاينة الموقع؟', 'When can you visit the site?'), 'r' => $l('مواعيد المعاينة المتاحة هذا الأسبوع: الثلاثاء 10 صباحًا أو الأربعاء 1 ظهرًا. أيهما يناسبك؟', 'Site visits open this week: Tuesday 10 AM or Wednesday 1 PM. Which suits you?'), 'i' => [[$l('أعمال كهرباء وسباكة', 'Electrical and plumbing'), 280000], [$l('تشطيبات', 'Finishes'), 420000], [$l('صيانة سنة', 'One year of maintenance'), 90000]]],
+    ['n' => $l('المستلزمات الطبية', 'Medical supplies'), 't' => $l('توريد أجهزة تعقيم لمستشفى', 'Supply sterilizers to a hospital'), 'w' => $l('الدمام', 'Dammam'), 'd' => 6, 'y' => [$l('الأجهزة ضمن قائمة منتجاتك', 'The devices are in your product list'), $l('لديك مورد معتمد لها', 'You have an approved vendor for them'), $l('الجهة اشترت من هذا الصنف سابقًا', 'The buyer has purchased this category before')],
+        'p' => $l("جهاز التعقيم لا يُشترى بالسعر وحده.\n\nراجع قبل الشراء:\n• سعة الدورة الواحدة مقابل حجم العمل اليومي\n• توفر قطع الغيار داخل المملكة\n• تدريب الفريق على التشغيل", "Price alone shouldn’t decide a sterilizer purchase.\n\nCheck before you buy:\n• Cycle capacity against your daily load\n• Spare parts available in the Kingdom\n• Training for the team"),
+        'a' => $l('مديرو المشتريات في المستشفيات', 'Hospital procurement managers'), 'q' => $l('كم مدة التوريد؟', 'How long is delivery?'), 'r' => $l('مدة التوريد المسجلة في ملف المنتج أربعة أسابيع من أمر الشراء، ويشمل السعر التركيب والتدريب.', 'The product file lists four weeks from the purchase order. The price covers installation and training.'), 'i' => [[$l('أجهزة تعقيم', 'Sterilizers'), 360000], [$l('تركيب وتدريب', 'Installation and training'), 40000], [$l('عقد صيانة', 'Maintenance contract'), 48000]]],
+    ['n' => $l('الخدمات اللوجستية', 'Logistics'), 't' => $l('نقل وتوزيع مواد بين المدن', 'Transport and distribute goods between cities'), 'w' => $l('المدينة المنورة', 'Madinah'), 'd' => 11, 'y' => [$l('المسارات ضمن شبكتك', 'The routes are in your network'), $l('أسطولك يغطي الحمولة المطلوبة', 'Your fleet covers the required load'), $l('مدة العقد تناسب طاقتك', 'The contract length fits your capacity')],
+        'p' => $l("الشحنة المتأخرة تكلّف أكثر من أجرة النقل.\n\nما نرسله للعميل مع كل رحلة:\n• وقت الانطلاق\n• موقع الشاحنة\n• صورة إثبات التسليم", "A late shipment costs more than the freight.\n\nWhat our customers get with every trip:\n• Departure time\n• Truck location\n• Photo proof of delivery"),
+        'a' => $l('مديرو سلاسل الإمداد', 'Supply chain managers'), 'q' => $l('هل يمكن تتبع الشحنات؟', 'Can we track shipments?'), 'r' => $l('نعم، يصلك رابط تتبع مع كل رحلة وصورة إثبات عند التسليم. هل ترغب في رحلة تجريبية؟', 'Yes. You get a tracking link with each trip and a photo on delivery. Would you like a trial run?'), 'i' => [[$l('نقل شهري', 'Monthly transport'), 240000], [$l('تخزين مؤقت', 'Short-term storage'), 60000], [$l('تأمين الحمولة', 'Cargo insurance'), 18000]]],
+];
+$steps = [['find', $l('اكتشف', 'Find')], ['make', $l('اصنع', 'Create')], ['grow', $l('روّج', 'Promote')], ['talk', $l('تواصل', 'Talk')], ['sell', $l('بِع', 'Sell')]];
+$D = ['ind' => $ind, 'cur' => $sar, 'ar' => $ar, 'x' => [
+    'fit' => $l('أسباب المطابقة', 'Why it fits'), 'close' => $l('تُغلق بعد', 'Closes in'), 'days' => $l('يومًا', 'days'), 'days2' => $l('أيام', 'days'), 'city' => $l('المدينة', 'City'), 'buyer' => $l('الجهة', 'Buyer'), 'gov' => $l('جهة حكومية', 'Government entity'),
+    'b' => [$l('أضفها إلى الفرص', 'Add to opportunities'), $l('جدول المنشور', 'Schedule the post'), $l('أرسل للموافقة', 'Send for approval'), $l('أرسل الرد', 'Send the reply'), $l('موافقة العميل على العرض', 'Customer accepts the quote')], 'again' => $l('ابدأ من جديد', 'Start again'),
+    'log' => [$l('أُضيفت المنافسة إلى الفرص', 'Tender added to opportunities'), $l('جُدول منشور على LinkedIn', 'LinkedIn post scheduled'), $l('أُرسلت الحملة لموافقة المدير', 'Campaign sent to the manager for approval'), $l('أُرسل الرد وسُجّل عميل جديد', 'Reply sent and new lead recorded'), $l('وافق العميل على العرض', 'Customer accepted the quote')], 'who' => [$l('المنافسات', 'Tenders'), $l('المحتوى', 'Content'), $l('الإعلانات', 'Ads'), $l('الرسائل', 'Inbox'), $l('المبيعات', 'Sales')], 'wait' => $l('لم تبدأ بعد', 'Not started'), 'now' => $l('الآن', 'Now'),
+    'draft' => $l('مسودة LinkedIn من ملف شركتك', 'LinkedIn draft, written from your company file'), 'aud' => $l('الجمهور', 'Audience'), 'daily' => $l('الميزانية اليومية', 'Daily budget'), 'dur' => $l('المدة', 'Duration'), 'max' => $l('أقصى إنفاق', 'Maximum spend'), 'chan' => $l('المنصات', 'Platforms'), 'nochan' => $l('اختر منصة واحدة على الأقل', 'Choose at least one platform'), 'appr' => $l('لا يبدأ الصرف قبل موافقة المدير.', 'No money is spent before a manager approves.'),
+    'src' => $l('الرد من: ملف الخدمات', 'Reply based on: service file'), 'lead' => $l('عميل من الحملة', 'Lead from the campaign'), 'edit' => $l('الرد المقترح، ويمكنك تعديله', 'Suggested reply. Edit it if you like'), 'quote' => $l('عرض سعر', 'Quote'), 'total' => $l('الإجمالي', 'Total'), 'open' => $l('فتح العميل العرض', 'Customer opened the quote'), 'done' => $l('تم الاعتماد', 'Accepted'), 'won' => $l('من منافسة إلى صفقة، في سجل واحد.', 'From tender to deal, in one record.'),
+],
+'stu' => [ // نصوص المثال تبقى بلغتها ولهجتها في الواجهتين
+    ['ar', "كل عميل ينتظر ردًا هو صفقة قد تذهب لغيرك.\n\nجمعنا رسائل الشركة من واتساب والبريد ومنصات التواصل في مكان واحد، فصار الفريق يعرف من ينتظر، ومنذ متى، ومن المسؤول عنه.\n\nما أول شيء تراجعه كل صباح؟", 'كل عميل ينتظر ردًا هو صفقة قد تذهب لغيرك. اجمع رسائلك في مكان واحد.'],
+    ['ar', "العميل اللي ينتظر ردك، ينتظره غيرك بعد.\n\nصارت رسايل الشركة كلها في مكان واحد: واتساب والبريد والسوشال. الفريق يعرف مين ينتظر، ومن متى، ومين المسؤول عنه.\n\nوش أول شي تشيّك عليه كل صباح؟", 'العميل اللي ينتظر ردك، ينتظره غيرك بعد. خل رسايلك كلها في مكان واحد.'],
+    ['ar', "العميل اللي مستني ردك، في غيرك مستنيه.\n\nلمّينا رسايل الشركة كلها في مكان واحد: واتساب والإيميل والسوشيال. الفريق بقى عارف مين مستني، ومن إمتى، ومين المسؤول عنه.\n\nإيه أول حاجة بتبص عليها الصبح؟", 'العميل اللي مستني ردك، في غيرك مستنيه. لمّ رسايلك كلها في مكان واحد.'],
+    ['en', "A customer waiting for a reply is a deal someone else can win.\n\nWe brought our WhatsApp, email and social messages into one place. Now the team knows who is waiting, since when, and who owns it.\n\nWhat do you check first every morning?", 'A customer waiting for a reply is a deal someone else can win. Bring your messages into one place.'],
+],
+'sx' => ['name' => $l('شركتك', 'Your company'), 'chars' => $l('حرف', 'characters'), 'of' => $l('من', 'of'), 'set' => $l('جُدول ليوم %s', 'Scheduled for %s'), 'pick' => $l('اختر يومًا لجدولة المنشور', 'Choose a day to schedule the post'), 'img' => $l('الرسائل في مكان واحد', 'All messages in one place')],
+'pipe' => ['s' => [$l('جديد', 'New'), $l('تواصل', 'Contacted'), $l('عرض سعر', 'Quoted'), $l('مكسوب', 'Won')], 'c' => [[$l('شركة نقل', 'Transport company'), 0, 42000, 0], [$l('مجموعة عيادات', 'Clinic group'), 1, 65000, 1], [$l('مصنع أغذية', 'Food factory'), 2, 88000, 2], [$l('مكتب هندسي', 'Engineering office'), 0, 27000, 3], [$l('سلسلة مقاهٍ', 'Café chain'), 1, 36000, 0]], 'src' => [$l('إعلان LinkedIn', 'LinkedIn ad'), $l('نموذج الموقع', 'Website form'), $l('منافسة', 'Tender'), $l('واتساب', 'WhatsApp')], 'next' => $l('انقل «%1$s» إلى %2$s', 'Move “%1$s” to %2$s'), 'none' => $l('انقل عميلًا إلى «مكسوب» لترى مصدر المبيعات.', 'Move a lead to “Won” to see where sales come from.'), 'moved' => $l('انتقل «%1$s» إلى %2$s', '“%1$s” moved to %2$s')],
+'inb' => [
+    ['w', $l('سارة', 'Sara'), $l('كم سعر باقة الصيانة السنوية؟', 'How much is the yearly maintenance plan?'), [$l('طلب سعر', 'Price request'), $l('محايد', 'Neutral')], $l('السعر يعتمد على عدد الأجهزة، والباقات الثلاث في ملف خدماتنا. كم جهازًا لديكم لأرسل العرض المناسب؟', 'It depends on the number of devices, and our service file lists three plans. How many devices do you have, so I can send the right quote?'), $l('من: ملف الخدمات، صفحة الباقات', 'From: service file, plans page'), 1],
+    ['instagram', $l('ماجد', 'Majed'), $l('طلبت من أسبوع ولم يصلني شيء!', 'I ordered a week ago and nothing has arrived!'), [$l('شكوى', 'Complaint'), $l('منزعج', 'Upset')], $l('نعتذر عن التأخير. حوّلت طلبك إلى زميل في خدمة العملاء ليتابعه معك الآن.', 'I’m sorry about the delay. I’ve passed your order to a colleague in customer care, who will follow up with you now.'), $l('حُوّلت إلى موظف، لأن الشكاوى لا يُغلقها المساعد', 'Handed to a person, because the assistant does not close complaints'), 2],
+    ['facebook', $l('حساب مجهول', 'Unknown account'), $l('اربح آيفون الآن، اضغط الرابط', 'Win an iPhone now, click the link'), [$l('مزعج', 'Spam'), '-'], '', $l('أُخفي التعليق، ويمكنك إظهاره في أي وقت', 'Comment hidden. You can show it again at any time'), 3],
+    ['linkedin', $l('هند', 'Hind'), $l('هل تعملون في الكويت؟', 'Do you work in Kuwait?'), [$l('استفسار', 'Question'), $l('مهتم', 'Interested')], $l('لا أجد في ملفاتنا ما يؤكد تغطية الكويت. سأسأل الفريق وأعود إليك اليوم.', 'I can’t find anything in our files that confirms we cover Kuwait. I’ll ask the team and get back to you today.'), $l('لا توجد معلومة مؤكدة، فلم يخمّن المساعد', 'No confirmed information, so the assistant did not guess'), 2],
+], 'ix' => ['int' => $l('النوع', 'Type'), 'mood' => $l('المشاعر', 'Sentiment'), 'st' => ['', $l('رد مقترح', 'Suggested reply'), $l('محوّلة إلى موظف', 'Handed to a person'), $l('مخفي', 'Hidden')], 'none' => $l('لا يحتاج إلى رد.', 'No reply needed.')],
+'ask' => [
+    [$l('ما المنافسات التي تستحق التقديم هذا الأسبوع؟', 'Which tenders are worth bidding on this week?'), [$l('قرأ المنافسات المفتوحة', 'Read the open tenders'), $l('قارنها بملف شركتك', 'Compared them with your company file')], $l('ثلاث منافسات تطابق نشاطك. أقربها يُغلق بعد 6 أيام، وتحتاج إلى شهادة منتهية في ملفاتك، فابدأ بتجديدها.', 'Three tenders match your business. The nearest closes in 6 days and needs a certificate that has expired in your files, so renew that first.'), ''],
+    [$l('من العملاء الذين نسينا متابعتهم؟', 'Which customers did we forget to follow up with?'), [$l('راجع مراحل العملاء', 'Checked the customer stages'), $l('قرأ آخر الرسائل', 'Read the latest messages')], $l('أربعة عملاء طلبوا عرض سعر ولم يصلهم رد منذ أسبوع. جهّزت رسالة لكل واحد بحسب آخر محادثة.', 'Four customers asked for a quote and have waited a week. I drafted a message for each, based on your last conversation.'), $l('إرسال 4 رسائل', 'Send 4 messages')],
+    [$l('أوقف الحملة الأعلى تكلفة', 'Pause the most expensive campaign'), [$l('قرأ نتائج الحملات', 'Read campaign results'), $l('رتّبها حسب تكلفة العميل', 'Ranked them by cost per lead')], $l('حملة «عرض الصيف» هي الأعلى تكلفة لكل عميل. سأوقفها بعد موافقتك.', '“Summer offer” has the highest cost per lead. I’ll pause it once you approve.'), $l('إيقاف الحملة', 'Pause the campaign')],
+    [$l('اكتب خطة محتوى لشهر رمضان', 'Write a content plan for Ramadan'), [$l('قرأ هوية الشركة وخدماتها', 'Read your brand and services'), $l('كتب 12 فكرة', 'Wrote 12 ideas')], $l('الخطة جاهزة كمسودات في تقويمك: 12 منشورًا على أربعة أسابيع. لن يُنشر شيء قبل مراجعتك.', 'The plan is in your calendar as drafts: 12 posts over four weeks. Nothing goes out before you review it.'), $l('حفظ المسودات', 'Save the drafts')],
+], 'ax' => ['ok' => $l('وافقت', 'Approved'), 'sim' => $l('تمت الموافقة في المثال. لم يُنفّذ شيء حقيقي.', 'Approved in this example. Nothing real was carried out.'), 'need' => $l('ينتظر موافقتك', 'Waiting for your approval')],
+];
+$ag = [
+    [$l('المحتوى', 'Content'), $l('يكتب خطة أسبوعية ومسودات منشورات من هوية شركتك.', 'Writes a weekly plan and post drafts from your brand.'), $l('مراجعة الخطة قبل جدولتها', 'You review the plan before it is scheduled')],
+    [$l('النشر', 'Publishing'), $l('ينظّم التقويم والطوابير ويقترح أفضل الأوقات.', 'Organizes the calendar and queues and suggests the best times.'), $l('الموافقة على النشر', 'You approve what goes out')],
+    [$l('الإعلانات', 'Ads'), $l('يتابع نتائج الحملات وينبّه عند ارتفاع التكلفة.', 'Watches campaign results and warns you when costs rise.'), $l('أي تغيير في الميزانية', 'You approve any budget change')],
+    [$l('التحليلات', 'Analytics'), $l('يلخّص الأداء ويوضّح ما تغيّر ولماذا.', 'Sums up performance and explains what changed and why.'), $l('اختيار الهدف التالي', 'You choose the next goal')],
+    [$l('المنافسات', 'Tenders'), $l('يطابق المنافسات الجديدة مع نشاطك ويرتّبها حسب الموعد.', 'Matches new tenders with your business and sorts them by deadline.'), $l('قرار التقديم', 'You decide whether to bid')],
+    [$l('العملاء', 'CRM'), $l('يقترح من تتابع اليوم ويلخّص آخر تواصل.', 'Suggests who to follow up with today and sums up the last contact.'), $l('التواصل مع العميل', 'You contact the customer')],
+    [$l('الأتمتة', 'Automation'), $l('ينفّذ القواعد التي تضعها: شرط، ثم انتظار، ثم إجراء.', 'Runs the rules you set: a condition, a wait, then an action.'), $l('تفعيل كل قاعدة', 'You switch each rule on')],
+    [$l('التواصل', 'Communications'), $l('يصنّف الرسائل ويقترح الرد من قاعدة المعرفة.', 'Sorts messages and suggests replies from your knowledge base.'), $l('الشكاوى والأسئلة بلا إجابة مؤكدة', 'You handle complaints and questions without a confirmed answer')],
+];
+$faq = [
+    [$l('هل التحليل مجاني؟', 'Is the analysis free?'), $l('نعم، بلا تسجيل ولا بطاقة، وبعدد محدود من التحليلات في اليوم. يظهر التقرير في متصفحك.', 'Yes, with no sign-up or card, and a limited number of analyses per day. The report appears in your browser.')],
+    [$l('من أين تأتي بيانات المنافسات؟', 'Where does the tender data come from?'), $l('من منصة اعتماد ومن بوابات منافسات في دول عربية أخرى، وتُحدَّث يوميًا.', 'From Etimad and tender portals in other Arab countries, updated daily.')],
+    [$l('هل ينفّذ الذكاء الاصطناعي شيئًا دون علمي؟', 'Does the AI act without my knowledge?'), $l('أنت تحدد ما يقرؤه المساعد وما ينفّذه، وما يحتاج إلى موافقة. كل إجراء مسجّل، ويمكنك إيقافه في أي وقت.', 'You decide what the assistant can read, what it can do and what needs approval. Every action is logged, and you can switch it off at any time.')],
+    [$l('هل يخترع المساعد أسعارًا أو معلومات؟', 'Can the assistant make up prices or facts?'), $l('الردود مبنية على ملفات شركتك، مع قواعد تمنع اختراع الأسعار. وعندما لا يجد معلومة مؤكدة يحوّل المحادثة إلى موظف. راجع ردوده بانتظام كما تراجع أي أداة ذكاء اصطناعي.', 'Replies are based on your company files, with rules against inventing prices. When it can’t find a confirmed answer, it hands over to a person. Review its replies regularly, as you would with any AI tool.')],
+    [$l('هل أحتاج إلى كل الأقسام؟', 'Do I need every section?'), $l('لا. فعّل ما تحتاجه، وتختفي باقي الأقسام من القائمة.', 'No. Turn on what you need, and the rest stays out of your menu.')],
+    [$l('كيف تُحفظ بياناتي؟', 'How is my data kept?'), $l('لكل شركة مساحة منفصلة، ولكل موظف صلاحيات حسب دوره، ومفاتيح الربط محفوظة مشفّرة. ويمكنك تفعيل التحقق بخطوتين.', 'Each company has a separate workspace, each member has role-based permissions, and connection keys are stored encrypted. You can turn on two-step verification.')],
+];
+$nets = array_values(array_intersect(['facebook', 'instagram', 'linkedin', 'twitter', 'tiktok', 'youtube', 'pinterest', 'threads', 'bluesky', 'reddit', 'telegram', 'whatsapp', 'googlebusiness', 'snapchat', 'discord', 'slack'], array_keys(platform_icons())));
+$D['ico'] = []; foreach (['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'whatsapp'] as $k) $D['ico'][$k === 'whatsapp' ? 'w' : $k] = platform_icon($k, 'hn-pi');
+$title = $l('نظام تشغيل نمو الأعمال بالذكاء الاصطناعي', 'AI-Powered Business Growth OS'); $desc = $l('منصة موحدة لاكتشاف الفرص، وصناعة المحتوى، وإدارة التسويق، والتواصل مع العملاء، وتحويل الفرص إلى مبيعات.', 'One platform to find opportunities, create content, manage marketing, talk to customers and turn opportunities into sales.');
+$logo = function (int $h) use ($siteName) { return ($b = brand_logo($h)) !== '' ? $b : '<b>' . e($siteName) . '</b>'; };
+$form = function (string $id) use ($l, $ar) { ?>
+  <form <?= $id === 'a' ? 'id="start" ' : '' ?>class="hn-form" method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data"><?= csrf_field() ?>
+    <div class="hn-url"><label for="hu-<?= $id ?>"><?= e($l('رابط موقع شركتك', 'Your company website')) ?></label><input id="hu-<?= $id ?>" name="u" required maxlength="300" dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com"><button><?= e($l('حلّل شركتي مجانًا', 'Analyze my company free')) ?></button></div>
+    <?php if ($id === 'a'): ?><details class="hn-more"><summary><?= e($l('السوق واللغة وملف الشركة', 'Market, language and company file')) ?></summary><div>
+      <div><span class="hn-lb"><?= e(t('السوق المستهدف')) ?></span><?= grow_country_picker('SA', 'light') ?></div>
+      <div><label class="hn-lb" for="hl"><?= e(t('لغة التقرير')) ?></label><select id="hl" name="l"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= e($k) ?>"<?= $k === ($ar ? 'ar' : 'en') ? ' selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
+      <div><label class="hn-lb" for="hf"><?= e($l('ملف الشركة (اختياري)', 'Company file (optional)')) ?></label><input id="hf" type="file" name="f" accept=".pdf,.docx,.pptx,.txt" data-msg="<?= e(t('حجم الملف أكبر من 15 ميجابايت.')) ?>"></div>
+    </div></details><?php else: ?><input type="hidden" name="l" value="<?= $ar ? 'ar' : 'en' ?>"><input type="hidden" name="c" value="SA"><?php endif; ?>
+  </form><?php };
+$hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); };
+?><!doctype html>
+<?= html_open() ?>
+<head>
+<?php page_head($siteName . ' · ' . $title, 'assets/home-base.css'); ?>
+<meta name="description" content="<?= e($desc) ?>">
+<?php if ($hb): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
+<meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName . ' · ' . $title) ?>"><meta property="og:description" content="<?= e($desc) ?>">
+<script>document.documentElement.classList.add('js');</script>
+<link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>">
+<?= grow_picker_css() ?>
+<noscript><style>#studio,#sales,#inbox,#assistant,#journey{display:none}</style></noscript>
+</head>
+<body class="hn">
+<a class="hn-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
+<header class="hn-head"><div class="hn-w">
+  <a class="lgw" href="<?= e(url('home')) ?>"><span class="hn-logo"><?= $logo(36) ?></span><span class="pwb" dir="ltr">by <b>Navid</b></span></a>
+  <nav aria-label="<?= e(t('أقسام الصفحة')) ?>">
+    <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?><div class="hn-mp"><?= pref_switch() ?></div></div></details>
+    <a href="#market"><?= e($l('السوق', 'Market')) ?></a><a href="#studio"><?= e($l('المحتوى', 'Content')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#assistant"><?= e($l('المساعد', 'Assistant')) ?></a><a href="#faq"><?= e(t('الأسئلة')) ?></a>
+  </nav>
+  <div class="hn-act"><div class="hn-pref"><?= pref_switch() ?></div><a class="hn-in" href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a class="hn-b" href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?></div>
+</div></header>
+<main id="main">
+
+<section class="hn-hero hn-w">
+  <h1><?= $ar ? 'نظام تشغيل نمو الأعمال <span>بالذكاء الاصطناعي</span>' : 'The AI-powered <span>Business Growth OS</span>' ?></h1>
+  <p><?= e($desc) ?></p>
+  <?php if ($growOn): $form('a'); ?><p class="hn-note"><?= e($l('بلا تسجيل. تقرير بمنافسات في مجالك، وشركات قد تشتري منك، وفحص لموقعك.', 'No sign-up. A report with tenders in your field, companies that may buy from you, and a check of your site.')) ?></p><?php else: ?><a class="hn-b hn-big" href="<?= e($reg) ?>"><?= e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) ?></a><?php endif; ?>
 </section>
 
-<!-- ============ المخطّط الدائري ============ -->
-<section class="relative overflow-hidden border-y border-ink-100 bg-white">
-  <div class="absolute inset-0 opacity-50" style="background-image:radial-gradient(circle at 1px 1px,rgba(148,184,166,.18) 1px,transparent 0);background-size:22px 22px"></div>
-  <div class="relative max-w-6xl mx-auto px-4 py-20 grid lg:grid-cols-2 gap-12 items-center">
-    <div data-reveal="right">
-      <span class="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-xs font-semibold px-3 py-1"><?= e(t('منظومة واحدة')) ?></span>
-      <h2 class="mt-5 text-3xl font-extrabold text-ink-900"><?= e(t('ستة أقسام تدور حول مركز واحد: شركتك')) ?></h2>
-      <p class="mt-4 text-ink-600 leading-relaxed"><?= e(t('كل قسم يغذّي الباقي من نفس ملف الشركة ونفس البيانات: الفرص تتحوّل لعملاء، والعملاء لمحتوى ونشر، والنشر لرسائل ونتائج - بلا نسخ ولصق بين أدوات متفرقة.')) ?></p>
-      <ul class="mt-6 grid sm:grid-cols-2 gap-3">
-        <?php foreach ($groups as $g): ?>
-          <li data-h3 class="flex items-center gap-3 text-sm text-ink-700"><span class="w-8 h-8 rounded-xl bg-brand-50 text-brand-600 grid place-items-center shrink-0"><?= $ic($g[0], 'w-4 h-4') ?></span><b class="font-semibold"><?= e($g[1]) ?></b></li>
-        <?php endforeach; ?>
-      </ul>
-    </div>
-    <div data-reveal="left" class="diag min-w-0">
-      <svg viewBox="0 0 600 410" class="w-full h-auto" role="img" aria-label="<?= e(t('مخطط الأقسام حول المنصة')) ?>">
-        <defs>
-          <linearGradient id="lpHub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#078248"/><stop offset="1" stop-color="#0CD273"/></linearGradient>
-          <radialGradient id="lpNode" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#EAFBF2"/><stop offset="1" stop-color="#CFF6E1"/></radialGradient>
-        </defs>
-        <?php foreach ($diag as $di => $d): ?>
-          <line class="spoke" x1="<?= $cx ?>" y1="<?= $cy ?>" x2="<?= $d[0] ?>" y2="<?= $d[1] ?>" pathLength="1" stroke-dasharray="1" stroke="#A0ECC3" stroke-width="2" stroke-linecap="round" style="transition-delay:<?= $di * 90 ?>ms"></line>
-        <?php endforeach; ?>
-        <g class="hub"><circle cx="<?= $cx ?>" cy="<?= $cy ?>" r="50" fill="url(#lpHub)"/><circle cx="<?= $cx ?>" cy="<?= $cy ?>" r="50" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><?php $hubW = preg_split('/\s+/', trim(t('شركتك'))); ?><text x="<?= $cx ?>" y="<?= $cy + (count($hubW) > 1 ? -2 : 6) ?>" text-anchor="middle" fill="#fff" font-size="<?= count($hubW) > 1 ? 14 : 17 ?>" font-weight="800"><?php foreach ($hubW as $wi => $w): ?><tspan x="<?= $cx ?>"<?= $wi ? ' dy="16"' : '' ?>><?= e($w) ?></tspan><?php endforeach; ?></text></g>
-        <?php foreach ($diag as $di => $d): $ly = $d[1] <= $cy ? $d[1] + 52 : $d[1] - 44; ?>
-          <g class="node" style="transition-delay:<?= $di * 90 + 420 ?>ms">
-            <circle cx="<?= $d[0] ?>" cy="<?= $d[1] ?>" r="34" fill="url(#lpNode)" stroke="#C3FADE" stroke-width="1.5"/>
-            <svg x="<?= $d[0] - 15 ?>" y="<?= $d[1] - 15 ?>" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#078248" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="<?= $d[2] ?>"/></svg>
-            <text class="nlabel" x="<?= $d[0] ?>" y="<?= $ly ?>" text-anchor="middle"><?= e($d[3]) ?></text>
-          </g>
-        <?php endforeach; ?>
-      </svg>
-      <div id="hub3" class="hub3" hidden><canvas aria-hidden="true"></canvas><b class="h3-c"><?= e(t('شركتك')) ?></b><?php foreach ($groups as $gi => $g): ?><a class="h3-i" href="#sx-<?= $gi ?>"><i><?= $ic($g[0], 'w-5 h-5') ?></i><span><?= e($g[1]) ?></span></a><?php endforeach; ?></div>
-    </div>
-  </div>
+<section class="hn-w hn-demo" id="journey" aria-labelledby="h-j">
+  <div class="hn-dh"><h2 id="h-j"><?= e($l('جرّبه: فرصة واحدة من الاكتشاف إلى البيع', 'Try it: one opportunity, from discovery to sale')) ?></h2>
+    <div class="hn-seg" role="group" aria-label="<?= e($l('نشاط الشركة', 'Business type')) ?>" id="jInd"><?php foreach ($ind as $i => $x): ?><button type="button" aria-pressed="<?= $i ? 'false' : 'true' ?>" data-i="<?= $i ?>"><?= e($x['n']) ?></button><?php endforeach; ?></div></div>
+  <div class="hn-climb" role="tablist" aria-label="<?= e($l('مراحل الفرصة', 'Opportunity stages')) ?>" id="jTabs"><?php foreach ($steps as $i => $s): ?><button type="button" role="tab" id="jt<?= $i ?>" aria-controls="jPane" aria-selected="<?= $i ? 'false' : 'true' ?>" tabindex="<?= $i ? -1 : 0 ?>" style="--n:<?= $i ?>"><?= $ic($P[$s[0]]) ?><span><?= e($s[1]) ?></span></button><?php endforeach; ?></div>
+  <div class="hn-win"><div class="hn-main" id="jPane" role="tabpanel" aria-labelledby="jt0"></div><aside><h3><?= e($l('سجل الفرصة', 'Opportunity record')) ?></h3><ol id="jLog"></ol><p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p></aside></div>
+  <p class="sr-only" aria-live="polite" id="say"></p>
 </section>
 
-<!-- ============ منصة واحدة تغني عن أدوات ============ -->
-<section class="max-w-6xl mx-auto px-4 py-20">
-  <div data-reveal class="text-center max-w-2xl mx-auto">
-    <h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('منصّة واحدة تغني عن أدوات كثيرة')) ?></h2>
-    <p class="mt-3 text-ink-600"><?= e(t('بدل اشتراكات متفرّقة لا تتكلّم مع بعضها - كل شيء في مكان واحد، بنفس البيانات والفريق.')) ?></p>
-  </div>
-  <div class="mt-10 flex flex-col lg:flex-row gap-6 items-center">
-    <div data-reveal class="flex flex-wrap gap-2.5 justify-center lg:justify-start lg:flex-1">
-      <?php foreach ($replaces as $ri => $rp): ?>
-        <span data-reveal data-reveal-delay="<?= $ri * 45 ?>" class="strike inline-flex items-center rounded-xl border border-ink-200 bg-ink-50 px-3.5 py-2 text-sm font-medium text-ink-600"><?= e($rp) ?></span>
-      <?php endforeach; ?>
-    </div>
-    <div data-reveal data-reveal-delay="200" class="arrow hidden lg:flex items-center justify-center text-brand-400 shrink-0"><?= $ic('M5 12h14M13 6l6 6-6 6', 'w-9 h-9') ?></div>
-    <div data-reveal="scale" data-reveal-delay="300" class="card rounded-3xl p-6 text-center text-white shadow-2xl mx-auto" data-tilt style="background:linear-gradient(135deg,#078248,#0CD273)">
-      <span class="cic inline-grid w-14 h-14 rounded-2xl bg-white/15 place-items-center mx-auto mb-3"><?= $ic('M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', 'w-7 h-7') ?></span>
-      <div class="text-xl font-extrabold"><?= e($siteName) ?></div>
-      <div class="mt-1 text-sm" style="color:rgba(255,255,255,.85)"><?= e(t('اشتراك واحد · حساب واحد')) ?></div>
-    </div>
-  </div>
+<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2><ul><?php foreach ($nets as $n): ?><li class="hn-n-<?= e($n) ?>" title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul></div></section>
+
+<section class="hn-w hn-sec hn-two" id="market">
+  <div><h2><?= e($l('اعرف أين ينفق السوق قبل أن تتحرك', 'See where the market is spending before you move')) ?></h2>
+    <p><?= e($l('منافسات مفتوحة وعقود مرساة ومؤشرات إنفاق ومتابعة للمنافسين، مرتبطة بنشاط شركتك.', 'Open tenders, awarded contracts, spending indicators and competitor tracking, tied to what your company does.')) ?></p>
+    <?php if ($amN > 0): ?><p class="hn-num"><b><?= e(number_format($amN)) ?></b><span><?= e($l('منافسة مفتوحة الآن في', 'open tenders now, in')) ?> <?= count($amCo) ?> <?= e($l(count($amCo) > 2 && count($amCo) < 11 ? 'دول' : 'دولة', count($amCo) === 1 ? 'country' : 'countries')) ?></span></p>
+    <ul class="hn-co"><?php $mx = max($amCo); foreach (array_slice($amCo, 0, 6, true) as $c => $n): ?><li><span><?= e(function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c) ?></span><i style="--p:<?= max(2, (int)round($n / $mx * 100)) ?>%"></i><b><?= e(number_format($n)) ?></b></li><?php endforeach; ?></ul><?php endif; ?>
+    <a class="hn-ln" href="<?= e($start) ?>"><?= e($l('اعرف المنافسات في مجالك', 'Find tenders in your field')) ?></a></div>
+  <div id="hero-map" class="amap-box"><canvas id="amap" data-arab-map-data="assets/arab-map-data.js?v=<?= asset_v('assets/arab-map-data.js') ?>" data-arab-map="assets/arab-map.js?v=<?= asset_v('assets/arab-map.js') ?>" data-hint="<?= e(t('اسحب لتدوير الخريطة. كلما ارتفع العمود زادت المنافسات المفتوحة.')) ?>" data-none="<?= e(t('لا توجد منافسات مفتوحة الآن')) ?>" title="<?= e(t('مرّر على أي دولة لتعرف عدد منافساتها المفتوحة')) ?>" aria-label="<?= e(t('خريطة المنافسات المفتوحة في الدول العربية')) ?>" role="img" data-co="<?= e(json_encode($amCo)) ?>" data-feed="<?= e(json_encode($amFeed, JSON_UNESCAPED_UNICODE)) ?>" data-u="<?= e(t('منافسة مفتوحة')) ?>" data-new="<?= e(t('جديد')) ?>" data-names="<?= e(json_encode(array_combine($amCodes = ['SA','AE','KW','QA','BH','OM','YE','IQ','SY','JO','LB','PS','EG','SD','LY','TN','DZ','MA','MR','SO','DJ','KM'], array_map(fn($c) => function_exists('tnd_country_name') ? tnd_country_name($c, false) : $c, $amCodes)), JSON_UNESCAPED_UNICODE)) ?>" data-sect="<?= e(json_encode([t('تقنية'), t('إنشاءات'), t('طاقة'), t('صحة'), t('تجارة'), t('زراعة'), t('خدمات')], JSON_UNESCAPED_UNICODE)) ?>" data-dir="<?= lang() === 'ar' ? 'rtl' : 'ltr' ?>"></canvas></div>
 </section>
 
-<!-- ============ كيف يعمل (خط تقدّم مربوط بالتمرير) ============ -->
-<section id="how" class="bg-ink-50/60 border-y border-ink-100 scroll-mt-20">
-  <div class="max-w-6xl mx-auto px-4 py-20">
-    <div data-reveal class="text-center max-w-2xl mx-auto"><h2 class="text-3xl sm:text-4xl font-extrabold text-ink-900"><?= e(t('كيف يعمل')) ?></h2><p class="mt-3 text-ink-600"><?= e(t('أربع خطوات من رابط موقعك إلى قياس النتائج.')) ?></p></div>
-    <div class="relative mt-14" id="stepsBox">
-      <div class="steps-line hidden lg:block"><i id="stepsFill"></i></div>
-      <ol class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:pt-8">
-        <?php foreach ($steps as $i => $s): ?>
-          <li data-reveal data-reveal-delay="<?= $i * 90 ?>" class="step card relative rounded-3xl bg-white border border-ink-200 p-6" data-tilt><span class="step-dot w-11 h-11 rounded-full bg-gradient-to-br from-brand-600 to-cyan-500 text-white font-bold grid place-items-center"><?= $i + 1 ?></span>
-            <h3 class="mt-4 font-bold text-ink-900"><?= e($s[0]) ?></h3><p class="mt-2 text-sm text-ink-600 leading-relaxed"><?= e($s[1]) ?></p></li>
-        <?php endforeach; ?>
-      </ol>
-    </div>
-  </div>
+<section class="hn-soft" id="studio"><div class="hn-w hn-sec">
+  <h2><?= e($l('فكرة واحدة، ونص يناسب كل منصة', 'One idea, with the right text for each platform')) ?></h2><p class="hn-lead"><?= e($l('غيّر اللهجة والمنصة، ثم اختر يوم النشر.', 'Change the voice and platform, then pick a day to publish.')) ?></p>
+  <div class="hn-stu"><div>
+      <h3><?= e($l('اللغة واللهجة', 'Language and dialect')) ?></h3><div class="hn-seg" id="sV" role="group" aria-label="<?= e($l('اللغة واللهجة', 'Language and dialect')) ?>"><?php foreach ([$l('فصحى', 'Standard Arabic'), $l('سعودي', 'Saudi'), $l('مصري', 'Egyptian'), 'English'] as $i => $n): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i === ($ar ? 0 : 3) ? 'true' : 'false' ?>"><?= e($n) ?></button><?php endforeach; ?></div>
+      <h3><?= e($l('المنصة', 'Platform')) ?></h3><div class="hn-seg" id="sP" role="group" aria-label="<?= e($l('المنصة', 'Platform')) ?>"><?php foreach (['linkedin' => 'LinkedIn', 'twitter' => 'X', 'instagram' => 'Instagram', 'tiktok' => 'TikTok'] as $k => $n): ?><button type="button" data-p="<?= $k ?>" aria-pressed="<?= $k === 'linkedin' ? 'true' : 'false' ?>"><?= $D['ico'][$k] ?><?= $n ?></button><?php endforeach; ?></div>
+      <h3><?= e($l('يوم النشر', 'Publishing day')) ?></h3><div class="hn-week" id="sD" role="group" aria-label="<?= e($l('يوم النشر', 'Publishing day')) ?>"><?php foreach ($ar ? ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as $i => $n): ?><button type="button" aria-pressed="false" data-n="<?= e($n) ?>"><?= e($ar ? $n : substr($n, 0, 3)) ?><i></i></button><?php endforeach; ?></div><p class="hn-st" id="sS"></p>
+    </div><div class="hn-ph" id="sO"></div></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
+</div></section>
+
+<section class="hn-w hn-sec" id="sales">
+  <h2><?= e($l('اعرف أي تسويق يأتي بصفقات', 'See which marketing brings in deals')) ?></h2><p class="hn-lead"><?= e($l('اسحب العميل إلى مرحلته التالية أو اضغط السهم، وشاهد من أين تأتي المبيعات.', 'Drag a lead to its next stage or press the arrow, and see where sales come from.')) ?></p>
+  <div class="hn-pipe" id="pB"></div><div class="hn-src" id="pS" aria-live="polite"></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
 </section>
 
-<!-- ============ FAQ ============ -->
-<section id="faq" class="max-w-3xl mx-auto px-4 py-20 scroll-mt-20">
-  <h2 data-reveal class="text-3xl sm:text-4xl font-extrabold text-center text-ink-900"><?= e(t('الأسئلة الشائعة')) ?></h2>
-  <div class="mt-10 space-y-3">
-    <?php foreach ($faq as $qi => $q): ?>
-      <details data-reveal data-reveal-delay="<?= $qi * 55 ?>" class="faq rounded-2xl border border-ink-200 bg-white px-5 py-4 transition-colors hover:border-brand-200"><summary class="cursor-pointer list-none flex items-center gap-3 font-semibold text-ink-900"><span class="flex-1"><?= e($q[0]) ?></span><span class="chev transition text-ink-400"><?= $ic('M6 9l6 6 6-6', 'w-5 h-5') ?></span></summary><div class="ans"><div><p class="mt-3 text-sm text-ink-600 leading-relaxed"><?= e($q[1]) ?></p></div></div></details>
-    <?php endforeach; ?>
-  </div>
+<section class="hn-soft" id="inbox"><div class="hn-w hn-sec">
+  <h2><?= e($l('رد من ملفات شركتك، لا من التخمين', 'Replies from your company files, not guesses')) ?></h2><p class="hn-lead"><?= e($l('اختر رسالة لترى كيف تُصنَّف، وما الرد المقترح، ومصدره.', 'Pick a message to see how it is sorted, the suggested reply and where it came from.')) ?></p>
+  <div class="hn-inb"><div id="iL" role="group" aria-label="<?= e($l('الرسائل', 'Messages')) ?>"><?php foreach ($D['inb'] as $i => $m): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i ? 'false' : 'true' ?>"><?= $D['ico'][$m[0]] ?><span><b><?= e($m[1]) ?></b><small><?= e($m[2]) ?></small></span></button><?php endforeach; ?></div><div id="iO" aria-live="polite"></div></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
+</div></section>
+
+<section class="hn-dark" id="assistant"><div class="hn-w hn-sec hn-two">
+  <div><h2><?= e($l('شغّل شركتك من Claude أو ChatGPT', 'Run your company from Claude or ChatGPT')) ?></h2>
+    <p><?= e($l('اربط مساعدك مرة واحدة، فيقرأ منافساتك وعملاءك ومحتواك، وينفّذ ما تسمح به. جرّب سؤالًا:', 'Connect your assistant once. It reads your tenders, customers and content, and does what you allow. Try a question:')) ?></p>
+    <div class="hn-asks" id="aQ" role="group" aria-label="<?= e($l('أسئلة للتجربة', 'Questions to try')) ?>"><?php foreach ($D['ask'] as $i => $a): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i ? 'false' : 'true' ?>"><?= e($a[0]) ?></button><?php endforeach; ?></div></div>
+  <div><div class="hn-chat" id="aO" aria-live="polite"></div><p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p></div>
+</div></section>
+
+<section class="hn-w hn-sec" id="agents">
+  <h2><?= e($l('ثمانية وكلاء يجهّزون العمل، والقرار لك', 'Eight agents prepare the work. You decide')) ?></h2>
+  <div class="hn-ag"><?php foreach ($ag as $i => $a): ?><details name="ag"<?= $i === 0 ? ' open' : '' ?>><summary><?= e($a[0]) ?><?= $ic('M6 9l6 6 6-6') ?></summary><p><?= e($a[1]) ?></p><p><b><?= e($l('يبقى لك:', 'Stays with you:')) ?></b> <?= e($a[2]) ?></p></details><?php endforeach; ?></div>
 </section>
 
-<!-- ============ CTA أخير = نفس الفورم (آخر فرصة في الفانل) ============ -->
-<section class="max-w-6xl mx-auto px-4 pb-20">
-  <div data-reveal class="cta rounded-[2rem] p-8 sm:p-14 text-center relative" id="ctaBox" style="color:#fff">
-    <div class="absolute inset-0 opacity-20" style="background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.4) 1px,transparent 0);background-size:22px 22px"></div>
-    <h2 class="relative text-3xl sm:text-5xl font-extrabold"><?= e(t('ابدأ بتحليل مجاني لشركتك')) ?></h2>
-    <p class="relative mt-4 max-w-xl mx-auto text-lg" style="color:rgba(255,255,255,.88)"><?= e(t('اعرف المنافسات المفتوحة في مجالك والشركات التي قد تشتري منك.')) ?></p>
-    <?php if ($growOn): ?><form method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data" class="relative mt-8 max-w-xl mx-auto flex flex-col sm:flex-row gap-2 rounded-2xl p-2" style="background:rgba(255,255,255,.14)">
-      <?= csrf_field() ?><input type="hidden" name="l" value="<?= $lgDef ?>"><input type="hidden" name="c" value="SA">
-      <input name="u" required maxlength="300" dir="ltr" inputmode="url" placeholder="yourcompany.com" aria-label="<?= e(t('رابط موقع شركتك')) ?>" class="flex-1 min-w-0 rounded-xl px-4 py-3.5 text-ink-900 bg-white border-0">
-      <button class="btn-shine mag rounded-xl font-bold px-6 py-3.5 whitespace-nowrap" style="background:#fff;color:#078248"><?= e(t('حلّل شركتي مجانًا')) ?> <?= lang() === 'ar' ? '←' : '→' ?></button>
-    </form><?php endif; ?>
-    <?php if ($canReg): ?><a href="<?= e(url('register')) ?>" class="relative mt-5 inline-block text-sm underline underline-offset-4" style="color:rgba(255,255,255,.85)"><?= e(t('أو افتح حسابك مباشرة')) ?></a><?php endif; ?>
-  </div>
-</section>
+<section class="hn-soft" id="services"><div class="hn-w hn-sec">
+  <h2><?= e($l('كل خدمات المنصة', 'Everything in the platform')) ?></h2>
+  <div class="hn-find"><label class="sr-only" for="fQ"><?= e($l('ابحث في الخدمات', 'Search services')) ?></label><input id="fQ" type="search" placeholder="<?= e($l('ابحث: واتساب، عروض أسعار، تقارير', 'Search: WhatsApp, quotes, reports')) ?>"><div class="hn-seg" id="fC" role="group" aria-label="<?= e($l('الأقسام', 'Categories')) ?>"><button type="button" data-c="" aria-pressed="true"><?= e(t('الكل')) ?></button><?php foreach ($pil as $k => $n): ?><button type="button" data-c="<?= $k ?>" aria-pressed="false"><?= e($n) ?></button><?php endforeach; ?></div></div>
+  <ul class="hn-svc" id="fL"><?php foreach ($svc as $s): ?><li data-c="<?= $s[0] ?>"><?= $ic($P[$s[0]]) ?><div><h3><?= e($s[1]) ?></h3><p><?= e($s[2]) ?></p></div></li><?php endforeach; ?></ul>
+  <p class="hn-no" id="fN" hidden><?= e($l('لا توجد خدمة بهذا الاسم. جرّب كلمة أخرى أو اختر «الكل».', 'No service matches. Try another word or choose “All”.')) ?></p>
+</div></section>
 
+<section class="hn-w hn-sec hn-qa" id="faq"><h2><?= e(t('الأسئلة الشائعة')) ?></h2><div><?php foreach ($faq as $f): ?><details><summary><?= e($f[0]) ?><?= $ic('M6 9l6 6 6-6') ?></summary><p><?= e($f[1]) ?></p></details><?php endforeach; ?></div></section>
+
+<section class="hn-end"><div class="hn-w"><h2><?= e($l('ابدأ بموقع شركتك', 'Start with your company website')) ?></h2><p><?= e($l('اكتب الرابط، واعرف أول الفرص المناسبة لك.', 'Enter the link and see the first opportunities that fit you.')) ?></p><?php if ($growOn) $form('b'); if ($canReg): ?><a href="<?= e(url('register')) ?>"><?= e($l('أو أنشئ حسابك مباشرة', 'Or create your account now')) ?></a><?php endif; ?></div></section>
 </main>
-<footer class="lp-foot">
-  <div class="max-w-6xl mx-auto px-4 pt-12 pb-8">
-    <div class="lp-foot-g">
-      <div class="lp-foot-b"><a href="<?= e(url('home')) ?>" class="flex items-center gap-2 font-bold text-ink-900"><?php if (($bl = brand_logo(38)) !== ''): ?><?= $bl ?><?php else: ?><span class="w-9 h-9 rounded-xl bg-brand-600 text-white grid place-items-center"><?= e(mb_substr($siteName, 0, 1)) ?></span><?= e($siteName) ?><?php endif; ?></a>
-        <p class="mt-3 text-sm leading-relaxed text-ink-600 max-w-xs"><?= e(t('منصة واحدة للفرص والعملاء والمحتوى والنشر والتواصل والنتائج.')) ?></p></div>
-      <div><h3><?= e(t('المنصة')) ?></h3><ul><li><a href="#features"><?= e(t('المزايا')) ?></a></li><li><a href="#ai">Claude · ChatGPT</a></li><li><a href="#how"><?= e(t('كيف يعمل')) ?></a></li><li><a href="#faq"><?= e(t('الأسئلة الشائعة')) ?></a></li></ul></div>
-      <div><h3><?= e(t('ابدأ مجانًا')) ?></h3><ul><li><a href="<?= e($start) ?>"><?= e(t('حلّل شركتي مجانًا')) ?></a></li><?php if ($growOn): ?><li><a href="#free"><?= e(t('ماذا يتضمن التحليل؟')) ?></a></li><?php endif; ?><li><a href="#hero-map"><?= e(t('خريطة المنافسات المفتوحة')) ?></a></li></ul></div>
-      <div><h3><?= e(t('الحساب')) ?></h3><ul><li><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a></li><?php if ($canReg): ?><li><a href="<?= e(url('register')) ?>"><?= e(t('سجّل الآن')) ?></a></li><?php endif; ?><li><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></li></ul></div>
-    </div>
-    <div class="lp-foot-e"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><span class="ms-auto flex gap-2"><?= pref_switch() ?></span></div>
-  </div>
-</footer>
-
-<button class="totop w-11 h-11 rounded-full text-white grid place-items-center shadow-xl" id="toTop" aria-label="<?= e(t('للأعلى')) ?>" style="background:linear-gradient(135deg,#078248,#0CD273)"><?= $ic('M12 19V5M5 12l7-7 7 7', 'w-5 h-5') ?></button>
-
-<script>
-(function () {
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches;
-  var raf = requestAnimationFrame, doc = document;
-  function $all(s, r) { return Array.prototype.slice.call((r || doc).querySelectorAll(s)); }
-
-  /* ---- 1) ظهور عند التمرير + تتابع ---- */
-  var reveals = $all('[data-reveal]');
-  if (reduce || !('IntersectionObserver' in window)) { reveals.forEach(function (el) { el.classList.add('in'); }); }
-  else {
-    var ro = new IntersectionObserver(function (es) {
-      es.forEach(function (en) { if (!en.isIntersecting) return; var el = en.target, d = +(el.getAttribute('data-reveal-delay') || 0); setTimeout(function () { el.classList.add('in'); }, d); ro.unobserve(el); });
-    }, { threshold: 0.12, rootMargin: '0px 0px -7% 0px' });
-    reveals.forEach(function (el) { ro.observe(el); });
-  }
-
-  /* ---- تبويبات المزايا على الشاشات الكبيرة (على الجوال تبقى الأقسام متتالية) ---- */
-  (function () {
-    var wrap = doc.getElementById('features'), tabs = $all('#sxTabs a');
-    if (!wrap || !tabs.length) return; wrap.classList.add('sx-tabbed');
-    function show(i) { tabs.forEach(function (a) { var on = a.getAttribute('data-sx') === String(i); a.classList.toggle('on', on); a.setAttribute('aria-selected', on ? 'true' : 'false'); a.tabIndex = on ? 0 : -1; }); $all('.sx', wrap).forEach(function (p) { p.classList.toggle('on', p.id === 'sx-' + i); }); }
-    tabs.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('data-sx')); if (a.scrollIntoView) a.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduce ? 'auto' : 'smooth' }); }); });
-    tabs.forEach(function (a, i) { a.addEventListener('keydown', function (e) { var r = doc.documentElement.dir === 'rtl' ? -1 : 1, n = e.key === 'ArrowRight' ? i + r : e.key === 'ArrowLeft' ? i - r : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null; if (n === null) return; e.preventDefault(); n = (n + tabs.length) % tabs.length; show(n); tabs[n].focus(); }); });
-    $all('a[href^="#sx-"]').forEach(function (a) { if (a.hasAttribute('data-sx')) return; a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('href').slice(4)); wrap.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); }); });
-    var m = /^#sx-(\d)$/.exec(location.hash); if (m) show(m[1]);
-  })();
-
-  /* ---- 2) عدّادات ---- */
-  function fmt(el, n) { return el.getAttribute('data-format') === 'comma' ? n.toLocaleString('en-US') : String(n); }
-  function count(el) { var to = +(el.getAttribute('data-to') || 0), dur = 1300, t0 = null; if (reduce) { el.textContent = fmt(el, to); return; } function tk(ts) { if (t0 === null) t0 = ts; var p = Math.min((ts - t0) / dur, 1), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(el, Math.round(to * e)); if (p < 1) raf(tk); } raf(tk); }
-  /* ---- 3) أعمدة المخطط ---- */
-  function bars(root) { $all('.bar', root).forEach(function (b) { b.style.height = (b.getAttribute('data-h') || 40) + '%'; }); }
-  var once = new WeakSet();
-  if ('IntersectionObserver' in window) {
-    var io2 = new IntersectionObserver(function (es) {
-      es.forEach(function (en) { if (!en.isIntersecting || once.has(en.target)) return; once.add(en.target); var el = en.target; if (el.classList.contains('lp-count')) count(el); else bars(el); });
-    }, { threshold: 0.5 });
-    $all('.lp-count').forEach(function (el) { io2.observe(el); });
-    $all('.card').forEach(function (el) { if ($all('.bar', el).length) io2.observe(el); });
-  } else { $all('.lp-count').forEach(count); bars(doc); }
-
-  /* ---- 5) شريط التقدّم + هيدر يصغّر + زر للأعلى ---- */
-  var prog = doc.getElementById('lpProg'), head = doc.querySelector('.lp-head'), toTop = doc.getElementById('toTop');
-  function onScroll() {
-    var h = doc.documentElement, max = h.scrollHeight - h.clientHeight, y = h.scrollTop || doc.body.scrollTop;
-    if (prog) prog.style.width = (max > 0 ? (y / max) * 100 : 0) + '%';
-    if (head) head.classList.toggle('shrunk', y > 24);
-    if (toTop) toTop.classList.toggle('on', y > 600);
-    stepsProgress(y);
-  }
-  if (toTop) toTop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); });
-
-  /* ---- 6) خط تقدّم خطوات "كيف يعمل" مربوط بالتمرير ---- */
-  var stepsBox = doc.getElementById('stepsBox'), stepsFill = doc.getElementById('stepsFill'), stepEls = $all('.step');
-  function stepsProgress() {
-    if (!stepsBox || !stepsFill) return;
-    var r = stepsBox.getBoundingClientRect(), vh = window.innerHeight;
-    var p = Math.max(0, Math.min(1, (vh * 0.75 - r.top) / (r.height * 0.7)));
-    stepsFill.style.width = (p * 100) + '%';
-    stepEls.forEach(function (s, i) { s.classList.toggle('on', p >= (i + 0.5) / stepEls.length); });
-  }
-
-  /* ---- 7) 3D tilt ---- */
-  if (!reduce) $all('[data-tilt]').forEach(function (el) {
-    el.addEventListener('mousemove', function (e) {
-      var r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-      el.style.transform = 'perspective(1000px) rotateX(' + (-y * 7) + 'deg) rotateY(' + (x * 9) + 'deg)';
-    });
-    el.addEventListener('mouseleave', function () { el.style.transform = ''; });
-  });
-  /* ---- 8) spotlight داخل الكروت ---- */
-  if (!reduce) $all('[data-spotlight], .card').forEach(function (el) {
-    el.addEventListener('mousemove', function (e) { var r = el.getBoundingClientRect(); el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px'); });
-  });
-  /* ---- 9) أزرار مغناطيسية ---- */
-  if (!reduce) $all('.mag').forEach(function (el) {
-    el.addEventListener('mousemove', function (e) { var r = el.getBoundingClientRect(); el.style.transform = 'translate(' + ((e.clientX - r.left) / r.width - .5) * 10 + 'px,' + ((e.clientY - r.top) / r.height - .5) * 10 + 'px)'; });
-    el.addEventListener('mouseleave', function () { el.style.transform = ''; });
-  });
-
-  /* ---- 10) parallax بالماوس (الهيرو) + توهّج يتبع المؤشر ---- */
-  var hero = doc.getElementById('hero'), spot = doc.getElementById('heroSpot'), players = $all('[data-parallax]');
-  if (hero && !reduce) hero.addEventListener('mousemove', function (e) {
-    var r = hero.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-    if (spot) { spot.style.setProperty('--mx', (e.clientX - r.left) + 'px'); spot.style.setProperty('--my', (e.clientY - r.top) + 'px'); }
-    players.forEach(function (p) { var d = +(p.getAttribute('data-parallax') || 0); p.style.transform = 'translate(' + (x * d) + 'px,' + (y * d) + 'px)'; });
-  });
-
-  /* ---- 12) sparkles على الـCTA عند الـhover ---- */
-  var cta = doc.getElementById('ctaBox');
-  if (cta && !reduce) cta.addEventListener('mouseenter', function () {
-    for (var i = 0; i < 10; i++) (function (i) {
-      var s = doc.createElement('span'); s.className = 'spark'; s.style.left = (20 + Math.random() * 60) + '%'; s.style.top = (20 + Math.random() * 60) + '%';
-      cta.appendChild(s);
-      var dx = (Math.random() - .5) * 80, dy = -30 - Math.random() * 60;
-      s.animate([{ opacity: 1, transform: 'translate(0,0) scale(1)' }, { opacity: 0, transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0)' }], { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.22,1,.36,1)' }).onfinish = function () { s.remove(); };
-    })(i);
-  });
-
-  /* ---- ملف الشركة: الاسم والحجم ---- */
-  $all('input[data-file]').forEach(function (f) { f.addEventListener('change', function () { var x = f.files[0], big = x && x.size > 15 * 1048576; f.setCustomValidity(big ? f.getAttribute('data-msg') : ''); if (big) f.reportValidity(); if (x) f.previousElementSibling.textContent = x.name; }); });
-
-  /* ---- 14) تايم-لاين المحادثة الحيّة ---- */
-  (function () {
-    var box = doc.getElementById('chatDemo'); if (!box) return;
-    var seq = $all('[data-seq]', box), typ = $all('[data-typ]', box), chip = $all('[data-chip]', box);
-    function reset() { seq.forEach(function (e) { e.classList.remove('show'); }); typ.forEach(function (e) { e.classList.remove('show'); }); chip.forEach(function (e) { e.classList.remove('show'); }); }
-    function showAll() { seq.forEach(function (e) { e.classList.add('show'); }); chip.forEach(function (e) { e.classList.add('show'); }); }
-    var timers = [];
-    function play() {
-      timers.forEach(clearTimeout); timers = []; reset();
-      function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
-      at(300, function () { seq[0] && seq[0].classList.add('show'); });
-      at(1100, function () { typ[0] && typ[0].classList.add('show'); });
-      at(2500, function () { typ[0] && typ[0].classList.remove('show'); seq[1] && seq[1].classList.add('show'); });
-      at(3400, function () { seq[2] && seq[2].classList.add('show'); });
-      at(4300, function () { chip[0] && chip[0].classList.add('show'); });
-    }
-    if (reduce) { showAll(); return; }
-    if ('IntersectionObserver' in window) {
-      var started = false;
-      var o = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting && !started) { started = true; play(); } }); }, { threshold: 0.4 });
-      o.observe(box);
-    } else { play(); }
-  })();
-
-  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
-})();
-</script>
-<script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>" defer></script>
+<footer class="hn-foot"><div class="hn-w"><div class="hn-fg">
+  <div><a class="hn-logo" href="<?= e(url('home')) ?>"><?= $logo(34) ?></a><p><?= e($title) ?></p></div>
+  <div><h3><?= e(t('المنصة')) ?></h3><a href="#market"><?= e($l('السوق والمنافسات', 'Market and tenders')) ?></a><a href="#studio"><?= e($l('المحتوى والنشر', 'Content and publishing')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#services"><?= e($l('كل الخدمات', 'All services')) ?></a></div>
+  <div><h3><?= e($l('الذكاء الاصطناعي', 'AI')) ?></h3><a href="#assistant">Claude · ChatGPT</a><a href="#agents"><?= e($l('الوكلاء', 'Agents')) ?></a><a href="#inbox"><?= e($l('الردود الذكية', 'Smart replies')) ?></a></div>
+  <div><h3><?= e(t('الحساب')) ?></h3><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></div>
+</div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwf" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></div></div></footer>
+<script type="application/json" id="hd"><?= json_encode($D, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
+<?php endforeach; ?>
 </body>
 </html>

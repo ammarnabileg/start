@@ -832,11 +832,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         <?php foreach ($validation['warnings'] ?? [] as $v): ?><p class="text-amber-700">! <b><?= e(platform_label((string)($v['platform'] ?? ''))) ?>:</b> <?= e($v['warning'] ?? '') ?></p><?php endforeach; ?>
       </div>
     <?php endif; ?>
-    <header class="psx-hero cpx-hero">
-      <div class="psx-hi"><?= ui_icon($editId !== '' ? 'edit' : 'plus', 'w-6 h-6') ?></div>
-      <div class="min-w-0"><?php if ($editId !== ''): ?><h2><?= e(t('تعديل المنشور')) ?></h2><?php endif; ?><p><?= e(t('اكتب مرة واحدة، وانشر على كل حساباتك بالصيغة المناسبة لكل منصة، الآن أو في الموعد الذي تختاره.')) ?></p></div>
-      <div class="psx-acts"><a href="<?= e(url('posts')) ?>" class="btn-ghost !h-10"><?= e(t('كل المنشورات')) ?></a><a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="btn-ghost !h-10"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('التقويم')) ?></a></div>
-    </header>
+    <div class="ui-head"><p><?= e(t('اكتب مرة واحدة، وانشر على كل حساباتك بالصيغة المناسبة لكل منصة، الآن أو في الموعد الذي تختاره.')) ?></p><?php pa_start(); ?><div class="psx-acts"><a href="<?= e(url('posts')) ?>" class="btn-ghost !h-10"><?= e(t('كل المنشورات')) ?></a><a href="<?= e(url('posts', ['view' => 'cal'])) ?>" class="btn-ghost !h-10"><?= ui_icon('calendar', 'w-4 h-4') ?><?= e(t('التقويم')) ?></a></div><?php pa_end(); ?></div>
     <form method="post" enctype="multipart/form-data" data-no-ajax class="cpx grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px] gap-6 pb-4">
       <?= csrf_field() ?><input type="hidden" name="sent_at" value=""><input type="hidden" name="_pn" value="<?= e(bin2hex(random_bytes(8))) ?>"><?php if ($editId !== ''): ?><input type="hidden" name="edit_id" value="<?= e($editId) ?>"><input type="hidden" name="ver" value="<?= e($posted && is_string($_POST['ver'] ?? null) ? $_POST['ver'] : pub_post_ver((array)$editPost)) ?>"><input type="hidden" name="force" value=""><?php endif; ?>
       <div class="space-y-6 min-w-0">
@@ -862,14 +858,14 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <?php if (module_enabled('crm') && can('crm.view')):
             $ctaW = crm_cta_words(); $tcfg = crm_track_cfg((int)ws('id')); $waN = preg_replace('/\D/', '', (string)$tcfg['wa']);
             $ctas = [];
-            if ($ctaW) $ctas[] = ['k' => 'word', 'l' => '💬 ' . t('اكتب «%s» في الكومنت', $ctaW[0]), 'x' => t('👇 اكتب «%s» في الكومنتات وهنبعتلك التفاصيل', $ctaW[0]), 'lt' => '💬 ' . t('اكتب «%s» في الكومنت'), 'xt' => t('👇 اكتب «%s» في الكومنتات وهنبعتلك التفاصيل')];
-            if (setting('crm_book_on_' . (int)ws('id'), '0') === '1') $ctas[] = ['k' => 'book', 'l' => '📅 ' . t('لينك حجز ميعاد'), 'x' => t('📅 احجز مكالمة مجانية: %s', crm_book_url())];
-            if (setting('crm_form_on_' . (int)ws('id'), '1') === '1') $ctas[] = ['k' => 'form', 'l' => '📝 ' . t('لينك الفورم'), 'x' => t('📝 سيب بياناتك وهنكلمك: %s', crm_form_url())];
-            if ($waN !== '') $ctas[] = ['k' => 'wa', 'l' => '🟢 ' . t('لينك واتساب'), 'x' => t('🟢 كلّمنا واتساب: %s', 'https://wa.me/' . $waN)];
+            if ($ctaW) $ctas[] = ['k' => 'word', 'ic' => 'chat', 'l' => t('اكتب «%s» في الكومنت', $ctaW[0]), 'x' => t('👇 اكتب «%s» في الكومنتات وهنبعتلك التفاصيل', $ctaW[0]), 'lt' => t('اكتب «%s» في الكومنت'), 'xt' => t('👇 اكتب «%s» في الكومنتات وهنبعتلك التفاصيل')];
+            if (setting('crm_book_on_' . (int)ws('id'), '0') === '1') $ctas[] = ['k' => 'book', 'ic' => 'calendar', 'l' => t('لينك حجز ميعاد'), 'x' => t('📅 احجز مكالمة مجانية: %s', crm_book_url())];
+            if (setting('crm_form_on_' . (int)ws('id'), '1') === '1') $ctas[] = ['k' => 'form', 'ic' => 'file', 'l' => t('لينك الفورم'), 'x' => t('📝 سيب بياناتك وهنكلمك: %s', crm_form_url())];
+            if ($waN !== '') $ctas[] = ['k' => 'wa', 'ic' => 'phone', 'l' => t('لينك واتساب'), 'x' => t('🟢 كلّمنا واتساب: %s', 'https://wa.me/' . $waN)];
           ?>
           <div class="relative" id="cp-cta-w"><button type="button" class="cp-tool" id="cp-cta-btn" aria-expanded="false"><?= ui_icon('megaphone', 'w-4 h-4') ?><?= e(t('دعوة للتواصل')) ?><svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
           <div class="hidden absolute z-30 top-full mt-2 start-0 w-[min(20rem,calc(100vw-56px))] rounded-2xl border border-ink-200 bg-white p-3 shadow-2xl flex flex-col items-stretch gap-1.5" id="cp-cta"><span class="text-[11px] text-ink-500 mb-1"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= e(t('دعوة للتواصل (عشان المنشور يجيب عملاء):')) ?></span>
-            <?php foreach ($ctas as $ct): ?><button type="button" class="chip text-xs" data-k="<?= e($ct['k']) ?>" data-cta="<?= e($ct['x']) ?>" title="<?= e($ct['x']) ?>"<?php if (isset($ct['xt'])): ?> data-xt="<?= e($ct['xt']) ?>" data-lt="<?= e($ct['lt']) ?>"<?php endif; ?>><?= e($ct['l']) ?></button>
+            <?php foreach ($ctas as $ct): ?><button type="button" class="chip text-xs" data-k="<?= e($ct['k']) ?>" data-cta="<?= e($ct['x']) ?>" title="<?= e($ct['x']) ?>"<?php if (isset($ct['xt'])): ?> data-xt="<?= e($ct['xt']) ?>" data-lt="<?= e($ct['lt']) ?>"<?php endif; ?>><?= ui_icon($ct['ic'], 'w-4 h-4') ?><span><?= e($ct['l']) ?></span></button>
               <?php if ($ct['k'] === 'word' && (is_ws_owner() || can('crm.manage'))): ?><div class="rounded-xl bg-ink-50 p-2.5 -mt-0.5 mb-1 space-y-2" data-mk-stop><label class="flex items-center gap-2 text-[11px] text-ink-600"><?= e(t('الكلمة اللي العميل يكتبها:')) ?><input id="cp-word" class="input !mt-0 !py-1 !h-8 text-sm flex-1" dir="auto" maxlength="30" value="<?= e($ctaW[0]) ?>"></label>
                 <div class="flex flex-wrap gap-1"><?php foreach ([t('مهتم'), t('التفاصيل'), t('السعر'), t('احجز'), t('أرغب')] as $sg): ?><button type="button" class="rounded-full border border-ink-200 bg-white px-2 py-0.5 text-[11px] text-ink-700 hover:border-brand-400" data-wsg="<?= e($sg) ?>"><?= e($sg) ?></button><?php endforeach; ?></div>
                 <p class="text-[10px] text-ink-400"><?= e(t('الكلمات اللي استخدمتها قبل كده بتفضل تتلقط في التعليقات.')) ?></p></div><?php endif; ?><?php endforeach; ?>
@@ -879,7 +875,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <?php if ($ctaW && module_enabled('automations')):
             $link = setting('crm_book_on_' . (int)ws('id'), '0') === '1' ? crm_book_url() : (setting('crm_form_on_' . (int)ws('id'), '1') === '1' ? crm_form_url() : ''); ?>
           <div id="cp-auto" class="hidden basis-full w-full min-w-0 mt-1 rounded-xl border border-ink-200 bg-ink-50 p-3 space-y-2 text-sm whitespace-normal">
-            <div class="font-medium text-ink-900">🤖 <?= e(t('رد أوتوماتيك على «%s»', $ctaW[0])) ?></div>
+            <div class="font-medium text-ink-900"><?= e(t('رد أوتوماتيك على «%s»', $ctaW[0])) ?></div>
             <p class="text-[11px] text-ink-500"><?= e(t('أي حد يعلّق بالكلمة دي على أي منشور للحسابات المختارة: بيترد عليه رد عام، وبتوصله رسالة خاصة فيها اللينك (فيسبوك وإنستجرام)، وبيظهر في العملاء المقترحين.')) ?></p>
             <input id="cp-auto-reply" data-ai="auto_msg,polish_reply" class="input !py-1.5 text-sm w-full" maxlength="300" value="<?= e(t('بعتنالك رسالة خاصة فيها التفاصيل 📩')) ?>">
             <textarea id="cp-auto-dm" data-ai="auto_msg,improve" rows="3" class="input text-sm w-full whitespace-pre-wrap break-words" maxlength="900" dir="auto"><?= e(t('أهلاً! دي التفاصيل اللي طلبتها 👇') . ($link !== '' ? "\n" . $link : '')) ?></textarea>
@@ -888,7 +884,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <?php endif; ?>
           <script>(function () { var cb = document.getElementById('cp-cta-btn'), cp = document.getElementById('cp-cta'); if (cb) { cb.addEventListener('click', function (e) { e.stopPropagation(); var o = cp.classList.toggle('hidden'); cb.setAttribute('aria-expanded', o ? 'false' : 'true'); }); document.addEventListener('click', function (e) { if ((!cp.contains(e.target) && !e.target.closest('#cp-cta-btn')) || e.target.closest('[data-cta]')) { cp.classList.add('hidden'); cb.setAttribute('aria-expanded', 'false'); } }); cp.querySelectorAll('.chip').forEach(function (x) { x.className = 'text-start rounded-xl px-3 py-2 text-sm text-ink-800 hover:bg-brand-50'; }); } })();
           (function () { var wi = document.getElementById('cp-word'), wb = document.querySelector('#cp-cta [data-k="word"]'), ah = document.querySelector('#cp-auto .font-medium'); if (!wi || !wb) return;
-            function paint(w) { wb.dataset.cta = wb.dataset.xt.replace('%s', w); wb.title = wb.dataset.cta; wb.textContent = wb.dataset.lt.replace('%s', w); if (ah) ah.textContent = '🤖 ' + <?= json_encode(t('رد أوتوماتيك على «%s»'), JSON_UNESCAPED_UNICODE) ?>.replace('%s', w); }
+            function paint(w) { wb.dataset.cta = wb.dataset.xt.replace('%s', w); wb.title = wb.dataset.cta; wb.querySelector('span').textContent = wb.dataset.lt.replace('%s', w); if (ah) ah.textContent = <?= json_encode(t('رد أوتوماتيك على «%s»'), JSON_UNESCAPED_UNICODE) ?>.replace('%s', w); }
             function save(w) { w = w.trim(); if (!w) return; var old = wb.dataset.cta, ta = document.getElementById('content'); paint(w); if (ta.value.indexOf(old) > -1) { ta.value = ta.value.replace(old, wb.dataset.cta); ta.dispatchEvent(new Event('input', { bubbles: true })); }
               var fd = new FormData(); fd.append('action', 'cta_word'); fd.append('word', w); fd.append('_csrf', <?= json_encode(csrf_token()) ?>); fetch(location.href, { method: 'POST', body: fd }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && window.fxToast) fxToast(r.error, 'error'); else if (window.fxToast) fxToast(<?= json_encode(t('حُفظت الكلمة ✓'), JSON_UNESCAPED_UNICODE) ?>); }); }
             wi.addEventListener('change', function () { save(wi.value); }); wi.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(wi.value); } });
@@ -929,7 +925,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             <p class="text-[11px] text-ink-500"><?= e(t('النتيجة (أنهي نسخة تفاعلها أعلى) بتظهر في التحليلات تحت "أفضل 10 منشورات". شغال مع الجدولة والنشر دلوقتي.')) ?></p>
           </div>
           <div id="cpt-check" class="flex flex-wrap gap-1.5 text-[11px]"></div>
-          <div class="border-t border-ink-100 pt-4"><div class="flex items-center gap-2 mb-2"><b class="text-ink-900"><?= e(t('صور أو فيديو')) ?></b><span class="text-[11px] text-ink-400"><?= e(t('اختياري')) ?> · <?= e(t('الصور بأي حجم (تُصغَّر تلقائيًا) · الفيديو حتى 1 جيجا · ملفات PDF للمنصات التي تقبلها')) ?></span><?php if (can('ai.use')): ?>
+          <div class="border-t border-ink-100 pt-4"><div class="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2"><b class="text-ink-900 whitespace-nowrap"><?= e(t('صور أو فيديو')) ?></b><span class="text-[11px] text-ink-400"><?= e(t('اختياري')) ?> · <?= e(t('الصور بأي حجم (تُصغَّر تلقائيًا) · الفيديو حتى 1 جيجا · ملفات PDF للمنصات التي تقبلها')) ?></span><?php if (can('ai.use')): ?>
             <div class="relative ms-auto" id="mai"><button type="button" id="mai-btn" class="w-8 h-8 grid place-items-center rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:shadow-sm" title="<?= e(t('الذكاء الاصطناعي')) ?>" aria-label="<?= e(t('الذكاء الاصطناعي')) ?>" aria-expanded="false"><?= ai_icon('spark', 'w-4 h-4') ?></button>
               <div id="mai-pop" class="hidden absolute end-0 z-40 mt-2 w-60 rounded-2xl border border-ink-200 bg-white p-1.5 shadow-2xl text-sm"></div></div>
             <?php endif; ?></div>
@@ -994,13 +990,13 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
               <div><div class="flex items-center justify-between"><label class="label"><?= e(t('وصف الصورة (Prompt) بالإنجليزية')) ?></label><button type="button" id="pst-suggest" class="w-8 h-8 grid place-items-center rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:shadow-sm disabled:opacity-50 disabled:animate-pulse" title="<?= e(t('اكتب الوصف بالذكاء الاصطناعي')) ?>" aria-label="<?= e(t('اكتب الوصف بالذكاء الاصطناعي')) ?>"><?= ai_icon('spark', 'w-4 h-4') ?></button></div>
                 <textarea id="pst-prompt" rows="6" maxlength="4000" class="input font-mono text-xs" dir="ltr" placeholder="<?= e(t('اكتب فكرتك للصورة بأي لغة، ثم اضغط النجمة لتحويلها لوصف احترافي. أو اضغط النجمة مباشرة ليكتبه من نص المنشور.')) ?>"></textarea></div>
               <p id="pst-err1" class="text-xs text-red-600 hidden"></p>
-              <div class="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-ink-100 bg-white px-5 py-3"><button type="button" data-pst-x class="btn-ghost"><?= e(t('إلغاء')) ?></button><button type="button" id="pst-next" class="btn-primary"><?= e(t('التالي: صمّم')) ?> ←</button></div>
+              <div class="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-ink-100 bg-white px-5 py-3"><button type="button" data-pst-x class="btn-ghost"><?= e(t('إلغاء')) ?></button><button type="button" id="pst-next" class="btn-primary"><?= e(t('التالي: صمّم')) ?></button></div>
             </div>
             <div id="pst-2" class="hidden p-5 space-y-4">
               <div class="grid place-items-center rounded-2xl bg-ink-50 min-h-[320px] overflow-hidden" id="pst-stage"></div>
               <p id="pst-err2" class="text-xs text-red-600 hidden"></p>
               <div class="flex flex-wrap items-center gap-2"><span id="pst-saved" class="text-xs text-lime-700 hidden">✓ <?= e(t('حُفظت في مكتبة الوسائط')) ?></span>
-                <button type="button" id="pst-back" class="btn-ghost ms-auto">→ <?= e(t('تعديل الإعداد')) ?></button>
+                <button type="button" id="pst-back" class="btn-ghost ms-auto"><?= e(t('تعديل الإعداد')) ?></button>
                 <button type="button" id="pst-again" class="btn-ghost"><?= e(t('إعادة التصميم')) ?></button>
                 <button type="button" id="pst-use" class="btn-primary" disabled><?= e(t('أضفها للمنشور')) ?></button>
                 <button type="button" data-pst-x class="btn-ghost"><?= e(t('خروج')) ?></button></div>

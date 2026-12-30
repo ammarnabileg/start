@@ -18,7 +18,7 @@
   box.className = 'fixed bottom-5 inset-x-0 z-[60] flex flex-col items-center gap-2 pointer-events-none px-4';
   document.body.appendChild(box);
   function toast(msg, type) {
-    if (window.fxToast) return fxToast(msg, type === 'error' ? 'error' : 'success'); // نظام رسايل واحد
+    if (window.fxToast) return fxToast(msg, type === 'error' || type === 'info' ? type : 'success'); // نظام رسايل واحد
     var el = document.createElement('div');
     el.className = 'pointer-events-auto max-w-md w-full sm:w-auto rounded-xl px-4 py-3 text-sm shadow-lg border transition duration-300 ' +
       (type === 'error' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-white text-ink-900 border-ink-200');

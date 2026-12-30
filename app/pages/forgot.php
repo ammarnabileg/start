@@ -95,6 +95,7 @@ auth_page($sent ? t('تحقّق من بريدك الإلكتروني') : t('نس
         <?= auth_input('email', t('الإيميل'), 'email', $pre, true) ?>
         <button type="submit" class="btn-primary"><?= e(t('أرسل رابط إعادة التعيين')) ?></button>
       </form>
+      <?php if (!(defined('DEMO_MODE') && DEMO_MODE)): ?><p class="auth-alt"><a href="<?= e(url('login', ['via' => 'app'])) ?>" class="auth-link"><?= e(t('الدخول برمز Microsoft Authenticator')) ?></a></p><?php endif; ?>
       <p class="auth-alt"><a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('العودة لتسجيل الدخول')) ?></a></p>
     <?php endif;
 }, ['sub' => $sent ? '' : t('أدخل بريدك الإلكتروني وسنرسل إليك رابطًا لاختيار كلمة مرور جديدة.')]);

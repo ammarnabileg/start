@@ -3,7 +3,7 @@
 $wid = (int)ws('id'); $myId = (int)(current_user()['id'] ?? 0); $isOwner = is_ws_owner(); $imp = !empty($_SESSION['impersonator']);
 $SC = ['read' => t('قراءة فقط'), 'write' => t('قراءة وإعداد خطط'), 'publish' => t('نشر وجدولة'), 'admin' => t('إدارة كاملة')];
 // أعلى نطاق يسمح به دور هذا العضو: يُطبَّق عند كل استخدام، فلا نعرض ما لن يعمل
-$maxScope = mcp_cap_scope($wid, (string)(mcp_user_role($wid, $myId) ?? 'editor'), 'admin');
+$maxScope = mcp_cap_scope($wid, (string)(mcp_user_role($wid, $myId) ?? ''), 'admin');
 // الرمز الجديد يُعرض مرة واحدة، لصاحبه وفي شركته فقط، ولعشر دقائق
 $nt = $_SESSION['mcp_new_token'] ?? null; unset($_SESSION['mcp_new_token']);
 $newToken = is_array($nt) && (int)$nt['ws'] === $wid && (int)$nt['uid'] === $myId && time() - (int)$nt['at'] < 600 ? (string)$nt['t'] : '';
@@ -205,7 +205,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
     <div class="cax-ext" id="ext">
       <span class="cax-ext-ic"><?= ui_icon('download', 'w-5 h-5') ?></span>
       <div class="flex-1 min-w-0"><h2 class="font-bold"><?= e(t('إضافة ungiz.com لمتصفح كروم')) ?> <small class="font-normal text-ink-500" dir="ltr"><?= e(EXT_VER) ?></small></h2>
-        <p><?= e(t('ابحث عن بيانات التواصل المهنية من صفحة لينكدإن وأضفها إلى عملائك. وفي لينكدإن وGmail تضيف الشركة مستهدفةً أو موردةً أو منافسةً، وتسجّل ملاحظة أو موعد متابعة من مكانك.')) ?></p>
+        <p><?= e(t('ابحث عن بيانات التواصل المهنية من صفحة لينكدإن وأضفها إلى عملائك. وفي واتساب وMessenger وإنستجرام ترى بيانات العميل بجانب المحادثة. وعلى Facebook وX وTikTok وYouTube تحفظ المنافسين وإعلاناتهم، وتقترح الردود والأفكار. وفي أي موقع: حدّد نصًا واضغط الزر الأيمن لتلخيصه أو شرحه أو إعادة صياغته.')) ?></p>
         <ol><li><?= e(t('نزّل الملف وفك ضغطه في مجلد ثابت، ولا تنقله أو تحذفه بعد التثبيت، لأن كروم يقرأ الإضافة منه.')) ?></li><li><?= e(t('افتح chrome://extensions وفعّل «وضع المطوّر» (Developer mode).')) ?></li><li><?= e(t('اضغط «تحميل إضافة غير مضغوطة» (Load unpacked) واختر المجلد.')) ?></li><li><?= e(t('أنشئ رمزًا بصلاحية «قراءة وإعداد خطط» من هذه الصفحة، والصقه في نافذة الإضافة.')) ?></li><li><?= e(t('للتحديث: ضع محتوى الملف الجديد مكان القديم في المجلد نفسه، ثم اضغط زر إعادة التحميل على بطاقة الإضافة. لا يتغير مفتاح الربط.')) ?></li></ol></div>
       <a class="btn-primary shrink-0" href="<?= e(base_url() . '/assets/ungiz-extension.zip?v=' . asset_v('assets/ungiz-extension.zip')) ?>" download><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تنزيل الإضافة')) ?></a>
     </div>

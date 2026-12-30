@@ -208,6 +208,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             elseif ($plat === 'youtube') $it0['platformSpecificData'] = ['title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100), 'visibility' => 'public', 'madeForKids' => false];
             elseif ($plat === 'pinterest') { $bd = []; try { $bd = pub_pinterest_boards($z, (string)$id); } catch (Throwable $e) {} if (empty($bd[0]['id'])) throw new RuntimeException(t('اختر لوحة بنترست التي يُنشر عليها المنشور.')); $it0['platformSpecificData'] = ['boardId' => (string)$bd[0]['id'], 'title' => mb_substr(trim((string)strtok($text, "\n")), 0, 100)]; }
             $platforms[] = $it0; }
+        $own = mcpp_texts($payload['platform_texts'] ?? null); if ($own) $platforms = mcpp_apply($platforms, $own);
         $p = ['content' => $text, 'platforms' => $platforms, 'timezone' => site_timezone()];
         // ميديا من المكتبة: نحوّل كل id لرابط عام يفهمه Zernio (صورة/فيديو/مستند)
         $mids = array_slice(array_values(array_filter(array_map('intval', (array)($payload['media_ids'] ?? [])))), 0, 10);
@@ -240,7 +241,7 @@ function mcp_action_execute(int $wid, string $type, array $payload): string
             $p['scheduledFor'] = $at;
         }
         // الطلب نفسه خلال دقيقتين (إعادة محاولة من الوكيل) لا يُنشر مرتين
-        $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids])); $r = [];
+        $sig = sha1(json_encode([$text, $accs, $when, $p['scheduledFor'] ?? '', $mids] + ($own ? ['own' => $own] : []))); $r = [];
         $rs = mo_send('mcp_post:' . $sig, function () use ($z, $p, &$r) { Zernio::$idem = 'mcp-' . bin2hex(random_bytes(12)); $r = $z->createPost($p); }, 120, function (int $s) use ($z, $text) {
             foreach ((array)(wa_fresh(function () use ($z) { return $z->posts(['limit' => 30, 'profileId' => zernio_profile()]); })['posts'] ?? []) as $x) if (trim((string)($x['content'] ?? '')) === $text && (strtotime((string)($x['createdAt'] ?? '')) ?: 0) >= $s) return true;
             return false; });
@@ -289,7 +290,7 @@ function mcp_tools(): array
 {
     return [
         ['name' => 'list_social_accounts', 'description' => 'List the social accounts connected to this workspace, with the platform, name, and id of each one.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
-        ['name' => 'list_posts', 'description' => 'List recent posts and the status of each one: scheduled, published, draft, failed, or partial (some platforms failed).', 'inputSchema' => ['type' => 'object', 'properties' => ['status' => ['type' => 'string', 'enum' => ['', 'scheduled', 'published', 'draft', 'failed', 'partial'], 'description' => 'Optional status filter. partial = published on some platforms and failed on others'], 'limit' => ['type' => 'integer', 'description' => 'Max posts (1-50)']]]],
+        ['name' => 'list_posts', 'description' => 'List recent posts and the status of each one: scheduled, published, draft, failed, or partial (some platforms failed).', 'inputSchema' => ['type' => 'object', 'properties' => ['status' => ['type' => 'string', 'enum' => ['', 'scheduled', 'published', 'draft', 'failed', 'partial'], 'description' => 'Optional status filter. partial = published on some platforms and failed on others'], 'limit' => ['type' => 'integer', 'description' => 'Max posts (1-50)'], 'page' => ['type' => 'integer', 'description' => 'Page number from 1, to go through every post. With it the result is {page, has_more, total, posts}: keep asking for the next page while has_more is true. Collect all ids first, then edit. total is the number of posts.']]]],
         ['name' => 'list_content_bank', 'description' => 'List the posts in the content bank. These are approved AI posts that are ready to schedule or publish.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
         ['name' => 'get_company_brief', 'description' => 'Get the company summary the platform keeps up to date and uses for every AI post. It covers the services, the audience, and the brand voice.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'list_content_plans', 'description' => 'List the AI content plans in this workspace, with the status of each plan and how many of its posts are ready.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer']]]],
@@ -310,6 +311,14 @@ function mcp_tools(): array
             'when' => ['type' => 'string', 'enum' => ['now', 'queue', 'schedule'], 'description' => 'now, queue, or schedule (default schedule)'],
             'time' => ['type' => 'string', 'description' => 'For schedule: local time YYYY-MM-DDTHH:MM:SS'],
             'media_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Optional media library ids (images or videos, from list_media) to attach to the post. Up to 10.'],
+            'platform_texts' => ['type' => 'array', 'description' => 'Optional own text per platform or per account inside the same post. Platforms not listed use the general text.', 'items' => ['type' => 'object', 'required' => ['text'], 'properties' => ['platform' => ['type' => 'string', 'description' => 'linkedin, twitter (X), instagram, facebook, tiktok, youtube, threads...'], 'account_id' => ['type' => 'string', 'description' => 'Use instead of platform to target one account'], 'text' => ['type' => 'string', 'description' => 'Text for it. When editing, an empty text returns it to the general text']]]],
+        ]]],
+        ['name' => 'get_post', 'description' => 'Read one post in full: the whole text, the own text of each platform, the accounts, media, time and status, and whether it can be edited. Use it before update_post.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => ['post_id' => ['type' => 'string', 'description' => 'Id from list_posts']]]],
+        ['name' => 'update_post', 'description' => 'Edit a scheduled, draft or failed post in place, without deleting or duplicating it: change the general text, give each platform its own text, or move its time. Anything you do not send stays the same, including images, accounts and time. A post that is already live cannot be edited here. Needs a token with publish permission.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id'], 'properties' => [
+            'post_id' => ['type' => 'string', 'description' => 'Id from list_posts'],
+            'text' => ['type' => 'string', 'description' => 'New general text (optional)'],
+            'platform_texts' => ['type' => 'array', 'description' => 'Optional own text per platform or per account inside the same post. Platforms not listed use the general text.', 'items' => ['type' => 'object', 'required' => ['text'], 'properties' => ['platform' => ['type' => 'string', 'description' => 'linkedin, twitter (X), instagram, facebook, tiktok, youtube, threads...'], 'account_id' => ['type' => 'string', 'description' => 'Use instead of platform to target one account'], 'text' => ['type' => 'string', 'description' => 'Text for it. When editing, an empty text returns it to the general text']]]],
+            'time' => ['type' => 'string', 'description' => 'New local time YYYY-MM-DDTHH:MM:SS (optional; keeps the current time when omitted)'],
         ]]],
         ['name' => 'publish_content_bank_item', 'description' => 'Publish or schedule a ready item from the content bank by its id. This needs a token with publish permission. It runs right away with no approval step, and the platform records it in its activity log.', 'inputSchema' => ['type' => 'object', 'required' => ['item_id', 'account_ids'], 'properties' => [
             'item_id' => ['type' => 'integer', 'description' => 'Content bank item id (from list_content_bank)'],
@@ -354,8 +363,17 @@ function mcp_tools(): array
             'url' => ['type' => 'string'], 'with_phone' => ['type' => 'boolean'], 'peek' => ['type' => 'boolean', 'description' => 'Only read the held result (no credit).']], 'required' => ['url']]],
         ['name' => 'ext_status', 'description' => 'For the browser extension: workspace info, reveals left today, recent reveals, whether a LinkedIn person (url) is already a lead, whether a company (name/domain) is a target/competitor/vendor, and pipelines/stages/vendors to pick from.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string'], 'urls' => ['type' => 'array', 'items' => ['type' => 'string']], 'name' => ['type' => 'string'], 'domain' => ['type' => 'string']]]],
         ['name' => 'ext_message', 'description' => 'Write a short personalised first outreach message (WhatsApp or email) to a person, from this company profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'lang' => ['type' => 'string']], 'required' => ['name']]],
-        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), who (match a registered customer, no AI). Uses AI credit; changes no data and does not store the page text.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
+        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), comment (3 replies to a public comment), remix (an original post on the same idea), script (an original short video script), video (summary of a transcript), who (match a registered customer, no AI). Uses AI credit; changes no data and does not store the page text.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who', 'comment', 'remix', 'script', 'video']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
         ['name' => 'ext_company', 'description' => 'For the browser extension: a company\'s top 3 decision makers with the reason, and its public contract awards, bids and open tenders. Read-only, uses no reveal credit.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'domain' => ['type' => 'string'], 'part' => ['type' => 'string', 'enum' => ['people', 'awards']], 'lang' => ['type' => 'string'], 'seen' => ['type' => 'array', 'items' => ['type' => 'object']]], 'required' => ['name']]],
+        ['name' => 'ext_competitors', 'description' => 'List the tracked competitors with their links, to pick one. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'ext_competitor_save', 'description' => 'Save a social profile link and/or one ad under an EXISTING competitor (pass id) or a NEW one (pass name and the company website url). Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'url' => ['type' => 'string', 'description' => 'Company website, for a new competitor only.'], 'link' => ['type' => 'string', 'description' => 'Social profile URL.'], 'ad' => ['type' => 'object', 'description' => 'id, page, body, title, link, thumb, format, started (YYYY-MM-DD), platform.']]]],
+        ['name' => 'ext_lead', 'description' => 'For the browser extension: a registered customer with the stages of the pipeline, last quote link, deals and open tasks. Pass lead_id, or phone/email/name. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['lead_id' => ['type' => 'integer'], 'phone' => ['type' => 'string'], 'email' => ['type' => 'string'], 'name' => ['type' => 'string']]]],
+        ['name' => 'ext_task_add', 'description' => 'Add a personal reminder task with a due time for the token owner, optionally on a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'due' => ['type' => 'string', 'description' => 'YYYY-MM-DDTHH:MM'], 'lead_id' => ['type' => 'integer']], 'required' => ['title', 'due']]],
+        ['name' => 'ext_text', 'description' => 'For the browser extension: rewrite, summarise or explain text the user selected on a page (max 5000 characters), or write taglines and posts from it. Uses AI credit; stores nothing.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => array_keys(ext_text_kinds())], 'text' => ['type' => 'string'], 'out' => ['type' => 'string', 'enum' => ['', 'ar', 'en']], 'lang' => ['type' => 'string']], 'required' => ['kind', 'text']]],
+        ['name' => 'ext_replies', 'description' => 'The saved quick replies of the inbox page. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'ext_files', 'description' => 'Search the media library by name for the browser extension. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]],
+        ['name' => 'ext_file_link', 'description' => 'Create a public 7-day download link for one media library file. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]],
+        ['name' => 'ext_idea_save', 'description' => 'Save a content idea as a draft for review in the content plan page. Generates nothing. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'text' => ['type' => 'string'], 'src' => ['type' => 'string']], 'required' => ['text']]],
         ['name' => 'linkedin_add', 'description' => 'Add a person revealed by linkedin_lookup as a lead (pass its pid). Optional pipeline, stage, note, next_at (YYYY-MM-DDTHH:MM). Or pass vendor_id to add them as a contact of a vendor instead.', 'inputSchema' => ['type' => 'object', 'properties' => ['pid' => ['type' => 'string'], 'pipeline' => ['type' => 'string'], 'stage' => ['type' => 'string'], 'note' => ['type' => 'string'], 'next_at' => ['type' => 'string'], 'vendor_id' => ['type' => 'integer']], 'required' => ['pid']]],
         ['name' => 'save_vendor_contact', 'description' => 'Add or edit a contact person inside a vendor (pass id to edit). vendor_id and an email or phone are required. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'linkedin' => ['type' => 'string']]]],
         ['name' => 'delete_vendor', 'description' => 'Delete a vendor and all its contacts, or only one contact (pass contact_id). Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'contact_id' => ['type' => 'integer']]]],
@@ -548,9 +566,10 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'list_posts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
             $q = ['limit' => max(1, min(50, (int)($args['limit'] ?? 20))), 'profileId' => zernio_profile()]; if (!empty($args['status'])) { if (!in_array($args['status'], ['scheduled', 'published', 'draft', 'failed', 'partial'], true)) return $err('status must be one of: scheduled, published, draft, failed, partial.'); $q['status'] = (string)$args['status']; }
-            try { $ps = $z->posts($q)['posts'] ?? []; $al = acc_allowed(); $wait = mcp_pending_drafts((int)ws('id'));
+            $pg = isset($args['page']) ? max(1, min(1000, (int)$args['page'])) : 0; if ($pg) $q += ['page' => $pg, 'sortBy' => ($q['status'] ?? '') === 'scheduled' ? 'scheduled-asc' : 'created-desc'];
+            try { $pr = $z->posts($q); $ps = $pr['posts'] ?? []; $more = isset($pr['pagination']['pages']) ? $pg < (int)$pr['pagination']['pages'] : count($ps) >= $q['limit']; $al = acc_allowed(); $wait = mcp_pending_drafts((int)ws('id'));
                 if ($al !== null) $ps = array_values(array_filter($ps, function ($p) use ($al) { foreach ((array)($p['platforms'] ?? []) as $pl) if (in_array(pub_acc_id($pl['accountId'] ?? ''), $al, true)) return true; return empty($p['platforms']); })); // قيد حسابات العضو كما في list_social_accounts
-                $out = array_map(function ($p) use ($wait) { $id = (string)($p['_id'] ?? ''); return ['id' => $id, 'status' => (string)($p['status'] ?? ''), 'scheduledFor' => (string)($p['scheduledFor'] ?? ''), 'text' => mb_substr((string)($p['content'] ?? ($p['caption'] ?? '')), 0, 200)] + (isset($wait[$id]) ? ['waiting_for_approval' => true] : []); }, $ps); return $text($out); }
+                $out = array_map(function ($p) use ($wait) { $id = (string)($p['_id'] ?? ''); return ['id' => $id, 'status' => (string)($p['status'] ?? ''), 'scheduledFor' => (string)($p['scheduledFor'] ?? ''), 'text' => mb_substr((string)($p['content'] ?? ($p['caption'] ?? '')), 0, 200)] + (isset($wait[$id]) ? ['waiting_for_approval' => true] : []); }, $ps); return $text($pg ? ['page' => $pg, 'has_more' => $more, 'total' => (int)($pr['pagination']['total'] ?? count($ps)), 'posts' => $out] : $out); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'list_content_bank':
             if (!function_exists('cpl_items')) return $text([]);
@@ -596,7 +615,13 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (count((array)($args['media_ids'] ?? [])) > 10) return $err('At most 10 media files per post.');
             $mids = array_values(array_filter(array_map('intval', (array)($args['media_ids'] ?? []))));
             $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? ''), 'media_ids' => array_slice($mids, 0, 10)];
+            try { if ($own = mcpp_texts($args['platform_texts'] ?? null)) $pl['platform_texts'] = $own; } catch (RuntimeException $ex) { return $err($ex->getMessage()); }
             return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
+        case 'get_post': case 'update_post':
+            $gp = is_string($args['post_id'] ?? null) ? trim($args['post_id']) : ''; if (!preg_match('/^[\w-]{1,64}$/', $gp)) return $err('post_id is not valid. Use the id from list_posts.');
+            if ($name === 'update_post') { if (!mcp_scope_allows($scopes, 'publish')) return $err('Editing posts needs a token with "publish" permission.'); if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab); }
+            $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');
+            try { return $text($name === 'get_post' ? mcpp_get($z, $gp) : mcpp_update($z, $gp, $args)); } catch (Throwable $ex) { return $err($ex instanceof ZernioException || get_class($ex) === 'RuntimeException' ? ps_err($ex instanceof ZernioException ? $ex : new ZernioException($ex->getMessage())) : ps_err($ex)); }
         case 'publish_content_bank_item':
             if (!mcp_scope_allows($scopes, 'publish')) return $err('Publishing needs a token with "publish" permission.');
             if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab);
@@ -737,12 +762,18 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $brief = function_exists('ai_kb_brief_text') ? mb_substr(ai_kb_brief_text((int)ws('id')), 0, 2500) : ''; $ch = ($args['channel'] ?? '') === 'email' ? 'email' : 'whatsapp'; $lg = ($args['lang'] ?? 'ar') === 'en' ? 'English' : 'Modern Standard Arabic';
             if (trim((string)($args['name'] ?? '')) === '') return $err('name is required.');
             try { ext_ai_gate(); $ms = [['role' => 'system', 'content' => 'You write short, warm, specific B2B first-outreach messages in ' . $lg . '. ' . ($ch === 'email' ? 'Return "Subject: ..." on the first line, then a body under 90 words.' : 'Return one WhatsApp message under 60 words, no subject.') . ' No placeholders, no emojis overload, end with a soft question. Sender company profile: ' . $brief],
-                ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' — ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]]; $ai = fn() => ai_chat($ms, 400, 'assistant'); $r = $ch === 'email' ? mc_chat(mcp_actor_id(), $ms, 'assistant', $ai) : $ai(); }
+                ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' · ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]]; $ai = fn() => ai_chat($ms, 400, 'assistant'); $r = $ch === 'email' ? mc_chat(mcp_actor_id(), $ms, 'assistant', $ai) : $ai(); }
             catch (Throwable $e) { return $err($e->getMessage()); }
             return $text(trim((string)($r['text'] ?? $r['content'] ?? '')));
-        case 'ext_insight': case 'ext_company':
+        case 'ext_insight': case 'ext_company': case 'ext_text':
             if (!function_exists($name)) return $err('Not available.');
             if (in_array($args['lang'] ?? '', ['ar', 'en'], true)) $_COOKIE['lang'] = $args['lang']; // لغة متصفح المستخدم لهذا الطلب
+            try { return $text(json_encode($name($args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
+            catch (PDOException $e) { error_log($name . ': ' . $e->getMessage()); return $err(t('حدث خطأ. أعد المحاولة.')); }
+            catch (Throwable $e) { return $err($e->getMessage()); }
+        case 'ext_competitors': case 'ext_competitor_save': case 'ext_lead': case 'ext_task_add': case 'ext_replies': case 'ext_files': case 'ext_file_link': case 'ext_idea_save':
+            if (in_array($name, ['ext_competitor_save', 'ext_task_add', 'ext_file_link', 'ext_idea_save'], true) && !mcp_scope_allows($scopes, 'write')) return $err(t('مفتاح الربط للقراءة فقط. أنشئ مفتاحًا بصلاحية «قراءة وإعداد خطط».'));
+            if (in_array($args['lang'] ?? '', ['ar', 'en'], true)) $_COOKIE['lang'] = $args['lang'];
             try { return $text(json_encode($name($args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
             catch (PDOException $e) { error_log($name . ': ' . $e->getMessage()); return $err(t('حدث خطأ. أعد المحاولة.')); }
             catch (Throwable $e) { return $err($e->getMessage()); }
@@ -837,7 +868,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             log_activity('vendors.del', '#' . $vid . ' mcp'); return $text(['ok' => true, 'deleted' => 'vendor', 'note' => 'Kept in the vendors page bin and can be restored from there.']);
         case 'add_target_company':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('tg_add')) return $err('Not available.');
-            try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''), empty($args['free']))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'remove_target_company':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.');
             $u = db()->prepare('UPDATE crm_companies SET hidden = 1, hidden_at = NOW() WHERE id = ? AND workspace_id = ?'); $u->execute([(int)($args['id'] ?? 0), (int)ws('id')]);
@@ -1745,17 +1776,17 @@ function mcp_tool_module(string $name): ?string
     if (in_array($name, ['publish_content_bank_item', 'schedule_content_bank'], true)) return module_enabled('studio') ? 'publishing' : 'studio';
     $map = [
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
-        '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
-        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message|ext_insight|ext_company)/' => 'crm',
+        '/^(list_competitors|add_competitor|remove_competitor|ext_competitors|ext_competitor_save)$/' => 'competitors',
+        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message|ext_insight|ext_company|ext_lead|ext_task_add)/' => 'crm',
         '/(ad_campaign|ad_performance|ad_audiences)/' => 'ads',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics',
-        '/^(list_waiting_replies|list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
+        '/^(list_waiting_replies|list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment|ext_replies)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
-        '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan)$/' => 'studio',
-        '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
+        '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan|ext_idea_save)$/' => 'studio',
+        '/^(list_posts|get_post|update_post|schedule_post|delete_post)$/' => 'publishing',
         '/^(get_knowledge|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
         '/^(daily_brief|linkedin_lookup|linkedin_add|ext_status|ext_message)$/' => 'crm',
-        '/^(list_media|get_media|upload_media)$/' => 'media',
+        '/^(list_media|get_media|upload_media|ext_files|ext_file_link)$/' => 'media',
     ];
     foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
     return null;
@@ -1774,25 +1805,25 @@ function mcp_tool_perms(string $name): ?array
         '/^list_vendors$/' => ['vendors.view'], '/^save_vendor(_contact)?$/' => ['vendors.view', 'vendors.edit'], '/^(list_rfq_quotes|record_rfq_quote)$/' => ['vendors.view', 'vendors.rfq'],
         '/^sales_report$/' => ['crm.view', 'crm.reports'], '/^(list_forms|list_form_responses|save_form|get_form|delete_form)$/' => ['crm.view', 'crm.forms'],
         '/^linkedin_lookup$/' => ['crm.reveal'],
-        '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'],
-        '/^(crm_|list_target_companies|add_target_company|daily_brief|linkedin_add|ext_status|ext_company)/' => ['crm.view'],
+        '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'], '/^ext_text$/' => ['ai.use'],
+        '/^(crm_|list_target_companies|add_target_company|daily_brief|linkedin_add|ext_status|ext_company|ext_lead|ext_task_add)/' => ['crm.view'],
         '/^(market_index|list_tender|tender_|mark_tender)/' => ['tenders.view'],
         '/^workspace_overview$/' => ['crm.view', 'analytics.view'],
-        '/^list_competitors$/' => ['competitors.view'], '/^goals_status$/' => ['goals.view'], '/^(analytics_summary|best_posting_times)$/' => ['analytics.view'],
+        '/^(list_competitors|ext_competitors)$/' => ['competitors.view'], '/^ext_competitor_save$/' => ['competitors.manage'], '/^goals_status$/' => ['goals.view'], '/^(analytics_summary|best_posting_times)$/' => ['analytics.view'],
         '/^(add|remove)_competitor$/' => ['competitors.manage'], '/^set_goal$/' => ['goals.manage'], '/^add_knowledge_note$/' => ['knowledge.manage'], '/^(get_settings|update_settings|update_company_info)$/' => ['settings.manage'],
         '/^(launch_ad_campaign|auto_launch_ad_campaign|create_ad_campaign)$/' => ['ads.spend'],
         '/^(list_ad_campaigns|list_ad_audiences|ad_performance)$/' => ['ads.view'],
-        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => ['inbox.reply'],
+        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|ext_replies)$/' => ['inbox.reply'],
         '/^list_waiting_replies$/' => [can('inbox.reply') ? 'inbox.reply' : 'comments.reply'],
         '/^(list_comments|reply_comment)$/' => ['comments.reply'],
         '/^(list_automations|toggle_automation|delete_automation)$/' => ['automations.manage'],
         '/^list_integrations$/' => ['integrations.manage'],
         '/^list_team$/' => ['team.manage'],
         '/^list_social_accounts$/' => ['accounts.view|posts.create'],
-        '/^(list_posts|list_media|get_media)$/' => ['posts.view'],
+        '/^(list_posts|get_post|list_media|get_media|ext_files)$/' => ['posts.view'],
         '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'content.plan', 'ai.use'],
-        '/^upload_media$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans)$/' => ['posts.create', 'content.plan'],
-        '/^(schedule_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
+        '/^(upload_media|ext_file_link)$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans|ext_idea_save)$/' => ['posts.create', 'content.plan'],
+        '/^(schedule_post|update_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
         '/^(get_knowledge|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],
     ];

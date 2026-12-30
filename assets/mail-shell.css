@@ -85,8 +85,7 @@
 #mi .ms-se,#mi .ms-vt{flex:none;display:inline-flex;align-items:center;gap:.5rem;min-height:38px;font-size:.86rem;color:rgb(var(--ink-700));white-space:nowrap}
 #mi .ms-se{padding-inline-end:1rem;border-inline-end:1px solid rgb(var(--ink-200))}.ms-se .ck{opacity:0}.ms-se[aria-pressed=true]{color:var(--ma)!important}.ms-se[aria-pressed=true] .ck,.ms-se:hover .ck{opacity:1}
 #mi .ms-vt{margin-inline-start:auto}#mi .ms-vt[aria-checked=true]{font-weight:700;color:rgb(var(--ink-900))}.ms-tr>.ms-vt~[data-ft]{margin-inline-start:0}
-#mi .ms-vm{order:5;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:.4rem;padding:.55rem 0}#mi .ms-vm[hidden]{display:none}
-.ms-vm button{min-height:34px;padding:0 .9rem;border:1px solid rgb(var(--ink-200));border-radius:99px;font-size:.82rem}.ms-vm [aria-pressed=true]{background:rgb(var(--mt)/.12);border-color:var(--ma);font-weight:700}
+
 .mi-kd.d{background:rgb(29 95 196/.16)}.mi-kd.vo{background:none;border:1px solid rgb(217 119 6/.55);line-height:18px}.mi-kd.vo.d{border-color:rgb(29 95 196/.55)}
 #mi .mi-row .mi-top>.mi-kd.vo{max-width:13rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv-k [data-kr=c]{border-color:#0c9a55}.mv-k [data-kr=v]{border-color:#d97706}.mv-k [data-kr=d]{border-color:#1d5fc4}
@@ -124,8 +123,8 @@
 .fl[data-vw=list] :is(time,.fc-s){padding:0}.fl[data-vw=list] .fc-b{position:static;border:0;background:none;justify-self:end}
 .fl-sk{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.9rem;padding-top:1rem}.fl-sk i{height:200px;border-radius:14px;background:rgb(var(--ink-100))}
 @media(max-width:760px){#mi .ms-se span,#mi .mi-kd.vo span{display:none}#mi .ms-se{padding-inline-end:.6rem}.fl-g ul,.fl-sk{grid-template-columns:repeat(2,minmax(0,1fr))}.fc-p{height:92px}.fl[data-vw=grid] .fc-b{position:static;grid-column:1/-1;border:0;justify-content:space-around}.fl[data-vw=list] .fc{grid-template-columns:minmax(0,1fr) auto}.fl[data-vw=list] .fl-c,.fl[data-vw=list] .fc :is(time,.fc-s){display:none}.fl[data-vw=list] .fc-m{grid-row:2;padding-inline-start:46px}.fl[data-vw=list] .fc-b{grid-row:1/3;grid-column:2}.fl[data-vw=list] .fc-b [data-op]{display:none}}
-@media(max-width:560px){#mi .ms-vt span{max-width:4.6rem;overflow:hidden;text-overflow:ellipsis}#mi .mi-vw#mi-vw{width:calc(100vw - 16px)}}
-#mi .ms-tr[hidden]{display:none}.ms-vt span:last-child{display:none}@media(max-width:760px){.ms-vt span:nth-child(2){display:none}.ms-vt span:last-child{display:inline}}
+@media(max-width:560px){#mi .mi-vw#mi-vw{width:calc(100vw - 16px)}}
+#mi .ms-tr[hidden]{display:none}
 #mi .mb-new{background:var(--ma)!important;border-color:var(--ma)!important}#mi #mi-vw .mv-t [aria-selected=true]{border-bottom-color:var(--ma)}.mv-f button{font-size:.78rem!important}.mv-f{gap:.2rem .9rem}
 [dir=rtl] :is(.fc-m>*,.fc-o b){text-align:right}.fc .fc-s{padding-inline:.8rem}.fc{align-content:start}
 /* لوحة المرسل */
@@ -166,17 +165,6 @@
 @media(max-width:640px){#mi .mi-ft.fp{inset-inline:.5rem;width:auto;max-width:none}.fp-k{min-height:58px;gap:.5rem;padding:.5rem}}
 #mi .ms-q{display:grid;grid-template-columns:1fr 1fr}
 #mi .mi-day{background:rgb(var(--surface))}#mi:not([data-bg=none]) .mi-day{background:var(--mb)}
-/* صفحة التوقيع: القائمة بجانب المحرر */
-.mi-cmp .mc-sgb{display:grid;grid-template-columns:250px minmax(0,1fr);gap:0;padding:0;overflow:hidden}
-.sg-a{display:flex;flex-direction:column;gap:.8rem;padding:1.1rem;overflow-y:auto;border-inline-end:1px solid rgb(var(--ink-200));background:rgb(var(--ink-50))}
-.sg-ah{display:flex;align-items:center;justify-content:space-between}.sg-l{display:grid;gap:.3rem}
-.sg-l button{display:grid;gap:.1rem;min-height:46px;align-content:center;padding:.5rem .8rem;border-radius:11px;text-align:start;font-size:.88rem;font-weight:500;min-width:0}.sg-l button:hover{background:rgb(var(--ink-100))}.sg-l button[aria-pressed=true]{background:rgb(var(--brand-500)/.14);font-weight:700}.sg-l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg-l small{font-size:.73rem;font-weight:500;color:rgb(var(--ink-600))}
-.sg-a fieldset{display:grid;gap:.7rem;margin-top:.3rem;padding-top:1rem;border-top:1px solid rgb(var(--ink-200))}.sg-a legend{float:inline-start;width:100%;font-size:.85rem;font-weight:700}.sg-a label span{display:block;margin-bottom:.3rem;font-size:.78rem;color:rgb(var(--ink-600))}
-.sg-w{display:flex;flex-direction:column;gap:.8rem;padding:1.1rem 1.25rem;overflow-y:auto;min-width:0}.sg-t{display:flex;align-items:center;gap:.4rem}.sg-t>div{flex:1;min-width:0}.sg-t b,.sg-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg-t b{font-size:1.02rem}.sg-t small{font-size:.78rem;color:rgb(var(--ink-500))}.sg-t .btn-ghost{min-height:38px;font-size:.82rem;gap:.4rem;padding-inline:.7rem}
-.mc-sgr{justify-content:space-between;align-items:center}.sg-v{display:inline-flex;padding:3px;border-radius:10px;background:rgb(var(--ink-200)/.6)}
-#mi .sg-v button{display:inline-flex;align-items:center;gap:.4rem;min-height:34px;padding:0 .85rem;border:0;border-radius:8px;background:none;font-size:.83rem;font-weight:600;color:rgb(var(--ink-700))}#mi .sg-v button[aria-pressed=true]{background:rgb(var(--surface));color:rgb(var(--ink-900))}.sg-v button:disabled,.mc-sgr [data-si]:disabled{opacity:.45}
-.sg-n{display:none;margin:auto;max-width:320px;text-align:center}.sg0 .sg-n{display:block}.sg-n p{margin-top:.4rem;font-size:.87rem;line-height:1.8;color:rgb(var(--ink-600))}
-@media(max-width:760px){.mi-cmp .mc-sgb{display:block;overflow-y:auto}.sg-a,.sg-w{overflow:visible}.sg-a{border-inline-end:0;border-bottom:1px solid rgb(var(--ink-200));padding:.8rem 1rem}.sg-l{display:flex;overflow-x:auto}.sg-l button{flex:none;max-width:200px;border:1px solid rgb(var(--ink-200))}.sg-a fieldset{grid-template-columns:1fr 1fr;padding-top:.7rem}.sg-w{padding:1rem}.sg-v svg{display:none}}
 .mc-sh::placeholder{unicode-bidi:plaintext;font-family:inherit}.dark #mi .sg-v button[aria-pressed=true]{background:rgb(var(--ink-300))}
 @media(max-width:760px){.sg-a legend{grid-column:1/-1}}
 /* البريد يملأ الشاشة تمامًا: القائمة وحدها تتمرر، لا الصفحة */
@@ -186,3 +174,19 @@
 @media(min-width:1000px){.mi-focus #mi.mb{height:calc(100dvh - 40px)}}@media(max-width:999px){.mi-focus #mi.mb{height:100dvh}}
 @media(max-width:999px){#mi:has(.mi-sel:not([hidden])) .mb-bb [data-b=cp]{display:none}}
 .fl-h{padding-top:.7rem}
+#mi.no-vin .mi-kd.vo,.no-vin .mi-kd.vo{display:none!important}
+.mi-row.ex .mi-kd[data-vk]{display:none!important}
+.mi-row:not(.ex):has([data-vk]) .mi-kd.vo:not([data-vk]){display:none}
+@media(max-width:760px){#mi .mi-row .mi-top>.mi-kd.vo{flex:0 1 auto;min-width:0;max-width:none}#mi .mi-row .mi-top:has(.vo)>b{flex:0 1 auto;min-width:4.5rem}}
+#mi .ms-se .ck,#mi .ms-se .cs{opacity:0}#mi .ms-se[aria-pressed=false]:hover .ck,#mi .ms-se[data-s=all] .ck,#mi .ms-se[data-s=some] .cs{opacity:1}#mi .ms-se[data-s=all] rect{fill:var(--ma);stroke:var(--ma)}#mi .ms-se[data-s=all] .ck{stroke:#fff}@media(max-width:760px){#mi .ms-se[aria-pressed=true] span{display:inline}}
+/* زر السحب من البريد بجانب عدد الرسائل */
+#mi .ms-pl{position:relative;display:inline-flex;align-items:center;gap:.45rem;min-height:36px;padding:0 .8rem;border:1px solid rgb(var(--ink-200));border-radius:99px;font-size:.84rem;font-weight:600;white-space:nowrap;overflow:hidden;color:rgb(var(--ink-800))}#mi .ms-pl:is(:hover,[aria-expanded=true]){border-color:var(--ma);background:rgb(var(--mt)/.1)}#mi .ms-pl[aria-busy=true]{opacity:.6}.ms-pl b{min-width:20px;padding:0 .4rem;border-radius:99px;background:var(--ma);color:#fff;font-size:.72rem;line-height:1.6;text-align:center;font-variant-numeric:tabular-nums}.ms-pl b[hidden]{display:none}.ms-pl.run::after{content:"";position:absolute;inset-block-end:0;inset-inline-start:0;height:3px;width:var(--p);background:var(--ma);transition:width .6s}
+@media(max-width:1300px){#mi .ms-pl>span{display:none}#mi .ms-pl{padding:0 .6rem}}
+/* القائمة بجانب رسالة مفتوحة: اسم المرسل والوقت لا يختفيان بسبب الوسوم */
+#mi .mi-g.on.rd .mi-row .mi-top>b{flex:1 1 auto;min-width:4.5rem;padding:0}
+#mi .mi-g.on.rd .mi-row .mi-top>.mi-kd.vo{flex:0 1 auto;min-width:0;max-width:7rem}
+#mi .mi-g.on.rd .mi-row .mi-top:has(>.mi-kd:not(.vo)) .mi-kd.vo{display:none}
+#mi .mi-g.on.rd .mi-row .mi-top time{flex:none}
+/* الجوال: التبويبات في سطر كامل ومفتاح الموردين تحتها */
+@media(max-width:640px){#mi .ms-tr:has(.ms-vt){flex-wrap:wrap;row-gap:0}#mi .ms-tr:has(.ms-vt) :is(.mt-tb,.ms-ft){flex:1 1 0}#mi .ms-tr>.ms-vt{order:9;flex:1 0 100%;min-height:40px}}
+@media(max-width:760px){#mi .mi-row .mi-top:has(>.mi-kd:is(.v,.d):not(.vo)) .mi-kd.vo{display:none}}

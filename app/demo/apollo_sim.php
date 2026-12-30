@@ -34,7 +34,7 @@ function demo_apollo_org(int $n, array $hint = []): array
         'founded_year' => mt_rand(1985, 2021), 'linkedin_url' => '', 'logo_url' => '', 'phone' => '+966 11 555 ' . str_pad((string)($n % 10000), 4, '0', STR_PAD_LEFT),
         'annual_revenue_printed' => mt_rand(2, 900) . 'M', 'latest_funding_stage' => ['', 'Seed', 'Series A', 'Series B', ''][mt_rand(0, 4)], 'total_funding_printed' => '',
         'technology_names' => array_slice(['Shopify', 'Salla', 'Zid', 'Google Analytics', 'Meta Pixel', 'HubSpot', 'WordPress', 'Zoho', 'Odoo', 'AWS'], mt_rand(0, 5), 4),
-        'short_description' => 'شركة اصطناعية للعرض التجريبي — ليست جهة حقيقية.'];
+        'short_description' => 'شركة اصطناعية للعرض التجريبي، ليست جهة حقيقية.'];
 }
 
 function demo_apollo_person(int $n, array $f = []): array

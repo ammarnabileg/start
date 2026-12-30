@@ -120,7 +120,7 @@ function connector_registry(): array
             'guide' => [['title' => t('طريقة الربط بـ Gmail'), 'steps' => [
                 e(t('فعّل التحقق بخطوتين من حساب Google: الأمان ← التحقق بخطوتين.')) . ' <a href="https://myaccount.google.com/signinoptions/two-step-verification" target="_blank" rel="noopener" class="underline">myaccount.google.com</a>',
                 e(t('أنشئ «كلمة مرور تطبيق» وانسخ الأحرف الـ16.')) . ' <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" class="underline">apppasswords</a>',
-                e(t('خادم SMTP:')) . ' <code dir="ltr">smtp.gmail.com</code> — ' . e(t('المنفذ:')) . ' <code>465</code> — ' . e(t('التشفير:')) . ' SSL (465)',
+                e(t('خادم SMTP:')) . ' <code dir="ltr">smtp.gmail.com</code>, ' . e(t('المنفذ:')) . ' <code>465</code>, ' . e(t('التشفير:')) . ' SSL (465)',
                 e(t('اسم المستخدم: بريدك كاملًا، مثل')) . ' <code dir="ltr">you@gmail.com</code>',
                 e(t('كلمة المرور: الأحرف الـ16، وليست كلمة مرور حسابك العادية.')),
                 e(t('بريد المُرسل: البريد نفسه، ثم اضغط «اختبار وربط».')),
@@ -129,7 +129,7 @@ function connector_registry(): array
                 e(t('إن رُفض الدخول: من مركز إدارة Microsoft 365 افتح المستخدم ثم Mail ثم Manage email apps، وفعّل Authenticated SMTP.')),
                 e(t('حسابات Outlook وHotmail الشخصية لا تقبل الربط بكلمة المرور، وهذا قرار من Microsoft.')),
             ]], ['title' => t('طريقة الربط ببريد على نطاق شركتك (الاستضافة)'), 'steps' => [
-                e(t('أنشئ بريدًا للإرسال من لوحة استضافتك، مثل')) . ' <code dir="ltr">reports@yourcompany.com</code> — ' . e(t('في cPanel: Email Accounts، وفي Plesk: Mail ← Create Email Address.')),
+                e(t('أنشئ بريدًا للإرسال من لوحة استضافتك، مثل')) . ' <code dir="ltr">reports@yourcompany.com</code>, ' . e(t('في cPanel: Email Accounts، وفي Plesk: Mail ← Create Email Address.')),
                 e(t('خادم SMTP: غالبًا')) . ' <code dir="ltr">mail.yourcompany.com</code> ' . e(t('(استبدل yourcompany.com بنطاقك). تجده في إعدادات البريد بلوحة الاستضافة: «Connect Devices» أو «Mail Client Configuration».')),
                 e(t('المنفذ:')) . ' <code>465</code> ' . e(t('مع SSL، وإن لم يعمل جرّب')) . ' <code>587</code> ' . e(t('مع TLS.')),
                 e(t('اسم المستخدم: البريد كاملًا، وكلمة المرور: كلمة مرور هذا البريد.')),

@@ -190,8 +190,8 @@ $lang = is_rtl() ? 'ar' : 'en';
 ?><!doctype html>
 <html lang="<?= e($lang) ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title><?= e($cfg['title'] ?: t('تواصل معنا')) ?></title>
 <style>
-:root{--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>;--ct:<?= pub_ink_on_white($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:transparent;color:#081510}
-form,.done{max-width:440px;margin:0 auto;padding:16px;display:grid;gap:10px}h2{margin:0 0 4px;font-size:18px}
+<?= pub_font() ?>:root{--c:<?= e($color) ?>;--ci:<?= pub_ink($color) ?>;--ct:<?= pub_ink_on_white($color) ?>}*{box-sizing:border-box}body{margin:0;font-family:"Pub",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:transparent;color:#081510}
+form,.done{max-width:440px;margin:0 auto;padding:16px;display:grid;gap:10px}h1,h2{margin:0 0 4px;font-size:18px}
 input,textarea,select{width:100%;border:1px solid #CCD7D0;border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;background:#fff}input:focus,textarea:focus{outline:2px solid var(--c);border-color:transparent}
 button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;color:var(--ci);background:var(--c);cursor:pointer}button:disabled{opacity:.6}
 .bk{display:grid;gap:8px;border:1px solid #DDE5E0;border-radius:12px;padding:12px}.bk b{font-size:14px}
@@ -201,13 +201,13 @@ button{border:0;border-radius:10px;padding:11px;font:inherit;font-weight:600;col
 .lfd{margin:-2px 0 6px;font-size:13px;opacity:.75;line-height:1.7}.lfq{display:flex;flex-direction:column;gap:6px;text-align:start}.lfq-l{font-weight:600;font-size:14px}.lfq-req{color:#dc2626}.lfq-h{font-size:12px;opacity:.7}.lfq-opts{display:flex;flex-direction:column;gap:6px}.lfq-row{flex-direction:row}.lfq-o{display:flex;align-items:center;gap:8px;border:1px solid #e3e8e5;border-radius:12px;padding:10px 12px;cursor:pointer;font-size:14px}.lfq-o input{width:auto!important;margin:0;accent-color:var(--c,#078248)}.lfq-o:has(input:checked){border-color:var(--c,#078248);background:color-mix(in srgb,var(--c,#078248) 8%,#fff)}.lfq-row .lfq-o{flex:1}
 
 /* ===== نماذج: تصميم حديث تفاعلي ===== */
-body.fx{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#fff) 0,#F6F8F6 320px);min-height:100vh;font-family:"Alexandria",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+body.fx{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,#fff) 0,#F6F8F6 320px);min-height:100vh;font-family:"Pub",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
 body.fx.pv{background:#F6F8F6}
 .fx .fxbar{position:sticky;top:0;z-index:5;height:4px;background:rgba(8,21,16,.06)}.fx .fxbar i{display:block;height:100%;width:0;background:var(--c);transition:width .45s cubic-bezier(.2,.8,.2,1);border-radius:0 4px 4px 0}
 .fx form,.fx .done{max-width:680px;padding:28px 16px 40px;gap:14px}
 .fx .fxh{background:#fff;border:1px solid #E3EAE5;border-radius:20px;padding:26px 24px 20px;position:relative;overflow:hidden;animation:fxin .5s both}
 .fx .fxh::before{content:"";position:absolute;inset:0 0 auto 0;height:8px;background:var(--c)}
-.fx .fxh h2{font-size:26px;font-weight:700;letter-spacing:-.01em;margin:6px 0 6px;line-height:1.35}.fx .fxh .lfd{margin:0;font-size:14.5px;opacity:.7}
+.fx .fxh h1{font-size:26px;font-weight:700;letter-spacing:-.01em;margin:6px 0 6px;line-height:1.35}.fx .fxh .lfd{margin:0;font-size:14.5px;opacity:.7}
 .fx .fxh small{display:block;margin-top:12px;font-size:12px;color:#B42318}
 .fx form{counter-reset:q}
 .fx .lfq{counter-increment:q;background:#fff;border:1px solid #E3EAE5;border-radius:18px;padding:20px 22px;gap:10px;transition:border-color .2s,box-shadow .25s,transform .25s;animation:fxin .45s both;position:relative}
@@ -223,7 +223,7 @@ body.fx.pv{background:#F6F8F6}
 .fx .lfq-opts{gap:8px}.fx .lfq-row{display:grid;grid-template-columns:1fr 1fr}
 .fx .lfq-o{border:1.5px solid #E3EAE5;border-radius:14px;padding:12px 14px;cursor:pointer;transition:border-color .15s,background .15s,transform .1s;user-select:none}
 .fx .lfq-o:hover{border-color:color-mix(in srgb,var(--c) 50%,#E3EAE5);background:#FAFCFA}.fx .lfq-o:active{transform:scale(.99)}
-.fx .lfq-o input{appearance:none;-webkit-appearance:none;width:20px;height:20px;flex:none;margin:0;border:2px solid #B9C6BE;border-radius:50%;display:grid;place-items:center;transition:.15s;background:#fff}
+.fx .lfq-o input{appearance:none;-webkit-appearance:none;padding:0;width:20px!important;height:20px;flex:none;margin:0;border:2px solid #B9C6BE;border-radius:50%;display:grid;place-items:center;transition:.15s;background:#fff}
 .fx .lfq-o input[type=checkbox]{border-radius:6px}
 .fx .lfq-o input:checked{border-color:var(--c);background:var(--c);box-shadow:inset 0 0 0 3px #fff}.fx .lfq-o input[type=checkbox]:checked{box-shadow:none;background:var(--c) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/14px no-repeat}
 .fx .lfq-o:has(input:checked){border-color:var(--c);background:color-mix(in srgb,var(--c) 7%,#fff);font-weight:600}
@@ -241,7 +241,7 @@ body.fx.pv{background:#F6F8F6}
 .lfq[hidden]{display:none!important}
 .fx .shake{animation:fxsh .4s}
 @keyframes fxin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}@keyframes fxsp{to{transform:rotate(360deg)}}@keyframes fxpop{from{transform:scale(0)}to{transform:scale(1)}}@keyframes fxdraw{to{stroke-dashoffset:0}}@keyframes fxsh{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
-@media (max-width:520px){.fx .fxh h2{font-size:21px}.fx .lfq{padding:16px}.fx .lfq-row{grid-template-columns:1fr}}
+@media (max-width:520px){.fx .fxh h1{font-size:21px}.fx .lfq{padding:16px}.fx .lfq-row{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.fx *{animation:none!important;transition:none!important}}
 html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-weight:600;margin:0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pk:empty{display:none}.pk button{background:none;color:inherit;text-decoration:underline;padding:4px;font-weight:400;font-size:13px}
 .lfq-x{justify-self:start;align-self:flex-start;background:none!important;color:#424E48;text-decoration:underline;padding:6px 4px;font-weight:400;font-size:13px}.lfq-x[hidden]{display:none}.lfq-e{margin:8px 0 0;color:#B42318;font-size:14px;font-weight:700}
@@ -249,8 +249,8 @@ html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-wei
 <?php if (!empty($done)): ?><div class="done" role="status">✓ <?= nl2br(e($done)) ?></div><?php elseif ($closed !== ''): ?><div class="done"><?= e($closed) ?></div><?php else: ?>
 <?php if ($F): ?><div class="fxbar"><i id="pb"></i></div><?php endif; ?>
 <form method="post" id="f" enctype="multipart/form-data">
-  <?php if ($F): ?><div class="fxh"><h2><?= e($cfg['title']) ?></h2><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?><small>* <?= e(t('يشير إلى سؤال مطلوب')) ?></small></div><?php else: ?>
-  <?php if (trim((string)$cfg['title']) !== ''): ?><h2><?= e($cfg['title']) ?></h2><?php endif; ?><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?><?php endif; ?>
+  <?php if ($F): ?><div class="fxh"><h1><?= e($cfg['title']) ?></h1><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?><small>* <?= e(t('يشير إلى سؤال مطلوب')) ?></small></div><?php else: ?>
+  <?php if (trim((string)$cfg['title']) !== ''): ?><h1><?= e($cfg['title']) ?></h1><?php endif; ?><?php if (trim((string)($cfg['desc'] ?? '')) !== ''): ?><p class="lfd"><?= nl2br(e($cfg['desc'])) ?></p><?php endif; ?><?php endif; ?>
   <?php if ($refLead): $rc = cap_ref_cfg($wid); $rl = ai_as_workspace($wid, function () use ($refLead) { return crm_lead($refLead); }); if (!empty($rc['on']) && $rl): ?>
     <div style="margin:0 0 14px;padding:12px 14px;border-radius:14px;background:linear-gradient(120deg,<?= e($color) ?>1a,<?= e($color) ?>0d);border:1px solid <?= e($color) ?>40"><b style="display:block">🤝 <?= e(t('رشّحك لنا %s', first_name((string)$rl['name']))) ?></b><?php if (trim((string)$rc['get']) !== ''): ?><span style="font-size:14px"><?= e(t('هدية لك: %s', $rc['get'])) ?></span><?php endif; ?></div>
   <?php endif; endif; ?>

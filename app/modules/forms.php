@@ -74,7 +74,7 @@ function frm_revs(int $wid, string $fid): array
 function frm_changes(array $a, array $b, array $names): string
 {
     $o = []; $add = function (array $x) use (&$o) { $o[] = note_list($x, ''); };
-    $ft = function ($x, $y): array { $c = function ($v) { $v = (string)$v; return $v === '' ? '—' : note_raw(mb_substr($v, 0, 80)); }; return [': ', note('من %s إلى %s', $c($x), $c($y))]; };
+    $ft = function ($x, $y): array { $c = function ($v) { $v = (string)$v; return $v === '' ? '-' : note_raw(mb_substr($v, 0, 80)); }; return [': ', note('من %s إلى %s', $c($x), $c($y))]; };
     foreach (['title' => 'العنوان', 'limit' => 'أقصى عدد للردود', 'close_at' => 'تاريخ الإغلاق'] as $k => $l) if ((string)($a[$k] ?? '') !== (string)($b[$k] ?? '')) $add(array_merge([note($l)], $ft($a[$k] ?? '', $b[$k] ?? '')));
     if ((int)$a['owner'] !== (int)$b['owner']) $add(array_merge([note('مالك النموذج')], $ft($names[(int)$a['owner']] ?? '', $names[(int)$b['owner']] ?? '')));
     foreach (['on' => 'استقبال الردود', 'lead' => 'إضافة المُرسِل إلى العملاء', 'nm' => 'بريد عند وصول رد', 'cf' => 'رسالة تأكيد للمُرسِل'] as $k => $l) if (empty($a[$k]) !== empty($b[$k])) $add([note($l), ': ', note(empty($b[$k]) ? 'أُوقف' : 'فُعّل')]);
@@ -502,8 +502,7 @@ function pub_headers(bool $index = false): void
 /** صفحة قصيرة موحّدة لحالات الإغلاق والخطأ */
 function pub_notice(int $code, string $title, string $text = ''): void
 {
-    http_response_code($code); pub_headers(); $rtl = is_rtl();
-    exit('<!doctype html><html lang="' . ($rtl ? 'ar' : 'en') . '" dir="' . ($rtl ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . e($title) . '</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F6F8F6;color:#081510;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#5C6862;line-height:1.7}@media (prefers-color-scheme:dark){body{background:#0B1511;color:#E8EFEA}p{color:#A6B4AC}}</style></head><body><main><h1>' . e($title) . '</h1>' . ($text !== '' ? '<p>' . e($text) . '</p>' : '') . '</main></body></html>');
+    http_response_code($code); pub_headers(); exit(pub_msg_html($code, $title, $text));
 }
 /** لون نص مقروء فوق لون الشركة */
 function pub_lum(string $hex): float

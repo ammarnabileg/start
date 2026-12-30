@@ -510,11 +510,12 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
         $others = array_filter($current, function ($a) { return ($a['valueType'] ?? '') !== 'BOOL'; });
         ?>
         <?php if (!$bools && !$others && !$attrBad): ?><p class="text-sm text-ink-500"><?= e(t('مفيش خصائص متاحة للتصنيف ده.')) ?></p><?php endif; ?>
-        <div id="gl-attrs" class="flex flex-wrap gap-2 max-h-80 overflow-y-auto p-0.5">
-          <?php foreach ($bools as $k => $m): $on = !empty($current[$k]['values'][0]); ?>
+        <?php $grp = []; foreach ($bools as $k => $m) $grp[trim((string)($m['groupDisplayName'] ?? ''))][$k] = $m; if (isset($grp['']) && count($grp) > 1) { $x = $grp['']; unset($grp['']); $grp[''] = $x; } ?>
+        <div id="gl-attrs" class="max-h-80 overflow-y-auto p-0.5"><?php foreach ($grp as $gn => $gl): $gn = (string)$gn; ?><div class="gl-ag"<?= count($grp) > 1 ? ' role="group" aria-label="' . e($gn !== '' ? $gn : t('أخرى')) . '"' : '' ?>><?php if (count($grp) > 1): ?><h4 class="text-sm font-semibold text-ink-900 mb-2"><?= e($gn !== '' ? $gn : t('أخرى')) ?></h4><?php endif; ?><div class="flex flex-wrap gap-2">
+          <?php foreach ($gl as $k => $m): $on = !empty($current[$k]['values'][0]); ?>
             <label class="gl-attr cursor-pointer select-none"><input type="hidden" name="attr_names[]" value="<?= e($k) ?>"><input type="checkbox" name="attr[<?= e($k) ?>]" value="1" class="peer sr-only" <?= $on ? 'checked' : '' ?>>
               <span class="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-3.5 py-1.5 text-sm text-ink-700 hover:border-brand-400 peer-checked:bg-brand-600 peer-checked:border-brand-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 transition"><?= e($m['displayName'] ?? $k) ?></span></label>
-          <?php endforeach; ?>
+          <?php endforeach; ?></div></div><?php endforeach; ?>
         </div>
         <?php foreach ($others as $k => $a): ?>
           <p class="text-xs text-ink-500 mt-2"><?= e($meta[$k]['displayName'] ?? $k) ?>: <?= e(implode(', ', array_map(function ($v) use ($meta, $k) { foreach ((array)($meta[$k]['valueMetadata'] ?? []) as $vm) if (($vm['value'] ?? null) === $v && ($vm['displayName'] ?? '') !== '') return (string)$vm['displayName']; return is_scalar($v) ? (is_bool($v) ? ($v ? t('نعم') : t('لا')) : (string)$v) : ''; }, array_merge($a['values'] ?? [], $a['repeatedEnumValue']['setValues'] ?? [], array_column($a['uriValues'] ?? [], 'uri'))))) ?></p>

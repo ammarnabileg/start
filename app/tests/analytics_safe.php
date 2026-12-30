@@ -2,6 +2,7 @@
 // التحليلات: لا نص خام من المزوّد، ولا فائز من منشور واحد، ووسوم المعروض فقط. يُشغّل من run.sh على قاعدة اختبار
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (['campaigns', 'ai', 'ai_jobs', 'messages', 'connectors'] as $f) if (is_file(__DIR__ . "/../$f.php")) require_once __DIR__ . "/../$f.php";
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $base = getenv('TEST_BASE3'); $mock = getenv('ZERNIO_BASE'); $bad = 0; $n = 0;
@@ -52,7 +53,7 @@ $r = $pp(1, $sv + ['n' => 'Jan <b>']); $r2 = $pp(2, $sv + ['n' => 'Jan <b>']); $
 $is('reports-12 same name by the same person replaces', count($pp(1, ['to' => '2026-01-20'] + $sv + ['n' => 'Jan <b>'])['list']), 2); $is('reports-12 bad input refused', [$pp(1, ['n' => " \u{200b}"] + $sv)['ok'], $pp(1, ['to' => '2025-01-01', 'n' => 'x'] + $sv)['ok'], $pp(1, ['period' => 'zz', 'n' => 'x'] + $sv)['ok'], count(json_decode((string)$db->query("SELECT value FROM settings WHERE name = 'rp_presets_$wid'")->fetchColumn(), true))], [false, false, false, 2]);
 $both(array_map(function ($i) use ($req, $sv, &$tok) { return $req($i % 2 + 1, 'p=reports', ['n' => "par$i", '_csrf' => $tok[$i % 2 + 1]] + $sv, true); }, range(1, 6))); $rl = (array)json_decode((string)$db->query("SELECT value FROM settings WHERE name = 'rp_presets_$wid'")->fetchColumn(), true); $is('reports-12 saves at the same time are all kept', count($rl), 8);
 unset($GLOBALS['__settings']);
-$e2 = (int)$db->query("SELECT user_id FROM workspace_users WHERE workspace_id = $wid ORDER BY user_id DESC LIMIT 1")->fetchColumn(); $db->exec("UPDATE workspace_users SET role = 'editor' WHERE workspace_id = $wid AND user_id = $e2");
+$e2 = (int)$db->query("SELECT user_id FROM workspace_users WHERE workspace_id = $wid ORDER BY user_id DESC LIMIT 1")->fetchColumn(); $db->exec("UPDATE workspace_users SET role = '" . ed_role((int)$wid) . "' WHERE workspace_id = $wid AND user_id = $e2");
 $mine = array_values(array_filter($rl, function ($x) use ($e2) { return (int)$x['u'] === $e2; })); $oth = array_values(array_filter($rl, function ($x) use ($e2) { return (int)$x['u'] !== $e2; }));
 $is('reports-12 a member deletes own only', [$pp(2, ['action' => 'preset_del', 'id' => $oth[0]['id']])['ok'] ?? null, $pp(2, ['action' => 'preset_del', 'id' => $mine[0]['id']])['ok'] ?? null], [false, true]);
 $db->exec("UPDATE workspace_users SET role = 'owner' WHERE workspace_id = $wid AND user_id = $e2");

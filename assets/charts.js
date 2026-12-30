@@ -81,7 +81,7 @@
       return {
         animationDuration: 500, grid: { left: 44, right: 12, top: 10, bottom: zoom ? 46 : 26 },
         tooltip: Object.assign(tooltipBox(), { formatter: function (ps) {
-          if (!ps.length) return ''; var i = ps[0].dataIndex, h = '<div style="font-weight:600;margin-bottom:4px">' + esc(cfg.labels[i]) + '</div>';
+          ps = ps.filter(function (p) { return p.value != null && !(String(p.seriesId).indexOf('part-') === 0 && p.dataIndex < n - 1); }); if (!ps.length) return ''; var i = ps[0].dataIndex, h = '<div style="font-weight:600;margin-bottom:4px">' + esc(cfg.labels[i]) + '</div>';
           ps.forEach(function (p) { h += '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><span><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:' + p.color + ';margin-inline-end:6px"></span>' + esc(p.seriesName) + '</span><b style="font-variant-numeric:tabular-nums">' + esc(fmt(p.value)) + '</b></div>'; });
           (cfg.extra || []).forEach(function (s) { h += '<div style="display:flex;justify-content:space-between;gap:12px;opacity:.7"><span>' + esc(s.label) + '</span><span>' + esc((s.fmt || fmt)(s.values[i])) + '</span></div>'; });
           return h;
@@ -89,13 +89,14 @@
         xAxis: Object.assign(baseAxis(), { type: 'category', data: cfg.labels, boundaryGap: false, splitLine: { show: false } }),
         yAxis: Object.assign(baseAxis(), { type: 'value', splitNumber: 4, axisLine: { show: false }, axisLabel: Object.assign(baseAxis().axisLabel, { formatter: function (v) { return fmt(v); } }) }),
         dataZoom: zoom ? [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 4, borderColor: tok('ink-200'), fillerColor: color('rgb(var(--brand-500) / .15)'), handleStyle: { color: tok('brand-500') }, textStyle: { color: tok('ink-500'), fontSize: 10 } }] : [],
-        series: vs.map(function (s) {
-          var c = color(s.color);
-          return { name: s.label, type: 'line', data: s.values.map(function (v) { return +v || 0; }), smooth: false, showSymbol: n <= 31, symbolSize: 5,
+        series: [].concat.apply([], vs.map(function (s) {
+          var c = color(s.color), cut = cfg.part && !s.dash && n > 2, L0 = { name: s.label, type: 'line', symbolSize: 5, itemStyle: { color: c } };
+          var main = { name: s.label, type: 'line', data: s.values.map(function (v) { return +v || 0; }).map(function (v, i) { return cut && i === n - 1 ? null : v; }), smooth: false, showSymbol: n <= 31, symbolSize: 5,
             lineStyle: { width: 2, color: c, type: s.dash ? [5, 4] : 'solid' }, itemStyle: { color: c },
             areaStyle: vs.length === 1 && !s.dash ? { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: c.replace('rgb(', 'rgba(').replace(')', ', .22)') }, { offset: 1, color: c.replace('rgb(', 'rgba(').replace(')', ', 0)') }]) } : undefined,
             emphasis: { focus: 'series' } };
-        })
+          return cut ? [main, Object.assign(L0, { id: 'part-' + s.key, showSymbol: n <= 31, data: s.values.map(function (v, i) { return i < n - 2 ? null : +v || 0; }), lineStyle: { width: 2, color: c, type: [4, 4] } })] : [main];
+        }))
       };
     }
     function draw() { if (!chart) chart = echarts.init(el, null, { renderer: 'svg' }); chart.setOption(option(), true); }

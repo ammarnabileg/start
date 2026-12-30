@@ -392,7 +392,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
     </div>
     <?php else: [$plans, $plansN] = cpl_plans_find('', 0, 30); $kb = kb_get($wid); $svc = array_values(array_filter(array_map(function ($r) { return trim((string)($r['name'] ?? '')); }, (array)($kb['services']['rows'] ?? []))));
       $hasLogo = function_exists('kb_logo') && kb_logo($wid); ?>
-    <p class="text-sm text-ink-500 mb-4"><?= e(t('اكتب هدفك وعدد المنشورات وارفع تصميمات مرجعية. نكتب لك خطة كاملة من ملف شركتك: موضوع، النص الطويل، النص القصير، برومبت صورة، برومبت فيديو، وكاروسيل لكل منشور. لا نولّد صورًا هنا؛ أنت تعتمد ما يعجبك فيذهب إلى مخزون المحتوى للجدولة والنشر.')) ?></p>
+    <div class="ui-head"><p><?= e(t('اكتب هدفك وعدد المنشورات وارفع تصميمات مرجعية. نكتب لك خطة كاملة من ملف شركتك: موضوع، النص الطويل، النص القصير، برومبت صورة، برومبت فيديو، وكاروسيل لكل منشور. لا نولّد صورًا هنا؛ أنت تعتمد ما يعجبك فيذهب إلى مخزون المحتوى للجدولة والنشر.')) ?></p></div>
     <style>
       #cp-wiz.cpw{border:0;background:transparent;box-shadow:none;overflow:visible}
       .cpw-steps{display:flex;gap:8px;border:0!important;background:transparent!important;padding:0 0 4px;overflow-x:auto}
@@ -422,8 +422,8 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
       .cpw-main{padding-bottom:24px}
       .cpw-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:4px}
       .cpw-head-ic{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,rgb(var(--brand-50)),#E1FDEF);color:rgb(var(--brand-600));display:grid;place-items:center;font-size:22px;flex:none;box-shadow:inset 0 0 0 1px rgba(7,138,76,.08)}
-      .cpw-nav{display:flex;gap:10px}
-      .cpw-nav>.btn-primary,.cpw-nav>.btn-ghost{flex:1;justify-content:center;border-radius:14px;padding:12px 10px}
+      .cpw-nav{display:flex;gap:10px;justify-content:flex-end;border-top:1px solid rgb(var(--ink-100));padding-top:16px}
+      .cpw-nav>.btn-primary,.cpw-nav>.btn-ghost{justify-content:center;min-width:8rem;min-height:44px}.cpw-nav>.btn-ghost{margin-inline-end:auto}.cpw-sv{text-align:end}@media(max-width:640px){.cpw-nav>*{flex:1}}
       @media(max-width:860px){.cpw-grid{grid-template-columns:1fr}.cpw-side{position:static}}
     </style>
     <form id="cp-wiz" class="cpw mb-6" novalidate>
@@ -648,6 +648,12 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
         <label class="flex items-center gap-1.5" title="<?= e(t('فحص كل منشور بعد كتابته وتصحيحه تلقائيًا إن وُجدت مشكلة. إيقافه أسرع ويوفّر الاستهلاك، لكن بدون تصحيح تلقائي.')) ?>"><input type="checkbox" name="qc" checked><?= e(t('فحص الجودة والتصحيح التلقائي')) ?></label>
       </div>
       </section>
+        <div class="cpw-nav">
+          <button type="button" id="cp-back" class="btn-ghost invisible"><?= e(t('السابق')) ?></button>
+          <button type="button" id="cp-next" class="btn-primary"><?= e(t('التالي')) ?></button>
+          <button type="submit" id="cp-go" class="btn-primary hidden"><?= e(t('اكتب الخطة')) ?></button>
+        </div>
+        <p class="text-[11px] text-ink-400 cpw-sv"><?= e(t('المسودة تُحفظ تلقائيًّا أثناء الكتابة، وتجدها على أي جهاز.')) ?></p>
       </div>
       <aside class="cpw-side">
         <div class="cpw-prog">
@@ -659,12 +665,6 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
           <div id="cp-preview" class="grid place-items-center"></div>
         </div>
         <div id="cp-est" class="cpw-est"></div>
-        <div class="cpw-nav">
-          <button type="button" id="cp-back" class="btn-ghost invisible"><?= e(t('السابق')) ?></button>
-          <button type="button" id="cp-next" class="btn-primary"><?= e(t('التالي')) ?></button>
-          <button type="submit" id="cp-go" class="btn-primary hidden"><?= e(t('اكتب الخطة')) ?></button>
-        </div>
-        <p class="text-[11px] text-ink-400 text-center"><?= e(t('المسودة تُحفظ تلقائيًّا أثناء الكتابة، وتجدها على أي جهاز.')) ?></p>
       </aside>
       </div>
     </form>

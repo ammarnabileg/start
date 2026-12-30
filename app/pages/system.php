@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = t('حُفظت إعدادات واتساب.');
             if ($a === 'wa_hook') {
                 if (!wa_agent_ready()) { $err = t('حُفظت القيم، لكن الربط يحتاج إلى الرابط واسم الجلسة والمفتاح والرقم معًا.'); break; }
-                try { wa_agent_set_webhook(); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
+                try { sess_free(function () { wa_agent_set_webhook(); }); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
             }
             break;
         case 'stock_save': $sec = isset($_POST['stock_pexels']) ? 'pexels' : 'pixabay';
@@ -82,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'off': // إلغاء ربط خدمة: يمسح مفاتيحها فقط ويبقي بقية القيم لإعادة الربط
             $sec = in_str($_POST, 'svc', 20); $offs = ['pixabay' => ['stock_pixabay_key'], 'pexels' => ['stock_pexels_key'], 'smtp' => ['smtp_host', 'smtp_pass'], 'wa-agent' => ['wa_agent_key'], 'fx' => ['fx_render_url', 'fx_render_token']];
             if (!$intg || !isset($offs[$sec])) { $err = t('إجراء غير معروف.'); break; }
+            if ($sec === 'wa-agent' && wa_agent_ready()) { try { sess_free(function () { wa_agent_api('POST', '/webhook/set/{instance}', ['webhook' => ['enabled' => false, 'url' => wa_agent_hook_url(), 'events' => ['MESSAGES_UPSERT']]]); }); } catch (Throwable $ex) { error_log('wa unhook: ' . $ex->getMessage()); } } // يوقف الإرسال من جهة الخادم أيضًا
             foreach ($offs[$sec] as $k) save_setting($k, ''); $log = $sec; $msg = t('أُلغي ربط الخدمة.'); break;
         case 'fx_save': $sec = 'fx';
             $u = $link('fx_render_url', 'fx_render_url'); if (!$err && $u !== rtrim((string)setting('fx_render_url', ''), '/')) $err = $keep(['fx_render_token' => 'fx_render_token']) ?: admin_password_error(); if ($err) break;
@@ -102,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($a === 'smtp_test') {
                 $to = in_str($_POST, 'test_to', 190) ?: (string)(current_user()['email'] ?? '');
                 if (!filter_var($to, FILTER_VALIDATE_EMAIL)) { $err = t('حُفظت الإعدادات، لكن بريد التجربة غير صحيح.'); break; }
-                try { send_mail($to, t('رسالة تجربة من %s', (string)setting('site_name', '')), '<div style="font-family:Tahoma,Arial,sans-serif;padding:20px" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2>' . e(t('إعدادات البريد تعمل')) . '</h2><p>' . e(t('وصول هذه الرسالة يعني أن التقارير والتنبيهات ستصل أيضًا.')) . '</p></div>', smtp_platform_config());
+                try { sess_free(function () use ($to) { send_mail($to, t('رسالة تجربة من %s', (string)setting('site_name', '')), '<div style="font-family:Tahoma,Arial,sans-serif;padding:20px" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2>' . e(t('إعدادات البريد تعمل')) . '</h2><p>' . e(t('وصول هذه الرسالة يعني أن التقارير والتنبيهات ستصل أيضًا.')) . '</p></div>', smtp_platform_config()); });
                     $msg = t('أُرسلت رسالة تجربة إلى %s. إن لم تجدها فراجع مجلد الرسائل غير المرغوبة.', $to);
                 } catch (Throwable $ex) { $err = t('حُفظت الإعدادات، لكن فشل الإرسال: %s', mb_substr($ex->getMessage(), 0, 300)); }
             }
@@ -132,7 +133,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
     <?php $open('brand', t('الهوية والافتراضيات'), t('الاسم والأيقونة، وما يراه من لم يختر لغة أو مظهرًا بنفسه.'), 'enctype="multipart/form-data"'); ?>
       <?= $in('site_name', t('اسم المنصة'), $S('site_name'), 'required maxlength="100"') ?>
       <div class="flex items-center gap-4"><img src="<?= e(url('appicon', ['s' => 96, 'v' => $S('app_icon_v', '1')])) ?>" alt="<?= e(t('أيقونة التطبيق الحالية')) ?>" width="64" height="64" class="w-16 h-16 rounded-2xl border border-ink-200 object-cover">
-        <div class="min-w-0 flex-1"><label class="block"><span class="label"><?= e(t('أيقونة التطبيق')) ?></span><input type="file" name="app_icon" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm"></label>
+        <div class="min-w-0 flex-1"><label class="block"><span class="label"><?= e(t('أيقونة التطبيق')) ?></span><input type="file" data-fx-file name="app_icon" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm"></label>
           <span class="block text-xs text-ink-500 mt-1"><?= e(t('مربعة، 512 بكسل أو أكثر، وأقل من 3 ميجابايت. من دونها نرسم أيقونة من أول حرف في الاسم.')) ?></span>
           <?php if ($S('app_icon') === '1'): ?><label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="app_icon_remove" value="1"> <?= e(t('حذف الأيقونة والعودة إلى المولّدة')) ?></label><?php endif; ?></div></div>
       <div class="grid sm:grid-cols-2 gap-3"><?php foreach ([['default_lang', t('اللغة الافتراضية'), 'en', ['en' => 'English', 'ar' => 'العربية']], ['default_theme', t('المظهر الافتراضي'), 'light', ['light' => t('فاتح'), 'dark' => t('داكن')]]] as [$n, $l, $df, $o]): ?>

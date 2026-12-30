@@ -333,18 +333,18 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
       <div class="ui-head">
         <p class="!mt-0"><?= e(t('كل حملاتك على المنصات المربوطة: الإنفاق والنتائج والحالة في مكان واحد.')) ?></p>
         <div class="flex flex-wrap gap-2">
-          <?php if ($all): ?><a href="<?= e(url('ad_report', ['r' => $range])) ?>" class="btn-ghost"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('تقرير')) ?></a><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
+          <?php pa_start(); ?><?php if ($all): ?><a href="<?= e(url('ad_report', ['r' => $range])) ?>" class="btn-ghost"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('تقرير')) ?></a><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
           <?php if (ada_on((int)ws('id')) || ada_owner((int)ws('id'))): $apN = ada_on((int)ws('id')) ? ada_pending((int)ws('id')) : 0; ?><a href="<?= e(url('ad_builder', ['view' => 'approvals'])) ?>" class="btn-ghost"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('اعتماد الحملات')) ?><?php if ($apN): ?> <b class="rounded-full bg-amber-100 text-amber-900 px-2 text-xs"><?= $apN ?></b><?php endif; ?></a><?php endif; ?>
           <a href="<?= e(url('ad_builder', ['view' => 'plan'])) ?>" class="btn-ghost"><?= ui_icon('money', 'w-4 h-4') ?><?= e(t('خطة الإنفاق')) ?></a>
           <?php if ($all && ads_sales_ok()): ?><a href="<?= e(url('ad_builder', ['view' => 'results', 'r' => $range])) ?>" class="btn-ghost"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('العملاء من كل حملة')) ?></a><?php endif; ?>
           <a href="<?= e(url('ad_builder', ['view' => 'library'])) ?>" class="btn-ghost"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('إعلانات المنافسين')) ?></a>
           <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>
-          <?php pa_start(); ?><?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?><?php pa_end(); ?>
+          <?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?><?php pa_end(); ?>
         </div>
       </div>
       <?php if ($apiError) error_box($apiError); ?>
-      <?php foreach ($adAccounts as $row) if ($row['error']): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error']) ?></p><?php endif; ?>
+      <?= ads_notes_html(array_map(function ($row) { return $row['error'] ? ($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error'] : ''; }, array_values($adAccounts))) ?>
 
 
       <?php $oz = []; foreach ($hRows as $row) $oz += ads_other_zones(array_filter((array)$row['accounts'], function ($a) use ($accList) { return ads_account_usable($a) && (!$accList || in_array((string)$a['id'], $accList, true)); }), site_timezone()); if ($oz && $all): $o3 = []; foreach (array_slice($oz, 0, 3, true) as $on => $ot) $o3[] = '«' . $on . '»: ' . $ot; ?><p id="ads-tz" class="text-sm rounded-xl border border-ink-200 bg-ink-50 text-ink-700 px-4 py-2.5"><?= e(t('توقيت شركتك %s، وتوقيت حسابات الإعلانات مختلف (%s). تحسب المنصة اليوم بتوقيت الحساب، لذلك قد يختلف رقم «اليوم» و«أمس» عن مدير الإعلانات.', site_timezone(), implode('، ', $o3) . (count($oz) > 3 ? '…' : ''))) ?></p><?php endif; ?>

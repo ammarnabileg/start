@@ -81,6 +81,31 @@ if ($ll === 'ask') {
     }, ['sub' => $sent ? '' : t('نرسل إليك رابطًا تدخل به دون كتابة كلمة المرور. إن كان التحقق بخطوتين مفعّلًا فسنطلب الرمز أيضًا.')]);
 }
 
+// الدخول برمز تطبيق المصادقة لمن نسي كلمة المرور وفعّل ذلك في حسابه
+$appOn = !(defined('DEMO_MODE') && DEMO_MODE);
+if ($appOn && in_str($_GET, 'via', 5) === 'app') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $email = strtolower(in_str($_POST, 'email', 190)); $er = null; $au = tfa_direct($email, in_str($_POST, 'code', 40), $maint, $er);
+        if (!$au) { $_SESSION['login_email'] = $email; flash('error', (string)$er); redirect(url('login', ['via' => 'app'])); }
+        login_finish((int)$au['id'], strtolower((string)$au['email'])); $_SESSION['app_in'] = ['uid' => (int)$au['id'], 'at' => time()];
+        db()->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'security.app_login')")->execute([(int)$au['id']]);
+        sec_mail($au, t('دخول إلى حسابك برمز التطبيق'), t('سُجّل دخول إلى حسابك برمز تطبيق المصادقة دون كلمة مرور. إن لم تكن أنت فغيّر كلمة مرورك وأوقف هذه الطريقة من صفحة «حسابي» فورًا.'));
+        flash('info', t('دخلت برمز التطبيق. لاختيار كلمة مرور جديدة افتح «حسابي» خلال %s دقيقة، ولن نطلب الكلمة القديمة.', APP_IN_MIN));
+        after_login_redirect();
+    }
+    $email = (string)($_SESSION['login_email'] ?? $_SESSION['forgot_email'] ?? ''); unset($_SESSION['login_email']);
+    auth_page(t('الدخول برمز التطبيق'), function () use ($email) { ?>
+        <form method="post">
+          <?= csrf_field() ?>
+          <?= auth_input('email', t('الإيميل'), 'email', $email, true) ?>
+          <?= auth_input('code', t('الرمز من التطبيق (6 أرقام)'), 'text', '', true, ['autocomplete' => 'one-time-code']) ?>
+          <button type="submit" class="btn-primary"><?= e(t('سجّل دخولك')) ?></button>
+        </form>
+        <p class="auth-alt"><?= e(t('لم تفعّل هذه الطريقة من قبل؟')) ?> <a href="<?= e(url('forgot')) ?>" class="auth-link"><?= e(t('استعد كلمة المرور')) ?></a></p>
+        <p class="auth-alt"><a href="<?= e(url('login')) ?>" class="auth-link"><?= e(t('الدخول بكلمة المرور')) ?></a></p>
+    <?php }, ['sub' => t('افتح Microsoft Authenticator في هاتفك واكتب الرمز الظاهر لحسابك هنا، دون كلمة مرور.')]);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pdo = db();
     $email = strtolower(in_str($_POST, 'email', 190));
@@ -126,7 +151,7 @@ $email = (string)($_SESSION['login_email'] ?? ''); unset($_SESSION['login_email'
 if ($email === '' && !empty($_SESSION['invite_token'])) { $st = db()->prepare('SELECT email FROM workspace_invites WHERE token = ? AND expires_at > NOW()'); $st->execute([(string)$_SESSION['invite_token']]); $email = (string)$st->fetchColumn(); }
 $canRegister = !$maint && (setting('allow_signup', '1') === '1' || !empty($_SESSION['invite_token']));
 if ($maint && empty($_SESSION['flash'])) flash('info', (string)setting('maintenance_message', '') ?: t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.'));
-auth_page(t('سجّل دخولك'), function () use ($email, $canRegister) {
+auth_page(t('سجّل دخولك'), function () use ($email, $canRegister, $appOn) {
     ?>
     <form method="post">
       <?= csrf_field() ?>
@@ -134,6 +159,7 @@ auth_page(t('سجّل دخولك'), function () use ($email, $canRegister) {
       <?= auth_input('password', t('كلمة السر'), 'password', '', true) ?>
       <p class="auth-aux"><a href="<?= e(url('forgot')) ?>" class="auth-link"><?= e(t('نسيت كلمة المرور؟')) ?></a><?php if (wa_agent_ready()): ?><a href="<?= e(url('forgot', ['via' => 'wa'])) ?>" class="auth-link"><?= e(t('استعادة عبر واتساب')) ?></a><?php endif; ?></p>
       <button type="submit" class="btn-primary"><?= e(t('سجّل دخولك')) ?></button>
+      <?php if ($appOn): ?><a href="<?= e(url('login', ['via' => 'app'])) ?>" class="btn-ghost"><?= ui_icon('lock', 'w-4 h-4') ?><?= e(t('الدخول برمز Microsoft Authenticator')) ?></a><?php endif; ?>
     </form>
     <?php if (ll_on()): ?><p class="auth-alt"><a href="<?= e(url('login', ['link' => 'ask'])) ?>" class="auth-link"><?= e(t('الدخول برابط من بريدك')) ?></a></p><?php endif; ?>
     <?php if ($canRegister): ?>

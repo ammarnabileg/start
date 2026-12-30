@@ -13,9 +13,14 @@
   var BT = el('<div class="ms-bt"></div>'); BT.append(NV.querySelector('.mb-cl'), NV.querySelector('.mb-acc')); NV.appendChild(BT);
   var NW = NV.querySelector('.mb-new'); NW.setAttribute('aria-label', NW.textContent.trim()); NW.title = NW.textContent.trim();
   if (NV.classList.contains('nc') || W.classList.contains('nc')) [FN, PN].forEach(function (b) { b.title = b.textContent; });
+  // السحب من البريد: ملفه لا يُحمَّل إلا عند الضغط، أو إن كان سحب جارٍ
+  function pullBtn(b) {
+    var p = null; W.querySelector('.mi-n').after(b); function get() { return p = p || new Promise(function (ok, no) { var c = document.createElement('link'), s = document.createElement('script'); c.rel = 'stylesheet'; c.href = T.pl.css; s.src = T.pl.js; var n = 2, go = function () { if (!--n) ok(); }; c.onload = s.onload = go; c.onerror = s.onerror = function () { p = null; no(new Error(T.err)); }; document.head.append(c, s); }); }
+    b.onclick = function () { get().then(function () { M.pull(); }, function (x) { M.say(x.message, 'error'); }); }; if (T.pl.run) setTimeout(get, 1500);
+  }
   // ---- رأس واحد: العنوان والبحث، ثم سطر التبويبات والتصفية
   var H = el('<h2 class="ms-h"><span></span></h2>'), R2 = el('<div class="ms-tr"></div>'), FT = NV.querySelector('.mb-gg .mb-g'), TB = W.querySelector('.mt-tb'), BAR = W.querySelector('.mi-bar'), SEG = BAR.querySelector('.mi-seg'), VB = W.querySelector('[data-vw]'), V = document.getElementById('mi-vw'), FP = Q.querySelector('.mi-ft'), FB = Q.querySelector('[data-ft]');
-  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB);
+  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); var PL = BAR.querySelector('[data-pull]'); if (PL) pullBtn(PL); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB);
   FT.classList.add('ms-ft'); FT.querySelector('h2').remove(); FT.removeAttribute('aria-labelledby'); FT.setAttribute('aria-label', X.fl); var BD = el('<button type="button" data-f="board" aria-pressed="false">' + ic('kanban', I18) + '<span>' + e(X.all) + '</span></button>'); FT.prepend(BD);
   FP.before(R2); R2.append(TB, FT, FB); // نافذة التصفية: فترة واختيارات واضحة، وما هو مفعّل يظهر فوق القائمة ويُزال بضغطة
   var FD = el('<div class="fp-d" hidden></div>'), FO1 = el('<div class="fp-o" role="group" aria-label="' + e(X.fo) + '"></div>'), CU = el('<button type="button" data-cu aria-expanded="false">' + ic('calendar', 'w-4 h-4') + '<span>' + e(X.fc) + '</span></button>'), CH = el('<div class="fp-c" role="group" aria-label="' + e(X.ff) + '" hidden></div>'), FI = { u: 'mail', a: 'file', c: 'users', b: 'download' };
@@ -33,19 +38,36 @@
   CH.onclick = function (ev) { var b = ev.target.closest('[data-ch]'), k = b && b.dataset.ch; if (!b) return; if (k === '*') return CX.click(); if (k === 'r') return SEG.querySelector('[data-r=all]').click(); var i = Q.elements[k]; if (i.type === 'checkbox') return i.click(); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }; R2.after(CH);
   // التحديد مكانه أول سطر الرسائل، وتقسيم الشاشة مع خيارات القراءة
   var MS = W.querySelector('[data-ms]'), SPB = W.querySelector('[data-mi-sp]'), KY = NV.querySelector('[data-mi-ky]'), ACT = el('<div class="ms-ac" data-p="read"></div>');
-  MS.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path class="ck" d="m8 12 3 3 5-6"/></svg><span>' + e(X.sel) + '</span>'; MS.className = 'ms-se'; MS.setAttribute('aria-label', X.pick); R2.prepend(MS);
+  MS.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path class="ck" d="m8 12 3 3 5-6"/><path class="cs" d="M8 12h8"/></svg><span>' + e(X.sel) + '</span>'; MS.className = 'ms-se'; MS.setAttribute('aria-label', X.sel); MS.removeAttribute('title'); R2.prepend(MS);
   SPB.className = 'mi-wide'; SPB.innerHTML = '<span>' + e(X.split) + '</span><i class="ms-sw" aria-hidden="true"></i>'; SPB.setAttribute('aria-label', X.split); ACT.appendChild(SPB); V.querySelector('footer').before(ACT); if (KY) { KY.className = ''; KY.textContent = T.ux.ky; V.querySelector('footer').prepend(KY); KY.addEventListener('click', function () { if (V.matches(':popover-open')) V.hidePopover(); }); }
-  // ---- الموردون والموزعون: مفتاح يعرض رسائلهم وحدها في أي مجلد
-  M.vd = ''; var VS = null, VM = null;
+  // ---- «ضمنه مورد»: علامة على الرسالة التي فيها مورد أو موزع. لا تصفية: كل الرسائل تبقى
+  var VS = null;
   if (T.tg.crm) {
-    VS = el('<button type="button" class="ms-vt" role="switch" aria-checked="false" title="' + e(X.vh) + '"><i class="ms-sw" aria-hidden="true"></i><span>' + e(X.vt) + '</span><span>' + e(X.vt1) + '</span></button>'); VM = el('<div class="ms-vm" role="group" aria-label="' + e(X.vt) + '" hidden>' + ['1', 's', 'c'].map(function (k) { return '<button type="button" data-vm="' + k + '">' + e(X.vm[k]) + '</button>'; }).join('') + '</div>'); FB.before(VS); R2.after(VM);
-    var vset = function (v) { M.vd = v; VS.setAttribute('aria-checked', v ? 'true' : 'false'); VM.hidden = !v; VM.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.vm === v ? 'true' : 'false'); }); };
-    VS.onclick = function () { vset(M.vd ? '' : '1'); M.again(); }; VM.onclick = function (ev) { var b = ev.target.closest('[data-vm]'); if (b && b.dataset.vm !== M.vd) { vset(b.dataset.vm); M.again(); } }; M.voff = function () { vset(''); };
+    var von = true, vk = {}, vt = 0, vb = 0; try { von = localStorage.getItem('mi_vin') !== '0'; } catch (x) {}
+    VS = el('<button type="button" class="ms-vt" role="switch" title="' + e(X.vh) + '"><i class="ms-sw" aria-hidden="true"></i><span>' + e(X.vt) + '</span></button>'); FB.before(VS);
+    var vput = function (r, l) { r.dataset.vs = '1'; r._vi = l; r.querySelectorAll('.mi-kd.vo').forEach(function (x) { x.remove(); }); var h = M.vin(l); if (!h) return; var t = r.querySelector('.mi-top time'), c = r.querySelector('.mi-top .mi-clip') || t; if (c) c.insertAdjacentHTML('beforebegin', h); };
+    // المحادثة المطوية تحمل علامة رسائلها المخفية، وتختفي عند فتحها
+    var vhead = function () {
+      L.querySelectorAll('[data-vk]').forEach(function (x) { x.remove(); }); var g = {};
+      L.querySelectorAll('.mi-row[data-ck]').forEach(function (r) { var k = r.dataset.ck; if (k) (g[k] = g[k] || []).push(r); });
+      Object.keys(g).forEach(function (k) { var a = g[k], h = a[0], l = [], sn = {}; if (a.length < 2) return; a.forEach(function (r) { (r._vi || []).forEach(function (x) { if (!sn[x.n]) { sn[x.n] = 1; l.push(x); } }); }); if (l.length <= (h._vi || []).length) return; var t = h.querySelector('.mi-top .mi-clip') || h.querySelector('.mi-top time'); if (t) { t.insertAdjacentHTML('beforebegin', M.vin(l)); t.previousElementSibling.dataset.vk = '1'; } });
+    };
+    // النص يُقرأ بعد ظهور القائمة، 20 رسالة في المرة، وكل رسالة مرة واحدة
+    var vscan = function () {
+      if (!von || vb) return; var bx = M.box(), id = [], n = 0;
+      L.querySelectorAll('.mi-row[data-id]:not([data-vs])').forEach(function (r) { var k = bx + '|' + r.dataset.id; if (vk[k] && vk[k].l) return vput(r, vk[k].l); if ((vk[k] || {}).n > 1 || id.indexOf(r.dataset.id) >= 0 || n >= 20) return; id.push(r.dataset.id); n++; });
+      vhead(); if (!n) return; vb = 1;
+      M.post({ action: 'vin', ids: JSON.stringify(id) }).then(function (j) { vb = 0; var g = 0; id.forEach(function (i) { var k = bx + '|' + i; if (j.l && j.l[i]) { vk[k] = { l: j.l[i] }; g = 1; } else vk[k] = { n: ((vk[k] || {}).n || 0) + 1 }; }); vlate(g ? 0 : 4000); });
+    };
+    var vlate = function (t) { clearTimeout(vt); vt = setTimeout(vscan, t); };
+    var vset = function (v) { von = v; VS.setAttribute('aria-checked', v ? 'true' : 'false'); W.classList.toggle('no-vin', !v); if (v) vlate(0); };
+    VS.onclick = function () { vset(!von); try { localStorage.setItem('mi_vin', von ? '1' : '0'); } catch (x) {} };
+    new MutationObserver(function (l) { if (von && l.some(function (m) { return m.addedNodes.length; })) vlate(250); }).observe(L, { childList: true }); vset(von);
   }
   BAR.remove();
   function title() { var b = W.querySelectorAll('.mb-cr nav [aria-current], .mb-cr nav b'), f = M.fv(); H.firstChild.textContent = FL.test(f) ? X.fl : b.length ? b[b.length - 1].textContent : ''; }
   var nv0 = M.nav; M.nav = function (f, fo, q) {
-    if (nv0) nv0(f, fo, q); var fl = FL.test(f); FT.hidden = !fl; R2.hidden = !!f && !fl; FB.hidden = MS.hidden = !!f; if (VS) { VS.hidden = !!f; VM.hidden = !!f || !M.vd; } if (f) { FP.hidden = CH.hidden = true; FB.setAttribute('aria-expanded', 'false'); } FN.setAttribute('aria-pressed', fl ? 'true' : 'false'); PN.setAttribute('aria-pressed', f === 't:pin' ? 'true' : 'false'); W.classList.toggle('fv', fl);
+    if (nv0) nv0(f, fo, q); var fl = FL.test(f); FT.hidden = !fl; R2.hidden = !!f && !fl; FB.hidden = MS.hidden = !!f; if (VS) VS.hidden = !!f; if (f) { FP.hidden = CH.hidden = true; FB.setAttribute('aria-expanded', 'false'); } FN.setAttribute('aria-pressed', fl ? 'true' : 'false'); PN.setAttribute('aria-pressed', f === 't:pin' ? 'true' : 'false'); W.classList.toggle('fv', fl);
     setTimeout(title, 0);
     if (fl) setTimeout(function () { var o = FT.querySelector('[aria-pressed=true]'); if (o && FT.scrollWidth > FT.clientWidth) FT.scrollLeft += o.getBoundingClientRect().left - FT.getBoundingClientRect().left - 40; }, 0);
   };
@@ -90,10 +112,14 @@
     PB.dataset.id = id; PB.hidden = !M.can(); PB.innerHTML = p ? INN : OUT; PB.title = p ? X.dock : X.pop; PB.setAttribute('aria-label', PB.title);
     // الترتيب: الرد، ثم الأرشفة والتأجيل والحذف، ثم بقية الإجراءات في القائمة
     var row = [].filter.call(L.querySelectorAll('.mi-row'), function (x) { return x.dataset.id === id; })[0], ar = row && row.querySelector('[data-q=arch]'), del = B.querySelector('[data-g=del]'), sn = B.querySelector('[data-t=snooze]'), re = B.querySelectorAll('[data-re]'), rb = B.querySelector('.mt-rb');
+    var wd = mod && big; D.classList.toggle('wd', wd); // النافذة الواسعة: المهم ظاهر في الشريط، والنادر وحده في القائمة
+    var wb = wd || (big && !mod && B.clientWidth > 500), lb = wd || B.clientWidth > 900; var bar = wb ? [rb && rb.querySelector('[data-to]'), B.querySelector('[data-t=turn]'), rb && rb.querySelector('[data-tp]'), B.querySelector('[data-g=read],[data-g=unread]'), B.querySelector('[data-g=move]')].filter(Boolean) : []; bar.forEach(function (b) { b.remove(); });
     OV = document.createElement('div'); OV.className = 'ms-ov'; [B.querySelector('[data-t=turn]'), B.querySelector('[data-t=assign]')].concat(rb ? [].slice.call(rb.children) : [], [B.querySelector('[data-g=read],[data-g=unread]'), B.querySelector('[data-g=move]'), B.querySelector('a.mr-b')]).forEach(function (b) { if (b) OV.appendChild(lab(b)); }); if (rb) rb.remove();
     B.querySelectorAll(':scope>i').forEach(function (x) { x.remove(); }); re.forEach(function (b) { B.appendChild(b); }); B.insertAdjacentHTML('beforeend', '<i></i>');
     if (ar) { var AB = el('<button type="button" class="mr-b" title="' + e(T.li.ar) + '" aria-label="' + e(T.li.ar) + '">' + ic('folder', I18) + '</button>'); AB.onclick = function () { M.act(row, 'arch'); }; B.appendChild(AB); } [sn, del].forEach(function (b) { if (b) B.appendChild(b); });
-    OV.onclick = function (ev) { var b = ev.target.closest('button'); if (MO.matches(':popover-open')) MO.hidePopover(); var P = document.querySelector('.mt-p'); if (b && 'to' in b.dataset && P && P.matches(':popover-open')) { var a = DB.getBoundingClientRect(); P.style.left = Math.max(8, Math.min(rtl ? a.left : a.right - P.offsetWidth, innerWidth - P.offsetWidth - 8)) + 'px'; P.style.top = Math.max(8, Math.min(a.bottom + 6, innerHeight - P.offsetHeight - 8)) + 'px'; } };
+    if (wb) { B.insertAdjacentHTML('beforeend', '<i></i>'); bar.forEach(function (b) { if ('to' in b.dataset || b.dataset.t === 'turn') { if (!lb) { B.appendChild(b); return; } b.classList.add('ms-lb'); if (!b.querySelector('span:not(.sr-only)')) b.insertAdjacentHTML('beforeend', '<span>' + e(b.getAttribute('aria-label') || b.title) + '</span>'); } B.appendChild(b); });
+      B.insertAdjacentHTML('beforeend', '<i></i>'); [['fi', 'search', T.n.fi], ['pr', 'file', T.r2.pr]].forEach(function (x) { var b = el('<button type="button" class="mr-b" title="' + e(x[2]) + '" aria-label="' + e(x[2]) + '">' + ic(x[1], I18) + '</button>'); b.onclick = function () { M.rk(x[0]); }; B.appendChild(b); }); }
+    OV.onclick = function (ev) { var b = ev.target.closest('button'); if (MO.matches(':popover-open')) MO.hidePopover(); var P = document.querySelector('.mt-p'); if (b && 'to' in b.dataset && P && P.matches(':popover-open')) { P.classList.add('bk'); P.querySelector('[data-bk]').focus(); var a = DB.getBoundingClientRect(); P.style.left = Math.max(8, Math.min(rtl ? a.left : a.right - P.offsetWidth, innerWidth - P.offsetWidth - 8)) + 'px'; P.style.top = Math.max(8, Math.min(a.bottom + 6, innerHeight - P.offsetHeight - 8)) + 'px'; } };
     MO.innerHTML = ''; MO.appendChild(OV);
     // الرد من النافذة نفسها
     var rp = I.querySelector('.mr-rp'), r0 = B.querySelector('[data-re="0"]'); function quick() { var b = rp.querySelector('button[data-re]'); if (b) b.click(); var t = rp.querySelector('textarea'); if (t) { t.scrollIntoView({ block: 'nearest' }); t.focus(); } return t; }
@@ -104,9 +130,10 @@
     // بطاقة المرسل: في النافذة لوحة جانبية، وبجانب القائمة زر يفتحها
     if (m.me) return; var c = I.querySelector('.mi-side'), F0 = I.querySelector('.mb-from');
     if (!mod) { if (c && M.can()) { var ob = el('<button type="button" class="ms-cb">' + ic('user', 'w-4 h-4') + '<span>' + e(X.card) + '</span></button>'); ob.onclick = function () { PB.click(); }; F0.appendChild(ob); } return; }
-    if (!c || !big) return; var ph = String(m.lead && m.lead.ph || m.v && m.v.c && m.v.c.p || m.sig && m.sig.phone || '').replace(/[^\d+]/g, ''), dg = ph.replace(/\D/g, ''), row0 = row && T.kd[row.dataset.kd] ? '<em class="mi-kd ' + row.dataset.kd + '">' + e(row.dataset.kl || T.kd[row.dataset.kd]) + '</em>' : '', og = I.querySelector('.mi-og');
-    var cd = el('<div class="ms-cd"><i class="mi-av" data-c="' + M.tone(m.f.e || m.f.n) + '" aria-hidden="true">' + e(M.ini(m.f.n)) + '</i><div class="ms-ci"><b dir="auto">' + e(m.f.n) + '</b>' + (m.f.n === m.f.e ? '' : '<bdi dir="ltr">' + e(m.f.e) + '</bdi>') + row0 + '</div><div class="ms-q">' + (dg.length > 6 ? '<a href="tel:' + e(ph) + '">' + ic('phone', I18) + '<span>' + e(X.call) + '</span></a><a href="https://wa.me/' + e(dg.replace(/^00/, '')) + '" target="_blank" rel="noopener noreferrer">' + ic('chat', I18) + '<span>' + e(X.wa) + '</span></a>' : '') + (T.crm ? '<button type="button" data-tk title="' + e(X.tkh) + '">' + ic('check', I18) + '<span>' + e(X.tk) + '</span></button>' : '') + '<button type="button" data-ap title="' + e(X.aph) + '">' + ic('calendar', I18) + '<span>' + e(X.ap) + '</span></button></div></div>');
-    cd.querySelectorAll('[data-tk],[data-ap]').forEach(function (b) { b.onclick = function () { OV.querySelector('[data-t=turn]').click(); var g = W.querySelector('.mi-tm [data-go=' + ('tk' in b.dataset ? 'task' : 'meet') + ']'); if (g) g.click(); }; }); c.prepend(cd); if (og) cd.after(og);
+    var og = I.querySelector('.mi-og'), cd = c && c.querySelector('.pc'); if (!cd) return; if (og) og.remove(); // شركة المرسل لها قسمها في اللوحة
+    var ph = String(m.lead && m.lead.ph || m.v && m.v.c && m.v.c.p || m.sig && m.sig.phone || '').replace(/[^\d+]/g, ''), dg = ph.replace(/\D/g, '');
+    cd.insertAdjacentHTML('beforeend', '<div class="ms-q">' + (dg.length > 6 ? '<a href="tel:' + e(ph) + '">' + ic('phone', I18) + '<span>' + e(X.call) + '</span></a><a href="https://wa.me/' + e(dg.replace(/^00/, '')) + '" target="_blank" rel="noopener noreferrer">' + ic('chat', I18) + '<span>' + e(X.wa) + '</span></a>' : '') + (T.crm ? '<button type="button" data-tk title="' + e(X.tkh) + '">' + ic('check', I18) + '<span>' + e(X.tk) + '</span></button>' : '') + '<button type="button" data-ap title="' + e(X.aph) + '">' + ic('calendar', I18) + '<span>' + e(X.ap) + '</span></button></div>');
+    cd.querySelectorAll('[data-tk],[data-ap]').forEach(function (b) { b.onclick = function () { D.querySelector('[data-t=turn]').click(); var g = W.querySelector('.mi-tm [data-go=' + ('tk' in b.dataset ? 'task' : 'meet') + ']'); if (g) g.click(); }; });
   };
   D.addEventListener('close', function () { FO.innerHTML = ''; OV = null; MO.innerHTML = ''; });
   setTimeout(function () { M.nav(M.fv(), Q.elements.fo.value, M.last()); }, 0);

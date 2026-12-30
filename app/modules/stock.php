@@ -25,7 +25,7 @@ function stock_get(string $src, string $path, array $q, ?string $key = null): ar
     $ch = net_curl_init($url . ($q ? '?' . http_build_query($q) : ''));
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_HTTPHEADER => $hd]);
     $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
-    if ($raw === false) throw new RuntimeException($name . ' ' . $err);
+    if ($raw === false) { error_log('stock ' . $src . ': ' . $err); throw new RuntimeException(t('تعذّر الاتصال بخدمة %s. حاول بعد قليل.', $name)); }
     if ($st === 401 || $st === 403 || ($src === 'pixabay' && $st === 400 && stripos((string)$raw, 'api key') !== false)) throw new RuntimeException(t('مفتاح %s غير صحيح أو ليس له صلاحية.', $name), 401);
     $j = json_decode((string)$raw, true); if ($st >= 400 || !is_array($j)) throw new RuntimeException(t('خطأ من %s (%s)', $name, $st), $st);
     if (!$test) @file_put_contents($f, $raw, LOCK_EX);

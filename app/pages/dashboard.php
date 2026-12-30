@@ -146,7 +146,7 @@ $locNow = new DateTime('now', $tz); $dFrom = (clone $locNow)->modify('-13 day')-
 $dashDir = UPLOADS_DIR . '/cache'; @mkdir($dashDir, 0750, true);
 $dashPerm = implode(',', array_map(function ($k) { return can($k) ? 1 : 0; }, ['accounts.view', 'posts.create', 'posts.view', 'inbox.reply', 'comments.reply', 'analytics.view'])) . (module_enabled('analytics') ? 'a' : '') . ($wantCm ? 'c' : '');
 $dashT = []; // وقت آخر جلب ناجح لكل قسم
-$dashVer = $z && method_exists($z, 'dataVersion') ? (string)$z->dataVersion() : '';
+$dashVer = $z && method_exists($z, 'postsVersion') ? (string)$z->postsVersion() : '';
 $dashF = $dashDir . '/dash_' . (int)ws('id') . '_' . md5($dashPerm . '|' . $pid) . '.json';
 $dailyF = $dashDir . '/dashd_' . (int)ws('id') . '_' . md5($pid . '|' . $dTo) . '.json';
 if (!empty($dashRedirect)) { if (is_file($dailyF)) @touch($dailyF, 1); header('Location: ' . url('dashboard')); exit; } // نسخة الرسم تُعلَّم قديمة فتُجلب من جديد
@@ -422,7 +422,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
               <?php if ($w['n']): ?>
                 <a href="<?= e(url('posts', ['view' => 'cal', 'd' => $wk])) ?>" class="dash-dn mt-1 flex items-center justify-center gap-0.5" aria-label="<?= e(t('منشورات %s: %s', dash_day($w['dt']->format('c')), $w['n'])) ?>"><span class="rounded-full bg-brand-600 text-[#fff] text-[10px] px-1.5 tabular-nums"><?= $w['n'] ?></span></a>
                 <div class="flex justify-center gap-0.5 mt-1"><?php foreach (array_slice(array_keys($w['pf']), 0, 3) as $pp) echo platform_icon($pp, 'w-3 h-3'); ?></div>
-              <?php elseif ($cut !== '' && $wk > $cut): ?><div class="mt-1 h-6 text-ink-400" title="<?= e(t('لم يُحمّل عدد هذا اليوم. افتح التقويم.')) ?>">—</div>
+              <?php elseif ($cut !== '' && $wk > $cut): ?><div class="mt-1 h-6 text-ink-400" title="<?= e(t('لم يُحمّل عدد هذا اليوم. افتح التقويم.')) ?>">-</div>
               <?php elseif (can('posts.create') && !$past): ?>
                 <a href="<?= e(url('compose', ['when' => $w['dt']->format('Y-m-d') . 'T' . ($isT ? (new DateTime('+1 hour', $tz))->format('H') . ':00' : '10:00')])) ?>" class="dash-add mt-1 mx-auto w-6 h-6 rounded-lg border border-dashed border-ink-300 text-ink-400 flex items-center justify-center text-sm transition group-hover:border-brand-400 group-hover:text-brand-600 group-hover:bg-brand-50" title="<?= e(t('منشور جديد في اليوم ده')) ?>">+</a>
               <?php else: ?><div class="mt-1 h-6"></div><?php endif; ?>
@@ -634,7 +634,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     if ($go('analytics') !== '') $J[] = ['📈', t('التنبيهات والأداء'), (string)$alN, t('تنبيه جديد'), $alN === 0, $alN ? t('شوف التنبيهات') : t('افتح التحليلات'), $alN ? $go('alerts') : $go('analytics')];
     $wk = 0; foreach ((array)($d['scheduled']['posts'] ?? []) as $sp) { $tt = strtotime((string)($sp['scheduledFor'] ?? '')); if ($tt && $tt > time() && $tt < time() + 7 * 86400) $wk++; }
     $wkMore = $schMore && $lastP < time() + 7 * 86400;
-    if (can('posts.view')) $J[] = ['✍️', t('المحتوى'), $d['scheduled'] === null ? '—' : $wk . ($wkMore ? '+' : ''), $d['scheduled'] === null ? (!$z ? t('اربط خدمة النشر لعرضه') : ($dashWait ? t('جارٍ التحميل…') : t('تعذر جلب المنشورات الآن'))) : t('منشور في 7 أيام'), $wk >= 3, $wk >= 3 ? t('شوف التقويم') : t('جدول منشورات'), $wk >= 3 ? $go('posts', ['view' => 'cal']) : $go('compose')];
+    if (can('posts.view')) $J[] = ['✍️', t('المحتوى'), $d['scheduled'] === null ? '-' : $wk . ($wkMore ? '+' : ''), $d['scheduled'] === null ? (!$z ? t('اربط خدمة النشر لعرضه') : ($dashWait ? t('جارٍ التحميل…') : t('تعذر جلب المنشورات الآن'))) : t('منشور في 7 أيام'), $wk >= 3, $wk >= 3 ? t('شوف التقويم') : t('جدول منشورات'), $wk >= 3 ? $go('posts', ['view' => 'cal']) : $go('compose')];
     $crmOn = module_enabled('crm') && can('crm.view'); $newL = $dueL = $wonL = $overL = 0;
     if ($crmOn) { try { $q0 = db()->prepare("SELECT SUM(created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)), SUM(next_at IS NOT NULL AND next_at < ? AND stage NOT IN ('won','lost')), SUM(next_at < NOW() AND stage NOT IN ('won','lost')) FROM crm_leads WHERE workspace_id = ?" . (can('crm.manage') ? '' : ' AND (owner_id = ' . (int)current_user()['id'] . ' OR owner_id IS NULL)')); $dbz = new DateTimeZone(date_default_timezone_get()); $q0->execute([(new DateTime('tomorrow', $tz))->setTimezone($dbz)->format('Y-m-d H:i:s'), $wid0]); [$newL, $dueL, $overL] = array_map('intval', $q0->fetch(PDO::FETCH_NUM)); $wonL = count(crm_sales($wid0, (new DateTime('first day of this month 00:00', $tz))->setTimezone($dbz)->format('Y-m-d H:i:s'), date('Y-m-d H:i:s', time() + 60), can('crm.manage') ? null : (int)current_user()['id'], true)); } catch (Throwable $x) {} }
     if ($crmOn) {
@@ -655,7 +655,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     ?>
     <div class="card p-4 mt-6" data-w="journey">
       <div class="flex items-center gap-2 mb-3"><b class="text-sm text-ink-900"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 17a5 5 0 100-10 5 5 0 000 10zM12 13a1 1 0 100-2 1 1 0 000 2z"/></svg> <?= e(t('رحلة شركتك')) ?></b>
-        <?php if ($next): ?><span class="text-xs text-ink-500"><?= e(t('الخطوة الجاية:')) ?></span><a href="<?= e($next[1]) ?>" class="text-xs font-semibold text-brand-700 hover:underline"><?= e($next[0]) ?> <?= is_rtl() ? '←' : '→' ?></a><?php elseif (!array_filter($J, function ($x) { return !$x[4]; })): ?><span class="text-xs text-lime-700">✓ <?= e(t('كل المراحل ماشية كويس')) ?></span><?php endif; ?>
+        <?php if ($next): ?><span class="text-xs text-ink-500"><?= e(t('الخطوة الجاية:')) ?></span><a href="<?= e($next[1]) ?>" class="text-xs font-semibold text-brand-700 hover:underline"><?= e($next[0]) ?></a><?php elseif (!array_filter($J, function ($x) { return !$x[4]; })): ?><span class="text-xs text-lime-700">✓ <?= e(t('كل المراحل ماشية كويس')) ?></span><?php endif; ?>
         <?php if ($crmOn && $wonL): ?><span class="ms-auto text-xs rounded-full bg-lime-50 text-lime-800 border border-lime-200 px-2 py-0.5"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 21h8M9 17h6"/></svg> <?= e(t('صفقات أُغلقت هذا الشهر: %s', $wonL)) ?></span><?php endif; ?></div>
       <div class="grid grid-cols-2 sm:grid-cols-3 <?= [2 => "lg:grid-cols-2", 3 => "lg:grid-cols-3", 4 => "lg:grid-cols-4", 5 => "lg:grid-cols-5"][count($J)] ?? "lg:grid-cols-5" ?> gap-2">
         <?php foreach ($J as $i => $x): $nx = $i === $nextI; ?>

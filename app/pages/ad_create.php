@@ -414,7 +414,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
     ?>
     <div class="<?= $step === 'review' ? 'max-w-3xl' : '' ?> space-y-5">
       <a href="<?= e(url('ad_builder')) ?>" class="link text-sm"><?= e(is_rtl() ? '→' : '←') ?> <?= e(t('رجوع للحملات')) ?></a>
-      <?php if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php if ($apiError) error_box($apiError); echo ads_notes_html($accErrs); ?>
       <?php if (!$targets && !$apiError): ?>
         <?php ads_empty_state(); ?>
         <p class="text-sm text-ink-500"><?= e(t('إنشاء الحملات من هنا متاح حالياً لحسابات Meta (فيسبوك وانستجرام) اللي حالتها شغالة.')) ?></p>
@@ -547,11 +547,11 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
               </div>
               <div><label class="label" for="adc-m1"><?= e(t('نوع الوسائط')) ?></label><select id="adc-m1" name="media" class="input"><option value="image"><?= e(t('صورة')) ?></option><option value="video" <?= $v('media') === 'video' ? 'selected' : '' ?>><?= e(t('فيديو')) ?></option></select></div>
               <div class="grid sm:grid-cols-2 gap-3" data-media-box="video">
-                <div><label class="label" for="adc-v1"><?= e(t('ملف الفيديو (MP4 أو MOV)')) ?></label><input id="adc-v1" type="file" name="video" accept="video/mp4,video/quicktime" class="input"></div>
+                <div><label class="label" for="adc-v1"><?= e(t('ملف الفيديو (MP4 أو MOV)')) ?></label><input id="adc-v1" data-fx-file type="file" name="video" accept="video/mp4,video/quicktime" class="input"></div>
                 <div><label class="label" for="adc-v2"><?= e(t('أو رابط الفيديو')) ?></label><input id="adc-v2" name="video_url" type="url" data-media="video" class="input" dir="ltr" value="<?= e($v('video_url')) ?>" placeholder="https://"></div>
               </div>
               <div class="grid sm:grid-cols-2 gap-3">
-                <div><label class="label" for="adc-f10"><?= e(t('صورة الإعلان (JPG/PNG)')) ?></label><input id="adc-f10" type="file" name="image" accept="image/jpeg,image/png" class="input"></div>
+                <div><label class="label" for="adc-f10"><?= e(t('صورة الإعلان (JPG/PNG)')) ?></label><input id="adc-f10" data-fx-file type="file" name="image" accept="image/jpeg,image/png" class="input"></div>
                 <div><label class="label" for="adc-f11"><?= e(t('أو رابط صورة')) ?></label><input id="adc-f11" name="image_url" type="url" data-media="image" class="input" dir="ltr" value="<?= e($v('image_url')) ?>" placeholder="https://"></div>
               </div>
             </div>
@@ -612,7 +612,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           </section>
 
           <div class="flex gap-2">
-            <button class="btn-primary"><?= e(t('مراجعة')) ?> <?= is_rtl() ? '←' : '→' ?></button>
+            <button class="btn-primary"><?= e(t('مراجعة')) ?></button>
             <?php if ($form): ?><button form="adcReset" class="btn-ghost"><?= e(t('ابدأ من الأول')) ?></button><?php endif; ?>
           </div>
         </form>

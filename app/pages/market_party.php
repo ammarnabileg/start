@@ -7,18 +7,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = in_str($_POST, 'action', 20);
     if ($a === 'target' && $canT) { try { $r = tg_add($name, false); flash('success', $r['dup'] ? t('هذه الشركة موجودة في الشركات المستهدفة.') : t('أُضيفت إلى الشركات المستهدفة.')); } catch (CrmException $e) { flash('error', $e->getMessage()); } } // بلا أي خدمة مدفوعة
     elseif ($a === 'rival' && $canC) { $r = comp_add((int)ws('id'), $name, in_str($_POST, 'url', 500)); if (isset($r['err'])) flash('error', $r['err']); else flash('success', t('أُضيفت إلى المنافسين.')); }
-    else flash('error', t('مالكش صلاحية.'));
+    else flash('error', t('ليس لديك صلاحية لهذا الإجراء.'));
     redirect(mp_url($k, $name));
 }
 $D = mp_data($k, $name);
 $x = [$name]; foreach ($D['aw'] as $r) array_push($x, (string)$r['title'], (string)$r['client'], (string)$r['winner'], (string)$r['value_text']); foreach (array_merge($D['open'], $D['bids']) as $r) array_push($x, (string)$r['name'], (string)($r['agency'] ?? '')); foreach ($D['win'] as $w) $x[] = $w[0]; $x = array_merge($x, array_map('strval', array_keys($D['act'])));
 $m = lang() === 'en' ? tnl_get(array_values(array_filter($x, 'strlen'))) : []; $T = fn($s) => $m[(string)$s] ?? (string)$s; // المترجم من قبل فقط، بلا طلب جديد
 $known = false; if ($canT) { $st = db()->prepare('SELECT 1 FROM crm_companies WHERE workspace_id = ? AND hidden = 0 AND LOWER(name) = LOWER(?) LIMIT 1'); $st->execute([(int)ws('id'), $name]); $known = (bool)$st->fetchColumn(); }
-render($isCo ? t('ملف الشركة') : t('ملف الجهة'), 'market_party', function () use ($D, $T, $k, $name, $isCo, $canT, $canC, $known) {
+render($T($name), 'market_party', function () use ($D, $T, $k, $name, $isCo, $canT, $canC, $known) {
     $nA = count($D['aw']); $any = $nA || $D['seen'] || $D['part'];
     $list = function (string $h, array $rows, int $n, ?string $all = null) { echo '<section class="card p-0"><h2 class="mp-h">' . e($h) . ' <bdi class="badge">' . number_format($n) . '</bdi></h2><ul class="mp-l">'; foreach ($rows as [$u, $a, $b, $c]) echo '<li><a href="' . e($u) . '"><b dir="auto">' . e($a) . '</b><span><i dir="auto">' . e($b) . '</i>' . ($c !== '' ? '<em dir="auto">' . e($c) . '</em>' : '') . '</span></a></li>'; echo '</ul>' . ($all ? '<p class="mp-f">' . $all . '</p>' : '') . '</section>'; }; ?>
     <a class="link text-sm" href="<?= e(url('tender_awards')) ?>"><?= e(t('كل الترسيات')) ?></a>
-    <header class="mp-top"><div class="min-w-0"><p class="text-sm text-ink-500"><?= e($isCo ? t('شركة') : t('جهة طارحة')) ?><?php foreach (array_slice($D['co'], 0, 6) as $c): ?> · <?= e(tnd_country_name($c, false)) ?><?php endforeach; ?></p><h2 dir="auto"><?= e($T($name)) ?></h2></div>
+    <header class="mp-top"><div class="min-w-0"><p class="text-sm text-ink-500"><?= e($isCo ? t('شركة') : t('جهة طارحة')) ?><?php foreach (array_slice($D['co'], 0, 6) as $c): ?> · <?= e(tnd_country_name($c, false)) ?><?php endforeach; ?></p></div>
       <div class="flex flex-wrap gap-2">
         <?php if (!$isCo && $D['seen']): ?><a class="btn-ghost" href="<?= e(url('tenders', ['all' => 1, 'q' => $name])) ?>"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('ابحث في المنافسات')) ?></a><?php endif; ?>
         <?php if ($canC): ?><button type="button" class="btn-ghost" id="mp-r"><?= ui_icon('eye', 'w-4 h-4') ?><?= e(t('تابعها كمنافس')) ?></button><?php endif; ?>
@@ -26,7 +26,7 @@ render($isCo ? t('ملف الشركة') : t('ملف الجهة'), 'market_party'
       </div></header>
     <?php if (!$any): echo ui_empty(t('لا بيانات مرصودة بهذا الاسم'), t('قد تظهر عند وصول منافسات أو ترسيات جديدة.'), 'search'); return; endif;
     echo ui_kpis($isCo ? [[number_format($nA), t('ترسية رصدناها')], [number_format($D['part']), t('منافسة تقدّمت إليها')], [number_format($D['won']), t('فازت بها منها')], [number_format($D['wn']), t('جهة تعاقدت معها')]]
-        : [[number_format(count($D['open'])), t('منافسة مفتوحة الآن')], [number_format($D['seen']), t('منافسة رصدناها')], [number_format($nA), t('ترسية رصدناها')], [$D['days'] === null ? '—' : act_days($D['days']), t('المدة المعتادة للتقديم')]]); ?>
+        : [[number_format(count($D['open'])), t('منافسة مفتوحة الآن')], [number_format($D['seen']), t('منافسة رصدناها')], [number_format($nA), t('ترسية رصدناها')], [$D['days'] === null ? '-' : act_days($D['days']), t('المدة المعتادة للتقديم')]]); ?>
     <p class="text-sm text-ink-500 mb-4"><?= e(t('هذه الأرقام مما رصدته المنصة من مصادرها، وليست كل نشاط هذه الجهة أو الشركة.')) ?></p>
     <div class="mp-g"><div class="grid gap-4 min-w-0">
       <?php if ($D['open']) $list(t('المفتوحة الآن'), array_map(fn($r) => [url('tenders', ['all' => 1, 'open' => (int)$r['id']]), $T($r['name']), $T($r['activity']), fmt_date($r['deadline'], 'd/m/Y')], array_slice($D['open'], 0, 20)), count($D['open']), count($D['open']) > 20 ? '<a class="link" href="' . e(url('tenders', ['all' => 1, 'q' => $name])) . '">' . e(t('عرض الكل')) . '</a>' : null);

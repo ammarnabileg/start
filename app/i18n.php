@@ -39,6 +39,20 @@ function is_rtl(): bool
     return lang() === 'ar';
 }
 
+/** لا شرطة طويلة في نصوص الموقع: المدى بشرطة قصيرة، وما بين الجمل بفاصلة بلغة النص */
+function no_dash(string $t): string
+{
+    if (strpos($t, "\u{2014}") === false && strpos($t, "\u{2013}") === false) return $t;
+    $t = (string)preg_replace('/(\\\\n)[ \t]*[—–]+/u', '$1-', $t); // أول السطر داخل JSON
+    $t = (string)preg_replace(['/(\d)[ \t]*[—–][ \t]*(?=\d)/u', '/^([ \t]*)[—–]+(?=[ \t]|$)/mu'], ['$1-', '$1-'], $t);
+    return (string)preg_replace_callback('/(\S?)[ \t]*[—–]+[ \t]*(\S?)/u', function ($m) use ($t) {
+        if ($m[1] === '' || $m[2] === '') return rtrim($m[1] . ' - ' . $m[2]);
+        if (strpos('"\'>', $m[1]) !== false && strpos('"\'<', $m[2]) !== false) return $m[1] . '-' . $m[2];
+        if (preg_match('/[.,،؛:!؟?(]/u', $m[1])) return $m[1] . ' ' . $m[2];
+        return $m[1] . (preg_match('/\p{Arabic}/u', $m[1] . $m[2]) || (!preg_match('/[a-z]/i', $m[1] . $m[2]) && preg_match('/\p{Arabic}/u', $t)) ? '، ' : ', ') . $m[2];
+    }, $t);
+}
+
 /** يترجم نص. لو مفيش ترجمة بيرجع النص الأصلي. يقبل %s للقيم المتغيرة. */
 function t(string $s, ...$args): string
 {
@@ -51,7 +65,7 @@ function t(string $s, ...$args): string
             $maps[$l] += (array)(require $f);
         }
     }
-    $s = $maps[$l][$s] ?? $s;
+    $s = $maps[$l][$s] ?? $s; if (strpos($s, "\u{2014}") !== false || strpos($s, "\u{2013}") !== false) $s = no_dash($s);
     if ($args && $l === 'en' && in_array('1', array_map(fn($a) => is_scalar($a) ? (string)$a : '', $args), true)) $s = en_one($s, array_values($args));
     if ($args && $l === 'ar') $s = ar_few($s, array_values($args));
     return $args ? vsprintf($s, $args) : $s;

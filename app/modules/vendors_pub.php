@@ -99,6 +99,29 @@ function vpb_words(): array
 }
 
 /** أعلى صفحات المورد العامة: لوحة بهوية المنصة فيها من أرسل الرابط والعنوان والخطوات، ثم يبدأ المحتوى */
+// شعار الشركة على لوحة داكنة: الشعار الشفاف ذو الأجزاء البيضاء يُعرض دون مربع أبيض، وتُقص الحواف الفارغة
+function vpb_logo(array $l): array
+{
+    $o = ['src' => 'data:' . $l['mime'] . ';base64,' . base64_encode($l['data']), 'cls' => ''];
+    if (!function_exists('imagecreatefromstring') || !($z = @getimagesizefromstring($l['data'])) || $z[0] * $z[1] > 16000000 || !($im = @imagecreatefromstring($l['data']))) return $o;
+    imagepalettetotruecolor($im); $w = imagesx($im); $h = imagesy($im); $st = max(1, (int)(max($w, $h) / 160)); $x0 = $w; $y0 = $h; $x1 = $y1 = -1; $see = $lt = $cl = 0;
+    for ($y = 0; $y < $h; $y += $st) for ($x = 0; $x < $w; $x += $st) { $c = imagecolorat($im, $x, $y); if ((($c >> 24) & 127) > 100) { $cl++; continue; } $see++; $x0 = min($x0, $x); $y0 = min($y0, $y); $x1 = max($x1, $x); $y1 = max($y1, $y); if (min(($c >> 16) & 255, ($c >> 8) & 255, $c & 255) > 215) $lt++; }
+    if (!$see) { imagedestroy($im); return $o; }
+    if ($cl > $see * .15) {
+        $x0 = max(0, $x0 - $st); $y0 = max(0, $y0 - $st); $cw = min($w, $x1 + $st + 1) - $x0; $ch = min($h, $y1 + $st + 1) - $y0;
+        if (($cw < $w * .95 || $ch < $h * .95) && ($cp = imagecrop($im, ['x' => $x0, 'y' => $y0, 'width' => $cw, 'height' => $ch]))) { imagesavealpha($cp, true); ob_start(); imagepng($cp); $b = (string)ob_get_clean(); imagedestroy($cp); if ($b !== '' && strlen($b) < 400 * 1024) { $o['src'] = 'data:image/png;base64,' . base64_encode($b); $w = $cw; $h = $ch; } }
+        if ($lt > $see * .12) $o['cls'] = 'lt';
+    }
+    imagedestroy($im); if ($w > $h * 1.4) $o['cls'] = trim($o['cls'] . ' wd');
+    return $o;
+}
+// خدمات الشركة صاحبة الرابط، تُقترح على المورد أثناء الكتابة
+function vpb_svcs(int $wid): array
+{
+    $o = []; $r = ai_as_workspace($wid, function () use ($wid) { return kb_get($wid)['services']['rows'] ?? []; });
+    foreach ((array)$r as $x) { $n = trim((string)($x['name'] ?? '')); if ($n !== '' && mb_strlen($n) <= 80 && count($o) < 300) $o[mb_strtolower($n)] = [$n, trim((string)($x['scope'] ?? ''))]; }
+    return array_values($o);
+}
 function vpb_shell(array $o): void
 {
     $h = function (string $f) { return e(base_url() . '/assets/' . $f . '?v=' . asset_v('assets/' . $f)); }; $ol = lang() === 'ar' ? 'en' : 'ar'; $ung = brand_is_ungiz(); $lg = null;
@@ -107,7 +130,7 @@ function vpb_shell(array $o): void
 <html lang="<?= lang() ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#081510"><title><?= e($o['title']) ?></title><?php if ($ung): ?><link rel="icon" href="<?= $h('ungiz-icon.png') ?>"><?php endif; ?>
 <link rel="stylesheet" href="<?= $h('quote-view.css') ?>"><link rel="stylesheet" href="<?= $h('vendor-quote.css') ?>"></head>
 <body class="vp"><?php if ($o['pv'] !== ''): ?><p class="pv"><?= e($o['pv']) ?></p><?php endif; ?><div class="vp-w"><aside class="vp-a"><div class="vp-t"><?php if ($ung): ?><img src="<?= $h('ungiz-logo-dark.png') ?>" alt="ungiz.com" width="95" height="38"><?php else: ?><b><?= e((string)setting('site_name', '') ?: 'ungiz.com') ?></b><?php endif; ?><a href="<?= e(url($o['page'], ['t' => $o['tok'], 'lang' => $ol])) ?>" lang="<?= $ol ?>"><?= $ol === 'ar' ? 'العربية' : 'English' ?></a></div>
-<div class="vp-c"><?php if ($lg): ?><img src="data:<?= e($lg['mime']) ?>;base64,<?= base64_encode($lg['data']) ?>" alt=""><?php else: ?><span aria-hidden="true"><?= e(mb_strtoupper(mb_substr($o['co'], 0, 1))) ?></span><?php endif; ?><div><b dir="auto"><?= e($o['co']) ?></b><small><?= e($o['kind']) ?></small></div></div>
+<div class="vp-c"><?php if ($lg): $lv = vpb_logo($lg); ?><img src="<?= e($lv['src']) ?>" class="<?= $lv['cls'] ?>" alt=""><?php else: ?><span aria-hidden="true"><?= e(mb_strtoupper(mb_substr($o['co'], 0, 1))) ?></span><?php endif; ?><div><b dir="auto"><?= e($o['co']) ?></b><small><?= e($o['kind']) ?></small></div></div>
 <h1 dir="auto"><?= e($o['title']) ?></h1><p class="lead"><?= $o['lead'] ?></p><?php if ($o['steps']): ?><ol><?php foreach ($o['steps'] as $i => $x): ?><li><i><?= $i + 1 ?></i><span><?= e($x) ?></span></li><?php endforeach; ?></ol><?php endif; ?><p class="vp-s"><?= ui_icon('lock', 'w-4 h-4') ?><span><?= e($o['safe']) ?></span></p></aside><main class="vp-m vq"><?php
 }
 function vpb_sec(string $ic, string $t, string $s = ''): string { return '<div class="vp-h"><i>' . ui_icon($ic, 'w-5 h-5') . '</i><div><h2>' . e($t) . '</h2>' . ($s !== '' ? '<p>' . e($s) . '</p>' : '') . '</div></div>'; }

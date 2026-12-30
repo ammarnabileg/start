@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('account') . '#acx-dev');
     } elseif (strpos($action, 'tfa_') === 0) {
         $uid = (int)$me['id']; $on = tfa_on($uid); $er = null; $set = (array)($_SESSION['tfa_set'] ?? []);
-        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين متاح لملاك الشركات ومديري المنصة.'));
+        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين غير متاح لهذا الحساب.'));
         elseif ($action === 'tfa_drop') unset($_SESSION['tfa_set']);
         elseif ($action === 'tfa_start') {
             if ($on) flash('info', t('التحقق بخطوتين مفعّل بالفعل.'));
@@ -126,15 +126,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif (throttle_count('tfaset', (string)$uid, 15) >= 10) flash('error', t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'));
             elseif (!($s = totp_match($sec, tfa_clean(in_str($_POST, 'code', 40))))) { throttle_hit('tfaset', (string)$uid); flash('error', t('الرمز غير صحيح. تأكد أن ساعة هاتفك مضبوطة تلقائيًا، ثم اكتب الرمز الظاهر الآن.')); }
             else {
-                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s); unset($_SESSION['tfa_set']);
+                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !empty($_POST['app'])); unset($_SESSION['tfa_set']);
                 log_activity('account.tfa_on'); flash('success', t('فُعّل التحقق بخطوتين. احفظ الرموز الاحتياطية الآن.'));
                 sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
             }
-        } elseif ($action === 'tfa_off' || $action === 'tfa_codes') {
+        } elseif ($action === 'tfa_off' || $action === 'tfa_codes' || $action === 'tfa_app') {
             if (!$on) flash('info', t('التحقق بخطوتين غير مفعّل.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             elseif (!tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
-            elseif ($action === 'tfa_off') {
+            elseif ($action === 'tfa_app') {
+                $to = in_str($_POST, 'to', 1) === '1' ? 1 : 0; tfa_col(); $pdo->prepare('UPDATE user_2fa SET app_login = ? WHERE user_id = ?')->execute([$to, $uid]); log_activity($to ? 'account.app_on' : 'account.app_off');
+                flash('success', $to ? t('يمكنك الآن الدخول ببريدك ورمز التطبيق دون كلمة المرور.') : t('أُوقف الدخول بالرمز وحده. صار الدخول يحتاج كلمة المرور والرمز معًا.'));
+                if ($to) sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+            } elseif ($action === 'tfa_off') {
                 tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُوقف التحقق بخطوتين. يكفي الآن بريدك وكلمة مرورك للدخول.'));
                 sec_mail($me, t('أُوقف التحقق بخطوتين في حسابك'), t('أُوقف التحقق بخطوتين في حسابك. إن لم تكن أنت من أوقفه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
             } else {
@@ -149,13 +153,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif (strlen($new) > 72) flash('error', t('كلمة المرور الجديدة طويلة جدًا. الحد 72 حرفًا إنجليزيًا أو 36 حرفًا عربيًا.')); // bcrypt يتجاهل ما بعد 72 بايت
         elseif ($new !== $new2) flash('error', t('كلمتا المرور الجديدتان غير متطابقتين.'));
         elseif ($new === $cur) flash('error', t('كلمة المرور الجديدة هي نفسها الحالية.'));
-        elseif ($er = $pwCheck($cur)) flash('error', $er);
+        elseif (!app_in((int)$me['id']) && ($er = $pwCheck($cur))) flash('error', $er);
         elseif ($pwe = pwned_password_error($new)) flash('error', $pwe);
         else {
             $nh = password_hash($new, PASSWORD_DEFAULT); $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([$nh, $me['id']]); try { $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([$me['id']]); } catch (Throwable $e) {}
             session_regenerate_id(true); $_SESSION['pwfp'] = substr(hash('sha256', $nh), 0, 16); // تبقى هذه الجلسة ويخرج الباقي
             sess_end((int)$me['id'], null, (string)($_SESSION['sk'] ?? ''));
-            log_activity('account.password');
+            unset($_SESSION['app_in']); log_activity('account.password');
             flash('success', t('تغيّرت كلمة المرور، وخرجت كل الأجهزة الأخرى من حسابك.'));
             // تنبيه بالبريد بعد إرسال الصفحة: من لم يغيّرها بنفسه يعرف فورًا
             $sub = t('تغيّرت كلمة مرور حسابك'); $dir = lang() === 'ar' ? 'rtl' : 'ltr'; $line = t('تغيّرت كلمة مرور حسابك الآن. إن لم تكن أنت من غيّرها فاستعد حسابك فورًا من «نسيت كلمة المرور» في صفحة الدخول.');
@@ -204,22 +208,25 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
     if ($waOn || $ucw !== '') array_splice($todo, 2, 0, [[$ucw !== '', $ucw !== '' ? t('واتسابك مربوط') : t('اربط واتسابك'), '#uc']]); // لا نطلب ما لا تتيحه المنصة
     $done = count(array_filter($todo, fn($x) => $x[0])); $pct = (int)round($done / count($todo) * 100);
     ?>
-    <div class="acx">
-      <div style="grid-column:1/-1">
+    <div class="acx" id="acx">
+      <div class="acx-top">
         <div class="ui-head">
           <div><h1><?= e(t('حسابي')) ?></h1><p><bdi id="ac-nm"><?= e($me['name']) ?></bdi> · <bdi dir="ltr"><?= e($me['email']) ?></bdi><?= ($me['role'] ?? '') === 'admin' ? ' · ' . e(t('مدير المنصة')) : '' ?> · <?= e(t('عضو منذ %s', fmt_date($me['created_at'] . 'Z', 'd/m/Y'))) ?></p></div>
         </div>
         <?php if ($imp): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4" role="status"><?= e(t('أنت داخل بحساب مستخدم آخر: العرض فقط، ولا يمكن تغيير بياناته الشخصية أو كلمة مروره أو قنواته.')) ?></p><?php endif; ?>
-        <div class="ui-kpis !mb-0">
+      </div>
+
+      <nav class="stx-nav acx-nav" id="acx-nav" aria-label="<?= e(t('أقسام حسابك')) ?>"><?php foreach (array_filter(['me' => ['user', t('بياناتي')], 'ch' => ['plug', t('البريد وواتساب')], 'ms' => uc_ms_ready() ? ['grid', 'Microsoft 365'] : null, 'sec' => ['lock', t('الأمان')], 'ws' => ['building', t('شركاتي')], 'act' => ['clock', t('سجل النشاط')]]) as $k => [$i, $l]): ?>
+        <a href="#s-<?= $k ?>" data-go="<?= $k ?>"><?= ui_icon($i, 'w-4 h-4') ?><?= e($l) ?></a><?php endforeach; ?></nav>
+      <div class="acx-body">
+        <div class="ui-kpis !mb-0" data-s="me">
           <div class="ui-kpi"><b><?= $nw ?></b><span><?= e(t('شركاتك')) ?></span></div>
           <div class="ui-kpi"><b><?= count($ucms) + count($ucws) ?></b><span><?= e(t('القنوات المربوطة')) ?></span></div>
           <div class="ui-kpi"><b class="!text-base !leading-8"><?= e($prevLogin ? act_ago($prevLogin) : t('هذا أول دخول')) ?></b><span><?= e(t('الدخول السابق')) ?></span></div>
           <div class="ui-kpi"><b class="!text-base !leading-8"><?= e(act_ago($pwAt ?: $me['created_at'])) ?></b><span><?= e($pwAt ? t('آخر تغيير لكلمة المرور') : t('كلمة المرور منذ إنشاء الحساب (%s)', fmt_date($me['created_at'] . 'Z', 'd/m/Y'))) ?></span></div>
         </div>
-      </div>
-
       <div class="acx-main">
-        <form method="post" class="card acx-c" id="acx-me" data-guard>
+        <form method="post" class="card acx-c" id="acx-me" data-s="me" data-guard>
           <?= csrf_field() ?><input type="hidden" name="action" value="profile">
           <header><span><?= ui_icon('user', 'w-5 h-5') ?></span><div><h2><?= e(t('بياناتك')) ?></h2><p><?= e(t('يظهر اسمك لفريقك وفي الرسائل التي ترسلها.')) ?></p></div></header>
           <label class="block"><span class="label"><?= e(t('الاسم')) ?></span><input name="name" id="ac-name" value="<?= e($me['name']) ?>" data-was="<?= e($me['name']) ?>" required maxlength="120" class="input"></label>
@@ -239,7 +246,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('إرسال الرابطين')) ?></button></div></form></dialog>
         <script>(function () { var d = document.getElementById('ec-dlg'); document.getElementById('ec-open').onclick = function () { d.showModal(); }; d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script><?php endif; ?>
 
-        <section class="card acx-c" id="acx-look">
+        <section class="card acx-c" id="acx-look" data-s="me">
           <header><span><?= ui_icon('palette', 'w-5 h-5') ?></span><div><h2><?= e(t('اللغة والمظهر')) ?></h2><p><?= e(t('يخصّان حسابك وحدك، ولا يؤثران في فريقك.')) ?></p></div></header>
           <span class="label"><?= e(t('لغة الواجهة')) ?></span>
           <div class="acx-opt"><?php foreach (['ar' => ['ع', 'العربية'], 'en' => ['EN', 'English']] as $k => [$g, $l]): ?><a href="<?= e(url('pref', ['lang' => $k])) ?>" class="<?= lang() === $k ? 'on' : '' ?>"<?= lang() === $k ? ' aria-current="true"' : '' ?>><i><?= $g ?></i><b><?= $l ?></b><?= ui_icon('check', 'w-4 h-4') ?></a><?php endforeach; ?></div>
@@ -248,7 +255,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         </section>
 
         <div class="acx-col">
-        <section class="card acx-c uc" id="uc" data-url="<?= e(url('account')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-name="<?= e($me['name']) ?>" data-mails="<?= e(json_encode(array_map(function ($x) { return ['email' => $x['email'], 'name' => $x['name'] ?? '', 'preset' => $x['preset'] ?? (($x['type'] ?? '') === 'ms' ? 'outlook' : 'custom'), 'host' => $x['host'] ?? '', 'port' => (string)($x['port'] ?? ''), 'secure' => $x['secure'] ?? '', 'user' => $x['user'] ?? '', 'pw' => !empty($x['pass'])]; }, $ucms), JSON_UNESCAPED_UNICODE)) ?>">
+        <section class="card acx-c uc" id="uc" data-s="ch ms" data-url="<?= e(url('account')) ?>" data-csrf="<?= e(csrf_token()) ?>" data-name="<?= e($me['name']) ?>" data-mails="<?= e(json_encode(array_map(function ($x) { return ['email' => $x['email'], 'name' => $x['name'] ?? '', 'preset' => $x['preset'] ?? (($x['type'] ?? '') === 'ms' ? 'outlook' : 'custom'), 'host' => $x['host'] ?? '', 'port' => (string)($x['port'] ?? ''), 'secure' => $x['secure'] ?? '', 'user' => $x['user'] ?? '', 'pw' => !empty($x['pass'])]; }, $ucms), JSON_UNESCAPED_UNICODE)) ?>">
           <header><span><?= ui_icon('plug', 'w-5 h-5') ?></span><div><h2><?= e(t('قنوات التواصل الخاصة بك')) ?></h2><p><?= e(t('اربط بريدك وواتسابك، فتخرج الرسائل وطلبات التسعير باسمك ومن حساباتك أنت.')) ?></p></div></header>
           <?php $ucDis = $imp ? ' disabled' : ''; $ucRow = function (string $k, string $id, string $txt, bool $main, bool $multi) use ($ucDis) { ?>
             <div class="acx-ch on"><span class="uc-ic <?= $k === 'mail' ? 'uc-mail' : 'uc-wa' ?>"><?= ui_icon($k === 'mail' ? 'mail' : 'chat', 'w-5 h-5') ?></span>
@@ -263,34 +270,34 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
             <?php if ($msN < count($msS)): ?><div class="ms-b"><button type="button" class="btn-primary" data-uc-msall<?= $ucDis ?>><?= e(t('تفعيل كل المزايا')) ?></button><span role="status"></span></div>
             <details><summary><?= e(t('هل تطلب Microsoft موافقة المسؤول؟')) ?></summary><p><?= e(t('أرسل هذا الطلب إلى مسؤول Microsoft 365 مرة واحدة. يوافق على كل الصلاحيات لكل الموظفين، ولا يحتاج إلى طلبات أخرى.')) ?></p><div class="ms-b"><button type="button" class="btn-primary" data-ms-cp="<?= e($msT) ?>"><?= e(t('نسخ الطلب')) ?></button><?php if (function_exists('mi_boxes') && mi_boxes((int)$me['id'])): ?><a class="btn-ghost" href="<?= e(url('mail') . '#new=' . rawurlencode((string)json_encode(['to' => '', 'subject' => t('طلب موافقة على صلاحيات Microsoft 365'), 'body' => $msT], JSON_UNESCAPED_UNICODE))) ?>"><?= e(t('إرساله بالبريد')) ?></a><?php endif; ?><button type="button" class="btn-ghost" data-ms-cp="<?= e(msa_admin_url()) ?>"><?= e(t('نسخ الرابط وحده')) ?></button><a class="btn-ghost" href="<?= e(msa_admin_url()) ?>" target="_blank" rel="noopener noreferrer"><?= e(t('أنا المسؤول، فتح صفحة الموافقة')) ?></a></div>
               <details class="ms-p"><summary><?= e(t('الصلاحيات المطلوبة (%s)', count(msa_perms()))) ?></summary><p dir="ltr"><?php foreach (msa_perms() as $x): ?><code><?= e($x) ?></code> <?php endforeach; ?></p></details></details><?php endif; ?></div><?php endif; ?>
-          <?php if (wa_agent_ready() && !xl_made((int)$me['id'])): $wsv = wr_user_phones((int)$me['id']); ?><div class="acx-ch<?= $wsv ? ' on' : '' ?>"><span class="uc-ic uc-wa"><?= ui_icon('lock', 'w-5 h-5') ?></span><div class="min-w-0 flex-1"><b class="block"><?= e(t('استعادة كلمة المرور من واتساب')) ?></b><small class="block"><?= e($wsv ? t('رقمك مربوط، وتستطيع استعادة كلمة المرور منه.') : t('اربط رقمك برسالة واحدة، لتستعيد كلمة المرور من واتساب إن نسيتها.')) ?></small></div><a class="btn-ghost" href="<?= e(url('link_wa', ['from' => 'account'])) ?>"><?= e($wsv ? t('إدارة') : t('ربط الرقم')) ?></a></div><?php endif; ?>
           <div class="uc-g"><div class="uc-gh"><b><?= e(t('واتساب')) ?></b><small><?= e(!$waOn && !$ucws ? t('غير مفعّل على المنصة بعد') : (count($ucws) > 1 ? t('تُفتح محادثاتك على الرقم الرئيسي، ويمكنك التبديل بين أرقامك.') : t('تظهر محادثاته في صفحة «واتساب الشخصي».'))) ?></small></div>
             <?php foreach ($ucws as $x) $ucRow('wa', $x['id'], '+' . $x['number'], $x['main'], count($ucws) > 1); ?>
             <?php if ($waOn && count($ucws) < UC_MAX): ?><button type="button" class="uc-add" data-uc-open="wa" data-id=""<?= $ucDis ?>><?= ui_icon('plus', 'w-4 h-4') ?><?= e($ucws ? t('ربط رقم آخر') : t('ربط رقمك')) ?></button><?php endif; ?></div>
         </section>
 
-        <details class="card acx-c acx-out"><summary><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('إخراج بقية الأجهزة')) ?></h2><p><?= e(t('يبقى هذا الجهاز وحده داخل حسابك.')) ?></p></div><?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
+        <details class="card acx-c acx-out" data-s="sec"><summary><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('إخراج بقية الأجهزة')) ?></h2><p><?= e(t('يبقى هذا الجهاز وحده داخل حسابك.')) ?></p></div><?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="others_out"><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr" aria-label="<?= e(t('كلمة المرور الحالية')) ?>" placeholder="<?= e(t('كلمة المرور الحالية')) ?>"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span><button class="btn-ghost"><?= e(t('أخرجها الآن')) ?></button></form></details>
         </div>
 
-        <form method="post" class="card acx-c" id="ac-pw">
+        <form method="post" class="card acx-c" id="ac-pw" data-s="sec">
           <?= csrf_field() ?><input type="hidden" name="action" value="password">
           <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('كلمة المرور')) ?></h2><p><?= e(t('تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي».')) ?></p></div></header>
-          <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
+          <?php if (!$imp && app_in((int)$me['id'])): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3" role="status"><?= e(t('دخلت برمز التطبيق، فاختر كلمة مرور جديدة دون كتابة القديمة.')) ?></p><?php else: ?><label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label><?php endif; ?>
           <div class="acx-two">
             <label class="block"><span class="label"><?= e(t('كلمة المرور الجديدة')) ?></span><span class="acx-pw"><input type="password" name="new" id="ac-new" required minlength="8" maxlength="72" aria-describedby="ac-rules" autocomplete="new-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
             <label class="block"><span class="label"><?= e(t('أعد كتابتها')) ?></span><span class="acx-pw"><input type="password" name="new2" id="ac-new2" required maxlength="72" autocomplete="new-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
           </div>
           <div class="acx-meter" id="ac-meter" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
           <ul class="acx-rules" id="ac-rules">
-            <?php foreach (['len' => t('8 أحرف على الأقل (إلزامي)'), 'case' => t('حرف كبير وحرف صغير'), 'num' => t('رقم'), 'sym' => t('رمز مثل ! أو #'), 'same' => t('الكلمتان متطابقتان (إلزامي)')] as $k => $l): ?><li data-r="<?= $k ?>"><?= ui_icon('check', 'w-3 h-3') ?><?= e($l) ?></li><?php endforeach; ?>
+            <?php foreach (['len' => t('8 أحرف على الأقل (إلزامي)'), 'case' => t('حرف كبير وحرف صغير'), 'num' => lang() === 'en' ? 'A number' : 'رقم', 'sym' => t('رمز مثل ! أو #'), 'same' => t('الكلمتان متطابقتان (إلزامي)')] as $k => $l): ?><li data-r="<?= $k ?>"><?= ui_icon('check', 'w-3 h-3') ?><?= e($l) ?></li><?php endforeach; ?>
           </ul>
           <footer><button class="btn-primary disabled:opacity-50" id="ac-go" disabled><?= e(t('غيّر كلمة المرور')) ?></button></footer>
         </form>
 
         <?php require __DIR__ . '/../views/account_security.php'; ?>
+          <?php if (wa_agent_ready() && !xl_made((int)$me['id'])): $wsv = wr_user_phones((int)$me['id']); ?><section class="card acx-c acx-rc" data-s="sec"><div class="acx-ch<?= $wsv ? ' on' : '' ?>"><span class="uc-ic uc-wa"><?= ui_icon('lock', 'w-5 h-5') ?></span><div class="min-w-0 flex-1"><b class="block"><?= e(t('استعادة كلمة المرور من واتساب')) ?></b><small class="block"><?= e($wsv ? t('رقمك مربوط، وتستطيع استعادة كلمة المرور منه.') : t('اربط رقمك برسالة واحدة، لتستعيد كلمة المرور من واتساب إن نسيتها.')) ?></small></div><a class="btn-ghost" href="<?= e(url('link_wa', ['from' => 'account'])) ?>"><?= e($wsv ? t('إدارة') : t('ربط الرقم')) ?></a></div></section><?php endif; ?>
 
-        <section class="card acx-c acx-wide" id="acx-ws">
+        <section class="card acx-c acx-wide" id="acx-ws" data-s="ws">
           <header><span><?= ui_icon('building', 'w-5 h-5') ?></span><div><h2><?= e(t('شركاتك')) ?></h2><p><?= e(t('دورك في كل شركة، والانتقال إليها بضغطة واحدة.')) ?></p></div><a href="<?= e(url('workspaces')) ?>" class="btn-ghost !py-1.5 text-sm"><?= e(t('إدارة الشركات')) ?></a></header>
           <div class="acx-wsl"><?php foreach ($mine as $w): $on = $cur && (int)$cur['id'] === (int)$w['id']; $ok = ws_access_state($w)['ok'] ?? true; ?>
             <div class="acx-w<?= $on ? ' on' : '' ?>"><i><?= e(mb_strtoupper(mb_substr($w['name'], 0, 1))) ?></i><div><b dir="auto"><?= e($w['name']) ?></b><small><?= e(role_label((string)$w['my_role'], (int)$w['id'])) ?></small></div>
@@ -301,11 +308,11 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
       </div>
 
       <aside class="acx-side">
-        <?php if ($pct < 100): ?><section class="card acx-c acx-rd">
+        <?php if ($pct < 100): ?><section class="card acx-c acx-rd" data-s="me">
           <header><span class="acx-ring" style="--p:<?= $pct ?>"><b><?= $pct ?>%</b></span><div><h2><?= e(t('جاهزية حسابك')) ?></h2><p><?= e(t('أكمل الخطوات الباقية لتعمل كل المزايا باسمك.')) ?></p></div></header>
           <ul><?php foreach ($todo as $x): [$ok, $l, $h] = $x; if (!$ok && isset($x[3])) $l = $x[3]; ?><li class="<?= $ok ? 'ok' : '' ?>"><?= ui_icon($ok ? 'check' : 'plus', 'w-3.5 h-3.5') ?><?php if ($ok): ?><span><?= e($l) ?></span><?php else: ?><a href="<?= $h ?>"><?= e($l) ?></a><?php endif; ?></li><?php endforeach; ?></ul>
         </section><?php endif; ?>
-        <section class="card acx-c acx-act" id="acx-act">
+        <section class="card acx-c acx-act" id="acx-act" data-s="act">
           <header><span><?= ui_icon('clock', 'w-5 h-5') ?></span><div><h2><?= e(t('آخر نشاطك')) ?></h2><p><?= e(t('إن رأيت نشاطًا لم تقم به، فغيّر كلمة المرور فورًا.')) ?></p></div></header>
           <?php if (!$acts): ?><p class="text-sm text-ink-500"><?= e(t('لا يوجد نشاط مسجَّل.')) ?></p><?php else: ?>
           <div class="acx-seg" role="group" aria-label="<?= e(t('تصفية النشاط')) ?>"><?php foreach (['' => t('الكل'), 'sec' => t('الدخول والأمان'), 'work' => t('العمل')] as $k => $l): ?><button type="button" data-g="<?= $k ?>" aria-pressed="<?= $k === '' ? 'true' : 'false' ?>" class="<?= $k === '' ? 'on' : '' ?>"><?= e($l) ?></button><?php endforeach; ?></div>
@@ -316,6 +323,17 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           <button type="button" class="acx-more" id="acx-more"><?= e(t('عرض المزيد')) ?></button><?php endif; ?>
         </section>
       </aside>
+      </div>
+      <script>/* الأقسام: من الرابط، ثم آخر قسم فُتح. تعمل قبل الرسم الأول */
+      (function () { var r = document.getElementById('acx'), A = [].slice.call(document.querySelectorAll('#acx-nav a')), has = function (k) { return A.some(function (a) { return a.dataset.go === k; }); };
+        function go(k, keep) { if (!has(k)) k = 'me'; r.dataset.on = k; try { sessionStorage.setItem('acx', k); } catch (e) {}
+          [].forEach.call(r.querySelectorAll('[data-s]'), function (x) { x.classList.toggle('acx-off', x.dataset.s.split(' ').indexOf(k) < 0); });
+          A.forEach(function (a) { var on = a.dataset.go === k; a.classList.toggle('on', on); if (on) { a.setAttribute('aria-current', 'page'); var n = a.parentNode; n.scrollLeft += a.getBoundingClientRect().left - n.getBoundingClientRect().left - (n.clientWidth - a.offsetWidth) / 2; } else a.removeAttribute('aria-current'); });
+          if (!keep) window.scrollTo({ top: 0 }); }
+        function hash() { var h = location.hash.slice(1); if (!h) return ''; if (h.slice(0, 2) === 's-') return h.slice(2); if (h === 'ms-all') return 'ms'; var e = document.getElementById(h), c = e && e.closest('[data-s]'); return c ? c.dataset.s.split(' ')[0] : ''; }
+        var s = ''; try { s = sessionStorage.getItem('acx') || ''; } catch (e) {} go(hash() || s, true);
+        addEventListener('hashchange', function () { var k = hash(); if (k) go(k, location.hash.slice(0, 3) !== '#s-'); }); })();
+      </script>
     </div>
         <dialog id="uc-mail-dlg" class="mk-dlg uc-dlg ucm" aria-labelledby="uc-mail-h"><form id="uc-mf" data-no-ajax>
           <header class="ucm-h"><span class="ucm-hi"><?= ui_icon('mail', 'w-5 h-5') ?></span>

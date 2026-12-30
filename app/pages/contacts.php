@@ -202,7 +202,7 @@ render(t('جهات الاتصال'), 'contacts', function () use ($z, $accounts,
       <pre class="text-xs bg-ink-50 border border-ink-200 rounded-xl p-3 overflow-x-auto" dir="ltr">name,phone,email,company,tags
 Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[^a-z]+/', '', strtolower((string)countries()[ws_country()]['city_en']))) ?></pre>
       <div class="grid sm:grid-cols-2 gap-3">
-        <label class="block"><span class="label"><?= e(t('الملف')) ?></span><input type="file" name="csv" accept=".csv,text/csv" required class="input"></label>
+        <label class="block"><span class="label"><?= e(t('الملف')) ?></span><input type="file" data-fx-file name="csv" accept=".csv,text/csv" required class="input"></label>
         <label class="block"><span class="label"><?= e(t('وسوم تُضاف إلى الجميع (اختياري)')) ?></span><input name="tags" maxlength="300" class="input" placeholder="<?= e(t('مثال: معرض 2026')) ?>"></label>
       </div>
       <label class="flex items-start gap-2 text-sm min-h-[44px]"><input type="checkbox" name="consent" value="1" required class="mt-1"><span><?= e(t('أؤكد أن كل من في الملف وافقوا على استلام رسائل واتساب من شركتي.')) ?></span></label>

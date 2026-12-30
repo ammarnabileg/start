@@ -345,7 +345,7 @@ function cw_page_audit(string $html, string $text, string $url, int $http = 200)
     $ratio = $bytes ? round(mb_strlen($text) / $bytes * 100, 1) : 0;
     $iss = (array)$seo['issues']; $score = (int)$seo['score'];
     $add = function ($sev, $m, $pts) use (&$iss, &$score) { $iss[] = ['s' => $sev, 'm' => $m]; $score -= $pts; };
-    if ($http >= 400 || $http === 0) $add('bad', t('الصفحة مش بتفتح (رد %s)', $http ?: '—'), 40);
+    if ($http >= 400 || $http === 0) $add('bad', t('الصفحة مش بتفتح (رد %s)', $http ?: '-'), 40);
     elseif ($http >= 300) $add('warn', t('الصفحة بتحوّل (redirect %s)', $http), 6);
     if (!$isHttps) $add('bad', t('الصفحة مش HTTPS'), 15);
     if ($mixed) $add('warn', t('محتوى مختلط: %s مورد http على صفحة HTTPS', $mixed), 6);
@@ -528,7 +528,7 @@ function cw_seo_crawl_run(array $c, int $max): array
 function cw_seo_report(array $c): array
 {
     $r = cw_row((int)$c['id']);
-    return ['agg' => json_decode((string)($r['seo_crawl'] ?? ''), true) ?: null, 'robots' => json_decode((string)($r['robots'] ?? ''), true) ?: null,
+    return ['list' => csv_pages((int)$c['id'], json_decode((string)($r['seo'] ?? ''), true) ?: null, (string)$c['url']), 'agg' => json_decode((string)($r['seo_crawl'] ?? ''), true) ?: null, 'robots' => json_decode((string)($r['robots'] ?? ''), true) ?: null,
         'at' => !empty($r['seo_crawl_at']) ? fmt_date($r['seo_crawl_at'], 'd/m h:i A') : '',
         'known' => (int)db()->query('SELECT COUNT(*) FROM competitor_pages WHERE competitor_id = ' . (int)$c['id'])->fetchColumn()];
 }

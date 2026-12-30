@@ -11,7 +11,7 @@ if (isset($_GET['ws_find'])) { // شركات نافذة «مستخدم جديد�
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); session_write_close();
     $k = in_str($_GET, 'ws_find', 120); $id = preg_match('/^(?:REQ[\s_-]*|#)?0*(\d{1,9})$/i', vxl_digits($k), $m) ? (int)$m[1] : 0;
     $st = $pdo->prepare("SELECT w.* FROM workspaces w WHERE COALESCE(w.status, 'active') <> 'deleted' AND (w.id = ? OR " . ar_like('w.name') . ') ORDER BY w.id = ? DESC, w.name, w.id LIMIT 21'); $st->execute([$id, ar_like_q($k), $id]); $l = $st->fetchAll();
-    exit(json_encode(['more' => count($l) > 20, 'l' => array_map(function ($w) { $s = ws_access_state($w); return ['id' => (int)$w['id'], 'n' => (string)$w['name'], 'no' => ws_request_no($w), 'w' => $s['ok'] ? '' : $s['label']]; }, array_slice($l, 0, 20))], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    exit(json_encode(['more' => count($l) > 20, 'l' => array_map(function ($w) { $s = ws_access_state($w); return ['id' => (int)$w['id'], 'n' => (string)$w['name'], 'no' => ws_request_no($w), 'r' => array_map(function ($k, $n) { return [(string)$k, $n]; }, array_keys($ro = role_options((int)$w['id'])), $ro), 'w' => $s['ok'] ? '' : $s['label']]; }, array_slice($l, 0, 20))], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email = strtolower(in_str($_POST, 'email', 200));
         $pass = in_pass('password');
         $wsId = (int)in_str($_POST, 'workspace', 12);
-        $role = in_str($_POST, 'ws_role', 10) === 'owner' ? 'owner' : 'editor';
+        $role = in_str($_POST, 'ws_role', 20);
         $mkAdmin = !empty($_POST['admin']);
         $wsRow = null;
         if ($wsId) { $st = $pdo->prepare("SELECT * FROM workspaces WHERE id = ? AND COALESCE(status, 'active') <> 'deleted'"); $st->execute([$wsId]); $wsRow = $st->fetch() ?: null; }
@@ -36,6 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اختر الشركة من القائمة، أو امسح ما كتبته.'));
         } elseif ($wsId && !$wsRow) {
             flash('error', t('الشركة المختارة لم تعد موجودة.'));
+        } elseif ($wsRow && !valid_role($role, $wsId)) {
+            flash('error', t('اختر دور المستخدم في الشركة.'));
         } elseif ($pwe = password_rule_error($pass)) {
             flash('error', $pwe);
         } elseif ($mkAdmin && ($ae = admin_password_error())) {
@@ -220,7 +222,7 @@ render(t('المستخدمين'), 'admin_users', function () use ($list, $q, $f,
     $np = 'name="password" type="password" minlength="8" maxlength="72" required autocomplete="new-password" dir="ltr"';
     echo adm_dialog('du-new', t('مستخدم جديد'), 'create', $in('un-n', t('الاسم'), 'name="name" required maxlength="120" autocomplete="off"') . $in('un-e', t('البريد الإلكتروني'), 'name="email" type="email" required maxlength="190" autocomplete="off" dir="ltr"') . $in('un-p', t('كلمة المرور (8 أحرف على الأقل)'), $np)
         . '<div data-wsfind="' . e(url('admin_users')) . '" data-none="' . e(t('لا توجد شركات مطابقة')) . '" data-more="' . e(t('النتائج كثيرة. اكتب جزءًا أطول من الاسم.')) . '" data-fail="' . e(t('تعذّر البحث. حاول مرة أخرى.')) . '" data-pick="' . e(t('اختر الشركة من القائمة، أو امسح ما كتبته.')) . '"><label class="block" for="un-w"><span class="label">' . e(t('إضافته إلى شركة (اختياري)')) . '</span><input id="un-w" name="workspace_q" class="input" maxlength="120" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="un-l" aria-autocomplete="list" placeholder="' . e(t('اكتب اسم الشركة أو رقمها')) . '"></label><input type="hidden" name="workspace" value="0"><ul id="un-l" class="adm-wsl" role="listbox" aria-label="' . e(t('الشركات')) . '" hidden></ul><p class="text-xs text-ink-600 mt-1" role="status" data-m></p></div>'
-        . '<label class="block" for="un-r"><span class="label">' . e(t('دوره في الشركة')) . '</span><select id="un-r" name="ws_role" class="input" disabled title="' . e(t('اختر الشركة أولًا')) . '"><option value="editor">' . e(t('محرر')) . '</option><option value="owner">' . e(t('مالك الشركة')) . '</option></select></label>'
+        . '<label class="block" for="un-r"><span class="label">' . e(t('دوره في الشركة')) . '</span><select id="un-r" name="ws_role" class="input" disabled title="' . e(t('اختر الشركة أولًا')) . '" required><option value="">' . e(t('اختر الدور')) . '</option></select></label>'
         . '<details><summary class="text-sm cursor-pointer text-ink-700">' . e(t('منحه صلاحية إدارة المنصة كلها')) . '</summary><div class="space-y-3 pt-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="admin" value="1"> ' . e(t('مدير منصة')) . '</label>' . str_replace(' required', '', admin_password_field('un-a')) . '</div></details>', t('إنشاء الحساب'));
     echo adm_dialog('du-imp', t('الدخول بحساب'), 'impersonate', $in('ui-r', t('سبب الدخول'), 'name="reason" required maxlength="200"'), t('دخول'), false, t('سترى المنصة كما يراها هذا المستخدم. يُحفظ دخولك وسببه في سجل النشاط.'));
     echo str_replace('<form method="post"', '<form method="post" data-no-ajax data-plink data-fail="' . e(t('تعذّر إنشاء الرابط. حاول مرة أخرى.')) . '"', adm_dialog('du-link', t('رابط تغيير كلمة المرور لحساب'), 'pass_link', admin_password_field('ul-a')

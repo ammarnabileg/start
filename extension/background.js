@@ -22,13 +22,21 @@ chrome.runtime.onMessage.addListener((m, s, send) => {
   if (m.open) { cfg().then(c => chrome.tabs.create({ url: c.server + tidy(m.open) })); return; }
   call(m.tool, m.args || {}).then(send).catch(e => send({ error: String(e.message || e) })); return true;
 });
+// أدوات النص المحدد: [المعرّف، الاسم، المجموعة]
+const TX = [['sum', T('تلخيص', 'Summarise')], ['explain', T('شرح', 'Explain')], ['rephrase', T('إعادة صياغة', 'Rephrase')], ['improve', T('تصحيح وتحسين', 'Fix and improve')], ['g_tone', T('تغيير النبرة', 'Change tone')], ['tone_pro', T('مهنية', 'Professional'), 'g_tone'], ['tone_friendly', T('ودودة', 'Friendly'), 'g_tone'], ['tone_confident', T('واثقة', 'Confident'), 'g_tone'], ['tone_persuasive', T('مقنعة', 'Persuasive'), 'g_tone'], ['tone_simple', T('بسيطة', 'Casual'), 'g_tone'], ['g_len', T('تغيير الطول', 'Change length')], ['shorter', T('أقصر', 'Shorter'), 'g_len'], ['longer', T('أطول', 'Longer'), 'g_len'], ['g_new', T('كتابة من النص', 'Write from this')], ['tagline', T('شعارات', 'Taglines'), 'g_new'], ['post_short', T('منشور قصير', 'Short post'), 'g_new'], ['post_long', T('منشور طويل', 'Long post'), 'g_new']];
+async function textTool(k, info, tab) {
+  const t = String(info.selectionText || ''), go = async f => { const target = { tabId: tab.id, frameIds: [f] }; await chrome.scripting.executeScript({ target, files: ['ai-select.js'] }); await chrome.scripting.executeScript({ target, func: (a, b) => { window.__ungizText(a, b); }, args: [k, t] }); };
+  try { await go(info.frameId || 0); } catch (e) { try { if (!info.frameId) throw e; await go(0); } catch (x) { await chrome.storage.session.set({ apText: { k, t } }); chrome.tabs.create({ url: chrome.runtime.getURL('text.html') }); } }
+}
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'ask', title: T('ungiz.com: اسأل المساعد الذكي عن «%s»', 'ungiz.com: ask the assistant about “%s”'), contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'ask', title: T('اسأل المساعد الذكي عن «%s»', 'Ask the assistant about “%s”'), contexts: ['selection'] });
+  TX.forEach(([id, title, g]) => chrome.contextMenus.create({ id: 't:' + id, title, contexts: ['selection'], ...(g ? { parentId: 't:' + g } : {}) }));
   chrome.contextMenus.create({ id: 'site', title: T('ungiz.com: أضف هذا الموقع كشركة…', 'ungiz.com: add this site as a company…'), contexts: ['page'] });
-  chrome.contextMenus.create({ id: 'why', title: T('ungiz.com: لماذا نجح هذا المنشور؟', 'ungiz.com: why did this post work?'), contexts: ['selection'], documentUrlPatterns: ['https://www.linkedin.com/*'] });
+  chrome.contextMenus.create({ id: 'why', title: T('لماذا نجح هذا المنشور؟', 'Why did this post work?'), contexts: ['selection'], documentUrlPatterns: ['https://www.linkedin.com/*'] });
 });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (String(info.menuItemId).startsWith('t:')) { if (tab) textTool(info.menuItemId.slice(2), info, tab); return; } // أول سطر: إذن الصفحة مرتبط بالضغطة
   const c = await cfg();
   if (info.menuItemId === 'why' && tab) chrome.tabs.sendMessage(tab.id, { why: String(info.selectionText || '').slice(0, 6000) }).catch(() => {});
   if (info.menuItemId === 'ask') chrome.tabs.create({ url: c.server + '/dashboard?ask=' + encodeURIComponent(String(info.selectionText || '').slice(0, 1500)) });

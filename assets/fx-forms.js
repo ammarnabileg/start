@@ -35,7 +35,7 @@ window.fxFirst = function (name) {
     var ok = type !== 'error', t = document.createElement('div');
     t.className = 'pointer-events-auto flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm shadow-xl fx-in ' + (ok ? 'bg-ink-900 text-ink-50' : 'bg-red-600 text-[#fff]');
     t.setAttribute('role', ok ? 'status' : 'alert');
-    t.innerHTML = (window.uic ? uic(ok ? 'check' : 'alert', 'w-4 h-4') : '') + '<span>' + esc(msg) + '</span>';
+    t.innerHTML = (window.uic ? uic(type === 'info' ? 'bell' : ok ? 'check' : 'alert', 'w-4 h-4') : '') + '<span>' + esc(msg) + '</span>';
     t._m = msg; t._own = !ok; // الأخطاء فقط: رسالة النجاح قد يُضاف إليها زر «تراجع» خاص بها
     t._hide = function () { t._out = true; t.style.transition = 'opacity .3s, transform .3s'; t.style.opacity = '0'; t.style.transform = 'translateY(6px)'; setTimeout(function () { t.remove(); }, 320); };
     stack.appendChild(t); if (stack.hidePopover && stack.matches(':popover-open')) stack.hidePopover(); place(); t._tm = setTimeout(t._hide, ok ? 5000 : 6000);

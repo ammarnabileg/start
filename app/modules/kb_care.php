@@ -98,7 +98,7 @@ function kbs_view(array $trace, string $msg, string $reply, array $schema): arra
         $best = ''; $bs = -1; $lines = $x['k'] === 'faq' ? preg_split('/\n(?=Q: )/u', $x['text']) : explode("\n", $x['text']);
         foreach ($lines as $ln) { $ln = trim($ln); if ($ln === '') continue; $w = kb_terms($ln); $s = count(array_intersect($w, $qr)) + count(array_intersect($w, $rt)); if ($s > $bs) { $bs = $s; $best = $ln; } }
         $hit = $bs >= 0 ? count(array_intersect(kb_terms($best), $rt)) : 0;
-        $src[] = ['k' => $x['k'], 'label' => $lab, 'text' => mb_substr(preg_replace(['/^- /u', '/^Q: /u', '/\nA: /u'], ['', '', ' — '], $best), 0, 220), 'near' => $hit >= 2, 's' => $hit * 100 + $bs];
+        $src[] = ['k' => $x['k'], 'label' => $lab, 'text' => mb_substr(preg_replace(['/^- /u', '/^Q: /u', '/\nA: /u'], ['', '', ' · '], $best), 0, 220), 'near' => $hit >= 2, 's' => $hit * 100 + $bs];
     }
     usort($src, function ($a, $b) { return $b['s'] <=> $a['s']; });
     return ['src' => array_map(function ($s) { unset($s['s']); return $s; }, $src), 'rules' => $rules];
@@ -167,7 +167,7 @@ function kbx_scan(int $wid): array
     // الخدمات: سعران للاسم نفسه
     $svc = [];
     foreach ((array)($kb['services']['rows'] ?? []) as $r) {
-        $name = trim((string)($r['name'] ?? '')); $n = ai_norm_q($name); $line = $name . ' — ' . trim((string)($r['price'] ?? '')); $p = kbx_price_field((string)($r['price'] ?? ''));
+        $name = trim((string)($r['name'] ?? '')); $n = ai_norm_q($name); $line = $name . ' · ' . trim((string)($r['price'] ?? '')); $p = kbx_price_field((string)($r['price'] ?? ''));
         if (mb_strlen($n) < 4 || !$p) continue;
         if (isset($svc[$n])) { if (!array_intersect(array_map('strval', $p), array_map('strval', $svc[$n]['p']))) $add('price', $name, $sec('services', $svc[$n]['line']), $sec('services', $line), $n . implode(',', $p) . implode(',', $svc[$n]['p'])); continue; }
         $svc[$n] = ['name' => $name, 'p' => $p, 'line' => $line];

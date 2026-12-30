@@ -306,7 +306,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
           </div>
           <?php $why = $tpl['rejected_reason'] ?? $tpl['rejectedReason'] ?? $tpl['rejection_reason'] ?? ''; if (strtoupper((string)($tpl['status'] ?? '')) === 'REJECTED'): $why = strtoupper(is_scalar($why) ? (string)$why : ''); $wl = ['INVALID_FORMAT' => t('تنسيق المتغيرات أو النص غير صحيح.'), 'TAG_CONTENT_MISMATCH' => t('النص لا يناسب نوع القالب أو لغته.'), 'INCORRECT_CATEGORY' => t('النص لا يناسب نوع القالب أو لغته.'), 'ABUSIVE_CONTENT' => t('رأت Meta أن المحتوى مسيء.'), 'PROMOTIONAL' => t('محتوى ترويجي في قالب غير تسويقي.'), 'SCAM' => t('رأت Meta أن المحتوى مضلل.')]; ?>
             <p class="text-xs text-red-700 mt-2"><?= e(t('سبب الرفض: %s', $wl[$why] ?? (in_array($why, ['', 'NONE'], true) ? t('لم توضحه Meta. راجعه في WhatsApp Manager.') : $why))) ?></p><?php endif; ?>
-          <div class="wa-act flex flex-wrap items-center gap-2 mt-3 text-xs">
+          <div class="wa-act flex flex-wrap items-center gap-x-0.5 gap-y-1 mt-3 text-xs">
             <?php if ($canEdit && strtoupper((string)($tpl['status'] ?? '')) === 'APPROVED'): ?><a href="<?= e(url('broadcasts', ['new' => 1, 'wa' => $acc, 'tpl' => ($tpl['name'] ?? '') . '|' . ($tpl['language'] ?? '')])) ?>" class="rounded-lg px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"><?= e(t('استخدمه في حملة')) ?></a><?php endif; ?>
             <?php if ($newBtn && in_array(strtoupper((string)($tpl['category'] ?? '')), ['MARKETING', 'UTILITY'], true)): ?><a href="<?= e(url('wa_templates', ['new' => 1, 'wa' => $acc, 'copy' => ($tpl['name'] ?? '') . '|' . ($tpl['language'] ?? '')])) ?>" class="rounded-lg px-2 py-1 text-ink-600 hover:bg-ink-100"><?= e(t('نسخ وتعديل')) ?></a><?php endif; ?>
             <button type="button" class="wa-copy rounded-lg px-2 py-1 text-ink-600 hover:bg-ink-100"><?= e(t('نسخ النص')) ?></button>
@@ -314,7 +314,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
           <form method="post" data-no-ajax class="ms-auto" data-confirm="<?= e(t('حذف القالب «%s» (%s) نهائيًا من واتساب؟ لا يمكن استرجاعه، وقد لا تستطيع استخدام الاسم نفسه لمدة 30 يومًا.', (string)($tpl['name'] ?? ''), (string)$tpl['language'])) ?>">
             <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="wa" value="<?= e($acc) ?>">
             <input type="hidden" name="name" value="<?= e($tpl['name'] ?? '') ?>"><input type="hidden" name="language" value="<?= e($tpl['language'] ?? '') ?>">
-            <button class="btn-danger-ghost !py-1.5 !px-3 !text-xs" aria-label="<?= e(t('حذف %s', (string)($tpl['name'] ?? ''))) ?>"><?= e(t('حذف')) ?></button>
+            <button class="rounded-lg px-2 py-1 text-red-700 hover:bg-red-50" aria-label="<?= e(t('حذف %s', (string)($tpl['name'] ?? ''))) ?>"><?= e(t('حذف')) ?></button>
           </form>
           <?php endif; ?>
           </div>

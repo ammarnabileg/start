@@ -27,11 +27,15 @@
   function modalOpen() { return !!document.querySelector('dialog[open], #ps-dr:not(.hidden)'); }
 
   /* ---------- أعداد التبويبات تصل بعد القائمة ---------- */
-  if (X.cntUrl) fetch(X.cntUrl, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+  function counts(u) { fetch(u, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j.ok) return; var all = 0;
     Object.keys(j.counts).forEach(function (k) { var n = +j.counts[k] || 0, b = $('[data-cnt="' + k + '"]'); all += n; if (!b) return; b.textContent = n; var a = b.closest('a'); if (n) a.style.display = ''; if (k === 'failed' && n) { a.classList.add('ix-bad'); var fx = a.querySelector('.psx-fix'); if (fx) fx.classList.remove('hidden'); } });
     var t = $('[data-cnt="all"]'); if (t) t.textContent = all;
-  }).catch(function () {});
+  }).catch(function () {}); }
+  if (X.cntUrl) counts(X.cntUrl);
+  // الجدولة قد تتم من المساعد الخارجي والصفحة مفتوحة: الأعداد تُحدَّث كل دقيقة، وعند الرجوع إلى الصفحة
+  var cntAt = Date.now(); function again() { if (!X.cntLive || document.hidden || Date.now() - cntAt < 20000) return; cntAt = Date.now(); counts(X.cntLive); }
+  setInterval(again, 60000); document.addEventListener('visibilitychange', again);
   /* صورة تعذّر تحميلها: خلفية بأيقونة بالنسبة نفسها */
   function noImg(i) { var s = document.createElement('span'); s.className = 'ps-noimg'; s.innerHTML = uic('image', 'w-6 h-6'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', (X.q || {}).noImg || ''); i.replaceWith(s); }
   document.addEventListener('error', function (e) { var i = e.target; if (i && i.tagName === 'IMG' && i.closest) { if (i.closest('.ps-media')) noImg(i); else if (i.classList.contains('cal-th')) i.remove(); } }, true);
@@ -391,7 +395,7 @@
     function blackDlg() {
       var rules = (X.q.blackout || []).slice(); if (!rules.length) rules.push({ days: [5], from: '11:00', to: '13:30' });
       function rowH(r, i) { return '<div class="rounded-xl border border-ink-200 p-2 space-y-1.5" data-br="' + i + '"><div class="flex flex-wrap gap-1">' + X.q.dows.map(function (n, d) { return '<label class="cursor-pointer"><input type="checkbox" class="peer sr-only" value="' + d + '"' + (r.days.indexOf(d) > -1 ? ' checked' : '') + '><span class="inline-block px-2 py-0.5 rounded-lg border border-ink-200 text-[11px] peer-checked:bg-brand-600 peer-checked:text-white">' + esc(n) + '</span></label>'; }).join('') + '</div>' +
-        '<div class="flex items-center gap-2 text-xs">' + timeSel('from', r.from, X.q.tFrom) + ' – ' + timeSel('to', r.to, X.q.tTo) + '<button type="button" class="ms-auto w-8 h-8 text-ink-500 hover:text-red-600" aria-label="' + esc(X.q.rmRule) + '" title="' + esc(X.q.rmRule) + '" data-brx>✕</button></div></div>'; }
+        '<div class="flex items-center gap-2 text-xs">' + timeSel('from', r.from, X.q.tFrom) + ' - ' + timeSel('to', r.to, X.q.tTo) + '<button type="button" class="ms-auto w-8 h-8 text-ink-500 hover:text-red-600" aria-label="' + esc(X.q.rmRule) + '" title="' + esc(X.q.rmRule) + '" data-brx>✕</button></div></div>'; }
       dmb.innerHTML = '<p class="text-xs text-ink-500">' + esc(X.q.bHint) + '</p><div id="br-list" class="space-y-2">' + rules.map(rowH).join('') + '</div><div class="flex gap-2"><button type="button" class="btn-ghost !py-1 !text-xs" id="br-add">' + esc(X.q.bAdd) + '</button><button type="button" class="btn-primary !py-1 !text-xs ms-auto" id="br-save">' + esc(X.q.saveV) + '</button></div>';
       openSide(X.q.bT);
       $('#br-add').onclick = function () { $('#br-list').insertAdjacentHTML('beforeend', rowH({ days: [], from: '00:00', to: '07:00' }, Date.now())); };

@@ -134,7 +134,9 @@ if ($isPost && strpos($act, 'c_') === 0) {
     $J(['ok' => true, 'text' => $text]);
 }
 
-$pf = preg_replace('/[^a-z]/', '', msg_in($_GET, 'pf'));
+$pfq = isset($_GET['pf']) ? preg_replace('/[^a-z,]/', '', msg_in($_GET, 'pf')) : null; $pick = cm_pick($pfq, is_string($_COOKIE[cm_pick_key()] ?? null) ? $_COOKIE[cm_pick_key()] : '');
+if ($pfq !== null && $pfq !== '' && !headers_sent()) setcookie(cm_pick_key(), implode(',', $pick), ['expires' => time() + 31536000, 'path' => '/', 'samesite' => 'Lax', 'httponly' => true, 'secure' => !empty($_SERVER['HTTPS'])]); // آخر اختيار يبقى
+$pf = implode(',', $pick); $cmOff = []; $cmPl = [];
 $showAll = ($_GET['all'] ?? '') === '1'; // كل المنشورات، ومنها ما لا تعليق عليه
 $here = array_filter(['pf' => $pf, 'cursor' => $cursor, 'all' => $showAll ? '1' : ''], 'strlen'); // فتح منشور من صفحة قديمة لا يعيد القائمة لأولها
 if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('comments')); }
@@ -205,8 +207,10 @@ $apiError = null;
 $threadError = null;
 if ($z && empty($shell)) {
     try {
-        $r = $z->commentedPosts(['limit' => 30, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'accountId' => $accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null]);
+        $r = $z->commentedPosts(['limit' => count($pick) > 1 ? 100 : 30, 'platform' => count($pick) === 1 ? $pick[0] : null, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'accountId' => $accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null]);
         $posts = array_values(array_filter((array)($r['data'] ?? []), function ($p) { return !empty($p['id']) && acc_ok((string)($p['accountId'] ?? '')); }));
+        $cmOff = cm_off((array)($r['meta'] ?? [])); foreach (ip_accounts($z, CM_PF) as $a) if (acc_ok((string)$a['_id'])) $cmPl[(string)$a['platform']] = 1;
+        if ($cursor === '' && isset($cmPl['twitter']) && (!$pick || in_array('twitter', $pick, true))) $posts = cm_join($posts, cm_x_posts($z, $posts));
         acc_owns_mark('p', array_column($posts, 'accountId', 'id'));
         $next = ($r['pagination']['hasMore'] ?? false) ? ($r['pagination']['nextCursor'] ?? null) : null;
         foreach ($posts as $p) if ((string)$p['id'] === $postId) $current = $p;
@@ -216,14 +220,15 @@ if ($z && empty($shell)) {
     }
     Zernio::$onMiss = null;
     // تعطّل القائمة لا يمنع عرض التعليقات، والعكس
-    if ($postId !== '' && $accId !== '') {
+    if ($postId !== '' && $accId !== '' && isset($cmOff[$accId])) { $threadError = cm_x_say(); if (!$current) $current = ['id' => $postId, 'accountId' => $accId, 'platform' => 'twitter', 'partial' => true]; }
+    elseif ($postId !== '' && $accId !== '') {
         try {
             $cr = $z->comments($postId, $accId, $cmPages); $comments = $cr['comments'] ?? [];
             $cmMore = !empty($cr['pagination']['hasMore']);
             // منشور من صفحة أقدم: منصته من الحساب نفسه بدل عنوان فارغ
             if (!$current) foreach (ip_accounts($z) as $a) if ((string)$a['_id'] === $accId) $current = ['id' => $postId, 'accountId' => $accId, 'platform' => $a['platform'] ?? '', 'partial' => true];
         } catch (Throwable $ex) {
-            $threadError = msg_err($ex);
+            $threadError = strpos($ex->getMessage(), 'X_INBOX_NOT_ENABLED') !== false || (($current['platform'] ?? '') === 'twitter' && array_key_exists('commentCount', $current) && $current['commentCount'] === null && (int)($ex->status ?? 0) === 403) ? cm_x_say() : msg_err($ex);
         }
     }
 }
@@ -275,7 +280,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
           <?php if (preg_match('#^https?://#i', (string)($c['url'] ?? ''))): ?><a href="<?= e($c['url']) ?>" target="_blank" rel="noopener" class="hover:text-ink-900"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
           <?php if (!$mine && !empty($x['crm'])): $cext = 'cm:' . $pfc . ':' . (string)($from['id'] ?? $from['username'] ?? $nm); $cl = $x['leads'][$cext] ?? $x['leads']['cm::' . (string)($from['id'] ?? $from['username'] ?? $nm)] ?? null; ?>
             <?php if ($cl): ?><a class="text-lime-700 hover:underline" data-lead-pop="<?= (int)$cl['id'] ?>" href="<?= e(url('prospects', ['lead' => (int)$cl['id']])) ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('في الـ Leads')) ?></a>
-            <?php else: ?><span data-tolead data-source="comments" data-ext="<?= e($cext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr((string)($c['message'] ?? ''), 0, 600)) ?>" data-where="<?= e(t('تعليق')) ?>" data-url="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>"><button type="button" data-go class="font-semibold <?= !empty($lb['intent']) ? 'text-lime-700' : 'hover:text-ink-900' ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('ضيفه Lead')) ?></button></span><?php endif; ?>
+            <?php else: ?><span data-tolead data-ext="<?= e($cext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr((string)($c['message'] ?? ''), 0, 600)) ?>"><button type="button" data-go class="font-semibold <?= !empty($lb['intent']) ? 'text-lime-700' : 'hover:text-ink-900' ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('ضيفه Lead')) ?></button></span><?php endif; ?>
           <?php endif; ?>
         </div>
         <?php foreach ($c['replies'] ?? [] as $r) comment_block($r, $labels, true, ['pf' => $pfc] + $x); ?>
@@ -284,17 +289,17 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     <?php
 }
 
-render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $here, $cursor, $showAll, $cmPages, $cmMore) {
+render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $pick, $cmPl, $cmOff, $here, $cursor, $showAll, $cmPages, $cmMore) {
     $shell = !empty($GLOBALS['cm_shell']);
     if (!$z) { no_api_box(); return; }
     $retry = '<a class="btn-ghost !py-1.5 !text-xs" href="' . e(url('comments', $here + ['post' => $postId, 'a' => $accId])) . '">' . e(t('إعادة المحاولة')) . '</a>';
     $aiOn = ai_connection() && can('ai.use');
     $labels = ($aiOn && ai_feature_on('classify_btn')) ? ai_labels((int)ws('id')) : [];
     $plats = [];
-    foreach ($posts as $pp) { $k = (string)($pp['platform'] ?? ''); if ($k !== '') $plats[$k] = ($plats[$k] ?? 0) + (int)($pp['commentCount'] ?? 0); }
-    if ($pf !== '') $posts = array_values(array_filter($posts, function ($pp) use ($pf) { return ($pp['platform'] ?? '') === $pf; }));
+    $plats = $cmPl; foreach ($posts as $pp) if (in_array($pp['platform'] ?? '', CM_PF, true)) $plats[$pp['platform']] = 1; foreach ($pick as $k) $plats[$k] = 1; $plats = array_values(array_intersect(CM_PF, array_keys($plats)));
+    if ($pick) $posts = array_values(array_filter($posts, function ($pp) use ($pick) { return in_array($pp['platform'] ?? '', $pick, true); }));
     $withC = count(array_filter($posts, function ($pp) { return (int)($pp['commentCount'] ?? 0) > 0; })); $allN = count($posts); $none = $allN - $withC;
-    if (!$showAll && $withC) $posts = array_values(array_filter($posts, function ($pp) use ($postId) { return (int)($pp['commentCount'] ?? 0) > 0 || (string)$pp['id'] === $postId; }));
+    if (!$showAll && $withC) $posts = array_values(array_filter($posts, function ($pp) use ($postId) { return (int)($pp['commentCount'] ?? 0) > 0 || !isset($pp['commentCount']) || (string)$pp['id'] === $postId; })); // العدد غير المعروف لا يُخفى
     $count = function ($list) use (&$count) { $n = 0; foreach ($list as $c) { $n++; $n += $count($c['replies'] ?? []); } return $n; };
     $totalC = $count($comments);
     $hiddenC = 0; $hw = function ($list) use (&$hw, &$hiddenC) { foreach ($list as $c) { if (!empty($c['isHidden'])) $hiddenC++; $hw($c['replies'] ?? []); } }; $hw($comments); // والردود أيضًا
@@ -333,24 +338,22 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         go(); })();</script>
     <?php else: ?>
     <?php if ($apiError): ?><div role="alert" class="mb-3"><?php error_box($apiError); ?></div><?php endif; ?>
-    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx">
+    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx"<?= $postId ? ' data-open="1"' : '' ?>>
       <!-- المنشورات -->
       <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-3 h-12 border-b border-ink-200 shrink-0">
           <b class="text-sm text-ink-900"><?= e(t('المنشورات')) ?></b><span class="text-xs text-ink-500"><?= count($posts) . ($next ? '+' : '') ?></span>
-          <?php if (count($plats) > 1 || $pf !== ''): ?>
-            <div class="ms-auto flex gap-1 overflow-x-auto" style="scrollbar-width:none">
-              <a href="<?= e(url('comments', array_filter(['all' => $showAll ? '1' : '', 'cursor' => $cursor, 'post' => $postId, 'a' => $accId], 'strlen'))) ?>" class="h-8 px-2.5 rounded-lg text-xs flex items-center whitespace-nowrap <?= $pf === '' ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e(t('الكل')) ?></a>
-              <?php foreach ($plats as $k => $cnt): ?><a href="<?= e(url('comments', array_filter(['pf' => $k, 'all' => $showAll ? '1' : '', 'cursor' => $cursor, 'post' => $postId, 'a' => $accId], 'strlen'))) ?>" class="h-8 px-2 rounded-lg flex items-center gap-1 text-xs <?= $pf === $k ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>" title="<?= e(platform_label($k)) ?>" aria-label="<?= e(platform_label($k)) ?>"<?= $pf === $k ? ' aria-current="true"' : '' ?>><?= platform_icon($k, 'w-4 h-4') ?><span><?= (int)$cnt ?></span></a><?php endforeach; ?>
-            </div>
-          <?php endif; ?>
         </div>
+        <?php if (count($plats) > 1): $pu = function (string $v) use ($showAll, $postId, $accId) { return url('comments', array_filter(['pf' => $v, 'all' => $showAll ? '1' : '', 'post' => $postId, 'a' => $accId], 'strlen')); }; ?>
+        <nav class="cm-pf" aria-label="<?= e(t('المنصات المعروضة')) ?>"><a href="<?= e($pu('all')) ?>"<?= $pick ? '' : ' aria-current="true"' ?>><?= e(t('الكل')) ?></a><?php foreach ($plats as $k): $on = in_array($k, $pick, true); ?><a href="<?= e($pu(cm_pick_flip($pick, $k, $plats))) ?>"<?= $on ? ' aria-current="true"' : '' ?> title="<?= e(platform_label($k)) ?>"><?= platform_icon($k, 'w-4 h-4') ?><span class="sr-only"><?= e(platform_label($k) . ($on ? '، ' . t('معروضة') : '')) ?></span></a><?php endforeach; ?></nav>
+        <?php endif; ?>
+        <?php if ($cmOff && (!$pick || in_array('twitter', $pick, true))): ?><p class="cm-xn"><?= e(t('تعليقات X غير مفعّلة لدى خدمة النشر، فتظهر المنشورات بلا عدد تعليقات.')) ?></p><?php endif; ?>
         <?php if ($none && $withC): $fu = function (bool $all) use ($here, $postId, $accId) { $x = $here; unset($x['all']); return url('comments', array_filter($x + ['post' => $postId, 'a' => $accId, 'all' => $all ? '1' : ''], 'strlen')); }; ?>
         <nav class="flex gap-1 px-3 py-2 border-b border-ink-100 shrink-0" aria-label="<?= e(t('تصفية المنشورات')) ?>"><?php foreach ([[false, t('عليها تعليقات'), $withC], [true, t('الكل'), $allN]] as [$al, $lb0, $n0]): ?><a href="<?= e($fu($al)) ?>"<?= $al === $showAll ? ' aria-current="true"' : '' ?> class="h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 <?= $al === $showAll ? 'bg-brand-50 text-brand-700 font-medium' : 'text-ink-600 hover:bg-ink-100' ?>"><?= e($lb0) ?> <span><?= $n0 ?></span></a><?php endforeach; ?></nav>
         <?php endif; ?>
         <div data-live="list" class="flex-1 min-h-0 overflow-y-auto"><?= live_mark('list') ?>
           <?php if ($cursor !== ''): ?><a href="<?= e(url('comments', array_filter(['pf' => $pf]))) ?>" class="block text-center p-3 text-sm link border-b border-ink-100"><?= e(t('العودة إلى الأحدث')) ?></a><?php endif; ?>
-          <?php if (!$posts && !$apiError): ?><div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e($pf !== '' ? t('لا توجد منشورات من هذه المنصة في هذه الصفحة.') : t('لا توجد منشورات عليها تعليقات.')) ?></div></div><?php endif; ?>
+          <?php if (!$posts && !$apiError): ?><div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e($pick ? t('لا توجد منشورات من المنصات المختارة في هذه الصفحة.') : t('لا توجد منشورات عليها تعليقات.')) ?></div></div><?php endif; ?>
           <?php $lpp = $crmOn ? crm_leads_per_post() : []; foreach ($posts as $p): $on = (string)$p['id'] === $postId; $cc = (int)($p['commentCount'] ?? 0); $ln = (int)($lpp[(string)$p['id']] ?? 0); ?>
             <a href="<?= e(url('comments', $here + ['post' => $p['id'], 'a' => $p['accountId']])) ?>" data-cc="<?= (int)$cc ?>" data-ln="<?= (int)$ln ?>" <?= $on ? 'aria-current="true" ' : '' ?>class="cm-post relative flex gap-3 p-3 border-b border-ink-100 transition <?= $on ? 'bg-brand-50/70' : 'hover:bg-ink-50' ?>">
               <?php if ($on): ?><span class="absolute inset-y-0 start-0 w-1 bg-brand-600 rounded-e"></span><?php endif; ?>
@@ -362,9 +365,9 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               <div class="flex-1 min-w-0">
                 <p class="text-sm line-clamp-2 <?= $on ? 'text-ink-900 font-medium' : 'text-ink-800' ?>" dir="auto"><?= ($p['content'] ?? '') !== '' ? e(mb_substr((string)$p['content'], 0, 140)) : '<span class="text-ink-400">' . e(t('(منشور بدون نص)')) . '</span>' ?></p>
                 <div class="flex items-center gap-2 mt-1.5 text-xs text-ink-500">
-                  <span class="inline-flex items-center gap-1 rounded-md bg-ink-100 px-1.5 py-0.5 text-ink-700 font-medium"><?= ui_icon('chat', 'w-3 h-3') ?><?= $cc ?></span>
+                  <?php if (isset($p['commentCount'])): ?><span class="inline-flex items-center gap-1 rounded-md bg-ink-100 px-1.5 py-0.5 text-ink-700 font-medium"><?= ui_icon('chat', 'w-3 h-3') ?><?= $cc ?></span><?php endif; ?>
                   <?php if ($ln): ?><span class="rounded-md bg-lime-100 text-lime-800 px-1.5 py-0.5 font-semibold" title="<?= e(t('عملاء محتملون جاؤوا من هذا المنشور')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= $ln ?></span><?php endif; ?>
-                  <span><?= e(fmt_date($p['createdTime'] ?? null, 'd/m/Y')) ?></span>
+                  <?php if (!empty($p['createdTime'])): ?><span><?= e(fmt_date($p['createdTime'], 'd/m/Y')) ?></span><?php endif; ?>
                 </div>
               </div>
             </a>
@@ -427,7 +430,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               <button type="button" data-cm-filter="unanswered" aria-pressed="false" class="cm-f h-8 px-2.5 rounded-lg text-ink-600 hover:bg-ink-100"><?= e(t('من غير رد')) ?></button>
             </div>
           </div>
-          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px"><?= live_mark('thread') ?>
+          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments data-lead-ctx data-source="comments" data-where="<?= e(t('تعليق')) ?>" data-url="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>" style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px"><?= live_mark('thread') ?>
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_replies($comments) ?>"></i><?php endif; ?>
             <?php ob_start(); foreach ($comments as $c) comment_block($c, $labels, false, $cx); echo preg_replace('/>\s{2,}</', '> <', (string)ob_get_clean()); // مسافات القالب بين الوسوم وحدها، لا نص التعليق ?>

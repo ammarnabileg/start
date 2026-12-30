@@ -2,6 +2,7 @@
 // لا نشر مكرر ولا فقد بيانات حين تنشئ الخدمة المنشور ثم لا يصل ردها. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require $f;
 $base = getenv('TEST_BASE2'); $mock = getenv('ZERNIO_BASE'); $bad = 0; $n = 0; $jar = tempnam(sys_get_temp_dir(), 'jar');
 $is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . json_encode($got, JSON_UNESCAPED_UNICODE) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
@@ -87,7 +88,7 @@ $goal = function (array $g) use ($web, $form) { [$t] = $form('p=compose&r=' . mt
 $goal(['acc_fb1' => 5, 'acc_ig1' => 3]); $r = $goal(['NOPE' => 5]); $is('unknown account is refused', [$r['ok'] ?? null, $saved()], [false, ['acc_fb1' => 5, 'acc_ig1' => 3]]);
 $goal(['acc_fb1' => 7]); $is('owner can clear a goal', $saved(), ['acc_fb1' => 7]);
 $rm = 'safem' . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Lim', ?, ?, 'user')")->execute([$rm, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $u2 = (int)$db->lastInsertId(); $goal(['acc_fb1' => 5, 'acc_ig1' => 3]);
-$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $u2]); save_setting('acc_perm_' . $wid, json_encode([$u2 => ['acc_ig1']])); $jar2 = tempnam(sys_get_temp_dir(), 'jar');
+$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, '" . ed_role((int)$wid) . "', 'active')")->execute([$wid, $u2]); save_setting('acc_perm_' . $wid, json_encode([$u2 => ['acc_ig1']])); $jar2 = tempnam(sys_get_temp_dir(), 'jar');
 $as2 = function (string $q, ?array $post = null) use ($base, $jar2) { $c = curl_init($base . '/index.php?' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar2, CURLOPT_COOKIEJAR => $jar2, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 40] + ($post !== null ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)] : [])); return html_entity_decode((string)curl_exec($c), ENT_QUOTES); };
 $as2('p=login', ['_csrf' => $csrf($as2('p=login')), 'email' => $rm, 'password' => 'Safe-pass-1']); $t = $csrf($as2('p=compose')); $r = json_decode($as2('p=posts', ['_csrf' => $t, 'action' => 'goals', 'goals' => json_encode(['acc_ig1' => 9])]), true); $is('limited member keeps the others', [$r['ok'] ?? null, $saved()], [true, ['acc_ig1' => 9, 'acc_fb1' => 5]]);
 $r = json_decode($as2('p=posts', ['_csrf' => $t, 'action' => 'goals', 'goals' => json_encode(['acc_tt1' => 9])]), true); $is('and cannot set an account they do not see', $r['ok'] ?? null, false); @unlink($jar2);

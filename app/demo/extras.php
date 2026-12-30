@@ -16,13 +16,14 @@ function demo_seed_extras(int $wid, string $ind, array $T): void
         save_connector($pdo, $wid, $prov, ['api_key' => 'demo-simulated-' . $prov], ['demo' => true], $lbl, $lbl);
 
     // ---------- الفريق ----------
-    $team = [['سارة المطيري', 'manager'], ['خالد الحربي', 'editor'], ['نورة الشمري', 'editor'], ['فيصل الدوسري', 'viewer']];
+    $mkRole = function (string $n, array $p) use ($pdo, $wid): string { $pdo->prepare('INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)')->execute([$wid, $n, json_encode(array_merge($p, [PERM_MARK]))]); return 'r' . (int)$pdo->lastInsertId(); };
+    $rMan = $mkRole('مدير', array_values(array_diff(all_permissions(), ['settings.manage']))); $rPub = $mkRole('مسؤول النشر', ['posts.view', 'posts.create', 'posts.manage', 'inbox.reply', 'comments.reply', 'analytics.view']); $rSee = $mkRole('مطّلع', ['posts.view', 'analytics.view']);
+    $team = [['سارة المطيري', $rMan], ['خالد الحربي', $rPub], ['نورة الشمري', $rPub], ['فيصل الدوسري', $rSee]];
     $uids = [];
     foreach ($team as $i => [$nm, $role]) {
         $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'editor')")->execute([$nm, 'team-' . $wid . '-' . $i . '@demo.invalid', password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT, ['cost' => 4])]);
         $uid = (int)$pdo->lastInsertId(); $uids[] = $uid;
-        try { $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $uid, $role]); }
-        catch (Throwable $e) { $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'editor', 'active')")->execute([$wid, $uid]); }
+        $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $uid, $role]);
     }
 
     // ---------- سجل النشاط ----------
@@ -36,9 +37,9 @@ function demo_seed_extras(int $wid, string $ind, array $T): void
     $prod = (array)($T['products'] ?? []);
     $kb = [
         'company' => ['name' => $T['name_ar'] ?? $T['name'], 'industry' => $T['label_ar'] ?? '', 'tagline' => mb_substr((string)($T['desc_ar'] ?? ''), 0, 120), 'about' => (string)($T['desc_ar'] ?? ''),
-            'branches' => ($T['city'] ?? 'الرياض') . ' — الفرع الرئيسي (عنوان تجريبي)', 'service_area' => 'المملكة العربية السعودية ودول الخليج', 'payment' => 'مدى، فيزا، Apple Pay، تحويل بنكي', 'delivery' => 'توصيل خلال 2–4 أيام عمل'],
+            'branches' => ($T['city'] ?? 'الرياض') . '، الفرع الرئيسي (عنوان تجريبي)', 'service_area' => 'المملكة العربية السعودية ودول الخليج', 'payment' => 'مدى، فيزا، Apple Pay، تحويل بنكي', 'delivery' => 'توصيل خلال 2-4 أيام عمل'],
         'contact' => ['website' => 'https://' . strtolower(preg_replace('/[^a-z]/i', '', (string)$T['name'])) . '.example', 'mail' => 'info@' . strtolower(preg_replace('/[^a-z]/i', '', (string)$T['name'])) . '.example', 'phone' => '+966 11 555 0100', 'whatsapp' => '+966 55 501 0100', 'maps' => '', 'social' => 'Instagram, TikTok, X, LinkedIn'],
-        'hours' => ['sat' => '9 ص – 11 م', 'sun' => '9 ص – 11 م', 'mon' => '9 ص – 11 م', 'tue' => '9 ص – 11 م', 'wed' => '9 ص – 11 م', 'thu' => '9 ص – 12 م', 'fri' => '4 م – 12 م', 'notes' => 'مغلق أول أيام العيد'],
+        'hours' => ['sat' => '9 ص - 11 م', 'sun' => '9 ص - 11 م', 'mon' => '9 ص - 11 م', 'tue' => '9 ص - 11 م', 'wed' => '9 ص - 11 م', 'thu' => '9 ص - 12 م', 'fri' => '4 م - 12 م', 'notes' => 'مغلق أول أيام العيد'],
         'services' => ['rows' => array_map(function ($p, $i) { return ['name' => $p, 'price' => (string)(150 + $i * 85) . ' ر.س', 'details' => 'تفاصيل تجريبية عن ' . $p]; }, array_slice($prod, 0, 8), array_keys(array_slice($prod, 0, 8)))],
         'faq' => ['rows' => [['q' => 'ما طرق الدفع المتاحة؟', 'a' => 'مدى وفيزا وApple Pay والتحويل البنكي.'], ['q' => 'كم مدة التوصيل؟', 'a' => 'من يومين إلى أربعة أيام عمل.'], ['q' => 'هل يوجد ضمان؟', 'a' => 'نعم، ضمان سنة على جميع المنتجات.'], ['q' => 'كيف أتواصل مع خدمة العملاء؟', 'a' => 'عبر واتساب أو الهاتف طوال ساعات العمل.']]],
         'focus' => ['text' => 'التركيز هذا الشهر: ' . ($T['campaigns'][0] ?? 'حملة الموسم')],

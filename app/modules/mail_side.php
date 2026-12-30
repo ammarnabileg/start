@@ -84,9 +84,9 @@ function ms_doms(string $em): array
 }
 
 /** المورد أو الموزع صاحب هذا البريد: ببريد شخص مسجّل، أو بريد الشركة، أو نطاق موقعها */
-function ms_vendors(int $wid): array
+function ms_vendors(int $wid, bool $fresh = false): array
 {
-    static $c = []; if (isset($c[$wid])) return $c[$wid]; $o = ['e' => [], 'd' => []]; if (!ms_crm() || setting('vendors_db_v8', '') !== '1') return $c[$wid] = $o; // الجداول تُنشأ عند أول فتح لصفحة الموردين
+    static $c = []; if (isset($c[$wid]) && !$fresh) return $c[$wid]; $o = ['e' => [], 'd' => []]; if (!ms_crm() || setting('vendors_db_v8', '') !== '1') return $c[$wid] = $o; // الجداول تُنشأ عند أول فتح لصفحة الموردين
     $st = db()->prepare('SELECT id, name, domain, email, is_dist, is_vendor FROM vendors WHERE workspace_id = ? ORDER BY id'); $st->execute([$wid]); $V = [];
     foreach ($st->fetchAll() as $v) { $V[(int)$v['id']] = $v; $e = mb_strtolower(trim((string)$v['email'])); $dm = array_filter([preg_replace('/^www\./', '', mb_strtolower((string)$v['domain'])), $e !== '' ? (ms_doms($e)[0] ?? '') : '']); if ($e !== '') $o['e'] += [$e => $v]; foreach ($dm as $x) if (!preg_match(MS_FREE, $x)) $o['d'] += [$x => $v]; }
     $st = db()->prepare("SELECT vendor_id, email FROM vendor_contacts WHERE workspace_id = ? AND email <> '' ORDER BY id"); $st->execute([$wid]); $p = []; foreach ($st->fetchAll() as $x) if (isset($V[(int)$x['vendor_id']])) $p += [mb_strtolower(trim((string)$x['email'])) => $V[(int)$x['vendor_id']]];
@@ -95,6 +95,12 @@ function ms_vendors(int $wid): array
 function ms_vendor(string $em): ?array
 {
     $o = ms_vendors((int)ws('id')); $e = mb_strtolower($em); if (isset($o['e'][$e])) return $o['e'][$e]; foreach (ms_doms($e) as $d) if (isset($o['d'][$d])) return $o['d'][$d]; return null;
+}
+
+/** مورد وليس عميلًا أيضًا. من هو الاثنان يُعامل عميلًا في المتابعات */
+function ms_only_vendor(string $em): bool
+{
+    static $c = []; $e = mb_strtolower($em); return $c[$e] = $c[$e] ?? (ms_vendor($e) && !mi_leads([$e]));
 }
 
 /** ما يظهر جانب الرسالة عن شركة المرسل، والشخص المسجّل فيها إن وُجد */
@@ -128,12 +134,13 @@ function ms_vendor_add(array $p, string $box, bool $auto): array
     return ['did' => $did, 'v' => ms_vendor_card($em, $box, null)];
 }
 
+/** عميل من رسالة. المورد لا يصبح عميلًا إلا بطلب صريح: both */
 function ms_lead_add(array $p): array
 {
     if (!ms_crm()) throw new RuntimeException(t('لا تملك صلاحية إضافة عملاء.'));
     $v = function (string $k) use ($p) { return trim((string)preg_replace('/\s+/u', ' ', is_scalar($p[$k] ?? '') ? (string)($p[$k] ?? '') : '')); };
     if ($v('name') === '') throw new RuntimeException(t('اكتب اسم العميل.')); if (!filter_var($v('email'), FILTER_VALIDATE_EMAIL)) throw new RuntimeException(t('هذا العنوان غير صحيح: %s', mb_substr($v('email'), 0, 80)));
-    if ($vn = ms_vendor($v('email'))) throw new RuntimeException(t('هذا المرسل من «%s» في قائمة الموردين، فلا يُضاف إلى العملاء.', (string)$vn['name']));
+    if (empty($p['both']) && ($vn = ms_vendor($v('email')))) throw new RuntimeException(t('هذا المرسل من «%s» في قائمة الموردين، فلا يُضاف إلى العملاء.', (string)$vn['name']));
     if ($v('phone') !== '' && crm_norm_phone($v('phone')) === '') throw new RuntimeException(t('رقم الهاتف غير صحيح. اكتبه مع رمز الدولة، أو اتركه فارغًا.'));
     if (($ph = crm_norm_phone($v('phone'))) !== '' && !crm_dup_lead(0, '', $v('email')) && ($o = crm_dup_lead(0, $ph, ''))) throw new RuntimeException(crm_can_edit($o) // الهاتف وحده لا يكفي للدمج: قد يكون رقم الشركة
         ? t('هذا الرقم مسجّل للعميل «%s». امسح الرقم لإضافة المرسل عميلًا جديدًا، أو افتح ملف «%s» وأضف إليه هذا البريد.', (string)$o['name'], (string)$o['name']) : t('هذا الرقم مسجّل لعميل لدى زميل آخر. امسح الرقم لإضافة المرسل عميلًا جديدًا.'));

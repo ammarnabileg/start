@@ -537,19 +537,6 @@ function pending_invites(): array
     return $st->fetchAll();
 }
 
-/** دعوات بالإيميل اتعملت قبل ما الشخص يسجل: تتحول لإشعارات أول ما يعمل حساب */
-function claim_email_invites(int $userId, string $email): void
-{
-    $pdo = db();
-    $st = $pdo->prepare("SELECT * FROM workspace_invites WHERE email = ? AND expires_at > NOW()");
-    $st->execute([strtolower($email)]);
-    foreach ($st->fetchAll() as $inv) {
-        $pdo->prepare("INSERT IGNORE INTO workspace_users (workspace_id, user_id, role, status, invited_by) VALUES (?, ?, ?, 'pending', ?)")
-            ->execute([$inv['workspace_id'], $userId, $inv['role'], $inv['created_by']]);
-    }
-    $pdo->prepare("DELETE FROM workspace_invites WHERE email = ?")->execute([strtolower($email)]);
-}
-
 function owners_count(int $workspaceId): int
 {
     $st = db()->prepare("SELECT COUNT(*) FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'");
@@ -560,7 +547,7 @@ function owners_count(int $workspaceId): int
 function role_label(string $r, ?int $wid = null): string // $wid: دور في شركة غير المفتوحة (الأدوار المخصصة تختلف بين الشركات)
 {
     $o = function_exists('role_options') ? role_options($wid) : [];
-    return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : ($r === 'editor' ? t('محرر') : t('دور محذوف')));
+    return $o[$r] ?? ($r === 'owner' ? t('صاحب الشركة') : t('دور محذوف'));
 }
 
 function ws(string $field)

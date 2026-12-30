@@ -2,6 +2,7 @@
 // الشركات المستهدفة: ربط العملاء بشركاتهم، والإضافة المتزامنة، وما يراه الموظف. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+require_once __DIR__ . '/ed_role.php';
 foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
 $base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db();
 $is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 600) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
@@ -11,7 +12,7 @@ if (!(int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn()) $db->exec("IN
 $db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) SELECT 'Tg', id, 'approved', 'active', NOW() FROM users ORDER BY id LIMIT 1"); $wid = (int)$db->lastInsertId();
 $user = function (string $role) use ($db, $wid, $req, $tok) { static $u = 0; $mail = "tg$role" . ++$u . "x" . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute(["Tg $role", $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId();
     $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $id, $role]); $jar = tempnam(sys_get_temp_dir(), 'jar'); curl_exec($req($jar, 'p=pref&lang=ar')); curl_exec($req($jar, 'p=login', ['_csrf' => $tok((string)curl_exec($req($jar, 'p=login'))), 'email' => $mail, 'password' => 'Safe-pass-1'])); return [$id, $jar]; };
-[$oid, $oj] = $user('owner'); $db->exec("UPDATE workspaces SET created_by = $oid WHERE id = $wid"); [$eid, $ej] = $user('editor');
+[$oid, $oj] = $user('owner'); $db->exec("UPDATE workspaces SET created_by = $oid WHERE id = $wid"); [$eid, $ej] = $user(ed_role((int)$wid));
 $GLOBALS['__ws_override'] = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w WHERE id = $wid")->fetch();
 $lead = function (array $x) use ($db, $wid): int { $x += ['workspace_id' => $wid, 'name' => 'ZZ', 'source' => 'manual', 'stage' => 'new']; $db->prepare('INSERT INTO crm_leads (' . implode(',', array_keys($x)) . ') VALUES (' . rtrim(str_repeat('?,', count($x)), ',') . ')')->execute(array_values($x)); return (int)$db->lastInsertId(); };
 $row = function (int $id) use ($db) { return $db->query("SELECT * FROM crm_leads WHERE id = $id")->fetch(PDO::FETCH_ASSOC); }; $co = function (string $d) use ($db, $wid) { return $db->query("SELECT * FROM crm_companies WHERE workspace_id = $wid AND domain = '$d'")->fetch(PDO::FETCH_ASSOC) ?: null; };

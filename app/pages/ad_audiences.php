@@ -349,7 +349,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
       <?php if (!empty($coNo)): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(t('استهداف موظفي شركات محددة متاح على LinkedIn Ads فقط. اربط حساب LinkedIn Ads أو اختره من الأعلى.')) ?></p><?php endif; ?>
 
       <?php if ($apiError) error_box($apiError); ?>
-      <?php foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php echo ads_notes_html($accErrs); ?>
       <?php if (!$targets && !$apiError): ads_empty_state(); elseif ($targets): ?>
 <?php $curT = null; foreach ($targets as $t0) if ($t0['conn']['_id'] . '|' . $t0['acc']['id'] === $sel) $curT = $t0; $byPf = []; foreach ($targets as $t0) $byPf[(string)($t0['conn']['platform'] ?? '')][] = $t0;
         $nReady = 0; $maxA = 0; foreach ($audiences as $a0) { if (($a0['status'] ?? '') === 'ready') { $nReady++; if (($a0['type'] ?? '') !== 'saved_targeting') $maxA = max($maxA, (float)($a0['size'] ?? 0)); } } ?>
@@ -539,7 +539,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
               <div class="grid grid-cols-2 gap-3 mt-3" id="aud-seg" hidden><?php $selS('aud-s1', 'crm_stage', t('المرحلة'), crm_stages()); $selS('aud-s2', 'crm_src', t('المصدر'), crm_sources()); $selS('aud-s3', 'crm_new', t('أُضيفوا خلال آخر'), $dd); $selS('aud-s4', 'crm_idle', t('بلا تواصل منذ'), $dd); ?>
                 <label class="col-span-2 flex items-start gap-2 text-sm cursor-pointer"><input type="checkbox" name="sync" value="1" class="mt-0.5"><span><b class="font-medium"><?= e(t('حدّث القائمة يوميًا بهذه الشريحة')) ?></b><small class="block text-xs text-ink-600"><?= e(t('نضيف من يدخلها ونزيل من يخرج منها أو يلغي الاشتراك. تشمل عملاءك الجدد لاحقًا، ويمكنك إيقافها في أي وقت.')) ?></small></span></label></div><?php endif; ?>
             </div>
-            <div><label class="label" for="aud-file"><?= e(t('ملف CSV أو Excel')) ?></label><input id="aud-file" type="file" name="list_file" accept=".csv,.txt,.xlsx" class="input !py-2 text-sm"><p class="text-xs text-ink-500 mt-1"><?= e(aud_phone_ok($plat) ? t('سمِّ العمودين «البريد» و«الجوال». نقرأ هذين العمودين فقط ولا نحفظ الملف.') : t('سمِّ عمود البريد «البريد». نقرأ هذا العمود فقط ولا نحفظ الملف.')) ?></p></div>
+            <div><label class="label" for="aud-file"><?= e(t('ملف CSV أو Excel')) ?></label><input id="aud-file" data-fx-file type="file" name="list_file" accept=".csv,.txt,.xlsx" class="input !py-2 text-sm"><p class="text-xs text-ink-500 mt-1"><?= e(aud_phone_ok($plat) ? t('سمِّ العمودين «البريد» و«الجوال». نقرأ هذين العمودين فقط ولا نحفظ الملف.') : t('سمِّ عمود البريد «البريد». نقرأ هذا العمود فقط ولا نحفظ الملف.')) ?></p></div>
             <div><label class="label" for="aud-f5"><?= e(t('أو الصق إيميلات (واحد في كل سطر)')) ?><?= aud_phone_ok($plat) ? ' ' . e(t('أو أرقام موبايل بكود الدولة')) : '' ?></label>
               <textarea id="aud-f5" name="list" rows="4" class="input font-mono text-xs" dir="ltr" placeholder="name@company.com"></textarea>
               <p class="text-[11px] text-ink-500 mt-1"><span id="aud-lc">0</span> <?= e(t('صالح')) ?> · <?= e(t('تُشفَّر البيانات قبل إرسالها إلى المنصة.') . ' ' . (aud_min_match($plat) ? t('تشترط المنصة %s مطابقة على الأقل للإعلان على القائمة.', ads_num(aud_min_match($plat))) : t('تشترط كل منصة حدًا أدنى من المطابقات، فاجمع قائمة كبيرة قدر الإمكان.'))) ?></p></div>
@@ -604,7 +604,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <label class="col-span-full flex items-start gap-2 text-sm cursor-pointer"><?php $tOnly = array_values(array_intersect(['1', '3', '5'], explode(',', (string)($old['three_only'] ?? '')))); if ($tOnly): ?><input type="hidden" name="three_only" value="<?= e(implode(',', $tOnly)) ?>"><?php endif; ?><input type="checkbox" name="three" value="1" class="mt-0.5"<?= !empty($old['three']) ? ' checked' : '' ?>><span><b class="font-medium"><?= e($tOnly ? t('أنشئ الأحجام الناقصة وحدها: %s', implode(lang() === 'ar' ? '، ' : ', ', array_map(function ($k) { return $k . '%'; }, $tOnly))) : t('أنشئ 3 أحجام للمقارنة: 1% و3% و5%')) ?></b><small class="block text-xs text-ink-600"><?= e(t('ثلاثة جماهير منفصلة من الأصل نفسه. الأوسع يشمل الأضيق، فقد يظهر الإعلان للشخص نفسه في أكثر من مجموعة.')) ?></small></span></label><?php endif; ?>
           </div>
           <p class="text-xs text-ink-500"><?= e(t('الجمهور بيتعمل على المنصة نفسها، ومش بيصرف فلوس لوحده.')) ?></p>
-          <button class="btn-primary"><?= e(t('إنشاء الجمهور')) ?></button>
+          <button class="btn-primary aud-go"><?= e(t('إنشاء الجمهور')) ?></button>
         </form>
         <script>
         (function () {
