@@ -305,6 +305,9 @@ function an_day_names(): array
     return [t('الاتنين'), t('التلات'), t('الأربع'), t('الخميس'), t('الجمعة'), t('السبت'), t('الحد')];
 }
 
+/** ترتيب عرض الأيام من أول أسبوع الشركة، بالمفاتيح نفسها (0 = الاثنين) */
+function an_day_order(): array { $s = (rp_week_start((int)ws('id')) + 6) % 7; return array_map(function ($i) use ($s) { return ($s + $i) % 7; }, range(0, 6)); }
+
 /** يحول (يوم 0=الاتنين، ساعة UTC) لتوقيت الشركة */
 function an_local_slot(int $dow0, int $hour): array
 {
@@ -402,8 +405,11 @@ function an_period(array $g): array
     }
     $pto = gmdate('Y-m-d', strtotime($from) - 86400);
     $pfrom = gmdate('Y-m-d', strtotime($pto) - ($len - 1) * 86400);
+    $year = ($g['cmp'] ?? '') === 'y'; // التواريخ نفسها قبل سنة، فتُقارن المواسم ببعضها
+    if ($year) { $pfrom = gmdate('Y-m-d', strtotime($from . ' -1 year UTC')); $pto = gmdate('Y-m-d', strtotime($pfrom . ' UTC') + ($len - 1) * 86400); }
     $cmp = an_compare_range($from, $to, $pfrom, $pto, $today);
-    return compact('from', 'to', 'pfrom', 'pto', 'len', 'days', 'custom', 'today', 'cmp');
+    if ($year && $cmp && $cmp['partial']) { $cmp['pfrom'] = $pfrom; $cmp['pto'] = gmdate('Y-m-d', strtotime($pto . ' UTC') - 86400); }
+    return compact('from', 'to', 'pfrom', 'pto', 'len', 'days', 'custom', 'today', 'cmp', 'year');
 }
 
 /**
@@ -545,7 +551,7 @@ function an_heatmap(array $grid, callable $tip, string $name = ''): string
     $out .= '<thead><tr><th></th>';
     for ($h = 0; $h < 24; $h++) $out .= '<th class="font-normal w-6">' . ($h % 3 === 0 ? e(lang() === 'ar' ? an_hour_label($h) : date('ga', mktime($h, 0, 0, 1, 1, 2000))) : '') . '</th>';
     $out .= '</tr></thead><tbody>';
-    for ($d = 0; $d < 7; $d++) {
+    foreach (an_day_order() as $d) {
         $out .= '<tr><th class="font-normal text-end pe-1 whitespace-nowrap text-ink-600">' . e($dn[$d]) . '</th>';
         for ($h = 0; $h < 24; $h++) {
             $v = (float)($grid[$d][$h] ?? 0);

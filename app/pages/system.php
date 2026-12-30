@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = t('حُفظت إعدادات واتساب.');
             if ($a === 'wa_hook') {
                 if (!wa_agent_ready()) { $err = t('حُفظت القيم، لكن الربط يحتاج إلى الرابط واسم الجلسة والمفتاح والرقم معًا.'); break; }
-                try { wa_agent_set_webhook(); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
+                try { sess_free(function () { wa_agent_set_webhook(); }); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
             }
             break;
         case 'stock_save': $sec = isset($_POST['stock_pexels']) ? 'pexels' : 'pixabay';
@@ -82,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'off': // إلغاء ربط خدمة: يمسح مفاتيحها فقط ويبقي بقية القيم لإعادة الربط
             $sec = in_str($_POST, 'svc', 20); $offs = ['pixabay' => ['stock_pixabay_key'], 'pexels' => ['stock_pexels_key'], 'smtp' => ['smtp_host', 'smtp_pass'], 'wa-agent' => ['wa_agent_key'], 'fx' => ['fx_render_url', 'fx_render_token']];
             if (!$intg || !isset($offs[$sec])) { $err = t('إجراء غير معروف.'); break; }
+            if ($sec === 'wa-agent' && wa_agent_ready()) { try { sess_free(function () { wa_agent_api('POST', '/webhook/set/{instance}', ['webhook' => ['enabled' => false, 'url' => wa_agent_hook_url(), 'events' => ['MESSAGES_UPSERT']]]); }); } catch (Throwable $ex) { error_log('wa unhook: ' . $ex->getMessage()); } } // يوقف الإرسال من جهة الخادم أيضًا
             foreach ($offs[$sec] as $k) save_setting($k, ''); $log = $sec; $msg = t('أُلغي ربط الخدمة.'); break;
         case 'fx_save': $sec = 'fx';
             $u = $link('fx_render_url', 'fx_render_url'); if (!$err && $u !== rtrim((string)setting('fx_render_url', ''), '/')) $err = $keep(['fx_render_token' => 'fx_render_token']) ?: admin_password_error(); if ($err) break;
@@ -102,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($a === 'smtp_test') {
                 $to = in_str($_POST, 'test_to', 190) ?: (string)(current_user()['email'] ?? '');
                 if (!filter_var($to, FILTER_VALIDATE_EMAIL)) { $err = t('حُفظت الإعدادات، لكن بريد التجربة غير صحيح.'); break; }
-                try { send_mail($to, t('رسالة تجربة من %s', (string)setting('site_name', '')), '<div style="font-family:Tahoma,Arial,sans-serif;padding:20px" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2>' . e(t('إعدادات البريد تعمل')) . '</h2><p>' . e(t('وصول هذه الرسالة يعني أن التقارير والتنبيهات ستصل أيضًا.')) . '</p></div>', smtp_platform_config());
+                try { sess_free(function () use ($to) { send_mail($to, t('رسالة تجربة من %s', (string)setting('site_name', '')), '<div style="font-family:Tahoma,Arial,sans-serif;padding:20px" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2>' . e(t('إعدادات البريد تعمل')) . '</h2><p>' . e(t('وصول هذه الرسالة يعني أن التقارير والتنبيهات ستصل أيضًا.')) . '</p></div>', smtp_platform_config()); });
                     $msg = t('أُرسلت رسالة تجربة إلى %s. إن لم تجدها فراجع مجلد الرسائل غير المرغوبة.', $to);
                 } catch (Throwable $ex) { $err = t('حُفظت الإعدادات، لكن فشل الإرسال: %s', mb_substr($ex->getMessage(), 0, 300)); }
             }
