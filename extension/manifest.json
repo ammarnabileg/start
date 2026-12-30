@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "ungiz.com",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Your sales and marketing assistant on LinkedIn, Gmail, WhatsApp and social media.",
   "permissions": [
     "storage",
     "activeTab",
     "contextMenus",
-    "tabs"
+    "tabs",
+    "scripting"
   ],
   "host_permissions": [
     "https://ungiz.com/*",
