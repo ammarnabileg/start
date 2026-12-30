@@ -175,3 +175,4 @@
 @media(min-width:1000px){.mi-focus #mi.mb{height:calc(100dvh - 40px)}}@media(max-width:999px){.mi-focus #mi.mb{height:100dvh}}
 @media(max-width:999px){#mi:has(.mi-sel:not([hidden])) .mb-bb [data-b=cp]{display:none}}
 .fl-h{padding-top:.7rem}
+#mi .ms-se .ck,#mi .ms-se .cs{opacity:0}#mi .ms-se[aria-pressed=false]:hover .ck,#mi .ms-se[data-s=all] .ck,#mi .ms-se[data-s=some] .cs{opacity:1}#mi .ms-se[data-s=all] rect{fill:var(--ma);stroke:var(--ma)}#mi .ms-se[data-s=all] .ck{stroke:#fff}@media(max-width:760px){#mi .ms-se[aria-pressed=true] span{display:inline}}

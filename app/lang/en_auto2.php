@@ -12740,4 +12740,7 @@ Here is your quote: %s
     'إضافة صورتك أو الشعار' => 'Add your photo or logo',
     'رابط LinkedIn' => 'LinkedIn link',
     "الموديل «%1\$s» ليس في قائمة %2\$s المعروفة هنا. تأكد من كتابة اسمه." => "“%1\$s” isn’t in the %2\$s models known here. Check the name.",
+    "تحديد الكل" => "Select all",
+    "إلغاء تحديد الكل" => "Clear selection",
+    "الحد 50 رسالة في المرة" => "up to 50 at a time",
 ];
