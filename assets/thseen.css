@@ -1300,7 +1300,7 @@ dialog.vd-drawer .mk-dlg-head{position:sticky;top:0;z-index:2;background:rgb(var
 /* ===== WhatsApp inbox v2 (admin_wa) ===== */
 .wx{display:grid;grid-template-columns:68px 360px 1fr;height:calc(100vh - 150px);min-height:540px;border:1px solid rgb(var(--ink-200));border-radius:20px;overflow:hidden;background:rgb(var(--surface))}
 .wx-rail{display:flex;flex-direction:column;align-items:center;gap:.55rem;padding:.9rem 0;background:rgb(var(--ink-900));overflow-y:auto}
-.wx-ln{position:relative;display:block;border-radius:16px;padding:3px;border:2px solid transparent;transition:.15s}.wx-ln:hover{border-color:rgb(255 255 255/.25)}.wx-ln.on{border-color:rgb(var(--brand-500))}.wx-ln.off{opacity:.45;pointer-events:none}
+.wx-ln{position:relative;display:block;border-radius:16px;padding:3px;border:2px solid transparent;transition:.15s}.wx-ln:hover{border-color:rgb(255 255 255/.25)}.wx-ln.on{border-color:rgb(var(--brand-500))}.wx-ln.off{opacity:.45}
 .wx-ln .waa-av,.wx-lav{width:42px;height:42px;border-radius:13px;font-size:.95rem}.wx-lav{display:grid;place-items:center;font-weight:800}.wx-lav-ai{background:rgb(var(--brand-500));color:#06140d}
 .wx-dot{position:absolute;bottom:1px;inset-inline-end:1px;width:11px;height:11px;border-radius:99px;background:rgb(var(--ink-400));border:2px solid rgb(var(--ink-900))}.wx-dot.on{background:#25d366}
 .wx-side{display:flex;flex-direction:column;min-height:0;border-inline-end:1px solid rgb(var(--ink-200))}

@@ -13124,4 +13124,5 @@ Here is your quote: %s
     "البريد وواتساب" => "Email & WhatsApp",
     "شركاتي" => "My companies",
     "سجل النشاط" => "Activity log",
+    "رقم %s غير متصل بواتساب، فلا تُفتح محادثاته. يعيد صاحبه ربطه من «حسابي» ثم «البريد وواتساب»." => "%s's number is disconnected from WhatsApp, so its chats can't open. The owner reconnects it from My account, then Email & WhatsApp.",
 ];
