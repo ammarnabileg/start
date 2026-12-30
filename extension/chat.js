@@ -40,7 +40,7 @@
   // ---- اللوحة ----
   let panel, tab, cur = null, reps = [], seq = 0;
   function ui() {
-    if (panel && panel.isConnected) return; tab = document.createElement('button'); tab.id = 'ap-tab'; tab.className = 'ap-dock ap-dock-right ap-chat-tab'; tab.title = T('رد ذكي من ungiz.com', 'ungiz.com smart reply'); tab.setAttribute('aria-label', tab.title); set(tab, '<b>' + K.MARK + '</b>'); tab.onclick = () => open(true); document.body.append(tab);
+    if (panel && panel.isConnected) return; tab = document.createElement('button'); tab.id = 'ap-tab'; tab.title = T('رد ذكي من ungiz.com', 'ungiz.com smart reply'); tab.setAttribute('aria-label', tab.title); set(tab, '<b>' + K.MARK + '</b>'); document.body.append(tab); K.drag(tab, () => open(true));
     panel = document.createElement('aside'); panel.id = 'ap-panel'; panel.setAttribute('dir', AR ? 'rtl' : 'ltr'); panel.setAttribute('aria-label', 'ungiz.com'); set(panel, '<header class="ap-h"><span class="ap-logo">' + K.MARK + '</span><div class="ap-ht"><b>ungiz.com</b><small>' + T('مساعد المحادثة', 'Chat assistant') + '</small></div><button class="ap-ib" data-k="close" aria-label="' + T('إغلاق', 'Close') + '">' + X + '</button></header><div class="ap-c" id="ap-c"></div>'); panel.addEventListener('click', click); panel.addEventListener('input', e => TK.input(e, panel)); panel.addEventListener('change', TK.change); document.body.append(panel);
     ['keydown', 'keypress', 'keyup'].forEach(n => panel.addEventListener(n, e => { if (n === 'keydown' && e.key === 'Escape') open(false); e.stopPropagation(); })); // اختصارات Gmail لا تعمل أثناء الكتابة هنا
   }
