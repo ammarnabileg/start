@@ -77,13 +77,18 @@ function od_fetch(int $uid, string $id): array
 {
     if (!preg_match(OD_ID, $id)) throw new RuntimeException(t('طلب غير صحيح.')); $big = t('الملف أكبر من %s.', "\u{2066}" . media_fmt_size(OD_MAX) . "\u{2069}");
     $x = od_api($uid, '/me/drive/items/' . rawurlencode($id)); if (empty($x['file'])) throw new RuntimeException(t('اختر ملفًا لا مجلدًا.')); if ((int)($x['size'] ?? 0) > OD_MAX) throw new RuntimeException($big);
-    $u = (string)($x['@microsoft.graph.downloadUrl'] ?? ''); $h = strtolower((string)parse_url($u, PHP_URL_HOST));
-    if (stripos($u, 'https://') !== 0 || !preg_match('/\.(sharepoint\.com|sharepoint\.us|sharepoint\.cn|1drv\.com|microsoftpersonalcontent\.com|livefilestore\.com)$/', $h)) { error_log('ms_drive host'); throw new RuntimeException(t('تعذّر تنزيل الملف من OneDrive. حاول مرة أخرى.')); }
+    return [od_pull((string)($x['@microsoft.graph.downloadUrl'] ?? ''), isset($x['size']) ? (int)$x['size'] : null), (string)$x['name']];
+}
+/** تنزيل من رابط Microsoft المؤقت إلى ملف مؤقت. $sz: الحجم المتوقع إن عُرف */
+function od_pull(string $u, ?int $sz): string
+{
+    $big = t('الملف أكبر من %s.', "\u{2066}" . media_fmt_size(OD_MAX) . "\u{2069}"); $h = strtolower((string)parse_url($u, PHP_URL_HOST));
+    if (stripos($u, 'https://') !== 0 || !preg_match('/\.(sharepoint\.com|sharepoint\.us|sharepoint\.cn|svc\.ms|1drv\.com|microsoftpersonalcontent\.com|livefilestore\.com)$/', $h)) { error_log('ms_drive host'); throw new RuntimeException(t('تعذّر تنزيل الملف من OneDrive. حاول مرة أخرى.')); }
     $tmp = (string)tempnam(sys_get_temp_dir(), 'od'); $f = fopen($tmp, 'wb'); $n = 0; $ch = net_curl_init($u); // الرابط مؤقت وموقّع، فلا نرسل معه رمز الدخول
     curl_setopt_array($ch, [CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 80, CURLOPT_WRITEFUNCTION => function ($c, $d) use ($f, &$n) { $n += strlen($d); return $n > OD_MAX ? 0 : (int)fwrite($f, $d); }]);
     $ok = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); fclose($f); if ($n > OD_MAX) { @unlink($tmp); } if ($n > OD_MAX) throw new RuntimeException($big);
-    if (!$ok || $st !== 200 || (isset($x['size']) && $n !== (int)$x['size'])) { @unlink($tmp); error_log('ms_drive get ' . $st . ' ' . $n); throw new RuntimeException(t('تعذّر تنزيل الملف من OneDrive. حاول مرة أخرى.')); }
-    return [$tmp, (string)$x['name']];
+    if (!$ok || $st !== 200 || ($sz !== null && $n !== $sz)) { @unlink($tmp); error_log('ms_drive get ' . $st . ' ' . $n); throw new RuntimeException(t('تعذّر تنزيل الملف من OneDrive. حاول مرة أخرى.')); }
+    return $tmp;
 }
 /** إلى متصفح العضو مباشرة، بلا حفظ */
 function od_send(int $uid, string $id): void

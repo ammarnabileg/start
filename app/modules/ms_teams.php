@@ -12,7 +12,7 @@ function tm_can(?array $m): array { $l = (int)($m['lvl'] ?? 1); return ['more' =
 function tm_need(array $m, int $lvl): void { if ((int)($m['lvl'] ?? 1) < $lvl) throw new RuntimeException(t('فعّل بقية مزايا Teams أولًا من زر «تفعيل كل المزايا».'), 402); }
 function tm_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((string)setting('uc_tm_' . $uid, '')), true); return is_array($m) && !empty($m['refresh']) ? $m : null; }
 function tm_put(int $uid, array $m): void { save_setting('uc_tm_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
-function tm_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['uc_tm_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_tm_' . $uid]); }
+function tm_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name IN (?, ?, ?, ?)')->execute(['uc_tf_' . $uid, 'uc_tm_' . $uid, 'uc_tmt_' . $uid, 'tm_aw_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_tm_' . $uid]); }
 /** يظهر في القائمة لمن ربطه، أو لمن فعّلت شركته تكامل Microsoft */
 function tm_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (tm_get($uid) || uc_ms_ready()); }
 
@@ -57,6 +57,7 @@ function tm_api(array $m, string $method, string $path, ?array $body = null): ar
         $c = preg_match('/^Microsoft (\d+)/', $e->getMessage(), $k) ? (int)$k[1] : -1; error_log('ms_teams: ' . $method . ' ' . $c); // الرمز فقط، بلا نص المحادثة
         if ($c === 401) throw new RuntimeException(t('انتهى ربط Teams. أعد ربطه من هذه الصفحة.'), 401);
         if ($c === 403 && strpos($path, '/me/calendar') === 0) throw new RuntimeException(t('لا تسمح Microsoft بقراءة تقويم هذا الحساب.'));
+        if ($c === 403 && strpos($path, '/me/onlineMeetings') === 0) throw new RuntimeException(t('لا تسمح Microsoft بإدارة الاجتماعات بهذا الحساب.'));
         if ($c === 403) throw new RuntimeException($method !== 'GET' ? t('لا تسمح Microsoft بالكتابة في هذه المحادثة.') : t('لا تسمح Microsoft بقراءة المحادثات بهذا الحساب. تأكد أن لديه رخصة Teams.'));
         if ($c === 404) throw new RuntimeException(t('لم نجد هذه المحادثة. ربما غادرتها أو حُذفت.'));
         if ($c === 429) throw new RuntimeException(t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.'));
@@ -112,14 +113,13 @@ function tm_msg(array $x, string $me): ?array
     $d = (string)($x['createdDateTime'] ?? ''); $day = ['id' => (string)($x['id'] ?? ''), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 's' => $d];
     if (($x['messageType'] ?? 'message') !== 'message') { $ev = tm_event($x); return $ev === '' ? null : $day + ['ev' => $ev]; }
     $fr = (array)($x['from']['user'] ?? $x['from']['application'] ?? $x['from']['device'] ?? []); $b = (string)($x['body']['content'] ?? '');
-    $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $at = []; $im = []; $rx = []; $mine = false; $n = $html ? preg_match_all('/<img\b[^>]*>/i', $b) : 0;
-    if ($html && preg_match_all('~<img\b[^>]*?/hostedContents/([A-Za-z0-9_=-]{1,400})/\$value~i', $b, $k)) $im = array_slice(array_values(array_unique($k[1])), 0, 10);
-    if ($html) $b = (string)preg_replace_callback('~<emoji\b[^>]*?\balt="([^"]{1,16})"[^>]*>(.*?</emoji>)?~isu', function ($k) { return $k[1]; }, $b);
-    foreach ((array)($x['attachments'] ?? []) as $a) { $c = (string)($a['contentType'] ?? ''); if ($c === 'messageReference') { $q = json_decode((string)($a['content'] ?? ''), true) ?: []; $at[] = ['q' => mb_substr(tm_plain((string)($q['messagePreview'] ?? '')), 0, 200) ?: t('رسالة بلا نص'), 'n' => (string)($q['messageSender']['user']['displayName'] ?? ''), 'u' => '', 'r' => preg_match('/^\d{1,20}$/', (string)($q['messageId'] ?? '')) ? (string)$q['messageId'] : '']; } else $at[] = ['q' => '', 'n' => trim((string)($a['name'] ?? '')) ?: t('بطاقة'), 'u' => $c === 'reference' ? tm_link((string)($a['contentUrl'] ?? '')) : '']; }
+    $html = strtolower((string)($x['body']['contentType'] ?? '')) === 'html'; $at = []; $im = []; $rx = []; $mine = false; $ex = [];
+    if ($html) $b = (string)preg_replace_callback('~<emoji\b[^>]*?\balt="([^"]{1,16})"[^>]*>(.*?</emoji>)?~isu', function ($k) { return $k[1]; }, $b); if ($html) [$im, $ex] = tf_imgs($b);
+    foreach ((array)($x['attachments'] ?? []) as $a) { $c = (string)($a['contentType'] ?? ''); if ($c === 'messageReference') { $q = json_decode((string)($a['content'] ?? ''), true) ?: []; $at[] = ['q' => mb_substr(tm_plain((string)($q['messagePreview'] ?? '')), 0, 200) ?: t('رسالة بلا نص'), 'n' => (string)($q['messageSender']['user']['displayName'] ?? ''), 'u' => '', 'r' => preg_match('/^\d{1,20}$/', (string)($q['messageId'] ?? '')) ? (string)$q['messageId'] : '']; } elseif ($c === 'forwardedMessageReference') { $q = json_decode((string)($a['content'] ?? ''), true) ?: []; $at[] = ['q' => mb_substr(tm_plain((string)($q['originalMessageContent'] ?? '')), 0, 2000) ?: t('رسالة بلا نص'), 'n' => t('رسالة مُعاد توجيهها') . (($w = (string)($q['originalMessageSender']['user']['displayName'] ?? '')) !== '' ? ' · ' . $w : ''), 'u' => '', 'r' => '']; } elseif (stripos($c, 'card') !== false && (($k = tf_card($c, $a['content'] ?? ''))['x'] !== '' || $k['im'] || $k['l'])) $at[] = ['q' => '', 'n' => trim((string)($a['name'] ?? '')) ?: t('بطاقة'), 'u' => '', 'cr' => $k]; else $at[] = ['q' => '', 'n' => trim((string)($a['name'] ?? '')) ?: t('بطاقة'), 'u' => tf_url((string)($a['contentUrl'] ?? ''))]; }
     foreach ((array)($x['reactions'] ?? []) as $k) { $e = (string)($k['reactionType'] ?? ''); $e = ['like' => '👍', 'heart' => '❤️', 'laugh' => '😆', 'surprised' => '😮', 'sad' => '😢', 'angry' => '😡'][$e] ?? (preg_match('/^[a-z]+$/i', $e) ? '' : mb_substr($e, 0, 8)); if ($e === '') continue; $rx[$e]['n'] = ($rx[$e]['n'] ?? 0) + 1; if ($me !== '' && (string)($k['user']['user']['id'] ?? '') === $me) $rx[$e]['me'] = 1; if (($nm = (string)($k['user']['user']['displayName'] ?? '')) !== '') $rx[$e]['w'][] = $nm; }
     foreach ((array)($x['mentions'] ?? []) as $k) if ($me !== '' && (string)($k['mentioned']['user']['id'] ?? '') === $me) $mine = true;
     $rl = []; foreach ($rx as $e => $v) $rl[] = ['e' => (string)$e, 'n' => $v['n'], 'me' => !empty($v['me']), 'w' => implode('، ', array_slice($v['w'] ?? [], 0, 8))];
-    return $day + ['uid' => tm_uid((string)($fr['id'] ?? '')), 'n' => (string)($fr['displayName'] ?? '') ?: t('مستخدم غير معروف'), 'me' => $me !== '' && (string)($fr['id'] ?? '') === $me, 'x' => !empty($x['deletedDateTime']), 'e' => !empty($x['lastEditedDateTime']), 'hi' => in_array($x['importance'] ?? '', ['high', 'urgent'], true), 'at' => $at, 'im' => $im, 'ix' => max(0, $n - count($im)), 'rx' => $rl, 'mm' => $mine,
+    return $day + ['uid' => tm_uid((string)($fr['id'] ?? '')), 'n' => (string)($fr['displayName'] ?? '') ?: t('مستخدم غير معروف'), 'me' => $me !== '' && (string)($fr['id'] ?? '') === $me, 'x' => !empty($x['deletedDateTime']), 'e' => !empty($x['lastEditedDateTime']), 'hi' => in_array($x['importance'] ?? '', ['high', 'urgent'], true), 'at' => $at, 'im' => $im, 'ex' => $ex, 'rx' => $rl, 'mm' => $mine,
         'sj' => mb_substr(trim((string)($x['subject'] ?? '')), 0, 200), 'b' => $html ? mi_html_out((string)preg_replace('~<at\b[^>]*>(.*?)</at>~isu', '<b>@$1</b>', $b)) : nl2br(e($b), false)];
 }
 function tm_messages(int $uid, string $id, string $skip): array
@@ -171,7 +171,7 @@ function tm_react(int $uid, string $path, string $e, bool $on): void
     if (!in_array($e, TM_EMOJI, true)) throw new RuntimeException(t('طلب غير صحيح.')); tm_api(tm_access($uid), 'POST', $path . ($on ? '/setReaction' : '/unsetReaction'), ['reactionType' => $e]);
 }
 const TM_EMOJI = ['👍', '❤️', '😆', '😮', '😢', '😡', '🙏', '🎉', '👏', '✅', '🔥', '👀'];
-function tm_edit(int $uid, string $id, string $mid, array $p): void { $m = tm_access($uid); tm_need($m, 2); $path = '/chats/' . tm_chk($id) . '/messages/' . tm_mid($mid); $old = tm_msg(tm_api($m, 'GET', $path), $m['id']); if (!($old['me'] ?? false)) throw new RuntimeException(t('يمكنك تعديل رسائلك فقط.')); if ($old['at'] || $old['im'] || $old['ix']) throw new RuntimeException(t('في هذه الرسالة صورة أو ملف أو اقتباس. عدّلها من Teams حتى لا يُحذف.')); $b = tm_body($m, ['html' => $p['html'] ?? ''], []); tm_api($m, 'PATCH', $path, ['body' => $b['body']]); }
+function tm_edit(int $uid, string $id, string $mid, array $p): void { $m = tm_access($uid); tm_need($m, 2); $path = '/chats/' . tm_chk($id) . '/messages/' . tm_mid($mid); $old = tm_msg(tm_api($m, 'GET', $path), $m['id']); if (!($old['me'] ?? false)) throw new RuntimeException(t('يمكنك تعديل رسائلك فقط.')); if ($old['at'] || $old['im'] || $old['ex']) throw new RuntimeException(t('في هذه الرسالة صورة أو ملف أو اقتباس، وتعديل النص يحذفه. احذف الرسالة وأرسلها من جديد.')); $b = tm_body($m, ['html' => $p['html'] ?? ''], []); tm_api($m, 'PATCH', $path, ['body' => $b['body']]); }
 function tm_del(int $uid, string $id, string $mid): void { $m = tm_access($uid); tm_need($m, 2); tm_api($m, 'POST', '/users/' . rawurlencode($m['id']) . '/chats/' . tm_chk($id) . '/messages/' . tm_mid($mid) . '/softDelete'); }
 /** مقروءة أو غير مقروءة أو مخفية في Teams نفسه */
 function tm_mark(int $uid, string $id, string $do, string $since): void
@@ -236,12 +236,98 @@ function tm_calendar(int $uid, string $from): array
     $j = tm_api($m, 'GET', '/me/calendarView?startDateTime=' . rawurlencode((clone $d)->setTimezone($u)->format('Y-m-d\TH:i:s\Z')) . '&endDateTime=' . rawurlencode((clone $e)->setTimezone($u)->format('Y-m-d\TH:i:s\Z')) . '&$top=100&$orderby=' . rawurlencode('start/dateTime') . '&$select=id,isOrganizer,type,subject,start,end,isAllDay,isCancelled,location,onlineMeeting,organizer,webLink,attendees,sensitivity');
     foreach ((array)($j['value'] ?? []) as $x) { if (!empty($x['isCancelled'])) continue; $a = substr((string)($x['start']['dateTime'] ?? ''), 0, 19); $b = substr((string)($x['end']['dateTime'] ?? ''), 0, 19); $al = !empty($x['isAllDay']); // Microsoft تعيد الأوقات بتوقيت UTC ما لم نطلب غيره
         $o[] = ['n' => trim((string)($x['subject'] ?? '')) ?: t('بلا عنوان'), 'k' => $al ? substr($a, 0, 10) : fmt_date($a . 'Z', 'Y-m-d'), 'a' => $al ? '' : fmt_date($a . 'Z', 'h:i A'), 'b' => $al ? '' : fmt_date($b . 'Z', 'h:i A'), 's' => $a . 'Z', 'e' => $b . 'Z', 'w' => (string)($x['organizer']['emailAddress']['name'] ?? ''), 'p' => mb_substr((string)($x['location']['displayName'] ?? ''), 0, 160), 'c' => count((array)($x['attendees'] ?? [])), 'i' => !empty($x['isOrganizer']) ? (string)($x['id'] ?? '') : '', 'j' => tm_link((string)($x['onlineMeeting']['joinUrl'] ?? '')), 'l' => preg_match('~^https://outlook\.(office|office365|live)\.com/~', (string)($x['webLink'] ?? '')) ? (string)$x['webLink'] : '']; }
+    $ks = array_filter(array_map(function ($x) { return $x['j'] !== '' ? tm_mt_key($x['j']) : ''; }, $o)); // اجتماعات أُنشئت من هنا بلا موعد في التقويم
+    foreach (tm_mt_get($uid)['l'] as $x) { $s = strtotime((string)$x['s']); if ($s < $d->getTimestamp() || $s >= $e->getTimestamp() || in_array(tm_mt_key((string)$x['u']), $ks, true)) continue; $o[] = ['n' => (string)$x['n'], 'k' => fmt_date($x['s'], 'Y-m-d'), 'a' => fmt_date($x['s'], 'h:i A'), 'b' => fmt_date($x['e'], 'h:i A'), 's' => (string)$x['s'], 'e' => (string)$x['e'], 'w' => '', 'p' => '', 'c' => 0, 'i' => '', 'j' => tm_link((string)$x['u']), 'l' => '', 'mt' => true]; }
+    usort($o, function ($x, $y) { return strcmp($x['a'] === '' ? '' : $x['s'], $y['a'] === '' ? '' : $y['s']); });
     $days = []; for ($i = 0; $i < 7; $i++) { $k = (clone $d)->modify("+$i days"); $days[] = ['k' => $k->format('Y-m-d'), 'd' => $k->format('d/m/Y'), 'w' => (int)$k->format('w')]; }
     return ['items' => $o, 'days' => $days, 'prev' => (clone $d)->modify('-7 days')->format('Y-m-d'), 'next' => $e->format('Y-m-d'), 'today' => (new DateTime('today', $tz))->format('Y-m-d'), 'clock' => (new DateTime('now', $tz))->format('Y-m-d\TH:i')];
 }
-function tm_meet(int $uid, string $title): array
+/** اجتماعات أنشأها العضو من هنا: رابطها عند Microsoft بلا موعد في التقويم، فنحفظها ليراها ويديرها */
+function tm_mt_get(int $uid): array { $l = json_decode((string)decrypt_secret((string)setting('uc_tmt_' . $uid, '')), true); return ['l' => array_values(array_filter((array)($l['l'] ?? []), 'is_array')), 'x' => (array)($l['x'] ?? [])]; }
+function tm_mt_edit(int $uid, callable $f): void
 {
-    $m = tm_access($uid); tm_need($m, 2); $x = tm_api($m, 'POST', '/me/onlineMeetings', ['subject' => mb_substr(trim($title), 0, 200) ?: t('اجتماع'), 'startDateTime' => gmdate('Y-m-d\TH:i:s\Z'), 'endDateTime' => gmdate('Y-m-d\TH:i:s\Z', time() + 3600)]); $u = tm_link((string)($x['joinWebUrl'] ?? '')); if ($u === '') throw new RuntimeException(t('لم يصلنا رابط الاجتماع، وقد يكون أُنشئ. راجع Teams قبل أن تحاول مرة أخرى.'), 1); /* قبلته Microsoft: لا إعادة بالمعرّف نفسه */ return ['u' => $u];
+    if (!ai_lock('tmt_' . $uid, 0, 5)) throw new RuntimeException(t('حاول مرة أخرى بعد قليل.'));
+    try { unset($GLOBALS['__settings']); $a = $f(tm_mt_get($uid)); $a['l'] = array_slice($a['l'], -100); $a['x'] = array_slice($a['x'], -200); save_setting('uc_tmt_' . $uid, encrypt_secret(json_encode($a, JSON_UNESCAPED_UNICODE))); } finally { ai_unlock('tmt_' . $uid, 0); }
+}
+/** الرابط نفسه يعود من التقويم والدردشة بصيغ مختلفة: يُقارن بلا معاملاته */
+function tm_mt_key(string $u): string { return md5(mb_strtolower(rawurldecode((string)strtok($u, '?')))); }
+function tm_mt_time(string $from, int $dur): array
+{
+    $a = $from === '' ? new DateTime('now', new DateTimeZone('UTC')) : mg_time($from, false); if ($from !== '' && $a->getTimestamp() < time() - 300) throw new RuntimeException(t('انتهى هذا الوقت. اختر موعدًا قادمًا.')); if ($a->getTimestamp() > time() + 366 * 86400) throw new RuntimeException(t('اختر موعدًا خلال سنة من الآن.'));
+    if (!in_array($dur, [15, 30, 45, 60, 90, 120, 180], true)) $dur = 60; $f = 'Y-m-d\TH:i:s\Z'; return [$a->format($f), (clone $a)->modify("+$dur minutes")->format($f)];
+}
+function tm_meet(int $uid, string $title, string $from = '', int $dur = 60): array
+{
+    $m = tm_access($uid); tm_need($m, 2); $n = mb_substr(trim($title), 0, 200) ?: t('اجتماع'); [$a, $b] = tm_mt_time($from, $dur);
+    $x = tm_api($m, 'POST', '/me/onlineMeetings', ['subject' => $n, 'startDateTime' => $a, 'endDateTime' => $b]); $u = tm_link((string)($x['joinWebUrl'] ?? '')); if ($u === '') throw new RuntimeException(t('لم يصلنا رابط الاجتماع، وقد يكون أُنشئ. راجع Teams قبل أن تحاول مرة أخرى.'), 1); /* قبلته Microsoft: لا إعادة بالمعرّف نفسه */
+    $kept = true; try { tm_mt_edit($uid, function ($l) use ($x, $n, $a, $b, $u) { $l['l'][] = ['id' => (string)($x['id'] ?? ''), 'n' => $n, 's' => $a, 'e' => $b, 'u' => $u]; return $l; }); } catch (Throwable $e) { error_log('ms_teams: meet keep'); $kept = false; }
+    return ['u' => $u, 'kept' => $kept];
+}
+/** كل الاجتماعات: ما أُنشئ من هنا، وما في التقويم، وما له دردشة اجتماع في Teams. الجزء المتعذّر يُذكر ولا يُسقط الباقي */
+function tm_meets(int $uid): array
+{
+    $m = tm_access($uid); tm_need($m, 2); $h = tm_mt_get($uid); $o = []; $no = []; $u = new DateTimeZone('UTC'); $f = 'Y-m-d\TH:i:s\Z';
+    foreach ($h['l'] as $x) if (tm_link((string)($x['u'] ?? '')) !== '') $o[tm_mt_key($x['u'])] = ['n' => (string)$x['n'], 's' => (string)$x['s'], 'e' => (string)$x['e'], 'u' => (string)$x['u'], 'my' => true, 'ev' => '', 'c' => '', 'w' => '', 'g' => 0];
+    try {
+        $j = tm_api($m, 'GET', '/me/calendarView?startDateTime=' . rawurlencode((new DateTime('-30 days', $u))->format($f)) . '&endDateTime=' . rawurlencode((new DateTime('+90 days', $u))->format($f)) . '&$top=250&$orderby=' . rawurlencode('start/dateTime') . '&$select=id,isOrganizer,subject,start,end,isCancelled,onlineMeeting,organizer,attendees');
+        foreach ((array)($j['value'] ?? []) as $x) {
+            $l = tm_link((string)($x['onlineMeeting']['joinUrl'] ?? '')); if ($l === '' || !empty($x['isCancelled'])) continue; $s = substr((string)($x['start']['dateTime'] ?? ''), 0, 19) . 'Z'; $k = tm_mt_key($l); $my = !empty($x['isOrganizer']);
+            $o[isset($o[$k]) && $o[$k]['ev'] !== '' ? $k . $s : $k] = ['n' => trim((string)($x['subject'] ?? '')) ?: t('بلا عنوان'), 's' => $s, 'e' => substr((string)($x['end']['dateTime'] ?? ''), 0, 19) . 'Z', 'u' => $l, 'my' => $my, 'ev' => (string)($x['id'] ?? ''), 'c' => '', 'w' => $my ? '' : (string)($x['organizer']['emailAddress']['name'] ?? ''), 'g' => count((array)($x['attendees'] ?? []))];
+        }
+    } catch (Throwable $e) { $no[] = t('التقويم'); }
+    try {
+        foreach ((array)(tm_api($m, 'GET', '/me/chats?$filter=' . rawurlencode("chatType eq 'meeting'") . '&$top=50')['value'] ?? []) as $x) {
+            $i = (array)($x['onlineMeetingInfo'] ?? []); $l = tm_link((string)($i['joinWebUrl'] ?? '')); if ($l === '') continue; $k = tm_mt_key($l); $id = preg_match(TM_ID, (string)($x['id'] ?? '')) ? (string)$x['id'] : ''; $hit = false;
+            foreach ($o as $q => $v) if (strpos((string)$q, $k) === 0) { $o[$q]['c'] = $id; $hit = true; } if ($hit || in_array($k, $h['x'], true)) continue;
+            $d = (string)($x['lastUpdatedDateTime'] ?? $x['createdDateTime'] ?? ''); $o[$k] = ['n' => trim((string)($x['topic'] ?? '')) ?: t('بلا عنوان'), 's' => '', 'e' => '', 'd' => $d, 'u' => $l, 'my' => $m['id'] !== '' && (string)($i['organizer']['id'] ?? '') === $m['id'], 'ev' => (string)($i['calendarEventId'] ?? '') !== '' ? '-' : '', 'c' => $id, 'w' => '', 'g' => 0];
+        }
+    } catch (Throwable $e) { $no[] = t('الدردشة'); }
+    $r = []; foreach ($o as $v) { $s = $v['s']; $d = $s !== '' ? $s : (string)($v['d'] ?? ''); $v['at'] = $d !== '' ? fmt_date($d, 'd/m/Y') : ''; $v['w0'] = $d !== '' ? (int)fmt_date($d, 'w') : 0; $v['a'] = $s !== '' ? fmt_date($s, 'h:i A') : ''; $v['b'] = $s !== '' ? fmt_date($v['e'], 'h:i A') : ''; $v['l'] = $s !== '' ? fmt_date($s, 'Y-m-d\TH:i') : ''; $v['du'] = $s !== '' ? (int)round((strtotime($v['e']) - strtotime($s)) / 60) : 0; $v['z'] = $d; unset($v['d']); $r[] = $v; }
+    return ['items' => $r, 'no' => $no, 'clock' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i')];
+}
+/** رقم الاجتماع عند Microsoft، ولمنظمه وحده */
+function tm_mt_id(array $m, int $uid, string $u): string
+{
+    if (tm_link($u) === '') throw new RuntimeException(t('طلب غير صحيح.')); foreach (tm_mt_get($uid)['l'] as $x) if (tm_mt_key((string)$x['u']) === tm_mt_key($u) && ($x['id'] ?? '') !== '') return (string)$x['id'];
+    $x = (array)(tm_api($m, 'GET', '/me/onlineMeetings?$filter=' . rawurlencode("JoinWebUrl eq '" . str_replace("'", "''", $u) . "'"))['value'][0] ?? []);
+    if (($x['id'] ?? '') === '') throw new RuntimeException(t('لم نجد هذا الاجتماع. ربما حُذف من Teams.')); if ((string)($x['participants']['organizer']['identity']['user']['id'] ?? '') !== $m['id']) throw new RuntimeException(t('هذا الاجتماع نظّمه شخص آخر. لا يعدّله أو يحذفه إلا منظمه.')); return (string)$x['id'];
+}
+function tm_mt_save(int $uid, string $u, string $title, string $from, int $dur): array
+{
+    $m = tm_access($uid); tm_need($m, 2); $n = mb_substr(trim($title), 0, 200); if ($n === '') throw new RuntimeException(t('اكتب عنوان الاجتماع.')); [$a, $b] = tm_mt_time($from, $dur); $id = tm_mt_id($m, $uid, $u);
+    tm_api($m, 'PATCH', '/me/onlineMeetings/' . rawurlencode($id), ['subject' => $n, 'startDateTime' => $a, 'endDateTime' => $b]);
+    tm_mt_edit($uid, function ($l) use ($id, $n, $a, $b, $u) { $k = tm_mt_key($u); $l['l'] = array_values(array_filter($l['l'], function ($x) use ($k) { return tm_mt_key((string)$x['u']) !== $k; })); $l['l'][] = ['id' => $id, 'n' => $n, 's' => $a, 'e' => $b, 'u' => $u]; return $l; }); return [];
+}
+/** حذف الاجتماع عند Microsoft: يتوقف رابطه. دردشته تبقى في Teams */
+function tm_mt_del(int $uid, string $u): array
+{
+    $m = tm_access($uid); tm_need($m, 2); $id = tm_mt_id($m, $uid, $u);
+    try { uc_ms_graph('DELETE', '/me/onlineMeetings/' . rawurlencode($id), $m['access']); } catch (Throwable $e) { if (strpos($e->getMessage(), 'Microsoft 404') !== 0) { error_log('ms_teams: meet del'); throw new RuntimeException(t('لم يُحذف الاجتماع. حاول مرة أخرى.')); } } // 404: محذوف من قبل
+    tm_mt_edit($uid, function ($l) use ($u) { $k = tm_mt_key($u); $l['l'] = array_values(array_filter($l['l'], function ($x) use ($k) { return tm_mt_key((string)$x['u']) !== $k; })); $l['x'][] = $k; return $l; }); return [];
+}
+
+// ---------- نبّهني عند توفر شخص. يعمل ما دامت المنصة مفتوحة في المتصفح، ومرة واحدة لكل طلب
+function tm_aw(int $uid): array { $l = json_decode((string)setting('tm_aw_' . $uid, ''), true); return is_array($l) ? $l : []; }
+function tm_aw_edit(int $uid, callable $f): array
+{
+    if (!ai_lock('tmaw_' . $uid, 0, 3)) throw new RuntimeException(t('حاول مرة أخرى بعد قليل.'));
+    try { unset($GLOBALS['__settings']); $l = $f(tm_aw($uid)); if ($l) save_setting('tm_aw_' . $uid, json_encode($l, JSON_UNESCAPED_UNICODE)); else { db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['tm_aw_' . $uid]); unset($GLOBALS['__settings']); } return $l; } finally { ai_unlock('tmaw_' . $uid, 0); }
+}
+function tm_watch(int $uid, string $id, string $name, bool $on): array
+{
+    $id = tm_uid($id); if ($id === '') throw new RuntimeException(t('طلب غير صحيح.')); if (!$on) { tm_aw_edit($uid, function ($l) use ($id) { unset($l[$id]); return $l; }); return ['now' => false]; }
+    $p = tm_presence($uid, [$id])['p'][$id] ?? ''; if (in_array($p, ['Available', 'AvailableIdle'], true)) return ['now' => true];
+    tm_aw_edit($uid, function ($l) use ($id, $name) { if (!isset($l[$id]) && count($l) >= 20) throw new RuntimeException(t('يمكنك انتظار 20 شخصًا كحد أقصى.')); $l[$id] = ['n' => mb_substr(trim($name), 0, 120), 't' => time()]; return $l; }); return ['now' => false];
+}
+/** من صار متاحًا الآن، ويُحذف من الانتظار قبل الإبلاغ فلا يتكرر التنبيه من تبويبين. الطلب يسقط بعد 7 أيام */
+function tm_watch_check(int $uid): array
+{
+    $l = tm_aw($uid); if (!$l || !tm_get($uid)) return ['aw' => [], 'w' => 0]; $o = [];
+    try {
+        $p = tm_presence($uid, array_map('strval', array_keys($l)))['p']; $hit = array_filter(array_keys($l), function ($i) use ($p, $l) { return in_array($p[$i] ?? '', ['Available', 'AvailableIdle'], true) || (int)$l[$i]['t'] < time() - 7 * 86400; });
+        if ($hit) $l = tm_aw_edit($uid, function ($n) use ($hit, $p, &$o) { foreach ($hit as $i) if (isset($n[$i])) { if (in_array($p[$i] ?? '', ['Available', 'AvailableIdle'], true)) $o[] = ['id' => (string)$i, 'n' => (string)$n[$i]['n']]; unset($n[$i]); } return $n; });
+    } catch (Throwable $e) { error_log('nav_unread: presence'); }
+    return ['aw' => $o, 'w' => count($l)];
 }
 
 // ---------- مساعد Teams: بضغطة من العضو، ولا يُرسل شيئًا ولا يحفظ نصًا
@@ -263,3 +349,5 @@ function tm_task(int $uid, string $title, string $due): void
     if (!module_enabled('crm') || !can('crm.view')) throw new RuntimeException(t('لا تملك صلاحية إضافة مهام.')); $title = mb_substr(trim($title), 0, 255); if ($title === '') throw new RuntimeException(t('اكتب المهمة.')); $d = crm_local_dt($due); if ($d === false) throw new RuntimeException(t('التاريخ غير صحيح.'));
     db()->prepare('INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title, due_at, created_by) VALUES (?, ?, NULL, ?, ?, ?)')->execute([(int)ws('id'), $uid, $title, $d, $uid]); log_activity('crm.task_add', 'Teams');
 }
+/** زميل في الشركة نفسها: بريده يكفي لطلب صورته من Microsoft */
+function tm_mate(string $mine, string $em): string { $d = strtolower((string)strrchr($mine, '@')); return $d !== '' && filter_var($em, FILTER_VALIDATE_EMAIL) && strtolower((string)strrchr($em, '@')) === $d ? $em : ''; }
