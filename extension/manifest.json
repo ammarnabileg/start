@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ungiz.com",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Your sales and personal-brand assistant on LinkedIn, Gmail and WhatsApp Web.",
   "permissions": [
     "storage",
@@ -24,7 +24,8 @@
       "16": "icons/16.png",
       "48": "icons/48.png",
       "128": "icons/128.png"
-    }
+    },
+    "default_title": "ungiz.com"
   },
   "icons": {
     "16": "icons/16.png",
@@ -37,6 +38,7 @@
         "https://www.linkedin.com/*"
       ],
       "js": [
+        "kit.js",
         "content.js",
         "tools.js"
       ],
@@ -51,6 +53,7 @@
         "https://web.whatsapp.com/*"
       ],
       "js": [
+        "kit.js",
         "chat.js"
       ],
       "css": [
@@ -58,5 +61,6 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "short_name": "ungiz"
 }
