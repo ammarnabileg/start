@@ -532,11 +532,17 @@ function mcp_own(Zernio $z, string $acc, string $kind, string $id): bool
 /** ينفّذ أداة ويرجّع نص النتيجة. بيشتغل جوه سياق الشركة (ai_as_workspace). */
 function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): array
 {
+    // البث الحي: نهاية الأداة ونتيجتها. مهمة تستدعي أدوات أخرى تُنهي سطرها هي لا سطورها
+    $GLOBALS['__ail_ref'] = ''; $ok = false; $ref = '';
+    try { $r = mcp_call_as($name, $args, $scopes, $tokenId, $ref); $ok = empty($r['isError']); return $r; } finally { if ($ref !== '') { try { ail_end($ref, $ok); } catch (Throwable $e) {} } }
+}
+function mcp_call_as(string $name, array $args, string $scopes, int $tokenId, string &$ref): array
+{
     // أدوات العملاء تعمل بدور صاحب الرمز الحقيقي لا بدور المالك، ثم يعود السياق كما كان للأدوات التالية
     $u = (int)($GLOBALS['__mcp_uid'] ?? 0); $sales = $name === 'workspace_overview' || mcp_tool_module($name) === 'crm';
-    if (!$u || !$sales || !is_array($GLOBALS['__ws_override'] ?? null)) return mcp_call_run($name, $args, $scopes, $tokenId);
+    if (!$u || !$sales || !is_array($GLOBALS['__ws_override'] ?? null)) return mcp_call_run($name, $args, $scopes, $tokenId, $ref);
     $prev = $GLOBALS['__ws_override']; $GLOBALS['__ws_override']['my_role'] = (string)mcp_user_role((int)ws('id'), $u);
-    try { return mcp_call_run($name, $args, $scopes, $tokenId); } finally { $GLOBALS['__ws_override'] = $prev; }
+    try { return mcp_call_run($name, $args, $scopes, $tokenId, $ref); } finally { $GLOBALS['__ws_override'] = $prev; }
 }
 
 /** 0 = يرى كل العملاء. غير ذلك: رقم الموظف الذي لا يرى إلا عملاءه ومن لا مسؤول لهم */
@@ -550,7 +556,7 @@ function mcp_lead_sql(string $col = 'owner_id'): string { $u = mcp_lead_uid(); r
 /** العميل إن كان يحق لمن يستدعي الأداة رؤيته، وإلا مصفوفة فارغة */
 function mcp_lead(int $id): array { $l = $id > 0 ? crm_lead($id) : []; $u = mcp_lead_uid(); return $l && (!$u || !$l['owner_id'] || (int)$l['owner_id'] === $u) ? $l : []; }
 
-function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 0): array
+function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 0, string &$ref = ''): array
 {
     $text = function ($s) { return ['content' => [['type' => 'text', 'text' => is_string($s) ? $s : json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)]]]; };
     $err = function ($s) { return ['content' => [['type' => 'text', 'text' => $s]], 'isError' => true]; };
@@ -558,6 +564,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
     if (is_array($GLOBALS['__mcp_actor'] ?? null) && !mcp_perms_allow($name, $GLOBALS['__mcp_actor'])) return $err('This user\'s role has no permission for this action.');
     if (!is_array($GLOBALS['__mcp_actor'] ?? null) && ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) > 0 && !mcp_user_tool_ok((int)ws('id'), $mu, $name)) return $err('Your role in this company does not allow this tool.'); // يشمل خطوات المهام
     if (($bad = mcp_args_bad($name, $args)) !== null) return $err($bad);
+    ai_team_tool_mark($name, $tokenId); $ref = (string)($GLOBALS['__ail_ref'] ?? '');
     switch ($name) {
         case 'list_social_accounts':
             $z = zernio_or_null($e); if (!$z) return $err('No publishing provider connected.');

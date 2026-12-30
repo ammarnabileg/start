@@ -66,11 +66,6 @@ switch ($method) {
         // رد نصي أطول مما تقبله تطبيقات المحادثة: نقطعه ونقول ذلك صراحة بدل أن يُرفض كله
         foreach ((array)($res['content'] ?? []) as $ci => $c) if (($c['type'] ?? '') === 'text' && mb_strlen((string)$c['text']) > 90000) $res['content'][$ci]['text'] = mb_substr((string)$c['text'], 0, 90000) . "\n\n[Truncated: the result is too long. Ask for fewer items with limit, or use a filter.]";
         if (!empty($res['isError'])) error_log('mcp ' . $name . ' ws' . $wid . ': ' . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 160)); // سبب الفشل يُعرف من السجل
-        // فريق الوكلاء: شغل الـMCP بيشعّل وكيل القسم المناسب (المساعد الخارجي «بيشتغل» لحظيًا)
-        if (function_exists('ai_team_mark') && function_exists('ai_team_mcp_tool_map')) {
-            $ak = ai_team_mcp_tool_map()[$name] ?? null;
-            if ($ak) { try { ai_team_mark($wid, $ak); } catch (Throwable $e) {} }
-        }
         $rpc($id, $res);
         break;
     case 'resources/list': $rpc($id, ['resources' => []]);
