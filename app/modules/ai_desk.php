@@ -1,7 +1,7 @@
 <?php
 /**
  * مكتب الوكيل: تشغيله وإيقافه، والموافقة قبل التنفيذ، وما غيّره (قبل وبعد) مع التراجع، والتعثر وإعادة المحاولة،
- * والوقت الموفَّر، والاقتراح اليومي، وجدول المراجعة، والملخص المسائي. لا شيء هنا يستعمل رصيد الذكاء الاصطناعي.
+ * والوقت الموفَّر، والاقتراح اليومي، وجدول المراجعة. لا شيء هنا يستعمل رصيد الذكاء الاصطناعي.
  */
 
 /** جدول ما غيّرته الأدوات: يُنشأ مرة واحدة تحت قفل */
@@ -125,11 +125,6 @@ function adk_act(string $do, array $p): array
         setting_json_edit('agent_plan_' . $wid, function (array $c) use ($me, $k, $h) { if ($h === '') unset($c[$me][$k]); else $c[$me][$k] = max(0, min(23, (int)$h)); if (empty($c[$me])) unset($c[$me]); return $c; });
         return ['msg' => $h === '' ? t('أُلغيت المراجعة اليومية.') : t('ستصلك مراجعة الوكيل في إشعاراتك كل يوم.')];
     }
-    if ($do === 'eve') {
-        $h = in_str($p, 'h', 2); if ($h !== '' && !mv_phones($me)) throw new RuntimeException(t('اربط رقم واتساب في «حسابي» أولًا.'));
-        setting_json_edit('agent_eve_' . $wid, function (array $c) use ($me, $h) { if ($h === '') unset($c[$me]); else $c[$me] = max(0, min(23, (int)$h)); return $c; });
-        return ['msg' => $h === '' ? t('أُوقف الملخص المسائي.') : t('سيصلك ملخص الفريق على رقمك المربوط كل مساء.')];
-    }
     $claim = function (string $from, string $to) use ($id, $wid, $me) { $q = db()->prepare('UPDATE agent_ops SET status = ?, by_user = ? WHERE id = ? AND workspace_id = ? AND status = ?'); $q->execute([$to, $me, $id, $wid, $from]); if (!$q->rowCount()) throw new RuntimeException(t('هذه العملية لم تعد متاحة. حدّث الصفحة.')); };
     if ($do === 'no' || $do === 'yes') {
         $r = adk_row($id, 'wait'); if ($do === 'no') { $claim('wait', 'no'); return ['msg' => t('رُفضت العملية ولم يُنفَّذ شيء.')]; }
@@ -251,33 +246,21 @@ function adk_wins(int $wid, array $see, array $ag): array
     foreach ([500, 250, 100] as $n) if (in_array('publishing', $see, true) && (int)($ag['publishing'] ?? 0) >= $n) { $o[] = ['p' . $n . ail_day(), t('أنجز وكيل النشر %s عملية اليوم!', $n)]; break; }
     return $o;
 }
-/** طلبات الصفحة: مكتب وكيل، أو كل المنتظر والمتعثر، أو يوم الفريق للإعادة */
+/** طلبات الصفحة: مكتب وكيل، أو أمر من العضو */
 function adk_ajax(): void
 {
     header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
     try {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') $r = adk_act(in_str($_POST, 'do', 10), $_POST);
-        else { $k = in_str($_GET, 'k', 20); $wid = (int)ws('id');
-            if ($k === '_wait') $r = ['rows' => adk_ops('', "status = 'wait'", 60, 'id')]; elseif ($k === '_fail') $r = ['rows' => adk_ops('', "status = 'fail' AND created_at > NOW() - INTERVAL 1 DAY", 40)];
-            elseif ($k === '_day') { $s = json_decode((string)@file_get_contents(ail_file($wid)), true); $see = array_flip(ail_agents()); $r = ['tl' => ($s['d'] ?? '') === ail_day() ? array_filter(array_map(function ($x) use ($see) { return array_intersect_key((array)$x, $see); }, (array)($s['tl'] ?? []))) : []]; $r['tl'] = (object)$r['tl']; }
-            elseif ($k === '_eve') { $e = json_decode((string)setting('agent_eve_' . $wid, ''), true); $me = (int)current_user()['id']; $r = ['h' => $e[$me] ?? null, 'phone' => (bool)mv_phones($me), 'text' => adk_eve_text($wid), 'url' => url('account')]; }
-            else $r = adk_desk($k); }
+        else { $k = in_str($_GET, 'k', 20);
+            $r = adk_desk($k); }
         echo json_encode(['ok' => 1] + $r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     } catch (RuntimeException $e) { echo json_encode(['ok' => 0, 'msg' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
     catch (Throwable $e) { error_log('agent_desk: ' . $e->getMessage() . ' @' . $e->getLine()); echo json_encode(['ok' => 0, 'msg' => t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى.')], JSON_UNESCAPED_UNICODE); }
     exit;
 }
 
-/* ---------- المراجعة اليومية والملخص المسائي (كل ساعة) ---------- */
-/** نص الملخص بصلاحيات العضو الحالي: أعداد فقط بلا أسماء ولا محتوى */
-function adk_eve_text(int $wid): string
-{
-    $st = ail_state($wid); $ag = (array)$st['ag']; $nm = ai_team_overlay_names(); $today = agent_today($wid); $see = ail_agents(); $L = []; $m = 0; $s = json_decode((string)@file_get_contents(ail_file($wid)), true); $d = (array)($s['h'][ail_day()] ?? []); $by = [];
-    foreach ($today['lines'] as $x) if (in_array($x['agent'], $see, true)) $by[$x['agent']][] = t($x['text'], $x['n']);
-    foreach ($see as $k) { $m += (float)($d[$k][2] ?? 0); $x = $by[$k] ?? []; if (!empty($ag[$k])) $x[] = t('%s عملية بطلب من المساعدين', $ag[$k]); if ($x) $L[] = '*' . $nm[$k] . '* ' . implode('، ', $x); }
-    $v = adk_live($wid, $see); $o = '*' . t('ملخص فريق الوكلاء اليوم') . '*' . "\n" . (string)ws('name') . "\n\n" . ($L ? implode("\n", $L) : t('لم يعمل الوكلاء اليوم.'));
-    if ($m >= 1) $o .= "\n\n" . t('وقت موفَّر تقديرًا %s', adk_dur((int)round($m))); if ($v['wait']) $o .= "\n" . t('ينتظر موافقتك %s', $v['wait']); if ($v['fail']) $o .= "\n" . t('لم يكتمل %s', $v['fail']); return $o;
-}
+/* ---------- المراجعة اليومية (كل ساعة) ---------- */
 /** سياق العضو نفسه: دوره في الشركة وقت الإرسال. من خرج من الشركة أو أُوقف لا يصله شيء */
 function adk_as_member(int $wid, int $uid, callable $fn)
 {
@@ -286,16 +269,13 @@ function adk_as_member(int $wid, int $uid, callable $fn)
 }
 function adk_tick(int $wid): int
 {
-    $pl = json_decode((string)setting('agent_plan_' . $wid, ''), true); $ev = json_decode((string)setting('agent_eve_' . $wid, ''), true); if (!$pl && !$ev) return 0;
+    $pl = json_decode((string)setting('agent_plan_' . $wid, ''), true); if (!$pl) return 0;
     $now = new DateTime('now', new DateTimeZone(site_timezone())); $h = (int)$now->format('G'); $day = $now->format('Y-m-d'); $n = 0;
     // الحجز قبل الإرسال: تشغيلان معًا لا يرسلان مرتين
     $take = function (string $x) use ($wid, $day) { $ok = false; setting_json_edit('agent_sent_' . $wid, function (array $s) use ($x, $day, &$ok) { $s = array_filter($s, function ($d) use ($day) { return $d === $day; }); if (!isset($s[$x])) { $s[$x] = $day; $ok = true; } return $s; }); return $ok; };
     foreach ((array)$pl as $uid => $ks) foreach ((array)$ks as $k => $at) if ($h >= (int)$at && $h < (int)$at + 4 && $take('p' . $uid . $k)) adk_as_member($wid, (int)$uid, function () use ($wid, $uid, $k, &$n) {
         if (!in_array($k, ail_agents(), true)) return; $tip = null; try { $tip = adk_tip((string)$k); } catch (Throwable $e) {} $l = array_values(array_filter(agent_today($wid)['lines'], function ($x) use ($k) { return $x['agent'] === $k; }));
         notif_add($wid, (int)$uid, null, 'ai', ['مراجعة وكيل %s: %s', ai_team_overlay_names()[$k], $tip[0] ?? ($l ? t($l[0]['text'], $l[0]['n']) : t('كل شيء على ما يرام، ولا يوجد ما يحتاجك.'))]); $n++;
-    });
-    if ($ev && wa_agent_ready()) foreach ((array)$ev as $uid => $at) if ($h >= (int)$at && $h < (int)$at + 4 && ($ph = array_key_first(mv_phones((int)$uid))) && $take('e' . $uid)) adk_as_member($wid, (int)$uid, function () use ($wid, $ph, &$n) {
-        try { wa_agent_send((string)$ph, adk_eve_text($wid) . "\n\n" . t('لإيقاف هذا الملخص افتح الرئيسية ثم «الملخص المسائي».'), 'agent', 'ملخص فريق الوكلاء المسائي'); $n++; } catch (Throwable $e) { error_log('agent_eve: send failed'); }
     });
     return $n;
 }
@@ -305,9 +285,9 @@ function adk_shell(): string
 {
     $J = ['u' => url('dashboard', ['ajax' => 'desk', 'w' => (int)ws('id')]), 'csrf' => csrf_token(), 'chat' => can('ai.use') && ai_feature_on('assistant') && (bool)ai_connection(), 'w' => [
         'today' => t('عملية اليوم'), 'week' => t('آخر 7 أيام'), 'rate' => t('نسبة النجاح'), 'saved' => t('وقت موفَّر (تقدير)'), 'none' => t('لا يوجد بعد'), 'assign' => t('كلّف الوكيل'), 'ph' => t('اكتب ما تريده بجملة واحدة…'), 'send' => t('كلّفه الآن'), 'noai' => t('المساعد الذكي متوقف في إعدادات الشركة، أو لا تملك صلاحيته.'),
-        'tip' => t('اقتراح اليوم'), 'wait' => t('ينتظر موافقتك'), 'fail' => t('لم يكتمل'), 'ops' => t('آخر ما غيّره'), 'ops0' => t('لم يغيّر شيئًا في آخر 7 أيام.'), 'wait0' => t('لا يوجد ما ينتظر موافقتك.'), 'waitH' => t('فعّل «اطلب موافقتي» من مكتب أي وكيل ليصلك كل نشر أو إرسال هنا قبل تنفيذه.'), 'fail0' => t('كل العمليات اكتملت اليوم.'),
+        'tip' => t('اقتراح اليوم'), 'wait' => t('ينتظر موافقتك'), 'fail' => t('لم يكتمل'), 'ops' => t('آخر ما غيّره'), 'ops0' => t('لم يغيّر شيئًا في آخر 7 أيام.'),
         'yes' => t('وافق ونفّذ'), 'no' => t('ارفض'), 'retry' => t('أعد المحاولة'), 'skip' => t('تجاهل'), 'undo' => t('تراجع'), 'undoQ' => t('التراجع عن هذا التعديل وإعادة ما كان قبله؟'), 'delQ' => t('هذه العملية لا يمكن التراجع عنها بعد تنفيذها. تنفيذها الآن؟'), 'before' => t('قبل'), 'after' => t('بعد'), 'diff' => t('ما الذي تغيّر'), 'empty' => t('فارغ'), 'undone' => t('تم التراجع'), 'refused' => t('مرفوضة'), 'hid' => t('التفاصيل لمن يملك صلاحية هذا القسم.'),
         'ctl' => t('التحكم'), 'off' => t('الوكيل يعمل'), 'offH' => t('أوقفه لتتوقف كل أدواته في ChatGPT وClaude وواتساب والمساعد.'), 'ask' => t('اطلب موافقتي قبل التنفيذ'), 'askH' => t('كل نشر أو إرسال أو حذف أو صرف من ChatGPT أو Claude ينتظر موافقتك هنا.'), 'boss' => t('يغيّرها من يدير إعدادات الشركة.'), 'plan' => t('مراجعة يومية'), 'planH' => t('يراجع بياناتك في الساعة التي تختارها ويرسل ما يحتاجك إلى إشعاراتك.'), 'never' => t('متوقفة'), 'open' => t('افتح صفحته'), 'paused' => t('متوقف'),
-        'eve' => t('الملخص المسائي على واتساب'), 'eveH' => t('ما أنجزه الفريق في اليوم وما ينتظرك، على رقمك المربوط في «حسابي».'), 'eveP' => t('هكذا سيصلك اليوم'), 'eveN' => t('اربط رقم واتساب في «حسابي» أولًا.'), 'link' => t('افتح حسابي'), 'close' => t('إغلاق'), 'err' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'day0' => t('لا توجد عمليات اليوم لعرضها بعد.'), 'day' => t('يوم الفريق في 30 ثانية'), 'pause' => t('إيقاف مؤقت'), 'go' => t('متابعة'), 'of' => t('%s من %s'), 'opsN' => t('%s عملية')]];
+        'err' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'of' => t('%s من %s'),]];
     return '<link rel="stylesheet" href="assets/ai-desk.css?v=' . asset_v('assets/ai-desk.css') . '"><dialog id="adk" aria-labelledby="adk-t"><div class="adk-h"><h2 id="adk-t" tabindex="-1"></h2><a class="btn-ghost btn-sm" id="adk-o" hidden></a><button type="button" class="adk-x" aria-label="' . e(t('إغلاق')) . '">' . ui_icon('x', 'w-5 h-5') . '</button></div><div class="adk-b" id="adk-b"></div></dialog><script>window.ADK=' . json_encode($J, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script><script src="assets/ai-desk.js?v=' . asset_v('assets/ai-desk.js') . '"></script>';
 }

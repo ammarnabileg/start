@@ -14,7 +14,7 @@
   function fly(ev) {
     if (RM && RM.matches || document.hidden || !F || !Element.prototype.animate) return; var s = R.querySelector('[data-s="' + ev.s + '"] i'), c = F.querySelector('#central-pulse ellipse'), a = F.querySelector('.aw-tag[data-role="' + ev.k + '"]'); if (!s || !c || !a) return;
     var vr = F.getBoundingClientRect(); if (vr.bottom < 0 || vr.top > innerHeight) return;
-    var pa = ev.pk && F.querySelector('.aw-tag[data-role="' + ev.pk + '"]'), p = [mid(pa || s), mid(c), mid(a)], o = el('div', 'al-orb'); (document.fullscreenElement || document.body).appendChild(o); var tr = function (q, z) { return { transform: 'translate(' + q[0] + 'px,' + q[1] + 'px) scale(' + z + ')' }; }; o.style.left = o.style.top = '0';
+    var pa = ev.pk && F.querySelector('.aw-tag[data-role="' + ev.pk + '"]'), p = [mid(pa || s), mid(c), mid(a)], o = el('div', 'al-orb'); document.body.appendChild(o); var tr = function (q, z) { return { transform: 'translate(' + q[0] + 'px,' + q[1] + 'px) scale(' + z + ')' }; }; o.style.left = o.style.top = '0';
     o.animate([Object.assign(tr(p[0], .4), { offset: 0, easing: 'ease-in' }), Object.assign(tr(p[1], 1.9), { offset: .5, easing: 'ease-in-out' }), Object.assign(tr(p[2], .7), { offset: 1 })], { duration: 1500 }).onfinish = function () { o.remove(); };
   }
   function draw(st) {
