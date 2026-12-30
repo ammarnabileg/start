@@ -7,7 +7,7 @@
   function one(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (x) {} return ''; }
   // ---- قارئ الشاشة: رابط تخطٍّ، واسم القائمة، وإعلان الرسالة المفتوحة
   L.id = L.id || 'mi-l'; L.tabIndex = -1; L.setAttribute('role', 'region'); L.setAttribute('aria-label', T.ux.sk); W.prepend(el('<a class="mu-sk" href="#' + L.id + '">' + e(X.sk) + '</a>')); W.firstElementChild.onclick = function (ev) { ev.preventDefault(); var r = L.querySelector('.mi-row:not([hidden]) .mi-rb'); (r || L).focus(); }; W.appendChild(LV);
-  var nv0 = M.nav; M.nav = function (fv, fo, qd) { if (nv0) nv0(fv, fo, qd); var b = q('.mb-nav [data-fo][aria-current] span, .mb-nav .mb-gg [aria-pressed=true] span'); if (b) L.setAttribute('aria-label', b.textContent); };
+  var nv0 = M.nav; M.nav = function (fv, fo, qd) { if (nv0) nv0(fv, fo, qd); var b = q('.mb-nav [data-fo][aria-current] span, .mb-g [aria-pressed=true] span'); if (b) L.setAttribute('aria-label', b.textContent); };
   // ---- تحميل الرسالة التالية مسبقًا: قراءة فقط، ولا يغيّر حالة الرسالة
   var pre = {}, ptm = 0, saver = navigator.connection && navigator.connection.saveData;
   M.take = function (id) { clearTimeout(ptm); var p = pre[id]; delete pre[id]; return p && Date.now() - p.t < 60000 ? p.p : null; };
@@ -46,7 +46,6 @@
     TC.innerHTML = '<small>' + e(X.ts.replace('%1$s', i + 1).replace('%2$s', s.length)) + '</small><b>' + e(s[i][1]) + '</b><p>' + e(s[i][2]) + '</p><div class="mi-ln"><button type="button" class="btn-primary">' + e(i === s.length - 1 ? X.te : X.tn) + '</button>' + (i < s.length - 1 ? '<button type="button" class="btn-ghost">' + e(X.tk) + '</button>' : '') + '</div>'; var b = TC.querySelectorAll('button'); b[0].onclick = function () { tour(i + 1); }; if (b[1]) b[1].onclick = tend; b[0].focus({ preventScroll: true });
     var r = hl.getBoundingClientRect(), w = TC.offsetWidth, h = TC.offsetHeight, x = rtl ? r.right - w : r.left, y = r.bottom + 12; if (y + h > innerHeight - 76) y = r.top - h - 12; if (y < 76) { y = Math.min(Math.max(76, r.top), innerHeight - h - 76); x = rtl ? r.left - w - 12 : r.right + 12; } TC.style.left = Math.max(10, Math.min(x, innerWidth - w - 10)) + 'px'; TC.style.top = Math.max(10, y) + 'px';
   }
-  if (!one('mi_tour')) { var O = el('<div class="mu-of"><span>' + e(X.tq) + '</span><button type="button" class="btn-ghost">' + e(X.tqs) + '</button><button type="button" class="mb-ib" aria-label="' + e(X.tk) + '" title="' + e(X.tk) + '">' + ic('x', 'w-4 h-4') + '</button></div>'); q('.mi-g').before(O); var ob = O.querySelectorAll('button'); ob[0].onclick = function () { O.remove(); tour(0); }; ob[1].onclick = function () { O.remove(); one('mi_tour', '1'); }; }
   // ---- الاختصارات: على الرسالة التي عليها التركيز، أو المفتوحة
   var gk = 0;
   document.addEventListener('keydown', function (ev) {
