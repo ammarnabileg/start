@@ -990,13 +990,13 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
               <div><div class="flex items-center justify-between"><label class="label"><?= e(t('وصف الصورة (Prompt) بالإنجليزية')) ?></label><button type="button" id="pst-suggest" class="w-8 h-8 grid place-items-center rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:shadow-sm disabled:opacity-50 disabled:animate-pulse" title="<?= e(t('اكتب الوصف بالذكاء الاصطناعي')) ?>" aria-label="<?= e(t('اكتب الوصف بالذكاء الاصطناعي')) ?>"><?= ai_icon('spark', 'w-4 h-4') ?></button></div>
                 <textarea id="pst-prompt" rows="6" maxlength="4000" class="input font-mono text-xs" dir="ltr" placeholder="<?= e(t('اكتب فكرتك للصورة بأي لغة، ثم اضغط النجمة لتحويلها لوصف احترافي. أو اضغط النجمة مباشرة ليكتبه من نص المنشور.')) ?>"></textarea></div>
               <p id="pst-err1" class="text-xs text-red-600 hidden"></p>
-              <div class="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-ink-100 bg-white px-5 py-3"><button type="button" data-pst-x class="btn-ghost"><?= e(t('إلغاء')) ?></button><button type="button" id="pst-next" class="btn-primary"><?= e(t('التالي: صمّم')) ?> ←</button></div>
+              <div class="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-ink-100 bg-white px-5 py-3"><button type="button" data-pst-x class="btn-ghost"><?= e(t('إلغاء')) ?></button><button type="button" id="pst-next" class="btn-primary"><?= e(t('التالي: صمّم')) ?></button></div>
             </div>
             <div id="pst-2" class="hidden p-5 space-y-4">
               <div class="grid place-items-center rounded-2xl bg-ink-50 min-h-[320px] overflow-hidden" id="pst-stage"></div>
               <p id="pst-err2" class="text-xs text-red-600 hidden"></p>
               <div class="flex flex-wrap items-center gap-2"><span id="pst-saved" class="text-xs text-lime-700 hidden">✓ <?= e(t('حُفظت في مكتبة الوسائط')) ?></span>
-                <button type="button" id="pst-back" class="btn-ghost ms-auto">→ <?= e(t('تعديل الإعداد')) ?></button>
+                <button type="button" id="pst-back" class="btn-ghost ms-auto"><?= e(t('تعديل الإعداد')) ?></button>
                 <button type="button" id="pst-again" class="btn-ghost"><?= e(t('إعادة التصميم')) ?></button>
                 <button type="button" id="pst-use" class="btn-primary" disabled><?= e(t('أضفها للمنشور')) ?></button>
                 <button type="button" data-pst-x class="btn-ghost"><?= e(t('خروج')) ?></button></div>

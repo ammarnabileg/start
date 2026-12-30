@@ -248,7 +248,7 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
       <?php if (module_enabled('crm') && can('crm.view') && $leads): ?>
         <div class="rounded-xl border border-lime-200 bg-lime-50/60 px-4 py-2.5 text-sm text-ink-700 flex flex-wrap items-center gap-2">
           <span id="ld-imp" role="status"><?= ui_icon('link', 'w-4 h-4 inline') ?> <?= e($canEdit ? t('هؤلاء العملاء مرتبطون بقائمة العملاء الموحدة، والمرحلة تتحدّث في المكانين.') : t('تتبّع هؤلاء العملاء من قائمة العملاء الموحدة.')) ?></span>
-          <a class="link ms-auto ld-lk" target="_top" href="<?= e(url('prospects', ['stat' => 'ads'])) ?>"><?= e(t('عملاء الإعلانات في صفحة العملاء')) ?> <?= is_rtl() ? '←' : '→' ?></a>
+          <a class="link ms-auto ld-lk" target="_top" href="<?= e(url('prospects', ['stat' => 'ads'])) ?>"><?= e(t('عملاء الإعلانات في صفحة العملاء')) ?></a>
         </div>
       <?php endif; ?>
       <?php if (!$conns && !$apiError): ?>

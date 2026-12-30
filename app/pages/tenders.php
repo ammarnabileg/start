@@ -440,7 +440,7 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixNew, $ixIn, 
           <label><span><b><?= e(t('أقل مدة للتنبيه (بالأيام)')) ?></b><small><?= e(t('لا ننبهك إلى منافسة بقي على إغلاقها أقل من هذه المدة، وتبقى ظاهرة في القائمة.')) ?></small></span><input type="number" name="min_days" value="<?= (int)$cfg['min_days'] ?>" min="0" max="30"></label>
           <label><span><b><?= e(t('تذكير المسؤول قبل الموعد')) ?></b><small><?= e(t('يصل إلى المسؤول في جرس التنبيهات قبل 3 أيام وقبل يوم من الموعد الداخلي ومن إغلاق المنافسة.')) ?></small></span><select name="rem" class="input !w-auto"><option value="0"><?= e(t('متوقف')) ?></option><option value="1"<?= $cfg['rem'] ? ' selected' : '' ?>><?= e(t('مفعّل')) ?></option></select></label>
           <button class="kwp-sv"><?= e(t('حفظ الفلاتر')) ?></button></form></div>
-      <a href="<?= e(url('knowledge')) ?>" class="kwp-kb"><?= e(t('الكلمات المقترحة مأخوذة من معرفة الشركة')) ?> <?= lang() === 'en' ? '→' : '←' ?></a>
+      <a href="<?= e(url('knowledge')) ?>" class="kwp-kb"><?= e(t('الكلمات المقترحة مأخوذة من معرفة الشركة')) ?></a>
     </div>
     <style>
       .kwp{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(460px,94vw);max-height:85vh;overflow-y:auto;border-radius:16px;border:1px solid rgb(var(--ink-200));background:rgb(var(--surface));padding:.75rem;box-shadow:0 30px 60px -20px rgb(15 42 29/.4);font-size:.8rem}

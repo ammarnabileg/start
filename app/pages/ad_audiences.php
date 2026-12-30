@@ -604,7 +604,7 @@ render(t('الجماهير'), 'ad_audiences', function () use ($z, $apiError, $t
             <label class="col-span-full flex items-start gap-2 text-sm cursor-pointer"><?php $tOnly = array_values(array_intersect(['1', '3', '5'], explode(',', (string)($old['three_only'] ?? '')))); if ($tOnly): ?><input type="hidden" name="three_only" value="<?= e(implode(',', $tOnly)) ?>"><?php endif; ?><input type="checkbox" name="three" value="1" class="mt-0.5"<?= !empty($old['three']) ? ' checked' : '' ?>><span><b class="font-medium"><?= e($tOnly ? t('أنشئ الأحجام الناقصة وحدها: %s', implode(lang() === 'ar' ? '، ' : ', ', array_map(function ($k) { return $k . '%'; }, $tOnly))) : t('أنشئ 3 أحجام للمقارنة: 1% و3% و5%')) ?></b><small class="block text-xs text-ink-600"><?= e(t('ثلاثة جماهير منفصلة من الأصل نفسه. الأوسع يشمل الأضيق، فقد يظهر الإعلان للشخص نفسه في أكثر من مجموعة.')) ?></small></span></label><?php endif; ?>
           </div>
           <p class="text-xs text-ink-500"><?= e(t('الجمهور بيتعمل على المنصة نفسها، ومش بيصرف فلوس لوحده.')) ?></p>
-          <button class="btn-primary"><?= e(t('إنشاء الجمهور')) ?></button>
+          <button class="btn-primary aud-go"><?= e(t('إنشاء الجمهور')) ?></button>
         </form>
         <script>
         (function () {
