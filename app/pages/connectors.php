@@ -489,7 +489,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
         $bn = count(array_filter($base, function ($x) { return $x[3]; })); $errs = array_filter($cards, function ($k) use ($stOf) { return $stOf[$k] === 'err'; }, ARRAY_FILTER_USE_KEY); ?>
       <div class="ui-head">
         <p><?= e(t('اربط خدماتك بالمنصة من مكان واحد. المفاتيح تُخزَّن مشفّرة، ويُختبر كل اتصال تلقائيًا.')) ?></p>
-        <a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-ghost"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a>
+        <?php pa_start(); ?><a href="<?= e(url('assistant', ['tab' => 'models'])) ?>" class="btn-ghost"><?= ai_icon('spark', 'w-4 h-4') ?> <?= e(t('إعدادات الذكاء الاصطناعي')) ?></a><?php pa_end(); ?>
       </div>
 
       <div id="cnx-top" class="space-y-6"><?php foreach ($errs as $k => $d): ?>

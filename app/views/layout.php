@@ -272,8 +272,19 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
         'waiting' => t('الأطول انتظارًا أولًا'), 'inbox' => t('كل المحادثات'), 'comments' => t('تعليقات منشوراتك'), 'knowledge' => t('خدماتك وأسعارك وجمهورك'), 'media' => t('صورك وفيديوهاتك'), 'accounts' => t('حسابات السوشيال'), 'connectors' => t('SMTP وApollo والذكاء الاصطناعي'),
         'crm_find' => t('دوّر على صناع القرار'), 'ads' => t('حملاتك الشغالة'), 'ad_builder' => t('حملة خطوة بخطوة'), 'ad_create' => t('حملة في دقيقة'), 'ad_audiences' => t('جماهير محفوظة')];
     ?>
-    <?php if (empty($hideTitle)): ?>
-    <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0">
+    <?php if (empty($hideTitle)):
+      // وصف الصفحة يُرسم تحت عنوانها مباشرة، والأزرار بجوارهما
+      $pgD = ''; $hx = substr($content, 0, 9000);
+      if (preg_match('~<(div|header) class="(?:ui-head|psx-hero|tmx-hero)[^"]*">\s*(<div(?: class="min-w-0")?>\s*)?(<p(?: class="!mt-0")?>(?:(?!</p>|\sid=).)*</p>)\s*~su', $hx, $hm, PREG_OFFSET_CAPTURE)) {
+        $at = $hm[0][1]; $end = $at + strlen($hm[0][0]); $tail = substr($content, $end, 60); $ok = true; $keep = substr($hm[0][0], 0, strcspn($hm[0][0], '>') + 1);
+        if (($hm[2][0] ?? '') !== '') { if (strncmp($tail, '</div>', 6) === 0) { $end += 6; $tail = substr($tail, 6); } else $ok = false; }
+        if ($ok && !preg_match('~<h1|<form|<table~', substr($content, 0, $at))) {
+          $pgD = $hm[3][0]; $cl = '</' . $hm[1][0] . '>'; $lt = ltrim($tail);
+          if (strncmp($lt, $cl, strlen($cl)) === 0) { $keep = ''; $end += strlen($tail) - strlen($lt) + strlen($cl); }
+          $content = substr($content, 0, $at) . $keep . substr($content, $end);
+        }
+      } ?>
+    <div class="pg-head flex flex-wrap items-center gap-2 mb-6 min-w-0<?= $pgD !== '' ? ' has-d' : '' ?>">
       <?php if ($hasPop): ?>
         <h1 class="min-w-0 max-w-full m-0"><button type="button" id="pg-sw-btn" popovertarget="pg-sw" class="group flex items-center gap-2 min-w-0 rounded-xl -ms-2 px-2 py-1 hover:bg-ink-100 transition text-start max-w-full">
           <span class="min-w-0"><?php if ($sibs && ($navActive['label'] ?? '') !== $title): ?><span class="block text-xs font-normal text-ink-500" aria-hidden="true"><?= e($navActive['label']) ?></span><?php endif; ?>
@@ -297,6 +308,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
       <?php else: ?>
         <h1 class="pg-t"><?= e($title) ?></h1>
       <?php endif; ?>
+      <?php if ($pgD !== ''): ?><div class="pg-desc"><?= $pgD ?></div><?php endif; ?>
       <div class="pg-acts" id="pg-acts"><?= ($opts['actions'] ?? '') . trim((string)($GLOBALS['__pa'] ?? '')) ?></div>
       <script>/* أزرار الترويسة الزائدة في قائمة واحدة، قبل أول رسم للصفحة */
       (function () { var box = document.getElementById('pg-acts'), it = [], out = function (n) { [].forEach.call(n.children, function (c) { if (getComputedStyle(c).display === 'contents') out(c); else if (c.offsetWidth) it.push(c); }); }; out(box);

@@ -106,4 +106,13 @@
     x.setAttribute('aria-label', document.documentElement.lang === 'en' ? 'Show ' + last + ' more' : 'عرض الباقي: ' + last);
     x.onclick = function () { hid.forEach(function (c) { c.hidden = false; }); x.remove(); if (hid[0].focus) hid[0].focus(); };
   });
+  // حقل الملف: نص المتصفح لا يتبع لغة الصفحة، فنكتب بدله اسم الملف بلغتها
+  var EN = document.documentElement.lang === 'en';
+  [].forEach.call(document.querySelectorAll('input[type=file][data-fx-file]'), function (i) {
+    var s = document.createElement('span'), n = document.createElement('bdi'); s.className = 'fx-file'; s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<b></b>'; s.firstChild.textContent = EN ? 'Choose a file' : 'اختر ملفًا'; s.appendChild(n); i.classList.add('fx-fi'); i.after(s);
+    var set = function () { var f = i.files; n.textContent = !f.length ? (EN ? 'No file chosen' : 'لم يُختر ملف') : f.length > 1 ? (EN ? f.length + ' files' : 'عدد الملفات: ' + f.length) : f[0].name; }; set();
+    i.addEventListener('change', set); if (i.form) i.form.addEventListener('reset', function () { setTimeout(set); });
+    s.addEventListener('click', function (e) { if (!s.closest('label')) i.click(); });
+  });
 })();

@@ -133,7 +133,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
     <?php $open('brand', t('الهوية والافتراضيات'), t('الاسم والأيقونة، وما يراه من لم يختر لغة أو مظهرًا بنفسه.'), 'enctype="multipart/form-data"'); ?>
       <?= $in('site_name', t('اسم المنصة'), $S('site_name'), 'required maxlength="100"') ?>
       <div class="flex items-center gap-4"><img src="<?= e(url('appicon', ['s' => 96, 'v' => $S('app_icon_v', '1')])) ?>" alt="<?= e(t('أيقونة التطبيق الحالية')) ?>" width="64" height="64" class="w-16 h-16 rounded-2xl border border-ink-200 object-cover">
-        <div class="min-w-0 flex-1"><label class="block"><span class="label"><?= e(t('أيقونة التطبيق')) ?></span><input type="file" name="app_icon" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm"></label>
+        <div class="min-w-0 flex-1"><label class="block"><span class="label"><?= e(t('أيقونة التطبيق')) ?></span><input type="file" data-fx-file name="app_icon" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm"></label>
           <span class="block text-xs text-ink-500 mt-1"><?= e(t('مربعة، 512 بكسل أو أكثر، وأقل من 3 ميجابايت. من دونها نرسم أيقونة من أول حرف في الاسم.')) ?></span>
           <?php if ($S('app_icon') === '1'): ?><label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="app_icon_remove" value="1"> <?= e(t('حذف الأيقونة والعودة إلى المولّدة')) ?></label><?php endif; ?></div></div>
       <div class="grid sm:grid-cols-2 gap-3"><?php foreach ([['default_lang', t('اللغة الافتراضية'), 'en', ['en' => 'English', 'ar' => 'العربية']], ['default_theme', t('المظهر الافتراضي'), 'light', ['light' => t('فاتح'), 'dark' => t('داكن')]]] as [$n, $l, $df, $o]): ?>

@@ -169,10 +169,10 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     $canReply = can('gmb.manage'); $n = count($reviews); $rate = $n ? (int)round(($n - $unreplied) * 100 / $n) : 0;
     $tpls = (json_decode((string)setting($tplKey, ''), true) ?: []) ?: $tplDefaults; $tpls = array_values(array_filter($tpls, function ($x) { return is_array($x) && isset($x['t']); }));
     ?>
-    <div class="ui-head"><div><h2><?= e($loc ? explode(' · ', $loc['label'], 2)[0] : t('كل الحسابات والفروع')) ?></h2><p><?= e($canReply ? t('اقرأ تقييمات عملائك وردّ عليها من مكان واحد.') : t('تشاهد التقييمات فقط. الرد يحتاج صلاحية إدارة Google Business.')) ?></p></div></div>
+    <div class="ui-head"><div><p><?= e($canReply ? t('اقرأ تقييمات عملائك وردّ عليها من مكان واحد.') : t('تشاهد التقييمات فقط. الرد يحتاج صلاحية إدارة Google Business.')) ?></p></div></div>
     <?php
     if ($options): ?>
-    <div class="mb-3"><button type="button" id="grl-open" class="btn-ghost !py-1.5 !text-sm"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('رابط كتابة تقييم ورمز QR')) ?></button></div>
+    <?php pa_start(); ?><button type="button" id="grl-open" class="btn-ghost"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('رابط كتابة تقييم ورمز QR')) ?></button><?php pa_end(); ?>
     <?php if ($canReply): ?><div class="mb-4"><?= cw_switch('rv', t('نبّهنا عند تقييم أقل من 3 نجوم'), t('إشعار في الجرس لمن يملك صلاحية الرد. لا يُرسل شيء للعميل.')) ?></div><?php endif; ?>
     <dialog id="grl" class="grl" aria-labelledby="grl-t"><div class="p-5 space-y-3">
       <div class="flex items-start justify-between gap-3"><h3 id="grl-t" class="font-semibold text-lg"><?= e(t('اطلب تقييمًا على Google')) ?></h3><button type="button" id="grl-x" class="btn-ghost !p-2" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></div>

@@ -219,7 +219,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $editing && !$auto ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-4 h-12 border-b border-ink-200 shrink-0"><h2 class="text-sm font-semibold text-ink-900"><?= e(t('الردود التلقائية')) ?></h2><span class="text-xs text-ink-500 tabular-nums" id="au-vis" dir="ltr" aria-live="polite"></span></div>
         <div class="flex-1 min-h-0 overflow-y-auto" id="au-list">
-          <?php if (!$rows && !$apiErrors): ?><div class="p-4"><?= au_state('zap', t('لا توجد ردود تلقائية بعد'), t('أنشئ أول رد تلقائي: كلمة مثل "بكم" في تعليق = رد تلقائي في الرسائل الخاصة.'), $isNew ? '' : $newBtn) ?></div><?php endif; ?>
+          <?php if (!$rows && !$apiErrors): ?><div class="p-4 lg:hidden"><?= au_state('zap', t('لا توجد ردود تلقائية بعد'), t('أنشئ أول رد تلقائي: كلمة مثل "بكم" في تعليق = رد تلقائي في الرسائل الخاصة.'), $isNew ? '' : $newBtn) ?></div><p class="hidden lg:block p-4 text-sm text-ink-500"><?= e(t('تظهر ردودك هنا بعد إنشائها.')) ?></p><?php endif; ?>
           <?php foreach ($rows as $r) echo au_row_html($r); ?>
           <div id="au-empty" class="hidden p-4"><?= au_state('search', t('لا توجد نتائج'), t('غيّر كلمة البحث أو امسح التصفية.'), '<button type="button" class="btn-ghost" id="au-clear">' . e(t('مسح التصفية')) . '</button>') ?></div>
         </div>
@@ -228,7 +228,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       <!-- المحرر -->
       <div class="card au-col flex flex-col min-h-0 overflow-hidden <?= $editing && !$auto ? 'flex' : 'hidden lg:flex' ?>">
         <?php if (!$editing): ?>
-          <div class="flex-1 flex flex-col items-center justify-center p-6"><?= au_state('zap', t('اختر ردًا تلقائيًا لتعديله، أو أنشئ ردًا جديدًا'), t('عندما يكتب شخص كلمة معيّنة في تعليق أو رسالة، يصله رد تلقائي. الرسالة الخاصة لصاحب التعليق متاحة على إنستجرام وفيسبوك فقط.'), $newBtn) ?></div>
+          <div class="flex-1 flex flex-col items-center justify-center p-6"><?= !$rows && !$apiErrors ? au_state('zap', t('لا توجد ردود تلقائية بعد'), t('أنشئ أول رد تلقائي: كلمة مثل "بكم" في تعليق = رد تلقائي في الرسائل الخاصة.'), $newBtn) : au_state('zap', t('اختر ردًا تلقائيًا لتعديله، أو أنشئ ردًا جديدًا'), t('عندما يكتب شخص كلمة معيّنة في تعليق أو رسالة، يصله رد تلقائي. الرسالة الخاصة لصاحب التعليق متاحة على إنستجرام وفيسبوك فقط.'), $newBtn) ?></div>
         <?php else: ?>
           <form method="post" id="au-form" class="flex flex-col min-h-0 flex-1" data-fx-reload data-local="<?= $local ? 1 : 0 ?>" novalidate>
             <?= csrf_field() ?>
