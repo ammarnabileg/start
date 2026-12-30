@@ -704,15 +704,8 @@
       });
     }
     function notesHtml(list) {
-      return (list || []).map(function (n) { var at = n.at ? new Date(n.at.replace(' ', 'T') + 'Z') : null; /* القاعدة تحفظ UTC */ return '<div class="rounded-lg bg-white border border-amber-100 px-2.5 py-1.5"><div class="text-sm text-ink-800 whitespace-pre-wrap break-words" dir="auto">' + esc(n.b) + '</div><div class="text-[10px] text-ink-400 mt-0.5">' + esc(n.by || '-') + (at && !isNaN(at) ? ' · ' + esc(at.toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: X.tz })) : '') + '</div></div>'; }).join('');
+      return (list || []).map(function (n) { var at = n.at ? new Date(n.at.replace(' ', 'T') + 'Z') : null; /* القاعدة تحفظ UTC */ return '<div class="rounded-lg bg-white border border-amber-100 px-2.5 py-1.5"><div class="text-sm text-ink-800 whitespace-pre-wrap break-words" dir="auto">' + window.mentionHtml(n.b, Q.ppl || []) + '</div><div class="text-[10px] text-ink-400 mt-0.5">' + esc(n.by || '-') + (at && !isNaN(at) ? ' · ' + esc(at.toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: X.tz })) : '') + '</div></div>'; }).join('');
     }
-    /* اقتراح أسماء الزملاء بعد @ في ملاحظة المنشور */
-    function mention(inp) { var bx = document.createElement('div'); bx.className = 'ps-at'; bx.hidden = true; bx.setAttribute('role', 'listbox'); inp.parentNode.after(bx);
-      var at = function () { var m = /(^|\s)@([^@\n]{0,40})$/.exec(inp.value.slice(0, inp.selectionStart)); return m ? m[2] : null; };
-      var put = function (n) { var s = inp.selectionStart, q = at(), a = inp.value.slice(0, s - q.length) + n + ' '; inp.value = a + inp.value.slice(s).replace(/^\s+/, ''); inp.focus(); inp.setSelectionRange(a.length, a.length); bx.hidden = true; };
-      inp.addEventListener('input', function () { var q = at(), l = q === null ? [] : Q.ppl.filter(function (n) { return n.toLowerCase().split(' ').concat(n.toLowerCase()).some(function (w) { return w.indexOf(q.toLowerCase()) === 0; }); }).slice(0, 6); bx.hidden = !l.length; bx.innerHTML = l.map(function (n) { return '<button type="button" role="option" dir="auto">' + esc(n) + '</button>'; }).join(''); });
-      bx.addEventListener('mousedown', function (e) { e.preventDefault(); }); bx.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) put(b.textContent); });
-      inp.addEventListener('keydown', function (e) { if (bx.hidden) return; if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); put(bx.querySelector('button').textContent); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); bx.hidden = true; } }); }
     if (Q.openP && P[Q.openP]) { setTimeout(function () { open(Q.openP); }, 0); try { var ou = new URL(location.href); ou.searchParams.delete('open'); history.replaceState(null, '', ou); } catch (e) {} } // من إشعار
     function visibleIds() { return $$('.ps-card').filter(function (c) { return c.style.display !== 'none'; }).map(function (c) { return c.dataset.id; }); }
     function open(id) {
@@ -761,7 +754,7 @@
           var c = $('.ps-card[data-id="' + CSS.escape(id) + '"] .ps-nc'); if (c) { c.classList.toggle('hidden', !(r.notes || []).length); $('b', c).textContent = (r.notes || []).length; }
         }).catch(function (er) { nGo.disabled = false; toast(er.message || X.err); });
       };
-      var nIn = $('#ps-dr-note'); if (nIn && (Q.ppl || []).length) mention(nIn);
+      var nIn = $('#ps-dr-note'); if (nIn) window.mentionBox(nIn, Q.ppl || [], function () { nGo.click(); });
       var vr = $('#ps-vr'), vL = []; vr.addEventListener('toggle', function () { if (!vr.open || vr.dataset.on) return; vr.dataset.on = 1; quick('vers', [id]).then(function (r) { if (cur !== id) return; vL = r.vers || []; var can = !!$('#ps-dr-txt');
           $('#ps-vr-l').innerHTML = vL.length ? vL.map(function (v, i) { return '<div class="rounded-lg border border-ink-200 p-2"><div class="flex items-center gap-2 mb-1"><span class="flex-1">' + esc(Q.vBy).replace('%s', function () { return '<bdi>' + esc(v.by) + '</bdi>'; }) + ' · <bdi>' + esc(v.at) + '</bdi></span>' + (can && v.x ? '<button type="button" class="link" data-vb="' + i + '">' + esc(Q.vBack) + '</button>' : '') + '</div><p dir="auto" class="text-ink-900 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">' + esc(v.x) + '</p>' + v.c.map(function (c) { return '<p dir="auto" class="mt-1 whitespace-pre-wrap break-words"><b>' + esc(c[0]) + ':</b> ' + esc(c[1]) + '</p>'; }).join('') + '</div>'; }).join('') : esc(Q.vNone); }).catch(function (er) { delete vr.dataset.on; toast(er.message || X.err); }); });
       vr.addEventListener('click', function (e) { var b = e.target.closest('[data-vb]'); if (!b) return; var t = $('#ps-dr-txt'); t.value = vL[+b.dataset.vb].x; t.closest('details').open = true; t.dispatchEvent(new Event('input', { bubbles: true })); t.scrollIntoView({ block: 'center' }); t.focus(); toast(Q.vPut, true); });

@@ -97,3 +97,18 @@ function vpb_words(): array
         'shB' => t('مشاركة'), 'shH' => t('مشاركة قائمة مختصرة'), 'shP' => t('صفحة للقراءة فقط: الاسم والموقع والدولة والخدمات. لا تعرض التقييم ولا الملاحظات ولا الأسعار.'), 'shT' => t('عنوان القائمة'), 'shR' => t('اعرض بريد الشركة وهاتفها'), 'shN' => t('الشركات: %s'), 'shL' => t('القوائم المشاركة'), 'shM' => t('تصل القائمة إلى 100 شركة.'),
         'call' => t('اتصال'), 'noTel' => t('لا يوجد رقم لهذه الشركة.'), 'sw' => t('اسحب الشركة يمينًا للاتصال، ويسارًا لواتساب.'), 'close' => t('إغلاق'), 'err' => t('تعذّر التحميل. حاول مرة أخرى.')];
 }
+
+/** أعلى صفحات المورد العامة: لوحة بهوية المنصة فيها من أرسل الرابط والعنوان والخطوات، ثم يبدأ المحتوى */
+function vpb_shell(array $o): void
+{
+    $h = function (string $f) { return e(base_url() . '/assets/' . $f . '?v=' . asset_v('assets/' . $f)); }; $ol = lang() === 'ar' ? 'en' : 'ar'; $ung = brand_is_ungiz(); $lg = null;
+    try { $lg = ai_as_workspace($o['wid'], function () use ($o) { return vendors_rfq_logo($o['wid']); }); } catch (Throwable $e) { error_log('vendor page logo: ' . $e->getMessage()); } if ($lg && strlen($lg['data']) > 200 * 1024) $lg = null;
+    header("Content-Security-Policy: default-src 'none'; font-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"); ?><!doctype html>
+<html lang="<?= lang() ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#081510"><title><?= e($o['title']) ?></title><?php if ($ung): ?><link rel="icon" href="<?= $h('ungiz-icon.png') ?>"><?php endif; ?>
+<link rel="stylesheet" href="<?= $h('quote-view.css') ?>"><link rel="stylesheet" href="<?= $h('vendor-quote.css') ?>"></head>
+<body class="vp"><?php if ($o['pv'] !== ''): ?><p class="pv"><?= e($o['pv']) ?></p><?php endif; ?><div class="vp-w"><aside class="vp-a"><div class="vp-t"><?php if ($ung): ?><img src="<?= $h('ungiz-logo-dark.png') ?>" alt="ungiz.com" width="95" height="38"><?php else: ?><b><?= e((string)setting('site_name', '') ?: 'ungiz.com') ?></b><?php endif; ?><a href="<?= e(url($o['page'], ['t' => $o['tok'], 'lang' => $ol])) ?>" lang="<?= $ol ?>"><?= $ol === 'ar' ? 'العربية' : 'English' ?></a></div>
+<div class="vp-c"><?php if ($lg): ?><img src="data:<?= e($lg['mime']) ?>;base64,<?= base64_encode($lg['data']) ?>" alt=""><?php else: ?><span aria-hidden="true"><?= e(mb_strtoupper(mb_substr($o['co'], 0, 1))) ?></span><?php endif; ?><div><b dir="auto"><?= e($o['co']) ?></b><small><?= e($o['kind']) ?></small></div></div>
+<h1 dir="auto"><?= e($o['title']) ?></h1><p class="lead"><?= $o['lead'] ?></p><?php if ($o['steps']): ?><ol><?php foreach ($o['steps'] as $i => $x): ?><li><i><?= $i + 1 ?></i><span><?= e($x) ?></span></li><?php endforeach; ?></ol><?php endif; ?><p class="vp-s"><?= ui_icon('lock', 'w-4 h-4') ?><span><?= e($o['safe']) ?></span></p></aside><main class="vp-m vq"><?php
+}
+function vpb_sec(string $ic, string $t, string $s = ''): string { return '<div class="vp-h"><i>' . ui_icon($ic, 'w-5 h-5') . '</i><div><h2>' . e($t) . '</h2>' . ($s !== '' ? '<p>' . e($s) . '</p>' : '') . '</div></div>'; }
+function vpb_done(string $t, string $s): string { return '<div class="ok" role="status"><i>' . ui_icon('check', 'w-5 h-5') . '</i><div><b>' . e($t) . '</b><p>' . e($s) . '</p></div></div>'; }
