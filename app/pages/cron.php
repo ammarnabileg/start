@@ -166,6 +166,8 @@ else try {
         try { $r = ai_as_workspace($wid, function () { return function_exists('hfw_tick') ? hfw_tick() : ['posts' => 0]; }); if (!empty($r['posts'])) $line .= ' hf+' . (int)$r['posts']; } catch (Throwable $t) { $line .= ' hf=error'; }
         // وكيل المحتوى: خطة الأسبوع لوحده (لو متفعّل) - بتتولد بعدها في cpl_tick وتستنى الموافقة
         try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return function_exists('agent_content_tick') ? agent_content_tick($wid) : 0; }); if ($n > 0) $line .= ' agent_content+' . $n; } catch (Throwable $t) { $line .= ' agent_content=error'; }
+        // الوكلاء: المراجعة اليومية والملخص المسائي لمن فعّلهما
+        try { $n = (int)ai_as_workspace($wid, function () use ($wid) { return adk_tick($wid); }); if ($n) $line .= ' agent_notes+' . $n; } catch (Throwable $t) { $line .= ' agent_notes=error'; }
         // Apollo: ردود وفتح وارتداد إيميلات السلاسل ترجع للعملاء (كل ساعة، بدون كريديت)
         try {
             $r = ai_as_workspace($wid, function () { return module_enabled('crm') && function_exists('crm_seq_sync') ? crm_seq_sync() : ['events' => 0]; });

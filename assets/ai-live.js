@@ -15,7 +15,7 @@
   function fly(ev) {
     if (RM && RM.matches || document.hidden || !F || !Element.prototype.animate) return; var s = R.querySelector('[data-s="' + ev.s + '"] i'), c = F.querySelector('#central-pulse ellipse'), a = F.querySelector('.aw-tag[data-role="' + ev.k + '"]'); if (!s || !c || !a) return;
     var vr = F.getBoundingClientRect(); if (vr.bottom < 0 || vr.top > innerHeight) return;
-    var p = [mid(s), mid(c), mid(a)], o = el('div', 'al-orb'); document.body.appendChild(o); var tr = function (q, z) { return { transform: 'translate(' + q[0] + 'px,' + q[1] + 'px) scale(' + z + ')' }; }; o.style.left = o.style.top = '0';
+    var pa = ev.pk && F.querySelector('.aw-tag[data-role="' + ev.pk + '"]'), p = [mid(pa || s), mid(c), mid(a)], o = el('div', 'al-orb'); (document.fullscreenElement || document.body).appendChild(o); var tr = function (q, z) { return { transform: 'translate(' + q[0] + 'px,' + q[1] + 'px) scale(' + z + ')' }; }; o.style.left = o.style.top = '0';
     o.animate([Object.assign(tr(p[0], .4), { offset: 0, easing: 'ease-in' }), Object.assign(tr(p[1], 1.9), { offset: .5, easing: 'ease-in-out' }), Object.assign(tr(p[2], .7), { offset: 1 })], { duration: 1500 }).onfinish = function () { o.remove(); };
   }
   function draw(st) {
@@ -26,6 +26,8 @@
       i.innerHTML = e.r ? '' : e.b ? NO : OK; i.setAttribute('role', 'img'); i.setAttribute('aria-label', e.r ? W.work : e.b ? W.bad : W.done);
       li.append(el('span', 'ag', D.names[e.k] || ''), tx, el('span', 'tm', ago(e.t)), i); feed.appendChild(li);
     });
+    /* وكيل تسلّم العمل من زميله: التطبيق نفسه انتقل بينهما خلال ثلاث دقائق */
+    fresh.forEach(function (e) { var i = ev.indexOf(e), q = ev.slice(i + 1).filter(function (x) { return x.s === e.s; })[0]; if (q && q.k !== e.k && e.t - q.t < 180) e.pk = q.k; });
     seen = {}; ev.forEach(function (e) { seen[e.i] = e.n; }); fresh.slice(0, 3).forEach(function (e, i) { setTimeout(function () { fly(e); }, i * 260); });
     var now = Date.now() / 1000 + skew, hot = {}, last = {}; ev.forEach(function (e) { if (now - e.t < 75 || e.r) { run[e.k] = 1; hot[e.s] = 1; } if (!last[e.k]) last[e.k] = e; });
     Object.keys(acts).forEach(function (k) { var e = last[k], d = acts[k], v = e && now - e.t < 3600; d.classList.toggle('on', !!v); d.classList.toggle('run', !!run[k]); if (v) { d.textContent = e.l; d.appendChild(el('small', '', (run[k] ? D.src[e.s] || '' : ago(e.t)) + (e.n > 1 ? ' · ' + e.n + '×' : ''))); } });
@@ -33,8 +35,9 @@
     /* بدل «جاهز»: متى عمل كل وكيل آخر مرة */
     if (F) [].forEach.call(F.querySelectorAll('.aw-tag'), function (g) { var t = (st.last || {})[g.dataset.role], x = g.querySelector('.aw-tst'); if (t) g.dataset.ago = ago(t); if (t && !g.classList.contains('on') && !+g.dataset.n && x) x.textContent = g.dataset.ago; g.classList.toggle('was', !!t); });
     var c = Object.keys(run).length, h = c > 1 ? W.many.replace('%s', c) : c ? W.one : ev[0] ? W.last.replace('%s', ago(ev[0].t)) : W.calm; if ($('al-h').textContent !== h) $('al-h').textContent = h;
-    R.classList.toggle('al-live', c > 0); $('al-empty').hidden = ev.length > 0; count(st.n || 0); first = false; return c;
+    if (window.ADKDraw) window.ADKDraw(st, run); R.classList.toggle('al-live', c > 0); $('al-empty').hidden = ev.length > 0; count(st.n || 0); first = false; return c;
   }
   window.AILive = { set: function (st, now) { if (now) skew = now - Date.now() / 1000; return draw(st); }, busy: function () { return R.classList.contains('al-live'); } };
+  window.AILive.again = function () { if (S) draw(S); };
   draw(D.st); setInterval(function () { if (S && !document.hidden) draw(S); }, 20000);
 })();

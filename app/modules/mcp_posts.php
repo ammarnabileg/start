@@ -41,6 +41,14 @@ function mcpp_get(Zernio $z, string $id): array
     return ['id' => $id, 'status' => (string)($p['status'] ?? ''), 'text' => (string)($p['content'] ?? ''), 'platforms' => $pls, 'scheduled_local' => mcpp_local((string)($p['scheduledFor'] ?? '')), 'timezone' => site_timezone(), 'media' => array_map(function ($m) { return ['type' => (string)($m['type'] ?? 'image'), 'url' => (string)($m['url'] ?? '')]; }, ps_media($p)), 'can_edit' => mcpp_editable($p) && !$wait] + ($wait ? ['waiting_for_approval' => true] : []);
 }
 
+/** قبل وبعد لتعديل المنشور، وما يعيده كما كان. من نسخة المنشور المقروءة للتعديل نفسه، بلا طلب إضافي */
+function adk_post_before(array $p, string $text, array $texts, string $at): void
+{
+    $id = (string)$p['_id']; $d = []; $u = ['post_id' => $id]; $old = (string)($p['content'] ?? ''); if ($old !== $text) { $d[] = [t('النص العام'), $old, $text]; $u['text'] = $old; }
+    foreach (ps_platforms($p) as $pl) foreach ($texts as $k => $x) if ((string)$k === (string)$pl['accountId'] || strtolower((string)$k) === strtolower((string)$pl['platform'])) { $o = (string)($pl['customContent'] ?? ''); if ($o !== $x) { $d[] = [platform_label((string)$pl['platform']), $o !== '' ? $o : $old, $x !== '' ? $x : $text]; $u['platform_texts'][] = ['account_id' => (string)$pl['accountId'], 'text' => $o]; } }
+    if ($at !== '' && !empty($p['scheduledFor']) && strtotime($at) !== strtotime((string)$p['scheduledFor'])) { $d[] = [t('موعد النشر'), str_replace('T', ' ', mcpp_local((string)$p['scheduledFor'])), str_replace('T', ' ', mcpp_local($at))]; $u['time'] = mcpp_local((string)$p['scheduledFor']); }
+    $GLOBALS['__adk_before'] = ['item' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', $old !== '' ? $old : $text)), 0, 120), 'diff' => $d, 'undo' => $d ? ['update_post', $u] : null];
+}
 /** تعديل منشور لم يُنشر: النص العام أو نص منصة أو الموعد. ما لم يُذكر يبقى كما هو، ومنه الصور والحسابات */
 function mcpp_update(Zernio $z, string $id, array $a): array
 {
@@ -74,7 +82,7 @@ function mcpp_update_once(Zernio $z, string $id, array $a): array
             try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $pls] + ($media ? ['mediaItems' => $media] : [])); } catch (ZernioException $e) { if ((int)$e->status === 429) throw $e; throw new RuntimeException(t('تعذّر فحص المنشور على حدود المنصات الآن، فلم يُحفظ. حاول بعد قليل.')); }
             if (empty($v['valid']) && !empty($v['errors'])) throw new RuntimeException(implode(' · ', array_map(function ($x) { return trim(platform_label((string)($x['platform'] ?? '')) . ': ' . pub_err_text((string)($x['error'] ?? $x['message'] ?? '')), ': '); }, array_slice((array)$v['errors'], 0, 5))));
         }
-        pub_update_post($z, $id, $pay); log_activity('post.update', $id . ' ' . mb_substr($text, 0, 200));
+        adk_post_before($p, $text, $texts, $time !== '' ? (string)$pay['scheduledFor'] : ''); pub_update_post($z, $id, $pay); log_activity('post.update', $id . ' ' . mb_substr($text, 0, 200));
         $n = mcpp_get($z, $id); if (!empty($pay['scheduledFor']) && abs((int)strtotime($n['scheduled_local'] . ' ' . site_timezone()) - (int)strtotime($pay['scheduledFor'])) > 90) $n['warning'] = 'The text was saved, but the publishing service kept another time. Check scheduled_local.';
         return ['saved' => true] + $n;
     } finally { ps_unlock($lk); }

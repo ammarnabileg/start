@@ -123,6 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent
     header('Location: ' . url('dashboard') . '#agent-today'); exit;
 }
 
+if (($_GET['ajax'] ?? '') === 'desk') adk_ajax();
 // فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) - طلب خفيف للـ polling
 if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
     $out = (string)json_encode((array)json_decode(ai_team_states_shared((int)ws('id')), true) + ['live' => ail_state((int)ws('id'))], JSON_UNESCAPED_UNICODE); $tag = '"' . md5($out) . '"';
@@ -355,15 +356,16 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       (function () {
         var box = document.getElementById('ai-workforce'); if (!box) return;
         function apply(s) { if (window.AIWorkforceSignals && s) window.AIWorkforceSignals.setStates(s); }
-        function poll() {
-          if (document.hidden || !box.isConnected || !box.closest('details').open) return; // مطوي أو مخفي: لا يراه أحد
-          fetch(<?= json_encode(url('dashboard', ['ajax' => 'aiteam']), JSON_HEX_TAG) ?>, { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-cache' })
-            .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } var at = Date.parse(r.headers.get('Date') || '') / 1000; return r.ok ? r.json().then(function (s) { if (s.live && window.AILive) window.AILive.set(s.live, at); return s; }) : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
+        var busy = 0; function poll() {
+          if (busy || document.hidden || !box.isConnected || !box.closest('details').open) return; // مطوي أو مخفي: لا يراه أحد
+          busy = 1; setTimeout(function () { busy = 0; }, 12000);
+          fetch(<?= json_encode(url('dashboard', ['ajax' => 'aiteam', 'w' => (int)ws('id')]), JSON_HEX_TAG) ?>, { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-cache' })
+            .then(function (r) { if (r.status === 401 || r.status === 403 || r.status === 409 || r.redirected) { slow = 10; return null; } slow = 1; var at = Date.parse(r.headers.get('Date') || '') / 1000; return r.ok ? r.json().then(function (s) { if (s.live && window.AILive) window.AILive.set(s.live, at); return s; }) : null; }).then(function (s) { if (s) apply(s); }).catch(function () {}).then(function () { busy = 0; });
         }
         // نزامن فورًا مع نشاط الشركة الحالية (مش بننتظر 9 ثواني) عشان ما تظهرش حالة شركة سابقة بعد التبديل
-        var tick = 0, tm = setInterval(function () { if (++tick % 3 === 0 || window.AILive && window.AILive.busy()) poll(); }, 3000); poll();
+        var slow = 1, tick = 0; setInterval(function () { if (++tick % slow === 0) poll(); }, 3000); poll();
         document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); }); box.closest('details').addEventListener('toggle', poll);
-        window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); });
+        window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); }); window.addEventListener('focus', poll); window.addEventListener('online', poll);
       })();
       </script>
     <?php endif; ?>

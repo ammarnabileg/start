@@ -235,6 +235,8 @@ function agent_today_card(int $wid): string
     $names = function_exists('ai_team_overlay_names') ? ai_team_overlay_names() : [];
     $meta = agent_meta();
     $cfg = agent_cfg($wid);
+    // عمليات التطبيقات المربوطة (ChatGPT وClaude وغيرهما): الأكبر من العددين، فلا يُحسب العمل نفسه مرتين
+    foreach ((array)ail_state($wid)['ag'] as $k => $c) if ((int)$c > (int)($today['agents'][$k] ?? 0)) { $today['agents'][$k] = (int)$c; $today['lines'] = array_values(array_filter($today['lines'], function ($l) use ($k) { return $l['agent'] !== $k; })); $today['lines'][] = ['agent' => $k, 'n' => (int)$c, 'text' => '%s عملية بطلب من المساعدين']; }
     $by = [];
     foreach ($today['lines'] as $l) $by[$l['agent']][] = $l;
     // السجل: آخر 7 أيام، ومن غير تكرار نفس الرسالة ورا بعض

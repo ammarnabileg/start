@@ -377,6 +377,7 @@
   setWide(wide);
   if (store.get('cp-open') === '1' && innerWidth >= 1024) setOpen(true);
   // ?ask=… (من إضافة كروم): افتح المساعد واكتب السؤال. الإرسال بيد المستخدم، فالرابط قد يأتي من أي مكان والمساعد ينفّذ إجراءات
+  window.CPAsk = function (q) { if (!form || !input) return false; setOpen(true); input.value = q.slice(0, 2000); input.dispatchEvent(new Event('input')); if (form.requestSubmit) form.requestSubmit(); return true; };
   (function () { var q = new URLSearchParams(location.search).get('ask'); if (!q) return; setOpen(true); var inp = document.getElementById('cp-input');
     if (inp) { inp.value = q.slice(0, 2000); inp.dispatchEvent(new Event('input')); inp.focus(); }
     try { var u = new URL(location.href); u.searchParams.delete('ask'); history.replaceState(null, '', u); } catch (e) {} })();
