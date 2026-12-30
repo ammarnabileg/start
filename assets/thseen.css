@@ -4526,3 +4526,4 @@ html.dark .ads-nt{background:#2b210b;border-color:#4d3b14;color:#F5C75B}
 /* الشريط العلوي على الجوال: الشعار كاملًا، والأزرار أصغر قليلًا لتتسع */
 @media(max-width:480px){header.fixed{gap:.25rem;padding-inline:.4rem}header.fixed #menuBtn{padding:.35rem}header.fixed .lgw img{width:74px;height:auto}header.fixed .hd-prefs{gap:.25rem}header.fixed .tb,header.fixed .hd-prefs .lang-seg,header.fixed .hd-prefs .tt{height:2.4rem}header.fixed a.tb,header.fixed button.tb,header.fixed .hd-prefs .lang-seg,header.fixed .hd-prefs .tt{width:36px}header.fixed .hd-prefs .lang-seg [data-lang]{width:34px!important;height:34px}header.fixed summary.tb{padding-inline:.2rem}header.fixed>.flex-1{justify-content:flex-end;padding-inline:0}}
 @media(max-width:1023px){header.fixed>.flex-1{justify-content:flex-end;padding-inline:0}}
+.lang-seg{cursor:pointer}@media(max-width:639px){header.fixed summary.tb{padding-inline:.2rem}}
