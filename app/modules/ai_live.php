@@ -14,7 +14,7 @@ function ail_edit(int $wid, callable $fn): void
     $h = @fopen(ail_file($wid), 'c+'); if (!$h) return;
     if (flock($h, LOCK_EX)) {
         $s = json_decode((string)stream_get_contents($h), true); $s = is_array($s) ? $s : [];
-        if (($s['d'] ?? '') !== ail_day()) $s = ['d' => ail_day(), 'src' => [], 'ag' => [], 'bad' => 0] + $s;
+        if (($s['d'] ?? '') !== ail_day()) $s = ['d' => ail_day(), 'src' => [], 'ag' => [], 'bad' => 0, 'tl' => []] + $s;
         $s = $fn($s); ftruncate($h, 0); rewind($h); fwrite($h, (string)json_encode($s)); fflush($h); flock($h, LOCK_UN);
     }
     fclose($h);
@@ -32,6 +32,15 @@ function ail_source(string $tool, int $tokenId): string
     return 'other';
 }
 
+function ail_now(string $f): string { return (new DateTime('now', new DateTimeZone(site_timezone())))->format($f); }
+/** شريط تقدّم لدفعة طويلة: يتقدّم وحده مع كل عملية ناجحة من التطبيق نفسه */
+function ail_batch(string $title, int $total, string $tool, int $done, string $src): void
+{
+    ail_edit((int)ws('id'), function (array $s) use ($title, $total, $tool, $done, $src) {
+        $l = array_values(array_filter((array)($s['bt'] ?? []), function ($b) use ($tool, $src) { return time() - (int)$b['t'] < 86400 && !($b['tool'] === $tool && $b['src'] === $src); }));
+        array_unshift($l, ['id' => bin2hex(random_bytes(3)), 'title' => mb_substr($title, 0, 90), 'total' => $total, 'done' => $done, 'tool' => $tool, 'src' => $src, 't' => time()]); $s['bt'] = array_slice($l, 0, 3); return $s;
+    });
+}
 /** بداية أداة. العمليات المتتالية نفسها تُجمع في سطر واحد بعدّاد */
 function ail_start(string $tool, string $agent, int $tokenId): string
 {
@@ -41,7 +50,9 @@ function ail_start(string $tool, string $agent, int $tokenId): string
         foreach (array_slice($ev, 0, 10, true) as $i => $e) if ($e['o'] === $tool && $e['s'] === $src && $now - $e['t'] < 180) { $hit = $i; break; }
         if ($hit !== null) { $e = $ev[$hit]; array_splice($ev, $hit, 1); $e['n']++; $e['t'] = $now; $e['r'] = (int)$e['r'] + 1; } else $e = ['i' => bin2hex(random_bytes(4)), 't' => $now, 'k' => $agent, 'o' => $tool, 's' => $src, 'n' => 1, 'r' => 1, 'b' => 0];
         $id = $e['i']; array_unshift($ev, $e); $s['ev'] = array_slice($ev, 0, 24);
-        $s['src'][$src] = (int)($s['src'][$src] ?? 0) + 1; $s['ag'][$agent] = (int)($s['ag'][$agent] ?? 0) + 1; return $s;
+        $s['src'][$src] = (int)($s['src'][$src] ?? 0) + 1; $s['ag'][$agent] = (int)($s['ag'][$agent] ?? 0) + 1;
+        // لإعادة عرض اليوم (كل 5 دقائق) ولأداء الأسبوع
+        $q = (string)intdiv((int)ail_now('G') * 60 + (int)ail_now('i'), 5); $s['tl'][$q][$agent][$src] = (int)($s['tl'][$q][$agent][$src] ?? 0) + 1; $h = (array)($s['h'][$s['d']][$agent] ?? [0, 0, 0]); $h[0]++; $h[2] = round($h[2] + adk_min($tool), 1); $s['h'][$s['d']][$agent] = $h; ksort($s['h']); $s['h'] = array_slice($s['h'], -14, null, true); return $s;
     });
     return $id === '' ? '' : $wid . ':' . $id;
 }
@@ -49,7 +60,9 @@ function ail_end(string $ref, bool $ok): void
 {
     [$wid, $id] = explode(':', $ref . ':'); if (!(int)$wid || $id === '') return;
     ail_edit((int)$wid, function (array $s) use ($id, $ok) {
-        foreach ((array)($s['ev'] ?? []) as $i => $e) if (($e['i'] ?? '') === $id) { $s['ev'][$i]['r'] = max(0, (int)$e['r'] - 1); $s['ev'][$i]['t'] = time(); if (!$ok) { $s['ev'][$i]['b'] = (int)$e['b'] + 1; $s['bad'] = (int)($s['bad'] ?? 0) + 1; } }
+        foreach ((array)($s['ev'] ?? []) as $i => $e) if (($e['i'] ?? '') === $id) { $s['ev'][$i]['r'] = max(0, (int)$e['r'] - 1); $s['ev'][$i]['t'] = time(); $k = (string)$e['k']; $dd = (string)$s['d']; if ($ok) foreach ((array)($s['bt'] ?? []) as $bi => $bt) if ($bt['tool'] === $e['o'] && $bt['src'] === $e['s'] && $bt['done'] < $bt['total']) { $s['bt'][$bi]['done']++; $s['bt'][$bi]['t'] = time(); break; }
+            if (!$ok && isset($s['h'][$dd][$k])) { $s['h'][$dd][$k][1]++; $s['h'][$dd][$k][2] = max(0, round($s['h'][$dd][$k][2] - adk_min((string)$e['o']), 1)); }
+            if (!$ok) { $s['ev'][$i]['b'] = (int)$e['b'] + 1; $s['bad'] = (int)($s['bad'] ?? 0) + 1; } }
         return $s;
     });
 }
@@ -74,7 +87,7 @@ function ail_label(string $o): string
 }
 function ail_sources(): array
 {
-    return ['chatgpt' => ['ChatGPT', 'openai'], 'claude' => ['Claude', 'claude'], 'whatsapp' => [t('واتساب'), 'whatsapp'], 'assistant' => [t('المساعد الذكي'), ''], 'browser' => [t('إضافة المتصفح'), ''], 'task' => [t('المهام المجدولة'), ''], 'other' => [t('تطبيق مربوط'), '']];
+    return ['chatgpt' => ['ChatGPT', 'openai'], 'claude' => ['Claude', 'claude'], 'whatsapp' => [t('واتساب'), 'whatsapp'], 'assistant' => [t('المساعد الذكي'), ''], 'browser' => [t('إضافة المتصفح'), ''], 'task' => [t('المهام المجدولة'), ''], 'panel' => [t('من المنصة'), ''], 'other' => [t('تطبيق مربوط'), '']];
 }
 /** الوكلاء الذين يحق للعضو رؤية عملهم: قسمهم يعمل وله صلاحية صفحته */
 function ail_agents(): array
@@ -87,7 +100,8 @@ function ail_state(int $wid): array
     foreach ((array)($s['ev'] ?? []) as $e) if (in_array($e['k'] ?? '', $see, true) && $now - (int)$e['t'] < 86400) $ev[] = ['i' => $e['i'], 't' => (int)$e['t'], 'k' => $e['k'], 's' => $e['s'], 'l' => ail_label((string)$e['o']), 'n' => (int)$e['n'], 'b' => (int)$e['b'], 'r' => (int)$e['r'] > 0 && $now - (int)$e['t'] < 120 ? 1 : 0];
     $ag = $day ? array_intersect_key((array)($s['ag'] ?? []), array_flip($see)) : [];
     $last = []; foreach ((array)json_decode((string)@file_get_contents(ai_team_seen_file($wid)), true) as $k => $t) if (in_array($k, $see, true) && $now - (int)$t < 86400) $last[$k] = (int)$t;
-    return ['last' => (object)$last, 'ev' => array_slice($ev, 0, 12), 'src' => (object)($day && count($see) === 8 ? (array)($s['src'] ?? []) : []), 'ag' => (object)$ag, 'n' => array_sum($ag), 'full' => count($see) === 8];
+    $bt = []; foreach ((array)($s['bt'] ?? []) as $b) if (in_array($k = (string)ai_team_tool_agent((string)$b['tool']), $see, true) && $now - (int)$b['t'] < ($b['done'] >= $b['total'] ? 1800 : 21600)) $bt[] = ['id' => $b['id'], 'k' => $k, 'l' => $b['title'], 'd' => (int)$b['done'], 'n' => (int)$b['total'], 't' => (int)$b['t'], 's' => $b['src']];
+    return adk_live($wid, $see) + ['bt' => $bt, 'scr' => (object)adk_screens($wid, $see), 'cel' => adk_wins($wid, $see, (array)($s['ag'] ?? [])), 'last' => (object)$last, 'ev' => array_slice($ev, 0, 12), 'src' => (object)($day && count($see) === 8 ? (array)($s['src'] ?? []) : []), 'ag' => (object)$ag, 'n' => array_sum($ag), 'full' => count($see) === 8];
 }
 
 function ail_panel(int $wid): string
@@ -99,12 +113,21 @@ function ail_panel(int $wid): string
     ob_start(); ?>
 <link rel="stylesheet" href="assets/ai-live.css?v=<?= asset_v('assets/ai-live.css') ?>">
 <section id="ai-live" class="card" aria-label="<?= e(t('البث الحي لعمل الوكلاء')) ?>">
-  <div class="al-top"><span class="al-dot"></span><div><h2 id="al-h" aria-live="polite"></h2><p><?= e(t('كل أمر من ChatGPT أو Claude أو واتساب يظهر هنا لحظة تنفيذه')) ?></p></div><div class="al-num"><b id="al-n"><?= (int)$st['n'] ?></b><span><?= e(t('عملية اليوم')) ?></span></div></div>
-  <ul class="al-src" id="al-src"><?php foreach ($src as $k => $v): $opt = in_array($k, ['browser', 'task', 'other'], true); ?><li data-s="<?= $k ?>"<?= $opt && !isset($used[$k]) ? ' hidden' : '' ?>><i><?= $v[1] !== '' && isset($ic[$v[1]]) ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' . $ic[$v[1]] . '"/></svg>' : ui_icon($fb[$k] ?? 'plug', 'w-5 h-5') ?></i><span><b><?= e($v[0]) ?></b><small></small></span></li><?php endforeach; ?></ul>
+  <div class="al-top"><span class="al-dot"></span><div><h2 id="al-h" aria-live="polite"></h2><p><b><?= e((string)ws('name')) ?></b> · <?= e(t('كل أمر من ChatGPT أو Claude أو واتساب يظهر هنا لحظة تنفيذه')) ?></p></div><div class="al-num"><b id="al-n"><?= (int)$st['n'] ?></b><span><?= e(t('عملية اليوم')) ?></span></div></div>
+  <div class="al-bar" role="toolbar" aria-label="<?= e(t('أدوات الفريق')) ?>">
+    <button type="button" class="al-tb" data-adk="_wait"><?= ui_icon('check', 'w-4 h-4') ?><span><?= e(t('ينتظر موافقتك')) ?></span><em id="al-w" hidden></em></button>
+    <button type="button" class="al-tb" data-adk="_fail"><?= ui_icon('alert', 'w-4 h-4') ?><span><?= e(t('لم يكتمل')) ?></span><em id="al-f" hidden></em></button>
+    <button type="button" class="al-tb" data-adk="_day"><?= ui_icon('clock', 'w-4 h-4') ?><span><?= e(t('أعد عرض اليوم')) ?></span></button>
+    <button type="button" class="al-tb" data-adk="_eve"><?= ui_icon('whatsapp', 'w-4 h-4') ?><span><?= e(t('الملخص المسائي')) ?></span></button>
+    <button type="button" class="al-tb" data-adk="_tv" hidden><?= ui_icon('film', 'w-4 h-4') ?><span><?= e(t('شاشة العرض')) ?></span></button>
+  </div>
+  <div id="al-play" class="al-play" hidden></div><div id="al-bt" class="al-bt" hidden></div><div id="al-tk" class="al-tk" hidden></div>
+  <ul class="al-src" id="al-src"><?php foreach ($src as $k => $v): $opt = in_array($k, ['browser', 'task', 'panel', 'other'], true); ?><li data-s="<?= $k ?>"<?= $opt && !isset($used[$k]) ? ' hidden' : '' ?>><i><?= $v[1] !== '' && isset($ic[$v[1]]) ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' . $ic[$v[1]] . '"/></svg>' : ui_icon($fb[$k] ?? 'plug', 'w-5 h-5') ?></i><span><b><?= e($v[0]) ?></b><small></small></span></li><?php endforeach; ?></ul>
   <ol class="al-feed" id="al-feed"></ol>
   <div class="al-empty" id="al-empty" hidden><p><?= e(t('اربط ChatGPT أو Claude، ثم اطلب أي شيء من المحادثة وشاهد الوكيل المختص ينفّذه هنا.')) ?></p><?php if (page_permission('connect_ai') === null || can((string)page_permission('connect_ai'))): ?><a class="btn-primary" href="<?= e(url('connect_ai')) ?>"><?= e(t('اربط مساعدك')) ?></a><?php endif; ?></div>
 </section>
 <script>window.AIL=<?= json_encode($J, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="assets/ai-live.js?v=<?= asset_v('assets/ai-live.js') ?>"></script>
+<?= adk_shell() ?>
 <?php return (string)ob_get_clean();
 }

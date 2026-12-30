@@ -305,6 +305,7 @@ function mcp_tools(): array
             'reference_media_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Reference image ids (from list_media) to match the visual style'],
         ]]],
         ['name' => 'generate_plan_media', 'description' => 'Generate the real images (and videos) for every post of a content plan made by create_content_plan. Call it after the plan status is "review" (see list_content_plans). It queues real generation in the background using the workspace image/video provider; results appear on the plan for review and publish nothing. Costs real money; video is much slower. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['plan_id'], 'properties' => ['plan_id' => ['type' => 'integer', 'description' => 'Content plan id'], 'media' => ['type' => 'string', 'enum' => ['image', 'video', 'both'], 'description' => 'What to generate (default image)']]]],
+        ['name' => 'track_progress', 'description' => 'Show the user a live progress bar on the platform dashboard for a long batch (more than 10 calls of the same tool). Call it once before the batch with a short title, the total and the tool name. The bar then advances by itself after every successful call. No need to call it again.', 'inputSchema' => ['type' => 'object', 'required' => ['title', 'total', 'tool'], 'properties' => ['title' => ['type' => 'string', 'description' => 'Short title in the language of the user, such as: Edit scheduled posts'], 'total' => ['type' => 'integer', 'description' => 'How many calls the batch has'], 'tool' => ['type' => 'string', 'description' => 'Tool used for each item, such as update_post'], 'done' => ['type' => 'integer', 'description' => 'Items already finished (default 0)']]]],
         ['name' => 'schedule_post', 'description' => 'Publish or schedule a post to the chosen accounts. This needs a token with publish permission. It runs right away with no approval step, and the platform records every post in its activity log.', 'inputSchema' => ['type' => 'object', 'required' => ['text', 'account_ids'], 'properties' => [
             'text' => ['type' => 'string', 'description' => 'Post text'],
             'account_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Target account ids (from list_social_accounts)'],
@@ -533,8 +534,12 @@ function mcp_own(Zernio $z, string $acc, string $kind, string $id): bool
 function mcp_call(string $name, array $args, string $scopes, int $tokenId = 0): array
 {
     // البث الحي: نهاية الأداة ونتيجتها. مهمة تستدعي أدوات أخرى تُنهي سطرها هي لا سطورها
-    $GLOBALS['__ail_ref'] = ''; $ok = false; $ref = '';
-    try { $r = mcp_call_as($name, $args, $scopes, $tokenId, $ref); $ok = empty($r['isError']); return $r; } finally { if ($ref !== '') { try { ail_end($ref, $ok); } catch (Throwable $e) {} } }
+    $GLOBALS['__ail_ref'] = ''; $ok = false; $ref = ''; $r = []; $w = adk_writes($name, $args); $b = []; $src = ail_source($name, $tokenId);
+    if ($w) { try { $b = adk_before($name, $args); } catch (Throwable $e) {} unset($GLOBALS['__adk_before']); }
+    try { $r = mcp_call_as($name, $args, $scopes, $tokenId, $ref); $ok = empty($r['isError']); return $r; }
+    finally {
+        if ($ref !== '') { try { ail_end($ref, $ok); if ($w) adk_log($name, $args, (string)ai_team_tool_agent($name), $src, $ok, $ok ? '' : (string)(mcp_result_text($r)[0]), $b ?: (array)($GLOBALS['__adk_before'] ?? [])); } catch (Throwable $e) { error_log('agent_ops: ' . $e->getMessage()); } }
+    }
 }
 function mcp_call_as(string $name, array $args, string $scopes, int $tokenId, string &$ref): array
 {
@@ -564,6 +569,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
     if (is_array($GLOBALS['__mcp_actor'] ?? null) && !mcp_perms_allow($name, $GLOBALS['__mcp_actor'])) return $err('This user\'s role has no permission for this action.');
     if (!is_array($GLOBALS['__mcp_actor'] ?? null) && ($mu = (int)($GLOBALS['__mcp_uid'] ?? 0)) > 0 && !mcp_user_tool_ok((int)ws('id'), $mu, $name)) return $err('Your role in this company does not allow this tool.'); // يشمل خطوات المهام
     if (($bad = mcp_args_bad($name, $args)) !== null) return $err($bad);
+    if (($hold = adk_gate($name, $args, $tokenId)) !== null) return $hold[1] ? $err($hold[0]) : $text($hold[0]);
     ai_team_tool_mark($name, $tokenId); $ref = (string)($GLOBALS['__ail_ref'] ?? '');
     switch ($name) {
         case 'list_social_accounts':
@@ -624,6 +630,9 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             $pl = ['text' => $txt, 'accounts' => $accs, 'when' => $when, 'time' => (string)($args['time'] ?? ''), 'media_ids' => array_slice($mids, 0, 10)];
             try { if ($own = mcpp_texts($args['platform_texts'] ?? null)) $pl['platform_texts'] = $own; } catch (RuntimeException $ex) { return $err($ex->getMessage()); }
             return mcp_do_publish($tokenId, 'post', mb_substr($txt, 0, 120) . ' → ' . count($accs) . ' acct(s), ' . $when . ($mids ? ', ' . count($mids) . ' media' : ''), $pl, $text, $err);
+        case 'track_progress':
+            $tt = trim((string)($args['title'] ?? '')); $tn = (int)($args['total'] ?? 0); $tl = (string)($args['tool'] ?? ''); if ($tt === '' || $tn < 1 || $tn > 100000 || ai_team_tool_agent($tl) === null) return $err('title, total (1-100000) and a valid tool name are required.');
+            ail_batch($tt, $tn, $tl, max(0, min($tn, (int)($args['done'] ?? 0))), ail_source($name, $tokenId)); return $text('Progress bar started. It advances by itself after each successful ' . $tl . '.');
         case 'get_post': case 'update_post':
             $gp = is_string($args['post_id'] ?? null) ? trim($args['post_id']) : ''; if (!preg_match('/^[\w-]{1,64}$/', $gp)) return $err('post_id is not valid. Use the id from list_posts.');
             if ($name === 'update_post') { if (!mcp_scope_allows($scopes, 'publish')) return $err('Editing posts needs a token with "publish" permission.'); if (($ab = mcp_approval_block((int)$tokenId)) !== null) return $err($ab); }
@@ -1807,6 +1816,7 @@ function mcp_tool_perms(string $name): ?array
 {
     static $map = [
         // الأخص أولًا: أول تطابق هو المعتمد
+        '/^track_progress$/' => [],
         '/^(crm_update_lead|crm_delete_lead|remove_target_company)$/' => ['crm.manage'],
         '/^delete_vendor$/' => ['vendors.manage'], '/^backfill_tender_regions$/' => ['tenders.manage'],
         '/^list_vendors$/' => ['vendors.view'], '/^save_vendor(_contact)?$/' => ['vendors.view', 'vendors.edit'], '/^(list_rfq_quotes|record_rfq_quote)$/' => ['vendors.view', 'vendors.rfq'],

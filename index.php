@@ -136,6 +136,8 @@ if (!in_array($page, $noWorkspacePages, true) && !current_workspace()) {
     redirect(url('workspaces'));
 }
 
+// مشهد الوكلاء في كل تبويب يبقى على شركة ذلك التبويب، ولو فُتحت شركة أخرى في تبويب ثانٍ
+if ($page === 'dashboard' && current_user() && in_array($_GET['ajax'] ?? '', ['aiteam', 'desk'], true)) adk_bind((int)in_str($_GET, 'w', 12));
 // بوابة الوصول (deny-by-default): أي صفحة تشغيلية لازم شركتها تكون معتمدة + اشتراكها سليم + مش موقوفة.
 // الفرض في السيرفر مش بإخفاء الواجهة بس — بيغطي الروابط المباشرة و AJAX. استثناء المدير وقت دخوله المؤقت (مسجّل).
 if (!in_array($page, $noWorkspacePages, true) && ($cwGate = current_workspace())) {
