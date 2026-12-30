@@ -4,6 +4,8 @@ $_SERVER['HTTP_HOST'] = '127.0.0.1'; ob_start(); chdir(dirname(__DIR__, 2)); req
 $n = 0; $bad = 0; $is = function (string $k, $got, $want) use (&$n, &$bad) { $n++; if ($got !== $want) { $bad++; echo "FAIL $k: ", json_encode($got, JSON_UNESCAPED_UNICODE), ' wanted ', json_encode($want, JSON_UNESCAPED_UNICODE), "\n"; } };
 $is('colors skip gray, white and one-offs', gr_colors('<meta name="theme-color" content="#1B4DD8">#ffffff #ffffff #777777 #777777 #f08a24 #F08A24 #aa0000'), ['#1b4dd8', '#f08a24']);
 $html = ''; foreach (seo50('<html></html>', 'https://a.test', 100, '', '', '', 0, 0, 0) as $z) $is('check is named: ' . $z[0], isset(gr_checks()[$z[0]]), true);
+$is('dashes, emoji and stars removed', gr_clean(['x' => "From Riyadh \u{2014} models **here** \u{1F680}", 'n' => ["9\u{2013}5", "نص \u{2014} آخر\n\nسطر"]]), ['x' => 'From Riyadh, models here', 'n' => ['9-5', "نص، آخر\n\nسطر"]]);
+$is('placeholders hold no data', [preg_match('/^[x.]+@[x.]+$/', gr_fake('Sara A.CEO', true)), preg_match('/^[+0 ]+$/', gr_fake('Sara A.CEO', false)), gr_fake('a1', true) === gr_fake('b7', true)], [1, 1, false]);
 $is('no words, no query', gr_market('SA', [])['n'], 0); $w = 990077; $m = gr_market('SA', ['zzq%']); $is('wildcards are escaped', [$m['n'], $m['tn'], $m['aw']], [0, [], []]);
 $G = ['name' => 'Acme', 'u' => 'https://a.test', 'desc' => 'd', 'svc' => ['One', 'Two'], 'ag' => [['name' => 'Buyer', 'domain' => 'buyer-zz.test', 'why' => '']], 'cp' => [], 'socl' => [], 'adsl' => [], 'mk' => ['tn' => []], 'seo' => ['top' => [['HTTPS', false, '']]],
     'ai' => ['about' => 'About text', 'audience' => 'Who', 'usp' => ['x'], 'qa' => [['Q', 'A']], 'positioning' => 'P', 'industry' => 'I', 'problem' => 'Pr']];
