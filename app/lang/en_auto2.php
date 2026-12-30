@@ -13119,4 +13119,9 @@ Here is your quote: %s
     'تحوّل إلى أخرى' => 'Redirects',
     'مسجّل منذ %s' => 'Since %s',
     "تظهر ردودك هنا بعد إنشائها." => "Your replies appear here once you create them.",
+    "أقسام حسابك" => "Account sections",
+    "بياناتي" => "My details",
+    "البريد وواتساب" => "Email & WhatsApp",
+    "شركاتي" => "My companies",
+    "سجل النشاط" => "Activity log",
 ];
