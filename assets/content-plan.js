@@ -127,13 +127,14 @@
     W.addEventListener('change', dial); setTimeout(dial, 0);
     // خطوات المعالج: شاشة واحدة في المرة، والخطوة الحالية بتتحفظ مع المسودة
     var step = 0, nSteps = $$('[data-step]', W).length;
+    var shown = false;
     function show(i) { step = Math.max(0, Math.min(nSteps - 1, i));
       $$('[data-step]', W).forEach(function (x) { x.classList.toggle('hidden', +x.dataset.step !== step); });
       $$('[data-go]', W).forEach(function (b) { var k = +b.dataset.go; b.classList.toggle('on', k === step); b.classList.toggle('done', k < step); if (b.closest('ol, ul, nav')) { if (k === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); } b.firstChild.textContent = k < step ? '✓' : k + 1; });
       $('#cp-back').classList.toggle('invisible', !step); $('#cp-next').classList.toggle('hidden', step === nSteps - 1); $('#cp-go').classList.toggle('hidden', step !== nSteps - 1);
       var pf = $('#cp-progfill'), pn = $('#cp-progn'); if (pf) pf.style.width = ((step + 1) / nSteps * 100) + '%'; if (pn) pn.textContent = (step + 1) + ' / ' + nSteps;
       if (step === nSteps - 1) summary(); if (step === 3) lprev(); if (typeof previewMock === 'function') try { previewMock(collect()); } catch (e) {} try { sessionStorage.setItem(key + '_s', step); } catch (e) {}
-      var f = $('[data-step="' + step + '"] textarea, [data-step="' + step + '"] input:not([type=hidden]):not(.sr-only)', W); if (step >= 2) f = $('[data-step="' + step + '"] h2', W); if (f) f.focus({ preventScroll: true }); window.scrollTo({ top: W.offsetTop - 80, behavior: 'smooth' }); }
+      var f = $('[data-step="' + step + '"] textarea, [data-step="' + step + '"] input:not([type=hidden]):not(.sr-only)', W); if (step >= 2) f = $('[data-step="' + step + '"] h2', W); if (f) f.focus({ preventScroll: true }); if (shown) window.scrollTo({ top: W.offsetTop - 80, behavior: 'smooth' }); shown = true; }
     // الخطأ يبقى تحت الحقل نفسه حتى يُصلَح
     function errAt(el, m) { var o = el.parentNode.querySelector('.cpl-err'); if (!o) { o = document.createElement('span'); o.className = 'cpl-err'; el.parentNode.insertBefore(o, el.nextSibling); } if (!o.id) o.id = 'cp-e-' + el.name; o.hidden = !m; o.textContent = m || '';
       if (m) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', o.id); } else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); } return !m; }

@@ -13118,4 +13118,5 @@ Here is your quote: %s
     'عمر النطاق' => 'Domain age',
     'تحوّل إلى أخرى' => 'Redirects',
     'مسجّل منذ %s' => 'Since %s',
+    "تظهر ردودك هنا بعد إنشائها." => "Your replies appear here once you create them.",
 ];

@@ -138,7 +138,7 @@ render(t('سجل النشر'), 'post_log', function () use ($gone, $may, $rows, 
     <?php $lastDay = ''; foreach ($rows as $r): $act = (string)$r['action']; $x = $parse($act, (string)$r['details']); $day = fmt_date($r['created_at'], 'Y-m-d');
       if ($day !== $lastDay): $lastDay = $day; ?>
         <h2 class="adx-day"><?= e($day === $today ? t('اليوم') : ($day === $yest ? t('أمس') : $wd[(int)fmt_date($r['created_at'], 'w')] . ' ' . fmt_date($r['created_at'], 'd/m/Y'))) ?></h2>
-      <?php endif; $m = $act === 'post.approval_request' ? '' : $x['mode']; $at = ''; if ($x['at'] !== '') { try { $at = (new DateTime($x['at'], $tz))->setTimezone($tz)->format('d/m/Y h:i A'); } catch (Throwable $e) {} }
+      <?php endif; $m = $act === 'post.approval_request' ? '' : $x['mode']; $at = ''; if ($x['at'] !== '') { try { $at = (new DateTime($x['at'], $tz))->setTimezone($tz)->format('d/m/Y h:i A'); if (lang() === 'ar') $at = strtr($at, ['AM' => 'ص', 'PM' => 'م']); } catch (Throwable $e) {} }
       $who = $r['name'] ?: t('النظام'); ?>
       <div class="flex items-start gap-3 px-4 py-3 text-sm border-t border-ink-100">
         <?= $r['name'] ? avatar(null, $r['name'], 'w-8 h-8') : '<span class="w-8 h-8 rounded-full bg-ink-100 text-ink-500 grid place-items-center shrink-0">' . ui_icon('gear', 'w-4 h-4') . '</span>' ?>

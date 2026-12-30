@@ -148,9 +148,9 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($pq, 
     ?>
     <header class="ui-head">
       <div><p><?= e($canManage ? t('أداء الفريق والمصادر والحملات والعمولات في الفترة المختارة.') : t('أرقامك في الفترة المختارة. تقارير الشركة كلها لمدير العملاء.')) ?></p></div>
-      <div class="flex flex-wrap gap-2 no-print"><?php if ($canManage && $period === 'month'): ?><button type="button" class="btn-ghost" id="rp-goals-b" aria-expanded="false" aria-controls="rp-goals"><?= ui_icon('chart', 'w-4 h-4') ?><?= e(t('الأهداف الشهرية')) ?></button><?php endif; ?>
+      <?php pa_start(); ?><div class="flex flex-wrap gap-2 no-print"><?php if ($canManage && $period === 'month'): ?><button type="button" class="btn-ghost" id="rp-goals-b" aria-expanded="false" aria-controls="rp-goals"><?= ui_icon('chart', 'w-4 h-4') ?><?= e(t('الأهداف الشهرية')) ?></button><?php endif; ?>
       <?php if ($canManage): ?><a href="<?= e(url('crm_reports', $pq + ['export' => 'csv'])) ?>" class="btn-ghost" download><?= ui_icon('download', 'w-4 h-4') ?>CSV</a><?php endif; ?>
-      <button type="button" class="btn-ghost" id="rp-print"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('طباعة أو PDF')) ?></button></div>
+      <button type="button" class="btn-ghost" id="rp-print"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('طباعة أو PDF')) ?></button></div><?php pa_end(); ?>
     </header>
     <nav class="ui-tabs" aria-label="<?= e(t('الفترة')) ?>"><?php foreach ($periods as $k => $v): ?><a href="<?= e(url('crm_reports', ['period' => $k])) ?>"<?= $k === $period ? ' class="on" aria-current="page"' : '' ?>><?= e($v) ?></a><?php endforeach; ?><button type="button" popovertarget="rp-cp"<?= $period === 'custom' ? ' class="on" aria-current="page"' : '' ?>><?= e($period === 'custom' ? $perL : t('فترة أخرى')) ?></button></nav>
     <form id="rp-cp" popover method="get" action="index.php" class="m-0 w-[min(320px,92vw)] rounded-2xl border border-ink-200 bg-white p-4 shadow-2xl space-y-3 text-sm" data-no-ajax><input type="hidden" name="p" value="crm_reports"><input type="hidden" name="period" value="custom">
@@ -234,8 +234,8 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($pq, 
       <p class="text-[11px] text-ink-500 mb-3"><?= e(t('من أين جاء العملاء المسجّلون في هذه الفترة، وكم منهم أصبح عميلًا فعليًا. ركّز على المصدر الأعلى نسبة.')) ?></p>
       <?php $ours = ['manual' => 1, 'import' => 1, 'reveal' => 1, 'tender' => 1]; usort($srcRows, function ($a, $b) use ($ours) { return isset($ours[$a['source']]) <=> isset($ours[$b['source']]) ?: $b['n'] <=> $a['n']; }); $grp = null; ?>
       <div class="space-y-2"><?php $mx = max(array_column($srcRows, 'n')); foreach ($srcRows as $r): $g = isset($ours[$r['source']]) ? 1 : 0; if ($g !== $grp): $grp = $g; ?><b class="block text-xs text-ink-600 pt-1"><?= e($g ? t('أضفناهم نحن') : t('تواصلوا معنا')) ?> · <?= number_format(array_sum(array_map(function ($x) use ($ours, $g) { return (isset($ours[$x['source']]) ? 1 : 0) === $g ? (int)$x['n'] : 0; }, $srcRows))) ?></b><?php endif; $conv = $r['n'] ? $r['w'] / $r['n'] : 0; ?>
-        <div class="sl-bar grid grid-cols-[120px_1fr_70px_70px] sm:grid-cols-[140px_1fr_90px_90px_110px] items-center gap-3 text-sm">
-          <a class="truncate text-ink-800 hover:underline" href="<?= e(url('prospects', ['src' => $r['source'], 'from' => $locDay($from), 'to' => $locDay($to, -1)])) ?>" title="<?= e(t('عملاء هذا المصدر في الفترة نفسها')) ?>"><?= e($srcL[$r['source']] ?? $r['source']) ?></a>
+        <div class="sl-bar grid rp-srcg items-center gap-3 text-sm">
+          <a class="text-ink-800 hover:underline" href="<?= e(url('prospects', ['src' => $r['source'], 'from' => $locDay($from), 'to' => $locDay($to, -1)])) ?>" title="<?= e(t('عملاء هذا المصدر في الفترة نفسها')) ?>"><?= e($srcL[$r['source']] ?? $r['source']) ?></a>
           <div class="h-2.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full rounded-full bg-brand-500/80" style="width:<?= max(3, round($r['n'] / $mx * 100)) ?>%"></div></div>
           <span class="text-ink-600 text-xs"><?= e(t('العملاء: %s', (int)$r['n'])) ?></span>
           <span class="text-xs font-semibold <?= $r['n'] >= 3 && $conv === $best && $best > 0 ? 'text-lime-700' : 'text-ink-700' ?>"><?= round($conv * 100) ?>%<?= $r['n'] >= 3 && $conv === $best && $best > 0 ? ' · ' . e(t('الأفضل')) : '' ?></span>

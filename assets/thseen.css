@@ -4426,3 +4426,16 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 #vd .ui-kpis>.ui-kpi{flex:0 0 auto!important;width:max-content!important}}
 #vd .ui-kpis{gap:0!important}#vd .ui-kpis>.ui-kpi{border-radius:0!important}
 @media (max-width:640px){#vd .mk-row :has(>.vu-star){align-items:flex-start!important}}
+/* ترويسة الصفحة: العنوان ثم وصفه، والأزرار بجوارهما على سطر العنوان */
+.pg-head.has-d{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem 1.25rem;align-items:start;margin-bottom:1.25rem}
+.pg-head.has-d>h1,.pg-desc{grid-column:1}.pg-head.has-d>.pg-acts{grid-column:2;grid-row:1/span 2;justify-content:flex-end}
+.pg-head.has-d:has(>.pg-acts:empty)>:is(h1,.pg-desc){grid-column:1/-1}
+.pg-desc p{margin:0;font-size:.92rem;line-height:1.65;color:rgb(var(--ink-600));max-width:72ch;text-wrap:pretty}
+@media (max-width:640px){.pg-head.has-d{grid-template-columns:minmax(0,1fr)}.pg-head.has-d>.pg-acts{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:.65rem}}
+.rp-srcg{grid-template-columns:minmax(0,1.3fr) minmax(3rem,1fr) auto 2.6rem}@media(min-width:640px){.rp-srcg{grid-template-columns:13rem 1fr 6rem 5rem 7rem}}
+@media(min-width:1024px){.cap-src{grid-template-columns:12rem minmax(0,1fr) 3rem 3.5rem}}
+.wa-act :is(a,button){padding-inline:.4rem;white-space:nowrap}
+.fx-fi{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;opacity:0;pointer-events:none}
+.fx-file{display:flex;align-items:center;gap:.75rem;min-height:44px;padding:.35rem;border:1px solid rgb(var(--ink-300));border-radius:.75rem;background:rgb(var(--surface));cursor:pointer;font-size:.875rem;color:rgb(var(--ink-600));min-width:0}
+.fx-file b{flex:none;padding:.35rem .8rem;border-radius:.5rem;background:rgb(var(--ink-100));color:rgb(var(--ink-900));font-weight:600}.fx-file bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fx-file:hover{border-color:rgb(var(--ink-400))}.fx-fi:focus-visible+.fx-file{outline:2px solid rgb(var(--brand-600));outline-offset:2px}
