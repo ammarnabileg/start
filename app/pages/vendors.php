@@ -758,6 +758,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
         <div data-pane="info" id="vd-p-info" role="tabpanel" aria-labelledby="vd-tb-info">
         <form id="vd-f" class="vd-form" data-no-ajax>
           <input type="hidden" name="id">
+          <div class="vd-cs"><div>
           <section class="vd-sec"><h4><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('الهوية والتواصل')) ?></h4>
           <div class="grid sm:grid-cols-2 gap-3">
             <label class="pr-fl"><input name="name" maxlength="190" placeholder=" " dir="auto"><span><?= e(t('اسم الشركة')) ?></span></label>
@@ -768,7 +769,6 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
             <label class="pr-fl"><input name="country" maxlength="80" placeholder=" " dir="auto"><span><?= e(t('الدولة')) ?></span></label>
             <label class="pr-fl"><input name="city" maxlength="80" placeholder=" " dir="auto"><span><?= e(t('المدينة')) ?></span></label>
           </div></section>
-          <section class="vd-sec vb" id="vd-brief" aria-labelledby="vb-t" hidden><h4 id="vb-t"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('نبذة عن الشركة')) ?><span class="vb-tb"><?php if ($canEdit): ?><button type="button" class="vb-bt" id="vb-ed"><?= ui_icon('pencil', 'w-4 h-4') ?><?= e(t('تعديل')) ?></button><?php if (can('ai.use')): ?><button type="button" class="vb-bt ai" id="vb-ai" title="<?= e(t('يبحث في الويب ويكتب نبذة بمصادرها. يستهلك من رصيد الذكاء الاصطناعي.')) ?>">AI</button><?php endif; ?><?php endif; ?><button type="button" id="vb-re" hidden title="<?= e(t('قراءة الموقع من جديد')) ?>" aria-label="<?= e(t('قراءة الموقع من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></button></span></h4><div id="vb-b" aria-live="polite"></div></section>
           <section class="vd-sec"><h4><?= ui_icon('layers', 'w-4 h-4') ?><?= e(t('الخدمات والمنتجات')) ?></h4>
           <div><p class="vd-lbl"><?= e(t('ماذا يوفّر من خدماتك ومنتجاتك؟')) ?></p>
             <div class="relative" id="vd-pk">
@@ -778,6 +778,8 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
                 <div class="vd-ms-list" id="vd-pk-list"></div>
                 <button type="button" id="vd-svc-add" class="vd-pk-add hidden"></button>
               </div></div><div class="vd-via" id="vd-via" hidden></div></div></section>
+          </div><div>
+          <section class="vd-sec vb" id="vd-brief" aria-labelledby="vb-t" hidden><h4 id="vb-t"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('نبذة عن الشركة')) ?><span class="vb-tb"><?php if ($canEdit): ?><button type="button" class="vb-bt" id="vb-ed"><?= ui_icon('pencil', 'w-4 h-4') ?><?= e(t('تعديل')) ?></button><?php if (can('ai.use')): ?><button type="button" class="vb-bt ai" id="vb-ai" title="<?= e(t('يبحث في الويب ويكتب نبذة بمصادرها. يستهلك من رصيد الذكاء الاصطناعي.')) ?>">AI</button><?php endif; ?><?php endif; ?><button type="button" id="vb-re" hidden title="<?= e(t('قراءة الموقع من جديد')) ?>" aria-label="<?= e(t('قراءة الموقع من جديد')) ?>"><?= ui_icon('refresh', 'w-4 h-4') ?></button></span></h4><div id="vb-b" aria-live="polite"></div></section>
           <section class="vd-sec"><h4><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('التقييم والملاحظات')) ?></h4>
           <div>
             <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
@@ -785,6 +787,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
           </div>
           <label class="pr-fl block w-full"><textarea name="notes" rows="3" maxlength="4000" class="w-full" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
           </section>
+          </div></div>
           <p class="vd-meta" id="vd-meta"></p>
           <div class="vd-foot"><button class="btn-primary" title="Ctrl+S"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('حفظ')) ?></button><span class="vd-dirty" id="vd-dirty" role="status" hidden><?= e(t('تغييرات غير محفوظة')) ?></span><button type="button" id="vd-del" class="ms-auto text-xs text-ink-400 hover:text-red-600 hidden"><?= e(t('حذف الشركة')) ?></button></div>
         </form>
