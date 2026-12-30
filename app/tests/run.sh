@@ -55,6 +55,7 @@ php "$T/site/app/tests/ai_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[30
 php "$T/site/app/tests/capture_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/forms_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/team_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/applogin_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/admin_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796 php "$T/site/app/tests/cron_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/comp_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
