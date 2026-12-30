@@ -110,7 +110,7 @@ function hfw_write(array $e): ?array
     $res = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $facts]], 1600, 'cp_plan');
     $j = function_exists('kb_parse_json') ? kb_parse_json((string)($res['text'] ?? '')) : json_decode((string)($res['text'] ?? ''), true);
     if (!is_array($j) || trim((string)($j['ar'] ?? '')) === '') return null;
-    return ['headline' => mb_substr(trim((string)($j['headline'] ?? $r['id'])), 0, 110), 'linkedin' => trim((string)$j['ar']) . "\n\n———\n\n" . trim((string)($j['en'] ?? '')),
+    return ['headline' => mb_substr(trim((string)($j['headline'] ?? $r['id'])), 0, 110), 'linkedin' => trim((string)$j['ar']) . "\n\n...\n\n" . trim((string)($j['en'] ?? '')),
         'x' => mb_substr(trim((string)($j['x'] ?? '')), 0, 560), 'topic' => ['title' => $r['id'], 'angle' => $what, 'url' => $url, 'source' => 'huggingface']];
 }
 

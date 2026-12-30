@@ -25,7 +25,7 @@
 
   if (!B) return;
   var S = B.s;
-  function money(c) { return c == null ? '—' : '$' + (c / 100).toFixed(2); }
+  function money(c) { return c == null ? '-' : '$' + (c / 100).toFixed(2); }
 
   // البحث يعيد تحميل الصفحة: زر البحث يقول إن الطلب جارٍ
   var sform = $('#ph-search'); if (sform) sform.addEventListener('submit', function () { var b = $('button.btn-primary', sform); if (!b) return; b.dataset.l = b.textContent; b.textContent = document.documentElement.lang === 'ar' ? 'جارٍ البحث…' : 'Searching…'; b.setAttribute('aria-busy', 'true'); setTimeout(function () { b.disabled = true; }, 0); });

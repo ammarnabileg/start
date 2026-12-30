@@ -58,7 +58,7 @@
     busy(b, true); api({ action: 'log', id: lead().id, kind: 'call', outcome: oc, num: tel.id && tel.id === +lead().id ? tel.n : '', body: ta.value.trim() }).then(function (j) { busy(b, false); if (!j.ok) return fail(j);
       ta.value = ''; ocHide(); toast(j.keep || T.saved); LP.touched(LP.cur()); LP.refresh().then(function () { if (Q.on) qAuto(); }); }).catch(function () { busy(b, false); fail(); }); });
   // أي اتصال (زرار المكالمة، كارت الاتصال، أو C) بيسأل عن النتيجة بدل ما يتسجل أعمى
-  dl.addEventListener('click', function (e) { var qa = e.target.closest('[data-qa]'); if (qa) { var inp = $('pd-p-tk').querySelector('[data-tform] input[name=note]'); if (inp) { inp.value = qa.dataset.qa + (inp.value ? ' — ' + inp.value.replace(/^[^—]*—\s*/, '') : ': '); inp.focus(); } return; }
+  dl.addEventListener('click', function (e) { var qa = e.target.closest('[data-qa]'); if (qa) { var inp = $('pd-p-tk').querySelector('[data-tform] input[name=note]'); if (inp) { inp.value = qa.dataset.qa + (inp.value ? ' · ' + inp.value.replace(/^[^·\u2014]*[·\u2014]\s*/, '') : ': '); inp.focus(); } return; }
     if (e.target.closest('[data-kind="call"]')) { e.stopImmediatePropagation(); e.preventDefault(); return ocShow(); }
     var a = e.target.closest('#pd-contact a[data-log="call"]'); if (a && !e.target.closest('[data-copy]')) { e.stopPropagation(); setTimeout(ocShow, 300); }
     var s = e.target.closest('[data-stg="lost"]'); if (s && lead().stage !== 'lost') { e.stopImmediatePropagation(); $('pd-lost').classList.remove('hidden'); }

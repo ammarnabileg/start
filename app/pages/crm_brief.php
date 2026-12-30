@@ -51,14 +51,14 @@ render(t('الموجز اليومي'), 'crm_brief', function () use ($B, $sum, $
   <?php if (!$B): ?>
   <div class="ds-state ds-state--error" role="alert"><span class="ds-state-ico"><?= ui_icon('alert', 'w-6 h-6') ?></span><b class="ds-state-title"><?= e(t('تعذّر تحميل الموجز')) ?></b><p class="ds-state-text"><?= e(t('حدث خطأ أثناء قراءة بيانات العملاء. حاول مرة أخرى بعد قليل.')) ?></p><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('crm_brief', $scopeAll ? ['scope' => 'all'] : [])) ?>"><?= e(t('إعادة المحاولة')) ?></a></div></div>
   </div><?php return; endif;
-    $f = function ($v) { return $v === null ? '—' : number_format($v); }; ?>
+    $f = function ($v) { return $v === null ? '-' : number_format($v); }; ?>
   <div class="ui-kpis sl-k6">
     <a href="#bf-meet" class="ui-kpi"><b><?= $f($T['meetings']) ?></b><span><?= e(t('اجتماعات اليوم')) ?></span></a>
     <a href="#bf-late" class="ui-kpi"><b class="<?= $nO ? 'text-red-600' : '' ?>"><?= $f($nO) ?></b><span><?= e(t('متابعات ومهام متأخرة')) ?></span></a>
     <a href="#bf-stuck" class="ui-kpi"><b><?= $f($T['stuck']) ?></b><span><?= e(t('صفقات متوقفة')) ?></span></a>
     <a href="<?= e(url('prospects', ['from' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d')])) ?>" class="ui-kpi"><b><?= $f($xtra['new']) ?></b><span><?= e(t('عملاء جدد اليوم')) ?></span></a>
     <a href="<?= e(url('forms')) ?>" class="ui-kpi"><b><?= $f($xtra['forms']) ?></b><span><?= e(t('ردود النماذج اليوم')) ?></span></a>
-    <div class="ui-kpi"><b><bdi><?= e($xtra['pipe'] === null ? '—' : $cur($xtra['pipe'])) ?></bdi></b><span><?= e(t('القيمة المكتوبة للعملاء المفتوحين')) ?></span></div>
+    <div class="ui-kpi"><b><bdi><?= e($xtra['pipe'] === null ? '-' : $cur($xtra['pipe'])) ?></bdi></b><span><?= e(t('القيمة المكتوبة للعملاء المفتوحين')) ?></span></div>
   </div>
 
   <?php if ($sum !== ''): ?>

@@ -437,7 +437,7 @@
   function hint() {
     var el = $('#cp-hint'), m = ($('.mode:checked') || {}).value || '', qh = $('#cp-qhelp'); if (!el) return;
     var t = (P.hint || {})[m] || '';
-    if (m === 'queue' && qInfo) t = qInfo.has ? (qInfo.next ? P.qNext.replace('%s', full(new Date(qInfo.next))) + (isBlack(new Date(qInfo.next)) ? ' — ' + P.qBlack : '') : t) : P.qNone;
+    if (m === 'queue' && qInfo) t = qInfo.has ? (qInfo.next ? P.qNext.replace('%s', full(new Date(qInfo.next))) + (isBlack(new Date(qInfo.next)) ? ' · ' + P.qBlack : '') : t) : P.qNone;
     if (P.appr && m !== 'draft') t = (t ? t + ' ' : '') + P.apprNote;
     el.textContent = t; el.classList.toggle('hidden', !t); el.classList.toggle('!text-amber-700', m === 'queue' && !!qInfo && (!qInfo.has || (qInfo.next && isBlack(new Date(qInfo.next)))));
     if (qh) qh.classList.toggle('hidden', m !== 'queue');

@@ -74,7 +74,7 @@ function frm_revs(int $wid, string $fid): array
 function frm_changes(array $a, array $b, array $names): string
 {
     $o = []; $add = function (array $x) use (&$o) { $o[] = note_list($x, ''); };
-    $ft = function ($x, $y): array { $c = function ($v) { $v = (string)$v; return $v === '' ? '—' : note_raw(mb_substr($v, 0, 80)); }; return [': ', note('من %s إلى %s', $c($x), $c($y))]; };
+    $ft = function ($x, $y): array { $c = function ($v) { $v = (string)$v; return $v === '' ? '-' : note_raw(mb_substr($v, 0, 80)); }; return [': ', note('من %s إلى %s', $c($x), $c($y))]; };
     foreach (['title' => 'العنوان', 'limit' => 'أقصى عدد للردود', 'close_at' => 'تاريخ الإغلاق'] as $k => $l) if ((string)($a[$k] ?? '') !== (string)($b[$k] ?? '')) $add(array_merge([note($l)], $ft($a[$k] ?? '', $b[$k] ?? '')));
     if ((int)$a['owner'] !== (int)$b['owner']) $add(array_merge([note('مالك النموذج')], $ft($names[(int)$a['owner']] ?? '', $names[(int)$b['owner']] ?? '')));
     foreach (['on' => 'استقبال الردود', 'lead' => 'إضافة المُرسِل إلى العملاء', 'nm' => 'بريد عند وصول رد', 'cf' => 'رسالة تأكيد للمُرسِل'] as $k => $l) if (empty($a[$k]) !== empty($b[$k])) $add([note($l), ': ', note(empty($b[$k]) ? 'أُوقف' : 'فُعّل')]);

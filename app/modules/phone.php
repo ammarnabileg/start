@@ -295,7 +295,7 @@ function ph_e164(string $s): string
 
 function ph_money_cents($cents): string
 {
-    if (!is_numeric($cents)) return '—';
+    if (!is_numeric($cents)) return '-';
     return '$' . number_format(((int)$cents) / 100, 2);
 }
 

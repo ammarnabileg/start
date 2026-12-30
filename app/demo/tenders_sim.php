@@ -103,7 +103,7 @@ function demo_tenders_build(): void
         $pub = $now - mt_rand(0, 20) * 86400 - mt_rand(0, 80000);
         $dead = $now + mt_rand(-5, 45) * 86400 + mt_rand(0, 80000); // شوية خلصت عشان الفلاتر يبان فيها فرق
         $ref = (string)(260000000 + $i * 37 + mt_rand(0, 30));
-        $ins->execute(['demo', 9000000 + $i, $ref, 'DEMO-' . $ref, sprintf($fmt, $obj) . ' — ' . $city, $ag, 'إدارة المشتريات', $types[mt_rand(0, 3)],
+        $ins->execute(['demo', 9000000 + $i, $ref, 'DEMO-' . $ref, sprintf($fmt, $obj) . ' · ' . $city, $ag, 'إدارة المشتريات', $types[mt_rand(0, 3)],
             preg_replace('/^(\S+\s\S+).*/u', '$1', $obj), [0, 500, 1000, 1500, 2500][mt_rand(0, 4)], date('Y-m-d H:i:s', $pub), date('Y-m-d H:i:s', $pub + 7 * 86400),
             date('Y-m-d H:i:s', $dead), date('Y-m-d H:i:s', $pub), date('Y-m-d H:i:s', $now), $city, $co, null]);
         $n++;
@@ -139,6 +139,6 @@ function demo_awards_build(): void
             'scope' => 'يشمل العقد ' . $title . ' لصالح ' . $client . '، مع خدمات الدعم والتشغيل طوال مدة العقد. (بيانات تجريبية)',
             'story' => ['أعلن ' . $client . ' ترسية عقد ' . $title . ' على ' . $winner . ' بقيمة ' . $vt . '.', 'هذه ترسية تجريبية لأغراض العرض فقط، وليست خبرًا حقيقيًا.'],
             'sources' => ['بيانات تجريبية']];
-        $ins->execute(['demo', 8000000 + $i, $co, $title . ' — ' . $client, $client, $winner, $sector, $vt, date('Y-m-d H:i:s', $at), date('Y-m-d H:i:s', $at + 86400), null, json_encode($det, JSON_UNESCAPED_UNICODE)]);
+        $ins->execute(['demo', 8000000 + $i, $co, $title . ' · ' . $client, $client, $winner, $sector, $vt, date('Y-m-d H:i:s', $at), date('Y-m-d H:i:s', $at + 86400), null, json_encode($det, JSON_UNESCAPED_UNICODE)]);
     }
 }

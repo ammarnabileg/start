@@ -189,8 +189,8 @@ render(t('رسايل SMS'), 'sms', function () use ($z, $fx, $gate, $apiError, $
       <?php
       $tile(t('أرقام بتبعت SMS'), $approved . ' / ' . count($smsNumbers), $gate ? t('+ رقمك من الموبايل') : '');
       $tile(t('المحادثات'), count($all) . ($more ? '+' : ''), $unread ? t('%s رسالة جديدة على رقمك', $unread) : ($more ? t('أحدث المحادثات فقط') : ''));
-      $tile(t('لغوا الاشتراك'), !empty($failed['optOuts']) ? '—' : count($optOuts) . (count($optOuts) >= 500 ? '+' : ''), t('مش هيوصلهم رسايل'));
-      $tile(t('تسجيلات محتاجة متابعة'), !empty($failed['regs']) ? '—' : (string)$regPending, !empty($failed['regs']) ? t('تعذّر التحميل') : ($regPending ? t('شوف قسم التسجيل') : t('كله تمام')), $regPending ? 'warn' : '');
+      $tile(t('لغوا الاشتراك'), !empty($failed['optOuts']) ? '-' : count($optOuts) . (count($optOuts) >= 500 ? '+' : ''), t('مش هيوصلهم رسايل'));
+      $tile(t('تسجيلات محتاجة متابعة'), !empty($failed['regs']) ? '-' : (string)$regPending, !empty($failed['regs']) ? t('تعذّر التحميل') : ($regPending ? t('شوف قسم التسجيل') : t('كله تمام')), $regPending ? 'warn' : '');
       ?>
     </div>
 

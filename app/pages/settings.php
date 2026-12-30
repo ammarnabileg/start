@@ -220,7 +220,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
           <select name="timezone" id="st-tz" class="input">
             <?php if ($tzBad): ?><option value="<?= e($tzStored) ?>" data-eff="<?= e($cur) ?>" selected><?= e(t('%s (غير معتمدة، والمستخدم فعليًّا %s)', $tzStored, $cur)) ?></option><?php endif; ?>
             <?php $zg = []; foreach ($zones as $z => $zo) { $zc = $cs[$zoneOf[$z] ?? ''] ?? null; $zn = $zName($z);
-              $zl[$z] = '(' . $offLbl($zo) . ') ' . ($zn !== '' ? $zn . ' — ' . $z : $z . ($zc ? ' — ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : ''));
+              $zl[$z] = '(' . $offLbl($zo) . ') ' . ($zn !== '' ? $zn . ' · ' . $z : $z . ($zc ? ' · ' . (lang() === 'ar' ? $zc['ar'] : $zc['en']) : ''));
               $zg[] = [$z, $zl[$z], $zc ? $zc['ar'] . ' ' . $zc['en'] . ' ' . ($zc['city_ar'] ?? '') : '', $zoneOf[$z] ?? '', in_array($zc['region'] ?? '', ['gulf', 'nile', 'levant', 'maghreb', 'arab'], true) ? 1 : 0]; } ?>
             <?php if (!$tzBad): ?><option value="<?= e($cur) ?>" selected><?= e($zl[$cur]) ?></option><?php endif; ?>
           </select>

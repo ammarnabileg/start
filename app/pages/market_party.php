@@ -26,7 +26,7 @@ render($T($name), 'market_party', function () use ($D, $T, $k, $name, $isCo, $ca
       </div></header>
     <?php if (!$any): echo ui_empty(t('لا بيانات مرصودة بهذا الاسم'), t('قد تظهر عند وصول منافسات أو ترسيات جديدة.'), 'search'); return; endif;
     echo ui_kpis($isCo ? [[number_format($nA), t('ترسية رصدناها')], [number_format($D['part']), t('منافسة تقدّمت إليها')], [number_format($D['won']), t('فازت بها منها')], [number_format($D['wn']), t('جهة تعاقدت معها')]]
-        : [[number_format(count($D['open'])), t('منافسة مفتوحة الآن')], [number_format($D['seen']), t('منافسة رصدناها')], [number_format($nA), t('ترسية رصدناها')], [$D['days'] === null ? '—' : act_days($D['days']), t('المدة المعتادة للتقديم')]]); ?>
+        : [[number_format(count($D['open'])), t('منافسة مفتوحة الآن')], [number_format($D['seen']), t('منافسة رصدناها')], [number_format($nA), t('ترسية رصدناها')], [$D['days'] === null ? '-' : act_days($D['days']), t('المدة المعتادة للتقديم')]]); ?>
     <p class="text-sm text-ink-500 mb-4"><?= e(t('هذه الأرقام مما رصدته المنصة من مصادرها، وليست كل نشاط هذه الجهة أو الشركة.')) ?></p>
     <div class="mp-g"><div class="grid gap-4 min-w-0">
       <?php if ($D['open']) $list(t('المفتوحة الآن'), array_map(fn($r) => [url('tenders', ['all' => 1, 'open' => (int)$r['id']]), $T($r['name']), $T($r['activity']), fmt_date($r['deadline'], 'd/m/Y')], array_slice($D['open'], 0, 20)), count($D['open']), count($D['open']) > 20 ? '<a class="link" href="' . e(url('tenders', ['all' => 1, 'q' => $name])) . '">' . e(t('عرض الكل')) . '</a>' : null);

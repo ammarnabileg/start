@@ -329,7 +329,7 @@ function ai_humanize_rules(): string
         . "- No staged openers or run-ups: 'Let's dive in', 'Here's the thing', 'Honestly?', 'في عالم اليوم', 'هل تعلم؟', 'دعنا نستكشف'. Start with the point.\n"
         . "- No deep-sounding sayings ('at its core', 'the real question', 'في جوهره', 'الحقيقة أن') and no arguing with objections nobody raised.\n"
         . "- Do not force lists of three. Use as many items as the facts have. Vary sentence openings and length.\n"
-        . "- Do not use em dashes (-) or en dashes (-) as connectors; use a period, comma, colon or parentheses.\n"
+        . "- Never type a long dash (U+2014 or U+2013) anywhere. Do not replace it with a colon every time either: use a period, a comma, 'and' / 'و', and now and then .. or ... where a person would pause. At most one colon in a short text.\n"
         . "- No inflated or sales words: pivotal, crucial, robust, seamless, elevate, unlock, testament, landscape, vibrant, nestled, breathtaking, 'رحلة', 'شغف', 'استثنائي', 'لا مثيل له', 'نقلة نوعية', 'يأخذك إلى آفاق'. Say what the thing is and what it does.\n"
         . "- No significance padding ('marks a pivotal moment', 'reflects a broader trend', 'the future looks bright', 'يمثل علامة فارقة'). End on the last concrete fact.\n"
         . "- Prefer simple verbs (is, has / هو، لديه) over 'serves as', 'boasts', 'يُعد بمثابة', 'يتميز بكونه'.\n"
@@ -342,13 +342,7 @@ function ai_humanize_rules(): string
 function ai_humanizer_skill(): string { static $s = null; if ($s === null) $s = (string)@file_get_contents(__DIR__ . '/prompts/humanizer.md'); return $s; }
 
 /** تنظيف حتمي بعد الذكاء الاصطناعي: الشرط الطويلة لفواصل (خارج الروابط والكود) */
-function ai_strip_dashes(string $t): string
-{
-    $t = preg_replace('/(\d)\s*[—–]\s*(\d)/u', '$1-$2', $t); // نطاقات أرقام 9–5 تفضل نطاق
-    $t = preg_replace('/\s*[—–]\s*/u', '، ', $t);
-    $t = preg_replace('/ -- /u', '، ', $t);
-    return preg_replace('/(^|\n)، /u', '$1', $t);
-}
+function ai_strip_dashes(string $t): string { return no_dash(str_replace(' -- ', " \u{2014} ", $t)); }
 
 function ai_with_style(array $messages, string $task): array
 {
@@ -621,7 +615,7 @@ function ai_chat_direct(array $c, array $messages, int $maxTokens): array
         foreach ($r['content'] ?? [] as $b) if (($b['type'] ?? '') === 'text') $text .= $b['text'];
         $u = $r['usage'] ?? [];
         $u['total_tokens'] = (int)($u['input_tokens'] ?? 0) + (int)($u['output_tokens'] ?? 0);
-        return ['text' => trim($text), 'model' => (string)($r['model'] ?? $model), 'usage' => $u, 'finish' => ($r['stop_reason'] ?? '') === 'max_tokens' ? 'length' : (string)($r['stop_reason'] ?? '')];
+        return ['text' => ai_strip_dashes(trim($text)), 'model' => (string)($r['model'] ?? $model), 'usage' => $u, 'finish' => ($r['stop_reason'] ?? '') === 'max_tokens' ? 'length' : (string)($r['stop_reason'] ?? '')];
     }
     // OpenAI، و Gemini من خلال الواجهة المتوافقة مع OpenAI
     $path = $p === 'gemini' ? '/openai/chat/completions' : '/chat/completions';
@@ -630,7 +624,7 @@ function ai_chat_direct(array $c, array $messages, int $maxTokens): array
     // Gemini 2.5/3 بيفكر قبل ما يكتب، والتفكير بيتخصم من نفس الحد فالرد بيطلع مقطوع. بنقلل التفكير ونسيب مساحة (الدفع على اللي اتولّد فعلًا مش على الحد)
     if ($p === 'gemini' && preg_match('/gemini-(2\.5|[3-9])/', $model)) { $body['reasoning_effort'] = preg_match('/flash/', $model) ? 'none' : 'low'; $body['max_tokens'] = $maxTokens + 2048; }
     $r = ai_req($p, 'POST', $path, $key, $body);
-    return ['text' => trim((string)($r['choices'][0]['message']['content'] ?? '')), 'model' => (string)($r['model'] ?? $model), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
+    return ['text' => ai_strip_dashes(trim((string)($r['choices'][0]['message']['content'] ?? ''))), 'model' => (string)($r['model'] ?? $model), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
 }
 
 /**
@@ -652,7 +646,7 @@ function ai_chat(array $messages, int $maxTokens = 900, string $task = 'assistan
         try {
             $sent = false;
             if ($onDelta) {
-                $r = ai_stream($c, $messages, $maxTokens, function ($d) use ($onDelta, &$sent) { $sent = true; $GLOBALS['ai_seen'] = microtime(true); $onDelta($d); });
+                $r = ai_stream($c, $messages, $maxTokens, function ($d) use ($onDelta, &$sent) { $sent = true; $GLOBALS['ai_seen'] = microtime(true); $onDelta(is_string($d) ? str_replace(["\u{2014}", "\u{2013}"], '-', $d) : $d); });
             } else {
                 $r = $c['provider'] === 'openrouter' ? ai_chat_openrouter($c, $messages, $maxTokens) : ai_chat_direct($c, $messages, $maxTokens);
             }
@@ -696,7 +690,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
             foreach (array_slice(array_chunk($rest, 3), 0, 6 - count($bodies)) as $g) $bodies[] = $mk($g, true);
         }
         [$r, $last] = ai_http_race($c['credentials']['api_key'], $bodies, (int)($GLOBALS['ai_race_t'] ?? 110), $GLOBALS['ai_race_ok'] ?? null, $first, (float)($GLOBALS['ai_race_gap'] ?? (!empty($c['settings']['or_model']) ? 40.0 : 8.0)));
-        if ($r) return ['text' => trim((string)$r['choices'][0]['message']['content']), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
+        if ($r) return ['text' => ai_strip_dashes(trim((string)$r['choices'][0]['message']['content'])), 'model' => (string)($r['model'] ?? ''), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
         $groups = [];
     }
     foreach ($groups as $gi => $group) {
@@ -712,7 +706,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
             ], 90);
             $text = trim((string)($r['choices'][0]['message']['content'] ?? ''));
             if ($text === '') { $last = new AiException(t('الموديل رجع رد فاضي.')); continue; }
-            return ['text' => $text, 'model' => (string)($r['model'] ?? $group[0]), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
+            return ['text' => ai_strip_dashes($text), 'model' => (string)($r['model'] ?? $group[0]), 'usage' => $r['usage'] ?? [], 'finish' => (string)($r['choices'][0]['finish_reason'] ?? '')];
         } catch (AiException $e) {
             if ($e->getCode() === AI_LATE) { $last = $last ?: $e; break; }
             $last = $e;
@@ -772,14 +766,14 @@ function ai_web_claude(array $c, string $sys, string $q, int $maxTokens, int $us
         if ($ty === 'web_search_tool_result') { $text = ''; $cite = []; foreach ((array)$b['content'] as $x) if (is_array($x) && isset($x['url'])) $found[] = $x; } // ما كُتب قبل آخر بحث تمهيد لا إجابة
         elseif ($ty === 'text') { $text .= $b['text']; foreach ($b['citations'] ?? [] as $x) $cite[] = $x; } }
     $use = ['input_tokens' => $in, 'output_tokens' => $out]; $p = ai_model_price($model) ?: ['in' => 5, 'out' => 15]; $use['cost'] = ($p['in'] * $in + $p['out'] * $out) / 1e6 + $n * 0.01; // البحث 10 دولارات لكل ألف
-    return ['text' => $found ? trim($text) : '', 'src' => ai_web_src($cite ?: array_slice($found, 0, 5)), 'model' => $model, 'usage' => $use, 'provider' => 'anthropic'];
+    return ['text' => $found ? ai_strip_dashes(trim($text)) : '', 'src' => ai_web_src($cite ?: array_slice($found, 0, 5)), 'model' => $model, 'usage' => $use, 'provider' => 'anthropic'];
 }
 function ai_web_or(array $c, string $sys, string $q, int $maxTokens): array
 {
     $ms = !empty($c['settings']['or_model']) ? [$c['settings']['or_model']] : array_slice(array_column(ai_allowed_models((string)($c['settings']['tier'] ?? 'cheap')), 'id'), 0, 3); if (!$ms) throw new AiException(t('مفيش موديلات متاحة في المستوى ده. وسّع المستوى من صفحة التكاملات.'));
     $r = ai_http('POST', '/chat/completions', $c['credentials']['api_key'], ['models' => $ms, 'messages' => [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $q]], 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'reasoning' => ['effort' => 'low', 'exclude' => true], 'plugins' => [['id' => 'web', 'max_results' => 8]]], 120);
     $m = $r['choices'][0]['message'] ?? []; $src = []; foreach ($m['annotations'] ?? [] as $x) if (($x['type'] ?? '') === 'url_citation') $src[] = $x['url_citation'] ?? [];
-    return ['text' => $src ? trim((string)($m['content'] ?? '')) : '', 'src' => ai_web_src($src), 'model' => (string)($r['model'] ?? $ms[0]), 'usage' => (array)($r['usage'] ?? []), 'provider' => 'openrouter'];
+    return ['text' => $src ? ai_strip_dashes(trim((string)($m['content'] ?? ''))) : '', 'src' => ai_web_src($src), 'model' => (string)($r['model'] ?? $ms[0]), 'usage' => (array)($r['usage'] ?? []), 'provider' => 'openrouter'];
 }
 
 /** تحويل بسيط وآمن للـ Markdown اللي الموديل بيرجعه */
@@ -878,7 +872,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
         });
         $usage['total_tokens'] = ($usage['input_tokens'] ?? 0) + ($usage['output_tokens'] ?? 0);
         if (trim($text) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.'));
-        return ['text' => trim($text), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
+        return ['text' => ai_strip_dashes(trim($text)), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
     }
     // OpenAI و Gemini و OpenRouter: نفس شكل OpenAI
     $parse = function ($d) use (&$text, &$model, &$usage, &$fin, $onDelta) {
@@ -906,7 +900,7 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
             try {
                 ai_stream_request(ai_base('openrouter') . '/chat/completions', ['Authorization: Bearer ' . $key, 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')],
                     ['models' => $group, 'messages' => $messages, 'max_tokens' => $maxTokens + 1024, 'temperature' => 0.3, 'stream' => true, 'usage' => ['include' => true]] + ($gi < count($quick) ? ['reasoning' => ['enabled' => false], 'provider' => ['sort' => 'throughput']] : ['reasoning' => ['effort' => 'low', 'exclude' => true]]), $parse);
-                if ($text !== '') return ['text' => trim($text), 'model' => $model ?: $group[0], 'usage' => $usage, 'finish' => $fin];
+                if ($text !== '') return ['text' => ai_strip_dashes(trim($text)), 'model' => $model ?: $group[0], 'usage' => $usage, 'finish' => $fin];
             } catch (AiException $e) {
                 if ($e->getCode() === AI_LATE) throw $last ?: $e;
                 $last = $e;
@@ -924,5 +918,5 @@ function ai_stream(array $c, array $messages, int $maxTokens, callable $onDelta)
     $auth = $p === 'gemini' ? ['x-goog-api-key: ' . $key, 'Authorization: Bearer ' . $key] : ['Authorization: Bearer ' . $key];
     ai_stream_request(ai_base($p) . $path, $auth, $body, $parse);
     if (trim($text) === '') { $r = ai_chat_direct($c, $messages, $maxTokens); if (trim((string)$r['text']) === '') throw new AiException(t('الموديل رجع ردًا فارغًا. جرّب مرة أخرى أو اختر موديلًا آخر من صفحة المساعد.')); $onDelta($r['text']); return $r; }
-    return ['text' => trim($text), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
+    return ['text' => ai_strip_dashes(trim($text)), 'model' => $model, 'usage' => $usage, 'finish' => $fin];
 }

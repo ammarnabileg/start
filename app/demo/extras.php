@@ -37,9 +37,9 @@ function demo_seed_extras(int $wid, string $ind, array $T): void
     $prod = (array)($T['products'] ?? []);
     $kb = [
         'company' => ['name' => $T['name_ar'] ?? $T['name'], 'industry' => $T['label_ar'] ?? '', 'tagline' => mb_substr((string)($T['desc_ar'] ?? ''), 0, 120), 'about' => (string)($T['desc_ar'] ?? ''),
-            'branches' => ($T['city'] ?? 'الرياض') . ' — الفرع الرئيسي (عنوان تجريبي)', 'service_area' => 'المملكة العربية السعودية ودول الخليج', 'payment' => 'مدى، فيزا، Apple Pay، تحويل بنكي', 'delivery' => 'توصيل خلال 2–4 أيام عمل'],
+            'branches' => ($T['city'] ?? 'الرياض') . '، الفرع الرئيسي (عنوان تجريبي)', 'service_area' => 'المملكة العربية السعودية ودول الخليج', 'payment' => 'مدى، فيزا، Apple Pay، تحويل بنكي', 'delivery' => 'توصيل خلال 2-4 أيام عمل'],
         'contact' => ['website' => 'https://' . strtolower(preg_replace('/[^a-z]/i', '', (string)$T['name'])) . '.example', 'mail' => 'info@' . strtolower(preg_replace('/[^a-z]/i', '', (string)$T['name'])) . '.example', 'phone' => '+966 11 555 0100', 'whatsapp' => '+966 55 501 0100', 'maps' => '', 'social' => 'Instagram, TikTok, X, LinkedIn'],
-        'hours' => ['sat' => '9 ص – 11 م', 'sun' => '9 ص – 11 م', 'mon' => '9 ص – 11 م', 'tue' => '9 ص – 11 م', 'wed' => '9 ص – 11 م', 'thu' => '9 ص – 12 م', 'fri' => '4 م – 12 م', 'notes' => 'مغلق أول أيام العيد'],
+        'hours' => ['sat' => '9 ص - 11 م', 'sun' => '9 ص - 11 م', 'mon' => '9 ص - 11 م', 'tue' => '9 ص - 11 م', 'wed' => '9 ص - 11 م', 'thu' => '9 ص - 12 م', 'fri' => '4 م - 12 م', 'notes' => 'مغلق أول أيام العيد'],
         'services' => ['rows' => array_map(function ($p, $i) { return ['name' => $p, 'price' => (string)(150 + $i * 85) . ' ر.س', 'details' => 'تفاصيل تجريبية عن ' . $p]; }, array_slice($prod, 0, 8), array_keys(array_slice($prod, 0, 8)))],
         'faq' => ['rows' => [['q' => 'ما طرق الدفع المتاحة؟', 'a' => 'مدى وفيزا وApple Pay والتحويل البنكي.'], ['q' => 'كم مدة التوصيل؟', 'a' => 'من يومين إلى أربعة أيام عمل.'], ['q' => 'هل يوجد ضمان؟', 'a' => 'نعم، ضمان سنة على جميع المنتجات.'], ['q' => 'كيف أتواصل مع خدمة العملاء؟', 'a' => 'عبر واتساب أو الهاتف طوال ساعات العمل.']]],
         'focus' => ['text' => 'التركيز هذا الشهر: ' . ($T['campaigns'][0] ?? 'حملة الموسم')],

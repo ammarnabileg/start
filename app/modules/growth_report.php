@@ -54,6 +54,20 @@ function gr_services(): array
     ];
 }
 
+/** نص شكلي تحت التمويه بطول يختلف من شخص إلى آخر: أحرف x وأصفار فقط، ولا علاقة له ببيانات حقيقية */
+function gr_fake(string $seed, bool $mail): string
+{
+    $h = crc32($seed); if (!$mail) return ['+000 00 000 0000', '+000 000 0000', '+00 000 000 0000', '+000 0 000 0000', '+00 00 0000 0000', '000 000 0000'][$h % 6];
+    return str_repeat('x', 3 + $h % 5) . ['', '.' . str_repeat('x', 3 + ($h >> 4) % 6)][($h >> 3) % 2] . '@' . str_repeat('x', 3 + ($h >> 8) % 8) . ['.xxx', '.xx', '.xxx.xx'][($h >> 12) % 3];
+}
+
+/** فحوص أعمق تجريها المنصة من داخل الحساب على كل صفحات الموقع. لا تُجرى هنا، فلا نتيجة لها */
+function gr_deep(): array
+{
+    return [gr_l('سرعة الموقع على الجوال', 'Speed on phones'), gr_l('صفحات لا تفتح', 'Pages that do not open'), gr_l('عناوين صفحات مكررة', 'Duplicate page titles'), gr_l('أوصاف صفحات مكررة', 'Duplicate descriptions'), gr_l('صفحات بلا عنوان رئيسي', 'Pages without a main heading'), gr_l('صفحات قليلة النص', 'Pages with little text'),
+        gr_l('صفحات محوّلة إلى غيرها', 'Redirected pages'), gr_l('ملفات غير آمنة داخل الصفحات', 'Insecure files inside pages'), gr_l('خريطة الموقع (Sitemap)', 'Sitemap'), gr_l('ملف robots.txt', 'robots.txt file'), gr_l('تاريخ انتهاء النطاق', 'Domain expiry date'), gr_l('روابط أساسية تشير إلى صفحة أخرى', 'Canonical links to another page')];
+}
+
 /** أسماء فحوص الموقع الخمسين بلغة الصفحة، وطريقة إصلاح ما يهم منها: [الاسم، الإصلاح] */
 function gr_checks(): array
 {
@@ -155,8 +169,7 @@ function gr_prompt(string $cEn, string $lgEn): string
 function gr_clean($v)
 {
     if (is_array($v)) return array_map('gr_clean', $v); if (!is_string($v)) return $v;
-    $ar = (bool)preg_match('/\p{Arabic}/u', $v); $v = (string)preg_replace('/(\d)\s*[—–]\s*(\d)/u', '$1-$2', $v);
-    $v = (string)preg_replace('/[ \t]*(?:[—–]|(?<=\s)--(?=\s))[ \t]*/u', $ar ? '، ' : ', ', $v);
+    $v = ai_strip_dashes($v);
     $v = (string)preg_replace(['/\*\*|__/', '/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]/u', '/[ \t]{2,}/', '/^[ \t]+|[ \t]+$/m'], ['', '', ' ', ''], $v); return trim($v);
 }
 
@@ -165,9 +178,9 @@ function gr_next(array $G): array
 {
     $o = []; $M = $G['mk']; $L = 'gr_l'; $soon = null;
     foreach ($M['tn'] as $r) { $t = $r['deadline'] ? strtotime((string)$r['deadline']) : 0; if ($t > time() && ($soon === null || $t < $soon[0])) $soon = [$t, $r]; }
-    if ($soon) { $d = max(1, (int)floor(($soon[0] - time()) / 86400)); $o[] = ['file', $L('راجع المنافسة الأقرب إغلاقًا', 'Review the tender that closes first'), gr_days($d) . ': ' . mb_substr((string)$soon[1]['name'], 0, 90), 'market']; }
+    if ($soon) { $d = max(1, (int)floor(($soon[0] - time()) / 86400)); $o[] = ['file', $L('راجع المنافسة الأقرب إغلاقًا', 'Review the tender that closes first'), gr_days($d) . ' .. ' . mb_substr((string)$soon[1]['name'], 0, 90), 'market']; }
     if ($G['ag']) $o[] = ['target', $L('تواصل مع أول شركة في القائمة', 'Contact the first company on the list'), $G['ag'][0]['name'] . ($G['ag'][0]['why'] !== '' ? ': ' . $G['ag'][0]['why'] : ''), 'leads'];
-    $ck = gr_checks(); foreach (['Indexable (no noindex)', 'HTTPS', 'Mobile viewport tag', 'Title tag length', 'Meta description length', 'Single H1 heading', 'og:image', 'Visible email or phone', 'Structured data (Schema)', 'Analytics installed', 'Canonical URL', 'Response time'] as $k) { $bad = false; foreach ($G['seo']['top'] as $z) if ($z[0] === $k && !$z[1]) $bad = true; if ($bad) { $o[] = ['search', $L('أصلح: ', 'Fix: ') . $ck[$k][0], $ck[$k][1], 'site']; break; } }
+    $ck = gr_checks(); foreach (['Indexable (no noindex)', 'HTTPS', 'Mobile viewport tag', 'Title tag length', 'Meta description length', 'Single H1 heading', 'og:image', 'Visible email or phone', 'Structured data (Schema)', 'Analytics installed', 'Canonical URL', 'Response time'] as $k) { $bad = false; foreach ($G['seo']['top'] as $z) if ($z[0] === $k && !$z[1]) $bad = true; if ($bad) { $o[] = ['search', $L('أصلح ', 'Fix ') . $ck[$k][0], $ck[$k][1], 'site']; break; } }
     if (!$G['adsl']) $o[] = ['megaphone', $L('ركّب أداة قياس قبل أي إعلان', 'Install tracking before you advertise'), $L('لم نجد في صفحتك الرئيسية أداة قياس إعلانات، فلن تعرف أي إعلان جاء بعميل.', 'We found no ad tracking on your home page, so you could not tell which ad brought a customer.'), 'ads'];
     if (!$G['socl']) $o[] = ['share', $L('أضف حساباتك إلى الموقع', 'Add your social accounts to the site'), $L('لم نجد في صفحتك الرئيسية رابطًا لأي حساب تواصل.', 'We found no link to any social account on your home page.'), 'content'];
     return array_slice($o, 0, 4);

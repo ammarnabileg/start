@@ -151,7 +151,7 @@ function demo_build_template(string $key, array $T): void
     // الإعلانات: حسابات + حملات بمقاييس يومية (المقاييس بتتحسب للفترة المختارة)
     $adPl = [['facebook', 'Meta Ads'], ['tiktok', 'TikTok Ads'], ['snapchat', 'Snap Ads'], ['linkedin', 'LinkedIn Ads'], ['googleads', 'Google Ads']];
     $adAccs = [];
-    foreach (array_slice($adPl, 0, in_array($key, ['technology'], true) ? 5 : 3) as $i => [$pl, $nm]) { $aid = 'act_' . substr(md5($key . $pl), 0, 10); $adAccs[] = ['id' => $aid, 'name' => $T['name'] . ' — ' . $nm, 'platform' => $pl, 'currency' => 'SAR', 'status' => 'ACTIVE']; $add('ad_accounts', $aid, end($adAccs)); }
+    foreach (array_slice($adPl, 0, in_array($key, ['technology'], true) ? 5 : 3) as $i => [$pl, $nm]) { $aid = 'act_' . substr(md5($key . $pl), 0, 10); $adAccs[] = ['id' => $aid, 'name' => $T['name'] . ' · ' . $nm, 'platform' => $pl, 'currency' => 'SAR', 'status' => 'ACTIVE']; $add('ad_accounts', $aid, end($adAccs)); }
     $camps = $T['campaigns']; $nC = count($camps); $spendDay = $K['spend30'] / 30;
     $ordersDay = (float)$K['orders30'] / 30; $leadsDay = (float)$K['leads30'] / 30; $roas = (float)$K['roas'];
     $nAct = (int)ceil($nC * 0.7);
