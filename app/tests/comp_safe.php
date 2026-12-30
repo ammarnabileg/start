@@ -82,4 +82,12 @@ foreach (['UI_FIXTURES', 'PSI_BASE', 'RDAP_BASE'] as $x) putenv($x); proc_termin
 // 06
 foreach (['http://127.0.0.1/', '10.0.0.5', 'http://[::1]/', 'http://2130706433/', 'http://0x7f.1/', 'http://srv.internal', 'printer.local', 'http://127.1/'] as $u) $is("06 refused $u", comp_url_in($u), null);
 foreach (['zz-shop.com', 'http://3m.com', 'https://1st.example.sa/x', 'localhost.example.com'] as $u) $is("06 kept $u", comp_url_in($u) !== null, true);
+// تبويب «الموقع»: رموز المشكلات، والعنوان المكرر، واستبعاد الصور الزخرفية من العملاء
+$is('page flags', [csv_flags([], 404), csv_flags(['title' => 'A page title here', 'titleLen' => 17, 'desc' => 'd', 'h1n' => 1, 'words' => 300, 'viewport' => true, 'https' => true, 'canonical' => 'x', 'schema' => ['Org'], 'og' => true], 200), csv_flags(['title' => 'A page title here', 'titleLen' => 17, 'desc' => '', 'h1n' => 0, 'words' => 300, 'viewport' => true, 'canonical' => 'x', 'schema' => ['Org'], 'og' => true], 200)], [['broken'], [], ['noDesc', 'noH1']]);
+$is('decorative image is not a client', array_map('cb_decor', ['Partners Background', 'background', 'خلفية', 'Hero overlay', 'Aramco', 'BG Group', 'Bgenerated']), [true, true, true, true, false, false, false]);
+$sv = comp_add($wid, 'ZZ SV', 'https://zz-sv.example.com', '')['id']; cw_row($sv);
+foreach (['' => 200, 'a' => 200, 'gone' => 404] as $pp0 => $hc) $db->prepare('INSERT INTO competitor_pages (competitor_id, url_hash, url, http, title, score, aud, audited_at) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())')->execute([$sv, md5("sv$pp0"), "https://zz-sv.example.com/$pp0", $hc, 'Same title on both', 70, json_encode(['title' => 'Same title on both', 'titleLen' => 18, 'words' => 300])]);
+$pl = array_column(csv_pages($sv), null, 'p'); $is('site pages', [count($pl), $pl['/']['x'][0], in_array('dupTitle', $pl['/a']['x'], true), $pl['/gone']['x'], $pl['/gone']['s']], [3, 'dupTitle', true, ['broken'], null]);
+$is('home only before the full check', array_column(csv_pages(0, ['title' => 'T', 'score' => 50], 'https://zz-sv.example.com/'), 's'), [50]); comp_remove($wid, $sv);
+$is('every flag has its texts', array_filter(csv_texts()['i'], fn($x) => count($x) !== 3), []);
 echo $bad ? "comp_safe: $bad FAILED of $n\n" : "OK competitors: $n checks\n"; exit($bad ? 1 : 0);
