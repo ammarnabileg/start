@@ -4439,3 +4439,7 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 .fx-file{display:flex;align-items:center;gap:.75rem;min-height:44px;padding:.35rem;border:1px solid rgb(var(--ink-300));border-radius:.75rem;background:rgb(var(--surface));cursor:pointer;font-size:.875rem;color:rgb(var(--ink-600));min-width:0}
 .fx-file b{flex:none;padding:.35rem .8rem;border-radius:.5rem;background:rgb(var(--ink-100));color:rgb(var(--ink-900));font-weight:600}.fx-file bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fx-file:hover{border-color:rgb(var(--ink-400))}.fx-fi:focus-visible+.fx-file{outline:2px solid rgb(var(--brand-600));outline-offset:2px}
+@media (max-width:860px){.tnd-tools{display:flex!important;flex-wrap:wrap!important;overflow:visible}.tnd-tools .tnd-search{flex:1 0 100%;width:auto}.tnd-tools>.btn-primary,.tnd-tools>.btn-ghost{flex:1 1 auto;justify-content:center}.tnd-tools .tnd-shown{order:9}}
+@media (max-width:767px){.dz-rail{padding-inline:.35rem}.dz-rail button{width:auto;min-width:4.1rem;padding-inline:.4rem;white-space:nowrap}
+.vd-nm{max-width:100%;width:auto;display:inline-block}#vd b:has(>.vd-nm){white-space:normal;display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .35rem}}
+.wq-k{margin-bottom:1rem}
