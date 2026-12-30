@@ -732,7 +732,7 @@ function ai_chat_openrouter(array $c, array $messages, int $maxTokens): array
  * سؤال يبحث نموذجه في الويب ثم يجيب بمصادره. Claude (أداة web_search) أولًا في الوضع التلقائي، ثم OpenRouter (إضافة web).
  * يرجع text وsrc (روابط المصادر) وcost بالدولار شاملة البحث
  */
-function ai_web(string $sys, string $q, int $maxTokens, string $task): array
+function ai_web(string $sys, string $q, int $maxTokens, string $task, int $uses = 4): array
 {
     $wid = (int)ws('id'); ai_budget_guard($wid);
     $cs = array_values(array_filter(ai_task_chain($task), function ($c) { return in_array($c['provider'], ['anthropic', 'openrouter'], true); }));
@@ -743,7 +743,7 @@ function ai_web(string $sys, string $q, int $maxTokens, string $task): array
     try {
         foreach (array_slice($cs, 0, 3) as $c) {
             try {
-                $r = $c['provider'] === 'anthropic' ? ai_web_claude($c, $sys, $q, $maxTokens) : ai_web_or($c, $sys, $q, $maxTokens);
+                $r = $c['provider'] === 'anthropic' ? ai_web_claude($c, $sys, $q, $maxTokens, $uses) : ai_web_or($c, $sys, $q, $maxTokens);
                 $r['cost'] = ai_log_usage($wid, $task, $c['provider'], (string)$r['model'], $r['usage']);
                 if ($r['text'] !== '') return $r; $err[] = ai_provider_name($c['provider']) . ': ' . t('الموديل رجع رد فاضي.');
             } catch (AiException $e) { $err[] = ai_provider_name($c['provider']) . ': ' . $e->getMessage(); if ($e->getCode() === AI_LATE) break; }
@@ -757,11 +757,11 @@ function ai_web_src(array $l): array
     $o = []; foreach ($l as $x) { $u = (string)($x['url'] ?? ''); if (preg_match('~^https?://~i', $u) && !isset($o[$u]) && count($o) < 8) $o[$u] = ['u' => mb_substr($u, 0, 500), 't' => mb_substr(trim((string)($x['title'] ?? '')) ?: (string)parse_url($u, PHP_URL_HOST), 0, 120)]; }
     return array_values($o);
 }
-function ai_web_claude(array $c, string $sys, string $q, int $maxTokens): array
+function ai_web_claude(array $c, string $sys, string $q, int $maxTokens, int $uses = 4): array
 {
     $model = (string)($c['settings']['model'] ?? '') ?: ai_default_model($c['settings']['models'] ?? []); $msgs = [['role' => 'user', 'content' => $q]]; $in = $out = $n = 0; $all = [];
     for ($i = 0; $i < 3; $i++) {
-        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'system' => $sys, 'messages' => $msgs, 'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => 4]]];
+        $body = ['model' => $model, 'max_tokens' => $maxTokens, 'system' => $sys, 'messages' => $msgs, 'tools' => [['type' => 'web_search_20250305', 'name' => 'web_search', 'max_uses' => $uses]]];
         if (ai_claude_thinks($model)) { $body['max_tokens'] += 8000; $body['output_config'] = ['effort' => 'low']; }
         $r = ai_req('anthropic', 'POST', '/messages', $c['credentials']['api_key'], $body, 140); $u = $r['usage'] ?? [];
         $in += (int)($u['input_tokens'] ?? 0); $out += (int)($u['output_tokens'] ?? 0); $n += (int)($u['server_tool_use']['web_search_requests'] ?? 0); $all = array_merge($all, $r['content'] ?? []);
