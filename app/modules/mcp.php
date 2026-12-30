@@ -354,8 +354,16 @@ function mcp_tools(): array
             'url' => ['type' => 'string'], 'with_phone' => ['type' => 'boolean'], 'peek' => ['type' => 'boolean', 'description' => 'Only read the held result (no credit).']], 'required' => ['url']]],
         ['name' => 'ext_status', 'description' => 'For the browser extension: workspace info, reveals left today, recent reveals, whether a LinkedIn person (url) is already a lead, whether a company (name/domain) is a target/competitor/vendor, and pipelines/stages/vendors to pick from.', 'inputSchema' => ['type' => 'object', 'properties' => ['url' => ['type' => 'string'], 'urls' => ['type' => 'array', 'items' => ['type' => 'string']], 'name' => ['type' => 'string'], 'domain' => ['type' => 'string']]]],
         ['name' => 'ext_message', 'description' => 'Write a short personalised first outreach message (WhatsApp or email) to a person, from this company profile.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'lang' => ['type' => 'string']], 'required' => ['name']]],
-        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), who (match a registered customer, no AI). Uses AI credit; changes no data and does not store the page text.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
+        ['name' => 'ext_insight', 'description' => 'For the browser extension: AI help about the page the user has open. kind: fit (sales fit score), common (shared points with the user), meeting (one-page brief), post (why a post worked + an original version), card (personality card from the user\'s own posts), reply (3 reply drafts), comment (3 replies to a public comment), remix (an original post on the same idea), script (an original short video script), video (summary of a transcript), who (match a registered customer, no AI). Uses AI credit; changes no data and does not store the page text.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['fit', 'common', 'meeting', 'post', 'card', 'reply', 'who', 'comment', 'remix', 'script', 'video']], 'text' => ['type' => 'string'], 'me' => ['type' => 'string'], 'url' => ['type' => 'string'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'company' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'channel' => ['type' => 'string', 'enum' => ['whatsapp', 'email']], 'thread' => ['type' => 'array', 'items' => ['type' => 'object']], 'goal' => ['type' => 'string'], 'stats' => ['type' => 'string'], 'lang' => ['type' => 'string']], 'required' => ['kind']]],
         ['name' => 'ext_company', 'description' => 'For the browser extension: a company\'s top 3 decision makers with the reason, and its public contract awards, bids and open tenders. Read-only, uses no reveal credit.', 'inputSchema' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'domain' => ['type' => 'string'], 'part' => ['type' => 'string', 'enum' => ['people', 'awards']], 'lang' => ['type' => 'string'], 'seen' => ['type' => 'array', 'items' => ['type' => 'object']]], 'required' => ['name']]],
+        ['name' => 'ext_competitors', 'description' => 'List the tracked competitors with their links, to pick one. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'ext_competitor_save', 'description' => 'Save a social profile link and/or one ad under an EXISTING competitor (pass id) or a NEW one (pass name and the company website url). Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'url' => ['type' => 'string', 'description' => 'Company website, for a new competitor only.'], 'link' => ['type' => 'string', 'description' => 'Social profile URL.'], 'ad' => ['type' => 'object', 'description' => 'id, page, body, title, link, thumb, format, started (YYYY-MM-DD), platform.']]]],
+        ['name' => 'ext_lead', 'description' => 'For the browser extension: a registered customer with the stages of the pipeline, last quote link, deals and open tasks. Pass lead_id, or phone/email/name. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['lead_id' => ['type' => 'integer'], 'phone' => ['type' => 'string'], 'email' => ['type' => 'string'], 'name' => ['type' => 'string']]]],
+        ['name' => 'ext_task_add', 'description' => 'Add a personal reminder task with a due time for the token owner, optionally on a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'due' => ['type' => 'string', 'description' => 'YYYY-MM-DDTHH:MM'], 'lead_id' => ['type' => 'integer']], 'required' => ['title', 'due']]],
+        ['name' => 'ext_replies', 'description' => 'The saved quick replies of the inbox page. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
+        ['name' => 'ext_files', 'description' => 'Search the media library by name for the browser extension. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]],
+        ['name' => 'ext_file_link', 'description' => 'Create a public 7-day download link for one media library file. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]],
+        ['name' => 'ext_idea_save', 'description' => 'Save a content idea as a draft for review in the content plan page. Generates nothing. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'text' => ['type' => 'string'], 'src' => ['type' => 'string']], 'required' => ['text']]],
         ['name' => 'linkedin_add', 'description' => 'Add a person revealed by linkedin_lookup as a lead (pass its pid). Optional pipeline, stage, note, next_at (YYYY-MM-DDTHH:MM). Or pass vendor_id to add them as a contact of a vendor instead.', 'inputSchema' => ['type' => 'object', 'properties' => ['pid' => ['type' => 'string'], 'pipeline' => ['type' => 'string'], 'stage' => ['type' => 'string'], 'note' => ['type' => 'string'], 'next_at' => ['type' => 'string'], 'vendor_id' => ['type' => 'integer']], 'required' => ['pid']]],
         ['name' => 'save_vendor_contact', 'description' => 'Add or edit a contact person inside a vendor (pass id to edit). vendor_id and an email or phone are required. Needs a write token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'title' => ['type' => 'string'], 'email' => ['type' => 'string'], 'phone' => ['type' => 'string'], 'linkedin' => ['type' => 'string']]]],
         ['name' => 'delete_vendor', 'description' => 'Delete a vendor and all its contacts, or only one contact (pass contact_id). Needs an admin token.', 'inputSchema' => ['type' => 'object', 'required' => ['vendor_id'], 'properties' => ['vendor_id' => ['type' => 'integer'], 'contact_id' => ['type' => 'integer']]]],
@@ -746,6 +754,12 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             try { return $text(json_encode($name($args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
             catch (PDOException $e) { error_log($name . ': ' . $e->getMessage()); return $err(t('حدث خطأ. أعد المحاولة.')); }
             catch (Throwable $e) { return $err($e->getMessage()); }
+        case 'ext_competitors': case 'ext_competitor_save': case 'ext_lead': case 'ext_task_add': case 'ext_replies': case 'ext_files': case 'ext_file_link': case 'ext_idea_save':
+            if (in_array($name, ['ext_competitor_save', 'ext_task_add', 'ext_file_link', 'ext_idea_save'], true) && !mcp_scope_allows($scopes, 'write')) return $err(t('مفتاح الربط للقراءة فقط. أنشئ مفتاحًا بصلاحية «قراءة وإعداد خطط».'));
+            if (in_array($args['lang'] ?? '', ['ar', 'en'], true)) $_COOKIE['lang'] = $args['lang'];
+            try { return $text(json_encode($name($args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
+            catch (PDOException $e) { error_log($name . ': ' . $e->getMessage()); return $err(t('حدث خطأ. أعد المحاولة.')); }
+            catch (Throwable $e) { return $err($e->getMessage()); }
         case 'linkedin_lookup':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
             if (!function_exists('crm_li_pull') || !crm_has_key()) return $err('Connect Apollo.io in Integrations first.');
@@ -837,7 +851,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             log_activity('vendors.del', '#' . $vid . ' mcp'); return $text(['ok' => true, 'deleted' => 'vendor', 'note' => 'Kept in the vendors page bin and can be restored from there.']);
         case 'add_target_company':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs a write token.'); if (!function_exists('tg_add')) return $err('Not available.');
-            try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
+            try { return $text(['ok' => true, 'company' => tg_add((string)($args['q'] ?? ''), empty($args['free']))]); } catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'remove_target_company':
             if (!mcp_scope_allows($scopes, 'admin')) return $err('Removing needs an admin token.');
             $u = db()->prepare('UPDATE crm_companies SET hidden = 1, hidden_at = NOW() WHERE id = ? AND workspace_id = ?'); $u->execute([(int)($args['id'] ?? 0), (int)ws('id')]);
@@ -1745,17 +1759,17 @@ function mcp_tool_module(string $name): ?string
     if (in_array($name, ['publish_content_bank_item', 'schedule_content_bank'], true)) return module_enabled('studio') ? 'publishing' : 'studio';
     $map = [
         '/^(market_index|list_tender|tender_|mark_tender|backfill_tender)/' => 'tenders',
-        '/^(list_competitors|add_competitor|remove_competitor)$/' => 'competitors',
-        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message|ext_insight|ext_company)/' => 'crm',
+        '/^(list_competitors|add_competitor|remove_competitor|ext_competitors|ext_competitor_save)$/' => 'competitors',
+        '/^(crm_|list_target_companies|add_target_company|remove_target_company|sales_report|list_forms|list_form_responses|save_form|get_form|delete_form|list_vendors|save_vendor|save_vendor_contact|delete_vendor|list_rfq_quotes|record_rfq_quote|daily_brief|linkedin_lookup|linkedin_add|ext_message|ext_insight|ext_company|ext_lead|ext_task_add)/' => 'crm',
         '/(ad_campaign|ad_performance|ad_audiences)/' => 'ads',
         '/^(analytics_summary|best_posting_times|goals_status|set_goal)$/' => 'analytics',
-        '/^(list_waiting_replies|list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment)$/' => 'inbox',
+        '/^(list_waiting_replies|list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|list_comments|reply_comment|ext_replies)$/' => 'inbox',
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
-        '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan)$/' => 'studio',
+        '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan|ext_idea_save)$/' => 'studio',
         '/^(list_posts|schedule_post|delete_post)$/' => 'publishing',
         '/^(get_knowledge|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
         '/^(daily_brief|linkedin_lookup|linkedin_add|ext_status|ext_message)$/' => 'crm',
-        '/^(list_media|get_media|upload_media)$/' => 'media',
+        '/^(list_media|get_media|upload_media|ext_files|ext_file_link)$/' => 'media',
     ];
     foreach ($map as $re => $m) if (preg_match($re, $name)) return $m;
     return null;
@@ -1775,23 +1789,23 @@ function mcp_tool_perms(string $name): ?array
         '/^sales_report$/' => ['crm.view', 'crm.reports'], '/^(list_forms|list_form_responses|save_form|get_form|delete_form)$/' => ['crm.view', 'crm.forms'],
         '/^linkedin_lookup$/' => ['crm.reveal'],
         '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'],
-        '/^(crm_|list_target_companies|add_target_company|daily_brief|linkedin_add|ext_status|ext_company)/' => ['crm.view'],
+        '/^(crm_|list_target_companies|add_target_company|daily_brief|linkedin_add|ext_status|ext_company|ext_lead|ext_task_add)/' => ['crm.view'],
         '/^(market_index|list_tender|tender_|mark_tender)/' => ['tenders.view'],
         '/^workspace_overview$/' => ['crm.view', 'analytics.view'],
-        '/^list_competitors$/' => ['competitors.view'], '/^goals_status$/' => ['goals.view'], '/^(analytics_summary|best_posting_times)$/' => ['analytics.view'],
+        '/^(list_competitors|ext_competitors)$/' => ['competitors.view'], '/^ext_competitor_save$/' => ['competitors.manage'], '/^goals_status$/' => ['goals.view'], '/^(analytics_summary|best_posting_times)$/' => ['analytics.view'],
         '/^(add|remove)_competitor$/' => ['competitors.manage'], '/^set_goal$/' => ['goals.manage'], '/^add_knowledge_note$/' => ['knowledge.manage'], '/^(get_settings|update_settings|update_company_info)$/' => ['settings.manage'],
         '/^(launch_ad_campaign|auto_launch_ad_campaign|create_ad_campaign)$/' => ['ads.spend'],
         '/^(list_ad_campaigns|list_ad_audiences|ad_performance)$/' => ['ads.view'],
-        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message)$/' => ['inbox.reply'],
+        '/^(list_conversations|read_conversation|read_attachment|transcribe_audio|reply_message|ext_replies)$/' => ['inbox.reply'],
         '/^list_waiting_replies$/' => [can('inbox.reply') ? 'inbox.reply' : 'comments.reply'],
         '/^(list_comments|reply_comment)$/' => ['comments.reply'],
         '/^(list_automations|toggle_automation|delete_automation)$/' => ['automations.manage'],
         '/^list_integrations$/' => ['integrations.manage'],
         '/^list_team$/' => ['team.manage'],
         '/^list_social_accounts$/' => ['accounts.view|posts.create'],
-        '/^(list_posts|list_media|get_media)$/' => ['posts.view'],
+        '/^(list_posts|list_media|get_media|ext_files)$/' => ['posts.view'],
         '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'content.plan', 'ai.use'],
-        '/^upload_media$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans)$/' => ['posts.create', 'content.plan'],
+        '/^(upload_media|ext_file_link)$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans|ext_idea_save)$/' => ['posts.create', 'content.plan'],
         '/^(schedule_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
         '/^(get_knowledge|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],

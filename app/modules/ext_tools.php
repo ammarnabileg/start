@@ -1,6 +1,6 @@
 <?php
 /** إصدار إضافة المتصفح المنشور: يساوي extension/manifest.json، فتعرف النسخة الأقدم أن لها تحديثًا */
-const EXT_VER = '3.2.0';
+const EXT_VER = '3.3.0';
 /**
  * أدوات إضافة كروم: التحليل الذكي لما يفتحه المستخدم (ext_insight)، وملف الشركة (ext_company).
  * نص الصفحة يصل من المتصفح، فيُعامل كبيانات لا كأوامر، ولا يُحفظ في القاعدة.
@@ -180,6 +180,7 @@ function ext_insight(array $a): array
             return ['who' => ext_clip($j['who'] ?? '', 500), 'company' => ext_clip($j['company'] ?? '', 500), 'goal' => ext_clip($j['goal'] ?? '', 300), 'ask' => ext_list($j['ask'] ?? [], 4, 240), 'offer' => ext_list($j['offer'] ?? [], 3, 240), 'careful' => ext_clip($j['careful'] ?? '', 300), 'lead' => $card, 'awards' => $tn['awards'] ?? [], 'co' => $co];
         case 'who': // تعريف العميل فقط، بلا ذكاء اصطناعي ولا نص المحادثة
             $l = ext_find_lead($a); return ['lead' => $l ? ext_lead_card($l) : null];
+        case 'comment': case 'remix': case 'script': case 'video': return ext_social_ai($kind, $a, $wrap, $lg, $who);
         case 'reply':
             $th = []; foreach (array_slice(is_array($a['thread'] ?? null) ? $a['thread'] : [], -14) as $m) if (is_array($m) && ($b = ext_clip($m['text'] ?? '', 1200)) !== '') $th[] = (!empty($m['me']) ? 'ME: ' : 'THEM: ') . $b;
             if (!$th) throw new RuntimeException(t('لم تظهر رسائل في المحادثة المفتوحة.'));
