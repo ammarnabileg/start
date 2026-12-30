@@ -335,6 +335,7 @@ if ($only) { echo "ok\n" . implode("\n", $out) . "\n"; exit; }
 try { if (function_exists('vi_tick')) { $vi = vi_tick(); if ($vi['boxes'] || $vi['errors']) $out[] = 'rfq_inbox boxes=' . $vi['boxes'] . ' added=' . $vi['added'] . ' errors=' . count($vi['errors']); } } catch (Throwable $e) { $out[] = 'rfq_inbox error'; }
 try { if (function_exists('gen_jobs_tick') && ($gj = gen_jobs_tick()) !== '') $out[] = $gj; } catch (Throwable $e) { $out[] = 'gen_jobs error'; } // صور وفيديوهات اكتملت بعد أن أغلق صاحبها الصفحة
 try { if (function_exists('mk_tick') && ($mk = mk_tick()) !== '') $out[] = $mk; } catch (Throwable $e) { $out[] = 'mail_marks error'; } // رسائل مؤجلة وتذكير بمن لم يرد
+try { if (function_exists('mpl_tick') && ($mp = mpl_tick()) !== '') $out[] = $mp; } catch (Throwable $e) { $out[] = 'mail_pull error'; } // سحب أُغلقت صفحته قبل أن يكتمل
 try { if (function_exists('sq_tick') && ($sq = sq_tick()) !== '') $out[] = $sq; } catch (Throwable $e) { $out[] = 'mail_seq error'; } // متابعات كتبها أصحابها، وتتوقف عند الرد
 try { if (function_exists('mv_tick') && ($mv = mv_tick()) !== '') $out[] = $mv; } catch (Throwable $e) { $out[] = 'mail_voice error'; } // ملخص البريد الصباحي لمن فعّله
 echo "ok\n" . implode("\n", $out) . "\n";
