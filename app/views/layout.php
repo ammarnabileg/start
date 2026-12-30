@@ -167,9 +167,10 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 
 <!-- القائمة الجانبية: ثابتة، واختيار الشركة في آخرها -->
 <aside id="sidebar" class="fixed top-16 bottom-0 start-0 w-64 z-30 bg-white border-e border-ink-200 flex flex-col ltr:-translate-x-full rtl:translate-x-full lg:!translate-x-0 transition-transform">
-  <nav class="flex-1 overflow-y-auto p-3" aria-label="<?= e(t('القائمة الرئيسية')) ?>">
-    <?php $lastSection = null; foreach ($navItems as $it): ?>
-      <?php if ($it['section'] !== $lastSection): $lastSection = $it['section']; if ($lastSection !== ''): ?><div class="nav-label"><?= e($lastSection) ?></div><?php endif; endif; ?>
+  <nav class="flex-1 overflow-y-auto p-3" id="nv" aria-label="<?= e(t('القائمة الرئيسية')) ?>" data-u="<?= e(url('nav_prefs')) ?>" data-t="<?= e(json_encode(['pin' => t('تثبيت «%s» أعلى القائمة'), 'un' => t('إلغاء تثبيت «%s»'), 'mv' => t('ترتيب «%s»: اسحب، أو استعمل السهمين أعلى وأسفل'), 'ok' => t('ثُبّت أعلى القائمة'), 'no' => t('أُلغي التثبيت'), 'err' => t('لم يُحفظ ترتيب القائمة. أعد المحاولة.')], JSON_UNESCAPED_UNICODE)) ?>">
+    <?php // كل صف وكل قسم له موضع أصلي (data-o) يعود إليه عند إلغاء تثبيته
+    $np = np_get((int)$user['id']); $nvRow = []; $nvSec = []; $nvTop = ''; $nvLbl = []; $nvO = 0; $nvAct = '';
+    foreach ($navItems as $it): ob_start(); ?>
       <?php $isAct = $navActive && $navActive['key'] === $it['key']; if (!empty($it['tabs']) && count($it['tabs']) > 1 && empty($it['flat'])): ?>
         <details class="nav-grp group/ng" data-ng="<?= e($it['key']) ?>" <?= $isAct ? 'open' : '' ?>>
           <summary class="nav-item list-none cursor-pointer select-none <?= $isAct ? 'text-ink-900 font-medium' : '' ?>"><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span class="flex-1"><?= e($it['label']) ?></span><?= $icon('M6 9l6 6 6-6', 'w-4 h-4 text-ink-400 transition group-open/ng:rotate-180') ?></summary>
@@ -182,7 +183,12 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <?php else: ?>
       <a href="<?= e(nav_href($it)) ?>"<?= $isAct ? ' aria-current="page"' : '' ?> class="nav-item <?= $isAct ? 'nav-on' : '' ?>"<?= ($active ?? '') === 'designer' ? ' title="' . e($it['label']) . '"' : '' ?>><?= $icon($I[$it['key']] ?? $I['dashboard']) ?><span><?= e($it['label']) ?></span><?php if (in_array($it['key'], ['mail', 'ms_teams'], true) && ($active ?? '') !== 'designer'): $navUn = true; ?><span data-un="<?= e($it['key']) ?>" hidden class="nav-un"></span><?php endif; ?></a>
       <?php endif; ?>
-    <?php endforeach; ?>
+    <?php $h = ob_get_clean(); if ($it['section'] === '') { $nvTop .= $h; continue; } $sk = np_section($it['section']); $nvLbl[$sk] = $it['section']; if ($isAct) $nvAct = $sk; $nvO++;
+      $h = '<div class="nv" data-nv="' . e($it['key']) . '" data-h="' . $sk . '" data-o="' . $nvO . '" data-l="' . e($it['label']) . '">' . $h . '</div>'; if (in_array($it['key'], $np['p'], true)) { $nvRow[$it['key']] = $h; $nvSec[$sk] = $nvSec[$sk] ?? ''; } else $nvSec[$sk] = ($nvSec[$sk] ?? '') . $h; endforeach;
+    $nvO = 0; foreach ($nvSec as $sk => $h) { $nvO++; $nvSec[$sk] = '<div class="nv nv-s" data-nv="' . $sk . '" data-o="' . $nvO . '" data-l="' . e($nvLbl[$sk]) . '"><details' . (in_array($sk, $np['c'], true) ? '' : ' open') . ($nvAct === $sk ? ' data-on' : '') . '><summary class="nav-label">' . e($nvLbl[$sk]) . $icon('M6 9l6 6 6-6', 'w-4 h-4') . '</summary><div class="nv-b">' . $h . '</div></details></div>'; }
+    echo $nvTop; ?>
+    <div id="nv-p" role="group" aria-label="<?= e(t('المثبّت')) ?>"><?php foreach ($np['p'] as $k) { echo $nvRow[$k] ?? $nvSec[$k] ?? ''; unset($nvSec[$k]); } ?></div>
+    <div id="nv-m"><?= implode('', $nvSec) ?></div><p class="sr-only" id="nv-say" role="status"></p>
     <?php if (!$curWs): ?>
       <a href="<?= e(url('workspaces')) ?>" class="nav-item nav-on"><?= $icon($I['team']) ?><span><?= e(t('شركاتي')) ?></span></a>
     <?php endif; ?>
@@ -409,6 +415,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   $ckSyn = ['tenders' => 'مناقصة مناقصات منافسة عطاء tender bid', 'tender_awards' => 'مناقصة ترسية عقد award contract', 'ad_builder' => 'حملة حملات إعلان ممول campaign ads', 'ad_audiences' => 'جمهور audience', 'prospects' => 'عميل زبون زبائن lead customer client', 'crm' => 'شركة زبون company', 'posts' => 'بوست منشور post', 'compose' => 'بوست منشور post', 'forms' => 'فورم نموذج استمارة form', 'inbox' => 'رسالة محادثة شات message chat', 'connectors' => 'ربط api integration', 'team' => 'عضو موظف member user', 'vendors' => 'مورد موزع vendor supplier'];
   foreach ($ckPages as &$cp) $cp['x'] = trim(($ckO[$cp['k']] ?? '') . ' ' . ($ckSyn[$cp['k']] ?? '')); unset($cp); ?>
 <?= js_shared('CK', ['cop' => empty($_SESSION['impersonator']) && function_exists('mc_get') && mc_get((int)(current_user()['id'] ?? 0)) ? '#copilot=' : '', 'uid' => (int)(current_user()['id'] ?? 0), 'add' => module_enabled('crm') && can('crm.view') ? url('prospects') . '#add=' : '', 'pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب'), 'wait' => t('جارٍ البحث…'), 'fail' => t('تعذر البحث الآن. حدّث الصفحة وحاول مرة أخرى.'), 'add' => t('إضافة عميل بهذا الاسم: %s'), 'cop' => 'Copilot', 'copq' => t('اسأل Copilot: %s')]], ['cop', 'uid']) ?>
+<script src="assets/nav-order.js?v=<?= asset_v('assets/nav-order.js') ?>"></script>
 <?php if (!empty($navUn)): ?><script src="assets/nav-unread.js?v=<?= asset_v('assets/nav-unread.js') ?>" data-u="<?= e(url('nav_unread')) ?>" data-k="<?= (int)$curWs['id'] . '_' . (int)$user['id'] ?>"<?= in_array($active ?? '', ['mail', 'ms_teams'], true) ? ' data-on="1"' : '' ?>></script><?php endif; ?>
 <script src="assets/cmdk.js?v=<?= asset_v('assets/cmdk.js') ?>"></script>
 <?php if (module_enabled('crm') && can('crm.view')): ?>

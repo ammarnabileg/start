@@ -67,7 +67,7 @@
   // الصفحة بتبدّل العمود كله عند تغيير المنشور، فبنركّب البحث وزرار الاختصارات من جديد كل مرة (والكلمة المكتوبة بتفضل)
   var q = null, qVal = '';
   function setupList() {
-    var lst = $('[data-live="list"]'), listHead = lst && lst.previousElementSibling; if (!listHead || $('#cm-q')) { q = $('#cm-q'); return; }
+    var lst = $('[data-live="list"]'), listHead = lst && lst.parentNode.firstElementChild; if (!listHead || $('#cm-q')) { q = $('#cm-q'); return; }
     var wrap = document.createElement('div'); wrap.className = 'px-3 py-2 border-b border-ink-100 shrink-0';
     wrap.innerHTML = '<div class="relative"><svg class="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-ink-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" id="cm-q" class="input !mt-0 !h-9 !py-0 ps-9 text-sm" dir="auto"></div><p id="cm-qhint" class="hidden text-xs text-ink-500 mt-1.5"></p>';
     listHead.after(wrap); q = $('#cm-q'); q.placeholder = U.searchPosts + ' (/)'; q.setAttribute('aria-label', U.searchPosts); $('#cm-qhint').setAttribute('role', 'status'); q.value = qVal;

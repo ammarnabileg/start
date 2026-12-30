@@ -14,10 +14,10 @@ function nu_mail(int $uid, int $wid, bool $now): ?int
     }
     return $ok ? $n : null;
 }
-/** معرّفات المحادثات غير المقروءة: المتصفح يستبعد منها ما كتمه المستخدم */
-function nu_teams(int $uid, bool $now): ?array
+/** معرّفات المحادثات غير المقروءة: المتصفح يستبعد منها ما كتمه المستخدم. null = لا ربط، وfalse = تعذّرت القراءة فيظهر ذلك بدل صمت */
+function nu_teams(int $uid, bool $now)
 {
-    if (!tm_get($uid)) return null; $k = 'nut|' . $uid; $c = mi_cache_get($k, $now ? 5 : 60); if (is_array($c)) return $c['l'];
+    if (!tm_get($uid)) return null; $k = 'nut|' . $uid; $c = mi_cache_get($k, $now ? 5 : 30); if (is_array($c)) return $c['l'] ?? false;
     try {
         $m = tm_access($uid); $o = []; $rs = [];
         foreach ((array)(tm_api($m, 'GET', '/me/chats?$top=40&$expand=lastMessagePreview&$orderby=' . rawurlencode('lastMessagePreview/createdDateTime desc'))['value'] ?? []) as $x) {
@@ -25,6 +25,6 @@ function nu_teams(int $uid, bool $now): ?array
             if ($d && empty($x['viewpoint']['isHidden']) && ($m['id'] === '' || (string)($l['from']['user']['id'] ?? '') !== $m['id']) && (!$rd || $rd < $d)) $o[] = (string)$x['id'];
         }
         ts_keep($uid, $m['id'], $rs);
-    } catch (Throwable $e) { error_log('nav_unread: teams'); $o = null; }
+    } catch (Throwable $e) { error_log('nav_unread: teams'); $o = false; }
     mi_cache_put($k, ['l' => $o]); return $o;
 }
