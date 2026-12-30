@@ -438,7 +438,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     if (!empty($build['id'])) echo '<i hidden data-last="' . e((string)($build['name'] ?? '') ?: t('حملة بلا اسم')) . '" data-last-u="' . e(url('ad_builder', ['id' => (int)$build['id']])) . '" data-last-g="camp"></i>';
     if (!$build): ?>
     <div class="space-y-5">
-      <?php ab_mode_switch('ad_builder'); if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php ab_mode_switch('ad_builder'); if ($apiError) error_box($apiError); echo ads_notes_html($accErrs); ?>
       <?php $gl = ab_strings()['goals'] ?? []; $goalIc = ['traffic' => 'pointer', 'engagement' => 'heart', 'awareness' => 'eye', 'video_views' => 'film', 'lead_generation' => 'users', 'conversions' => 'money', 'app_promotion' => 'zap', 'page_likes' => 'star', 'messages' => 'chat', 'catalog_sales' => 'tag']; ?>
       <section class="card p-5">
         <div class="ui-head"><div><h2><?= e(t('حملة جديدة')) ?></h2>

@@ -31,7 +31,8 @@ function media_max_bytes(): int
 
 function media_row(array $r): array
 {
-    return ['id' => (int)$r['id'], 'folder' => (string)$r['folder'], 'name' => (string)$r['name'], 'mime' => (string)$r['mime'], 'kind' => media_kind((string)$r['mime']),
+    static $lk = []; $w0 = (int)$r['workspace_id']; $lk[$w0] = $lk[$w0] ?? media_locks($w0);
+    return ['lock' => isset($lk[$w0]['f'][(int)$r['id']]), 'id' => (int)$r['id'], 'folder' => (string)$r['folder'], 'name' => (string)$r['name'], 'mime' => (string)$r['mime'], 'kind' => media_kind((string)$r['mime']),
         'size' => (int)$r['size'], 'w' => $r['width'] !== null ? (int)$r['width'] : null, 'h' => $r['height'] !== null ? (int)$r['height'] : null,
         'by' => (int)($r['uploaded_by'] ?? 0), 'vt' => strpos((string)$r['mime'], 'video/') === 0 && is_file(media_dir((int)$r['workspace_id']) . '/thumbs/' . (int)$r['id'] . 'v.jpg'), // للفيديو صورة مصغرة
         'url' => url('media', ['file' => $r['id']]), 'thumb' => url('media', ['file' => $r['id'], 'thumb' => 1, 'v' => 3]), 'public' => $r['public_url'] ?: null, 'tags' => (string)($r['tags'] ?? ''), 'at' => (string)$r['created_at'], 'ts' => (int)strtotime((string)$r['created_at']),

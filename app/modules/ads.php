@@ -294,8 +294,8 @@ function ads_ad_accounts(Zernio $z, string $accountId, bool $fresh = false): arr
     try {
         $r = $z->request('GET', '/v1/ads/accounts', ['accountId' => $accountId]);
     } catch (ZernioException $e) {
-        // حساب مربوط للنشر فقط بلا إضافة إعلانات (مثل X): وضع طبيعي، ليس فيه حسابات إعلانات، وليس خطأ يُعرض للمستخدم
-        if ((int)($e->status ?? 0) !== 422 || !preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first/i', $e->getMessage())) throw $e;
+        // حساب مربوط للنشر فقط بلا إضافة إعلانات (مثل X وتيك توك): وضع طبيعي، ليس فيه حسابات إعلانات، وليس خطأ يُعرض للمستخدم
+        if ((int)($e->status ?? 0) !== 422 || !preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first|ads need their own connection|connect \w+ ads \(/i', $e->getMessage())) throw $e;
         $r = ['accounts' => []];
     }
     $list = $r['accounts'] ?? [];
@@ -303,6 +303,15 @@ function ads_ad_accounts(Zernio $z, string $accountId, bool $fresh = false): arr
         $_SESSION[$key] = ['t' => time(), 'd' => $list];
     }
     return $list;
+}
+
+/** تنبيه واحد لكل الحسابات التي تعذّرت قراءتها، ومعه زر إعادة الربط. كل سطر: «اسم الحساب: السبب» */
+function ads_notes_html(array $errs): string
+{
+    $errs = array_values(array_unique(array_filter(array_map('strval', $errs), 'strlen'))); if (!$errs) return ''; $by = []; $exp = t('انتهت صلاحية ربط هذا الحساب. أعد ربطه من صفحة «الحسابات المرتبطة».'); $old = [];
+    foreach ($errs as $x) if (substr($x, -strlen(': ' . $exp)) === ': ' . $exp) $old[] = '<bdi>' . e(substr($x, 0, -strlen(': ' . $exp))) . '</bdi>'; else $by[] = '<span>' . e($x) . '</span>';
+    if ($old) array_unshift($by, '<span>' . e(t('انتهى الربط، فلا تصل أرقام هذه الحسابات:')) . ' ' . implode(e(t('، ')), $old) . '</span>');
+    return '<div class="ads-nt" role="status">' . ui_icon('alert', 'w-4 h-4') . '<div>' . implode('', $by) . '</div>' . ($old && can('accounts.view') ? '<a class="btn-ghost" href="' . e(url('accounts')) . '">' . e(t('إعادة الربط')) . '</a>' : '') . '</div>';
 }
 
 /** هل حساب الإعلانات شغال؟ (Meta: accountStatus=1، لينكدإن: ACTIVE) */

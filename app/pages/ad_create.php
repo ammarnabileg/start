@@ -414,7 +414,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
     ?>
     <div class="<?= $step === 'review' ? 'max-w-3xl' : '' ?> space-y-5">
       <a href="<?= e(url('ad_builder')) ?>" class="link text-sm"><?= e(is_rtl() ? '→' : '←') ?> <?= e(t('رجوع للحملات')) ?></a>
-      <?php if ($apiError) error_box($apiError); foreach ($accErrs as $ae): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e($ae) ?></p><?php endforeach; ?>
+      <?php if ($apiError) error_box($apiError); echo ads_notes_html($accErrs); ?>
       <?php if (!$targets && !$apiError): ?>
         <?php ads_empty_state(); ?>
         <p class="text-sm text-ink-500"><?= e(t('إنشاء الحملات من هنا متاح حالياً لحسابات Meta (فيسبوك وانستجرام) اللي حالتها شغالة.')) ?></p>

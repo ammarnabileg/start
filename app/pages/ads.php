@@ -344,7 +344,7 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
         </div>
       </div>
       <?php if ($apiError) error_box($apiError); ?>
-      <?php foreach ($adAccounts as $row) if ($row['error']): ?><p class="text-sm rounded-xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5" role="status"><?= e(($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error']) ?></p><?php endif; ?>
+      <?= ads_notes_html(array_map(function ($row) { return $row['error'] ? ($row['conn']['displayName'] ?? $row['conn']['username'] ?? ads_platform_label((string)$row['conn']['platform'])) . ': ' . $row['error'] : ''; }, array_values($adAccounts))) ?>
 
 
       <?php $oz = []; foreach ($hRows as $row) $oz += ads_other_zones(array_filter((array)$row['accounts'], function ($a) use ($accList) { return ads_account_usable($a) && (!$accList || in_array((string)$a['id'], $accList, true)); }), site_timezone()); if ($oz && $all): $o3 = []; foreach (array_slice($oz, 0, 3, true) as $on => $ot) $o3[] = '«' . $on . '»: ' . $ot; ?><p id="ads-tz" class="text-sm rounded-xl border border-ink-200 bg-ink-50 text-ink-700 px-4 py-2.5"><?= e(t('توقيت شركتك %s، وتوقيت حسابات الإعلانات مختلف (%s). تحسب المنصة اليوم بتوقيت الحساب، لذلك قد يختلف رقم «اليوم» و«أمس» عن مدير الإعلانات.', site_timezone(), implode('، ', $o3) . (count($oz) > 3 ? '…' : ''))) ?></p><?php endif; ?>
