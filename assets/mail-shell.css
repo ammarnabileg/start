@@ -179,3 +179,6 @@
 @media(max-width:760px){.mi-cmp .mc-sgb{display:block;overflow-y:auto}.sg-a,.sg-w{overflow:visible}.sg-a{border-inline-end:0;border-bottom:1px solid rgb(var(--ink-200));padding:.8rem 1rem}.sg-l{display:flex;overflow-x:auto}.sg-l button{flex:none;max-width:200px;border:1px solid rgb(var(--ink-200))}.sg-a fieldset{grid-template-columns:1fr 1fr;padding-top:.7rem}.sg-w{padding:1rem}.sg-v svg{display:none}}
 .mc-sh::placeholder{unicode-bidi:plaintext;font-family:inherit}.dark #mi .sg-v button[aria-pressed=true]{background:rgb(var(--ink-300))}
 @media(max-width:760px){.sg-a legend{grid-column:1/-1}}
+/* البريد يملأ الشاشة تمامًا: القائمة وحدها تتمرر، لا الصفحة */
+#main>.w-full>.ver{display:none}
+@media(min-width:901px){#main>.w-full{padding-block:20px}#mi.mb{height:max(420px,calc(100dvh - 104px))}}
