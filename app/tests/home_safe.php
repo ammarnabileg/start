@@ -4,7 +4,7 @@ $base = getenv('TEST_BASE2'); $n = 0; $bad = 0; $ok = function (string $k, bool 
 foreach (['ar', 'en'] as $l) foreach (['light', 'dark'] as $m) {
     $c = curl_init($base . '/index.php?p=home'); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_COOKIE => "lang=$l; theme=$m"]); $h = (string)curl_exec($c); $k = "$l $m ";
     $ok($k . 'opens', curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200 && strpos($h, '</html>') !== false); $ok($k . 'no server error text', !preg_match('/(Warning|Notice|Fatal error|Deprecated)<?\/?b?>?:/', $h));
-    $ok($k . 'language', (bool)preg_match('/<html[^>]*lang="' . $l . '"/', $h)); $ok($k . 'one main title', substr_count($h, '<h1') === 1);
+    $ok($k . 'language', (bool)preg_match('/<html[^>]*lang="' . $l . '"/', $h)); $ok($k . 'one main title', substr_count($h, '<h1') === 1); $ok($k . 'light styles only', strpos($h, 'home-base.css') !== false && !preg_match('#assets/(app|ds|thseen)\.css#', $h));
     foreach (['u', 'c', 'l', 'f', '_csrf'] as $f) $ok($k . "analysis field $f", strpos($h, 'name="' . $f . '"') !== false);
     foreach (['og:title', 'name="description"', 'p=login', '<noscript>'] as $x) $ok($k . $x, strpos($h, $x) !== false);
     preg_match_all('/href="#([\w-]+)"/', $h, $a); foreach (array_unique($a[1]) as $x) $ok($k . "#$x exists", strpos($h, 'id="' . $x . '"') !== false);
