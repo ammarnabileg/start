@@ -424,7 +424,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     <div id="pr" data-mk data-mk-total="<?= (int)$total ?>" data-mk-page="<?= (int)$PAGE ?>">
     <header class="ui-head"><div><p><?= e(t('كل العملاء من كل مكان في المنصة')) ?></p></div><?php pa_start(); ?>      <button type="button" popovertarget="pr-add-menu" class="btn-primary sl-new"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('عميل جديد')) ?><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
       <div id="pr-add-menu" popover class="pr-menu"><button type="button" id="pr-add-btn"><span style="--c:#078248"><?= ui_icon('plus', 'w-5 h-5') ?></span><b><?= e(t('إضافة يدوي')) ?><small><?= e(t('اكتب الاسم والرقم')) ?></small></b></button>
-        <button type="button" id="pr-card-btn"><span style="--c:#ea580c"><?= ui_icon('image', 'w-5 h-5') ?></span><b><?= e(t('من بطاقة عمل')) ?><small><?= e(t('صوّرها وإحنا نقراها')) ?></small></b></button>
+        <button type="button" id="pr-card-btn"><span style="--c:#ea580c"><?= ui_icon('camera', 'w-5 h-5') ?></span><b><?= e(t('بطاقات العمل')) ?><small><?= e(t('صوّر بطاقة أو عدة بطاقات')) ?></small></b></button>
         <?php if ($canReveal): ?><button type="button" id="pr-li-btn"><span style="--c:#0a66c2"><?= ui_icon('link', 'w-5 h-5') ?></span><b><?= e(t('من لينكدإن')) ?><small><?= e(t('الصق الرابط ويجلب Apollo البيانات')) ?></small></b></button><?php endif; ?>
         <button type="button" id="pr-import-btn"><span style="--c:#147A4D"><?= ui_icon('upload', 'w-5 h-5') ?></span><b><?= e(t('استيراد ملف')) ?><small><?= e(t('Excel أو CSV، كذا عميل مرة واحدة')) ?></small></b></button></div>
 <?php pa_end(); ?></header>
@@ -551,10 +551,6 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
           if(!j.ok)throw new Error(j.error||'');if(window.fxToast)fxToast(j.pending?<?= json_encode(t('أُضيف العميل، والرقم سيصل خلال دقائق إن توفر.')) ?>:<?= json_encode(t('أُضيف العميل ✓')) ?>,'success');location.href=j.open;
         }).catch(function(x){msg.textContent=x.message||<?= json_encode(t('تعذّر جلب البيانات.')) ?>;msg.classList.remove('hidden');btn.disabled=false;btn.innerHTML=old});});})();</script>
     <?php endif; ?>
-    <dialog id="pr-card" aria-labelledby="pr-card-h" class="mk-dlg wsx-dlg !w-[min(860px,96vw)]">
-      <div class="mk-dlg-head"><b id="pr-card-h" class="flex-1 text-ink-900"><?= e(t('عميل من بطاقة عمل')) ?></b><span id="pc-n" class="text-xs text-ink-500 me-2"></span><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
-      <div id="pc-body" class="p-5"></div>
-    </dialog>
     <dialog id="pr-merge" aria-labelledby="pr-merge-h" class="mk-dlg wsx-dlg !w-[min(760px,96vw)]">
       <div class="mk-dlg-head"><b id="pr-merge-h" class="flex-1 text-ink-900"><?= e(t('دمج العملاء المكررين')) ?></b><span id="pr-mg-pos" class="text-xs text-ink-500 tabular-nums" dir="ltr"></span><button type="button" data-close aria-label="<?= e(t('إغلاق')) ?>" class="p-2 rounded-xl text-ink-400 hover:bg-ink-100"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
       <div class="p-5"><p class="text-xs text-ink-500 mb-3"><?= e(t('اختار النسخة اللي هتفضل، واضغط على أي قيمة من التانية عشان تاخدها. السجل والصفقات والمهام بتتجمع في عميل واحد.')) ?></p><div id="pr-mg"></div>
@@ -600,11 +596,10 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     <script src="assets/lead-popup.js?v=<?= asset_v('assets/lead-popup.js') ?>"></script>
     <script src="assets/prospects.js?v=<?= asset_v('assets/prospects.js') ?>"></script>
     <script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script>
-    <script>window.PCARD = <?= json_encode(['api' => url('crm_capture'), 'csrf' => csrf_token(), 'self' => url('prospects'), 'T' => ['camTip' => t('ضع البطاقة داخل الإطار'), 'camFile' => t('اختر صورة'), 'dropT' => t('اسحب صورة البطاقة هنا'), 'dropD' => t('أو اضغط تصوّرها بالموبايل، أو الصق صورة (Ctrl+V)'), 'reading' => t('بنقرا البطاقة…'), 'none' => t('مالقيناش كلام واضح. جرّب صورة أوضح وفي إضاءة كويسة.'),
-      'lines' => t('الكلام اللي اتقرا - اضغط على سطر وبعدين على الخانة اللي يروح لها'), 'pick' => t('اختار الخانة دلوقتي'), 'name' => t('الاسم'), 'phone' => t('الرقم'), 'email' => t('الإيميل'), 'company' => t('الشركة'), 'title' => t('المسمى'), 'site' => t('الموقع'), 'event' => t('اتقابلنا فين؟'), 'eventP' => t('معرض، اجتماع، مناسبة…'),
-      'keep' => t('افتكر المكان للبطاقات الجاية'), 'save' => t('احفظ وافتح ملفه'), 'saveNext' => t('احفظ وصوّر اللي بعدها'), 'retake' => t('صورة تانية'), 'dup' => t('موجود قبل كده: %s - هيتحدّث بدل ما يتكرر'), 'need' => t('لازم رقم أو إيميل'), 'saved' => t('اتضاف ✓'), 'merged' => t('كان موجود واتحدّث ✓'), 'count' => t('%s بطاقة النهارده'), 'err' => t('حصلت مشكلة. جرّب تاني.'), 'wa' => t('واتساب'), 'call' => t('اتصال')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.PCARD = <?= json_encode(['api' => url('crm_capture'), 'csrf' => csrf_token(), 'pl' => $pl, 'W' => vcd_lead_words()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/card-ask.js?v=<?= asset_v('assets/card-ask.js') ?>"></script>
     <script src="assets/pr-card.js?v=<?= asset_v('assets/pr-card.js') ?>"></script>
+    <script src="assets/biz-cards.js?v=<?= asset_v('assets/biz-cards.js') ?>"></script>
     <script src="assets/prospects-pro.js?v=<?= asset_v('assets/prospects-pro.js') ?>"></script>
     <?php
 });

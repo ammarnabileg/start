@@ -57,6 +57,24 @@ function tg_sync_inbound(int $max = 300): int
         return $new;
     } finally { try { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lk]); } catch (Throwable $e) {} }
 }
+/** يربط عميلًا بشركته فورًا بقواعد tg_sync_inbound، وموقع البطاقة يتقدّم على نطاق البريد. يرجع ['name', 'new'] أو null إن لم تُعرف شركته */
+function tg_link_lead(int $id, string $site = ''): ?array
+{
+    $wid = (int)ws('id'); $l = crm_lead($id); if (!$l) return null; $name = mb_substr(trim((string)$l['company']), 0, 255); $dom = tg_domain($site); if ($dom === '' || tg_free_mail($dom)) $dom = tg_email_domain($l['email']);
+    $cn = function (int $c) use ($wid) { $q = db()->prepare('SELECT name FROM crm_companies WHERE id = ? AND workspace_id = ?'); $q->execute([$c, $wid]); return (string)$q->fetchColumn(); };
+    if ((int)$l['company_id']) { $n = $cn((int)$l['company_id']); return $n === '' ? null : ['name' => $n, 'new' => false]; }
+    if (mb_strlen($name) < 2 && $dom === '') return null;
+    $c = tg_card_co($wid, $name, $dom); $new = false;
+    if (!$c) { $q = db()->prepare("INSERT IGNORE INTO crm_companies (workspace_id, ext_id, name, domain, source, first_batch, last_batch) VALUES (?, ?, ?, ?, 'inbound', 0, 0)"); $q->execute([$wid, $dom !== '' ? tg_ext($dom) : 'name:' . md5(mb_strtolower($name)), mb_strlen($name) < 2 ? $dom : $name, $dom ?: null]); $new = $q->rowCount() > 0; $c = tg_card_co($wid, $name, $dom); }
+    if (!$c) return null;
+    db()->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL')->execute([$c, $id, $wid]); return ['name' => $cn($c), 'new' => $new];
+}
+/** رقم الشركة المسجّلة بهذا النطاق، أو بهذا الاسم إن لم يكن للشركتين نطاقان مختلفان. 0 إن لم توجد */
+function tg_card_co(int $wid, string $name, string $dom): int
+{
+    $c = $dom !== '' ? tg_find($wid, 'domain = ? OR ext_id = ?', [$dom, tg_ext($dom)]) : null;
+    if (!$c && mb_strlen($name) > 1) $c = tg_find($wid, "name = ? AND (? = '' OR domain IS NULL OR domain = '')", [$name, $dom]); return (int)($c['id'] ?? 0);
+}
 /** معرّف الشركة من نطاقها (الخانة 64 حرفًا: القص كان يخلط نطاقين طويلين) */
 function tg_ext(string $dom): string { return strlen($dom) <= 60 ? 'dom:' . $dom : 'dom:' . sha1($dom); }
 

@@ -70,6 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $n = (int)$p[(string)$id]; if ($n === $was) $J(['ok' => false, 'error' => t('لا توجد مكافأة مستحقة لهذا العميل. ربما سجّلها زميل قبلك.'), 'n' => $n], 409);
             crm_act_add($id, 'note', note('سُلّمت مكافأة الإحالة (%s)', $n - $was)); log_activity('crm.ref_paid', (string)$id); $J(['ok' => true, 'n' => $n]);
         }
+        if ($a === 'c_read' || $a === 'c_match') $J(vcd_lead_act($a, $wid));
         if ($a === 'card_parse') {
             $txt = mb_substr(is_scalar($_POST['text'] ?? '') ? (string)($_POST['text'] ?? '') : '', 0, 4000); $c = crm_extract_contacts($txt);
             $lines = array_values(array_filter(array_map('trim', preg_split('/\r\n|\n/', $txt)), function ($x) { return mb_strlen($x) >= 2; }));
@@ -122,7 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $l = crm_lead_upsert(['respect_owner' => 1, 'source' => 'manual', 'name' => $S('name') ?: ($S('company') ?: t('بطاقة عمل')), 'phone' => $ph, 'email' => $em, 'company' => $S('company'), 'title' => $S('title'), 'owner_id' => $uid]);
             if (!empty($l['locked'])) $J(['ok' => false, 'error' => t('هذا الشخص مسجّل بالفعل كعميل لزميل آخر.')], 409);
             crm_act_add((int)$l['id'], 'note', note_list([note_list(array_filter([note('أُضيف من بطاقة عمل'), note_raw($S('event', 120)), note_raw($S('site', 200))], 'strlen'), ' · '), $more ? "\n" : '', $more ? note_list($more, "\n") : ''], '')); log_activity('crm.card_save', (string)$l['id']);
-            $J(['ok' => true, 'id' => (int)$l['id'], 'merged' => !empty($l['merged']), 'url' => url('prospects', ['lead' => (int)$l['id']])]);
+            if (empty($l['merged']) && $S('pl', 40) !== 'sales' && isset(crm_pipelines()[$S('pl', 40)])) { db()->prepare('UPDATE crm_leads SET pipeline = ? WHERE id = ? AND workspace_id = ?')->execute([$S('pl', 40), (int)$l['id'], $wid]); crm_pipe_settle((int)$l['id']); }
+            // موقع البطاقة لا يُنسب إلى شركة أخرى أبقاها المستخدم على العميل
+            $co = tg_link_lead((int)$l['id'], mb_strtolower(trim((string)$l['company'])) === mb_strtolower($S('company')) ? $S('site', 200) : ''); $new = empty($l['merged']); $nm = (string)$l['name'];
+            $J(['ok' => true, 'new' => $co['new'] ?? false, 'p' => $new ? 'new' : 'fill', 't' => !$new ? t('حُدّثت بيانات «%s»', $nm) : (!$co ? t('أُضيف العميل') : ($co['new'] ? t('أُضيف العميل وشركته «%s»', $co['name']) : t('أُضيف العميل إلى شركة «%s»', $co['name']))), 'id' => (int)$l['id'], 'merged' => !empty($l['merged']), 'url' => url('prospects', ['lead' => (int)$l['id']])]);
         }
         if ($a === 'sheet_save') {
             $u = $S('url', 700);
