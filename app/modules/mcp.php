@@ -760,7 +760,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!mcp_scope_allows($scopes, 'write')) return $err('Needs read & write access.');
             if (!empty($args['vendor_id']) && function_exists('vendors_db4')) { vendors_db7(); $h = crm_hold_get((string)($args['pid'] ?? '')); if (!$h) return $err('Expired. Reveal again.');
                 $vq = db()->prepare('SELECT id FROM vendors WHERE id = ? AND workspace_id = ?'); $vq->execute([(int)$args['vendor_id'], (int)ws('id')]); if (!$vq->fetchColumn()) return $err('Vendor not found.');
-                db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, ext_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([(int)$args['vendor_id'], (int)ws('id'), $h['name'] ?: '-', $h['title'] ?: null, $h['email'] ?: null, $h['phone'] ?: null, $h['linkedin'] ?: null, (string)$args['pid']]);
+                vendors_ph_db(); db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, ext_id, ph_req) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ' . (int)!empty($args['with_phone']) . ')')->execute([(int)$args['vendor_id'], (int)ws('id'), $h['name'] ?: '-', $h['title'] ?: null, $h['email'] ?: null, $h['phone'] ?: null, $h['linkedin'] ?: null, (string)$args['pid']]);
                 return $text(json_encode(['ok' => true, 'vendor' => 1, 'url' => clean_url(base_url() . '/index.php?p=vendors')], JSON_UNESCAPED_SLASHES)); }
             try { $l = crm_li_hold_add((string)($args['pid'] ?? '')); } catch (Throwable $e) { return $err($e->getMessage()); }
             $lid = (int)($l['id'] ?? 0);
