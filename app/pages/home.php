@@ -143,13 +143,14 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <script>document.documentElement.classList.add('js');</script>
 <link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>">
 <?= grow_picker_css() ?>
+<noscript><style>#studio,#sales,#inbox,#assistant,#journey{display:none}</style></noscript>
 </head>
 <body class="hn">
 <a class="hn-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
 <header class="hn-head"><div class="hn-w">
   <a class="hn-logo" href="<?= e(url('home')) ?>"><?= $logo(36) ?></a>
   <nav aria-label="<?= e(t('أقسام الصفحة')) ?>">
-    <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?></div></details>
+    <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?><div class="hn-mp"><?= pref_switch() ?></div></div></details>
     <a href="#market"><?= e($l('السوق', 'Market')) ?></a><a href="#studio"><?= e($l('المحتوى', 'Content')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#assistant"><?= e($l('المساعد', 'Assistant')) ?></a><a href="#faq"><?= e(t('الأسئلة')) ?></a>
   </nav>
   <div class="hn-act"><div class="hn-pref"><?= pref_switch() ?></div><a class="hn-in" href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a class="hn-b" href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?></div>
@@ -170,7 +171,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <p class="sr-only" aria-live="polite" id="say"></p>
 </section>
 
-<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2><ul><?php foreach ($nets as $n): ?><li title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul></div></section>
+<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2><ul><?php foreach ($nets as $n): ?><li class="hn-n-<?= e($n) ?>" title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul></div></section>
 
 <section class="hn-w hn-sec hn-two" id="market">
   <div><h2><?= e($l('اعرف أين ينفق السوق قبل أن تتحرك', 'See where the market is spending before you move')) ?></h2>
@@ -188,23 +189,26 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
       <h3><?= e($l('المنصة', 'Platform')) ?></h3><div class="hn-seg" id="sP" role="group" aria-label="<?= e($l('المنصة', 'Platform')) ?>"><?php foreach (['linkedin' => 'LinkedIn', 'twitter' => 'X', 'instagram' => 'Instagram', 'tiktok' => 'TikTok'] as $k => $n): ?><button type="button" data-p="<?= $k ?>" aria-pressed="<?= $k === 'linkedin' ? 'true' : 'false' ?>"><?= $D['ico'][$k] ?><?= $n ?></button><?php endforeach; ?></div>
       <h3><?= e($l('يوم النشر', 'Publishing day')) ?></h3><div class="hn-week" id="sD" role="group" aria-label="<?= e($l('يوم النشر', 'Publishing day')) ?>"><?php foreach ($ar ? ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as $i => $n): ?><button type="button" aria-pressed="false" data-n="<?= e($n) ?>"><?= e($ar ? $n : substr($n, 0, 3)) ?><i></i></button><?php endforeach; ?></div><p class="hn-st" id="sS"></p>
     </div><div class="hn-ph" id="sO"></div></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
 </div></section>
 
 <section class="hn-w hn-sec" id="sales">
   <h2><?= e($l('اعرف أي تسويق يأتي بصفقات', 'See which marketing brings in deals')) ?></h2><p class="hn-lead"><?= e($l('اسحب العميل إلى مرحلته التالية أو اضغط السهم، وشاهد من أين تأتي المبيعات.', 'Drag a lead to its next stage or press the arrow, and see where sales come from.')) ?></p>
   <div class="hn-pipe" id="pB"></div><div class="hn-src" id="pS" aria-live="polite"></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
 </section>
 
 <section class="hn-soft" id="inbox"><div class="hn-w hn-sec">
   <h2><?= e($l('رد من ملفات شركتك، لا من التخمين', 'Replies from your company files, not guesses')) ?></h2><p class="hn-lead"><?= e($l('اختر رسالة لترى كيف تُصنَّف، وما الرد المقترح، ومصدره.', 'Pick a message to see how it is sorted, the suggested reply and where it came from.')) ?></p>
   <div class="hn-inb"><div id="iL" role="group" aria-label="<?= e($l('الرسائل', 'Messages')) ?>"><?php foreach ($D['inb'] as $i => $m): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i ? 'false' : 'true' ?>"><?= $D['ico'][$m[0]] ?><span><b><?= e($m[1]) ?></b><small><?= e($m[2]) ?></small></span></button><?php endforeach; ?></div><div id="iO" aria-live="polite"></div></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
 </div></section>
 
 <section class="hn-dark" id="assistant"><div class="hn-w hn-sec hn-two">
   <div><h2><?= e($l('شغّل شركتك من Claude أو ChatGPT', 'Run your company from Claude or ChatGPT')) ?></h2>
     <p><?= e($l('اربط مساعدك مرة واحدة، فيقرأ منافساتك وعملاءك ومحتواك، وينفّذ ما تسمح به. جرّب سؤالًا:', 'Connect your assistant once. It reads your tenders, customers and content, and does what you allow. Try a question:')) ?></p>
     <div class="hn-asks" id="aQ" role="group" aria-label="<?= e($l('أسئلة للتجربة', 'Questions to try')) ?>"><?php foreach ($D['ask'] as $i => $a): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i ? 'false' : 'true' ?>"><?= e($a[0]) ?></button><?php endforeach; ?></div></div>
-  <div class="hn-chat" id="aO" aria-live="polite"></div>
+  <div><div class="hn-chat" id="aO" aria-live="polite"></div><p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p></div>
 </div></section>
 
 <section class="hn-w hn-sec" id="agents">
