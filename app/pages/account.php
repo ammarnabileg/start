@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('account') . '#acx-dev');
     } elseif (strpos($action, 'tfa_') === 0) {
         $uid = (int)$me['id']; $on = tfa_on($uid); $er = null; $set = (array)($_SESSION['tfa_set'] ?? []);
-        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين متاح لملاك الشركات ومديري المنصة.'));
+        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين غير متاح لهذا الحساب.'));
         elseif ($action === 'tfa_drop') unset($_SESSION['tfa_set']);
         elseif ($action === 'tfa_start') {
             if ($on) flash('info', t('التحقق بخطوتين مفعّل بالفعل.'));
@@ -126,15 +126,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif (throttle_count('tfaset', (string)$uid, 15) >= 10) flash('error', t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'));
             elseif (!($s = totp_match($sec, tfa_clean(in_str($_POST, 'code', 40))))) { throttle_hit('tfaset', (string)$uid); flash('error', t('الرمز غير صحيح. تأكد أن ساعة هاتفك مضبوطة تلقائيًا، ثم اكتب الرمز الظاهر الآن.')); }
             else {
-                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s); unset($_SESSION['tfa_set']);
+                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !empty($_POST['app'])); unset($_SESSION['tfa_set']);
                 log_activity('account.tfa_on'); flash('success', t('فُعّل التحقق بخطوتين. احفظ الرموز الاحتياطية الآن.'));
                 sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
             }
-        } elseif ($action === 'tfa_off' || $action === 'tfa_codes') {
+        } elseif ($action === 'tfa_off' || $action === 'tfa_codes' || $action === 'tfa_app') {
             if (!$on) flash('info', t('التحقق بخطوتين غير مفعّل.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             elseif (!tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
-            elseif ($action === 'tfa_off') {
+            elseif ($action === 'tfa_app') {
+                $to = in_str($_POST, 'to', 1) === '1' ? 1 : 0; tfa_col(); $pdo->prepare('UPDATE user_2fa SET app_login = ? WHERE user_id = ?')->execute([$to, $uid]); log_activity($to ? 'account.app_on' : 'account.app_off');
+                flash('success', $to ? t('يمكنك الآن الدخول ببريدك ورمز التطبيق دون كلمة المرور.') : t('أُوقف الدخول بالرمز وحده. صار الدخول يحتاج كلمة المرور والرمز معًا.'));
+                if ($to) sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+            } elseif ($action === 'tfa_off') {
                 tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُوقف التحقق بخطوتين. يكفي الآن بريدك وكلمة مرورك للدخول.'));
                 sec_mail($me, t('أُوقف التحقق بخطوتين في حسابك'), t('أُوقف التحقق بخطوتين في حسابك. إن لم تكن أنت من أوقفه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
             } else {
@@ -149,13 +153,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif (strlen($new) > 72) flash('error', t('كلمة المرور الجديدة طويلة جدًا. الحد 72 حرفًا إنجليزيًا أو 36 حرفًا عربيًا.')); // bcrypt يتجاهل ما بعد 72 بايت
         elseif ($new !== $new2) flash('error', t('كلمتا المرور الجديدتان غير متطابقتين.'));
         elseif ($new === $cur) flash('error', t('كلمة المرور الجديدة هي نفسها الحالية.'));
-        elseif ($er = $pwCheck($cur)) flash('error', $er);
+        elseif (!app_in((int)$me['id']) && ($er = $pwCheck($cur))) flash('error', $er);
         elseif ($pwe = pwned_password_error($new)) flash('error', $pwe);
         else {
             $nh = password_hash($new, PASSWORD_DEFAULT); $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")->execute([$nh, $me['id']]); try { $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([$me['id']]); } catch (Throwable $e) {}
             session_regenerate_id(true); $_SESSION['pwfp'] = substr(hash('sha256', $nh), 0, 16); // تبقى هذه الجلسة ويخرج الباقي
             sess_end((int)$me['id'], null, (string)($_SESSION['sk'] ?? ''));
-            log_activity('account.password');
+            unset($_SESSION['app_in']); log_activity('account.password');
             flash('success', t('تغيّرت كلمة المرور، وخرجت كل الأجهزة الأخرى من حسابك.'));
             // تنبيه بالبريد بعد إرسال الصفحة: من لم يغيّرها بنفسه يعرف فورًا
             $sub = t('تغيّرت كلمة مرور حسابك'); $dir = lang() === 'ar' ? 'rtl' : 'ltr'; $line = t('تغيّرت كلمة مرور حسابك الآن. إن لم تكن أنت من غيّرها فاستعد حسابك فورًا من «نسيت كلمة المرور» في صفحة الدخول.');
@@ -276,7 +280,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         <form method="post" class="card acx-c" id="ac-pw">
           <?= csrf_field() ?><input type="hidden" name="action" value="password">
           <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('كلمة المرور')) ?></h2><p><?= e(t('تغييرها يُخرج كل الأجهزة الأخرى من حسابك، ويصلك تنبيه بالبريد. الروابط الخارجية (مثل ربط Claude) تُلغى من صفحة «الربط الخارجي».')) ?></p></div></header>
-          <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
+          <?php if (!$imp && app_in((int)$me['id'])): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3" role="status"><?= e(t('دخلت برمز التطبيق، فاختر كلمة مرور جديدة دون كتابة القديمة.')) ?></p><?php else: ?><label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><span class="acx-pw"><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label><?php endif; ?>
           <div class="acx-two">
             <label class="block"><span class="label"><?= e(t('كلمة المرور الجديدة')) ?></span><span class="acx-pw"><input type="password" name="new" id="ac-new" required minlength="8" maxlength="72" aria-describedby="ac-rules" autocomplete="new-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
             <label class="block"><span class="label"><?= e(t('أعد كتابتها')) ?></span><span class="acx-pw"><input type="password" name="new2" id="ac-new2" required maxlength="72" autocomplete="new-password" class="input" dir="ltr"><button type="button" class="ac-eye" aria-pressed="false" aria-label="<?= e(t('إظهار كلمة المرور')) ?>"><?= ui_icon('eye', 'w-4 h-4') ?></button></span></label>
