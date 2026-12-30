@@ -32,17 +32,18 @@ function media_guard_dir(int $wid, string $f): void
     if (!$in && $l['f']) foreach (media_rows($wid, array_keys($l['f'])) as $r) if (empty($r['deleted_at']) && ((string)$r['folder'] === $f || strpos((string)$r['folder'], $f . '/') === 0)) { $in = true; break; }
     if ($in) throw new RuntimeException(t('بداخل هذا المجلد عناصر مقفلة. افتح قفلها أولًا.'));
 }
-function media_lock_set(int $wid, array $ids, array $dirs, bool $on): int
+function media_lock_set(int $wid, array $ids, array $dirs, bool $on, string $why = ''): int
 {
     $ids = array_keys(array_filter(media_rows($wid, $ids), function ($r) { return empty($r['deleted_at']); }));
     $dirs = array_values(array_filter(array_unique(array_map('strval', $dirs)), function ($d) use ($wid) { return $d !== '' && !media_dir_sys($d) && media_folder_exists($wid, $d); }));
     $over = false;
-    setting_json_edit('media_locks_' . $wid, function (array $j) use ($wid, $ids, $dirs, $on, &$over) {
+    setting_json_edit('media_locks_' . $wid, function (array $j) use ($wid, $ids, $dirs, $on, $why, &$over) {
         $f = array_map('intval', (array)($j['f'] ?? [])); $d = array_map('strval', (array)($j['d'] ?? []));
         $f = array_keys(media_rows($wid, $f));
         $nf = $on ? array_values(array_unique(array_merge($f, $ids))) : array_values(array_diff($f, $ids)); $nd = $on ? array_values(array_unique(array_merge($d, $dirs))) : array_values(array_diff($d, $dirs));
         if ($on && (count($nf) > 1000 || count($nd) > 300)) { $over = true; return $j; }
-        return ['f' => $nf, 'd' => $nd];
+        $w = (array)($j['w'] ?? []); $me = mb_substr(trim((string)(current_user()['name'] ?? '')), 0, 80); foreach (array_merge(array_map(function ($i) { return 'f' . $i; }, $ids), array_map(function ($x) { return 'd' . $x; }, $dirs)) as $k) { unset($w[$k]); if ($on) $w[$k] = [mb_substr(trim($why), 0, 200), $me, time()]; }
+        return ['f' => $nf, 'd' => $nd, 'w' => array_intersect_key($w, array_flip(array_merge(array_map(function ($i) { return 'f' . $i; }, $nf), array_map(function ($x) { return 'd' . $x; }, $nd))))];
     });
     if ($over) throw new RuntimeException(t('وصلت إلى الحد الأقصى للعناصر المقفلة. اقفل المجلد كله بدل ملفاته.'));
     return count($ids) + count($dirs);
