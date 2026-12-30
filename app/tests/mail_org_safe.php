@@ -49,4 +49,14 @@ try {
     $e = 0; foreach (['2020-01-01T10:00', 'junk'] as $w) try { tm_mt_time($w, 30); } catch (RuntimeException $q) { $e++; } $is('past and invalid times are refused', $e, 2); [$a, $b] = tm_mt_time('', 999); $is('an odd length becomes an hour', strtotime($b) - strtotime($a), 3600);
     tm_aw_edit($u, function ($l) { return ['x' => ['n' => 'A', 't' => time()]]; }); $is('a watch is stored', array_keys(tm_aw($u)), ['x']); $is('no Teams link, no check', tm_watch_check($u), ['aw' => [], 'w' => 0]); tm_forget($u); unset($GLOBALS['__settings']); $is('unlinking removes both', [tm_aw($u), tm_mt_get($u)['l']], [[], []]);
 } finally { $db->prepare('DELETE FROM settings WHERE name IN (?, ?)')->execute(["uc_tmt_$u", "tm_aw_$u"]); }
+// «شوهدت»: وقت القراءة لزملاء الشركة وحدهم، وبلا علامة كاذبة
+$wq = 990071; $a = 990071; $b = 990072; $c = '19:x@thread.v2'; $sn = function () use ($a, $wq, $c) { unset($GLOBALS['__settings']); return ts_seen($a, $wq, $c, 'MA', [['from' => ['user' => ['id' => 'MA', 'displayName' => 'A']], 'createdDateTime' => '2026-01-01T10:00:00Z']]); };
+try {
+    $db->exec('SET FOREIGN_KEY_CHECKS = 0'); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'member', 'active')")->execute([$wq, $b]); $db->exec('SET FOREIGN_KEY_CHECKS = 1'); tm_put($b, ['id' => 'MB', 'name' => 'B', 'refresh' => 'r']);
+    $is('nobody read yet', $sn(), []); ts_keep($b, 'MB', [$c => '2026-01-01T10:05:00Z', 'z' => '']); $is('a colleague read it', $sn(), [['n' => 'B', 't' => strtotime('2026-01-01T10:05:00Z')]]);
+    ts_keep($b, 'MB', [$c => '2026-01-01T09:00:00Z']); $is('reading never goes back', $sn()[0]['t'], strtotime('2026-01-01T10:05:00Z')); $is('another company sees nothing', ts_seen($a, $wq + 5, $c, 'MA', []), []);
+    ts_set($b, false); ts_keep($b, 'MB', [$c => time()]); $is('hidden by the colleague', [$sn(), ts_get($b)['r']], [[], []]); ts_set($b, true); unset($GLOBALS['__settings']); ts_keep($b, 'MB', [$c => 1767262000]); tm_put($b, ['id' => 'MX', 'name' => 'B', 'refresh' => 'r']); $is('another Microsoft account', $sn(), []);
+    $is('a reply or reaction means seen', array_column(ts_seen($a, $wq, $c, 'MA', [['from' => ['user' => ['id' => 'MA']], 'createdDateTime' => '2026-01-01T10:00:00Z', 'reactions' => [['user' => ['user' => ['id' => 'R', 'displayName' => 'Rr']]]]], ['from' => ['user' => ['id' => 'S', 'displayName' => 'Ss']], 'createdDateTime' => '2026-01-01T11:00:00Z']]), 'n'), ['Rr', 'Ss']);
+    tm_forget($b); unset($GLOBALS['__settings']); $is('unlinking removes reading times', [ts_get($b)['r'], ts_off($b)], [[], false]);
+} finally { tm_forget($b); $db->prepare('DELETE FROM workspace_users WHERE workspace_id = ?')->execute([$wq]); }
 echo $bad ? "mail_org_safe: $bad failed\n" : "mail_org_safe OK ($n checks)\n"; exit($bad ? 1 : 0);

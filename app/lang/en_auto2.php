@@ -12684,4 +12684,11 @@ Here is your quote: %s
     "ابحث عن بيانات التواصل المهنية من صفحة لينكدإن وأضفها إلى عملائك. وفي واتساب وMessenger وإنستجرام ترى بيانات العميل بجانب المحادثة. وعلى Facebook وX وTikTok وYouTube تحفظ المنافسين وإعلاناتهم، وتقترح الردود والأفكار. وفي أي موقع: حدّد نصًا واضغط الزر الأيمن لتلخيصه أو شرحه أو إعادة صياغته." => "Find professional contact details from a LinkedIn page and add them to your leads. On WhatsApp, Messenger and Instagram, see the lead's details beside the chat. On Facebook, X, TikTok and YouTube, save competitors and their ads, and get suggested replies and ideas. On any site, select text and right-click to summarise, explain or rephrase it.",
     "هذه الأداة غير متاحة." => "This tool is not available.",
     "النص المحدد طويل. حدّد حتى 5000 حرف." => "The selected text is too long. Select up to 5000 characters.",
+    'شوهدت' => 'Seen',
+    'شاهدها: %s' => 'Seen by %s',
+    'تظهر «شوهدت» إذا قرأها زميل يستخدم Teams داخل المنصة، أو إذا ردّ الطرف الآخر أو تفاعل بعدها.' => '“Seen” appears when a colleague who uses Teams inside the platform reads it, or when the other person replies or reacts.',
+    'إخفاء قراءتي عن زملائي' => 'Hide my read status from colleagues',
+    'إظهار قراءتي لزملائي' => 'Show my read status to colleagues',
+    'لن يعرف زملاؤك هنا أنك قرأت رسائلهم إلا إذا رددت أو تفاعلت.' => 'Colleagues here will not know you read their messages unless you reply or react.',
+    'سيرى زملاؤك هنا أنك قرأت رسائلهم.' => 'Colleagues here will see that you read their messages.',
 ];
