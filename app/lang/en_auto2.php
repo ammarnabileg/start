@@ -12617,4 +12617,6 @@ Here is your quote: %s
     "البحث عن أشخاص" => "Find people",
     "لا أحد يطابق البحث أو التصفية." => "Nobody matches the search or filter.",
     "الشخص" => "Person",
+    "أضف «%s»" => "Add “%s”",
+    "خدمات مقترحة" => "Suggested services",
 ];
