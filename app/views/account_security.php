@@ -9,7 +9,7 @@ $dvRow = function (array $r, bool $live, bool $hide = false) use ($imp, $hid, $p
       <small><?= e($live ? ($r['me'] ? t('نشط الآن') : t('آخر نشاط %s', act_ago($r['last_seen']))) : t('انتهت الجلسة')) ?> · <?= e(t('دخل %s', "\u{2066}" . fmt_date($r['created_at'] . 'Z', 'd/m/Y h:i A') . "\u{2069}")) ?><?php if ($r['ip'] !== ''): ?> · <bdi dir="ltr"><?= e($r['ip']) ?></bdi><?php endif; ?></small></div>
     <?php if ($live && !$r['me'] && !$imp): ?><button type="button" class="btn-ghost !py-1.5 text-sm" data-dv="<?= (int)$r['id'] ?>" data-n="<?= e($r['dev'][0]) ?>"><?= e(t('إخراج')) ?></button><?php endif; ?></li>
 <?php }; ?>
-        <section class="card acx-c<?= $tfaCan ? '' : ' acx-wide' ?>" id="acx-dev">
+        <section class="card acx-c<?= $tfaCan ? '' : ' acx-wide' ?>" id="acx-dev" data-s="sec">
           <header><span><?= ui_icon('user', 'w-5 h-5') ?></span><div><h2><?= e(t('أجهزتك وسجل الدخول')) ?></h2><p><?= e(t('الأجهزة المفتوحة على حسابك الآن. أخرج أي جهاز لا تعرفه، ثم غيّر كلمة المرور.')) ?></p></div></header>
           <?php if ($devs['on']): ?><?php $dg = sess_group($devs['on']); ?><ul class="acx-dv"><?php foreach ($dg as $i => $r) $dvRow($r, true, $i >= 5); ?></ul><?php if (count($dg) > 5): ?><button type="button" class="btn-ghost" onclick="this.previousElementSibling.querySelectorAll('li[hidden]').forEach(function (x) { x.hidden = false; }); this.remove()"><?= e(t('عرض المزيد (%s)', count($dg) - 5)) ?></button><?php endif; ?><?php else: ?><p class="text-sm text-ink-500"><?= e(t('لا توجد أجهزة مسجّلة بعد.')) ?></p><?php endif; ?>
           <?php if ($devs['past']): ?><details class="acx-more-d"><summary><?= e(t('الدخول السابق خلال 90 يومًا (%s)', count($devs['past']))) ?></summary><ul class="acx-dv"><?php foreach (array_slice(sess_group($devs['past']), 0, 30) as $r) $dvRow($r, false); ?></ul></details><?php endif; ?>
@@ -20,7 +20,7 @@ $dvRow = function (array $r, bool $live, bool $hide = false) use ($imp, $hid, $p
           <?= $pwF('dv-p') ?><div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('إخراج الجهاز')) ?></button></div></form></dialog>
 
         <?php if ($tfaCan): ?>
-        <section class="card acx-c" id="acx-2fa">
+        <section class="card acx-c" id="acx-2fa" data-s="sec">
           <header><span><?= ui_icon('lock', 'w-5 h-5') ?></span><div><h2><?= e(t('التحقق بخطوتين')) ?></h2><p><?= e(t('اربط حسابك بتطبيق Microsoft Authenticator أو أي تطبيق مماثل: يحمي حسابك برمز بعد كلمة المرور، ويُدخلك إذا نسيتها.')) ?></p></div></header>
           <p class="tfa-st<?= $tfaRow ? ' on' : '' ?>"><i></i><?= e($tfaRow ? t('مفعّل منذ %s', fmt_date($tfaRow['created_at'] . 'Z', 'd/m/Y')) : t('غير مفعّل')) ?></p>
           <?php if ($tfaCodes): ?>

@@ -4445,3 +4445,13 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 .wq-k{margin-bottom:1rem}
 @media (max-width:820px){.wx{grid-template-columns:minmax(0,1fr)}}
 #cx .ui-head:not(:has(*)){display:none}
+/* حسابي: قائمة أقسام جانبية وقسم واحد ظاهر */
+.acx#acx{grid-template-columns:220px minmax(0,1fr);gap:1.25rem 1.5rem;max-width:1240px}.acx-top{grid-column:1/-1}.acx-top .ui-head{margin-bottom:0}
+.acx-off,.acx[data-on=ms] #uc>:not(#ms-all),.acx[data-on=ch] #ms-all{display:none!important}
+.acx-body{display:flex;flex-direction:column;gap:1.25rem;min-width:0}.acx-body>.acx-side:has(>.acx-rd:not(.acx-off)){order:-1}.acx-body>:is(.acx-main,.acx-side):not(:has(>[data-s]:not(.acx-off),>.acx-col>[data-s]:not(.acx-off))){display:none}
+#acx .acx-main{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem}#acx .acx-col{display:contents}#acx :is(.uc,.acx-out,#acx-dev){grid-column:1/-1}#acx .acx-out{order:9}
+#acx .ms-l{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}#acx .acx-rd ul{flex-flow:row wrap;gap:.6rem 1.5rem}
+@media(max-width:1180px){#acx .acx-main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.acx#acx{grid-template-columns:minmax(0,1fr);gap:1rem}.acx-nav{min-width:0;scrollbar-width:none}.acx-nav a{min-height:44px;flex:none}}
+@media(max-width:640px){#acx .ms-l{grid-template-columns:minmax(0,1fr)}}
+#acx .acx-rc{grid-column:1/-1}#acx .acx-main{grid-auto-flow:dense}.acx-body>.ui-kpis{margin:0!important}.acx-body>.ui-kpis{order:-2}
