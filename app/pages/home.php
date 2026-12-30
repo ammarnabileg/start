@@ -232,7 +232,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <div><h3><?= e(t('المنصة')) ?></h3><a href="#market"><?= e($l('السوق والمنافسات', 'Market and tenders')) ?></a><a href="#studio"><?= e($l('المحتوى والنشر', 'Content and publishing')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#services"><?= e($l('كل الخدمات', 'All services')) ?></a></div>
   <div><h3><?= e($l('الذكاء الاصطناعي', 'AI')) ?></h3><a href="#assistant">Claude · ChatGPT</a><a href="#agents"><?= e($l('الوكلاء', 'Agents')) ?></a><a href="#inbox"><?= e($l('الردود الذكية', 'Smart replies')) ?></a></div>
   <div><h3><?= e(t('الحساب')) ?></h3><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></div>
-</div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span></div></div></footer>
+</div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwf" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></div></div></footer>
 <script type="application/json" id="hd"><?= json_encode($D, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
 <?php endforeach; ?>
