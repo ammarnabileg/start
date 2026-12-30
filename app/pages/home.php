@@ -150,7 +150,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <header class="hn-head"><div class="hn-w">
   <a class="hn-logo" href="<?= e(url('home')) ?>"><?= $logo(36) ?></a>
   <nav aria-label="<?= e(t('أقسام الصفحة')) ?>">
-    <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?></div></details>
+    <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?><div class="hn-mp"><?= pref_switch() ?></div></div></details>
     <a href="#market"><?= e($l('السوق', 'Market')) ?></a><a href="#studio"><?= e($l('المحتوى', 'Content')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#assistant"><?= e($l('المساعد', 'Assistant')) ?></a><a href="#faq"><?= e(t('الأسئلة')) ?></a>
   </nav>
   <div class="hn-act"><div class="hn-pref"><?= pref_switch() ?></div><a class="hn-in" href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a class="hn-b" href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?></div>
@@ -171,7 +171,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <p class="sr-only" aria-live="polite" id="say"></p>
 </section>
 
-<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2><ul><?php foreach ($nets as $n): ?><li title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul></div></section>
+<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2><ul><?php foreach ($nets as $n): ?><li class="hn-n-<?= e($n) ?>" title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul></div></section>
 
 <section class="hn-w hn-sec hn-two" id="market">
   <div><h2><?= e($l('اعرف أين ينفق السوق قبل أن تتحرك', 'See where the market is spending before you move')) ?></h2>
