@@ -123,7 +123,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
         <div class="auth-body"><?php $body(); ?></div>
       </div>
     </main>
-    <footer class="auth-foot">© <?= date('Y') ?> <?= e($siteName) ?> <span aria-hidden="true">·</span> <a class="pwb" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></footer>
+    <footer class="auth-foot"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwb" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></footer>
   </div>
   <aside class="auth-aside" aria-labelledby="auth-pitch">
     <div class="auth-aside-in">
