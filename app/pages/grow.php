@@ -6,21 +6,22 @@ $canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !=
 if (!$GC['on']) redirect(url($me ? 'dashboard' : 'home'));
 $CTRY = grow_countries(); $LANGS = grow_langs(); $who = $me ? 'u' . $me['id'] : client_ip();
 $G = is_array($_SESSION['grow'] ?? null) && isset($_SESSION['grow']['v3']) ? $_SESSION['grow'] : null; // v3: صيغة التقرير الحالية
+if ($G) foreach ($G['ppl'] as $i => $l) if ($l && !isset($l[0]['em'])) unset($G['ppl'][$i]); // نتائج محفوظة قبل حقلي البريد والجوال: تُطلب من جديد
 
 /** أشخاص الشركة المختارة: بحث واحد لكل شركة في الجلسة، وبحد يومي للزائر */
 $pCode = 200;
-$people = function (int $ci) use (&$G, $who, $me, &$pCode): ?string {
+$people = function (int $ci) use (&$G, $who, $me, &$pCode, $CTRY): ?string {
     if (isset($G['ppl'][$ci])) return null;
     if (throttle_count('gpp', $who, 1439) >= ($me ? 50 : 15)) { $pCode = 429; return t('وصلت إلى حد البحث اليومي. حاول غدًا.'); }
     throttle_hit('gpp', $who); $c = $G['ag'][$ci]; $ppl = [];
     $byName = $c['oid'] === '' && $c['domain'] === ''; // بالاسم فقط: Apollo يتجاهل المرشّح، فنبحث بالكلمات ونقبل من شركته بالاسم نفسه
     $body = $c['oid'] !== '' ? ['organization_ids' => [$c['oid']]] : ($c['domain'] !== '' ? ['q_organization_domains_list' => [$c['domain']]] : ['q_keywords' => $c['name']]);
     $norm = function ($x) { return (string)preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower((string)$x)); }; $cn = $norm($c['name']);
-    $res = sess_free(function () use ($body, $byName) { return grow_people($body + ['per_page' => $byName ? 25 : 5]); }); if ($res === null) { throttle_undo('gpp', $who); $pCode = 503; return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.'); }
+    $res = sess_free(function () use ($body, $byName, $CTRY, &$G) { return grow_people($body + ['person_locations' => [$CTRY[$G['c']]], 'per_page' => $byName ? 25 : 5]); }); if ($res === null) { throttle_undo('gpp', $who); $pCode = 503; return t('البحث عن الأشخاص غير متاح الآن. حاول لاحقًا.'); }
     foreach ($res as $p) {
         $on = $norm($p['organization']['name'] ?? '');
         if ($byName && ($on === '' || $cn === '' || (strpos($on, $cn) === false && strpos($cn, $on) === false))) continue;
-        $ppl[] = ['name' => grow_mask_name((string)($p['first_name'] ?? ''), (string)($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => mb_substr((string)($p['title'] ?? ''), 0, 120)];
+        $ppl[] = ['name' => grow_mask_name((string)($p['first_name'] ?? ''), (string)($p['last_name'] ?? $p['last_name_obfuscated'] ?? '')), 'title' => mb_substr((string)($p['title'] ?? ''), 0, 120), 'em' => !empty($p['has_email']), 'ph' => !empty($p['has_direct_phone']) && $p['has_direct_phone'] !== 'No']; // وجود البيانات فقط، لا قيمتها
         if (count($ppl) >= 5) break;
     }
     $G['ppl'][$ci] = $ppl; $_SESSION['grow'] = $G; return null;
@@ -28,8 +29,10 @@ $people = function (int $ci) use (&$G, $who, $me, &$pCode): ?string {
 $peopleHtml = function (int $ci, ?string $e) use (&$G, $reg, $canReg): string {
     if ($e !== null) return '<p class="text-sm text-red-700 py-2" role="alert">' . e($e) . '</p>';
     $l = (array)($G['ppl'][$ci] ?? []); if (!$l) return '<p class="text-sm text-ink-600 py-2">' . e(t('لم نجد أشخاصًا في البحث السريع. جرّب شركة أخرى.')) . '</p>';
-    $h = '<ul class="divide-y divide-ink-100">'; foreach ($l as $p) $h .= '<li class="py-2 text-sm"><b class="text-ink-900" dir="auto">' . e($p['name']) . '</b><span class="block text-ink-500" dir="auto">' . e($p['title']) . '</span></li>';
-    return $h . '</ul><p class="text-sm text-ink-600 mt-2">' . e(t('نعرض الاسم مختصرًا هنا. البحث الكامل من داخل الحساب.')) . ' <a class="link" href="' . e($reg) . '">' . e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) . '</a></p>';
+    // نص شكلي ثابت تحت التمويه: البيانات الحقيقية لا تُطلب ولا تصل إلى المتصفح
+    $hid = function (string $ic, string $lbl, string $fake) { return '<span class="gw-bl">' . ui_icon($ic, 'w-4 h-4') . '<span class="sr-only">' . e($lbl . ': ' . gr_l('مخفي', 'hidden')) . '</span><i aria-hidden="true" dir="ltr">' . $fake . '</i></span>'; };
+    $h = '<ul class="divide-y divide-ink-100">'; foreach ($l as $p) $h .= '<li class="gw-pr"><span><b class="text-ink-900" dir="auto">' . e($p['name']) . '</b><small class="block" dir="auto">' . e($p['title']) . '</small></span><span class="gw-ct2">' . (!empty($p['em']) ? $hid('mail', t('البريد'), 'xxxxxxx@xxxxxxx.xxx') : '') . (!empty($p['ph']) ? $hid('phone', t('الجوال'), '+000 00 000 0000') : '') . '</span></li>';
+    return $h . '</ul><p class="text-sm text-ink-600 mt-2">' . e(gr_l('الاسم مختصر والبريد والجوال مخفيان هنا. تكشفهما من داخل حسابك.', 'Names are shortened, and email and phone are hidden here. Reveal them from inside your account.')) . ' <a class="link" href="' . e($reg) . '">' . e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) . '</a></p>';
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) { // العضو ينقل التقرير إلى شركته المفتوحة
@@ -72,8 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $common = ['the','and','for','with','from','your','our','you','are','that','this','more','about','home','contact','services','service','company','www','http','https','com','في','من','على','إلى','الى','عن','مع','هذا','هذه','التي','الذي','كل','أو','او','ثم','قد','لقد','نحن','لدينا','خدمات','خدماتنا','شركة','الشركة','تواصل','اتصل','الرئيسية','المزيد','عملائنا','أفضل','افضل','جميع','حول','لكم','لك','بها','فيها'];
             $freq = []; foreach ((array)preg_split('/[^\p{L}]+/u', mb_strtolower($text . ' ' . $prof)) as $w) if (mb_strlen((string)$w) >= 4 && !in_array($w, $common, true)) $freq[$w] = ($freq[$w] ?? 0) + 1;
             arsort($freq); $kw = array_map('strval', array_slice(array_keys($freq), 0, 12));
-            $ai = grow_ai(gr_prompt($cEn, $lgEn),
-                "URL: $u\nTitle: " . $x['title'] . "\nDescription: " . $x['desc'] . "\nHeadings: " . implode(' | ', array_slice($heads, 0, 25)) . "\nWebsite text: " . mb_substr($text, 0, 3500) . "\nCompany profile: " . mb_substr($prof, 0, 4000), 2600) ?: [];
+            $ai = gr_clean(grow_ai(gr_prompt($cEn, $lgEn),
+                "URL: $u\nTitle: " . $x['title'] . "\nDescription: " . $x['desc'] . "\nHeadings: " . implode(' | ', array_slice($heads, 0, 25)) . "\nWebsite text: " . mb_substr($text, 0, 3500) . "\nCompany profile: " . mb_substr($prof, 0, 4000), 2600) ?: []);
             $str = function ($v, int $n = 200): string { return is_scalar($v) ? mb_substr(trim((string)$v), 0, $n) : ''; };
             $arr = function (string $k, int $n) use ($ai, $str): array { return array_slice(array_values(array_filter(array_map($str, is_array($ai[$k] ?? null) ? $ai[$k] : []), 'strlen')), 0, $n); };
             $kw = array_values(array_unique(array_merge($arr('tender_keywords', 8), $kw)));
