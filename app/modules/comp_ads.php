@@ -74,12 +74,13 @@ function ca_parse(array $x): ?array
 function ca_store(array $c, array $items): void
 {
     $pdo = db(); $cid = (int)$c['id']; $wid = (int)$c['workspace_id'];
-    $first = !(int)$pdo->query('SELECT COUNT(*) FROM competitor_ads WHERE competitor_id = ' . $cid)->fetchColumn();
+    $first = !(int)$pdo->query('SELECT COUNT(*) FROM competitor_ads WHERE ext_id NOT LIKE "x:%" AND competitor_id = ' . $cid)->fetchColumn();
     $seen = []; $new = [];
     $sel = $pdo->prepare('SELECT id, active FROM competitor_ads WHERE competitor_id = ? AND ext_id = ?');
     foreach ($items as $x) {
         if (!is_array($x) || !($a = ca_parse($x)) || !$a['active']) continue; $seen[$a['id']] = 1;
         $sel->execute([$cid, $a['id']]); $row = $sel->fetch();
+        if (!$row) { $sel->execute([$cid, 'x:' . $a['id']]); if ($row = $sel->fetch()) $pdo->prepare('UPDATE competitor_ads SET ext_id = ? WHERE id = ?')->execute([$a['id'], (int)$row['id']]); } // حُفظ يدويًا من الإضافة: يصبح إعلانًا متابَعًا
         if (!$row) {
             $pdo->prepare('INSERT INTO competitor_ads (workspace_id, competitor_id, ext_id, page_name, active, started, platforms, body, title, cta, link, format, thumb, variants, last_seen) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())')
                 ->execute([$wid, $cid, $a['id'], mb_substr($a['page'], 0, 190) ?: null, $a['start'], implode(',', $a['platforms']) ?: null, $a['body'], $a['title'] ?: null, $a['cta'] ?: null, $a['link'] ?: null, $a['format'], $a['thumb'] ?: null, $a['variants']]);
@@ -89,7 +90,7 @@ function ca_store(array $c, array $items): void
         }
     }
     // اللي وقف
-    $act = $pdo->prepare('SELECT id, ext_id, body, title FROM competitor_ads WHERE competitor_id = ? AND active = 1'); $act->execute([$cid]); $stopped = [];
+    $act = $pdo->prepare('SELECT id, ext_id, body, title FROM competitor_ads WHERE competitor_id = ? AND active = 1 AND ext_id NOT LIKE "x:%"'); $act->execute([$cid]); $stopped = [];
     $emptyKey = 'ca_empty_' . $cid;
     if (!$seen) { $n = (int)setting($emptyKey, '0') + 1; save_setting($emptyKey, (string)$n); if ($n < 2) $act = null; } else save_setting($emptyKey, '0');
     if ($act) foreach ($act->fetchAll() as $r) if (!isset($seen[$r['ext_id']])) { $pdo->prepare('UPDATE competitor_ads SET active = 0, ended = CURDATE() WHERE id = ?')->execute([(int)$r['id']]); $stopped[] = $r; }
