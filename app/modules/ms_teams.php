@@ -12,7 +12,7 @@ function tm_can(?array $m): array { $l = (int)($m['lvl'] ?? 1); return ['more' =
 function tm_need(array $m, int $lvl): void { if ((int)($m['lvl'] ?? 1) < $lvl) throw new RuntimeException(t('فعّل بقية مزايا Teams أولًا من زر «تفعيل كل المزايا».'), 402); }
 function tm_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((string)setting('uc_tm_' . $uid, '')), true); return is_array($m) && !empty($m['refresh']) ? $m : null; }
 function tm_put(int $uid, array $m): void { save_setting('uc_tm_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
-function tm_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name IN (?, ?, ?, ?)')->execute(['uc_tf_' . $uid, 'uc_tm_' . $uid, 'uc_tmt_' . $uid, 'tm_aw_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_tm_' . $uid]); }
+function tm_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name IN (?, ?, ?, ?)')->execute(['uc_tf_' . $uid, 'uc_tm_' . $uid, 'uc_tmt_' . $uid, 'tm_aw_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_tm_' . $uid]); ts_drop($uid); }
 /** يظهر في القائمة لمن ربطه، أو لمن فعّلت شركته تكامل Microsoft */
 function tm_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (tm_get($uid) || uc_ms_ready()); }
 
@@ -87,7 +87,7 @@ function tm_team(string $t): string { if (!preg_match('/^[0-9a-f-]{36}$/i', $t))
 
 function tm_chats(int $uid, string $skip): array
 {
-    $m = tm_access($uid); $j = tm_api($m, 'GET', '/me/chats?$top=40&$expand=lastMessagePreview&$orderby=' . rawurlencode('lastMessagePreview/createdDateTime desc') . tm_next($skip)); $o = []; $mb = tm_members($m, (array)($j['value'] ?? []));
+    $m = tm_access($uid); $j = tm_api($m, 'GET', '/me/chats?$top=40&$expand=lastMessagePreview&$orderby=' . rawurlencode('lastMessagePreview/createdDateTime desc') . tm_next($skip)); $o = []; ts_keep($uid, $m['id'], array_column(array_map(function ($x) { return ['i' => (string)($x['id'] ?? ''), 'r' => (string)($x['viewpoint']['lastMessageReadDateTime'] ?? '')]; }, (array)($j['value'] ?? [])), 'r', 'i')); $mb = tm_members($m, (array)($j['value'] ?? []));
     foreach ((array)($j['value'] ?? []) as $x) {
         if (!empty($x['viewpoint']['isHidden'])) continue; $ns = []; $us = [];
         foreach ($mb[(string)$x['id']] ?? [] as $p) if ((string)($p['userId'] ?? '') !== $m['id'] && ($n = trim((string)($p['displayName'] ?? '')) ?: (string)($p['email'] ?? '')) !== '') { $ns[] = $n; if (count($us) < 2) $us[] = tm_uid((string)($p['userId'] ?? '')); }
@@ -126,7 +126,7 @@ function tm_messages(int $uid, string $id, string $skip): array
 {
     $p = tm_chk($id); $m = tm_access($uid); $j = tm_api($m, 'GET', '/chats/' . $p . '/messages?$top=40' . tm_next($skip)); $o = [];
     foreach ((array)($j['value'] ?? []) as $x) if ($r = tm_msg((array)$x, $m['id'])) $o[] = $r;
-    return ['items' => array_reverse($o), 'next' => tm_skip($j)];
+    return ['items' => array_reverse($o), 'next' => tm_skip($j)] + ($skip === '' ? ['rd' => ts_seen($uid, (int)ws('id'), $id, $m['id'], (array)($j['value'] ?? []))] : []);
 }
 /** أعضاء المحادثة، والعميل المطابق لبريد كل منهم إن كان للعضو حق فتحه */
 function tm_info(int $uid, string $id): array
@@ -177,7 +177,7 @@ function tm_del(int $uid, string $id, string $mid): void { $m = tm_access($uid);
 function tm_mark(int $uid, string $id, string $do, string $since): void
 {
     $m = tm_access($uid); tm_need($m, 2); if (($m['tid'] ?? '') === '') throw new RuntimeException(t('أعد ربط Teams لاستخدام هذه الميزة.')); $u = ['user' => ['id' => $m['id'], 'tenantId' => $m['tid']]]; $a = ['read' => 'markChatReadForUser', 'unread' => 'markChatUnreadForUser', 'hide' => 'hideForUser'][$do] ?? ''; if ($a === '') throw new RuntimeException(t('طلب غير صحيح.'));
-    if ($do === 'unread') { $t = strtotime($since); if (!$t) throw new RuntimeException(t('طلب غير صحيح.')); $u['lastMessageReadDateTime'] = gmdate('Y-m-d\TH:i:s\Z', $t - 1); } tm_api($m, 'POST', '/chats/' . tm_chk($id) . '/' . $a, $u);
+    if ($do === 'unread') { $t = strtotime($since); if (!$t) throw new RuntimeException(t('طلب غير صحيح.')); $u['lastMessageReadDateTime'] = gmdate('Y-m-d\TH:i:s\Z', $t - 1); } tm_api($m, 'POST', '/chats/' . tm_chk($id) . '/' . $a, $u); if ($do === 'read') ts_keep($uid, $m['id'], [$id => time()]);
 }
 function tm_presence(int $uid, array $ids): array
 {
