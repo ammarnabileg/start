@@ -151,7 +151,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
           + '<span class="vd-rq-side"><span class="vd-rq-st ' + st[0] + '">' + esc(st[1]) + '</span>' + pr + (r.ok && r.lead ? '<small>' + esc(Q.lead) + ': <span dir="auto">' + esc(r.lead) + '</span></small>' : '') + (!r.ok && r.err ? '<small class="text-red-600" dir="auto">' + esc(r.err.slice(0, 80)) + '</small>' : '') + '</span></button>';
       }).join('') + '</div>'; }
   dlg.addEventListener('click', function (e) { if (e.target.closest('[data-rq-send]')) { var rb = document.getElementById('vd-rfq-btn'); if (rb) rb.click(); return; } var o = e.target.closest('[data-rq-open]'); if (o && window.vdRfqShow) window.vdRfqShow(+o.dataset.rqOpen); });
-  function draw(j) { var kp = typed(); draw0(j); retype(kp); if (window.vdOver) vdOver(j); }
+  function draw(j) { if (window.vdRateIn && j.v) window.vdRateIn(document.getElementById('vd-rt'), +j.v.id, j.v.scores); var kp = typed(); draw0(j); retype(kp); if (window.vdOver) vdOver(j); }
   function draw0(j) { lastJ = j; delOk = {}; delOk[(j.v || {}).id] = (j.v || {}).can_del; (j.dist || []).forEach(function (x) { delOk[x.id] = x.can_del; }); drawRfq(j); var cs = j.contacts || [], ds = j.dist || [], v0 = j.v || {}, rV = +v0.is_vendor || (j.dist || []).length > 0, rD = +v0.is_dist || (j.of || []).length > 0;
     if (dMode !== 'of') dMode = 'dist'; isD = dMode === 'of';
     var dm = document.getElementById('vd-dmode'); dm.hidden = true; dm.querySelector('[data-dm=dist]').innerHTML = esc(L.dmDist) + ' <b>' + (j.dist || []).length + '</b>'; dm.querySelector('[data-dm=of]').innerHTML = esc(L.dmOf) + ' <b>' + (j.of || []).length + '</b>'; dm.querySelectorAll('[data-dm]').forEach(function (b) { b.classList.toggle('on', b.dataset.dm === dMode); });
@@ -185,7 +185,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   document.getElementById('vd-kp').addEventListener('click', function (e) { var b = e.target.closest('[data-kt]'); if (b) tab(b.dataset.kt); });
   var seq = 0; // رد متأخر لشركة سابقة لا يُعرض فوق الشركة المفتوحة
   function refresh() { var id = cur, s = ++seq; return post({ action: 'get', id: id }).then(function (j) { if (s !== seq || id !== cur) return; if (j.ok) draw(j); else toast(j.error || L.err, 'error'); }); }
-  function reset() { f.reset(); f.id.value = ''; svcSel = []; secOf = []; secOn = 0; drawPick(); drawStars(0); blank(document.getElementById('vd-df')); dlg.querySelectorAll('.vd-pform').forEach(blank); document.getElementById('vd-dadd').open = false; tab('info'); }
+  function reset() { var rt0 = document.getElementById('vd-rt'); if (rt0) rt0.hidden = true; f.reset(); f.id.value = ''; svcSel = []; secOf = []; secOn = 0; drawPick(); drawStars(0); blank(document.getElementById('vd-df')); dlg.querySelectorAll('.vd-pform').forEach(blank); document.getElementById('vd-dadd').open = false; tab('info'); }
   function lockTabs(on) { tabs.querySelectorAll('[data-tab=over],[data-tab=ppl],[data-tab=dist],[data-tab=of],[data-tab=rfq]').forEach(function (b) { b.disabled = on; }); }
   // تغييرات غير محفوظة + Ctrl+S
   var dirtyEl = document.getElementById('vd-dirty');

@@ -780,7 +780,7 @@ render(($_GET['k'] ?? '') === 'dist' ? t('الموزعون') : (($_GET['k'] ?? '
           <section class="vd-sec"><h4><?= ui_icon('star', 'w-4 h-4') ?><?= e(t('التقييم والملاحظات')) ?></h4>
           <div>
             <div><p class="vd-lbl"><?= e(t('الحالة')) ?></p><div class="vd-seg"><?php foreach ($stl as $k => $x): ?><label><input type="radio" name="status" value="<?= e($k) ?>"<?= $k === 'potential' ? ' checked' : '' ?>><span><?= e($x[0]) ?></span></label><?php endforeach; ?></div></div>
-            <input type="hidden" name="rating" value="0">
+            <input type="hidden" name="rating" value="0"><div id="vd-rt" class="vd-rtb" hidden></div>
           </div>
           <label class="pr-fl block w-full"><textarea name="notes" rows="3" maxlength="4000" class="w-full" placeholder=" " dir="auto"></textarea><span><?= e(t('ملاحظات (الأسعار، المدة، الجودة…)')) ?></span></label>
           </section>
