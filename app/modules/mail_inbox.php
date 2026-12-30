@@ -57,7 +57,7 @@ function mi_bound(string $v, bool $end): string
 }
 
 /** قائمة مجلد أو نتيجة بحث. $f: r الفترة، fo المجلد، q البحث، from وto التاريخ، u غير المقروء، a بمرفقات */
-const MI_SEL = 'id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
+const MI_SEL = 'id,subject,from,toRecipients,ccRecipients,bccRecipients,receivedDateTime,bodyPreview,isRead,isDraft,hasAttachments,conversationId';
 function mi_list(int $uid, string $em, array $f, string $skip, int $top = MI_PAGE): array
 {
     $g = function (string $k, int $n = 120) use ($f): string { return is_string($f[$k] ?? null) ? trim(mb_substr($f[$k], 0, $n)) : ''; };
@@ -86,7 +86,7 @@ function mi_mrows(array $l, int $uid, string $em, bool $out): array
 {
     $o = []; foreach ($l as $x) {
         $d = (string)($x['receivedDateTime'] ?? ''); $to = array_map('mi_who', (array)($x['toRecipients'] ?? [])); $fr = mi_who((array)($x['from'] ?? [])); $mine = $out || !empty($x['isDraft']) || strcasecmp($fr['e'], $em) === 0; $f1 = $mine && $to ? ['n' => implode('، ', array_column(array_slice($to, 0, 3), 'n')) . (count($to) > 3 ? ' +' . (count($to) - 3) : ''), 'e' => $to[0]['e']] : $fr;
-        $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => $f1, 'to' => $mine && $to ? 1 : 0, 'dr' => !empty($x['isDraft']), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'ts' => (int)strtotime($d), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments']), 'vd' => mi_party($x, $f1['e'], $em)];
+        $o[] = ['id' => (string)$x['id'], 'ck' => ms_key($em, (string)($x['conversationId'] ?? '')), 's' => (string)($x['subject'] ?? ''), 'f' => $f1, 'to' => $mine && $to ? 1 : 0, 'dr' => !empty($x['isDraft']), 'p' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($x['bodyPreview'] ?? ''))), 0, 180), 'ts' => (int)strtotime($d), 'd' => fmt_date($d, 'd/m/Y'), 't' => fmt_date($d, 'h:i A'), 'u' => empty($x['isRead']), 'a' => !empty($x['hasAttachments']), 'vd' => $vo = mpt_owner($f1['e'], $em), 'vi' => mpt_in($x, $vo['i'] ?? 0, $em)];
     }
     $mk = mk_state((int)ws('id'), $uid, (int)(current_user()['id'] ?? 0), array_column($o, 'ck')); $nc = ms_counts((int)ws('id'), $uid, array_column($o, 'ck')); $fe = array_column(array_column($o, 'f'), 'e'); $kd = mi_kinds($fe); $lc = mi_leads($fe); foreach ($o as $i => $x) { $o[$i]['as'] = $mk[$x['ck']]['as'] ?? null; $z = $mk[$x['ck']]['z'] ?? null; $o[$i]['z'] = $z && $x['ts'] <= $z[0] ? $z[1] : ''; /* رسالة جديدة في محادثة مؤجلة تظهر فورًا */ $o[$i]['nc'] = $nc[$x['ck']] ?? 0; $o[$i]['k'] = $kd[mb_strtolower($x['f']['e'])] ?? ''; $o[$i]['cl'] = $lc[mb_strtolower($x['f']['e'])] ?? 0; $o[$i]['lg'] = mi_logo($x['f']['e']); $o[$i] += mi_tag($mk[$x['ck']] ?? [], $x['ts'], (bool)$x['to']); }
     return $o;
@@ -98,24 +98,6 @@ function mi_tag(array $m, int $ts, bool $mine): array { $s = $m['st'] ?? null; r
 function mi_logo(string $em): string
 {
     static $m = []; $d = mo_base($em); if ($d === '') return ''; return $m[$d] = $m[$d] ?? co_logo_url(co_logo_file($d));
-}
-
-/** المورد أو الموزع في الرسالة: w = s هو صاحبها، أو c ضمن المستلمين أو النسخة. r = v مورد، d موزع، b الاثنان. زملاء العضو لا يُحسبون */
-function mi_party(array $x, string $first, string $em): ?array
-{
-    if (!ms_crm()) return null; $my = array_slice(ms_doms($em), 0, 1); $o = []; $l = [$first]; foreach (['from', 'toRecipients', 'ccRecipients'] as $k) foreach (array_slice($k === 'from' ? [$x['from'] ?? []] : (array)($x[$k] ?? []), 0, 60) as $a) $l[] = mi_who((array)$a)['e'];
-    foreach ($l as $i => $a) { if ($a === '' || strcasecmp($a, $em) === 0 || array_intersect(array_slice(ms_doms($a), 0, 1), $my) || !($v = ms_vendor($a))) continue; $o += [(int)$v['id'] => ['w' => $i === 0 ? 's' : 'c', 'r' => (int)$v['is_dist'] ? ((int)$v['is_vendor'] ? 'b' : 'd') : 'v', 'n' => (string)$v['name']]]; }
-    return $o ? reset($o) + ['x' => count($o) - 1] : null;
-}
-/** رسائل الموردين والموزعين فقط: 1 = الكل، s = أرسلوها، c = ضمن المستلمين أو النسخة. نقرأ 50 في المرة ونتوقف عند 20 مطابقة أو 400 رسالة */
-function mi_vlist(int $uid, string $em, array $f, string $skip, string $m, string $tab = ''): array
-{
-    $o = []; $nx = $skip; $t0 = microtime(true); $r = ['td' => '', 'yd' => ''];
-    for ($n = 0; $n < 8; $n++) {
-        $r = mi_list($uid, $em, $f, $nx, 50); foreach ($r['items'] as $x) if ($x['vd'] && ($m === '1' || $x['vd']['w'] === $m) && ($tab === '' || mt_in($x, $tab))) $o[] = $x;
-        $nx = $r['next']; if ($nx === '' || count($o) >= 20 || microtime(true) - $t0 > 12) break;
-    }
-    return ['items' => $o, 'td' => $r['td'], 'yd' => $r['yd'], 'total' => null, 'next' => $nx, 'pins' => []];
 }
 
 /** تصنيف العناوين: v مورد، c عميل يحق للعضو رؤيته */
