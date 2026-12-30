@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $msg = t('حُفظت إعدادات واتساب.');
             if ($a === 'wa_hook') {
                 if (!wa_agent_ready()) { $err = t('حُفظت القيم، لكن الربط يحتاج إلى الرابط واسم الجلسة والمفتاح والرقم معًا.'); break; }
-                try { wa_agent_set_webhook(); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
+                try { sess_free(function () { wa_agent_set_webhook(); }); $msg = t('حُفظت الإعدادات، والوكيل جاهز لاستقبال الرسائل.'); } catch (Throwable $ex) { error_log('wa hook: ' . $ex->getMessage()); $err = t('حُفظت القيم، لكن تعذّر الاتصال بخادم واتساب. راجع الرابط والمفتاح. التفاصيل في سجل أخطاء الخادم.'); }
             }
             break;
         case 'stock_save': $sec = isset($_POST['stock_pexels']) ? 'pexels' : 'pixabay';
@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($a === 'smtp_test') {
                 $to = in_str($_POST, 'test_to', 190) ?: (string)(current_user()['email'] ?? '');
                 if (!filter_var($to, FILTER_VALIDATE_EMAIL)) { $err = t('حُفظت الإعدادات، لكن بريد التجربة غير صحيح.'); break; }
-                try { send_mail($to, t('رسالة تجربة من %s', (string)setting('site_name', '')), '<div style="font-family:Tahoma,Arial,sans-serif;padding:20px" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2>' . e(t('إعدادات البريد تعمل')) . '</h2><p>' . e(t('وصول هذه الرسالة يعني أن التقارير والتنبيهات ستصل أيضًا.')) . '</p></div>', smtp_platform_config());
+                try { sess_free(function () use ($to) { send_mail($to, t('رسالة تجربة من %s', (string)setting('site_name', '')), '<div style="font-family:Tahoma,Arial,sans-serif;padding:20px" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2>' . e(t('إعدادات البريد تعمل')) . '</h2><p>' . e(t('وصول هذه الرسالة يعني أن التقارير والتنبيهات ستصل أيضًا.')) . '</p></div>', smtp_platform_config()); });
                     $msg = t('أُرسلت رسالة تجربة إلى %s. إن لم تجدها فراجع مجلد الرسائل غير المرغوبة.', $to);
                 } catch (Throwable $ex) { $err = t('حُفظت الإعدادات، لكن فشل الإرسال: %s', mb_substr($ex->getMessage(), 0, 300)); }
             }

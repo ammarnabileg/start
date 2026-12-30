@@ -10,7 +10,7 @@ $igTest = function (string $k): string {
         case 'pexels': stock_get($k, 'v1/curated', ['per_page' => 1], stock_key($k)); return t('المفتاح يعمل');
         case 'smtp': smtp_check(smtp_platform_config()); return t('الخادم يقبل تسجيل الدخول');
         case 'wa-agent': $r = wa_agent_api('GET', '/instance/connectionState/{instance}'); $st = (string)($r['instance']['state'] ?? $r['state'] ?? ''); if ($st !== 'open') throw new RuntimeException(t('رقم واتساب غير متصل بالخادم الآن. أعد ربطه من لوحة الخادم.')); return t('الرقم متصل');
-        case 'fx': [$u] = cpl_fx_cfg(); $ch = net_curl_init($u); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_NOBODY => true, CURLOPT_TIMEOUT => 12, CURLOPT_CONNECTTIMEOUT => 6]); curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); if (!$c || $c >= 500) throw new RuntimeException(t('الخادم لا يستجيب.')); return t('الخادم يستجيب');
+        case 'fx': $png = cpl_fx_render('Test', 'shadow', '067a48', '', 40, 300, false); if ($png === null) throw new RuntimeException(t('الخدمة لم ترسم الصورة التجريبية. راجع الرابط والرمز.')); return t('الخدمة تعمل');
     }
     throw new RuntimeException(t('إجراء غير معروف.'));
 };
@@ -20,7 +20,7 @@ $igJson = function (array $a) { header('Content-Type: application/json; charset=
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test') {
     $k = in_str($_POST, 'svc', 20); if (empty($igOn[$k])) $igJson(['ok' => false, 'error' => t('إجراء غير معروف.')]);
     if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
-    try { $r = ['ok' => true, 'info' => $igTest($k)]; } catch (Throwable $e) { error_log('intg test ' . $k . ': ' . $e->getMessage()); $r = ['ok' => false, 'error' => mb_substr($e->getMessage(), 0, 200)]; }
+    try { $r = ['ok' => true, 'info' => $igTest($k)]; } catch (Throwable $e) { error_log('intg test ' . $k . ': ' . $e->getMessage()); $m = $e->getMessage(); if ($k === 'smtp' || preg_match('/curl|timed out|Failed to connect|Could not resolve/i', $m)) $m = t('تعذّر الاتصال بالخدمة أو رفضت البيانات. راجع القيم، والتفاصيل في سجل أخطاء الخادم.'); $r = ['ok' => false, 'error' => mb_substr($m, 0, 200)]; }
     setting_json_edit('intg_st', function ($j) use ($k, $r) { $j = (array)$j; $j[$k] = ['ok' => $r['ok'], 'm' => $r['info'] ?? $r['error'], 'at' => time()]; return $j; });
     $igJson($r + ['at' => fmt_date(gmdate('Y-m-d H:i:s'), 'd/m/Y H:i')]);
 }

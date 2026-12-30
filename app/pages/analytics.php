@@ -602,6 +602,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                       <?= platform_icon($pl, 'w-3.5 h-3.5') ?>
                       <span><?= e(fmt_date($p['publishedAt'] ?? null, 'd/m/Y')) ?></span> ·
                       <span class="font-semibold text-ink-700"><?php $rt = an_post_rate($an); ?><?= e($rt === null ? t('الأرقام لم تصل بعد') : t('تفاعل %s%%', number_format($rt, 2))) ?></span> ·
+                      <span><?= e(t('%s تفاعل', an_num(an_engagement($an)))) ?></span> ·
                       <span><?= e(t('%s ظهور', an_num($an['impressions'] ?? 0))) ?></span>
                       <?php if ($pu = an_safe_url($p['platformPostUrl'] ?? '')): ?> · <a class="link" href="<?= e($pu) ?>" target="_blank" rel="noopener"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
                       <?php $pl0 = (array)(($p['platforms'] ?? [])[0] ?? []); if ($good && ($bu = ads_boost_url($pl, (string)($pl0['accountId'] ?? ''), (string)($pl0['platformPostId'] ?? '')))): ?> · <a class="link !text-amber-700 inline-flex items-center gap-1" href="<?= e($bu) ?>"><?= ui_icon('zap', 'w-3.5 h-3.5') ?><?= e(t('روّجه كإعلان')) ?></a><?php endif; ?>
@@ -613,6 +614,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             ?>
             <section class="card p-5"<?= !empty($nil) ? ' hidden' : '' ?>>
               <h2 class="font-bold text-ink-900 mb-3"><?= e(count($topList) >= 10 ? t('أفضل 10 منشورات') : t('أفضل المنشورات')) ?></h2>
+              <p class="text-xs text-ink-500 -mt-2 mb-3"><?= e(t('الترتيب بعدد التفاعلات، لا بنسبتها.')) ?></p>
               <?php if ($E['top']): ?><?= an_notice($E['top']) ?>
               <?php elseif (!$topList): ?><?= an_empty(t('مفيش منشورات في الفترة دي.')) ?>
               <?php else: ?><ol class="space-y-3 an-top"><?php foreach ($topList as $i => $p) $postItem($p, $i, true); ?></ol><?php if (count($topList) > 5): ?><button type="button" class="an-more" onclick="this.previousElementSibling.classList.add('all');this.remove()"><?= e(t('اعرض الكل (%s)', count($topList))) ?></button><?php endif; ?><?php endif; ?>
@@ -646,6 +648,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
             </section>
             <section class="card p-5"<?= !empty($nil) ? ' hidden' : '' ?>>
               <h2 class="font-bold text-ink-900 mb-3"><?= e(t('أضعف 5 منشورات')) ?></h2>
+              <p class="text-xs text-ink-500 -mt-2 mb-3"><?= e(t('الترتيب بعدد التفاعلات، لا بنسبتها.')) ?></p>
               <?php if ($E['bottom']): ?><?= an_notice($E['bottom']) ?>
               <?php elseif (!$botList): ?><?= an_empty(t('مفيش منشورات كفاية للمقارنة.'), t('تظهر هذه القائمة عندما يزيد عدد منشورات الفترة على 10، وبعد يوم من النشر.')) ?>
               <?php else: ?><ol class="space-y-3"><?php foreach ($botList as $i => $p) $postItem($p, $i, false); ?></ol><?php endif; ?>
