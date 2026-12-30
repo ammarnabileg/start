@@ -360,6 +360,7 @@ function mcp_tools(): array
         ['name' => 'ext_competitor_save', 'description' => 'Save a social profile link and/or one ad under an EXISTING competitor (pass id) or a NEW one (pass name and the company website url). Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string'], 'url' => ['type' => 'string', 'description' => 'Company website, for a new competitor only.'], 'link' => ['type' => 'string', 'description' => 'Social profile URL.'], 'ad' => ['type' => 'object', 'description' => 'id, page, body, title, link, thumb, format, started (YYYY-MM-DD), platform.']]]],
         ['name' => 'ext_lead', 'description' => 'For the browser extension: a registered customer with the stages of the pipeline, last quote link, deals and open tasks. Pass lead_id, or phone/email/name. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['lead_id' => ['type' => 'integer'], 'phone' => ['type' => 'string'], 'email' => ['type' => 'string'], 'name' => ['type' => 'string']]]],
         ['name' => 'ext_task_add', 'description' => 'Add a personal reminder task with a due time for the token owner, optionally on a lead. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['title' => ['type' => 'string'], 'due' => ['type' => 'string', 'description' => 'YYYY-MM-DDTHH:MM'], 'lead_id' => ['type' => 'integer']], 'required' => ['title', 'due']]],
+        ['name' => 'ext_text', 'description' => 'For the browser extension: rewrite, summarise or explain text the user selected on a page (max 5000 characters), or write taglines and posts from it. Uses AI credit; stores nothing.', 'inputSchema' => ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => array_keys(ext_text_kinds())], 'text' => ['type' => 'string'], 'out' => ['type' => 'string', 'enum' => ['', 'ar', 'en']], 'lang' => ['type' => 'string']], 'required' => ['kind', 'text']]],
         ['name' => 'ext_replies', 'description' => 'The saved quick replies of the inbox page. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => new stdClass()]],
         ['name' => 'ext_files', 'description' => 'Search the media library by name for the browser extension. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]],
         ['name' => 'ext_file_link', 'description' => 'Create a public 7-day download link for one media library file. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']], 'required' => ['id']]],
@@ -748,7 +749,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
                 ['role' => 'user', 'content' => 'Recipient: ' . (string)$args['name'] . ' — ' . (string)($args['title'] ?? '') . ' at ' . (string)($args['company'] ?? '')]]; $ai = fn() => ai_chat($ms, 400, 'assistant'); $r = $ch === 'email' ? mc_chat(mcp_actor_id(), $ms, 'assistant', $ai) : $ai(); }
             catch (Throwable $e) { return $err($e->getMessage()); }
             return $text(trim((string)($r['text'] ?? $r['content'] ?? '')));
-        case 'ext_insight': case 'ext_company':
+        case 'ext_insight': case 'ext_company': case 'ext_text':
             if (!function_exists($name)) return $err('Not available.');
             if (in_array($args['lang'] ?? '', ['ar', 'en'], true)) $_COOKIE['lang'] = $args['lang']; // لغة متصفح المستخدم لهذا الطلب
             try { return $text(json_encode($name($args), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); }
@@ -1788,7 +1789,7 @@ function mcp_tool_perms(string $name): ?array
         '/^list_vendors$/' => ['vendors.view'], '/^save_vendor(_contact)?$/' => ['vendors.view', 'vendors.edit'], '/^(list_rfq_quotes|record_rfq_quote)$/' => ['vendors.view', 'vendors.rfq'],
         '/^sales_report$/' => ['crm.view', 'crm.reports'], '/^(list_forms|list_form_responses|save_form|get_form|delete_form)$/' => ['crm.view', 'crm.forms'],
         '/^linkedin_lookup$/' => ['crm.reveal'],
-        '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'],
+        '/^(ext_message|ext_insight)$/' => ['crm.view', 'ai.use'], '/^ext_text$/' => ['ai.use'],
         '/^(crm_|list_target_companies|add_target_company|daily_brief|linkedin_add|ext_status|ext_company|ext_lead|ext_task_add)/' => ['crm.view'],
         '/^(market_index|list_tender|tender_|mark_tender)/' => ['tenders.view'],
         '/^workspace_overview$/' => ['crm.view', 'analytics.view'],
