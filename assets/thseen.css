@@ -4477,3 +4477,15 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 #cmx .cm-acts>:not([data-reply-to]):hover,#cmx .cm-acts form button:hover{background:rgb(var(--ink-100))}
 @media(max-width:639px){#cmx .cm-acts [data-mt=quote]{display:none}}
 @media(min-width:1024px){#ibx.mbx-h{height:calc(100dvh - 19.25rem)}}
+
+/* Teams: مرشحات ظاهرة كلها، ونقاط أوضح، وترويسة تقويم مرتبة على الجوال */
+.ta-ch{flex-wrap:wrap}.ta-rb [data-set] svg{stroke-width:3.2}
+.ta-wk p a{display:inline-flex;align-items:center;min-height:32px}
+@media(max-width:899px){#main:has(#tm.ta){padding-bottom:0!important}
+.ta-k>header:has([data-go]){gap:.4rem .1rem}.ta-k>header:has([data-go]) h2{flex:1 1 0;min-width:0;font-size:.92rem;white-space:nowrap}
+.ta-k>header:has([data-go])>[data-go]{order:1}.ta-k>header:has([data-go])>h2{order:0}
+.ta-k>header:has([data-go])>.ta-sg{order:2;flex:1 0 100%}.ta-k>header .ta-sg button{flex:1}
+.ta-k>header:has([data-go])>:is([data-ea],[data-nm]){order:3;margin-inline:.15rem;flex:1 1 0;justify-content:center}}
+@media(hover:hover) and (pointer:fine){.ta-w:hover time{visibility:hidden}}
+.od-in{display:grid;justify-items:center;align-content:center;gap:1rem;min-height:min(420px,50vh);padding:1.5rem 1rem;text-align:center}.od-in>p{max-width:46ch;margin:0;font-size:.98rem;line-height:1.9}
+.od-in:before{content:"";width:72px;height:72px;border-radius:20px;background:#0F6CBD1A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230F6CBD' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M7 18a4 4 0 01-.6-7.95A6 6 0 0118 9.5a4.3 4.3 0 01-.3 8.5z'/%3E%3C/svg%3E") center/38px no-repeat}
