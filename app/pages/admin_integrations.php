@@ -58,7 +58,7 @@ render(t('تكاملات المنصة'), 'admin_integrations', function () use (
     ?>
     <div id="intg" class="space-y-6">
       <div class="ui-head"><p><?= e(t('اربط الخدمة مرة واحدة فتعمل لكل الشركات. المفاتيح تُخزَّن مشفّرة، ولا ترى الشركات هذه الصفحة ولا أسماء المصادر.')) ?></p>
-        <a href="<?= e(url('system')) ?>" class="btn-ghost"><?= ui_icon('gear', 'w-4 h-4') ?> <?= e(t('إعدادات المنصة')) ?></a></div>
+        <?php pa_start(); ?><a href="<?= e(url('system')) ?>" class="btn-ghost"><?= ui_icon('gear', 'w-4 h-4') ?> <?= e(t('إعدادات المنصة')) ?></a><?php pa_end(); ?></div>
       <?php $qx = function ($k, $d) use ($cats, $uses) { return e(mb_strtolower($d['name'] . ' ' . $d['description'] . ' ' . $cats[$d['cat']] . ' ' . implode(' ', $uses[$k]))); };
         foreach ($ord as $k): if ($stOf[$k] !== 'err') continue; ?><div class="cnx-err" role="alert" data-alert="<?= $k ?>"><?= connector_logo($R[$k], 'w-9 h-9 text-xs') ?><div><b><?= e(t('%s يحتاج مراجعة', $R[$k]['name'])) ?></b><span><bdi><?= e((string)$st[$k]['m']) ?></bdi></span></div><button type="button" class="btn-ghost" data-open="<?= $k ?>"><?= e(t('إصلاح')) ?></button></div><?php endforeach; ?>
       <?php $base = [['smtp', t('بريد المنصة'), t('لاستعادة كلمات المرور والدعوات')], ['wa-agent', t('واتساب'), t('ليتحدث العملاء مع الوكيل')], ['pixabay', t('الفيديوهات المجانية'), t('لكل الشركات بمفتاح واحد')]]; $bn = count(array_filter($base, function ($x) use ($igOn) { return $igOn[$x[0]]; }));

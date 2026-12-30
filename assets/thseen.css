@@ -4443,3 +4443,5 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 @media (max-width:767px){.dz-rail{padding-inline:.35rem}.dz-rail button{width:auto;min-width:4.1rem;padding-inline:.4rem;white-space:nowrap}
 .vd-nm{max-width:100%;width:auto;display:inline-block}#vd b:has(>.vd-nm){white-space:normal;display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .35rem}}
 .wq-k{margin-bottom:1rem}
+@media (max-width:820px){.wx{grid-template-columns:minmax(0,1fr)}}
+#cx .ui-head:not(:has(*)){display:none}
