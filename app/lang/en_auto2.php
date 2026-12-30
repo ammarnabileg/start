@@ -12739,4 +12739,12 @@ Here is your quote: %s
     'لون التوقيع' => 'Signature color',
     'إضافة صورتك أو الشعار' => 'Add your photo or logo',
     'رابط LinkedIn' => 'LinkedIn link',
+    'ضمنه مورد' => 'Includes a vendor',
+    'ضمنه موزع' => 'Includes a distributor',
+    'ضمنه مورد وموزع' => 'Includes a vendor and distributor',
+    'يضع علامة على كل رسالة فيها مورد أو موزع: ضمن المستلمين أو النسخة أو مذكور في نصها. كل الرسائل تبقى ظاهرة' => 'Labels every message that has a vendor or distributor in To, Cc, Bcc or in its text. All messages stay visible',
+    'ضمن المستلمين' => 'in To',
+    'في النسخة' => 'in Cc',
+    'في النسخة المخفية' => 'in Bcc',
+    'مذكور في الرسالة' => 'mentioned in the message',
 ];
