@@ -227,12 +227,12 @@ function adk_desk(string $k): array
     return ['k' => $k, 'name' => ai_team_overlay_names()[$k], 'desc' => t((string)(agent_meta()[$k][2] ?? '')), 'url' => url((string)agent_meta()[$k][1]), 'today' => (int)(((array)$st['ag'])[$k] ?? 0), 'week' => $n, 'rate' => $r, 'saved' => $m ? adk_dur($m) : null, 'tip' => $tip,
         'off' => !empty($c['off'][$k]), 'ask' => !empty($c['ask'][$k]), 'boss' => can('settings.manage'), 'plan' => $pl[$me][$k] ?? null, 'wait' => adk_ops($k, "status = 'wait'", 20, 'id'), 'fail' => adk_ops($k, "status = 'fail' AND created_at > NOW() - INTERVAL 2 DAY", 10), 'ops' => adk_ops($k, "status IN ('done','undone','no') AND created_at > NOW() - INTERVAL 7 DAY", 15), 'now' => time()];
 }
-/** أعداد المشهد: ما ينتظر الموافقة، وما تعثّر اليوم، والمتوقف، والمهام المشتركة */
+/** أعداد المشهد: ما ينتظر الموافقة، وما تعثّر اليوم، والمتوقف */
 function adk_live(int $wid, array $see): array
 {
-    $o = ['wait' => 0, 'fail' => 0, 'off' => array_values(array_intersect($see, array_keys((array)adk_ctl($wid)['off'])))]; if (setting('agent_ops_v1', '') !== '1' || !$see) return $o + ['tasks' => adk_tasks($wid)];
+    $o = ['wait' => 0, 'fail' => 0, 'off' => array_values(array_intersect($see, array_keys((array)adk_ctl($wid)['off'])))]; if (setting('agent_ops_v1', '') !== '1' || !$see) return $o;
     $q = db()->prepare("SELECT status, agent, COUNT(*) n FROM agent_ops WHERE workspace_id = ? AND (status = 'wait' OR (status = 'fail' AND created_at > NOW() - INTERVAL 1 DAY)) GROUP BY status, agent"); $q->execute([$wid]);
-    foreach ($q->fetchAll() as $r) if (in_array($r['agent'], $see, true)) { $o[$r['status']] += (int)$r['n']; $o['by'][$r['agent']][$r['status']] = (int)$r['n']; } return $o + ['tasks' => adk_tasks($wid)];
+    foreach ($q->fetchAll() as $r) if (in_array($r['agent'], $see, true)) { $o[$r['status']] += (int)$r['n']; $o['by'][$r['agent']][$r['status']] = (int)$r['n']; } return $o;
 }
 /** ما يظهر على شاشة كل وكيل: آخر ما عمل عليه فعلًا، أو أعمدة أسبوعه */
 function adk_screens(int $wid, array $see): array
@@ -249,14 +249,6 @@ function adk_wins(int $wid, array $see, array $ag): array
     $o = [];
     if (in_array('crm', $see, true)) try { $q = db()->prepare("SELECT MAX(id) i, COUNT(*) n FROM crm_deals WHERE workspace_id = ? AND status = 'won' AND closed_at > NOW() - INTERVAL 1 DAY" . (can('crm.manage') ? '' : ' AND owner_id = ' . (int)(current_user()['id'] ?? 0))); $q->execute([$wid]); $r = $q->fetch(); if ((int)$r['n']) $o[] = ['w' . $r['i'], t('صفقة جديدة أُغلقت بنجاح!')]; } catch (Throwable $e) {}
     foreach ([500, 250, 100] as $n) if (in_array('publishing', $see, true) && (int)($ag['publishing'] ?? 0) >= $n) { $o[] = ['p' . $n . ail_day(), t('أنجز وكيل النشر %s عملية اليوم!', $n)]; break; }
-    return $o;
-}
-/** المهام متعددة الخطوات في آخر يوم، وكل خطوة بوكيلها */
-function adk_tasks(int $wid): array
-{
-    if (!can('ai.use')) return []; $o = [];
-    try { $q = db()->prepare("SELECT id, goal, status FROM agent_tasks WHERE workspace_id = ? AND created_at > NOW() - INTERVAL 1 DAY AND status <> 'canceled' ORDER BY id DESC LIMIT 3"); $q->execute([$wid]); $s = db()->prepare('SELECT action, status FROM agent_task_steps WHERE task_id = ? ORDER BY seq LIMIT 12');
-        foreach ($q->fetchAll() as $r) { if (!mcp_task_ok((int)$r['id'])) continue; $s->execute([$r['id']]); $o[] = ['id' => (int)$r['id'], 'g' => mb_substr((string)$r['goal'], 0, 140), 'st' => $r['status'], 'steps' => array_map(function ($x) { return ['k' => (string)ai_team_tool_agent((string)$x['action']), 'l' => ail_label((string)$x['action']), 'st' => $x['status']]; }, $s->fetchAll())]; } } catch (Throwable $e) {}
     return $o;
 }
 /** طلبات الصفحة: مكتب وكيل، أو كل المنتظر والمتعثر، أو يوم الفريق للإعادة */
@@ -316,6 +308,6 @@ function adk_shell(): string
         'tip' => t('اقتراح اليوم'), 'wait' => t('ينتظر موافقتك'), 'fail' => t('لم يكتمل'), 'ops' => t('آخر ما غيّره'), 'ops0' => t('لم يغيّر شيئًا في آخر 7 أيام.'), 'wait0' => t('لا يوجد ما ينتظر موافقتك.'), 'waitH' => t('فعّل «اطلب موافقتي» من مكتب أي وكيل ليصلك كل نشر أو إرسال هنا قبل تنفيذه.'), 'fail0' => t('كل العمليات اكتملت اليوم.'),
         'yes' => t('وافق ونفّذ'), 'no' => t('ارفض'), 'retry' => t('أعد المحاولة'), 'skip' => t('تجاهل'), 'undo' => t('تراجع'), 'undoQ' => t('التراجع عن هذا التعديل وإعادة ما كان قبله؟'), 'delQ' => t('هذه العملية لا يمكن التراجع عنها بعد تنفيذها. تنفيذها الآن؟'), 'before' => t('قبل'), 'after' => t('بعد'), 'diff' => t('ما الذي تغيّر'), 'empty' => t('فارغ'), 'undone' => t('تم التراجع'), 'refused' => t('مرفوضة'), 'hid' => t('التفاصيل لمن يملك صلاحية هذا القسم.'),
         'ctl' => t('التحكم'), 'off' => t('الوكيل يعمل'), 'offH' => t('أوقفه لتتوقف كل أدواته في ChatGPT وClaude وواتساب والمساعد.'), 'ask' => t('اطلب موافقتي قبل التنفيذ'), 'askH' => t('كل نشر أو إرسال أو حذف أو صرف من ChatGPT أو Claude ينتظر موافقتك هنا.'), 'boss' => t('يغيّرها من يدير إعدادات الشركة.'), 'plan' => t('مراجعة يومية'), 'planH' => t('يراجع بياناتك في الساعة التي تختارها ويرسل ما يحتاجك إلى إشعاراتك.'), 'never' => t('متوقفة'), 'open' => t('افتح صفحته'), 'paused' => t('متوقف'),
-        'eve' => t('الملخص المسائي على واتساب'), 'eveH' => t('ما أنجزه الفريق في اليوم وما ينتظرك، على رقمك المربوط في «حسابي».'), 'eveP' => t('هكذا سيصلك اليوم'), 'eveN' => t('اربط رقم واتساب في «حسابي» أولًا.'), 'link' => t('افتح حسابي'), 'close' => t('إغلاق'), 'err' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'day0' => t('لا توجد عمليات اليوم لعرضها بعد.'), 'day' => t('يوم الفريق في 30 ثانية'), 'pause' => t('إيقاف مؤقت'), 'go' => t('متابعة'), 'of' => t('%s من %s'), 'opsN' => t('%s عملية'), 'plan2' => t('مهمة مشتركة'), 'st' => ['pending' => t('بانتظار دوره'), 'running' => t('يعمل الآن'), 'done' => t('تم'), 'failed' => t('لم تكتمل'), 'waiting' => t('ينتظر الموافقة'), 'approved' => t('بانتظار دوره')]]];
+        'eve' => t('الملخص المسائي على واتساب'), 'eveH' => t('ما أنجزه الفريق في اليوم وما ينتظرك، على رقمك المربوط في «حسابي».'), 'eveP' => t('هكذا سيصلك اليوم'), 'eveN' => t('اربط رقم واتساب في «حسابي» أولًا.'), 'link' => t('افتح حسابي'), 'close' => t('إغلاق'), 'err' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'day0' => t('لا توجد عمليات اليوم لعرضها بعد.'), 'day' => t('يوم الفريق في 30 ثانية'), 'pause' => t('إيقاف مؤقت'), 'go' => t('متابعة'), 'of' => t('%s من %s'), 'opsN' => t('%s عملية')]];
     return '<link rel="stylesheet" href="assets/ai-desk.css?v=' . asset_v('assets/ai-desk.css') . '"><dialog id="adk" aria-labelledby="adk-t"><div class="adk-h"><h2 id="adk-t" tabindex="-1"></h2><a class="btn-ghost btn-sm" id="adk-o" hidden></a><button type="button" class="adk-x" aria-label="' . e(t('إغلاق')) . '">' . ui_icon('x', 'w-5 h-5') . '</button></div><div class="adk-b" id="adk-b"></div></dialog><script>window.ADK=' . json_encode($J, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script><script src="assets/ai-desk.js?v=' . asset_v('assets/ai-desk.js') . '"></script>';
 }

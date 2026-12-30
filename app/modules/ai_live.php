@@ -121,9 +121,8 @@ function ail_panel(int $wid): string
     <button type="button" class="al-tb" data-adk="_eve"><?= ui_icon('whatsapp', 'w-4 h-4') ?><span><?= e(t('الملخص المسائي')) ?></span></button>
     <button type="button" class="al-tb" data-adk="_tv" hidden><?= ui_icon('film', 'w-4 h-4') ?><span><?= e(t('شاشة العرض')) ?></span></button>
   </div>
-  <div id="al-play" class="al-play" hidden></div><div id="al-bt" class="al-bt" hidden></div><div id="al-tk" class="al-tk" hidden></div>
+  <div id="al-play" class="al-play" hidden></div><div id="al-bt" class="al-bt" hidden></div>
   <ul class="al-src" id="al-src"><?php foreach ($src as $k => $v): $opt = in_array($k, ['browser', 'task', 'panel', 'other'], true); ?><li data-s="<?= $k ?>"<?= $opt && !isset($used[$k]) ? ' hidden' : '' ?>><i><?= $v[1] !== '' && isset($ic[$v[1]]) ? '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' . $ic[$v[1]] . '"/></svg>' : ui_icon($fb[$k] ?? 'plug', 'w-5 h-5') ?></i><span><b><?= e($v[0]) ?></b><small></small></span></li><?php endforeach; ?></ul>
-  <ol class="al-feed" id="al-feed"></ol>
   <div class="al-empty" id="al-empty" hidden><p><?= e(t('اربط ChatGPT أو Claude، ثم اطلب أي شيء من المحادثة وشاهد الوكيل المختص ينفّذه هنا.')) ?></p><?php if (page_permission('connect_ai') === null || can((string)page_permission('connect_ai'))): ?><a class="btn-primary" href="<?= e(url('connect_ai')) ?>"><?= e(t('اربط مساعدك')) ?></a><?php endif; ?></div>
 </section>
 <script>window.AIL=<?= json_encode($J, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
