@@ -131,7 +131,7 @@ function vb_db(): void
     save_setting('vendors_db_v20', '1'); ai_unlock('vendors_db', 0);
 }
 /** ما يراه المستخدم: النص والمصادر ومن كتبها */
-function vb_own($raw): ?array { $j = json_decode((string)$raw, true); return is_array($j) && trim((string)($j['t'] ?? '')) !== '' ? ['t' => (string)$j['t'], 'at' => (int)($j['at'] ?? 0), 'by' => (string)($j['by'] ?? ''), 'ai' => !empty($j['ai']), 'src' => ai_web_src(array_map(function ($x) { return ['url' => $x['u'] ?? '', 'title' => $x['t'] ?? '']; }, (array)($j['src'] ?? [])))] : null; }
+function vb_own($raw): ?array { $j = json_decode((string)$raw, true); return is_array($j) && trim((string)($j['t'] ?? '')) !== '' ? ['t' => (string)$j['t'], 'at' => (int)($j['at'] ?? 0), 'by' => (string)($j['by'] ?? ''), 'ai' => !empty($j['ai']), 'gen' => !empty($j['gen']), 'src' => ai_web_src(array_map(function ($x) { return ['url' => $x['u'] ?? '', 'title' => $x['t'] ?? '']; }, (array)($j['src'] ?? [])))] : null; }
 function vb_kb_can(): bool { return is_ws_owner() || can('knowledge.manage'); }
 /** إضافة خدمة من نبذة مورد إلى خدمات الشركة في قاعدة المعرفة، داخل قطاع (نطاق) موجود أو جديد */
 function vb_kb_svc(int $wid): array
