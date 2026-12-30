@@ -10,6 +10,7 @@ foreach (['ar', 'en'] as $l) foreach (['light', 'dark'] as $m) {
     preg_match_all('/href="#([\w-]+)"/', $h, $a); foreach (array_unique($a[1]) as $x) $ok($k . "#$x exists", strpos($h, 'id="' . $x . '"') !== false);
     preg_match_all('/\sid="([^"]+)"/', $h, $a); $ok($k . 'ids do not repeat', count($a[1]) === count(array_unique($a[1])));
     preg_match_all('/<(?:script|img|iframe)[^>]*\ssrc="(https?:)?\/\/([^"\/]+)/', $h, $a); $ok($k . 'no outside files', array_diff($a[2], [parse_url($base, PHP_URL_HOST) . ':' . parse_url($base, PHP_URL_PORT)]) === []);
+    $ok($k . 'five demos say illustrative', substr_count($h, 'class="hn-ex"') === 5);
     preg_match('/<script type="application\/json" id="hd">(.*?)<\/script>/s', $h, $a); $ok($k . 'demo data reads', is_array(json_decode($a[1] ?? '', true)));
 }
 echo $bad ? "home_safe: $bad failed\n" : "home_safe OK ($n checks)\n"; exit($bad ? 1 : 0);
