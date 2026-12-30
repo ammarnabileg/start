@@ -12,6 +12,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && strpos(in_str($_POST, 'action', 20)
     $xe = !is_ws_owner() ? t('ليست لديك صلاحية.') : ($xa === 'xl_request' ? xl_owner_request($wid, (int)current_user()['id'], (int)in_str($_POST, 'system', 12), in_str($_POST, 'role', 20)) : xl_owner_act($wid, (int)current_user()['id'], $xa, (int)in_str($_POST, 'id', 12)));
     flash($xe ? 'error' : 'success', $xe ?: ($xa === 'xl_request' ? t('أُرسل الطلب. يبدأ الربط بعد موافقة إدارة المنصة.') : t('تم الحفظ.'))); redirect(url('settings') . '#stx-xl');
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_str($_POST, 'action', 20) === 'mail_pull') {
+    if (!can('settings.manage')) { flash('error', t('ليست لديك صلاحية.')); redirect(url('settings')); }
+    $po = in_str($_POST, 'on', 1) === '1'; save_setting('mail_pull_' . $wid, $po ? '1' : '0'); log_activity('settings.update', 'mail pull: ' . ($po ? 'on' : 'off')); flash('success', $po ? t('فُعّل الربط بالسحب. يظهر زره في صفحة البريد لمن له الصلاحية.') : t('أُوقف الربط بالسحب.')); redirect(url('settings') . '#stx-pull');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errs = [];
     $name = trim(preg_replace('/\s+/u', ' ', (string)($_POST['ws_name'] ?? '')));
@@ -91,6 +95,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
       <a href="#stx-id" class="on"><?= ui_icon('building', 'w-4 h-4') ?><?= e(t('هوية الشركة')) ?></a>
       <a href="#stx-geo"><?= ui_icon('globe', 'w-4 h-4') ?><?= e(t('الدولة والتوقيت')) ?></a>
       <a href="#stx-mod"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('الأقسام')) ?></a>
+      <a href="#stx-pull"><?= ui_icon('mail', 'w-4 h-4') ?><?= e(t('الربط بالسحب')) ?></a>
       <?php if (is_ws_owner()): ?><a href="#stx-xl"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('الدخول من نظام آخر')) ?></a><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
     </nav>
     <form method="post" id="st-form" data-fx-reload class="stx-main space-y-5 pb-24">
@@ -294,6 +299,9 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
       </div>
       <noscript><button class="btn-primary"><?= e(t('حفظ')) ?></button></noscript>
     </form>
+    <?php $po = mpl_on((int)ws('id')); ?><section class="card p-6 stx-sec stx-xl" id="stx-pull"><form method="post" class="flex flex-wrap items-center gap-4"><?= csrf_field() ?><input type="hidden" name="action" value="mail_pull"><input type="hidden" name="on" value="<?= $po ? '0' : '1' ?>">
+      <div class="flex-1 min-w-[240px]"><h2 class="font-bold text-ink-900 mb-1"><?= e(t('الربط بالسحب')) ?> <span class="text-xs font-medium <?= $po ? 'text-brand-700' : 'text-ink-500' ?>">(<?= e($po ? t('مفعّل') : t('متوقف')) ?>)</span></h2><p class="text-xs text-ink-600 leading-6"><?= e(t('زر في صفحة البريد يجمع أشخاص الموردين والشركات المستهدفة من الرسائل، ثم يعرضهم للمراجعة قبل الإضافة. لا يقرأ أحد بريد زميله.')) ?><?php if (can('team.manage')): ?> <a class="link" href="<?= e(url('team')) ?>"><?= e(t('حدّد من يستخدمه من أدوار الفريق')) ?></a><?php endif; ?></p></div>
+      <button class="<?= $po ? 'btn-ghost' : 'btn-primary' ?>"><?= e($po ? t('إيقاف') : t('تفعيل')) ?></button></form></section>
     <?php if (is_ws_owner()) require __DIR__ . '/../views/xl_settings.php'; ?>
     </div>
     <script>

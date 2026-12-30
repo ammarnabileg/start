@@ -193,6 +193,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <a href="<?= e(url('workspaces')) ?>" class="nav-item nav-on"><?= $icon($I['team']) ?><span><?= e(t('شركاتي')) ?></span></a>
     <?php endif; ?>
   </nav>
+  <script>(function(){var n=document.getElementById('nv'),k='nv-y',w='<?= (int)($curWs['id'] ?? 0) ?>:';try{var v=sessionStorage.getItem(k)||'';if(v.indexOf(w)===0)n.scrollTop=+v.slice(w.length)}catch(e){}var a=n.querySelector('[aria-current=page]');if(a&&a.offsetParent){var r=a.getBoundingClientRect(),b=n.getBoundingClientRect();if(b.height&&(r.top<b.top+8||r.bottom>b.bottom-8))n.scrollTop+=r.top-b.top-b.height/2}addEventListener('pagehide',function(){try{sessionStorage.setItem(k,w+Math.round(n.scrollTop))}catch(e){}})})()</script>
 
   <details class="relative border-t border-ink-200" data-dropdown>
     <summary class="flex items-center gap-3 p-4 cursor-pointer hover:bg-ink-100">

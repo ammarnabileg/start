@@ -13,9 +13,14 @@
   var BT = el('<div class="ms-bt"></div>'); BT.append(NV.querySelector('.mb-cl'), NV.querySelector('.mb-acc')); NV.appendChild(BT);
   var NW = NV.querySelector('.mb-new'); NW.setAttribute('aria-label', NW.textContent.trim()); NW.title = NW.textContent.trim();
   if (NV.classList.contains('nc') || W.classList.contains('nc')) [FN, PN].forEach(function (b) { b.title = b.textContent; });
+  // السحب من البريد: ملفه لا يُحمَّل إلا عند الضغط، أو إن كان سحب جارٍ
+  function pullBtn(b) {
+    var p = null; W.querySelector('.mi-n').after(b); function get() { return p = p || new Promise(function (ok, no) { var c = document.createElement('link'), s = document.createElement('script'); c.rel = 'stylesheet'; c.href = T.pl.css; s.src = T.pl.js; var n = 2, go = function () { if (!--n) ok(); }; c.onload = s.onload = go; c.onerror = s.onerror = function () { p = null; no(new Error(T.err)); }; document.head.append(c, s); }); }
+    b.onclick = function () { get().then(function () { M.pull(); }, function (x) { M.say(x.message, 'error'); }); }; if (T.pl.run) setTimeout(get, 1500);
+  }
   // ---- رأس واحد: العنوان والبحث، ثم سطر التبويبات والتصفية
   var H = el('<h2 class="ms-h"><span></span></h2>'), R2 = el('<div class="ms-tr"></div>'), FT = NV.querySelector('.mb-gg .mb-g'), TB = W.querySelector('.mt-tb'), BAR = W.querySelector('.mi-bar'), SEG = BAR.querySelector('.mi-seg'), VB = W.querySelector('[data-vw]'), V = document.getElementById('mi-vw'), FP = Q.querySelector('.mi-ft'), FB = Q.querySelector('[data-ft]');
-  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB);
+  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); var PL = BAR.querySelector('[data-pull]'); if (PL) pullBtn(PL); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB);
   FT.classList.add('ms-ft'); FT.querySelector('h2').remove(); FT.removeAttribute('aria-labelledby'); FT.setAttribute('aria-label', X.fl); var BD = el('<button type="button" data-f="board" aria-pressed="false">' + ic('kanban', I18) + '<span>' + e(X.all) + '</span></button>'); FT.prepend(BD);
   FP.before(R2); R2.append(TB, FT, FB); // نافذة التصفية: فترة واختيارات واضحة، وما هو مفعّل يظهر فوق القائمة ويُزال بضغطة
   var FD = el('<div class="fp-d" hidden></div>'), FO1 = el('<div class="fp-o" role="group" aria-label="' + e(X.fo) + '"></div>'), CU = el('<button type="button" data-cu aria-expanded="false">' + ic('calendar', 'w-4 h-4') + '<span>' + e(X.fc) + '</span></button>'), CH = el('<div class="fp-c" role="group" aria-label="' + e(X.ff) + '" hidden></div>'), FI = { u: 'mail', a: 'file', c: 'users', b: 'download' };
