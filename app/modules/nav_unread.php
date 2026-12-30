@@ -19,11 +19,12 @@ function nu_teams(int $uid, bool $now): ?array
 {
     if (!tm_get($uid)) return null; $k = 'nut|' . $uid; $c = mi_cache_get($k, $now ? 5 : 60); if (is_array($c)) return $c['l'];
     try {
-        $m = tm_access($uid); $o = [];
+        $m = tm_access($uid); $o = []; $rs = [];
         foreach ((array)(tm_api($m, 'GET', '/me/chats?$top=40&$expand=lastMessagePreview&$orderby=' . rawurlencode('lastMessagePreview/createdDateTime desc'))['value'] ?? []) as $x) {
-            $l = (array)($x['lastMessagePreview'] ?? []); $d = strtotime((string)($l['createdDateTime'] ?? '')); $rd = strtotime((string)($x['viewpoint']['lastMessageReadDateTime'] ?? ''));
+            $l = (array)($x['lastMessagePreview'] ?? []); $d = strtotime((string)($l['createdDateTime'] ?? '')); $rd = strtotime((string)($x['viewpoint']['lastMessageReadDateTime'] ?? '')); $rs[(string)($x['id'] ?? '')] = (int)$rd;
             if ($d && empty($x['viewpoint']['isHidden']) && ($m['id'] === '' || (string)($l['from']['user']['id'] ?? '') !== $m['id']) && (!$rd || $rd < $d)) $o[] = (string)$x['id'];
         }
+        ts_keep($uid, $m['id'], $rs);
     } catch (Throwable $e) { error_log('nav_unread: teams'); $o = null; }
     mi_cache_put($k, ['l' => $o]); return $o;
 }
