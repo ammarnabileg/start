@@ -3,9 +3,9 @@
   var X = window.TOLEAD; if (!X) return;
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-tolead] [data-go]'); if (!b) return;
-    var box = b.closest('[data-tolead]'), fd = new FormData();
+    var box = b.closest('[data-tolead]'), cx = b.closest('[data-lead-ctx]'), cd = cx ? cx.dataset : {}, fd = new FormData();
     fd.append('action', 'social'); fd.append('_csrf', X.csrf);
-    ['source', 'ext', 'name', 'text', 'url', 'where'].forEach(function (k) { fd.append(k, box.dataset[k] || ''); });
+    ['source', 'ext', 'name', 'text', 'url', 'where'].forEach(function (k) { fd.append(k, box.dataset[k] || cd[k] || ''); });
     box.querySelectorAll('[data-f]').forEach(function (i) { fd.append(i.dataset.f, i.value.trim()); });
     b.disabled = true;
     fetch(X.url, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (r) {

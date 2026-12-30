@@ -280,7 +280,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
           <?php if (preg_match('#^https?://#i', (string)($c['url'] ?? ''))): ?><a href="<?= e($c['url']) ?>" target="_blank" rel="noopener" class="hover:text-ink-900"><?= e(t('فتح ↗')) ?></a><?php endif; ?>
           <?php if (!$mine && !empty($x['crm'])): $cext = 'cm:' . $pfc . ':' . (string)($from['id'] ?? $from['username'] ?? $nm); $cl = $x['leads'][$cext] ?? $x['leads']['cm::' . (string)($from['id'] ?? $from['username'] ?? $nm)] ?? null; ?>
             <?php if ($cl): ?><a class="text-lime-700 hover:underline" data-lead-pop="<?= (int)$cl['id'] ?>" href="<?= e(url('prospects', ['lead' => (int)$cl['id']])) ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('في الـ Leads')) ?></a>
-            <?php else: ?><span data-tolead data-source="comments" data-ext="<?= e($cext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr((string)($c['message'] ?? ''), 0, 600)) ?>" data-where="<?= e(t('تعليق')) ?>" data-url="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>"><button type="button" data-go class="font-semibold <?= !empty($lb['intent']) ? 'text-lime-700' : 'hover:text-ink-900' ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('ضيفه Lead')) ?></button></span><?php endif; ?>
+            <?php else: ?><span data-tolead data-ext="<?= e($cext) ?>" data-name="<?= e($nm) ?>" data-text="<?= e(mb_substr((string)($c['message'] ?? ''), 0, 600)) ?>"><button type="button" data-go class="font-semibold <?= !empty($lb['intent']) ? 'text-lime-700' : 'hover:text-ink-900' ?>"><svg class="cm-mg" aria-hidden="true"><use href="#cm-mg"/></svg> <?= e(t('ضيفه Lead')) ?></button></span><?php endif; ?>
           <?php endif; ?>
         </div>
         <?php foreach ($c['replies'] ?? [] as $r) comment_block($r, $labels, true, ['pf' => $pfc] + $x); ?>
@@ -338,7 +338,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         go(); })();</script>
     <?php else: ?>
     <?php if ($apiError): ?><div role="alert" class="mb-3"><?php error_box($apiError); ?></div><?php endif; ?>
-    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx">
+    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx"<?= $postId ? ' data-open="1"' : '' ?>>
       <!-- المنشورات -->
       <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-3 h-12 border-b border-ink-200 shrink-0">
@@ -365,9 +365,9 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               <div class="flex-1 min-w-0">
                 <p class="text-sm line-clamp-2 <?= $on ? 'text-ink-900 font-medium' : 'text-ink-800' ?>" dir="auto"><?= ($p['content'] ?? '') !== '' ? e(mb_substr((string)$p['content'], 0, 140)) : '<span class="text-ink-400">' . e(t('(منشور بدون نص)')) . '</span>' ?></p>
                 <div class="flex items-center gap-2 mt-1.5 text-xs text-ink-500">
-                  <span class="inline-flex items-center gap-1 rounded-md bg-ink-100 px-1.5 py-0.5 text-ink-700 font-medium"><?= ui_icon('chat', 'w-3 h-3') ?><?= isset($p['commentCount']) ? $cc : '<span title="' . e(t('العدد غير معروف')) . '">–</span>' ?></span>
+                  <?php if (isset($p['commentCount'])): ?><span class="inline-flex items-center gap-1 rounded-md bg-ink-100 px-1.5 py-0.5 text-ink-700 font-medium"><?= ui_icon('chat', 'w-3 h-3') ?><?= $cc ?></span><?php endif; ?>
                   <?php if ($ln): ?><span class="rounded-md bg-lime-100 text-lime-800 px-1.5 py-0.5 font-semibold" title="<?= e(t('عملاء محتملون جاؤوا من هذا المنشور')) ?>"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v8a6 6 0 0012 0V3h-4v8a2 2 0 01-4 0V3zM6 7h4M14 7h4"/></svg> <?= $ln ?></span><?php endif; ?>
-                  <span><?= e(fmt_date($p['createdTime'] ?? null, 'd/m/Y')) ?></span>
+                  <?php if (!empty($p['createdTime'])): ?><span><?= e(fmt_date($p['createdTime'], 'd/m/Y')) ?></span><?php endif; ?>
                 </div>
               </div>
             </a>
@@ -430,7 +430,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
               <button type="button" data-cm-filter="unanswered" aria-pressed="false" class="cm-f h-8 px-2.5 rounded-lg text-ink-600 hover:bg-ink-100"><?= e(t('من غير رد')) ?></button>
             </div>
           </div>
-          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px"><?= live_mark('thread') ?>
+          <div class="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 bg-ink-50/70" id="thread" data-comments data-lead-ctx data-source="comments" data-where="<?= e(t('تعليق')) ?>" data-url="<?= e($_SERVER['REQUEST_URI'] ?? '') ?>" style="background-image:radial-gradient(rgb(var(--ink-200)/.5) 1px,transparent 1px);background-size:18px 18px"><?= live_mark('thread') ?>
             <?php if ($threadError): ?><div role="alert" class="space-y-2"><?php error_box($threadError); ?><?= $retry ?></div><?php elseif (!$comments): ?><p class="text-sm text-ink-500 text-center py-8"><?= e(t('لا توجد تعليقات.')) ?></p><?php endif; ?>
             <?php if (!$threadError): ?><i hidden data-seen="<?= mo_seen_replies($comments) ?>"></i><?php endif; ?>
             <?php ob_start(); foreach ($comments as $c) comment_block($c, $labels, false, $cx); echo preg_replace('/>\s{2,}</', '> <', (string)ob_get_clean()); // مسافات القالب بين الوسوم وحدها، لا نص التعليق ?>

@@ -107,7 +107,7 @@ window.mediaPick = function (o) { return new Promise(function (res) { window.med
     inp.setAttribute('data-lib-on', '1'); var form = inp.form, req = inp.required, inline = inp.hasAttribute('data-lib-inline');
     var b = document.createElement('button'); b.type = 'button'; b.title = window.MEDIA.s.pick; b.setAttribute('aria-label', window.MEDIA.s.pick);
     b.className = inline ? 'media-btn inline-grid place-items-center w-9 h-9 rounded-xl text-ink-500 hover:bg-ink-100' : 'media-btn mt-1.5 inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white px-2.5 py-1 text-xs text-ink-700 hover:bg-ink-50';
-    b.textContent = inline ? '📁' : '📁 ' + window.MEDIA.s.pick;
+    b.innerHTML = <?= json_encode(ui_icon('folder', 'w-4 h-4'), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES) ?>; if (!inline) b.appendChild(document.createTextNode(' ' + window.MEDIA.s.pick));
     var chip = document.createElement('span'); chip.className = 'media-chip hidden ms-2 inline-flex items-center gap-2 rounded-lg bg-brand-50 text-brand-800 text-xs px-2 py-1 align-middle';
     b.onclick = function () { window.mediaPick({ accept: inp.getAttribute('data-lib') || 'image', public: false }).then(function (f) {
       if (!f || !f[0]) return; f = f[0]; var h = form && form.querySelector('input[name="lib_' + inp.name + '"]');
