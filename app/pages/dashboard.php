@@ -125,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent
 
 // فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) - طلب خفيف للـ polling
 if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
-    $out = ai_team_states_shared((int)ws('id')); $tag = '"' . md5($out) . '"';
+    $out = (string)json_encode((array)json_decode(ai_team_states_shared((int)ws('id')), true) + ['live' => ail_state((int)ws('id'))], JSON_UNESCAPED_UNICODE); $tag = '"' . md5($out) . '"';
     header('Cache-Control: private, no-cache'); header('ETag: ' . $tag);
     if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $tag) { http_response_code(304); exit; } // لم يتغيّر شيء
     header('Content-Type: application/json; charset=utf-8'); echo $out; exit;
@@ -348,6 +348,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       <details class="mb-6 dh-team" data-w="aiteam" open><summary><?= ui_icon('users', 'w-4 h-4') ?><b><?= e(t('فريق الوكلاء')) ?></b><?= ui_icon('chevron', 'w-4 h-4 dh-ch') ?></summary>
         <script>try { if (innerWidth < 768 && localStorage.getItem('dash_team_open') !== '1') document.currentScript.parentNode.open = false; } catch (e) {}</script>
         <?= ai_team_svg((string)ws('name'), ai_team_states((int)ws('id'))) ?>
+        <?= ail_panel((int)ws('id')) ?>
         <?= function_exists('agent_today_card') ? agent_today_card((int)ws('id')) : '' ?>
       </details>
       <script>
@@ -357,10 +358,10 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         function poll() {
           if (document.hidden || !box.isConnected || !box.closest('details').open) return; // مطوي أو مخفي: لا يراه أحد
           fetch(<?= json_encode(url('dashboard', ['ajax' => 'aiteam']), JSON_HEX_TAG) ?>, { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-cache' })
-            .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } return r.ok ? r.json() : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
+            .then(function (r) { if (r.status === 401 || r.status === 403 || r.redirected) { clearInterval(tm); return null; } var at = Date.parse(r.headers.get('Date') || '') / 1000; return r.ok ? r.json().then(function (s) { if (s.live && window.AILive) window.AILive.set(s.live, at); return s; }) : null; }).then(function (s) { if (s) apply(s); }).catch(function () {});
         }
         // نزامن فورًا مع نشاط الشركة الحالية (مش بننتظر 9 ثواني) عشان ما تظهرش حالة شركة سابقة بعد التبديل
-        var tm = setInterval(poll, 9000); poll();
+        var tick = 0, tm = setInterval(function () { if (++tick % 3 === 0 || window.AILive && window.AILive.busy()) poll(); }, 3000); poll();
         document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); }); box.closest('details').addEventListener('toggle', poll);
         window.addEventListener('pageshow', function (e) { if (e.persisted) poll(); });
       })();
