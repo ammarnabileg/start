@@ -12754,4 +12754,11 @@ Here is your quote: %s
     'العدد غير معروف' => 'Count unknown',
     'لا توجد منشورات من المنصات المختارة في هذه الصفحة.' => 'No posts from the selected platforms on this page.',
     'قراءة تعليقات X غير مفعّلة لهذا الحساب لدى خدمة النشر، وهي خدمة مدفوعة هناك. يظهر المنشور هنا، وتعليقاته على X نفسها.' => 'Reading X comments is not enabled for this account at the publishing service, where it is a paid option. The post shows here; its comments are on X.',
+    'تثبيت «%s» أعلى القائمة' => 'Pin “%s” to the top of the menu',
+    'إلغاء تثبيت «%s»' => 'Unpin “%s”',
+    'ترتيب «%s»: اسحب، أو استعمل السهمين أعلى وأسفل' => 'Reorder “%s”: drag, or use the up and down arrows',
+    'ثُبّت أعلى القائمة' => 'Pinned to the top of the menu',
+    'أُلغي التثبيت' => 'Unpinned',
+    'لم يُحفظ ترتيب القائمة. أعد المحاولة.' => 'The menu order was not saved. Try again.',
+    'المثبّت' => 'Pinned',
 ];
