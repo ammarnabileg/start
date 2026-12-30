@@ -351,12 +351,12 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
 
       <?php if (!$rows): ?><div class="card"><?= ui_empty(t('لا توجد ترسيات بعد'), $mgr ? t('ستظهر خلال ساعات، أو اضغط «تحديث» الآن.') : t('ستظهر هنا تلقائيًّا خلال ساعات.'), 'trophy') ?></div><?php else: ?>
       <?php if ($counts['all'] > count($rows)): ?><p class="aw-upd"><?= e(t('نعرض أحدث %1$s ترسية من %2$s.', number_format(count($rows)), number_format((int)$counts['all']))) ?></p><?php endif; ?>
-      <div class="aw-bar" id="aw-co" role="group" aria-label="<?= e(t('الدولة')) ?>"><?= $chip('co', '', e(t('كل الدول')), count($rows), $S0['co'] === '') ?><?php foreach ($coN as $code => $n) echo $chip('co', (string)$code, $flags[$code][0] . ' ' . e($flags[$code][1]), $n, $S0['co'] === (string)$code); ?></div>
+      <div class="aw-bar" id="aw-co" data-fold role="group" aria-label="<?= e(t('الدولة')) ?>"><?= $chip('co', '', e(t('كل الدول')), count($rows), $S0['co'] === '') ?><?php foreach ($coN as $code => $n) echo $chip('co', (string)$code, $flags[$code][0] . ' ' . e($flags[$code][1]), $n, $S0['co'] === (string)$code); ?></div>
       <?php if (count($srcN) > 1 || $mine): if ($S0['src'] !== 'mine' && !isset($srcN[$S0['src']])) $S0['src'] = ''; if ($S0['src'] === 'mine' && !$mine) $S0['src'] = ''; ?>
       <div class="aw-bar" id="aw-srcs" role="group" aria-label="<?= e(t('المصدر')) ?>"><span class="aw-lbl"><?= e(t('المصدر')) ?></span><?= $chip('src', '', e(t('كل المصادر')), count($rows), $S0['src'] === '') ?><?= $mine ? $chip('src', 'mine', ui_icon('spark', 'w-3.5 h-3.5') . e(t('في مجالك')), $mine, $S0['src'] === 'mine') : '' ?><?php foreach ($srcN as $k0 => $n0) echo $chip('src', (string)$k0, e($SRCL[$k0] ?? $k0), $n0, $S0['src'] === (string)$k0); ?></div>
       <?php else: $S0['src'] = ''; endif; ?>
       <?php if (count($wins) > 1): ?>
-      <div class="aw-top6"><span class="aw-lbl"><?= ui_icon('trophy', 'w-4 h-4') ?><?= e(t('الأكثر فوزًا')) ?></span>
+      <div class="aw-top6" data-fold><span class="aw-lbl"><?= ui_icon('trophy', 'w-4 h-4') ?><?= e(t('الأكثر فوزًا')) ?></span>
         <?php foreach ($wins as $w0 => $n0): ?><button type="button" class="aw-w" data-w="<?= e((string)$w0) ?>"><span class="truncate" dir="auto"><?= e((string)$w0) ?></span><em><?= (int)$n0 ?></em></button><?php endforeach; ?>
       </div>
       <?php endif; ?>

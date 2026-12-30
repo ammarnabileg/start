@@ -333,14 +333,14 @@ render(t('الحملات الإعلانية'), 'ads', function () use ($since, $
       <div class="ui-head">
         <p class="!mt-0"><?= e(t('كل حملاتك على المنصات المربوطة: الإنفاق والنتائج والحالة في مكان واحد.')) ?></p>
         <div class="flex flex-wrap gap-2">
-          <?php if ($all): ?><a href="<?= e(url('ad_report', ['r' => $range])) ?>" class="btn-ghost"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('تقرير')) ?></a><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
+          <?php pa_start(); ?><?php if ($all): ?><a href="<?= e(url('ad_report', ['r' => $range])) ?>" class="btn-ghost"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('تقرير')) ?></a><a href="<?= e(url('ad_builder', array_filter(['view' => 'ads', 'r' => $range, 'pf' => $platform, 'acc' => $adAcc], 'strlen'))) ?>" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('معرض الإعلانات')) ?></a><?php endif; ?>
           <?php if (ada_on((int)ws('id')) || ada_owner((int)ws('id'))): $apN = ada_on((int)ws('id')) ? ada_pending((int)ws('id')) : 0; ?><a href="<?= e(url('ad_builder', ['view' => 'approvals'])) ?>" class="btn-ghost"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('اعتماد الحملات')) ?><?php if ($apN): ?> <b class="rounded-full bg-amber-100 text-amber-900 px-2 text-xs"><?= $apN ?></b><?php endif; ?></a><?php endif; ?>
           <a href="<?= e(url('ad_builder', ['view' => 'plan'])) ?>" class="btn-ghost"><?= ui_icon('money', 'w-4 h-4') ?><?= e(t('خطة الإنفاق')) ?></a>
           <?php if ($all && ads_sales_ok()): ?><a href="<?= e(url('ad_builder', ['view' => 'results', 'r' => $range])) ?>" class="btn-ghost"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('العملاء من كل حملة')) ?></a><?php endif; ?>
           <a href="<?= e(url('ad_builder', ['view' => 'library'])) ?>" class="btn-ghost"><?= ui_icon('search', 'w-4 h-4') ?><?= e(t('إعلانات المنافسين')) ?></a>
           <button type="button" data-cp-toggle class="btn-ghost cp-inline"><?= ui_icon('spark', 'w-4 h-4') ?><?= e(t('المساعد الذكي')) ?></button>
           <a href="<?= e(url('leads')) ?>" class="btn-ghost"><?= e(t('العملاء المحتملون من الإعلانات')) ?></a>
-          <?php pa_start(); ?><?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?><?php pa_end(); ?>
+          <?php if (can('ads.spend')): ?><a href="<?= e(url('ad_builder', ['new' => 1])) ?>" class="btn-primary"><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('حملة جديدة')) ?></a><?php endif; ?><?php pa_end(); ?>
         </div>
       </div>
       <?php if ($apiError) error_box($apiError); ?>

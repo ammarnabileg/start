@@ -19,6 +19,8 @@ DirectoryIndex index.php
   # خريطة الموقع لمحركات البحث
   RewriteRule ^sitemap\.xml$ index.php?p=sitemap [L]
   RewriteRule ^robots\.txt$ index.php?p=sitemap&robots=1 [L]
+  # أيقونة الموقع بالعنوان الذي تطلبه المتصفحات وبرامج المعاينة من نفسها
+  RewriteRule ^favicon\.(ico|png)$ assets/icon-192.png [L]
   # روابط نضيفة: /tenders?x=1 → index.php?p=tenders&x=1 (الروابط القديمة index.php?p= لسه شغالة)
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d

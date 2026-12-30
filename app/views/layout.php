@@ -298,6 +298,12 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
         <h1 class="pg-t"><?= e($title) ?></h1>
       <?php endif; ?>
       <div class="pg-acts" id="pg-acts"><?= ($opts['actions'] ?? '') . trim((string)($GLOBALS['__pa'] ?? '')) ?></div>
+      <script>/* أزرار الترويسة الزائدة في قائمة واحدة، قبل أول رسم للصفحة */
+      (function () { var box = document.getElementById('pg-acts'), it = [], out = function (n) { [].forEach.call(n.children, function (c) { if (getComputedStyle(c).display === 'contents') out(c); else if (c.offsetWidth) it.push(c); }); }; out(box);
+        if (it.length < 5) return; var mv = it.filter(function (c) { return /^(A|BUTTON)$/.test(c.tagName) && c.classList.contains('btn-ghost') && !c.hasAttribute('aria-haspopup') && !c.hasAttribute('aria-expanded') && c.textContent.trim(); }).slice(1); if (mv.length < 2) return;
+        var d = document.createElement('details'), m = document.createElement('div'); d.className = 'fm-more pa-more'; d.innerHTML = '<summary class="btn-ghost"><?= str_replace(["'", "\n"], ['&#39;', ''], ui_icon('dots', 'w-4 h-4')) ?><span></span></summary>'; d.querySelector('span').textContent = <?= json_encode(t('المزيد'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; m.className = 'fm-menu'; d.appendChild(m); mv[0].before(d); mv.forEach(function (b) { m.appendChild(b); });
+        d.addEventListener('toggle', function () { m.style.translate = ''; if (!d.open) return; var r = m.getBoundingClientRect(), x = r.left < 8 ? 8 - r.left : (r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0); if (x) m.style.translate = x + 'px 0'; });
+        document.addEventListener('click', function (e) { if (d.open && !(d.contains(e.target) && !m.contains(e.target))) d.open = false; }); d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && d.open) { d.open = false; d.firstChild.focus(); } }); })();</script>
     </div>
     <?php endif; ?>
     <?php foreach (take_flashes() as $f):

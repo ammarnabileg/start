@@ -122,7 +122,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
     echo '<div class="ui-head"><p class="!mt-0">' . e($canAn ? t('ما يحتاج انتباهك في الحسابات والعملاء، والقواعد التي تطلق كل تنبيه.') : t('إشعارات الفريق والموافقات في مكان واحد.')) . '</p></div>';
     if (can('posts.manage')) { try { $aq = db()->prepare("SELECT COUNT(*) FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql((int)ws('id'), 'id', true)); $aq->execute([(int)ws('id')]); $apN = (int)$aq->fetchColumn(); if ($apN) echo '<a href="' . e(url('approvals')) . '" class="card p-4 mb-4 flex items-center gap-3 border-amber-200 bg-amber-50 text-amber-900">' . ui_icon('clock', 'w-5 h-5') . '<b class="flex-1">' . e(t('منشورات بانتظار موافقتك: %s', $apN)) . '</b><span class="text-sm">' . e(t('راجعها الآن')) . '</span></a>'; } catch (Throwable $e) {} } // الجرس بيعدّها: لازم تبان هنا
     try { $iv = db()->prepare("SELECT COUNT(*) FROM workspace_users WHERE user_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 30 DAY"); $iv->execute([(int)(current_user()['id'] ?? 0)]); $ivN = (int)$iv->fetchColumn(); if ($ivN) echo '<a href="' . e(url('workspaces')) . '" class="card p-4 mb-4 flex items-center gap-3 border-brand-200 bg-brand-50 text-brand-900">' . ui_icon('users', 'w-5 h-5') . '<b class="flex-1">' . e(t('دعوات بانتظار ردك: %s', $ivN)) . '</b><span class="text-sm">' . e(t('اعرضها')) . '</span></a>'; } catch (Throwable $e) {}
-    if ($canCrm || $crmList || !$canAn): $cu = count(array_filter($crmList, function ($x) { return !(int)$x['seen']; })); ?>
+    ob_start(); if ($canCrm || $crmList || !$canAn): $cu = count(array_filter($crmList, function ($x) { return !(int)$x['seen']; })); ?>
     <div class="card p-5 mb-5" id="notifs">
       <div class="flex flex-wrap items-center gap-2 mb-3">
         <h2 class="font-bold text-ink-900"><?= e($canCrm ? t('إشعارات العملاء والفريق') : t('إشعارات الفريق والموافقات')) ?></h2>
@@ -142,8 +142,8 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
         <?php if ($crmMore): ?><p class="text-xs text-ink-500 mt-3"><?= e(t('المعروض أحدث 30 إشعارًا.')) ?></p><?php endif; ?>
       <?php endif; ?>
     </div>
-    <?php endif;
-    if (!$canAn) return;
+    <?php endif; $nt = (string)ob_get_clean(); // الأرقام أولًا ثم القائمة
+    if (!$canAn) { echo $nt; return; }
     $look = ['ai_anomaly' => ['spark', 'bg-brand-50 text-brand-700', url('analytics')], 'post_above' => ['trend_up', 'bg-lime-100 text-lime-700', url('analytics', ['tab' => 'posts'])], 'post_below' => ['trend_down', 'bg-amber-100 text-amber-700', url('analytics', ['tab' => 'posts'])],
         'post_failed' => ['alert', 'bg-red-100 text-red-700', url('posts', ['status' => 'failed'])], 'impressions_drop' => ['trend_down', 'bg-red-100 text-red-700', url('analytics')], 'follower_drop' => ['users', 'bg-amber-100 text-amber-700', url('analytics', ['tab' => 'audience'])],
         'reconnect' => ['plug', 'bg-amber-100 text-amber-700', url('accounts')], 'unread_old' => ['chat', 'bg-cyan-100 text-cyan-700', url('inbox')],
@@ -163,6 +163,7 @@ render(t('التنبيهات'), 'alerts', function () use ($alerts, $alMore, $ru
       <?php if ($top): ?><div class="ui-kpi"><b><?= (int)$stats[$top]['n'] ?></b><span><?= e(t('الأكثر تكرارًا في 30 يومًا: %s', rp_alert_label($top))) ?></span></div><?php endif; ?>
       <div class="ui-kpi"><b><bdi dir="ltr"><?= $on ?> / <?= count($catalog) ?></bdi></b><span><?= e(t('قواعد شغالة')) ?></span></div>
     </div>
+    <?= $nt ?>
     <div class="grid lg:grid-cols-3 gap-5">
       <div class="lg:col-span-2 card p-5">
         <div class="flex flex-wrap items-center gap-2 mb-4">
