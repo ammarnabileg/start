@@ -197,10 +197,19 @@ function vendors_phones_fill(int $wid, array $vids): void
         foreach ($q->fetchAll() as $x) foreach ($by[$x['name']] ?? [] as $id) db()->prepare('UPDATE vendor_contacts SET phone = ? WHERE id = ?')->execute([mb_substr((string)$x['value'], 0, 40), $id]); }
 }
 /** أشخاص عدة شركات باستعلام واحد */
+// هل طُلب هاتف الشخص من Apollo من قبل؟ يُحفظ حتى لا يُطلب ويُحتسب مرتين
+function vendors_ph_db(): void
+{
+    if (setting('vendors_db_v21', '') === '1') return;
+    ai_lock('vendors_db', 0, 20); unset($GLOBALS['__settings']); if (setting('vendors_db_v21', '') === '1') { ai_unlock('vendors_db', 0); return; }
+    if (!db()->query("SHOW COLUMNS FROM vendor_contacts LIKE 'ph_req'")->fetch()) db()->exec('ALTER TABLE vendor_contacts ADD ph_req TINYINT(1) NOT NULL DEFAULT 0');
+    db()->exec("UPDATE vendor_contacts SET ph_req = 1 WHERE ext_id IS NOT NULL AND ext_id <> ''");
+    save_setting('vendors_db_v21', '1'); ai_unlock('vendors_db', 0);
+}
 function vendors_people_of(int $wid, array $co): array
 {
-    $out = array_fill_keys(array_keys($co), []); if (!$co) return [];
-    $st = db()->prepare('SELECT vendor_id, id, name, title, email, phone, linkedin, notes, is_main FROM vendor_contacts WHERE workspace_id = ? AND vendor_id IN (' . implode(',', array_map('intval', array_keys($co))) . ') ORDER BY is_main DESC, id'); $st->execute([$wid]);
-    foreach ($st->fetchAll() as $x) { $v = (int)$x['vendor_id']; unset($x['vendor_id']); if ($x['name'] === '-') $x['name'] = ''; $x['wa'] = vendors_wa($x['phone'], $co[$v]); $out[$v][] = $x; }
+    $out = array_fill_keys(array_keys($co), []); if (!$co) return []; vendors_ph_db();
+    $st = db()->prepare('SELECT vendor_id, id, name, title, email, phone, linkedin, notes, is_main, ext_id, ph_req FROM vendor_contacts WHERE workspace_id = ? AND vendor_id IN (' . implode(',', array_map('intval', array_keys($co))) . ') ORDER BY is_main DESC, id'); $st->execute([$wid]);
+    foreach ($st->fetchAll() as $x) { $v = (int)$x['vendor_id']; unset($x['vendor_id']); $x['rp'] = (string)$x['ext_id'] !== '' && (string)$x['phone'] === '' && !(int)$x['ph_req'] ? (string)$x['ext_id'] : ''; unset($x['ext_id'], $x['ph_req']); if ($x['name'] === '-') $x['name'] = ''; $x['wa'] = vendors_wa($x['phone'], $co[$v]); $out[$v][] = $x; }
     return $out;
 }
