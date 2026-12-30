@@ -69,8 +69,7 @@ function grow_ai(string $sys, string $user, int $max = 900): ?array
     try {
         $msgs = [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $user]];
         $r = $c['provider'] === 'openrouter' ? ai_chat_openrouter($c, $msgs, $max) : ai_chat_direct($c, $msgs, $max);
-        $txt = (string)($r['text'] ?? ''); if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
-        $j = json_decode($txt, true); return is_array($j) ? $j : null;
+        return kb_parse_json((string)($r['text'] ?? '')); // يقبل ردًا مقطوعًا
     } catch (Throwable $e) { error_log('grow_ai: ' . $e->getMessage()); return null; }
 }
 
