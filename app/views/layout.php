@@ -97,13 +97,13 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 <header class="fixed top-0 inset-x-0 h-16 z-[56] bg-white/90 backdrop-blur border-b border-ink-200 flex items-center gap-1.5 sm:gap-3 px-2.5 sm:px-4">
   <button id="menuBtn" class="lg:hidden p-2 rounded-lg hover:bg-ink-100" aria-label="<?= e(t('القائمة')) ?>"><?= $icon('M4 6h16M4 12h16M4 18h16', 'w-6 h-6') ?></button>
   <div class="lgw"><a href="<?= e(url('dashboard')) ?>" class="flex items-center gap-2.5">
-    <?php if (($bl = brand_logo(34)) !== ''): ?><img class="bl-s" src="assets/icon-192.png?v=<?= asset_v('assets/icon-192.png') ?>" alt="ungiz.com" width="34" height="34"><span class="bl-w"><?= $bl ?></span><?php else: ?><span class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></span>
+    <?php if (($bl = brand_logo(34)) !== ''): ?><span class="bl-w"><?= $bl ?></span><?php else: ?><span class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 text-[#fff] flex items-center justify-center font-bold"><?= e(mb_substr($siteName, 0, 1)) ?></span>
     <span class="text-lg font-semibold text-ink-900 hidden sm:inline"><?= e($siteName) ?></span><?php endif; ?>
   </a><span class="pwb" dir="ltr">by <b>Navid</b></span></div>
   <div class="flex-1 flex justify-center px-2">
-    <?php if ($curWs): ?><button type="button" id="ck-open" class="hidden md:flex items-center gap-2 w-full max-w-md h-10 rounded-xl border border-ink-200 bg-ink-50 px-3 text-sm text-ink-400 hover:border-brand-300 hover:bg-white transition">
+    <?php if ($curWs): ?><button type="button" id="ck-open" class="hidden lg:flex items-center gap-2 w-full max-w-md h-10 rounded-xl border border-ink-200 bg-ink-50 px-3 text-sm text-ink-400 hover:border-brand-300 hover:bg-white transition">
       <?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z', 'w-4 h-4') ?><span class="flex-1 min-w-0 truncate text-start"><?= e(t('ابحث عن صفحة أو عميل أو حملة أو منشور…')) ?></span><kbd class="whitespace-nowrap rounded border border-ink-200 bg-white px-1.5 text-[10px] font-mono" dir="ltr">Ctrl K</kbd></button>
-    <button type="button" id="ck-open-m" class="md:hidden tb w-10 justify-center" aria-label="<?= e(t('بحث')) ?>"><?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z') ?></button><?php endif; ?>
+    <button type="button" id="ck-open-m" class="lg:hidden tb w-10 justify-center" aria-label="<?= e(t('بحث')) ?>"><?= $icon('M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 110-15 7.5 7.5 0 010 15z') ?></button><?php endif; ?>
   </div>
   <div class="hd-prefs flex items-center gap-2"><?= pref_switch() ?></div>
   <span class="hidden sm:block w-px h-6 bg-ink-200 mx-1"></span>
