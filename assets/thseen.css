@@ -3952,7 +3952,7 @@ html:not(.dark) #pr .pr-st-lost{color:#b01717}html.dark #pr .pr-st-lost{color:#f
 
 html:not(.dark) :is(#pr,.pr-menu,.pr-qwa,.pr-bf,#pr-dlg) :is(.pr-num.x,.pr-nm.dim,[data-c=next].pr-soon,.pr-plm label b,.pr-xh>b,.pr-xrow label,.pr-bsub,.pd-cts .pd-act small,.pd-info .pd-meta),html:not(.dark) :is(.pr-menu,.pr-qwa) small,html:not(.dark) #pr .pr-cn [data-c]:not(.pr-late){color:rgb(var(--ink-600))}
 /* الرسائل: على الجوال تأخذ المحادثة المفتوحة الشاشة، والمحرر يبقى ظاهرًا */
-@media(max-width:1023px){#ibx[data-open]{position:fixed;inset:4rem 0 0;height:auto;min-height:0;z-index:10;gap:0}#ibx[data-open]>.card{border-radius:0;border-inline:0;border-bottom:0}body:has(#ibx[data-open]) #cp-fab,#ibx[data-open] .ib-hl{display:none}}
+@media(max-width:1023px){:is(#ibx,#cmx)[data-open]{position:fixed;inset:4rem 0 0;height:auto;min-height:0;z-index:10;gap:0}:is(#ibx,#cmx)[data-open]>.card{border-radius:0;border-inline:0;border-bottom:0}body:has(:is(#ibx,#cmx)[data-open]) #cp-fab,#ibx[data-open] .ib-hl{display:none}}
 #camp-mode{flex-wrap:wrap;gap:.25rem}#camp-mode>button{border-radius:.6rem;padding:.5rem .9rem;min-height:40px;color:rgb(var(--ink-600));font-weight:500}#camp-mode>button.on{background:rgb(7 130 72);color:#fff}
 .ib-miss{max-height:min(60vh,30rem)}.ib-optout{background:rgb(254 243 199);color:rgb(120 53 15);white-space:nowrap}html.dark .ib-optout{background:rgb(69 39 8);color:rgb(253 230 138)}
 @media(pointer:coarse){#ibx .ibx-cb{min-width:40px;justify-content:center}#ibx .ibx-sel,#ibx-all{width:20px;height:20px}#ibx .ibx-qa button{width:40px;height:40px}#thread button[name=emoji]{min-width:40px;min-height:40px}#thread .ibx-mtools button{min-height:40px;padding-inline:.6rem}.ibx-note-del{min-width:40px;min-height:40px;justify-content:center;align-items:center;display:inline-flex}#ibx .ibx-f,#ibx #ibx-state,.msgx-ch .tb{min-height:40px!important}.msgx-ch .tb{width:40px!important}}
@@ -4465,3 +4465,15 @@ main>.px-4.py-8{padding-top:1.25rem!important}
 #kbs>div:first-child{min-height:56px;padding-block:.7rem}
 .wsx-q input:focus-visible{outline:0!important;box-shadow:none!important}.wsx-q:focus-within{border-color:rgb(var(--brand-500));outline:2px solid rgb(var(--brand-500)/.25)}
 @media(max-width:640px){#pr-dlg .pd-tabs button{flex:1 0 auto!important;width:auto!important;min-width:max-content!important}#pd-queue>*{white-space:nowrap}#pd-queue>b{overflow:hidden;text-overflow:ellipsis}#pd-queue .pd-qprog{min-width:24px}}
+
+/* الرسائل: أدوات الرسالة شريط عائم عند المرور، فلا تحجز فراغًا بين الرسائل */
+@media(hover:hover) and (pointer:fine){#thread .group:has(>.mbx-tool){position:relative}
+#thread [data-mid] .group>.mbx-tool{position:absolute;z-index:6;bottom:calc(100% - 4px);inset-inline-start:0;margin:0;width:max-content;max-width:min(24rem,80vw);padding:3px 6px;gap:4px;border:1px solid rgb(var(--ink-200));border-radius:12px;background:rgb(var(--surface));pointer-events:none}
+#thread [data-who=customer] .group>.mbx-tool{inset-inline:auto 0}
+#thread .group:is(:hover,:focus-within)>.mbx-tool,#thread .group>.mbx-tool:has(details[open]){opacity:1;pointer-events:auto}
+#cmx .cm-acts [data-mt]{opacity:0}#cmx .cm-item .flex-1:is(:hover,:focus-within)>.cm-acts [data-mt]{opacity:1}}
+/* التعليقات: زر الرد هو الأبرز، والبقية نص هادئ */
+#cmx .cm-acts>:not([data-reply-to]),#cmx .cm-acts form button{border-color:transparent;background:none}
+#cmx .cm-acts>:not([data-reply-to]):hover,#cmx .cm-acts form button:hover{background:rgb(var(--ink-100))}
+@media(max-width:639px){#cmx .cm-acts [data-mt=quote]{display:none}}
+@media(min-width:1024px){#ibx.mbx-h{height:calc(100dvh - 19.25rem)}}

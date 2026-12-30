@@ -105,7 +105,8 @@
         var x = document.createElement('button'); x.type = 'button'; x.dataset.mt = a[0]; x.className = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-ink-500 hover:text-brand-700 hover:bg-brand-50';
         x.innerHTML = '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' + a[2] + '"/></svg><span></span>'; x.querySelector('span').textContent = a[1]; bar.appendChild(x);
       });
-      b.appendChild(bar);
+      var row = b.querySelector(':scope > .mbx-tool');
+      if (row) { bar.classList.remove('mbx-tool', 'mt-1'); row.appendChild(bar); } else b.appendChild(bar);
     });
   }
   document.addEventListener('click', function (e) {
