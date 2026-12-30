@@ -105,7 +105,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
 <div class="auth-shell">
   <div class="auth-pane">
     <header class="auth-top">
-      <a class="auth-logo" href="<?= e(url('home')) ?>"><?php if (($bl = brand_logo(44)) !== ''): ?><?= $bl ?><?php else: ?><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span><?php endif; ?></a>
+      <div class="lgw"><a class="auth-logo" href="<?= e(url('home')) ?>"><?php if (($bl = brand_logo(44)) !== ''): ?><?= $bl ?><?php else: ?><span class="auth-logo-mark" aria-hidden="true"><?= e(mb_substr($siteName, 0, 1)) ?></span><span class="auth-logo-name"><?= e($siteName) ?></span><?php endif; ?></a><a class="pwb" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr">Powered by <b>Navid</b></a></div>
       <div class="auth-prefs"><?= pref_switch() ?></div>
     </header>
     <main class="auth-main<?= !empty($opts['tall']) ? ' auth-main--tall' : '' ?>">
@@ -123,7 +123,7 @@ function auth_page(string $title, callable $body, array $opts = []): void
         <div class="auth-body"><?php $body(); ?></div>
       </div>
     </main>
-    <footer class="auth-foot"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwb" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></footer>
+    <footer class="auth-foot"><span>© <?= date('Y') ?> <?= e($siteName) ?></span></footer>
   </div>
   <aside class="auth-aside" aria-labelledby="auth-pitch">
     <div class="auth-aside-in">

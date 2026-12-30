@@ -148,7 +148,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <body class="hn">
 <a class="hn-skip" href="#main"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
 <header class="hn-head"><div class="hn-w">
-  <a class="hn-logo" href="<?= e(url('home')) ?>"><?= $logo(36) ?></a>
+  <div class="lgw"><a class="hn-logo" href="<?= e(url('home')) ?>"><?= $logo(36) ?></a><a class="pwb" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr">Powered by <b>Navid</b></a></div>
   <nav aria-label="<?= e(t('أقسام الصفحة')) ?>">
     <details class="hn-menu"><summary><?= e($l('المنتج', 'Product')) ?><?= $ic('M6 9l6 6 6-6') ?></summary><div class="hn-mega"><?php foreach ($pil as $k => $n): ?><a href="#services" data-go="<?= $k ?>"><?= $ic($P[$k]) ?><span><b><?= e($n) ?></b><small><?= e(implode($ar ? '، ' : ', ', array_slice(array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1), 0, 3))) ?></small></span></a><?php endforeach; ?><div class="hn-mp"><?= pref_switch() ?></div></div></details>
     <a href="#market"><?= e($l('السوق', 'Market')) ?></a><a href="#studio"><?= e($l('المحتوى', 'Content')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#assistant"><?= e($l('المساعد', 'Assistant')) ?></a><a href="#faq"><?= e(t('الأسئلة')) ?></a>
@@ -232,7 +232,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <div><h3><?= e(t('المنصة')) ?></h3><a href="#market"><?= e($l('السوق والمنافسات', 'Market and tenders')) ?></a><a href="#studio"><?= e($l('المحتوى والنشر', 'Content and publishing')) ?></a><a href="#sales"><?= e($l('المبيعات', 'Sales')) ?></a><a href="#services"><?= e($l('كل الخدمات', 'All services')) ?></a></div>
   <div><h3><?= e($l('الذكاء الاصطناعي', 'AI')) ?></h3><a href="#assistant">Claude · ChatGPT</a><a href="#agents"><?= e($l('الوكلاء', 'Agents')) ?></a><a href="#inbox"><?= e($l('الردود الذكية', 'Smart replies')) ?></a></div>
   <div><h3><?= e(t('الحساب')) ?></h3><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></div>
-</div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwb" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></div></div></footer>
+</div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span></div></div></footer>
 <script type="application/json" id="hd"><?= json_encode($D, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
 <?php endforeach; ?>
