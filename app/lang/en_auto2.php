@@ -13723,4 +13723,7 @@ Here is your quote: %s
     "لم أجد «%s» هنا. ما الذي تقصده بالضبط؟" => "I could not find “%s” here. What exactly do you mean?",
     "اكتب ردك هنا" => "Type your answer here",
     "أوقف المساعد" => "Stop",
+    "أنجزها لي" => "Do it for me",
+    "ابدأ" => "Start",
+    "اكتب ما تريد، وسأنفذه في الصفحة أمامك. لا أحفظ شيئًا إلا بإذنك." => "Write what you want and I will do it on the page while you watch. I save nothing without your approval.",
 ];
