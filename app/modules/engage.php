@@ -48,11 +48,24 @@ function acc_ok(string $accId): bool
     return $al === null || ($accId !== '' && in_array($accId, $al, true));
 }
 
+/** الحساب من حسابات الشركة المفتوحة؟ حساب فُصل تبقى محادثاته مفتوحة. تعذّر القراءة لا يوقف العمل */
+function acc_here(?Zernio $z, string $acc): bool
+{
+    static $m = []; if ($acc === '' || !$z instanceof ZernioMulti) return true;
+    $k = (int)ws('id') . ':' . $acc; if (isset($m[$k])) return $m[$k];
+    $in = function (array $l) use ($acc) { return in_array($acc, array_map(function ($a) { return (string)($a['_id'] ?? ''); }, $l), true); };
+    try {
+        $ok = $in($z->allAccounts(zernio_profile()));
+        if (!$ok) { $ok = true; foreach ($z->connectionIds() as $c) if ($in($z->client((int)$c)->allAccounts())) $ok = false; }
+        return $m[$k] = $ok;
+    } catch (Throwable $e) { error_log('acc_here: ' . $e->getMessage()); return true; }
+}
 /** المحادثة تتبع هذا الحساب فعلًا؟ العضو المقيّد لا يكفي منه رقم الحساب في الرابط: يُقارن بما تقوله الخدمة. غير المقيّد لا يُفحص */
 function conv_ok(?Zernio $z, string $conv, string $acc): bool
 {
     if (!acc_ok($acc)) return false;
-    if (acc_allowed() === null || $conv === '') return true;
+    if (acc_allowed() === null) return acc_here($z, $acc);
+    if ($conv === '') return true;
     return acc_owns('c', $conv, $acc, function () use ($z, $conv, $acc) { return conv_acc_read($z, $conv, $acc); });
 }
 function conv_acc_read(?Zernio $z, string $conv, string $acc): string { $r = $z ? $z->request('GET', '/v1/inbox/conversations/' . rawurlencode($conv), ['accountId' => $acc]) : []; return (string)(($r['data'] ?? $r)['accountId'] ?? ''); }
@@ -60,7 +73,8 @@ function conv_acc_read(?Zernio $z, string $conv, string $acc): string { $r = $z 
 function post_ok(?Zernio $z, string $post, string $acc): bool
 {
     if (!acc_ok($acc)) return false;
-    if (acc_allowed() === null || $post === '') return true;
+    if (acc_allowed() === null) return acc_here($z, $acc);
+    if ($post === '') return true;
     return acc_owns('p', $post, $acc, function () use ($z, $post, $acc) { return post_acc_read($z, $post, $acc); });
 }
 function post_acc_read(?Zernio $z, string $post, string $acc): string
@@ -887,7 +901,7 @@ function crm_monthly_report(bool $force = false): int
         . '<!--ads-->' . ($ctr ? '<h3>' . e(t('الحملات الإعلانية')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>' . e(t('الحملة')) . '</th><th ' . $th . '>' . e(t('الصرف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تكلفة العميل')) . '</th><th ' . $th . '>' . e(t('العائد')) . '</th></tr>' . $ctr . '</table>' : '') . '<!--/ads-->'
         . '<p><a href="' . e(base_url() . '/' . url('crm_reports', ['period' => 'last_month'])) . '">' . e(t('فتح التقرير الكامل')) . '</a></p></div>';
     $n = 0; $left = 0; $job = $force ? 'monthly:' . $key . ':' . time() : 'monthly:' . $key;
-    foreach (crm_members() as $m) if ((($m['role'] ?? '') === 'owner' || (function_exists('role_permissions') && in_array('crm.manage', role_permissions((string)($m['role'] ?? '')), true))) && !empty($m['email'])) { if (!mail_once($wid, $job, (string)$m['email'], function () use ($m, $mName, $html, $wid) { if (acc_allowed((int)$m['id']) !== null) $html = preg_replace('~<!--ads-->.*<!--/ads-->~su', '', $html); /* حملات الشركة لمن يرى كل حساباتها */ send_mail((string)$m['email'], t('تقرير المبيعات لشهر %s', $mName), $html, null, $wid); }, $n)) $left++; }
+    foreach (crm_members() as $m) if ((($m['role'] ?? '') === 'owner' || (function_exists('role_permissions') && in_array('crm.manage', role_permissions((string)($m['role'] ?? '')), true))) && !empty($m['email'])) { if (!mail_once($wid, $job, (string)$m['email'], function () use ($m, $mName, $html, $wid) { if (($m['role'] ?? '') !== 'owner' && !in_array('team.manage', role_permissions((string)($m['role'] ?? '')), true) && acc_allowed((int)$m['id']) !== null) $html = preg_replace('~<!--ads-->.*<!--/ads-->~su', '', $html); /* حملات الشركة لمن يرى كل حساباتها */ send_mail((string)$m['email'], t('تقرير المبيعات لشهر %s', $mName), $html, null, $wid); }, $n)) $left++; }
     if (!$left) save_setting('crm_monthly_' . $wid, $key); // من رُفضت رسالته يُعاد له وحده
     return $n;
 }

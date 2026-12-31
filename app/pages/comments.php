@@ -104,7 +104,7 @@ if ($isPost && strpos($act, 'c_') === 0) {
         $pf = ''; try { foreach (ip_accounts($z) as $a) if ((string)$a['_id'] === $accId) $pf = (string)($a['platform'] ?? ''); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
         $on = msg_in($_POST, 'on') === '1'; $rt = msg_in($_POST, 'r') ?: 'LIKE'; $uri = msg_in($_POST, 'uri'); $cc = msg_in($_POST, 'cid');
         if (!in_array($pf, CML_PF, true) || !isset(cml_types()[$rt]) || strlen($uri) > 400 || strlen($cc) > 200) $J(['error' => t('التفاعل مع التعليقات غير متاح على هذه المنصة.')], 422);
-        try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $J(['error' => cml_err($e)], 502); }
+        try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $s = cml_saved($postId, $accId)[$ids[0]] ?? null; $J(['error' => cml_err($e)] + ($s && $pf === 'linkedin' ? ['on' => !empty($s['on']), 'r' => (string)($s['r'] ?? '')] : []), 502); }
         log_activity($on ? 'comment.like' : 'comment.unlike', $ids[0]);
         $J(['ok' => true] + $r);
     }
@@ -147,6 +147,7 @@ if ($pfq !== null && $pfq !== '' && !headers_sent()) setcookie(cm_pick_key(), im
 $pf = implode(',', $pick); $cmOff = []; $cmPl = [];
 $showAll = ($_GET['all'] ?? '') === '1'; // كل المنشورات، ومنها ما لا تعليق عليه
 $here = array_filter(['pf' => $pf, 'cursor' => $cursor, 'all' => $showAll ? '1' : ''], 'strlen'); // فتح منشور من صفحة قديمة لا يعيد القائمة لأولها
+$away = null; if ($accDenied && !$isPost && acc_allowed() === null && ($away = away_find($z, $accId))) { $away['post'] = $postId; $postId = ''; $accDenied = false; } // حساب شركة أخرى للعضو نفسه، لا حساب ممنوع عنه
 if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('comments')); }
 if ($isPost) {
     $commentId = msg_in($_POST, 'comment_id');
@@ -212,7 +213,7 @@ $next = null;
 $comments = [];
 $current = null;
 $apiError = null;
-$threadError = null; $away = null;
+$threadError = null;
 if ($z && empty($shell)) {
     try {
         $r = $z->commentedPosts(['limit' => count($pick) > 1 ? 100 : 30, 'platform' => count($pick) === 1 ? $pick[0] : null, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'accountId' => $accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null]);
