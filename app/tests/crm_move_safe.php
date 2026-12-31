@@ -1,0 +1,54 @@
+<?php
+// من يرى أي عميل، وطلب النقل والموافقة عليه
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
+$base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db();
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 500) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$web = function (string $jar, string $q, ?array $post = null) use ($base) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 30]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); $b = (string)curl_exec($c); $GLOBALS['code'] = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE); curl_close($c); return $b; };
+$tok = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
+$db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Pr', 1, 'approved', 'active', NOW())")->execute(); $wid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, 'ZZ', ?)")->execute([$wid, json_encode(['crm.view', '_v4'])]); $role = 'r' . $db->lastInsertId();
+$who = function (string $k, string $r) use ($db, $web, $tok, $wid): array { $mail = $k . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute([$k, $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId();
+    $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $id, $r]); $jar = tempnam(sys_get_temp_dir(), 'jar'); $web($jar, 'p=pref&lang=ar'); $web($jar, 'p=login', ['_csrf' => $tok($web($jar, 'p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']);
+    return [$id, $jar, preg_match('/"csrf":"([^"]+)"/', $web($jar, 'p=prospects'), $m) ? $m[1] : '']; };
+[$own, $jo, $to] = $who('Pro', 'owner'); [$mem, $jm, $tm] = $who('Prm', $role); $is('both open the page', [$to !== '', $tm !== ''], [true, true]);
+$js = function (string $h) { return json_decode(substr($h, (int)strpos($h, '{')), true) ?: []; };
+$api = function (array $d, bool $m = false, string $p = 'prospects') use ($web, $js, $jo, $jm, $to, $tm) { return $js($web($m ? $jm : $jo, 'p=' . $p, $d + ['_csrf' => $m ? $tm : $to])); };
+$get = function (string $q, bool $m = false) use ($web, $js, $jo, $jm) { return $js($web($m ? $jm : $jo, 'p=prospects&' . $q)); };
+$lead = function (array $x) use ($db, $wid): int { static $i = 0; $i++; $x += ['workspace_id' => $wid, 'name' => 'L' . $i, 'source' => 'manual', 'stage' => 'new', 'phone' => '+9665' . str_pad((string)(70000000 + $i), 8, '0')]; $db->prepare('INSERT INTO crm_leads (' . implode(',', array_keys($x)) . ') VALUES (' . rtrim(str_repeat('?,', count($x)), ',') . ')')->execute(array_values($x)); return (int)$db->lastInsertId(); };
+$row = function (int $id) use ($db) { return $db->query("SELECT * FROM crm_leads WHERE id = $id")->fetch(PDO::FETCH_ASSOC); };
+$bulk = function (array $ids, string $op, array $x = [], bool $m = false) use ($api) { return $api(['action' => 'bulk', 'op' => $op, 'ids' => $ids] + $x, $m, 'crm_leads'); };
+$ro = function (string $n, array $p) use ($db, $wid) { $db->prepare("INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)")->execute([$wid, $n, json_encode(array_merge($p, ['_v5']))]); return 'r' . $db->lastInsertId(); };
+[$see, $js1, $ts] = $who('Prs', $ro('See', ['crm.view', 'crm.all'])); [$asg, $ja, $ta] = $who('Pra', $ro('Asg', ['crm.view', 'crm.assign'])); [$two, $j2, $t2] = $who('Prb', $role);
+$as = function (string $jar, string $t, array $d) use ($web, $js) { return $js($web($jar, 'p=crm_leads', $d + ['_csrf' => $t])); };
+$ids = function (string $jar) use ($web) { preg_match_all('/data-mk-row data-id="(\d+)"/', $web($jar, 'p=prospects'), $m); $o = array_map('intval', $m[1]); sort($o); return $o; };
+$mineL = $lead(['owner_id' => $mem]); $his = $lead(['owner_id' => $two]); $free = $lead([]);
+$is('member sees own and free', $ids($jm), [$mineL, $free]); $is('view-all sees everyone', $ids($js1), [$mineL, $his, $free]); $is('assign implies view', $ids($ja), [$mineL, $his, $free]);
+$r = $js($web($js1, "p=prospects&ajax=lead&id=$mineL")); $is('view-all opens read only', [$r['ok'], $r['mv']['ro'], $r['mv']['ask']], [true, true, false]);
+$is('view-all cannot edit', [$as($js1, $ts, ['action' => 'save', 'id' => $mineL, 'note' => 'x'])['ok'], $as($js1, $ts, ['action' => 'bulk', 'op' => 'stage', 'stage' => 'won', 'ids' => [$mineL]])['done'] ?? -1, $as($js1, $ts, ['action' => 'bulk', 'op' => 'owner', 'owner' => $see, 'ids' => [$mineL]])['ok'], $row($mineL)['stage'], (int)$row($mineL)['owner_id']], [false, 0, false, 'new', $mem]);
+$is('peer cannot open', $js($web($j2, "p=prospects&ajax=lead&id=$mineL"))['ok'], false);
+// إخفاء من لا مسؤول لهم
+$as($jo, $to, ['action' => 'sla_save', 'mins' => 60, 'hide' => '1']); $is('hidden from members', [$ids($jm), $ids($js1)], [[$mineL], [$mineL, $his, $free]]);
+$is('free lead not editable or readable', [$as($jm, $tm, ['action' => 'save', 'id' => $free, 'note' => 'x'])['ok'], $js($web($jm, "p=prospects&ajax=lead&id=$free"))['ok']], [false, false]);
+foreach (['dashboard', 'crm', 'crm_leads', 'crm_reports', 'crm_capture', 'crm_brief', 'search&q=L3', 'home'] as $p) $is("$p opens", (bool)preg_match('/SQLSTATE|Fatal error|Warning:/', $web($jm, 'p=' . $p)), false);
+$as($jm, $tm, ['action' => 'add', 'name' => 'Mine New', 'phone' => '+966512340099']); $is('own new lead stays with its author', (int)$db->query("SELECT owner_id FROM crm_leads WHERE workspace_id = $wid AND name = 'Mine New'")->fetchColumn(), $mem);
+$as($jm, $tm, ['action' => 'sla_save', 'mins' => 60, 'hide' => '0']); $is('member cannot switch it off', $db->query("SELECT value FROM settings WHERE name = 'crm_free_mgr_$wid'")->fetchColumn(), '1');
+// الطلب
+$db->exec("INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title) VALUES ($wid, $mem, $mineL, 'open')"); $db->exec("INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title, done_at) VALUES ($wid, $mem, $mineL, 'done', NOW())");
+$db->exec("INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status) VALUES ($wid, $mineL, $mem, 'o', 5, 'open'), ($wid, $mineL, $mem, 'w', 5, 'won')");
+$ask = ['action' => 'move_ask', 'id' => $mineL, 'to' => $two, 'why' => 'منطقة أخرى'];
+$is('only the owner asks', [$as($j2, $t2, $ask)['ok'], $as($js1, $ts, $ask)['ok']], [false, false]); $is('reason and teammate required', [$as($jm, $tm, ['why' => ' '] + $ask)['ok'], $as($jm, $tm, ['to' => $mem] + $ask)['ok'], $as($jm, $tm, ['to' => 999999] + $ask)['ok']], [false, false, false]);
+$r = $as($jm, $tm, $ask); $rid = (int)($r['mv']['req']['id'] ?? 0); $is('asked, lead stays', [$r['ok'], $r['mv']['ask'], (int)$row($mineL)['owner_id']], [true, true, $mem]); $is('no second request', $as($jm, $tm, $ask)['ok'], false);
+$nt = function (int $u) use ($db, $wid) { return (int)$db->query("SELECT COUNT(*) FROM crm_notifs WHERE workspace_id = $wid AND user_id = $u AND kind = 'move'")->fetchColumn(); };
+$is('approvers told, others not', [$nt($own), $nt($asg), $nt($see), $nt($two)], [1, 1, 0, 0]);
+$is('filter shows it', [substr_count($web($ja, 'p=prospects&ajax=rows&stat=moves'), 'data-mv-yes'), substr_count($web($jm, 'p=prospects'), 'data-mv-yes'), str_contains($web($js1, 'p=prospects'), 'mv-row')], [1, 0, false]);
+$dec = ['action' => 'move_decide', 'id' => $mineL, 'rid' => $rid, 'yes' => 1]; $is('member and viewer cannot decide', [$as($jm, $tm, $dec)['ok'], $as($js1, $ts, $dec)['ok'], (int)$row($mineL)['owner_id']], [false, false, $mem]);
+$r = $as($ja, $ta, $dec); $is('approved', [$r['ok'], $r['owner']], [true, $two]); $is('open work moves, closed stays', [$db->query("SELECT GROUP_CONCAT(user_id ORDER BY id) FROM crm_tasks WHERE lead_id = $mineL")->fetchColumn(), $db->query("SELECT GROUP_CONCAT(owner_id ORDER BY id) FROM crm_deals WHERE lead_id = $mineL")->fetchColumn()], ["$two,$mem", "$two,$mem"]);
+$is('decided once', $as($jo, $to, $dec)['ok'], false); $is('gone from the old owner', in_array($mineL, $ids($jm), true), false); $is('requester told', $nt($mem), 1);
+$as($j2, $t2, ['to' => $mem] + $ask); $rid = (int)$db->query("SELECT MAX(id) FROM crm_moves WHERE workspace_id = $wid")->fetchColumn(); $r = $as($jo, $to, ['yes' => 0, 'rid' => $rid, 'note' => 'لا'] + $dec); $is('declined', [$r['ok'], (int)$row($mineL)['owner_id'], $r['mv']['req']], [true, $two, null]);
+$as($j2, $t2, ['to' => $mem] + $ask); $is('withdrawn', [$as($j2, $t2, ['action' => 'move_cancel', 'id' => $mineL])['ok'], $as($j2, $t2, ['action' => 'move_cancel', 'id' => $mineL])['ok']], [true, false]);
+$as($j2, $t2, ['to' => $mem] + $ask); $r = $as($ja, $ta, ['action' => 'bulk', 'op' => 'owner', 'owner' => $asg, 'ids' => [$mineL]]); $is('direct transfer closes the request', [$r['done'], (int)$db->query("SELECT COUNT(*) FROM crm_moves WHERE workspace_id = $wid AND status = 'open'")->fetchColumn()], [1, 0]);
+$is('old manager role keeps all', perms_norm(['crm.manage', '_v5']), ['crm.manage', 'crm.all', 'crm.assign']);
+$db->exec("DELETE FROM crm_moves WHERE workspace_id = $wid");
+echo $bad ? "$bad of $n failed\n" : "OK crm move: $n checks\n"; exit($bad ? 1 : 0);
