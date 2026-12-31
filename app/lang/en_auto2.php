@@ -13774,8 +13774,6 @@ Here is your quote: %s
     'مسجّل من قبل' => 'Already in vendors',
     'الشركة لم تعد في القائمة' => 'Company is no longer listed',
     'إزالة %s من الموردين' => 'Remove %s from vendors',
-    'إزالة %s من الموردين؟ تُحذف بياناته من ملف الشركة، ومنها ما كتبه زملاؤك.' => 'Remove %s from vendors? Their details are deleted from the company file, including anything your colleagues wrote.',
-    'أُزيل من الموردين.' => 'Removed from vendors.',
     'بانتظار المراجعة' => 'Waiting for review',
     'كل الأشخاص المسجّلين الآن في ملفات الموردين والموزعين.' => 'Everyone currently saved in your vendor and distributor files.',
     'يزيل أشخاص هذه الشركة من أضافها أو من يدير الموردين.' => 'Only the person who added this company, or a vendors manager, can remove its people.',
@@ -13785,4 +13783,8 @@ Here is your quote: %s
     'إظهار الكل' => 'Show all',
     'لا أشخاص مسجّلين في الموردين بعد' => 'No people saved in vendors yet',
     'في الموردين' => 'In vendors',
+    'إزالة %s من الموردين؟ يُنقل إلى المحذوفات في صفحة الموردين، ويمكنك استعادته منها.' => 'Remove %s from vendors? They move to Deleted on the Vendors page, and you can restore them from there.',
+    'أُزيل من الموردين. تجده في محذوفات صفحة الموردين.' => 'Removed from vendors. Find them in Deleted on the Vendors page.',
+    'شركة هذا الشخص لم تعد موجودة. استعد الشركة أولًا.' => 'This person\'s company no longer exists. Restore the company first.',
+    'هذا الشخص مسجّل بالفعل في «%s».' => 'This person is already saved under "%s".',
 ];
