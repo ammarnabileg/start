@@ -161,4 +161,8 @@
     e.preventDefault(); if (document.documentElement.dir === 'rtl') d = -d; var l = [].slice.call(menu.children), i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus();
   }, true);
   document.addEventListener('scroll', function (e) { if (menu && e.target !== menu) lkClose(); }, true);
+  /* صورة معلّق لم تصل: تُخفى ويبقى الحرف الأول خلفها */
+  function noAv(i) { i.style.opacity = 0; }
+  document.addEventListener('error', function (e) { if (e.target.matches && e.target.matches('.cm-av>img')) noAv(e.target); }, true);
+  document.querySelectorAll('.cm-av>img').forEach(function (i) { if (i.complete && !i.naturalWidth && i.src) noAv(i); });
 })();
