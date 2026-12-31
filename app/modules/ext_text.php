@@ -16,6 +16,8 @@ function ext_text_kinds(): array
         'tone_confident' => 'Rewrite the text in a confident, direct tone, without exaggeration.' . $same, 'tone_persuasive' => 'Rewrite the text in a persuasive tone, without false claims or pressure.' . $same, 'tone_simple' => 'Rewrite the text in a simple, casual tone.' . $same,
         'shorter' => 'Rewrite the text at about half its length. Keep the most important facts exactly as they are.',
         'longer' => 'Expand the text to about one and a half times its length by clarifying what it already says.' . $same,
+        'wa_write' => 'Write one short, polite WhatsApp message to a customer based on the idea in the text: under 70 words, clear reason for writing, one simple request at the end. No invented facts, prices or offers. Start with a greeting and put {name} where the customer name goes.',
+        'wa_improve' => 'Improve this WhatsApp message: correct, warm, clear and short. Keep everything inside curly braces {} exactly as it is.' . $same,
         'tagline' => 'Write 5 different short taglines based on the text, each on its own line, under 10 words each, no numbering.',
         'post_short' => 'Write one original short social media post about the idea in the text, under 50 words, with at most 2 hashtags.',
         'post_long' => 'Write one original long social media post about the idea in the text, 120-220 words, with short paragraphs, a strong first line and a closing question.',

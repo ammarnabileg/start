@@ -13804,4 +13804,9 @@ Here is your quote: %s
     'يعمل إذا كان على جهازك تطبيق بريد.' => 'Works if your device has a mail app.',
     'نُسخ العنوان' => 'Address copied',
     'تعذر النسخ' => 'Could not copy',
+    'الرسالة فارغة.' => 'The message is empty.',
+    'الرقم غير صالح.' => 'The number is not valid.',
+    'ردّ على رسالة واتساب' => 'Replied to a WhatsApp message',
+    'الملف أكبر من 12 ميجابايت. نزّله وأرفقه من جهازك.' => 'The file is larger than 12 MB. Download it and attach it from your device.',
+    'الرابط غير صحيح.' => 'The link is not valid.',
 ];
