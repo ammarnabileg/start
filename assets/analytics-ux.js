@@ -15,10 +15,10 @@
     $$('.an-kpi').forEach(function (c) { var on = c === card; if (c.dataset.metric) c.setAttribute('aria-pressed', on ? 'true' : 'false'); c.classList.toggle('ring-2', on); c.classList.toggle('ring-brand-500', on); c.classList.toggle('border-brand-300', on); });
     var ch = $('#an-daily'); if (ch) { var r = ch.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight) ch.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   }
-  $$('.an-kpi[data-metric]').forEach(function (c) {
-    c.addEventListener('click', function () { pick(c); });
-    c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c); } });
-  });
+  // بالتفويض: البطاقات تُبدَّل عند وصول أرقام أحدث
+  var kpi = function (e) { return e.target.closest && e.target.closest('.an-kpi[data-metric]'); };
+  document.addEventListener('click', function (e) { var c = kpi(e); if (c) pick(c); });
+  document.addEventListener('keydown', function (e) { var c = kpi(e); if (c && c === e.target && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(c); } });
 
   /* ---------- تصدير ---------- */
   function download(name, blob) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }

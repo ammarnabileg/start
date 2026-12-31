@@ -77,17 +77,25 @@ function an_fan(Zernio $z, string $path, array $q): array
 /** جلب متوازٍ إلى الكاش بنفس توجيه an_fan: زمن الصفحة = أبطأ طلب لا مجموع الطلبات. $reqs = [[path, query], ...] */
 function an_prefetch(Zernio $z, array $reqs): void
 {
-    if (!method_exists($z, 'prefetch')) return;
-    try {
-        if (!($z instanceof ZernioMulti) || !$z->isMulti()) { $z->prefetch($reqs); return; }
+    try { Zernio::prefetchMany(an_route($z, $reqs)); } catch (Throwable $e) {} // تسريع فقط: الطلبات العادية تتولى الخطأ
+}
+/** كل أرقام هذا الجزء محفوظة عندنا، فلا انتظار؟ */
+function an_saved(Zernio $z, array $reqs): bool
+{
+    if (defined('DEMO_MODE') && DEMO_MODE) return true;
+    try { foreach (an_route($z, $reqs) as [$c, $l]) if (!$c->hasSaved($l)) return false; return true; } catch (Throwable $e) { return true; }
+}
+/** [[اتصال، قراءاته], ...] */
+function an_route(Zernio $z, array $reqs): array
+{
+        if (!($z instanceof ZernioMulti)) return [[$z, $reqs]];
         $by = [];
         foreach ($reqs as [$path, $q]) {
             $acc = (string)($q['accountId'] ?? $q['accountIds'] ?? ''); $ids = $z->connectionIds();
             if ($acc !== '' && strpos($acc, ',') === false && ($cid = $z->connectionOf($acc)) !== null) $ids = [$cid];
             foreach ($ids as $id) { $qq = $q; if (empty($qq['profileId'])) $qq['profileId'] = $z->profileOf($id); $by[$id][] = [$path, $qq]; }
         }
-        foreach ($by as $id => $list) $z->client($id)->prefetch($list);
-    } catch (Throwable $e) {} // تسريع فقط: الطلبات العادية تتولى الخطأ
+        return array_map(function ($id) use ($z, $by) { return [$z->client((int)$id), $by[$id]]; }, array_keys($by));
 }
 
 /** معدل تفاعل منشور = التفاعل ÷ مرات الظهور. null لو لا توجد أرقام بعد (وليس صفرًا) */
@@ -622,23 +630,32 @@ function an_native_paths(): array
     ];
 }
 
-function an_native_insights(Zernio $z, string $platform, string $accountId, string $from, string $to): array
+function an_native_req(string $platform, string $accountId, string $from, string $to): array
 {
     $paths = an_native_paths();
-    if (!isset($paths[$platform])) throw new ZernioException(t('المنصة دي مالهاش إحصائيات مباشرة.'));
     $q = ['accountId' => $accountId, 'fromDate' => $from, 'toDate' => $to];
     if ($platform === 'facebook') $q['metrics'] = 'page_media_view,page_total_media_view_unique,page_post_engagements,page_views_total,page_video_views,followers_gained,followers_lost';
     if ($platform === 'linkedin') $q['metrics'] = 'impressions,unique_impressions,clicks,likes,comments,shares,engagement_rate,organic_followers_gained';
     if ($platform === 'instagram') $q['metrics'] = 'reach,views,accounts_engaged,total_interactions,profile_views,website_clicks';
-    return $z->request('GET', $paths[$platform], $q);
+    return [$paths[$platform], $q];
+}
+function an_native_insights(Zernio $z, string $platform, string $accountId, string $from, string $to): array
+{
+    if (!isset(an_native_paths()[$platform])) throw new ZernioException(t('المنصة دي مالهاش إحصائيات مباشرة.'));
+    return $z->request('GET', ...an_native_req($platform, $accountId, $from, $to));
 }
 
+/** قراءات بيانات جمهور الحساب: [[path, query], ...]، والثانية أوقات تواجد متابعي إنستجرام */
+function an_demo_reqs(string $platform, string $id): array
+{
+    $r = [['/v1/analytics/' . $platform . '/demographics', ['accountId' => $id] + ($platform === 'linkedin' ? ['breakdown' => 'function,seniority,industry,company_size,country'] : [])]];
+    if ($platform === 'instagram') $r[] = ['/v1/analytics/instagram/online-followers', ['accountId' => $id]];
+    return $r;
+}
 function an_demographics(Zernio $z, string $platform, string $accountId): array
 {
-    if ($platform === 'facebook') return $z->request('GET', '/v1/analytics/facebook/demographics', ['accountId' => $accountId]);
-    if ($platform === 'instagram') return $z->request('GET', '/v1/analytics/instagram/demographics', ['accountId' => $accountId]);
-    if ($platform === 'linkedin') return $z->request('GET', '/v1/analytics/linkedin/demographics', ['accountId' => $accountId, 'breakdown' => 'function,seniority,industry,company_size,country']);
-    throw new ZernioException(t('المنصة دي مالهاش بيانات جمهور.'));
+    if (!in_array($platform, ['facebook', 'instagram', 'linkedin'], true)) throw new ZernioException(t('المنصة دي مالهاش بيانات جمهور.'));
+    return $z->request('GET', ...an_demo_reqs($platform, $accountId)[0]);
 }
 
 function an_ig_online(Zernio $z, string $accountId): array
