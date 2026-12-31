@@ -232,6 +232,13 @@ $z = new Zernio('k1'); $lc = 'urn:li:comment:(urn:li:activity:71,72)'; cml_set($
 cml_set($z, 'lp1', $lc, 'acc_li', 'linkedin', true, 'EMPATHY'); $is('linkedin reaction is replaced', $ctl()['likes'], [$lc => 'EMPATHY']);
 $db->exec("DELETE FROM mi_cache WHERE k LIKE 'cmlk%'"); cml_set($z, 'lp1', $lc, 'acc_li', 'linkedin', true, 'INTEREST'); $is('also one we did not record', $ctl()['likes'], [$lc => 'INTEREST']);
 $sv = cml_saved('lp1', 'acc_li'); $is('remembered where the platform is silent', [cml_state(['id' => $lc, 'isLiked' => false], 'linkedin', $sv)[1], cml_state(['id' => 'x', 'isLiked' => true], 'facebook', $sv)[0], cml_can(['canLike' => true], 'youtube')], ['INTEREST', true, false]);
+// رابط لحساب من شركة أخرى
+$zero(); $h = $run($req(1, 'p=comments&post=far1&a=acc_far')); $is('unknown account', [$has($h, 'الحساب غير مربوط بهذه الشركة'), $has($h, 'name="to"'), $has($h, 'id="replyForm"')], [true, false, false]);
+$uid1 = (int)$db->query("SELECT user_id FROM workspace_users WHERE workspace_id = $wid ORDER BY user_id LIMIT 1")->fetchColumn(); $db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('FarCo', 1, 'approved', 'active', NOW())"); $w2 = (int)$db->lastInsertId(); $db->exec("CREATE TABLE IF NOT EXISTS acc_health (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, workspace_id INT UNSIGNED NOT NULL, acc_id VARCHAR(64) NOT NULL, st TINYINT NOT NULL, at DATETIME NOT NULL)"); $db->exec("INSERT INTO acc_health (workspace_id, acc_id, st, at) VALUES ($w2, 'acc_far', 1, NOW())");
+$is('a company of others is not named', $has($run($req(1, 'p=comments&post=far1&a=acc_far')), 'FarCo'), false);
+$db->exec("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES ($w2, $uid1, 'owner', 'active')"); $h = $run($req(1, 'p=comments&post=far1&a=acc_far')); $is('own company is offered', [$has($h, 'هذا المنشور من شركة FarCo'), $has($h, 'الانتقال إلى FarCo')], [true, true]);
+$is('where to return', [away_to(['to' => 'comments', 'post' => 'urn:li:1', 'a' => 'x1']), away_to(['to' => 'admin', 'post' => '1', 'a' => 'x1']), away_to(['to' => 'inbox', 'c' => 'c1', 'a' => '//evil']), away_to(['to' => ['x'], 'a' => 'x'])], [url('comments', ['post' => 'urn:li:1', 'a' => 'x1']), '', '', '']);
+$h = $run($post(1, 'p=switch', ['id' => $w2, 'to' => 'comments', 'post' => 'far1', 'a' => 'acc_far'])); $is('switched', $has($h, 'FarCo'), true); $run($post(1, 'p=switch', ['id' => $wid])); $db->exec("DELETE FROM workspace_users WHERE workspace_id = $w2; "); 
 // الإرسال المؤكد يفرغ المفتاح: لا يُستعمل مفتاح رسالة في طلب آخر
 $is('key is not left behind', Zernio::$idem, '');
 echo $bad ? "msgs_safe: $bad of $n failed\n" : "msgs_safe: OK ($n)\n"; exit($bad ? 1 : 0);

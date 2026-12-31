@@ -70,6 +70,7 @@ elseif (preg_match('#^/v1/inbox/comments/(\w+)/([^/]+)/like$#', $u, $q)) { // Li
     else { $s['likes'][$k] = $b['reactionType'] ?? 'LIKE'; $r = ['liked' => true]; }
 }
 elseif (preg_match('#^/v1/inbox/comments/(\w+)/(\w+)/private-reply$#', $u, $q)) $do('private ' . $q[2], function () use (&$s, $q, $b) { $s['msgs']['pr_' . $q[2]][] = ['message' => $b['message']]; return ['ok' => true]; });
+elseif (strpos($u, '/v1/inbox/') === 0 && ($_GET['accountId'] ?? '') === 'acc_far') { $code = 404; $r = ['error' => 'Account not found or disconnected']; }
 elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
     if ($m === 'GET') { $r = ['comments' => []]; $of = (int)($_GET['cursor'] ?? 0); for ($i = $of + 1; $i <= min($s['many'], $of + 100); $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; $r['pagination'] = ['hasMore' => $of + 100 < $s['many'], 'cursor' => (string)($of + 100)]; }
     else $do('comment ' . ($b['commentId'] ?? ''), function () use (&$s, $b, $iso) { $s['cm'][$b['commentId'] ?? ''][] = ['id' => 'r' . ++$s['n'], 'message' => $b['message'], 'createdTime' => $iso, 'from' => ['name' => 'Page', 'isOwner' => true]]; return ['ok' => true]; });
