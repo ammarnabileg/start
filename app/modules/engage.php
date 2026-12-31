@@ -57,6 +57,7 @@ function acc_here(?Zernio $z, string $acc): bool
     try {
         $ok = $in($z->allAccounts(zernio_profile()));
         if (!$ok) { $ok = true; foreach ($z->connectionIds() as $c) if ($in($z->client((int)$c)->allAccounts())) $ok = false; }
+        if (!$ok) { $was = Zernio::$noCache; Zernio::$noCache = true; try { $ok = $in($z->allAccounts(zernio_profile())); } finally { Zernio::$noCache = $was; } } // حساب رُبط قبل لحظات: القائمة المحفوظة أقدم منه
         return $m[$k] = $ok;
     } catch (Throwable $e) { error_log('acc_here: ' . $e->getMessage()); return true; }
 }
