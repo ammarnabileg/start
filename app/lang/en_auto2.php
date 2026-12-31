@@ -13751,4 +13751,6 @@ Here is your quote: %s
     "لا، ليس هذا" => "No, not this",
     "ما الذي تقصده؟" => "What did you mean?",
     "اكتب ما تقصده وسأكمل" => "Write what you meant and I will continue",
+    "جهّزته لك. راجعه ثم اضغط «%s» بنفسك، وسأكمل بعدها." => "It is ready. Review it and press “%s” yourself, then I will continue.",
+    "تخطَّ وأكمل" => "Skip and continue",
 ];

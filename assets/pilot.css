@@ -25,3 +25,4 @@
 html:has(.pl-bar) .pg{display:none}
 .pl-c.mo-cur::backdrop,html.dark .pl-c.mo-cur::backdrop{display:none!important}.pl-bar.q .pl-a .pl-o{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pl-s{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.pl-s [hidden]{display:none}.pl-bar .pl-s .pl-q{flex:1 1 150px;font-weight:700}
+.pl-bar.up{bottom:auto;top:78px}.pl-h{outline:3px solid #0cd273!important;outline-offset:3px;border-radius:12px}@media(prefers-reduced-motion:no-preference){.pl-h{animation:plh 1s ease-in-out 40}@keyframes plh{50%{outline-offset:8px;outline-color:#c9ff5c}}}
