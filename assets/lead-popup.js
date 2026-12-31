@@ -202,12 +202,9 @@
   // الواتساب في الكروت بيفتح الرسائل الجاهزة بدل الفتح المباشر
   $('pd-contact').addEventListener('click', function (e) { var a = e.target.closest('a[data-log="wa"]'); if (!a || e.target.closest('[data-copy]')) return; e.preventDefault(); e.stopImmediatePropagation(); waOpen(); }, true);
   $('pd-keys-b').addEventListener('click', function () { var k = $('pd-keys'); k.classList.toggle('hidden'); $('pd-wa').classList.add('hidden'); });
-  // احتفال بالصفقة
-  function confetti() { var fx = $('pd-fx'), cs = ['#0CD273', '#078248', '#f59e0b', '#0CD273', '#0CD273', '#078248'];
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (var i = 0; i < 70; i++) { var p = document.createElement('i'); p.className = 'pd-cf'; p.style.left = Math.random() * 100 + '%'; p.style.background = cs[i % cs.length];
-      p.style.animationDelay = Math.random() * .4 + 's'; p.style.animationDuration = 1.4 + Math.random() * 1.2 + 's'; p.style.transform = 'rotate(' + Math.random() * 360 + 'deg)'; fx.appendChild(p); }
-    setTimeout(function () { fx.innerHTML = ''; }, 3200); }
+  // احتفال بالصفقة: ختم واحد يثبت لحظة ثم يختفي
+  function confetti() { var fx = $('pd-fx'), w = document.getElementById('lj-w'), s = document.createElement('span'); s.className = 'lj-w big'; s.textContent = w ? JSON.parse(w.textContent).won : L.won; if (!w) s.style.cssText = 'position:absolute;inset:0;margin:auto;width:max-content;height:max-content;padding:10px 30px;border:5px solid #078248;border-radius:16px;color:#078248;background:#fff;font-weight:800;font-size:28px;transform:rotate(-7deg)'; fx.textContent = ''; fx.appendChild(s);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) s.animate([{ transform: 'rotate(10deg) scale(2.6)', opacity: 0 }, { transform: 'rotate(-7deg) scale(.94)', opacity: 1, offset: .75 }, { transform: 'rotate(-7deg)' }], { duration: 420, easing: 'cubic-bezier(.5,0,.8,.4)' }); setTimeout(function () { s.remove(); }, 1900); }
   // اختصارات الكيبورد
   dl.addEventListener('keydown', function (e) { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey || !cur) return;
     var k = e.key.toLowerCase(), stg = $$('#pd-stages [data-stg]'), go = function (fn) { e.preventDefault(); fn(); };

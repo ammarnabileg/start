@@ -20,7 +20,7 @@
   }
   // ---- رأس واحد: العنوان والبحث، ثم سطر التبويبات والتصفية
   var H = el('<h2 class="ms-h"><span></span></h2>'), R2 = el('<div class="ms-tr"></div>'), FT = NV.querySelector('.mb-gg .mb-g'), TB = W.querySelector('.mt-tb'), BAR = W.querySelector('.mi-bar'), SEG = BAR.querySelector('.mi-seg'), VB = W.querySelector('[data-vw]'), V = document.getElementById('mi-vw'), FP = Q.querySelector('.mi-ft'), FB = Q.querySelector('[data-ft]');
-  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); var PL = BAR.querySelector('[data-pull]'); if (PL) pullBtn(PL); Q.querySelector('.mi-q').after(W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB);
+  Q.prepend(H); H.after(BAR.querySelector('.mi-n')); var PL = BAR.querySelector('[data-pull]'); if (PL) pullBtn(PL); Q.querySelector('.mi-q').after(W.querySelector('[data-deck]') || '', W.querySelector('[data-mi-re]'), W.querySelector('.ms-zn'), VB);
   FT.classList.add('ms-ft'); FT.querySelector('h2').remove(); FT.removeAttribute('aria-labelledby'); FT.setAttribute('aria-label', X.fl); var BD = el('<button type="button" data-f="board" aria-pressed="false">' + ic('kanban', I18) + '<span>' + e(X.all) + '</span></button>'); FT.prepend(BD);
   FP.before(R2); R2.append(TB, FT, FB); // نافذة التصفية: فترة واختيارات واضحة، وما هو مفعّل يظهر فوق القائمة ويُزال بضغطة
   var FD = el('<div class="fp-d" hidden></div>'), FO1 = el('<div class="fp-o" role="group" aria-label="' + e(X.fo) + '"></div>'), CU = el('<button type="button" data-cu aria-expanded="false">' + ic('calendar', 'w-4 h-4') + '<span>' + e(X.fc) + '</span></button>'), CH = el('<div class="fp-c" role="group" aria-label="' + e(X.ff) + '" hidden></div>'), FI = { u: 'mail', a: 'file', c: 'users', b: 'download' };

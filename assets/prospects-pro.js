@@ -20,10 +20,12 @@
   var board = $('pr-board'), table = root.querySelector('.mk-table'), view = 'list';
   try { view = localStorage.getItem('pr-view') || 'list'; } catch (e) {}
   var SCOL = { new: '#5C6862', contacted: '#078248', qualified: '#078248', proposal: '#d97706', negotiation: '#ea580c', won: '#147A4D', lost: '#dc2626' };
+  var LW = JSON.parse(document.getElementById('lj-w').textContent);
   function card(r) { var S, d = jd(r), heat = d.stage === 'won' ? 100 : d.stage === 'lost' ? 0 : +(d.score || 0), hc = heat >= 70 ? '#dc2626' : heat >= 40 ? '#d97706' : '#078248'; // ألوان أغمق: النص الأبيض بيتقري (كان 2.1 تباين)
-    return '<article class="pr-card" role="button" draggable="true" data-id="' + d.id + '" tabindex="0" aria-label="' + esc(L.card.replace('%s', d.name || '')) + '"><div class="flex items-center gap-2"><span class="pr-av" style="background:' + grad(d.name || '?') + '">' + esc((d.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
+    var m = /^(\d+)\/(\d+)\/(\d+)$/.exec(d.last || d.added || ''), idle = m && d.stage !== 'won' && d.stage !== 'lost' && d.stage !== 'new' && !(d.next && !d.due) ? Math.floor((Date.now() - new Date(+m[3], m[2] - 1, +m[1])) / 864e5) : 0; // الراكدة تبهت مع الوقت، ومعها السبب مكتوبًا
+    return '<article class="pr-card' + (idle >= 30 ? ' id2' : idle >= 14 ? ' id1' : '') + '" role="button" draggable="true" data-id="' + d.id + '" tabindex="0" aria-label="' + esc(L.card.replace('%s', d.name || '')) + '"><div class="flex items-center gap-2"><span class="pr-av" style="background:' + grad(d.name || '?') + '">' + esc((d.name || '?').trim().charAt(0).toUpperCase()) + '</span>' +
       '<div class="min-w-0 flex-1"><b class="block truncate text-sm text-ink-900" dir="auto">' + esc(d.name) + '</b><small class="block truncate text-[11px] text-ink-500" dir="auto">' + esc(d.company || d.title || d.src || '') + '</small></div><span class="pr-heat" style="--c:' + hc + '">' + heat + '</span></div>' +
-      '<div class="flex flex-wrap items-center gap-1 mt-2">' + (d.next ? '<span class="pr-tag' + (d.due ? ' due' : '') + '">' + ic('calendar', 'w-3 h-3') + esc(d.next_s || d.next.slice(0, 5)) + '</span>' : '') + (d.value ? '<span class="pr-tag val">' + esc(num(d.value)) + '</span>' : '') +
+      '<div class="flex flex-wrap items-center gap-1 mt-2">' + (d.stage === 'won' ? '<span class="lj-w">' + esc(LW.won) + '</span>' : idle >= 14 ? '<span class="pr-idle">' + esc(LW.idle.replace('%s', idle)) + '</span>' : '') + (d.next ? '<span class="pr-tag' + (d.due ? ' due' : '') + '">' + ic('calendar', 'w-3 h-3') + esc(d.next_s || d.next.slice(0, 5)) + '</span>' : '') + (d.value ? '<span class="pr-tag val">' + esc(num(d.value)) + '</span>' : '') +
       '<span class="ms-auto flex gap-0.5">' + (Object.keys(P.stages).length ? (S = window.LP.st(d), '') + '<select class="pr-cst" data-bst aria-label="' + esc(L.moveTo) + '">' + Object.keys(S).map(function (k) { return '<option value="' + k + '"' + (k === d.stage ? ' selected' : '') + '>' + esc(S[k]) + '</option>'; }).join('') + '</select>' : '') + (d.phone ? '<a class="pr-ca" aria-label="' + esc(L.call) + '" href="tel:' + esc(d.phone) + '" data-blog="call">' + ic('phone', 'w-3.5 h-3.5') + '</a>' : '') + (d.wa ? '<a class="pr-ca" aria-label="' + esc(L.wa) + '" href="https://wa.me/' + esc(d.wa) + '" target="_blank" rel="noopener" data-blog="wa">' + ic('chat', 'w-3.5 h-3.5') + '</a>' : '') + '</span></div></article>'; }
   // كل عمود يُحمَّل وحده: ما جاء من القائمة، ثم صفحات مرحلته من الخادم
   var more = {}, busyC = {}, failC = {}, gen = 0;
@@ -62,7 +64,7 @@
     if (st === 'lost') { paint(); LP.open(r); setTimeout(function () { var b = document.querySelector('#pd-stages [data-stg="lost"]'); if (b) b.click(); }, 250); return; }
     LP.bulk([d.id], 'stage', { stage: st }).then(function (j) { if (!j.ok) { toast(j.error || L.err, 'error'); return paint(); }
       var bs = C.byStage || {}, v = +d.value || 0; if (bs[d.stage]) { bs[d.stage].n--; bs[d.stage].v -= v; } if (bs[st]) { bs[st].n++; bs[st].v += v; } // عدّاد العمود يتحدث مع النقل
-      LP.upd(r, 'stage', st); pill(r, st); if (st === 'won') LP.confetti(); toast((window.LP.st(jd(r))[st] || st) + ' ✓'); paint(); }).catch(function () { no(); paint(); }); }
+      LP.upd(r, 'stage', st); pill(r, st); toast((window.LP.st(jd(r))[st] || st) + ' ✓'); paint(); if (st === 'won') { var sp = board.querySelector('.pr-card[data-id="' + d.id + '"] .lj-w'); if (sp && !matchMedia('(prefers-reduced-motion:reduce)').matches) sp.animate([{ transform: 'rotate(8deg) scale(3)', opacity: 0 }, { transform: 'rotate(-7deg) scale(.92)', opacity: 1, offset: .7 }, { transform: 'rotate(-7deg)' }], { duration: 420, easing: 'cubic-bezier(.5,0,.8,.4)' }); } }).catch(function () { no(); paint(); }); }
   board.addEventListener('change', function (e) { var s = e.target.closest('[data-bst]'); if (!s) return; e.stopPropagation(); move(rowOf(s.closest('.pr-card').dataset.id), s.value); }); // بديل السحب: لوحة المفاتيح واللمس
   // سحب وإفلات بين المراحل
   var drag = null;
@@ -79,7 +81,7 @@
 
   /* ---------- طابور الاتصال ---------- */
   function qRows() { return vis().filter(function (r) { var d = jd(r); return d.phone && d.stage !== 'won' && d.stage !== 'lost'; }).sort(function (a, b) { var x = jd(a), y = jd(b); return (y.due || 0) - (x.due || 0) || (y.score || 0) - (x.score || 0); }); }
-  function qCount() { var n = C.qN != null ? C.qN : qRows().length, b = root.querySelector('.pr-qn'); b.textContent = n ? num(n) : ''; $('pr-queue').disabled = !n; }
+  function qCount() { var n = C.qN != null ? C.qN : qRows().length, b = root.querySelector('.pr-qn:not([data-fresh])'); b.textContent = n ? num(n) : ''; $('pr-queue').disabled = !n; }
   window.PRQueueN = qCount;
   function srv(k) { var u = k === 'queue' ? new URL(window.PRUrl('queue', list.state())) : new URL(location.href); u.searchParams.delete('lead'); u.searchParams.set('ajax', k); return fetch(u.toString(), { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
   function rowFor(d) { var ex = rowOf(d.id); if (ex) return ex; var e = document.createElement('div'); e.dataset.j = JSON.stringify(d); e.dataset.id = d.id; e.dataset.stage = d.stage; return e; }

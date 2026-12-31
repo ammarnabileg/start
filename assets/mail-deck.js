@@ -1,0 +1,15 @@
+/* «صفِّ بريدك»: رسالة رسالة بالسحب حتى آخر رسالة. يمين تبقى مقروءة، ويسار تُؤرشف، ولكل خطوة تراجع */
+(function () {
+  var M = window.MI, B = document.querySelector('[data-deck]'); if (!M || !B) return; var K = JSON.parse(document.getElementById('dk-w').textContent), seen = {}, dirty = 0;
+  function rows() { return [].filter.call(M.L.querySelectorAll('.mi-row'), function (x) { return !x.dataset.kid && !x.classList.contains('bye') && !seen[x.dataset.ck || x.dataset.id]; }).map(function (x) { var t = function (s) { var n = x.querySelector(s); return n ? n.textContent.trim() : ''; }; seen[x.dataset.ck || x.dataset.id] = 1; return { id: x.dataset.id, ids: [x.dataset.id].concat([].filter.call(M.L.querySelectorAll('.mi-row'), function (y) { return y.dataset.kid === x.dataset.id; }).map(function (y) { return y.dataset.id; })), n: t('.mi-top b'), e: x.dataset.em, s: t('.mi-s'), p: t('.mi-p'), t: t('time'), un: x.classList.contains('un') }; }); }
+  function mg(d) { d.action = 'mg'; d.ids = JSON.stringify(d.ids); return M.post(d).then(function (j) { if (!j.ok || j.bad) throw new Error(j.error || K.err); dirty = 1; return j; }); }
+  function mv(to) { return function (m) { return mg({ op: 'move', to: to, ids: m.ids }).then(function (j) { return function () { return mg({ op: 'undo', ids: j.done.map(function (x) { return { id: x.id, from: x.from }; }) }).then(function (u) { m.ids = u.done.map(function (x) { return x.id; }); }); }; }); }; }
+  function el(t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; if (x != null) n.dir = 'auto'; return n; }
+  function start() { seen = {}; dirty = 0; Deck({ W: K, h: K.h, items: rows(), zero: K.zero,
+    card: function (m) { var d = document.createDocumentFragment(), h = el('b', 'h', m.n); d.appendChild(h); d.appendChild(el('span', 's', [m.e, m.t].filter(Boolean).join(' · '))); var s = el('b', 'j', m.s); d.appendChild(s); d.appendChild(el('p', '', m.p)); if (m.ids.length > 1) d.appendChild(el('span', 's', K.conv.replace('%s', m.ids.length))); return d; },
+    keep: { l: K.keep, fn: function (m) { if (!m.un) return Promise.resolve(function () { return Promise.resolve(); }); return mg({ op: 'read', ids: m.ids }).then(function () { return function () { return mg({ op: 'unread', ids: m.ids }); }; }); } },
+    drop: { l: K.drop, fn: mv('archive') }, more: [{ l: K.del, fn: mv('deleteditems') }, { l: K.open, go: function (m, D) { D.close(); M.open(m.id); } }],
+    next: function () { if (!M.L.querySelector('.mi-more')) return Promise.resolve([]); if (dirty) M.reload(); else M.L.querySelector('.mi-more button').click(); return new Promise(function (ok) { var n = 0, pg = 0, t = setInterval(function () { if (++n > 150) { clearInterval(t); return ok([]); } if (M.L.getAttribute('aria-busy') === 'true' || M.L.querySelector('.mi-sk')) return; var l = rows(), m = M.L.querySelector('.mi-more button'); if (!l.length && m && pg++ < 12) return m.click(); clearInterval(t); ok(l); }, 200); }); },
+    done: function () { if (dirty) M.reload(); } }); }
+  B.onclick = start;
+})();

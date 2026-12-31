@@ -191,6 +191,18 @@ function ql_beat(array $l, array $p): void
     if ($tell) ql_tell($l, 'quote', ['فتح العميل %s عرض السعر الآن.', (string)$l['lname']]);
 }
 
+/** التوقيع المرسوم: صورة PNG بمقاس 600×200 وحد 200 ك.ب، يُعاد ترميزها هنا فلا يُحفظ ما أرسله الزائر كما هو. فارغ = لم يوقّع، وما يُشك فيه يُرفض */
+function ql_sig($v): string
+{
+    if ($v === null || $v === '') return ''; $bad = new RuntimeException(t('تعذّرت قراءة التوقيع. امسحه وارسمه مرة أخرى، أو أكمل بدونه.'));
+    if (!is_string($v) || strlen($v) > 273100 || strncmp($v, 'data:image/png;base64,', 22) !== 0) throw $bad;
+    $b = base64_decode(substr($v, 22), true); if ($b === false || strlen($b) > 204800 || strncmp($b, "\x89PNG\r\n\x1a\n", 8) !== 0) throw $bad;
+    $z = @getimagesizefromstring($b); if (!$z || $z[0] !== 600 || $z[1] !== 200 || $z[2] !== IMAGETYPE_PNG) throw $bad;
+    $im = @imagecreatefromstring($b); if (!$im) throw $bad; $o = imagecreatetruecolor(600, 200); imagefill($o, 0, 0, imagecolorallocate($o, 255, 255, 255)); imagecopy($o, $im, 0, 0, 0, 0, 600, 200); imagetruecolortopalette($o, false, 16);
+    ob_start(); imagepng($o, null, 9); $p = (string)ob_get_clean(); if ($p === '' || strlen($p) > 204800) throw $bad; return base64_encode($p);
+}
+/** التوقيع المحفوظ لعرضه داخل صفحة العرض نفسها، لا برابط مستقل */
+function ql_sig_src(array $l): string { $s = (json_decode((string)$l['pick'], true) ?: [])['sig'] ?? ''; return is_string($s) && $s !== '' && preg_match('~^[A-Za-z0-9+/]+=*$~D', $s) ? 'data:image/png;base64,' . $s : ''; }
 function ql_accept(array $l, array $p): array
 {
     $n = trim((string)preg_replace('/\s+/u', ' ', ql_txt($p['name'] ?? '', 120))); if (mb_strlen($n) < 3) throw new RuntimeException(t('اكتب اسمك الكامل.'));
@@ -198,8 +210,9 @@ function ql_accept(array $l, array $p): array
     $s = json_decode((string)$l['data'], true); $c = ql_calc($s, $pk);
     if (!is_numeric($p['total'] ?? null) || abs((float)$p['total'] - $c['total']) > 0.0001) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.')); // ما وافق عليه هو ما رآه
     if (!$c['on']) throw new RuntimeException(t('اختر بندًا واحدًا على الأقل.'));
+    $sg = ql_sig($p['sig'] ?? '');
     $u = db()->prepare('UPDATE quote_links SET accepted_at = NOW(), accepted_name = ?, last_total = ?, pick = ? WHERE id = ? AND rev = ? AND hold = 0 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()');
-    $u->execute([$n, $c['total'], json_encode(['on' => $c['on'], 'q' => (object)$c['q']]), (int)$l['id'], (int)($p['rev'] ?? 0)]);
+    $u->execute([$n, $c['total'], json_encode(['on' => $c['on'], 'q' => (object)$c['q']] + ($sg !== '' ? ['sig' => $sg] : [])), (int)$l['id'], (int)($p['rev'] ?? 0)]);
     if (!$u->rowCount()) throw new RuntimeException(t('تغيّر العرض بعد أن فتحته. حدّث الصفحة وراجعه.'));
     $m = ql_money($c['total'], (string)$s['cur']); ql_event((int)$l['id'], 'accept', $n . ' · ' . $m); ql_note($l, note('وافق %s على عرض السعر %s. الإجمالي: %s', note_raw($n), (string)$s['no'], $m)); ql_tell($l, 'quote', ['وافق %s على عرض السعر. الإجمالي: %s', $n, $m]); return $c;
 }
