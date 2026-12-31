@@ -181,6 +181,12 @@ function wa_state_box(string $icon, string $title, string $text, string $actions
 }
 function wa_error_state(string $msg, string $retry): void
 {
+    // رقم التجربة لا يملك جهات اتصال، فترد الخدمة بأن الحساب غير موجود: ليس عطلًا
+    if (strpos($msg, '(404)') !== false && in_array((string)($_SESSION['wa_account'] ?? ''), $GLOBALS['wa_sbx'] ?? [], true)) {
+        $go = can('accounts.view');
+        wa_state_box('chat', t('لا يوجد رقم واتساب أعمال مربوط'), t('الرقم المختار رقم تجربة، ولا تتوفر له هذه البيانات.') . ' ' . ($go ? t('اربط رقم واتساب من صفحة الحسابات لتبدأ.') : t('اطلب من مالك الشركة ربط رقم واتساب أو إتاحته لك.')), $go ? '<a class="btn-primary" href="' . e(url('accounts')) . '">' . e(t('ربط رقم واتساب')) . '</a>' : '');
+        return;
+    }
     echo '<div class="ds-state ds-state--error" role="alert"><div class="ds-state-ico">' . ui_icon('alert', 'w-7 h-7') . '</div><div class="ds-state-title">' . e(t('تعذّر تحميل البيانات')) . '</div><div class="ds-state-text">' . e($msg) . '</div><div class="ds-state-actions"><a class="btn-ghost" href="' . e($retry) . '">' . e(t('إعادة المحاولة')) . '</a></div></div>';
 }
 function wa_back(string $href, string $label): string

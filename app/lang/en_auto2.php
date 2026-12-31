@@ -14043,4 +14043,6 @@ Here is your quote: %s
     "ستفقد ما لم تحفظه في: %s" => "You will lose unsaved changes in: %s",
     "المغادرة بلا حفظ" => "Leave without saving",
     "البقاء في الصفحة" => "Stay on page",
+    "لا يوجد رقم واتساب أعمال مربوط" => "No WhatsApp Business number is connected",
+    "الرقم المختار رقم تجربة، ولا تتوفر له هذه البيانات." => "The selected number is a test number, and this data isn’t available for it.",
 ];
