@@ -252,7 +252,7 @@ function dash_day(?string $iso, bool $time = false): string
 function dash_action(string $a): string
 {
     $map = [
-        'post.create' => t('عمل منشور'), 'post.delete' => t('حذف منشور'), 'inbox.reply' => t('رد على رسالة'), 'comment.reply' => t('رد على تعليق'),
+        'post.create' => t('عمل منشور'), 'post.delete' => t('حذف منشور'), 'inbox.reply' => t('رد على رسالة'), 'comment.reply' => t('رد على تعليق'), 'comment.like' => t('تفاعل مع تعليق'), 'comment.unlike' => t('أزال تفاعله مع تعليق'),
         'comment.delete' => t('حذف تعليق'), 'account.connect' => t('بدأ ربط حساب'), 'account.disconnect' => t('فصل حساب'),
         'team.invite' => t('دعا عضو جديد'), 'team.role' => t('غيّر دور عضو'), 'connector.save' => t('حدّث التكاملات'), 'settings.update' => t('عدّل الإعدادات'),
         'team.role_create' => t('عمل دور جديد'), 'team.role_update' => t('عدّل دور'), 'team.role_delete' => t('حذف دور'), 'team.remove' => t('شال عضو من الفريق'),
