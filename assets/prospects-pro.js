@@ -81,7 +81,7 @@
 
   /* ---------- طابور الاتصال ---------- */
   function qRows() { return vis().filter(function (r) { var d = jd(r); return d.phone && d.stage !== 'won' && d.stage !== 'lost'; }).sort(function (a, b) { var x = jd(a), y = jd(b); return (y.due || 0) - (x.due || 0) || (y.score || 0) - (x.score || 0); }); }
-  function qCount() { var n = C.qN != null ? C.qN : qRows().length, b = root.querySelector('.pr-qn'); b.textContent = n ? num(n) : ''; $('pr-queue').disabled = !n; }
+  function qCount() { var n = C.qN != null ? C.qN : qRows().length, b = root.querySelector('.pr-qn:not([data-fresh])'); b.textContent = n ? num(n) : ''; $('pr-queue').disabled = !n; }
   window.PRQueueN = qCount;
   function srv(k) { var u = k === 'queue' ? new URL(window.PRUrl('queue', list.state())) : new URL(location.href); u.searchParams.delete('lead'); u.searchParams.set('ajax', k); return fetch(u.toString(), { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'))); }); }
   function rowFor(d) { var ex = rowOf(d.id); if (ex) return ex; var e = document.createElement('div'); e.dataset.j = JSON.stringify(d); e.dataset.id = d.id; e.dataset.stage = d.stage; return e; }
