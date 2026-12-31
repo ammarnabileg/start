@@ -663,7 +663,7 @@ function crm_on_call_outcome(array $l, string $oc): string
 /* ---------- #83 مهام مستقلة (أو مربوطة بعميل) ---------- */
 function crm_tasks_open(int $uid, int $limit = 30): array
 {
-    $st = db()->prepare("SELECT t.*, l.name lead_name FROM crm_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id WHERE t.workspace_id = ? AND (t.user_id = ? OR t.user_id IS NULL) AND t.done_at IS NULL ORDER BY (t.due_at IS NULL), t.due_at, t.id DESC LIMIT " . (int)$limit);
+    $st = db()->prepare("SELECT t.*, l.name lead_name FROM crm_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id WHERE t.workspace_id = ? AND (t.user_id = ? OR (t.user_id IS NULL" . crm_task_sql($uid) . ")) AND t.done_at IS NULL ORDER BY (t.due_at IS NULL), t.due_at, t.id DESC LIMIT " . (int)$limit);
     $st->execute([(int)ws('id'), $uid]);
     return array_map(function ($r) { return ['id' => (int)$r['id'], 'title' => $r['title'], 'due' => $r['due_at'] ? fmt_date($r['due_at'], 'Y-m-d\TH:i') : '', 'lead' => (int)$r['lead_id'], 'lead_name' => (string)($r['lead_name'] ?? '')]; }, $st->fetchAll());
 }
@@ -746,7 +746,7 @@ function crm_brief_data(int $wid, int $uid = 0): array
         FROM crm_leads l WHERE l.workspace_id = ? AND l.stage NOT IN ('won','lost','new') AND l.pipeline = 'sales' AND (l.next_at IS NULL OR l.next_at <= ?) AND $last <= ?$own ORDER BY last_act", [$nowU, $wid, $nowU, $toUtc((clone $now)->modify('-14 days'))], 30);
     // 2) متابعات فات موعدها ومهام متأخرة
     $overdue = $q('overdue', "SELECT l.id, l.name, l.company, l.next_note, l.next_at FROM crm_leads l WHERE l.workspace_id = ? AND l.next_at IS NOT NULL AND l.next_at <= ? AND l.stage NOT IN ('won','lost')$own ORDER BY l.next_at", [$wid, $nowU], 30);
-    $tOwn = $uid > 0 ? ' AND (t.user_id = ' . $uid . ' OR (t.user_id IS NULL AND (t.created_by = ' . $uid . ' OR t.created_by IS NULL)))' : '';
+    $tOwn = $uid > 0 ? ' AND (t.user_id = ' . $uid . ' OR (t.user_id IS NULL AND (t.created_by = ' . $uid . ' OR t.created_by IS NULL)' . crm_task_sql($uid) . '))' : '';
     $tasks = $q('tasks', "SELECT t.id, t.title, t.due_at, l.id AS lead_id, l.name AS lead FROM crm_tasks t LEFT JOIN crm_leads l ON l.id = t.lead_id AND l.workspace_id = t.workspace_id WHERE t.workspace_id = ? AND t.done_at IS NULL AND t.due_at IS NOT NULL AND t.due_at <= ?$tOwn ORDER BY t.due_at", [$wid, $nowU], 30);
     // 3) صفقات بقيمة غير معتادة (3 أضعاف المتوسط أو أكثر، أو ثلثه أو أقل)
     $anomaly = []; $tot['anomaly'] = 0;

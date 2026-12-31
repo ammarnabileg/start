@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($lid === '' || !isset($stages[$stage])) $J(['ok' => false, 'error' => t('بيانات ناقصة')]);
     if (!isset($known[$lid])) $J(['ok' => false, 'error' => t('هذا العميل لم يعد معروضًا. حدّث الصفحة ثم عدّله.')], 404);
     $ow = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND ext_id = ?'); $ow->execute([$wid, mb_substr('ad:' . $lid, 0, 64)]); $crm = $ow->fetch() ?: null;
-    if (!can('crm.manage') && $crm && $crm['owner_id'] !== null && (int)$crm['owner_id'] !== (int)(current_user()['id'] ?? 0)) $J(['ok' => false, 'error' => t('هذا العميل مسند لزميل آخر.')], 403);
+    if (!can('crm.manage') && $crm && ((int)$crm['owner_id'] ? (int)$crm['owner_id'] !== (int)(current_user()['id'] ?? 0) : crm_free_hidden())) $J(['ok' => false, 'error' => t('هذا العميل مسند لزميل آخر.')], 403);
     // قيمة الصفقة قد تتجاوز سقف ميزانيات الإعلانات: نقرؤها بالسقف الأعلى
     // غير الصالح يُرفض في كل مرحلة، فلا تُمحى القيمة المحفوظة
     $val = null; if ($s('value', 40) !== '') { $val = ads_amount($s('value', 40), 'INR', $er); if ($val === null) { if (!preg_match('/^[0٠.,٫]+$/u', $s('value', 40))) $J(['ok' => false, 'field' => 'value', 'error' => t('قيمة الصفقة: %s', $er)]); $val = 0.0; } }
