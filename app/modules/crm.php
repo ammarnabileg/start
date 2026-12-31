@@ -55,6 +55,8 @@ function crm_stage_set(array $l, string $s, string $lost = ''): bool
     db()->prepare("UPDATE crm_leads SET stage = ?, lost_reason = IF(? = 'lost', lost_reason, NULL) WHERE id = ? AND workspace_id = ?")->execute([$s, $s, (int)$l['id'], (int)ws('id')]);
     crm_act_stage((int)$l['id'], (string)$l['stage'], $s);
     if ($s === 'lost') crm_set_lost_reason((int)$l['id'], $lost);
+    // تراجع عن «خاسر» بعد لحظات: لا يبقى سطر السبب في السجل وكأنه قائم
+    elseif ((string)$l['stage'] === 'lost') db()->prepare("DELETE FROM crm_acts WHERE workspace_id = ? AND lead_id = ? AND user_id = ? AND kind = 'note' AND body LIKE ? AND created_at > NOW() - INTERVAL 5 MINUTE")->execute([(int)ws('id'), (int)$l['id'], crm_uid(), '{"l":["✕ ",{"t":"سبب الخسارة:%']);
     crm_push_ad_stage(crm_lead((int)$l['id']));
     return true;
 }
