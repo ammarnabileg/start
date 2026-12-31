@@ -204,6 +204,7 @@ document.addEventListener('click', function (e) {
   var fd = new FormData(); fd.append('task', task); fd.append('text', ta.value);
   if (task === 'reply' && th) fd.append('context', th.innerText.replace(/\n{3,}/g, '\n\n').slice(-3000));
   var label = b.querySelector('span'), old = label ? label.textContent : '';
+  var sp = b.dataset.aiIn && form && form.querySelector('.ai-spark'); if (sp) { sp.disabled = true; sp.classList.add('animate-pulse'); }
   b.disabled = true; b.classList.add('animate-pulse'); if (label) label.textContent = (window.T && T.working) || '...';
   ta.readOnly = true; // اللي هيتكتب وقت الطلب كان بيضيع
   fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': (document.querySelector('meta[name=csrf-token]') || {}).content || '' } })
@@ -215,7 +216,7 @@ document.addEventListener('click', function (e) {
       ta.classList.add('ring-4', 'ring-brand-500/20'); setTimeout(function () { ta.classList.remove('ring-4', 'ring-brand-500/20'); }, 1200);
     })
     .catch(function () { var m = (window.T && T.liveFailed) || 'Error'; aiToast(m); })
-    .finally(function () { ta.readOnly = false; b.disabled = false; b.classList.remove('animate-pulse'); if (label) label.textContent = old; });
+    .finally(function () { ta.readOnly = false; if (sp) { sp.disabled = false; sp.classList.remove('animate-pulse'); } b.disabled = false; b.classList.remove('animate-pulse'); if (label) label.textContent = old; });
 });
 
 /* زرار ✨ على أي خانة فيها data-ai="preset1,preset2" */
@@ -319,6 +320,9 @@ document.addEventListener('click', function (e) {
       it.className = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink-700 hover:bg-brand-50 hover:text-brand-700 text-start';
       it.textContent = P.items[k]; it.onclick = function () { run(ta, k, btn); }; menu.appendChild(it);
     });
+    // «اقتراح رد» أول أمر في القائمة
+    var sg = ta.form && ta.form.querySelector('[data-ai-task][data-ai-in]');
+    if (sg) { var i0 = document.createElement('button'); i0.type = 'button'; i0.className = 'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50 text-start'; i0.textContent = sg.title; i0.onclick = function () { closeMenu(); sg.click(); }; menu.insertBefore(i0, menu.querySelector('button')); }
     if (window.fxTop) fxTop(menu, btn); else document.body.appendChild(menu);
     var r = btn.getBoundingClientRect(), mw = 240, mh = menu.offsetHeight;
     var left = Math.min(Math.max(8, (document.dir === 'rtl' ? r.left : r.right - mw)), innerWidth - mw - 8);
@@ -337,7 +341,7 @@ document.addEventListener('click', function (e) {
       b.className = 'ai-spark absolute end-1.5 ' + (inp ? 'top-1/2 -translate-y-1/2 w-6 h-6 ' : 'top-2 ' + (ta.classList.contains('!mt-0') ? '' : 'mt-1.5 ') + 'w-7 h-7 ') + 'rounded-lg flex items-center justify-center text-brand-600 bg-brand-50 hover:bg-brand-100 border border-brand-200 transition disabled:opacity-60';
       b.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
       b.onclick = function (e) { e.preventDefault(); menu ? closeMenu() : openMenu(ta, b); };
-      w.appendChild(b);
+      w.appendChild(b); var sg = ta.form && ta.form.querySelector('[data-ai-task]'); if (sg) { sg.dataset.aiIn = '1'; sg.classList.add('!hidden'); }
     });
   }
   init(document);
