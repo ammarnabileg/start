@@ -88,6 +88,14 @@
     addEventListener('keydown', key, true); addEventListener('click', touch, true); document.documentElement.classList.add('pl-on');
   }
   // داخل النافذة المفتوحة تُنقل الأدوات إليها، وإلا حجبتها النافذة عن المستخدم
+  // الجوال: أثناء الكتابة في الشريط ينتقل إلى أعلى الجزء الظاهر، فلا تغطيه لوحة المفاتيح
+  if (matchMedia('(pointer:coarse)').matches) (function () {
+    var v = window.visualViewport, at = null, tm;
+    function put() { if (!at) return; at.style.top = ((v ? v.offsetTop : 0) + 12) + 'px'; at.style.setProperty('--vh', (v ? v.height : innerHeight) + 'px'); }
+    document.addEventListener('focusin', function (e) { var b = e.target.matches && e.target.matches('input,textarea') && e.target.closest('.pl-bar'); if (!b) return; clearTimeout(tm); at = b; b.classList.add('kb'); put(); });
+    document.addEventListener('focusout', function (e) { if (at && at.contains(e.target)) tm = setTimeout(function () { at.classList.remove('kb'); at.style.top = ''; at = null; }, 250); }); // المهلة تُبقي الزر تحت الإصبع حتى تكتمل الضغطة
+    if (v) ['resize', 'scroll'].forEach(function (n) { v.addEventListener(n, put); });
+  })();
   function host() { var z = scope(), h = z.tagName === 'DIALOG' ? z : document.body; if (bar.parentNode !== h) h.append(fr, bar); }
   // القراءة والتمرير لا يوقفان المساعد. يوقفه الضغط أو الكتابة
   function key(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(W.stopped); } else if (!asking && e.isTrusted && !bar.contains(e.target) && !/^(Tab|Shift|Control|Alt|Meta|Page.*|Home|End|Arrow.*)$/.test(e.key)) end(W.you); }

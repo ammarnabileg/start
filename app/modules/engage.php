@@ -802,21 +802,23 @@ function crm_mentions(string $body, int $leadId): int
 
 /* ---------- #92 #93 الإعلانات ← العملاء: تكلفة العميل والعائد لكل حملة ---------- */
 /** الحملات وعملاؤها. أرقام الإعلانات تُحفظ 10 دقائق حتى لا ينتظر كل فتح للتقرير، و$fresh يقرأها من جديد (قبل تغيير ميزانية) */
-function crm_report_campaigns(string $from, string $to, bool $fresh = false): array
+function crm_report_campaigns(string $from, string $to, bool $fresh = false, bool $whole = false): array
 {
     $wid = (int)ws('id'); $camps = []; $err = ''; $srv = new DateTimeZone(date_default_timezone_get()); $tz = new DateTimeZone(site_timezone());
     $day = function (string $d, string $mod) use ($srv, $tz) { return (new DateTime($d, $srv))->modify($mod)->setTimezone($tz)->format('Y-m-d'); }; $dA = $day($from, '+0 second'); $dB = min($day($to, '-1 second'), (new DateTime('now', $tz))->format('Y-m-d'));
-    $ck = 'crm_camp_c_' . $wid; $c = json_decode((string)setting($ck, ''), true); $k = $dA . '|' . $dB; $fxd = getenv('UI_FIXTURES');
+    $ck = 'crm_camp_d_' . $wid; $c = json_decode((string)setting($ck, ''), true); $k = $dA . '|' . $dB; $fxd = getenv('UI_FIXTURES');
     try {
         if ($fxd && is_file($fxd . '/ads.json')) $camps = (array)(json_decode((string)file_get_contents($fxd . '/ads.json'), true)['campaigns'] ?? []);
         elseif (!module_enabled('ads')) $camps = [];
         elseif (!$fresh && is_array($c) && ($c['k'] ?? '') === $k && (int)($c['at'] ?? 0) > time() - 600) $camps = (array)$c['c'];
         elseif ($z = zernio_or_null()) {
-            $camps = array_map(function ($c) { return ['platformCampaignId' => $c['platformCampaignId'] ?? $c['id'] ?? '', 'campaignName' => mb_substr((string)($c['campaignName'] ?? $c['name'] ?? ''), 0, 150), 'platform' => $c['platform'] ?? '', 'currency' => $c['currency'] ?? '', 'spend' => (float)($c['metrics']['spend'] ?? $c['spend'] ?? 0), 'status' => $c['status'] ?? '', 'campaignBudget' => ['amount' => $c['campaignBudget']['amount'] ?? 0, 'type' => $c['campaignBudget']['type'] ?? '']]; },
+            $camps = array_map(function ($c) { return ['platformCampaignId' => $c['platformCampaignId'] ?? $c['id'] ?? '', 'platformAdAccountId' => (string)($c['platformAdAccountId'] ?? ''), 'campaignName' => mb_substr((string)($c['campaignName'] ?? $c['name'] ?? ''), 0, 150), 'platform' => $c['platform'] ?? '', 'currency' => $c['currency'] ?? '', 'spend' => (float)($c['metrics']['spend'] ?? $c['spend'] ?? 0), 'status' => $c['status'] ?? '', 'campaignBudget' => ['amount' => $c['campaignBudget']['amount'] ?? 0, 'type' => $c['campaignBudget']['type'] ?? '']]; },
                 array_values(array_filter((array)(ads_campaigns($z, ['fromDate' => $dA, 'toDate' => $dB, 'limit' => 100])['campaigns'] ?? []), 'is_array')));
             save_setting($ck, json_encode(['k' => $k, 'at' => time(), 'c' => $camps], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         }
-    } catch (Throwable $e) { error_log('crm campaigns: ' . $e->getMessage()); $err = t('تعذّر جلب أرقام الإعلانات الآن. حاول مرة أخرى بعد قليل.'); }
+        // المخزن مشترك بين الأعضاء: القصر على حسابات العضو بعد القراءة
+        if (!$whole && $camps && acc_allowed() !== null) { $z = $z ?? zernio_or_null(); $al = $z ? (array)ads_allowed_ids($z) : []; $camps = array_values(array_filter($camps, function ($c) use ($al) { return in_array((string)($c['platformAdAccountId'] ?? ''), $al, true); })); }
+    } catch (Throwable $e) { $camps = []; error_log('crm campaigns: ' . $e->getMessage()); $err = t('تعذّر جلب أرقام الإعلانات الآن. حاول مرة أخرى بعد قليل.'); }
     $st = db()->prepare("SELECT ad_campaign c, COUNT(*) n, SUM(stage = 'won' AND pipeline = 'sales') w, COALESCE(SUM(" . CRM_WON_VALUE . "), 0) v FROM crm_leads l WHERE workspace_id = ? AND source = 'ads' AND ad_campaign IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY ad_campaign");
     $st->execute([$wid, $from, $to]); $by = []; foreach ($st->fetchAll() as $r) $by[(string)$r['c']] = $r;
     $out = [];
@@ -829,7 +831,7 @@ function crm_report_campaigns(string $from, string $to, bool $fresh = false): ar
             'cpl' => (int)$l['n'] ? $sp / (int)$l['n'] : null, 'cpw' => (int)$l['w'] ? $sp / (int)$l['w'] : null, 'roi' => $sp > 0 ? ((float)$l['v'] - $sp) / $sp * 100 : null];
     }
     usort($out, function ($a, $b) { return $b['spend'] <=> $a['spend']; });
-    return ['rows' => $out, 'err' => $err];
+    return ['rows' => $out, 'err' => $err, 'ids' => $whole || acc_allowed() === null ? null : array_map(function ($c) { return (string)($c['platformCampaignId'] ?? $c['id'] ?? ''); }, $camps)];
 }
 
 /* ---------- #94 سرعة الدورة: كام يوم من جديد لحد بقى عميل ---------- */
@@ -873,7 +875,7 @@ function crm_monthly_report(bool $force = false): int
     if (!$force && (((int)$now->format('j') === 1 && (int)$now->format('G') < 8) || setting('crm_monthly_' . $wid, '') === $key)) return 0;
     [$from, $to] = crm_period('last_month'); $rows = crm_team_report($from, $to);
     $tot = ['leads' => 0, 'won' => 0, 'value' => 0, 'contacts' => 0]; foreach ($rows as $r) foreach ($tot as $k => $_) $tot[$k] += $r[$k];
-    $cy = crm_cycle($from, $to); $cp = crm_report_campaigns($from, $to)['rows'];
+    $cy = crm_cycle($from, $to); $cp = crm_report_campaigns($from, $to, false, true)['rows'];
     usort($rows, function ($a, $b) { return $b['value'] <=> $a['value'] ?: $b['won'] <=> $a['won']; });
     $mName = (new DateTime('first day of last month', $tz))->format('m/Y');
     $tr = ''; foreach (array_slice($rows, 0, 10) as $i => $r) $tr .= '<tr><td>' . ($i + 1) . '</td><td>' . e($r['name']) . '</td><td>' . (int)$r['leads'] . '</td><td>' . (int)$r['contacts'] . '</td><td>' . (int)$r['won'] . '</td><td>' . e(number_format($r['value'])) . '</td></tr>';
@@ -882,10 +884,10 @@ function crm_monthly_report(bool $force = false): int
     $html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.7;color:#081510" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><h2 style="margin:0 0 8px">' . e(t('تقرير المبيعات لشهر %s', $mName)) . '</h2>'
         . '<p>' . e(t('عملاء جدد: %s · صفقات مكسوبة: %s · قيمة المبيعات: %s · مرات التواصل: %s', $tot['leads'], $tot['won'], number_format($tot['value']), $tot['contacts'])) . ($cy['avg'] !== null ? '<br>' . e(t('متوسط مدة البيع: %s يوم من تسجيل العميل حتى البيع', round($cy['avg'], 1))) : '') . '</p>'
         . ($tr ? '<h3>' . e(t('الفريق')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>#</th><th ' . $th . '>' . e(t('الموظف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تواصل')) . '</th><th ' . $th . '>' . e(t('صفقات مكسوبة')) . '</th><th ' . $th . '>' . e(t('القيمة')) . '</th></tr>' . $tr . '</table>' : '')
-        . ($ctr ? '<h3>' . e(t('الحملات الإعلانية')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>' . e(t('الحملة')) . '</th><th ' . $th . '>' . e(t('الصرف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تكلفة العميل')) . '</th><th ' . $th . '>' . e(t('العائد')) . '</th></tr>' . $ctr . '</table>' : '')
+        . '<!--ads-->' . ($ctr ? '<h3>' . e(t('الحملات الإعلانية')) . '</h3><table style="border-collapse:collapse;width:100%"><tr><th ' . $th . '>' . e(t('الحملة')) . '</th><th ' . $th . '>' . e(t('الصرف')) . '</th><th ' . $th . '>' . e(t('عملاء')) . '</th><th ' . $th . '>' . e(t('تكلفة العميل')) . '</th><th ' . $th . '>' . e(t('العائد')) . '</th></tr>' . $ctr . '</table>' : '') . '<!--/ads-->'
         . '<p><a href="' . e(base_url() . '/' . url('crm_reports', ['period' => 'last_month'])) . '">' . e(t('فتح التقرير الكامل')) . '</a></p></div>';
     $n = 0; $left = 0; $job = $force ? 'monthly:' . $key . ':' . time() : 'monthly:' . $key;
-    foreach (crm_members() as $m) if ((($m['role'] ?? '') === 'owner' || (function_exists('role_permissions') && in_array('crm.manage', role_permissions((string)($m['role'] ?? '')), true))) && !empty($m['email'])) { if (!mail_once($wid, $job, (string)$m['email'], function () use ($m, $mName, $html, $wid) { send_mail((string)$m['email'], t('تقرير المبيعات لشهر %s', $mName), $html, null, $wid); }, $n)) $left++; }
+    foreach (crm_members() as $m) if ((($m['role'] ?? '') === 'owner' || (function_exists('role_permissions') && in_array('crm.manage', role_permissions((string)($m['role'] ?? '')), true))) && !empty($m['email'])) { if (!mail_once($wid, $job, (string)$m['email'], function () use ($m, $mName, $html, $wid) { if (acc_allowed((int)$m['id']) !== null) $html = preg_replace('~<!--ads-->.*<!--/ads-->~su', '', $html); /* حملات الشركة لمن يرى كل حساباتها */ send_mail((string)$m['email'], t('تقرير المبيعات لشهر %s', $mName), $html, null, $wid); }, $n)) $left++; }
     if (!$left) save_setting('crm_monthly_' . $wid, $key); // من رُفضت رسالته يُعاد له وحده
     return $n;
 }
@@ -926,7 +928,12 @@ function crm_bshift_plan(array $rows, ?array $cfg = null): array
     }
     return [array_values(array_filter($changes, function ($ch) { return abs($ch['to'] - $ch['from']) >= 0.5; })), $notes];
 }
-function crm_bshift_log(): array { return json_decode((string)setting('crm_bshift_log_' . (int)ws('id'), '[]'), true) ?: []; }
+/** $ids: حملات العضو المقيّد (null بلا قيد). يظهر له التغيير إن كانت كل حملاته ضمنها، فلا يتراجع عن جزء منه */
+function crm_bshift_log(?array $ids = null): array
+{
+    $l = json_decode((string)setting('crm_bshift_log_' . (int)ws('id'), '[]'), true) ?: []; if ($ids === null) return $l;
+    return array_values(array_filter($l, function ($e) use ($ids) { return !array_diff(array_map('strval', array_column((array)($e['items'] ?? []), 'id')), $ids); }));
+}
 /** بصمة الخطة المعروضة: لو تغيّرت الأرقام بين العرض والموافقة لا ننفّذ خطة لم يرها المستخدم */
 function crm_bshift_sig(array $plan): string { return md5(json_encode(array_map(function ($c) { return [$c['id'], round($c['from'], 2), round($c['to'], 2)]; }, $plan))); }
 /** تنفيذ التغييرات (أو التراجع) مرة واحدة في الوقت نفسه. التخفيض أولًا، والزيادة في حدود ما خُفّض فعلًا فلا يرتفع الإجمالي. $now: [id => الميزانية الحالية] للتأكد أن أحدًا لم يعدّلها. يرجع [المنفّذ، المتعثّر]. في وضع الاختبار (UI_FIXTURES) لا يُستدعى Zernio */
@@ -944,7 +951,7 @@ function crm_bshift_apply(array $changes, string $kind = 'apply', ?array $now = 
             $free[$cur] = ($free[$cur] ?? 0) + $ch['from'] - $ch['to']; $ok[] = $ch; log_activity('ads.budget_shift', '(' . $ch['id'] . '): ' . $ch['from'] . ' => ' . $ch['to']);
         } catch (Throwable $e) { error_log('bshift: ' . $e->getMessage()); $fail[] = $ch['name'] . ': ' . t('رفضت المنصة التعديل'); }
     }
-    save_setting('crm_camp_c_' . $wid, '');
+    save_setting('crm_camp_d_' . $wid, '');
     if ($ok) setting_json_edit('crm_bshift_log_' . $wid, function (array $log) use ($ok, $kind) { array_unshift($log, ['at' => date('Y-m-d H:i:s'), 'by' => (string)(current_user()['name'] ?? ''), 'kind' => $kind, 'items' => $ok]); return array_slice($log, 0, 20); });
     return [$ok, $fail];
 }

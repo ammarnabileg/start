@@ -64,7 +64,7 @@ if ($isPost && strpos($act, 'c_') === 0) {
     }
     // إجراءات على تعليقات محددة: تصنيف، إخفاء، رد على كل واحد
     if ($postId === '' || $accId === '') $J(['error' => t('طلب غير صحيح.')], 422);
-    $ids = array_values(array_unique(array_filter(array_map(function ($x) { return is_scalar($x) ? (string)$x : ''; }, (array)($_POST['ids'] ?? [])), function ($x) { return (bool)preg_match('/^[\w.:@-]{1,160}$/', $x); })));
+    $ids = array_values(array_unique(array_filter(array_map(function ($x) { return is_scalar($x) ? (string)$x : ''; }, (array)($_POST['ids'] ?? [])), function ($x) { return (bool)preg_match('#^[\w.:@(),/=-]{1,300}$#', $x); })));
     if (!$ids) $J(['error' => t('حدد تعليق واحد على الأقل.')], 422);
     if (count($ids) > 50) $J(['error' => t('الحد الأقصى 50 تعليقًا في الطلب الواحد.')], 422);
     if ($act === 'c_classify') {
@@ -99,6 +99,14 @@ if ($isPost && strpos($act, 'c_') === 0) {
         $ok = 0; $bad = 0; $why = ''; foreach ($ids as $cid) { try { $z->hideComment($postId, $cid, $accId); $ok++; } catch (Throwable $e) { $bad++; if ($why === '') $why = msg_err($e); } }
         if ($ok) log_activity('comment.hide_bulk', $postId . ' ' . $ok);
         $J(['ok' => true, 'done' => $ok, 'failed' => $bad, 'why' => $why]);
+    }
+    if ($act === 'c_like') { // إعجاب أو تفاعل على تعليق واحد
+        $pf = ''; try { foreach (ip_accounts($z) as $a) if ((string)$a['_id'] === $accId) $pf = (string)($a['platform'] ?? ''); } catch (Throwable $e) { $J(['error' => msg_err($e)], 502); }
+        $on = msg_in($_POST, 'on') === '1'; $rt = msg_in($_POST, 'r') ?: 'LIKE'; $uri = msg_in($_POST, 'uri'); $cc = msg_in($_POST, 'cid');
+        if (!in_array($pf, CML_PF, true) || !isset(cml_types()[$rt]) || strlen($uri) > 400 || strlen($cc) > 200) $J(['error' => t('التفاعل مع التعليقات غير متاح على هذه المنصة.')], 422);
+        try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $J(['error' => cml_err($e)], 502); }
+        log_activity($on ? 'comment.like' : 'comment.unlike', $ids[0]);
+        $J(['ok' => true] + $r);
     }
     if ($act !== 'c_reply') $J(['error' => t('طلب غير صحيح.')], 400);
     // رد على تعليق واحد (الواجهة بتنادي ده لكل تعليق محدد ورا بعض، بفاصل زمني)
@@ -252,7 +260,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     <div class="cm-item group flex gap-2.5 <?= $isReply ? 'ms-11 mt-2.5' : '' ?>" data-id="<?= e($c['id'] ?? '') ?>" data-name="<?= e($nm) ?>" data-mine="<?= $mine ? 1 : 0 ?>" data-hidden="<?= !empty($c['isHidden']) ? 1 : 0 ?>" data-answered="<?= $answered || $isReply ? 1 : 0 ?>" data-rep="<?= $answered ? 1 : 0 ?>"
       data-cat="<?= e($tagOnly ? 'tag' : ($lb['category'] ?? '')) ?>" data-intent="<?= (int)($lb['intent'] ?? 0) ?>" data-bad="<?= $lb && (in_array($lb['sentiment'], ['angry', 'upset'], true) || in_array($lb['category'], ['complaint', 'spam'], true)) ? 1 : 0 ?>">
       <?php if (!$mine): ?><label class="pt-2.5 pe-1 pb-2 cursor-pointer"><input type="checkbox" class="cm-sel" aria-label="<?= e(t('تحديد تعليق %s', $nm)) ?>"></label><?php else: ?><span class="w-4"></span><?php endif; ?>
-      <?= $pfc !== '' && !$isReply ? '<div class="cm-av">' . avatar($from['picture'] ?? null, $nm, 'w-9 h-9') . (isset($GLOBALS['pi_sprite'][$pfc]) ? '<svg class="cm-pb" style="background:' . platform_icons()[$pfc][0] . '"><use href="#pi-' . e($pfc) . '"/></svg>' : '') . '</div>' : avatar($from['picture'] ?? null, $nm, 'w-8 h-8') ?>
+      <?= $pfc !== '' && !$isReply ? '<div class="cm-av" data-l="' . e(mb_substr(trim($nm) ?: '?', 0, 1)) . '">' . avatar($from['picture'] ?? null, $nm, 'w-9 h-9') . (isset($GLOBALS['pi_sprite'][$pfc]) ? '<svg class="cm-pb" style="background:' . platform_icons()[$pfc][0] . '"><use href="#pi-' . e($pfc) . '"/></svg>' : '') . '</div>' : avatar($from['picture'] ?? null, $nm, 'w-8 h-8') ?>
       <div class="flex-1 min-w-0">
         <div class="inline-block max-w-full rounded-2xl rounded-ss-md px-3.5 py-2 shadow-sm <?= $mine ? 'bg-brand-50 border border-brand-200' : 'bg-white border border-ink-200' ?> <?= !empty($c['isHidden']) ? 'opacity-50' : '' ?>">
           <div class="flex items-center gap-2 text-xs"><b class="text-ink-900"><?= e($nm) ?></b><?php if ($mine): ?><span class="rounded-md bg-brand-600 text-[#fff] px-1.5 text-xs"><?= e(t('أنت')) ?></span><?php endif; ?><span class="text-ink-400"><?= e(fmt_date($c['createdTime'] ?? null, 'd/m h:i A')) ?></span></div>
@@ -271,6 +279,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
         <?php endif; ?>
         <div class="cm-acts flex flex-wrap items-center gap-3 text-xs text-ink-500 mt-1.5 ps-1 transition">
           <?php if (!$isReply && ($c['canReply'] ?? true)): ?><button type="button" class="cm-rb" data-reply-to="<?= e($c['id']) ?>" data-reply-name="<?= e($from['name'] ?? '') ?>"><?= e(t('رد')) ?></button><?php endif; ?>
+          <?= !empty($x['like']) ? cml_button($c, $pfc, (array)$x['liked']) : '' ?>
           <?php if (!empty($c['canHide']) && empty($c['isHidden'])): ?>
             <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="hide"><input type="hidden" name="comment_id" value="<?= e($c['id']) ?>"><button class="px-1.5 py-1 hover:text-ink-900"><?= e(t('إخفاء')) ?></button></form>
           <?php endif; ?>
@@ -319,11 +328,11 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         $ew = function ($list) use (&$ew, &$exts, $curPf) { foreach ($list as $c) { $f = $c['from'] ?? []; $k = (string)($f['id'] ?? $f['username'] ?? $f['name'] ?? t('مستخدم')); if (empty($f['isOwner'])) { $exts['cm:' . ((string)($c['platform'] ?? '') ?: $curPf) . ':' . $k] = 1; $exts['cm::' . $k] = 1; } $ew($c['replies'] ?? []); } }; $ew($comments);
         foreach (array_chunk(array_map('strval', array_keys($exts)), 300) as $part) { try { $st = db()->prepare('SELECT id, name, stage, ext_id FROM crm_leads WHERE workspace_id = ? AND ext_id IN (' . implode(',', array_fill(0, count($part), '?')) . ')'); $st->execute(array_merge([(int)ws('id')], $part)); foreach ($st->fetchAll() as $r) $leads[(string)$r['ext_id']] = $r; } catch (Throwable $e) { error_log('comments leads: ' . $e->getMessage()); } }
     }
-    $cx = ['pf' => $curPf, 'leads' => $leads, 'crm' => $crmOn, 'del' => can('inbox.manage')];
+    $cx = ['pf' => $curPf, 'leads' => $leads, 'crm' => $crmOn, 'del' => can('inbox.manage'), 'like' => can('comments.reply'), 'liked' => $comments ? cml_saved($postId, $accId) : []];
     ?>
     <?= platform_sprite(['facebook', 'instagram', 'twitter', 'linkedin', 'tiktok', 'youtube', 'threads', 'reddit', 'bluesky']) ?>
     <?php /* ما يتكرر مع كل تعليق يُكتب هنا مرة واحدة */ ?>
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="cm-mg" viewBox="0 0 24 24"><path d="<?= ui_icon_paths()['magnet'] ?>"/></symbol></svg>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="cm-mg" viewBox="0 0 24 24"><path d="<?= ui_icon_paths()['magnet'] ?>"/></symbol><symbol id="cm-heart" viewBox="0 0 24 24"><path d="<?= ui_icon_paths()['heart'] ?>"/></symbol><symbol id="cm-thumb" viewBox="0 0 24 24"><path d="<?= ui_icon_paths()['thumb'] ?>"/></symbol></svg>
     <style>.cm-sel{width:1rem;height:1rem;border-radius:.25rem;opacity:.6;transition:opacity .15s}.cm-item:hover>label>.cm-sel,.cm-sel:checked,.cm-sel:focus{opacity:1}
     .cm-rb{display:inline-flex;align-items:center;gap:.25rem;padding:.25rem .625rem;border-radius:.5rem;border:1px solid rgb(var(--brand-200));background:rgb(var(--brand-50));color:rgb(var(--brand-700));font-size:.75rem;line-height:1rem;font-weight:600}.cm-rb:hover{background:rgb(var(--brand-100))}
     .cm-av{position:relative;flex-shrink:0;align-self:flex-start}.cm-pb{position:absolute;bottom:-2px;inset-inline-end:-2px;width:18px;height:18px;padding:3.6px;border-radius:50%;fill:#fff;box-shadow:0 0 0 2px rgb(var(--surface))}
@@ -504,7 +513,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         <div class="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-ink-200"><span id="cm-err" role="alert" class="text-xs text-red-600 basis-full empty:hidden"></span><button type="button" data-cm-close class="ms-auto btn-ghost"><?= e(t('إلغاء')) ?></button><button type="submit" id="cm-go" class="btn-primary"><?= e(t('ابدأ الرد')) ?></button></div>
       </form>
     </dialog>
-    <script>window.CMX = <?= json_encode(['ws' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), 'prev' => t('مثال لما سيُنشر: %s'), 'prevNo' => t('(بلا اسم)'), 'left' => t('توقف رد جماعي قبل أن يكتمل. التعليقات الباقية: %s.'), 'ansN' => t('%s من المحدد ردّت عليه الصفحة من قبل، وسيُستبعد.'), 'ansAll' => t('كل المحدد ردّت عليه الصفحة من قبل. اختر «تضمينها» للرد مرة أخرى.'), 'skipN' => t('استُبعد %s لأن الصفحة ردّت عليه.'), 'busyN' => t('%s يرد عليه زميل الآن.'), 'unsN' => t('%s لم يصلنا تأكيده وربما نُشر. راجعه قبل إعادة الرد.'), 'partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script>window.CMX = <?= json_encode(['lk' => ['on' => t('أعجبني'), 'off' => t('إلغاء الإعجاب'), 'li' => t('تفاعل مع التعليق'), 'you' => t('تفاعلك: %s'), 'rm' => t('إزالة التفاعل'), 'err' => t('لم يصل الطلب. تحقق من الاتصال وحاول مرة أخرى.'), 't' => cml_types()], 'ws' => (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), 'prev' => t('مثال لما سيُنشر: %s'), 'prevNo' => t('(بلا اسم)'), 'left' => t('توقف رد جماعي قبل أن يكتمل. التعليقات الباقية: %s.'), 'ansN' => t('%s من المحدد ردّت عليه الصفحة من قبل، وسيُستبعد.'), 'ansAll' => t('كل المحدد ردّت عليه الصفحة من قبل. اختر «تضمينها» للرد مرة أخرى.'), 'skipN' => t('استُبعد %s لأن الصفحة ردّت عليه.'), 'busyN' => t('%s يرد عليه زميل الآن.'), 'unsN' => t('%s لم يصلنا تأكيده وربما نُشر. راجعه قبل إعادة الرد.'), 'partial' => t('تم: %s من %s. %s'), 'stopB' => t('أوقف الإرسال'), 'hideB' => t('إخفاء'), 'stopQ' => t('إيقاف الإرسال؟ الردود التي نُشرت تبقى.'), 'stopped' => t('توقف الإرسال: نُشر %s، وبقي %s محددًا.'), 'sel' => t('محدد'), 'all' => t('تحديد الكل'), 'err' => t('حدثت مشكلة في الاتصال. حاول مرة أخرى.'), 'pick' => t('حدد تعليق واحد على الأقل.'), 'done' => t('تم: %s'), 'confirmAi' => t('سيُحلَّل %s تعليق بالذكاء الاصطناعي. هل تتابع؟'), 'confirmHide' => t('إخفاء %s تعليق؟'), 'progress' => t('اترد على %s من %s'), 'finished' => t('خلص: اترد على %s، وفشل %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script>window.SAVED_REPLIES = <?= json_encode(['me' => (string)(current_user()['name'] ?? ''), 'co' => (string)ws('name'), 'vars' => t('متغيرات تُملأ وحدها: {الاسم} اسم العميل، {أنا} اسمك، {الشركة} اسم شركتك.'), 'delQ' => t('حذف هذا الرد المحفوظ نهائيًا؟'), 'canDel' => can('inbox.manage') || is_ws_owner(), 'items' => saved_replies((int)ws('id')), 'manage' => t('إدارة الردود المحفوظة'), 'empty' => t('لا توجد ردود محفوظة. اكتب # ثم اختصارًا جديدًا لإضافة رد.'), 'add' => t('إضافة رد محفوظ'), 'shortcut' => t('الاختصار'), 'body' => t('نص الرد'), 'save' => t('حفظ'), 'swap' => t('استبدل'), 'del' => t('حذف'), 'hint' => t('اكتب # للردود المحفوظة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/replies.js?v=<?= asset_v('assets/replies.js') ?>"></script>
     <script src="assets/comments.js?v=<?= asset_v('assets/comments.js') ?>"></script>

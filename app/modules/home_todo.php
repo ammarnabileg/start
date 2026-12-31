@@ -43,8 +43,9 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
         foreach (db()->query('SELECT id, name, agency, deadline FROM tenders WHERE deadline > NOW() AND deadline < NOW() + INTERVAL 3 DAY AND id IN (' . implode(',', $ids) . ') ORDER BY deadline LIMIT 3')->fetchAll() as $r)
             $add('tn:' . $r['id'], 'file', false, t('منافسة تناسبك تنتهي قريبًا: %s', "\u{2068}" . $line((string)$r['name'], 80) . "\u{2069}"), "\u{2068}" . $line((string)$r['agency'], 50) . "\u{2069} · " . fmt_date($r['deadline'], 'd/m h:i A'), url('tender', ['id' => (int)$r['id']]), t('عرض')); });
 
+    if (can('knowledge.manage')) $try(function () use ($wid, $uid, $add) { if (($kp = gr_kept($uid)) && in_array($kp[1], [0, $wid], true)) $add('gr:' . substr(md5(json_encode($kp[0])), 0, 12), 'file', false, t('تقريرك المجاني جاهز لنقله إلى شركتك'), t('يملأ قاعدة المعرفة ويضيف الشركات المستهدفة'), url('grow') . '#save', t('عرض')); });
     // الأهم أولًا، حسب نوع البند
-    $rank = ['acc' => 0, 'ada' => 1, 'pa' => 2, 'ld' => 3, 'tk' => 4, 'ldn' => 5, 'tkn' => 5, 'msg' => 6, 'pf' => 7, 'al' => 8, 'tn' => 9]; usort($o, function ($a, $b) use ($rank) { return $rank[strstr($a['k'], ':', true)] <=> $rank[strstr($b['k'], ':', true)]; });
+    $rank = ['acc' => 0, 'ada' => 1, 'pa' => 2, 'ld' => 3, 'tk' => 4, 'ldn' => 5, 'tkn' => 5, 'msg' => 6, 'pf' => 7, 'al' => 8, 'tn' => 9, 'gr' => 10]; usort($o, function ($a, $b) use ($rank) { return $rank[strstr($a['k'], ':', true)] <=> $rank[strstr($b['k'], ':', true)]; });
     $done = json_decode((string)setting(home_done_key(), ''), true); $done = is_array($done) ? $done : [];
     return array_slice(array_values(array_filter($o, function ($x) use ($done) { return (int)($done[$x['k']] ?? 0) < time(); })), 0, 25);
 }
