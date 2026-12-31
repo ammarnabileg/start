@@ -62,7 +62,7 @@ function mf_skip(int $uid, string $em, string $k, bool $on): void
 function mf_leads(array $em): array
 {
     $em = array_values(array_unique($em)); if (!$em || !ms_crm()) return []; $o = []; $mg = can('crm.manage');
-    foreach (array_chunk($em, 300) as $c) { $st = db()->prepare('SELECT id, name, company, email FROM crm_leads WHERE workspace_id = ? AND email IN (' . implode(',', array_fill(0, count($c), '?')) . ')' . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)') . ' ORDER BY id'); $st->execute(array_merge([(int)ws('id')], $c, $mg ? [] : [(int)(current_user()['id'] ?? 0)]));
+    foreach (array_chunk($em, 300) as $c) { $st = db()->prepare('SELECT id, name, company, email FROM crm_leads WHERE workspace_id = ? AND email IN (' . implode(',', array_fill(0, count($c), '?')) . ')' . ($mg ? '' : ' AND (owner_id = ?' . crm_free_sql('owner_id') . ')') . ' ORDER BY id'); $st->execute(array_merge([(int)ws('id')], $c, $mg ? [] : [(int)(current_user()['id'] ?? 0)]));
         foreach ($st->fetchAll() as $r) $o[mb_strtolower((string)$r['email'])] = ['n' => (string)$r['company'] ?: (string)$r['name'], 'u' => url('prospects', ['lead' => (int)$r['id']])]; }
     return $o;
 }

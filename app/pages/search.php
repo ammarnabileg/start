@@ -19,7 +19,7 @@ if (mb_strlen($q) >= 2 && module_enabled('crm') && can('crm.view')) {
         $likes = array_map($sqLike, $words);
         $digits = (string)preg_replace('/\D/', '', strtr($q, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
         $digits = ltrim($digits, '0'); if (strlen($digits) < 4 || preg_match('/\p{L}/u', $q)) $digits = '';
-        $own = $mgr ? '' : ' AND (l.owner_id = ? OR l.owner_id IS NULL)'; $oa = $mgr ? [] : [$uid];
+        $own = $mgr ? '' : ' AND (l.owner_id = ?' . crm_free_sql('l.owner_id') . ')'; $oa = $mgr ? [] : [$uid];
         $cols = 'l.id, l.name, l.company, l.phone, l.email, l.stage, l.pipeline';
         $wq = implode(' AND ', array_fill(0, count($likes), '(l.name LIKE ? OR l.company LIKE ? OR l.email LIKE ?)')); $wa = []; foreach ($likes as $x) array_push($wa, $x, $x, $x);
         $args = array_merge([$wid], $wa, $digits !== '' ? ['%' . $digits . '%'] : [], $oa, [$esc($q) . '%']);

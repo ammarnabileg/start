@@ -580,9 +580,9 @@ function mcp_lead_uid(): int
     return mcp_actor_id() ?: 2147483647;
 }
 /** شرط SQL لعملاء من يستدعي الأداة */
-function mcp_lead_sql(string $col = 'owner_id'): string { $u = mcp_lead_uid(); return $u ? " AND ($col = $u OR $col IS NULL OR $col = 0)" : ''; }
+function mcp_lead_sql(string $col = 'owner_id'): string { $u = mcp_lead_uid(); return $u ? " AND ($col = $u" . crm_free_sql($col) . ')' : ''; }
 /** العميل إن كان يحق لمن يستدعي الأداة رؤيته، وإلا مصفوفة فارغة */
-function mcp_lead(int $id): array { $l = $id > 0 ? crm_lead($id) : []; $u = mcp_lead_uid(); return $l && (!$u || !$l['owner_id'] || (int)$l['owner_id'] === $u) ? $l : []; }
+function mcp_lead(int $id): array { $l = $id > 0 ? crm_lead($id) : []; $u = mcp_lead_uid(); return $l && (!$u || (!$l['owner_id'] && !crm_free_hidden()) || (int)$l['owner_id'] === $u) ? $l : []; }
 
 function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 0, string &$ref = ''): array
 {

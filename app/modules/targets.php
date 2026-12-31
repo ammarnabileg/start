@@ -219,7 +219,7 @@ function tg_suggest_once(): array
 /** كل الشركات المستهدفة مع أشخاصها. $owner: أرقام عملاء هذا العضو وغير المسندين فقط (null = الكل). الحالة من كل العملاء، وmates_n = من هم لدى زملاء */
 function tg_list(?int $owner = null, int $max = 100000): array
 {
-    $own = $owner === null ? 'l.id IS NOT NULL' : 'l.id IS NOT NULL AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')';
+    $own = $owner === null ? 'l.id IS NOT NULL' : 'l.id IS NOT NULL AND (l.owner_id = ' . $owner . crm_free_sql('l.owner_id') . ')';
     $st = db()->prepare("SELECT c.id, c.name, c.domain, c.industry, c.employees, c.city, c.country, c.logo, c.source, c.enriched_at, COUNT(l.id) all_n, COALESCE(SUM(IF($own, 1, 0)), 0) people_n, COUNT(l.id) - COALESCE(SUM(IF($own, 1, 0)), 0) mates_n, SUM(IF($own AND l.phone IS NOT NULL AND l.phone <> '', 1, 0)) phones, SUM(IF($own AND l.email IS NOT NULL AND l.email <> '', 1, 0)) emails,
         SUM(IF(l.pipeline = 'sales' AND l.stage = 'won', 1, 0)) won_n, SUM(IF(l.pipeline = 'sales' AND l.stage = 'contacted', 1, 0)) talk_n, SUM(IF(l.pipeline = 'sales' AND l.stage = 'lost', 1, 0)) lost_n, SUM(IF(l.pipeline = 'sales', 1, 0)) sale_n, SUM(IF(l.pipeline = 'sales' AND l.stage IS NOT NULL AND l.stage NOT IN ('new','contacted','won','lost'), 1, 0)) warm_n, COALESCE(SUM(IF($own AND l.pipeline = 'sales' AND l.stage <> 'lost', l.deal_value, 0)), 0) deal_sum
         FROM crm_companies c LEFT JOIN crm_leads l FORCE INDEX (ws_company) ON l.company_id = c.id AND l.workspace_id = c.workspace_id
@@ -308,7 +308,7 @@ function crm_cur(): string
 /** صفقات الشركة ومهامها المفتوحة وآخر ما سُجّل لأشخاصها. $owner: عملاء هذا العضو وغير المسندين فقط */
 function tg_activity(int $id, ?int $owner): array
 {
-    $wid = (int)ws('id'); $own = $owner === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $owner . ')'; $cur = crm_cur(); $tail = "WHERE l.workspace_id = ? AND l.company_id = ?$own"; $q = function (string $s, array $a) { $st = db()->prepare($s); $st->execute($a); return $st->fetchAll(); };
+    $wid = (int)ws('id'); $own = $owner === null ? '' : ' AND (l.owner_id = ' . $owner . crm_free_sql('l.owner_id') . ')'; $cur = crm_cur(); $tail = "WHERE l.workspace_id = ? AND l.company_id = ?$own"; $q = function (string $s, array $a) { $st = db()->prepare($s); $st->execute($a); return $st->fetchAll(); };
     $st = ['open' => t('مفتوحة'), 'won' => t('رابحة'), 'lost' => t('خاسرة'), 'skip' => t('لم نشارك')]; $url = function (array $x) { return url('prospects', ['lead' => (int)$x['lead_id']]); }; $day = function ($d) { return $d ? fmt_date((string)$d, 'd/m/Y') : ''; };
     // صفقات مسجّلة، وعملاء لهم قيمة صفقة بلا صفقة مسجّلة
     $all = "(SELECT d.id, d.lead_id, l.name lname, d.title, d.value, d.status, d.close_at FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id $tail

@@ -8,7 +8,7 @@ $sources = crm_sources();
 $members = crm_members();
 $memberIds = array_map('intval', array_column($members, 'id'));
 /* مزامنة «تم البيع» بعد ما قد يغيّر المرحلة وحده، لا مع كل تثبيت ومهمة وملاحظة */
-$noStage = ['acts', 'signals', 'pin', 'task_add', 'task_done', 'notifs_seen', 'voice', 'log', 'send_email', 'track_link', 'next_quick', 'import', 'opp_import', 'seqs', 'social', 'tpl_save', 'cta_save', 'auto_capture', 'sla_save', 'track_save', 'book_save', 'form_save', 'ai_scan', 'enrich', 'enrich_stale', 'add'];
+$noStage = ['move_ask', 'move_cancel', 'move_decide', 'acts', 'signals', 'pin', 'task_add', 'task_done', 'notifs_seen', 'voice', 'log', 'send_email', 'track_link', 'next_quick', 'import', 'opp_import', 'seqs', 'social', 'tpl_save', 'cta_save', 'auto_capture', 'sla_save', 'track_save', 'book_save', 'form_save', 'ai_scan', 'enrich', 'enrich_stale', 'add'];
 $json = function (array $a) use ($noStage) { if ($_SERVER['REQUEST_METHOD'] === 'POST') { $x = (string)($_POST['action'] ?? ''); if (!in_array($x, $noStage, true) && ($x !== 'bulk' || in_array($_POST['op'] ?? '', ['stage', 'pipe', 'delete'], true))) crm_sync_won(); if (($a['ok'] ?? null) === false) http_response_code(400); } header('Cache-Control: no-store'); header('Content-Type: application/json; charset=utf-8'); echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
 $out = function (array $l) {
     return ['id' => (int)$l['id'], 'name' => $l['name'], 'title' => (string)$l['title'], 'company' => (string)$l['company'], 'email' => (string)$l['email'],
@@ -128,16 +128,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!in_array($op, ['stage', 'owner', 'tag', 'untag', 'pipe', 'delete', 'enrich', 'seq'], true)) $json(['ok' => false, 'error' => t('طلب غير صحيح.')]);
         if ($op === 'delete' && !$canManage) $json(['ok' => false, 'error' => t('هذا الإجراء متاح لمدير العملاء فقط.')]);
         if ($op === 'pipe' && !isset(crm_pipelines()[(string)($_POST['pl'] ?? '')])) $json(['ok' => false, 'error' => t('هذا المسار لم يعد موجودًا.')]);
-        if ($op === 'owner' && !$canManage) $json(['ok' => false, 'error' => t('إسناد العملاء متاح لمدير العملاء فقط.')]);
+        if ($op === 'owner' && !can('crm.assign')) $json(['ok' => false, 'error' => t('إسناد العملاء متاح لمن يملك صلاحية نقل العملاء.')]);
         if ($action === 'enrich_stale') {
             $st = db()->prepare("SELECT id FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND (email IS NOT NULL OR company IS NOT NULL OR (ext_id IS NOT NULL AND ext_id NOT LIKE 'ib:%' AND ext_id NOT LIKE 'cm:%' AND ext_id NOT LIKE 'dom:%'))
-                AND ((enriched_at IS NULL AND (title IS NULL OR email IS NULL OR phone IS NULL)) OR enriched_at < ?) " . ($canManage ? '' : 'AND (owner_id = ' . (int)$uid . ' OR owner_id IS NULL)') . " ORDER BY enriched_at IS NOT NULL, enriched_at, id DESC LIMIT 25");
+                AND ((enriched_at IS NULL AND (title IS NULL OR email IS NULL OR phone IS NULL)) OR enriched_at < ?) " . ($canManage ? '' : 'AND (owner_id = ' . (int)$uid . crm_free_sql('owner_id') . ')') . " ORDER BY enriched_at IS NOT NULL, enriched_at, id DESC LIMIT 25");
             $st->execute([$wid, date('Y-m-d H:i:s', time() - 90 * 86400)]);
             $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
         } else $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
         $lim = $op === 'enrich' ? 25 : ($op === 'seq' ? 50 : 200); $over = max(0, count($ids) - $lim); $ids = array_slice($ids, 0, $lim); /* الزائد يُرجع في over ولا يسقط بصمت */
         if (!$ids) $json($action === 'enrich_stale' ? ['ok' => true, 'done' => 0, 'skip' => 0, 'error' => null] : ['ok' => false, 'error' => t('لم تحدد أي عميل.')]);
-        $ok = 0; $err = null; $skip = 0; $given = []; $prev = []; $trash = []; $moved = [];
+        $ok = 0; $err = null; $skip = 0; $given = []; $prev = []; $trash = []; $moved = []; $mvL = [];
         if (in_array($op, ['enrich', 'seq'], true)) {
             if (!crm_has_key()) $json(['ok' => false, 'error' => t('اربط حساب Apollo.io من التكاملات الأول.')]);
             if (!can('crm.reveal')) $json(['ok' => false, 'error' => t('مالكش صلاحية الكشف.')]);
@@ -152,14 +152,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $all = []; $q = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND id IN (' . implode(',', $ids) . ')'); $q->execute([$wid]); foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $x) $all[(int)$x['id']] = $x;
         foreach ($ids as $i => $id) {
             $l = $all[$id] ?? null;
-            if (!$l || !crm_can_edit($l)) { $skip++; continue; }
+            if (!$l || !($op === 'owner' || crm_can_edit($l))) { $skip++; continue; }
             try {
                 if ($op === 'stage') {
                     if (!isset(crm_stages_in((string)($l['pipeline'] ?? 'sales'))[(string)$_POST['stage']])) throw new CrmException(t('هذه المرحلة ليست ضمن مراحل مسار هذا العميل.'));
                     if (!crm_stage_set($l, (string)$_POST['stage'], (string)($_POST['lost_reason'] ?? ''))) { $skip++; continue; } if ($l['stage'] !== 'lost') $prev[(string)$l['stage']][] = $id;
                 } elseif ($op === 'owner') {
                     $o = $newOwner ?: null; if ((int)($l['owner_id'] ?? 0) === (int)$o) { $skip++; continue; }
-                    $moved[] = $id; $prev[(string)(int)$l['owner_id']][] = $id;
+                    $moved[] = $id; $mvL[] = $l; $prev[(string)(int)$l['owner_id']][] = $id;
                     if ($o && $o !== $uid) $given[] = $l;
                 } elseif ($op === 'tag') {
                     if (!crm_add_tag($id, (string)$_POST['tag'])) { $skip++; continue; }
@@ -185,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             catch (Throwable $ex) { if ($op !== 'delete') throw $ex; error_log('crm bulk delete: ' . $ex->getMessage()); $skip++; $err = t('تعذّر حذف بعض العملاء.'); }
         }
         if ($moved) { /* استعلامان مهما كان العدد */
-            $o = $newOwner ?: null; db()->prepare('UPDATE crm_leads SET owner_id = ? WHERE workspace_id = ? AND id IN (' . implode(',', $moved) . ')')->execute([$o, $wid]);
+            $o = $newOwner ?: null; crm_move_apply($mvL, $o);
             $nt = $o ? note('تغيّر المسؤول إلى %s', note_raw((string)(array_column($members, 'name', 'id')[$o] ?? $o))) : note('أُزيل المسؤول'); $av = []; foreach ($moved as $id) array_push($av, $wid, $id, $uid ?: null, 'note', $nt);
             db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES ' . rtrim(str_repeat('(?, ?, ?, ?, ?),', count($moved)), ','))->execute($av);
         }
@@ -201,7 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (in_array($action, ['cta_save', 'auto_capture', 'sla_save', 'track_save', 'book_save', 'form_save', 'tpl_save', 'delete'], true) && !$canManage) $json(['ok' => false, 'error' => t('هذا الإجراء متاح لمدير العملاء فقط.')]);
     if ($action === 'sla_save' && $canManage) {
         $sl0 = crm_sla_cfg(); $idl = isset($_POST['idle']) ? max(0, min(180, (int)$_POST['idle'])) : (int)$sl0['idle'];
-        save_setting('crm_sla_' . $wid, json_encode(['mins' => max(0, min(1440, (int)($_POST['mins'] ?? 60))), 'move_hours' => max(0, min(72, (int)($_POST['move_hours'] ?? 0))), 'idle' => $idl]));
+        save_setting('crm_sla_' . $wid, json_encode(['mins' => max(0, min(1440, (int)($_POST['mins'] ?? 60))), 'move_hours' => max(0, min(72, (int)($_POST['move_hours'] ?? 0))), 'idle' => $idl])); if (isset($_POST['hide'])) save_setting('crm_free_mgr_' . $wid, $_POST['hide'] === '1' ? '1' : '0');
         if ($idl && !(int)$sl0['idle']) save_setting('crm_idle_at_' . $wid, (string)time()); /* من لحظة التفعيل: لا تنبيهات قديمة دفعة واحدة */
         if (isset($_POST['rr'])) crm_save_prefs(['auto_assign' => $_POST['rr'] === '1' ? 1 : 0]);
         $rules = [];
@@ -342,8 +342,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'restore') $json(crm_trash_restore((int)($_POST['trash'] ?? 0), $uid, $canManage));
     $l = crm_lead((int)($_POST['id'] ?? 0));
+    if ($l && in_array($action, ['move_ask', 'move_cancel', 'move_decide'], true)) {
+        if (!crm_can_see($l)) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')]); $s = function (string $k) { return is_string($_POST[$k] ?? null) ? $_POST[$k] : ''; };
+        try {
+            if ($action === 'move_ask') crm_move_ask($l, (int)$s('to'), $s('why')); elseif ($action === 'move_cancel') crm_move_cancel($l); else crm_move_decide($l, (int)$s('rid'), $s('yes') === '1', (int)$s('to'), $s('note'));
+        } catch (CrmException $ex) { $json(['ok' => false, 'error' => $ex->getMessage()]); }
+        $l = crm_lead((int)$l['id']); $json(['ok' => true, 'mv' => crm_move_state($l), 'owner' => (int)$l['owner_id']]);
+    }
     if ($l && $action === 'signals' && crm_can_edit($l)) { $json(crm_signals($l, !empty($_POST['fetch']) && can('crm.reveal'))); }
-    if ($l && $action === 'acts' && crm_can_edit($l)) { $ac = crm_acts((int)$l['id']); $mails = crm_mails((int)$l['id']); $json(['ok' => true, 'acts' => $ac, 'run' => null, 'intel' => crm_intel($l, $ac), 'mails' => $mails, 'deals' => crm_deals((int)$l['id']), 'visits' => crm_visits((int)$l['id'])]); }
+    if ($l && $action === 'acts' && crm_can_see($l)) { $ac = crm_acts((int)$l['id']); $mails = crm_mails((int)$l['id']); $json(['ok' => true, 'acts' => $ac, 'run' => null, 'intel' => crm_intel($l, $ac), 'mails' => $mails, 'deals' => crm_deals((int)$l['id']), 'visits' => crm_visits((int)$l['id'])]); }
     if (!$l || !crm_can_edit($l)) $json(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')]);
     if ($action === 'stage') {
         $s = (string)($_POST['stage'] ?? '');
@@ -368,11 +375,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($has('tags')) $set['tags'] = implode(', ', array_slice(array_unique(array_filter(array_map(function ($x) { return mb_substr(trim($x), 0, 30); }, preg_split('/[,،]/u', (string)$_POST['tags'])))), 0, 8)) ?: null;
         if ($has('next_at')) { $nx = crm_local_dt($_POST['next_at']); if ($nx === false) $bad(t('التاريخ مش صحيح.')); $set['next_at'] = $nx; if ($nx === null) $set['next_note'] = null; }
         $owner = (int)$l['owner_id'] ?: null;
-        if ($canManage && $has('owner')) { $o = (int)$_POST['owner']; if ($o && !in_array($o, $memberIds, true) && $o !== (int)$l['owner_id']) $bad(t('هذا العضو لم يعد ضمن فريق العملاء.')); $owner = $o ?: null; $set['owner_id'] = $owner; }
+        if (can('crm.assign') && $has('owner')) { $o = (int)$_POST['owner']; if ($o && !in_array($o, $memberIds, true) && $o !== (int)$l['owner_id']) $bad(t('هذا العضو لم يعد ضمن فريق العملاء.')); $owner = $o ?: null; }
         if ($has('pipeline')) { if (!isset(crm_pipelines()[$_POST['pipeline']])) $bad(t('طلب غير صحيح.')); $set['pipeline'] = (string)$_POST['pipeline']; }
         if (isset($_POST['cf'])) { $oldCf = json_decode((string)($l['custom'] ?? ''), true) ?: []; $cf = crm_custom_clean((array)$_POST['cf'] + $oldCf); $set['custom'] = $cf ? json_encode($cf, JSON_UNESCAPED_UNICODE) : null; }
         if ($set) db()->prepare('UPDATE crm_leads SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($set))) . ' WHERE id = ? AND workspace_id = ?')->execute(array_merge(array_values($set), [(int)$l['id'], $wid]));
         if ($owner !== ((int)$l['owner_id'] ?: null)) {
+            crm_move_apply([$l], $owner);
             $hn = $in('handoff', 500); $toName = (string)(array_column($members, 'name', 'id')[$owner] ?? '');
             crm_act_add((int)$l['id'], 'note', $owner ? note_list(['🤝 ', note('اتسلّم لـ %s', note_raw($toName)), $hn !== '' ? ': ' . $hn : ''], '') : note('أُزيل المسؤول'));
             if ($owner && $owner !== $uid) crm_notify($owner, (int)$l['id'], 'handoff', ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), $l['name'] . ($hn !== '' ? ' - ' . $hn : '')]);
@@ -542,7 +550,7 @@ if (preg_match('/^(\d+)_[0-9a-f]{16}\.(webm|ogg|m4a|mp3)$/', (string)($_GET['voi
 // الموظف العادي بيشوف بتوعه واللي من غير مسؤول، والمدير بيشوف الكل
 $where = 'workspace_id = ?';
 $args = [$wid];
-if (!$canManage) { $where .= ' AND (owner_id = ? OR owner_id IS NULL)'; $args[] = $uid; }
+if (!crm_sees_all()) { $where .= ' AND (owner_id = ?' . crm_free_sql('owner_id') . ')'; $args[] = $uid; }
 // الصفحة اتدمجت في "العملاء المستهدفين": أي رابط قديم (#lead-ID أو ?lead= أو طابور الاتصال) بيفتح نفس العميل هناك
 if (($_GET['export'] ?? '') !== 'csv') {
     $to = url('prospects'); header('Content-Type: text/html; charset=utf-8');

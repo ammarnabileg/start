@@ -3,7 +3,7 @@
 $wid = (int)ws('id');
 $st = db()->prepare('SELECT d.*, l.name lname, l.company lcompany, l.email lemail, l.phone lphone, l.owner_id lowner FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.id = ? AND d.workspace_id = ?');
 $st->execute([(int)($_GET['deal'] ?? 0), $wid]); $d = $st->fetch();
-if (!$d || (!can('crm.manage') && !is_ws_owner() && (int)$d['lowner'] && (int)$d['lowner'] !== (int)(current_user()['id'] ?? 0))) {
+if (!$d || !crm_can_see(['owner_id' => (int)$d['lowner']])) {
     http_response_code(404); $m = t('الصفقة غير موجودة أو لا تملك صلاحية فتحها.');
     if ($_SERVER['REQUEST_METHOD'] === 'POST') { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $m], JSON_UNESCAPED_UNICODE)); }
     render(t('عرض سعر'), 'prospects', function () use ($m) { ?><div class="card"><div class="ds-state"><div class="ds-state-ico"><?= ui_icon('wallet', 'w-7 h-7') ?></div><div class="ds-state-title"><?= e($m) ?></div><div class="ds-state-actions"><a class="btn-primary" href="<?= e(url('prospects')) ?>"><?= e(t('العودة إلى العملاء')) ?></a></div></div></div><?php }); exit;

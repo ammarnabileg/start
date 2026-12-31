@@ -733,7 +733,7 @@ function crm_brief_data(int $wid, int $uid = 0): array
     $toUtc = function (DateTime $d) use ($srv) { return (clone $d)->setTimezone($srv)->format('Y-m-d H:i:s'); };
     $nowU = $toUtc($now); $dayA = $toUtc((clone $now)->setTime(0, 0, 0)); $dayB = $toUtc((clone $now)->modify('+1 day')->setTime(0, 0, 0));
     // عملاء العضو، ومعهم غير المسندين لأحد (نفس ما يراه في صفحة العملاء)
-    $own = $uid > 0 ? ' AND (l.owner_id = ' . $uid . ' OR l.owner_id IS NULL)' : '';
+    $own = $uid > 0 ? ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')' : '';
     $tot = [];
     $q = function (string $k, string $sql, array $a, int $lim) use (&$tot) { $st = db()->prepare($sql . ' LIMIT ' . $lim); $st->execute($a); $r = $st->fetchAll(); $tot[$k] = count($r); if (count($r) === $lim) { $st = db()->prepare('SELECT COUNT(*) FROM (' . $sql . ') x'); $st->execute($a); $tot[$k] = (int)$st->fetchColumn(); } return $r; };
 

@@ -1058,7 +1058,7 @@ function crm_stage_probs(): array
 /** الصفقات المفتوحة موزعة على شهر إغلاقها المتوقع: القيمة، والقيمة × احتمال مرحلة العميل */
 function crm_forecast_months(?int $uid = null, int $n = 4): array
 {
-    $p = crm_stage_probs(); $p['won'] = $p['proposal']; $own = $uid === null ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')';
+    $p = crm_stage_probs(); $p['won'] = $p['proposal']; $own = $uid === null ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')';
     $now = new DateTime('first day of this month', new DateTimeZone(site_timezone())); $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
     $o = ['late' => ['n' => 0, 'v' => 0.0, 'w' => 0.0]]; for ($i = 0; $i < $n; $i++) $o[(clone $now)->modify("+$i month")->format('Y-m')] = $o['late'];
     $o['later'] = $o['none'] = $o['lostlead'] = $o['late']; // lostlead: صفقة ما زالت مفتوحة لعميل خسرناه، خارج الجدول
@@ -1088,7 +1088,7 @@ function crm_stage_days(string $from, string $to, ?int $uid = null): array
 /** $uid: عملاء هذا العضو وغير المسندين فقط (null = الكل) */
 function crm_forecast(?int $uid = null): array
 {
-    $p = crm_stage_probs(); $own = $uid === null ? '' : ' AND (owner_id IS NULL OR owner_id = ' . $uid . ')';
+    $p = crm_stage_probs(); $own = $uid === null ? '' : ' AND (owner_id = ' . $uid . crm_free_sql('owner_id') . ')';
     $st = db()->prepare("SELECT stage, COUNT(*) n, COALESCE(SUM(deal_value), 0) v FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost')$own GROUP BY stage");
     $st->execute([(int)ws('id')]); $by = []; foreach ($st->fetchAll() as $r) $by[(string)$r['stage']] = $r;
     $tot = 0; $rows = [];
@@ -1142,12 +1142,12 @@ function crm_my_day(int $uid, bool $manager): array
     $wid = (int)ws('id'); $tz = new DateTimeZone(site_timezone());
     $end = (new DateTime('tomorrow', $tz))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
     $start = (new DateTime('today', $tz))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
-    $own = $manager ? '' : ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)';
+    $own = $manager ? '' : ' AND (owner_id = ' . $uid . crm_free_sql('owner_id') . ')';
     $q = function ($sql, $a) { $s = db()->prepare($sql); $s->execute($a); return $s; };
     $due = $q("SELECT * FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at IS NOT NULL AND next_at < ?$own ORDER BY next_at LIMIT 200", [$wid, $end])->fetchAll();
     $over = count(array_filter($due, function ($l) { return strtotime($l['next_at']) < time(); }));
     $new = (int)$q("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND created_at >= ?$own", [$wid, $start])->fetchColumn();
-    $meet = $q("SELECT b.start_at, l.name, l.id FROM crm_bookings b JOIN crm_leads l ON l.id = b.lead_id WHERE b.workspace_id = ? AND b.start_at >= ? AND b.start_at < ?" . ($manager ? '' : ' AND (l.owner_id = ' . $uid . ' OR l.owner_id IS NULL)') . " ORDER BY b.start_at", [$wid, $start, $end])->fetchAll();
+    $meet = $q("SELECT b.start_at, l.name, l.id FROM crm_bookings b JOIN crm_leads l ON l.id = b.lead_id WHERE b.workspace_id = ? AND b.start_at >= ? AND b.start_at < ?" . ($manager ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')') . " ORDER BY b.start_at", [$wid, $start, $end])->fetchAll();
     $top = array_map(function ($l) { return ['id' => (int)$l['id'], 'name' => $l['name'], 'note' => crm_note_tr((string)$l['next_note']), 'score' => crm_score($l)[0], 'over' => strtotime($l['next_at']) < time(), 'at' => $l['next_at']]; }, $due);
     usort($top, function ($a, $b) { return ($b['over'] <=> $a['over']) ?: ($b['score'] <=> $a['score']); });
     return ['due' => count($due), 'over' => $over, 'new' => $new, 'meet' => $meet, 'top' => array_slice($top, 0, 5)];
@@ -1196,7 +1196,7 @@ function notif_unseen(int $wid, int $uid, bool $sys): int
 function crm_notify(?int $userId, ?int $leadId, string $kind, $body): void
 {
     // من غير مسؤول → كل المديرين
-    $users = $userId ? [$userId] : array_map('intval', array_column(array_filter(crm_members(), function ($m) { return in_array($m['role'] ?? '', ['owner', 'admin', 'manager'], true); }), 'id'));
+    $users = $userId ? [$userId] : ws_can_users('crm.manage');
     foreach (array_unique($users) as $u) notif_add((int)ws('id'), $u, $leadId, $kind, $body);
 }
 function crm_notifs_unseen(int $wid, int $uid): int
@@ -1417,7 +1417,7 @@ function crm_lookalike(bool $any = false): array
 {
     $wid = (int)ws('id');
     $pick = function ($stages) use ($wid) {
-        $own = can('crm.manage') ? '' : ' AND (l.owner_id = ' . crm_uid() . ' OR l.owner_id IS NULL)';
+        $own = can('crm.manage') ? '' : ' AND (l.owner_id = ' . crm_uid() . crm_free_sql('l.owner_id') . ')';
         $st = db()->prepare("SELECT l.title, l.country, c.industry, c.employees FROM crm_leads l LEFT JOIN crm_companies c ON c.id = l.company_id WHERE l.workspace_id = ? AND l.stage IN (" . implode(',', array_fill(0, count($stages), '?')) . ")$own ORDER BY l.id DESC LIMIT 500");
         $st->execute(array_merge([$wid], $stages)); return $st->fetchAll();
     };
@@ -1477,7 +1477,7 @@ function crm_form_url(bool $regen = false): string
 /** أسماء القوايم (التاجات) الموجودة */
 function crm_tag_names(): array
 {
-    $own = can('crm.manage') ? '' : ' AND (owner_id = ' . crm_uid() . ' OR owner_id IS NULL)'; /* تاجات عملاء الزملاء لا تُعرض */
+    $own = can('crm.manage') ? '' : ' AND (owner_id = ' . crm_uid() . crm_free_sql('owner_id') . ')'; /* تاجات عملاء الزملاء لا تُعرض */
     $st = db()->prepare("SELECT tags FROM crm_leads WHERE workspace_id = ?$own AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 3000"); $st->execute([(int)ws('id')]);
     $all = [];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t) foreach (explode(',', $t) as $x) { $x = trim($x); if ($x !== '') $all[$x] = ($all[$x] ?? 0) + 1; }
@@ -1639,6 +1639,7 @@ function crm_lead_upsert_run(array $d): array
     }
     $src = isset(crm_sources()[$d['source'] ?? '']) ? $d['source'] : 'manual';
     $owner = array_key_exists('owner_id', $d) && $d['owner_id'] ? (int)$d['owner_id'] : (crm_route_owner($d + ['source' => $src]) ?? crm_next_owner());
+    if (!$owner && empty($d['public']) && crm_free_hidden() && crm_uid() && can('crm.view') && !crm_sees_all()) $owner = crm_uid(); // من أضافه يتابعه، وإلا اختفى عنه
     $uid = crm_uid();
     db()->prepare('INSERT INTO crm_leads (workspace_id, source, ext_id, company_id, company, name, title, email, phone, phone_pending, linkedin, country, owner_id, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
@@ -1882,7 +1883,7 @@ function crm_can_edit(array $l): bool
 {
     if (can('crm.manage')) return true;
     $uid = crm_uid();
-    return can('crm.view') && ((int)$l['owner_id'] === $uid || !$l['owner_id']);
+    return can('crm.view') && ((int)$l['owner_id'] === $uid || (!$l['owner_id'] && !crm_free_hidden()));
 }
 
 /** رقم واتساب نضيف (أرقام بس) */

@@ -8,7 +8,7 @@ $J = function (array $a, int $code = 200) { http_response_code($code); header('C
 $err = function (Throwable $ex, string $msg) use ($J) { $own = $ex instanceof CrmException || $ex instanceof MailException || $ex instanceof ZernioException; if (!$own) error_log('prospects: ' . $ex->getMessage()); $J(['ok' => false, 'error' => $own ? $ex->getMessage() : $msg], 400); };
 $eodDb = crm_eod(); /* نهاية اليوم بتوقيت الشركة */
 $getLead = function (int $id) use ($wid, $uid, $canManage) { $st = db()->prepare('SELECT * FROM crm_leads WHERE id = ? AND workspace_id = ?'); $st->execute([$id, $wid]); $l = $st->fetch();
-    return $l && ($canManage || !$l['owner_id'] || (int)$l['owner_id'] === $uid) ? $l : null; };
+    return $l && ($_SERVER['REQUEST_METHOD'] === 'POST' ? crm_can_edit($l) : crm_can_see($l)) ? $l : null; }; // من يرى الكل دون إدارة يقرأ ولا يعدّل
 $kinds = crm_act_kinds();
 $viewClean = function (array $st): array { $c = []; foreach (['q', 'stat', 'src', 'stage', 'owner', 'country', 'from', 'to', 'pl', 'sort', 'dir'] as $f) if (isset($st[$f]) && is_scalar($st[$f]) && (string)$st[$f] !== '') $c[$f] = mb_substr((string)$st[$f], 0, 120); return $c; };
 $viewsAll = function () use ($wid, $uid): array { $g = function (string $k) { return array_values(array_filter(json_decode((string)setting($k, ''), true) ?: [], 'is_array')); }; return array_merge($g('crm_views_' . $wid . '_' . $uid), array_map(function ($x) { return $x + ['sh' => 1]; }, $g('crm_views_' . $wid . '_team'))); };
@@ -22,10 +22,10 @@ $nextOut = function (array $l) { return crm_next_out($l) + ['next_note' => crm_n
 // تنبيهات المتابعة لأي صفحة مفتوحة (كل دقيقة): بيشغّل الفحص وبيرجع تنبيهات المتابعة الجديدة بتاعتي
 if (($_GET['ajax'] ?? '') === 'due') {
     try { crm_followup_tick(false); } catch (Throwable $e) {}
-    $st = db()->prepare("SELECT n.*, l.name who FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? AND n.kind = 'followup' AND n.seen = 0 AND n.id > ? AND n.created_at > NOW() - INTERVAL 1 DAY AND l.id IS NOT NULL" . ($canManage ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')') . " ORDER BY n.id LIMIT 10");
+    $st = db()->prepare("SELECT n.*, l.name who FROM crm_notifs n LEFT JOIN crm_leads l ON l.id = n.lead_id WHERE n.workspace_id = ? AND n.user_id = ? AND n.kind = 'followup' AND n.seen = 0 AND n.id > ? AND n.created_at > NOW() - INTERVAL 1 DAY AND l.id IS NOT NULL" . ($canManage ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')') . " ORDER BY n.id LIMIT 10");
     $st->execute([$wid, $uid, max(0, (int)($_GET['after'] ?? 0))]);
     // متى أقرب موعد قادم؟ الصفحة تسأل عنده بالضبط بدل السؤال كل دقيقة
-    $nq = db()->prepare("SELECT TIMESTAMPDIFF(SECOND, NOW(), MIN(next_at)) FROM crm_leads l WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at > NOW()" . ($canManage ? '' : ' AND (l.owner_id IS NULL OR l.owner_id = ' . $uid . ')')); $nq->execute([$wid]); $nx = $nq->fetchColumn();
+    $nq = db()->prepare("SELECT TIMESTAMPDIFF(SECOND, NOW(), MIN(next_at)) FROM crm_leads l WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at > NOW()" . ($canManage ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')')); $nq->execute([$wid]); $nx = $nq->fetchColumn();
     $J(['ok' => true, 'next' => $nx === null || $nx === false ? null : (int)$nx, 'items' => array_map(function ($n) { return ['id' => (int)$n['id'], 'body' => notif_text($n), 'who' => (string)($n['who'] ?? ''), 'url' => url('prospects', ['lead' => (int)$n['lead_id']])]; }, $st->fetchAll()), 'unseen' => crm_notifs_unseen($wid, $uid)]);
 }
 // كارت العميل للنافذة المشتركة من أي صفحة
@@ -36,7 +36,7 @@ if (($_GET['ajax'] ?? '') === 'card') {
 }
 if (($_GET['ajax'] ?? '') === 'peek') { $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404); $J(peek_lead($l)); }
 if (($_GET['ajax'] ?? '') === 'tags') { /* اقتراحات التاجات: عند أول فتح لخانتها فقط */
-    $st = db()->prepare('SELECT tags FROM crm_leads WHERE workspace_id = ?' . ($canManage ? '' : ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)') . " AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 1500"); $st->execute([$wid]); $c = [];
+    $st = db()->prepare('SELECT tags FROM crm_leads WHERE workspace_id = ?' . ($canManage ? '' : ' AND (owner_id = ' . $uid . crm_free_sql('owner_id') . ')') . " AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 1500"); $st->execute([$wid]); $c = [];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) foreach (explode(',', $x) as $tg) { $tg = trim($tg); if ($tg !== '') $c[$tg] = ($c[$tg] ?? 0) + 1; }
     arsort($c); $J(['ok' => true, 'tags' => array_map('strval', array_slice(array_keys($c), 0, 200))]);
 }
@@ -47,7 +47,7 @@ if (($_GET['ajax'] ?? '') === 'acts') {
 // اختيار عميل لنقل صفقة إليه
 if (($_GET['ajax'] ?? '') === 'pick') {
     $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : ''; if (mb_strlen($q) < 2) $J(['ok' => true, 'rows' => []]); $k = '%' . addcslashes($q, '%_\\') . '%';
-    $st = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ? AND id <> ? AND (name LIKE ? OR company LIKE ?)' . ($canManage ? '' : ' AND (owner_id IS NULL OR owner_id = ' . (int)$uid . ')') . ' ORDER BY id DESC LIMIT 8'); $st->execute([$wid, (int)($_GET['not'] ?? 0), $k, $k]);
+    $st = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ? AND id <> ? AND (name LIKE ? OR company LIKE ?)' . ($canManage ? '' : ' AND (owner_id = ' . (int)$uid . crm_free_sql('owner_id') . ')') . ' ORDER BY id DESC LIMIT 8'); $st->execute([$wid, (int)($_GET['not'] ?? 0), $k, $k]);
     $J(['ok' => true, 'rows' => array_map(function ($r) { return ['id' => (int)$r['id'], 'n' => (string)$r['name'], 'c' => (string)$r['company']]; }, $st->fetchAll())]);
 }
 if (($_GET['ajax'] ?? '') === 'fresh') $J(lj_fresh($wid, $uid));
@@ -62,7 +62,7 @@ if (($_GET['ajax'] ?? '') === 'lead') {
     $deals = opp_list($lid);
     $J(['ok' => true] + $actPage($lid) + ['note' => (string)$l['note'],
         'deals' => $deals, 'sib' => opp_siblings($l), 'nd' => opp_note_dates($l, $deals), 'mails' => $mails, 'tasks' => $tasks, 'run' => null, 'intel' => crm_intel($l, $raw), 'value' => crm_num_out($l['deal_value']),
-        'pl' => (string)($l['pipeline'] ?? 'sales'), 'cf' => json_decode((string)($l['custom'] ?? ''), true) ?: (object)[], 'lost' => (string)($l['lost_reason'] ?? ''), 'unsub' => (int)($l['unsub'] ?? 0),
+        'mv' => crm_move_state($l), 'pl' => (string)($l['pipeline'] ?? 'sales'), 'cf' => json_decode((string)($l['custom'] ?? ''), true) ?: (object)[], 'lost' => (string)($l['lost_reason'] ?? ''), 'unsub' => (int)($l['unsub'] ?? 0),
         'src_url' => preg_match('#^(https?://|/index\.php\?|index\.php\?)#i', (string)($l['src_url'] ?? '')) ? (string)$l['src_url'] : '', 'company' => $l['company_id'] ? url('crm', ['open' => (int)$l['company_id']]) : ''] + $nextOut($l));
 }
 $canExport = can('crm.export') || is_ws_owner(); $isExp = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export';
@@ -164,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isExp) {
     if ($a === 'walist') {
         $out = []; $ids = array_values(array_unique(array_map('intval', (array)($_POST['ids'] ?? [])))); $over = max(0, count($ids) - 500);
         $by = []; $in = array_slice($ids, 0, 500); if ($in) { $q = db()->prepare('SELECT id, name, company, phone, phones, owner_id FROM crm_leads WHERE workspace_id = ? AND id IN (' . implode(',', $in) . ')'); $q->execute([$wid]); foreach ($q->fetchAll() as $x) $by[(int)$x['id']] = $x; }
-        foreach ($in as $id) { $l = $by[$id] ?? null; if (!$l || !($canManage || !$l['owner_id'] || (int)$l['owner_id'] === $uid)) continue;
+        foreach ($in as $id) { $l = $by[$id] ?? null; if (!$l || !crm_can_see($l)) continue;
             $ph = array_values(array_unique(array_filter(array_merge([(string)$l['phone']], json_decode((string)($l['phones'] ?? ''), true) ?: []))));
             $n = []; foreach ($ph as $p) { $w = crm_wa_digits($p); if ($w !== '') $n[] = ['n' => $p, 'wa' => $w]; }
             if ($n) $out[] = ['id' => (int)$l['id'], 'name' => (string)$l['name'], 'first' => first_name((string)$l['name']), 'company' => (string)$l['company'], 'nums' => $n]; }
@@ -260,7 +260,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isExp) {
 crm_country_normalize($wid);
 if (setting('crm_ph_norm_' . $wid, '') !== '1') { try { if (crm_fix_stored_phones() === 0) save_setting('crm_ph_norm_' . $wid, '1'); } catch (Throwable $e) {} } /* أرقام محلية قديمة: مرة واحدة */
 $where = 'workspace_id = ?'; $args = [$wid];
-if (!$canManage) { $where .= ' AND (owner_id = ? OR owner_id IS NULL)'; $args[] = $uid; }
+if (!crm_sees_all()) { $where .= ' AND (owner_id = ?' . crm_free_sql('owner_id') . ')'; $args[] = $uid; }
 // الـ Pipelines: كل واحد قايمته لوحده (تابات فوق الصفحة)
 $pipes = crm_pipelines(); $plSel = array_values(array_filter(explode(',', (string)($_GET['pl'] ?? '')), function ($k) use ($pipes) { return isset($pipes[$k]); }));
 if (count($plSel) >= count($pipes)) $plSel = []; // الكل
@@ -285,6 +285,7 @@ if (empty($_GET['ajax'])) { if ($lvAct !== '' && strtotime($lvAct) < time() - 18
 if ((empty($_GET['ajax']) || $_GET['ajax'] === 'rows') && ($lvAct === '' || strtotime($lvAct) < time() - 60)) save_setting($lvKey, $now);
 if (($_GET['stat'] ?? '') === 'newweek') $SQ['newweek'] = "created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'"; // الرقمان نفساهما في «آخر 7 أيام» بالرئيسية
 if (($_GET['stat'] ?? '') === 'wonweek') $SQ['wonweek'] = 'id IN (' . implode(',', array_merge([0], array_map('intval', array_column(crm_sales((int)$wid, date('Y-m-d H:i:s', time() - 7 * 86400), date('Y-m-d H:i:s', time() + 60), can('crm.manage') ? null : (int)$uid, true), 1)))) . ')';
+crm_moves_db(); $SQ['moves'] = 'id IN (' . crm_moves_sql() . ')';
 $SQ['since'] = 'created_at > ' . db()->quote($lastVisit);
 $SQ['slalate'] = crm_late_sql() . ' AND created_at < ' . db()->quote(date('Y-m-d H:i:s', time() - max(5, (int)crm_sla_cfg()['mins']) * 60)); // «متأخرون الآن» في سرعة الرد
 $PAGE = 100;
@@ -342,7 +343,7 @@ $ri = function (string $n, string $c = 'w-5 h-5') { $n = isset(ui_icon_paths()[$
 $ja = function (array $j) { return str_replace(['&', "'", '<'], ['&amp;', '&#39;', '&lt;'], (string)json_encode($j, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)); }; // بين علامتين مفردتين: الاقتباس لا يتضخم
 $rowsHtml = function (array $rows) use ($open, $ja, $ri, $canReveal, $cols, $ago, $sources, $stages, $srcIcon, $wid, $lastVisit, $members, $canManage, $kinds) {
     if (!$rows) return '';
-    $actN = []; $ids = array_map(function ($r) { return (int)$r['id']; }, $rows); $q = db()->prepare("SELECT DISTINCT lead_id FROM crm_deals WHERE workspace_id = ? AND status = 'open' AND lead_id IN (" . implode(',', $ids) . ')'); $q->execute([$wid]); $odl = array_flip($q->fetchAll(PDO::FETCH_COLUMN)); $q = db()->prepare('SELECT lead_id, COUNT(*) FROM crm_acts WHERE workspace_id = ? AND lead_id IN (' . implode(',', $ids) . ') GROUP BY lead_id'); $q->execute([$wid]); foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $actN[(int)$x[0]] = (int)$x[1];
+    $actN = []; $ids = array_map(function ($r) { return (int)$r['id']; }, $rows); $mvs = crm_moves_open($ids); $q = db()->prepare("SELECT DISTINCT lead_id FROM crm_deals WHERE workspace_id = ? AND status = 'open' AND lead_id IN (" . implode(',', $ids) . ')'); $q->execute([$wid]); $odl = array_flip($q->fetchAll(PDO::FETCH_COLUMN)); $q = db()->prepare('SELECT lead_id, COUNT(*) FROM crm_acts WHERE workspace_id = ? AND lead_id IN (' . implode(',', $ids) . ') GROUP BY lead_id'); $q->execute([$wid]); foreach ($q->fetchAll(PDO::FETCH_NUM) as $x) $actN[(int)$x[0]] = (int)$x[1];
     $wqL = can('inbox.reply') && function_exists('wq_leads') ? wq_leads($wid) : []; $lastAct = []; $q = db()->prepare("SELECT a.lead_id, a.kind, a.body, a.created_at FROM crm_acts a JOIN (SELECT lead_id, MAX(id) mid FROM crm_acts WHERE workspace_id = ? AND kind <> 'stage' AND lead_id IN (" . implode(',', $ids) . ") GROUP BY lead_id) m ON m.mid = a.id"); $q->execute([$wid]);
     foreach ($q->fetchAll() as $x) $lastAct[(int)$x['lead_id']] = ['kind' => (string)$x['kind'], 'body' => trim(preg_replace('/\s+/u', ' ', crm_act_tr((string)$x['body']))), 'created_at' => (string)$x['created_at']];
     ob_start(); ?>
@@ -352,9 +353,9 @@ $rowsHtml = function (array $rows) use ($open, $ja, $ri, $canReveal, $cols, $ago
           <input type="checkbox" data-mk-check aria-label="<?= e(t('تحديد') . ' ' . $r['name']) ?>">
           <?php $la = $lastAct[(int)$r['id']] ?? null; if ($la) $la['body'] = preg_match('/^🎙 voice:/u', (string)$la['body']) ? t('ملاحظة صوتية') : (string)preg_replace('/^[\x{2600}-\x{27BF}\x{1F300}-\x{1FAFF}]\x{FE0F}?\s+/u', '', (string)$la['body']); $due = $open($r) && $j['due']; $tg = array_slice(array_filter(array_map('trim', explode(',', (string)$r['tags']))), 0, 2); $sub = array_filter([(string)$r['company'], $sources[$r['source']] ?? $r['source']]); ?>
           <span class="pr-cn min-w-0">
-            <b class="pr-nm <?= $has ? '' : 'dim' ?>"><?php if ((string)$r['created_at'] > $lastVisit): ?><i class="pr-newdot" title="<?= e(t('جديد من آخر زيارة')) ?>"></i><?php endif; ?><bdi dir="auto"><?= e($r['name']) ?></bdi><button class="pr-pin<?= !empty($r['pinned']) ? ' on' : '' ?>" data-qpin></button><span class="pr-ownw"><?php if ($canManage && $members): $on = (int)$r['owner_id']; $onm = $members[$on] ?? ''; ?><button class="pr-own<?= $onm ? '' : ' none' ?>" data-qown<?= $onm ? ' title="' . e($onm) . '"' : '' ?>><?= $onm ? e(mb_strtoupper(mb_substr($onm, 0, 1))) : '' ?></button><?php endif; ?></span><?php if ($r['company']): ?><small class="pr-co"><?= $ri('building', 'w-3.5 h-3.5') ?><bdi title="<?= e($r['company']) ?>"><?= e($r['company']) ?></bdi></small><?php endif; ?><small class="pr-sub"><?= e(implode(' · ', array_filter([(string)$r['title'], $sources[$r['source']] ?? $r['source']]))) ?></small></b>
+            <b class="pr-nm <?= $has ? '' : 'dim' ?>"><?php if ((string)$r['created_at'] > $lastVisit): ?><i class="pr-newdot" title="<?= e(t('جديد من آخر زيارة')) ?>"></i><?php endif; ?><bdi dir="auto"><?= e($r['name']) ?></bdi><button class="pr-pin<?= !empty($r['pinned']) ? ' on' : '' ?>" data-qpin></button><span class="pr-ownw"><?php if (can('crm.assign') && $members): $on = (int)$r['owner_id']; $onm = $members[$on] ?? ''; ?><button class="pr-own<?= $onm ? '' : ' none' ?>" data-qown<?= $onm ? ' title="' . e($onm) . '"' : '' ?>><?= $onm ? e(mb_strtoupper(mb_substr($onm, 0, 1))) : '' ?></button><?php endif; ?></span><?php if ($r['company']): ?><small class="pr-co"><?= $ri('building', 'w-3.5 h-3.5') ?><bdi title="<?= e($r['company']) ?>"><?= e($r['company']) ?></bdi></small><?php endif; ?><small class="pr-sub"><?= e(implode(' · ', array_filter([(string)$r['title'], $sources[$r['source']] ?? $r['source']]))) ?></small></b>
             <span data-c="next" class="<?= $r['next_at'] ? ($due ? 'pr-late' : 'pr-soon') : '' ?>"><?php if ($r['next_at']): ?><?= $ri($due ? 'alert' : 'calendar', 'w-3 h-3 inline -mt-0.5') ?> <?= e(!$open($r) && $j['due'] ? fmt_date($r['next_at'], 'd/m') : $j['next_s']) ?><?php elseif (!in_array($r['stage'], ['won', 'lost'], true)): ?><i class="pr-nx"><?= e(!$r['last_contact_at'] && empty($wqL[(string)$r['ext_id']]) ? t('لم يُتواصل معه بعد') : t('بلا موعد متابعة')) ?></i><?php endif; ?></span>
-            <?php if (($wa1 = (int)($wqL[(string)$r['ext_id']] ?? 0)) && $wa1 > (int)strtotime((string)$r['last_contact_at'])): ?><span class="pr-wait" title="<?= e(t('كتب إليكم: %s', act_ago(gmdate('Y-m-d H:i:s', $wa1)))) ?>"><?= $ri('chat', 'w-3.5 h-3.5') ?><?= e(t('ينتظر ردًّا')) ?></span><?php endif; ?><span class="pr-ctx"><?php foreach ($tg as $x): ?><i>#<?= e($x) ?></i><?php endforeach; ?><button class="pr-tagadd" data-qtag></button></span>
+            <?= crm_move_strip($mvs[(int)$r['id']] ?? null) ?><?php if (($wa1 = (int)($wqL[(string)$r['ext_id']] ?? 0)) && $wa1 > (int)strtotime((string)$r['last_contact_at'])): ?><span class="pr-wait" title="<?= e(t('كتب إليكم: %s', act_ago(gmdate('Y-m-d H:i:s', $wa1)))) ?>"><?= $ri('chat', 'w-3.5 h-3.5') ?><?= e(t('ينتظر ردًّا')) ?></span><?php endif; ?><span class="pr-ctx"><?php foreach ($tg as $x): ?><i>#<?= e($x) ?></i><?php endforeach; ?><button class="pr-tagadd" data-qtag></button></span>
           </span>
           <span class="pr-cct"><?php $phs = array_values(array_filter(array_merge([(string)$r['phone']], json_decode((string)($r['phones'] ?? ''), true) ?: []))); $ems = array_values(array_filter(array_merge([(string)$r['email']], json_decode((string)($r['emails'] ?? ''), true) ?: []))); ?>
             <?php foreach ($phs as $i => $ph): $w = crm_wa_digits($ph); ?><span class="pr-cl" dir="ltr" data-k="phone" data-v="<?= e($ph) ?>"<?= $w ? ' data-w="' . e($w) . '"' : '' ?><?= $i ? ' data-x' : '' ?>><span class="pr-num<?= $i ? ' x' : '' ?>"><?= e($ph) ?></span></span><?php endforeach; ?>
@@ -393,7 +394,7 @@ if (($_GET['ajax'] ?? '') === 'queue') {
 // المكررين على كل العملاء: نفس آخر 9 أرقام في الرقم أو نفس الإيميل
 if (($_GET['ajax'] ?? '') === 'dups') {
     /* لا يُعاد الفحص ما لم يتغير عميل: العدد وآخر رقم وآخر تعديل */
-    $st = db()->prepare("SELECT CONCAT_WS('.', COUNT(*), MAX(id), UNIX_TIMESTAMP(MAX(updated_at))) FROM crm_leads WHERE $where"); $st->execute($args); $dk = 'crm_dups_' . $wid . '_' . ($canManage ? 0 : $uid); $sig = md5($st->fetchColumn() . '|' . implode(',', $plSel) . '|' . setting('crm_nodup_' . $wid, ''));
+    $st = db()->prepare("SELECT CONCAT_WS('.', COUNT(*), MAX(id), UNIX_TIMESTAMP(MAX(updated_at))) FROM crm_leads WHERE $where"); $st->execute($args); $dk = 'crm_dups_' . $wid . '_' . (crm_sees_all() ? 0 : $uid); $sig = md5($st->fetchColumn() . '|' . implode(',', $plSel) . '|' . setting('crm_nodup_' . $wid, ''));
     $dc = json_decode((string)setting($dk, ''), true); $hit = is_array($dc) && ($dc['k'] ?? '') === $sig;
     $pairs = $hit ? $dc['p'] : []; $ids = []; foreach ($pairs as $p) foreach ($p as $i) $ids[(int)$i] = 1;
     if (!$hit) { $no = array_flip(json_decode((string)setting('crm_nodup_' . $wid, ''), true) ?: []);
@@ -441,6 +442,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     <?php endif; ?>
     <button type="button" class="hidden" data-mk-stat="since" data-mk-test="" aria-hidden="true"></button>
     <?php $hs = ['newweek' => t('العملاء الجدد في آخر 7 أيام'), 'wonweek' => t('الصفقات الرابحة في آخر 7 أيام')][(string)($_GET['stat'] ?? '')] ?? ''; if ($hs !== ''): ?><button type="button" class="pr-since mb-3" data-mk-stat="<?= e((string)$_GET['stat']) ?>" data-mk-test=""><?= e($hs) ?></button><?php endif; ?>
+    <?php $mvN = (int)db()->query('SELECT COUNT(*) FROM (' . crm_moves_sql() . ') x')->fetchColumn(); ?><button type="button" class="pr-since mb-3" data-mk-stat="moves" data-mk-test="" style="gap:.4rem"<?= $mvN || ($_GET['stat'] ?? '') === 'moves' ? '' : ' hidden' ?>><?= ui_icon('users', 'w-4 h-4') ?> <?= e(can('crm.assign') ? t('طلبات نقل تنتظر قرارك: %s', $mvN) : t('طلبات نقل أرسلتها: %s', $mvN)) ?></button>
     <?php if (($_GET['stat'] ?? '') === 'slalate'): ?><button type="button" class="pr-since mb-3" data-mk-stat="slalate" data-mk-test=""><?= e(t('تجاوزوا مهلة الرد ولم يُتواصل معهم')) ?></button><?php endif; ?>
     <div class="ui-kpis sl-strip" role="group" aria-label="<?= e(t('أرقام العملاء')) ?>">
       <?php foreach ([['_all', '', t('الكل'), $stat['all']], ['due', 'due=1', t('متابعات مستحقة'), $stat['due']],
@@ -469,7 +471,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
       <div class="grid sm:grid-cols-2 gap-3">
         <?= $sel('pf-src', t('المصدر'), array_combine(array_keys($cnt['src']), array_map(function ($k) use ($sources, $cnt) { return ($sources[$k] ?? $k) . ' (' . $cnt['src'][$k] . ')'; }, array_keys($cnt['src'])))) ?>
         <?= $sel('pf-stage', t('المرحلة'), array_combine(array_keys($cnt['stage']), array_map(function ($k) use ($stages, $cnt) { return ($stages[$k] ?? $k) . ' (' . $cnt['stage'][$k] . ')'; }, array_keys($cnt['stage'])))) ?>
-        <?php if ($canManage): ?><?= $sel('pf-owner', t('المسؤول'), ['0' => t('من غير مسؤول')] + $members) ?><?php endif; ?>
+        <?php if (crm_sees_all()): ?><?= $sel('pf-owner', t('المسؤول'), ['0' => t('من غير مسؤول')] + $members) ?><?php endif; ?>
         <?= $sel('pf-country', t('الدولة'), array_combine(array_map('strval', array_keys($cnt['country'])), array_map(function ($k) use ($cnt) { return crm_country_label((string)$k) . ' (' . $cnt['country'][$k] . ')'; }, array_keys($cnt['country'])))) ?>
         <label class="block text-xs text-ink-600"><?= e(t('اتضاف من')) ?><input type="date" id="pf-from" class="input !mt-1 text-sm"></label>
         <label class="block text-xs text-ink-600"><?= e(t('لحد')) ?><input type="date" id="pf-to" class="input !mt-1 text-sm"></label>
@@ -504,7 +506,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
       <span class="text-sm"><b data-mk-nsel>0</b> <?= e(t('محدد')) ?></span>
       <button type="button" data-mk-selall class="mk-selall hidden" data-t-all="<?= e(t('اختار كل الـ %s')) ?>" data-t-on="<?= e(t('كل الـ %s متحددين - إلغاء')) ?>"></button>
       <select id="pb-stage" aria-label="<?= e(t('المرحلة')) ?>"><option value=""><?= e(t('غيّر المرحلة…')) ?></option><?php foreach (count($plSel) === 1 ? crm_stages_in($plSel[0]) : $stages as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select>
-      <?php if ($canManage): ?><select id="pb-owner" aria-label="<?= e(t('المسؤول')) ?>"><option value=""><?= e(t('عيّن مسؤول…')) ?></option><?php foreach ($members as $k => $l): ?><option value="<?= (int)$k ?>"><?= e($l) ?></option><?php endforeach; ?></select><?php endif; ?>
+      <?php if (can('crm.assign')): ?><select id="pb-owner" aria-label="<?= e(t('المسؤول')) ?>"><option value=""><?= e(t('عيّن مسؤول…')) ?></option><?php foreach ($members as $k => $l): ?><option value="<?= (int)$k ?>"><?= e($l) ?></option><?php endforeach; ?></select><?php endif; ?>
       <select id="pb-next" aria-label="<?= e(t('المتابعة')) ?>"><option value=""><?= e(t('حدد متابعة…')) ?></option><?php foreach ($nexts as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select>
       <button type="button" id="pb-tag"><?= ui_icon('hash', 'w-4 h-4 inline') ?> <?= e(t('تاج')) ?></button>
       <?php if ($hasApollo && can('crm.reveal')): ?><button type="button" id="pb-enrich"><?= ui_icon('spark', 'w-4 h-4 inline') ?> <?= e(t('اكشف بياناتهم')) ?></button><button type="button" id="pb-seq"><?= ui_icon('mail', 'w-4 h-4 inline') ?> Sequence</button><?php endif; ?>
