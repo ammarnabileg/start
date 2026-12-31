@@ -4,6 +4,8 @@
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
 
+  var SEC = 'main [data-w]:not([data-w^="{"])'; // زر إضافة المتصفح يستعمل السمة نفسها لنصوصه، وليس قسمًا
+
   /* ---------- أرقام بتعد ---------- */
   $$('[data-count]').forEach(function (el) {
     var to = +el.dataset.count, t0 = null, fmt = function (n) { return n.toLocaleString('en-US'); };
@@ -27,19 +29,19 @@
 
   /* ---------- تخصيص: إخفاء وترتيب ---------- */
   var grid = $('#dash-grid'), btn = $('#dash-edit'), KK = 'dash_layout_' + D.ws;
-  var top = function () { return $$('main [data-w]').filter(function (w) { return !grid.contains(w); }); };
+  var top = function () { return $$(SEC).filter(function (w) { return !grid.contains(w); }); };
   var lay = D.lay; if (!lay) try { lay = JSON.parse(store.get(KK) || 'null'); } catch (e) {}
   if (lay && (!Array.isArray(lay.order) || !Array.isArray(lay.hidden))) lay = null;
-  // الافتراضي أخف: الأرقام الأربعة (مكررة مع «اليوم») وتعليقات المنشورات مخفية، وتترجع من «تخصيص»
+  // تعليقات المنشورات مخفية افتراضيًّا، وتعود من «تخصيص»
   var custom = !!lay; lay = lay || { order: [], hidden: ['comments'] };
   // آخر ما عملت عليه
   var lb = $('#home-last'), lr = []; try { lr = JSON.parse(store.get('last-open-' + D.ws + '-' + D.uid) || '[]') || []; } catch (e) {}
   if (lb && lr.length) { lr.forEach(function (x) { if (!/^index\.php\?/.test(x.u)) return; var a = document.createElement('a'), s = document.createElement('span'), g = document.createElement('small'); a.href = x.u; s.textContent = x.l; s.dir = 'auto'; g.textContent = D.kinds[x.g] || ''; a.append(s, g); lb.appendChild(a); }); lb.hidden = false; } else if (lb) lb.remove();
   // من عمله في قسم واحد يبدأ به: العملاء، أو التقويم، أو الحملات. التخصيص المحفوظ يلغي ذلك
-  if (!custom && D.lead) { var tdo = $('#home-todo'), fw = $('main [data-w="' + D.lead + '"]'); if (fw && grid && grid.contains(fw)) { grid.prepend(fw); fw = grid; } if (tdo && fw) tdo.after(fw); }
+  if (!custom && D.lead) { var fw = $('main [data-w="' + D.lead + '"]'); if (fw && grid && grid.contains(fw)) grid.prepend(fw); }
   function applyLayout() {
     if (grid && lay.order.length) lay.order.forEach(function (id) { var w = grid.querySelector(':scope > [data-w="' + id + '"]'); if (w) grid.appendChild(w); });
-    $$('main [data-w]').forEach(function (w) { w.classList.toggle('dash-off', lay.hidden.indexOf(w.dataset.w) > -1); });
+    $$(SEC).forEach(function (w) { w.classList.toggle('dash-off', lay.hidden.indexOf(w.dataset.w) > -1); });
     fill(); folds();
   }
   /* ---------- على الجوال: البطاقات الثانوية مطوية حتى تُفتح، والاختيار يُحفظ على هذا الجهاز ---------- */
@@ -53,20 +55,18 @@
       b.onclick = function () { on = !on; fo[k] = on ? 1 : 0; store.set(FK, JSON.stringify(fo)); set(); }; hd.classList.add('dash-fh'); hd.appendChild(b);
     });
   }
-  // البطاقة الأخيرة تملأ بقية صفها، فلا يبقى فراغ بجانبها
+  // ثلاث بطاقات في الصف، والباقي يقتسم عرضه: اثنتان نصفان، وأربع في الآخر صفّان من اثنتين. الفارغة أسطر قصيرة في الآخر بحسابها
   function fill() {
-    if (!grid) return; var c = $$(':scope > [data-w]:not(.dash-off)', grid), occ = {}, r = 0, x = 0, free = function (y, a, n) { for (var i = 0; i < n; i++) if (a + i > 2 || occ[y + '-' + (a + i)]) return false; return true; };
-    c.forEach(function (w, i) {
-      w.classList.remove('dg2', 'dg3', 'dgr'); var n = w.classList.contains('lg:col-span-2') ? 2 : 1, last = i === c.length - 1, tall = w.dataset.w === 'ads' && !last;
-      while (!free(r, x, n)) { if (++x > 2) { x = 0; r++; } }
-      if (last) { var m = n; while (m < 3 && free(r, x, m + 1)) m++; if (m > n) w.classList.add('dg' + m); n = m; }
-      if (tall) w.classList.add('dgr'); // الإعلانات أطول من جاراتها: تمتد صفين فلا يبقى فراغ تحت البطاقة المجاورة
-      for (var k = 0; k < n; k++) { occ[r + '-' + (x + k)] = 1; if (tall) occ[(r + 1) + '-' + (x + k)] = 1; }
+    if (!grid) return; var ed = document.body.classList.contains('dash-editing'), c = $$(':scope > [data-w]:not([hidden])' + (ed ? '' : ':not(.dash-off)'), grid);
+    (ed ? [c] : [c.filter(function (w) { return !w.classList.contains('dash-z'); }), c.filter(function (w) { return w.classList.contains('dash-z'); })]).forEach(function (l) {
+      var n = l.length, r = n % 3, half = r === 1 && n > 3 ? 4 : r === 2 ? 2 : 0;
+      l.forEach(function (w, i) { w.classList.toggle('dg3', i >= n - half); w.classList.toggle('dg6', n === 1); w.classList.toggle('dgo', n % 2 === 1 && i === n - 1); });
     });
   }
+  document.addEventListener('dash:fit', fill);
   var css = document.createElement('style');
   css.textContent = '.dash-off{display:none!important}body.dash-editing .dash-off{display:block!important;opacity:.35;filter:grayscale(1)}body.dash-editing .dash-off.grid{display:grid!important}'
-    + 'body.dash-editing main [data-w]{position:relative;outline:2px dashed rgb(var(--brand-400));outline-offset:4px;border-radius:1rem}'
+    + 'body.dash-editing ' + SEC + '{position:relative;outline:2px dashed rgb(var(--brand-400));outline-offset:4px;border-radius:1rem}'
     + '.dash-mv{position:absolute;top:.5rem;inset-inline-end:3rem;display:flex;gap:.3rem;z-index:5}'
     + 'body.dash-editing #dash-grid>[data-w]{cursor:grab}body.dash-editing #dash-grid>[data-w].dragging{opacity:.4}'
     + '.dash-tg{position:absolute;top:-.9rem;inset-inline-end:-.6rem;z-index:20}';
@@ -78,7 +78,7 @@
     return fetch(D.layUrl, { method: 'POST', body: f, credentials: 'same-origin', keepalive: true }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return !!j.ok; }, function () { return false; }).then(function (ok) { if (!ok && window.fxToast) fxToast(D.saveErr, false); return ok; }); }
   function save() { clearTimeout(pt); pt = setTimeout(function () { push(); }, 600); if (grid) lay.order = $$(':scope > [data-w]', grid).map(function (w) { return w.dataset.w; }); store.set(KK, JSON.stringify(lay)); }
   function editOn(on) {
-    document.body.classList.toggle('dash-editing', on);
+    document.body.classList.toggle('dash-editing', on); fill();
     btn.querySelector('span') && (btn.querySelector('span').textContent = on ? D.done : D.edit);
     btn.setAttribute('aria-pressed', on); btn.classList.toggle('!bg-brand-600', on); btn.classList.toggle('!text-[#fff]', on);
     var bar = $('#dash-editbar');
@@ -89,7 +89,7 @@
       bar.querySelector('button').onclick = function () { push(true).then(function (ok) { if (ok) { store.set(KK, ''); location.reload(); } }); };
       var anchor = top()[0] || grid; anchor.parentNode.insertBefore(bar, anchor);
     } else if (!on && bar) bar.remove();
-    $$('main [data-w]').forEach(function (w) {
+    $$(SEC).forEach(function (w) {
       var tg = w.querySelector(':scope > .dash-tg');
       if (on && !tg) {
         tg = document.createElement('button'); tg.type = 'button'; tg.className = 'dash-tg w-8 h-8 rounded-lg bg-white border border-ink-200 shadow flex items-center justify-center text-ink-600 hover:text-brand-700';
@@ -122,7 +122,7 @@
   }
   // تذكير بالأقسام المخفية، حتى لا يضيع قسم أُخفي سابقًا
   function hidNote() {
-    var n = $$('main [data-w].dash-off').length, el = $('#dash-hid'), on = document.body.classList.contains('dash-editing');
+    var n = $$(SEC + '.dash-off').length, el = $('#dash-hid'), on = document.body.classList.contains('dash-editing');
     if (!n || on || !btn) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'dash-hid'; el.className = 'mt-6 text-center text-xs text-ink-500'; el.innerHTML = '<span></span> · <button type="button" class="link font-medium"></button>'; (grid || top()[0]).insertAdjacentElement('afterend', el);
       el.querySelector('button').onclick = function () { editOn(true); hidNote(); scrollTo({ top: 0 }); }; }
@@ -152,16 +152,17 @@
     });
   }
   /* ---------- الصفحة ظهرت بآخر نسخة: نجلب الجديد ثم نبدّل البطاقات التي تغيّرت وحدها ---------- */
-  var FILL = ['brief', 'kpis', 'inbox', 'upcoming', 'comments', 'accounts', 'journey'];
+  var FILL = ['brief', 'kpis', 'inbox', 'comments', 'accounts', 'journey'];
   function put(doc) {
     if (document.body.classList.contains('dash-editing')) { setTimeout(function () { put(doc); }, 1500); return; } // يرتّب البطاقات الآن
+    var d2 = $('#dash-2'), n2 = doc.querySelector('#dash-2'); if (d2 && n2) d2.className = n2.className;
     FILL.forEach(function (k) {
       var o = $('main [data-w="' + k + '"]'), n = doc.querySelector('main [data-w="' + k + '"]');
       if (o && n) { if (!o.contains(document.activeElement)) o.replaceWith(document.importNode(n, true)); }
       else if (o) o.remove();
       else if (n && grid && n.parentNode.id === 'dash-grid') grid.appendChild(document.importNode(n, true));
     });
-    ['[data-dv="setup"]', '#dash-bad'].forEach(function (x) { var o = $(x), n = doc.querySelector(x), a = $('#home-todo'); if (o) o.remove(); if (n && a) a.before(document.importNode(n, true)); });
+    ['[data-dv="setup"]', '#dash-bad'].forEach(function (x) { var o = $(x), n = doc.querySelector(x), a = $('main [data-w="kpis"]') || d2; if (o) o.remove(); if (n && a) a.before(document.importNode(n, true)); });
     var nt = doc.querySelector('#home-todo ul'), ot = $('#home-todo ul'); if (nt && ot && !$('.ht-ur', ot)) { ot.innerHTML = nt.innerHTML; if (show) show(); }
     var a0 = $('#dash-age'), a1 = doc.querySelector('#dash-age'); if (a0 && a1) a0.textContent = a1.textContent;
     applyLayout(); paint(); hidNote();

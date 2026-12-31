@@ -1150,7 +1150,8 @@ function crm_my_day(int $uid, bool $manager): array
     $meet = $q("SELECT b.start_at, l.name, l.id FROM crm_bookings b JOIN crm_leads l ON l.id = b.lead_id WHERE b.workspace_id = ? AND b.start_at >= ? AND b.start_at < ?" . ($manager ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')') . " ORDER BY b.start_at", [$wid, $start, $end])->fetchAll();
     $top = array_map(function ($l) { return ['id' => (int)$l['id'], 'name' => $l['name'], 'note' => crm_note_tr((string)$l['next_note']), 'score' => crm_score($l)[0], 'over' => strtotime($l['next_at']) < time(), 'at' => $l['next_at']]; }, $due);
     usort($top, function ($a, $b) { return ($b['over'] <=> $a['over']) ?: ($b['score'] <=> $a['score']); });
-    return ['due' => count($due), 'over' => $over, 'new' => $new, 'meet' => $meet, 'top' => array_slice($top, 0, 5)];
+    $later = $q("SELECT id, name, next_at, next_note FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at >= ? AND next_at < ?$own ORDER BY next_at LIMIT 6", [$wid, date('Y-m-d H:i:s'), $end])->fetchAll(); // ما بقي من متابعات اليوم. المتأخر في «ما يحتاجك الآن»
+    return ['due' => count($due), 'over' => $over, 'new' => $new, 'later' => $later, 'meet' => $meet, 'top' => array_slice($top, 0, 5)];
 }
 
 /* ---------- تنبيهات العملاء (الجرس) + #69 سرعة الرد + #70 إعادة التوزيع ---------- */
