@@ -194,8 +194,10 @@
       var nl = (X.q.navL || {})[calV]; if (nl) ['prev', 'next'].forEach(function (k, i) { var b = $('[data-cal="' + k + '"]'); if (b) { b.setAttribute('aria-label', nl[i]); b.title = nl[i]; } });
       $$('.cal-v').forEach(function (b) { var on = b.dataset.calv === calV; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('font-medium', on); b.setAttribute('aria-pressed', on); });
       var w = calV === 'week' && weekBox; grid.classList.toggle('hidden', w); dow.classList.toggle('hidden', w); if (weekBox) weekBox.classList.toggle('hidden', !w);
-      return w ? drawWeek() : drawMonth();
+      w ? drawWeek() : drawMonth(); landNew();
     }
+    // منشور جُدول للتو يهبط في يومه أول مرة يُعرض
+    var nw = null; function landNew() { if (!window.MO) return addEventListener('load', landNew, { once: true }); if (!nw) nw = MO.fresh('posts' + location.search, X.data.map(function (p) { return p.id; })); if (!nw.length || nw.length > 12) return; var h = nw.map(function (i) { return new URL(X.edit.replace('__ID__', encodeURIComponent(i)), location.href).href; }), l = $$('.cal-ev', calV === 'week' && weekBox ? weekBox : grid).filter(function (a) { return h.indexOf(a.href) > -1; }); if (l.length) { l.forEach(MO.land); nw = []; } }
     var cAcc = '';
     function filtered() { var v = q ? q.value.trim().toLowerCase() : ''; return X.data.filter(function (p) { if (v && (p.txt + (p.sx || '')).toLowerCase().indexOf(v) < 0) return false; if (pf && p.pf.indexOf(pf) < 0) return false; if (cAcc && (p.ac || []).indexOf(cAcc) < 0) return false; return !isNaN(new Date(p.at)); }); }
     function drawWeek() {

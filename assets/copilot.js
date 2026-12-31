@@ -78,7 +78,7 @@
     return postStream(data, function (d, st) {
       if (st != null) { if (!text) { md.innerHTML = waitHtml(st); scroll(); } return; }
       text += d; if (!text.trim()) return;
-      if (!raf) raf = requestAnimationFrame(function () { raf = 0; md.innerHTML = liveMd(text) + '<span class="cp-caret inline-block w-1.5 h-4 align-middle bg-brand-500 animate-pulse ms-0.5"></span>'; scroll(); });
+      if (!raf) raf = requestAnimationFrame(function () { raf = 0; md.innerHTML = liveMd(text); if (window.MO) MO.tail(md); md.insertAdjacentHTML('beforeend', '<span class="cp-caret inline-block w-1.5 h-4 align-middle bg-brand-500 animate-pulse ms-0.5"></span>'); scroll(); });
     }).then(function (d) { if (raf) cancelAnimationFrame(raf); fill(box, d); return d; })
       .catch(function (e) {
         if (raf) cancelAnimationFrame(raf);

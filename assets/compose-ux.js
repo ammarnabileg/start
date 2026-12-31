@@ -620,7 +620,7 @@
     function draw(rows) {
       var k = function (s) { return s === 'published' ? 'published' : /^(failed|cancelled)$/.test(s) ? 'failed' : 'wait'; };
       box.innerHTML = rows.map(function (r) { var s = k(r.s), c = s === 'published' ? 'border-lime-300 bg-lime-50 text-lime-800' : s === 'failed' ? 'border-red-200 bg-red-50 text-red-700' : 'border-ink-200 bg-white text-ink-600', b = (P.icons[r.p] || '') + '<span>' + esc(nameOf(r.a) || P.plat[r.p] || r.p) + '</span><b>' + esc(P.stT[s]) + '</b>' + (s === 'failed' && r.e ? '<span class="basis-full">' + esc(r.e) + '</span>' : '');
-        return r.u ? '<a target="_blank" rel="noopener" href="' + esc(r.u) + '" class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 ' + c + '">' + b + '</a>' : '<span class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 ' + c + '">' + b + '</span>'; }).join('');
+        return r.u ? '<a target="_blank" rel="noopener" href="' + esc(r.u) + '" class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 ' + c + '">' + b + '</a>' : '<span class="inline-flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 ' + c + '">' + b + '</span>'; }).join(''); if (window.MO) MO.light([].slice.call(box.querySelectorAll('.border-lime-300')));
       var ok = rows.filter(function (r) { return k(r.s) === 'published'; }).length, bad = rows.filter(function (r) { return k(r.s) === 'failed'; }).length, wait = rows.length - ok - bad;
       if (rows.length && !wait && ttl) { ttl.textContent = !bad ? P.stAll : ok ? P.stSome : P.stNone; if (bad && badge) { badge.textContent = '!'; badge.classList.remove('bg-lime-500'); badge.classList.add('bg-red-600'); } }
       return rows.length && !wait;

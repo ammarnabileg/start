@@ -66,11 +66,11 @@
   board.addEventListener('change', function (e) { var s = e.target.closest('[data-bst]'); if (!s) return; e.stopPropagation(); move(rowOf(s.closest('.pr-card').dataset.id), s.value); }); // بديل السحب: لوحة المفاتيح واللمس
   // سحب وإفلات بين المراحل
   var drag = null;
-  board.addEventListener('dragstart', function (e) { var c = e.target.closest('.pr-card'); if (!c) return; drag = c; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', c.dataset.id); } catch (x) {} });
+  board.addEventListener('dragstart', function (e) { var c = e.target.closest('.pr-card'); if (!c) return; drag = c; if (window.MO) MO.tilt(e, c); c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', c.dataset.id); } catch (x) {} });
   board.addEventListener('dragend', function () { if (drag) drag.classList.remove('dragging'); drag = null; board.querySelectorAll('.pr-col.over').forEach(function (c) { c.classList.remove('over'); }); });
   board.addEventListener('dragover', function (e) { var col = e.target.closest('.pr-col'); if (!col || !drag) return; e.preventDefault(); board.querySelectorAll('.pr-col.over').forEach(function (c) { if (c !== col) c.classList.remove('over'); }); col.classList.add('over'); });
   board.addEventListener('drop', function (e) { var col = e.target.closest('.pr-col'); if (!col || !drag) return; e.preventDefault(); col.classList.remove('over'); var st = col.dataset.col, r = rowOf(drag.dataset.id), d = jd(r); if (d.stage === st) return;
-    if (st !== 'lost') { col.querySelector('.pr-colb').prepend(drag); var ph = col.querySelector('.pr-drop'); if (ph) ph.remove(); drag.classList.add('pr-land'); }
+    if (st !== 'lost') { var go = window.MO && MO.snap(board, '.pr-card', 'id'); col.querySelector('.pr-colb').prepend(drag); if (go) go(); var ph = col.querySelector('.pr-drop'); if (ph) ph.remove(); drag.classList.add('pr-land'); }
     move(r, st); });
   LP.host({ rows: vis, onChange: function () { later(); }, onNext: function (r, j) { var c = r.querySelector('[data-c=next]'), d = jd(r); if (c && !j.next && d.stage !== 'won' && d.stage !== 'lost') { c.innerHTML = ''; var i = document.createElement('i'); i.className = 'pr-nx'; i.textContent = C.nxNone; c.appendChild(i); } },
     onOwner: function (r, v) { var b = r.querySelector('[data-qown]'), nm = C.members[v] || ''; if (!b) return; b.textContent = nm ? nm.charAt(0).toUpperCase() : ''; b.title = nm; b.classList.toggle('none', !nm); },

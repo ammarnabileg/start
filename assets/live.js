@@ -247,8 +247,8 @@
       var bottom = document.getElementById('bottom');
       thread.insertBefore(row, bottom || null);
     }
-    f.querySelectorAll('textarea').forEach(function (t) { t.value = ''; });
-    tag = '0'; toBottom();
+    var src = f.querySelector('textarea[name=message]'), box = src && src.getBoundingClientRect(); f.querySelectorAll('textarea').forEach(function (t) { t.value = ''; });
+    tag = '0'; toBottom(); if (window.MO && box) MO.fly(row.lastChild, box);
     return row;
   }
 
