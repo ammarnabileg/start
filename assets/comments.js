@@ -131,4 +131,38 @@
     });
   }
   apply();
+  /* التفاعل: ضغطة تضيف الإعجاب أو تزيله، وعلى LinkedIn تفتح التفاعلات الستة */
+  var LK = C.lk, menu = null;
+  function lkDraw(b, on, r, n) {
+    var li = b.dataset.pf === 'linkedin', lab = li ? (on ? LK.you.replace('%s', (LK.t[r] || LK.t.LIKE)[1]) : LK.li) : (on ? LK.off : LK.on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', lab); b.title = lab; b.dataset.r = on ? r : ''; b.dataset.n = n; setText(b.querySelector('.cm-lk-n'), n > 0 ? n : '');
+    var i = b.querySelector('.cm-lk-i'); if (li && on && r !== 'LIKE' && LK.t[r]) i.textContent = LK.t[r][0]; else i.innerHTML = '<svg aria-hidden="true"><use href="#cm-' + (b.classList.contains('is-h') ? 'heart' : 'thumb') + '"/></svg>';
+  }
+  function lkSend(b, on, r) {
+    if (b.__busy) return; b.__busy = true; var was = b.getAttribute('aria-pressed') === 'true', wr = b.dataset.r, n = +b.dataset.n || 0;
+    lkDraw(b, on, r, Math.max(on ? 1 : 0, n + (on ? 1 : 0) - (was ? 1 : 0))); if (on) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    var d = { action: 'c_like', ids: [b.closest('.cm-item').dataset.id], on: on ? 1 : 0, r: r }; if (b.dataset.cid) d.cid = b.dataset.cid; if (b.dataset.uri) d.uri = b.dataset.uri;
+    post(d).then(function (x) { if (!x || !x.ok) throw x || {}; }).catch(function (x) { lkDraw(b, was, wr || 'LIKE', n); toast(x && x.error || LK.err, true); }).then(function () { b.__busy = false; });
+  }
+  function lkClose(back) { if (!menu) return; var b = menu.b; menu.remove(); menu = null; if (back && b.isConnected) b.focus(); }
+  function lkMenu(b) {
+    var was = menu && menu.b === b; lkClose(); if (was) return;
+    var on = b.getAttribute('aria-pressed') === 'true', m = menu = document.createElement('div'); m.b = b; m.className = 'cm-lkm'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', LK.li);
+    Object.keys(LK.t).forEach(function (k) { var x = document.createElement('button'), sel = on && b.dataset.r === k; x.type = 'button'; x.setAttribute('role', 'menuitemradio'); x.setAttribute('aria-checked', sel ? 'true' : 'false'); x.title = sel ? LK.rm : LK.t[k][1]; x.setAttribute('aria-label', LK.t[k][1]); x.textContent = LK.t[k][0]; x.onclick = function () { lkClose(true); lkSend(b, !sel, k); }; m.appendChild(x); });
+    document.body.appendChild(m); var r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; m.style.top = (r.top - h - 6 < 70 ? r.bottom + 6 : r.top - h - 6) + 'px'; (m.querySelector('[aria-checked=true]') || m.firstChild).focus({ preventScroll: true });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cm-like]'); if (!b) { if (menu && !menu.contains(e.target)) lkClose(); return; }
+    if (b.dataset.pf === 'linkedin') lkMenu(b); else lkSend(b, b.getAttribute('aria-pressed') !== 'true', 'LIKE');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!menu) return; if (e.key === 'Escape') { e.stopPropagation(); return lkClose(true); } var d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    e.preventDefault(); if (document.documentElement.dir === 'rtl') d = -d; var l = [].slice.call(menu.children), i = l.indexOf(document.activeElement); l[(i + d + l.length) % l.length].focus();
+  }, true);
+  document.addEventListener('scroll', function (e) { if (menu && e.target !== menu) lkClose(); }, true);
+  /* صورة معلّق لم تصل: تُخفى ويبقى الحرف الأول خلفها */
+  function noAv(i) { i.style.opacity = 0; }
+  document.addEventListener('error', function (e) { if (e.target.matches && e.target.matches('.cm-av>img')) noAv(e.target); }, true);
+  document.querySelectorAll('.cm-av>img').forEach(function (i) { if (i.complete && !i.naturalWidth && i.src) noAv(i); });
 })();
