@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // لا تُسلَّم الدعوات هنا: البريد لم يُثبت بعد. رابط الدعوة المرسل إلى البريد هو الإثبات، وتبقى الدعوة حتى يفتحه
             unset($_SESSION['reg_old']); session_login($uid); device_remember($old['email']); sess_open($uid);
             try { $pdo->prepare("INSERT INTO activity_log (user_id, action) VALUES (?, 'register')")->execute([$uid]); } catch (Throwable $e) {} // current_user() متخزن null من أول الصفحة
-            if (empty($_SESSION['invite_token'])) redirect(url('workspaces'));
+            if (empty($_SESSION['invite_token']) && !preg_match('/^index\.php\?p=tender&id=\d+$/', (string)($_SESSION['after_login'] ?? ''))) redirect(url('workspaces')); // من سجّل من صفحة منافسة يعود إلى تفاصيلها
             after_login_redirect();
         }
         record_failed_attempt($pdo);
