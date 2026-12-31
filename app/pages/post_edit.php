@@ -245,7 +245,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
               <?php foreach ($accounts as $a): ?>
                 <label class="flex items-center gap-2 p-2 rounded-lg border border-ink-200 cursor-pointer has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50/50 transition">
                   <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" data-pl="<?= e($a['platform'] ?? '') ?>" data-nm="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" class="accent-brand-600" <?= in_array((string)$a['_id'], $selected, true) ? 'checked' : '' ?>>
-                  <?= avatar($a['profilePicture'] ?? null, $a['displayName'] ?? '', 'w-7 h-7') ?>
+                  <?= avatar(acc_pic($a), $a['displayName'] ?? '', 'w-7 h-7') ?>
                   <span class="text-sm min-w-0"><?= e($a['displayName'] ?? $a['username'] ?? '') ?> · <span class="text-ink-500"><?= e(platform_label((string)($a['platform'] ?? ''))) ?></span></span>
                 </label>
               <?php endforeach; ?>

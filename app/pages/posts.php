@@ -492,7 +492,7 @@ if ($z && $fixture && is_file($fixture)) {
             $pages = max(1, (int)($r['pagination']['pages'] ?? 1));
             $total = isset($r['pagination']['total']) ? (int)$r['pagination']['total'] : null;
         }
-        foreach (acc_filter($z->accounts(zernio_profile())) as $acc) $accounts[$acc['_id']] = ['name' => $acc['displayName'] ?? $acc['username'] ?? '', 'pic' => $acc['profilePicture'] ?? '', 'plat' => $acc['platform'] ?? ''];
+        foreach (acc_filter($z->accounts(zernio_profile())) as $acc) $accounts[$acc['_id']] = ['name' => $acc['displayName'] ?? $acc['username'] ?? '', 'pic' => acc_pic($acc), 'plat' => $acc['platform'] ?? ''];
     } catch (ZernioException $ex) {
         $apiError = pub_err_text($ex->getMessage());
     }

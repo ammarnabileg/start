@@ -72,7 +72,7 @@ function acc_card(array $a, array $o): void
           $purl = preg_match('#^https://#i', (string)($a['profileUrl'] ?? '')) ? (string)$a['profileUrl'] : ''; ?>
         <article class="card p-5 acc-card flex flex-col" data-id="<?= e($aid) ?>" data-name="<?= e(mb_strtolower($name . ' ' . $un . ' ' . $pl . ' ' . platform_label($pl))) ?>" data-pf="<?= e($pl) ?>" data-st="<?= $b ? 'bad' : 'ok' ?>" aria-label="<?= e(platform_label($pl) . ': ' . $name) ?>">
             <div class="flex items-start gap-3">
-              <?= avatar_with_platform($a['profilePicture'] ?? null, $name, $pl, 'w-12 h-12') ?>
+              <?= avatar_with_platform(acc_pic($a), $name, $pl, 'w-12 h-12') ?>
               <div class="flex-1 min-w-0">
                 <h2 class="font-semibold text-ink-900 truncate" title="<?= e($name) ?>"><?= e($name) ?></h2>
                 <div class="text-xs text-ink-500 truncate"><?= e(platform_label($pl)) ?><?php if ($un !== '' && $un !== $name): ?> · <span dir="ltr">@<?= e($un) ?></span><?php endif; ?></div>
