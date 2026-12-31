@@ -8,8 +8,10 @@
   var r = 'all', box = W.dataset.box, seq = 0, oseq = 0, days = '';
   function e(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function get(q) {
-    var u = new URL(W.dataset.u, location.href); q.box = q.box || box; for (var k in q) u.searchParams.set(k, q[k]);
-    return fetch(u, { headers: { Accept: 'application/json' }, cache: 'no-store' }).then(function (x) { return x.text(); }).then(function (t) { var j; try { j = JSON.parse(t); } catch (x) { throw new Error(T.err); } if (j.error) throw new Error(j.error); return j; }, function () { throw new Error(T.err); });
+    var u = new URL(W.dataset.u, location.href), o = { headers: { Accept: 'application/json' }, cache: 'no-store' }, k; q.box = q.box || box;
+    // ما يكتبه المستخدم وعناوين البريد تُرسل بطلب POST، فلا تظهر في الرابط
+    if (q.q || q.e || q.from || q.to || q.ajax === 'tagged') { o.method = 'POST'; o.headers['X-CSRF-Token'] = T.csrf; o.headers['X-WS-ID'] = T.ws; o.body = new FormData(); o.body.append('action', 'see'); for (k in q) o.body.append(k === 'ajax' ? 'see' : k, q[k]); } else for (k in q) u.searchParams.set(k, q[k]);
+    return fetch(u, o).then(function (x) { return x.text(); }).then(function (t) { var j; try { j = JSON.parse(t); } catch (x) { throw new Error(T.err); } if (j.error) throw new Error(j.error); return j; }, function () { throw new Error(T.err); });
   }
   function fail(el, m, fn) { el.innerHTML = '<div class="ds-state" role="alert"><div class="ds-state-text">' + e(m) + '</div>' + (MH.hint ? MH.hint() : '') + '<button type="button" class="btn-ghost mt-3">' + e(T.retry) + '</button></div>'; el.querySelector('button').onclick = fn; }
   // كلمات البحث تُبرز بعد تهريب النص، فلا يصل من الرسالة أي وسم
