@@ -129,15 +129,18 @@ if ($mode === 'update' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
     try {
         $pdo = db();
-        // التحديثات بتتشغل بس بعد التأكد إن ده مدير النظام
-        if (too_many_attempts($pdo)) {
+        // التحديثات بتتشغل بس بعد التأكد إن ده مدير النظام. نفس حدود صفحة الدخول: للعنوان وللبريد
+        require_once __DIR__ . '/app/modules/admin_tools.php';
+        $mail = mb_substr(strtolower(post('email')), 0, 190);
+        if (too_many_attempts($pdo) || (!device_known($mail) && throttle_count('acc', $mail, 15) >= 10)) {
             $errors[] = t('محاولات كتير غلط. استنى 15 دقيقة وجرب تاني.');
         } else {
             $st = $pdo->prepare("SELECT * FROM users WHERE email = ? AND role = 'admin' AND COALESCE(status, 'active') = 'active'");
-            $st->execute([strtolower(post('email'))]);
-            $admin = $st->fetch();
-            if (!$admin || !password_verify((string)($_POST['password'] ?? ''), $admin['password_hash'])) {
-                record_failed_attempt($pdo);
+            $st->execute([$mail]);
+            $admin = $st->fetch() ?: null;
+            $pw = $_POST['password'] ?? '';
+            if (!password_check($admin, is_string($pw) ? $pw : '')) {
+                record_failed_attempt($pdo); throttle_hit('acc', $mail);
                 $errors[] = t('الإيميل أو كلمة السر غلط، أو الحساب ده مش مدير نظام.');
             } else {
                 clear_attempts($pdo);
@@ -158,8 +161,7 @@ if ($mode === 'update' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         $removed[] = $rel;
                     }
                 }
-                session_regenerate_id(true);
-                $_SESSION['uid'] = (int)$admin['id'];
+                // لا جلسة من هنا: الدخول من صفحة الدخول وحدها
                 $pdo->prepare("INSERT INTO activity_log (user_id, action, details) VALUES (?, 'system.update', ?)")
                     ->execute([$admin['id'], $before . ' -> ' . APP_VERSION]);
                 $updateResult = ['from' => $before, 'to' => APP_VERSION, 'ran' => $ran, 'removed' => $removed];

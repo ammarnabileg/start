@@ -322,6 +322,29 @@ function tfa_direct(string $email, string $raw, bool $maint, ?string &$err = nul
 }
 /** دخل بالرمز وحده قبل قليل: يختار كلمة مرور جديدة دون الحالية التي نسيها */
 function app_in(int $uid): bool { $a = (array)($_SESSION['app_in'] ?? []); return $a && (int)$a['uid'] === $uid && time() - (int)$a['at'] < APP_IN_MIN * 60; }
+/* دعوة حساب مسجّل: تُقبل من رابطها المرسل إلى بريده. الرابط يخص شركة وحسابًا وبريدًا بعينها، ولا يعمل إلا والحساب نفسه داخل */
+function inv_sig(int $wid, int $uid, string $email, int $exp): string { return substr(hash_hmac('sha256', implode('|', ['inv', $wid, $uid, strtolower($email), $exp]), app_key()), 0, 40); }
+function inv_link(int $wid, int $uid, string $email, string $base): string
+{
+    $exp = time() + 30 * 86400; return $base . '/' . url('workspaces', ['iv' => $wid . '-' . $exp . '-' . inv_sig($wid, $uid, $email, $exp)]);
+}
+/** يفتح الرابط لصاحب الجلسة: رقم الشركة، أو 0 */
+function inv_open(string $iv, array $u): int
+{
+    if (!preg_match('/^(\d{1,10})-(\d{1,11})-([a-f0-9]{40})$/', $iv, $m) || (int)$m[2] < time() || !hash_equals(inv_sig((int)$m[1], (int)$u['id'], (string)$u['email'], (int)$m[2]), $m[3])) return 0;
+    $_SESSION['inv_ok'][(int)$m[1]] = $u['id'] . '|' . strtolower((string)$u['email']); return (int)$m[1];
+}
+function inv_ok(int $wid, array $u): bool { return hash_equals($u['id'] . '|' . strtolower((string)$u['email']), (string)($_SESSION['inv_ok'][$wid] ?? '')); }
+/** يرسل الرابط إلى بريد الحساب نفسه. العنوان من الإعدادات لا من الطلب */
+function inv_send(int $wid, array $u, string $ws): bool
+{
+    if (site_base() === '' || throttle_count('inv', (string)$u['id'], 60) >= 5) return false;
+    throttle_hit('inv', (string)$u['id']);
+    try {
+        send_mail((string)$u['email'], t('دعوة للانضمام إلى %s', $ws), '<div dir="' . (is_rtl() ? 'rtl' : 'ltr') . '" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#1f2937"><p>' . e(t('افتح الرابط لتأكيد بريدك، ثم اقبل دعوة شركة %s. إن لم تكن أنت من طلبه فتجاهل الرسالة.', $ws)) . '</p><p><a href="' . e(inv_link($wid, (int)$u['id'], (string)$u['email'], site_base())) . '" style="display:inline-block;background:#111827;color:#ffffff;border-radius:10px;padding:10px 18px;text-decoration:none">' . e(t('عرض الدعوة')) . '</a></p></div>', smtp_platform_config());
+        return true;
+    } catch (Throwable $e) { error_log('invite mail: ' . $e->getMessage()); return false; }
+}
 /** بريد لصاحب الحساب عند تغيير إعداد أمني */
 function sec_mail(array $u, string $sub, string $line): void
 {
