@@ -242,11 +242,33 @@ function mi_sig_key(int $me, string $k): string { return 'mi_sig_' . $me . '_' .
 /** اقتراح مستلمين: عملاء يحق للعضو فتحهم، وزملاؤه في الشركة */
 function mi_people(int $me, int $wid, string $q): array
 {
-    $q = trim(mb_substr($q, 0, 60)); if (mb_strlen($q) < 2) return []; $l = '%' . addcslashes($q, '%_\\') . '%'; $o = [];
-    $st = db()->prepare("SELECT u.name n, u.email e FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' AND u.id <> ? AND (u.name LIKE ? OR u.email LIKE ?) LIMIT 4"); $st->execute([$wid, $me, $l, $l]); foreach ($st->fetchAll() as $x) $o[mb_strtolower($x['e'])] = ['n' => (string)$x['n'], 'e' => (string)$x['e'], 'k' => t('زميل')];
-    if (ms_crm()) { $mg = can('crm.manage'); $st = db()->prepare("SELECT name n, email e, company c FROM crm_leads WHERE workspace_id = ? AND email LIKE '%@%' AND (name LIKE ? OR email LIKE ? OR company LIKE ?)" . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)') . ' ORDER BY id DESC LIMIT 8'); $st->execute(array_merge([$wid, $l, $l, $l], $mg ? [] : [$me]));
-        foreach ($st->fetchAll() as $x) if (filter_var($x['e'], FILTER_VALIDATE_EMAIL)) $o += [mb_strtolower($x['e']) => ['n' => (string)$x['n'], 'e' => (string)$x['e'], 'k' => (string)$x['c'] ?: t('عميل')]]; }
-    return array_slice(array_values($o), 0, 8);
+    $q = trim(mb_substr($q, 0, 60)); if ($q === '') return []; $a = addcslashes($q, '%_\\'); $l = mb_strlen($q) < 2 ? $a . '%' : '%' . $a . '%'; $o = [];
+    $add = function (array $rs, callable $k) use (&$o) { foreach ($rs as $x) if (filter_var($x['e'], FILTER_VALIDATE_EMAIL)) $o += [mb_strtolower((string)$x['e']) => ['n' => (string)$x['n'], 'e' => (string)$x['e'], 'k' => $k($x), 'lg' => mi_logo((string)$x['e'])]]; };
+    $st = db()->prepare("SELECT u.name n, u.email e FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' AND u.id <> ? AND (u.name LIKE ? OR u.email LIKE ?) LIMIT 5"); $st->execute([$wid, $me, $l, $l]); $add($st->fetchAll(), function () { return t('زميل'); });
+    if (ms_crm()) { $mg = can('crm.manage'); $st = db()->prepare("SELECT name n, email e, company c FROM crm_leads WHERE workspace_id = ? AND email LIKE '%@%' AND (name LIKE ? OR email LIKE ? OR company LIKE ?)" . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)') . ' ORDER BY (name LIKE ? OR email LIKE ?) DESC, id DESC LIMIT 8'); $st->execute(array_merge([$wid, $l, $l, $l], $mg ? [] : [$me], [$a . '%', $a . '%']));
+        $add($st->fetchAll(), function ($x) { return (string)$x['c'] ?: t('عميل'); }); }
+    if (ms_crm() && can('vendors.view')) try {
+        $st = db()->prepare("SELECT c.name n, c.email e, v.name c FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id AND v.workspace_id = c.workspace_id WHERE c.workspace_id = ? AND c.email LIKE '%@%' AND (c.name LIKE ? OR c.email LIKE ? OR v.name LIKE ?) ORDER BY (c.name LIKE ? OR c.email LIKE ? OR v.name LIKE ?) DESC, c.is_main DESC, c.id DESC LIMIT 8"); $st->execute([$wid, $l, $l, $l, $a . '%', $a . '%', $a . '%']); $add($st->fetchAll(), function ($x) { return (string)$x['c']; });
+        $st = db()->prepare("SELECT name n, email e FROM vendors WHERE workspace_id = ? AND email LIKE '%@%' AND (name LIKE ? OR email LIKE ?) ORDER BY (name LIKE ? OR email LIKE ?) DESC, id DESC LIMIT 5"); $st->execute([$wid, $l, $l, $a . '%', $a . '%']); $add($st->fetchAll(), function () { return t('مورد'); });
+    } catch (PDOException $e) { if (!in_array($e->getCode(), ['42S02', '42S22'], true)) throw $e; } // شركة لم تفتح صفحة الموردين بعد
+    return array_slice(array_values($o), 0, 16);
+}
+/** من يراسلهم صاحب الصندوق فعلًا، الأكثر والأحدث أولًا، ومع كل واحد من يُضاف معه عادةً. يُحسب عند الطلب ولا يُحفظ */
+function mi_often(int $uid, int $wid, array $box): array
+{
+    $r = uc_ms_root(uc_mail_get($box['id'], $box['em'])); $b = mn_batch($box, ['s' => $r . '/mailFolders/sentitems/messages?$top=200&$orderby=receivedDateTime%20desc&$select=toRecipients,ccRecipients,receivedDateTime', 'i' => $r . '/mailFolders/inbox/messages?$top=150&$orderby=receivedDateTime%20desc&$select=from,receivedDateTime']);
+    $o = mi_often_calc((array)($b['s']['value'] ?? []), (array)($b['i']['value'] ?? []), array_map(function ($x) { return mb_strtolower((string)$x['em']); }, mi_all($uid, $wid)), time()); $k = mi_kinds(array_column($o, 'e'));
+    foreach ($o as &$x) { $c = $k[mb_strtolower($x['e'])] ?? ''; $x['k'] = $c === 'v' ? t('مورد') : ($c === 'c' ? t('عميل') : ''); $x['lg'] = mi_logo($x['e']); } return $o;
+}
+function mi_often_calc(array $sent, array $in, array $mine, int $now): array
+{
+    $p = []; $co = []; $mine = array_flip($mine); $w = function (array $m, float $f) use ($now): float { $d = max(0, ($now - (int)strtotime((string)($m['receivedDateTime'] ?? ''))) / 86400); return $f * pow(.5, $d / 45); };
+    $add = function (array $a, float $f) use (&$p, $mine): string { $x = mi_who($a); $e = mb_strtolower($x['e']); if (isset($mine[$e]) || !filter_var($e, FILTER_VALIDATE_EMAIL) || preg_match('/^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?|notifications?)\b/', $e)) return ''; $p[$e] = $p[$e] ?? ['n' => $x['n'], 'e' => $x['e'], 's' => 0]; if ($p[$e]['n'] === $p[$e]['e']) $p[$e]['n'] = $x['n']; $p[$e]['s'] += $f; return $e; };
+    foreach ($sent as $m) { $l = []; foreach (['toRecipients' => 3, 'ccRecipients' => 2] as $k => $f) foreach (array_slice((array)($m[$k] ?? []), 0, 20) as $a) if (($e = $add((array)$a, $w($m, $f))) !== '') $l[$e] = 1; if (count($l) > 1 && count($l) < 9) foreach ($l as $a => $_) foreach ($l as $c => $_2) if ($a !== $c) $co[$a][$c] = ($co[$a][$c] ?? 0) + 1; }
+    foreach ($in as $m) $add((array)($m['from'] ?? []), $w($m, 1));
+    uasort($p, function ($a, $b) { return $b['s'] <=> $a['s']; }); $p = array_slice($p, 0, 150, true); $o = [];
+    foreach ($p as $e => $x) { $c = $co[$e] ?? []; arsort($c); $o[] = ['n' => $x['n'], 'e' => $x['e'], 'co' => array_slice(array_map('strval', array_keys(array_filter($c, function ($n) { return $n > 1; }))), 0, 4)]; }
+    return $o;
 }
 
 /** وقت الإرسال المجدول بتوقيت الشركة، ويعود بتوقيت UTC */
