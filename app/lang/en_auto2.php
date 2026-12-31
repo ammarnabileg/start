@@ -14045,4 +14045,8 @@ Here is your quote: %s
     "البقاء في الصفحة" => "Stay on page",
     "لا يوجد رقم واتساب أعمال مربوط" => "No WhatsApp Business number is connected",
     "الرقم المختار رقم تجربة، ولا تتوفر له هذه البيانات." => "The selected number is a test number, and this data isn’t available for it.",
+    "حُدّثت الآن" => "Updated just now",
+    "حُدّثت قبل %s د" => "Updated %s min ago",
+    "حُدّثت قبل %s س" => "Updated %s h ago",
+    "جارٍ التحديث" => "Updating",
 ];
