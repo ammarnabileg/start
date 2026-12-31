@@ -356,6 +356,15 @@ if ($task === 'chat') {
     $out($res);
 }
 
+// «نفّذها أمامي»: خطوات تُنفّذ في الصفحة أمام المستخدم. يصل النموذجَ أسماء الأزرار والخانات فقط
+if ($task === 'pilot') {
+    if (!ai_feature_on('assistant')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
+    $pt = function (string $k): string { return is_string($_POST[$k] ?? null) ? trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))) : ''; };
+    $goal = mb_substr($pt('goal'), 0, 1000); if ($goal === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
+    $m = pl_prompt($goal, $pt('page_title'), $pt('buttons'), $pt('fields'), $pt('done')); $once('pilot', $m[1]['content']); $free(); ai_budget_guard($aiWid);
+    try { $r = ai_chat($m, 900, 'assistant'); log_activity('ai.pilot', (string)$r['model']); $out(pl_parse((string)$r['text'])); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); }
+}
+
 // تحليلات من بيانات الشركة
 if ($task === 'insight') {
     $all = ai_insights();
@@ -457,15 +466,17 @@ if ($task === 'compose') {
     $msgs = [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => $text]];
 } else {
     if ($ctx === '') $out(['error' => t('لا توجد محادثة لاقتراح رد عليها.')], 422);
-    $sys = "You are a customer support agent for \"$brand\". Read the conversation and write ONE short, polite, helpful reply to the customer's latest message, "
+    $many = !empty($_POST['many']);
+    $sys = "You are a customer support agent for \"$brand\". Read the conversation and write " . ($many ? 'THREE different short, polite, helpful replies (each under 45 words, each taking a different direction)' : 'ONE short, polite, helpful reply') . " to the customer's latest message, "
         . "in the same language and dialect the customer uses. Never invent prices, policies or promises; if information is missing, ask a brief follow-up question. "
-        . "Return ONLY the reply text." . $guardTxt;
+        . ($many ? 'Return ONLY the three reply texts, separated by a line that contains only ---.' : 'Return ONLY the reply text.') . $guardTxt;
     $msgs = [['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "Conversation:\n" . $ctx . ($text !== '' ? "\n\nDraft to improve:\n" . $text : '')]];
 }
-$free(); $once($task, $text, $ctx); ignore_user_abort(true);
+$free(); $once($task, $text, $ctx, empty($many) ? '' : '3'); ignore_user_abort(true);
 try {
     $base = (int)ai_tasks()[$task]['max']; $r = $whole($chat($msgs, $room($base, $text, true), $base, $task), $text);
     log_activity('ai.' . $task, $r['model'] . ' · ' . (int)($r['usage']['total_tokens'] ?? 0) . ' tokens');
+    if (!empty($many)) { $l = rc_split((string)$r['text']); $l ? $out(['list' => $l]) : $out(['error' => t('لم يصل رد مفهوم من الذكاء الاصطناعي. أعد المحاولة.')], 502); }
     $out(['text' => utrim($r['text'], " \n\"'«»"), 'model' => $r['model']]);
 } catch (Throwable $e) {
     $out(['error' => $emsg($e)], $ecode($e));
