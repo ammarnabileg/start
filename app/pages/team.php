@@ -98,9 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $iq = $pdo->prepare("SELECT wu.role, u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'pending'"); $iq->execute([$wid, $uid]); $ir = $iq->fetch();
         if (!$ir || $above($ir['role'])) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
         $pdo->prepare("UPDATE workspace_users SET created_at = NOW() WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$wid, $uid]);
-        $sent = team_mail((string)$ir['email'], t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('عرض الدعوة'));
+        $sent = team_mail((string)$ir['email'], t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), inv_link($wid, $uid, (string)$ir['email'], base_url()), t('عرض الدعوة'));
         log_activity('team.resend', (string)$ir['email']);
-        flash('success', $sent ? t('جُدّدت الدعوة وأُرسلت بالبريد.') : t('جُدّدت الدعوة داخل المنصة. تعذر إرسال البريد، فأخبره بنفسك.'));
+        flash('success', $sent ? t('جُدّدت الدعوة وأُرسلت بالبريد.') : t('تعذر إرسال البريد. انسخ الرابط وأرسله بنفسك.'));
         redirect(url('team') . '#inv');
     }
     // تمديد رابط دعوة أسبوعًا
@@ -287,7 +287,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status, invited_by) VALUES (?, ?, ?, 'pending', ?)")
                     ->execute([$wid, $existing, $role, $me['id']]);
                 log_activity('team.invite', $email);
-                $sent = team_mail($email, t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('عرض الدعوة'));
+                $sent = team_mail($email, t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), inv_link($wid, (int)$existing, $email, base_url()), t('عرض الدعوة'));
                 flash($sent ? 'success' : 'error', $sent ? t('أُرسلت الدعوة إلى %s. تجدها في تبويب «الدعوات».', $email) : t('أُنشئت الدعوة إلى %s، وتعذر إرسال البريد. تجدها في تبويب «الدعوات».', $email));
             }
         } else {
@@ -747,6 +747,8 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <div class="px-5 py-3 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-2 text-sm">
               <div class="flex-1 min-w-[180px]"><b class="text-ink-900" dir="ltr"><?= e($m['email']) ?></b> · <?= e(role_label($m['role'])) ?>
                 <div class="text-xs text-ink-500"><?= $invAcc($apInv[(int)$m['id']] ?? []) ?><span class="<?= $left <= 3 ? 'text-amber-700' : '' ?>"><?= e($left > 0 ? t('تنتهي بعد %s', $plu($left, ['يوم', 'يومين', 'أيام', 'يومًا', 'day', 'days'])) : t('انتهت مهلتها. أعد إرسالها لتجديدها.')) ?></span></div></div>
+              <input type="hidden" id="pinv<?= (int)$m['id'] ?>" value="<?= e(inv_link((int)$w['id'], (int)$m['id'], (string)$m['email'], base_url())) ?>">
+              <button type="button" data-copy="#pinv<?= (int)$m['id'] ?>" class="btn-ghost !py-1.5 text-xs"><?= e(t('نسخ الرابط')) ?></button>
               <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="resend"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="btn-ghost !py-1.5 text-xs"><?= e(t('إعادة الإرسال')) ?></button></form>
               <form method="post" data-confirm="<?= e(t('إلغاء دعوة %s؟', $m['email'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_pending"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء الدعوة')) ?></button></form>
             </div>
