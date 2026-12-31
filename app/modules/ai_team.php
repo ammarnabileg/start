@@ -82,8 +82,8 @@ function ai_team_touch(int $wid, string $page): void
 /** وكيل أداة الربط الخارجي: استثناءات بالاسم، ثم القسم الذي تتبعه الأداة، فتُشعل كل أداة جديدة وكيلها دون إضافة يدوية */
 function ai_team_tool_agent(string $tool): ?string
 {
-    // فحص صامت تجريه إضافة المتصفح مع كل صفحة: ليس عملًا
-    if ($tool === 'ext_status') return null;
+    // فحص صامت تجريه إضافة المتصفح مع كل صفحة أو قبل كل رسالة: ليس عملًا
+    if (in_array($tool, ['ext_status', 'ext_wa_check'], true)) return null;
     $own = ['list_social_accounts' => 'publishing', 'publish_content_bank_item' => 'publishing', 'schedule_content_bank' => 'publishing', 'daily_brief' => 'crm', 'workspace_overview' => 'analytics', 'plan_task' => 'automation', 'create_task' => 'automation', 'run_task' => 'automation', 'list_vendors' => 'tenders', 'save_vendor' => 'tenders', 'save_vendor_contact' => 'tenders', 'delete_vendor' => 'tenders', 'list_rfq_quotes' => 'tenders', 'record_rfq_quote' => 'tenders', 'ext_text' => 'content'];
     if (isset($own[$tool])) return $own[$tool];
     return ['studio' => 'content', 'media' => 'content', 'knowledge' => 'content', 'publishing' => 'publishing', 'ads' => 'ads', 'analytics' => 'analytics', 'tenders' => 'tenders', 'competitors' => 'tenders', 'crm' => 'crm', 'automations' => 'automation', 'inbox' => 'communications'][(string)mcp_tool_module($tool)] ?? null;
