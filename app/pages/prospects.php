@@ -50,6 +50,8 @@ if (($_GET['ajax'] ?? '') === 'pick') {
     $st = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ? AND id <> ? AND (name LIKE ? OR company LIKE ?)' . ($canManage ? '' : ' AND (owner_id IS NULL OR owner_id = ' . (int)$uid . ')') . ' ORDER BY id DESC LIMIT 8'); $st->execute([$wid, (int)($_GET['not'] ?? 0), $k, $k]);
     $J(['ok' => true, 'rows' => array_map(function ($r) { return ['id' => (int)$r['id'], 'n' => (string)$r['name'], 'c' => (string)$r['company']]; }, $st->fetchAll())]);
 }
+if (($_GET['ajax'] ?? '') === 'fresh') $J(lj_fresh($wid, $uid));
+if (in_array($_GET['ajax'] ?? '', ['journey', 'net'], true)) { $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404); $J($_GET['ajax'] === 'journey' ? lj_journey($l) : lj_net($l, $uid)); }
 // بوب أب العميل: سجل التواصل والمتابعة
 if (($_GET['ajax'] ?? '') === 'lead') {
     $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404);
@@ -457,6 +459,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
       <span class="ms-auto"></span>
       <button type="button" id="pr-dups" class="pr-pill hidden"><?= ui_icon('users', 'w-4 h-4') ?><span></span></button>
       <div class="pr-view" role="group"><button type="button" data-view="list" aria-pressed="true" class="on" title="<?= e(t('قايمة')) ?>"><?= ui_icon('list', 'w-4 h-4') ?><span><?= e(t('قايمة')) ?></span></button><button type="button" data-view="board" aria-pressed="false" title="<?= e(t('لوحة المراحل')) ?>"><?= ui_icon('grid', 'w-4 h-4') ?><span><?= e(t('لوحة')) ?></span></button></div>
+      <?php if ($fn = lj_fresh_n($wid, $uid)): ?><button type="button" id="pr-deck" class="btn-ghost" data-u="<?= e(url('crm_leads')) ?>"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('راجع الجدد')) ?><b class="pr-qn"><?= $fn ?></b></button><?php endif; ?>
       <button type="button" id="pr-queue" class="btn-ghost"><?= ui_icon('phone', 'w-4 h-4') ?><?= e(t('طابور الاتصال')) ?><b class="pr-qn"></b></button>
       <?php if ($canManage || can('ads.view')): ?><button type="button" popovertarget="pr-more-menu" class="btn-ghost sl-more" aria-label="<?= e(t('المزيد')) ?>" title="<?= e(t('المزيد')) ?>"><?= ui_icon('dots', 'w-4 h-4') ?></button><div id="pr-more-menu" popover class="pr-menu"><form method="post" action="<?= e(url('crm_leads')) ?>" class="m-0 sl-sync" data-no-ajax><?= csrf_field() ?><input type="hidden" name="action" value="sync_ads"><button><span style="--c:#147A4D"><?= ui_icon('refresh', 'w-5 h-5') ?></span><b><?= e(t('مزامنة الإعلانات')) ?><small><?= e(t('هات عملاء فورمات الإعلانات الجداد')) ?></small></b></button></form></div><?php endif; ?>
     </div>
@@ -601,6 +604,9 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     <script src="assets/card-ask.js?v=<?= asset_v('assets/card-ask.js') ?>"></script>
     <script src="assets/pr-card.js?v=<?= asset_v('assets/pr-card.js') ?>"></script>
     <script src="assets/biz-cards.js?v=<?= asset_v('assets/biz-cards.js') ?>"></script>
+    <script type="application/json" id="lj-w"><?= lj_words() ?></script>
     <script src="assets/prospects-pro.js?v=<?= asset_v('assets/prospects-pro.js') ?>"></script>
+    <link rel="stylesheet" href="assets/deck.css?v=<?= asset_v('assets/deck.css') ?>"><link rel="stylesheet" href="assets/lead-journey.css?v=<?= asset_v('assets/lead-journey.css') ?>">
+    <script src="assets/deck.js?v=<?= asset_v('assets/deck.js') ?>"></script><script src="assets/lead-journey.js?v=<?= asset_v('assets/lead-journey.js') ?>"></script>
     <?php
 });
