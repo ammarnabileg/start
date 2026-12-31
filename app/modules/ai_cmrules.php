@@ -593,6 +593,12 @@ function acr_acc_ok(string $acc): bool
     return $al === null || in_array($acc, $al, true);
 }
 
+/** عنصر محفوظ لدى الخدمة: حسابه مسموح للعضو ومن حسابات هذه الشركة */
+function acr_item_ok(Zernio $z, array $it): bool
+{
+    $a = acr_item_acc($it);
+    return acr_acc_ok($a) && acc_here($z, $a);
+}
 /** معرّف الحساب في رد أو مسار من المزوّد (نص أو كائن) */
 function acr_item_acc(array $it): string
 {

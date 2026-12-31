@@ -70,10 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cur = null; $name = '';
         if ($id !== '') {
             if ($local) { $cur = acr_get($wid0, $id); $acc = (string)($cur['acc'] ?? ''); }
-            elseif ($action === 'update' || $action === 'delete' || (function_exists('acc_allowed') && acc_allowed() !== null)) { $cur = ip_automation($z, $id)['automation'] ?? null; $acc = acr_item_acc((array)$cur); }
-            else { $cur = []; $acc = null; }
+            else { $cur = ip_automation($z, $id)['automation'] ?? null; $acc = acr_item_acc((array)$cur); }
             if ($cur === null) $fail($gone, $home, 404);
-            if ($acc !== null && !acr_acc_ok($acc)) $fail(t('هذا الحساب غير متاح لك. اطلب الصلاحية من مدير الشركة.'), $home, 403);
+            if ($local ? !acr_acc_ok($acc) : !acr_item_ok($z, (array)$cur)) $fail(t('هذا الحساب غير متاح لك. اطلب الصلاحية من مدير الشركة.'), $home, 403);
             $name = (string)($cur['name'] ?? $id);
         }
         if (($json || $action === 'toggle') && $id !== '') {
@@ -157,7 +156,7 @@ if ($z) {
     $list = array_values(array_filter($list, function ($i) { return acr_acc_ok(acr_item_acc((array)$i)); }));
     $wfs = array_values(array_filter($wfs, function ($i) { return acr_acc_ok(acr_item_acc((array)$i)); }));
     $accounts = array_values(array_filter($accounts, function ($a) { return acr_acc_ok((string)($a['_id'] ?? '')); }));
-    if ($current && !acr_acc_ok(acr_item_acc($current))) { $current = null; $logs = []; }
+    if ($current && !($z && empty($current['local']) ? acr_item_ok($z, (array)$current) : acr_acc_ok(acr_item_acc($current)))) { $current = null; $logs = []; }
     // بلا اختيار: يُفتح أول رد في القائمة على الشاشات الواسعة بدل عمود فارغ
     if ($editId === '' && !$isNew && $list && !empty($list[0]['local'])) { $GLOBALS['au_auto'] = true; $current = $list[0]; $editId = (string)$current['id']; $logs = $current['recentLogs'] ?? []; }
     $missing = $editId !== '' && !$current;
