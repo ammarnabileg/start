@@ -99,6 +99,19 @@ function vendors_trash_put(int $wid, string $kind, int $id, int $uid): int
     return $tid;
 }
 
+/** نقل شخص واحد من ملف شركته إلى سلة المحذوفات */
+function vendors_trash_person(int $wid, int $id, int $uid): int
+{
+    $pdo = db(); $in = $pdo->inTransaction(); if (!$in) $pdo->beginTransaction();
+    try {
+        $q = $pdo->prepare('SELECT c.*, v.name co_nm FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id WHERE c.id = ? AND c.workspace_id = ? AND v.workspace_id = ? FOR UPDATE'); $q->execute([$id, $wid, $wid]); $c = $q->fetch(PDO::FETCH_ASSOC); $t = 0;
+        if ($c) { $nm = ((string)$c['name'] !== '' ? $c['name'] : ($c['email'] ?: $c['phone'])) . ' · ' . $c['co_nm']; unset($c['co_nm']);
+            $pdo->prepare('INSERT INTO vendor_trash (workspace_id, kind, ref_id, name, data, deleted_by) VALUES (?, ?, ?, ?, ?, ?)')->execute([$wid, 'person', $id, mb_substr($nm, 0, 255), json_encode(['row' => $c], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), $uid ?: null]); $t = (int)$pdo->lastInsertId();
+            $pdo->prepare('DELETE FROM vendor_contacts WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); }
+        if (!$in) $pdo->commit(); return $t;
+    } catch (Throwable $e) { if (!$in && $pdo->inTransaction()) $pdo->rollBack(); error_log('person trash: ' . $e->getMessage()); return 0; }
+}
+
 /** ما في السلة لهذا العضو: مدير العملاء يرى الكل، وغيره يرى ما حذفه */
 function vendors_trash_list(int $wid, int $uid, bool $mgr, int $off = 0, int $lim = 50): array
 {
@@ -118,6 +131,10 @@ function vendors_trash_back(int $wid, int $tid, int $uid, bool $mgr): string
         $no = function (string $m) use ($pdo) { $pdo->rollBack(); return $m; };
         if (!$x || (!$mgr && (int)$x['deleted_by'] !== $uid)) return $no(t('لم يعد هذا السجل في المحذوفات.'));
         $s = json_decode((string)$x['data'], true); if (!is_array($s) || empty($s['row'])) return $no(t('تعذّرت الاستعادة.'));
+        if ($x['kind'] === 'person') { $c = $s['row']; $v = $pdo->prepare('SELECT name FROM vendors WHERE id = ? AND workspace_id = ?'); $v->execute([(int)$c['vendor_id'], $wid]); $nm = $v->fetchColumn(); if ($nm === false) return $no(t('شركة هذا الشخص لم تعد موجودة. استعد الشركة أولًا.'));
+            $e = mb_strtolower(trim((string)$c['email'])); if ($e !== '') { $v = $pdo->prepare('SELECT 1 FROM vendor_contacts WHERE workspace_id = ? AND vendor_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1'); $v->execute([$wid, (int)$c['vendor_id'], $e]); if ($v->fetchColumn()) return $no(t('هذا الشخص مسجّل بالفعل في «%s».', (string)$nm)); }
+            $v = $pdo->prepare('SELECT 1 FROM vendor_contacts WHERE id = ?'); $v->execute([(int)$x['ref_id']]); if ($v->fetchColumn()) unset($c['id']); if (!empty($c['is_main'])) { $v = $pdo->prepare('SELECT 1 FROM vendor_contacts WHERE vendor_id = ? AND is_main = 1'); $v->execute([(int)$c['vendor_id']]); if ($v->fetchColumn()) $c['is_main'] = 0; }
+            crm_row_in('vendor_contacts', $c, $wid); $pdo->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([$tid]); $pdo->commit(); log_activity('vendors.contact', '#' . (int)$c['vendor_id'] . ' · ' . $x['name']); return ''; }
         $rfq = $x['kind'] === 'rfq'; $tb = $rfq ? 'vendor_rfqs' : 'vendors'; $old = (int)$x['ref_id'];
         if (!$rfq && (string)$s['row']['domain'] !== '') { $d = $pdo->prepare('SELECT name FROM vendors WHERE workspace_id = ? AND domain = ? LIMIT 1'); $d->execute([$wid, $s['row']['domain']]); $n = $d->fetchColumn(); if ($n !== false) return $no(t('الدومين مسجّل بالفعل لشركة «%s».', (string)$n)); }
         $t = $pdo->prepare("SELECT 1 FROM $tb WHERE id = ?"); $t->execute([$old]); if ($t->fetchColumn()) unset($s['row']['id']); // الرقم أخذه سجل آخر بعد إعادة تشغيل قاعدة البيانات
@@ -142,7 +159,7 @@ function vendors_trash_purge(int $wid, int $lim = 200): int
         if ($x['kind'] === 'rfq') { if (!empty($s['row']['state'])) vendors_rfq_unpin($wid, (string)$s['row']['state']);
             foreach (['vendor_rfq_ask', 'vendor_rfq_pub'] as $t2) db()->prepare("DELETE FROM $t2 WHERE rfq_id = ? AND workspace_id = ?")->execute([(int)$x['ref_id'], $wid]);
             foreach (array_merge([$s['row']['file_path'] ?? ''], array_column((array)($s['vendor_rfq_quotes'] ?? []), 'file_path')) as $p) if ($p && preg_match('#^' . $wid . '/(q_)?[a-f0-9]{32}\.[a-z0-9]{1,5}$#', (string)$p)) @unlink(UPLOADS_DIR . '/rfq/' . $p); }
-        else vendors_file_purge($wid, (int)$x['ref_id']);
+        elseif ($x['kind'] !== 'person') vendors_file_purge($wid, (int)$x['ref_id']);
         db()->prepare('DELETE FROM vendor_trash WHERE id = ?')->execute([(int)$x['id']]); $n++; }
     return $n;
 }
