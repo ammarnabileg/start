@@ -1,5 +1,5 @@
 <?php
-/** «نفّذها أمامي» والردود المقترحة: صياغة الطلب وفحص ما يعود من النموذج قبل أن يصل إلى الصفحة */
+/** «أنجزها لي» والردود المقترحة: صياغة الطلب وفحص ما يعود من النموذج قبل أن يصل إلى الصفحة */
 /** ما في كل صفحة: الاسم وحده لا يفرّق بين «الرسائل» و«البريد» */
 const PL_HINT = ['mail' => 'EMAIL: reading, searching and writing emails', 'inbox' => 'social chats only: Messenger, Instagram, WhatsApp. NOT email', 'comments' => 'comments on published posts', 'waiting' => 'chats and comments nobody answered yet', 'ms_teams' => 'Microsoft Teams chats and meetings',
     'prospects' => 'leads and customers: people with phone, stage, follow-up', 'crm' => 'target companies to sell to', 'vendors' => 'suppliers and distributors, quotes from them', 'tenders' => 'open tenders', 'tender_awards' => 'awarded contracts, who won', 'market_index' => 'market figures by country', 'competitors' => 'competitor tracking',

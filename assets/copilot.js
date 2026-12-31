@@ -215,13 +215,30 @@
   var live = el('<span class="sr-only" role="status"></span>'); panel.appendChild(live);
   function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
   C.hide = function () { setOpen(false); };
-  // «نفّذها أمامي»: يُحمَّل ملفه عند الضغط، أو لإكمال ما بدأه في الصفحة السابقة
+  // «أنجزها لي»: يُحمَّل ملفه عند الضغط، أو لإكمال ما بدأه في الصفحة السابقة
   function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { x.remove(); send.disabled = false; toast(C.err); }; document.head.appendChild(x); }
-  // «نفّذها أمامي» وضع ظاهر: يتغير شكل الخانة وزر الإرسال، والإرسال فيه تنفيذ في الصفحة لا محادثة
-  var plb = document.getElementById('cp-pl'), plOn = false, plPh = input.placeholder, plSl = send.getAttribute('aria-label') || '', plNote;
-  function plMode(on) { plOn = on; plb.setAttribute('aria-pressed', on ? 'true' : 'false'); form.classList.toggle('pl-m', on); input.placeholder = on ? C.pl.hint : plPh; send.setAttribute('aria-label', on ? C.pl.t : plSl); if (on && !plNote) { plNote = document.createElement('p'); plNote.className = 'pl-n'; plNote.setAttribute('role', 'status'); form.prepend(plNote); } if (plNote) { plNote.hidden = !on; plNote.textContent = on ? C.pl.mode : ''; } }
-  function plRun() { var q = input.value.trim(); if (!q) { input.focus(); return; } if (busy) return; send.disabled = true; pilot(function () { send.disabled = false; if (Pilot.on()) return; plMode(false); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); Pilot.go(q); }); }
-  if (plb) { plMode(false); plb.onclick = function () { if (busy) return; if (plOn) { plMode(false); input.focus(); return; } plMode(true); if (input.value.trim()) plRun(); else input.focus(); }; form.addEventListener('submit', function (e) { if (plOn) { e.preventDefault(); e.stopImmediatePropagation(); plRun(); } }, true); try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {} }
+  // «أنجزها لي»: زر ثابت أسفل منتصف الشاشة، يتسع إلى خانة كتابة مكانه، ثم ينفّذ المساعد في الصفحة
+  var pg = document.getElementById('pg');
+  if (pg) (function () {
+    var b = pg.querySelector('.pg-b'), f = pg.querySelector('.pg-f'), i = pg.querySelector('input'), tm;
+    function wide(on) { f.hidden = !on; b.hidden = on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) i.focus({ preventScroll: true }); place(); }
+    // يرتفع فوق أي شريط ثابت أو زر تحته، فلا يغطي شيئًا يُضغط
+    function place() {
+      document.documentElement.classList.toggle('pg-p', document.documentElement.scrollHeight > innerHeight + 4); pg.style.bottom = ''; if (!pg.offsetWidth) return;
+      for (var n = 0, up = 0; n < 5; n++) {
+        var r = pg.getBoundingClientRect(), hit = 0; pg.style.visibility = 'hidden';
+        [r.left + 4, r.left + r.width / 2, r.right - 4].forEach(function (x) { [r.top + 3, r.top + r.height / 2, r.bottom - 3].forEach(function (y) { var e = document.elementFromPoint(x, y), list = false; for (var a = e; a && a !== document.body; a = a.parentElement) if (a.scrollHeight > a.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(a).overflowY)) { list = true; if (a.tagName !== 'TEXTAREA' && a.clientHeight > 200 && !a.dataset.pgp) { a.dataset.pgp = 1; a.style.paddingBottom = '72px'; } break; } for (var q = e; q && q !== document.body && q.id !== 'main'; q = q.parentElement) { var ps = getComputedStyle(q).position, z = q.getBoundingClientRect(); if ((ps === 'fixed' || ps === 'sticky') && z.height < 160 && z.bottom > innerHeight - 40 || !list && !document.documentElement.classList.contains('pg-p') && q.matches('button,a,input,textarea,select,[contenteditable]') && z.height < 200) { hit = Math.max(hit, innerHeight - z.top + 8); break; } } }); });
+        pg.style.visibility = ''; if (!hit || hit > innerHeight * .5) break; up = Math.max(hit, up + 8); pg.style.bottom = up + 'px';
+      }
+      if (up > 200) pg.style.bottom = '';
+    }
+    function later() { clearTimeout(tm); tm = setTimeout(place, 250); }
+    i.placeholder = C.pl.hint; b.onclick = function () { wide(true); }; i.onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); wide(false); b.focus(); } };
+    pg.addEventListener('focusout', function () { setTimeout(function () { if (!pg.contains(document.activeElement) && !i.value.trim()) wide(false); }, 150); });
+    pg.addEventListener('submit', function (e) { e.preventDefault(); var q = i.value.trim(); if (!q) return i.focus(); pilot(function () { if (Pilot.on()) return; i.value = ''; wide(false); Pilot.go(q); }); });
+    place(); setTimeout(place, 1200); addEventListener('resize', later); addEventListener('scroll', later, { passive: true }); document.addEventListener('click', later);
+    try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {}
+  })();
   function setOpen(on) {
     if (!on && window.VoiceCall) VoiceCall.close(); if (on && mic && C.vl) vlLoad();
     if (on && !isOpen()) opener = document.activeElement; var inside = panel.contains(document.activeElement);
