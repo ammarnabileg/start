@@ -14037,4 +14037,10 @@ Here is your quote: %s
     "الانتقال إلى %s" => "Switch to %s",
     "محادثات هذه الشركة" => "This company's conversations",
     "منشورات هذه الشركة" => "This company's posts",
+    "تغيّرت هذه البيانات على Google بعد أن فتحت الصفحة" => "This information changed on Google after you opened the page",
+    "آخر من حفظها من المنصة: %s." => "Last saved from the platform by: %s.",
+    "لم نحفظ شيئًا، وما كتبته باقٍ في الصفحة. قارن ثم اختر النسخة التي تبقى." => "Nothing was saved, and your text is still on the page. Compare the two, then choose which version to keep.",
+    "ستفقد ما لم تحفظه في: %s" => "You will lose unsaved changes in: %s",
+    "المغادرة بلا حفظ" => "Leave without saving",
+    "البقاء في الصفحة" => "Stay on page",
 ];
