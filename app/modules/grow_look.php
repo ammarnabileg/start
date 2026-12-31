@@ -26,8 +26,9 @@ function grow_look_send(string $who): void
     $k = 'glook_' . sha1($host . '|' . (int)parse_url($u, PHP_URL_PORT)); $d = mi_cache_get($k, 86400);
     if (!is_array($d)) {
         if (throttle_count('glook', $who, 1439) >= 10 || !grow_take('look', 500)) $out(429, ['error' => gr_l('وصلت إلى حد التجربة اليوم. حاول غدًا.', 'You have reached today’s limit. Try again tomorrow.')]);
-        throttle_hit('glook', $who); $d = sess_free(function () use ($u) { return grow_look($u); }) ?? ['color' => '', 'logo' => '', 'name' => '']; mi_cache_put($k, $d);
+        throttle_hit('glook', $who); $d = sess_free(function () use ($u) { return grow_look($u); }) ?? ['color' => '', 'logo' => '', 'name' => '', 'no' => 1]; mi_cache_put($k, $d);
     }
+    if (!empty($d['no'])) $out(404, ['error' => gr_l('هذا الموقع لا يسمح بقراءته آليًّا. يمكنك متابعة التحليل كالمعتاد.', 'This site does not allow automated reading. You can still run the analysis.')]);
     if ($d['color'] === '' && $d['logo'] === '') $out(404, ['error' => gr_l('لم نجد لونًا أو شعارًا واضحًا في هذا الموقع.', 'We could not find a clear color or logo on this site.')]);
     $out(200, $d);
 }

@@ -12,7 +12,7 @@ function peek_lead(array $l): array
 function peek_vendor(int $wid, array $v): array
 {
     $q = db()->prepare('SELECT COUNT(*) FROM vendor_contacts WHERE workspace_id = ? AND vendor_id = ?'); $q->execute([$wid, (int)$v['id']]); $n = (int)$q->fetchColumn(); $r = []; $st = vendors_st_names();
-    if (trim((string)($v['brief'] ?? '')) !== '' && ($b = json_decode((string)$v['brief'], true)) && is_string($tx = ($b['desc'] ?? '') ?: ($b['about'] ?? '')) && trim($tx) !== '') $r[] = [t('نبذة'), mb_strimwidth(preg_replace('/\s+/u', ' ', trim($tx)), 0, 140, '…'), 1];
+    if ($b = vb_own($v['brief'] ?? '')) $r[] = [t('نبذة'), mb_strimwidth(preg_replace('/\s+/u', ' ', trim(explode('Within our services:', $b['t'])[0])), 0, 160, '…'), 1];
     if ($n) $r[] = [t('الأشخاص'), (string)$n, 0];
     if ((string)$v['domain'] !== '') $r[] = [t('الموقع'), (string)$v['domain'], 1];
     return ['ok' => true, 'k' => empty($v['is_vendor']) && !empty($v['is_dist']) ? t('موزّع') : t('مورد'), 'name' => (string)$v['name'], 'sub' => '', 'st' => (string)($st[$v['status'] ?? ''] ?? ''), 'rows' => $r, 'tel' => (string)($v['phone'] ?? ''), 'mail' => (string)($v['email'] ?? ''), 'wa' => '', 'img' => (string)$v['domain'] !== '' ? url('vendors', ['ajax' => 'logo', 'id' => (int)$v['id']]) : '', 'url' => url('vendors') . '#v=' . (int)$v['id']];
