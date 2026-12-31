@@ -129,6 +129,7 @@ function user_delete(int $uid): ?string
         // محادثاته مع المساعد الذكي تُحذف مع حسابه
         if (setting('copilot_db_v1', '') === '1') { $pdo->prepare('DELETE m FROM copilot_msgs m JOIN copilot_convs c ON c.id = m.conv_id WHERE c.user_id = ?')->execute([$uid]); $pdo->prepare('DELETE FROM copilot_convs WHERE user_id = ?')->execute([$uid]); }
         if (setting('copilot_acts_v1', '') === '1') $pdo->prepare('DELETE FROM copilot_acts WHERE user_id = ?')->execute([$uid]);
+        gr_keep_drop($uid);
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
         $pdo->commit();
         return null;

@@ -173,6 +173,42 @@ function gr_clean($v)
     $v = (string)preg_replace(['/\*\*|__/', '/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]/u', '/[ \t]{2,}/', '/^[ \t]+|[ \t]+$/m'], ['', '', ' ', ''], $v); return trim($v);
 }
 
+/* ---------- حفظ التقرير لصاحبه حتى تُفعَّل شركته: صف واحد لكل حساب، ويُحذف بعد 90 يومًا أو بعد نقله ---------- */
+const GR_KEEP_DAYS = 90;
+function gr_keep_on(): bool { return setting('grow_keep_db', '') === '1'; } // لا استعلام قبل أول حفظ
+function gr_keep_db(): void
+{
+    if (gr_keep_on()) return;
+    $got = (int)db()->query("SELECT GET_LOCK('grow_keep_db', 10)")->fetchColumn() === 1; if (!$got) throw new RuntimeException('grow_keep_db: busy');
+    try {
+        $v = db()->query("SELECT value FROM settings WHERE name = 'grow_keep_db'")->fetchColumn(); if ((string)$v === '1') { $GLOBALS['__settings']['grow_keep_db'] = '1'; return; } // أنشأه طلب آخر أثناء الانتظار
+        db()->exec('CREATE TABLE IF NOT EXISTS grow_reports (user_id INT UNSIGNED NOT NULL PRIMARY KEY, workspace_id INT UNSIGNED NULL, data MEDIUMTEXT NOT NULL, saved_at DATETIME NOT NULL, INDEX s (saved_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+        save_setting('grow_keep_db', '1');
+    } finally { db()->query("SELECT RELEASE_LOCK('grow_keep_db')")->fetchColumn(); }
+}
+/** يحفظ تقرير الجلسة لصاحبها، ويربطه بالشركة التي طلبها. أسماء الأشخاص لا تُحفظ. فشله لا يوقف الصفحة */
+function gr_keep(int $uid, ?array $G, ?int $wid = null): void
+{
+    if ($uid <= 0 || !empty($_SESSION['impersonator'])) return;
+    try {
+        if ($G) {
+            $G['ppl'] = []; $j = json_encode($G, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); $h = md5($uid . '|' . $j);
+            if ($j !== false && strlen($j) < 400000 && ($_SESSION['grow_kept'] ?? '') !== $h) { gr_keep_db();
+                db()->prepare('DELETE FROM grow_reports WHERE saved_at < UTC_TIMESTAMP() - INTERVAL ' . GR_KEEP_DAYS . ' DAY')->execute();
+                db()->prepare('INSERT INTO grow_reports (user_id, data, saved_at) VALUES (?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE data = VALUES(data), saved_at = VALUES(saved_at)')->execute([$uid, $j]); $_SESSION['grow_kept'] = $h; }
+        }
+        if ($wid && gr_keep_on()) db()->prepare('UPDATE grow_reports SET workspace_id = ? WHERE user_id = ?')->execute([$wid, $uid]);
+    } catch (Throwable $e) { error_log('grow keep: ' . $e->getMessage()); }
+}
+/** تقرير هذا الحساب المحفوظ: [التقرير، رقم الشركة المرتبط بها أو 0]، أو null */
+function gr_kept(int $uid): ?array
+{
+    if ($uid <= 0 || !gr_keep_on() || !empty($_SESSION['impersonator'])) return null;
+    try { $q = db()->prepare('SELECT data, workspace_id FROM grow_reports WHERE user_id = ? AND saved_at > UTC_TIMESTAMP() - INTERVAL ' . GR_KEEP_DAYS . ' DAY'); $q->execute([$uid]); $r = $q->fetch(PDO::FETCH_ASSOC); } catch (Throwable $e) { error_log('grow kept: ' . $e->getMessage()); return null; }
+    $G = $r ? json_decode((string)$r['data'], true) : null; return is_array($G) && isset($G['v3']) ? [$G, (int)$r['workspace_id']] : null;
+}
+function gr_keep_drop(int $uid): void { if ($uid > 0 && gr_keep_on()) db()->prepare('DELETE FROM grow_reports WHERE user_id = ?')->execute([$uid]); }
+
 /** أهم الخطوات من نتائج الزائر نفسه: [أيقونة، العنوان، السبب، القسم] */
 function gr_next(array $G): array
 {
