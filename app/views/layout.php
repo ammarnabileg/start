@@ -360,6 +360,7 @@ $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use')
 <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
 <script src="assets/fx.js?v=<?= asset_v('assets/fx.js') ?>" defer></script>
 <script src="assets/fx-forms.js?v=<?= asset_v('assets/fx-forms.js') ?>" defer></script>
+<link rel="stylesheet" href="assets/motion.css?v=<?= asset_v('assets/motion.css') ?>"><script src="assets/motion.js?v=<?= asset_v('assets/motion.js') ?>" defer></script>
 <?php if ($curWs && in_array($active, ['inbox', 'comments', 'crm_leads', 'automations', 'wa_templates', 'broadcasts'], true) && function_exists('kb_profile_snips') && ($kbp = kb_profile_snips())): ?>
 <script>window.KBP = <?= json_encode(['items' => $kbp, 'btn' => t('من ملف الشركة'), 'edit' => t('عدّل ملف الشركة'), 'url' => url('knowledge')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="assets/kb-snips.js?v=<?= asset_v('assets/kb-snips.js') ?>" defer></script>

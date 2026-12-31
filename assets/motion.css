@@ -1,0 +1,30 @@
+/* حركات المنصة المشتركة. كلها جواب عن فعل المستخدم، وتتوقف مع «تقليل الحركة» */
+@media (prefers-reduced-motion:no-preference){
+/* مؤشر القائمة ينزلق بين الصفحات */
+#nv .nav-on{position:relative}#nv .nav-on::before{content:"";position:absolute;inset-block:22%;inset-inline-start:-.35rem;width:3px;border-radius:3px;background:rgb(var(--brand-600));view-transition-name:vt-nav}
+::view-transition-group(vt-nav){animation-duration:.3s;animation-timing-function:cubic-bezier(.2,.9,.25,1)}::view-transition-old(vt-nav),::view-transition-new(vt-nav){height:100%}
+/* الوضع الداكن ينتشر كدائرة */
+html.mo-th :is(#sidebar,body>header,#nv .nav-on::before),html.mo-th #nv .nav-on::before{view-transition-name:none!important}
+html.mo-th *,html.mo-th ::before,html.mo-th ::after{transition:none!important}
+html.mo-th::view-transition-old(root){animation:none!important}html.mo-th::view-transition-new(root){animation:moTh .5s cubic-bezier(.4,0,.2,1) both!important}@keyframes moTh{from{clip-path:circle(0 at var(--tx) var(--ty))}to{clip-path:circle(var(--tr) at var(--tx) var(--ty))}}
+/* زر الحفظ يستدير أثناء العمل */
+.btn-primary{transition-property:color,background-color,border-color,box-shadow,transform,border-radius}.btn-primary[aria-busy=true]{border-radius:99px}
+input.ui-switch::after{transition:inset-inline-start .24s cubic-bezier(.3,1.5,.5,1)}
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch])):checked::after{animation:moCk .24s cubic-bezier(.3,.9,.4,1) both}
+@keyframes moCk{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+.mo-er{animation:moEr .22s cubic-bezier(.16,1,.3,1) both}@keyframes moEr{from{opacity:0;transform:translateY(-6px)}}
+}
+/* خانة الاختيار: تُرسم علامتها */
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch])){appearance:none;-webkit-appearance:none;position:relative;display:inline-block;flex:none;width:1.1rem;height:1.1rem;border:1.5px solid rgb(var(--ink-500));border-radius:5px;background:rgb(var(--surface));vertical-align:-.2em;cursor:pointer}
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch])):is(:checked,:indeterminate){background:#078248;border-color:#078248}
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch]))::after{content:"";position:absolute;inset:0;background:center/86% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");opacity:0}
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch])):checked::after{opacity:1}
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch])):indeterminate::after{opacity:1;clip-path:none;background:linear-gradient(#fff,#fff) center/55% 2px no-repeat}
+:where(input[type=checkbox]:not(.ui-switch,.tg,.sr-only,.peer,.appearance-none,[role=switch])):disabled{opacity:.5;cursor:not-allowed}
+@media (forced-colors:active){:where(input[type=checkbox]){appearance:auto;-webkit-appearance:auto}:where(input[type=checkbox])::after{display:none}}
+/* عناصر مؤقتة ترسمها motion.js */
+.mo-x{position:fixed;z-index:120;pointer-events:none;display:grid;place-items:center;overflow:hidden;box-sizing:border-box}.mo-ok{background:#078248;color:#fff}.mo-ok svg{width:20px;height:20px}
+.mo-tl{position:absolute!important;bottom:0;left:0;height:2px;min-height:0!important;padding:0!important;border:0!important;border-radius:2px;background:rgb(var(--brand-600));transform-origin:0 50%;pointer-events:none}.mo-ta>*{border-bottom-color:transparent!important}
+.mo-er{display:block;flex-basis:100%;margin:.35rem 0 0;font-size:.82rem;line-height:1.6;font-weight:500;color:#b91c1c}.dark .mo-er{color:#fca5a5}
+.mo-rg{flex:none;width:18px;height:18px;transform:rotate(-90deg)}.mo-rg circle{fill:none;stroke:currentColor;stroke-width:3}.mo-rg circle:first-child{opacity:.25}
+.mo-pg{position:relative;height:4px;margin:0 0 .9rem;border-radius:4px;background:rgb(var(--ink-200));overflow:hidden}.mo-pg i{position:absolute;inset:0;border-radius:4px;background:rgb(var(--brand-600));transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform .45s cubic-bezier(.2,.8,.2,1)}[dir=rtl] .mo-pg i{transform-origin:100% 50%}@media (prefers-reduced-motion:reduce){.mo-pg i{transition:none}}

@@ -179,7 +179,7 @@ function auth_input(string $name, string $label, string $type = 'text', string $
 
     $described = array_filter([$hint !== '' ? $id . '-hint' : '', $isNew ? $id . '-rules' : '', $id . '-msg']);
     $attrs = ' id="' . e($id) . '" type="' . e($type) . '" name="' . e($name) . '" value="' . e($value) . '" required autocomplete="' . e($ac) . '"'
-        . ' class="input auth-input"' . ($ltr ? ' dir="ltr"' : '')
+        . ' class="input auth-input" placeholder=" "' . ($ltr ? ' dir="ltr"' : '')
         . ($type === 'email' ? ' inputmode="email"' : '')
         . ($type === 'email' || $isPw ? ' autocapitalize="none" autocorrect="off" spellcheck="false"' : '')
         . ($isNew ? ' minlength="8" data-min="8"' : '')

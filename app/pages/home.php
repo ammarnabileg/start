@@ -141,7 +141,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <?php if ($hb): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName . ' · ' . $title) ?>"><meta property="og:description" content="<?= e($desc) ?>">
 <script>document.documentElement.classList.add('js');</script>
-<link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>">
+<link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-motion.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/motion.css')) ?>">
 <?= grow_picker_css() ?>
 <noscript><style>#studio,#sales,#inbox,#assistant,#journey{display:none}</style></noscript>
 </head>
@@ -159,19 +159,32 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 
 <section class="hn-hero hn-w">
   <h1><?= $ar ? 'نظام تشغيل نمو الأعمال <span>بالذكاء الاصطناعي</span>' : 'The AI-powered <span>Business Growth OS</span>' ?></h1>
+  <p class="hn-rot"><?php foreach ([$l('فرص أكثر', 'More opportunities'), $l('عملاء أكثر', 'More customers'), $l('مبيعات أكثر', 'More sales')] as $i => $w): ?><span<?= $i ? ' hidden' : '' ?>><?= e($w) ?></span><?php endforeach; ?></p>
   <p><?= e($desc) ?></p>
   <?php if ($growOn): $form('a'); ?><p class="hn-note"><?= e($l('بلا تسجيل. تقرير بمنافسات في مجالك، وشركات قد تشتري منك، وفحص لموقعك.', 'No sign-up. A report with tenders in your field, companies that may buy from you, and a check of your site.')) ?></p><?php else: ?><a class="hn-b hn-big" href="<?= e($reg) ?>"><?= e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) ?></a><?php endif; ?>
 </section>
 
 <section class="hn-w hn-demo" id="journey" aria-labelledby="h-j">
   <div class="hn-dh"><h2 id="h-j"><?= e($l('جرّبه: فرصة واحدة من الاكتشاف إلى البيع', 'Try it: one opportunity, from discovery to sale')) ?></h2>
-    <div class="hn-seg" role="group" aria-label="<?= e($l('نشاط الشركة', 'Business type')) ?>" id="jInd"><?php foreach ($ind as $i => $x): ?><button type="button" aria-pressed="<?= $i ? 'false' : 'true' ?>" data-i="<?= $i ?>"><?= e($x['n']) ?></button><?php endforeach; ?></div></div>
+    <div class="hn-seg" role="group" aria-label="<?= e($l('نشاط الشركة', 'Business type')) ?>" id="jInd"><?php foreach ($ind as $i => $x): ?><button type="button" aria-pressed="<?= $i ? 'false' : 'true' ?>" data-i="<?= $i ?>"><?= e($x['n']) ?></button><?php endforeach; ?></div><button type="button" class="hm-play" id="jPlay" hidden data-play="<?= e($l('شاهد المثال يعمل', 'Watch it run')) ?>" data-stop="<?= e($l('إيقاف العرض', 'Stop')) ?>"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span></span></button></div>
   <div class="hn-climb" role="tablist" aria-label="<?= e($l('مراحل الفرصة', 'Opportunity stages')) ?>" id="jTabs"><?php foreach ($steps as $i => $s): ?><button type="button" role="tab" id="jt<?= $i ?>" aria-controls="jPane" aria-selected="<?= $i ? 'false' : 'true' ?>" tabindex="<?= $i ? -1 : 0 ?>" style="--n:<?= $i ?>"><?= $ic($P[$s[0]]) ?><span><?= e($s[1]) ?></span></button><?php endforeach; ?></div>
   <div class="hn-win"><div class="hn-main" id="jPane" role="tabpanel" aria-labelledby="jt0"></div><aside><h3><?= e($l('سجل الفرصة', 'Opportunity record')) ?></h3><ol id="jLog"></ol><p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p></aside></div>
   <p class="sr-only" aria-live="polite" id="say"></p>
 </section>
 
-<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2><ul><?php foreach ($nets as $n): ?><li class="hn-n-<?= e($n) ?>" title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul></div></section>
+<section class="hn-nets"><div class="hn-w"><h2><?= e($l('انشر وتواصل على منصاتك', 'Publish and reply on your platforms')) ?></h2>
+  <div class="hm-hub"><?php foreach (array_chunk($nets, max(1, (int)ceil(count($nets) / 2))) as $g => $half): if ($g === 1): ?><div class="hm-mid" aria-hidden="true"><?= $logo(34) ?></div><?php endif; ?><ul><?php foreach ($half as $n): ?><li class="hn-n-<?= e($n) ?>" title="<?= e($pn = platform_label($n)) ?>"><?= platform_icon($n, 'hn-ni') ?><span class="sr-only"><?= e($pn) ?></span></li><?php endforeach; ?></ul><?php endforeach; ?></div></div></section>
+
+<section class="hm-story" id="story"><div class="hn-w">
+  <h2><?= e($l('كيف تصبح الفرصة صفقة', 'How an opportunity becomes a deal')) ?></h2><p class="hn-lead"><?= e($l('سجل واحد يرافق الفرصة من أول ظهورها حتى إغلاقها.', 'One record follows the opportunity from the day it appears until it closes.')) ?></p>
+  <div class="hm-dots" aria-hidden="true"><?php $sto = [
+    [$l('فرصة', 'Opportunity'), $l('منافسة جديدة تطابق نشاطك ظهرت اليوم.', 'A new tender that fits your business appeared today.'), $l('تطابق 92%', '92% match')],
+    [$l('عرض سعر', 'Quote'), $l('جهّزت العرض من أسعار مورّديك وأرسلته برابط.', 'You prepared the quote from supplier prices and sent it as a link.'), $l('84,000 ر.س', 'SAR 84,000')],
+    [$l('رد العميل', 'Customer reply'), $l('فتح العميل العرض وسأل عن موعد التسليم، والرد المقترح جاهز.', 'The customer opened it and asked about delivery. A suggested reply is ready.'), $l('الرد خلال 6 دقائق', 'Answered in 6 minutes')],
+    [$l('صفقة', 'Deal'), $l('وافق العميل، وسُجّل المصدر الذي جاء منه.', 'The customer accepted, and the source they came from is recorded.'), $l('تم البيع', 'Won')],
+  ]; foreach ($sto as $x): ?><span><?= e($x[0]) ?></span><?php endforeach; ?></div>
+  <ol><?php foreach ($sto as $x): ?><li class="hm-st"><b><?= e($x[0]) ?></b><p><?= e($x[1]) ?></p><span class="v"><?= e($x[2]) ?></span><p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p></li><?php endforeach; ?></ol>
+</div></section>
 
 <section class="hn-w hn-sec hn-two" id="market">
   <div><h2><?= e($l('اعرف أين ينفق السوق قبل أن تتحرك', 'See where the market is spending before you move')) ?></h2>
@@ -218,7 +231,8 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 
 <section class="hn-soft" id="services"><div class="hn-w hn-sec">
   <h2><?= e($l('كل خدمات المنصة', 'Everything in the platform')) ?></h2>
-  <div class="hn-find"><label class="sr-only" for="fQ"><?= e($l('ابحث في الخدمات', 'Search services')) ?></label><input id="fQ" type="search" placeholder="<?= e($l('ابحث: واتساب، عروض أسعار، تقارير', 'Search: WhatsApp, quotes, reports')) ?>"><div class="hn-seg" id="fC" role="group" aria-label="<?= e($l('الأقسام', 'Categories')) ?>"><button type="button" data-c="" aria-pressed="true"><?= e(t('الكل')) ?></button><?php foreach ($pil as $k => $n): ?><button type="button" data-c="<?= $k ?>" aria-pressed="false"><?= e($n) ?></button><?php endforeach; ?></div></div>
+  <ul class="hm-stack"><?php $n = 0; foreach ($pil as $k => $x): $mine = array_column(array_filter($svc, function ($s) use ($k) { return $s[0] === $k; }), 1); ?><li style="--i:<?= $n++ ?>"><span class="ic"><?= $ic($P[$k]) ?></span><div><h3><?= e($x) ?></h3><p><?= e(implode($ar ? '، ' : ', ', array_slice($mine, 0, 5))) ?></p></div><a class="hn-b" href="#svcList" data-go="<?= $k ?>" aria-label="<?= e($l('خدمات', 'Services in') . ' ' . $x) ?>"><?= e($l('اعرض الخدمات', 'See services')) ?></a></li><?php endforeach; ?></ul>
+  <div class="hn-find" id="svcList"><label class="sr-only" for="fQ"><?= e($l('ابحث في الخدمات', 'Search services')) ?></label><input id="fQ" type="search" placeholder="<?= e($l('ابحث: واتساب، عروض أسعار، تقارير', 'Search: WhatsApp, quotes, reports')) ?>"><div class="hn-seg" id="fC" role="group" aria-label="<?= e($l('الأقسام', 'Categories')) ?>"><button type="button" data-c="" aria-pressed="true"><?= e(t('الكل')) ?></button><?php foreach ($pil as $k => $n): ?><button type="button" data-c="<?= $k ?>" aria-pressed="false"><?= e($n) ?></button><?php endforeach; ?></div></div>
   <ul class="hn-svc" id="fL"><?php foreach ($svc as $s): ?><li data-c="<?= $s[0] ?>"><?= $ic($P[$s[0]]) ?><div><h3><?= e($s[1]) ?></h3><p><?= e($s[2]) ?></p></div></li><?php endforeach; ?></ul>
   <p class="hn-no" id="fN" hidden><?= e($l('لا توجد خدمة بهذا الاسم. جرّب كلمة أخرى أو اختر «الكل».', 'No service matches. Try another word or choose “All”.')) ?></p>
 </div></section>
@@ -234,7 +248,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <div><h3><?= e(t('الحساب')) ?></h3><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></div>
 </div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwf" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></div></div></footer>
 <script type="application/json" id="hd"><?= json_encode($D, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-<?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
+<?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/home-motion.js', 'assets/motion.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
 <?php endforeach; ?>
 </body>
 </html>

@@ -34,8 +34,8 @@
   pane.addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.ch) { ch[b.dataset.ch] = ch[b.dataset.ch] ? 0 : 1; b.setAttribute('aria-pressed', ch[b.dataset.ch] ? 'true' : 'false'); sums(); }
-    else if ('re' in b.dataset) { done = st = 0; sent = ''; draw(); pane.querySelector('[data-nx]').focus(); }
-    else if ('nx' in b.dataset) { $('say').textContent = X.log[st]; if (st < 4) go(st + 1); else { done = 5; draw(true); } (pane.querySelector('[data-nx],[data-re]')).focus({ preventScroll: true }); }
+    else if ('re' in b.dataset) { done = st = 0; sent = ''; draw(); if (!pane.dataset.auto) pane.querySelector('[data-nx]').focus(); }
+    else if ('nx' in b.dataset) { var auto = pane.dataset.auto; if (!auto) $('say').textContent = X.log[st]; if (st < 4) go(st + 1); else { done = 5; draw(true); } if (!auto) pane.querySelector('[data-nx],[data-re]').focus({ preventScroll: true }); }
   });
   tabs.forEach(function (b, i) { b.onclick = function () { go(i); }; b.onkeydown = function (ev) { var r = document.documentElement.dir === 'rtl' ? -1 : 1, k = ev.key === 'ArrowRight' ? i + r : ev.key === 'ArrowLeft' ? i - r : ev.key === 'Home' ? 0 : ev.key === 'End' ? 4 : -1; if (ev.key.indexOf('Arrow') && ev.key !== 'Home' && ev.key !== 'End' || k < 0 || k > 4) return; ev.preventDefault(); go(k); tabs[k].focus(); }; });
   pick($('jInd'), function (b) { ind = +b.dataset.i; done = st = 0; sent = ''; draw(); }); draw();
