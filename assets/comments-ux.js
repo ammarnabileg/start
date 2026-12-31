@@ -139,6 +139,7 @@
     var paint = function () { var pr = th.parentNode.getBoundingClientRect(), tr = th.getBoundingClientRect(); jump.style.bottom = Math.max(12, pr.bottom - tr.bottom + 12) + 'px'; jump.classList.toggle('hidden', near() || th.scrollHeight <= th.clientHeight + 80); jump.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' + (unseen ? '<b>' + unseen + '</b>' : ''); jump.title = unseen ? U.newC.replace('%s', unseen) : U.latest; jump.setAttribute('aria-label', jump.title); jump.classList.toggle('new', !!unseen); };
     // خانة الرد سطر واحد حتى يبدأ الموظف بالكتابة: المساحة للتعليقات. تُطوى بالضغط خارجها وهي فارغة، لا عند فقد التركيز كي لا يتحرك زر تحت المؤشر
     var rf = $('#replyForm'), rt = rf && rf.querySelector('textarea'), fold = function () { rf.classList.toggle('mini', !rt.value.trim() && !$('#replyTo').value && document.activeElement !== rt); };
+    if (rt && rt.offsetWidth < 330) rt.placeholder = rt.getAttribute('aria-label') + '...'; // خانة ضيقة: النص الكامل يُقص
     if (rt) { fold(); rt.addEventListener('focus', function () { rf.classList.remove('mini'); }); rt.addEventListener('input', function () { rf.classList.remove('mini'); });
       if (window.MutationObserver) new MutationObserver(function () { if ($('#replyTo') && $('#replyTo').value) rf.classList.remove('mini'); }).observe($('#replyHint'), { attributes: true, subtree: true, childList: true });
       if (!document.__cmFold) { document.__cmFold = 1; document.addEventListener('click', function (e) { var f = $('#replyForm'), x = f && f.querySelector('textarea'); if (!x || f.contains(e.target) || !e.target.closest('#thread') || e.target.closest('button,a,input,label')) return; if (!x.value.trim() && !$('#replyTo').value) f.classList.add('mini'); }); } }
@@ -224,4 +225,13 @@
   function run() { [setupList, setupThread, decorateCompose, decorateThread, markDrafts, instant].forEach(function (f) { try { f(); } catch (e) { console.error('cmux ' + f.name + ': ' + e.message); } }); }
   run();
   new MutationObserver(function () { if (tm) return; tm = setTimeout(function () { tm = null; run(); }, 80); }).observe(document.querySelector('[data-live-root]') || document.body, { childList: true, subtree: true });
+  /* القائمة والتعليقات إلى آخر الشاشة، وزر «أنجزها لي» تحت القائمة لا فوق خانة الرد */
+  var fit = function () { var b = $('#cmx'), h = document.documentElement; if (!b) return; h.style.setProperty('--ibt', Math.round(b.getBoundingClientRect().top + window.scrollY) + 'px'); var l = $('#cmx>.card'); if (l && l.offsetWidth) { var r = l.getBoundingClientRect(); h.style.setProperty('--ibl', Math.round(r.left + r.width / 2) + 'px'); } };
+  fit(); window.addEventListener('resize', fit); if (window.ResizeObserver) { var fo = new ResizeObserver(fit); ['.pg-head', '#main'].forEach(function (q) { var x = $(q); if (x) fo.observe(x); }); }
+  /* تكبر خانة الرد فيصغر ما فوقها: يبقى آخر تعليق ظاهرًا لمن كان في آخر القائمة */
+  var keepEnd = function () { var t = $('#thread'); if (!t || t.__ke || !window.ResizeObserver) return; t.__ke = 1; var gap = function () { return t.scrollHeight - t.scrollTop - t.clientHeight; }, by = 0, h = t.clientHeight, end = gap() < 40, stick = function () { t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); };
+    ['wheel', 'touchmove', 'pointerdown', 'keydown'].forEach(function (k) { t.addEventListener(k, function () { by = Date.now(); }, { passive: true }); });
+    t.addEventListener('scroll', function () { var g = gap(), me = Date.now() - by < 1500; if (me) end = g < 40; else if (g < 2) end = true; else if (end && document.activeElement && document.activeElement.closest('#replyForm')) stick(); }, { passive: true });
+    new ResizeObserver(function () { if (t.clientHeight !== h) { h = t.clientHeight; if (end) stick(); } }).observe(t); };
+  document.addEventListener('focusin', function (e) { if (e.target.closest && e.target.closest('#replyForm')) keepEnd(); });
 })();

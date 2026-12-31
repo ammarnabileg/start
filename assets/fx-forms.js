@@ -181,6 +181,7 @@ window.fxFirst = function (name) {
     fetch(act, { method: 'POST', body: fd, credentials: 'same-origin', redirect: 'follow', headers: { 'X-Fx': '1' } }).then(function (r) {
       var ct = r.headers.get('content-type') || '';
       if (r.status === 401) { finish(); return; } // نافذة انتهاء الجلسة في head.php، والنص باقٍ
+      if (r.status === 409 && r.redirected) { location.href = r.url; return; } // تغيّرت الشركة المفتوحة بهذا الحفظ نفسه: ننتقل إلى صفحتها
       if (/json/.test(ct)) return r.json().then(function (j) { finish(); if (j && (j.error || j.ok === false)) toast(j.error || j.message, 'error'); else toast(j && j.message ? j.message : (window.T && T.saved) || '✓'); });
       return r.text().then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html'), nm = doc.getElementById('main');

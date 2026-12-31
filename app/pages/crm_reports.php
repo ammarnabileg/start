@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $camp = crm_report_campaigns($from, $to, true); if ($camp['err']) throw new CrmException($camp['err']);
                 $now = array_column($camp['rows'], 'budget', 'id');
                 if ($a === 'bshift_undo') {
-                    $last = crm_bshift_log()[0] ?? null;
+                    $last = crm_bshift_log($camp['ids'])[0] ?? null;
                     if (!$last || $last['kind'] !== 'apply' || (string)($_POST['at'] ?? '') !== (string)$last['at']) throw new CrmException(t('لا يوجد تغيير يمكن التراجع عنه.'));
                     [$ok, $fail] = crm_bshift_apply(array_map(function ($ch) { return ['from' => $ch['to'], 'to' => $ch['from']] + $ch; }, $last['items']), 'undo', $now);
                     if ($ok) flash('success', t('عدد الحملات التي عادت ميزانيتها كما كانت: %s.', count($ok)));
@@ -301,7 +301,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($pq, 
       <p class="text-[11px] text-ink-500 mt-2"><?= e(t('يُربط العميل بحملته عند جلبه من نماذج الإعلانات في صفحة العملاء. المبيعات من قيمة الصفقات المكسوبة. تُحدَّث أرقام الصرف كل 10 دقائق.')) ?></p></section>
     <?php endif; ?>
 
-    <?php if ($canManage && $camp['rows']): $bc = crm_bshift_cfg(); $blog = crm_bshift_log(); $canSpend = can('ads.spend'); ?>
+    <?php if ($canManage && $camp['rows']): $bc = crm_bshift_cfg(); $blog = crm_bshift_log($camp['ids'] ?? null); $canSpend = can('ads.spend'); ?>
     <section class="card p-4 mb-5" id="bshift">
       <div class="flex flex-wrap items-center gap-2 mb-1"><b class="text-ink-900 inline-flex items-center gap-1.5"><?= ui_icon('route', 'w-4 h-4 text-lime-600') ?><?= e(t('نقل الميزانية إلى الحملات الرابحة')) ?></b>
         <button type="button" popovertarget="bsh-cfg" class="ms-auto btn-ghost !py-1 !text-xs no-print"><?= ui_icon('sliders', 'w-4 h-4') ?><?= e(t('القواعد')) ?></button></div>

@@ -231,4 +231,12 @@
   function run() { setupHelp(); setupThread(); decorateCompose(); decorateThread(); decorateList(); }
   run();
   new MutationObserver(function () { if (tm) return; tm = setTimeout(function () { tm = null; run(); }, 80); }).observe(document.querySelector('[data-live-root]') || document.body, { childList: true, subtree: true });
+  /* ارتفاع المحادثة: كل ما بقي تحت صف الأدوات، ومكان زر «أنجزها لي» تحت القائمة لا فوق خانة الكتابة */
+  var fit = function () { var h = document.documentElement, b = $('.ib-top ~ .mbx-h') || $('#ibx'); if (!b) return; h.style.setProperty('--ibt', Math.round(b.getBoundingClientRect().top + window.scrollY) + 'px'); var l = $('#ibx>.card'); if (l && l.offsetWidth) { var r = l.getBoundingClientRect(); h.style.setProperty('--ibl', Math.round(r.left + r.width / 2) + 'px'); } };
+  /* تكبر خانة الكتابة فيصغر الشات: تبقى آخر رسالة ظاهرة لمن كان في آخره */
+  var keepEnd = function () { var t = $('#thread'); if (!t || t.__ke || !window.ResizeObserver) return; t.__ke = 1; var end = true, by = 0, h = t.clientHeight, gap = function () { return t.scrollHeight - t.scrollTop - t.clientHeight; }; ['wheel', 'touchmove', 'pointerdown', 'keydown'].forEach(function (k) { t.addEventListener(k, function () { by = Date.now(); }, { passive: true }); });
+    t.addEventListener('scroll', function () { var g = gap(), me = Date.now() - by < 1500; if (me) end = g < 40; else if (g < 2) end = true; else if (end && document.activeElement && document.activeElement.closest('#ibx-compose')) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); }, { passive: true }); // قياس ارتفاع الخانة مع كل حرف يحرّك الشات، فلا يُعد تمريرًا من المستخدم
+    new ResizeObserver(function () { if (t.clientHeight !== h) { h = t.clientHeight; if (end) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); } }).observe(t); };
+  keepEnd(); document.addEventListener('focusin', function (e) { if (e.target.closest && e.target.closest('#ibx-compose')) keepEnd(); });
+  fit(); window.addEventListener('resize', fit); if (window.ResizeObserver) { var ro = new ResizeObserver(fit); ['.ib-top', '#main'].forEach(function (q) { var x = $(q); if (x) ro.observe(x); }); }
 })();

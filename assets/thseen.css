@@ -4623,3 +4623,66 @@ input.ui-switch.rl-all:indeterminate{background:rgb(var(--ink-500))}input.ui-swi
 @media(max-width:900px){.rl-body{grid-template-columns:minmax(0,1fr)}.rl-list{position:static;max-height:none}.rl-item{min-height:56px}.rl-go{display:block}.rl-ed{display:none;border:0;padding:1rem 1rem 0}.rl-open .rl-list{display:none}.rl-open .rl-ed{display:block}
 .rl-back{display:inline-flex;align-items:center;gap:.3rem;min-height:40px;margin-bottom:.5rem;font-size:.875rem;font-weight:600;color:rgb(var(--ink-700))}.rl-open .rl-top .rl-acts [data-rl-new]{display:none}.rl-bar{margin:0 -1rem;padding:.75rem 1rem}.rl-chip{min-height:40px}.rl-name{max-width:none;flex-basis:100%}.rl-tpls{grid-template-columns:1fr 1fr}.rl-mx tr>:first-child{min-width:150px;max-width:170px}}
 @media(prefers-reduced-motion:reduce){.rl-cv{transition:none}}
+
+/* الرسائل على الكمبيوتر: العنوان والتبويبات والبحث في صف واحد، وصندوق الكتابة سطر يكبر مع النص، والباقي كله للمحادثة */
+@media(min-width:1024px){
+#main:has(.ib-top)>div{padding-block:.6rem!important}.pg-p #main:has(.ib-top){padding-bottom:0}
+html:has(#ibx) .pg:not(.on){left:var(--ibl,50%)}#ibx>.card:first-child{height:calc(100% - 3.6rem)!important;min-height:0;align-self:start}
+#main:has(.ib-top) .pg-head{float:inline-start;margin:0!important;margin-inline-end:1rem!important;height:3rem;width:auto!important;display:flex;align-items:center}
+#main:has(.ib-top) .pg-head .pg-t{font-size:1.45rem;line-height:1.3}
+.ib-top{display:flex;align-items:center;gap:.4rem 1rem;margin-bottom:.6rem;min-height:3rem}
+.ib-top .ui-tabs{margin:0!important;border-bottom:0;flex:none}
+.ib-tools{flex:1;min-width:0;margin:0!important;flex-wrap:nowrap!important}
+.ib-tools>*{flex:none}.ib-tools>form.relative{flex:1 1 0;min-width:9rem!important}
+#main:has(.ib-top) .mbx-h,#ibx.mbx-h{height:calc(100dvh - var(--ibt,8.4rem) - .6rem);min-height:22rem}
+#ibx .msgx-ch{height:3.4rem}
+#ibx .ib-hint,#main:has(.ib-top) .ver{display:none}
+}
+#ibx #ibx-compose{flex-wrap:nowrap!important;align-items:flex-end!important;margin:.5rem .75rem .6rem!important;padding:.3rem!important}
+#ibx #ibx-compose>textarea,#ibx #ibx-compose>:has(textarea){order:0;flex:1 1 0!important;width:auto!important;min-width:0!important}
+#ibx #ibx-compose textarea{min-height:2.6rem!important;height:2.6rem;max-height:10rem;display:block}
+#ibx .mx-3:has(>.rpc){margin-block:.35rem 0;height:auto}#ibx .rpc,#ibx .rpc-b{height:auto;min-height:32px;font-size:.8rem;padding-block:.2rem}
+#ibx #ibx-compose textarea{padding-block:.45rem!important;padding-right:2.75rem!important;padding-left:.6rem!important;white-space:pre-wrap}[dir=rtl] #ibx #ibx-compose textarea{padding-left:2.75rem!important;padding-right:.6rem!important}
+[dir=rtl] :is(#ibx-compose textarea,#ibx-q):placeholder-shown{direction:rtl}#ibx-q:placeholder-shown{text-overflow:ellipsis}
+#ibx #ibx-compose textarea:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ibx .ib-hint{display:none}
+@media(max-width:1023px){html:has(#ibx[data-open]) .pg:not(.on){display:none}#ibx #ibx-compose>.shrink-0:has(>button+*,>button:only-child):not(:has(textarea)){display:none}#ibx #ibx-compose textarea{font-size:16px!important}#ibx #ibx-compose textarea::placeholder{font-size:.85rem}#ibx #ibx-compose{margin:.4rem .5rem .5rem!important}#ibx #ibx-compose>.btn-primary{padding-inline:1rem!important}#ibx #ibx-compose>label{padding:.5rem}}
+html:has(.ib-top~p){--ibt:10.4rem}
+@media(min-width:1024px) and (max-width:1439px){.ib-top{flex-wrap:wrap}.ib-tools{flex:1 1 28rem}}
+@media(min-width:1024px) and (max-width:1439px){.ib-top .ui-tabs svg{display:none}.ib-top .ui-tabs a{padding-inline:.5rem}}
+
+/* التعليقات: العنوان سطر مختصر، والقائمة والتعليقات إلى آخر الشاشة، وخانة الرد سطر يكبر مع النص */
+@media(min-width:1024px){
+#main:has(#cmx)>div{padding-block:.35rem .6rem!important}.pg-p #main:has(#cmx){padding-bottom:0}#main:has(#cmx) .ver{display:none}
+#main:has(#cmx) .pg-head{margin-bottom:.3rem!important}#main:has(#cmx) .pg-head .pg-t{font-size:1.35rem;line-height:1.3}#main:has(#cmx) .pg-head h1 button{padding-block:.15rem}
+#cmx.mbx-h{height:calc(100dvh - var(--ibt,7rem) - .6rem);min-height:22rem}
+html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:calc(100% - 3.6rem)!important;min-height:0;align-self:start}
+#cmx .cmx-hd{height:3.4rem}
+}
+#cmx #replyForm{margin:.5rem .75rem .6rem!important;padding:.3rem!important}
+#cmx #replyForm>.flex{flex-wrap:nowrap!important;align-items:flex-end!important}
+#cmx #replyForm>.flex>textarea,#cmx #replyForm>.flex>:has(textarea){order:0;flex:1 1 0!important;width:auto!important;min-width:0!important}
+#cmx #replyForm textarea,#cmx #replyForm.mini textarea{display:block;height:2.6rem;min-height:2.6rem!important;max-height:10rem;padding-block:.45rem!important;padding-right:2.75rem!important;padding-left:.6rem!important;white-space:pre-wrap;overflow-y:auto}
+[dir=rtl] #cmx #replyForm textarea{padding-left:2.75rem!important;padding-right:.6rem!important}[dir=rtl] #cmx #replyForm textarea:placeholder-shown{direction:rtl}
+#cmx #replyForm textarea:placeholder-shown{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis}
+@media(max-width:1023px){html:has(#cmx[data-open]) .pg:not(.on){display:none}#cmx #thread{padding-bottom:1rem}#cmx #replyForm{margin:.4rem .5rem .5rem!important}#cmx #replyForm textarea{font-size:16px!important}#cmx #replyForm textarea::placeholder{font-size:.85rem}#cmx #replyForm .btn-primary{padding-inline:1rem!important}}
+@media(min-width:1024px) and (max-width:1279px){#cmx .cmx-hd>.min-w-0{flex:1 1 0}#cmx .cmx-hd>.min-w-0>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cmx #replyForm [data-ai-task=reply] span{display:none}}
+/* التفاعل مع التعليقات */
+#cmx .cm-acts>.cm-lk{gap:.3rem;min-width:40px;padding:0 .55rem;justify-content:center;border-radius:999px;color:rgb(var(--ink-600))}
+.cm-lk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}.cm-lk-i{display:inline-block;line-height:1;font-size:1rem}.cm-lk-n{font-weight:600;font-variant-numeric:tabular-nums}.cm-lk-n:empty{display:none}
+#cmx .cm-acts>.cm-lk[aria-pressed=true]{color:rgb(var(--brand-700))}#cmx .cm-acts>.cm-lk.is-h[aria-pressed=true]{color:#e11d48}html.dark #cmx .cm-acts>.cm-lk.is-h[aria-pressed=true]{color:#fb7185}.cm-lk[aria-pressed=true] svg{fill:currentColor;fill-opacity:.9}.cm-lk[aria-pressed=true]:not(.is-h) svg{fill-opacity:.25}
+.cm-lk.pop .cm-lk-i{animation:cmlk .38s cubic-bezier(.3,1.6,.5,1)}@keyframes cmlk{0%{transform:scale(.6)}55%{transform:scale(1.35)}100%{transform:none}}
+.cm-lkm{position:fixed;z-index:80;display:flex;gap:.1rem;padding:.3rem;border-radius:999px;background:rgb(var(--surface,255 255 255));border:1px solid rgb(var(--ink-200));box-shadow:0 10px 30px rgb(0 0 0/.18);animation:cmlkm .16s ease-out}html.dark .cm-lkm{background:#14201b}
+.cm-lkm button{width:42px;height:42px;border-radius:50%;font-size:1.35rem;line-height:1;transition:transform .15s}.cm-lkm button:is(:hover,:focus-visible){transform:translateY(-3px) scale(1.15)}.cm-lkm [aria-checked=true]{background:rgb(var(--brand-50));box-shadow:inset 0 0 0 1.5px rgb(var(--brand-500))}
+@keyframes cmlkm{from{opacity:0;transform:translateY(6px) scale(.95)}}@media(prefers-reduced-motion:reduce){.cm-lk.pop .cm-lk-i,.cm-lkm{animation:none}.cm-lkm button{transition:none}}
+#cmx .cm-acts>button.cm-lk{min-height:32px!important}@media(pointer:coarse),(max-width:639px){#cmx .cm-acts>button.cm-lk{min-height:40px!important}}
+/* «من ملف الشركة» داخل خانة الرد: أيقونة في السطر نفسه */
+:is(#cmx #replyForm,#ibx #ibx-compose) .kbp-btn{flex:none;align-self:flex-end;justify-content:center;width:2.4rem;height:2.4rem;padding:0;margin:0 0 .1rem;gap:0;font-size:0;border-radius:10px}
+:is(#cmx #replyForm,#ibx #ibx-compose) .kbp-btn svg{width:18px;height:18px}
+:is(#cmx #replyForm,#ibx #ibx-compose) :has(>.kbp-btn+textarea){display:flex;align-items:flex-end;gap:.25rem}
+:is(#cmx #replyForm,#ibx #ibx-compose) .kbp-btn+textarea{flex:1 1 0!important;width:auto!important;min-width:0!important}
+@media(max-width:1023px){#cmx #replyForm [data-ai-task=reply] span{display:none}#cmx #replyForm>.flex>.relative:not(:has(textarea)):has(>button){display:none}}
+/* الحرف الأول خلف صورة المعلّق: يظهر إن لم تصل الصورة من المنصة */
+.cm-av:has(>img){position:relative}.cm-av:has(>img)::before{content:attr(data-l);position:absolute;top:0;inset-inline-start:0;width:2.25rem;height:2.25rem;border-radius:50%;display:grid;place-items:center;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}.cm-av>img{position:relative;background:none!important}
+#cmx>aside>img{aspect-ratio:auto!important;height:auto;max-height:20rem;object-fit:contain!important;flex:none}
+.cm-av{width:2.25rem;height:2.25rem;flex:none}.cm-av>img{display:block;width:100%!important;height:100%!important}
