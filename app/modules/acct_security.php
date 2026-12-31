@@ -4,7 +4,7 @@
  * كل جدول يُنشأ عند أول استخدام، والقراءة قبل إنشائه تعني «لا يوجد» دون خطأ.
  */
 
-const SESS_LIVE = 28800; // عمر الجلسة من آخر نشاط، كما في start_session
+const SESS_LIVE = 28800; // عمر ملف الجلسة من آخر نشاط، كما في start_session. بعدها يعود الجهاز بكوكي stay_in
 const TFA_WAIT = 300;    // مهلة كتابة الرمز بعد كلمة المرور
 
 /** يشغّل $fn، وإن كان الجدول غير موجود يرجع $none. أي خطأ آخر يمر كما هو: لا نتجاوز التحقق بسبب عطل */
@@ -29,8 +29,8 @@ function sess_open(int $uid): void
         sess_table(); $sk = bin2hex(random_bytes(24)); $n = gmdate('Y-m-d H:i:s');
         $ua = mb_scrub(mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255), 'UTF-8');
         db()->prepare('INSERT INTO user_sessions (user_id, tok, ua, ip, created_at, last_seen) VALUES (?,?,?,?,?,?)')->execute([$uid, hash('sha256', $sk), $ua, client_ip(), $n, $n]);
-        $_SESSION['sk'] = $sk;
-        db()->prepare('DELETE FROM user_sessions WHERE user_id = ? AND last_seen < ?')->execute([$uid, gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
+        $_SESSION['sk'] = $sk; if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = keep_csrf($sk);
+        db()->prepare('DELETE FROM user_sessions WHERE user_id = ? AND last_seen < ?')->execute([$uid, gmdate('Y-m-d H:i:s', time() - KEEP_FOR)]);
     } catch (Throwable $e) { error_log('sess_open: ' . $e->getMessage()); } // تعذّر السجل لا يمنع الدخول
 }
 
@@ -67,7 +67,7 @@ function sess_list(int $uid): array
     foreach ($rows as $r) {
         $r['me'] = $me !== '' && hash_equals($me, (string)$r['tok']); unset($r['tok']);
         $r['dev'] = ua_label((string)$r['ua']);
-        $live = $r['me'] || ($r['ended_at'] === null && strtotime($r['last_seen'] . ' UTC') > time() - SESS_LIVE);
+        $live = $r['me'] || ($r['ended_at'] === null && strtotime($r['last_seen'] . ' UTC') > time() - ($r['last_seen'] >= KEEP_FROM ? KEEP_FOR : SESS_LIVE));
         if ($r['me']) array_unshift($o['on'], $r); elseif ($live) $o['on'][] = $r; else $o['past'][] = $r;
     }
     return $o;

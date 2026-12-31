@@ -48,6 +48,7 @@ if (setting('app_version') !== APP_VERSION) {
 // البيئة التجريبية: قاعدة منفصلة + توجيه خاص (بيقف بأمان لو قاعدة الديمو مش متاحة، ومفيش رجوع للإنتاج أبدًا)
 if (DEMO_MODE) { require __DIR__ . '/app/demo/engine.php'; demo_route(); }
 
+keep_restore(); // جهاز سبق دخوله: يعود وحده بعد انتهاء الجلسة أو إغلاق المتصفح
 $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
 if (!isset($_GET['p']) && !current_user() && empty($_COOKIE['zin'])) $page = 'home'; // الزائر الجديد يشوف الصفحة الرئيسية
 if (clean_on() && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && in_array($page, ['home', 'tender', 'ext_privacy', 'analyze', 'grow', 'lead_form', 'lp', 'crm_book', 'share', 'ad_share', 'post_view', 'crm_doc', 'crm_t', 'report_print'], true)) ob_start('clean_page');
@@ -99,6 +100,8 @@ if (!in_array($page, $public, true) && !current_user()) {
 
 // جلسة فُتحت قبل ميزة الأجهزة، أو عاد بها المدير من حساب آخر: تُسجَّل جهازًا مفتوحًا دون إخراج صاحبها
 if (empty($_SESSION['sk']) && empty($_SESSION['impersonator']) && !in_array($page, $public, true) && ($cu = current_user())) sess_open((int)$cu['id']);
+
+if (current_user() && !in_array($page, ['logout', 'link_enter'], true)) keep_sync();
 
 // لوحة إدارة النظام لمدير النظام بس
 $adminPages = ['system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'admin_wa', 'admin_partners', 'admin_links'];
