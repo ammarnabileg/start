@@ -179,7 +179,7 @@
     lastQ = label ? lastQ : q;
     var box = bubbleAI(), withPage = document.getElementById('cp-page');
     box.dataset.q = q; if (label) box.dataset.l = label;
-    var data = { task: 'chat', message: q, page_title: C.title };
+    var data = { task: 'chat', message: q, page_title: C.title, page_key: C.pl ? C.pl.k : '' };
     if (withPage && withPage.checked) data.page = pageText();
     if (window.MO && MO.asksWhere && MO.asksWhere(q)) { data.ctl = MO.controls(); box.dataset.w = 1; } // أسماء الأزرار فقط حين يسأل عن مكان شيء
     streamInto(box, data).catch(function () { fill(box, { error: C.err }); })
@@ -264,6 +264,7 @@
       if (up > 200) pg.style.bottom = '';
     }
     function later() { clearTimeout(tm); tm = setTimeout(place, 250); }
+    i.addEventListener('paste', function (e) { var t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text') : ''; if (/\n/.test(t)) { e.preventDefault(); document.execCommand('insertText', false, t.trim().split(/\s*\n\s*/).join('؛ ')); } });
     b.onclick = function () { wide(true); }; i.onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); wide(false); b.focus(); } };
     pg.addEventListener('focusout', function () { setTimeout(function () { if (!pg.contains(document.activeElement) && !i.value.trim()) wide(false); }, 150); });
     pg.addEventListener('submit', function (e) { e.preventDefault(); var q = i.value.trim(); seq++; if (!q) { i.focus(); if (!calm && f.animate) f.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], 320); return; } pg.classList.add('wait'); pilot(function () { pg.classList.remove('wait', 'go'); if (Pilot.on()) return; i.value = ''; wide(false); Pilot.go(q); }); });
