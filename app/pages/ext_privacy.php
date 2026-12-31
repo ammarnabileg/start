@@ -7,6 +7,9 @@ $S = [
         $x('في Gmail وواتساب ويب: اسم الطرف الآخر وبريده أو هاتفه عند فتح اللوحة، ليظهر سجله لديك. ولا تُرسل رسائل المحادثة إلا عندما تطلب ردًا أو تلخيصًا أو حفظًا.', 'In Gmail and WhatsApp Web: the other person\'s name and email or phone when you open the panel, to show your history with them. Conversation messages are sent only when you ask for a reply, a summary or a save.'),
         $x('في Facebook وMessenger وInstagram وX وTikTok وYouTube: تُقرأ الصفحة المفتوحة داخل متصفحك لعرض الأدوات المناسبة، ولا يُرسل نص منشور أو تعليق أو محادثة إلا عند ضغطك على زر.', 'On Facebook, Messenger, Instagram, X, TikTok and YouTube: the open page is read inside your browser to show the right tools. Post, comment or conversation text is sent only when you press a button.'),
         $x('في المواقع الأخرى: نطاق الموقع عند فتح نافذة الإضافة، والنص الذي تحدده عند اختيار أمر من قائمة الزر الأيمن.', 'On other sites: the site\'s domain when you open the popup, and the text you select when you choose a right-click action.')]],
+    [$x('التحديث والشاشات المعروضة من الموقع', 'Updates and screens loaded from our site'), [
+        $x('شاشات «إرسال واتساب» تُعرض من ungiz.com داخل الإضافة. لا يصل إليها مفتاح الربط.', 'The WhatsApp sending screens are loaded from ungiz.com inside the extension. They never receive your connection key.'),
+        $x('عند التحديث بضغطة، تختار مجلد الإضافة على جهازك، فتكتب الإضافة ملفاتها الجديدة فيه وحده. يبقى مرجع المجلد في متصفحك ولا يُرسل إلينا.', 'For one-click updates you choose the extension folder on your device, and the extension writes its new files only there. The folder reference stays in your browser and is not sent to us.')]],
     [$x('أين تذهب البيانات', 'Where data goes'), [
         $x('إلى حساب شركتك في ungiz.com.', 'To your company\'s ungiz.com account.'),
         $x('إلى مزود الذكاء الاصطناعي المربوط بشركتك، عندما تطلب نصًا منه.', 'To the AI provider connected to your company, when you ask it for text.'),
