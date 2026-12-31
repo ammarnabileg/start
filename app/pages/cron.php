@@ -335,6 +335,7 @@ if ($depth < 40 && !empty($cplN) && function_exists('cpl_pending_any') && cpl_pe
 if ($only) { echo "ok\n" . implode("\n", $out) . "\n"; exit; }
 // ردود الموردين على طلبات التسعير المفتوحة: قراءة فقط، ولا اتصال بأي بريد إن لم توجد طلبات مفتوحة
 try { if (function_exists('vi_tick')) { $vi = vi_tick(); if ($vi['boxes'] || $vi['errors']) $out[] = 'rfq_inbox boxes=' . $vi['boxes'] . ' added=' . $vi['added'] . ' errors=' . count($vi['errors']); } } catch (Throwable $e) { $out[] = 'rfq_inbox error'; }
+try { if (function_exists('gr_keep_on') && gr_keep_on()) db()->exec('DELETE FROM grow_reports WHERE saved_at < UTC_TIMESTAMP() - INTERVAL ' . GR_KEEP_DAYS . ' DAY'); } catch (Throwable $e) { $out[] = 'grow_reports error'; } // التقارير المجانية المنتهية
 try { if (function_exists('gen_jobs_tick') && ($gj = gen_jobs_tick()) !== '') $out[] = $gj; } catch (Throwable $e) { $out[] = 'gen_jobs error'; } // صور وفيديوهات اكتملت بعد أن أغلق صاحبها الصفحة
 try { if (function_exists('mk_tick') && ($mk = mk_tick()) !== '') $out[] = $mk; } catch (Throwable $e) { $out[] = 'mail_marks error'; } // رسائل مؤجلة وتذكير بمن لم يرد
 try { if (function_exists('mpl_tick') && ($mp = mpl_tick()) !== '') $out[] = $mp; } catch (Throwable $e) { $out[] = 'mail_pull error'; } // سحب أُغلقت صفحته قبل أن يكتمل
