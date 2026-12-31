@@ -33,7 +33,7 @@ function aud_sync_allowed(array $s): bool
 {
     $st = db()->prepare("SELECT role FROM workspace_users WHERE workspace_id = ? AND user_id = ? AND status = 'active'"); $st->execute([(int)$s['workspace_id'], (int)$s['created_by']]); $role = (string)$st->fetchColumn();
     $src = (string)(json_decode((string)($s['seg'] ?? ''), true)['co_source'] ?? ''); $pg = ['competitors' => 'competitors', 'awards' => 'tender_awards', 'agencies' => 'tender_awards'][$src] ?? ''; // المهمة تعمل بدور المالك، فنفحص مصدر من فعّلها
-    return $role !== '' && !array_diff(array_merge(['ads.spend', 'crm.manage'], $pg !== '' ? [page_permission($pg) ?: 'ads.view'] : []), role_permissions($role, (int)$s['workspace_id']));
+    return $role !== '' && !array_diff(array_merge(['ads.spend', 'crm.manage'], $pg !== '' ? page_permissions($pg) : []), role_permissions($role, (int)$s['workspace_id']));
 }
 /** تشغيلة واحدة: [أُضيف، أُزيل] */
 function aud_sync_run(Zernio $z, array $s): array

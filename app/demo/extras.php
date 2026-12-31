@@ -16,7 +16,7 @@ function demo_seed_extras(int $wid, string $ind, array $T): void
         save_connector($pdo, $wid, $prov, ['api_key' => 'demo-simulated-' . $prov], ['demo' => true], $lbl, $lbl);
 
     // ---------- الفريق ----------
-    $mkRole = function (string $n, array $p) use ($pdo, $wid): string { $pdo->prepare('INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)')->execute([$wid, $n, json_encode(array_merge($p, [PERM_MARK]))]); return 'r' . (int)$pdo->lastInsertId(); };
+    $mkRole = function (string $n, array $p) use ($pdo, $wid): string { $pdo->prepare('INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)')->execute([$wid, $n, json_encode(array_merge($p, ['_v4']))]); return 'r' . (int)$pdo->lastInsertId(); };
     $rMan = $mkRole('مدير', array_values(array_diff(all_permissions(), ['settings.manage']))); $rPub = $mkRole('مسؤول النشر', ['posts.view', 'posts.create', 'posts.manage', 'inbox.reply', 'comments.reply', 'analytics.view']); $rSee = $mkRole('مطّلع', ['posts.view', 'analytics.view']);
     $team = [['سارة المطيري', $rMan], ['خالد الحربي', $rPub], ['نورة الشمري', $rPub], ['فيصل الدوسري', $rSee]];
     $uids = [];
