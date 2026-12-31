@@ -14002,4 +14002,8 @@ Here is your quote: %s
     'عدد الصلاحيات لكل دور في كل قسم. اضغط على القسم لعرض التفاصيل، أو على اسم الدور لفتحه.' => 'Permissions per role in each section. Click a section for details, or a role name to open it.',
     'الفروق بين الأدوار فقط' => 'Differences only',
     'لا فروق: كل الأدوار لها الصلاحيات نفسها.' => 'No differences: every role has the same permissions.',
+    "افتح الرابط لتأكيد بريدك، ثم اقبل دعوة شركة %s. إن لم تكن أنت من طلبه فتجاهل الرسالة." => "Open the link to confirm your email, then accept the invitation from %s. If you did not ask for this, ignore this message.",
+    "هذا الرابط يخص حسابًا آخر أو انتهت مدته. ادخل بالبريد الذي وصلته الدعوة، أو اطلب رابطًا جديدًا." => "This link belongs to another account or has expired. Sign in with the email that was invited, or ask for a new link.",
+    "أرسلنا رابط التأكيد إلى %s. افتحه، ثم اقبل الدعوة." => "We sent a confirmation link to %s. Open it, then accept the invitation.",
+    "هذه الدعوة تُقبل من رابطها. افتحه من بريدك، أو اطلبه ممن دعاك." => "This invitation is accepted from its link. Open it from your email, or ask the person who invited you for it.",
 ];
