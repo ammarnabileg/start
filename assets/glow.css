@@ -1,0 +1,20 @@
+/* توهج أسفل الشاشة: هادئ دائمًا، ويقوى ويتموج ما دام المساعد يعمل. لا يستقبل الضغط، ولا يحتاج ملف JavaScript */
+.glw{position:fixed;inset-inline:0;bottom:0;height:min(300px,38vh);z-index:39;mix-blend-mode:multiply;pointer-events:none;overflow:hidden;contain:strict;opacity:.5;transform-origin:50% 100%;transform:scaleY(.5);transition:opacity .6s,transform .9s cubic-bezier(.2,.8,.2,1);animation:glw-in 1.4s cubic-bezier(.2,.8,.2,1)}
+.glw i{position:absolute;bottom:-62%;width:78%;height:124%;border-radius:50%;will-change:transform}
+.glw i:nth-child(1){left:-14%;background:radial-gradient(closest-side,rgb(12 210 115/.55),rgb(12 210 115/.2) 48%,transparent)}
+.glw i:nth-child(2){left:12%;background:radial-gradient(closest-side,rgb(170 226 70/.5),rgb(170 226 70/.18) 48%,transparent)}
+.glw i:nth-child(3){left:38%;background:radial-gradient(closest-side,rgb(20 190 190/.48),rgb(20 190 190/.17) 48%,transparent)}
+.glw::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(90deg,transparent,#0cd273 22%,#aae246 50%,#14bebe 78%,transparent);opacity:0;transition:opacity .6s}
+/* المزج يُبقي النص واضحًا: الداكن يبقى داكنًا والفاتح فاتحًا */
+.dark .glw{opacity:.7;mix-blend-mode:screen}
+/* المساعد يفكر، أو ينفّذ في الصفحة */
+html:has(.cp-st,.pl-bar:not(.off)) .glw{opacity:.9;transform:none}
+html:has(.cp-st,.pl-bar:not(.off)) .glw::after{opacity:1}
+html:has(.cp-st,.pl-bar:not(.off)) .glw i{animation:glw-a 5s ease-in-out 24 alternate}
+html:has(.cp-st,.pl-bar:not(.off)) .glw i:nth-child(2){animation-name:glw-b;animation-duration:4s}
+html:has(.cp-st,.pl-bar:not(.off)) .glw i:nth-child(3){animation-duration:6s;animation-direction:alternate-reverse}
+@keyframes glw-in{from{opacity:0;transform:scaleY(.05)}}
+@keyframes glw-a{from{transform:translateX(-12%) scale(.92)}to{transform:translateX(22%) scale(1.1)}}
+@keyframes glw-b{from{transform:translateX(20%) scale(1.12)}to{transform:translateX(-20%) scale(.9)}}
+@media(prefers-reduced-motion:reduce){.glw,.glw i,.glw::after{animation:none!important;transition:none!important}}
+@media print,(forced-colors:active){.glw{display:none}}

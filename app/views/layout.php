@@ -364,6 +364,7 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
 <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
 <script src="assets/fx.js?v=<?= asset_v('assets/fx.js') ?>" defer></script>
 <script src="assets/fx-forms.js?v=<?= asset_v('assets/fx-forms.js') ?>" defer></script>
+<link rel="stylesheet" href="assets/glow.css?v=<?= asset_v('assets/glow.css') ?>"><div class="glw" aria-hidden="true"><i></i><i></i><i></i></div>
 <link rel="stylesheet" href="assets/motion.css?v=<?= asset_v('assets/motion.css') ?>"><script src="assets/motion.js?v=<?= asset_v('assets/motion.js') ?>" defer></script><script data-ws="<?= (int)($curWs['id'] ?? 0) ?>-<?= (int)(current_user()['id'] ?? 0) ?>" src="assets/motion-app.js?v=<?= asset_v('assets/motion-app.js') ?>" defer></script><script src="assets/motion-ai.js?v=<?= asset_v('assets/motion-ai.js') ?>" defer></script>
 <script type="application/json" id="mn-c"><?= json_encode(['split' => url('split'), 'lead' => url('prospects', ['ajax' => 'peek', 'id' => '']), 'ven' => url('vendors', ['ajax' => 'peek', 'id' => '']), 'who' => (int)($curWs['id'] ?? 0) . '-' . (int)(current_user()['id'] ?? 0),
   't' => ['pk' => t('معاينة'), 'open' => t('فتح'), 'call' => t('اتصال'), 'mail' => t('بريد'), 'side' => t('بجانب هذه الصفحة'), 'drop' => t('أفلت هنا لفتح الصفحتين معًا'), 'prev' => t('السابق'), 'next' => t('التالي'), 'done' => t('تم'), 'skip' => t('إنهاء الجولة')],
