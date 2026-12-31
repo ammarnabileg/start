@@ -33,6 +33,9 @@ foreach ($people as $p) {
     $q = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND ext_id = ?');
     $q->execute([$phone ?: null, $wid, mb_substr($p['id'], 0, 64)]);
     $hit = $q->rowCount();
+    if ($phone) { $nq = db()->prepare('SELECT id, phone, phones FROM crm_leads WHERE workspace_id = ? AND ext_id = ?'); $nq->execute([$wid, mb_substr($p['id'], 0, 64)]); // رقم مصحح وصل بعد الأول: يُضاف إلى أرقام العميل ولا يستبدل ما اعتمده الفريق
+        foreach ($nq->fetchAll() as $nl) { $ps = array_values(array_filter((array)json_decode((string)$nl['phones'], true), 'is_string')); if ((string)$nl['phone'] === $phone || in_array($phone, $ps, true) || count($ps) >= 10) continue;
+            $ps[] = $phone; db()->prepare('UPDATE crm_leads SET phones = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($ps, JSON_UNESCAPED_UNICODE), (int)$nl['id'], $wid]); } }
     if (!$hit && $phone) { // العميل اتسجّل بمعرّف تاني (إيميل/مصدر تاني): نلاقيه من سجل الكشف المعلّق
         $map = json_decode((string)setting('crm_pend_' . $wid, ''), true); $lid = is_array($map) ? (int)($map[(string)$p['id']] ?? 0) : 0;
         if ($lid) { $u = db()->prepare('UPDATE crm_leads SET phone = COALESCE(phone, ?), phone_pending = 0 WHERE workspace_id = ? AND id = ?'); $u->execute([$phone, $wid, $lid]); $hit = $u->rowCount(); }

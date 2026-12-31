@@ -153,7 +153,7 @@ $__sec = function () use ($z, $fx, $inline, $res, $errs, $per, $plat, $platforms
         <?php else: ?>
           <div class="ui-kpis" style="grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))">
             <?php foreach (['received' => t('رسائل وصلت'), 'sent' => t('رسائل اتبعتت'), 'read' => t('اتقرت'), 'failed' => t('فشلت'), 'uniqueConversations' => t('محادثات')] as $k => $label): $pp = $pair($k); ?>
-              <?= $kpi($label, an_num($sum[$k] ?? 0), $pp && ($pp[0] || $pp[1]) ? '<div class="mt-0.5">' . an_delta($pp[0], $pp[1], false, $k === 'failed') . '</div>' : '', $k === 'failed' && !empty($sum[$k])) ?>
+              <?= $kpi($label, an_num($sum[$k] ?? 0), $pp && ($pp[0] || $pp[1]) ? '<div class="mt-0.5">' . an_delta($pp[0], $pp[1], false, $k === 'failed') . '</div>' : ($k === 'uniqueConversations' && !$pp && $prevVol && $cmp ? '<div class="mt-0.5 text-xs text-ink-500">' . e(t('المقارنة غير متاحة حتى يكتمل اليوم')) . '</div>' : ''), $k === 'failed' && !empty($sum[$k])) ?>
             <?php endforeach; ?>
           </div>
           <?php if ($prevVol && $cmp): ?><p class="text-xs text-ink-500 mb-3"><?= e(t('المقارنة: %s إلى %s مع %s إلى %s.', day_txt($cmp['from']), day_txt($cmp['to']), day_txt($cmp['pfrom']), day_txt($cmp['pto']))) ?><?= $cmp['partial'] ? ' ' . e(t('اليوم الجاري غير محسوب في النسبة.')) : '' ?></p><?php endif; ?>

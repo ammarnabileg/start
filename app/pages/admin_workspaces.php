@@ -217,7 +217,7 @@ render(t('الشركات والطلبات'), 'admin_workspaces', function () use
               $row(t('المالك'), implode(is_rtl() ? '، ' : ', ', array_map(function ($o) { return $o['name'] . ' (' . $o['email'] . ')'; }, $owners[$wid] ?? [])) ?: t('بلا مالك'));
               if (is_string($meta['email'] ?? null)) $row(t('بريد الطلب'), $meta['email'], true); if (is_string($meta['contact'] ?? null)) $row(t('للتواصل'), $meta['contact'], true);
               if ($cc && isset($cs[$cc])) $row(t('الدولة'), (string)$cs[$cc][lang() === 'ar' ? 'ar' : 'en']); if (is_string($meta['biz_type'] ?? null)) $row(t('النشاط'), $meta['biz_type']);
-              $row(t('الأعضاء'), (string)$w['members']); $row(t('الخطة'), (string)$w['plan']); $row(t('ينتهي'), $w['sub_end'] ? adm_day((string)$w['sub_end']) : ''); if ($ap === 'approved') $row(t('الدفع'), !empty($w['payment_verified']) ? t('تم التحقق من الدفع') : t('لم يُؤكَّد بعد'));
+              $row(t('الأعضاء'), (string)$w['members']); $row(t('الخطة'), ws_plan_name((string)$w['plan'])); $row(t('ينتهي'), $w['sub_end'] ? adm_day((string)$w['sub_end']) : ''); if ($ap === 'approved') $row(t('الدفع'), !empty($w['payment_verified']) ? t('تم التحقق من الدفع') : t('لم يُؤكَّد بعد'));
               $row(t('أُنشئت'), adm_time((string)$w['created_at'], 'd/m/Y')); $row(t('آخر نشاط للفريق'), adm_time($w['last_activity'])); ?></dl>
             <?php if ($ap === 'rejected' && !empty($w['reject_reason'])): ?><p class="text-xs text-red-700 mt-2"><?= e(t('سبب الرفض:')) ?> <?= e($w['reject_reason']) ?></p><?php endif; ?>
           </div>

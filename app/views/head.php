@@ -13,14 +13,8 @@ function page_head(string $title, string $css = ''): void // $css: ملف واح
 <meta name="csrf-token" content="<?= e(session_status() === PHP_SESSION_ACTIVE ? csrf_token() : '') ?>">
 <?= clean_script() ?>
 <meta name="ws-id" content="<?= (int)(empty($GLOBALS['__pub_head']) && function_exists('ws') && current_workspace() ? ws('id') : 0) ?>">
+<script src="assets/en1.js?v=<?= asset_v('assets/en1.js') ?>"></script>
 <script>
-// الإنجليزية: «1 days» تصير «1 day» في العدادات القصيرة التي تُبنى في المتصفح
-window.en1 = (function () {
-/* العربية: «3 عنصر» تصير «3 عناصر»، و«29 يوم» تصير «29 يومًا». الاسم الذي تتبعه صفة يبقى كما هو */
-var A1 = { 'يوم': ['أيام', 'يومًا'], 'عنصر': ['عناصر', 'عنصرًا'], 'تعليق': ['تعليقات', 'تعليقًا'], 'منشور': ['منشورات', 'منشورًا'], 'مورد': ['موردين', 'موردًا'], 'موزع': ['موزعين', 'موزعًا'], 'موزّع': ['موزّعين', 'موزّعًا'], 'عميل': ['عملاء', 'عميلًا'], 'بند': ['بنود', 'بندًا'], 'ملف': ['ملفات', 'ملفًا'], 'إعلان': ['إعلانات', 'إعلانًا'], 'منافس': ['منافسين', 'منافسًا'], 'حساب': ['حسابات', 'حسابًا'], 'شركة': ['شركات'], 'رسالة': ['رسائل'], 'ساعة': ['ساعات'], 'دقيقة': ['دقائق'], 'صورة': ['صور'], 'خدمة': ['خدمات'], 'كلمة': ['كلمات'] };
-function ar1(s) { return s.replace(/(^|[^\d.,٫])(\d[\d,]*) ([\u0621-\u0652]+)(?=$|[^\u0621-\u0652 ]| (?:$|[^\u0621-\u0652]|(?:من|في|على|لكل|خلال|أو|إلى|بعد|قبل|عن|مع|ثم)(?![\u0621-\u0652])))/g, function (m, a, n, w) { var f = A1[w], k = +n.replace(/,/g, '') % 100; if (!f) return m; var x = k > 2 && k < 11 ? f[0] : k > 10 ? f[1] || w : w; return a + n + ' ' + x; }); }
-return function (s) { s = String(s); if (document.documentElement.lang === 'ar') return ar1(s); return s.replace(/(^|[^\d.,])1 (people|days|hours|minutes|ads|ad sets|vendors|distributors)\b/g, function (m, a, w) { return a + '1 ' + (w === 'people' ? 'person' : w.slice(0, -1)); }); };
-})();
 /* كل حفظ بيبعت رقم الشركة اللي الصفحة اتفتحت عليها: لو اتغيرت من تبويب تاني السيرفر بيرفض بدل ما يحفظ في الشركة الغلط */
 (function () { var W = (document.querySelector('meta[name=ws-id]') || {}).content || ''; if (!W || W === '0') return;
   var same = function (u) { try { return new URL(u, location.href).origin === location.origin; } catch (e) { return true; } };

@@ -17,7 +17,11 @@ if (!$w) { redirect(url('workspaces')); }
 
 $gate = ws_access_state($w);
 // لو الشركة بقت متاحة فعلاً، مفيش داعي لصفحة الحالة: افتحها
-if ($gate['ok']) { $_SESSION['ws'] = (int)$w['id']; redirect(url('dashboard')); }
+if ($gate['ok']) { // رابط من خارج المنصة لا يبدّل الشركة المفتوحة: التبديل بزر من صفحة الشركات
+    if (empty($_SESSION['ws'])) $_SESSION['ws'] = (int)$w['id'];
+    if ((int)$_SESSION['ws'] === (int)$w['id']) redirect(url('dashboard'));
+    flash('info', t('شركة %s مفعّلة. افتحها من القائمة.', $w['name'])); redirect(url('workspaces'));
+}
 
 $meta = json_decode((string)($w['request_meta'] ?? ''), true) ?: [];
 $cs = countries(); $cc = strtoupper((string)($meta['country'] ?? '')) ?: strtoupper((string)setting('country_' . (int)$w['id'], ''));
@@ -47,7 +51,7 @@ render(t('حالة الشركة'), 'ws_status', function () use ($w, $gate, $met
           if (is_string($meta['admin_name'] ?? null)) $row(t('المسؤول'), $meta['admin_name']);
           if ($cc && isset($cs[$cc])) $row(t('الدولة'), trim($cs[$cc]['flag'] . ' ' . $cs[$cc][lang() === 'ar' ? 'ar' : 'en']));
           if (is_string($meta['biz_type'] ?? null)) $row(t('نوع النشاط'), $meta['biz_type']);
-          $row(t('الخطة'), (string)$w['plan']); if (!empty($w['sub_end'])) $row(t('نهاية الاشتراك'), adm_day((string)$w['sub_end'])); ?></dl>
+          $row(t('الخطة'), ws_plan_name((string)$w['plan'])); if (!empty($w['sub_end'])) $row(t('نهاية الاشتراك'), adm_day((string)$w['sub_end'])); ?></dl>
         <div class="mt-6 flex flex-wrap gap-3">
           <?php if ($sup !== ''): ?><a class="btn-primary" target="_blank" rel="noopener" href="https://wa.me/<?= e($sup) ?>?text=<?= rawurlencode(t('استفسار عن الطلب %s', $no)) ?>"><?= e(t('تواصل معنا على واتساب')) ?></a><?php endif; ?>
           <?php if ($reason === 'rejected' && $owner): ?><a class="btn-ghost" href="<?= e(url('workspaces')) ?>"><?= e(t('تقديم طلب جديد')) ?></a><?php endif; ?>
