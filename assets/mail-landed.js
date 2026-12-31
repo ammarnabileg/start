@@ -2,6 +2,10 @@
 (function () {
   var W = document.getElementById('mi'), T = document.getElementById('ml-w'); if (!W || !T) return; T = JSON.parse(T.textContent);
   var say = function (m, k) { if (window.fxToast) fxToast(m, k || 'success'); }, put = function (s, a) { return s.replace(/%(\d)\$s/g, function (_, i) { return a[i - 1]; }); };
+  // تنبيه الفشل يبقى حتى يغلقه المستخدم: قد يصل وهو ينظر إلى شيء آخر
+  function warn(m) {
+    var d = document.createElement('div'), x = document.createElement('button'), s = document.createElement('span'); d.className = 'ml-wn'; d.setAttribute('role', 'alert'); s.textContent = m; x.type = 'button'; x.className = 'btn-ghost'; x.textContent = T.x; x.onclick = function () { d.remove(); }; d.appendChild(s); d.appendChild(x); W.parentNode.insertBefore(d, W);
+  }
   // x: k البريد، su العنوان، to أول مستلم، t وقت الخادم قبل الإرسال
   window.mailLanded = function (x) {
     say(put(T.go, [x.em]));
@@ -9,12 +13,12 @@
     (function next() {
       if (i >= at.length) return; var wait = at[i] - (i ? at[i - 1] : 0); i++;
       setTimeout(function () {
-        var last = i >= at.length, unk = function () { if (last && !seen && !any) say(put(T.unk, [x.em]), 'error'); };
+        var last = i >= at.length, unk = function () { if (last && !seen && !any) warn(put(T.unk, [x.em])); };
         fetch(u, { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
-          if (j.st === 'ndr') return say(put(T.ndr, [x.to]), 'error');
+          if (j.st === 'ndr') return warn(put(T.ndr, [x.to]));
           if (j.st === 'none') any = true;
           if (j.st === 'ok' && !seen) { seen = true; say(put(T.ok, [j.at])); }
-          if (last && !seen && any) return say(put(T.none, [x.to, j.at || x.em]), 'error');
+          if (last && !seen && any) return warn(put(T.none, [x.to, j.at || x.em]));
           unk(); next();
         }).catch(function () { unk(); next(); });
       }, wait * 1000);

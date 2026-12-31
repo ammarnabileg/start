@@ -135,3 +135,7 @@
 .mi-av img.ph{object-fit:cover;padding:0;border:0}.pp-co .pp-b.mi-av{position:relative;inset:auto}
 #mi :is(.mb-from,.ms-cd,.mr-hh,.mr-pp) .mi-av{position:relative;inset:auto}
 .mi-tk{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;width:100%;min-height:44px;margin:6px 0;padding:8px 14px;border-radius:10px;background:rgb(var(--ink-100));text-align:start;font-size:.86rem}.mi-tk:hover{background:rgb(var(--brand-50))}
+/* رسالة لم يتأكد خروجها أو رجعت */
+.ml-wn{display:flex;align-items:center;gap:12px;margin-block-end:12px;padding:10px 14px;border:1px solid #f3c2c2;border-radius:10px;background:#fef2f2;color:#991b1b;font-size:14px;line-height:1.7}
+.ml-wn span{flex:1;min-width:0;overflow-wrap:anywhere}.ml-wn button{flex:none;min-height:44px}
+html.dark .ml-wn{background:#3a1616;border-color:#6b2626;color:#fecaca}
