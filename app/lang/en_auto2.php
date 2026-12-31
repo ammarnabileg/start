@@ -13796,4 +13796,12 @@ Here is your quote: %s
     "حفظت «%s» للمهام التالية" => "Saved \"%s\" for the next tasks",
     "اختر المطلوب لأكمل به: %s" => "Choose one to continue with: %s",
     "لم أصل إلى هذه القيمة من مهمة سابقة: %s. اكتبها لأكمل." => "I did not get this value from an earlier task: %s. Type it so I can continue.",
+    'إرسال بريد' => 'Send an email',
+    'اربط بريدك وأرسل من هنا' => 'Connect your mailbox and send from here',
+    'تُرسل رسائلك وتتابع الردود داخل المنصة.' => 'Send your messages and follow replies inside the platform.',
+    'فتح في Gmail' => 'Open in Gmail',
+    'تطبيق البريد في جهازك' => 'Your device\'s mail app',
+    'يعمل إذا كان على جهازك تطبيق بريد.' => 'Works if your device has a mail app.',
+    'نُسخ العنوان' => 'Address copied',
+    'تعذر النسخ' => 'Could not copy',
 ];
