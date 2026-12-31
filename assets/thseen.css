@@ -4650,3 +4650,20 @@ html:has(#ibx) .pg:not(.on){left:var(--ibl,50%)}#ibx [data-live=list]{padding-bo
 html:has(.ib-top~p){--ibt:10.4rem}
 @media(min-width:1024px) and (max-width:1439px){.ib-top{flex-wrap:wrap}.ib-tools{flex:1 1 28rem}}
 @media(min-width:1024px) and (max-width:1439px){.ib-top .ui-tabs svg{display:none}.ib-top .ui-tabs a{padding-inline:.5rem}}
+
+/* التعليقات: العنوان سطر مختصر، والقائمة والتعليقات إلى آخر الشاشة، وخانة الرد سطر يكبر مع النص */
+@media(min-width:1024px){
+#main:has(#cmx)>div{padding-block:.35rem .6rem!important}.pg-p #main:has(#cmx){padding-bottom:0}#main:has(#cmx) .ver{display:none}
+#main:has(#cmx) .pg-head{margin-bottom:.3rem!important}#main:has(#cmx) .pg-head .pg-t{font-size:1.35rem;line-height:1.3}#main:has(#cmx) .pg-head h1 button{padding-block:.15rem}
+#cmx.mbx-h{height:calc(100dvh - var(--ibt,7rem) - .6rem);min-height:22rem}
+html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx [data-live=list]{padding-bottom:4.5rem}
+#cmx .cmx-hd{height:3.4rem}
+}
+#cmx #replyForm{margin:.5rem .75rem .6rem!important;padding:.3rem!important}
+#cmx #replyForm>.flex{flex-wrap:nowrap!important;align-items:flex-end!important}
+#cmx #replyForm>.flex>textarea,#cmx #replyForm>.flex>:has(textarea){order:0;flex:1 1 0!important;width:auto!important;min-width:0!important}
+#cmx #replyForm textarea,#cmx #replyForm.mini textarea{display:block;height:2.6rem;min-height:2.6rem!important;max-height:10rem;padding-block:.45rem!important;padding-right:2.75rem!important;padding-left:.6rem!important;white-space:pre-wrap;overflow-y:auto}
+[dir=rtl] #cmx #replyForm textarea{padding-left:2.75rem!important;padding-right:.6rem!important}[dir=rtl] #cmx #replyForm textarea:placeholder-shown{direction:rtl}
+#cmx #replyForm textarea:placeholder-shown{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis}
+@media(max-width:1023px){html:has(#cmx[data-open]) .pg:not(.on){display:none}#cmx #thread{padding-bottom:1rem}#cmx #replyForm{margin:.4rem .5rem .5rem!important}#cmx #replyForm textarea{font-size:16px!important}#cmx #replyForm textarea::placeholder{font-size:.85rem}#cmx #replyForm .btn-primary{padding-inline:1rem!important}}
+@media(min-width:1024px) and (max-width:1279px){#cmx .cmx-hd>.min-w-0{flex:1 1 0}#cmx .cmx-hd>.min-w-0>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cmx #replyForm [data-ai-task=reply] span{display:none}}
