@@ -7,10 +7,13 @@ if (!empty($_SESSION['impersonator'])) {
     flash('error', $m); redirect(url('dashboard'));
 }
 header('Cache-Control: no-store, private');
+// بحث البريد يصل بطلب POST حتى لا يظهر نصه ولا عناوين البريد في الرابط ولا في سجلات الخادم، ثم يُقرأ كالقراءة العادية
+$see = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'see';
+if ($see) { $_GET = $_POST + $_GET; $aj = is_string($_POST['see'] ?? null) && in_array($_POST['see'], ['list', 'people', 'comates', 'fill', 'fromn', 'files', 'leads', 'tagged'], true) ? $_POST['see'] : 'list'; }
 $boxes = mi_all($uid, (int)ws('id')); $em = (string)($_GET['box'] ?? ''); $box = $boxes[0] ?? null;
 foreach ($boxes as $b) if ($em !== '' && $b['k'] === $em) $box = $b;
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$see) {
     header('Content-Type: application/json; charset=utf-8'); $out = function (array $a) { exit(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); };
     $sgAll = function () use ($boxes, $uid) { $o = []; foreach ($boxes as $b) $o[$b['k']] = sgm_page($uid, (int)ws('id'), $b); return $o; };
     $act = (string)($_POST['action'] ?? ''); if (!in_array($act, ['send', 'landed', 'note_add', 'note_del', 'lead_add', 'sig', 'skip', 'vc_add', 'org_add', 'cmp', 'voice', 'ai', 'tpl_save', 'tpl_del', 'mark', 'share', 'imgok', 'pinf', 'mg_on', 'mg_off', 'mg', 'tag', 'label', 'sweep', 'rsvp', 'group', 'sigm', 'va', 'va_on', 'seq_off', 'items', 'pv_add', 'vin', 'pull', 'pull_go', 'pull_add', 'pull_hide', 'pull_end', 'pull_reg', 'pull_con', 'pull_rm', 'pull_show', 'pull_see'], true)) $out(['error' => t('طلب غير صحيح.')]);
