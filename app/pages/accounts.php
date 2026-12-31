@@ -321,7 +321,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
             <button type="button" role="tab" id="cnt-<?= e($gk) ?>" aria-controls="cnp-<?= e($gk) ?>" aria-selected="<?= $first ? 'true' : 'false' ?>" tabindex="<?= $first ? 0 : -1 ?>"><?= e($gl) ?></button>
           <?php $first = false; endforeach; ?>
         </div>
-        <?php $first = true; foreach ($cat as $gk => [$gl, $items]): ?>
+        <?php ob_start(); $first = true; foreach ($cat as $gk => [$gl, $items]): ?>
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 conn-panel <?= $first ? '' : 'hidden' ?>" role="tabpanel" id="cnp-<?= e($gk) ?>" aria-labelledby="cnt-<?= e($gk) ?>">
             <?php foreach ($items as $p => $it): $needsInput = !empty($it['field']) || $it['mode'] === 'apikey'; $have = (int)($byPlat[$p] ?? 0); ?>
               <form method="post" data-no-ajax class="conn-it min-w-0" data-p="<?= e($p) ?>" data-q="<?= e(mb_strtolower($p . ' ' . platform_label($p))) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="connect"><input type="hidden" name="platform" value="<?= e($p) ?>">
@@ -336,15 +336,15 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
                     </div>
                   </details>
                 <?php else: ?>
-                  <button class="w-full h-full flex flex-col items-center gap-2 rounded-xl border border-ink-200 hover:border-brand-500 py-4 text-sm text-ink-700 transition">
-                    <?= platform_icon($p, 'w-8 h-8') ?><span class="text-center leading-tight px-1"><?= e(platform_label($p)) ?></span>
+                  <button class="conn-b">
+                    <?= platform_icon($p, 'w-8 h-8') ?><span><?= e(platform_label($p)) ?></span>
                     <?php if ($have): ?><span class="text-xs text-lime-700"><?= e(t('المربوط: %s', $have)) ?></span><?php endif; ?>
                   </button>
                 <?php endif; ?>
               </form>
             <?php endforeach; ?>
           </div>
-        <?php $first = false; endforeach; ?>
+        <?php $first = false; endforeach; echo preg_replace('/>\s{2,}</', '> <', (string)ob_get_clean()); ?>
         <p id="connNone" role="status" class="text-center text-sm text-ink-500 py-6" hidden><?= e(t('لا توجد منصة بهذا الاسم.')) ?></p>
       </div>
     </dialog>
