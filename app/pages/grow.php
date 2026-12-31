@@ -40,6 +40,7 @@ $peopleHtml = function (int $ci, ?string $e) use (&$G, $reg, $canReg): string {
     return $h . '</ul><p class="text-sm text-ink-600 mt-2">' . e(gr_l('الاسم مختصر والبريد والجوال مخفيان هنا. تكشفهما من داخل حسابك.', 'Names are shortened, and email and phone are hidden here. Reveal them from inside your account.')) . ' <a class="link" href="' . e($reg) . '">' . e($canReg ? t('إنشاء حساب') : t('تسجيل الدخول')) . '</a></p>';
 };
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['look'])) grow_look_send((string)$who); // ألوان موقع الزائر للصفحة الرئيسية
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) { // العضو ينقل التقرير إلى شركته المفتوحة
     $wid = $me && current_workspace() ? (int)ws('id') : 0; $kb = isset($_POST['kb']) && $wid && can('knowledge.manage'); $co2 = isset($_POST['cos']) && $wid && can('crm.manage') && module_enabled('crm');
     if (!$G) { flash('error', t('انتهت الجلسة. أعد التحليل.')); redirect(url('grow')); }

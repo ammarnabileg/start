@@ -81,6 +81,6 @@
   if (sv && matchMedia('(hover:hover)').matches) { var L = all('li', sv), ev = null; sv.addEventListener('pointermove', function (e) { if (!ev) requestAnimationFrame(function () { var x = ev.clientX, y = ev.clientY; ev = null; L.map(function (l) { return l.hidden ? null : l.getBoundingClientRect(); }).forEach(function (r, i) { if (!r) return; L[i].style.setProperty('--mx', x - r.left + 'px'); L[i].style.setProperty('--my', y - r.top + 'px'); }); sv.classList.add('lit'); }); ev = e; }); sv.addEventListener('pointerleave', function () { sv.classList.remove('lit'); }); }
 
   /* من الفاتح إلى الداكن */
-  [['.hn-dark', 'var(--dk)', 'var(--soft)'], ['.hn-end', '#078248', 'var(--bg)']].forEach(function (x) { var s = $(x[0]); if (!s) return; s.style.setProperty('--to', x[1]); s.style.setProperty('--from', x[2]); s.classList.add('hm-fade'); jobs.push(function (h) { var k = c01((h - s.getBoundingClientRect().top) / (h * .34)), o = c01((k - .5) * 2); s.style.setProperty('--k', k); s.style.setProperty('--o', o); }); });
+  [['.hn-dark', 'var(--dk)', 'var(--soft)'], ['.hn-end', 'var(--gs,#078248)', 'var(--bg)']].forEach(function (x) { var s = $(x[0]); if (!s) return; s.style.setProperty('--to', x[1]); s.style.setProperty('--from', x[2]); s.classList.add('hm-fade'); jobs.push(function (h) { var k = c01((h - s.getBoundingClientRect().top) / (h * .34)), o = c01((k - .5) * 2); s.style.setProperty('--k', k); s.style.setProperty('--o', o); }); });
   run();
 })();
