@@ -13516,4 +13516,10 @@ Here is your quote: %s
     "مؤسسات" => "Enterprise",
     "ابحث باسم الشركة" => "Search by company name",
     "خصوصية الإضافة" => "Extension privacy",
+    'جارٍ فحص صفحات الموقع…' => 'Checking the website pages…',
+    'الصفحات المفحوصة: %s، والمتبقية: %s' => 'Pages checked: %s, remaining: %s',
+    'اكتمل فحص الموقع.' => 'Website check complete.',
+    'نطاق الموقع' => 'Domain',
+    'نموذج طلب عرض سعر' => 'Quote request form',
+    'افتح التعليقات على X' => 'Open the comments on X',
 ];
