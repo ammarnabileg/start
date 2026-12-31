@@ -13522,4 +13522,11 @@ Here is your quote: %s
     'نطاق الموقع' => 'Domain',
     'نموذج طلب عرض سعر' => 'Quote request form',
     'افتح التعليقات على X' => 'Open the comments on X',
+    'اسأل بصوتك' => 'Ask by voice',
+    'أسمعك… تكلم الآن' => 'Listening. Speak now',
+    'هذا ما سمعته' => 'This is what I heard',
+    'لم أسمع شيئًا. حاول مرة أخرى.' => 'I did not hear anything. Try again.',
+    'تعديل النص' => 'Edit text',
+    'تكلم مرة أخرى' => 'Speak again',
+    'أرني مكان «%s»' => 'Show me “%s”',
 ];

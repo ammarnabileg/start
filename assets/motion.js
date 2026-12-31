@@ -33,8 +33,21 @@
     if (b.isConnected) r = b.getBoundingClientRect(); else { if (scrollY !== f.y) return; var n = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); b = n && n.closest('button'); if (!b) return; r = b.getBoundingClientRect(); }
     if (r.width < 34 || r.height < 24 || !b.closest('.btn-primary')) return; var d = box(r, 'mo-ok', b.closest('dialog[open]')); d.style.borderRadius = getComputedStyle(b).borderRadius; d.innerHTML = OK; tickIn(d); gone(d, 1000); }
 
+  /* ---- الكارت يكبر ويصير هو الصفحة، ويرجع إلى مكانه عند العودة ---- */
+  var CARD = '.fm-card,.ab-proj,.ads-row,article,.card,li,tr', put = function (o) { try { o ? sessionStorage.setItem('mo:open', JSON.stringify(o)) : sessionStorage.removeItem('mo:open'); } catch (x) {} }, idOf = function (u) { try { var q = new URL(u, location.href); return q.origin === location.origin ? q.searchParams.get('id') : null; } catch (x) { return null; } }, pageOf = function (u) { u = new URL(u, location.href); return u.searchParams.get('p') || u.pathname.replace(/^.*\//, ''); }, card = null;
+  function opening(e) {
+    if (!('onpageswap' in window) || calm() || e.button || e.ctrlKey || e.metaKey || e.shiftKey || !e.target.closest) return; var a = e.target.closest('a[href]'), h = a ? !a.target && !a.hasAttribute('download') && a.getAttribute('href') : (e.target.closest('button,input,label,select') ? '' : (e.target.closest('[data-href]') || { dataset: {} }).dataset.href), id = h && idOf(h), c = id && !idOf(location.href) && (a || e.target).closest(CARD);
+    if (!c || !c.closest('#main')) return; var r = c.getBoundingClientRect(); if (r.width * r.height > innerWidth * innerHeight * .6) return; card = c; put({ id: id, t: Date.now(), sel: CARD, from: pageOf(location.href) }); try { sessionStorage.setItem('mo:from', pageOf(location.href)); } catch (x) {}
+  }
+  addEventListener('pageswap', function (e) {
+    if (!e.viewTransition || !e.activation || calm()) return; var to = e.activation.entry.url, me = idOf(location.href), from = null, clear = function () { if (card) card.style.viewTransitionName = ''; card = null; H.classList.remove('mo-in'); }; try { from = sessionStorage.getItem('mo:from'); } catch (x) {}
+    if (card && card.isConnected && idOf(to)) card.style.viewTransitionName = 'vt-card';
+    else if (me && !idOf(to) && from && from === pageOf(to) && scrollY < innerHeight) { put({ id: me, t: Date.now(), sel: CARD, back: 1 }); H.classList.add('mo-in'); } else return;
+    e.viewTransition.finished.then(clear, clear);
+  });
+
   /* ---- النسخ ---- */
-  var lastB = null, lastT = 0; addEventListener('click', function (e) { lastB = e.target.closest && e.target.closest('button,a,[role=button]'); lastT = performance.now(); }, true);
+  var lastB = null, lastT = 0; addEventListener('click', function (e) { lastB = e.target.closest && e.target.closest('button,a,[role=button]'); lastT = performance.now(); opening(e); }, true);
   function copied(b) { var s = b && b.isConnected && b.querySelector('svg'); if (!s || calm()) return; var r = s.getBoundingClientRect(); if (!r.width || r.width > 40) return; var d = box(r, '', b.closest('dialog[open]')); d.style.color = '#0a9a56'; d.innerHTML = OK; d.firstChild.style.cssText = 'width:100%;height:100%'; s.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .4, offset: .12 }, { opacity: 0, scale: .4, offset: .86 }, { opacity: 1, scale: 1 }], 1300); tickIn(d); gone(d, 950); }
   var cb = navigator.clipboard; if (cb && cb.writeText) try { var wt = cb.writeText.bind(cb); cb.writeText = function (v) { var b = performance.now() - lastT < 1500 ? lastB : null, p = wt(v); p.then(function () { copied(b); }, function () {}); return p; }; } catch (x) {}
 
