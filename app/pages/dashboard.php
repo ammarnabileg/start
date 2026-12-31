@@ -600,7 +600,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         </div>
         <?php foreach (array_slice($accounts, 0, 6) as $a): $isBad = in_array($a, $bad, true); ?>
           <div class="flex items-center gap-3 px-5 py-2.5 border-t border-ink-100">
-            <?= avatar_with_platform($a['profilePicture'] ?? null, (string)($a['displayName'] ?? ''), (string)$a['platform'], 'w-8 h-8') ?>
+            <?= avatar_with_platform(acc_pic($a), (string)($a['displayName'] ?? ''), (string)$a['platform'], 'w-8 h-8') ?>
             <span class="flex-1 min-w-0 text-sm text-ink-800 truncate"><?= e(trim($a['displayName'] ?? $a['username'] ?? '')) ?></span>
             <span class="w-2 h-2 rounded-full <?= $isBad ? 'bg-red-500' : 'bg-lime-500' ?>" title="<?= e($isBad ? t('محتاج إعادة ربط') : t('شغال')) ?>"></span>
           </div>
