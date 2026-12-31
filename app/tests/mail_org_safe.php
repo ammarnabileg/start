@@ -2,7 +2,7 @@
 /* شركة المرسل في البريد، ورقم ملخص الصباح: رقم «حسابي» وحده */
 $_SERVER['HTTP_HOST'] = '127.0.0.1'; ob_start(); chdir(dirname(__DIR__, 2)); require 'app/core.php'; foreach (['zernio', 'ai', 'connectors', 'mailer'] as $q) if (is_file("app/$q.php")) require_once "app/$q.php"; foreach (glob('app/modules/*.php') as $m) require_once $m; ob_end_clean();
 $n = 0; $bad = 0; $is = function (string $k, $got, $want) use (&$n, &$bad) { $n++; if ($got !== $want) { $bad++; echo "FAIL $k: ", json_encode($got, JSON_UNESCAPED_UNICODE), ' wanted ', json_encode($want, JSON_UNESCAPED_UNICODE), "\n"; } };
-$db = db(); $w = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w ORDER BY id LIMIT 1")->fetch(); $wid = (int)$w['id']; $GLOBALS['__ws_override'] = $w; $_SESSION['uid'] = $_SESSION['user_id'] = 1; vendors_db13();
+$db = db(); if (!$db->query("SELECT 1 FROM workspaces LIMIT 1")->fetch()) $db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Org', 1, 'approved', 'active', NOW())"); $w = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w ORDER BY id LIMIT 1")->fetch(); $wid = (int)$w['id']; $GLOBALS['__ws_override'] = $w; $_SESSION['uid'] = $_SESSION['user_id'] = 1; vendors_db13();
 $x = 'zq' . bin2hex(random_bytes(4)); $me = 'me@own-company.com';
 foreach (['a@sales.acme.com' => 'acme.com', 'a@mail.acme.com.sa' => 'acme.com.sa', 'a@gmail.com' => '', 'a@outlook.sa' => '', 'bad' => ''] as $e => $d) $is("domain of $e", mo_base($e), $d);
 $is('a colleague gets no buttons', mo_card('x@own-company.com', $me, ''), null);
