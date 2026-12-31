@@ -8,13 +8,25 @@
   const seen = e => !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'), $$ = (s, r) => [...(r || document).querySelectorAll(s)], day = () => new Date().toLocaleDateString('en-CA');
   let me = 0, busy = false, fresh = true, ask = false, skip = false;
 
-  /* ---- قراءة واتساب ويب ---- */
-  const box = () => $$('#main footer div[contenteditable="true"]').find(seen), head = () => { const h = document.querySelector('#main header'); return h ? h.innerText.split('\n')[0] : ''; };
-  const pops = () => $$('[role="dialog"],[data-animate-modal-popup="true"],[role="alertdialog"]').filter(seen).map(e => e.innerText).join('\n');
-  const WARN = /\bspam\b|temporarily|restricted|\bbanned\b|suspend|تقييد|محظور|حظر حساب|مؤقت/i, BAD = /invalid|isn.t on whatsapp|not on whatsapp|غير صالح|غير صحيح|ليس (لديه|على|مسجل)|غير مسجل/i, OTHER = /another window|use here|نافذة أخرى|استخدام هنا/i;
-  const login = () => !document.querySelector('#side') && (!!document.querySelector('[data-ref] canvas, canvas[aria-label]') || !!document.querySelector('[data-testid="qrcode"]'));
-  const sendBtn = media => { const a = $$('[data-icon="send"],[data-icon="wds-ic-send-filled"],[data-testid="send"],[data-testid="compose-btn-send"]').concat($$('button[aria-label],[role="button"][aria-label]').filter(b => /^(send|إرسال|ارسال)( |$)/i.test(b.getAttribute('aria-label')))).filter(seen).filter(b => !b.closest('#side') && (media ? !b.closest('footer') : !!b.closest('#main footer'))); const x = a[0]; return x ? x.closest('button,[role="button"]') || x : null; };
-  const outs = () => $$('#main [data-id]').filter(r => /^true_/.test(r.getAttribute('data-id')) || r.querySelector('.message-out') || r.classList.contains('message-out'));
+  /* ---- قراءة واتساب ويب ---- عناوين عناصره نصوص فقط، ويمكن تصحيحها من الموقع (assets/ext/wa-rules.js) إن غيّر واتساب صفحته، بلا تنزيل الإضافة من جديد */
+  const RU = {
+    side: '#side', box: '#main footer div[contenteditable="true"]', head: '#main header', pops: '[role="dialog"],[data-animate-modal-popup="true"],[role="alertdialog"]', qr: '[data-ref] canvas, canvas[aria-label], [data-testid="qrcode"]',
+    send: '[data-icon="send"],[data-icon="wds-ic-send-filled"],[data-testid="send"],[data-testid="compose-btn-send"]', out: '#main [data-id]', err: '[data-icon="msg-error"],[data-icon="error"],[data-icon="recalled"]', clock: '[data-icon="msg-time"]',
+    pane: '#pane-side', row: '[role="listitem"],[role="row"]'
+  }, RX = {
+    warn: /\bspam\b|temporarily|restricted|\bbanned\b|suspend|تقييد|محظور|حظر حساب|مؤقت/i, bad: /invalid|isn.t on whatsapp|not on whatsapp|غير صالح|غير صحيح|ليس (لديه|على|مسجل)|غير مسجل/i, other: /another window|use here|نافذة أخرى|استخدام هنا/i, sendName: /^(send|إرسال|ارسال)( |$)/i
+  }, RU0 = Object.assign({}, RU), RX0 = Object.assign({}, RX);
+  /** يعود كل مفتاح إلى الأصل ثم يُطبق التصحيح الصالح وحده */
+  function rules(o) {
+    Object.assign(RU, RU0); Object.assign(RX, RX0); if (!o || typeof o !== 'object') return; const good = v => typeof v === 'string' && v && v.length < 600;
+    for (const k in RU) if (good(o[k])) try { document.createDocumentFragment().querySelector(o[k]); RU[k] = o[k]; } catch (e) { /* عنوان غير صالح */ }
+    for (const k in RX) if (good(o[k])) try { const x = new RegExp(o[k], 'i'); if (!x.test('')) RX[k] = x; } catch (e) { /* تعبير غير صالح */ }
+  }
+  const box = () => $$(RU.box).find(seen), head = () => { const h = document.querySelector(RU.head); return h ? h.innerText.split('\n')[0] : ''; };
+  const pops = () => $$(RU.pops).filter(seen).map(e => e.innerText).join('\n');
+  const login = () => !document.querySelector(RU.side) && !!document.querySelector(RU.qr);
+  const sendBtn = media => { const a = $$(RU.send).concat($$('button[aria-label],[role="button"][aria-label]').filter(b => RX.sendName.test(b.getAttribute('aria-label')))).filter(seen).filter(b => !b.closest(RU.side) && (media ? !b.closest('footer') : !!b.closest('#main footer'))); const x = a[0]; return x ? x.closest('button,[role="button"]') || x : null; };
+  const outs = () => $$(RU.out).filter(r => /^true_/.test(r.getAttribute('data-id')) || r.querySelector('.message-out') || r.classList.contains('message-out'));
   const bare = s => String(s || '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200B-\u200F\u20E3\u2060\uFEFF\s]/gu, ''); // الرموز التعبيرية تظهر صورًا في واتساب
   const until = async (fn, ms, step) => { const t = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t > ms) return null; await zz(step || 200); } };
   const E = (s, e) => { const x = Error(e || s); x.s = s; return x; }, P = why => { const x = Error(why); x.pause = why; return x; };
@@ -35,14 +47,14 @@
 
   /* ---- من وصلته الرسالة ومن قرأها ومن ردّ: من قائمة المحادثات الظاهرة، بلا فتح أي محادثة ---- */
   const STOP = /^\s*(stop|unsubscribe|إيقاف|ايقاف|الغاء|إلغاء|الغاء الاشتراك|إلغاء الاشتراك)\s*[.!]?\s*$/i;
-  function rows() { return $$('#pane-side [role="listitem"], #pane-side [role="row"]').filter(r => !r.querySelector('[role="listitem"],[role="row"]')).map(r => { const s = $$('span[title]', r), ic = $$('[data-icon]', r).map(e => [e.getAttribute('data-icon'), (e.getAttribute('aria-label') || '') + ' ' + (e.closest('[aria-label]') ? e.closest('[aria-label]').getAttribute('aria-label') : '')]).find(x => /check|status-time/.test(x[0]) && !/mute|pin/.test(x[0])); const un = $$('[aria-label]', r).some(e => /unread|غير مقروء/i.test(e.getAttribute('aria-label'))); return { t: s[0] ? s[0].getAttribute('title').trim() : '', x: s[1] ? s[1].getAttribute('title').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim() : '', out: ic ? (/dblcheck/.test(ic[0]) ? (/\bread\b|ack|قُرئت|مقروء/i.test(ic[1] + ic[0]) ? 3 : 2) : 1) : 0, un, draft: /^(draft|مسودة)\s*:/i.test(r.innerText.split('\n').pop() || '') }; }).filter(r => r.t); }
+  function rows() { return (p => p ? $$(RU.row, p) : [])(document.querySelector(RU.pane)).filter(r => !r.querySelector(RU.row)).map(r => { const s = $$('span[title]', r), ic = $$('[data-icon]', r).map(e => [e.getAttribute('data-icon'), (e.getAttribute('aria-label') || '') + ' ' + (e.closest('[aria-label]') ? e.closest('[aria-label]').getAttribute('aria-label') : '')]).find(x => /check|status-time/.test(x[0]) && !/mute|pin/.test(x[0])); const un = $$('[aria-label]', r).some(e => /unread|غير مقروء/i.test(e.getAttribute('aria-label'))); return { t: s[0] ? s[0].getAttribute('title').trim() : '', x: s[1] ? s[1].getAttribute('title').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim() : '', out: ic ? (/dblcheck/.test(ic[0]) ? (/\bread\b|ack|قُرئت|مقروء/i.test(ic[1] + ic[0]) ? 3 : 2) : 1) : 0, un, draft: /^(draft|مسودة)\s*:/i.test(r.innerText.split('\n').pop() || '') }; }).filter(r => r.t); }
   let scanning = false, calm = false;
   async function scan(R, full) {
     if (scanning) return; scanning = true; const { apWaHist: H = [] } = await get('apWaHist'), all = (R ? [R] : []).concat(H).filter(c => !c.test), old = Date.now() - 14 * 864e5; let cr = false, ch = false; const todo = [];
     const ix = {}; all.forEach(c => c.items.forEach(i => { if (i.title && i.at > old && ['sent', 'unsure'].includes(i.s)) (ix[i.title] = ix[i.title] || []).push([c, i]); }));
     const look = () => rows().forEach(r => { const l = ix[r.t]; if (!l || r.draft || new Set(l.map(x => x[1].p)).size > 1) return; const [c, i] = l.reduce((a, b) => b[1].at > a[1].at ? b : a); if (i.rp) return; const D = () => { if (c === R) cr = true; else ch = true; };
       if (r.out) { if (r.out > (i.rd || 0)) { i.rd = r.out; D(); } } else if (Date.now() - i.at > 4000 && (i.rd || r.un)) { i.rp = Date.now(); i.rt = r.x.slice(0, 120); i.rd = 3; D(); todo.push([c, i]); } });
-    try { look(); const pane = full && document.querySelector('#pane-side'); if (pane) { const was = pane.scrollTop; for (let n = 0; n < 60 && pane.scrollTop + pane.clientHeight < pane.scrollHeight - 4; n++) { pane.scrollTop += pane.clientHeight * .8; await zz(250); look(); } pane.scrollTop = was; }
+    try { look(); const pane = full && document.querySelector(RU.pane); if (pane) { const was = pane.scrollTop; for (let n = 0; n < 60 && pane.scrollTop + pane.clientHeight < pane.scrollHeight - 4; n++) { pane.scrollTop += pane.clientHeight * .8; await zz(250); look(); } pane.scrollTop = was; }
       const keep = async () => { const o = {}; if (cr) o.apWa = R; if (ch) o.apWaHist = H; if (cr || ch) await put(o); }; await keep();
       for (const [c, i] of todo) { if (STOP.test(i.rt)) { const x = await msg({ tool: 'ext_wa_stop', args: { phone: '+' + i.p } }); i.stop = x.error ? 0 : 1; } if (i.lead) await msg({ tool: 'ext_wa_reply', args: { lead_id: i.lead, text: i.rt, pipe: i.stop ? '' : c.pipe || '', stage: i.stop ? '' : c.stage || '' } }); }
       if (todo.length) await keep();
@@ -61,7 +73,7 @@
 
   /** يفتح المحادثة ويكتب ويرسل. قبل الضغط مباشرة تُحفظ الحالة sending */
   async function deliver(R, it, save) {
-    let t0 = Date.now(); const got = await until(() => { const p = pops(); if (login()) return 'login'; if (p && WARN.test(p)) return 'warn'; if (p && OTHER.test(p)) return 'other'; if (p && BAD.test(p)) return 'nowa'; return box() ? 'ok' : ''; }, 75000, 400);
+    let t0 = Date.now(); const got = await until(() => { const p = pops(); if (login()) return 'login'; if (p && RX.warn.test(p)) return 'warn'; if (p && RX.other.test(p)) return 'other'; if (p && RX.bad.test(p)) return 'nowa'; return box() ? 'ok' : ''; }, 75000, 400);
     if (got === 'nowa') throw E('nowa'); if (!got) throw E('fail', T('لم تُفتح المحادثة', 'The chat did not open')); if (got !== 'ok') throw P(got);
     await zz(1200); let b = box(); const who = head(); if (!b) throw E('fail', T('لم تُفتح المحادثة', 'The chat did not open'));
     if (bare(b.innerText) && bare(b.innerText) !== bare(it.text)) throw E('skip', T('في المحادثة مسودة لم تُرسل', 'The chat has an unsent draft'));
@@ -70,20 +82,20 @@
     const media = !!R.file; if (media) {
       const d = new DataTransfer(); d.items.add(await file()); b.focus(); b.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
       if (!await until(() => sendBtn(true), 20000)) throw E('fail', T('تعذّر إرفاق الملف', 'Could not attach the file'));
-      if (it.text) { const c = await until(() => $$('[contenteditable="true"]').filter(seen).find(x => !x.closest('footer') && !x.closest('#side') && !x.closest('[role="search"]')), 6000); if (!c) throw E('fail', T('لم تظهر خانة التعليق', 'The caption box did not appear')); if (bare(c.innerText) !== bare(it.text)) await type(c, it.text); }
+      if (it.text) { const c = await until(() => $$('[contenteditable="true"]').filter(seen).find(x => !x.closest('footer') && !x.closest(RU.side) && !x.closest('[role="search"]')), 6000); if (!c) throw E('fail', T('لم تظهر خانة التعليق', 'The caption box did not appear')); if (bare(c.innerText) !== bare(it.text)) await type(c, it.text); }
     } else if (bare(b.innerText) !== bare(it.text)) await type(b, it.text);
     const btn = await until(() => sendBtn(media), 6000); if (!btn) throw E('fail', T('لم يظهر زر الإرسال', 'The send button did not appear'));
-    if (who !== head()) throw E('fail', T('تغيّرت المحادثة أثناء الإرسال', 'The chat changed while sending')); if (WARN.test(pops())) throw P('warn');
+    if (who !== head()) throw E('fail', T('تغيّرت المحادثة أثناء الإرسال', 'The chat changed while sending')); if (RX.warn.test(pops())) throw P('warn');
     const was = new Set(outs().map(r => r.getAttribute('data-id')));
     if (!await alive(R.id)) throw P(''); // أوقفه المستخدم قبل الضغط
     const count = async () => { const D = today((await get('apWaDay')).apWaDay); D.n++; await put({ apWaDay: D }); };
     if (R.manual) { // المستخدم يضغط إرسال بنفسه
       ask = true; bar(R, (await get('apWaCtl')).apWaCtl); skip = false; let went = 0;
-      try { for (;;) { await zz(300); if (outs().some(r => !was.has(r.getAttribute('data-id')))) break; if (skip) throw E('skip', T('تخطّاه المستخدم', 'Skipped by you')); if (!await alive(R.id)) throw P(''); if (head() !== who && !sendBtn(true)) { if (++went > 8) throw P('moved'); } else went = 0; if (WARN.test(pops())) throw P('warn'); } } finally { ask = false; }
+      try { for (;;) { await zz(300); if (outs().some(r => !was.has(r.getAttribute('data-id')))) break; if (skip) throw E('skip', T('تخطّاه المستخدم', 'Skipped by you')); if (!await alive(R.id)) throw P(''); if (head() !== who && !sendBtn(true)) { if (++went > 8) throw P('moved'); } else went = 0; if (RX.warn.test(pops())) throw P('warn'); } } finally { ask = false; }
       await count(); it.at = Date.now();
     } else { it.s = 'sending'; it.at = Date.now(); await count(); await save(); btn.click(); }
-    const m = await until(() => { const n = outs().filter(r => !was.has(r.getAttribute('data-id'))).pop(); if (!n) return null; if (n.querySelector('[data-icon="msg-error"],[data-icon="error"],[data-icon="recalled"]')) return 'err'; return n.querySelector('[data-icon="msg-time"]') ? null : 'ok'; }, media ? 120000 : 40000, 300);
-    if (m === 'err') throw E('fail', T('واتساب رفض الرسالة', 'WhatsApp refused the message')); if (WARN.test(pops())) { it.s = 'unsure'; await save(); throw P('warn'); } if (!m) throw E('unsure');
+    const m = await until(() => { const n = outs().filter(r => !was.has(r.getAttribute('data-id'))).pop(); if (!n) return null; if (n.querySelector(RU.err)) return 'err'; return n.querySelector(RU.clock) ? null : 'ok'; }, media ? 120000 : 40000, 300);
+    if (m === 'err') throw E('fail', T('واتساب رفض الرسالة', 'WhatsApp refused the message')); if (RX.warn.test(pops())) { it.s = 'unsure'; await save(); throw P('warn'); } if (!m) throw E('unsure');
     it.s = 'sent';
   }
 
@@ -125,6 +137,6 @@
     root.querySelector('.q').hidden = !(run && ask); const k = root.querySelector('button'); k.textContent = run ? T('إيقاف مؤقت', 'Pause') : T('متابعة', 'Resume'); k.onclick = () => msg({ wa: run ? 'pause' : 'start' });
   }
   chrome.runtime.onMessage.addListener((m, s, send) => { if (m && m.waPing) { send({ ok: 1 }); loop(); } if (m && m.waScan) { (async () => { const { apWa: R } = await get('apWa'); if (busy && !R) return; if (!busy || (R && nap(R))) await scan(busy ? null : R, true); })().catch(() => {}).then(() => send({ ok: 1 })); return true; } });
-  chrome.storage.onChanged.addListener((c, a) => { if (a !== 'local' || !c.apWaCtl) return; get(['apWa', 'apWaCtl']).then(v => { bar(v.apWa, v.apWaCtl); loop(); }).catch(() => {}); });
-  msg({ wa: 'tab' }).then(r => { me = r.tab || 0; loop(); });
+  chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.apWaRules) rules(c.apWaRules.newValue); if (a !== 'local' || !c.apWaCtl) return; get(['apWa', 'apWaCtl']).then(v => { bar(v.apWa, v.apWaCtl); loop(); }).catch(() => {}); });
+  get('apWaRules').then(v => rules(v.apWaRules)).catch(() => {}).then(() => msg({ wa: 'tab' })).then(r => { me = r.tab || 0; loop(); });
 })();

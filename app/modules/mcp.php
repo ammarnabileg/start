@@ -756,7 +756,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             foreach ($B as $k => $v) if (is_array($v) && array_is_list($v)) $B[$k] = array_slice($v, 0, 15);
             return $text($B);
         case 'ext_status':
-            $wid = (int)ws('id'); $uid = mcp_actor_id(); $out = ['ws' => (string)ws('name'), 'base' => base_url(), 'ext' => EXT_VER];
+            $wid = (int)ws('id'); $uid = mcp_actor_id(); $out = ['ws' => (string)ws('name'), 'base' => base_url(), 'ext' => EXT_VER]; ext_seen($uid);
             if (function_exists('crm_prefs')) { $pf = crm_prefs(); $out['reveals_left'] = max(0, (int)$pf['daily_limit'] - crm_reveals_today($uid)); $out['daily_limit'] = (int)$pf['daily_limit']; $out['apollo'] = crm_has_key(); }
             $rq = db()->prepare("SELECT id, name, title, company, email, phone FROM crm_leads WHERE workspace_id = ? AND source = 'reveal'" . ($uid ? ' AND owner_id = ' . $uid : '') . ' ORDER BY id DESC LIMIT 5'); $rq->execute([$wid]);
             $out['recent'] = array_map(function ($r) { $r['url'] = clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']; return $r; }, $rq->fetchAll());
