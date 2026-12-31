@@ -205,3 +205,11 @@ html.dark .auth-feat-t span{color:rgb(var(--ink-700))}
 .auth-body [data-wr][hidden]{display:none!important}
 .auth-body .auth-wr-num{display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.7rem .9rem;border:1px solid rgb(var(--ink-200));border-radius:12px;font-size:.92rem;color:rgb(var(--ink-800))}
 .auth-wr-num button{background:none;border:0;cursor:pointer;min-height:2.5rem}
+
+/* اسم الخانة داخلها، ويرتفع عند الكتابة */
+@supports selector(:has(*)){.auth-field:has(>.auth-label+.auth-control>.auth-input:not(select),>.auth-label+.auth-input:not(select)){position:relative;padding-top:.6rem}
+.auth-field:has(.auth-input:not(select))>.auth-label{position:absolute;z-index:1;top:.6rem;inset-inline-start:.7rem;padding:0 .3rem;background:rgb(var(--surface));border-radius:4px;font-size:.8rem;line-height:1.4;transform:translateY(-50%);transform-origin:0 50%;transition:transform .16s ease-out,color .16s;pointer-events:none}
+html[dir=rtl] .auth-field>.auth-label{transform-origin:100% 50%}.auth-field:has(.auth-input:focus)>.auth-label{color:rgb(var(--brand-700))}
+.auth-field:has(.auth-input:not(select):placeholder-shown:not(:focus):not(:autofill))>.auth-label{transform:translateY(calc(1.5rem - 50%)) scale(1.16);color:rgb(var(--ink-600))}
+.auth-field:has(>.auth-label) .auth-input:placeholder-shown:not(:focus)::placeholder{opacity:0}}
+@media (prefers-reduced-motion:reduce){.auth-label{transition:none!important}}
