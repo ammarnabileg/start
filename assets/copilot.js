@@ -216,12 +216,43 @@
   function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
   C.hide = function () { setOpen(false); };
   // «أنجزها لي»: يُحمَّل ملفه عند الضغط، أو لإكمال ما بدأه في الصفحة السابقة
-  function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { x.remove(); send.disabled = false; toast(C.err); }; document.head.appendChild(x); }
+  function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { x.remove(); if (pg) pg.classList.remove('wait'); send.disabled = false; toast(C.err); }; document.head.appendChild(x); }
   // «أنجزها لي»: زر ثابت أسفل منتصف الشاشة، يتسع إلى خانة كتابة مكانه، ثم ينفّذ المساعد في الصفحة
   var pg = document.getElementById('pg');
   if (pg) (function () {
     var b = pg.querySelector('.pg-b'), f = pg.querySelector('.pg-f'), i = pg.querySelector('input'), tm;
-    function wide(on) { f.hidden = !on; b.hidden = on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) i.focus({ preventScroll: true }); place(); }
+    var X = document.getElementById('pg-x'), E = X.querySelector('.pg-e'), ex = JSON.parse(pg.dataset.ex || '[]'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, tw, seq = 0, open = false;
+    // لحظة الفتح: شرارات تتجمع من أطراف الشاشة في الزر، ثم موجات ضوء تنطلق منه، ويبقى وهج هادئ خلف الشريط
+    var W;
+    function wow() {
+      if (W) W.remove(); W = document.createElement('div'); W.className = 'pg-w'; W.setAttribute('aria-hidden', 'true'); W.innerHTML = '<i class="au"></i><i class="au b"></i>'; W.onclick = function () { wide(false); }; document.body.appendChild(W); if (calm || !W.animate) return;
+      var r = pg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, me = W, col = ['#0cd273', '#c9ff5c', '#22d3ee', '#fff'];
+      function dot(k, z) { var d = document.createElement('i'); d.className = 'sp'; d.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px;width:' + z + 'px;height:' + z + 'px;background:' + col[k % 4]; me.appendChild(d); return d; }
+      function fly(d, fr, t) { d.animate(fr, t).onfinish = function () { d.remove(); }; }
+      var R = Math.min(innerWidth, 900) * .55, N = innerWidth < 700 ? 16 : 28;
+      for (var k = 0; k < N; k++) { var g = Math.PI + Math.PI * (k + Math.random()) / N, q = R * (.6 + Math.random() * .5); fly(dot(k, 4 + Math.random() * 5), [{ transform: 'translate(' + Math.cos(g) * q + 'px,' + Math.sin(g) * q + 'px) scale(.2)', opacity: 0 }, { opacity: 1, offset: .35 }, { transform: 'translate(0,0) scale(1)', opacity: .9 }], { duration: 380 + Math.random() * 120, easing: 'cubic-bezier(.6,0,.9,.4)', fill: 'both' }); }
+      for (k = 0; k < 3; k++) { var o = document.createElement('i'); o.className = 'rg'; o.style.cssText = 'left:' + cx + 'px;top:' + cy + 'px'; me.appendChild(o); fly(o, [{ transform: 'translate(-50%,-50%) scale(.05)', opacity: .95 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 0 }], { duration: 1100, delay: 420 + k * 150, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' }); }
+      for (k = 0; k < N; k++) { g = Math.PI * 1.05 + Math.PI * .9 * (k + Math.random()) / N; q = 120 + Math.random() * 260; var x = Math.cos(g) * q * 1.5, y = Math.sin(g) * q; fly(dot(k + 1, 3 + Math.random() * 6), [{ transform: 'translate(0,0) scale(1.2)', opacity: 0 }, { opacity: 1, offset: .08 }, { transform: 'translate(' + x + 'px,' + y + 'px) scale(1)', opacity: 1, offset: .6 }, { transform: 'translate(' + x * 1.1 + 'px,' + (y + 60) + 'px) scale(0)', opacity: 0 }], { duration: 1000 + Math.random() * 500, delay: 430, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' }); }
+    }
+    function dim() { var o = W; W = null; if (!o) return; o.classList.add('off'); setTimeout(function () { o.remove(); }, 300); }
+    // الزر يتمدد إلى شريط الكتابة من منتصفه، ويعود بالحركة نفسها
+    function morph(back) { if (calm || !f.animate) return null; var w = f.offsetWidth, c = Math.max(0, (w - 140) / 2), a = [{ clipPath: 'inset(0 ' + c + 'px round 99px)' }, { clipPath: 'inset(0 0px round 99px)' }]; return f.animate(back ? a.reverse() : a, { duration: back ? 200 : 520, delay: back ? 0 : 330, easing: back ? 'ease-in' : 'cubic-bezier(.2,1.25,.35,1)', fill: back ? 'forwards' : 'backwards' }); }
+    function wide(on) {
+      if (open === on) return; open = on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); ghost(on);
+      if (on) { f.getAnimations && f.getAnimations().forEach(function (a) { a.cancel(); }); b.hidden = true; f.hidden = X.hidden = false; pg.classList.add('on'); wow(); i.focus({ preventScroll: true }); place(); morph(false); return; }
+      dim(); pg.classList.remove('on'); X.hidden = true; var a = morph(true), end = function () { if (open) return; f.hidden = true; b.hidden = false; place(); if (a) a.cancel(); }; if (a) a.onfinish = end; else end();
+    }
+    // المثال يُكتب حرفًا حرفًا في الخانة الفارغة، ثم يأتي الذي بعده
+    function ghost(on) {
+      clearTimeout(tw); i.placeholder = C.pl.hint; if (!on || calm || !ex.length) return; var k = 0, n = 0, dir = 1;
+      (function step() { if (!open) return; var t = ex[k % ex.length]; if (i.value) { tw = setTimeout(step, 600); return; } n += dir; i.placeholder = t.slice(0, Math.max(1, n)); var d = dir > 0 ? 45 : 18; if (n >= t.length && dir > 0) { dir = -1; d = 1900; } else if (n <= 0) { dir = 1; n = 0; k++; if (k >= ex.length * 2) { i.placeholder = C.pl.hint; return; } d = 250; } tw = setTimeout(step, d); })();
+    }
+    function fill(t) { var me = ++seq, n = 0; i.focus({ preventScroll: true }); if (calm) { i.value = t; pg.classList.add('go'); return; } (function s() { if (me !== seq || !open) return; n += 2; i.value = t.slice(0, n); pg.classList.add('go'); if (n < t.length) setTimeout(s, 16); })(); }
+    ex.forEach(function (t, k) { var c = document.createElement('button'); c.type = 'button'; c.dir = 'auto'; c.textContent = t; c.style.setProperty('--k', k); c.onclick = function () { fill(t); }; E.appendChild(c); });
+    i.addEventListener('input', function () { seq++; pg.classList.toggle('go', !!i.value.trim()); });
+    // الضوء والمؤشر يتبعان الفأرة
+    pg.addEventListener('pointermove', function (e) { if (calm || e.pointerType === 'touch') return; var r = pg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; pg.style.setProperty('--mx', x + 'px'); pg.style.setProperty('--my', y + 'px'); pg.style.setProperty('--tx', ((x / r.width - .5) * 6).toFixed(1) + 'px'); pg.style.setProperty('--ty', ((y / r.height - .5) * 6).toFixed(1) + 'px'); });
+    pg.addEventListener('pointerleave', function () { pg.style.setProperty('--tx', '0px'); pg.style.setProperty('--ty', '0px'); });
     // يرتفع فوق أي شريط ثابت أو زر تحته، فلا يغطي شيئًا يُضغط
     function place() {
       document.documentElement.classList.toggle('pg-p', document.documentElement.scrollHeight > innerHeight + 4); pg.style.bottom = ''; if (!pg.offsetWidth) return;
@@ -233,9 +264,9 @@
       if (up > 200) pg.style.bottom = '';
     }
     function later() { clearTimeout(tm); tm = setTimeout(place, 250); }
-    i.placeholder = C.pl.hint; b.onclick = function () { wide(true); }; i.onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); wide(false); b.focus(); } };
+    b.onclick = function () { wide(true); }; i.onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); wide(false); b.focus(); } };
     pg.addEventListener('focusout', function () { setTimeout(function () { if (!pg.contains(document.activeElement) && !i.value.trim()) wide(false); }, 150); });
-    pg.addEventListener('submit', function (e) { e.preventDefault(); var q = i.value.trim(); if (!q) return i.focus(); pilot(function () { if (Pilot.on()) return; i.value = ''; wide(false); Pilot.go(q); }); });
+    pg.addEventListener('submit', function (e) { e.preventDefault(); var q = i.value.trim(); seq++; if (!q) { i.focus(); if (!calm && f.animate) f.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], 320); return; } pg.classList.add('wait'); pilot(function () { pg.classList.remove('wait', 'go'); if (Pilot.on()) return; i.value = ''; wide(false); Pilot.go(q); }); });
     place(); setTimeout(place, 1200); addEventListener('resize', later); addEventListener('scroll', later, { passive: true }); document.addEventListener('click', later);
     try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {}
   })();
