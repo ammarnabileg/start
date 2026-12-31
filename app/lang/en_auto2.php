@@ -13787,4 +13787,12 @@ Here is your quote: %s
     'أُزيل من الموردين. تجده في محذوفات صفحة الموردين.' => 'Removed from vendors. Find them in Deleted on the Vendors page.',
     'شركة هذا الشخص لم تعد موجودة. استعد الشركة أولًا.' => 'This person\'s company no longer exists. Restore the company first.',
     'هذا الشخص مسجّل بالفعل في «%s».' => 'This person is already saved under "%s".',
+    'إرسال بريد' => 'Send an email',
+    'اربط بريدك وأرسل من هنا' => 'Connect your mailbox and send from here',
+    'تُرسل رسائلك وتتابع الردود داخل المنصة.' => 'Send your messages and follow replies inside the platform.',
+    'فتح في Gmail' => 'Open in Gmail',
+    'تطبيق البريد في جهازك' => 'Your device\'s mail app',
+    'يعمل إذا كان على جهازك تطبيق بريد.' => 'Works if your device has a mail app.',
+    'نُسخ العنوان' => 'Address copied',
+    'تعذر النسخ' => 'Could not copy',
 ];
