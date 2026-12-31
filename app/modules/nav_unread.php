@@ -7,7 +7,7 @@ function nu_mail(int $uid, int $wid, bool $now): ?int
         $a = strtolower($bx['em']); if (isset($seen[$a])) continue; $seen[$a] = 1; $k = 'nun|' . mn_key($uid, $bx); $c = mi_cache_get($k, $now ? 5 : 60); // العنوان نفسه شخصيًا ومشتركًا صندوق واحد
         if (!is_array($c)) {
             try { $r = mn_batch($bx, ['i' => uc_ms_root(uc_mail_get($bx['id'], $bx['em'])) . '/mailFolders/inbox?$select=unreadItemCount']); $c = isset($r['i']['unreadItemCount']) ? ['n' => (int)$r['i']['unreadItemCount']] : ['n' => null]; }
-            catch (Throwable $e) { error_log('nav_unread: mail'); $c = ['n' => null]; }
+            catch (Throwable $e) { error_log('nav_unread: mail ' . get_class($e) . ' ' . (int)$e->getCode() . ' ' . basename($e->getFile()) . ':' . $e->getLine()); $c = ['n' => null]; }
             mi_cache_put($k, $c);
         }
         if ($c['n'] !== null) { $n += $c['n']; $ok = true; }
@@ -25,6 +25,6 @@ function nu_teams(int $uid, bool $now)
             if ($d && empty($x['viewpoint']['isHidden']) && ($m['id'] === '' || (string)($l['from']['user']['id'] ?? '') !== $m['id']) && (!$rd || $rd < $d)) $o[] = (string)$x['id'];
         }
         ts_keep($uid, $m['id'], $rs);
-    } catch (Throwable $e) { error_log('nav_unread: teams'); $o = false; }
+    } catch (Throwable $e) { error_log('nav_unread: teams ' . get_class($e) . ' ' . (int)$e->getCode() . ' ' . basename($e->getFile()) . ':' . $e->getLine()); $o = false; }
     mi_cache_put($k, ['l' => $o]); return $o;
 }

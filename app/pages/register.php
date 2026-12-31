@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errors = [];
     if (too_many_attempts($pdo) || throttle_count('reg', client_ip(), 60) >= 10) $errors[] = t('محاولات كتير. استنى 15 دقيقة.');
     else {
-        if (!$openSignup && $inviteMail !== '' && $inviteMail !== $old['email']) $errors[] = t('هذه الدعوة مخصصة لبريد إلكتروني آخر. سجّل بنفس البريد الذي وصلته الدعوة.');
+        if ($inviteMail !== '' && $inviteMail !== $old['email']) $errors[] = t('هذه الدعوة مخصصة لبريد إلكتروني آخر. سجّل بنفس البريد الذي وصلته الدعوة.');
         if ($old['name'] === '') $errors[] = t('اكتب اسمك.'); elseif (mb_strlen($old['name']) < 2 || !preg_match('/\p{L}/u', $old['name'])) $errors[] = t('اكتب اسمك الحقيقي: حرفان على الأقل.');
         if (!filter_var($old['email'], FILTER_VALIDATE_EMAIL) || strlen($old['email']) > 190) $errors[] = t('الإيميل مش صحيح.');
         if ($pass !== in_pass('password2')) $errors[] = t('كلمتين السر مش متطابقين.');

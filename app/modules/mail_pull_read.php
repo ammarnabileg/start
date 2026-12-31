@@ -66,7 +66,7 @@ function mps_cc(string $em, string $t = ''): string { foreach (MPS_LAND as $r =>
 /** توقيع صاحب الرسالة: من سطر اسمه إلى آخره. توقيع يحمل بريد شخص آخر لا يُنسب إليه */
 function mps_sig(string $name, string $em, string $t): array
 {
-    $l = array_slice(explode("\n", $t), -45); $c = count($l); $at = -1; $loc = (string)strstr($em, '@', true); $fs = array_unique(array_filter([mps_first($name), mps_first((string)preg_replace('/\d+/', '', $loc))])); $weak = false;
+    $t = mb_scrub($t, 'UTF-8'); $l = array_slice(explode("\n", $t), -45); $c = count($l); $at = -1; $loc = (string)strstr($em, '@', true); $fs = array_unique(array_filter([mps_first($name), mps_first((string)preg_replace('/\d+/', '', $loc))])); $weak = false;
     for ($i = $c - 1; $i >= 0 && $at < 0; $i--) { $p = mb_strtolower((string)preg_replace('/^\W*((mr|mrs|ms|dr|eng|prof|م|د|أ)[.\s]+)?/iu', '', mps_plain($l[$i]))); if ($p === '' || mb_strlen($p) > 90 || strpos($p, '@') !== false || preg_match('/^(dear|hi|hello|hey|عزيز|السلام)/iu', mps_plain($l[$i]))) continue; foreach ($fs as $f) if (mb_strpos($p, $f) === 0 && !preg_match('/^' . preg_quote($f, '/') . '\s*[,،!]/u', $p)) { $at = $i; break; } }
     if ($at < 0) for ($i = $c - 1; $i >= 0; $i--) if (preg_match(MPS_BYE, mps_plain($l[$i]))) { $at = $i + 1; break; } $nm = $at >= 0 && $at < $c;
     if (!$nm) { $at = max(0, $c - 8); $weak = true; } $b = []; foreach (array_slice($l, $at, 16) as $x) { if (preg_match('/confidential|disclaimer|this (e-?)?mail (and|is|may)|intended (only|recipient)|سرية|إخلاء مسؤولية|هذه الرسالة/iu', $x) || preg_match('/^\W*(From|من)\W{0,3}:/iu', $x)) break; $b[] = $x; }
