@@ -4703,3 +4703,7 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 .dark .gl-msg{color:#fca5a5!important}
 @media (max-width:640px){.gl-sp>input[type=date]{order:0}.gl-sp>label{order:0}.gl-sp>.gl-sp-del{order:1}.gl-sp>input[type=time],.gl-sp>span:not(.gl-sp-end){order:2}.gl-sp>.gl-sp-end{order:3;flex-basis:100%}}
 @media (max-width:640px){#gl-dirty{padding-inline:12px}#gl-dirty>div{border-radius:18px;padding-inline-start:14px}#gl-dirty button{white-space:nowrap;flex-shrink:0;min-height:40px}#gl-dirty-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px}}
+
+/* على الشاشات الصغيرة: لا يغطي شريط البريد لوحة المساعد، ولا يغطي زر المساعد الدائري شريط التحديد في الموردين أو خانة الكتابة في Teams */
+@media(max-width:999px){html:has(#cp[aria-hidden=false]) #mi .mb-bb{display:none}}
+@media(max-width:1023px){body:has(#vd .mk-bar-on) #cp-fab,body:has(.ta.on) #cp-fab{display:none}}
