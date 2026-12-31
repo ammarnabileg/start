@@ -44,6 +44,7 @@ php "$T/site/app/tests/mail_gallery_safe.php" || exit 1
 php "$T/site/app/tests/home_safe.php" || exit 1
 sleep 0.5; php "$T/site/app/tests/motion_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/pilot_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/voice_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/acc_pic_safe.php" || exit 1
 php "$T/site/app/tests/mail_calc_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mail_tags_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
