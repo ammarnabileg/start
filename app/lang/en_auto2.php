@@ -13720,4 +13720,7 @@ Here is your quote: %s
     "محادثات Teams واجتماعاته" => "Teams chats and meetings",
     "المساعد Microsoft Copilot" => "Microsoft Copilot assistant",
     "صلاحية الصفحة وحدها لا تكفي: يلزم معها العرض أو الإنشاء في مجموعتها." => "A page permission is not enough on its own: it also needs view or create in the same group.",
+    "لم أجد «%s» هنا. ما الذي تقصده بالضبط؟" => "I could not find “%s” here. What exactly do you mean?",
+    "اكتب ردك هنا" => "Type your answer here",
+    "أوقف المساعد" => "Stop",
 ];
