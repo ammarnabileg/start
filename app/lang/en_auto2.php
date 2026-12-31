@@ -14013,4 +14013,5 @@ Here is your quote: %s
     "هذا الرابط يخص حسابًا آخر أو انتهت مدته. ادخل بالبريد الذي وصلته الدعوة، أو اطلب رابطًا جديدًا." => "This link belongs to another account or has expired. Sign in with the email that was invited, or ask for a new link.",
     "أرسلنا رابط التأكيد إلى %s. افتحه، ثم اقبل الدعوة." => "We sent a confirmation link to %s. Open it, then accept the invitation.",
     "هذه الدعوة تُقبل من رابطها. افتحه من بريدك، أو اطلبه ممن دعاك." => "This invitation is accepted from its link. Open it from your email, or ask the person who invited you for it.",
+    "طلب إنشاء الشركة" => "Company request",
 ];
