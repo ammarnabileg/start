@@ -39,6 +39,7 @@ sleep 0.5; php "$T/site/app/tests/crm_move_safe.php" || { grep -vE "Accepted|Clo
 sleep 0.5; php "$T/site/app/tests/invite_tender_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/roles_home_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/crm_iso_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/ads_report_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/crm_log_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/mail_sig_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/mail_signs_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
