@@ -4687,7 +4687,5 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 #cmx>aside>img{aspect-ratio:auto!important;height:auto;max-height:20rem;object-fit:contain!important;flex:none}
 .cm-av{width:2.25rem;height:2.25rem;flex:none}.cm-av>img{display:block;width:100%!important;height:100%!important}
 
-/* زر «أنجزها لي»: شريطه المحجوز في البريد وTeams، ويختفي ما دامت لوحة المساعد أو المحادثة تملأ شاشة الجوال */
-.pg-l .pg:not(.on){left:var(--pgl,50%)}.pg-l .ta-l{padding-bottom:3.6rem}.pg-l #mi .mb-nav .ms-bt{padding-bottom:3.6rem}
+/* زر «أنجزها لي» يختفي ما دامت لوحة المساعد مفتوحة على الشاشات الصغيرة */
 @media(max-width:1023px){html:has(#cp[aria-hidden=false]) .pg:not(.on){display:none}}
-@media(max-width:899px){html:has(.ta.on) .pg:not(.on){display:none}}

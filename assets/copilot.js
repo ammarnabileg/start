@@ -260,11 +260,7 @@
     // يرتفع فوق أي شريط ثابت أو زر تحته، فلا يغطي شيئًا يُضغط
     function place() {
       if (pg.classList.contains('tp')) return top();
-      document.documentElement.classList.toggle('pg-p', document.documentElement.scrollHeight > innerHeight + 4); pg.style.bottom = '';
-      // البريد وTeams على الكمبيوتر: مكانه شريط محجوز أسفل القائمة الجانبية، فلا يغطي الرسائل أثناء التمرير
-      var sd = innerWidth > 899 && document.querySelector('.ta-l,#mi:not(.nc) .mb-nav'), sr = sd && sd.offsetWidth > 200 && sd.getBoundingClientRect(); document.documentElement.classList.toggle('pg-l', !!sr);
-      if (sr) { pg.style.setProperty('--pgl', Math.round(sr.left + sr.width / 2) + 'px'); return; }
-      if (!pg.offsetWidth) return;
+      document.documentElement.classList.toggle('pg-p', document.documentElement.scrollHeight > innerHeight + 4); pg.style.bottom = ''; if (!pg.offsetWidth) return;
       for (var n = 0, up = 0; n < 5; n++) {
         var r = pg.getBoundingClientRect(), hit = 0; pg.style.visibility = 'hidden';
         [r.left + 4, r.left + r.width / 2, r.right - 4].forEach(function (x) { [r.top + 3, r.top + r.height / 2, r.bottom - 3].forEach(function (y) { var e = document.elementFromPoint(x, y), list = false; for (var a = e; a && a !== document.body; a = a.parentElement) if (a.scrollHeight > a.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(a).overflowY)) { list = true; if (a.tagName !== 'TEXTAREA' && a.clientHeight > 200 && !a.dataset.pgp) { a.dataset.pgp = 1; a.style.paddingBottom = '72px'; } break; } for (var q = e; q && q !== document.body && q.id !== 'main'; q = q.parentElement) { var ps = getComputedStyle(q).position, z = q.getBoundingClientRect(); if ((ps === 'fixed' || ps === 'sticky') && z.height < 160 && z.bottom > innerHeight - 40 || !list && !document.documentElement.classList.contains('pg-p') && q.matches('button,a,input,textarea,select,[contenteditable]') && z.height < 200) { hit = Math.max(hit, innerHeight - z.top + 8); break; } } }); });
