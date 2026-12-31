@@ -10,7 +10,7 @@ $('credL').textContent = T('رصيد الكشف اليوم', 'Reveals left today
 $('mk').textContent = T('أنشئ مفتاحًا جديدًا', 'Create a new key'); $('mk').onclick = () => open('/index.php?p=connect_ai');
 $('openApp').onclick = () => open('/index.php?p=dashboard'); $('editKey').onclick = () => { $('setup').hidden = false; $('dash').hidden = true; };
 const NAV = [['mail', T('البريد', 'Mail')], ['vendors', T('الموردون', 'Vendors')], ['prospects', T('العملاء', 'Leads')], ['tenders', T('المنافسات', 'Tenders')], ['crm', T('الشركات المستهدفة', 'Targets')], ['compose', T('منشور جديد', 'New post')]];
-const WA = document.createElement('button'); WA.className = 'pri'; WA.style.cssText = 'width:100%;margin-bottom:8px'; WA.textContent = T('إرسال رسائل واتساب', 'Send WhatsApp messages'); WA.onclick = () => { chrome.tabs.create({ url: chrome.runtime.getURL('wa-send.html') }); window.close(); }; $('nav').before(WA);
+const WA = document.createElement('button'); WA.className = 'pri'; WA.style.cssText = 'width:100%;margin-bottom:8px'; WA.textContent = T('إرسال رسائل واتساب', 'Send WhatsApp messages'); WA.onclick = () => { chrome.runtime.sendMessage({ wa: 'page' }, () => { void chrome.runtime.lastError; window.close(); }); }; $('nav').before(WA);
 $('nav').innerHTML = NAV.map(n => '<button data-n="' + n[0] + '">' + esc(n[1]) + '</button>').join(''); $('nav').onclick = e => { const b = e.target.closest('[data-n]'); if (b) open('/index.php?p=' + b.dataset.n); };
 const newer = (a, b) => { a = String(a).split('.'); b = String(b).split('.'); for (let i = 0; i < 3; i++) if ((+a[i] || 0) !== (+b[i] || 0)) return (+a[i] || 0) > (+b[i] || 0); return false; };
 async function dash() {

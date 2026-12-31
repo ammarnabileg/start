@@ -69,6 +69,7 @@
         "https://web.whatsapp.com/*"
       ],
       "js": [
+        "wa-win.js",
         "wa-run.js"
       ],
       "run_at": "document_idle"
@@ -93,6 +94,16 @@
         "content.css"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "wa-send.html"
+      ],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ]
     }
   ],
   "short_name": "ungiz"
