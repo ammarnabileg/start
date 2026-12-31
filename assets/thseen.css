@@ -4567,3 +4567,6 @@ html.dark .ads-nt{background:#2b210b;border-color:#4d3b14;color:#F5C75B}
 .dark #pr .pr-ufbtn:is(:hover,:focus,[aria-expanded=true]){background:rgba(42,238,140,.13)!important}
 @container prl (max-width:999px){#pr .mk-table .pr-nm{gap:.15rem .3rem}#pr .mk-table .pr-nm bdi{min-width:0}#pr .mk-table .pr-nm>.pr-pin{width:28px!important;height:28px!important;min-width:0!important;min-height:0!important;margin:0;flex:none}}
 @media (max-width:767px){#pr .mk-bar.mk-bar-on{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}#pr .mk-bar>*{flex:none}#pr .mk-bar select{width:auto;max-width:11rem}}
+/* اسم الشركة المرتبطة يفتح ملفها مكان الملف الحالي */
+#vd-dist .vd-nm{display:inline;padding:.35rem 0;margin:-.35rem 0;font:inherit;color:inherit;text-align:start;overflow-wrap:anywhere;cursor:pointer}#vd-dist .vd-nm:is(:hover,:focus-visible){color:rgb(var(--brand-700));text-decoration:underline;text-underline-offset:3px}
+@media(pointer:coarse){#vd-dist .vd-nm{padding:.75rem 0;margin:-.75rem 0}}
