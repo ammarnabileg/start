@@ -13,7 +13,7 @@ foreach ($boxes as $b) if ($em !== '' && $b['k'] === $em) $box = $b;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8'); $out = function (array $a) { exit(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); };
     $sgAll = function () use ($boxes, $uid) { $o = []; foreach ($boxes as $b) $o[$b['k']] = sgm_page($uid, (int)ws('id'), $b); return $o; };
-    $act = (string)($_POST['action'] ?? ''); if (!in_array($act, ['send', 'landed', 'note_add', 'note_del', 'lead_add', 'sig', 'skip', 'vc_add', 'org_add', 'cmp', 'voice', 'ai', 'tpl_save', 'tpl_del', 'mark', 'share', 'imgok', 'pinf', 'mg_on', 'mg_off', 'mg', 'tag', 'label', 'sweep', 'rsvp', 'group', 'sigm', 'va', 'va_on', 'seq_off', 'items', 'pv_add', 'vin', 'pull', 'pull_go', 'pull_add', 'pull_hide', 'pull_end', 'pull_reg', 'pull_con', 'pull_rm', 'pull_show'], true)) $out(['error' => t('طلب غير صحيح.')]);
+    $act = (string)($_POST['action'] ?? ''); if (!in_array($act, ['send', 'landed', 'note_add', 'note_del', 'lead_add', 'sig', 'skip', 'vc_add', 'org_add', 'cmp', 'voice', 'ai', 'tpl_save', 'tpl_del', 'mark', 'share', 'imgok', 'pinf', 'mg_on', 'mg_off', 'mg', 'tag', 'label', 'sweep', 'rsvp', 'group', 'sigm', 'va', 'va_on', 'seq_off', 'items', 'pv_add', 'vin', 'pull', 'pull_go', 'pull_add', 'pull_hide', 'pull_end', 'pull_reg', 'pull_con', 'pull_rm', 'pull_show', 'pull_see'], true)) $out(['error' => t('طلب غير صحيح.')]);
     $bk = (string)($_POST['box'] ?? ''); $bx = null; foreach ($boxes as $b) if ($b['k'] === $bk) $bx = $b;
     if (!$bx) $out(['error' => t('لم يعد هذا البريد متاحًا لك. حدّث الصفحة.')]);
     if ($act !== 'send') {
@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (strpos($act, 'pull_') === 0) {
                 $pi = (int)in_str($_POST, 'id', 10); session_write_close();
                 if ($act === 'pull_go') { $pr = mpl_get($pi); if ((int)$pr['user_id'] !== $uid) throw new RuntimeException(t('طلب غير صحيح.')); ignore_user_abort(true); @set_time_limit(120); mpl_run($pi, 45); $out(['ok' => true, 'more' => mpl_get($pi)['status'] === 'run' && !(int)mpl_get($pi)['fails'] ? 1 : 0]); }
-                @set_time_limit(100); $out(['ok' => true] + ($act === 'pull_add' ? mpl_add($pi, in_str($_POST, 'ids', 2000)) : ($act === 'pull_rm' ? mpl_rm($pi, $_POST) : ($act === 'pull_show' ? mpl_show($pi, in_str($_POST, 'ids', 2000)) : ($act === 'pull_reg' ? mpl_regsave($pi, (int)in_str($_POST, 'co', 10)) : ($act === 'pull_hide' ? mpl_hide($pi, in_str($_POST, 'ids', 2000)) : (mpl_end($pi, in_str($_POST, 'op', 4)) ?? [])))))));
+                @set_time_limit(100); $out(['ok' => true] + ($act === 'pull_add' ? mpl_add($pi, in_str($_POST, 'ids', 2000)) : ($act === 'pull_see' ? (in_str($_POST, 'reg', 1) === '1' ? mpl_reged($pi, $_POST) : mpl_open($pi, $_POST)) : ($act === 'pull_rm' ? mpl_rm($pi, $_POST) : ($act === 'pull_show' ? mpl_show($pi, in_str($_POST, 'ids', 2000)) : ($act === 'pull_reg' ? mpl_regsave($pi, (int)in_str($_POST, 'co', 10)) : ($act === 'pull_hide' ? mpl_hide($pi, in_str($_POST, 'ids', 2000)) : (mpl_end($pi, in_str($_POST, 'op', 4)) ?? []))))))));
             }
             if ($act === 'seq_off') { sq_stop($uid, (int)in_str($_POST, 'id', 10)); $out(['ok' => true]); }
             if ($act === 'va') $out(['ok' => true, 'v' => sess_free(function () use ($uid, $bx) { return va_save($uid, $bx, $_POST); })]);
