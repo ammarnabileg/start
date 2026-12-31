@@ -13753,4 +13753,13 @@ Here is your quote: %s
     "اكتب ما تقصده وسأكمل" => "Write what you meant and I will continue",
     "جهّزته لك. راجعه ثم اضغط «%s» بنفسك، وسأكمل بعدها." => "It is ready. Review it and press “%s” yourself, then I will continue.",
     "تخطَّ وأكمل" => "Skip and continue",
+    "المهمة %1 من %2: %3" => "Task %1 of %2: %3",
+    "قسّمت طلبك، وعدد المهام %s. أبدأ بالأولى." => "Your request is split. Tasks: %s. Starting with the first.",
+    "أنجزت %1 من %2." => "Done: %1 of %2.",
+    "انقطع الاتصال. أعيد المحاولة…" => "Connection lost. Trying again…",
+    "أكمل من حيث توقفت" => "Continue where you stopped",
+    "أؤجل هذه المهمة وأكمل الباقي." => "I will leave this task for later and do the rest.",
+    "أجب عن سؤال الصفحة، وسأكمل بعدها." => "Answer the question on the page, then I will continue.",
+    "اختر الملف في «%s»، وسأكمل بعدها." => "Choose the file in “%s”, then I will continue.",
+    "لم أجد المطلوب هنا. ما الذي تقصده بالضبط؟" => "I could not find it here. What exactly do you mean?",
 ];
