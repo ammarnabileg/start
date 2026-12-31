@@ -623,6 +623,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <script src="assets/ad-builder.js?v=<?= asset_v('assets/ad-builder.js') ?>"></script>
     <script src="assets/ad-builder-launch.js?v=<?= asset_v('assets/ad-builder-launch.js') ?>"></script>
     <script src="assets/ad-builder-ai.js?v=<?= asset_v('assets/ad-builder-ai.js') ?>"></script>
+    <link rel="stylesheet" href="assets/phone3d.css?v=<?= asset_v('assets/phone3d.css') ?>"><script src="assets/phone3d.js?v=<?= asset_v('assets/phone3d.js') ?>" data-root="ab-app"></script>
     <script src="assets/ad-builder-pro.js?v=<?= asset_v('assets/ad-builder-pro.js') ?>"></script>
     <script>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>

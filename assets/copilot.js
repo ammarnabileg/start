@@ -71,12 +71,15 @@
   }
   // حالة الانتظار: نص واضح من لحظة الإرسال حتى أول كلمة، فلا تظهر فقاعة فارغة أبدًا
   function waitHtml(st) { return '<p class="cp-st" role="status"><i></i>' + String(st || C.thinking || '').replace(/[&<>]/g, '') + '</p>'; }
+  // خطوات المساعد الفعلية كما يعلنها الخادم: مسار يكتمل خطوة خطوة، ثم يُطوى فوق الرد
+  function path(box, md, st) { var l = box._st = box._st || []; if (l[l.length - 1] !== st) l.push(st); if (l.length < 2) { md.innerHTML = waitHtml(st); return; } var u = md.querySelector('.cp-path'); if (!u) { md.innerHTML = '<ol class="cp-path" role="status"></ol>'; u = md.firstChild; } while (u.children.length < l.length) { var li = document.createElement('li'); li.textContent = l[u.children.length]; u.appendChild(li); } [].forEach.call(u.children, function (x, i) { x.className = i < l.length - 1 ? 'ok' : 'now'; }); }
+  function how(box) { var l = (box._st || []).slice(1); if (!l.length) return; var d = document.createElement('details'), s = document.createElement('summary'), u = document.createElement('ol'); d.className = 'cp-how'; s.textContent = (C.steps || '%s').replace('%s', l.length); u.className = 'cp-path'; l.forEach(function (t) { var li = document.createElement('li'); li.className = 'ok'; li.textContent = t; u.appendChild(li); }); d.append(s, u); box.prepend(d); }
   function streamInto(box, data) {
     var text = '', raf = 0;
     box.innerHTML = '<div class="cp-md leading-relaxed space-y-1 break-words">' + waitHtml() + '</div>';
     var md = box.firstChild;
     return postStream(data, function (d, st) {
-      if (st != null) { if (!text) { md.innerHTML = waitHtml(st); scroll(); } return; }
+      if (st != null) { if (!text) { path(box, md, st); scroll(); } return; }
       text += d; if (!text.trim()) return;
       if (!raf) raf = requestAnimationFrame(function () { raf = 0; md.innerHTML = liveMd(text); if (window.MO) MO.tail(md); md.insertAdjacentHTML('beforeend', '<span class="cp-caret inline-block w-1.5 h-4 align-middle bg-brand-500 animate-pulse ms-0.5"></span>'); scroll(); });
     }).then(function (d) { if (raf) cancelAnimationFrame(raf); fill(box, d); return d; })
@@ -105,7 +108,7 @@
       + '<div class="flex flex-wrap items-center gap-0.5 mt-2.5 pt-2 border-t border-ink-200/70">' + btn('cp-copy', 'copy', C.copy) + btn('cp-ins', 'ins', C.insert) + btn('cp-regen', 'regen', C.regen)
       + '<span class="ms-auto text-[10px] text-ink-400" dir="ltr"></span></div>'
       + '<div class="cp-refine flex flex-wrap gap-1.5 mt-2"></div>';
-    var md = box.querySelector('.cp-md');
+    var md = box.querySelector('.cp-md'); how(box);
     if (d.csv != null) {
       var pre = document.createElement('pre'); pre.className = 'text-xs whitespace-pre-wrap max-h-60 overflow-auto bg-white rounded-lg border border-ink-200 p-2'; pre.dir = 'auto'; pre.textContent = d.csv; md.appendChild(pre);
       var a = document.createElement('a'); a.className = 'btn-primary !py-1 !px-2.5 !text-xs'; a.textContent = C.csv + ' (' + (d.rows || 0) + ')';
@@ -212,6 +215,9 @@
   var live = el('<span class="sr-only" role="status"></span>'); panel.appendChild(live);
   function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
   C.hide = function () { setOpen(false); };
+  // «نفّذها أمامي»: يُحمَّل ملفه عند الضغط، أو لإكمال ما بدأه في الصفحة السابقة
+  function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { toast(C.err); }; document.head.appendChild(x); }
+  var plb = document.getElementById('cp-pl'); if (plb) { plb.onclick = function () { var q = input.value.trim(); if (busy) return; if (!q) { input.placeholder = C.pl.hint; input.focus(); return; } pilot(function () { if (!Pilot.on()) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); Pilot.go(q); } }); }; try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {} }
   function setOpen(on) {
     if (!on && window.MO && MO.orbClose) MO.orbClose();
     if (on && !isOpen()) opener = document.activeElement; var inside = panel.contains(document.activeElement);

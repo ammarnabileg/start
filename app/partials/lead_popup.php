@@ -148,6 +148,7 @@ function lead_popup(): string
 .pd-qrow select.won{color:#15803d}.pd-qrow select.lost{color:#b91c1c}
 .pd-qsave{flex:1;justify-content:center;height:2.5rem;border-radius:12px!important;font-weight:700}
 </style>
+    <link rel="stylesheet" href="assets/voice-wave.css?v=<?= asset_v('assets/voice-wave.css') ?>"><script>window.VWW = window.VWW ? Object.assign(window.VWW, {q: window.VWW.q + ',#pr-dlg .pd-voice audio', r: '#pr-dlg'}) : <?= json_encode(vw_words('#pr-dlg .pd-voice audio', '#pr-dlg'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script><script src="assets/voice-wave.js?v=<?= asset_v('assets/voice-wave.js') ?>" defer></script>
     <script src="assets/lead-tools.js?v=<?= asset_v('assets/lead-tools.js') ?>" defer></script>
 <?php return ob_get_clean();
 }
