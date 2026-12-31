@@ -17,11 +17,12 @@ $who = function (string $k, array $p) use ($db, $web, $tok, $wid): array { $r = 
 $ctl = function (array $b) { $c = curl_init((getenv('ZERNIO_BASE') ?: 'http://127.0.0.1:8792') . '/ctl'); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($b ?: new stdClass())]); return json_decode((string)curl_exec($c), true); };
 save_connector($db, $wid, 'zernio', ['api_key' => 'k1'], ['profile_id' => 'prof1']); $f = getenv('MOCK_SMTP');
 $O = $who('Mon_boss', []); $S = $who('Mon_lim', ['crm.view', 'crm.manage', 'ads.view']); $F = $who('Mon_full', ['crm.view', 'crm.manage']); $V = $who('Mon_view', ['crm.view']); acc_perm_put($wid, $S[0], ['acc_fb1']);
+$X = $who('Mon_xboss', []); $Z = $who('Mon_zteam', ['crm.view', 'crm.manage', 'team.manage']); foreach ([$X, $Z] as $u) acc_perm_put($wid, $u[0], ['acc_fb1']); // قيد قديم بقي بعد الترقية: لا يسري
 $was = $ctl([])['ads'] ?? null; $cp = function (string $i, string $n, string $ac): array { return ['id' => $i, 'name' => $n, 'status' => 'active', 'b' => 100, 'ac' => $ac, 'm' => ['spend' => 90]]; };
 $ctl(['ads' => ['camps' => ['c1' => $cp('c1', 'CampOther', 'act_9'), 'c2' => $cp('c2', 'CampMine', 'act_1')], 'auds' => []]]);
 $old = []; foreach (['smtp_host' => '127.0.0.1', 'smtp_port' => (string)(getenv('SMTP_PORT') ?: '8796'), 'smtp_secure' => 'none', 'smtp_user' => '', 'smtp_from' => 'no-reply@test.invalid'] as $k => $v) { $old[$k] = (string)setting($k, ''); save_setting($k, $v); }
 @unlink($f . '.body'); $sent = ai_as_workspace($wid, function () { return crm_monthly_report(true); }); $got = [];
 foreach (explode("\n=====\n", (string)@file_get_contents($f . '.body')) as $x) { if (trim($x) === '') continue; [$to, $bd] = explode("\n", $x, 2); $t = $bd . quoted_printable_decode($bd); foreach (preg_split("/\r?\n\r?\n/", $bd) as $pt) $t .= (string)base64_decode((string)preg_replace('/\s+/', '', $pt)); $got[strstr($to, (string)getmypid(), true)] = [strpos($t, 'crm_reports') !== false, strpos($t, 'CampOther') !== false]; }
-ksort($got); $is('monthly mail: who gets it, and who sees campaigns', [$sent, $got], [3, ['Mon_boss' => [true, true], 'Mon_full' => [true, true], 'Mon_lim' => [true, false]]]);
+ksort($got); $is('monthly mail: who gets it, and who sees campaigns', [$sent, $got], [5, ['Mon_boss' => [true, true], 'Mon_full' => [true, true], 'Mon_lim' => [true, false], 'Mon_xboss' => [true, true], 'Mon_zteam' => [true, true]]]);
 foreach ($old as $k => $v) save_setting($k, $v); $ctl(['ads' => $was]); @unlink($f . '.body');
 echo $bad ? "$bad failed of $n\n" : "OK: $n monthly mail check\n"; exit($bad ? 1 : 0);
