@@ -430,7 +430,8 @@ $labelError = null;
 $posts = [];
 $comments = [];
 $currentPost = null;
-if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('inbox', $base)); }
+if ($accDenied && $convId !== '' && acc_allowed() === null) $GLOBALS['ibx_away'] = away_find($z, $accId); // محادثة شركة أخرى للعضو نفسه: لا تُحمَّل
+if ($accDenied && empty($GLOBALS['ibx_away'])) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('inbox', $base)); }
 if ($z) {
     try {
         $accounts = acc_filter(ip_accounts($z));
@@ -481,8 +482,8 @@ if ($z) {
     }
     try {
         if ($folder === 'comments') {
-            if ($postId !== '' && $accId !== '') $comments = $z->comments($postId, $accId)['comments'] ?? [];
-        } elseif ($convId !== '' && $accId !== '') {
+            if ($postId !== '' && $accId !== '' && !$accDenied) $comments = $z->comments($postId, $accId)['comments'] ?? [];
+        } elseif ($convId !== '' && $accId !== '' && !$accDenied) {
             foreach ($convs as $c) if ((string)$c['id'] === $convId) $current = $c;
             if (!$current) $current = ip_conversation($z, $convId, $accId) ?: null;
             if (($current['platform'] ?? '') === 'facebook') { // الرسائل والتصنيفات معًا لا واحدًا بعد الآخر
@@ -511,6 +512,7 @@ if ($z) {
             }
         }
     } catch (Throwable $ex) {
+        if ((int)($ex->status ?? 0) === 404 && !$current) $GLOBALS['ibx_away'] = away_find($z, $accId);
         $threadError = $ex instanceof ZernioException && (int)($ex->status ?? 0) === 404 ? t('هذه المحادثة لم تعد موجودة على المنصة.') : msg_err($ex);
     }
 }
@@ -816,6 +818,8 @@ render(t('الرسائل'), 'inbox', function () use ($z, $scan, $scanQ, $folder
             <p class="text-xs text-ink-500 mt-1"><?= e(t('أو حدد كذا محادثة من المربعات علشان تصنّفها أو تبعت لهم حملة.')) ?></p>
             <p class="text-[11px] text-ink-400 mt-4"><kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">J</kbd> <kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">K</kbd> <?= e(t('للتنقل')) ?> · <kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">X</kbd> <?= e(t('للتحديد')) ?> · <kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">R</kbd> <?= e(t('للرد')) ?></p>
           </div>
+        <?php elseif (!$current && !empty($GLOBALS['ibx_away'])): ?>
+          <div class="flex-1 flex items-center justify-center p-8"><?php away_box($GLOBALS['ibx_away'], ['to' => 'inbox', 'c' => $convId, 'a' => $accId], url('inbox', $here)); ?></div>
         <?php elseif (!$current): ?>
           <div class="flex-1 flex items-center justify-center p-8"><div class="ds-state !border-0" role="alert"><div class="ds-state-ico"><?= ui_icon('alert', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(t('تعذّر فتح المحادثة')) ?></div><div class="ds-state-text"><?= e($threadError ?: t('هذه المحادثة لم تعد موجودة على المنصة.')) ?></div><div class="ds-state-actions"><?= $retry ?><a class="btn-primary !py-1.5 !text-xs" href="<?= e(url('inbox', $here)) ?>"><?= e(t('العودة إلى القائمة')) ?></a></div></div></div>
         <?php else: $isRequest = $folder === 'requests' || ($current['folder'] ?? '') === 'requests'; $archived = ($current['status'] ?? '') === 'archived'; ?>

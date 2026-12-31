@@ -57,11 +57,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cell = function (string $k, $i, $j = null): string { $v = $_POST[$k][$i] ?? ''; if ($j !== null) $v = is_array($v) ? ($v[$j] ?? '') : ''; return is_string($v) ? trim($v) : ''; };
     // نقرأ النسخة الحالية من Google قبل الكتابة: لو تغيّرت بعد فتح الصفحة، أو لم تُحمّل، لا نحفظ فوقها
     $rd = null;
-    $fresh = function (callable $read, ?callable $part = null) use ($in, &$rd, &$extra, $action) {
+    // آخر زميل حفظ القسم نفسه لهذا الفرع من المنصة خلال يوم. الفارغ: لا سجل، فقد يكون التعديل من Google نفسها
+    $mate = function (string $action) use ($where): string {
+        $log = ['basic' => 'gmb.location_update', 'hours' => 'gmb.hours_update', 'special' => 'gmb.special_hours_update', 'attributes' => 'gmb.attributes_update', 'services' => 'gmb.services_update', 'menu' => 'gmb.menu_update', 'action_edit' => 'gmb.place_action_edit'][$action] ?? '';
+        try { $q = db()->prepare("SELECT u.id, u.name FROM activity_log a JOIN users u ON u.id = a.user_id WHERE a.workspace_id = ? AND a.action = ? AND a.created_at >= NOW() - INTERVAL 1 DAY AND (a.details = ? OR LEFT(a.details, CHAR_LENGTH(?)) = ?) ORDER BY a.id DESC LIMIT 1"); $w = $where . ' · '; $q->execute([(int)ws('id'), $log, $where, $w, $w]); $u = $q->fetch(PDO::FETCH_ASSOC); }
+        catch (Throwable $t) { return ''; }
+        return $u && (int)$u['id'] !== (int)(current_user()['id'] ?? 0) ? (string)$u['name'] : '';
+    };
+    $fresh = function (callable $read, ?callable $part = null) use ($in, &$rd, &$extra, $action, $mate) {
         $rd = [$read, $part];
         Zernio::$noCache = true;
         try { $x = $read(); if (Zernio::$lastStale) throw new ZernioException('stale copy', 503); } catch (ZernioException $ex) { throw new GmbInputException(t('تعذّرت قراءة البيانات الحالية من Google، فلم نحفظ حتى لا تُمسح. حاول مرة أخرى.')); }
-        $bs = gmb_base($part ? $part($x) : $x); if (!hash_equals($bs, $in('base'))) { $extra['conflict'] = ['base' => $bs, 'now' => gmb_brief($action, $x)]; throw new GmbInputException(t('تغيّرت هذه البيانات على Google بعد أن فتحت الصفحة، فلم نحفظ حتى لا يضيع تغيير غيرك.')); }
+        $bs = gmb_base($part ? $part($x) : $x); if (!hash_equals($bs, $in('base'))) { $extra['conflict'] = ['base' => $bs, 'now' => gmb_brief($action, $x), 'by' => $mate($action)]; throw new GmbInputException(t('تغيّرت هذه البيانات على Google بعد أن فتحت الصفحة، فلم نحفظ حتى لا يضيع تغيير غيرك.')); }
         return $x;
     };
     // بصمة ما كتبناه، من قراءة بعد الكتابة وتحت القفل نفسه. إن اختلف المقروء عن المكتوب فلا بصمة، ويظهر التعارض عند الحفظ التالي
@@ -84,11 +91,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($fail) $warn = t('ما اتحفظش على الفروع دي:') . ' ' . implode(' · ', $fail);
     };
     $cur = function () use ($in): string {
-        $c = strtoupper($in('currency')); if (!preg_match('/^[A-Z]{3}$/', $c)) throw new GmbInputException(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.'));
-        if ($c !== strtoupper($in('currency0')) && !in_array($c, array_merge(array_column(countries(), 'cur'), ['USD', 'EUR', 'GBP', 'TRY', 'INR', 'PKR', 'CHF', 'CAD', 'AUD', 'JPY', 'CNY']), true)) throw new GmbInputException(t('لا نعرف العملة %s. اكتب رمزًا مثل SAR أو USD.', $c)); return $c;
+        $c = strtoupper($in('currency')); if (!preg_match('/^[A-Z]{3}$/', $c)) throw GmbInputException::on(t('اكتب رمز العملة من ثلاثة حروف، مثل SAR.'), 'currency');
+        if ($c !== strtoupper($in('currency0')) && !in_array($c, array_merge(array_column(countries(), 'cur'), ['USD', 'EUR', 'GBP', 'TRY', 'INR', 'PKR', 'CHF', 'CAD', 'AUD', 'JPY', 'CNY']), true)) throw GmbInputException::on(t('لا نعرف العملة %s. اكتب رمزًا مثل SAR أو USD.', $c), 'currency'); return $c;
     };
     $actionUri = function () use ($in): string {
-        $u = gmb_url($in('uri')); if (mb_strlen($u) > 2000 || !filter_var($u, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $u)) throw new GmbInputException(t('اكتب رابطًا كاملًا يبدأ بـ https://، بلا مسافات.')); return $u;
+        $u = gmb_url($in('uri')); if (mb_strlen($u) > 2000 || !filter_var($u, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $u)) throw GmbInputException::on(t('اكتب رابطًا كاملًا يبدأ بـ https://، بلا مسافات.'), 'uri'); return $u;
     };
     try {
         // المقارنة والكتابة خطوة واحدة لكل فرع: عضوان يحفظان معًا، فينتظر الثاني ثم يرى تغيير الأول
@@ -98,17 +105,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mask = []; $body = [];
             $phone = $in('phone'); $curPhone = (string)($now['phoneNumbers']['primaryPhone'] ?? '');
             if ($phone !== $curPhone) {
-                if ($phone === '') throw new GmbInputException(t('اكتب رقم الهاتف. لحذف الرقم نهائيًا استخدم صفحة Google Business.'));
-                if (($ph = ph_e164($phone)) === '') throw new GmbInputException(t('رقم الهاتف غير صحيح. اكتبه بالصيغة الدولية، مثل +966500000000.'));
+                if ($phone === '') throw GmbInputException::on(t('اكتب رقم الهاتف. لحذف الرقم نهائيًا استخدم صفحة Google Business.'), 'phone');
+                if (($ph = ph_e164($phone)) === '') throw GmbInputException::on(t('رقم الهاتف غير صحيح. اكتبه بالصيغة الدولية، مثل +966500000000.'), 'phone');
                 $mask[] = 'phoneNumbers.primaryPhone'; $body['phoneNumbers'] = ['primaryPhone' => $ph];
             }
             $web = $in('website'); if ($web !== (string)($now['websiteUri'] ?? '')) $web = gmb_url($web);
             if ($web !== (string)($now['websiteUri'] ?? '')) {
-                if ($web !== '' && (!filter_var($web, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $web))) throw new GmbInputException(t('اكتب رابطًا كاملًا يبدأ بـ https://، بلا مسافات.'));
+                if ($web !== '' && (!filter_var($web, FILTER_VALIDATE_URL) || !preg_match('~^https?://~i', $web))) throw GmbInputException::on(t('اكتب رابطًا كاملًا يبدأ بـ https://، بلا مسافات.'), 'website');
                 $mask[] = 'websiteUri'; $body['websiteUri'] = $web;
             }
             $desc = str_replace("\r\n", "\n", $in('description'));
-            if (mb_strlen($desc) > 750) throw new GmbInputException(t('الوصف لازم يكون 750 حرف أو أقل.'));
+            if (mb_strlen($desc) > 750) throw GmbInputException::on(t('الوصف لازم يكون 750 حرف أو أقل.'), 'description');
             if ($desc !== trim((string)($now['profile']['description'] ?? ''))) { $mask[] = 'profile.description'; $body['profile'] = ['description' => $desc]; }
             if (!$mask) throw new GmbInputException(t('لم يتغير شيء حتى يُحفظ.'));
             gmb_update_location($z, $acc, $lid, ['updateMask' => implode(',', $mask)] + $body); // ما تغيّر فقط: لا نعيد مراجعة Google لبيانات لم تتغير
@@ -121,20 +128,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $now = $fresh(function () use ($z, $acc, $lid) { return gmb_location_details($z, $acc, $lid); }, function ($d) { return $d['regularHours'] ?? null; });
             $odd = false; gmb_hours_by_day((array)($now['regularHours']['periods'] ?? []), $odd);
             if ($odd) throw new GmbInputException(t('مواعيد هذا الفرع على Google مركّبة ولا تعرضها هذه الصفحة كاملة. عدّلها من Google Business.'));
-            $periods = []; $keys = array_keys(gmb_days());
+            $periods = []; $keys = array_keys(gmb_days()); $bad = function (string $x): bool { return !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $x); };
             foreach ($keys as $di => $day) {
                 if (empty($_POST['open'][$day])) continue;
                 $sh = [];
                 foreach (array_slice(array_keys((array)($_POST['from'][$day] ?? [])), 0, 12) as $j) {
                     $o = $cell('from', $day, $j); $c = $cell('to', $day, $j); if ($o === '' && $c === '') continue;
-                    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $o) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $c)) throw new GmbInputException(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'));
+                    if ($bad($o) || $bad($c)) throw GmbInputException::on(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'), ($bad($o) ? 'from' : 'to') . '[' . $day . '][' . $j . ']');
                     $sh[] = [$o, $c];
                 }
-                if (!$sh) throw new GmbInputException(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'));
+                if (!$sh) throw GmbInputException::on(t('اكتب مواعيد الفتح والقفل لكل يوم شغال.'), 'open[' . $day . ']');
                 usort($sh, function ($x, $y) { return strcmp($x[0], $y[0]); });
                 foreach ($sh as $j => [$o, $c]) {
                     $last = $j === count($sh) - 1;
-                    if (!$last && ($c <= $o || $c > $sh[$j + 1][0])) throw new GmbInputException(t('فترات يوم %s متداخلة. راجع مواعيدها.', gmb_days()[$day]));
+                    if (!$last && ($c <= $o || $c > $sh[$j + 1][0])) throw GmbInputException::on(t('فترات يوم %s متداخلة. راجع مواعيدها.', gmb_days()[$day]), 'open[' . $day . ']');
                     // الإغلاق بعد منتصف الليل يُسجل على اليوم التالي، و00:00 تعني نهاية اليوم نفسه (24:00)
                     $periods[] = ['openDay' => $day, 'openTime' => gmb_time_obj($o), 'closeDay' => $c <= $o && $c !== '00:00' ? $keys[($di + 1) % 7] : $day, 'closeTime' => gmb_time_obj($c === '00:00' ? '24:00' : $c)];
                 }
@@ -143,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // التداخل بين يومين متتاليين، ومنه من السبت إلى الأحد: الأسبوع كله دقائق على خط واحد
             $wk = []; $mn = function (string $x): int { return (int)substr($x, 0, 2) * 60 + (int)substr($x, 3, 2); };
             foreach (gmb_hours_by_day($periods) as $dk => $l) foreach ($l as $w) { $s0 = array_search($dk, $keys, true) * 1440 + $mn($w['from']); $wk[] = [$s0, $s0 + (($mn($w['to']) - $mn($w['from']) + 1440) % 1440 ?: 1440), $dk]; }
-            foreach ($wk as $i => $x) foreach ($wk as $j => $y) if ($i !== $j) foreach ([0, 10080] as $sh) if ($x[0] < $y[1] + $sh && $y[0] + $sh < $x[1]) throw new GmbInputException(t('مواعيد %s متداخلة مع %s. راجعها.', gmb_days()[$x[2]], gmb_days()[$y[2]]));
+            foreach ($wk as $i => $x) foreach ($wk as $j => $y) if ($i !== $j) foreach ([0, 10080] as $sh) if ($x[0] < $y[1] + $sh && $y[0] + $sh < $x[1]) throw GmbInputException::on(t('مواعيد %s متداخلة مع %s. راجعها.', gmb_days()[$x[2]], gmb_days()[$y[2]]), 'open[' . $x[2] . ']');
             $txt = function (array $by, string $k): string { return implode('، ', array_map(function ($w) { return $w['from'] . '-' . $w['to']; }, $by[$k] ?? [])) ?: t('مغلق'); };
             $h0 = gmb_hours_by_day((array)($now['regularHours']['periods'] ?? [])); $h1 = gmb_hours_by_day($periods); $chg = [];
             foreach ($keys as $k) if (($x = $txt($h0, $k)) !== ($y = $txt($h1, $k))) $chg[] = gmb_days()[$k] . ': ' . $x . ' ← ' . $y;
@@ -151,30 +158,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $wrote(function ($d) { $r = gmb_hours_by_day((array)($d['regularHours']['periods'] ?? [])); ksort($r); return $r; }, (function () use ($periods) { $r = gmb_hours_by_day($periods); ksort($r); return $r; })());
         } elseif ($action === 'special') {
             $fresh(function () use ($z, $acc, $lid) { return gmb_location_details($z, $acc, $lid); }, function ($d) { return $d['specialHours'] ?? null; });
-            $list = []; $seen = [];
+            $list = []; $seen = []; $at = [];
             foreach (array_keys((array)($_POST['sp_date'] ?? [])) as $i) {
-                $date = $cell('sp_date', $i); if ($date === '') { if (!empty($_POST['sp_closed'][$i]) || $cell('sp_from', $i) !== '' || $cell('sp_to', $i) !== '') throw new GmbInputException(t('حدّد التاريخ في كل سطر من المواعيد الخاصة، أو أزل السطر.')); continue; }
+                $date = $cell('sp_date', $i); if ($date === '') { if (!empty($_POST['sp_closed'][$i]) || $cell('sp_from', $i) !== '' || $cell('sp_to', $i) !== '') throw GmbInputException::on(t('حدّد التاريخ في كل سطر من المواعيد الخاصة، أو أزل السطر.'), 'sp_date[' . $i . ']'); continue; }
                 $isD = function (string $x): bool { return (bool)preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $x, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); };
-                if (!$isD($date)) throw new GmbInputException(t('تاريخ مش صحيح.'));
+                if (!$isD($date)) throw GmbInputException::on(t('تاريخ مش صحيح.'), 'sp_date[' . $i . ']');
                 $closed = !empty($_POST['sp_closed'][$i]);
-                $end = $cell('sp_end', $i); if ($isD($end) && $end < $date) throw new GmbInputException(t('الفترة تنتهي في %s، أي قبل بدايتها الجديدة. أزل السطر وأضف كل يوم في سطر.', $end)); if (!$isD($end) || $end < $date) $end = $date; // فترة أكثر من يوم تبقى كما هي
-                if (isset($seen[$date]) && ($closed || $seen[$date] === 'closed')) throw new GmbInputException(t('التاريخ %s مكرر، وأحد السطرين مغلق. اترك سطرًا واحدًا.', $date));
+                $end = $cell('sp_end', $i); if ($isD($end) && $end < $date) throw GmbInputException::on(t('الفترة تنتهي في %s، أي قبل بدايتها الجديدة. أزل السطر وأضف كل يوم في سطر.', $end), 'sp_date[' . $i . ']'); if (!$isD($end) || $end < $date) $end = $date; // فترة أكثر من يوم تبقى كما هي
+                if (isset($seen[$date]) && ($closed || $seen[$date] === 'closed')) throw GmbInputException::on(t('التاريخ %s مكرر، وأحد السطرين مغلق. اترك سطرًا واحدًا.', $date), 'sp_date[' . $i . ']');
                 $seen[$date] = $closed ? 'closed' : 'open';
                 $p = ['startDate' => gmb_date_obj($date), 'endDate' => gmb_date_obj($end), 'closed' => $closed];
                 if (!$closed) {
-                    if ($end !== $date) throw new GmbInputException(t('الفترة التي تمتد لأكثر من يوم يمكن حفظها مغلقة فقط. أضف كل يوم مفتوح في سطر.'));
+                    if ($end !== $date) throw GmbInputException::on(t('الفترة التي تمتد لأكثر من يوم يمكن حفظها مغلقة فقط. أضف كل يوم مفتوح في سطر.'), 'sp_date[' . $i . ']');
                     $o = $cell('sp_from', $i); $c = $cell('sp_to', $i);
-                    if ($o === '' || $c === '') throw new GmbInputException(t('حدد مواعيد اليوم الخاص أو علّم إنه مقفول.'));
-                    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $o) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $c)) throw new GmbInputException(t('الوقت لازم يكون بالشكل HH:MM'));
+                    if ($o === '' || $c === '') throw GmbInputException::on(t('حدد مواعيد اليوم الخاص أو علّم إنه مقفول.'), ($o === '' ? 'sp_from[' : 'sp_to[') . $i . ']');
+                    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $o) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $c)) throw GmbInputException::on(t('الوقت لازم يكون بالشكل HH:MM'), 'sp_from[' . $i . ']');
                     if ($c <= $o) $p['endDate'] = gmb_date_obj((new DateTime($date))->modify('+1 day')->format('Y-m-d')); // يغلق بعد منتصف الليل
                     $p['openTime'] = gmb_time_obj($o); $p['closeTime'] = gmb_time_obj($c);
                 }
-                $list[] = $p;
+                $list[] = $p; $at[] = (string)$i;
             }
             foreach ($list as $i => $x) foreach ($list as $j => $y) if ($i !== $j) {
                 $xs = gmb_date_str($x['startDate']); $ys = gmb_date_str($y['startDate']);
-                if ($x['closed'] && $ys >= $xs && $ys <= gmb_date_str($x['endDate'])) throw new GmbInputException(t('التاريخ %s داخل فترة مغلقة في سطر آخر. اترك سطرًا واحدًا.', $ys));
-                if (!$x['closed'] && !$y['closed'] && $xs . gmb_time($x['openTime']) < gmb_date_str($y['endDate']) . gmb_time($y['closeTime']) && $ys . gmb_time($y['openTime']) < gmb_date_str($x['endDate']) . gmb_time($x['closeTime'])) throw new GmbInputException(t('فترات %s متداخلة. راجع مواعيدها.', $xs));
+                if ($x['closed'] && $ys >= $xs && $ys <= gmb_date_str($x['endDate'])) throw GmbInputException::on(t('التاريخ %s داخل فترة مغلقة في سطر آخر. اترك سطرًا واحدًا.', $ys), 'sp_date[' . $at[$j] . ']');
+                if (!$x['closed'] && !$y['closed'] && $xs . gmb_time($x['openTime']) < gmb_date_str($y['endDate']) . gmb_time($y['closeTime']) && $ys . gmb_time($y['openTime']) < gmb_date_str($x['endDate']) . gmb_time($x['closeTime'])) throw GmbInputException::on(t('فترات %s متداخلة. راجع مواعيدها.', $xs), 'sp_date[' . $at[$j] . ']');
             }
             // الفروع الأخرى: الإضافة تبقي أيامها، والاستبدال يعرض ما سيُحذف قبل أي كتابة
             $spOf = function (array $o) use ($z): array { Zernio::$noCache = true; $x = gmb_location_details($z, $o['account'], $o['location']); if (Zernio::$lastStale) throw new ZernioException('stale copy', 503); return (array)($x['specialHours']['specialHourPeriods'] ?? []); };
@@ -215,7 +222,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $okMsg = t('تم حفظ الخدمات.');
         } elseif ($action === 'menu') {
             $curMenus = $fresh(function () use ($z, $acc, $lid) { return gmb_food_menus($z, $acc, $lid); });
-            $cc = $cur(); $menuName = mb_substr($in('menu_name'), 0, 140); if ($menuName === '') throw new GmbInputException(t('اكتب اسم القائمة.'));
+            $cc = $cur(); $menuName = mb_substr($in('menu_name'), 0, 140); if ($menuName === '') throw GmbInputException::on(t('اكتب اسم القائمة.'), 'menu_name');
             $first = gmb_parse_menu($in('menu'), $cc, (array)($curMenus[0] ?? []), $in('src'), strtoupper($in('currency0')), $rows);
             $first['labels'] = $first['labels'] ?? [[]]; $first['labels'][0]['displayName'] = $menuName;
             gmb_update_food_menus($z, $acc, $lid, array_merge([$first], array_slice($curMenus, 1))); // المنيوهات الأخرى تبقى
@@ -224,9 +231,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $okMsg = t('تم حفظ المنيو.');
         } elseif ($action === 'action_add') {
             $type = $in('type'); $uri = $actionUri();
-            if (!isset(gmb_place_action_types()[$type])) throw new GmbInputException(t('اختار نوع الرابط.'));
+            if (!isset(gmb_place_action_types()[$type])) throw GmbInputException::on(t('اختار نوع الرابط.'), 'type');
             Zernio::$noCache = true;
-            foreach (gmb_place_actions($z, $acc, $lid) as $a) if (($a['placeActionType'] ?? '') === $type && rtrim((string)($a['uri'] ?? ''), '/') === rtrim($uri, '/')) throw new GmbInputException(t('هذا الرابط مضاف بالفعل.'));
+            foreach (gmb_place_actions($z, $acc, $lid) as $a) if (($a['placeActionType'] ?? '') === $type && rtrim((string)($a['uri'] ?? ''), '/') === rtrim($uri, '/')) throw GmbInputException::on(t('هذا الرابط مضاف بالفعل.'), 'uri');
             gmb_create_place_action($z, $acc, $lid, $type, $uri);
             log_activity('gmb.place_action_add', $where . ' · ' . $type);
             $okMsg = t('تم إضافة الرابط.');
@@ -235,13 +242,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!hash_equals(gmb_sig('place', $loc['key'], $name), $in('sig'))) throw new GmbInputException(t('لم نتعرف على هذا الرابط. حدّث الصفحة ثم حاول مرة أخرى.'));
             Zernio::$noCache = true; $curUri = null; foreach (gmb_place_actions($z, $acc, $lid) as $a) if (($a['name'] ?? '') === $name) $curUri = (string)($a['uri'] ?? '');
             if ($curUri === null) throw new GmbInputException(t('هذا الرابط لم يعد موجودًا على Google. حدّث الصفحة.'));
-            if ($curUri !== $in('was')) throw new GmbInputException(t('عدّل زميل هذا الرابط بعد أن فتحت الصفحة. حدّث الصفحة وراجعه أولًا.'));
+            if ($curUri !== $in('was')) { $extra['conflict'] = ['now' => $curUri, 'by' => $mate('action_edit')]; throw new GmbInputException(t('عدّل زميل هذا الرابط بعد أن فتحت الصفحة. حدّث الصفحة وراجعه أولًا.')); }
             if ($action === 'action_edit') { $uri = $actionUri(); gmb_update_place_action($z, $acc, $lid, $name, $uri); $okMsg = t('تم تعديل الرابط.'); }
             else { gmb_delete_place_action($z, $acc, $lid, $name); $okMsg = t('تم حذف الرابط.'); }
             log_activity($action === 'action_edit' ? 'gmb.place_action_edit' : 'gmb.place_action_delete', $where . ' · ' . mb_substr($action === 'action_edit' ? $uri : basename($name), 0, 150));
         } else throw new GmbInputException(t('طلب غير معروف.'));
     } catch (GmbInputException | ZernioException $ex) {
         if ($ex instanceof GmbInputException && $ex->row !== null) $extra['row'] = $ex->row;
+        if ($ex instanceof GmbInputException && $ex->field !== null) $extra['field'] = $ex->field;
+        // رفض Google لقيمة في البيانات الأساسية: ملاحظتها تسمّي الحقل
+        elseif ($action === 'basic' && $ex instanceof ZernioException && in_array((int)$ex->status, [400, 422], true) && preg_match('/(phone_?number|website_?uri|description)/i', str_ireplace('phone_number_in_', '', $ex->getMessage()), $m)) $extra['field'] = ['p' => 'phone', 'w' => 'website', 'd' => 'description'][strtolower($m[1][0])];
         $done(false, gmb_err($ex, true), $anchor);
     }
     if ($warn !== '' && !$ajax) { flash('success', $okMsg); $done(false, $warn, $anchor); }
@@ -637,7 +647,8 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
     <script>window.GLX = <?= json_encode(['locs' => $canEdit ? array_map(function ($o) use ($splitLabel) { return array_merge([$o['key']], $splitLabel($o['label'])); }, $otherLocs) : [], 'title' => $d['title'] ?? '', 'cat' => $cats['primaryCategory']['displayName'] ?? '', 'review' => $revUrl, 'edit' => $canEdit, 'tz' => site_timezone(), 'menuCur' => (string)($mcur ?? $currency), 'verified' => $verified ? true : ($verUnknown ? null : false), 'un' => array_values(array_filter([!empty($errors['attrs']) || !empty($errors['meta']) ? 'attributes' : '', !empty($errors['services']) ? 'services' : '', !empty($errors['actions']) ? 'action_add' : '', !empty($errors['menus']) ? 'menu' : ''])), 'st' => (string)($d['openInfo']['status'] ?? ''), 'wknd' => array_map(function ($x) { return ['sat' => 'SATURDAY', 'sun' => 'SUNDAY', 'mon' => 'MONDAY', 'tue' => 'TUESDAY', 'wed' => 'WEDNESDAY', 'thu' => 'THURSDAY', 'fri' => 'FRIDAY'][$x]; }, array_keys(cx_weekend_days())), 'food' => (bool)$isFood, 'cur' => (string)$currency, 's' => [
       'score' => t('اكتمال الملف'), 'scoreHint' => t('الملفات الكاملة بتظهر أكتر في بحث جوجل والخرايط.'), 'left' => t('الخطوات المتبقية: %s'), 'allDone' => t('الملف كامل'),
       'c_phone' => t('رقم تليفون'), 'c_site' => t('موقع إلكتروني'), 'c_desc' => t('وصف 250 حرف على الأقل'), 'c_hours' => t('مواعيد العمل'), 'c_special' => t('مواعيد الأجازات الجاية'), 'c_attrs' => t('3 خصائص على الأقل'), 'c_services' => t('الخدمات'), 'c_actions' => t('رابط حجز أو طلب'), 'c_menu' => t('المنيو'), 'c_verif' => t('التحقق'),
-      'undo' => t('تراجع'), 'nowG' => t('الموجود على Google الآن:'), 'mine' => t('احفظ نسختي بدلًا منه'), 'theirs' => t('اعتمد الموجود على Google'), 'others' => t('احفظ الأقسام الأخرى أولًا، لأن تحميل النسخة الحالية يعيد فتح الصفحة.'), 'confirmAdd' => t('ستُضاف هذه المواعيد إلى الفروع التالية. عددها: %s'), 'wasSet' => t('تغيّرت مواعيد الأسبوع كله.'), 'okState' => t('مكتمل'), 'noState' => t('غير مكتمل'), 'fitr' => t('عيد الفطر (تاريخ تقديري)'), 'adha' => t('عيد الأضحى (تاريخ تقديري)'), 'openNow' => t('مفتوح دلوقتي'), 'closedNow' => t('مقفول دلوقتي'), 'closesAt' => t('بيقفل %s'), 'opensAt' => t('بيفتح %s'), 'closed' => t('مقفول'), 'h24' => t('24 ساعة'), 'overnight' => t('لحد تاني يوم'),
+      'undo' => t('تراجع'), 'clashT' => t('تغيّرت هذه البيانات على Google بعد أن فتحت الصفحة'), 'clashBy' => t('آخر من حفظها من المنصة: %s.'), 'clashP' => t('لم نحفظ شيئًا، وما كتبته باقٍ في الصفحة. قارن ثم اختر النسخة التي تبقى.'),
+      'leaveT' => t('تعديلات غير محفوظة'), 'leaveB' => t('ستفقد ما لم تحفظه في: %s'), 'leaveOk' => t('المغادرة بلا حفظ'), 'stay' => t('البقاء في الصفحة'), 'nowG' => t('الموجود على Google الآن:'), 'mine' => t('احفظ نسختي بدلًا منه'), 'theirs' => t('اعتمد الموجود على Google'), 'others' => t('احفظ الأقسام الأخرى أولًا، لأن تحميل النسخة الحالية يعيد فتح الصفحة.'), 'confirmAdd' => t('ستُضاف هذه المواعيد إلى الفروع التالية. عددها: %s'), 'wasSet' => t('تغيّرت مواعيد الأسبوع كله.'), 'okState' => t('مكتمل'), 'noState' => t('غير مكتمل'), 'fitr' => t('عيد الفطر (تاريخ تقديري)'), 'adha' => t('عيد الأضحى (تاريخ تقديري)'), 'openNow' => t('مفتوح دلوقتي'), 'closedNow' => t('مقفول دلوقتي'), 'closesAt' => t('بيقفل %s'), 'opensAt' => t('بيفتح %s'), 'closed' => t('مقفول'), 'h24' => t('24 ساعة'), 'overnight' => t('لحد تاني يوم'),
       'p_95' => t('9ص-5م أيام الشغل'), 'p_all' => t('كل يوم 12ظ-12ص'), 'p_247' => t('24/7'), 'p_fri' => t('إجازة أسبوعية: %s', implode(t('، '), cx_weekend_days())), 'opensDay' => t('يفتح %s %s'), 'shutF' => t('مغلق نهائيًا'), 'shutT' => t('مغلق مؤقتًا'), 'unk' => t('تعذّرت قراءته'), 'weekHours' => t('%s ساعة في الأسبوع'),
       'addRow' => t('+ يوم كمان'), 'past' => t('التاريخ ده عدّى'), 'dup' => t('التاريخ متكرر'), 'chars' => t('%s / 750 حرف'), 'descShort' => t('الوصف قصير - جوجل بيفضّل 250 حرف أو أكتر'), 'descPhone' => t('جوجل بيرفض الوصف اللي فيه أرقام تليفون أو روابط'),
       'attrSearch' => t('دوّر في الخصائص...'), 'attrOn' => t('%s من %s مفعّلة'), 'onlyOn' => t('المفعّل بس'),

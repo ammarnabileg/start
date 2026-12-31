@@ -59,7 +59,7 @@
     if (cur.ask) sv.setAttribute('data-confirm', cur.ask); else sv.removeAttribute('data-confirm');
     $('rl-start').hidden = !!cur.k; tplOff(); clearFilter();
     all('.rl-item').forEach(function (b) { var y = C.roles[b.dataset.r] === cur; b.classList.toggle('on', y); if (y) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-    R.classList.toggle('rl-isnew', !cur.k); paint();
+    R.classList.toggle('rl-isnew', !cur.k); R.classList.toggle('rl-ro-on', ro); paint();
   }
   function narrow() { return matchMedia('(max-width:900px)').matches; }
   function show() { compare(false); if (R.classList.contains('rl-open')) return; R.classList.add('rl-open'); if (narrow()) { try { history.pushState({ rl: 1 }, '', location.href); } catch (e) {} R.scrollIntoView({ block: 'start' }); } }
