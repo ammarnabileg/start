@@ -47,7 +47,7 @@ function no_api_box(): void
 function avatar(?string $src, string $name, string $size = 'w-10 h-10'): string
 {
     if ($src) {
-        return '<img src="' . e($src) . '" alt="" class="' . $size . ' rounded-full object-cover bg-slate-200" loading="lazy" referrerpolicy="no-referrer">';
+        return '<img src="' . e($src) . '" alt="" class="' . $size . ' rounded-full object-cover bg-slate-200" loading="lazy" referrerpolicy="no-referrer" data-l="' . e(mb_substr(trim($name) ?: '?', 0, 1)) . '" data-c="' . e($size) . '" onerror="var d=document.createElement(\'div\');d.className=this.dataset.c+\' rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold\';d.textContent=this.dataset.l;this.replaceWith(d)">'; // صورة تعذّر فتحها: الحرف الأول
     }
     $letter = mb_substr(trim($name) ?: '?', 0, 1);
     return '<div class="' . $size . ' rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">' . e($letter) . '</div>';

@@ -1167,7 +1167,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <?php foreach ($accounts as $a): $id = $a['_id']; $p = $a['platform']; $n = 'opt[' . $id . ']'; ?>
             <details class="card hidden panel group" data-acc="<?= e($id) ?>" <?= ($o($id, 'custom') !== '' || $o($id, 'first_comment') !== '' || $o($id, 'title') !== '') ? 'open' : '' ?>>
               <summary class="flex items-center gap-2 p-4 cursor-pointer select-none">
-                <?= avatar($a['profilePicture'] ?? null, $a['displayName'] ?? '', 'w-7 h-7') ?>
+                <?= avatar(acc_pic($a), $a['displayName'] ?? '', 'w-7 h-7') ?>
                 <b class="text-sm"><?= e($a['displayName'] ?? $a['username'] ?? '') ?></b>
                 <span class="badge"><?= e(platform_label($p)) ?></span>
                 <span class="ms-auto text-xs text-ink-500"><?= e(t('تخصيص (اختياري)')) ?></span>
@@ -1245,16 +1245,16 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <div class="space-y-2 grid grid-cols-3 gap-2 !space-y-0 max-h-96 overflow-auto p-1 -m-1">
             <?php foreach ($accounts as $a): ?>
               <label class="cp-acc">
-                <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" <?= in_array($a['_id'], $old['accounts'], true) ? 'checked' : '' ?> class="acc sr-only" data-plat="<?= e($a['platform'] ?? '') ?>" data-name="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" data-user="<?= e($a['username'] ?? '') ?>" data-pic="<?= e($a['profilePicture'] ?? '') ?>">
+                <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" <?= in_array($a['_id'], $old['accounts'], true) ? 'checked' : '' ?> class="acc sr-only" data-plat="<?= e($a['platform'] ?? '') ?>" data-name="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" data-user="<?= e($a['username'] ?? '') ?>" data-pic="<?= e(acc_pic($a)) ?>">
                 <span class="cp-ok" aria-hidden="true">✓</span>
-                <span class="relative"><?= avatar($a['profilePicture'] ?? null, $a['displayName'] ?? $a['username'] ?? '', 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
+                <span class="relative"><?= avatar(acc_pic($a), $a['displayName'] ?? $a['username'] ?? '', 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
                 <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 truncate"><?= e($a['displayName'] ?? $a['username'] ?? '') ?></span>
                   <span class="block text-[11px] text-ink-500 truncate"><?= e(platform_label($a['platform'])) ?></span></span>
               </label>
             <?php endforeach; ?>
             <?php foreach ($accDown as $a): $anm = (string)($a['displayName'] ?? $a['username'] ?? ''); ?>
               <a class="cp-acc cp-acc-off" href="<?= e(url('accounts')) ?>" title="<?= e(t('أعد ربط %s', $anm)) ?>">
-                <span class="relative"><?= avatar($a['profilePicture'] ?? null, $anm, 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
+                <span class="relative"><?= avatar(acc_pic($a), $anm, 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
                 <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 truncate"><?= e($anm) ?></span><span class="block text-[11px] text-amber-800"><?= e(t('يحتاج إعادة ربط')) ?></span></span>
               </a>
             <?php endforeach; ?>
