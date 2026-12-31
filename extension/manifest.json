@@ -115,15 +115,5 @@
       ]
     }
   ],
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "wa-send.html"
-      ],
-      "matches": [
-        "https://web.whatsapp.com/*"
-      ]
-    }
-  ],
   "short_name": "ungiz"
 }
