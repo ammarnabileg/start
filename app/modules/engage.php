@@ -48,11 +48,24 @@ function acc_ok(string $accId): bool
     return $al === null || ($accId !== '' && in_array($accId, $al, true));
 }
 
+/** الحساب من حسابات الشركة المفتوحة؟ حساب فُصل تبقى محادثاته مفتوحة. تعذّر القراءة لا يوقف العمل */
+function acc_here(?Zernio $z, string $acc): bool
+{
+    static $m = []; if ($acc === '' || !$z instanceof ZernioMulti) return true;
+    $k = (int)ws('id') . ':' . $acc; if (isset($m[$k])) return $m[$k];
+    $in = function (array $l) use ($acc) { return in_array($acc, array_map(function ($a) { return (string)($a['_id'] ?? ''); }, $l), true); };
+    try {
+        $ok = $in($z->allAccounts(zernio_profile()));
+        if (!$ok) { $ok = true; foreach ($z->connectionIds() as $c) if ($in($z->client((int)$c)->allAccounts())) $ok = false; }
+        return $m[$k] = $ok;
+    } catch (Throwable $e) { error_log('acc_here: ' . $e->getMessage()); return true; }
+}
 /** المحادثة تتبع هذا الحساب فعلًا؟ العضو المقيّد لا يكفي منه رقم الحساب في الرابط: يُقارن بما تقوله الخدمة. غير المقيّد لا يُفحص */
 function conv_ok(?Zernio $z, string $conv, string $acc): bool
 {
     if (!acc_ok($acc)) return false;
-    if (acc_allowed() === null || $conv === '') return true;
+    if (acc_allowed() === null) return acc_here($z, $acc);
+    if ($conv === '') return true;
     return acc_owns('c', $conv, $acc, function () use ($z, $conv, $acc) { return conv_acc_read($z, $conv, $acc); });
 }
 function conv_acc_read(?Zernio $z, string $conv, string $acc): string { $r = $z ? $z->request('GET', '/v1/inbox/conversations/' . rawurlencode($conv), ['accountId' => $acc]) : []; return (string)(($r['data'] ?? $r)['accountId'] ?? ''); }
@@ -60,7 +73,8 @@ function conv_acc_read(?Zernio $z, string $conv, string $acc): string { $r = $z 
 function post_ok(?Zernio $z, string $post, string $acc): bool
 {
     if (!acc_ok($acc)) return false;
-    if (acc_allowed() === null || $post === '') return true;
+    if (acc_allowed() === null) return acc_here($z, $acc);
+    if ($post === '') return true;
     return acc_owns('p', $post, $acc, function () use ($z, $post, $acc) { return post_acc_read($z, $post, $acc); });
 }
 function post_acc_read(?Zernio $z, string $post, string $acc): string

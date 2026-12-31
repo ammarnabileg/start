@@ -430,7 +430,7 @@ $labelError = null;
 $posts = [];
 $comments = [];
 $currentPost = null;
-if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('inbox', $base)); }
+if ($accDenied && ($isPost || $accAllowed !== null)) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('inbox', $base)); }
 if ($z) {
     try {
         $accounts = acc_filter(ip_accounts($z));
@@ -480,6 +480,7 @@ if ($z) {
         $apiError = msg_err($ex);
     }
     try {
+        if ($accDenied) throw new ZernioException(t('هذا الحساب غير متاح لك.'), 404); // حساب شركة أخرى: تظهر دعوة الانتقال إليها
         if ($folder === 'comments') {
             if ($postId !== '' && $accId !== '') $comments = $z->comments($postId, $accId)['comments'] ?? [];
         } elseif ($convId !== '' && $accId !== '') {

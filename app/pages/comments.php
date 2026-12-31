@@ -147,7 +147,7 @@ if ($pfq !== null && $pfq !== '' && !headers_sent()) setcookie(cm_pick_key(), im
 $pf = implode(',', $pick); $cmOff = []; $cmPl = [];
 $showAll = ($_GET['all'] ?? '') === '1'; // كل المنشورات، ومنها ما لا تعليق عليه
 $here = array_filter(['pf' => $pf, 'cursor' => $cursor, 'all' => $showAll ? '1' : ''], 'strlen'); // فتح منشور من صفحة قديمة لا يعيد القائمة لأولها
-if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('comments')); }
+if ($accDenied && ($isPost || $accAllowed !== null)) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('comments')); }
 if ($isPost) {
     $commentId = msg_in($_POST, 'comment_id');
     if ($act === '') $act = 'reply';
@@ -231,6 +231,7 @@ if ($z && empty($shell)) {
     if ($postId !== '' && $accId !== '' && isset($cmOff[$accId])) { $threadError = cm_x_say(); if (!$current) $current = ['id' => $postId, 'accountId' => $accId, 'platform' => 'twitter', 'partial' => true]; }
     elseif ($postId !== '' && $accId !== '') {
         try {
+            if ($accDenied) throw new ZernioException(t('هذا الحساب غير متاح لك.'), 404); // حساب شركة أخرى: تظهر دعوة الانتقال إليها
             $cr = $z->comments($postId, $accId, $cmPages); $comments = $cr['comments'] ?? [];
             $cmMore = !empty($cr['pagination']['hasMore']);
             // منشور من صفحة أقدم: منصته من الحساب نفسه بدل عنوان فارغ
