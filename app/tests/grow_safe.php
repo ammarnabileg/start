@@ -16,5 +16,10 @@ try {
     $r = gr_import($w, $G, true, true); $k = kb_get($w); $is('company added', $r[1], 1);
     $is('written text is kept', [$k['company']['about'], $k['company']['name'], count($k['services']['rows']), (string)$k['services']['rows'][0]['price']], ['Mine', 'Acme', 2, '5']);
     $is('second time adds nothing', gr_import($w, $G, true, true), [0, 0]); $is('nothing chosen', gr_import($w, $G, false, false), [0, 0]);
-} finally { foreach (['kb_sections', 'kb_history', 'crm_companies'] as $t) db()->prepare("DELETE FROM $t WHERE workspace_id = ?")->execute([$w]); db()->prepare('DELETE FROM workspaces WHERE id = ?')->execute([$w]); }
+    // الحفظ لصاحب التقرير وحده
+    $U = 990078; $G3 = $G + ['v3' => 1, 'ppl' => [[['name' => 'Sara A.', 'em' => true]]]]; $_SESSION = [];
+    gr_keep($U, $G3, $w); $kp = gr_kept($U); $is('report kept with its company', [$kp[0]['name'], $kp[1], $kp[0]['ppl']], ['Acme', $w, []]); $is('another account sees nothing', gr_kept($U + 1), null);
+    gr_keep($U, $G3); $is('company link stays', gr_kept($U)[1], $w); $_SESSION['impersonator'] = 1; $is('hidden from support sign-in', gr_kept($U), null); gr_keep($U + 1, $G3); unset($_SESSION['impersonator']); $is('support sign-in saves nothing', gr_kept($U + 1), null);
+    db()->prepare('UPDATE grow_reports SET saved_at = saved_at - INTERVAL 91 DAY WHERE user_id = ?')->execute([$U]); $is('expires after 90 days', gr_kept($U), null); $_SESSION = []; gr_keep($U, $G3); $is('kept again', gr_kept($U) !== null, true); gr_keep_drop($U); $is('dropped', gr_kept($U), null);
+} finally { if (gr_keep_on()) db()->exec('DELETE FROM grow_reports WHERE user_id IN (990078, 990079)'); foreach (['kb_sections', 'kb_history', 'crm_companies'] as $t) db()->prepare("DELETE FROM $t WHERE workspace_id = ?")->execute([$w]); db()->prepare('DELETE FROM workspaces WHERE id = ?')->execute([$w]); }
 echo $bad ? "$bad failed of $n\n" : "OK: $n grow checks\n"; exit($bad ? 1 : 0);

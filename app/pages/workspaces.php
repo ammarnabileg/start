@@ -91,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['ws_add_old']);
         user_workspaces(true);
         $wsLog($wid, 'workspace.add', $name);
+        gr_keep((int)$me['id'], isset($_SESSION['grow']['v3']) ? $_SESSION['grow'] : null, $wid); // تقريره المجاني ينتظر تفعيل الشركة
         $_SESSION['ws'] = $wid; unset($_SESSION['mcp_new_token'], $_SESSION['acc_before']);
         if ($adminCreate) {
             flash('success', t('أُنشئت شركة «%s» واعتُمدت. اربطها من صفحة التكاملات لتبدأ.', $name));
