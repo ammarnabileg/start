@@ -105,6 +105,8 @@ if ($isPost && strpos($act, 'c_') === 0) {
         $on = msg_in($_POST, 'on') === '1'; $rt = msg_in($_POST, 'r') ?: 'LIKE'; $uri = msg_in($_POST, 'uri'); $cc = msg_in($_POST, 'cid');
         if (!in_array($pf, CML_PF, true) || !isset(cml_types()[$rt]) || strlen($uri) > 400 || strlen($cc) > 200) $J(['error' => t('التفاعل مع التعليقات غير متاح على هذه المنصة.')], 422);
         try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $s = cml_saved($postId, $accId)[$ids[0]] ?? null; $J(['error' => cml_err($e)] + ($s && $pf === 'linkedin' ? ['on' => !empty($s['on']), 'r' => (string)($s['r'] ?? '')] : []), 502); }
+        if (!in_array($pf, CML_PF, true) || !isset(cml_types()[$rt]) || strlen($uri) > 400 || (stripos($uri, 'at:') === 0 && !preg_match('#^at://[^/?\#\s]+/app\.bsky\.feed\.like/[\w.~:-]+$#D', $uri)) || strlen($cc) > 200) $J(['error' => t('التفاعل مع التعليقات غير متاح على هذه المنصة.')], 422);
+        try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $J(['error' => cml_err($e)], 502); }
         log_activity($on ? 'comment.like' : 'comment.unlike', $ids[0]);
         $J(['ok' => true] + $r);
     }

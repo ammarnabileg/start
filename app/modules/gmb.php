@@ -8,6 +8,8 @@
 class GmbInputException extends RuntimeException
 {
     public $row = null; // رقم السطر الذي فيه الخطأ، من الصفر
+    public $field = null; // اسم الحقل في النموذج: تظهر الرسالة بجانبه
+    public static function on(string $m, string $field): self { $e = new self($m); $e->field = $field; return $e; }
     public static function at(string $m, int $row): self { $e = new self($m); $e->row = $row; return $e; }
 }
 
