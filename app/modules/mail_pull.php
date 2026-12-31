@@ -306,11 +306,11 @@ function mpl_pick(string $json): array { $l = json_decode($json, true); $l = is_
 /** إضافة من اختارهم المراجع بصلاحيته هو. الشركة تُطابَق من جديد، والمسجّل لا يتكرر ولا تُستبدل بياناته */
 function mpl_add(int $id, string $json): array
 {
-    $r = mpl_get($id); $ids = mpl_pick($json); $wid = (int)ws('id'); $k = (string)$r['kind']; if (!ai_lock('mpl_add', $wid, 15)) throw new RuntimeException(t('تُنفَّذ إضافة أخرى الآن. أعد المحاولة بعد لحظات.')); $n = 0; $had = 0; $gone = 0; $why = [];
+    $r = mpl_get($id); $ids = mpl_pick($json); $wid = (int)ws('id'); $k = (string)$r['kind']; if (!ai_lock('mpl_add', $wid, 15)) throw new RuntimeException(t('تُنفَّذ إضافة أخرى الآن. أعد المحاولة بعد لحظات.')); $n = 0; $had = 0; $gone = 0; $by = []; $rk = [];
     try {
         $q = db()->prepare('SELECT * FROM mail_pull_rows WHERE pull_id = ? AND st = 0 AND id IN (' . implode(',', $ids) . ')'); $q->execute([$id]); $set = db()->prepare('UPDATE mail_pull_rows SET st = ? WHERE id = ? AND st = 0');
         foreach ($q->fetchAll() as $x) {
-            $e = (string)$x['email']; $co = mpl_co($k, $e); if (!$co) { $gone++; $set->execute([4, (int)$x['id']]); continue; } $nm = $x['name'] !== '' ? (string)$x['name'] : $e; $ph = (string)$x['phone']; $d = mpl_x($x); $nt = mpl_note($d);
+            $e = (string)$x['email']; $h0 = $had; $co = mpl_co($k, $e); if (!$co) { $gone++; $by[(int)$x['id']] = [3, 0]; $set->execute([4, (int)$x['id']]); continue; } $nm = $x['name'] !== '' ? (string)$x['name'] : $e; $ph = (string)$x['phone']; $d = mpl_x($x); $nt = mpl_note($d);
             if ($k === 'v') {
                 $c = db()->prepare('SELECT 1 FROM vendor_contacts WHERE workspace_id = ? AND vendor_id = ? AND LOWER(TRIM(email)) = ? LIMIT 1'); $c->execute([$wid, $co[0], $e]);
                 if ($c->fetchColumn()) $had++; else { db()->prepare('INSERT INTO vendor_contacts (vendor_id, workspace_id, name, title, email, phone, linkedin, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$co[0], $wid, $nm, $x['title'] ?: null, $e, $ph ?: null, $d['li'] ?? null, trim(t('أُضيف من البريد.') . "\n" . $nt)]); $n++; }
@@ -320,10 +320,10 @@ function mpl_add(int $id, string $json): array
                     if (empty($l['merged'])) { db()->prepare('UPDATE crm_leads SET company_id = ? WHERE id = ? AND workspace_id = ? AND company_id IS NULL')->execute([$co[0], (int)$l['id'], $wid]); if (!empty($d['li']) || !empty($d['country'])) db()->prepare('UPDATE crm_leads SET linkedin = COALESCE(NULLIF(linkedin, \'\'), ?), country = COALESCE(NULLIF(country, \'\'), ?) WHERE id = ? AND workspace_id = ?')->execute([$d['li'] ?? null, $d['country'] ?? null, (int)$l['id'], $wid]); if ($nt !== '') crm_act_add((int)$l['id'], 'note', $nt); $n++; } else $had++;
                 } catch (RuntimeException $z) { $had++; }
             }
-            $set->execute([1, (int)$x['id']]);
+            $set->execute([1, (int)$x['id']]); $by[(int)$x['id']] = [$had > $h0 ? 2 : 1, $k === 'v' && ($rk[$co[0]] ?? $rk[$co[0]] = mpl_rmok($wid, (int)$co[0])) ? 1 : 0]; // حالة كل شخص، لتتحدث القائمة في مكانها
         }
     } finally { ai_unlock('mpl_add', $wid); }
-    if ($n) log_activity($k === 'v' ? 'vendors.contact' : 'crm.lead_add', t('الربط بالسحب') . ' · ' . $n); $q = db()->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); return ['n' => $n, 'had' => $had, 'gone' => $gone, 'left' => (int)$q->fetchColumn()] + (count($ids) === 1 && $k === 'v' && !empty($co) ? ['rm' => mpl_rmok($wid, (int)$co[0]) ? 1 : 0] : []);
+    if ($n) log_activity($k === 'v' ? 'vendors.contact' : 'crm.lead_add', t('الربط بالسحب') . ' · ' . $n); $q = db()->prepare('SELECT COUNT(*) FROM mail_pull_rows WHERE pull_id = ? AND st = 0'); $q->execute([$id]); return ['n' => $n, 'had' => $had, 'gone' => $gone, 'left' => (int)$q->fetchColumn(), 'by' => (object)$by];
 }
 /** من يعدّل ملف الشركة: الموردون بصلاحية تعديلهم، والمستهدفة لصاحبها أو لمدير العملاء */
 /** يحذف أشخاص الشركة من أضافها أو من يدير الموردين، كما في صفحة الموردين */
