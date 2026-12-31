@@ -13753,4 +13753,9 @@ Here is your quote: %s
     "اكتب ما تقصده وسأكمل" => "Write what you meant and I will continue",
     "جهّزته لك. راجعه ثم اضغط «%s» بنفسك، وسأكمل بعدها." => "It is ready. Review it and press “%s” yourself, then I will continue.",
     "تخطَّ وأكمل" => "Skip and continue",
+    'استلمت Microsoft رسالتك من %1$s. نتأكد الآن من إرسالها.' => 'Microsoft accepted your message from %1$s. Checking that it was sent.',
+    'أُرسلت، ونسختها في «المرسلة» في %1$s.' => 'Sent. The copy is in Sent Items of %1$s.',
+    'لم تصل الرسالة إلى %1$s. وصلك إشعار رفض في «الوارد» يوضح السبب.' => 'Your message did not reach %1$s. The bounce notice in your Inbox explains why.',
+    'لم نجد رسالتك إلى %1$s في «المرسلة» في %2$s. قد لا تكون خرجت. راجعها في Outlook قبل أن تعيد الإرسال.' => 'We could not find your message to %1$s in Sent Items of %2$s. It may not have gone out. Check Outlook before sending it again.',
+    'استلمت Microsoft رسالتك، لكن تعذّر التأكد من إرسالها. راجع «المرسلة» في %1$s.' => 'Microsoft accepted your message, but we could not confirm it was sent. Check Sent Items in %1$s.',
 ];

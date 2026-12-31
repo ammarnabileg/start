@@ -69,13 +69,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_SESSION['mi_sent'][$nc])) $out($_SESSION['mi_sent'][$nc] === 1 ? ['ok' => true] : ['error' => t('انقطع الاتصال أثناء الإرسال، وقد تكون الرسالة أُرسلت. راجع «العناصر المرسلة» في Outlook قبل أن تعيد الإرسال.'), 'maybe' => true]); // الضغطة نفسها وصلت مرتين: لا تُرسل ثانية
     if (throttle_count('mis', (string)$uid, 60) >= 60) /* برقم المستخدم: الخروج والدخول لا يصفّران الحد */ $out(['error' => t('أرسلت رسائل كثيرة خلال ساعة. انتظر قليلًا ثم حاول مرة أخرى.')]);
     $_SESSION['mi_sent'] = array_slice((array)($_SESSION['mi_sent'] ?? []), -30, null, true) + [$nc => 2]; /* 2 = لم تتأكد بعد */ throttle_hit('mis', (string)$uid);
-    @set_time_limit(90); ignore_user_abort(true);
+    @set_time_limit(90); ignore_user_abort(true); $lt = time(); $ls = '';
     $sq = null; try { $ss = sq_parse($_POST, $bx); $sw = $ss ? mi_when(in_str($_POST, 'at', 20)) : ''; if ($ss) $sq = sq_add((int)ws('id'), $uid, $bx['em'], mi_addrs(in_str($_POST, 'to', 4000))[0], in_str($_POST, 'subject', 250), $ss, $sw !== '' ? (int)strtotime($sw) : time());
-        sess_free(function () use ($bx, $fl, $sq) { mi_send($bx['id'], $bx['em'], $_POST, $fl['att'], $fl['inl'], $sq[1] ?? ''); }); if ($sq) try { sq_go($sq[0], true); log_activity('mail.seq', $bx['em']); } catch (Throwable $e) { error_log('mail_seq: ' . $e->getMessage()); } } // المعرّف محفوظ قبل فتح الجلسة لغيرنا: الضغطة نفسها لا تُرسل ثانية
+        sess_free(function () use ($bx, $fl, $sq, &$ls) { $ls = mi_send($bx['id'], $bx['em'], $_POST, $fl['att'], $fl['inl'], $sq[1] ?? ''); }); if ($sq) try { sq_go($sq[0], true); log_activity('mail.seq', $bx['em']); } catch (Throwable $e) { error_log('mail_seq: ' . $e->getMessage()); } } // المعرّف محفوظ قبل فتح الجلسة لغيرنا: الضغطة نفسها لا تُرسل ثانية
     catch (Throwable $e) { if ($sq) sq_go($sq[0], false); if ($e->getCode() !== 1) unset($_SESSION['mi_sent'][$nc]); $out(['error' => uc_ms_say($e), 'maybe' => $e->getCode() === 1]); }
     $_SESSION['mi_sent'][$nc] = 1; try { $qw = in_str($_POST, empty($_POST['re']) || !empty($_POST['fwd']) ? 'to' : 'qw', 4000); $qw = trim(explode(',', $qw)[0]); if (filter_var($qw, FILTER_VALIDATE_EMAIL)) mq_track((int)ws('id'), $uid, $bx, in_str($_POST, 'html', 400000), $qw); } catch (Throwable $e) { error_log('mq_track: ' . $e->getMessage()); }
     if (in_array($_POST['rem'] ?? '', ['2', '3', '7'], true)) try { $rw = is_string($_POST['remto'] ?? null) ? $_POST['remto'] : ''; $sa = is_string($_POST['at'] ?? null) && empty($_POST['re']) ? mi_when($_POST['at']) : ''; mk_remind((int)ws('id'), $uid, $bx, mi_addrs($rw), (int)$_POST['rem'], $sa !== '' ? (int)strtotime($sa) : time()); } catch (Throwable $e) { error_log('mk_remind: ' . $e->getMessage()); $out(['ok' => true, 'note' => t('أُرسلت الرسالة، لكن لم يُحفظ التذكير.')]); }
-    log_activity('mail.send', $bx['em'] . ' · ' . (in_str($_POST, 're', 2) === '' ? t('رسالة جديدة') : (!empty($_POST['fwd']) ? t('إعادة توجيه') : t('رد')))); $out(['ok' => true]);
+    log_activity('mail.send', $bx['em'] . ' · ' . (in_str($_POST, 're', 2) === '' ? t('رسالة جديدة') : (!empty($_POST['fwd']) ? t('إعادة توجيه') : t('رد')))); $out(['ok' => true, 'lt' => $lt, 'ls' => $ls, 'em' => $bx['em']]);
 }
 
 if ($aj !== '') {
@@ -91,6 +91,7 @@ if ($aj !== '') {
         if ($aj === 'tagged') exit(json_encode(mt_view((int)ws('id'), $uid, $box, in_str($_GET, 'v', 40)), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         if ($aj === 'fromn') exit(json_encode(['n' => mt_from_count($box, in_str($_GET, 'e', 200))]));
         if ($aj === 'folders') exit(json_encode(['items' => mn_folders($box)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        if ($aj === 'landed') exit(json_encode(ml_check($box, in_str($_GET, 'su', 250), in_str($_GET, 'to', 200), (int)in_str($_GET, 't', 12)), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         if ($aj === 'often') exit(json_encode(['items' => mi_often($uid, (int)ws('id'), $box)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         if ($aj === 'people') exit(json_encode(['items' => mi_people($uid, (int)ws('id'), in_str($_GET, 'q', 60))], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
         $gs = function (string $k): string { return is_string($_GET[$k] ?? null) ? $_GET[$k] : ''; };
@@ -244,6 +245,7 @@ render(t('البريد'), 'mail', function () use ($boxes, $box, $T, $uid, $mgOn
   </div>
   <script type="application/json" id="mi-t"><?= json_encode($T, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
   <?php if (ma_ready($uid)): ?><link rel="stylesheet" href="<?= e(base_url() . '/assets/reply-cards.css?v=' . asset_v('assets/reply-cards.css')) ?>"><script src="<?= e(base_url() . '/assets/reply-cards.js?v=' . asset_v('assets/reply-cards.js')) ?>" defer></script><?php endif; ?>
+  <script type="application/json" id="ml-w"><?= json_encode(['go' => t('استلمت Microsoft رسالتك من %1$s. نتأكد الآن من إرسالها.'), 'ok' => t('أُرسلت، ونسختها في «المرسلة» في %1$s.'), 'ndr' => t('لم تصل الرسالة إلى %1$s. وصلك إشعار رفض في «الوارد» يوضح السبب.'), 'none' => t('لم نجد رسالتك إلى %1$s في «المرسلة» في %2$s. قد لا تكون خرجت. راجعها في Outlook قبل أن تعيد الإرسال.'), 'unk' => t('استلمت Microsoft رسالتك، لكن تعذّر التأكد من إرسالها. راجع «المرسلة» في %1$s.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script><script src="<?= e(base_url() . '/assets/mail-landed.js?v=' . asset_v('assets/mail-landed.js')) ?>" defer></script>
   <script src="<?= e(base_url() . '/assets/mail-inbox.js?v=' . asset_v('assets/mail-inbox.js')) ?>" defer></script>
   <script src="<?= e(base_url() . '/assets/mail-list.js?v=' . asset_v('assets/mail-list.js')) ?>" defer></script>
   <script src="<?= e(base_url() . '/assets/mail-gallery.js?v=' . asset_v('assets/mail-gallery.js')) ?>" defer></script>

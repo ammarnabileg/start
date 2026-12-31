@@ -51,6 +51,8 @@ $sms('+966501110009', 'newest', 'zt1', $t + 3600); $sms('+966501110009', 'older'
 $sms('+966501110010', str_repeat('ط', 3000), 'zt3', $t); $is('24 a long message is not cut', (int)$db->query("SELECT CHAR_LENGTH(body) FROM sms_gate_messages WHERE workspace_id = $a AND ext_id = 'zt3'")->fetchColumn(), 3000);
 $is('33 oversized body refused', $go($req("p=zernio_hook&w=$a&k=x", str_repeat('x', 2200000)))[0], 413);
 $hd = function (string $q) use ($base): bool { $c = curl_init($base . '/index.php?' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_POSTFIELDS => '{}']); return stripos((string)curl_exec($c), 'Set-Cookie: ZSESS') !== false; };
+$c1 = $lead($a, 'zzfix'); foreach (['+966501110021', '+966501110022', '+966501110022'] as $n1) $go($req("p=crm_hook&w=$a&t=tok$a", $people([['zzfix', $n1]]))); $is('61 a corrected number is added once, the first stays', [$ph($c1), json_decode((string)$db->query("SELECT phones FROM crm_leads WHERE id = $c1")->fetchColumn(), true)], ['+966501110021', ['+966501110022']]);
+$is('67 plan name', with_lang('en', function () { return [ws_plan_name('pro'), ws_plan_name('Custom X')]; }), ['Pro', 'Custom X']);
 $is('56 system calls get no session', [$hd("p=crm_hook&w=$a&t=no"), $hd('p=zernio_hook&w=1'), $hd('p=wa_agent_hook'), $hd('p=login')], [false, false, false, true]);
 
 // 04 أحداث متزامنة: لا يضيع أي معرّف

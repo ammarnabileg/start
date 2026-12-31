@@ -280,7 +280,7 @@ function mi_when(string $v): string
 }
 
 /** إرسال رسالة جديدة، أو رد على $re (وللجميع إن كان $all) */
-function mi_send(int $uid, string $em, array $p, array $files, array $inl = [], string $sq = ''): void
+function mi_send(int $uid, string $em, array $p, array $files, array $inl = [], string $sq = ''): string // عنوان الرسالة كما خرجت، للتأكد من نسختها
 {
     foreach (['re', 'body', 'html', 'subject', 'to', 'cc', 'bcc', 'rto', 'at', 'imp'] as $k) if (isset($p[$k]) && !is_string($p[$k])) throw new RuntimeException(t('طلب غير صحيح.'));
     $re = (string)($p['re'] ?? ''); $fwd = $re !== '' && !empty($p['fwd']); $when = $re === '' ? mi_when((string)($p['at'] ?? '')) : ''; if (strlen((string)($p['html'] ?? '')) > 400000) throw new RuntimeException(t('نص الرسالة طويل جدًا.'));
@@ -296,7 +296,7 @@ function mi_send(int $uid, string $em, array $p, array $files, array $inl = [], 
     };
     if ($re !== '') {
         if (!preg_match('~^[A-Za-z0-9_\-=+/]{10,800}$~', $re)) throw new RuntimeException(t('لم نجد هذه الرسالة. ربما نُقلت أو حُذفت.'));
-        $path = $root . '/messages/' . rawurlencode($re); $x = mi_get($uid, $em, $path . '?$select=subject,from,replyTo,toRecipients,ccRecipients,receivedDateTime,body'); $f = mi_who((array)($x['from'] ?? [])); $b = (string)($x['body']['content'] ?? '');
+        $path = $root . '/messages/' . rawurlencode($re); $x = mi_get($uid, $em, $path . '?$select=subject,from,replyTo,toRecipients,ccRecipients,receivedDateTime,body'); $x0 = (string)($x['subject'] ?? ''); $f = mi_who((array)($x['from'] ?? [])); $b = (string)($x['body']['content'] ?? '');
         $b = strtolower((string)($x['body']['contentType'] ?? '')) === 'html' ? (string)preg_replace('#</?(html|head|body)\b[^>]*>#i', '', mi_clean($b)) : nl2br(e($b), false);
         $html .= '<br><div dir="auto" style="color:#555;font-size:13px">' . e($f['n'] . ' <' . $f['e'] . '> · ' . fmt_date((string)($x['receivedDateTime'] ?? ''), 'd/m/Y h:i A')) . '</div><blockquote style="margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid #ccc">' . $b . '</blockquote>'; // Microsoft لا تضيف الرسالة الأصلية حين نرسل النص بأنفسنا
         if ($fwd) $msg = $who(); // المرفقات الأصلية تضيفها Microsoft مع إعادة التوجيه
@@ -337,4 +337,5 @@ function mi_send(int $uid, string $em, array $p, array $files, array $inl = [], 
         if ($c === 429) throw new RuntimeException(t('طلبات كثيرة على Microsoft. انتظر دقيقة ثم حاول مرة أخرى.'));
         if ($c > 0) throw new RuntimeException(t('رفضت Microsoft الرسالة. راجع العناوين والمرفقات ثم حاول مرة أخرى.')); throw $e;
     }
+    return $re !== '' ? (string)($x0 ?? '') : mb_substr($sub, 0, 250);
 }
