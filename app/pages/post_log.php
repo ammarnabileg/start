@@ -109,7 +109,9 @@ render(t('سجل النشر'), 'post_log', function () use ($gone, $may, $rows, 
     <div class="ui-kpi"><span><?= e(t('منشورات أُنشئت')) ?> · <?= e($periods[$F['d']]) ?></span><b><?= number_format($sum['posts']) ?></b></div>
     <?php foreach (['now', 'schedule', 'queue'] as $mk): ?>
       <div class="ui-kpi"><span><?= e($modes[$mk][0]) ?></span><b><?= number_format($sum['mode'][$mk] ?? 0) ?></b></div>
-    <?php endforeach; ?>
+    <?php endforeach; $rest = $sum['posts'] - array_sum(array_intersect_key($sum['mode'] ?? [], ['now' => 1, 'schedule' => 1, 'queue' => 1])); if ($rest > 0): ?>
+      <div class="ui-kpi"><span><?= e(t('مسودات وغير محدد')) ?></span><b><?= number_format($rest) ?></b></div>
+    <?php endif; ?>
   </div>
 
   <form class="card p-3 mb-4 flex flex-wrap items-center gap-2 text-sm" id="pl-f" role="search"><input type="hidden" name="p" value="post_log"><?php if (is_embed()): ?><input type="hidden" name="embed" value="1"><?php endif; ?>

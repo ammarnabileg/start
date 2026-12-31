@@ -3,6 +3,11 @@ const DEF = 'https://ungiz.com';
 const tidy = p => String(p).replace(/^\/index\.php\?p=([a-z_]+)(&?)/, (x, n, a) => '/' + n + (a ? '?' : '')); // عناوين مختصرة بلا index.php
 const AR = (chrome.i18n.getUILanguage() || '').startsWith('ar'), T = (a, e) => AR ? a : e;
 async function cfg() { const v = await chrome.storage.local.get(['token', 'server']); return { token: v.token || '', server: (/^https?:\/\/(www\.)?shohad\.com/i.test(v.server || '') ? DEF : v.server || DEF).replace(/\/+$/, '') }; }
+/** علامة على أيقونة الإضافة عند وجود إصدار أحدث، من الرد الذي يصل أصلًا بلا طلب إضافي */
+function mark(v) { const a = String(v).split('.').map(Number), b = chrome.runtime.getManifest().version.split('.').map(Number), i = [0, 1, 2].find(n => (a[n] || 0) !== (b[n] || 0)), on = i !== undefined && a[i] > (b[i] || 0); chrome.action.setBadgeText({ text: on ? '1' : '' }); if (on) chrome.action.setBadgeBackgroundColor({ color: '#0cd273' }); }
+chrome.runtime.onInstalled.addListener(async () => { const { apUpd: v } = await chrome.storage.local.get('apUpd'); if (!v) return; await chrome.storage.local.remove('apUpd'); if (v === chrome.runtime.getManifest().version) chrome.tabs.create({ url: 'update.html?ok=1' }); });
+/* تثبيت أو تحديث: صفحات ungiz.com المفتوحة تعرف الإصدار الجديد بلا إعادة تحميل. وزر «تحديث» فيها يفتح نافذة التحديث */
+chrome.runtime.onInstalled.addListener(async () => { for (const t of await chrome.tabs.query({ url: DEF + '/*' })) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['site.js'] }).catch(() => {}); });
 async function call(name, args) {
   const { token, server } = await cfg(); if (!token) return { error: 'NO_TOKEN' };
   const alive = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20000); // الرد الذكي قد يتأخر: لا يتوقف العامل قبله
@@ -13,12 +18,19 @@ async function call(name, args) {
   if (j.error) return { error: r.status === 401 ? 'BAD_TOKEN' : (j.error.message || 'Error') };
   const res = j.result || {}, txt = ((res.content || [])[0] || {}).text || '';
   if (res.isError) return { error: txt || 'Error' };
-  try { return { data: JSON.parse(txt) }; } catch (e) { return { data: txt }; }
+  try { const d = JSON.parse(txt); if (name === 'ext_status' && d && d.ext) mark(d.ext); return { data: d }; } catch (e) { return { data: txt }; }
   } finally { clearInterval(alive); }
 }
 /* إرسال واتساب: يبدأ من ضغطة المستخدم في تبويب واحد محدد، ويتوقف إن أُغلق التبويب أو المتصفح أو حُدّثت الإضافة */
 async function waCtl(p) { const { apWaCtl: c } = await chrome.storage.local.get('apWaCtl'); if (c) await chrome.storage.local.set({ apWaCtl: Object.assign({}, c, p) }); return !!c; }
 async function waHalt(why, tab) { const { apWaCtl: c } = await chrome.storage.local.get('apWaCtl'); if (c && c.status === 'run' && (!tab || c.tab === tab)) await waCtl({ status: 'pause', why }); }
+/** نافذة الإرسال تفتح داخل تبويب واتساب نفسه. يُنشأ تبويب واتساب فقط إن لم يكن مفتوحًا */
+async function waWin(from) {
+  const l = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }), t = l.find(x => x.id === from) || l.find(x => x.active) || l[0];
+  if (!t) { await chrome.storage.local.set({ apWaWin: Date.now() }); await chrome.tabs.create({ url: 'https://web.whatsapp.com/' }); return; }
+  if (t.id !== from) { await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); }
+  try { await chrome.tabs.sendMessage(t.id, { waWin: 1 }); } catch (e) { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['wa-win.js'] }); await chrome.tabs.sendMessage(t.id, { waWin: 1 }); } // تبويب مفتوح من قبل تحديث الإضافة
+}
 async function waStart(from) {
   const { apWa: r, apWaCtl: c } = await chrome.storage.local.get(['apWa', 'apWaCtl']); if (!r || !c || c.id !== r.id) return { error: 'none' };
   if (r.start > Date.now()) { await waCtl({ status: 'run', why: '' }); await waLater(); if (!from) return { ok: 1 }; }
@@ -30,10 +42,11 @@ async function waLater() { const { apWa: r, apWaCtl: c } = await chrome.storage.
 chrome.alarms.onAlarm.addListener(async a => { if (a.name !== 'wa') return; const { apWaCtl: c } = await chrome.storage.local.get('apWaCtl'); if (c && c.status === 'run') waStart(); });
 chrome.runtime.onStartup.addListener(async () => { if (!await waLater()) waHalt('closed'); }); chrome.tabs.onRemoved.addListener(async id => { if (!await waLater()) waHalt('closed', id); }); chrome.runtime.onInstalled.addListener(() => waHalt('closed'));
 chrome.runtime.onMessage.addListener((m, s, send) => {
-  if (m.wa) { const own = s.id === chrome.runtime.id, tab = s.tab && /^https:\/\/web\.whatsapp\.com\//.test(s.url || '') ? s.tab.id : 0; if (!own) return;
-    if (m.wa === 'tab') { send({ tab }); return; } if (m.wa === 'page') { chrome.tabs.create({ url: chrome.runtime.getURL('wa-send.html') }); return; }
+  if (m && m.upd) { chrome.tabs.create(Object.assign({ url: 'update.html' }, s.tab ? { index: s.tab.index + 1 } : {})); return; }
+  if (m.wa) { const own = s.id === chrome.runtime.id, tab = s.tab && /^https:\/\/web\.whatsapp\.com\//.test(s.url || '') ? s.tab.id : 0; if (!own) return; const inWa = s.tab && /^https:\/\/web\.whatsapp\.com\//.test(s.tab.url || '') ? s.tab.id : 0; // النافذة داخل واتساب
+    if (m.wa === 'tab') { send({ tab }); return; } if (m.wa === 'page') { waWin(tab).then(() => send({ ok: 1 })).catch(() => send({ error: 'tab' })); return true; }
     if (m.wa === 'scan') { chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }).then(l => l[0] ? chrome.tabs.sendMessage(l[0].id, { waScan: 1 }) : { error: 'tab' }).then(send).catch(() => send({ error: 'tab' })); return true; }
-    (m.wa === 'start' ? waStart(tab) : m.wa === 'pause' ? waCtl({ status: 'pause', why: '' }) : waCtl({ status: 'stop', why: '' })).then(x => send(x && x.error ? x : { ok: 1 })).catch(e => send({ error: String(e.message || e) })); return true; }
+    (m.wa === 'start' ? waStart(tab || inWa) : m.wa === 'pause' ? waCtl({ status: 'pause', why: '' }) : waCtl({ status: 'stop', why: '' })).then(x => send(x && x.error ? x : { ok: 1 })).catch(e => send({ error: String(e.message || e) })); return true; }
   if (m.setup) { chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#key' }); return; }
   if (m.sheet) { chrome.storage.local.set({ apSheet: m.sheet }).then(() => chrome.tabs.create({ url: chrome.runtime.getURL('sheet.html') })); return; }
   if (m.open) { cfg().then(c => chrome.tabs.create({ url: c.server + tidy(m.open) })); return; }

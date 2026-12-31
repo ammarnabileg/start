@@ -64,7 +64,7 @@ switch ($method) {
         try { $res = ai_as_workspace($wid, function () use ($name, $args, $scopes, $tid) { return mcp_call($name, $args, $scopes, $tid); }); }
         catch (Throwable $e) { error_log('mcp ' . $name . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine()); $res = ['content' => [['type' => 'text', 'text' => 'The tool failed because of an unexpected value. Check the arguments and try again.']], 'isError' => true]; }
         // رد نصي أطول مما تقبله تطبيقات المحادثة: نقطعه ونقول ذلك صراحة بدل أن يُرفض كله
-        foreach ((array)($res['content'] ?? []) as $ci => $c) if (($c['type'] ?? '') === 'text' && mb_strlen((string)$c['text']) > 90000) $res['content'][$ci]['text'] = mb_substr((string)$c['text'], 0, 90000) . "\n\n[Truncated: the result is too long. Ask for fewer items with limit, or use a filter.]";
+        foreach ((array)($res['content'] ?? []) as $ci => $c) if (($c['type'] ?? '') === 'text' && mb_strlen((string)$c['text']) > 90000) $res['content'][$ci]['text'] = mcp_fit((string)$c['text'], 90000);
         if (!empty($res['isError'])) error_log('mcp ' . $name . ' ws' . $wid . ': ' . mb_substr((string)($res['content'][0]['text'] ?? ''), 0, 160)); // سبب الفشل يُعرف من السجل
         $rpc($id, $res);
         break;

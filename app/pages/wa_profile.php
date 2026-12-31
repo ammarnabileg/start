@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             if ($f['vertical'] !== '' && !isset(wa_verticals()[$f['vertical']])) $errors[] = t('اختر المجال من القائمة.');
             if ($errors) throw new ZernioException(implode(' ', $errors), 422);
             $cur = wa_fresh(function () use ($z, $acc) { return wa_business_profile($z, $acc); });
-            if ((string)($_POST['rev'] ?? '') !== wa_profile_rev($cur)) throw new ZernioException(t('عُدّل الملف من مكان آخر بعد أن فتحته. نصوصك محفوظة في النموذج؛ راجعها ثم احفظ.'), 409);
+            if ((string)($_POST['rev'] ?? '') !== wa_profile_rev($cur)) { $_SESSION[$wpKey]['clash'] = 1; throw new ZernioException(t('عُدّل الملف من مكان آخر بعد أن فتحته. نصوصك محفوظة في النموذج؛ راجعها ثم احفظ.'), 409); }
             $payload = ['accountId' => $acc, 'about' => $f['about'], 'address' => $f['address'], 'description' => $f['description'], 'websites' => $sites];
             // حقل أُفرغ يُرسل فارغًا ليُمسح فعلًا، ولا نقول «حُفظ» وهو باقٍ
             if ($f['email'] !== '' || (string)($cur['email'] ?? '') !== '') $payload['email'] = $f['email'];
@@ -220,6 +220,10 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
           </form>
         </details><?php endif; ?>
         <div class="card p-5" id="wp-score"></div>
+        <?php if (!empty($old['clash'])): $pw = array_values((array)($profile['websites'] ?? [])); $df = [];
+          foreach (['about' => t('نبذة (About)'), 'description' => t('الوصف'), 'address' => t('عنوان النشاط'), 'email' => t('البريد الإلكتروني')] as $fk => $fl) if (trim((string)($old[$fk] ?? '')) !== trim((string)($profile[$fk] ?? ''))) $df[$fl] = trim((string)($profile[$fk] ?? ''));
+          foreach (['web1' => t('الموقع الأول'), 'web2' => t('الموقع الثاني')] as $fk => $fl) if (trim((string)($old[$fk] ?? '')) !== trim((string)($pw[$fk === 'web1' ? 0 : 1] ?? ''))) $df[$fl] = trim((string)($pw[$fk === 'web1' ? 0 : 1] ?? ''));
+          if ($df): ?><div class="card p-5" role="status"><h2 class="font-bold text-ink-900"><?= e(t('المحفوظ الآن على واتساب ويختلف عن نصك')) ?></h2><p class="text-sm text-ink-500 mt-1"><?= e(t('الحفظ يضع نصك مكانه. انسخ منه ما تريد إبقاءه.')) ?></p><dl class="mt-3 grid gap-3 text-sm"><?php foreach ($df as $fl => $fv): ?><div><dt class="font-semibold"><?= e($fl) ?></dt><dd class="text-ink-700 mt-0.5 break-words" dir="auto"><?= $fv !== '' ? nl2br(e($fv)) : e(t('فارغ')) ?></dd></div><?php endforeach; ?></dl></div><?php endif; endif; ?>
         <form method="post" data-no-ajax class="card p-5 space-y-4" id="wp-form">
           <?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="rev" value="<?= e(wa_profile_rev($profile)) ?>"><input type="hidden" name="wa" value="<?= e($acc) ?>">
           <fieldset class="space-y-4" <?= $canEdit ? '' : 'disabled' ?>><div class="flex items-center gap-2"><h2 class="font-bold text-ink-900 me-auto"><?= e(t('بيانات النشاط')) ?></h2><span id="wp-dirty" class="rounded-full bg-amber-100 text-amber-800 text-xs px-2.5 py-0.5" style="display:none"><?= e(t('تعديلات غير محفوظة')) ?></span></div>

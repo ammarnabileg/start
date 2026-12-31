@@ -559,6 +559,20 @@ function mcp_call_as(string $name, array $args, string $scopes, int $tokenId, st
     try { return mcp_call_run($name, $args, $scopes, $tokenId, $ref); } finally { $GLOBALS['__ws_override'] = $prev; }
 }
 
+/** رد أطول من الحد: تُحذف عناصر كاملة من آخر أطول قائمة فيبقى JSON سليمًا، مع عدد المعروض من الكل */
+function mcp_fit(string $t, int $max): string
+{
+    $cut = mb_substr($t, 0, $max) . "\n\n[Truncated: the result is too long. Use a filter to ask for less.]"; $j = json_decode($t, true); if (!is_array($j)) return $cut;
+    $enc = function ($x): string { return (string)json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); };
+    if (array_is_list($j)) $j = ['items' => $j];
+    $key = null; $big = 0; foreach ($j as $k => $v) if (is_array($v) && array_is_list($v) && count($v) > 1 && ($n = strlen($enc($v))) > $big) { $big = $n; $key = $k; }
+    if ($key === null) return $cut;
+    $all = $j[$key]; $lo = 0; $hi = count($all); $mk = function (int $n) use ($j, $key, $all): array { $j[$key] = array_slice($all, 0, $n); return $j + ['truncated' => 'Only the first ' . $n . ' of ' . count($all) . ' items in "' . $key . '" are shown because the full result is too long. Use a filter to see the rest.']; };
+    while ($lo < $hi) { $m = intdiv($lo + $hi + 1, 2); if (mb_strlen($enc($mk($m))) <= $max) $lo = $m; else $hi = $m - 1; }
+    return $lo ? $enc($mk($lo)) : $cut;
+}
+
+
 /** 0 = يرى كل العملاء. غير ذلك: رقم الموظف الذي لا يرى إلا عملاءه ومن لا مسؤول لهم */
 function mcp_lead_uid(): int
 {
@@ -756,7 +770,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             foreach ($B as $k => $v) if (is_array($v) && array_is_list($v)) $B[$k] = array_slice($v, 0, 15);
             return $text($B);
         case 'ext_status':
-            $wid = (int)ws('id'); $uid = mcp_actor_id(); $out = ['ws' => (string)ws('name'), 'base' => base_url(), 'ext' => EXT_VER];
+            $wid = (int)ws('id'); $uid = mcp_actor_id(); $out = ['ws' => (string)ws('name'), 'base' => base_url(), 'ext' => EXT_VER]; ext_seen($uid);
             if (function_exists('crm_prefs')) { $pf = crm_prefs(); $out['reveals_left'] = max(0, (int)$pf['daily_limit'] - crm_reveals_today($uid)); $out['daily_limit'] = (int)$pf['daily_limit']; $out['apollo'] = crm_has_key(); }
             $rq = db()->prepare("SELECT id, name, title, company, email, phone FROM crm_leads WHERE workspace_id = ? AND source = 'reveal'" . ($uid ? ' AND owner_id = ' . $uid : '') . ' ORDER BY id DESC LIMIT 5'); $rq->execute([$wid]);
             $out['recent'] = array_map(function ($r) { $r['url'] = clean_url(base_url() . '/index.php?p=prospects&lead=') . $r['id']; return $r; }, $rq->fetchAll());
