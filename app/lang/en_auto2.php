@@ -13825,4 +13825,7 @@ Here is your quote: %s
     'انسخ هذا العنوان وافتحه في كروم، ثم اضغط زر إعادة التحميل على بطاقة ungiz.com.' => 'Copy this address, open it in Chrome, then click the reload button on the ungiz.com card.',
     'يبقى مفتاح الربط كما هو. ومن الإصدار التالي يصبح التحديث بضغطة واحدة.' => 'Your connection key stays the same. From the next version on, updating takes one click.',
     'لم يبدأ التنزيل؟' => 'Download did not start?',
+    "مسودات وغير محدد" => "Drafts and unspecified",
+    "المحفوظ الآن على واتساب ويختلف عن نصك" => "Saved on WhatsApp now, and different from your text",
+    "الحفظ يضع نصك مكانه. انسخ منه ما تريد إبقاءه." => "Saving replaces it with your text. Copy anything you want to keep.",
 ];

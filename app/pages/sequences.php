@@ -132,6 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z) {
             flash('success', t('أُوقفت السلسلة مؤقتًا. لن تُرسل رسائل حتى تشغّلها.'));
         } elseif ($action === 'enroll') {
             if (!wa_once_take()) throw new ZernioException(t('أُرسل طلب التسجيل هذا من قبل. راجع المسجلين أدناه.'), 409);
+            foreach (['contacts', 'again'] as $jk) if (is_string($_POST[$jk . '_json'] ?? null)) $_POST[$jk] = (array)json_decode($_POST[$jk . '_json'], true);
             $ids = array_values(array_unique(array_filter(array_map('strval', array_filter((array)($_POST['contacts'] ?? []), 'is_string')), 'wa_valid_id')));
             if (!$ids) throw new ZernioException(t('اختر جهة اتصال واحدة على الأقل.'), 422);
             if (count($ids) > 1000) throw new ZernioException(t('سجّل 1000 جهة على الأكثر في المرة.'), 422);

@@ -50,7 +50,7 @@
     hold.hidden = true; enr.appendChild(hold); go.dataset.l = go.textContent;
     var paint = function () {
       var k = Object.keys(sel); hold.textContent = '';
-      k.forEach(function (id) { [['contacts[]', 1], ['again[]', sel[id]]].forEach(function (x) { if (!x[1]) return; var i = document.createElement('input'); i.type = 'hidden'; i.name = x[0]; i.value = id; hold.appendChild(i); }); });
+      [['contacts_json', k], ['again_json', k.filter(function (id) { return sel[id]; })]].forEach(function (x) { var i = document.createElement('input'); i.type = 'hidden'; i.name = x[0]; i.value = JSON.stringify(x[1]); hold.appendChild(i); }); // حقل واحد: الخادم يقبل 1000 حقل على الأكثر ويُسقط الزائد بصمت
       n.textContent = k.length ? f(X.n, k.length) : ''; go.disabled = !k.length; go.textContent = k.length ? f(X.go, k.length) : go.dataset.l;
       $('#enr-ag').hidden = !box.querySelector('[data-ag="1"]');
     };
