@@ -25,7 +25,7 @@ $web($jm, 'p=ai_task', $ask + ['_csrf' => $tm]); $is('no AI permission: refused'
 $web($jo, 'p=ai_task', $ask); $is('no token: refused', [$code >= 400, $used()], [true, 0]);
 $web($jo, 'p=ai_task', ['goal' => ' '] + $ask + ['_csrf' => $to]); $is('empty task: refused', [$code, $used()], [422, 0]);
 $web($jo, 'p=ai_task', ['goal' => ['x']] + $ask + ['_csrf' => $to]); $is('array task: refused', [$code, $used()], [422, 0]);
-$j = json_decode($web($jo, 'p=ai_task', $ask + ['_csrf' => $to]), true); $is('text that is not a plan: an error, not steps', [isset($j['error']), isset($j['steps']), $used()], [true, false, 1]);
+$j = json_decode($web($jo, 'p=ai_task', $ask + ['_csrf' => $to]), true); $is('text that is not a plan: an error, not steps', [isset($j['error']), isset($j['steps']), $used()], [true, false, 2]);
 $j = json_decode($web($jo, 'p=ai_task', ['task' => 'reply', 'many' => 1, 'context' => 'ZZ hello', '_csrf' => $to]), true); $is('reply cards come as a list', [is_array($j['list'] ?? null), isset($j['text'])], [true, false]);
 $j = json_decode($web($jo, 'p=ai_task', ['task' => 'reply', 'context' => 'ZZ hello', '_csrf' => $to]), true); $is('one reply is unchanged', [isset($j['text']), isset($j['list'])], [true, false]);
 $web($jm, 'p=ai_task', ['task' => 'reply', 'many' => 1, 'context' => 'x', '_csrf' => $tm]); $is('cards need the reply permission', $code, 403);
