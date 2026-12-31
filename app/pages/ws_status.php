@@ -52,6 +52,7 @@ render(t('حالة الشركة'), 'ws_status', function () use ($w, $gate, $met
           if ($cc && isset($cs[$cc])) $row(t('الدولة'), trim($cs[$cc]['flag'] . ' ' . $cs[$cc][lang() === 'ar' ? 'ar' : 'en']));
           if (is_string($meta['biz_type'] ?? null)) $row(t('نوع النشاط'), $meta['biz_type']);
           $row(t('الخطة'), ws_plan_name((string)$w['plan'])); if (!empty($w['sub_end'])) $row(t('نهاية الاشتراك'), adm_day((string)$w['sub_end'])); ?></dl>
+        <?php if ($stage >= 0 && $owner && ($kp = gr_kept((int)current_user()['id'])) && in_array($kp[1], [0, (int)$w['id']], true)): ?><p class="mt-6 text-sm text-ink-600"><?= e(t('تقريرك المجاني محفوظ، وتنقله إلى الشركة بعد تفعيلها.')) ?> <a class="link" href="<?= e(url('grow')) ?>"><?= e(t('عرض التقرير')) ?></a></p><?php endif; ?>
         <div class="mt-6 flex flex-wrap gap-3">
           <?php if ($sup !== ''): ?><a class="btn-primary" target="_blank" rel="noopener" href="https://wa.me/<?= e($sup) ?>?text=<?= rawurlencode(t('استفسار عن الطلب %s', $no)) ?>"><?= e(t('تواصل معنا على واتساب')) ?></a><?php endif; ?>
           <?php if ($reason === 'rejected' && $owner): ?><a class="btn-ghost" href="<?= e(url('workspaces')) ?>"><?= e(t('تقديم طلب جديد')) ?></a><?php endif; ?>
