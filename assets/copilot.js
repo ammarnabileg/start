@@ -15,7 +15,7 @@
 
   function post(data, sig) {
     var fd = new FormData(); for (var k in data) fd.append(k, data[k]);
-    return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: sig }).then(asJson);
+    return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() }, signal: sig, keepalive: !!data.end }).then(asJson);
   }
   // انتهاء الجلسة أو خطأ الخادم يعود صفحة HTML لا JSON: رسالة واضحة بدل فشل صامت
   function asJson(r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return { error: C.err }; } }); }
@@ -219,7 +219,7 @@
   function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { toast(C.err); }; document.head.appendChild(x); }
   var plb = document.getElementById('cp-pl'); if (plb) { plb.onclick = function () { var q = input.value.trim(); if (busy) return; if (!q) { input.placeholder = C.pl.hint; input.focus(); return; } pilot(function () { if (!Pilot.on()) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); Pilot.go(q); } }); }; try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {} }
   function setOpen(on) {
-    if (!on && window.MO && MO.orbClose) MO.orbClose();
+    if (!on && window.VoiceCall) VoiceCall.close(); if (on && mic && C.vl) vlLoad();
     if (on && !isOpen()) opener = document.activeElement; var inside = panel.contains(document.activeElement);
     panel.classList.toggle('translate-x-full', !on); panel.classList.toggle('rtl:-translate-x-full', !on);
     panel.classList.toggle('opacity-0', !on); panel.classList.toggle('pointer-events-none', !on); panel.inert = !on; panel.setAttribute('aria-hidden', on ? 'false' : 'true'); /* مقفول: مايخدش تركيز الكيبورد */
@@ -327,21 +327,15 @@
     return api;
   })();
 
-  // الإدخال بالصوت (لو المتصفح بيدعمه)
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = document.getElementById('cp-mic');
-  if (mic && SR) {
-    var rec = null;
+  // المكالمة الصوتية: ملفها يُحمَّل عند فتح اللوحة، فتبدأ مع الضغطة نفسها كما يشترط الآيفون
+  var mic = document.getElementById('cp-mic'), vlF = null;
+  function vlLoad(f) { if (window.VoiceCall) return f && f(); if (f) vlF = f; if (vlLoad.on) return; vlLoad.on = 1; var x = document.createElement('script'); x.src = C.vlSrc; x.onload = function () { if (vlF) vlF(); vlF = null; }; x.onerror = function () { vlLoad.on = 0; x.remove(); if (vlF) toast(C.err); vlF = null; }; document.head.appendChild(x); }
+  if (mic && C.vl) {
     mic.classList.remove('hidden');
-    mic.onclick = function () {
-      if (rec) { rec.stop(); return; }
-      if (window.MO && MO.orb && C.va) { MO.orb({ panel: panel, back: function () { mic.focus(); }, ask: function (q) { ask(q); if (innerWidth >= 1024) input.focus(); }, edit: function (q) { input.value = (input.value ? input.value + ' ' : '') + q; input.dispatchEvent(new Event('input')); input.focus(); } }); return; }
-      rec = new SR(); rec.lang = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-US'; rec.interimResults = true; rec.continuous = false;
-      var base = input.value ? input.value + ' ' : '';
-      rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; input.value = base + t; input.dispatchEvent(new Event('input')); };
-      rec.onerror = function (e) { if (e.error && e.error !== 'aborted' && e.error !== 'no-speech') toast(C.err); };
-      rec.onend = function () { rec = null; mic.classList.remove('text-red-600', 'bg-red-50', 'animate-pulse'); input.focus(); };
-      mic.classList.add('text-red-600', 'bg-red-50', 'animate-pulse'); rec.start();
-    };
+    mic.onclick = function () { if (busy) return; vlLoad(function () { VoiceCall.open({ panel: panel, w: C.vl, title: C.title, post: post, chat: postStream, abort: function () { if (ctrl) ctrl.abort(); }, back: function () { mic.focus(); },
+      log: function (l) { if (!l.length) return; clearWelcome(); stick = true; l.forEach(function (x) { var h = x.t.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); if (x.r === 'u') bubbleUser(h); else fill(bubbleAI(), { html: '<p>' + h + '</p>', text: x.t, meta: '' }); }); scroll(); },
+      card: function (d) { clearWelcome(); stick = true; fill(bubbleAI(), d); } }); }); };
+    if (isOpen()) vlLoad();
   }
 
   // سحب حافة اللوحة لتغيير عرضها
