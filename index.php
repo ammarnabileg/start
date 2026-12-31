@@ -50,7 +50,7 @@ if (DEMO_MODE) { require __DIR__ . '/app/demo/engine.php'; demo_route(); }
 
 $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
 if (!isset($_GET['p']) && !current_user() && empty($_COOKIE['zin'])) $page = 'home'; // الزائر الجديد يشوف الصفحة الرئيسية
-if (clean_on() && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && in_array($page, ['home', 'tender', 'analyze', 'grow', 'lead_form', 'lp', 'crm_book', 'share', 'ad_share', 'post_view', 'crm_doc', 'crm_t', 'report_print'], true)) ob_start('clean_page');
+if (clean_on() && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && in_array($page, ['home', 'tender', 'ext_privacy', 'analyze', 'grow', 'lead_form', 'lp', 'crm_book', 'share', 'ad_share', 'post_view', 'crm_doc', 'crm_t', 'report_print'], true)) ob_start('clean_page');
 if ($page === 'clean_check') { header('Content-Type: text/plain'); header('Cache-Control: no-store'); exit(isset($_GET['k']) && !preg_match('/index\.php/', (string)($_SERVER['REQUEST_URI'] ?? '')) ? 'clean-ok' : 'no'); } // هل يقبل الخادم الروابط المختصرة؟
 // حماية من تضمين صفحات المنصة جوه موقع تاني لخداع المستخدم (clickjacking). الصفحات العامة (الفورم، الحجز، صفحة الهبوط، روابط التتبع) مستثناة عشان العملاء يقدروا يضمّنوها في مواقعهم
 if (!headers_sent()) {
@@ -76,7 +76,7 @@ ws_roles_expire(); // قبل أي قراءة للأدوار، ومع كل مدخ
 
 // حالة الجلسة لصفحة مفتوحة انتهت جلستها: بعد الدخول في تبويب آخر تأخذ الرمز الجديد وتكمل دون إعادة تحميل
 if ($page === 'sess' && $_SERVER['REQUEST_METHOD'] === 'GET') { header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); $su = current_user(); exit(json_encode($su ? ['in' => true, 'uid' => (int)$su['id'], 'ws' => current_workspace() ? (int)ws('id') : 0, 'csrf' => csrf_token()] : ['in' => false])); }
-$public = ['link_api', 'link_enter', 'partner_api', 'home', 'tender', 'sitemap', 'analyze', 'grow', 'login', 'forgot', 'reset', 'email_change', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'vendor_quote', 'vendor_link', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'wa_agent_hook'];
+$public = ['link_api', 'link_enter', 'partner_api', 'home', 'tender', 'sitemap', 'ext_privacy', 'analyze', 'grow', 'login', 'forgot', 'reset', 'email_change', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'vendor_quote', 'vendor_link', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'wa_agent_hook'];
 // علامة «كان مسجّل دخول» (مش سر، مجرد 1): بتتحط طول ما المستخدم داخل وبتتمسح عند الخروج.
 // لو موجودة ومفيش مستخدم = الجلسة انتهت فعلًا (مش زائر جديد).
 if (current_user() && empty($_COOKIE['zin'])) setcookie('zin', '1', ['expires' => time() + 31536000, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', 'httponly' => true, 'samesite' => 'Lax']);
@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $page !== 'smsgate_hook' && $page !
 }
 
 // كل الصفحات بتشتغل جوه شركة. لو مالوش شركات، يروح صفحة الشركات (ينشئ واحدة أو يوافق على دعوة)
-$noWorkspacePages = ['link_api', 'link_enter', 'admin_links', 'partner_api', 'admin_partners', 'link_wa', 'wa_agent_hook', 'home', 'tender', 'sitemap', 'analyze', 'grow', 'login', 'forgot', 'reset', 'email_change', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'vendor_quote', 'vendor_link', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'logout', 'workspaces', 'switch', 'account', 'ws_status', 'system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'impersonate_stop'];
+$noWorkspacePages = ['link_api', 'link_enter', 'admin_links', 'partner_api', 'admin_partners', 'link_wa', 'wa_agent_hook', 'home', 'tender', 'sitemap', 'ext_privacy', 'analyze', 'grow', 'login', 'forgot', 'reset', 'email_change', 'register', 'invite', 'pref', 'cron', 'share', 'ad_share', 'quote_view', 'vendor_quote', 'vendor_link', 'post_view', 'smsgate_hook', 'zernio_hook', 'crm_hook', 'lead_form', 'crm_t', 'crm_book', 'crm_go', 'crm_v', 'crm_js', 'go', 'lp', 'manifest', 'appicon', 'mcp', 'logout', 'workspaces', 'switch', 'account', 'ws_status', 'system', 'admin_integrations', 'admin', 'admin_workspaces', 'admin_users', 'admin_activity', 'admin_compare', 'styleguide', 'impersonate_stop'];
 // أول خطوة لكل مستخدم لم يربط واتساب: تظهر عند فتح الرئيسية أو صفحة الشركات، ويمكن تخطيها
 if (in_array($page, ['dashboard', 'workspaces'], true) && $_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['ajax']) && empty($_SERVER['HTTP_X_REQUESTED_WITH']) && stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'text/html') !== false && wr_step_due()) {
     if (empty($_SESSION['after_login'])) $_SESSION['after_login'] = 'index.php?' . http_build_query(['p' => $page] + $_GET);

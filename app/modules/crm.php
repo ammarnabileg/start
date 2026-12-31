@@ -1352,7 +1352,7 @@ function crm_lead_from_token(int $wid, string $tok): int
 function crm_track_cfg(int $wid): array
 {
     $c = json_decode((string)setting('crm_track_cfg_' . $wid, ''), true) ?: [];
-    return $c + ['hot' => 'price, pricing, plans, اسعار, أسعار, الباقات, checkout, cart', 'wa' => '', 'btn' => 1, 'color' => '#078248', 'label' => ''];
+    return $c + ['hot' => 'price, pricing, plans, اسعار, أسعار, الباقات, checkout, cart', 'wa' => '', 'btn' => 1, 'color' => '#078248', 'label' => '', 'side' => 'right', 'gap' => 20];
 }
 /** هل الرابط لصفحة مهمة؟ $words بفواصل. الكلمة كاملة مع ما يلتصق بها: «الأسعار» و«بأسعارنا» و«prices»، وليس «planset» */
 function crm_hot_url(string $url, string $words): bool

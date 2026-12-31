@@ -60,6 +60,9 @@ function ai_as_workspace_lite(int $wid, callable $fn): void
 
 const PV_LIFE = 1800;
 
+/** اسم الخطة كما يقرؤه المستخدم. اسم كتبه المدير بنفسه يبقى كما هو */
+function ws_plan_name(string $p): string { return ['free' => t('مجانية'), 'trial' => t('تجريبية'), 'basic' => t('أساسية'), 'starter' => t('أساسية'), 'pro' => t('احترافية'), 'business' => t('أعمال'), 'enterprise' => t('مؤسسات')][strtolower(trim($p))] ?? $p; }
+
 /** المعاينة السارية: ['ws','uid','name','at'] أو null. لا تُبدّل المستخدم: تُبدّل الدور والحسابات المسموحة فقط */
 function pv_now(): ?array
 {

@@ -255,9 +255,9 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 /* ===== Lead popup · Details tab: compact, Tahseen ===== */
 #pr-dlg #pd-p-info:not(.hidden){display:flex;flex-direction:column;gap:10px}
 #pr-dlg .pd-sec{border:1px solid rgb(var(--ink-200))!important;border-radius:16px;padding:14px 16px!important;background:rgb(var(--surface))!important}
-#pr-dlg .pd-sec>h4{font-size:12px;letter-spacing:0;text-transform:none;color:rgb(var(--ink-600));margin:0 0 10px;font-weight:600}
+#pr-dlg .pd-sec>h3{font-size:12px;letter-spacing:0;text-transform:none;color:rgb(var(--ink-600));margin:0 0 10px;font-weight:600}
 #pr-dlg .pd-sec-ct{border-color:rgb(var(--brand-500)/.45)!important}
-#pr-dlg .pd-sec-ct>h4{color:rgb(var(--ink-900));font-size:13px}
+#pr-dlg .pd-sec-ct>h3{color:rgb(var(--ink-900));font-size:13px}
 #pr-dlg .pd-sec .pd-meta{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))!important;gap:8px!important}
 #pr-dlg .pd-sec .pd-meta>div,#pr-dlg .pd-sec .pd-meta>select,.dark #pr-dlg .pd-sec .pd-meta>div,.dark #pr-dlg .pd-sec .pd-meta>select{background:rgb(var(--ink-50))!important;border:1px solid rgb(var(--ink-200))!important;border-radius:12px!important;padding:8px 10px!important;gap:2px!important;min-height:0!important}
 #pr-dlg .pd-sec .pd-meta dt{font-size:.75rem;color:rgb(var(--ink-500))}
@@ -278,7 +278,7 @@ html.dark ::selection{background:rgb(var(--brand-300));color:#fff}
 #pr-dlg #pd-p-info>.pd-sec-ct{grid-column:1/-1}
 @media(max-width:640px){#pr-dlg #pd-p-info{grid-template-columns:1fr}}
 #pr-dlg .pd-sec{padding:12px 14px!important;border-radius:14px}
-#pr-dlg .pd-sec>h4{margin:0 0 8px!important;font-size:12px}
+#pr-dlg .pd-sec>h3{margin:0 0 8px!important;font-size:12px}
 #pr-dlg .pd-sec-ct #pd-contact>*{padding:8px 12px!important}
 #pr-dlg .pd-sec-ct #pd-addc{margin-top:6px!important}
 /* overview: key/value rows instead of big boxes */

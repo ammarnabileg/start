@@ -30,7 +30,7 @@
     tab = document.createElement('button'); tab.id = 'ap-tab'; tab.innerHTML = '<b>' + K.MARK + '</b>'; tab.title = T('ungiz.com · اسحبها لأي مكان', 'ungiz.com · drag to move'); document.body.appendChild(tab); K.drag(tab, () => toggle(true));
     panel = document.createElement('aside'); panel.id = 'ap-panel'; panel.setAttribute('dir', AR ? 'rtl' : 'ltr');
     panel.innerHTML = '<header class="ap-h"><span class="ap-logo">' + K.MARK + '</span><div class="ap-ht"><b>ungiz.com</b><small id="ap-ws"></small></div><span class="ap-cred" id="ap-cred"></span><button class="ap-ib" data-close>' + I.x + '</button></header><div class="ap-c" id="ap-c"></div>';
-    document.body.appendChild(panel);
+    document.body.appendChild(panel); K.dock(panel);
     panel.addEventListener('click', onClick); panel.addEventListener('submit', onSubmit);
   }
   function toggle(on) { ensure(); panel.classList.toggle('open', on); tab.classList.toggle('hide', on); if (on) render(); }

@@ -51,7 +51,7 @@
     var ct = document.getElementById('pd-contact'), ac = document.getElementById('pd-addc'), pane = document.getElementById('pd-p-info');
     side.classList.add('hidden'); var body = document.querySelector('#pr-dlg .pd-body'); body.classList.add('pd-one');
     if (pane) { // تبويب «البيانات»: القايمة على جنب والمحتوى على الجنب التاني
-      var sec = function (t, ico) { var d = document.createElement('section'); d.className = 'pd-sec'; d.innerHTML = '<h4>' + (window.uic ? uic(ico, 'w-4 h-4') : '') + '<span>' + esc(t) + '</span></h4>'; pane.appendChild(d); return d; };
+      var sec = function (t, ico) { var d = document.createElement('section'); d.className = 'pd-sec'; d.innerHTML = '<h3>' + (window.uic ? uic(ico, 'w-4 h-4') : '') + '<span>' + esc(t) + '</span></h3>'; pane.appendChild(d); return d; };
       var LL = window.PD_SEC || {}; var s3 = sec(LL.ct || 'Contact', 'chat'); s3.classList.add('pd-sec-ct'); s3.appendChild(ct); if (ac) s3.appendChild(ac);
       var s2 = sec(LL.own || 'Ownership', 'user'); s2.classList.add('pd-sec-own'); s2.appendChild(info); var s1 = sec(LL.ov || 'Overview', 'layers'); s1.classList.add('pd-sec-ov'); s1.appendChild(meta || info);
       var tabs = document.getElementById('pd-tabs'); body.insertBefore(tabs, side.nextSibling); body.classList.add('pd-split');
