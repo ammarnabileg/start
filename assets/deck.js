@@ -11,8 +11,9 @@
     [H, bar, er, S, F].forEach(function (x) { D.appendChild(x); }); document.body.appendChild(D);
     function draw(from) {
       S.textContent = ''; n.textContent = q.length ? W.left.replace('%s', q.length) : ''; bar.style.transform = 'scaleX(' + (all ? did / all : 1) + ')'; U.disabled = !hs.length || !!wait; [L, R, Z].forEach(function (b) { b.disabled = !q.length; }); [].forEach.call(sub.children, function (b) { if (b !== U) b.disabled = !q.length; });
-      if (!q.length) { top = null; if (wait) return; var e = el('div', 'dk-0'); e.appendChild(el('b', '', o.zero)); if (did) e.appendChild(el('span', '', W.sum.replace('%s', did))); S.appendChild(e); if (o.next) o.next().then(function (l) { if (closed || !l.length) return; q = l; all = did + l.length; draw(); }); return; }
+      if (!q.length) { top = null; if (wait) return; var e = el('div', 'dk-0'); e.appendChild(el('b', '', o.zero)); if (did) e.appendChild(el('span', '', W.sum.replace('%s', did))); S.appendChild(e); if (D.open) (hs.length && !U.disabled ? U : X).focus(); if (o.next) o.next().then(function (l) { if (closed || !l.length) return; q = l; all = did + l.length; draw(); }); return; }
       [1, 0].forEach(function (i) { if (!q[i]) return; var c = el('article', 'dk-c' + (i ? ' b' : '')), g = el('span', 'dk-g'); c.appendChild(g); c.appendChild(o.card(q[i])); S.appendChild(c); if (i) { c.inert = true; return; } top = c; c.tabIndex = -1; hold(c, g); });
+      if (D.open && (!D.contains(document.activeElement) || document.activeElement === D || document.activeElement.disabled)) top.focus({ preventScroll: true }); // تبديل البطاقة لا يُخرج لوحة المفاتيح من النافذة
       if (from && !RM.matches) top.animate([{ transform: 'translateX(' + from * 120 + '%) rotate(' + from * 14 + 'deg)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }); else if (!RM.matches) top.animate([{ transform: 'translateY(10px) scale(.96)' }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
     }
     function out(fn, dir, act) {
