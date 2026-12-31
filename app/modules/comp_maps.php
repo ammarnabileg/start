@@ -10,7 +10,7 @@ function cg_actor_reviews(): string { return 'compass~google-maps-reviews-scrape
 /** روابط فروعه على الخرائط (سطر لكل فرع) */
 function cg_links(array $c): array
 {
-    return array_values(array_unique(array_filter(array_map('trim', explode("\n", (string)($c['maps'] ?? ''))), function ($u) { return (bool)preg_match('~^https?://(www\.)?(google\.[a-z.]+/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl/maps)~i', $u); })));
+    return array_values(array_unique(array_filter(array_map('trim', explode("\n", (string)($c['maps'] ?? ''))), function ($u) { return (bool)preg_match('~^https?://(www\.)?(google\.(com|[a-z]{2}|com?\.[a-z]{2})/maps|maps\.google\.(com|[a-z]{2}|com?\.[a-z]{2})([/?\#]|$)|maps\.app\.goo\.gl/|goo\.gl/maps)~i', $u); })));
 }
 
 function cg_on(): bool { return function_exists('cs_on') && cs_on(); }
@@ -232,7 +232,7 @@ function cg_free_search(string $q, string $gl = 'sa'): array
 /** نص بحث من رابط الفرع (بيفك الروابط المختصرة) */
 function cg_link_query(string $u): string
 {
-    if (preg_match('~maps\.app\.goo\.gl|goo\.gl/maps~i', $u)) { $ch = net_curl_init($u); if ($ch) { curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_TIMEOUT => 8, CURLOPT_RETURNTRANSFER => true]); curl_exec($ch); $u = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL) ?: $u; curl_close($ch); } }
+    if (preg_match('~^https?://(maps\.app\.goo\.gl/|goo\.gl/maps)~i', $u)) { $ch = net_curl_init($u); if ($ch) { curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_TIMEOUT => 8, CURLOPT_RETURNTRANSFER => true]); curl_exec($ch); $u = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL) ?: $u; curl_close($ch); } }
     $q = parse_url($u, PHP_URL_QUERY); parse_str((string)$q, $qs);
     if (!empty($qs['query'])) return (string)$qs['query']; if (!empty($qs['q'])) return (string)$qs['q'];
     if (preg_match('~/maps/place/([^/@?]+)~', $u, $m)) return str_replace('+', ' ', rawurldecode($m[1]));

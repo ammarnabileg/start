@@ -45,7 +45,7 @@
       .catch(function (e) { if (cur !== r) return; if (window.console) console.warn('lead acts', e);
         $('pd-acts').innerHTML = '<li class="!ps-0 text-sm text-ink-500">' + esc(L.loadErr) + ' <button type="button" class="link" data-retry>' + esc(L.retry) + '</button></li>'; }); }
   (function sheet() { var hero = document.querySelector('#pr-dlg .pd-hero'), side = document.querySelector('#pr-dlg .pd-side'); if (!hero || !side || hero.querySelector('.pd-info')) return;
-    var info = document.createElement('div'); info.className = 'pd-info'; var meta = document.getElementById('pd-meta'), own = document.getElementById('pd-owner'), tg = document.getElementById('pd-tags');
+    var info = document.createElement('div'); info.className = 'pd-info'; var meta = document.getElementById('pd-meta'), own = document.getElementById('pd-owner') || document.getElementById('pd-ask'), tg = document.getElementById('pd-tags');
     if (meta) info.appendChild(meta); if (own) { var w = document.createElement('label'); w.className = 'pd-own'; w.innerHTML = (window.uic ? uic('user', 'w-3.5 h-3.5') : ''); w.appendChild(own); info.appendChild(w); }
     if (tg) { var tw = tg.parentNode; tw.classList.add('pd-tagw'); info.appendChild(tw); }
     var ct = document.getElementById('pd-contact'), ac = document.getElementById('pd-addc'), pane = document.getElementById('pd-p-info');

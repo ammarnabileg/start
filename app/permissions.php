@@ -48,6 +48,8 @@ function permission_catalog(): array
             'crm.sources' => t('صفحة المصادر والإعدادات'),
             'crm.export' => t('تصدير بيانات العملاء إلى ملف'),
             'crm.reveal' => t('كشف أرقام وإيميلات الأشخاص (بيخصم كريديت)'),
+            'crm.all' => t('عرض عملاء كل الفريق دون تعديلهم'),
+            'crm.assign' => t('نقل العملاء بين الفريق والموافقة على طلبات النقل'),
             'crm.manage' => t('إدارة كل الـ Leads وتوزيعها وإعدادات العميل المثالي'),
             'crm.forms' => t('النماذج'),
             'crm.reports' => t('تقارير المبيعات'),
@@ -121,6 +123,8 @@ const PERM_FROM4 = ['mail.pull' => 'crm.manage'];
 const PERM_FROM5 = ['posts.bulk' => 'posts.create', 'posts.queue' => 'posts.manage', 'posts.log' => 'posts.manage', 'content.bank' => 'content.plan', 'inbox.stats' => 'analytics.view', 'automations.flows' => 'automations.manage', 'crm.targets' => 'crm.view', 'crm.find' => 'crm.view', 'crm.capture' => 'crm.view', 'crm.quotes' => 'crm.view', 'crm.brief' => 'crm.view', 'crm.sources' => 'crm.view', 'awards.view' => 'tenders.view', 'market.view' => 'tenders.view', 'whatsapp.broadcasts' => 'whatsapp.view', 'whatsapp.templates' => 'whatsapp.view', 'whatsapp.sequences' => 'whatsapp.view', 'whatsapp.contacts' => 'whatsapp.view', 'reports.client' => 'analytics.view', 'ads.leads' => 'ads.view', 'ads.audiences' => 'ads.view', 'gmb.reviews' => 'gmb.view', 'gmb.media' => 'gmb.view', 'phone.calls' => 'phone.view', 'phone.sms' => 'phone.view', 'ai.connect' => 'integrations.manage', 'ai.pilot' => 'ai.use', 'ai.voice' => 'ai.use', 'ai.images' => 'ai.use', 'mail.use' => '*', 'teams.use' => '*', 'drive.use' => '*', 'copilot.use' => '*', 'ext.use' => '*'];
 /** صفحات لها صلاحية خاصة فوق صلاحيتها الأساسية: تلزم الاثنتان */
 const PERM_PAGE = ['bulk' => 'posts.bulk', 'queue' => 'posts.queue', 'post_log' => 'posts.log', 'content_bank' => 'content.bank', 'inbox_analytics' => 'inbox.stats', 'workflows' => 'automations.flows', 'crm' => 'crm.targets', 'crm_find' => 'crm.find', 'crm_capture' => 'crm.capture', 'quote' => 'crm.quotes', 'crm_brief' => 'crm.brief', 'crm_settings' => 'crm.sources', 'tender_awards' => 'awards.view', 'market_party' => 'awards.view', 'market_index' => 'market.view', 'broadcasts' => 'whatsapp.broadcasts', 'wa_templates' => 'whatsapp.templates', 'sequences' => 'whatsapp.sequences', 'contacts' => 'whatsapp.contacts', 'reports' => 'reports.client', 'report_print' => 'reports.client', 'leads' => 'ads.leads', 'ad_audiences' => 'ads.audiences', 'gmb_reviews' => 'gmb.reviews', 'gmb_media' => 'gmb.media', 'calls' => 'phone.calls', 'sms' => 'phone.sms', 'sms_mine' => 'phone.sms', 'connect_ai' => 'ai.connect', 'mail' => 'mail.use', 'ms_teams' => 'teams.use', 'ms_drive' => 'drive.use', 'ms_copilot' => 'copilot.use'];
+/** صلاحية لا معنى لها دون غيرها: تُمنح معها دائمًا */
+const PERM_WITH = ['crm.manage' => ['crm.all', 'crm.assign'], 'crm.assign' => ['crm.all']];
 function perms_norm($raw): array
 {
     $p = array_values(array_filter(is_array($raw) ? $raw : (array)json_decode((string)$raw, true), 'is_string'));
@@ -128,7 +132,123 @@ function perms_norm($raw): array
         $v = 1; foreach ([2, 3, 4] as $k) if (in_array('_v' . $k, $p, true)) $v = $k;
         foreach (($v < 2 ? PERM_FROM : []) + ($v < 3 ? PERM_FROM3 : []) + ($v < 4 ? PERM_FROM4 : []) + PERM_FROM5 as $n => $o) if ($o === '*' || in_array($o, $p, true)) $p[] = $n;
     }
+    foreach (PERM_WITH as $k => $w) if (in_array($k, $p, true)) $p = array_merge($p, $w);
     return array_values(array_unique(array_diff($p, [PERM_MARK, '_v2', '_v3', '_v4'])));
+}
+
+/** ما يعنيه كل بند بسطر واحد، للعرض في محرر الدور فقط */
+function permission_hints(): array
+{
+    return [
+        'posts.view' => t('يرى ما نُشر وما جُدول، دون تعديله'),
+        'posts.create' => t('يكتب المنشورات ويحدد مواعيد نشرها'),
+        'posts.manage' => t('يعدّل منشورات الفريق ويحذفها ويوافق عليها'),
+        'posts.bulk' => t('يرفع ملفًا فيه منشورات كثيرة مرة واحدة'),
+        'posts.queue' => t('يفتح صفحة الطابور ومواعيد النشر المتكررة'),
+        'posts.log' => t('يراجع نتيجة كل عملية نشر وأسباب الفشل'),
+        'content.plan' => t('يبني خطط المحتوى وأفكاره'),
+        'content.bank' => t('يفتح الأفكار والنصوص المحفوظة للاستخدام لاحقًا'),
+        'content.design' => t('يصمم الصور داخل المنصة'),
+        'media.view' => t('يتصفح الصور والفيديوهات المحفوظة'),
+        'media.manage' => t('يحذف ملفات أي عضو نهائيًّا ويشارك المكتبة'),
+        'inbox.reply' => t('يفتح المحادثات ويرد على العملاء'),
+        'inbox.manage' => t('يرتب صندوق الرسائل لكل الفريق'),
+        'comments.reply' => t('يتابع تعليقات المنشورات ويرد عليها'),
+        'inbox.stats' => t('يرى سرعة الرد وحجم الرسائل'),
+        'automations.manage' => t('ينشئ الردود الآلية ويعدّلها ويوقفها'),
+        'automations.flows' => t('يفتح صفحة مسارات العمل'),
+        'mail.use' => t('يفتح بريده داخل المنصة'),
+        'teams.use' => t('يفتح محادثاته واجتماعاته في Teams'),
+        'drive.use' => t('يصل إلى ملفاته في OneDrive من المنصة'),
+        'copilot.use' => t('يستخدم Copilot بحسابه في Microsoft'),
+        'ext.use' => t('يستخدم إضافة ungiz في المتصفح'),
+        'crm.view' => t('يفتح قسم العملاء ويعمل على عملائه هو'),
+        'mail.pull' => t('يضيف من يراسلونه إلى العملاء بعد مراجعتهم'),
+        'crm.targets' => t('يفتح قائمة الشركات التي يستهدفها الفريق'),
+        'crm.find' => t('يبحث عن شركات وأشخاص خارج قائمتك'),
+        'crm.capture' => t('يضيف عميلًا بسرعة أو من صورة بطاقة عمل'),
+        'crm.quotes' => t('يعدّ عرض سعر للعميل'),
+        'crm.brief' => t('يفتح ملخص عمل اليوم مع العملاء'),
+        'crm.sources' => t('يفتح مصادر العملاء وإعداداتها'),
+        'crm.export' => t('ينزّل بيانات العملاء في ملف خارج المنصة'),
+        'crm.reveal' => t('يُظهر بيانات التواصل المخفية، وكل كشف يخصم من الرصيد'),
+        'crm.all' => t('يطّلع على عملاء زملائه للقراءة فقط'),
+        'crm.assign' => t('يغيّر المسؤول عن العميل ويقرر في طلبات النقل'),
+        'crm.manage' => t('يعدّل عملاء الفريق كله ويوزعهم ويحذفهم'),
+        'crm.forms' => t('ينشئ نماذج جمع العملاء ويرى ردودها'),
+        'crm.reports' => t('يرى نتائج البيع ومؤشراته'),
+        'tenders.view' => t('يتابع المنافسات المتاحة'),
+        'tenders.manage' => t('يضبط ما يُبحث عنه ومن يتابع كل منافسة'),
+        'awards.view' => t('يرى من فاز بالعقود وملف كل جهة'),
+        'market.view' => t('يفتح مؤشرات السوق'),
+        'competitors.view' => t('يرى نشاط المنافسين المتابَعين'),
+        'competitors.manage' => t('يضيف منافسًا أو يغيّر ما يُتابع عنه'),
+        'vendors.view' => t('يتصفح السجلات دون تعديلها'),
+        'vendors.edit' => t('يضيف سجلات جديدة ويحدّثها'),
+        'vendors.rfq' => t('يطلب الأسعار من الموردين ويستلم ردودهم'),
+        'vendors.manage' => t('يحذف سجلات زملائه وينزّل البيانات في ملف'),
+        'whatsapp.view' => t('يفتح قسم واتساب دون إرسال أو تعديل'),
+        'whatsapp.manage' => t('يرسل لعدد كبير من الأشخاص ويعدّل القوالب'),
+        'whatsapp.broadcasts' => t('يفتح صفحة الحملات الجماعية'),
+        'whatsapp.templates' => t('يفتح صفحة القوالب'),
+        'whatsapp.sequences' => t('يفتح صفحة الرسائل المتتابعة'),
+        'whatsapp.contacts' => t('يفتح قائمة جهات الاتصال'),
+        'analytics.view' => t('يرى أداء الحسابات والمنشورات'),
+        'reports.client' => t('يعدّ التقارير ويرسلها'),
+        'goals.view' => t('يتابع تقدم الفريق نحو أهدافه'),
+        'goals.manage' => t('يضع أهداف الفريق ويغيّرها'),
+        'ai.use' => t('يكتب ويسأل بالذكاء الاصطناعي على حساب الشركة'),
+        'ai.pilot' => t('يترك المساعد ينفذ الخطوات في الصفحة أمامه'),
+        'ai.voice' => t('يتحدث مع المساعد بالصوت'),
+        'ai.images' => t('يولّد صورًا وفيديوهات على حساب الشركة'),
+        'ads.view' => t('يرى الحملات ونتائجها دون تعديلها'),
+        'ads.spend' => t('يشغّل الحملات ويغيّر ميزانيتها، فيُنفق من مال الشركة'),
+        'ads.leads' => t('يفتح العملاء القادمين من الإعلانات'),
+        'ads.audiences' => t('يفتح صفحة جماهير الإعلانات'),
+        'gmb.view' => t('يرى فروعك على Google دون تعديلها'),
+        'gmb.manage' => t('يرد باسم الشركة ويغيّر بيانات الفرع وصوره'),
+        'gmb.reviews' => t('يفتح صفحة التقييمات'),
+        'gmb.media' => t('يفتح صفحة صور الفروع'),
+        'phone.view' => t('يرى أرقام الشركة وسجلها'),
+        'phone.spend' => t('يشتري الأرقام ويتصل ويرسل، فيُنفق من مال الشركة'),
+        'phone.calls' => t('يفتح صفحة المكالمات'),
+        'phone.sms' => t('يفتح صفحة الرسائل النصية'),
+        'accounts.view' => t('يرى الحسابات المربوطة وحالتها'),
+        'accounts.manage' => t('يربط حسابات التواصل ويفصلها عن الشركة'),
+        'team.manage' => t('يدعو الأعضاء ويزيلهم ويغيّر أدوارهم'),
+        'integrations.manage' => t('يصل إلى مفاتيح الخدمات المربوطة ويغيّرها'),
+        'ai.connect' => t('يربط أدوات الذكاء الخارجية ببيانات المنصة'),
+        'settings.manage' => t('يغيّر إعدادات الشركة العامة'),
+        'knowledge.view' => t('يقرأ ما يعتمد عليه المساعد من معلومات'),
+        'knowledge.manage' => t('يضيف المعلومات التي يعتمد عليها المساعد ويعدّلها ويحذفها'),
+    ];
+}
+
+/** بنود تستحق الانتباه قبل منحها: صرف، أو حذف، أو إدارة الفريق، أو كشف بيانات، أو تحكم في إعدادات الشركة. تمييز في العرض فقط، ولا يغيّر معنى الصلاحية */
+const PERM_RISK = ['ads.spend' => ['spend'], 'phone.spend' => ['spend'], 'crm.reveal' => ['data', 'spend'], 'crm.export' => ['data'], 'posts.manage' => ['delete'], 'media.manage' => ['delete'], 'inbox.manage' => ['delete'], 'crm.manage' => ['delete'], 'knowledge.manage' => ['delete'], 'vendors.manage' => ['delete', 'data'], 'team.manage' => ['team'], 'settings.manage' => ['company'], 'integrations.manage' => ['company'], 'accounts.manage' => ['company']];
+function perm_risk_labels(): array { return ['spend' => t('صرف'), 'delete' => t('حذف'), 'team' => t('إدارة الفريق'), 'data' => t('كشف بيانات'), 'company' => t('إعدادات الشركة')]; }
+
+/** أيقونات الأقسام بترتيب permission_catalog() */
+const PERM_ICONS = ['pencil', 'chat', 'mail', 'users', 'target', 'building', 'grid', 'gear'];
+
+/** صلاحية صفحة لا تفتح شيئًا وحدها: الصلاحية => صلاحيات العرض التي تلزم معها */
+function perm_needs(): array
+{
+    $o = [];
+    foreach (PERM_PAGE as $page => $perm) { $b = page_base_permission($page); if ($b !== null && $b !== $perm) $o[$perm][$b] = $b; }
+    return array_map('array_values', $o);
+}
+
+/** قوالب بداية لدور جديد: تملأ الخانات في النموذج ولا تحفظ شيئًا */
+function role_templates(): array
+{
+    return [
+        ['seller', t('بائع'), t('يعمل على عملائه ويرسل عروض الأسعار'), ['crm.view', 'crm.targets', 'crm.find', 'crm.capture', 'crm.quotes', 'crm.brief', 'inbox.reply', 'mail.use', 'teams.use', 'drive.use', 'ext.use', 'whatsapp.view', 'whatsapp.contacts', 'goals.view', 'knowledge.view', 'ai.use']],
+        ['manager', t('مدير مبيعات'), t('يدير عملاء الفريق ويتابع النتائج'), ['crm.view', 'crm.targets', 'crm.find', 'crm.capture', 'crm.quotes', 'crm.brief', 'crm.sources', 'crm.all', 'crm.assign', 'crm.manage', 'crm.forms', 'crm.reports', 'inbox.reply', 'inbox.stats', 'mail.use', 'teams.use', 'drive.use', 'ext.use', 'tenders.view', 'awards.view', 'market.view', 'competitors.view', 'vendors.view', 'whatsapp.view', 'whatsapp.contacts', 'analytics.view', 'reports.client', 'goals.view', 'goals.manage', 'knowledge.view', 'ai.use']],
+        ['writer', t('كاتب محتوى'), t('يكتب المنشورات ويصممها ويجدولها'), ['posts.view', 'posts.create', 'posts.bulk', 'content.plan', 'content.bank', 'content.design', 'media.view', 'mail.use', 'teams.use', 'drive.use', 'ext.use', 'analytics.view', 'accounts.view', 'knowledge.view', 'ai.use', 'ai.images']],
+        ['support', t('خدمة عملاء'), t('يرد على الرسائل والتعليقات والتقييمات'), ['inbox.reply', 'comments.reply', 'inbox.stats', 'analytics.view', 'crm.view', 'crm.capture', 'whatsapp.view', 'whatsapp.contacts', 'gmb.view', 'gmb.manage', 'gmb.reviews', 'mail.use', 'teams.use', 'drive.use', 'ext.use', 'knowledge.view', 'ai.use']],
+        ['viewer', t('مشاهد'), t('يطّلع على النتائج دون تعديل شيء'), ['posts.view', 'media.view', 'analytics.view', 'goals.view', 'tenders.view', 'awards.view', 'market.view', 'competitors.view', 'vendors.view', 'ads.view', 'gmb.view', 'gmb.reviews', 'accounts.view', 'knowledge.view']],
+    ];
 }
 
 function all_permissions(): array

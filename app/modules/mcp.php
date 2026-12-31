@@ -580,9 +580,9 @@ function mcp_lead_uid(): int
     return mcp_actor_id() ?: 2147483647;
 }
 /** شرط SQL لعملاء من يستدعي الأداة */
-function mcp_lead_sql(string $col = 'owner_id'): string { $u = mcp_lead_uid(); return $u ? " AND ($col = $u OR $col IS NULL OR $col = 0)" : ''; }
+function mcp_lead_sql(string $col = 'owner_id'): string { $u = mcp_lead_uid(); return $u ? " AND ($col = $u" . crm_free_sql($col) . ')' : ''; }
 /** العميل إن كان يحق لمن يستدعي الأداة رؤيته، وإلا مصفوفة فارغة */
-function mcp_lead(int $id): array { $l = $id > 0 ? crm_lead($id) : []; $u = mcp_lead_uid(); return $l && (!$u || !$l['owner_id'] || (int)$l['owner_id'] === $u) ? $l : []; }
+function mcp_lead(int $id): array { $l = $id > 0 ? crm_lead($id) : []; $u = mcp_lead_uid(); return $l && (!$u || (!$l['owner_id'] && !crm_free_hidden()) || (int)$l['owner_id'] === $u) ? $l : []; }
 
 function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 0, string &$ref = ''): array
 {
@@ -1099,6 +1099,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             [$f, $t] = ads_date_range($days);
             try { $camps = ads_campaigns($z, ['fromDate' => $f, 'toDate' => $t, 'limit' => 100])['campaigns'] ?? []; }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
+            if (($al = ads_allowed_ids($z)) !== null) $camps = array_values(array_filter($camps, function ($c) use ($al) { return in_array((string)($c['platformAdAccountId'] ?? ''), $al, true); })); // حسابات العضو وحدها
             if (!$camps) return $text(['window_days' => (int)$days, 'campaigns' => [], 'note' => t('لا حملات في هذه الفترة.')]);
             $rows = []; $tot = []; $tI = 0; $tC = 0;
             foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $cur = (string)($c['currency'] ?? ''); $res = ads_results($m);

@@ -109,7 +109,7 @@ function mi_kinds(array $l): array
 function mi_leads(array $l): array
 {
     $l = array_values(array_unique(array_filter(array_map('mb_strtolower', $l)))); if (!$l || !ms_crm()) return []; $o = []; $me = (int)(current_user()['id'] ?? 0); $mg = can('crm.manage');
-    $q = db()->prepare('SELECT email FROM crm_leads WHERE workspace_id = ? AND email IN (' . implode(',', array_fill(0, count($l), '?')) . ')' . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)')); $q->execute(array_merge([(int)ws('id')], $l, $mg ? [] : [$me])); foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $e) $o[mb_strtolower((string)$e)] = 1; return $o;
+    $q = db()->prepare('SELECT email FROM crm_leads WHERE workspace_id = ? AND email IN (' . implode(',', array_fill(0, count($l), '?')) . ')' . ($mg ? '' : ' AND (owner_id = ?' . crm_free_sql('owner_id') . ')')); $q->execute(array_merge([(int)ws('id')], $l, $mg ? [] : [$me])); foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $e) $o[mb_strtolower((string)$e)] = 1; return $o;
 }
 
 /** بقية رسائل المحادثة نفسها من كل المجلدات، الأقدم أولًا */
@@ -245,7 +245,7 @@ function mi_people(int $me, int $wid, string $q): array
     $q = trim(mb_substr($q, 0, 60)); if ($q === '') return []; $a = addcslashes($q, '%_\\'); $l = mb_strlen($q) < 2 ? $a . '%' : '%' . $a . '%'; $o = [];
     $add = function (array $rs, callable $k) use (&$o) { foreach ($rs as $x) if (filter_var($x['e'], FILTER_VALIDATE_EMAIL)) $o += [mb_strtolower((string)$x['e']) => ['n' => (string)$x['n'], 'e' => (string)$x['e'], 'k' => $k($x), 'lg' => mi_logo((string)$x['e'])]]; };
     $st = db()->prepare("SELECT u.name n, u.email e FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.status = 'active' AND u.id <> ? AND (u.name LIKE ? OR u.email LIKE ?) LIMIT 5"); $st->execute([$wid, $me, $l, $l]); $add($st->fetchAll(), function () { return t('زميل'); });
-    if (ms_crm()) { $mg = can('crm.manage'); $st = db()->prepare("SELECT name n, email e, company c FROM crm_leads WHERE workspace_id = ? AND email LIKE '%@%' AND (name LIKE ? OR email LIKE ? OR company LIKE ?)" . ($mg ? '' : ' AND (owner_id IS NULL OR owner_id = 0 OR owner_id = ?)') . ' ORDER BY (name LIKE ? OR email LIKE ?) DESC, id DESC LIMIT 8'); $st->execute(array_merge([$wid, $l, $l, $l], $mg ? [] : [$me], [$a . '%', $a . '%']));
+    if (ms_crm()) { $mg = can('crm.manage'); $st = db()->prepare("SELECT name n, email e, company c FROM crm_leads WHERE workspace_id = ? AND email LIKE '%@%' AND (name LIKE ? OR email LIKE ? OR company LIKE ?)" . ($mg ? '' : ' AND (owner_id = ?' . crm_free_sql('owner_id') . ')') . ' ORDER BY (name LIKE ? OR email LIKE ?) DESC, id DESC LIMIT 8'); $st->execute(array_merge([$wid, $l, $l, $l], $mg ? [] : [$me], [$a . '%', $a . '%']));
         $add($st->fetchAll(), function ($x) { return (string)$x['c'] ?: t('عميل'); }); }
     if (ms_crm() && can('vendors.view')) try {
         $st = db()->prepare("SELECT c.name n, c.email e, v.name c FROM vendor_contacts c JOIN vendors v ON v.id = c.vendor_id AND v.workspace_id = c.workspace_id WHERE c.workspace_id = ? AND c.email LIKE '%@%' AND (c.name LIKE ? OR c.email LIKE ? OR v.name LIKE ?) ORDER BY (c.name LIKE ? OR c.email LIKE ? OR v.name LIKE ?) DESC, c.is_main DESC, c.id DESC LIMIT 8"); $st->execute([$wid, $l, $l, $l, $a . '%', $a . '%', $a . '%']); $add($st->fetchAll(), function ($x) { return (string)$x['c']; });

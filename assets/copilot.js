@@ -224,6 +224,10 @@
     var X = document.getElementById('pg-x'), E = X.querySelector('.pg-e'), ex = JSON.parse(pg.dataset.ex || '[]'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, tw, seq = 0, open = false;
     // لحظة الفتح: شرارات تتجمع من أطراف الشاشة في الزر، ثم موجات ضوء تنطلق منه، ويبقى وهج هادئ خلف الشريط
     var W;
+    // الجوال: لوحة المفاتيح تغطي أسفل الشاشة، فتنتقل خانة الكتابة إلى أعلى الجزء الظاهر والأمثلة تحتها
+    var touch = matchMedia('(pointer:coarse)').matches, vv = window.visualViewport;
+    function top() { if (!touch || !open) return; pg.style.bottom = 'auto'; pg.style.top = ((vv ? vv.offsetTop : 0) + 12) + 'px'; pg.style.setProperty('--vh', (vv ? vv.height : innerHeight) + 'px'); }
+    if (vv && touch) ['resize', 'scroll'].forEach(function (n) { vv.addEventListener(n, top); });
     function wow() {
       if (W) W.remove(); W = document.createElement('div'); W.className = 'pg-w'; W.setAttribute('aria-hidden', 'true'); W.innerHTML = '<i class="au"></i><i class="au b"></i>'; W.onclick = function () { wide(false); }; document.body.appendChild(W); if (calm || !W.animate) return;
       var r = pg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, me = W, col = ['#0cd273', '#c9ff5c', '#22d3ee', '#fff'];
@@ -239,8 +243,8 @@
     function morph(back) { if (calm || !f.animate) return null; var w = f.offsetWidth, c = Math.max(0, (w - 140) / 2), a = [{ clipPath: 'inset(0 ' + c + 'px round 99px)' }, { clipPath: 'inset(0 0px round 99px)' }]; return f.animate(back ? a.reverse() : a, { duration: back ? 200 : 520, delay: back ? 0 : 330, easing: back ? 'ease-in' : 'cubic-bezier(.2,1.25,.35,1)', fill: back ? 'forwards' : 'backwards' }); }
     function wide(on) {
       if (open === on) return; open = on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); ghost(on);
-      if (on) { f.getAnimations && f.getAnimations().forEach(function (a) { a.cancel(); }); b.hidden = true; f.hidden = X.hidden = false; pg.classList.add('on'); wow(); i.focus({ preventScroll: true }); place(); morph(false); return; }
-      dim(); pg.classList.remove('on'); X.hidden = true; var a = morph(true), end = function () { if (open) return; f.hidden = true; b.hidden = false; place(); if (a) a.cancel(); }; if (a) a.onfinish = end; else end();
+      if (on) { f.getAnimations && f.getAnimations().forEach(function (a) { a.cancel(); }); b.hidden = true; f.hidden = X.hidden = false; pg.classList.add('on'); wow(); if (touch) { pg.classList.add('tp'); top(); } i.focus({ preventScroll: true }); place(); morph(false); return; }
+      dim(); pg.classList.remove('on'); X.hidden = true; var a = morph(true), end = function () { if (open) return; f.hidden = true; b.hidden = false; pg.classList.remove('tp'); pg.style.top = ''; place(); if (a) a.cancel(); }; if (a) a.onfinish = end; else end();
     }
     // المثال يُكتب حرفًا حرفًا في الخانة الفارغة، ثم يأتي الذي بعده
     function ghost(on) {
@@ -255,6 +259,7 @@
     pg.addEventListener('pointerleave', function () { pg.style.setProperty('--tx', '0px'); pg.style.setProperty('--ty', '0px'); });
     // يرتفع فوق أي شريط ثابت أو زر تحته، فلا يغطي شيئًا يُضغط
     function place() {
+      if (pg.classList.contains('tp')) return top();
       document.documentElement.classList.toggle('pg-p', document.documentElement.scrollHeight > innerHeight + 4); pg.style.bottom = ''; if (!pg.offsetWidth) return;
       for (var n = 0, up = 0; n < 5; n++) {
         var r = pg.getBoundingClientRect(), hit = 0; pg.style.visibility = 'hidden';
