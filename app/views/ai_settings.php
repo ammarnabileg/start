@@ -75,6 +75,7 @@ function ai_settings_post(string $action): void
         save_setting('ai_budget_' . $wid, (string)$b); log_activity('ai.budget', ($old > 0 ? ai_money($old) : t('بدون حد')) . ' ← ' . ($b > 0 ? ai_money($b) : t('بدون حد')));
         flash('success', $b > 0 ? t('حد الاستهلاك الشهري: $%s.', number_format($b, 2)) : t('تم إلغاء حد الاستهلاك.')); return;
     }
+    if (in_array($action, ['ai_best', 'ai_best_undo'], true)) { [$ty, $tx] = ai_best_post($action); flash($ty, $tx); return; }
     if ($action === 'ai_mode') {
         $manual = ($_POST['mode'] ?? '') === 'manual'; save_setting('ai_mode_' . $wid, $manual ? 'manual' : 'auto'); log_activity('ai.mode', $manual ? t('توجيه يدوي') : t('توجيه تلقائي'));
         flash('success', $manual ? t('تم إيقاف التشغيل التلقائي. كل مهمة ستستخدم الموديل الذي تختاره لها.') : t('تم تفعيل التشغيل التلقائي: كل المهام تبدأ بالمزود الأرخص، ثم الأغلى إذا فشل.')); return;
@@ -136,6 +137,7 @@ function ai_settings_render(string $tab): void
           </form>
         </div>
 
+        <?php if ($aiConns) ai_best_card($owner); ?>
         <?php endif; ?>
         <?php if ($tab === 'usage'): // الاستهلاك والإعدادات ?>
         <?php

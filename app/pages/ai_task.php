@@ -245,7 +245,7 @@ if ($task === 'classify_now') {
 }
 
 // لوحة المساعد الجانبية: محادثة لكل مستخدم على مستوى المنصة، وتعرف الصفحة المفتوحة
-if (in_array($task, ['chat', 'chat_clear', 'chat_log', 'chat_list', 'chat_open', 'chat_del', 'chat_do', 'insight', 'voice_start', 'voice_save'], true)) {
+if (in_array($task, ['chat', 'chat_clear', 'chat_log', 'chat_list', 'chat_open', 'chat_del', 'chat_do', 'insight', 'voice_start', 'voice_save', 'voice_hear', 'voice_say', 'voice_hum'], true)) {
     $wid = $aiWid;
     // المحادثات محفوظة في قاعدة البيانات لكل مستخدم (بدل الجلسة)، مع قائمة بالمحادثات السابقة
     $cpUid = (int)(current_user()['id'] ?? 0);
@@ -304,6 +304,21 @@ if (in_array($task, ['chat', 'chat_clear', 'chat_log', 'chat_list', 'chat_open',
         $r = vl_connect($sdp, (string)($_POST['voice'] ?? ''), mb_substr(trim((string)($_POST['page_title'] ?? '')), 0, 80));
         if (isset($r['sdp'])) { $id = bin2hex(random_bytes(8)); $n = time(); $sess(function () use ($id, $n, $wid) { $_SESSION['vl'] = ['id' => $id, 'ws' => $wid, 'at' => $n, 'last' => $n]; }); ai_log_usage($wid, 'voice', 'openai', 'gpt-live-1.2', ['cost' => round(15 * VL_RATE, 6)]); $r['id'] = $id; }
         $out($r);
+    }
+    if (in_array($task, ['voice_hear', 'voice_say', 'voice_hum'], true)) { // المكالمة على OpenRouter الخاص بالشركة
+        if (!ai_feature_on('assistant')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
+        try { ai_budget_guard($wid); } catch (Throwable $e) { $out(['error' => $emsg($e), 'stop' => 1], $ecode($e)); }
+        if (throttle_count('vo', $wid . ':' . $cpUid, 60) >= 600) $out(['error' => t('محاولات كثيرة. حاول بعد قليل.'), 'stop' => 1], 429); throttle_hit('vo', $wid . ':' . $cpUid);
+        $voice = ($_POST['voice'] ?? '') === 'm' ? 'm' : 'f'; $free(); @set_time_limit(90);
+        if ($task === 'voice_hear') {
+            $f = $_FILES['audio'] ?? null; $wav = is_array($f) && is_string($f['tmp_name'] ?? null) && ($f['error'] ?? 1) === 0 && is_uploaded_file($f['tmp_name']) && $f['size'] <= VO_WAV ? (string)file_get_contents($f['tmp_name']) : '';
+            if (!vo_wav_ok($wav)) $out(['error' => t('طلب غير صحيح.')], 422);
+            $out(vo_hear($wav, mb_substr(trim(is_string($_POST['before'] ?? null) ? $_POST['before'] : ''), 0, 300)));
+        }
+        $pcm = function () { static $on = false; if ($on) return; $on = true; header('Content-Type: application/octet-stream'); header('Cache-Control: no-store, no-transform'); header('X-Accel-Buffering: no'); @ini_set('zlib.output_compression', '0'); while (ob_get_level() > 0) @ob_end_clean(); };
+        if ($task === 'voice_hum') { $b = vo_hum((int)($_POST['i'] ?? 0), ($_POST['l'] ?? '') === 'ar' ? 'ar' : 'en', $voice); if ($b === '') $out(['code' => 'down']); $pcm(); echo $b; exit; }
+        $tx = mb_substr(trim(is_string($_POST['text'] ?? null) ? $_POST['text'] : ''), 0, 1200); if ($tx === '') $out(['error' => t('طلب غير صحيح.')], 422);
+        $c = vo_say($tx, $voice, function ($b) use ($pcm) { $pcm(); echo $b; @flush(); }); if ($c !== '') $out(['code' => $c]); exit;
     }
     if ($task === 'voice_save') { // ما قيل يُكتب في المحادثة نفسها، والوقت يُحسب بساعة الخادم
         $tn = vl_turns((string)($_POST['turns'] ?? '')); $stop = false; $v = $_SESSION['vl'] ?? null; $now = time();
@@ -386,7 +401,10 @@ if ($task === 'pilot') {
     $pt = function (string $k): string { return is_string($_POST[$k] ?? null) ? trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))) : ''; };
     $goal = mb_substr($pt('goal'), 0, 1000); if ($goal === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
     $m = pl_prompt($goal, $pt('page_title'), $pt('buttons'), $pt('fields'), $pt('done')); $once('pilot', $m[1]['content']); $free(); ai_budget_guard($aiWid);
-    try { $r = ai_chat($m, 900, 'assistant'); log_activity('ai.pilot', (string)$r['model']); $out(pl_parse((string)$r['text'])); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); }
+    try { // الموديل السريع أولًا، والقوي إن لم يُفهم رده أو لم تنجح خطوته السابقة
+        $hard = strpos($pt('done'), 'NOT FOUND') !== false || strpos($pt('done'), 'FAILED') !== false; $r = ai_best_chat($hard ? 'strong' : 'fast', $m, 900, 'assistant');
+        try { $p = pl_parse((string)$r['text']); } catch (AiException $e) { $m[] = ['role' => 'user', 'content' => 'Reply with the JSON object only, no other text.']; $r = ai_best_chat('strong', $m, 900, 'assistant'); $p = pl_parse((string)$r['text']); }
+        log_activity('ai.pilot', (string)$r['model']); $out($p); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); }
 }
 
 // تحليلات من بيانات الشركة
