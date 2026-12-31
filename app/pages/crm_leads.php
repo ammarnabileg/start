@@ -184,14 +184,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             catch (CrmException $ex) { $skip++; $err = $ex->getMessage(); }
             catch (Throwable $ex) { if ($op !== 'delete') throw $ex; error_log('crm bulk delete: ' . $ex->getMessage()); $skip++; $err = t('تعذّر حذف بعض العملاء.'); }
         }
+        $back = [];
         if ($moved) { /* استعلامان مهما كان العدد */
-            $o = $newOwner ?: null; crm_move_apply($mvL, $o);
+            $o = $newOwner ?: null; $back = crm_move_apply($mvL, $o);
             $nt = $o ? note('تغيّر المسؤول إلى %s', note_raw((string)(array_column($members, 'name', 'id')[$o] ?? $o))) : note('أُزيل المسؤول'); $av = []; foreach ($moved as $id) array_push($av, $wid, $id, $uid ?: null, 'note', $nt);
             db()->prepare('INSERT INTO crm_acts (workspace_id, lead_id, user_id, kind, body) VALUES ' . rtrim(str_repeat('(?, ?, ?, ?, ?),', count($moved)), ','))->execute($av);
         }
         if ($given) crm_notify($newOwner, count($given) === 1 ? (int)$given[0]['id'] : null, 'handoff', count($given) === 1 ? ['%s سلّمك العميل %s', (string)(current_user()['name'] ?? ''), (string)$given[0]['name']] : ['أسند إليك %s عدد %s من العملاء.', (string)(current_user()['name'] ?? ''), count($given)]);
         log_activity('crm.bulk_' . $op, $ok . '/' . count($ids));
-        $json(['ok' => $ok > 0 || $err === null, 'done' => $ok, 'skip' => $skip, 'over' => $over, 'error' => $err] + ($prev ? ['prev' => $prev] : []) + ($trash ? ['trash' => $trash] : []));
+        $json(['ok' => $ok > 0 || $err === null, 'done' => $ok, 'skip' => $skip, 'over' => $over, 'error' => $err] + ($prev ? ['prev' => $prev] : []) + ($back ? ['back' => $back] : []) + ($trash ? ['trash' => $trash] : []));
+    }
+    if ($action === 'move_undo') { /* تراجع عن نقل: ما انتقل وحده يعود، ومن تغيّر مسؤوله بعدها يُترك */
+        if (!can('crm.assign')) $json(['ok' => false, 'error' => t('إسناد العملاء متاح لمن يملك صلاحية نقل العملاء.')]);
+        $b = json_decode(is_string($_POST['back'] ?? null) ? $_POST['back'] : '', true); if (!is_array($b) || !is_array($b['lead'] ?? null) || count($b['lead']) > 200) $json(['ok' => false, 'error' => t('طلب غير صحيح.')]);
+        [$n, $sk] = crm_move_back($b, (int)($_POST['was'] ?? 0)); log_activity('crm.bulk_owner', $n . '/' . ($n + $sk)); $json(['ok' => true, 'done' => $n, 'skip' => $sk]);
     }
     if ($action === 'notifs_seen') {
         db()->prepare("UPDATE crm_notifs SET seen = 1 WHERE workspace_id = ? AND user_id = ? AND seen = 0 AND kind NOT IN ('team','settings','approval','ads','adapp','ai','review','bc')")->execute([$wid, $uid]);
@@ -310,8 +316,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $tid = (int)($_POST['task'] ?? 0); $st = db()->prepare('SELECT lead_id, title, due_at, done_at, user_id, created_by FROM crm_tasks WHERE id = ? AND workspace_id = ?'); $st->execute([$tid, $wid]); $tk = $st->fetch() ?: [];
             if (!$tk) $json(['ok' => false, 'error' => t('المهمة غير موجودة.')]);
-            $mine = $tk['user_id'] !== null && (int)$tk['user_id'] === $uid; $made = (int)$tk['created_by'] === $uid;
-            if (!$canManage && !$mine && !($action === 'task_done' ? $tk['user_id'] === null : $made)) $json(['ok' => false, 'error' => t('مالكش صلاحية.')]);
+            $mine = $tk['user_id'] !== null && (int)$tk['user_id'] === $uid; $made = (int)$tk['created_by'] === $uid; $tl = !$mine && !$made && (int)$tk['lead_id'] ? crm_lead((int)$tk['lead_id']) : null;
+            if (!$canManage && !$mine && !($action === 'task_done' ? $tk['user_id'] === null && (!$tl || crm_can_edit($tl)) : $made)) $json(['ok' => false, 'error' => t('مالكش صلاحية.')]);
             $lid = (int)($tk['lead_id'] ?? 0); $doneDue = empty($tk['done_at']) ? ($tk['due_at'] ?? null) : null;
             /* كان الحذف مربوطًا بشرط السجل: إنهاء مهمة مستقلة يمسحها، وحذف مهمة عميل لا يحذفها */
             if ($action === 'task_done') db()->prepare('UPDATE crm_tasks SET done_at = IF(done_at IS NULL, NOW(), NULL) WHERE id = ? AND workspace_id = ?')->execute([$tid, $wid]);
@@ -535,7 +541,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // تشغيل الملاحظة الصوتية (للي بيشوف العميل بس)
 if (preg_match('/^(\d+)_[0-9a-f]{16}\.(webm|ogg|m4a|mp3)$/', (string)($_GET['voice'] ?? ''), $vm)) {
     $vl = crm_lead((int)$vm[1]); $vf = media_dir($wid) . '/voice/' . $_GET['voice'];
-    $vOk = function ($l) use ($canManage, $uid) { return $l && ($canManage || !(int)$l['owner_id'] || (int)$l['owner_id'] === $uid); }; $see = $vOk($vl);
+    $vOk = function ($l) { return $l && crm_can_see($l); }; $see = $vOk($vl);
     if (!$see) foreach (crm_voice_leads($wid, (string)$_GET['voice']) as $x) if ($vOk(crm_lead($x))) { $see = true; break; } // تسجيل عميل دُمج في بطاقة أخرى
     if (!$see || !is_file($vf)) { http_response_code(404); exit; }
     header('Content-Type: ' . ['webm' => 'audio/webm', 'ogg' => 'audio/ogg', 'm4a' => 'audio/mp4', 'mp3' => 'audio/mpeg'][$vm[2]]); header('Cache-Control: private, max-age=86400'); header('X-Content-Type-Options: nosniff'); header('Accept-Ranges: bytes');

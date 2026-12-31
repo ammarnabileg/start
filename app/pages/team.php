@@ -98,9 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $iq = $pdo->prepare("SELECT wu.role, u.email FROM workspace_users wu JOIN users u ON u.id = wu.user_id WHERE wu.workspace_id = ? AND wu.user_id = ? AND wu.status = 'pending'"); $iq->execute([$wid, $uid]); $ir = $iq->fetch();
         if (!$ir || $above($ir['role'])) { flash('error', t('مالكش صلاحية.')); redirect(url('team') . '#inv'); }
         $pdo->prepare("UPDATE workspace_users SET created_at = NOW() WHERE workspace_id = ? AND user_id = ? AND status = 'pending'")->execute([$wid, $uid]);
-        $sent = team_mail((string)$ir['email'], t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('عرض الدعوة'));
+        $sent = team_mail((string)$ir['email'], t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), inv_link($wid, $uid, (string)$ir['email'], base_url()), t('عرض الدعوة'));
         log_activity('team.resend', (string)$ir['email']);
-        flash('success', $sent ? t('جُدّدت الدعوة وأُرسلت بالبريد.') : t('جُدّدت الدعوة داخل المنصة. تعذر إرسال البريد، فأخبره بنفسك.'));
+        flash('success', $sent ? t('جُدّدت الدعوة وأُرسلت بالبريد.') : t('تعذر إرسال البريد. انسخ الرابط وأرسله بنفسك.'));
         redirect(url('team') . '#inv');
     }
     // تمديد رابط دعوة أسبوعًا
@@ -287,7 +287,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status, invited_by) VALUES (?, ?, ?, 'pending', ?)")
                     ->execute([$wid, $existing, $role, $me['id']]);
                 log_activity('team.invite', $email);
-                $sent = team_mail($email, t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), base_url() . '/' . url('workspaces'), t('عرض الدعوة'));
+                $sent = team_mail($email, t('دعوة للانضمام إلى %s', $w['name']), t('%s يدعوك للانضمام إلى فريق %s.', $me['name'], $w['name']), inv_link($wid, (int)$existing, $email, base_url()), t('عرض الدعوة'));
                 flash($sent ? 'success' : 'error', $sent ? t('أُرسلت الدعوة إلى %s. تجدها في تبويب «الدعوات».', $email) : t('أُنشئت الدعوة إلى %s، وتعذر إرسال البريد. تجدها في تبويب «الدعوات».', $email));
             }
         } else {
@@ -623,89 +623,100 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
         $matrixRoles = [['owner', t('صاحب الشركة'), all_permissions()]];
         foreach (workspace_roles() as $rk => $r) $matrixRoles[] = [$rk, $r['name'], $r['permissions']];
         ?>
-        <!-- الأدوار والصلاحيات -->
-        <div class="card" id="roles" data-tp="roles" hidden>
-          <div class="px-5 py-4 border-b border-ink-200 flex items-center justify-between gap-3">
-            <div><b class="text-ink-900"><?= e(t('الأدوار والصلاحيات')) ?></b>
+        <!-- الأدوار والصلاحيات: قائمة الأدوار بجانب محرر واحد، والمقارنة في المكان نفسه -->
+        <?php
+          $counts = []; foreach ($members as $m) if ($m['status'] === 'active') $counts[$m['role']] = ($counts[$m['role']] ?? 0) + 1;
+          $nMem = function (int $n) use ($plu) { return $n ? $plu($n, ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا', 'member', 'members']) : t('بلا أعضاء'); };
+          $rlRoles = [];
+          foreach ($matrixRoles as [$rk, $rname, $rperms]) { $rk = (string)$rk; $cn = (int)($counts[$rk] ?? 0); $own = $rk === 'owner';
+              $rlRoles[] = ['k' => $rk, 'id' => $own ? 0 : (int)substr($rk, 1), 'n' => (string)$rname, 'p' => array_values(array_intersect($rperms, all_permissions())), 'm' => $nMem($cn),
+                  'ro' => $own ? t('للمالك كل الصلاحيات دائمًا.') : ($myRtV ? t('دورك الحالي مؤقت، فالأدوار للعرض فقط.') : ($aboveV($rk) ? t('هذا الدور فيه صلاحيات أعلى من صلاحياتك.') : '')),
+                  'ask' => $cn ? t('يسري التعديل فورًا على أصحاب هذا الدور (%s). هل تحفظ؟', $nMem($cn)) : '', 'del' => t('حذف الدور "%s"؟ لا يُحذف الدور إن كان لدى عضو أو في دعوة.', $rname)]; }
+          $plabel = []; foreach (permission_catalog() as $ps) $plabel += $ps; $hints = permission_hints(); $riskL = perm_risk_labels(); $mine = array_values($myPermsV);
+          $rlCfg = ['roles' => $rlRoles, 'with' => PERM_WITH, 'needs' => perm_needs(), 'l' => $plabel, 'mine' => $mine, 'canNew' => !$myRtV, 'tpl' => array_map(function ($x) { return ['k' => $x[0], 'n' => $x[1], 'p' => $x[3]]; }, role_templates()),
+              'risk' => array_keys(PERM_RISK), 'T' => ['of' => t('%1 من %2'), 'new' => t('دور جديد'), 'none' => t('لا تغييرات'), 'chg' => t('تغييرات لم تُحفظ: %s'), 'pick' => t('صلاحيات مختارة: %s. لم يُحفظ شيء بعد.'), 'pick0' => t('لم تختر أي صلاحية بعد.'), 'sens' => t('منها حساسة: %s'),
+                  'save' => t('حفظ الدور'), 'create' => t('إنشاء الدور'), 'auto' => t('مفعّلة تلقائيًّا لأنها جزء من «%s».'), 'lock' => t('لا يمكن إيقافها وحدها لأنها جزء من «%s». أوقف تلك أولًا.'), 'joined' => t('فُعّلت معها: %s'), 'need' => t('لا تعمل وحدها. تحتاج أيضًا إلى «%s».'), 'needGo' => t('فعّلها'), 'sep' => is_rtl() ? '، ' : ', ',
+                  'leave' => t('في هذا الدور تغييرات لم تُحفظ. هل تتركها؟'), 'leaveOk' => t('ترك التغييرات'), 'stay' => t('متابعة التعديل'), 'refill' => t('يستبدل هذا ما اخترته في النموذج. هل تتابع؟'), 'refillOk' => t('استبدال'), 'skip' => t('لم تُضف صلاحيات ليست في دورك: %s'), 'copy' => t('نسخة من %s'), 'openAll' => t('فتح كل الأقسام'), 'shutAll' => t('طي كل الأقسام'), 'dot' => t('تغييرات لم تُحفظ')]];
+        ?>
+        <div class="card" id="roles" data-tp="roles" data-cfg="<?= e(json_encode($rlCfg, JSON_UNESCAPED_UNICODE)) ?>" hidden>
+          <div class="rl-top">
+            <div class="min-w-0"><b class="text-ink-900"><?= e(t('الأدوار والصلاحيات')) ?></b>
               <p class="text-xs text-ink-500 mt-0.5"><?= e(t('أنشئ أدوارًا بأسماء من اختيارك، وحدّد لكل دور ما يستطيع فعله.')) ?></p></div>
+            <div class="rl-acts"><button type="button" class="btn-ghost" id="rl-cmp-b" aria-pressed="false" aria-controls="rl-cmp"><?= ui_icon('kanban', 'w-4 h-4') ?><span data-a><?= e(t('مقارنة الأدوار')) ?></span><span data-b hidden><?= e(t('العودة إلى التحرير')) ?></span></button>
+              <?php if (!$myRtV): ?><button type="button" class="btn-primary" data-rl-new><?= ui_icon('plus', 'w-4 h-4') ?><?= e(t('دور جديد')) ?></button><?php endif; ?></div>
           </div>
-          <?php
-            $catalog = permission_catalog();
-            $counts = [];
-            foreach ($members as $m) { if ($m['status'] === 'active') $counts[$m['role']] = ($counts[$m['role']] ?? 0) + 1; }
-            $roleRows = [['owner', t('صاحب الشركة'), all_permissions(), true]];
-            foreach (workspace_roles() as $rk => $r) $roleRows[] = [$rk, $r['name'], $r['permissions'], false, (int)$r['id']];
-          ?>
-          <?php foreach ($roleRows as $row): [$rk, $rname, $rperms, $builtin] = $row; $rid = $row[4] ?? 0; ?>
-            <details class="border-b border-ink-100 last:border-0 group">
-              <summary class="px-5 py-3 flex items-center gap-3 cursor-pointer hover:bg-ink-50">
-                <span class="w-8 h-8 rounded-lg <?= $rk === 'owner' ? 'bg-amber-50 text-amber-700' : 'bg-brand-50 text-brand-700' ?> flex items-center justify-center text-sm font-semibold"><?= e(mb_substr($rname, 0, 1)) ?></span>
-                <span class="flex-1 min-w-0">
-                  <span class="block font-medium text-ink-900"><?= e($rname) ?> <?php if ($builtin): ?><span class="badge ms-1"><?= e(t('جاهز')) ?></span><?php endif; ?></span>
-                  <span class="block text-xs text-ink-500"><?= e($plu(count($rperms), ['صلاحية واحدة', 'صلاحيتان', 'صلاحيات', 'صلاحية', 'permission', 'permissions']) . ' · ' . (($cn = (int)($counts[$rk] ?? 0)) ? $plu($cn, ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا', 'member', 'members']) : t('بلا أعضاء'))) ?></span>
-                </span>
-                <svg class="w-4 h-4 text-ink-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-              </summary>
-              <form method="post" class="px-5 pb-5 pt-2 space-y-4">
-                <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="5"><input type="hidden" name="role_id" value="<?= (int)$rid ?>">
-                <?php if (!$builtin): ?>
-                  <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" value="<?= e($rname) ?>" required maxlength="80" class="input"></label>
-                <?php endif; ?>
-                <div class="grid sm:grid-cols-2 gap-4" data-rp="<?= e(implode(' ', $rperms)) ?>"<?= $builtin ? ' data-ro' : '' ?>></div>
-                <?php if (!$builtin): ?>
-                  <div class="flex items-center gap-3">
-                    <button class="btn-primary" <?php if (!empty($counts[$rk])): ?>data-confirm="<?= e(t('يسري التعديل فورًا على أصحاب هذا الدور (%s). هل تحفظ؟', $plu((int)$counts[$rk], ['عضو واحد', 'عضوان', 'أعضاء', 'عضوًا', 'member', 'members']))) ?>"<?php endif; ?>><?= e(t('حفظ الدور')) ?></button>
-                    <button formaction="<?= e(url('team')) ?>" name="action" value="role_delete" class="text-sm text-red-600 hover:underline" data-confirm="<?= e(t('حذف الدور "%s"؟ لا يُحذف الدور إن كان لدى عضو أو في دعوة.', $rname)) ?>"><?= e(t('حذف الدور')) ?></button>
-                  </div>
-                <?php else: ?>
-                  <p class="text-xs text-ink-500"><?= e(t('للمالك كل الصلاحيات دائمًا.')) ?></p>
-                <?php endif; ?>
-              </form>
-            </details>
-          <?php endforeach; ?>
-          <details class="group" <?= workspace_roles() ? '' : 'open' ?>>
-            <summary class="px-5 py-3 cursor-pointer link text-sm"><?= e(t('+ دور جديد')) ?></summary>
-            <form method="post" class="px-5 pb-5 space-y-4">
-              <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="5">
-              <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" required maxlength="80" class="input" placeholder="<?= e(t('مثلًا: خدمة العملاء')) ?>"></label>
-              <p class="text-xs text-ink-500"><?= e(t('صلاحية الصفحة وحدها لا تكفي: يلزم معها العرض أو الإنشاء في مجموعتها.')) ?></p>
-              <div class="grid sm:grid-cols-2 gap-4" id="rp-all">
-                <?php foreach ($catalog as $group => $perms): ?>
-                  <fieldset>
-                    <legend class="text-xs font-semibold text-ink-500 mb-2 flex items-center gap-2"><?= e($group) ?><span class="tm-an"><button type="button" class="link text-[11px]" data-all="1"><?= e(t('الكل')) ?></button> <button type="button" class="link text-[11px]" data-all="0"><?= e(t('لا شيء')) ?></button></span></legend>
-                    <?php foreach ($perms as $pk => $pl): ?>
-                      <label class="flex items-start gap-2 py-1 text-sm cursor-pointer"><input type="checkbox" name="perms[]" value="<?= e($pk) ?>" class="mt-0.5 w-4 h-4"><span class="text-ink-700"><?= e($pl) ?></span></label>
-                    <?php endforeach; ?>
-                  </fieldset>
-                <?php endforeach; ?>
+          <div class="rl-body" id="rl-body">
+            <nav class="rl-list" aria-label="<?= e(t('قائمة الأدوار')) ?>">
+              <?php foreach ($rlRoles as $i => $r): ?>
+                <button type="button" class="rl-item" data-r="<?= $i ?>"><span class="rl-av<?= $i ? '' : ' own' ?>"><?= e(mb_substr($r['n'], 0, 1)) ?></span>
+                  <span class="min-w-0 flex-1"><b><bdi><?= e($r['n']) ?></bdi></b><small><?= e($plu(count($r['p']), ['صلاحية واحدة', 'صلاحيتان', 'صلاحيات', 'صلاحية', 'permission', 'permissions']) . ' · ' . $r['m']) ?></small></span>
+                  <i class="rl-dot" hidden title="<?= e(t('تغييرات لم تُحفظ')) ?>"></i><?= $r['ro'] !== '' ? '<span title="' . e(t('للعرض فقط')) . '">' . ui_icon('lock', 'w-4 h-4 text-ink-400') . '</span>' : '' ?><span class="rl-go"><?= ui_icon('chevron', 'w-4 h-4 text-ink-400 rtl:rotate-180') ?></span></button>
+              <?php endforeach; ?>
+              <?php if (count($rlRoles) === 1): ?><p class="text-xs text-ink-500 px-3 py-2"><?= e(t('لم تنشئ أدوارًا بعد. ابدأ من قالب جاهز وعدّله كما تريد.')) ?></p><?php endif; ?>
+            </nav>
+            <form method="post" class="rl-ed" id="rl-form" data-fx-reload novalidate>
+              <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="5"><input type="hidden" name="role_id" value="0">
+              <button type="button" class="rl-back" data-rl-back><?= ui_icon('chevron', 'w-4 h-4 rtl:rotate-0 rotate-180') ?><?= e(t('كل الأدوار')) ?></button>
+              <div class="rl-hd">
+                <label class="rl-name"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" maxlength="80" class="input" autocomplete="off" dir="auto" placeholder="<?= e(t('مثلًا: خدمة العملاء')) ?>"></label>
+                <h3 class="rl-title" hidden><bdi></bdi></h3>
+                <div class="rl-acts"><button type="button" class="btn-ghost" data-rl-copy><?= ui_icon('copy', 'w-4 h-4') ?><?= e(t('إنشاء نسخة')) ?></button>
+                  <button class="btn-ghost text-red-600" name="action" value="role_delete" data-rl-del data-confirm-danger><?= ui_icon('trash', 'w-4 h-4') ?><?= e(t('حذف الدور')) ?></button></div>
               </div>
-              <button class="btn-primary"><?= e(t('إنشاء الدور')) ?></button>
+              <p class="rl-ro" id="rl-ro" hidden><?= ui_icon('lock', 'w-4 h-4') ?><span></span></p>
+              <div class="rl-start" id="rl-start" hidden>
+                <b><?= e(t('ابدأ من قالب')) ?></b>
+                <div class="rl-tpls"><?php foreach (role_templates() as $i => $x): ?><button type="button" data-tpl="<?= $i ?>" aria-pressed="false"><b><?= e($x[1]) ?></b><small><?= e($x[2]) ?></small></button><?php endforeach; ?></div>
+                <?php if (count($rlRoles) > 1): ?><label class="rl-from"><span><?= e(t('أو من نسخة دور موجود')) ?></span><select class="input" id="rl-from"><option value=""><?= e(t('اختر الدور')) ?></option><?php foreach ($rlRoles as $i => $r) if ($i): ?><option value="<?= $i ?>"><?= e($r['n']) ?></option><?php endif; ?></select></label><?php endif; ?>
+              </div>
+              <div class="rl-tools">
+                <span class="rl-q"><?= ui_icon('search', 'w-4 h-4') ?><input type="search" class="input" id="rl-q" autocomplete="off" placeholder="<?= e(t('ابحث في الصلاحيات')) ?>" aria-label="<?= e(t('ابحث في الصلاحيات')) ?>"></span>
+                <button type="button" class="rl-chip" id="rl-on" aria-pressed="false"><?= ui_icon('check', 'w-4 h-4') ?><?= e(t('المفعّل فقط')) ?></button>
+                <button type="button" class="rl-chip" id="rl-fold"></button>
+                <span class="rl-tot" id="rl-tot"></span>
+              </div>
+              <div class="rl-secs" id="rl-secs">
+                <?php $gi = 0; foreach (permission_catalog() as $group => $perms): $gn = count(array_intersect(array_keys($perms), array_keys(PERM_RISK))); ?>
+                  <section class="rl-sec" data-g="<?= $gi ?>">
+                    <div class="rl-sh"><button type="button" class="rl-tg" aria-expanded="false" aria-controls="rl-g<?= $gi ?>"><span class="rl-ic"><?= ui_icon(PERM_ICONS[$gi] ?? 'grid', 'w-4 h-4') ?></span><b><?= e($group) ?></b><span class="rl-n"></span><?= ui_icon('chevron-down', 'w-4 h-4 rl-cv') ?></button>
+                      <input type="checkbox" class="ui-switch rl-all" aria-label="<?= e(t('تفعيل كل صلاحيات قسم %s', $group)) ?>"></div>
+                    <div class="rl-ps" id="rl-g<?= $gi ?>" hidden>
+                      <?php foreach ($perms as $pk => $pl): $no = !in_array($pk, $mine, true); ?>
+                        <label class="rl-p" data-k="<?= e($pk) ?>"<?= $no ? ' data-no' : '' ?>><input type="checkbox" name="perms[]" value="<?= e($pk) ?>"><span class="min-w-0">
+                          <span class="rl-pl"><?= e($pl) ?><?php foreach (PERM_RISK[$pk] ?? [] as $rk): ?><em class="rl-risk"><?= ui_icon('alert', 'w-3 h-3') ?><?= e($riskL[$rk]) ?></em><?php endforeach; ?></span>
+                          <small><?= e($hints[$pk] ?? '') ?></small>
+                          <?php if (isset(PERM_WITH[$pk])): ?><small class="rl-w"><?= e(t('تُفعَّل معها: %s', implode(is_rtl() ? '، ' : ', ', array_map(function ($x) use ($plabel) { return $plabel[$x] ?? $x; }, PERM_WITH[$pk])))) ?></small><?php endif; ?>
+                          <?php if ($no): ?><small class="rl-w"><?= e(t('ليست ضمن صلاحياتك، فلا يمكنك منحها.')) ?></small><?php endif; ?>
+                          <small class="rl-why" hidden></small></span></label>
+                      <?php endforeach; ?>
+                    </div>
+                  </section>
+                <?php $gi++; endforeach; ?>
+                <p class="rl-empty" id="rl-empty" hidden><?= e(t('لا توجد صلاحيات تطابق بحثك.')) ?> <button type="button" class="link" id="rl-clr"><?= e(t('مسح البحث والتصفية')) ?></button></p>
+              </div>
+              <div class="rl-bar" id="rl-bar"><span class="rl-st" role="status"></span><button type="button" class="btn-ghost" data-rl-undo><?= e(t('تراجع')) ?></button><button class="btn-primary" data-rl-save></button></div>
             </form>
-          </details>
-        </div>
-
-        <details class="card overflow-hidden tm-mxd" data-tp="roles" hidden>
-          <summary class="px-5 py-4 cursor-pointer"><b class="text-ink-900"><?= e(t('مقارنة الأدوار جنبًا إلى جنب')) ?></b><p class="text-xs text-ink-500 mt-0.5"><?= e(t('عدد الصلاحيات لكل دور في كل قسم. اضغط على القسم لعرض التفاصيل.')) ?></p></summary>
-          <div class="overflow-x-auto tm-mx">
-            <table class="w-full text-sm">
-              <thead><tr class="text-xs text-ink-500 bg-ink-50"><th class="text-start font-medium px-4 py-2"><?= e(t('القسم')) ?></th><?php foreach ($matrixRoles as $r): ?><th class="font-medium px-3 py-2 whitespace-nowrap"><?= e($r[1]) ?></th><?php endforeach; ?></tr></thead>
-              <tbody>
-                <?php foreach (permission_catalog() as $group => $perms): ?>
-                  <tr class="border-t border-ink-100 cursor-pointer hover:bg-ink-50 tm-grp">
-                    <td class="px-4 py-2 font-medium text-ink-800"><span class="tm-chev inline-block transition-transform text-ink-400 me-1">›</span><?= e($group) ?></td>
-                    <?php foreach ($matrixRoles as $r): $n = count(array_intersect(array_keys($perms), $r[2])); $all = $n === count($perms); ?>
-                      <td class="px-3 py-2 text-center"><span class="inline-block min-w-[3rem] rounded-full px-2 py-0.5 text-xs <?= $all ? 'bg-lime-50 text-lime-700' : ($n ? 'bg-amber-50 text-amber-700' : 'bg-ink-50 text-ink-400') ?>"><?= $all ? '✓' : $n . '/' . count($perms) ?></span></td>
-                    <?php endforeach; ?>
-                  </tr>
-                  <?php foreach ($perms as $pk => $pl): ?>
-                    <tr class="tm-perm border-t border-ink-50 text-xs" style="display:none"><td class="ps-9 pe-4 py-1.5 text-ink-600"><?= e($pl) ?></td>
-                      <?php foreach ($matrixRoles as $r): ?><td class="text-center"><?= in_array($pk, $r[2], true) ? '<span class="text-lime-600">✓</span>' : '<span class="text-ink-300">-</span>' ?></td><?php endforeach; ?></tr>
-                  <?php endforeach; ?>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
           </div>
-        </details>
+          <div id="rl-cmp" hidden>
+            <div class="rl-ch"><p class="text-xs text-ink-500"><?= e(t('عدد الصلاحيات لكل دور في كل قسم. اضغط على القسم لعرض التفاصيل، أو على اسم الدور لفتحه.')) ?></p>
+              <?php if (count($matrixRoles) > 2): ?><button type="button" class="rl-chip" id="rl-diff" aria-pressed="false"><?= ui_icon('filter', 'w-4 h-4') ?><?= e(t('الفروق بين الأدوار فقط')) ?></button><?php endif; ?></div>
+            <div class="overflow-x-auto rl-mx">
+              <table class="w-full text-sm" data-no-search data-no-sort>
+                <thead><tr><th><?= e(t('القسم')) ?></th><?php foreach ($matrixRoles as $i => $r): ?><th><button type="button" class="link" data-rl-open="<?= $i ?>" dir="auto"><?= e($r[1]) ?></button></th><?php endforeach; ?></tr></thead>
+                <?php foreach (permission_catalog() as $group => $perms): ?>
+                  <tbody>
+                    <tr class="rl-mg"><td><button type="button" aria-expanded="false"><?= ui_icon('chevron-down', 'w-4 h-4 rl-cv') ?><?= e($group) ?></button></td>
+                      <?php foreach ($matrixRoles as $r): $n = count(array_intersect(array_keys($perms), $r[2])); ?><td><span class="rl-mn<?= $n === count($perms) ? ' full' : ($n ? '' : ' nil') ?>"><?= e(t('%1$s من %2$s', $n, count($perms))) ?></span></td><?php endforeach; ?></tr>
+                    <?php foreach ($perms as $pk => $pl): $hv = array_map(function ($r) use ($pk) { return in_array($pk, $r[2], true); }, array_slice($matrixRoles, 1)); ?>
+                      <tr class="rl-mp" hidden<?= count(array_unique($hv)) > 1 ? ' data-df' : '' ?>><td><?= e($pl) ?></td><?php foreach ($matrixRoles as $r): $y = in_array($pk, $r[2], true); ?><td><span class="<?= $y ? 'rl-y' : 'rl-no' ?>" role="img" aria-label="<?= e($y ? t('مفعّلة') : t('غير مفعّلة')) ?>"><?= $y ? '✓' : '·' ?></span></td><?php endforeach; ?></tr>
+                    <?php endforeach; ?>
+                  </tbody>
+                <?php endforeach; ?>
+              </table>
+              <p class="rl-empty" id="rl-same" hidden><?= e(t('لا فروق: كل الأدوار لها الصلاحيات نفسها.')) ?></p>
+            </div>
+          </div>
+        </div>
 
         <?php $others = array_values(array_filter($members, function ($m) use ($me) { return $m['status'] === 'active' && (int)$m['id'] !== (int)$me['id']; }));
           if (is_ws_owner() && $others): ?>
@@ -736,6 +747,8 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
             <div class="px-5 py-3 border-b last:border-0 border-ink-100 flex flex-wrap items-center gap-2 text-sm">
               <div class="flex-1 min-w-[180px]"><b class="text-ink-900" dir="ltr"><?= e($m['email']) ?></b> · <?= e(role_label($m['role'])) ?>
                 <div class="text-xs text-ink-500"><?= $invAcc($apInv[(int)$m['id']] ?? []) ?><span class="<?= $left <= 3 ? 'text-amber-700' : '' ?>"><?= e($left > 0 ? t('تنتهي بعد %s', $plu($left, ['يوم', 'يومين', 'أيام', 'يومًا', 'day', 'days'])) : t('انتهت مهلتها. أعد إرسالها لتجديدها.')) ?></span></div></div>
+              <input type="hidden" id="pinv<?= (int)$m['id'] ?>" value="<?= e(inv_link((int)$w['id'], (int)$m['id'], (string)$m['email'], base_url())) ?>">
+              <button type="button" data-copy="#pinv<?= (int)$m['id'] ?>" class="btn-ghost !py-1.5 text-xs"><?= e(t('نسخ الرابط')) ?></button>
               <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="resend"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="btn-ghost !py-1.5 text-xs"><?= e(t('إعادة الإرسال')) ?></button></form>
               <form method="post" data-confirm="<?= e(t('إلغاء دعوة %s؟', $m['email'])) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_pending"><input type="hidden" name="user_id" value="<?= (int)$m['id'] ?>"><button class="text-red-600 rounded-lg px-3 py-1.5 hover:bg-red-50"><?= e(t('إلغاء الدعوة')) ?></button></form>
             </div>
@@ -852,11 +865,6 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           saveF({ y: window.scrollY || window.pageYOffset || 0 }); sel.form.submit();
         });
       }, true);
-      // خانات كل دور تُنسخ من نموذج «دور جديد» عند فتحه، بدل إرسال القائمة كاملة مع كل دور
-      function rpFill(d) { var g = d.open && d.querySelector('[data-rp]'), src = document.getElementById('rp-all'); if (!g || g.firstChild || !src) return; var on = ' ' + g.dataset.rp + ' ', ro = g.hasAttribute('data-ro');
-        [].forEach.call(src.children, function (f) { var c = f.cloneNode(true); if (ro) { var a = c.querySelector('.tm-an'); if (a) a.remove(); } c.querySelectorAll('input[type=checkbox]').forEach(function (i) { i.defaultChecked = i.checked = on.indexOf(' ' + i.value + ' ') > -1; i.disabled = ro; if (ro) { var l = i.closest('label'); l.classList.remove('cursor-pointer'); l.classList.add('opacity-80'); } }); g.appendChild(c); }); }
-      document.addEventListener('toggle', function (e) { if (e.target.closest && e.target.closest('#roles')) rpFill(e.target); }, true); document.querySelectorAll('#roles details[open]').forEach(rpFill);
-      document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-all]'); if (!b) return; b.closest('fieldset').querySelectorAll('input[type=checkbox]').forEach(function (i) { i.checked = b.dataset.all === '1'; }); });
       try { var st = JSON.parse(sessionStorage.getItem(SK) || 'null'); sessionStorage.removeItem(SK); if (st && st.y != null) { if (st.q) q.value = st.q; if (st.r) rl.value = st.r; window.scrollTo(0, st.y); } } catch (e) {}
       f();
       var tb = document.getElementById('tmx-tabs');
@@ -870,19 +878,12 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       document.querySelectorAll('[data-tmx-inv]').forEach(function (b) { b.addEventListener('click', function () { dl.showModal(); }); });
       dl.querySelector('[data-tmx-close]').addEventListener('click', function () { dl.close(); });
       var is = document.getElementById('tmx-iseg'); is.addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (!b) return; is.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); dl.querySelectorAll('form[data-i]').forEach(function (f) { f.hidden = f.dataset.i !== b.dataset.i; }); });
-      document.querySelectorAll('.tm-grp').forEach(function (g) {
-        g.addEventListener('click', function () {
-          var open = g.dataset.open !== '1'; g.dataset.open = open ? '1' : '';
-          g.querySelector('.tm-chev').style.transform = open ? 'rotate(90deg)' : '';
-          for (var r = g.nextElementSibling; r && r.classList.contains('tm-perm'); r = r.nextElementSibling) r.style.display = open ? '' : 'none';
-        });
-      });
       // وصف الدور تحت اختيار الدعوة
       document.querySelectorAll('.tm-rdesc').forEach(function (p) {
         var sel = p.parentNode.querySelector('select[name="role"]'); if (!sel) return;
         var upd = function () { p.textContent = RC[sel.value] || ''; }; sel.addEventListener('change', upd); upd();
       });
     })();
-    </script>
+    </script><script src="assets/team-roles.js?v=<?= asset_v('assets/team-roles.js') ?>"></script>
     <?php
 });

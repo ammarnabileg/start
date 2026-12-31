@@ -95,6 +95,7 @@ if (!in_array($page, $public, true) && !current_user()) {
         flash('info', t('انتهت جلستك، سجّل الدخول مرة أخرى للمتابعة.'));
         if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['ajax'])) $_SESSION['after_login'] = 'index.php?' . http_build_query($_GET);
     }
+    if ($page === 'workspaces' && is_string($_GET['iv'] ?? null)) $_SESSION['after_login'] = 'index.php?' . http_build_query(['p' => 'workspaces', 'iv' => $_GET['iv']]); // رابط دعوة من البريد: يُفتح بعد الدخول
     redirect(url('login'));
 }
 

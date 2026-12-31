@@ -14,7 +14,7 @@ function ql_deal(int $id): ?array
 {
     $st = db()->prepare('SELECT d.*, l.name lname, l.company lcompany, l.email lemail, l.phone lphone, l.owner_id lowner FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.id = ? AND d.workspace_id = ?');
     $st->execute([$id, (int)ws('id')]); $d = $st->fetch();
-    return $d && (can('crm.manage') || is_ws_owner() || (can('crm.view') && (!(int)$d['lowner'] || (int)$d['lowner'] === crm_uid()))) ? $d : null;
+    return $d && (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' ? crm_can_edit(['owner_id' => (int)$d['lowner']]) : crm_can_see(['owner_id' => (int)$d['lowner']])) ? $d : null;
 }
 
 /** بنود المستند المحفوظ وضريبته وعملته. اسم الصفقة داخلي، فلا يُملأ به ما يراه العميل */

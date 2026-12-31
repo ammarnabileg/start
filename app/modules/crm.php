@@ -717,7 +717,7 @@ function crm_sales(int $wid, string $from, string $to, ?int $uid = null, bool $f
         SELECT COALESCE(d.owner_id, l.owner_id, 0) o, d.lead_id, d.value v, d.closed_at at FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'won' AND d.closed_at >= ? AND d.closed_at < ? AND l.pipeline = 'sales'
         UNION ALL
         SELECT COALESCE(l.owner_id, 0), l.id, COALESCE(l.deal_value, 0), l.won_at FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'won' AND l.won_at >= ? AND l.won_at < ? AND l.pipeline = 'sales' AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id)
-    ) s" . ($uid === null ? '' : ' WHERE s.o = ' . $uid . ($free ? ' OR s.o = 0' : '')));
+    ) s" . ($uid === null ? '' : ' WHERE s.o = ' . $uid . ($free && setting('crm_free_mgr_' . $wid, '0') !== '1' ? ' OR s.o = 0' : '')));
     $st->execute([$wid, $from, $to, $wid, $from, $to]);
     return array_map(function ($r) { return [(int)$r[0], (int)$r[1], (float)$r[2], (string)$r[3]]; }, $st->fetchAll(PDO::FETCH_NUM));
 }
@@ -1150,7 +1150,8 @@ function crm_my_day(int $uid, bool $manager): array
     $meet = $q("SELECT b.start_at, l.name, l.id FROM crm_bookings b JOIN crm_leads l ON l.id = b.lead_id WHERE b.workspace_id = ? AND b.start_at >= ? AND b.start_at < ?" . ($manager ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')') . " ORDER BY b.start_at", [$wid, $start, $end])->fetchAll();
     $top = array_map(function ($l) { return ['id' => (int)$l['id'], 'name' => $l['name'], 'note' => crm_note_tr((string)$l['next_note']), 'score' => crm_score($l)[0], 'over' => strtotime($l['next_at']) < time(), 'at' => $l['next_at']]; }, $due);
     usort($top, function ($a, $b) { return ($b['over'] <=> $a['over']) ?: ($b['score'] <=> $a['score']); });
-    return ['due' => count($due), 'over' => $over, 'new' => $new, 'meet' => $meet, 'top' => array_slice($top, 0, 5)];
+    $later = $q("SELECT id, name, next_at, next_note FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at >= ? AND next_at < ?$own ORDER BY next_at LIMIT 6", [$wid, date('Y-m-d H:i:s'), $end])->fetchAll(); // ما بقي من متابعات اليوم. المتأخر في «ما يحتاجك الآن»
+    return ['due' => count($due), 'over' => $over, 'new' => $new, 'later' => $later, 'meet' => $meet, 'top' => array_slice($top, 0, 5)];
 }
 
 /* ---------- تنبيهات العملاء (الجرس) + #69 سرعة الرد + #70 إعادة التوزيع ---------- */
@@ -1301,7 +1302,8 @@ function crm_sla_tick(): int
             // اللي عنده أقل عملاء جداد مفتوحين ياخده
             $best = null; $bestN = PHP_INT_MAX;
             foreach ($cands as $u) { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND owner_id = ? AND stage = 'new'"); $q->execute([$wid, $u]); $k = (int)$q->fetchColumn(); if ($k < $bestN) { $bestN = $k; $best = $u; } }
-            db()->prepare('UPDATE crm_leads SET owner_id = ?, sla_moved = NOW() WHERE id = ?')->execute([$best, (int)$l['id']]);
+            if (!crm_move_apply([$l], $best, $old)['lead']) continue; // تغيّر مسؤوله الآن
+            db()->prepare('UPDATE crm_leads SET sla_moved = NOW() WHERE id = ?')->execute([(int)$l['id']]);
             crm_act_add((int)$l['id'], 'note', note_list(['↪️ ', note('اتنقل لموظف تاني أوتوماتيك عشان محدش رد في %s ساعة', (int)$c['move_hours'])], ''));
             crm_notify($best, (int)$l['id'], 'moved', ['↪️ %s اتحوّلك (محدش رد عليه في %s ساعة). كلّمه دلوقتي', $l['name'], (int)$c['move_hours']]);
             crm_notify($old, (int)$l['id'], 'moved', ['↪️ %s اتنقل من عندك لموظف تاني لأنه ماتردش عليه', $l['name']]);

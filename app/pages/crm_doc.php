@@ -17,8 +17,10 @@ $today = new DateTime('now', new DateTimeZone(site_timezone()));
 $valid = (clone $today)->modify('+14 days'); $canSave = can('crm.manage') || is_ws_owner();
 $cur = (string)setting('crm_currency_' . $wid, '');
 $dk = 'crm_doc_' . (int)$d['id']; $S = json_decode((string)setting($dk, ''), true); $S = is_array($S) ? $S : []; // النسخة المحفوظة مع الصفقة: البنود مشتركة، والنصوص والتواريخ لكل مستند
+$canDoc = crm_can_edit(['owner_id' => (int)$d['lowner']]); // من يرى الكل دون إدارة يقرأ المستند ولا يغيّره
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['doc'])) {
     $J = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); exit(json_encode($a, JSON_UNESCAPED_UNICODE)); };
+    if (!$canDoc) $J(['ok' => false, 'error' => t('مش مسموحلك تعدّل العميل ده.')], 403);
     $in = is_string($_POST['doc']) && strlen($_POST['doc']) <= 200000 ? json_decode($_POST['doc'], true) : null; if (!is_array($in) || !is_array($in['rows'] ?? null) || !is_array($in['txt'] ?? null)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422);
     $s1 = function ($v, int $m) { return mb_substr(trim((string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', is_scalar($v) ? (string)$v : '')), 0, $m); };
     $rows = []; $blank = []; foreach (array_slice($in['rows'], 0, 200) as $r) { if (!is_array($r)) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 422); $q = is_numeric($r[1] ?? null) ? (float)$r[1] : -1; $p = is_numeric($r[2] ?? null) ? (float)$r[2] : -1; if ($q < 0 || $p < 0 || $q > 1e12 || $p > 1e12) $J(['ok' => false, 'error' => t('راجع الأرقام المظللة: الكمية والسعر والضريبة أرقام موجبة فقط.')], 422); $n0 = $s1($r[0] ?? '', 1000); if ($n0 === '') { if ($p > 0) $J(['ok' => false, 'error' => t('اكتب وصف كل بند له سعر.')], 422); continue; } $rows[] = [$n0, $q, $p]; } // البند الفارغ كله لا يُحفظ
@@ -78,7 +80,7 @@ dialog{border:0;border-radius:16px;padding:22px;max-width:min(380px,calc(100vw -
 </style></head><body>
 <div class="bar" role="toolbar" aria-label="<?= e(t('أدوات المستند')) ?>">
   <a href="<?= e(url('prospects', ['lead' => (int)$d['lead_id']])) ?>"><?= e(t('العودة إلى العميل')) ?></a>
-  <button type="button" class="p" id="print"><?= e(t('اطبع / احفظ PDF')) ?></button><button type="button" id="save"><?= e(t('حفظ مع الصفقة')) ?></button><button type="button" id="more" aria-expanded="false"><?= e(t('المزيد')) ?></button>
+  <button type="button" class="p" id="print"><?= e(t('اطبع / احفظ PDF')) ?></button><button type="button" id="save"<?= $canDoc ? '' : ' hidden style="display:none"' ?>><?= e(t('حفظ مع الصفقة')) ?></button><button type="button" id="more" aria-expanded="false"><?= e(t('المزيد')) ?></button>
   <label class="sec"><?= e(t('الخصم')) ?> <input id="disc" value="<?= e($disc ? $nf($disc[1]) : '') ?>" inputmode="decimal" maxlength="14" dir="ltr" placeholder="0"><select id="dy" aria-label="<?= e(t('نوع الخصم')) ?>"><option value="p">%</option><option value="a"<?= $disc && $disc[0] === 'a' ? ' selected' : '' ?>><?= e(t('مبلغ')) ?></option></select></label>
   <label class="sec"><?= e(t('الضريبة %')) ?> <input id="tax" value="<?= e($nf($tax)) ?>" inputmode="decimal" maxlength="6" dir="ltr"></label>
   <label class="sec"><?= e(t('العملة')) ?> <input id="cur" value="<?= e($cur) ?>" maxlength="8" placeholder="SAR"></label>
