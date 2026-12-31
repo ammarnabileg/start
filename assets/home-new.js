@@ -38,11 +38,21 @@
     else if ('nx' in b.dataset) { var auto = pane.dataset.auto; if (!auto) $('say').textContent = X.log[st]; if (st < 4) go(st + 1); else { done = 5; draw(true); } if (!auto) pane.querySelector('[data-nx],[data-re]').focus({ preventScroll: true }); }
   });
   tabs.forEach(function (b, i) { b.onclick = function () { go(i); }; b.onkeydown = function (ev) { var r = document.documentElement.dir === 'rtl' ? -1 : 1, k = ev.key === 'ArrowRight' ? i + r : ev.key === 'ArrowLeft' ? i - r : ev.key === 'Home' ? 0 : ev.key === 'End' ? 4 : -1; if (ev.key.indexOf('Arrow') && ev.key !== 'Home' && ev.key !== 'End' || k < 0 || k > 4) return; ev.preventDefault(); go(k); tabs[k].focus(); }; });
-  pick($('jInd'), function (b) { ind = +b.dataset.i; done = st = 0; sent = ''; draw(); }); draw();
+  /* المجال واحد لكل أمثلة الصفحة */
+  function setInd(i, from) {
+    ind = i; used = true; done = st = 0; sent = ''; draw(); press($('jInd'), $('jInd').children[i]); all('[data-ind]').forEach(function (s) { s.value = i; }); var d = D.ind[i], sum = d.i.reduce(function (a, x) { return a + x[1]; }, 0), box = [];
+    D.pipe.c.forEach(function (c, k) { c[0] = d.pc[k]; }); C = L.c.map(function (c) { return c.slice(); }); last = -1; board(); studio();
+    D.inb[0][2] = d.q; D.inb[0][4] = d.r; $('iL').children[0].querySelector('small').textContent = d.q; press($('iL'), $('iL').children[0]); msg(0);
+    D.ask[0][2] = fmt(D.fx.ask, d.n, d.t); press($('aQ'), $('aQ').children[0]); ask(0, true);
+    var t = all('.hm-st'); if (t[2]) { t[0].children[1].textContent = fmt(D.fx.sto[0], d.t, d.w); t[1].querySelector('.v').innerHTML = money(sum); t[2].children[1].textContent = D.fx.sto[1].replace('%s', d.q); }
+    [['[data-t]', d.t], ['[data-q]', d.q], ['[data-r]', d.r]].forEach(function (x) { var n = document.querySelector('.hm-scr ' + x[0]); if (n) n.textContent = x[1]; });
+    if (!calm && document.body.animate) [pane, $('sO'), $('pB'), $('iO')].forEach(function (x) { x.animate([{ opacity: .2, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
+  }
+  pick($('jInd'), function (b) { setInd(+b.dataset.i); }); all('[data-ind]').forEach(function (s) { s.onchange = function () { setInd(+s.value); }; }); draw();
 
   /* ---- المحتوى ---- */
-  var vo = D.ar ? 0 : 3, pf = 'linkedin', S = D.sx, MAX = { linkedin: 3000, twitter: 280, instagram: 2200, tiktok: 2200 }, RT = { linkedin: '1.91/1', twitter: '16/9', instagram: '1/1', tiktok: '9/12' };
-  function studio() { var v = D.stu[vo], s = pf === 'linkedin' || pf === 'instagram' ? v[1] : v[2], im = '<div class="hn-im" style="aspect-ratio:' + RT[pf] + '"><span>' + e(S.img) + '</span></div>', tx = '<p class="tx" lang="' + v[0] + '" dir="' + (v[0] === 'ar' ? 'rtl' : 'ltr') + '">' + e(s) + '</p>'; $('sO').innerHTML = '<header><i>' + svg('M12 4l9 16H3z') + '</i><b>' + e(S.name) + '</b>' + D.ico[pf] + '</header>' + (pf === 'instagram' || pf === 'tiktok' ? im + '<div style="height:1rem"></div>' + tx : tx + im) + '<div class="ct">' + n(s.length) + ' ' + e(S.of) + ' ' + n(MAX[pf]) + ' ' + e(S.chars) + '</div>'; }
+  var used = false, vo = D.ar ? 0 : 3, pf = 'linkedin', S = D.sx, MAX = { linkedin: 3000, twitter: 280, instagram: 2200, tiktok: 2200 }, RT = { linkedin: '1.91/1', twitter: '16/9', instagram: '1/1', tiktok: '9/12' };
+  function studio() { var d = D.ind[ind], q = used ? (vo === 0 || vo === 3 ? (vo === 3) === !D.ar ? d.p : '' : d.v[vo - 1]) : '', v = q ? [vo === 3 ? 'en' : 'ar', q, q] : D.stu[vo], s = pf === 'linkedin' || pf === 'instagram' ? v[1] : v[2], im = '<div class="hn-im" style="aspect-ratio:' + RT[pf] + '"><span>' + e(q ? d.n : S.img) + '</span></div>', tx = '<p class="tx" lang="' + v[0] + '" dir="' + (v[0] === 'ar' ? 'rtl' : 'ltr') + '">' + e(s) + '</p>'; $('sO').innerHTML = '<header><i>' + svg('M12 4l9 16H3z') + '</i><b>' + e(S.name) + '</b>' + D.ico[pf] + '</header>' + (pf === 'instagram' || pf === 'tiktok' ? im + '<div style="height:1rem"></div>' + tx : tx + im) + '<div class="ct">' + n(s.length) + ' ' + e(S.of) + ' ' + n(MAX[pf]) + ' ' + e(S.chars) + '</div>'; }
   pick($('sV'), function (b) { vo = +b.dataset.i; studio(); }); pick($('sP'), function (b) { pf = b.dataset.p; studio(); }); pick($('sD'), function (b) { $('sS').textContent = fmt(S.set, b.dataset.n); }); $('sS').textContent = S.pick; studio();
 
   /* ---- المبيعات ---- */

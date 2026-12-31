@@ -72,8 +72,17 @@ $ind = [
         'p' => $l("الشحنة المتأخرة تكلّف أكثر من أجرة النقل.\n\nما نرسله للعميل مع كل رحلة:\n• وقت الانطلاق\n• موقع الشاحنة\n• صورة إثبات التسليم", "A late shipment costs more than the freight.\n\nWhat our customers get with every trip:\n• Departure time\n• Truck location\n• Photo proof of delivery"),
         'a' => $l('مديرو سلاسل الإمداد', 'Supply chain managers'), 'q' => $l('هل يمكن تتبع الشحنات؟', 'Can we track shipments?'), 'r' => $l('نعم، يصلك رابط تتبع مع كل رحلة وصورة إثبات عند التسليم. هل ترغب في رحلة تجريبية؟', 'Yes. You get a tracking link with each trip and a photo on delivery. Would you like a trial run?'), 'i' => [[$l('نقل شهري', 'Monthly transport'), 240000], [$l('تخزين مؤقت', 'Short-term storage'), 60000], [$l('تأمين الحمولة', 'Cargo insurance'), 18000]]],
 ];
+/* بقية الأمثلة حسب المجال: [منشور بالسعودي، منشور بالمصري] ثم أسماء العملاء الخمسة */
+$indX = [
+    [["إذا وقفت الشبكة ساعة، وقف الفريق كله.\n\nقبل لا تختار مورد شبكتك اسأله:\n• مين يرد علي بعد التشغيل؟\n• كم ياخذ تبديل القطعة؟\n• المخططات لي ولا لكم؟", "لو الشبكة وقعت ساعة، الفريق كله بيقف.\n\nقبل ما تختار مورد شبكتك اسأله:\n• مين هيرد عليا بعد التشغيل؟\n• تغيير القطعة بياخد قد إيه؟\n• الرسومات بتاعتي ولا بتاعتكم؟"], [$l('شركة نقل', 'Transport company'), $l('مجموعة عيادات', 'Clinic group'), $l('مصنع أغذية', 'Food factory'), $l('مكتب هندسي', 'Engineering office'), $l('سلسلة مقاهٍ', 'Café chain')]],
+    [["إجازة الصيف قصيرة، وترميم المدرسة ما ينتظر.\n\nكذا نقسم الشغل على ثمانية أسابيع:\n• أسبوعين كهرباء وسباكة\n• أربعة تشطيبات\n• أسبوعين اختبار وتسليم", "إجازة الصيف قصيرة، وترميم المدرسة مش هيستنى.\n\nبنقسم الشغل على تمن أسابيع كده:\n• أسبوعين كهربا وسباكة\n• أربعة تشطيبات\n• أسبوعين اختبار وتسليم"], [$l('مدارس أهلية', 'Private schools'), $l('مجمع سكني', 'Residential compound'), $l('فندق', 'Hotel'), $l('مستودعات', 'Warehouses'), $l('مركز تجاري', 'Shopping center')]],
+    [["جهاز التعقيم ما ينشرى بالسعر بس.\n\nقبل الشراء شيّك على:\n• سعة الدورة مقابل شغلك اليومي\n• قطع الغيار متوفرة داخل المملكة؟\n• تدريب الفريق", "جهاز التعقيم مايتشتريش بالسعر بس.\n\nقبل ما تشتري راجع:\n• سعة الدورة قصاد شغلك اليومي\n• قطع الغيار موجودة ولا لأ؟\n• تدريب الفريق"], [$l('مستشفى خاص', 'Private hospital'), $l('عيادات أسنان', 'Dental clinics'), $l('مختبر تحاليل', 'Medical lab'), $l('مركز تأهيل', 'Rehab center'), $l('مجمع طبي', 'Medical center')]],
+    [["الشحنة المتأخرة تكلفك أكثر من أجرة النقل.\n\nاللي نرسله للعميل مع كل رحلة:\n• وقت الانطلاق\n• موقع الشاحنة\n• صورة إثبات التسليم", "الشحنة المتأخرة بتكلفك أكتر من أجرة النقل.\n\nاللي بنبعته للعميل مع كل رحلة:\n• وقت التحرك\n• مكان العربية\n• صورة إثبات التسليم"], [$l('متجر إلكتروني', 'Online store'), $l('موزع مواد غذائية', 'Food distributor'), $l('مصنع بلاستيك', 'Plastics factory'), $l('شركة أثاث', 'Furniture company'), $l('سلسلة صيدليات', 'Pharmacy chain')]],
+];
+foreach ($indX as $i => $x) { $ind[$i]['v'] = $x[0]; $ind[$i]['pc'] = $x[1]; }
+$pick = function () use ($ind, $l) { ?><label class="hm-ind"><span><?= e($l('المثال لمجال', 'Example for')) ?></span><select data-ind><?php foreach ($ind as $i => $x): ?><option value="<?= $i ?>"><?= e($x['n']) ?></option><?php endforeach; ?></select></label><?php }; // يبدّل كل أمثلة الصفحة معًا
 $steps = [['find', $l('اكتشف', 'Find')], ['make', $l('اصنع', 'Create')], ['grow', $l('روّج', 'Promote')], ['talk', $l('تواصل', 'Talk')], ['sell', $l('بِع', 'Sell')]];
-$D = ['ind' => $ind, 'cur' => $sar, 'ar' => $ar, 'x' => [
+$D = ['fx' => ['sto' => [$l('منافسة جديدة تطابق نشاطك: %1$s، %2$s.', 'A new tender that fits your business: %1$s, %2$s.'), $l('فتح العميل العرض وسأل: «%s» والرد المقترح جاهز.', 'The customer opened it and asked: “%s” A suggested reply is ready.')], 'ask' => $l('ثلاث منافسات تطابق نشاطك في %1$s. أقربها «%2$s»، فابدأ بها.', 'Three tenders match your business in %1$s. The nearest is “%2$s”, so start there.')], 'ind' => $ind, 'cur' => $sar, 'ar' => $ar, 'x' => [
     'fit' => $l('أسباب المطابقة', 'Why it fits'), 'close' => $l('تُغلق بعد', 'Closes in'), 'days' => $l('يومًا', 'days'), 'days2' => $l('أيام', 'days'), 'city' => $l('المدينة', 'City'), 'buyer' => $l('الجهة', 'Buyer'), 'gov' => $l('جهة حكومية', 'Government entity'),
     'b' => [$l('أضفها إلى الفرص', 'Add to opportunities'), $l('جدول المنشور', 'Schedule the post'), $l('أرسل للموافقة', 'Send for approval'), $l('أرسل الرد', 'Send the reply'), $l('موافقة العميل على العرض', 'Customer accepts the quote')], 'again' => $l('ابدأ من جديد', 'Start again'),
     'log' => [$l('أُضيفت المنافسة إلى الفرص', 'Tender added to opportunities'), $l('جُدول منشور على LinkedIn', 'LinkedIn post scheduled'), $l('أُرسلت الحملة لموافقة المدير', 'Campaign sent to the manager for approval'), $l('أُرسل الرد وسُجّل عميل جديد', 'Reply sent and new lead recorded'), $l('وافق العميل على العرض', 'Customer accepted the quote')], 'who' => [$l('المنافسات', 'Tenders'), $l('المحتوى', 'Content'), $l('الإعلانات', 'Ads'), $l('الرسائل', 'Inbox'), $l('المبيعات', 'Sales')], 'wait' => $l('لم تبدأ بعد', 'Not started'), 'now' => $l('الآن', 'Now'),
@@ -123,10 +132,11 @@ $nets = array_values(array_intersect(['facebook', 'instagram', 'linkedin', 'twit
 $D['ico'] = []; foreach (['instagram', 'facebook', 'linkedin', 'twitter', 'tiktok', 'whatsapp'] as $k) $D['ico'][$k === 'whatsapp' ? 'w' : $k] = platform_icon($k, 'hn-pi');
 $title = $l('نظام تشغيل نمو الأعمال بالذكاء الاصطناعي', 'AI-Powered Business Growth OS'); $desc = $l('منصة موحدة لاكتشاف الفرص، وصناعة المحتوى، وإدارة التسويق، والتواصل مع العملاء، وتحويل الفرص إلى مبيعات.', 'One platform to find opportunities, create content, manage marketing, talk to customers and turn opportunities into sales.');
 $logo = function (int $h) use ($siteName) { return ($b = brand_logo($h)) !== '' ? $b : '<b>' . e($siteName) . '</b>'; };
-$form = function (string $id) use ($l, $ar) { ?>
+$form = function (string $id) use ($l, $ar, $ic) { ?>
   <form <?= $id === 'a' ? 'id="start" ' : '' ?>class="hn-form" method="post" action="<?= e(url('grow')) ?>" enctype="multipart/form-data"><?= csrf_field() ?>
     <div class="hn-url"><label for="hu-<?= $id ?>"><?= e($l('رابط موقع شركتك', 'Your company website')) ?></label><input id="hu-<?= $id ?>" name="u" required maxlength="300" dir="ltr" inputmode="url" autocomplete="url" placeholder="yourcompany.com"><button><?= e($l('حلّل شركتي مجانًا', 'Analyze my company free')) ?></button></div>
-    <?php if ($id === 'a'): ?><details class="hn-more"><summary><?= e($l('السوق واللغة وملف الشركة', 'Market, language and company file')) ?></summary><div>
+    <?php if ($id === 'a'): ?><div class="hm-look" id="look" hidden><button type="button" id="lookB" data-busy="<?= e($l('نقرأ ألوان موقعك…', 'Reading your site colors…')) ?>" data-err="<?= e($l('تعذرت قراءة الموقع الآن.', 'We could not read the site right now.')) ?>" data-on="<?= e($l('هذه الصفحة بألوان %s', 'This page now wears the colors of %s')) ?>"><?= $ic('M12 3a9 9 0 100 18c1.5 0 2-1 1.5-2.2-.6-1.4.3-2.8 1.8-2.8H17a4 4 0 004-4c0-5-4-9-9-9zM7.5 11h.01M11 7h.01M16 9h.01') ?><span><?= e($l('شاهد الصفحة بألوان شركتك', 'See this page in your colors')) ?></span></button><button type="button" id="lookX" hidden><?= e($l('العودة إلى ألوان ungiz', 'Back to ungiz colors')) ?></button><p id="lookS" role="status"></p></div>
+    <details class="hn-more"><summary><?= e($l('السوق واللغة وملف الشركة', 'Market, language and company file')) ?></summary><div>
       <div><span class="hn-lb"><?= e(t('السوق المستهدف')) ?></span><?= grow_country_picker('SA', 'light') ?></div>
       <div><label class="hn-lb" for="hl"><?= e(t('لغة التقرير')) ?></label><select id="hl" name="l"><?php foreach (grow_langs() as $k => $v): ?><option value="<?= e($k) ?>"<?= $k === ($ar ? 'ar' : 'en') ? ' selected' : '' ?>><?= e($v[0]) ?></option><?php endforeach; ?></select></div>
       <div><label class="hn-lb" for="hf"><?= e($l('ملف الشركة (اختياري)', 'Company file (optional)')) ?></label><input id="hf" type="file" name="f" accept=".pdf,.docx,.pptx,.txt" data-msg="<?= e(t('حجم الملف أكبر من 15 ميجابايت.')) ?>"></div>
@@ -141,7 +151,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <?php if ($hb): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName . ' · ' . $title) ?>"><meta property="og:description" content="<?= e($desc) ?>">
 <script>document.documentElement.classList.add('js');</script>
-<link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-motion.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/motion.css')) ?>">
+<link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-motion.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-scenes.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/motion.css')) ?>">
 <?= grow_picker_css() ?>
 <noscript><style>#studio,#sales,#inbox,#assistant,#journey{display:none}</style></noscript>
 </head>
@@ -186,6 +196,27 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <ol><?php foreach ($sto as $x): ?><li class="hm-st"><b><?= e($x[0]) ?></b><p><?= e($x[1]) ?></p><span class="v"><?= e($x[2]) ?></span><p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p></li><?php endforeach; ?></ol>
 </div></section>
 
+<section class="hm-in" id="inside" aria-labelledby="h-in"><div class="hm-pin hn-w">
+  <h2 id="h-in"><?= e($l('كل شركتك في شاشة واحدة', 'Your whole company on one screen')) ?></h2>
+  <div class="hm-cam"><div class="hm-scr" aria-hidden="true"><div class="hm-bar"><i></i><i></i><i></i><b></b></div><div class="hm-ui">
+    <nav><?php foreach (['find', 'make', 'grow', 'talk', 'sell', 'ai'] as $k): ?><span><?= $ic($P[$k]) ?><em><?= e($pil[$k]) ?></em></span><?php endforeach; ?></nav>
+    <div class="hm-g">
+      <div class="hm-c" data-f="0"><small><?= e($l('فرصة اليوم', 'Today’s opportunity')) ?></small><b data-t><?= e($ind[0]['t']) ?></b><span class="hn-tg"><?= $ic($P['sell']) ?><?= e($l('تناسب نشاطك', 'Fits your business')) ?></span></div>
+      <div class="hm-c" data-f="1"><small><?= e($l('ينتظر ردك', 'Waiting for your reply')) ?></small><p class="hn-bb" data-q><?= e($ind[0]['q']) ?></p><p class="hn-bb me" data-r><?= e($ind[0]['r']) ?></p></div>
+      <div class="hm-c w" data-f="2"><small><?= e($l('المبيعات حسب المصدر', 'Sales by source')) ?></small><div class="hm-br"><?php foreach ([[$l('واتساب', 'WhatsApp'), 88], [$l('منافسة', 'Tender'), 70], [$l('إعلان', 'Ad'), 52], [$l('الموقع', 'Website'), 34]] as $x): ?><span><em><?= e($x[0]) ?></em><i style="--p:<?= $x[1] ?>%"></i></span><?php endforeach; ?></div></div>
+    </div></div></div></div>
+  <ol class="hm-cap"><?php foreach ([[$l('تبدأ يومك بالفرصة الأنسب', 'Start with the best opportunity'), $l('المنافسات والشركات مرتبة حسب مطابقتها لنشاطك.', 'Tenders and companies ranked by how well they fit.')], [$l('ترد من المكان نفسه', 'Reply from the same place'), $l('الرسالة والرد المقترح وسجل العميل معًا.', 'The message, a suggested reply and the customer record together.')], [$l('وترى ما الذي جلب البيع', 'See what brought the sale'), $l('كل صفقة مرتبطة بمصدرها.', 'Every deal is tied to its source.')]] as $x): ?><li><b><?= e($x[0]) ?></b><span><?= e($x[1]) ?></span></li><?php endforeach; ?></ol>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
+</div></section>
+
+<section class="hn-soft" id="compare"><div class="hn-w hn-sec">
+  <h2><?= e($l('العميل نفسه، قبل ungiz وبعده', 'The same customer, before and after ungiz')) ?></h2><p class="hn-lead"><?= e($l('اسحب الخط لترى الفرق.', 'Drag the line to see the difference.')) ?></p>
+  <div class="hm-ba" id="ba"><div class="hm-bf"><h3><?= e($l('قبل', 'Before')) ?></h3><ul><?php foreach ([['WhatsApp', $l('أحمد: وين وصل العرض؟', 'Ahmed: any news on the quote?')], ['Excel', $l('أسعار_نهائي_معدل_7.xlsx', 'prices_final_edited_7.xlsx')], [$l('البريد', 'Email'), $l('رد: رد: رد: عرض السعر', 'Re: Re: Re: Quote')], [$l('ورقة', 'Sticky note'), $l('اتصل بأحمد؟ أو سعد؟', 'Call Ahmed? Or Saad?')], [$l('مجموعة الفريق', 'Team chat'), $l('مين متابع أحمد؟', 'Who is following up with Ahmed?')]] as $x): ?><li><small><?= e($x[0]) ?></small><?= e($x[1]) ?></li><?php endforeach; ?></ul></div>
+    <div class="hm-af"><h3><?= e($l('بعد', 'After')) ?></h3><div class="hm-rec"><b><?= e($l('أحمد', 'Ahmed')) ?></b><span class="hn-tg"><?= e($l('عرض سعر', 'Quoted')) ?></span><dl><?php foreach ([[$l('المسؤول', 'Owner'), $l('سارة', 'Sara')], [$l('آخر ما حدث', 'Latest'), $l('فتح العرض صباح اليوم', 'Opened the quote this morning')], [$l('الخطوة التالية', 'Next step'), $l('اتصال اليوم 2 ظهرًا', 'Call today at 2 PM')], [$l('كل الرسائل', 'All messages'), $l('واتساب والبريد في السجل نفسه', 'WhatsApp and email in one record')]] as $x): ?><dt><?= e($x[0]) ?></dt><dd><?= e($x[1]) ?></dd><?php endforeach; ?></dl></div></div>
+    <input type="range" min="0" max="100" value="50" aria-label="<?= e($l('مقدار ما يظهر من «بعد»', 'How much of “after” is shown')) ?>"><i class="hm-hd" aria-hidden="true"><?= $ic('M9 6l-6 6 6 6M15 6l6 6-6 6') ?></i></div>
+  <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
+</div></section>
+
 <section class="hn-w hn-sec hn-two" id="market">
   <div><h2><?= e($l('اعرف أين ينفق السوق قبل أن تتحرك', 'See where the market is spending before you move')) ?></h2>
     <p><?= e($l('منافسات مفتوحة وعقود مرساة ومؤشرات إنفاق ومتابعة للمنافسين، مرتبطة بنشاط شركتك.', 'Open tenders, awarded contracts, spending indicators and competitor tracking, tied to what your company does.')) ?></p>
@@ -196,7 +227,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 </section>
 
 <section class="hn-soft" id="studio"><div class="hn-w hn-sec">
-  <h2><?= e($l('فكرة واحدة، ونص يناسب كل منصة', 'One idea, with the right text for each platform')) ?></h2><p class="hn-lead"><?= e($l('غيّر اللهجة والمنصة، ثم اختر يوم النشر.', 'Change the voice and platform, then pick a day to publish.')) ?></p>
+  <h2><?= e($l('فكرة واحدة، ونص يناسب كل منصة', 'One idea, with the right text for each platform')) ?></h2><p class="hn-lead"><?= e($l('غيّر اللهجة والمنصة، ثم اختر يوم النشر.', 'Change the voice and platform, then pick a day to publish.')) ?></p><?php $pick(); ?>
   <div class="hn-stu"><div>
       <h3><?= e($l('اللغة واللهجة', 'Language and dialect')) ?></h3><div class="hn-seg" id="sV" role="group" aria-label="<?= e($l('اللغة واللهجة', 'Language and dialect')) ?>"><?php foreach ([$l('فصحى', 'Standard Arabic'), $l('سعودي', 'Saudi'), $l('مصري', 'Egyptian'), 'English'] as $i => $n): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i === ($ar ? 0 : 3) ? 'true' : 'false' ?>"><?= e($n) ?></button><?php endforeach; ?></div>
       <h3><?= e($l('المنصة', 'Platform')) ?></h3><div class="hn-seg" id="sP" role="group" aria-label="<?= e($l('المنصة', 'Platform')) ?>"><?php foreach (['linkedin' => 'LinkedIn', 'twitter' => 'X', 'instagram' => 'Instagram', 'tiktok' => 'TikTok'] as $k => $n): ?><button type="button" data-p="<?= $k ?>" aria-pressed="<?= $k === 'linkedin' ? 'true' : 'false' ?>"><?= $D['ico'][$k] ?><?= $n ?></button><?php endforeach; ?></div>
@@ -206,13 +237,13 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 </div></section>
 
 <section class="hn-w hn-sec" id="sales">
-  <h2><?= e($l('اعرف أي تسويق يأتي بصفقات', 'See which marketing brings in deals')) ?></h2><p class="hn-lead"><?= e($l('اسحب العميل إلى مرحلته التالية أو اضغط السهم، وشاهد من أين تأتي المبيعات.', 'Drag a lead to its next stage or press the arrow, and see where sales come from.')) ?></p>
+  <h2><?= e($l('اعرف أي تسويق يأتي بصفقات', 'See which marketing brings in deals')) ?></h2><p class="hn-lead"><?= e($l('اسحب العميل إلى مرحلته التالية أو اضغط السهم، وشاهد من أين تأتي المبيعات.', 'Drag a lead to its next stage or press the arrow, and see where sales come from.')) ?></p><?php $pick(); ?>
   <div class="hn-pipe" id="pB"></div><div class="hn-src" id="pS" aria-live="polite"></div>
   <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
 </section>
 
 <section class="hn-soft" id="inbox"><div class="hn-w hn-sec">
-  <h2><?= e($l('رد من ملفات شركتك، لا من التخمين', 'Replies from your company files, not guesses')) ?></h2><p class="hn-lead"><?= e($l('اختر رسالة لترى كيف تُصنَّف، وما الرد المقترح، ومصدره.', 'Pick a message to see how it is sorted, the suggested reply and where it came from.')) ?></p>
+  <h2><?= e($l('رد من ملفات شركتك، لا من التخمين', 'Replies from your company files, not guesses')) ?></h2><p class="hn-lead"><?= e($l('اختر رسالة لترى كيف تُصنَّف، وما الرد المقترح، ومصدره.', 'Pick a message to see how it is sorted, the suggested reply and where it came from.')) ?></p><?php $pick(); ?>
   <div class="hn-inb"><div id="iL" role="group" aria-label="<?= e($l('الرسائل', 'Messages')) ?>"><?php foreach ($D['inb'] as $i => $m): ?><button type="button" data-i="<?= $i ?>" aria-pressed="<?= $i ? 'false' : 'true' ?>"><?= $D['ico'][$m[0]] ?><span><b><?= e($m[1]) ?></b><small><?= e($m[2]) ?></small></span></button><?php endforeach; ?></div><div id="iO" aria-live="polite"></div></div>
   <p class="hn-ex"><?= e($l('مثال توضيحي ببيانات غير حقيقية', 'Illustrative example, not real data')) ?></p>
 </div></section>
@@ -248,7 +279,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
   <div><h3><?= e(t('الحساب')) ?></h3><a href="<?= e(url('login')) ?>"><?= e(t('دخول')) ?></a><?php if ($canReg): ?><a href="<?= e(url('register')) ?>"><?= e($l('إنشاء حساب', 'Sign up')) ?></a><?php endif; ?><a href="<?= e(url('forgot')) ?>"><?= e(t('نسيت كلمة المرور؟')) ?></a></div>
 </div><div class="hn-fe"><span>© <?= date('Y') ?> <?= e($siteName) ?></span><a class="pwf" href="https://navid.sa" target="_blank" rel="noopener" dir="ltr" aria-label="Powered by Navid"><span>Powered by</span><img class="pw-l" src="<?= e(base_url()) ?>/assets/navid-d.png" width="55" height="26" alt="" loading="lazy"><img class="pw-d" src="<?= e(base_url()) ?>/assets/navid-w.png" width="55" height="26" alt="" loading="lazy"></a></div></div></footer>
 <script type="application/json" id="hd"><?= json_encode($D, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-<?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/home-motion.js', 'assets/motion.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
+<?php foreach (['assets/home-new.js', 'assets/home-3d-scene.js', 'assets/home-3d.js', 'assets/home-scenes.js', 'assets/home-motion.js', 'assets/motion.js', 'assets/app.js'] as $f): ?><script src="<?= e($v($f)) ?>" defer></script>
 <?php endforeach; ?>
 </body>
 </html>
