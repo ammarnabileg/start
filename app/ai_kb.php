@@ -677,6 +677,8 @@ function kb_office(string $path, string $ext): string
 {
     $z = new ZipArchive();
     if ($z->open($path) !== true) throw new Exception(t('الملف تالف أو غير مقروء.'));
+    $sz = 0; for ($i = 0; $i < $z->numFiles; $i++) if (($e = $z->statIndex($i)) && preg_match('~^(word/document|ppt/slides/slide\d+|xl/(sharedStrings|worksheets/sheet\d+))\.xml$~', $e['name'])) $sz += (int)$e['size'];
+    if ($sz > 80 * 1048576) { $z->close(); throw new Exception(t('محتوى الملف كبير جدًا. قسّمه إلى ملفات أصغر.')); }
     $parts = [];
     if ($ext === 'docx') {
         $xml = (string)$z->getFromName('word/document.xml');
