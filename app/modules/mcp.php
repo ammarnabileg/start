@@ -1099,6 +1099,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             [$f, $t] = ads_date_range($days);
             try { $camps = ads_campaigns($z, ['fromDate' => $f, 'toDate' => $t, 'limit' => 100])['campaigns'] ?? []; }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
+            if (($al = ads_allowed_ids($z)) !== null) $camps = array_values(array_filter($camps, function ($c) use ($al) { return in_array((string)($c['platformAdAccountId'] ?? ''), $al, true); })); // حسابات العضو وحدها
             if (!$camps) return $text(['window_days' => (int)$days, 'campaigns' => [], 'note' => t('لا حملات في هذه الفترة.')]);
             $rows = []; $tot = []; $tI = 0; $tC = 0;
             foreach ($camps as $c) { $m = (array)($c['metrics'] ?? []); $cur = (string)($c['currency'] ?? ''); $res = ads_results($m);

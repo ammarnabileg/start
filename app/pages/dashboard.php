@@ -50,7 +50,7 @@ if (($_GET['ajax'] ?? '') === 'todo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 if (($_GET['ajax'] ?? '') === 'ads') {
     header('Content-Type: text/html; charset=utf-8');
     if (!$z || !can('ads.view') || !module_enabled('ads')) exit;
-    $ck = 'dash_ads_' . (int)ws('id') . '_' . lang(); // كان بيتحفظ HTML بلغة واحدة: الكارت كان بيظهر إنجليزي جوه الواجهة العربي
+    $acA = acc_allowed(); $ck = 'dash_ads_' . (int)ws('id') . '_' . lang() . ($acA === null ? '' : '_' . md5(json_encode($acA))); // كان بيتحفظ HTML بلغة واحدة: الكارت كان بيظهر إنجليزي جوه الواجهة العربي
     if (!empty($_SESSION['dash_ads_force'])) { unset($_SESSION['dash_ads_force']); $z->freshen(); } // المحفوظ يُلغى، والطلبان يبقيان متوازيين
     if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 300) { echo $_SESSION[$ck]['h']; exit; }
     $today = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d');
@@ -66,9 +66,11 @@ if (($_GET['ajax'] ?? '') === 'ads') {
         error_log('dashboard ads: ' . $ex->getMessage()); echo '<div class="px-5 pb-5 text-sm text-ink-500">' . e(t('تعذّر تحميل أرقام الإعلانات الآن.')) . ' <button type="button" class="link" data-ads-again>' . e(t('إعادة المحاولة')) . '</button></div>'; exit; // النص الأصلي بلغة واحدة ويذكر اسم الخدمة: للسجل فقط
     }
     $camps = $wk['campaigns'] ?? []; if (!$fx) ads_names_put($camps);
+    $snV = mi_cache_get('adsp.' . (int)ws('id'), 90 * 86400) ?: []; $strip = $snV && array_key_last($snV) >= date('Y-m-d', strtotime($today . ' -1 day')); // كان الشريط يعرض إنفاق الأسبوع عند فتح الصفحة
+    if (!$fx) home_spend_snap(array_filter(array_reduce($camps, function ($o, $c) { $k = (string)($c['currency'] ?? ''); $o[$k] = ($o[$k] ?? 0) + (float)($c['metrics']['spend'] ?? 0); return $o; }, [])), (int)array_sum(array_map(function ($c) { return ads_results($c['metrics'] ?? []); }, $camps))); // لقطة الشركة كلها، قبل قصر البطاقة على حسابات العضو
+    if (($al = ads_allowed_ids($z)) !== null) { $mineC = function ($c) use ($al) { return in_array((string)($c['platformAdAccountId'] ?? ''), $al, true); }; $camps = array_values(array_filter($camps, $mineC)); $td['campaigns'] = array_values(array_filter($td['campaigns'] ?? [], $mineC)); }
     $sum = function (array $list, string $k) { $o = []; foreach ($list as $c) { $cur = (string)($c['currency'] ?? ''); $o[$cur] = ($o[$cur] ?? 0) + (float)($c['metrics'][$k] ?? 0); } return array_filter($o); };
     $todaySpend = $sum($td['campaigns'] ?? [], 'spend'); $weekSpend = $sum($camps, 'spend');
-    if (!$fx) home_spend_snap($weekSpend, (int)array_sum(array_map(function ($c) { return ads_results($c['metrics'] ?? []); }, $camps)));
     $active = count(array_filter($camps, function ($c) { return ($c['status'] ?? '') === 'active'; }));
     $res = 0; foreach ($camps as $c) $res += ads_results($c['metrics'] ?? []);
     // محتاجة انتباهك (نفس قواعد صفحة الحملات)
@@ -88,7 +90,7 @@ if (($_GET['ajax'] ?? '') === 'ads') {
         <?php if (can('ads.spend')): ?> <a href="<?= e(url('ad_builder')) ?>" class="link"><?= e(t('اعمل حملة')) ?></a><?php endif; ?></div>
     <?php else: ?>
       <div class="dash-am px-5">
-        <?php foreach (array_filter([[t('صرف النهارده'), $money($todaySpend)], acc_allowed() !== null || count($weekSpend) > 1 ? [t('صرف آخر 7 أيام'), $money($weekSpend)] : null, [t('النتايج آخر 7 أيام'), [ads_num($res)]]]) as [$l, $vs]): /* إنفاق الأسبوع في شريط الأرقام، ويظهر هنا لمن لا يراه هناك */ ?>
+        <?php foreach (array_filter([[t('صرف النهارده'), $money($todaySpend)], $acA !== null || !$strip || count($weekSpend) > 1 ? [t('صرف آخر 7 أيام'), $money($weekSpend)] : null, [t('النتايج آخر 7 أيام'), [ads_num($res)]]]) as [$l, $vs]): /* إنفاق الأسبوع في شريط الأرقام، ويظهر هنا لمن لا يراه هناك */ ?>
           <div class="rounded-xl bg-ink-50 p-3 min-w-0"><div class="text-[11px] text-ink-500"><?= e($l) ?></div>
             <?php foreach ($vs as $i => $v): ?><div class="tabular-nums <?= count($vs) > 1 ? 'text-xs font-medium text-ink-800' : 'font-semibold text-ink-900' ?> <?= $i ? '' : 'mt-1' ?>" dir="ltr" style="text-align:start"><?= e($v) ?></div><?php endforeach; ?></div>
         <?php endforeach; ?>

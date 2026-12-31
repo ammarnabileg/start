@@ -6,6 +6,9 @@ $canReg = setting('allow_signup', '1') === '1' && setting('maintenance', '0') !=
 if (!$GC['on']) redirect(url($me ? 'dashboard' : 'home'));
 $CTRY = grow_countries(); $LANGS = grow_langs(); $who = $me ? 'u' . $me['id'] : client_ip();
 $G = is_array($_SESSION['grow'] ?? null) && isset($_SESSION['grow']['v3']) ? $_SESSION['grow'] : null; // v3: صيغة التقرير الحالية
+if ($me && !$G && ($kp = gr_kept((int)$me['id']))) { $G = $_SESSION['grow'] = $kp[0]; $_SESSION['grow_kept'] = md5($me['id'] . '|' . json_encode($G, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); } // دخل من جديد: تقريره المحفوظ
+elseif ($me && $G) gr_keep((int)$me['id'], $G);
+$wsOk = $me && ($cw = current_workspace()) && (!empty($cw['__admin_enter']) || ws_access_state($cw)['ok']); // الصفحة عامة فلا تمر على بوابة الوصول: النقل لشركة مفعّلة فقط
 if ($G) $G = gr_clean($G); // التقارير المحفوظة من قبل وأسماء المنافسات والعقود أيضًا: بلا شرطة طويلة في أي مكان من الصفحة
 if ($G) foreach ($G['ppl'] as $i => $l) if (!isset($l[0]['em'])) unset($G['ppl'][$i]); // نتيجة فارغة أو قديمة الصيغة: تُطلب من جديد عند فتح الشركة
 
@@ -42,10 +45,10 @@ $peopleHtml = function (int $ci, ?string $e) use (&$G, $reg, $canReg): string {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['look'])) grow_look_send((string)$who); // ألوان موقع الزائر للصفحة الرئيسية
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) { // العضو ينقل التقرير إلى شركته المفتوحة
-    $wid = $me && current_workspace() ? (int)ws('id') : 0; $kb = isset($_POST['kb']) && $wid && can('knowledge.manage'); $co2 = isset($_POST['cos']) && $wid && can('crm.manage') && module_enabled('crm');
+    $wid = $wsOk ? (int)ws('id') : 0; $kb = isset($_POST['kb']) && $wid && can('knowledge.manage'); $co2 = isset($_POST['cos']) && $wid && can('crm.manage') && module_enabled('crm');
     if (!$G) { flash('error', t('انتهت الجلسة. أعد التحليل.')); redirect(url('grow')); }
     if (!empty($_SESSION['impersonator']) || (!$kb && !$co2)) { flash('error', gr_l('اختر ما تنقله، وتأكد أن لديك صلاحية التعديل في هذه الشركة.', 'Choose what to add, and make sure you can edit this company.')); redirect(url('grow') . '#save'); }
-    [$n, $c] = gr_import($wid, $G, $kb, $co2); $_SESSION['grow_saved'] = [$wid, $n, $c, $kb, $co2]; redirect(url('grow') . '#save');
+    [$n, $c] = gr_import($wid, $G, $kb, $co2); gr_keep_drop((int)$me['id']); $_SESSION['grow_saved'] = [$wid, $n, $c, $kb, $co2]; redirect(url('grow') . '#save');
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['co'])) {
     $ajax = in_str($_POST, 'ajax', 1) === '1'; $co = in_str($_POST, 'co', 2); $ci = ctype_digit($co) ? (int)$co : -1;
