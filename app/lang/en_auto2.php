@@ -13743,4 +13743,6 @@ Here is your quote: %s
     "افتح الموجز اليومي" => "Open the daily brief",
     "لم أصل إلى المطلوب. ما التصحيح؟" => "I could not get there. What should I correct?",
     "صحّح أو اطلب شيئًا آخر" => "Correct me or ask for something else",
+    "تراسلهم كثيرًا" => "People you email often",
+    "تضيفهم معهم عادةً" => "Usually added with them",
 ];
