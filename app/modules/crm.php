@@ -717,7 +717,7 @@ function crm_sales(int $wid, string $from, string $to, ?int $uid = null, bool $f
         SELECT COALESCE(d.owner_id, l.owner_id, 0) o, d.lead_id, d.value v, d.closed_at at FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'won' AND d.closed_at >= ? AND d.closed_at < ? AND l.pipeline = 'sales'
         UNION ALL
         SELECT COALESCE(l.owner_id, 0), l.id, COALESCE(l.deal_value, 0), l.won_at FROM crm_leads l WHERE l.workspace_id = ? AND l.stage = 'won' AND l.won_at >= ? AND l.won_at < ? AND l.pipeline = 'sales' AND NOT EXISTS (SELECT 1 FROM crm_deals d WHERE d.workspace_id = l.workspace_id AND d.lead_id = l.id)
-    ) s" . ($uid === null ? '' : ' WHERE s.o = ' . $uid . ($free ? ' OR s.o = 0' : '')));
+    ) s" . ($uid === null ? '' : ' WHERE s.o = ' . $uid . ($free && setting('crm_free_mgr_' . $wid, '0') !== '1' ? ' OR s.o = 0' : '')));
     $st->execute([$wid, $from, $to, $wid, $from, $to]);
     return array_map(function ($r) { return [(int)$r[0], (int)$r[1], (float)$r[2], (string)$r[3]]; }, $st->fetchAll(PDO::FETCH_NUM));
 }
@@ -1301,7 +1301,8 @@ function crm_sla_tick(): int
             // اللي عنده أقل عملاء جداد مفتوحين ياخده
             $best = null; $bestN = PHP_INT_MAX;
             foreach ($cands as $u) { $q = db()->prepare("SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND owner_id = ? AND stage = 'new'"); $q->execute([$wid, $u]); $k = (int)$q->fetchColumn(); if ($k < $bestN) { $bestN = $k; $best = $u; } }
-            db()->prepare('UPDATE crm_leads SET owner_id = ?, sla_moved = NOW() WHERE id = ?')->execute([$best, (int)$l['id']]);
+            if (!crm_move_apply([$l], $best, $old)['lead']) continue; // تغيّر مسؤوله الآن
+            db()->prepare('UPDATE crm_leads SET sla_moved = NOW() WHERE id = ?')->execute([(int)$l['id']]);
             crm_act_add((int)$l['id'], 'note', note_list(['↪️ ', note('اتنقل لموظف تاني أوتوماتيك عشان محدش رد في %s ساعة', (int)$c['move_hours'])], ''));
             crm_notify($best, (int)$l['id'], 'moved', ['↪️ %s اتحوّلك (محدش رد عليه في %s ساعة). كلّمه دلوقتي', $l['name'], (int)$c['move_hours']]);
             crm_notify($old, (int)$l['id'], 'moved', ['↪️ %s اتنقل من عندك لموظف تاني لأنه ماتردش عليه', $l['name']]);
