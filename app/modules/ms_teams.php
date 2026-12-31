@@ -46,7 +46,7 @@ function tm_access(int $uid): array
     $m = tm_get($uid); if (!$m) throw new RuntimeException(t('اربط Teams أولًا.'), 401);
     if ((int)$m['exp'] > time()) return $m;
     try { $t = uc_ms_token(['grant_type' => 'refresh_token', 'refresh_token' => $m['refresh'], 'scope' => tm_scope((int)($m['lvl'] ?? 1))], (int)$m['ws']); }
-    catch (Throwable $e) { if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w); if (preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage())) throw new RuntimeException(t('انتهى ربط Teams. أعد ربطه من هذه الصفحة.'), 401); throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')); }
+    catch (Throwable $e) { if (($w = uc_ms_why($e)) !== '') throw new RuntimeException($w, 0, $e); if (preg_match('/invalid_grant|AADSTS(50|65|70)/', $e->getMessage())) throw new RuntimeException(t('انتهى ربط Teams. أعد ربطه من هذه الصفحة.'), 401, $e); throw new RuntimeException(t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.'), 0, $e); }
     unset($GLOBALS['__settings']); if (!tm_get($uid)) throw new RuntimeException(t('اربط Teams أولًا.'), 401); // أُلغي الربط أثناء التجديد
     $m['access'] = $t['access_token']; $m['refresh'] = $t['refresh_token'] ?? $m['refresh']; $m['exp'] = time() + (int)($t['expires_in'] ?? 3600) - 120; tm_put($uid, $m); return $m;
 }
@@ -322,11 +322,11 @@ function tm_watch(int $uid, string $id, string $name, bool $on): array
 /** من صار متاحًا الآن، ويُحذف من الانتظار قبل الإبلاغ فلا يتكرر التنبيه من تبويبين. الطلب يسقط بعد 7 أيام */
 function tm_watch_check(int $uid): array
 {
-    $l = tm_aw($uid); if (!$l || !tm_get($uid)) return ['aw' => [], 'w' => 0]; $o = [];
+    $l = tm_aw($uid); if (!$l || !tm_get($uid)) return ['aw' => [], 'w' => 0]; $o = []; if (mi_cache_get('nuw|' . $uid, 300)) return ['aw' => [], 'w' => count($l)]; // فشلت قبل قليل
     try {
         $p = tm_presence($uid, array_map('strval', array_keys($l)))['p']; $hit = array_filter(array_keys($l), function ($i) use ($p, $l) { return in_array($p[$i] ?? '', ['Available', 'AvailableIdle'], true) || (int)$l[$i]['t'] < time() - 7 * 86400; });
         if ($hit) $l = tm_aw_edit($uid, function ($n) use ($hit, $p, &$o) { foreach ($hit as $i) if (isset($n[$i])) { if (in_array($p[$i] ?? '', ['Available', 'AvailableIdle'], true)) $o[] = ['id' => (string)$i, 'n' => (string)$n[$i]['n']]; unset($n[$i]); } return $n; });
-    } catch (Throwable $e) { error_log('nav_unread: presence'); }
+    } catch (Throwable $e) { mi_cache_put('nuw|' . $uid, 1); nu_log('presence|' . $uid, nu_why($e)); }
     return ['aw' => $o, 'w' => count($l)];
 }
 

@@ -128,7 +128,7 @@ function uc_ms_why(Throwable $e): string { return preg_match('/invalid_client|AA
 function uc_ms_token(array $post, ?int $wid = null): array
 {
     $c = uc_ms_cfg($wid); if ($c['id'] === '' || $c['tenant'] === '') throw new MailException(t('ألغت الشركة تكامل Microsoft الذي رُبط به بريدك. أعد ربط بريدك من «حسابي».')); $ch = net_curl_init('https://login.microsoftonline.com/' . rawurlencode($c['tenant']) . '/oauth2/v2.0/token');
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret']] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['redirect_uri' => uc_ms_redirect(), 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط، وبلا عنوان الموقع: إرساله يُسقط كل ربط قائم إن تغيّر الدومين
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => (int)($GLOBALS['__ms_wait'] ?? 30), CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post + ['client_id' => $c['id'], 'client_secret' => $c['secret']] + (($post['grant_type'] ?? '') === 'refresh_token' ? [] : ['redirect_uri' => uc_ms_redirect(), 'scope' => 'offline_access openid email User.Read Mail.Send Mail.Read']))]); // التجديد يبقى على الصلاحيات الممنوحة عند الربط، وبلا عنوان الموقع: إرساله يُسقط كل ربط قائم إن تغيّر الدومين
     $j = json_decode((string)curl_exec($ch), true) ?: []; curl_close($ch);
     if (empty($j['access_token'])) throw new MailException(t('رفضت Microsoft الربط: %s', (string)($j['error_description'] ?? $j['error'] ?? 'unknown')));
     return $j;
@@ -144,7 +144,7 @@ function uc_ms_say(Throwable $e): string
 function uc_ms_graph(string $method, string $path, string $tok, ?array $body = null): array
 {
     $ch = net_curl_init('https://graph.microsoft.com/v1.0' . $path);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Content-Type: application/json']]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => (int)($GLOBALS['__ms_wait'] ?? 30), CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok, 'Content-Type: application/json']]);
     if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_UNESCAPED_UNICODE));
     $raw = curl_exec($ch); $st = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
     if ($st < 200 || $st >= 300) throw new MailException('Microsoft ' . $st . ': ' . mb_substr((string)$raw, 0, 200));
