@@ -76,14 +76,16 @@ const PERM_FROM = ['content.plan' => 'posts.create', 'content.design' => 'posts.
     'tenders.view' => 'crm.view', 'tenders.manage' => 'crm.manage', 'competitors.view' => 'analytics.view', 'competitors.manage' => 'settings.manage', 'vendors.view' => 'crm.view', 'vendors.edit' => 'crm.view', 'vendors.rfq' => 'crm.view', 'vendors.manage' => 'crm.manage',
     'goals.view' => 'analytics.view', 'goals.manage' => 'settings.manage', 'knowledge.view' => 'ai.use', 'knowledge.manage' => 'settings.manage'];
 /** علامة داخل الدور: حُفظ من النموذج الجديد، فما ليس فيه لم يُمنح */
-const PERM_MARK = '_v3';
+const PERM_MARK = '_v4';
 /** أُضيفت بعد علامة _v2: الأدوار المحفوظة بها تأخذ هذه وحدها من أصلها */
 const PERM_FROM3 = ['crm.export' => 'crm.view'];
+/** وبعد علامة _v3: من يدير العملاء يسحب من بريده، متى فعّلت الشركة الربط بالسحب */
+const PERM_FROM4 = ['mail.pull' => 'crm.manage'];
 function perms_norm($raw): array
 {
     $p = array_values(array_filter(is_array($raw) ? $raw : (array)json_decode((string)$raw, true), 'is_string'));
-    if (!in_array(PERM_MARK, $p, true)) foreach ((in_array('_v2', $p, true) ? [] : PERM_FROM) + PERM_FROM3 as $n => $o) if (in_array($o, $p, true)) $p[] = $n;
-    return array_values(array_unique(array_diff($p, [PERM_MARK, '_v2'])));
+    if (!in_array(PERM_MARK, $p, true)) foreach ((array_intersect(['_v2', '_v3'], $p) ? [] : PERM_FROM) + (in_array('_v3', $p, true) ? [] : PERM_FROM3) + PERM_FROM4 as $n => $o) if (in_array($o, $p, true)) $p[] = $n;
+    return array_values(array_unique(array_diff($p, [PERM_MARK, '_v2', '_v3'])));
 }
 
 function all_permissions(): array
