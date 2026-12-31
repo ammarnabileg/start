@@ -123,9 +123,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $st = $pdo->prepare("SELECT id, email, password_hash, role, status FROM users WHERE email = ?");
         $st->execute([$email]);
         $u = $st->fetch() ?: null;
-        if (!password_check($u, $pass)) {
+        // لوحة مفاتيح الهاتف قد تضيف مسافة في الطرف أو تكتب الأرقام عربية: تُجرَّب الكلمة مصحّحة مرة واحدة
+        $good = password_check($u, $pass); $fix = trim(strtr($pass, array_combine(preg_split('//u', '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', -1, PREG_SPLIT_NO_EMPTY), array_map('strval', array_merge(range(0, 9), range(0, 9))))));
+        if (!$good && $fix !== $pass && $fix !== '' && password_check($u, $fix)) { $good = true; $pass = $fix; }
+        if (!$good) {
             record_failed_attempt($pdo); throttle_hit('acc', $email);
-            flash('error', t('الإيميل أو كلمة السر غلط.'));
+            flash('error', t('البريد أو كلمة المرور غير صحيحة. اضغط رمز العين لتتأكد مما كتبته، أو استعد كلمة المرور.'));
         } elseif (($u['status'] ?? 'active') !== 'active') {
             flash('error', t('الحساب ده موقوف. كلم مدير النظام.'));
         } elseif ($maint && $u['role'] !== 'admin') {

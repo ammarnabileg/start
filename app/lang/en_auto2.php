@@ -13687,4 +13687,5 @@ Here is your quote: %s
     'وضع التنفيذ أمامك: اكتب المهمة ثم اضغط إرسال، وسأنفذها في الصفحة.' => 'Do it live mode: write the task, press send, and I will do it on the page.',
     'لم أجد خطوة أنفذها لهذه المهمة من هذه الصفحة. اكتبها بتفصيل أكثر.' => 'I found no step to do for this task from this page. Write it in more detail.',
     'يبدأ السجل من تاريخ إضافة هذه الميزة. يبقى الجهاز مسجّلًا حتى تخرج منه أو تنهيه من هنا، وجهاز لم يُستخدم منذ سنة يخرج تلقائيًا.' => 'The history starts from the day this feature was added. A device stays signed in until you sign out or end it here. A device unused for a year signs out on its own.',
+    "البريد أو كلمة المرور غير صحيحة. اضغط رمز العين لتتأكد مما كتبته، أو استعد كلمة المرور." => "The email or password is incorrect. Press the eye icon to check what you typed, or reset your password.",
 ];
