@@ -4627,7 +4627,7 @@ input.ui-switch.rl-all:indeterminate{background:rgb(var(--ink-500))}input.ui-swi
 /* الرسائل على الكمبيوتر: العنوان والتبويبات والبحث في صف واحد، وصندوق الكتابة سطر يكبر مع النص، والباقي كله للمحادثة */
 @media(min-width:1024px){
 #main:has(.ib-top)>div{padding-block:.6rem!important}.pg-p #main:has(.ib-top){padding-bottom:0}
-html:has(#ibx) .pg:not(.on){left:var(--ibl,50%)}#ibx [data-live=list]{padding-bottom:4.5rem}
+html:has(#ibx) .pg:not(.on){left:var(--ibl,50%)}#ibx>.card:first-child{height:calc(100% - 3.6rem)!important;min-height:0;align-self:start}
 #main:has(.ib-top) .pg-head{float:inline-start;margin:0!important;margin-inline-end:1rem!important;height:3rem;width:auto!important;display:flex;align-items:center}
 #main:has(.ib-top) .pg-head .pg-t{font-size:1.45rem;line-height:1.3}
 .ib-top{display:flex;align-items:center;gap:.4rem 1rem;margin-bottom:.6rem;min-height:3rem}
@@ -4656,7 +4656,7 @@ html:has(.ib-top~p){--ibt:10.4rem}
 #main:has(#cmx)>div{padding-block:.35rem .6rem!important}.pg-p #main:has(#cmx){padding-bottom:0}#main:has(#cmx) .ver{display:none}
 #main:has(#cmx) .pg-head{margin-bottom:.3rem!important}#main:has(#cmx) .pg-head .pg-t{font-size:1.35rem;line-height:1.3}#main:has(#cmx) .pg-head h1 button{padding-block:.15rem}
 #cmx.mbx-h{height:calc(100dvh - var(--ibt,7rem) - .6rem);min-height:22rem}
-html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx [data-live=list]{padding-bottom:4.5rem}
+html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:calc(100% - 3.6rem)!important;min-height:0;align-self:start}
 #cmx .cmx-hd{height:3.4rem}
 }
 #cmx #replyForm{margin:.5rem .75rem .6rem!important;padding:.3rem!important}
@@ -4676,3 +4676,13 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx [data-live=list]{padding-bo
 .cm-lkm button{width:42px;height:42px;border-radius:50%;font-size:1.35rem;line-height:1;transition:transform .15s}.cm-lkm button:is(:hover,:focus-visible){transform:translateY(-3px) scale(1.15)}.cm-lkm [aria-checked=true]{background:rgb(var(--brand-50));box-shadow:inset 0 0 0 1.5px rgb(var(--brand-500))}
 @keyframes cmlkm{from{opacity:0;transform:translateY(6px) scale(.95)}}@media(prefers-reduced-motion:reduce){.cm-lk.pop .cm-lk-i,.cm-lkm{animation:none}.cm-lkm button{transition:none}}
 #cmx .cm-acts>button.cm-lk{min-height:32px!important}@media(pointer:coarse),(max-width:639px){#cmx .cm-acts>button.cm-lk{min-height:40px!important}}
+/* «من ملف الشركة» داخل خانة الرد: أيقونة في السطر نفسه */
+:is(#cmx #replyForm,#ibx #ibx-compose) .kbp-btn{flex:none;align-self:flex-end;justify-content:center;width:2.4rem;height:2.4rem;padding:0;margin:0 0 .1rem;gap:0;font-size:0;border-radius:10px}
+:is(#cmx #replyForm,#ibx #ibx-compose) .kbp-btn svg{width:18px;height:18px}
+:is(#cmx #replyForm,#ibx #ibx-compose) :has(>.kbp-btn+textarea){display:flex;align-items:flex-end;gap:.25rem}
+:is(#cmx #replyForm,#ibx #ibx-compose) .kbp-btn+textarea{flex:1 1 0!important;width:auto!important;min-width:0!important}
+@media(max-width:1023px){#cmx #replyForm [data-ai-task=reply] span{display:none}#cmx #replyForm>.flex>.relative:not(:has(textarea)):has(>button){display:none}}
+/* الحرف الأول خلف صورة المعلّق: يظهر إن لم تصل الصورة من المنصة */
+.cm-av:has(>img){position:relative}.cm-av:has(>img)::before{content:attr(data-l);position:absolute;top:0;inset-inline-start:0;width:2.25rem;height:2.25rem;border-radius:50%;display:grid;place-items:center;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}.cm-av>img{position:relative;background:none!important}
+#cmx>aside>img{aspect-ratio:auto!important;height:auto;max-height:20rem;object-fit:contain!important;flex:none}
+.cm-av{width:2.25rem;height:2.25rem;flex:none}.cm-av>img{display:block;width:100%!important;height:100%!important}
