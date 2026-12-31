@@ -13787,4 +13787,13 @@ Here is your quote: %s
     'أُزيل من الموردين. تجده في محذوفات صفحة الموردين.' => 'Removed from vendors. Find them in Deleted on the Vendors page.',
     'شركة هذا الشخص لم تعد موجودة. استعد الشركة أولًا.' => 'This person\'s company no longer exists. Restore the company first.',
     'هذا الشخص مسجّل بالفعل في «%s».' => 'This person is already saved under "%s".',
+    "هذه خطتي، وعدد مهامها %s. عدّلها أو احذف منها، ثم ابدأ." => "This is my plan, %s tasks. Edit or remove any, then start.",
+    "ابدأ التنفيذ" => "Start",
+    "احذف المهمة %s" => "Remove task %s",
+    "المهمة %s" => "Task %s",
+    "تستخدم نتيجة المهمة %s" => "Uses the result of task %s",
+    "سأسألك عن قيمة ناقصة هنا" => "I will ask you for a missing value here",
+    "حفظت «%s» للمهام التالية" => "Saved \"%s\" for the next tasks",
+    "اختر المطلوب لأكمل به: %s" => "Choose one to continue with: %s",
+    "لم أصل إلى هذه القيمة من مهمة سابقة: %s. اكتبها لأكمل." => "I did not get this value from an earlier task: %s. Type it so I can continue.",
 ];
