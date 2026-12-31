@@ -41,11 +41,23 @@ use Smalot\PdfParser\PDFObject;
  */
 class Form extends Page
 {
+    private static $formReads = 0;
+
     public function getText(?Page $page = null): string
     {
         $header = new Header([], $this->document);
         $contents = new PDFObject($this->document, $header, $this->content, $this->config);
 
-        return $contents->getText($this);
+        // Local change: keep the open forms on the stack and limit how many are read.
+        $depth = \count(self::$recursionStack);
+        if ($depth > 200 || ++self::$formReads > 5000) {
+            return '';
+        }
+        self::$recursionStack[] = $this->getUniqueId();
+        try {
+            return $contents->getText($this);
+        } finally {
+            array_splice(self::$recursionStack, $depth);
+        }
     }
 }
