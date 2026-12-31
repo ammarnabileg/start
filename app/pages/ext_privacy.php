@@ -14,10 +14,12 @@ $S = [
     [$x('ما نحفظه', 'What we keep'), [
         $x('من تضيفه إلى عملائك أو تكشف بيانات تواصله، وما تختار حفظه من محادثة أو إعلان، يُحفظ في سجل شركتك.', 'People you add to your leads or whose details you reveal, and any conversation or ad you choose to save, are stored in your company\'s records.'),
         $x('الرسائل المرسلة لاقتراح رد لا تُحفظ في سجل العميل.', 'Messages sent for a reply suggestion are not saved to the lead history.'),
+        $x('في أداة «إرسال واتساب»: تُحفظ القوائم والرسائل والنتائج على جهازك. وتُرسل الأرقام إلى حساب شركتك لتصحيحها ومراجعة قائمة «لا تراسل»، وتُسجَّل الرسالة والرد في ملف العميل إن كان مسجلًا.', 'In the WhatsApp sender: lists, messages and results are kept on your device. Numbers go to your company account to be corrected and checked against the do-not-message list, and the message and reply are logged on the customer if they are registered.'),
+        $x('في أداة «إرسال واتساب»: تقرأ الإضافة قائمة محادثاتك الظاهرة داخل متصفحك لمعرفة من وصلته رسالتك ومن ردّ، ولا تُرسل غير ذلك منها.', 'In the WhatsApp sender: the extension reads your visible chat list inside your browser to see who received your message and who replied, and sends nothing else from it.'),
         $x('مفتاح الربط ومكان الأيقونة وحجم اللوحة تُحفظ على جهازك.', 'Your connection key, icon position and panel size are kept on your device.')]],
     [$x('ما لا نفعله', 'What we never do'), [
         $x('لا نبيع بياناتك ولا نستخدمها للإعلانات أو لتقييم الجدارة الائتمانية.', 'We do not sell your data or use it for advertising or creditworthiness.'),
-        $x('لا تنشر الإضافة ولا ترسل رسالة بدلًا منك.', 'The extension does not publish or send a message for you.')]],
+        $x('لا تنشر الإضافة ولا ترسل رسالة من تلقاء نفسها. أداة «إرسال واتساب» ترسل فقط الرسائل التي كتبتها، إلى من اخترتهم، بعد أن تضغط بدء الإرسال.', 'The extension never publishes or sends on its own. The WhatsApp sender only sends the messages you wrote, to the people you chose, after you press Start sending.')]],
     [$x('الحذف وإيقاف الربط', 'Deletion and disconnecting'), [
         $x('احذف العميل من صفحة العملاء، وألغِ المفتاح من صفحة «الربط الخارجي»، وأزل الإضافة من كروم.', 'Delete a lead from the leads page, revoke the key on the External assistant page, and remove the extension from Chrome.'),
         $x('لطلبات الحذف الأخرى، تواصل مع مدير حساب شركتك في المنصة', 'For other deletion requests, contact your company\'s account manager on the platform') . ($ct !== '' ? $x(' أو راسلنا على ', ' or write to ') . $ct : '') . '.']],
