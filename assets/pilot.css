@@ -23,3 +23,5 @@
 .pg-x{animation:pgx .42s cubic-bezier(.2,1.2,.4,1) .55s both}.pg-e button{animation:pgc .34s cubic-bezier(.2,1.2,.4,1) calc(var(--k)*90ms + 720ms) backwards}.pl-bar{animation:plb .4s cubic-bezier(.2,1.2,.4,1)}
 @keyframes pgr{to{--pga:360deg}}@keyframes pgin{from{opacity:0;transform:translateY(24px) scale(.8)}}@keyframes pgt{0%,60%,100%{transform:none}25%{transform:translate(5px,-5px)}42%{transform:scale(.72)}}@keyframes pgo{0%,40%{opacity:0;transform:scale(.3)}50%{opacity:.9}75%,100%{opacity:0;transform:scale(1.7)}}@keyframes pgx{from{opacity:0;transform:translateY(14px) scale(.94)}}@keyframes pgc{from{opacity:0;transform:translateY(12px)}}@keyframes plb{from{opacity:0;transform:translate(-50%,24px) scale(.92)}}}
 html:has(.pl-bar) .pg{display:none}
+.pl-c.mo-cur::backdrop,html.dark .pl-c.mo-cur::backdrop{display:none!important}.pl-bar.q .pl-a .pl-o{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-s{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.pl-s [hidden]{display:none}.pl-bar .pl-s .pl-q{flex:1 1 150px;font-weight:700}

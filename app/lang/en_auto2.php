@@ -13745,4 +13745,10 @@ Here is your quote: %s
     "صحّح أو اطلب شيئًا آخر" => "Correct me or ask for something else",
     "تراسلهم كثيرًا" => "People you email often",
     "تضيفهم معهم عادةً" => "Usually added with them",
+    "وجدت أكثر من نتيجة بهذا الاسم. أيها تقصد؟" => "I found more than one result with this name. Which one do you mean?",
+    "هل هذا ما تقصده؟" => "Is this what you meant?",
+    "نعم، هذا هو" => "Yes, this is it",
+    "لا، ليس هذا" => "No, not this",
+    "ما الذي تقصده؟" => "What did you mean?",
+    "اكتب ما تقصده وسأكمل" => "Write what you meant and I will continue",
 ];
