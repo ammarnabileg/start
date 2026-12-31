@@ -4686,3 +4686,8 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 .cm-av:has(>img){position:relative}.cm-av:has(>img)::before{content:attr(data-l);position:absolute;top:0;inset-inline-start:0;width:2.25rem;height:2.25rem;border-radius:50%;display:grid;place-items:center;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}.cm-av>img{position:relative;background:none!important}
 #cmx>aside>img{aspect-ratio:auto!important;height:auto;max-height:20rem;object-fit:contain!important;flex:none}
 .cm-av{width:2.25rem;height:2.25rem;flex:none}.cm-av>img{display:block;width:100%!important;height:100%!important}
+
+/* تبويب الأدوار، وضع العرض فقط: المتصفح يبهت علامة الصح في الخانة المقفلة حتى تختفي، فنرسمها نحن */
+.rl-p>input:disabled{appearance:none;-webkit-appearance:none;border:1px solid rgb(var(--ink-300));border-radius:4px;background:rgb(var(--ink-100))}
+.rl-p>input:disabled:checked{border-color:#078248;background:#078248 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center/14px no-repeat!important}
+.rl-ro-on .rl-all{visibility:hidden}.rl-ro-on .rl-p>span>.rl-no{display:none}
