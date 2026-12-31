@@ -19,6 +19,13 @@ async function call(name, args) {
 /* إرسال واتساب: يبدأ من ضغطة المستخدم في تبويب واحد محدد، ويتوقف إن أُغلق التبويب أو المتصفح أو حُدّثت الإضافة */
 async function waCtl(p) { const { apWaCtl: c } = await chrome.storage.local.get('apWaCtl'); if (c) await chrome.storage.local.set({ apWaCtl: Object.assign({}, c, p) }); return !!c; }
 async function waHalt(why, tab) { const { apWaCtl: c } = await chrome.storage.local.get('apWaCtl'); if (c && c.status === 'run' && (!tab || c.tab === tab)) await waCtl({ status: 'pause', why }); }
+/** نافذة الإرسال تفتح داخل تبويب واتساب نفسه. يُنشأ تبويب واتساب فقط إن لم يكن مفتوحًا */
+async function waWin(from) {
+  const l = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }), t = l.find(x => x.id === from) || l.find(x => x.active) || l[0];
+  if (!t) { await chrome.storage.local.set({ apWaWin: Date.now() }); await chrome.tabs.create({ url: 'https://web.whatsapp.com/' }); return; }
+  if (t.id !== from) { await chrome.tabs.update(t.id, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); }
+  try { await chrome.tabs.sendMessage(t.id, { waWin: 1 }); } catch (e) { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['wa-win.js'] }); await chrome.tabs.sendMessage(t.id, { waWin: 1 }); } // تبويب مفتوح من قبل تحديث الإضافة
+}
 async function waStart(from) {
   const { apWa: r, apWaCtl: c } = await chrome.storage.local.get(['apWa', 'apWaCtl']); if (!r || !c || c.id !== r.id) return { error: 'none' };
   if (r.start > Date.now()) { await waCtl({ status: 'run', why: '' }); await waLater(); if (!from) return { ok: 1 }; }
@@ -30,10 +37,10 @@ async function waLater() { const { apWa: r, apWaCtl: c } = await chrome.storage.
 chrome.alarms.onAlarm.addListener(async a => { if (a.name !== 'wa') return; const { apWaCtl: c } = await chrome.storage.local.get('apWaCtl'); if (c && c.status === 'run') waStart(); });
 chrome.runtime.onStartup.addListener(async () => { if (!await waLater()) waHalt('closed'); }); chrome.tabs.onRemoved.addListener(async id => { if (!await waLater()) waHalt('closed', id); }); chrome.runtime.onInstalled.addListener(() => waHalt('closed'));
 chrome.runtime.onMessage.addListener((m, s, send) => {
-  if (m.wa) { const own = s.id === chrome.runtime.id, tab = s.tab && /^https:\/\/web\.whatsapp\.com\//.test(s.url || '') ? s.tab.id : 0; if (!own) return;
-    if (m.wa === 'tab') { send({ tab }); return; } if (m.wa === 'page') { chrome.tabs.create({ url: chrome.runtime.getURL('wa-send.html') }); return; }
+  if (m.wa) { const own = s.id === chrome.runtime.id, tab = s.tab && /^https:\/\/web\.whatsapp\.com\//.test(s.url || '') ? s.tab.id : 0; if (!own) return; const inWa = s.tab && /^https:\/\/web\.whatsapp\.com\//.test(s.tab.url || '') ? s.tab.id : 0; // النافذة داخل واتساب
+    if (m.wa === 'tab') { send({ tab }); return; } if (m.wa === 'page') { waWin(tab).then(() => send({ ok: 1 })).catch(() => send({ error: 'tab' })); return true; }
     if (m.wa === 'scan') { chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }).then(l => l[0] ? chrome.tabs.sendMessage(l[0].id, { waScan: 1 }) : { error: 'tab' }).then(send).catch(() => send({ error: 'tab' })); return true; }
-    (m.wa === 'start' ? waStart(tab) : m.wa === 'pause' ? waCtl({ status: 'pause', why: '' }) : waCtl({ status: 'stop', why: '' })).then(x => send(x && x.error ? x : { ok: 1 })).catch(e => send({ error: String(e.message || e) })); return true; }
+    (m.wa === 'start' ? waStart(tab || inWa) : m.wa === 'pause' ? waCtl({ status: 'pause', why: '' }) : waCtl({ status: 'stop', why: '' })).then(x => send(x && x.error ? x : { ok: 1 })).catch(e => send({ error: String(e.message || e) })); return true; }
   if (m.setup) { chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#key' }); return; }
   if (m.sheet) { chrome.storage.local.set({ apSheet: m.sheet }).then(() => chrome.tabs.create({ url: chrome.runtime.getURL('sheet.html') })); return; }
   if (m.open) { cfg().then(c => chrome.tabs.create({ url: c.server + tidy(m.open) })); return; }
