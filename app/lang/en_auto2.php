@@ -13867,4 +13867,10 @@ Here is your quote: %s
     "وافق %s على نقل العميل %s إلى %s" => "%s approved transferring %s to %s",
     "رفض %s نقل العميل %s. السبب: %s" => "%s declined transferring %s. Reason: %s",
     "رفض %s نقل العميل %s" => "%s declined transferring %s",
+    "تقويم المحتوى" => "Content calendar",
+    "سجل الوكلاء ووكيل المحتوى" => "Agent log and content agent",
+    "سجل الوكلاء" => "Agent log",
+    "اكتمل %s من %s" => "%s of %s complete",
+    "عملاء جدد اليوم: %s" => "New leads today: %s",
+    "لا مواعيد متبقية اليوم." => "Nothing left on the schedule today.",
 ];
