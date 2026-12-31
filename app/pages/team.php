@@ -174,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'role_save') {
         $name = trim(mb_substr(trim((string)preg_replace('/\s+/u', ' ', mb_scrub(is_string($_POST['name'] ?? null) ? $_POST['name'] : ''))), 0, 80)); if (preg_replace('/[\p{Cf}\p{Cc}\p{Z}\s]+/u', '', $name) === '') $name = '';
         if (!ai_lock('team_roles', $wid, 8)) { flash('error', t('تعذر الحفظ، ولم يتغير شيء. حاول مرة أخرى.')); redirect(url('team') . '#roles'); } // طلبان معًا: دور واحد بالاسم
-        $perms = array_filter((array)($_POST['perms'] ?? []), 'is_string'); if (($_POST['pv'] ?? '') !== '4') $perms = perms_norm(in_array($_POST['pv'] ?? '', ['2', '3'], true) ? array_merge($perms, ['_v' . $_POST['pv']]) : $perms); /* نموذج فُتح قبل فصل الصلاحيات */ $perms = array_values(array_intersect($perms, all_permissions()));
+        $perms = array_filter((array)($_POST['perms'] ?? []), 'is_string'); if (($_POST['pv'] ?? '') !== '5') $perms = perms_norm(in_array($_POST['pv'] ?? '', ['2', '3', '4'], true) ? array_merge($perms, ['_v' . $_POST['pv']]) : $perms); /* نموذج فُتح قبل فصل الصلاحيات */ $perms = array_values(array_intersect($perms, all_permissions()));
         if (!is_ws_owner()) $perms = array_values(array_intersect($perms, role_permissions((string)ws('my_role'), $wid))); // مفيش ترقية لنفسك عن طريق دور جديد
         $rid = (int)($_POST['role_id'] ?? 0);
         $dq = $pdo->prepare('SELECT COUNT(*) FROM workspace_roles WHERE workspace_id = ? AND LOWER(name) = ? AND id <> ?'); $dq->execute([$wid, mb_strtolower($name), $rid]);
@@ -647,7 +647,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                 <svg class="w-4 h-4 text-ink-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
               </summary>
               <form method="post" class="px-5 pb-5 pt-2 space-y-4">
-                <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="4"><input type="hidden" name="role_id" value="<?= (int)$rid ?>">
+                <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="5"><input type="hidden" name="role_id" value="<?= (int)$rid ?>">
                 <?php if (!$builtin): ?>
                   <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" value="<?= e($rname) ?>" required maxlength="80" class="input"></label>
                 <?php endif; ?>
@@ -666,8 +666,9 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <details class="group" <?= workspace_roles() ? '' : 'open' ?>>
             <summary class="px-5 py-3 cursor-pointer link text-sm"><?= e(t('+ دور جديد')) ?></summary>
             <form method="post" class="px-5 pb-5 space-y-4">
-              <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="4">
+              <?= csrf_field() ?><input type="hidden" name="action" value="role_save"><input type="hidden" name="pv" value="5">
               <label class="block max-w-sm"><span class="label"><?= e(t('اسم الدور')) ?></span><input name="name" required maxlength="80" class="input" placeholder="<?= e(t('مثلًا: خدمة العملاء')) ?>"></label>
+              <p class="text-xs text-ink-500"><?= e(t('صلاحية الصفحة وحدها لا تكفي: يلزم معها العرض أو الإنشاء في مجموعتها.')) ?></p>
               <div class="grid sm:grid-cols-2 gap-4" id="rp-all">
                 <?php foreach ($catalog as $group => $perms): ?>
                   <fieldset>

@@ -97,6 +97,7 @@ $run = function (array $msgs, int $max, string $group, callable $finish, int $ba
 // القسم الموقوف في الشركة موقوف هنا أيضًا
 $mods = ['call' => ['phone'], 'classify_now' => ['inbox'], 'reply' => ['inbox'], 'compose' => ['publishing', 'studio'], 'image' => ['publishing', 'studio', 'media']][$task] ?? [];
 if ($mods && !array_filter($mods, 'module_enabled')) $out(['error' => t('هذا القسم متوقف في الشركة. يمكن تشغيله من إعدادات الشركة.')], 403);
+if (($task === 'pilot' && !can('ai.pilot')) || (strncmp($task, 'voice_', 6) === 0 && !can('ai.voice')) || (in_array($task, ['image', 'image_status'], true) && !can('ai.images'))) $out(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], 403);
 // توليد الصور عن طريق Higgsfield: طلب، وبعدين متابعة الحالة لحد ما تخلص
 if (in_array($task, ['image', 'image_status'], true)) {
     if ($task === 'image' && !ai_feature_on(($_POST['kind'] ?? '') === 'video' ? 'video' : 'image')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);

@@ -8,7 +8,7 @@ function od_scope(bool $rw = false): string { return 'offline_access openid emai
 function od_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((string)setting('uc_od_' . $uid, '')), true); return is_array($m) && !empty($m['refresh']) ? $m : null; }
 function od_put(int $uid, array $m): void { save_setting('uc_od_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
 function od_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['uc_od_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_od_' . $uid]); }
-function od_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (od_get($uid) || od_ws($uid) > 0); }
+function od_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && can('drive.use') && (od_get($uid) || od_ws($uid) > 0); }
 function od_ws(int $uid): int { return ms_home($uid, (int)(od_get($uid)['ws'] ?? 0)); }
 /** الشركة التي يُستعمل تكاملها: التي رُبطت منها الميزة، ثم المفتوحة الآن، ثم التي رُبط منها بريد العضو. 0 = لا يوجد. الحساب شخصي فلا يتوقف على الشركة المفتوحة */
 function ms_home(int $uid, int $first = 0): int

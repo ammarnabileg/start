@@ -1844,7 +1844,10 @@ function mcp_tool_perms(string $name): ?array
         '/^(get_knowledge|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],
     ];
-    foreach ($map as $re => $p) if (preg_match($re, $name)) return $p;
+    // صلاحية المزية نفسها، فوق صلاحية قسمها
+    $sub = ['/^(list_content_bank|schedule_content_bank|publish_content_bank_item)$/' => 'content.bank', '/^market_index$/' => 'market.view', '/^list_tender_awards$/' => 'awards.view', '/^(list|add|remove)_target_company$|^list_target_companies$/' => 'crm.targets',
+        '/^daily_brief$/' => 'crm.brief', '/^list_ad_audiences$/' => 'ads.audiences', '/^(ext_|linkedin_)/' => 'ext.use'];
+    foreach ($map as $re => $p) if (preg_match($re, $name)) { foreach ($sub as $r => $x) if (preg_match($r, $name)) $p[] = $x; return $p; }
     return null;
 }
 
