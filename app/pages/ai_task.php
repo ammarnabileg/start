@@ -400,11 +400,11 @@ if ($task === 'chat') {
 if ($task === 'pilot') {
     if (!ai_feature_on('assistant')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
     $pt = function (string $k): string { return is_string($_POST[$k] ?? null) ? trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))) : ''; };
-    $goal = mb_substr($pt('goal'), 0, 1000); if ($goal === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
+    $goal = mb_substr($pt('goal'), 0, 2000); if ($goal === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
     $m = pl_prompt($goal, $pt('page_title'), $pt('buttons'), $pt('fields'), $pt('done')); $once('pilot', $m[1]['content']); $free(); ai_budget_guard($aiWid);
-    try { // الموديل السريع أولًا، والقوي إن لم يُفهم رده أو لم تنجح خطوته السابقة
-        $hard = strpos($pt('done'), 'NOT FOUND') !== false || strpos($pt('done'), 'FAILED') !== false; $r = ai_best_chat($hard ? 'strong' : 'fast', $m, 900, 'assistant');
-        try { $p = pl_parse((string)$r['text']); } catch (AiException $e) { $m[] = ['role' => 'user', 'content' => 'Reply with the JSON object only, no other text.']; $r = ai_best_chat('strong', $m, 900, 'assistant'); $p = pl_parse((string)$r['text']); }
+    try { // الموديل القوي دائمًا: السريع كان يخلط بين الصفحات المتشابهة
+        $r = ai_best_chat('strong', $m, 1600, 'assistant');
+        try { $p = pl_parse((string)$r['text']); } catch (AiException $e) { $m[] = ['role' => 'user', 'content' => 'Reply with the JSON object only, no other text.']; $r = ai_best_chat('strong', $m, 1600, 'assistant'); $p = pl_parse((string)$r['text']); }
         log_activity('ai.pilot', (string)$r['model']); $out($p); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); }
 }
 
