@@ -62,6 +62,13 @@ elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q
     elseif ($m === 'GET') { $l = $s['msgs'][$q[1]] ?? []; if ($s['hide']) $l = []; $r = ['messages' => array_merge([['id' => 'in1', 'direction' => 'incoming', 'message' => 'hi', 'createdAt' => gmdate('c', time() - 600)]], $l)]; }
     else $do($q[2] . ' ' . $q[1], function () use (&$s, $q, $b, $iso) { $s['msgs'][$q[1]][] = $x = ['id' => 'm' . ++$s['n'], 'direction' => 'outgoing', 'message' => $b['message'] ?? '', 'createdAt' => $iso]; return ['data' => $x]; });
 } elseif (preg_match('#^/v1/inbox/conversations/(\w+)$#', $u, $q)) $r = ['data' => ['id' => $q[1], 'accountId' => $q[1] === 'convwa' ? 'acc_wa1' : 'acc_fb1', 'platform' => $q[1] === 'convwa' ? 'whatsapp' : 'facebook']];
+elseif (preg_match('#^/v1/inbox/comments/(\w+)/([^/]+)/like$#', $u, $q)) { // LinkedIn: تفاعل واحد، ولا يُستبدل قبل إزالته
+    $k = rawurldecode($q[2]); $s['likes'] = $s['likes'] ?? []; $s['log'][] = ['like ' . $m . ' ' . $k . ' ' . ($b['reactionType'] ?? '') . ($_GET['accountId'] ?? ($b['accountId'] ?? '')), '', ''];
+    if (!empty($s['lkerr'])) { $code = 400; $r = ['error' => 'instagram_likes_require_facebook_login']; }
+    elseif ($m === 'DELETE') { unset($s['likes'][$k]); $r = ['liked' => false]; }
+    elseif (isset($s['likes'][$k]) && isset($b['reactionType']) && $s['likes'][$k] !== $b['reactionType']) { $code = 409; $r = ['error' => 'invalid_resource_state']; }
+    else { $s['likes'][$k] = $b['reactionType'] ?? 'LIKE'; $r = ['liked' => true]; }
+}
 elseif (preg_match('#^/v1/inbox/comments/(\w+)/(\w+)/private-reply$#', $u, $q)) $do('private ' . $q[2], function () use (&$s, $q, $b) { $s['msgs']['pr_' . $q[2]][] = ['message' => $b['message']]; return ['ok' => true]; });
 elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
     if ($m === 'GET') { $r = ['comments' => []]; $of = (int)($_GET['cursor'] ?? 0); for ($i = $of + 1; $i <= min($s['many'], $of + 100); $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; $r['pagination'] = ['hasMore' => $of + 100 < $s['many'], 'cursor' => (string)($of + 100)]; }

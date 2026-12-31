@@ -222,6 +222,16 @@ $run($post(1, 'p=automations', ['action' => 'toggle_json', 'id' => $rid, 'on' =>
 $h = $run($post(1, 'p=workflows', ['action' => 'create', 'name' => 'Flow B', 'run' => 1, 'stop_from' => $wf1, 'stop_old' => 1] + $wq)); $w = $ctl()['wf']; $is('a copy stops the original', [$w[$wf1]['status'], end($w)['status'], $has($h, 'وأُوقف الأصل')], ['paused', 'active', true]);
 $k = count($w); $h = $run($post(1, 'p=workflows&new=1', ['action' => 'create', 'name' => str_repeat('n', 150)] + $wq)); $is('long name is refused', [$has($h, 'الاسم أطول من 100 حرف'), count($ctl()['wf'])], [true, $k]);
 $many = []; for ($i = 1; $i <= 120; $i++) $many["wm$i"] = ['_id' => "wm$i", 'name' => "W $i", 'accountId' => 'acc_fb1', 'status' => 'paused']; $zero(['wf' => $many]); $is('all flows are listed', count(wa_fresh(function () use ($z) { return ip_workflows($z); })), 120); save_setting('acr_' . $wid, '[]'); $zero();
+// التفاعل مع التعليقات
+$zero(['likes' => []]); $lk = function (array $x, int $u = 1, string $acc = 'acc_fb1') use ($run, $post, $J) { return $J($run($post($u, 'p=comments&post=fbpost1&a=' . $acc, $x + ['action' => 'c_like', 'ids' => ['cm1'], 'on' => '1', 'r' => 'LIKE'], true))); };
+$r = $lk([]); $is('like', [$r['ok'] ?? null, $r['on'] ?? null, $ctl()['likes'] ?? null], [true, true, ['cm1' => 'LIKE']]);
+$r = $lk(['on' => '0']); $is('unlike', [$r['on'] ?? null, $ctl()['likes'] ?? null], [false, []]);
+$r = $lk([], 1, 'acc_wa1'); $is('platform without likes', [isset($r['error']), $ctl()['likes']], [true, []]); $r = $lk(['r' => 'HACK']); $is('unknown reaction', [isset($r['error']), $ctl()['likes']], [true, []]);
+$ctl(['lkerr' => 1]); $r = $lk([]); $is('reason is clear', $has((string)($r['error'] ?? ''), 'عن طريق فيسبوك'), true); $ctl(['lkerr' => 0]);
+$z = new Zernio('k1'); $lc = 'urn:li:comment:(urn:li:activity:71,72)'; cml_set($z, 'lp1', $lc, 'acc_li', 'linkedin', true, 'PRAISE'); $is('linkedin reaction', $ctl()['likes'], [$lc => 'PRAISE']);
+cml_set($z, 'lp1', $lc, 'acc_li', 'linkedin', true, 'EMPATHY'); $is('linkedin reaction is replaced', $ctl()['likes'], [$lc => 'EMPATHY']);
+$db->exec("DELETE FROM mi_cache WHERE k LIKE 'cmlk%'"); cml_set($z, 'lp1', $lc, 'acc_li', 'linkedin', true, 'INTEREST'); $is('also one we did not record', $ctl()['likes'], [$lc => 'INTEREST']);
+$sv = cml_saved('lp1', 'acc_li'); $is('remembered where the platform is silent', [cml_state(['id' => $lc, 'isLiked' => false], 'linkedin', $sv)[1], cml_state(['id' => 'x', 'isLiked' => true], 'facebook', $sv)[0], cml_can(['canLike' => true], 'youtube')], ['INTEREST', true, false]);
 // الإرسال المؤكد يفرغ المفتاح: لا يُستعمل مفتاح رسالة في طلب آخر
 $is('key is not left behind', Zernio::$idem, '');
 echo $bad ? "msgs_safe: $bad of $n failed\n" : "msgs_safe: OK ($n)\n"; exit($bad ? 1 : 0);
