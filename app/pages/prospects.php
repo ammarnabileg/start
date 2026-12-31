@@ -478,7 +478,7 @@ render(t('العملاء'), 'prospects', function () use ($sinceN, $uid, $wid, $
     </div>
 
     <div class="mk-table">
-      <div class="mk-head <?= $cols ?>"><input type="checkbox" data-mk-all aria-label="<?= e(t('تحديد الكل')) ?>">
+      <div class="mk-head <?= $cols ?>"><input type="checkbox" data-mk-all aria-label="<?= e(t('تحديد الكل')) ?>"><span class="pr-all" aria-hidden="true"><?= e(t('تحديد الكل')) ?></span>
         <span role="button" tabindex="0" data-mk-sort="name"><?= e(t('العميل')) ?></span><span><?= e(t('التواصل')) ?></span><span role="button" tabindex="0" data-mk-sort="stage"><?= e(t('الحالة')) ?></span><span role="button" tabindex="0" data-mk-sort="note"><?= e(t('آخر ملاحظة')) ?></span><span role="button" tabindex="0" data-mk-sort="next" title="<?= e(t('رتّب بالمتابعة الجاية')) ?>"><?= e(t('متابعة سريعة')) ?></span><span></span></div>
       <div data-mk-body>
       <?= $rowsHtml($rows) ?>
