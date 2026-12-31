@@ -8,13 +8,20 @@
 /* المزج يُبقي النص واضحًا: الداكن يبقى داكنًا والفاتح فاتحًا */
 .dark .glw{opacity:.7;mix-blend-mode:screen}
 /* المساعد يفكر، أو ينفّذ في الصفحة */
-html:has(.cp-st,.pl-bar:not(.off)) .glw{opacity:.9;transform:none}
+html:has(.cp-st,.pl-bar:not(.off)) .glw{opacity:1;transform:none}
 html:has(.cp-st,.pl-bar:not(.off)) .glw::after{opacity:1}
 html:has(.cp-st,.pl-bar:not(.off)) .glw i{animation:glw-a 5s ease-in-out 24 alternate}
 html:has(.cp-st,.pl-bar:not(.off)) .glw i:nth-child(2){animation-name:glw-b;animation-duration:4s}
 html:has(.cp-st,.pl-bar:not(.off)) .glw i:nth-child(3){animation-duration:6s;animation-direction:alternate-reverse}
+/* إطار من الجوانب الأربعة: ألوان تدور خلف قناع لا يُظهر إلا حواف الشاشة. يظهر أثناء العمل فقط */
+.glf{--w:clamp(44px,7vw,110px);position:fixed;inset:0;z-index:93;pointer-events:none;overflow:hidden;contain:strict;mix-blend-mode:multiply;opacity:0;visibility:hidden;transition:opacity .7s,visibility 0s .7s;-webkit-mask:linear-gradient(90deg,#000,rgb(0 0 0/.35) 30%,transparent) left/var(--w) 100% no-repeat,linear-gradient(270deg,#000,rgb(0 0 0/.35) 30%,transparent) right/var(--w) 100% no-repeat,linear-gradient(#000,rgb(0 0 0/.35) 30%,transparent) top/100% var(--w) no-repeat,linear-gradient(0deg,#000,rgb(0 0 0/.35) 30%,transparent) bottom/100% var(--w) no-repeat;mask:linear-gradient(90deg,#000,rgb(0 0 0/.35) 30%,transparent) left/var(--w) 100% no-repeat,linear-gradient(270deg,#000,rgb(0 0 0/.35) 30%,transparent) right/var(--w) 100% no-repeat,linear-gradient(#000,rgb(0 0 0/.35) 30%,transparent) top/100% var(--w) no-repeat,linear-gradient(0deg,#000,rgb(0 0 0/.35) 30%,transparent) bottom/100% var(--w) no-repeat}
+.glf i{position:absolute;left:50%;top:50%;width:150vmax;height:150vmax;margin:-75vmax 0 0 -75vmax;background:conic-gradient(#0cd273,#aae246,#0cd273,#14bebe,#0cd273,#aae246,#14bebe,#0cd273)}
+.dark .glf{mix-blend-mode:screen}
+html:has(.cp-st,.pl-bar:not(.off)) .glf{opacity:.85;visibility:visible;transition-delay:0s}
+html:has(.cp-st,.pl-bar:not(.off)) .glf i{animation:glf 9s linear 14}
+@keyframes glf{to{transform:rotate(1turn)}}
 @keyframes glw-in{from{opacity:0;transform:scaleY(.05)}}
 @keyframes glw-a{from{transform:translateX(-12%) scale(.92)}to{transform:translateX(22%) scale(1.1)}}
 @keyframes glw-b{from{transform:translateX(20%) scale(1.12)}to{transform:translateX(-20%) scale(.9)}}
-@media(prefers-reduced-motion:reduce){.glw,.glw i,.glw::after{animation:none!important;transition:none!important}}
-@media print,(forced-colors:active){.glw{display:none}}
+@media(prefers-reduced-motion:reduce){.glw,.glw i,.glw::after,.glf,.glf i{animation:none!important;transition:none!important}}
+@media print,(forced-colors:active){.glw,.glf{display:none}}
