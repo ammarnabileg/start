@@ -18,7 +18,7 @@ $try = function (callable $fn) {
 
 // تخصيص الرئيسية: محفوظ لكل مستخدم في كل شركة، فيظهر نفسه على كل أجهزته
 $layK = 'dash_lay_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0);
-$layIds = ['pulse', 'tenders', 'last', 'todo', 'aiteam', 'journey', 'myday', 'brief', 'kpis', 'inbox', 'ads', 'upcoming', 'comments', 'accounts', 'activity'];
+$layIds = ['pulse', 'sales', 'tenders', 'last', 'todo', 'aiteam', 'journey', 'myday', 'brief', 'kpis', 'inbox', 'ads', 'upcoming', 'comments', 'accounts', 'activity'];
 if (($_GET['ajax'] ?? '') === 'layout' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf(); header('Content-Type: application/json; charset=utf-8');
     if (!empty($_POST['reset'])) { save_setting($layK, ''); echo '{"ok":true}'; exit; } // استعادة الترتيب الأصلي بإجراء صريح
@@ -123,6 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'agent
     header('Location: ' . url('dashboard') . '#agent-today'); exit;
 }
 
+if (in_array($_GET['ajax'] ?? '', ['sales', 'sales_day'], true)) { session_write_close(); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); $hu = (int)(current_user()['id'] ?? 0); $hd = $_GET['ajax'] === 'sales' ? hs_data((int)ws('id'), $hu) : hs_day((int)ws('id'), $hu, $_GET['d'] ?? ''); if (!$hd['ok']) http_response_code(422); echo json_encode($hd, JSON_UNESCAPED_UNICODE); exit; }
 if (($_GET['ajax'] ?? '') === 'desk') adk_ajax();
 // فريق الوكلاء: حالة لحظية (أي وكيل شغّال دلوقتي) - طلب خفيف للـ polling
 if (($_GET['ajax'] ?? '') === 'aiteam' && function_exists('ai_team_states')) {
@@ -470,6 +471,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
     <?php endif; ?>
 
     <?= home_pulse_html($go) ?>
+    <?= hs_card() ?>
 
     <?php if (module_enabled('crm') && can('crm.view') && function_exists('crm_my_day')): $md = crm_my_day((int)(current_user()['id'] ?? 0), can('crm.manage')); if ($md['due'] || $md['new'] || $md['meet']): ?>
     <div class="card p-5 mb-6" data-w="myday">
@@ -677,7 +679,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
       'past' => t('من %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'ar' => lang() === 'ar', 'up' => t('تحريك لأعلى'), 'down' => t('تحريك لأسفل'), 'now' => t('دلوقتي'), 'hideS' => t('إخفاء: %s'), 'showS' => t('إظهار: %s'), 'foldS' => t('طيّ أو فتح: %s'),
       'edit' => t('تخصيص'), 'done' => t('تم'), 'reset' => t('رجّع الترتيب الأصلي'), 'hint' => t('اضغط العين لإخفاء أو إظهار أي قسم. رتّب البطاقات السفلية بالسحب أو بأزرار الأسهم.'),
       'kinds' => ['lead' => t('عميل'), 'camp' => t('حملة'), 'tender' => t('منافسة'), 'form' => t('نموذج'), 'plan' => t('خطة محتوى')], 'todoUrl' => url('dashboard', ['ajax' => 'todo']), 'hid' => t('أُخفي البند.'), 'tmr' => t('سيعود غدًا.'), 'undo' => t('تراجع'), 'more' => t('عرض الباقي (%s)'),
-      'names' => ['pulse' => t('أسبوعك وأهدافك'), 'tenders' => t('منافسات تناسبك'), 'last' => t('آخر ما عملت عليه'), 'todo' => t('ما يحتاجك الآن'), 'aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
+      'names' => ['pulse' => t('أسبوعك وأهدافك'), 'sales' => t('المبيعات والتوقع'), 'tenders' => t('منافسات تناسبك'), 'last' => t('آخر ما عملت عليه'), 'todo' => t('ما يحتاجك الآن'), 'aiteam' => t('فريق الوكلاء'), 'journey' => t('رحلة شركتك'), 'myday' => t('شغلك النهارده في العملاء'), 'ads' => t('الإعلانات'), 'brief' => t('النهارده'), 'kpis' => t('الأرقام'), 'inbox' => t('محادثات مستنية رد'), 'upcoming' => t('المنشورات القادمة'), 'comments' => t('منشورات عليها تعليقات'), 'accounts' => t('الحسابات المربوطة'), 'activity' => t('نشاط الفريق')], 'hidden' => t('مخفي')], JSON_UNESCAPED_UNICODE) ?>;</script>
     <script src="assets/dashboard.js?v=<?= asset_v('assets/dashboard.js') ?>"></script>
     <?php
 }, ['hideTitle' => true, 'full' => true]);
