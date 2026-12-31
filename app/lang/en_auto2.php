@@ -14029,4 +14029,10 @@ Here is your quote: %s
     "إنستغرام يتيح الإعجاب للحسابات المربوطة عن طريق فيسبوك فقط. أعد ربط الحساب بهذه الطريقة من صفحة الحسابات." => "Instagram allows likes only for accounts connected through Facebook. Reconnect the account that way from the Accounts page.",
     "صلاحية الإعجاب غير موجودة في ربط هذا الحساب. أعد ربطه من صفحة الحسابات ووافق على الصلاحيات." => "This connection has no permission to like. Reconnect the account from the Accounts page and accept the permissions.",
     "تيك توك يتيح الإعجاب لحسابات الأعمال المربوطة فقط. أعد ربط الحساب من صفحة الحسابات." => "TikTok allows likes only for connected business accounts. Reconnect the account from the Accounts page.",
+    "تغيّرت هذه البيانات على Google بعد أن فتحت الصفحة" => "This information changed on Google after you opened the page",
+    "آخر من حفظها من المنصة: %s." => "Last saved from the platform by: %s.",
+    "لم نحفظ شيئًا، وما كتبته باقٍ في الصفحة. قارن ثم اختر النسخة التي تبقى." => "Nothing was saved, and your text is still on the page. Compare the two, then choose which version to keep.",
+    "ستفقد ما لم تحفظه في: %s" => "You will lose unsaved changes in: %s",
+    "المغادرة بلا حفظ" => "Leave without saving",
+    "البقاء في الصفحة" => "Stay on page",
 ];
