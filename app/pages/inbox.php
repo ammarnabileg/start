@@ -511,6 +511,7 @@ if ($z) {
             }
         }
     } catch (Throwable $ex) {
+        if ((int)($ex->status ?? 0) === 404 && !$current) $GLOBALS['ibx_away'] = away_find($z, $accId);
         $threadError = $ex instanceof ZernioException && (int)($ex->status ?? 0) === 404 ? t('هذه المحادثة لم تعد موجودة على المنصة.') : msg_err($ex);
     }
 }
@@ -816,6 +817,8 @@ render(t('الرسائل'), 'inbox', function () use ($z, $scan, $scanQ, $folder
             <p class="text-xs text-ink-500 mt-1"><?= e(t('أو حدد كذا محادثة من المربعات علشان تصنّفها أو تبعت لهم حملة.')) ?></p>
             <p class="text-[11px] text-ink-400 mt-4"><kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">J</kbd> <kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">K</kbd> <?= e(t('للتنقل')) ?> · <kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">X</kbd> <?= e(t('للتحديد')) ?> · <kbd class="px-1.5 py-0.5 rounded border border-ink-200 bg-ink-50">R</kbd> <?= e(t('للرد')) ?></p>
           </div>
+        <?php elseif (!$current && !empty($GLOBALS['ibx_away'])): ?>
+          <div class="flex-1 flex items-center justify-center p-8"><?php away_box($GLOBALS['ibx_away'], ['to' => 'inbox', 'c' => $convId, 'a' => $accId], url('inbox', $here)); ?></div>
         <?php elseif (!$current): ?>
           <div class="flex-1 flex items-center justify-center p-8"><div class="ds-state !border-0" role="alert"><div class="ds-state-ico"><?= ui_icon('alert', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(t('تعذّر فتح المحادثة')) ?></div><div class="ds-state-text"><?= e($threadError ?: t('هذه المحادثة لم تعد موجودة على المنصة.')) ?></div><div class="ds-state-actions"><?= $retry ?><a class="btn-primary !py-1.5 !text-xs" href="<?= e(url('inbox', $here)) ?>"><?= e(t('العودة إلى القائمة')) ?></a></div></div></div>
         <?php else: $isRequest = $folder === 'requests' || ($current['folder'] ?? '') === 'requests'; $archived = ($current['status'] ?? '') === 'archived'; ?>

@@ -212,7 +212,7 @@ $next = null;
 $comments = [];
 $current = null;
 $apiError = null;
-$threadError = null;
+$threadError = null; $away = null;
 if ($z && empty($shell)) {
     try {
         $r = $z->commentedPosts(['limit' => count($pick) > 1 ? 100 : 30, 'platform' => count($pick) === 1 ? $pick[0] : null, 'cursor' => $cursor ?: null, 'profileId' => zernio_profile(), 'accountId' => $accAllowed !== null && count($accAllowed) === 1 ? $accAllowed[0] : null]);
@@ -236,7 +236,8 @@ if ($z && empty($shell)) {
             // منشور من صفحة أقدم: منصته من الحساب نفسه بدل عنوان فارغ
             if (!$current) foreach (ip_accounts($z) as $a) if ((string)$a['_id'] === $accId) $current = ['id' => $postId, 'accountId' => $accId, 'platform' => $a['platform'] ?? '', 'partial' => true];
         } catch (Throwable $ex) {
-            $threadError = strpos($ex->getMessage(), 'X_INBOX_NOT_ENABLED') !== false || (($current['platform'] ?? '') === 'twitter' && array_key_exists('commentCount', $current) && $current['commentCount'] === null && (int)($ex->status ?? 0) === 403) ? cm_x_say() : msg_err($ex);
+            if ((int)($ex->status ?? 0) === 404 && !$current && ($away = away_find($z, $accId))) { $away['post'] = $postId; $postId = ''; }
+            else $threadError = strpos($ex->getMessage(), 'X_INBOX_NOT_ENABLED') !== false || (($current['platform'] ?? '') === 'twitter' && array_key_exists('commentCount', $current) && $current['commentCount'] === null && (int)($ex->status ?? 0) === 403) ? cm_x_say() : msg_err($ex);
         }
     }
 }
@@ -298,7 +299,7 @@ function comment_block(array $c, array $labels, bool $isReply = false, array $x 
     <?php
 }
 
-render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $pick, $cmPl, $cmOff, $here, $cursor, $showAll, $cmPages, $cmMore) {
+render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, $comments, $current, $postId, $accId, $apiError, $threadError, $pf, $pick, $cmPl, $cmOff, $here, $cursor, $showAll, $cmPages, $cmMore, $away) {
     $shell = !empty($GLOBALS['cm_shell']);
     if (!$z) { no_api_box(); return; }
     $retry = '<a class="btn-ghost !py-1.5 !text-xs" href="' . e(url('comments', $here + ['post' => $postId, 'a' => $accId])) . '">' . e(t('إعادة المحاولة')) . '</a>';
@@ -347,7 +348,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
         go(); })();</script>
     <?php else: ?>
     <?php if ($apiError): ?><div role="alert" class="mb-3"><?php error_box($apiError); ?></div><?php endif; ?>
-    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx"<?= $postId ? ' data-open="1"' : '' ?>>
+    <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx"<?= $postId || $away ? ' data-open="1"' : '' ?>>
       <!-- المنشورات -->
       <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-3 h-12 border-b border-ink-200 shrink-0">
@@ -386,8 +387,10 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
       </div>
 
       <!-- التعليقات -->
-      <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'flex' : 'hidden lg:flex' ?>">
-        <?php if (!$postId): ?>
+      <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId || $away ? 'flex' : 'hidden lg:flex' ?>">
+        <?php if ($away): ?>
+          <div class="flex-1 flex items-center justify-center p-8"><?php away_box($away, ['to' => 'comments', 'post' => $away['post'], 'a' => $accId], url('comments', $here)); ?></div>
+        <?php elseif (!$postId): ?>
           <div id="cm-empty" class="flex-1 flex flex-col items-center justify-center text-center p-8">
             <div class="ds-state !border-0"><div class="ds-state-ico"><?= ui_icon('chat', 'w-6 h-6') ?></div><div class="ds-state-title"><?= e(t('اختر منشورًا لعرض تعليقاته')) ?></div><div class="ds-state-text"><?= e(t('تقدر تحدد كذا تعليق وتخفيهم أو ترد عليهم مرة واحدة.')) ?></div></div>
           </div>
