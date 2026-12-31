@@ -56,7 +56,7 @@ $or('zzfine'); save_setting('ai_picks_' . $wid, '{"openrouter|mock/m":["reply"]}
 $web($jo, 'p=assistant', ['action' => 'ai_best', '_csrf' => $to]); $is('nothing suitable: the setup stays', ai_picks($wid), ['openrouter|mock/m' => ['reply']]);
 /* نفّذها أمامي: ما يُقبل من رد النموذج، وما يُرسل إليه */
 $p = pl_parse("Sure:\n```json\n{\"steps\":[{\"do\":\"fill\",\"t\":\"Name [text]\",\"v\":\"Ali\"},{\"do\":\"eval\",\"t\":\"x\"},{\"do\":\"open\",\"t\":\"Customers\"},{\"do\":\"click\",\"t\":\"late\"}]}\n```");
-$is('known steps only, nothing after a page change', $p, ['steps' => [['do' => 'fill', 't' => 'Name', 'v' => 'Ali'], ['do' => 'open', 't' => 'Customers']], 'more' => true, 'ask' => '']);
+$is('known steps only, nothing after a page change', $p, ['ok' => true, 'steps' => [['do' => 'fill', 't' => 'Name', 'v' => 'Ali'], ['do' => 'open', 't' => 'Customers']], 'more' => true, 'ask' => '', 'opts' => [], 'say' => '']);
 $th = false; try { pl_parse('no json'); } catch (AiException $e) { $th = true; } $is('an answer that is not a plan is refused', $th, true);
 $m = pl_prompt('open Ali', 'Home', 'New', '', 'NOT FOUND click x'); $is('a failed step reaches the planner with the way around it', [strpos($m[0]['content'], 'never repeat it') !== false, strpos($m[1]['content'], 'NOT FOUND click x') !== false], [true, true]);
 echo $bad ? "voice_safe: $bad failed of $n\n" : "voice_safe: OK ($n)\n"; exit($bad ? 1 : 0);
