@@ -34,6 +34,7 @@ if (($_GET['ajax'] ?? '') === 'card') {
     $q = db()->prepare('SELECT COUNT(*) FROM crm_acts WHERE lead_id = ? AND workspace_id = ?'); $q->execute([(int)$l['id'], $wid]);
     $J(['ok' => true, 'd' => crm_lead_card($l, (int)$q->fetchColumn())]);
 }
+if (($_GET['ajax'] ?? '') === 'peek') { $l = $getLead((int)($_GET['id'] ?? 0)); if (!$l) $J(['ok' => false], 404); $J(peek_lead($l)); }
 if (($_GET['ajax'] ?? '') === 'tags') { /* اقتراحات التاجات: عند أول فتح لخانتها فقط */
     $st = db()->prepare('SELECT tags FROM crm_leads WHERE workspace_id = ?' . ($canManage ? '' : ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)') . " AND tags IS NOT NULL AND tags <> '' ORDER BY id DESC LIMIT 1500"); $st->execute([$wid]); $c = [];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) foreach (explode(',', $x) as $tg) { $tg = trim($tg); if ($tg !== '') $c[$tg] = ($c[$tg] ?? 0) + 1; }

@@ -158,6 +158,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     <div class="menu end-0 mt-2">
       <div class="px-3 py-2 text-xs text-ink-500" dir="ltr" style="text-align:start"><?= e($user['email'] ?? '') ?></div>
       <a href="<?= e(url('account')) ?>" class="menu-item"><?= e(t('حسابي')) ?></a>
+      <button type="button" class="menu-item" data-tour-go><?= e(t('جولة تعريفية')) ?></button>
       <?php if (is_admin()): ?><a href="<?= e(url('system')) ?>" class="menu-item"><?= e(t('إعدادات المنصة')) ?></a><?php endif; ?>
       <div class="border-t border-ink-200 my-1.5"></div>
       <form method="post" action="<?= e(url('logout')) ?>"><?= csrf_field() ?><button class="menu-item"><?= e(t('تسجيل خروج')) ?></button></form>
@@ -364,6 +365,10 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
 <script src="assets/fx.js?v=<?= asset_v('assets/fx.js') ?>" defer></script>
 <script src="assets/fx-forms.js?v=<?= asset_v('assets/fx-forms.js') ?>" defer></script>
 <link rel="stylesheet" href="assets/motion.css?v=<?= asset_v('assets/motion.css') ?>"><script src="assets/motion.js?v=<?= asset_v('assets/motion.js') ?>" defer></script><script data-ws="<?= (int)($curWs['id'] ?? 0) ?>-<?= (int)(current_user()['id'] ?? 0) ?>" src="assets/motion-app.js?v=<?= asset_v('assets/motion-app.js') ?>" defer></script><script src="assets/motion-ai.js?v=<?= asset_v('assets/motion-ai.js') ?>" defer></script>
+<script type="application/json" id="mn-c"><?= json_encode(['split' => url('split'), 'lead' => url('prospects', ['ajax' => 'peek', 'id' => '']), 'ven' => url('vendors', ['ajax' => 'peek', 'id' => '']), 'who' => (int)($curWs['id'] ?? 0) . '-' . (int)(current_user()['id'] ?? 0),
+  't' => ['pk' => t('معاينة'), 'open' => t('فتح'), 'call' => t('اتصال'), 'mail' => t('بريد'), 'side' => t('بجانب هذه الصفحة'), 'drop' => t('أفلت هنا لفتح الصفحتين معًا'), 'prev' => t('السابق'), 'next' => t('التالي'), 'done' => t('تم'), 'skip' => t('إنهاء الجولة')],
+  'tour' => [['#ck-open,#ck-open-m', t('ابحث عن أي شيء'), t('عميل أو منشور أو صفحة: اكتب اسمه وانتقل إليه مباشرة.')], ['#nv', t('كل الأقسام هنا'), t('ثبّت ما تستعمله كثيرًا أعلى القائمة، واسحب أي صفحة إلى حافة الشاشة لتفتح بجانب صفحتك.')], ['#sidebar>details', t('شركاتك'), t('انتقل بين الشركات من هنا. لكل شركة بياناتها وفريقها.')], ['#tb-bell', t('التنبيهات'), t('المتابعات والموافقات وما يحتاج انتباهك.')], ['#cp-rail,#cp-fab', t('المساعد'), t('اسأله عن بياناتك، أو اطلب منه خطوة في الصفحة المفتوحة.')], ['body>header details[data-dropdown]>summary', t('حسابك'), t('كلمة المرور والإشعارات، وهذه الجولة متى أردتها.')]]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script>(function(){var d=0,E=['pointermove','touchstart','focusin','dragstart'];function go(){if(d)return;d=1;E.forEach(function(k){removeEventListener(k,go,true)});var l=document.createElement('link'),s=document.createElement('script');l.rel='stylesheet';l.href='assets/motion-nav.css?v=<?= asset_v('assets/motion-nav.css') ?>';s.src='assets/motion-nav.js?v=<?= asset_v('assets/motion-nav.js') ?>';document.head.appendChild(l);document.head.appendChild(s)}E.forEach(function(k){addEventListener(k,go,{capture:true,passive:true})})})()</script>
 <?php if ($curWs && in_array($active, ['inbox', 'comments', 'crm_leads', 'automations', 'wa_templates', 'broadcasts'], true) && function_exists('kb_profile_snips') && ($kbp = kb_profile_snips())): ?>
 <script>window.KBP = <?= json_encode(['items' => $kbp, 'btn' => t('من ملف الشركة'), 'edit' => t('عدّل ملف الشركة'), 'url' => url('knowledge')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="assets/kb-snips.js?v=<?= asset_v('assets/kb-snips.js') ?>" defer></script>

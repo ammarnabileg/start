@@ -52,6 +52,7 @@ if (isset($_GET['rfq_file'])) {
 // حتى لا تنتظر بقية صفحات المستخدم وطلباته حتى تنتهي عملية طويلة (كتحليل ملف قد يستغرق دقيقة)
 if (($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax']) || isset($_GET['rfq_file']) || isset($_GET['rfq_qfile'])) && session_status() === PHP_SESSION_ACTIVE) { csrf_token(); session_write_close(); }
 if (($_GET['ajax'] ?? '') === 'logo') { $lv = $getV((int)($_GET['id'] ?? 0)); co_logo_send($lv ? tg_domain((string)$lv['domain']) : ''); } // شعار الشركة من نطاقها
+if (($_GET['ajax'] ?? '') === 'peek') { $pv = $getV((int)($_GET['id'] ?? 0)); if (!$pv) $J(['ok' => false], 404); $J(peek_vendor($wid, $pv)); }
 if (($_GET['ajax'] ?? '') === 'brief') { // نبذة الشركة من موقعها، بلا ذكاء اصطناعي
     $bv = $getV((int)($_GET['id'] ?? 0)); $bd = $bv ? tg_domain((string)$bv['domain']) : ''; if (!$bv) $J(['ok' => false, 'error' => t('الشركة غير موجودة.')], 404);
     if ($bd === '') $J(['ok' => true, 'none' => 1]); @set_time_limit(60);
