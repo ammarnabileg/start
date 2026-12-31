@@ -4543,3 +4543,5 @@ html.dark .ads-nt{background:#2b210b;border-color:#4d3b14;color:#F5C75B}
 [data-mv="up"],[data-mv="down"]{font-size:12px}
 /* مؤشر القائمة: هنا لا في motion.css، لأنه يُقرأ قبل أول رسم فينزلق بين الصفحات */
 #nv .nav-on{position:relative}#nv .nav-on::before{content:"";position:absolute;inset-block:22%;inset-inline-start:-.35rem;width:3px;border-radius:3px;background:rgb(var(--brand-600))}@media (prefers-reduced-motion:no-preference){#nv .nav-on::before{view-transition-name:vt-nav}}
+/* الكارت يكبر ويصير هو الصفحة */
+@media (prefers-reduced-motion:no-preference){html.mo-in #main>div:first-of-type{view-transition-name:vt-card}::view-transition-group(vt-card){animation-duration:.38s;animation-timing-function:cubic-bezier(.2,.85,.25,1);overflow:clip;border-radius:14px;background:rgb(var(--surface,255 255 255))}::view-transition-old(vt-card),::view-transition-new(vt-card){width:100%;height:100%;object-fit:cover;object-position:top}}

@@ -121,6 +121,7 @@
       var c = document.createElement('button'); c.type = 'button'; c.className = 'rounded-full border border-ink-200 bg-white px-2.5 py-1 text-[11px] text-ink-600 hover:border-brand-300 hover:text-brand-700 hover:bg-brand-50 transition';
       c.textContent = r[0]; c.onclick = function () { ask(r[1], r[0]); }; rf.appendChild(c);
     });
+    if (C.chat && text && d.csv == null && !d.act && window.MO && MO.pointIn) { MO.pointIn(box, rf, !!box.dataset.w); delete box.dataset.w; }
     // أحدث رد بس اللي يظهر تحته الاقتراحات
     thread.querySelectorAll('.cp-refine').forEach(function (x) { if (x !== rf) x.innerHTML = ''; });
     if (d.act) { rf.innerHTML = ''; if (rg) rg.remove(); ins.remove(); ins = null; actCard(box, d.act); }
@@ -177,6 +178,7 @@
     box.dataset.q = q; if (label) box.dataset.l = label;
     var data = { task: 'chat', message: q, page_title: C.title };
     if (withPage && withPage.checked) data.page = pageText();
+    if (window.MO && MO.asksWhere && MO.asksWhere(q)) { data.ctl = MO.controls(); box.dataset.w = 1; } // أسماء الأزرار فقط حين يسأل عن مكان شيء
     streamInto(box, data).catch(function () { fill(box, { error: C.err }); })
       .finally(function () { setBusy(false); ctrl = null; tell(box); });
   }
@@ -209,7 +211,9 @@
   // إعلان واحد بعد اكتمال الرد، لا مع كل كلمة
   var live = el('<span class="sr-only" role="status"></span>'); panel.appendChild(live);
   function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
+  C.hide = function () { setOpen(false); };
   function setOpen(on) {
+    if (!on && window.MO && MO.orbClose) MO.orbClose();
     if (on && !isOpen()) opener = document.activeElement; var inside = panel.contains(document.activeElement);
     panel.classList.toggle('translate-x-full', !on); panel.classList.toggle('rtl:-translate-x-full', !on);
     panel.classList.toggle('opacity-0', !on); panel.classList.toggle('pointer-events-none', !on); panel.inert = !on; panel.setAttribute('aria-hidden', on ? 'false' : 'true'); /* مقفول: مايخدش تركيز الكيبورد */
@@ -324,6 +328,7 @@
     mic.classList.remove('hidden');
     mic.onclick = function () {
       if (rec) { rec.stop(); return; }
+      if (window.MO && MO.orb && C.va) { MO.orb({ panel: panel, back: function () { mic.focus(); }, ask: function (q) { ask(q); if (innerWidth >= 1024) input.focus(); }, edit: function (q) { input.value = (input.value ? input.value + ' ' : '') + q; input.dispatchEvent(new Event('input')); input.focus(); } }); return; }
       rec = new SR(); rec.lang = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-US'; rec.interimResults = true; rec.continuous = false;
       var base = input.value ? input.value + ' ' : '';
       rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; input.value = base + t; input.dispatchEvent(new Event('input')); };
