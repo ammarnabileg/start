@@ -17,6 +17,15 @@
 @keyframes xcJ{0%{transform:scale(.7) rotate(-24deg)}28%,100%{transform:none}}
 @keyframes xcR{0%,22%{transform:scale(1);opacity:0}30%{opacity:.7}70%,100%{transform:scale(1.45);opacity:0}}
 @keyframes xcD{0%,100%{transform:none}45%{transform:translateY(3px)}}@keyframes xcP{50%{transform:scale(1.07)}}@keyframes xcI{from{opacity:0;transform:translateY(8px)}}
+/* الوضع الفاتح: سطح أبيض كبقية البطاقات، والأخضر للأيقونة والحالة وحدهما. التدرج الغامق فوق الأبيض يبدو رماديًّا */
+html:not(.dark) .al-src .xc{background:rgb(var(--surface));border-color:rgb(var(--ink-200))}
+html:not(.dark) .al-src .xc:not([data-st=ok]){border-color:rgb(var(--brand-500)/.6);background:linear-gradient(100deg,rgb(var(--brand-500)/.09),rgb(var(--surface)) 70%)}
+html:not(.dark) .al-src .xc.on{border-color:var(--al)}
+html:not(.dark) .al-src .xc i{background:linear-gradient(150deg,rgb(var(--brand-500)),rgb(var(--brand-600)))}
+html:not(.dark) .xc::before{background:linear-gradient(90deg,transparent,rgb(var(--brand-500)/.1),transparent)}
+html:not(.dark) .xc-v{background:rgb(var(--ink-100));color:rgb(var(--ink-600))}
+html:not(.dark) .xc:not([data-st=ok]) .xc-v{background:rgb(var(--brand-500)/.14);color:rgb(var(--brand-700))}
+html:not(.dark) .xc[data-st=ok] .xc-b{background:rgb(var(--brand-500)/.1)!important;min-height:32px;padding-inline:10px;border-radius:99px;font-size:.8125rem}
 /* خطوات التثبيت والتحديث */
 .xc-d{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;margin:auto;padding:24px;border:1px solid rgb(var(--ink-200));border-radius:20px;background:rgb(var(--surface));color:rgb(var(--ink-900))}.xc-d::backdrop{background:rgb(4 12 8/.55)}
 .xc-d h2{font-size:1.25rem;font-weight:800;line-height:1.5;margin-bottom:16px}.xc-d ol{list-style:none;counter-reset:x;display:grid;gap:16px}.xc-d li{counter-increment:x;display:flex;gap:12px;font-size:.9375rem;line-height:1.75}.xc-d li::before{content:counter(x);flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgb(var(--brand-600)/.14);color:rgb(var(--brand-700));font-weight:700;font-size:.875rem}
