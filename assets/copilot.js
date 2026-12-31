@@ -216,8 +216,12 @@
   function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
   C.hide = function () { setOpen(false); };
   // «نفّذها أمامي»: يُحمَّل ملفه عند الضغط، أو لإكمال ما بدأه في الصفحة السابقة
-  function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { toast(C.err); }; document.head.appendChild(x); }
-  var plb = document.getElementById('cp-pl'); if (plb) { plb.onclick = function () { var q = input.value.trim(); if (busy) return; if (!q) { input.placeholder = C.pl.hint; input.focus(); return; } pilot(function () { if (!Pilot.on()) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); Pilot.go(q); } }); }; try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {} }
+  function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { x.remove(); send.disabled = false; toast(C.err); }; document.head.appendChild(x); }
+  // «نفّذها أمامي» وضع ظاهر: يتغير شكل الخانة وزر الإرسال، والإرسال فيه تنفيذ في الصفحة لا محادثة
+  var plb = document.getElementById('cp-pl'), plOn = false, plPh = input.placeholder, plSl = send.getAttribute('aria-label') || '', plNote;
+  function plMode(on) { plOn = on; plb.setAttribute('aria-pressed', on ? 'true' : 'false'); form.classList.toggle('pl-m', on); input.placeholder = on ? C.pl.hint : plPh; send.setAttribute('aria-label', on ? C.pl.t : plSl); if (on && !plNote) { plNote = document.createElement('p'); plNote.className = 'pl-n'; plNote.setAttribute('role', 'status'); form.prepend(plNote); } if (plNote) { plNote.hidden = !on; plNote.textContent = on ? C.pl.mode : ''; } }
+  function plRun() { var q = input.value.trim(); if (!q) { input.focus(); return; } if (busy) return; send.disabled = true; pilot(function () { send.disabled = false; if (Pilot.on()) return; plMode(false); input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); Pilot.go(q); }); }
+  if (plb) { plMode(false); plb.onclick = function () { if (busy) return; if (plOn) { plMode(false); input.focus(); return; } plMode(true); if (input.value.trim()) plRun(); else input.focus(); }; form.addEventListener('submit', function (e) { if (plOn) { e.preventDefault(); e.stopImmediatePropagation(); plRun(); } }, true); try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {} }
   function setOpen(on) {
     if (!on && window.VoiceCall) VoiceCall.close(); if (on && mic && C.vl) vlLoad();
     if (on && !isOpen()) opener = document.activeElement; var inside = panel.contains(document.activeElement);
@@ -332,7 +336,7 @@
   function vlLoad(f) { if (window.VoiceCall) return f && f(); if (f) vlF = f; if (vlLoad.on) return; vlLoad.on = 1; var x = document.createElement('script'); x.src = C.vlSrc; x.onload = function () { if (vlF) vlF(); vlF = null; }; x.onerror = function () { vlLoad.on = 0; x.remove(); if (vlF) toast(C.err); vlF = null; }; document.head.appendChild(x); }
   if (mic && C.vl) {
     mic.classList.remove('hidden');
-    mic.onclick = function () { if (busy) return; vlLoad(function () { VoiceCall.open({ panel: panel, w: C.vl, title: C.title, post: post, chat: postStream, abort: function () { if (ctrl) ctrl.abort(); }, back: function () { mic.focus(); },
+    mic.onclick = function () { if (busy) return; vlLoad(function () { VoiceCall.open({ panel: panel, w: C.vl, title: C.title, post: post, raw: function (d, sig) { var f = new FormData(); for (var k in d) f.append(k, d[k]); return fetch('index.php?p=ai_task', { method: 'POST', body: f, headers: { 'X-CSRF-Token': csrf() }, signal: sig }); }, chat: postStream, abort: function () { if (ctrl) ctrl.abort(); }, back: function () { mic.focus(); },
       log: function (l) { if (!l.length) return; clearWelcome(); stick = true; l.forEach(function (x) { var h = x.t.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); if (x.r === 'u') bubbleUser(h); else fill(bubbleAI(), { html: '<p>' + h + '</p>', text: x.t, meta: '' }); }); scroll(); },
       card: function (d) { clearWelcome(); stick = true; fill(bubbleAI(), d); } }); }); };
     if (isOpen()) vlLoad();
