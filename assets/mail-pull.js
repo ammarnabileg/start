@@ -82,7 +82,8 @@
   // بالدور: ضغطات متتالية على أشخاص مختلفين لا تتزاحم
   var Q = Promise.resolve();
   function act(b, d, ok) { b.disabled = true; b.setAttribute('aria-busy', 'true'); Q = Q.then(function () { return M.post(d).then(function (j) { if (!j.ok) throw new Error(j.error || T.err); ok(j); }).catch(function (x) { b.disabled = false; b.removeAttribute('aria-busy'); M.say(x.message, 'error'); }); }); }
-  function add1(b, i) { var k = C, a = k.all[i]; k.sel.delete(i); marks(); act(b, { action: 'pull_add', id: k.r.id, ids: '[' + i + ']' }, function (j) { delete k.all[i]; k.done[i] = { a: a, had: j.had, rm: j.rm && !j.gone, gone: j.gone || (!j.n && !j.had) }; put(k, i, document.activeElement === b || document.activeElement === document.body); }); }
+  function mark(k, i, a, z) { z = z || [3, 0]; delete k.all[i]; k.done[i] = { a: a, had: z[0] === 2, gone: z[0] === 3, rm: z[1] }; }
+  function add1(b, i) { var k = C, a = k.all[i]; k.sel.delete(i); marks(); act(b, { action: 'pull_add', id: k.r.id, ids: '[' + i + ']' }, function (j) { mark(k, i, a, j.by[i]); put(k, i, document.activeElement === b || document.activeElement === document.body); }); }
   function rm1(b, i) { var k = C, z = k.done[i], go = function () { act(b, { action: 'pull_rm', id: k.r.id, row: i }, function () { delete k.done[i]; if (z.a) k.all[i] = z.a; put(k, i, true); M.say(X.rmk); }); }; if (!z.had) return go(); window.fxAsk(f(X.rmq, b.parentNode.dataset.nm), { ok: X.rm, danger: true }).then(function (y) { if (y) go(); }); }
   // الإخفاء: يبقى الشخص تحت شركته في قسم المخفيين، ويعود بضغطة
   function co(i) { return C.co.concat(C.ho || []).filter(function (c) { return c.i === i; })[0]; }
@@ -117,12 +118,21 @@
   var busy = false;
   // على دفعات: كل دفعة تُحفظ وحدها، فانقطاع واحد لا يضيع ما سبقه
   function batch(act, each, end) {
-    var k = C, l = Array.from(k.sel), t = l.length, i = 0, S = { n: 0, had: 0, gone: 0 }, b = g('footer b'), er = g('footer .mi-er'); busy = true; er.hidden = true; marks();
+    var k = C, moved = {}, l = Array.from(k.sel), t = l.length, i = 0, S = { n: 0, had: 0, gone: 0 }, b = g('footer b'), er = g('footer .mi-er'); busy = true; er.hidden = true; marks();
     (function step() {
       if (i >= t) return fin(); b.textContent = f(X.ad1, i, t); var c = l.slice(i, i + 40);
-      M.post({ action: act, id: k.r.id, ids: JSON.stringify(c) }).then(function (j) { if (!j.ok) throw new Error(j.error || T.err); i += c.length; ['n', 'had', 'gone'].forEach(function (z) { S[z] += j[z] || 0; }); c.forEach(function (x) { k.sel.delete(x); delete k.all[x]; }); step(); }).catch(function (x) { fin(x.message); });
+      M.post({ action: act, id: k.r.id, ids: JSON.stringify(c) }).then(function (j) { if (!j.ok) throw new Error(j.error || T.err); i += c.length; ['n', 'had', 'gone'].forEach(function (z) { S[z] += j[z] || 0; }); c.forEach(function (x) { var a = k.all[x]; k.sel.delete(x); if (act === 'pull_add') { mark(k, x, a, j.by[x]); if (C === k && !k.reg) put(k, x); } else { delete k.all[x]; if (a) moved[a[1]] = (moved[a[1]] || []).concat(x); } }); step(); }).catch(function (x) { fin(x.message); });
     })();
-    function fin(m) { busy = false; if (S.n + S.had + S.gone) M.say(end(S)); if (C !== k) return; if (m) { er.textContent = m; er.hidden = false; } page(true); }
+    function fin(m) { busy = false; if (S.n + S.had + S.gone) M.say(end(S)); if (C !== k) return; if (m) { er.textContent = m; er.hidden = false; } if (act === 'pull_hide') tuck(k, moved); marks(); }
+  }
+  // المخفيون ينتقلون إلى قسمهم في مكانهم، بلا إعادة تحميل القائمة
+  function tuck(k, moved) {
+    M.get({ ajax: 'pull', id: k.r.id, q: k.q }).then(function (j) {
+      if (C !== k || k.reg) return; k.hid = j.hid; var y = g('.plr-b').scrollTop;
+      k.co.forEach(function (c) { var l = moved[c.i]; if (!l) return; var w = isOpen(c), h = j.hid.filter(function (x) { return x.i === c.i; })[0]; c.p = c.p.filter(function (p) { return l.indexOf(p.i) < 0; }); c.c = Math.max(c.p.length, c.c - l.length); c.h = h ? h.h : 0; redo(c, w); });
+      if (!k.more) { (k.ho || []).forEach(function (c) { var s = D.querySelector('.plr-c[data-c="' + c.i + '"]'); if (s) s.remove(); }); k.ho = k.hid.filter(function (h) { return !k.co.some(function (c) { return c.i === h.i; }); }); g('.plr-b').insertAdjacentHTML('beforeend', k.ho.map(pcard).join('')); }
+      g('.plr-b').scrollTop = y; marks();
+    }).catch(function (x) { M.say(x.message, 'error'); });
   }
   function click(ev) {
     var b = ev.target.closest('button'); if (!b || busy) return; var d = b.dataset;
