@@ -329,7 +329,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
           <details class="relative" id="an-acc">
             <summary class="tb h-9 px-3 gap-2 text-xs cursor-pointer list-none max-w-[16rem]">
               <?php if ($curAcc): ?>
-                <?= avatar_with_platform($curAcc['profilePicture'] ?? null, $accName($curAcc), (string)($curAcc['platform'] ?? ''), 'w-6 h-6') ?>
+                <?= avatar_with_platform(acc_pic($curAcc), $accName($curAcc), (string)($curAcc['platform'] ?? ''), 'w-6 h-6') ?>
                 <span class="truncate"><?= e($accName($curAcc)) ?></span>
               <?php else: ?>
                 <span class="flex -space-x-1 rtl:space-x-reverse">
@@ -343,7 +343,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php if ($allowed === null): ?><a href="<?= e($q(['a' => null])) ?>" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-ink-50 <?= $acc === '' ? 'font-semibold text-brand-700' : 'text-ink-800' ?>"><?= e(t('كل الحسابات')) ?></a><?php endif; ?>
               <?php foreach ($accounts as $a): $id = (string)($a['_id'] ?? ''); ?>
                 <a href="<?= e($q(['a' => $id])) ?>" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-ink-50 <?= $acc === $id ? 'font-semibold text-brand-700' : 'text-ink-800' ?>">
-                  <?= avatar_with_platform($a['profilePicture'] ?? null, $accName($a), (string)($a['platform'] ?? ''), 'w-7 h-7') ?>
+                  <?= avatar_with_platform(acc_pic($a), $accName($a), (string)($a['platform'] ?? ''), 'w-7 h-7') ?>
                   <span class="min-w-0"><span class="block truncate"><?= e($accName($a)) ?></span><span class="block text-[11px] text-ink-500"><?= e(platform_label((string)($a['platform'] ?? ''))) ?></span></span>
                 </a>
               <?php endforeach; ?>
@@ -1049,7 +1049,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                   ?>
                   <div class="rounded-xl border border-ink-200 p-4">
                     <div class="flex items-center gap-3">
-                      <?= avatar_with_platform($a['profilePicture'] ?? null, (string)($a['displayName'] ?? ''), (string)($a['platform'] ?? '')) ?>
+                      <?= avatar_with_platform(acc_pic($a), (string)($a['displayName'] ?? ''), (string)($a['platform'] ?? '')) ?>
                       <div class="min-w-0">
                         <p class="font-semibold text-ink-900 truncate"><?= e($a['displayName'] ?? $a['username'] ?? '') ?></p>
                         <p class="text-xs text-ink-500"><?= e(platform_label((string)($a['platform'] ?? ''))) ?></p>
@@ -1106,7 +1106,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                 <?php foreach ($D['demo'] as $id => $row): $a = $accMap[$id] ?? []; $pl = (string)($a['platform'] ?? ''); ?>
                   <div>
                     <div class="flex items-center gap-2 mb-3">
-                      <?= avatar_with_platform($a['profilePicture'] ?? null, $accName($a), $pl, 'w-8 h-8') ?>
+                      <?= avatar_with_platform(acc_pic($a), $accName($a), $pl, 'w-8 h-8') ?>
                       <p class="font-semibold text-ink-900"><?= e($accName($a)) ?></p>
                     </div>
                     <?php if (!empty($row['skipped'])): ?>
@@ -1531,7 +1531,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php foreach ($D['native'] as $id => $row): $a = $accMap[$id] ?? []; $pl = (string)($a['platform'] ?? ''); ?>
                 <section class="card p-5">
                   <div class="flex items-center gap-3 mb-4">
-                    <?= avatar_with_platform($a['profilePicture'] ?? null, $accName($a), $pl, 'w-10 h-10') ?>
+                    <?= avatar_with_platform(acc_pic($a), $accName($a), $pl, 'w-10 h-10') ?>
                     <div class="min-w-0">
                       <h2 class="font-bold text-ink-900 truncate"><?= e($titles[$pl] ?? platform_label($pl)) ?></h2>
                       <p class="text-xs text-ink-500 truncate"><?= e($accName($a)) ?></p>
