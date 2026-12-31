@@ -648,10 +648,11 @@ render(t('الرسائل'), 'inbox', function () use ($z, $scan, $scanQ, $folder
       $showAcc = array_filter($accounts, function ($a) use ($folder, $msgPlatforms) { return in_array((string)($a['platform'] ?? ''), $folder === 'comments' ? ['facebook', 'instagram'] : $msgPlatforms, true); });
       $newest = $cursor !== '' || $scan ? '<a href="' . e(url('inbox', $base)) . '" class="block text-center p-3 text-sm link border-b border-ink-100">' . e(t('العودة إلى الأحدث')) . '</a>' : '';
     ?>
+    <div class="ib-top">
     <nav class="ui-tabs !mb-3" aria-label="<?= e(t('الرسائل')) ?>">
       <?php foreach ($folders as $k => $lbl): ?><a href="<?= e(url('inbox', $k === 'inbox' ? [] : ['folder' => $k])) ?>"<?= $folder === $k ? ' aria-current="page"' : '' ?>><?= ui_icon($fIcon[$k], 'w-4 h-4') ?><?= e($lbl) ?></a><?php endforeach; ?>
     </nav>
-    <div class="flex flex-wrap items-center gap-2 mb-3">
+    <div class="ib-tools flex flex-wrap items-center gap-2 mb-3">
       <?php if ($folder === 'inbox'): ?>
         <form method="get" class="relative flex-1 min-w-[12rem]"><input type="hidden" name="p" value="inbox">
           <?php foreach (['status' => $status !== 'active' ? $status : '', 'platform' => $platform, 'acct' => $acctFilter] as $hk => $hv): if ($hv !== ''): ?><input type="hidden" name="<?= $hk ?>" value="<?= e($hv) ?>"><?php endif; endforeach; ?>
@@ -676,6 +677,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $scan, $scanQ, $folder
       </form>
       <?php if ($folder === 'inbox'): ?><button type="button" id="camp-dock-btn" aria-expanded="false" aria-controls="camp-dock" class="tb h-10 gap-2 px-3 text-sm"><?= ui_icon('megaphone', 'w-4 h-4') ?><span><?= e(t('الحملات')) ?></span><span id="camp-live" class="hidden w-2 h-2 rounded-full bg-lime-500 animate-pulse"></span></button><?php endif; ?>
       <?php if ($folder === 'inbox' && $convs && can('ai.use') && (can('inbox.reply') || can('inbox.manage')) && ai_feature_on('classify_btn') && ai_connection()): ?><button type="button" id="ibx-cls" class="tb h-10 gap-2 px-3 text-sm" title="<?= e(t('يحدد العاجل ونية الشراء في أحدث الرسائل، ويُحسب من رصيد الذكاء الاصطناعي')) ?>"><?= ui_icon('spark', 'w-4 h-4') ?><span><?= e(t('صنّف الآن')) ?></span></button><?php endif; ?>
+    </div>
     </div>
 
     <?php if ($folder === 'requests'): ?>
@@ -900,7 +902,7 @@ render(t('الرسائل'), 'inbox', function () use ($z, $scan, $scanQ, $folder
               <button class="btn-primary"><?= e(t('إرسال')) ?></button>
             </form>
             <p id="ibx-file" class="hidden px-5 pb-1 text-xs text-ink-700 items-center gap-2" role="status"><span class="truncate" dir="auto"></span><button type="button" class="link !text-red-600" data-file-x><?= e(t('إزالة الملف')) ?></button></p>
-            <p class="px-5 pb-2 -mt-1 text-[11px] text-ink-500"><?= e(t('Enter للإرسال · Shift+Enter لسطر جديد')) ?></p>
+            <p class="ib-hint px-5 pb-2 -mt-1 text-[11px] text-ink-500"><?= e(t('Enter للإرسال · Shift+Enter لسطر جديد')) ?></p>
           <?php endif; ?>
         <?php endif; ?>
       </div>
