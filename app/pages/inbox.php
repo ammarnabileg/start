@@ -430,7 +430,8 @@ $labelError = null;
 $posts = [];
 $comments = [];
 $currentPost = null;
-if ($accDenied) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('inbox', $base)); }
+if ($accDenied && $convId !== '' && acc_allowed() === null) $GLOBALS['ibx_away'] = away_find($z, $accId); // محادثة شركة أخرى للعضو نفسه: لا تُحمَّل
+if ($accDenied && empty($GLOBALS['ibx_away'])) { flash('error', t('هذا الحساب غير متاح لك.')); redirect(url('inbox', $base)); }
 if ($z) {
     try {
         $accounts = acc_filter(ip_accounts($z));
@@ -481,8 +482,8 @@ if ($z) {
     }
     try {
         if ($folder === 'comments') {
-            if ($postId !== '' && $accId !== '') $comments = $z->comments($postId, $accId)['comments'] ?? [];
-        } elseif ($convId !== '' && $accId !== '') {
+            if ($postId !== '' && $accId !== '' && !$accDenied) $comments = $z->comments($postId, $accId)['comments'] ?? [];
+        } elseif ($convId !== '' && $accId !== '' && !$accDenied) {
             foreach ($convs as $c) if ((string)$c['id'] === $convId) $current = $c;
             if (!$current) $current = ip_conversation($z, $convId, $accId) ?: null;
             if (($current['platform'] ?? '') === 'facebook') { // الرسائل والتصنيفات معًا لا واحدًا بعد الآخر
