@@ -1,5 +1,5 @@
 /* بطاقة إضافة المتصفح: مميزة داخل صف مصادر العمل، وحركتها تتوقف بعد ثلاث مرات */
-.al-src .xc{order:-1;flex:2 0 21.5rem;position:relative;overflow:hidden;gap:12px;border-color:rgb(var(--brand-600)/.45);background:linear-gradient(100deg,rgb(var(--brand-600)/.13),rgb(var(--brand-600)/.03))}
+.al-src .xc{order:-1;flex:2 0 23.25rem;position:relative;overflow:hidden;gap:12px;border-color:rgb(var(--brand-600)/.45);background:linear-gradient(100deg,rgb(var(--brand-600)/.13),rgb(var(--brand-600)/.03))}
 .al-src .xc i{position:relative;z-index:1;width:44px;height:44px;border-radius:13px;background:rgb(var(--brand-600));color:#fff}.dark .al-src .xc i{color:#04120a}.al-src .xc i svg{width:24px;height:24px;overflow:visible}
 .al-src .xc>span{flex:1;position:relative;z-index:1}.xc>span>b{display:inline!important;margin-inline-end:8px}
 .xc-v{display:inline-block;font-style:normal;font-size:.75rem;font-weight:600;line-height:1.5;padding:1px 8px;border-radius:99px;background:rgb(var(--brand-600)/.14);color:rgb(var(--brand-700));white-space:nowrap;vertical-align:1px}
