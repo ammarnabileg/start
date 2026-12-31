@@ -33,7 +33,7 @@ function mq_view(int $wid, int $uid, array $bx): array
 function mm_leads(string $s, string $st): array
 {
     if (!ms_crm()) throw new RuntimeException(t('العملاء غير متاحين لدورك.')); $w = "workspace_id = ? AND email LIKE '%_@_%'"; $a = [(int)ws('id')];
-    if (!can('crm.manage')) { $w .= ' AND (owner_id = ? OR owner_id IS NULL OR owner_id = 0)'; $a[] = crm_uid(); } // حد صفحة العملاء نفسه
+    if (!can('crm.manage')) { $w .= ' AND (owner_id = ?' . crm_free_sql('owner_id') . ')'; $a[] = crm_uid(); } // حد صفحة العملاء نفسه
     if ($st !== '' && isset(crm_stages()[$st])) { $w .= ' AND stage = ?'; $a[] = $st; } if (($s = trim($s)) !== '') { $w .= ' AND (' . ar_like('name') . ' OR ' . ar_like('company') . ' OR email LIKE ?)'; array_push($a, ar_like_q($s), ar_like_q($s), like_q($s)); }
     $q = db()->prepare("SELECT name, company, email, unsub FROM crm_leads WHERE $w ORDER BY updated_at DESC, id DESC LIMIT 400"); $q->execute($a); $o = []; $no = 0;
     foreach ($q->fetchAll() as $r) { $e = mb_strtolower(trim((string)$r['email'])); if (!filter_var($e, FILTER_VALIDATE_EMAIL) || isset($o[$e])) continue; if ((int)$r['unsub']) { $no++; continue; } $o[$e] = ['e' => $e, 'n' => trim((string)$r['name']), 'c' => trim((string)$r['company'])]; }

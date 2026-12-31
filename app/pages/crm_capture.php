@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /* ---------- بيانات الصفحة ---------- */
-$own = function (string $al = '') use ($mgr, $uid) { $c = ($al !== '' ? $al . '.' : '') . 'owner_id'; return $mgr ? '' : " AND ($c IS NULL OR $c = $uid)"; }; // العضو يرى عملاءه وغير المسندين فقط
+$own = function (string $al = '') use ($mgr, $uid) { $c = ($al !== '' ? $al . '.' : '') . 'owner_id'; return $mgr ? '' : " AND ($c = $uid" . crm_free_sql($c) . ')'; }; // العضو يرى عملاءه وغير المسندين فقط
 $all = function (string $sql, array $p) { try { $st = db()->prepare($sql); $st->execute($p); return $st->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { error_log('crm_capture data: ' . $e->getMessage()); return []; } };
 $d30 = date('Y-m-d H:i:s', time() - 30 * 86400); $d60 = date('Y-m-d H:i:s', time() - 60 * 86400);
 
@@ -212,7 +212,7 @@ if ($mgr) { // إعدادات الشركة ورموزها لا تُطبع لغي
     $up = ($all('SELECT COUNT(*) n, MIN(start_at) m FROM crm_bookings WHERE workspace_id = ? AND start_at >= ?', [$wid, date('Y-m-d H:i:s')])[0] ?? []) + ['n' => 0, 'm' => null];
     $ccs = []; foreach (countries() as $k => $x) $ccs[] = [$k, (string)($x[lang() === 'ar' ? 'ar' : 'en'] ?? $k)]; usort($ccs, function ($a, $b) { return strcmp($a[1], $b[1]); });
     $fcfg = (json_decode((string)setting('crm_form_cfg_' . $wid, ''), true) ?: []) + ['title' => '', 'thanks' => '', 'company' => 1, 'message' => 1, 'color' => '#078248', 'qualify' => 0];
-    $hub += ['tpl' => crm_templates(), 'sla' => $sla + ['rr' => (int)crm_prefs()['auto_assign']], 'routes' => array_map(function ($r) { if (($r['field'] ?? '') === 'country' && ($c = crm_country_iso((string)($r['value'] ?? ''))) !== '') $r['value'] = $c; return $r; }, crm_route_rules()),
+    $hub += ['tpl' => crm_templates(), 'sla' => $sla + ['hide' => crm_free_hidden() ? 1 : 0, 'rr' => (int)crm_prefs()['auto_assign']], 'routes' => array_map(function ($r) { if (($r['field'] ?? '') === 'country' && ($c = crm_country_iso((string)($r['value'] ?? ''))) !== '') $r['value'] = $c; return $r; }, crm_route_rules()),
         'srcs' => $srcL, 'ccs' => $ccs, 'wsCc' => strtoupper(ws_country()), 'probs' => crm_stage_probs(), 'stages' => crm_stages(), 'members' => $members ?: (object)[], 'auto' => crm_auto_capture_on($wid), 'cta' => crm_cta_words(), 'track' => crm_track_cfg($wid),
         'trStat' => ['v' => (int)$v['v'], 'h' => (int)$v['h'], 'l' => (int)$v['l'], 'm' => $v['m'] ? fmt_date($v['m'], 'd/m/Y h:i A') : '', 'top' => $top],
         'slStat' => ['n' => (int)$q['n'], 'd' => (int)$q['d'], 'pct' => (int)$q['d'] ? (int)round(100 * (int)$q['ok'] / (int)$q['d']) : null, 'avg' => $q['a'] !== null ? (int)round((float)$q['a']) : null, 'late' => $late, 'lateU' => url('prospects', ['stat' => 'slalate'])],

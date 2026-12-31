@@ -24,7 +24,7 @@ function home_todo(array $d, array $bad, array $unread, callable $go): array
         $q = db()->prepare("SELECT COUNT(*) n, MAX(id) m FROM post_approvals WHERE workspace_id = ? AND status IN ('pending','approving')" . acc_approvals_sql($wid, 'id', true)); $q->execute([$wid]); $r = $q->fetch();
         if ((int)$r['n']) $add('pa:' . $r['m'], 'clock', false, t('منشورات بانتظار موافقتك: %s', (int)$r['n']), '', $go('approvals'), t('مراجعة')); });
     if ($go('prospects') !== '') $try(function () use ($wid, $uid, $add, $go, $line) {
-        $q = db()->prepare("SELECT id, name, company, next_at, next_note, COUNT(*) OVER () n FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at < NOW()" . (can('crm.manage') ? '' : " AND (owner_id = $uid OR owner_id IS NULL)") . ' ORDER BY next_at DESC LIMIT 3'); $q->execute([$wid]); $rows = $q->fetchAll(); // الأحدث أولًا: القديم جدًّا غالبًا لم يعد عاجلًا، ويبقى في العدد
+        $q = db()->prepare("SELECT id, name, company, next_at, next_note, COUNT(*) OVER () n FROM crm_leads WHERE workspace_id = ? AND stage NOT IN ('won','lost') AND next_at < NOW()" . (can('crm.manage') ? '' : " AND (owner_id = $uid" . crm_free_sql() . ')') . ' ORDER BY next_at DESC LIMIT 3'); $q->execute([$wid]); $rows = $q->fetchAll(); // الأحدث أولًا: القديم جدًّا غالبًا لم يعد عاجلًا، ويبقى في العدد
         foreach ($rows as $r) $add('ld:' . $r['id'] . ':' . strtotime((string)$r['next_at']), 'phone', true, t('متابعة متأخرة: %s', $line((string)($r['name'] ?: $r['company']), 60)), $line(implode(' · ', array_filter([fmt_date($r['next_at'], 'd/m h:i A'), crm_note_tr((string)$r['next_note'])]))), $go('prospects', ['lead' => (int)$r['id']]), t('فتح العميل'));
         $n = (int)($rows[0]['n'] ?? 0); if ($n > 3) $add('ldn:' . $n . ':' . date('Ymd'), 'phone', false, t('متابعات متأخرة أخرى: %s', $n - 3), '', $go('prospects', ['stat' => 'due']), t('عرض'));
         // المهام المتأخرة تُحسب هنا كما في الموجز اليومي
@@ -89,7 +89,7 @@ function home_pulse_html(callable $go): string
 {
     $wid = (int)ws('id'); $uid = (int)(current_user()['id'] ?? 0); $N = []; $tz = new DateTimeZone(site_timezone()); $day = (new DateTime('now', $tz))->format('Y-m-d');
     if ($go('prospects') !== '') try {
-        $own = can('crm.manage') ? '' : " AND (owner_id = $uid OR owner_id IS NULL)";
+        $own = can('crm.manage') ? '' : " AND (owner_id = $uid" . crm_free_sql() . ')';
         $q = db()->prepare("SELECT SUM(created_at >= NOW() - INTERVAL 7 DAY AND COALESCE(source, '') <> 'import'), SUM(created_at < NOW() - INTERVAL 7 DAY AND created_at >= NOW() - INTERVAL 14 DAY AND COALESCE(source, '') <> 'import'), MIN(created_at) < NOW() - INTERVAL 14 DAY FROM crm_leads WHERE workspace_id = ?$own");
         $q->execute([$wid]); $r = $q->fetch(PDO::FETCH_NUM); $old = (bool)$r[2]; $w7 = date('Y-m-d H:i:s', time() - 7 * 86400); $wN = 0; $wP = 0; foreach (crm_sales($wid, date('Y-m-d H:i:s', time() - 14 * 86400), date('Y-m-d H:i:s', time() + 60), can('crm.manage') ? null : $uid, true) as $x) $x[3] >= $w7 ? $wN++ : $wP++; // شركة أحدث من أسبوعين: لا أسبوع سابق للمقارنة
         $N[] = [t('عملاء جدد'), number_format((int)$r[0]), (float)$r[0], $old ? (float)$r[1] : null, $go('prospects', ['stat' => 'newweek']), true]; $N[] = [t('صفقات رابحة'), number_format($wN), (float)$wN, $old ? (float)$wP : null, $go('prospects', ['stat' => 'wonweek']), true];

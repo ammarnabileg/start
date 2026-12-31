@@ -54,7 +54,7 @@ if ($aj !== '') {
             if (!$leadOk) $cj(['ok' => true, 'items' => []]);
             $q = mb_substr(trim(ph_digits((string)($_GET['q'] ?? ''))), 0, 60); if (mb_strlen($q) < 2) $cj(['ok' => true, 'items' => []]);
             $like = '%' . addcslashes($q, '%_\\') . '%';
-            $dg = preg_replace('/\D/', '', $q); $own = can('crm.manage') ? '' : ' AND (owner_id IS NULL OR owner_id = ' . (int)(current_user()['id'] ?? 0) . ')';
+            $dg = preg_replace('/\D/', '', $q); $own = can('crm.manage') ? '' : ' AND (owner_id = ' . (int)(current_user()['id'] ?? 0) . crm_free_sql('owner_id') . ')';
             $st = db()->prepare("SELECT id, name, company, phone FROM crm_leads WHERE workspace_id = ? AND phone IS NOT NULL AND phone <> '' AND (name LIKE ? OR company LIKE ?" . (strlen($dg) >= 3 ? " OR REPLACE(phone, '+', '') LIKE ?" : '') . ")" . $own . " ORDER BY updated_at DESC LIMIT 8");
             $p = [(int)ws('id'), $like, $like]; if (strlen($dg) >= 3) $p[] = '%' . $dg . '%'; $st->execute($p);
             $cj(['ok' => true, 'items' => array_map(function ($r) { return ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'co' => (string)$r['company'], 'phone' => (string)$r['phone']]; }, $st->fetchAll())]);

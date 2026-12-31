@@ -6,7 +6,7 @@ $canManage = can('crm.manage') || is_ws_owner();
 $canReveal = can('crm.reveal') || is_ws_owner();
 $canSpend = $canManage || $canReveal; // إكمال البيانات من Apollo يستهلك الرصيد
 $hasApollo = crm_has_key();
-$mine = $canManage ? null : $uid;
+$mine = crm_sees_all() ? null : $uid;
 $J = function (array $a, int $code = 200) { http_response_code($code); header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff'); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit; };
 // رسائلنا فقط تصل إلى المستخدم، وغيرها يُسجَّل في سجل الخادم
 $why = function (Throwable $e) { if ($e instanceof CrmException) return $e->getMessage(); error_log('crm targets: ' . $e->getMessage()); return t('تعذّر تنفيذ الطلب الآن. حاول مرة أخرى.'); };
@@ -24,7 +24,7 @@ if (($_GET['ajax'] ?? '') === 'company') {
     if ($part === 'activity') $J(['ok' => true] + tg_activity((int)$co['id'], $mine));
     $out['co']['owner'] = (int)$co['owner_id']; if ($co['owner_id']) { $st = db()->prepare('SELECT name FROM users WHERE id = ?'); $st->execute([(int)$co['owner_id']]); $out['co']['ownern'] = (string)$st->fetchColumn(); }
     if ($part !== 'apollo') {
-        $st = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND company_id = ?' . ($mine === null ? '' : ' AND (owner_id IS NULL OR owner_id = ' . $mine . ')') . ' ORDER BY (phone IS NULL OR phone = \'\') , (email IS NULL OR email = \'\'), id DESC LIMIT 200');
+        $st = db()->prepare('SELECT * FROM crm_leads WHERE workspace_id = ? AND company_id = ?' . ($mine === null ? '' : ' AND (owner_id = ' . $mine . crm_free_sql('owner_id') . ')') . ' ORDER BY (phone IS NULL OR phone = \'\') , (email IS NULL OR email = \'\'), id DESC LIMIT 200');
         $st->execute([$wid, (int)$co['id']]); $out['known'] = array_map($person, $st->fetchAll());
         if ($mine !== null) { $st = db()->prepare('SELECT COUNT(*) FROM crm_leads WHERE workspace_id = ? AND company_id = ? AND owner_id IS NOT NULL AND owner_id <> ?'); $st->execute([$wid, (int)$co['id'], $mine]); $out['others'] = (int)$st->fetchColumn(); }
     }

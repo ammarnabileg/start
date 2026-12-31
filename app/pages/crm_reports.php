@@ -14,7 +14,7 @@ $ym = (new DateTime($period === 'last_month' ? 'first day of last month' : 'now'
 // اختيار العميل في نافذة «سجّل صفقة»: من يراه المستخدم فقط
 if (($_GET['ajax'] ?? '') === 'leads') {
     $q = mb_substr(trim(is_scalar($_GET['q'] ?? '') ? (string)($_GET['q'] ?? '') : ''), 0, 80); $k = '%' . addcslashes($q, '%_\\') . '%';
-    $st = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ?' . ($canManage ? '' : ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)') . ($q === '' ? '' : ' AND (name LIKE ? OR company LIKE ? OR phone LIKE ? OR email LIKE ?)') . ' ORDER BY id DESC LIMIT 12');
+    $st = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ?' . (crm_sees_all() ? '' : ' AND (owner_id = ' . $uid . crm_free_sql('owner_id') . ')') . ($q === '' ? '' : ' AND (name LIKE ? OR company LIKE ? OR phone LIKE ? OR email LIKE ?)') . ' ORDER BY id DESC LIMIT 12');
     $st->execute($q === '' ? [$wid] : [$wid, $k, $k, $k, $k]); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok' => true, 'items' => $st->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); exit;
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -79,10 +79,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $go($anc);
 }
 
-$mine = $canManage ? null : $uid; $own = $mine === null ? '' : ' AND owner_id = ' . $mine; $ownL = $mine === null ? '' : ' AND l.owner_id = ' . $mine;
+$mine = crm_sees_all() ? null : $uid; $own = $mine === null ? '' : ' AND owner_id = ' . $mine; $ownL = $mine === null ? '' : ' AND l.owner_id = ' . $mine;
 $rows = crm_team_report($from, $to);
-if (!$canManage) $rows = array_values(array_filter($rows, function ($r) use ($uid) { return $r['id'] === $uid; }));
-$goals = crm_goals($ym); if (!$canManage) $goals = ['team' => $goals['users'][$uid] ?? [], 'users' => []]; // هدف العضو نفسه، لا هدف الفريق
+if (!crm_sees_all()) $rows = array_values(array_filter($rows, function ($r) use ($uid) { return $r['id'] === $uid; }));
+$goals = crm_goals($ym); if (!crm_sees_all()) $goals = ['team' => $goals['users'][$uid] ?? [], 'users' => []]; // هدف العضو نفسه، لا هدف الفريق
 $tot = ['leads' => 0, 'contacts' => 0, 'calls' => 0, 'answered' => 0, 'won' => 0, 'value' => 0, 'reveals' => 0, 'open' => 0, 'overdue' => 0];
 foreach ($rows as $r) foreach ($tot as $k => $_) $tot[$k] += $r[$k];
 $st = db()->prepare("SELECT COUNT(*), COALESCE(SUM(d.value), 0) FROM crm_deals d JOIN crm_leads l ON l.id = d.lead_id AND l.workspace_id = d.workspace_id WHERE d.workspace_id = ? AND d.status = 'open'$ownL"); $st->execute([$wid]); [$openDeals, $openVal] = $st->fetch(PDO::FETCH_NUM);
@@ -147,7 +147,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($pq, 
     $tg = $goals['team'] ?? [];
     ?>
     <header class="ui-head">
-      <div><p><?= e($canManage ? t('أداء الفريق والمصادر والحملات والعمولات في الفترة المختارة.') : t('أرقامك في الفترة المختارة. تقارير الشركة كلها لمدير العملاء.')) ?></p></div>
+      <div><p><?= e(crm_sees_all() ? t('أداء الفريق والمصادر والحملات والعمولات في الفترة المختارة.') : t('أرقامك في الفترة المختارة. تقارير الشركة كلها لمدير العملاء.')) ?></p></div>
       <?php pa_start(); ?><div class="flex flex-wrap gap-2 no-print"><?php if ($canManage && $period === 'month'): ?><button type="button" class="btn-ghost" id="rp-goals-b" aria-expanded="false" aria-controls="rp-goals"><?= ui_icon('chart', 'w-4 h-4') ?><?= e(t('الأهداف الشهرية')) ?></button><?php endif; ?>
       <?php if ($canManage): ?><a href="<?= e(url('crm_reports', $pq + ['export' => 'csv'])) ?>" class="btn-ghost" download><?= ui_icon('download', 'w-4 h-4') ?>CSV</a><?php endif; ?>
       <button type="button" class="btn-ghost" id="rp-print"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('طباعة أو PDF')) ?></button></div><?php pa_end(); ?>
@@ -163,7 +163,7 @@ render(t('تقارير المبيعات'), 'crm_reports', function () use ($pq, 
       <<?= $kt ?> class="ui-kpi"><b><?= $money($tot['value']) ?></b><span><?= e(t('قيمة المبيعات')) ?></span><?= $delta('value', $tot['value']) ?><?= $isMonth ? $bar($tot['value'], $tg['value'] ?? 0) : '' ?></<?= $ke ?>>
       <div class="ui-kpi"><b><?= number_format($tot['contacts']) ?></b><span><?= e(t('مرات التواصل')) ?></span><?= $delta('contacts', $tot['contacts']) ?><?= $isMonth ? $bar($tot['contacts'], $tg['contacts'] ?? 0) : '' ?></div>
       <div class="ui-kpi"><b><?= $money($openVal) ?></b><span><?= e(t('صفقات مفتوحة الآن: %s', number_format((int)$openDeals))) ?></span></div>
-      <a class="ui-kpi" href="<?= e(url('prospects', ['stat' => 'late'] + ($canManage ? [] : ['owner' => $uid]))) ?>"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة · العملاء المفتوحون: %s', number_format($tot['open']))) ?></span></a>
+      <a class="ui-kpi" href="<?= e(url('prospects', ['stat' => 'late'] + (crm_sees_all() ? [] : ['owner' => $uid]))) ?>"><b class="<?= $tot['overdue'] ? 'text-amber-700' : '' ?>"><?= number_format($tot['overdue']) ?></b><span><?= e(t('متابعات متأخرة · العملاء المفتوحون: %s', number_format($tot['open']))) ?></span></a>
     </div>
 
     <?php if ($wonOpen): ?><p class="text-sm text-amber-700 mb-4"><?= e(t('عملاء في مرحلة الكسب وصفقاتهم ما زالت مفتوحة: %s. أغلق الصفقة من نافذة العميل لتُحسب في المبيعات.', number_format($wonOpen))) ?> <a class="underline" href="<?= e(url('prospects', ['stage' => 'won'])) ?>"><?= e(t('افتحهم')) ?></a></p><?php endif; ?>

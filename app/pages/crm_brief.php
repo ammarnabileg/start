@@ -24,7 +24,7 @@ $fname = preg_split('/\s+/u', trim((string)(current_user()['name'] ?? '')))[0] ?
 // أرقام اليوم بتوقيت الشركة: عملاء جدد، وردود النماذج، وقيمة الصفقات المفتوحة. null = تعذّر الحساب (لا نعرض صفرًا كاذبًا)
 $xtra = ['new' => null, 'forms' => null, 'pipe' => null];
 $day0 = (new DateTime('today', new DateTimeZone(site_timezone())))->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
-$own = $uid ? ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)' : '';
+$own = $uid ? ' AND (owner_id = ' . $uid . crm_free_sql('owner_id') . ')' : '';
 try {
     $st = db()->prepare("SELECT SUM(IF(created_at >= ?, 1, 0)) n, COALESCE(SUM(IF(stage NOT IN ('won','lost') AND pipeline = 'sales', deal_value, 0)), 0) v FROM crm_leads WHERE workspace_id = ?$own"); $st->execute([$day0, $wid]); $r = $st->fetch(); $xtra['new'] = (int)$r['n']; $xtra['pipe'] = (float)$r['v'];
     frm_db(); $ids = [];

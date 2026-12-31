@@ -48,6 +48,8 @@ function permission_catalog(): array
             'crm.sources' => t('صفحة المصادر والإعدادات'),
             'crm.export' => t('تصدير بيانات العملاء إلى ملف'),
             'crm.reveal' => t('كشف أرقام وإيميلات الأشخاص (بيخصم كريديت)'),
+            'crm.all' => t('عرض عملاء كل الفريق دون تعديلهم'),
+            'crm.assign' => t('نقل العملاء بين الفريق والموافقة على طلبات النقل'),
             'crm.manage' => t('إدارة كل الـ Leads وتوزيعها وإعدادات العميل المثالي'),
             'crm.forms' => t('النماذج'),
             'crm.reports' => t('تقارير المبيعات'),
@@ -121,6 +123,8 @@ const PERM_FROM4 = ['mail.pull' => 'crm.manage'];
 const PERM_FROM5 = ['posts.bulk' => 'posts.create', 'posts.queue' => 'posts.manage', 'posts.log' => 'posts.manage', 'content.bank' => 'content.plan', 'inbox.stats' => 'analytics.view', 'automations.flows' => 'automations.manage', 'crm.targets' => 'crm.view', 'crm.find' => 'crm.view', 'crm.capture' => 'crm.view', 'crm.quotes' => 'crm.view', 'crm.brief' => 'crm.view', 'crm.sources' => 'crm.view', 'awards.view' => 'tenders.view', 'market.view' => 'tenders.view', 'whatsapp.broadcasts' => 'whatsapp.view', 'whatsapp.templates' => 'whatsapp.view', 'whatsapp.sequences' => 'whatsapp.view', 'whatsapp.contacts' => 'whatsapp.view', 'reports.client' => 'analytics.view', 'ads.leads' => 'ads.view', 'ads.audiences' => 'ads.view', 'gmb.reviews' => 'gmb.view', 'gmb.media' => 'gmb.view', 'phone.calls' => 'phone.view', 'phone.sms' => 'phone.view', 'ai.connect' => 'integrations.manage', 'ai.pilot' => 'ai.use', 'ai.voice' => 'ai.use', 'ai.images' => 'ai.use', 'mail.use' => '*', 'teams.use' => '*', 'drive.use' => '*', 'copilot.use' => '*', 'ext.use' => '*'];
 /** صفحات لها صلاحية خاصة فوق صلاحيتها الأساسية: تلزم الاثنتان */
 const PERM_PAGE = ['bulk' => 'posts.bulk', 'queue' => 'posts.queue', 'post_log' => 'posts.log', 'content_bank' => 'content.bank', 'inbox_analytics' => 'inbox.stats', 'workflows' => 'automations.flows', 'crm' => 'crm.targets', 'crm_find' => 'crm.find', 'crm_capture' => 'crm.capture', 'quote' => 'crm.quotes', 'crm_brief' => 'crm.brief', 'crm_settings' => 'crm.sources', 'tender_awards' => 'awards.view', 'market_party' => 'awards.view', 'market_index' => 'market.view', 'broadcasts' => 'whatsapp.broadcasts', 'wa_templates' => 'whatsapp.templates', 'sequences' => 'whatsapp.sequences', 'contacts' => 'whatsapp.contacts', 'reports' => 'reports.client', 'report_print' => 'reports.client', 'leads' => 'ads.leads', 'ad_audiences' => 'ads.audiences', 'gmb_reviews' => 'gmb.reviews', 'gmb_media' => 'gmb.media', 'calls' => 'phone.calls', 'sms' => 'phone.sms', 'sms_mine' => 'phone.sms', 'connect_ai' => 'ai.connect', 'mail' => 'mail.use', 'ms_teams' => 'teams.use', 'ms_drive' => 'drive.use', 'ms_copilot' => 'copilot.use'];
+/** صلاحية لا معنى لها دون غيرها: تُمنح معها دائمًا */
+const PERM_WITH = ['crm.manage' => ['crm.all', 'crm.assign'], 'crm.assign' => ['crm.all']];
 function perms_norm($raw): array
 {
     $p = array_values(array_filter(is_array($raw) ? $raw : (array)json_decode((string)$raw, true), 'is_string'));
@@ -128,6 +132,7 @@ function perms_norm($raw): array
         $v = 1; foreach ([2, 3, 4] as $k) if (in_array('_v' . $k, $p, true)) $v = $k;
         foreach (($v < 2 ? PERM_FROM : []) + ($v < 3 ? PERM_FROM3 : []) + ($v < 4 ? PERM_FROM4 : []) + PERM_FROM5 as $n => $o) if ($o === '*' || in_array($o, $p, true)) $p[] = $n;
     }
+    foreach (PERM_WITH as $k => $w) if (in_array($k, $p, true)) $p = array_merge($p, $w);
     return array_values(array_unique(array_diff($p, [PERM_MARK, '_v2', '_v3', '_v4'])));
 }
 

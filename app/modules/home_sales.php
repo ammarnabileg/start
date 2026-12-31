@@ -16,7 +16,7 @@ function hs_data(int $wid, int $uid): array
 {
     $mgr = can('crm.manage'); $crm = module_enabled('crm') && can('crm.view'); $tz = new DateTimeZone(site_timezone()); $utc = new DateTimeZone(date_default_timezone_get());
     $o = ['ok' => true, 'days' => [], 'cur' => (string)setting('crm_currency_' . $wid, ''), 'pts' => [], 'none' => 0, 'goals' => [], 'k' => []]; if (!$crm) return $o;
-    $own = $mgr ? '' : ' AND (l.owner_id = ' . $uid . ' OR l.owner_id IS NULL)'; $a = (new DateTime('today', $tz))->modify('monday this week')->modify('-12 weeks'); $end = (new DateTime('tomorrow', $tz)); $f = (clone $a)->setTimezone($utc)->format('Y-m-d H:i:s'); $D = [];
+    $own = $mgr ? '' : ' AND (l.owner_id = ' . $uid . crm_free_sql('l.owner_id') . ')'; $a = (new DateTime('today', $tz))->modify('monday this week')->modify('-12 weeks'); $end = (new DateTime('tomorrow', $tz)); $f = (clone $a)->setTimezone($utc)->format('Y-m-d H:i:s'); $D = [];
     for ($x = clone $a; $x < $end; $x->modify('+1 day')) $D[$x->format('Y-m-d')] = [0, 0, 0.0]; $loc = function (string $s) use ($tz, $utc) { return (new DateTime($s, $utc))->setTimezone($tz)->format('Y-m-d'); };
     $q = db()->prepare("SELECT l.created_at FROM crm_leads l WHERE l.workspace_id = ? AND l.created_at >= ? AND COALESCE(l.source, '') <> 'import'$own"); $q->execute([$wid, $f]); while (($c = $q->fetchColumn()) !== false) { $d = $loc((string)$c); if (isset($D[$d])) $D[$d][0]++; }
     foreach (crm_sales($wid, $f, gmdate('Y-m-d H:i:s', time() + 60), $mgr ? null : $uid, true) as $s) { $d = $loc((string)$s[3]); if (isset($D[$d])) { $D[$d][1]++; $D[$d][2] += (float)$s[2]; } }
@@ -34,7 +34,7 @@ function hs_data(int $wid, int $uid): array
 function hs_day(int $wid, int $uid, $d): array
 {
     if (!is_string($d) || !preg_match('/^20\d{2}-\d{2}-\d{2}$/', $d) || !($t = date_create($d, new DateTimeZone(site_timezone()))) || $t->format('Y-m-d') !== $d || !module_enabled('crm') || !can('crm.view')) return ['ok' => false];
-    $mgr = can('crm.manage'); $utc = new DateTimeZone(date_default_timezone_get()); $f = (clone $t)->setTimezone($utc)->format('Y-m-d H:i:s'); $e = (clone $t)->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s'); $own = $mgr ? '' : ' AND (owner_id = ' . $uid . ' OR owner_id IS NULL)';
+    $mgr = can('crm.manage'); $utc = new DateTimeZone(date_default_timezone_get()); $f = (clone $t)->setTimezone($utc)->format('Y-m-d H:i:s'); $e = (clone $t)->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s'); $own = $mgr ? '' : ' AND (owner_id = ' . $uid . crm_free_sql('owner_id') . ')';
     $row = function ($r, $v = null) { return ['n' => (string)$r['name'], 'c' => (string)$r['company'], 'u' => url('prospects', ['lead' => (int)$r['id']]), 'v' => $v]; };
     $q = db()->prepare("SELECT id, name, company FROM crm_leads WHERE workspace_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(source, '') <> 'import'$own ORDER BY id DESC LIMIT 50"); $q->execute([$wid, $f, $e]); $o = ['ok' => true, 'leads' => array_map($row, $q->fetchAll()), 'won' => []];
     $s = array_slice(crm_sales($wid, $f, $e, $mgr ? null : $uid, true), 0, 50); if ($s) { $ids = array_values(array_unique(array_map(function ($x) { return (int)$x[1]; }, $s))); $q = db()->prepare('SELECT id, name, company FROM crm_leads WHERE workspace_id = ? AND id IN (' . implode(',', $ids) . ')'); $q->execute([$wid]); $L = array_column($q->fetchAll(), null, 'id'); foreach ($s as $x) if (isset($L[(int)$x[1]])) $o['won'][] = $row($L[(int)$x[1]], (float)$x[2]); }

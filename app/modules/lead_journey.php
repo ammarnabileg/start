@@ -1,6 +1,6 @@
 <?php
 /** رحلة العميل وشبكة علاقاته ومراجعة الجدد بالسحب. كل استعلام داخل الشركة، والعضو يرى عملاءه وغير المسندين فقط */
-function lj_own(int $uid, string $a = 'l'): string { return can('crm.manage') ? '' : " AND ($a.owner_id = $uid OR $a.owner_id IS NULL)"; }
+function lj_own(int $uid, string $a = 'l'): string { return can('crm.manage') ? '' : " AND ($a.owner_id = $uid" . crm_free_sql("$a.owner_id") . ')'; }
 function lj_fresh_where(int $uid): string { return "l.workspace_id = ? AND l.stage = 'new' AND l.pipeline = 'sales' AND l.last_contact_at IS NULL AND l.next_at IS NULL" . lj_own($uid); }
 function lj_fresh_n(int $wid, int $uid): int { $q = db()->prepare('SELECT COUNT(*) FROM crm_leads l WHERE ' . lj_fresh_where($uid)); $q->execute([$wid]); return (int)$q->fetchColumn(); }
 function lj_fresh(int $wid, int $uid): array
