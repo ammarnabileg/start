@@ -114,8 +114,8 @@ function kb_rev($stored): string { return $stored === false || $stored === null 
 function kb_update(int $wid, string $section, callable $fn, ?string $base = null, bool $snap = false): array
 {
     try { kb_hist_table(); } catch (Throwable $e) { error_log('kb_history: ' . $e->getMessage()); } // قبل المعاملة: أمر الإنشاء ينهيها في MySQL
-    $pdo = db(); $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction();
-    try {
+    $pdo = db(); $own = !$pdo->inTransaction();
+    for ($try = 0; ; $try++) { if ($own) $pdo->beginTransaction(); try {
         $o = $pdo->prepare('SELECT data FROM kb_sections WHERE workspace_id = ? AND section = ? FOR UPDATE'); $o->execute([$wid, $section]); $old = $o->fetchColumn();
         if ($base !== null && $old !== false && $base !== kb_rev($old)) { if ($own) $pdo->rollBack(); return ['conflict' => true, 'rev' => kb_rev($old)]; }
         $cur = kb_normalize($wid, $old === false ? [] : [$section => json_decode((string)$old, true)])[$section] ?? [];
@@ -131,8 +131,8 @@ function kb_update(int $wid, string $section, callable $fn, ?string $base = null
             }
         }
         if ($old === false || (string)$old !== $new) $pdo->prepare("INSERT INTO kb_sections (workspace_id, section, data) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)")->execute([$wid, $section, $new]);
-        if ($own) $pdo->commit();
-    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        if ($own) $pdo->commit(); break;
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); if (!$own || $try > 1 || !($e instanceof PDOException) || !in_array((int)($e->errorInfo[1] ?? 0), [1213, 1205], true)) throw $e; usleep(random_int(20000, 80000)); } } // حفظان متزامنان لقسم فارغ: يُعاد أحدهما
     unset($GLOBALS['__kb_cache'][$wid]);
     return ['conflict' => false, 'rev' => kb_rev($new)];
 }
