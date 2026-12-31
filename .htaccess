@@ -1,5 +1,6 @@
 Options -Indexes
-<FilesMatch "^(config\.php|\.env)$">
+# ملفات الإعداد ونسخها المؤقتة والملفات المخفية لا تُفتح من المتصفح
+<FilesMatch "^(config(\.demo)?\.php.*|\.env.*|\.user\.ini|\.git.*|.*\.(tmp|bak|sql|log|sh))$">
   Require all denied
 </FilesMatch>
 DirectoryIndex index.php
@@ -8,6 +9,7 @@ DirectoryIndex index.php
 # فموصّلات MCP (ChatGPT/Claude) اللي بتبعت التوكن بصيغة «Authorization: Bearer» بتفشل بـ401.
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  RewriteRule "(^|/)\.(?!well-known(/|$))" - [F,L]
   RewriteCond %{HTTP:Authorization} .
   RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # البيئة التجريبية (/demo): نفس كود المنصة على قاعدة منفصلة. الملفات الثابتة مشتركة (للقراءة فقط)، وملفات الزوار في uploads/demo بس
