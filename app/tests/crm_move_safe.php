@@ -50,5 +50,22 @@ $as($j2, $t2, ['to' => $mem] + $ask); $rid = (int)$db->query("SELECT MAX(id) FRO
 $as($j2, $t2, ['to' => $mem] + $ask); $is('withdrawn', [$as($j2, $t2, ['action' => 'move_cancel', 'id' => $mineL])['ok'], $as($j2, $t2, ['action' => 'move_cancel', 'id' => $mineL])['ok']], [true, false]);
 $as($j2, $t2, ['to' => $mem] + $ask); $r = $as($ja, $ta, ['action' => 'bulk', 'op' => 'owner', 'owner' => $asg, 'ids' => [$mineL]]); $is('direct transfer closes the request', [$r['done'], (int)$db->query("SELECT COUNT(*) FROM crm_moves WHERE workspace_id = $wid AND status = 'open'")->fetchColumn()], [1, 0]);
 $is('old manager role keeps all', perms_norm(['crm.manage', '_v5']), ['crm.manage', 'crm.all', 'crm.assign']);
+// الأطراف: مستند الصفقة، ومن لا مسؤول لهم، والتراجع، والمهام غير المسندة
+$as($jo, $to, ['action' => 'sla_save', 'mins' => 60, 'hide' => '1']);
+$deal = function (int $l, int $o) use ($db, $wid) { $db->exec("INSERT INTO crm_deals (workspace_id, lead_id, owner_id, title, value, status) VALUES ($wid, $l, " . ($o ?: 'NULL') . ", 'q', 5, 'open')"); return (int)$db->lastInsertId(); };
+$L1 = $lead(['owner_id' => $mem]); $D1 = $deal($L1, $mem); $D0 = $deal($free, 0); $doc = json_encode(['rows' => [['x', 1, 5]], 'txt' => [], 'tax' => 0, 'cur' => 'SAR', 'rev' => 0]);
+$sv = function ($j, $t, $d) use ($web, $js, $doc) { return !empty($js($web($j, 'p=crm_doc&deal=' . $d, ['_csrf' => $t, 'doc' => $doc]))['ok']); };
+$is('document: viewer reads, owner saves', [$sv($js1, $ts, $D1), $sv($jm, $tm, $D1), str_contains($web($js1, 'p=crm_doc&deal=' . $D1), 'id="save" hidden')], [false, true, true]);
+$is('quote of a hidden free lead', [!str_contains($web($jm, 'p=quote&deal=' . $D0), 'ql'), str_contains($web($jo, 'p=quote&deal=' . $D0), 'ql')], [true, true]);
+$db->exec("INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title) VALUES ($wid, NULL, $L1, 'loose')"); $T0 = (int)$db->lastInsertId();
+$tk = json_encode($as($j2, $t2, ['action' => 'task_done', 'task' => $T0])); $is('loose task of a peer lead', [str_contains($tk, 'loose'), $db->query("SELECT done_at FROM crm_tasks WHERE id = $T0")->fetchColumn()], [false, null]);
+$db->exec("INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title) VALUES ($wid, $mem, $L1, 'a')"); $T1 = (int)$db->lastInsertId(); $db->exec("INSERT INTO crm_tasks (workspace_id, user_id, lead_id, title) VALUES ($wid, $two, $L1, 'b')"); $T2 = (int)$db->lastInsertId();
+$st4 = function () use ($db, $row, $L1, $free, $T1, $T2, $D1, $D0) { return [(int)$row($L1)['owner_id'], (int)$row($free)['owner_id'], (int)$db->query("SELECT user_id FROM crm_tasks WHERE id = $T1")->fetchColumn(), (int)$db->query("SELECT user_id FROM crm_tasks WHERE id = $T2")->fetchColumn(), (int)$db->query("SELECT owner_id FROM crm_deals WHERE id = $D1")->fetchColumn(), (int)$db->query("SELECT owner_id FROM crm_deals WHERE id = $D0")->fetchColumn()]; };
+$b0 = $st4(); $r = $as($jo, $to, ['action' => 'bulk', 'op' => 'owner', 'owner' => $two, 'ids' => [$L1, $free]]); $is('bulk moves the open work', $st4(), [$two, $two, $two, $two, $two, $two]);
+$un = ['action' => 'move_undo', 'was' => $two, 'back' => json_encode($r['back'] ?? [])]; $is('undo needs assign', $as($jm, $tm, $un)['ok'], false);
+$r = $as($jo, $to, $un); $is('undo restores exactly', [$r['done'] ?? 0, $r['skip'] ?? 0, $st4()], [2, 0, $b0]); $r = $as($jo, $to, $un); $is('undo skips what changed', [$r['done'] ?? -1, $r['skip'] ?? -1], [0, 2]);
+$is('search: view-all finds a peer lead', in_array($L1, array_map('intval', array_column($js($web($js1, 'p=search&q=' . $row($L1)['name']))['leads'] ?? [], 'id')), true), true);
+$as($jm, $tm, ['action' => 'move_ask', 'id' => $L1, 'to' => $two, 'why' => 'z']); $GLOBALS['__ws_override'] = $db->query("SELECT * FROM workspaces WHERE id = $wid")->fetch(); $x = crm_move_apply([['id' => $L1]], $two, $mem); $y = crm_move_apply([['id' => $L1]], $own, $mem);
+$is('stale owner is left alone', [count($x['lead']), count($y['lead']), (int)$row($L1)['owner_id'], (int)$db->query("SELECT COUNT(*) FROM crm_moves WHERE workspace_id = $wid AND status = 'open'")->fetchColumn()], [1, 0, $two, 0]);
 $db->exec("DELETE FROM crm_moves WHERE workspace_id = $wid");
 echo $bad ? "$bad of $n failed\n" : "OK crm move: $n checks\n"; exit($bad ? 1 : 0);
