@@ -353,7 +353,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
     <?php if ($apiError): ?><div role="alert" class="mb-3"><?php error_box($apiError); ?></div><?php endif; ?>
     <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx"<?= $postId || $away ? ' data-open="1"' : '' ?>>
       <!-- المنشورات -->
-      <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'hidden lg:flex' : 'flex' ?>">
+      <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId || $away ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-3 h-12 border-b border-ink-200 shrink-0">
           <b class="text-sm text-ink-900"><?= e(t('المنشورات')) ?></b><span class="text-xs text-ink-500"><?= count($posts) . ($next ? '+' : '') ?></span>
         </div>

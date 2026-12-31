@@ -16,12 +16,12 @@ function away_find(Zernio $z, string $acc): ?array
 /** @param array $q وجهة العودة بعد الانتقال: to وpost أو c، وa */
 function away_box(array $x, array $q, string $list): void
 {
-    $w = $x['ws']; $msg = !empty($q['c']); ?>
+    $w = $x['ws']; $msg = !empty($q['c']); $wn = $w ? preg_replace('/^شركة\s+(?=\S)/u', '', (string)$w['name']) : '';  /* لا «شركة شركة» */ ?>
     <div class="ds-state !border-0" role="alert"><div class="ds-state-ico"><?= ui_icon($w ? 'building' : 'alert', 'w-6 h-6') ?></div>
-      <div class="ds-state-title"><?= e($w ? ($msg ? t('هذه المحادثة من شركة %s', $w['name']) : t('هذا المنشور من شركة %s', $w['name'])) : t('الحساب غير مربوط بهذه الشركة')) ?></div>
+      <div class="ds-state-title"><?= e($w ? ($msg ? t('هذه المحادثة من شركة %s', $wn) : t('هذا المنشور من شركة %s', $wn)) : t('الحساب غير مربوط بهذه الشركة')) ?></div>
       <div class="ds-state-text"><?= e($w ? t('الشركة المفتوحة الآن هي %s. انتقل إلى الشركة الأخرى لعرضها، أو تابع هنا.', (string)ws('name')) : t('الرابط لحساب غير مربوط بشركة %s، أو أُزيل ربطه منها.', (string)ws('name'))) ?></div>
       <div class="ds-state-actions flex-wrap">
-        <?php if ($w): ?><form method="post" action="<?= e(url('switch')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$w['id'] ?>"><?php foreach ($q as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('الانتقال إلى %s', $w['name'])) ?></button></form><?php endif; ?>
+        <?php if ($w): ?><form method="post" data-no-ajax action="<?= e(url('switch')) ?>"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$w['id'] ?>"><?php foreach ($q as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?><button class="btn-primary !py-1.5 !text-xs"><?= e(t('الانتقال إلى %s', $w['name'])) ?></button></form><?php endif; ?>
         <a class="<?= $w ? 'btn-ghost' : 'btn-primary' ?> !py-1.5 !text-xs" href="<?= e($list) ?>"><?= e($msg ? t('محادثات هذه الشركة') : t('منشورات هذه الشركة')) ?></a>
       </div></div>
     <?php
