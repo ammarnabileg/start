@@ -14,8 +14,9 @@ function wa_accounts(Zernio $z): array
     $sandbox = [];
     foreach ($r['accounts'] ?? [] as $a) {
         if (($a['platform'] ?? '') !== 'whatsapp') continue;
-        if (!empty($a['metadata']['isSandbox'])) $sandbox[] = $a; else $real[] = $a;
+        if (!empty($a['metadata']['isSandbox'])) $sandbox[(string)($a['_id'] ?? '')] = $a; else $real[] = $a; // رقم التجربة مشترك، فيظهر مع كل اتصال: يُعرض مرة
     }
+    $GLOBALS['wa_sbx'] = array_map('strval', array_keys($sandbox)); $sandbox = array_values($sandbox);
     return acc_filter(array_merge($real, $sandbox)); // العضو المقيّد بحسابات لا يرى ولا يرسل من غيرها
 }
 

@@ -4687,6 +4687,10 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 #cmx>aside>img{aspect-ratio:auto!important;height:auto;max-height:20rem;object-fit:contain!important;flex:none}
 .cm-av{width:2.25rem;height:2.25rem;flex:none}.cm-av>img{display:block;width:100%!important;height:100%!important}
 
+/* زر «أنجزها لي»: شريطه المحجوز في البريد وTeams، ويختفي ما دامت لوحة المساعد أو المحادثة تملأ شاشة الجوال */
+.pg-l .pg:not(.on){left:var(--pgl,50%)}.pg-l .ta-l{padding-bottom:3.6rem}.pg-l #mi .mb-nav .ms-bt{padding-bottom:3.6rem}
+@media(max-width:1023px){html:has(#cp[aria-hidden=false]) .pg:not(.on){display:none}}
+@media(max-width:899px){html:has(.ta.on) .pg:not(.on){display:none}}
 /* تبويب الأدوار، وضع العرض فقط: المتصفح يبهت علامة الصح في الخانة المقفلة حتى تختفي، فنرسمها نحن */
 .rl-p>input:disabled{appearance:none;-webkit-appearance:none;border:1px solid rgb(var(--ink-300));border-radius:4px;background:rgb(var(--ink-100))}
 .rl-p>input:disabled:checked{border-color:#078248;background:#078248 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center/14px no-repeat!important}
