@@ -125,7 +125,7 @@
         (lone.length ? '<details class="cx-lone"><summary>' + esc(f(T.lone, lone.length)) + '</summary><p>' + lone.map(function (r) { return esc(r.name) + ' <span dir="auto">(' + esc(r.mine || '-') + ')</span>'; }).join(T.sep) + '</p></details>' : '') +
         '<p class="cx-leg"><span class="ch">●</span> ' + esc(T.cheap) + ' <span class="ex">●</span> ' + esc(T.exp) + '</p>'; }
     h += '</section>'; if (!anyMatch) h = h.slice(0, hCmp).replace('<div class="cx-grid">', '<div class="cx-grid one">'); // مفيش أسعار تتقارن (الشائع في B2B): القسم كله ملوش لازمة
-    root.innerHTML = h + '</div>' + ovH + sheetHtml(); headActs(root.querySelector('.cx-addw')); }
+    root.innerHTML = h + '</div>' + ovH + sheetHtml(); headActs(root.querySelector('.cx-addw')); if (window.MO) MO.fresh('comp', cs.map(function (c) { return c.id; })).forEach(function (i) { MO.land(root.querySelector('.cx-card[data-cid="' + i + '"]')); }); }
   // زر الإضافة في صف العنوان، فوق كل التنبيهات
   function headActs(el) { var s = document.getElementById('pg-acts'); if (!s) return; s.innerHTML = ''; if (!el) return; s.appendChild(el); el.querySelector('[data-open-add]').onclick = function () { cxmOpen(null); }; var sb = el.querySelector('[data-sgtop]'); if (sb) sb.onclick = sugTop; }
 

@@ -112,7 +112,7 @@ window.adsAmt = function (s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g
   function funnel() { var imp = +M.impressions || 0, cl = +M.clicks || 0, r = res(M), mx = imp || 1, st = [[T.imp, imp, '#078248'], [T.clicks, cl, '#078248'], [T.res, r, '#147A4D']];
     $('acp-funnel').innerHTML = st.map(function (x, i) { var w = imp ? Math.max(8, Math.sqrt(x[1] / mx) * 100) : 0, rate = i && st[i - 1][1] ? num(x[1] / st[i - 1][1] * 100, 2) + '%' : '';
       return (rate ? '<div class="acp-frate">↓ ' + rate + '</div>' : '') + '<div class="acp-fst"><div class="acp-fbar" style="--c:' + x[2] + ';--w:' + w + '%"></div><div class="acp-flab"><span>' + esc(x[0]) + '</span><b>' + num(x[1]) + '</b></div></div>'; }).join('') +
-      (r && M.spend ? '<p class="mt-3 text-xs text-ink-500">' + esc(T.cpr) + ': <b class="text-ink-900">' + money(M.spend / r) + '</b></p>' : ''); }
+      (r && M.spend ? '<p class="mt-3 text-xs text-ink-500">' + esc(T.cpr) + ': <b class="text-ink-900">' + money(M.spend / r) + '</b></p>' : ''); if (window.MO) MO.flow($('acp-funnel'), '.acp-fbar'); }
 
   /* ---------- الملاحظات (بأزرار تنفيذ) ---------- */
   function allAds() { var o = []; A.sets.forEach(function (s) { s.ads.forEach(function (a) { o.push({ a: a, s: s }); }); }); return o; }

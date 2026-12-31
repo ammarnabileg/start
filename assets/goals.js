@@ -27,7 +27,7 @@
       // النموذج لا يُمس: ما كُتب فيه أثناء التحميل يبقى
       document.querySelectorAll('.glx-card[data-k]').forEach(function (c) { var o = got.querySelector('.glx-card[data-k="' + c.dataset.k + '"]'); if (o) c.replaceWith(o); });
       ['#gl-kpis', '#gl-hist'].forEach(function (s) { var a = $(s), b = got.querySelector(s); if (a && b) a.replaceWith(b); });
-      w.remove(); filter(); chart();
+      w.remove(); filter(); chart(); if (window.MO) MO.goals();
     }).catch(function () { txt.textContent = w.dataset.err; btn.hidden = false; btn.onclick = load; });
   }
   document.addEventListener('click', function (e) { var b = e.target.closest('.gl-f'); if (!b) return; pick = pick === b.dataset.f ? '' : b.dataset.f; filter(); });

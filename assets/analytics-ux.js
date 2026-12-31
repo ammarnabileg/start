@@ -20,13 +20,6 @@
     c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c); } });
   });
 
-  /* ---------- أرقام بتعد ---------- */
-  if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) $$('.an-kpi bdi').forEach(function (b) {
-    var raw = b.textContent.trim(), m = raw.match(/^([+]?)([\d,]+)$/); if (!m) return;
-    var to = parseInt(m[2].replace(/,/g, ''), 10); if (!to) return; var t0 = null;
-    (function f(ts) { t0 = t0 || ts; var p = Math.min(1, (ts - t0) / 800); b.textContent = m[1] + Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString('en-US'); if (p < 1) requestAnimationFrame(f); else b.textContent = raw; })(performance.now());
-  });
-
   /* ---------- تصدير ---------- */
   function download(name, blob) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
   document.addEventListener('click', function (e) {

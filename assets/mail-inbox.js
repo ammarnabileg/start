@@ -379,7 +379,7 @@
   SL.querySelector('[data-so]').onclick = selOff;
   SL.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { team(b.dataset.t, selN().map(function (x) { return { id: x.dataset.id, ck: x.dataset.ck }; })); }; });
   // من يرد الآن في البريد المشترك
-  function typ(l) { [I.querySelector('.mi-ty'), K.querySelector('.mi-ty')].forEach(function (p) { if (!p) return; p.hidden = !l.length; p.textContent = l.length ? T.mk.ty.replace('%s', function () { return l.join('، '); }) : ''; }); }
+  function typ(l) { [I.querySelector('.mi-ty'), K.querySelector('.mi-ty')].forEach(function (p) { if (!p) return; p.hidden = !l.length; p.textContent = l.length ? T.mk.ty.replace('%s', function () { return l.join('، '); }) : ''; if (l.length) p.insertAdjacentHTML('beforeend', '<span class="mo-ty" aria-hidden="true"><i></i><i></i><i></i></span>'); }); }
   function watch(ck, s) { clearInterval(wt); wt = setInterval(function () { if (s !== oseq || !D.open) return clearInterval(wt); if (document.hidden) return; mk({ op: 'typing', ck: ck, on: 0 }).then(function (j) { if (j.ok && s === oseq && D.open) typ(j.who); }); }, 20000); }
   function beat() { clearInterval(bt0); if (!T.sh || !cur.re || cur.fwd || !cur.ck) return; var ck = cur.ck; function b() { mk({ op: 'typing', ck: ck, on: 1 }).then(function (j) { if (j.ok && K.open && cur.ck === ck) typ(j.who); }); } b(); bt0 = setInterval(b, 20000); K.addEventListener('close', function () { clearInterval(bt0); mk({ op: 'typing', ck: ck, on: 0 }); }, { once: true }); }
   // «متابعتي»: المؤجل ومن ننتظر رده وما أُسند إليّ
