@@ -73,5 +73,5 @@
   document.addEventListener('input', function (e) { if (!e.target.matches || !e.target.matches('[data-site] [data-sv-q]')) return; V.q = e.target.value.trim(); V.n = 15; document.querySelector('[data-sv-rows]').innerHTML = rows(ctx.r, data(ctx.r)); });
   document.addEventListener('keydown', function (e) { var b = e.target.closest && e.target.closest('.sv-n [role=tab]'); if (!b || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key) < 0) return; e.preventDefault(); e.stopPropagation();
     var L = Object.keys(S.nav), i = L.indexOf(b.dataset.sv), s = (e.key === 'ArrowRight' ? 1 : -1) * (getComputedStyle(b).direction === 'rtl' ? -1 : 1); V.v = e.key === 'Home' ? L[0] : e.key === 'End' ? L[L.length - 1] : L[(i + s + L.length) % L.length]; V.o = ''; paint('[role=tab][aria-selected=true]'); }, true);
-  window.CXS = { body: body };
+  window.CXS = { body: body, day: day };
 })();
