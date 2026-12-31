@@ -87,13 +87,13 @@ window.MKList = function (root, o) {
   root.querySelectorAll('[data-mk-sort]').forEach(function (h) { h.addEventListener('click', function () {
     var k = h.dataset.mkSort; sortDir = sortKey === k ? -sortDir : 1; sortKey = k;
     paintSort(function (x) { return x === h; }, true);
-    if (R) { apply(); return; }
+    if (R) { if (window.MO) MO.track(body, '[data-mk-row]', 'id'); apply(); return; }
     if (restUrl) { withRest(function () { sortRows(k); }); return; }
     sortRows(k); }); });
   function sortRows(k, keep) {
     rows.sort(function (a, b) { var x = a.getAttribute('data-s-' + k) || '', y = b.getAttribute('data-s-' + k) || ''; var nx = parseFloat(x), ny = parseFloat(y);
       var c = (!isNaN(nx) && !isNaN(ny) && /^-?[\d.]+$/.test(x) && /^-?[\d.]+$/.test(y)) ? nx - ny : x.localeCompare(y, 'ar'); return c * sortDir; });
-    rows.forEach(function (r) { body.appendChild(r); }); if (o.pageSize) apply(keep); }
+    var go = window.MO && MO.snap(body, '[data-mk-row]', 'id'); rows.forEach(function (r) { body.appendChild(r); }); if (o.pageSize) apply(keep); if (go) go(); }
   // تحديد
   function sel() { return rows.filter(function (r) { var c = r.querySelector('[data-mk-check]'); return c && c.checked; }); }
   // "اختار الكل" في وضع السيرفر: يشمل كل اللي ماشيين على الفلتر حتى اللي ماتحمّلوش
@@ -138,5 +138,5 @@ window.MKList = function (root, o) {
         var c = r.querySelector('[data-mk-check]'), c2 = n.querySelector('[data-mk-check]'); if (c && c2) c2.checked = c.checked; if (r.classList.contains('mk-focus')) n.classList.add('mk-focus');
         rows[i] = n; r.replaceWith(n); fresh.push(n); if (o.onSwap) o.onSwap(r, n); });
       total -= gone; paintShown(); syncSel(); if (o.onRows) o.onRows(fresh, true, j); }); }
-  return { page0: function () { return pg; }, sortBy: function (k, d) { sortKey = k; sortDir = d < 0 ? -1 : 1; paintSort(function (x) { return x.dataset.mkSort === k; }); if (R) return apply(); sortRows(k); }, page: function (n) { if (n != null) { pg = +n || 0; apply('keep'); } return pg; }, refresh: refresh, allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { return load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } if (order && sortKey) return sortRows(sortKey, 'keep'); /* ما وصل متأخرًا يأخذ مكانه في الترتيب المختار */ apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
+  return { page0: function () { return pg; }, sortBy: function (k, d) { sortKey = k; sortDir = d < 0 ? -1 : 1; paintSort(function (x) { return x.dataset.mkSort === k; }); if (R) { if (window.MO) MO.track(body, '[data-mk-row]', 'id'); return apply(); } sortRows(k); }, page: function (n) { if (n != null) { pg = +n || 0; apply('keep'); } return pg; }, refresh: refresh, allMode: function () { return allMode; }, state: remoteState, total: function () { return total; }, reload: function () { return load(false); }, more: function () { return rows.length < total && !busy ? load(true) : Promise.resolve(); }, apply: apply, ensure: ensure, add: function (nr, order) { rows = rows.concat(nr); if (order && !sortKey) { rows.sort(function (a, b) { return a._o - b._o; }); rows.forEach(function (r) { body.appendChild(r); }); } if (order && sortKey) return sortRows(sortKey, 'keep'); /* ما وصل متأخرًا يأخذ مكانه في الترتيب المختار */ apply('keep'); }, selected: sel, rows: function () { return rows; }, remove: function (r) { rows = rows.filter(function (x) { return x !== r; }); r.remove(); apply(); syncSel(); }, clear: function () { if (clr) clr.click(); } };
 };

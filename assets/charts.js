@@ -79,7 +79,7 @@
     function option() {
       var vs = cfg.series.filter(function (s) { return !s.hidden; }), zoom = n > 45;
       return {
-        animationDuration: 500, grid: { left: 44, right: 12, top: 10, bottom: zoom ? 46 : 26 },
+        animation: !matchMedia('(prefers-reduced-motion:reduce)').matches, animationDuration: 850, grid: { left: 44, right: 12, top: 10, bottom: zoom ? 46 : 26 },
         tooltip: Object.assign(tooltipBox(), { formatter: function (ps) {
           ps = ps.filter(function (p) { return p.value != null && !(String(p.seriesId).indexOf('part-') === 0 && p.dataIndex < n - 1); }); if (!ps.length) return ''; var i = ps[0].dataIndex, h = '<div style="font-weight:600;margin-bottom:4px">' + esc(cfg.labels[i]) + '</div>';
           ps.forEach(function (p) { h += '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><span><span style="display:inline-block;width:8px;height:8px;border-radius:9px;background:' + p.color + ';margin-inline-end:6px"></span>' + esc(p.seriesName) + '</span><b style="font-variant-numeric:tabular-nums">' + esc(fmt(p.value)) + '</b></div>'; });
@@ -100,7 +100,14 @@
       };
     }
     function draw() { if (!chart) chart = echarts.init(el, null, { renderer: 'svg' }); chart.setOption(option(), true); }
-    draw();
+    // تغيّرت الفترة: يبدأ الخط من شكله السابق ثم يتحول إلى الجديد. وإن رُسم قبل أن يصل إليه التمرير أُعيد رسمه عند ظهوره
+    var M = window.MO, ck = M && 'c:' + M.page + '|' + (el.id || '') + cfg.series.map(function (s) { return s.key; }).join(), old = M && M.mem(ck), cur = {}, live = M && !M.calm(); cfg.series.forEach(function (s) { cur[s.key] = s.values; });
+    if (M && n < 400) M.mem(ck, cur);
+    var same = !old || cfg.series.every(function (s) { return !old[s.key] || JSON.stringify(old[s.key]) === JSON.stringify(s.values); });
+    if (live && !same && n > 1) {
+      var keep = cfg.series; cfg.series = keep.map(function (s) { var o = old[s.key], c = Object.assign({}, s); if (o && o.length > 1) c.values = s.values.map(function (v, i) { return +o[Math.round(i / (n - 1) * (o.length - 1))] || 0; }); return c; });
+      var o0 = option(); cfg.series = keep; chart = echarts.init(el, null, { renderer: 'svg' }); chart.setOption(Object.assign(o0, { animation: false })); setTimeout(function () { if (!chart.isDisposed()) chart.setOption(Object.assign(option(), { animation: true, animationDurationUpdate: 650, animationEasingUpdate: 'cubicOut' })); }, 40);
+    } else { draw(); var bx = el.getBoundingClientRect(); if (live && bx.top > innerHeight && window.IntersectionObserver) { var io = new IntersectionObserver(function (l) { if (!l[0].isIntersecting) return; io.disconnect(); if (!M.calm() && !chart.isDisposed()) { chart.clear(); draw(); } }, { threshold: .15 }); io.observe(el); } }
     // كيبورد: الأسهم بتتنقل بين الأيام
     var idx = -1;
     el.addEventListener('keydown', function (e) {
@@ -122,7 +129,7 @@
     function draw() {
       if (!chart) { el.innerHTML = ''; chart = echarts.init(el, null, { renderer: 'svg' }); }
       chart.setOption({
-        animationDuration: 500, grid: { left: 8, right: 8, top: 8, bottom: 22, containLabel: false },
+        animation: !matchMedia('(prefers-reduced-motion:reduce)').matches, animationDuration: 500, grid: { left: 8, right: 8, top: 8, bottom: 22, containLabel: false },
         tooltip: Object.assign(tooltipBox(), { axisPointer: { type: 'shadow', shadowStyle: { color: color('rgb(var(--ink-400) / .12)') } }, formatter: function (ps) { var i = ps[0].dataIndex; return '<b>' + esc(cfg.labels[i]) + '</b><br>' + esc(texts[i]); } }),
         xAxis: Object.assign(baseAxis(), { type: 'category', data: cfg.labels, axisLabel: Object.assign(baseAxis().axisLabel, { interval: 'auto', hideOverlap: true }) }),
         yAxis: { type: 'value', show: false },

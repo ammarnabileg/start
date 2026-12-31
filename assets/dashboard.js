@@ -101,7 +101,7 @@
         var mv = w.querySelector(':scope > .dash-mv');
         if (on && !mv) { mv = document.createElement('span'); mv.className = 'dash-mv';
           [['up', -1, 'M6 15l6-6 6 6'], ['down', 1, 'M6 9l6 6 6-6']].forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.title = D[x[0]]; b.setAttribute('aria-label', D[x[0]] + ': ' + (D.names[w.dataset.w] || '')); b.className = 'w-8 h-8 rounded-lg bg-white border border-ink-200 shadow flex items-center justify-center text-ink-600 hover:text-brand-700'; b.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="' + x[2] + '"/></svg>';
-            b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var sib = x[1] < 0 ? w.previousElementSibling : w.nextElementSibling; if (!sib) return; x[1] < 0 ? grid.insertBefore(w, sib) : grid.insertBefore(sib, w); save(); b.focus(); }; mv.appendChild(b); });
+            b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var sib = x[1] < 0 ? w.previousElementSibling : w.nextElementSibling; if (!sib) return; var go = window.MO && MO.snap(grid, ':scope > [data-w]', 'w'); x[1] < 0 ? grid.insertBefore(w, sib) : grid.insertBefore(sib, w); if (go) go(); save(); b.focus(); }; mv.appendChild(b); });
           w.appendChild(mv); } else if (!on && mv) mv.remove(); }
     });
   }
@@ -115,7 +115,8 @@
       if (!drag) return; e.preventDefault();
       var over = e.target.closest && e.target.closest('#dash-grid > [data-w]'); if (!over || over === drag) return;
       var r = over.getBoundingClientRect(), before = (e.clientY - r.top) < r.height / 2;
-      grid.insertBefore(drag, before ? over : over.nextSibling);
+      var ref = before ? over : over.nextSibling; if (ref === drag || ref === drag.nextSibling) return;
+      var go = window.MO && MO.snap(grid, ':scope > [data-w]', 'w'); grid.insertBefore(drag, ref); if (go) go();
     });
     grid.addEventListener('click', function (e) { if (document.body.classList.contains('dash-editing') && e.target.closest('a')) e.preventDefault(); }, true);
   }

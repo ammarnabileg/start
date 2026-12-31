@@ -98,7 +98,7 @@
       if (kind === 'carousel') { if (!adObj.cards) adObj.cards = []; (j.urls || []).forEach(function (u, k) { if (!adObj.cards[k]) adObj.cards[k] = { imageUrl: '', linkUrl: '', headline: '', description: '' }; adObj.cards[k].imageUrl = u; }); }
       else if (adObj.format === 'flex') { adObj.assetKind = 'image'; adObj.assets = (adObj.assets || []).filter(function (u) { return /^https:/.test(u) && !/\.mp4/.test(u); }).concat(j.urls || []).slice(0, 10); }
       else { if (adObj.format === 'placement' && adObj.assetKind === 'video') { adObj.assetKind = 'image'; adObj.storyUrl = ''; } adObj.imageUrl = (j.urls || [])[0] || ''; }
-      X.save(); X.rerender();
+      X.save(); X.rerender(); if (window.MO) (j.urls || []).forEach(function (u) { [].forEach.call(document.images, function (i) { if (i.src === u) MO.clear(i); }); });
     }).catch(function () { btn.disabled = false; stat.textContent = fmt(P2.genErr, ''); });
   }
   /* مقاسات الصورة وفحصها وفتحها في المصمم */
