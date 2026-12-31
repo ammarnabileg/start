@@ -13741,4 +13741,6 @@ Here is your quote: %s
     "اعرض المنافسات التي تنتهي هذا الأسبوع" => "Show tenders closing this week",
     "ابحث عن منافسة باسم الجهة" => "Find a tender by entity name",
     "افتح الموجز اليومي" => "Open the daily brief",
+    "لم أصل إلى المطلوب. ما التصحيح؟" => "I could not get there. What should I correct?",
+    "صحّح أو اطلب شيئًا آخر" => "Correct me or ask for something else",
 ];
