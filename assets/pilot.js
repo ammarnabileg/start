@@ -99,7 +99,7 @@
   })();
   function host() { var z = scope(), h = z.tagName === 'DIALOG' ? z : document.body; if (bar.parentNode !== h) h.append(fr, bar); }
   // القراءة والتمرير لا يوقفان المساعد. يوقفه الضغط أو الكتابة
-  function key(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(W.stopped); } else if (!asking && e.isTrusted && !bar.contains(e.target) && !/^(Tab|Shift|Control|Alt|Meta|Page.*|Home|End|Arrow.*)$/.test(e.key)) end(W.you); }
+  function key(e) { if (e.key === 'Escape' && asking && e.target.closest && e.target.closest('dialog[open]') && !bar.contains(e.target)) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(W.stopped); } else if (!asking && e.isTrusted && !bar.contains(e.target) && !/^(Tab|Shift|Control|Alt|Meta|Page.*|Home|End|Arrow.*)$/.test(e.key)) end(W.you); }
   function touch(e) { if (!asking && e.isTrusted && !bar.contains(e.target) && !(wait && wait.contains(e.target))) end(W.you); }
   function say(t) { msg.textContent = S ? pretty(t) : t; act.innerHTML = ''; count(); }
   // قائمة المهام: كل مهمة تُنفّذ وحدها بسجلها، وما يتعثر يؤجَّل إلى آخر القائمة ولا يوقف الباقي
