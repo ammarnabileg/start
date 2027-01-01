@@ -14335,4 +14335,6 @@ Here is your quote: %s
     "تغيّر المنشور %s أثناء تصحيحه، فأبقينا نسختك ولم نحفظ التصحيح." => "Post %s changed while it was being corrected, so we kept your version and did not save the correction.",
     "انتهت مهلة توليد ملفات المنشور %s. يمكنك إعادة التوليد." => "Generating the files for post %s timed out. You can generate them again.",
     "جودة الصور: الأعلى دائمًا مع هذه الطريقة، لأن العنوان يُرسم داخل الصورة." => "Image quality: always the highest with this method, because the headline is drawn inside the image.",
+    "أوقفنا التوليد، ومعه %s مهمة كانت تنتظر: %s" => "We stopped generating, along with %s waiting jobs: %s",
+    "تجاوزنا صورًا مرجعية أكبر من %s ميغابكسل: %s. صغّرها وارفعها من جديد." => "We skipped reference images larger than %s megapixels: %s. Make them smaller and upload them again.",
 ];
