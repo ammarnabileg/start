@@ -31,6 +31,18 @@ $pic = $db->prepare("INSERT INTO media_files (workspace_id, folder, name, mime, 
 $db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Zo', 1, 'approved', 'active', NOW())"); $pic->execute([(int)$db->lastInsertId(), '', 'other', 'الأمن السيبراني', null]); $pic->execute([$wid, '', 'gone', 'الأمن السيبراني', date('Y-m-d H:i:s')]); $pic->execute([$wid, 'Email attachments', 'mail', 'الأمن السيبراني', null]);
 $j = json_decode($web($jo, 'p=ai_task', ['op' => 'media'] + $C + ['_csrf' => $to]), true); $is('no image from another company, the trash or email', [$j['id'] ?? null, $used()], [0, 3]);
 $pic->execute([$wid, '', 'mine', 'أمن', null]); $me = (int)$db->lastInsertId(); $j = json_decode($web($jo, 'p=ai_task', ['op' => 'media'] + $C + ['_csrf' => $to]), true); $is('the fitting image, free of charge', [$j['id'] ?? null, $used()], [$me, 3]);
+// التفكير: المنافسة ثم الموردون
+$db->prepare("INSERT INTO tenders (src, ext_id, ref, name, agency, deadline, first_seen, last_seen, country) VALUES ('zz', 990077, ?, 'Zz key system', 'Zz agency', DATE_ADD(NOW(), INTERVAL 20 DAY), NOW(), NOW(), 'SA')")->execute(['zz' . getmypid()]); $tid = (int)$db->lastInsertId(); $owid = (int)$db->query("SELECT MAX(id) FROM workspaces WHERE name = 'Zo'")->fetchColumn();
+vendors_db17(); vb_db(); $vn = $db->prepare("INSERT INTO vendors (workspace_id, name, services, status) VALUES (?, ?, '[\"ZSvc One\"]', 'active')"); $vn->execute([$wid, 'ZVend mine']); $mine = (int)$db->lastInsertId(); $vn->execute([$owid, 'ZOther']); $u0 = $used();
+$T = ['task' => 'crew', 'agent' => 'tenders', 'tid' => $tid, '_csrf' => $to];
+$web($jm, 'p=ai_task', ['op' => 'need', '_csrf' => $tm] + $T); $is('reading a tender needs the vendor price permission', [$code, $used()], [403, $u0]);
+$web($jo, 'p=ai_task', ['op' => 'need', 'tid' => 0] + $T); $is('unknown tender: refused before any cost', [$code, $used()], [422, $u0]);
+$j = json_decode($web($jo, 'p=ai_task', ['op' => 'need'] + $T), true); $is('only services the company knows', [array_column($j['services'] ?? [], 'n'), $j['items'][0]['services'] ?? null, $used()], [['ZSvc One'], ['ZSvc One'], $u0 + 1]);
+$j = json_decode($web($jo, 'p=ai_task', ['op' => 'need'] + $T), true); $is('the same tender is not paid for twice', [count($j['services'] ?? []), $j['c'] ?? null, $used()], [1, 0, $u0 + 1]);
+$web($jo, 'p=ai_task', ['op' => 'vpick', 'svc' => '["Ghost"]'] + $T); $is('no known service: refused', [$code, $used()], [422, $u0 + 1]);
+$j = json_decode($web($jo, 'p=ai_task', ['op' => 'vpick', 'svc' => '["zsvc one"]'] + $T), true); $is('only vendors of this company, from the list', [array_column($j['v'] ?? [], 'id'), $j['gap'] ?? null, $j['n'] ?? 0], [[$mine], [], 1]);
+$web($jo, 'p=ai_task', ['op' => 'talk', 'text' => ''] + $T); $is('an empty chat is refused', $code, 422);
+$is('no draft request was saved', (int)$db->query("SELECT COUNT(*) FROM vendor_rfqs WHERE workspace_id = $wid")->fetchColumn(), 0);
 $is('nothing was scheduled or saved', (int)$db->query("SELECT COUNT(*) FROM activity_log WHERE workspace_id = $wid AND action LIKE 'post%'")->fetchColumn(), 0);
 $h = $web($jo, 'p=dashboard'); $is('the lines are offered to the owner', strpos($h, 'pilot-crew.js') !== false, true); $h = $web($jm, 'p=prospects'); $is('and not to who may not use them', strpos($h, 'pilot-crew.js'), false);
 echo $bad ? "crew_safe: $bad failed of $n\n" : "crew_safe: OK ($n)\n"; exit($bad ? 1 : 0);
