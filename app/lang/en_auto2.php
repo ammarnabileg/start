@@ -14431,4 +14431,5 @@ Here is your quote: %s
     "حُفظ العنوان. الصورة ما زالت بالعنوان السابق لأنه مرسوم داخلها، فأعد توليدها أو عدّلها من «صمّم»." => "Headline saved. The image still shows the earlier headline because it is drawn inside it. Generate it again or edit it in Design.",
     "حُفظ العنوان. للصورة تصميم عدّلته بيدك، فغيّر العنوان فيه من «صمّم»." => "Headline saved. You edited this design by hand, so change its headline in Design.",
     "حُفظ العنوان، وتعذّر تحديث الصورة. افتح «صمّم» واحفظه من هناك." => "Headline saved, but the image could not be updated. Open Design and save it there.",
+    "صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول." => "The personal account page does not open while you are signed in as another account, because it holds channels, devices and sign-in history.",
 ];
