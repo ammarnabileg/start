@@ -14331,4 +14331,10 @@ Here is your quote: %s
     "نصوص المنصات تبدأ بالجملة نفسها تقريبًا" => "The platform texts open with almost the same sentence",
     "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
     "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
+    "انقطع الاتصال، فلم يُحفظ. ما كتبته باقٍ هنا. أعد المحاولة." => "Connection lost, so this was not saved. What you wrote is still here. Try again.",
+    "انقطع الاتصال ولم يصلنا تأكيد. تحقق من الإنترنت ثم أعد المحاولة." => "Connection lost and we got no confirmation. Check your internet and try again.",
+    "انتظر حتى يكتمل رفع الصور." => "Wait until the images finish uploading.",
+    "نضع الهدف الجاهز مكان ما كتبته في الخانة. هل نكمل؟" => "The ready goal will replace what you wrote in this field. Continue?",
+    "إنشاء الخطة يحتاج صلاحية استخدام الذكاء الاصطناعي، وهي غير مفعلة لحسابك. اطلبها من مالك الشركة." => "Creating a plan needs permission to use AI, which your account does not have. Ask the company owner for it.",
+    "تغيّر نص المنشورات بعد أن فتحت الصفحة: %s. حدّثناها، فراجعها ثم اعتمدها." => "The text of these posts changed after you opened the page: %s. We refreshed them. Review them, then approve.",
 ];

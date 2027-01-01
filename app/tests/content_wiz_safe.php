@@ -1,0 +1,46 @@
+<?php
+// معالج الخطة وقائمتها. يُشغّل من run.sh على قاعدة اختبار، ولا يعمل من الموقع
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require $f;
+$base = getenv('TEST_BASE2'); $mock = getenv('ZERNIO_BASE'); $bad = 0; $n = 0; $jar = tempnam(sys_get_temp_dir(), 'jar');
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . json_encode($got, JSON_UNESCAPED_UNICODE) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$web = function (string $q, ?array $post = null, bool $follow = true) use ($base, $jar) {
+    $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => $follow, CURLOPT_TIMEOUT => 40];
+    if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)];
+    curl_setopt_array($c, $o); return html_entity_decode((string)curl_exec($c), ENT_QUOTES);
+};
+$csrf = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
+$db = db(); $mail = 'wiz' . getmypid() . '@test.invalid';
+$db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Safe', ?, ?, 'user')")->execute([$mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $uid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Safe', ?, 'approved', 'active', NOW())")->execute([$uid]); $wid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')")->execute([$wid, $uid]);
+save_connector($db, $wid, 'zernio', ['api_key' => 'k1'], ['profile_id' => 'prof1']);
+$w = $db->query("SELECT w.*, 'owner' my_role FROM workspaces w WHERE id = $wid")->fetch(); $GLOBALS['__ws_override'] = $w;
+$web('p=pref&lang=ar'); // النصوص المفحوصة بالعربية
+$web('p=login', ['_csrf' => $csrf($web('p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']);
+$t = $csrf($web('p=content_plan')); $is('page opens', $t !== '', true);
+$do = function (string $p, array $a) use ($web, &$t) { $r = $web('p=' . $p, $a + ['_csrf' => $t]); $i = strpos($r, '{'); return $i === false ? [] : (json_decode(substr($r, $i), true) ?: []); };
+$plan = function (string $st, string $sg, int $cnt = 5, ?int $u = null) use ($db, $wid, $uid) { $db->prepare('INSERT INTO cp_plans (workspace_id, user_id, name, goal, cnt, opts, refs, stage, status) VALUES (?, ?, ?, "g", ?, "{}", "[]", ?, ?)')->execute([$wid, $u ?? $uid, 'P' . uniqid(), $cnt, $sg, $st]); return (int)$db->lastInsertId(); };
+$item = function (int $p, int $seq, string $st = 'pending', ?string $li = null, ?string $post = null) use ($db, $wid) { $db->prepare('INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, status, post_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$p, $wid, $seq, json_encode(['title' => 'T' . $seq]), $li, $li, $st, $post]); return (int)$db->lastInsertId(); };
+$one = function (string $q) use ($db) { return $db->query($q)->fetch(PDO::FETCH_NUM); };
+$cfg = function (string $q, ?string $j = null) use ($base, &$jar): array { $c = curl_init($base . '/index.php?p=content_plan' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $j ?? $jar, CURLOPT_COOKIEJAR => $j ?? $jar, CURLOPT_TIMEOUT => 40]); $h = (string)curl_exec($c); return [$h, preg_match('/window\.CP = (\{.*?\});<\/script>/s', $h, $m) ? (json_decode($m[1], true) ?: []) : []]; };
+$st = function (int $i) use ($one) { return $one("SELECT status FROM cp_items WHERE id = $i")[0]; };
+// الاعتماد للنص الذي رآه المستخدم
+$p = $plan('review', 'done', 3); $ids = []; for ($i = 1; $i <= 3; $i++) $ids[] = (int)$item($p, $i, 'draft', "نص $i"); $ids = array_map('intval', $db->query("SELECT id FROM cp_items WHERE plan_id = $p ORDER BY seq")->fetchAll(PDO::FETCH_COLUMN));
+$rv = []; foreach ($ids as $i) $rv[$i] = cpl_item($i)['rev']; $db->exec("UPDATE cp_items SET linkedin = 'نص جديد' WHERE id = {$ids[1]}");
+$set = function (array $x) use ($do, $p) { return $do('content_plan&plan=' . $p, ['action' => 'set'] + $x); };
+$r = $set(['ids' => json_encode($ids), 'status' => 'approved', 'sure' => 1, 'revs' => json_encode($rv)]); $is('changed text is not approved unseen', [$r['ok'] ?? null, $r['stale'] ?? 0, $st($ids[0]), $st($ids[1])], [false, 1, 'draft', 'draft']);
+$rv[$ids[1]] = cpl_item($ids[1])['rev']; $r = $set(['ids' => json_encode($ids), 'status' => 'approved', 'sure' => 1, 'revs' => json_encode($rv)]); $is('seen text is approved', [$r['ok'] ?? null, $r['n'] ?? 0], [true, 3]);
+$r = $set(['ids' => json_encode([$ids[0]]), 'status' => 'draft']); $is('status without versions still works', $r['ok'] ?? null, true);
+// الواجهة تعرف صلاحية العضو
+[$h, $c] = $cfg('&plan=' . $p); $is('owner flags', [$c['canManage'] ?? null, $c['canAi'] ?? null, $c['plan']['canEdit'] ?? null, $c['uid'] ?? null, strpos($h, 'id="cp-del"') !== false], [1, 1, 1, $uid, true]);
+$mem = function (string $n, array $pm) use ($db, $wid, $base) { $db->prepare('INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, ?, ?)')->execute([$wid, $n, json_encode($pm)]); $r = 'r' . $db->lastInsertId(); $m = $n . getmypid() . '@test.invalid';
+    $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute([$n, $m, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $id, $r]); $j = tempnam(sys_get_temp_dir(), 'jar');
+    $g = function (string $q, ?array $d = null) use ($base, $j) { $c = curl_init($base . '/index.php?' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $j, CURLOPT_COOKIEJAR => $j, CURLOPT_FOLLOWLOCATION => true] + ($d ? [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($d)] : [])); return (string)curl_exec($c); };
+    $g('p=pref&lang=ar'); $g('p=login', ['_csrf' => preg_match('/name="_csrf" value="([^"]+)"/', $g('p=login'), $x) ? $x[1] : '', 'email' => $m, 'password' => 'Safe-pass-1']); return [$id, $j]; };
+[$eid, $ej] = $mem('wized', ['posts.view', 'posts.create', 'content.plan', 'ai.use']); [$h, $c] = $cfg('&plan=' . $p, $ej); $is('writer sees no approval tools', [$c['canManage'] ?? null, $c['canAi'] ?? null, $c['plan']['canEdit'] ?? null, strpos($h, 'id="cp-del"'), strpos($h, 'data-bulk='), strpos($h, 'id="cp-imp"')], [0, 1, 0, false, false, false]);
+$p2 = $plan('topics', 'topics', 2, $eid); $is('own plan is editable', $cfg('&plan=' . $p2, $ej)[1]['plan']['canEdit'] ?? null, 1); [$h] = $cfg('', $ej); $is('list row tools follow the owner', [substr_count($h, 'data-prename class'), substr_count($h, 'data-predel class')], [1, 0]);
+[, $nj] = $mem('wizno', ['posts.view', 'posts.create', 'content.plan']); [$h, $c] = $cfg('', $nj); $is('no AI permission is said up front', [$c['canAi'] ?? null, (bool)preg_match('/id="cp-go"[^>]* disabled/', $h), strpos($h, 'role="note"') !== false], [0, true, true]);
+//NEXT
+@unlink($jar); echo $bad ? "$bad failed of $n\n" : "OK content wizard: $n checks\n"; exit($bad ? 1 : 0);
