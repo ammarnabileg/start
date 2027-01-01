@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_
     if (!can('content.plan') && !can('content.bank')) $J(['ok' => false, 'items' => [], 'error' => t('ليست لديك صلاحية مخزون المحتوى. اطلبها من مالك الشركة.')]);
     if (!function_exists('cpl_items')) $J(['ok' => true, 'items' => []]);
     $wid = (int)ws('id'); $pq = db()->prepare('SELECT id, name FROM cp_plans WHERE workspace_id = ? ORDER BY id DESC LIMIT 1000'); $pq->execute([$wid]); $plans = array_map('strval', $pq->fetchAll(PDO::FETCH_KEY_PAIR)); // الأسماء وحدها
-    session_write_close(); $off = max(0, (int)($_POST['off'] ?? 0)); $bk = cpl_bank(['q' => (string)($_POST['q'] ?? '')], $off, 30); $mimes = $bk['mime']; $out = []; // صفحة بعد صفحة، والبحث على المخزون كله
+    session_write_close(); $off = max(0, (int)($_POST['off'] ?? 0)); $bk = cpl_bank(['q' => (string)($_POST['q'] ?? ''), 'id' => (int)($_POST['id'] ?? 0)], $off, 30); $mimes = $bk['mime']; $out = []; // صفحة بعد صفحة، والبحث على المخزون كله
     foreach ($bk['items'] as $it) {
         $live = array_values(array_filter($it['media_ids'], function ($m) use ($mimes) { return isset($mimes[(int)$m]); })); $alt = cwz_alt($it);
         $cst = []; foreach (['twitter', 'x', 'bluesky', 'mastodon', 'threads', 'instagram'] as $pf) if (($tx = cpl_text_for($it, $pf)) !== trim((string)$it['linkedin'])) $cst[$pf] = $tx; // ما سينشره المخزون على كل منصة
@@ -1371,10 +1371,11 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         var my = ++seq, mb = document.getElementById('cp-bank-more'); if (mb) mb.disabled = true; if (!more) listEl.innerHTML = LD;
         var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'bank_list'); fd.append('q', q.value.trim()); fd.append('off', more ? next : 0);
         fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); })
-          .then(function (j) { if (my !== seq) return; loaded = true; if (!j || !j.ok) { listEl.innerHTML = '<p role="alert" class="col-span-full text-center text-sm text-ink-600 py-8">' + esc((j && j.error) || '<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>') + '</p>'; return; }
+          .then(function (j) { if (my !== seq) return; loaded = !!(j && j.ok); if (!loaded) { bad((j && j.error) || ''); return; }
             var had = {}; if (more) items.forEach(function (i) { had[i.id] = 1; }); items = (more ? items : []).concat((j.items || []).filter(function (i) { return !had[i.id]; })); next = j.next || 0; total = j.total || 0; paint(j.all || 0); })
-          .catch(function () { if (my !== seq) return; if (more) { if (mb) mb.disabled = false; toast('<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>', 'error'); return; } loaded = false; listEl.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8"><?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?></p>'; });
+          .catch(function () { if (my !== seq) return; if (more) { if (mb) mb.disabled = false; toast('<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>', 'error'); return; } loaded = false; bad(''); });
       }
+      function bad(m) { listEl.innerHTML = '<p role="alert" class="col-span-full text-center text-sm text-ink-600 py-8">' + esc(m || '<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>') + '<br><button type="button" id="cp-bank-re" class="btn-ghost mt-2"><?= e(t('إعادة المحاولة')) ?></button></p>'; }
       function paint(all) {
         var vis = items;
         if (!vis.length) { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-ink-400 py-8">' + esc(all ? '<?= e(t('لا نتائج.')) ?>' : '<?= e(t('المخزون فارغ. اعتمد منشورات من «إنشاء المحتوى».')) ?>') + '</p>'; return; }
@@ -1412,12 +1413,16 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         else go();
       }
       btn.addEventListener('click', open); if (/[?&]bank=1/.test(location.search)) setTimeout(open, 0);
+      // «افتح في المحرر» من بطاقة المخزون
+      var one = (location.search.match(/[?&]bank_item=(\d+)/) || [])[1]; if (one && !(tag.querySelector('input').value > 0)) window.addEventListener('load', function () { var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'bank_list'); fd.append('id', one);
+        fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) { var it = (j.items || [])[0]; if (!j.ok || !it) return toast(j.error || <?= json_encode(t('هذا المنشور لم يعد في المخزون.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, 'error'); pick(it, 'linkedin'); }).catch(function () { toast('<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>', 'error'); }); });
       document.getElementById('cp-bank-x').addEventListener('click', close);
       modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
       q.addEventListener('input', function () { clearTimeout(qT); qT = setTimeout(function () { load(); }, 300); });
       listEl.addEventListener('click', function (e) {
         if (e.target.closest('#cp-bank-more')) { load(true); return; }
+        if (e.target.closest('#cp-bank-re')) { load(); return; }
         var b = e.target.closest('[data-pick]'); if (!b) return; var art = e.target.closest('article'); var it = items.find(function (x) { return x.id === +art.dataset.id; }); if (it) pick(it, b.dataset.pick);
       });
     })();
