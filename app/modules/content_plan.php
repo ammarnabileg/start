@@ -1060,6 +1060,25 @@ function cpl_spread(string $start, int $everyH, int $n, int $fromH = 9, int $toH
     return $out;
 }
 
+/** ما هو مجدول فعلًا من اليوم فصاعدًا: [التاريخ => [[الوقت، بداية النص]]] بتوقيت الشركة. العضو المقيّد يرى منشورات حساباته وحدها */
+function cpl_busy(Zernio $z): array
+{
+    $tz = new DateTimeZone(site_timezone()); $al = acc_allowed(); $now = time(); $o = [];
+    foreach (prq_all($z, (string)zernio_profile())[0] as $ps) foreach ((array)$ps as $p) { $at = (int)strtotime((string)($p['scheduledFor'] ?? '')); if ($at < $now) continue;
+        if ($al !== null && !array_intersect($al, array_map(fn($x) => pub_acc_id($x['accountId'] ?? ''), (array)($p['platforms'] ?? [])))) continue;
+        $d = (new DateTime('@' . $at))->setTimezone($tz); $o[$d->format('Y-m-d')][] = [$d->format('H:i'), mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($p['content'] ?? ''))), 0, 60)]; }
+    ksort($o); return $o;
+}
+/** منشور واحد في كل يوم لا منشور فيه، في ساعة البداية نفسها */
+function cpl_fill(string $start, int $n, array $busy): array
+{
+    $tz = new DateTimeZone(site_timezone()); $d = DateTime::createFromFormat('Y-m-d\TH:i', substr($start, 0, 16), $tz); if (!$d) throw new RuntimeException(t('الموعد غير صحيح.'));
+    if ($d < new DateTime('+5 minutes', $tz)) throw new RuntimeException(t('اختر موعدًا في المستقبل.'));
+    $out = []; $h = [(int)$d->format('G'), (int)$d->format('i')]; $n = min($n, 400);
+    for ($g = 0; count($out) < $n && $g < 400; $g++) { if (empty($busy[$d->format('Y-m-d')])) $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+1 day')->setTime($h[0], $h[1]); }
+    if (count($out) < $n) throw new RuntimeException(t('لا توجد أيام فارغة تكفي خلال سنة. قلّل عدد المنشورات المحددة.')); return $out;
+}
+
 /** Content Studio: ملف HTML مستقل حسب قسم HTML DELIVERY في برومبت المستخدم. كل الكروت مكتوبة في الـ HTML نفسه (ظاهرة من غير جافاسكربت)، والجافاسكربت تحسينات بس، ومفيش أي ملفات خارجية. */
 function cpl_export_html(array $p, array $items): string
 {

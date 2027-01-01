@@ -14332,4 +14332,13 @@ Here is your quote: %s
     "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
     "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
     'الباقي كما هو في ملف الشركة أو فارغ (%s)' => 'The rest: from the company profile or empty (%s)',
+    'املأ الأيام الفارغة' => 'Fill the empty days',
+    'منشور واحد في كل يوم لا منشور مجدولًا فيه، في الساعة التي تختارها.' => 'One post on each day that has nothing scheduled, at the time you choose.',
+    'سيُضاف' => 'To be added',
+    'مجدول من قبل' => 'Already scheduled',
+    'تعذر قراءة المجدول من قبل. المعروض مواعيد المحدد فقط.' => 'Could not read what is already scheduled. Only the selected posts are shown.',
+    'تغيرت المواعيد منذ المعاينة. راجعها ثم أكّد من جديد.' => 'The times changed since the preview. Check them, then confirm again.',
+    'ومن بعدها %s موعد، آخرها %s' => 'Then %s more, the last on %s',
+    'لا توجد أيام فارغة تكفي خلال سنة. قلّل عدد المنشورات المحددة.' => 'There are not enough empty days within a year. Select fewer posts.',
+    'تعذر قراءة المنشورات المجدولة، فلا نعرف الأيام الفارغة. حاول بعد قليل.' => 'Could not read the scheduled posts, so the empty days are unknown. Try again shortly.',
 ];
