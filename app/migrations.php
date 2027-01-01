@@ -1859,4 +1859,9 @@ return [
             UNIQUE KEY tok (tok), KEY st (state, due), KEY us (user_id, state)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ],
+    // مفتاح خدمة النشر الخاص بكل شركة شريك، مشفّر ومحدود بملفها
+    '135_partner_company_keys' => [
+        "ALTER TABLE partner_companies ADD COLUMN zernio_key VARCHAR(600) NOT NULL DEFAULT '' AFTER profile_id",
+        "ALTER TABLE partner_companies ADD COLUMN closed_at DATETIME NULL",
+    ],
 ];
