@@ -145,6 +145,9 @@
     var t = new fabric.Textbox('📷  ' + L.ph, { fontSize: Math.max(18, w * 0.06), fill: '#64748b', fontFamily: 'Cairo', width: w * 0.8, textAlign: 'center', originX: 'center', originY: 'center' });
     return new fabric.Group([shape, t], { left: x, top: y, dzRole: 'ph', dzCircle: !!(o && o.circle), dzRx: (o && o.rx) || 0 });
   }
+  // قياس الحروف يضبط الخط نفسه مرة لكل حرف، وهو أثقل ما في بناء القالب: يُضبط مرة واحدة ما دام لم يتغير
+  (function () { fabric._measuringContext = document.createElement('canvas').getContext('2d'); /* لوحة قياس مستقلة لا يرسم عليها غيرها */ var TP = fabric.Text.prototype, set0 = TP._setTextStyles, last = ''; TP._setTextStyles = function (c, d, m) { if (c !== fabric._measuringContext || this.path) return set0.call(this, c, d, m); var k = this._getFontDeclaration(d, m); if (k === last) return; set0.call(this, c, d, m); last = k; };
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { last = ''; fabric.util.clearFabricFontCache(); }); })();
   function T(t, o) { var ar = isAr(t); var tb = new fabric.Textbox(t, Object.assign({ fontFamily: ar ? 'Cairo' : 'Inter', fontSize: W * 0.05, fill: S, width: W * 0.84, left: W * 0.08, textAlign: ar ? 'right' : 'left', direction: ar ? 'rtl' : 'ltr', lineHeight: 1.15 }, o || {})); tb.dzCap = o && o.maxLines; return fitT(tb, tb.dzCap); }
   // النص مايطلعش برا مكانه: نصغّر الخط لحد عدد سطور معقول، ولو لسه طويل نقصّه بـ «…»
   function fitT(tb, cap) { var fs0 = tb.fontSize; if (!cap) cap = fs0 >= W * 0.075 ? 2 : fs0 >= W * 0.055 ? 3 : fs0 >= W * 0.04 ? 4 : 6; var n = function () { tb.initDimensions(); return (tb.textLines || []).length; };
@@ -244,7 +247,10 @@
   }
   // معاينات حقيقية للقوالب (بتترسم مرة واحدة بعد ما الخطوط تحمل)
   var CATS = [['all', L.cAll], ['offer', L.cOffer], ['product', L.cProduct], ['quote', L.cQuote], ['edu', L.cEdu], ['event', L.cEvent], ['story', L.cStory], ['carousel', L.cCarousel], ['season', L.cSeason]];
+  // اللوحة أولًا، ثم معاينات القوالب
+  var go1 = false;
   function thumbs() {
+    if (!go1) return;
     $('dz-tcat').innerHTML = CATS.map(function (c, i) { return '<button type="button" data-cat="' + c[0] + '" class="dz-cat' + (i ? '' : ' on') + '">' + c[1] + '</button>'; }).join('');
     // نسخ القالب (ألوان، فاتح أو داكن، مقاس) تُضم في بطاقته وتُفتح بالضغط على عددها
     var kids = {}, ord = []; TPL.forEach(function (t, i) { var b = t.of ? TPL.indexOf(t.of) : -1; if (b >= 0) (kids[b] = kids[b] || []).push(i); else ord.push(i); }); ord = [].concat.apply([], ord.map(function (i) { return [i].concat(kids[i] || []); }));
@@ -361,6 +367,8 @@
   $('dz-name').addEventListener('change', snap);
 
   /* ---------- البداية ---------- */
+  // كل ملفات المصمم المؤجلة تعمل قبل هذا الحدث، فلا حاجة إلى انتظار بعده
+  var dcl = document.readyState === 'complete' ? Promise.resolve() : new Promise(function (r) { document.addEventListener('DOMContentLoaded', r); window.addEventListener('load', r); });
   var draft = null; try { draft = localStorage.getItem(KEY); } catch (e) {}
   function start() {
     if (C.img) { setSize('1080x1350');
@@ -376,7 +384,7 @@
     else { useTplNow(0); }
     snap();
   }
-  (document.fonts && document.fonts.load ? (window.dzFontCss || Promise.resolve()).then(function () { return Promise.all(['900 40px Cairo', '700 40px Cairo', '400 40px Cairo', '900 40px Inter', '700 40px "Playfair Display"'].map(function (f) { return document.fonts.load(f); })); }).catch(function () {}) : Promise.resolve()).then(function () { return document.readyState === 'complete' ? 0 : new Promise(function (r) { document.addEventListener('DOMContentLoaded', r); if (document.readyState !== 'loading') setTimeout(r, 4000); }); }).then(function () { fit(); start(); sync(); thumbs(); });
+  (document.fonts && document.fonts.load ? (window.dzFontCss || Promise.resolve()).then(function () { return Promise.all(['900 40px Cairo', '700 40px Cairo', '400 40px Cairo', '900 40px Inter', '700 40px Inter', '400 40px Inter', '400 40px "Playfair Display"'].map(function (f) { return document.fonts.load(f, 'أبجد Abc 1'); /* الحروف تحدد الملف المطلوب: عربي ولاتيني */ })); }).catch(function () {}) : Promise.resolve()).then(function () { return dcl; }).then(function () { fit(); start(); sync(); go1 = true; setTimeout(thumbs, 60); });
   window.dzCanvas = cv; // للاختبارات
   // واجهة للإضافات (designer-pro.js): الأدوات الاحترافية والصفحات وتصميماتي والذكاء الاصطناعي
   window.DZX = { cv: cv, CMD: CMD, snap: snap, sync: sync, load: load, json: json, mark: mark, flush: flush, refit: refit, clearDraft: clearDraft, PROPS: PROPS, addFile: addFile, setSize: setSize, fillPh: fillPh, useTpl: useTpl, useTplNow: useTplNow, exportURL: exportURL, addImg: addImg, layers: layers, fit: fit, apply: apply,
