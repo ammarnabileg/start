@@ -141,7 +141,7 @@ if ($fxd && is_file($fxd . '/bulk.json')) {
 } elseif ($z && function_exists('best_slots_local') && module_enabled('analytics')) {
     $ck = 'bulk_best_' . (int)ws('id');
     if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 3600) $best = $_SESSION[$ck]['d'];
-    else { try { $best = best_slots_local($z, 7); } catch (Throwable $e) { $best = []; } $_SESSION[$ck] = ['t' => time(), 'd' => $best]; }
+    else { $bn = null; try { $best = best_slots_local($z, 7, null, $bn); } catch (Throwable $e) { $best = []; } if ($bn !== null) $_SESSION[$ck] = ['t' => time(), 'd' => $best]; } // فشل القراءة لا يُحفظ
 }
 
 render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $bkAcc, $accErr, $best, $bqueues, $bkLang) {

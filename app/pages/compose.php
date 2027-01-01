@@ -679,7 +679,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 $payload['platforms'] = $platforms; if (isset($payload['scheduledFor'])) { $u = new DateTime((string)$payload['scheduledFor'], new DateTimeZone(site_timezone())); $u->setTimezone(new DateTimeZone('UTC')); $payload['scheduledFor'] = $u->format('Y-m-d\TH:i:s.000\Z'); }
                 if (!$media) $payload['mediaItems'] = [];
                 $payload['isDraft'] = $old['mode'] === 'draft';
-                $ru = pub_update_post($z, $editId, $payload); $ruSt = (string)($ru['post']['status'] ?? ($ru['status'] ?? ''));
+                $ru = pub_update_post($z, $editId, $payload, $editPost); $ruSt = (string)($ru['post']['status'] ?? ($ru['status'] ?? ''));
                 log_activity('post.update', $editId);
                 if ($z instanceof ZernioMulti && $z->joined) flash('info', t('كان على %s منشور في الموعد نفسه، فجمعناه مع هذا المنشور وبقي نصه كما هو. عدّله من «تعديل المنشور».', implode('، ', array_unique($z->joined))));
                 flash('success', $old['mode'] !== 'now' ? t('تم حفظ التعديلات.') : (in_array($ruSt, ['published', 'publishing'], true) ? t('تم حفظ التعديلات ونشر المنشور.') : t('حُفظت التعديلات وأُرسل المنشور للنشر. تابع حالته في صفحة المنشورات.')));

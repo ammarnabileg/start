@@ -334,7 +334,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $payload = ['content' => $new, 'platforms' => $pls, 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
-                pub_update_post($z, $id, $payload); log_activity('post.replace', $id . ' x' . $n);
+                pub_update_post($z, $id, $payload, $p); log_activity('post.replace', $id . ' x' . $n);
             } elseif ($op === 'text') {
                 $txt = trim((string)($_POST['content'] ?? ''));
                 if ($txt === '') throw new ZernioException(t('النص مينفعش يكون فاضي.'));
@@ -346,7 +346,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $payload = ['content' => $txt, 'platforms' => $pls, 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
-                pub_update_post($z, $id, $payload); log_activity('post.update', $id);
+                pub_update_post($z, $id, $payload, $p); log_activity('post.update', $id);
             } elseif ($op === 'repost') {
                 if (!can('posts.create')) throw new ZernioException(t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
                 $base = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);

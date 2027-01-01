@@ -14438,4 +14438,7 @@ Here is your quote: %s
     "حُفظ العنوان. للصورة تصميم عدّلته بيدك، فغيّر العنوان فيه من «صمّم»." => "Headline saved. You edited this design by hand, so change its headline in Design.",
     "حُفظ العنوان، وتعذّر تحديث الصورة. افتح «صمّم» واحفظه من هناك." => "Headline saved, but the image could not be updated. Open Design and save it there.",
     "صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول." => "The personal account page does not open while you are signed in as another account, because it holds channels, devices and sign-in history.",
+    "المنشورات المجدولة أكثر مما يمكن عدّه هنا، فأبقينا الطابور. أعد حذفه بعد أن يُنشر بعضها." => "There are more scheduled posts than we can count here, so we kept the queue. Delete it again after some of them are published.",
+    "ننقل منشورات بين الطوابير أو نوزّعها الآن. انتظر حتى ينتهي ذلك ثم أعد المحاولة." => "We are moving or redistributing queue posts right now. Wait until that finishes, then try again.",
+    "منشورات تنتظر: %s. آخر ما قرأناه منها %s." => "Posts waiting: %s. The latest one we read is %s.",
 ];

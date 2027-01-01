@@ -63,6 +63,8 @@ class Zernio
     public static $lastStale = false;
     /** عدد مرات استعمال نسخة قديمة منذ بداية الطلب: lastStale يخص آخر قراءة فقط */
     public static $staleN = 0;
+    /** «تحديث» صفحة للعرض: نسخة قديمة أفضل من خطأ. ما عداه يطلب قراءة حية ليبني عليها تعديلًا، فلا تُعاد له نسخة قديمة من منشور أو طابور */
+    public static $staleOk = false;
     /** للتحليلات: آخر نسخة محفوظة (حتى يوم) تُعرض فورًا، والصفحة تطلب الأحدث بعدها. swrAt: أقدم نسخة عُرضت */
     public static $swr = false; public static $swrAt = 0;
     private static function swr_ok(string $path): bool { return $path === '/v1/accounts' || self::slow_data($path); }
@@ -98,7 +100,7 @@ class Zernio
         return 30;
     }
 
-    private static function cacheDir(): ?string
+    protected static function cacheDir(): ?string
     {
         $dir = UPLOADS_DIR . '/cache';
         if (!is_dir($dir) && !@mkdir($dir, 0750, true)) return null;
@@ -179,7 +181,7 @@ class Zernio
         } catch (ZernioException $ex) {
             if ($method !== 'GET' && ((int)$ex->status === 0 || $ex->status >= 500 || $ex->status === 408)) $this->bumpCacheGen(); // ربما نُفّذ التعديل: القراءة التالية من المصدر لا من نسخة قديمة
             // كتر الطلبات أو مشكلة مؤقتة: نرجّع آخر نسخة محفوظة بدل الخطأ
-            if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && is_file($cacheFile)) {
+            if ($cacheFile && in_array($ex->status, [429, 500, 502, 503, 504], true) && !(self::$noCache && !self::$staleOk && preg_match('#^/v1/(posts|queue)\b#', $path)) && is_file($cacheFile)) {
                 $stale = json_decode((string)@file_get_contents($cacheFile), true);
                 if (is_array($stale)) { self::$lastStale = true; self::$staleN++; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $stale; }
             }
@@ -473,6 +475,23 @@ class Zernio
         return $this->request('GET', '/v1/posts', $filters);
     }
 
+    const SCHED_PAGES = 30; // 3000 منشور مجدول لكل اتصال
+    /** كل المجدول [رقم => منشور] بترتيب الموعد. $live: قراءة حية تسبق تعديلًا، وإلا تُجلب الصفحات معًا وتُحفظ لحظات. $cut: بقي ما لم يُقرأ */
+    public function scheduledAll(array $q, bool $live = true, ?bool &$cut = null): array
+    {
+        $q = ['status' => 'scheduled', 'limit' => 100, 'sortBy' => 'scheduled-asc'] + $q; $was = self::$noCache; self::$noCache = $live; $out = [];
+        try {
+            for ($pg = 1; $pg <= self::SCHED_PAGES; $pg++) {
+                $r = $this->request('GET', '/v1/posts', $q + ['page' => $pg]); $l = (array)($r['posts'] ?? []);
+                foreach ($l as $p) if (!empty($p['_id']) && !empty($p['scheduledFor'])) $out[(string)$p['_id']] = $p;
+                if (count($l) < 100) break;
+                if ($pg === 1) { $n = (int)($r['pagination']['total'] ?? 0); if (!$live && $n > 200) foreach (array_chunk(range(2, min(self::SCHED_PAGES, (int)ceil($n / 100))), 6) as $c) $this->prefetch(array_map(function ($i) use ($q) { return ['/v1/posts', $q + ['page' => $i]]; }, $c)); }
+                if ($pg === self::SCHED_PAGES && (!$n || $n > $pg * 100)) $cut = true;
+            }
+        } finally { self::$noCache = $was; }
+        return $out;
+    }
+
     /** بصمة الملف على التخزين (الحجم وetag) دون تنزيله، أو null إن تعذّرت */
     protected static function fileMark(string $url): ?string
     {
@@ -742,6 +761,7 @@ class ZernioMulti extends Zernio
 {
     /** @var Zernio[] */
     private $clients = [];
+    private $at = []; // [منشور => اتصاله]
     private $labels = [];
     private $profiles = [];
     private $accMap = null;
@@ -773,18 +793,9 @@ class ZernioMulti extends Zernio
         return $this->clients[$id];
     }
     /** كل المنشورات المجدولة لكل اتصال على حدة، من المصدر مباشرة: [رقم الاتصال => منشورات] */
-    public function scheduledByConnection(): array
+    public function scheduledByConnection(bool $live = true, ?bool &$cut = null): array
     {
-        $was = Zernio::$noCache; Zernio::$noCache = true; $out = [];
-        try {
-            foreach ($this->clients as $id => $c) { $out[$id] = [];
-                for ($pg = 1; $pg <= 30; $pg++) {
-                    $l = (array)($c->request('GET', '/v1/posts', $this->q((int)$id, ['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => null]))['posts'] ?? []);
-                    foreach ($l as $p) if (!empty($p['_id']) && !empty($p['scheduledFor'])) $out[$id][(string)$p['_id']] = $p;
-                    if (count($l) < 100) break;
-                }
-            }
-        } finally { Zernio::$noCache = $was; }
+        $out = []; foreach ($this->clients as $id => $c) $out[$id] = $c->scheduledAll($this->q((int)$id, ['profileId' => null]), $live, $cut);
         return $out;
     }
     /** الاتصال صاحب هذا البروفايل (وطوابيره) */
@@ -1004,9 +1015,15 @@ class ZernioMulti extends Zernio
     /** [رقم الاتصال، المنشور كما هو محفوظ فيه] */
     private function locate(string $id): array
     {
-        $last = null;
-        foreach ($this->clients as $cid => $c) {
-            try { $r = $c->request('GET', '/v1/posts/' . rawurlencode($id)); return [(int)$cid, (array)($r['post'] ?? $r)]; } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; $last = $e; }
+        $last = null; $ids = array_keys($this->clients); $f = null; // نبدأ بالاتصال الذي وُجد فيه المنشور آخر مرة
+        if (count($ids) > 1) {
+            if (!isset($this->at[$id]) && ($d = self::cacheDir())) { $h = sha1('conn|' . $id); $f = $d . '/' . substr($h, 0, 2) . '/' . $h . '.s.json'; $this->at[$id] = (int)@file_get_contents($f); }
+            $k = $this->at[$id] ?? 0; if ($k) usort($ids, function ($a, $b) use ($k) { return ($b === $k) <=> ($a === $k); });
+        }
+        foreach ($ids as $cid) {
+            try { $r = $this->clients[$cid]->request('GET', '/v1/posts/' . rawurlencode($id)); } catch (ZernioException $e) { if ((int)$e->status !== 404) throw $e; $last = $e; continue; }
+            if ($f && $this->at[$id] !== $cid) { @mkdir(dirname($f), 0750, true); @file_put_contents($f, (string)$cid); } if (count($ids) > 1) $this->at[$id] = (int)$cid;
+            return [(int)$cid, (array)($r['post'] ?? $r)];
         }
         throw $last ?: new ZernioException(t('المنشور غير موجود. ربما حُذف أو نُشر.'), 404);
     }
