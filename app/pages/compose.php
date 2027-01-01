@@ -78,28 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a, $code = 200) { http_response_code($code); echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
     if (!can('posts.create')) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403);
-    $uid = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_POST['uploadId'] ?? '')); if (strlen($uid) < 8 || strlen($uid) > 48) $J(['ok' => false, 'error' => 'bad id'], 422);
-    $idx = max(0, (int)($_POST['index'] ?? 0)); $total = max(1, min(600, (int)($_POST['total'] ?? 1)));
-    if ($idx >= $total) $J(['ok' => false, 'error' => 'bad index'], 422);
-    $dir = (defined('UPLOADS_DIR') ? UPLOADS_DIR : dirname(__DIR__, 2) . '/uploads') . '/cache'; @is_dir($dir) || @mkdir($dir, 0775, true);
-    $base = $dir . '/chunk_' . (int)ws('id') . '_' . $uid;
-    $clean = function () use ($base) { foreach (glob($base . '_*.part') ?: [] as $p) @unlink($p); @unlink($base . '.full'); };
-    // تنظيف قطع قديمة (> ساعتين) عبر كل الرفعات
-    if ($idx === 0) cp_chunks_gc();
-    if (empty($_FILES['chunk']['tmp_name']) || !is_uploaded_file($_FILES['chunk']['tmp_name'])) $J(['ok' => false, 'error' => t('لم تصل القطعة.')], 400);
-    // كل قطعة في ملف مستقل باسم رقمها: إعادة إرسال نفس الرقم بتستبدل (مفيش تكرار بايتات)، والترتيب مضمون
-    $part = $base . '_' . $idx . '.part';
-    if (!@move_uploaded_file($_FILES['chunk']['tmp_name'], $part)) $J(['ok' => false, 'error' => t('تعذّر حفظ القطعة.')], 500);
-    // حد الحجم الكلي (1 جيجا) على مجموع القطع
-    $sofar = 0; if ($idx % 20 === 0 || $idx + 1 >= $total) foreach (glob($base . '_*.part') ?: [] as $p) $sofar += (@filesize($p) ?: 0); // الجمع كل 20 قطعة وعند الأخيرة، لا عند كل قطعة
-    if ($sofar > 1024 * 1024 * 1024) { $clean(); $J(['ok' => false, 'error' => t('الملف أكبر من الحد (1 جيجا).')], 413); }
-    if ($idx + 1 < $total) $J(['ok' => true, 'done' => false]); // لسه فيه قطع
-    // آخر قطعة: تأكد إن كل القطع وصلت، جمّعها بالترتيب، افحص النوع فعليًا، ثم ارفع
-    for ($i = 0; $i < $total; $i++) { if (!is_file($base . '_' . $i . '.part')) { $clean(); $J(['ok' => false, 'error' => t('لم يكتمل الرفع، حاول مرة أخرى.')], 422); } }
-    $full = $base . '.full'; @unlink($full); $out = fopen($full, 'wb');
-    if (!$out) { $clean(); $J(['ok' => false, 'error' => t('تعذّر تجميع الملف.')], 500); }
-    $okAll = true; for ($i = 0; $i < $total && $okAll; $i++) { $pf = $base . '_' . $i . '.part'; $in = fopen($pf, 'rb'); $okAll = $in && stream_copy_to_stream($in, $out) === filesize($pf); if ($in) fclose($in); if ($okAll) @unlink($pf); } // تُحذف القطعة بعد نسخها: لا نحتاج ضعف حجم الملف
-    if (!fclose($out) || !$okAll) { $clean(); $J(['ok' => false, 'error' => t('تعذّر تجميع الملف.')], 500); }
+    $ck = cp_chunk_take(); if (isset($ck['error'])) $J(['ok' => false, 'error' => $ck['error']], $ck['code']); if (!$ck['file']) $J(['ok' => true, 'done' => false]);
+    $full = $ck['file']; $clean = function () use ($full) { @unlink($full); };
     // فحص نوع الملف فعليًا على السيرفر (مش بس كلام العميل) - يمنع رفع أي نوع لتخزين النشر
     $realMime = function_exists('finfo_open') ? (@finfo_file(finfo_open(FILEINFO_MIME_TYPE), $full) ?: '') : '';
     if ($realMime && !preg_match('~^image/(jpeg|png|webp|gif)$~', $realMime) && !in_array($realMime, ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v', 'application/pdf'], true)) { $clean(); $J(['ok' => false, 'error' => strpos($realMime, 'video/') === 0 ? t('صيغة الفيديو غير مدعومة. استخدم MP4 أو MOV أو WebM.') : t('نوع الملف غير مدعوم.')], 415); }
@@ -115,17 +95,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_
     if (!can('content.plan') && !can('content.bank')) $J(['ok' => false, 'items' => [], 'error' => t('ليست لديك صلاحية مخزون المحتوى. اطلبها من مالك الشركة.')]);
     if (!function_exists('cpl_items')) $J(['ok' => true, 'items' => []]);
     $wid = (int)ws('id'); $pq = db()->prepare('SELECT id, name FROM cp_plans WHERE workspace_id = ? ORDER BY id DESC LIMIT 1000'); $pq->execute([$wid]); $plans = array_map('strval', $pq->fetchAll(PDO::FETCH_KEY_PAIR)); // الأسماء وحدها
-    $out = [];
-    $bankItems = array_slice(cpl_items(0, ['approved']), 0, 300); $mimes = [];
-    $allM = array_values(array_unique(array_filter(array_map('intval', array_merge([], ...array_map(function ($x) { return (array)$x['media_ids']; }, $bankItems))))));
-    foreach (array_chunk($allM, 500) as $ch) { $q = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $mr0) $mimes[(int)$mr0['id']] = (string)$mr0['mime']; } // استعلام واحد بدل استعلام لكل ملف
-    foreach ($bankItems as $it) {
+    session_write_close(); $off = max(0, (int)($_POST['off'] ?? 0)); $bk = cpl_bank(['q' => (string)($_POST['q'] ?? '')], $off, 30); $mimes = $bk['mime']; $out = []; // صفحة بعد صفحة، والبحث على المخزون كله
+    foreach ($bk['items'] as $it) {
         $live = array_values(array_filter($it['media_ids'], function ($m) use ($mimes) { return isset($mimes[(int)$m]); })); $alt = cwz_alt($it);
         $cst = []; foreach (['twitter', 'x', 'bluesky', 'mastodon', 'threads', 'instagram'] as $pf) if (($tx = cpl_text_for($it, $pf)) !== trim((string)$it['linkedin'])) $cst[$pf] = $tx; // ما سينشره المخزون على كل منصة
         $media = array_map(function ($m) use ($mimes, $alt) { return ['id' => $m, 'url' => url('media', ['file' => $m]), 'thumb' => url('media', ['file' => $m, 'thumb' => 1]), 'kind' => media_kind((string)($mimes[(int)$m] ?? '')) === 'video' ? 'video' : 'image', 'name' => 'bank-' . $m, 'alt' => $alt, 'bank' => 1]; }, $live);
         $out[] = ['id' => (int)$it['id'], 'title' => (string)(($it['topic'] ?? [])['title'] ?? ''), 'plan' => $plans[(int)$it['plan_id']] ?? '', 'linkedin' => (string)$it['linkedin'], 'x' => (string)$it['x'], 'cst' => (object)$cst, 'gone' => count($it['media_ids']) - count($live), 'media' => $media];
     }
-    $J(['ok' => true, 'items' => $out]);
+    $J(['ok' => true, 'items' => $out, 'total' => $bk['total'], 'all' => $bk['n'], 'next' => $off + 30 < $bk['total'] ? $off + 30 : 0]);
 }
 /** حد الذكاء الاصطناعي في هذه الصفحة: 60 طلبًا في الساعة لكل عضو. يُحسب قبل التنفيذ فلا تتجاوزه طلبات متزامنة */
 function cp_ai_cap(): string { $k = (int)ws('id') . '|' . (int)(current_user()['id'] ?? 0); if (throttle_count('cpai', $k, 60) >= 60) return t('وصلت إلى حد استخدام الذكاء الاصطناعي هنا في الساعة (%s طلب). حاول بعد قليل.', 60); throttle_hit('cpai', $k); return ''; }
@@ -177,7 +154,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     foreach (array_slice(array_unique(array_map('intval', (array)($_POST['refs'] ?? []))), 0, $lg ? 3 : 4) as $mid) { $mr = media_get($wid, $mid); if ($mr && empty($mr['deleted_at']) && in_array((string)$mr['mime'], $okM, true)) $refs[] = media_file_path($wid, $mr); }
     try {
         $names = img_provider() === 'openai' ? img_openai_generate($prompt, $aspect, 1, $refs, (string)($_POST['quality'] ?? '')) : img_or_generate($prompt, $aspect, $refs);
-        if (function_exists('media_sync_ai')) media_sync_ai($wid);
         $h = @sha1_file(hf_lib_dir($wid) . '/' . $names[0]); $st = db()->prepare('SELECT * FROM media_files WHERE workspace_id = ? AND (sha1 = ? OR name = ?) ORDER BY id DESC LIMIT 1'); $st->execute([$wid, (string)$h, 'ai-' . $names[0]]); $mr = $st->fetch();
         if (!$mr) $J(['ok' => false, 'error' => t('اتولدت الصورة لكن تعذّر حفظها في المكتبة.')]);
         $mr = media_row($mr); log_activity('ai.poster', $aspect . ' ' . $style . ($refs ? ' +' . count($refs) . ' ref' : ''));
@@ -1419,17 +1395,18 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       function close() { modal.classList.add('hidden'); document.body.style.overflow = ''; btn.focus(); }
       // التركيز يبقى داخل النافذة ما دامت مفتوحة
       modal.addEventListener('keydown', function (e) { if (e.key !== 'Tab') return; var f = [].slice.call(modal.querySelectorAll('button, input, [href]')).filter(function (x) { return !x.disabled && x.offsetParent !== null; }); if (!f.length) return; var a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } });
-      function load() {
-        listEl.innerHTML = '<p class="col-span-full text-center text-sm text-ink-400 py-8"><?= e(t('جارٍ التحميل…')) ?></p>';
-        var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'bank_list');
+      var next = 0, total = 0, seq = 0, qT, LD = '<p class="col-span-full text-center text-sm text-ink-400 py-8"><?= e(t('جارٍ التحميل…')) ?></p>';
+      function load(more) { // صفحة بعد صفحة، والبحث في المخزون كله
+        var my = ++seq, mb = document.getElementById('cp-bank-more'); if (mb) mb.disabled = true; if (!more) listEl.innerHTML = LD;
+        var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'bank_list'); fd.append('q', q.value.trim()); fd.append('off', more ? next : 0);
         fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); })
-          .then(function (j) { loaded = true; items = (j && j.items) || []; paint(); if (j && j.ok === false && j.error) listEl.innerHTML = '<p role="alert" class="col-span-full text-center text-sm text-ink-600 py-8">' + esc(j.error) + '</p>'; })
-          .catch(function () { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8"><?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?></p>'; });
+          .then(function (j) { if (my !== seq) return; loaded = true; if (!j || !j.ok) { listEl.innerHTML = '<p role="alert" class="col-span-full text-center text-sm text-ink-600 py-8">' + esc((j && j.error) || '<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>') + '</p>'; return; }
+            var had = {}; if (more) items.forEach(function (i) { had[i.id] = 1; }); items = (more ? items : []).concat((j.items || []).filter(function (i) { return !had[i.id]; })); next = j.next || 0; total = j.total || 0; paint(j.all || 0); })
+          .catch(function () { if (my !== seq) return; if (more) { if (mb) mb.disabled = false; toast('<?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?>', 'error'); return; } loaded = false; listEl.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8"><?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?></p>'; });
       }
-      function paint() {
-        var term = (q.value || '').trim().toLowerCase();
-        var vis = items.filter(function (i) { return !term || ((i.title || '') + ' ' + (i.linkedin || '') + ' ' + (i.x || '')).toLowerCase().indexOf(term) >= 0; });
-        if (!vis.length) { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-ink-400 py-8">' + esc(items.length ? '<?= e(t('لا نتائج.')) ?>' : '<?= e(t('المخزون فارغ. اعتمد منشورات من «إنشاء المحتوى».')) ?>') + '</p>'; return; }
+      function paint(all) {
+        var vis = items;
+        if (!vis.length) { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-ink-400 py-8">' + esc(all ? '<?= e(t('لا نتائج.')) ?>' : '<?= e(t('المخزون فارغ. اعتمد منشورات من «إنشاء المحتوى».')) ?>') + '</p>'; return; }
         listEl.innerHTML = vis.map(function (i) {
           var m = (i.media || [])[0];
           var v = m && m.kind === 'video', n = (i.media || []).length, txt = i.linkedin || i.x || '';
@@ -1442,7 +1419,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             + (i.linkedin || !i.x ? '<button type="button" data-pick="linkedin" class="btn-primary !py-1.5 !px-3 text-xs"><?= e(t('استخدم النص الطويل')) ?></button>' : '')
             + (i.x ? '<button type="button" data-pick="x" class="btn-ghost !py-1.5 !px-3 text-xs"><?= e(t('النص القصير')) ?></button>' : '')
             + '</div></article>';
-        }).join('');
+        }).join('') + '<div class="col-span-full text-center text-xs text-ink-500 py-2" role="status">' + <?= json_encode(t('المعروض %1$s من %2$s'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>.replace('%1$s', items.length).replace('%2$s', total) + (next ? '<br><button type="button" id="cp-bank-more" class="btn-ghost mt-2"><?= e(t('عرض المزيد')) ?></button>' : '') + '</div>';
         listEl.querySelectorAll('.cpb-th img, .cpb-th video').forEach(function (x) { x.addEventListener('error', function () { x.remove(); }, { once: true }); }); // ملف لا يُعرض: يبقى المربع الرمادي بلا صورة مكسورة
       }
       function customs() { return [].slice.call(form.querySelectorAll('.panel textarea[name$="[custom]"]')); }
@@ -1467,8 +1444,9 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
       document.getElementById('cp-bank-x').addEventListener('click', close);
       modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
-      q.addEventListener('input', paint);
+      q.addEventListener('input', function () { clearTimeout(qT); qT = setTimeout(function () { load(); }, 300); });
       listEl.addEventListener('click', function (e) {
+        if (e.target.closest('#cp-bank-more')) { load(true); return; }
         var b = e.target.closest('[data-pick]'); if (!b) return; var art = e.target.closest('article'); var it = items.find(function (x) { return x.id === +art.dataset.id; }); if (it) pick(it, b.dataset.pick);
       });
     })();
