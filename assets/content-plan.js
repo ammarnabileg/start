@@ -555,12 +555,14 @@
     var cj = js.carousel; if (cj && !cj.busy && cj.failed && cj.done && C.canAi && ['draft', 'approved'].indexOf(it.status) >= 0) chips += '<button type="button" data-slfix="' + cj.failed + '" class="cpx-slfix">↻ ' + esc(fmt(T.slFix, cj.failed)) + '</button>';
     if (it.fmt === 'carousel' && ms.length > 1 && P) chips += '<a class="cpx-slfix" href="' + esc(location.pathname + '?p=content_plan&plan=' + P.id + '&export=pdf&item=' + it.id) + '" download>' + esc(T.slPdf) + '</a>';
     if (!chips && !ms.length) return '';
-    var canLogo = ms.length && it.fmt && it.fmt !== 'video' && P && P.has_logo;
-    var canTxt = ms.length && it.fmt === 'image';
+    var ed = ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0 && (!P || P.canEdit !== 0), canLogo = ed && ms.length && it.fmt === 'carousel' && P && P.has_logo;
+    var canTxt = ed && ms.length && it.fmt === 'image', canNo = ed && ms.length && js[it.fmt] && js[it.fmt].done && !js[it.fmt].busy, pb = 'class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 min-h-8 text-xs font-semibold border border-ink-200 text-ink-700 hover:bg-ink-50">';
+    var bad = ['image', 'video', 'carousel'].filter(function (k) { var j = js[k]; return j && j.failed && !j.busy; }).map(function (k) { var j = js[k]; return '<p class="cpx-bad"><span dir="auto">' + esc(T.jWhy + ' (' + T['k' + k[0].toUpperCase() + k.slice(1)] + '): ' + (j.err || T.jFail)) + '</span>' + (!j.done && ed && C.canAi && it.status !== 'rejected' ? '<button type="button" data-gen1="' + k + '">↻ ' + esc(T.jRetry) + '</button>' : '') + '</p>'; }).join('');
     var rawId = (it.media_raw || [])[0] || ms[0];
     return '<div class="mt-3 rounded-xl border border-ink-200 p-3"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-xs text-ink-500">' + esc(fm) + '</b>' + chips
-      + (canTxt || canLogo ? '<span class="flex-1"></span>' : '')
-      + (canTxt ? '<button type="button" data-itxt-open class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-brand-600 text-[#fff] hover:bg-brand-700">' + esc(T.itAdj) + '</button>' : '') + '</div>'
+      + (canTxt || canLogo || canNo ? '<span class="flex-1"></span>' : '')
+      + (canTxt ? '<button type="button" data-itxt-open class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-brand-600 text-[#fff] hover:bg-brand-700">' + esc(T.itAdj) + '</button>' : '')
+      + (canLogo ? '<button type="button" data-ilogo-open ' + pb + esc(T.ilOpen) + '</button>' : '') + (canNo ? '<button type="button" data-notext ' + pb + esc(T.noImg) + '</button>' : '') + '</div>' + bad
       + (ms.length ? '<div class="flex flex-wrap gap-2' + (ms.length > 2 ? ' cpx-th' : '') + '">' + ms.map(function (m) { return it.fmt === 'video' ? '<video src="' + esc(murl(m)) + '" controls preload="metadata" playsinline class="w-36 h-48 rounded-lg bg-ink-900 border border-ink-200 object-cover"></video>' : '<a href="' + esc(murl(m)) + '" target="_blank"><img src="' + esc(murl(m, 1)) + '" class="w-24 h-32 object-cover rounded-lg border border-ink-200" alt=""></a>'; }).join('') + '</div>' : '') + '</div>';
   }
   var fl = $('#cp-float');
@@ -672,6 +674,7 @@
     if (e.target.closest('[data-ilogo-open]')) { iOpen(id); return; }
     if (e.target.closest('[data-itxt-open]')) { tOpen(id); return; }
     if (e.target.closest('[data-refedit]')) { openRefPicker(it); return; }
+    if ((b = e.target.closest('[data-notext]'))) { ask(T.noImgA).then(function (ok) { if (ok) act(b, { action: 'usefmt', id: id, kind: 'text' }, load); }); return; }
     if ((b = e.target.closest('[data-fmt]'))) { act(b, { action: 'usefmt', id: id, kind: b.dataset.fmt }, load); return; }
     if ((b = e.target.closest('[data-gen1]'))) { e.preventDefault(); askGen([id], b.dataset.gen1); return; }
     if (e.target.closest('[data-regen]')) { ask(T.regenAsk).then(function (ok) { if (!ok) return; act(null, { action: 'regen', id: id }, function (j) { paintProg(j); load(); loop(); }); }); return; }
@@ -741,7 +744,9 @@
         if (!j.ok) return toast(j.error || T.err, 'error'); iClose(); toast(T.ilSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); }); });
   }
   /* محرر التصميم في content-studio.js */
-  function tOpen(id) { var it = items.find(function (i) { return i.id === id; }); if (!it || !window.CPStudio) return; window.CPStudio.open(it, P, { cfg: C, post: post, murl: murl, open: dlgOpen, close: dlgClose, done: load }); }
+  function tOpen(id) { var it = items.find(function (i) { return i.id === id; }); if (!it || !window.CPStudio) return; var base = null, sv = function (d) { if (d.action === 'getdoc') return post(d).then(function (j) { if (j.ok) base = j.base; return j; }); if (d.action !== 'savecanvas' || base == null) return post(d);
+    return post(Object.assign({ base: base }, d)).then(function (j) { return j.stale ? ask(T.dzStale).then(function (y) { return y ? post(d) : j; }) : j; }); }; // الحفظ يعرف الصورة التي بدأ منها
+    window.CPStudio.open(it, P, { cfg: C, post: sv, murl: murl, open: dlgOpen, close: dlgClose, done: load }); }
   // ====== لوحة التكلفة (P1.4) - من بيانات ai_usage الحقيقية ======
   var costBtn = $('#cp-cost-btn'), costMod = $('#cp-cost');
   function costClose() { if (costMod) dlgClose(costMod); }

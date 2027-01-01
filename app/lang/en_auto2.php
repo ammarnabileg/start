@@ -14449,4 +14449,13 @@ Here is your quote: %s
     "حُفظ العنوان. للصورة تصميم عدّلته بيدك، فغيّر العنوان فيه من «صمّم»." => "Headline saved. You edited this design by hand, so change its headline in Design.",
     "حُفظ العنوان، وتعذّر تحديث الصورة. افتح «صمّم» واحفظه من هناك." => "Headline saved, but the image could not be updated. Open Design and save it there.",
     "صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول." => "The personal account page does not open while you are signed in as another account, because it holds channels, devices and sign-in history.",
+    "حُفظت الشرائح. صورها ما زالت بالنص السابق لأنه مرسوم داخلها، فأعد تصميم كل شريحة عدّلتها من قائمة الشرائح." => "Slides saved. Their images still show the earlier text because it is drawn inside them. Redesign each slide you changed from the slide list.",
+    "حُفظت الشرائح. للصور تصميم عدّلته بيدك، فبقيت كما هي." => "Slides saved. You edited these images by hand, so they stay as they are.",
+    "حُفظت الشرائح، وتعذّر تحديث صورها. أعد المحاولة بعد قليل." => "Slides saved, but their images could not be updated. Try again shortly.",
+    "لهذه الصورة تصميم عدّلته بيدك، فلا يتحرك شعارها من هنا." => "You edited this design by hand, so its logo cannot be moved from here.",
+    "لم يُحفظ تصميمك. تغيّرت صورة المنشور بعد أن فتحت المحرر." => "Your design was not saved. The post image changed after you opened the editor.",
+    "ضبط الشعار" => "Adjust logo",
+    "بلا وسائط" => "Remove media",
+    "يصبح المنشور نصًّا فقط. الملف يبقى محفوظًا، وتعيده متى شئت بالضغط على شارته. هل نكمل؟" => "The post becomes text only. The file stays saved, and you can bring it back by pressing its badge. Continue?",
+    "تغيّرت صورة هذا المنشور بعد أن فتحت المحرر، من زميل أو من توليد جديد. هل تحفظ تصميمك مكانها؟" => "This post image changed after you opened the editor, by a teammate or a new generation. Save your design in its place?",
 ];
