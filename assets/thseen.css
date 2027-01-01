@@ -4726,4 +4726,4 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 @media(max-width:767px){#an-fresh{order:9}}
 
 /* فرع Google، المشاهدة فقط: أزرار التعديل لا تعمل داخل القسم المقفل، فلا تُعرض */
-#gl-main fieldset:disabled button,#gl-main fieldset:disabled #gl-presets,#gl-main fieldset:disabled #gl-hol{display:none!important}
+#gl-main fieldset:disabled button:not(.dp-btn),#gl-main fieldset:disabled #gl-presets,#gl-main fieldset:disabled #gl-hol{display:none!important}
