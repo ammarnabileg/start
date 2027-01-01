@@ -207,7 +207,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
           <input name="header_sample" maxlength="60" class="input" value="<?= e($o('header_sample')) ?>"></label>
       </div>
       <label class="block"><span class="label flex justify-between"><span><?= e(t('نص الرسالة')) ?></span><span id="wa-tc" class="text-[11px] text-ink-500 tabular-nums" dir="ltr"></span></span>
-        <textarea data-ai="wa_template,improve" name="body" required maxlength="1024" rows="5" class="input" placeholder="<?= e(t('أهلًا {{1}}، شُحن طلبك رقم {{2}} وسيصلك قريبًا.')) ?>"><?= e($o('body')) ?></textarea></label>
+        <textarea data-kb-snips data-ai="wa_template,improve" name="body" required maxlength="1024" rows="5" class="input" placeholder="<?= e(t('أهلًا {{1}}، شُحن طلبك رقم {{2}} وسيصلك قريبًا.')) ?>"><?= e($o('body')) ?></textarea></label>
       <?php if (can('ai.use')): ?><p class="text-xs text-ink-500 !mt-1"><?= e(t('أو اكتب وصفًا قصيرًا لما تريده، ثم اختر «صياغة قالب واتساب» من زر الذكاء الاصطناعي ليكتبه لك.')) ?></p><?php endif; ?>
       <label class="block" id="wa-bs"><span class="label"><?= e(t('أمثلة للمتغيرات (سطر لكل متغير بالترتيب)')) ?></span>
         <textarea name="body_samples" id="wa-samples" rows="2" class="input" placeholder="<?= e(t("أحمد\n12345")) ?>"><?= e($o('body_samples')) ?></textarea></label>
