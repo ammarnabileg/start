@@ -1596,10 +1596,11 @@ function tnd_detail(int $id, bool $fresh = true): array
                 foreach ($aa as $a) $d['sources'][] = [$clean($a[2]), $a[1]];
         }
     } elseif (preg_match('#^https://www\.tendersarabia\.com/#', $url)) {
-        $ch = net_curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => true,
+        $ch = net_curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_HTTPHEADER => ['User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15']]);
         $h = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-        if ($code === 200 && $h !== '') {
+        if ($code !== 200 || $h === '') return []; // الموقع لا يرد: لا محاولة ثانية على العنوان نفسه
+        if ($h !== '') {
             $d = ['facts' => [], 'story' => [], 'sources' => []];
             $map = ['Notice Type' => 'نوع الإعلان', 'TA Ref. No' => 'الرقم المرجعي', 'Tender Value' => 'قيمة المنافسة', 'Posting Date' => 'تاريخ النشر', 'Deadline' => 'آخر موعد'];
             if (preg_match('#Other Information</h3>(.*?)Purchaser#is', $h, $oi) && preg_match_all('#<p>(.*?)</p>#is', $oi[1], $pp))
