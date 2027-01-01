@@ -174,10 +174,10 @@ function ai_team_overlay_names(): array
     $ar = function_exists('lang') && lang() === 'ar';
     return $ar ? [
         'content' => 'المحتوى', 'publishing' => 'النشر', 'ads' => 'الإعلانات', 'analytics' => 'التحليلات',
-        'tenders' => 'المناقصات', 'crm' => 'العملاء', 'automation' => 'الأتمتة', 'communications' => 'التواصل',
+        'tenders' => 'السوق', 'crm' => 'العملاء', 'automation' => 'الأتمتة', 'communications' => 'التواصل',
     ] : [
         'content' => 'Content', 'publishing' => 'Publishing', 'ads' => 'Ads', 'analytics' => 'Analytics',
-        'tenders' => 'Tenders', 'crm' => 'CRM', 'automation' => 'Automation', 'communications' => 'Comms',
+        'tenders' => 'Market', 'crm' => 'CRM', 'automation' => 'Automation', 'communications' => 'Comms',
     ];
 }
 

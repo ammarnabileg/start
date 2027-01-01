@@ -261,6 +261,10 @@
       /* بنود جاهزة من «أنجزها لي»: كل بند مع من يقدم خدمته من الشركات المختارة */
       if (pf && pf.items && pf.items.length) { J.title = pf.title || ''; J.client = pf.client || ''; J.deadline = pf.deadline || ''; J.nv = j.items.length; J.items = pf.items.map(function (x) { var s = (x.services || []).map(function (q) { return q.toLowerCase(); }), v = j.items.filter(function (c) { return (c.svc || []).some(function (q) { return s.indexOf(String(q).toLowerCase()) >= 0; }); }); return { item: x.item, qty: x.qty || '', spec: x.spec || '', services: x.services || [], vendors: JSON.parse(JSON.stringify(v.length ? v : j.items)) }; }); stamp(); J.items.forEach(function (it) { sel[it.uid] = {}; it.vendors.forEach(function (c) { sel[it.uid][c.id] = true; }); }); drawItems(); J0 = J; return; }
       preSel(); drawItems(); J0 = J; }).catch(function (e) { if (window.fxToast) fxToast(e.message, 'error'); }); };
+  /* «أنجزها لي»: يرفع كراسة الشروط بالتحليل نفسه، ثم يختار لكل بند من اتفق عليه الفريق */
+  var hook = null;
+  window.vdRfqFile = function (file, cb) { if (busy) return cb(new Error(T('حدثت مشكلة.'))); reset(); if (!d.open) d.showModal(); up.hidden = false; res.hidden = true; var t = new DataTransfer(); t.items.add(file); f.files = t.files; f.dispatchEvent(new Event('change', { bubbles: true })); if (!f.files[0]) return cb(new Error(T('تعذّر رفع الملف.'))); hook = cb; nx.disabled = false; nx.click(); };
+  window.vdRfqPick = function (ids, pf) { if (!J || !J.items.length) return false; if (pf) { J.client = J.client || pf.client || ''; J.deadline = pf.deadline || J.deadline; } J.items.forEach(function (it) { var v = (it.vendors || []).filter(function (c) { return ids.indexOf(c.id) >= 0; }); if (!v.length) return; sel[it.uid] = {}; v.forEach(function (c) { sel[it.uid][c.id] = true; }); }); drawItems(); return true; };
   nx.addEventListener('click', function () {
     if (!f.files[0]) return; nx.disabled = true; up.hidden = true; res.hidden = false; d.classList.add('rfq-wide'); setStep(1); var g0 = gen;
     var file = f.files[0];
@@ -274,8 +278,8 @@
       return post(o, file); }).then(function (j) { /* التحليل يعمل في الخلفية: نسأل عن النتيجة كل ثانيتين ونصف */
         if (g0 !== gen) throw { stale: 1 }; if (j && j.draft) did = j.draft; if (j && j.ok && j.job) { pT0 = 0; prog(null, file.name); }
         if (j && j.ok && j.job) return new Promise(function (ok, no) { var tries = 0; (function poll() { setTimeout(function () { if (g0 !== gen) return no({ stale: 1 }); post({ action: 'rfq_job', job: j.job }).then(function (r) { if (g0 !== gen) return no({ stale: 1 }); if (r && r.ok && r.wait && ++tries < 150) { prog(r.p, file.name, r.el); return poll(); } ok(r && r.wait ? { ok: false } : r); }).catch(function () { if (++tries < 150) poll(); else no(new Error(T('تعذّر تحليل الملف.'))); }); }, 2500); })(); });
-        return j; }).then(function (j) { if (g0 !== gen) throw { stale: 1 }; if (j && j.draft) did = j.draft; if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); })
-      .catch(function (e) { if (e && e.stale || g0 !== gen) return; res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + reBtn(did) + '</div>'; back.hidden = false; nx.hidden = true; });
+        return j; }).then(function (j) { if (g0 !== gen) throw { stale: 1 }; if (j && j.draft) did = j.draft; if (!j || !j.ok) throw new Error((j && j.error) || T('تعذّر تحليل الملف.')); J = j; preselect(); drawItems(); if (hook) { var h = hook; hook = null; h(null, j); } })
+      .catch(function (e) { if (hook) { var h = hook; hook = null; h(e && e.message ? e : new Error(T('تعذّر تحليل الملف.'))); } if (e && e.stale || g0 !== gen) return; res.innerHTML = '<div class="rfq-err">' + esc(e.message || T('تعذّر تحليل الملف.')) + reBtn(did) + '</div>'; back.hidden = false; nx.hidden = true; });
   });
   /* ---------- الخطوة 3: معاينة رسالة لكل شركة ---------- */
   /* بنود كل شركة: البنود المختارة لها + تعديلاتها الخاصة + بنود أُضيفت لرسالتها وحدها */
