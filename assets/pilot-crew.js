@@ -77,7 +77,7 @@
     // ---- التفكير: الخادم يعمل ثواني، والوكيل يقول ما يفعله
     function think(op) { var l = C.th[op] || [], i = 0, tm; busy(true); var f = function () { A.say(l[i % l.length]); chip.textContent = l[i % l.length]; i++; tm = setTimeout(f, 1700); }; if (l.length) f(); return function () { clearTimeout(tm); busy(false); }; }
     function ask(op, d) {
-      return (op === 'media' ? Promise.resolve() : guard()).then(function () { var off = think(op), k = A.tick(), fd = new FormData(); fd.append('task', 'crew'); fd.append('op', op); fd.append('agent', agent); Object.keys(d).forEach(function (x) { fd.append(x, d[x] || ''); }); return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } }).then(function (r) { return r.json(); }).then(function (j) { off(); if (k !== A.tick()) return new Promise(function () {}); if (j.error) throw new Error(j.error); paid(j.c); return j; }, function () { off(); if (k !== A.tick()) return new Promise(function () {}); throw new Error(A.W.err); }); });
+      return (op === 'media' ? Promise.resolve() : guard()).then(function () { var off = think(op === 'draw' && d.about ? 'drawr' : op), k = A.tick(), fd = new FormData(); fd.append('task', 'crew'); fd.append('op', op); fd.append('agent', agent); Object.keys(d).forEach(function (x) { fd.append(x, d[x] || ''); }); return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } }).then(function (r) { return r.json(); }).then(function (j) { off(); if (k !== A.tick()) return new Promise(function () {}); if (j.error) throw new Error(j.error); paid(j.c); return j; }, function () { off(); if (k !== A.tick()) return new Promise(function () {}); throw new Error(A.W.err); }); });
     }
     function paid(c) { if (!(c > 0)) return; var s = S(); s.cost = (s.cost || 0) + c; A.save(); strip(); }
     // الحد لكل مهمة: يتوقف الفريق عنده ويسأل
@@ -121,9 +121,26 @@
     function noImg(w, er) {
       var o = (C.dr ? [dwT(C.dw.goC)] : []).concat(C.imgP, C.imgN); return choose(er || C.img0, o).then(function (i) { if (!C.dr) i++; if (i === 2) { log(agent, C.imgN); return; } if (!i) return draw(w); var b = lib(), n = picked(); if (!b) return; b.click(); return chosen().then(function () { return picked() > n ? 0 : noImg(w); }); });
     }
+    // قبل الرسم: صورة مرجعية يرفعها المستخدم أو يختارها، أو تخطٍّ
+    function refAsk(w) {
+      var M = window.MEDIA || {}, k = A.tick(); return new Promise(function (go) {
+        A.asking(true); A.host(); A.say(C.dw.rq); var b = A.bar(), z = mk('div', 'pl-a'), i = mk('input'); b.classList.add('q');
+        var end = function (f) { if (k !== A.tick()) return; A.asking(false); b.classList.remove('q'); A.act().innerHTML = ''; w.ref = f ? f.id : 0; log(agent, f ? C.dw.rd.replace('%s', f.name) : C.dw.rs); go(); };
+        var bad = function (m) { if (k !== A.tick()) return; A.say(m || C.dw.re); [].forEach.call(z.querySelectorAll('button'), function (x) { x.disabled = false; }); };
+        i.type = 'file'; i.accept = 'image/*'; i.hidden = true; i.onchange = function () {
+          var f = i.files[0]; i.value = ''; if (!f) return; if (M.max && f.size > M.max) return bad(); [].forEach.call(z.querySelectorAll('button'), function (x) { x.disabled = true; }); A.say(C.dw.rw);
+          var fd = new FormData(); fd.append('_csrf', M.csrf); fd.append('action', 'upload'); fd.append('folder', ''); fd.append('files[]', f, f.name);
+          fetch(M.post, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { var it = (j.items || [])[0]; if (!it || it.kind !== 'image') return bad((j.errors || [])[0] || j.error); end(it); }).catch(function () { bad(); });
+        };
+        if (M.canEdit !== false) z.append(btn('pl-y', C.dw.ru, function () { i.click(); }));
+        if (window.mediaPick) z.append(btn('pl-o', C.dw.rl, function () { window.mediaPick({ accept: 'image', multiple: false, public: false }).then(function (l) { if (l && l[0]) end(l[0]); }); }));
+        z.append(btn('pl-o', C.dw.rs, function () { end(null); }), i); A.act().appendChild(z); aside(); z.firstChild.focus({ preventScroll: true });
+      });
+    }
     function draw(w, pv, nt) {
+      if (!pv && w.ref === undefined) return refAsk(w).then(function () { return draw(w, pv, nt); });
       var f = ta(), fm = document.querySelector('input[name="cp_kind"]:checked'), tall = fm && /story|reel/.test(fm.value);
-      return move(f || lib()).then(function () { if (f) scan(f); return ask('draw', { idea: w.idea || w.about || '', text: f ? f.value : w.text, note: nt || notes(), not: tall ? '9:16' : '4:5', tid: pv ? String(pv.raw) : '', svc: pv ? pv.hl : '' }); }).then(function (j) { return look(w, j); }, function (e) { return noImg(w, e && e.message); }); // تعذّر الرسم: يبقى الخيار للمستخدم
+      return move(f || lib()).then(function () { if (f) scan(f); return ask('draw', { idea: w.idea || w.about || '', text: f ? f.value : w.text, note: nt || notes(), not: tall ? '9:16' : '4:5', tid: pv ? String(pv.raw) : '', svc: pv ? pv.hl : '', about: !pv && w.ref ? String(w.ref) : '' }); }).then(function (j) { return look(w, j); }, function (e) { delete w.ref; return noImg(w, e && e.message); }); // تعذّر الرسم: يبقى الخيار للمستخدم
     }
     function look(w, j) {
       var k = A.tick(); return new Promise(function (go, no) {
