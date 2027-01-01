@@ -14312,4 +14312,10 @@ Here is your quote: %s
     "ينتهي %s · فُتح %s مرة" => "Expires %s · opened %s times",
     "حُفظ قبل آخر تعديل" => "saved before the last edit",
     "لم تُولّد صورته بعد" => "No image generated yet",
+    "لا توجد صور شرائح جاهزة لهذا المنشور." => "This post has no finished slide images yet.",
+    "الكاروسيل %s شرائح (المطلوب %s)" => "Carousel has %s slides (needs %s)",
+    "ولّد الكاروسيل أولًا، ثم أعد توليد أي شريحة وحدها." => "Generate the carousel first, then redo any slide on its own.",
+    "عدد شرائح الكاروسيل" => "Carousel slides",
+    "نولّد صورة الشريحة %s وحدها، وتبقى بقية الشرائح كما هي. هل نكمل؟" => "We will generate slide %s only. The other slides stay as they are. Continue?",
+    "تنزيل PDF للينكدإن" => "Download PDF for LinkedIn",
 ];
