@@ -10,7 +10,8 @@
   // أكتر من تنبيه في نفس الوقت = كارت واحد مجمّع بدل كروت فوق بعض
   var items = [], tmr = null, wait = [], wt = null, home = pgOf() === 'dashboard';
   // لا تقاطع من يكتب أو من فتح نافذة: ننتظر حتى يفرغ
-  function busyUi() { var a = document.activeElement; if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|color|file|hidden)$/.test(a.type)))) return true;
+  function busyUi() { var z = document.getElementById('cp-wiz'); if (z && innerWidth < 1024 && z.elements.goal && z.elements.goal.value.trim()) return true; // معالج مفتوح على الجوال: البطاقة تغطي أزراره، والعدد يبقى على الجرس
+    var a = document.activeElement; if (a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|color|file|hidden)$/.test(a.type)))) return true;
     return [].some.call(document.querySelectorAll('dialog[open],[aria-modal="true"]'), function (d) { return d.getClientRects().length > 0; }); }
   function flush() { if (!wait.length) { clearInterval(wt); wt = null; return; } if (busyUi()) return; var w = wait; wait = []; clearInterval(wt); wt = null; w.forEach(show); }
   function card(it) { if (home) return; wait.push(it); flush(); if (wait.length && !wt) wt = setInterval(flush, 2000); } // الرئيسية تعرضه في «ما يحتاجك الآن»
