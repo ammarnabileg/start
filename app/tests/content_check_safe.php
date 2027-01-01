@@ -47,4 +47,10 @@ $_SESSION['user_id'] = $uid; $GLOBALS['__user'] = null; $nt = cwz_note($its[1]['
 cpl_save_item($its[1]['id'], ['ig' => 'z']); $is('a note survives an edit', count(cpl_item($its[1]['id'])['topic']['notes']), 1);
 $db->exec("UPDATE cp_items SET status = 'rejected' WHERE id = {$its[0]['id']}"); $sn = cwz_snap(cpl_plan($pid)); $is('the client sees only ready posts and no notes', [count($sn['g']), $sn['g'][0]['n'], strpos(json_encode($sn, JSON_UNESCAPED_UNICODE), 'راجع السعر')], [1, 2, false]);
 $is('alt text', cwz_alt(['headline' => "راجع «شبكتك»\nالآن", 'topic' => ['title' => 'الصيانة']]), 'راجع شبكتك الآن. الصيانة'); $is('notes can be deleted', cwz_note($its[1]['id'], '', 0), []);
+// هاتف مقلوب، ولوحة شفافة بلا دوائر، وأسطر متوازنة
+$is('phone sign', [cck_phones('اتصل 966500000000+.'), cck_phones('call +966500000000')], ["اتصل \u{200E}+966500000000.", 'call +966500000000']);
+$is('unknown phone', [cck_phone_bad('اتصل +966 50 000 0000', '00966500000000'), cck_phone_bad('اتصل +966511111111', '0500000000')], [[], ['966511111111']]);
+$is('unknown phone is flagged', $f('اتصل بنا +966511111111'), [['966511111111', false]]);
+$im = imagecreatetruecolor(200, 200); imagefilledrectangle($im, 0, 0, 199, 199, 0xFFFFFF); cpl_round_box($im, 10, 10, 190, 190, 30, imagecolorallocatealpha($im, 0, 0, 0, 40)); $px = []; for ($y = 10; $y <= 190; $y += 3) for ($x = 10; $x <= 190; $x += 3) $px[imagecolorat($im, $x, $y)] = 1; $is('one tone panel', count($px), 2);
+$ft = __DIR__ . '/../../assets/fonts/app.ttf'; $ft = is_file($ft) ? $ft : cpl_font_file(['opts' => '{}', 'id' => 0]); $ln = cpl_wrap_lines('نقطة وحدة توقف خطك', $ft, 60, 560, true); $is('no lonely word', [count($ln), count(explode(' ', end($ln)))], [2, 2]);
 echo $bad ? "$bad failed of $n\n" : "OK content check: $n checks\n"; exit($bad ? 1 : 0);
