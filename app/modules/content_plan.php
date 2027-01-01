@@ -157,7 +157,7 @@ function cpl_create(array $in): int
     $lli = isset($in['lang_li']) ? $L4('lang_li') : 'ar';
     $opts = ['lang' => $lli, 'lang_li' => $lli, 'lang_x' => isset($in['lang_x']) ? $L4('lang_x') : $lli, 'lang_img' => isset($in['lang_img']) ? $L('lang_img', ['ar', 'en', 'ar_en', 'en_ar', 'none']) : $lli, 'lang_vo' => isset($in['lang_vo']) ? $L4('lang_vo') : $lli,
         'dialect' => $dialect, 'pf' => array_values(array_intersect(['linkedin', 'twitter', 'facebook', 'instagram', 'threads', 'tiktok', 'snapchat', 'youtube', 'googlebusiness'], array_map('strval', array_filter((array)($in['pf'] ?? []), 'is_scalar')))),
-        'audience' => mb_substr(trim((string)($in['audience'] ?? '')), 0, 800), 'about' => mb_substr(trim((string)($in['about'] ?? '')), 0, 1500), 'services' => array_slice(array_map(function ($s) { return mb_substr((string)$s, 0, 150); }, (array)($in['services'] ?? [])), 0, 20),
+        'audience' => mb_substr(trim((string)($in['audience'] ?? '')), 0, 1500), 'about' => mb_substr(trim((string)($in['about'] ?? '')), 0, 1500), 'services' => array_slice(array_map(function ($s) { return mb_substr((string)$s, 0, 150); }, (array)($in['services'] ?? [])), 0, 20),
         'tone' => mb_substr(trim((string)($in['tone'] ?? '')), 0, 200), 'cta' => mb_substr(trim((string)($in['cta'] ?? '')), 0, 300), 'avoid' => mb_substr(trim((string)($in['avoid'] ?? '')), 0, 600),
         'video' => !empty($in['video']), 'carousel' => !isset($in['carousel']) || !empty($in['carousel']), 'slides' => cfl_slides($in['slides'] ?? 5), 'humanize' => !isset($in['humanize']) || !empty($in['humanize']), 'qc' => !isset($in['qc']) || !empty($in['qc']),
         'logo_x' => max(0, min(100, (int)($in['logo_x'] ?? 86))), 'logo_y' => max(0, min(100, (int)($in['logo_y'] ?? 9))), 'logo_w' => max(8, min(45, (int)($in['logo_w'] ?? 18))), 'logo_op' => max(30, min(100, (int)($in['logo_op'] ?? 100))),
@@ -409,6 +409,7 @@ function cpl_rules(array $p): string
         . ($nmA !== '' ? "- COMPANY NAME IN ARABIC: write it exactly «{$nmA}», letter for letter, every time. Never transliterate, lengthen or translate it.\n" : '')
         . "- FACTS: every number, percentage, price, duration, client count and year must appear in the COMPANY BRIEF, the KB or the goal below, with the same value. If a number is not there, make the point without a number. Never write about 'one of our clients', a case study, a saving or a result unless the KB tells it. Name real people, clients and partners only if the KB names them.\n"
         . "- GOAL FIRST: every post must move the reader toward the campaign goal and, when the goal names a product or service, be about that product or service. Do not drift to other services.\n"
+        . "- CHANNELS: the LinkedIn, X and Instagram texts of one post open with DIFFERENT first sentences and a different angle; never reuse the same hook sentence. Never open with a contrast such as 'X does not start from A, it starts from B'. Write phone numbers in international form with the plus sign first, e.g. +966500000000.\n"
         . "- FORMAT: no separators such as --- or ***, no em or en dashes. Short paragraphs of one to three sentences with a blank line between them; hashtags on their own last line.\n"
         . (!$o['video'] ? "- The user turned off video for this plan: return video_prompt as an empty string.\n" : '')
         . (!$o['carousel'] ? "- The user turned off carousels for this plan: return carousel as an empty array.\n" : '')
@@ -528,7 +529,7 @@ function cpl_do_visual(array $p): void
     $vis = ''; $nImg = count(array_filter($parts, function ($x) { return $x['type'] === 'image_url'; }));
     if (count($parts) > 1) {
         if ((int)$p['fails'] >= 2) { cpl_log((int)$p['id'], note('تخطّينا تحليل الصور بعد محاولتين فاشلتين، ونكمل من ملف الشركة وألوان الشعار.'), 'warn'); db()->prepare('UPDATE cp_plans SET visual = "", stage = "outline", error = ? WHERE id = ?')->execute([note('تعذر تحليل الصور المرجعية؛ أكملنا من ملف الشركة وألوان الشعار.'), (int)$p['id']]); return; }
-        cpl_log((int)$p['id'], note('قسّمنا الصور المرجعية إلى %s تصميم منفصل، ونرسلها مع الشعار للذكاء الاصطناعي لاستخراج الهوية البصرية…', min(12, count($tiles)))); $tv = microtime(true);
+        cpl_log((int)$p['id'], !$tiles ? note('نقرأ ألوان الشعار وطابعه لتحديد الهوية البصرية…') : note('قسّمنا الصور المرجعية إلى %s تصميم منفصل، ونرسلها مع الشعار للذكاء الاصطناعي لاستخراج الهوية البصرية…', min(12, count($tiles)))); $tv = microtime(true);
         $r = ai_chat([['role' => 'system', 'content' => "VISUAL_DNA. Act as a Commercial Art Director. Analyze the reference images to extract the visual identity: colors (hex values), typography (style, weight, case, Arabic/Latin pairing), lighting, composition, logo placement, and advertising style; also photography vs illustration vs 3D, textures, negative space, headline placement and mood. The images are separate posts of ONE series, possibly from a different industry than the brand that will use this recipe. Describe ONLY the design language, never the subjects: do NOT mention the products, objects, body parts or themes shown (e.g. never say hair, braids, cosmetics, teeth, food) - say 'the hero subject' instead. Write a precise, reusable DESIGN RECIPE in English (250-400 words) that another designer could follow to make a new post that looks like part of the same series: exact background colours/gradients (hex), dominant and accent colours (hex), how the hero subject is treated (photoreal people vs 3D render, framing, scale, lighting) without naming what it is, layout grid and where the headline sits, headline typeface style/weight/size and its highlight box or sticker, recurring graphic devices (curves, swooshes, sparkles, badges), footer/contact bar and small elements, logo position, and overall finish. Be concrete and specific, not generic. Never copy brand names, text, phone numbers or specific people."], ['role' => 'user', 'content' => $parts]], 900, 'analyze');
         $vis = trim((string)($r['text'] ?? ''));
     }
@@ -1428,6 +1429,7 @@ function cpl_job_prompt(array $p, array $it, array $j): string
             . "Use {$accHex} as the signature brand accent across shapes, the headline highlight and graphic elements, over a premium base whose palette and brightness MATCH THIS BRAND (do not default to dark - light/clean/colourful if the brand is). Keep the {$corner} corner (about 260x160px) clean and empty for the real logo to be placed afterwards. No other text, no body paragraphs, no fake logos, no watermarks, no gibberish text anywhere - only the single headline above. Photoreal hero imagery, correct human hands and faces, no AI-plastic look.";
         return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA (design recipe of the reference series): " . mb_substr($vis, 0, 2600) : '') . $styleTxt . $rulesAI;
     }
+    if ($j['kind'] === 'image' && ($o['design_mode'] ?? '') === 'layout') $rules .= "\n\n=== COMPOSITION FOR THE TEXT TEMPLATE (overrides any placement above) ===\nThe headline is typeset afterwards over the LOWER THIRD of the frame. Place the complete hero subject in the upper two thirds, uncropped and centred, and keep the lower third simple and free of anything important. Draw no text, headline, badge, pill, label, panel, highlight box or footer bar, even if the description above mentions one.";
     if ($j['kind'] === 'image') return $it['image_prompt'] . ($vis !== '' ? "\n\nBrand visual DNA (design recipe of the reference series): " . mb_substr($vis, 0, 2600) : '') . $styleTxt . $rules;
     if ($j['kind'] === 'video') return $it['video_prompt']
         . "\n\n=== CINEMATIC LOOK - shoot it like a premium ad film ===\n"
@@ -1546,7 +1548,11 @@ function cpl_wrap_lines(string $text, string $font, int $size, int $maxW, bool $
     foreach ($words as $w) { if ($w === '') continue; $try = $cur === '' ? $w : $cur . ' ' . $w; $shaped = $rtl ? cpl_ar_shape($try) : $try;
         $bb = imagettfbbox($size, 0, $font, $shaped); $tw = abs($bb[2] - $bb[0]);
         if ($tw <= $maxW || $cur === '') $cur = $try; else { $lines[] = $cur; $cur = $w; } }
-    if ($cur !== '') $lines[] = $cur; return $lines;
+    if ($cur !== '') $lines[] = $cur; $n = count($lines);
+    // توازن الأسطر: أضيق عرض يبقي العدد نفسه، فلا تنفرد كلمة بالسطر الأخير
+    static $in = false; if (!$in && $n > 1 && $n < 5) { $in = true; for ($w2 = (int)($maxW * 0.94); $w2 > $maxW * 0.4; $w2 = (int)($w2 * 0.94)) { $l2 = cpl_wrap_lines($text, $font, $size, $w2, $rtl); if (count($l2) !== $n) break;
+        foreach ($l2 as $x) { $bb = imagettfbbox($size, 0, $font, $rtl ? cpl_ar_shape($x) : $x); if (abs($bb[2] - $bb[0]) > $w2) break 2; } $lines = $l2; } $in = false; }
+    return $lines;
 }
 
 /** ملف الخط المستخدم لطباعة العنوان على الصورة حسب اختيار الخطة (يرجع app.ttf الافتراضي لو الملف مش موجود). */
@@ -1586,6 +1592,9 @@ function cpl_accent_rgb(array $p): array
 function cpl_round_box($im, int $x1, int $y1, int $x2, int $y2, int $r, int $col): void
 {
     $r = max(0, min($r, (int)(($x2 - $x1) / 2), (int)(($y2 - $y1) / 2)));
+    if ($r > 0 && (($col >> 24) & 127) > 0) { // لون شفاف: سطرًا سطرًا حتى لا تتراكب الأجزاء فتظهر دوائر داكنة في الأركان
+        for ($y = $y1; $y <= $y2; $y++) { $d = max($y1 + $r - $y, $y - ($y2 - $r), 0); $dx = $d ? (int)round($r - sqrt(max(0, $r * $r - $d * $d))) : 0; imageline($im, $x1 + $dx, $y, $x2 - $dx, $y, $col); }
+        return; }
     imagefilledrectangle($im, $x1 + $r, $y1, $x2 - $r, $y2, $col);
     imagefilledrectangle($im, $x1, $y1 + $r, $x2, $y2 - $r, $col);
     if ($r > 0) { imagefilledellipse($im, $x1 + $r, $y1 + $r, $r * 2, $r * 2, $col); imagefilledellipse($im, $x2 - $r, $y1 + $r, $r * 2, $r * 2, $col); imagefilledellipse($im, $x1 + $r, $y2 - $r, $r * 2, $r * 2, $col); imagefilledellipse($im, $x2 - $r, $y2 - $r, $r * 2, $r * 2, $col); }
@@ -1963,7 +1972,7 @@ function cpl_render_layout(array $p, int $rawMid, string $headline, array $ov = 
         $edge = (int)round($W * 0.012); if ($rtl) cpl_round_box($im, $panX + $panW - $edge, $panY + $rad, $panX + $panW, $panY + $panH - $rad, (int)round($edge / 2), $acc);
         else cpl_round_box($im, $panX, $panY + $rad, $panX + $edge, $panY + $panH - $rad, (int)round($edge / 2), $acc);
         $size = (int)round($W * 0.058); $pad = (int)round($W * 0.045);
-        cpl_draw_title_block($im, $font, $headline, $key, $size, $panX + $pad, $panX + $panW - $pad, $panY + (int)round($panH * 0.26), $align, $white, $acc, $onAcc, $rtl, 3, true);
+        cpl_draw_title_block($im, $font, $headline, $key, $size, $panX + $pad, $panX + $panW - $pad, $panY + (int)round(($panH - $size * 1.5 * max(1, min(3, count(cpl_wrap_lines($headline, $font, $size, $panW - 2 * $pad, $rtl))))) / 2), $align, $white, $acc, $onAcc, $rtl, 3, true);
     } else { // arch: خلفية هوية داكنة + صورة بقوس علوي + عنوان أسفل
         cpl_grad_v($im, 0, 0, $W, $H, $dark, [max(0, $dark[0] - 3), max(0, $dark[1] - 2), max(4, $dark[2] + 12)]);
         $pad = $mg; $phW = $W - 2 * $pad; $phH = (int)round($H * 0.56); $phY = $pad;

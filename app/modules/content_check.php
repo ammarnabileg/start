@@ -57,14 +57,30 @@ function cck_map(string $src): array
     return $x;
 }
 
+/** رقم دولي انقلبت علامته: 966500000000+ يصير +966500000000، مع علامة اتجاه حتى لا ينقلب في النص العربي */
+function cck_phones(string $s): string
+{
+    $s = (string)preg_replace('/(?<![\d+])(\d{9,15})\+(?!\d)/u', '+$1', $s);
+    return (string)preg_replace('/(?<=[\p{Arabic}،]\s|[\p{Arabic}،]\s\()\+(?=\d{9,15}(?!\d))/u', "\u{200E}+", $s);
+}
+/** أرقام هاتف في المنشور لم ترد في ملف الشركة ولا في إعدادات الخطة */
+function cck_phone_bad(string $txt, string $src): array
+{
+    $d = function ($s) { return (string)preg_replace('/(?<=\d)[\s().-]+(?=\d)/u', '', cck_digits($s)); }; $src = $d($src); $o = [];
+    if (preg_match_all('/(?<!\d)\+?(\d{9,15})(?!\d)/u', $d($txt), $m)) foreach ($m[1] as $n) if (strpos($src, substr($n, -8)) === false) $o[$n] = $n;
+    return array_values($o);
+}
+
 /** أرقام المنشور ومصدر كل رقم: [[الرقم, موثق؟, المقتطف]] */
 function cck_facts(array $it, array $p, int $wid): array
 {
     $car = ''; foreach ((array)($it['carousel'] ?? []) as $s) $car .= "\n" . ($s['title'] ?? '') . "\n" . ($s['body'] ?? '');
-    $txt = ($it['linkedin'] ?? '') . "\n" . ($it['x'] ?? '') . "\n" . ($it['headline'] ?? '') . $car . "\n" . ($it['topic']['ig'] ?? ''); $cl = cck_claims($txt); if (!$cl) return [];
+    $txt = ($it['linkedin'] ?? '') . "\n" . ($it['x'] ?? '') . "\n" . ($it['headline'] ?? '') . $car . "\n" . ($it['topic']['ig'] ?? ''); $cl = array_values(array_filter(cck_claims($txt), function ($c) { return $c[1] < 1e8 || $c[1] != floor($c[1]) || strlen((string)preg_replace('/\D/', '', cck_digits((string)$c[0]))) < 9; }));
+    $ob = json_decode((string)($p['opts'] ?? ''), true) ?: []; $ph = preg_match('/\d[\d\s().-]{7,}\d/u', cck_digits($txt)) ? cck_phone_bad($txt, cck_source($wid) . "\n" . ($p['goal'] ?? '') . "\n" . ($ob['about'] ?? '') . "\n" . ($ob['cta'] ?? '')) : []; if (!$cl && !$ph) return [];
     static $own = []; $pid = (int)($p['id'] ?? 0); if (!isset($own[$pid])) { $o = json_decode((string)($p['opts'] ?? ''), true) ?: []; $own[$pid] = cck_map(($p['goal'] ?? '') . "\n" . ($o['about'] ?? '') . "\n" . ($o['audience'] ?? '') . "\n" . ($o['cta'] ?? '')); }
     $ix = cck_index($wid) + $own[$pid]; $o = [];
     foreach ($cl as [$raw, $v, $pct]) { $ky = cck_key($v, $pct); if (isset($o[$ky])) continue; $o[$ky] = [$raw, isset($ix[$ky]), (string)($ix[$ky] ?? '')]; }
+    foreach ($ph as $n) $o['t' . $n] = [$n, false, ''];
     return array_values(array_slice($o, 0, 20));
 }
 
@@ -206,6 +222,7 @@ function cck_thread(string $x): array
 /** تنظيف ما كتبه النموذج قبل الحفظ */
 function cck_post(array $x, array $o): array
 {
+    foreach (['linkedin', 'x', 'ig'] as $k) if (isset($x[$k]) && is_string($x[$k])) $x[$k] = cck_phones($x[$k]);
     $n = cck_name((int)ws('id')); $fx = function ($s) use ($n) { return $n !== '' ? cck_name_fix((string)$s, $n) : (string)$s; };
     if (isset($x['linkedin']) && is_string($x['linkedin'])) $x['linkedin'] = cck_tidy($x['linkedin'], $n);
     if (isset($x['x']) && is_string($x['x'])) $x['x'] = cck_x($fx($x['x']), (string)($o['lang_x'] ?? 'ar'));
