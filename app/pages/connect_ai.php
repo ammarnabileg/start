@@ -210,8 +210,6 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <a class="btn-primary shrink-0" href="<?= e(base_url() . '/assets/ungiz-extension.zip?v=' . asset_v('assets/ungiz-extension.zip')) ?>" download><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تنزيل الإضافة')) ?></a>
       <a class="link text-sm shrink-0" href="<?= e(url('ext_privacy')) ?>" target="_blank" rel="noopener"><?= e(t('خصوصية الإضافة')) ?></a>
     </div>
-    <section class="card" id="ext-up" aria-labelledby="h"><h2 id="h" class="font-bold"></h2><p id="p" class="text-sm"></p><div id="b"></div><p id="s" role="status"></p><p id="f"></p></section>
-    <script src="assets/ext-up.js?v=<?= asset_v('assets/ext-up.js') ?>"></script>
     <script>
     (function () {
       var L = <?= json_encode(['ok' => t('نُسخ'), 'no' => t('تعذر النسخ التلقائي. حدّد النص وانسخه يدويًا.'), 'admT' => t('صلاحية إدارة كاملة'), 'admNew' => t('إنشاء الرمز'), 'admSave' => t('حفظ الصلاحية'), 'adm' => t('هذا الرمز سيطلق إعلانات بمصروف فعلي ويحذف المنشورات دون موافقة. هل تتابع؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
