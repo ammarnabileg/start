@@ -385,7 +385,7 @@ render(t('الرئيسية'), 'dashboard', function () use ($z, $d, $e, $activit
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex-1"><b class="text-ink-900"><?= e(t('خطوات إعداد شركتك')) ?></b>
             <p class="text-xs text-ink-500"><?= e(t('أُنجز %s من %s', $stepsDone, count($steps))) ?></p></div>
-          <div class="w-40 h-2 rounded-full bg-ink-100"><div class="h-2 rounded-full bg-gradient-to-l from-brand-600 to-lime-500" style="width:<?= (int)round($stepsDone / count($steps) * 100) ?>%"></div></div>
+          <div class="w-40 h-2 rounded-full bg-ink-100 dv-pr"><div class="h-2 rounded-full bg-gradient-to-l from-brand-600 to-lime-500" style="width:<?= (int)round($stepsDone / count($steps) * 100) ?>%"></div></div>
           <form method="post" data-no-ajax><?= csrf_field() ?><input type="hidden" name="setup" value="skip"><button class="link text-sm"><?= e(t('تخطي الإعداد')) ?></button></form>
         </div>
         <div class="flex flex-wrap gap-2">

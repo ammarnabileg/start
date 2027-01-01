@@ -30,12 +30,18 @@
 
   /* ---- قبل وبعد ---- */
   var ba = $('ba');
-  if (ba) (function () { var r = ba.querySelector('input'), used = false; ba.classList.add('on'); function put() { ba.style.setProperty('--p', r.value + '%'); } r.addEventListener('input', function () { used = true; put(); }); put();
+  if (ba && innerWidth <= 760) (function () { // على الجوال: زرّان بدل الخط، فلا يُقص النص
+    var P = [ba.querySelector('.hm-bf'), ba.querySelector('.hm-af')], g = document.createElement('div'), lead = ba.parentNode.querySelector('.hn-lead'), used = false; if (!P[0] || !P[1]) return; g.className = 'hn-seg hm-two'; g.setAttribute('role', 'group'); if (lead) lead.hidden = true;
+    function show(k) { P.forEach(function (x, i) { x.classList.toggle('sh', i === k); x.setAttribute('aria-hidden', i === k ? 'false' : 'true'); g.children[i].setAttribute('aria-pressed', i === k ? 'true' : 'false'); }); }
+    P.forEach(function (x, i) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x.querySelector('h3').textContent; b.onclick = function () { used = true; show(i); }; g.appendChild(b); });
+    ba.before(g); ba.classList.add('tap'); show(0);
+    if (!calm && window.IntersectionObserver) { var o = new IntersectionObserver(function (l) { if (!l[0].isIntersecting) return; o.disconnect(); setTimeout(function () { if (!used) show(1); }, 2200); }, { threshold: .7 }); o.observe(ba); }
+  })(); else if (ba) (function () { var r = ba.querySelector('input'), used = false; ba.classList.add('on'); function put() { ba.style.setProperty('--p', r.value + '%'); } r.addEventListener('input', function () { used = true; put(); }); put();
     if (!calm && window.IntersectionObserver) { var o = new IntersectionObserver(function (l) { if (!l[0].isIntersecting) return; o.disconnect(); var t0 = 0; requestAnimationFrame(function f(t) { if (used) return; t0 = t0 || t; var p = c01((t - t0) / 1500); r.value = 50 + Math.sin(p * Math.PI * 2) * 32 * (1 - p * .4); put(); if (p < 1) requestAnimationFrame(f); }); }, { threshold: .6 }); o.observe(ba); } })();
 
   /* ---- العنوان يصير الشاشة، ثم تدخلها الكاميرا ---- */
   var sc = $('inside');
-  if (sc && !calm && innerHeight > 520) (function () {
+  if (sc && !calm && innerHeight > 520 && innerWidth > 860) (function () {
     sc.classList.add('pin'); var h = sc.querySelector('h2'), cam = sc.querySelector('.hm-cam'), scr = sc.querySelector('.hm-scr'), ui = sc.querySelector('.hm-ui'), bar = sc.querySelector('.hm-bar'), F = [].slice.call(sc.querySelectorAll('[data-f]')), cap = [].slice.call(sc.querySelectorAll('.hm-cap li')), M = null, q = 0;
     function size() { scr.style.transform = h.style.transform = ''; var c = cam.getBoundingClientRect(), s = scr.getBoundingClientRect(), t = h.getBoundingClientRect(); M = { w: s.width, h: s.height, t: [t.left + t.width / 2 - s.left - s.width / 2, t.top + t.height / 2 - s.top - s.height / 2, t.width, t.height], b: 20, f: F.map(function (f) { var r = f.getBoundingClientRect(); return [r.left + r.width / 2 - s.left - s.width / 2, r.top + r.height / 2 - s.top - s.height / 2, Math.min(innerWidth < 900 ? 1.5 : 2.3, c.width * .86 / r.width, c.height * .74 / r.height)]; }) }; run(); }
     function run() { q = 0; if (!M) return; var r = sc.getBoundingClientRect(); if (r.bottom < -60 || r.top > innerHeight + 60) return; var p = c01(-r.top / (r.height - innerHeight)), a = sm(.02, .24, p), x = 0, y = 0, z = 1, at = -1;
