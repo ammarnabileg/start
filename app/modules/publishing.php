@@ -323,3 +323,47 @@ function cp_chunk_take(): array
     if (!fclose($out) || !$okAll) { $clean(); return ['error' => t('تعذّر تجميع الملف.'), 'code' => 500]; }
     return ['file' => $full];
 }
+
+/** يبني إعدادات كل منصة من خاناتها (صفحة «منشور جديد» والمخزون) */
+function cpro_platform_item(array $acc, array $o): array
+{
+    $p = $acc['platform'];
+    $item = ['platform' => $p, 'accountId' => $acc['_id']];
+    $custom = trim((string)($o['custom'] ?? ''));
+    if ($custom !== '') $item['customContent'] = $custom;
+    $d = [];
+    $s = function ($k) use ($o) { return trim((string)($o[$k] ?? '')); };
+    switch ($p) {
+        case 'tiktok':
+            $priv = in_array($s('privacy'), ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true) ? $s('privacy') : ''; // قيمة ناقصة أو غير معروفة: لا تصير «الكل»، ويُطلب الاختيار قبل النشر
+            $d = ($priv !== '' ? ['privacyLevel' => $priv] : []) + ['allowComment' => !empty($o['comment']), 'allowDuet' => !empty($o['duet']), 'allowStitch' => !empty($o['stitch']),
+                  'contentPreviewConfirmed' => !empty($o['consent']), 'expressConsentGiven' => !empty($o['consent'])]; // من خانة الإقرار، لا قيمة ثابتة
+            break;
+        case 'youtube':
+            if ($s('title') !== '') $d['title'] = mb_substr($s('title'), 0, 100);
+            $d['visibility'] = in_array($s('visibility'), ['public', 'private', 'unlisted'], true) ? $s('visibility') : 'public';
+            $d['madeForKids'] = !empty($o['kids']);
+            if ($s('first_comment') !== '') $d['firstComment'] = $s('first_comment');
+            break;
+        case 'pinterest':
+            if ($s('board') !== '') $d['boardId'] = $s('board');
+            if ($s('title') !== '') $d['title'] = mb_substr($s('title'), 0, 100);
+            if ($s('link') !== '') $d['link'] = $s('link');
+            break;
+        case 'instagram':
+            if ($s('type') === 'story') $d['contentType'] = 'story';
+            if ($s('type') === 'reel_only') $d['shareToFeed'] = false;
+            if ($s('first_comment') !== '' && $s('type') !== 'story') $d['firstComment'] = $s('first_comment');
+            break;
+        case 'facebook':
+            if (in_array($s('type'), ['story', 'reel'], true)) $d['contentType'] = $s('type');
+            if ($s('first_comment') !== '' && $s('type') !== 'story') $d['firstComment'] = $s('first_comment');
+            break;
+        case 'linkedin':
+            if ($s('first_comment') !== '') $d['firstComment'] = $s('first_comment');
+            if (!empty($o['no_preview'])) $d['disableLinkPreview'] = true;
+            break;
+    }
+    if ($d) $item['platformSpecificData'] = $d;
+    return $item;
+}

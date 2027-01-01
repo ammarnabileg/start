@@ -357,50 +357,6 @@ if ($z) {
     }
 }
 
-/** يبني إعدادات كل منصة من الفورم */
-function cpro_platform_item(array $acc, array $o): array
-{
-    $p = $acc['platform'];
-    $item = ['platform' => $p, 'accountId' => $acc['_id']];
-    $custom = trim((string)($o['custom'] ?? ''));
-    if ($custom !== '') $item['customContent'] = $custom;
-    $d = [];
-    $s = function ($k) use ($o) { return trim((string)($o[$k] ?? '')); };
-    switch ($p) {
-        case 'tiktok':
-            $priv = in_array($s('privacy'), ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true) ? $s('privacy') : ''; // قيمة ناقصة أو غير معروفة: لا تصير «الكل»، ويُطلب الاختيار قبل النشر
-            $d = ($priv !== '' ? ['privacyLevel' => $priv] : []) + ['allowComment' => !empty($o['comment']), 'allowDuet' => !empty($o['duet']), 'allowStitch' => !empty($o['stitch']),
-                  'contentPreviewConfirmed' => !empty($o['consent']), 'expressConsentGiven' => !empty($o['consent'])]; // من خانة الإقرار، لا قيمة ثابتة
-            break;
-        case 'youtube':
-            if ($s('title') !== '') $d['title'] = mb_substr($s('title'), 0, 100);
-            $d['visibility'] = in_array($s('visibility'), ['public', 'private', 'unlisted'], true) ? $s('visibility') : 'public';
-            $d['madeForKids'] = !empty($o['kids']);
-            if ($s('first_comment') !== '') $d['firstComment'] = $s('first_comment');
-            break;
-        case 'pinterest':
-            if ($s('board') !== '') $d['boardId'] = $s('board');
-            if ($s('title') !== '') $d['title'] = mb_substr($s('title'), 0, 100);
-            if ($s('link') !== '') $d['link'] = $s('link');
-            break;
-        case 'instagram':
-            if ($s('type') === 'story') $d['contentType'] = 'story';
-            if ($s('type') === 'reel_only') $d['shareToFeed'] = false;
-            if ($s('first_comment') !== '' && $s('type') !== 'story') $d['firstComment'] = $s('first_comment');
-            break;
-        case 'facebook':
-            if (in_array($s('type'), ['story', 'reel'], true)) $d['contentType'] = $s('type');
-            if ($s('first_comment') !== '' && $s('type') !== 'story') $d['firstComment'] = $s('first_comment');
-            break;
-        case 'linkedin':
-            if ($s('first_comment') !== '') $d['firstComment'] = $s('first_comment');
-            if (!empty($o['no_preview'])) $d['disableLinkPreview'] = true;
-            break;
-    }
-    if ($d) $item['platformSpecificData'] = $d;
-    return $item;
-}
-
 /** ما ضُبط على المنشور من مكان آخر (متعاونون، وسوم أشخاص، زر جوجل…) يبقى عند التعديل. تُستبدل خانات النموذج وحدها */
 function cpro_keep_item(array $item, array $orig): array
 {
@@ -410,6 +366,18 @@ function cpro_keep_item(array $item, array $orig): array
     if ($ct !== '' && !in_array($ct, ['story', 'reel'], true)) $own = array_diff($own, ['contentType']); // نوع لا يعرضه النموذج
     $d = (array)($item['platformSpecificData'] ?? []) + array_diff_key($o, array_flip($own));
     if ($d) $item['platformSpecificData'] = $d;
+    return $item;
+}
+
+/** سلسلة X محفوظة في المنشور وتغيّر نصه: بلا هذا يُنشر النص القديم. كانت تقسيم النص نفسه: تُقسَّم من جديد أو تُلغى. كانت سلسلة مستقلة: تتغير أول تغريدة */
+function cpro_thread(array $item, string $new, string $was): array
+{
+    $th = (array)($item['platformSpecificData']['threadItems'] ?? []); if (!$th || !in_array($item['platform'] ?? '', ['twitter', 'x'], true)) return $item;
+    $n = function ($s) { return trim((string)preg_replace('/\s+/u', ' ', (string)$s)); }; if ($n($new) === $n($was)) return $item;
+    if ($n($th[0]['content'] ?? '') === $n($was) && count($th) > 1) { $item['platformSpecificData']['threadItems'][0]['content'] = trim($new); return $item; }
+    $ps = function_exists('cck_thread') ? cck_thread(trim($new)) : []; unset($item['platformSpecificData']['threadItems']);
+    if ($ps) $item['platformSpecificData']['threadItems'] = array_map(function ($s) { return ['content' => $s]; }, $ps);
+    if (!$item['platformSpecificData']) unset($item['platformSpecificData']);
     return $item;
 }
 
@@ -449,7 +417,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
     $platforms = [];
     $orig = []; foreach ((array)($editPost['platforms'] ?? []) as $pl) $orig[pub_acc_id($pl['accountId'] ?? '')] = (array)$pl;
     foreach ($old['accounts'] as $id) {
-        if (isset($byId[$id])) $platforms[] = cpro_keep_item(cpro_platform_item($byId[$id], (array)($old['opt'][$id] ?? [])), $orig[$id] ?? []);
+        if (!isset($byId[$id])) continue;
+        $it0 = cpro_keep_item(cpro_platform_item($byId[$id], (array)($old['opt'][$id] ?? [])), $orig[$id] ?? []); $or0 = $orig[$id] ?? [];
+        $platforms[] = $or0 ? cpro_thread($it0, (string)($it0['customContent'] ?? $old['content']), (string)(trim((string)($or0['customContent'] ?? '')) !== '' ? $or0['customContent'] : ($editPost['content'] ?? ''))) : $it0;
     }
 
     $errors = !empty($cpDown) ? [t('تعذّرت قراءة المنشور من خدمة النشر، فلم نحفظ تعديلك. ما كتبته باقٍ هنا؛ أعد الحفظ بعد دقيقة.')] : [];
@@ -582,6 +552,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         }
         $payload = ['content' => $old['content'], 'platforms' => $platforms, 'timezone' => site_timezone()];
         if ($media) $payload['mediaItems'] = $media;
+        foreach ($payload['platforms'] as &$pt) if (!empty($pt['platformSpecificData']['threadItems'][0])) { if ($media) $pt['platformSpecificData']['threadItems'][0]['mediaItems'] = array_slice($media, 0, 4); else unset($pt['platformSpecificData']['threadItems'][0]['mediaItems']); } unset($pt); $platforms = $payload['platforms']; // صور التغريدة الأولى هي صور المنشور الحالية
         if ($old['mode'] === 'now' && $hasVideo) {
             // فيديو + «انشر الآن»: Zernio بيعالج الفيديو جوّه نفس الطلب فالصفحة بتعلق لحد الـ timeout.
             // بنجدوله بعد دقيقة بدل كده: نفس النتيجة، والمعالجة بتحصل في الخلفية زي الطابور.
