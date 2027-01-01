@@ -36,6 +36,7 @@ $D = ['op' => 'draw', 'text' => 'نص'] + $C; $u9 = $used();
 $web($jm, 'p=ai_task', $D + ['_csrf' => $tm]); $is('drawing without permission: refused, free', [$code, $used()], [403, $u9]);
 $web($jo, 'p=ai_task', ['text' => ''] + $D + ['_csrf' => $to]); $is('drawing for an empty post: refused, free', [$code, $used()], [422, $u9]);
 $web($jo, 'p=ai_task', $D + ['_csrf' => $to]); $is('no readable idea: an error, and no image is paid for', [$code >= 400, (int)$db->query("SELECT COUNT(*) FROM ai_usage WHERE workspace_id = $wid AND task = 'image'")->fetchColumn()], [true, 0]);
+$oid = (int)$db->query("SELECT MAX(id) FROM media_files WHERE workspace_id <> $wid")->fetchColumn(); $u9 = $used(); $web($jo, 'p=ai_task', ['about' => (string)$oid] + $D + ['_csrf' => $to]); $is('a reference from another company: refused, free', [in_array($code, [403, 422], true), $used()], [true, $u9]);
 // التفكير: المنافسة ثم الموردون
 $db->prepare("INSERT INTO tenders (src, ext_id, ref, name, agency, deadline, first_seen, last_seen, country) VALUES ('zz', 990077, ?, 'Zz key system', 'Zz agency', DATE_ADD(NOW(), INTERVAL 20 DAY), NOW(), NOW(), 'SA')")->execute(['zz' . getmypid()]); $tid = (int)$db->lastInsertId(); $owid = (int)$db->query("SELECT MAX(id) FROM workspaces WHERE name = 'Zo'")->fetchColumn();
 vendors_db17(); vb_db(); $vn = $db->prepare("INSERT INTO vendors (workspace_id, name, services, status) VALUES (?, ?, '[\"ZSvc One\"]', 'active')"); $vn->execute([$wid, 'ZVend mine']); $mine = (int)$db->lastInsertId(); $vn->execute([$owid, 'ZOther']); $u0 = $used();
