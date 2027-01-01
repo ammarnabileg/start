@@ -9,5 +9,6 @@ if (strpos($u, '/images/') !== false) {
     $z = ($_POST['size'] ?? null) ?: (json_decode($b, true)['size'] ?? '1024x1024'); [$w, $h] = array_map('intval', explode('x', $z)); $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, random_int(30, 90), random_int(30, 90), random_int(30, 90)));
     ob_start(); imagepng($im); exit(json_encode(['data' => [['b64_json' => base64_encode(ob_get_clean())]]]));
 }
+$fin = 'stop'; if (!empty($s['seq'])) { $x = array_shift($s['seq']); file_put_contents($f, json_encode($s, JSON_UNESCAPED_UNICODE)); if (is_int($x)) { http_response_code($x); exit(json_encode(['error' => ['message' => 'mock ' . $x]])); } $s['text'] = $x[0]; $fin = $x[1]; } // ردود متتابعة
 $t = (string)($s['text'] ?? '{}');
-echo json_encode(['model' => 'm', 'choices' => [['message' => ['role' => 'assistant', 'content' => $t], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1], 'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => $t]]]], 'output_text' => $t, 'data' => [['id' => 'gpt-5']]], JSON_UNESCAPED_UNICODE);
+echo json_encode(['model' => 'm', 'choices' => [['message' => ['role' => 'assistant', 'content' => $t], 'finish_reason' => $fin]], 'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1], 'output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => $t]]]], 'output_text' => $t, 'data' => [['id' => 'gpt-5']]], JSON_UNESCAPED_UNICODE);

@@ -47,4 +47,12 @@ $is('chunks are joined, sent and removed', [$r['ok'] ?? $r, $r['done'] ?? null, 
 // 76 و77 و82
 $r = json_decode($web('p=compose&ajax=queue'), true); $is('next free slot', $r['ok'] ?? null, true); $r = json_decode($web('p=compose&ajax=best&acc[]=acc_fb1&acc[]=acc_ig1'), true); $is('best times', $r['ok'] ?? null, true);
 $k = "ps_metrics_$wid"; $web('p=posts'); $is('metrics kept for the company', is_array(mi_cache_get($k, 1800)), true);
+// 54 و55: المخزون بصفحات والبحث فيه كله
+$db->exec("INSERT INTO cp_plans (workspace_id, user_id, name, goal, cnt, opts, refs, stage, status) VALUES ($wid, $uid, 'P', 'g', 5, '{}', '[]', 'done', 'review')"); $pl0 = (int)$db->lastInsertId(); $q = $db->prepare("INSERT INTO cp_items (plan_id, workspace_id, seq, topic, linkedin, x, headline, status) VALUES ($pl0, $wid, ?, ?, ?, 'x', 'h', 'approved')");
+$db->beginTransaction(); for ($i = 1; $i <= 400; $i++) $q->execute([$i, json_encode(['title' => "T$i"]), $i === 390 ? 'needle نص' : "text $i"]); $db->commit();
+$bl = function (array $x) use ($web, $t) { return json_decode($web('p=compose', ['_csrf' => $t, 'action' => 'bank_list'] + $x), true); }; $a1 = $bl([]); $a2 = $bl(['off' => $a1['next']]); $is('pages', [count($a1['items']), $a1['total'], $a1['next'], count(array_intersect(array_column($a1['items'], 'id'), array_column($a2['items'], 'id')))], [30, 400, 30, 0]);
+$a3 = $bl(['q' => 'needle']); $is('search covers all', [count($a3['items']), $a3['items'][0]['title'] ?? '', $a3['next']], [1, 'T390', 0]); $a4 = $bl(['q' => 'zzz']); $is('nothing found is not an empty bank', [$a4['total'], $a4['all']], [0, 400]);
+// 57
+$one = (int)$a1['items'][0]['id']; foreach ([substr($png, 0, 30), substr($png, 30)] as $i => $bit) { $tf = tempnam(sys_get_temp_dir(), 'ck'); file_put_contents($tf, $bit); $c = curl_init(getenv('TEST_BASE') . '/index.php?p=content_bank'); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => 1, CURLOPT_COOKIEFILE => $jar, CURLOPT_POSTFIELDS => ['_csrf' => $t, 'action' => 'media', 'id' => $one, 'uploadId' => 'bcdefgh123', 'index' => $i, 'total' => 2, 'filename' => 'a.png', 'chunk' => new CURLFile($tf)]]); $raw = (string)curl_exec($c); $r = json_decode($raw, true); unlink($tf); }
+$is('a large file reaches the bank in pieces', [$r['ok'] ?? $raw, count($r['media'] ?? []), glob("$d/chunk_*")], [true, 1, []]);
 @unlink($jar); echo $bad ? "$bad failed of $n\n" : "compose: all $n passed\n"; exit($bad ? 1 : 0);
