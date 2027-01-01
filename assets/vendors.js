@@ -480,7 +480,7 @@ window.vdUrl = function (k, id) { var h = location.hash, mine = h.indexOf('#' + 
   document.addEventListener('click', function (e) { if (on) return; var b = e.target.closest(SEL); if (!b) return; e.preventDefault(); e.stopImmediatePropagation(); if (b.getAttribute('aria-busy')) return; b.setAttribute('aria-busy', 'true');
     load().then(function () { b.removeAttribute('aria-busy'); b.click(); }, function () { b.removeAttribute('aria-busy'); bad(); }); }, true);
   ['pointerover', 'focusin'].forEach(function (n) { document.addEventListener(n, function (e) { if (!p && e.target.closest && e.target.closest(SEL)) load().catch(function () {}); }, { passive: true }); });
-  [['vd-rfq', 'vdRfqWith'], ['vd-rfqh', 'vdRfqShow']].forEach(function (x) { if (!document.getElementById(x[0])) return; var f = window[x[1]] = function (a) { load().then(function () { if (window[x[1]] !== f) window[x[1]](a); }, bad); }; });
+  [['vd-rfq', 'vdRfqWith'], ['vd-rfqh', 'vdRfqShow']].forEach(function (x) { if (!document.getElementById(x[0])) return; var f = window[x[1]] = function (a, z) { load().then(function () { if (window[x[1]] !== f) window[x[1]](a, z); }, bad); }; });
   function hash() { if (!on && /^#r=\d+$/.test(location.hash)) load().catch(bad); }
   hash(); window.addEventListener('popstate', hash);
 })();
