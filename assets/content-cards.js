@@ -1,0 +1,52 @@
+/* بطاقة المنشور: أوامر سريعة، وشكله على المنصات، ومقارنة النسختين، وتعديل الشرائح، وملاحظات الفريق، ورابط العميل */
+(function () {
+  var X = null, Z = null, open = {};
+  function $(s, r) { return (r || document).querySelector(s); }
+  function dlg(title, html, cls) { var d = document.createElement('dialog'); d.className = 'cpz-dlg ' + (cls || ''); d.setAttribute('aria-label', title); d.innerHTML = '<div class="cpz-h"><h3>' + X.esc(title) + '</h3><button type="button" data-x class="btn-ghost" aria-label="' + X.esc(Z.close) + '">✕</button></div>' + html; document.body.appendChild(d); d.addEventListener('close', function () { d.remove(); }); $('[data-x]', d).onclick = function () { d.close(); }; d.showModal(); return d; }
+  function fail(b) { return function () { if (b) b.disabled = false; X.toast(X.T.offline, 'error'); }; }
+
+  /* ---------- شكله على المنصات ---------- */
+  var PF = { linkedin: ['LinkedIn', 210], twitter: ['X', 9999], instagram: ['Instagram', 125], facebook: ['Facebook', 230] };
+  function textFor(it, p) { if (p === 'twitter') return it.x || it.linkedin || ''; if (p === 'instagram' && (it.topic || {}).ig) return it.topic.ig; return it.linkedin || ''; }
+  function mock(it, p) { var t = textFor(it, p), mx = PF[p][1], cut = t.length > mx ? t.slice(0, mx).replace(/\s+\S*$/, '') : t, ms = it.media_ids || [], im = ms.length ? (it.fmt === 'video' ? '<video src="' + X.esc(X.murl(ms[0])) + '" controls preload="metadata" playsinline></video>' : '<img src="' + X.esc(X.murl(ms[0], 1)) + '" alt="">' + (ms.length > 1 ? '<span class="cpc-n">1 / ' + ms.length + '</span>' : '')) : '<span class="cpc-no">' + X.esc(Z.imgNo) + '</span>';
+    var tx = '<p dir="auto">' + X.esc(cut) + (cut !== t ? ' <span>' + X.esc(Z.more) + '</span>' : '') + '</p>', md = '<div class="cpc-m">' + im + '</div>';
+    return '<div class="cpc-p cpc-' + p + '"><header><i>' + X.esc(Z.you.slice(0, 1)) + '</i><b dir="auto">' + X.esc(Z.you) + '</b></header>' + (p === 'instagram' ? md + tx : tx + md) + '</div>'; }
+  function preview(it) { var d = dlg(Z.pv, '<div class="ui-tabs cpc-t" role="tablist">' + Object.keys(PF).map(function (p, i) { return '<button type="button" role="tab" aria-selected="' + !i + '" data-p="' + p + '">' + PF[p][0] + '</button>'; }).join('') + '</div><div class="cpc-b">' + mock(it, 'linkedin') + '</div>');
+    d.addEventListener('click', function (e) { var b = e.target.closest('[data-p]'); if (!b) return; d.querySelectorAll('[data-p]').forEach(function (x) { x.setAttribute('aria-selected', x === b); }); $('.cpc-b', d).innerHTML = mock(it, b.dataset.p); }); }
+
+  /* ---------- مقارنة قبل وبعد ---------- */
+  function compare(it, b) { b.disabled = true; X.post({ action: 'prevtext', id: it.id }).then(function (j) { b.disabled = false; if (!j.ok) return X.toast(j.error || X.T.err, 'error');
+    var rows = ['linkedin', 'x', 'headline'].filter(function (k) { return (j.old[k] || '') !== (it[k] || ''); }), N = { linkedin: X.T.li, x: X.T.x, headline: X.T.hl || X.T.img };
+    var d = dlg(Z.cmp, rows.map(function (k) { return '<h4>' + X.esc(N[k]) + '</h4><div class="cpc-c"><div><small>' + X.esc(Z.old) + '</small><p dir="auto">' + X.esc(j.old[k] || '') + '</p></div><div><small>' + X.esc(Z.new) + '</small><p dir="auto">' + X.esc(it[k] || '') + '</p></div></div>'; }).join('') + (['draft', 'rejected'].indexOf(it.status) >= 0 ? '<button type="button" class="btn-ghost" data-back>' + X.esc(Z.back) + '</button>' : ''), 'cpz-wide');
+    var k = $('[data-back]', d); if (k) k.onclick = function () { k.disabled = true; X.post({ action: 'unregen', id: it.id }).then(function (r) { if (!r.ok) { k.disabled = false; return X.toast(r.error || X.T.err, 'error'); } d.close(); X.reload(); }).catch(fail(k)); }; }).catch(fail(b)); }
+
+  /* ---------- الشرائح ---------- */
+  function slides(it) { var d = dlg(Z.slides, '<form>' + it.carousel.map(function (s, i) { return '<fieldset><legend>' + X.esc(X.fmt(Z.sl, i + 1)) + '</legend><input class="input" data-k="title" maxlength="200" dir="auto" aria-label="' + X.esc(Z.slT) + '"><textarea class="input" data-k="body" rows="2" maxlength="500" dir="auto" aria-label="' + X.esc(Z.slB) + '"></textarea></fieldset>'; }).join('') + '<div class="cpz-row"><button type="submit" class="btn-primary">' + X.esc(Z.ok) + '</button></div></form>', 'cpz-wide');
+    var fs = d.querySelectorAll('fieldset'); it.carousel.forEach(function (s, i) { $('[data-k=title]', fs[i]).value = s.title || ''; $('[data-k=body]', fs[i]).value = s.body || ''; });
+    $('form', d).addEventListener('submit', function (e) { e.preventDefault(); var b = $('[type=submit]', d); b.disabled = true; var c = it.carousel.map(function (s, i) { return Object.assign({}, s, { title: $('[data-k=title]', fs[i]).value.trim(), body: $('[data-k=body]', fs[i]).value.trim() }); });
+      X.post({ action: 'save', id: it.id, rev: it.rev || '', f: JSON.stringify({ carousel: c }) }).then(function (j) { b.disabled = false; if (!j.ok) return X.toast(j.error || X.T.err, 'error'); d.close(); X.set(it.id, j.item); X.paint(); X.toast(X.T.saved); }).catch(fail(b)); }); }
+
+  /* ---------- الملاحظات ---------- */
+  function notes(it) { var n = (it.topic || {}).notes || []; return n.map(function (x, i) { return '<li><b dir="auto">' + X.esc(x.n) + '</b><time>' + X.esc(new Date(x.t * 1000).toLocaleDateString(X.C.rtl ? 'ar-EG-u-nu-latn' : 'en-GB')) + '</time>' + (+x.u === Z.me || Z.canShare ? '<button type="button" data-c="ndel" data-i="' + i + '" aria-label="' + X.esc(Z.noteD) + '" title="' + X.esc(Z.noteD) + '">✕</button>' : '') + '<p dir="auto">' + X.esc(x.x) + '</p></li>'; }).join(''); }
+  function send(it, o, b) { b.disabled = true; X.post(Object.assign({ action: 'note', id: it.id }, o)).then(function (j) { b.disabled = false; if (!j.ok) return X.toast(j.error || X.T.err, 'error'); var i = X.set(it.id, { topic: Object.assign({}, it.topic, { notes: j.notes }) }); var c = X.root.querySelector('[data-id="' + it.id + '"] .cpc-notes'); if (!c || !i) return; $('ul', c).innerHTML = notes(i); $('summary span', c).textContent = j.notes.length ? '(' + j.notes.length + ')' : ''; $('input', c).value = ''; }).catch(fail(b)); }
+
+  function bind(r) { if (r._cpc) return; r._cpc = 1;
+    r.addEventListener('click', function (e) { var b = e.target.closest('[data-c]'); if (!b || !X) return; var id = +b.closest('[data-id]').dataset.id, it = X.set(id, {}), k = b.dataset.c; if (!it) return;
+      if (k === 'pv') preview(it); else if (k === 'cmp') compare(it, b); else if (k === 'sl') slides(it);
+      else if (k === 'ndel') send(it, { del: b.dataset.i }, b);
+      else if (k === 'cmd') { var cur = r.querySelector('[data-id="' + id + '"] .cpx-tab.on'), f = cur ? cur.dataset.cpxTab : 'linkedin'; if (['linkedin', 'x'].indexOf(f) < 0) f = 'linkedin';
+        X.ask(X.fmt(Z.cmdAsk, b.textContent)).then(function (ok) { if (!ok) return; b.disabled = true; b.classList.add('busy'); X.post({ action: 'refield', id: id, field: f, how: b.dataset.how }).then(function (j) { b.disabled = false; b.classList.remove('busy'); if (!j.ok) return X.toast(j.error || X.T.err, 'error'); if (j.item) X.set(id, j.item); X.toast(X.T.saved); X.reload(); }).catch(function () { b.classList.remove('busy'); fail(b)(); }); }); } });
+    r.addEventListener('submit', function (e) { var f = e.target.closest('.cpc-notes form'); if (!f) return; e.preventDefault(); var v = $('input', f).value.trim(); if (v) send(X.set(+f.closest('[data-id]').dataset.id, {}), { x: v }, $('button', f)); });
+    r.addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('cpc-notes')) open[e.target.closest('[data-id]').dataset.id] = e.target.open; }, true); }
+
+  window.CPCard = { tools: function (it, x) { X = x; Z = x.C.z; bind(x.root); share(); var e = x.esc, ed = ['draft', 'approved', 'rejected'].indexOf(it.status) >= 0, n = ((it.topic || {}).notes || []).length;
+    return '<div class="cpc-bar"><button type="button" data-c="pv">' + x.uic('eye', 'w-4 h-4') + e(Z.pv) + '</button>' + (x.old ? '<button type="button" data-c="cmp">' + e(Z.cmp) + '</button>' : '') + (ed && (it.carousel || []).length ? '<button type="button" data-c="sl">' + e(Z.slides) + '</button>' : '') + '</div>'
+      + (x.C.canAi && ed ? '<div class="cpc-cmd">' + Object.keys(Z.cmds).map(function (k) { return '<button type="button" data-c="cmd" data-how="' + k + '">' + e(Z.cmds[k]) + '</button>'; }).join('') + '</div>' : '')
+      + '<details class="cpc-notes"' + (open[it.id] ? ' open' : '') + '><summary>' + e(Z.notes) + ' <span>' + (n ? '(' + n + ')' : '') + '</span></summary><ul>' + notes(it) + '</ul><form><input class="input" maxlength="500" dir="auto" placeholder="' + e(Z.noteP) + '" aria-label="' + e(Z.noteP) + '"><button type="submit" class="btn-ghost">' + e(Z.noteA) + '</button></form></details>'; } };
+
+  /* ---------- رابط العميل ---------- */
+  function share() { var b = document.getElementById('cpz-share'); if (!b || b._on) return; b._on = 1; b.hidden = false; b.onclick = function () { b.disabled = true; X.post({ action: 'plinks' }).then(function (j) { b.disabled = false; if (!j.ok) return X.toast(j.error || X.T.err, 'error');
+    var d = dlg(Z.share, '<p class="text-sm">' + X.esc(Z.shareH) + '</p><div class="cpz-ch"><small>' + X.esc(Z.shareN) + '</small>' + [3, 7, 14, 30].map(function (n) { return '<button type="button" data-d="' + n + '">' + X.esc(X.fmt(Z.days, n)) + '</button>'; }).join('') + '</div><input class="input" readonly hidden dir="ltr" aria-label="' + X.esc(Z.share) + '"><ul class="cpc-l"></ul>');
+    function list(l) { $('.cpc-l', d).innerHTML = l.map(function (x) { return '<li><span>' + X.esc(X.fmt(Z.shareE, x.exp, x.n)) + (x.old ? ' · ' + X.esc(Z.shareO) : '') + '</span>' + (x.rv ? '<button type="button" data-r="' + x.id + '">' + X.esc(Z.shareX) + '</button>' : '') + '</li>'; }).join(''); } list(j.links);
+    d.addEventListener('click', function (e) { var k = e.target.closest('[data-d],[data-r]'); if (!k) return; k.disabled = true; X.post(k.dataset.d ? { action: 'plink', days: k.dataset.d } : { action: 'plinkx', lid: k.dataset.r }).then(function (r) { k.disabled = false; if (!r.ok) return X.toast(r.error || X.T.err, 'error'); list(r.links); var i = $('input', d); if (r.url) { i.hidden = false; i.value = r.url; i.select(); X.copy(r.url).then(function () { X.toast(Z.shareC); }, function () {}); } else { i.hidden = true; i.value = ''; } }).catch(fail(k)); }); }).catch(fail(b)); }; }
+})();

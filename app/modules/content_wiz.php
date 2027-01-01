@@ -66,3 +66,32 @@ function cwz_swap(array $p, array $it): array
     $t = cck_topic($t, cpl_opts($p)); $n = []; foreach (['title', 'angle', 'category', 'service', 'audience', 'objective'] as $k) $n[$k] = is_string($t[$k] ?? null) ? mb_substr($t[$k], 0, 300) : '';
     db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ? AND linkedin IS NULL')->execute([json_encode($n, JSON_UNESCAPED_UNICODE), $it['id'], (int)ws('id')]); return $n;
 }
+
+/** أوامر التعديل السريع على النص: المفتاح => [الاسم، ما يُطلب من النموذج] */
+function cwz_cmds(): array
+{
+    return ['short' => [t('أقصر'), 'make it clearly shorter (about 40% fewer words) without losing the offer.'], 'hook' => [t('بداية أقوى'), 'rewrite only the first line so it stops the reader, and keep the rest almost untouched.'], 'warm' => [t('أكثر ودًا'), 'make the tone warmer and closer, still professional.'],
+        'formal' => [t('أكثر رسمية'), 'make the tone more formal and measured.'], 'plain' => [t('أبسط'), 'use simpler words and shorter sentences, and drop the jargon.'], 'cta' => [t('دعوة أوضح'), 'make the closing call to action one clear, specific step.']];
+}
+/** وصف الصورة البديل: العنوان وموضوع المنشور */
+function cwz_alt(array $it): string
+{
+    $h = trim((string)preg_replace('/\s+/u', ' ', str_replace(['«', '»'], '', (string)($it['headline'] ?? '')))); $t = trim((string)($it['topic']['title'] ?? ''));
+    return mb_substr($h !== '' && $t !== '' && $h !== $t ? $h . '. ' . $t : ($h !== '' ? $h : $t), 0, 300);
+}
+/** ملاحظة زميل على منشور: تُحفظ مع المنشور ولا تُنشر ولا تظهر في رابط العميل */
+function cwz_note(int $id, string $txt, int $del = -1): array
+{
+    return cpl_item_lock($id, function () use ($id, $txt, $del) { $it = cpl_item($id); if (!$it) throw new RuntimeException(t('العنصر غير موجود.')); $t = (array)$it['topic']; $n = array_values((array)($t['notes'] ?? [])); $me = (int)(current_user()['id'] ?? 0);
+        if ($del >= 0) { if (!isset($n[$del]) || ((int)$n[$del]['u'] !== $me && !can('posts.manage'))) throw new RuntimeException(t('لا يمكنك حذف هذه الملاحظة.')); array_splice($n, $del, 1); }
+        else { $txt = mb_substr(trim($txt), 0, 500); if ($txt === '') throw new RuntimeException(t('اكتب الملاحظة.')); $n[] = ['u' => $me, 'n' => (string)(current_user()['name'] ?? ''), 't' => time(), 'x' => $txt]; $n = array_slice($n, -30); }
+        $t['notes'] = $n; if (!$n) unset($t['notes']); db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($t, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $id, (int)ws('id')]); return $n; });
+}
+/** لقطة الخطة للعميل: النصوص والصور فقط، بلا ملاحظات ولا فحوص ولا ما رُفض */
+function cwz_snap(array $p): array
+{
+    $g = []; $md = []; foreach (cpl_items((int)$p['id']) as $it) { if ($it['linkedin'] === null || in_array($it['status'], ['rejected', 'skipped', 'pending'], true)) continue; $ix = [];
+        foreach (array_slice($it['media_ids'], 0, 10) as $m) { $r = media_get((int)ws('id'), (int)$m); if ($r && empty($r['deleted_at'])) { $ix[] = count($md); $md[] = ['t' => media_kind((string)$r['mime']) === 'video' ? 'video' : 'image', 'u' => '', 'id' => (int)$m]; } }
+        $g[] = ['n' => (int)$it['seq'], 'h' => (string)($it['topic']['title'] ?? ''), 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
+    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'plan' => (string)$p['name'], 'g' => $g];
+}
