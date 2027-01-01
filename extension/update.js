@@ -41,7 +41,7 @@
       if (ver() && !newer(k.v, ver())) { $('bar').hidden = true; $('t1').textContent = T('لديك أحدث إصدار', 'You have the latest version'); $('dl').textContent = T('تحقق مرة أخرى', 'Check again'); $('dl').className = ''; $('s2').hidden = true; if ($('go')) $('go').hidden = true; $('p').textContent = T('لا يلزمك شيء الآن.', 'Nothing to do right now.'); return false; }
       $('s2').hidden = false;
       K = k; $('s1').classList.add('ok'); $('t1').textContent = T('الإصدار ' + k.v + ' جاهز', 'Version ' + k.v + ' is ready'); $('dl').hidden = true; $('s2').classList.remove('off'); return true;
-    } catch (e) { $('bar').hidden = true; say(e.u ? e.message : T('تعذّر التنزيل. تحقق من الإنترنت ثم حاول مرة أخرى.', 'The download failed. Check your connection and try again.'), true); return false; } finally { lock(false); if (K) $('dz').focus(); }
+    } catch (e) { $('bar').hidden = true; say(e.u ? e.message : T('تعذّر التنزيل. تحقق من الإنترنت ثم حاول مرة أخرى.', 'The download failed. Check your connection and try again.'), true); return false; } finally { lock(false); if (K) ($('go') || $('dz')).focus(); }
   }
   async function put(dir) {
     if (busy || !K) return; lock(true); say(''); let wrote = false;
@@ -78,5 +78,12 @@
     }
     if (!$('f')) return; $('f').textContent = ''; const a = E('a', { href: IN ? b + '/index.php?p=connect_ai#ext' : b + '/assets/ungiz-extension.zip', textContent: IN ? T('التحديث يدويًا', 'Update manually') : T('تنزيل الملف المضغوط', 'Download the zip file') }); if (IN) { a.target = '_blank'; a.rel = 'noopener'; } $('f').append(a); const vn = E('span', {}), sv = () => { vn.textContent = ver() ? ' · ' + T('إصدارك: ', 'Your version: ') + ver() : ''; }; $('f').append(vn); sv(); if (!IN) addEventListener('ungiz-ext', sv);
   }
-  if (IN && /[?&]ok=1/.test(location.search)) { $('h').textContent = T('حُدّثت الإضافة إلى ', 'Updated to ') + ver(); $('p').textContent = T('أعد تحميل صفحات واتساب ولينكدإن المفتوحة ليعمل فيها الإصدار الجديد.', 'Reload your open WhatsApp and LinkedIn pages to use the new version there.'); btn(T('إعادة تحميل واتساب', 'Reload WhatsApp'), async () => { const l = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }); for (const t of l) await chrome.tabs.reload(t.id); say(l.length ? T('أُعيد التحميل.', 'Reloaded.') : T('لا توجد صفحة واتساب مفتوحة.', 'No WhatsApp page is open.')); }, 1); } else draw();
+  /** عند فتح الصفحة: ينزل الإصدار وحده، ثم يُرفع وحده إن كان المجلد محفوظًا وإذنه ساريًا. بلا إذن ساري يشترط Chrome ضغطة */
+  async function auto() {
+    if (!IN || !window.showDirectoryPicker || !await down() || !saved) return;
+    let ok = ''; try { ok = await saved.queryPermission({ mode: 'readwrite' }); } catch (e) {}
+    if (ok === 'granted') { $('go').hidden = true; return put(saved); }
+    $('p').textContent = T('الإصدار جاهز. اضغط «تحديث الآن» ووافق. إن اخترت «السماح في كل زيارة»، يكتمل التحديث التالي وحده.', 'The version is ready. Press "Update now" and allow it. If you choose "Allow on every visit", the next update finishes by itself.');
+  }
+  if (IN && /[?&]ok=1/.test(location.search)) { $('h').textContent = T('حُدّثت الإضافة إلى ', 'Updated to ') + ver(); $('p').textContent = T('أعد تحميل صفحات واتساب ولينكدإن المفتوحة ليعمل فيها الإصدار الجديد.', 'Reload your open WhatsApp and LinkedIn pages to use the new version there.'); btn(T('إعادة تحميل واتساب', 'Reload WhatsApp'), async () => { const l = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }); for (const t of l) await chrome.tabs.reload(t.id); say(l.length ? T('أُعيد التحميل.', 'Reloaded.') : T('لا توجد صفحة واتساب مفتوحة.', 'No WhatsApp page is open.')); }, 1); } else draw().then(auto);
 })();
