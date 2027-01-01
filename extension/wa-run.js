@@ -68,6 +68,20 @@
     try { pane.scrollTop = 0; await zz(300); look(); for (let n = 0; n < 150 && pane.scrollTop + pane.clientHeight < pane.scrollHeight - 4; n++) { pane.scrollTop += pane.clientHeight * .8; await zz(220); look(); } } finally { pane.scrollTop = was; scanning = false; }
     return { items: Object.keys(nums), named: named.size };
   }
+  /** أرقام أعضاء المجموعة المفتوحة: من عنوانها، ثم من قائمة أعضائها. لا يُضغط إلا عنوان المجموعة وزر عرض الأعضاء */
+  async function group() {
+    const hd = document.querySelector('#main header'); if (!document.querySelector(RU.pane)) return { error: 'login' }; if (busy || scanning || calm) return { error: 'busy' }; if (!hd) return { error: 'group' }; scanning = true;
+    const nums = {}, clean = t => String(t || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ').trim(), add = t => { t = clean(t); if (/^\+[\d\s()-]{8,24}$/.test(t)) nums[t.replace(/\D/g, '')] = 1; };
+    try {
+      const sub = $$('span', hd).map(s => clean(s.getAttribute('title') || (s.children.length ? '' : s.textContent))).filter(t => /[,،]/.test(t)).sort((a, b) => b.length - a.length)[0] || '', name = clean(head()); sub.split(/[,،]/).forEach(add);
+      const out = e => !e.closest('#main') && !e.closest(RU.side) && seen(e), areas = () => $$('div,section').filter(e => out(e) && e.scrollHeight > e.clientHeight + 30 && e.clientHeight > 120 && /auto|scroll/.test(getComputedStyle(e).overflowY)), look = a => $$('span', a).forEach(s => { if (!s.children.length) add(s.textContent); });
+      const walk = async a => { a.scrollTop = 0; await zz(250); look(a); for (let n = 0, same = 0; n < 220 && same < 3; n++) { const p = a.scrollTop; a.scrollTop += a.clientHeight * .8; await zz(220); look(a); same = a.scrollTop === p ? same + 1 : 0; } };
+      if (sub && !areas().length) { (hd.querySelector('[role="button"] span[title]') || hd.querySelector('span[title]') || hd).click(); await until(() => areas().length, 4000); }
+      const all = $$('button,[role="button"]').find(b => out(b) && /^(view all|عرض الكل|عرض جميع)/i.test(clean(b.textContent)) && /[\d٠-٩]/.test(b.textContent)); if (all) { all.click(); await zz(900); }
+      for (const a of areas().slice(-2)) await walk(a);
+      return sub || Object.keys(nums).length ? { items: Object.keys(nums), name } : { error: 'group' };
+    } finally { scanning = false; }
+  }
   /** إخفاء الأسماء والرسائل أثناء مشاركة الشاشة. يظهر ما يمر عليه المؤشر */
   function blur(on) {
     let s = document.getElementById('ungiz-blur'); if (!on) { if (s) s.remove(); return; } if (s) return; s = document.createElement('style'); s.id = 'ungiz-blur';
@@ -151,7 +165,7 @@
     root.querySelector('b').textContent = T('إرسال واتساب: ', 'WhatsApp sending: ') + x + ' / ' + n; root.querySelector('small').textContent = run ? (ask ? T('الرسالة جاهزة، اضغط إرسال', 'The message is ready, press send') : z && z[0] !== 'gap' ? T('يبدأ ', 'Starts ') + new Date(z[1]).toLocaleString(AR ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : w > 0 ? T('الرسالة التالية بعد ', 'Next message in ') + (w > 90 ? Math.ceil(w / 60) + T(' دقيقة', ' min') : w + T(' ثانية', ' s')) : T('جارٍ الإرسال، لا تغلق الصفحة', 'Sending, keep this page open')) : WHY[C.why] || T('متوقف مؤقتًا', 'Paused'); root.querySelector('u').style.width = (n ? x / n * 100 : 0) + '%';
     root.querySelector('.q').hidden = !(run && ask); const k = root.querySelector('button'); k.textContent = run ? T('إيقاف مؤقت', 'Pause') : T('متابعة', 'Resume'); k.onclick = () => msg({ wa: run ? 'pause' : 'start' });
   }
-  chrome.runtime.onMessage.addListener((m, s, send) => { if (m && m.waPull) { pull().catch(() => ({ error: 'x' })).then(send); return true; } if (m && m.waPing) { send({ ok: 1 }); loop(); } if (m && m.waScan) { (async () => { const { apWa: R } = await get('apWa'); if (busy && !R) return; if (!busy || (R && nap(R))) await scan(busy ? null : R, true); })().catch(() => {}).then(() => send({ ok: 1 })); return true; } });
+  chrome.runtime.onMessage.addListener((m, s, send) => { if (m && m.waGroup) { group().catch(() => ({ error: 'x' })).then(send); return true; } if (m && m.waPull) { pull().catch(() => ({ error: 'x' })).then(send); return true; } if (m && m.waPing) { send({ ok: 1 }); loop(); } if (m && m.waScan) { (async () => { const { apWa: R } = await get('apWa'); if (busy && !R) return; if (!busy || (R && nap(R))) await scan(busy ? null : R, true); })().catch(() => {}).then(() => send({ ok: 1 })); return true; } });
   chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.apWaRules) rules(c.apWaRules.newValue); if (a === 'local' && c.apWaBlur) blur(c.apWaBlur.newValue); if (a !== 'local' || !c.apWaCtl) return; get(['apWa', 'apWaCtl']).then(v => { bar(v.apWa, v.apWaCtl); loop(); }).catch(() => {}); });
   get('apWaRules').then(v => rules(v.apWaRules)).catch(() => {}).then(() => msg({ wa: 'tab' })).then(r => { me = r.tab || 0; loop(); });
 })();
