@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ids = array_values(array_unique(array_filter(array_map('intval', (array)json_decode((string)($_POST['ids'] ?? '[]'), true)))));
         if (in_array($a, ['media', 'edit', 'clrerr'], true) && cb_locked()) $J(['ok' => false, 'error' => t('هذا المنشور وافق عليه المدير، وتعديله متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
         if (in_array($a, ['back', 'publish', 'spread'], true) && !$ids) $J(['ok' => false, 'error' => t('حدّد منشورًا واحدًا على الأقل.')], 422);
+        if (in_array($a, ['publish', 'spread'], true) && !can('posts.create')) $J(['ok' => false, 'error' => t('ليست لديك صلاحية نشر المنشورات. اطلبها من مالك الشركة.')], 403);
         if ($a === 'hfw_save' && !can('posts.manage')) $J(['ok' => false, 'error' => t('هذا الإجراء متاح لمن يملك صلاحية إدارة المنشورات.')], 403);
         if ($a === 'hfw_run' && !can('ai.use')) $J(['ok' => false, 'error' => t('هذا الإجراء يحتاج صلاحية استخدام الذكاء الاصطناعي.')], 403);
         if ($a === 'clrerr') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || !in_array($it['status'], ['approved', 'scheduled', 'queued', 'published'], true)) $J(['ok' => false, 'error' => t('هذا المنشور لم يعد في المخزون. حدّث الصفحة.')], 404); db()->prepare('UPDATE cp_items SET pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([(int)($_POST['id'] ?? 0), $wid]); $J(['ok' => true]); }
@@ -43,7 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'hfw_save') { $o = hfw_save_orgs((string)($_POST['orgs'] ?? '')); $J(['ok' => true, 'orgs' => $o]); }
         if ($a === 'hfw_run') { session_write_close(); @set_time_limit(180); $r = hfw_tick(true); if (!empty($r['error'])) $J(['ok' => false, 'error' => $r['error']]); $J(['ok' => true, 'events' => (int)($r['events'] ?? 0), 'posts' => (int)$r['posts'], 'plan' => (int)setting('hfw_plan_' . $wid, '0')]); }
         if ($a === 'media' || $a === 'edit') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it) $J(['ok' => false, 'error' => t('طلب غير صحيح.')], 404);
-            if (($it['status'] ?? '') !== 'approved') $J(['ok' => false, 'error' => t('لا يمكن تعديل منشور جُدول أو نُشر.')], 403); }
+            if (($it['status'] ?? '') !== 'approved') $J(['ok' => false, 'error' => t('لا يمكن تعديل منشور جُدول أو نُشر.')], 403);
+            if (!cpl_mine(cpl_plan($it['plan_id']))) $J(['ok' => false, 'error' => t('هذه الخطة أنشأها زميل لك. يعدّلها هو أو من يملك صلاحية إدارة المنشورات.')], 403); }
         if ($a === 'media') { // يضيف ملفًا (أو يشيل واحدًا) - لحد 10 لكل منشور. الدمج بيتم جوه قفل على آخر حالة، فرفعان متزامنان ما يضيّعوش بعض
             if (isset($_POST['remove'])) { if (!in_array((int)$_POST['remove'], $it['media_ids'], true)) $J(['ok' => false, 'error' => t('هذا الملف لم يعد مرفقًا بالمنشور. حدّث الصفحة.')], 404); $ms = cpl_media_change($it['id'], [], (int)$_POST['remove']); }
             elseif (!empty($_FILES['file']['name'])) {
