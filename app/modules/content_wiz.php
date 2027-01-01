@@ -2,7 +2,7 @@
 /**
  * معالج المحتوى: البدء من خطة سابقة أو إعدادات محفوظة، والمناسبات القادمة، ونواقص ملف الشركة، وتحرير الأفكار وترتيبها
  */
-const CWZ_KEYS = ['tone', 'cta', 'audience', 'avoid', 'dialect_k', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'style', 'img_q', 'aspect', 'vid_aspect', 'design_mode', 'layout', 'font', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent', 'logo_x', 'logo_y', 'logo_w', 'logo_op', 'logo_tint', 'logo_plate', 'logo_on', 'video', 'carousel', 'humanize', 'qc', 'services', 'pf', 'count'];
+const CWZ_KEYS = ['tone', 'cta', 'audience', 'avoid', 'dialect_k', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'style', 'img_q', 'aspect', 'vid_aspect', 'design_mode', 'layout', 'font', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent', 'logo_x', 'logo_y', 'logo_w', 'logo_op', 'logo_tint', 'logo_plate', 'logo_on', 'video', 'carousel', 'slides', 'humanize', 'qc', 'services', 'pf', 'count'];
 function cwz_favs(int $wid, int $uid): array { $j = json_decode((string)setting('cpl_favs_' . $wid . '_' . $uid, ''), true); return is_array($j) ? $j : []; }
 /** يحفظ إعدادات باسم، أو يستبدل ما يحمل الاسم نفسه. بلا هدف ولا صور */
 function cwz_fav_save(int $wid, int $uid, string $name, array $d): array
