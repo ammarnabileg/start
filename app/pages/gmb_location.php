@@ -393,8 +393,8 @@ render(t('بيانات الفرع على جوجل'), 'gmb_location', function ()
       <div class="mb-5 flex flex-wrap gap-2 text-sm">
         <?php if ($maps !== ''): ?><a class="btn-ghost !py-1.5" href="<?= e($maps) ?>" target="_blank" rel="noopener"><?= e(t('على الخريطة ↗')) ?></a><?php endif; ?>
         <?php if ($revUrl !== ''): ?><button type="button" id="gl-copy-review" class="btn-ghost !py-1.5"><?= e(t('انسخ رابط التقييم')) ?></button><?php endif; ?>
-        <a class="btn-ghost !py-1.5" href="<?= e(url('gmb_media', ['loc' => $loc['key']])) ?>"><?= e(t('الصور')) ?></a>
-        <a class="btn-ghost !py-1.5" href="<?= e(url('gmb_reviews', ['loc' => $loc['key']])) ?>"><?= e(t('التقييمات')) ?></a>
+        <?php if (can('gmb.media')): ?><a class="btn-ghost !py-1.5" href="<?= e(url('gmb_media', ['loc' => $loc['key']])) ?>"><?= e(t('الصور')) ?></a><?php endif; ?>
+        <?php if (can('gmb.reviews')): ?><a class="btn-ghost !py-1.5" href="<?= e(url('gmb_reviews', ['loc' => $loc['key']])) ?>"><?= e(t('التقييمات')) ?></a><?php endif; ?>
       </div>
       <?php endif; ?>
     <?php if (!$d) { ph_error_state($apiError ?: t('لم تصل بيانات هذا الفرع من Google.')); return; } ?>

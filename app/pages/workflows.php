@@ -25,9 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $J(['ok' => true, 'ask' => acr_overlap_ask(acr_overlaps($wid0, $z, $ac, acr_keywords((string)($_POST['keywords'] ?? '')), (string)($_POST['match_type'] ?? 'contains'), !empty($_POST['stop_old']) ? [(string)($_POST['stop_from'] ?? '')] : []))]);
         }
         $name = $id;
-        if ($id !== '' && ($action === 'delete' || (function_exists('acc_allowed') && acc_allowed() !== null))) {
+        if ($id !== '') {
             $cur = ip_workflow($z, $id); if (!$cur) $fail(t('هذا الرد التلقائي لم يعد موجودًا.'), $home, 404);
-            if (!acr_acc_ok(acr_item_acc($cur))) $fail(t('هذا الحساب غير متاح لك. اطلب الصلاحية من مدير الشركة.'), $home, 403);
+            if (!acr_item_ok($z, $cur)) $fail(t('هذا الحساب غير متاح لك. اطلب الصلاحية من مدير الشركة.'), $home, 403);
             $name = (string)($cur['name'] ?? $id);
         }
         if ($json && $id !== '') {
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try { ip_workflow_action($z, $newId, 'activate'); log_activity('workflow.activate', $name); $msg = t('تم إنشاء المحادثة التلقائية وتشغيلها.');
                     $of = (string)($_POST['stop_from'] ?? '');
                     if ($of !== '' && !empty($_POST['stop_old'])) try { // تعديل = نسخة جديدة والأصل يتوقف، حتى لا يصل ردان
-                        $o = ip_workflow($z, $of); if ($o && acr_acc_ok(acr_item_acc($o)) && ($o['status'] ?? '') === 'active') { ip_workflow_action($z, $of, 'pause'); log_activity('workflow.pause', (string)($o['name'] ?? $of)); $msg .= ' ' . t('وأُوقف الأصل: «%s».', (string)($o['name'] ?? '')); }
+                        $o = ip_workflow($z, $of); if ($o && acr_item_ok($z, $o) && ($o['status'] ?? '') === 'active') { ip_workflow_action($z, $of, 'pause'); log_activity('workflow.pause', (string)($o['name'] ?? $of)); $msg .= ' ' . t('وأُوقف الأصل: «%s».', (string)($o['name'] ?? '')); }
                     } catch (ZernioException $ex) { $msg .= ' ' . t('لكن تعذّر إيقاف الأصل، فأوقفه من القائمة حتى لا يصل ردان.'); }
                     flash('success', $msg); }
                 catch (ZernioException $ex) { flash('info', t('حُفظت المحادثة التلقائية مسودةً، لكن تعذّر تشغيلها. %s', acr_error_text($ex))); } // حُفظت: لا نعرضها خطأً حتى لا تُنشأ مرتين
@@ -92,12 +92,12 @@ if ($z) {
         try { $list = ip_workflows($z, null); } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
         try { $cms = ip_automations($z); } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
         if ($viewId !== '') {
-            try { $wf = ip_workflow($z, $viewId) ?: null; } catch (ZernioException $ex) { if ((int)$ex->status !== 404) $apiErrors[] = acr_error_text($ex); }
+            try { $wf = ip_workflow($z, $viewId) ?: null; if ($wf && !acr_item_ok($z, $wf)) $wf = null; } catch (ZernioException $ex) { if ((int)$ex->status !== 404) $apiErrors[] = acr_error_text($ex); }
             if ($wf) try { $runs = ip_workflow_runs($z, $viewId)['executions'] ?? []; } catch (ZernioException $ex) { $runsErr = acr_error_text($ex); }
         }
         if ($isNew) {
             try { $accounts = ip_accounts($z, ip_workflow_platforms()); } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
-            if ($fromId !== '') try { $copy = ip_workflow($z, $fromId) ?: null; } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
+            if ($fromId !== '') try { $copy = ip_workflow($z, $fromId) ?: null; if ($copy && !acr_item_ok($z, $copy)) $copy = null; } catch (ZernioException $ex) { $apiErrors[] = acr_error_text($ex); }
         }
     }
     foreach (acr_all($wid0) as $r0) $cms[] = acr_as_item($r0); // القواعد المحفوظة لدينا: القائمة نفسها في الصفحتين
