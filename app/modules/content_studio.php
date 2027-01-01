@@ -5,7 +5,7 @@
 function cst_start(?array $p, array $it): array
 {
     if (!$p) return []; $o = cpl_opts($p); $tv = is_array($it['txt_opts'] ?? null) ? $it['txt_opts'] : []; $mode = (string)(($tv['design_mode'] ?? null) ?: ($o['design_mode'] ?? 'photo'));
-    $h = trim((string)(($tv['headline'] ?? '') ?: $it['headline'])); $raw = (int)(($it['media_raw'] ?: $it['media_ids'])[0] ?? 0);
+    $h = trim((string)(($tv['headline'] ?? '') ?: $it['headline'])); $raw = (int)(($it['media_raw'] ?: $it['media_ids'])[0] ?? 0); if ($mode === 'ai' && $raw && crf_of($raw)) $mode = 'photo';
     return ['mode' => $mode, 'layout' => $mode === 'layout' ? cst_layout($o, $tv, $h, $raw) : 'full', 'headline' => $h, 'font' => (string)($o['font'] ?? 'auto')];
 }
 
@@ -30,7 +30,7 @@ function cst_head_changed(array $old, array &$new): array
 {
     if ($old['headline'] === $new['headline'] || $new['fmt'] !== 'image' || !$new['media_ids']) return [];
     $p = cpl_plan($new['plan_id']); $tv = is_array($new['txt_opts']) ? $new['txt_opts'] : []; if (!$p) return [];
-    if ((string)(($tv['design_mode'] ?? null) ?: (cpl_opts($p)['design_mode'] ?? '')) === 'ai') return ['warn' => t('حُفظ العنوان. الصورة ما زالت بالعنوان السابق لأنه مرسوم داخلها، فأعد توليدها أو عدّلها من «صمّم».')];
+    if ((string)(($tv['design_mode'] ?? null) ?: (cpl_opts($p)['design_mode'] ?? '')) === 'ai' && !crf_of((int)($new['media_raw'][0] ?? 0))) return ['warn' => t('حُفظ العنوان. الصورة ما زالت بالعنوان السابق لأنه مرسوم داخلها، فأعد توليدها أو عدّلها من «صمّم».')];
     if (!empty($new['has_doc'])) return ['warn' => t('حُفظ العنوان. للصورة تصميم عدّلته بيدك، فغيّر العنوان فيه من «صمّم».')];
     if (isset($tv['headline'])) { unset($tv['headline']); db()->prepare('UPDATE cp_items SET txt_opts = ? WHERE id = ?')->execute([$tv ? json_encode($tv, JSON_UNESCAPED_UNICODE) : null, $new['id']]); }
     try { $n = cpl_recompose((int)$new['id']); if ($n) return ['item' => array_diff_key($n, []) + $new]; } catch (Throwable $e) { return ['warn' => t('حُفظ العنوان، وتعذّر تحديث الصورة. افتح «صمّم» واحفظه من هناك.')]; }
