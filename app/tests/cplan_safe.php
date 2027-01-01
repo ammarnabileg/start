@@ -90,4 +90,9 @@ $t1 = cpl_ref_tiles($g); $c1 = array_map('md5_file', $t1); array_map('unlink', $
 $hd = "\x89PNG\r\n\x1a\n" . "\0\0\0\rIHDR" . pack('NN', 9000, 9000) . "\x08\x02\0\0\0"; file_put_contents($g, $hd . pack('N', crc32(substr($hd, 12)))); $is('a huge image is refused before decoding', [cpl_img_fits($g), cpl_ref_tiles($g), cpl_small_image($g)], [false, [], '']);
 // 41
 $p = $plan(); for ($k = 0; $k < 205; $k++) cpl_log($p, 'x'); $l = cpl_status(cpl_plan($p))['log']; $is('log lines are numbered past the cut', [count($l), $l[199]['i'], $l[0]['i']], [200, 205, 6]);
+// صورة بأسلوب المرجع في الدفعة المتوازية: الوصفة محفوظة قبل الختم، والمرجع صالح للمرة التالية
+$p = $plan(['design_mode' => 'ai', 'aspect' => '4:5']); $db->prepare('UPDATE cp_plans SET refs = ? WHERE id = ?')->execute([json_encode([$img(900, 1125)]), $p]); $a = $item($p, 1); $b = $item($p, 2); foreach ([$a, $b] as $i) $job($p, $i, ['kind' => 'image', 'status' => 'queued']);
+$set(['text' => '{"world":"w","light":"l","camera":"c","finish":"f","accent":"#00ff00","headline":{"x":10,"y":5,"w":80,"h":20,"align":"center","lines":1,"cap":6,"color":"#ffffff"},"logo":{"corner":"none","w":0},"hero":"a key","why":"y","scene":"a key on a table","scene_text":[]}']);
+$is('reference images are made', cpl_jobs_burst($p), 2); foreach ([$a, $b] as $k => $i) { $it = cpl_item($i); $is("image $k keeps its recipe", [crf_of((int)$it['media_raw'][0])['hero'] ?? '', $size((int)$it['media_ids'][0])], ['a key', [1080, 1350]]); }
+$job($p, $a, ['kind' => 'image', 'status' => 'queued']); cpl_jobs_tick($p); $is('the reference survives for the next image', crf_of((int)cpl_item($a)['media_raw'][0])['hero'] ?? '', 'a key');
 echo $bad ? "$bad of $n failed\n" : "cplan: all $n passed\n"; exit($bad ? 1 : 0);
