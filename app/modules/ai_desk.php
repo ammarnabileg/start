@@ -97,7 +97,9 @@ function adk_perms(): array { return array_values(array_filter(all_permissions()
 function adk_full(array $r): bool
 {
     if (!mcp_perms_allow((string)$r['tool'], adk_perms())) return false;
-    return $r['agent'] !== 'crm' || can('crm.manage') || (int)$r['user_id'] === (int)(current_user()['id'] ?? 0);
+    if ((int)$r['user_id'] === (int)(current_user()['id'] ?? 0)) return true;
+    if (acc_allowed() !== null && !in_array($r['agent'], ['crm', 'tenders'], true)) return false; // عضو مقيّد بحسابات: ما طلبه هو فقط
+    return $r['agent'] !== 'crm' || can('crm.manage');
 }
 function adk_row(int $id, string $status): array
 {

@@ -181,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'img_c
     if (!preg_match('~^(https?://|data:image/(png|jpe?g|webp);base64,)~i', $src) || strlen($src) > 3000000) $J(['ok' => false, 'error' => t('الصورة غير مناسبة.')]);
     $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 300);
     try {
-        $r = ai_chat([['role' => 'system', 'content' => 'IMG_CAPTION. أنت كاتب محتوى سوشيال ميديا. اكتب منشور واحد جذاب عن الصورة دي بنفس لغة ولهجة المستخدم، 2-4 سطور، وفي آخره دعوة لاتخاذ إجراء و3 هاشتاجات. متخترعش أسعار أو معلومات مش ظاهرة.' . (lang() === 'ar' ? '' : ' Write the post in English unless the user note is written in another language.') . ai_country_note()],
+        $r = ai_chat([['role' => 'system', 'content' => 'IMG_CAPTION. أنت كاتب محتوى سوشيال ميديا. اكتب منشورًا واحدًا عن هذه الصورة بلغة ملاحظة المستخدم ولهجتها، وبالعربية الفصحى إن لم تكن هناك ملاحظة، في سطرين إلى أربعة، وفي آخره دعوة واحدة إلى إجراء و3 هاشتاجات. لا تخترع أسعارًا ولا معلومات غير ظاهرة.' . (lang() === 'ar' ? '' : ' Write the post in English unless the user note is written in another language.') . ai_country_note()],
             ['role' => 'user', 'content' => [['type' => 'text', 'text' => $note !== '' ? $note : (lang() === 'ar' ? 'اكتب منشور عن الصورة' : 'Write a post about this image, in English')], ['type' => 'image_url', 'image_url' => ['url' => $src]]]]], 500, 'compose');
         log_activity('ai.compose_vision', '1 image');
         $J(['ok' => true, 'text' => trim((string)$r['text'])]);
@@ -859,7 +859,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             $ctaW = crm_cta_words(); $tcfg = crm_track_cfg((int)ws('id')); $waN = preg_replace('/\D/', '', (string)$tcfg['wa']);
             $ctas = [];
             if ($ctaW) $ctas[] = ['k' => 'word', 'ic' => 'chat', 'l' => t('اكتب «%s» في الكومنت', $ctaW[0]), 'x' => t('👇 اكتب «%s» في الكومنتات وهنبعتلك التفاصيل', $ctaW[0]), 'lt' => t('اكتب «%s» في الكومنت'), 'xt' => t('👇 اكتب «%s» في الكومنتات وهنبعتلك التفاصيل')];
-            if (setting('crm_book_on_' . (int)ws('id'), '0') === '1') $ctas[] = ['k' => 'book', 'ic' => 'calendar', 'l' => t('لينك حجز ميعاد'), 'x' => t('📅 احجز مكالمة مجانية: %s', crm_book_url())];
+            if (setting('crm_book_on_' . (int)ws('id'), '0') === '1') $ctas[] = ['k' => 'book', 'ic' => 'calendar', 'l' => t('لينك حجز ميعاد'), 'x' => t('📅 احجز مكالمة: %s', crm_book_url())];
             if (setting('crm_form_on_' . (int)ws('id'), '1') === '1') $ctas[] = ['k' => 'form', 'ic' => 'file', 'l' => t('لينك الفورم'), 'x' => t('📝 سيب بياناتك وهنكلمك: %s', crm_form_url())];
             if ($waN !== '') $ctas[] = ['k' => 'wa', 'ic' => 'phone', 'l' => t('لينك واتساب'), 'x' => t('🟢 كلّمنا واتساب: %s', 'https://wa.me/' . $waN)];
           ?>

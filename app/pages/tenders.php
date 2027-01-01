@@ -281,6 +281,8 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixNew, $ixIn, 
       @media(max-width:860px){.tnd-shell{grid-template-columns:1fr}}
       .tnd-side{position:sticky;top:.5rem;display:flex;flex-direction:column;gap:1rem}
       @media(max-width:860px){.tnd-side{position:static}}
+      /* القائمة أطول من الشاشة: تتمرر وحدها تحت الترويسة، فيصل المستخدم إلى آخر المرشحات دون النزول إلى آخر الصفحة */
+      @media(min-width:861px){.tnd-side{top:4.5rem;max-height:calc(100dvh - 5rem);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgb(var(--ink-300)) transparent;overflow-x:hidden}.tnd-side>*{flex:none}[dir=ltr] .tnd-side .tnd-rng{grid-template-columns:1fr}.tnd-side .tnd-status{gap:.1rem}.tnd-side .tnd-st{padding-block:.25rem;min-height:36px}}
       .tnd-side-grp{border:1px solid var(--tline);border-radius:16px;background:var(--tbg);padding:.85rem}
       .tnd-side-t{display:flex;align-items:center;justify-content:space-between;font-size:.75rem;font-weight:800;letter-spacing:.02em;color:var(--tmut);text-transform:uppercase;margin-bottom:.6rem}
       .tnd-status{display:flex;flex-direction:column;gap:.25rem}

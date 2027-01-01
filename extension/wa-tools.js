@@ -1,0 +1,32 @@
+/* شريط أدوات ungiz أعلى واتساب ويب: يفتح كل أداة مباشرة، ويظهر زر سحب الأعضاء عند فتح مجموعة.
+   الصفحة تنزل بقدر الشريط، فلا يغطي شيئًا منها. يُطوى إلى زر صغير ويبقى اختيار المستخدم محفوظًا. */
+(function () {
+  if (window.__ungizWaTools || window.top !== window) return; window.__ungizWaTools = 1;
+  const AR = (navigator.language || '').toLowerCase().startsWith('ar'), T = (a, e) => AR ? a : e, H = 48;
+  const S = p => '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+  const I = { camp: '<path d="M4 10v4h3l7 4V6l-7 4H4zM18 9a4 4 0 0 1 0 6"/>', quick: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', pull: '<path d="M12 4v11M7.5 10.500 12 15l4.500-4.500M5 20h14"/>', group: '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.300 2.700-6 6-6s6 2.700 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c1.900.9 3 2.900 3 5.500"/>', lists: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', tpl: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>', blur: '<path d="M3 3l18 18M10 5.300A9 9 0 0 1 21 12a13 13 0 0 1-2.500 3.300M6.500 6.800A13 13 0 0 0 3 12s3 6.500 9 6.500a9 9 0 0 0 3.800-.8"/>', tools: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>' };
+  const B = [['camp', T('حملة جديدة', 'New campaign')], ['quick', T('رسالة سريعة', 'Quick message')], ['pull', T('استخراج الأرقام', 'Extract numbers')], ['group', T('سحب أعضاء المجموعة', 'Get group members')], ['lists', T('القوائم', 'Lists')], ['tpls', T('القوالب', 'Templates'), 'tpl'], ['blur', T('إخفاء المحادثات', 'Hide chats')], ['tools', T('الأدوات', 'Tools')]];
+  let host, root, open = true, blur = 0;
+  const $ = s => root.querySelector(s);
+  /** مجموعة مفتوحة الآن؟ */
+  const isGroup = () => { const m = document.querySelector('#main'), h = m && m.querySelector('header'); if (!h) return false; if (m.querySelector('[data-id*="@g.us"]')) return true; return [...h.querySelectorAll('span')].some(s => { const p = (s.getAttribute('title') || (s.children.length ? '' : s.textContent) || '').split(/[,،]/); return p.length > 2 || (p.length > 1 && /\+\d/.test(p.join())); }); };
+  const go = v => { chrome.storage.local.set({ apWaGo: { v, t: Date.now() } }, () => { if (window.__ungizWaWin) window.__ungizWaWin(true); }); };
+  function build() {
+    host = document.createElement('div'); host.id = 'ungiz-wa-bar'; root = host.attachShadow({ mode: 'closed' });
+    const st = document.createElement('style'); st.textContent = ':host{all:initial;position:fixed;top:0;left:0;right:0;z-index:2147482990;pointer-events:none}*{box-sizing:border-box}nav{pointer-events:auto;height:' + H + 'px;display:flex;align-items:center;gap:2px;padding:0 10px;background:#081510;color:#fff;font:600 13px/1.4 "Alexandria",system-ui,"Segoe UI",Tahoma,sans-serif;overflow-x:auto;scrollbar-width:none}b{font-size:15px;padding-inline:6px 12px;white-space:nowrap}b i{font-style:normal;color:#0cd273}button{font:inherit;display:flex;gap:7px;align-items:center;height:44px;min-width:44px;justify-content:center;padding:0 11px;border:0;border-radius:11px;background:none;color:#dfe9e4;cursor:pointer;white-space:nowrap;flex:none;transition:background .16s}button:hover{background:#24332b;color:#fff}button:focus-visible{outline:2px solid #0cd273;outline-offset:-2px}[aria-pressed=true]{color:#0cd273}.hot{background:#0cd273;color:#06140d;height:36px;margin-inline:4px}.hot:hover{background:#3ce08f;color:#06140d}.e{flex:1}[hidden]{display:none!important}#o{pointer-events:auto;position:absolute;top:0;left:50%;transform:translateX(-50%);height:30px;border-radius:0 0 12px 12px;background:#081510;color:#fff}@media(max-width:1180px){nav button:not(.hot) span{display:none}}@media(prefers-reduced-motion:reduce){button{transition:none}}';
+    const n = document.createElement('nav'); n.dir = AR ? 'rtl' : 'ltr'; n.setAttribute('aria-label', T('أدوات ungiz', 'ungiz tools'));
+    n.innerHTML = '<b>ung<i>i</i>z</b>' + B.map(y => '<button type="button" data-k="' + y[0] + '" title="' + y[1] + '" aria-label="' + y[1] + '"' + (y[0] === 'group' ? ' class="hot" hidden' : '') + '>' + S(I[y[2] || y[0]]) + '<span>' + y[1] + '</span></button>').join('') + '<div class="e"></div><button type="button" data-k="fold" title="' + T('طي الشريط', 'Fold the bar') + '" aria-label="' + T('طي الشريط', 'Fold the bar') + '">' + S(I.up) + '</button>';
+    const o = document.createElement('button'); o.id = 'o'; o.type = 'button'; o.dataset.k = 'unfold'; o.setAttribute('aria-label', T('إظهار أدوات ungiz', 'Show ungiz tools')); o.title = o.getAttribute('aria-label'); o.innerHTML = S(I.down);
+    root.append(st, n, o);
+    root.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; if (k === 'fold' || k === 'unfold') { open = k === 'unfold'; chrome.storage.local.set({ apWaBar: open ? 1 : 0 }); paint(); $(open ? '[data-k=fold]' : '#o').focus(); } else if (k === 'blur') chrome.storage.local.set({ apWaBlur: blur ? 0 : 1 }); else go(k); });
+    document.body.append(host);
+  }
+  function paint() {
+    const on = !!document.querySelector('#pane-side'); if (!on) { if (host) host.hidden = true, host.style.display = 'none'; room(false); return; }
+    if (!host || !host.isConnected) build(); host.style.display = ''; $('nav').hidden = !open; $('#o').hidden = open; $('[data-k=group]').hidden = !isGroup(); $('[data-k=blur]').setAttribute('aria-pressed', String(!!blur)); room(open);
+  }
+  /** مساحة للشريط فوق صفحة واتساب */
+  function room(on) { let s = document.getElementById('ungiz-room'); if (!on) { if (s) s.remove(); return; } if (s) return; s = document.createElement('style'); s.id = 'ungiz-room'; s.textContent = '#app{margin-top:' + H + 'px!important;height:calc(100vh - ' + H + 'px)!important;min-height:0!important}'; document.head.append(s); }
+  chrome.storage.onChanged.addListener((c, a) => { if (a !== 'local') return; if (c.apWaBlur) { blur = c.apWaBlur.newValue; paint(); } if (c.apWaBar) { open = c.apWaBar.newValue !== 0; paint(); } });
+  chrome.storage.local.get(['apWaBlur', 'apWaBar'], v => { blur = v.apWaBlur; open = v.apWaBar !== 0; paint(); const t = setInterval(() => { if (!chrome.runtime || !chrome.runtime.id) { clearInterval(t); return; } if (!document.hidden) paint(); }, 1200); });
+})();

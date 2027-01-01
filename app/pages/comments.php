@@ -105,6 +105,8 @@ if ($isPost && strpos($act, 'c_') === 0) {
         $on = msg_in($_POST, 'on') === '1'; $rt = msg_in($_POST, 'r') ?: 'LIKE'; $uri = msg_in($_POST, 'uri'); $cc = msg_in($_POST, 'cid');
         if (!in_array($pf, CML_PF, true) || !isset(cml_types()[$rt]) || strlen($uri) > 400 || strlen($cc) > 200) $J(['error' => t('التفاعل مع التعليقات غير متاح على هذه المنصة.')], 422);
         try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $s = cml_saved($postId, $accId)[$ids[0]] ?? null; $J(['error' => cml_err($e)] + ($s && $pf === 'linkedin' ? ['on' => !empty($s['on']), 'r' => (string)($s['r'] ?? '')] : []), 502); }
+        if (!in_array($pf, CML_PF, true) || !isset(cml_types()[$rt]) || strlen($uri) > 400 || (stripos($uri, 'at:') === 0 && !preg_match('#^at://[^/?\#\s]+/app\.bsky\.feed\.like/[\w.~:-]+$#D', $uri)) || strlen($cc) > 200) $J(['error' => t('التفاعل مع التعليقات غير متاح على هذه المنصة.')], 422);
+        try { $r = cml_set($z, $postId, $ids[0], $accId, $pf, $on, $rt, $cc, $uri); } catch (Throwable $e) { $J(['error' => cml_err($e)], 502); }
         log_activity($on ? 'comment.like' : 'comment.unlike', $ids[0]);
         $J(['ok' => true] + $r);
     }
@@ -351,7 +353,7 @@ render(t('التعليقات'), 'comments', function () use ($z, $posts, $next, 
     <?php if ($apiError): ?><div role="alert" class="mb-3"><?php error_box($apiError); ?></div><?php endif; ?>
     <div class="grid lg:grid-cols-[23rem_1fr] 2xl:grid-cols-[23rem_1fr_19rem] gap-4 mbx-h" id="cmx"<?= $postId || $away ? ' data-open="1"' : '' ?>>
       <!-- المنشورات -->
-      <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId ? 'hidden lg:flex' : 'flex' ?>">
+      <div class="card flex flex-col min-h-0 overflow-hidden <?= $postId || $away ? 'hidden lg:flex' : 'flex' ?>">
         <div class="flex items-center gap-2 px-3 h-12 border-b border-ink-200 shrink-0">
           <b class="text-sm text-ink-900"><?= e(t('المنشورات')) ?></b><span class="text-xs text-ink-500"><?= count($posts) . ($next ? '+' : '') ?></span>
         </div>

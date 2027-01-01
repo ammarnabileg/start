@@ -14,8 +14,9 @@ function wa_accounts(Zernio $z): array
     $sandbox = [];
     foreach ($r['accounts'] ?? [] as $a) {
         if (($a['platform'] ?? '') !== 'whatsapp') continue;
-        if (!empty($a['metadata']['isSandbox'])) $sandbox[] = $a; else $real[] = $a;
+        if (!empty($a['metadata']['isSandbox'])) $sandbox[(string)($a['_id'] ?? '')] = $a; else $real[] = $a; // رقم التجربة مشترك، فيظهر مع كل اتصال: يُعرض مرة
     }
+    $GLOBALS['wa_sbx'] = array_map('strval', array_keys($sandbox)); $sandbox = array_values($sandbox);
     return acc_filter(array_merge($real, $sandbox)); // العضو المقيّد بحسابات لا يرى ولا يرسل من غيرها
 }
 
@@ -169,7 +170,7 @@ function wa_mapping_fields(string $prefix, int $max = WA_MAX_VARS, array $old = 
         foreach ($fields as $k => $l) {
             $h .= '<option value="' . $k . '"' . (($old[$i]['field'] ?? '') === $k ? ' selected' : '') . '>' . e($l) . '</option>';
         }
-        $h .= '</select><input name="' . e($prefix) . '[' . $i . '][value]" maxlength="300" value="' . e((string)($old[$i]['value'] ?? '')) . '" class="input !mt-0 flex-1 min-w-[10rem] wa-custom' . (($old[$i]['field'] ?? '') === 'custom' ? '' : ' hidden') . '" aria-label="' . e(t('القيمة')) . '" placeholder="' . e(t('القيمة')) . '"></div>';
+        $h .= '</select><input name="' . e($prefix) . '[' . $i . '][value]" data-kb-snips maxlength="300" value="' . e((string)($old[$i]['value'] ?? '')) . '" class="input !mt-0 flex-1 min-w-[10rem] wa-custom' . (($old[$i]['field'] ?? '') === 'custom' ? '' : ' hidden') . '" aria-label="' . e(t('القيمة')) . '" placeholder="' . e(t('القيمة')) . '"></div>';
     }
     return $h . '</div>';
 }

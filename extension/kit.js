@@ -38,7 +38,7 @@
   function drag(t, tap) {
     const SNAP = 30, KEY = 'apTab'; let st = { e: 'right', o: .42 }, d = null, moved = false, raf = 0, dead = false;
     const cls = (add) => { t.classList.remove('ap-dock', 'ap-dock-left', 'ap-dock-right', 'ap-dock-top', 'ap-dock-bottom', 'ap-free', 'ap-near', 'ap-drag'); t.classList.add(...add); };
-    const at = (x, y) => Object.assign(t.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', insetInlineEnd: 'auto' });
+    const at = (x, y) => Object.assign(t.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
     function place(fly) { const W = vw(), H = vh(); t.classList.toggle('ap-fly', !!fly); cls(st.e ? ['ap-dock', 'ap-dock-' + st.e] : ['ap-free']); const w = t.offsetWidth, h = t.offsetHeight; let x, y;
       if (st.e === 'right' || st.e === 'left') { x = st.e === 'right' ? W - w : 0; y = clamp(st.o * H - h / 2, 0, H - h); }
       else if (st.e) { y = st.e === 'bottom' ? H - h : 0; x = clamp(st.o * W - w / 2, 0, W - w); }

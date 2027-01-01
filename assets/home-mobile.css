@@ -1,0 +1,23 @@
+/* تحسينات الجوال للصفحة الرئيسية وحدها. لا أثر لها على الشاشات الواسعة */
+.hn-ml,.hn-cta,.hn-all,.hn-mn{display:none}
+@media(max-width:860px){
+.hn-sec{padding-block:3.2rem}.hn-lead{margin-bottom:1.4rem}.hn-nets{margin-top:2.6rem}.hn-nets .hn-w{padding-block:2.2rem}
+.hn :is(select,textarea,input:not([type=range])){font-size:16px}
+/* القائمة: أقسام الصفحة والخدمات واللغة والمظهر */
+.hn-dk{display:none}.hn-mn{display:inline}.hn-mega{grid-template-columns:1fr 1fr;gap:.2rem;max-height:calc(100dvh - 70px);overscroll-behavior:contain}.hn-mega small{display:none}.hn-mega>a{align-items:center;min-height:48px;padding:.5rem .6rem;gap:.6rem;font-size:.92rem}.hn-mega>a .hn-i{margin-top:0}.hn-ml{display:contents}.hn-ml a{display:flex;align-items:center;min-height:48px;padding:.5rem .6rem;font-weight:600;font-size:.92rem}.hn-mp{grid-column:1/-1}.hn-ml::before{content:"";grid-column:1/-1;height:1px;background:var(--ln)}
+/* المثال التفاعلي */
+.hn-climb button{height:64px}.hn-win{min-height:0}.hn-main{min-height:400px}.hn-win ol li:not(.on),.hn-win aside:not(:has(li.on)) :is(h3,ol){display:none}.hn-win aside{padding:1.1rem 1.2rem}.hn-win ol{margin:.8rem 0 .3rem}
+/* المحتوى */
+.hn-stu .hn-seg{display:grid;grid-template-columns:1fr 1fr}.hn-stu .hn-seg button{justify-content:center}.hn-stu h3{margin-top:1.3rem}.hn-week button{min-height:68px}
+.hn .amap-box{height:300px}.hn-chat{min-height:0;padding:1.2rem}.hn-col{min-height:200px}
+/* الخدمات: التصفية تكفي، فلا تتكرر الأقسام ببطاقات كبيرة */
+.hm-stack{display:none}.hn-find{margin:1.2rem 0;scroll-margin-top:76px}.hn-svc{gap:.6rem}.hn-svc li{padding:.9rem 1rem}.hn-svc:not(.all) li.xt{display:none}.hn-all:not([hidden]){display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:.8rem;border:1px solid var(--ln);border-radius:12px;background:var(--card);font-weight:700}
+.hn-seg{scrollbar-width:none}.hn-seg::-webkit-scrollbar{display:none}
+/* زر ثابت بعد الخروج من أول الصفحة */
+.hn-cta{display:block;position:fixed;z-index:45;inset-inline:0;bottom:0;padding:.6rem 1rem calc(.6rem + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--ln);transition:transform .25s,visibility .25s}.hn-cta.off{transform:translateY(110%);visibility:hidden}.hn-cta .hn-b{display:grid;min-height:48px}.hn-foot{padding-bottom:5.5rem}
+}
+/* الشاشة الضيقة: الدخول في الرأس، وإنشاء الحساب في القائمة، فلا يُقص زر */
+@media(max-width:860px){.hn-ml .hn-rg2{color:var(--g);font-weight:700}}
+@media(max-width:460px){.hn-act .hn-b{display:none}.hn-logo{font-size:1.02rem}.hn-logo img{max-width:132px;object-fit:contain}.hn-act .hn-in{padding-inline:.8rem;border:1px solid var(--ln);border-radius:11px}}
+@media(min-width:461px){.hn-rg2{display:none!important}}
+@media print{.hn-cta{display:none}}

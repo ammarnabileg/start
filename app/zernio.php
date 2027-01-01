@@ -63,6 +63,10 @@ class Zernio
     public static $lastStale = false;
     /** عدد مرات استعمال نسخة قديمة منذ بداية الطلب: lastStale يخص آخر قراءة فقط */
     public static $staleN = 0;
+    /** للتحليلات: آخر نسخة محفوظة (حتى يوم) تُعرض فورًا، والصفحة تطلب الأحدث بعدها. swrAt: أقدم نسخة عُرضت */
+    public static $swr = false; public static $swrAt = 0;
+    private static function swr_ok(string $path): bool { return $path === '/v1/accounts' || self::slow_data($path); }
+    private static function slow_data(string $path): bool { return (bool)preg_match('#^/v1/(analytics|accounts/follower-stats)#', $path); }
 
     /** مدة الحفظ المؤقت بالثواني لكل نوع بيانات (القراءة بس) */
     private static function ttl(string $path): int
@@ -114,7 +118,7 @@ class Zernio
     }
 
     /** «تحديث» صريح: يتجاهل كل ما حُفظ لهذا الاتصال، ويبقى الجلب المتوازي يعمل */
-    public function freshen(): void { $this->bumpCacheGen(); }
+    public function freshen(): void { $this->bumpCacheGen(); $this->bumpSlowGen(); }
 
     private function cacheGen(): string
     {
@@ -127,6 +131,22 @@ class Zernio
     {
         $dir = self::cacheDir();
         if ($dir) @file_put_contents($dir . '/gen_' . sha1($this->key), (string)microtime(true), LOCK_EX);
+    }
+
+    /** ملف النسخة المحفوظة. الإحصائيات لا يغيّرها رد أو تعليق: جيلها يتغير مع التحديث الصريح وتغيير الحسابات فقط */
+    private function cacheFile(string $dir, string $path, array $q): string
+    {
+        $s = self::slow_data($path); $g = $s ? 's' . (string)@file_get_contents($dir . '/gens_' . sha1($this->key)) : $this->cacheGen() . $this->pathGen($path);
+        $h = sha1($this->key . '|' . $g . '|' . $path . '?' . http_build_query($q));
+        return $dir . '/' . substr($h, 0, 2) . '/' . $h . ($s ? '.s.json' : '.json');
+    }
+    private function bumpSlowGen(): void { if ($dir = self::cacheDir()) @file_put_contents($dir . '/gens_' . sha1($this->key), (string)microtime(true), LOCK_EX); }
+    /** كل هذه القراءات محفوظة (ولو قديمة)؟ فتُعرض الصفحة بلا انتظار */
+    public function hasSaved(array $reqs): bool
+    {
+        if (!($dir = self::cacheDir())) return false;
+        foreach ($reqs as [$path, $q]) { $q = array_filter($q, function ($v) { return $v !== null && $v !== ''; }); ksort($q); $f = $this->cacheFile($dir, $path, $q); if (!is_file($f) || filemtime($f) <= time() - (self::swr_ok($path) ? 86400 : self::ttl($path))) return false; }
+        return true;
     }
 
     /** جيل قوائم المحادثات وحدها: تعليم محادثة مقروءة يغيّر عدّادها فقط، فلا تُقرأ الحسابات والتصنيفات من جديد */
@@ -146,11 +166,10 @@ class Zernio
         if ($ttl > 0 && ($dir = self::cacheDir())) {
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; });
             ksort($q);
-            $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
-            $cacheFile = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
-            if (!self::$noCache && is_file($cacheFile) && filemtime($cacheFile) > time() - $ttl) {
+            $cacheFile = $this->cacheFile($dir, $path, $q); $mt0 = is_file($cacheFile) ? (int)filemtime($cacheFile) : 0; $old = $mt0 <= time() - $ttl;
+            if (!self::$noCache && $mt0 && (!$old || self::$swr && self::swr_ok($path) && $mt0 > time() - 86400)) {
                 $hit = json_decode((string)@file_get_contents($cacheFile), true);
-                if (is_array($hit)) { if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $hit; }
+                if (is_array($hit)) { if ($old) self::$swrAt = self::$swrAt ? min(self::$swrAt, $mt0) : $mt0; if (strpos($path, '/v1/ads/') === 0) { $mt = (int)filemtime($cacheFile); self::$oldest = self::$oldest ? min(self::$oldest, $mt) : $mt; } return $hit; }
             }
         }
         if ($method === 'GET' && $ttl > 0) self::miss();
@@ -168,6 +187,7 @@ class Zernio
         }
         if ($method !== 'GET') {
             $this->bumpCacheGen(); // اتعمل تغيير: الكاش القديم مبقاش صالح
+            if (preg_match('#^/v1/(accounts|connect|profiles)#', $path)) $this->bumpSlowGen();
         } elseif ($cacheFile) {
             @mkdir(dirname($cacheFile), 0750, true);
             $tmp = $cacheFile . '.' . getmypid() . '.tmp';
@@ -182,29 +202,30 @@ class Zernio
      * بعدها الطلبات العادية بتلاقيهم جاهزين، فوقت الصفحة = أبطأ طلب بس مش مجموعهم.
      * $reqs = [[path, query], ...]
      */
-    public function prefetch(array $reqs, int $timeout = 15): ?array
+    public function prefetch(array $reqs, int $timeout = 15): ?array { $r = self::prefetchMany([[$this, $reqs]], $timeout); return $r === null ? null : $r[0]; }
+    /** القراءات نفسها لأكثر من اتصال في دفعة واحدة: $lists = [[عميل، قراءات], ...]. تعيد مفاتيح الجاهز لكل عميل */
+    public static function prefetchMany(array $lists, int $timeout = 15): ?array
     {
-        $ok = []; // مفاتيح $reqs الجاهزة في الكاش بعد الجلب؛ null = لا جلب مسبق هنا
+        $oks = array_fill(0, count($lists), []); // مفاتيح $reqs الجاهزة في الكاش بعد الجلب؛ null = لا جلب مسبق هنا
         if (defined('DEMO_MODE') && DEMO_MODE) return null; // الديمو: الطلبات العادية بتروح للمحاكي مباشرة
         if (self::$noCache || self::isSlow() || !function_exists('curl_multi_init') || !($dir = self::cacheDir())) return null;
         $mh = curl_multi_init(); $jobs = [];
-        foreach ($reqs as $rk => $r) {
+        foreach ($lists as $li => [$me, $reqs]) foreach ($reqs as $rk => $r) {
             [$path, $query] = $r + [1 => []]; $ttl = self::ttl($path); if ($ttl <= 0) continue;
             $q = array_filter($query, function ($v) { return $v !== null && $v !== ''; }); ksort($q);
-            $h = sha1($this->key . '|' . $this->cacheGen() . $this->pathGen($path) . '|' . $path . '?' . http_build_query($q));
-            $f = $dir . '/' . substr($h, 0, 2) . '/' . $h . '.json';
-            if (is_file($f) && filemtime($f) > time() - $ttl) { $ok[] = $rk; continue; } // جاهز في الكاش
+            $f = $me->cacheFile($dir, $path, $q);
+            if (is_file($f) && filemtime($f) > time() - (self::$swr && self::swr_ok($path) ? 86400 : $ttl)) { $oks[$li][] = $rk; continue; } // جاهز في الكاش
             self::miss();
             $ch = net_curl_init(self::base() . $path . ($q ? '?' . http_build_query($q) : ''));
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => $timeout, CURLOPT_CONNECTTIMEOUT => 6,
-                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->key, 'Accept: application/json']]);
-            curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f, $rk];
+                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $me->key, 'Accept: application/json']]);
+            curl_multi_add_handle($mh, $ch); $jobs[] = [$ch, $f, $rk, $li];
         }
         if ($jobs) {
             $sp = sess_pause();
             do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
             sess_resume($sp);
-            foreach ($jobs as [$ch, $f, $rk]) {
+            foreach ($jobs as [$ch, $f, $rk, $li]) {
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $raw = curl_multi_getcontent($ch);
                 if ($code === 0 && $raw === '' && (curl_getinfo($ch, CURLINFO_TOTAL_TIME) >= 14)) self::markSlow(); // اتأخر لحد الحد: الخدمة بطيئة، باقي الطلبات ماتستناش
                 // الأخطاء مابتتحفظش: الطلب العادي بعدين هيجربها ويتعامل مع الخطأ زي الأول
@@ -212,13 +233,13 @@ class Zernio
                 if ($code === 422 && strpos((string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL), '/v1/ads/accounts?') !== false && preg_match('/ads\b.{0,20}not connected|connect .{0,30}\bads\b.{0,10}first/i', (string)$raw)) { $code = 200; $raw = '{"accounts":[]}'; }
                 if ($code >= 200 && $code < 300 && is_array($d = json_decode((string)$raw, true))) {
                     @mkdir(dirname($f), 0750, true); $tmp = $f . '.' . getmypid() . '.tmp';
-                    if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false && @rename($tmp, $f)) $ok[] = $rk;
+                    if (@file_put_contents($tmp, json_encode($d, JSON_UNESCAPED_UNICODE)) !== false && @rename($tmp, $f)) $oks[$li][] = $rk;
                 }
                 curl_multi_remove_handle($mh, $ch); curl_close($ch);
             }
         }
         curl_multi_close($mh);
-        return $ok;
+        return $oks;
     }
 
     /**
@@ -312,7 +333,7 @@ class Zernio
         $dir = self::cacheDir();
         if (!$dir) return;
         foreach (glob($dir . '/*/*.json') ?: [] as $f) {
-            if (@filemtime($f) < time() - 3600) @unlink($f);
+            if (@filemtime($f) < time() - (substr($f, -7) === '.s.json' ? 86400 : 3600)) @unlink($f);
         }
     }
 
@@ -802,8 +823,8 @@ class ZernioMulti extends Zernio
             $acc = self::accountIn($path, $query, null); if ($acc !== null && ($id = $this->connectionOf($acc)) !== null) { $by[$id][$rk] = [$path, $this->q($id, $query)]; continue; }
             if (!empty($query['profileId'])) foreach ($this->profiles as $id => $p) if ($p === $query['profileId']) { $by[$id][$rk] = [$path, $query]; break; }
         }
-        $ok = []; foreach ($by as $id => $list) { $k = $this->clients[$id]->prefetch($list, $timeout); if ($k === null) return null; $ok = array_merge($ok, $k); }
-        return $ok;
+        if (!$by) return [];
+        $r = Zernio::prefetchMany(array_map(function ($id) use ($by) { return [$this->clients[$id], $by[$id]]; }, array_keys($by)), $timeout); return $r === null ? null : array_merge(...$r);
     }
 
     private function q(int $id, array $query): array

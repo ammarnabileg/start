@@ -10,7 +10,7 @@ Write every image prompt as one flowing, production-ready paragraph in this orde
 6. Lighting: key, fill and rim with direction and colour temperature in Kelvin, the quality (soft/hard), practical lights in scene, shadow direction, and reflections.
 7. Colour and grade: the brand palette as hex values from the visual DNA, which element carries the accent colour, contrast level and grade (e.g. "cool teal shadows, neutral highlights, low saturation, subtle film grain").
 8. Materials and realism: skin texture, fabric weave, metal, glass, dust or wear; natural imperfections; no plastic look.
-9. Typography: the exact 2-6 word headline in quotes, its zone, alignment, weight (e.g. bold geometric sans-serif), approximate size relative to frame, line breaks, colour and contrast, inside the safe area.
+9. Typography: the exact 2-5 word headline without any «» marks, its zone, alignment, weight (e.g. bold geometric sans-serif), approximate size relative to frame, line breaks, colour and contrast, inside the safe area.
 10. Output and exclusions: 4:5, 1080x1350, photorealistic commercial campaign quality; then the avoid list (stock-photo look, fake AI faces, extra fingers, distorted hands, futuristic dashboards, holograms, floating icons, clutter, any logo or brand name, watermarks, gibberish or extra text).
 
 Carousel slide visuals follow the same craft in compact form (concept, subject, composition with text zone, lighting, palette, typography), and all five slides share one consistent art direction, grid and type system.

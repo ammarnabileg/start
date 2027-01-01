@@ -19,7 +19,7 @@
     q.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown') { e.preventDefault(); hi(act + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); hi(act - 1); }
-      else if (e.key === 'Enter') { var v = vis()[act < 0 ? 0 : act]; if (v) { e.preventDefault(); location.href = v.href; } }
+      else if (e.key === 'Enter') { var v = vis()[act < 0 ? 0 : act]; if (v) { e.preventDefault(); v.click(); /* النقر يمر على تنبيه التعديلات غير المحفوظة */ } }
       
     });
     sw.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop.style.display !== 'none') { open(false); swBtn.focus(); } });
