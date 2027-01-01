@@ -95,7 +95,7 @@
       (d.ok || []).forEach(function (id) { var c = $('.ps-card[data-id="' + CSS.escape(id) + '"]'); sel.delete(id); cntDown(id); if (c) { c.style.transition = 'all .3s'; c.style.opacity = '0'; c.style.transform = 'scale(.95)'; setTimeout(function () { c.remove(); apply(); }, 300); } });
       return d; }); }).then(function (d) {
       var f = Object.values(d.failed || {}), n = (d.ok || []).length; bar();
-      if (f.length) toast((n ? X.q.some.replace('%s', n).replace('%s', f.length) + ' - ' : '') + f[0]); else toast(X.deleted, true);
+      if (f.length) toast((n ? X.q.some.replace('%s', n).replace('%s', f.length) + ' - ' : '') + f[0]); else toast(X.deleted + (d.back ? ' ' + X.back.replace('%s', d.back) : ''), true);
     }).catch(function (er) { toast(er.message || X.err); });
   }
   document.addEventListener('click', function (e) {

@@ -15,6 +15,7 @@ function pub_update_post(Zernio $z, string $id, array $payload, ?array $old = nu
     if ($txt && !$old) try { $old = pub_get_post($z, $id); } catch (Throwable $e) { error_log('post version not kept ' . $id . ': ' . $e->getMessage()); }
     $r = $z->request('PUT', '/v1/posts/' . rawurlencode($id), [], $payload);
     if ($txt && $old && function_exists('pver_add')) pver_add($id, $old, $payload);
+    if ($txt && function_exists('cpl_text_sync')) try { cpl_text_sync($id, $payload); } catch (Throwable $e) { error_log('plan text not synced ' . $id . ': ' . $e->getMessage()); } // المنشور عُدّل فعلًا: خطأ هنا لا يُعرض كفشل
     return $r;
 }
 

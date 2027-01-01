@@ -25,11 +25,12 @@ function ps_repost(Zernio $z, string $id, DateTime $dt): string
     return (string)(ps_create($z, $copy)['post']['_id'] ?? '');
 }
 
-/** حذف ما يخص منشورًا محذوفًا في قاعدتنا */
-function ps_forget(string $id): void
+/** حذف ما يخص منشورًا محذوفًا في قاعدتنا. يرجع عدد منشورات الخطط التي عادت مسودات */
+function ps_forget(string $id): int
 {
-    try { cpl_post_gone($id); } catch (Throwable $e) { error_log('post gone: ' . $e->getMessage()); }
+    $n = 0; try { $n = cpl_post_gone($id); } catch (Throwable $e) { error_log('post gone: ' . $e->getMessage()); }
     foreach (['post_tags', 'post_notes', 'post_evergreen'] as $tb) { try { db()->prepare("DELETE FROM $tb WHERE workspace_id = ? AND post_id = ?")->execute([(int)ws('id'), $id]); } catch (Throwable $e) {} }
+    return $n;
 }
 /** كل المنشورات حتى 2000 (للترتيب والبحث وقيد الحسابات): الصفحات تُجلب معًا. يُرجع [القائمة، الإجمالي لدى الخدمة] */
 function ps_fetch_all(Zernio $z, string $status, string $by): array
@@ -392,16 +393,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && in_array($_POST['action'] ?? 
         if ($json) { header('Content-Type: application/json'); http_response_code(403); exit(json_encode(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], JSON_UNESCAPED_UNICODE)); }
         flash('error', t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')); redirect(url('posts'));
     }
-    $ok = []; $fail = []; @ignore_user_abort(true);
+    $ok = []; $fail = []; $back = 0; @ignore_user_abort(true);
     foreach ($ids as $id) { @set_time_limit(90); $lk = false;
         if (!preg_match('/^[\w-]{1,64}$/', $id)) { $fail[$id === '' ? '-' : $id] = t('المنشور غير موجود في هذه الشركة.'); continue; }
         try { if (!($lk = ps_lock('post:' . $id))) throw new ZernioException(t('هذا المنشور قيد عملية أخرى الآن. انتظر لحظات ثم حدّث الصفحة.'));
-            ps_own($z, $id); $z->deletePost($id); log_activity('post.delete', $id); $ok[] = $id; ps_forget($id); }
-        catch (Throwable $ex) { if ($ex instanceof ZernioException && (int)$ex->status === 404 && !isset($fail[$id])) { ps_forget($id); } $fail[$id] = ps_err_w($ex); }
+            ps_own($z, $id); $z->deletePost($id); log_activity('post.delete', $id); $ok[] = $id; $back += ps_forget($id); }
+        catch (Throwable $ex) { if ($ex instanceof ZernioException && (int)$ex->status === 404 && !isset($fail[$id])) { $back += ps_forget($id); } $fail[$id] = ps_err_w($ex); }
         finally { if ($lk) ps_unlock('post:' . $id); }
     }
-    if ($json) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => $ok, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE)); }
-    $fail ? flash('error', reset($fail)) : flash('success', t('تم حذف المنشور.'));
+    if ($json) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => $ok, 'back' => $back, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE)); }
+    $fail ? flash('error', reset($fail)) : flash('success', t('تم حذف المنشور.') . ($back ? ' ' . t('عاد إلى خطته مسودة: %s.', $back) : ''));
     redirect(url('posts', array_filter(['status' => (string)($_GET['status'] ?? ''), 'view' => (string)($_GET['view'] ?? ''), 'sort' => (string)($_GET['sort'] ?? ''), 'q' => (string)($_GET['q'] ?? ''), 'n' => (int)($_GET['n'] ?? 0) > 1 ? (int)$_GET['n'] : ''])));
 }
 
@@ -934,7 +935,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         'noSel' => t('حدد منشورات الأول'), 'shiftQ' => t('تأجيل %s منشور بـ %s؟ (المنشورات اللي مش مجدولة هتتجاهل)'), 'retryQ' => t('إعادة محاولة نشر %s منشور؟'), 'whenL' => t('الميعاد'), 'pfL' => t('المنصات'), 'reason' => t('السبب'), 'media' => t('الوسائط'), 'reload' => t('بنحدّث الصفحة…'),
         'st' => ['published' => t('نُشر'), 'failed' => t('فشل'), 'scheduled' => t('مجدول'), 'pending' => t('مستني'), 'publishing' => t('قيد النشر')]],
       'past' => t('من %s'), 'future' => t('بعد %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'now' => t('الآن'),
-      'del' => t('حذف هذا المنشور نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'delN' => t('حذف المنشورات المحددة (%s) نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
+      'back' => t('عاد إلى خطته مسودة: %s.'), 'del' => t('حذف هذا المنشور نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'delN' => t('حذف المنشورات المحددة (%s) نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
       'purge' => ['bad' => t('اكتب الكلمة المطلوبة كما هي للتأكيد.'), 'ok' => t('حذف كل المجدول'), 'cancel' => t('إلغاء'), 'q' => t('هيتمسح كل المنشورات المجدولة نهائيًا ومش هتقدر ترجعهم. اكتب "احذف" عشان تأكد:'), 'word' => t('احذف'), 'run' => t('بنمسح… اتمسح %s لحد دلوقتي'), 'done' => t('حُذفت المنشورات المجدولة، وعددها: %s'), 'none' => t('مفيش منشورات مجدولة تتمسح.'), 'rl' => t('الخدمة مزدحمة قليلًا، نكمل تلقائيًا…'), 'stop' => t('إيقاف'), 'stopped' => t('توقف الحذف. حُذف حتى الآن: %s'), 'busy' => t('الخدمة مزدحمة، فتوقف الحذف. أعد المحاولة بعد دقائق. حُذف حتى الآن: %s'), 'failN' => t('منشورات تعذّر حذفها: %s'), 'lockN' => t('منشورات على حسابات لا تملك إدارتها، ولم تُحذف: %s'), 'close' => t('إغلاق')],
       'more' => t('+%s كمان'), 'newHere' => t('منشور جديد في هذا اليوم'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => array_values(array_filter([$mk ? ['n', t('منشور جديد')] : null, ['/', t('البحث')], ['v', t('قائمة / تقويم')], ['← →', t('الشهر السابق / التالي (في التقويم)')], ['j / k', t('المنشور التالي / السابق')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')], ['?', t('الاختصارات')]]))], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
