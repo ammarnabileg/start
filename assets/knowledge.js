@@ -537,7 +537,7 @@
         return { error: file.name + ': ' + K.tooBig.replace('%s', +(max / 1048576).toFixed(1)) };
       }).then(function (d) {
         if (d.error) { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = d.error; return; }
-        okAny = true; ph.className = 'rounded-xl border border-lime-200 bg-lime-50 p-3 text-sm flex items-center gap-3'; st.textContent = '✓ ' + K.bigChars.replace('%s', Number(d.chars || 0).toLocaleString('en-US'));
+        okAny = true; ph.className = 'rounded-xl border border-lime-200 bg-lime-50 p-3 text-sm flex items-center gap-3'; st.textContent = '✓ ' + K.bigChars.replace('%s', Number(d.chars || 0).toLocaleString('en-US')) + (d.note ? ' ' + d.note : '');
       }).catch(function () { bad = true; ph.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'; ph.textContent = file.name + ': ' + K.err; }).then(doneUp);
     }
   }

@@ -8,9 +8,9 @@ function cwz_favs(int $wid, int $uid): array { $j = json_decode((string)setting(
 function cwz_fav_save(int $wid, int $uid, string $name, array $d): array
 {
     $name = mb_substr(trim($name), 0, 60); if ($name === '') throw new RuntimeException(t('اكتب اسمًا للإعدادات.'));
-    $s = []; foreach (CWZ_KEYS as $k) if (isset($d[$k])) { if (is_scalar($d[$k])) $s[$k] = is_string($d[$k]) ? mb_substr($d[$k], 0, 800) : $d[$k]; elseif (is_array($d[$k])) $s[$k] = array_slice(array_values(array_map(function ($x) { return mb_substr((string)$x, 0, 150); }, array_filter($d[$k], 'is_scalar'))), 0, 30); }
-    $f = array_values(array_filter(cwz_favs($wid, $uid), function ($x) use ($name) { return ($x['n'] ?? '') !== $name; })); array_unshift($f, ['n' => $name, 's' => $s]);
-    save_setting('cpl_favs_' . $wid . '_' . $uid, json_encode($f = array_slice($f, 0, 12), JSON_UNESCAPED_UNICODE)); return $f;
+    $mx = cwz_fit_max(); $s = []; foreach (CWZ_KEYS as $k) if (isset($d[$k])) { if (is_scalar($d[$k])) $s[$k] = is_string($d[$k]) ? mb_substr($d[$k], 0, $mx[$k] ?? 800) : $d[$k]; elseif (is_array($d[$k])) $s[$k] = array_slice(array_values(array_map(function ($x) { return mb_substr((string)$x, 0, 150); }, array_filter($d[$k], 'is_scalar'))), 0, 30); }
+    $f = array_values(array_filter(cwz_favs($wid, $uid), function ($x) use ($name) { return ($x['n'] ?? '') !== $name; })); if (count($f) >= 12) throw new RuntimeException(t('لديك 12 إعدادًا محفوظًا، وهو الحد الأقصى. احذف واحدًا، أو احفظ باسم موجود لتحديثه.')); array_unshift($f, ['n' => $name, 's' => $s]);
+    save_setting('cpl_favs_' . $wid . '_' . $uid, json_encode($f, JSON_UNESCAPED_UNICODE)); return $f;
 }
 /** إعدادات خطة سابقة بصيغة المعالج */
 function cwz_from_plan(array $p): array
@@ -39,7 +39,7 @@ function cwz_missing(array $k, bool $logo, int $svc): array
 function cwz_topic_clean(array $f, array $old = []): array
 {
     foreach (['title' => 300, 'angle' => 300, 'service' => 150, 'audience' => 150] as $k => $mx) if (isset($f[$k]) && is_scalar($f[$k])) $old[$k] = mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)$f[$k])), 0, $mx);
-    if (trim((string)($old['title'] ?? '')) === '') throw new RuntimeException(t('اكتب عنوان الفكرة.')); return $old;
+    if (!preg_match('/[\p{L}\p{N}]/u', (string)($old['title'] ?? ''))) throw new RuntimeException(t('اكتب عنوان الفكرة.')); return $old;
 }
 function cwz_topic_save(array $it, array $f): void { db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ? AND linkedin IS NULL')->execute([json_encode(cwz_topic_clean($f, (array)$it['topic']), JSON_UNESCAPED_UNICODE), $it['id'], (int)ws('id')]); }
 function cwz_topic_add(array $p, array $f): int
@@ -92,6 +92,29 @@ function cwz_alt(array $it): string
     $h = trim((string)preg_replace('/\s+/u', ' ', str_replace(['«', '»'], '', (string)($it['headline'] ?? '')))); $t = trim((string)($it['topic']['title'] ?? ''));
     return mb_substr($h !== '' && $t !== '' && $h !== $t ? $h . '. ' . $t : ($h !== '' ? $h : $t), 0, 300);
 }
+const CPL_RUN_MAX = 3;
+/** الخطط الجارية لهذا العضو. يرجع نص الرفض، أو نصًا فارغًا */
+function cpl_run_cap(int $except = 0): string
+{
+    $q = db()->prepare("SELECT id FROM cp_plans WHERE workspace_id = ? AND user_id = ? AND status = 'generating' AND id <> ?"); $q->execute([(int)ws('id'), (int)(current_user()['id'] ?? 0), $except]);
+    $n = count(array_filter($q->fetchAll(PDO::FETCH_COLUMN), function ($i) { return !cpl_held((int)$i); }));
+    return $n >= CPL_RUN_MAX ? t('لديك %s خطط قيد الكتابة الآن، وهذا هو الحد. انتظر حتى تكتمل إحداها أو أوقفها، ثم ابدأ خطة جديدة.', CPL_RUN_MAX) : '';
+}
+/** منشئ الخطة غادر الشركة أو توقف حسابه */
+function cpl_orphan(array $p): bool { return (int)($p['user_id'] ?? 0) > 0 && !media_share_alive(['workspace_id' => (int)$p['workspace_id'], 'created_by' => (int)$p['user_id']]); }
+/** خطة غادر منشئها: تتوقف مؤقتًا ويُبلَّغ المالك. من يكملها يصبح صاحبها */
+function cpl_orphan_stop(array $p): void
+{
+    $u = db()->prepare("UPDATE cp_plans SET status = 'paused', error = NULL WHERE id = ? AND status = 'generating'"); $u->execute([(int)$p['id']]); if (!$u->rowCount()) return;
+    cpl_log((int)$p['id'], note('أوقفنا الكتابة لأن من أنشأ الخطة لم يعد في الشركة. اضغط «أكمل من حيث توقف» إذا أردت إكمالها.'), 'warn');
+    try { $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([(int)$p['workspace_id']]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) notif_add((int)$p['workspace_id'], (int)$o, null, 'approval', ['توقفت كتابة خطة المحتوى «%s» لأن من أنشأها لم يعد في الشركة. افتح الخطة إذا أردت إكمالها.', mb_substr((string)$p['name'], 0, 120)]); } catch (Throwable $e) { error_log('plan orphan: ' . $e->getMessage()); }
+}
+/** من يكمل خطة غادر منشئها يصبح صاحبها */
+function cpl_adopt(array $p): array
+{
+    $me = (int)(current_user()['id'] ?? 0); if (!$me || !cpl_orphan($p)) return $p; db()->prepare('UPDATE cp_plans SET user_id = ? WHERE id = ? AND workspace_id = ?')->execute([$me, (int)$p['id'], (int)$p['workspace_id']]); $p['user_id'] = $me; return $p;
+}
 /** ملاحظة زميل على منشور: تُحفظ مع المنشور ولا تُنشر ولا تظهر في رابط العميل */
 function cwz_note(int $id, string $txt, int $del = -1): array
 {
@@ -105,8 +128,9 @@ function cwz_snap(array $p, bool $drafts = false): array
 {
     $g = []; $md = []; foreach (cpl_items((int)$p['id']) as $it) { if ($it['linkedin'] === null || !in_array($it['status'], cwz_shown($drafts), true)) continue; $ix = [];
         foreach (array_slice($it['media_ids'], 0, 10) as $m) { $r = media_get((int)ws('id'), (int)$m); if ($r && empty($r['deleted_at'])) { $ix[] = count($md); $md[] = ['t' => media_kind((string)$r['mime']) === 'video' ? 'video' : 'image', 'u' => '', 'id' => (int)$m]; } }
-        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'h' => (string)($it['topic']['title'] ?? ''), 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
-    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'plan' => (string)$p['name'], 'g' => $g, 'dr' => $drafts ? 1 : 0];
+        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
+    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'g' => $g, // عنوان الفكرة واسم الخطة داخليان: لا يُحفظان في رابط العميل
+         'dr' => $drafts ? 1 : 0];
 }
 function cwz_shown(bool $drafts): array { return array_merge(['approved', 'scheduled', 'queued', 'published'], $drafts ? ['draft'] : []); }
 /** ما يبقى ظاهرًا للعميل من اللقطة الآن: ما رُفض أو حُذف أو عاد مسودة بعد إنشاء الرابط يختفي هو وملفاته */

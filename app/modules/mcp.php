@@ -632,6 +632,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             if (!empty($args['dialect'])) { $in['dialect'] = (string)$args['dialect']; $in['dialect_k'] = in_array($args['dialect'], ['msa', 'saudi', 'gulf', 'emirati', 'kuwaiti', 'egyptian', 'levantine', 'maghrebi', 'white'], true) ? $args['dialect'] : 'other'; if ($in['dialect_k'] === 'other') $in['dialect_other'] = (string)$args['dialect']; }
             if ((int)$in['count'] > 200 || (int)$in['count'] < 1) return $err('count must be between 1 and 200.');
             $ck = substr(sha1('mcp_plan:' . json_encode($in)), 0, 24); if (in_array(mo_claim($ck, 600), ['s', 'd'], true)) return $err('The same content plan was started a few minutes ago. Use list_content_plans to follow it.');
+            if (($rc = cpl_run_cap()) !== '') return $err($rc);
             try { $pid = cpl_create($in); mo_end($ck, 'd'); return $text('Content plan started (id ' . $pid . '). The text generates in the background; when its status is "review" call generate_plan_media to create the images/videos. Use list_content_plans to check progress.'); }
             catch (Throwable $ex) { return $err($ex->getMessage()); }
         case 'generate_plan_media':

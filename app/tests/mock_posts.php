@@ -16,7 +16,7 @@ elseif ($u === '/v1/accounts/mxtt/tracking-tags') $r = ['tags' => [['id' => '999
 elseif (!empty($s['ads400']) && strpos($u, '/v1/ads') === 0) { $code = 400; $r = ['error' => 'boom']; }
 elseif (!empty($s['ads']) && strpos($u, '/v1/ads/') === 0) { // حملات وجماهير وهمية: cut = لكل كتابة 'do504' (تُنفَّذ ثم تنقطع) أو 'no504' أو رقم خطأ
     $A = &$s['ads']; $f = ''; if ($m !== 'GET') { $zzz = (int)($A['slow'] ?? 0); if (!empty($A['cut'])) $f = (string)array_shift($A['cut']); $s['log'][] = "$m $u $f"; } $do = $f === '' || $f === 'do504'; if ($f !== '') { $code = in_array($f, ['do504', 'no504'], true) ? 504 : (int)$f; $r = ['error' => 'mock ' . $f]; }
-    $tree = function (array $c) { return ['platformCampaignId' => $c['id'], 'campaignName' => $c['name'], 'platform' => 'facebook', 'platformAdAccountId' => $c['ac'] ?? 'act_1', 'currency' => 'USD', 'status' => $c['status'], 'budgetLevel' => 'campaign', 'campaignBudget' => ['amount' => $c['b'], 'type' => 'daily'], 'metrics' => ($c['m'] ?? []) + ['spend' => 1, 'impressions' => 5], 'adSets' => [['platformAdSetId' => 's' . $c['id'], 'adSetName' => 'ZZ set', 'status' => 'active', 'ads' => [['_id' => 'a' . $c['id'], 'name' => 'ZZ ad', 'status' => 'active', 'metrics' => []]]]]]; };
+    $tree = function (array $c) { return ['platformCampaignId' => $c['id'], 'campaignName' => $c['name'], 'platform' => 'facebook', 'platformAdAccountId' => 'act_1', 'currency' => 'USD', 'status' => $c['status'], 'budgetLevel' => 'campaign', 'campaignBudget' => ['amount' => $c['b'], 'type' => 'daily'], 'metrics' => ['spend' => 1, 'impressions' => 5], 'adSets' => [['platformAdSetId' => 's' . $c['id'], 'adSetName' => 'ZZ set', 'status' => 'active', 'ads' => [['_id' => 'a' . $c['id'], 'name' => 'ZZ ad', 'status' => 'active', 'metrics' => []]]]]]; };
     if ($u === '/v1/ads/targeting/reach-estimate') $r = ['available' => true, 'lower' => 5, 'upper' => 9];
     elseif ($u === '/v1/ads/accounts') $r = ['accounts' => [['id' => 'act_1', 'name' => 'ZZ act', 'currency' => 'USD', 'selectable' => true] + (empty($A['tz']) ? [] : ['timezoneName' => $A['tz']]), ...($A['more'] ?? [])]];
     elseif ($m === 'POST' && ($u === '/v1/ads/campaigns' || $u === '/v1/ads/create')) { // المفتاح نفسه يعيد النتيجة الأولى ولا ينشئ ثانية، كما يفعل المزوّد
@@ -59,8 +59,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     $id = $q[1]; if ($m !== 'GET') $s['log'][] = $m . ' ' . $id;
     if (!isset($s['posts'][$id])) $code = 404;
     elseif ($m === 'DELETE') unset($s['posts'][$id]);
-    elseif ($m === 'GET' && !empty($s['gone'])) { $code = (int)$s['gone']; $r = ['error' => 'mock down']; } // عطل في قراءة المنشور وحده
-    elseif ($m === 'GET') { $r = ['post' => $s['posts'][$id]]; $s['seen1'] = ($s['seen1'] ?? 0) + 1; }
+    elseif ($m === 'GET') $r = ['post' => $s['posts'][$id]];
     elseif ($m === 'PUT' && ($s['busy'] ?? 0) > 0) { $s['busy']--; $code = 429; $r = ['error' => 'rate limited']; } // زحمة مؤقتة
     elseif (($s['put'] ?? '') !== '') { $code = (int)$s['put']; $r = ['error' => 'rejected']; }
     else { if (!empty($b['queuedFromProfile']) && empty($b['scheduledFor']) && empty($s['qstuck'])) $b['scheduledFor'] = gmdate('Y-m-d\TH:00:00.000\Z', time() + 86400 * (20 + count(array_filter($s['posts'], function ($x) use ($b) { return ($x['queueId'] ?? '') === ($b['queueId'] ?? '-'); })))); elseif (!empty($s['qstuck'])) unset($b['queueId']); // الخدمة تختار أقرب موعد فارغ

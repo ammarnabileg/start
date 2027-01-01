@@ -56,6 +56,10 @@ function crf_of(int $mid): ?array
 /** مهمة صورة بأسلوب المرجع: [الطلب، الملفات المؤقتة، الوصفة]. null حين لا مرجع أو تعذّرت قراءته، فيكمل المسار المعتاد */
 function crf_job(array $p, array $it, array $j, int $wid): ?array
 {
+    try { return crf_job_do($p, $it, $j, $wid); } catch (Throwable $e) { error_log('crf_job: ' . mb_substr($e->getMessage(), 0, 200)); return null; } // تعطل خدمة النص لا يوقف دفعة الصور
+}
+function crf_job_do(array $p, array $it, array $j, int $wid): ?array
+{
     $o = cpl_opts($p); if ($j['kind'] !== 'image' || (string)($o['design_mode'] ?? 'photo') === 'layout' || (string)($o['lang_img'] ?? '') === 'none') return null;
     $ov = cpl_item_ref_override($it); $ts = cpl_style_tiles($p, $wid, $ov, 1280); if (!$ts) return null;
     $ref = $ts[((int)$it['seq'] - 1) % count($ts)]; foreach ($ts as $t) if ($t !== $ref) @unlink($t); // كل منشور يأخذ مرجعًا واحدًا، فلا تختلط الأساليب

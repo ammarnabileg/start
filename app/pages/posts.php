@@ -235,11 +235,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'week_
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use') || !can('posts.create') || !ai_connection()) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE));
     try {
-        $kb = function_exists('kb_compile') ? mb_substr(kb_compile((int)ws('id'), 'خدمات منتجات عروض جمهور'), 0, 3500) : '';
+        $kb = function_exists('kb_compile') ? mb_substr(kb_split_docs(kb_compile((int)ws('id'), 'خدمات منتجات عروض جمهور'))[0], 0, 3500) : ''; // الملفات المرفوعة تُضاف داخل حدودها في ai_with_kb بكلمات الطلب نفسها
         $se = function_exists('ps_seasons') ? implode('، ', array_map(function ($x) { return $x['n'] . ' ' . $x['d']; }, ps_seasons(date('Y-m-d'), date('Y-m-d', strtotime('+14 days'))))) : '';
         $sys = 'WEEK_IDEAS_JSON. أنت مخطط محتوى سوشيال ميديا. اكتب 7 أفكار منشورات لأسبوع واحد (فكرة لكل يوم) لنفس الشركة، متنوعة: تعليمي، شرح خدمة، سؤال للتفاعل، خلف الكواليس، نصيحة، خطأ شائع، دعوة للتواصل. اذكر عرضًا فقط إن كان موجودًا في معلومات الشركة. لا تخترع قصة عميل ولا شهادة ولا خصمًا ولا سعرًا ولا رقمًا غير مذكور في معلومات الشركة أو في الطلب. '
             . 'لكل فكرة: عنوان قصير ومسودة منشور 2-4 سطور بنفس لغة ولهجة الشركة. أعد JSON فقط: {"ideas":[{"t":"...","b":"..."}]}' . ai_country_note();
-        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
+        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . "\nنبحث عن: خدمات منتجات عروض جمهور" . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
         $txt = (string)$r['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $ideas = array_values(array_filter(array_map(function ($x) { return is_array($x) ? ['t' => mb_substr(trim((string)($x['t'] ?? '')), 0, 120), 'b' => mb_substr(trim((string)($x['b'] ?? '')), 0, 1500)] : null; }, (array)(json_decode($txt, true)['ideas'] ?? [])), function ($x) { return $x && $x['b'] !== ''; }));
         if (!$ideas) throw new ZernioException(t('لم يكن الرد بالشكل المتوقع، حاول مرة أخرى.'));

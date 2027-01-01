@@ -135,7 +135,7 @@
           tell();
           return (function next() {
             if (i > src.total) return flush(src.total).then(function () { if (i <= src.total) return next(); if (src.close) src.close(); return postRetry({ action: 'kb_big_finish', id: id, replace: o.replace || 0, method: k === 'pdf' ? (used.ocr ? 'pdfjs+ocr' : 'pdfjs') : k === 'img' ? 'ocr' : k + (used.ocr ? '+ocr' : '') }); })
-              .then(function (r) { if (!r.ok) throw hard(r.error); return { ok: true, id: r.id || id, chars: chars, method: k }; });
+              .then(function (r) { if (!r.ok) throw hard(r.error); return { ok: true, id: r.id || id, chars: chars, method: k, note: r.note || '' }; });
             stage = 'read';
             return Promise.resolve(src.unit(i, opt)).catch(function () { return ''; }).then(function (t) {
               t = K().clean(t || ''); if (t) buf += (buf ? '\n\n' : '') + t; i++; tell();
