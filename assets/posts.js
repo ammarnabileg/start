@@ -206,10 +206,12 @@
       $('#cal-title').textContent = days[0].toLocaleDateString(lang, { day: 'numeric', month: 'short' }) + ' - ' + end.toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' });
       var by = {}; filtered().forEach(function (p) { var sp = siteParts(new Date(p.at)), k = sp.y + '-' + sp.m + '-' + sp.d + '@' + sp.h; (by[k] = by[k] || []).push(p); });
       var today = key(siteNow()), now = siteNow(), rtl = document.documentElement.dir === 'rtl', order = rtl ? days.slice().reverse() : days;
+      if (isM()) { weekBox.innerHTML = '<div class="wk-l">' + days.map(function (d) { var l = dayList(key(d)), nx = new Date(d); nx.setDate(nx.getDate() + 1); // على الجوال: قائمة أيام بدل جدول الساعات
+        return '<section><h4' + (key(d) === today ? ' class="on"' : '') + '>' + esc(d.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })) + (nx > now && X.compose ? '<a href="' + esc(newAt(d)) + '" aria-label="' + esc(X.q.addDay) + '">+</a>' : '') + '</h4>' + l.map(agCard).join('') + '</section>'; }).join('') + '</div>'; return; }
       var h = '<table class="w-full table-fixed text-[11px] border-collapse"><thead class="sticky top-0 z-[2] bg-ink-50"><tr>' + (rtl ? '' : '<th class="w-14"></th>') +
         order.map(function (d) { return '<th class="wk-h' + (key(d) === today ? ' wk-today' : '') + '" dir="auto"><small>' + esc(d.toLocaleDateString(lang, { weekday: 'short' })) + '</small><b class="tabular-nums">' + d.getDate() + '</b></th>'; }).join('') + (rtl ? '<th class="w-14"></th>' : '') + '</tr></thead><tbody>';
       for (var hr = 0; hr < 24; hr++) {
-        var lbl = '<td class="align-top text-end pe-2 text-[10px] text-ink-400 tabular-nums border-t border-ink-100">' + pad(hr) + ':00</td>';
+        var lbl = '<td class="align-top text-end pe-2 text-[10px] text-ink-400 tabular-nums border-t border-ink-100">' + esc(new Date(2024, 0, 7, hr).toLocaleTimeString(lang, { hour: 'numeric' })) + '</td>';
         h += '<tr class="h-14">' + (rtl ? '' : lbl) + order.map(function (d) {
           var k = key(d) + '@' + hr, items = (by[k] || []).sort(function (a, b) { return new Date(a.at) - new Date(b.at); }), slot = new Date(d); slot.setHours(hr + 1);
           return '<td data-wday="' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '" data-hour="' + hr + '" class="wk-c align-top border-t border-s border-ink-100 p-0.5 ' + (slot < now ? 'wk-past' : 'wk-fut') + (key(d) === today ? ' wk-tc' : '') + '">' + (key(d) === today && hr === now.getHours() ? '<i class="wk-now" style="top:' + Math.round(now.getMinutes() / 60 * 100) + '%"></i>' : '') + (slot >= now && X.compose && !items.length ? '<a class="wk-add" href="' + esc(X.compose + (X.compose.indexOf('?') < 0 ? '?' : '&') + 'when=' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(hr) + ':00') + '">+</a>' : '') +
@@ -569,6 +571,7 @@
       if (d.getMonth() !== cur.getMonth() || d.getFullYear() !== cur.getFullYear()) { cur = new Date(d.getFullYear(), d.getMonth(), 1); return draw(); }
       if (grid.classList.contains('cal-m')) agenda(); cellKeys();
     });
+    function agCard(p) { return '<a href="' + esc(X.edit.replace('__ID__', encodeURIComponent(p.id))) + '" class="cal-ag cal-ev st-' + esc(p.st || 'draft') + '"><span class="flex items-center gap-1.5 text-[11px] text-ink-500"><span class="w-2 h-2 rounded-full ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="tabular-nums">' + esc(new Date(p.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: X.tz })) + '</span><span>' + esc((X.q.stL || {})[p.st] || '') + '</span><span class="ms-auto flex">' + (p.pf || []).slice(0, 3).map(function (x) { return X.icons[x] || ''; }).join('') + '</span></span><span class="cal-ag-t" dir="auto">' + esc(p.txt || '-') + '</span></a>'; }
     var mOpen = false;
     function agenda() {
       var ag = $('#cal-agenda'), on = isM() && calV !== 'week'; grid.classList.toggle('cal-m', on);
@@ -582,7 +585,7 @@
       var pr = String(selDay).split('-'), d0 = new Date(+pr[0], +pr[1] - 1, +pr[2]), list = dayList(selDay);
       var t0 = siteNow(); t0.setHours(0, 0, 0, 0);
       ag.innerHTML = '<b class="block text-sm text-ink-900">' + esc(d0.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })) + '</b>' +
-        (list.length ? list.map(function (p) { return '<a href="' + esc(X.edit.replace('__ID__', encodeURIComponent(p.id))) + '" class="cal-ag cal-ev st-' + esc(p.st || 'draft') + '"><span class="flex items-center gap-1.5 text-[11px] text-ink-500"><span class="w-2 h-2 rounded-full ' + (dot[p.st] || 'bg-ink-300') + '"></span><span class="tabular-nums">' + esc(new Date(p.at).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: X.tz })) + '</span><span>' + esc((X.q.stL || {})[p.st] || '') + '</span><span class="ms-auto flex">' + (p.pf || []).slice(0, 3).map(function (x) { return X.icons[x] || ''; }).join('') + '</span></span><span class="cal-ag-t" dir="auto">' + esc(p.txt || '-') + '</span></a>'; }).join('') : '<p class="text-xs text-ink-500">' + esc(X.q.noDay) + '</p>') +
+        (list.length ? list.map(agCard).join('') : '<p class="text-xs text-ink-500">' + esc(X.q.noDay) + '</p>') +
         (d0 >= t0 && X.compose ? '<a class="btn-ghost w-full justify-center" href="' + esc(newAt(d0)) + '">' + esc(X.q.addDay) + '</a>' : '');
     }
     var calBox = $('#ps-cal');

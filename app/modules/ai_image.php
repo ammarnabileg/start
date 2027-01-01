@@ -28,11 +28,24 @@ function img_openai_cost(string $quality, string $size): float
     return ($size === '1024x1024' ? $sq : $rect)[$quality] ?? 0.042;
 }
 
+/** يقص الصورة من المنتصف إلى النسبة المطلوبة. الفرق الأقل من 1% يُترك، وما تعذّر فتحه يعود كما هو */
+function img_crop_ratio(string $bytes, int $rw, int $rh): string
+{
+    $sz = @getimagesizefromstring($bytes); if (!$sz || $rw < 1 || $rh < 1) return $bytes; [$w, $h] = $sz; $r = $rw / $rh; if (abs($w / $h / $r - 1) < 0.01) return $bytes;
+    $nw = $w / $h > $r ? (int)round($h * $r) : $w; $nh = $w / $h > $r ? $h : (int)round($w / $r); $im = @imagecreatefromstring($bytes); if (!$im) return $bytes;
+    $c = imagecrop($im, ['x' => intdiv($w - $nw, 2), 'y' => intdiv($h - $nh, 2), 'width' => $nw, 'height' => $nh]); imagedestroy($im); if (!$c) return $bytes;
+    imagesavealpha($c, true); ob_start(); imagepng($c, null, 6); $o = (string)ob_get_clean(); imagedestroy($c); return $o !== '' ? $o : $bytes;
+}
+
+/** رمز الخطأ بعد رده إلى معناه: نفاد الرصيد عند OpenAI يصل برمز 429 أو 400، ونعامله 402 */
+function img_openai_code(int $http, $j): int { return in_array((string)($j['error']['code'] ?? ''), ['insufficient_quota', 'billing_hard_limit_reached'], true) ? 402 : $http; }
+
 /** حفظ صورة (بايتات) في مكتبة الشركة بنفس صيغة الأسماء */
 function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim = true): ?string
 {
     $dir = hf_lib_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
     if ($trim && empty($GLOBALS['img_no_trim']) && function_exists('img_trim_bands')) $bytes = img_trim_bands($bytes); // تصميمات بهوامش غامقة (خطة المحتوى) مايتقصّش منها
+    if (!empty($GLOBALS['img_crop'])) $bytes = img_crop_ratio($bytes, (int)$GLOBALS['img_crop'][0], (int)$GLOBALS['img_crop'][1]);
     $tmp = tempnam(sys_get_temp_dir(), 'oa'); file_put_contents($tmp, $bytes); $mime = (string)mime_content_type($tmp);
     $ext = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'][$mime] ?? null;
     if (!$ext || filesize($tmp) > 25 * 1048576) { @unlink($tmp); return null; }
@@ -43,6 +56,14 @@ function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim 
     return $name;
 }
 
+/** اسم الصورة المرجعية كما يراه المزوّد: لا اسم ملفنا ولا مساره */
+function img_ref_name(string $f): string { return 'ref.' . (['image/jpeg' => 'jpg', 'image/webp' => 'webp'][(string)mime_content_type($f)] ?? 'png'); }
+/** خطأ المزوّد كما يراه العضو: بلا مفاتيح ولا روابط ولا معرّف الحساب. الأصل في سجل الخادم */
+function ai_err_text(Throwable $e): string
+{
+    $m = media_err($e); $m = trim((string)preg_replace(['~\b(org|proj|req|user|acct|key|gen)[-_][\w-]{6,}~i', '~[\w.+-]+@[\w-]+\.[\w.]+~', '~\s{2,}~u'], ['', '', ' '], $m)); return $m !== '' ? $m : t('حدث خطأ، حاول مرة أخرى.');
+}
+
 /** يولّد صورة أو أكتر ويرجع أسماءها في المكتبة. بيرمي استثناء برسالة واضحة لو فشل */
 function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1, array $refs = [], string $quality = ''): array
 {
@@ -50,11 +71,11 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $size = img_openai_size($aspect); $q = in_array($quality, ['low', 'medium', 'high'], true) ? $quality : img_openai_quality(); $n = max(1, min(4, $n));
     @set_time_limit(180);
-    $refs = array_slice(array_values(array_filter($refs, 'is_file')), 0, 4);
+    $refs = array_map('media_ref_copy', array_slice(array_values(array_filter($refs, 'is_file')), 0, 4));
     if ($refs) {
         // صور مرجعية (منتج، لوجو، شخص): endpoint التعديل بياخد لحد كام صورة ويبني عليها
         $post = ['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'size' => $size, 'quality' => $q, 'n' => (string)$n];
-        foreach ($refs as $i => $f) $post['image[' . $i . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), basename($f));
+        foreach ($refs as $i => $f) $post['image[' . $i . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), img_ref_name($f));
         $ch = net_curl_init(ai_base('openai') . '/images/edits');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']], CURLOPT_POSTFIELDS => $post]);
@@ -70,9 +91,9 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
     if ($code >= 400 || !is_array($j)) {
         $msg = (string)($j['error']['message'] ?? ('HTTP ' . $code)); $codeS = (string)($j['error']['code'] ?? '');
         if ($codeS === 'moderation_blocked' || stripos($msg, 'safety') !== false) throw new RuntimeException(t('رفض OpenAI الوصف لأنه مخالف لسياسة المحتوى. جرّب وصفًا مختلفًا.'));
-        if ($code === 401) throw new RuntimeException(t('مفتاح OpenAI غير صحيح.'));
+        if ($code === 401) throw new RuntimeException(t('مفتاح OpenAI غير صحيح.'), 401);
         if (stripos($msg, 'verif') !== false) throw new RuntimeException(t('OpenAI يطلب توثيق المؤسسة (Organization verification) لاستخدام موديل الصور. وثّقها من حسابك على OpenAI ثم جرّب مرة أخرى.'));
-        throw new RuntimeException('OpenAI: ' . mb_substr($msg, 0, 300));
+        throw new RuntimeException('OpenAI: ' . mb_substr($msg, 0, 300), img_openai_code($code, $j));
     }
     $names = [];
     foreach ((array)($j['data'] ?? []) as $d) {
@@ -80,8 +101,8 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
         if ($bytes === null && !empty($d['url'])) { $r = safe_fetch((string)$d['url'], ['max' => 25 * 1048576]); $bytes = empty($r['err']) ? (string)$r['body'] : null; }
         if ($bytes) { $nm = img_lib_save_bytes($wid, $bytes, $prompt); if ($nm) $names[] = $nm; }
     }
+    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openai', $model, ['cost' => round(img_openai_cost($q, $size) * max(1, count($names)), 4), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } // رد ناجح محسوب على الحساب ولو لم تصلح صورته
     if (!$names) throw new RuntimeException(t('لم يرجع OpenAI صورة. جرّب مرة أخرى.'));
-    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openai', $model, ['cost' => round(img_openai_cost($q, $size) * count($names), 4), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} }
     return $names;
 }
 
@@ -147,7 +168,7 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_or_model($c); if ($model === '') throw new RuntimeException(t('لا يوجد موديل صور متاح على حساب OpenRouter.'));
     $parts = [['type' => 'text', 'text' => mb_substr($prompt, 0, 30000) . "\n\nAspect ratio: {$aspect}."]];
-    foreach (array_slice(array_values(array_filter($refs, 'is_file')), 0, 4) as $f) { $mime = (string)(mime_content_type($f) ?: 'image/png'); $parts[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($f))]]; }
+    foreach (array_map('media_ref_copy', array_slice(array_values(array_filter($refs, 'is_file')), 0, 4)) as $f) { $mime = (string)(mime_content_type($f) ?: 'image/png'); $parts[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($f))]]; }
     @set_time_limit(180);
     $hdr = ['Content-Type: application/json', 'Authorization: Bearer ' . $c['credentials']['api_key'], 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
     if (!$refs) {
@@ -156,8 +177,10 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
             CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'aspect_ratio' => $aspect, 'n' => 1, 'output_format' => 'png'], JSON_UNESCAPED_UNICODE)]);
         $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); $j = json_decode($raw, true); $names = [];
         if ($code < 400 && is_array($j)) foreach ((array)($j['data'] ?? []) as $d) { $bytes = !empty($d['b64_json']) ? base64_decode((string)$d['b64_json'], true) : null; if ($bytes) { $nm = img_lib_save_bytes($wid, $bytes, $prompt); if ($nm) $names[] = $nm; } }
-        if ($names) { if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } return $names; }
-        if ($code >= 400 && $code !== 404 && $code !== 405 && isset($j['error']['message'])) throw new RuntimeException('OpenRouter: ' . mb_substr((string)$j['error']['message'], 0, 300));
+        if (($names || ($code < 400 && isset($j['usage']['cost']))) && function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} }
+        if ($names) return $names;
+        if ($code < 400 && (float)($j['usage']['cost'] ?? 0) > 0) throw new RuntimeException(t('لم يرجع الموديل صورة (%s). جرّب مرة أخرى أو موديلًا آخر.', $model)); // دُفع ثمنه: لا نطلب ثانية من أنفسنا
+        if ($code >= 400 && $code !== 404 && $code !== 405 && isset($j['error']['message'])) throw new RuntimeException('OpenRouter: ' . mb_substr((string)$j['error']['message'], 0, 300), $code);
     }
     $ch = net_curl_init(ai_base('openrouter') . '/chat/completions');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15,
@@ -166,7 +189,7 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch); curl_close($ch);
     if ($raw === '' && $cerr !== '') throw new RuntimeException(net_friendly('OpenRouter', (string)$cerr));
     $j = json_decode($raw, true);
-    if ($code >= 400 || !is_array($j) || isset($j['error'])) throw new RuntimeException('OpenRouter: ' . mb_substr((string)($j['error']['message'] ?? ('HTTP ' . $code)), 0, 300));
+    if ($code >= 400 || !is_array($j) || isset($j['error'])) throw new RuntimeException('OpenRouter: ' . mb_substr((string)($j['error']['message'] ?? ('HTTP ' . $code)), 0, 300), $code >= 400 ? $code : (int)($j['error']['code'] ?? 0));
     $names = [];
     foreach ((array)($j['choices'][0]['message']['images'] ?? []) as $im) {
         $u = (string)($im['image_url']['url'] ?? ''); $bytes = null;
@@ -174,8 +197,8 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
         elseif (preg_match('~^https://~', $u)) { $r = safe_fetch($u, ['max' => 25 * 1048576]); $bytes = empty($r['err']) ? (string)$r['body'] : null; }
         if ($bytes) { $nm = img_lib_save_bytes($wid, $bytes, $prompt); if ($nm) $names[] = $nm; }
     }
+    if (function_exists('ai_log_usage') && ($names || isset($j['usage']))) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => (int)($j['usage']['prompt_tokens'] ?? 0), 'completion_tokens' => (int)($j['usage']['completion_tokens'] ?? 0)]); } catch (Throwable $e) {} }
     if (!$names) throw new RuntimeException(t('لم يرجع الموديل صورة (%s). جرّب مرة أخرى أو موديلًا آخر.', $model));
-    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => (int)($j['usage']['prompt_tokens'] ?? 0), 'completion_tokens' => (int)($j['usage']['completion_tokens'] ?? 0)]); } catch (Throwable $e) {} }
     return $names;
 }
 
@@ -197,7 +220,7 @@ function img_generate(string $prompt, string $aspect = '1:1', int $n = 1, array 
  * بيرجّع مصفوفة بنفس الترتيب: كل عنصر ['names'=>[...]] أو ['error'=>'...'].
  * للاستخدام في توليد خطط المحتوى الكبيرة. يتطلب مزوّد openai.
  */
-function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality = ''): array
+function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality = '', ?callable $on = null): array
 {
     $c = img_openai_conn(); if (!$c) throw new RuntimeException(t('اربط OpenAI أولًا من صفحة التكاملات.'), 422);
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
@@ -206,26 +229,25 @@ function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality =
     $mh = curl_multi_init(); $handles = [];
     foreach ($jobs as $i => $job) {
         $prompt = mb_substr((string)($job['prompt'] ?? ''), 0, 30000);
-        $refs = array_slice(array_values(array_filter((array)($job['refs'] ?? []), 'is_file')), 0, 4);
+        $refs = array_map('media_ref_copy', array_slice(array_values(array_filter((array)($job['refs'] ?? []), 'is_file')), 0, 4));
         $ch = net_curl_init();
         if ($refs) {
             $post = ['model' => $model, 'prompt' => $prompt, 'size' => $size, 'quality' => $q, 'n' => '1'];
-            foreach ($refs as $k => $f) $post['image[' . $k . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), basename($f));
+            foreach ($refs as $k => $f) $post['image[' . $k . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), img_ref_name($f));
             curl_setopt_array($ch, [CURLOPT_URL => ai_base('openai') . '/images/edits', CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key], CURLOPT_POSTFIELDS => $post]);
         } else {
             curl_setopt_array($ch, [CURLOPT_URL => ai_base('openai') . '/images/generations', CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $key], CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'prompt' => $prompt, 'size' => $size, 'quality' => $q, 'n' => 1], JSON_UNESCAPED_UNICODE)]);
         }
         $handles[$i] = $ch; curl_multi_add_handle($mh, $ch);
     }
-    $run = null; do { curl_multi_exec($mh, $run); curl_multi_select($mh, 1.0); } while ($run > 0);
-    $out = [];
-    foreach ($handles as $i => $ch) {
+    $out = []; // كل رد يُعالج ويُسلّم إلى $on لحظة وصوله، لا بعد أبطئها
+    $one = function ($i, $ch) use (&$out, $mh, $jobs, $wid, $model, $q, $size, $on) {
         $raw = (string)curl_multi_getcontent($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $cerr = curl_error($ch);
         curl_multi_remove_handle($mh, $ch); curl_close($ch);
         $j = json_decode($raw, true);
         if (($raw === '' && $cerr !== '') || $code >= 400 || !is_array($j)) {
             $msg = is_array($j) ? (string)($j['error']['message'] ?? ('HTTP ' . $code)) : ($cerr !== '' ? net_friendly('OpenAI', $cerr) : ('HTTP ' . $code));
-            $out[$i] = ['error' => mb_substr('OpenAI: ' . $msg, 0, 300)]; continue;
+            $out[$i] = ['error' => mb_substr('OpenAI: ' . $msg, 0, 300), 'code' => img_openai_code($code, $j)]; return;
         }
         $prompt = (string)($jobs[$i]['prompt'] ?? '');
         $names = [];
@@ -236,7 +258,14 @@ function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality =
         }
         if ($names) { $out[$i] = ['names' => $names]; if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openai', $model, ['cost' => round(img_openai_cost($q, $size) * count($names), 4), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } }
         else $out[$i] = ['error' => t('لم يرجع OpenAI صورة.')];
-    }
+        if ($on) $on($i, $out[$i]);
+    };
+    $run = null; $left = $handles;
+    do { curl_multi_exec($mh, $run);
+        while ($m = curl_multi_info_read($mh)) { $i = array_search($m['handle'], $left, true); if ($i === false) continue; $h = $left[$i]; unset($left[$i]); $one($i, $h); }
+        if ($run > 0) curl_multi_select($mh, 1.0);
+    } while ($run > 0);
+    foreach ($left as $i => $h) $one($i, $h);
     curl_multi_close($mh);
     return $out;
 }

@@ -41,13 +41,13 @@ function cim_scan(array $it, array $p, int $mid, string $head): void
         $wid = (int)ws('id'); $m = media_get($wid, $mid); if (!$m) return; $f = media_file_path($wid, $m); $sz = @getimagesize($f); if (!$sz) return;
         $o = ($it['logo'] ?? null) ?: cpl_opts($p); $box = null; $lg = function_exists('kb_logo') ? kb_logo($wid) : null;
         if ($lg && (!isset($o['logo_on']) || $o['logo_on']) && ($ls = @getimagesize(media_file_path($wid, $lg)))) $box = cpl_logo_box($o, $sz[0], $sz[1], $ls[0] / max(1, $ls[1]));
-        save_setting('cpl_img_' . (int)$it['id'], json_encode(['m' => $mid, 'q' => cim_judge(cim_words($f), $head, $box)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        cpl_x_set((int)$it['id'], 'img', json_encode(['m' => $mid, 'q' => cim_judge(cim_words($f), $head, $box)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
     } catch (Throwable $e) { error_log('cim_scan: ' . $e->getMessage()); }
 }
 /** ملاحظات الصورة الحالية بلغة العرض */
 function cim_notes(array $it): array
 {
-    if (($it['fmt'] ?? '') !== 'image' || empty($it['media_raw'][0])) return []; $s = json_decode((string)setting('cpl_img_' . (int)$it['id'], ''), true); if (!is_array($s) || (int)($s['m'] ?? 0) !== (int)$it['media_raw'][0]) return [];
+    if (($it['fmt'] ?? '') !== 'image' || empty($it['media_raw'][0])) return []; $s = json_decode((string)($it['x_img'] ?? cpl_x((int)$it['id'], 'img')), true); if (!is_array($s) || (int)($s['m'] ?? 0) !== (int)$it['media_raw'][0]) return [];
     $o = []; foreach ((array)($s['q'] ?? []) as [$k, $v]) { $v = (string)$v; $x = ['url' => t('الصورة: فيها عنوان موقع أو حساب غير حقيقي (%s)', $v), 'extra' => t('الصورة: فيها نص زائد (%s)', $v), 'twice' => t('الصورة: العنوان مكتوب مرتين'), 'word' => t('الصورة: كلمة مكررة (%s)', $v), 'diff' => t('الصورة: قد يختلف النص المكتوب عن العنوان. راجعها'), 'logo' => t('الصورة: النص تحت الشعار. حرّك الشعار أو أعد التوليد')][$k] ?? ''; if ($x !== '') $o[] = $x; }
     return $o;
 }
