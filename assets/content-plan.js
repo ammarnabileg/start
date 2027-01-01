@@ -38,15 +38,16 @@
       if (W.querySelector('[name=img_q]:checked')) d.img_q = W.querySelector('[name=img_q]:checked').value;
       if (W.querySelector('[name=aspect]:checked')) d.aspect = W.querySelector('[name=aspect]:checked').value;
       if (W.querySelector('[name=design_mode]:checked')) d.design_mode = W.querySelector('[name=design_mode]:checked').value;
+      if (W.querySelector('[name=vid_aspect]:checked')) d.vid_aspect = W.querySelector('[name=vid_aspect]:checked').value;
       if (W.querySelector('[name=layout]:checked')) d.layout = W.querySelector('[name=layout]:checked').value;
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent'].forEach(function (n) { if (W[n]) d[n] = W[n].value; }); d.video = W.video.checked; d.carousel = W.carousel.checked; d.humanize = W.humanize.checked; d.qc = W.qc ? W.qc.checked : true;
       if (W.font) d.font = (W.font.value) || 'auto';
       if (W.logo_w) { ['logo_x', 'logo_y', 'logo_w', 'logo_op'].forEach(function (n) { d[n] = +W[n].value; }); ['logo_tint', 'logo_plate'].forEach(function (n) { d[n] = (W.querySelector('[name=' + n + ']:checked') || {}).value; }); d.logo_on = W.logo_on.checked; } return d; }
     var dl = ls(key), ds = C.wizDraft || null, wzT = null, dr = dl && ds ? ((+dl._t || 0) >= (+ds._at || 0) * 1000 ? dl : ds) : (dl || ds); // الأحدث من مسودة الجهاز ومسودة الخادم
     // الجوال: أقسام الخطوة الرابعة الاختيارية مطوية حتى يفتحها المستخدم
-    if (window.matchMedia('(max-width:640px)').matches) { [].forEach.call(document.querySelectorAll('section[data-step="3"] > div'), function (d) {
+    { [].forEach.call(document.querySelectorAll('section[data-step="3"] > div'), function (d) {
       if (d.children.length < 2 || d.querySelector('h2,h3') === d.firstElementChild || d.querySelector(':scope > h2, :scope > h3')) return; var h = d.firstElementChild;
-      d.classList.add('cpl-fold'); if (!d.querySelector('#cp-dmode')) d.classList.add('shut'); h.setAttribute('role', 'button'); h.setAttribute('tabindex', '0');
+      d.classList.add('cpl-fold'); if (!d.querySelector('#cp-dmode,[name=aspect]') && (innerWidth <= 640 || !d.querySelector('#cp-refs'))) d.classList.add('shut'); h.setAttribute('role', 'button'); h.setAttribute('tabindex', '0');
       var tg = function (e) { if (e.target.closest('input,select,textarea,a,button')) return; d.classList.toggle('shut'); };
       h.addEventListener('click', tg); h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.classList.toggle('shut'); } }); }); }
     function applyDraft(dr, quiet) {
@@ -63,6 +64,7 @@
       if (dr.aspect) $$('[name=aspect]', W).forEach(function (x) { x.checked = x.value === dr.aspect; });
       if (dr.design_mode) $$('[name=design_mode]', W).forEach(function (x) { x.checked = x.value === dr.design_mode; });
       if (dr.layout) $$('[name=layout]', W).forEach(function (x) { x.checked = x.value === dr.layout; });
+      if (dr.vid_aspect) $$('[name=vid_aspect]', W).forEach(function (x) { x.checked = x.value === dr.vid_aspect; });
       if (dr.pf) $$('[name=pf]', W).forEach(function (x) { x.checked = dr.pf.indexOf(x.value) >= 0; });
       if (!quiet) toast(T.draftRestored, 'info');
     }
@@ -186,7 +188,8 @@
         + '<div style="position:absolute;inset:0;background:radial-gradient(60% 50% at 70% 24%,rgba(255,255,255,.16),transparent 70%)"></div>'
         + '<div style="position:absolute;inset-inline:0;bottom:0;height:55%;background:linear-gradient(0deg,rgba(6,18,12,.82),transparent)"></div>'
         + (pr ? '<img src="' + esc(pr.thumb) + '" alt="" style="position:absolute;left:25%;top:20%;width:50%;height:42%;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,.45))">' : '') + logo
-        + '<div style="position:absolute;inset-inline:9%;bottom:9%;text-align:' + (hr ? 'right;direction:rtl' : 'left;direction:ltr') + ';font-weight:900;font-size:26px;line-height:1.4;' + fill + fxCss + '">' + esc(head) + '</div>'
+        + (d.design_mode === 'layout' && d.layout !== 'full' ? '<span class="cpz-ly cpz-ly-' + esc(d.layout || 'auto') + ' cpz-big"><i></i></span>' : '')
+        + '<div style="position:absolute;inset-inline:9%;' + (d.design_mode === 'layout' && /^(top_band)$/.test(d.layout || '') ? 'top:7%' : 'bottom:9%') + ';text-align:' + (hr ? 'right;direction:rtl' : 'left;direction:ltr') + ';font-weight:900;font-size:26px;line-height:1.4;' + fill + fxCss + '">' + esc(head) + '</div>'
         + '</div>';
       var est = $('#cp-est');
       if (est) {
@@ -294,6 +297,8 @@
     if (fsel) fsel.addEventListener('change', function () { fontPrev(); saveDraft(); });
     if (fxsel) fxsel.addEventListener('change', function () { fontPrev(); saveDraft(); });
     fontPrev();
+    var va = $('#cpz-va'), vaS = function () { if (va) va.hidden = !W.video.checked; }; W.addEventListener('change', vaS); vaS();
+    var pvB = $('#cpz-pvb'), side = $('.cpw-side'); if (pvB && side) pvB.addEventListener('click', function () { var on = side.classList.toggle('cpz-open'); pvB.setAttribute('aria-expanded', on); previewMock(collect()); });
     if (window.CPWiz) CPWiz.start({ W: W, C: C, esc: esc, fmt: fmt, ask: ask, post: post, toast: toast, collect: collect, save: saveDraft, okStep: okStep, last: nSteps - 1,
       show: show, apply: function (s) { applyDraft(s, true); syncDMode(); syncPresets(); fontPrev(); dial(); lprev(); lthumb(); saveDraft(); previewMock(collect()); }, clear: function () { clearTimeout(wzT); ls(key, null); try { sessionStorage.removeItem(key + '_s'); } catch (e) {} return post({ action: 'wizdraft', data: '' }); } });
     W.addEventListener('submit', function (e) {
@@ -492,6 +497,7 @@
       + tabs.map(function (x) { return '<div class="cpx-pane' + (x[0] === cur ? ' on' : '') + '" role="tabpanel" id="cpp-' + it.id + '-' + x[0] + '" aria-labelledby="cpt-' + it.id + '-' + x[0] + '" data-cpx-pane="' + x[0] + '">' + block(x[0] === 'image_prompt' && it.headline ? x[1] + ' - «' + it.headline + '»' : x[1], x[2], x[0], it, x[3]) + '</div>'; }).join('');
     if ((it.carousel || []).length) h += '<details class="cpx-car"' + (det[it.id + ':cpx-car'] ? ' open' : '') + '><summary><span>' + esc(T.carL) + ' (' + it.carousel.length + ')</span>' + (C.canAi && ['draft', 'approved'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="cpx-link ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="cpx-slides">'
       + it.carousel.map(function (s, i) { return '<li><small>' + (i + 1) + ' · ' + esc(s.role) + '</small><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span></li>'; }).join('') + '</ol></details>';
+    if (window.CPCard) h += CPCard.tools(it, { C: C, T: T, esc: esc, fmt: fmt, uic: uic, post: post, ask: ask, toast: toast, murl: murl, copy: copyText, root: list, reload: load, old: prevIds.indexOf(it.id) >= 0, set: function (id, o) { var x = items.find(function (i) { return i.id === id; }); if (x) Object.assign(x, o); return x; }, paint: paint });
     h += media + (canFold() ? '<button type="button" class="cpx-more" data-cpx-more aria-expanded="' + !fold + '">' + esc(fold ? T.unfold : T.fold) + '</button>' : '') + '</div></div><footer class="cpx-foot">';
     if (st === 'draft' || st === 'rejected') h += '<button type="button" data-st="approved" class="cpx-btn cpx-ok">✓ ' + esc(T.toBankOne) + '</button>';
     if (st === 'draft' || st === 'approved') h += '<button type="button" data-st="rejected" class="cpx-btn">' + esc(T.reject) + '</button>';

@@ -165,6 +165,7 @@ function cpl_create(array $in): int
         'img_q' => in_array($in['img_q'] ?? '', ['medium', 'high'], true) ? (string)$in['img_q'] : 'high',
         'style' => array_key_exists((string)($in['style'] ?? 'auto'), cpl_styles()) ? (string)($in['style'] ?? 'auto') : 'auto',
         'aspect' => in_array($in['aspect'] ?? '', ['4:5', '1:1', '9:16', '16:9'], true) ? (string)$in['aspect'] : '4:5',
+        'vid_aspect' => ($in['vid_aspect'] ?? '') === '16:9' ? '16:9' : '9:16',
         'design_mode' => in_array($in['design_mode'] ?? '', ['photo', 'layout', 'ai'], true) ? (string)$in['design_mode'] : 'ai',
         'layout' => array_key_exists((string)($in['layout'] ?? 'full'), cpl_layouts()) ? (string)($in['layout'] ?? 'full') : 'full',
         'topics_first' => !isset($in['topics_first']) || !empty($in['topics_first']),
@@ -718,7 +719,7 @@ function cpl_do_fix(array $p, array $it): void
 }
 
 /** إعادة توليد حقل واحد فقط (عنوان/LinkedIn/X/برومبت صورة) دون المساس ببقية المنشور - توفير استهلاك. */
-function cpl_regen_field(int $itemId, string $field): ?array
+function cpl_regen_field(int $itemId, string $field, string $how = ''): ?array
 {
     $allow = ['headline' => 120, 'linkedin' => 6000, 'x' => 600, 'image_prompt' => 8000];
     if (!isset($allow[$field])) return null;
@@ -727,6 +728,7 @@ function cpl_regen_field(int $itemId, string $field): ?array
     $ctx = ['topic' => $it['topic'], 'current_headline' => $it['headline'], 'current_linkedin' => $it['linkedin'], 'current_x' => $it['x']];
     $sys = "CONTENT_FIELD_JSON\n" . cpl_rules($p) . "\n\nRegenerate ONLY {$label} for this post - a fresh, clearly different, better version. Keep it consistent with the topic, audience, language and brand. Do NOT change anything else."
         . "\nReturn ONLY JSON: {\"" . $field . "\":\"...\"}.";
+    if ($how !== '') $sys = "CONTENT_FIELD_JSON\n" . cpl_rules($p) . "\n\nEdit ONLY {$label} of this post with ONE change: {$how} Keep the same facts, offer, language, dialect and hashtags unless the change requires otherwise.\nReturn ONLY JSON: {\"" . $field . "\":\"...\"}.";
     $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nPost context:\n" . json_encode($ctx, JSON_UNESCAPED_UNICODE)]], 4000, 'cp_edit');
     $j = kb_parse_json((string)($r['text'] ?? '')); $v = trim((string)($j[$field] ?? '')); if ($v === '') return null;
     if (in_array($field, ['headline', 'linkedin', 'x'], true)) { $v = ai_strip_dashes($v); $v = (string)(cck_post([$field => $v], cpl_opts($p))[$field] ?? $v); }
@@ -823,6 +825,7 @@ function cpl_delete_plan(int $pid, ?int &$gone = null, ?int &$left = null): bool
     if ($left) db()->prepare('UPDATE cp_plans SET status = "done", stage = "done", cnt = ? WHERE id = ?')->execute([$left, $pid]);
     else { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ?')->execute([$pid]); db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); }
     if ($own) db()->commit(); } catch (Throwable $e) { if ($own && db()->inTransaction()) db()->rollBack(); throw $e; }
+    if (!$left && function_exists('ppv_forget')) ppv_forget('cp' . $pid); // روابط العميل تتوقف مع الخطة
     return true;
 }
 
@@ -946,7 +949,8 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
         $platforms[] = $item;
     }
     $p = ['content' => (string)$it['linkedin'], 'platforms' => $platforms, 'timezone' => site_timezone()];
-    foreach ($it['media_ids'] as $mid) $p['mediaItems'][] = ['type' => media_kind((string)(media_get((int)ws('id'), $mid)['mime'] ?? '')) === 'video' ? 'video' : 'image', 'url' => media_public_url($z, (int)ws('id'), $mid, 'content_bank', (string)$it['id'])];
+    $alt = cwz_alt($it); foreach ($it['media_ids'] as $mid) $p['mediaItems'][] = ['type' => media_kind((string)(media_get((int)ws('id'), $mid)['mime'] ?? '')) === 'video' ? 'video' : 'image', 'url' => media_public_url($z, (int)ws('id'), $mid, 'content_bank', (string)$it['id'])];
+    if ($alt !== '') foreach ($p['mediaItems'] ?? [] as $i => $m) if ($m['type'] === 'image') $p['mediaItems'][$i]['altText'] = $alt; // وصف الصورة لقارئات الشاشة
     if (!empty($p['mediaItems'])) { foreach ($p['platforms'] as &$pl) if (!empty($pl['platformSpecificData']['threadItems'])) $pl['platformSpecificData']['threadItems'][0]['mediaItems'] = array_slice($p['mediaItems'], 0, 4); unset($pl); }
     if ($mode['type'] === 'now') $p['publishNow'] = true;
     elseif ($mode['type'] === 'queue') pub_queue_use($z, $p, current_profile_id($z));
@@ -2033,7 +2037,7 @@ function cpl_jobs_tick(int $planId): bool
         try {
             $prompt = cpl_job_prompt($p, $it, $j);
             if ($j['kind'] === 'video') {
-                $vid = vid_or_start($prompt, '9:16'); db()->prepare('UPDATE cp_jobs SET ext_id = ? WHERE id = ?')->execute([$vid, $j['id']]);
+                $vid = vid_or_start($prompt, (string)(cpl_opts($p)['vid_aspect'] ?? '9:16')); db()->prepare('UPDATE cp_jobs SET ext_id = ? WHERE id = ?')->execute([$vid, $j['id']]);
                 cpl_log($planId, note('بدأ توليد الفيديو للمنشور %s، وسنتابعه حتى يكتمل (قد يستغرق دقائق).', $it['seq']));
             } else {
                 $GLOBALS['img_no_trim'] = true;
