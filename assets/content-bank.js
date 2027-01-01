@@ -154,7 +154,15 @@
   });
   // رفع متتابع (واحد ورا التاني): لو النت فصل في النص، اللي اترفع بيفضل محفوظ
   var upX = null, upOff = false;
-  function postUp(d, file, onp) { return new Promise(function (res, rej) { var fd = new FormData(); fd.append('_csrf', C.csrf); for (var k in d) fd.append(k, d[k]); fd.append('file', file); var x = new XMLHttpRequest(); upX = x; x.open('POST', C.url); x.withCredentials = true;
+  // الملف الكبير على قطع: واحدة بعد أخرى، والأخيرة تجمعها. الانقطاع العابر يعيد القطعة وحدها
+  function postUp(d, file, onp) {
+    if (file.size <= C.maxUp) return postOne(Object.assign({}, d), file, onp, 'file');
+    var CS = C.chunk, tot = Math.ceil(file.size / CS), id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)).replace(/[^a-z0-9]/gi, ''), i = 0, sent = 0;
+    if (file.size > 1073741824 || tot > 600) return Promise.resolve({ ok: false, error: T.upBig });
+    function one(k, tr) { var b = file.slice(k * CS, Math.min(file.size, (k + 1) * CS)); return postOne(Object.assign({}, d, { uploadId: id, index: k, total: tot, filename: file.name }), b, function (f) { onp(Math.min(1, (sent + f * b.size) / file.size)); }, 'chunk').then(function (j) { if (!j.ok) throw { j: j }; sent += b.size; return j; }).catch(function (e) { if (upOff || (e && e.j) || tr >= 2) throw e; return new Promise(function (r) { setTimeout(r, 1500 * (tr + 1)); }).then(function () { return one(k, tr + 1); }); }); }
+    return (function go() { return one(i, 0).then(function (j) { return ++i < tot ? go() : j; }); })().catch(function (e) { if (e && e.j) return e.j; throw e; });
+  }
+  function postOne(d, file, onp, fld) { return new Promise(function (res, rej) { var fd = new FormData(); fd.append('_csrf', C.csrf); for (var k in d) fd.append(k, d[k]); fd.append(fld, file); var x = new XMLHttpRequest(); upX = x; x.open('POST', C.url); x.withCredentials = true;
     x.upload.onprogress = function (e) { if (e.lengthComputable) onp(e.loaded / e.total); }; x.onload = function () { try { res(JSON.parse(x.responseText)); } catch (e) { rej(e); } }; x.onerror = x.onabort = function () { rej(new Error('net')); }; x.send(fd); }); }
   function upBox(txt, pct) { var b = document.getElementById('cb-up'); if (txt == null) { if (b) b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = 'cb-up'; b.setAttribute('role', 'status'); b.style.background = '#14231C'; b.innerHTML = '<span></span><button type="button" style="float:inline-end;text-decoration:underline;color:#fff">' + esc(T.cancel) + '</button><i><u></u></i>'; b.querySelector('button').onclick = function () { upOff = true; if (upX) upX.abort(); }; document.body.appendChild(b); } b.firstChild.textContent = txt; b.querySelector('u').style.width = Math.round(pct * 100) + '%'; }
   function upSeq(pairs) { upOff = false; var n = 0, tot = pairs.length, k = 0; (function next() { var pr = pairs.shift(); if (!pr) { upBox(null); paint(); if (n) toast(fmt(T.bulkDone, n)); return; } k++; var lab = T.uploading + ' ' + k + ' / ' + tot; upBox(lab, 0);

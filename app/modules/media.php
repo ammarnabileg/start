@@ -342,21 +342,29 @@ function media_video_thumb(int $wid, int $id, ?array $f, int $w = 0, int $h = 0)
     return $ok;
 }
 
+/** ما سُجّل من ملفات مكتبة التوليد: سطر لكل ملف بجوار الملفات، لا قائمة طويلة في جدول الإعدادات الذي تحمّله كل صفحة */
+function media_ai_done(int $wid): array
+{
+    $f = hf_lib_dir($wid) . '/.synced'; if (is_file($f)) return array_flip(file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
+    $old = array_filter((array)json_decode((string)setting('media_ai_sync_' . $wid, '[]'), true), 'is_string');
+    if (@file_put_contents($f, $old ? implode("\n", $old) . "\n" : '', LOCK_EX) !== false && $old) save_setting('media_ai_sync_' . $wid, '[]');
+    return array_flip($old);
+}
+/** يسجّل ملفًا واحدًا من مكتبة التوليد في الوسائط دون قراءة المجلد كله. false: يُعاد في المزامنة التالية */
+function media_ai_add(int $wid, string $b, ?array $done = null): bool
+{
+    $f = hf_lib_dir($wid) . '/' . basename($b); if (isset(($done ?? media_ai_done($wid))[$b]) || !is_file($f)) return false; $mime = (string)(mime_content_type($f) ?: '');
+    try { if (isset(media_types()[$mime])) media_store_path($wid, $f, 'ai-' . $b, $mime, media_ai_folder()); } catch (Throwable $e) { error_log('media_ai_add: ' . $e->getMessage()); return false; }
+    @file_put_contents(hf_lib_dir($wid) . '/.synced', $b . "\n", FILE_APPEND | LOCK_EX); return isset(media_types()[$mime]);
+}
 /** ضم صور الذكاء الاصطناعي المولدة (uploads/ai/{wid}) للمكتبة في فولدر لوحده */
 function media_ai_folder(): string { return 'AI Generated'; } // أسماء الفولدرات التلقائية إنجليزي
 function media_sync_ai(int $wid): int
 {
     if (!function_exists('hf_lib_dir')) return 0;
     $files = glob(hf_lib_dir($wid) . '/*.{png,jpg,webp,mp4}', GLOB_BRACE) ?: []; if (!$files) return 0;
-    $done = (array)json_decode((string)setting('media_ai_sync_' . $wid, '[]'), true); $n = 0;
-    foreach ($files as $f) {
-        $b = basename($f); if (in_array($b, $done, true)) continue;
-        $mime = (string)(mime_content_type($f) ?: ''); if (!isset(media_types()[$mime])) { $done[] = $b; continue; }
-        try { media_store_path($wid, $f, 'ai-' . $b, $mime, media_ai_folder()); $n++; } catch (Throwable $e) { error_log('media_sync_ai: ' . $e->getMessage()); continue; } // يتعاد المرة الجاية
-        $done[] = $b; if ($n >= 40) break;
-    }
-    $have = array_flip(array_map('basename', $files)); $done = array_values(array_filter($done, function ($x) use ($have) { return isset($have[$x]); })); // بنشيل بس اللي ملفه اتمسح
-    save_setting('media_ai_sync_' . $wid, json_encode($done));
+    $done = media_ai_done($wid); $n = 0;
+    foreach ($files as $f) if (!isset($done[basename($f)]) && media_ai_add($wid, basename($f), $done) && ++$n >= 40) break;
     return $n;
 }
 
