@@ -128,6 +128,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'import') { if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) $J(['ok' => false, 'error' => t('لم يصل الملف. اختر ملف Excel ثم أعد المحاولة.')], 422);
             if (strtolower(pathinfo((string)$_FILES['file']['name'], PATHINFO_EXTENSION)) !== 'xlsx' || (int)$_FILES['file']['size'] > 15 * 1048576) $J(['ok' => false, 'error' => t('ارفع ملف Excel بصيغة xlsx وبحجم لا يتجاوز 15 ميجا.')], 422);
             [$u, $s, $sm, $lg, $cg] = cpl_import_xlsx($pid, $_FILES['file']['tmp_name']); if ($u) log_activity('content_plan.import', '#' . $pid . ' ' . $u); $J(['ok' => true, 'updated' => $u, 'skipped' => $s + $lg + count($cg), 'why' => trim(($cg ? t('عُدّلت هنا بعد تنزيل الملف فلم نستبدلها، المنشورات: %s. نزّل الملف من جديد لتعديلها.', implode('، ', array_slice($cg, 0, 30))) . ' ' : '') . ($sm ? t('بلا تغيير: %s.', $sm) . ' ' : '') . ($lg ? t('نصوص أطول من الحد لم تُحفظ: %s.', $lg) . ' ' : '') . ($s ? t('الصفوف المتخطاة: رقمها غير موجود في هذه الخطة، أو منشورها جُدول أو نُشر، أو لم يُكتب نصه بعد.') : ''))]); }
+        if ($a === 'prevtext') { $it = cpl_item((int)($_POST['id'] ?? 0)); $pv = $it && $it['plan_id'] === $pid ? json_decode((string)setting('cpl_prev_' . (int)$it['id'], ''), true) : null; $J(is_array($pv) ? ['ok' => true, 'old' => array_map('strval', array_intersect_key(array_filter($pv, 'is_scalar'), array_flip(['linkedin', 'x', 'headline'])))] : ['ok' => false, 'error' => t('لا توجد نسخة سابقة لهذا المنشور.')], is_array($pv) ? 200 : 404); }
+        if ($a === 'note') { $it = cpl_item((int)($_POST['id'] ?? 0)); if (!$it || $it['plan_id'] !== $pid) $J(['ok' => false, 'error' => t('العنصر غير موجود.')], 404); $J(['ok' => true, 'notes' => cwz_note($it['id'], is_scalar($_POST['x'] ?? '') ? (string)($_POST['x'] ?? '') : '', isset($_POST['del']) ? (int)$_POST['del'] : -1)]); }
+        if (in_array($a, ['plinks', 'plink', 'plinkx'], true)) { if (!can('posts.manage')) $J(['ok' => false, 'error' => t('مشاركة الخطة متاحة لمن يملك صلاحية إدارة المنشورات.')], 403); $sn = cwz_snap($p); $ky = 'cp' . $pid; $u = '';
+            if ($a === 'plink') { if (!$sn['g']) $J(['ok' => false, 'error' => t('لا توجد منشورات جاهزة للمشاركة.')], 422); $u = ppv_create($sn, $ky, (int)($_POST['days'] ?? 7), (int)(current_user()['id'] ?? 0)); log_activity('post.preview_link', $ky); }
+            if ($a === 'plinkx') { ppv_revoke($ky, (int)($_POST['lid'] ?? 0)); log_activity('post.preview_revoke', $ky); }
+            $J(['ok' => true, 'url' => $u, 'n' => count($sn['g']), 'links' => ppv_list($ky, $sn)]); }
         if ($a === 'unregen') { $it = cpl_item((int)($_POST['id'] ?? 0)); $pv = $it ? json_decode((string)setting('cpl_prev_' . (int)$it['id'], ''), true) : null;
             if (!$it || $it['plan_id'] !== $pid || !is_array($pv) || (string)($pv['linkedin'] ?? '') === '' || !in_array($it['status'], ['draft', 'rejected'], true)) $J(['ok' => false, 'error' => t('لا توجد نسخة سابقة لهذا المنشور.')], 404);
             $keep = function ($k) use ($pv, $it) { return array_key_exists($k, $pv) ? (is_array($pv[$k]) ? json_encode($pv[$k], JSON_UNESCAPED_UNICODE) : $pv[$k]) : (is_array($it[$k]) ? json_encode($it[$k], JSON_UNESCAPED_UNICODE) : $it[$k]); };
@@ -164,7 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare('UPDATE cp_items SET refs = ? WHERE id = ? AND workspace_id = ?')->execute([$val, $it['id'], $wid]);
             $J(['ok' => true, 'item' => cpl_item($it['id'])]);
         }
-        if ($a === 'refield') { $it = $need(); session_write_close(); @set_time_limit(120); $r = cpl_regen_field($it['id'], (string)($_POST['field'] ?? '')); $J(['ok' => (bool)$r, 'item' => $r] + ($r ? [] : ['error' => t('لم يُرجع الذكاء الاصطناعي نصًا صالحًا. لم يتغير شيء؛ حاول مرة أخرى.')]), $r ? 200 : 422); }
+        if ($a === 'refield') { $it = $need(); session_write_close(); @set_time_limit(120); $hw = cwz_cmds()[(string)($_POST['how'] ?? '')][1] ?? ''; $r = cpl_regen_field($it['id'], (string)($_POST['field'] ?? ''), $hw); $J(['ok' => (bool)$r, 'item' => $r] + ($r ? [] : ['error' => t('لم يُرجع الذكاء الاصطناعي نصًا صالحًا. لم يتغير شيء؛ حاول مرة أخرى.')]), $r ? 200 : 422); }
         if ($a === 'docvers') { $it = $need(true, true); $st = db()->prepare('SELECT design_doc_hist FROM cp_items WHERE id = ? AND workspace_id = ?'); $st->execute([$it['id'], $wid]); $h = json_decode((string)($st->fetchColumn() ?: ''), true); $out = []; if (is_array($h)) foreach ($h as $i => $v) $out[] = ['i' => $i, 't' => (int)($v['t'] ?? 0)]; $J(['ok' => true, 'versions' => $out]); }
         if ($a === 'docver') { $it = $need(true, true); $i = (int)($_POST['i'] ?? -1); $st = db()->prepare('SELECT design_doc_hist FROM cp_items WHERE id = ? AND workspace_id = ?'); $st->execute([$it['id'], $wid]); $h = json_decode((string)($st->fetchColumn() ?: ''), true); $doc = (is_array($h) && isset($h[$i]['doc'])) ? json_decode((string)$h[$i]['doc'], true) : null; $J(['ok' => (bool)$doc, 'doc' => $doc] + ($doc ? [] : ['error' => t('هذه النسخة لم تعد متاحة.')]), $doc ? 200 : 404); }
         if ($a === 'set') { $ids = array_values(array_filter(array_map('intval', array_filter((array)json_decode((string)($_POST['ids'] ?? '[]'), true), 'is_scalar')))); if (!$ids) $J(['ok' => false, 'error' => t('لم تحدد منشورات.')], 422); if (!in_array((string)($_POST['status'] ?? ''), ['approved', 'rejected', 'draft'], true)) $J(['ok' => false, 'error' => t('حالة غير صحيحة.')], 422); if ($_POST['status'] === 'approved' && empty($_POST['sure']) && ($un = cck_unsourced($ids, $p))) $J(['ok' => false, 'facts' => array_slice($un, 0, 12), 'error' => t('في المنشورات أرقام بلا مصدر في قاعدة المعرفة. راجعها قبل الاعتماد.')], 409); $n = cpl_set_status($ids, (string)($_POST['status'] ?? ''), $pid); if (!$n) $J(['ok' => false, 'error' => t('لم تتغير حالة أي منشور. ربما جُدول أو نُشر أو ما زال قيد الكتابة.')], 409); log_activity('content_plan.' . (string)$_POST['status'], '#' . $pid . ' ' . $n); $J(['ok' => true, 'n' => $n]); }
@@ -229,6 +235,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         'goalL' => [[t('طلبات عروض أسعار'), t('نريد طلبات عروض أسعار من [من تخاطب] لخدمة [اسم الخدمة] خلال [المدة].')], [t('حجز مكالمات'), t('نريد أن يحجز [من تخاطب] مكالمة تعريفية عن [اسم الخدمة].')], [t('إطلاق خدمة جديدة'), t('نطلق [اسم الخدمة]. نريد أن يعرف [من تخاطب] ما تحله ولماذا يجربها الآن.')], [t('بناء ثقة'), t('نريد أن يرى [من تخاطب] خبرتنا في [المجال] فيختارنا عند الحاجة.')], [t('عرض لفترة محدودة'), t('عرض على [المنتج] حتى [التاريخ]. نريد أن يطلب [من تخاطب] قبل انتهائه.')], [t('فعالية أو معرض'), t('نشارك في [اسم الفعالية] يوم [التاريخ]. نريد زيارات لجناحنا وحجز مواعيد.')]],
         'occL' => $plan ? [] : cwz_occasions(), 'favL' => $plan ? [] : cwz_favs($wid, (int)(current_user()['id'] ?? 0)), 'planL' => $plan ? [] : array_map(function ($x) { return [(int)$x['id'], (string)$x['name']]; }, array_slice(cpl_plans_find('', 0, 15)[0], 0, 15)),
         'sel' => t('تحديد الكل'), 'nsel' => t('%s محددة'), 'add' => t('أضف فكرتك'), 'edit' => t('تعديل'), 'swap' => t('استبدلها'), 'swapAsk' => t('نكتب فكرة أخرى مكان هذه. يستهلك رصيدًا قليلًا. هل نكمل؟'), 'delN' => t('حذف المحددة'), 'delAsk' => t('نحذف %s فكرة من الخطة؟'), 'up' => t('نقل لأعلى'), 'down' => t('نقل لأسفل'), 'grab' => t('اسحب لإعادة الترتيب'), 'fT' => t('عنوان الفكرة'), 'fA' => t('الزاوية'), 'fS' => t('الخدمة'), 'fU' => t('الجمهور'), 'newT' => t('فكرة جديدة'), 'edT' => t('تعديل الفكرة'), 'left' => t('يتبقى نحو %s'), 'mins' => t('%s دقيقة'), 'less' => t('أقل من دقيقة'), 'carC' => t('كاروسيل إن ولّدته'), 'imgC' => t('صورة لكل منشور إن ولّدتها')];
+    $cfg['z'] += ['cmds' => array_map(function ($x) { return $x[0]; }, cwz_cmds()), 'cmdAsk' => t('نعدّل هذا النص وحده: %s. يستهلك رصيدًا قليلًا. هل نكمل؟'), 'pv' => t('شكله على المنصات'), 'more' => t('… المزيد'), 'you' => (string)ws('name'), 'me' => (int)(current_user()['id'] ?? 0), 'cmp' => t('قارن بالنسخة السابقة'), 'old' => t('السابقة'), 'new' => t('الحالية'), 'back' => t('ارجع إلى السابقة'), 'close' => t('إغلاق'), 'slides' => t('عدّل الشرائح'), 'sl' => t('الشريحة %s'), 'slT' => t('العنوان'), 'slB' => t('النص'), 'notes' => t('ملاحظات الفريق'), 'noteP' => t('اكتب ملاحظة لزملائك'), 'noteA' => t('أضف'), 'noteD' => t('حذف الملاحظة'), 'share' => t('رابط للعميل'), 'shareH' => t('يرى من معه الرابط نصوص الخطة وصورها فقط، بلا حساب. لا يرى الملاحظات ولا المنشورات المرفوضة.'), 'shareN' => t('أنشئ رابطًا لمدة'), 'days' => t('%s أيام'), 'shareC' => t('نُسخ الرابط. لا نعرضه مرة أخرى، فاحفظه الآن.'), 'shareX' => t('ألغِ الرابط'), 'shareE' => t('ينتهي %s · فُتح %s مرة'), 'shareO' => t('حُفظ قبل آخر تعديل'), 'canShare' => can('posts.manage') ? 1 : 0, 'imgNo' => t('لم تُولّد صورته بعد')];
     if (!$plan) { try { $wz = json_decode((string)setting('cpl_wiz_' . $wid . '_' . (int)(current_user()['id'] ?? 0), ''), true); if (is_array($wz) && !empty($wz['goal']) && time() - (int)($wz['_at'] ?? 0) < 14 * 86400) $cfg['wizDraft'] = $wz;
         $cq = db()->prepare("SELECT COALESCE(SUM(cost),0) FROM ai_usage WHERE workspace_id = ? AND ref LIKE 'plan:%' AND task NOT LIKE '%image%' AND task NOT LIKE '%img%' AND task NOT LIKE '%video%'"); $cq->execute([$wid]); $tc = (float)$cq->fetchColumn();
         $nq = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE workspace_id = ? AND linkedin IS NOT NULL'); $nq->execute([$wid]); $tn = (int)$nq->fetchColumn(); if ($tc > 0 && $tn >= 3) $cfg['txtCost'] = round($tc / $tn, 4); } catch (Throwable $e) {} }
@@ -250,6 +257,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
       <span class="text-sm text-ink-500 min-w-0 flex-1 truncate cpl-goal" role="button" tabindex="0" title="<?= e(t('اضغط لعرض الهدف كاملًا')) ?>" onclick="this.classList.toggle('truncate')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><?= e((string)$plan['goal']) ?></span>
       <button type="button" id="cp-cost-btn" class="btn-ghost !py-1.5" title="<?= e(t('تكلفة الذكاء لهذه الحملة')) ?>"><?= ui_icon('tag', 'w-4 h-4') ?><?= e(t('التكلفة')) ?></button>
       <a class="btn-primary !py-1.5" href="<?= e(url('content_plan', ['plan' => $plan['id'], 'export' => 'xlsx'])) ?>"><?= e(t('تنزيل Excel')) ?></a>
+      <?php if (can('posts.manage')): ?><button type="button" id="cpz-share" class="btn-ghost !py-1.5" hidden><?= e(t('رابط للعميل')) ?></button><?php endif; ?>
       <details class="relative cpl-more"><summary class="btn-ghost !py-1.5 cursor-pointer"><?= e(t('خيارات أخرى')) ?> <?= ui_icon('chevron-down', 'w-4 h-4') ?></summary>
         <div class="cpl-more-m">
           <label class="cursor-pointer" title="<?= e(t('عدّل الملف في Excel ثم ارفعه هنا لتحديث النصوص والحالات.')) ?>"><input id="cp-imp" type="file" accept=".xlsx" class="sr-only"><?= e(t('رفع Excel معدّل')) ?></label>
@@ -517,24 +525,6 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
         <div><h2 tabindex="-1" class="text-lg font-bold text-ink-900"><?= e(t('شكل التصميمات')) ?></h2><p class="text-sm text-ink-500"><?= e(t('ارفع تصميمات تعجبك وحدد مكان الشعار. كل ذلك اختياري.')) ?></p></div>
       <div class="flex items-center gap-2 pt-1"><h3 class="text-base font-bold text-ink-900"><?= e(t('إعدادات الصور')) ?></h3><span class="h-px flex-1 bg-ink-100"></span></div>
       <div>
-        <span class="label"><?= e(t('تصميمات مرجعية (اختياري، حتى 12 صورة أو صفحة PDF)')) ?></span>
-        <p class="text-xs text-ink-500 mb-2"><?= e(t('نحلل ألوانها وخطوطها وتكوينها، ونطبق أسلوبها على صورك دون نسخ محتواها.')) ?> <?= $hasLogo ? e(t('ونضع شعار شركتك في المكان الذي تختاره.')) : '' ?></p>
-        <div id="cp-refs" class="flex flex-wrap gap-2"></div>
-        <div class="flex flex-wrap gap-2 mt-2"><label class="btn-ghost !py-1.5 cursor-pointer"><input id="cp-ref-in" type="file" accept="image/*,application/pdf,.pdf" multiple class="hidden"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('أضف صورًا أو PDF')) ?></label><button type="button" id="cp-ref-lib" class="btn-ghost !py-1.5"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('اختر من مكتبة الوسائط')) ?></button></div>
-        <div class="mt-3">
-          <p class="text-xs text-ink-500 mb-1.5"><?= e(t('أو اختر من نماذج جاهزة احترافية (اضغط لإضافته كمرجع):')) ?></p>
-          <div class="flex gap-2 overflow-x-auto pb-1">
-            <?php foreach ([1 => t('إشراق المنتج'), 2 => t('نيون رياضي'), 3 => t('نظيف أزرق'), 4 => t('بنفسجي إبداعي'), 5 => t('أعمال راقية')] as $rk => $rl): ?>
-            <button type="button" class="cp-ref-preset shrink-0 relative w-20 group" data-k="<?= $rk ?>" title="<?= e(t('أضِف «%s» كمرجع', $rl)) ?>">
-              <img src="assets/ref-presets/ref<?= $rk ?>.webp?v=<?= e(APP_VERSION) ?>" alt="<?= e($rl) ?>" class="w-20 h-24 object-cover rounded-xl border border-ink-200 transition group-hover:border-brand-400 group-hover:shadow-lg" loading="lazy">
-              <span data-ov class="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition bg-black/30 rounded-xl text-white text-xl font-bold" style="height:6rem">+</span>
-              <span class="block text-xs text-ink-500 text-center mt-1 leading-tight"><?= e($rl) ?></span>
-            </button>
-            <?php endforeach; ?>
-          </div>
-        </div>
-      </div>
-      <div>
         <span class="label"><?= e(t('طريقة إخراج التصميم')) ?></span>
         <p class="text-xs text-ink-500 mb-2"><?= e(t('أهم اختيار: كيف يخرج شكل المنشور النهائي.')) ?></p>
         <?php $dmodes = [
@@ -543,9 +533,9 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
         ]; ?>
         <div class="grid sm:grid-cols-2 gap-2" id="cp-dmode">
           <?php foreach ($dmodes as $mk => [$mi, $ml, $md]): ?>
-          <label class="cursor-pointer"><input type="radio" name="design_mode" value="<?= e($mk) ?>" class="peer sr-only" <?= $mk === 'ai' ? 'checked' : '' ?>>
+          <label class="cursor-pointer"><input type="radio" name="design_mode" value="<?= e($mk) ?>" class="peer sr-only" <?= $mk === 'layout' ? 'checked' : '' ?>>
             <span class="block h-full rounded-xl border border-ink-200 p-3 transition hover:border-brand-300 peer-checked:border-brand-500 peer-checked:bg-brand-50">
-              <span class="text-xl"><?= $mi ?></span>
+              <span class="cpz-ex cpz-ex-<?= $mk ?>" aria-hidden="true"><i></i><b><?= e($mk === 'ai' ? t('نص مرسوم') : t('نص مكتوب')) ?></b></span>
               <b class="block text-sm text-ink-900 mt-1"><?= e($ml) ?></b>
               <span class="block text-xs text-ink-500 mt-0.5 leading-snug"><?= e($md) ?></span>
             </span>
@@ -558,10 +548,28 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
             <?php foreach (cpl_layouts() as $lk => $ll): ?>
             <label class="shrink-0 cursor-pointer"><input type="radio" name="layout" value="<?= e($lk) ?>" class="peer sr-only" <?= $lk === 'full' ? 'checked' : '' ?>>
               <span class="flex flex-col items-center gap-1 w-24 rounded-xl border border-ink-200 p-1.5 transition hover:border-brand-300 peer-checked:border-brand-500 peer-checked:bg-brand-50">
-                <span class="w-full h-14 rounded-lg relative overflow-hidden bg-ink-900 grid place-items-center text-[9px] text-white/70"><?= $lk === 'auto' ? '' : e($ll) ?></span>
+                <span class="cpz-ly cpz-ly-<?= e($lk) ?>" aria-hidden="true"><i></i><b></b></span>
                 <span class="text-[11px] font-semibold text-center leading-tight"><?= e($ll) ?></span>
               </span>
             </label>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      </div>
+      <div>
+        <span class="label"><?= e(t('تصميمات مرجعية (اختياري، حتى 12 صورة أو صفحة PDF)')) ?></span>
+        <p class="text-xs text-ink-500 mb-2"><?= e(t('نحلل ألوانها وخطوطها وتكوينها، ونطبق أسلوبها على صورك دون نسخ محتواها.')) ?> <?= $hasLogo ? e(t('ونضع شعار شركتك في المكان الذي تختاره.')) : '' ?></p>
+        <div id="cp-refs" class="flex flex-wrap gap-2"></div>
+        <div class="flex flex-wrap gap-2 mt-2"><label class="btn-ghost !py-1.5 cursor-pointer"><input id="cp-ref-in" type="file" accept="image/*,application/pdf,.pdf" multiple class="hidden"><?= ui_icon('upload', 'w-4 h-4') ?><?= e(t('أضف صورًا أو PDF')) ?></label><button type="button" id="cp-ref-lib" class="btn-ghost !py-1.5"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('اختر من مكتبة الوسائط')) ?></button></div>
+        <div class="mt-3">
+          <p class="text-xs text-ink-500 mb-1.5"><?= e(t('أو اختر من نماذج جاهزة احترافية (اضغط لإضافته كمرجع):')) ?></p>
+          <div class="flex gap-2 overflow-x-auto pb-1">
+            <?php foreach ([1 => t('إشراق المنتج'), 2 => t('نيون رياضي'), 3 => t('نظيف أزرق'), 4 => t('بنفسجي إبداعي'), 5 => t('أعمال راقية')] as $rk => $rl): ?>
+            <button type="button" class="cp-ref-preset shrink-0 relative w-28 group" data-k="<?= $rk ?>" title="<?= e(t('أضِف «%s» كمرجع', $rl)) ?>">
+              <img src="assets/ref-presets/ref<?= $rk ?>.webp?v=<?= e(APP_VERSION) ?>" alt="<?= e($rl) ?>" class="w-28 h-36 object-cover rounded-xl border border-ink-200 transition group-hover:border-brand-400 group-hover:shadow-lg" loading="lazy">
+              <span data-ov class="absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100 transition bg-black/30 rounded-xl text-white text-xl font-bold" style="height:9rem">+</span>
+              <span class="block text-xs text-ink-500 text-center mt-1 leading-tight"><?= e($rl) ?></span>
+            </button>
             <?php endforeach; ?>
           </div>
         </div>
@@ -580,7 +588,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
           <label class="shrink-0 cursor-pointer"><input type="radio" name="img_q" value="<?= e($qk) ?>" class="peer sr-only" <?= $qk === 'high' ? 'checked' : '' ?>>
             <span class="flex flex-col items-center justify-center gap-0.5 min-w-32 min-h-16 h-full rounded-xl border border-ink-200 px-3 py-2 whitespace-nowrap text-center transition hover:border-brand-300 peer-checked:border-brand-500 peer-checked:bg-brand-50">
               <span class="text-sm font-semibold"><?= e($ql) ?></span>
-              <span class="text-[10px] text-ink-500"><?= e($qd) ?></span>
+              <span class="text-xs text-ink-500"><?= e($qd) ?><?php if (!empty($cfg['imgCost'][$qk])): ?> · <bdi>$<?= e((string)$cfg['imgCost'][$qk]) ?></bdi> <?= e(t('للصورة')) ?><?php endif; ?></span>
             </span></label>
           <?php endforeach; ?>
         </div>
@@ -598,12 +606,13 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
           <?php endforeach; ?>
         </div>
       </div>
+      <div id="cpz-va"><span class="label"><?= e(t('مقاس الفيديو')) ?></span><div class="flex flex-wrap gap-2"><?= $chip('vid_aspect', '9:16', t('طولي للريلز وتيك توك'), true) . $chip('vid_aspect', '16:9', t('عرضي لليوتيوب والموقع')) ?></div></div>
       <?php $lgRow = function_exists('kb_logo') ? kb_logo($wid) : null; ?>
       <div class="rounded-2xl border border-ink-200 p-4">
         <span class="label"><?= e(t('اللوجو على التصميم')) ?></span>
         <?php if (!$lgRow): ?><p class="text-sm text-amber-700"><?= e(t('لا يوجد لوجو في ملف الشركة. أضفه من قاعدة المعرفة ليُركَّب على الصور تلقائيًا.')) ?> <a class="link" href="<?= e(url('knowledge')) ?>"><?= e(t('قاعدة المعرفة')) ?></a></p>
         <?php else: ?>
-        <p class="text-xs text-ink-500 mb-3"><?= e(t('نضع شعار شركتك الأصلي على كل صورة وشريحة.')) ?></p>
+        <p class="text-xs text-ink-500 mb-3"><?= e(t('نضع شعار شركتك الأصلي على كل صورة وشريحة. إن لم يظهر على الخلفية، حوّلناه تلقائيًا إلى الأبيض أو الأسود.')) ?></p>
         <div class="flex items-center gap-3 flex-wrap">
           <div id="cp-lthumb" class="relative w-16 h-20 rounded-lg border border-ink-200 bg-cover bg-center overflow-hidden shrink-0" style="background-color:#0B3A23;background-image:linear-gradient(135deg,#0B3A23,#157545)"><img id="cp-lthumb-logo" src="<?= e(url('media', ['file' => $lgRow['id']])) ?>" alt="" class="absolute object-contain"></div>
           <button type="button" id="cp-logo-open" class="btn-ghost"><?= ui_icon('image', 'w-4 h-4') ?><?= e(t('اضبط اللوجو ومكانه')) ?></button>
@@ -676,6 +685,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
         </div>
         <p class="text-[11px] text-ink-400 cpw-sv"><?= e(t('المسودة تُحفظ تلقائيًّا أثناء الكتابة، وتجدها على أي جهاز.')) ?></p>
       </div>
+      <button type="button" id="cpz-pvb" class="cpz-pvb" aria-expanded="false"><?= ui_icon('eye', 'w-4 h-4') ?><?= e(t('معاينة')) ?></button>
       <aside class="cpw-side">
         <div class="cpw-prog">
           <div class="cpw-prog-top"><span><?= e(t('التقدّم')) ?></span><b id="cp-progn">1 / 5</b></div>
@@ -719,6 +729,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
     <?php if (!$plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><?php endif; ?>
     <?php if ($plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><script src="assets/vendor/fabric-5.3.0.min.js?v=5.3.0"></script><?php endif; ?>
     <script src="assets/content-wiz.js?v=<?= asset_v('assets/content-wiz.js') ?>"></script>
+    <script src="assets/content-cards.js?v=<?= asset_v('assets/content-cards.js') ?>"></script>
     <script src="assets/content-plan.js?v=<?= asset_v('assets/content-plan.js') ?>.<?= (int)@filemtime(__DIR__ . "/../../assets/content-plan.js") ?>"></script>
     <?php
 });
