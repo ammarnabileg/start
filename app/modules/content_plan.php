@@ -91,7 +91,7 @@ function cpl_items(int $planId = 0, array $status = [], array $ids = []): array
             $v = $k === 'title' ? ($r['topic']['title'] ?? '') : (string)$r['headline']; $key = $r['plan_id'] . '|' . $k . '|' . mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $v));
             if ($v === '' || $r['linkedin'] === null) continue; if (isset($seen[$key])) $r['qc'][] = sprintf($msg, $seen[$key]); else $seen[$key] = $r['seq'];
         }
-        $r['fix'] = $r['qc']; if ($r['linkedin'] !== null) $r['qc'] = array_merge($r['qc'], cck_notes($r, $opts[$r['plan_id']])); // fix: ما يستحق إعادة كتابة، والبقية ملاحظات للمراجعة
+        $r['fix'] = $r['qc']; if ($r['linkedin'] !== null) $r['qc'] = array_merge($r['qc'], cck_notes($r, $opts[$r['plan_id']]), cim_notes($r)); // fix: ما يستحق إعادة كتابة، والبقية ملاحظات للمراجعة
     } unset($r);
     if ($planId && !$ids && !$status && count($rows) <= 220) {
         $pp = cpl_plan($planId); $sim = []; $rep = cck_repeats($rows, $sim);
@@ -198,6 +198,9 @@ function cpl_final_rules(array $p, array $j): string
     return "\n\n=== FINAL RULES - THESE OVERRIDE EVERYTHING ABOVE, INCLUDING THE REFERENCE DESIGNS ===\n"
         . "- Canvas: " . cpl_dims($p) . ", the design fills it edge to edge.\n"
         . "- Do NOT draw any logo, brand mark, logo chip/box, wordmark, contact or social-media icons, phone number, website address or URL (no www, no .com), footer bar, empty pills, empty badges, empty buttons or placeholder shapes. The reference designs have these, but here the real logo is placed afterwards by the system, so leave those areas as clean background.\n"
+        . "- Never copy anything from the reference designs except their style: none of their products, packages, people, brand names, slogans, web addresses or @handles may appear. The subject belongs to THIS company's own industry and post.\n"
+        . "- Packaging, screens, uniforms, signs and vehicles in the scene carry no readable words and no brand of any other company.\n"
+        . ($ai ? "- Never print quotation marks or «» around a word; emphasise the key word with colour only. No button, no call-to-action label.\n" : '')
         . ($ai ? "- The ONLY text in the whole image is the single headline given above, rendered once, large and perfectly spelled. No subline, no tagline, no small text, no stickers with words.\n" : "- No text of any kind.\n")
         . "- Premium agency finish: one clear focal point, real photographic people (natural skin, correct hands), crisp detail, clean balanced layout with generous breathing room. Nothing cropped awkwardly at the edges.";
 }
@@ -812,7 +815,7 @@ function cpl_delete_plan(int $pid, ?int &$gone = null, ?int &$left = null): bool
     $own = !db()->inTransaction(); if ($own) db()->beginTransaction(); // كله أو لا شيء: انقطاع في المنتصف لا يترك خطة ناقصة
     try {
     foreach (array_chunk($ids, 200) as $ch) { $in = implode(',', $ch);
-        db()->exec('DELETE FROM settings WHERE name IN (' . implode(',', array_map(function ($i) { return "'cpl_prev_" . $i . "','cpl_part_" . $i . "'"; }, $ch)) . ')');
+        db()->exec('DELETE FROM settings WHERE name IN (' . implode(',', array_map(function ($i) { return "'cpl_prev_" . $i . "','cpl_part_" . $i . "','cpl_img_" . $i . "'"; }, $ch)) . ')');
         db()->exec('DELETE FROM cp_jobs WHERE item_id IN (' . $in . ')'); db()->exec('DELETE FROM cp_items WHERE id IN (' . $in . ')'); }
     db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_hold_' . $pid]); db()->prepare('DELETE FROM settings WHERE name = ?')->execute(['cpl_bad_' . $pid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['cpl_hold_' . $pid]);
     $c = db()->prepare('SELECT COUNT(*) FROM cp_items WHERE plan_id = ?'); $c->execute([$pid]);
@@ -1203,11 +1206,12 @@ function cpl_import_xlsx(int $planId, string $path): array
 /* كل طلب توليد = مهمة محفوظة في cp_jobs، بتتنفذ واحدة واحدة من الصفحة أو من الكرون، فلو النت فصل بتكمل. */
 
 /** يضيف مهام توليد لمنشورات (الكاروسيل = 5 مهام، واحدة لكل شريحة). يرجع عدد المهام */
-function cpl_jobs_add(int $planId, array $ids, string $kind): int
+function cpl_jobs_add(int $planId, array $ids, string $kind, bool $part = false): int
 {
     if (!in_array($kind, ['image', 'video', 'carousel'], true)) throw new RuntimeException(t('طلب غير صحيح.'));
     if ($kind === 'video' && (!function_exists('vid_provider') || vid_provider() !== 'openrouter')) throw new RuntimeException(t('توليد الفيديو هنا يحتاج ربط OpenRouter بموديل فيديو من صفحة التكاملات.'));
     if ($kind !== 'video' && (!function_exists('img_provider') || img_provider() === '')) throw new RuntimeException(t('اربط OpenAI أو OpenRouter من التكاملات لتوليد الصور.'));
+    if (($bl = cim_balance($kind)) !== '') throw new RuntimeException($bl);
     $lk = db()->prepare('SELECT GET_LOCK(?, 10)'); $lk->execute(['cpl_jobs_' . $planId]); if ((int)$lk->fetchColumn() !== 1) throw new RuntimeException(t('طلب توليد آخر لهذه الخطة قيد التنفيذ. انتظر لحظات ثم حاول مرة أخرى.')); // الفحص ثم الإدراج: طلبان معًا لا يولّدان الصورة مرتين
     try {
     $n = 0; $posts = 0; $ins = db()->prepare('INSERT INTO cp_jobs (plan_id, item_id, workspace_id, kind, slide, status) VALUES (?,?,?,?,?, "queued")');
@@ -1216,7 +1220,7 @@ function cpl_jobs_add(int $planId, array $ids, string $kind): int
         $it = cpl_item($id); if (!$it || $it['plan_id'] !== $planId || $it['linkedin'] === null || !in_array($it['status'], ['draft', 'approved'], true)) continue; // المرفوض والمجدول والمنشور: لا توليد
         $has->execute([$id, $kind]); if ((int)$has->fetchColumn()) continue;
         if ($kind === 'carousel' && count($it['carousel']) < 2) continue;
-        foreach ($kind === 'carousel' ? array_keys(array_slice($it['carousel'], 0, 5)) : [null] as $sl) { $ins->execute([$planId, $id, (int)ws('id'), $kind, $sl]); $n++; }
+        foreach ($kind === 'carousel' ? (($part ? cim_missing($it) : []) ?: array_keys(array_slice($it['carousel'], 0, 5))) : [null] as $sl) { $ins->execute([$planId, $id, (int)ws('id'), $kind, $sl]); $n++; }
         $posts++;
     }
     } finally { db()->prepare('DO RELEASE_LOCK(?)')->execute(['cpl_jobs_' . $planId]); }
@@ -1257,6 +1261,7 @@ function cpl_jobs_finalize(int $itemId, string $kind): void
     $raw = array_values($raw); $stamped = []; foreach ($raw as $i => $m) $stamped[] = cpl_compose_media($p, $m, (string)($heads[$i] ?? ''), $lopts, $tov);
     // صورة جديدة اتولّدت = أساس جديد، فنلغي مستند التصميم اليدوي القديم (ما بقاش ينطبق على الصورة الجديدة)
     db()->prepare('UPDATE cp_items SET fmt = ?, media_raw = ?, media_ids = ?, media_id = ?, design_doc = NULL WHERE id = ?')->execute([$kind, json_encode($raw), json_encode(array_values($stamped)), $stamped[0], $itemId]);
+    if ($kind === 'image' && (string)(cpl_opts($p)['design_mode'] ?? '') === 'ai') cim_scan($it, $p, (int)$raw[0], str_replace(['«', '»'], '', (string)$it['headline']));
 }
 
 /** العنوان اللي بيتطبع على كل وسيط: صورة = عنوان المنشور، كاروسيل = عنوان كل شريحة، فيديو = بدون */
@@ -1388,7 +1393,7 @@ function cpl_font_note(array $p): string
 }
 function cpl_job_prompt(array $p, array $it, array $j): string
 {
-    $o = cpl_opts($p); $vis = trim((string)$p['visual']); $dim = cpl_dims($p);
+    $it['image_prompt'] = str_replace(['«', '»'], '', (string)$it['image_prompt']); $o = cpl_opts($p); $vis = trim((string)$p['visual']); $dim = cpl_dims($p);
     [$car, $cag, $cab] = cpl_accent_rgb($p); $accHex = sprintf('#%02X%02X%02X', $car, $cag, $cab);
     $styleTxt = ''; $st = (string)($o['style'] ?? 'auto'); $styles = cpl_styles();
     if ($st !== 'auto' && !empty($styles[$st][1])) $styleTxt = "\n" . $styles[$st][1];
@@ -1461,7 +1466,7 @@ function cpl_stamp_logo(array $p, int $mid, ?array $optsOverride = null): int
     [$x, $y, $tw, $th] = cpl_logo_box($o, $W, $Hh, $lw / max(1, $lh));
     $rs = imagecreatetruecolor($tw, $th); imagealphablending($rs, false); imagesavealpha($rs, true); imagefill($rs, 0, 0, imagecolorallocatealpha($rs, 0, 0, 0, 127));
     imagecopyresampled($rs, $lo, 0, 0, 0, 0, $tw, $th, $lw, $lh);
-    $tint = $o['logo_tint'] ?? 'orig'; $op = (int)($o['logo_op'] ?? 100) / 100;
+    $tint = $o['logo_tint'] ?? 'orig'; if ($tint === 'orig' && $optsOverride === null && ($o['logo_plate'] ?? 'none') === 'none') $tint = cim_logo_tint($im, $lo, [$x, $y, $tw, $th]); $op = (int)($o['logo_op'] ?? 100) / 100;
     if ($tint !== 'orig' || $op < 1) for ($yy = 0; $yy < $th; $yy++) for ($xx = 0; $xx < $tw; $xx++) { // لون أبيض/أسود مع الحفاظ على الشفافية، وتخفيف الشفافية
         $c = imagecolorat($rs, $xx, $yy); $a = ($c >> 24) & 127; $r = ($c >> 16) & 255; $g = ($c >> 8) & 255; $b = $c & 255;
         if ($tint === 'white') $r = $g = $b = 255; elseif ($tint === 'black') $r = $g = $b = 0;
