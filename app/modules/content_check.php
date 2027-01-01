@@ -89,7 +89,7 @@ const CCK_STORY = '/أحد عملائنا|إحدى عميلاتنا|عميل ل�
 function cck_story(array $it, int $wid): bool
 {
     $car = ''; foreach ((array)($it['carousel'] ?? []) as $s) $car .= "\n" . ($s['title'] ?? '') . "\n" . ($s['body'] ?? '');
-    if (!preg_match(CCK_STORY, ($it['linkedin'] ?? '') . "\n" . ($it['x'] ?? '') . $car)) return false;
+    if (!preg_match(CCK_STORY, ($it['linkedin'] ?? '') . "\n" . ($it['x'] ?? '') . "\n" . ($it['topic']['ig'] ?? '') . $car)) return false;
     return !preg_match('/دراسة حالة|قصة نجاح|قصص نجاح|case stud|success stor|testimonial|شهادات العملاء/iu', cck_source($wid));
 }
 
@@ -160,6 +160,12 @@ function cck_x(string $x, string $mode = 'ar'): string
 }
 
 /** ملاحظات للمراجعة لا تُطلق إعادة كتابة: أسلوب ولهجة وطول */
+function cck_same_open(array $texts): bool
+{
+    $s = []; foreach ($texts as $t) { $f = preg_split('/[.!?؟\n]/u', trim($t))[0] ?? ''; $w = array_unique(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($f), -1, PREG_SPLIT_NO_EMPTY)); if (count($w) >= 5) $s[] = $w; }
+    foreach ($s as $i => $a) for ($j = $i + 1; $j < count($s); $j++) if (count(array_intersect($a, $s[$j])) / min(count($a), count($s[$j])) >= 0.65) return true;
+    return false;
+}
 function cck_notes(array $it, array $o): array
 {
     if (($it['linkedin'] ?? null) === null) return []; $q = []; $w = function ($s) { return count(preg_split('/\s+/u', trim((string)$s), -1, PREG_SPLIT_NO_EMPTY)); };
@@ -167,6 +173,8 @@ function cck_notes(array $it, array $o): array
     foreach ((array)$it['carousel'] as $i => $s) { $x = ($s['title'] ?? '') . "\n" . ($s['body'] ?? ''); $car .= "\n" . $x; if (cck_lang($x, $lg, '') !== '') $ct[] = $i + 1; if ($w($s['title'] ?? '') > ($bi ? 14 : 7) || $w($s['body'] ?? '') > ($bi ? 32 : 16)) $lo[] = $i + 1; }
     if ($ct) $q[] = t('لغة الشرائح غير موحدة: الشريحة %s', implode('، ', $ct)); if (!empty($lo)) $q[] = t('نص طويل على الشريحة %s', implode('، ', $lo));
     if ($d = cck_dialect($it['linkedin'] . "\n" . $it['x'] . "\n" . $it['headline'] . $car, (string)($o['dialect'] ?? ''))) $q[] = t('كلمات من لهجة أخرى: %s', implode('، ', array_slice($d, 0, 5)));
+    if (cck_same_open([(string)$it['linkedin'], (string)$it['x'], (string)($it['topic']['ig'] ?? '')])) $q[] = t('نصوص المنصات تبدأ بالجملة نفسها تقريبًا');
+    if (preg_match_all('/منظومة متكاملة|حلول شاملة|حلول متكاملة|رؤية واضحة|أعلى المعايير|أفضل الحلول|end-to-end solutions?|full visibility/iu', $it['linkedin'] . "\n" . $it['x'], $m)) $q[] = t('عبارات عامة بلا تفصيل: %s', implode('، ', array_slice(array_unique($m[0]), 0, 4)));
     return $q;
 }
 
