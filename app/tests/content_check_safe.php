@@ -42,4 +42,9 @@ $f1 = cwz_fav_save($wid, $uid, 'A', ['tone' => 't', 'goal' => 'secret', 'pf' => 
 $db->exec("INSERT INTO cp_plans (workspace_id, user_id, name, goal, cnt, opts, refs, stage, status) VALUES ($wid, $uid, 'T', 'g', 0, '" . json_encode(['dialect' => 'Egyptian Arabic', 'lang_li' => 'ar']) . "', '[]', 'posts', 'topics')"); $tp = (int)$db->lastInsertId(); $pl = cpl_plan($tp);
 $i1 = cwz_topic_add($pl, ['title' => 'one', 'evil' => 'x']); $i2 = cwz_topic_add($pl, ['title' => 'two']); cwz_order($pl, [$i2, $i1]); $is('order', array_column(cpl_items($tp), 'id'), [$i2, $i1]); $er = ''; try { cwz_order($pl, [$i1]); } catch (RuntimeException $e) { $er = 'x'; } $is('a partial order is refused', $er, 'x');
 cwz_topic_save(cpl_item($i1), ['title' => 'uno']); $is('edited idea', [cpl_item($i1)['topic']['title'], isset(cpl_item($i1)['topic']['evil']), (int)cpl_plan($tp)['cnt']], ['uno', false, 2]); $is('settings of an old plan', [cwz_from_plan($pl)['dialect_k'], isset(cwz_from_plan($pl)['goal'])], ['egyptian', false]);
+// ملاحظات الفريق ورابط العميل ووصف الصورة
+$_SESSION['user_id'] = $uid; $GLOBALS['__user'] = null; $nt = cwz_note($its[1]['id'], ' راجع السعر '); $is('a note is kept', [count($nt), $nt[0]['x']], [1, 'راجع السعر']);
+cpl_save_item($its[1]['id'], ['ig' => 'z']); $is('a note survives an edit', count(cpl_item($its[1]['id'])['topic']['notes']), 1);
+$db->exec("UPDATE cp_items SET status = 'rejected' WHERE id = {$its[0]['id']}"); $sn = cwz_snap(cpl_plan($pid)); $is('the client sees only ready posts and no notes', [count($sn['g']), $sn['g'][0]['n'], strpos(json_encode($sn, JSON_UNESCAPED_UNICODE), 'راجع السعر')], [1, 2, false]);
+$is('alt text', cwz_alt(['headline' => "راجع «شبكتك»\nالآن", 'topic' => ['title' => 'الصيانة']]), 'راجع شبكتك الآن. الصيانة'); $is('notes can be deleted', cwz_note($its[1]['id'], '', 0), []);
 echo $bad ? "$bad failed of $n\n" : "OK content check: $n checks\n"; exit($bad ? 1 : 0);
