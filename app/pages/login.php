@@ -47,7 +47,7 @@ if ($ll === 'open') {
     if ($lu && $_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['ll']);
         if (!ll_use($lu)) { flash('error', t('استُخدم هذا الرابط من قبل. اطلب رابطًا جديدًا.')); redirect(url('login', ['link' => 'ask'])); }
-        if (tfa_on((int)$lu['id'])) { session_regenerate_id(true); $_SESSION['tfa'] = ['uid' => (int)$lu['id'], 'at' => time(), 'fp' => hash('sha256', (string)$lu['password_hash'])]; redirect(url('login')); }
+        if (tfa_both((int)$lu['id'])) { session_regenerate_id(true); $_SESSION['tfa'] = ['uid' => (int)$lu['id'], 'at' => time(), 'fp' => hash('sha256', (string)$lu['password_hash'])]; redirect(url('login')); }
         login_finish((int)$lu['id'], strtolower((string)$lu['email'])); after_login_redirect();
     }
     if (!$lu) unset($_SESSION['ll']);
@@ -81,7 +81,7 @@ if ($ll === 'ask') {
     }, ['sub' => $sent ? '' : t('نرسل إليك رابطًا تدخل به دون كتابة كلمة المرور. إن كان التحقق بخطوتين مفعّلًا فسنطلب الرمز أيضًا.')]);
 }
 
-// الدخول برمز تطبيق المصادقة لمن نسي كلمة المرور وفعّل ذلك في حسابه
+// الدخول برمز تطبيق المصادقة بدل كلمة المرور، لمن ربط التطبيق بحسابه
 $appOn = !(defined('DEMO_MODE') && DEMO_MODE);
 if ($appOn && in_str($_GET, 'via', 5) === 'app') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nh = password_hash($pass, PASSWORD_DEFAULT);
                 $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?')->execute([$nh, $u['id'], $u['password_hash']]); $u['password_hash'] = $nh;
             }
-            if (tfa_on((int)$u['id'])) { // كلمة المرور صحيحة، ولا دخول قبل رمز الخطوة الثانية
+            if (tfa_both((int)$u['id'])) { // طلب صاحب الحساب الاثنين معًا: كلمة المرور صحيحة، ولا دخول قبل رمز الخطوة الثانية
                 session_regenerate_id(true); $_SESSION['tfa'] = ['uid' => (int)$u['id'], 'at' => time(), 'fp' => hash('sha256', (string)$u['password_hash'])];
                 redirect(url('login'));
             }
