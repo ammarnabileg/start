@@ -52,7 +52,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     elseif ($f !== 'empty') {
         $p = 'post' . str_pad((string)++$s['n'], 6, '0', STR_PAD_LEFT); $at = $b['scheduledFor'] ?? null;
         if ($at) $at = (new DateTime($at, new DateTimeZone($b['timezone'] ?? 'UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z');
-        $s['posts'][$p] = ['_id' => $p, '_key' => $key, '_late' => $f === '504', 'profileId' => $k2 ? 'prof2' : 'prof1', 'createdAt' => gmdate('Y-m-d\TH:i:s.000\Z'), 'scheduledFor' => $at, 'status' => !empty($b['isDraft']) ? 'draft' : (!empty($b['publishNow']) ? 'published' : 'scheduled')] + $b;
+        $s['posts'][$p] = ['_id' => $p, '_key' => $key, '_late' => $f === '504', 'profileId' => $k2 ? 'prof2' : 'prof1', 'createdAt' => gmdate('Y-m-d\TH:i:s.000\Z'), 'scheduledFor' => $at, 'status' => !empty($b['isDraft']) ? 'draft' : (!empty($b['publishNow']) ? ($s['pnow'] ?? 'published') : 'scheduled')] + $b;
         $r = ['post' => $s['posts'][$p]]; if ($f === '504') { $code = 504; $r = []; }
     }
 } elseif (preg_match('#^/v1/posts/(\w+)$#', $u, $q)) {

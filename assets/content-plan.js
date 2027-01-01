@@ -592,10 +592,10 @@
     list.className = (view === 'grid' ? 'cpx-grid pb-28' : 'cpx-list pb-28');
     list.innerHTML = vis.length ? vis.slice(0, lim).map(card).join('') + (vis.length > lim ? '<button type="button" class="btn-ghost w-full cpx-next" data-cpx-next>' + esc(T.more) + ' (' + (vis.length - lim) + ')</button>' : '') : (items.length ? '<div class="card"><div class="ds-empty"><div class="ds-empty-ico">' + (window.uic ? uic('inbox', 'w-6 h-6') : '') + '</div>' + esc(query ? (T.noMatch || 'لا نتائج للبحث') : T.emptyHere || '') + '</div></div>' : '');
     var ready = items.filter(function (i) { return i.linkedin != null; }).length; bar.classList.toggle('hidden', !ready);
-    var sx = $('#cpx-stats'); if (sx) { var ap2 = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'published'].indexOf(i.status) >= 0; }).length, md = items.filter(function (i) { return (i.media_ids || []).length; }).length;
+    var sx = $('#cpx-stats'); if (sx) { var ap2 = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'publishing', 'published'].indexOf(i.status) >= 0; }).length, md = items.filter(function (i) { return (i.media_ids || []).length; }).length;
       sx.classList.toggle('hidden', !items.length || P.status === 'topics');
       sx.innerHTML = [[items.length, T.stTotal || 'منشورات الخطة', '#078248'], [ready, T.stReady || 'نصوص جاهزة', '#078248'], [md, T.stMedia || 'صور وفيديوهات', '#078248'], [ap2, T.stApproved || 'معتمدة', '#147A4D']].map(function (x) { return '<div class="s" style="--ac:' + x[2] + '"><b>' + x[0] + '</b><span>' + esc(x[1]) + '</span></div>'; }).join(''); }
-    var n = Object.keys(sel).length, ap = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'published'].indexOf(i.status) >= 0; }).length;
+    var n = Object.keys(sel).length, ap = items.filter(function (i) { return ['approved', 'scheduled', 'queued', 'publishing', 'published'].indexOf(i.status) >= 0; }).length;
     fl.classList.toggle('hidden', !n); $('#cp-fn').textContent = fmt(T.fSel, n);
     var tb = $('#cp-tobank'); tb.classList.toggle('hidden', !ap); tb.textContent = fmt(T.nApproved, ap) + fwd;
   }

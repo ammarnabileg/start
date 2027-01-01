@@ -73,13 +73,13 @@
     var close = function () { if (edit && dirty) return ask(T.discard).then(function (y) { if (y) shut(); }); shut(); };
     function editBody() {
       var fld = function (key, label, rows, max) { return '<label class="block"><span class="text-xs text-ink-500">' + esc(label) + '</span><textarea data-field="' + key + '" rows="' + rows + '" maxlength="' + max + '" dir="auto" class="input !mt-1 text-sm w-full">' + esc(it[key] || '') + '</textarea>' + (key === 'x' ? '<span class="cb-xc text-xs text-ink-500" dir="ltr"></span>' : '') + '</label>'; };
-      return fld('headline', T.hl, 1, 120) + fld('linkedin', T.li, 8, 6000) + fld('x', T.x, 3, 600) + fld('image_prompt', T.img, 3, 8000) + fld('video_prompt', T.vid, 3, 8000) + carEdit();
+      return fld('headline', T.hl, 1, 120) + fld('linkedin', T.li, 8, 6000) + fld('x', T.x, 3, 600) + '<label class="block"><span class="text-xs text-ink-500">' + esc(T.ig) + '</span><textarea data-ig rows="5" maxlength="2200" dir="auto" class="input !mt-1 text-sm w-full">' + esc((it.topic || {}).ig || '') + '</textarea><span class="text-xs text-ink-500">' + esc(T.igHint) + '</span></label>' + fld('image_prompt', T.img, 3, 8000) + fld('video_prompt', T.vid, 3, 8000) + carEdit();
     }
     function viewBody() {
       var row = function (label, val) { return val ? '<div><div class="text-xs text-ink-500 mb-0.5">' + esc(label) + '</div><p class="text-sm text-ink-800 whitespace-pre-wrap break-words leading-relaxed" dir="auto">' + esc(val) + '</p></div>' : ''; };
       var chips = [['linkedin', T.li], ['x', T.x], ['image_prompt', T.img], ['video_prompt', T.vid], ['carousel', T.car]].filter(function (f) { return f[0] === 'carousel' ? (it.carousel || []).length : it[f[0]]; })
         .map(function (f) { return '<button type="button" class="cb-chip" data-dcopy="' + f[0] + '">' + cp + '<span>' + esc(f[1]) + '</span></button>'; }).join('');
-      return ((it.qc || []).length ? '<div class="cb-err"><span><b>' + esc(T.qcT) + ':</b> ' + esc(it.qc.join(' · ')) + '</span></div>' : '') + mediaView() + row(T.hl, it.headline) + row(T.li, it.linkedin) + row(T.x, it.x) + row(T.img, it.image_prompt) + row(T.vid, it.video_prompt) + carBlk()
+      return ((it.qc || []).length ? '<div class="cb-err"><span><b>' + esc(T.qcT) + ':</b> ' + esc(it.qc.join(' · ')) + '</span></div>' : '') + mediaView() + row(T.hl, it.headline) + row(T.li, it.linkedin) + row(T.x, it.x) + row(T.ig, (it.topic || {}).ig) + row(T.img, it.image_prompt) + row(T.vid, it.video_prompt) + carBlk()
         + (chips ? '<div class="flex flex-wrap gap-1.5 pt-2 border-t border-ink-100">' + chips + '</div>' : '');
     }
     function foot() {
@@ -98,14 +98,15 @@
       var sv = $('.cb-save', d); if (sv) sv.onclick = function () {
         var data = { action: 'edit', id: it.id, rev: it.rev || '' }, changed = false, newCar = null;
         $$('textarea[data-field]', d).forEach(function (ta) { var k = ta.dataset.field; if ((it[k] || '') !== ta.value) { data[k] = ta.value; changed = true; } });
+        var igT = $('textarea[data-ig]', d), ig0 = (it.topic || {}).ig || ''; if (igT && igT.value !== ig0) { data.ig = igT.value; data.ig0 = ig0; changed = true; }
         var cars = $$('[data-car]', d);
         if (cars.length) {
           newCar = (it.carousel || []).map(function (s, k) { var box = cars[k]; if (!box) return s; var ti = $('[data-carf=title]', box), bo = $('[data-carf=body]', box); var o = {}; for (var kk in s) o[kk] = s[kk]; if (ti) o.title = ti.value; if (bo) o.body = bo.value; return o; });
           if (JSON.stringify(newCar) !== JSON.stringify(it.carousel || [])) { data.carousel = JSON.stringify(newCar); changed = true; }
         }
         if (!changed) { edit = false; render(); return; }
-        sv.disabled = true;
-        post(data).then(function (j) { sv.disabled = false; if (j && j.ok) { for (var k in (j.item || {})) it[k] = j.item[k]; toast(T.saved); paint(); edit = false; render(); } else toast((j && j.error) || T.err, 'error'); }).catch(function () { sv.disabled = false; toast(T.offline, 'error'); });
+        (ig0 && data.linkedin !== undefined && data.ig === undefined ? ask(T.igOld) : Promise.resolve(true)).then(function (y) { if (!y) { if (igT) igT.focus(); return; } sv.disabled = true;
+        post(data).then(function (j) { sv.disabled = false; if (j && j.ok) { for (var k in (j.item || {})) it[k] = j.item[k]; toast(T.saved); paint(); edit = false; render(); } else toast((j && j.error) || T.err, 'error'); }).catch(function () { sv.disabled = false; toast(T.offline, 'error'); }); });
       };
       $$('[data-dcopy]', d).forEach(function (b) { b.onclick = function () { var f = b.dataset.dcopy, v = f === 'carousel' ? it.carousel.map(function (s, k) { return (k + 1) + '. ' + s.role + ': ' + s.title + '\n' + s.body; }).join('\n\n') : it[f]; copyText(v || '').then(function () { toast(T.copied); var sp = b.querySelector('span'), o = sp ? sp.textContent : null; b.classList.add('copied'); if (sp) sp.textContent = T.copied; setTimeout(function () { b.classList.remove('copied'); if (sp && o != null) sp.textContent = o; }, 1400); }); }; });
     }
@@ -181,8 +182,8 @@
         C.bad += (!r.ok && !r.gone ? 1 : 0) - (it.pub_error ? 1 : 0); if (r.ok) { ok++; gone[r.id] = 1; delete sel[r.id]; if (r.warn) warn.push(r.warn); } else { bad++; it.pub_error = r.error; if (r.gone) { gone[r.id] = 1; delete sel[r.id]; } } });
       (j.maybe || []).forEach(function (id) { delete sel[id]; });
       Object.keys(gone).forEach(gone1); items = items.filter(function (x) { return !gone[x.id]; });
-      if (type === 'now') k4 += ok; else k3 += ok;
-      if (j.net) toast(fmt(T.netMid, ok, j.net), 'error'); else toast(fmt(T.done, ok, bad), bad ? 'error' : 'success'); if (warn.length) toast(warn[0], 'error'); if (j.err) toast(fmt(T.partFail, tot - j.results.length) + ' ' + j.err, 'error'); paint();
+      var pend = (j.results || []).filter(function (r) { return r.ok && r.status === 'publishing'; }).length; if (type === 'now') { k4 += ok - pend; k3 += pend; } else k3 += ok;
+      if (j.net) toast(fmt(T.netMid, ok, j.net), 'error'); else if (pend && !bad) toast(fmt(T.wait, pend), 'info'); else toast(fmt(T.done, ok, bad), bad ? 'error' : 'success'); if (pend && window.cbWatch) window.cbWatch(); if (warn.length) toast(warn[0], 'error'); if (j.err) toast(fmt(T.partFail, tot - j.results.length) + ' ' + j.err, 'error'); paint();
       if (ok && C.posts && !document.getElementById('cb-went')) { var lst = document.getElementById('cb-list'), w = document.createElement('p'); w.id = 'cb-went'; w.className = 'cb-went'; w.innerHTML = '<a class="link font-semibold" href="' + esc(C.posts) + '">' + esc(C.postsT) + (C.rtl ? ' ←' : ' →') + '</a>'; if (lst) lst.parentNode.insertBefore(w, lst); }
     }).catch(function () { window.removeEventListener('beforeunload', leave); $$('button', bar).forEach(function (b) { b.disabled = false; }); toast(T.offline, 'error'); });
   }

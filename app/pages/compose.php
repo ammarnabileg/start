@@ -111,10 +111,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_
     $out = [];
     $bankItems = array_slice(cpl_items(0, ['approved']), 0, 300); $mimes = [];
     $allM = array_values(array_unique(array_filter(array_map('intval', array_merge([], ...array_map(function ($x) { return (array)$x['media_ids']; }, $bankItems))))));
-    foreach (array_chunk($allM, 500) as $ch) { $q = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $mr0) $mimes[(int)$mr0['id']] = (string)$mr0['mime']; } // استعلام واحد بدل استعلام لكل ملف
+    foreach (array_chunk($allM, 500) as $ch) { $q = db()->prepare('SELECT id, mime FROM media_files WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' . implode(',', array_fill(0, count($ch), '?')) . ')'); $q->execute(array_merge([$wid], $ch)); foreach ($q->fetchAll() as $mr0) $mimes[(int)$mr0['id']] = (string)$mr0['mime']; } // استعلام واحد بدل استعلام لكل ملف
     foreach ($bankItems as $it) {
-        $media = array_map(function ($m) use ($mimes) { return ['id' => $m, 'url' => url('media', ['file' => $m]), 'thumb' => url('media', ['file' => $m, 'thumb' => 1]), 'kind' => media_kind((string)($mimes[(int)$m] ?? '')) === 'video' ? 'video' : 'image', 'name' => 'bank-' . $m]; }, $it['media_ids']);
-        $out[] = ['id' => (int)$it['id'], 'title' => (string)(($it['topic'] ?? [])['title'] ?? ''), 'plan' => $plans[(int)$it['plan_id']] ?? '', 'linkedin' => (string)$it['linkedin'], 'x' => (string)$it['x'], 'media' => $media];
+        $live = array_values(array_filter($it['media_ids'], function ($m) use ($mimes) { return isset($mimes[(int)$m]); })); $alt = cwz_alt($it);
+        $cst = []; foreach (['twitter', 'x', 'bluesky', 'mastodon', 'threads', 'instagram'] as $pf) if (($tx = cpl_text_for($it, $pf)) !== trim((string)$it['linkedin'])) $cst[$pf] = $tx; // ما سينشره المخزون على كل منصة
+        $media = array_map(function ($m) use ($mimes, $alt) { return ['id' => $m, 'url' => url('media', ['file' => $m]), 'thumb' => url('media', ['file' => $m, 'thumb' => 1]), 'kind' => media_kind((string)($mimes[(int)$m] ?? '')) === 'video' ? 'video' : 'image', 'name' => 'bank-' . $m, 'alt' => $alt, 'bank' => 1]; }, $live);
+        $out[] = ['id' => (int)$it['id'], 'title' => (string)(($it['topic'] ?? [])['title'] ?? ''), 'plan' => $plans[(int)$it['plan_id']] ?? '', 'linkedin' => (string)$it['linkedin'], 'x' => (string)$it['x'], 'cst' => (object)$cst, 'gone' => count($it['media_ids']) - count($live), 'media' => $media];
     }
     $J(['ok' => true, 'items' => $out]);
 }
@@ -568,7 +570,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         foreach (array_slice(array_unique(array_map('intval', (array)($_POST['lib_media'] ?? []))), 0, 10) as $mid) {
             if ($errors || !$mid || !($mr = media_get((int)ws('id'), $mid))) continue;
             $kind = media_kind((string)$mr['mime']); if (!in_array($kind, ['image', 'video'], true) && $mr['mime'] !== 'application/pdf') continue;
-            try { $media[] = ['type' => $kind === 'doc' ? 'document' : $kind, 'url' => media_public_url($z, (int)ws('id'), $mid, 'post', mb_substr((string)$old['content'], 0, 80)), '_k' => 'l:' . $mid]; } catch (Throwable $ex) { $errors[] = pub_err_text($ex->getMessage()); }
+            try { $media[] = ['type' => $kind === 'doc' ? 'document' : $kind, 'url' => media_public_url($z, (int)ws('id'), $mid, 'post', mb_substr((string)$old['content'], 0, 80)), '_k' => 'l:' . $mid] + ($kind === 'image' && is_string($_POST['lib_alt'][$mid] ?? null) && trim($_POST['lib_alt'][$mid]) !== '' ? ['altText' => mb_substr(trim($_POST['lib_alt'][$mid]), 0, 300)] : []); } catch (Throwable $ex) { $errors[] = pub_err_text($ex->getMessage()); }
         }
         // ميديا جاهزة (روابط https): منشور معدّل (الموجود) أو فيديو مرفوع مباشرة على التخزين للمنشور الجديد
         { $keep = []; foreach (array_slice((array)($_POST['keep_media'] ?? []), 0, 10) as $km) { $km = json_decode((string)$km, true); if (is_array($km) && preg_match('~^https://~i', (string)($km['url'] ?? '')) && mb_strlen((string)($km['url'] ?? '')) <= 2048) { $k = array_intersect_key($km, array_flip(['type', 'url', 'altText', 'thumbnail'])); $k['type'] = in_array((string)($k['type'] ?? ''), ['image', 'video', 'document'], true) ? $k['type'] : 'image'; $k['_k'] = 'k:' . $k['url']; $keep[] = $k; } } if ($keep) $media = array_merge($keep, $media); }
@@ -646,7 +648,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             }
         }
         if (!empty($cpDupX)) flash('info', t('تجاهلنا موعدًا إضافيًّا مكررًا.'));
-        $pn = preg_replace('/[^a-f0-9]/', '', (string)($_POST['_pn'] ?? ''));
+        $pn = preg_replace('/[^a-f0-9]/', '', (string)($_POST['_pn'] ?? '')); $cpLate = $cpLate ?? false;
+        // المنشور مسحوب من المخزون: يُحجز أثناء الإرسال ثم يغادر المخزون برقمه وحالته
+        $cpBank = function (string $type, string $at, callable $send, string $self = '') use ($z) { $bid = (int)($_POST['bank_id'] ?? 0); return $bid > 0 && function_exists('cpl_take') ? cpl_take($z, $bid, $type, $at, $send, $self) : $send(); };
         // نص النسخة (ب) يُفحص قبل نشر الأصل، لا بعده
         if (!$errors && $platforms && trim((string)($_POST['ab_text'] ?? '')) !== '' && in_array($old['mode'], ['schedule', 'now'], true)) $cpAbCheck($platforms, $media);
         // #13: لو الموافقة مفعّلة والموظف مش مدير، المنشور بيتحفظ مسودة ومستني موافقة المدير
@@ -656,7 +660,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             try {
                 $want = $old['mode'] === 'now' ? 'now' : ($old['mode'] === 'queue' ? 'queue' : (string)($payload['scheduledFor'] ?? ''));
                 $draft = $payload; unset($draft['publishNow'], $draft['scheduledFor'], $draft['queuedFromProfile'], $draft['queueId'], $draft['recycling']); $draft['isDraft'] = true;
-                $r = ps_create($z, $draft); ZernioMulti::keepFirst($z, $r);
+                $r = $cpBank('approval', '', function () use ($z, $draft) { return ps_create($z, $draft); }); ZernioMulti::keepFirst($z, $r);
                 db()->prepare('INSERT INTO post_approvals (workspace_id, user_id, draft_id, payload, extra, want) VALUES (?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), (int)(current_user()['id'] ?? 0) ?: null,
                     (string)($r['post']['_id'] ?? ''), json_encode($payload, JSON_UNESCAPED_UNICODE), json_encode($extraAt), $want]); $apOk = true;
                 if ($pn !== '') $_SESSION['cp_pn'] = array_slice(array_merge((array)($_SESSION['cp_pn'] ?? []), [$pn]), -20);
@@ -679,7 +683,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 $payload['platforms'] = $platforms; if (isset($payload['scheduledFor'])) { $u = new DateTime((string)$payload['scheduledFor'], new DateTimeZone(site_timezone())); $u->setTimezone(new DateTimeZone('UTC')); $payload['scheduledFor'] = $u->format('Y-m-d\TH:i:s.000\Z'); }
                 if (!$media) $payload['mediaItems'] = [];
                 $payload['isDraft'] = $old['mode'] === 'draft';
-                $ru = pub_update_post($z, $editId, $payload); $ruSt = (string)($ru['post']['status'] ?? ($ru['status'] ?? ''));
+                $ru = $cpBank($old['mode'], (string)$old['when'], function () use ($z, $editId, $payload) { $u1 = pub_update_post($z, $editId, $payload); return ['post' => ['_id' => $editId] + (array)($u1['post'] ?? $u1)]; }, $editId); $ruSt = (string)($ru['post']['status'] ?? ($ru['status'] ?? ''));
                 log_activity('post.update', $editId);
                 if ($z instanceof ZernioMulti && $z->joined) flash('info', t('كان على %s منشور في الموعد نفسه، فجمعناه مع هذا المنشور وبقي نصه كما هو. عدّله من «تعديل المنشور».', implode('، ', array_unique($z->joined))));
                 flash('success', $old['mode'] !== 'now' ? t('تم حفظ التعديلات.') : (in_array($ruSt, ['published', 'publishing'], true) ? t('تم حفظ التعديلات ونشر المنشور.') : t('حُفظت التعديلات وأُرسل المنشور للنشر. تابع حالته في صفحة المنشورات.')));
@@ -693,7 +697,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
             if ($pn !== '' && in_array($pn, (array)($_SESSION['cp_pn'] ?? []), true)) { flash('info', t('المنشور اتبعت خلاص — منعنا نسخة مكررة.')); redirect(url('posts')); }
             if ($extraAt) { @set_time_limit(60 + 5 * count($extraAt)); @ignore_user_abort(true); } // كل تكرار = منشور منفصل، ويكتمل الإنشاء ولو انقطع اتصال المتصفح
             try {
-                $r = ps_create($z, $payload, ($old['mode'] === 'now' && $hasVideo) || !empty($cpLate));
+                $r = $cpBank($old['mode'], (string)($payload['scheduledFor'] ?? ''), function () use ($z, $payload, $old, $hasVideo, $cpLate) { return ps_create($z, $payload, ($old['mode'] === 'now' && $hasVideo) || !empty($cpLate)); });
                 if (!empty($r['twin'])) flash('info', t('كان المنشور قد أُنشئ رغم انقطاع الرد، فلم نكرره.'));
                 if ($pn !== '') $_SESSION['cp_pn'] = array_slice(array_merge((array)($_SESSION['cp_pn'] ?? []), [$pn]), -20); // اتسجّل بعد النجاح: refresh مش هينشر تاني
                 $newId = $r['post']['_id'] ?? '';
@@ -853,7 +857,9 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           </div><span id="cp-kind-note" class="text-[11px] text-amber-700"></span></div>
           <div class="cp-editor"><label class="block">
             <textarea data-ai="from_idea,img_prompt,improve,hashtags,cta,hook,shorten,tone_formal,tone_friendly,tone_excited,tone_funny,translate_en,translate_ar,variants,three,thread,review,score" name="content" id="content" rows="7" class="input" aria-label="<?= e(t('نص المنشور')) ?>" placeholder="<?= e(t('اكتب هنا...')) ?>"><?= e($old['content']) ?></textarea></label></div>
-          <div class="flex flex-wrap items-center gap-1.5 mb-1"><button type="button" id="cp-bank-btn" class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 text-brand-700 px-3 py-1.5 text-sm font-medium hover:shadow-sm"><?= ui_icon('folder', 'w-4 h-4') ?><?= e(t('اسحب من المخزون')) ?></button></div>
+          <div class="flex flex-wrap items-center gap-1.5 mb-1"><button type="button" id="cp-bank-btn" class="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 text-brand-700 px-3 py-1.5 text-sm font-medium hover:shadow-sm"><?= ui_icon('folder', 'w-4 h-4') ?><?= e(t('اسحب من المخزون')) ?></button>
+            <?php $bkId = $posted ? (int)($_POST['bank_id'] ?? 0) : 0; $bkIt = $bkId > 0 && function_exists('cpl_item') ? cpl_item($bkId) : null; ?>
+            <span id="cp-bank-tag" class="<?= $bkIt ? 'inline-flex' : 'hidden' ?> items-center gap-1.5 rounded-xl border border-ink-200 bg-ink-50 ps-3 pe-1 py-1 text-xs text-ink-600 max-w-full min-w-0"><span class="truncate max-w-[16rem]" dir="auto" title="<?= e(t('بعد الإرسال يخرج هذا المنشور من المخزون.')) ?>"><?= $bkIt ? e(t('من المخزون: %s', (string)($bkIt['topic']['title'] ?? '') ?: mb_substr((string)$bkIt['linkedin'], 0, 50))) : '' ?></span><input type="hidden" name="bank_id" value="<?= $bkIt ? $bkId : '' ?>"><button type="button" class="w-7 h-7 grid place-items-center rounded-lg hover:bg-ink-100" title="<?= e(t('إزالة الربط بالمخزون')) ?>" aria-label="<?= e(t('إزالة الربط بالمخزون')) ?>">×</button></span></div>
           <div class="flex flex-wrap items-center gap-1.5" id="cp-tools"><span class="cp-sec me-1"><?= e(t('أدوات')) ?></span>
           <?php if (module_enabled('crm') && can('crm.view')):
             $ctaW = crm_cta_words(); $tcfg = crm_track_cfg((int)ws('id')); $waN = preg_replace('/\D/', '', (string)$tcfg['wa']);
@@ -943,7 +949,8 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
               if (form.querySelector('input[name="lib_media[]"][value="' + f.id + '"]')) return;
               var w = document.createElement('div'); w.className = 'relative w-20 h-20 rounded-xl overflow-hidden border border-ink-200 bg-ink-100';
               w.innerHTML = (f.kind === 'video' ? '<video muted preload="metadata" class="w-full h-full object-cover"></video>' : '<img alt="" class="w-full h-full object-cover">') + '<input type="hidden" name="lib_media[]"><button type="button" class="absolute top-1 end-1 w-9 h-9 sm:w-6 sm:h-6 grid place-items-center rounded-full bg-ink-900/70 text-white text-xs" aria-label="<?= e(t('إزالة')) ?>">×</button>';
-              w.querySelector('img, video').src = f.kind === 'video' ? f.url + '#t=0.5' : f.thumb || f.url; w.querySelector('input').value = f.id; w.title = f.name;
+              w.querySelector('img, video').src = f.kind === 'video' ? f.url + '#t=0.5' : f.thumb || f.url; w.querySelector('input').value = f.id; w.title = f.name; if (f.bank) w.dataset.bank = '1';
+              if (f.alt && f.kind !== 'video') { var al = document.createElement('input'); al.type = 'hidden'; al.name = 'lib_alt[' + f.id + ']'; al.value = f.alt; w.appendChild(al); w.dataset.alt = f.alt; }
               w.querySelector('button').onclick = function () { w.remove(); }; box.appendChild(w);
             }
             btn.onclick = function () { window.mediaPick({ accept: 'image,video', multiple: true, public: false }).then(function (fs) { (fs || []).forEach(add); }); };
@@ -1411,7 +1418,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           return '<article class="cpb" data-id="' + i.id + '">'
             + '<div class="flex gap-3">'
             + (m ? '<span class="cpb-th">' + (v ? '<video src="' + esc(m.url) + '#t=0.5" preload="metadata" muted playsinline tabindex="-1" aria-hidden="true"></video><i><?= ui_icon('play', 'w-3.5 h-3.5') ?></i>' : '<img src="' + esc(m.thumb || m.url) + '" alt="" loading="lazy">') + '</span>' : '')
-            + '<div class="min-w-0 flex-1"><b class="cpb-t" dir="auto">' + esc(i.title || txt.split('\n')[0].slice(0, 90) || '-') + '</b><div class="cpb-m">' + (n ? '<span>' + (n > 1 ? n + ' <?= e(t('ملفات')) ?>' : (v ? '<?= e(t('فيديو')) ?>' : '<?= e(t('صورة')) ?>')) + '</span>' : '') + (i.plan ? '<bdi title="' + esc(i.plan) + '">' + esc(i.plan) + '</bdi>' : '') + '</div></div></div>'
+            + '<div class="min-w-0 flex-1"><b class="cpb-t" dir="auto">' + esc(i.title || txt.split('\n')[0].slice(0, 90) || '-') + '</b><div class="cpb-m">' + (n ? '<span>' + (n > 1 ? n + ' <?= e(t('ملفات')) ?>' : (v ? '<?= e(t('فيديو')) ?>' : '<?= e(t('صورة')) ?>')) + '</span>' : '') + (i.plan ? '<bdi title="' + esc(i.plan) + '">' + esc(i.plan) + '</bdi>' : '') + (i.gone ? '<span class="text-rose-600"><?= e(t('ملف محذوف')) ?>: ' + i.gone + '</span>' : '') + '</div></div></div>'
             + '<p class="cpb-x" dir="auto">' + esc(txt.slice(0, 260)) + '</p>'
             + '<div class="flex flex-wrap items-center gap-2 mt-auto pt-1">'
             + (i.linkedin || !i.x ? '<button type="button" data-pick="linkedin" class="btn-primary !py-1.5 !px-3 text-xs"><?= e(t('استخدم النص الطويل')) ?></button>' : '')
@@ -1420,15 +1427,22 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         }).join('');
         listEl.querySelectorAll('.cpb-th img, .cpb-th video').forEach(function (x) { x.addEventListener('error', function () { x.remove(); }, { once: true }); }); // ملف لا يُعرض: يبقى المربع الرمادي بلا صورة مكسورة
       }
+      function customs() { return [].slice.call(form.querySelectorAll('.panel textarea[name$="[custom]"]')); }
+      var tag = document.getElementById('cp-bank-tag'); window.cpBankSet = function (id, title) { tag.querySelector('input').value = id || ''; tag.querySelector('span').textContent = id ? <?= json_encode(t('من المخزون: %s'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>.replace('%s', function () { return title; }) : ''; tag.dataset.t = id ? title : ''; tag.classList.toggle('hidden', !id); tag.classList.toggle('inline-flex', !!id); if (window.cpSaveDraft) window.cpSaveDraft(); };
+      tag.querySelector('button').onclick = function () { window.cpBankSet(0, ''); btn.focus(); };
       function pick(it, which) {
         var ta = document.getElementById('content');
         var go = function () {
           ta.value = it[which] || it.linkedin || it.x || ''; ta.dispatchEvent(new Event('input', { bubbles: true }));
+          [].slice.call(document.querySelectorAll('#libMedia [data-bank]')).forEach(function (w) { w.remove(); }); // ملفات المنشور المسحوب قبله
           if (window.cpAddLib) (it.media || []).forEach(function (m) { window.cpAddLib(m); });
-          close(); toast('<?= e(t('تم سحب المنشور إلى المحرر.')) ?>');
+          // نص كل منصة كما في المخزون. «النص القصير» اختيار صريح: يذهب إلى كل الحسابات
+          customs().forEach(function (c) { var a = form.querySelector('.acc[value="' + c.closest('.panel').dataset.acc + '"]'), v = which === 'x' || !a ? '' : (it.cst || {})[a.dataset.plat] || ''; if (c.value !== v) { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); } if (v) c.closest('.panel').open = true; });
+          window.cpBankSet(it.id, it.title || String(it.linkedin || it.x || '').slice(0, 50));
+          close(); if (it.gone) toast(<?= json_encode(t('سُحب المنشور، لكن ملفات منه محذوفة من مكتبة الوسائط: %s. أرفق بديلًا قبل النشر.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>.replace('%s', it.gone), 'error'); else toast('<?= e(t('تم سحب المنشور إلى المحرر.')) ?>');
         };
         // لو فيه نص مكتوب بالفعل في المحرر، نستأذن قبل ما نستبدله
-        if (ta.value.trim()) { (window.fxAsk ? fxAsk('<?= e(t('هيتشال النص اللي كاتبه في المحرر. تكمل؟')) ?>') : Promise.resolve(confirm('<?= e(t('هيتشال النص اللي كاتبه في المحرر. تكمل؟')) ?>'))).then(function (ok) { if (ok) go(); }); }
+        if (ta.value.trim() || customs().some(function (c) { return c.value.trim(); })) { (window.fxAsk ? fxAsk('<?= e(t('هيتشال النص اللي كاتبه في المحرر. تكمل؟')) ?>') : Promise.resolve(confirm('<?= e(t('هيتشال النص اللي كاتبه في المحرر. تكمل؟')) ?>'))).then(function (ok) { if (ok) go(); }); }
         else go();
       }
       btn.addEventListener('click', open); if (/[?&]bank=1/.test(location.search)) setTimeout(open, 0);

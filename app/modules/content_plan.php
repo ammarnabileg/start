@@ -16,7 +16,7 @@ function cpl_plan(int $id): ?array
 function cpl_plans(int $limit = 1000): array
 {
     $st = db()->prepare('SELECT p.*, (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.linkedin IS NOT NULL) AS ready,
-        (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.status IN ("approved","scheduled","queued","published")) AS approved
+        (SELECT COUNT(*) FROM cp_items i WHERE i.plan_id = p.id AND i.status IN ("approved","scheduled","queued","publishing","published")) AS approved
         FROM cp_plans p WHERE p.workspace_id = ? ORDER BY p.id DESC LIMIT ' . max(1, min(5000, $limit)));
     $st->execute([(int)ws('id')]); return $st->fetchAll();
 }
@@ -29,7 +29,7 @@ function cpl_plans_find(string $q, int $off = 0, int $n = 30): array
     $st = db()->prepare("SELECT p.* FROM cp_plans p WHERE $w ORDER BY p.id DESC LIMIT " . max(1, min(100, $n)) . ' OFFSET ' . max(0, $off)); $st->execute($a); $rows = $st->fetchAll();
     if ($rows) { // أعداد خطط الصفحة المعروضة باستعلام واحد
         $ids = implode(',', array_map('intval', array_column($rows, 'id')));
-        $m = array_column(db()->query("SELECT plan_id, SUM(linkedin IS NOT NULL) AS ready, SUM(status IN ('approved','scheduled','queued','published')) AS approved FROM cp_items WHERE plan_id IN ($ids) GROUP BY plan_id")->fetchAll(), null, 'plan_id');
+        $m = array_column(db()->query("SELECT plan_id, SUM(linkedin IS NOT NULL) AS ready, SUM(status IN ('approved','scheduled','queued','publishing','published')) AS approved FROM cp_items WHERE plan_id IN ($ids) GROUP BY plan_id")->fetchAll(), null, 'plan_id');
         foreach ($rows as &$r) { $r['ready'] = (int)($m[$r['id']]['ready'] ?? 0); $r['approved'] = (int)($m[$r['id']]['approved'] ?? 0); } unset($r);
     }
     return [$rows, $total];
@@ -516,7 +516,7 @@ function cpl_cost(int $planId): array
         $isMedia = stripos($r['task'], 'image') !== false || stripos($r['task'], 'video') !== false || stripos($r['task'], 'img') !== false;
         if ($isMedia) $media += $c; else $text += $c;
         $byTask[] = ['task' => (string)$r['task'], 'provider' => (string)$r['provider'], 'n' => (int)$r['n'], 'cost' => round($c, 4)]; }
-    $ap = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE plan_id = ' . (int)$planId . " AND status IN ('approved','scheduled','queued','published')")->fetchColumn();
+    $ap = (int)db()->query('SELECT COUNT(*) FROM cp_items WHERE plan_id = ' . (int)$planId . " AND status IN ('approved','scheduled','queued','publishing','published')")->fetchColumn();
     return ['has_data' => !empty($rows), 'total' => round($total, 4), 'text' => round($text, 4), 'media' => round($media, 4),
         'approved' => $ap, 'per_approved' => $ap ? round($total / $ap, 4) : null, 'by' => $byTask, 'currency' => 'USD'];
 }
@@ -966,18 +966,25 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
 function cpl_post_gone(string $postId): int
 {
     if ($postId === '') return 0;
-    $st = db()->prepare('UPDATE cp_items SET status = "draft", post_id = NULL, scheduled_at = NULL, pub_error = NULL WHERE workspace_id = ? AND post_id = ? AND status IN ("scheduled","queued")');
+    $st = db()->prepare('UPDATE cp_items SET status = "draft", post_id = NULL, scheduled_at = NULL, pub_error = NULL WHERE workspace_id = ? AND post_id = ? AND status IN ("scheduled","queued","publishing")');
     $st->execute([(int)ws('id'), $postId]); return $st->rowCount();
 }
 
 /**
- * يقرأ من خدمة النشر حالة ما غادر المخزون ولم يُنشر بعد (قراءة فقط لدى الخدمة): صفحة منشورات واحدة، ثم 8 منشورات منفردة على الأكثر، مرة كل 3 دقائق.
+ * يقرأ من خدمة النشر حالة ما غادر المخزون ولم يتأكد نشره (قراءة فقط لدى الخدمة): صفحة منشورات واحدة، ثم 8 منشورات منفردة على الأكثر، مرة كل 3 دقائق (نصف دقيقة ما دام منشور قيد النشر).
+ * ويفحص ما بقي في المخزون وله منشور سابق: قد يكون أُعيد نشره من صفحة المنشورات.
  * نُشر: منشور. فشل: يعود للمخزون بسببه. نُشر على بعض المنصات: منشور مع السبب. حُذف: مسودة في خطته. يرجع عدد ما تغيّر
  */
 function cpl_sync_posts(Zernio $z): int
 {
-    $wid = (int)ws('id'); $k = 'cb_sync_' . $wid; $s = json_decode((string)setting($k, ''), true) ?: []; if ((int)($s['at'] ?? 0) > time() - 180) return 0;
-    $q = db()->prepare('SELECT id, post_id, status, scheduled_at FROM cp_items WHERE workspace_id = ? AND status IN ("scheduled","queued") AND post_id IS NOT NULL ORDER BY id'); $q->execute([$wid]); $rows = $q->fetchAll();
+    $nc = Zernio::$noCache; Zernio::$noCache = true; try { return cpl_sync_run($z); } finally { Zernio::$noCache = $nc; }
+}
+
+function cpl_sync_run(Zernio $z): int
+{
+    $wid = (int)ws('id'); $k = 'cb_sync_' . $wid; $s = json_decode((string)setting($k, ''), true) ?: []; $ago = time() - (int)($s['at'] ?? 0); if ($ago < 30) return 0;
+    $q = db()->prepare('SELECT id, post_id, status, scheduled_at FROM cp_items WHERE workspace_id = ? AND status IN ("scheduled","queued","publishing","approved") AND post_id IS NOT NULL AND post_id <> "" ORDER BY id'); $q->execute([$wid]); $rows = $q->fetchAll();
+    if ($ago < 180 && !in_array('publishing', array_column($rows, 'status'), true)) return 0;
     save_setting($k, json_encode(['at' => time(), 'cur' => (int)($s['cur'] ?? 0)])); if (!$rows) return 0;
     $by = []; foreach ((array)($z->posts(['limit' => 100, 'profileId' => zernio_profile()])['posts'] ?? []) as $p) if (is_array($p) && !empty($p['_id'])) $by[(string)$p['_id']] = $p;
     $miss = array_values(array_filter($rows, function ($r) use ($by) { return !isset($by[(string)$r['post_id']]); })); $cur = (int)($s['cur'] ?? 0); $gone = [];
@@ -985,14 +992,69 @@ function cpl_sync_posts(Zernio $z): int
     foreach (array_slice($miss, 0, 8) as $r) { $cur = (int)$r['id'];
         try { $by[(string)$r['post_id']] = pub_get_post($z, (string)$r['post_id']); } catch (ZernioException $e) { if ((int)$e->status === 404) $gone[] = (string)$r['post_id']; else break; } }
     save_setting($k, json_encode(['at' => time(), 'cur' => $cur])); $n = 0;
-    $up = db()->prepare('UPDATE cp_items SET status = ?, pub_error = ? WHERE id = ? AND workspace_id = ? AND post_id = ? AND status IN ("scheduled","queued")'); $known = 0;
+    $up = db()->prepare('UPDATE cp_items SET status = ?, pub_error = ? WHERE id = ? AND workspace_id = ? AND post_id = ? AND status = ?'); $known = 0;
     foreach ($rows as $r) { $p = $by[(string)$r['post_id']] ?? null; if (!$p) continue; $known++; $st = (string)($p['status'] ?? '');
         $bad = cpl_fails((array)($p['platforms'] ?? []));
         $to = $st === 'published' ? ['published', null] : ($st === 'partial' ? ['published', note_pack('لم يُنشر على: %s', [], $bad)] : ($st === 'failed' ? ['approved', note_pack('رفضت المنصة المنشور.', [], $bad)] : null));
-        if ($to) { $up->execute([$to[0], $to[1], (int)$r['id'], $wid, (string)$r['post_id']]); $n += $up->rowCount(); }
+        if ($r['status'] === 'approved') { // محاولة سابقة أو مسودة: تغادر المخزون إذا جُدولت أو نُشرت من صفحة المنشورات
+            if ($st === 'scheduled' || $st === 'publishing') { $to = [$st, null]; if ($st === 'scheduled' && !empty($p['scheduledFor'])) { try { $d = new DateTime((string)$p['scheduledFor'], new DateTimeZone('UTC')); $d->setTimezone(new DateTimeZone(site_timezone())); db()->prepare('UPDATE cp_items SET scheduled_at = ? WHERE id = ? AND workspace_id = ? AND status = "approved"')->execute([$d->format('Y-m-d H:i:s'), (int)$r['id'], $wid]); } catch (PDOException $e) { throw $e; } catch (Throwable $e) {} } }
+            elseif ($st === 'failed' || $st === 'cancelled') continue;
+        }
+        if ($to) { $up->execute([$to[0], $to[1], (int)$r['id'], $wid, (string)$r['post_id'], $r['status']]); $n += $up->rowCount(); }
         elseif ($st === 'cancelled') $n += cpl_post_gone((string)$r['post_id']); }
+    foreach ($gone as $gk => $g) { // مسودة طلب موافقة: بعد الموافقة يُنشأ منشور جديد وتُحذف المسودة، فنتبع الجديد
+        $aq = db()->prepare('SELECT status, payload FROM post_approvals WHERE workspace_id = ? AND draft_id = ? ORDER BY id DESC LIMIT 1'); $aq->execute([$wid, $g]); $ap = $aq->fetch(); if (!$ap) continue;
+        $np = (string)((json_decode((string)$ap['payload'], true) ?: [])['_postId'] ?? '');
+        if ($ap['status'] === 'approved' && $np !== '') db()->prepare('UPDATE cp_items SET post_id = ? WHERE workspace_id = ? AND post_id = ?')->execute([$np, $wid, $g]); // حالته الصحيحة تُقرأ في الفحص التالي
+        if (in_array($ap['status'], ['pending', 'approving'], true) || ($ap['status'] === 'approved' && $np !== '')) { unset($gone[$gk]); $known++; }
+    }
     if ($known) foreach ($gone as $g) $n += cpl_post_gone($g); // لا يُعرف أي منشور منها: الأرجح أن الربط تغيّر، لا أنها حُذفت كلها
     return $n;
+}
+
+/** نتيجة إرسال منشور: st حالته في الخطة، new رقمه، note ما يُحفظ معه، failed رفضته كل المنصات. «نُشر» لا تُكتب قبل أن تؤكدها الخدمة */
+function cpl_outcome(array $c, string $type): array
+{
+    $po = (array)($c['post'] ?? $c); $new = (string)($po['_id'] ?? $po['id'] ?? ''); $many = count((array)($c['posts'] ?? [])) > 1;
+    $all = $many ? array_map(function ($x) { return (array)($x['post'] ?? []); }, (array)$c['posts']) : [$po]; // كل الأجزاء، لا الأول وحده
+    if ($many && $new === '') $new = (string)($all[array_key_first($all)]['_id'] ?? '');
+    $pl = []; foreach ($all as $x) $pl = array_merge($pl, array_values(array_filter((array)($x['platforms'] ?? []), 'is_array')));
+    $bad = array_values(array_filter($pl, function ($x) { return ($x['status'] ?? '') === 'failed'; }));
+    $failed = (!$many && ($po['status'] ?? '') === 'failed') || ($pl && count($bad) === count($pl));
+    $sure = !array_filter($all, function ($x) { return !in_array($x['status'] ?? '', ['published', 'partial'], true); });
+    $st = ['now' => $sure || $new === '' ? 'published' : 'publishing', 'queue' => 'queued', 'schedule' => 'scheduled', 'approval' => 'scheduled'][$type] ?? 'approved'; // draft: يبقى في المخزون ومعه رقم مسودته
+    $note = $failed ? note_pack('رفضت المنصة المنشور.', [], cpl_fails($bad)) : ($bad ? note_pack('لم يُنشر على: %s', [], cpl_fails($bad)) : ($new === '' ? note_pack('أُرسل المنشور لكن مزوّد النشر لم يُعد رقمه. راجعه في صفحة المنشورات.') : null));
+    return ['st' => $failed ? 'approved' : $st, 'new' => $new, 'note' => $note, 'failed' => $failed];
+}
+
+/** للمنشور محاولة سابقة أو مسودة: true إن صار الطريق خاليًا، وfalse إن كانت قد نُشرت أو جُدولت (وتُحدَّث حالته) */
+function cpl_prev_clear(Zernio $z, array $it): bool
+{
+    $id = (int)$it['id']; $wid = (int)ws('id'); if ((string)$it['post_id'] === '') return true;
+    $nc = Zernio::$noCache; Zernio::$noCache = true; // القرار على الحالة الحالية، لا على نسخة محفوظة
+    try { $was = (string)(pub_get_post($z, (string)$it['post_id'])['status'] ?? ''); } catch (ZernioException $e) { $was = ''; } finally { Zernio::$noCache = $nc; } // أُعيد نشره من صفحة المنشورات: لا يُرسل ثانية
+    if (in_array($was, ['published', 'partial', 'publishing', 'scheduled'], true)) { db()->prepare('UPDATE cp_items SET status = ?, pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([$was === 'partial' ? 'published' : $was, $id, $wid]); return false; }
+    if ($was !== 'draft') { // لو المسح فشل مانبعتش تاني (خطر نشر مزدوج). والمسودة ملك صاحبها: تبقى
+        try { $z->deletePost((string)$it['post_id']); }
+        catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) throw new KeyNote('تعذّر حذف المحاولة السابقة عند مزوّد النشر، فلم نُرسل المنشور مرة أخرى تجنبًا للتكرار.'); }
+    }
+    db()->prepare('UPDATE cp_items SET post_id = NULL WHERE id = ? AND workspace_id = ?')->execute([$id, $wid]); return true;
+}
+
+/** إرسال منشور من المخزون عبر صفحة «منشور جديد»: يُحجز أثناء الإرسال، ثم تُحفظ حالته ورقمه، فلا يُرسل مرتين. type: now | queue | schedule | draft | approval */
+function cpl_take(Zernio $z, int $id, string $type, string $at, callable $send, string $self = ''): array
+{
+    return cpl_item_lock($id, function () use ($z, $id, $type, $at, $send, $self) {
+        $it = cpl_item($id); if (!$it) return $send(); $wid = (int)ws('id'); $used = t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') . ' ' . t('إن أردت إرساله منشورًا جديدًا، فأزل ربطه بالمخزون من أعلى النص.');
+        if ($it['status'] !== 'approved') throw new ZernioException(in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? $used : t('عاد هذا المنشور إلى المراجعة في خطته. اعتمده أولًا، أو أزل ربطه بالمخزون من أعلى النص.'), 409);
+        if ($self === '' || (string)$it['post_id'] !== $self) { try { $free = cpl_prev_clear($z, $it); } catch (KeyNote $e) { throw new ZernioException($e->getMessage(), 409); } if (!$free) throw new ZernioException($used, 409); }
+        try { $r = $send(); }
+        catch (ZernioPartial $e) { if ($e->sent) db()->prepare('UPDATE cp_items SET pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([note_pack('وصل هذا المنشور إلى بعض الحسابات فقط. راجع صفحة المنشورات قبل إرساله من المخزون.'), $id, $wid]); throw $e; }
+        try { // أُرسل المنشور: خطأ الحفظ لا يُعرض كفشل نشر
+            $o = cpl_outcome($r, $type); db()->prepare('UPDATE cp_items SET status = ?, post_id = ?, scheduled_at = ?, pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([$o['st'], $o['new'] !== '' ? $o['new'] : null, $type === 'schedule' && $at !== '' ? str_replace('T', ' ', $at) : null, $o['note'], $id, $wid]);
+        } catch (Throwable $e) { error_log('cpl_take: ' . $e->getMessage()); }
+        return $r;
+    }, 5);
 }
 
 /** ينشر/يجدول/يطابر مجموعة عناصر من المخزون (المعتمد فقط). at: لكل عنصر وقت محلي Y-m-d\TH:i:s لو جدولة */
@@ -1009,28 +1071,18 @@ function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $
         try {
             // القفل + إعادة قراءة الحالة جواه: تبويبين أو مستخدمين مايقدروش ينشروا نفس المنشور مرتين
             $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz) {
-                $it = cpl_item($id); if (!$it || $it['status'] !== 'approved') return ['id' => $id, 'ok' => false, 'gone' => $it && in_array($it['status'], ['scheduled', 'queued', 'published'], true) ? 1 : 0, 'error' => $it && in_array($it['status'], ['scheduled', 'queued', 'published'], true) ? t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') : t('العنصر غير معتمد.')];
+                $it = cpl_item($id); if (!$it || $it['status'] !== 'approved') return ['id' => $id, 'ok' => false, 'gone' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? 1 : 0, 'error' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') : t('العنصر غير معتمد.')];
                 $at = $type === 'schedule' ? (string)($times[$i] ?? '') : '';
                 if ($type === 'schedule') { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz); if (!$d || $d->format('Y-m-d\TH:i:s') !== $at) throw new KeyNote('الموعد غير صحيح.'); if ($d <= new DateTime('now', $tz)) throw new KeyNote('اختر موعدًا في المستقبل.'); }
                 cpl_check_publish($it, $accs);
                 $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at]);
-                if ((string)$it['post_id'] !== '') { // محاولة سابقة فشلت عند المنصة: نمسحها الأول. لو المسح فشل مانبعتش تاني (خطر نشر مزدوج)
-                    try { $was = (string)(pub_get_post($z, (string)$it['post_id'])['status'] ?? ''); } catch (ZernioException $e) { $was = ''; } // أُعيد نشره من صفحة المنشورات: لا يُرسل ثانية
-                    if (in_array($was, ['published', 'partial', 'publishing', 'scheduled'], true)) { $ns = $was === 'scheduled' ? 'scheduled' : 'published'; db()->prepare('UPDATE cp_items SET status = ?, pub_error = NULL WHERE id = ? AND workspace_id = ?')->execute([$ns, $id, (int)ws('id')]); return ['id' => $id, 'ok' => false, 'gone' => 1, 'error' => t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.')]; }
-                    try { $z->deletePost((string)$it['post_id']); }
-                    catch (Throwable $e) { if (!($e instanceof ZernioException) || (int)$e->status !== 404) throw new KeyNote('تعذّر حذف المحاولة السابقة عند مزوّد النشر، فلم نُرسل المنشور مرة أخرى تجنبًا للتكرار.'); }
-                    db()->prepare('UPDATE cp_items SET post_id = NULL WHERE id = ? AND workspace_id = ?')->execute([$id, (int)ws('id')]);
-                }
+                if (!cpl_prev_clear($z, $it)) return ['id' => $id, 'ok' => false, 'gone' => 1, 'error' => t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.')];
                 try { $c = $z->createPost($pay); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if ((int)$e->status === 0 || (int)$e->status >= 502) throw new KeyNote('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.'); throw $e; }
-                $po = (array)($c['post'] ?? $c); $new = (string)($po['_id'] ?? $po['id'] ?? '');
-                $many = count((array)($c['posts'] ?? [])) > 1; $pl = (array)($po['platforms'] ?? []); if ($many) { $pl = []; foreach ($c['posts'] as $c1) $pl = array_merge($pl, (array)($c1['post']['platforms'] ?? [])); } // كل الأجزاء، لا الأول وحده
-                $pl = array_filter($pl, 'is_array'); $bad = array_values(array_filter($pl, function ($x) { return ($x['status'] ?? '') === 'failed'; }));
-                if ((!$many && ($po['status'] ?? '') === 'failed') || ($pl && count($bad) === count($pl))) { // المنصة رفضت: يفضل في المخزون بسبب الرفض، ورقمه محفوظ عشان المحاولة الجاية تمسحه
+                $o = cpl_outcome($c, $type); $new = $o['new']; $st = $o['st']; $note = $o['note'];
+                if ($o['failed']) { // المنصة رفضت: يفضل في المخزون بسبب الرفض، ورقمه محفوظ عشان المحاولة الجاية تمسحه
                     db()->prepare('UPDATE cp_items SET post_id = ? WHERE id = ? AND workspace_id = ?')->execute([$new !== '' ? $new : null, $id, (int)ws('id')]);
-                    $ex = new KeyNote('رفضت المنصة المنشور.'); $ex->note = note_pack('رفضت المنصة المنشور.', [], cpl_fails($bad)); throw $ex;
+                    $ex = new KeyNote('رفضت المنصة المنشور.'); $ex->note = $note; throw $ex;
                 }
-                $st = ['now' => 'published', 'queue' => 'queued', 'schedule' => 'scheduled'][$type];
-                $note = $bad ? note_pack('لم يُنشر على: %s', [], cpl_fails($bad)) : ($new === '' ? note_pack('أُرسل المنشور لكن مزوّد النشر لم يُعد رقمه. راجعه في صفحة المنشورات.') : null);
                 db()->prepare('UPDATE cp_items SET status = ?, post_id = ?, scheduled_at = ?, pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([$st, $new !== '' ? $new : null, $at !== '' ? str_replace('T', ' ', $at) : null, $note, $id, (int)ws('id')]);
                 log_activity('content_bank.' . $type, '#' . $id . ' ' . mb_substr((string)($it['topic']['title'] ?? ''), 0, 80) . ($at !== '' ? ' @ ' . $at : ''));
                 return ['id' => $id, 'ok' => true, 'status' => $st] + ($note !== null ? ['warn' => note_text($note)] : []);
@@ -1127,7 +1179,7 @@ function cpl_xlsx_cols(): array
         's1' => 'Slide 1 Hook', 's2' => 'Slide 2 Problem', 's3' => 'Slide 3 Insight', 's4' => 'Slide 4 Solution', 's5' => 'Slide 5 CTA', 'rev' => 'Version'];
 }
 
-function cpl_status_label(string $s): string { return ['pending' => t('قيد الكتابة'), 'draft' => t('مسودة'), 'approved' => t('معتمد'), 'rejected' => t('مرفوض'), 'scheduled' => t('مجدول'), 'queued' => t('في الطابور'), 'published' => t('تم النشر'), 'skipped' => t('متخطّى')][$s] ?? $s; }
+function cpl_status_label(string $s): string { return ['pending' => t('قيد الكتابة'), 'draft' => t('مسودة'), 'approved' => t('معتمد'), 'rejected' => t('مرفوض'), 'scheduled' => t('مجدول'), 'queued' => t('في الطابور'), 'publishing' => t('قيد النشر'), 'published' => t('تم النشر'), 'skipped' => t('متخطّى')][$s] ?? $s; }
 
 /** ملف xlsx حقيقي بدون مكتبات: شيت للمنشورات (من اليمين لليسار، عناوين مثبتة، فلتر، التفاف نص) وشيت للهدف والأسلوب البصري */
 function cpl_export_xlsx(array $p, array $items): string
