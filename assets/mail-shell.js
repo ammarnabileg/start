@@ -78,7 +78,7 @@
   // ---- المتابعة: كل ما ينتظر في ثلاثة أعمدة. لا يبدأ الفحص إلا بضغطة
   var bn = 0; M.views = M.views || {};
   M.views.board = function (b) {
-    M.view('board', b); var s = ++bn, S = { follow: null, mine: null, later: null }, K = T.mk; L.setAttribute('aria-busy', 'true'); L.innerHTML = '<div class="ms-b">' + X.cols.map(function (c, i) { return '<section aria-label="' + e(c[0]) + '"><header>' + ic(['mail', 'clock', 'calendar'][i], I18) + '<div><h3>' + e(c[0]) + ' <span hidden></span></h3><p>' + e(c[1]) + '</p></div></header><div class="ms-l"><div class="mi-sk"></div></div><footer></footer></section>'; }).join('') + '</div>';
+    M.view('board', b); var s = ++bn, S = { follow: null, mine: null, later: null }, K = T.mk; L.setAttribute('aria-busy', 'true'); L.innerHTML = '<div class="ms-b">' + X.cols.map(function (c, i) { return '<section aria-label="' + e(c[0]) + '"><header>' + ic(['mail', 'clock', 'calendar'][i], I18) + '<div><h3>' + e(c[0]) + ' <span hidden></span></h3><p>' + e(c[1]) + '</p></div></header><div class="ms-l"><div class="mi-sk"></div></div><footer></footer></section>'; }).join('') + '</div><p class="ms-u" role="status" hidden></p>';
     var C = L.querySelectorAll('.ms-b>section');
     function one(x) { var o = []; if (x.pre) o.push([x.pl, function () { M.compose({ pre: x.pre }); }, 1]); if (x.id) o.push([T.fo, function () { M.open(x.id); }]); if (x.w) o.push([T.mk.lout, x.w]);
       var a = el('<article class="ms-c mf-x"><div class="ms-ct"><i class="mi-av" data-c="' + M.tone(x.e || x.n) + '" aria-hidden="true">' + e(M.ini(x.n)) + '</i><div><b dir="auto">' + e(x.n || T.nosub) + '</b><span dir="auto">' + e(x.s || T.nosub) + '</span></div></div><p><time' + (x.hot ? ' class="mf-hot"' : '') + '>' + e(x.t) + '</time></p></article>'), p = a.querySelector('p');
@@ -94,10 +94,10 @@
         if (bad.length) { var er = el('<div class="ms-e" role="alert"><p>' + e(S.err || T.err) + '</p><button type="button" class="btn-ghost">' + e(X.retry) + '</button></div>'); er.querySelector('button').onclick = function () { M.views.board(BD); }; o.prepend(er); } else if (wait) o.insertAdjacentHTML('beforeend', '<div class="mi-sk"></div>'); else if (!c[0].length) o.innerHTML = '<p class="ms-0">' + e(T.fx2.none) + '</p>';
         h.hidden = wait || !!bad.length; h.textContent = t; var fo = C[i].querySelector('footer'); fo.innerHTML = c[1].filter(function (x) { return x[2]; }).map(function (x) { return '<button type="button" class="btn-ghost mf-x" data-k2="' + x[0] + '">' + e(x[1]) + ' <b>' + x[2] + '</b></button>'; }).join('');
         fo.querySelectorAll('button').forEach(function (b) { b.onclick = function () { var k = b.dataset.k2; FT.querySelector(k === 'mine' ? '[data-my]' : k === 'later' ? '[data-la]' : '[data-f=' + k + ']').click(); }; });
-      }); if (S.follow !== null && S.mine !== null && S.later !== null) L.setAttribute('aria-busy', 'false');
+      }); var U = L.querySelector('.ms-u'), ut = S.note || (S.follow && S.follow.part ? S.follow.foot : ''); U.hidden = !ut; U.textContent = ut; if (S.follow !== null && S.mine !== null && S.later !== null) L.setAttribute('aria-busy', 'false');
     }
     function put(k, p) { p.then(function (v) { S[k] = v; draw(); }, function (x) { S[k] = false; S.err = x.message; draw(); }); }
-    draw(); put('follow', M.fget()); put('mine', M.get({ ajax: 'mine' }).then(function (j) { return j.items; })); put('later', M.get({ ajax: 'later' }).then(function (j) { return j.items; }));
+    draw(); put('follow', M.fget(function (x) { if (s !== bn) return; if (x) { if (S.follow && S.follow.part) { S.follow.part = 0; S.note = x.message; draw(); } return; } S.follow = M.ftake(); S.note = ''; draw(); })); put('mine', M.get({ ajax: 'mine' }).then(function (j) { return j.items; })); put('later', M.get({ ajax: 'later' }).then(function (j) { return j.items; }));
   };
   BD.onclick = function () { M.views.board(BD); };
   // ---- شريط الرسالة: الأساسي ظاهر، والنادر في قائمة، وزر النافذة

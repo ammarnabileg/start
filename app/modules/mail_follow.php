@@ -10,6 +10,7 @@ const MF_BOT = '/^(no-?_?reply|do-?not-?reply|donotreply|mailer-daemon|postmaste
 const MF_WANT = '/طلب\s*(عرض|عروض|تسعير|سعر|شراء)|(نرغب|أرغب|ارغب|نود|أود)\s*(في|ب|شراء|طلب|الحصول|معرفة)|(نحتاج|أحتاج|احتاج|نبحث\s*عن|أبحث\s*عن|مهتم(ون|ين)?\s*ب)|(كم|ما)\s*(سعر|تكلفة|أسعار|هي\s*أسعار)|\b(rfq|rfp|request\s+for\s+(a\s+)?(quotation|quote|proposal|pricing)|(need|send|get|provide)\s+(me\s+|us\s+)?(a\s+|your\s+)?(quote|quotation|price|pricing|proposal)|interested\s+in\s+(your|buying|purchasing|ordering)|how\s+much|would\s+like\s+to\s+(order|buy|purchase|discuss)|looking\s+for\s+(a\s+)?(supplier|vendor|partner|provider))\b/iu';
 const MF_BULK = '/unsubscribe|view (this email )?in (your )?browser|إلغاء الاشتراك|الغاء الاشتراك/iu';
 const MF_DUE = '/تجديد|تنتهي|ينتهي|انتهاء|\b(renew(al|als|s|ed|ing)?|expir(y|es|e|ing|ation))\b/iu';
+const MF_DONE = '/تم (ال)?تجديد|has been renewed|renewed successfully|successfully renewed/iu';
 const MF_DUE_NO = '/password|passcode|verification|one[- ]time|\botp\b|reset link|sign[- ]?in|discount|\bsale\b|coupon|voucher|كلمة المرور|رمز التحقق|رمز الدخول|خصم|قسيمة/iu';
 
 /** تواريخ قريبة من كلمة انتهاء أو تجديد في النص: [وقت، هل ترتيب اليوم والشهر غير مؤكد] أو null */
@@ -31,16 +32,38 @@ function mf_due_date(string $s, int $ts = 0): ?array
 }
 function mf_left(int $d): string { return $d === 0 ? t('اليوم') : ($d === 1 ? t('غدًا') : ($d === 2 ? t('بعد يومين') : ($d <= 10 ? t('بعد %s أيام', (string)$d) : t('بعد %s يومًا', (string)$d)))); }
 
-/** رسائل المدة من كل المجلدات، الأحدث أولًا */
+/** رسائل المدة من كل المجلدات، الأحدث أولًا. تُقسَّم المدة نوافذ زمنية تُقرأ أربعٌ منها معًا (حد Microsoft لكل صندوق)، والأحدث يسبق */
 function mf_read(int $uid, string $em, int $days): array
 {
-    $from = gmdate('Y-m-d\TH:i:s\Z', time() - $days * 86400); $root = uc_ms_root(uc_mail_get($uid, $em)); $o = []; $t0 = microtime(true); $cut = false;
-    for ($sk = 0; ; $sk += 500) {
-        $j = mi_get($uid, $em, $root . '/messages?$top=500&$skip=' . $sk . '&$orderby=receivedDateTime%20desc&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,conversationId,isDraft,hasAttachments&$filter=' . rawurlencode("receivedDateTime ge $from"));
-        foreach ((array)($j['value'] ?? []) as $x) if (empty($x['isDraft'])) $o[] = $x;
-        if (empty($j['@odata.nextLink'])) break; if ($sk + 500 >= MF_MAX || microtime(true) - $t0 > 30) { $cut = true; break; }
+    $root = uc_ms_root(uc_mail_get($uid, $em)); $tok = uc_ms_access($uid, $em); $now = time(); $ed = array_values(array_filter([0, 7, 14, 21, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 270, 300, 330], function ($d) use ($days) { return $d < $days; })); $ed[] = $days;
+    $z = function (int $d) use ($now) { return gmdate('Y-m-d\TH:i:s\Z', $now - $d * 86400); }; $qu = [];
+    for ($i = 0; $i < count($ed) - 1; $i++) $qu[] = [$i, $root . '/messages?$top=250&$orderby=receivedDateTime%20desc&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,conversationId,isDraft,hasAttachments&$filter=' . rawurlencode('receivedDateTime ge ' . $z($ed[$i + 1]) . ($i ? ' and receivedDateTime lt ' . $z($ed[$i]) : '')), 0];
+    $mh = curl_multi_init(); $run = []; $o = []; $open = []; $t0 = microtime(true); $cut = false; $err = '';
+    while (($qu && !$cut) || $run) {
+        if (!$cut && (count($o) >= MF_MAX || microtime(true) - $t0 > 35)) $cut = (bool)$qu;
+        while (!$cut && $qu && count($run) < 4 && $err === '') { $x = array_shift($qu); $ch = net_curl_init('https://graph.microsoft.com/v1.0' . $x[1]); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_ENCODING => '', CURLOPT_TIMEOUT => 25, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $tok]]); curl_multi_add_handle($mh, $ch); $run[(int)$ch] = [$ch, $x]; }
+        if ($err !== '' && !$run) break;
+        do { $st = curl_multi_exec($mh, $n); } while ($st === CURLM_CALL_MULTI_PERFORM); if ($n) curl_multi_select($mh, 0.5);
+        while ($d = curl_multi_info_read($mh)) {
+            $ch = $d['handle']; $x = $run[(int)$ch][1]; unset($run[(int)$ch]); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $j = $code === 200 ? json_decode((string)curl_multi_getcontent($ch), true) : null; curl_multi_remove_handle($mh, $ch); curl_close($ch);
+            if (!is_array($j)) { if (++$x[2] > 2 || in_array($code, [401, 403], true)) $err = $x[1]; else { if ($code === 429) sleep(1); array_unshift($qu, $x); } continue; }
+            $l = (array)($j['value'] ?? []); foreach ($l as $m) if (empty($m['isDraft'])) $o[(string)($m['id'] ?? count($o))] = $m;
+            unset($open[$x[0]]); if (!empty($j['@odata.nextLink']) && $l) { $open[$x[0]] = (string)(end($l)['receivedDateTime'] ?? ''); array_unshift($qu, [$x[0], (string)preg_replace('~^https?://[^/]+/v1\.0~', '', (string)$j['@odata.nextLink']), 0]); }
+        }
     }
+    curl_multi_close($mh); if ($err !== '') { mi_get($uid, $em, $err); $cut = true; } // القراءة العادية تعطي رسالة الخطأ المناسبة
+    $o = array_values($o); usort($o, function ($a, $b) { return strcmp((string)($b['receivedDateTime'] ?? ''), (string)($a['receivedDateTime'] ?? '')); });
+    if ($cut) { $lo = $open ? max($open) : ''; foreach ($qu as $x) if (!isset($open[$x[0]])) $lo = max($lo, $z($ed[$x[0]])); if ($lo !== '') $o = array_values(array_filter($o, function ($m) use ($lo) { return (string)($m['receivedDateTime'] ?? '') >= $lo; })); } // لا فجوة في وسط المدة: ما بعد أول نافذة ناقصة يُترك
     return [$o, $cut];
+}
+/** نصوص رسائل بعينها دفعة واحدة: [الرقم => ['contentType','content']]. ما يتعذّر يغيب */
+function mf_bodies(int $uid, string $em, array $ids): array
+{
+    $root = uc_ms_root(uc_mail_get($uid, $em)); $o = [];
+    foreach (array_chunk($ids, 20) as $c) { $rq = []; foreach ($c as $i => $id) $rq[] = ['id' => (string)$i, 'method' => 'GET', 'url' => $root . '/messages/' . rawurlencode($id) . '?$select=body'];
+        try { $j = uc_ms_graph('POST', '/$batch', uc_ms_access($uid, $em), ['requests' => $rq]); } catch (Throwable $e) { continue; }
+        foreach ((array)($j['responses'] ?? []) as $r) if ((int)($r['status'] ?? 0) === 200 && isset($r['body']['body'], $c[(int)$r['id']])) $o[$c[(int)$r['id']]] = (array)$r['body']['body']; }
+    return $o;
 }
 
 function mf_ext(string $a, string $em): bool
@@ -79,8 +102,10 @@ function mf_text(string $k, string $n, string $sub, bool $ar): string
     return $ar ? 'مرحبًا' . ($n !== '' ? ' ' . $n : '') . "،\n\nمضت مدة منذ آخر تواصل بيننا، وأود الاطمئنان عليكم. هل لديكم احتياج حالي يمكننا المساعدة فيه؟\n\nيسعدني ترتيب مكالمة قصيرة في الوقت المناسب لكم." : 'Hello' . ($n !== '' ? ' ' . $n : '') . ",\n\nIt's been a while since we last spoke, and I wanted to check in. Is there anything we can help you with at the moment?\n\nI'd be glad to arrange a short call at a time that suits you.";
 }
 
-function mf_scan(int $uid, string $em): array
+/** $quick: أحدث 14 يومًا دون قراءة نص أي رسالة، لتظهر النتائج الأولى في ثوانٍ قبل اكتمال السنة */
+function mf_scan(int $uid, string $em, bool $quick = false): array
 {
+    if ($quick) { [$ms] = mf_read($uid, $em, 14); return ['part' => 1, 'foot' => t('هذه نتائج آخر 14 يومًا. نكمل الآن قراءة بقية السنة.')] + mf_calc($ms, true, $uid, $em, time(), false); }
     [$ms, $cut] = mf_read($uid, $em, 365); $r = mf_calc($ms, $cut, $uid, $em, time());
     save_setting('mi_fn_' . $uid . '_' . uc_mail_key($em), json_encode(['t' => time()] + $r['n'])); return $r; // أرقام فقط لملخص الصباح، بلا أسماء ولا نصوص
 }
@@ -95,7 +120,7 @@ function mf_pace(array $out, array $in): ?float
     $g = []; $i = 0; $n = count($in); foreach ($out as $k => $t) { while ($i < $n && $in[$i] <= $t) $i++; if ($i >= $n) break; if (isset($out[$k + 1]) && $in[$i] > $out[$k + 1]) continue; if ($in[$i] - $t < 45 * 86400) $g[] = ($in[$i] - $t) / 86400; }
     return count($g) < 3 ? null : mf_med($g);
 }
-function mf_calc(array $ms, bool $cut, int $uid, string $em, int $now): array
+function mf_calc(array $ms, bool $cut, int $uid, string $em, int $now, bool $bodies = true): array
 {
     $ind = []; $ack = []; $real = []; $dl = []; $vol = []; $in = []; $out = []; $q = []; $P = []; $cin = []; $want = []; $of = []; $co = []; $due = []; $skip = array_flip(mf_skips($uid, $em));
     $sub = function (string $s): string { return trim((string)preg_replace('/^(\s*(re|fw|fwd|رد|إعادة توجيه)\s*:\s*)+/iu', '', $s)); }; $isAr = function (string $s): bool { return (bool)preg_match('/\p{Arabic}/u', $s); };
@@ -141,11 +166,12 @@ function mf_calc(array $ms, bool $cut, int $uid, string $em, int $now): array
         $k = substr(sha1('m|' . mb_strtolower($em) . '|' . $a . '|' . $x['t']), 0, 24); if (isset($skip[$k])) continue; $ss = $sub($x['s']) ?: t('(بلا عنوان)');
         $M[] = ['k' => $k, 'id' => $x['id'], 'n' => $x['n'], 'e' => $a, 'more' => 0, 's' => $ss, 'ago' => mf_ago($d), 'x' => $x['ask'] ? t('سؤال لم يُجب عنه') : (empty($out[$a]) ? t('لم ترد عليه من قبل') : t('سبق التواصل بينكما')), 'd' => $d, 'pre' => ['to' => $a, 'subject' => 'RE: ' . $ss, 'body' => mf_text('miss', $x['n'], $ss, $x['ar'])]];
     }
-    $D = []; $nb = 0; $t0 = microtime(true); $skd = 0; $done = [];
+    $D = []; $skd = 0; $done = []; $need = []; $bd = []; $sn = [];
+    if ($bodies) { foreach (array_reverse($due) as $x) { $cv = (string)($x['conversationId'] ?? ''); if (count($need) >= 25 || ($cv !== '' && isset($sn[$cv]))) continue; $tx = (string)($x['subject'] ?? '') . " \n" . (string)($x['bodyPreview'] ?? ''); if (preg_match(MF_DONE, $tx) || mf_due_date($tx, (int)strtotime((string)($x['receivedDateTime'] ?? '')))) $sn[$cv] = 1; else $need[] = (string)$x['id']; } if ($need) $bd = mf_bodies($uid, $em, $need); }
     foreach (array_reverse($due) as $x) { // الأحدث أولًا: آخر رسالة عن العقد تحدد موعده
         $s = (string)($x['subject'] ?? ''); $txt = $s . " \n" . (string)($x['bodyPreview'] ?? ''); $cv = (string)($x['conversationId'] ?? ''); if ($cv !== '' && isset($done[$cv])) continue;
-        if (preg_match('/تم (ال)?تجديد|has been renewed|renewed successfully|successfully renewed/iu', $txt)) { $done[$cv] = 1; continue; } // جُدد بالفعل
-        $mt = (int)strtotime((string)($x['receivedDateTime'] ?? '')); if (!($dd = mf_due_date($txt, $mt))) { if ($nb >= 25 || microtime(true) - $t0 > 12) { $skd++; continue; } $nb++; try { $j = mi_get($uid, $em, uc_ms_root(uc_mail_get($uid, $em)) . '/messages/' . rawurlencode((string)$x['id']) . '?$select=body'); } catch (Throwable $e) { $skd++; continue; } $b = (string)($j['body']['content'] ?? ''); $b = ($j['body']['contentType'] ?? '') === 'html' ? vi_html_text($b) : $b; if (preg_match(MF_DUE_NO, mb_substr($b, 0, 3000)) || !($dd = mf_due_date($b, $mt))) continue; }
+        if (preg_match(MF_DONE, $txt)) { $done[$cv] = 1; continue; } // جُدد بالفعل
+        $mt = (int)strtotime((string)($x['receivedDateTime'] ?? '')); if (!($dd = mf_due_date($txt, $mt))) { if (!isset($bd[(string)$x['id']])) { $skd++; continue; } $j = ['body' => $bd[(string)$x['id']]]; $b = (string)($j['body']['content'] ?? ''); $b = ($j['body']['contentType'] ?? '') === 'html' ? vi_html_text($b) : $b; if (preg_match(MF_DUE_NO, mb_substr($b, 0, 3000)) || !($dd = mf_due_date($b, $mt))) continue; }
         $left = (int)floor(($dd[0] - gmmktime(0, 0, 0)) / 86400); if ($cv !== '') $done[$cv] = 1; if ($left < 0 || $left > 90) continue; $w = mi_who((array)($x['from'] ?? [])); $a = mb_strtolower($w['e']); if (strcasecmp($a, $em) === 0) { $w = mi_who((array)($x['toRecipients'][0] ?? [])); $a = mb_strtolower($w['e']); } if ($a === '') continue;
         $k = substr(sha1('d|' . mb_strtolower($em) . '|' . substr((string)strrchr($a, '@'), 1) . '|' . gmdate('Ymd', $dd[0]) . '|' . $sub($s)), 0, 24); if (isset($skip[$k]) || isset($D[$k])) continue; $ss = $sub($s) ?: t('(بلا عنوان)');
         $D[$k] = ['k' => $k, 'id' => (string)$x['id'], 'n' => $w['n'], 'e' => $w['e'], 'more' => 0, 's' => $ss, 'ago' => mf_left($left), 'x' => t('التاريخ في الرسالة: %s', gmdate('d/m/Y', $dd[0])) . ($dd[1] ? ' · ' . t('ترتيب اليوم والشهر غير مؤكد، راجع الرسالة') : ''), 'd' => $left, 'dt' => gmdate('Y-m-d', $dd[0]), 'hot' => $left <= 30, 'pre' => preg_match(MF_BOT, $a) ? null : ['to' => $a, 'subject' => 'RE: ' . $ss, 'body' => mf_text('due', '', $ss, $isAr($txt))]];

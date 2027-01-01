@@ -14627,4 +14627,6 @@ Here is your quote: %s
     "أنت الآن داخل بحساب %s، ولك كل الصلاحيات." => "You are signed in as %s with full permissions.",
     "هذا حساب مستخدم آخر. حين تُطلب كلمة المرور الحالية اكتب كلمة مرورك أنت." => "This is another user's account. When asked for the current password, enter your own.",
     "ستدخل بحساب هذا المستخدم بكل الصلاحيات، ومنها بريده ومحادثاته. يُحفظ دخولك وسببه في سجل النشاط." => "You will sign in as this user with full permissions, including their email and chats. Your sign-in and its reason are saved in the activity log.",
+    "هذه نتائج آخر 14 يومًا. نكمل الآن قراءة بقية السنة." => "These are results from the last 14 days. We are now reading the rest of the year.",
+    "نقرأ أحدث الرسائل أولًا، ثم نكمل بقية السنة." => "Reading the newest messages first, then the rest of the year.",
 ];
