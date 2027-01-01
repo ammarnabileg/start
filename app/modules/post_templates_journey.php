@@ -8,7 +8,7 @@ function post_templates_journey(): array
     return [
         ['k' => 'awareness', 'ar' => 'الوعي', 'en' => 'Awareness', 'g_ar' => 'أوقف التمرير، وعرّف بنفسك بدون بيع', 'g_en' => 'Stop the scroll and get noticed - no selling yet', 'items' => [
             ['p' => 'TikTok · Reels', 'f' => 'خطاف صادم', 'w' => 'أول 3 كلمات تقرر هل سيكمل القارئ. ابدأ بحقيقة غير متوقعة.',
-             'n' => 'حقيقة لا يعرفها أحد', 'b' => "[رقم مفاجئ]% من [الجمهور] يرتكبون هذا الخطأ دون أن يدركوا 😳\n\n[الخطأ في سطر]\n\nوالسبب ليس ما تظن… [تلميح]\n\nتابعنا، نكشف الحل في المنشور القادم 👀",
+             'n' => 'خطأ شائع في المجال', 'b' => "[رقم]% من [الجمهور] يقعون في هذا الخطأ، بحسب [المصدر]\n\n[الخطأ في سطر]\n\nوالسبب ليس ما تظن… [تلميح]\n\nتابعنا، نكشف الحل في المنشور القادم 👀",
              'en' => ['n' => 'The fact nobody knows', 'f' => 'Shock hook', 'w' => 'The first three words decide everything. Lead with the unexpected.', 'b' => "[Surprising number]% of [audience] make this mistake without realizing 😳\n\n[The mistake in one line]\n\nAnd it’s not what you think… [hint]\n\nFollow us - we reveal the fix next 👀"]],
             ['p' => 'Instagram · LinkedIn', 'f' => 'قصة البداية', 'w' => 'الناس تتابع الأشخاص قبل الشركات؛ لماذا بدأت أهم مما تبيع.',
              'n' => 'لماذا بدأنا', 'b' => "قبل [المدة] كنا نعاني من [المشكلة] مثل الجميع.\n\nبحثنا عن حل… فلم نجد ما يكفي.\nفقررنا أن نصنعه بأنفسنا: [اسم العلامة].\n\nهدفنا بسيط: [المهمة في سطر] 💙\nأهلًا بك في رحلتنا.",

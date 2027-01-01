@@ -199,14 +199,13 @@ function ps_vary_text(string $base, int $i, ?callable $fits = null, bool $end = 
     $lines = preg_split('/\R/u', trim($base));
     $tags = []; while ($lines && preg_match('/^(\s*#\S+\s*)+$/u', end($lines))) $tags = array_merge(preg_split('/\s+/', trim(array_pop($lines))), $tags);
     $first = array_shift($lines);
-    $emo = ['🔔', '📌', '✨', '🚀', '📣', '💼', '⭐', '🔥'];
+    $had = (bool)preg_match('/^\s*\p{So}/u', (string)$first); $emo = ['🔔', '📌', '✨', '📣', '💼', '⭐'];
     $first = preg_replace('/^[\p{So}\p{Sk}\x{FE0F}\x{200D}\s]+/u', '', (string)$first);
-    $first = $emo[($i - 1) % count($emo)] . ' ' . $first;
-    // نلف السطور اللي في النص (لو فيه سطور فاضية بنحافظ على الفقرات)
-    $mid = array_values(array_filter($lines, function ($x) { return trim($x) !== ''; }));
-    if (count($mid) > 2) { $r = $i % count($mid); $mid = array_merge(array_slice($mid, $r), array_slice($mid, 0, $r)); }
+    if ($had) $first = $emo[($i - 1) % count($emo)] . ' ' . $first;
+    $mid = array_values(array_filter($lines, function ($x) { return trim($x) !== ''; })); // ترتيب الأسطر يبقى كما كُتب: المعنى يتسلسل
+    if (preg_match('~https?://|www\.|\d{7,}|راسل|تواصل|احجز|اتصل|اطلب|سجّ?ل|message us|contact|book|call|sign up~iu', $base)) $end = false; // في النص دعوة بالفعل
     if ($tags) { $r = $i % count($tags); $tags = array_merge(array_slice($tags, $r), array_slice($tags, 0, $r)); }
-    $ends = $ar ? ['التفاصيل كاملة في المنشور 👇', 'شارك المنشور مع من يحتاجه 🙌', 'كل التفاصيل في الأعلى ✅', 'راسلنا لأي استفسار 💬'] : ['All the details are in this post 👇', 'Share this with someone who needs it 🙌', 'Full details above ✅', 'Message us with any questions 💬'];
+    $ends = $ar ? ['شارك المنشور مع من يحتاجه', 'راسلنا لأي استفسار', 'اكتب سؤالك في تعليق', 'احفظ المنشور لترجع إليه'] : ['Share this with someone who needs it', 'Message us with any questions', 'Ask your question in a comment', 'Save this post for later'];
     $mk = function (bool $e) use ($first, $mid, $ends, $tags, $i) { return implode("\n\n", array_filter([$first, implode("\n", $mid), $e ? $ends[($i - 1) % count($ends)] : '', implode(' ', $tags)], 'strlen')); };
     if ($end && (!$fits || $fits($mk(true)))) return mb_substr($mk(true), 0, 5000);
     return !$fits || $fits($mk(false)) ? mb_substr($mk(false), 0, 5000) : $base; // أطول من حد المنصة: يبقى النص كما كُتب
