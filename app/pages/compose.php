@@ -106,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_list') {
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
+    if (!can('content.plan') && !can('content.bank')) $J(['ok' => false, 'items' => [], 'error' => t('ليست لديك صلاحية مخزون المحتوى. اطلبها من مالك الشركة.')]);
     if (!function_exists('cpl_items')) $J(['ok' => true, 'items' => []]);
     $wid = (int)ws('id'); $pq = db()->prepare('SELECT id, name FROM cp_plans WHERE workspace_id = ? ORDER BY id DESC LIMIT 1000'); $pq->execute([$wid]); $plans = array_map('strval', $pq->fetchAll(PDO::FETCH_KEY_PAIR)); // الأسماء وحدها
     $out = [];
@@ -118,6 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'bank_
     }
     $J(['ok' => true, 'items' => $out]);
 }
+/** حد الذكاء الاصطناعي في هذه الصفحة: 60 طلبًا في الساعة لكل عضو. يُحسب قبل التنفيذ فلا تتجاوزه طلبات متزامنة */
+function cp_ai_cap(): string { $k = (int)ws('id') . '|' . (int)(current_user()['id'] ?? 0); if (throttle_count('cpai', $k, 60) >= 60) return t('وصلت إلى حد استخدام الذكاء الاصطناعي هنا في الساعة (%s طلب). حاول بعد قليل.', 60); throttle_hit('cpai', $k); return ''; }
 // #7: اكتب عن الصورة (AI بالرؤية، بيصرف كريديت بس لما تدوس)
 // تصميم صورة من المنشور: (1) اقتراح وصف إنجليزي احترافي (2) التوليد وحفظه في المكتبة
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['poster_prompt', 'poster_gen'], true)) {
@@ -136,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     if ($_POST['action'] === 'poster_prompt') {
         if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزوّد ذكاء اصطناعي أولًا.')]);
         $text = mb_substr(trim((string)($_POST['text'] ?? '')), 0, 3000); if ($text === '' && trim((string)($_POST['idea'] ?? '')) === '') $J(['ok' => false, 'error' => t('اكتب نص المنشور أو فكرتك للصورة أولًا.')]);
-        $idea = mb_substr(trim((string)($_POST['idea'] ?? '')), 0, 2000);
+        $idea = mb_substr(trim((string)($_POST['idea'] ?? '')), 0, 2000); if (($capE = cp_ai_cap()) !== '') $J(['ok' => false, 'error' => $capE]);
         $head = mb_substr(trim((string)($_POST['headline'] ?? '')), 0, 80); $nref = max(0, min(4, (int)($_POST['nref'] ?? 0))) + (!empty($_POST['use_logo']) ? 1 : 0);
         try {
             $sysP = "You are an award-winning art director and prompt engineer for photorealistic and graphic image models (GPT Image, Gemini Image). Turn the social media post into ONE production-ready English image prompt for a premium, scroll-stopping social visual.\n"
@@ -150,12 +153,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
                 . "Return ONLY the final prompt (120-200 words), no quotes, no headings, no preamble.";
             $r = ai_chat([['role' => 'system', 'content' => $sysP],
                 ['role' => 'user', 'content' => "POST:\n" . $text . ($idea !== '' ? "\n\nTHE USER'S OWN IDEA FOR THE IMAGE (highest priority - keep their concept, subject and details; translate to English if needed and only enrich it with composition, lighting, camera and quality details):\n" . $idea : '')]], 600, 'compose');
-            $J(['ok' => true, 'prompt' => trim((string)$r['text'], " \n\"")]);
-        } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+            log_activity('ai.poster_prompt'); $J(['ok' => true, 'prompt' => trim((string)$r['text'], " \n\"")]);
+        } catch (Throwable $ex) { $J(['ok' => false, 'error' => ai_err_text($ex)]); }
     }
     // التوليد
     if (!function_exists('img_provider') || img_provider() === '') $J(['ok' => false, 'error' => t('اربط OpenRouter أو OpenAI أولًا من صفحة التكاملات لتوليد الصور.')]);
-    $prompt = mb_substr(trim((string)($_POST['prompt'] ?? '')), 0, 4000); if (mb_strlen($prompt) < 10) $J(['ok' => false, 'error' => t('اكتب وصف الصورة.')]);
+    $prompt = mb_substr(trim((string)($_POST['prompt'] ?? '')), 0, 4000); if (mb_strlen($prompt) < 10) $J(['ok' => false, 'error' => t('اكتب وصف الصورة.')]); if (($capE = cp_ai_cap()) !== '') $J(['ok' => false, 'error' => $capE]);
     // الهوية بتتطبق حتى لو المستخدم عدّل الوصف ومسح الألوان
     if ($bColors !== '' && stripos($prompt, $bColors) === false) $prompt .= "\n\nBrand colors (must use as dominant palette): {$bColors}.";
     $prompt .= "\n\nFraming: full-bleed edge-to-edge image filling the entire {$aspect} canvas. No white or empty areas, no borders, margins, frames, side panels or split layout.";
@@ -170,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         if (!$mr) $J(['ok' => false, 'error' => t('اتولدت الصورة لكن تعذّر حفظها في المكتبة.')]);
         $mr = media_row($mr); log_activity('ai.poster', $aspect . ' ' . $style . ($refs ? ' +' . count($refs) . ' ref' : ''));
         $J(['ok' => true, 'file' => ['id' => $mr['id'], 'url' => $mr['url'], 'thumb' => $mr['thumb'], 'kind' => $mr['kind'], 'name' => $mr['name']]]);
-    } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+    } catch (Throwable $ex) { $J(['ok' => false, 'error' => ai_err_text($ex)]); }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'img_caption') {
     header('Content-Type: application/json; charset=utf-8');
@@ -179,13 +182,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'img_c
     if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزوّد ذكاء اصطناعي أولًا.')]);
     $src = (string)($_POST['image'] ?? '');
     if (!preg_match('~^(https?://|data:image/(png|jpe?g|webp);base64,)~i', $src) || strlen($src) > 3000000) $J(['ok' => false, 'error' => t('الصورة غير مناسبة.')]);
-    $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 300);
+    $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 300); if (($capE = cp_ai_cap()) !== '') $J(['ok' => false, 'error' => $capE]);
     try {
         $r = ai_chat([['role' => 'system', 'content' => 'IMG_CAPTION. أنت كاتب محتوى سوشيال ميديا. اكتب منشورًا واحدًا عن هذه الصورة بلغة ملاحظة المستخدم ولهجتها، وبالعربية الفصحى إن لم تكن هناك ملاحظة، في سطرين إلى أربعة، وفي آخره دعوة واحدة إلى إجراء و3 هاشتاجات. لا تخترع أسعارًا ولا معلومات غير ظاهرة.' . (lang() === 'ar' ? '' : ' Write the post in English unless the user note is written in another language.') . ai_country_note()],
             ['role' => 'user', 'content' => [['type' => 'text', 'text' => $note !== '' ? $note : (lang() === 'ar' ? 'اكتب منشور عن الصورة' : 'Write a post about this image, in English')], ['type' => 'image_url', 'image_url' => ['url' => $src]]]]], 500, 'compose');
         log_activity('ai.compose_vision', '1 image');
         $J(['ok' => true, 'text' => trim((string)$r['text'])]);
-    } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+    } catch (Throwable $ex) { $J(['ok' => false, 'error' => ai_err_text($ex)]); }
 }
 // #1 #5: قوالب وهاشتاجات الشركة المحفوظة
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cpt_save') {
@@ -194,13 +197,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cpt_s
         if ($sa !== '') { // توقيع حساب بعينه
             if (!preg_match('/^[\w-]+$/', $sa) || (($al0 = acc_allowed()) !== null && !in_array($sa, $al0, true))) exit(json_encode(['ok' => false, 'error' => t('لا تملك صلاحية هذا الحساب.')], JSON_UNESCAPED_UNICODE));
             $sm = setting_json_edit('cpt_sigs_' . (int)ws('id'), function (array $m) use ($sa, $sv) { unset($m[$sa]); if ($sv !== '') $m[$sa] = $sv; return array_slice($m, -60, null, true); }); log_activity('post.signature', mb_substr($sv, 0, 80)); exit(json_encode(['ok' => true, 'sig' => $sv], JSON_UNESCAPED_UNICODE)); }
+        if (!can('posts.manage')) exit(json_encode(['ok' => false, 'error' => t('توقيع الشركة يغيّره من يدير المنشورات. يمكنك حفظ توقيع لحساب محدد.')], JSON_UNESCAPED_UNICODE));
         if ($sv !== (string)setting('cpt_sig_' . (int)ws('id'), '')) { save_setting('cpt_sig_' . (int)ws('id'), $sv); log_activity('post.signature', mb_substr($sv, 0, 80)); } exit(json_encode(['ok' => true, 'sig' => $sv], JSON_UNESCAPED_UNICODE)); }
     $kind = ($_POST['kind'] ?? '') === 'tags' ? 'tags' : 'tpl';
     // زميل غيّر القائمة بعد تحميل الصفحة: لا نكتب فوق تعديله
     $cur = (string)setting('cpt_' . $kind . '_' . (int)ws('id'), '[]');
-    if (isset($_POST['base']) && (string)$_POST['base'] !== md5($cur)) exit(json_encode(['ok' => false, 'error' => t('غيّر زميل هذه القائمة قبل قليل. حدّث الصفحة ثم أعد تعديلك.')], JSON_UNESCAPED_UNICODE));
+    if (in_str($_POST, 'base', 40) !== md5($cur)) exit(json_encode(['ok' => false, 'error' => t('غيّر زميل هذه القائمة قبل قليل. حدّث الصفحة ثم أعد تعديلك.')], JSON_UNESCAPED_UNICODE));
     $d = json_decode((string)($_POST['data'] ?? '[]'), true); $clean = [];
     foreach (array_slice((array)$d, -30) as $x) { if (!is_array($x)) continue; $n = mb_substr(trim((string)($x['n'] ?? '')), 0, 40); $v = mb_substr(trim((string)($x[$kind === 'tags' ? 't' : 'b'] ?? '')), 0, $kind === 'tags' ? 600 : 3000); if ($n !== '' && $v !== '') $clean[] = ['n' => $n, $kind === 'tags' ? 't' : 'b' => $v]; }
+    if (!can('posts.manage')) { $has = array_map('json_encode', $clean); foreach ((array)json_decode($cur, true) as $x) if (!in_array(json_encode($x), $has, true)) exit(json_encode(['ok' => false, 'error' => t('هذه القائمة مشتركة بين أعضاء الشركة. يمكنك الإضافة إليها، أما التعديل والحذف فلمن يدير المنشورات.')], JSON_UNESCAPED_UNICODE)); }
+    log_activity($kind === 'tags' ? 'post.tags_saved' : 'post.tpl_saved', count((array)json_decode($cur, true)) . ' → ' . count($clean));
     $new = json_encode($clean, JSON_UNESCAPED_UNICODE); save_setting('cpt_' . $kind . '_' . (int)ws('id'), $new);
     exit(json_encode(['ok' => true, 'ver' => md5($new)], JSON_UNESCAPED_UNICODE));
 }
@@ -1398,7 +1404,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         listEl.innerHTML = '<p class="col-span-full text-center text-sm text-ink-400 py-8"><?= e(t('جارٍ التحميل…')) ?></p>';
         var fd = new FormData(); fd.append('_csrf', csrf()); fd.append('action', 'bank_list');
         fetch(location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); })
-          .then(function (j) { loaded = true; items = (j && j.items) || []; paint(); })
+          .then(function (j) { loaded = true; items = (j && j.items) || []; paint(); if (j && j.ok === false && j.error) listEl.innerHTML = '<p role="alert" class="col-span-full text-center text-sm text-ink-600 py-8">' + esc(j.error) + '</p>'; })
           .catch(function () { listEl.innerHTML = '<p class="col-span-full text-center text-sm text-red-600 py-8"><?= e(t('حدثت مشكلة. حاول مرة أخرى.')) ?></p>'; });
       }
       function paint() {

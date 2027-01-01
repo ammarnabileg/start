@@ -41,12 +41,12 @@ function mdx_versions(int $wid, int $id): array
     return array_map(function ($v) use ($id) { return ['id' => (int)$v['id'], 'name' => (string)$v['name'], 'kind' => media_kind((string)$v['mime']), 'size' => (int)$v['size'], 'w' => (int)$v['width'], 'h' => (int)$v['height'], 'by' => (string)$v['by_name'], 'ts' => (int)strtotime((string)$v['created_at']), 'url' => url('media', ['file' => $id, 'ver' => (int)$v['id']])]; }, $q->fetchAll());
 }
 function mdx_version_row(int $wid, int $id, int $vid): ?array { mdx_db(); $q = db()->prepare('SELECT * FROM media_versions WHERE workspace_id = ? AND file_id = ? AND id = ?'); $q->execute([$wid, $id, $vid]); return $q->fetch() ?: null; }
-function mdx_thumbs_drop(int $wid, int $id): void { foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp', 'c.jpg', 'c.png', 'c.webp', 'v.jpg'] as $s) { $t = media_dir($wid) . '/thumbs/' . $id . $s; if (is_file($t)) @unlink($t); } }
+function mdx_thumbs_drop(int $wid, int $id): void { foreach (['.jpg', 'b.jpg', 'b.png', 'b.webp', 'c.jpg', 'c.png', 'c.webp', 'v.jpg', 'm.jpg', 'm.png', 'm.webp', 'w.jpg'] as $s) { $t = media_dir($wid) . '/thumbs/' . $id . $s; if (is_file($t)) @unlink($t); } }
 
 /** يضع محتوى جديدًا في الملف نفسه ويحفظ السابق إصدارًا. $path ملف جاهز داخل مجلد الشركة، و$vid إصدار تُعاد حالته */
 function mdx_swap(int $wid, int $id, string $path, string $mime, ?string $sha, int $vid = 0): array
 {
-    $pdo = db(); $full = media_dir($wid) . '/' . basename($path); $w = $h = null; $drop = [];
+    $pdo = db(); $full = media_dir($wid) . '/' . basename($path); $w = $h = null; $drop = []; $off = !media_boss(); // اعتماد الملف يخص محتواه السابق
     if (media_kind($mime) === 'image' && ($g = @getimagesize($full))) { [$w, $h] = [(int)$g[0], (int)$g[1]]; if (media_orient($full, $mime) >= 5) [$w, $h] = [$h, $w]; }
     $pdo->beginTransaction();
     try {
@@ -55,13 +55,13 @@ function mdx_swap(int $wid, int $id, string $path, string $mime, ?string $sha, i
         $pdo->prepare('INSERT INTO media_versions (workspace_id, file_id, name, mime, size, width, height, path, sha1, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$wid, $id, $r['name'], $r['mime'], $r['size'], $r['width'], $r['height'], $r['path'], $r['sha1'], mdx_uid()]);
         $ext = media_types()[$mime] ?? ''; $n = (string)$r['name']; if ($mime !== $r['mime'] && $ext !== '') $n = media_free_name($wid, (string)$r['folder'], mb_substr(preg_replace('/\.[a-z0-9]{1,5}$/i', '', $n), 0, 240) . '.' . $ext, $id);
         // الرابط العام القديم يخص المحتوى السابق، فيُنشأ غيره عند أول استخدام
-        $pdo->prepare('UPDATE media_files SET name = ?, path = ?, mime = ?, size = ?, width = ?, height = ?, sha1 = ?, public_url = NULL, rev = rev + 1 WHERE id = ?')->execute([$n, $path, $mime, (int)filesize($full), $w, $h, $sha, $id]);
+        $pdo->prepare('UPDATE media_files SET name = ?, path = ?, mime = ?, size = ?, width = ?, height = ?, sha1 = ?, public_url = NULL, rev = rev + 1' . ($off && $r['state'] === 'ok' ? ", state = 'draft'" : '') . ' WHERE id = ?')->execute([$n, $path, $mime, (int)filesize($full), $w, $h, $sha, $id]);
         $q = $pdo->prepare('SELECT id, path FROM media_versions WHERE workspace_id = ? AND file_id = ? ORDER BY id DESC LIMIT 1000 OFFSET ' . MDX_VERS); $q->execute([$wid, $id]); $drop = $q->fetchAll();
         if ($drop) $pdo->prepare('DELETE FROM media_versions WHERE id IN (' . media_in($drop) . ')')->execute(array_column($drop, 'id'));
         $pdo->commit();
     } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
     foreach ($drop as $d) @unlink(media_dir($wid) . '/' . basename((string)$d['path']));
-    mdx_thumbs_drop($wid, $id); return media_row(media_get($wid, $id));
+    mdx_thumbs_drop($wid, $id); if ($off && $r['state'] === 'ok') mdx_log($wid, [$id], 'state', 'draft'); $back = media_recheck($wid, [$id]); return media_row(media_get($wid, $id)) + ($back ? ['back_posts' => $back] : []);
 }
 function mdx_new_path(string $mime): string { return date('Ymd') . '_' . bin2hex(random_bytes(8)) . '.' . (media_types()[$mime] ?? 'bin'); }
 /** ملف مرفوع يحل محل محتوى ملف موجود من النوع نفسه */
@@ -70,13 +70,13 @@ function mdx_replace(int $wid, int $id, array $f): array
     $r = media_get($wid, $id); if (!$r || !empty($r['deleted_at'])) throw new RuntimeException(t('الملف لم يعد موجودًا. حدّث الصفحة.')); media_guard_files($wid, [$id]);
     $mime = media_check_upload($f); if (media_kind($mime) !== media_kind((string)$r['mime'])) throw new RuntimeException(t('الملف الجديد من نوع مختلف. اختر ملفًا من نوع الملف الحالي.'));
     $sha = @sha1_file($f['tmp_name']) ?: null; if ($sha && $sha === $r['sha1']) return media_row($r) + ['same' => true];
-    $p = mdx_new_path($mime); $to = media_dir($wid) . '/' . $p; if (!move_uploaded_file($f['tmp_name'], $to)) throw new RuntimeException(t('ما قدرناش نحفظ الملف على السيرفر.')); @chmod($to, 0640);
+    $p = mdx_new_path($mime); $to = media_dir($wid) . '/' . $p; if (!move_uploaded_file($f['tmp_name'], $to)) throw new RuntimeException(t('ما قدرناش نحفظ الملف على السيرفر.')); @chmod($to, 0640); media_strip_file($to, $mime);
     try { $o = mdx_swap($wid, $id, $p, $mime, $sha); } catch (Throwable $e) { @unlink($to); throw $e; }
     mdx_log($wid, [$id], 'replace', (string)$f['name']); return $o;
 }
 function mdx_version_back(int $wid, int $id, int $vid): array
 {
-    media_guard_files($wid, [$id]); $v = mdx_version_row($wid, $id, $vid); if (!$v || !is_file(media_file_path($wid, $v))) throw new RuntimeException(t('هذا الإصدار لم يعد موجودًا.'));
+    $cur = media_get($wid, $id); if ($cur) media_need_mine($cur); media_guard_files($wid, [$id]); $v = mdx_version_row($wid, $id, $vid); if (!$v || !is_file(media_file_path($wid, $v))) throw new RuntimeException(t('هذا الإصدار لم يعد موجودًا.'));
     $o = mdx_swap($wid, $id, (string)$v['path'], (string)$v['mime'], $v['sha1'], $vid); mdx_log($wid, [$id], 'back', date('Y-m-d H:i', strtotime((string)$v['created_at']))); return $o;
 }
 /** عند الحذف النهائي: ملفات الإصدارات وسجلاتها */
@@ -95,7 +95,7 @@ function mdx_optimize(int $wid, int $id, string $fmt, int $max, bool $dry): arra
     if ($fn === '' || !function_exists($fn) || ($m0 === 'image/webp' && !webp_still($src)) || ($to === 'image/webp' && !function_exists('imagewebp'))) return $no + ['why' => t('هذا النوع لا يُضغط')];
     if ($m0 === 'image/png' && strpos((string)@file_get_contents($src, false, null, 0, 4096), 'acTL') !== false) return $no + ['why' => t('هذا النوع لا يُضغط')];
     $g = @getimagesize($src); if (!$g || $g[0] * $g[1] > 40000000) return $no + ['why' => t('أبعاد الصورة كبيرة جدًا')];
-    if (!$dry) media_guard_files($wid, [$id]); if ($g[0] * $g[1] > 12000000) @ini_set('memory_limit', '512M');
+    if (!$dry) { media_need_mine($r); media_guard_files($wid, [$id]); } if ($g[0] * $g[1] > 12000000) @ini_set('memory_limit', '512M');
     if (!($im = @$fn($src))) return $no + ['why' => t('تعذّرت قراءة الصورة')]; if (($o = media_orient($src, $m0)) > 1) $im = media_turn($im, $o);
     $w = imagesx($im); $h = imagesy($im); $k = $max >= 200 ? min(1, $max / max($w, $h)) : 1; $nw = max(1, (int)round($w * $k)); $nh = max(1, (int)round($h * $k)); $c = imagecreatetruecolor($nw, $nh);
     if ($to === 'image/jpeg') imagefill($c, 0, 0, imagecolorallocate($c, 255, 255, 255)); else { imagealphablending($c, false); imagesavealpha($c, true); imagefill($c, 0, 0, imagecolorallocatealpha($c, 0, 0, 0, 127)); }
@@ -105,7 +105,7 @@ function mdx_optimize(int $wid, int $id, string $fmt, int $max, bool $dry): arra
     if ($to === $m0 && $k === 1 && $now > $was * 0.95) { @unlink($out); return $no + ['why' => t('حجمها مناسب، ولا يفيد ضغطها')]; }
     if ($dry) { @unlink($out); return ['id' => $id, 'name' => (string)$r['name'], 'was' => $was, 'now' => $now]; }
     @chmod($out, 0640); try { $row = mdx_swap($wid, $id, $p, $to, @sha1_file($out) ?: null); } catch (Throwable $e) { @unlink($out); throw $e; }
-    mdx_log($wid, [$id], 'small', media_fmt_size($was) . ' ← ' . media_fmt_size($now)); return ['id' => $id, 'name' => $row['name'], 'was' => $was, 'now' => $now];
+    mdx_log($wid, [$id], 'small', media_fmt_size($was) . ' ← ' . media_fmt_size($now)); return ['id' => $id, 'name' => $row['name'], 'was' => $was, 'now' => $now, 'back_posts' => $row['back_posts'] ?? []];
 }
 
 /* ---------- التسمية والحالة والملاحظة والحقوق ---------- */
@@ -120,6 +120,7 @@ function mdx_meta(int $wid, array $ids, string $f, string $v, bool $boss): int
         if (!$boss) { $was = array_column(media_rows($wid, $ids), 'state'); if ($v === 'ok' || in_array('ok', $was, true)) throw new RuntimeException(t('اعتماد الملفات وإلغاء اعتمادها متاحان للمدير فقط.')); } }
     if ($f === 'note') { $x = trim($v) === '' ? null : trim($v); if (mb_strlen((string)$x) > 1000) throw new RuntimeException(t('الملاحظة أطول من 1000 حرف.')); }
     if ($f === 'rights') { if ($v !== '' && !mdx_date($v)) throw new RuntimeException(t('اكتب تاريخًا صحيحًا.')); $x = $v === '' ? null : $v; }
+    if (!$boss) media_guard_files($wid, $ids);
     $n = 0; foreach (media_chunks($ids) as $c) { $w = 'workspace_id = ? AND deleted_at IS NULL AND id IN (' . media_in($c) . ')'; $q = db()->prepare("SELECT id FROM media_files WHERE $w AND NOT ($col <=> ?)"); $q->execute(array_merge([$wid], $c, [$x])); $ch = $q->fetchAll(PDO::FETCH_COLUMN); $q = db()->prepare("SELECT COUNT(*) FROM media_files WHERE $w"); $q->execute(array_merge([$wid], $c)); $n += (int)$q->fetchColumn();
         if ($ch) { db()->prepare("UPDATE media_files SET $col = ? WHERE $w")->execute(array_merge([$x, $wid], $c)); mdx_log($wid, $ch, $f, $f === 'note' ? '' : $v); } }
     return $n;

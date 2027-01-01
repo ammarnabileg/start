@@ -43,6 +43,14 @@ function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim 
     return $name;
 }
 
+/** اسم الصورة المرجعية كما يراه المزوّد: لا اسم ملفنا ولا مساره */
+function img_ref_name(string $f): string { return 'ref.' . (['image/jpeg' => 'jpg', 'image/webp' => 'webp'][(string)mime_content_type($f)] ?? 'png'); }
+/** خطأ المزوّد كما يراه العضو: بلا مفاتيح ولا روابط ولا معرّف الحساب. الأصل في سجل الخادم */
+function ai_err_text(Throwable $e): string
+{
+    $m = media_err($e); $m = trim((string)preg_replace(['~\b(org|proj|req|user|acct|key|gen)[-_][\w-]{6,}~i', '~[\w.+-]+@[\w-]+\.[\w.]+~', '~\s{2,}~u'], ['', '', ' '], $m)); return $m !== '' ? $m : t('حدث خطأ، حاول مرة أخرى.');
+}
+
 /** يولّد صورة أو أكتر ويرجع أسماءها في المكتبة. بيرمي استثناء برسالة واضحة لو فشل */
 function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1, array $refs = [], string $quality = ''): array
 {
@@ -50,11 +58,11 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_openai_model(); $size = img_openai_size($aspect); $q = in_array($quality, ['low', 'medium', 'high'], true) ? $quality : img_openai_quality(); $n = max(1, min(4, $n));
     @set_time_limit(180);
-    $refs = array_slice(array_values(array_filter($refs, 'is_file')), 0, 4);
+    $refs = array_map('media_ref_copy', array_slice(array_values(array_filter($refs, 'is_file')), 0, 4));
     if ($refs) {
         // صور مرجعية (منتج، لوجو، شخص): endpoint التعديل بياخد لحد كام صورة ويبني عليها
         $post = ['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'size' => $size, 'quality' => $q, 'n' => (string)$n];
-        foreach ($refs as $i => $f) $post['image[' . $i . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), basename($f));
+        foreach ($refs as $i => $f) $post['image[' . $i . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), img_ref_name($f));
         $ch = net_curl_init(ai_base('openai') . '/images/edits');
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $c['credentials']['api_key']], CURLOPT_POSTFIELDS => $post]);
@@ -80,8 +88,8 @@ function img_openai_generate(string $prompt, string $aspect = '1:1', int $n = 1,
         if ($bytes === null && !empty($d['url'])) { $r = safe_fetch((string)$d['url'], ['max' => 25 * 1048576]); $bytes = empty($r['err']) ? (string)$r['body'] : null; }
         if ($bytes) { $nm = img_lib_save_bytes($wid, $bytes, $prompt); if ($nm) $names[] = $nm; }
     }
+    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openai', $model, ['cost' => round(img_openai_cost($q, $size) * max(1, count($names)), 4), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } // رد ناجح محسوب على الحساب ولو لم تصلح صورته
     if (!$names) throw new RuntimeException(t('لم يرجع OpenAI صورة. جرّب مرة أخرى.'));
-    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openai', $model, ['cost' => round(img_openai_cost($q, $size) * count($names), 4), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} }
     return $names;
 }
 
@@ -147,7 +155,7 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
     $wid = (int)ws('id'); if (function_exists('ai_budget_guard')) ai_budget_guard($wid);
     $model = img_or_model($c); if ($model === '') throw new RuntimeException(t('لا يوجد موديل صور متاح على حساب OpenRouter.'));
     $parts = [['type' => 'text', 'text' => mb_substr($prompt, 0, 30000) . "\n\nAspect ratio: {$aspect}."]];
-    foreach (array_slice(array_values(array_filter($refs, 'is_file')), 0, 4) as $f) { $mime = (string)(mime_content_type($f) ?: 'image/png'); $parts[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($f))]]; }
+    foreach (array_map('media_ref_copy', array_slice(array_values(array_filter($refs, 'is_file')), 0, 4)) as $f) { $mime = (string)(mime_content_type($f) ?: 'image/png'); $parts[] = ['type' => 'image_url', 'image_url' => ['url' => 'data:' . $mime . ';base64,' . base64_encode((string)file_get_contents($f))]]; }
     @set_time_limit(180);
     $hdr = ['Content-Type: application/json', 'Authorization: Bearer ' . $c['credentials']['api_key'], 'HTTP-Referer: ' . (function_exists('base_url') ? base_url() : 'https://localhost'), 'X-Title: ' . (string)setting('site_name', 'Panel')];
     if (!$refs) {
@@ -156,7 +164,9 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
             CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'prompt' => mb_substr($prompt, 0, 30000), 'aspect_ratio' => $aspect, 'n' => 1, 'output_format' => 'png'], JSON_UNESCAPED_UNICODE)]);
         $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); $j = json_decode($raw, true); $names = [];
         if ($code < 400 && is_array($j)) foreach ((array)($j['data'] ?? []) as $d) { $bytes = !empty($d['b64_json']) ? base64_decode((string)$d['b64_json'], true) : null; if ($bytes) { $nm = img_lib_save_bytes($wid, $bytes, $prompt); if ($nm) $names[] = $nm; } }
-        if ($names) { if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} } return $names; }
+        if (($names || ($code < 400 && isset($j['usage']['cost']))) && function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => 0, 'completion_tokens' => 0]); } catch (Throwable $e) {} }
+        if ($names) return $names;
+        if ($code < 400 && (float)($j['usage']['cost'] ?? 0) > 0) throw new RuntimeException(t('لم يرجع الموديل صورة (%s). جرّب مرة أخرى أو موديلًا آخر.', $model)); // دُفع ثمنه: لا نطلب ثانية من أنفسنا
         if ($code >= 400 && $code !== 404 && $code !== 405 && isset($j['error']['message'])) throw new RuntimeException('OpenRouter: ' . mb_substr((string)$j['error']['message'], 0, 300));
     }
     $ch = net_curl_init(ai_base('openrouter') . '/chat/completions');
@@ -174,8 +184,8 @@ function img_or_generate(string $prompt, string $aspect = '1:1', array $refs = [
         elseif (preg_match('~^https://~', $u)) { $r = safe_fetch($u, ['max' => 25 * 1048576]); $bytes = empty($r['err']) ? (string)$r['body'] : null; }
         if ($bytes) { $nm = img_lib_save_bytes($wid, $bytes, $prompt); if ($nm) $names[] = $nm; }
     }
+    if (function_exists('ai_log_usage') && ($names || isset($j['usage']))) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => (int)($j['usage']['prompt_tokens'] ?? 0), 'completion_tokens' => (int)($j['usage']['completion_tokens'] ?? 0)]); } catch (Throwable $e) {} }
     if (!$names) throw new RuntimeException(t('لم يرجع الموديل صورة (%s). جرّب مرة أخرى أو موديلًا آخر.', $model));
-    if (function_exists('ai_log_usage')) { try { ai_log_usage($wid, 'image', 'openrouter', $model, ['cost' => (isset($j['usage']['cost']) ? (float)$j['usage']['cost'] : null), 'prompt_tokens' => (int)($j['usage']['prompt_tokens'] ?? 0), 'completion_tokens' => (int)($j['usage']['completion_tokens'] ?? 0)]); } catch (Throwable $e) {} }
     return $names;
 }
 
@@ -206,11 +216,11 @@ function img_openai_batch(array $jobs, string $aspect = '4:5', string $quality =
     $mh = curl_multi_init(); $handles = [];
     foreach ($jobs as $i => $job) {
         $prompt = mb_substr((string)($job['prompt'] ?? ''), 0, 30000);
-        $refs = array_slice(array_values(array_filter((array)($job['refs'] ?? []), 'is_file')), 0, 4);
+        $refs = array_map('media_ref_copy', array_slice(array_values(array_filter((array)($job['refs'] ?? []), 'is_file')), 0, 4));
         $ch = net_curl_init();
         if ($refs) {
             $post = ['model' => $model, 'prompt' => $prompt, 'size' => $size, 'quality' => $q, 'n' => '1'];
-            foreach ($refs as $k => $f) $post['image[' . $k . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), basename($f));
+            foreach ($refs as $k => $f) $post['image[' . $k . ']'] = new CURLFile($f, (string)(mime_content_type($f) ?: 'image/png'), img_ref_name($f));
             curl_setopt_array($ch, [CURLOPT_URL => ai_base('openai') . '/images/edits', CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key], CURLOPT_POSTFIELDS => $post]);
         } else {
             curl_setopt_array($ch, [CURLOPT_URL => ai_base('openai') . '/images/generations', CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 170, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $key], CURLOPT_POSTFIELDS => json_encode(['model' => $model, 'prompt' => $prompt, 'size' => $size, 'quality' => $q, 'n' => 1], JSON_UNESCAPED_UNICODE)]);
