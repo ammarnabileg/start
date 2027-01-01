@@ -388,7 +388,7 @@
     } else if (p === 'instagram') {
       html = '<div class="bg-white rounded-xl overflow-hidden border border-ink-200"><div class="flex items-center gap-2 px-3 py-2"><span class="p-[2px] rounded-full bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600">' + av('w-7 h-7 ring-2 ring-white') + '</span><b class="text-xs text-ink-900 flex-1">' + un + '</b><span class="text-ink-500">•••</span></div>' +
         (med.length ? mtag(med[0], 'w-full aspect-square') : '<div class="w-full aspect-square bg-ink-100 grid place-items-center text-xs text-ink-400 px-6 text-center">' + esc(P.igMedia) + '</div>') +
-        '<div class="flex items-center gap-3 px-3 pt-2 text-ink-900">' + I(HEART) + I(CMT) + I(SEND) + '<span class="ms-auto">' + I(SAVE) + '</span></div>' + body('px-3 py-2 text-[13px] text-ink-900', '<b>' + un + '</b> ') + '<div class="px-3 pb-2 text-[10px] text-ink-400">' + t + '</div></div>';
+        '<div class="flex items-center gap-3 px-3 pt-2 text-ink-900">' + I(HEART) + I(CMT) + I(SEND) + '<span class="ms-auto">' + I(SAVE) + '</span></div>' + body('px-3 py-2 text-[13px] text-ink-900', '<bdi><b>' + un + '</b></bdi> ') + '<div class="px-3 pb-2 text-[10px] text-ink-400">' + t + '</div></div>';
     } else if (/twitter|threads|bluesky/.test(p)) {
       html = '<div class="bg-white rounded-xl border border-ink-200 p-3 flex gap-2.5">' + av('w-9 h-9') + '<div class="min-w-0 flex-1"><div class="flex items-center gap-1 text-[13px]"><b class="text-ink-900 truncate">' + nm + '</b><span class="text-ink-500 truncate" dir="ltr">@' + un + '</span></div>' +
         body('text-[14px] text-ink-900 mt-0.5') + (med.length ? '<div class="mt-2 rounded-2xl overflow-hidden border border-ink-200">' + grid() + '</div>' : '') + '<div class="flex justify-between mt-2 text-ink-500 max-w-[260px]">' + [CMT, RT, HEART, SHR].map(I).join('') + '</div></div></div>';
@@ -545,6 +545,12 @@
     bn.querySelector('.r').onclick = function () { restoring = true; ordWant = files.length ? [] : saved.o || []; window.cpRestored = true; window.cpRestoring = true; setTimeout(function () { window.cpRestoring = false; }, 300); document.querySelectorAll('input.acc').forEach(function (c) { if (c.checked && (saved.a || []).indexOf(c.value) < 0) { c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); } }); /* حسابات المسودة بس */ if (saved.b && window.cpBankSet) window.cpBankSet(saved.b[0], saved.b[1]); (saved.m || []).forEach(function (f) { if (window.cpAddLib) window.cpAddLib(f); }); if (saved.nf) getFiles(function (fs) { if (fs.length) setFiles(files.concat(fs)); }); setTimeout(function () { restoring = false; }, 300); content.value = saved.t || ''; accs.forEach(function (c) { if ((saved.a || []).indexOf(c.value) > -1 && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } }); fieldSet(saved.f); (saved.x || []).forEach(function (v) { addExtra(v); }); (saved.k || []).forEach(restoreVid); content.dispatchEvent(new Event('input', { bubbles: true })); bn.remove(); content.focus(); };
     bn.querySelector('.x').onclick = function () { store.set(DK, ''); putFiles([]); bn.remove(); };
   }
+  // النقص يظهر عند مكانه، وننتقل إليه، ويزول عند أول تعديل
+  function errAt(el, msg) { var o = document.getElementById('cp-e1'); if (o) o.remove(); if (window.fxToast) fxToast(msg, 'error'); if (!el) return;
+    o = document.createElement('p'); o.id = 'cp-e1'; o.className = 'cp-e1'; o.setAttribute('role', 'alert'); o.textContent = msg; if (el === accBox) el.before(o); else el.after(o);
+    if (el === content) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'cp-e1'); } var f = el === accBox ? $('.acc', el) : el === content ? el : null; if (f) f.focus({ preventScroll: true }); o.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  function errOff() { var o = document.getElementById('cp-e1'); if (o) { o.remove(); content.removeAttribute('aria-invalid'); content.removeAttribute('aria-describedby'); } }
+  form.addEventListener('input', errOff); form.addEventListener('change', errOff); if (lmBox && window.MutationObserver) new MutationObserver(errOff).observe(lmBox, { childList: true });
   var LK = 'cp_last_acc_' + (P.ws || '');
   form.addEventListener('submit', function (e) {
     var a = e.submitter, m = $('.mode:checked');
@@ -560,10 +566,13 @@
       e.preventDefault(); if (window.fxToast) fxToast(P.vidFailed, 'error'); else alert(P.vidFailed);
       return;
     }
-    var live = real && (!m || m.value !== 'draft'), mcS = mediaCount();
+    var live = real && (!m || m.value !== 'draft'), mcS = mediaCount(), hasM = mcS.all || $$('input[name="keep_media[]"]').length;
+    var yt1 = sel().length && !sel().some(function (c) { return c.dataset.plat !== 'youtube'; });
+    if (accs.length && (!m || m.value !== 'draft') && !sel().length) { e.preventDefault(); return errAt(accBox, P.errAcc); }
+    if (!content.value.trim() && !hasM && !yt1 && (!live || !sel().some(function (c) { return ['instagram', 'tiktok', 'pinterest'].indexOf(c.dataset.plat) > -1; }))) { e.preventDefault(); return errAt(content, P.errTxt); }
     if (live && !(mcS.all || $$('input[name="keep_media[]"]').length)) { // نقص الوسائط يُقال هنا قبل إعادة تحميل الصفحة
       var nd = []; sel().forEach(function (c) { var pn = P.plat[c.dataset.plat] || c.dataset.plat; if (['instagram', 'tiktok', 'pinterest'].indexOf(c.dataset.plat) > -1 && nd.indexOf(pn) < 0) nd.push(pn); });
-      if (nd.length) { e.preventDefault(); if (window.fxToast) fxToast(P.needMediaFor.replace('%s', nd.join('، ')), 'error'); var dz = document.getElementById('libMedia'); if (dz) (dz.closest('.card') || dz).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (nd.length) { e.preventDefault(); return errAt(document.getElementById('libMedia') || content, P.needMediaFor.replace('%s', nd.join('، '))); }
     }
     var ttc = live ? sel().filter(function (c) { return c.dataset.plat === 'tiktok'; }).map(function (c) { return document.querySelector('.panel[data-acc="' + c.value + '"] input[name$="[consent]"]'); }).filter(function (i) { return i && !i.checked; }) : [];
     // نافذة واحدة: تأكيد «الآن» بأسماء الحسابات، وإقرار تيك توك، وكل تنبيه يخص الموعد أو التكرار

@@ -4,6 +4,7 @@ $pdo = db();
 $me = current_user();
 
 $imp = !empty($_SESSION['impersonator']); // مدير المنصة داخل بحساب المستخدم: يرى ولا يغيّر شيئًا شخصيًا
+if ($imp) { flash('error', t('صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول.')); redirect(url('dashboard')); }
 
 /** كلمة المرور الحالية صحيحة؟ بحد للمحاولات الخاطئة، مثل صفحة الدخول. null = صحيحة، وإلا رسالة الخطأ */
 $pwCheck = function (string $cur) use ($pdo, $me): ?string {
