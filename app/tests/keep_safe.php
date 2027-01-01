@@ -1,0 +1,32 @@
+<?php
+/** البقاء مسجّلًا بعد انتهاء الجلسة، ومتى يجب ألا يحدث. يُشغّل من run.sh على قاعدة اختبار */
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (['ai', 'connectors', 'ai_jobs'] as $q) require_once __DIR__ . "/../$q.php";
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
+$base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db();
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 500) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$web = function (string $jar, string $q, ?array $post = null) use ($base) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 30]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); $b = (string)curl_exec($c); $GLOBALS['code'] = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE); return $b; };
+$tok = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
+$db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Pl', 1, 'approved', 'active', NOW())")->execute(); $wid = (int)$db->lastInsertId();
+$mk = function (string $k) use ($db, $wid): array { $mail = $k . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute([$k, $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId(); $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, 'owner', 'active')")->execute([$wid, $id]); return [$id, $mail]; };
+$in = function (string $mail, string $pw = 'Safe-pass-1') use ($web, $tok): string { $jar = tempnam(sys_get_temp_dir(), 'jar'); $web($jar, 'p=login', ['_csrf' => $tok($web($jar, 'p=login')), 'email' => $mail, 'password' => $pw]); return $jar; };
+$cut = function (string $jar): void { file_put_contents($jar, implode('', array_filter(file($jar), function ($l) { return strpos($l, "\tZSESS\t") === false; }))); }; // المتصفح أُغلق: كوكي الجلسة وحده يذهب
+$me = function (string $jar) use ($web): array { return json_decode($web($jar, 'p=sess'), true) ?: []; };
+$ck = function (string $jar, ?string $set = null): string { $v = ''; $o = ''; foreach (file($jar) as $l) { $p = explode("\t", rtrim($l, "\n")); if (($p[5] ?? '') === 'zkeep') { $v = $p[6]; if ($set !== null) { $p[6] = $set; $l = implode("\t", $p) . "\n"; } } $o .= $l; } if ($set !== null) file_put_contents($jar, $o); return $v; };
+[$u, $mail] = $mk('Kp'); $jar = $in($mail); $is('signed in', [$me($jar)['uid'] ?? 0, preg_match('/^[a-f0-9]{48}\.\d{10}\.[a-f0-9]{64}$/', $ck($jar))], [$u, 1]);
+$raw = (string)file_get_contents($jar); $is('the cookie is hidden from scripts and lives about a year', [preg_match('/#HttpOnly_[^\n]*\t(\d+)\tzkeep\t/', $raw, $m), abs((int)($m[1] ?? 0) - time() - 31536000) < 120], [1, true]);
+$a = $me($jar); $cut($jar); $b = $me($jar); $is('back without a password, and an open page keeps its form token', [$b['uid'] ?? 0, $b['csrf'] === $a['csrf'], $b['ws'] > 0], [$u, true, true]);
+$c0 = (int)$db->query("SELECT COUNT(*) FROM user_sessions WHERE user_id = $u")->fetchColumn(); $cut($jar); $me($jar); $is('the same device, not a new one', [(int)$db->query("SELECT COUNT(*) FROM user_sessions WHERE user_id = $u")->fetchColumn(), $c0], [1, 1]);
+$cut($jar); $h = $web($jar, 'p=prospects'); $is('a page opens directly', [strpos($h, 'type="password"') === false, strpos($h, 'csrf-token') !== false], [true, true]);
+$good = $ck($jar); $x = tempnam(sys_get_temp_dir(), 'jar'); copy($jar, $x); $cut($x); $ck($x, substr($good, 0, -1) . ($good[-1] === '0' ? '1' : '0')); $is('a changed cookie is refused and removed', [$me($x)['in'] ?? null, $ck($x)], [false, '']);
+$db->exec("UPDATE users SET status = 'suspended' WHERE id = $u"); copy($jar, $x); $cut($x); $is('a suspended account stays out', $me($x)['in'] ?? null, false); $db->exec("UPDATE users SET status = 'active' WHERE id = $u");
+$db->exec("UPDATE user_sessions SET last_seen = '2025-01-01 00:00:00' WHERE user_id = $u"); copy($jar, $x); $cut($x); $is('unused for over a year: out', $me($x)['in'] ?? null, false); $db->prepare('UPDATE user_sessions SET last_seen = ? WHERE user_id = ?')->execute([gmdate('Y-m-d H:i:s'), $u]);
+$j2 = $in($mail); $ls = sess_list($u); $is('both devices are listed as open', count($ls['on']), 2); $k2 = hash('sha256', explode('.', $ck($j2))[0]); $q = $db->prepare('SELECT id FROM user_sessions WHERE tok = ?'); $q->execute([$k2]); sess_end($u, (int)$q->fetchColumn()); $cut($j2); $is('a device ended from the account page stays out', $me($j2)['in'] ?? null, false);
+$j3 = $in($mail); $old = $ck($jar); $web($jar, 'p=account', ['_csrf' => $me($jar)['csrf'], 'action' => 'others_out', 'current' => 'Safe-pass-1']); $cut($j3); $cut($jar); $is('signing out the others: they stay out, this one stays in with a new cookie', [$me($j3)['in'] ?? null, $me($jar)['uid'] ?? 0, $ck($jar) !== $old], [false, $u, true]);
+copy($jar, $x); $web($jar, 'p=logout', ['_csrf' => $me($jar)['csrf']]); $cut($x); $is('after signing out: no cookie, and a copy of it is useless', [$ck($jar), $me($jar)['in'] ?? null, $me($x)['in'] ?? null], ['', false, false]);
+$jar = $in($mail); $db->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash('Safe-pass-2', PASSWORD_DEFAULT), $u]); $cut($jar); $is('a changed password signs it out', $me($jar)['in'] ?? null, false);
+$S0 = ['uid' => $u, 'sk' => str_repeat('a', 48), 'pwfp' => 'x']; $due = function (array $x) use ($S0): bool { $_SESSION = $x + $S0; return keep_due() !== ''; };
+$is('no cookie for an outside system or an admin acting as a user', [$due([]), $due(['xl' => ['id' => 1]]), $due(['impersonator' => 1])], [true, false, false]);
+$v = keep_mac($S0['sk'], 'x'); $at = function (int $d) use ($due, $S0, $v) { $_COOKIE['zkeep'] = $S0['sk'] . '.' . (time() - $d * 86400) . '.' . $v; return $due([]); }; $is('renewed weekly, not on every page', [$at(1), $at(8)], [false, true]);
+echo $bad ? "keep_safe: $bad of $n FAILED\n" : "keep_safe: OK ($n)\n"; exit($bad ? 1 : 0);

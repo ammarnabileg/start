@@ -1,0 +1,16 @@
+<?php
+/* اقتراحات المستلمين */
+$_SERVER['HTTP_HOST'] = '127.0.0.1'; ob_start(); chdir(dirname(__DIR__, 2)); require 'app/core.php'; foreach (['zernio', 'ai', 'connectors', 'mailer'] as $q) if (is_file("app/$q.php")) require_once "app/$q.php"; foreach (glob('app/modules/*.php') as $m) require_once $m; ob_end_clean();
+$n = 0; $bad = 0; $is = function (string $k, $got, $want) use (&$n, &$bad) { $n++; if ($got !== $want) { $bad++; echo "FAIL $k: ", json_encode($got, JSON_UNESCAPED_UNICODE), ' wanted ', json_encode($want, JSON_UNESCAPED_UNICODE), "\n"; } };
+$a = function (string $e, string $n = '') { return ['emailAddress' => ['name' => $n, 'address' => $e]]; }; $now = time(); $at = function (float $d) use ($now) { return gmdate('Y-m-d\TH:i:s\Z', (int)($now - $d * 86400)); };
+$s = [['toRecipients' => [$a('sara@one.test', 'Sara')], 'ccRecipients' => [$a('omar@one.test', 'Omar'), $a('me@w.test')], 'receivedDateTime' => $at(1)], ['toRecipients' => [$a('Sara@one.test')], 'ccRecipients' => [$a('omar@one.test')], 'receivedDateTime' => $at(3)], ['toRecipients' => [$a('old@x.test', 'Old')], 'receivedDateTime' => $at(400)]];
+$i = [['from' => $a('no-reply@bank.test'), 'receivedDateTime' => $at(0)], ['from' => $a('lina@two.test', 'Lina'), 'receivedDateTime' => $at(1)], ['from' => $a('broken'), 'receivedDateTime' => $at(1)]];
+$o = mi_often_calc($s, $i, ['me@w.test'], $now); $is('most used and recent first, no self, robots or broken', array_column($o, 'e'), ['sara@one.test', 'omar@one.test', 'lina@two.test', 'old@x.test']); $is('usual companions', [$o[0]['co'], $o[2]['co']], [['omar@one.test'], []]); $is('nothing yet', mi_often_calc([], [], [], $now), []);
+$W = 990044; db()->exec("SET FOREIGN_KEY_CHECKS = 0"); $is('no vendor tables yet', mi_people(0, $W, 'zz'), []); for ($k = 1; $k < 18; $k++) { $f = 'vendors_db' . ($k > 1 ? $k : ''); $f(); } db()->exec("DELETE FROM vendor_contacts WHERE workspace_id = $W"); db()->exec("DELETE FROM vendors WHERE workspace_id = $W"); db()->exec("DELETE FROM crm_leads WHERE workspace_id = $W");
+$GLOBALS['__ws_override'] = ['id' => $W, 'name' => 'T', 'my_role' => 'owner', 'owner_id' => 0];
+db()->exec("INSERT INTO vendors (workspace_id, name, email) VALUES ($W, 'Halacom', 'info@halacom.test')"); $v = (int)db()->lastInsertId(); db()->exec("INSERT INTO vendor_contacts (vendor_id, workspace_id, name, email) VALUES ($v, $W, 'Rami', 'rami@halacom.test')"); db()->exec("INSERT INTO crm_leads (workspace_id, name, email, company) VALUES ($W, 'Hadi', 'hadi@c.test', 'Cco')");
+$g = function (string $q) use ($W) { $x = array_column(mi_people(0, $W, $q), 'e'); sort($x); return $x; };
+$is('vendor, its person and a customer', [$g('hala'), $g('h'), $g('rami'), $g(''), $g('%')], [['info@halacom.test', 'rami@halacom.test'], ['hadi@c.test', 'info@halacom.test', 'rami@halacom.test'], ['rami@halacom.test'], [], []]);
+$is('company name is the tag', mi_people(0, $W, 'rami')[0]['k'], 'Halacom');
+db()->exec("DELETE FROM vendor_contacts WHERE workspace_id = $W"); db()->exec("DELETE FROM vendors WHERE workspace_id = $W"); db()->exec("DELETE FROM crm_leads WHERE workspace_id = $W");
+echo $bad ? "mail_people_safe: $bad failed\n" : "mail_people_safe OK ($n checks)\n"; exit($bad ? 1 : 0);

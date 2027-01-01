@@ -21,6 +21,7 @@ sleep 1; php "$T/site/app/tests/posts_safe.php" || { grep -vE "Accepted|Closing|
 php "$T/site/app/tests/leads_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/vendors_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/content_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/content_check_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/kb_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/media_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/drive_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
@@ -35,6 +36,11 @@ export MOCK_SMTP="$T/smtp.log" SMTP_PORT=8796; : > "$MOCK_SMTP"
 php "$T/site/app/tests/mock_smtp.php" $SMTP_PORT >"$T/smtp.out" 2>&1 &
 sleep 0.5; php "$T/site/app/tests/crmset_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/prospects_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/crm_move_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/invite_tender_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/roles_home_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/crm_iso_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/ads_report_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/crm_log_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/mail_sig_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 sleep 0.5; php "$T/site/app/tests/mail_signs_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
@@ -42,7 +48,17 @@ sleep 0.5; php "$T/site/app/tests/mail_pull_safe.php" || { grep -vE "Accepted|Cl
 sleep 0.5; php "$T/site/app/tests/mail_pull_read_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mail_gallery_safe.php" || exit 1
 php "$T/site/app/tests/home_safe.php" || exit 1
+sleep 0.5; php "$T/site/app/tests/motion_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/pilot_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/crew_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/kb_lookup_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/voice_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+sleep 0.5; php "$T/site/app/tests/keep_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/acc_pic_safe.php" || exit 1
 php "$T/site/app/tests/mail_calc_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/mail_people_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/mail_landed_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
+php "$T/site/app/tests/nav_unread_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mail_tags_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mail_files_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }
 php "$T/site/app/tests/mail_groups_safe.php" || { grep -vE "Accepted|Closing|\[200\]|\[302\]" "$T/web2.log" | tail -${LOG:-15}; exit 1; }

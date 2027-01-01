@@ -36,7 +36,8 @@ elseif ($u === '/v1/ads/leads') $r = ['leads' => $s['leads'] ?? [], 'pagination'
 elseif (!empty($s['camps']) && $u === '/v1/ads/campaigns') $r = ['campaigns' => $s['camps'], 'pagination' => ['pages' => 1]];
 elseif ($u === '/v1/profiles') $r = ['profiles' => [['_id' => $k2 ? 'prof2' : 'prof1', 'name' => 'P', 'isDefault' => true]]];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_map(function ($a) use ($k2) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => $k2 ? 'prof2' : 'prof1']; }, $acc)];
-elseif (strpos($u, '/validate') !== false) $r = ['valid' => true];
+elseif (strpos($u, '/validate') !== false) $r = $s['bad'] ?? null ? ['valid' => false, 'errors' => $s['bad']] : ['valid' => true];
+elseif (strpos($u, '/pinterest-boards') !== false) $r = ['boards' => $s['boards'] ?? []];
 elseif (!empty($s['iso']) && strpos($u, '/v1/posts/') === 0 && isset($s['posts'][$pq = explode('/', $u)[3]]) && $s['posts'][$pq]['_key'] !== $key) { $code = 404; $r = ['error' => 'Post not found']; } // كل مفتاح لا يرى إلا منشوراته، ولا يقبل حسابات غيره
 elseif (!empty($s['iso']) && in_array($m, ['POST', 'PUT'], true) && preg_match('#^/v1/posts(/\w+)?$#', $u) && array_diff(array_map(function ($p) { return $p['accountId']; }, $b['platforms'] ?? []), array_column($acc, '_id'))) { $code = 403; $r = ['error' => 'One or more accounts do not belong to this user']; }
 elseif (!empty($s['iso']) && $u === '/v1/posts' && $m === 'GET') { $l = array_values(array_filter($s['posts'], function ($p) use ($key) { return $p['_key'] === $key && (empty($_GET['status']) || $p['status'] === $_GET['status']) && (empty($_GET['externalId']) || ($p['externalId'] ?? '') === $_GET['externalId']); })); $r = ['posts' => (int)($_GET['page'] ?? 1) > 1 ? [] : $l, 'pagination' => ['total' => count($l), 'pages' => 1]]; }
@@ -52,7 +53,7 @@ elseif ($u === '/v1/posts' && $m === 'GET') {
     elseif ($f !== 'empty') {
         $p = 'post' . str_pad((string)++$s['n'], 6, '0', STR_PAD_LEFT); $at = $b['scheduledFor'] ?? null;
         if ($at) $at = (new DateTime($at, new DateTimeZone($b['timezone'] ?? 'UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z');
-        $s['posts'][$p] = ['_id' => $p, '_key' => $key, '_late' => $f === '504', 'profileId' => $k2 ? 'prof2' : 'prof1', 'createdAt' => gmdate('Y-m-d\TH:i:s.000\Z'), 'scheduledFor' => $at, 'status' => !empty($b['isDraft']) ? 'draft' : (!empty($b['publishNow']) ? 'published' : 'scheduled')] + $b;
+        $s['posts'][$p] = ['_id' => $p, '_key' => $key, '_late' => $f === '504', 'profileId' => $k2 ? 'prof2' : 'prof1', 'createdAt' => gmdate('Y-m-d\TH:i:s.000\Z'), 'scheduledFor' => $at, 'status' => !empty($b['isDraft']) ? 'draft' : (!empty($b['publishNow']) ? ($s['pnow'] ?? 'published') : 'scheduled')] + $b;
         $r = ['post' => $s['posts'][$p]]; if ($f === '504') { $code = 504; $r = []; }
     }
 } elseif (preg_match('#^/v1/posts/(\w+)$#', $u, $q)) {
@@ -69,7 +70,7 @@ elseif ($u === '/v1/queue/preview') { $r = ['slots' => array_map(function ($i) {
 elseif ($u === '/v1/queue/slots') {
     if ($m === 'GET') $r = ['queues' => array_values($s['queues'])];
     elseif ($m === 'DELETE') { $s['log'][] = 'DELETE queue'; unset($s['queues'][$_GET['queueId'] ?? $b['queueId'] ?? '']); }
-    else { $s['log'][] = $m . ' queue'; $s['qkey'] = $key; $id = $b['queueId'] ?? 'queue1'; $s['queues'][$id] = array_diff_key($b, ['queueId' => 1, 'reshuffleExisting' => 1]) + ($s['queues'][$id] ?? ['_id' => $id]); $r = ['queue' => $s['queues'][$id]]; }
+    else { $s['log'][] = $m . ' queue'; $s['qkey'] = $key; $id = $b['queueId'] ?? 'queue' . (isset($s['queues']['queue1']) ? count($s['queues']) + 1 : 1); if (!empty($b['setAsDefault'])) { foreach ($s['queues'] as &$q0) $q0['isDefault'] = false; unset($q0); $b['isDefault'] = true; } $s['queues'][$id] = array_diff_key($b, ['setAsDefault' => 1, 'queueId' => 1, 'reshuffleExisting' => 1]) + ($s['queues'][$id] ?? ['_id' => $id]); $r = ['queue' => $s['queues'][$id]]; }
 }
 if (!empty($s['adslow']) && strpos($u, '/v1/ads/') === 0) $zzz = (int)$s['adslow'];
 ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);

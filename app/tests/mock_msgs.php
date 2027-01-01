@@ -50,6 +50,7 @@ elseif (preg_match('#^/v1/accounts/acc_gb1/gmb-([a-z-]+)$#', $u, $q)) { // فر�
     unset($g);
 }
 elseif ($u === '/v1/accounts' && !empty($s['xoff'])) $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, array_merge($accs, [['_id' => 'acc_x1', 'platform' => 'twitter']])), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
+elseif ($u === '/v1/accounts' && ($_GET['profileId'] ?? '') !== 'prof1' && !empty($s['p2'])) $r = ['accounts' => [['_id' => 'acc_p2', 'platform' => 'facebook', 'username' => 'p2', 'isActive' => true, 'profileId' => 'prof2']]];
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_values(array_filter(array_map(function ($a) { return $a + ['username' => $a['_id'], 'isActive' => true, 'profileId' => 'prof1']; }, $accs), function ($a) { return empty($_GET['platform']) || $a['platform'] === $_GET['platform']; }))];
 elseif ($u === '/v1/inbox/conversations' && !empty($s['convs'])) { $of = (int)($_GET['cursor'] ?? 0); $lm = (int)($_GET['limit'] ?? 30); $s['log'][] = ['list ' . $lm, '', '']; $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => !empty($s['accs']) ? $s['accs'][$i % count($s['accs'])] : 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range($of + 1, min($s['convs'], $of + $lm))), 'pagination' => ['hasMore' => $of + $lm < $s['convs'], 'nextCursor' => (string)($of + $lm)]]; }
 elseif ($u === '/v1/inbox/conversations') $r = ['data' => array_map(function ($i) use ($iso, $s) { return ['unreadCount' => in_array("conv$i", $s['unread'], true) ? 2 : 0, 'id' => "conv$i", 'accountId' => 'acc_fb1', 'platform' => 'facebook', 'participantName' => "Person $i", 'lastMessage' => 'hi', 'lastMessageAt' => $iso]; }, range(1, 8)), 'pagination' => ['hasMore' => false]];
@@ -62,7 +63,15 @@ elseif (preg_match('#^/v1/inbox/conversations/(\w+)/(messages|accept)$#', $u, $q
     elseif ($m === 'GET') { $l = $s['msgs'][$q[1]] ?? []; if ($s['hide']) $l = []; $r = ['messages' => array_merge([['id' => 'in1', 'direction' => 'incoming', 'message' => 'hi', 'createdAt' => gmdate('c', time() - 600)]], $l)]; }
     else $do($q[2] . ' ' . $q[1], function () use (&$s, $q, $b, $iso) { $s['msgs'][$q[1]][] = $x = ['id' => 'm' . ++$s['n'], 'direction' => 'outgoing', 'message' => $b['message'] ?? '', 'createdAt' => $iso]; return ['data' => $x]; });
 } elseif (preg_match('#^/v1/inbox/conversations/(\w+)$#', $u, $q)) $r = ['data' => ['id' => $q[1], 'accountId' => $q[1] === 'convwa' ? 'acc_wa1' : 'acc_fb1', 'platform' => $q[1] === 'convwa' ? 'whatsapp' : 'facebook']];
+elseif (preg_match('#^/v1/inbox/comments/(\w+)/([^/]+)/like$#', $u, $q)) { // LinkedIn: تفاعل واحد، ولا يُستبدل قبل إزالته
+    $k = rawurldecode($q[2]); $s['likes'] = $s['likes'] ?? []; $s['log'][] = ['like ' . $m . ' ' . $k . ' ' . ($b['reactionType'] ?? '') . ($_GET['accountId'] ?? ($b['accountId'] ?? '')), '', ''];
+    if (!empty($s['lkerr'])) { $code = 400; $r = ['error' => 'instagram_likes_require_facebook_login']; }
+    elseif ($m === 'DELETE') { unset($s['likes'][$k]); $r = ['liked' => false]; }
+    elseif (isset($s['likes'][$k]) && isset($b['reactionType']) && $s['likes'][$k] !== $b['reactionType']) { $code = 409; $r = ['error' => 'invalid_resource_state']; }
+    else { $s['likes'][$k] = $b['reactionType'] ?? 'LIKE'; $r = ['liked' => true]; }
+}
 elseif (preg_match('#^/v1/inbox/comments/(\w+)/(\w+)/private-reply$#', $u, $q)) $do('private ' . $q[2], function () use (&$s, $q, $b) { $s['msgs']['pr_' . $q[2]][] = ['message' => $b['message']]; return ['ok' => true]; });
+elseif (strpos($u, '/v1/inbox/') === 0 && ($_GET['accountId'] ?? '') === 'acc_far') { $code = 404; $r = ['error' => 'Account not found or disconnected']; }
 elseif (preg_match('#^/v1/inbox/comments/(\w+)$#', $u, $q)) {
     if ($m === 'GET') { $r = ['comments' => []]; $of = (int)($_GET['cursor'] ?? 0); for ($i = $of + 1; $i <= min($s['many'], $of + 100); $i++) $r['comments'][] = ['id' => "cm$i", 'message' => "text $i", 'createdTime' => gmdate('c', time() - 900), 'from' => ['name' => "Person $i"], 'replies' => $s['hide'] ? [] : ($s['cm']["cm$i"] ?? [])]; $r['pagination'] = ['hasMore' => $of + 100 < $s['many'], 'cursor' => (string)($of + 100)]; }
     else $do('comment ' . ($b['commentId'] ?? ''), function () use (&$s, $b, $iso) { $s['cm'][$b['commentId'] ?? ''][] = ['id' => 'r' . ++$s['n'], 'message' => $b['message'], 'createdTime' => $iso, 'from' => ['name' => 'Page', 'isOwner' => true]]; return ['ok' => true]; });

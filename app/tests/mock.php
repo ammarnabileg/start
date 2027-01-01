@@ -4,26 +4,11 @@ if (PHP_SAPI !== 'cli-server') exit;
 $f = getenv('MOCK_STATE'); if (is_file($f . '.down')) { http_response_code(503); exit('{}'); } $fh = fopen($f, 'c+'); flock($fh, LOCK_EX); $s = json_decode(stream_get_contents($fh), true) ?: ['profiles' => [], 'accounts' => [], 'posts' => [], 'n' => 0, 'sent' => 0];
 $m = $_SERVER['REQUEST_METHOD']; $u = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH); $b = json_decode(file_get_contents('php://input'), true) ?: []; $code = 200; $r = [];
 $id = function ($p) use (&$s) { return $p . (++$s['n']); };
-// مفتاح محدود بملف: يُرفض خارج ملفه كما تفعل الخدمة. قائمة الحسابات وحدها تبقى كاملة ليُختبر فصلنا نحن
-$bearer = substr($_SERVER['HTTP_AUTHORIZATION'] ?? '', 7); $sk = null; foreach ($s['keys'] ?? [] as $k) if ($k['key'] === $bearer) $sk = $k;
-$pf = function ($a) use (&$s) { return $s['accounts'][$a]['profileId']['_id'] ?? ''; }; $deny = false;
-if ($sk) {
-    $p = $sk['profileIds'][0]['_id'];
-    if (strpos($u, '/v1/api-keys') === 0 || strpos($u, '/v1/profiles') === 0) $deny = true;
-    if (preg_match('#^/v1/accounts/(\w+)$#', $u, $q) && $pf($q[1]) !== $p) $deny = true;
-    if (isset($_GET['profileId']) && $_GET['profileId'] !== $p) $deny = true;
-    foreach ((array)($b['platforms'] ?? []) as $x) if ($pf($x['accountId']) !== $p) $deny = true;
-    if (preg_match('#^/v1/posts/(\w+)$#', $u, $q)) foreach ($s['posts'][$q[1]]['platforms'] ?? [] as $x) if ($pf($x['accountId']) !== $p) $deny = true;
-} elseif (strpos($bearer, 'zrk_') === 0) { http_response_code(401); exit('{}'); }
-elseif (strpos($u, '/v1/') === 0 && strpos($u, '/messages') === false) $s['main'][] = $m . ' ' . preg_replace('#(api-keys)/.*#', '$1/x', $u);
-if ($deny) { $code = 403; $r = ['error' => 'outside this key']; }
-elseif ($u === '/v1/api-keys' && $m === 'GET') $r = ['apiKeys' => array_map(function ($k) { unset($k['key']); return $k; }, array_values($s['keys'] ?? []))];
-elseif ($u === '/v1/api-keys') {
-    $wide = strpos($b['name'], 'wide') !== false; $k = ['id' => $id('key'), 'name' => $b['name'], 'scope' => $wide ? 'full' : $b['scope'], 'canCreateProfiles' => strpos($b['name'], 'maker') !== false || !empty($b['canCreateProfiles']), 'profileIds' => $wide ? [] : array_map(function ($x) { return ['_id' => $x, 'name' => 'x']; }, $b['profileIds']), 'disabledResourceGroups' => $b['disabledResourceGroups'], 'key' => 'zrk_' . bin2hex(random_bytes(24))];
-    $s['keys'][$k['id']] = $k; $r = ['apiKey' => $k]; if (strpos($b['name'], 'lostkey') !== false && empty($s['lost'])) { $s['lost'] = 1; $code = 502; $r = []; }
-}
-elseif (preg_match('#^/v1/api-keys/(\w+)$#', $u, $q)) { unset($s['keys'][$q[1]]); }
-elseif ($u === '/v1/profiles' && $m === 'GET') $r = ['profiles' => array_values($s['profiles'])];
+if ($u === '/v1/profiles' && $m === 'GET') $r = ['profiles' => array_values($s['profiles'])];
+elseif (strpos($u, '/openai/live/sessions') !== false) { file_put_contents(sys_get_temp_dir() . '/vl_mock.json', json_encode($b, JSON_UNESCAPED_UNICODE)); if (strpos((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''), 'zzbad') !== false) { $code = 403; $r = ['error' => ['message' => 'secret-detail']]; } else { $code = 201; $r = ['session' => ['id' => 'live_1'], 'transport' => ['type' => 'webrtc', 'sdp' => "v=0\r\nanswer"]]; } }
+elseif ($u === '/openrouter/audio/speech') { file_put_contents(sys_get_temp_dir() . '/vo_say.json', json_encode($b, JSON_UNESCAPED_UNICODE)); $s['say'] = ($s['say'] ?? 0) + 1; $au = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''); ftruncate($fh, 0); rewind($fh); fwrite($fh, json_encode($s)); fclose($fh);
+    if (strpos($au, 'zzpoor') !== false) { http_response_code(402); exit('{"error":{"message":"secret-detail"}}'); } if (strpos($au, 'zzfirst') !== false && strpos($b['model'], 'lite') === false) { http_response_code(502); exit('{}'); } header('Content-Type: audio/pcm'); exit(str_repeat("\1\0", 24000)); }
+elseif (strpos($u, '/openrouter/chat/completions') !== false && strpos((string)json_encode($b['messages'] ?? []), 'input_audio') !== false) { file_put_contents(sys_get_temp_dir() . '/vo_hear.json', json_encode($b, JSON_UNESCAPED_UNICODE)); $r = ['model' => 'google/gemini-3.8-flash', 'choices' => [['message' => ['role' => 'assistant', 'content' => strpos((string)json_encode($b), 'ZZNOISE') !== false ? '[none]' : 'عندي كام عميل؟'], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 9, 'cost' => 0.0003]]; }
 elseif ($u === '/v1/profiles') { $x = ['_id' => $id('prof'), 'name' => $b['name']]; $s['profiles'][] = $x; $r = ['profile' => $x]; }
 elseif ($u === '/v1/accounts') $r = ['accounts' => array_values($s['accounts'])];
 elseif (preg_match('#^/v1/accounts/(\w+)$#', $u, $q)) { unset($s['accounts'][$q[1]]); }
@@ -36,6 +21,7 @@ elseif ($u === '/v1/posts') {
     else { $p = $id('post'); $s['posts'][$p] = $b + ['_id' => $p, 'status' => empty($b['publishNow']) ? 'scheduled' : 'published']; $r = ['post' => $s['posts'][$p]]; if (strpos($b['content'], 'LOST') !== false) { $code = 502; $r = []; } }
 }
 elseif (preg_match('#^/v1/posts/(\w+)$#', $u, $q)) { if ($m === 'DELETE') unset($s['posts'][$q[1]]); else $r = ['post' => $s['posts'][$q[1]] ?? null]; }
+elseif (strpos($u, '/messages') !== false && strpos((string)json_encode($b), 'You plan social posts') !== false) $r = ['model' => 'mock', 'content' => [['type' => 'text', 'text' => '{"ideas":[{"t":"ZI one","w":"a"},{"t":"ZI two","w":"b"}]}']], 'usage' => ['input_tokens' => 1000, 'output_tokens' => 100]];
 elseif (strpos($u, '/messages') !== false && ($b['tools'][0]['type'] ?? '') === 'web_search_20250305') { $s['web'] = ($s['web'] ?? 0) + 1; $s['webq'] = (string)($b['system'] ?? '') . "\n" . (string)($b['messages'][0]['content'] ?? '') . '|' . ($b['tools'][0]['max_uses'] ?? ''); $q9 = json_encode($b, JSON_UNESCAPED_UNICODE); $res = ['type' => 'web_search_tool_result', 'tool_use_id' => 'x', 'content' => [['type' => 'web_search_result', 'url' => 'https://en.wikipedia.org/wiki/Zz', 'title' => 'Zz - Wikipedia', 'encrypted_content' => 'e']]]; $use = ['input_tokens' => 1000, 'output_tokens' => 100, 'server_tool_use' => ['web_search_requests' => 1]];
     if (strpos($q9, 'ZZNONE') !== false) $r = ['model' => 'mock', 'stop_reason' => 'end_turn', 'content' => [$res, ['type' => 'text', 'text' => 'NONE']], 'usage' => $use];
     elseif (count($b['messages']) === 1) $r = ['model' => 'mock', 'stop_reason' => 'pause_turn', 'content' => [['type' => 'text', 'text' => "I'll search."], ['type' => 'server_tool_use', 'id' => 'x', 'name' => 'web_search', 'input' => ['query' => 'zz']], $res], 'usage' => $use];

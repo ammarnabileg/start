@@ -1,0 +1,36 @@
+<?php
+/** فريق «أنجزها لي»: من يطلبه، وما يُقبل من رد النموذج، وعزل الصور بين الشركات. يُشغّل من run.sh على قاعدة اختبار */
+if (PHP_SAPI !== 'cli') exit;
+require __DIR__ . '/../demo/boot.php'; require __DIR__ . '/../core.php'; require __DIR__ . '/../zernio.php';
+foreach (['ai', 'connectors', 'ai_jobs'] as $q) require_once __DIR__ . "/../$q.php";
+foreach (glob(__DIR__ . '/../modules/*.php') as $f) require_once $f;
+$base = getenv('TEST_BASE2'); $bad = 0; $n = 0; $db = db();
+$is = function (string $what, $got, $want) use (&$bad, &$n) { $n++; if ($got !== $want) { $bad++; echo "FAIL $what: " . mb_substr(json_encode($got, JSON_UNESCAPED_UNICODE), 0, 500) . ' wanted ' . json_encode($want, JSON_UNESCAPED_UNICODE) . "\n"; } };
+$is('the agent is read from the message', [crew_mention('@المحتوى اجعلها أقصر'), crew_mention('@sales: call him'), crew_mention('@zz x'), crew_mention('mail a@b.c')], [['content', 'اجعلها أقصر'], ['crm', 'call him'], ['', '@zz x'], ['', 'mail a@b.c']]);
+$is('three ideas at most, text only', crew_out('ideas', ['ideas' => [['t' => 'أ — ب', 'w' => 'c'], ['t' => ['x']], 'z', ['t' => 'ثانية'], ['t' => 'ثالثة'], ['t' => 'رابعة']]], ''), ['ideas' => [['t' => no_dash('أ — ب'), 'w' => 'c'], ['t' => 'ثانية', 'w' => ''], ['t' => 'ثالثة', 'w' => '']]]);
+$is('only words that are in the post are changed', crew_out('review', ['fixes' => [['a' => 'netwrk', 'b' => 'network', 'w' => 'x'], ['a' => 'ghost', 'b' => 'y'], ['a' => 'the', 'b' => 'the'], ['a' => 'the', 'b' => '']]], 'the netwrk'), ['fixes' => [['a' => 'netwrk', 'b' => 'network', 'w' => 'x']]]);
+$e = ''; try { crew_out('write', ['text' => ['x']], ''); } catch (AiException $x) { $e = 'refused'; } $is('a post that is not text is refused', $e, 'refused');
+$web = function (string $jar, string $q, ?array $post = null) use ($base) { $c = curl_init($base . '/index.php?' . $q); $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_FOLLOWLOCATION => true, CURLOPT_TIMEOUT => 30]; if ($post !== null) $o += [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]; curl_setopt_array($c, $o); $b = (string)curl_exec($c); $GLOBALS['code'] = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE); return $b; };
+$tok = function (string $h): string { return preg_match('/name="_csrf" value="([^"]+)"/', $h, $m) ? $m[1] : ''; };
+$db->prepare("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Pl', 1, 'approved', 'active', NOW())")->execute(); $wid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO workspace_roles (workspace_id, name, permissions) VALUES (?, 'ZP', ?)")->execute([$wid, json_encode(['crm.view', '_v4'])]); $role = 'r' . $db->lastInsertId();
+$who = function (string $k, string $r) use ($db, $web, $tok, $wid): array { $mail = $k . getmypid() . '@test.invalid'; $db->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, 'user')")->execute([$k, $mail, password_hash('Safe-pass-1', PASSWORD_DEFAULT)]); $id = (int)$db->lastInsertId();
+    $db->prepare("INSERT INTO workspace_users (workspace_id, user_id, role, status) VALUES (?, ?, ?, 'active')")->execute([$wid, $id, $r]); $jar = tempnam(sys_get_temp_dir(), 'jar'); $web($jar, 'p=pref&lang=ar'); $web($jar, 'p=login', ['_csrf' => $tok($web($jar, 'p=login')), 'email' => $mail, 'password' => 'Safe-pass-1']); return [$jar, $tok($web($jar, 'p=prospects'))]; };
+[$jo, $to] = $who('Plo', 'owner'); [$jm, $tm] = $who('Plm', $role); $askx = ['task' => 'pilot', 'goal' => 'أضف عميلًا', 'buttons' => 'عميل جديد', 'fields' => 'الاسم [text]'];
+$db->prepare("INSERT INTO connectors (workspace_id, provider, credentials, settings, info, label, checked_at) VALUES (?, 'anthropic', ?, '{\"model\":\"mock\"}', '{}', 'ZZ', NOW())")->execute([$wid, encrypt_secret(json_encode(['api_key' => 'zz']))]);
+$used = function () use ($db, $wid) { return (int)$db->query("SELECT COUNT(*) FROM ai_usage WHERE workspace_id = $wid")->fetchColumn(); };
+$C = ['task' => 'crew', 'op' => 'ideas', 'about' => 'الأمن', 'agent' => 'content'];
+$web($jm, 'p=ai_task', $C + ['_csrf' => $tm]); $is('no permission: refused', [$code, $used()], [403, 0]);
+$web($jo, 'p=ai_task', $C); $is('no token: refused', [$code >= 400, $used()], [true, 0]);
+$web($jo, 'p=ai_task', ['op' => 'delete'] + $C + ['_csrf' => $to]); $is('unknown work: refused', [$code, $used()], [403, 0]);
+$web($jo, 'p=ai_task', ['op' => ['ideas']] + $C + ['_csrf' => $to]); $is('array work: refused', [$code, $used()], [403, 0]);
+$web($jo, 'p=ai_task', ['op' => 'review'] + $C + ['_csrf' => $to]); $is('nothing to review: refused', [$code, $used()], [422, 0]);
+$j = json_decode($web($jo, 'p=ai_task', $C + ['_csrf' => $to]), true); $is('ideas arrive with their cost', [array_column($j['ideas'] ?? [], 't'), ($j['c'] ?? 0) > 0, $used()], [['ZI one', 'ZI two'], true, 1]);
+$j = json_decode($web($jo, 'p=ai_task', ['op' => 'write', 'idea' => 'x'] + $C + ['_csrf' => $to]), true); $is('no readable answer: an error after one more try', [isset($j['error']), isset($j['text']), $used()], [true, false, 3]);
+$pic = $db->prepare("INSERT INTO media_files (workspace_id, folder, name, mime, size, width, height, path, tags, uploaded_by, created_at, deleted_at) VALUES (?, ?, ?, 'image/png', 9, 900, 600, 'zz.png', ?, 1, NOW(), ?)");
+$db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Zo', 1, 'approved', 'active', NOW())"); $pic->execute([(int)$db->lastInsertId(), '', 'other', 'الأمن السيبراني', null]); $pic->execute([$wid, '', 'gone', 'الأمن السيبراني', date('Y-m-d H:i:s')]); $pic->execute([$wid, 'Email attachments', 'mail', 'الأمن السيبراني', null]);
+$j = json_decode($web($jo, 'p=ai_task', ['op' => 'media'] + $C + ['_csrf' => $to]), true); $is('no image from another company, the trash or email', [$j['id'] ?? null, $used()], [0, 3]);
+$pic->execute([$wid, '', 'mine', 'أمن', null]); $me = (int)$db->lastInsertId(); $j = json_decode($web($jo, 'p=ai_task', ['op' => 'media'] + $C + ['_csrf' => $to]), true); $is('the fitting image, free of charge', [$j['id'] ?? null, $used()], [$me, 3]);
+$is('nothing was scheduled or saved', (int)$db->query("SELECT COUNT(*) FROM activity_log WHERE workspace_id = $wid AND action LIKE 'post%'")->fetchColumn(), 0);
+$h = $web($jo, 'p=dashboard'); $is('the lines are offered to the owner', strpos($h, 'pilot-crew.js') !== false, true); $h = $web($jm, 'p=prospects'); $is('and not to who may not use them', strpos($h, 'pilot-crew.js'), false);
+echo $bad ? "crew_safe: $bad failed of $n\n" : "crew_safe: OK ($n)\n"; exit($bad ? 1 : 0);
