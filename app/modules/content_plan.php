@@ -706,7 +706,7 @@ function cpl_do_fix(array $p, array $it): void
     $id = (int)$p['id']; $o = cpl_opts($p);
     db()->prepare('UPDATE cp_items SET fix_tries = fix_tries + 1 WHERE id = ?')->execute([$it['id']]);
     cpl_log($id, note('فحص الجودة وجد في المنشور %s: %s. جارٍ التصحيح تلقائيًا (محاولة %s من 2)…', $it['seq'], note_list(array_map('note_from', $it['fix']), ' · '), (int)$it['fix_tries'] + 1), 'warn'); $tf = microtime(true);
-    $cur = ['topic' => $it['topic'], 'linkedin' => $it['linkedin'], 'x' => $it['x'], 'ig' => (string)($it['topic']['ig'] ?? ''), 'headline' => $it['headline'], 'image_prompt' => $it['image_prompt'], 'video_prompt' => $it['video_prompt'], 'carousel' => $it['carousel']];
+    $cur = ['topic' => cpl_topic_ai($it['topic']), 'linkedin' => $it['linkedin'], 'x' => $it['x'], 'ig' => (string)($it['topic']['ig'] ?? ''), 'headline' => $it['headline'], 'image_prompt' => $it['image_prompt'], 'video_prompt' => $it['video_prompt'], 'carousel' => $it['carousel']];
     $sys = "CONTENT_FIX_JSON\n" . cpl_rules($p) . "\n\nQUALITY FIX: the post below failed these measurable checks: " . implode('; ', $it['fix'])
         . ".\nRewrite ONLY the sections needed so every check passes (LinkedIn 90-160 words with hashtags, X max 280 characters per language version, headline 2-5 words per language, both languages present where BILINGUAL is set, image prompt 120-200 words, video prompt complete, carousel exactly " . cfl_slides($o['slides']) . " slides: " . cfl_roles(cfl_slides($o['slides'])) . ", no placeholders; for a duplicate topic or headline, choose a clearly different angle, headline and visual concept). Keep everything that already passes, keep the facts, never invent new ones."
         . "\nReturn ONLY JSON with the corrected fields among: {\"linkedin\",\"x\",\"ig\",\"headline\",\"image_prompt\",\"video_prompt\",\"carousel\":[{\"role\",\"title\",\"body\",\"visual\",\"layout\"}],\"title\",\"angle\"}.";
@@ -729,7 +729,7 @@ function cpl_regen_field(int $itemId, string $field, string $how = ''): ?array
     if (!isset($allow[$field])) return null;
     $it = cpl_item($itemId); if (!$it) return null; $p = cpl_plan($it['plan_id']); if (!$p) return null;
     $label = ['headline' => 'the poster headline (2-5 words per language; if bilingual, two lines separated by a newline)', 'linkedin' => 'the LinkedIn caption (90-160 words with hashtags)', 'x' => 'the X/Twitter post (max 270 chars incl. hashtags; if bilingual, two standalone posts separated by a blank line, each max 260)', 'image_prompt' => 'the English image prompt (150-220 words)'][$field];
-    $ctx = ['topic' => $it['topic'], 'current_headline' => $it['headline'], 'current_linkedin' => $it['linkedin'], 'current_x' => $it['x']];
+    $ctx = ['topic' => cpl_topic_ai($it['topic']), 'current_headline' => $it['headline'], 'current_linkedin' => $it['linkedin'], 'current_x' => $it['x']];
     $sys = "CONTENT_FIELD_JSON\n" . cpl_rules($p) . "\n\nRegenerate ONLY {$label} for this post - a fresh, clearly different, better version. Keep it consistent with the topic, audience, language and brand. Do NOT change anything else."
         . "\nReturn ONLY JSON: {\"" . $field . "\":\"...\"}.";
     if ($how !== '') $sys = "CONTENT_FIELD_JSON\n" . cpl_rules($p) . "\n\nEdit ONLY {$label} of this post with ONE change: {$how} Keep the same facts, offer, language, dialect and hashtags unless the change requires otherwise.\nReturn ONLY JSON: {\"" . $field . "\":\"...\"}.";
@@ -806,6 +806,18 @@ function cpl_backup(array $it): void
 /** هل يمكن تعديل المنشور؟ المجدول والمنشور وما في الطابور لا يُمس */
 function cpl_editable(array $it, bool $pending = false): bool { return in_array($it['status'] ?? '', $pending ? ['draft', 'approved', 'rejected', 'pending'] : ['draft', 'approved', 'rejected'], true); }
 
+/** تعديل الخطة ومنشوراتها لمن أنشأها أو لمن يدير المنشورات */
+function cpl_mine(?array $p): bool { return can('posts.manage') || ($p && (int)$p['user_id'] > 0 && (int)$p['user_id'] === (int)(current_user()['id'] ?? 0)); }
+/** مع تفعيل موافقة المدير: أرقام المنشورات التي ما زالت وسائطها تُولَّد، فلا تُعتمد قبل أن يراها */
+function cpl_making(array $ids, int $pid): array
+{
+    $ids = array_values(array_unique(array_map('intval', $ids))); if (!$ids || setting('post_approval_' . (int)ws('id'), '0') !== '1') return []; $o = [];
+    foreach (array_chunk($ids, 500) as $c) { $q = db()->prepare('SELECT DISTINCT i.seq FROM cp_items i JOIN cp_jobs j ON j.item_id = i.id AND j.status IN ("queued","running") WHERE i.workspace_id = ? AND i.plan_id = ? AND i.id IN (' . implode(',', $c) . ') ORDER BY i.seq'); $q->execute([(int)ws('id'), $pid]); $o = array_merge($o, array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN))); }
+    return $o;
+}
+/** موضوع المنشور كما يُرسل إلى الذكاء الاصطناعي: بلا ملاحظات الفريق */
+function cpl_topic_ai($t): array { return array_diff_key((array)$t, ['notes' => 1]); }
+
 /** الشركة بتطلب موافقة المدير: أي تعديل من عضو بلا صلاحية إدارة على منشور معتمد يرجّعه مسودة عشان يتراجع تاني. true لو رجع */
 function cpl_reapprove(int $id): bool
 {
@@ -829,7 +841,7 @@ function cpl_delete_plan(int $pid, ?int &$gone = null, ?int &$left = null): bool
     if ($left) db()->prepare('UPDATE cp_plans SET status = "done", stage = "done", cnt = ? WHERE id = ?')->execute([$left, $pid]);
     else { db()->prepare('DELETE FROM cp_jobs WHERE plan_id = ?')->execute([$pid]); db()->prepare('DELETE FROM cp_plans WHERE id = ?')->execute([$pid]); }
     if ($own) db()->commit(); } catch (Throwable $e) { if ($own && db()->inTransaction()) db()->rollBack(); throw $e; }
-    if (!$left && function_exists('ppv_forget')) ppv_forget('cp' . $pid); // روابط العميل تتوقف مع الخطة
+    if (function_exists('ppv_forget')) ppv_forget('cp' . $pid); // روابط العميل تتوقف مع الخطة
     return true;
 }
 
@@ -1171,7 +1183,7 @@ function cpl_words(string $ar): array
     return array_values(array_unique(array_map(function ($s) { return mb_strtolower(trim($s)); }, $o)));
 }
 
-/** رفع ملف Excel المعدّل: يحدّث النصوص والحالة بالـ ID. يرجع [updated, skipped, same, long, changed]. changed: أرقام منشورات عُدّلت في الموقع بعد تنزيل الملف، فلا يُكتب فوقها */
+/** رفع ملف Excel المعدّل: يحدّث النصوص والحالة بالـ ID. يرجع [updated, skipped, same, long, changed, unapproved]. unapproved: أرقام منشورات طُلب اعتمادها ولم تُعتمد لأنها تحتاج مراجعة. changed: أرقام منشورات عُدّلت في الموقع بعد تنزيل الملف، فلا يُكتب فوقها */
 function cpl_import_xlsx(int $planId, string $path): array
 {
     $sh = xlsx_sheets($path, 1100)[0]['rows'] ?? []; if (count($sh) < 2) throw new RuntimeException(t('الملف فارغ.'));
@@ -1182,7 +1194,7 @@ function cpl_import_xlsx(int $planId, string $path): array
     if (!array_intersect_key($idx, array_flip(['status', 'linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10']))) throw new RuntimeException(t('لم نتعرف على أي عمود قابل للتعديل. لا تغيّر عناوين الأعمدة في الملف.'));
     $stMap = ['approved' => 'approved', 'approve' => 'approved', 'rejected' => 'rejected', 'reject' => 'rejected', 'draft' => 'draft', 'معتمدة' => 'approved', 'معتمده' => 'approved', 'اعتماد' => 'approved', 'مقبول' => 'approved', 'موافق' => 'approved', 'مرفوضة' => 'rejected', 'رفض' => 'rejected', 'مسوده' => 'draft'];
     foreach (['approved' => 'معتمد', 'rejected' => 'مرفوض', 'draft' => 'مسودة'] as $s => $w) foreach (cpl_words($w) as $v) $stMap[$v] = $s;
-    $up = 0; $skip = 0; $same = 0; $long = 0; $chg = []; $nl = function ($s) { return trim(str_replace(["\r\n", "\r"], "\n", (string)$s)); };
+    $up = 0; $skip = 0; $same = 0; $long = 0; $chg = []; $na = []; $pl = cpl_plan($planId); $nl = function ($s) { return trim(str_replace(["\r\n", "\r"], "\n", (string)$s)); };
     foreach (array_slice($sh, 1) as $row) {
         if (trim(implode('', array_map('strval', (array)$row))) === '') continue;
         $rid = (int)($row[$idx['id']] ?? 0); $lk = db()->quote('cpi_' . $rid); if (!db()->query('SELECT GET_LOCK(' . $lk . ', 3)')->fetchColumn()) { $x0 = cpl_item($rid); if ($x0 && $x0['plan_id'] === $planId) $chg[] = (int)$x0['seq']; else $skip++; continue; }
@@ -1203,11 +1215,12 @@ function cpl_import_xlsx(int $planId, string $path): array
         try { if ($f) cpl_save_item($it['id'], $f); } catch (RuntimeException $e) { $long++; continue; } // نص أطول من الحد: الصف كله يتساب زي ما هو بدل ما يتقص
         if ($ch) db()->prepare('UPDATE cp_items SET carousel = ?, fix_tries = 2 WHERE id = ? AND workspace_id = ?')->execute([json_encode($car, JSON_UNESCAPED_UNICODE), $it['id'], (int)ws('id')]);
         if ($f || $ch) { cpl_backup($it); $b = json_decode((string)setting('cpl_prev_' . $it['id'], ''), true) ?: []; $b['imp'] = [$fr !== '' ? $fr : $it['rev'], cpl_item($it['id'])['rev']]; save_setting('cpl_prev_' . $it['id'], json_encode($b, JSON_UNESCAPED_UNICODE)); }
-        if ($sc) cpl_set_status([$it['id']], $st, $planId);
+        if ($sc && $st === 'approved' && $pl && (cck_unsourced([$it['id']], $pl) || cpl_making([$it['id']], $planId))) { $na[] = (int)$it['seq']; if (!$f && !$ch) continue; }
+        elseif ($sc) cpl_set_status([$it['id']], $st, $planId);
         $up++;
         } finally { db()->query('SELECT RELEASE_LOCK(' . $lk . ')'); }
     }
-    return [$up, $skip, $same, $long, $chg];
+    return [$up, $skip, $same, $long, $chg, $na];
 }
 
 /* ===================== الخطوة الثانية: توليد الصور/الفيديو/الكاروسيل للمنشورات المختارة ===================== */
