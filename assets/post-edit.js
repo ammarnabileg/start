@@ -1,20 +1,31 @@
 /* تفاصيل المنشور: عدّاد الحروف لكل منصة، والمعاينة، والموعد بتوقيت الشركة، ومنع الإرسال المزدوج */
 (function () {
   var X = window.PEX; if (!X) return; var T = X.t;
-  // المنشور قيد النشر: تحديث تلقائي متباعد حتى تتغير الحالة (دقيقتان على الأكثر)
+  // المنشور قيد النشر: تحديث تلقائي متباعد حتى تتغير الحالة: كل 15 ثانية، ثم كل دقيقتين
   var st = document.getElementById('pe-st');
   try {
     var k = 'pe-poll-' + location.search;
-    if (st && st.dataset.st === 'publishing') { var n = +(sessionStorage.getItem(k) || 0); if (n < 8) setTimeout(function () { if (!document.querySelector('details[open]')) { sessionStorage.setItem(k, n + 1); location.reload(); } }, 15000); } else sessionStorage.removeItem(k);
+    if (st && st.dataset.st === 'publishing') { var n = +(sessionStorage.getItem(k) || 0), go = function () { if (document.hidden || document.querySelector('details[open]')) return setTimeout(go, 15000); sessionStorage.setItem(k, n + 1); location.reload(); };
+      setTimeout(go, n < 8 ? 15000 : 120000); if (n >= 8) { var sl = document.createElement('p'); sl.className = 'text-xs text-ink-500 mt-1'; sl.setAttribute('role', 'status'); sl.textContent = T.slow; st.closest('.ui-head').firstElementChild.appendChild(sl); } } else sessionStorage.removeItem(k);
   } catch (e) {}
+  // حروف X: العربية وما بعدها من اللاتيني حرف، والإيموجي والآسيوي حرفان، والرابط 23
+  function xlen(s) { var n = 0; s = s.replace(/https?:\/\/\S+/gi, function () { n += 23; return ''; }); Array.from(s).forEach(function (c) { var o = c.codePointAt(0); n += o <= 4351 || (o >= 8192 && o <= 8205) || (o >= 8208 && o <= 8223) || (o >= 8242 && o <= 8247) ? 1 : 2; }); return n; }
+  document.querySelectorAll('textarea[data-lim]').forEach(function (a) { // النص المنشور: العدّاد بحد منصته، ولا يُرسل ما يتجاوزه
+    var p = a.dataset.lim, L = X.lim[p], o = a.form.querySelector('[data-limn]'), b = a.form.querySelector('button:not([type=button])'); if (!L || !o) return;
+    var up = function () { var n = p === 'twitter' ? xlen(a.value.trim()) : Array.from(a.value.trim()).length, bad = n > L; o.textContent = '\u2066' + n + '/' + L + '\u2069'; o.className = 'text-xs ' + (bad ? 'text-red-600 font-medium' : 'text-ink-500'); b.disabled = bad; };
+    a.addEventListener('input', up); up(); });
   var f = document.getElementById('pe-form'); if (!f) return;
   var $ = function (i) { return document.getElementById(i); }, ta = $('pe-text'), when = $('pe-when'), lim = $('pe-lim'), rel = $('pe-rel');
-  function len(s, p) { if (p === 'twitter') s = s.replace(/https?:\/\/\S+/g, 'xxxxxxxxxxxxxxxxxxxxxxx'); return Array.from(s).length; } // الرابط في X يُحسب 23 حرفًا
+  function len(s, p) { return p === 'twitter' ? xlen(s) : Array.from(s).length; }
   function chip(cls, txt, val, title) { var s = document.createElement('span'); s.className = 'rounded-full px-2.5 py-0.5 text-[11px] ' + cls; if (title) s.title = title; s.textContent = txt + ' '; if (val) { var b = document.createElement('b'); b.dir = 'ltr'; b.textContent = val; s.appendChild(b); } return s; }
   function boxes() { return [].slice.call(f.querySelectorAll('input[name="accounts[]"]:checked')); }
+  // نص خاص لكل حساب مختار: يُفتح بزر، ولا يُرسل حقل مغلق
+  function cbox() { var on = boxes().map(function (i) { return i.value; }); f.querySelectorAll('[data-cbox]').forEach(function (d) { var t = d.querySelector('textarea'), s = on.indexOf(d.dataset.cbox) > -1; d.hidden = !s; t.disabled = !s || t.closest('label').hidden; }); }
+  f.addEventListener('click', function (e) { var b = e.target.closest('[data-cadd]'); if (!b) return; var t = b.parentNode.querySelector('textarea'); b.hidden = true; t.closest('label').hidden = false; t.disabled = false; if (!t.value) t.value = ta.value; t.focus(); dirty = true; mark(); paint(); });
   function paint() {
+    cbox();
     var t = ta.value, per = {}, cust = {}; lim.textContent = '';
-    f.querySelectorAll('[data-cust]').forEach(function (c) { cust[c.dataset.cust] = c.value.trim(); });
+    f.querySelectorAll('[data-cust]').forEach(function (c) { if (!c.disabled) cust[c.dataset.cust] = c.value.trim(); });
     boxes().forEach(function (i) { var p = i.dataset.pl, x = cust[i.value] || t; per[p] = Math.max(per[p] || 0, len(x, p)); }); // يُقاس النص الذي سيُنشر فعلًا
     Object.keys(per).forEach(function (p) { var L = X.lim[p], n = per[p]; if (!L) return;
       lim.appendChild(chip(n > L ? 'bg-red-50 text-red-700' : n > L * 0.9 ? 'bg-amber-50 text-amber-700' : 'bg-ink-50 text-ink-600', X.names[p] || p, n + '/' + L)); });

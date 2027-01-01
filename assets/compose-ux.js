@@ -442,9 +442,12 @@
     el.textContent = t; el.classList.toggle('hidden', !t); el.classList.toggle('!text-amber-700', m === 'queue' && !!qInfo && (!qInfo.has || (qInfo.next && isBlack(new Date(qInfo.next)))));
     if (qh) qh.classList.toggle('hidden', m !== 'queue');
   }
-  var modeTouched = false; $$('.mode').forEach(function (r) { r.addEventListener('change', function (e) { if (e.isTrusted) modeTouched = true; hint(); }); });
-  function qLoad() { fetch(location.pathname + '?p=compose&ajax=queue').then(function (r) { return r.json(); }).then(function (r) {
-    if (!r || !r.ok) return; qInfo = r; hint();
+  var qBox = $('#cp-qsel'), qSel = qBox && qBox.querySelector('select');
+  function qList(l) { if (!qSel) return; var v = qSel.options.length > 1 ? qSel.value : qSel.dataset.v; qSel.textContent = ''; (l || []).forEach(function (q) { qSel.add(new Option(q.def ? P.qDef.replace('%s', q.n) : q.n, q.id)); }); if ((l || []).some(function (q) { return q.id === v; })) qSel.value = v; qBox.classList.toggle('hidden', (($('.mode:checked') || {}).value !== 'queue') || (l || []).length < 2); qSel.disabled = (l || []).length < 2; }
+  if (qSel) { qSel.disabled = true; qSel.addEventListener('change', function () { qInfo = null; hint(); qLoad(); }); qSel.addEventListener('input', function () { qSel.dataset.v = qSel.value || qSel.dataset.v; }); }
+  var modeTouched = false; $$('.mode').forEach(function (r) { r.addEventListener('change', function (e) { if (e.isTrusted) modeTouched = true; hint(); if (qInfo) qList(qInfo.qs); }); });
+  var qN = 0; function qLoad() { var my = ++qN, want = qSel ? (qSel.disabled ? qSel.dataset.v : qSel.value) : ''; fetch(location.pathname + '?p=compose&ajax=queue' + (want ? '&q=' + encodeURIComponent(want) : '')).then(function (r) { return r.json(); }).then(function (r) {
+    if (my !== qN || !r || !r.ok) return; qInfo = r; hint(); qList(r.qs);
     var cur = $('.mode:checked'), sc = $('.mode[value="schedule"]');
     if (!r.has && !modeTouched && !P.jump && !window.cpRestored && cur && cur.value === 'queue' && sc) { sc.checked = true; sc.dispatchEvent(new Event('change', { bubbles: true })); } // لا طابور مفعّل: الاختيار الافتراضي «جدولة»
     summary();

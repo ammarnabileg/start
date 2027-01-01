@@ -86,11 +86,13 @@ function pub_queue_update(Zernio $z, array $body): array
 function pub_queue_mode_ids(int $wid): array
 {
     $ids = [];
-    $q = db()->prepare("SELECT action, details FROM activity_log WHERE workspace_id = ? AND action IN ('post.create_pro', 'post.reschedule', 'post.shift') AND created_at > DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id"); $q->execute([$wid]);
+    $q = db()->prepare("SELECT action, details FROM activity_log WHERE workspace_id = ? AND action IN ('post.create_pro', 'post.reschedule', 'post.shift', 'post.update', 'post.approve', 'post.bulk_direct', 'content_bank.queue') AND created_at > DATE_SUB(NOW(), INTERVAL 120 DAY) ORDER BY id"); $q->execute([$wid]);
     foreach ($q->fetchAll() as $r) {
         $d = (string)$r['details'];
-        if ($r['action'] === 'post.create_pro') { if (strpos($d, '"mode":"queue"') !== false && preg_match('/"id":"([^"]+)"/', $d, $m)) $ids[$m[1]] = 1; }
-        elseif (isset($ids[$k = (string)strtok($d, ' ')])) $ids[$k] = 0; // نقله أحد إلى موعد اختاره بنفسه
+        if (in_array($r['action'], ['post.create_pro', 'post.approve', 'post.bulk_direct', 'content_bank.queue'], true)) { if (strpos($d, '"mode":"queue"') !== false && preg_match('/"id":"([^"]+)"/', $d, $m)) $ids[$m[1]] = 1; continue; }
+        $j = $d !== '' && $d[0] === '{' ? json_decode($d, true) : null; $k = is_array($j) ? (string)($j['id'] ?? '') : (string)strtok($d, ' ');
+        if ($r['action'] === 'post.update' && ($j['mode'] ?? '') === 'queue') { $ids[$k] = 1; continue; } // أُعيد إلى الطابور من المحرر
+        if (isset($ids[$k]) && ($r['action'] !== 'post.update' || !empty($j['moved']))) $ids[$k] = 0; // نقله أحد إلى موعد اختاره بنفسه. تعديل النص وحده لا يُعد نقلًا
     }
     return $ids;
 }
@@ -123,13 +125,19 @@ function pub_queue_redistribute1(Zernio $z, array $body): array
 /** المنشورات المنتظرة في كل طابور: [رقم الطابور => ['n' => العدد, 'last' => آخر موعد]]. $live قبل قرار لا رجعة فيه، و$cut: العدد أقل من الحقيقي */
 function pub_queue_waiting(Zernio $z, string $pid, array $queues, bool $live = true, ?bool &$cut = null): array
 {
-    $out = []; $def = ''; foreach ($queues as $q) { $out[(string)$q['_id']] = ['n' => 0, 'last' => '']; if (!empty($q['isDefault'])) $def = (string)$q['_id']; }
+    $out = []; foreach (pub_queue_members($z, $pid, $queues, $live, $cut) as $k => $l) $out[$k] = ['n' => count($l), 'last' => $l ? array_reduce($l, function ($a, $b) { return $a === '' || strtotime($b) > strtotime($a) ? $b : $a; }, '') : ''];
+    return $out;
+}
+/** أرقام المنشورات المنتظرة ومواعيدها: [رقم الطابور => [رقم المنشور => الموعد]] */
+function pub_queue_members(Zernio $z, string $pid, array $queues, bool $live = true, ?bool &$cut = null): array
+{
+    $out = []; $def = ''; foreach ($queues as $q) { $out[(string)$q['_id']] = []; if (!empty($q['isDefault'])) $def = (string)$q['_id']; }
     [$all, $own] = prq_all($z, $pid, $live, $cut);
     $log = count($all) > 1 ? pub_queue_mode_ids((int)ws('id')) : [];
     foreach ($all as $cid => $list) foreach ($list as $id => $p) {
         $t = (string)($p['scheduledFor'] ?? ''); if ($t === '' || strtotime($t) < time()) continue;
         if ($cid === $own) { if (empty($p['queuedFromProfile'])) continue; $k = (string)($p['queueId'] ?? '') ?: $def; } else { if (empty($log[$id])) continue; $k = $def; } // بقية الاتصالات: من سجل الإضافة إلى الطابور
-        if (!isset($out[$k])) continue; $out[$k]['n']++; if ($out[$k]['last'] === '' || strtotime($t) > strtotime($out[$k]['last'])) $out[$k]['last'] = $t;
+        if (isset($out[$k])) $out[$k][(string)$id] = $t;
     }
     return $out;
 }
@@ -174,12 +182,28 @@ function pub_queue_ready(array $queues): ?array
     return $ok[0] ?? null;
 }
 
-/** يوجّه المنشور إلى طابور مفعّل: الأساسي، أو البديل المفعّل إن كان الأساسي متوقفًا. خطأ واضح إن لم يوجد. تعذّر القراءة لا يمنع الإرسال */
-function pub_queue_use(Zernio $z, array &$p, ?string $profileId): void
+/** الطوابير الصالحة للاختيار، الأساسي أولًا: [['id', 'n' الاسم, 'def', 'blk' هل تقع مواعيد منه في وقت ممنوع]] */
+function pub_queue_choices(array $queues): array
 {
-    static $memo = []; unset($p['queueId']); $p['queuedFromProfile'] = $profileId; $pid = (string)$profileId; if ($pid === '') return;
+    $o = []; foreach ($queues as $q) if (is_array($q) && pub_queue_ready([$q])) $o[] = ['id' => (string)($q['_id'] ?? ''), 'n' => trim((string)($q['name'] ?? '')) !== '' ? (string)$q['name'] : t('بلا اسم'), 'def' => !empty($q['isDefault']) ? 1 : 0, 'blk' => pub_queue_black($q)];
+    usort($o, function ($a, $b) { return $b['def'] <=> $a['def']; }); return $o;
+}
+/** كم موعدًا أسبوعيًّا من الطابور يقع في وقت منعت الشركة النشر فيه (الأوقات الممنوعة بتوقيت الشركة) */
+function pub_queue_black(array $q): int
+{
+    $tz = (string)($q['timezone'] ?? ''); $tz = new DateTimeZone(in_array($tz, timezone_identifiers_list(), true) ? $tz : site_timezone()); $st = new DateTimeZone(site_timezone()); $n = 0;
+    foreach ((array)($q['slots'] ?? []) as $s) { if (!preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) continue;
+        $d = new DateTime('now', $tz); $d->modify('+' . (((int)($s['dayOfWeek'] ?? 0) - (int)$d->format('w') + 7) % 7) . ' day')->setTime((int)$m[1], (int)$m[2]); if (ps_blackout($d->setTimezone($st))) $n++; }
+    return $n;
+}
+/** يوجّه المنشور إلى طابور مفعّل: الذي اختاره المستخدم $want، وإلا الأساسي، أو البديل المفعّل إن كان الأساسي متوقفًا. خطأ واضح إن لم يوجد. تعذّر القراءة لا يمنع الإرسال */
+function pub_queue_use(Zernio $z, array &$p, ?string $profileId, string $want = ''): void
+{
+    static $memo = []; unset($p['queueId']); $p['queuedFromProfile'] = $profileId; $pid = (string)$profileId; if ($pid === '') return; if ($want !== '') $p['queueId'] = $want;
     if (!array_key_exists($pid, $memo)) { try { $memo[$pid] = pub_queues($z, $pid); } catch (Throwable $e) { error_log('queue pick: ' . $e->getMessage()); return; } }
-    $q = pub_queue_ready($memo[$pid]); if (!$q) throw new ZernioException(t('لا يوجد طابور مفعّل له مواعيد. فعّل الطابور أو أضف مواعيده، أو اختر «جدولة».'), 400);
+    unset($p['queueId']); if ($want !== '') { $q = pub_queue_ready(array_filter($memo[$pid], function ($x) use ($want) { return (string)($x['_id'] ?? '') === $want; })); if (!$q) throw new ZernioException(t('الطابور الذي اخترته متوقف أو حُذف. اختر طابورًا آخر.'), 400); }
+    else $q = pub_queue_ready($memo[$pid]);
+    if (!$q) throw new ZernioException(t('لا يوجد طابور مفعّل له مواعيد. فعّل الطابور أو أضف مواعيده، أو اختر «جدولة».'), 400);
     if (empty($q['isDefault']) && !empty($q['_id'])) $p['queueId'] = (string)$q['_id'];
 }
 
