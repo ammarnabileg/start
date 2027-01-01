@@ -14324,4 +14324,5 @@ Here is your quote: %s
     "تعذر الاتصال بالخادم. لم يتغير النص." => "Could not reach the server. Your text has not changed.",
     "نصوص المنصات تبدأ بالجملة نفسها تقريبًا" => "The platform texts open with almost the same sentence",
     "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
+    "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
 ];
