@@ -128,6 +128,21 @@ function gr_colors(string $h): array
     arsort($n); return array_slice(array_map('strval', array_keys($n)), 0, 5);
 }
 
+/** المنافسات المفتوحة الآن لصفحة الهبوط: العدد لكل دولة، وأحدث العناوين [الدولة، العنوان، الرقم]. تُحسب مرة كل 10 دقائق لا مع كل زائر */
+function gr_open(): array
+{
+    $o = mi_cache_get('grow_open', 600); if (is_array($o)) return $o; $o = ['co' => [], 'feed' => []]; $per = [];
+    try {
+        foreach (db()->query("SELECT country, COUNT(*) n FROM tenders WHERE deadline >= NOW() AND country <> '' GROUP BY country ORDER BY n DESC") as $r) $o['co'][strtoupper((string)$r['country'])] = (int)$r['n'];
+        foreach (db()->query("SELECT id, country, name FROM tenders WHERE deadline >= NOW() AND country <> '' AND name <> '' ORDER BY id DESC LIMIT 400") as $r) { // بحد 3 لكل دولة حتى لا تملأ القائمة دولة واحدة
+            if (($per[$r['country']] = ($per[$r['country']] ?? 0) + 1) > 3) continue;
+            $o['feed'][] = [strtoupper((string)$r['country']), gr_clean(mb_substr(trim((string)preg_replace('/\s+/u', ' ', $r['name'])), 0, 70)), (int)$r['id']]; if (count($o['feed']) >= 36) break;
+        }
+        mi_cache_put('grow_open', $o);
+    } catch (Throwable $e) { error_log('grow open: ' . $e->getMessage()); }
+    return $o;
+}
+
 /** السوق في مجال الزائر من قاعدة المنصة: المنافسات المفتوحة وعددها، وأكثر الجهات طلبًا، وعقود أُرسيت. $w كلمات خام */
 function gr_market(string $cc, array $w): array
 {
@@ -214,7 +229,7 @@ function gr_next(array $G): array
 {
     $o = []; $M = $G['mk']; $L = 'gr_l'; $soon = null;
     foreach ($M['tn'] as $r) { $t = $r['deadline'] ? strtotime((string)$r['deadline']) : 0; if ($t > time() && ($soon === null || $t < $soon[0])) $soon = [$t, $r]; }
-    if ($soon) { $d = max(1, (int)floor(($soon[0] - time()) / 86400)); $o[] = ['file', $L('راجع المنافسة الأقرب إغلاقًا', 'Review the tender that closes first'), gr_days($d) . ' .. ' . mb_substr((string)$soon[1]['name'], 0, 90), 'market']; }
+    if ($soon) { $d = max(1, (int)floor(($soon[0] - time()) / 86400)); $o[] = ['file', $L('راجع المنافسة الأقرب إغلاقًا', 'Review the tender that closes first'), gr_days($d) . ': ' . mb_substr((string)$soon[1]['name'], 0, 90), 'market']; }
     if ($G['ag']) $o[] = ['target', $L('تواصل مع أول شركة في القائمة', 'Contact the first company on the list'), $G['ag'][0]['name'] . ($G['ag'][0]['why'] !== '' ? ': ' . $G['ag'][0]['why'] : ''), 'leads'];
     $ck = gr_checks(); foreach (['Indexable (no noindex)', 'HTTPS', 'Mobile viewport tag', 'Title tag length', 'Meta description length', 'Single H1 heading', 'og:image', 'Visible email or phone', 'Structured data (Schema)', 'Analytics installed', 'Canonical URL', 'Response time'] as $k) { $bad = false; foreach ($G['seo']['top'] as $z) if ($z[0] === $k && !$z[1]) $bad = true; if ($bad) { $o[] = ['search', $L('أصلح ', 'Fix ') . $ck[$k][0], $ck[$k][1], 'site']; break; } }
     if (!$G['adsl']) $o[] = ['megaphone', $L('ركّب أداة قياس قبل أي إعلان', 'Install tracking before you advertise'), $L('لم نجد في صفحتك الرئيسية أداة قياس إعلانات، فلن تعرف أي إعلان جاء بعميل.', 'We found no ad tracking on your home page, so you could not tell which ad brought a customer.'), 'ads'];

@@ -37,3 +37,7 @@
 @media print{.hm-fade{--k:1!important;--o:1!important}.hm-story.pin .hm-st{position:static;opacity:1!important;transform:none!important}}
 .hn-nets h2{margin-inline:auto}.hn-head :is(.hn-logo,.hn-brand,.pwl){transition:transform .25s}.hn-head.sm :is(.hn-logo,.hn-brand,.pwl){transform:scale(.8)}
 .hn-head .hn-logo{transform-origin:0 60%}[dir=rtl] .hn-head .hn-logo{transform-origin:100% 60%}
+/* القصة على الجوال: بطاقات تُمرَّر أفقيًا بدل تثبيت الشاشة */
+@media(max-width:860px){.hm-story:not(.pin){padding-block:3.2rem}.hm-story:not(.pin) ol{display:flex;gap:.8rem;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:1.4rem -1.25rem 0;padding:0 1.25rem;scroll-padding:1.25rem}.hm-story:not(.pin) ol::-webkit-scrollbar{display:none}.hm-story:not(.pin) .hm-st{flex:0 0 min(80%,340px);scroll-snap-align:start}.hm-story:not(.pin) .hm-st:last-child{background:var(--gs,#078248);border-color:var(--gs,#078248)}.hm-story:not(.pin) .hm-st:last-child :is(b,p,.v){color:#fff}.hm-story:not(.pin) .hn-lead{margin-bottom:0}.hm-in:not(.pin){padding-block:3.2rem}.hn-head.sm::before{background:var(--bg);opacity:1;backdrop-filter:none}}
+@media(max-width:560px){.hm-story:not(.pin) ol{margin-inline:-1rem;padding-inline:1rem;scroll-padding:1rem}}
+.hm-mid{padding:.6rem;text-align:center;overflow:hidden;overflow-wrap:anywhere}.hm-mid :is(img,svg){max-width:100%}@media(max-width:900px){.hm-mid{font-size:1rem}}

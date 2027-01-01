@@ -586,7 +586,7 @@ function kb_map(int $wid, string $query = ''): array
 }
 
 /** محتوى المدخلات المختارة بس + قواعد الأسلوب والممنوعات دايمًا */
-function kb_fetch(int $wid, array $look, string $query): string
+function kb_fetch(int $wid, array $look, string $query, bool $factsFirst = false): string
 {
     $k = kb_get($wid); $sch = kb_schema(); $out = []; $files = [];
     $name = trim((string)($k['company']['name'] ?? '')); if ($name !== '') $out[] = '## COMPANY NAME' . "\n" . $name;
@@ -607,6 +607,7 @@ function kb_fetch(int $wid, array $look, string $query): string
     }
     if ($files) { $ch = kb_relevant_chunks($wid, $query, 3, $files); if ($ch) $out[] = "## FROM COMPANY DOCUMENTS\n" . implode("\n---\n", $ch); }
     $head = implode("\n\n", kb_rules($k)); // كاملة، والقص على البيانات وحدها
+    if ($factsFirst) return rtrim(mb_substr(implode("\n\n", $out), 0, 5500) . "\n\n" . $head); // نتيجة الأداة تُقص من آخرها، فتتقدم الحقائق
     return ltrim($head . "\n\n" . mb_substr(implode("\n\n", $out), 0, max(3000, 9000 - mb_strlen($head) - 2)));
 }
 

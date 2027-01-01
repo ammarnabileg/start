@@ -67,7 +67,7 @@
 
   /* قصة الفرصة */
   var st = $('.hm-story');
-  if (st && innerHeight > 520) { st.classList.add('pin'); var C = all('.hm-st', st), dt = all('.hm-dots span', st), N = C.length;
+  if (st && innerHeight > 520 && innerWidth > 860) { st.classList.add('pin'); var C = all('.hm-st', st), dt = all('.hm-dots span', st), N = C.length;
     jobs.push(function (h) { var r = st.getBoundingClientRect(); if (r.bottom < -50 || r.top > h + 50) return; var p = c01(-r.top / (r.height - h)) * (N - .55);
       C.forEach(function (c, i) { var a = i ? c01((p - i + .45) / .45) : 1, z = i < N - 1 ? c01((p - i - .55) / .45) : 0; a = ease(a); c.style.opacity = i ? Math.min(1, a * 1.6) : 1; c.style.transform = 'translateY(' + ((1 - a) * 70 - z * 22) + 'px) scale(' + (1 - z * .06) + ') rotate(' + (1 - a) * (rtl ? -2.5 : 2.5) + 'deg)'; c.style.visibility = i && a === 0 || z === 1 ? 'hidden' : 'visible'; });
       dt.forEach(function (d, i) { d.classList.toggle('on', p >= i - .2); d.style.setProperty('--f', c01(p - i + .2)); }); }); }

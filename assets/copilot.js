@@ -216,12 +216,13 @@
   function tell(box) { live.textContent = ''; setTimeout(function () { live.textContent = (box.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 700); }, 80); }
   C.hide = function () { setOpen(false); };
   // «أنجزها لي»: يُحمَّل ملفه عند الضغط، أو لإكمال ما بدأه في الصفحة السابقة
-  function pilot(f) { if (window.Pilot) return f && f(); var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { x.remove(); if (pg) pg.classList.remove('wait'); send.disabled = false; toast(C.err); }; document.head.appendChild(x); }
+  function pilot(f) { if (window.Pilot) return f && f(); if (C.pl.cr && !window.PilotCrew && !pilot.t) { pilot.t = 1; var y = document.createElement('script'); y.src = C.pl.cr.src; y.onload = y.onerror = function () { pilot(f); }; document.head.appendChild(y); return; } var x = document.createElement('script'); x.src = C.plSrc; x.onload = function () { if (f) f(); }; x.onerror = function () { x.remove(); if (pg) pg.classList.remove('wait'); send.disabled = false; toast(C.err); }; document.head.appendChild(x); }
   // «أنجزها لي»: زر ثابت أسفل منتصف الشاشة، يتسع إلى خانة كتابة مكانه، ثم ينفّذ المساعد في الصفحة
   var pg = document.getElementById('pg');
   if (pg) (function () {
     var b = pg.querySelector('.pg-b'), f = pg.querySelector('.pg-f'), i = pg.querySelector('input'), tm;
-    var X = document.getElementById('pg-x'), E = X.querySelector('.pg-e'), ex = JSON.parse(pg.dataset.ex || '[]'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, tw, seq = 0, open = false;
+    var X = document.getElementById('pg-x'), E = X.querySelector('.pg-e'), ex = JSON.parse(pg.dataset.ex || '[]'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, tw, seq = 0, open = false, H = pg.querySelector('.pg-h'), R = pg.querySelector('.pg-r'), off = false, pos = null, drag = null, moved = false;
+    try { off = localStorage.getItem('pg-off') === '1'; pos = (localStorage.getItem('pg-pos') || '').split(',').map(Number); if (pos.length !== 2 || !isFinite(pos[0] + pos[1])) pos = null; } catch (e) { /* التخزين مغلق */ }
     // لحظة الفتح: شرارات تتجمع من أطراف الشاشة في الزر، ثم موجات ضوء تنطلق منه، ويبقى وهج هادئ خلف الشريط
     var W;
     // الجوال: لوحة المفاتيح تغطي أسفل الشاشة، فتنتقل خانة الكتابة إلى أعلى الجزء الظاهر والأمثلة تحتها
@@ -243,8 +244,8 @@
     function morph(back) { if (calm || !f.animate) return null; var w = f.offsetWidth, c = Math.max(0, (w - 140) / 2), a = [{ clipPath: 'inset(0 ' + c + 'px round 99px)' }, { clipPath: 'inset(0 0px round 99px)' }]; return f.animate(back ? a.reverse() : a, { duration: back ? 200 : 520, delay: back ? 0 : 330, easing: back ? 'ease-in' : 'cubic-bezier(.2,1.25,.35,1)', fill: back ? 'forwards' : 'backwards' }); }
     function wide(on) {
       if (open === on) return; open = on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); ghost(on);
-      if (on) { f.getAnimations && f.getAnimations().forEach(function (a) { a.cancel(); }); b.hidden = true; f.hidden = X.hidden = false; pg.classList.add('on'); wow(); if (touch) { pg.classList.add('tp'); top(); } i.focus({ preventScroll: true }); place(); morph(false); return; }
-      dim(); pg.classList.remove('on'); X.hidden = true; var a = morph(true), end = function () { if (open) return; f.hidden = true; b.hidden = false; pg.classList.remove('tp'); pg.style.top = ''; place(); if (a) a.cancel(); }; if (a) a.onfinish = end; else end();
+      if (on) { f.getAnimations && f.getAnimations().forEach(function (a) { a.cancel(); }); line = ''; lines(); f.hidden = X.hidden = false; pg.style.bottom = ''; spot(); pg.classList.add('on'); wow(); if (touch) { pg.classList.add('tp'); top(); } i.focus({ preventScroll: true }); place(); morph(false); return; }
+      dim(); pg.classList.remove('on'); X.hidden = true; var a = morph(true), end = function () { if (open) return; f.hidden = true; pg.classList.remove('tp'); pg.style.top = pg.style.bottom = ''; spot(); place(); if (a) a.cancel(); }; if (a) a.onfinish = end; else end();
     }
     // المثال يُكتب حرفًا حرفًا في الخانة الفارغة، ثم يأتي الذي بعده
     function ghost(on) {
@@ -253,6 +254,15 @@
     }
     function fill(t) { var me = ++seq, n = 0; i.focus({ preventScroll: true }); if (calm) { i.value = t; pg.classList.add('go'); return; } (function s() { if (me !== seq || !open) return; n += 2; i.value = t.slice(0, n); pg.classList.add('go'); if (n < t.length) setTimeout(s, 16); })(); }
     ex.forEach(function (t, k) { var c = document.createElement('button'); c.type = 'button'; c.dir = 'auto'; c.textContent = t; c.style.setProperty('--k', k); c.onclick = function () { fill(t); }; E.appendChild(c); });
+    // خطوط العمل الجاهزة وما توقف منها. «من فكرة إلى منشور» ينتظر موضوعه في الخانة، وما عداه يبدأ فورًا
+    var FL = C.pl.cr, line = '', fb = document.createElement('div'), LA = { post: [4, 0, 1], rfq: [4, 5, 6], quote: [7, 5, 6], week: [3, 0] };
+    function run(id, q) { pg.classList.add('wait'); pilot(function () { pg.classList.remove('wait', 'go'); if (Pilot.on()) return; i.value = ''; line = ''; wide(false); if (id === 'back') Pilot.back(); else Pilot.flow(id, q); }); }
+    function lines() {
+      fb.innerHTML = ''; if (!FL || !FL.fl.length) return; var old = null; try { old = JSON.parse(localStorage.getItem(FL.id) || 'null'); } catch (e) { /* التخزين مغلق */ }
+      if (old && Date.now() - old.t < 864e5) { var r = document.createElement('button'); r.type = 'button'; r.className = 'rs'; r.textContent = FL.bk; r.onclick = function () { run('back'); }; fb.appendChild(r); }
+      FL.fl.forEach(function (k) { var c = document.createElement('button'), s = document.createElement('span'); c.type = 'button'; c.setAttribute('aria-pressed', 'false'); LA[k].forEach(function (n) { var a = document.createElement('i'); a.style.cssText = 'background-image:url(' + FL.img + ');background-position:' + n * 100 / 7 + '% 0'; s.appendChild(a); }); c.append(s, document.createTextNode(FL.fn[k])); c.onclick = function () { if (k !== 'post') return run(k, ''); line = line ? '' : 'post'; c.setAttribute('aria-pressed', !!line); seq++; clearTimeout(tw); pg.classList.toggle('go', !!line || !!i.value.trim()); i.placeholder = line ? FL.fp : C.pl.hint; i.focus({ preventScroll: true }); }; fb.appendChild(c); });
+    }
+    if (FL && FL.fl.length) { fb.className = 'pg-fl'; fb.setAttribute('role', 'group'); fb.setAttribute('aria-label', FL.flt); X.insertBefore(fb, E); var lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.href = FL.css; document.head.appendChild(lk); }
     i.addEventListener('input', function () { seq++; pg.classList.toggle('go', !!i.value.trim()); });
     // الضوء والمؤشر يتبعان الفأرة
     pg.addEventListener('pointermove', function (e) { if (calm || e.pointerType === 'touch') return; var r = pg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; pg.style.setProperty('--mx', x + 'px'); pg.style.setProperty('--my', y + 'px'); pg.style.setProperty('--tx', ((x / r.width - .5) * 6).toFixed(1) + 'px'); pg.style.setProperty('--ty', ((y / r.height - .5) * 6).toFixed(1) + 'px'); });
@@ -261,9 +271,7 @@
     function place() {
       if (pg.classList.contains('tp')) return top();
       document.documentElement.classList.toggle('pg-p', document.documentElement.scrollHeight > innerHeight + 4); pg.style.bottom = '';
-      // البريد وTeams على الكمبيوتر: مكانه شريط محجوز أسفل القائمة الجانبية، فلا يغطي الرسائل أثناء التمرير
-      var sd = innerWidth > 899 && document.querySelector('.ta-l,#mi:not(.nc) .mb-nav'), sr = sd && sd.offsetWidth > 200 && sd.getBoundingClientRect(); document.documentElement.classList.toggle('pg-l', !!sr);
-      if (sr) { pg.style.setProperty('--pgl', Math.round(sr.left + sr.width / 2) + 'px'); return; }
+      if (open || off || pos) return spot(); pg.style.left = '';
       if (!pg.offsetWidth) return;
       for (var n = 0, up = 0; n < 5; n++) {
         var r = pg.getBoundingClientRect(), hit = 0; pg.style.visibility = 'hidden';
@@ -272,12 +280,25 @@
       }
       if (up > 200) pg.style.bottom = '';
     }
+    // السحب إلى أي مكان، والإخفاء إلى مقبض صغير أسفل الشاشة. المكان محفوظ لهذا المتصفح، وتقريبه من وسط الأسفل يعيده إلى مكانه
+    function keep(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* التخزين مغلق */ } }
+    function spot() {
+      b.hidden = open || off; H.hidden = open || off; R.hidden = open || !off; pg.classList.toggle('mini', off && !open);
+      if (open) { pg.style.left = ''; return; } var w = (off ? R : b).offsetWidth / 2 + 8, x = pos ? Math.min(innerWidth - w, Math.max(w, pos[0] * innerWidth)) : null;
+      pg.style.left = x == null ? '' : x + 'px'; pg.style.bottom = off ? '0px' : pos ? Math.min(innerHeight - b.offsetHeight - 72, Math.max(8, pos[1] * innerHeight)) + 'px' : '';
+    }
+    function home() { pos = null; keep('pg-pos'); pg.style.left = pg.style.bottom = ''; }
     function later() { clearTimeout(tm); tm = setTimeout(place, 250); }
+    b.addEventListener('pointerdown', function (e) { if (e.button) return; var r = b.getBoundingClientRect(); drag = { x: e.clientX, y: e.clientY, cx: r.left + r.width / 2, bt: innerHeight - r.bottom, on: 0 }; b.setPointerCapture(e.pointerId); });
+    b.addEventListener('pointermove', function (e) { if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.on && Math.hypot(dx, dy) < 7) return; drag.on = 1; pg.classList.add('mv'); pos = [(drag.cx + dx) / innerWidth, (drag.bt - dy) / innerHeight]; spot(); });
+    ['pointerup', 'pointercancel'].forEach(function (n) { b.addEventListener(n, function () { var d = drag; drag = null; pg.classList.remove('mv'); if (!d || !d.on) return; moved = true; setTimeout(function () { moved = false; }, 60); if (Math.abs(pos[0] * innerWidth - innerWidth / 2) < 46 && pos[1] * innerHeight < 46) { home(); place(); } else keep('pg-pos', pos.join()); }); });
+    b.addEventListener('keydown', function (e) { var m = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[e.key]; if (!m) return; e.preventDefault(); var r = b.getBoundingClientRect(); pos = [(r.left + r.width / 2 + m[0]) / innerWidth, (innerHeight - r.bottom + m[1]) / innerHeight]; spot(); keep('pg-pos', pos.join()); });
+    H.onclick = function () { off = true; keep('pg-off', 1); spot(); R.focus({ preventScroll: true }); }; R.onclick = function () { off = false; keep('pg-off'); place(); spot(); b.focus({ preventScroll: true }); };
     i.addEventListener('paste', function (e) { var t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text') : ''; if (/\n/.test(t)) { e.preventDefault(); document.execCommand('insertText', false, t.trim().split(/\s*\n\s*/).join('؛ ')); } });
-    b.onclick = function () { wide(true); }; i.onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); wide(false); b.focus(); } };
+    b.onclick = function () { if (!moved) wide(true); }; i.onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); wide(false); b.focus(); } };
     pg.addEventListener('focusout', function () { setTimeout(function () { if (!pg.contains(document.activeElement) && !i.value.trim()) wide(false); }, 150); });
-    pg.addEventListener('submit', function (e) { e.preventDefault(); var q = i.value.trim(); seq++; if (!q) { i.focus(); if (!calm && f.animate) f.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], 320); return; } pg.classList.add('wait'); pilot(function () { pg.classList.remove('wait', 'go'); if (Pilot.on()) return; i.value = ''; wide(false); Pilot.go(q); }); });
-    place(); setTimeout(place, 1200); addEventListener('resize', later); addEventListener('scroll', later, { passive: true }); document.addEventListener('click', later);
+    pg.addEventListener('submit', function (e) { e.preventDefault(); var q = i.value.trim(); seq++; if (line) return run(line, q); if (!q) { i.focus(); if (!calm && f.animate) f.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], 320); return; } pg.classList.add('wait'); pilot(function () { pg.classList.remove('wait', 'go'); if (Pilot.on()) return; i.value = ''; wide(false); Pilot.go(q); }); });
+    spot(); place(); setTimeout(place, 1200); addEventListener('resize', later); addEventListener('scroll', later, { passive: true }); document.addEventListener('click', later);
     try { if (sessionStorage.getItem('pilot')) pilot(); } catch (e) {}
   })();
   function setOpen(on) {
