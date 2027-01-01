@@ -14331,4 +14331,5 @@ Here is your quote: %s
     "نصوص المنصات تبدأ بالجملة نفسها تقريبًا" => "The platform texts open with almost the same sentence",
     "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
     "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
+    'الباقي كما هو في ملف الشركة أو فارغ (%s)' => 'The rest: from the company profile or empty (%s)',
 ];
