@@ -3,7 +3,7 @@
 $uid = (int)(current_user()['id'] ?? 0); $aj = is_string($_GET['ajax'] ?? null) ? $_GET['ajax'] : ''; $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $out = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); };
 header('Cache-Control: no-store, private'); $s = function (string $k): string { return is_string($_GET[$k] ?? null) ? $_GET[$k] : ''; };
-if (!empty($_SESSION['impersonator'])) { $m = t('ملفات OneDrive لا تُفتح أثناء الدخول بحساب شخص آخر.'); if ($post || $aj !== '') $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
+if (imp_lim()) { $m = t('ملفات OneDrive لا تُفتح أثناء الدخول بحساب شخص آخر.'); if ($post || $aj !== '') $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
 if ($post) {
     $act = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     if ($act === 'on') { try { $u = od_on($uid, ($_POST['ro'] ?? '') !== '1'); } catch (Throwable $e) { $out(['error' => uc_ms_say($e)]); } $out(['ok' => true, 'url' => $u]); }

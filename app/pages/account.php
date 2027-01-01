@@ -3,13 +3,13 @@
 $pdo = db();
 $me = current_user();
 
-$imp = !empty($_SESSION['impersonator']); // مدير المنصة داخل بحساب المستخدم: يرى ولا يغيّر شيئًا شخصيًا
+$imp = imp_lim(); $asAdm = !empty($_SESSION['impersonator']); // مالك المنصة داخل بحساب غيره: له كل الصلاحيات، ويؤكد بكلمة مروره هو. أي مدير آخر لا يفتحها
 if ($imp) { flash('error', t('صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول.')); redirect(url('dashboard')); }
 
 /** كلمة المرور الحالية صحيحة؟ بحد للمحاولات الخاطئة، مثل صفحة الدخول. null = صحيحة، وإلا رسالة الخطأ */
 $pwCheck = function (string $cur) use ($pdo, $me): ?string {
     if (too_many_attempts($pdo)) return t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.');
-    $st = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $st->execute([$me['id']]);
+    $st = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $st->execute([pw_uid()]);
     if (password_verify($cur, (string)$st->fetchColumn())) return null;
     record_failed_attempt($pdo); return t('كلمة المرور الحالية غير صحيحة.');
 };
@@ -196,7 +196,7 @@ $devs = sess_list((int)$me['id']); $tfaRow = tfa_row((int)$me['id']); $tfaCan = 
 $tfaSet = ''; if (!$imp && !$tfaRow && !empty($_SESSION['tfa_set']) && time() - (int)$_SESSION['tfa_set']['at'] < 900) $tfaSet = decrypt_secret((string)$_SESSION['tfa_set']['s']); else unset($_SESSION['tfa_set']);
 $tfaCodes = $imp ? [] : (array)($_SESSION['tfa_codes'] ?? []); unset($_SESSION['tfa_codes']); // تُعرض مرة واحدة
 
-render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwAt, $mine, $imp, $devs, $tfaRow, $tfaCan, $tfaSet, $tfaCodes) {
+render(t('حسابي'), 'account', function () use ($asAdm, $me, $acts, $prevLogin, $pwAt, $mine, $imp, $devs, $tfaRow, $tfaCan, $tfaSet, $tfaCodes) {
     ?>
     <script src="<?= e(base_url() . '/assets/user-channels.js?v=' . asset_v('assets/user-channels.js')) ?>" defer></script>
     <?php
@@ -215,7 +215,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         <div class="ui-head">
           <div><h1><?= e(t('حسابي')) ?></h1><p><bdi id="ac-nm"><?= e($me['name']) ?></bdi> · <bdi dir="ltr"><?= e($me['email']) ?></bdi><?= ($me['role'] ?? '') === 'admin' ? ' · ' . e(t('مدير المنصة')) : '' ?> · <?= e(t('عضو منذ %s', fmt_date($me['created_at'] . 'Z', 'd/m/Y'))) ?></p></div>
         </div>
-        <?php if ($imp): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4" role="status"><?= e(t('أنت داخل بحساب مستخدم آخر: العرض فقط، ولا يمكن تغيير بياناته الشخصية أو كلمة مروره أو قنواته.')) ?></p><?php endif; ?>
+        <?php if ($asAdm): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4" role="status"><?= e(t('هذا حساب مستخدم آخر. حين تُطلب كلمة المرور الحالية اكتب كلمة مرورك أنت.')) ?></p><?php endif; ?>
       </div>
 
       <nav class="stx-nav acx-nav" id="acx-nav" aria-label="<?= e(t('أقسام حسابك')) ?>"><?php foreach (array_filter(['me' => ['user', t('بياناتي')], 'ch' => ['plug', t('البريد وواتساب')], 'ms' => uc_ms_ready() ? ['grid', 'Microsoft 365'] : null, 'sec' => ['lock', t('الأمان')], 'ws' => ['building', t('شركاتي')], 'act' => ['clock', t('سجل النشاط')]]) as $k => [$i, $l]): ?>

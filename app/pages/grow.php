@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['look'])) grow_look_se
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save'])) { // العضو ينقل التقرير إلى شركته المفتوحة
     $wid = $wsOk ? (int)ws('id') : 0; $kb = isset($_POST['kb']) && $wid && can('knowledge.manage'); $co2 = isset($_POST['cos']) && $wid && can('crm.manage') && module_enabled('crm');
     if (!$G) { flash('error', t('انتهت الجلسة. أعد التحليل.')); redirect(url('grow')); }
-    if (!empty($_SESSION['impersonator']) || (!$kb && !$co2)) { flash('error', gr_l('اختر ما تنقله، وتأكد أن لديك صلاحية التعديل في هذه الشركة.', 'Choose what to add, and make sure you can edit this company.')); redirect(url('grow') . '#save'); }
+    if (imp_lim() || (!$kb && !$co2)) { flash('error', gr_l('اختر ما تنقله، وتأكد أن لديك صلاحية التعديل في هذه الشركة.', 'Choose what to add, and make sure you can edit this company.')); redirect(url('grow') . '#save'); }
     [$n, $c] = gr_import($wid, $G, $kb, $co2); gr_keep_drop((int)$me['id']); $_SESSION['grow_saved'] = [$wid, $n, $c, $kb, $co2]; redirect(url('grow') . '#save');
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['co'])) {
