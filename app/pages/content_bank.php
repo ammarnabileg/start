@@ -81,9 +81,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($a === 'spread') {
             $h = array_map(function ($k, $d) { $v = trim((string)($_POST[$k] ?? $d)); return ctype_digit($v) ? (int)$v : -1; }, ['from', 'to'], ['9', '21']);
-            $ts = cpl_spread((string)($_POST['start'] ?? ''), (int)($_POST['every'] ?? 24), count($ids), $h[0], $h[1]);
+            $fill = ($_POST['mode'] ?? '') === 'fill'; $bk = 'cb_busy_' . $wid . '_' . (int)(current_user()['id'] ?? 0); $bc = $_SESSION[$bk] ?? null; $busy = is_array($bc) && $bc[0] > time() - 60 ? $bc[1] : null;
+            if ($busy === null && $z) { try { $busy = cpl_busy($z); $_SESSION[$bk] = [time(), $busy]; } catch (Throwable $e) { error_log('bank busy: ' . $e->getMessage()); } }
+            if ($fill && $busy === null) $J(['ok' => false, 'error' => t('تعذر قراءة المنشورات المجدولة، فلا نعرف الأيام الفارغة. حاول بعد قليل.')], 502);
+            $ts = $fill ? cpl_fill((string)($_POST['start'] ?? ''), count($ids), $busy) : cpl_spread((string)($_POST['start'] ?? ''), (int)($_POST['every'] ?? 24), count($ids), $h[0], $h[1]);
             if ($ts && end($ts) > (new DateTime('+1 year', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s')) $J(['ok' => false, 'error' => t('آخر موعد بعد أكثر من سنة. قرّب البداية أو قلّل الفاصل.')], 422);
-            $J(['ok' => true, 'times' => $ts]);
+            $mo = array_flip(array_map(fn($x) => substr($x, 0, 7), $ts)); $J(['ok' => true, 'times' => $ts, 'busy' => $busy === null ? null : (object)array_filter($busy, fn($k) => isset($mo[substr($k, 0, 7)]), ARRAY_FILTER_USE_KEY)]);
         }
         if ($a === 'publish') {
             if (!$z) $J(['ok' => false, 'error' => $zerr ?: t('اربط حساب النشر أولًا.')], 409);
@@ -95,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $times = (array)json_decode((string)($_POST['times'] ?? '[]'), true);
             $times = array_slice(array_values($times), 0, count($ids)); if ($type === 'schedule' && count($times) < count($ids)) $J(['ok' => false, 'error' => t('الموعد غير صحيح.')], 422);
             if ($type === 'schedule') { $tz = new DateTimeZone(site_timezone()); foreach ($times as $tm) { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', (string)$tm, $tz); if (!$d || $d < new DateTime('now', $tz)) $J(['ok' => false, 'error' => t('اختر موعدًا في المستقبل.')], 422); if ($d > new DateTime('+1 year', $tz)) $J(['ok' => false, 'error' => t('الموعد بعد أكثر من سنة. راجع السنة ثم أعد المحاولة.')], 422); } }
-            $used = []; $res = cpl_publish($z, $ids, $accs, $type, array_values($times), $used);
+            unset($_SESSION['cb_busy_' . $wid . '_' . (int)(current_user()['id'] ?? 0)]); $used = []; $res = cpl_publish($z, $ids, $accs, $type, array_values($times), $used);
             if ($used) save_setting('cb_accounts_' . $wid . '_' . (int)(current_user()['id'] ?? 0), json_encode($used)); // بعد التحقق: الحسابات الصحيحة وحدها
             $J(['ok' => true, 'results' => $res]);
         }
@@ -120,7 +123,7 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($bk, $it
         'hl' => t('العنوان'), 'saved' => t('تم الحفظ ✓'), 'editBtn' => t('تعديل'), 'viewBtn' => t('عرض'), 'close' => t('إغلاق'), 'cancel' => t('إلغاء'), 'save2' => t('حفظ التعديلات'),
         's_approved' => t('جاهز'), 's_scheduled' => t('مجدول %s'), 's_queued' => t('في الطابور'), 's_published' => t('تم النشر'),
         'accounts' => t('الحسابات'), 'noAcc' => t('اختر حسابًا واحدًا على الأقل.'), 'askNow' => t('نشر المحدد (%s) الآن على الحسابات المختارة (%s)؟'), 'done' => t('تم: %s، فشل: %s'), 'err' => t('حصلت مشكلة. حاول مرة أخرى.'),
-        'mOne' => t('موعد واحد لكل المحدد'), 'mSpread' => t('وزّع على مواعيد'), 'start' => t('البداية'), 'needStart' => t('اختر موعد البداية الأول.'), 'every' => t('كل'), 'hours' => t('ساعة'), 'days' => t('يوم'), 'window' => t('بين الساعة'), 'and' => t('و'), 'preview' => t('المواعيد المقترحة'), 'confirm' => t('جدولة المحدد (%s)'),
+        'mOne' => t('موعد واحد لكل المحدد'), 'mSpread' => t('وزّع على مواعيد'), 'mFill' => t('املأ الأيام الفارغة'), 'mFillH' => t('منشور واحد في كل يوم لا منشور مجدولًا فيه، في الساعة التي تختارها.'), 'pvNew' => t('سيُضاف'), 'pvOld' => t('مجدول من قبل'), 'pvNo' => t('تعذر قراءة المجدول من قبل. المعروض مواعيد المحدد فقط.'), 'pvChg' => t('تغيرت المواعيد منذ المعاينة. راجعها ثم أكّد من جديد.'), 'pvMore' => t('ومن بعدها %s موعد، آخرها %s'), 'ws' => rp_week_start($wid), 'start' => t('البداية'), 'needStart' => t('اختر موعد البداية الأول.'), 'every' => t('كل'), 'hours' => t('ساعة'), 'days' => t('يوم'), 'window' => t('بين الساعة'), 'and' => t('و'), 'preview' => t('المواعيد المقترحة'), 'confirm' => t('جدولة المحدد (%s)'),
         'noImg' => t('بدون صورة: سيُنشر نصًا فقط. انسخ برومبت الصورة وولّدها ثم أرفقها.'), 'xNote' => t('المنصات ذات الحد القصير (X وما شابهها) تأخذ النص القصير، وباقي المنصات تأخذ النص الطويل.'), 'loadBad' => t('تعذر تحميل المنشورات. حاول مرة أخرى.'), 'offline' => t('انقطع الاتصال. لم يتغير شيء؛ حاول مرة أخرى.'), 'empty' => t('لا شيء في هذا العرض.'), 'askQueue' => t('إضافة المحدد (%s) إلى طابور النشر على الحسابات المختارة (%s)؟'), 'allShown' => t('تحديد المعروض (%s)'), 'gone' => t('ملف محذوف'), 'netMid' => t('انقطع الاتصال. أُرسل %s منشور، ونتيجة %s غير مؤكدة وقد يكون أُرسل. حدّث الصفحة قبل إعادة المحاولة.'), 'upStop' => t('أُوقف الرفع. رُفع %s ملف.'), 'xOver' => t('أطول من حد X'),
     ];
     ?>
@@ -193,14 +196,15 @@ render(t('مخزون المحتوى'), 'content_bank', function () use ($bk, $it
         <?php foreach ($accounts as $a): ?><label class="cb-acc-lbl inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-3 py-1.5"><input type="checkbox" class="cb-acc sr-only" value="<?= e($a['id']) ?>" data-pf="<?= e($a['platform']) ?>" <?= in_array($a['id'], $saved, true) ? 'checked' : '' ?>><?= platform_icon($a['platform'], 'w-3.5 h-3.5') ?><?= e($a['name']) ?></label><?php endforeach; ?>
         <span class="text-xs text-ink-400 cb-xnote"><?= e($T['xNote']) ?></span></div>
       <div id="cb-sch" class="hidden rounded-xl border border-ink-200 p-3 space-y-2">
-        <div class="flex flex-wrap gap-4"><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="one" checked><?= e($T['mOne']) ?></label><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="spread"><?= e($T['mSpread']) ?></label></div>
+        <div class="flex flex-wrap gap-4"><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="one" checked><?= e($T['mOne']) ?></label><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="spread"><?= e($T['mSpread']) ?></label><label class="flex items-center gap-1.5"><input type="radio" name="cbm" value="fill"><?= e($T['mFill']) ?></label></div>
+        <p class="cb-fillh hidden text-xs text-ink-500"><?= e($T['mFillH']) ?></p>
         <div class="flex flex-wrap items-end gap-2">
           <label class="block"><span class="label"><?= e($T['start']) ?> <small class="text-ink-500 font-normal">· <?= e(pub_tz_label(site_timezone())) ?></small></span><input id="cb-start" data-dp-now type="datetime-local" class="input !mt-0"></label>
           <span class="cb-spread hidden contents"><label class="block"><span class="label"><?= e($T['every']) ?></span><span class="flex gap-1"><input id="cb-every" type="number" min="1" value="1" class="input !mt-0 !w-20"><select id="cb-unit" aria-label="<?= e(t('وحدة الفاصل')) ?>" class="input !mt-0 !w-auto"><option value="24"><?= e($T['days']) ?></option><option value="1"><?= e($T['hours']) ?></option></select></span></label>
           <label class="block"><span class="label"><?= e($T['window']) ?></span><span class="flex items-center gap-1"><input id="cb-from" aria-label="<?= e(t('من الساعة')) ?>" type="number" min="0" max="23" value="9" class="input !mt-0 !w-16"><?= e($T['and']) ?><input id="cb-to" aria-label="<?= e(t('إلى الساعة')) ?>" type="number" min="1" max="24" value="21" class="input !mt-0 !w-16"></span></label></span>
           <button type="button" id="cb-go" class="btn-primary"></button>
         </div>
-        <div id="cb-prev" role="status" class="text-xs text-ink-500"></div>
+        <div id="cb-prev" role="status" class="text-xs text-ink-600"></div>
       </div>
     </div>
     <style>.cb-fl:focus-within{outline:2px solid rgb(var(--brand-500));outline-offset:2px;border-radius:10px}</style>
