@@ -748,12 +748,12 @@ function cpl_qc(array $it, array $o = []): array
     // فحوص حتمية (بنيوية) فقط - لا نحكم على الجودة الإبداعية بوجود كلمات مثل 35mm أو 4000K أو hex (ذلك لا يُثبت جودة)
     $iw = $w($it['image_prompt']); if ($iw < 90) $q[] = t('برومبت الصورة قصير جدًا (%s كلمة)', $iw);
     $ip = (string)$it['image_prompt'];
-    if (preg_match('/\b(place|add|include|put|draw|render|write)\b[^.]{0,40}\b(logo|wordmark|brand name)\b/i', $ip)) $q[] = t('برومبت الصورة يطلب رسم لوجو/اسم (السيستم يضيفه لاحقًا)');
+    if (preg_match('/\b(place|add|include|put|draw|render|write)\b[^.]{0,40}\b(logo|wordmark|brand name)\b/i', $ip)) $q[] = t('وصف الصورة يطلب رسم شعار أو اسم، والنظام يضيفه لاحقًا');
     $hp = preg_split('/\n+/u', trim((string)$it['headline'])); $hb = in_array($o['lang_img'] ?? '', ['ar_en', 'en_ar', 'both'], true);
     if (($o['lang_img'] ?? '') !== 'none') foreach ($hp as $h1) { $hw = $w($h1); if ($hw < 2 || $hw > ($hb && count($hp) < 2 ? 10 : 5)) { $q[] = t('عنوان الصورة %s كلمات (المطلوب من 2 إلى 5)', $hw); break; } }
     foreach ([['linkedin', 'lang_li', t('النص الطويل')], ['x', 'lang_x', t('النص القصير')], ['headline', 'lang_img', t('عنوان الصورة')]] as [$k, $lk, $lb]) if (isset($o[$lk]) && ($m = cck_lang((string)$it[$k], (string)$o[$lk], $lb)) !== '') $q[] = $m;
     if (cck_story($it, (int)ws('id'))) $q[] = t('يذكر قصة عميل أو نتيجة غير موجودة في قاعدة المعرفة');
-    if (($o['video'] ?? true) && $w($it['video_prompt']) < 60) $q[] = t('برومبت الفيديو قصير');
+    if (($o['video'] ?? true) && $w($it['video_prompt']) < 60) $q[] = t('وصف الفيديو قصير');
     if (($o['carousel'] ?? true) && count($it['carousel']) > 0 && count($it['carousel']) !== 5) $q[] = t('الكاروسيل %s شرائح (المطلوب 5)', count($it['carousel']));
     if (preg_match('/\[(?:[^\]]*)(?:placeholder|insert|company name|اسم الشركة|ضع هنا)[^\]]*\]|lorem|XXX/iu', $it['linkedin'] . $it['x'] . $it['image_prompt'])) $q[] = t('فيه نص مؤقت (placeholder)');
     return $q;

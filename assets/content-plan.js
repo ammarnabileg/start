@@ -33,7 +33,7 @@
     function collect() {
       var mediaRefs = [], presetKeys = [];
       refs.forEach(function (r) { if (r.preset) presetKeys.push(String(r.k)); else mediaRefs.push(r.id); });
-      var d = { refs: mediaRefs, ref_presets: presetKeys, products: prods.map(function (r) { return r.id; }), services: $$('[name=services]:checked', W).map(function (x) { return x.value; }) };
+      var d = { refs: mediaRefs, ref_presets: presetKeys, products: prods.map(function (r) { return r.id; }), services: $$('[name=services]:checked', W).map(function (x) { return x.value; }), pf: $$('[name=pf]:checked', W).map(function (x) { return x.value; }) };
       if (W.querySelector('[name=style]:checked')) d.style = W.querySelector('[name=style]:checked').value;
       if (W.querySelector('[name=img_q]:checked')) d.img_q = W.querySelector('[name=img_q]:checked').value;
       if (W.querySelector('[name=aspect]:checked')) d.aspect = W.querySelector('[name=aspect]:checked').value;
@@ -49,7 +49,7 @@
       d.classList.add('cpl-fold'); if (!d.querySelector('#cp-dmode')) d.classList.add('shut'); h.setAttribute('role', 'button'); h.setAttribute('tabindex', '0');
       var tg = function (e) { if (e.target.closest('input,select,textarea,a,button')) return; d.classList.toggle('shut'); };
       h.addEventListener('click', tg); h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.classList.toggle('shut'); } }); }); }
-    if (dr && (dr.goal || (dr.refsFull || []).length)) {
+    function applyDraft(dr, quiet) {
       ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_accent'].forEach(function (n) { if (dr[n] != null && W[n]) W[n].value = dr[n]; });
       W.video.checked = dr.video !== false; W.carousel.checked = dr.carousel !== false; W.humanize.checked = dr.humanize !== false; if (W.qc) W.qc.checked = dr.qc !== false;
       if (W.font && dr.font) W.font.value = dr.font;
@@ -63,8 +63,10 @@
       if (dr.aspect) $$('[name=aspect]', W).forEach(function (x) { x.checked = x.value === dr.aspect; });
       if (dr.design_mode) $$('[name=design_mode]', W).forEach(function (x) { x.checked = x.value === dr.design_mode; });
       if (dr.layout) $$('[name=layout]', W).forEach(function (x) { x.checked = x.value === dr.layout; });
-      toast(T.draftRestored, 'info');
+      if (dr.pf) $$('[name=pf]', W).forEach(function (x) { x.checked = dr.pf.indexOf(x.value) >= 0; });
+      if (!quiet) toast(T.draftRestored, 'info');
     }
+    if (dr && (dr.goal || (dr.refsFull || []).length)) applyDraft(dr);
     // إظهار/إخفاء الخيارات حسب طريقة الإخراج: القالب (قوالب فقط)، الخط (ماعدا وضع الذكاء اللي بيرسم النص بنفسه)
     function syncDMode() {
       var m = (W.querySelector('[name=design_mode]:checked') || {}).value || 'layout';
@@ -192,6 +194,7 @@
         if (ic && n) est.innerHTML = esc(T.estImg) + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + esc(T.estUse) + '</span>';
         else if (C.txtCost > 0 && n) est.innerHTML = esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + esc(T.estAvg) + ')</span>';
         else est.innerHTML = '<span class="text-ink-400">' + esc(T.estLater) + '</span>';
+        if (ic && n && d.carousel && C.z) est.innerHTML += '<br>' + esc(C.z.carC) + ': ~$' + (n * 5 * ic).toFixed(2);
         if (ic && n && C.txtCost > 0) est.innerHTML += '<br>' + esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2);
       }
     }
@@ -291,27 +294,35 @@
     if (fsel) fsel.addEventListener('change', function () { fontPrev(); saveDraft(); });
     if (fxsel) fxsel.addEventListener('change', function () { fontPrev(); saveDraft(); });
     fontPrev();
+    if (window.CPWiz) CPWiz.start({ W: W, C: C, esc: esc, fmt: fmt, ask: ask, post: post, toast: toast, collect: collect, save: saveDraft, okStep: okStep, last: nSteps - 1,
+      show: show, apply: function (s) { applyDraft(s, true); syncDMode(); syncPresets(); fontPrev(); dial(); lprev(); lthumb(); saveDraft(); previewMock(collect()); }, clear: function () { clearTimeout(wzT); ls(key, null); try { sessionStorage.removeItem(key + '_s'); } catch (e) {} return post({ action: 'wizdraft', data: '' }); } });
     W.addEventListener('submit', function (e) {
-      e.preventDefault(); for (var si = 0; si < nSteps; si++) if (!okStep(si)) return; var d = collect();
+      e.preventDefault(); for (var si = 0; si < nSteps; si++) if (!okStep(si)) return; var d = collect(), bn = +d.count, bc = C.txtCost > 0 ? (bn * C.txtCost).toFixed(2) : '';
+      (bn > 40 && C.z ? ask(bc ? fmt(C.z.big, bn, bc) : fmt(C.z.big0, bn)) : Promise.resolve(true)).then(function (ok) { if (ok) send(d); }); });
+    function send(d) {
       var b = $('#cp-go'); b.disabled = true; b.setAttribute('aria-busy', 'true'); b.classList.add('cpw-busy');
       function free() { b.disabled = false; b.removeAttribute('aria-busy'); b.classList.remove('cpw-busy'); }
       var rid = ls(key + '_rid'); if (typeof rid !== 'string' || !rid) { rid = Date.now().toString(36) + Math.random().toString(36).slice(2, 12); ls(key + '_rid', rid); } // يبقى حتى يصل الرد: إعادة الإرسال بعد انقطاع لا تنشئ خطة ثانية
       clearTimeout(wzT); post({ action: 'create', data: JSON.stringify(d), rid: rid }).then(function (j) { if (!j.ok) { free(); return toast(j.error || T.err, 'error'); } ls(key, null); ls(key + '_rid', null); location.href = j.url; })
         .catch(function () { free(); toast(T.offline, 'error'); }); // المسودة لسه محفوظة
-    });
+    }
     return;
   }
 
   /* ---------- الخطة: التوليد ---------- */
   var P = C.plan, items = [], sel = {}, filter = '', query = '', view = 'list', running = false;
   var prog = $('#cp-prog');
+  // الوقت الباقي من سرعة الكتابة الفعلية في هذه الجلسة، ولا يظهر قبل أن يجهز منشوران
+  var spd = null;
+  function leftTxt(s, live) { if (!live || P.stage !== 'posts' || !C.z) { spd = null; return ''; } if (!spd || spd.r > P.ready) spd = { t: Date.now(), r: P.ready }; var dn = P.ready - spd.r; if (dn < 2) return '';
+    var m = Math.round((Date.now() - spd.t) / dn * (P.count - P.ready) / 60000); return fmt(C.z.left, m < 1 ? C.z.less : fmt(C.z.mins, m)); }
   function paintProg(s, note) {
     P = Object.assign(P, s);
     var pct = P.count ? Math.round(100 * P.ready / P.count) : 0, txt; if (P.status === 'review' || P.status === 'done') pct = 100;
     if (P.status === 'generating') txt = P.stage === 'regen' ? T.stRegen : P.stage === 'visual' ? T.stVisual : P.stage === 'outline' ? T.stOutline : fmt(T.stPosts, P.ready, P.count);
     else if (P.status === 'paused') txt = !P.error && T.stStopped && (P.stage === 'outline' || P.stage === 'visual') ? T.stStopped : T.stPaused; else if (P.status === 'topics') txt = fmt(T.stTopics || 'راجع الأفكار (%s) واحذف ما لا تريده، ثم ولّد النصوص', P.topics || P.count); else txt = T.stReview;
     var live = P.status === 'generating', secs = live && P._t0 ? Math.round((Date.now() - P._t0) / 1000) : 0;
-    var html = '<div class="flex flex-wrap items-center gap-3">' + (live ? '<span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span>' : '') + '<b class="text-ink-900">' + esc(txt) + '</b>' + '<span class="text-xs text-ink-400 tabular-nums" data-el></span>' + '<span class="flex-1"></span>'
+    var html = '<div class="flex flex-wrap items-center gap-3">' + (live ? '<span class="w-4 h-4 rounded-full border-2 border-brand-600 border-t-transparent animate-spin"></span>' : '') + '<b class="text-ink-900">' + esc(txt) + '</b>' + '<span class="text-xs text-ink-400 tabular-nums" data-el></span><span class="text-xs text-ink-500">' + esc(leftTxt(s, live)) + '</span>' + '<span class="flex-1"></span>'
       + (P.status === 'topics' ? '<button type="button" id="cp-genposts" class="btn-primary !py-1.5">' + esc(fmt(T.genPosts || 'ولّد النصوص للأفكار المعتمدة (%s)', P.topics || P.count)) + fwd + '</button>' : '')
       + (P.status === 'review' && !P.held && left() ? '<button type="button" id="cp-resume" class="btn-primary !py-1.5">' + esc(fmt(T.contGen, left())) + '</button>' : '')
       + (P.held ? '<span class="text-xs font-bold text-amber-700 bg-amber-50 rounded-full px-2.5 py-1">' + esc(T.held) + '</span><button type="button" id="cp-unhold" class="btn-primary !py-1.5">▶ ' + esc(T.resumeH) + '</button>' : (live ? '<button type="button" id="cp-hold" class="btn-ghost !py-1.5">⏸ ' + esc(T.pause) + '</button>' : ''))
@@ -569,7 +580,7 @@
   function focBack(k) { if (!k) return; var r = list.querySelector('article[data-id="' + k.id + '"]'); if (!r) return; var t = k.s && ($$(k.s, r)[Math.max(0, k.i)] || $$(k.s, r)[0]); if (!t || !t.getClientRects().length) { r.tabIndex = -1; t = r; } t.focus({ preventScroll: true }); }
   function paint() { var f = edKeep(), k = focKeep(), inBar = fl.contains(document.activeElement); paintAll(); edBack(f); focBack(k); if (inBar && fl.classList.contains('hidden')) { var ca = $('#cp-all'); if (ca) ca.focus({ preventScroll: true }); } }
   function paintAll() {
-    if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + distHtml(ts) + ts.map(topicCard).join(''); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
+    if (P.status === 'topics') { list.className = 'space-y-2 pb-28'; var ts = items.slice().sort(function (a, b) { return a.seq - b.seq; }); list.innerHTML = '<div class="rounded-xl bg-brand-50 border border-brand-200 p-3 text-sm text-brand-800 mb-2">' + esc(T.topicsHint || 'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده - سنكتب النصوص للأفكار المعتمدة فقط (توفيرًا للكريدت).') + '</div>' + distHtml(ts) + (window.CPIdeas ? CPIdeas.html(ts, { C: C, T: T, esc: esc, fmt: fmt, uic: uic, post: post, ask: ask, toast: toast, root: list, reload: load, prog: paintProg }) : ts.map(topicCard).join('')); bar.classList.add('hidden'); fl.classList.add('hidden'); return; }
     var vis = visItems(), vok = {}; vis.forEach(function (i) { if (selectable(i)) vok[i.id] = 1; }); Object.keys(sel).forEach(function (k) { if (!vok[k]) delete sel[k]; }); // لا يبقى محدَّدًا ما لا يراه المستخدم
     var ca = $('#cp-all'); if (ca) { var nv = Object.keys(vok).length, ns = Object.keys(sel).length; ca.checked = nv > 0 && ns === nv; ca.indeterminate = ns > 0 && ns < nv; }
     list.className = (view === 'grid' ? 'cpx-grid pb-28' : 'cpx-list pb-28');
