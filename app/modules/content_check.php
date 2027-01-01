@@ -231,7 +231,7 @@ function cck_thread(string $x): array
 function cck_post(array $x, array $o): array
 {
     foreach (['linkedin', 'x', 'ig'] as $k) if (isset($x[$k]) && is_string($x[$k])) $x[$k] = cck_phones($x[$k]);
-    $n = cck_name((int)ws('id')); $fx = function ($s) use ($n) { return $n !== '' ? cck_name_fix((string)$s, $n) : (string)$s; };
+    $n = (string)($o['arname'] ?? '') ?: cck_name((int)ws('id')); $fx = function ($s) use ($n) { return $n !== '' ? cck_name_fix((string)$s, $n) : (string)$s; };
     if (isset($x['linkedin']) && is_string($x['linkedin'])) $x['linkedin'] = cck_tidy($x['linkedin'], $n);
     if (isset($x['x']) && is_string($x['x'])) $x['x'] = cck_x($fx($x['x']), (string)($o['lang_x'] ?? 'ar'));
     if (isset($x['headline']) && is_string($x['headline'])) $x['headline'] = trim((string)preg_replace(['/\s*[|｜·•]\s*(?=\S)/u', '/\n{2,}/u'], "\n", str_replace('\n', "\n", $fx($x['headline']))));

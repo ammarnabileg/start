@@ -635,17 +635,17 @@
     var tryGo = function () { if (inp.value.trim() !== P.word) { toast(P.bad); inp.focus(); return; } shut(); go(); }; bo.onclick = tryGo; inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryGo(); });
     dg.showModal(); inp.focus();
     function go() {
-      var total = 0, busy = 0, stop = false, fails = {}, locked = 0;
+      var total = 0, busy = 0, stop = false, fails = {}, locked = 0, pg = 1, lkb = 0;
       var w = document.createElement('dialog'); w.className = dg.className; w.setAttribute('aria-label', P.ok); w.innerHTML = '<p class="text-sm mb-3" role="status"></p><div class="hidden space-y-1 overflow-y-auto text-xs text-red-700" style="max-height:40vh"></div><div class="flex justify-end mt-4"><button type="button" class="btn-ghost"></button></div>';
       var msg = w.children[0], lst = w.children[1], btn = w.querySelector('button'); btn.textContent = P.stop; btn.onclick = function () { stop = true; btn.disabled = true; }; w.addEventListener('cancel', function (e) { e.preventDefault(); stop = true; });
       var say = function (m) { msg.textContent = m; }; say(P.run.replace('%s', 0)); document.body.appendChild(w); w.showModal();
       var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
       function step() {
         if (stop) return Promise.resolve('stop');
-        var fd = new FormData(); fd.append('action', 'purge_scheduled'); Object.keys(fails).forEach(function (i) { fd.append('skip[]', i); });
+        var fd = new FormData(); fd.append('action', 'purge_scheduled'); fd.append('pg', pg); Object.keys(fails).forEach(function (i) { fd.append('skip[]', i); });
         return fetch(location.pathname + '?p=posts', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': csrf() } }).then(function (r) { return r.json(); }).then(function (j) {
           if (!j || (!j.ok && !j.ratelimited)) throw new Error((j && j.error) || X.err);
-          total += j.deleted || 0; locked = j.locked || locked; for (var i in (j.failed || {})) fails[i] = j.failed[i];
+          total += j.deleted || 0; locked = lkb + (j.locked || 0); if (j.ok && j.pg) { pg = j.pg; lkb += j.lk || 0; } for (var i in (j.failed || {})) fails[i] = j.failed[i];
           say(P.run.replace('%s', total));
           if (j.ratelimited) { busy = j.deleted ? 1 : busy + 1; if (busy >= 8) return 'busy'; say(P.rl); return wait(Math.min(30000, 4000 * busy)).then(step); } // سقف للمحاولات: لا انتظار بلا نهاية
           busy = 0; return j.more ? wait(350).then(step) : 'done';

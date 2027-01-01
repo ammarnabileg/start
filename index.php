@@ -24,7 +24,7 @@ if (!is_installed()) {
 
 date_default_timezone_set('UTC');
 // ?refresh=1 بيجيب البيانات جديدة من غير الحفظ المؤقت
-if (!empty($_GET['refresh'])) Zernio::$noCache = true;
+if (!empty($_GET['refresh'])) { Zernio::$noCache = true; Zernio::$staleOk = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'; }
 // طلبات الأنظمة الأخرى بلا متصفح: لا يُنشأ لها ملف جلسة في كل مرة
 if (in_array($_GET['p'] ?? '', ['zernio_hook', 'smsgate_hook', 'crm_hook', 'wa_agent_hook', 'crm_v', 'sitemap'], true) || (($_GET['p'] ?? '') === 'tender' && !isset($_GET['go']) && !isset($_COOKIE['ZSESS']) && !isset($_COOKIE['AIPDEMO']))) $_SESSION = []; else start_session(); // زائر رابط منافسة أو روبوت: بلا جلسة، فتُحفظ الصفحة وسيطًا
 

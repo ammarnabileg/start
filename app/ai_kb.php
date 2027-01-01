@@ -376,6 +376,14 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     return ltrim($head . "\n\n" . mb_substr($txt, 0, max(3000, ($lean ? 6000 : 14000) - mb_strlen($head) - 2)));
 }
 
+/** ملف فيه أرقام هواتف أشخاص: ينبَّه من رفعه، فنصه يُرسل إلى مزوّد الذكاء */
+function kb_phone_note(string $text): string
+{
+    preg_match_all('/(?<![\d.])(?:\+|00)?\d(?:[ \-]?\d){8,13}(?![\d.])/', strtr(mb_substr($text, 0, 300000), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']), $m);
+    $n = count(array_unique(array_filter(array_map(function ($x) { return str_replace([' ', '-'], '', $x); }, $m[0]), function ($x) { return preg_match('/^((\+|00)\d{9,14}|9665\d{8}|05\d{8}|01[0125]\d{8})$/', $x); })));
+    return $n >= 5 ? t('في الملف %s رقم هاتف. نص الملف يُرسل إلى مزوّد الذكاء الاصطناعي عند الكتابة والرد. إن كانت أرقام عملاء فاحذفها من الملف.', $n) : '';
+}
+
 /** بيقسم النص لأجزاء ~900 حرف على حدود الفقرات */
 function kb_chunks(string $text, int $size = 900): array
 {

@@ -97,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 catch (ZernioException $e) { throw new ZernioException(t('تعذّر فحص المنشور على حدود المنصات الآن، فلم يُحفظ. حاول بعد قليل.')); }
                 if (empty($v['valid']) && !empty($v['errors'])) throw new ZernioException(implode(' · ', array_map(function ($x) { return trim(platform_label((string)($x['platform'] ?? '')) . ': ' . pub_err_text((string)($x['error'] ?? $x['message'] ?? '')), ': '); }, array_slice((array)$v['errors'], 0, 5))));
             }
-            pub_update_post($z, $id, $payload);
+            pub_update_post($z, $id, $payload, $p);
             unset($_SESSION['pe_old']);
             log_activity('post.update', $id . ' ' . mb_substr($content, 0, 200));
             $new = pub_get_post($z, $id);

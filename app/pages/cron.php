@@ -22,7 +22,7 @@ if (empty($_GET['wait']) && function_exists('fastcgi_finish_request')) { echo "s
 $GLOBALS['ai_bg'] = true;
 if (!$only) save_setting('cron_running', (string)time()); // للعرض بس (آخر تشغيل)
 
-$out = [];
+$out = []; try { if (function_exists('cp_chunks_gc') && ($k = cp_chunks_gc())) $out[] = 'chunks-' . $k; } catch (Throwable $t) {}
 if ($only) $rows = db()->query('SELECT w.id, w.name FROM workspaces w WHERE ' . ws_access_where('w') . ' ORDER BY w.id')->fetchAll();
 else try {
     // كل الشركات النشطة: شغل الـ CRM (المتابعات، سرعة الرد، الاجتماعات، الإيميلات) مالوش علاقة بـ Zernio
