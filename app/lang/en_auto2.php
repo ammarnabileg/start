@@ -14328,4 +14328,6 @@ Here is your quote: %s
     "طريقة تحديد العدد" => "How to set the number",
     "نقرأ ألوان الشعار وطابعه لتحديد الهوية البصرية…" => "Reading the logo colors and style to set the visual identity…",
     "تعذر الاتصال بالخادم. لم يتغير النص." => "Could not reach the server. Your text has not changed.",
+    "نصوص المنصات تبدأ بالجملة نفسها تقريبًا" => "The platform texts open with almost the same sentence",
+    "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
 ];
