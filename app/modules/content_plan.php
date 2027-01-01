@@ -197,13 +197,27 @@ function cpl_final_rules(array $p, array $j): string
 {
     $ai = $j['kind'] === 'image' && (string)(cpl_opts($p)['design_mode'] ?? 'photo') === 'ai';
     return "\n\n=== FINAL RULES - THESE OVERRIDE EVERYTHING ABOVE, INCLUDING THE REFERENCE DESIGNS ===\n"
-        . "- Canvas: " . cpl_dims($p) . ", the design fills it edge to edge.\n"
+        . "- Canvas: " . cpl_dims($p) . ", the design fills it edge to edge.\n" . cpl_crop_note($p, $j)
         . "- Do NOT draw any logo, brand mark, logo chip/box, wordmark, contact or social-media icons, phone number, website address or URL (no www, no .com), footer bar, empty pills, empty badges, empty buttons or placeholder shapes. The reference designs have these, but here the real logo is placed afterwards by the system, so leave those areas as clean background.\n"
         . "- Never copy anything from the reference designs except their style: none of their products, packages, people, brand names, slogans, web addresses or @handles may appear. The subject belongs to THIS company's own industry and post.\n"
         . "- Packaging, screens, uniforms, signs and vehicles in the scene carry no readable words and no brand of any other company.\n"
         . ($ai ? "- Never print quotation marks or «» around a word; emphasise the key word with colour only. No button, no call-to-action label.\n" : '')
         . ($ai ? "- The ONLY text in the whole image is the single headline given above, rendered once, large and perfectly spelled. No subline, no tagline, no small text, no stickers with words.\n" : "- No text of any kind.\n")
         . "- Premium agency finish: one clear focal point, real photographic people (natural skin, correct hands), crisp detail, clean balanced layout with generous breathing room. Nothing cropped awkwardly at the edges.";
+}
+
+/** خدمة الصور تُخرج مقاسات ثابتة أطول أو أعرض من المقاس المختار، فنقص الزائد عند الحفظ: [عرض، ارتفاع]، أو null إن كان القالب يقص بنفسه أو كانت الخدمة تلتزم بالمقاس */
+function cpl_crop_to(array $p): ?array
+{
+    if ((string)(cpl_opts($p)['design_mode'] ?? '') === 'layout' || !function_exists('img_provider') || img_provider() !== 'openai') return null;
+    return ['4:5' => [4, 5], '1:1' => [1, 1], '9:16' => [9, 16], '16:9' => [16, 9]][cpl_aspect($p)];
+}
+/** هامش الأمان في الوصف: ما سيُقص من الأطراف لا يحمل عنوانًا ولا وجهًا */
+function cpl_crop_note(array $p, array $j): string
+{
+    $r = cpl_crop_to($p); if (!$r) return ''; [$w, $h] = array_map('intval', explode('x', img_openai_size(cpl_aspect($p)))); $tall = $w / $h < $r[0] / $r[1]; $cut = $tall ? (1 - $w * $r[1] / $r[0] / $h) / 2 : (1 - $h * $r[0] / $r[1] / $w) / 2;
+    if ($cut < 0.01) return '';
+    $pc = (int)ceil($cut * 100); return "- SAFE AREA: the outer {$pc}% at the " . ($tall ? 'top and bottom' : 'left and right') . ' of the rendered frame is trimmed afterwards. Extend the background into it, but keep the headline, faces, hands and every important element fully inside the remaining centre, with at least ' . ($pc + 5) . "% distance from those edges.\n";
 }
 
 /** أبعاد الكانفس النصية حسب المقاس المختار (للبرومبت) */
@@ -439,7 +453,7 @@ function cpl_brief(array $p): string
 }
 
 /** إيقاف مؤقت يدوي للخطة (نصوص + صور): المستخدم يوقف في أي لحظة ويكمل بعدين من نفس النقطة */
-function cpl_held(int $pid): bool { return (string)setting('cpl_hold_' . $pid, '') === '1'; }
+function cpl_held(int $pid): bool { $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute(['cpl_hold_' . $pid]); return (string)$q->fetchColumn() === '1'; } // من القاعدة مباشرة: التشغيل الدوري يعمل دقائق، ولا بد أن يرى الإيقاف فور حدوثه
 
 /** طابور الخطوات الجاية: المنشورات اللي لسه نصوصها متكتبتش (مع اللي اتخطّى) */
 function cpl_queue(int $pid): array
@@ -686,14 +700,15 @@ function cpl_do_posts(array $p): void
     }
     $by = array_diff($keys, array_keys($part)) ? [] : [$n0 => $part]; if ($by) cpl_part_clear((int)$rows[0]['id']);
     $up = db()->prepare('UPDATE cp_items SET linkedin = ?, x = ?, headline = ?, image_prompt = ?, video_prompt = ?, carousel = ?, status = "draft", humanized = ' . (cpl_opts($p)['humanize'] ? 1 : 0) . ', fix_tries = 0 WHERE id = ? AND status = "pending"'); // لو المستخدم أوقف أو تخطّى أثناء الكتابة يبقى قراره ونصه
-    $done = 0;
+    $done = 0; $lost = 0;
     foreach ($rows as $row) {
         $x = $by[(int)$row['seq']] ?? null; if (!$x || trim((string)($x['linkedin'] ?? '')) === '') continue;
         $x = cck_post($x, $o); cck_extras((int)$row['id'], $x);
         $car = array_values(array_map(function ($s) { return ['role' => mb_substr((string)($s['role'] ?? ''), 0, 30), 'title' => mb_substr((string)($s['title'] ?? ''), 0, 200), 'body' => mb_substr((string)($s['body'] ?? ''), 0, 800), 'visual' => mb_substr((string)($s['visual'] ?? ''), 0, 800), 'layout' => mb_substr((string)($s['layout'] ?? ''), 0, 600)]; }, array_filter((array)($x['carousel'] ?? []), 'is_array')));
         $up->execute([mb_substr(ai_strip_dashes(trim((string)$x['linkedin'])), 0, 6000), mb_substr(ai_strip_dashes(trim((string)($x['x'] ?? ''))), 0, 600), mb_substr(ai_strip_dashes(trim((string)($x['headline'] ?? ''))), 0, 120), mb_substr(trim((string)($x['image_prompt'] ?? '')), 0, 6000), mb_substr(trim((string)($x['video_prompt'] ?? '')), 0, 8000), json_encode(array_slice($car, 0, cfl_slides($o['slides'])), JSON_UNESCAPED_UNICODE), (int)$row['id']]);
-        $done++;
+        if ($up->rowCount()) $done++; else $lost++;
     }
+    if (!$done && $lost) { cpl_log((int)$p['id'], note('تغيّر المنشور %s أثناء كتابته، فأبقيناه كما هو ولم نحفظ النص الجديد.', note_list($seqs)), 'warn'); return; } // قرار المستخدم يبقى، وليس فشلًا
     if (!$done) throw KeyNote::from(($r['finish'] ?? '') === 'length'
         ? note('رد الذكاء الاصطناعي اتقطع قبل ما يكمل (الموديل بيفكّر كتير). جرّب موديل أسرع للكتابة من صفحة التكاملات، أو أعد المحاولة.')
         : $why);
@@ -706,16 +721,22 @@ function cpl_do_fix(array $p, array $it): void
     $id = (int)$p['id']; $o = cpl_opts($p);
     db()->prepare('UPDATE cp_items SET fix_tries = fix_tries + 1 WHERE id = ?')->execute([$it['id']]);
     cpl_log($id, note('فحص الجودة وجد في المنشور %s: %s. جارٍ التصحيح تلقائيًا (محاولة %s من 2)…', $it['seq'], note_list(array_map('note_from', $it['fix']), ' · '), (int)$it['fix_tries'] + 1), 'warn'); $tf = microtime(true);
-    $cur = ['topic' => $it['topic'], 'linkedin' => $it['linkedin'], 'x' => $it['x'], 'ig' => (string)($it['topic']['ig'] ?? ''), 'headline' => $it['headline'], 'image_prompt' => $it['image_prompt'], 'video_prompt' => $it['video_prompt'], 'carousel' => $it['carousel']];
+    $hs = 'MD5(CONCAT_WS(CHAR(1), COALESCE(topic, ""), COALESCE(linkedin, ""), COALESCE(x, ""), COALESCE(headline, ""), COALESCE(image_prompt, ""), COALESCE(video_prompt, ""), COALESCE(carousel, "")))'; // بصمة النص وقت الإرسال
+    $hq = db()->prepare('SELECT ' . $hs . ' FROM cp_items WHERE id = ?'); $hq->execute([$it['id']]); $was = (string)$hq->fetchColumn();
+    $it = ['fix_tries' => $it['fix_tries'], 'fix' => $it['fix']] + cpl_item((int)$it['id']); $cur = ['topic' => $it['topic'], 'linkedin' => $it['linkedin'], 'x' => $it['x'], 'ig' => (string)($it['topic']['ig'] ?? ''), 'headline' => $it['headline'], 'image_prompt' => $it['image_prompt'], 'video_prompt' => $it['video_prompt'], 'carousel' => $it['carousel']];
     $sys = "CONTENT_FIX_JSON\n" . cpl_rules($p) . "\n\nQUALITY FIX: the post below failed these measurable checks: " . implode('; ', $it['fix'])
         . ".\nRewrite ONLY the sections needed so every check passes (LinkedIn 90-160 words with hashtags, X max 280 characters per language version, headline 2-5 words per language, both languages present where BILINGUAL is set, image prompt 120-200 words, video prompt complete, carousel exactly " . cfl_slides($o['slides']) . " slides: " . cfl_roles(cfl_slides($o['slides'])) . ", no placeholders; for a duplicate topic or headline, choose a clearly different angle, headline and visual concept). Keep everything that already passes, keep the facts, never invent new ones."
         . "\nReturn ONLY JSON with the corrected fields among: {\"linkedin\",\"x\",\"ig\",\"headline\",\"image_prompt\",\"video_prompt\",\"carousel\":[{\"role\",\"title\",\"body\",\"visual\",\"layout\"}],\"title\",\"angle\"}.";
     $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nPost to fix:\n" . json_encode($cur, JSON_UNESCAPED_UNICODE)]], 6000, 'cp_edit');
     $j = kb_parse_json((string)($r['text'] ?? '')); if (!$j) throw new RuntimeException(t('رد التصحيح غير صالح. سنعيد المحاولة.'));
     $j = cck_post($j, $o); $f = []; foreach (['linkedin' => 6000, 'x' => 600, 'headline' => 120, 'image_prompt' => 6000, 'video_prompt' => 8000] as $k => $mx) if (trim((string)($j[$k] ?? '')) !== '') $f[$k] = mb_substr(in_array($k, ['linkedin', 'x', 'headline'], true) ? ai_strip_dashes(trim((string)$j[$k])) : trim((string)$j[$k]), 0, $mx);
-    if ($f) { $set = []; $a = []; foreach ($f as $k => $v) { $set[] = "$k = ?"; $a[] = $v; } $a[] = $it['id']; db()->prepare('UPDATE cp_items SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($a); }
-    if (!empty($j['carousel']) && is_array($j['carousel'])) { $car = array_values(array_map(function ($s) { return ['role' => mb_substr((string)($s['role'] ?? ''), 0, 30), 'title' => mb_substr(ai_strip_dashes((string)($s['title'] ?? '')), 0, 200), 'body' => mb_substr(ai_strip_dashes((string)($s['body'] ?? '')), 0, 800), 'visual' => mb_substr((string)($s['visual'] ?? ''), 0, 800), 'layout' => mb_substr((string)($s['layout'] ?? ''), 0, 600)]; }, array_filter($j['carousel'], 'is_array'))); db()->prepare('UPDATE cp_items SET carousel = ? WHERE id = ?')->execute([json_encode(array_slice($car, 0, cfl_slides($o['slides'])), JSON_UNESCAPED_UNICODE), $it['id']]); }
-    if (!empty($j['title']) || !empty($j['angle']) || (!empty($j['ig']) && is_string($j['ig']))) { $t = $it['topic']; if (!empty($j['ig']) && is_string($j['ig'])) $t['ig'] = mb_substr(trim($j['ig']), 0, 2200); if (!empty($j['title'])) $t['title'] = mb_substr((string)$j['title'], 0, 300); if (!empty($j['angle'])) $t['angle'] = mb_substr((string)$j['angle'], 0, 300); db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ?')->execute([json_encode($t, JSON_UNESCAPED_UNICODE), $it['id']]); }
+    if (!empty($j['carousel']) && is_array($j['carousel'])) { $car = array_values(array_map(function ($s) { return ['role' => mb_substr((string)($s['role'] ?? ''), 0, 30), 'title' => mb_substr(ai_strip_dashes((string)($s['title'] ?? '')), 0, 200), 'body' => mb_substr(ai_strip_dashes((string)($s['body'] ?? '')), 0, 800), 'visual' => mb_substr((string)($s['visual'] ?? ''), 0, 800), 'layout' => mb_substr((string)($s['layout'] ?? ''), 0, 600)]; }, array_filter($j['carousel'], 'is_array'))); $f['carousel'] = json_encode(array_slice($car, 0, cfl_slides($o['slides'])), JSON_UNESCAPED_UNICODE); }
+    if (!empty($j['title']) || !empty($j['angle']) || (!empty($j['ig']) && is_string($j['ig']))) { $t = $it['topic']; if (!empty($j['ig']) && is_string($j['ig'])) $t['ig'] = mb_substr(trim($j['ig']), 0, 2200); if (!empty($j['title'])) $t['title'] = mb_substr((string)$j['title'], 0, 300); if (!empty($j['angle'])) $t['angle'] = mb_substr((string)$j['angle'], 0, 300); $f['topic'] = json_encode($t, JSON_UNESCAPED_UNICODE); }
+    if ($f) { // أمر واحد بشرط ألا يكون المستخدم قد عدّل المنشور أو اعتمده أثناء التصحيح
+        $u = db()->prepare('UPDATE cp_items SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($f))) . ' WHERE id = ? AND status = "draft" AND ' . $hs . ' = ?'); $u->execute(array_merge(array_values($f), [$it['id'], $was]));
+        if (!$u->rowCount()) { $hq->execute([$it['id']]); if (($x = cpl_item((int)$it['id'])) && ($x['status'] !== 'draft' || (string)$hq->fetchColumn() !== $was)) { cpl_log($id, note('تغيّر المنشور %s أثناء تصحيحه، فأبقينا نسختك ولم نحفظ التصحيح.', $it['seq']), 'warn'); return; } }
+        else { $pq = db()->prepare('SELECT 1 FROM settings WHERE name = ? AND value <> ""'); $pq->execute(['cpl_prev_' . (int)$it['id']]); if (!$pq->fetchColumn()) cpl_backup($it); } // نسخة ما قبل التصحيح، ولا تحل محل نسخة أقدم يعرفها المستخدم
+    }
     $after = null; foreach (cpl_items($id) as $x) if ($x['id'] === $it['id']) $after = $x;
     $left = $after ? $after['fix'] : [];
     cpl_log($id, $left ? note('بعد التصحيح (%s ثانية) ما زال في المنشور %s: %s', round(microtime(true) - $tf), $it['seq'], note_list(array_map('note_from', $left), ' · ')) : note('تم تصحيح المنشور %s في %s ثانية، واجتاز فحص الجودة.', $it['seq'], round(microtime(true) - $tf)), $left ? 'warn' : 'ok');
@@ -1271,10 +1292,19 @@ function cpl_jobs_finalize(int $itemId, string $kind): void
     $tov = $it['txt_opts'] ?: []; // تعديلات النص الخاصة بالمنشور
     $heads = cpl_media_headlines($it, $kind, count($raw), $raw); // نطبع العنوان بنفسنا (عربي سليم)
     if ($kind === 'image' && !empty($tov['headline'])) $heads[0] = (string)$tov['headline']; // عنوان معدّل يدويًا
-    $raw = array_values($raw); $stamped = []; foreach ($raw as $i => $m) $stamped[] = cpl_compose_media($p, $m, (string)($heads[$i] ?? ''), $lopts, $tov);
+    $raw = array_values($raw); $stamped = []; foreach ($raw as $i => $m) $stamped[] = cpl_compose_media($p, $m, (string)($heads[$i] ?? ''), $lopts, $tov, $kind);
     // صورة جديدة اتولّدت = أساس جديد، فنلغي مستند التصميم اليدوي القديم (ما بقاش ينطبق على الصورة الجديدة)
-    db()->prepare('UPDATE cp_items SET fmt = ?, media_raw = ?, media_ids = ?, media_id = ?, design_doc = NULL WHERE id = ?')->execute([$kind, json_encode($raw), json_encode(array_values($stamped)), $stamped[0], $itemId]);
+    $cur = db()->prepare('SELECT design_doc, design_doc_hist FROM cp_items WHERE id = ?'); $cur->execute([$itemId]); $cr = $cur->fetch() ?: [];
+    db()->prepare('UPDATE cp_items SET fmt = ?, media_raw = ?, media_ids = ?, media_id = ?, design_doc = NULL, design_doc_hist = ? WHERE id = ?')->execute([$kind, json_encode($raw), json_encode(array_values($stamped)), $stamped[0], cpl_doc_hist((string)($cr['design_doc'] ?? ''), $cr['design_doc_hist'] ?? null), $itemId]); // التصميم اليدوي يبقى في سجل النسخ
     if ($kind === 'image' && (string)(cpl_opts($p)['design_mode'] ?? '') === 'ai') cim_scan($it, $p, (int)$raw[0], str_replace(['«', '»'], '', (string)$it['headline']));
+}
+
+/** سجل نسخ التصميم بعد إضافة النسخة السابقة إليه (آخر 8 نسخ) */
+function cpl_doc_hist(string $prev, ?string $hist, string $now = ''): ?string
+{
+    if ($prev === '' || $prev === $now) return $hist;
+    $h = json_decode((string)$hist, true); if (!is_array($h)) $h = []; array_unshift($h, ['t' => time(), 'doc' => $prev]);
+    return json_encode(array_slice($h, 0, 8), JSON_UNESCAPED_UNICODE);
 }
 
 /** العنوان اللي بيتطبع على كل وسيط: صورة = عنوان المنشور، كاروسيل = عنوان كل شريحة، فيديو = بدون */
@@ -1348,9 +1378,7 @@ function cpl_save_canvas(int $itemId, string $dataUrl, ?string $doc = null, int 
     // سجل النسخ: ندفع النسخة السابقة إلى التاريخ قبل الكتابة (نحتفظ بآخر 8)
     if ($docSave !== null) {
         $cur = db()->prepare('SELECT design_doc, design_doc_hist FROM cp_items WHERE id = ? AND workspace_id = ?'); $cur->execute([$itemId, $wid]); $cr = $cur->fetch() ?: [];
-        $prev = (string)($cr['design_doc'] ?? ''); $hist = json_decode((string)($cr['design_doc_hist'] ?? ''), true); if (!is_array($hist)) $hist = [];
-        if ($prev !== '' && $prev !== $docSave) { array_unshift($hist, ['t' => time(), 'doc' => $prev]); $hist = array_slice($hist, 0, 8); }
-        db()->prepare('UPDATE cp_items SET media_ids = ?, media_id = ?, design_doc = ?, design_doc_hist = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($ms), $ms[0], $docSave, json_encode($hist, JSON_UNESCAPED_UNICODE), $itemId, $wid]);
+        db()->prepare('UPDATE cp_items SET media_ids = ?, media_id = ?, design_doc = ?, design_doc_hist = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($ms), $ms[0], $docSave, cpl_doc_hist((string)($cr['design_doc'] ?? ''), $cr['design_doc_hist'] ?? null, $docSave), $itemId, $wid]);
     } else {
         db()->prepare('UPDATE cp_items SET media_ids = ?, media_id = ?, design_doc = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($ms), $ms[0], $docSave, $itemId, $wid]);
     }
@@ -1358,16 +1386,17 @@ function cpl_save_canvas(int $itemId, string $dataUrl, ?string $doc = null, int 
 }
 
 /** يطبّق إعدادات النص (مكان/حجم/نمط/لون - بدون العنوان) على كل صور الخطة ويعيد تركيبها. يرجّع العدد. */
-function cpl_restamp_text_all(int $planId, array $in, int $from = 0, int $lim = 0, ?int &$total = null): int
+function cpl_restamp_text_all(int $planId, array $in, int $from = 0, int $lim = 0, ?int &$total = null, ?int &$next = null, ?int &$pos = null): int
 {
     $p = cpl_plan($planId); if (!$p) return 0;
     unset($in['headline']); // العنوان خاص بكل منشور؛ «الكل» يشارك الإعدادات فقط
-    $st = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND workspace_id = ? AND fmt = "image"'); $st->execute([$planId, (int)ws('id')]);
-    $n = 0; $all = $st->fetchAll(PDO::FETCH_COLUMN); $total = count($all); if ($lim > 0) $all = array_slice($all, $from, $lim);
+    $st = db()->prepare('SELECT id FROM cp_items WHERE plan_id = ? AND workspace_id = ? AND fmt = "image" ORDER BY id'); $st->execute([$planId, (int)ws('id')]);
+    $n = 0; $all = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)); $total = $pos = count($all); $next = null; // $from رقم آخر منشور عولج، لا موضعه: لا يُتخطى منشور ولا يُعاد إن تغيّرت القائمة بين الدفعات
+    if ($lim > 0) { $rest = array_values(array_filter($all, function ($i) use ($from) { return $i > $from; })); $all = array_slice($rest, 0, $lim); if (count($rest) > $lim) { $next = (int)end($all); $pos = $total - count($rest) + $lim; } }
     foreach ($all as $iid) {
         $it = cpl_item((int)$iid); if (!$it || !cpl_editable($it)) continue;
         $raw = $it['media_raw'] ?: $it['media_ids']; if (!$raw) continue;
-        cpl_restamp_text((int)$iid, $in); $n++;
+        cpl_restamp_text((int)$iid, $in); cpl_reapprove((int)$iid); $n++;
     }
     return $n;
 }
@@ -1383,7 +1412,7 @@ function cpl_recompose(int $itemId, bool $force = false): ?array
     $lopts = $it['logo'] ?: null; $tov = is_array($it['txt_opts']) ? $it['txt_opts'] : [];
     $heads = cpl_media_headlines($it, (string)$it['fmt'], count($raw), array_values($raw));
     if ((string)$it['fmt'] === 'image' && !empty($tov['headline'])) $heads[0] = (string)$tov['headline'];
-    $raw = array_values($raw); $stamped = []; foreach ($raw as $i => $m) $stamped[] = cpl_compose_media($p, $m, (string)($heads[$i] ?? ''), $lopts, $tov);
+    $raw = array_values($raw); $stamped = []; foreach ($raw as $i => $m) $stamped[] = cpl_compose_media($p, $m, (string)($heads[$i] ?? ''), $lopts, $tov, (string)$it['fmt']);
     db()->prepare('UPDATE cp_items SET media_raw = ?, media_ids = ?, media_id = ? WHERE id = ? AND workspace_id = ?')
         ->execute([json_encode(array_values($raw)), json_encode(array_values($stamped)), $stamped[0], $itemId, (int)ws('id')]);
     return cpl_item($itemId);
@@ -2018,13 +2047,25 @@ function cpl_text_preview(int $itemId, array $in): ?string
 }
 
 /** يركّب نسخة العرض من الصورة الخام: نطبع العنوان بنفسنا ثم اللوجو فوقه. */
-function cpl_compose_media(array $p, int $rawMid, string $headline, ?array $lopts = null, array $tov = []): int
+function cpl_compose_media(array $p, int $rawMid, string $headline, ?array $lopts = null, array $tov = [], string $kind = 'image'): int
 {
     $mode = (string)(($tov['design_mode'] ?? null) ?: cpl_opts($p)['design_mode'] ?? 'photo');
-    if ($mode === 'ai') $mid = $rawMid; // التصميم اتولّد كامل بالذكاء - بلا تركيب نص فوقه
+    if ($mode === 'ai') $mid = $kind === 'carousel' ? cpl_stamp_text($p, $rawMid, $headline, $tov) : $rawMid; // الصورة مرسوم عنوانها داخلها، أما شرائح الكاروسيل فتُطلب بلا نص ونكتب عنوانها هنا
     elseif ($mode === 'layout') $mid = cpl_render_layout($p, $rawMid, $headline, $tov);
     else $mid = cpl_stamp_text($p, $rawMid, $headline, $tov);
     return cpl_stamp_logo($p, $mid, $lopts);
+}
+
+const CPL_VID_HOURS = 3; // فيديو لم يكتمل بعد هذه المدة لن يكتمل
+/** المهام العالقة، والقفل بيدنا (من كان ينفذها مات): الصورة تعود للطابور بحد محاولتين، وما انتهت محاولاته يُفشل ويُركّب ما اكتمل من منشوره.
+ *  الفيديو الذي لم يصل رقم طلبه لا سبيل لمتابعته: يُفشل ولا يُعاد من نفسه، حتى لا يُحتسب مرتين. */
+function cpl_jobs_rescue(int $planId): void
+{
+    db()->prepare('UPDATE cp_jobs SET status = "queued" WHERE plan_id = ? AND status = "running" AND kind <> "video" AND tries < 2 AND updated_at < (NOW() - INTERVAL 8 MINUTE)')->execute([$planId]);
+    $q = db()->prepare('SELECT id, item_id, kind FROM cp_jobs WHERE plan_id = ? AND status = "running" AND IF(kind = "video", COALESCE(ext_id, "") = "" OR updated_at < (NOW() - INTERVAL ' . CPL_VID_HOURS . ' HOUR), tries >= 2 AND updated_at < (NOW() - INTERVAL 8 MINUTE))'); $q->execute([$planId]);
+    $u = db()->prepare('UPDATE cp_jobs SET status = "failed", error = "timed out" WHERE id = ? AND status = "running"'); $fin = [];
+    foreach ($q->fetchAll() as $j) { $u->execute([(int)$j['id']]); $fin[$j['item_id'] . ':' . $j['kind']] = [(int)$j['item_id'], (string)$j['kind']]; }
+    foreach ($fin as [$i, $k]) { cpl_log($planId, note('انتهت مهلة توليد ملفات المنشور %s. يمكنك إعادة التوليد.', cpl_item($i)['seq'] ?? ''), 'err'); if ($k !== 'video') cpl_jobs_finalize($i, $k); }
 }
 
 /** تنفيذ مهمة واحدة (أو متابعة فيديو شغال). بيرجع true لو عمل حاجة */
@@ -2035,9 +2076,7 @@ function cpl_jobs_tick(int $planId): bool
     $lk = 'cplj_' . $planId; if (!db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn()) return false;
     try {
         @set_time_limit(330); $p = cpl_plan($planId); if (!$p) return false; $wid = (int)ws('id');
-        // استرداد المهام العالقة: صورة/كاروسيل بقيت "running" أكثر من 8 دقائق (السيرفر مات وسط النداء) - نعيدها للطابور بحد محاولات، وإلا نفشلها (بدل خصم صامت بلا نتيجة)
-        db()->prepare('UPDATE cp_jobs SET status = "queued" WHERE plan_id = ? AND status = "running" AND kind <> "video" AND tries < 2 AND updated_at < (NOW() - INTERVAL 8 MINUTE)')->execute([$planId]);
-        db()->prepare('UPDATE cp_jobs SET status = "failed", error = "timed out" WHERE plan_id = ? AND status = "running" AND kind <> "video" AND tries >= 2 AND updated_at < (NOW() - INTERVAL 8 MINUTE)')->execute([$planId]);
+        cpl_jobs_rescue($planId);
         // الفيديوهات الشغالة: متابعة
         $st = db()->prepare('SELECT * FROM cp_jobs WHERE plan_id = ? AND status = "running" AND kind = "video" ORDER BY id LIMIT 3'); $st->execute([$planId]);
         foreach ($st->fetchAll() as $j) {
@@ -2059,7 +2098,7 @@ function cpl_jobs_tick(int $planId): bool
             } else {
                 $GLOBALS['img_no_trim'] = true;
                 [$refFiles, $refHint] = cpl_ref_images($p, $wid, 4, cpl_item_ref_override($it)); $prompt .= $refHint . cpl_final_rules($p, $j);
-                try { $names = img_generate($prompt, cpl_aspect($p), 1, $refFiles, cpl_img_quality($p)); } finally { foreach ($refFiles as $tf) @unlink($tf); } $ms = cpl_media_for_names($names); if (!$ms) throw new RuntimeException(t('لم تُحفظ الصورة الناتجة.'));
+                $GLOBALS['img_crop'] = cpl_crop_to($p); try { $names = img_generate($prompt, cpl_aspect($p), 1, $refFiles, cpl_img_quality($p)); } finally { unset($GLOBALS['img_crop']); foreach ($refFiles as $tf) @unlink($tf); } $ms = cpl_media_for_names($names); if (!$ms) throw new RuntimeException(t('لم تُحفظ الصورة الناتجة.'));
                 db()->prepare('UPDATE cp_jobs SET status = "done", result = ? WHERE id = ?')->execute([json_encode($ms), $j['id']]); // الخام؛ الختم في finalize
                 cpl_log($planId, note('اكتملت %s للمنشور %s في %s ثانية.', $label, $it['seq'], round(microtime(true) - $t0)), 'ok');
                 cpl_jobs_finalize($it['id'], $j['kind']);
@@ -2086,6 +2125,7 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
     $lk = 'cplj_' . $planId; if (!db()->query('SELECT GET_LOCK(' . db()->quote($lk) . ', 0)')->fetchColumn()) return 0;
     try {
         @set_time_limit(330); $p = cpl_plan($planId); if (!$p) return 0; $wid = (int)ws('id');
+        cpl_jobs_rescue($planId);
         // متابعة الفيديوهات الشغالة
         $st = db()->prepare('SELECT * FROM cp_jobs WHERE plan_id = ? AND status = "running" AND kind = "video" ORDER BY id LIMIT 4'); $st->execute([$planId]);
         foreach ($st->fetchAll() as $j) {
@@ -2113,7 +2153,8 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
             cpl_log($planId, note('توليد صورة للمنشور %s…', $it['seq']));
         }
         $fail_all = function (string $msg) use ($meta) { foreach ($meta as $mm) { $retry = (int)$mm['job']['tries'] + 1 < 2; db()->prepare('UPDATE cp_jobs SET status = ?, error = ? WHERE id = ?')->execute([$retry ? 'queued' : 'failed', note_fit($msg, 300), $mm['job']['id']]); if (!$retry) cpl_jobs_finalize((int)$mm['it']['id'], $mm['job']['kind']); } };
-        try { $res = img_openai_batch($batch, cpl_aspect($p), cpl_img_quality($p)); }
+        $GLOBALS['img_crop'] = cpl_crop_to($p);
+        try { try { $res = img_openai_batch($batch, cpl_aspect($p), cpl_img_quality($p)); } finally { unset($GLOBALS['img_crop']); } }
         catch (Throwable $e) { $fail_all(note_err($e)); foreach (array_merge($refFiles, $extraFiles) as $tf) @unlink($tf); return 0; }
         $n = 0;
         foreach ($meta as $k => $mm) {

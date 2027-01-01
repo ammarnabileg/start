@@ -28,11 +28,21 @@ function img_openai_cost(string $quality, string $size): float
     return ($size === '1024x1024' ? $sq : $rect)[$quality] ?? 0.042;
 }
 
+/** يقص الصورة من المنتصف إلى النسبة المطلوبة. الفرق الأقل من 1% يُترك، وما تعذّر فتحه يعود كما هو */
+function img_crop_ratio(string $bytes, int $rw, int $rh): string
+{
+    $sz = @getimagesizefromstring($bytes); if (!$sz || $rw < 1 || $rh < 1) return $bytes; [$w, $h] = $sz; $r = $rw / $rh; if (abs($w / $h / $r - 1) < 0.01) return $bytes;
+    $nw = $w / $h > $r ? (int)round($h * $r) : $w; $nh = $w / $h > $r ? $h : (int)round($w / $r); $im = @imagecreatefromstring($bytes); if (!$im) return $bytes;
+    $c = imagecrop($im, ['x' => intdiv($w - $nw, 2), 'y' => intdiv($h - $nh, 2), 'width' => $nw, 'height' => $nh]); imagedestroy($im); if (!$c) return $bytes;
+    imagesavealpha($c, true); ob_start(); imagepng($c, null, 6); $o = (string)ob_get_clean(); imagedestroy($c); return $o !== '' ? $o : $bytes;
+}
+
 /** حفظ صورة (بايتات) في مكتبة الشركة بنفس صيغة الأسماء */
 function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim = true): ?string
 {
     $dir = hf_lib_dir($wid); if (!is_dir($dir)) @mkdir($dir, 0750, true);
     if ($trim && empty($GLOBALS['img_no_trim']) && function_exists('img_trim_bands')) $bytes = img_trim_bands($bytes); // تصميمات بهوامش غامقة (خطة المحتوى) مايتقصّش منها
+    if (!empty($GLOBALS['img_crop'])) $bytes = img_crop_ratio($bytes, (int)$GLOBALS['img_crop'][0], (int)$GLOBALS['img_crop'][1]);
     $tmp = tempnam(sys_get_temp_dir(), 'oa'); file_put_contents($tmp, $bytes); $mime = (string)mime_content_type($tmp);
     $ext = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'][$mime] ?? null;
     if (!$ext || filesize($tmp) > 25 * 1048576) { @unlink($tmp); return null; }

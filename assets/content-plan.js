@@ -76,6 +76,7 @@
       var hideText = m === 'ai'; // وضع الذكاء بيرسم النص بنفسه، فمجموعة إعدادات النص مالهاش لازمة
       var fw = $('#cp-font-wrap'); if (fw) fw.style.display = hideText ? 'none' : '';
       var tg = $('#cp-text-group'); if (tg) tg.style.display = hideText ? 'none' : '';
+      var qw = $('#cp-q-wrap'), qa = $('#cp-q-ai'); if (qw) qw.style.display = hideText ? 'none' : ''; if (qa) qa.hidden = !hideText; // الخادم يولّد بالأعلى دائمًا هنا
     }
     $$('[name=design_mode]', W).forEach(function (x) { x.addEventListener('change', syncDMode); }); syncDMode();
     // معاينة اللوجو التفاعلية: سحب، أماكن جاهزة، حجم، شفافية، لون، خلفية. نفس معادلات السيرفر بالظبط (cpl_logo_box)
@@ -164,7 +165,7 @@
     function summary() { var d = collect(), S = T.sum, L = T.langN, v = function (x) { return x && String(x).trim() ? x : S.none; };
       var langs = [d.lang_li, d.lang_x, d.lang_img, d.lang_vo]; var lg = langs.every(function (x) { return x === langs[0]; }) ? L[langs[0]] : [S.li + ': ' + L[d.lang_li], S.x + ': ' + L[d.lang_x], S.img + ': ' + L[d.lang_img], S.vo + ': ' + L[d.lang_vo]].join(' · ');
       var dsel = W.dialect_k, dn = d.dialect_k === 'other' ? d.dialect_other : (d.dialect_k && dsel ? dsel.options[dsel.selectedIndex].text : '');
-      var rows = [[S.goal, v(d.goal), 0], [S.count, d.count, 0], [S.aud, v(d.audience), 1], [S.svc, v((d.services || []).join('، ')), 1], [S.lang, lg, 2], [S.dial, v(dn), 2], [S.tone, v(d.tone), 2], [S.cta, v(d.cta), 2], [T.sWant, v(['video', 'carousel', 'humanize', 'qc'].filter(function (n) { return d[n]; }).map(function (n) { return $('.cpw-w [name=' + n + ']', W).closest('label').querySelector('b').textContent; }).join(C.rtl ? '، ' : ', ')), 0], [T.sAvoid.replace(/ \(.*/, ''), String(d.avoid || '').trim() || '…', 2], [S.refs, String(refs.length), 3], [T.sProd, String(prods.length), 3], [T.sMode, pick('design_mode'), 3], [T.sSize, pick('aspect'), 3], [T.sQ, pick('img_q'), 3], [S.logo, W.logo_w ? (d.logo_on ? S.on : S.off) : S.none, 3]];
+      var rows = [[S.goal, v(d.goal), 0], [S.count, d.count, 0], [S.aud, v(d.audience), 1], [S.svc, v((d.services || []).join('، ')), 1], [S.lang, lg, 2], [S.dial, v(dn), 2], [S.tone, v(d.tone), 2], [S.cta, v(d.cta), 2], [T.sWant, v(['video', 'carousel', 'humanize', 'qc'].filter(function (n) { return d[n]; }).map(function (n) { return $('.cpw-w [name=' + n + ']', W).closest('label').querySelector('b').textContent; }).join(C.rtl ? '، ' : ', ')), 0], [T.sAvoid.replace(/ \(.*/, ''), String(d.avoid || '').trim() || '…', 2], [S.refs, String(refs.length), 3], [T.sProd, String(prods.length), 3], [T.sMode, pick('design_mode'), 3], [T.sSize, pick('aspect'), 3], [T.sQ, d.design_mode === 'ai' ? W.querySelector('[name=img_q][value=high]').closest('label').querySelector('.font-semibold').textContent.trim() : pick('img_q'), 3], [S.logo, W.logo_w ? (d.logo_on ? S.on : S.off) : S.none, 3]];
       $('#cp-sum').innerHTML = rows.map(function (r) { return '<div class="rounded-xl bg-ink-50 px-3 py-2"><dt class="text-xs text-ink-500 flex justify-between">' + esc(r[0]) + '<button type="button" data-go="' + r[2] + '" class="link text-xs">✎</button></dt><dd class="text-ink-900 break-words" dir="auto">' + esc(r[1]) + '</dd></div>'; }).join('');
       previewMock(d);
     }
@@ -193,7 +194,7 @@
         + '</div>';
       var est = $('#cp-est'), sln = $('#cp-sln'); if (sln) sln.hidden = !d.carousel;
       if (est) {
-        var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
+        var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium' && d.design_mode !== 'ai') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
         if (ic && n) est.innerHTML = esc(T.estImg) + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + esc(T.estUse) + '</span>';
         else if (C.txtCost > 0 && n) est.innerHTML = esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + esc(T.estAvg) + ')</span>';
         else est.innerHTML = '<span class="text-ink-400">' + esc(T.estLater) + '</span>';
@@ -967,7 +968,7 @@
       // الكل أولاً (يعيد تركيب كل الصور بالنمط المشترك)، ثم احفظ تصميم المنشور الحالي يدويًا فوقه (صورة + مستند)
       fcExport(function (data, doc, iss) {
         if (iss && iss.severe && iss.severe.length) { btn.disabled = false; btn.textContent = old; toast(T.layoutErr, 'error'); return; }
-        (function step(fr) { return post({ action: 'retxt_all', id: id, txt: JSON.stringify(sty), from: fr }).then(function (j) { if (j && j.ok && j.next != null) { btn.textContent = old + ' ' + Math.min(j.next, j.total) + '/' + j.total; return step(j.next); } return j; }); })(0).then(function () {
+        (function step(fr) { return post({ action: 'retxt_all', id: id, txt: JSON.stringify(sty), from: fr }).then(function (j) { if (j && j.ok && j.next != null) { btn.textContent = old + ' ' + j.pos + '/' + j.total; return step(j.next); } return j; }); })(0).then(function () {
           return post({ action: 'savecanvas', id: id, img: data, doc: doc });
         }).then(function (j) { btn.disabled = false; btn.textContent = old; if (!j || !j.ok) return toast(T.err, 'error'); clearDraft(); tClose(); toast(T.itSaved); load(); }).catch(function () { btn.disabled = false; btn.textContent = old; toast(T.offline, 'error'); });
       });

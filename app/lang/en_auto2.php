@@ -14331,4 +14331,8 @@ Here is your quote: %s
     "نصوص المنصات تبدأ بالجملة نفسها تقريبًا" => "The platform texts open with almost the same sentence",
     "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
     "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
+    "تغيّر المنشور %s أثناء كتابته، فأبقيناه كما هو ولم نحفظ النص الجديد." => "Post %s changed while it was being written, so we kept it as is and did not save the new text.",
+    "تغيّر المنشور %s أثناء تصحيحه، فأبقينا نسختك ولم نحفظ التصحيح." => "Post %s changed while it was being corrected, so we kept your version and did not save the correction.",
+    "انتهت مهلة توليد ملفات المنشور %s. يمكنك إعادة التوليد." => "Generating the files for post %s timed out. You can generate them again.",
+    "جودة الصور: الأعلى دائمًا مع هذه الطريقة، لأن العنوان يُرسم داخل الصورة." => "Image quality: always the highest with this method, because the headline is drawn inside the image.",
 ];
