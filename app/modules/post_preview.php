@@ -29,11 +29,11 @@ function ppv_create(array $snap, string $id, int $days, int $uid): string
     return clean_url(rtrim(base_url(), '/') . '/' . url('post_view', ['t' => $tok]));
 }
 /** الروابط السارية لمنشور. الإلغاء لمن أنشأ الرابط أو لمدير المنشورات */
-function ppv_list(string $id, array $snap): array
+function ppv_list(string $id, array $snap, ?array $alt = null): array
 {
-    ppv_table(); $sig = ppv_sig($snap); $me = (int)(current_user()['id'] ?? 0); $boss = can('posts.manage');
+    ppv_table(); $sig = ppv_sig($snap); $sig2 = $alt ? ppv_sig($alt) : $sig; $me = (int)(current_user()['id'] ?? 0); $boss = can('posts.manage');
     $st = db()->prepare('SELECT l.id, l.created_by, l.created_at, l.expires_at, l.views, l.snap, l.snap_at, u.name FROM post_links l LEFT JOIN users u ON u.id = l.created_by WHERE l.workspace_id = ? AND l.post_id = ? AND l.revoked_at IS NULL AND l.expires_at > ? ORDER BY l.id DESC'); $st->execute([(int)ws('id'), $id, date('Y-m-d H:i:s')]);
-    return array_map(fn($r) => ['id' => (int)$r['id'], 'by' => (string)$r['name'], 'at' => ppv_at($r['snap_at']), 'old' => ($o = json_decode((string)$r['snap'], true)) && ppv_sig($o) !== $sig ? 1 : 0, 'exp' => ppv_at($r['expires_at']), 'n' => (int)$r['views'], 'rv' => $boss || (int)$r['created_by'] === $me ? 1 : 0], $st->fetchAll(PDO::FETCH_ASSOC));
+    return array_map(fn($r) => ['id' => (int)$r['id'], 'by' => (string)$r['name'], 'at' => ppv_at($r['snap_at']), 'old' => ($o = json_decode((string)$r['snap'], true)) && ppv_sig($o) !== ($alt && ($o['dr'] ?? 1) ? $sig2 : $sig) ? 1 : 0, 'exp' => ppv_at($r['expires_at']), 'n' => (int)$r['views'], 'rv' => $boss || (int)$r['created_by'] === $me ? 1 : 0], $st->fetchAll(PDO::FETCH_ASSOC));
 }
 /** تحديث لقطة رابط قائم إلى ما عليه المنشور الآن */
 function ppv_refresh(string $pid, int $id, array $snap): bool
