@@ -221,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mime = $ext === 'pdf' ? 'application/pdf' : 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext);
         try { kb_file_store($wid, $name, $mime, (int)($_POST['client_size'] ?? 0), $method, $text, $repId, $repKeep); } catch (Throwable $e) { $json(['ok' => false, 'error' => $kbErr($e, 'store')]); }
         log_activity('kb.file', $name);
-        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600), 'cut' => $tcut]);
+        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600), 'cut' => $tcut, 'note' => kb_phone_note($text)]);
     }
 
     if ($action === 'kb_upload') {
@@ -242,7 +242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try { kb_file_store($wid, $name, $mime, (int)$f['size'], $method, $text, $repId, $repKeep); } catch (Throwable $e) { $json(['ok' => false, 'error' => $kbErr($e, 'store')]); }
         kb_orig_save($wid, (int)$GLOBALS['kb_last_id'], $f['tmp_name'], $name);
         log_activity('kb.file', $name);
-        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600), 'cut' => $tcut]);
+        $json(['ok' => true, 'id' => $GLOBALS['kb_last_id'], 'name' => $name, 'chars' => mb_strlen($text), 'method' => $method, 'preview' => mb_substr($text, 0, 600), 'cut' => $tcut, 'note' => kb_phone_note($text)]);
     }
 
     // الملف الأصلي بيترفع على أجزاء صغيرة (عشان حد الرفع في الاستضافة)
@@ -336,7 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'kb_big_start') { try { $bs = kb_big_start($wid, (string)($_POST['name'] ?? 'file'), (string)($_POST['mime'] ?? ''), (int)($_POST['size'] ?? 0), mb_substr((string)($_POST['fp'] ?? ''), 0, 160), (int)($_POST['total'] ?? 0)); } catch (Throwable $e) { $json(['ok' => false, 'error' => $kbErr($e, 'big start')]); } $json(['ok' => true] + $bs); }
     if ($action === 'kb_big_append') { $json(kb_big_append($wid, (int)($_POST['id'] ?? 0), (int)($_POST['from'] ?? 0), (int)($_POST['to'] ?? 0), (string)($_POST['text'] ?? ''))); }
-    if ($action === 'kb_big_finish') { try { $bid = kb_big_finish($wid, (int)($_POST['id'] ?? 0), (string)($_POST['method'] ?? 'big'), $repId, $repKeep); } catch (Throwable $e) { $json(['ok' => false, 'error' => $kbErr($e, 'big finish')]); } log_activity($repId ? 'kb.file_reread' : 'kb.file', (string)$bid); $json(['ok' => true, 'id' => $bid]); }
+    if ($action === 'kb_big_finish') { try { $bid = kb_big_finish($wid, (int)($_POST['id'] ?? 0), (string)($_POST['method'] ?? 'big'), $repId, $repKeep); } catch (Throwable $e) { $json(['ok' => false, 'error' => $kbErr($e, 'big finish')]); } log_activity($repId ? 'kb.file_reread' : 'kb.file', (string)$bid); $bq = db()->prepare('SELECT body FROM kb_chunks WHERE file_id = ? AND workspace_id = ? ORDER BY id LIMIT 300'); $bq->execute([$bid, $wid]); $json(['ok' => true, 'id' => $bid, 'note' => kb_phone_note(implode("\n", $bq->fetchAll(PDO::FETCH_COLUMN)))]); }
     if (in_array($action, ['kb_file_toggle', 'kb_file_delete', 'kb_file_save'], true)) {
         $id = (int)($_POST['id'] ?? 0);
         $mm = db()->prepare('SELECT name, method FROM kb_files WHERE id = ? AND workspace_id = ?'); $mm->execute([$id, $wid]); $fx = $mm->fetch(); if (!$fx) $json(['ok' => false, 'error' => t('الملف غير موجود.')], 404); if ($fx['method'] === 'auto_brief') $json(['ok' => false, 'error' => t('هذا الملف مرجع تلقائي للذكاء الاصطناعي ويتحدّث وحده؛ لا يمكن تعديله.')], 403);
