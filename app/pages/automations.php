@@ -199,8 +199,8 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
       <div class="au-sgl"><?php foreach ($sg as $x): $late = acr_sug_late($x); ?><article class="au-sg" data-sid="<?= e($x['id']) ?>">
         <header><?= platform_icon((string)$x['plat'], 'w-4 h-4') ?><b dir="auto"><?= e($x['who'] !== '' ? $x['who'] : t('عميل')) ?></b><span><?= e(($x['kind'] === 'dm' ? t('رسالة خاصة') : t('تعليق')) . ' · ' . act_ago(gmdate('Y-m-d H:i:s', (int)($x['mt'] ?? $x['at'])))) ?></span></header>
         <p class="in" dir="auto"><?= e($x['in']) ?></p><?php if (!empty($x['why'])): ?><p class="text-xs text-amber-800"><?= e(t('راجع قبل الإرسال: %s', (string)$x['why'])) ?></p><?php endif; ?>
-        <?php if ($x['rt'] !== '' || $x['kind'] === 'dm'): ?><label><?= e($x['kind'] === 'dm' ? t('الرد') : t('الرد العام')) ?><textarea class="input" data-k="rt" rows="2" maxlength="1000" dir="auto"><?= e($x['rt']) ?></textarea></label><?php endif; ?>
-        <?php if ($x['dt'] !== ''): ?><label><?= e(t('الرسالة الخاصة')) ?><textarea class="input" data-k="dt" rows="2" maxlength="1000" dir="auto"><?= e($x['dt']) ?></textarea></label><?php endif; ?>
+        <?php if ($x['rt'] !== '' || $x['kind'] === 'dm'): ?><label><?= e($x['kind'] === 'dm' ? t('الرد') : t('الرد العام')) ?><textarea class="input" data-kb-snips data-k="rt" rows="2" maxlength="1000" dir="auto"><?= e($x['rt']) ?></textarea></label><?php endif; ?>
+        <?php if ($x['dt'] !== ''): ?><label><?= e(t('الرسالة الخاصة')) ?><textarea class="input" data-kb-snips data-k="dt" rows="2" maxlength="1000" dir="auto"><?= e($x['dt']) ?></textarea></label><?php endif; ?>
         <footer><span class="er" role="alert"><?= $late ? e(t('مضى أكثر من 24 ساعة على رسالة العميل، فلا تقبل المنصة هذا الرد. افتح المحادثة.')) : '' ?></span><?php if ($x['kind'] === 'dm'): ?><a class="btn-ghost" href="<?= e(url('inbox', ['c' => $x['conv'], 'a' => $x['acc']])) ?>"><?= e(t('المحادثة')) ?></a><?php endif; ?><button type="button" class="btn-ghost" data-sg="drop"><?= e(t('تجاهل')) ?></button><button type="button" class="btn-primary" data-sg="send"<?= $late ? ' disabled' : '' ?>><?= e(t('إرسال')) ?></button></footer></article><?php endforeach; ?></div></details>
     <?php endif; ?>
     <?php if ((!$editing || $auto) && $rows): ?>
@@ -296,7 +296,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 </div>
                 <div data-for-mode="reply_mode:fixed">
                   <div class="flex items-center justify-between"><label class="label !mb-0" for="au-reply"><?= e(t('نص الرد العام')) ?> <span class="text-ink-500 font-normal" id="au-reqlbl"></span></label><span class="au-cnt text-xs text-ink-500 tabular-nums" data-for="comment_reply" dir="ltr"></span></div>
-                  <textarea id="au-reply" data-ai="auto_msg,polish_reply" name="comment_reply" rows="2" maxlength="1000" class="input" dir="auto"><?= e($a['commentReply'] ?? '') ?></textarea>
+                  <textarea id="au-reply" data-kb-snips data-ai="auto_msg,polish_reply" name="comment_reply" rows="2" maxlength="1000" class="input" dir="auto"><?= e($a['commentReply'] ?? '') ?></textarea>
                   <p class="text-xs text-ink-500 mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
                 </div>
               </section>
@@ -307,7 +307,7 @@ render(t('الردود التلقائية'), 'automations', function () use ($z,
                 <?php if ($local) echo $modePick('dm_mode', $aiD, t('طريقة كتابة الرسالة الخاصة'), t('الرسالة نفسها لكل شخص'), t('رسالة مختلفة لكل شخص من ملف الشركة')); ?>
                 <div data-for-mode="dm_mode:fixed">
                   <div class="flex items-center justify-between"><label class="label !mb-0" for="au-dm"><?= e(t('نص الرسالة')) ?></label><span class="au-cnt text-xs text-ink-500 tabular-nums" data-for="dm_message" dir="ltr"></span></div>
-                  <textarea id="au-dm" data-ai="auto_msg,improve" name="dm_message" rows="3" maxlength="1000" class="input" dir="auto" placeholder="<?= e(t('أهلًا! السعر ... وللطلب راسلنا هنا')) ?>"><?= e($a['dmMessage'] ?? '') ?></textarea>
+                  <textarea id="au-dm" data-kb-snips data-ai="auto_msg,improve" name="dm_message" rows="3" maxlength="1000" class="input" dir="auto" placeholder="<?= e(t('أهلًا! السعر ... وللطلب راسلنا هنا')) ?>"><?= e($a['dmMessage'] ?? '') ?></textarea>
                   <p class="text-xs text-ink-500 mt-1"><?= e(t('اكتب {name} في أي مكان وسيُستبدل باسم العميل.')) ?></p>
                   <p class="text-xs text-ink-500 mt-1 <?= $isDm ? '' : 'hidden' ?>" data-dmonly><?= e(t('من دون كلمات محددة، لا يتكرر النص الثابت في المحادثة نفسها قبل مرور 12 ساعة.')) ?></p>
                 </div>

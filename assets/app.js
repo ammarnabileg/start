@@ -386,9 +386,10 @@ document.addEventListener('click', function (e) {
     var x = rtl ? Math.max(8, r.right - w) : Math.min(window.innerWidth - w - 8, r.left); pop.style.position = 'fixed'; pop.style.right = 'auto'; pop.style.bottom = 'auto'; pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(8, x) + 'px'; }
   // أي popover بيفتحه زرار popovertarget: بيتحط تحت الزرار (حسب اتجاه اللغة).
   // مستمع واحد على الصفحة كلها، عشان يشتغل كمان مع المحتوى اللي بيتبدل في الخلفية (live)
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[popovertarget]'), pp = b && document.getElementById(b.getAttribute('popovertarget')); if (pp) pp.__inv = b; }, true);
   document.addEventListener('toggle', function (e) {
     var pp = e.target; if (!pp || !pp.hasAttribute || !pp.hasAttribute('popover') || pp.id === 'pg-sw' || pp.hasAttribute('data-pop-center') || e.newState !== 'open') return;
-    var inv = document.querySelector('[popovertarget="' + pp.id + '"]'); if (!inv) return;
+    var inv = e.source || pp.__inv; if (!inv || !inv.isConnected || inv.getAttribute('popovertarget') !== pp.id) inv = document.querySelector('[popovertarget="' + pp.id + '"]'); if (!inv) return; // الزر الذي ضُغط، لا أول زر في الصفحة
     var r = inv.getBoundingClientRect(), w = pp.offsetWidth, h = pp.offsetHeight, rtl = document.documentElement.dir === 'rtl';
     var x = rtl ? r.right - w : r.left; if (rtl && x < 8) x = r.left; else if (!rtl && x + w > window.innerWidth - 8) x = r.right - w; x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
     var y = r.bottom + 6; if (y + h > window.innerHeight - 8 && r.top - h - 6 > 8) y = r.top - h - 6; // مفيش مكان تحت: يفتح لفوق

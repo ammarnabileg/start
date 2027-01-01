@@ -3284,7 +3284,7 @@ body:has(.dz-shell) main#main{padding-inline-start:4.25rem}
 @media (max-width:640px){.fr-fun.fr-drop>div{grid-template-columns:minmax(0,1fr) 5rem}.fr-fun.fr-drop>div>span{grid-column:1/-1}}
 /* الردود المقترحة وحدود الإرسال */
 .au-sgs>summary{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.8rem 1rem;cursor:pointer;font-size:.9rem;color:rgb(var(--ink-900))}.au-sgs>summary small{font-size:.75rem;color:rgb(var(--ink-500))}
-.au-sgl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:.75rem;padding:0 1rem 1rem;max-height:26rem;overflow-y:auto}
+.au-sgl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:.75rem;padding:0 1rem 1rem;max-height:29rem;overflow-y:auto}
 .au-sg{display:flex;flex-direction:column;gap:.5rem;border:1px solid rgb(var(--ink-200));border-radius:14px;padding:.75rem}.au-sg header{display:flex;align-items:center;gap:.4rem;font-size:.82rem;color:rgb(var(--ink-900))}.au-sg header b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.au-sg header span{margin-inline-start:auto;font-size:.75rem;color:rgb(var(--ink-500));white-space:nowrap}
 .au-sg .in{background:rgb(var(--ink-50));border-radius:10px;padding:.5rem .65rem;font-size:.82rem;color:rgb(var(--ink-700));overflow-wrap:anywhere;max-height:7rem;overflow-y:auto}.au-sg label{font-size:.75rem;color:rgb(var(--ink-600))}.au-sg footer{display:flex;align-items:center;gap:.5rem;margin-top:auto}.au-sg .er{flex:1;font-size:.75rem;color:#dc2626}
 .au-day{display:inline-flex;align-items:center;gap:.35rem;border:1px solid rgb(var(--ink-200));border-radius:10px;padding:.35rem .6rem;font-size:.78rem;color:rgb(var(--ink-700));cursor:pointer}
@@ -4724,3 +4724,5 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 @media(max-width:767px){.an-picks button{min-height:2.75rem}}
 @media(min-width:1024px){.anh ul{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:767px){#an-fresh{order:9}}
+.wa-custom.hidden+.kbp-btn{display:none}.wa-custom+.kbp-btn{min-height:40px}.kbp-w:has(+textarea){margin-top:.35rem}.au-sg>.kbp-btn{align-self:flex-start;justify-self:start;margin:0}
+@media(max-width:640px){.kbp-btn.kbp-w{min-height:44px;padding-inline:.75rem;font-size:.75rem}}
