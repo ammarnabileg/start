@@ -54,3 +54,5 @@ html:has(.pl-bar) .pg{display:none}
 .pg:hover .pg-h,.pg:focus-within .pg-h,.pg-h:focus-visible{opacity:1}.pg-h:hover{background:#b42318}.pg.mv .pg-h{opacity:0}@media(hover:none){.pg-h{opacity:1}}
 .pg-r{width:60px;height:26px;display:grid;place-items:center;border-radius:14px 14px 0 0;background:#0b1712;color:#0cd273;position:relative;transition:height .16s}.pg-r:after{content:"";position:absolute;inset:-18px 0 0}.pg-r:hover{height:34px}.pg-r:focus-visible,.pg-h:focus-visible{outline:3px solid #0cd273;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.pg-h,.pg-r{transition:none}}
+/* الجوال: الزر يختفي مع النزول ويعود مع الصعود، فلا يغطي المحتوى */
+.pg{transition:opacity .2s,translate .2s,visibility .2s}@media(max-width:1023px){.pg.sc:not(.on):not(:focus-within){opacity:0;translate:0 24px;visibility:hidden}}@media(pointer:coarse){.pg-h::after{content:"";position:absolute;inset:-9px}}

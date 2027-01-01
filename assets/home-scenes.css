@@ -14,3 +14,5 @@
 .hm-ba.on>input{display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}.hm-ba.on>input:focus-visible~.hm-hd svg{outline:3px solid var(--tx);outline-offset:3px}
 @media(max-width:760px){.hm-ba:not(.on){grid-template-columns:1fr}}
 @media(max-width:480px){.hm-yl{margin-inline:.4rem auto;width:28px;height:28px}.hm-yl~.hn-act .hn-in{display:none}}
+
+.hm-two{margin:1.6rem 0 0}.hm-two button{flex:1;justify-content:center}.hm-ba.tap{grid-template-columns:minmax(0,1fr);margin-top:.8rem}.hm-ba.tap>div{grid-area:1/1;min-height:0;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}.hm-ba.tap>.sh{opacity:1;visibility:visible}.hm-ba.tap h3{display:none}
