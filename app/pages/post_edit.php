@@ -7,7 +7,7 @@ $post = null;
 $accounts = [];
 $apiError = null;
 // الرجوع: إلى الصفحة التي فُتح منها المنشور (منشورات بفلاترها، الموافقات، السجل...) وليس أي رابط
-$ret = is_string($_GET['ret'] ?? null) && strpos((string)$_GET['ret'], '//') === false && preg_match('~^(index\.php\?p=(posts|approvals|post_log|dashboard|calendar)(&[^\s"<>]*)?|/(posts|approvals|post_log|dashboard|calendar)(\?[^\s"<>]*)?)$~', (string)$_GET['ret']) ? (string)$_GET['ret'] : '';
+$ret = ps_ret($_GET['ret'] ?? '');
 $back = url('post_edit', ['id' => $id] + ($ret !== '' ? ['ret' => $ret] : []) + (!empty($_GET['classic']) ? ['classic' => 1] : []));
 
 /** حسابات المنشور المنشورة عليها فعلًا: تعديل المنشور كله يعيد نشرها، فلا يُسمح به */
@@ -22,7 +22,7 @@ $peVer = function (array $p): string {
 $peEditable = function (array $p) use ($peLive): bool { return in_array((string)($p['status'] ?? ''), ['draft', 'scheduled', 'failed', 'cancelled'], true) && !$peLive($p); };
 
 if ($z && $id !== '' && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['classic']) && can('posts.manage') && can('posts.create') && !isset(ps_pending()[$id])) {
-    try { $pp0 = ps_own($z, $id); if (in_array((string)($pp0['status'] ?? ''), ['scheduled', 'draft'], true)) redirect(url('compose', ['edit' => $id])); } catch (Throwable $e) {}
+    try { $pp0 = ps_own($z, $id); if (in_array((string)($pp0['status'] ?? ''), ['scheduled', 'draft'], true)) redirect(url('compose', ['edit' => $id] + ($ret !== '' ? ['ret' => $ret] : []))); } catch (Throwable $e) {}
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -67,8 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $platforms = [];
             foreach ($ids as $aid) {
                 if (!$okAcc($aid)) { if (isset($oldPl[$aid])) continue; throw new ZernioException(t('أحد الحسابات المختارة لم يعد متاحًا. حدّث الصفحة واختر الحسابات من جديد.')); }
+                if (!isset($oldPl[$aid]) && in_array((string)$byId[$aid]['platform'], ['tiktok', 'youtube', 'pinterest'], true)) throw new ZernioException(t('%s يحتاج إعدادات لا توجد في هذه الصفحة. أضف الحساب من «منشور جديد».', platform_label((string)$byId[$aid]['platform'])));
                 $item = $oldPl[$aid] ?? ['platform' => (string)$byId[$aid]['platform'], 'accountId' => $aid]; // إعدادات المنصة القديمة تبقى
-                if (isset($oldPl[$aid]['customContent'], $_SESSION['pe_old']['custom'][$aid])) {
+                if (isset($_SESSION['pe_old']['custom'][$aid])) {
                     $c = trim(str_replace("\r\n", "\n", $_SESSION['pe_old']['custom'][$aid]));
                     if (mb_strlen($c) > 10000) throw new ZernioException(t('النص أطول من 10000 حرف.'));
                     if ($c === '') unset($item['customContent']); else $item['customContent'] = $c;
@@ -99,8 +100,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             pub_update_post($z, $id, $payload, $p);
             unset($_SESSION['pe_old']);
-            log_activity('post.update', $id . ' ' . mb_substr($content, 0, 200));
+            ps_log_edit('post.update', $id, ['platforms' => $platforms] + $p, $content, (string)($payload['scheduledFor'] ?? ''));
             $new = pub_get_post($z, $id);
+            if (!empty($payload['scheduledFor']) && ps_blackout(new DateTime($payload['scheduledFor']))) flash('info', t('الموعد يقع في وقت منعت الشركة النشر فيه. غيّره إن لم تقصد ذلك.'));
             if (!empty($payload['scheduledFor']) && abs((int)strtotime((string)($new['scheduledFor'] ?? '')) - (int)strtotime($payload['scheduledFor'])) > 90) flash('error', t('حُفظ النص، لكن خدمة النشر أبقت الموعد القديم. راجع الموعد الظاهر في الصفحة.'));
             else flash('success', !empty($payload['scheduledFor']) ? t('حُفظت التعديلات. سيُنشر في %s.', fmt_date($payload['scheduledFor'], 'd/m/Y h:i A')) : t('تم حفظ التعديلات.'));
         } elseif ($action === 'edit_published') {
@@ -108,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($content === '') throw new ZernioException(t('اكتب نص المنشور.'));
             if (mb_strlen($content) > 10000) throw new ZernioException(t('النص أطول من 10000 حرف.'));
             [$pf, $aid] = $target($p, pub_editable_platforms());
+            if (!ps_fits($content, [$pf])) throw new ZernioException(t('النص أطول من حد %1$s (%2$s حرف)، فلم يُرسل شيء إلى المنصة.', platform_label($pf), ps_text_limits()[$pf]));
             foreach ((array)$p['platforms'] as $pl) if (pub_acc_id($pl['accountId'] ?? '') === $aid && trim((string)($pl['customContent'] ?? $p['content'] ?? '')) === $content) throw new ZernioException(t('لم تغيّر النص، فلم يُرسل شيء إلى المنصة.')); // في X كل تعديل منشور جديد
             if (ps_recent('post.edit_published', $id . ' ' . $pf . ' ' . $aid, 20)) throw new ZernioException(t('أُرسل تعديل قبل ثوانٍ. انتظر قليلًا ثم حدّث الصفحة.'));
             $lg = $id . ' ' . $pf . ' ' . $aid . ' ' . mb_substr($content, 0, 200);
@@ -184,7 +187,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
         if (!empty($pl['customContent'])) $customs[$aid] = [(string)($pl['platform'] ?? ''), (string)$pl['customContent']];
         if (isset($accBad[$aid]) || !isset($accNames[$aid])) $hidden[] = platform_label((string)($pl['platform'] ?? '')) . (($accNames[$aid] ?? '') !== '' ? ' (' . $accNames[$aid] . ')' : '');
     }
-    $content = (string)($post['content'] ?? ''); $whenVal = '';
+    $selected0 = $selected; $content = (string)($post['content'] ?? ''); $whenVal = '';
     if (!empty($post['scheduledFor'])) {
         try { $wd = (new DateTime((string)$post['scheduledFor']))->setTimezone(new DateTimeZone(site_timezone())); if ($wd > new DateTime('now')) $whenVal = $wd->format('Y-m-d\TH:i'); } catch (Throwable $t) {} // موعد فات: الحقل فارغ حتى لا يُرفض الحفظ
     }
@@ -206,6 +209,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
           <?= csrf_field() ?><input type="hidden" name="action" value="duplicate">
           <button class="btn-ghost text-sm"><?= ui_icon('layers', 'w-4 h-4') ?> <?= e(t('انسخه كمسودة')) ?></button>
         </form><?php endif; ?>
+        <?php if ($status === 'failed' && $editable && can('posts.create')): ?><a class="btn-ghost text-sm" href="<?= e(url('compose', ['edit' => $id] + ($ret !== '' ? ['ret' => $ret] : []))) ?>"><?= ui_icon('image', 'w-4 h-4') ?> <?= e(t('غيّر الصور أو الإعدادات في المحرر')) ?></a><?php endif; ?>
         <?php if ($hasFailed && !$pend && $full && can('posts.manage') && in_array($status, ['failed', 'partial'], true)): ?>
         <form method="post" data-confirm="<?= e(t('ستُعاد المحاولة على المنصات الفاشلة وحدها، وقد يظهر المنشور للجمهور فورًا. هل تتابع؟')) ?>">
           <?= csrf_field() ?><input type="hidden" name="action" value="retry">
@@ -231,6 +235,11 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
             <label class="block"><span class="label"><?= e(t('نص خاص بـ %s (يُنشر بدل النص الأساسي؛ أفرغه لاستخدام النص الأساسي)', platform_label($cp) . ($accNames[$aid] !== '' ? ' - ' . $accNames[$aid] : ''))) ?></span>
               <textarea name="custom[<?= e($aid) ?>]" data-cust="<?= e($aid) ?>" rows="3" maxlength="10000" class="input" dir="auto"><?= e($cc) ?></textarea></label>
           <?php endforeach; ?>
+          <?php foreach ($accounts as $a): $aid = (string)$a['_id']; if (isset($customs[$aid]) || ps_custom_off((string)($a['platform'] ?? ''), $selected, $aid)) continue; $ov = (string)($old['custom'][$aid] ?? ''); $nm = platform_label((string)$a['platform']) . ' - ' . (string)($a['displayName'] ?? $a['username'] ?? ''); ?>
+            <div data-cbox="<?= e($aid) ?>" hidden><button type="button" class="link text-sm" data-cadd<?= $ov !== '' ? ' hidden' : '' ?>><?= e(t('اكتب نصًا خاصًا بـ %s', $nm)) ?></button>
+              <label class="block"<?= $ov === '' ? ' hidden' : '' ?>><span class="label"><?= e(t('نص خاص بـ %s (يُنشر بدل النص الأساسي؛ أفرغه لاستخدام النص الأساسي)', $nm)) ?></span>
+              <textarea name="custom[<?= e($aid) ?>]" data-cust="<?= e($aid) ?>" rows="3" maxlength="10000" class="input" dir="auto"<?= $ov === '' ? ' disabled' : '' ?>><?= e($ov) ?></textarea></label></div>
+          <?php endforeach; ?>
           <label class="block"><span class="label"><?= e(t('موعد النشر بتوقيت الشركة')) ?> (<bdi dir="ltr"><?= e(site_timezone()) ?></bdi>)</span>
             <input type="datetime-local" data-dp-now name="when" id="pe-when" value="<?= e($whenVal) ?>" class="input" dir="ltr" aria-describedby="pe-rel pe-wh"></label>
           <div class="flex flex-wrap items-center gap-1.5 -mt-2">
@@ -242,11 +251,11 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
             <legend class="label"><?= e(t('الحسابات')) ?></legend>
             <?php if (!$accounts): ?><p class="text-sm text-ink-500"><?= e(t('لا توجد حسابات متاحة لك. اربط حسابًا أو اطلب الصلاحية من مالك الشركة.')) ?></p><?php endif; ?>
             <div class="grid sm:grid-cols-2 gap-2 mt-2">
-              <?php foreach ($accounts as $a): ?>
-                <label class="flex items-center gap-2 p-2 rounded-lg border border-ink-200 cursor-pointer has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50/50 transition">
-                  <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" data-pl="<?= e($a['platform'] ?? '') ?>" data-nm="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" class="accent-brand-600" <?= in_array((string)$a['_id'], $selected, true) ? 'checked' : '' ?>>
+              <?php foreach ($accounts as $a): $ns = ps_custom_off((string)($a['platform'] ?? ''), $selected0, (string)$a['_id']); ?>
+                <label class="<?= $ns ? 'opacity-60 ' : '' ?>flex items-center gap-2 p-2 rounded-lg border border-ink-200 cursor-pointer has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50/50 transition">
+                  <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" data-pl="<?= e($a['platform'] ?? '') ?>" data-nm="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" class="accent-brand-600" <?= $ns ? 'disabled' : (in_array((string)$a['_id'], $selected, true) ? 'checked' : '') ?>>
                   <?= avatar(acc_pic($a), $a['displayName'] ?? '', 'w-7 h-7') ?>
-                  <span class="text-sm min-w-0"><?= e($a['displayName'] ?? $a['username'] ?? '') ?> · <span class="text-ink-500"><?= e(platform_label((string)($a['platform'] ?? ''))) ?></span></span>
+                  <span class="text-sm min-w-0"><?= e($a['displayName'] ?? $a['username'] ?? '') ?> · <span class="text-ink-500"><?= e(platform_label((string)($a['platform'] ?? ''))) ?></span><?php if ($ns): ?><small class="block text-ink-500"><?= e(t('يحتاج إعدادات خاصة: أضفه من المحرر.')) ?></small><?php endif; ?></span>
                 </label>
               <?php endforeach; ?>
             </div>
@@ -304,13 +313,15 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
             <?php if (!empty($pl['publishedAt'])): ?><p class="text-xs text-ink-500"><?= e(t('نُشر في:')) ?> <bdi><?= e(fmt_date($pl['publishedAt'], 'd/m/Y h:i A')) ?></bdi></p><?php endif; ?>
             <?php if (!empty($pl['errorMessage'])): ?><div class="text-xs text-red-700 bg-red-50 rounded-lg p-2" dir="auto"><?= e(pub_err_text((string)$pl['errorMessage'])) ?><?php if (($fh = ps_fail_hint((string)$pl['errorMessage'])) !== ''): ?><p class="mt-1 text-ink-700"><?= e($fh) ?></p><?php endif; ?></div><?php endif; ?>
             <?php if (!$editable && !empty($pl['customContent'])): ?><p class="text-xs text-ink-600" dir="auto"><?= e(t('نص خاص بهذه المنصة:')) ?> <?= e(mb_substr((string)$pl['customContent'], 0, 200)) . (mb_strlen((string)$pl['customContent']) > 200 ? '…' : '') ?></p><?php endif; ?>
+            <?php if (!$editable && ($xs = ps_extra_lines((array)($pl['platformSpecificData'] ?? [])))): ?><dl class="text-xs text-ink-600 space-y-0.5"><?php foreach ($xs as [$xl, $xv]): ?><div><dt class="inline font-semibold"><?= e($xl) ?>:</dt> <dd class="inline break-words" dir="auto"><?= e($xv) ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
             <?php if ($act && in_array($plat, pub_editable_platforms(), true)): ?>
               <details>
                 <summary class="text-sm link cursor-pointer"><?= e(t('عدّل النص المنشور')) ?></summary>
                 <form method="post" class="mt-2 space-y-2" data-confirm="<?= e($plat === 'twitter' ? t('سيُنشر النص المعدَّل على X كمنشور جديد برقم جديد. هل تتابع؟') : t('يظهر التعديل على المنصة فورًا. هل تتابع؟')) ?>">
                   <?= csrf_field() ?><input type="hidden" name="action" value="edit_published">
                   <input type="hidden" name="platform" value="<?= e($plat) ?>"><input type="hidden" name="accountId" value="<?= e($accId) ?>">
-                  <textarea <?= can('ai.use') ? 'data-ai="improve,shorten,hashtags,translate_en,translate_ar"' : '' ?> name="content" rows="4" maxlength="10000" required class="input" dir="auto" aria-label="<?= e(t('النص على %s', platform_label($plat))) ?>"><?= e(!empty($pl['customContent']) ? $pl['customContent'] : ($post['content'] ?? '')) ?></textarea>
+                  <textarea <?= can('ai.use') ? 'data-ai="improve,shorten,hashtags,translate_en,translate_ar"' : '' ?> name="content" rows="4" maxlength="10000" required class="input" dir="auto" data-lim="<?= e($plat) ?>" aria-label="<?= e(t('النص على %s', platform_label($plat))) ?>"><?= e(!empty($pl['customContent']) ? $pl['customContent'] : ($post['content'] ?? '')) ?></textarea>
+                  <p class="text-xs" data-limn role="status"></p>
                   <?php if ($plat === 'twitter'): ?><p class="text-xs text-amber-700"><?= e(t('التعديل على X يُنشئ منشورًا جديدًا برقم جديد.')) ?></p><?php endif; ?>
                   <button class="btn-primary text-sm"><?= e(t('احفظ على المنصة')) ?></button>
                 </form>
@@ -331,7 +342,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
     <script src="assets/wall-clock.js?v=<?= asset_v('assets/wall-clock.js') ?>"></script>
     <script>window.PEX = <?= json_encode(['tz' => site_timezone(), 'lim' => ps_text_limits(), 'dirty' => (bool)$old, 'draft' => $status === 'draft',
         'names' => array_combine(array_keys(platform_icons()), array_map('platform_label', array_keys(platform_icons()))),
-        't' => ['tags' => t('%s هاشتاج'), 'many' => t('إنستغرام يقبل 30 هاشتاجًا على الأكثر'), 'past' => t('هذا الموعد مضى'), 'in' => t('بعد %s'), 'd' => t('يوم/أيام'), 'h' => t('ساعة'), 'm' => t('دقيقة'), 'none' => $status === 'draft' ? t('مسودة بلا موعد') : t('بلا موعد جديد'), 'saving' => t('جارٍ الحفظ…'), 'noacc' => t('اختر حسابًا واحدًا على الأقل.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+        't' => ['tags' => t('%s هاشتاج'), 'many' => t('إنستغرام يقبل 30 هاشتاجًا على الأكثر'), 'past' => t('هذا الموعد مضى'), 'in' => t('بعد %s'), 'd' => t('يوم/أيام'), 'h' => t('ساعة'), 'm' => t('دقيقة'), 'none' => $status === 'draft' ? t('مسودة بلا موعد') : t('بلا موعد جديد'), 'saving' => t('جارٍ الحفظ…'), 'slow' => t('ما زال المنشور قيد النشر. نعيد الفحص كل دقيقتين.'), 'noacc' => t('اختر حسابًا واحدًا على الأقل.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
     <script src="assets/post-edit.js?v=<?= asset_v('assets/post-edit.js') ?>"></script>
     <?php
 }, ['hideTitle' => true]);
