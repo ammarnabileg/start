@@ -31,6 +31,11 @@ $pic = $db->prepare("INSERT INTO media_files (workspace_id, folder, name, mime, 
 $db->exec("INSERT INTO workspaces (name, created_by, approval_status, sub_status, reviewed_at) VALUES ('Zo', 1, 'approved', 'active', NOW())"); $pic->execute([(int)$db->lastInsertId(), '', 'other', 'الأمن السيبراني', null]); $pic->execute([$wid, '', 'gone', 'الأمن السيبراني', date('Y-m-d H:i:s')]); $pic->execute([$wid, 'Email attachments', 'mail', 'الأمن السيبراني', null]);
 $j = json_decode($web($jo, 'p=ai_task', ['op' => 'media'] + $C + ['_csrf' => $to]), true); $is('no image from another company, the trash or email', [$j['id'] ?? null, $used()], [0, 3]);
 $pic->execute([$wid, '', 'mine', 'أمن', null]); $me = (int)$db->lastInsertId(); $j = json_decode($web($jo, 'p=ai_task', ['op' => 'media'] + $C + ['_csrf' => $to]), true); $is('the fitting image, free of charge', [$j['id'] ?? null, $used()], [$me, 3]);
+// صمّم لي صورة: لا رسم بلا صلاحية أو نص أو مزوّد صور
+$D = ['op' => 'draw', 'text' => 'نص'] + $C; $u9 = $used();
+$web($jm, 'p=ai_task', $D + ['_csrf' => $tm]); $is('drawing without permission: refused, free', [$code, $used()], [403, $u9]);
+$web($jo, 'p=ai_task', ['text' => ''] + $D + ['_csrf' => $to]); $is('drawing for an empty post: refused, free', [$code, $used()], [422, $u9]);
+$web($jo, 'p=ai_task', $D + ['_csrf' => $to]); $is('no readable idea: an error, and no image is paid for', [$code >= 400, (int)$db->query("SELECT COUNT(*) FROM ai_usage WHERE workspace_id = $wid AND task = 'image'")->fetchColumn()], [true, 0]);
 // التفكير: المنافسة ثم الموردون
 $db->prepare("INSERT INTO tenders (src, ext_id, ref, name, agency, deadline, first_seen, last_seen, country) VALUES ('zz', 990077, ?, 'Zz key system', 'Zz agency', DATE_ADD(NOW(), INTERVAL 20 DAY), NOW(), NOW(), 'SA')")->execute(['zz' . getmypid()]); $tid = (int)$db->lastInsertId(); $owid = (int)$db->query("SELECT MAX(id) FROM workspaces WHERE name = 'Zo'")->fetchColumn();
 vendors_db17(); vb_db(); $vn = $db->prepare("INSERT INTO vendors (workspace_id, name, services, status) VALUES (?, ?, '[\"ZSvc One\"]', 'active')"); $vn->execute([$wid, 'ZVend mine']); $mine = (int)$db->lastInsertId(); $vn->execute([$owid, 'ZOther']); $u0 = $used();
