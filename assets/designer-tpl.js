@@ -270,8 +270,8 @@
   var NEXT = { '1080x1080': '1080x1350', '1080x1350': '1080x1920', '1080x1920': '1080x1350', '1200x628': '1200x628' };
   var VAR = [];
   TPLS = TPLS.map(function (t) { var b0 = t.b; return Object.assign({}, t, { b: function () { refresh(); return b0(); } }); });
-  TPLS.forEach(function (base) { var bg0 = ''; try { bg0 = lc(base.b().bg); } catch (e) {} var vs = [['swap', tl('vSwap', 'ألوان معكوسة')], [bg0 === lc(P) ? 'both' : 'inv', tl('vInv', 'فاتح / داكن')], [base.size === '1200x628' ? 'both' : 'size', base.size === '1200x628' ? tl('vAlt', 'نسخة بديلة') : (NEXT[base.size] === '1080x1920' ? tl('vStory', 'ستوري') : tl('vTall', 'طولي'))]];
-    vs.forEach(function (v) { var fx = v[0] === 'swap' ? recolor(SW) : v[0] === 'inv' ? recolor(INV) : v[0] === 'both' ? function (r) { return recolor(INV)(recolor(SW)(r)); } : function (r) { return r; };
+  TPLS.forEach(function (base) { var bg0 = null, isP = function () { if (bg0 === null) try { bg0 = lc(base.b().bg); } catch (e) { bg0 = ''; } return bg0 === lc(P); }, vs = [['swap', tl('vSwap', 'ألوان معكوسة')], ['inv', tl('vInv', 'فاتح / داكن')], [base.size === '1200x628' ? 'both' : 'size', base.size === '1200x628' ? tl('vAlt', 'نسخة بديلة') : (NEXT[base.size] === '1080x1920' ? tl('vStory', 'ستوري') : tl('vTall', 'طولي'))]];
+    vs.forEach(function (v) { var fx = v[0] === 'swap' ? recolor(SW) : v[0] === 'inv' ? function (r) { return isP() ? recolor(INV)(recolor(SW)(r)) : recolor(INV)(r); } : v[0] === 'both' ? function (r) { return recolor(INV)(recolor(SW)(r)); } : function (r) { return r; };
       VAR.push({ of: base, n: base.n + ' · ' + v[1], cat: base.cat, size: v[0] === 'size' ? NEXT[base.size] : base.size, b: function () { return fx(base.b()); } }); }); });
   TPLS = TPLS.concat(VAR);
   TPLS = TPLS.map(function (t) { var b1 = t.b, c = Object.assign({}, t); c.b = function () { return legible(b1()); }; return c; }); TPLS.forEach(function (t) { if (t.of) t.of = TPLS.filter(function (z) { return !z.of && z.n === t.of.n; })[0]; });
