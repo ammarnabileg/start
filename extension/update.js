@@ -38,7 +38,8 @@
   async function down() {
     if (busy) return false; lock(true); say('');
     try { bar(4); const k = await pack(); bar(100); mfName = JSON.parse(new TextDecoder().decode(k.F['manifest.json'])).name;
-      if (ver() && !newer(k.v, ver())) { say(T('لديك أحدث إصدار.', 'You have the latest version.')); return false; }
+      if (ver() && !newer(k.v, ver())) { $('bar').hidden = true; $('t1').textContent = T('لديك أحدث إصدار', 'You have the latest version'); $('dl').textContent = T('تحقق مرة أخرى', 'Check again'); $('dl').className = ''; $('s2').hidden = true; if ($('go')) $('go').hidden = true; $('p').textContent = T('لا يلزمك شيء الآن.', 'Nothing to do right now.'); return false; }
+      $('s2').hidden = false;
       K = k; $('s1').classList.add('ok'); $('t1').textContent = T('الإصدار ' + k.v + ' جاهز', 'Version ' + k.v + ' is ready'); $('dl').hidden = true; $('s2').classList.remove('off'); return true;
     } catch (e) { $('bar').hidden = true; say(e.u ? e.message : T('تعذّر التنزيل. تحقق من الإنترنت ثم حاول مرة أخرى.', 'The download failed. Check your connection and try again.'), true); return false; } finally { lock(false); if (K) $('dz').focus(); }
   }
@@ -75,7 +76,7 @@
       zone.addEventListener('drop', async e => { const it = [...e.dataTransfer.items].find(x => x.kind === 'file'); if (!it) return; e.preventDefault(); dz.classList.remove('on'); if (busy) return; if (!K) return say(T('نزّل الإصدار الجديد أولًا.', 'Download the new version first.'), true);
         let h = null; try { h = await it.getAsFileSystemHandle(); } catch (x) {} if (!h || h.kind !== 'directory') return say(T('اسحب المجلد نفسه، لا ملفًا من داخله ولا ملفًا مضغوطًا.', 'Drag the folder itself, not a file inside it or a zip.'), true); wait = null; put(h); });
     }
-    if (!$('f')) return; $('f').textContent = ''; const a = E('a', { href: IN ? b + '/index.php?p=connect_ai#ext' : b + '/assets/ungiz-extension.zip', textContent: IN ? T('التحديث من الموقع', 'Update from the website') : T('تنزيل الملف المضغوط', 'Download the zip file') }); if (IN) { a.target = '_blank'; a.rel = 'noopener'; } $('f').append(a); const vn = E('span', {}), sv = () => { vn.textContent = ver() ? ' · ' + T('إصدارك: ', 'Your version: ') + ver() : ''; }; $('f').append(vn); sv(); if (!IN) addEventListener('ungiz-ext', sv);
+    if (!$('f')) return; $('f').textContent = ''; const a = E('a', { href: IN ? b + '/index.php?p=connect_ai#ext' : b + '/assets/ungiz-extension.zip', textContent: IN ? T('التحديث يدويًا', 'Update manually') : T('تنزيل الملف المضغوط', 'Download the zip file') }); if (IN) { a.target = '_blank'; a.rel = 'noopener'; } $('f').append(a); const vn = E('span', {}), sv = () => { vn.textContent = ver() ? ' · ' + T('إصدارك: ', 'Your version: ') + ver() : ''; }; $('f').append(vn); sv(); if (!IN) addEventListener('ungiz-ext', sv);
   }
   if (IN && /[?&]ok=1/.test(location.search)) { $('h').textContent = T('حُدّثت الإضافة إلى ', 'Updated to ') + ver(); $('p').textContent = T('أعد تحميل صفحات واتساب ولينكدإن المفتوحة ليعمل فيها الإصدار الجديد.', 'Reload your open WhatsApp and LinkedIn pages to use the new version there.'); btn(T('إعادة تحميل واتساب', 'Reload WhatsApp'), async () => { const l = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' }); for (const t of l) await chrome.tabs.reload(t.id); say(l.length ? T('أُعيد التحميل.', 'Reloaded.') : T('لا توجد صفحة واتساب مفتوحة.', 'No WhatsApp page is open.')); }, 1); } else draw();
 })();
