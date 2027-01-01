@@ -77,5 +77,5 @@ function cim_balance(string $kind): string
 function cim_missing(array $it): array
 {
     $st = db()->prepare('SELECT slide, status FROM cp_jobs WHERE item_id = ? AND kind = "carousel" ORDER BY id'); $st->execute([(int)$it['id']]); $l = []; foreach ($st->fetchAll() as $r) $l[(int)$r['slide']] = $r['status'];
-    $n = count(array_slice($it['carousel'], 0, 5)); $m = []; for ($i = 0; $i < $n; $i++) if (($l[$i] ?? '') !== 'done') $m[] = $i; return count($m) < $n ? $m : [];
+    $n = count(array_slice($it['carousel'], 0, CFL_MAX)); $m = []; for ($i = 0; $i < $n; $i++) if (($l[$i] ?? '') !== 'done') $m[] = $i; return count($m) < $n ? $m : [];
 }

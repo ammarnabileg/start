@@ -2,7 +2,7 @@
 /**
  * معالج المحتوى: البدء من خطة سابقة أو إعدادات محفوظة، والمناسبات القادمة، ونواقص ملف الشركة، وتحرير الأفكار وترتيبها
  */
-const CWZ_KEYS = ['tone', 'cta', 'audience', 'avoid', 'dialect_k', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'style', 'img_q', 'aspect', 'vid_aspect', 'design_mode', 'layout', 'font', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent', 'logo_x', 'logo_y', 'logo_w', 'logo_op', 'logo_tint', 'logo_plate', 'logo_on', 'video', 'carousel', 'humanize', 'qc', 'services', 'pf', 'count'];
+const CWZ_KEYS = ['tone', 'cta', 'audience', 'avoid', 'dialect_k', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'style', 'img_q', 'aspect', 'vid_aspect', 'design_mode', 'layout', 'font', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent', 'logo_x', 'logo_y', 'logo_w', 'logo_op', 'logo_tint', 'logo_plate', 'logo_on', 'video', 'carousel', 'slides', 'humanize', 'qc', 'services', 'pf', 'count'];
 function cwz_favs(int $wid, int $uid): array { $j = json_decode((string)setting('cpl_favs_' . $wid . '_' . $uid, ''), true); return is_array($j) ? $j : []; }
 /** يحفظ إعدادات باسم، أو يستبدل ما يحمل الاسم نفسه. بلا هدف ولا صور */
 function cwz_fav_save(int $wid, int $uid, string $name, array $d): array
@@ -60,7 +60,7 @@ function cwz_order(array $p, array $ids): void
 function cwz_swap(array $p, array $it): array
 {
     $q = db()->prepare('SELECT topic FROM cp_items WHERE plan_id = ? ORDER BY seq'); $q->execute([(int)$p['id']]); $u = []; foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $x) $u[] = (string)((json_decode((string)$x, true) ?: [])['title'] ?? '');
-    $sys = "CONTENT_PLAN_OUTLINE_JSON\n" . cpl_rules($p) . "\n\nReplace ONE topic in the plan with a clearly different one that serves the same goal. category and objective hold ONE value each.\nReturn ONLY JSON: {\"topics\":[{\"title\":\"\",\"angle\":\"\",\"category\":\"" . implode('|', array_keys(cpl_categories())) . "\",\"service\":\"\",\"audience\":\"\",\"objective\":\"awareness|engagement|consideration|leads|trust\"}]}\nDo not repeat or paraphrase any of: " . implode(' | ', array_slice(array_filter($u), -160));
+    $sys = "CONTENT_PLAN_OUTLINE_JSON\n" . cpl_rules($p) . "\n\nReplace ONE topic in the plan with a clearly different one that serves the same goal. category and objective hold ONE value each.\nReturn ONLY JSON: {\"topics\":[{\"title\":\"\",\"angle\":\"\",\"category\":\"" . implode('|', array_keys(cpl_categories())) . "\",\"service\":\"\",\"audience\":\"\",\"objective\":\"awareness|engagement|consideration|leads|conversion\"}]}\nDo not repeat or paraphrase any of: " . implode(' | ', array_slice(array_filter($u), -160));
     $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nTopic to replace: " . json_encode($it['topic'], JSON_UNESCAPED_UNICODE)]], 700, 'cp_plan'); $j = kb_parse_json((string)($r['text'] ?? '')); $t = $j['topics'][0] ?? null;
     if (!is_array($t) || trim((string)($t['title'] ?? '')) === '') throw new RuntimeException(t('لم يُرجع الذكاء الاصطناعي مواضيع صالحة. حاول مرة أخرى.'));
     $t = cck_topic($t, cpl_opts($p)); $n = []; foreach (['title', 'angle', 'category', 'service', 'audience', 'objective'] as $k) $n[$k] = is_string($t[$k] ?? null) ? mb_substr($t[$k], 0, 300) : '';

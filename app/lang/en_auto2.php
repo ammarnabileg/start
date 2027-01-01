@@ -14312,6 +14312,12 @@ Here is your quote: %s
     "ينتهي %s · فُتح %s مرة" => "Expires %s · opened %s times",
     "حُفظ قبل آخر تعديل" => "saved before the last edit",
     "لم تُولّد صورته بعد" => "No image generated yet",
+    "لا توجد صور شرائح جاهزة لهذا المنشور." => "This post has no finished slide images yet.",
+    "الكاروسيل %s شرائح (المطلوب %s)" => "Carousel has %s slides (needs %s)",
+    "ولّد الكاروسيل أولًا، ثم أعد توليد أي شريحة وحدها." => "Generate the carousel first, then redo any slide on its own.",
+    "عدد شرائح الكاروسيل" => "Carousel slides",
+    "نولّد صورة الشريحة %s وحدها، وتبقى بقية الشرائح كما هي. هل نكمل؟" => "We will generate slide %s only. The other slides stay as they are. Continue?",
+    "تنزيل PDF للينكدإن" => "Download PDF for LinkedIn",
     "صحّحه بالذكاء" => "Fix with AI",
     "جارٍ التصحيح…" => "Fixing…",
     "صُحّح النص. راجعه." => "Text fixed. Please review it.",
@@ -14335,4 +14341,5 @@ Here is your quote: %s
     "من المخزون: %s" => "From the bank: %s",
     "إزالة الربط بالمخزون" => "Remove the bank link",
     "سُحب المنشور، لكن ملفات منه محذوفة من مكتبة الوسائط: %s. أرفق بديلًا قبل النشر." => "The post was pulled in, but some of its files were deleted from the media library: %s. Attach a replacement before publishing.",
+    "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
 ];

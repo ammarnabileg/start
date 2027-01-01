@@ -40,7 +40,7 @@
       if (W.querySelector('[name=design_mode]:checked')) d.design_mode = W.querySelector('[name=design_mode]:checked').value;
       if (W.querySelector('[name=vid_aspect]:checked')) d.vid_aspect = W.querySelector('[name=vid_aspect]:checked').value;
       if (W.querySelector('[name=layout]:checked')) d.layout = W.querySelector('[name=layout]:checked').value;
-      ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent'].forEach(function (n) { if (W[n]) d[n] = W[n].value; }); d.video = W.video.checked; d.carousel = W.carousel.checked; d.humanize = W.humanize.checked; d.qc = W.qc ? W.qc.checked : true;
+      ['goal', 'count', 'name', 'tone', 'cta', 'slides', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_effect', 'txt_accent'].forEach(function (n) { if (W[n]) d[n] = W[n].value; }); d.video = W.video.checked; d.carousel = W.carousel.checked; d.humanize = W.humanize.checked; d.qc = W.qc ? W.qc.checked : true;
       if (W.font) d.font = (W.font.value) || 'auto';
       if (W.logo_w) { ['logo_x', 'logo_y', 'logo_w', 'logo_op'].forEach(function (n) { d[n] = +W[n].value; }); ['logo_tint', 'logo_plate'].forEach(function (n) { d[n] = (W.querySelector('[name=' + n + ']:checked') || {}).value; }); d.logo_on = W.logo_on.checked; } return d; }
     var dl = ls(key), ds = C.wizDraft || null, wzT = null, dr = dl && ds ? ((+dl._t || 0) >= (+ds._at || 0) * 1000 ? dl : ds) : (dl || ds); // الأحدث من مسودة الجهاز ومسودة الخادم
@@ -51,7 +51,7 @@
       var tg = function (e) { if (e.target.closest('input,select,textarea,a,button')) return; d.classList.toggle('shut'); };
       h.addEventListener('click', tg); h.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); d.classList.toggle('shut'); } }); }); }
     function applyDraft(dr, quiet) {
-      ['goal', 'count', 'name', 'tone', 'cta', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_accent'].forEach(function (n) { if (dr[n] != null && W[n]) W[n].value = dr[n]; });
+      ['goal', 'count', 'name', 'tone', 'cta', 'slides', 'audience', 'about', 'avoid', 'dialect_other', 'lang_all', 'lang_li', 'lang_x', 'lang_img', 'lang_vo', 'dialect_k', 'txt_pos', 'txt_size', 'txt_variant', 'txt_accent'].forEach(function (n) { if (dr[n] != null && W[n]) W[n].value = dr[n]; });
       W.video.checked = dr.video !== false; W.carousel.checked = dr.carousel !== false; W.humanize.checked = dr.humanize !== false; if (W.qc) W.qc.checked = dr.qc !== false;
       if (W.font && dr.font) W.font.value = dr.font;
       if (W.txt_effect && dr.txt_effect) W.txt_effect.value = dr.txt_effect;
@@ -191,13 +191,13 @@
         + (d.design_mode === 'layout' && d.layout !== 'full' ? '<span class="cpz-ly cpz-ly-' + esc(d.layout || 'auto') + ' cpz-big"><i></i></span>' : '')
         + '<div style="position:absolute;inset-inline:9%;' + (d.design_mode === 'layout' && /^(top_band)$/.test(d.layout || '') ? 'top:7%' : 'bottom:9%') + ';text-align:' + (hr ? 'right;direction:rtl' : 'left;direction:ltr') + ';font-weight:900;font-size:26px;line-height:1.4;' + fill + fxCss + '">' + esc(head) + '</div>'
         + '</div>';
-      var est = $('#cp-est');
+      var est = $('#cp-est'), sln = $('#cp-sln'); if (sln) sln.hidden = !d.carousel;
       if (est) {
         var n = parseInt(d.count, 10) || 0, q = (d.img_q === 'medium') ? 'medium' : 'high', ic = (typeof C !== 'undefined' && C.imgCost) ? C.imgCost[q] : null;
         if (ic && n) est.innerHTML = esc(T.estImg) + ': ~$' + (n * ic).toFixed(2) + ' <span class="text-ink-400">(' + n + ' × $' + ic + ')</span> · <span class="text-ink-400">' + esc(T.estUse) + '</span>';
         else if (C.txtCost > 0 && n) est.innerHTML = esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2) + ' <span class="text-ink-400">(' + esc(T.estAvg) + ')</span>';
         else est.innerHTML = '<span class="text-ink-400">' + esc(T.estLater) + '</span>';
-        if (ic && n && d.carousel && C.z) est.innerHTML += '<br>' + esc(C.z.carC) + ': ~$' + (n * 5 * ic).toFixed(2);
+        if (ic && n && d.carousel && C.z) est.innerHTML += '<br>' + esc(C.z.carC) + ': ~$' + (n * (+d.slides || 5) * ic).toFixed(2);
         if (ic && n && C.txtCost > 0) est.innerHTML += '<br>' + esc(T.estTxt) + ': ~$' + (n * C.txtCost).toFixed(2);
       }
     }
@@ -495,8 +495,9 @@
       + ((it.qc || []).length ? '<details class="cpx-qc"' + (det[it.id + ':cpx-qc'] ? ' open' : '') + '><summary>' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + ' ' + esc(T.qc) + ' (' + it.qc.length + ')</summary><p>' + it.qc.map(esc).join(' · ') + '</p></details>' : '')
       + factsHtml(it) + altsHtml(it) + '<div class="cpx-tabs" role="tablist" aria-label="' + esc(T.tabsN) + '">' + tabs.map(function (x) { return '<button type="button" class="cpx-tab' + (x[0] === cur ? ' on' : '') + '" role="tab" id="cpt-' + it.id + '-' + x[0] + '" aria-controls="cpp-' + it.id + '-' + x[0] + '" aria-selected="' + (x[0] === cur) + '" tabindex="' + (x[0] === cur ? 0 : -1) + '" data-cpx-tab="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>'
       + tabs.map(function (x) { return '<div class="cpx-pane' + (x[0] === cur ? ' on' : '') + '" role="tabpanel" id="cpp-' + it.id + '-' + x[0] + '" aria-labelledby="cpt-' + it.id + '-' + x[0] + '" data-cpx-pane="' + x[0] + '">' + block(x[0] === 'image_prompt' && it.headline ? x[1] + ' - «' + it.headline + '»' : x[1], x[2], x[0], it, x[3]) + '</div>'; }).join('');
+    var cjb = (jobs[it.id] || {}).carousel || {}, one = C.canAi && cjb.done && !cjb.busy && ['draft', 'approved'].indexOf(it.status) >= 0; // إعادة شريحة وحدها بعد توليد الكاروسيل
     if ((it.carousel || []).length) h += '<details class="cpx-car"' + (det[it.id + ':cpx-car'] ? ' open' : '') + '><summary><span>' + esc(T.carL) + ' (' + it.carousel.length + ')</span>' + (C.canAi && ['draft', 'approved'].indexOf(it.status) >= 0 ? '<button type="button" data-gen1="carousel" class="cpx-link ms-auto">' + esc(T.genOne) + '</button>' : '') + '</summary><ol class="cpx-slides">'
-      + it.carousel.map(function (s, i) { return '<li><small>' + (i + 1) + ' · ' + esc(s.role) + '</small><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span></li>'; }).join('') + '</ol></details>';
+      + it.carousel.map(function (s, i) { return '<li><small>' + (i + 1) + ' · ' + esc(s.role) + '</small><b>' + esc(s.title) + '</b><span>' + esc(s.body) + '</span>' + (one ? '<button type="button" class="cpx-link" data-sl1="' + i + '" aria-label="' + esc(T.slOne + ' ' + (i + 1)) + '">↻ ' + esc(T.slOne) + '</button>' : '') + '</li>'; }).join('') + '</ol></details>';
     if (window.CPCard) h += CPCard.tools(it, { C: C, T: T, esc: esc, fmt: fmt, uic: uic, post: post, ask: ask, toast: toast, murl: murl, copy: copyText, root: list, reload: load, old: prevIds.indexOf(it.id) >= 0, set: function (id, o) { var x = items.find(function (i) { return i.id === id; }); if (x) Object.assign(x, o); return x; }, paint: paint });
     h += media + (canFold() ? '<button type="button" class="cpx-more" data-cpx-more aria-expanded="' + !fold + '">' + esc(fold ? T.unfold : T.fold) + '</button>' : '') + '</div></div><footer class="cpx-foot">';
     if (st === 'draft' || st === 'rejected') h += '<button type="button" data-st="approved" class="cpx-btn cpx-ok">✓ ' + esc(T.toBankOne) + '</button>';
@@ -531,6 +532,7 @@
         + (j.busy ? '<span class="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin"></span>' : bad ? '✕' : '✓') + ' ' + esc(lab) + (j.total > 1 ? ' ' + j.done + '/' + j.total : '') + ' · ' + esc(j.busy ? T.jBusy : bad ? T.jFail : T.jDone) + '</' + (can ? 'button' : 'span') + '>'; });
     var ms = it.media_ids || [], fm = it.fmt ? T['k' + it.fmt[0].toUpperCase() + it.fmt.slice(1)] : T.fmtText;
     var cj = js.carousel; if (cj && !cj.busy && cj.failed && cj.done && C.canAi && ['draft', 'approved'].indexOf(it.status) >= 0) chips += '<button type="button" data-slfix="' + cj.failed + '" class="cpx-slfix">↻ ' + esc(fmt(T.slFix, cj.failed)) + '</button>';
+    if (it.fmt === 'carousel' && ms.length > 1 && P) chips += '<a class="cpx-slfix" href="' + esc(location.pathname + '?p=content_plan&plan=' + P.id + '&export=pdf&item=' + it.id) + '" download>' + esc(T.slPdf) + '</a>';
     if (!chips && !ms.length) return '';
     var canLogo = ms.length && it.fmt && it.fmt !== 'video' && P && P.has_logo;
     var canTxt = ms.length && it.fmt === 'image';
@@ -559,7 +561,7 @@
   function selectable(i) { return i.linkedin != null && ['draft', 'approved', 'rejected'].indexOf(i.status) >= 0; }
   function visItems() { var v = items.filter(function (i) { return !filter || (filter === 'qc' ? (i.qc || []).length : i.status === filter); }); if (query) { var qq = query.toLowerCase(); v = v.filter(function (i) { return itemText(i).indexOf(qq) >= 0; }); } return v; }
   // ما سيُولَّد فعلًا: عدد المنشورات وعدد الصور (يستبعد المرفوض وما هو قيد التوليد)
-  function genPlan(ids, k) { var o = { n: 0, imgs: 0 }; ids.forEach(function (id) { var i = items.find(function (x) { return x.id === +id; }); if (!i || i.linkedin == null || ['draft', 'approved'].indexOf(i.status) < 0) return; if (((jobs[i.id] || {})[k] || {}).busy) return; var c = k === 'carousel' ? Math.min(5, (i.carousel || []).length) : 1; if (k === 'carousel' && c < 2) return; o.n++; o.imgs += c; }); return o; }
+  function genPlan(ids, k) { var o = { n: 0, imgs: 0 }; ids.forEach(function (id) { var i = items.find(function (x) { return x.id === +id; }); if (!i || i.linkedin == null || ['draft', 'approved'].indexOf(i.status) < 0) return; if (((jobs[i.id] || {})[k] || {}).busy) return; var c = k === 'carousel' ? Math.min(10, (i.carousel || []).length) : 1; if (k === 'carousel' && c < 2) return; o.n++; o.imgs += c; }); return o; }
   // أول توليد لعدة منشورات: نقترح نموذجًا واحدًا قبل البقية. الإغلاق لا يولّد شيئًا
   function askSample(msg, n, id) { return new Promise(function (res) { var d = document.createElement('dialog'), out = false, it = items.find(function (x) { return x.id === +id; }) || {}; d.className = 'w-[min(480px,92vw)] p-0 rounded-2xl border border-ink-200 bg-white text-ink-900 shadow-2xl'; d.setAttribute('aria-labelledby', 'smp-t');
     d.innerHTML = '<div class="p-6"><h3 id="smp-t" class="text-lg font-bold">' + esc(T.smpT) + '</h3><p class="text-sm text-ink-600 leading-7 mt-1">' + esc(fmt(T.smpH, it.seq)) + '</p><p class="text-xs text-ink-500 mt-3">' + esc(msg) + '</p><div class="flex flex-wrap gap-2 mt-5"><button type="button" class="btn-primary" data-v="one">' + esc(T.smpT) + '</button><button type="button" class="btn-ghost" data-v="all">' + esc(fmt(T.smpAll, n)) + '</button><button type="button" class="btn-ghost ms-auto" data-v="">' + esc(T.cancel) + '</button></div></div>';
@@ -638,6 +640,7 @@
     if (e.target.closest('[data-regen]')) { ask(T.regenAsk).then(function (ok) { if (!ok) return; act(null, { action: 'regen', id: id }, function (j) { paintProg(j); load(); loop(); }); }); return; }
     if (e.target.closest('[data-unregen]')) { act(e.target.closest('[data-unregen]'), { action: 'unregen', id: id }, load); return; }
     if ((b = e.target.closest('[data-refield]'))) { var fld = b.dataset.refield, ob = b.textContent; ask(T.reFieldAsk).then(function (okk) { if (!okk) return; b.textContent = '…'; b.style.pointerEvents = 'none'; post({ action: 'refield', id: id, field: fld }).then(function (j) { b.textContent = ob; b.style.pointerEvents = ''; if (!j.ok) return toast(j.error || T.err, 'error'); if (j.item) Object.assign(it, j.item); toast(T.saved); load(); }).catch(function () { b.textContent = ob; b.style.pointerEvents = ''; toast(T.offline, 'error'); }); }); return; }
+    if ((b = e.target.closest('[data-sl1]'))) { var sn = +b.dataset.sl1; ask(fmt(T.slOneA, sn + 1) + (P && P.imgPrice ? ' ' + fmt(T.estCost, (+P.imgPrice).toFixed(2)) : '')).then(function (ok) { if (!ok) return; post({ action: 'gen', ids: JSON.stringify([id]), kind: 'carousel', slide: sn }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); if (!j.n) return toast(T.genNone, 'info'); jobs = j.jobs.items || {}; load(); genLoop(); }).catch(failT()); }); return; }
     if ((b = e.target.closest('[data-slfix]'))) { ask(fmt(T.slAsk, b.dataset.slfix)).then(function (ok) { if (!ok) return; post({ action: 'gen', ids: JSON.stringify([id]), kind: 'carousel', part: 1 }).then(function (j) { if (!j.ok) return toast(j.error || T.err, 'error'); jobs = j.jobs.items || {}; load(); genLoop(); }).catch(failT()); }); return; }
     if ((b = e.target.closest('[data-useh]'))) { b.disabled = true; post({ action: 'save', id: id, rev: it.rev || '', f: JSON.stringify({ headline: b.dataset.useh }) }).then(function (j) { if (!j.ok) { b.disabled = false; return toast(j.error || T.err, 'error'); } Object.assign(it, j.item); paint(); toast(T.saved); load(); }).catch(function () { b.disabled = false; toast(T.offline, 'error'); }); return; }
     if ((b = e.target.closest('[data-edit]'))) {
