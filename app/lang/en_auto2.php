@@ -14051,4 +14051,6 @@ Here is your quote: %s
     "جارٍ التحديث" => "Updating",
     "لم يجد Apollo رقمًا" => "Apollo found no number",
     "لا يتسع الحقل لهذا النص. الحد الأقصى %s حرف." => "This text does not fit the field. The limit is %s characters.",
+    "إخفاء زر أنجزها لي" => "Hide the Do it for me button",
+    "إظهار زر أنجزها لي" => "Show the Do it for me button",
 ];
