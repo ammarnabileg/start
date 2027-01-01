@@ -63,7 +63,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 pub_queue_update($z, $body + ['reshuffleExisting' => false]); $again = !empty($_POST['reshuffle']) && !empty($body['active']);
                 log_activity('queue.update', $name . ' · ' . count($slots));
             } else {
-                pub_queue_create($z, $body);
+                if (!empty($_POST['setDefault']) && empty($body['active'])) throw new ZernioException(t('الطابور الأساسي يجب أن يكون مفعّلًا.'));
+                $had = array_map(function ($q) { return (string)$q['_id']; }, $all); pub_queue_create($z, $body);
+                if (!empty($_POST['setDefault']) && $all) try { // الإنشاء لا يقبل «الأساسي»: نضبطه بتعديل بعده
+                    foreach (pub_queues($z, $profileId) as $q) if (!in_array((string)$q['_id'], $had, true) && (string)($q['name'] ?? '') === $name) { pub_queue_update($z, $body + ['queueId' => (string)$q['_id'], 'setAsDefault' => true, 'reshuffleExisting' => false]); $isDef = true; break; }
+                    if (empty($isDef)) throw new RuntimeException('new queue not listed');
+                } catch (Throwable $ex) { error_log('queue default: ' . $ex->getMessage()); flash('error', t('أُنشئ الطابور، لكن لم نتمكن من جعله الأساسي. افتح تعديله واختر «اجعله الطابور الأساسي».')); }
                 log_activity('queue.create', $name . ' · ' . count($slots));
             }
             unset($_SESSION['q_old']); $to = url('queue');
@@ -115,8 +120,7 @@ if (($_GET['ajax'] ?? '') === 'wait') { // بعد ظهور الصفحة: كم م
                 $pv[$k][] = $dn[(int)$a->format('w')] . ' ' . $dt($a) . ' ' . pub_time($a) . ($a->format('YmdHi') === $b->format('YmdHi') ? '' : ' (' . t('%s بتوقيت الشركة', ($a->format('Ymd') === $b->format('Ymd') ? '' : $dn[(int)$b->format('w')] . ' ') . pub_time($b)) . ')'); }
             } catch (Throwable $ex) { $pv[$k] = null; } }
         foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $xn = $cut && $x['n'] ? t('أكثر من %s', $x['n']) : $x['n']; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
-            $r['q'][(string)$q['_id']] = ['c' => t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $xn), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t($cut ? 'منشورات تنتظر: %s. آخر ما قرأناه منها %s.' : 'منشورات تنتظر: %s. آخرها %s.', $xn, ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.'),
-                'del' => $x['n'] ? t('سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟', $nm, $xn) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm)]; }
+            $r['q'][(string)$q['_id']] = ['c' => $x['n'] ? t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $xn) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t($cut ? 'منشورات تنتظر: %s. آخر ما قرأناه منها %s.' : 'منشورات تنتظر: %s. آخرها %s.', $xn, ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.')]; }
     } catch (Throwable $ex) { error_log('queue wait: ' . $ex->getMessage()); }
     header('Content-Type: application/json; charset=utf-8'); exit(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
@@ -148,6 +152,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     if ($old && $old['id'] !== (string)($editing['_id'] ?? '')) $old = null;
     $copy = null; if ($isNew && !$old && is_string($_GET['copy'] ?? null)) foreach ($queues as $q) if ((string)$q['_id'] === $_GET['copy']) $copy = $q;
     $site = site_timezone(); $ftz = $editing ? $qTz($editing) : $site;
+    // ما يحدث فعلًا إن توقف الأساسي: تذهب المنشورات إلى أول طابور آخر مفعّل
+    $sub = pub_queue_ready(array_filter($queues, function ($q) { return empty($q['isDefault']); }));
+    $offMsg = $sub ? t('هذا هو الطابور الأساسي. إن أوقفته تذهب المنشورات الجديدة إلى الطابور «%s».', (string)($sub['name'] ?? '') !== '' ? (string)$sub['name'] : t('بلا اسم')) : t('هذا هو الطابور الأساسي، ولا يوجد طابور آخر مفعّل. إن أوقفته فلن تُقبل منشورات جديدة في الطابور.');
     $slotN = 0; $on = 0; foreach ($queues as $q) if (!isset($q['active']) || $q['active']) { $on++; $slotN += count((array)($q['slots'] ?? [])); }
     ?>
     <div class="ui-head">
@@ -173,6 +180,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     <?php if ($editing || $isNew):
         $slots = $old ? $old['slots'] : (array)($editing['slots'] ?? $copy['slots'] ?? []);
         if ($isNew && !$old && !$copy) $slots = !empty($_GET['suggest']) && $suggested ? array_map(function ($s) { return ['dayOfWeek' => $s['dow'], 'time' => sprintf('%02d:00', $s['hour'])]; }, $suggested) : [];
+        $cpTz = $copy && $qTz($copy) !== $site ? $qTz($copy) : ''; // النسخة على توقيت الشركة: ننقل الساعات فتبقى اللحظات نفسها
+        if ($cpTz !== '') { $sf = intdiv((new DateTime('now', new DateTimeZone($cpTz)))->getOffset() - (new DateTime('now', new DateTimeZone($site)))->getOffset(), 60);
+            $slots = array_map(function ($s) use ($sf) { if (!preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) return $s; $x = (((int)($s['dayOfWeek'] ?? 0) * 1440 + (int)$m[1] * 60 + (int)$m[2] - $sf) % 10080 + 10080) % 10080; return ['dayOfWeek' => intdiv($x, 1440), 'time' => sprintf('%02d:%02d', intdiv($x % 1440, 60), $x % 60)]; }, $slots); }
         $init = []; foreach ($slots as $s) if (preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) $init[] = [(int)($s['dayOfWeek'] ?? 0), sprintf('%02d:%s', $m[1], $m[2])];
         $work = array_values(array_filter(range(0, 6), function ($d) { return !in_array(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][$d], (array)cx('weekend'), true); }));
         ?>
@@ -195,7 +205,8 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <div class="flex flex-wrap items-center gap-2"><span class="label !mb-0 me-auto" id="qs-h"><?= e(t('المواعيد')) ?> <span class="font-normal text-ink-500"><?= e(pub_tz_label($ftz)) ?></span></span>
             <span id="qs-n" class="text-xs rounded-full bg-brand-50 text-brand-700 px-2.5 py-0.5" aria-live="polite"></span></div>
           <?php if ($ftz !== $site): ?><div class="mt-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-3"><?= e(t('هذا الطابور محفوظ على %s، وشركتك على %s.', pub_tz_label($ftz), pub_tz_label($site))) ?>
-            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= ($old['usetz'] ?? (bool)$editing) ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
+            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= !empty($old['usetz']) ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
+          <?php if ($cpTz !== ''): ?><p class="mt-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-800 text-sm p-3" role="status"><?= e(t('الطابور الأصلي على %s. حوّلنا مواعيده إلى %s، فتُنشر في اللحظات نفسها.', pub_tz_label($cpTz), pub_tz_label($site))) ?></p><?php endif; ?>
           <div class="flex flex-wrap items-center gap-1.5 mt-2">
             <span class="text-xs text-ink-500"><?= e(t('نماذج جاهزة:')) ?></span>
             <?php foreach (['3w' => t('3 مرات في الأسبوع'), 'daily' => t('كل يوم 7 مساءً'), 'work2' => t('أيام العمل مرتين'), 'clear' => t('امسح الكل')] as $k => $l): ?><button type="button" data-p="<?= $k ?>" class="chip text-xs <?= $k === 'clear' ? '!text-red-600' : '' ?>"><?= e($l) ?></button><?php endforeach; ?>
@@ -221,15 +232,15 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <div id="qs-inputs"></div>
         </div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1" <?= ($old['active'] ?? $editing['active'] ?? true) ? 'checked' : '' ?>> <span><?= e(t('الطابور مفعّل')) ?> <span class="text-xs text-ink-500"><?= e(t('المتوقف لا يستقبل منشورات جديدة.')) ?></span></span></label>
-        <?php if (!empty($editing['isDefault'])): ?><p id="qs-defoff" class="text-xs text-amber-800 !mt-1" role="status" hidden><?= e(t('هذا هو الطابور الأساسي. إن أوقفته فلن تُضاف المنشورات إلى الطابور إلا باختيار طابور آخر.')) ?></p><?php endif; ?>
+        <?php if (!empty($editing['isDefault'])): ?><p id="qs-defoff" class="text-xs text-amber-800 !mt-1" role="status" hidden><?= e($offMsg) ?></p><?php endif; ?>
         <?php if ($editing): ?>
           <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="reshuffle" value="1" class="mt-1" <?= !empty($old['reshuffle']) ? 'checked' : '' ?>> <span><?= e(t('أعد توزيع المنشورات المجدولة على المواعيد الجديدة')) ?> <span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيد نشرها. وإن لم تختره بقيت على مواعيدها الحالية.')) ?></span></span></label>
           <fieldset class="qs-scope ps-6 space-y-2 text-sm"><legend class="sr-only"><?= e(t('أي المنشورات نوزّع؟')) ?></legend>
             <label class="flex items-start gap-2"><input type="radio" name="scope" value="queue" class="mt-1" <?= ($old['scope'] ?? '') !== 'all' ? 'checked' : '' ?>> <span><?= e(t('منشورات الطابور فقط')) ?> <span class="block text-xs text-ink-500"><?= e(t('المنشورات التي أُضيفت بخيار «أضف إلى الطابور». وما جُدول لوقت محدد يبقى في وقته.')) ?></span></span></label>
             <label class="flex items-start gap-2"><input type="radio" name="scope" value="all" class="mt-1" <?= ($old['scope'] ?? '') === 'all' ? 'checked' : '' ?>> <span><?= e(t('كل المنشورات المجدولة')) ?> <span class="block text-xs text-ink-500"><?= e(t('حتى المجدولة لوقت محدد. تُنشر بترتيبها الحالي، منشور واحد في كل موعد، وقد يمتد الجدول أيامًا أكثر. لا يمكن التراجع.')) ?></span></span></label>
           </fieldset>
-          <?php if (empty($editing['isDefault'])): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1" <?= !empty($old['setDefault']) ? 'checked' : '' ?>> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
         <?php endif; ?>
+        <?php if ($editing ? empty($editing['isDefault']) : $queues): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1" <?= !empty($old['setDefault']) ? 'checked' : '' ?>> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
         <div class="flex gap-2">
           <button class="btn-primary" id="qs-save"><?= e(t('احفظ')) ?></button>
           <a href="<?= e(url('queue')) ?>" class="btn-ghost"><?= e(t('إلغاء')) ?></a>
@@ -298,13 +309,13 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <?php else: ?><p class="text-xs text-ink-500"><?= e(t('فعّل الطابور لتظهر مواعيده القادمة.')) ?></p><?php endif; ?>
           <div class="flex flex-wrap items-center gap-2 pt-2 q-act">
             <a class="btn-ghost text-sm" href="<?= e(url('queue', ['edit' => $qk])) ?>" aria-label="<?= e(t('عدّل الطابور %s', $qn)) ?>"><?= e(t('تعديل')) ?></a>
-            <form method="post" data-fx-reload<?= $act && !empty($q['isDefault']) ? ' data-confirm="' . e(t('هذا هو الطابور الأساسي. إن أوقفته فلن تُضاف المنشورات إلى الطابور إلا باختيار طابور آخر.')) . '"' : '' ?>>
+            <form method="post" data-fx-reload<?= $act && !empty($q['isDefault']) ? ' data-confirm="' . e($offMsg) . '"' : '' ?>>
               <?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="ver" value="<?= e(pub_queue_ver($q)) ?>"><input type="hidden" name="queueId" value="<?= e($qk) ?>">
               <button class="btn-ghost text-sm" aria-label="<?= e($act ? t('أوقف الطابور %s', $qn) : t('فعّل الطابور %s', $qn)) ?>"><?= e($act ? t('إيقاف') : t('تفعيل')) ?></button>
             </form>
             <a class="btn-ghost text-sm" href="<?= e(url('queue', ['new' => 1, 'copy' => $qk])) ?>" aria-label="<?= e(t('انسخ الطابور %s', $qn)) ?>"><?= e(t('نسخ')) ?></a>
             <?php if (empty($q['isDefault']) || count($queues) === 1): ?>
-            <form method="post" data-confirm="<?= e(t('سيُحذف الطابور «%s» نهائيًا. راجع بعده المنشورات المجدولة فيه من صفحة المنشورات. هل تتابع؟', $qn)) ?>">
+            <form method="post" data-qdel data-c="<?= e(t('سيُحذف الطابور «%s» نهائيًا. لم نعرف بعد كم منشورًا ينتظر فيه، فاختر ما يحدث لها إن وُجدت.', $qn)) ?>">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="ver" value="<?= e(pub_queue_ver($q)) ?>"><input type="hidden" name="queueId" value="<?= e($qk) ?>">
               <button class="text-sm text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg" aria-label="<?= e(t('احذف الطابور %s', $qn)) ?>"><?= e(t('حذف')) ?></button>
             </form>
@@ -321,9 +332,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
       function gsync() { var m = gf.elements.posts.value === 'move'; gs.hidden = !m; gs.disabled = !m; }
       gf.addEventListener('change', gsync); G.querySelector('[data-x]').onclick = function () { G.close(); };
       if (window.qDel) window.removeEventListener('submit', window.qDel, true); // إعادة رسم الصفحة لا تكرر المستمع
-      window.addEventListener('submit', window.qDel = function (e) { var f = e.target; if (!f.dataset.c || !G.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); // فيه منشورات تنتظر: يختار مصيرها قبل الحذف
-        gf.elements.ver.value = f.elements.ver.value; gf.elements.queueId.value = f.elements.queueId.value; G.querySelector('[data-c]').textContent = f.dataset.c; var n = 0;
+      window.addEventListener('submit', window.qDel = function (e) { var f = e.target, n0 = f.dataset.c0 === '1'; if (!f.hasAttribute('data-qdel') || !G.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); // النافذة نفسها دائمًا: يختار مصير المنشورات، إلا إن تأكد أن الطابور فارغ
+        gf.elements.ver.value = f.elements.ver.value; gf.elements.queueId.value = f.elements.queueId.value; G.querySelector('[data-c]').textContent = f.dataset.c; G.querySelector('fieldset').hidden = n0; var n = 0;
         [].forEach.call(gs.options, function (o) { o.hidden = o.disabled = o.value === f.elements.queueId.value; if (!o.hidden && !n++) gs.value = o.value; }); gf.querySelector('[value=move]').disabled = !n; gf.querySelector('[value=keep]').checked = true; gsync(); G.showModal(); }, true);
-      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); document.querySelectorAll('[data-qp]').forEach(function (x) { var q = j.q[x.dataset.qp]; fill(x, q ? q.pv : null); }); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P; a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-confirm] [value=delete]'); if (f) f = f.closest('form'); if (f) { f.setAttribute('data-confirm', q.del); if (q.n) f.dataset.c = q.c; } }); }).catch(bad); })();</script>
+      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); document.querySelectorAll('[data-qp]').forEach(function (x) { var q = j.q[x.dataset.qp]; fill(x, q ? q.pv : null); }); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P + (P.indexOf('?') < 0 ? '?' : '&') + 'queue=' + encodeURIComponent(x.dataset.qw); a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-qdel]'); if (f) { f.dataset.c = q.c; f.dataset.c0 = q.n ? '' : '1'; } }); }).catch(bad); })();</script>
     <?php
 }, ['hideTitle' => true]);

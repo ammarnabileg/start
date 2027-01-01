@@ -130,7 +130,7 @@
     var cn = document.getElementById('cb-cnt'); if (cn) cn.textContent = fmt(T.cnt, total); kpi(); bars(); }
   function ids() { return Object.keys(sel).sort(function (a, b) { return sel[a] - sel[b]; }).map(Number); }
   function hid() { var v = {}; items.forEach(function (x) { v[x.id] = 1; }); return ids().filter(function (k) { return !v[k]; }).length; }
-  function bars() { var n = ids().length, hn = hid(); ids().forEach(function (k) { var o = byId(k); if (o) keep[k] = o; }); bar.classList.toggle('hidden', !n); document.body.classList.toggle('cb-has-bar', !!n); if (!n) wide(false); $('#cb-n').textContent = hn ? fmt(T.selHid, n, hn) : fmt(T.sel, n); $('#cb-go').textContent = fmt(T.confirm, n); if (!n) $('#cb-sch').classList.add('hidden'); clearTimeout(pvTm); pvTm = setTimeout(prevT, 300); var ab = document.getElementById('cb-all'); if (ab) { var tot = total, v = vis(); ab.textContent = (v.length && v.every(function (x) { return sel[x.id]; })) ? T.clearSel : tot > v.length ? fmt(T.allShown, v.length) : T.all; } }
+  function bars() { var n = ids().length, hn = hid(); ids().forEach(function (k) { var o = byId(k); if (o) keep[k] = o; }); bar.classList.toggle('hidden', !n); document.body.classList.toggle('cb-has-bar', !!n); if (!n) wide(false); else qLoad(); $('#cb-n').textContent = hn ? fmt(T.selHid, n, hn) : fmt(T.sel, n); $('#cb-go').textContent = fmt(T.confirm, n); if (!n) $('#cb-sch').classList.add('hidden'); clearTimeout(pvTm); pvTm = setTimeout(prevT, 300); var ab = document.getElementById('cb-all'); if (ab) { var tot = total, v = vis(); ab.textContent = (v.length && v.every(function (x) { return sel[x.id]; })) ? T.clearSel : tot > v.length ? fmt(T.allShown, v.length) : T.all; } }
   if (/^#q=/.test(location.hash) && $('#cb-q')) { try { $('#cb-q').value = decodeURIComponent(location.hash.slice(3)); } catch (e) {} setTimeout(function () { pull(); }, 0); } // قادم من البحث السريع
   ['cb-plan', 'cb-q', 'cb-type', 'cb-sort'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener(id === 'cb-q' ? 'input' : 'change', function () { clearTimeout(pull.t); pull.t = setTimeout(function () { pull(); }, id === 'cb-q' ? 300 : 0); }); });
   $$('button[data-kf]').forEach(function (b) { b.addEventListener('click', function () { if (!b.dataset.kf) ['cb-q', 'cb-plan'].forEach(function (k) { var el = document.getElementById(k); if (el) el.value = ''; }); $('#cb-type').value = $('#cb-type').value === b.dataset.kf ? '' : b.dataset.kf; pull(); }); });
@@ -195,6 +195,10 @@
   function poBad() { var v = poVals(), d = pos().find(function (x) { return x.dataset.pf === 'tiktok' && (!v[x.dataset.po].privacy || !v[x.dataset.po].consent); }); if (!d) return false; var p = !v[d.dataset.po].privacy; wide(true); toast(p ? T.ttP : T.ttC, 'error'); $('[data-k=' + (p ? 'privacy' : 'consent') + ']', d).focus(); return true; }
   $$('.cb-acc').forEach(function (x) { x.addEventListener('change', poShow); }); poShow();
   function isBlack(s) { var d = new Date(s.slice(0, 16)).getDay(), hm = s.slice(11, 16); return (C.black || []).some(function (b) { var ds = (b.days || []).map(Number), on = ds.indexOf(d) > -1; return b.from < b.to ? on && hm >= b.from && hm < b.to : b.from > b.to && ((on && hm >= b.from) || (ds.indexOf((d + 6) % 7) > -1 && hm < b.to)); }); }
+  // الطوابير المتاحة تُقرأ مرة عند أول تحديد. طابور واحد: لا سؤال
+  var qs = null, qBox = $('#cb-qsel'), qSel = qBox && $('select', qBox);
+  function qLoad() { if (qs || !C.qurl || !qSel) return Promise.resolve(); if (qLoad.p) return qLoad.p; return qLoad.p = fetch(C.qurl, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) { qLoad.p = null; return; } qs = j.qs || []; qSel.textContent = ''; qs.forEach(function (q) { qSel.add(new Option(q.def ? fmt(T.qDef, q.n) : q.n, q.id)); }); qBox.classList.toggle('hidden', qs.length < 2); }).catch(function () { qLoad.p = null; }); }
+  function qNow() { return (qs || []).find(function (q) { return q.id === qSel.value; }); }
   function run(type, times) {
     var a = accs(), list2 = ids(); if (!a.length) return toast(T.noAcc, 'error');
     $$('button', bar).forEach(function (b) { b.disabled = true; });
@@ -202,7 +206,7 @@
     // ثلاث دفعات معًا على الأكثر، وكل دفعة خمسة. الطابور دفعة بعد أخرى ليبقى الترتيب. انقطاع دفعة: ما أُرسل محفوظ، ونتيجتها وحدها مجهولة، ولا تبدأ دفعة بعدها
     var at = 0, sent = 0, stop = false, leave = function (e) { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', leave);
     function part() { if (stop || at >= tot) return Promise.resolve(); var k = at, one = list2.slice(k, k + 5); at += 5;
-      return post({ action: 'publish', type: type, ids: JSON.stringify(one), accounts: JSON.stringify(a), opt: JSON.stringify(poVals()), times: JSON.stringify(tm.slice(k, k + 5)) }).then(function (j) { sent += one.length; if (!j.ok) { stop = true; all.err = j.error; return; } all.results = all.results.concat(j.results || []); if (tot > 5) toast(sent + ' / ' + tot, 'info'); return part(); }, function () { stop = true; all.net = (all.net || 0) + one.length; all.maybe = (all.maybe || []).concat(one); }); }
+      return post({ action: 'publish', type: type, ids: JSON.stringify(one), accounts: JSON.stringify(a), opt: JSON.stringify(poVals()), queue: type === 'queue' && qs && qs.length > 1 ? qSel.value : '', times: JSON.stringify(tm.slice(k, k + 5)) }).then(function (j) { sent += one.length; if (!j.ok) { stop = true; all.err = j.error; return; } all.results = all.results.concat(j.results || []); if (tot > 5) toast(sent + ' / ' + tot, 'info'); return part(); }, function () { stop = true; all.net = (all.net || 0) + one.length; all.maybe = (all.maybe || []).concat(one); }); }
     return Promise.all(type === 'queue' ? [part()] : [part(), part(), part()]).then(function () { return all; }).then(function (j) {
       window.removeEventListener('beforeunload', leave); if (j.err && !j.results.length && !j.net) j = { ok: false, error: j.err };
       $$('button', bar).forEach(function (b) { b.disabled = false; });
@@ -234,7 +238,7 @@
     if (poBad()) return;
     var pre = [longNote(d === 'queue').trim()].concat(warns()).filter(Boolean).join('\n\n'); if (pre) pre += '\n\n';
     if (d === 'now') return ask(pre + fmt(T.askNow, ids().length, accNames())).then(function (ok) { if (ok) run('now'); });
-    if (d === 'queue') return ask(pre + fmt(T.askQueue, ids().length, accNames())).then(function (ok) { if (ok) run('queue'); });
+    if (d === 'queue') return qLoad().then(function () { var q = qNow(); return ask(pre + (q && q.blk ? fmt(T.qBlk, q.n, q.blk) + '\n\n' : '') + fmt(T.askQueue, ids().length, accNames()) + (q && qs.length > 1 ? '\n' + fmt(T.qTo, q.n) : '')); }).then(function (ok) { if (ok) run('queue'); });
   });
   $$('[name=cbm]').forEach(function (r) { r.addEventListener('change', function () { $$('.cb-spread').forEach(function (x) { x.classList.toggle('hidden', mode() !== 'spread'); }); $$('.cb-fillh').forEach(function (x) { x.classList.toggle('hidden', mode() !== 'fill'); }); $('#cb-prev').textContent = ''; prevT(); }); });
   function mode() { return ($$('[name=cbm]').find(function (r) { return r.checked; }) || {}).value; }

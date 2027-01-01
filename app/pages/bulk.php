@@ -388,6 +388,8 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <span class="block text-xs text-ink-500 mt-0.5"><?= e($needAp ? t('يُرسل كل سطر سليم إلى المدير للموافقة، ثم يُزال من الجدول.') : t('يُجدول كل سطر سليم أو يُنشر، ثم يُزال من الجدول حتى لا يتكرر.')) ?></span></span></label>
             </div>
             <label id="bk-tt" class="hidden flex items-start gap-2 rounded-xl border border-ink-200 p-3 text-sm cursor-pointer"><input type="checkbox" id="bk-tt-ok" class="mt-1"><span><?= e(t('راجعت محتوى أسطر تيك توك، وأوافق على نشره للجميع مع السماح بالتعليقات والديو والاستيتش، وأؤكد حقي في استخدام الموسيقى والصور.')) ?></span></label>
+            <?php $bkD = array_filter(['youtube' => t('يوتيوب: يُنشر الفيديو عامًّا للكل، وغير مخصص للأطفال.'), 'tiktok' => t('تيك توك: يُنشر للكل، مع السماح بالتعليقات والديو والاستيتش.'), 'pinterest' => t('بنترست: يُحفظ في أول لوحة في الحساب.')], function ($k) use ($allPl) { return in_array($k, $allPl, true); }, ARRAY_FILTER_USE_KEY);
+            if ($bkD): ?><div class="rounded-xl bg-ink-50 p-3 text-xs text-ink-700" id="bk-defs"><b><?= e(t('إعدادات ثابتة في الرفع بالجملة:')) ?></b><ul class="mt-1 space-y-0.5"><?php foreach ($bkD as $x): ?><li><?= e($x) ?></li><?php endforeach; ?></ul><p class="mt-1 text-ink-500"><?= e(t('لإعدادات مختلفة أنشئ المنشور من «منشور جديد».')) ?></p></div><?php endif; ?>
             <div class="flex flex-wrap items-center gap-3">
               <button class="btn-primary" id="bk-go"><?= e(t('ابدأ')) ?></button>
               <span id="bk-go-hint" class="text-xs text-ink-500"></span>

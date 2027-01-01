@@ -1056,7 +1056,7 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode, array $
     if (!empty($p['mediaItems'])) { foreach ($p['platforms'] as &$pl) if (!empty($pl['platformSpecificData']['threadItems'])) $pl['platformSpecificData']['threadItems'][0]['mediaItems'] = array_slice($p['mediaItems'], 0, 4); unset($pl); }
     if ($mode['type'] === 'now' && in_array('video', array_column($p['mediaItems'] ?? [], 'type'), true)) $p['scheduledFor'] = (new DateTime('now +1 minute', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'); // معالجة الفيديو تطول: بعد دقيقة وفي الخلفية، كصفحة «منشور جديد»
     elseif ($mode['type'] === 'now') $p['publishNow'] = true;
-    elseif ($mode['type'] === 'queue') pub_queue_use($z, $p, current_profile_id($z));
+    elseif ($mode['type'] === 'queue') pub_queue_use($z, $p, current_profile_id($z), (string)($mode['q'] ?? ''));
     else $p['scheduledFor'] = $mode['at'];
     return $p;
 }
@@ -1179,7 +1179,7 @@ function cpl_take(Zernio $z, int $id, string $type, string $at, callable $send, 
 }
 
 /** ينشر/يجدول/يطابر مجموعة عناصر من المخزون (المعتمد فقط). at: لكل عنصر وقت محلي Y-m-d\TH:i:s لو جدولة */
-function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null, array $opt = []): array
+function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null, array $opt = [], string $queue = ''): array
 {
     $used = []; if (!in_array($type, ['now', 'queue', 'schedule'], true)) throw new KeyNote('طلب غير صحيح.');
     $byId = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $byId[(string)$a['_id']] = $a;
@@ -1192,12 +1192,12 @@ function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $
         $id = (int)$id; if (isset($seen[$id])) continue; $seen[$id] = 1;
         try {
             // القفل + إعادة قراءة الحالة جواه: تبويبين أو مستخدمين مايقدروش ينشروا نفس المنشور مرتين
-            $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz, $opt) {
+            $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz, $opt, $queue) {
                 $it = cpl_item($id); if (!$it || $it['status'] !== 'approved') return ['id' => $id, 'ok' => false, 'gone' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? 1 : 0, 'error' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') : t('العنصر غير معتمد.')];
                 $at = $type === 'schedule' ? (string)($times[$i] ?? '') : '';
                 if ($type === 'schedule') { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz); if (!$d || $d->format('Y-m-d\TH:i:s') !== $at) throw new KeyNote('الموعد غير صحيح.'); if ($d <= new DateTime('now', $tz)) throw new KeyNote('اختر موعدًا في المستقبل.'); }
                 cpl_check_publish($it, $accs);
-                $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at], $opt); cpl_validate($z, $pay);
+                $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at, 'q' => $queue], $opt); cpl_validate($z, $pay);
                 if (!cpl_prev_clear($z, $it)) return ['id' => $id, 'ok' => false, 'gone' => 1, 'error' => t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.')];
                 try { $c = ps_create($z, $pay, $type === 'now' && !empty($pay['scheduledFor'])); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if (!ps_sure_fail($e)) throw new KeyNote('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.'); throw $e; }
                 $o = cpl_outcome($c, $type); $new = $o['new']; $st = $o['st']; $note = $o['note'];
@@ -1206,7 +1206,7 @@ function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $
                     $ex = new KeyNote('رفضت المنصة المنشور.'); $ex->note = $note; throw $ex;
                 }
                 db()->prepare('UPDATE cp_items SET status = ?, post_id = ?, scheduled_at = ?, pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([$st, $new !== '' ? $new : null, $at !== '' ? str_replace('T', ' ', $at) : null, $note, $id, (int)ws('id')]);
-                log_activity('content_bank.' . $type, '#' . $id . ' ' . mb_substr((string)($it['topic']['title'] ?? ''), 0, 80) . ($at !== '' ? ' @ ' . $at : ''));
+                log_activity('content_bank.' . $type, json_encode(['v' => 2, 'mode' => $type, 'id' => $new, 'item' => $id, 'plat' => array_values(array_unique(array_column($pay['platforms'], 'platform'))), 'n' => count($pay['platforms']), 'text' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)$it['linkedin'])), 0, 160), 'at' => $at, 'media' => count($pay['mediaItems'] ?? [])], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                 return ['id' => $id, 'ok' => true, 'status' => $st] + ($note !== null ? ['warn' => note_text($note)] : []);
             }, 0);
         } catch (Throwable $e) {
