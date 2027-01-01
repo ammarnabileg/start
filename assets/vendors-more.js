@@ -255,9 +255,12 @@
     J0 = J; });
   // بنود طلب بدأ من شركات محددة: كل بند جديد يبدأ بها مختارة
   function preSel() { if (!J.pre) return; stamp(); J.items.forEach(function (it) { if (sel[it.uid] || !it.fresh) return; sel[it.uid] = {}; J.pre.forEach(function (v) { sel[it.uid][v.id] = true; }); }); }
-  window.vdRfqWith = function (ids) { if (busy) return; if (ids.length > 100 && window.fxToast) fxToast(T('يصل طلب التسعير إلى 100 شركة في المرة الواحدة، فاخترنا أول 100.'), 'info');
+  window.vdRfqWith = function (ids, pf) { if (busy) return; if (ids.length > 100 && window.fxToast) fxToast(T('يصل طلب التسعير إلى 100 شركة في المرة الواحدة، فاخترنا أول 100.'), 'info');
     post({ action: 'rfq_find', ids: ids.slice(0, 100).join(',') }).then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || T('حدثت مشكلة.')); reset(); if (!d.open) d.showModal(); up.hidden = true; res.hidden = false; d.classList.add('rfq-wide');
-      J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: '', tok: '', nv: 0, pre: j.items.map(function (v) { v.mine = 1; return v; }), items: [{ item: '', qty: '', spec: '', services: [], vendors: JSON.parse(JSON.stringify(j.items)), edit: true, fresh: true }] }; sel = {}; preSel(); drawItems(); J0 = J; }).catch(function (e) { if (window.fxToast) fxToast(e.message, 'error'); }); };
+      J = { o: { title: '', client: '', deadline: '' }, title: '', client: '', deadline: '', file: '', tok: '', nv: 0, pre: j.items.map(function (v) { v.mine = 1; return v; }), items: [{ item: '', qty: '', spec: '', services: [], vendors: JSON.parse(JSON.stringify(j.items)), edit: true, fresh: true }] }; sel = {};
+      /* بنود جاهزة من «أنجزها لي»: كل بند مع من يقدم خدمته من الشركات المختارة */
+      if (pf && pf.items && pf.items.length) { J.title = pf.title || ''; J.client = pf.client || ''; J.deadline = pf.deadline || ''; J.nv = j.items.length; J.items = pf.items.map(function (x) { var s = (x.services || []).map(function (q) { return q.toLowerCase(); }), v = j.items.filter(function (c) { return (c.svc || []).some(function (q) { return s.indexOf(String(q).toLowerCase()) >= 0; }); }); return { item: x.item, qty: x.qty || '', spec: x.spec || '', services: x.services || [], vendors: JSON.parse(JSON.stringify(v.length ? v : j.items)) }; }); stamp(); J.items.forEach(function (it) { sel[it.uid] = {}; it.vendors.forEach(function (c) { sel[it.uid][c.id] = true; }); }); drawItems(); J0 = J; return; }
+      preSel(); drawItems(); J0 = J; }).catch(function (e) { if (window.fxToast) fxToast(e.message, 'error'); }); };
   nx.addEventListener('click', function () {
     if (!f.files[0]) return; nx.disabled = true; up.hidden = true; res.hidden = false; d.classList.add('rfq-wide'); setStep(1); var g0 = gen;
     var file = f.files[0];
