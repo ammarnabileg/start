@@ -21,8 +21,7 @@ function cst_layout(array $o, array $tv, string $head, int $raw): string
 function cst_keep_doc(int $id): void
 {
     $q = db()->prepare('SELECT design_doc, design_doc_hist FROM cp_items WHERE id = ?'); $q->execute([$id]); $r = $q->fetch(); $d = trim((string)($r['design_doc'] ?? '')); if ($d === '') return;
-    $h = json_decode((string)($r['design_doc_hist'] ?? ''), true) ?: []; array_unshift($h, ['t' => time(), 'doc' => $d]);
-    db()->prepare('UPDATE cp_items SET design_doc_hist = ? WHERE id = ?')->execute([json_encode(array_slice($h, 0, 8), JSON_UNESCAPED_UNICODE), $id]);
+    db()->prepare('UPDATE cp_items SET design_doc_hist = ? WHERE id = ?')->execute([cpl_doc_hist($d, $r['design_doc_hist'] ?? null), $id]);
 }
 
 /** تغيّر العنوان بعد توليد الصورة: يُطبع من جديد حين نكتبه نحن، وإلا يُنبَّه المستخدم */

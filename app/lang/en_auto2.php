@@ -14557,4 +14557,7 @@ Here is your quote: %s
     "موعد النشر مضى. اختر موعدًا في المستقبل." => "The publishing time has passed. Choose a time in the future.",
     "لم نجد المنشور أو الحساب على المنصة. ربما حُذف." => "The post or account was not found on the platform. It may have been deleted.",
     "المنصة لا تستجيب الآن. أعد المحاولة بعد دقائق." => "The platform is not responding right now. Try again in a few minutes.",
+    "انقطع رد النموذج %s لطول النص." => "The reply from model %s was cut because the text was long.",
+    "انقطع رد النموذج %s لطول النص. نعيد المحاولة بحد أعلى للأقسام الباقية: %s." => "The reply from model %s was cut because the text was long. Trying again with a higher limit for the remaining sections: %s.",
+    'المعروض %1$s من %2$s' => 'Showing %1$s of %2$s',
 ];
