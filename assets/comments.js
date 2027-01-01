@@ -142,7 +142,7 @@
     if (b.__busy) return; b.__busy = true; var was = b.getAttribute('aria-pressed') === 'true', wr = b.dataset.r, n = +b.dataset.n || 0;
     lkDraw(b, on, r, Math.max(on ? 1 : 0, n + (on ? 1 : 0) - (was ? 1 : 0))); if (on) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     var d = { action: 'c_like', ids: [b.closest('.cm-item').dataset.id], on: on ? 1 : 0, r: r }; if (b.dataset.cid) d.cid = b.dataset.cid; if (b.dataset.uri) d.uri = b.dataset.uri;
-    post(d).then(function (x) { if (!x || !x.ok) throw x || {}; }).catch(function (x) { lkDraw(b, was, wr || 'LIKE', n); toast(x && x.error || LK.err, true); }).then(function () { b.__busy = false; });
+    post(d).then(function (x) { if (!x || !x.ok) throw x || {}; }).catch(function (x) { if (x && typeof x.on === 'boolean') lkDraw(b, x.on, x.r || 'LIKE', Math.max(0, n - (was && !x.on ? 1 : 0))); else lkDraw(b, was, wr || 'LIKE', n); toast(x && x.error || LK.err, true); }).then(function () { b.__busy = false; });
   }
   function lkClose(back) { if (!menu) return; var b = menu.b; menu.remove(); menu = null; if (back && b.isConnected) b.focus(); }
   function lkMenu(b) {

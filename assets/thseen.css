@@ -4686,3 +4686,41 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 .cm-av:has(>img){position:relative}.cm-av:has(>img)::before{content:attr(data-l);position:absolute;top:0;inset-inline-start:0;width:2.25rem;height:2.25rem;border-radius:50%;display:grid;place-items:center;font-weight:700;background:rgb(var(--brand-50));color:rgb(var(--brand-700))}.cm-av>img{position:relative;background:none!important}
 #cmx>aside>img{aspect-ratio:auto!important;height:auto;max-height:20rem;object-fit:contain!important;flex:none}
 .cm-av{width:2.25rem;height:2.25rem;flex:none}.cm-av>img{display:block;width:100%!important;height:100%!important}
+
+/* زر «أنجزها لي»: شريطه المحجوز في البريد وTeams، ويختفي ما دامت لوحة المساعد أو المحادثة تملأ شاشة الجوال */
+.pg-l .pg:not(.on){left:var(--pgl,50%)}.pg-l .ta-l{padding-bottom:3.6rem}.pg-l #mi .mb-nav .ms-bt{padding-bottom:3.6rem}
+@media(max-width:1023px){html:has(#cp[aria-hidden=false]) .pg:not(.on){display:none}}
+@media(max-width:899px){html:has(.ta.on) .pg:not(.on){display:none}}
+/* تبويب الأدوار، وضع العرض فقط: المتصفح يبهت علامة الصح في الخانة المقفلة حتى تختفي، فنرسمها نحن */
+.rl-p>input:disabled{appearance:none;-webkit-appearance:none;border:1px solid rgb(var(--ink-300));border-radius:4px;background:rgb(var(--ink-100))}
+.rl-p>input:disabled:checked{border-color:#078248;background:#078248 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center/14px no-repeat!important}
+.rl-ro-on .rl-all{visibility:hidden}.rl-ro-on .rl-p>span>.rl-no{display:none}
+
+/* فرع Google: رسالة الخطأ بجانب حقلها، وصف اليوم الخاص على الهاتف */
+.gl-msg{margin-top:.35rem;overflow-wrap:anywhere}.gl-err{border-color:#dc2626!important}
+.gl-day>.gl-msg,.gl-sp>.gl-msg{flex-basis:100%;order:8;margin-top:0}.gl-row>.gl-msg{grid-column:1/-1;order:9;margin-top:0}
+.gl-act>.gl-msg{flex-basis:100%;order:8;margin-top:0}
+.dark .gl-msg{color:#fca5a5!important}
+@media (max-width:640px){.gl-sp>input[type=date]{order:0}.gl-sp>label{order:0}.gl-sp>.gl-sp-del{order:1}.gl-sp>input[type=time],.gl-sp>span:not(.gl-sp-end){order:2}.gl-sp>.gl-sp-end{order:3;flex-basis:100%}}
+@media (max-width:640px){#gl-dirty{padding-inline:12px}#gl-dirty>div{border-radius:18px;padding-inline-start:14px}#gl-dirty button{white-space:nowrap;flex-shrink:0;min-height:40px}#gl-dirty-t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px}}
+
+/* على الشاشات الصغيرة: لا يغطي شريط البريد لوحة المساعد، ولا يغطي زر المساعد الدائري شريط التحديد في الموردين أو خانة الكتابة في Teams */
+@media(max-width:999px){html:has(#cp[aria-hidden=false]) #mi .mb-bb{display:none}}
+@media(max-width:1023px){body:has(#vd .mk-bar-on) #cp-fab,body:has(.ta.on) #cp-fab{display:none}}
+
+/* التحليلات: الرسم وبجانبه صحة الحساب، وحالات فارغة قصيرة، وهيكل أول تحميل */
+.an-two{display:grid;gap:1.25rem;align-items:stretch}.an-two[hidden]{display:none}.an-two>*{min-width:0}
+@media(min-width:1024px){.an-two{grid-template-columns:minmax(0,1fr) minmax(17rem,21rem)}}
+.anh{display:flex;flex-direction:column;gap:1rem}.anh details>summary{list-style:none}
+.an-xs{display:grid;gap:1.25rem}.an-xs>*{min-width:0;margin:0}@media(min-width:1024px){.an-xs{grid-template-columns:repeat(2,minmax(0,1fr))}.an-xs>:only-child,.an-xs>:last-child:nth-child(odd){grid-column:1/-1}}
+.anp .card>.ds-state,.anp .card div>.ds-state{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.75rem;align-items:center;justify-items:start;text-align:start;padding:.8rem 1rem;min-height:0;gap:.1rem .75rem}
+.anp .card .ds-state .ds-state-ico{grid-row:1/span 2;width:2.25rem;height:2.25rem;margin:0;border-radius:10px}.anp .card .ds-state .ds-state-ico svg{width:1.1rem;height:1.1rem}
+.anp .card .ds-state .ds-state-title{font-size:.875rem;font-weight:600;align-self:center}.anp .card .ds-state .ds-state-title:nth-child(2):last-child{grid-row:1/span 2}.anp .card .ds-state .ds-state-text{font-size:.8rem;max-width:none}.anp .card .ds-state .ds-state-actions{grid-column:2;justify-content:flex-start;margin-top:.4rem}
+.anx-first{border:0;padding:0}.anx-skel-o>span{display:grid;grid-template-columns:repeat(6,1fr);gap:.75rem}.anx-skel-o>span i{height:116px}.anx-skel-o>i{height:300px}.anx-skel-o>i:last-child{height:180px}
+@media(max-width:1279px){.anx-skel-o>span{grid-template-columns:repeat(3,1fr)}}@media(max-width:1023px){.anx-skel-o>span{grid-template-columns:repeat(2,1fr)}}
+.anx-sec .anx-body .anx-skel{min-height:20rem;align-content:start}
+#an-fresh{white-space:nowrap}#an-fresh.on svg{animation:anfr 1s linear infinite}@keyframes anfr{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#an-fresh.on svg{animation:none}}
+.an-picks{display:flex;gap:.4rem;overflow-x:auto;scrollbar-width:none;margin-bottom:1rem;padding:2px}.an-picks button{display:inline-flex;align-items:center;gap:.4rem;flex:none;max-width:14rem;min-height:2.25rem;padding:.35rem .8rem;border:1px solid rgb(var(--ink-200));border-radius:999px;font-size:.8rem;font-weight:600;color:rgb(var(--ink-700))}.an-picks button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.an-picks button:hover{background:rgb(var(--ink-50))}.an-picks button[aria-pressed=true]{border-color:rgb(var(--brand-600));background:rgb(var(--brand-50));color:rgb(var(--brand-700))}
+@media(max-width:767px){.an-picks button{min-height:2.75rem}}
+@media(min-width:1024px){.anh ul{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:767px){#an-fresh{order:9}}

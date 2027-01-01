@@ -319,10 +319,39 @@
   /* ================= التعديلات اللي مش محفوظة ================= */
   var dirty = [], submitting = false, bar = $('#gl-dirty');
   function title(frm) { var h = $('h2', frm); return h ? h.textContent : ''; }
+  // روابط الحجز لكل منها نموذج صغير: ما كُتب فيها ولم يُحفظ، بمعرّف الرابط، و+ للرابط الجديد
+  var drafts = {}, sep = document.documentElement.lang === 'en' ? ', ' : '، ';
+  function pend() { return dirty.concat(F.actions && Object.keys(drafts).length ? [F.actions] : []); }
   function paintDirty() {
-    bar.style.display = dirty.length ? '' : 'none'; $('#gl-main').style.paddingBottom = dirty.length ? '5rem' : ''; $('#gl-dirty-save').style.display = dirty.length === 1 ? '' : 'none';
-    $('#gl-dirty-t').textContent = f(S.dirtyN, dirty.map(title).join('، '));
+    var l = pend(); bar.style.display = l.length ? '' : 'none'; $('#gl-main').style.paddingBottom = l.length ? '5rem' : ''; $('#gl-dirty-save').style.display = l.length === 1 && dirty.length ? '' : 'none';
+    $('#gl-dirty-t').textContent = f(S.dirtyN, l.map(title).join(sep));
   }
+  /* ================= رسالة الخطأ بجانب حقلها ================= */
+  var errN = 0;
+  function unmark(inp) { var m = inp.glMsg; if (!m) return; m.remove(); inp.glMsg = null; inp.removeAttribute('aria-invalid'); inp.removeAttribute('aria-describedby'); inp.classList.remove('gl-err'); }
+  function mark(inp, msg) {
+    unmark(inp); var box = inp.closest('.gl-day,.gl-sp,.gl-row'), m = el('p', 'gl-msg text-xs text-red-700'), at = inp;
+    m.id = 'gl-e' + (++errN); m.setAttribute('role', 'alert'); m.textContent = msg;
+    if (box) box.appendChild(m); // السطر كله مجموعة واحدة
+    else { if (inp.name === 'currency') at = inp.closest('label').parentNode; else if (inp.name === 'uri' || inp.name === 'type') at = inp.form; else if (inp.nextElementSibling && inp.nextElementSibling.classList.contains('phone-st')) at = inp.nextElementSibling; at.insertAdjacentElement('afterend', m); }
+    inp.glMsg = m; inp.classList.add('gl-err'); inp.setAttribute('aria-invalid', 'true'); inp.setAttribute('aria-describedby', m.id);
+    // أي تعديل في الحقل أو في سطره يزيل الرسالة
+    var z = box || inp, off = function () { unmark(inp); z.removeEventListener('input', off); z.removeEventListener('change', off); z.removeEventListener('click', offB); }, offB = function (e) { if (e.target.closest('button')) off(); }; z.addEventListener('input', off); z.addEventListener('change', off); if (box) z.addEventListener('click', offB);
+    (box || inp).scrollIntoView({ block: 'center' }); inp.focus({ preventScroll: true });
+  }
+  function field(frm, name) { return name ? $$('[name]', frm).filter(function (x) { return x.name === name && x.type !== 'hidden' && !x.disabled; })[0] : null; }
+  // ما يرفضه المتصفح قبل الإرسال (رابط ناقص أو رمز عملة) يظهر بالطريقة نفسها، والتركيز على أول حقل
+  $('#gl-main').addEventListener('invalid', function (e) {
+    var x = e.target; if (x.type === 'hidden' || !x.form) return; e.preventDefault();
+    if (x.form.glInv) return; x.form.glInv = 1; setTimeout(function () { x.form.glInv = 0; }, 0); mark(x, x.validationMessage);
+  }, true);
+  // نص صندوق التعارض، مشترك بين الأقسام والروابط
+  function clashBox(c) {
+    var x = el('div', 'gl-clash rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-sm', '<p class="font-bold">' + esc(S.clashT) + '</p><p class="mt-1">' + (c.by ? esc(f(S.clashBy, c.by)) + ' ' : '') + esc(S.clashP) + '</p><div class="font-medium mt-3 mb-1">' + esc(S.nowG) + '</div><div class="whitespace-pre-wrap break-words max-h-48 overflow-y-auto text-xs" tabindex="0" dir="auto">' + esc(c.now) + '</div>');
+    var r = el('div', 'flex flex-wrap gap-2 mt-3'); x.glM = btn('btn-primary !py-1.5', esc(S.mine)); x.glT = btn('btn-ghost !py-1.5', esc(S.theirs)); r.appendChild(x.glM); r.appendChild(x.glT); x.appendChild(r);
+    x.setAttribute('role', 'alert'); x.tabIndex = -1; return x;
+  }
+  function showBox(x) { x.scrollIntoView({ block: 'center', behavior: 'smooth' }); x.focus({ preventScroll: true }); } // لا نركز زر الاستبدال: Enter زائدة لا تمحو عمل الزميل
   function clean(frm) { var i = dirty.indexOf(frm); if (i > -1) dirty.splice(i, 1); var d = $('.gl-dot', frm); if (d) d.classList.add('hidden'); frm.classList.remove('ring-2', 'ring-amber-200'); paintDirty(); }
   function snap(fd) { var o = []; fd.forEach(function (v, k) { if (['base', 'src', 'currency0', '_csrf', 'all_closed'].indexOf(k) < 0) o.push(k + '=' + v); }); return o.join('\n'); }
   function changed(frm) {
@@ -350,12 +379,11 @@
     // تعارض: ما على Google الآن بجانب ما كتبه العضو، ويختار بينهما بلا أن يضيع نصه
     function clash(c) {
       var old = $('.gl-clash', frm); if (old) old.remove(); if (!c) return;
-      var x = el('div', 'gl-clash mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-sm', '<div class="font-medium mb-1">' + esc(S.nowG) + '</div><div class="whitespace-pre-wrap break-words max-h-48 overflow-y-auto text-xs" tabindex="0">' + esc(c.now) + '</div>'), r = el('div', 'flex flex-wrap gap-2 mt-3'), m = btn('btn-primary !py-1.5', esc(S.mine)), t = btn('btn-ghost !py-1.5', esc(S.theirs));
-      x.setAttribute('role', 'alert'); r.appendChild(m); r.appendChild(t); x.appendChild(r); var fs = $('fieldset', frm); fs.parentNode.insertBefore(x, fs);
+      var x = clashBox(c), m = x.glM, t = x.glT; x.classList.add('mb-4'); var fs = $('fieldset', frm); fs.parentNode.insertBefore(x, fs);
       // الأرقام القديمة للسطور لا تطابق القائمة الجديدة: تُطابق بالاسم
       m.onclick = function () { $('input[name=base]', frm).value = c.base; if (frm.glRows) frm.glRows('', []); clash(); send(null, {}); };
-      t.onclick = function () { if (dirty.some(function (d) { return d !== frm; })) return window.aiToast && aiToast(S.others, 'err'); submitting = true; var u = new URL(location.href); u.searchParams.set('refresh', '1'); u.hash = $('h2', frm).id; location.href = u.href; };
-      x.scrollIntoView({ block: 'center', behavior: 'smooth' }); m.focus({ preventScroll: true });
+      t.onclick = function () { if (pend().some(function (d) { return d !== frm; })) return window.aiToast && aiToast(S.others, 'err'); submitting = true; var u = new URL(location.href); u.searchParams.set('refresh', '1'); u.hash = $('h2', frm).id; history.replaceState(null, '', u.href); location.reload(); }; // إعادة تحميل صريحة: تغيير # وحده لا يقرأ النسخة الجديدة
+      showBox(x);
     }
     function send(sub, more) {
       if (frm.dataset.busy) return; frm.dataset.busy = '1';
@@ -367,8 +395,10 @@
       fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j.ok) {
           fin(); if (j.ask && window.fxAsk) return fxAsk(j.ask, { danger: true }).then(function (y) { if (y) send(null, { sp_ok: '1' }); });
-          clash(j.conflict); var er = j.row != null && sent && sent[j.row];
-          if (er) { er.classList.add('gl-bad'); er.scrollIntoView({ block: 'center' }); $('input', er).focus({ preventScroll: true }); er.addEventListener('input', function () { er.classList.remove('gl-bad'); }, { once: true }); }
+          clash(j.conflict); if (j.conflict) return; var er = j.row != null && sent && sent[j.row], fi = field(frm, j.field);
+          if (er && er.isConnected) { var ri = $$('input', er); fi = ri.filter(function (x) { return !x.value.trim(); })[0] || ri[ri.length - 1]; }
+          if (er && er.isConnected) { er.classList.add('gl-bad'); er.addEventListener('input', function () { er.classList.remove('gl-bad'); }, { once: true }); }
+          if (fi) return mark(fi, j.error);
           return window.aiToast && aiToast(j.error || S.fail, 'err');
         }
         clash();
@@ -383,8 +413,15 @@
     }
   });
   $('#gl-dirty-save').onclick = function () { if (dirty[0]) dirty[0].requestSubmit(); };
-  $('#gl-dirty-go').onclick = function () { if (dirty[0]) dirty[0].scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  window.addEventListener('beforeunload', function (e) { if (dirty.length && !submitting) { e.preventDefault(); e.returnValue = S.leave; return S.leave; } });
+  $('#gl-dirty-go').onclick = function () { var x = pend()[0]; if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  // روابط المنصة، ومنها مبدّل الفروع: نافذة المنصة تسأل قبل المغادرة. إغلاق التبويب أو تحديثه لا يسمح إلا بسؤال المتصفح
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]'), l = pend(); if (!a || !l.length || submitting || !window.fxAsk || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (a.target && a.target !== '_self') || a.hasAttribute('download') || !/^https?:$/.test(a.protocol)) return;
+    if (a.getAttribute('href').charAt(0) === '#' || (a.hash && a.href.split('#')[0] === location.href.split('#')[0])) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    fxAsk(f(S.leaveB, l.map(title).join(sep)), { title: S.leaveT, ok: S.leaveOk, cancel: S.stay, danger: true }).then(function (y) { if (!y) return; submitting = true; a.click(); setTimeout(function () { submitting = false; }, 1500); });
+  }, true);
+  window.addEventListener('beforeunload', function (e) { if (pend().length && !submitting) { e.preventDefault(); e.returnValue = S.leave; return S.leave; } });
 
   /* تمييز القسم الحالي في القايمة الجانبية + وميض عند القفز */
   document.addEventListener('click', function (e) {
@@ -422,7 +459,44 @@
   });
 
   // بعد إضافة رابط أو تعديله يتبدل قسم الروابط وحده
-  document.addEventListener('fx:swapped', function () { F.actions = form('actions'); refresh(); });
+  document.addEventListener('fx:swapped', function () { F.actions = form('actions'); links(); refresh(); });
+
+  /* ================= روابط الحجز: الخطأ بجانب الرابط، وتعديل الزميل يظهر للاختيار ================= */
+  function val(frm, n) { var i = $('input[name=' + n + ']', frm); return i ? i.value : ''; }
+  function keyOf(frm) { return val(frm, 'action') === 'action_add' ? '+' : val(frm, 'action') === 'action_edit' ? val(frm, 'name') : ''; }
+  function links() {
+    if (!F.actions) return paintDirty(); var seen = {};
+    $$('form', F.actions).forEach(function (frm) {
+      var k = keyOf(frm), u = $('input[name=uri]', frm), ty = $('select[name=type]', frm); if (!k || !u || frm.glOn) return; frm.glOn = 1; frm.setAttribute('data-no-ajax', ''); seen[k] = 1;
+      // القسم رُسم من جديد: ما كُتب في الروابط الأخرى يعود، ومعه النسخة التي بُني عليها
+      if (drafts[k]) { u.value = drafts[k].v; if (ty) ty.value = drafts[k].t; if (k !== '+') $('input[name=was]', frm).value = drafts[k].was; }
+      var keep = function () { if (u.value.trim() !== u.defaultValue) drafts[k] = { v: u.value, t: ty ? ty.value : '', was: val(frm, 'was') }; else delete drafts[k]; paintDirty(); };
+      frm.addEventListener('input', keep); frm.addEventListener('change', keep);
+      frm.addEventListener('submit', function (e) { if (e.defaultPrevented || !window.fetch) { submitting = true; return; } e.preventDefault(); save(frm, k, u); });
+    });
+    Object.keys(drafts).forEach(function (k) { if (!seen[k]) delete drafts[k]; }); paintDirty(); // رابط حُذف
+  }
+  function save(frm, k, u) {
+    if (frm.dataset.busy) return; frm.dataset.busy = '1'; var b = $('button', frm), lab = b.textContent, fd = new FormData(frm), old = $('.gl-clash', frm.parentNode); if (old) old.remove(); unmark(u); fd.append('ajax', '1');
+    b.disabled = true; b.textContent = S.saving; var fin = function () { delete frm.dataset.busy; b.disabled = false; b.textContent = lab; };
+    fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.ok) {
+        fin(); if (j.conflict) {
+          var x = clashBox(j.conflict), was = $('input[name=was]', frm); x.classList.add('w-full'); x.style.order = 9; frm.insertAdjacentElement('afterend', x);
+          x.glM.onclick = function () { was.value = j.conflict.now; x.remove(); save(frm, k, u); };
+          x.glT.onclick = function () { was.value = u.value = u.defaultValue = j.conflict.now; delete drafts[k]; x.remove(); paintDirty(); u.focus(); }; return showBox(x);
+        }
+        var fi = field(frm, j.field); if (fi) return mark(fi, j.error); return window.aiToast && aiToast(j.error || S.fail, 'err');
+      }
+      window.aiToast && aiToast(j.message, 'ok'); if (u.value === fd.get('uri')) delete drafts[k];
+      // القسم وحده يُقرأ من جديد، فلا تضيع تعديلات الأقسام الأخرى
+      return fetch(location.pathname + location.search, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) {
+        var n = new DOMParser().parseFromString(h, 'text/html').getElementById('gl-acts'); fin(); if (!n) return paintDirty();
+        F.actions.replaceWith(document.importNode(n, true)); document.dispatchEvent(new CustomEvent('fx:swapped'));
+      }, function () { fin(); paintDirty(); });
+    }).catch(function () { fin(); window.aiToast && aiToast(S.fail, 'err'); });
+  }
+  links();
   refresh();
   setInterval(refresh, 60000);
 })();

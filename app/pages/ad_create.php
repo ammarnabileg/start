@@ -64,6 +64,7 @@ if (isset($_GET['ajax'])) {
     }
     if (mb_strlen($q) >= ($wholeTable ? 1 : 2) && $conn !== '') {
         try {
+            if (!array_filter(ads_connections($z), function ($a) use ($conn) { return $conn !== '' && (string)($a['_id'] ?? '') === $conn; })) exit(json_encode(['error' => t('هذا الحساب غير متاح لك.')], JSON_UNESCAPED_UNICODE));
             $sq = mb_substr($q, 0, 100); $ac = (string)($_GET['acc'] ?? '') ?: null; $pf = (string)($_GET['pf'] ?? 'meta'); $via = []; $seen = [];
             $add = function (array $rows) use (&$out, &$seen) { foreach ($rows as $r) { $i = (string)($r['id'] ?? ''); if ($i === '' || isset($seen[$i])) continue; $seen[$i] = 1;
                 $out[] = ['id' => $i, 'name' => (string)$r['name'], 'type' => (string)($r['type'] ?? ''), 'size' => $r['audienceSize'] ?? null, 'path' => implode(' › ', (array)($r['path'] ?? [])), 'cc' => (string)($r['countryCode'] ?? '')]; } };

@@ -686,7 +686,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
                           <span class="rl-pl"><?= e($pl) ?><?php foreach (PERM_RISK[$pk] ?? [] as $rk): ?><em class="rl-risk"><?= ui_icon('alert', 'w-3 h-3') ?><?= e($riskL[$rk]) ?></em><?php endforeach; ?></span>
                           <small><?= e($hints[$pk] ?? '') ?></small>
                           <?php if (isset(PERM_WITH[$pk])): ?><small class="rl-w"><?= e(t('تُفعَّل معها: %s', implode(is_rtl() ? '، ' : ', ', array_map(function ($x) use ($plabel) { return $plabel[$x] ?? $x; }, PERM_WITH[$pk])))) ?></small><?php endif; ?>
-                          <?php if ($no): ?><small class="rl-w"><?= e(t('ليست ضمن صلاحياتك، فلا يمكنك منحها.')) ?></small><?php endif; ?>
+                          <?php if ($no): ?><small class="rl-w rl-no"><?= e(t('ليست ضمن صلاحياتك، فلا يمكنك منحها.')) ?></small><?php endif; ?>
                           <small class="rl-why" hidden></small></span></label>
                       <?php endforeach; ?>
                     </div>
