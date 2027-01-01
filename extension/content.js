@@ -60,7 +60,7 @@
     const name = pageName(), photo = pagePhoto(), hl = pageHeadline();
     const at = location.href, r = await ask('ext_status', { url: at }); if (at !== location.href || X.lock) return; if (r.error) return C(errBox(r.error)); st = r.data; head();
     let h = '<div class="ap-card ap-hero">' + avatar(photo, name) + '<div class="ap-hi"><b>' + esc(name || T('حساب لينكدإن', 'LinkedIn profile')) + '</b><small>' + esc(hl) + '</small>';
-    const p = st.person;
+    const p = st.person, mine = !!(X.isMine && X.isMine()); if (mine) { C(h + '</div></div>'); return extra('person'); } // حسابك أنت: أدواته فقط، بلا كشف ولا رسالة أولى
     h += p ? (p.locked ? '<span class="ap-badge new">' + esc(p.stage || T('مسجّل لزميل آخر', 'Registered to a colleague')) + '</span>' : p.lead_id ? '<a class="ap-badge ok" data-open="/index.php?p=prospects&lead=' + p.lead_id + '">' + I.check + T('في عملائك · ', 'In your leads · ') + esc(p.stage || '') + '</a>' : '<a class="ap-badge ok" data-open="/index.php?p=vendors' + (p.vid ? '#v=' + (+p.vid) : '') + '">' + I.check + T('من أشخاص المورد ', 'Vendor contact · ') + esc(p.vendor) + '</a>') : '<span class="ap-badge new">' + T('جديد، غير موجود عندك', 'New, not in your workspace') + '</span>';
     h += '</div></div>';
     if (!st.apollo) h += '<p class="ap-note">' + T('اربط Apollo من «التكاملات» في المنصة لتفعيل الكشف.', 'Connect Apollo in Integrations to enable reveals.') + '</p>';
@@ -138,15 +138,19 @@
 
   // زر داخل صفحة الحساب: في نفس صف أزرار Message / Follow / More، وبنفس ارتفاعها
   function inlineBtn() {
-    if (kind() !== 'person' || document.getElementById('ap-inline')) return;
+    const old = document.getElementById('ap-inline'), me = (/\/in\/([^/]+)/.exec(location.pathname) || [])[1] || '';
+    if (kind() !== 'person' || (X.isMine && X.isMine())) { if (old) old.remove(); return; }
+    if (old) { if (old.dataset.u === me && old.offsetParent) return; old.remove(); }
+    // أزرار الأشخاص المقترحين ليست لصاحب الصفحة: بجانبها رابط حساب آخر أو هي في العمود الجانبي
+    const other = b => { if (b.closest('aside')) return true; let e = b.parentElement; for (let i = 0; e && i < 7 && e.tagName !== 'MAIN' && e.getBoundingClientRect().height < 320; i++, e = e.parentElement) if ([...e.querySelectorAll('a[href*="/in/"]')].some(a => { const u = (/\/in\/([^/?#]+)/.exec(a.href) || [])[1]; return u && u.toLowerCase() !== me.toLowerCase(); }) && !e.querySelector('h1')) return true; return false; };
     const re = /^(Message|Connect|Follow|Following|Pending|More|مراسلة|رسالة|تواصل|متابعة|تتابع|المزيد)$/i;
-    const btns = [...document.querySelectorAll('main button, main a')].filter(b => re.test((b.innerText || b.getAttribute('aria-label') || '').trim()) && b.offsetParent && b.getBoundingClientRect().height > 20);
+    const btns = [...document.querySelectorAll('main button, main a')].filter(b => re.test((b.innerText || b.getAttribute('aria-label') || '').trim()) && b.offsetParent && b.getBoundingClientRect().height > 20 && b.getBoundingClientRect().top + scrollY < 1100 && !other(b));
     if (!btns.length) return; const top = btns[0].getBoundingClientRect().top;
     const same = btns.filter(b => Math.abs(b.getBoundingClientRect().top - top) < 60); // أزرار رأس الصفحة فقط
     let row = btns[0].parentElement; const need = Math.min(2, same.length);
     while (row && row !== document.body && same.filter(b => row.contains(b)).length < need) row = row.parentElement;
     if (!row || row === document.body) return;
-    const b = document.createElement('button'); b.id = 'ap-inline'; b.type = 'button'; b.innerHTML = '<span class="ap-dot">' + K.MARK + '</span><span>' + T('كشف بـ ungiz.com', 'Reveal with ungiz.com') + '</span>'; b.onclick = () => toggle(true);
+    const b = document.createElement('button'); b.id = 'ap-inline'; b.dataset.u = me; b.type = 'button'; b.innerHTML = '<span class="ap-dot">' + K.MARK + '</span><span>' + T('كشف بـ ungiz.com', 'Reveal with ungiz.com') + '</span>'; b.onclick = () => toggle(true);
     const h = Math.round(btns[0].getBoundingClientRect().height); if (h >= 28 && h <= 48) b.style.height = h + 'px';
     row.appendChild(b);
   }
