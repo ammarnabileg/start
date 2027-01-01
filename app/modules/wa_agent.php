@@ -539,15 +539,16 @@ function wa_agent_perms(int $wid, int $uid): ?array
 function wa_agent_think(string $phone, string $q, string $scopes, int $tokenId, int $actUid = 0): string
 {
     $tools = array_map(function ($t) { return ['name' => $t['name'], 'description' => $t['description'], 'params' => $t['inputSchema']['properties'] ?? new stdClass()]; }, array_values(array_filter(mcp_tools(), function ($t) { return mcp_tool_usable((string)$t['name']); })));
+    $kbh = mcp_tool_usable('get_knowledge') ? kbl_hint((string)kb_map((int)ws('id'), $q)['text']) : '';
     $hist = db()->prepare("SELECT role, body FROM wa_agent_msgs WHERE phone = ? ORDER BY id DESC LIMIT 9"); $hist->execute([$phone]);
     $past = array_reverse($hist->fetchAll() ?: []); array_pop($past); // آخر واحدة هي الرسالة الحالية
     $sys = "أنت مساعد منصة ungiz.com على واتساب لشركة «" . (string)ws('name') . "». لغة الرد: إن كتب المستخدم بالإنجليزية فأجب بالإنجليزية، وإلا فأجب دائمًا بالعربية الفصحى، حتى لو كتب بالعامية المصرية أو الخليجية أو غيرها؛ ممنوع استخدام أي لهجة عامية (لا: عايز، إيه، كده، دلوقتي، وش، ليش…). أجب بإيجاز يناسب واتساب (أسطر قصيرة، بلا جداول ولا Markdown عدا *عريض*). "
         . "لا تذكر أبدًا أسماء مزوّدي الخدمات أو الأدوات الخارجية التي تعمل خلف المنصة (مثل Apollo أو Kaspr أو Zernio أو Apify)، وقل «لم نعثر على…» أو «خدمة البيانات» بدلها. "
         . "لديك أدوات تنفّذ على المنصة. لاستخدام أداة أعد JSON فقط: {\"tool\":\"name\",\"args\":{...}}. وللرد النهائي أعد JSON فقط: {\"reply\":\"النص\"}. "
         . "اليوم " . date('Y-m-d') . ". أي سؤال عن أرقام أو حالة أو بيانات يجب أن تستدعي له أداة أولًا ثم تجيب بالأرقام الفعلية، ولا تكتفِ بوصف ما ستفعله. "
-        . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، أفضل وقت للنشر → best_posting_times (مع platform إن ذُكرت منصة)، نظرة شاملة على كل شيء → workspace_overview، الموجز اليومي → daily_brief، المنافسون → list_competitors، النماذج → list_forms، تقارير المبيعات → sales_report، الأهداف → goals_status، الردود التلقائية → list_automations، التكاملات → list_integrations، الفريق → list_team، روابط الصفحات → list_site_pages، ويمكنك استدعاء عدة أدوات متتالية وجمع نتائجها، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، معلومات الشركة → get_company_brief. "
+        . "أمثلة: أداء/تحليلات/مشاهدات → analytics_summary، أفضل وقت للنشر → best_posting_times (مع platform إن ذُكرت منصة)، نظرة شاملة على كل شيء → workspace_overview، الموجز اليومي → daily_brief، المنافسون → list_competitors، النماذج → list_forms، تقارير المبيعات → sales_report، الأهداف → goals_status، الردود التلقائية → list_automations، التكاملات → list_integrations، الفريق → list_team، روابط الصفحات → list_site_pages، ويمكنك استدعاء عدة أدوات متتالية وجمع نتائجها، الإعلانات → ad_performance، المنشورات → list_posts، العملاء → crm_list_leads أو crm_pipeline، المنافسات → list_tenders، الرسائل → list_conversations، أي معلومة عن الشركة نفسها (خدماتها، أسعارها، مواعيدها، عنوانها، سياساتها) → get_knowledge. "
         . "إن لم تكفِ أداة فجرّب أداة أخرى قبل أن تقول إن البيانات غير متاحة. لا تخترع بيانات. إن احتاج الطلب صلاحية أعلى فاشرح ذلك. الحذف والنشر والإرسال والصرف وتغيير الإعدادات: استدعِ الأداة مباشرة، والمنصة تعرض التفاصيل على المستخدم وتنتظر كلمة «نفّذ» منه، فلا تسأله أنت. صلاحية هذا الربط: {$scopes}.\nالأدوات:\n" . json_encode($tools, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    $m = [['role' => 'system', 'content' => $sys]];
+    $m = [['role' => 'system', 'content' => $sys . $kbh]];
     foreach ($past as $p) $m[] = ['role' => $p['role'] === 'agent' ? 'assistant' : 'user', 'content' => mb_substr((string)$p['body'], 0, 1500)];
     $m[] = ['role' => 'user', 'content' => $q];
     for ($i = 0; $i < 7; $i++) {

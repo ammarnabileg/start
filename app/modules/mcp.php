@@ -480,7 +480,8 @@ function mcp_tools(): array
         ['name' => 'list_comments', 'description' => 'List recent public comments on posts that need a reply (not the page\'s own), with comment_id, post_id, account_id, platform, commenter, and text. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['limit' => ['type' => 'integer', 'description' => 'Max comments (1-50, default 20)']]]],
         ['name' => 'reply_comment', 'description' => 'Post a public reply to a comment. This is visible to everyone, so needs a token with publish permission. Get post_id, account_id, comment_id from list_comments.', 'inputSchema' => ['type' => 'object', 'required' => ['post_id', 'account_id', 'text'], 'properties' => ['post_id' => ['type' => 'string'], 'account_id' => ['type' => 'string'], 'comment_id' => ['type' => 'string', 'description' => 'The comment to reply to (optional; omit to comment on the post)'], 'text' => ['type' => 'string']]]],
         // Knowledge base
-        ['name' => 'get_knowledge', 'description' => 'Get the full compiled company knowledge base the AI uses (services, audience, brand voice, facts). Richer than get_company_brief. Optional query focuses it. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'description' => 'Optional topic to focus the knowledge on']]]],
+        ['name' => 'list_knowledge_sections', 'description' => 'Map of the company knowledge base: every filled section with the paths inside it (company, services, prices, hours, contacts, questions, audience, positioning, files). Call it first whenever you need any fact about the company, then read the sections you need with get_knowledge. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string', 'description' => 'Optional topic: matching items come first when the map is long']]], 'annotations' => ['readOnlyHint' => true]],
+        ['name' => 'get_knowledge', 'description' => 'Read the company knowledge base: the source for every fact about the company (services, prices, hours, contacts, policies, audience, brand voice, files). Pass sections with paths from list_knowledge_sections to read exactly those; without sections you get an overview, focused by query. Use it before you write or answer anything about the company and never invent such facts. Read-only.', 'inputSchema' => ['type' => 'object', 'properties' => ['sections' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Up to 8 paths from list_knowledge_sections, such as services, contact.phone, services#2 or file:12'], 'query' => ['type' => 'string', 'description' => 'Optional topic to focus the knowledge on']]]],
         ['name' => 'update_company_info', 'description' => 'Update core company knowledge fields the AI uses for every post: about (what the company does), tagline, industry, audience. Only the fields you pass are changed. Needs a write token.', 'inputSchema' => ['type' => 'object', 'properties' => [
             'about' => ['type' => 'string', 'description' => 'What the company does'], 'tagline' => ['type' => 'string'], 'industry' => ['type' => 'string'], 'audience' => ['type' => 'string', 'description' => 'Who the company sells to'],
         ]]],
@@ -614,7 +615,7 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
             return $text($out);
         case 'get_company_brief':
             $wid = (int)ws('id'); $st = db()->prepare("SELECT content FROM kb_files WHERE workspace_id = ? AND method = 'auto_brief' LIMIT 1"); $st->execute([$wid]);
-            $b = (string)$st->fetchColumn(); return $text($b !== '' ? $b : 'No company brief yet. Fill in the knowledge base first.');
+            $b = (string)$st->fetchColumn(); return $text($b !== '' ? $b : 'No company brief yet. Call list_knowledge_sections to see what the knowledge base holds, then get_knowledge.');
         case 'list_content_plans':
             if (!function_exists('cpl_plans')) return $text([]);
             $out = []; foreach (cpl_plans(max(1, min(50, (int)($args['limit'] ?? 20)))) as $p) { $stt = cpl_status($p); $out[] = ['id' => (int)$p['id'], 'name' => (string)$p['name'], 'status' => (string)$p['status'], 'ready' => (int)($stt['ready'] ?? 0), 'total' => (int)($stt['total'] ?? 0)]; }
@@ -1463,8 +1464,16 @@ function mcp_call_run(string $name, array $args, string $scopes, int $tokenId = 
         case 'get_knowledge':
             if (!function_exists('kb_compile')) return $err('Knowledge base not available.');
             $k = trim((string)($args['query'] ?? ''));
-            try { $b = kb_compile((int)ws('id'), $k); } catch (Throwable $ex) { $b = ''; }
+            if (!empty($args['sections'])) {
+                $ps = kbl_paths((int)ws('id'), $args['sections']);
+                return $ps ? $text(kbl_read((int)ws('id'), $ps, $k)) : $err('None of these sections is filled. Sections that hold data:' . "\n" . kb_map((int)ws('id'), $k)['text']);
+            }
+            $nb = $GLOBALS['__kb_nobrief'] ?? null; if ($k !== '') $GLOBALS['__kb_nobrief'] = 1; // سؤال محدد: من الأقسام كلها، لا من الملخص
+            try { $b = kb_compile((int)ws('id'), $k); } catch (Throwable $ex) { $b = ''; } finally { if ($nb === null) unset($GLOBALS['__kb_nobrief']); else $GLOBALS['__kb_nobrief'] = $nb; }
             return $text($b !== '' ? $b : 'Knowledge base is empty. Fill it in from the panel first.');
+        case 'list_knowledge_sections':
+            $b = (string)kb_map((int)ws('id'), mb_substr(trim((string)($args['query'] ?? '')), 0, 300))['text'];
+            return $text($b !== '' ? $b . "\n\nRead any of them with get_knowledge, for example {\"sections\":[\"services\"]}." : 'Knowledge base is empty. Fill it in from the panel first.');
         case 'update_company_info':
             if (!mcp_scope_allows($scopes, 'write')) return $err('Updating the knowledge base needs a token with "write" permission.');
             if (!function_exists('kb_get') || !function_exists('kb_update')) return $err('Knowledge base not available.');
@@ -1825,7 +1834,7 @@ function mcp_tool_module(string $name): ?string
         '/^(list_automations|toggle_automation|delete_automation)$/' => 'automations',
         '/^(manage_design|list_designs|list_content_bank|list_content_plans|create_content_plan|generate_plan_media|delete_content_plan|ext_idea_save)$/' => 'studio',
         '/^(list_posts|get_post|update_post|schedule_post|delete_post)$/' => 'publishing',
-        '/^(get_knowledge|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
+        '/^(get_knowledge|list_knowledge_sections|get_company_brief|update_company_info|add_knowledge_note)$/' => 'knowledge',
         '/^(daily_brief|linkedin_lookup|linkedin_add|ext_status|ext_message)$/' => 'crm',
         '/^(list_media|get_media|upload_media|ext_files|ext_file_link)$/' => 'media',
     ];
@@ -1866,7 +1875,7 @@ function mcp_tool_perms(string $name): ?array
         '/^(create_content_plan|generate_plan_media)$/' => ['posts.create', 'content.plan', 'ai.use'],
         '/^(upload_media|ext_file_link)$/' => ['posts.create'], '/^(manage_design|list_designs)$/' => ['posts.create', 'content.design'], '/^(list_content_bank|list_content_plans|ext_idea_save)$/' => ['posts.create', 'content.plan'],
         '/^(schedule_post|update_post|delete_post|delete_content_plan|publish_content_bank_item|schedule_content_bank)$/' => ['posts.manage'], // النشر المباشر لمن يعتمد المنشورات فقط، فلا تُتجاوز موافقة المدير
-        '/^(get_knowledge|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
+        '/^(get_knowledge|list_knowledge_sections|get_company_brief)$/' => ['knowledge.view'], '/^(create_task|plan_task|run_task|get_task|list_tasks|cancel_task)$/' => ['ai.use'],
         '/^list_site_pages$/' => [],
     ];
     // صلاحية المزية نفسها، فوق صلاحية قسمها
