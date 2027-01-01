@@ -42,5 +42,18 @@ $mem = function (string $n, array $pm) use ($db, $wid, $base) { $db->prepare('IN
 [$eid, $ej] = $mem('wized', ['posts.view', 'posts.create', 'content.plan', 'ai.use']); [$h, $c] = $cfg('&plan=' . $p, $ej); $is('writer sees no approval tools', [$c['canManage'] ?? null, $c['canAi'] ?? null, $c['plan']['canEdit'] ?? null, strpos($h, 'id="cp-del"'), strpos($h, 'data-bulk='), strpos($h, 'id="cp-imp"')], [0, 1, 0, false, false, false]);
 $p2 = $plan('topics', 'topics', 2, $eid); $is('own plan is editable', $cfg('&plan=' . $p2, $ej)[1]['plan']['canEdit'] ?? null, 1); [$h] = $cfg('', $ej); $is('list row tools follow the owner', [substr_count($h, 'data-prename class'), substr_count($h, 'data-predel class')], [1, 0]);
 [, $nj] = $mem('wizno', ['posts.view', 'posts.create', 'content.plan']); [$h, $c] = $cfg('', $nj); $is('no AI permission is said up front', [$c['canAi'] ?? null, (bool)preg_match('/id="cp-go"[^>]* disabled/', $h), strpos($h, 'role="note"') !== false], [0, true, true]);
+// حذف أفكار معًا ثم التراجع: تعود كلها بأرقامها وحالتها
+$p = $plan('topics', 'topics', 4); for ($i = 1; $i <= 4; $i++) $item($p, $i, $i === 4 ? 'skipped' : 'pending'); $al = function () use ($db, $p) { return $db->query("SELECT id, seq, status FROM cp_items WHERE plan_id = $p ORDER BY seq")->fetchAll(PDO::FETCH_NUM); }; $b0 = $al(); $i4 = array_map('intval', array_column($b0, 0)); $q = 'content_plan&plan=' . $p;
+$r = $do($q, ['action' => 'topicsdel', 'f' => json_encode(array_slice($i4, 1))]); $is('selected ideas deleted', [$r['ok'] ?? null, count($al())], [true, 1]);
+$r = $do($q, ['action' => 'undeltopic', 'f' => json_encode(array_slice($i4, 1))]); $is('undo brings them all back', [$r['ok'] ?? null, $al() == $b0, (int)$one("SELECT cnt FROM cp_plans WHERE id = $p")[0]], [true, true, 4]);
+$is('undo works once', $do($q, ['action' => 'undeltopic', 'f' => json_encode($i4)])['ok'] ?? null, false);
+$do($q, ['action' => 'deltopic', 'id' => $i4[0]]); $is('undo of one idea', [$do($q, ['action' => 'undeltopic', 'id' => $i4[0]])['ok'] ?? null, $al() == $b0], [true, true]);
+// الحالة نفسها نجاح، والمجدول لا يتغير
+$p = $plan('review', 'done', 2); $item($p, 1, 'approved', 'نص'); $item($p, 2, 'scheduled', 'نص'); [$x1, $x2] = array_map('intval', $db->query("SELECT id FROM cp_items WHERE plan_id = $p ORDER BY seq")->fetchAll(PDO::FETCH_COLUMN)); $q = 'content_plan&plan=' . $p;
+$is('same status is fine', $do($q, ['action' => 'set', 'ids' => json_encode([$x1]), 'status' => 'approved', 'sure' => 1])['ok'] ?? null, true); $is('scheduled stays', [$do($q, ['action' => 'set', 'ids' => json_encode([$x2]), 'status' => 'draft'])['ok'] ?? null, $st($x2)], [false, 'scheduled']);
+// الإعدادات المحفوظة: النص كامل، والحد معلن
+$fv = function (string $n, array $d = []) use ($do) { return $do('content_plan', ['action' => 'favsave', 'name' => $n, 'data' => json_encode($d)]); };
+$r = $fv('أول', ['audience' => str_repeat('ج', 1400)]); $is('long audience kept', mb_strlen($r['favs'][0]['s']['audience'] ?? ''), 1400); for ($i = 2; $i <= 12; $i++) $r = $fv("إعداد $i"); $is('twelve saved', count($r['favs'] ?? []), 12);
+$is('thirteenth is refused', $fv('زائد')['ok'] ?? null, false); $r = $fv('أول', ['tone' => 'ود']); $is('existing name updates', [count($r['favs'] ?? []), $r['favs'][0]['s']['tone'] ?? ''], [12, 'ود']);
 //NEXT
 @unlink($jar); echo $bad ? "$bad failed of $n\n" : "OK content wizard: $n checks\n"; exit($bad ? 1 : 0);

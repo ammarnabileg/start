@@ -8,9 +8,9 @@ function cwz_favs(int $wid, int $uid): array { $j = json_decode((string)setting(
 function cwz_fav_save(int $wid, int $uid, string $name, array $d): array
 {
     $name = mb_substr(trim($name), 0, 60); if ($name === '') throw new RuntimeException(t('اكتب اسمًا للإعدادات.'));
-    $s = []; foreach (CWZ_KEYS as $k) if (isset($d[$k])) { if (is_scalar($d[$k])) $s[$k] = is_string($d[$k]) ? mb_substr($d[$k], 0, 800) : $d[$k]; elseif (is_array($d[$k])) $s[$k] = array_slice(array_values(array_map(function ($x) { return mb_substr((string)$x, 0, 150); }, array_filter($d[$k], 'is_scalar'))), 0, 30); }
-    $f = array_values(array_filter(cwz_favs($wid, $uid), function ($x) use ($name) { return ($x['n'] ?? '') !== $name; })); array_unshift($f, ['n' => $name, 's' => $s]);
-    save_setting('cpl_favs_' . $wid . '_' . $uid, json_encode($f = array_slice($f, 0, 12), JSON_UNESCAPED_UNICODE)); return $f;
+    $mx = cwz_fit_max(); $s = []; foreach (CWZ_KEYS as $k) if (isset($d[$k])) { if (is_scalar($d[$k])) $s[$k] = is_string($d[$k]) ? mb_substr($d[$k], 0, $mx[$k] ?? 800) : $d[$k]; elseif (is_array($d[$k])) $s[$k] = array_slice(array_values(array_map(function ($x) { return mb_substr((string)$x, 0, 150); }, array_filter($d[$k], 'is_scalar'))), 0, 30); }
+    $f = array_values(array_filter(cwz_favs($wid, $uid), function ($x) use ($name) { return ($x['n'] ?? '') !== $name; })); if (count($f) >= 12) throw new RuntimeException(t('لديك 12 إعدادًا محفوظًا، وهو الحد الأقصى. احذف واحدًا، أو احفظ باسم موجود لتحديثه.')); array_unshift($f, ['n' => $name, 's' => $s]);
+    save_setting('cpl_favs_' . $wid . '_' . $uid, json_encode($f, JSON_UNESCAPED_UNICODE)); return $f;
 }
 /** إعدادات خطة سابقة بصيغة المعالج */
 function cwz_from_plan(array $p): array

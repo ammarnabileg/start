@@ -14337,4 +14337,13 @@ Here is your quote: %s
     "نضع الهدف الجاهز مكان ما كتبته في الخانة. هل نكمل؟" => "The ready goal will replace what you wrote in this field. Continue?",
     "إنشاء الخطة يحتاج صلاحية استخدام الذكاء الاصطناعي، وهي غير مفعلة لحسابك. اطلبها من مالك الشركة." => "Creating a plan needs permission to use AI, which your account does not have. Ask the company owner for it.",
     "تغيّر نص المنشورات بعد أن فتحت الصفحة: %s. حدّثناها، فراجعها ثم اعتمدها." => "The text of these posts changed after you opened the page: %s. We refreshed them. Review them, then approve.",
+    "لا توجد أفكار في الخطة. أضف فكرتك ثم ولّد النصوص." => "The plan has no ideas. Add your idea, then generate the texts.",
+    "توقفت الخطة قبل كتابة أي منشور." => "The plan stopped before any post was written.",
+    "حُذفت %s فكرة." => "%s ideas deleted.",
+    "منصات النشر" => "Platforms",
+    "المعالج مفتوح في تبويب آخر، وتغيّرت المسودة منه. أكمل في تبويب واحد حتى لا يضيع ما كتبته." => "The wizard is open in another tab and changed this draft. Continue in one tab so you do not lose what you wrote.",
+    "حدد الباقي غير المعروض (%s)" => "Select the rest, not shown (%s)",
+    "نحذف الإعدادات المحفوظة «%s»؟" => "Delete the saved settings “%s”?",
+    "اختياري. يحدد النصوص التي نكتبها والمقاس المناسب. إن لم تختر منصة كتبنا لها كلها." => "Optional. Sets which texts we write and the right size. If you pick none, we write for all of them.",
+    "لديك 12 إعدادًا محفوظًا، وهو الحد الأقصى. احذف واحدًا، أو احفظ باسم موجود لتحديثه." => "You have 12 saved settings, which is the maximum. Delete one, or save under an existing name to update it.",
 ];
