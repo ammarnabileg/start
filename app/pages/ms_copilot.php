@@ -3,7 +3,7 @@
 $uid = (int)(current_user()['id'] ?? 0); $post = $_SERVER['REQUEST_METHOD'] === 'POST'; $act = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
 $out = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); };
 header('Cache-Control: no-store, private');
-if (!empty($_SESSION['impersonator'])) { $m = t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'); if ($post) $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
+if (imp_lim()) { $m = t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'); if ($post) $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
 if ($post) {
     if ($act === 'link') { if (!uc_ms_ready()) $out(['error' => t('لم تفعّل شركتك تكامل Microsoft بعد.')]); $u = uc_ms_auth_url($uid); $_SESSION['ms_cop'] = 1; $out(['url' => $u]); }
     if ($act === 'on') { try { mc_on($uid, is_string($_POST['em'] ?? null) ? $_POST['em'] : ''); $out(['ok' => true]); } catch (RuntimeException $e) { $out(['error' => uc_ms_say($e), 'need' => $e->getCode()]); } }

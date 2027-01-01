@@ -1,6 +1,6 @@
 <?php
 /** ربط المساعد الخارجي: ChatGPT / Claude بالمنصة عبر MCP (رموز وتعليمات). */
-$wid = (int)ws('id'); $myId = (int)(current_user()['id'] ?? 0); $isOwner = is_ws_owner(); $imp = !empty($_SESSION['impersonator']);
+$wid = (int)ws('id'); $myId = (int)(current_user()['id'] ?? 0); $isOwner = is_ws_owner(); $imp = imp_lim();
 $SC = ['read' => t('قراءة فقط'), 'write' => t('قراءة وإعداد خطط'), 'publish' => t('نشر وجدولة'), 'admin' => t('إدارة كاملة')];
 // أعلى نطاق يسمح به دور هذا العضو: يُطبَّق عند كل استخدام، فلا نعرض ما لن يعمل
 $maxScope = mcp_cap_scope($wid, (string)(mcp_user_role($wid, $myId) ?? ''), 'admin');

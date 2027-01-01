@@ -14,7 +14,7 @@ function tm_get(int $uid): ?array { $m = json_decode((string)decrypt_secret((str
 function tm_put(int $uid, array $m): void { save_setting('uc_tm_' . $uid, encrypt_secret(json_encode($m, JSON_UNESCAPED_UNICODE))); }
 function tm_forget(int $uid): void { db()->prepare('DELETE FROM settings WHERE name IN (?, ?, ?, ?)')->execute(['uc_tf_' . $uid, 'uc_tm_' . $uid, 'uc_tmt_' . $uid, 'tm_aw_' . $uid]); if (isset($GLOBALS['__settings'])) unset($GLOBALS['__settings']['uc_tm_' . $uid]); ts_drop($uid); }
 /** يظهر في القائمة لمن ربطه، أو لمن فعّلت شركته تكامل Microsoft */
-function tm_show(int $uid): bool { return $uid > 0 && empty($_SESSION['impersonator']) && (tm_get($uid) || ms_home($uid) > 0); }
+function tm_show(int $uid): bool { return $uid > 0 && !imp_lim() && (tm_get($uid) || ms_home($uid) > 0); }
 
 /** تسجيل دخول Microsoft بصلاحيات Teams وحدها. ربط البريد لا يتغير */
 function tm_auth_url(int $uid, string $hint = '', int $lvl = 1, int $wid = 0): string
