@@ -14049,4 +14049,5 @@ Here is your quote: %s
     "حُدّثت قبل %s د" => "Updated %s min ago",
     "حُدّثت قبل %s س" => "Updated %s h ago",
     "جارٍ التحديث" => "Updating",
+    "لم يجد Apollo رقمًا" => "Apollo found no number",
 ];

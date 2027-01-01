@@ -412,6 +412,18 @@ function crm_reveal(array $co, string $pid, array $prefs): array
     return $lead;
 }
 
+/** الاسم من رابط LinkedIn حين لا يرسله المزوّد: linkedin.com/in/sara-ahmed-a47a02 ← Sara Ahmed */
+function crm_li_name(string $url): string
+{
+    if (!preg_match('~linkedin\.com/in/([^/?#\s]+)~i', $url, $m)) return '';
+    $w = array_values(array_filter(explode('-', rawurldecode($m[1])), function ($x) { return preg_match('/^[\p{L}\p{M}.\']{2,}$/u', $x); }));
+    return count($w) < 2 ? '' : mb_substr(mb_convert_case(implode(' ', array_slice($w, 0, 4)), MB_CASE_TITLE, 'UTF-8'), 0, 120);
+}
+/** اسم العميل للعرض: المحفوظ، أو المستنتج من رابطه */
+function crm_name_of(array $l): string { $n = trim((string)($l['name'] ?? '')); return $n !== '' && $n !== '-' ? $n : (crm_li_name((string)($l['linkedin'] ?? '')) ?: '-'); }
+/** ننتظر رقمًا من Apollo؟ يصل خلال دقائق، فما تجاوز 6 ساعات لن يصل */
+function crm_phone_waiting(array $l): bool { return !empty($l['phone_pending']) && (string)($l['phone'] ?? '') === '' && (int)strtotime((string)(($l['enriched_at'] ?? '') ?: ($l['created_at'] ?? ''))) > time() - 6 * 3600; }
+
 /** عميل من رابط لينكدإن: Apollo يجيب البيانات المتاحة (إيميل، أو إيميل ورقم). الرقم يوصل على الويبهوك */
 function crm_li_pull(string $url, bool $withPhone, array $prefs, bool $add = true): array
 {
@@ -1645,7 +1657,7 @@ function crm_lead_upsert_run(array $d): array
     $uid = crm_uid();
     db()->prepare('INSERT INTO crm_leads (workspace_id, source, ext_id, company_id, company, name, title, email, phone, phone_pending, linkedin, country, owner_id, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
-        $wid, $src, $ext ?: null, $f['company_id'], $f['company'], mb_substr(trim((string)($d['name'] ?? '')), 0, 255) ?: '-',
+        $wid, $src, $ext ?: null, $f['company_id'], $f['company'], mb_substr(crm_name_of($d), 0, 255),
         $f['title'], $f['email'], $f['phone'], (int)($d['phone_pending'] ?? 0), $f['linkedin'], $f['country'], $owner, $uid ?: null,
     ]);
     $nid = (int)db()->lastInsertId();
