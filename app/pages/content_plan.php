@@ -185,6 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $new = cpl_item_lock($it['id'], function () use ($it, $f) {
                 $cur = cpl_item($it['id']); if (!$cur || !cpl_editable($cur)) throw new RuntimeException(t('لا يمكن تعديل منشور جُدول أو نُشر.'));
                 if (isset($_POST['rev']) && (string)$_POST['rev'] !== $cur['rev']) throw new RuntimeException(t('عُدّل هذا المنشور من مكان آخر بعد أن فتحته. انسخ تعديلك، ثم حدّث الصفحة وأعد المحاولة.'));
+                if (isset($f['image_prompt']) && trim((string)$f['image_prompt']) !== trim((string)$cur['image_prompt']) && trim((string)$f['image_prompt']) !== '') crf_mark([-(int)$cur['id']], ['own' => 1]); // وصف كتبه المستخدم يُنفَّذ كما هو
                 cpl_save_item($cur['id'], $f); cpl_reapprove($cur['id']); return cpl_item($cur['id']);
             });
             $new['qc'] = array_merge(cpl_qc($new, cpl_opts($p)), cck_notes($new, cpl_opts($p))); $new['facts'] = cck_facts($new, $p, $wid); $J(array_merge(['ok' => true, 'item' => $new], cst_head_changed($it, $new))); }
