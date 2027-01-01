@@ -52,7 +52,7 @@ function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim 
     $name = gmdate('Ymd-His') . '-' . substr(md5($prompt . microtime(true) . random_int(0, PHP_INT_MAX)), 0, 10) . '.' . $ext;
     rename($tmp, $dir . '/' . $name); @chmod($dir . '/' . $name, 0640);
     @file_put_contents($dir . '/' . $name . '.json', json_encode(['src' => '', 't' => time(), 'provider' => 'openai']));
-    if (function_exists('media_sync_ai')) { try { media_sync_ai($wid); } catch (Throwable $e) {} }
+    if (function_exists('media_ai_add')) media_ai_add($wid, $name);
     return $name;
 }
 
@@ -353,7 +353,7 @@ function vid_or_poll(string $id): array
         @file_put_contents($dir . '/' . $nm . '.json', json_encode(['src' => '', 't' => time(), 'provider' => 'openrouter']));
         $names[] = $nm;
     }
-    if (function_exists('media_sync_ai')) { try { media_sync_ai($wid); } catch (Throwable $e) {} }
+    if (function_exists('media_ai_add')) foreach ($names as $nm) media_ai_add($wid, $nm);
     // تعذّر التنزيل مؤقتًا: الفيديو مدفوع، فنعيد المحاولة ربع ساعة قبل أن نعلن الفشل
     if (!$names && $soft && (int)@filemtime($paid) > time() - 900) return ['status' => 'in_progress'];
     return ['status' => $names ? 'completed' : 'failed', 'names' => $names, 'error' => $names ? '' : t('اكتمل الفيديو لكن تعذّر تنزيله.')];

@@ -15,6 +15,7 @@ function pub_update_post(Zernio $z, string $id, array $payload, ?array $old = nu
     if ($txt && !$old) try { $old = pub_get_post($z, $id); } catch (Throwable $e) { error_log('post version not kept ' . $id . ': ' . $e->getMessage()); }
     $r = $z->request('PUT', '/v1/posts/' . rawurlencode($id), [], $payload);
     if ($txt && $old && function_exists('pver_add')) pver_add($id, $old, $payload);
+    if ($txt && function_exists('cpl_text_sync')) try { cpl_text_sync($id, $payload); } catch (Throwable $e) { error_log('plan text not synced ' . $id . ': ' . $e->getMessage()); } // المنشور عُدّل فعلًا: خطأ هنا لا يُعرض كفشل
     return $r;
 }
 
@@ -295,6 +296,33 @@ function cp_chunks_gc(): int
     $n = 0; $d = (defined('UPLOADS_DIR') ? UPLOADS_DIR : dirname(__DIR__, 2) . '/uploads') . '/cache';
     foreach (array_merge(glob($d . '/chunk_*.part') ?: [], glob($d . '/chunk_*.full') ?: []) as $f) if (@filemtime($f) < time() - 7200 && @unlink($f)) $n++;
     return $n;
+}
+/** يستقبل قطعة من ملف كبير: ['file' => ''] بقيت قطع، أو مساره مجمّعًا (يحذفه المستدعي)، أو ['error', 'code'] */
+function cp_chunk_take(): array
+{
+    $uid = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_POST['uploadId'] ?? '')); if (strlen($uid) < 8 || strlen($uid) > 48) return ['error' => 'bad id', 'code' => 422];
+    $idx = max(0, (int)($_POST['index'] ?? 0)); $total = max(1, min(600, (int)($_POST['total'] ?? 1)));
+    if ($idx >= $total) return ['error' => 'bad index', 'code' => 422];
+    $dir = (defined('UPLOADS_DIR') ? UPLOADS_DIR : dirname(__DIR__, 2) . '/uploads') . '/cache'; @is_dir($dir) || @mkdir($dir, 0775, true);
+    $base = $dir . '/chunk_' . (int)ws('id') . '_' . $uid;
+    $clean = function () use ($base) { foreach (glob($base . '_*.part') ?: [] as $p) @unlink($p); @unlink($base . '.full'); };
+    // تنظيف قطع قديمة (> ساعتين) عبر كل الرفعات
+    if ($idx === 0) cp_chunks_gc();
+    if (empty($_FILES['chunk']['tmp_name']) || !is_uploaded_file($_FILES['chunk']['tmp_name'])) return ['error' => t('لم تصل القطعة.'), 'code' => 400];
+    // كل قطعة في ملف مستقل باسم رقمها: إعادة إرسال نفس الرقم بتستبدل (مفيش تكرار بايتات)، والترتيب مضمون
+    $part = $base . '_' . $idx . '.part';
+    if (!@move_uploaded_file($_FILES['chunk']['tmp_name'], $part)) return ['error' => t('تعذّر حفظ القطعة.'), 'code' => 500];
+    // حد الحجم الكلي (1 جيجا) على مجموع القطع
+    $sofar = 0; if ($idx % 20 === 0 || $idx + 1 >= $total) foreach (glob($base . '_*.part') ?: [] as $p) $sofar += (@filesize($p) ?: 0); // الجمع كل 20 قطعة وعند الأخيرة، لا عند كل قطعة
+    if ($sofar > 1024 * 1024 * 1024) { $clean(); return ['error' => t('الملف أكبر من الحد (1 جيجا).'), 'code' => 413]; }
+    if ($idx + 1 < $total) return ['file' => '']; // لسه فيه قطع
+    // آخر قطعة: تأكد إن كل القطع وصلت، جمّعها بالترتيب، افحص النوع فعليًا، ثم ارفع
+    for ($i = 0; $i < $total; $i++) { if (!is_file($base . '_' . $i . '.part')) { $clean(); return ['error' => t('لم يكتمل الرفع، حاول مرة أخرى.'), 'code' => 422]; } }
+    $full = $base . '.full'; @unlink($full); $out = fopen($full, 'wb');
+    if (!$out) { $clean(); return ['error' => t('تعذّر تجميع الملف.'), 'code' => 500]; }
+    $okAll = true; for ($i = 0; $i < $total && $okAll; $i++) { $pf = $base . '_' . $i . '.part'; $in = fopen($pf, 'rb'); $okAll = $in && stream_copy_to_stream($in, $out) === filesize($pf); if ($in) fclose($in); if ($okAll) @unlink($pf); } // تُحذف القطعة بعد نسخها: لا نحتاج ضعف حجم الملف
+    if (!fclose($out) || !$okAll) { $clean(); return ['error' => t('تعذّر تجميع الملف.'), 'code' => 500]; }
+    return ['file' => $full];
 }
 
 /** يبني إعدادات كل منصة من خاناتها (صفحة «منشور جديد» والمخزون) */
