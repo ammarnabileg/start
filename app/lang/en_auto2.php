@@ -14338,8 +14338,6 @@ Here is your quote: %s
     "نصوص المنصات تبدأ بالجملة نفسها تقريبًا" => "The platform texts open with almost the same sentence",
     "عبارات عامة بلا تفصيل: %s" => "Vague phrases with no detail: %s",
     "📅 احجز مكالمة: %s" => "📅 Book a call: %s",
-<<<<<<< HEAD
-    'الباقي كما هو في ملف الشركة أو فارغ (%s)' => 'The rest: from the company profile or empty (%s)',
     'املأ الأيام الفارغة' => 'Fill the empty days',
     'منشور واحد في كل يوم لا منشور مجدولًا فيه، في الساعة التي تختارها.' => 'One post on each day that has nothing scheduled, at the time you choose.',
     'سيُضاف' => 'To be added',
@@ -14349,7 +14347,6 @@ Here is your quote: %s
     'ومن بعدها %s موعد، آخرها %s' => 'Then %s more, the last on %s',
     'لا توجد أيام فارغة تكفي خلال سنة. قلّل عدد المنشورات المحددة.' => 'There are not enough empty days within a year. Select fewer posts.',
     'تعذر قراءة المنشورات المجدولة، فلا نعرف الأيام الفارغة. حاول بعد قليل.' => 'Could not read the scheduled posts, so the empty days are unknown. Try again shortly.',
-=======
     "تراجع" => "Undo",
     "إعادة" => "Redo",
     "القوالب" => "Templates",
@@ -14444,5 +14441,6 @@ Here is your quote: %s
     "حُفظ العنوان. للصورة تصميم عدّلته بيدك، فغيّر العنوان فيه من «صمّم»." => "Headline saved. You edited this design by hand, so change its headline in Design.",
     "حُفظ العنوان، وتعذّر تحديث الصورة. افتح «صمّم» واحفظه من هناك." => "Headline saved, but the image could not be updated. Open Design and save it there.",
     "صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول." => "The personal account page does not open while you are signed in as another account, because it holds channels, devices and sign-in history.",
->>>>>>> d5c9f0baa66b97a61d15b80414eef3be4520cc57
+    'هذه الأفكار قبل كتابة النصوص. احذف ما لا تريده، فسنكتب نصوص الأفكار الباقية وحدها.' => 'These are ideas, before any text is written. Delete what you do not want; we write texts only for the ideas that remain.',
+    'اكتب نصوص الأفكار (%s)' => 'Write the texts (%s ideas)',
 ];

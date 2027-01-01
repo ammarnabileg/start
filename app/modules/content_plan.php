@@ -1625,6 +1625,18 @@ function cpl_line_segs(string $line, string $key, string $font, int $size, bool 
     return $sg;
 }
 
+/** العبارة المميزة قد تنقسم بين سطرين: ما يخص كل سطر منها، أو فراغ. */
+function cpl_line_keys(array $lines, string $key): array
+{
+    $k = preg_split('/\s+/u', trim($key), -1, PREG_SPLIT_NO_EMPTY) ?: []; $out = array_fill(0, count($lines), $key); if (count($k) < 2) return $out;
+    $all = []; foreach (array_values($lines) as $i => $l) foreach (preg_split('/\s+/u', trim($l), -1, PREG_SPLIT_NO_EMPTY) as $w) $all[] = [$w, $i];
+    $trim = fn($w) => preg_replace('/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/u', '', $w); $kt = array_map($trim, $k); $n = count($k);
+    for ($i = 0; $i + $n <= count($all); $i++) { for ($j = 0; $j < $n && $trim($all[$i + $j][0]) === $kt[$j]; $j++); if ($j < $n) continue;
+        if ($all[$i][1] === $all[$i + $n - 1][1]) return $out; $p = []; for ($j = 0; $j < $n; $j++) $p[$all[$i + $j][1]][] = $k[$j];
+        foreach ($out as $x => $_) $out[$x] = implode(' ', $p[$x] ?? []); return $out; }
+    return $out;
+}
+
 /** أكبر خط يُدخل النص كله في العرض والارتفاع، مع مراعاة أعرض كلمة. لا يحذف كلمات: إن ضاقت المساحة زادت الأسطر. يرجع [الحجم، الأسطر]. */
 function cpl_fit_lines(string $text, string $font, int $size, int $min, int $maxW, int $maxH, int $maxLines, bool $rtl, float $lh = 1.5): array
 {
@@ -1962,14 +1974,14 @@ function cpl_stamp_im(array $p, int $mid, string $headline, array $ov = [], ?arr
     $boxKey = $variant === 0; $keySpan = null;
     $GLOBALS['cpl_fx'] = (string)($to['txt_effect'] ?? 'none'); $GLOBALS['cpl_fx_acc'] = $accRGB; $GLOBALS['cpl_fx_font'] = (string)($to['font'] ?? 'auto');
     $usedFx = cpl_fx_block($im, $lines, $size, $colLeft, $colRight - $colLeft, $top, $rtl, $align, $key, $blockH);
-    if (!$usedFx) foreach ($lines as $ln) {
-        $sp = cpl_draw_hline($im, $size, $font, $ln, $key, $rtl, $colLeft, $colRight, $y, $white, $acc, $onAcc, $shadow, $boxKey, $align);
-        if ($sp && !$keySpan) $keySpan = $sp;
+    $spans = []; $ks = cpl_line_keys($lines, $key); if (!$usedFx) foreach ($lines as $i => $ln) {
+        $sp = cpl_draw_hline($im, $size, $font, $ln, $ks[$i], $rtl, $colLeft, $colRight, $y, $white, $acc, $onAcc, $shadow, $boxKey, $align);
+        if ($sp) $spans[$ks[$i] === $key ? 0 : $i] = $spans[$ks[$i] === $key ? 0 : $i] ?? $sp; // العبارة كاملة: أول ظهور. المنقسمة: كل جزء
         $y += $lh;
     }
     // قالب 1: خط رفيع بلون الهوية تحت الكلمة المفتاحية مباشرة
-    if ($variant === 1 && $keySpan) {
-        [$kx1, $kx2, $ky] = $keySpan; $uh = max(4, (int)round($size * 0.1)); $uy = $ky + (int)round($size * 0.2);
+    if ($variant === 1) foreach ($spans as [$kx1, $kx2, $ky]) {
+        $uh = max(4, (int)round($size * 0.1)); $uy = $ky + (int)round($size * 0.2);
         cpl_round_box($im, (int)$kx1, $uy, (int)$kx2, $uy + $uh, (int)round($uh / 2), $acc);
     }
     return $im;
@@ -2028,7 +2040,7 @@ function cpl_draw_title_box($im, string $font, string $headline, string $key, in
     $lh = (int)round($size * $lm); $bh = $lh * count($lines); $top = $b[1] + (int)round(max(0, $b[3] - $b[1] - $bh) * $v);
     if ($before) $before($top, $bh, $size);
     $GLOBALS['cpl_fx_acc'] = $c[1]; $w = imagecolorallocate($im, ...$c[0]); $a = imagecolorallocate($im, ...$c[1]); $y = $top + (int)round($size * 1.08);
-    if (!cpl_fx_block($im, $lines, $size, $b[0], $b[2] - $b[0], $top, $rtl, $align, $key, $bh)) foreach ($lines as $ln) { cpl_draw_hline($im, $size, $font, $ln, $key, $rtl, $b[0], $b[2], $y, $w, $a, $w, $w, false, $align); $y += $lh; }
+    if (!cpl_fx_block($im, $lines, $size, $b[0], $b[2] - $b[0], $top, $rtl, $align, $key, $bh)) foreach ($lines as $i => $ln) { $ks = $ks ?? cpl_line_keys($lines, $key); cpl_draw_hline($im, $size, $font, $ln, $ks[$i], $rtl, $b[0], $b[2], $y, $w, $a, $w, $w, false, $align); $y += $lh; }
     return [$top, $bh, $size];
 }
 
@@ -2082,7 +2094,8 @@ function cpl_layout_im(array $p, int $rawMid, string $headline, array $ov = [], 
             $x = $rtl ? $W - $mg - $e : $mg; cpl_round_box($im, $x, $y + $r, $x + $e, $bot - $r, (int)round($e / 2), imagecolorallocate($im, ...cpl_readable($A, $pan, 3.2))); });
     } else { // قوس علوي: الحافة السفلية مستقيمة
         cpl_grad_v($im, 0, 0, $W, $H, $dark, [max(0, $dark[0] - 3), max(0, $dark[1] - 2), max(4, $dark[2] + 12)]);
-        $py = (int)round($mg * ($wide ? 0.5 : 1)); $ph = (int)round($H * ($wide ? 0.54 : ($tall ? 0.64 : 0.60))); $pw = $W - 2 * $mg; cpl_place_photo($im, $src, $mg, $py, $pw, $ph, (int)round(min($pw * 0.5, $ph * 0.62)), 0.0, true);
+        $py = (int)round($mg * ($wide ? 0.5 : 1)); $ph = (int)round($H * ($wide ? 0.54 : ($tall ? 0.64 : 0.60))); $pw = $W - 2 * $mg; if ($lr && $lr[1] < $py + $ph * 0.4 && $lr[3] > $py && $lr[2] > $mg && $lr[0] < $W - $mg) { $dy = min((int)($ph * 0.3), $lr[3] - $py); $py += $dy; $ph -= $dy; } // الشعار أعلى القوس لا على حافته
+        cpl_place_photo($im, $src, $mg, $py, $pw, $ph, (int)round(min($pw * 0.5, $ph * 0.62)), 0.0, true);
         $say((int)round($u * 0.07), [$mg, $py + $ph + (int)round($H * 0.025), $W - $mg, $H - (int)round($H * 0.035)], $onDark, 3);
     }
     imagedestroy($src); return $im;

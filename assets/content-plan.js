@@ -348,7 +348,7 @@
   function part(k, h) { if (parts[k] === h) return false; var d = $('[data-pg="' + k + '"]', prog), o = $('details', d), op = o && o.open, sc = o && $('ol', o), y = sc ? sc.scrollTop : 0, a = document.activeElement, f = d.contains(a) ? (a.id ? '#' + a.id : a.dataset.id ? '[data-id="' + a.dataset.id + '"]' : a.tagName === 'SUMMARY' ? 'summary' : '') : '';
     parts[k] = h; d.innerHTML = h; var n = $('details', d); if (o && n) { n.open = op; if (k === 'q') $('ol', n).scrollTop = y; } if (f) { var t = $(f, d); if (t) t.focus({ preventScroll: true }); } return true; }
   function left() { return (P.queue || []).filter(function (x) { return !x.skipped; }).length; } // أفكار لم تُكتب بعد أن أوقف المستخدم التوليد
-  function queueHtml() { var q = P.queue || []; if (!q.length || !(P.status === 'generating' || P.status === 'paused' || P.status === 'topics')) return '';
+  function queueHtml() { var q = P.queue || []; if (!q.length || !(P.status === 'generating' || P.status === 'paused' || (P.status === 'topics' && q.some(function (x) { return x.skipped; })))) return ''; // الأفكار نفسها في البطاقات أسفل
     var first = true;
     return '<details class="mt-3" open><summary class="cursor-pointer text-xs font-bold text-ink-500">' + esc(T.queueT) + ' (' + q.length + ')</summary><ol class="mt-1 max-h-56 overflow-y-auto rounded-xl border border-ink-100 divide-y divide-ink-100 text-sm">'
       + q.map(function (x) { var nx = !x.skipped && first; if (nx) first = false;
@@ -519,7 +519,7 @@
   document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; $$('details.cpl-more[open]').forEach(function (d) { var i = d.contains(document.activeElement); d.open = false; if (i) $('summary', d).focus(); }); });
   // الخطة الطويلة: بطاقات مختصرة تُفتح عند الحاجة، و20 منشورًا في كل مرة
   var STEP = 20, lim = STEP, opened = {};
-  function canFold() { return items.length > 10; }
+  function canFold() { return items.length > (window.matchMedia('(max-width:640px)').matches ? 3 : 10); }
   function folded(id) { return canFold() && !opened[id] && !Object.keys(eds).some(function (k) { return k.split(':')[0] === String(id); }); }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-cpx-more]'); if (!b) return; var c = b.closest('.cpx-card'), id = c.dataset.id, f = c.classList.contains('cpx-fold');
     if (!f && $('.cp-ed', c)) return toast(T.edLose0, 'info'); if (f) opened[id] = 1; else delete opened[id]; c.classList.toggle('cpx-fold', !f); b.textContent = f ? T.fold : T.unfold; b.setAttribute('aria-expanded', f); });
@@ -539,11 +539,12 @@
     if (!chips && !ms.length) return '';
     var canLogo = ms.length && it.fmt && it.fmt !== 'video' && P && P.has_logo;
     var canTxt = ms.length && it.fmt === 'image';
+    if (!chips && ms.length === 1 && !canTxt && !canLogo) return ''; // الصورة ظاهرة كبيرة أعلاه
     var rawId = (it.media_raw || [])[0] || ms[0];
     return '<div class="mt-3 rounded-xl border border-ink-200 p-3"><div class="flex flex-wrap items-center gap-2 mb-2"><b class="text-xs text-ink-500">' + esc(fm) + '</b>' + chips
       + (canTxt || canLogo ? '<span class="flex-1"></span>' : '')
       + (canTxt ? '<button type="button" data-itxt-open class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-brand-600 text-[#fff] hover:bg-brand-700">' + esc(T.itAdj) + '</button>' : '') + '</div>'
-      + (ms.length ? '<div class="flex flex-wrap gap-2' + (ms.length > 2 ? ' cpx-th' : '') + '">' + ms.map(function (m) { return it.fmt === 'video' ? '<video src="' + esc(murl(m)) + '" controls preload="metadata" playsinline class="w-36 h-48 rounded-lg bg-ink-900 border border-ink-200 object-cover"></video>' : '<a href="' + esc(murl(m)) + '" target="_blank"><img src="' + esc(murl(m, 1)) + '" class="w-24 h-32 object-cover rounded-lg border border-ink-200" alt=""></a>'; }).join('') + '</div>' : '') + '</div>';
+      + (ms.length > 1 ? '<div class="flex flex-wrap gap-2' + (ms.length > 2 ? ' cpx-th' : '') + '">' + ms.map(function (m) { return it.fmt === 'video' ? '<video src="' + esc(murl(m)) + '" controls preload="metadata" playsinline class="w-36 h-48 rounded-lg bg-ink-900 border border-ink-200 object-cover"></video>' : '<a href="' + esc(murl(m)) + '" target="_blank"><img src="' + esc(murl(m, 1)) + '" class="w-24 h-32 object-cover rounded-lg border border-ink-200" alt=""></a>'; }).join('') + '</div>' : '') + '</div>';
   }
   var fl = $('#cp-float');
   function genLoop() { if (genLoop.on) return; genLoop.on = true;

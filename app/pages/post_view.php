@@ -4,10 +4,7 @@ $tok = in_str($_GET, 't', 80);
 header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer'); header('X-Content-Type-Options: nosniff'); header('Cache-Control: no-store');
 $l = ppv_get($tok); $s = $l ? json_decode((string)$l['snap'], true) : null;
 if (!is_array($s)) { if (throttle_count('ppv', client_ip(), 15) >= 30) { header('Retry-After: 900'); media_msg_page(429, t('محاولات كثيرة. حاول بعد 15 دقيقة.')); } throttle_hit('ppv', client_ip()); media_msg_page(404, t('هذا الرابط غير موجود أو انتهت صلاحيته. اطلب رابطًا جديدًا ممن أرسله.')); }
-<<<<<<< HEAD
-=======
 $s = cwz_live($l, $s);
->>>>>>> d5c9f0baa66b97a61d15b80414eef3be4520cc57
 if (empty($_COOKIE['lang'])) $_COOKIE['lang'] = preg_match_all('/[\x{0600}-\x{06FF}]/u', $ppx = (string)($s['x'] ?? '') . ' ' . implode(' ', array_map(fn($g) => (string)$g['x'], (array)($s['g'] ?? [])))) >= preg_match_all('/[a-z]/i', $ppx) ? 'ar' : 'en'; // أول زيارة: لغة الصفحة من لغة المحتوى
 if (isset($_GET['m'])) { // الوسائط عبر الرمز وبترتيبها في هذا المنشور وحده، فتتوقف مع الرابط
     $i = in_str($_GET, 'm', 5); $own = ctype_digit($i) && !empty($s['m'][(int)$i]['id']); $u = $own ? 'x' : (preg_match('/^a(\d{1,2})$/', $i, $x) ? (string)($s['p'][(int)$x[1]]['i'] ?? '') : (ctype_digit($i) ? (string)($s['m'][(int)$i]['u'] ?? '') : '')); if ($u === '') { http_response_code(404); exit; }
