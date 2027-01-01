@@ -7,7 +7,7 @@ $pid = (int)($_GET['plan'] ?? $_POST['plan'] ?? 0);
 
 $gone = null; // خطة غير موجودة أو صيغة تصدير غير معروفة: رسالة ورابط القائمة بدل معالج الإنشاء
 if ($pid && $_SERVER['REQUEST_METHOD'] !== 'POST' && !cpl_plan($pid)) { http_response_code(404); $gone = t('الخطة غير موجودة. ربما حُذفت أو تخص شركة أخرى.'); }
-elseif (isset($_GET['export']) && (!$pid || !in_array($_GET['export'], ['xlsx', 'csv', 'html', 'pdf'], true))) { http_response_code(400); $gone = t('صيغة التصدير غير معروفة. المتاح: Excel وCSV وHTML.'); }
+elseif (isset($_GET['export']) && (!$pid || !in_array($_GET['export'], isset($_GET['item']) ? ['xlsx', 'csv', 'html', 'pdf'] : ['xlsx', 'csv', 'html'], true))) { http_response_code(400); $gone = t('صيغة التصدير غير معروفة. المتاح: Excel وCSV وHTML.'); }
 if (!$gone && ($_GET['export'] ?? '') === 'pdf') { // شرائح منشور واحد: ملف PDF للينكدإن
     $it = cpl_item((int)($_GET['item'] ?? 0)); $fs = $it && $it['plan_id'] === $pid ? cfl_images($it) : [];
     if (!$fs) { http_response_code(404); $gone = t('لا توجد صور شرائح جاهزة لهذا المنشور.'); }
