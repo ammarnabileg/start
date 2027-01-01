@@ -1,19 +1,27 @@
-<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head><body>
-<header><img class="lg" src="icons/logo.png" alt="ungiz.com"><div><small id="ws"></small></div><span id="dot" class="dot"></span></header>
-<section id="dash" hidden>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ungiz.com</title><link rel="stylesheet" href="popup.css"></head><body>
+<header><img class="lg" src="icons/logo.png" alt="ungiz.com"><small id="ws"></small><span id="dot" class="dot" role="img"></span></header>
+<div class="tabs" role="tablist"><button id="tF" role="tab" aria-controls="free"></button><button id="tA" role="tab" aria-controls="acc"></button></div>
+<section id="free" role="tabpanel" aria-labelledby="tF">
   <button id="upd" class="upd" hidden></button>
-  <div class="stats"><div><b id="cred">-</b><small id="credL"></small></div><a id="openApp" class="tile"><b>↗</b><small id="openL"></small></a></div>
-  <div id="site" class="card" hidden></div>
-  <nav id="nav"></nav>
-  <h4 id="recL"></h4><div id="recent" class="list"></div>
-  <button id="editKey" class="link"></button>
+  <div id="quota" class="quota"></div>
+  <div id="tools" class="tools"></div>
+  <div id="tool" hidden></div>
 </section>
-<section id="setup">
-  <p id="hint" class="hint"></p>
-  <label id="lk"></label><input id="token" dir="ltr" placeholder="sk-an-…">
-  <label id="ls"></label><input id="server" dir="ltr" placeholder="https://ungiz.com">
-  <button id="save" class="pri"></button>
-  <button id="mk" class="link"></button>
+<section id="acc" role="tabpanel" aria-labelledby="tA" hidden>
+  <div id="dash" hidden>
+    <button id="waB" class="pri"></button>
+    <div class="stats"><div><b id="cred">-</b><small id="credL"></small></div><button id="openApp" class="tile"><b aria-hidden="true">↗</b><small id="openL"></small></button></div>
+    <div id="site" class="card" hidden></div>
+    <nav id="nav"></nav>
+    <h2 id="recL"></h2><div id="recent" class="list"></div>
+    <button id="editKey" class="link"></button>
+  </div>
+  <form id="setup">
+    <h2 id="sh"></h2><ul id="pl"></ul>
+    <label id="lk" for="token"></label><div class="key"><input id="token" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="sk-an-…"><button id="save" class="pri"></button></div>
+    <button id="mk" type="button" class="sec"></button>
+  </form>
 </section>
-<div id="st"></div>
-<script src="popup.js"></script></body></html>
+<div id="st" role="status"></div>
+<footer><span id="vr"></span><button id="vc" type="button" class="link"></button></footer>
+<script src="free.js"></script><script src="popup.js"></script></body></html>
