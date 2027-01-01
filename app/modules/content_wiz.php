@@ -92,6 +92,29 @@ function cwz_alt(array $it): string
     $h = trim((string)preg_replace('/\s+/u', ' ', str_replace(['«', '»'], '', (string)($it['headline'] ?? '')))); $t = trim((string)($it['topic']['title'] ?? ''));
     return mb_substr($h !== '' && $t !== '' && $h !== $t ? $h . '. ' . $t : ($h !== '' ? $h : $t), 0, 300);
 }
+const CPL_RUN_MAX = 3;
+/** الخطط الجارية لهذا العضو. يرجع نص الرفض، أو نصًا فارغًا */
+function cpl_run_cap(int $except = 0): string
+{
+    $q = db()->prepare("SELECT id FROM cp_plans WHERE workspace_id = ? AND user_id = ? AND status = 'generating' AND id <> ?"); $q->execute([(int)ws('id'), (int)(current_user()['id'] ?? 0), $except]);
+    $n = count(array_filter($q->fetchAll(PDO::FETCH_COLUMN), function ($i) { return !cpl_held((int)$i); }));
+    return $n >= CPL_RUN_MAX ? t('لديك %s خطط قيد الكتابة الآن، وهذا هو الحد. انتظر حتى تكتمل إحداها أو أوقفها، ثم ابدأ خطة جديدة.', CPL_RUN_MAX) : '';
+}
+/** منشئ الخطة غادر الشركة أو توقف حسابه */
+function cpl_orphan(array $p): bool { return (int)($p['user_id'] ?? 0) > 0 && !media_share_alive(['workspace_id' => (int)$p['workspace_id'], 'created_by' => (int)$p['user_id']]); }
+/** خطة غادر منشئها: تتوقف مؤقتًا ويُبلَّغ المالك. من يكملها يصبح صاحبها */
+function cpl_orphan_stop(array $p): void
+{
+    $u = db()->prepare("UPDATE cp_plans SET status = 'paused', error = NULL WHERE id = ? AND status = 'generating'"); $u->execute([(int)$p['id']]); if (!$u->rowCount()) return;
+    cpl_log((int)$p['id'], note('أوقفنا الكتابة لأن من أنشأ الخطة لم يعد في الشركة. اضغط «أكمل من حيث توقف» إذا أردت إكمالها.'), 'warn');
+    try { $q = db()->prepare("SELECT user_id FROM workspace_users WHERE workspace_id = ? AND role = 'owner' AND status = 'active'"); $q->execute([(int)$p['workspace_id']]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $o) notif_add((int)$p['workspace_id'], (int)$o, null, 'approval', ['توقفت كتابة خطة المحتوى «%s» لأن من أنشأها لم يعد في الشركة. افتح الخطة إذا أردت إكمالها.', mb_substr((string)$p['name'], 0, 120)]); } catch (Throwable $e) { error_log('plan orphan: ' . $e->getMessage()); }
+}
+/** من يكمل خطة غادر منشئها يصبح صاحبها */
+function cpl_adopt(array $p): array
+{
+    $me = (int)(current_user()['id'] ?? 0); if (!$me || !cpl_orphan($p)) return $p; db()->prepare('UPDATE cp_plans SET user_id = ? WHERE id = ? AND workspace_id = ?')->execute([$me, (int)$p['id'], (int)$p['workspace_id']]); $p['user_id'] = $me; return $p;
+}
 /** ملاحظة زميل على منشور: تُحفظ مع المنشور ولا تُنشر ولا تظهر في رابط العميل */
 function cwz_note(int $id, string $txt, int $del = -1): array
 {
@@ -105,8 +128,9 @@ function cwz_snap(array $p, bool $drafts = false): array
 {
     $g = []; $md = []; foreach (cpl_items((int)$p['id']) as $it) { if ($it['linkedin'] === null || !in_array($it['status'], cwz_shown($drafts), true)) continue; $ix = [];
         foreach (array_slice($it['media_ids'], 0, 10) as $m) { $r = media_get((int)ws('id'), (int)$m); if ($r && empty($r['deleted_at'])) { $ix[] = count($md); $md[] = ['t' => media_kind((string)$r['mime']) === 'video' ? 'video' : 'image', 'u' => '', 'id' => (int)$m]; } }
-        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'h' => (string)($it['topic']['title'] ?? ''), 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
-    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'plan' => (string)$p['name'], 'g' => $g, 'dr' => $drafts ? 1 : 0];
+        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
+    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'g' => $g, // عنوان الفكرة واسم الخطة داخليان: لا يُحفظان في رابط العميل
+         'dr' => $drafts ? 1 : 0];
 }
 function cwz_shown(bool $drafts): array { return array_merge(['approved', 'scheduled', 'queued', 'published'], $drafts ? ['draft'] : []); }
 /** ما يبقى ظاهرًا للعميل من اللقطة الآن: ما رُفض أو حُذف أو عاد مسودة بعد إنشاء الرابط يختفي هو وملفاته */

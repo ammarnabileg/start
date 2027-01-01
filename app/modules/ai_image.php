@@ -58,6 +58,8 @@ function img_lib_save_bytes(int $wid, string $bytes, string $prompt, bool $trim 
 
 /** اسم الصورة المرجعية كما يراه المزوّد: لا اسم ملفنا ولا مساره */
 function img_ref_name(string $f): string { return 'ref.' . (['image/jpeg' => 'jpg', 'image/webp' => 'webp'][(string)mime_content_type($f)] ?? 'png'); }
+/** معرّفات الحساب والطلب والروابط والمفاتيح لا تظهر في نص محفوظ أو معروض */
+function ai_ids_out(string $s): string { return trim((string)preg_replace(['~https?://\S+~i', '~\b(org|proj|req|user|acct|key|gen|sk|pk)[-_][\w-]{6,}~i', '~[ \t]{2,}~u'], ['', '', ' '], $s)); }
 /** خطأ المزوّد كما يراه العضو: بلا مفاتيح ولا روابط ولا معرّف الحساب. الأصل في سجل الخادم */
 function ai_err_text(Throwable $e): string
 {

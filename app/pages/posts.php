@@ -235,11 +235,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'week_
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use') || !can('posts.create') || !ai_connection()) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE));
     try {
-        $kb = function_exists('kb_compile') ? mb_substr(kb_compile((int)ws('id'), 'خدمات منتجات عروض جمهور'), 0, 3500) : '';
+        $kb = function_exists('kb_compile') ? mb_substr(kb_split_docs(kb_compile((int)ws('id'), 'خدمات منتجات عروض جمهور'))[0], 0, 3500) : ''; // الملفات المرفوعة تُضاف داخل حدودها في ai_with_kb بكلمات الطلب نفسها
         $se = function_exists('ps_seasons') ? implode('، ', array_map(function ($x) { return $x['n'] . ' ' . $x['d']; }, ps_seasons(date('Y-m-d'), date('Y-m-d', strtotime('+14 days'))))) : '';
         $sys = 'WEEK_IDEAS_JSON. أنت مخطط محتوى سوشيال ميديا. اكتب 7 أفكار منشورات لأسبوع واحد (فكرة لكل يوم) لنفس الشركة، متنوعة: تعليمي، شرح خدمة، سؤال للتفاعل، خلف الكواليس، نصيحة، خطأ شائع، دعوة للتواصل. اذكر عرضًا فقط إن كان موجودًا في معلومات الشركة. لا تخترع قصة عميل ولا شهادة ولا خصمًا ولا سعرًا ولا رقمًا غير مذكور في معلومات الشركة أو في الطلب. '
             . 'لكل فكرة: عنوان قصير ومسودة منشور 2-4 سطور بنفس لغة ولهجة الشركة. أعد JSON فقط: {"ideas":[{"t":"...","b":"..."}]}' . ai_country_note();
-        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
+        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . "\nنبحث عن: خدمات منتجات عروض جمهور" . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
         $txt = (string)$r['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $ideas = array_values(array_filter(array_map(function ($x) { return is_array($x) ? ['t' => mb_substr(trim((string)($x['t'] ?? '')), 0, 120), 'b' => mb_substr(trim((string)($x['b'] ?? '')), 0, 1500)] : null; }, (array)(json_decode($txt, true)['ideas'] ?? [])), function ($x) { return $x && $x['b'] !== ''; }));
         if (!$ideas) throw new ZernioException(t('لم يكن الرد بالشكل المتوقع، حاول مرة أخرى.'));
@@ -334,7 +334,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $payload = ['content' => $new, 'platforms' => $pls, 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
-                pub_update_post($z, $id, $payload); log_activity('post.replace', $id . ' x' . $n);
+                pub_update_post($z, $id, $payload, $p); log_activity('post.replace', $id . ' x' . $n);
             } elseif ($op === 'text') {
                 $txt = trim((string)($_POST['content'] ?? ''));
                 if ($txt === '') throw new ZernioException(t('النص مينفعش يكون فاضي.'));
@@ -346,7 +346,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $payload = ['content' => $txt, 'platforms' => $pls, 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
-                pub_update_post($z, $id, $payload); log_activity('post.update', $id);
+                pub_update_post($z, $id, $payload, $p); log_activity('post.update', $id);
             } elseif ($op === 'repost') {
                 if (!can('posts.create')) throw new ZernioException(t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
                 $base = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
@@ -392,11 +392,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && in_array($_POST['action'] ?? 
         if ($json) { header('Content-Type: application/json'); http_response_code(403); exit(json_encode(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], JSON_UNESCAPED_UNICODE)); }
         flash('error', t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')); redirect(url('posts'));
     }
-    $ok = []; $fail = [];
-    foreach ($ids as $id) {
+    $ok = []; $fail = []; @ignore_user_abort(true);
+    foreach ($ids as $id) { @set_time_limit(90); $lk = false;
         if (!preg_match('/^[\w-]{1,64}$/', $id)) { $fail[$id === '' ? '-' : $id] = t('المنشور غير موجود في هذه الشركة.'); continue; }
-        try { ps_own($z, $id); $z->deletePost($id); log_activity('post.delete', $id); $ok[] = $id; ps_forget($id); }
+        try { if (!($lk = ps_lock('post:' . $id))) throw new ZernioException(t('هذا المنشور قيد عملية أخرى الآن. انتظر لحظات ثم حدّث الصفحة.'));
+            ps_own($z, $id); $z->deletePost($id); log_activity('post.delete', $id); $ok[] = $id; ps_forget($id); }
         catch (Throwable $ex) { if ($ex instanceof ZernioException && (int)$ex->status === 404 && !isset($fail[$id])) { ps_forget($id); } $fail[$id] = ps_err_w($ex); }
+        finally { if ($lk) ps_unlock('post:' . $id); }
     }
     if ($json) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => $ok, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE)); }
     $fail ? flash('error', reset($fail)) : flash('success', t('تم حذف المنشور.'));
@@ -410,11 +412,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
     @set_time_limit(300); @ignore_user_abort(true);
     // ما تعذّر حذفه في نداء سابق يُتخطى، فلا يقف الحذف عنده وتبقى البقية
     $skip = array_fill_keys(array_slice(array_map('strval', (array)($_POST['skip'] ?? [])), 0, 2000), 1); $todo = []; $left = 0; $locked = 0;
+    $pg0 = max(1, min(1000, (int)($_POST['pg'] ?? 1))); $next = 0; $lk0 = 0; // نبدأ من أول صفحة فيها ما يُحذف: ما قبلها مقفل أو متعذّر وعُدّ من قبل
     try {
-        for ($pg = 1; $pg <= 40; $pg++) {
+        for ($pg = $pg0; $pg < $pg0 + 40; $pg++) { if (!$todo) { $next = $pg; $lk0 = $locked; }
             $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => zernio_profile()])['posts'] ?? []); if (!$l) break;
             foreach ($l as $p) { $id = (string)($p['_id'] ?? ''); if (!preg_match('/^[\w-]{1,64}$/', $id) || isset($skip[$id])) continue; if (!ps_allowed($p, true)) { $locked++; continue; } if (count($todo) < 40) $todo[$id] = 1; else { $left++; break 2; } }
             if (count($l) < 100 && !(method_exists($z, 'isMulti') && $z->isMulti())) break;
+            if ($pg === $pg0 + 39) $left++; // بقيت صفحات لم تُقرأ
         }
     } catch (Throwable $ex) {
         exit(json_encode(['ok' => false, 'error' => ps_err_w($ex), 'ratelimited' => $ex instanceof ZernioException && (int)$ex->status === 429], JSON_UNESCAPED_UNICODE));
@@ -425,7 +429,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
         catch (ZernioException $ex) { if ((int)$ex->status === 429) { $rl = true; break; } if ((int)$ex->status === 404) { ps_forget($id); } $fail[$id] = ps_err_w($ex); }
         catch (Throwable $ex) { $fail[$id] = ps_err_w($ex); }
     }
-    exit(json_encode(['ok' => true, 'deleted' => $deleted, 'more' => $rl || $left > 0, 'ratelimited' => $rl, 'locked' => $locked, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE));
+    exit(json_encode(['ok' => true, 'deleted' => $deleted, 'more' => $rl || $left > 0, 'ratelimited' => $rl, 'locked' => $locked, 'pg' => $next ?: $pg0, 'lk' => $lk0, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE));
 }
 
 $status = (string)($_GET['status'] ?? '');
@@ -460,7 +464,7 @@ if ($z && $fixture && is_file($fixture)) {
     // كل طلبات الصفحة لـ Zernio مع بعض (كانت 7 طلبات ورا بعض = ثواني كتير)
     if (method_exists($z, 'prefetch')) { try {
         $pf = zernio_profile();
-        $mt = $_SESSION['ps_metrics_' . (int)ws('id')] ?? null; $mtFresh = $mt && $mt['t'] > time() - 1800 && !isset($_GET['refresh']);
+        $mt = mi_cache_get('ps_metrics_' . (int)ws('id'), 1800); $mtFresh = $mt && !isset($_GET['refresh']);
         $z->prefetch(array_values(array_filter([
             $view === 'cal' || $full ? null : ['/v1/posts', ['status' => $status ?: null, 'page' => $pageNo, 'limit' => 24, 'sortBy' => $status === 'scheduled' ? 'scheduled-asc' : 'created-desc', 'profileId' => $pf]],
             ['/v1/accounts', ['profileId' => $pf, 'category' => 'social']],
@@ -505,10 +509,10 @@ $apiRows = [];
 if ($fxa && is_file($fxa)) $apiRows = (array)(json_decode((string)file_get_contents($fxa), true)['posts'] ?? []);
 elseif ($z && !$apiError && module_enabled('analytics') && can('analytics.view') && function_exists('an_posts')) {
     $perfSort = in_array($sort, ['eng', 'rate', 'imp', 'likes', 'cm'], true); $ck = 'ps_metrics_' . (int)ws('id') . ($perfSort ? '_5' : ''); // الترتيب بالأداء يحتاج أرقامًا أقدم من آخر 100
-    if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 1800 && !isset($_GET['refresh'])) $apiRows = $_SESSION[$ck]['d']; // أرقام التفاعل (فيها X وهي الأغلى): نص ساعة
+    if (!isset($_GET['refresh']) && is_array($mc = mi_cache_get($ck, 1800))) $apiRows = $mc['d']; // أرقام التفاعل (فيها X وهي الأغلى): نص ساعة
     else {
-        try { for ($ap = 1; $ap <= ($perfSort ? 5 : 1); $ap++) { $ar = (array)(an_posts($z, ['limit' => 100, 'page' => $ap, 'sortBy' => 'date', 'order' => 'desc', 'profileId' => zernio_profile()])['posts'] ?? []); $apiRows = array_merge($apiRows, $ar); if (count($ar) < 100) break; } } catch (Throwable $e) {}
-        $_SESSION[$ck] = ['t' => time(), 'd' => array_map(function ($r) { return ['_id' => $r['_id'] ?? '', 'platforms' => array_map(function ($pl) { return ['platformPostId' => $pl['platformPostId'] ?? '']; }, (array)($r['platforms'] ?? [])), 'platformPostId' => $r['platformPostId'] ?? '', 'analytics' => (array)($r['analytics'] ?? [])]; }, $apiRows)];
+        try { for ($ap = 1; $ap <= ($perfSort ? 5 : 1); $ap++) { $ar = (array)(an_posts($z, ['limit' => 100, 'page' => $ap, 'sortBy' => 'date', 'order' => 'desc', 'profileId' => zernio_profile()])['posts'] ?? []); $apiRows = array_merge($apiRows, $ar); if (count($ar) < 100) break; } $mOk = true; } catch (Throwable $e) { $mOk = false; error_log('posts metrics: ' . $e->getMessage()); }
+        if ($mOk) mi_cache_put($ck, ['t' => time(), 'd' => array_map(function ($r) { return ['_id' => $r['_id'] ?? '', 'platforms' => array_map(function ($pl) { return ['platformPostId' => $pl['platformPostId'] ?? '']; }, (array)($r['platforms'] ?? [])), 'platformPostId' => $r['platformPostId'] ?? '', 'analytics' => (array)($r['analytics'] ?? [])]; }, $apiRows)]); // نسخة واحدة للشركة، لا في جلسة كل مستخدم. القراءة الناقصة لا تُحفظ
     }
 }
 $engAll = [];

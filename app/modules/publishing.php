@@ -7,12 +7,14 @@ function pub_get_post(Zernio $z, string $id): array
     return $r['post'] ?? $r;
 }
 
-function pub_update_post(Zernio $z, string $id, array $payload): array
+/** $old: المنشور قبل التعديل إن كان المستدعي قرأه، ليُحفظ نصه في سجل النسخ بلا قراءة ثانية */
+function pub_update_post(Zernio $z, string $id, array $payload, ?array $old = null): array
 {
     if (!empty($payload['mediaItems']) && is_array($payload['mediaItems'])) $payload['mediaItems'] = Zernio::uniqueMedia($payload['mediaItems']);
-    $old = null; try { $old = pub_get_post($z, $id); } catch (Throwable $e) {} // قبل التعديل، لسجل النسخ
+    $txt = array_key_exists('content', $payload) || isset($payload['platforms']); // تغيير الموعد أو الطابور وحده لا نسخة له
+    if ($txt && !$old) try { $old = pub_get_post($z, $id); } catch (Throwable $e) { error_log('post version not kept ' . $id . ': ' . $e->getMessage()); }
     $r = $z->request('PUT', '/v1/posts/' . rawurlencode($id), [], $payload);
-    if ($old && function_exists('pver_add')) pver_add($id, $old, $payload);
+    if ($txt && $old && function_exists('pver_add')) pver_add($id, $old, $payload);
     return $r;
 }
 
@@ -117,12 +119,11 @@ function pub_queue_redistribute1(Zernio $z, array $body): array
     return $res + ['after' => $after, 'own' => $own, 'others' => $others, 'was' => $was];
 }
 
-/** المنشورات المنتظرة في كل طابور: [رقم الطابور => ['n' => العدد, 'last' => آخر موعد]] */
-function pub_queue_waiting(Zernio $z, string $pid, array $queues): array
+/** المنشورات المنتظرة في كل طابور: [رقم الطابور => ['n' => العدد, 'last' => آخر موعد]]. $live قبل قرار لا رجعة فيه، و$cut: العدد أقل من الحقيقي */
+function pub_queue_waiting(Zernio $z, string $pid, array $queues, bool $live = true, ?bool &$cut = null): array
 {
     $out = []; $def = ''; foreach ($queues as $q) { $out[(string)$q['_id']] = ['n' => 0, 'last' => '']; if (!empty($q['isDefault'])) $def = (string)$q['_id']; }
-    if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
-    else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 30; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
+    [$all, $own] = prq_all($z, $pid, $live, $cut);
     $log = count($all) > 1 ? pub_queue_mode_ids((int)ws('id')) : [];
     foreach ($all as $cid => $list) foreach ($list as $id => $p) {
         $t = (string)($p['scheduledFor'] ?? ''); if ($t === '' || strtotime($t) < time()) continue;
@@ -152,35 +153,6 @@ function pub_queue_rs(?array $v = null): ?array
     $q = db()->prepare('SELECT value FROM settings WHERE name = ?'); $q->execute([$k]); $x = json_decode((string)$q->fetchColumn(), true); if (!is_array($x)) return null;
     if (($x['s'] ?? '') === 'run' && empty($x['job']) && time() - (int)$x['at'] > 300) $x['s'] = 'cut';
     return $x;
-}
-
-/**
- * ينقل منشورات طابور إلى مواعيد طابور آخر. خدمة النشر تختار أقرب موعد فارغ بنفسها، ونتأكد بقراءة المنشور بعدها.
- * نسخة المنشور على اتصال آخر (بلا طابور هناك) تلحقه إلى الموعد نفسه.
- */
-function pub_queue_move(Zernio $z, string $pid, string $from, string $to): array
-{
-    $res = ['moved' => 0, 'failed' => 0, 'why' => '']; $was = Zernio::$noCache; Zernio::$noCache = true; $so = ZernioMulti::$solo; ZernioMulti::$solo = true; @set_time_limit(280); $end = time() + 200;
-    try {
-        if ($z instanceof ZernioMulti && $z->isMulti()) { $all = $z->scheduledByConnection(); $own = $z->connectionOfProfile($pid); }
-        else { $own = 0; $all = [0 => []]; for ($pg = 1; $pg <= 30; $pg++) { $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'profileId' => $pid])['posts'] ?? []); foreach ($l as $p) if (!empty($p['_id'])) $all[0][(string)$p['_id']] = $p; if (count($l) < 100) break; } }
-        $ts = function ($p) { return (int)strtotime((string)($p['scheduledFor'] ?? '')); }; $txt = function ($p) { return trim((string)($p['content'] ?? '')); };
-        $list = array_filter($all[$own] ?? [], function ($p) use ($from, $ts) { return !empty($p['queuedFromProfile']) && (string)($p['queueId'] ?? '') === $from && $ts($p) > time() + 60; });
-        uasort($list, function ($a, $b) use ($ts) { return $ts($a) <=> $ts($b); }); $used = [];
-        foreach ($list as $id => $p) {
-            if (time() > $end) { $res['failed']++; continue; }
-            try {
-                try { pub_update_post($z, (string)$id, ['queuedFromProfile' => $pid, 'queueId' => $to]); } catch (ZernioException $e) { if (ps_sure_fail($e)) throw $e; } // رد ضائع: القراءة التالية تحسم
-                $now = pub_get_post($z, (string)$id);
-                if ((string)($now['queueId'] ?? '') !== $to || $ts($now) <= time()) throw new ZernioException(t('لم تؤكد خدمة النشر نقل المنشور.'));
-                $res['moved']++;
-            } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); error_log('queue move: ' . $e->getMessage()); continue; }
-            if ($txt($p) !== '') foreach ($all as $cid => $l) if ($cid !== $own) foreach ($l as $oid => $o) if (!isset($used[$oid]) && $ts($o) === $ts($p) && $txt($o) === $txt($p)) {
-                $used[$oid] = 1; try { ps_reschedule($z, (string)$oid, new DateTime('@' . $ts($now))); } catch (Throwable $e) { $res['failed']++; if ($res['why'] === '') $res['why'] = ps_err($e); }
-            }
-        }
-    } finally { Zernio::$noCache = $was; ZernioMulti::$solo = $so; }
-    return $res;
 }
 
 function pub_queue_delete(Zernio $z, string $profileId, string $queueId): array
@@ -246,11 +218,38 @@ function pub_bulk_upload(Zernio $z, string $path, bool $dryRun): array
 /* ---------- أدوات ---------- */
 
 /** رسائل منصات النشر المعروفة بصياغة واضحة بلغة الواجهة؛ غير المعروف يعود كما هو */
-function pub_err_text(string $msg): string
+/** أخطاء المنصات الشائعة بلغة المستخدم، أو null إن لم نعرف الرسالة */
+function pub_err_dict(string $msg): ?string
 {
     if (preg_match('/Instagram posts require media/i', $msg)) return t('إنستغرام لا ينشر بلا صورة أو فيديو. أضف صورة أو فيديو.');
     if (preg_match('/TikTok video posts only support a single video/i', $msg)) return t('تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا فيديو ثانٍ ولا صور معه. أزِل ما عدا الفيديو، أو أزِل حساب تيك توك من هذا المنشور.');
-    return $msg;
+    if (lang() !== 'ar') return null; // الرسالة الأصلية إنجليزية وأدق
+    $n = preg_match('/(\d[\d,]{1,6})\s*(?:-\s*)?char/i', $msg, $m) ? $m[1] : '';
+    foreach ([
+        '/rate.?limit|too many (requests|posts|calls)|quota/i' => 'بلغنا حد الطلبات المسموح على المنصة. انتظر قليلًا ثم أعد المحاولة.',
+        '/(token|session|credential|access).{0,40}(expired|invalid|revoked)|(expired|invalid|revoked).{0,20}token|re-?connect|re-?authenticate/i' => 'انتهت صلاحية ربط هذا الحساب. أعد ربطه من صفحة «الحسابات المرتبطة».',
+        '/duplicate|already (been )?(posted|published|shared)/i' => 'رفضت المنصة المنشور لأنه مكرر. غيّر نصه ثم أعد المحاولة.',
+        '/aspect.?ratio/i' => 'نسبة أبعاد الصورة أو الفيديو لا تناسب المنصة. غيّر المقاس ثم أعد المحاولة.',
+        '/(video|duration|reel).{0,40}(too (long|short)|second|minute|duration)/i' => 'مدة الفيديو لا تناسب المنصة. غيّر مدته ثم أعد المحاولة.',
+        '/(file|image|video|media|size).{0,40}(too (large|big)|exceed)|exceed.{0,40}\b(MB|GB|file size)\b/i' => 'حجم الملف أكبر من حد المنصة. صغّره ثم أعد المحاولة.',
+        '/(unsupported|invalid|not supported).{0,40}(format|type|media|codec|mime)|(format|media type|codec).{0,30}(not supported|unsupported|invalid)/i' => 'صيغة الملف غير مقبولة على المنصة. استخدم JPG أو PNG للصور وMP4 للفيديو.',
+        '/(require|must|need|at least).{0,40}(media|image|photo|video)/i' => 'هذا النوع من المنشورات يحتاج صورة أو فيديو. أضف ملفًا ثم أعد المحاولة.',
+        '/(download|fetch|retrieve|access).{0,30}(media|image|video|url)/i' => 'لم تستطع المنصة قراءة الملف المرفق. ارفعه من جديد ثم أعد المحاولة.',
+        '/spam|policy|policies|violat|community (guidelines|standards)|blocked/i' => 'رفضت المنصة المنشور بسبب سياساتها. راجع النص والصور ثم أعد المحاولة.',
+        '/permission|not authorized|unauthori[sz]ed|forbidden|scope/i' => 'الحساب المرتبط لا يملك صلاحية هذا الإجراء. أعد ربطه وامنح كل الصلاحيات المطلوبة.',
+        '/(schedul|date|time).{0,40}(past|future)/i' => 'موعد النشر مضى. اختر موعدًا في المستقبل.',
+        '/not found|does(n.t| not) exist|no longer (exists|available)/i' => 'لم نجد المنشور أو الحساب على المنصة. ربما حُذف.',
+        '/time.?d?.?out|temporar|try again|unavailable|internal (server )?error|unexpected error/i' => 'المنصة لا تستجيب الآن. أعد المحاولة بعد دقائق.',
+    ] as $rx => $ar) { if ($n !== '' && preg_match('/exceed|long|max|limit|over/i', $msg)) return t('النص أطول من حد المنصة (%s حرف). اختصره ثم أعد المحاولة.', $n); if (preg_match($rx, $msg)) return t($ar); }
+    return null;
+}
+/** رسالة خدمة النشر أو المنصة للمستخدم. في الواجهة العربية لا تظهر رسالة إنجليزية: ما لا نعرفه يُسجَّل ويُقال معناه */
+function pub_err_text(string $msg): string
+{
+    $raw = preg_match('/^خطأ من Zernio \((\d+)\): (.*)$/us', $msg, $m) ? $m[2] : $msg; if (($d = pub_err_dict($raw)) !== null) return $d;
+    if (lang() !== 'ar' || preg_match('/\p{Arabic}/u', $raw) || !preg_match('/[A-Za-z]{3}/', $raw)) return $msg;
+    error_log('publish error text: ' . mb_substr($msg, 0, 300));
+    return $m ? t('رفضت خدمة النشر الطلب (الرمز %s). راجع المنشور وحساباته ثم أعد المحاولة.', $m[1]) : t('رفضت المنصة الطلب. راجع المنشور وحساباته ثم أعد المحاولة.');
 }
 function pub_validate_post(Zernio $z, array $payload): array
 {
@@ -260,4 +259,40 @@ function pub_validate_post(Zernio $z, array $payload): array
 function pub_pinterest_boards(Zernio $z, string $accountId): array
 {
     return $z->request('GET', '/v1/accounts/' . rawurlencode($accountId) . '/pinterest-boards')['boards'] ?? [];
+}
+
+/* ---------- المواعيد الإضافية لمنشور جديد: خطة محفوظة يكملها الخادم بعد فتح الصفحة، وإن توقف أكملتها صفحة المستخدم التالية ---------- */
+function cp_xrun_key(): string { return 'cpx.' . (int)ws('id') . '.' . (int)(current_user()['id'] ?? 0); }
+function cp_xrun_get(): ?array { $x = mi_cache_get(cp_xrun_key(), 86400); return is_array($x) ? $x : null; }
+function cp_xrun_start(string $id, array $payload, array $dates): void
+{
+    mi_cache_put(cp_xrun_key(), ['id' => $id, 'n' => count($dates), 'i' => 0, 'cur' => -1, 'ok' => 0, 'bad' => [], 'end' => 0, 'at' => time(), 't0' => time(), 'pl' => $payload, 'todo' => array_values($dates)]);
+    if (!cp_xrun_get()) throw new RuntimeException('cp_xrun: not saved');
+}
+function cp_xrun_stalled(): bool { $x = cp_xrun_get(); return $x && !$x['end'] && (int)$x['at'] < time() - 100; }
+function cp_xrun_go(Zernio $z, int $sec = 240): void
+{
+    $lk = 'xrun:' . (int)(current_user()['id'] ?? 0); if (!ps_lock($lk)) return; @ignore_user_abort(true); $end = time() + $sec;
+    try {
+        $x = cp_xrun_get(); if (!$x || $x['end']) return; $id = $x['id']; $save = function () use (&$x) { $x['at'] = time(); mi_cache_put(cp_xrun_key(), $x); };
+        while ($x['i'] < $x['n'] && time() < $end) {
+            @set_time_limit(120); $c = cp_xrun_get(); if (!$c || $c['id'] !== $id) return; // منشور أحدث بدأ خطته
+            $f = (string)$x['todo'][$x['i']]; $pl = ['scheduledFor' => $f] + $x['pl']; $why = '';
+            if ($x['cur'] === $x['i']) ps_unsure($pl, true, (int)$x['t0']); // توقفنا أثناء إنشائه: يُبحث عنه قبل أن يُنشأ ثانية
+            $x['cur'] = $x['i']; $save();
+            try { ps_create($z, $pl); $x['ok']++; }
+            catch (ZernioException $e) { $why = ps_sure_fail($e) ? pub_err_text($e->getMessage()) : t('لم نتأكد من إنشائه. راجع صفحة المنشورات قبل أن تعيده.'); }
+            catch (Throwable $e) { error_log('compose extra: ' . $e->getMessage()); $why = t('حدثت مشكلة. حاول مرة أخرى.'); }
+            if ($why !== '') $x['bad'][] = str_replace('T', ' ', substr($f, 0, 16)) . ': ' . $why;
+            $x['i']++; $save();
+        }
+        if ($x['i'] >= $x['n']) { $x['end'] = 1; $x['pl'] = $x['todo'] = []; $save(); }
+    } finally { ps_unlock($lk); }
+}
+/** قطع رفع لم يكتمل: تُحذف بعد ساعتين، من المهمة الدورية أيضًا */
+function cp_chunks_gc(): int
+{
+    $n = 0; $d = (defined('UPLOADS_DIR') ? UPLOADS_DIR : dirname(__DIR__, 2) . '/uploads') . '/cache';
+    foreach (array_merge(glob($d . '/chunk_*.part') ?: [], glob($d . '/chunk_*.full') ?: []) as $f) if (@filemtime($f) < time() - 7200 && @unlink($f)) $n++;
+    return $n;
 }
