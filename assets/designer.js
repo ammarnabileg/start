@@ -250,11 +250,16 @@
     var kids = {}, ord = []; TPL.forEach(function (t, i) { var b = t.of ? TPL.indexOf(t.of) : -1; if (b >= 0) (kids[b] = kids[b] || []).push(i); else ord.push(i); }); ord = [].concat.apply([], ord.map(function (i) { return [i].concat(kids[i] || []); }));
     $('dz-tpls').innerHTML = ord.map(function (i) { var t = TPL[i], of = t.of ? TPL.indexOf(t.of) : -1, p = t.size.split('x'); return (kids[i] ? '<span class="dz-tw">' : '') + '<button type="button" class="dz-tpl" data-tpl="' + i + '" data-cat="' + t.cat + '"' + (of >= 0 ? ' data-of="' + of + '" hidden' : '') + ' style="aspect-ratio:' + p[0] + '/' + p[1] + '"><span>' + t.n + '</span>' + '</button>' + (kids[i] ? '<button type="button" class="dz-mr" data-more="' + i + '" aria-expanded="false" aria-label="' + L.tplVar.replace('%s', kids[i].length) + '" title="' + L.tplVar.replace('%s', kids[i].length) + '">+' + kids[i].length + '</button></span>' : ''); }).join('');
     var gen = thumbs.g = (thumbs.g || 0) + 1; // قائمة أحدث تلغي رسم القديمة
-    TPL.forEach(function (t, i) { setTimeout(function () { if (gen !== thumbs.g) return; var ow = W, oh = H; try {
-      var p = t.size.split('x'); W = +p[0]; H = +p[1]; var r = t.b(), sc = new fabric.StaticCanvas(null, { width: W, height: H, renderOnAddRemove: false });
-      sc.setBackgroundColor(r.bg, function () {}); r.objs.forEach(function (o) { sc.add(o); }); sc.renderAll(); var u = sc.toDataURL({ format: 'jpeg', quality: 0.8, multiplier: 240 / W }); sc.dispose();
-      var b = document.querySelector('.dz-tpl[data-tpl="' + i + '"]'); if (b) { b.style.backgroundImage = 'url(' + u + ')'; b.classList.add('ready'); }
-    } catch (e) {} finally { W = ow; H = oh; } }, 30 * i); });
+    // ترسم البطاقة حين تقترب من الظهور، وواحدة بعد أخرى وبحجمها الصغير، فلا تُحجز الصفحة عند الفتح
+    var q = [], on = false, idle = window.requestIdleCallback ? function (f) { requestIdleCallback(f, { timeout: 400 }); } : function (f) { setTimeout(f, 30); };
+    function draw(b) { var t = TPL[+b.dataset.tpl], ow = W, oh = H, sc; if (!t || b.classList.contains('ready')) return; try {
+      var p = t.size.split('x'); W = +p[0]; H = +p[1]; var r = t.b(), k = 240 / W; sc = new fabric.StaticCanvas(null, { width: 240, height: Math.round(H * k), renderOnAddRemove: false, enableRetinaScaling: false }); sc.setZoom(k);
+      sc.setBackgroundColor(r.bg, function () {}); r.objs.forEach(function (o) { sc.add(o); }); sc.renderAll(); b.style.backgroundImage = 'url(' + sc.toDataURL({ format: 'jpeg', quality: 0.85 }) + ')'; b.classList.add('ready');
+    } catch (e) { /* قالب بلا معاينة يبقى باسمه */ } finally { W = ow; H = oh; if (sc) sc.dispose(); } }
+    function pump() { if (gen !== thumbs.g) return; var b = q.shift(); if (!b) { on = false; return; } if (b.isConnected && !b.hidden) draw(b); idle(pump); }
+    function want(b) { if (q.indexOf(b) < 0) q.push(b); if (!on) { on = true; idle(pump); } }
+    if (thumbs.o) thumbs.o.disconnect(); thumbs.o = null; var all = document.querySelectorAll('#dz-tpls .dz-tpl'); if (!window.IntersectionObserver) return [].forEach.call(all, want);
+    var ob = thumbs.o = new IntersectionObserver(function (l) { l.forEach(function (x) { if (x.isIntersecting) { ob.unobserve(x.target); want(x.target); } }); }, { rootMargin: '250px 0px' }); [].forEach.call(all, function (b) { ob.observe(b); });
   }
   $('dz-tpls').addEventListener('click', function (e) { var mr = e.target.closest('[data-more]'); if (mr) { mr.classList.toggle('on'); mr.setAttribute('aria-expanded', String(mr.classList.contains('on'))); document.querySelectorAll('.dz-tpl[data-of="' + mr.dataset.more + '"]').forEach(function (x) { x.hidden = !mr.classList.contains('on'); }); return; } var b = e.target.closest('[data-tpl]'); if (b) useTpl(+b.dataset.tpl); });
   $('dz-tcat').addEventListener('click', function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; document.querySelectorAll('.dz-cat').forEach(function (x) { x.classList.toggle('on', x === b); }); document.querySelectorAll('.dz-mr.on').forEach(function (x) { x.classList.remove('on'); x.setAttribute('aria-expanded', 'false'); }); document.querySelectorAll('.dz-tpl').forEach(function (t) { t.hidden = !!t.dataset.of || b.dataset.cat !== 'all' && t.dataset.cat !== b.dataset.cat; if (t.parentNode.className === 'dz-tw') t.parentNode.hidden = t.hidden; }); });
