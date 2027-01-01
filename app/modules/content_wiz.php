@@ -61,10 +61,11 @@ function cwz_swap(array $p, array $it): array
 {
     $q = db()->prepare('SELECT topic FROM cp_items WHERE plan_id = ? ORDER BY seq'); $q->execute([(int)$p['id']]); $u = []; foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $x) $u[] = (string)((json_decode((string)$x, true) ?: [])['title'] ?? '');
     $sys = "CONTENT_PLAN_OUTLINE_JSON\n" . cpl_rules($p) . "\n\nReplace ONE topic in the plan with a clearly different one that serves the same goal. category and objective hold ONE value each.\nReturn ONLY JSON: {\"topics\":[{\"title\":\"\",\"angle\":\"\",\"category\":\"" . implode('|', array_keys(cpl_categories())) . "\",\"service\":\"\",\"audience\":\"\",\"objective\":\"awareness|engagement|consideration|leads|conversion\"}]}\nDo not repeat or paraphrase any of: " . implode(' | ', array_slice(array_filter($u), -160));
-    $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nTopic to replace: " . json_encode($it['topic'], JSON_UNESCAPED_UNICODE)]], 700, 'cp_plan'); $j = kb_parse_json((string)($r['text'] ?? '')); $t = $j['topics'][0] ?? null;
+    $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => cpl_brief($p) . "\n\nTopic to replace: " . json_encode(cpl_topic_ai($it['topic']), JSON_UNESCAPED_UNICODE)]], 700, 'cp_plan'); $j = kb_parse_json((string)($r['text'] ?? '')); $t = $j['topics'][0] ?? null;
     if (!is_array($t) || trim((string)($t['title'] ?? '')) === '') throw new RuntimeException(t('لم يُرجع الذكاء الاصطناعي مواضيع صالحة. حاول مرة أخرى.'));
     $t = cck_topic($t, cpl_opts($p)); $n = []; foreach (['title', 'angle', 'category', 'service', 'audience', 'objective'] as $k) $n[$k] = is_string($t[$k] ?? null) ? mb_substr($t[$k], 0, 300) : '';
-    db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ? AND linkedin IS NULL')->execute([json_encode($n, JSON_UNESCAPED_UNICODE), $it['id'], (int)ws('id')]); return $n;
+    return cpl_item_lock((int)$it['id'], function () use ($n, $it) { $c = cpl_item((int)$it['id']); if ($c && !empty($c['topic']['notes'])) $n['notes'] = $c['topic']['notes']; // ملاحظات الفريق تبقى مع الفكرة البديلة
+        db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ? AND linkedin IS NULL')->execute([json_encode($n, JSON_UNESCAPED_UNICODE), $it['id'], (int)ws('id')]); return $n; });
 }
 
 /** خانات المعالج التي يصححها الذكاء: الخانة => الحد */
@@ -99,11 +100,21 @@ function cwz_note(int $id, string $txt, int $del = -1): array
         else { $txt = mb_substr(trim($txt), 0, 500); if ($txt === '') throw new RuntimeException(t('اكتب الملاحظة.')); $n[] = ['u' => $me, 'n' => (string)(current_user()['name'] ?? ''), 't' => time(), 'x' => $txt]; $n = array_slice($n, -30); }
         $t['notes'] = $n; if (!$n) unset($t['notes']); db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ?')->execute([json_encode($t, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $id, (int)ws('id')]); return $n; });
 }
-/** لقطة الخطة للعميل: النصوص والصور فقط، بلا ملاحظات ولا فحوص ولا ما رُفض */
-function cwz_snap(array $p): array
+/** لقطة الخطة للعميل: النصوص والصور فقط، بلا ملاحظات ولا فحوص ولا ما رُفض. المعتمد وما بعده، ومع $drafts المسودات أيضًا */
+function cwz_snap(array $p, bool $drafts = false): array
 {
-    $g = []; $md = []; foreach (cpl_items((int)$p['id']) as $it) { if ($it['linkedin'] === null || in_array($it['status'], ['rejected', 'skipped', 'pending'], true)) continue; $ix = [];
+    $g = []; $md = []; foreach (cpl_items((int)$p['id']) as $it) { if ($it['linkedin'] === null || !in_array($it['status'], cwz_shown($drafts), true)) continue; $ix = [];
         foreach (array_slice($it['media_ids'], 0, 10) as $m) { $r = media_get((int)ws('id'), (int)$m); if ($r && empty($r['deleted_at'])) { $ix[] = count($md); $md[] = ['t' => media_kind((string)$r['mime']) === 'video' ? 'video' : 'image', 'u' => '', 'id' => (int)$m]; } }
-        $g[] = ['n' => (int)$it['seq'], 'h' => (string)($it['topic']['title'] ?? ''), 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
-    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'plan' => (string)$p['name'], 'g' => $g];
+        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'h' => (string)($it['topic']['title'] ?? ''), 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
+    return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'plan' => (string)$p['name'], 'g' => $g, 'dr' => $drafts ? 1 : 0];
+}
+function cwz_shown(bool $drafts): array { return array_merge(['approved', 'scheduled', 'queued', 'published'], $drafts ? ['draft'] : []); }
+/** ما يبقى ظاهرًا للعميل من اللقطة الآن: ما رُفض أو حُذف أو عاد مسودة بعد إنشاء الرابط يختفي هو وملفاته */
+function cwz_live(array $l, array $s): array
+{
+    if (!is_array($s['g'] ?? null)) return $s; $old = !array_key_exists('dr', $s); // رابط أقدم من خيار المسودات: تبقى مسوداته، ويُطابق برقم المنشور
+    $q = db()->prepare('SELECT id, seq, status FROM cp_items WHERE workspace_id = ? AND plan_id = ?'); $q->execute([(int)$l['workspace_id'], (int)substr((string)$l['post_id'], 2)]); $st = [];
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $st[(int)$r[$old ? 'seq' : 'id']] = (string)$r['status']; $ok = cwz_shown($old || !empty($s['dr']));
+    $s['g'] = array_values(array_filter($s['g'], function ($x) use ($st, $ok, $old) { return in_array($st[(int)($x[$old ? 'n' : 'i'] ?? 0)] ?? '', $ok, true); }));
+    $keep = []; foreach ($s['g'] as $x) foreach ((array)$x['m'] as $m) $keep[(int)$m] = 1; $s['m'] = array_intersect_key((array)$s['m'], $keep); return $s;
 }
