@@ -1,0 +1,27 @@
+/* رمز QR يُرسم على الجهاز: نص UTF-8، وتصحيح أخطاء متوسط (M)، حتى الإصدار 20 (666 بايت) */
+const QR = (function () {
+  const EC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26], BL = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
+  const raw = v => { let r = (16 * v + 128) * v + 64; if (v > 1) { const a = Math.floor(v / 7) + 2; r -= (25 * a - 10) * a - 55; if (v > 6) r -= 36; } return r; }, cap = v => (raw(v) >> 3) - EC[v] * BL[v];
+  const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; } return z; };
+  const gen = d => { const r = Array(d).fill(0); r[d - 1] = 1; let t = 1; for (let i = 0; i < d; i++) { for (let j = 0; j < d; j++) { r[j] = mul(r[j], t); if (j + 1 < d) r[j] ^= r[j + 1]; } t = mul(t, 2); } return r; };
+  const rem = (data, g) => { const r = g.map(() => 0); data.forEach(b => { const f = b ^ r.shift(); r.push(0); g.forEach((c, i) => { r[i] ^= mul(c, f); }); }); return r; };
+  /** مصفوفة مربعات، أو null إن كان النص أطول من الحد */
+  return function (text) {
+    const B = [...new TextEncoder().encode(text)]; let v = 1; while (v <= 20 && 4 + (v < 10 ? 8 : 16) + B.length * 8 > cap(v) * 8) v++; if (v > 20) return null;
+    const bit = [], put = (x, n) => { for (let i = n - 1; i >= 0; i--) bit.push((x >>> i) & 1); }, C = cap(v) * 8; put(4, 4); put(B.length, v < 10 ? 8 : 16); B.forEach(b => put(b, 8)); put(0, Math.min(4, C - bit.length)); put(0, (8 - bit.length % 8) % 8); for (let p = 0xec; bit.length < C; p ^= 0xec ^ 0x11) put(p, 8);
+    const D = []; for (let i = 0; i < bit.length; i += 8) D.push(parseInt(bit.slice(i, i + 8).join(''), 2));
+    const nb = BL[v], el = EC[v], rc = raw(v) >> 3, ns = nb - rc % nb, sl = Math.floor(rc / nb), g = gen(el), bk = []; for (let i = 0, k = 0; i < nb; i++) { const d = D.slice(k, k + sl - el + (i < ns ? 0 : 1)); k += d.length; const e = rem(d, g); if (i < ns) d.push(null); bk.push(d.concat(e)); }
+    const W = []; for (let i = 0; i < bk[0].length; i++) bk.forEach(b => { if (b[i] !== null) W.push(b[i]); });
+    const n = v * 4 + 17, M = Array.from({ length: n }, () => Array(n).fill(false)), F = Array.from({ length: n }, () => Array(n).fill(false)), set = (x, y, d) => { M[y][x] = d; F[y][x] = true; };
+    for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [n - 4, 3], [3, n - 4]].forEach(([cx, cy]) => { for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const d = Math.max(Math.abs(x), Math.abs(y)), X = cx + x, Y = cy + y; if (X >= 0 && X < n && Y >= 0 && Y < n) set(X, Y, d !== 2 && d !== 4); } });
+    const al = []; if (v > 1) { const a = Math.floor(v / 7) + 2, s = Math.ceil((v * 4 + 4) / (a * 2 - 2)) * 2; al.push(6); for (let p = n - 7; al.length < a; p -= s) al.splice(1, 0, p); }
+    al.forEach((x, i) => al.forEach((y, j) => { if ((!i && !j) || (!i && j === al.length - 1) || (i === al.length - 1 && !j)) return; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) set(x + a, y + b, Math.max(Math.abs(a), Math.abs(b)) !== 1); }));
+    const fmt = m => { let r = m; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const b = (m << 10 | r) ^ 0x5412, t = i => ((b >>> i) & 1) === 1; for (let i = 0; i <= 5; i++) set(8, i, t(i)); set(8, 7, t(6)); set(8, 8, t(7)); set(7, 8, t(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, t(i)); for (let i = 0; i < 8; i++) set(n - 1 - i, 8, t(i)); for (let i = 8; i < 15; i++) set(8, n - 15 + i, t(i)); set(8, n - 8, true); };
+    fmt(0); if (v > 6) { let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25); const b = v << 12 | r; for (let i = 0; i < 18; i++) { const t = ((b >>> i) & 1) === 1, a = n - 11 + i % 3, c = Math.floor(i / 3); set(a, c, t); set(c, a, t); } }
+    let k = 0; for (let r = n - 1; r >= 1; r -= 2) { if (r === 6) r = 5; for (let w = 0; w < n; w++) for (let j = 0; j < 2; j++) { const x = r - j, y = ((r + 1) & 2) === 0 ? n - 1 - w : w; if (!F[y][x] && k < W.length * 8) { M[y][x] = ((W[k >> 3] >>> (7 - (k & 7))) & 1) === 1; k++; } } }
+    const MK = [(x, y) => (x + y) % 2, (x, y) => y % 2, x => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2, (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2], ap = m => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!F[y][x] && MK[m](x, y) === 0) M[y][x] = !M[y][x]; };
+    const pen = () => { let s = 0, dk = 0; const line = f => { for (let i = 0; i < n; i++) { let run = 1, str = f(i, 0) ? '1' : '0'; for (let j = 1; j < n; j++) { const c = f(i, j); str += c ? '1' : '0'; if (c === f(i, j - 1)) { run++; if (run === 5) s += 3; else if (run > 5) s++; } else run = 1; } for (let p = -1; (p = str.indexOf('1011101', p + 1)) >= 0;) { if (str.slice(p + 7, p + 11) === '0000' || p >= 4 && str.slice(p - 4, p) === '0000') s += 40; } } }; line((i, j) => M[i][j]); line((i, j) => M[j][i]); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (M[y][x]) dk++; if (x && y && M[y][x] === M[y - 1][x] && M[y][x] === M[y][x - 1] && M[y][x] === M[y - 1][x - 1]) s += 3; } return s + Math.floor(Math.abs(dk * 20 - n * n * 10) / (n * n)) * 10; };
+    let best = 0, bs = Infinity; for (let m = 0; m < 8; m++) { ap(m); fmt(m); const p = pen(); if (p < bs) { bs = p; best = m; } ap(m); } ap(best); fmt(best); return M;
+  };
+})();
