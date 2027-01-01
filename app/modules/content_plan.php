@@ -999,7 +999,7 @@ function cpl_check_publish(array $it, array $accounts): void
     foreach ($pfs as $pf) if (!ps_can_post($pf)) throw new KeyNote('%s لا يستقبل منشورات. أزِل الحساب من الاختيار.', [$pf]);
     foreach ($pfs as $pf) {
         $txt = cpl_text_for($it, $pf); $x = in_array($pf, ['twitter', 'x'], true); $len = $x ? (cck_thread($txt) ? 0 : cpl_x_len($txt)) : mb_strlen($txt);
-        $max = ['twitter' => 280, 'x' => 280, 'bluesky' => 300, 'threads' => 500, 'mastodon' => 500, 'instagram' => 2200, 'tiktok' => 2200, 'linkedin' => 3000, 'pinterest' => 500][$pf] ?? 0;
+        $max = (ps_text_limits() + ['x' => 280, 'mastodon' => 500])[$pf] ?? 0;
         if ($max && $len > $max) throw new KeyNote('النص أطول من حد %s (%s من %s حرف). اختصره من «تعديل» ثم أعد المحاولة.', [$pf], $len, $max);
         $mx = 10; if ($img + $vid > $mx) throw new KeyNote('%s يقبل %s ملفات على الأكثر في المنشور.', [$pf], $mx);
     }
@@ -1009,8 +1009,33 @@ function cpl_check_publish(array $it, array $accounts): void
     if (in_array('tiktok', $pfs, true) && $vid && $img + $vid > 1) throw new KeyNote('تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا صور معه.');
 }
 
+/** خيارات الحسابات التي لا تنشر بلا إعداد (تيك توك، بنترست، يوتيوب)، وحالة الربط. يرمي قبل إرسال أي منشور */
+function cpl_acc_opts(Zernio $z, array $accs, array $opt): array
+{
+    $o = []; foreach ($accs as $a) {
+        $id = (string)$a['_id']; $x = array_filter((array)($opt[$id] ?? []), 'is_scalar'); $pf = strtolower((string)$a['platform']);
+        if (!($a['isActive'] ?? true) || !empty($a['needsReconnection'])) throw new KeyNote('الحساب «%s» يحتاج إعادة ربط. أعد ربطه من صفحة الحسابات، أو أزِله من الاختيار.', (string)($a['displayName'] ?? $a['username'] ?? $pf));
+        if ($pf === 'tiktok') { if (!in_array($x['privacy'] ?? '', ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true)) throw new KeyNote('اختر من يشاهد المنشور على تيك توك قبل النشر.'); if (empty($x['consent'])) throw new KeyNote('لا يُنشر على تيك توك دون الإقرار بمراجعة الفيديو وموافقته سياسات تيك توك.'); }
+        if ($pf === 'pinterest' && trim((string)($x['board'] ?? '')) === '') { $b = pub_pinterest_boards($z, $id); if (empty($b[0]['id'])) throw new KeyNote('اختر لوحة بنترست التي يُنشر عليها المنشور.'); $x['board'] = (string)$b[0]['id']; }
+        $o[$id] = $x;
+    }
+    return $o;
+}
+
+/** فحص مزوّد النشر قبل الإرسال، كصفحة «منشور جديد». تعذّر الفحص لا يمنع الإرسال */
+function cpl_validate(Zernio $z, array $pay): void
+{
+    try { $v = pub_validate_post($z, array_intersect_key($pay, ['content' => 1, 'platforms' => 1, 'mediaItems' => 1])); } catch (Throwable $e) { error_log('bank validate: ' . $e->getMessage()); return; }
+    if (!is_array($v) || !empty($v['valid']) || empty($v['errors'])) return;
+    $th = array_filter($pay['platforms'], function ($p) { return !empty($p['platformSpecificData']['threadItems']); }); $bad = [];
+    foreach ((array)$v['errors'] as $x) { $pf = is_array($x) ? (string)($x['platform'] ?? '') : ''; $m = is_array($x) ? (string)($x['error'] ?? $x['message'] ?? '') : (string)$x;
+        if ($th && in_array($pf, ['twitter', 'x'], true) && preg_match('/long|length|character|280/i', $m)) continue; // النص مقسّم تغريدتين
+        $bad[] = [$pf, $m]; }
+    if ($bad) { $e = new KeyNote('لن تقبل المنصة هذا المنشور كما هو.'); $e->note = note_pack('لن تقبل المنصة هذا المنشور كما هو.', [], $bad); throw $e; }
+}
+
 /** يبني طلب زيرنيو لعنصر: لينكدإن (وأي منصة غير X) بنص لينكدإن، وX بنصه الخاص */
-function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
+function cpl_payload(Zernio $z, array $it, array $accounts, array $mode, array $opt = []): array
 {
     // المنصات ذات الحد القصير (زي X) تاخد النص القصير؛ الباقي ياخد النص الطويل (لينكدإن)
     $platforms = [];
@@ -1018,6 +1043,10 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
         $pf = (string)$a['platform']; $item = ['platform' => $pf, 'accountId' => (string)$a['_id']]; $txt = cpl_text_for($it, $pf);
         if ($txt !== trim((string)$it['linkedin'])) $item['customContent'] = $txt;
         if (in_array($pf, ['twitter', 'x'], true) && ($th = cck_thread($txt))) $item['platformSpecificData'] = ['threadItems' => array_map(function ($s) { return ['content' => $s]; }, $th)]; // بلغتين: لكل لغة تغريدتها
+        if (in_array($pf, ['tiktok', 'youtube', 'pinterest'], true)) { // إعدادات لا تقبل المنصة المنشور بدونها. العنوان من المنشور نفسه
+            $ti = trim((string)($it['topic']['title'] ?? '')) ?: trim((string)strtok((string)$it['linkedin'], "\n")); $d = cpro_platform_item($a, ($opt[(string)$a['_id']] ?? []) + ['title' => $ti])['platformSpecificData'] ?? [];
+            if ($d) $item['platformSpecificData'] = $d;
+        }
         $platforms[] = $item;
     }
     $p = ['content' => (string)$it['linkedin'], 'platforms' => $platforms, 'timezone' => site_timezone()];
@@ -1134,24 +1163,25 @@ function cpl_take(Zernio $z, int $id, string $type, string $at, callable $send, 
 }
 
 /** ينشر/يجدول/يطابر مجموعة عناصر من المخزون (المعتمد فقط). at: لكل عنصر وقت محلي Y-m-d\TH:i:s لو جدولة */
-function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null): array
+function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null, array $opt = []): array
 {
     $used = []; if (!in_array($type, ['now', 'queue', 'schedule'], true)) throw new KeyNote('طلب غير صحيح.');
     $byId = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $byId[(string)$a['_id']] = $a;
     $accs = array_values(array_filter(array_map(function ($id) use ($byId) { return $byId[$id] ?? null; }, array_unique($accIds))));
     if (!$accs) throw new KeyNote('اختر حسابًا واحدًا على الأقل.');
     $used = array_values(array_map(function ($a) { return (string)$a['_id']; }, array_filter($accs, function ($a) { return ps_can_post((string)$a['platform']); }))); // ما يصح حفظه اختيارًا للمرة القادمة
+    $opt = cpl_acc_opts($z, array_filter($accs, function ($a) { return ps_can_post((string)$a['platform']); }), $opt);
     $out = []; $seen = []; $tz = new DateTimeZone(site_timezone()); $err = db()->prepare('UPDATE cp_items SET pub_error = ? WHERE id = ? AND workspace_id = ?');
     foreach (array_values($ids) as $i => $id) {
         $id = (int)$id; if (isset($seen[$id])) continue; $seen[$id] = 1;
         try {
             // القفل + إعادة قراءة الحالة جواه: تبويبين أو مستخدمين مايقدروش ينشروا نفس المنشور مرتين
-            $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz) {
+            $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz, $opt) {
                 $it = cpl_item($id); if (!$it || $it['status'] !== 'approved') return ['id' => $id, 'ok' => false, 'gone' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? 1 : 0, 'error' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') : t('العنصر غير معتمد.')];
                 $at = $type === 'schedule' ? (string)($times[$i] ?? '') : '';
                 if ($type === 'schedule') { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz); if (!$d || $d->format('Y-m-d\TH:i:s') !== $at) throw new KeyNote('الموعد غير صحيح.'); if ($d <= new DateTime('now', $tz)) throw new KeyNote('اختر موعدًا في المستقبل.'); }
                 cpl_check_publish($it, $accs);
-                $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at]);
+                $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at], $opt); cpl_validate($z, $pay);
                 if (!cpl_prev_clear($z, $it)) return ['id' => $id, 'ok' => false, 'gone' => 1, 'error' => t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.')];
                 try { $c = ps_create($z, $pay, $type === 'now' && !empty($pay['scheduledFor'])); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if (!ps_sure_fail($e)) throw new KeyNote('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.'); throw $e; }
                 $o = cpl_outcome($c, $type); $new = $o['new']; $st = $o['st']; $note = $o['note'];
@@ -1182,7 +1212,8 @@ function cpl_spread(string $start, int $everyH, int $n, int $fromH = 9, int $toH
     if ($fromH === $toH) throw new RuntimeException(t('ساعة البداية تساوي ساعة النهاية. اختر ساعتين مختلفتين.'));
     $in = function (int $h) use ($fromH, $toH) { return $fromH < $toH ? $h >= $fromH && $h < $toH : $h >= $fromH || $h < $toH; }; $out = []; // من 20 إلى 2: نافذة تعبر منتصف الليل
     for ($i = 0; $i < $n; $i++) {
-        $guard = 0; while (!$in((int)$d->format('G')) && $guard++ < 48) $d->modify('+1 hour');
+        $guard = 0; while ((!$in((int)$d->format('G')) || ps_blackout($d)) && $guard++ < 24 * 15) $d->modify('+1 hour');
+        if ($guard > 24 * 15) throw new RuntimeException(t('كل الساعات المختارة في أوقات منعت الشركة النشر فيها. غيّر الساعات أو البداية.'));
         $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+' . $everyH . ' hours');
     }
     return $out;
@@ -1203,7 +1234,7 @@ function cpl_fill(string $start, int $n, array $busy): array
     $tz = new DateTimeZone(site_timezone()); $d = DateTime::createFromFormat('Y-m-d\TH:i', substr($start, 0, 16), $tz); if (!$d) throw new RuntimeException(t('الموعد غير صحيح.'));
     if ($d < new DateTime('+5 minutes', $tz)) throw new RuntimeException(t('اختر موعدًا في المستقبل.'));
     $out = []; $h = [(int)$d->format('G'), (int)$d->format('i')]; $n = min($n, 400);
-    for ($g = 0; count($out) < $n && $g < 400; $g++) { if (empty($busy[$d->format('Y-m-d')])) $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+1 day')->setTime($h[0], $h[1]); }
+    for ($g = 0; count($out) < $n && $g < 400; $g++) { if (empty($busy[$d->format('Y-m-d')]) && !ps_blackout($d)) $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+1 day')->setTime($h[0], $h[1]); }
     if (count($out) < $n) throw new RuntimeException(t('لا توجد أيام فارغة تكفي خلال سنة. قلّل عدد المنشورات المحددة.')); return $out;
 }
 

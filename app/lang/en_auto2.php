@@ -14560,4 +14560,8 @@ Here is your quote: %s
     "انقطع رد النموذج %s لطول النص." => "The reply from model %s was cut because the text was long.",
     "انقطع رد النموذج %s لطول النص. نعيد المحاولة بحد أعلى للأقسام الباقية: %s." => "The reply from model %s was cut because the text was long. Trying again with a higher limit for the remaining sections: %s.",
     'المعروض %1$s من %2$s' => 'Showing %1$s of %2$s',
+    "الحساب «%s» يحتاج إعادة ربط. أعد ربطه من صفحة الحسابات، أو أزِله من الاختيار." => "The account “%s” needs to be reconnected. Reconnect it from the accounts page, or remove it from the selection.",
+    "لن تقبل المنصة هذا المنشور كما هو." => "The platform will not accept this post as it is.",
+    "كل الساعات المختارة في أوقات منعت الشركة النشر فيها. غيّر الساعات أو البداية." => "All the chosen hours fall in times your company blocked for publishing. Change the hours or the start.",
+    "هذا الموعد في وقت منعت الشركة النشر فيه." => "This time is in a period your company blocked for publishing.",
 ];
