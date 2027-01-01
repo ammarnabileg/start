@@ -88,10 +88,10 @@ function prq_start(Zernio $z, array $body, string $scope, array $st): void
     pub_queue_rs(['s' => 'run', 'n1' => 0, 'n2' => count($todo), 'job' => 1] + $st);
 }
 /** كل المجدول [اتصال => [رقم => منشور]] ورقم الاتصال صاحب الطابور */
-function prq_all(Zernio $z, string $pid, bool $live = true, ?bool &$cut = null): array
+function prq_all(Zernio $z, string $pid, bool $live = true, ?bool &$cut = null, int $until = 0): array
 {
-    if ($z instanceof ZernioMulti && $z->isMulti()) return [$z->scheduledByConnection($live, $cut), $z->connectionOfProfile($pid)];
-    return [[0 => $z->scheduledAll(['profileId' => $pid], $live, $cut)], 0];
+    if ($z instanceof ZernioMulti && $z->isMulti()) return [$z->scheduledByConnection($live, $cut, $until), $z->connectionOfProfile($pid)];
+    return [[0 => $z->scheduledAll(['profileId' => $pid], $live, $cut, $until)], 0];
 }
 
 /** يبدأ نقل منشورات الطابور $cur إلى $to ثم حذفه بعد أن يفرغ. نسخة المنشور على اتصال آخر تلحقه إلى موعده */

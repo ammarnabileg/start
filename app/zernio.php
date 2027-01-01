@@ -433,7 +433,7 @@ class Zernio
             return t('رقم الواتساب ده مش متسجل عند Meta للإرسال، فمش هيبعت أي رسالة (نص أو صورة). سجّله من صفحة بروفايل واتساب ← "تسجيل الرقم للإرسال" بكود PIN من 6 أرقام.');
         }
         if ($status === 422 && is_string($msg) && preg_match('/token (has )?(expired|been revoked)|expired token|reconnect/i', $msg)) return t('انتهت صلاحية ربط هذا الحساب. أعد ربطه من صفحة «الحسابات المرتبطة».');
-        if (is_string($msg) && function_exists('pub_err_text') && ($nice = pub_err_text($msg)) !== $msg) return $nice;
+        if (is_string($msg) && function_exists('pub_err_dict') && ($nice = pub_err_dict($msg)) !== null) return $nice;
         return t('خطأ من Zernio (%s): %s', $status, $msg ?: t('غير معروف'));
     }
 
@@ -476,16 +476,16 @@ class Zernio
     }
 
     const SCHED_PAGES = 30; // 3000 منشور مجدول لكل اتصال
-    /** كل المجدول [رقم => منشور] بترتيب الموعد. $live: قراءة حية تسبق تعديلًا، وإلا تُجلب الصفحات معًا وتُحفظ لحظات. $cut: بقي ما لم يُقرأ */
-    public function scheduledAll(array $q, bool $live = true, ?bool &$cut = null): array
+    /** كل المجدول [رقم => منشور] بترتيب الموعد. $live: قراءة حية تسبق تعديلًا، وإلا تُجلب الصفحات معًا وتُحفظ لحظات. $cut: بقي ما لم يُقرأ. $until: يكفي حتى هذا الموعد */
+    public function scheduledAll(array $q, bool $live = true, ?bool &$cut = null, int $until = 0): array
     {
         $q = ['status' => 'scheduled', 'limit' => 100, 'sortBy' => 'scheduled-asc'] + $q; $was = self::$noCache; self::$noCache = $live; $out = [];
         try {
             for ($pg = 1; $pg <= self::SCHED_PAGES; $pg++) {
                 $r = $this->request('GET', '/v1/posts', $q + ['page' => $pg]); $l = (array)($r['posts'] ?? []);
                 foreach ($l as $p) if (!empty($p['_id']) && !empty($p['scheduledFor'])) $out[(string)$p['_id']] = $p;
-                if (count($l) < 100) break;
-                if ($pg === 1) { $n = (int)($r['pagination']['total'] ?? 0); if (!$live && $n > 200) foreach (array_chunk(range(2, min(self::SCHED_PAGES, (int)ceil($n / 100))), 6) as $c) $this->prefetch(array_map(function ($i) use ($q) { return ['/v1/posts', $q + ['page' => $i]]; }, $c)); }
+                if (count($l) < 100 || ($until && (int)strtotime((string)(end($l)['scheduledFor'] ?? '')) > $until)) break;
+                if ($pg === 1) { $n = (int)($r['pagination']['total'] ?? 0); if (!$live && !$until && $n > 200) foreach (array_chunk(range(2, min(self::SCHED_PAGES, (int)ceil($n / 100))), 6) as $c) $this->prefetch(array_map(function ($i) use ($q) { return ['/v1/posts', $q + ['page' => $i]]; }, $c)); }
                 if ($pg === self::SCHED_PAGES && (!$n || $n > $pg * 100)) $cut = true;
             }
         } finally { self::$noCache = $was; }
@@ -793,9 +793,9 @@ class ZernioMulti extends Zernio
         return $this->clients[$id];
     }
     /** كل المنشورات المجدولة لكل اتصال على حدة، من المصدر مباشرة: [رقم الاتصال => منشورات] */
-    public function scheduledByConnection(bool $live = true, ?bool &$cut = null): array
+    public function scheduledByConnection(bool $live = true, ?bool &$cut = null, int $until = 0): array
     {
-        $out = []; foreach ($this->clients as $id => $c) $out[$id] = $c->scheduledAll($this->q((int)$id, ['profileId' => null]), $live, $cut);
+        $out = []; foreach ($this->clients as $id => $c) $out[$id] = $c->scheduledAll($this->q((int)$id, ['profileId' => null]), $live, $cut, $until);
         return $out;
     }
     /** الاتصال صاحب هذا البروفايل (وطوابيره) */

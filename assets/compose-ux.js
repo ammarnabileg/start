@@ -689,7 +689,8 @@
   /* ---------- تشغيل ---------- */
   function all() { limits(); render(); summary(); if (typeof paintChips === 'function') paintChips(); drawMediaWarn(); }
   function drawMediaWarn() { mediaWarn(); }
-  form.addEventListener('input', function (e) { if (e.target === content || /\[custom\]/.test(e.target.name || '')) { limits(); render(); summary(); saveDraft(); } if (e.target === wi) { render(); summary(); } });
+  var soonT; function paintSoon() { clearTimeout(soonT); soonT = setTimeout(function () { render(); summary(); }, 120); } // أثناء الكتابة: رسم واحد بعد توقف قصير
+  form.addEventListener('input', function (e) { if (e.target === content || /\[custom\]/.test(e.target.name || '')) { limits(); paintSoon(); saveDraft(); } if (e.target === wi) { render(); summary(); } });
   form.addEventListener('change', function (e) { if (e.target.classList.contains('acc') || e.target.classList.contains('mode')) { all(); saveDraft(); } });
   setInterval(function () { render(); summary(); }, 30000);
   // المعاينة بتتحدث مع صور المكتبة والصور المتولدة كمان

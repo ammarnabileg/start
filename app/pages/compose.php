@@ -1,5 +1,11 @@
 <?php
 /** وقت بصيغة 12 ساعة بلغة الواجهة (ص/م بالعربية) */
+/** خطأ الذكاء الاصطناعي للمستخدم: الرسائل المكتوبة له تُعرض، والتقنية تُسجَّل وحدها */
+function cp_ai_err(Throwable $e): string
+{
+    $m = $e->getMessage(); if (!($e instanceof PDOException || $e instanceof Error) && $m !== '' && (lang() !== 'ar' || preg_match('/\p{Arabic}/u', $m))) return $m;
+    error_log('compose ai: ' . $m); return t('تعذّر إكمال الطلب الآن. حاول مرة أخرى بعد قليل.');
+}
 function cp_hm(DateTimeInterface $d, string $pre = ''): string { $s = $d->format($pre . 'h:i A'); return lang() === 'ar' ? strtr($s, ['AM' => 'ص', 'PM' => 'م']) : $s; }
 /** موعد من حقل التاريخ بتوقيت الشركة. يوم غير موجود (31 فبراير) يعيد null ولا ينتقل إلى يوم آخر */
 function cp_when(string $s): ?DateTime { $d = DateTime::createFromFormat('Y-m-d\TH:i', $s, new DateTimeZone(site_timezone())); return $d && $d->format('Y-m-d\TH:i') === $s ? $d : null; }
@@ -79,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
     $base = $dir . '/chunk_' . (int)ws('id') . '_' . $uid;
     $clean = function () use ($base) { foreach (glob($base . '_*.part') ?: [] as $p) @unlink($p); @unlink($base . '.full'); };
     // تنظيف قطع قديمة (> ساعتين) عبر كل الرفعات
-    if ($idx === 0) foreach (array_merge(glob($dir . '/chunk_*.part') ?: [], glob($dir . '/chunk_*.full') ?: []) as $old) { if (@filemtime($old) < time() - 7200) @unlink($old); }
+    if ($idx === 0) cp_chunks_gc();
     if (empty($_FILES['chunk']['tmp_name']) || !is_uploaded_file($_FILES['chunk']['tmp_name'])) $J(['ok' => false, 'error' => t('لم تصل القطعة.')], 400);
     // كل قطعة في ملف مستقل باسم رقمها: إعادة إرسال نفس الرقم بتستبدل (مفيش تكرار بايتات)، والترتيب مضمون
     $part = $base . '_' . $idx . '.part';
@@ -92,8 +98,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'chunk
     for ($i = 0; $i < $total; $i++) { if (!is_file($base . '_' . $i . '.part')) { $clean(); $J(['ok' => false, 'error' => t('لم يكتمل الرفع، حاول مرة أخرى.')], 422); } }
     $full = $base . '.full'; @unlink($full); $out = fopen($full, 'wb');
     if (!$out) { $clean(); $J(['ok' => false, 'error' => t('تعذّر تجميع الملف.')], 500); }
-    for ($i = 0; $i < $total; $i++) { $in = fopen($base . '_' . $i . '.part', 'rb'); if ($in) { stream_copy_to_stream($in, $out); fclose($in); } }
-    fclose($out);
+    $okAll = true; for ($i = 0; $i < $total && $okAll; $i++) { $pf = $base . '_' . $i . '.part'; $in = fopen($pf, 'rb'); $okAll = $in && stream_copy_to_stream($in, $out) === filesize($pf); if ($in) fclose($in); if ($okAll) @unlink($pf); } // تُحذف القطعة بعد نسخها: لا نحتاج ضعف حجم الملف
+    if (!fclose($out) || !$okAll) { $clean(); $J(['ok' => false, 'error' => t('تعذّر تجميع الملف.')], 500); }
     // فحص نوع الملف فعليًا على السيرفر (مش بس كلام العميل) - يمنع رفع أي نوع لتخزين النشر
     $realMime = function_exists('finfo_open') ? (@finfo_file(finfo_open(FILEINFO_MIME_TYPE), $full) ?: '') : '';
     if ($realMime && !preg_match('~^image/(jpeg|png|webp|gif)$~', $realMime) && !in_array($realMime, ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v', 'application/pdf'], true)) { $clean(); $J(['ok' => false, 'error' => strpos($realMime, 'video/') === 0 ? t('صيغة الفيديو غير مدعومة. استخدم MP4 أو MOV أو WebM.') : t('نوع الملف غير مدعوم.')], 415); }
@@ -124,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
     if (!can('ai.use')) $J(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')]);
+    session_write_close(); // التوليد يطول: لا تنتظر صفحات المستخدم الأخرى
     $styles = ['photo' => 'photorealistic commercial photography, natural light, shallow depth of field', 'minimal' => 'clean minimal flat design, bold modern geometric shapes, strong color blocking that fills the whole canvas',
         '3d' => 'polished 3D render, soft studio lighting, premium materials', 'corporate' => 'corporate B2B visual, professional, trustworthy, blue and neutral palette',
         'illustration' => 'editorial vector illustration, bold shapes, vibrant but balanced colors', 'luxury' => 'luxury aesthetic, dark elegant background, gold accents, dramatic lighting'];
@@ -151,7 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             $r = ai_chat([['role' => 'system', 'content' => $sysP],
                 ['role' => 'user', 'content' => "POST:\n" . $text . ($idea !== '' ? "\n\nTHE USER'S OWN IDEA FOR THE IMAGE (highest priority - keep their concept, subject and details; translate to English if needed and only enrich it with composition, lighting, camera and quality details):\n" . $idea : '')]], 600, 'compose');
             $J(['ok' => true, 'prompt' => trim((string)$r['text'], " \n\"")]);
-        } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+        } catch (Throwable $ex) { $J(['ok' => false, 'error' => cp_ai_err($ex)]); }
     }
     // التوليد
     if (!function_exists('img_provider') || img_provider() === '') $J(['ok' => false, 'error' => t('اربط OpenRouter أو OpenAI أولًا من صفحة التكاملات لتوليد الصور.')]);
@@ -170,14 +177,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
         if (!$mr) $J(['ok' => false, 'error' => t('اتولدت الصورة لكن تعذّر حفظها في المكتبة.')]);
         $mr = media_row($mr); log_activity('ai.poster', $aspect . ' ' . $style . ($refs ? ' +' . count($refs) . ' ref' : ''));
         $J(['ok' => true, 'file' => ['id' => $mr['id'], 'url' => $mr['url'], 'thumb' => $mr['thumb'], 'kind' => $mr['kind'], 'name' => $mr['name']]]);
-    } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+    } catch (Throwable $ex) { $J(['ok' => false, 'error' => cp_ai_err($ex)]); }
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'img_caption') {
     header('Content-Type: application/json; charset=utf-8');
     $J = function ($a) { echo json_encode($a, JSON_UNESCAPED_UNICODE); exit; };
     if (!can('ai.use')) $J(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')]);
     if (!ai_connection()) $J(['ok' => false, 'error' => t('اربط مزوّد ذكاء اصطناعي أولًا.')]);
-    $src = (string)($_POST['image'] ?? '');
+    session_write_close(); $src = (string)($_POST['image'] ?? '');
     if (!preg_match('~^(https?://|data:image/(png|jpe?g|webp);base64,)~i', $src) || strlen($src) > 3000000) $J(['ok' => false, 'error' => t('الصورة غير مناسبة.')]);
     $note = mb_substr(trim((string)($_POST['note'] ?? '')), 0, 300);
     try {
@@ -185,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'img_c
             ['role' => 'user', 'content' => [['type' => 'text', 'text' => $note !== '' ? $note : (lang() === 'ar' ? 'اكتب منشور عن الصورة' : 'Write a post about this image, in English')], ['type' => 'image_url', 'image_url' => ['url' => $src]]]]], 500, 'compose');
         log_activity('ai.compose_vision', '1 image');
         $J(['ok' => true, 'text' => trim((string)$r['text'])]);
-    } catch (Throwable $ex) { $J(['ok' => false, 'error' => $ex->getMessage()]); }
+    } catch (Throwable $ex) { $J(['ok' => false, 'error' => cp_ai_err($ex)]); }
 }
 // #1 #5: قوالب وهاشتاجات الشركة المحفوظة
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cpt_save') {
@@ -207,8 +214,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cpt_s
 // #16: أحسن وقت لكل حساب مختار لوحده (من تفاعله هو، مش متوسط كل الحسابات)
 if (($_GET['ajax'] ?? '') === 'best' && $z && function_exists('next_best_time')) {
     header('Content-Type: application/json; charset=utf-8');
-    $out = []; $few = [];
-    $okAcc = acc_allowed(); foreach (array_slice(array_filter(array_map('strval', (array)($_GET['acc'] ?? []))), 0, 8) as $acc) { if ($okAcc !== null && !in_array($acc, $okAcc, true)) continue;
+    $out = []; $few = []; session_write_close();
+    $okAcc = acc_allowed(); $want = array_values(array_filter(array_slice(array_filter(array_map('strval', (array)($_GET['acc'] ?? []))), 0, 8), function ($a) use ($okAcc) { return $okAcc === null || in_array($a, $okAcc, true); }));
+    if (count($want) > 1) { $bp = zernio_profile(); an_prefetch($z, array_map(function ($a) use ($bp) { return ['/v1/analytics/best-time', ['profileId' => $bp, 'accountId' => $a]]; }, $want)); } // كلها معًا، لا واحدًا بعد الآخر
+    foreach ($want as $acc) {
         $nn = null; $nb = next_best_time($z, $acc, $nn);
         if ($nb) $out[] = ['acc' => $acc, 'at' => $nb->format('Y-m-d\TH:i'), 'label' => weekday_name((int)$nb->format('w')) . ' ' . cp_hm($nb)]; elseif ($nn !== null) $few[] = $acc;
     }
@@ -220,8 +229,9 @@ if (($_GET['ajax'] ?? '') === 'queue' && $z) {
     try {
         $prof = current_profile_id($z); $rq = $prof ? pub_queue_ready(pub_queues($z, (string)$prof)) : null;
         if (!$rq) exit(json_encode(['ok' => true, 'has' => false]));
-        $busy = []; foreach ((array)($z->request('GET', '/v1/posts', ['status' => 'scheduled', 'limit' => 100, 'page' => 1, 'sortBy' => 'scheduled-asc'])['posts'] ?? []) as $x) if (!empty($x['scheduledFor'])) $busy[(int)strtotime((string)$x['scheduledFor'])] = 1;
-        $nx = ''; foreach (pub_queue_preview($z, (string)$prof, (string)($rq['_id'] ?? '') ?: null, 30) as $s) { $s = is_array($s) ? (string)($s['scheduledFor'] ?? $s['time'] ?? '') : (string)$s; $ts = (int)strtotime($s); if ($ts < time() + 60 || isset($busy[$ts])) continue; $nx = (new DateTime('@' . $ts))->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d\TH:i'); break; }
+        $sl = array_map(function ($s) { return (int)strtotime(is_array($s) ? (string)($s['scheduledFor'] ?? $s['time'] ?? '') : (string)$s); }, (array)pub_queue_preview($z, (string)$prof, (string)($rq['_id'] ?? '') ?: null, 30));
+        $busy = []; $cut = false; if ($sl) foreach (prq_all($z, (string)$prof, false, $cut, max($sl))[0] as $l) foreach ($l as $x) $busy[(int)strtotime((string)$x['scheduledFor'])] = 1; // كل المجدول حتى آخر موعد معروض
+        $nx = ''; foreach ($sl as $ts) { if ($ts < time() + 60 || isset($busy[$ts])) continue; $nx = (new DateTime('@' . $ts))->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d\TH:i'); break; }
         exit(json_encode(['ok' => true, 'has' => true, 'next' => $nx]));
     } catch (Throwable $e) { error_log('compose queue next: ' . $e->getMessage()); exit(json_encode(['ok' => false])); }
 }
@@ -234,8 +244,9 @@ if (($_GET['ajax'] ?? '') === 'state' && $z) {
 }
 // تقدّم إنشاء المواعيد الإضافية في الخلفية
 if (($_GET['ajax'] ?? '') === 'xrun') {
-    header('Content-Type: application/json; charset=utf-8'); $k0 = 'cp_xrun_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0); session_write_close();
-    exit(json_encode(['ok' => true, 'run' => json_decode((string)setting($k0, 'null'), true), 'now' => time()], JSON_UNESCAPED_UNICODE));
+    header('Content-Type: application/json; charset=utf-8'); session_write_close(); $xr = cp_xrun_get();
+    echo json_encode(['ok' => true, 'run' => $xr ? array_diff_key($xr, ['pl' => 1, 'todo' => 1]) : null, 'now' => time()], JSON_UNESCAPED_UNICODE);
+    if ($z && cp_xrun_stalled()) { response_finish(); cp_xrun_go($z); } exit; // توقفت العملية: نكمل من حيث وقفت
 }
 // #11: لينك متتبع للمنشور
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['coupon_new', 'track_link', 'cta_word'], true) && !(module_enabled('crm') && can('crm.view'))) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية.')], JSON_UNESCAPED_UNICODE)); }
@@ -323,10 +334,11 @@ if ($editId !== '' && !can('posts.manage')) { flash('error', t('مالكش صل�
 if ($editId !== '' && isset(mcp_pending_drafts((int)ws('id'))[$editId])) { flash('error', t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».')); redirect(url('approvals')); }
 if ($z && $editId !== '') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') Zernio::$noCache = true; // المقارنة بنسخة الزميل تحتاج المحفوظ الآن
-    try { $editPost = pub_get_post($z, $editId); } catch (Throwable $e) { $editPost = null; }
-    if (!$editPost || !in_array((string)($editPost['status'] ?? ''), ['scheduled', 'draft'], true)) { flash('error', t('يمكن تعديل المنشورات المجدولة والمسودات فقط من هنا.')); redirect(url('post_edit', ['id' => $editId, 'classic' => 1])); }
+    $cpDown = false; try { $editPost = pub_get_post($z, $editId); } catch (Throwable $e) { $editPost = null; $cpDown = !($e instanceof ZernioException) || (int)$e->status !== 404; if ($cpDown) error_log('compose edit read: ' . $e->getMessage()); }
+    if ($cpDown && $_SERVER['REQUEST_METHOD'] !== 'POST') { flash('error', t('تعذّر فتح المنشور الآن بسبب عطل مؤقت في خدمة النشر. لم يتغير شيء؛ أعد المحاولة بعد دقيقة.')); redirect(url('posts')); }
+    if (!$cpDown && (!$editPost || !in_array((string)($editPost['status'] ?? ''), ['scheduled', 'draft'], true))) { flash('error', t('يمكن تعديل المنشورات المجدولة والمسودات فقط من هنا.')); redirect(url('post_edit', ['id' => $editId, 'classic' => 1])); }
     $editQueued = ($editPost['status'] ?? '') === 'scheduled' && (!empty($editPost['queuedFromProfile']) || !empty($editPost['queueId']) || !empty($editPost['queueSlot']));
-    $editMedia = function_exists('ps_media') ? ps_media($editPost) : (array)($editPost['mediaItems'] ?? []);
+    if ($editPost) $editMedia = function_exists('ps_media') ? ps_media($editPost) : (array)($editPost['mediaItems'] ?? []);
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $old['content'] = (string)($editPost['content'] ?? ''); $old['mode'] = ($editPost['status'] ?? '') === 'draft' ? 'draft' : 'schedule';
         if (!empty($editPost['scheduledFor'])) { try { $old['when'] = (new DateTime((string)$editPost['scheduledFor']))->setTimezone(new DateTimeZone(site_timezone()))->format('Y-m-d\TH:i'); } catch (Throwable $e) {} }
@@ -456,7 +468,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
         if (isset($byId[$id])) $platforms[] = cpro_keep_item(cpro_platform_item($byId[$id], (array)($old['opt'][$id] ?? [])), $orig[$id] ?? []);
     }
 
-    $errors = [];
+    $errors = !empty($cpDown) ? [t('تعذّرت قراءة المنشور من خدمة النشر، فلم نحفظ تعديلك. ما كتبته باقٍ هنا؛ أعد الحفظ بعد دقيقة.')] : [];
     if (!$platforms && $old['mode'] !== 'draft') $errors[] = t('اختار حساب واحد على الأقل.');
     if (!$onlyCheck && $old['mode'] !== 'draft') foreach ($platforms as $pl1) if ($pl1['platform'] === 'tiktok' && empty($old['opt'][$pl1['accountId']]['consent'])) $errors[] = t('لا يُنشر على تيك توك دون الإقرار بمراجعة الفيديو وموافقته سياسات تيك توك.');
     if ($old['mode'] !== 'draft') foreach ($platforms as $pl1) if ($pl1['platform'] === 'tiktok' && empty($pl1['platformSpecificData']['privacyLevel'])) { $errors[] = t('اختر من يشاهد المنشور على تيك توك قبل النشر.'); break; }
@@ -718,7 +730,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                         $bp['scheduledFor'] = (clone $baseT)->modify("+$gapH hours")->format('Y-m-d\TH:i:s');
                         foreach ($bp['platforms'] as &$bpl) unset($bpl['customContent']); unset($bpl);
                         $rb = ps_create($z, $bp, $old['mode'] === 'now'); $made++; $abMade = 1;
-                        db()->prepare('INSERT INTO post_ab (workspace_id, a_id, b_id, a_text, b_text, gap_hours) VALUES (?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), (string)$newId, (string)($rb['post']['_id'] ?? ''), mb_substr($old['content'], 0, 500), mb_substr($abText, 0, 500), $gapH]);
+                        try { db()->prepare('INSERT INTO post_ab (workspace_id, a_id, b_id, a_text, b_text, gap_hours) VALUES (?, ?, ?, ?, ?, ?)')->execute([(int)ws('id'), (string)$newId, (string)($rb['post']['_id'] ?? ''), mb_substr($old['content'], 0, 500), mb_substr($abText, 0, 500), $gapH]); }
+                        catch (Throwable $ex) { error_log('compose ab log: ' . $ex->getMessage()); flash('info', t('جُدولت النسخة (ب)، لكن تعذّر تسجيل المقارنة، فلن تظهر نتيجتها في التحليلات. لا تُعد إنشاءها.')); }
                         if (array_filter($payload['platforms'], function ($x) { return !empty($x['customContent']); })) flash('info', t('النسخة (ب) تُنشر بنصها على كل الحسابات، دون النص المخصص لكل حساب.'));
                     } catch (ZernioException $ex) { flash('error', ps_sure_fail($ex) ? t('لم تُنشأ النسخة (ب): %s', pub_err_text($ex->getMessage())) : t('لم نتأكد من إنشاء النسخة (ب). راجع صفحة المنشورات قبل أن تعيدها حتى لا تتكرر.')); }
                     catch (Throwable $ex) { error_log('compose ab: ' . $ex->getMessage()); flash('error', t('لم تُنشأ النسخة (ب): %s', t('حدثت مشكلة. حاول مرة أخرى.'))); } // المنشور الأساسي أُنشئ: لا نعرضه كفشل نشر
@@ -731,23 +744,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && !$apiError) {
                 if (!empty($cpLate)) flash('info', t('مضى الموعد أثناء رفع الملفات، فجدولناه بعد دقيقتين.'));
                 if (!empty($cpRecNote)) flash('info', t('إعادة النشر التلقائي غير متاحة ليوتيوب وتيك توك، فقد لا يُعاد نشر المنشور عليهما.'));
                 if ($old['mode'] === 'now' && !empty($hasVideo)) try { setting_json_edit('cp_nowv_' . (int)ws('id'), function (array $m) use ($allIds) { $m = array_filter($m, function ($t) { return (int)$t > time() - 1800; }); foreach ($allIds as $i) $m[(string)$i] = time(); return $m; }); } catch (Throwable $e) { error_log('cp_nowv: ' . $e->getMessage()); } // تعرضه صفحة المنشورات «قيد المعالجة» لا «مجدول»
-                $xBg = count($extraAt) > 1 && function_exists('fastcgi_finish_request'); $xKey = 'cp_xrun_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0); $xRun = ['id' => (string)$newId, 'n' => count($extraAt), 'ok' => 0, 'bad' => [], 'end' => 0, 'at' => time()];
+                $xPl = array_diff_key($payload, ['recycling' => 1, 'scheduledFor' => 1]); // النسخ الإضافية ليست سلسلة تكرار جديدة
+                $xLog = function (int $n) use ($old, $newId, $platforms, $payload, $qAt, $media) { // سجل النشر: النص والمنصات والطريقة والموعد ورقم المنشور
+                    log_activity('post.create_pro', json_encode(['v' => 2, 'mode' => $old['mode'], 'id' => (string)($newId ?? ''), 'plat' => array_values(array_unique(array_map(function ($x) { return (string)($x['platform'] ?? ''); }, $platforms))), 'n' => count($platforms),
+                        'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$old['content'])), 0, 160), 'at' => (string)($payload['scheduledFor'] ?? ($qAt ?? '')), 'x' => $n, 'media' => count($media ?? [])], JSON_UNESCAPED_UNICODE)); };
+                $xBg = count($extraAt) > 1 && function_exists('fastcgi_finish_request');
+                if ($xBg) try { cp_xrun_start((string)$newId, $xPl, $extraAt); } catch (Throwable $e) { error_log($e->getMessage()); $xBg = false; } // لم تُحفظ الخطة: ننشئها قبل الرد
                 if ($xBg) { // مواعيد كثيرة: يُكمل الخادم إنشاءها بعد أن تفتح الصفحة، وتعرض الصفحة التقدّم
-                    try { save_setting($xKey, json_encode($xRun)); } catch (Throwable $e) { error_log('cp_xrun: ' . $e->getMessage()); } $cpFinish(['run' => (string)$newId]); session_write_close();
-                    header('Location: ' . url('compose', ['done' => 1])); while (ob_get_level()) ob_end_clean(); fastcgi_finish_request();
+                    $xLog($made + count($extraAt)); $cpFinish(['run' => (string)$newId]); session_write_close();
+                    header('Location: ' . url('compose', ['done' => 1])); while (ob_get_level()) ob_end_clean(); fastcgi_finish_request(); cp_xrun_go($z); exit;
                 }
                 foreach ($extraAt as $f) {
-                    if ($xBg) @set_time_limit(120);
-                    try { ps_create($z, ['scheduledFor' => $f] + array_diff_key($payload, ['recycling' => 1])); /* النسخ الإضافية مش سلسلة تكرار جديدة */ $made++; }
+                    try { ps_create($z, ['scheduledFor' => $f] + $xPl); $made++; }
                     catch (ZernioException $ex) { $extraFail[] = substr($f, 0, 16) . ': ' . (ps_sure_fail($ex) ? pub_err_text($ex->getMessage()) : t('لم نتأكد من إنشائه. راجع صفحة المنشورات قبل أن تعيده.')); }
                     catch (Throwable $ex) { error_log('compose extra: ' . $ex->getMessage()); $extraFail[] = substr($f, 0, 16); }
-                    if ($xBg) { $xRun['ok'] = $made - 1 - (int)$abMade; $xRun['bad'] = array_map(function ($x) { return str_replace('T', ' ', $x); }, $extraFail); $xRun['at'] = time(); try { save_setting($xKey, json_encode($xRun, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {} }
                 }
-                if ($xBg) { $xRun['end'] = 1; try { save_setting($xKey, json_encode($xRun, JSON_UNESCAPED_UNICODE)); } catch (Throwable $e) {} }
-                // سجل النشر: تفاصيل مفهومة (النص، المنصات، الطريقة، الميعاد، رقم المنشور) بدل «now 2 accounts»
-                log_activity('post.create_pro', json_encode(['v' => 2, 'mode' => $old['mode'], 'id' => (string)($newId ?? ''), 'plat' => array_values(array_unique(array_map(function ($x) { return (string)($x['platform'] ?? ''); }, $platforms))), 'n' => count($platforms),
-                    'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$old['content'])), 0, 160), 'at' => (string)($payload['scheduledFor'] ?? ($qAt ?? '')), 'x' => $made, 'media' => count($media ?? [])], JSON_UNESCAPED_UNICODE));
-                if ($xBg) exit;
+                $xLog($made);
                 foreach ($extraFail as $m) flash('error', t('الميعاد الإضافي ماتعملش: %s', $m));
                 $cpFinish([]);
                 redirect(url('compose', ['done' => 1]));
