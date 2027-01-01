@@ -12,7 +12,7 @@ function ext_card_btn(): string
 {
     $old = (int)setting('ext_seen_' . (int)(current_user()['id'] ?? 0)) > 0;
     $w = ['get' => t('تحميل'), 'up' => t('حدّث الآن'), 'ok' => t('محدّثة'), 'v' => t('الإصدار %s'), 'from' => t('لديك %1$s، والجديد %2$s'), 'new' => t('صدر الإصدار %s'), 'pc' => t('لمتصفح كروم على الكمبيوتر')];
-    return '<a class="btn-primary xc-b" id="xc-b" href="' . e(ext_zip()) . '" download data-v="' . e(EXT_VER) . '" data-old="' . ($old ? 1 : 0) . '" data-w="' . e((string)json_encode($w, JSON_UNESCAPED_UNICODE)) . '">' . ui_icon('download', 'w-4 h-4 xc-dn') . ui_icon('check', 'w-4 h-4 xc-ck') . '<span>' . e($old ? $w['up'] : $w['get']) . '</span></a>';
+    return '<div class="xc-a"><a class="btn-primary xc-b" id="xc-b" href="' . e(ext_zip()) . '" download data-v="' . e(EXT_VER) . '" data-old="' . ($old ? 1 : 0) . '" data-w="' . e((string)json_encode($w, JSON_UNESCAPED_UNICODE)) . '">' . ui_icon('download', 'w-4 h-4 xc-dn') . ui_icon('check', 'w-4 h-4 xc-ck') . '<span>' . e($old ? $w['up'] : $w['get']) . '</span></a><a class="link xc-l" href="' . e(ext_zip()) . '" download>' . e(t('رابط التحميل')) . '</a></div>';
 }
 function ext_card_icon(): string { return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.7 2.7 0 0 1 0 5.4H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.7 2.7 0 0 1 5.4 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/></svg>'; }
 function ext_card_ver(): string { return '<em class="xc-v">' . e(sprintf(t('الإصدار %s'), EXT_VER)) . '</em>'; }
