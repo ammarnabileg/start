@@ -43,6 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $all = pub_queues($z, $profileId); $cur = null;
         foreach ($all as $q) if ((string)$q['_id'] === $qid) $cur = $q;
         if ($qid !== '' && !$cur) throw new ZernioException(t('هذا الطابور غير موجود في شركتك، أو حُذف.'));
+        $mvn = prq_moving(); // النقل يستغرق دقائق: يُمنع ما يمس الطابورين وحدهما، وبقية الطوابير تُعدّل
+        if ($mvn && (in_array($qid, $mvn, true) || !empty($_POST['reshuffle'])) || $S('posts') === 'move' && $action === 'delete' && prq_active()) throw new ZernioException(t('ننقل منشورات بين الطوابير أو نوزّعها الآن. انتظر حتى ينتهي ذلك ثم أعد المحاولة.'));
         if ($action === 'save') {
             $name = mb_substr(preg_replace('/\s+/u', ' ', $S('name')), 0, 80);
             $slots = queue_slots_from_post();
@@ -88,11 +90,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tq = null; foreach ($all as $q) if ((string)$q['_id'] === $S('to') && (string)$q['_id'] !== $qid) $tq = $q;
                 if (!$tq || (isset($tq['active']) && !$tq['active']) || empty($tq['slots'])) throw new ZernioException(t('اختر طابورًا مفعّلًا له مواعيد لتنتقل إليه المنشورات. لم نحذف شيئًا.'));
                 $st = ['s' => 'run', 'op' => 'mv', 'at' => time(), 'n' => $nm, 'to' => (string)($tq['name'] ?? ''), 'by' => (int)$_SESSION['uid']]; pub_queue_rs($st); header('Location: ' . clean_url($to)); response_finish(); @set_time_limit(280);
-                try {
-                    $rs = pub_queue_move($z, $profileId, $qid, (string)$tq['_id']); $left = pub_queue_waiting($z, $profileId, [$cur])[$qid]['n'] ?? 0; $del = false;
-                    if (!$left && !$rs['failed']) { pub_queue_delete($z, $profileId, $qid); $del = true; log_activity('queue.delete', $nm); }
-                    pub_queue_rs(['s' => 'done', 'at' => time(), 'moved' => $rs['moved'], 'bad' => max($rs['failed'], $left), 'why' => $rs['why'], 'del' => $del] + $st);
-                } catch (Throwable $ex) { error_log('queue move: ' . $ex->getMessage()); pub_queue_rs(['s' => 'cut', 'at' => time()] + $st); }
+                try { prq_mv_start($z, $profileId, $cur, (string)$tq['_id'], $st); ps_unlock('queue'); prq_run($z); }
+                catch (Throwable $ex) { error_log('queue move: ' . $ex->getMessage()); pub_queue_rs(['s' => 'cut', 'at' => time()] + $st); }
                 exit;
             }
             pub_queue_delete($z, $profileId, $qid);
@@ -108,17 +107,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (($_GET['ajax'] ?? '') === 'wait') { // بعد ظهور الصفحة: كم منشورًا ينتظر في كل طابور
     if (isset($_GET['rs'])) { session_write_close(); $x = pub_queue_rs(); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['s' => $x['s'] ?? '', 'a' => (int)($x['n1'] ?? 0), 'b' => (int)($x['n2'] ?? 0)]); if ($z && prq_stalled()) { response_finish(); prq_run($z); } exit; }
     session_write_close(); $r = ['ok' => false]; $dn = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
-    if ($z && $profileId) try { Zernio::$noCache = true; $qs = pub_queues($z, $profileId); $w = pub_queue_waiting($z, $profileId, $qs); $r = ['ok' => true, 'q' => []];
-        Zernio::$noCache = false; $act = array_filter($qs, function ($q) { return !isset($q['active']) || $q['active']; }); $pv = []; $site = site_timezone(); $yr = date('Y');
+    if ($z && $profileId) try { Zernio::$noCache = true; $qs = pub_queues($z, $profileId); Zernio::$noCache = false; $cut = false; $w = pub_queue_waiting($z, $profileId, $qs, false, $cut); $r = ['ok' => true, 'q' => []]; $act = array_filter($qs, function ($q) { return !isset($q['active']) || $q['active']; }); $pv = []; $site = site_timezone(); $yr = date('Y');
         if (method_exists($z, 'prefetch')) try { $z->prefetch(array_map(function ($q) use ($profileId) { return ['/v1/queue/preview', ['profileId' => $profileId, 'queueId' => (string)$q['_id'], 'count' => 5]]; }, array_values($act))); } catch (Throwable $ex) {}
         foreach ($act as $q) { $k = (string)$q['_id']; $tz = $qTz($q); $pv[$k] = []; // بساعة الطابور كجدوله أعلاه، ومعها ساعة الشركة إن اختلفت. تعذّر معاينة طابور لا يخفي غيره
             try { foreach (pub_queue_preview($z, $profileId, $k, 5) as $s) { $v = is_array($s) ? (string)($s['scheduledFor'] ?? $s['time'] ?? $s['date'] ?? '') : (string)$s; if ($v === '' || !strtotime($v)) continue;
                 $a = new DateTime('@' . strtotime($v)); $b = clone $a; $a->setTimezone(new DateTimeZone($tz)); $b->setTimezone(new DateTimeZone($site)); $dt = function (DateTime $d) use ($yr) { return $d->format($d->format('Y') === $yr ? 'd/m' : 'd/m/Y'); };
                 $pv[$k][] = $dn[(int)$a->format('w')] . ' ' . $dt($a) . ' ' . pub_time($a) . ($a->format('YmdHi') === $b->format('YmdHi') ? '' : ' (' . t('%s بتوقيت الشركة', ($a->format('Ymd') === $b->format('Ymd') ? '' : $dn[(int)$b->format('w')] . ' ') . pub_time($b)) . ')'); }
             } catch (Throwable $ex) { $pv[$k] = null; } }
-        foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
-            $r['q'][(string)$q['_id']] = ['c' => t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $x['n']), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t('منشورات تنتظر: %s. آخرها %s.', $x['n'], ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.'),
-                'del' => $x['n'] ? t('سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟', $nm, $x['n']) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm)]; }
+        foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $xn = $cut && $x['n'] ? t('أكثر من %s', $x['n']) : $x['n']; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
+            $r['q'][(string)$q['_id']] = ['c' => t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $xn), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t($cut ? 'منشورات تنتظر: %s. آخر ما قرأناه منها %s.' : 'منشورات تنتظر: %s. آخرها %s.', $xn, ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.'),
+                'del' => $x['n'] ? t('سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟', $nm, $xn) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm)]; }
     } catch (Throwable $ex) { error_log('queue wait: ' . $ex->getMessage()); }
     header('Content-Type: application/json; charset=utf-8'); exit(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
@@ -134,7 +132,7 @@ if ($fx) {
     }
 }
 /** أوقات التفاعل تتغير ببطء: تُحسب مرة كل ساعة للشركة، لا عند كل فتح */
-$best = function ($z): array { $k = 'q_best_' . (int)ws('id'); $c = json_decode((string)setting($k, ''), true); if (is_array($c) && time() - (int)($c['at'] ?? 0) < 3600) return (array)$c['s']; $s = best_slots_local($z, 5); save_setting($k, json_encode(['at' => time(), 's' => $s])); return $s; };
+$best = function ($z): array { $k = 'q_best_' . (int)ws('id'); $c = json_decode((string)setting($k, ''), true); if (is_array($c) && time() - (int)($c['at'] ?? 0) < 3600) return (array)$c['s']; $n = null; $s = best_slots_local($z, 5, null, $n); if ($n === null) return (array)($c['s'] ?? []); save_setting($k, json_encode(['at' => time(), 's' => $s])); return $s; }; // فشل القراءة لا يُحفظ: تبقى آخر مواعيد معروفة
 $old = $_SESSION['q_old'] ?? null; unset($_SESSION['q_old']);
 
 render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiError, $queues, $qTz, $old, $best) {
@@ -264,7 +262,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     <?php $rs = $fx ? null : pub_queue_rs(); $rsS = (string)($rs['s'] ?? ''); if ($rs && ($rsS === 'run' || time() - (int)$rs['at'] < 900)): $fs = function ($x) { return "\u{2068}" . $x . "\u{2069}"; }; $rn = $fs((string)($rs['n'] ?? '')); ?>
     <div class="mb-4 rounded-xl border text-sm p-3 <?= $rsS === 'cut' || !empty($rs['bad']) ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-brand-200 bg-brand-50 text-brand-800' ?>" role="status" id="q-rs" data-s="<?= e($rsS) ?>"><?php
       if (($rs['op'] ?? '') === 'mv') { $to = $fs((string)($rs['to'] ?? ''));
-        if ($rsS === 'run') echo e(t('ننقل منشورات الطابور «%s» إلى «%s»، ثم نحذفه. يمكنك متابعة عملك.', $rn, $to));
+        if ($rsS === 'run') echo e(t('ننقل منشورات الطابور «%s» إلى «%s»، ثم نحذفه. يمكنك متابعة عملك.', $rn, $to)) . ' <b data-p>' . (!empty($rs['n2']) ? e(t('تم %s من %s.', (int)$rs['n1'], (int)$rs['n2'])) : '') . '</b>';
         elseif ($rsS === 'cut') echo e(t('لم يكتمل نقل منشورات الطابور «%s». راجع الطوابير أدناه، ثم أعد حذفه إن بقي.', $rn));
         else { echo e(t('منشورات نُقلت إلى الطابور «%s»: %s.', $to, (int)($rs['moved'] ?? 0)) . ' ' . (!empty($rs['del']) ? t('حُذف الطابور «%s».', $rn) : t('لم نحذف الطابور «%s»، ففيه منشورات لم تُنقل: %s.', $rn, (int)($rs['bad'] ?? 0)))); if (empty($rs['del']) && (string)($rs['why'] ?? '') !== '') echo ' ' . e((string)$rs['why']); }
       } elseif ($rsS === 'run') echo e(t('نوزّع منشورات الطابور «%s» على المواعيد الجديدة. يمكنك متابعة عملك.', $rn)) . ' <b data-p>' . (!empty($rs['n2']) ? e(t('تم %s من %s.', (int)$rs['n1'], (int)$rs['n2'])) : '') . '</b>';

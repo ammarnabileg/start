@@ -133,12 +133,12 @@ function ps_sig(array $pl): string
     return substr(sha1(json_encode([trim(str_replace("\r\n", "\n", (string)($pl['content'] ?? ''))), $a, array_map(function ($m) { return (string)($m['url'] ?? ''); }, (array)($pl['mediaItems'] ?? [])), $at, !empty($pl['isDraft'])], JSON_INVALID_UTF8_SUBSTITUTE)), 0, 24);
 }
 /** يسجّل (أو يمسح) إنشاءً لم يصل ردّه: المحاولة التالية بالبصمة نفسها تبحث عن المنشور قبل أن تنشئه */
-function ps_unsure(array $pl, bool $on): void
+function ps_unsure(array $pl, bool $on, int $at = 0): void
 {
     $k = ps_sig($pl);
-    setting_json_edit('ps_unsure_' . (int)ws('id'), function (array $v) use ($k, $on) {
+    setting_json_edit('ps_unsure_' . (int)ws('id'), function (array $v) use ($k, $on, $at) {
         $v = array_filter($v, function ($t) { return (int)$t > time() - 86400; });
-        if ($on) $v[$k] = $v[$k] ?? time(); else unset($v[$k]); // أول محاولة هي بداية البحث
+        if ($on) $v[$k] = $v[$k] ?? ($at ?: time()); else unset($v[$k]); // أول محاولة هي بداية البحث
         return array_slice($v, -40, null, true);
     });
 }
