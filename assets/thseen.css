@@ -4724,3 +4724,6 @@ html:has(#cmx) .pg:not(.on){left:var(--ibl,50%)}#cmx>.card:first-child{height:ca
 @media(max-width:767px){.an-picks button{min-height:2.75rem}}
 @media(min-width:1024px){.anh ul{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:767px){#an-fresh{order:9}}
+
+/* فرع Google، المشاهدة فقط: أزرار التعديل لا تعمل داخل القسم المقفل، فلا تُعرض */
+#gl-main fieldset:disabled button,#gl-main fieldset:disabled #gl-presets,#gl-main fieldset:disabled #gl-hol{display:none!important}
