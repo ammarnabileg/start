@@ -1291,7 +1291,7 @@ function cpl_jobs_finalize(int $itemId, string $kind): void
     // صورة جديدة اتولّدت = أساس جديد، فنلغي مستند التصميم اليدوي القديم (ما بقاش ينطبق على الصورة الجديدة)
     cst_keep_doc($itemId); if ((string)$it['status'] === 'approved' && $it['media_ids']) db()->prepare('UPDATE cp_items SET status = "draft" WHERE id = ? AND status = "approved"')->execute([$itemId]); // صورة جديدة لمنشور معتمد: تُراجع قبل النشر
     db()->prepare('UPDATE cp_items SET fmt = ?, media_raw = ?, media_ids = ?, media_id = ?, design_doc = NULL WHERE id = ?')->execute([$kind, json_encode($raw), json_encode(array_values($stamped)), $stamped[0], $itemId]);
-    if ($kind === 'image' && (string)(cpl_opts($p)['design_mode'] ?? '') === 'ai') cim_scan($it, $p, (int)$raw[0], str_replace(['«', '»'], '', (string)$it['headline']));
+    if ($kind === 'image' && (string)(cpl_opts($p)['design_mode'] ?? '') === 'ai' && !crf_of((int)$raw[0])) cim_scan($it, $p, (int)$raw[0], str_replace(['«', '»'], '', (string)$it['headline']));
 }
 
 /** العنوان اللي بيتطبع على كل وسيط: صورة = عنوان المنشور، كاروسيل = عنوان كل شريحة، فيديو = بدون */
@@ -2101,6 +2101,7 @@ function cpl_text_preview(int $itemId, array $in): ?string
 function cpl_compose_media(array $p, int $rawMid, string $headline, ?array $lopts = null, array $tov = []): int
 {
     $mode = (string)(($tov['design_mode'] ?? null) ?: cpl_opts($p)['design_mode'] ?? 'photo');
+    if ($mode !== 'layout' && ($rec = crf_of($rawMid))) return crf_compose($p, $rawMid, $rec, $headline, $lopts); // صورة بأسلوب المرجع: العنوان والشعار كما فيه
     if ($mode === 'ai') return cpl_stamp_logo($p, $rawMid, $lopts); // التصميم اتولّد كامل بالذكاء - بلا تركيب نص فوقه
     $im = $mode === 'layout' ? cpl_layout_im($p, $rawMid, $headline, $tov, $lopts) : cpl_stamp_im($p, $rawMid, $headline, $tov, $lopts);
     if (!$im) return cpl_stamp_logo($p, $rawMid, $lopts);
@@ -2132,14 +2133,14 @@ function cpl_jobs_tick(int $planId): bool
         $label = ['image' => note('صورة'), 'video' => note('فيديو'), 'carousel' => note('شريحة كاروسيل %s', (int)$j['slide'] + 1)][$j['kind']];
         cpl_log($planId, note('توليد %s للمنشور %s…', $label, $it['seq'])); $t0 = microtime(true);
         try {
-            $prompt = cpl_job_prompt($p, $it, $j);
+            $cr = $j['kind'] === 'image' ? crf_job($p, $it, $j, $wid) : null; $prompt = $cr ? $cr[0] : cpl_job_prompt($p, $it, $j);
             if ($j['kind'] === 'video') {
                 $vid = vid_or_start($prompt, (string)(cpl_opts($p)['vid_aspect'] ?? '9:16')); db()->prepare('UPDATE cp_jobs SET ext_id = ? WHERE id = ?')->execute([$vid, $j['id']]);
                 cpl_log($planId, note('بدأ توليد الفيديو للمنشور %s، وسنتابعه حتى يكتمل (قد يستغرق دقائق).', $it['seq']));
             } else {
                 $GLOBALS['img_no_trim'] = true;
-                [$refFiles, $refHint] = cpl_ref_images($p, $wid, 4, cpl_item_ref_override($it)); $prompt .= $refHint . cpl_final_rules($p, $j);
-                try { $names = img_generate($prompt, cpl_aspect($p), 1, $refFiles, cpl_img_quality($p)); } finally { foreach ($refFiles as $tf) @unlink($tf); } $ms = cpl_media_for_names($names); if (!$ms) throw new RuntimeException(t('لم تُحفظ الصورة الناتجة.'));
+                if ($cr) $refFiles = $cr[1]; else { [$refFiles, $refHint] = cpl_ref_images($p, $wid, 4, cpl_item_ref_override($it)); $prompt .= $refHint . cpl_final_rules($p, $j); }
+                try { $names = img_generate($prompt, cpl_aspect($p), 1, $refFiles, cpl_img_quality($p)); } finally { foreach ($refFiles as $tf) @unlink($tf); } $ms = cpl_media_for_names($names); if (!$ms) throw new RuntimeException(t('لم تُحفظ الصورة الناتجة.')); if ($cr) crf_mark($ms, $cr[2]);
                 db()->prepare('UPDATE cp_jobs SET status = "done", result = ? WHERE id = ?')->execute([json_encode($ms), $j['id']]); // الخام؛ الختم في finalize
                 cpl_log($planId, note('اكتملت %s للمنشور %s في %s ثانية.', $label, $it['seq'], round(microtime(true) - $t0)), 'ok');
                 cpl_jobs_finalize($it['id'], $j['kind']);
@@ -2185,6 +2186,7 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
             $it = cpl_item((int)$j['item_id']); if (!$it) { db()->prepare('UPDATE cp_jobs SET status = "failed", error = "item" WHERE id = ?')->execute([$j['id']]); continue; }
             db()->prepare('UPDATE cp_jobs SET status = "running", tries = tries + 1 WHERE id = ?')->execute([$j['id']]);
             $GLOBALS['img_no_trim'] = true;
+            if ($j['kind'] === 'image' && ($cr = crf_job($p, $it, $j, $wid))) { $extraFiles = array_merge($extraFiles, $cr[1]); $batch[] = ['prompt' => $cr[0], 'refs' => $cr[1]]; $meta[] = ['job' => $j, 'it' => $it, 'cr' => $cr[2]]; cpl_log($planId, note('توليد صورة للمنشور %s…', $it['seq'])); continue; }
             $ov = cpl_item_ref_override($it);
             if ($ov !== null) { [$iFiles, $iHint] = cpl_ref_images($p, $wid, 4, $ov); $extraFiles = array_merge($extraFiles, $iFiles); $jRefs = $iFiles; $jHint = $iHint; }
             else { $jRefs = $refFiles; $jHint = $refHint; }
@@ -2198,7 +2200,7 @@ function cpl_jobs_burst(int $planId, int $concurrency = 5): int
         $n = 0;
         foreach ($meta as $k => $mm) {
             $j = $mm['job']; $it = $mm['it']; $r = $res[$k] ?? ['error' => 'no result'];
-            if (!empty($r['names']) && ($ms = cpl_media_for_names($r['names']))) {
+            if (!empty($r['names']) && ($ms = cpl_media_for_names($r['names']))) { if (!empty($mm['cr'])) crf_mark($ms, $mm['cr']);
                 db()->prepare('UPDATE cp_jobs SET status = "done", result = ? WHERE id = ?')->execute([json_encode($ms), $j['id']]);
                 cpl_jobs_finalize((int)$it['id'], $j['kind']); cpl_log($planId, note('اكتملت صورة المنشور %s.', $it['seq']), 'ok'); $n++;
             } else {
