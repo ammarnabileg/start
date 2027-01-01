@@ -114,33 +114,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('account') . '#acx-dev');
     } elseif (strpos($action, 'tfa_') === 0) {
         $uid = (int)$me['id']; $on = tfa_on($uid); $er = null; $set = (array)($_SESSION['tfa_set'] ?? []);
-        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين غير متاح لهذا الحساب.'));
+        if (!tfa_allowed($me)) flash('error', t('الدخول بتطبيق المصادقة غير متاح لهذا الحساب.'));
         elseif ($action === 'tfa_drop') unset($_SESSION['tfa_set']);
         elseif ($action === 'tfa_start') {
-            if ($on) flash('info', t('التحقق بخطوتين مفعّل بالفعل.'));
+            if ($on) flash('info', t('تطبيق المصادقة مرتبط بحسابك بالفعل.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             else $_SESSION['tfa_set'] = ['s' => encrypt_secret(b32_enc(random_bytes(20))), 'at' => time()];
         } elseif ($action === 'tfa_enable') {
             $sec = $set && time() - (int)$set['at'] < 900 ? decrypt_secret((string)$set['s']) : '';
-            if ($on || $sec === '') { unset($_SESSION['tfa_set']); flash('info', $on ? t('التحقق بخطوتين مفعّل بالفعل.') : t('انتهت مهلة التفعيل. ابدأ من جديد.')); }
+            if ($on || $sec === '') { unset($_SESSION['tfa_set']); flash('info', $on ? t('تطبيق المصادقة مرتبط بحسابك بالفعل.') : t('انتهت مهلة التفعيل. ابدأ من جديد.')); }
             elseif (throttle_count('tfaset', (string)$uid, 15) >= 10) flash('error', t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'));
             elseif (!($s = totp_match($sec, tfa_clean(in_str($_POST, 'code', 40))))) { throttle_hit('tfaset', (string)$uid); flash('error', t('الرمز غير صحيح. تأكد أن ساعة هاتفك مضبوطة تلقائيًا، ثم اكتب الرمز الظاهر الآن.')); }
             else {
-                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !empty($_POST['app'])); unset($_SESSION['tfa_set']);
-                log_activity('account.tfa_on'); flash('success', t('فُعّل التحقق بخطوتين. احفظ الرموز الاحتياطية الآن.'));
-                sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+                $both = !empty($_POST['both']); $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !$both); unset($_SESSION['tfa_set']);
+                log_activity('account.tfa_on'); flash('success', $both ? t('ارتبط التطبيق، وسنطلب كلمة المرور والرمز معًا. احفظ الرموز الاحتياطية الآن.') : t('ارتبط التطبيق. ادخل بكلمة المرور أو برمز التطبيق، أيهما شئت. احفظ الرموز الاحتياطية الآن.'));
+                if ($both) sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+                else sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
             }
         } elseif ($action === 'tfa_off' || $action === 'tfa_codes' || $action === 'tfa_app') {
-            if (!$on) flash('info', t('التحقق بخطوتين غير مفعّل.'));
+            if (!$on) flash('info', t('تطبيق المصادقة غير مرتبط بحسابك.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             elseif (!tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
             elseif ($action === 'tfa_app') {
                 $to = in_str($_POST, 'to', 1) === '1' ? 1 : 0; tfa_col(); $pdo->prepare('UPDATE user_2fa SET app_login = ? WHERE user_id = ?')->execute([$to, $uid]); log_activity($to ? 'account.app_on' : 'account.app_off');
-                flash('success', $to ? t('يمكنك الآن الدخول ببريدك ورمز التطبيق دون كلمة المرور.') : t('أُوقف الدخول بالرمز وحده. صار الدخول يحتاج كلمة المرور والرمز معًا.'));
+                flash('success', $to ? t('يكفي الآن واحد منهما للدخول: كلمة المرور أو رمز التطبيق.') : t('سنطلب كلمة المرور والرمز معًا عند كل دخول.'));
                 if ($to) sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
             } elseif ($action === 'tfa_off') {
-                tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُوقف التحقق بخطوتين. يكفي الآن بريدك وكلمة مرورك للدخول.'));
-                sec_mail($me, t('أُوقف التحقق بخطوتين في حسابك'), t('أُوقف التحقق بخطوتين في حسابك. إن لم تكن أنت من أوقفه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
+                tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُلغي ربط التطبيق. صار الدخول بكلمة المرور فقط.'));
+                sec_mail($me, t('أُلغي ربط تطبيق المصادقة بحسابك'), t('أُلغي ربط تطبيق المصادقة بحسابك. إن لم تكن أنت من ألغاه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
             } else {
                 [$ct, $ch] = tfa_new_codes($uid); $pdo->prepare('UPDATE user_2fa SET codes = ? WHERE user_id = ?')->execute([json_encode($ch), $uid]); $_SESSION['tfa_codes'] = $ct;
                 log_activity('account.tfa_codes'); flash('success', t('أُنشئت رموز احتياطية جديدة، وتوقفت القديمة عن العمل.'));
