@@ -14630,4 +14630,5 @@ Here is your quote: %s
     "هذه نتائج آخر 14 يومًا. نكمل الآن قراءة بقية السنة." => "These are results from the last 14 days. We are now reading the rest of the year.",
     "نقرأ أحدث الرسائل أولًا، ثم نكمل بقية السنة." => "Reading the newest messages first, then the rest of the year.",
     "رابط التحميل" => "Download link",
+    "يبقى مفتاح الربط كما هو." => "Your connection key stays as it is.",
 ];
