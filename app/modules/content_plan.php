@@ -146,7 +146,7 @@ function cpl_create(array $in): int
     $refs = array_values(array_filter($refs, function ($id) use ($wid) { $m = media_get($wid, $id); return $m && empty($m['deleted_at']) && media_kind((string)$m['mime']) === 'image'; }));
     $refs = array_slice(array_values(array_unique($refs)), 0, 12);
     $goal = trim(mb_substr((string)($in['goal'] ?? ''), 0, 3000));
-    if ($goal === '') throw new RuntimeException(t('اكتب هدف الحملة.'));
+    if (!preg_match('/[\p{L}\p{N}]/u', $goal)) throw new RuntimeException(t('اكتب هدف الحملة.')); // محارف غير مرئية أو نقطة ليست هدفًا
     $L = function ($k, $ok = ['ar', 'en', 'both']) use ($in) { return in_array($in[$k] ?? '', $ok, true) ? $in[$k] : 'ar'; };
     $dk = ['msa' => 'Modern Standard Arabic', 'saudi' => 'Saudi Arabic (light Najdi/Hijazi)', 'gulf' => 'Gulf Arabic', 'emirati' => 'Emirati Arabic', 'kuwaiti' => 'Kuwaiti Arabic', 'egyptian' => 'Egyptian Arabic', 'levantine' => 'Levantine Arabic', 'maghrebi' => 'simplified Maghrebi Arabic', 'white' => 'neutral "white" Arabic understood across the Arab world'];
     $dialect = ($in['dialect_k'] ?? '') === 'other' ? mb_substr(trim((string)($in['dialect_other'] ?? '')), 0, 120) : ($dk[$in['dialect_k'] ?? ''] ?? mb_substr(trim((string)($in['dialect'] ?? '')), 0, 60));

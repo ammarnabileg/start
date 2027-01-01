@@ -39,7 +39,7 @@ function cwz_missing(array $k, bool $logo, int $svc): array
 function cwz_topic_clean(array $f, array $old = []): array
 {
     foreach (['title' => 300, 'angle' => 300, 'service' => 150, 'audience' => 150] as $k => $mx) if (isset($f[$k]) && is_scalar($f[$k])) $old[$k] = mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)$f[$k])), 0, $mx);
-    if (trim((string)($old['title'] ?? '')) === '') throw new RuntimeException(t('اكتب عنوان الفكرة.')); return $old;
+    if (!preg_match('/[\p{L}\p{N}]/u', (string)($old['title'] ?? ''))) throw new RuntimeException(t('اكتب عنوان الفكرة.')); return $old;
 }
 function cwz_topic_save(array $it, array $f): void { db()->prepare('UPDATE cp_items SET topic = ? WHERE id = ? AND workspace_id = ? AND linkedin IS NULL')->execute([json_encode(cwz_topic_clean($f, (array)$it['topic']), JSON_UNESCAPED_UNICODE), $it['id'], (int)ws('id')]); }
 function cwz_topic_add(array $p, array $f): int

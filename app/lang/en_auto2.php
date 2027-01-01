@@ -14346,4 +14346,7 @@ Here is your quote: %s
     "نحذف الإعدادات المحفوظة «%s»؟" => "Delete the saved settings “%s”?",
     "اختياري. يحدد النصوص التي نكتبها والمقاس المناسب. إن لم تختر منصة كتبنا لها كلها." => "Optional. Sets which texts we write and the right size. If you pick none, we write for all of them.",
     "لديك 12 إعدادًا محفوظًا، وهو الحد الأقصى. احذف واحدًا، أو احفظ باسم موجود لتحديثه." => "You have 12 saved settings, which is the maximum. Delete one, or save under an existing name to update it.",
+    "مجدول ومنشور" => "Scheduled and published",
+    "اكتب أرقامًا صحيحة: حتى 26 أسبوعًا، وحتى 14 منشورًا في الأسبوع." => "Use whole numbers: up to 26 weeks and up to 14 posts a week.",
+    "نسميها لك من الهدف" => "We name it from the goal",
 ];

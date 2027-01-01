@@ -55,5 +55,12 @@ $is('same status is fine', $do($q, ['action' => 'set', 'ids' => json_encode([$x1
 $fv = function (string $n, array $d = []) use ($do) { return $do('content_plan', ['action' => 'favsave', 'name' => $n, 'data' => json_encode($d)]); };
 $r = $fv('أول', ['audience' => str_repeat('ج', 1400)]); $is('long audience kept', mb_strlen($r['favs'][0]['s']['audience'] ?? ''), 1400); for ($i = 2; $i <= 12; $i++) $r = $fv("إعداد $i"); $is('twelve saved', count($r['favs'] ?? []), 12);
 $is('thirteenth is refused', $fv('زائد')['ok'] ?? null, false); $r = $fv('أول', ['tone' => 'ود']); $is('existing name updates', [count($r['favs'] ?? []), $r['favs'][0]['s']['tone'] ?? ''], [12, 'ود']);
-//NEXT
+// رقم الخطة في الرابط أرقام فقط
+$code = function (string $q) use ($base, $jar) { $c = curl_init($base . '/index.php?p=content_plan&plan=' . $q); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar]); curl_exec($c); return curl_getinfo($c, CURLINFO_RESPONSE_CODE); };
+$is('plan number', array_map($code, ['abc', $p . 'x', (string)$p, '', '99999999999999']), [404, 404, 200, 200, 404]); $is('bad number in an action', $do('content_plan&plan=' . $p . 'x', ['action' => 'status'])['ok'] ?? null, false);
+// هدف وعنوان بحروف فعلية
+$np = (int)$one("SELECT COUNT(*) FROM cp_plans WHERE workspace_id = $wid")[0]; $gl = []; foreach (["\u{200B}\u{200B}", '.', ' - '] as $g) $gl[] = $do('content_plan', ['action' => 'create', 'data' => json_encode(['goal' => $g, 'count' => 3])])['ok'] ?? null; $is('goal needs real letters', [$gl, (int)$one("SELECT COUNT(*) FROM cp_plans WHERE workspace_id = $wid")[0]], [[false, false, false], $np]);
+$p2 = $plan('topics', 'topics', 0); $ta = function (string $x) use ($do, $p2) { return $do('content_plan&plan=' . $p2, ['action' => 'topicadd', 'f' => json_encode(['title' => $x])])['ok'] ?? null; }; $is('idea title needs real letters', [$ta("\u{200B}"), $ta('.'), $ta('فكرة')], [false, false, true]);
+// لا زر تنزيل قبل أن تُكتب النصوص
+$is('export shows when texts exist', [(bool)preg_match('/data-exp class="[^"]* hidden"/', $cfg('&plan=' . $p2)[0]), (bool)preg_match('/data-exp class="[^"]* hidden"/', $cfg('&plan=' . $p)[0])], [true, false]);
 @unlink($jar); echo $bad ? "$bad failed of $n\n" : "OK content wizard: $n checks\n"; exit($bad ? 1 : 0);
