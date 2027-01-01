@@ -1,11 +1,11 @@
 /* تفاصيل المنشور: عدّاد الحروف لكل منصة، والمعاينة، والموعد بتوقيت الشركة، ومنع الإرسال المزدوج */
 (function () {
   var X = window.PEX; if (!X) return; var T = X.t;
-  // المنشور قيد النشر: تحديث تلقائي متباعد حتى تتغير الحالة: كل 15 ثانية، ثم كل دقيقتين
+  // المنشور قيد النشر: تحديث تلقائي متباعد حتى تتغير الحالة: كل 15 ثانية، ثم كل دقيقتين. أقسام القائمة الجانبية المفتوحة لا توقفه
   var st = document.getElementById('pe-st');
   try {
     var k = 'pe-poll-' + location.search;
-    if (st && st.dataset.st === 'publishing') { var n = +(sessionStorage.getItem(k) || 0), go = function () { if (document.hidden || document.querySelector('details[open]')) return setTimeout(go, 15000); sessionStorage.setItem(k, n + 1); location.reload(); };
+    if (st && st.dataset.st === 'publishing') { var n = +(sessionStorage.getItem(k) || 0), go = function () { if (document.hidden || document.querySelector('#main details[open]')) return setTimeout(go, 15000); sessionStorage.setItem(k, n + 1); location.reload(); };
       setTimeout(go, n < 8 ? 15000 : 120000); if (n >= 8) { var sl = document.createElement('p'); sl.className = 'text-xs text-ink-500 mt-1'; sl.setAttribute('role', 'status'); sl.textContent = T.slow; st.closest('.ui-head').firstElementChild.appendChild(sl); } } else sessionStorage.removeItem(k);
   } catch (e) {}
   // حروف X: العربية وما بعدها من اللاتيني حرف، والإيموجي والآسيوي حرفان، والرابط 23
