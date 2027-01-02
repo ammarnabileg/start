@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $role = '';
     }
     // منح الملكية يعطي حق إزالة المالك الحالي، فيشترط ما يشترطه نقلها
-    $pwOk = function () use ($me) { if (!empty($_SESSION['impersonator'])) return false; $q = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); };
+    $pwOk = function () use ($me) { if (imp_lim()) return false; $q = db()->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([pw_uid()]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); };
     // مفيش حد يدعو أو يعيّن بصلاحيات أكتر من صلاحياته (إلا المالك)
     $myPerms = array_filter(all_permissions(), 'can');
     $myRt = is_ws_owner() ? null : (rt_map($wid)[(int)$me['id']] ?? null); if ($myRt) $myPerms = array_intersect($myPerms, role_permissions((string)$myRt['role_back'], $wid)); // حامل دور مؤقت لا يمنح أكثر من دوره الأصلي: ما يمنحه يبقى بعد انتهاء دوره
@@ -226,11 +226,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', t('اختار عضو نشط في الشركة.'));
         } elseif (empty($_POST['confirm'])) {
             flash('error', t('علّم على مربع التأكيد الأول.'));
-        } elseif (!empty($_SESSION['impersonator'])) {
+        } elseif (imp_lim()) {
             flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.'));
         } elseif (too_many_attempts($pdo)) {
             flash('error', t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.'));
-        } elseif (!(function () use ($pdo, $me) { $q = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([$me['id']]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); })()) {
+        } elseif (!(function () use ($pdo, $me) { $q = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $q->execute([pw_uid()]); return password_verify((string)($_POST['current'] ?? ''), (string)$q->fetchColumn()); })()) {
             record_failed_attempt($pdo);
             flash('error', t('كلمة المرور غير صحيحة.'));
         } else {
@@ -395,8 +395,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'role' && $role === 'owner' && too_many_attempts($pdo)) {
             flash('error', t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.'));
         } elseif ($action === 'role' && $role === 'owner' && !$pwOk()) {
-            if (empty($_SESSION['impersonator'])) record_failed_attempt($pdo);
-            flash('error', !empty($_SESSION['impersonator']) ? t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.') : t('كلمة المرور غير صحيحة.'));
+            if (!imp_lim()) record_failed_attempt($pdo);
+            flash('error', imp_lim() ? t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.') : t('كلمة المرور غير صحيحة.'));
         } elseif ($action === 'role') {
             $pdo->prepare("UPDATE workspace_users SET role = ? WHERE workspace_id = ? AND user_id = ?")->execute([$role, $wid, $uid]);
             rt_clear($wid, $uid); // التغيير اليدوي يلغي المؤقت

@@ -434,7 +434,7 @@ function user_workspaces(bool $fresh = false): array
             JOIN workspace_users wu ON wu.workspace_id = w.id
             WHERE wu.user_id = ? AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted' ORDER BY w.name");
         $st->execute([$u['id']]);
-        $list = $st->fetchAll();
+        $list = $st->fetchAll(); if (!empty($_SESSION['impersonator']) && !imp_lim()) foreach ($list as $k => $_) $list[$k]['my_role'] = 'owner'; // مالك المنصة داخل بحساب عضو: كل الصلاحيات في شركاته
         if (!empty($_SESSION['xl'])) $list = array_values(array_filter($list, function ($w) { return (int)$w['id'] === (int)$_SESSION['xl']['wid']; })); // قادم من نظام خارجي: شركته وحدها
     }
     return $list;
@@ -516,6 +516,13 @@ function ws_request_no($w): string
     $id = is_array($w) ? (int)($w['id'] ?? 0) : (int)$w;
     return 'REQ-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
 }
+
+/** مالك المنصة: رقم حسابه في إعداد platform_owner، ولا يُغيَّر من أي صفحة */
+function is_platform_owner(int $uid): bool { return $uid > 0 && $uid === (int)setting('platform_owner', '0'); }
+/** داخل بحساب غيره دون أن يكون مالك المنصة: البريد والمحادثات والحساب الشخصي مغلقة أمامه */
+function imp_lim(): bool { return !empty($_SESSION['impersonator']) && !is_platform_owner((int)$_SESSION['impersonator']); }
+/** صاحب كلمة المرور التي تؤكد العمليات الحساسة: مالك المنصة نفسه حين يدخل بحساب غيره */
+function pw_uid(): int { return !empty($_SESSION['impersonator']) && !imp_lim() ? (int)$_SESSION['impersonator'] : (int)(current_user()['id'] ?? 0); }
 
 function is_ws_owner(): bool
 {

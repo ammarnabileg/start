@@ -121,7 +121,7 @@ function nav_items(): array
     // القايمة مقسمة على رحلة المنصة: السوق ← المحتوى ← النشر ← التواصل مع العملاء ← النتائج، والإدارة في الآخر
     $s2 = t('السوق والفرص'); $sC = t('المحتوى'); $s3 = t('الوصول'); $s4 = t('التواصل مع العملاء'); $s6 = t('النتائج');
     $myWa = false; $uidN = (int)(current_user()['id'] ?? 0); if ($uidN && function_exists('uc_wa_ready') && uc_wa_ready() && uc_wa_mine($uidN)) $myWa = true;
-    $myMail = $uidN && empty($_SESSION['impersonator']) && function_exists('mi_all') && mi_all($uidN, (int)ws('id')); // بريده الشخصي أو بريد مشترك في شركته
+    $myMail = $uidN && !imp_lim() && function_exists('mi_all') && mi_all($uidN, (int)ws('id')); // بريده الشخصي أو بريد مشترك في شركته
     $items = [
         ['key' => 'dashboard', 'label' => t('الرئيسية'), 'section' => ''],
         ['key' => 'crm_brief', 'label' => t('البريفنج اليومي'), 'section' => $s2, 'module' => 'crm'],

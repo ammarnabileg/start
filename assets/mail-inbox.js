@@ -62,7 +62,17 @@
   // الرسالة في نافذة فوق القائمة، ثم رجوعها إلى جانبها
   MH.pop = function (id, on) { var w = D.open; if (w) { popF = false; D.close(); } setTimeout(function () { popF = on && MH.can(); lay(); open(id); }, w ? 60 : 0); /* حدث الإغلاق يصل متأخرًا */ };
   D.addEventListener('close', function () { if (popF) { popF = false; lay(); } });
-  MH.fget = function () { return fd ? Promise.resolve(fd) : get({ ajax: 'follow' }).then(function (j) { fd = j; return j; }); };
+  // المتابعات: آخر 14 يومًا أولًا، ثم السنة كاملة في الخلفية. تبقى النتيجة في هذا التبويب وحده أثناء التنقل، وتتجدد بعد 10 دقائق
+  var nfd = null, pfu = null, FK = 'mailf_' + T.fk;
+  function fsave(j) { try { var c = Object.assign({}, j); ['quote', 'gone', 'miss', 'due', 'offer'].forEach(function (k) { c[k] = j[k].filter(function (x) { return !x.off; }); }); sessionStorage.setItem(FK, JSON.stringify(c)); } catch (x) {} }
+  function fall() { return pfu || (pfu = get({ ajax: 'follow' }).then(function (j) { j.at = Date.now(); pfu = null; nfd = j; fsave(j); return j; }, function (x) { pfu = null; throw x; })); }
+  MH.ftake = function () { if (nfd) { fd = nfd; nfd = null; } return fd; };
+  MH.fget = function (up) {
+    MH.ftake(); if (!fd) try { var c = JSON.parse(sessionStorage.getItem(FK) || 'null'); if (c && Date.now() - c.at < 432e5) fd = c; } catch (x) {}
+    var more = function () { fall().then(function () { if (up) up(); }, function (x) { if (up) up(x); }); };
+    if (fd) { if (fd.part || Date.now() - fd.at > 6e5) more(); return Promise.resolve(fd); }
+    return get({ ajax: 'follow', quick: 1 }).then(function (j) { if (!fd) fd = j; more(); return fd; });
+  };
   function lay() { var on = side2(); if (G.classList.contains('on') !== on && D.open) D.close(); G.classList.toggle('on', on); SP.setAttribute('aria-pressed', sp ? 'true' : 'false'); SP.title = T.spl[sp ? 1 : 0]; }
   SP.onclick = function () { sp = !sp; try { localStorage.setItem('mi_split', sp ? '1' : '0'); } catch (x) {} var id = D.open ? opn : ''; lay(); if (id) setTimeout(function () { open(id); }, 60); /* حدث الإغلاق يصل متأخرًا ويمحو المحتوى */ };
   function here(id) { opn = id; L.querySelectorAll('.mi-row').forEach(function (x) { if (x.dataset.id === id) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); }); }
@@ -72,9 +82,8 @@
   var fv = '', fd = null;
   function follow() {
     keep0(); lay(); var s = ++seq; N.textContent = ''; L.setAttribute('aria-busy', 'true');
-    if (fd) return paint();
-    L.innerHTML = '<p class="mf-h" role="status">' + e(T.fl) + '</p><div class="mi-sk"></div><div class="mi-sk"></div><div class="mi-sk"></div>';
-    get({ ajax: 'follow' }).then(function (j) { fd = j; if (s === seq) paint(); }).catch(function (x) { if (s !== seq) return; L.setAttribute('aria-busy', 'false'); fail(L, x.message, follow); });
+    if (!fd) L.innerHTML = '<p class="mf-h" role="status">' + e(T.fl) + '</p><div class="mi-sk"></div><div class="mi-sk"></div><div class="mi-sk"></div>';
+    MH.fget(function (x) { if (s !== seq) return; if (x) { var m = L.querySelector('.mf-e'); if (m && fd.part) m.textContent = x.message; return; } if (L.querySelector('[data-c]:checked,.mf-u,.mf-r>*') || D.open) return; /* المستخدم يعمل على القائمة: تتحدث عند فتحها التالي */ MH.ftake(); paint(); }).then(function () { if (s === seq) paint(); }).catch(function (x) { if (s !== seq) return; L.setAttribute('aria-busy', 'false'); fail(L, x.message, follow); });
   }
   function paint() {
     if (MH.fpaint && MH.fpaint(fv, fd)) return;
@@ -98,7 +107,7 @@
     var a = ev.target.closest('.mf'), b = ev.target.closest('button'); if (!a || !b || fv === 'mine' || fv === 'later') return; /* أزرار «متابعتي» لها أوامرها */ var x = fd[fv][+a.dataset.i], v = fv;
     if (b.matches('[data-w]')) return compose({ pre: x.pre }); if (b.matches('[data-o]')) return open(x.id);
     var on = b.matches('[data-s]'); b.disabled = true;
-    post({ action: 'skip', k: x.k, on: on ? 1 : 0 }).then(function (j) { b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || T.err, 'error'); return; } fd.n[v] += on ? -1 : 1; if (fv === v) N.textContent = T.fn.replace('%s', fd.n[v]); if (!on) { a.classList.remove('off'); a.querySelector('.mf-u').remove(); a.querySelector('[data-s]').focus(); picks(); return; } a.classList.add('off'); a.insertAdjacentHTML('beforeend', '<div class="mi-ln mf-u" role="status"><span>' + e(T.fu) + '</span><button type="button" class="btn-ghost" data-z>' + e(T.fun) + '</button></div>'); a.querySelector('[data-z]').focus(); picks(); });
+    post({ action: 'skip', k: x.k, on: on ? 1 : 0 }).then(function (j) { b.disabled = false; if (!j.ok) { if (window.fxToast) fxToast(j.error || T.err, 'error'); return; } fd.n[v] += on ? -1 : 1; x.off = on; if (!fd.part) fsave(fd); if (fv === v) N.textContent = T.fn.replace('%s', fd.n[v]); if (!on) { a.classList.remove('off'); a.querySelector('.mf-u').remove(); a.querySelector('[data-s]').focus(); picks(); return; } a.classList.add('off'); a.insertAdjacentHTML('beforeend', '<div class="mi-ln mf-u" role="status"><span>' + e(T.fu) + '</span><button type="button" class="btn-ghost" data-z>' + e(T.fun) + '</button></div>'); a.querySelector('[data-z]').focus(); picks(); });
   });
   W.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { fv = b.dataset.f; press(b); follow(); }; });
   // العملاء يُميَّزون بعد التحميل، فتصفيتهم على ما هو معروض
@@ -789,7 +798,7 @@
     if (b) { ev.preventDefault(); b.click(); }
   });
   var bx = W.querySelector('.mi-box'); if (bx) bx.onchange = function () { box = bx.value; var u = new URL(location.href); u.searchParams.set('box', box); location.href = u; };
-  document.querySelector('[data-mi-re]').onclick = function () { fd = null; stash = {}; if (fv === 'mine') mine(); else if (fv === 'later') later(); else if (fv.slice(0, 2) === 't:' || MH.views[fv]) MH.reload(); else if (fv) follow(); else load(0); };
+  document.querySelector('[data-mi-re]').onclick = function () { fd = nfd = null; try { sessionStorage.removeItem(FK); } catch (x) {} stash = {}; if (fv === 'mine') mine(); else if (fv === 'later') later(); else if (fv.slice(0, 2) === 't:' || MH.views[fv]) MH.reload(); else if (fv) follow(); else load(0); };
   // ملخص الصباح على واتساب
   (function () {
     var M = W.querySelector('.mv-d'), f = M.querySelector('form'), st = M.querySelector('[data-mvn]'), v = T.mv;

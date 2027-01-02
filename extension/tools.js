@@ -19,6 +19,7 @@
   // حساب المستخدم نفسه: أزرار التعديل لا تظهر إلا لصاحبه
   let me = null; store('apMe').then(v => { me = v || null; });
   const isMine = () => !!main().querySelector('a[href*="/edit/"], a[href*="/add-edit/"], button[aria-label*="Edit intro" i], button[aria-label*="تعديل المقدمة"]') || !!(me && me.slug && me.slug === slug(location.href));
+  X.isMine = isMine;
   function remember() { const t = pageText(6000); if (t.length > 200) { me = { slug: slug(location.href), name: X.pageName(), text: t, at: Date.now() }; store('apMe', me); } }
 
   // ---- 1) تقييم الحساب: قواعد واضحة تُحسب في المتصفح، بلا ذكاء اصطناعي ----

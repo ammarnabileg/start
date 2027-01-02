@@ -242,22 +242,43 @@ function ps_evergreen_slot(array $best): DateTime
     return $day->setTime((int)substr($pick, 0, 2), (int)substr($pick, 3, 2));
 }
 
-/** #34 حل مقترح لأشهر أسباب فشل النشر */
+/** سطر «سجل النشر» لتعديل منشور: النص والمنصات، ومن أي موعد إلى أي موعد إن تغيّر */
+function ps_log_edit(string $action, string $id, array $was, string $text, string $at = '', string $mode = ''): void
+{
+    $from = (string)($was['scheduledFor'] ?? ''); $moved = $at !== '' && $from !== '' && abs((int)strtotime($at) - (int)strtotime($from)) > 59;
+    log_activity($action, json_encode(['v' => 2, 'mode' => $mode, 'id' => $id, 'plat' => array_values(array_unique(array_map(function ($x) { return (string)($x['platform'] ?? ''); }, (array)($was['platforms'] ?? [])))), 'text' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', $text)), 0, 160)]
+        + ($moved || ($at !== '' && $from === '') ? ['at' => $at] : []) + ($moved ? ['from' => $from, 'moved' => 1] : []), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+}
+/** حساب منصة لا تقبل المنشور دون إعدادات (خصوصية، لوحة)، وليس ضمن المنشور: لا يُضاف من صفحة التفاصيل */
+function ps_custom_off(string $pf, array $selected, string $aid): bool { return in_array($pf, ['tiktok', 'youtube', 'pinterest'], true) && !in_array($aid, $selected, true); }
+/** ما أُرسل مع المنشور لكل منصة غير نصه: [[الاسم، القيمة]] */
+function ps_extra_lines(array $d): array
+{
+    $v = ['PUBLIC_TO_EVERYONE' => t('الكل'), 'MUTUAL_FOLLOW_FRIENDS' => t('الأصحاب بس'), 'FOLLOWER_OF_CREATOR' => t('المتابعين بس'), 'SELF_ONLY' => t('أنا بس'), 'public' => t('عام للكل'), 'unlisted' => t('باللينك بس'), 'private' => t('خاص'), 'story' => t('ستوري'), 'reel' => t('ريل')]; $o = [];
+    foreach (['title' => t('العنوان'), 'firstComment' => t('التعليق الأول'), 'link' => t('الرابط'), 'visibility' => t('الخصوصية'), 'privacyLevel' => t('الخصوصية'), 'contentType' => t('نوع المنشور')] as $k => $l) if (is_scalar($d[$k] ?? null) && trim((string)$d[$k]) !== '') $o[] = [$l, in_array($k, ['visibility', 'privacyLevel', 'contentType'], true) ? ($v[(string)$d[$k]] ?? (string)$d[$k]) : mb_substr((string)$d[$k], 0, 500)];
+    return $o;
+}
+/** رابط العودة إلى صفحة داخلية معروفة وحدها، وإلا فارغ */
+function ps_ret($v): string { return is_string($v) && strpos($v, '//') === false && preg_match('~^(index\.php\?p=(posts|approvals|post_log|dashboard|calendar)(&[^\s"<>]*)?|/(posts|approvals|post_log|dashboard|calendar)(\?[^\s"<>]*)?)$~', $v) ? $v : ''; }
+
+/** #34 حل مقترح لأشهر أسباب فشل النشر. السبب غير الواضح لا يُخمَّن له حل */
 function ps_fail_hint(string $err): string
 {
     $e = mb_strtolower($err);
+    // من الأدق إلى الأعم: مدة الفيديو قبل طول النص، و«access» وحدها لا تعني أن الحساب يحتاج ربطًا
     $map = [
-        ['/token|expired|reauth|reconnect|permission|unauthori[sz]ed|access/', t('الحساب محتاج يتربط تاني: افتح "الحسابات المربوطة" ودوس إعادة ربط.')],
-        ['/aspect|ratio|dimension|resolution|too small|width|height/', t('مقاس الصورة/الفيديو مش مناسب للمنصة. جرّب مربع 1080×1080 أو طولي 1080×1350.')],
+        ['/rate.?limit|too many|quota|\b429\b|(daily|hourly|posting|publishing|request) limit|limit (reached|exceeded)/', t('المنصة وقّفت الطلبات مؤقتًا. أعد المحاولة بعد ساعة أو وزّع المنشورات على مواعيد أبعد.')],
+        ['/(access|auth|session|oauth|refresh).{0,12}(token|expired|revoked)|token.{0,30}(expired|invalid|revoked)|(invalid|expired|revoked).{0,12}(token|session)|re-?auth|re-?connect|missing permission|insufficient (permission|scope)|permission(s)? (denied|required|error)|unauthori[sz]ed|access denied|\b(401|190)\b/', t('الحساب محتاج يتربط تاني: افتح "الحسابات المربوطة" ودوس إعادة ربط.')],
         ['/duplicate|same content|already posted|identical/', t('المنصة رفضت نص متكرر. غيّر الصياغة (جرّب "صياغات سريعة" في التقويم).')],
-        ['/rate|limit|too many|quota|429/', t('المنصة وقّفت الطلبات مؤقتًا. أعد المحاولة بعد ساعة أو وزّع المنشورات على مواعيد أبعد.')],
-        ['/too long|character|length|exceed/', t('النص أطول من المسموح. اختصره أو استخدم "نسخة لكل منصة".')],
-        ['/video|duration|codec|format|file type|unsupported/', t('صيغة أو مدة الفيديو مش مدعومة. استخدم MP4 وأقل من 60 ثانية للريلز.')],
-        ['/media|image|upload|download|fetch/', t('الصورة مااتحملتش. ارفعها تاني من مكتبة الوسائط أو بجودة أقل من 8 ميجا.')],
-        ['/link|url/', t('اللينك مرفوض أو مش شغال. اتأكد إنه بيفتح، أو حطه في أول كومنت.')],
+        ['/duration|(video|clip|reel).{0,40}(too (long|short)|seconds|minutes|longer|shorter)|codec|(video|file).{0,20}(format|type)|unsupported (video|format|media|file)/', t('صيغة أو مدة الفيديو لا تقبلها المنصة. استخدم MP4، وتأكد من المدة المسموحة عليها.')],
+        ['/aspect|\bratio\b|dimension|resolution|(image|video|photo|media).{0,30}(width|height|too small)|too small/', t('مقاس الصورة/الفيديو مش مناسب للمنصة. جرّب مربع 1080×1080 أو طولي 1080×1350.')],
+        ['/(image|video|file|media|photo).{0,30}(too (large|big)|exceeds?.{0,20}size|size)|file size/', t('حجم الملف أكبر من المسموح على المنصة. ارفع نسخة أصغر.')],
+        ['/(text|caption|content|message|post|tweet|title|description).{0,40}(too long|exceed|longer)|characters?\b.{0,30}(limit|max|exceed)|(max|exceed|limit).{0,40}characters?/', t('النص أطول من المسموح. اختصره أو استخدم "نسخة لكل منصة".')],
+        ['/(image|media|video|photo|file).{0,40}(download|fetch|upload|not accessible|unreachable|could not be (loaded|read))|(download|fetch|upload)(ing)?.{0,40}(image|media|video|photo|file)/', t('لم تتمكن المنصة من تحميل الصورة أو الفيديو. ارفع الملف من جديد من مكتبة الوسائط.')],
+        ['/(invalid|malformed|blocked|broken|unsafe|spam).{0,20}(link|url)|(link|url).{0,20}(invalid|malformed|blocked|broken|not allowed|unsafe)/', t('اللينك مرفوض أو مش شغال. اتأكد إنه بيفتح، أو حطه في أول كومنت.')],
     ];
     foreach ($map as $x) if (preg_match($x[0], $e)) return $x[1];
-    return $err !== '' ? t('جرّب "إعادة المحاولة". لو اتكرر، افتح المنشور وعدّل المحتوى أو أعد ربط الحساب.') : '';
+    return '';
 }
 
 /** #19: كل منشور Evergreen جه ميعاده بيتعمل منه نسخة جديدة بصياغة مختلفة (بالقواعد) في أحسن ساعة، وبعدها الميعاد الجاي */

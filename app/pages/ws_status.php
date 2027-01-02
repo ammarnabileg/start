@@ -57,7 +57,7 @@ render(t('حالة الشركة'), 'ws_status', function () use ($w, $gate, $met
           <?php if ($sup !== ''): ?><a class="btn-primary" target="_blank" rel="noopener" href="https://wa.me/<?= e($sup) ?>?text=<?= rawurlencode(t('استفسار عن الطلب %s', $no)) ?>"><?= e(t('تواصل معنا على واتساب')) ?></a><?php endif; ?>
           <?php if ($reason === 'rejected' && $owner): ?><a class="btn-ghost" href="<?= e(url('workspaces')) ?>"><?= e(t('تقديم طلب جديد')) ?></a><?php endif; ?>
           <button type="button" class="btn-ghost" onclick="location.reload()"><?= e(t('تحديث الحالة')) ?></button>
-          <?php if ($reason === 'pending_review' && $owner && empty($_SESSION['impersonator'])): ?><form method="post" action="<?= e(url('workspaces')) ?>" data-confirm="<?= e(t('إلغاء الطلب نهائيًا؟ لا يمكن التراجع، ويمكنك تقديم طلب جديد لاحقًا.')) ?>" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel_request"><input type="hidden" name="id" value="<?= (int)$w['id'] ?>"><button class="btn-danger-ghost"><?= e(t('إلغاء الطلب')) ?></button></form><?php endif; ?>
+          <?php if ($reason === 'pending_review' && $owner && !imp_lim()): ?><form method="post" action="<?= e(url('workspaces')) ?>" data-confirm="<?= e(t('إلغاء الطلب نهائيًا؟ لا يمكن التراجع، ويمكنك تقديم طلب جديد لاحقًا.')) ?>" data-confirm-danger><?= csrf_field() ?><input type="hidden" name="action" value="cancel_request"><input type="hidden" name="id" value="<?= (int)$w['id'] ?>"><button class="btn-danger-ghost"><?= e(t('إلغاء الطلب')) ?></button></form><?php endif; ?>
         </div>
       </div>
     </div>

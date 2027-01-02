@@ -12,7 +12,6 @@
   draw(); addEventListener('ungiz-ext', draw); // تثبيت الإضافة أو تحديثها والصفحة مفتوحة
   b.addEventListener('click', function (e) {
     var st = c.dataset.st; if (st === 'ok') return e.preventDefault();
-    if (st === 'up' && H.dataset.ungizExt) { e.preventDefault(); dispatchEvent(new CustomEvent('ungiz-ext-update')); return; } // نافذة التحديث داخل الإضافة
     var d = document.getElementById(st === 'up' ? 'xc-up' : 'xc-get'); if (d) { document.body.append(d); setTimeout(function () { d.showModal(); }, 150); } // خارج القسم: الأقسام المؤجلة الرسم تخفي نوافذها
   });
   document.querySelectorAll('.xc-cp').forEach(function (k) { k.addEventListener('click', function () { var s = k.querySelector('bdi'), o = k.dataset.copy; navigator.clipboard.writeText(o).then(function () { s.textContent = k.dataset.ok; setTimeout(function () { s.textContent = o; }, 1600); }, function () { getSelection().selectAllChildren(s); }); }); });

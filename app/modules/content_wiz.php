@@ -128,7 +128,7 @@ function cwz_snap(array $p, bool $drafts = false): array
 {
     $g = []; $md = []; foreach (cpl_items((int)$p['id']) as $it) { if ($it['linkedin'] === null || !in_array($it['status'], cwz_shown($drafts), true)) continue; $ix = [];
         foreach (array_slice($it['media_ids'], 0, 10) as $m) { $r = media_get((int)ws('id'), (int)$m); if ($r && empty($r['deleted_at'])) { $ix[] = count($md); $md[] = ['t' => media_kind((string)$r['mime']) === 'video' ? 'video' : 'image', 'u' => '', 'id' => (int)$m]; } }
-        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix]; }
+        $g[] = ['i' => (int)$it['id'], 'n' => (int)$it['seq'], 'x' => (string)$it['linkedin'], 's' => (string)$it['x'], 'm' => $ix] + (($ig = trim((string)($it['topic']['ig'] ?? ''))) !== '' && $ig !== trim((string)$it['linkedin']) ? ['ig' => $ig] : []); }
     return ['x' => '', 'm' => $md, 'p' => [], 'a' => [], 'at' => '', 'tz' => site_timezone(), 'g' => $g, // عنوان الفكرة واسم الخطة داخليان: لا يُحفظان في رابط العميل
          'dr' => $drafts ? 1 : 0];
 }

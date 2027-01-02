@@ -493,5 +493,6 @@ document.addEventListener('click', function (e) { var a = e.target.closest && e.
   try { var u = new URL(a.href, location.href), t = u.searchParams.get('dup_text') || ''; if (!t.length) return; sessionStorage.setItem('cp_handoff', t); u.searchParams.delete('dup_text'); u.searchParams.set('handoff', '1'); e.preventDefault(); location.href = u.toString(); } catch (x) {} }, true);
 
 /* الخروج من الحساب يمسح مسودات عروض الأسعار من هذا الجهاز: فيها اسم العميل وأسعاره */
-document.addEventListener('submit', function (e) { var f = e.target, a = f && f.getAttribute ? f.getAttribute('action') || '' : ''; if (!/(p=|\/)logout(\b|$)/.test(a)) return;
+document.addEventListener('submit', function (e) { var f = e.target, a = f && f.getAttribute ? f.getAttribute('action') || '' : ''; if (!/(p=|\/)(logout|impersonate_stop)(\b|$)/.test(a)) return;
+  try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('mailf_') === 0) sessionStorage.removeItem(k); }); } catch (x) {} if (!/logout/.test(a)) return;
   try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('crmdoc-') === 0) localStorage.removeItem(k); }); } catch (x) {} }, true);

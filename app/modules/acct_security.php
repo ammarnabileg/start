@@ -248,6 +248,8 @@ function tfa_clean(string $s): string
 }
 function tfa_row(int $uid): ?array { return sec_try(function () use ($uid) { $st = db()->prepare('SELECT * FROM user_2fa WHERE user_id = ?'); $st->execute([$uid]); return $st->fetch() ?: null; }); }
 function tfa_on(int $uid): bool { return tfa_row($uid) !== null; }
+/** ربط التطبيق يعني الدخول بكلمة المرور أو برمزه، أيهما شاء. الاثنان معًا فقط لمن طلب ذلك من «حسابي» (app_login = 0) */
+function tfa_both(int $uid): bool { $r = tfa_row($uid); return $r !== null && empty($r['app_login']); }
 /** لكل الأعضاء، عدا حسابات أنشأها ربط الشركات: دخولها من نظام شركتها يتوقف مع الخطوة الثانية */
 function tfa_allowed(array $u): bool
 {

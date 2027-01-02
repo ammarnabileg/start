@@ -402,13 +402,15 @@ if ($task === 'chat') {
 if ($task === 'crew') {
     if (!ai_feature_on('assistant')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
     if (!can('ai.pilot')) $out(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], 403);
-    $in = []; foreach (['about' => 600, 'idea' => 1000, 'text' => 4000, 'note' => 600, 'not' => 900] as $k => $n) $in[$k] = is_string($_POST[$k] ?? null) ? mb_substr(trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))), 0, $n) : '';
-    $op = is_string($_POST['op'] ?? null) ? $_POST['op'] : ''; $fw = ['ideas' => 'post', 'write' => 'post', 'review' => 'post', 'media' => 'post', 'week' => 'week'][$op] ?? '';
+    $in = []; foreach (['about' => 600, 'idea' => 1000, 'text' => 9000, 'note' => 600, 'not' => 900, 'tid' => 12, 'svc' => 1500] as $k => $n) $in[$k] = is_string($_POST[$k] ?? null) ? mb_substr(trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))), 0, $n) : '';
+    $op = is_string($_POST['op'] ?? null) ? $_POST['op'] : ''; $fw = ['ideas' => 'post', 'write' => 'post', 'review' => 'post', 'media' => 'post', 'draw' => 'post', 'week' => 'week'][$op] ?? CREW_THINK[$op] ?? '';
     if ($fw === '' || !in_array($fw, crew_flows(), true)) $out(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], 403);
-    if (in_array($op, ['review'], true) && $in['text'] === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
+    if (in_array($op, ['review', 'draw'], true) && $in['text'] === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
     ai_team_mark($aiWid, is_string($_POST['agent'] ?? null) ? $_POST['agent'] : '');
     if ($op === 'media') { $free(); $out(crew_media($aiWid, $in['about'] . ' ' . $in['idea'])); }
     $once('crew', $op, implode('|', $in)); ai_budget_guard($aiWid); $free(); ignore_user_abort(true); @set_time_limit(120);
+    if ($op === 'draw') { @set_time_limit(200); try { $out(crew_draw($in, $aiWid)); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); } }
+    if (isset(CREW_THINK[$op])) { try { $o = crew_think($op, $in, $aiWid); log_activity('ai.pilot', $op); $out($o); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); } }
     try {
         $m = crew_msgs($op, $in, $aiWid); $r = ai_best_chat($m[0], $m[1], $m[2], 'assistant'); $c = crew_cost($r);
         try { $o = crew_out($op, crew_json((string)$r['text']), $in['text']); } catch (AiException $e) { $m[1][] = ['role' => 'user', 'content' => 'Reply with the JSON object only, no other text.']; $r = ai_best_chat($m[0], $m[1], $m[2], 'assistant'); $c += crew_cost($r); $o = crew_out($op, crew_json((string)$r['text']), $in['text']); }

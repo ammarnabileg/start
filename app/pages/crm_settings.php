@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'mail_test') { // نسخة إلى بريد صاحب الحساب نفسه فقط، بما هو مكتوب الآن
         $me = current_user(); $to = (string)($me['email'] ?? '');
-        if (!empty($_SESSION['impersonator'])) $jout(['ok' => false, 'error' => t('لا يمكن إرسال التجربة أثناء الدخول بحساب مستخدم آخر.')], 403);
+        if (imp_lim()) $jout(['ok' => false, 'error' => t('لا يمكن إرسال التجربة أثناء الدخول بحساب مستخدم آخر.')], 403);
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) $jout(['ok' => false, 'error' => t('أضف بريدك في صفحة حسابي أولًا.')], 400);
         if (throttle_count('mailtest', (string)$me['id'], 60) >= 5) $jout(['ok' => false, 'error' => t('أرسلت 5 تجارب خلال ساعة. حاول لاحقًا.')], 429);
         try { $c = $tplIn(); throttle_hit('mailtest', (string)$me['id']); $h = crm_mail_wrap(nl2br(e(t("أهلًا أحمد،\nهذا مثال لشكل البريد الذي يصل إلى عملائك."))), url('crm_settings'), $c); sess_pause();

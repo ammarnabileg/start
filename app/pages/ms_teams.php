@@ -3,7 +3,7 @@
 $uid = (int)(current_user()['id'] ?? 0); $aj = is_string($_GET['ajax'] ?? null) ? $_GET['ajax'] : ''; $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $out = function (array $a, int $c = 200) { http_response_code($c); header('Content-Type: application/json; charset=utf-8'); exit(json_encode($a, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); };
 header('Cache-Control: no-store, private');
-if (!empty($_SESSION['impersonator'])) { $m = t('محادثات Teams لا تُفتح أثناء الدخول بحساب شخص آخر.'); if ($post || $aj !== '') $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
+if (imp_lim()) { $m = t('محادثات Teams لا تُفتح أثناء الدخول بحساب شخص آخر.'); if ($post || $aj !== '') $out(['error' => $m], 403); flash('error', $m); redirect(url('dashboard')); }
 $s = function (array $a, string $k): string { return is_string($a[$k] ?? null) ? $a[$k] : ''; };
 $safe = function (callable $f) use ($out) { try { $out(['ok' => true] + $f()); } catch (RuntimeException $e) { $out(['error' => $e->getMessage(), 'off' => $e->getCode() === 401, 'maybe' => $e->getCode() === 1]); } catch (Throwable $e) { error_log('ms_teams: ' . get_class($e)); $out(['error' => t('تعذّر الاتصال بخوادم Microsoft. حاول مرة أخرى.')]); } };
 if ($post) {

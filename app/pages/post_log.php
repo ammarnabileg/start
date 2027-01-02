@@ -14,23 +14,30 @@ $labels = [
     'post.signature' => t('غيّر توقيع الشركة'), 'post.tags' => t('أضاف وسومًا'), 'post.note' => t('أضاف ملاحظة على منشور'), 'post.preview_link' => t('أنشأ رابط معاينة للعميل'), 'post.preview_revoke' => t('ألغى رابط معاينة'), 'post.goals' => t('عدّل الأهداف'), 'post.delete' => t('حذف منشورًا'), 'post.edit' => t('عدّل منشورًا'),
     'post.approval_withdrawn' => t('سحب طلب موافقة'), 'post.approved' => t('وافق على منشور'), 'post.rejected' => t('رفض منشورًا'), 'post.reschedule' => t('غيّر موعد منشور'), 'post.shift' => t('أزاح مواعيد منشورات'), 'post.replace' => t('استبدل نصًّا في منشورات'),
     'post.update' => t('عدّل منشورًا'), 'post.edit_published' => t('عدّل منشورًا بعد نشره'), 'post.unpublish' => t('حذف منشورًا من المنصة'), 'post.repost' => t('أعاد نشر منشور'), 'post.retry' => t('أعاد محاولة النشر'), 'post.copy_week' => t('نسخ منشورات أسبوع'), 'post.fill_gap' => t('ملأ موعدًا فارغًا'),
+    'post.partial' => t('نشر منشورًا على بعض الحسابات'), 'content_bank.now' => t('نشر من المخزون'), 'content_bank.queue' => t('أضاف من المخزون إلى الطابور'), 'content_bank.schedule' => t('جدول من المخزون'),
     'comment.reply' => t('ردّ على تعليق'), 'comment.like' => t('تفاعل مع تعليق'), 'comment.unlike' => t('أزال تفاعله مع تعليق'), 'comment.reply_bulk' => t('ردّ على تعليقات'), 'comment.delete' => t('حذف تعليقًا'), 'comment.hide' => t('أخفى تعليقًا'), 'comment.hide_bulk' => t('أخفى تعليقات'), 'comment.autohide' => t('إخفاء تلقائي لتعليقات'), 'comment.autohide_cfg' => t('غيّر إعداد الإخفاء التلقائي'),
     'queue.create' => t('أنشأ طابور نشر'), 'queue.update' => t('عدّل طابور نشر'), 'queue.delete' => t('حذف طابور نشر'),
 ];
 $noText = ['post.goals', 'post.evergreen', 'comment.autohide_cfg', 'post.bulk']; // تفاصيلها أرقام تقنية لا تفيد القارئ
 
 /** تفاصيل العملية: الجديدة JSON، والقديمة سطر مثل «now 2 accounts x25» أو «رقم_المنشور منصة نص» */
-$parse = function (string $act, string $d) use ($plats, $noText): array {
-    $o = ['mode' => '', 'n' => 0, 'x' => 1, 'plat' => [], 'text' => '', 'id' => '', 'at' => '', 'media' => 0];
+$asSch = function (string $act): bool { return in_array($act, ['post.repost', 'post.copy_week', 'post.fill_gap', 'post.evergreen_run'], true); }; // تنشئ منشورًا مجدولًا دون أن تذكر طريقته: قاعدة واحدة للبطاقات والفلتر والقائمة
+$parse = function (string $act, string $d) use ($plats, $noText, $asSch): array {
+    $o = ['mode' => $asSch($act) ? 'schedule' : '', 'n' => 0, 'x' => 1, 'plat' => [], 'text' => '', 'id' => '', 'at' => '', 'media' => 0, 'from' => '', 'to' => ''];
+    if (strpos($act, 'content_bank.') === 0) $o['mode'] = substr($act, 13);
     $j = json_decode($d, true);
     if (is_array($j) && ($j['v'] ?? 0) === 2) {
-        foreach (['mode', 'text', 'id', 'at'] as $k) $o[$k] = is_scalar($j[$k] ?? null) ? (string)$j[$k] : '';
+        foreach (['mode', 'text', 'id', 'at', 'from', 'to'] as $k) if (is_scalar($j[$k] ?? null) && (string)$j[$k] !== '') $o[$k] = (string)$j[$k];
         foreach (['n', 'media'] as $k) $o[$k] = (int)($j[$k] ?? 0); $o['x'] = max(1, (int)($j['x'] ?? 1)); $o['plat'] = array_values(array_filter((array)($j['plat'] ?? []), 'is_string'));
         return $o;
     }
     if (preg_match('/^(now|schedule|queue|draft) (\d+) accounts(?: x(\d+))?/', $d, $m)) return ['mode' => $m[1], 'n' => (int)$m[2], 'x' => max(1, (int)($m[3] ?? 1))] + $o;
     if (preg_match('/^(\d+)\/(\d+)$/', $d, $m)) { $o['text'] = t('%s من %s سطر', $m[1], $m[2]); return $o; }
-    if (preg_match('/^([\w-]{12,64})(?:\s+(.*))?$/su', $d, $m)) {
+    if (note_dec($d) !== null) { $o['text'] = note_text($d); return $o; }
+    if (strpos($act, 'content_bank.') === 0 && preg_match('/^#\d+ (.*?)(?: @ (\d{4}-\d\d-\d\dT[\d:]+))?$/su', $d, $m)) { $o['text'] = $m[1]; $o['at'] = (string)($m[2] ?? ''); return $o; }
+    if ($act === 'post.partial') return $o; // الأقدم: أرقام حسابات لا تفيد القارئ
+    if ($act === 'post.approval_request') { $o['text'] = $d; return $o; } // بداية النص وحدها، فلا تُقرأ رقمًا
+    if (preg_match('/^((?=[\w-]*\d)[A-Za-z0-9_-]{12,64})(?:\s+(.*))?$/su', $d, $m)) { // رقم المنشور: حروف لاتينية فيها رقم
         $o['id'] = $m[1]; $rest = (string)($m[2] ?? '');
         if (preg_match('/^([a-z]+)(?:\s+[\w-]{12,64})?(?:\s+(.*))?$/su', $rest, $r) && in_array($r[1], $plats, true)) { $o['plat'] = [$r[1]]; $rest = (string)($r[2] ?? ''); }
         if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $rest)) { $o['at'] = $rest; $rest = ''; }
@@ -44,17 +51,18 @@ $like = function (string $s): string { return addcslashes($s, '%_\\'); };
 
 // العضو المقيَّد بحسابات محددة: السجل القديم لا يذكر الحساب، فيرى عملياته هو وحدها بدل كشف منشورات حسابات غيره
 $mine = acc_allowed() !== null; $me = (int)(current_user()['id'] ?? 0);
-$base = "a.workspace_id = ? AND (a.action LIKE 'post.%' OR a.action LIKE 'comment.%' OR a.action LIKE 'queue.%')"; $bArgs = [$wid];
+$bankIn = "'content_bank.now', 'content_bank.queue', 'content_bank.schedule'"; // ما خرج من مخزون المحتوى منشور كغيره
+$base = "a.workspace_id = ? AND (a.action LIKE 'post.%' OR a.action IN ($bankIn) OR a.action LIKE 'comment.%' OR a.action LIKE 'queue.%')"; $bArgs = [$wid];
 if ($mine) { $base .= ' AND a.user_id = ?'; $bArgs[] = $me; }
 $w = $base; $args = $bArgs;
 if ($F['u'] && !$mine) { $w .= ' AND a.user_id = ?'; $args[] = $F['u']; } elseif ($mine) $F['u'] = 0;
-if ($F['k'] !== '') { $w .= ' AND a.action LIKE ?'; $args[] = $F['k'] . '.%'; }
+if ($F['k'] === 'post') $w .= " AND (a.action LIKE 'post.%' OR a.action IN ($bankIn))"; elseif ($F['k'] !== '') { $w .= ' AND a.action LIKE ?'; $args[] = $F['k'] . '.%'; }
 if ($F['d'] !== 'all') { $w .= ' AND a.created_at >= NOW() - INTERVAL ' . (int)$F['d'] . ' DAY'; }
 if ($F['q'] !== '') { // في نص المنشور وحده داخل JSON، لا في أسماء حقوله
     $w .= " AND ((a.details LIKE '{%' AND a.details LIKE ?) OR (a.details NOT LIKE '{%' AND a.details LIKE ?))";
     $args[] = '%"text":"%' . $like(substr((string)json_encode($F['q'], JSON_UNESCAPED_UNICODE), 1, -1)) . '%'; $args[] = '%' . $like($F['q']) . '%';
 }
-if ($F['m'] !== '') { $w .= ' AND (a.details LIKE ? OR a.details LIKE ?)'; $args[] = '%"mode":"' . $F['m'] . '"%'; $args[] = $F['m'] . ' %'; }
+if ($F['m'] !== '') { $w .= ' AND (a.details LIKE ? OR a.details LIKE ?' . (in_array($F['m'], ['now', 'queue', 'schedule'], true) ? " OR a.action = 'content_bank.{$F['m']}'" : '') . ($F['m'] === 'schedule' ? " OR a.action IN ('post.repost', 'post.copy_week', 'post.fill_gap', 'post.evergreen_run')" : '') . ')'; $args[] = '%"mode":"' . $F['m'] . '"%'; $args[] = $F['m'] . ' %'; }
 if ($F['pl'] !== '') { $w .= ' AND (a.details LIKE ? OR a.details LIKE ?)'; $args[] = '%"plat":[%"' . $F['pl'] . '"%'; $args[] = '% ' . $F['pl'] . '%'; }
 
 $rows = []; $total = 0; $users = []; $dbErr = false; $sum = ['posts' => 0, 'by' => [], 'mode' => []];
@@ -73,11 +81,10 @@ try {
     $st = db()->prepare("SELECT a.id, a.action, a.details, a.created_at, a.user_id, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $w ORDER BY a.id DESC LIMIT $per OFFSET " . (($pg - 1) * $per)); $st->execute($args); $rows = $st->fetchAll();
     if (!$mine) { $st = db()->prepare("SELECT DISTINCT u.id, u.name FROM activity_log a JOIN users u ON u.id = a.user_id WHERE $base ORDER BY u.name"); $st->execute($bArgs); $users = $st->fetchAll(); }
     // ملخص الفترة المختارة: كل ما أنشأ منشورًا، ومنه الرفع الجماعي والموافقات وإعادة النشر
-    $st = db()->prepare("SELECT a.action, a.details, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $w AND a.action IN ('post.create_pro','post.bulk_direct','post.bulk','post.approve','post.approved','post.repost','post.copy_week','post.fill_gap','post.evergreen_run') ORDER BY a.id DESC LIMIT 20000"); $st->execute($args);
+    $st = db()->prepare("SELECT a.action, a.details, u.name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE $w AND a.action IN ('post.create_pro','post.bulk_direct','post.bulk','post.approve','post.approved','post.repost','post.copy_week','post.fill_gap','post.evergreen_run',$bankIn) ORDER BY a.id DESC LIMIT 20000"); $st->execute($args);
     while ($r = $st->fetch()) {
         $x = $parse((string)$r['action'], (string)$r['details']); $k = $x['x']; $m = $x['mode'];
         if (in_array($r['action'], ['post.bulk', 'post.bulk_direct'], true) && preg_match('/^(\d+)\/\d+/', (string)$r['details'], $mm)) { $k = (int)$mm[1]; if (!$k) continue; }
-        if ($m === '' && in_array($r['action'], ['post.repost', 'post.copy_week', 'post.fill_gap', 'post.evergreen_run'], true)) $m = 'schedule';
         $sum['posts'] += $k; $nm = $r['name'] ?: t('النظام'); $sum['by'][$nm] = ($sum['by'][$nm] ?? 0) + $k; if ($m !== '') $sum['mode'][$m] = ($sum['mode'][$m] ?? 0) + $k;
     }
     arsort($sum['by']);
@@ -140,8 +147,8 @@ render(t('سجل النشر'), 'post_log', function () use ($gone, $may, $rows, 
     <?php $lastDay = ''; foreach ($rows as $r): $act = (string)$r['action']; $x = $parse($act, (string)$r['details']); $day = fmt_date($r['created_at'], 'Y-m-d');
       if ($day !== $lastDay): $lastDay = $day; ?>
         <h2 class="adx-day"><?= e($day === $today ? t('اليوم') : ($day === $yest ? t('أمس') : $wd[(int)fmt_date($r['created_at'], 'w')] . ' ' . fmt_date($r['created_at'], 'd/m/Y'))) ?></h2>
-      <?php endif; $m = $act === 'post.approval_request' ? '' : $x['mode']; $at = ''; if ($x['at'] !== '') { try { $at = (new DateTime($x['at'], $tz))->setTimezone($tz)->format('d/m/Y h:i A'); if (lang() === 'ar') $at = strtr($at, ['AM' => 'ص', 'PM' => 'م']); } catch (Throwable $e) {} }
-      $who = $r['name'] ?: t('النظام'); ?>
+      <?php endif; $m = $act === 'post.approval_request' ? '' : $x['mode']; $dt1 = function (string $v) use ($tz): string { if ($v === '') return ''; try { $s = (new DateTime($v, $tz))->setTimezone($tz)->format('d/m/Y h:i A'); return lang() === 'ar' ? strtr($s, ['AM' => 'ص', 'PM' => 'م']) : $s; } catch (Throwable $e) { return ''; } }; $at = $dt1($x['at']); $fr = $dt1($x['from']);
+      $who = $r['name'] ?: t('النظام'); $isP = strpos($act, 'post.') === 0 || strpos($act, 'content_bank.') === 0; ?>
       <div class="flex items-start gap-3 px-4 py-3 text-sm border-t border-ink-100">
         <?= $r['name'] ? avatar(null, $r['name'], 'w-8 h-8') : '<span class="w-8 h-8 rounded-full bg-ink-100 text-ink-500 grid place-items-center shrink-0">' . ui_icon('gear', 'w-4 h-4') . '</span>' ?>
         <div class="flex-1 min-w-0">
@@ -154,12 +161,13 @@ render(t('سجل النشر'), 'post_log', function () use ($gone, $may, $rows, 
             <?php if ($x['media'] > 0): ?><span class="inline-flex items-center gap-1 text-[11px] text-ink-500" title="<?= e(t('صور أو فيديو')) ?>"><?= ui_icon('image', 'w-3.5 h-3.5') ?> <?= $x['media'] ?></span><?php endif; ?>
           </div>
           <?php if (trim($x['text']) !== '' && !ctype_digit(trim($x['text']))): ?><p class="mt-1 text-ink-700 line-clamp-2 break-words"><bdi><?= e(mb_substr($x['text'], 0, 300)) ?></bdi></p><?php endif; ?>
-          <?php if ($at !== ''): ?><p class="mt-0.5 text-[11px] text-sky-700"><?= e(t('موعد النشر: %s', $at)) ?></p><?php endif; ?>
+          <?php if ($x['to'] !== ''): ?><p class="mt-0.5 text-[11px] text-ink-600"><?= e(t('وصل إلى: %s', $x['to'])) ?></p><?php endif; ?>
+          <?php if ($at !== ''): ?><p class="mt-0.5 text-[11px] text-sky-700"><?= e($fr !== '' ? t('نُقل الموعد من %1$s إلى %2$s', $fr, $at) : t('موعد النشر: %s', $at)) ?></p><?php endif; ?>
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">
           <span class="text-xs text-ink-500 whitespace-nowrap" dir="ltr"><?= e(fmt_date($r['created_at'], 'h:i A')) ?></span>
-          <?php if ($x['id'] !== '' && strpos($act, 'post.') === 0 && $act !== 'post.delete' && isset($gone[$x['id']])): ?><span class="text-xs text-ink-500"><?= e(t('المنشور محذوف')) ?></span>
-          <?php elseif ($x['id'] !== '' && strpos($act, 'post.') === 0 && $act !== 'post.delete'): ?><a href="<?= e(url('post_edit', ['id' => $x['id'], 'ret' => 'index.php?' . http_build_query(['p' => 'post_log'] + $qs + ($pg > 1 ? ['pg' => $pg] : []))])) ?>" class="text-xs link adx-sum"><?= e(t('افتح المنشور')) ?></a>
+          <?php if ($x['id'] !== '' && $isP && $act !== 'post.delete' && isset($gone[$x['id']])): ?><span class="text-xs text-ink-500"><?= e(t('المنشور محذوف')) ?></span>
+          <?php elseif ($x['id'] !== '' && $isP && $act !== 'post.delete'): ?><a href="<?= e(url('post_edit', ['id' => $x['id'], 'ret' => 'index.php?' . http_build_query(['p' => 'post_log'] + $qs + ($pg > 1 ? ['pg' => $pg] : []))])) ?>" class="text-xs link adx-sum"><?= e(t('افتح المنشور')) ?></a>
           <?php elseif (in_array($act, ['post.approval_request', 'post.reject', 'post.approval_withdrawn'], true) && $may('approvals')): ?><a href="<?= e(url('approvals')) ?>" class="text-xs link adx-sum"><?= e(t('افتح الموافقات')) ?></a>
           <?php elseif (strpos($act, 'comment.') === 0 && $may('comments')): ?><a href="<?= e(url('comments')) ?>" class="text-xs link adx-sum"><?= e(t('التعليقات')) ?></a>
           <?php elseif (strpos($act, 'queue.') === 0 && $may('queue')): ?><a href="<?= e(url('queue')) ?>" class="text-xs link adx-sum"><?= e(t('الطوابير')) ?></a><?php endif; ?>

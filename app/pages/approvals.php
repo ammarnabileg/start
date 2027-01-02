@@ -62,7 +62,7 @@ $apReady = function (array &$p, string $want) use ($z, $apAccs, $apAid) {
     if ($gone) throw new ZernioException(t('هذه الحسابات لم تعد مربوطة أو تحتاج إعادة ربط: %s. اربطها من «الحسابات المربوطة» ثم وافق.', implode('، ', $gone)));
     if ($no) throw new ZernioException(t('لا تملك صلاحية النشر على: %s. اطلب الموافقة من مدير يملكها.', implode('، ', $no)));
     if ($want === 'queue' && function_exists('pub_queues') && !empty($p['queuedFromProfile'])) { 
-        try { pub_queue_use($z, $p, (string)$p['queuedFromProfile']); } // الطابور المفعّل الآن، لا وقت إرسال الطلب
+        try { $qp = (string)$p['queuedFromProfile']; $qw = (string)($p['queueId'] ?? ''); try { pub_queue_use($z, $p, $qp, $qw); } catch (ZernioException $e) { if ($qw === '') throw $e; pub_queue_use($z, $p, $qp); } } // الذي اختاره صاحب الطلب إن بقي مفعّلًا، وإلا المفعّل الآن
         catch (ZernioException $e) { throw new ZernioException(t('لم تعد للطابور مواعيد محددة. أضفها من «مواعيد الطابور» ثم وافق على الطلب.')); } }
 };
 

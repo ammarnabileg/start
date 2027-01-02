@@ -173,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
         return ['wait'];
     };
 
-    $res = []; $valid = 0; $busy = false; $logs = []; $apN = 0;
+    $res = []; $valid = 0; $busy = false; $apN = 0;
     foreach ($meta as $k => $m) {
         $row = ['rowIndex' => $k + 1, 'ok' => false, 'errors' => $m['errs']];
         if (!$row['errors'] && $m['sig'] !== null) {
@@ -212,7 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
             $mark($m['key'], $npid !== '' ? $npid : 'x');
             $row['ok'] = true; $row['createdPostId'] = $npid; $valid++;
             $mo = ['publish_now' => 'now', 'is_draft' => 'draft', 'use_queue' => 'queue', 'schedule' => 'schedule'][$m['intent']];
-            $lg = &$logs[$mo]; $lg = $lg ?? ['n' => 0, 'plat' => [], 'text' => $m['payload']['content']]; $lg['n']++; foreach ($m['payload']['platforms'] as $p) $lg['plat'][$p['platform']] = 1; unset($lg);
+            log_activity($needAp && $mo !== 'draft' ? 'post.approval_request' : 'post.bulk_direct', json_encode(['v' => 2, 'mode' => $mo, 'id' => $npid, 'plat' => array_values(array_unique(array_column($m['payload']['platforms'], 'platform'))), 'n' => count($m['payload']['platforms']), 'text' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', $m['payload']['content'])), 0, 160), 'at' => $m['st'], 'media' => count($m['media'])], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)); // سطر لكل منشور: يُبحث عنه ويُفتح من السجل
         } catch (Throwable $ex) {
             $code = $ex instanceof ZernioException ? (int)$ex->status : -1;
             if ($ex instanceof ZernioPartial && $ex->split) { $mark($m['key'], (string)($ex->sent[0]['_id'] ?? '') ?: 'x'); $row['errors'] = [$ex->getMessage()]; } // مقسّم على أكثر من اتصال: يراجعه المستخدم ولا يُعاد تلقائيًّا
@@ -221,7 +221,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $bkAjax === 'direct') {
         }
         $res[] = $row;
     }
-    foreach ($logs as $mo => $lg) log_activity($needAp && $mo !== 'draft' ? 'post.approval_request' : 'post.bulk_direct', json_encode(['v' => 2, 'mode' => $mo, 'x' => $lg['n'], 'plat' => array_keys($lg['plat']), 'text' => mb_substr(trim(preg_replace('/\s+/u', ' ', $lg['text'])), 0, 160)], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
     if ($apN && $notify) { try { foreach (ws_approvers() as $u) crm_notify($u, null, 'approval', ['منشورات من الرفع بالجملة تنتظر موافقتك من %s', (string)(current_user()['name'] ?? '')]); } catch (Throwable $e) { error_log('bulk notify: ' . $e->getMessage()); } }
     $bkOut(['ok' => true, 'data' => ['total' => count($rows), 'valid' => $valid, 'invalid' => count($rows) - $valid, 'results' => $res]]);
 }

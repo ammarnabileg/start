@@ -76,7 +76,7 @@ function cpl_item_cols(): string
  *  f: plan وq وty (img|noimg|vid|car|text) وso (nomedia|title). يعيد items وtotal */
 function cpl_bank(array $f, int $off = 0, int $n = 30): array
 {
-    $wid = (int)ws('id'); $q = trim(mb_substr((string)($f['q'] ?? ''), 0, 200)); $ty = (string)($f['ty'] ?? ''); $so = (string)($f['so'] ?? ''); $plan = (int)($f['plan'] ?? 0); $hit = '1'; $a = [];
+    $wid = (int)ws('id'); $q = trim(mb_substr((string)($f['q'] ?? ''), 0, 200)); $ty = (string)($f['ty'] ?? ''); $so = (string)($f['so'] ?? ''); $plan = (int)($f['plan'] ?? 0); $one = (int)($f['id'] ?? 0); $hit = '1'; $a = [];
     if ($q !== '') { // النص داخل JSON قد يكون محفوظًا بصيغة \uXXXX
         $c = []; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 'carousel'] as $k) { $c[] = "$k LIKE ?"; $a[] = like_q($q); }
         $c[] = 'carousel LIKE ?'; $a[] = like_q(trim(json_encode($q), '"')); $hit = '(' . implode(' OR ', $c) . ')';
@@ -92,7 +92,7 @@ function cpl_bank(array $f, int $off = 0, int $n = 30): array
     $kinds = function (array $r) use ($mime): array { $o = []; foreach ($r['ms'] as $m) if (isset($mime[$m])) $o[media_kind($mime[$m])] = 1; return $o; }; $noM = 0;
     foreach ($rows as &$r) { $r['k'] = $kinds($r); if (!$r['k']) $noM++; } unset($r); $nBad = count(array_filter(array_column($rows, 'bad'))); $n0 = count($rows); $plans = array_values(array_unique(array_map('intval', array_column($rows, 'plan_id'))));
     $lq = mb_strtolower($q);
-    $rows = array_values(array_filter($rows, function ($r) use ($q, $lq, $ty, $plan) {
+    $rows = array_values(array_filter($rows, function ($r) use ($q, $lq, $ty, $plan, $one) { if ($one && (int)$r['id'] !== $one) return false;
         if ($plan && (int)$r['plan_id'] !== $plan) return false; if ($q !== '' && !$r['hit'] && mb_strpos(mb_strtolower($r['title']), $lq) === false) return false;
         return $ty === 'img' ? isset($r['k']['image']) : ($ty === 'vid' ? isset($r['k']['video']) : ($ty === 'noimg' ? !$r['k'] : ($ty === 'car' ? (bool)$r['car'] : ($ty === 'text' ? !$r['k'] && !$r['car'] : ($ty === 'err' ? (bool)$r['bad'] : true)))));
     }));
@@ -856,6 +856,7 @@ function cpl_pending_any(): bool
 function cpl_backup(array $it): void
 {
     $b = ['at' => time()]; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 'carousel'] as $k) $b[$k] = $it[$k] ?? null;
+    $b['ig'] = (string)($it['topic']['ig'] ?? '');
     cpl_x_set((int)$it['id'], 'prev', json_encode($b, JSON_UNESCAPED_UNICODE));
 }
 
@@ -999,7 +1000,7 @@ function cpl_check_publish(array $it, array $accounts): void
     foreach ($pfs as $pf) if (!ps_can_post($pf)) throw new KeyNote('%s لا يستقبل منشورات. أزِل الحساب من الاختيار.', [$pf]);
     foreach ($pfs as $pf) {
         $txt = cpl_text_for($it, $pf); $x = in_array($pf, ['twitter', 'x'], true); $len = $x ? (cck_thread($txt) ? 0 : cpl_x_len($txt)) : mb_strlen($txt);
-        $max = ['twitter' => 280, 'x' => 280, 'bluesky' => 300, 'threads' => 500, 'mastodon' => 500, 'instagram' => 2200, 'tiktok' => 2200, 'linkedin' => 3000, 'pinterest' => 500][$pf] ?? 0;
+        $max = (ps_text_limits() + ['x' => 280, 'mastodon' => 500])[$pf] ?? 0;
         if ($max && $len > $max) throw new KeyNote('النص أطول من حد %s (%s من %s حرف). اختصره من «تعديل» ثم أعد المحاولة.', [$pf], $len, $max);
         $mx = 10; if ($img + $vid > $mx) throw new KeyNote('%s يقبل %s ملفات على الأكثر في المنشور.', [$pf], $mx);
     }
@@ -1009,8 +1010,33 @@ function cpl_check_publish(array $it, array $accounts): void
     if (in_array('tiktok', $pfs, true) && $vid && $img + $vid > 1) throw new KeyNote('تيك توك يقبل فيديو واحدًا وحده في المنشور، بلا صور معه.');
 }
 
+/** خيارات الحسابات التي لا تنشر بلا إعداد (تيك توك، بنترست، يوتيوب)، وحالة الربط. يرمي قبل إرسال أي منشور */
+function cpl_acc_opts(Zernio $z, array $accs, array $opt): array
+{
+    $o = []; foreach ($accs as $a) {
+        $id = (string)$a['_id']; $x = array_filter((array)($opt[$id] ?? []), 'is_scalar'); $pf = strtolower((string)$a['platform']);
+        if (!($a['isActive'] ?? true) || !empty($a['needsReconnection'])) throw new KeyNote('الحساب «%s» يحتاج إعادة ربط. أعد ربطه من صفحة الحسابات، أو أزِله من الاختيار.', (string)($a['displayName'] ?? $a['username'] ?? $pf));
+        if ($pf === 'tiktok') { if (!in_array($x['privacy'] ?? '', ['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'], true)) throw new KeyNote('اختر من يشاهد المنشور على تيك توك قبل النشر.'); if (empty($x['consent'])) throw new KeyNote('لا يُنشر على تيك توك دون الإقرار بمراجعة الفيديو وموافقته سياسات تيك توك.'); }
+        if ($pf === 'pinterest' && trim((string)($x['board'] ?? '')) === '') { $b = pub_pinterest_boards($z, $id); if (empty($b[0]['id'])) throw new KeyNote('اختر لوحة بنترست التي يُنشر عليها المنشور.'); $x['board'] = (string)$b[0]['id']; }
+        $o[$id] = $x;
+    }
+    return $o;
+}
+
+/** فحص مزوّد النشر قبل الإرسال، كصفحة «منشور جديد». تعذّر الفحص لا يمنع الإرسال */
+function cpl_validate(Zernio $z, array $pay): void
+{
+    try { $v = pub_validate_post($z, array_intersect_key($pay, ['content' => 1, 'platforms' => 1, 'mediaItems' => 1])); } catch (Throwable $e) { error_log('bank validate: ' . $e->getMessage()); return; }
+    if (!is_array($v) || !empty($v['valid']) || empty($v['errors'])) return;
+    $th = array_filter($pay['platforms'], function ($p) { return !empty($p['platformSpecificData']['threadItems']); }); $bad = [];
+    foreach ((array)$v['errors'] as $x) { $pf = is_array($x) ? (string)($x['platform'] ?? '') : ''; $m = is_array($x) ? (string)($x['error'] ?? $x['message'] ?? '') : (string)$x;
+        if ($th && in_array($pf, ['twitter', 'x'], true) && preg_match('/long|length|character|280/i', $m)) continue; // النص مقسّم تغريدتين
+        $bad[] = [$pf, $m]; }
+    if ($bad) { $e = new KeyNote('لن تقبل المنصة هذا المنشور كما هو.'); $e->note = note_pack('لن تقبل المنصة هذا المنشور كما هو.', [], $bad); throw $e; }
+}
+
 /** يبني طلب زيرنيو لعنصر: لينكدإن (وأي منصة غير X) بنص لينكدإن، وX بنصه الخاص */
-function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
+function cpl_payload(Zernio $z, array $it, array $accounts, array $mode, array $opt = []): array
 {
     // المنصات ذات الحد القصير (زي X) تاخد النص القصير؛ الباقي ياخد النص الطويل (لينكدإن)
     $platforms = [];
@@ -1018,6 +1044,10 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
         $pf = (string)$a['platform']; $item = ['platform' => $pf, 'accountId' => (string)$a['_id']]; $txt = cpl_text_for($it, $pf);
         if ($txt !== trim((string)$it['linkedin'])) $item['customContent'] = $txt;
         if (in_array($pf, ['twitter', 'x'], true) && ($th = cck_thread($txt))) $item['platformSpecificData'] = ['threadItems' => array_map(function ($s) { return ['content' => $s]; }, $th)]; // بلغتين: لكل لغة تغريدتها
+        if (in_array($pf, ['tiktok', 'youtube', 'pinterest'], true)) { // إعدادات لا تقبل المنصة المنشور بدونها. العنوان من المنشور نفسه
+            $ti = trim((string)($it['topic']['title'] ?? '')) ?: trim((string)strtok((string)$it['linkedin'], "\n")); $d = cpro_platform_item($a, ($opt[(string)$a['_id']] ?? []) + ['title' => $ti])['platformSpecificData'] ?? [];
+            if ($d) $item['platformSpecificData'] = $d;
+        }
         $platforms[] = $item;
     }
     $p = ['content' => (string)$it['linkedin'], 'platforms' => $platforms, 'timezone' => site_timezone()];
@@ -1026,7 +1056,7 @@ function cpl_payload(Zernio $z, array $it, array $accounts, array $mode): array
     if (!empty($p['mediaItems'])) { foreach ($p['platforms'] as &$pl) if (!empty($pl['platformSpecificData']['threadItems'])) $pl['platformSpecificData']['threadItems'][0]['mediaItems'] = array_slice($p['mediaItems'], 0, 4); unset($pl); }
     if ($mode['type'] === 'now' && in_array('video', array_column($p['mediaItems'] ?? [], 'type'), true)) $p['scheduledFor'] = (new DateTime('now +1 minute', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'); // معالجة الفيديو تطول: بعد دقيقة وفي الخلفية، كصفحة «منشور جديد»
     elseif ($mode['type'] === 'now') $p['publishNow'] = true;
-    elseif ($mode['type'] === 'queue') pub_queue_use($z, $p, current_profile_id($z));
+    elseif ($mode['type'] === 'queue') pub_queue_use($z, $p, current_profile_id($z), (string)($mode['q'] ?? ''));
     else $p['scheduledFor'] = $mode['at'];
     return $p;
 }
@@ -1037,6 +1067,21 @@ function cpl_post_gone(string $postId): int
     if ($postId === '') return 0;
     $st = db()->prepare('UPDATE cp_items SET status = "draft", post_id = NULL, scheduled_at = NULL, pub_error = NULL WHERE workspace_id = ? AND post_id = ? AND status IN ("scheduled","queued","publishing")');
     $st->execute([(int)ws('id'), $postId]); return $st->rowCount();
+}
+
+/** عُدّل نص منشور مجدول من صفحة المنشورات: يصل التعديل إلى الخطة وتصديرها. النص السابق يبقى نسخة سابقة */
+function cpl_text_sync(string $postId, array $payload): void
+{
+    $txt = trim((string)($payload['content'] ?? '')); if ($postId === '' || $txt === '') return;
+    $q = db()->prepare('SELECT id FROM cp_items WHERE workspace_id = ? AND post_id = ? AND status IN ("scheduled","queued") LIMIT 1'); $q->execute([(int)ws('id'), $postId]); $id = (int)$q->fetchColumn(); if (!$id) return;
+    cpl_item_lock($id, function () use ($id, $payload, $txt) {
+        $it = cpl_item($id); if (!$it) return; $f = []; $has = [];
+        foreach ((array)($payload['platforms'] ?? []) as $p) if (is_array($p)) { $pf = strtolower((string)($p['platform'] ?? '')); if ($pf === 'x') $pf = 'twitter'; if (isset($has[$pf])) continue; $c = trim((string)($p['customContent'] ?? '')); $has[$pf] = $c !== '' ? $c : $txt; }
+        if ($txt !== trim((string)$it['linkedin'])) $f['linkedin'] = $txt;
+        if (isset($has['twitter']) && $has['twitter'] !== cpl_text_for($it, 'twitter')) $f['x'] = $has['twitter'];
+        if (isset($has['instagram']) && $has['instagram'] !== cpl_text_for($it, 'instagram')) $f['ig'] = $has['instagram'] === $txt ? '' : $has['instagram'];
+        if ($f) { cpl_save_item($id, $f); cpl_backup($it); }
+    }, 3);
 }
 
 /**
@@ -1134,24 +1179,25 @@ function cpl_take(Zernio $z, int $id, string $type, string $at, callable $send, 
 }
 
 /** ينشر/يجدول/يطابر مجموعة عناصر من المخزون (المعتمد فقط). at: لكل عنصر وقت محلي Y-m-d\TH:i:s لو جدولة */
-function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null): array
+function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $times = [], ?array &$used = null, array $opt = [], string $queue = ''): array
 {
     $used = []; if (!in_array($type, ['now', 'queue', 'schedule'], true)) throw new KeyNote('طلب غير صحيح.');
     $byId = []; foreach (acc_filter($z->accounts(zernio_profile())) as $a) $byId[(string)$a['_id']] = $a;
     $accs = array_values(array_filter(array_map(function ($id) use ($byId) { return $byId[$id] ?? null; }, array_unique($accIds))));
     if (!$accs) throw new KeyNote('اختر حسابًا واحدًا على الأقل.');
     $used = array_values(array_map(function ($a) { return (string)$a['_id']; }, array_filter($accs, function ($a) { return ps_can_post((string)$a['platform']); }))); // ما يصح حفظه اختيارًا للمرة القادمة
+    $opt = cpl_acc_opts($z, array_filter($accs, function ($a) { return ps_can_post((string)$a['platform']); }), $opt);
     $out = []; $seen = []; $tz = new DateTimeZone(site_timezone()); $err = db()->prepare('UPDATE cp_items SET pub_error = ? WHERE id = ? AND workspace_id = ?');
     foreach (array_values($ids) as $i => $id) {
         $id = (int)$id; if (isset($seen[$id])) continue; $seen[$id] = 1;
         try {
             // القفل + إعادة قراءة الحالة جواه: تبويبين أو مستخدمين مايقدروش ينشروا نفس المنشور مرتين
-            $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz) {
+            $out[] = cpl_item_lock($id, function () use ($z, $id, $i, $accs, $type, $times, $tz, $opt, $queue) {
                 $it = cpl_item($id); if (!$it || $it['status'] !== 'approved') return ['id' => $id, 'ok' => false, 'gone' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? 1 : 0, 'error' => $it && in_array($it['status'], ['scheduled', 'queued', 'publishing', 'published'], true) ? t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.') : t('العنصر غير معتمد.')];
                 $at = $type === 'schedule' ? (string)($times[$i] ?? '') : '';
                 if ($type === 'schedule') { $d = DateTime::createFromFormat('Y-m-d\TH:i:s', $at, $tz); if (!$d || $d->format('Y-m-d\TH:i:s') !== $at) throw new KeyNote('الموعد غير صحيح.'); if ($d <= new DateTime('now', $tz)) throw new KeyNote('اختر موعدًا في المستقبل.'); }
                 cpl_check_publish($it, $accs);
-                $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at]);
+                $pay = cpl_payload($z, $it, $accs, ['type' => $type, 'at' => $at, 'q' => $queue], $opt); cpl_validate($z, $pay);
                 if (!cpl_prev_clear($z, $it)) return ['id' => $id, 'ok' => false, 'gone' => 1, 'error' => t('هذا المنشور جُدول أو نُشر من قبل، فلم يُرسل مرة أخرى.')];
                 try { $c = ps_create($z, $pay, $type === 'now' && !empty($pay['scheduledFor'])); } catch (ZernioPartial $e) { throw new RuntimeException($e->getMessage()); } catch (ZernioException $e) { if (!ps_sure_fail($e)) throw new KeyNote('انقطع الاتصال بمزوّد النشر أثناء الإرسال، وقد يكون المنشور أُرسل. راجع صفحة المنشورات قبل إعادة المحاولة.'); throw $e; }
                 $o = cpl_outcome($c, $type); $new = $o['new']; $st = $o['st']; $note = $o['note'];
@@ -1160,7 +1206,7 @@ function cpl_publish(Zernio $z, array $ids, array $accIds, string $type, array $
                     $ex = new KeyNote('رفضت المنصة المنشور.'); $ex->note = $note; throw $ex;
                 }
                 db()->prepare('UPDATE cp_items SET status = ?, post_id = ?, scheduled_at = ?, pub_error = ? WHERE id = ? AND workspace_id = ?')->execute([$st, $new !== '' ? $new : null, $at !== '' ? str_replace('T', ' ', $at) : null, $note, $id, (int)ws('id')]);
-                log_activity('content_bank.' . $type, '#' . $id . ' ' . mb_substr((string)($it['topic']['title'] ?? ''), 0, 80) . ($at !== '' ? ' @ ' . $at : ''));
+                log_activity('content_bank.' . $type, json_encode(['v' => 2, 'mode' => $type, 'id' => $new, 'item' => $id, 'plat' => array_values(array_unique(array_column($pay['platforms'], 'platform'))), 'n' => count($pay['platforms']), 'text' => mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)$it['linkedin'])), 0, 160), 'at' => $at, 'media' => count($pay['mediaItems'] ?? [])], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                 return ['id' => $id, 'ok' => true, 'status' => $st] + ($note !== null ? ['warn' => note_text($note)] : []);
             }, 0);
         } catch (Throwable $e) {
@@ -1182,7 +1228,8 @@ function cpl_spread(string $start, int $everyH, int $n, int $fromH = 9, int $toH
     if ($fromH === $toH) throw new RuntimeException(t('ساعة البداية تساوي ساعة النهاية. اختر ساعتين مختلفتين.'));
     $in = function (int $h) use ($fromH, $toH) { return $fromH < $toH ? $h >= $fromH && $h < $toH : $h >= $fromH || $h < $toH; }; $out = []; // من 20 إلى 2: نافذة تعبر منتصف الليل
     for ($i = 0; $i < $n; $i++) {
-        $guard = 0; while (!$in((int)$d->format('G')) && $guard++ < 48) $d->modify('+1 hour');
+        $guard = 0; while ((!$in((int)$d->format('G')) || ps_blackout($d)) && $guard++ < 24 * 15) $d->modify('+1 hour');
+        if ($guard > 24 * 15) throw new RuntimeException(t('كل الساعات المختارة في أوقات منعت الشركة النشر فيها. غيّر الساعات أو البداية.'));
         $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+' . $everyH . ' hours');
     }
     return $out;
@@ -1194,8 +1241,14 @@ function cpl_busy(Zernio $z): array
     $tz = new DateTimeZone(site_timezone()); $al = acc_allowed(); $now = time(); $o = [];
     foreach (prq_all($z, (string)zernio_profile())[0] as $ps) foreach ((array)$ps as $p) { $at = (int)strtotime((string)($p['scheduledFor'] ?? '')); if ($at < $now) continue;
         if ($al !== null && !array_intersect($al, array_map(fn($x) => pub_acc_id($x['accountId'] ?? ''), (array)($p['platforms'] ?? [])))) continue;
-        $d = (new DateTime('@' . $at))->setTimezone($tz); $o[$d->format('Y-m-d')][] = [$d->format('H:i'), mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($p['content'] ?? ''))), 0, 60)]; }
+        $d = (new DateTime('@' . $at))->setTimezone($tz); $o[$d->format('Y-m-d')][] = [$d->format('H:i'), mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)($p['content'] ?? ''))), 0, 60), array_values(array_filter(array_map(fn($x) => pub_acc_id($x['accountId'] ?? ''), (array)($p['platforms'] ?? []))))]; }
     ksort($o); return $o;
+}
+/** ما هو مجدول على أحد هذه الحسابات في الدقيقة نفسها: [[الموعد، بداية النص]] */
+function cpl_clash(array $busy, array $times, array $accs): array
+{
+    $o = []; foreach (array_unique($times) as $t) foreach ($busy[substr((string)$t, 0, 10)] ?? [] as $b) if ($b[0] === substr((string)$t, 11, 5) && array_intersect($accs, (array)($b[2] ?? []))) $o[] = [$t, $b[1]];
+    return $o;
 }
 /** منشور واحد في كل يوم لا منشور فيه، في ساعة البداية نفسها */
 function cpl_fill(string $start, int $n, array $busy): array
@@ -1203,7 +1256,7 @@ function cpl_fill(string $start, int $n, array $busy): array
     $tz = new DateTimeZone(site_timezone()); $d = DateTime::createFromFormat('Y-m-d\TH:i', substr($start, 0, 16), $tz); if (!$d) throw new RuntimeException(t('الموعد غير صحيح.'));
     if ($d < new DateTime('+5 minutes', $tz)) throw new RuntimeException(t('اختر موعدًا في المستقبل.'));
     $out = []; $h = [(int)$d->format('G'), (int)$d->format('i')]; $n = min($n, 400);
-    for ($g = 0; count($out) < $n && $g < 400; $g++) { if (empty($busy[$d->format('Y-m-d')])) $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+1 day')->setTime($h[0], $h[1]); }
+    for ($g = 0; count($out) < $n && $g < 400; $g++) { if (empty($busy[$d->format('Y-m-d')]) && !ps_blackout($d)) $out[] = $d->format('Y-m-d\TH:i:s'); $d->modify('+1 day')->setTime($h[0], $h[1]); }
     if (count($out) < $n) throw new RuntimeException(t('لا توجد أيام فارغة تكفي خلال سنة. قلّل عدد المنشورات المحددة.')); return $out;
 }
 
@@ -1215,20 +1268,21 @@ function cpl_export_html(array $p, array $items): string
     $cats = cpl_categories(); $svc = []; $cat = []; $obj = [];
     foreach ($items as $it) { $t = $it['topic']; if (!empty($t['service'])) $svc[$t['service']] = 1; if (!empty($t['category'])) $cat[$t['category']] = 1; if (!empty($t['objective'])) $obj[$t['objective']] = 1; }
     $opt = function (array $a, string $lab) use ($e) { $o = '<option value="">' . $e($lab) . '</option>'; foreach (array_keys($a) as $v) $o .= '<option>' . $e($v) . '</option>'; return $o; };
-    $sec = function (string $id, string $label, string $text, bool $en = false) use ($e) { return '<section><div class="sh"><h3>' . $e($label) . '</h3><button type="button" class="cp" data-c="' . $id . '" hidden>Copy</button></div><pre id="' . $id . '"' . ($en ? ' dir="ltr"' : ' dir="auto"') . '>' . $e($text) . '</pre></section>'; };
+    $sec = function (string $id, string $label, string $text, bool $en = false) use ($e) { return '<section><div class="sh"><h3>' . $e($label) . '</h3><button type="button" class="cp" data-c="' . $id . '" hidden>' . $e(t('نسخ')) . '</button></div><pre id="' . $id . '"' . ($en ? ' dir="ltr"' : ' dir="auto"') . '>' . $e($text) . '</pre></section>'; };
     $cards = '';
     foreach (array_values($items) as $k => $it) {
         $t = $it['topic']; $id = 'p' . (int)$it['seq'];
         $car = ''; foreach ($it['carousel'] as $n => $sl) $car .= ($n + 1) . '. ' . $sl['role'] . "\n" . 'Copy: ' . $sl['title'] . ($sl['body'] !== '' ? ' - ' . $sl['body'] : '') . "\nVisual: " . $sl['visual'] . (!empty($sl['layout']) ? "\nLayout: " . $sl['layout'] : '') . "\n\n";
         $topic = trim(($t['title'] ?? '') . "\n" . implode(' · ', array_filter([$t['angle'] ?? '', $t['service'] ?? '', $t['audience'] ?? '', isset($t['category']) ? ($cats[$t['category']] ?? $t['category']) : '', $t['objective'] ?? ''])));
         $cards .= '<details open class="card" id="' . $id . '" data-s="' . $e($t['service'] ?? '') . '" data-c="' . $e($t['category'] ?? '') . '" data-o="' . $e($t['objective'] ?? '') . '">'
-            . '<summary><span class="n">' . (int)$it['seq'] . '</span><span class="tt" dir="auto">' . $e($t['title'] ?? '') . '</span><span class="tags">' . $e(implode(' · ', array_filter([$t['service'] ?? '', isset($t['category']) ? ($cats[$t['category']] ?? $t['category']) : '', $t['objective'] ?? '']))) . '</span>'
-            . '<label class="pub" hidden><input type="checkbox" data-pub="' . $id . '"> Published</label></summary>'
-            . $sec($id . 't', '1. Topic', $topic) . $sec($id . 'l', '2. LinkedIn', (string)$it['linkedin']) . $sec($id . 'x', '3. X', (string)$it['x'])
-            . $sec($id . 'i', '4. Image prompt · ' . $it['headline'], (string)$it['image_prompt'], true)
-            . ((string)$it['video_prompt'] !== '' ? $sec($id . 'v', '5. Video prompt', (string)$it['video_prompt'], true) : '')
-            . ($car !== '' ? $sec($id . 'c', '6. Carousel', trim($car)) : '')
-            . '<button type="button" class="all" data-all="' . $id . '" hidden>Copy all</button></details>';
+            . '<summary><span class="n">' . (int)$it['seq'] . '</span><span class="tt" dir="auto">' . $e($t['title'] ?? '') . '</span><span class="tags">' . $e(implode(' · ', array_filter([cpl_status_label((string)$it['status']), count($it['media_ids']) ? t('الملفات المرفقة: %s', count($it['media_ids'])) : t('بلا صورة أو فيديو'), $t['service'] ?? '', isset($t['category']) ? ($cats[$t['category']] ?? $t['category']) : '', $t['objective'] ?? '']))) . '</span>'
+            . '<label class="pub" hidden><input type="checkbox" data-pub="' . $id . '"> ' . $e(t('تم النشر')) . '</label></summary>'
+            . $sec($id . 't', t('الموضوع'), $topic) . $sec($id . 'l', t('النص الطويل'), (string)$it['linkedin']) . $sec($id . 'x', t('النص القصير'), (string)$it['x'])
+            . (trim((string)($t['ig'] ?? '')) !== '' ? $sec($id . 'g', t('نص إنستغرام'), (string)$t['ig']) : '')
+            . $sec($id . 'i', t('وصف الصورة') . ' · ' . $it['headline'], (string)$it['image_prompt'], true)
+            . ((string)$it['video_prompt'] !== '' ? $sec($id . 'v', t('وصف الفيديو'), (string)$it['video_prompt'], true) : '')
+            . ($car !== '' ? $sec($id . 'c', t('الكاروسيل'), trim($car)) : '')
+            . '<button type="button" class="all" data-all="' . $id . '" hidden>' . $e(t('نسخ الكل')) . '</button></details>';
     }
     $title = $e($p['name']);
     $css = ':root{--b:' . $c1 . ';--d:' . $c2 . '}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F5F8F6;color:#081510;line-height:1.7}'
@@ -1242,7 +1296,7 @@ function cpl_export_html(array $p, array $items): string
         . 'pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0 0;font-size:14px}pre[dir=ltr]{text-align:left}.all{margin-top:10px}.dna{background:#fff;border:1px solid #DDE5E0;border-radius:16px;padding:12px 16px;margin:12px 0}'
         . '@media(max-width:600px){header h1{font-size:18px}.card{padding:0 12px 12px}}@media print{.bar,.cp,.all,.pub{display:none!important}.card{break-inside:avoid}}';
     $js = <<<'JS'
-(function(){var K='cs_'+document.body.dataset.k,st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
+(function(){var W=JSON.parse(document.body.dataset.w),K='cs_'+document.body.dataset.k,st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
 function $(s){return document.querySelector(s)}function $$(s){return [].slice.call(document.querySelectorAll(s))}
 $$('[hidden]').forEach(function(x){x.hidden=false});
 function copy(t,b){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).catch(function(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}).then(function(){var o=b.textContent;b.textContent='✓';setTimeout(function(){b.textContent=o},900)})}
@@ -1253,15 +1307,15 @@ document.addEventListener('change',function(e){var c=e.target.closest('[data-pub
 function filt(){var q=$('#q').value.toLowerCase(),s=$('#fs').value,c=$('#fc').value,o=$('#fo').value,u=$('#fu').value;$$('.card').forEach(function(d){var p=!!st[d.id];d.style.display=(!q||d.textContent.toLowerCase().indexOf(q)>=0)&&(!s||d.dataset.s===s)&&(!c||d.dataset.c===c)&&(!o||d.dataset.o===o)&&(!u||(u==='1')===p)?'':'none'})}
 ['q','fs','fc','fo','fu'].forEach(function(i){$('#'+i).addEventListener('input',filt)});
 $('#ex').onclick=function(){$$('.card').forEach(function(d){d.open=true})};$('#co').onclick=function(){$$('.card').forEach(function(d){d.open=false})};
-$('#csv').onclick=function(){var r=[['#','Topic','LinkedIn','X','Image prompt','Video prompt','Carousel','Published']];$$('.card').forEach(function(d){var g=function(x){var e=document.getElementById(d.id+x);return e?e.textContent:''};r.push([d.querySelector('.n').textContent,g('t'),g('l'),g('x'),g('i'),g('v'),g('c'),st[d.id]?'yes':'no'])});
+$('#csv').onclick=function(){var r=[W.h];$$('.card').forEach(function(d){var g=function(x){var e=document.getElementById(d.id+x);return e?e.textContent:''};r.push([d.querySelector('.n').textContent,g('t'),g('l'),g('x'),g('g'),g('i'),g('v'),g('c'),st[d.id]?W.y:W.n])});
 var csv='﻿'+r.map(function(x){return x.map(function(v){v=String(v);if(/^[=+\-@\t\r]/.test(v)&&!/^[+-]?[0-9.]+$/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=document.title+'.csv';a.click()};
 paint()})();
 JS;
-    return '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $title . '</title><style>' . $css . '</style></head><body data-k="' . (int)$p['id'] . '">'
+    return '<!doctype html><html lang="' . lang() . '" dir="' . (is_rtl() ? 'rtl' : 'ltr') . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $title . '</title><style>' . $css . '</style></head><body data-k="' . (int)$p['id'] . '" data-w="' . $e(json_encode(['h' => ['#', t('الموضوع'), t('النص الطويل'), t('النص القصير'), t('نص إنستغرام'), t('وصف الصورة'), t('وصف الفيديو'), t('الكاروسيل'), t('تم النشر')], 'y' => t('نعم'), 'n' => t('لا')], JSON_UNESCAPED_UNICODE)) . '">'
         . '<header><h1 dir="auto">' . $title . '</h1><p dir="auto">' . $e($p['goal']) . '</p></header><main>'
-        . '<div class="bar"><input id="q" type="search" placeholder="Search / بحث" hidden><select id="fs" hidden>' . $opt($svc, 'Service') . '</select><select id="fc" hidden>' . $opt($cat, 'Category') . '</select><select id="fo" hidden>' . $opt($obj, 'Objective') . '</select>'
-        . '<select id="fu" hidden><option value="">All</option><option value="0">Unpublished</option><option value="1">Published</option></select><button id="ex" type="button" hidden>Expand all</button><button id="co" type="button" hidden>Collapse all</button><button id="csv" type="button" class="pri" hidden>CSV</button>'
-        . '<span id="pc" dir="ltr" hidden></span><div class="prog" hidden><i></i></div><noscript>' . count($items) . ' posts</noscript></div>'
+        . '<div class="bar"><input id="q" type="search" placeholder="' . $e(t('بحث')) . '" aria-label="' . $e(t('بحث')) . '" hidden><select id="fs" hidden>' . $opt($svc, t('الخدمة')) . '</select><select id="fc" hidden>' . $opt($cat, t('التصنيف')) . '</select><select id="fo" hidden>' . $opt($obj, t('الهدف التسويقي')) . '</select>'
+        . '<select id="fu" hidden><option value="">' . $e(t('الكل')) . '</option><option value="0">' . $e(t('لم يُنشر')) . '</option><option value="1">' . $e(t('تم النشر')) . '</option></select><button id="ex" type="button" hidden>' . $e(t('فتح الكل')) . '</button><button id="co" type="button" hidden>' . $e(t('طي الكل')) . '</button><button id="csv" type="button" class="pri" hidden>CSV</button>'
+        . '<span id="pc" dir="ltr" hidden></span><div class="prog" hidden><i></i></div><noscript>' . $e(t('عدد المنشورات: %s', count($items))) . '</noscript></div>'
         . ((string)$p['visual'] !== '' ? '<details class="dna" open><summary><b>Visual DNA</b></summary><pre dir="ltr">' . $e($p['visual']) . '</pre></details>' : '')
         . $cards . '</main><script>' . $js . '</script></body></html>';
 }
@@ -1270,7 +1324,7 @@ JS;
 function cpl_xlsx_cols(): array
 {
     return ['id' => 'ID', 'seq' => '#', 'status' => t('الحالة'), 'topic' => t('الموضوع'), 'angle' => t('الزاوية'), 'service' => t('الخدمة'), 'audience' => t('الجمهور'), 'category' => t('التصنيف'), 'objective' => t('الهدف التسويقي'), 'qc' => t('فحص الجودة'),
-        'linkedin' => t('النص الطويل'), 'x' => t('النص القصير'), 'headline' => t('عنوان الصورة'), 'image_prompt' => 'Image prompt', 'video_prompt' => 'Video prompt',
+        'linkedin' => t('النص الطويل'), 'x' => t('النص القصير'), 'ig' => t('نص إنستغرام'), 'media' => t('عدد الملفات المرفقة'), 'headline' => t('عنوان الصورة'), 'image_prompt' => 'Image prompt', 'video_prompt' => 'Video prompt',
         's1' => 'Slide 1 Hook', 's2' => 'Slide 2 Problem', 's3' => 'Slide 3 Insight', 's4' => 'Slide 4 Solution', 's5' => 'Slide 5 CTA', 's6' => 'Slide 6', 's7' => 'Slide 7', 's8' => 'Slide 8', 's9' => 'Slide 9', 's10' => 'Slide 10', 'rev' => 'Version'];
 }
 
@@ -1287,11 +1341,11 @@ function cpl_export_xlsx(array $p, array $items): string
     foreach (array_values($items) as $k => $it) {
         $r = $k + 2; $t = $it['topic'];
         $v = ['id' => (int)$it['id'], 'seq' => (int)$it['seq'], 'status' => cpl_status_label((string)$it['status']), 'topic' => $t['title'] ?? '', 'angle' => $t['angle'] ?? '', 'service' => $t['service'] ?? '', 'audience' => $t['audience'] ?? '', 'category' => cpl_categories()[$t['category'] ?? ''] ?? ($t['category'] ?? ''), 'objective' => $t['objective'] ?? '', 'qc' => implode("\n", $it['qc'] ?? []),
-            'linkedin' => $it['linkedin'], 'x' => $it['x'], 'headline' => $it['headline'], 'image_prompt' => $it['image_prompt'], 'video_prompt' => $it['video_prompt'], 'rev' => (string)$it['rev']];
+            'linkedin' => $it['linkedin'], 'x' => $it['x'], 'ig' => (string)($t['ig'] ?? ''), 'media' => count((array)($it['media_ids'] ?? [])), 'headline' => $it['headline'], 'image_prompt' => $it['image_prompt'], 'video_prompt' => $it['video_prompt'], 'rev' => (string)$it['rev']];
         for ($s = 0; $s < CFL_MAX; $s++) { $sl = $it['carousel'][$s] ?? null; $v['s' . ($s + 1)] = $sl ? trim($sl['title'] . "\n" . $sl['body'] . ($sl['visual'] !== '' ? "\n[" . $sl['visual'] . (!empty($sl['layout']) ? ' | ' . $sl['layout'] : '') . ']' : '')) : ''; }
         $rows .= '<row r="' . $r . '">'; foreach ($keys as $i => $key) $rows .= $cell($i, $r, $v[$key] ?? '', in_array($key, ['image_prompt', 'video_prompt'], true) ? 3 : 1); $rows .= '</row>';
     }
-    $w = ['id' => 7, 'seq' => 5, 'status' => 11, 'topic' => 24, 'angle' => 28, 'category' => 14, 'linkedin' => 60, 'x' => 34, 'headline' => 20, 'image_prompt' => 60, 'video_prompt' => 50];
+    $w = ['id' => 7, 'seq' => 5, 'status' => 11, 'topic' => 24, 'angle' => 28, 'category' => 14, 'linkedin' => 60, 'x' => 34, 'ig' => 40, 'media' => 9, 'headline' => 20, 'image_prompt' => 60, 'video_prompt' => 50];
     $colsXml = '<cols>'; foreach ($keys as $i => $key) $colsXml .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . ($w[$key] ?? 32) . '" customWidth="1"/>'; $colsXml .= '</cols>';
     $last = $cl(count($keys) - 1) . (count($items) + 1);
     $sheet1 = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView' . (is_rtl() ? ' rightToLeft="1"' : '') . ' workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
@@ -1318,25 +1372,26 @@ function cpl_words(string $ar): array
     return array_values(array_unique(array_map(function ($s) { return mb_strtolower(trim($s)); }, $o)));
 }
 
-/** رفع ملف Excel المعدّل: يحدّث النصوص والحالة بالـ ID. يرجع [updated, skipped, same, long, changed, unapproved]. unapproved: أرقام منشورات طُلب اعتمادها ولم تُعتمد لأنها تحتاج مراجعة. changed: أرقام منشورات عُدّلت في الموقع بعد تنزيل الملف، فلا يُكتب فوقها */
+/** رفع ملف Excel المعدّل: يحدّث النصوص والحالة بالـ ID. يرجع [updated, skipped, same, long, changed, unapproved, why]. why: أسباب التخطي [ليس في الخطة، جُدول أو نُشر، بلا نص]. unapproved: أرقام منشورات طُلب اعتمادها ولم تُعتمد لأنها تحتاج مراجعة. changed: أرقام منشورات عُدّلت في الموقع بعد تنزيل الملف، فلا يُكتب فوقها */
 function cpl_import_xlsx(int $planId, string $path): array
 {
     $sh = xlsx_sheets($path, 1100)[0]['rows'] ?? []; if (count($sh) < 2) throw new RuntimeException(t('الملف فارغ.'));
     $head = array_map(function ($h) { return mb_strtolower(trim((string)$h)); }, $sh[0]); $idx = [];
-    $ar = ['status' => 'الحالة', 'linkedin' => 'النص الطويل', 'x' => 'النص القصير', 'headline' => 'عنوان الصورة'];
+    $ar = ['status' => 'الحالة', 'linkedin' => 'النص الطويل', 'x' => 'النص القصير', 'ig' => 'نص إنستغرام', 'headline' => 'عنوان الصورة'];
     foreach (cpl_xlsx_cols() as $k => $h) foreach (array_unique(array_merge([mb_strtolower($h)], isset($ar[$k]) ? cpl_words($ar[$k]) : [], [$k])) as $w) { $i = array_search($w, $head, true); if ($i !== false) { $idx[$k] = $i; break; } }
     if (!isset($idx['id'])) throw new RuntimeException(t('عمود ID غير موجود. استخدم الملف الذي نزّلته من هنا.'));
-    if (!array_intersect_key($idx, array_flip(['status', 'linkedin', 'x', 'headline', 'image_prompt', 'video_prompt', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10']))) throw new RuntimeException(t('لم نتعرف على أي عمود قابل للتعديل. لا تغيّر عناوين الأعمدة في الملف.'));
+    if (!array_intersect_key($idx, array_flip(['status', 'linkedin', 'x', 'ig', 'headline', 'image_prompt', 'video_prompt', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10']))) throw new RuntimeException(t('لم نتعرف على أي عمود قابل للتعديل. لا تغيّر عناوين الأعمدة في الملف.'));
     $stMap = ['approved' => 'approved', 'approve' => 'approved', 'rejected' => 'rejected', 'reject' => 'rejected', 'draft' => 'draft', 'معتمدة' => 'approved', 'معتمده' => 'approved', 'اعتماد' => 'approved', 'مقبول' => 'approved', 'موافق' => 'approved', 'مرفوضة' => 'rejected', 'رفض' => 'rejected', 'مسوده' => 'draft'];
     foreach (['approved' => 'معتمد', 'rejected' => 'مرفوض', 'draft' => 'مسودة'] as $s => $w) foreach (cpl_words($w) as $v) $stMap[$v] = $s;
-    $up = 0; $skip = 0; $same = 0; $long = 0; $chg = []; $na = []; $pl = cpl_plan($planId); $nl = function ($s) { return trim(str_replace(["\r\n", "\r"], "\n", (string)$s)); };
+    $up = 0; $skip = 0; $why = [0, 0, 0]; $same = 0; $long = 0; $chg = []; $na = []; $pl = cpl_plan($planId); $nl = function ($s) { return trim(str_replace(["\r\n", "\r"], "\n", (string)$s)); };
     foreach (array_slice($sh, 1) as $row) {
         if (trim(implode('', array_map('strval', (array)$row))) === '') continue;
-        $rid = (int)($row[$idx['id']] ?? 0); $lk = db()->quote('cpi_' . $rid); if (!db()->query('SELECT GET_LOCK(' . $lk . ', 3)')->fetchColumn()) { $x0 = cpl_item($rid); if ($x0 && $x0['plan_id'] === $planId) $chg[] = (int)$x0['seq']; else $skip++; continue; }
+        $rid = (int)($row[$idx['id']] ?? 0); $lk = db()->quote('cpi_' . $rid); if (!db()->query('SELECT GET_LOCK(' . $lk . ', 3)')->fetchColumn()) { $x0 = cpl_item($rid); if ($x0 && $x0['plan_id'] === $planId) $chg[] = (int)$x0['seq']; else { $skip++; $why[0]++; } continue; }
         try {
-        $it = cpl_item($rid); if (!$it || $it['plan_id'] !== $planId || $it['linkedin'] === null || !cpl_editable($it)) { $skip++; continue; }
+        $it = cpl_item($rid); if (!$it || $it['plan_id'] !== $planId || $it['linkedin'] === null || !cpl_editable($it)) { $skip++; $why[!$it || $it['plan_id'] !== $planId ? 0 : ($it['linkedin'] === null ? 2 : 1)]++; continue; }
         $g = function ($k) use ($row, $idx) { return isset($idx[$k]) ? (string)($row[$idx[$k]] ?? '') : null; };
         $f = []; foreach (['linkedin', 'x', 'headline', 'image_prompt', 'video_prompt'] as $k) if (($v = $g($k)) !== null && trim($v) !== '') { $v = (trim($v) === '-' && $k !== 'linkedin') ? '' : $nl($v); if ($v !== $nl($it[$k])) $f[$k] = $v; }
+        if (($v = $g('ig')) !== null && trim($v) !== '') { $v = trim($v) === '-' ? '' : $nl($v); if ($v !== $nl($it['topic']['ig'] ?? '')) $f['ig'] = $v; }
         $ch = false; $car = $it['carousel'];
         for ($s = 0; $s < CFL_MAX; $s++) { $v = $g('s' . ($s + 1)); if ($v === null || trim($v) === '' || !isset($car[$s])) continue; $ln = preg_split('/\R/u', trim($v)); $vis = '';
             if (count($ln) > 1 && preg_match('/^\[(.*)\]$/u', trim(end($ln)), $m)) { $vis = $m[1]; array_pop($ln); }
@@ -1355,7 +1410,7 @@ function cpl_import_xlsx(int $planId, string $path): array
         $up++;
         } finally { db()->query('SELECT RELEASE_LOCK(' . $lk . ')'); }
     }
-    return [$up, $skip, $same, $long, $chg, $na];
+    return [$up, $skip, $same, $long, $chg, $na, $why];
 }
 
 /* ===================== الخطوة الثانية: توليد الصور/الفيديو/الكاروسيل للمنشورات المختارة ===================== */
