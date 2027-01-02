@@ -50,7 +50,8 @@
   /* 4) تلميحات بشكل المنصة */
   var tip = document.createElement('div'); tip.id = 'fx-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip); var tipFor = null, tipT = null;
   function hideTip() { clearTimeout(tipT); tip.classList.remove('on'); tipFor = null; try { if (tip.hidePopover && tip.matches(':popover-open')) tip.hidePopover(); } catch (x) {} }
-  function tipOn(e) { if (e.type === 'focusin' && !(e.target.matches && e.target.matches(':focus-visible'))) return;
+  var touch = false; document.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch'; }, true); // اللمس لا يُظهر تلميحًا يبقى عالقًا
+  function tipOn(e) { if (touch && e.type === 'mouseover') return; if (e.type === 'focusin' && !(e.target.matches && e.target.matches(':focus-visible'))) return;
     var el = e.target.closest && e.target.closest('[title], [data-tip]'); if (!el || el === tipFor || el.closest('#fx-tip, svg title, [popover]:not(:popover-open)')) return;
     if (el.hasAttribute('title')) { var t0 = el.getAttribute('title'); if (!t0) return; el.setAttribute('data-tip', t0); el.removeAttribute('title'); if (!el.hasAttribute('aria-label') && !txt(el)) el.setAttribute('aria-label', t0); }
     var t = el.getAttribute('data-tip'); if (!t) return; tipFor = el; clearTimeout(tipT);
