@@ -174,11 +174,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tid = (int)($_POST['id'] ?? 0);
     $st = db()->prepare('SELECT * FROM tenders WHERE id = ?'); $st->execute([$tid]); $t = $st->fetch();
     if (!$t) $J(['ok' => false, 'error' => t('المنافسة دي مش موجودة.')], 404);
+    if ($a === 'check') { // الكراسة: شروطها والحكم
+        if (!$mgr && tw_get($tid)['owner'] !== (int)current_user()['id']) $J(['ok' => false, 'error' => t('الحفظ للمدير أو المسؤول عن المنافسة.')], 403);
+        if (!ai_connection() || !ai_feature_on('assistant')) $J(['ok' => false, 'error' => t('اربط مزود ذكاء اصطناعي أولًا من التكاملات.')], 403);
+        $f = $_FILES['file'] ?? null; if (!is_array($f) || is_array($f['error'] ?? null) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK) $J(['ok' => false, 'error' => t('تعذّر رفع الملف.')], 422);
+        if (!ai_lock('trq', $wid)) $J(['ok' => false, 'error' => t('تُقرأ كراسة أخرى الآن. انتظر قليلًا ثم أعد المحاولة.')], 429); session_write_close(); ignore_user_abort(true); @set_time_limit(180);
+        try { trq_check($wid, $tid, $f, in_str($_POST, 'client_text', 400000), $mgr); } catch (AiException $e) { $c = $e->getCode(); $J(['ok' => false, 'error' => $e->getMessage()], in_array($c, [402, 403, 422], true) ? $c : 502); } catch (Throwable $e) { error_log('tenders check: ' . $e->getMessage()); $J(['ok' => false, 'error' => t('تعذر إتمام الطلب. حاول مرة أخرى بعد قليل.')], 500); } finally { ai_unlock('trq', $wid); }
+        log_activity('tenders.work', mb_substr((string)$t['name'], 0, 120)); $w = tw_get($tid); $J(['ok' => true, 'w' => tw_out($w), 'g' => trq_gate_saved($t, $w['reqs']), 'c' => tw_card($w), 'can' => true]);
+    }
     if ($a === 'work') { $op = in_str($_POST, 'op', 10); // المسؤول والموعد والمهام
-        if ($op === '') { $w = tw_get($tid); $J(['ok' => true, 'w' => tw_out($w), 'can' => $mgr || $w['owner'] === (int)current_user()['id']]); }
+        if ($op === '') { $w = tw_get($tid); $J(['ok' => true, 'w' => tw_out($w), 'g' => trq_gate_saved($t, $w['reqs']), 'can' => $mgr || $w['owner'] === (int)current_user()['id']]); }
         [$er, $w] = tw_edit($tid, $op, in_str($_POST, 'v', 400), $mgr); if ($er !== '') $J(['ok' => false, 'error' => $er], 422);
         if (in_array($op, ['owner', 'due'], true)) log_activity('tenders.work', mb_substr((string)$t['name'], 0, 120));
-        $J(['ok' => true, 'warn' => $op === 'due' ? tw_due_warn($w['due'], $t['deadline']) : '', 'w' => tw_out($w), 'c' => tw_card($w), 'can' => $mgr || $w['owner'] === (int)current_user()['id']]);
+        $J(['ok' => true, 'warn' => $op === 'due' ? tw_due_warn($w['due'], $t['deadline']) : '', 'w' => tw_out($w), 'g' => trq_gate_saved($t, $w['reqs']), 'c' => tw_card($w), 'can' => $mgr || $w['owner'] === (int)current_user()['id']]);
     }
     $stg = array_keys(tw_stages());
     if (!$mgr && in_array($a, array_merge($stg, ['hidden', 'clear']), true)) { $cm = db()->prepare('SELECT status FROM tender_marks WHERE workspace_id = ? AND tender_id = ?'); $cm->execute([(int)ws('id'), (int)($_POST['id'] ?? 0)]); $cur = (string)($cm->fetchColumn() ?: ''); if (tw_get($tid)['owner'] === (int)current_user()['id'] ? $a === 'hidden' : ($a !== 'fav' && $a !== 'clear') || !in_array($cur, ['', 'fav'], true)) $J(['ok' => false, 'error' => t('مالكش صلاحية.')], 403); } // المفضلة للكل، والباقي للمدير
@@ -816,11 +824,12 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixNew, $ixIn, 
       <div class="p-5 space-y-4">
         <div id="td-hits" class="flex flex-wrap gap-1.5"></div>
         <dl id="td-meta" class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm"></dl>
-        <section id="td-work" class="tw" aria-labelledby="tw-t"><h4 id="tw-t"><?= e(t('متابعة العمل')) ?></h4>
+        <section id="td-work" class="tw" aria-labelledby="tw-t"><div class="tw-top"><h4 id="tw-t"><?= e(t('متابعة العمل')) ?></h4><?php if (ai_connection() && ai_feature_on('assistant')): ?><label class="btn-primary tw-ck" id="tw-ck" hidden><input type="file" class="sr-only" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg"><?= ui_icon('file', 'w-4 h-4') ?><span><?= e(t('افحص الشروط')) ?></span></label><?php endif; ?></div><p class="tw-cs" id="tw-cs" role="status" hidden></p>
           <div id="tw-rd" class="tv-g tw-rd" role="status" hidden></div>
           <div class="tw-g"><label><span><?= e(t('المرحلة')) ?></span><select class="input" id="tw-stage"><option value=""><?= e(t('بلا مرحلة')) ?></option><?php foreach (tw_stages() as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label>
             <label><span><?= e(t('المسؤول')) ?></span><select class="input" id="tw-own"<?= $mgr ? '' : ' disabled' ?>><option value="0"><?= e(t('بلا مسؤول')) ?></option><?php foreach (tw_people() as $mi => $mn): ?><option value="<?= (int)$mi ?>"><?= e($mn) ?></option><?php endforeach; ?></select></label>
             <label><span><?= e(t('الموعد الداخلي')) ?></span><input type="date" class="input" id="tw-due"></label></div>
+          <div id="tw-vd" class="tw-vd" hidden></div>
           <div id="tw-rq" class="tw-rq"></div>
           <div class="tw-h"><b><?= e(t('المهام')) ?></b> <bdi id="tw-n" dir="ltr"></bdi></div><ul id="tw-l"></ul>
           <button type="button" class="link text-sm" id="tw-tpl"><?= e(t('أضف القائمة المقترحة')) ?></button>
@@ -838,6 +847,9 @@ render(t('المنافسات'), 'tenders', function () use ($ix, $ixNew, $ixIn, 
       </div>
     </dialog>
     <script<?= csp_nz() ?>>window.TND = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tenders'), 'pub' => clean_url(base_url() . '/' . url('tender', ['id' => ''])), 'en' => lang() === 'en', 'ai' => tnd_ai_on(), 'aiOn' => t('تم تشغيل الذكاء الاصطناعي في المنافسات'), 'aiOff' => t('تم إيقاف الذكاء الاصطناعي في المنافسات'), 'orig' => t('العنوان الأصلي'), 'trB' => t('نترجم التفاصيل إلى الإنجليزية…'), 'trP' => t('ترجم هذه الصفحة'), 'trD' => t('ترجم التفاصيل'), 'trX' => t('تعذّرت الترجمة الآن. حاول بعد قليل.'), 'marks' => $L,
+        'xt' => 'assets/extract.js?v=' . asset_v('assets/extract.js'),
+        'ck' => ['hint' => t('ارفع كراسة الشروط لأستخرج شروطها الإلزامية وأعطيك رأيي في الدخول.'), 'b' => t('افحص الشروط'), 'b2' => t('افحص كراسة أخرى'), 'rd' => t('نقرأ الملف…'), 'an' => t('أستخرج الشروط وأراجعها على ملف شركتك. قد يستغرق ذلك دقيقة.'), 'ok' => t('وُجدت %s من الشروط. حدد المتوفر لديكم منها ليكتمل القرار.'),
+            'go' => t('رأيي: ندخل'), 'wait' => t('رأيي: ندخل بشرط أن تؤكد ما يلي'), 'no' => t('رأيي: لا ندخل'), 'stop' => t('ما يمنع الدخول'), 'ask' => t('شروط إلزامية لم تؤكدها'), 'why' => t('ما يدعم الدخول'), 'warn' => t('انتبه إلى'), 'more' => t('و%s غيرها')],
         'rd' => ['t' => t('جاهزية العرض'), 'ok' => t('اكتملت الشروط والمهام.'), 'q' => t('شروط الكراسة'), 'm' => t('إلزامي'), 'o' => t('غير إلزامي'), 'if' => t('ينطبق إذا: %s'), 'u' => t('لم يُحدد'), 'h' => t('متوفر'), 'x' => t('ناقص'), 'na' => t('لا ينطبق')],
         'party' => url('market_party', ['k' => 'agency', 'n' => '']), 'ss' => array_values(json_decode((string)setting(tnd_ss_key(), ''), true) ?: []), 'col' => [t('المنافسة'), t('الجهة'), t('الدولة'), t('المنطقة'), t('النشاط'), t('النوع'), t('الرقم المرجعي'), t('آخر موعد للعروض'), t('الكراسة'), t('المرحلة'), t('المسؤول'), t('المصدر'), t('الرابط')], 'L' => ['hid1' => t('أُخفيت المنافسة.'), 'hidN' => t('أُخفيت المنافسات: %s'), 'undo' => t('تراجع'), 'undone' => t('أُلغي الإجراء.'), 'undoP' => t('عاد %1$s من %2$s. الباقي غيّره زميل بعدك.'), 'wait' => t('انتظر حتى يكتمل تحميل القائمة.'), 'none' => t('لا توجد نتائج للتصدير.'), 'del' => t('احذفها'), 'ssD' => t('حذف البحث'), 'ssN' => t('اختر مرشحًا أو اكتب كلمة بحث أولًا.'), 'ssX' => t('بعض المرشحات لم تعد متاحة، فطبّقنا الباقي.'), 'agF' => t('ملف الجهة'), 'delT' => t('حذف المهمة'), 'copied' => t('نُسخ الرابط'), 'copyErr' => t('تعذّر النسخ. انسخ الرابط من شريط العنوان.'), 'awp' => t('صفحة الترسية'), 'detErr' => t('تعذّر تحميل التفاصيل. حاول مرة أخرى.'), 'retry' => t('إعادة المحاولة'), 'news' => t('وصلت منافسات جديدة: %s'), 'show' => t('عرض الجديد'), 'upBad' => t('لم تستجب بعض المصادر (%s). بقية المصادر محدّثة.'), 'upEnd' => t('انتهى التحديث.'), 'part' => t('حُفظ %1$s من %2$s. حاول مع الباقي مرة أخرى.'), 'unhid' => t('عادت المنافسة إلى القائمة'), 'noLead' => t('لا يوجد رابط'), 'err' => t('حصلت مشكلة.'), 'deal' => t('اتعملت صفقة في العملاء ✓'), 'saved' => t('اتحفظ ✓'), 'done' => t('اتعمل على %s'), 'ref' => t('الرقم المرجعي'), 'region' => t('المنطقة'), 'act' => t('النشاط'), 'type' => t('النوع'),
         'bk' => t('الكراسة'), 'dl' => t('آخر موعد للعروض'), 'coL' => t('الدولة'), 'partial' => t('لم تُحمَّل كل المنافسات، فالبحث والفلاتر تعمل على المحمّل وحده.'), 'srcL' => t('المصدر'), 'inq' => t('آخر استفسار'), 'pub' => t('تاريخ النشر'), 'matched' => t('طابقت كلماتك:'), 'ld' => t('نحمّل التفاصيل…'), 'fit' => t('ملاءمتها لشركتك'), 'fitN' => t('تقدير محسوب من مجالات شركتك والسوق والوقت المتبقي وشروط الدخول'), 'fitH' => t('ملاءمة عالية'), 'fitM' => t('ملاءمة متوسطة'), 'fitL' => t('ملاءمة منخفضة'), 'fitC' => t('انتهى موعد التقديم'),

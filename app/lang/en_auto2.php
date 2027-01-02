@@ -14833,4 +14833,12 @@ Here is your quote: %s
     "جاهز للتقديم" => "Ready to submit",
     "قيد التجهيز" => "In preparation",
     "هذا الشرط لم يعد موجودًا." => "This requirement no longer exists.",
+    "لم أجد في الملف شروطًا واضحة للتقديم. تأكد أنه ملف الكراسة." => "I found no clear bidding requirements in the file. Make sure it is the tender booklet.",
+    "الحفظ للمدير أو المسؤول عن المنافسة." => "Only a manager or the tender's owner can save.",
+    "تُقرأ كراسة أخرى الآن. انتظر قليلًا ثم أعد المحاولة." => "Another booklet is being read now. Wait a moment, then try again.",
+    "افحص الشروط" => "Check requirements",
+    "افحص كراسة أخرى" => "Check another booklet",
+    "ارفع كراسة الشروط لأستخرج شروطها الإلزامية وأعطيك رأيي في الدخول." => "Upload the tender booklet and I will extract its mandatory requirements and tell you whether to bid.",
+    "أستخرج الشروط وأراجعها على ملف شركتك. قد يستغرق ذلك دقيقة." => "Extracting the requirements and checking them against your company profile. This can take a minute.",
+    "وُجدت %s من الشروط. حدد المتوفر لديكم منها ليكتمل القرار." => "Requirements found: %s. Mark the ones you have to complete the decision.",
 ];
