@@ -801,7 +801,7 @@ render(t('المنشورات'), 'posts', function () use ($qf, $qfN, $z, $openP,
             exit($out);
         } ?>
       </div>
-      <div id="ps-empty" class="hidden card p-8 text-center text-sm text-ink-500"><?= e(t('لا توجد نتائج.')) ?></div>
+      <div id="ps-empty" class="hidden card p-8 text-center text-sm text-ink-500"><p><?= e(t('لا توجد نتائج.')) ?></p><button type="button" id="ps-clrq" class="btn-ghost mt-3"><?= e(t('امسح البحث والفلاتر')) ?></button></div>
       <dialog id="ps-rep" class="wsx-dlg" data-own-guard aria-labelledby="ps-rep-h"><form class="p-6 space-y-4" method="dialog" data-no-ajax novalidate>
         <h2 id="ps-rep-h" class="font-bold text-lg text-ink-900"><?= e(t('ابحث واستبدل في المنشورات المحددة')) ?></h2>
         <p class="text-sm text-ink-600"><?= e(t('يشمل المجدول والمسودات والفاشل، والنصوص الخاصة بكل منصة.')) ?></p>

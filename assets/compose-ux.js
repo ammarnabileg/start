@@ -32,21 +32,11 @@
     var tags = (content.value.match(/#[\p{L}\p{N}_]+/gu) || []).length, ht = $('#cp-tags'); if (ht) ht.textContent = tags ? P.tags.replace('%s', tags) : '';
   }
 
-  /* ---------- صف الحسابات فوق المحرر على الجوال: يعرف المستخدم المنصة وحدودها قبل الكتابة ---------- */
+  /* ---------- على الجوال: بطاقة الحسابات نفسها فوق المحرر، فيعرف المستخدم المنصة وحدودها قبل الكتابة ---------- */
   (function () {
-    var all = document.querySelectorAll('.cp-acc .acc'), host = content.closest('.card'); if (!all.length || !host) return;
-    var row = document.createElement('div'); row.id = 'cp-arow'; row.className = 'lg:hidden'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', P.rowT);
-    host.before(row);
-    function draw() {
-      var on = [].filter.call(all, function (x) { return x.checked; }), rest = [].filter.call(all, function (x) { return !x.checked; }), foc = document.activeElement && row.contains(document.activeElement) ? document.activeElement.dataset.v : '';
-      row.textContent = '';
-      on.concat(rest).slice(0, Math.max(10, on.length)).forEach(function (x) {
-        var b = document.createElement('button'), pic = x.parentNode.querySelector('.relative'); b.type = 'button'; b.className = 'cp-ab'; b.dataset.v = x.value; b.setAttribute('aria-pressed', x.checked); b.setAttribute('aria-label', x.dataset.name + ' · ' + (P.plat[x.dataset.plat] || x.dataset.plat));
-        if (pic) b.appendChild(pic.cloneNode(true)); b.onclick = function () { x.checked = !x.checked; x.dispatchEvent(new Event('change', { bubbles: true })); }; row.appendChild(b); if (x.value === foc) b.focus({ preventScroll: true });
-      });
-      var m = document.createElement('button'); m.type = 'button'; m.className = 'cp-am'; m.textContent = P.rowAll.replace('%s', all.length); m.onclick = function () { var c = document.getElementById('cp-right'); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; row.appendChild(m);
-    }
-    draw(); document.addEventListener('change', function (e) { if (e.target.classList && e.target.classList.contains('acc')) draw(); });
+    var a = document.querySelector('.cp-acc .acc'), host = content.closest('.card'), box = a && a.closest('.card'), home = box && box.parentNode; if (!box || !host || home.id !== 'cp-right') return;
+    var mq = window.matchMedia('(max-width:1023px)'), go = function () { box.classList.toggle('cp-accm', mq.matches); if (mq.matches) host.before(box); else home.prepend(box); };
+    go(); if (mq.addEventListener) mq.addEventListener('change', go);
   })();
 
   /* ---------- 2) أدوات النص: إيموجي + هاشتاج ---------- */
@@ -353,7 +343,7 @@
   pv.innerHTML = '<div class="flex items-center gap-2 px-4 h-11 border-b border-ink-100"><b class="text-sm text-ink-900 flex-1"></b><div class="flex gap-1 overflow-x-auto" id="cp-tabs" style="scrollbar-width:none"></div></div><div class="p-4 bg-gradient-to-b from-ink-50 to-white"><div class="mx-auto max-w-[340px] rounded-[2.2rem] border-[10px] border-[#0B1912] ring-1 ring-ink-200 bg-ink-100 shadow-2xl overflow-hidden"><div class="h-5 flex justify-center bg-[#0B1912]"><span class="w-20 h-3.5 rounded-b-xl bg-[#0B1912]"></span></div><div id="cp-card" class="p-3 max-h-[60vh] overflow-y-auto" style="scrollbar-width:thin"></div></div></div>';
   pv.querySelector('b').textContent = P.preview;
   if ($('#cp-pvb')) $('#cp-pvb').onclick = function () { render(); pv.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  var rc = $('#cp-right'); if (rc) { pv.className += ' lg:sticky lg:top-4'; rc.appendChild(pv); } else content.closest('.card').after(pv);
+  var rc = $('#cp-right'); if (rc) { var wc = document.getElementById('cp-when'); if (wc && wc.parentNode === rc) wc.after(pv); else rc.appendChild(pv); } /* بعد الموعد مباشرة، قبل الخيارات الإضافية */ else content.closest('.card').after(pv);
   var tab = null;
   function fmt(t) { return esc(t).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-600">$1</span>').replace(/(https?:\/\/[^\s<]+)/g, '<span class="text-brand-600 underline">$1</span>').replace(/(@[\w.]+)/g, '<span class="text-brand-600">$1</span>'); }
   function render() {
@@ -499,7 +489,7 @@
     steps(s, m, issues);
     $$('#cp-extra .cp-x').forEach(function (r) { var i = $('input', r), l = $('.cp-x-l', r); if (!l) { l = document.createElement('span'); l.className = 'cp-x-l basis-full text-[11px]'; r.classList.add('flex-wrap'); r.appendChild(l); } var d = new Date(i.value), bad = i.value && (d < nowC() || isBlack(d)); l.textContent = i.value ? full(d) + (d < nowC() ? ' · ' + P.past : isBlack(d) ? ' · ' + P.cBlack : '') : ''; l.classList.toggle('text-red-600', !!bad); l.classList.toggle('text-ink-500', !bad); });
     var ex = m && m.value === 'schedule' ? extras() : 0;
-    sum.innerHTML = '<div class="flex items-center gap-1 flex-wrap"><b class="text-ink-900">' + esc(m && m.value === 'draft' ? P.draftOf.replace('%s', s.length) : s.length ? P.onN.replace('%s', s.length) : P.pickAcc) + '</b>' + s.map(function (c) { return P.icons[c.dataset.plat] || ''; }).join('') + (m && m.value !== 'draft' ? '<span class="text-ink-400 mx-1">·</span><span>' + esc(when() || P.modes[m.value] || '') + '</span>' : '') + (ex ? '<span class="rounded-full bg-brand-50 text-brand-700 px-1.5 text-[10px]">' + esc(P.extraN.replace('%s', ex)) + '</span>' : '') + '</div>' + issues.map(function (x) { return '<div class="' + (!touched && empty ? 'text-ink-600' : 'text-red-600') + '">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + '' + esc(x) + '</div>'; }).join('');
+    sum.innerHTML = '<div class="flex items-center gap-1 flex-wrap"><b class="text-ink-900">' + esc(m && m.value === 'draft' ? P.draftOf.replace('%s', s.length) : s.length ? P.onN.replace('%s', s.length) : P.pickAcc) + '</b>' + s.map(function (c) { return P.icons[c.dataset.plat] || ''; }).join('') + (m && m.value !== 'draft' ? '<span class="text-ink-400 mx-1">·</span><span>' + esc(when() || P.modes[m.value] || '') + '</span>' : '') + (ex ? '<span class="rounded-full bg-brand-50 text-brand-700 px-1.5 text-[10px]">' + esc(P.extraN.replace('%s', ex)) + '</span>' : '') + '</div>'; var isb = $('#cp-iss'), ish = issues.map(function (x) { return '<div class="' + (!touched && empty ? 'text-ink-600' : 'text-red-600') + '">' + uic('alert', 'w-4 h-4 inline-block align-[-3px]') + ' ' + esc(x) + '</div>'; }).join(''); if (isb) isb.innerHTML = ish; else sum.innerHTML += ish;
   }
 
   /* ---------- 8) مسودة تلقائية + Ctrl+Enter + تحذير الخروج ---------- */
@@ -749,7 +739,7 @@
 /* نوع المنشور: منشور / ستوري / ريلز → بيتطبق على إعدادات كل حساب مختار */
 (function () {
   var box = document.getElementById('cp-kind'); if (!box) return; var P = window.CPX || {}, note = document.getElementById('cp-kind-note');
-  // ريلز إنستجرام = فيديو عادي يظهر في الريلز وفي الصفحة الرئيسية؛ «تبويب الريلز فقط» يبقى اختيارًا صريحًا في إعدادات الحساب
+  // ريلز إنستغرام = فيديو عادي يظهر في الريلز وفي الصفحة الرئيسية؛ «تبويب الريلز فقط» يبقى اختيارًا صريحًا في إعدادات الحساب
   var MAP = { instagram: { post: '', story: 'story', reel: '' }, facebook: { post: '', story: 'story', reel: 'reel' } };
   function apply(only) {
     var k = (box.querySelector('input:checked') || {}).value || 'post', bad = [];

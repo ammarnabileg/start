@@ -66,6 +66,7 @@ function t(string $s, ...$args): string
         }
     }
     $s = $maps[$l][$s] ?? $s; if (strpos($s, "\u{2014}") !== false || strpos($s, "\u{2013}") !== false) $s = no_dash($s);
+    if ($l === 'ar' && strpos($s, 'نستجرام') !== false) $s = preg_replace('/[إاأ]نستجرام/u', 'إنستغرام', $s); // اسم واحد للمنصة في كل الصفحات
     if ($args && $l === 'en' && in_array('1', array_map(fn($a) => is_scalar($a) ? (string)$a : '', $args), true)) $s = en_one($s, array_values($args));
     if ($args && $l === 'ar') $s = ar_few($s, array_values($args));
     return $args ? vsprintf($s, $args) : $s;
