@@ -77,7 +77,7 @@
     // ---- التفكير: الخادم يعمل ثواني، والوكيل يقول ما يفعله
     function think(op) { var l = C.th[op] || [], i = 0, tm; busy(true); var f = function () { A.say(l[i % l.length]); chip.textContent = l[i % l.length]; i++; tm = setTimeout(f, 1700); }; if (l.length) f(); return function () { clearTimeout(tm); busy(false); }; }
     function ask(op, d) {
-      return (op === 'media' ? Promise.resolve() : guard()).then(function () { var off = think(op === 'draw' && d.about ? 'drawr' : op), k = A.tick(), fd = new FormData(); fd.append('task', 'crew'); fd.append('op', op); fd.append('agent', agent); Object.keys(d).forEach(function (x) { fd.append(x, d[x] || ''); }); return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } }).then(function (r) { return r.json(); }).then(function (j) { off(); if (k !== A.tick()) return new Promise(function () {}); if (j.error) throw new Error(j.error); paid(j.c); return j; }, function () { off(); if (k !== A.tick()) return new Promise(function () {}); throw new Error(A.W.err); }); });
+      return (op === 'media' || op === 'gate' ? Promise.resolve() : guard()).then(function () { var off = think(op === 'draw' && d.about ? 'drawr' : op), k = A.tick(), fd = new FormData(); fd.append('task', 'crew'); fd.append('op', op); fd.append('agent', agent); Object.keys(d).forEach(function (x) { fd.append(x, d[x] || ''); }); return fetch('index.php?p=ai_task', { method: 'POST', body: fd, headers: { 'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content } }).then(function (r) { return r.json(); }).then(function (j) { off(); if (k !== A.tick()) return new Promise(function () {}); if (j.error) throw new Error(j.error); paid(j.c); return j; }, function () { off(); if (k !== A.tick()) return new Promise(function () {}); throw new Error(A.W.err); }); });
     }
     function paid(c) { if (!(c > 0)) return; var s = S(); s.cost = (s.cost || 0) + c; A.save(); strip(); }
     // الحد لكل مهمة: يتوقف الفريق عنده ويسأل
@@ -228,6 +228,26 @@
         });
       });
     }
+    // الشروط: يحدد المستخدم المتوفر والناقص، ثم الحكم بأسبابه. «ندخل» وحدها تحفظ القائمة
+    function panel(t, c, build) { var k = A.tick(); return new Promise(function (go) { A.asking(true); A.host(); A.say(t); var b = A.bar(), z = mk('div', 'pl-a'); b.classList.add('q', 'cw', 'wide'); var end = function (v) { if (k !== A.tick()) return; A.asking(false); b.classList.remove('q', 'cw', 'wide'); A.act().innerHTML = ''; go(v); }, x = build(z, end); x.classList.add(c); A.act().append(x, z); aside(); z.firstChild.focus({ preventScroll: true }); }); }
+    function reqs(l, st) {
+      var G = C.gt; return panel(G.l.replace('%1', l.length).replace('%2', l.filter(function (r) { return r.m; }).length), 'cw-rq', function (z, end) {
+        var x = mk('div'), rows = [], go = btn('pl-y', '', function () { end(); }), docs = l.filter(function (r) { return r.g === 'doc' && !r.if; }), paint = function () { rows.forEach(function (f) { f(); }); var n = l.filter(function (r) { return !st[r.i]; }).length; go.textContent = G.go + (n ? ' · ' + G.left.replace('%s', n) : ''); };
+        l.forEach(function (r, i) { var d = mk('div', 'cw-rr'), h = mk('div'), s = mk('div', 'cw-sg'), b = mk('b', '', r.n); b.dir = 'auto'; b.id = 'cw-r' + i; d.style.setProperty('--i', Math.min(i, 8)); h.append(b, mk('em', r.m ? 'm' : '', r.m ? G.must : G.opt)); if (r.if) h.appendChild(mk('small', 'if', G.if.replace('%s', r.if))); var q = mk('small', '', '«' + r.q + '»'); q.dir = 'auto'; h.appendChild(q); if (r.w) h.appendChild(mk('small', 'w', r.w)); s.setAttribute('role', 'group'); s.setAttribute('aria-labelledby', b.id);
+          ['have', 'missing', 'na'].forEach(function (v) { var o = btn(v, G[v], function () { st[r.i] = st[r.i] === v ? '' : v; A.save(); paint(); }); rows.push(function () { o.setAttribute('aria-pressed', st[r.i] === v); }); s.appendChild(o); }); d.append(h, s); x.appendChild(d); });
+        z.appendChild(go); if (docs.length > 2) z.appendChild(btn('pl-o', G.allD, function () { docs.forEach(function (r) { if (!st[r.i]) st[r.i] = 'have'; }); A.save(); paint(); })); paint(); return x; });
+    }
+    function verdict(j, n) {
+      var G = C.gt, wait = j.v === 'wait' && !j.ask.length; return panel(j.v === 'wait' ? (wait ? G.vwaitN : G.vwait) : G['v' + j.v], 'cw-vd', function (z, end) {
+        var x = mk('div'); x.dataset.v = j.v; ['stop', 'ask', 'why', 'warn'].forEach(function (k) { var l = j[k]; if (!l.length) return; var s = mk('section', k), u = mk('ul'); l.slice(0, 6).forEach(function (t) { var i = mk('li', '', t); i.dir = 'auto'; u.appendChild(i); }); if (l.length > 6) u.appendChild(mk('li', 'mr', G.more.replace('%s', l.length - 6))); s.append(mk('h4', '', G[k]), u); x.appendChild(s); }); x.appendChild(mk('p', '', j.win));
+        var a = [btn(j.v === 'no' ? 'pl-o' : 'pl-y', j.v === 'no' ? G.yn : G.y, function () { end('go'); }), btn(j.v === 'no' ? 'pl-y' : 'pl-o', G.n, function () { end('no'); })]; if (j.v === 'no') a.reverse(); if (n) a.splice(1, 0, btn('pl-o', G.e, function () { end('edit'); })); a.forEach(function (b) { z.appendChild(b); }); return x; });
+    }
+    function gate(w) {
+      if (!w.tid || !w.need) return back(1); var G = C.gt, id = w.doc && w.doc.id || 0, p = { tid: String(w.tid), svc: JSON.stringify(w.need) }, st = w.rs && w.rs.d === id ? w.rs.s : null;
+      var read = id ? ask('reqs', { tid: p.tid, doc: String(id) }).then(function (j) { if (!st) { st = {}; j.l.forEach(function (r) { st[r.i] = r.s; }); } w.rs = { d: id, s: st }; p.doc = String(id); A.save(); return j.l; }, function (e) { return thought(G.bad.replace('%s', e.message)).then(function () { return []; }); }) : thought(G.none).then(function () { return []; });
+      return read.then(function f(l) { return (l.length ? reqs(l, st) : Promise.resolve()).then(function () { if (p.doc) p.text = JSON.stringify(st); return ask('gate', p); }).then(function (j) { return verdict(j, l.length); }).then(function (v) {
+        if (v === 'edit') return f(l); log(agent, v === 'go' ? G.y : G.n); if (v === 'no') { w.rs = null; return back(3); } if (!l.length) return; p.idea = 'save'; return ask('gate', p).then(function (j) { return thought(j.saved ? G.sv : G.svN); }); }); });
+    }
     function vUrl(w) { return w.need && w.need.length ? url('vendors', 'svc=' + encodeURIComponent(w.need.join('|').toLowerCase())) : ''; }
     function pickV(w) {
       if (!w.need || !w.need.length) return back(1); var note = '';
@@ -236,9 +256,9 @@
       return until(function () { return things().length; }, 5000).then(function f() {
         return ask('vpick', { tid: String(w.tid), svc: JSON.stringify(w.need), text: w.doc ? w.doc.it : '', note: note }).then(function (j) {
           if (w.doc) j.v = w.doc.br.filter(function (b) { return !j.v.some(function (v) { return v.id === b.id; }); }).concat(j.v).slice(0, 12);
-          if (!j.v.length) return choose(C.tk.noV, [C.tk.svc, C.capN]).then(function (i) { if (i) { A.quit(C.capN); return new Promise(function () {}); } return back(1); });
+          if (!j.v.length) return choose(C.tk.noV, [C.tk.svc, C.capN]).then(function (i) { if (i) { A.quit(C.capN); return new Promise(function () {}); } return back(3); });
           return j.v.slice(0, 4).reduce(function (p, v) { return p.then(function () { var r = row(v.id); return r ? move(r).then(function () { return scan(r); }) : 0; }).then(function () { return thought(v.name + ': ' + v.w); }); }, Promise.resolve()).then(function () {
-            var t = C.tk.v.replace('%1', j.n) + (j.gap.length ? ' ' + C.tk.gap.replace('%s', j.gap.join('، ')) : ''); return many(t, j.v.map(function (x) { return { t: x.name, w: x.w, m: x.reach ? '' : C.tk.mail }; }), C.tk.goR, C.tk.svc).then(function (v) { if (v === 'more') return back(1); if (v === 'note') { note = notes(); return f(); } w.vids = v.map(function (i) { return j.v[i].id; }); log(agent, v.map(function (i) { return j.v[i].name; }).join('، ')); A.save(); });
+            var t = C.tk.v.replace('%1', j.n) + (j.gap.length ? ' ' + C.tk.gap.replace('%s', j.gap.join('، ')) : ''); return many(t, j.v.map(function (x) { return { t: x.name, w: x.w, m: x.reach ? '' : C.tk.mail }; }), C.tk.goR, C.tk.svc).then(function (v) { if (v === 'more') return back(3); if (v === 'note') { note = notes(); return f(); } w.vids = v.map(function (i) { return j.v[i].id; }); log(agent, v.map(function (i) { return j.v[i].name; }).join('، ')); A.save(); });
           });
         });
       });
@@ -263,17 +283,17 @@
       }); });
     }
     var DO = {
-      tour: ['competitors', function () { return tour(C.tour, 4); }], ct: ['tenders', pickT], tr: ['tenders', readT], bk: ['vendors', book], cv: ['vendors', pickV, vUrl], rq: ['vendors', fillR], ci: ['inbox', readC], ana: ['analytics', function () { return tour(C.tourA, 4); }],
+      tour: ['competitors', function () { return tour(C.tour, 4); }], ct: ['tenders', pickT], tr: ['tenders', readT], bk: ['vendors', book], gk: ['vendors', gate], cv: ['vendors', pickV, vUrl], rq: ['vendors', fillR], ci: ['inbox', readC], ana: ['analytics', function () { return tour(C.tourA, 4); }],
       ideas: ['', function (w) { return cards('ideas', C.pickI, { about: w.about, not: '', note: notes() }).then(function (t) { w.idea = t; A.save(); }); }], week: ['', function () { return cards('week', C.pickW, { note: notes() }).then(function (t) { A.mem()[C.k.w] = t; A.save(); }); }],
       post: ['compose', function (w) { return write(w, ''); }], media: ['compose', function (w) { return edit().then(function () { return media(w); }); }], review: ['compose', function () { return edit().then(review); }], when: ['compose', function (w) { return edit().then(function () { return when(w); }); }]
     };
     // خطوة من خط جاهز. ما سُلّم للمستخدم قبل الانتقال لا يُعاد
     function step(n) { var d = DO[n.c], w = S().cw || (S().cw = {}); if (n.h) { n.h = 0; if (A.k === 'compose' && ta() && ta().value.trim()) { A.quit(C.rej, 1); return; } return A.next(1); } A.host(); strip(); turn(n.a).then(function () { A.say(n.n); return d[0] && A.k !== d[0] ? go(d[0], d[2] && d[2](w)) : null; }).then(function () { return A.sleep(200); }).then(function () { return d[1](w); }).then(function () { A.next(n.skip ? 3 : 1); }).catch(function (e) { if (A.alive()) A.question((e && e.message) || A.W.err, [A.W.again]); }); }
     // ---- الخطة قبل البدء: من يفعل ماذا، والتكلفة المتوقعة والحد
-    var FL = { post: [['tour', 'tenders'], ['ideas', 'content'], ['post', 'content'], ['media', 'content'], ['review', 'analytics'], ['when', 'publishing']], rfq: [['ct', 'tenders'], ['tr', 'tenders'], ['bk', 'tenders'], ['cv', 'crm'], ['rq', 'automation']], quote: [['ci', 'communications'], ['crm', 'crm', 1], ['quote', 'crm', 1], ['follow', 'automation', 1]], week: [['ana', 'analytics'], ['week', 'analytics'], ['plan', 'content', 1]] };
+    var FL = { post: [['tour', 'tenders'], ['ideas', 'content'], ['post', 'content'], ['media', 'content'], ['review', 'analytics'], ['when', 'publishing']], rfq: [['ct', 'tenders'], ['tr', 'tenders'], ['bk', 'tenders'], ['gk', 'tenders'], ['cv', 'crm'], ['rq', 'automation']], quote: [['ci', 'communications'], ['crm', 'crm', 1], ['quote', 'crm', 1], ['follow', 'automation', 1]], week: [['ana', 'analytics'], ['week', 'analytics'], ['plan', 'content', 1]] };
     function flow(id, about, wh) {
       var s = S(); s.fl = id; s.cw = { about: about || '', when: wh || '' }; s.i = 0; s.list = FL[id].filter(function (x) { return !(x[0] === 'tour' && !C.u.competitors); }).map(function (x) { return x[2] ? { t: C.g[x[0]], g: x[0], n: C.n[x[0]], a: x[1], s: 0 } : { t: '', c: x[0], n: C.n[x[0]], a: x[1], s: 0 }; }); s.cap = cap(); A.save(); s.orph = []; s.ag = 'automation'; wear(s.list[0].a); strip();
-      var k = A.tick(), b = A.bar(), ol = mk('ol', 'cw-pl'), m = s.list.reduce(function (q, x) { return q + (x.c ? (/^(ideas|post|review|week|ct|tr|bk|cv|ci)$/.test(x.c) ? 1 : 0) : 5); }, 0) * (C.avg || .02), e = mk('p', 'cw-es'), L = mk('label', 'cw-lm', C.capL + ' '), se = mk('select'), z = mk('div', 'pl-a'), paint = function () { e.textContent = C.est.replace('%1', money(m)).replace('%2', money(s.cap)); };
+      var k = A.tick(), b = A.bar(), ol = mk('ol', 'cw-pl'), m = s.list.reduce(function (q, x) { return q + (x.c ? (/^(ideas|post|review|week|ct|tr|bk|gk|cv|ci)$/.test(x.c) ? 1 : 0) : 5); }, 0) * (C.avg || .02), e = mk('p', 'cw-es'), L = mk('label', 'cw-lm', C.capL + ' '), se = mk('select'), z = mk('div', 'pl-a'), paint = function () { e.textContent = C.est.replace('%1', money(m)).replace('%2', money(s.cap)); };
       [.25, .5, 1, 2, 5].forEach(function (v) { var o = mk('option', '', v); o.value = v; se.appendChild(o); }); se.value = String(cap()); if (!se.value) se.value = '0.5'; se.onchange = function () { put('pl-cap', se.value); s.cap = parseFloat(se.value); paint(); }; L.appendChild(se); paint();
       s.list.forEach(function (x, i) { var l = mk('li'), d = mk('div'); l.style.setProperty('--c', COL[x.a]); l.style.setProperty('--i', i); d.append(mk('b', '', full(x.a)), mk('span', '', x.n)); l.append(face(x.a), d); ol.appendChild(l); });
       A.asking(true); A.host(); A.say(C.fn[id]); b.classList.add('q', 'cw'); z.append(btn('pl-y', A.W.pvgo, function () { if (k !== A.tick()) return; A.asking(false); b.classList.remove('q', 'cw'); A.act().innerHTML = ''; A.save(); A.start(); }), L); A.act().append(ol, e, z); z.firstChild.focus({ preventScroll: true });

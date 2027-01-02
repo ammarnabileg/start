@@ -402,12 +402,13 @@ if ($task === 'chat') {
 if ($task === 'crew') {
     if (!ai_feature_on('assistant')) $out(['error' => t('هذه الميزة متوقفة في الشركة. يمكن تفعيلها من إعدادات الذكاء الاصطناعي.')], 403);
     if (!can('ai.pilot')) $out(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], 403);
-    $in = []; foreach (['about' => 600, 'idea' => 1000, 'text' => 9000, 'note' => 600, 'not' => 900, 'tid' => 12, 'svc' => 1500] as $k => $n) $in[$k] = is_string($_POST[$k] ?? null) ? mb_substr(trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))), 0, $n) : '';
-    $op = is_string($_POST['op'] ?? null) ? $_POST['op'] : ''; $fw = ['ideas' => 'post', 'write' => 'post', 'review' => 'post', 'media' => 'post', 'draw' => 'post', 'week' => 'week'][$op] ?? CREW_THINK[$op] ?? '';
+    $in = []; foreach (['about' => 600, 'idea' => 1000, 'text' => 9000, 'note' => 600, 'not' => 900, 'tid' => 12, 'doc' => 12, 'svc' => 1500] as $k => $n) $in[$k] = is_string($_POST[$k] ?? null) ? mb_substr(trim(str_replace("\r", '', mb_scrub($_POST[$k], 'UTF-8'))), 0, $n) : '';
+    $op = is_string($_POST['op'] ?? null) ? $_POST['op'] : ''; $fw = ['ideas' => 'post', 'write' => 'post', 'review' => 'post', 'media' => 'post', 'draw' => 'post', 'week' => 'week', 'gate' => 'rfq'][$op] ?? CREW_THINK[$op] ?? '';
     if ($fw === '' || !in_array($fw, crew_flows(), true)) $out(['error' => t('لا تملك صلاحية هذا الإجراء. اطلبها من مالك الشركة.')], 403);
     if (in_array($op, ['review', 'draw'], true) && $in['text'] === '') $out(['error' => t('اكتب المطلوب أولًا.')], 422);
     ai_team_mark($aiWid, is_string($_POST['agent'] ?? null) ? $_POST['agent'] : '');
     if ($op === 'media') { $free(); $out(crew_media($aiWid, $in['about'] . ' ' . $in['idea'])); }
+    if ($op === 'gate') { $free(); try { $out(crew_gate($in, $aiWid)); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); } }
     $once('crew', $op, implode('|', $in)); ai_budget_guard($aiWid); $free(); ignore_user_abort(true); @set_time_limit(120);
     if ($op === 'draw') { @set_time_limit(200); try { $out(crew_draw($in, $aiWid)); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); } }
     if (isset(CREW_THINK[$op])) { try { $o = crew_think($op, $in, $aiWid); log_activity('ai.pilot', $op); $out($o); } catch (Throwable $e) { $out(['error' => $emsg($e)], $ecode($e)); } }
