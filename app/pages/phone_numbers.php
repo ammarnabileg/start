@@ -318,7 +318,7 @@ render(t('أرقام التليفون'), 'phone_numbers', function () use ($z, $
           </div>
         <?php endif; ?>
       </div>
-      <script>window.PHB = <?= json_encode(['countries' => $ctyJs, 'types' => $types, 's' => [
+      <script<?= csp_nz() ?>>window.PHB = <?= json_encode(['countries' => $ctyJs, 'types' => $types, 's' => [
         'okTxt' => t('فاهم إن الرقم هيتحسب عليه %s كل شهر على فاتورة الاشتراك لحد ما ألغيه.'), 'noPrice' => t('السعر غير معروف الآن، لذلك لا يمكن الشراء.'),
         'perMonth' => t('%s/شهر'), 'noSms' => t('النوع ده مش بيبعت SMS'), 'kyc' => t('محتاج بيانات هوية (KYC)'), 'def' => t('الافتراضي'),
         'nice' => t('مميز'), 'confirm' => t('متأكد إنك عايز تشتري الرقم %s؟ هيتحسب عليه %s كل شهر.'), 'pick' => t('اختار رقم'),
@@ -433,7 +433,7 @@ render(t('أرقام التليفون'), 'phone_numbers', function () use ($z, $
     <?php if (!empty($data['sandbox']['phoneNumber'])): ?>
       <p class="text-xs text-ink-500 mt-6"><?= e(t('الرقم التجريبي لواتساب: %s (للتجربة بس، مش رقمك).', "\u{2066}" . $data['sandbox']['phoneNumber'] . "\u{2069}")) ?></p>
     <?php endif; ?>
-    <script>window.PHX = <?= json_encode(['copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد الرقم وانسخه يدويًا.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script<?= csp_nz() ?>>window.PHX = <?= json_encode(['copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد الرقم وانسخه يدويًا.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-phone_numbers.js?v=<?= asset_v('assets/ui-phone_numbers.js') ?>"></script>
     <?php
 });

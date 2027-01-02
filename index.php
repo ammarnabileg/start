@@ -26,7 +26,7 @@ date_default_timezone_set('UTC');
 // ?refresh=1 بيجيب البيانات جديدة من غير الحفظ المؤقت
 if (!empty($_GET['refresh'])) { Zernio::$noCache = true; Zernio::$staleOk = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'; }
 // طلبات الأنظمة الأخرى بلا متصفح: لا يُنشأ لها ملف جلسة في كل مرة
-if (in_array($_GET['p'] ?? '', ['zernio_hook', 'smsgate_hook', 'crm_hook', 'wa_agent_hook', 'crm_v', 'sitemap'], true) || (($_GET['p'] ?? '') === 'tender' && !isset($_GET['go']) && !isset($_COOKIE['ZSESS']) && !isset($_COOKIE['AIPDEMO']))) $_SESSION = []; else start_session(); // زائر رابط منافسة أو روبوت: بلا جلسة، فتُحفظ الصفحة وسيطًا
+if (in_array($_GET['p'] ?? '', ['zernio_hook', 'smsgate_hook', 'crm_hook', 'wa_agent_hook', 'crm_v', 'sitemap', 'csp_report'], true) || (($_GET['p'] ?? '') === 'tender' && !isset($_GET['go']) && !isset($_COOKIE['ZSESS']) && !isset($_COOKIE['AIPDEMO']))) $_SESSION = []; else start_session(); // زائر رابط منافسة أو روبوت: بلا جلسة، فتُحفظ الصفحة وسيطًا
 
 try {
     db();
@@ -45,6 +45,7 @@ if (setting('app_version') !== APP_VERSION) {
         redirect('setup.php');
     }
 }
+if (($_GET['p'] ?? '') === 'csp_report') csp_report(); // يرسله المتصفح وحده: بلا جلسة
 // البيئة التجريبية: قاعدة منفصلة + توجيه خاص (بيقف بأمان لو قاعدة الديمو مش متاحة، ومفيش رجوع للإنتاج أبدًا)
 if (DEMO_MODE) { require __DIR__ . '/app/demo/engine.php'; demo_route(); }
 
@@ -53,12 +54,7 @@ $page = preg_replace('/[^a-z_]/', '', (string)($_GET['p'] ?? 'dashboard'));
 if (!isset($_GET['p']) && !current_user() && empty($_COOKIE['zin'])) $page = 'home'; // الزائر الجديد يشوف الصفحة الرئيسية
 if (clean_on() && $_SERVER['REQUEST_METHOD'] === 'GET' && empty($_GET['ajax']) && in_array($page, ['home', 'tender', 'ext_privacy', 'analyze', 'grow', 'lead_form', 'lp', 'crm_book', 'share', 'ad_share', 'post_view', 'crm_doc', 'crm_t', 'report_print'], true)) ob_start('clean_page');
 if ($page === 'clean_check') { header('Content-Type: text/plain'); header('Cache-Control: no-store'); exit(isset($_GET['k']) && !preg_match('/index\.php/', (string)($_SERVER['REQUEST_URI'] ?? '')) ? 'clean-ok' : 'no'); } // هل يقبل الخادم الروابط المختصرة؟
-// حماية من تضمين صفحات المنصة جوه موقع تاني لخداع المستخدم (clickjacking). الصفحات العامة (الفورم، الحجز، صفحة الهبوط، روابط التتبع) مستثناة عشان العملاء يقدروا يضمّنوها في مواقعهم
-if (!headers_sent()) {
-    header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('X-Content-Type-Options: nosniff');
-    if (!in_array($page, ['lead_form', 'crm_book', 'lp', 'crm_js', 'crm_go', 'crm_t', 'crm_v', 'go', 'share', 'ext_app'], true)) { header('X-Frame-Options: SAMEORIGIN'); header("Content-Security-Policy: frame-ancestors 'self'"); }
-}
+security_headers($page); // سياسة المحتوى وhttps وصلاحيات المتصفح: app/csp.php
 // صفحات اتدمجت في 1.7.0
 $merged = ['compose_pro' => 'compose', 'inbox_pro' => 'inbox'];
 // تحليلات الرسائل والتقارير بقوا أقسام جوه صفحة التحليلات (الصفحات نفسها بتشتغل جوه الصفحة الموحدة)
@@ -158,6 +154,13 @@ if (!in_array($page, $noWorkspacePages, true) && ($cwGate = current_workspace())
             redirect(url('ws_status', ['id' => (int)$cwGate['id']]));
         }
     }
+}
+
+// شركة تُلزم فريقها بالتحقق بخطوتين: بعد المهلة يُفعَّل من «حسابي» أولًا، في الخادم لا بالواجهة
+if (!in_array($page, $noWorkspacePages, true) && ($tn = tfa_need()) && $tn['late']) {
+    $tm = t('شركتك تُلزم فريقها بالتحقق بخطوتين. فعّله في حسابك لتكمل العمل.');
+    if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_REQUESTED_WITH']) || !empty($_SERVER['HTTP_X_WS_ID']) || isset($_POST['ajax']) || isset($_GET['ajax'])) { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $tm, 'tfa' => true], JSON_UNESCAPED_UNICODE)); }
+    flash('info', $tm); redirect(url('account') . '#acx-2fa');
 }
 
 // تبويبين على شركتين: الصفحة بتبعت رقم الشركة اللي اتفتحت عليها (X-WS-Id أو _ws)، ولو الشركة اتغيرت من تبويب تاني بنرفض بدل ما نحفظ في الشركة الغلط

@@ -256,6 +256,26 @@ function tfa_allowed(array $u): bool
     if (defined('DEMO_MODE') && DEMO_MODE) return false;
     return ($u['role'] ?? '') === 'admin' || !xl_made((int)$u['id']) || tfa_on((int)$u['id']);
 }
+/* إلزام الشركة فريقها بالتحقق بخطوتين: المالك يفعّله بمهلة، وبعدها لا تُفتح الشركة لمن يكفيه أحدهما للدخول */
+const TFA_GRACE = [3, 7, 14, 30];
+/** [until => وقت انتهاء المهلة]، أو null حين لا يوجد إلزام */
+function tfa_ws(int $wid): ?array { $j = json_decode((string)setting('tfa_ws_' . $wid, ''), true); return is_array($j) && !empty($j['until']) ? $j : null; }
+/** ما يلزم هذا المستخدم في الشركة المفتوحة: null = لا شيء، وإلا [until، late] */
+function tfa_need(): ?array
+{
+    $u = current_user(); $w = current_workspace(); if (!$u || !$w || !empty($_SESSION['impersonator']) || (is_admin() && !empty($_SESSION['admin_enter'][(int)$w['id']]))) return null;
+    if (!($r = tfa_ws((int)$w['id'])) || !tfa_allowed($u) || tfa_both((int)$u['id'])) return null;
+    return ['until' => (int)$r['until'], 'late' => time() >= (int)$r['until']];
+}
+/** اسم أول شركة تُلزم هذا العضو، فلا يوقف التحقق وهو مطلوب منه */
+function tfa_forced(int $uid): ?string
+{
+    return sec_try(function () use ($uid) { $st = db()->prepare("SELECT w.id, w.name FROM workspace_users wu JOIN workspaces w ON w.id = wu.workspace_id WHERE wu.user_id = ? AND wu.status = 'active'"); $st->execute([$uid]);
+        foreach ($st->fetchAll() as $w) if (tfa_ws((int)$w['id'])) return (string)$w['name']; return null; });
+}
+/** أعضاء الشركة الذين لم يفعّلوا التحقق بخطوتين [الاسم]. من دخوله من نظام شركته خارج الإلزام */
+function tfa_missing(int $wid): array { $o = []; foreach (ws_members($wid) as $id => $n) if (!tfa_both($id) && !xl_made($id)) $o[$id] = $n; return $o; }
+
 function tfa_code_hash(int $uid, string $c): string { return hash('sha256', 'rc|' . $uid . '|' . $c); }
 /** ثمانية رموز احتياطية جديدة: [نصوص تُعرض مرة واحدة، بصماتها] */
 function tfa_new_codes(int $uid): array

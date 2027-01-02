@@ -182,7 +182,7 @@ function ai_settings_render(string $tab): void
               <div class="mt-4 h-2.5 rounded-full bg-ink-100 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= (int)round($pct) ?>" aria-label="<?= e(t('الاستهلاك هذا الشهر')) ?>"><div class="h-full rounded-full <?= $pct >= 90 ? 'bg-red-500' : ($pct >= 70 ? 'bg-amber-500' : 'bg-gradient-to-l from-brand-600 to-lime-500') ?>" style="width:<?= round($pct, 1) ?>%"></div></div>
               <?php if ($pct >= 80 && $spend < $budget): ?><p class="text-xs text-amber-700 mt-2"><?= e(t('استُهلك %s%% من الحد الشهري.', (string)(int)$pct)) ?></p><?php endif; ?><?php if ($spend >= $budget): ?><p class="text-xs text-red-600 mt-2"><?= e(t('وصلت للحد. ميزات الذكاء الاصطناعي متوقفة حتى بداية الشهر أو حتى ترفع الحد.')) ?></p><?php endif; ?>
             <?php elseif ($spend > 0 && $owner): $sug = max(5, (int)ceil($spend / max(1, (int)gmdate('j')) * (int)gmdate('t') * 1.5 / 5) * 5); // استهلاك الشهر المتوقع ونصفه ?>
-              <p class="text-xs text-ink-600 mt-3"><?= e(t('لا يوجد حد شهري. بحسب استهلاكك يناسبك حد قدره %s، ويظهر تنبيه هنا عند 80%%، وتتوقف الميزات عند بلوغه.', "\u{2066}" . $money($sug) . "\u{2069}")) ?> <button type="button" class="link" onclick="var i=document.querySelector('input[name=budget]');i.value='<?= $sug ?>';i.focus()"><?= e(t('اكتبه في الخانة')) ?></button></p>
+              <p class="text-xs text-ink-600 mt-3"><?= e(t('لا يوجد حد شهري. بحسب استهلاكك يناسبك حد قدره %s، ويظهر تنبيه هنا عند 80%%، وتتوقف الميزات عند بلوغه.', "\u{2066}" . $money($sug) . "\u{2069}")) ?> <button type="button" class="link" data-ux="set" data-ux-to="input[name=budget]" data-ux-v="<?= $sug ?>"><?= e(t('اكتبه في الخانة')) ?></button></p>
             <?php endif; ?>
             <div class="mt-4 flex flex-wrap items-end gap-2">
               <form method="post" class="flex items-end gap-2">
@@ -238,7 +238,7 @@ function ai_settings_render(string $tab): void
             <form method="post" class="flex items-start gap-3 px-5 py-4">
               <?= csrf_field() ?><input type="hidden" name="action" value="ai_call_consent"><input type="hidden" name="back" value="usage">
               <div class="flex-1 min-w-0"><b class="text-sm text-ink-900"><?= e(t('تحليل جودة المكالمات')) ?></b><p class="text-xs text-ink-500 mt-1"><?= e(t('فعّل هذا الخيار فقط إذا كان الموظفون على علم ووافقوا على تحليل مكالماتهم.')) ?></p></div>
-              <input type="checkbox" name="consent" value="1" aria-label="<?= e(t('تحليل جودة المكالمات')) ?>" class="mt-1 w-4 h-4 shrink-0" onchange="this.form.requestSubmit()" <?= setting('ai_call_consent_' . (int)ws('id'), '0') === '1' ? 'checked' : '' ?> <?= $owner ? '' : 'disabled' ?>>
+              <input type="checkbox" name="consent" value="1" aria-label="<?= e(t('تحليل جودة المكالمات')) ?>" class="mt-1 w-4 h-4 shrink-0" data-ux-ch="send" <?= setting('ai_call_consent_' . (int)ws('id'), '0') === '1' ? 'checked' : '' ?> <?= $owner ? '' : 'disabled' ?>>
             </form>
           </div>
 
@@ -291,7 +291,7 @@ function ai_settings_render(string $tab): void
             <?php endif; ?>
           </div>
         </dialog>
-        <script>(function(){var d=document.getElementById('usage-dlg'),o=document.getElementById('usage-details'),x=document.getElementById('usage-x');if(!d||!o)return;o.addEventListener('click',function(){d.showModal();});x&&x.addEventListener('click',function(){d.close();});d.addEventListener('click',function(e){if(e.target===d)d.close();});})();</script>
+        <script<?= csp_nz() ?>>(function(){var d=document.getElementById('usage-dlg'),o=document.getElementById('usage-details'),x=document.getElementById('usage-x');if(!d||!o)return;o.addEventListener('click',function(){d.showModal();});x&&x.addEventListener('click',function(){d.close();});d.addEventListener('click',function(e){if(e.target===d)d.close();});})();</script>
         <?php endif; ?>
 
         <?php endif; ?>
@@ -386,7 +386,7 @@ function ai_settings_render(string $tab): void
         </dialog>
         <?php endif; ?>
         <p class="text-xs text-ink-400"><?= e(t('الأسعار الرسمية لكل مزود، من كتالوج OpenRouter العام، وتتحدث كل 12 ساعة. OpenRouter محسوب مجانيًا لأنه يبدأ بالموديلات المجانية. الحصة المجانية في Gemini غير محسوبة.')) ?></p>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       (function () {
         var ERR = <?= json_encode(t('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, chain = Promise.resolve();
@@ -526,7 +526,7 @@ function ai_features_render(): void
       </div>
       <?php endforeach; ?>
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var ERR = <?= json_encode(t('تعذر الحفظ. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, NONE = <?= json_encode(t('لا توجد ميزة بهذا الاسم.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, OFFQ = <?= json_encode(t('إيقاف %s ميزة؟ ستختفي من المنصة لكل الفريق.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, chain = Promise.resolve();
       var root = document.getElementById('ft'), csrf = document.querySelector('meta[name=csrf-token]').content;

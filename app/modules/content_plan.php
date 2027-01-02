@@ -1317,7 +1317,7 @@ JS;
         . '<select id="fu" hidden><option value="">' . $e(t('الكل')) . '</option><option value="0">' . $e(t('لم يُنشر')) . '</option><option value="1">' . $e(t('تم النشر')) . '</option></select><button id="ex" type="button" hidden>' . $e(t('فتح الكل')) . '</button><button id="co" type="button" hidden>' . $e(t('طي الكل')) . '</button><button id="csv" type="button" class="pri" hidden>CSV</button>'
         . '<span id="pc" dir="ltr" hidden></span><div class="prog" hidden><i></i></div><noscript>' . $e(t('عدد المنشورات: %s', count($items))) . '</noscript></div>'
         . ((string)$p['visual'] !== '' ? '<details class="dna" open><summary><b>Visual DNA</b></summary><pre dir="ltr">' . $e($p['visual']) . '</pre></details>' : '')
-        . $cards . '</main><script>' . $js . '</script></body></html>';
+        . $cards . '</main><script' . csp_nz() . '>' . $js . '</script></body></html>';
 }
 
 /** أعمدة ملف Excel للخطة (نفس الترتيب في التصدير والاستيراد) */

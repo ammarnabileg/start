@@ -56,7 +56,7 @@ function wa_account_picker(array $accounts, ?string $current, string $page): voi
     <form method="get" class="flex items-center gap-2 mb-4 text-sm">
       <input type="hidden" name="p" value="<?= e($page) ?>">
       <label class="label !mb-0" for="wa-pick"><?= e(t('رقم الواتساب:')) ?></label>
-      <select name="wa" id="wa-pick" class="input !mt-0 !w-auto max-w-full" onchange="this.form.submit()">
+      <select name="wa" id="wa-pick" class="input !mt-0 !w-auto max-w-full" data-ux-ch="go">
         <?php foreach ($accounts as $a): ?>
           <option value="<?= e($a['_id']) ?>" <?= $a['_id'] === $current ? 'selected' : '' ?>><?= e(wa_account_label($a)) ?></option>
         <?php endforeach; ?>
@@ -195,8 +195,8 @@ function wa_mapping_from_post($rows): array
 /** JavaScript: لما تختار قالب يظهر المعاينة وصفوف المتغيرات */
 function wa_mapping_script(): string
 {
-    return <<<'JS'
-<script>
+    return '<script' . csp_nz() . '>' . <<<'JS'
+
 (function () {
   function sync(sel) {
     var box = sel.closest('[data-wa-step]') || document;

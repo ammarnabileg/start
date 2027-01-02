@@ -118,7 +118,7 @@ function ail_panel(int $wid): string
   <div class="al-empty" id="al-empty" hidden><p><?= e(t('اربط ChatGPT أو Claude، ثم اطلب أي شيء من المحادثة وشاهد الوكيل المختص ينفّذه هنا.')) ?></p><?php if (page_permission('connect_ai') === null || can((string)page_permission('connect_ai'))): ?><a class="btn-primary" href="<?= e(url('connect_ai')) ?>"><?= e(t('اربط مساعدك')) ?></a><?php endif; ?></div>
 </section>
 <?php if (ext_card_on()): ?><link rel="stylesheet" href="assets/ext-card.css?v=<?= asset_v('assets/ext-card.css') ?>"><?= ext_card_dialogs() ?><?php endif; ?>
-<script>window.AIL=<?= json_encode($J, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script<?= csp_nz() ?>>window.AIL=<?= json_encode($J, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="assets/ai-live.js?v=<?= asset_v('assets/ai-live.js') ?>"></script>
 <?= adk_shell() ?>
 <?php return (string)ob_get_clean();

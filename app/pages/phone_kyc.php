@@ -318,7 +318,7 @@ render($fix ? t('تصحيح بيانات الرقم') : t('بيانات الهو
         <p class="text-xs text-ink-500"><?= e(t('الأسماء والشروح جاية من مزود الأرقام بالإنجليزي زي ما هي عشان مايتغيرش معناها.')) ?></p>
       </aside>
     </form>
-    <script>window.KYX = <?= json_encode(['fix' => (bool)$fix, 'price' => $fix || $countryPrice !== null, 's' => ['sum' => t('مجموع الملفات أكبر من 30 ميجا. صغّر حجم بعضها.'), 'more' => t('و%s أخرى'), 'empty' => t('الملف فارغ'),'step' => t('%s من %s'), 'pick' => t('اختار ملف أو اسحبه هنا'), 'big' => t('أكبر من 10 ميجا'), 'type' => t('لازم PDF أو صورة'), 'left' => t('ناقص:'), 'confirm' => t('ستُرسل بيانات الهوية ويُطلب الرقم، ويُحتسب %s شهريًا بعد تفعيله. هل تريد المتابعة؟', ph_money_cents($countryPrice)), 'confirmFix' => t('هتبعت التصحيحات للمراجعة. متأكد؟'), 'sending' => t('بيتبعت...')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script<?= csp_nz() ?>>window.KYX = <?= json_encode(['fix' => (bool)$fix, 'price' => $fix || $countryPrice !== null, 's' => ['sum' => t('مجموع الملفات أكبر من 30 ميجا. صغّر حجم بعضها.'), 'more' => t('و%s أخرى'), 'empty' => t('الملف فارغ'),'step' => t('%s من %s'), 'pick' => t('اختار ملف أو اسحبه هنا'), 'big' => t('أكبر من 10 ميجا'), 'type' => t('لازم PDF أو صورة'), 'left' => t('ناقص:'), 'confirm' => t('ستُرسل بيانات الهوية ويُطلب الرقم، ويُحتسب %s شهريًا بعد تفعيله. هل تريد المتابعة؟', ph_money_cents($countryPrice)), 'confirmFix' => t('هتبعت التصحيحات للمراجعة. متأكد؟'), 'sending' => t('بيتبعت...')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-phone_kyc.js?v=<?= asset_v('assets/ui-phone_kyc.js') ?>"></script>
     <?php
 });

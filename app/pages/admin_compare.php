@@ -58,7 +58,7 @@ render(t('مقارنة الشركات'), 'admin_compare', function () use ($rows
           <?php foreach ($cols as $k => $l): ?><td data-l="<?= e($l) ?>" class="py-3 px-3 text-end tabular-nums text-ink-800" data-c="<?= $k ?>"><?php if ($k === 'team') echo (int)$r['team']; elseif ((int)$r['conns'] > 0) echo '<span class="ds-skel" style="display:inline-block;width:3rem;height:.9rem"></span>'; else echo '<span class="text-ink-500">' . e(t('لا بيانات')) . '</span>'; ?></td><?php endforeach; ?>
           <td data-l="<?= e(t('آخر نشاط')) ?>" class="py-3 px-4 text-end text-xs text-ink-500 whitespace-nowrap"><?= e(adm_time($r['last_activity'])) ?></td></tr>
       <?php endforeach; ?></tbody></table></div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var tb = document.querySelector('#cm tbody'), st = document.getElementById('cm-st'), T = <?= json_encode(['none' => t('لا بيانات'), 'part' => t('بيانات ناقصة. حدّث الأرقام لاحقًا'), 'fail' => t('تعذّر جلب البيانات'), 'ok' => t('مكتملة'), 'slow' => t('انتهت المهلة، حدّث الأرقام'), 'net' => t('تعذّر الاتصال، حدّث الأرقام'), 'load' => t('جارٍ التحميل…'), 'prog' => t('جُلبت بيانات %1 من %2 شركة'), 'min' => t('%s على الأقل'), 'at' => t('آخر تحديث %s')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var U = <?= json_encode(url('admin_compare'), JSON_HEX_TAG) ?>, F = ['accounts', 'posts', 'impressions', 'engagement', 'unread'], nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }), re = document.getElementById('cm-re'), Q = [], run = 0, sorted = '';

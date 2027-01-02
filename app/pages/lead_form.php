@@ -245,7 +245,7 @@ body.fx.pv{background:#F6F8F6}
 @media (prefers-reduced-motion:reduce){.fx *{animation:none!important;transition:none!important}}
 html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-weight:600;margin:0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.pk:empty{display:none}.pk button{background:none;color:inherit;text-decoration:underline;padding:4px;font-weight:400;font-size:13px}
 .lfq-x{justify-self:start;align-self:flex-start;background:none!important;color:#424E48;text-decoration:underline;padding:6px 4px;font-weight:400;font-size:13px}.lfq-x[hidden]{display:none}.lfq-e{margin:8px 0 0;color:#B42318;font-size:14px;font-weight:700}
-</style><script>if(parent!==window)document.documentElement.className='emb';</script></head><body<?= $F ? ' class="fx' . (!empty($_GET['pv']) ? ' pv' : '') . '"' : '' ?>>
+</style><script<?= csp_nz() ?>>if(parent!==window)document.documentElement.className='emb';</script></head><body<?= $F ? ' class="fx' . (!empty($_GET['pv']) ? ' pv' : '') . '"' : '' ?>>
 <?php if (!empty($done)): ?><div class="done" role="status">✓ <?= nl2br(e($done)) ?></div><?php elseif ($closed !== ''): ?><div class="done"><?= e($closed) ?></div><?php else: ?>
 <?php if ($F): ?><div class="fxbar"><i id="pb"></i></div><?php endif; ?>
 <form method="post" id="f" enctype="multipart/form-data">
@@ -291,7 +291,7 @@ html.emb body{min-height:0!important}.done{outline:0}.pk{font-size:14px;font-wei
   <input type="hidden" name="_page" id="pg"><input type="hidden" name="_ts" value="<?= e(pub_ts($wid)) ?>"><input type="hidden" name="_sid" value="<?= bin2hex(random_bytes(12)) ?>">
   <button id="sb"><?= $mode === 'call' ? e(t('اطلب مكالمة')) : e(t('إرسال')) ?></button><div class="err" id="er" role="alert"></div>
 </form>
-<script>
+<script<?= csp_nz() ?>>
 function H(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');}
 (function(){var f=document.getElementById('f'),pg=document.getElementById('pg');try{pg.value=/utm_(campaign|id)=/.test(location.search)?location.href:(document.referrer||location.href);}catch(e){}
 <?php if ($count): ?>var ht=function(k){try{var sk='lf_<?= e((string)$F['id']) ?>_'+k;try{if(sessionStorage.getItem(sk))return;sessionStorage.setItem(sk,'1');}catch(e){}fetch(location.href.split('#')[0]+'&hit='+k,{method:'POST',keepalive:true});}catch(e){}};ht('v');f.addEventListener('input',function(){ht('s');},{once:true});<?php endif; ?>

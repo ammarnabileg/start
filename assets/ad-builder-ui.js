@@ -50,7 +50,7 @@
       s.classList.add('abx-hide'); s.tabIndex = -1; g.setAttribute('role', 'group'); var lb = s.closest('label'); if (lb && lb.querySelector('.label')) g.setAttribute('aria-label', lb.querySelector('.label').textContent); s.after(g); g.addEventListener('click', function (e) { var b = e.target.closest('[data-v]'); if (!b || b.classList.contains('on')) return; s.value = b.dataset.v; g.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); fire(s); }); });
     // صورة مصغرة لرابط الصورة
     ed.querySelectorAll('input[data-p$="imageUrl"], input[data-p$="thumbnailUrl"]').forEach(function (el) { if (el.dataset.th) return; el.dataset.th = 1; var t = document.createElement('span'); t.className = 'abx-th'; var w = document.createElement('div'); w.className = 'abx-thw'; el.parentNode.insertBefore(w, el); w.appendChild(t); w.appendChild(el);
-      var up = function () { var u = el.value.trim(); t.innerHTML = /^https?:\/\//.test(u) ? '<img src="' + esc(u) + '" alt="" onerror="if(!this.parentNode)return;this.parentNode.classList.add(\'bad\');this.parentNode.title=\'' + esc(S.imgBad) + '\';this.remove()">' : ic('image', 'w-5 h-5'); t.classList.remove('bad'); }; el.addEventListener('change', up); el.addEventListener('input', function () { clearTimeout(el._t); el._t = setTimeout(up, 500); }); up(); });
+      var up = function () { var u = el.value.trim(); t.innerHTML = /^https?:\/\//.test(u) ? '<img src="' + esc(u) + '" alt="" data-ux-err="bad" data-ux-v="' + esc(S.imgBad) + '">' : ic('image', 'w-5 h-5'); t.classList.remove('bad'); }; el.addEventListener('change', up); el.addEventListener('input', function () { clearTimeout(el._t); el._t = setTimeout(up, 500); }); up(); });
     if (X.locked) ed.querySelectorAll('.abx-step button, .abx-quick button, .abx-seg button, .abx-age input').forEach(function (b) { b.disabled = true; });
   }
   // التوجيه الفني للإعلان + توليد الصورة/الكاروسيل + اللوجو
@@ -81,7 +81,7 @@
   function paintPrev(sec, ad, isCar) { var box = sec.querySelector('.abx-prev'); if (!box) return;
     if (ad.format === 'video') { box.innerHTML = ad.videoUrl ? '<video src="' + esc(ad.videoUrl) + '" controls class="w-40 rounded-lg border border-ink-200"></video>' : ''; return; }
     var urls = isCar ? (ad.cards || []).map(function (c) { return c.imageUrl; }).filter(Boolean) : (ad.imageUrl ? [ad.imageUrl] : []);
-    box.innerHTML = urls.map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" class="w-24 h-28 object-cover rounded-lg border border-ink-200" alt="" onerror="this.closest(\'a\').remove()"></a>'; }).join('');
+    box.innerHTML = urls.map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" class="w-24 h-28 object-cover rounded-lg border border-ink-200" alt="" data-ux-err="link"></a>'; }).join('');
   }
   // الإعلان بمعرّفه: قد يُحذف أو يتغير ترتيبه أثناء التوليد، فلا تذهب الصورة لإعلان آخر
   function byId(id) { var r = null; X.D.adSets.forEach(function (s) { s.ads.forEach(function (a) { if (a.id === id) r = a; }); }); return r; }

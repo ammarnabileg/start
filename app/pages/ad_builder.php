@@ -467,7 +467,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
               <label class="ab-aitg"><input type="checkbox" name="ai" value="1"><span class="ab-aitg-ic"><?= ui_icon('spark', 'w-5 h-5') ?><i></i><i></i><i></i></span><span class="ab-aitg-tx"><b><?= e(t('ابنيها بالذكاء الاصطناعي من ملف الشركة')) ?></b><small><?= e(t('جمهور ونصوص وإعلانات جاهزة في دقيقة')) ?></small></span><span class="ab-aitg-sw"><i></i></span></label>
               <button class="btn-primary !px-6"><?= e(t('ابدأ')) ?></button></div></div>
         </form>
-        <script>window.AB_GOALS = <?= json_encode(array_combine(array_map(function ($t) { return ab_platform_of((string)($t['conn']['platform'] ?? '')); }, $targets), array_map(function ($t) { return ab_caps(ab_platform_of((string)($t['conn']['platform'] ?? '')))['goals']; }, $targets))) ?>;
+        <script<?= csp_nz() ?>>window.AB_GOALS = <?= json_encode(array_combine(array_map(function ($t) { return ab_platform_of((string)($t['conn']['platform'] ?? '')); }, $targets), array_map(function ($t) { return ab_caps(ab_platform_of((string)($t['conn']['platform'] ?? '')))['goals']; }, $targets))) ?>;
           (function () { var f = document.getElementById('ab-new'); if (!f) return; var lk = function (v) { f.querySelectorAll('[type=submit],button:not([type])').forEach(function (b) { b.disabled = v; }); }; f.addEventListener('submit', function (e) { setTimeout(function () { if (!e.defaultPrevented) lk(true); }, 0); }); addEventListener('pageshow', function (e) { if (e.persisted) lk(false); });
           function sync() { var pf = (f.querySelector('[name=target]:checked') || {}).dataset; var ok = (window.AB_GOALS[pf && pf.pf] || []);
               f.querySelectorAll('[data-goal]').forEach(function (l) { var on = ok.indexOf(l.dataset.goal) > -1; l.hidden = !on; if (!on) l.querySelector('input').checked = false; });
@@ -495,7 +495,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           .wz-sum button b{color:rgb(var(--ink-900))}
           @keyframes wzIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
         </style>
-        <script>
+        <script<?= csp_nz() ?>>
         (function () { var f = document.getElementById('ab-new'); if (!f) return; var st = [].slice.call(f.querySelectorAll('[data-wz-step]')); if (st.length < 2) return;
           var rtl = document.documentElement.dir === 'rtl', ptr = 0; f.addEventListener('pointerdown', function () { ptr = Date.now(); });
           var ar = document.documentElement.lang === 'ar', T = ar ? { of: 'الخطوة %1 من %2', next: 'التالي', back: 'رجوع', hints: ['اختر الحساب الذي ستُنفق منه على الإعلانات.', 'ما أهم نتيجة تريدها من الحملة؟ سنضبط كل شيء على أساسها.', 'سمِّ الحملة، ودع الذكاء الاصطناعي يبنيها لك إن أردت.'] }
@@ -539,7 +539,7 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
           <?php endforeach; ?>
         </div><?php endif; ?>
       </section>
-      <script>
+      <script<?= csp_nz() ?>>
       document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-ab]'); if (!b) return; var row = b.closest('.ab-proj');
         var bad = function (m) { b.disabled = false; aiToast(m || <?= json_encode(t('تعذّر تنفيذ الطلب. تحقق من الاتصال وحاول مرة أخرى.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>); };
@@ -583,12 +583,12 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
         <p class="text-[11px] text-amber-700"><?= e(t('الحسابات بالعملة نفسها تأخذ الميزانية كما هي. والحسابات بعملة أخرى تبقى ميزانيتها فارغة حتى تكتبها.')) ?></p>
         <button type="button" class="btn-primary !text-sm" id="ab-mt-go"><?= e(t('اعمل النسخ')) ?></button>
         <div id="ab-mt-out" class="hidden space-y-2"></div>
-        <script>window.AB_MT_EXIST = <?= json_encode($copyRows, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <script<?= csp_nz() ?>>window.AB_MT_EXIST = <?= json_encode($copyRows, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
       </div>
     </details>
     <?php endif; ?>
     <div id="ab-app" class="min-h-[60vh]" data-id="<?= (int)$build['id'] ?>"><div class="card p-8 text-center text-sm text-ink-500"><?= e(t('بيحمّل...')) ?></div></div>
-    <script>window.AB = <?= json_encode(['mt' => ['partial' => t('توقفت في المنتصف: ستُستكمل'), 'badBudget' => t('ميزانية إحدى النسخ لم تُحفظ. صحّحها أولًا.'), 'pick' => t('اختار حساب واحد على الأقل.'), 'cur' => t('العملة %s: راجع الميزانية'), 'stripped' => t('اتشال الجمهور المخصص/النموذج'), 'ready' => t('جاهزة'), 'open' => t('افتح'), 'confirm' => t('أوافق على إنشاء %s حملات متوقفة على حساباتها، بميزانيات: %s'), 'unknown' => t('لم يصل الرد: راجع الحملات قبل الإعادة'), 'net' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noBudget' => t('اكتب ميزانية كل نسخة أولًا.'), 'launchAll' => t('أطلق الكل'), 'launching' => t('بيتطلق…'), 'launched' => t('اتطلقت'), 'failed' => t('فشل الإطلاق'), 'done' => t('خلصت كلها ✓'), 'doneErr' => t('خلصت، و%s فشلت: افتحها وصلّحها'), 'budget' => t('الميزانية'), 'saved' => t('اتحفظت'), 'skipped' => t('فيه نسخة بالفعل على: %s'), 'existing' => t('النسخ الموجودة'), 'launchedAlready' => t('اتطلقت قبل كده')], 
+    <script<?= csp_nz() ?>>window.AB = <?= json_encode(['mt' => ['partial' => t('توقفت في المنتصف: ستُستكمل'), 'badBudget' => t('ميزانية إحدى النسخ لم تُحفظ. صحّحها أولًا.'), 'pick' => t('اختار حساب واحد على الأقل.'), 'cur' => t('العملة %s: راجع الميزانية'), 'stripped' => t('اتشال الجمهور المخصص/النموذج'), 'ready' => t('جاهزة'), 'open' => t('افتح'), 'confirm' => t('أوافق على إنشاء %s حملات متوقفة على حساباتها، بميزانيات: %s'), 'unknown' => t('لم يصل الرد: راجع الحملات قبل الإعادة'), 'net' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noBudget' => t('اكتب ميزانية كل نسخة أولًا.'), 'launchAll' => t('أطلق الكل'), 'launching' => t('بيتطلق…'), 'launched' => t('اتطلقت'), 'failed' => t('فشل الإطلاق'), 'done' => t('خلصت كلها ✓'), 'doneErr' => t('خلصت، و%s فشلت: افتحها وصلّحها'), 'budget' => t('الميزانية'), 'saved' => t('اتحفظت'), 'skipped' => t('فيه نسخة بالفعل على: %s'), 'existing' => t('النسخ الموجودة'), 'launchedAlready' => t('اتطلقت قبل كده')], 
         'id' => (int)$build['id'], 'state' => $build['state'], 'progress' => $build['progress'], 'data' => $d, 'rev' => $build['rev'], 'now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'),
         'seasons' => ab_seasons(), 'caps' => ab_caps($d['platform']), 'plan' => ab_plan($d), 'campUrl' => url('ad_campaign', ['id' => '__ID__'] + ($d['platform'] === 'meta' ? [] : ['pf' => $d['platform'] === 'x' ? 'twitter' : $d['platform']])), 'campaignsUrl' => url('ad_builder', ['refresh' => 1]), 'platformLabel' => ab_platform_label($d['platform']),
         'brief' => url('ad_builder', ['id' => (int)$build['id'], 'brief' => 1]), 'csrf' => csrf_token(), 'url' => url('ad_builder'), 'listUrl' => url('ad_builder'),
@@ -625,10 +625,10 @@ render(t('منشئ الحملات'), 'ad_builder', function () use ($z, $apiErro
     <script src="assets/ad-builder-ai.js?v=<?= asset_v('assets/ad-builder-ai.js') ?>"></script>
     <link rel="stylesheet" href="assets/phone3d.css?v=<?= asset_v('assets/phone3d.css') ?>"><script src="assets/phone3d.js?v=<?= asset_v('assets/phone3d.js') ?>" data-root="ab-app"></script>
     <script src="assets/ad-builder-pro.js?v=<?= asset_v('assets/ad-builder-pro.js') ?>"></script>
-    <script>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script<?= csp_nz() ?>>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
     <script src="assets/ad-builder-ui.js?v=<?= asset_v('assets/ad-builder-ui.js') ?>"></script>
     <script src="assets/ad-map.js?v=<?= asset_v('assets/ad-map.js') ?>"></script>
-    <?php if (!empty($_GET['ai'])): ?><script>(function (n) { var t = setInterval(function () { var b = document.getElementById('ab-ai-build'); if (b) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150); })(0);</script><?php endif; ?>
+    <?php if (!empty($_GET['ai'])): ?><script<?= csp_nz() ?>>(function (n) { var t = setInterval(function () { var b = document.getElementById('ab-ai-build'); if (b) { clearInterval(t); b.click(); } else if (++n > 40) clearInterval(t); }, 150); })(0);</script><?php endif; ?>
     <?php
 }, ['full' => true]);

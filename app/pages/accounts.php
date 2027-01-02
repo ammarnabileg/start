@@ -350,7 +350,7 @@ render(t('الحسابات المربوطة'), 'accounts', function () use ($z, 
     </dialog>
     <?php endif; ?>
 
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var $ = function (i) { return document.getElementById(i); }, all = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
       var q = $('accSearch'), st = '', pf = '';

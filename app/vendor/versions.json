@@ -1,0 +1,15 @@
+[
+  {"name": "smalot/pdfparser", "eco": "Packagist", "v": "2.13.1", "path": "app/vendor/smalot-pdfparser", "reviewed": {}},
+  {"name": "khanamiryan/qrcode-detector-decoder", "eco": "Packagist", "v": "2.0.3", "path": "app/vendor/zxing-qr", "reviewed": {}},
+  {"name": "echarts", "eco": "npm", "v": "5.5.1", "path": "assets/vendor/echarts.min.js", "reviewed": {"GHSA-fgmj-fm8m-jvvx": "Lines series only: not used here"}},
+  {"name": "fabric", "eco": "npm", "v": "5.3.0", "path": "assets/vendor/fabric-5.3.0.min.js", "reviewed": {"GHSA-hfvx-25r5-qc3w": "SVG export only: toSVG is not used here", "GHSA-w22m-hvvm-xmwx": "SVG export only: toSVG is not used here"}},
+  {"name": "jspdf", "eco": "npm", "v": "4.2.1", "path": "assets/vendor/jspdf-4.2.1.umd.min.js", "reviewed": {}},
+  {"name": "libphonenumber-js", "eco": "npm", "v": "1.11.12", "path": "assets/vendor/libphonenumber-max.js", "reviewed": {}},
+  {"name": "qrcode-generator", "eco": "npm", "v": "1.4.4", "path": "assets/vendor/qrcode-generator-1.4.4.js", "reviewed": {}},
+  {"name": "xlsx", "eco": "npm", "v": "0.20.3", "path": "assets/vendor/xlsx-0.20.3.full.min.js", "reviewed": {"GHSA-4r6h-8v6p-xvw6": "Fixed in 0.19.3 (published outside npm)", "GHSA-5pgg-2g8v-p4x9": "Fixed in 0.20.2 (published outside npm)"}},
+  {"name": "@zip.js/zip.js", "eco": "npm", "v": "2.7.52", "path": "assets/vendor/zipjs-2.7.52.min.js", "reviewed": {}},
+  {"name": "leaflet", "eco": "npm", "v": "1.9.4", "path": "assets/leaflet/leaflet.js", "reviewed": {}},
+  {"name": "pdfjs-dist", "eco": "npm", "v": "4.10.38", "path": "assets/vendor/pdfjs-4.10.38", "reviewed": {}},
+  {"name": "tesseract.js", "eco": "npm", "v": "7.0.0", "path": "assets/vendor/tesseract-7.0.0", "reviewed": {}},
+  {"name": "tesseract.js-core", "eco": "npm", "v": "7.0.0", "path": "assets/vendor/tesseract-7.0.0", "reviewed": {}}
+]

@@ -278,7 +278,7 @@ render($plan ? (string)$plan['name'] : t('إنشاء المحتوى'), 'content_
         $cfg['plan'] = cpl_status($plan) + ['canEdit' => $mine($plan) ? 1 : 0, 'dims' => ['4:5' => [1080, 1350], '1:1' => [1080, 1080], '9:16' => [1080, 1920], '16:9' => [1920, 1080]][cpl_aspect($plan)], 'name' => (string)$plan['name'], 'has_logo' => $__lg ? 1 : 0, 'logo' => $__lg ? url('media', ['file' => $__lg['id']]) : '', 'accent' => sprintf('#%02x%02x%02x', $__ar, $__ag, $__ab), 'imgPrice' => cpl_img_unit_cost($plan), 'txt_effect' => (string)(cpl_opts($plan)['txt_effect'] ?? 'none'), 'design_mode' => (string)(cpl_opts($plan)['design_mode'] ?? 'ai'), 'refs' => $__refs, 'ref_src' => $__refSrc]; ?>
     <div class="flex flex-wrap items-center gap-2 mb-4">
       <a href="<?= e(url('content_plan')) ?>" class="btn-ghost !py-1.5"><?= is_rtl() ? '→' : '←' ?> <?= e(t('كل الخطط')) ?></a>
-      <span class="text-sm text-ink-500 min-w-0 flex-1 truncate cpl-goal" role="button" tabindex="0" title="<?= e(t('اضغط لعرض الهدف كاملًا')) ?>" onclick="this.classList.toggle('truncate')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><?= e((string)$plan['goal']) ?></span>
+      <span class="text-sm text-ink-500 min-w-0 flex-1 truncate cpl-goal" role="button" tabindex="0" title="<?= e(t('اضغط لعرض الهدف كاملًا')) ?>" data-ux="wrap"><?= e((string)$plan['goal']) ?></span>
       <?php if (can('posts.manage') || can('settings.manage')): ?><button type="button" id="cp-cost-btn" class="btn-ghost !py-1.5" title="<?= e(t('تكلفة الذكاء لهذه الحملة')) ?>"><?= ui_icon('tag', 'w-4 h-4') ?><?= e(t('التكلفة')) ?></button><?php endif; ?>
       <a data-exp class="btn-ghost !py-1.5 cpz-xl<?= $cfg['plan']['ready'] ? '' : ' hidden' ?>" href="<?= e(url('content_plan', ['plan' => $plan['id'], 'export' => 'xlsx'])) ?>"><?= e(t('تنزيل Excel')) ?></a>
       <?php if (can('posts.manage')): ?><button type="button" id="cpz-share" class="btn-ghost !py-1.5" hidden><?= e(t('رابط للعميل')) ?></button><?php endif; ?>
@@ -480,7 +480,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
       <label class="block"><span class="label"><?= e(t('الجمهور المستهدف')) ?> <span class="text-xs text-ink-400"><?= e(t('(من ملف الشركة، عدّله لهذه الحملة)')) ?></span></span><textarea name="audience" data-max="1500" rows="2" class="input" dir="auto" placeholder="<?= e(t('مثال: مديرو المشتريات والمرافق في الفنادق والمستشفيات بالسعودية')) ?>"><?= e((string)($kbd['audience'] ?? '')) ?></textarea></label>
       <label class="block"><span class="label"><?= e(t('نبذة عن الشركة')) ?> <span class="text-xs text-ink-400"><?= e(t('(من ملف الشركة، تُستخدم كسياق)')) ?></span></span><textarea name="about" data-max="1500" rows="2" class="input" dir="auto"><?= e((string)($kbd['about'] ?? '')) ?></textarea></label>
       <?php if ($svc): ?><div id="cp-svc-wrap"><div class="flex items-center flex-wrap gap-2"><span class="label !mb-0"><?= e(t('ركّز على خدمات (من ملف الشركة)')) ?></span><span class="text-xs text-ink-400">·</span><button type="button" data-svc="all" class="text-xs font-semibold text-brand-700 hover:underline"><?= e(t('تحديد الكل')) ?></button><button type="button" data-svc="none" class="text-xs font-semibold text-ink-500 hover:underline"><?= e(t('إلغاء تحديد الكل')) ?></button></div><div class="flex flex-wrap gap-2 mt-1.5"><?php foreach (array_slice($svc, 0, 30) as $s): ?><label class="inline-flex items-center gap-1.5 rounded-full border border-ink-200 px-3 py-1 text-sm has-[:checked]:border-brand-400 has-[:checked]:bg-brand-50"><input type="checkbox" name="services" value="<?= e($s) ?>" checked><?= e($s) ?></label><?php endforeach; ?></div>
-      <script>(function(){var w=document.getElementById('cp-svc-wrap');if(!w)return;w.addEventListener('click',function(e){var b=e.target.closest('[data-svc]');if(!b)return;var on=b.getAttribute('data-svc')==='all';w.querySelectorAll('input[name=services]').forEach(function(c){c.checked=on;});});})();</script></div><?php endif; ?>
+      <script<?= csp_nz() ?>>(function(){var w=document.getElementById('cp-svc-wrap');if(!w)return;w.addEventListener('click',function(e){var b=e.target.closest('[data-svc]');if(!b)return;var on=b.getAttribute('data-svc')==='all';w.querySelectorAll('input[name=services]').forEach(function(c){c.checked=on;});});})();</script></div><?php endif; ?>
       </section>
       <section data-step="2" class="space-y-5 hidden">
         <div><h2 tabindex="-1" class="text-lg font-bold text-ink-900"><?= e(t('بأي لغة وأسلوب؟')) ?></h2><p class="text-sm text-ink-500"><?= e(t('الإعداد الافتراضي يناسب أغلب الحالات؛ غيّر ما تحتاجه فقط.')) ?></p></div>
@@ -692,8 +692,8 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
       <?php foreach ($plans as $p) $planRow($p); ?>
     </div>
     <div class="card hidden" id="cpl-none"><div class="ds-empty"><div class="ds-empty-ico"><?= ui_icon('search', 'w-6 h-6') ?></div><?= e(t('لا توجد خطة بهذا الاسم.')) ?></div></div>
-    <?php $cfg['media'] = url('media'); $cfg['designer'] = url('designer'); ?><script>window.CP = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
-    <script>(function(){
+    <?php $cfg['media'] = url('media'); $cfg['designer'] = url('designer'); ?><script<?= csp_nz() ?>>window.CP = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script>
+    <script<?= csp_nz() ?>>(function(){
       var tg=document.getElementById('cp-text-group'); if(tg&&window.matchMedia('(max-width:640px)').matches){ tg.classList.add('cpl-col'); tg.setAttribute('role','button'); tg.addEventListener('click',function(){ tg.classList.toggle('cpl-col'); }); }
       var ERR=C0(),box=document.getElementById('cpl-box'); function C0(){return <?= json_encode(t('حصلت مشكلة. حاول مرة أخرى.'), JSON_UNESCAPED_UNICODE) ?>;} function bad(j){if(window.fxToast)fxToast((j&&j.error)||ERR,'error');} if(!box||!window.CP)return; var C=window.CP;
       var q=document.getElementById('cpl-q'), none=document.getElementById('cpl-none'), total=<?= (int)$plansN ?>, all0=total, sq=0, qt, more=document.createElement('button');
@@ -711,7 +711,7 @@ html.dark .cpx-green{background:rgba(21,128,61,.22);color:#86efac}html.dark .cpx
       });
     })();</script>
     <?php endif; endif; ?>
-    <?php if ($plan || !$plans): $cfg['media'] = url('media'); $cfg['designer'] = url('designer'); ?><script>window.CP = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script><?php endif; ?>
+    <?php if ($plan || !$plans): $cfg['media'] = url('media'); $cfg['designer'] = url('designer'); ?><script<?= csp_nz() ?>>window.CP = <?= json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE) ?>;</script><?php endif; ?>
     <?php if (!$plan): ?><script src="assets/extract.js?v=<?= asset_v('assets/extract.js') ?>"></script><?php endif; ?>
     <?php if (!$plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><?php endif; ?>
     <?php if ($plan): ?><link href="assets/fonts/fonts.css?v=<?= asset_v('assets/fonts/fonts.css') ?>" rel="stylesheet"><link href="assets/content-studio.css?v=<?= asset_v('assets/content-studio.css') ?>" rel="stylesheet"><script src="assets/content-studio.js?v=<?= asset_v('assets/content-studio.js') ?>" defer></script><?php endif; ?>

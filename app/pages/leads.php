@@ -263,11 +263,11 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
         <?php $curName = ($current['displayName'] ?? '') ; $curAcc = ''; foreach ($adAccounts as $a) if ((string)$a['id'] === $adAcc) $curAcc = (string)($a['name'] ?? $a['id']); ?>
         <div>
           <span class="label block" id="ld-srcl"><?= e(t('المصدر')) ?></span>
-          <button type="button" class="af-btn on !h-11" aria-haspopup="dialog" aria-describedby="ld-srcl" onclick="document.getElementById('ld-src').showModal()"><span class="af-ics"><span><?= platform_icon((string)$current['platform'], 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curName . ($curAcc !== '' ? ' · ' . $curAcc : '')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
+          <button type="button" class="af-btn on !h-11" aria-haspopup="dialog" aria-describedby="ld-srcl" data-ux="open" data-ux-to="#ld-src"><span class="af-ics"><span><?= platform_icon((string)$current['platform'], 'w-4 h-4') ?></span></span><span class="truncate"><?= e($curName . ($curAcc !== '' ? ' · ' . $curAcc : '')) ?></span><?= ui_icon('chevron-down', 'w-3.5 h-3.5 opacity-60') ?></button>
         </div>
-        <dialog id="ld-src" class="af-dlg" aria-label="<?= e(t('مصدر العملاء')) ?>" onclick="if(event.target===this)this.close()">
+        <dialog id="ld-src" class="af-dlg" aria-label="<?= e(t('مصدر العملاء')) ?>" data-ux="shade">
           <div class="af-form">
-            <header class="af-head"><div><b><?= e(t('مصدر العملاء')) ?></b><small><?= e(t('اختر الحساب وحساب الإعلانات')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" onclick="this.closest('dialog').close()">✕</button></header>
+            <header class="af-head"><div><b><?= e(t('مصدر العملاء')) ?></b><small><?= e(t('اختر الحساب وحساب الإعلانات')) ?></small></div><button type="button" class="af-x" aria-label="<?= e(t('إغلاق')) ?>" data-ux="close">✕</button></header>
             <div class="af-body">
               <?php foreach ($srcTree as $n): $c = $n['c']; $isCur = $c['_id'] === $current['_id']; ?>
                 <section class="af-grp">
@@ -282,12 +282,12 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
                 </section>
               <?php endforeach; ?>
             </div>
-            <div class="p-4 flex justify-end"><button type="submit" class="btn-primary" onclick="if(this.form.elements.form)this.form.elements.form.value=''"><?= e(t('عرض')) ?></button></div>
+            <div class="p-4 flex justify-end"><button type="submit" class="btn-primary" data-ux="blank" data-ux-v="form"><?= e(t('عرض')) ?></button></div>
           </div>
         </dialog>
         <div>
           <label class="label" for="ld-form"><?= e(t('الفورم')) ?></label>
-          <select id="ld-form" name="form" class="input" onchange="this.form.submit()">
+          <select id="ld-form" name="form" class="input" data-ux-ch="go">
             <option value=""><?= e(t('كل الفورمات')) ?></option><?php if ($formId !== '' && !array_filter($forms, function ($f) use ($formId) { return (string)($f['id'] ?? $f['formId'] ?? '') === $formId; })): ?><option value="<?= e($formId) ?>" selected><?= e($formId) ?></option><?php endif; ?>
             <?php foreach ($forms as $f): $fid = (string)($f['id'] ?? $f['formId'] ?? ''); ?><option value="<?= e($fid) ?>" <?= $fid === $formId ? 'selected' : '' ?>><?= e($f['name'] ?? $fid) ?></option><?php endforeach; ?>
           </select>
@@ -402,12 +402,12 @@ render(t('العملاء المحتملين'), 'leads', function () use ($stages
 
       <?php endif; ?>
     </div>
-    <script>window.LDX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('leads'), 'stages' => $stages, 'all' => t('الكل'), 'saved' => t('اتحفظ'), 'err' => t('ما اتحفظش، جرّب تاني'),
+    <script<?= csp_nz() ?>>window.LDX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('leads'), 'stages' => $stages, 'all' => t('الكل'), 'saved' => t('اتحفظ'), 'err' => t('ما اتحفظش، جرّب تاني'),
       'wa' => t('واتساب'), 'call' => t('اتصال'), 'mail' => t('إيميل'), 'copy' => t('انسخ الرقم'), 'copied' => t('اتنسخ'), 'imp' => $doImport, 'impN' => t('أُضيف %s عميل جديد إلى قائمة العملاء الموحدة.'), 'unsaved' => t('لم يُحفظ'), 'retry' => t('إعادة المحاولة'), 'impErr' => t('تعذّرت إضافة العملاء إلى قائمة العملاء الموحدة.'), 'saving' => t('جارٍ الحفظ…'), 'now' => t('الآن'), 'fresh' => t('آخر 24 ساعة'), 'empty' => t('مفيش نتايج'), 'campEmpty' => t('عملاء هذه الحملة ليسوا في هذه الصفحة. اضغط «الأقدم» لعرض المزيد.'),
       'filterCamp' => t('بيعرض عملاء حملة واحدة'), 'clear' => t('إلغاء'), 'ago' => ['m' => t('من %s دقيقة'), 'h' => t('من %s ساعة'), 'd' => t('من %s يوم')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-    <?php $hasPh = false; if ($canCrm) foreach ($leads as $l) if (crm_ad_lead_map($l)['phone'] !== '') { $hasPh = true; break; } if ($hasPh): /* مكتبة الأرقام كبيرة: مع الأرقام فقط */ ?><script>window.__phoneLoad = 1;</script><script src="assets/vendor/libphonenumber-max.js?v=1.11.12"></script><script src="assets/phone.js?v=<?= asset_v('assets/phone.js') ?>"></script><?php endif; ?>
+    <?php $hasPh = false; if ($canCrm) foreach ($leads as $l) if (crm_ad_lead_map($l)['phone'] !== '') { $hasPh = true; break; } if ($hasPh): /* مكتبة الأرقام كبيرة: مع الأرقام فقط */ ?><script<?= csp_nz() ?>>window.__phoneLoad = 1;</script><script src="assets/vendor/libphonenumber-max.js?v=1.11.12"></script><script src="assets/phone.js?v=<?= asset_v('assets/phone.js') ?>"></script><?php endif; ?>
     <script src="assets/ui-leads.js?v=<?= asset_v('assets/ui-leads.js') ?>"></script>
-    <script>(function () { var t = document.querySelector('#ld-attr table'); if (!t) return; var hs = [].map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent.trim(); });
+    <script<?= csp_nz() ?>>(function () { var t = document.querySelector('#ld-attr table'); if (!t) return; var hs = [].map.call(t.querySelectorAll('thead th'), function (h) { return h.textContent.trim(); });
       t.querySelectorAll('tbody tr').forEach(function (r) { [].forEach.call(r.children, function (td, i) { td.setAttribute('data-l', hs[i] || ''); }); }); })();
     if (window.self !== window.top) document.querySelectorAll('main a[href]').forEach(function (a) { if (!a.target) a.target = '_top'; });</script>
     <?php

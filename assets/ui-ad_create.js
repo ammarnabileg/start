@@ -70,20 +70,20 @@ window.adcAmt = function (s, cur) {
     } else {
       var img = objUrl || val('image_url'), link = val('link'), host = ''; try { host = link ? new URL(link).hostname : ''; } catch (e) {}
       body = '<div class="text-sm text-ink-800 whitespace-pre-line mb-2">' + (val('body') ? esc(val('body')) : '<span class="text-ink-400">' + esc(X.noText) + '</span>') + '</div>'
-        + '<div class="-mx-4 aspect-[1.91/1] bg-ink-100 overflow-hidden">' + (val('media') === 'video' && (vidUrl || val('video_url')) ? '<video src="' + esc(vidUrl || val('video_url')) + '" controls muted playsinline preload="metadata" class="w-full h-full object-cover"></video>' : img ? '<img src="' + esc(img) + '" alt="" class="w-full h-full object-cover" onerror="this.remove()">' : '') + '</div>'
+        + '<div class="-mx-4 aspect-[1.91/1] bg-ink-100 overflow-hidden">' + (val('media') === 'video' && (vidUrl || val('video_url')) ? '<video src="' + esc(vidUrl || val('video_url')) + '" controls muted playsinline preload="metadata" class="w-full h-full object-cover"></video>' : img ? '<img src="' + esc(img) + '" alt="" class="w-full h-full object-cover" data-ux-err="rm">' : '') + '</div>'
         + '<div class="-mx-4 px-4 py-2 bg-ink-50 flex items-center gap-2"><div class="min-w-0 flex-1"><div class="text-[11px] text-ink-500 uppercase truncate" dir="ltr">' + esc(host) + '</div><div class="text-sm font-semibold text-ink-900 truncate">' + esc(val('headline') || X.noHead) + '</div></div>'
         + '<span class="shrink-0 rounded-md bg-ink-200 text-ink-800 text-xs font-semibold px-3 py-1.5">' + esc(val('goal') === 'messages' ? (window.ADCU || {}).chat : (X.ctas || {})[val('cta')] || '') + '</span></div>';
     }
     var pf = window.adcPrevFmt || 0, prevEl = document.getElementById('adcPrev');
     if (pf === 1 && mode !== 'boost') { // ستوري 9:16
       var simg = objUrl || val('image_url');
-      prevEl.innerHTML = '<div class="relative mx-auto w-56 aspect-[9/16] rounded-2xl overflow-hidden bg-ink-800 text-white">' + (simg ? '<img src="' + esc(simg) + '" alt="" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">' : '')
+      prevEl.innerHTML = '<div class="relative mx-auto w-56 aspect-[9/16] rounded-2xl overflow-hidden bg-ink-800 text-white">' + (simg ? '<img src="' + esc(simg) + '" alt="" class="absolute inset-0 w-full h-full object-cover" data-ux-err="rm">' : '')
         + '<div class="absolute inset-x-0 top-0 p-3 bg-gradient-to-b from-black/60 to-transparent flex items-center gap-2 text-xs"><span class="w-7 h-7 rounded-full bg-white/30 grid place-items-center font-bold">' + esc(accName.charAt(0)) + '</span><b>' + esc(accName) + '</b><span class="opacity-75">' + esc(X.sponsored) + '</span></div>'
         + '<div class="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/70 to-transparent text-sm"><p class="line-clamp-3">' + esc(val('body') || X.noText) + '</p><div class="mt-2 mx-auto w-max rounded-full bg-white text-ink-900 text-xs font-semibold px-4 py-1.5">' + esc(val('goal') === 'messages' ? (window.ADCU || {}).chat : (X.ctas || {})[val('cta')] || '') + '</div></div></div>';
     } else if (pf === 2 && mode !== 'boost') { // انستجرام مربع
       var iimg = objUrl || val('image_url');
       prevEl.innerHTML = '<div class="flex items-center gap-2 mb-2"><div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-400 to-pink-500 p-0.5"><div class="w-full h-full rounded-full bg-white grid place-items-center text-xs font-bold">' + esc(accName.charAt(0)) + '</div></div><div class="text-sm"><b>' + esc(accName) + '</b><div class="text-[11px] text-ink-500">' + esc(X.sponsored) + '</div></div></div>'
-        + '<div class="-mx-4 aspect-square bg-ink-100 overflow-hidden">' + (iimg ? '<img src="' + esc(iimg) + '" alt="" class="w-full h-full object-cover" onerror="this.remove()">' : '') + '</div>'
+        + '<div class="-mx-4 aspect-square bg-ink-100 overflow-hidden">' + (iimg ? '<img src="' + esc(iimg) + '" alt="" class="w-full h-full object-cover" data-ux-err="rm">' : '') + '</div>'
         + '<div class="-mx-4 px-4 py-2 border-b border-ink-100 flex justify-between text-sm font-semibold text-brand-700"><span>' + esc(val('goal') === 'messages' ? (window.ADCU || {}).chat : (X.ctas || {})[val('cta')] || '') + '</span><span>›</span></div>'
         + '<p class="text-sm mt-2"><b>' + esc(accName) + '</b> ' + esc(val('body') || X.noText) + '</p>';
     } else prevEl.innerHTML = head + body + foot;

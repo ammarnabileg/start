@@ -370,7 +370,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
             </div>
           </form><?php endif; ?>
         </div>
-        <script>window.SQX = <?= json_encode(['n' => t('اخترت %s'), 'go' => t('تسجيل %s'), 'url' => url('sequences', ['id' => $id, 'wa' => $acc]), 'all' => $enAll, 'rc' => t('وصلت لـ %s%%', '%s'), 'at' => wa_seq_at(), 'st' => $st,
+        <script<?= csp_nz() ?>>window.SQX = <?= json_encode(['n' => t('اخترت %s'), 'go' => t('تسجيل %s'), 'url' => url('sequences', ['id' => $id, 'wa' => $acc]), 'all' => $enAll, 'rc' => t('وصلت لـ %s%%', '%s'), 'at' => wa_seq_at(), 'st' => $st,
           'l' => ['nn' => t('بلا اسم'), 'ag' => t('أكمل أو خرج من قبل'), 'no' => t('لا توجد جهات اتصال مشتركة لم تُسجَّل بعد.'), 'nr' => t('لا توجد نتائج'), 'load' => t('نحمّل جهات الاتصال...'), 'err' => t('تعذّر التحميل. أعد المحاولة.'), 're' => t('إعادة المحاولة')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <script src="assets/ui-sequences.js?v=<?= asset_v('assets/ui-sequences.js') ?>"></script>
         <?php
@@ -434,7 +434,7 @@ render(t('السلاسل التلقائية'), 'sequences', function () use ($z,
           </aside>
         </form>
         <?= wa_mapping_script() ?>
-        <script>window.SQX = <?= json_encode(['new' => true, 'and' => t(' و'), 'max' => WA_SEQ_MAX_STEPS, 'at' => wa_seq_at(), 'u' => ['m' => [t('دقيقة واحدة'), t('دقيقتين'), t('%s دقائق'), t('%s دقيقة')], 'h' => [t('ساعة واحدة'), t('ساعتين'), t('%s ساعات'), t('%s ساعة')], 'd' => [t('يوم واحد'), t('يومين'), t('%s أيام'), t('%s يومًا')]], 's' => ['now' => t('فورًا'), 'after' => t('بعد %s'), 'day' => t('يوم %s'), 'pick' => t('اختر قالبًا'), 'total' => t('عدد الخطوات: %s، والمدة: %s'), 'empty' => t('اختر قالبًا للخطوة الأولى لتظهر المعاينة.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <script<?= csp_nz() ?>>window.SQX = <?= json_encode(['new' => true, 'and' => t(' و'), 'max' => WA_SEQ_MAX_STEPS, 'at' => wa_seq_at(), 'u' => ['m' => [t('دقيقة واحدة'), t('دقيقتين'), t('%s دقائق'), t('%s دقيقة')], 'h' => [t('ساعة واحدة'), t('ساعتين'), t('%s ساعات'), t('%s ساعة')], 'd' => [t('يوم واحد'), t('يومين'), t('%s أيام'), t('%s يومًا')]], 's' => ['now' => t('فورًا'), 'after' => t('بعد %s'), 'day' => t('يوم %s'), 'pick' => t('اختر قالبًا'), 'total' => t('عدد الخطوات: %s، والمدة: %s'), 'empty' => t('اختر قالبًا للخطوة الأولى لتظهر المعاينة.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <script src="assets/ui-sequences.js?v=<?= asset_v('assets/ui-sequences.js') ?>"></script>
         <?php
         return;

@@ -221,7 +221,7 @@ if ($aid > 0) {
             <?php endif; ?>
           </div>
         </div>
-        <script>
+        <script<?= csp_nz() ?>>
         (function () {
           var c = document.getElementById('awd-copy');
           if (c) c.addEventListener('click', function () { var s = c.querySelector('span'), o = s.textContent, ok = function () { s.textContent = c.dataset.done; c.classList.add('ok'); setTimeout(function () { s.textContent = o; c.classList.remove('ok'); }, 1600); };
@@ -233,8 +233,8 @@ if ($aid > 0) {
           if (cols.length > 1) { fit(); addEventListener('resize', fit); if (window.ResizeObserver) { var ro = new ResizeObserver(fit); cols.forEach(function (el) { ro.observe(el); }); } }
         })();
         </script>
-        <?php if ($load): ?><script>(function(){var go=function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','load');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-ld')||document.querySelector('.awd-box:last-child p'),bad=function(){if(p)p.textContent=<?= json_encode(t('لم نجد تفاصيل إضافية لهذا الخبر. يمكنك قراءته في مصدره.'), JSON_UNESCAPED_UNICODE) ?>;};fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.done?location.reload():bad();}).catch(bad);};<?php if ($aw['src'] !== 'gnews'): ?>go();<?php else: ?>var b=document.getElementById('awd-ai');if(b)b.onclick=function(){b.disabled=true;b.textContent=b.dataset.wait;go();};<?php endif; ?>})();</script><?php endif; ?>
-        <?php if ($need): ?><script>(function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','tr');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-tr'),b=p&&p.querySelector('button');if(!b)return;var x=function(){p.remove();if(window.fxToast)fxToast(<?= json_encode(t('تعذّرت الترجمة الآن. حاول مرة أخرى بعد قليل.'), JSON_UNESCAPED_UNICODE) ?>,'error');};b.onclick=function(){b.disabled=true;b.textContent=b.dataset.wait;fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.ok&&j.n>0?location.reload():x();}).catch(x);};})();</script><?php endif; ?>
+        <?php if ($load): ?><script<?= csp_nz() ?>>(function(){var go=function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','load');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-ld')||document.querySelector('.awd-box:last-child p'),bad=function(){if(p)p.textContent=<?= json_encode(t('لم نجد تفاصيل إضافية لهذا الخبر. يمكنك قراءته في مصدره.'), JSON_UNESCAPED_UNICODE) ?>;};fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.done?location.reload():bad();}).catch(bad);};<?php if ($aw['src'] !== 'gnews'): ?>go();<?php else: ?>var b=document.getElementById('awd-ai');if(b)b.onclick=function(){b.disabled=true;b.textContent=b.dataset.wait;go();};<?php endif; ?>})();</script><?php endif; ?>
+        <?php if ($need): ?><script<?= csp_nz() ?>>(function(){var f=new FormData();f.append('_csrf',<?= json_encode(csrf_token()) ?>);f.append('action','tr');f.append('id',<?= (int)$aw['id'] ?>);var p=document.getElementById('awd-tr'),b=p&&p.querySelector('button');if(!b)return;var x=function(){p.remove();if(window.fxToast)fxToast(<?= json_encode(t('تعذّرت الترجمة الآن. حاول مرة أخرى بعد قليل.'), JSON_UNESCAPED_UNICODE) ?>,'error');};b.onclick=function(){b.disabled=true;b.textContent=b.dataset.wait;fetch(<?= json_encode(url('tender_awards'), JSON_UNESCAPED_SLASHES) ?>,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(j){j.ok&&j.n>0?location.reload():x();}).catch(x);};})();</script><?php endif; ?>
         <?php
     }, ['hideTitle' => true]);
     return;
@@ -376,7 +376,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
       <div class="aw-grid" id="aw-grid"></div>
       <nav class="aw-pager" id="aw-pg" aria-label="<?= e(t('صفحات الترسيات')) ?>"></nav>
       <script type="application/json" id="aw-data"><?= json_encode(['r' => $D, 'n' => $dN, 'pre' => $pre, 'fail' => t('تعذّر التحميل. تحقق من اتصالك ثم أعد المحاولة.'), 'again' => t('إعادة المحاولة'), 'wait' => t('جارٍ التحميل...'), 'f' => (object)$flags, 's' => $SRCL, 'u' => url('tender_awards', ['id' => '']), 'l' => ['win' => t('الشركة الفائزة'), 'cli' => t('الجهة'), 'noval' => t('القيمة غير معلنة'), 'det' => t('التفاصيل'), 'prev' => t('الصفحة السابقة'), 'next' => t('الصفحة التالية'), 'pg' => t('الصفحة %s'), 'of' => t('%1$s من %2$s'), 'arb' => t('المصدر بالعربية'), 'csvn' => t('صُدّرت الترسيات الظاهرة: %s'), 'csv' => [t('العقد'), t('الشركة الفائزة'), t('الجهة'), t('القيمة'), t('الدولة'), t('القطاع'), t('المصدر'), t('التاريخ')]], 'en' => lang() === 'en'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
-      <script>
+      <script<?= csp_nz() ?>>
       (function () { // بيانات مضغوطة ونرسم 24 بطاقة فقط في كل صفحة
         var J = JSON.parse(document.getElementById('aw-data').textContent), R = J.r, L = J.l, PS = 24, pg = 0, $ = function (i) { return document.getElementById(i); }, grid = $('aw-grid'), S = <?= json_encode(['co' => $S0['co'], 'src' => $S0['src']]) ?>;
         var q = $('aw-q'), sec = $('aw-sec'), per = $('aw-per'), val = $('aw-val'), srt = $('aw-sort'), clr = $('aw-clr'), tm, ix = <?= json_encode($ix ? (object)array_fill_keys($ix[0], 1) : null) ?>, ixb = $('aw-ix');
@@ -427,7 +427,7 @@ render(t('ترسيات العقود'), 'tender_awards', function () use ($ix, $r
       </script>
       <?php endif; ?>
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var C = <?= json_encode(['csrf' => csrf_token(), 'url' => url('tender_awards'), 'err' => t('حدثت مشكلة.'), 'busy' => t('جارٍ التحديث…'), 'none' => t('لا توجد ترسيات جديدة الآن.'), 'bg' => t('بدأ التحديث، وسنخبرك هنا عند انتهائه.'), 'news' => t('وصلت ترسيات جديدة: %s'), 'show' => t('عرض الجديد')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function req(a) { var f = new FormData(); f.append('_csrf', C.csrf); f.append('action', a); return fetch(C.url, { method: 'POST', body: f, credentials: 'same-origin', keepalive: a === 'autopull' }).then(function (r) { return r.json(); }); }

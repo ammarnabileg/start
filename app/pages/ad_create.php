@@ -468,7 +468,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           <?php elseif (!$tgt): ?>
           <p class="text-sm text-red-700" role="alert"><?= e(t('حساب الإعلانات المختار غير متاح الآن. ارجع للتعديل واختر حسابًا آخر.')) ?> <a class="link" href="<?= e(url('ad_create', ['edit' => 1])) ?>"><?= e(t('رجوع للتعديل')) ?></a></p>
           <?php else: ?>
-          <form method="post" class="space-y-3" onsubmit="var b=this.querySelector('.btn-primary');setTimeout(function(){b.disabled=true},0)">
+          <form method="post" class="space-y-3" data-ux-sub="once">
             <?= csrf_field() ?><input type="hidden" name="action" value="submit"><input type="hidden" name="tok" value="<?= e((string)($f['_tok'] ?? '')) ?>">
             <?php if ($f['launch'] === 'active'): ?>
               <?= ads_spend_confirm(t('موافق إن الحملة دي هتشتغل فوراً وتصرف لحد %s.', $f['budget_type'] === 'lifetime' ? t('%s إجمالي', $money) : t('%s يومياً', $money))) ?>
@@ -618,7 +618,7 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
           </div>
         </form>
         <form method="post" id="adcReset"><?= csrf_field() ?><input type="hidden" name="action" value="reset"></form>
-        <script>window.ADC = <?= json_encode(['today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'fx' => ['problem' => t('المشكلة: %s'), 'audience' => t('الجمهور: %s'), 'pod' => t('الاختلاف: %s')], 'dec' => 2,
+        <script<?= csp_nz() ?>>window.ADC = <?= json_encode(['today' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'), 'fx' => ['problem' => t('المشكلة: %s'), 'audience' => t('الجمهور: %s'), 'pod' => t('الاختلاف: %s')], 'dec' => 2,
           'preview' => t('معاينة الإعلان'), 'sponsored' => t('مُموَّل'), 'like' => t('إعجاب'), 'comment' => t('تعليق'), 'share' => t('مشاركة'),
           'ctas' => $ctas, 'noText' => t('نص الإعلان هيظهر هنا'), 'noHead' => t('العنوان'), 'boostHint' => t('هيتروّج المنشور ده زي ما هو'), 'pickPost' => t('اختار منشور عشان تشوف المعاينة'),
           'budget' => t('الميزانية'), 'perDay' => t('%s في اليوم'), 'total' => t('%s إجمالي'), 'days' => t('%s يوم'), 'estimate' => t('تقريبًا %s لو اشتغلت %s'), 'openEnd' => t('من غير تاريخ نهاية: بنحسب على 30 يوم'),
@@ -647,13 +647,13 @@ render(t('منشئ الحملات'), 'ad_create', function () use ($z, $apiError
             'noPost' => t('ما اخترتش منشور للترويج'), 'notVid' => t('هدف المشاهدات يحتاج منشور فيديو، والمنشور المختار ليس فيديو'), 'noAmt' => t('اكتب ميزانية صحيحة، مثل 50 أو 1,250'), 'noEnd' => t('الميزانية الإجمالية محتاجة تاريخ نهاية.'), 'noCountry' => t('اختر دولة واحدة على الأقل.'), 'endBefore' => t('تاريخ النهاية لازم يكون بعد البداية.'), 'warn' => t('تنبيه'), 'block' => t('لازم يتصلح')],
           'leave' => t('فيه تعديلات مش محفوظة. تخرج من غير مراجعة؟'), 'ref' => $_SESSION['ads_budget_ref_' . (int)ws('id')] ?? new stdClass(), 'overWarn' => t('تحذير: ده %s ضعف الميزانية اليومية المعتادة في حملاتك (%s). اتأكد من المبلغ.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <script src="assets/ui-ad_create.js?v=<?= asset_v('assets/ui-ad_create.js') ?>"></script>
-        <script>window.ADCU = <?= json_encode(['steps' => [t('الحساب والهدف'), t('الإعلان'), t('الميزانية والجمهور'), t('الإطلاق')], 'next' => t('التالي'), 'back' => t('السابق'), 'chat' => ab_strings()['chatCta'], 'newOnly' => t('هذا الهدف يحتاج إلى إعلان جديد، فاخترناه لك.'), 'eu' => explode(' ', 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'), 'd1' => t('من أنهي حساب هتدفع، وعاوز الناس تعمل إيه.'), 'd2' => t('روّج منشور نجح، أو اعمل إعلان جديد بصورة ورابط.'), 'd3' => t('هتصرف كام وإمتى.'), 'd4' => t('مين اللي هيشوف الإعلان.'), 'd5' => t('تبدأ تصرف فورًا ولا تراجعها الأول.'),
+        <script<?= csp_nz() ?>>window.ADCU = <?= json_encode(['steps' => [t('الحساب والهدف'), t('الإعلان'), t('الميزانية والجمهور'), t('الإطلاق')], 'next' => t('التالي'), 'back' => t('السابق'), 'chat' => ab_strings()['chatCta'], 'newOnly' => t('هذا الهدف يحتاج إلى إعلان جديد، فاخترناه لك.'), 'eu' => explode(' ', 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE'), 'd1' => t('من أنهي حساب هتدفع، وعاوز الناس تعمل إيه.'), 'd2' => t('روّج منشور نجح، أو اعمل إعلان جديد بصورة ورابط.'), 'd3' => t('هتصرف كام وإمتى.'), 'd4' => t('مين اللي هيشوف الإعلان.'), 'd5' => t('تبدأ تصرف فورًا ولا تراجعها الأول.'),
           'boostD' => t('أسرع طريقة: المنشور بتفاعله اللي عليه بيوصل لناس أكتر.'), 'newD' => t('صورة وعنوان وزرار بيودّي على موقعك أو واتساب.'), 'pausedD' => t('مفيش أي صرف لحد ما تشغّلها بنفسك. مُستحسن.'), 'activeD' => t('هتبدأ تصرف أول ما تتراجع من المنصة.'),
           'noPosts' => t('مفيش منشورات منشورة على الحساب ده. اكتب رقم المنشور تحت أو اعمل إعلان جديد.'), 'age' => t('السن'), 'cur' => t('العملة'), 'less' => t('أقل'), 'more' => t('أكثر'), 'from' => t('من سن'), 'to' => t('لحد سن'), 'lab' => ['target' => t('حساب الإعلانات'), 'goal' => t('الهدف'), 'mode' => t('نوع الإعلان'), 'launch' => t('بعد الإنشاء'), 'post' => t('المنشور'), 'budget_type' => t('نوع الميزانية'), 'gender' => t('النوع')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
-        <script>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <script<?= csp_nz() ?>>window.DPICK = <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
         <script src="assets/ad-create-ui.js?v=<?= asset_v('assets/ad-create-ui.js') ?>"></script>
-        <script>
+        <script<?= csp_nz() ?>>
         (function () {
           var form = document.getElementById('adcForm');
           function mode() { var m = form.querySelector('input[name=mode]:checked'); return m ? m.value : 'boost'; }

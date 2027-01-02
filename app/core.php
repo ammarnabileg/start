@@ -8,6 +8,7 @@ if (!defined('DEMO_BASE')) define('DEMO_BASE', '/demo/app');
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/crypto.php';
+require_once __DIR__ . '/csp.php';
 require_once __DIR__ . '/net.php';
 require_once __DIR__ . '/ws_purge.php';
 require_once __DIR__ . '/thumb.php';
@@ -324,7 +325,7 @@ function check_csrf(): void
         $msg = t('انتهت صلاحية الجلسة (لم يُحفظ شيء). ارجع للصفحة السابقة، وحدّثها، ثم أعد المحاولة - ما كتبته يبقى غالبًا في الصفحة السابقة.');
         if (stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') !== false || !empty($_SERVER['HTTP_X_CSRF_TOKEN']) || !empty($_SERVER['HTTP_X_WS_ID'])) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $msg, 'expired' => true], JSON_UNESCAPED_UNICODE)); }
         header('Content-Type: text/html; charset=utf-8');
-        exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #E2F0E9;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><h1 style="color:#0F2A1D;font-size:1rem;font-weight:500;line-height:1.7">' . e($msg) . '</h1><button onclick="history.back()" style="background:#07824A;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div></html>');
+        exit('<!doctype html><html dir="' . (function_exists('is_rtl') && is_rtl() ? 'rtl' : 'ltr') . '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>419</title><div style="font-family:system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:28px;border:1px solid #E2F0E9;border-radius:18px;text-align:center"><p style="font-size:2rem;margin:0">⏳</p><h1 style="color:#0F2A1D;font-size:1rem;font-weight:500;line-height:1.7">' . e($msg) . '</h1><button data-ux="back" style="background:#07824A;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-size:1rem;cursor:pointer">' . e(t('رجوع')) . '</button></div><script src="assets/acts.js?v=' . asset_v('assets/acts.js') . '"></script></html>');
     }
 }
 
@@ -637,12 +638,12 @@ function clean_links(string $s): string
 function js_shared(string $name, array $data, array $own = []): string
 {
     $f = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG; $mine = array_intersect_key($data, array_flip($own)); $pub = array_diff_key($data, $mine); $js = 'window.' . $name . ' = ' . json_encode($pub ?: new stdClass(), $f) . ';';
-    $in = $mine ? '<script>Object.assign(window.' . $name . ', ' . json_encode($mine, $f) . ');</script>' : '';
-    if (session_status() !== PHP_SESSION_ACTIVE || !current_user()) return '<script>' . $js . '</script>' . $in;
+    $in = $mine ? '<script' . csp_nz() . '>Object.assign(window.' . $name . ', ' . json_encode($mine, $f) . ');</script>' : '';
+    if (session_status() !== PHP_SESSION_ACTIVE || !current_user()) return '<script' . csp_nz() . '>' . $js . '</script>' . $in;
     $dir = UPLOADS_DIR . '/cache/js'; $h = substr(hash('sha256', $js), 0, 32); $p = $dir . '/' . $h . '.js';
     if (!is_file($p)) {
         if (!is_dir($dir)) @mkdir($dir, 0750, true); $t = $p . '.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($t, $js) !== strlen($js) || !@rename($t, $p)) { @unlink($t); return '<script>' . $js . '</script>' . $in; }
+        if (@file_put_contents($t, $js) !== strlen($js) || !@rename($t, $p)) { @unlink($t); return '<script' . csp_nz() . '>' . $js . '</script>' . $in; }
         foreach ((array)glob($dir . '/*') as $o) if (@filemtime($o) < time() - 30 * 86400) @unlink($o); // نسخ قديمة
     } elseif (@filemtime($p) < time() - 86400) @touch($p);
     return '<script src="index.php?p=ui_js&amp;h=' . $h . '"></script>' . $in;
@@ -673,7 +674,7 @@ function js_shared_send(): void
 /** الجزء الذي يعمل في المتصفح: عنوان الصفحة، والروابط التي تبنيها السكربتات */
 function clean_script(): string
 {
-    return '<script>window.pgOf=function(u){try{var x=new URL(u==null?location.href:u,location.href);return x.searchParams.get("p")||x.pathname.split("/").pop().split("&")[0].replace(/^index\.php$/,"")||"dashboard"}catch(e){return ""}};'
+    return '<script' . csp_nz() . '>window.pgOf=function(u){try{var x=new URL(u==null?location.href:u,location.href);return x.searchParams.get("p")||x.pathname.split("/").pop().split("&")[0].replace(/^index\.php$/,"")||"dashboard"}catch(e){return ""}};'
         . (!clean_on() ? '' : '(function(){var K=/^(' . CLEAN_SKIP . ')$/;function C(u){try{var x=new URL(u,location.href),p=x.searchParams.get("p");if(x.origin!==location.origin||!p||!/^[a-z_]+$/.test(p)||K.test(p)||!/\/(index\.php|[a-z_]+)?$/.test(x.pathname))return u;'
         . 'var q=x.search.slice(1).split("&").filter(function(s){return s&&!/^p=/.test(s)}).join("&");return x.origin+x.pathname.replace(/[^\/]*$/,"")+p+(q?"?"+q:"")+x.hash}catch(e){return u}}window.cleanUrl=C;'
         . '["pushState","replaceState"].forEach(function(n){var f=history[n];history[n]=function(s,t,u){return u==null?f.call(this,s,t):f.call(this,s,t,C(String(u)))}});'

@@ -361,7 +361,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
       <?php if (!$isAdmin): ?><label class="block"><span class="label"><?= e(t('نوع النشاط')) ?></span><input name="biz_type" value="<?= e($old['biz_type'] ?? '') ?>" maxlength="120" class="input !mt-0" placeholder="<?= e(t('مثال: تجارة تجزئة، عقارات، خدمات…')) ?>"></label><?php endif; ?>
       <button class="btn-primary w-full"><?= e($isAdmin ? t('إنشاء') : t('إرسال الطلب')) ?></button>
     </form></dialog>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var $ = function (i) { return document.getElementById(i); }, q = $('ws-q'), seg = $('ws-seg'), none = $('ws-none'), f = '';
       document.querySelectorAll('input[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });
