@@ -52,10 +52,10 @@ function trq_learn(int $wid, array $L): void
 }
 
 /** قراءة الشروط من الكراسة. تُحفظ أسبوعًا، فلا يُدفع ثمن قراءة الملف نفسه مرتين */
-function trq_read(int $wid, int $tid, int $draft): array
+function trq_read(int $wid, int $tid, int $draft, string $txt = ''): array
 {
     $t = crew_tender($tid); if (!$t) throw new AiException(t('هذه المنافسة لم تعد موجودة.'), 422);
-    $txt = $draft ? trq_text($wid, $draft) : ''; if (mb_strlen($txt) < 200) throw new AiException(t('لم أجد في الملف نصًا أقرأ منه الشروط.'), 422);
+    if ($txt === '') $txt = $draft ? trq_text($wid, $draft) : ''; if (mb_strlen($txt) < 200) throw new AiException(t('لم أجد في الملف نصًا أقرأ منه الشروط.'), 422);
     $doc = trq_focus($txt); $com = trq_company($wid); $F = array_values(trq_facts($wid)); $key = trq_key($wid, $tid, $draft); $sig = md5($doc . '|' . $com); $o = mi_cache_get($key, 86400 * 7); if (is_array($o) && ($o['sig'] ?? '') === $sig) return ['l' => trq_known($o['l'], trq_facts($wid)), 'c' => 0];
     $K = implode("\n", array_map(function ($x, $i) { return ($i + 1) . '. ' . $x['n']; }, $F, array_keys($F)));
     [$j, $c] = crew_ask('You check whether a company meets the conditions of a tender. DOC holds the parts of the tender booklet that mention conditions. List what the bidder must hold, prove, submit or do for the bid to be accepted: registrations, certificates, classification, similar projects, team qualifications, bank guarantees, visits, samples, authorisation letters, mandatory technical standards. Leave out work done after award, payment terms, penalties, general legal text, how to write or format the offer, and who is barred from bidding. Merge repeats. '
@@ -76,6 +76,24 @@ function trq_key(int $wid, int $tid, int $draft): string { return 'trq_' . $wid 
 function trq_apply(array $l, array $st): array
 {
     foreach ($l as &$x) if (array_key_exists($x['i'], $st)) { $v = is_string($st[$x['i']]) ? $st[$x['i']] : ''; if (!in_array($v, ['have', 'missing', 'na', ''], true)) continue; if ($v !== $x['s']) { $x['s'] = $v; $x['w'] = $v === '' ? '' : ['حدده %s', (string)(current_user()['name'] ?? '')]; } } return $l;
+}
+
+/** فحص كراسة من نافذة المنافسة: تُقرأ وتُحفظ شروطها في متابعة العمل. ما أجبته من قبل عن شرط بالاسم نفسه يبقى. الملف نفسه لا يُحفظ */
+function trq_check(int $wid, int $tid, array $f, string $client, bool $mgr): float
+{
+    if (!vendors_rfq_ext_ok((string)$f['name'])) throw new AiException(t('نوع الملف غير مدعوم. ارفع PDF أو Excel أو Word أو صورة.'), 422); if ((int)$f['size'] > 20 * 1048576) throw new AiException(t('حجم الملف أكبر من 20 ميجابايت.'), 422);
+    $img = (bool)preg_match('/\.(png|jpe?g)$/i', (string)$f['name']); $txt = trim($client);
+    if (mb_strlen($txt) < 200 && !$img) try { $txt = trim((string)kb_extract((string)$f['tmp_name'], (string)$f['name'], (string)($f['type'] ?? ''))[0]); } catch (Throwable $e) { throw new AiException(mb_substr($e->getMessage(), 0, 200), 422); }
+    if (mb_strlen($txt) < 200) throw new AiException(t('لم أجد في الملف نصًا أقرأ منه الشروط.'), 422);
+    ai_budget_guard($wid); $o = trq_read($wid, $tid, -(int)(hexdec(substr(md5($txt), 0, 12)) % 1000000000) - 1, $txt); if (!$o['l']) throw new AiException(t('لم أجد في الملف شروطًا واضحة للتقديم. تأكد أنه ملف الكراسة.'), 422);
+    $old = []; foreach (tw_get($tid)['reqs'] as $x) if ($x['s'] !== '') $old[tnd_norm($x['n'])] = $x; foreach ($o['l'] as &$x) if ($x['s'] === '' && ($p = $old[tnd_norm($x['n'])] ?? null)) { $x['s'] = $p['s']; $x['w'] = $p['w'] ?? ''; } unset($x);
+    if (!tw_reqs_save($tid, $o['l'], $mgr)) throw new AiException(t('الحفظ للمدير أو المسؤول عن المنافسة.'), 403); return (float)$o['c'];
+}
+/** الحكم على ما هو محفوظ في متابعة العمل، فيتغير مع كل إجابة */
+function trq_gate_saved(array $t, array $l): ?array
+{
+    if (!$l) return null; $wid = (int)ws('id'); $n = mi_cache_get('crewneed_' . $wid . '_' . (int)$t['id'] . '_' . lang(), 86400 * 7);
+    return trq_gate($wid, $t, $l, crew_open('vendors') && is_array($n) ? array_column((array)($n['services'] ?? []), 'n') : [], true);
 }
 
 /** نسبة الفوز السابقة للشركة، من النتائج المسجلة فقط. null إن لم تكفِ */
