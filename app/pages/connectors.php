@@ -6,7 +6,7 @@ $registry = connector_registry(); if (!connections('apify')) unset($registry['ap
 
 // وكيل ungiz.com على واتساب: توليد كود ربط / إلغاء ربط رقم
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['wa_code', 'wa_unlink'], true)) {
-    if (!empty($_SESSION['impersonator'])) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('connectors') . '#wa-agent'); } // الرمز يعطي هاتفًا صلاحية باسم صاحب الحساب
+    if (imp_lim()) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('connectors') . '#wa-agent'); } // الرمز يعطي هاتفًا صلاحية باسم صاحب الحساب
     if ($_POST['action'] === 'wa_code') {
         $sc = in_array($_POST['scopes'] ?? '', ['read', 'write', 'publish'], true) ? (string)$_POST['scopes'] : 'read'; // قيمة غير معروفة: أقل صلاحية
         if ($sc === 'publish' && !can('posts.manage')) $sc = 'write'; // لا يمنح العضو الرقم ما لا يملكه هو
@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($provider === 'microsoft' && in_array($action, ['ms_share', 'ms_unshare'], true)) { // صناديق مشتركة لكل أعضاء الشركة
         $back = url('connectors') . '#microsoft';
-        if (!empty($_SESSION['impersonator'])) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect($back); }
+        if (imp_lim()) { flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect($back); }
         if ($action === 'ms_share') {
             if (!uc_ms_ready($wid)) { flash('error', t('لم تفعّل شركتك تكامل Microsoft بعد.')); redirect($back); }
             $via = ''; if (isset($_POST['via'])) { $via = mb_strtolower(trim((string)$_POST['via'])); if (!filter_var($via, FILTER_VALIDATE_EMAIL)) { flash('error', t('اكتب عنوان البريد المشترك كاملًا، مثل info@company.com.')); redirect($back); } }
@@ -610,7 +610,7 @@ render(t('التكاملات'), 'connectors', function () use ($registry, $detai
     <?php endforeach; ?>
 
     <?php $due = []; foreach ($registry as $key => $def) if (empty($def['owner_only']) || is_ws_owner()) foreach ($all[$key] as $c) if (empty($c['settings']['disabled']) && (empty($c['checked_at']) || time() - (int)strtotime((string)$c['checked_at']) > 1800)) $due[] = [$key, (int)$c['id'], (string)($c['settings']['last_error'] ?? '') === '']; ?>
-    <script>window.CNX = <?= json_encode(['u' => url('connectors'), 'du' => url('connectors', ['ajax' => 'drawer', 'k' => '']), 'due' => $due, 'names' => array_map(function ($d) { return $d['name']; }, $registry), 'uses' => array_map(function ($d) { return $d['uses'] ?? []; }, $registry), 'con' => t('متصل'), 'req' => t('هذه الخانة مطلوبة.'), 'ing' => t('جارٍ اختبار الاتصال…'), 'bad' => t('لم يكتمل الربط'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'ok' => t('تم ربط %s'), 'saved' => t('حُفظ الاتصال.'), 'now' => t('يعمل الآن:'), 'done' => t('تم'), 'guid' => t('الرقم غير مكتمل. انسخه كاملًا: 36 حرفًا بينها شرطات.'), 'same' => t('الرقمان متطابقان. كل خانة لها رقم مختلف.'), 'okv' => t('الشكل صحيح'), 'copied' => t('نُسخ'), 'other' => t('هذا يبدو مفتاح %s.'), 'go' => t('افتح %s'), 'fail' => t('الاختبار فشل: %s'), 'works' => t('يعمل'), 'saving' => t('جارٍ الحفظ…'), 'svd' => t('حُفظ'), 'at' => t('آخر فحص: %s'), 'lose' => t('كتبت بيانات لم تُحفظ. هل تغلق النافذة وتتجاهلها؟'), 'loseOk' => t('إغلاق دون حفظ'), 'retry' => t('إعادة المحاولة'), 'find' => t('ابحث في الموديلات…'), 'nof' => t('لا نتائج')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+    <script<?= csp_nz() ?>>window.CNX = <?= json_encode(['u' => url('connectors'), 'du' => url('connectors', ['ajax' => 'drawer', 'k' => '']), 'due' => $due, 'names' => array_map(function ($d) { return $d['name']; }, $registry), 'uses' => array_map(function ($d) { return $d['uses'] ?? []; }, $registry), 'con' => t('متصل'), 'req' => t('هذه الخانة مطلوبة.'), 'ing' => t('جارٍ اختبار الاتصال…'), 'bad' => t('لم يكتمل الربط'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'ok' => t('تم ربط %s'), 'saved' => t('حُفظ الاتصال.'), 'now' => t('يعمل الآن:'), 'done' => t('تم'), 'guid' => t('الرقم غير مكتمل. انسخه كاملًا: 36 حرفًا بينها شرطات.'), 'same' => t('الرقمان متطابقان. كل خانة لها رقم مختلف.'), 'okv' => t('الشكل صحيح'), 'copied' => t('نُسخ'), 'other' => t('هذا يبدو مفتاح %s.'), 'go' => t('افتح %s'), 'fail' => t('الاختبار فشل: %s'), 'works' => t('يعمل'), 'saving' => t('جارٍ الحفظ…'), 'svd' => t('حُفظ'), 'at' => t('آخر فحص: %s'), 'lose' => t('كتبت بيانات لم تُحفظ. هل تغلق النافذة وتتجاهلها؟'), 'loseOk' => t('إغلاق دون حفظ'), 'retry' => t('إعادة المحاولة'), 'find' => t('ابحث في الموديلات…'), 'nof' => t('لا نتائج')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
     <script src="assets/connectors.js?v=<?= asset_v('assets/connectors.js') ?>"></script>
     <?php
 });

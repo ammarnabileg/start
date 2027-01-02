@@ -2,17 +2,17 @@
 (function () {
   var C = window.ANL; if (!C) return;
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
-  function runScripts(box) {
+  function runScripts(box, key) {
     var list = $$('script', box).filter(function (x) { return !x.type || /javascript|module/.test(x.type); }), i = 0; // بيانات JSON ليست سكربتًا
     (function next() {
-      if (i >= list.length) return; var o = list[i++], n = document.createElement('script');
+      if (i >= list.length) return; var o = list[i++], n = uxScript(o, key);
       if (o.src) { if (/analytics-(ux|load)/.test(o.src) || $('script[src="' + o.getAttribute('src') + '"]') !== o && $('script[src="' + o.getAttribute('src') + '"]')) return next(); n.src = o.src; n.onload = n.onerror = next; o.replaceWith(n); }
       else { if (/window\.AN[XL]\s*=/.test(o.textContent)) { o.remove(); return next(); } n.textContent = o.textContent; o.replaceWith(n); next(); }
     })();
   }
   function get(src, fresh) {
     return fetch(src + '&solo=1' + (fresh ? '&fresh=1' : ''), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (h) {
-      var m = new DOMParser().parseFromString(h, 'text/html').getElementById('an-main'); if (!m) throw 0; return m;
+      var d = new DOMParser().parseFromString(h, 'text/html'), m = d.getElementById('an-main'); if (!m) throw 0; m.uxk = uxKey(d); return m;
     });
   }
   // الصناديق المعروضة: مكان المحتوى ورابطه
@@ -21,7 +21,7 @@
     var h = box.offsetHeight; box.style.minHeight = h + 'px';
     if (main) { box.innerHTML = ''; while (m.firstChild) box.appendChild(document.importNode(m.firstChild, true)), m.removeChild(m.firstChild); }
     else { box.innerHTML = ''; box.appendChild(document.importNode(m, true)); box.firstChild.removeAttribute('id'); }
-    runScripts(box); setTimeout(function () { box.style.minHeight = ''; }, 400);
+    runScripts(box, m.uxk); setTimeout(function () { box.style.minHeight = ''; }, 400);
   }
   ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, function (e) { var b = e.target.closest && e.target.closest('.anx-body,#an-main'); if (b) touched.add(b); }, true); });
 

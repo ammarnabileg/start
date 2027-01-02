@@ -37,7 +37,7 @@ $key = (string)($_SESSION['xl_key'] ?? ''); unset($_SESSION['xl_key']);
 render(t('دخول الشركات من أنظمتها'), 'admin_links', function () use ($sys, $links, $key) {
     $wait = array_filter($links, function ($l) { return $l['status'] === 'pending'; }); $rest = array_filter($links, function ($l) { return $l['status'] !== 'pending'; }); ?>
     <header class="ui-head"><div><h1><?= e(t('دخول الشركات من أنظمتها')) ?></h1><p><?= e(t('يفتح مستخدمو الشركة مساحتهم هنا من نظامهم بوصول كامل حسب أدوارهم. لا تعمل أي شركة قبل موافقتك.')) ?></p></div></header>
-    <?php if ($key !== ''): ?><div class="card p-4 mb-5 border border-emerald-200" role="status"><b><?= e(t('مفتاح النظام. انسخه الآن، فلن يظهر مرة أخرى.')) ?></b><input class="input mt-2" dir="ltr" readonly value="<?= e($key) ?>" onclick="this.select()" aria-label="<?= e(t('مفتاح النظام')) ?>"></div><?php endif; ?>
+    <?php if ($key !== ''): ?><div class="card p-4 mb-5 border border-emerald-200" role="status"><b><?= e(t('مفتاح النظام. انسخه الآن، فلن يظهر مرة أخرى.')) ?></b><input class="input mt-2" dir="ltr" readonly value="<?= e($key) ?>" data-ux="select" aria-label="<?= e(t('مفتاح النظام')) ?>"></div><?php endif; ?>
     <section class="card p-5 mb-5"><h2 class="font-bold text-ink-900 mb-3"><?= e(t('طلبات بانتظار موافقتك')) ?> <span class="badge"><?= count($wait) ?></span></h2>
       <?php if (!$wait): ?><p class="text-sm text-ink-500"><?= e(t('لا طلبات الآن.')) ?></p><?php endif; ?>
       <?php foreach ($wait as $l): $r = json_decode((string)$l['request'], true) ?: []; $o = (array)($r['owner'] ?? []); $new = !$l['workspace_id']; ?>
@@ -68,7 +68,7 @@ render(t('دخول الشركات من أنظمتها'), 'admin_links', function
           <?= admin_password_field('xlp' . $i) ?>
           <div class="flex flex-wrap gap-2"><button class="btn-primary" name="action" value="save"<?= $s && (int)$s['active'] && (int)$s['n'] ? ' data-off="' . e(t('إيقاف هذا النظام؟ يخرج فورًا كل من دخل منه في %s من الشركات.', (int)$s['n'])) . '"' : '' ?>><?= e($s ? t('حفظ') : t('إضافة وإصدار المفتاح')) ?></button><?php if ($s): ?><button class="btn-ghost" name="action" value="rotate" data-confirm-danger data-confirm="<?= e(t('إصدار مفتاح جديد؟ يتوقف المفتاح القديم فورًا.')) ?>"><?= e(t('إصدار مفتاح جديد')) ?></button><?php if (!(int)$s['n_all']): ?><button class="btn-ghost text-rose-700" name="action" value="delete" data-confirm-danger data-confirm="<?= e(t('حذف النظام «%s»؟ يتوقف مفتاحه فورًا، ولا يمكن التراجع.', $s['name'])) ?>"><?= e(t('حذف')) ?></button><?php endif; ?><?php endif; ?></div></form></details>
       <?php endforeach; ?></section>
-<script>
+<script<?= csp_nz() ?>>
 (function () { var f = document.getElementById('xl-f'); if (!f) return; var q = f.querySelector('input'), s = f.querySelector('select'), N = function (x) { return window.arNorm(x); };
   function go() { var v = N(q.value.trim()), n = 0; document.querySelectorAll('.xl-u[data-q]').forEach(function (r) { var ok = (!v || N(r.dataset.q).indexOf(v) >= 0) && (!s.value || r.dataset.on === s.value); r.style.display = ok ? '' : 'none'; if (ok) n++; }); f.querySelector('[role=status]').textContent = n; document.getElementById('xl-none').hidden = n > 0; }
   q.addEventListener('input', go); s.addEventListener('change', go); })();

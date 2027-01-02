@@ -16,6 +16,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_str($_POST, 'action', 20) === 'm
     if (!can('settings.manage')) { flash('error', t('ليست لديك صلاحية.')); redirect(url('settings')); }
     $po = in_str($_POST, 'on', 1) === '1'; save_setting('mail_pull_' . $wid, $po ? '1' : '0'); log_activity('settings.update', 'mail pull: ' . ($po ? 'on' : 'off')); flash('success', $po ? t('فُعّل الربط بالسحب. يظهر زره في صفحة البريد لمن له الصلاحية.') : t('أُوقف الربط بالسحب.')); redirect(url('settings') . '#stx-pull');
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_str($_POST, 'action', 20) === 'tfa_ws') { // للمالك وحده، وبعد أن يفعّله لنفسه: فلا يُغلق شركته على نفسه
+    $tu = (int)current_user()['id']; $ton = in_str($_POST, 'on', 1) === '1'; $td = (int)in_str($_POST, 'days', 3);
+    if (!is_ws_owner() || (defined('DEMO_MODE') && DEMO_MODE)) flash('error', t('ليست لديك صلاحية.'));
+    elseif ($ton && !tfa_both($tu)) flash('error', t('فعّل التحقق بخطوتين في حسابك أولًا، ثم ألزم به فريقك.'));
+    elseif ($ton && !in_array($td, TFA_GRACE, true)) flash('error', t('اختر مهلة من القائمة.'));
+    else {
+        save_setting('tfa_ws_' . $wid, $ton ? json_encode(['until' => time() + $td * 86400, 'by' => $tu, 'at' => time()]) : ''); log_activity('settings.update', 'team 2fa: ' . ($ton ? 'on, ' . $td . 'd' : 'off'));
+        flash('success', $ton ? t('فُعّل الإلزام. يرى كل عضو لم يفعّل التحقق تنبيهًا بالموعد حتى تنتهي المهلة.') : t('أُوقف الإلزام. يبقى التحقق مفعّلًا عند من فعّله.'));
+    }
+    redirect(url('settings') . '#stx-tfa');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $errs = [];
     $name = trim(preg_replace('/\s+/u', ' ', (string)($_POST['ws_name'] ?? '')));
@@ -96,7 +107,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
       <a href="#stx-geo"><?= ui_icon('globe', 'w-4 h-4') ?><?= e(t('الدولة والتوقيت')) ?></a>
       <a href="#stx-mod"><?= ui_icon('grid', 'w-4 h-4') ?><?= e(t('الأقسام')) ?></a>
       <a href="#stx-pull"><?= ui_icon('mail', 'w-4 h-4') ?><?= e(t('الربط بالسحب')) ?></a>
-      <?php if (is_ws_owner()): ?><a href="#stx-xl"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('الدخول من نظام آخر')) ?></a><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
+      <?php if (is_ws_owner()): ?><?php if (!(defined('DEMO_MODE') && DEMO_MODE)): ?><a href="#stx-tfa"><?= ui_icon('lock', 'w-4 h-4') ?><?= e(t('التحقق بخطوتين')) ?></a><?php endif; ?><a href="#stx-xl"><?= ui_icon('link', 'w-4 h-4') ?><?= e(t('الدخول من نظام آخر')) ?></a><a href="#stx-own"><?= ui_icon('users', 'w-4 h-4') ?><?= e(t('إدارة الشركة')) ?></a><?php endif; ?>
     </nav>
     <form method="post" id="st-form" data-fx-reload class="stx-main space-y-5 pb-24">
       <?= csrf_field() ?>
@@ -147,7 +158,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
         <div id="cty-prev" class="rounded-2xl bg-brand-50 border border-brand-100 p-4 text-sm"></div>
       </div>
       <?= js_shared('CTY', array_map(function ($c) { return ['code' => $c['cur'], 'rg' => $c['region'], 'dial' => $c['dial'], 'q' => mb_strtolower($c['ar'] . ' ' . $c['en'] . ' ' . $c['cur'] . ' ' . $c['dial']), 'name' => lang() === 'ar' ? $c['ar'] : $c['en'], 'flag' => $c['flag'], 'tz' => $c['tz'], 'cur' => (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']) === $c['cur'] ? $c['cur'] : $c['cur'] . ' · ' . (lang() === 'ar' ? $c['cur_ar'] : $c['cur_en']), 'phone' => $c['area_en'] === '' ? $c['dial'] . ' …' : $c['phone'], 'city' => implode(lang() === 'ar' ? '، ' : ', ', array_filter(lang() === 'ar' ? [$c['city_ar'], $c['area_ar']] : [$c['city_en'], $c['area_en']])), 'pay' => lang() === 'ar' ? $c['pay_ar'] : $c['pay_en'], 'wk' => $c['weekend'], 'dia' => lang() === 'ar' ? $c['dialect_ar'] : $c['dialect_en']]; }, $cs)) ?>
-      <script>
+      <script<?= csp_nz() ?>>
       (function () {
         var C = window.CTY; // بيانات الدول ملف محفوظ في المتصفح
         var L = <?= json_encode(['cur' => t('العملة'), 'phone' => t('صيغة رقم الهاتف'), 'city' => t('مثال للمدينة'), 'pay' => t('طرق الدفع الشائعة'), 'wk' => t('الإجازة الأسبوعية'), 'dia' => t('اللهجة المحلية'), 'tz' => t('المنطقة الزمنية'), 'title' => t('كده هتبان الأمثلة'), 'tzSet' => t('غُيّرت المنطقة الزمنية إلى %s لتوافق الدولة.'), 'infer' => t('غير محددة: تُستنتج من المنطقة الزمنية'), 'pick' => t('اختر الدولة'), 'days' => ['sat' => t('السبت'), 'sun' => t('الأحد'), 'mon' => t('الاثنين'), 'tue' => t('الثلاثاء'), 'wed' => t('الأربعاء'), 'thu' => t('الخميس'), 'fri' => t('الجمعة')]], JSON_UNESCAPED_UNICODE) ?>;
@@ -225,7 +236,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
             <?php if (!$tzBad): ?><option value="<?= e($cur) ?>" selected><?= e($zl[$cur]) ?></option><?php endif; ?>
           </select>
           <?= js_shared('TZL', ['l' => $zg]) /* القائمة في ملف محفوظ مشترك بين الشركات */ ?>
-          <script>(function () {
+          <script<?= csp_nz() ?>>(function () {
             var s = document.getElementById('st-tz'), me = <?= json_encode($tzBad ? '' : $cur) ?>, cc = <?= json_encode($cur_c0) ?>, G = <?= json_encode([t('توقيت دولتك'), t('الدول العربية'), t('بقية العالم')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, g = [[], [], []];
             if (!window.TZL) return; TZL.l.forEach(function (z) { g[z[3] && z[3] === cc ? 0 : (z[4] ? 1 : 2)].push(z); });
             if (me) s.remove(s.options.length - 1); // يعود في مكانه من القائمة
@@ -238,7 +249,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
           <div id="st-date" class="text-[11px] opacity-70"></div>
         </div>
       </div>
-      <script>
+      <script<?= csp_nz() ?>>
       (function () { // البحث لا يمس القائمة نفسها: لا تتغير المنطقة إلا باختيار نتيجة
         var q = document.getElementById('tz-q'), box = document.getElementById('tz-list'), s = document.querySelector('select[name=timezone]'), at = -1, NONE = <?= json_encode(t('لا توجد منطقة بهذا الاسم.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
         if (!q || !s) return;
@@ -302,9 +313,17 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
     <?php $po = mpl_on((int)ws('id')); ?><section class="card p-6 stx-sec stx-xl" id="stx-pull"><form method="post" class="flex flex-wrap items-center gap-4"><?= csrf_field() ?><input type="hidden" name="action" value="mail_pull"><input type="hidden" name="on" value="<?= $po ? '0' : '1' ?>">
       <div class="flex-1 min-w-[240px]"><h2 class="font-bold text-ink-900 mb-1"><?= e(t('الربط بالسحب')) ?> <span class="text-xs font-medium <?= $po ? 'text-brand-700' : 'text-ink-500' ?>">(<?= e($po ? t('مفعّل') : t('متوقف')) ?>)</span></h2><p class="text-xs text-ink-600 leading-6"><?= e(t('زر في صفحة البريد يجمع أشخاص الموردين والشركات المستهدفة من الرسائل، ثم يعرضهم للمراجعة قبل الإضافة. لا يقرأ أحد بريد زميله.')) ?><?php if (can('team.manage')): ?> <a class="link" href="<?= e(url('team')) ?>"><?= e(t('حدّد من يستخدمه من أدوار الفريق')) ?></a><?php endif; ?></p></div>
       <button class="<?= $po ? 'btn-ghost' : 'btn-primary' ?>"><?= e($po ? t('إيقاف') : t('تفعيل')) ?></button></form></section>
+    <?php if (is_ws_owner() && !(defined('DEMO_MODE') && DEMO_MODE)): $tw = tfa_ws((int)ws('id')); $tmiss = tfa_missing((int)ws('id')); $tall = count(ws_members((int)ws('id'))); ?>
+    <section class="card p-6 stx-sec stx-xl" id="stx-tfa"><form method="post" class="space-y-3" data-confirm="<?= e($tw ? t('إيقاف إلزام الفريق بالتحقق بخطوتين؟') : t('إلزام كل الفريق بالتحقق بخطوتين؟ بعد المهلة لا تُفتح الشركة لمن لم يفعّله.')) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="tfa_ws"><input type="hidden" name="on" value="<?= $tw ? '0' : '1' ?>">
+      <div><h2 class="font-bold text-ink-900 mb-1"><?= e(t('إلزام الفريق بالتحقق بخطوتين')) ?> <span class="text-xs font-medium <?= $tw ? 'text-brand-700' : 'text-ink-500' ?>">(<?= e($tw ? t('مفعّل') : t('متوقف')) ?>)</span></h2>
+        <p class="text-xs text-ink-600 leading-6"><?= e($tw ? (time() >= (int)$tw['until'] ? t('انتهت المهلة. لا تُفتح الشركة إلا لمن فعّل التحقق بخطوتين.') : t('تنتهي المهلة في %s، وبعدها لا تُفتح الشركة لمن لم يفعّله.', "\u{2066}" . fmt_date(gmdate('Y-m-d H:i:s', (int)$tw['until']) . 'Z', 'd/m/Y h:i A') . "\u{2069}")) : t('يدخل كل عضو بكلمة المرور ورمز من هاتفه معًا، فلا تكفي كلمة مرور مسروقة للوصول إلى رسائل عملائك.')) ?></p></div>
+      <p class="text-sm text-ink-700"><?= e(t('فعّله من الفريق: %s من %s', $tall - count($tmiss), $tall)) ?></p>
+      <?php if ($tmiss): ?><p class="text-xs text-ink-600 leading-6"><?= e(t('لم يفعّله بعد:')) ?> <?php foreach (array_slice($tmiss, 0, 12) as $tn): ?><bdi class="inline-block rounded-full bg-ink-100 text-ink-700 px-2.5 py-0.5 me-1 mb-1"><?= e($tn) ?></bdi><?php endforeach; ?><?= count($tmiss) > 12 ? e(t('و%s غيرهم', count($tmiss) - 12)) : '' ?></p><?php endif; ?>
+      <div class="flex flex-wrap items-end gap-3"><?php if (!$tw && tfa_both((int)current_user()['id'])): ?><label class="block"><span class="label"><?= e(t('المهلة قبل التطبيق')) ?></span><select name="days" class="input"><?php foreach (TFA_GRACE as $td): ?><option value="<?= $td ?>" <?= $td === 7 ? 'selected' : '' ?>><?= e($td <= 10 ? t('%s أيام', $td) : t('%s يومًا', $td)) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+        <?php if (!$tw && !tfa_both((int)current_user()['id'])): ?><a class="btn-primary" href="<?= e(url('account')) ?>#acx-2fa"><?= e(t('فعّله في حسابك أولًا')) ?></a><?php else: ?><button class="<?= $tw ? 'btn-ghost' : 'btn-primary' ?>"><?= e($tw ? t('إيقاف الإلزام') : t('إلزام الفريق')) ?></button><?php endif; ?></div></form></section><?php endif; ?>
     <?php if (is_ws_owner()) require __DIR__ . '/../views/xl_settings.php'; ?>
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var nav = document.getElementById('stx-nav'), L = [].slice.call(nav.querySelectorAll('a'));
       L.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); var t = document.querySelector(a.getAttribute('href')); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 90, behavior: 'smooth' }); history.replaceState(null, '', a.getAttribute('href')); }); });
@@ -312,7 +331,7 @@ render(t('الإعدادات العامة'), 'settings', function () use ($old, 
       document.querySelectorAll('.stx-sec').forEach(function (s) { io.observe(s); });
     })();
     </script>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var f = document.getElementById('st-form'), bar = document.getElementById('st-bar'), init = new FormData(f), sending = false, pass = false, c0 = f.querySelector('[name=country]').value, tz0 = f.querySelector('select[name=timezone]').value;
       var ASK = <?= json_encode(['off' => t('سيتوقف: %s. تختفي صفحاته من القائمة وتتوقف مهامه التلقائية، ولا تُحذف أي بيانات.'), 'on' => t('ستُفعَّل: %s. تظهر صفحاتها للفريق وتعمل مهامها التلقائية.'), 'tz' => t('ستصبح المنطقة الزمنية %s. تُعرض المواعيد بها، فراجع مواعيد المنشورات المجدولة بعد الحفظ.'), 'go' => t('هل تريد الحفظ؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;

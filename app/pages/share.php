@@ -15,7 +15,7 @@ $inShare = function (array $r) use ($base, $only) { if ($only !== null) return e
 if (isset($_GET['file'])) {
     $r = media_get($wid, (int)in_str($_GET, 'file', 12));
     if (!$r || !$inShare($r)) media_msg_page(404, t('هذا الملف لم يعد متاحًا في الرابط.'));
-    $p = isset($_GET['thumb']) ? media_thumb_path($wid, $r) : media_file_path($wid, $r);
+    $p = isset($_GET['thumb']) ? media_thumb_path($wid, $r) : (!$sh['allow_download'] ? media_view_path($wid, $r) : media_clean_path($wid, $r));
     if (!is_file($p)) media_msg_page(404, t('هذا الملف لم يعد متاحًا في الرابط.'));
     $doc = media_kind($r['mime']) === 'doc' && $r['mime'] !== 'application/pdf';
     if ($doc && !$sh['allow_download']) media_msg_page(403, t('صاحب الرابط أتاح العرض فقط، وهذا النوع من الملفات لا يُعرض في المتصفح.'));
@@ -36,7 +36,8 @@ if (isset($_GET['zip'])) {
     if (throttle_count('zip', client_ip(), 60) >= 10) media_msg_page(429, t('محاولات كثيرة. حاول بعد ساعة.')); throttle_hit('zip', client_ip());
     if ((int)$sum['s'] > $zipMax) media_msg_page(422, t('حجم الملفات %s، والحد الأقصى للتحميل دفعة واحدة %s. نزّلها على دفعات أصغر.', media_fmt_size((int)$sum['s']), media_fmt_size($zipMax)));
     $st = db()->prepare("SELECT * FROM media_files WHERE $where ORDER BY folder, id"); $st->execute($args);
-    $plan = media_zip_plan($wid, $st->fetchAll(), $zipMax, $base); if ($plan['error'] !== '') media_msg_page(422, $plan['error']);
+    $plan = media_zip_plan($wid, $st->fetchAll(), $zipMax, $base, true); if ($plan['error'] !== '') media_msg_page(422, $plan['error']);
+    try { db()->prepare("INSERT INTO activity_log (user_id, workspace_id, action, details) VALUES (NULL, ?, 'media.share_zip', ?)")->execute([$wid, note_list([$base !== '' ? note_raw($base) : note('ملفات مشتركة'), ': ' . count($plan['files'])], '')]); } catch (Throwable $e) { error_log('share zip log: ' . $e->getMessage()); }
     media_zip_send($plan, $base !== '' ? (trim((string)preg_replace('/[^\w\-]+/', '_', basename($base)), '_') ?: 'files') : 'files');
 }
 $per = 60; $pages = max(1, (int)ceil($total / $per)); $pn = max(1, min($pages, (int)in_str($_GET, 'pn', 6)));
@@ -50,7 +51,7 @@ $wsName = (string)$wsRow['name'];
 $title = $base !== '' ? basename($base) : t('ملفات مشتركة');
 $u = function (array $q) use ($tok) { return url('share', ['t' => $tok] + $q); };
 $groups = []; foreach ($files as $r) { $rel = $only !== null ? '' : ($base !== '' ? ltrim(substr((string)$r['folder'], strlen($base)), '/') : (string)$r['folder']); $groups[$rel][] = $r; }
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" . csp_nonce() . "'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <?= html_open() ?>
 <head><meta name="robots" content="noindex,nofollow">

@@ -25,11 +25,12 @@ function ps_repost(Zernio $z, string $id, DateTime $dt): string
     return (string)(ps_create($z, $copy)['post']['_id'] ?? '');
 }
 
-/** حذف ما يخص منشورًا محذوفًا في قاعدتنا */
-function ps_forget(string $id): void
+/** حذف ما يخص منشورًا محذوفًا في قاعدتنا. يرجع عدد منشورات الخطط التي عادت مسودات */
+function ps_forget(string $id): int
 {
-    try { cpl_post_gone($id); } catch (Throwable $e) { error_log('post gone: ' . $e->getMessage()); }
+    $n = 0; try { $n = cpl_post_gone($id); } catch (Throwable $e) { error_log('post gone: ' . $e->getMessage()); }
     foreach (['post_tags', 'post_notes', 'post_evergreen'] as $tb) { try { db()->prepare("DELETE FROM $tb WHERE workspace_id = ? AND post_id = ?")->execute([(int)ws('id'), $id]); } catch (Throwable $e) {} }
+    return $n;
 }
 /** كل المنشورات حتى 2000 (للترتيب والبحث وقيد الحسابات): الصفحات تُجلب معًا. يُرجع [القائمة، الإجمالي لدى الخدمة] */
 function ps_fetch_all(Zernio $z, string $status, string $by): array
@@ -215,9 +216,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             $f = preg_match($hm, (string)($r['from'] ?? '')) ? $r['from'] : ''; $t2 = preg_match($hm, (string)($r['to'] ?? '')) ? $r['to'] : '';
             if ($d && $f !== '' && $t2 !== '' && $f !== $t2) $rules[] = ['days' => $d, 'from' => $f, 'to' => $t2];
         }
+        $bq = []; if ($rules && ($zq = zernio_or_null())) { save_setting('ps_blackout_' . $wid, json_encode(array_slice($rules, 0, 10))); try { foreach (pub_queue_choices(pub_queues($zq, (string)current_profile_id($zq))) as $q1) if ($q1['blk']) $bq[] = t('«%s» (%s)', $q1['n'], $q1['blk']); } catch (Throwable $e) { error_log('blackout queues: ' . $e->getMessage()); } } // الطابور لا يتخطى الأوقات الممنوعة: ننبّه
         $inN = count((array)json_decode((string)($_POST['rules'] ?? '[]'), true)); $rules = array_slice($rules, 0, 10);
         save_setting('ps_blackout_' . $wid, json_encode($rules)); log_activity('settings.update', 'post blackout rules: ' . count($rules));
-        exit(json_encode(['ok' => true, 'rules' => $rules, 'note' => $inN > count($rules) ? t('حُفظت %s قاعدة من %s. لا تُحفظ قاعدة بلا يوم، أو بوقت غير صحيح، أو تتساوى بدايتها ونهايتها، ولا ما زاد على 10.', count($rules), $inN) : ''], JSON_UNESCAPED_UNICODE));
+        exit(json_encode(['ok' => true, 'rules' => $rules, 'note' => trim(($bq ? t('في هذه الطوابير مواعيد تقع في الأوقات الممنوعة، وستُنشر فيها ما لم تغيّرها: %s.', implode('، ', $bq)) . ' ' : '') . ($inN > count($rules) ? t('حُفظت %s قاعدة من %s. لا تُحفظ قاعدة بلا يوم، أو بوقت غير صحيح، أو تتساوى بدايتها ونهايتها، ولا ما زاد على 10.', count($rules), $inN) : ''))], JSON_UNESCAPED_UNICODE));
     }
     $id = preg_replace('/[^\w-]/', '', (string)($_POST['id'] ?? '')); $every = max(0, min(365, (int)($_POST['every'] ?? 0)));
     if ($id === '') exit(json_encode(['ok' => false], JSON_UNESCAPED_UNICODE));
@@ -235,11 +237,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'week_
     header('Content-Type: application/json; charset=utf-8');
     if (!can('ai.use') || !can('posts.create') || !ai_connection()) exit(json_encode(['ok' => false, 'error' => t('مالكش صلاحية استخدام الذكاء الاصطناعي.')], JSON_UNESCAPED_UNICODE));
     try {
-        $kb = function_exists('kb_compile') ? mb_substr(kb_compile((int)ws('id'), 'خدمات منتجات عروض جمهور'), 0, 3500) : '';
+        $kb = function_exists('kb_compile') ? mb_substr(kb_split_docs(kb_compile((int)ws('id'), 'خدمات منتجات عروض جمهور'))[0], 0, 3500) : ''; // الملفات المرفوعة تُضاف داخل حدودها في ai_with_kb بكلمات الطلب نفسها
         $se = function_exists('ps_seasons') ? implode('، ', array_map(function ($x) { return $x['n'] . ' ' . $x['d']; }, ps_seasons(date('Y-m-d'), date('Y-m-d', strtotime('+14 days'))))) : '';
         $sys = 'WEEK_IDEAS_JSON. أنت مخطط محتوى سوشيال ميديا. اكتب 7 أفكار منشورات لأسبوع واحد (فكرة لكل يوم) لنفس الشركة، متنوعة: تعليمي، شرح خدمة، سؤال للتفاعل، خلف الكواليس، نصيحة، خطأ شائع، دعوة للتواصل. اذكر عرضًا فقط إن كان موجودًا في معلومات الشركة. لا تخترع قصة عميل ولا شهادة ولا خصمًا ولا سعرًا ولا رقمًا غير مذكور في معلومات الشركة أو في الطلب. '
             . 'لكل فكرة: عنوان قصير ومسودة منشور 2-4 سطور بنفس لغة ولهجة الشركة. أعد JSON فقط: {"ideas":[{"t":"...","b":"..."}]}' . ai_country_note();
-        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
+        $r = ai_chat([['role' => 'system', 'content' => $sys], ['role' => 'user', 'content' => "معلومات الشركة:\n" . ($kb ?: '(لا يوجد)') . "\nنبحث عن: خدمات منتجات عروض جمهور" . ($se ? "\nمناسبات قريبة: " . $se : '')]], 1800, 'compose');
         $txt = (string)$r['text']; if (preg_match('/\{.*\}/s', $txt, $m)) $txt = $m[0];
         $ideas = array_values(array_filter(array_map(function ($x) { return is_array($x) ? ['t' => mb_substr(trim((string)($x['t'] ?? '')), 0, 120), 'b' => mb_substr(trim((string)($x['b'] ?? '')), 0, 1500)] : null; }, (array)(json_decode($txt, true)['ideas'] ?? [])), function ($x) { return $x && $x['b'] !== ''; }));
         if (!$ideas) throw new ZernioException(t('لم يكن الرد بالشكل المتوقع، حاول مرة أخرى.'));
@@ -308,7 +310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
             if ($op === 'resched') {
                 $dt = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
                 if (!$dt || $dt < new DateTime('now', $tz)) throw new ZernioException(t('وقت النشر لازم يكون في المستقبل.'));
-                ps_reschedule($z, $id, $dt); log_activity('post.reschedule', $id);
+                ps_reschedule($z, $id, $dt); ps_log_edit('post.reschedule', $id, $p, (string)($p['content'] ?? ''), ps_utc($dt));
             } elseif ($op === 'shift') {
                 $n = max(-365, min(365, (int)($_POST['n'] ?? 1))); $u = ($_POST['unit'] ?? 'd') === 'h' ? 'hour' : 'day';
                 if (empty($p['scheduledFor'])) throw new ZernioException(t('هذا المنشور غير مجدول.'));
@@ -316,7 +318,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 if (!ps_same_time($was, new DateTime((string)$p['scheduledFor']))) throw new ZernioException(t('تغيّر موعد هذا المنشور بعد أن فتحت الصفحة. حدّث الصفحة ثم أعد التأجيل إن لزم.'));
                 $dt = new DateTime((string)$p['scheduledFor']); $dt->setTimezone($tz); $dt->modify(($n >= 0 ? '+' : '') . $n . ' ' . $u);
                 if ($dt < new DateTime('now', $tz)) throw new ZernioException(t('الموعد الجديد سيكون قد مضى.'));
-                ps_reschedule($z, $id, $dt); log_activity('post.shift', $id . ' ' . $n . $u);
+                ps_reschedule($z, $id, $dt); ps_log_edit('post.shift', $id, $p, (string)($p['content'] ?? ''), ps_utc($dt));
             } elseif ($op === 'replace') {
                 $find = (string)($_POST['find'] ?? ''); $repl = (string)($_POST['repl'] ?? '');
                 if (trim($find) === '') throw new ZernioException(t('اكتب الكلمة التي تبحث عنها.'));
@@ -334,7 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $payload = ['content' => $new, 'platforms' => $pls, 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
-                pub_update_post($z, $id, $payload); log_activity('post.replace', $id . ' x' . $n);
+                pub_update_post($z, $id, $payload, $p); log_activity('post.replace', $id . ' x' . $n);
             } elseif ($op === 'text') {
                 $txt = trim((string)($_POST['content'] ?? ''));
                 if ($txt === '') throw new ZernioException(t('النص مينفعش يكون فاضي.'));
@@ -346,7 +348,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
                 $payload = ['content' => $txt, 'platforms' => $pls, 'timezone' => site_timezone()];
                 if (!empty($p['scheduledFor'])) { $payload['scheduledFor'] = ps_utc(new DateTime((string)$p['scheduledFor'])); } // نفس الميعاد بالظبط (UTC)
                 if ($m = ps_media($p)) $payload['mediaItems'] = $m;
-                pub_update_post($z, $id, $payload); log_activity('post.update', $id);
+                pub_update_post($z, $id, $payload, $p); ps_log_edit('post.update', $id, $p, $txt);
             } elseif ($op === 'repost') {
                 if (!can('posts.create')) throw new ZernioException(t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.'));
                 $base = DateTime::createFromFormat('Y-m-d\TH:i', (string)($_POST['when'] ?? ''), $tz);
@@ -392,14 +394,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && in_array($_POST['action'] ?? 
         if ($json) { header('Content-Type: application/json'); http_response_code(403); exit(json_encode(['error' => t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')], JSON_UNESCAPED_UNICODE)); }
         flash('error', t('مالكش صلاحية تفتح الصفحة دي. اطلبها من صاحب الشركة.')); redirect(url('posts'));
     }
-    $ok = []; $fail = [];
-    foreach ($ids as $id) {
+    $ok = []; $fail = []; $back = 0; @ignore_user_abort(true);
+    foreach ($ids as $id) { @set_time_limit(90); $lk = false;
         if (!preg_match('/^[\w-]{1,64}$/', $id)) { $fail[$id === '' ? '-' : $id] = t('المنشور غير موجود في هذه الشركة.'); continue; }
-        try { ps_own($z, $id); $z->deletePost($id); log_activity('post.delete', $id); $ok[] = $id; ps_forget($id); }
-        catch (Throwable $ex) { if ($ex instanceof ZernioException && (int)$ex->status === 404 && !isset($fail[$id])) { ps_forget($id); } $fail[$id] = ps_err_w($ex); }
+        try { if (!($lk = ps_lock('post:' . $id))) throw new ZernioException(t('هذا المنشور قيد عملية أخرى الآن. انتظر لحظات ثم حدّث الصفحة.'));
+            ps_own($z, $id); $z->deletePost($id); log_activity('post.delete', $id); $ok[] = $id; $back += ps_forget($id); }
+        catch (Throwable $ex) { if ($ex instanceof ZernioException && (int)$ex->status === 404 && !isset($fail[$id])) { $back += ps_forget($id); } $fail[$id] = ps_err_w($ex); }
+        finally { if ($lk) ps_unlock('post:' . $id); }
     }
-    if ($json) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => $ok, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE)); }
-    $fail ? flash('error', reset($fail)) : flash('success', t('تم حذف المنشور.'));
+    if ($json) { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => $ok, 'back' => $back, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE)); }
+    $fail ? flash('error', reset($fail)) : flash('success', t('تم حذف المنشور.') . ($back ? ' ' . t('عاد إلى خطته مسودة: %s.', $back) : ''));
     redirect(url('posts', array_filter(['status' => (string)($_GET['status'] ?? ''), 'view' => (string)($_GET['view'] ?? ''), 'sort' => (string)($_GET['sort'] ?? ''), 'q' => (string)($_GET['q'] ?? ''), 'n' => (int)($_GET['n'] ?? 0) > 1 ? (int)$_GET['n'] : ''])));
 }
 
@@ -410,11 +414,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
     @set_time_limit(300); @ignore_user_abort(true);
     // ما تعذّر حذفه في نداء سابق يُتخطى، فلا يقف الحذف عنده وتبقى البقية
     $skip = array_fill_keys(array_slice(array_map('strval', (array)($_POST['skip'] ?? [])), 0, 2000), 1); $todo = []; $left = 0; $locked = 0;
+    $pg0 = max(1, min(1000, (int)($_POST['pg'] ?? 1))); $next = 0; $lk0 = 0; // نبدأ من أول صفحة فيها ما يُحذف: ما قبلها مقفل أو متعذّر وعُدّ من قبل
     try {
-        for ($pg = 1; $pg <= 40; $pg++) {
+        for ($pg = $pg0; $pg < $pg0 + 40; $pg++) { if (!$todo) { $next = $pg; $lk0 = $locked; }
             $l = (array)($z->posts(['status' => 'scheduled', 'limit' => 100, 'page' => $pg, 'sortBy' => 'scheduled-asc', 'profileId' => zernio_profile()])['posts'] ?? []); if (!$l) break;
             foreach ($l as $p) { $id = (string)($p['_id'] ?? ''); if (!preg_match('/^[\w-]{1,64}$/', $id) || isset($skip[$id])) continue; if (!ps_allowed($p, true)) { $locked++; continue; } if (count($todo) < 40) $todo[$id] = 1; else { $left++; break 2; } }
             if (count($l) < 100 && !(method_exists($z, 'isMulti') && $z->isMulti())) break;
+            if ($pg === $pg0 + 39) $left++; // بقيت صفحات لم تُقرأ
         }
     } catch (Throwable $ex) {
         exit(json_encode(['ok' => false, 'error' => ps_err_w($ex), 'ratelimited' => $ex instanceof ZernioException && (int)$ex->status === 429], JSON_UNESCAPED_UNICODE));
@@ -425,7 +431,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $z && ($_POST['action'] ?? '') === 
         catch (ZernioException $ex) { if ((int)$ex->status === 429) { $rl = true; break; } if ((int)$ex->status === 404) { ps_forget($id); } $fail[$id] = ps_err_w($ex); }
         catch (Throwable $ex) { $fail[$id] = ps_err_w($ex); }
     }
-    exit(json_encode(['ok' => true, 'deleted' => $deleted, 'more' => $rl || $left > 0, 'ratelimited' => $rl, 'locked' => $locked, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE));
+    exit(json_encode(['ok' => true, 'deleted' => $deleted, 'more' => $rl || $left > 0, 'ratelimited' => $rl, 'locked' => $locked, 'pg' => $next ?: $pg0, 'lk' => $lk0, 'failed' => $fail ?: new stdClass()], JSON_UNESCAPED_UNICODE));
 }
 
 $status = (string)($_GET['status'] ?? '');
@@ -439,7 +445,8 @@ $pageNo = max(1, (int)($_GET['n'] ?? 1));
 // الترتيب على كل المنشورات (مش الصفحة الحالية بس): بنجيب الكل (لحد 1000) ونرتب هنا
 $sort = in_array($_GET['sort'] ?? '', ['new', 'old', 'soon', 'late', 'st', 'plat', 'eng', 'rate', 'imp', 'likes', 'cm'], true) ? $_GET['sort'] : '';
 $deep = $q !== '' && !empty($_GET['deep']) && $view === 'list'; // البحث في كل المنشورات لا في المعروض فقط
-$full = $view === 'list' && ($sort !== '' || $deep || acc_allowed() !== null); // هذه الحالات تحتاج القائمة كاملة قبل التقسيم
+$qf = preg_match('/^[\w-]{1,64}$/', in_str($_GET, 'queue', 70)) ? in_str($_GET, 'queue', 70) : ''; $qfN = ''; if ($qf !== '') { $status = 'scheduled'; $view = 'list'; } // منشورات طابور واحد
+$full = $view === 'list' && ($sort !== '' || $qf !== '' || $deep || acc_allowed() !== null); // هذه الحالات تحتاج القائمة كاملة قبل التقسيم
 $capped = 0; $calPartial = false;
 $posts = []; $openP = preg_match('/^[\w-]{1,64}$/', in_str($_GET, 'open', 70)) ? in_str($_GET, 'open', 70) : '';
 $pages = 1;
@@ -460,7 +467,7 @@ if ($z && $fixture && is_file($fixture)) {
     // كل طلبات الصفحة لـ Zernio مع بعض (كانت 7 طلبات ورا بعض = ثواني كتير)
     if (method_exists($z, 'prefetch')) { try {
         $pf = zernio_profile();
-        $mt = $_SESSION['ps_metrics_' . (int)ws('id')] ?? null; $mtFresh = $mt && $mt['t'] > time() - 1800 && !isset($_GET['refresh']);
+        $mt = mi_cache_get('ps_metrics_' . (int)ws('id'), 1800); $mtFresh = $mt && !isset($_GET['refresh']);
         $z->prefetch(array_values(array_filter([
             $view === 'cal' || $full ? null : ['/v1/posts', ['status' => $status ?: null, 'page' => $pageNo, 'limit' => 24, 'sortBy' => $status === 'scheduled' ? 'scheduled-asc' : 'created-desc', 'profileId' => $pf]],
             ['/v1/accounts', ['profileId' => $pf, 'category' => 'social']],
@@ -484,6 +491,7 @@ if ($z && $fixture && is_file($fixture)) {
             if ($full) {
                 [$posts, $allN0] = ps_fetch_all($z, $status, $status === 'scheduled' ? 'scheduled-asc' : 'created-desc'); if ($allN0 > count($posts)) $capped = $allN0;
                 $posts = array_values(array_filter($posts, 'ps_allowed'));
+                if ($qf !== '') { $qz = (string)current_profile_id($z); $qq = pub_queues($z, $qz); $qfD = false; foreach ($qq as $q1) if ((string)$q1['_id'] === $qf) { $qfD = !empty($q1['isDefault']); $qfN = (string)($q1['name'] ?? '') !== '' ? (string)$q1['name'] : t('بلا اسم'); } $qm = pub_queue_members($z, $qz, $qq, false)[$qf] ?? []; $posts = array_values(array_filter($posts, function ($p) use ($qm, $qf, $qfD) { if (isset($qm[(string)($p['_id'] ?? '')])) return true; return !empty($p['queuedFromProfile']) && ((string)($p['queueId'] ?? '') === $qf || (empty($p['queueId']) && $qfD)); /* منشور على أكثر من اتصال: رقمه رقم أول جزء */ })); }
                 if ($deep) { $ql = mb_strtolower($q); $posts = array_values(array_filter($posts, function ($p) use ($ql) { return mb_strpos(mb_strtolower((string)($p['content'] ?? '')), $ql) !== false; })); }
                 $r = ['pagination' => ['pages' => 1, 'total' => count($posts)]];
             } else
@@ -505,10 +513,10 @@ $apiRows = [];
 if ($fxa && is_file($fxa)) $apiRows = (array)(json_decode((string)file_get_contents($fxa), true)['posts'] ?? []);
 elseif ($z && !$apiError && module_enabled('analytics') && can('analytics.view') && function_exists('an_posts')) {
     $perfSort = in_array($sort, ['eng', 'rate', 'imp', 'likes', 'cm'], true); $ck = 'ps_metrics_' . (int)ws('id') . ($perfSort ? '_5' : ''); // الترتيب بالأداء يحتاج أرقامًا أقدم من آخر 100
-    if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 1800 && !isset($_GET['refresh'])) $apiRows = $_SESSION[$ck]['d']; // أرقام التفاعل (فيها X وهي الأغلى): نص ساعة
+    if (!isset($_GET['refresh']) && is_array($mc = mi_cache_get($ck, 1800))) $apiRows = $mc['d']; // أرقام التفاعل (فيها X وهي الأغلى): نص ساعة
     else {
-        try { for ($ap = 1; $ap <= ($perfSort ? 5 : 1); $ap++) { $ar = (array)(an_posts($z, ['limit' => 100, 'page' => $ap, 'sortBy' => 'date', 'order' => 'desc', 'profileId' => zernio_profile()])['posts'] ?? []); $apiRows = array_merge($apiRows, $ar); if (count($ar) < 100) break; } } catch (Throwable $e) {}
-        $_SESSION[$ck] = ['t' => time(), 'd' => array_map(function ($r) { return ['_id' => $r['_id'] ?? '', 'platforms' => array_map(function ($pl) { return ['platformPostId' => $pl['platformPostId'] ?? '']; }, (array)($r['platforms'] ?? [])), 'platformPostId' => $r['platformPostId'] ?? '', 'analytics' => (array)($r['analytics'] ?? [])]; }, $apiRows)];
+        try { for ($ap = 1; $ap <= ($perfSort ? 5 : 1); $ap++) { $ar = (array)(an_posts($z, ['limit' => 100, 'page' => $ap, 'sortBy' => 'date', 'order' => 'desc', 'profileId' => zernio_profile()])['posts'] ?? []); $apiRows = array_merge($apiRows, $ar); if (count($ar) < 100) break; } $mOk = true; } catch (Throwable $e) { $mOk = false; error_log('posts metrics: ' . $e->getMessage()); }
+        if ($mOk) mi_cache_put($ck, ['t' => time(), 'd' => array_map(function ($r) { return ['_id' => $r['_id'] ?? '', 'platforms' => array_map(function ($pl) { return ['platformPostId' => $pl['platformPostId'] ?? '']; }, (array)($r['platforms'] ?? [])), 'platformPostId' => $r['platformPostId'] ?? '', 'analytics' => (array)($r['analytics'] ?? [])]; }, $apiRows)]); // نسخة واحدة للشركة، لا في جلسة كل مستخدم. القراءة الناقصة لا تُحفظ
     }
 }
 $engAll = [];
@@ -555,7 +563,7 @@ if ($z && !$fixture && !$apiError && $view === 'list' && $status === '' && !$dee
 
 if ($z && function_exists('page_wait_done')) page_wait_done('posts', $apiError);
 if ($openP !== '' && $z && $view === 'list' && !in_array($openP, array_column($posts, '_id'), true)) { try { array_unshift($posts, ps_own($z, $openP, false)); } catch (Throwable $e) { flash('error', ps_err($e)); $openP = ''; } } // فتح منشور من إشعار ولو لم يكن في هذه الصفحة
-render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q, $deep, $capped, $noNums, $topCut, $calPartial, $egMap) {
+render(t('المنشورات'), 'posts', function () use ($qf, $qfN, $z, $openP, $posts, $pages, $pageNo, $status, $view, $total, $apiError, $accounts, $counts, $metrics, $tagsMap, $sort, $q, $deep, $capped, $noNums, $topCut, $calPartial, $egMap) {
     $may = function (string $pg) { $pr = page_permission($pg); return $pr === null || can($pr); }; $mk = can('posts.create');
     if (!$z) { no_api_box(); return; }
     if (!empty($z->partial)) echo '<div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm p-3 mb-4">' . e(t('خدمة Zernio مزدحمة الآن ولم تصل كل المنشورات، فالأرقام والتقويم ناقصة مؤقتًا (لم تُحذف). حدّث الصفحة بعد دقيقة.')) . '</div>';
@@ -654,6 +662,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
     <?php endif; ?>
     <?php if ($apiError) { error_box($apiError); return; } ?>
 
+    <?php if ($qf !== ''): ?><p class="text-sm text-ink-700 mb-3" role="status"><?= e($qfN !== '' ? t('المنشورات المنتظرة في الطابور «%s»: %s', $qfN, (int)$total) : t('هذا الطابور غير موجود في شركتك، أو حُذف.')) ?> · <a class="link" href="<?= e(url('posts', ['status' => 'scheduled'])) ?>"><?= e(t('اعرض كل المجدول')) ?></a></p><?php endif; ?>
     <?php if ($deep): ?><p class="text-xs text-ink-600 mb-3"><?= e(t('نتائج البحث في كل المنشورات: %s', (int)$total)) ?> · <a class="link" href="<?= e(url('posts', array_filter(['status' => $status, 'view' => 'list', 'sort' => $sort]))) ?>"><?= e(t('مسح البحث')) ?></a></p><?php endif; ?>
     <?php if ($capped): ?><p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-3"><?= e(t('لدى الشركة منشورات كثيرة (%s)، والنتائج هنا من أول 2000 منها. اختر تبويب حالة لتضييقها.', (int)$capped)) ?></p><?php endif; ?>
     <?php if ($noNums): ?><p class="text-xs text-ink-600 mb-3"><?= e(t('منشورات لا تتوفر أرقام أدائها فوُضعت في الآخر: %s', (int)$noNums)) ?></p><?php endif; ?>
@@ -816,13 +825,13 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         </div>
       </div>
       <?php if ($pageNo < $pages): ?>
-        <div class="text-center mt-6"><button type="button" id="ps-loadmore" data-next="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $pageNo + 1, 'q' => $q, 'deep' => $deep ? 1 : '']))) ?>" data-pages="<?= (int)$pages ?>" data-page="<?= (int)$pageNo ?>" class="btn-ghost"><?= e(t('عرض المزيد')) ?> <span class="text-ink-400 text-xs"><?= e(t('(صفحة %s من %s)', $pageNo + 1, $pages)) ?></span></button></div>
+        <div class="text-center mt-6"><button type="button" id="ps-loadmore" data-next="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $pageNo + 1, 'q' => $q, 'queue' => $qf, 'deep' => $deep ? 1 : '']))) ?>" data-pages="<?= (int)$pages ?>" data-page="<?= (int)$pageNo ?>" class="btn-ghost"><?= e(t('عرض المزيد')) ?> <span class="text-ink-400 text-xs"><?= e(t('(صفحة %s من %s)', $pageNo + 1, $pages)) ?></span></button></div>
       <?php endif; ?>
       <?php if ($pages > 1): ?>
         <div class="ps-pager flex items-center justify-center gap-1 mt-6">
-          <?php if ($pageNo > 1): ?><a class="tb px-3 text-sm" href="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $pageNo - 1, 'q' => $q, 'deep' => $deep ? 1 : '']))) ?>">‹ <?= e(t('السابق')) ?></a><?php endif; ?>
-          <?php for ($i = max(1, $pageNo - 2); $i <= min($pages, $pageNo + 2); $i++): ?><a class="tb w-9 justify-center text-sm <?= $i === $pageNo ? '!bg-brand-600 !text-[#fff]' : '' ?>" href="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $i, 'q' => $q, 'deep' => $deep ? 1 : '']))) ?>"><?= $i ?></a><?php endfor; ?>
-          <?php if ($pageNo < $pages): ?><a class="tb px-3 text-sm" href="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $pageNo + 1, 'q' => $q, 'deep' => $deep ? 1 : '']))) ?>"><?= e(t('التالي')) ?> ›</a><?php endif; ?>
+          <?php if ($pageNo > 1): ?><a class="tb px-3 text-sm" href="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $pageNo - 1, 'q' => $q, 'queue' => $qf, 'deep' => $deep ? 1 : '']))) ?>">‹ <?= e(t('السابق')) ?></a><?php endif; ?>
+          <?php for ($i = max(1, $pageNo - 2); $i <= min($pages, $pageNo + 2); $i++): ?><a class="tb w-9 justify-center text-sm <?= $i === $pageNo ? '!bg-brand-600 !text-[#fff]' : '' ?>" href="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $i, 'q' => $q, 'queue' => $qf, 'deep' => $deep ? 1 : '']))) ?>"><?= $i ?></a><?php endfor; ?>
+          <?php if ($pageNo < $pages): ?><a class="tb px-3 text-sm" href="<?= e(url('posts', array_filter(['view' => 'list', 'status' => $status, 'sort' => $sort, 'n' => $pageNo + 1, 'q' => $q, 'queue' => $qf, 'deep' => $deep ? 1 : '']))) ?>"><?= e(t('التالي')) ?> ›</a><?php endif; ?>
         </div>
       <?php endif; ?>
 
@@ -879,7 +888,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         <summary class="cursor-pointer font-semibold text-ink-800"><?= ui_icon('search', 'w-4 h-4 inline-block align-[-3px]') ?> <?= e(t('تشخيص تغيير المواعيد')) ?> <span class="text-xs text-ink-500 font-normal">(<?= e(t('آخر %s محاولة', count($diagRows))) ?>: <?= e(t('%s نجحت', count(array_filter($diagRows, function ($d) { return !empty($d['ok']); })))) ?>)</span></summary>
         <p class="text-xs text-ink-500 mt-2"><?= e(t('لو تغيير الميعاد مش بيتحفظ، انسخ اللي تحت وابعته للدعم. مفيهوش مفاتيح ولا بيانات سرية.')) ?></p>
         <textarea readonly id="ps-diag-txt" class="input font-mono text-[11px] mt-2" rows="8" dir="ltr"><?= e(json_encode($diagRows, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?></textarea>
-        <button type="button" class="btn-ghost !text-xs mt-2" onclick="var t=document.getElementById('ps-diag-txt');t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value);this.textContent='✓'"><?= e(t('انسخ')) ?></button>
+        <button type="button" class="btn-ghost !text-xs mt-2" data-ux="copy" data-ux-to="#ps-diag-txt"><?= e(t('انسخ')) ?></button>
       </details><?php endif; ?>
     <?php endif; ?>
     <?php
@@ -887,7 +896,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
       $calRange = $view === 'cal' ? [(new DateTime('first day of this month', $tzc2))->modify('-7 day')->format('Y-m-d'), (new DateTime('last day of next month', $tzc2))->modify('+7 day')->format('Y-m-d')] : null;
       if ($view === 'cal' && getenv('UI_FIXTURES')) $calRange = ['2000-01-01', '2000-01-01']; // اختبار: نجبر التحميل بالفترات
     ?>
-    <script>window.PSX = <?= json_encode(['cntLive' => $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'cntUrl' => !$counts && $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'calPref' => json_decode((string)setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), ''), true) ?: null, 'calRange' => $calRange, 'calUrl' => url('posts', array_filter(['ajax' => 'cal', 'status' => $status])), 'calPartial' => $calPartial, 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
+    <script<?= csp_nz() ?>>window.PSX = <?= json_encode(['cntLive' => $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'cntUrl' => !$counts && $z && !$apiError ? url('posts', ['ajax' => 'counts']) : '', 'calPref' => json_decode((string)setting('ps_calpref_' . (int)ws('id') . '_' . (int)(current_user()['id'] ?? 0), ''), true) ?: null, 'calRange' => $calRange, 'calUrl' => url('posts', array_filter(['ajax' => 'cal', 'status' => $status])), 'calPartial' => $calPartial, 'view' => $view, 'weekStart' => in_array('sun', (array)cx('weekend'), true) ? 1 : 6, 'data' => $data, 'tz' => site_timezone(), 'icons' => array_combine(array_keys($plats) ?: [], array_map(function ($p) { return platform_icon($p, 'w-3 h-3'); }, array_keys($plats))) ?: new stdClass(),
       'compose' => $mk ? url('compose') : '', 'more' => $pageNo < $pages || $pageNo > 1, 'deep' => $deep, 'edit' => url('post_edit', ['id' => '__ID__', 'ret' => $editRet]), 'canDel' => can('posts.manage'), 'canDup' => can('posts.create'), 'url' => url('posts'), 'csrf' => csrf_token(), 'calToolsLbl' => t('أدوات التقويم'),
       'posts' => $pdata ?: new stdClass(), 'plab' => array_combine(array_keys($plats) ?: [], array_map('platform_label', array_keys($plats))) ?: new stdClass(),
       'hid' => t('(ومحدد مخفي: %s)'), 'dupAsk' => t('ينتقل النص والحسابات فقط، دون الصور والفيديو. لنسخة كاملة استخدم «نسخة كمسودة». هل تريد المتابعة؟'), 'blackT' => t('مواعيد وقعت في وقت ممنوع: %s. نُفّذ طلبك، ويمكنك تغيير الموعد.'), 'keptT' => t('منشورات فيها نص خاص بحساب لم يتغير: %s'), 'custL' => t('لهذه الحسابات نص خاص يُنشر بدل هذا النص:'), 'custC' => t('استخدم النص الجديد لها أيضًا'), 'pendL' => t('هذه المسودة تنتظر موافقة المدير. وافق عليها أو ارفضها من صفحة «الموافقات».'), 'partDone' => t('توقفت العملية قبل اكتمالها'),
@@ -930,7 +939,7 @@ render(t('المنشورات'), 'posts', function () use ($z, $openP, $posts, $p
         'noSel' => t('حدد منشورات الأول'), 'shiftQ' => t('تأجيل %s منشور بـ %s؟ (المنشورات اللي مش مجدولة هتتجاهل)'), 'retryQ' => t('إعادة محاولة نشر %s منشور؟'), 'whenL' => t('الميعاد'), 'pfL' => t('المنصات'), 'reason' => t('السبب'), 'media' => t('الوسائط'), 'reload' => t('بنحدّث الصفحة…'),
         'st' => ['published' => t('نُشر'), 'failed' => t('فشل'), 'scheduled' => t('مجدول'), 'pending' => t('مستني'), 'publishing' => t('قيد النشر')]],
       'past' => t('من %s'), 'future' => t('بعد %s'), 'min' => t('%s دقيقة'), 'hr' => t('%s ساعة'), 'day' => t('%s يوم'), 'now' => t('الآن'),
-      'del' => t('حذف هذا المنشور نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'delN' => t('حذف المنشورات المحددة (%s) نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
+      'back' => t('عاد إلى خطته مسودة: %s.'), 'del' => t('حذف هذا المنشور نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'delN' => t('حذف المنشورات المحددة (%s) نهائيًّا؟ لا يمكن التراجع عن الحذف.'), 'deleted' => t('تم حذف المنشور.'), 'copied' => t('اتنسخ'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'),
       'purge' => ['bad' => t('اكتب الكلمة المطلوبة كما هي للتأكيد.'), 'ok' => t('حذف كل المجدول'), 'cancel' => t('إلغاء'), 'q' => t('هيتمسح كل المنشورات المجدولة نهائيًا ومش هتقدر ترجعهم. اكتب "احذف" عشان تأكد:'), 'word' => t('احذف'), 'run' => t('بنمسح… اتمسح %s لحد دلوقتي'), 'done' => t('حُذفت المنشورات المجدولة، وعددها: %s'), 'none' => t('مفيش منشورات مجدولة تتمسح.'), 'rl' => t('الخدمة مزدحمة قليلًا، نكمل تلقائيًا…'), 'stop' => t('إيقاف'), 'stopped' => t('توقف الحذف. حُذف حتى الآن: %s'), 'busy' => t('الخدمة مزدحمة، فتوقف الحذف. أعد المحاولة بعد دقائق. حُذف حتى الآن: %s'), 'failN' => t('منشورات تعذّر حذفها: %s'), 'lockN' => t('منشورات على حسابات لا تملك إدارتها، ولم تُحذف: %s'), 'close' => t('إغلاق')],
       'more' => t('+%s كمان'), 'newHere' => t('منشور جديد في هذا اليوم'), 'keysTitle' => t('اختصارات الكيبورد'),
       'keys' => array_values(array_filter([$mk ? ['n', t('منشور جديد')] : null, ['/', t('البحث')], ['v', t('قائمة / تقويم')], ['← →', t('الشهر السابق / التالي (في التقويم)')], ['j / k', t('المنشور التالي / السابق')], ['Enter', t('افتح المنشور')], ['x', t('حدّد المنشور')], ['?', t('الاختصارات')]]))], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>

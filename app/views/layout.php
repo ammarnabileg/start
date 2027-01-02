@@ -91,7 +91,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 </head>
 <body class="min-h-screen">
 <a href="#main" class="ds-skip"><?= e(t('تخطَّ إلى المحتوى')) ?></a>
-<?= js_shared('UIC', ui_icon_paths()) ?><script>window.uic = function (n, c) { return '<svg class="' + (c || 'w-4 h-4') + ' shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (window.UIC[n] || window.UIC.chart) + '"/></svg>'; };</script>
+<?= js_shared('UIC', ui_icon_paths()) ?><script<?= csp_nz() ?>>window.uic = function (n, c) { return '<svg class="' + (c || 'w-4 h-4') + ' shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (window.UIC[n] || window.UIC.chart) + '"/></svg>'; };</script>
 
 <!-- الشريط العلوي -->
 <header class="fixed top-0 inset-x-0 h-16 z-[56] bg-white/90 backdrop-blur border-b border-ink-200 flex items-center gap-1.5 sm:gap-3 px-2.5 sm:px-4">
@@ -129,7 +129,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
     <div class="nt-list"><div class="nt-sk"></div><div class="nt-sk"></div><div class="nt-sk"></div></div>
     <a class="nt-foot" href="<?= e(url('alerts')) ?>"><?= e(t('عرض كل التنبيهات')) ?> <span aria-hidden="true">←</span></a>
   </div>
-  <script>(function(){var b=document.getElementById('tb-bell'),P=document.getElementById('nt-pop');if(!b||!P)return;var L=P.querySelector('.nt-list'),items=[],f='all',at=0,busy=false;
+  <script<?= csp_nz() ?>>(function(){var b=document.getElementById('tb-bell'),P=document.getElementById('nt-pop');if(!b||!P)return;var L=P.querySelector('.nt-list'),items=[],f='all',at=0,busy=false;
     var IC={crm:'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',an:'M3 3v18h18M7 15l4-4 3 3 5-6',ap:'M9 12l2 2 4-4M7 3h10a2 2 0 012 2v14l-7-3-7 3V5a2 2 0 012-2z'};
     function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
     function draw(){var r=items.filter(function(x){return f==='all'||x.new});var n=items.filter(function(x){return x.new}).length;P.querySelector('.nt-cnt').textContent=n?n:'';
@@ -194,7 +194,7 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
       <a href="<?= e(url('workspaces')) ?>" class="nav-item nav-on"><?= $icon($I['team']) ?><span><?= e(t('شركاتي')) ?></span></a>
     <?php endif; ?>
   </nav>
-  <script>(function(){var n=document.getElementById('nv'),k='nv-y',w='<?= (int)($curWs['id'] ?? 0) ?>:';try{var v=sessionStorage.getItem(k)||'';if(v.indexOf(w)===0)n.scrollTop=+v.slice(w.length)}catch(e){}var a=n.querySelector('[aria-current=page]');if(a&&a.offsetParent){var r=a.getBoundingClientRect(),b=n.getBoundingClientRect();if(b.height&&(r.top<b.top+8||r.bottom>b.bottom-8))n.scrollTop+=r.top-b.top-b.height/2}addEventListener('pagehide',function(){try{sessionStorage.setItem(k,w+Math.round(n.scrollTop))}catch(e){}})})()</script>
+  <script<?= csp_nz() ?>>(function(){var n=document.getElementById('nv'),k='nv-y',w='<?= (int)($curWs['id'] ?? 0) ?>:';try{var v=sessionStorage.getItem(k)||'';if(v.indexOf(w)===0)n.scrollTop=+v.slice(w.length)}catch(e){}var a=n.querySelector('[aria-current=page]');if(a&&a.offsetParent){var r=a.getBoundingClientRect(),b=n.getBoundingClientRect();if(b.height&&(r.top<b.top+8||r.bottom>b.bottom-8))n.scrollTop+=r.top-b.top-b.height/2}addEventListener('pagehide',function(){try{sessionStorage.setItem(k,w+Math.round(n.scrollTop))}catch(e){}})})()</script>
 
   <details class="relative border-t border-ink-200" data-dropdown>
     <summary class="flex items-center gap-3 p-4 cursor-pointer hover:bg-ink-100">
@@ -224,9 +224,9 @@ $initial = mb_substr(trim($user['name'] ?? '?'), 0, 1);
 </aside>
 <div id="backdrop" class="fixed inset-0 top-16 bg-black/60 z-20 hidden lg:hidden"></div>
 
-<?php $cpMs = empty($_SESSION['impersonator']) && current_workspace() && can('copilot.use') && function_exists('mc_get') && (mc_get((int)(current_user()['id'] ?? 0)) || uc_ms_ready());
+<?php $cpMs = !imp_lim() && current_workspace() && can('copilot.use') && function_exists('mc_get') && (mc_get((int)(current_user()['id'] ?? 0)) || uc_ms_ready());
 $cpAi = function_exists('ai_connection') && current_workspace() && can('ai.use') && ai_connection() && (ai_feature_on('assistant') || ai_page_insights((string)($GLOBALS['page'] ?? $active))); $cpOn = $cpAi || $cpMs; ?>
-<script>/* الكارت يكبر ويصير الصفحة: يُقرأ قبل أول رسم */(function(){var H=document.documentElement,S=sessionStorage;try{var o=JSON.parse(S.getItem('mo:open')||'null'),g=function(u){return new URL(u,location.href).searchParams.get('id')};if(o&&!o.back&&Date.now()-o.t<6000&&o.id===g(location.href)){H.classList.add('mo-in');setTimeout(function(){H.classList.remove('mo-in')},1600)}}catch(e){}
+<script<?= csp_nz() ?>>/* الكارت يكبر ويصير الصفحة: يُقرأ قبل أول رسم */(function(){var H=document.documentElement,S=sessionStorage;try{var o=JSON.parse(S.getItem('mo:open')||'null'),g=function(u){return new URL(u,location.href).searchParams.get('id')};if(o&&!o.back&&Date.now()-o.t<6000&&o.id===g(location.href)){H.classList.add('mo-in');setTimeout(function(){H.classList.remove('mo-in')},1600)}}catch(e){}
 addEventListener('pagereveal',function(e){var v=e.viewTransition,o=null,c=null;try{o=JSON.parse(S.getItem('mo:open')||'null')}catch(x){}if(v&&o&&o.back&&Date.now()-o.t<6000){[].some.call(document.querySelectorAll('#main a[href*="id="],#main [data-href*="id="]'),function(a){try{if(g(a.getAttribute('href')||a.dataset.href)!==o.id)return}catch(x){return}var k=a.closest(o.sel);if(!k)return;var r=k.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>innerHeight)return true;c=k;return true});S.removeItem('mo:open')}
 if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('mo-in');if(c)c.style.viewTransitionName=''};v?v.finished.then(f,f):f()})})()</script>
 <main class="pt-16 lg:ps-64 min-h-screen transition-[padding] duration-300 <?= $cpOn ? 'lg:pe-14' : '' ?>" id="main" tabindex="-1" style="outline:none">
@@ -314,7 +314,7 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
       <?php endif; ?>
       <?php if ($pgD !== ''): ?><div class="pg-desc"><?= $pgD ?></div><?php endif; ?>
       <div class="pg-acts" id="pg-acts"><?= ($opts['actions'] ?? '') . trim((string)($GLOBALS['__pa'] ?? '')) ?></div>
-      <script>/* أزرار الترويسة الزائدة في قائمة واحدة، قبل أول رسم للصفحة */
+      <script<?= csp_nz() ?>>/* أزرار الترويسة الزائدة في قائمة واحدة، قبل أول رسم للصفحة */
       (function () { var box = document.getElementById('pg-acts'), it = [], out = function (n) { [].forEach.call(n.children, function (c) { if (getComputedStyle(c).display === 'contents') out(c); else if (c.offsetWidth) it.push(c); }); }; out(box);
         if (it.length < 5) return; var mv = it.filter(function (c) { return /^(A|BUTTON)$/.test(c.tagName) && c.classList.contains('btn-ghost') && !c.hasAttribute('aria-haspopup') && !c.hasAttribute('aria-expanded') && c.textContent.trim(); }).slice(1); if (mv.length < 2) return;
         var d = document.createElement('details'), m = document.createElement('div'); d.className = 'fm-more pa-more'; d.innerHTML = '<summary class="btn-ghost"><?= str_replace(["'", "\n"], ['&#39;', ''], ui_icon('dots', 'w-4 h-4')) ?><span></span></summary>'; d.querySelector('span').textContent = <?= json_encode(t('المزيد'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; m.className = 'fm-menu'; d.appendChild(m); mv[0].before(d); mv.forEach(function (b) { m.appendChild(b); });
@@ -328,7 +328,7 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
     <?php endforeach; ?>
     <?php if (!empty($_SESSION['impersonator'])): ?>
       <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 px-4 py-3 text-sm flex flex-wrap items-center gap-3">
-        <span><?= e(t('انت داخل دلوقتي بحساب %s عشان تشوف اللي هو شايفه.', ($user['name'] ?? '') . ' (' . ($user['email'] ?? '') . ')')) ?></span>
+        <span><?= e(t(imp_lim() ? 'انت داخل دلوقتي بحساب %s عشان تشوف اللي هو شايفه.' : 'أنت الآن داخل بحساب %s، ولك كل الصلاحيات.', ($user['name'] ?? '') . ' (' . ($user['email'] ?? '') . ')')) ?></span>
         <form method="post" action="<?= e(url('impersonate_stop')) ?>" class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('رجوع لحسابي')) ?></button></form>
       </div>
     <?php endif; ?>
@@ -338,6 +338,7 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
         <form method="post" action="<?= e(url('preview_exit')) ?>" data-no-ajax class="ms-auto"><?= csrf_field() ?><button class="btn-ghost !py-1 text-xs"><?= e(t('إنهاء المعاينة')) ?></button></form>
       </div>
     <?php endif; ?>
+    <?php if ($active !== 'account' && ($tn = tfa_need()) && !$tn['late']): ?><a href="<?= e(url('account') . '#acx-2fa') ?>" class="block mb-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3 text-sm"><?= e(t('شركتك تُلزم فريقها بالتحقق بخطوتين ابتداءً من %s.', "\u{2066}" . fmt_date(gmdate('Y-m-d H:i:s', $tn['until']) . 'Z', 'd/m/Y h:i A') . "\u{2069}")) ?> <u><?= e(t('فعّله الآن')) ?></u></a><?php endif; ?>
     <?php $ann = trim((string)setting('announcement', '')); if (($annU = (int)setting('announcement_until', '')) > 0 && $annU <= time()) $ann = ''; if ($ann !== ''): $annType = setting('announcement_type', 'info'); ?>
       <div class="mb-4 rounded-xl border px-4 py-3 text-sm <?= $annType === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-brand-50 border-brand-200 text-brand-800' ?>"><?= nl2br(e($ann)) ?></div>
     <?php endif; ?>
@@ -360,18 +361,18 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
   <iframe id="modalFrame" class="w-full h-[calc(100%-3.5rem)] bg-ink-50" title=""></iframe>
 </dialog>
 <script src="assets/app.js?v=<?= asset_v('assets/app.js') ?>"></script>
-<script>window.DPICK = window.DPICK || <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => function_exists('ab_tz_label') ? ab_tz_label() : site_timezone()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<script<?= csp_nz() ?>>window.DPICK = window.DPICK || <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => function_exists('ab_tz_label') ? ab_tz_label() : site_timezone()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
 <script src="assets/fx.js?v=<?= asset_v('assets/fx.js') ?>" defer></script>
 <script src="assets/fx-forms.js?v=<?= asset_v('assets/fx-forms.js') ?>" defer></script>
 <link rel="stylesheet" href="assets/glow.css?v=<?= asset_v('assets/glow.css') ?>"><div class="glw" aria-hidden="true"><i></i><i></i><i></i></div><div class="glf" aria-hidden="true"><i></i></div>
-<link rel="stylesheet" href="assets/motion.css?v=<?= asset_v('assets/motion.css') ?>"><script src="assets/motion.js?v=<?= asset_v('assets/motion.js') ?>" defer></script><script data-ws="<?= (int)($curWs['id'] ?? 0) ?>-<?= (int)(current_user()['id'] ?? 0) ?>" src="assets/motion-app.js?v=<?= asset_v('assets/motion-app.js') ?>" defer></script><script src="assets/motion-ai.js?v=<?= asset_v('assets/motion-ai.js') ?>" defer></script>
+<link rel="stylesheet" href="assets/motion.css?v=<?= asset_v('assets/motion.css') ?>"><script src="assets/motion.js?v=<?= asset_v('assets/motion.js') ?>" defer></script><script<?= csp_nz() ?> data-ws="<?= (int)($curWs['id'] ?? 0) ?>-<?= (int)(current_user()['id'] ?? 0) ?>" src="assets/motion-app.js?v=<?= asset_v('assets/motion-app.js') ?>" defer></script><script src="assets/motion-ai.js?v=<?= asset_v('assets/motion-ai.js') ?>" defer></script>
 <script type="application/json" id="mn-c"><?= json_encode(['split' => url('split'), 'lead' => url('prospects', ['ajax' => 'peek', 'id' => '']), 'ven' => url('vendors', ['ajax' => 'peek', 'id' => '']), 'who' => (int)($curWs['id'] ?? 0) . '-' . (int)(current_user()['id'] ?? 0),
   't' => ['pk' => t('معاينة'), 'open' => t('فتح'), 'call' => t('اتصال'), 'mail' => t('بريد'), 'side' => t('بجانب هذه الصفحة'), 'drop' => t('أفلت هنا لفتح الصفحتين معًا'), 'prev' => t('السابق'), 'next' => t('التالي'), 'done' => t('تم'), 'skip' => t('إنهاء الجولة')],
   'tour' => [['#ck-open,#ck-open-m', t('ابحث عن أي شيء'), t('عميل أو منشور أو صفحة: اكتب اسمه وانتقل إليه مباشرة.')], ['#nv', t('كل الأقسام هنا'), t('ثبّت ما تستعمله كثيرًا أعلى القائمة، واسحب أي صفحة إلى حافة الشاشة لتفتح بجانب صفحتك.')], ['#sidebar>details', t('شركاتك'), t('انتقل بين الشركات من هنا. لكل شركة بياناتها وفريقها.')], ['#tb-bell', t('التنبيهات'), t('المتابعات والموافقات وما يحتاج انتباهك.')], ['#cp-rail,#cp-fab', t('المساعد'), t('اسأله عن بياناتك، أو اطلب منه خطوة في الصفحة المفتوحة.')], ['body>header details[data-dropdown]>summary', t('حسابك'), t('كلمة المرور والإشعارات، وهذه الجولة متى أردتها.')]]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-<script>(function(){var d=0,E=['pointermove','touchstart','focusin','dragstart'];function go(){if(d)return;d=1;E.forEach(function(k){removeEventListener(k,go,true)});var l=document.createElement('link'),s=document.createElement('script');l.rel='stylesheet';l.href='assets/motion-nav.css?v=<?= asset_v('assets/motion-nav.css') ?>';s.src='assets/motion-nav.js?v=<?= asset_v('assets/motion-nav.js') ?>';document.head.appendChild(l);document.head.appendChild(s)}E.forEach(function(k){addEventListener(k,go,{capture:true,passive:true})})})()</script>
+<script<?= csp_nz() ?>>(function(){var d=0,E=['pointermove','touchstart','focusin','dragstart'];function go(){if(d)return;d=1;E.forEach(function(k){removeEventListener(k,go,true)});var l=document.createElement('link'),s=document.createElement('script');l.rel='stylesheet';l.href='assets/motion-nav.css?v=<?= asset_v('assets/motion-nav.css') ?>';s.src='assets/motion-nav.js?v=<?= asset_v('assets/motion-nav.js') ?>';document.head.appendChild(l);document.head.appendChild(s)}E.forEach(function(k){addEventListener(k,go,{capture:true,passive:true})})})()</script>
 <?php if ($curWs && in_array($active, ['inbox', 'comments', 'automations', 'wa_templates', 'broadcasts'], true) && function_exists('kb_profile_snips') && ($kbp = kb_profile_snips())): ?>
-<script>window.KBP = <?= json_encode(['items' => $kbp, 'btn' => t('من ملف الشركة'), 'edit' => t('عدّل ملف الشركة'), 'long' => t('لا يتسع الحقل لهذا النص. الحد الأقصى %s حرف.'), 'url' => url('knowledge')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<script<?= csp_nz() ?>>window.KBP = <?= json_encode(['items' => $kbp, 'btn' => t('من ملف الشركة'), 'edit' => t('عدّل ملف الشركة'), 'long' => t('لا يتسع الحقل لهذا النص. الحد الأقصى %s حرف.'), 'url' => url('knowledge')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="assets/kb-snips.js?v=<?= asset_v('assets/kb-snips.js') ?>" defer></script>
 <?php endif; ?>
 <script src="assets/live.js?v=<?= asset_v('assets/live.js') ?>"></script>
@@ -390,7 +391,7 @@ if(c)c.style.viewTransitionName='vt-card';var f=function(){H.classList.remove('m
 <button type="button" id="cp-fab" data-cp-toggle class="<?= in_array($active ?? '', ['compose', 'post_edit', 'designer', 'inbox', 'my_wa', 'admin_wa'], true) ? '!bottom-24 ' : '' ?>lg:hidden fixed bottom-5 end-5 z-40 w-14 h-14 rounded-full text-[#fff] shadow-xl shadow-brand-600/30 bg-gradient-to-br from-brand-600 via-cyan-500 to-lime-400 flex items-center justify-center" aria-label="<?= e(t('اسأل الذكاء الاصطناعي')) ?>">
   <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
 </button>
-<script>(function(){var f=document.getElementById('cp-fab'),y=0,k=0;if(!f)return;function on(e){var t=e.target===document?document.scrollingElement:e.target;if(!t||t.scrollTop===undefined||t.closest&&t.closest('#cp')||t.clientHeight<innerHeight*.4)return;var s=t.scrollTop;if(t!==k){k=t;y=s;return}if(Math.abs(s-y)<12)return;f.classList.toggle('off',s>y&&s>60);var g=document.getElementById('pg');if(g)g.classList.toggle('sc',s>y&&s>60);y=s}
+<script<?= csp_nz() ?>>(function(){var f=document.getElementById('cp-fab'),y=0,k=0;if(!f)return;function on(e){var t=e.target===document?document.scrollingElement:e.target;if(!t||t.scrollTop===undefined||t.closest&&t.closest('#cp')||t.clientHeight<innerHeight*.4)return;var s=t.scrollTop;if(t!==k){k=t;y=s;return}if(Math.abs(s-y)<12)return;f.classList.toggle('off',s>y&&s>60);var g=document.getElementById('pg');if(g)g.classList.toggle('sc',s>y&&s>60);y=s}
 addEventListener('scroll',on,{passive:true,capture:true});document.addEventListener('focusin',function(e){if(e.target.matches('textarea,input:not([type=checkbox]):not([type=radio])')&&!e.target.closest('#cp'))f.classList.add('off')});document.addEventListener('focusout',function(){f.classList.remove('off')})})();</script>
 <aside id="cp" inert aria-hidden="true" role="dialog" aria-label="<?= e(t('اسأل الذكاء الاصطناعي')) ?>" class="group/cp fixed z-40 top-16 bottom-0 end-0 w-full sm:w-[26rem] bg-white border-s border-ink-200 shadow-2xl lg:shadow-none flex flex-col translate-x-full rtl:-translate-x-full opacity-0 pointer-events-none transition-all duration-300 ease-out">
   <div id="cp-grip" class="hidden lg:block absolute inset-y-0 -start-1 w-2 cursor-col-resize z-10 after:absolute after:inset-y-0 after:start-[3px] after:w-0.5 after:bg-brand-500 after:opacity-0 hover:after:opacity-100 after:transition" title="<?= e(t('اسحب لتغيير العرض')) ?>"></div>
@@ -418,7 +419,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   </form>
   <?php endif; ?>
 </aside>
-<script>window.CP = <?= json_encode(['title' => $title, 'chat' => $cpAi && ai_feature_on('assistant'), 'ai' => $cpAi, 'load' => t('جارٍ التحميل...'), 'again' => t('إعادة المحاولة'),
+<script<?= csp_nz() ?>>window.CP = <?= json_encode(['title' => $title, 'chat' => $cpAi && ai_feature_on('assistant'), 'ai' => $cpAi, 'load' => t('جارٍ التحميل...'), 'again' => t('إعادة المحاولة'),
   'hi' => t('أهلًا! أنا مساعدك في المنصة كلها.'), 'hiSub' => t('أصل إلى كل صفحات المنصة وأنفّذ عليها حسب صلاحياتك. جرّب:'),
   'samples' => [t('أعطني نظرة شاملة على الشركة اليوم'), t('كم عميلًا جديدًا عندي، ومن يحتاج متابعة؟'), t('ما المنافسات المناسبة لنا هذا الأسبوع؟'), t('ما أفضل وقت للنشر على لينكدإن؟')],
   'spark' => ai_icon('spark', 'w-3.5 h-3.5'), 'sparkBig' => ai_icon('spark', 'w-7 h-7'), 'copy' => t('نسخ'), 'insert' => t('إدراج في الخانة'), 'run' => t('تشغيل'), 'thinking' => t('يفكر...'), 'csv' => t('تحميل CSV'), 'err' => t('حصلت مشكلة في الاتصال. جرب تاني.'), 'confirmClear' => t('بدء محادثة جديدة؟'),
@@ -451,24 +452,24 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
   $ckO = with_lang(lang() === 'ar' ? 'en' : 'ar', function () { $o = []; try { foreach (nav_items() as $it) foreach (($it['tabs'] ?? [$it['key'] => $it['label']]) as $tk => $tl) $o[$tk] = $tl; } catch (Throwable $e) {} return $o; });
   $ckSyn = ['tenders' => 'مناقصة مناقصات منافسة عطاء tender bid', 'tender_awards' => 'مناقصة ترسية عقد award contract', 'ad_builder' => 'حملة حملات إعلان ممول campaign ads', 'ad_audiences' => 'جمهور audience', 'prospects' => 'عميل زبون زبائن lead customer client', 'crm' => 'شركة زبون company', 'posts' => 'بوست منشور post', 'compose' => 'بوست منشور post', 'forms' => 'فورم نموذج استمارة form', 'inbox' => 'رسالة محادثة شات message chat', 'connectors' => 'ربط api integration', 'team' => 'عضو موظف member user', 'vendors' => 'مورد موزع vendor supplier'];
   foreach ($ckPages as &$cp) $cp['x'] = trim(($ckO[$cp['k']] ?? '') . ' ' . ($ckSyn[$cp['k']] ?? '')); unset($cp); ?>
-<?= js_shared('CK', ['cop' => empty($_SESSION['impersonator']) && function_exists('mc_get') && mc_get((int)(current_user()['id'] ?? 0)) ? '#copilot=' : '', 'uid' => (int)(current_user()['id'] ?? 0), 'add' => module_enabled('crm') && can('crm.view') ? url('prospects') . '#add=' : '', 'pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب'), 'wait' => t('جارٍ البحث…'), 'fail' => t('تعذر البحث الآن. حدّث الصفحة وحاول مرة أخرى.'), 'add' => t('إضافة عميل بهذا الاسم: %s'), 'cop' => 'Copilot', 'copq' => t('اسأل Copilot: %s')]], ['cop', 'uid']) ?>
+<?= js_shared('CK', ['cop' => !imp_lim() && function_exists('mc_get') && mc_get((int)(current_user()['id'] ?? 0)) ? '#copilot=' : '', 'uid' => (int)(current_user()['id'] ?? 0), 'add' => module_enabled('crm') && can('crm.view') ? url('prospects') . '#add=' : '', 'pages' => $ckPages, 'acts' => $ckAct, 'search' => url('search'), 'lead' => url('prospects') . '&lead=', 'tr' => ['pages' => t('الصفحات'), 'acts' => t('إجراءات سريعة'), 'leads' => t('العملاء'), 'none' => t('مفيش نتايج.'), 'recent' => t('فتحتها قريب'), 'wait' => t('جارٍ البحث…'), 'fail' => t('تعذر البحث الآن. حدّث الصفحة وحاول مرة أخرى.'), 'add' => t('إضافة عميل بهذا الاسم: %s'), 'cop' => 'Copilot', 'copq' => t('اسأل Copilot: %s')]], ['cop', 'uid']) ?>
 <script src="assets/nav-order.js?v=<?= asset_v('assets/nav-order.js') ?>"></script>
 <?php $mtOn = in_array('mail', array_column($navItems, 'key'), true); $mtP = page_permission('mail'); // رابط البريد يفتح صفحتنا لمن يرى بريدًا مربوطًا في قائمته ?>
-<script src="assets/mailto.js?v=<?= asset_v('assets/mailto.js') ?>" data-c="<?= e(json_encode(['on' => $mtOn ? url('mail') : '', 'acc' => !$mtOn && empty($_SESSION['impersonator']) && ($mtP === null || can($mtP)) ? url('account') . '#uc' : '', 'l' => $mtOn ? new stdClass() : ['t' => t('إرسال بريد'), 'x' => t('إغلاق'), 'link' => t('اربط بريدك وأرسل من هنا'), 'linkS' => t('تُرسل رسائلك وتتابع الردود داخل المنصة.'), 'ol' => t('فتح في Outlook'), 'gm' => t('فتح في Gmail'), 'app' => t('تطبيق البريد في جهازك'), 'appS' => t('يعمل إذا كان على جهازك تطبيق بريد.'), 'cp' => t('نسخ العنوان'), 'ok' => t('نُسخ العنوان'), 'no' => t('تعذر النسخ')]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>" defer></script>
+<script src="assets/mailto.js?v=<?= asset_v('assets/mailto.js') ?>" data-c="<?= e(json_encode(['on' => $mtOn ? url('mail') : '', 'acc' => !$mtOn && !imp_lim() && ($mtP === null || can($mtP)) ? url('account') . '#uc' : '', 'l' => $mtOn ? new stdClass() : ['t' => t('إرسال بريد'), 'x' => t('إغلاق'), 'link' => t('اربط بريدك وأرسل من هنا'), 'linkS' => t('تُرسل رسائلك وتتابع الردود داخل المنصة.'), 'ol' => t('فتح في Outlook'), 'gm' => t('فتح في Gmail'), 'app' => t('تطبيق البريد في جهازك'), 'appS' => t('يعمل إذا كان على جهازك تطبيق بريد.'), 'cp' => t('نسخ العنوان'), 'ok' => t('نُسخ العنوان'), 'no' => t('تعذر النسخ')]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>" defer></script>
 <?php if (!empty($navUn)): ?><script src="assets/nav-unread.js?v=<?= asset_v('assets/nav-unread.js') ?>" data-u="<?= e(url('nav_unread')) ?>" data-k="<?= (int)$curWs['id'] . '_' . (int)$user['id'] ?>"<?= in_array($active ?? '', ['mail', 'ms_teams'], true) ? ' data-on="1"' : '' ?>></script><?php endif; ?>
 <script src="assets/cmdk.js?v=<?= asset_v('assets/cmdk.js') ?>"></script>
 <?php if (module_enabled('crm') && can('crm.view')): ?>
-<script>window.FU = <?= json_encode(['url' => url('prospects') . '&ajax=due', 'ws' => (int)$curWs['id'], 'dueUrl' => url('prospects', ['stat' => 'due']), 'L' => ['title' => t('ميعاد متابعة'), 'many' => t('%s متابعات حان موعدها'), 'openAll' => t('اعرضها'), 'open' => t('افتح'), 'later' => t('تمام'), 'perm' => t('فعّل إشعارات المتصفح عشان يوصلك التنبيه حتى لو الصفحة مش قدامك'), 'permOn' => t('فعّل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<script<?= csp_nz() ?>>window.FU = <?= json_encode(['url' => url('prospects') . '&ajax=due', 'ws' => (int)$curWs['id'], 'dueUrl' => url('prospects', ['stat' => 'due']), 'L' => ['title' => t('ميعاد متابعة'), 'many' => t('%s متابعات حان موعدها'), 'openAll' => t('اعرضها'), 'open' => t('افتح'), 'later' => t('تمام'), 'perm' => t('فعّل إشعارات المتصفح عشان يوصلك التنبيه حتى لو الصفحة مش قدامك'), 'permOn' => t('فعّل')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="assets/followup-alerts.js?v=<?= asset_v('assets/followup-alerts.js') ?>" defer></script>
 <?php endif; ?>
-<?php if ($curWs && function_exists('ai_auto_enabled') && ai_auto_enabled((int)$curWs['id'], 'reply')): ?><script>
+<?php if ($curWs && function_exists('ai_auto_enabled') && ai_auto_enabled((int)$curWs['id'], 'reply')): ?><script<?= csp_nz() ?>>
 // الرد الذكي بيشتغل وانت فاتح اللوحة حتى لو مفيش cron على السيرفر (مرة كل دقيقة للشركة)
 (function () { var u = <?= json_encode(url('ai_tick')) ?>, off = false; function go() { if (document.hidden || off) return; fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { off = r.status === 401; }).catch(function () {}); }
   setTimeout(go, 4000); setInterval(go, 60000); document.addEventListener('visibilitychange', function () { off = false; }); })();
 </script><?php endif; ?>
 <?php endif; ?>
 <?php $offP = function_exists('disabled_pages') && current_workspace() ? disabled_pages() : []; if ($offP): ?>
-<script>
+<script<?= csp_nz() ?>>
 // إخفاء أي رابط بيودي لقسم مقفول (بما فيها اللي بيتضاف بعدين بالجافاسكربت)
 (function () { var OFF = <?= json_encode($offP) ?>;
   function bad(h) { if (!h || h[0] === '#' || /^(https?:)?\/\/|^(mailto|tel|javascript):/.test(h) && h.indexOf(location.origin + '/') !== 0) return false; var m = pgOf(h); return OFF.indexOf(m) > -1 && !(m === 'media' && /[?&](file|ajax)=/.test(h)); }
@@ -478,7 +479,7 @@ addEventListener('scroll',on,{passive:true,capture:true});document.addEventListe
 </script>
 <?php endif; ?>
 <?php if ($curWs && function_exists('ai_team_page_map') && isset(ai_team_page_map()[(string)($_GET['p'] ?? '')])): /* صفحة لها وكيل فقط. فريق الوكلاء: نبضة حضور تحافظ على إضاءة وكيل الصفحة طول ما أنت فيها */ ?>
-<script>
+<script<?= csp_nz() ?>>
 (function () {
   var p = pgOf();
   var off = false, act = Date.now(); ['pointermove', 'keydown', 'scroll', 'touchstart'].forEach(function (v) { document.addEventListener(v, function () { act = Date.now(); }, { passive: true }); }); // بلا نشاط ربع ساعة: يتوقف

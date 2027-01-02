@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($a === 'mail_test') { // نسخة إلى بريد صاحب الحساب نفسه فقط، بما هو مكتوب الآن
         $me = current_user(); $to = (string)($me['email'] ?? '');
-        if (!empty($_SESSION['impersonator'])) $jout(['ok' => false, 'error' => t('لا يمكن إرسال التجربة أثناء الدخول بحساب مستخدم آخر.')], 403);
+        if (imp_lim()) $jout(['ok' => false, 'error' => t('لا يمكن إرسال التجربة أثناء الدخول بحساب مستخدم آخر.')], 403);
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) $jout(['ok' => false, 'error' => t('أضف بريدك في صفحة حسابي أولًا.')], 400);
         if (throttle_count('mailtest', (string)$me['id'], 60) >= 5) $jout(['ok' => false, 'error' => t('أرسلت 5 تجارب خلال ساعة. حاول لاحقًا.')], 429);
         try { $c = $tplIn(); throttle_hit('mailtest', (string)$me['id']); $h = crm_mail_wrap(nl2br(e(t("أهلًا أحمد،\nهذا مثال لشكل البريد الذي يصل إلى عملائك."))), url('crm_settings'), $c); sess_pause();
@@ -338,7 +338,7 @@ render(t('إعدادات العملاء'), 'crm_settings', function () use ($wid
     </section>
     <?php endif; ?>
   </div>
-  <script>window.CSET = <?= json_encode(['old' => $old, 'pal' => $pal, 'cn' => $cn, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078248', '#147A4D', '#1d4ed8', '#7c3aed', '#be123c', '#c2410c', '#081510'],
+  <script<?= csp_nz() ?>>window.CSET = <?= json_encode(['old' => $old, 'pal' => $pal, 'cn' => $cn, 'ws' => (string)(ws('name') ?? ''), 'brand' => ['#078248', '#147A4D', '#1d4ed8', '#7c3aed', '#be123c', '#c2410c', '#081510'],
     'T' => ['del' => t('حذف'), 'main' => t('الأساسي'), 'colr' => t('اللون %s'), 'mailBody' => $demo, 'unsub' => t('إلغاء الاشتراك في الرسائل'), 'cta' => t('احجز موعدًا'), 'logoUp' => t('اختيار الشعار من المكتبة'), 'logoCh' => t('تغيير الشعار'), 'logoRm' => t('إزالة الشعار'), 'leave' => t('لديك تعديلات غير محفوظة في هذه الصفحة.'), 'err' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'back' => t('تم الاسترجاع.'), 'pdel' => t('سيُحذف مسار «%s»، وينتقل %n من عملائه إلى مسار «%t» بوسم «%s».'), 'pdel0' => t('سيُحذف مسار «%s»، ولا عملاء فيه.'), 'sdel' => t('ستُحذف مرحلة «%s»، وينتقل %n من عملائها إلى مرحلة «%t».'), 'sdel0' => t('ستُحذف مرحلة «%s»، ولا عملاء فيها.'), 'phid' => t('تختفي «%s» من مسار «%p»، وينتقل %n من عملائها إلى «%t».'), 'ldel' => t('ستُحذف أسباب الخسارة المحددة نهائيًا.'), 'lone' => t('لن يبقى ظاهرًا إلا «سبب آخر»، فلن توضح التقارير لماذا تخسر العملاء.'), 'up' => t('تقديم %s'), 'down' => t('تأخير %s'), 'backN' => t('استرجاع المحدد (%s)'), 'backDone' => t('استُرجع من المحذوفات: %s'), 'backBad' => t('تعذّر استرجاع: %s'), 'tNone' => t('لا يوجد محذوف بهذا الاسم.'), 'go' => t('هل تريد المتابعة؟')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/crm-set-ux.js?v=<?= asset_v('assets/crm-set-ux.js') ?>"></script>
 <?php });

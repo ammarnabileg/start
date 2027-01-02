@@ -15,7 +15,7 @@ function ppv_snap(array $p, array $acc = []): array
     return ['x' => (string)($p['content'] ?? ''), 'm' => array_slice($md, 0, 20), 'p' => $pl, 'a' => array_values(array_unique(array_filter(array_map(fn($x) => pub_acc_id($x['accountId'] ?? ''), (array)($p['platforms'] ?? []))))), 'at' => (string)($p['scheduledFor'] ?? ''), 'tz' => site_timezone()];
 }
 /** بصمة ما يتغيّر فعلًا في المنشور، لمعرفة هل اللقطة قديمة */
-function ppv_sig(array $s): string { return md5(json_encode([$s['x'], array_map(fn($m) => [$m['t'], (string)strtok($m['u'], '?')], $s['m']), array_map(fn($p) => [$p['p'], $p['c']], $s['p']), $s['at'] !== '' ? strtotime($s['at']) : 0])); }
+function ppv_sig(array $s): string { return md5(json_encode(array_merge([$s['x'], array_map(fn($m) => [$m['t'], (string)strtok($m['u'], '?')], $s['m']), array_map(fn($p) => [$p['p'], $p['c']], $s['p']), $s['at'] !== '' ? strtotime($s['at']) : 0], is_array($s['g'] ?? null) ? [array_map(fn($g) => [(int)($g['n'] ?? 0), (string)($g['x'] ?? ''), (string)($g['s'] ?? ''), ...(isset($g['ig']) ? [(string)$g['ig']] : []), array_map(fn($m) => (int)($s['m'][$m]['id'] ?? 0), (array)($g['m'] ?? []))], array_values($s['g']))] : []))); }
 /** حذف المنشور يُسقط روابطه */
 function ppv_forget(string $id): void { foreach (['post_links', 'post_versions'] as $tb) try { db()->prepare("DELETE FROM $tb WHERE workspace_id = ? AND post_id = ?")->execute([(int)ws('id'), $id]); } catch (Throwable $e) {} }
 function ppv_enc(array $s): string { return (string)json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE); }
@@ -41,6 +41,11 @@ function ppv_refresh(string $pid, int $id, array $snap): bool
     ppv_table(); $a = [ppv_enc($snap), date('Y-m-d H:i:s'), (int)ws('id'), $pid, $id, date('Y-m-d H:i:s')]; $w = ''; if (!can('posts.manage')) { $w = ' AND created_by = ?'; $a[] = (int)(current_user()['id'] ?? 0); }
     $st = db()->prepare('UPDATE post_links SET snap = ?, snap_at = ? WHERE workspace_id = ? AND post_id = ? AND id = ? AND revoked_at IS NULL AND expires_at > ?' . $w); $st->execute($a); return $st->rowCount() > 0;
 }
+/** الروابط الملغاة والمنتهية منذ شهر: تُحذف ومعها النصوص المحفوظة فيها */
+function ppv_clean(): int
+{
+    ppv_table(); $d = date('Y-m-d H:i:s', time() - 30 * 86400); $st = db()->prepare('DELETE FROM post_links WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) LIMIT 2000'); $st->execute([$d, $d]); return $st->rowCount();
+}
 function ppv_revoke(string $pid, int $id): bool
 {
     ppv_table(); $a = [date('Y-m-d H:i:s'), (int)ws('id'), $pid, $id]; $w = ''; if (!can('posts.manage')) { $w = ' AND created_by = ?'; $a[] = (int)(current_user()['id'] ?? 0); }
@@ -52,7 +57,7 @@ function ppv_get(string $tok): ?array
     if (!preg_match('/^[a-f0-9]{64}$/', $tok)) return null; ppv_table();
     $st = db()->prepare("SELECT l.*, w.name ws_name, u.role FROM post_links l JOIN workspaces w ON w.id = l.workspace_id AND COALESCE(w.status, 'active') = 'active' JOIN workspace_users u ON u.workspace_id = l.workspace_id AND u.user_id = l.created_by AND u.status = 'active' WHERE l.token_hash = ? AND l.revoked_at IS NULL AND l.expires_at > ?");
     $st->execute([hash('sha256', $tok), date('Y-m-d H:i:s')]); $r = $st->fetch(PDO::FETCH_ASSOC); if (!$r || ws_closed((int)$r['workspace_id'])) return null;
-    if ($r['role'] === 'owner') return $r; $pm = role_permissions((string)$r['role'], (int)$r['workspace_id']); if (!in_array('posts.create', $pm, true)) return null;
+    if ($r['role'] === 'owner') return $r; $pm = role_permissions((string)$r['role'], (int)$r['workspace_id']); if (!in_array(strncmp((string)$r['post_id'], 'cp', 2) === 0 ? 'posts.manage' : 'posts.create', $pm, true)) return null; // رابط الخطة كاملة لمن يدير المنشورات
     if (in_array('team.manage', $pm, true)) return $r; // لا تُقيَّد حساباته
     $mp = json_decode((string)setting('acc_perm_' . (int)$r['workspace_id'], ''), true) ?: []; $al = $mp[$r['created_by']] ?? null; $s = json_decode((string)$r['snap'], true); // قُيّد بحسابات أخرى بعد إنشاء الرابط: يتوقف
     return is_array($al) && $al && array_diff(array_map('strval', (array)($s['a'] ?? [])), array_map('strval', $al)) ? null : $r;

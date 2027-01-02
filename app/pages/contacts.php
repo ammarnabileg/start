@@ -276,7 +276,7 @@ Ahmed Ali,<?= e(cx_phone()) ?>,ahmed@example.com,ACME,vip;<?= e(preg_replace('/[
       </table>
     </div>
     <?php endif; ?>
-    <script>document.addEventListener('keydown', function (e) { var f = document.getElementById('ct-q'); if (e.key === '/' && f && !e.target.isContentEditable && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); f.focus(); } });</script>
+    <script<?= csp_nz() ?>>document.addEventListener('keydown', function (e) { var f = document.getElementById('ct-q'); if (e.key === '/' && f && !e.target.isContentEditable && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); f.focus(); } });</script>
     <?php if ($contacts || $skip): $nav = array_diff_key($keep, ['skip' => 1]); ?><div class="flex items-center justify-between mt-3 text-sm text-ink-500">
       <span class="tabular-nums"><?= e($contacts ? t('من %s إلى %s من أصل %s', $skip + 1, $skip + count($contacts), max($total, $skip + count($contacts))) : t('لا توجد نتائج')) ?></span>
       <div class="flex gap-3">

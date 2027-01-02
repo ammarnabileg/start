@@ -82,7 +82,7 @@ function mcpp_update_once(Zernio $z, string $id, array $a): array
             try { $v = pub_validate_post($z, ['content' => $text, 'platforms' => $pls] + ($media ? ['mediaItems' => $media] : [])); } catch (ZernioException $e) { if ((int)$e->status === 429) throw $e; throw new RuntimeException(t('تعذّر فحص المنشور على حدود المنصات الآن، فلم يُحفظ. حاول بعد قليل.')); }
             if (empty($v['valid']) && !empty($v['errors'])) throw new RuntimeException(implode(' · ', array_map(function ($x) { return trim(platform_label((string)($x['platform'] ?? '')) . ': ' . pub_err_text((string)($x['error'] ?? $x['message'] ?? '')), ': '); }, array_slice((array)$v['errors'], 0, 5))));
         }
-        adk_post_before($p, $text, $texts, $time !== '' ? (string)$pay['scheduledFor'] : ''); pub_update_post($z, $id, $pay); log_activity('post.update', $id . ' ' . mb_substr($text, 0, 200));
+        adk_post_before($p, $text, $texts, $time !== '' ? (string)$pay['scheduledFor'] : ''); pub_update_post($z, $id, $pay, $p); ps_log_edit('post.update', $id, ['platforms' => $pls] + $p, $text, (string)($pay['scheduledFor'] ?? ''));
         $n = mcpp_get($z, $id); if (!empty($pay['scheduledFor']) && abs((int)strtotime($n['scheduled_local'] . ' ' . site_timezone()) - (int)strtotime($pay['scheduledFor'])) > 90) $n['warning'] = 'The text was saved, but the publishing service kept another time. Check scheduled_local.';
         return ['saved' => true] + $n;
     } finally { ps_unlock($lk); }

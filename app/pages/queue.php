@@ -43,6 +43,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $all = pub_queues($z, $profileId); $cur = null;
         foreach ($all as $q) if ((string)$q['_id'] === $qid) $cur = $q;
         if ($qid !== '' && !$cur) throw new ZernioException(t('هذا الطابور غير موجود في شركتك، أو حُذف.'));
+        $mvn = prq_moving(); // النقل يستغرق دقائق: يُمنع ما يمس الطابورين وحدهما، وبقية الطوابير تُعدّل
+        if ($mvn && (in_array($qid, $mvn, true) || !empty($_POST['reshuffle'])) || $S('posts') === 'move' && $action === 'delete' && prq_active()) throw new ZernioException(t('ننقل منشورات بين الطوابير أو نوزّعها الآن. انتظر حتى ينتهي ذلك ثم أعد المحاولة.'));
         if ($action === 'save') {
             $name = mb_substr(preg_replace('/\s+/u', ' ', $S('name')), 0, 80);
             $slots = queue_slots_from_post();
@@ -61,7 +63,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 pub_queue_update($z, $body + ['reshuffleExisting' => false]); $again = !empty($_POST['reshuffle']) && !empty($body['active']);
                 log_activity('queue.update', $name . ' · ' . count($slots));
             } else {
-                pub_queue_create($z, $body);
+                if (!empty($_POST['setDefault']) && empty($body['active'])) throw new ZernioException(t('الطابور الأساسي يجب أن يكون مفعّلًا.'));
+                $had = array_map(function ($q) { return (string)$q['_id']; }, $all); pub_queue_create($z, $body);
+                if (!empty($_POST['setDefault']) && $all) try { // الإنشاء لا يقبل «الأساسي»: نضبطه بتعديل بعده
+                    foreach (pub_queues($z, $profileId) as $q) if (!in_array((string)$q['_id'], $had, true) && (string)($q['name'] ?? '') === $name) { pub_queue_update($z, $body + ['queueId' => (string)$q['_id'], 'setAsDefault' => true, 'reshuffleExisting' => false]); $isDef = true; break; }
+                    if (empty($isDef)) throw new RuntimeException('new queue not listed');
+                } catch (Throwable $ex) { error_log('queue default: ' . $ex->getMessage()); flash('error', t('أُنشئ الطابور، لكن لم نتمكن من جعله الأساسي. افتح تعديله واختر «اجعله الطابور الأساسي».')); }
                 log_activity('queue.create', $name . ' · ' . count($slots));
             }
             unset($_SESSION['q_old']); $to = url('queue');
@@ -88,11 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tq = null; foreach ($all as $q) if ((string)$q['_id'] === $S('to') && (string)$q['_id'] !== $qid) $tq = $q;
                 if (!$tq || (isset($tq['active']) && !$tq['active']) || empty($tq['slots'])) throw new ZernioException(t('اختر طابورًا مفعّلًا له مواعيد لتنتقل إليه المنشورات. لم نحذف شيئًا.'));
                 $st = ['s' => 'run', 'op' => 'mv', 'at' => time(), 'n' => $nm, 'to' => (string)($tq['name'] ?? ''), 'by' => (int)$_SESSION['uid']]; pub_queue_rs($st); header('Location: ' . clean_url($to)); response_finish(); @set_time_limit(280);
-                try {
-                    $rs = pub_queue_move($z, $profileId, $qid, (string)$tq['_id']); $left = pub_queue_waiting($z, $profileId, [$cur])[$qid]['n'] ?? 0; $del = false;
-                    if (!$left && !$rs['failed']) { pub_queue_delete($z, $profileId, $qid); $del = true; log_activity('queue.delete', $nm); }
-                    pub_queue_rs(['s' => 'done', 'at' => time(), 'moved' => $rs['moved'], 'bad' => max($rs['failed'], $left), 'why' => $rs['why'], 'del' => $del] + $st);
-                } catch (Throwable $ex) { error_log('queue move: ' . $ex->getMessage()); pub_queue_rs(['s' => 'cut', 'at' => time()] + $st); }
+                try { prq_mv_start($z, $profileId, $cur, (string)$tq['_id'], $st); ps_unlock('queue'); prq_run($z); }
+                catch (Throwable $ex) { error_log('queue move: ' . $ex->getMessage()); pub_queue_rs(['s' => 'cut', 'at' => time()] + $st); }
                 exit;
             }
             pub_queue_delete($z, $profileId, $qid);
@@ -108,17 +112,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (($_GET['ajax'] ?? '') === 'wait') { // بعد ظهور الصفحة: كم منشورًا ينتظر في كل طابور
     if (isset($_GET['rs'])) { session_write_close(); $x = pub_queue_rs(); header('Content-Type: application/json; charset=utf-8'); echo json_encode(['s' => $x['s'] ?? '', 'a' => (int)($x['n1'] ?? 0), 'b' => (int)($x['n2'] ?? 0)]); if ($z && prq_stalled()) { response_finish(); prq_run($z); } exit; }
     session_write_close(); $r = ['ok' => false]; $dn = [t('الأحد'), t('الاثنين'), t('الثلاثاء'), t('الأربعاء'), t('الخميس'), t('الجمعة'), t('السبت')];
-    if ($z && $profileId) try { Zernio::$noCache = true; $qs = pub_queues($z, $profileId); $w = pub_queue_waiting($z, $profileId, $qs); $r = ['ok' => true, 'q' => []];
-        Zernio::$noCache = false; $act = array_filter($qs, function ($q) { return !isset($q['active']) || $q['active']; }); $pv = []; $site = site_timezone(); $yr = date('Y');
+    if ($z && $profileId) try { Zernio::$noCache = true; $qs = pub_queues($z, $profileId); Zernio::$noCache = false; $cut = false; $w = pub_queue_waiting($z, $profileId, $qs, false, $cut); $r = ['ok' => true, 'q' => []]; $act = array_filter($qs, function ($q) { return !isset($q['active']) || $q['active']; }); $pv = []; $site = site_timezone(); $yr = date('Y');
         if (method_exists($z, 'prefetch')) try { $z->prefetch(array_map(function ($q) use ($profileId) { return ['/v1/queue/preview', ['profileId' => $profileId, 'queueId' => (string)$q['_id'], 'count' => 5]]; }, array_values($act))); } catch (Throwable $ex) {}
         foreach ($act as $q) { $k = (string)$q['_id']; $tz = $qTz($q); $pv[$k] = []; // بساعة الطابور كجدوله أعلاه، ومعها ساعة الشركة إن اختلفت. تعذّر معاينة طابور لا يخفي غيره
             try { foreach (pub_queue_preview($z, $profileId, $k, 5) as $s) { $v = is_array($s) ? (string)($s['scheduledFor'] ?? $s['time'] ?? $s['date'] ?? '') : (string)$s; if ($v === '' || !strtotime($v)) continue;
                 $a = new DateTime('@' . strtotime($v)); $b = clone $a; $a->setTimezone(new DateTimeZone($tz)); $b->setTimezone(new DateTimeZone($site)); $dt = function (DateTime $d) use ($yr) { return $d->format($d->format('Y') === $yr ? 'd/m' : 'd/m/Y'); };
                 $pv[$k][] = $dn[(int)$a->format('w')] . ' ' . $dt($a) . ' ' . pub_time($a) . ($a->format('YmdHi') === $b->format('YmdHi') ? '' : ' (' . t('%s بتوقيت الشركة', ($a->format('Ymd') === $b->format('Ymd') ? '' : $dn[(int)$b->format('w')] . ' ') . pub_time($b)) . ')'); }
             } catch (Throwable $ex) { $pv[$k] = null; } }
-        foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
-            $r['q'][(string)$q['_id']] = ['c' => t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $x['n']), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t('منشورات تنتظر: %s. آخرها %s.', $x['n'], ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.'),
-                'del' => $x['n'] ? t('سيُحذف الطابور «%s» نهائيًا، وفيه الآن منشورات تنتظر: %s. راجعها بعد الحذف من صفحة المنشورات. هل تتابع؟', $nm, $x['n']) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm)]; }
+        foreach ($qs as $q) { $x = $w[(string)$q['_id']]; $xn = $cut && $x['n'] ? t('أكثر من %s', $x['n']) : $x['n']; $nm = (string)($q['name'] ?? '') !== '' ? (string)$q['name'] : t('بلا اسم');
+            $r['q'][(string)$q['_id']] = ['c' => $x['n'] ? t('منشورات تنتظر في الطابور «%s»: %s.', "\u{2068}$nm\u{2069}", $xn) : t('سيُحذف الطابور «%s» نهائيًا، ولا منشورات تنتظر فيه. هل تتابع؟', $nm), 'pv' => array_key_exists((string)$q['_id'], $pv) ? $pv[(string)$q['_id']] : [], 'n' => $x['n'], 't' => $x['n'] ? t($cut ? 'منشورات تنتظر: %s. آخر ما قرأناه منها %s.' : 'منشورات تنتظر: %s. آخرها %s.', $xn, ($dn[(int)fmt_date($x['last'], 'w')] ?? '') . ' ' . fmt_date($x['last'], fmt_date($x['last'], 'Y') === fmt_date(gmdate('c'), 'Y') ? 'd/m' : 'd/m/Y')) : t('لا منشورات تنتظر في هذا الطابور.')]; }
     } catch (Throwable $ex) { error_log('queue wait: ' . $ex->getMessage()); }
     header('Content-Type: application/json; charset=utf-8'); exit(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
@@ -134,7 +136,7 @@ if ($fx) {
     }
 }
 /** أوقات التفاعل تتغير ببطء: تُحسب مرة كل ساعة للشركة، لا عند كل فتح */
-$best = function ($z): array { $k = 'q_best_' . (int)ws('id'); $c = json_decode((string)setting($k, ''), true); if (is_array($c) && time() - (int)($c['at'] ?? 0) < 3600) return (array)$c['s']; $s = best_slots_local($z, 5); save_setting($k, json_encode(['at' => time(), 's' => $s])); return $s; };
+$best = function ($z): array { $k = 'q_best_' . (int)ws('id'); $c = json_decode((string)setting($k, ''), true); if (is_array($c) && time() - (int)($c['at'] ?? 0) < 3600) return (array)$c['s']; $n = null; $s = best_slots_local($z, 5, null, $n); if ($n === null) return (array)($c['s'] ?? []); save_setting($k, json_encode(['at' => time(), 's' => $s])); return $s; }; // فشل القراءة لا يُحفظ: تبقى آخر مواعيد معروفة
 $old = $_SESSION['q_old'] ?? null; unset($_SESSION['q_old']);
 
 render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiError, $queues, $qTz, $old, $best) {
@@ -150,6 +152,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     if ($old && $old['id'] !== (string)($editing['_id'] ?? '')) $old = null;
     $copy = null; if ($isNew && !$old && is_string($_GET['copy'] ?? null)) foreach ($queues as $q) if ((string)$q['_id'] === $_GET['copy']) $copy = $q;
     $site = site_timezone(); $ftz = $editing ? $qTz($editing) : $site;
+    // ما يحدث فعلًا إن توقف الأساسي: تذهب المنشورات إلى أول طابور آخر مفعّل
+    $sub = pub_queue_ready(array_filter($queues, function ($q) { return empty($q['isDefault']); }));
+    $offMsg = $sub ? t('هذا هو الطابور الأساسي. إن أوقفته تذهب المنشورات الجديدة إلى الطابور «%s».', (string)($sub['name'] ?? '') !== '' ? (string)$sub['name'] : t('بلا اسم')) : t('هذا هو الطابور الأساسي، ولا يوجد طابور آخر مفعّل. إن أوقفته فلن تُقبل منشورات جديدة في الطابور.');
     $slotN = 0; $on = 0; foreach ($queues as $q) if (!isset($q['active']) || $q['active']) { $on++; $slotN += count((array)($q['slots'] ?? [])); }
     ?>
     <div class="ui-head">
@@ -175,6 +180,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     <?php if ($editing || $isNew):
         $slots = $old ? $old['slots'] : (array)($editing['slots'] ?? $copy['slots'] ?? []);
         if ($isNew && !$old && !$copy) $slots = !empty($_GET['suggest']) && $suggested ? array_map(function ($s) { return ['dayOfWeek' => $s['dow'], 'time' => sprintf('%02d:00', $s['hour'])]; }, $suggested) : [];
+        $cpTz = $copy && $qTz($copy) !== $site ? $qTz($copy) : ''; // النسخة على توقيت الشركة: ننقل الساعات فتبقى اللحظات نفسها
+        if ($cpTz !== '') { $sf = intdiv((new DateTime('now', new DateTimeZone($cpTz)))->getOffset() - (new DateTime('now', new DateTimeZone($site)))->getOffset(), 60);
+            $slots = array_map(function ($s) use ($sf) { if (!preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) return $s; $x = (((int)($s['dayOfWeek'] ?? 0) * 1440 + (int)$m[1] * 60 + (int)$m[2] - $sf) % 10080 + 10080) % 10080; return ['dayOfWeek' => intdiv($x, 1440), 'time' => sprintf('%02d:%02d', intdiv($x % 1440, 60), $x % 60)]; }, $slots); }
         $init = []; foreach ($slots as $s) if (preg_match('/^(\d{1,2}):(\d{2})/', (string)($s['time'] ?? ''), $m)) $init[] = [(int)($s['dayOfWeek'] ?? 0), sprintf('%02d:%s', $m[1], $m[2])];
         $work = array_values(array_filter(range(0, 6), function ($d) { return !in_array(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][$d], (array)cx('weekend'), true); }));
         ?>
@@ -189,7 +197,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <ul class="mt-1 space-y-0.5"><?php foreach ($byD as $d => $ts): ksort($ts); ?><li><b><?= e($days[$d] ?? '') ?>:</b> <?= e(implode('، ', $ts)) ?></li><?php endforeach; ?></ul>
           <p class="mt-2"><?= e(t('نسختك هي الظاهرة في النموذج أدناه، ولم تُحفظ بعد.')) ?></p>
           <div class="flex flex-wrap gap-2 mt-3"><a class="btn-ghost" href="<?= e(url('queue', ['edit' => (string)$editing['_id']])) ?>"><?= e(t('خذ نسخة زميلك')) ?></a>
-            <button type="button" class="btn-primary" onclick="this.form.elements.force.value='<?= e(pub_queue_ver($editing)) ?>';this.form.requestSubmit()"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
+            <button type="button" class="btn-primary" data-ux="force" data-ux-v="<?= e(pub_queue_ver($editing)) ?>"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
         </section><?php endif; ?>
         <label class="block"><span class="label"><?= e(t('اسم الطابور')) ?></span>
           <input name="name" class="input" maxlength="80" value="<?= e($old['name'] ?? $editing['name'] ?? ($copy ? mb_substr(t('نسخة من %s', (string)($copy['name'] ?? '')), 0, 80) : '')) ?>" placeholder="<?= e(t('مثلًا: منشورات الصباح')) ?>" required></label>
@@ -197,7 +205,8 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <div class="flex flex-wrap items-center gap-2"><span class="label !mb-0 me-auto" id="qs-h"><?= e(t('المواعيد')) ?> <span class="font-normal text-ink-500"><?= e(pub_tz_label($ftz)) ?></span></span>
             <span id="qs-n" class="text-xs rounded-full bg-brand-50 text-brand-700 px-2.5 py-0.5" aria-live="polite"></span></div>
           <?php if ($ftz !== $site): ?><div class="mt-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm p-3"><?= e(t('هذا الطابور محفوظ على %s، وشركتك على %s.', pub_tz_label($ftz), pub_tz_label($site))) ?>
-            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= ($old['usetz'] ?? (bool)$editing) ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
+            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="usetz" value="1" <?= !empty($old['usetz']) ? 'checked' : '' ?>> <?= e(t('استخدم توقيت الشركة عند الحفظ. تبقى الساعات المكتوبة كما هي وتُفهم بتوقيت الشركة.')) ?></label></div><?php endif; ?>
+          <?php if ($cpTz !== ''): ?><p class="mt-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-800 text-sm p-3" role="status"><?= e(t('الطابور الأصلي على %s. حوّلنا مواعيده إلى %s، فتُنشر في اللحظات نفسها.', pub_tz_label($cpTz), pub_tz_label($site))) ?></p><?php endif; ?>
           <div class="flex flex-wrap items-center gap-1.5 mt-2">
             <span class="text-xs text-ink-500"><?= e(t('نماذج جاهزة:')) ?></span>
             <?php foreach (['3w' => t('3 مرات في الأسبوع'), 'daily' => t('كل يوم 7 مساءً'), 'work2' => t('أيام العمل مرتين'), 'clear' => t('امسح الكل')] as $k => $l): ?><button type="button" data-p="<?= $k ?>" class="chip text-xs <?= $k === 'clear' ? '!text-red-600' : '' ?>"><?= e($l) ?></button><?php endforeach; ?>
@@ -223,21 +232,21 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <div id="qs-inputs"></div>
         </div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="active" value="1" <?= ($old['active'] ?? $editing['active'] ?? true) ? 'checked' : '' ?>> <span><?= e(t('الطابور مفعّل')) ?> <span class="text-xs text-ink-500"><?= e(t('المتوقف لا يستقبل منشورات جديدة.')) ?></span></span></label>
-        <?php if (!empty($editing['isDefault'])): ?><p id="qs-defoff" class="text-xs text-amber-800 !mt-1" role="status" hidden><?= e(t('هذا هو الطابور الأساسي. إن أوقفته فلن تُضاف المنشورات إلى الطابور إلا باختيار طابور آخر.')) ?></p><?php endif; ?>
+        <?php if (!empty($editing['isDefault'])): ?><p id="qs-defoff" class="text-xs text-amber-800 !mt-1" role="status" hidden><?= e($offMsg) ?></p><?php endif; ?>
         <?php if ($editing): ?>
           <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="reshuffle" value="1" class="mt-1" <?= !empty($old['reshuffle']) ? 'checked' : '' ?>> <span><?= e(t('أعد توزيع المنشورات المجدولة على المواعيد الجديدة')) ?> <span class="block text-xs text-ink-500"><?= e(t('تتغير مواعيد نشرها. وإن لم تختره بقيت على مواعيدها الحالية.')) ?></span></span></label>
           <fieldset class="qs-scope ps-6 space-y-2 text-sm"><legend class="sr-only"><?= e(t('أي المنشورات نوزّع؟')) ?></legend>
             <label class="flex items-start gap-2"><input type="radio" name="scope" value="queue" class="mt-1" <?= ($old['scope'] ?? '') !== 'all' ? 'checked' : '' ?>> <span><?= e(t('منشورات الطابور فقط')) ?> <span class="block text-xs text-ink-500"><?= e(t('المنشورات التي أُضيفت بخيار «أضف إلى الطابور». وما جُدول لوقت محدد يبقى في وقته.')) ?></span></span></label>
             <label class="flex items-start gap-2"><input type="radio" name="scope" value="all" class="mt-1" <?= ($old['scope'] ?? '') === 'all' ? 'checked' : '' ?>> <span><?= e(t('كل المنشورات المجدولة')) ?> <span class="block text-xs text-ink-500"><?= e(t('حتى المجدولة لوقت محدد. تُنشر بترتيبها الحالي، منشور واحد في كل موعد، وقد يمتد الجدول أيامًا أكثر. لا يمكن التراجع.')) ?></span></span></label>
           </fieldset>
-          <?php if (empty($editing['isDefault'])): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1" <?= !empty($old['setDefault']) ? 'checked' : '' ?>> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
         <?php endif; ?>
+        <?php if ($editing ? empty($editing['isDefault']) : $queues): ?><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="setDefault" value="1" <?= !empty($old['setDefault']) ? 'checked' : '' ?>> <?= e(t('اجعله الطابور الأساسي')) ?></label><?php endif; ?>
         <div class="flex gap-2">
           <button class="btn-primary" id="qs-save"><?= e(t('احفظ')) ?></button>
           <a href="<?= e(url('queue')) ?>" class="btn-ghost"><?= e(t('إلغاء')) ?></a>
         </div>
       </form>
-      <script>window.QSX = <?= json_encode(['days' => $days, 'init' => $init, 'work' => $work, 'dirty' => $old || $copy,
+      <script<?= csp_nz() ?>>window.QSX = <?= json_encode(['days' => $days, 'init' => $init, 'work' => $work, 'dirty' => $old || $copy,
           'off' => intdiv((new DateTime('now', new DateTimeZone($ftz)))->getOffset() - (new DateTime('now', new DateTimeZone($site)))->getOffset(), 60), 'black' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: [], 'nf' => pub_queue_nf(),
           'other' => array_values(array_map(function ($q) use ($qTz, $site) { return ['n' => (string)($q['name'] ?? ''), 'off' => intdiv((new DateTime('now', new DateTimeZone($qTz($q))))->getOffset() - (new DateTime('now', new DateTimeZone($site)))->getOffset(), 60), 's' => array_map(function ($s) { return [(int)($s['dayOfWeek'] ?? 0), (string)($s['time'] ?? '')]; }, (array)($q['slots'] ?? []))]; }, array_filter($queues, function ($q) use ($editing) { return (string)$q['_id'] !== (string)($editing['_id'] ?? '') && (!isset($q['active']) || $q['active']); }))),
           't' => ['dup2' => t('%s موجود أيضًا في طابور «%s»، فيُنشر منشوران في الدقيقة نفسها.'), 'blk' => t('%s يقع في وقت منعت الشركة النشر فيه.'), 'blkC' => t('وقت ممنوع'), 'more' => t('ومواعيد أخرى مثلها: %s.'), 'add' => t('أضف وقتًا'), 'none' => t('لا مواعيد بعد'), 'del' => t('احذف موعد %s'), 'need' => t('أضف موعدًا واحدًا على الأقل.'), 'dup' => t('هذا الموعد موجود بالفعل.'), 'save' => t('جارٍ الحفظ…')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
@@ -264,7 +273,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
     <?php $rs = $fx ? null : pub_queue_rs(); $rsS = (string)($rs['s'] ?? ''); if ($rs && ($rsS === 'run' || time() - (int)$rs['at'] < 900)): $fs = function ($x) { return "\u{2068}" . $x . "\u{2069}"; }; $rn = $fs((string)($rs['n'] ?? '')); ?>
     <div class="mb-4 rounded-xl border text-sm p-3 <?= $rsS === 'cut' || !empty($rs['bad']) ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-brand-200 bg-brand-50 text-brand-800' ?>" role="status" id="q-rs" data-s="<?= e($rsS) ?>"><?php
       if (($rs['op'] ?? '') === 'mv') { $to = $fs((string)($rs['to'] ?? ''));
-        if ($rsS === 'run') echo e(t('ننقل منشورات الطابور «%s» إلى «%s»، ثم نحذفه. يمكنك متابعة عملك.', $rn, $to));
+        if ($rsS === 'run') echo e(t('ننقل منشورات الطابور «%s» إلى «%s»، ثم نحذفه. يمكنك متابعة عملك.', $rn, $to)) . ' <b data-p>' . (!empty($rs['n2']) ? e(t('تم %s من %s.', (int)$rs['n1'], (int)$rs['n2'])) : '') . '</b>';
         elseif ($rsS === 'cut') echo e(t('لم يكتمل نقل منشورات الطابور «%s». راجع الطوابير أدناه، ثم أعد حذفه إن بقي.', $rn));
         else { echo e(t('منشورات نُقلت إلى الطابور «%s»: %s.', $to, (int)($rs['moved'] ?? 0)) . ' ' . (!empty($rs['del']) ? t('حُذف الطابور «%s».', $rn) : t('لم نحذف الطابور «%s»، ففيه منشورات لم تُنقل: %s.', $rn, (int)($rs['bad'] ?? 0)))); if (empty($rs['del']) && (string)($rs['why'] ?? '') !== '') echo ' ' . e((string)$rs['why']); }
       } elseif ($rsS === 'run') echo e(t('نوزّع منشورات الطابور «%s» على المواعيد الجديدة. يمكنك متابعة عملك.', $rn)) . ' <b data-p>' . (!empty($rs['n2']) ? e(t('تم %s من %s.', (int)$rs['n1'], (int)$rs['n2'])) : '') . '</b>';
@@ -289,7 +298,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
               <div class="rounded-lg <?= $ts ? 'bg-brand-50' : 'bg-ink-50' ?> p-1 min-h-[3.5rem]">
                 <div class="q-dn font-semibold <?= $ts ? 'text-brand-700' : 'text-ink-500' ?>"><?= e(is_rtl() ? $days[$d] : mb_substr($days[$d], 0, 3)) ?></div>
                 <?php foreach ($ts as $ti => $tm): ?><div class="q-tm text-[10px] sm:text-[11px] text-ink-700 mt-0.5 leading-tight"<?= $ti > 5 ? ' hidden' : '' ?>><?= e(str_replace("\u{A0}", " ", $t12($tm))) ?></div><?php endforeach; ?>
-                <?php if (count($ts) > 6): ?><button type="button" class="q-more" aria-label="<?= e(t('اعرض كل مواعيد يوم %s', $days[$d])) ?>" onclick="this.parentNode.querySelectorAll('[hidden]').forEach(function(x){x.hidden=false});this.remove()">+<?= count($ts) - 6 ?></button><?php endif; ?>
+                <?php if (count($ts) > 6): ?><button type="button" class="q-more" aria-label="<?= e(t('اعرض كل مواعيد يوم %s', $days[$d])) ?>" data-ux="more" data-ux-to="parent">+<?= count($ts) - 6 ?></button><?php endif; ?>
               </div>
             <?php endforeach; ?>
           </div>
@@ -300,13 +309,13 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <?php else: ?><p class="text-xs text-ink-500"><?= e(t('فعّل الطابور لتظهر مواعيده القادمة.')) ?></p><?php endif; ?>
           <div class="flex flex-wrap items-center gap-2 pt-2 q-act">
             <a class="btn-ghost text-sm" href="<?= e(url('queue', ['edit' => $qk])) ?>" aria-label="<?= e(t('عدّل الطابور %s', $qn)) ?>"><?= e(t('تعديل')) ?></a>
-            <form method="post" data-fx-reload<?= $act && !empty($q['isDefault']) ? ' data-confirm="' . e(t('هذا هو الطابور الأساسي. إن أوقفته فلن تُضاف المنشورات إلى الطابور إلا باختيار طابور آخر.')) . '"' : '' ?>>
+            <form method="post" data-fx-reload<?= $act && !empty($q['isDefault']) ? ' data-confirm="' . e($offMsg) . '"' : '' ?>>
               <?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="ver" value="<?= e(pub_queue_ver($q)) ?>"><input type="hidden" name="queueId" value="<?= e($qk) ?>">
               <button class="btn-ghost text-sm" aria-label="<?= e($act ? t('أوقف الطابور %s', $qn) : t('فعّل الطابور %s', $qn)) ?>"><?= e($act ? t('إيقاف') : t('تفعيل')) ?></button>
             </form>
             <a class="btn-ghost text-sm" href="<?= e(url('queue', ['new' => 1, 'copy' => $qk])) ?>" aria-label="<?= e(t('انسخ الطابور %s', $qn)) ?>"><?= e(t('نسخ')) ?></a>
             <?php if (empty($q['isDefault']) || count($queues) === 1): ?>
-            <form method="post" data-confirm="<?= e(t('سيُحذف الطابور «%s» نهائيًا. راجع بعده المنشورات المجدولة فيه من صفحة المنشورات. هل تتابع؟', $qn)) ?>">
+            <form method="post" data-qdel data-c="<?= e(t('سيُحذف الطابور «%s» نهائيًا. لم نعرف بعد كم منشورًا ينتظر فيه، فاختر ما يحدث لها إن وُجدت.', $qn)) ?>">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="ver" value="<?= e(pub_queue_ver($q)) ?>"><input type="hidden" name="queueId" value="<?= e($qk) ?>">
               <button class="text-sm text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg" aria-label="<?= e(t('احذف الطابور %s', $qn)) ?>"><?= e(t('حذف')) ?></button>
             </form>
@@ -315,7 +324,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
         </article>
       <?php endforeach; ?>
     </div>
-    <script>(function () { var U = <?= json_encode(url('queue', ['ajax' => 'wait'])) ?>, P = <?= json_encode(can('posts.view') ? url('posts', ['status' => 'scheduled']) : '') ?>, L = <?= json_encode(['open' => t('افتحها'), 'bad' => t('تعذّر عدّ المنشورات المنتظرة الآن.'), 'pv' => t('تعذّر جلب المواعيد الفارغة الآن. الطابور نفسه يعمل.'), 'no' => t('لا مواعيد فارغة قريبة.'), 'pr' => t('تم %s من %s.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, all = document.querySelectorAll('[data-qw]');
+    <script<?= csp_nz() ?>>(function () { var U = <?= json_encode(url('queue', ['ajax' => 'wait'])) ?>, P = <?= json_encode(can('posts.view') ? url('posts', ['status' => 'scheduled']) : '') ?>, L = <?= json_encode(['open' => t('افتحها'), 'bad' => t('تعذّر عدّ المنشورات المنتظرة الآن.'), 'pv' => t('تعذّر جلب المواعيد الفارغة الآن. الطابور نفسه يعمل.'), 'no' => t('لا مواعيد فارغة قريبة.'), 'pr' => t('تم %s من %s.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, all = document.querySelectorAll('[data-qw]');
       function bad() { all.forEach(function (x) { x.textContent = L.bad; }); document.querySelectorAll('[data-qp]').forEach(function (x) { fill(x, null); }); }
       function fill(x, l) { var u = x.querySelector('ul'); u.textContent = ''; (l && l.length ? l : [l ? L.no : L.pv]).forEach(function (v) { var i = document.createElement('li'); i.textContent = v; if (!l) i.className = 'text-amber-800'; u.appendChild(i); }); }
       var R = document.getElementById('q-rs'); if (R && R.dataset.s === 'run') { var n = 0, tick = function () { if (!R.isConnected) return; n++; fetch(U + (U.indexOf('?') < 0 ? '?' : '&') + 'rs=1', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.s && j.s !== 'run') location.reload(); else { var p = R.querySelector('[data-p]'); if (p && j.b) p.textContent = L.pr.replace('%s', j.a).replace('%s', j.b); setTimeout(tick, n < 40 ? 4000 : 10000); } }).catch(function () { setTimeout(tick, 8000); }); }; setTimeout(tick, 3000); }
@@ -323,9 +332,9 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
       function gsync() { var m = gf.elements.posts.value === 'move'; gs.hidden = !m; gs.disabled = !m; }
       gf.addEventListener('change', gsync); G.querySelector('[data-x]').onclick = function () { G.close(); };
       if (window.qDel) window.removeEventListener('submit', window.qDel, true); // إعادة رسم الصفحة لا تكرر المستمع
-      window.addEventListener('submit', window.qDel = function (e) { var f = e.target; if (!f.dataset.c || !G.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); // فيه منشورات تنتظر: يختار مصيرها قبل الحذف
-        gf.elements.ver.value = f.elements.ver.value; gf.elements.queueId.value = f.elements.queueId.value; G.querySelector('[data-c]').textContent = f.dataset.c; var n = 0;
+      window.addEventListener('submit', window.qDel = function (e) { var f = e.target, n0 = f.dataset.c0 === '1'; if (!f.hasAttribute('data-qdel') || !G.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); // النافذة نفسها دائمًا: يختار مصير المنشورات، إلا إن تأكد أن الطابور فارغ
+        gf.elements.ver.value = f.elements.ver.value; gf.elements.queueId.value = f.elements.queueId.value; G.querySelector('[data-c]').textContent = f.dataset.c; G.querySelector('fieldset').hidden = n0; var n = 0;
         [].forEach.call(gs.options, function (o) { o.hidden = o.disabled = o.value === f.elements.queueId.value; if (!o.hidden && !n++) gs.value = o.value; }); gf.querySelector('[value=move]').disabled = !n; gf.querySelector('[value=keep]').checked = true; gsync(); G.showModal(); }, true);
-      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); document.querySelectorAll('[data-qp]').forEach(function (x) { var q = j.q[x.dataset.qp]; fill(x, q ? q.pv : null); }); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P; a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-confirm] [value=delete]'); if (f) f = f.closest('form'); if (f) { f.setAttribute('data-confirm', q.del); if (q.n) f.dataset.c = q.c; } }); }).catch(bad); })();</script>
+      fetch(U, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.ok) return bad(); document.querySelectorAll('[data-qp]').forEach(function (x) { var q = j.q[x.dataset.qp]; fill(x, q ? q.pv : null); }); all.forEach(function (x) { var q = j.q[x.dataset.qw]; if (!q) return; x.textContent = q.t; if (q.n && P) { var a = document.createElement('a'); a.className = 'link ms-1'; a.href = P + (P.indexOf('?') < 0 ? '?' : '&') + 'queue=' + encodeURIComponent(x.dataset.qw); a.textContent = L.open; x.appendChild(a); } var f = x.closest('article').querySelector('form[data-qdel]'); if (f) { f.dataset.c = q.c; f.dataset.c0 = q.n ? '' : '1'; } }); }).catch(bad); })();</script>
     <?php
 }, ['hideTitle' => true]);

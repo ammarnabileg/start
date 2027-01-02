@@ -22,7 +22,7 @@ if (empty($_GET['wait']) && function_exists('fastcgi_finish_request')) { echo "s
 $GLOBALS['ai_bg'] = true;
 if (!$only) save_setting('cron_running', (string)time()); // للعرض بس (آخر تشغيل)
 
-$out = [];
+$out = []; try { if (function_exists('cp_chunks_gc') && ($k = cp_chunks_gc())) $out[] = 'chunks-' . $k; } catch (Throwable $t) {}
 if ($only) $rows = db()->query('SELECT w.id, w.name FROM workspaces w WHERE ' . ws_access_where('w') . ' ORDER BY w.id')->fetchAll();
 else try {
     // كل الشركات النشطة: شغل الـ CRM (المتابعات، سرعة الرد، الاجتماعات، الإيميلات) مالوش علاقة بـ Zernio
@@ -310,6 +310,7 @@ else try {
         }
     } catch (Throwable $t) {}
     try { $pt = function_exists('partner_tick') ? partner_tick() : ''; if ($pt !== '') $out[] = $pt; } catch (Throwable $t) { $out[] = 'partners=error'; }
+    try { if (($lt = libs_tick()) !== '') $out[] = $lt; } catch (Throwable $t) { $out[] = 'libs=error'; } // ثغرات المكتبات المضمّنة، مرة في الأسبوع
     save_setting('cron_last_run', gmdate('Y-m-d H:i:s'));
     if (function_exists('po_jobs_record')) po_jobs_record($out, (int)(microtime(true) - $GLOBALS['cron_t0']));
 } finally {

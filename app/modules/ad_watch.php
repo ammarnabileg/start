@@ -37,7 +37,7 @@ function adw_syncs(Zernio $z): array
 function adw_dialog(array $rows, callable $q): void
 { ?>
   <dialog id="adw" class="af-dlg" aria-labelledby="adw-t"><div class="af-form">
-    <header class="af-head"><div><b id="adw-t"><?= e(t('حالة ربط الحسابات')) ?></b><small><?= e(t('حالة كل حساب إعلانات، ومتى وصلت أرقامه آخر مرة.')) ?></small></div><button type="button" class="af-x" onclick="this.closest('dialog').close()" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></header>
+    <header class="af-head"><div><b id="adw-t"><?= e(t('حالة ربط الحسابات')) ?></b><small><?= e(t('حالة كل حساب إعلانات، ومتى وصلت أرقامه آخر مرة.')) ?></small></div><button type="button" class="af-x" data-ux="close" aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-4 h-4') ?></button></header>
     <div class="af-body adw-b"><?php foreach ($rows as $r): $c = $r['conn']; $pf = (string)($c['platform'] ?? ''); ?>
       <section><h3><?= platform_icon($pf, 'w-5 h-5') ?><bdi><?= e((string)($c['displayName'] ?? $c['username'] ?? ads_platform_label($pf))) ?></bdi></h3>
         <?php if ($r['error']): ?><p class="adw-s l2"><?= ui_icon('alert', 'w-4 h-4') ?><?= e($r['error']) ?></p><?php elseif (!$r['accounts']): ?><p class="adw-s"><?= e(t('لا توجد حسابات إعلانات في هذا الاتصال.')) ?></p><?php endif; ?>

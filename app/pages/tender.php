@@ -143,7 +143,7 @@ body{background:rgb(var(--ink-50))}
   <?php if ($sim): ?><section class="tp-sim"><h2><?= e(t('منافسات مفتوحة أخرى في %s', tnd_country_name($co, false))) ?></h2><ul><?php foreach ($sim as $x): ?><li><a dir="auto" href="<?= e(url('tender', ['id' => (int)$x['id']])) ?>"><?= e(mb_strimwidth((string)($simT[$x['name']] ?? $x['name']), 0, 150, '…')) ?><small><?= e(t('آخر موعد: %s', $ri($x['deadline']))) ?></small></a></li><?php endforeach; ?></ul></section><?php endif; ?>
   <p class="text-center text-xs text-ink-500 mt-6"><?= e(t('منافسات السعودية والخليج كل يوم في مكان واحد')) ?> · <a class="tp-l tp-lg" href="<?= e(url('home')) ?>"><?= e($siteName) ?></a></p>
 </main>
-<script>(function () { var b = document.getElementById('tp-cp'), o = b.textContent, st = document.getElementById('tp-st'); function say(k) { b.textContent = st.textContent = b.dataset[k]; setTimeout(function () { b.textContent = o; }, 2000); }
+<script<?= csp_nz() ?>>(function () { var b = document.getElementById('tp-cp'), o = b.textContent, st = document.getElementById('tp-st'); function say(k) { b.textContent = st.textContent = b.dataset[k]; setTimeout(function () { b.textContent = o; }, 2000); }
   function old() { var t = document.createElement('textarea'), r = false; t.value = b.dataset.u; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { r = document.execCommand('copy'); } catch (e) {} t.remove(); say(r ? 'ok' : 'bad'); }
   b.addEventListener('click', function () { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(b.dataset.u).then(function () { say('ok'); }, old); else old(); }); })();</script>
 </body></html>

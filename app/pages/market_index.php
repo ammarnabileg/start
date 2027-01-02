@@ -254,7 +254,7 @@ if ($rep) {
           <span class="sp"></span>
           <a class="mx-btn" href="<?= e(url('market_index', ['r' => $rk, 'cur' => $cur === 'usd' ? 'sar' : 'usd'])) ?>"><?= ui_icon('coins', 'w-4 h-4') ?><?= e($cur === 'usd' ? t('عرض بالريال') : t('عرض بالدولار')) ?></a>
           <a class="mx-btn" href="<?= e(url('market_index', array_filter(['r' => $rk, 'csv' => '1', 'cur' => $cur === 'sar' ? '' : $cur]))) ?>" download data-no-spa><?= ui_icon('download', 'w-4 h-4') ?>CSV</a>
-          <button type="button" class="mx-btn pri" onclick="window.print()"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button>
+          <button type="button" class="mx-btn pri" data-ux="print"><?= ui_icon('file', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button>
         </div>
         <article class="mx-sheet">
           <div class="mx-cv"><span><?= e($rep[2]) ?></span><h1><?= e($rep[0]) ?></h1><p><?= e($rep[1]) ?></p><p class="d"><?= e($rgLabel) ?><?= $f['co'] ? ' · ' . e(tnd_country_name($f['co'], false)) : '' ?><?= $f['sec'] ? ' · ' . e($S[$f['sec']][0]) : '' ?> · <?= e((string)ws('name')) ?></p></div>

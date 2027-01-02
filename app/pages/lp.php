@@ -31,9 +31,9 @@ $img = filter_var($g('img', 600), FILTER_VALIDATE_URL) && preg_match('~^https://
 $st = db()->prepare('SELECT name FROM workspaces WHERE id = ?'); $st->execute([$wid]); $co = (string)$st->fetchColumn();
 $title = $g('title', 160) ?: ($co ?: t('سجّل اهتمامك')); $sub = $g('sub', 300); $desc = mb_substr($sub !== '' ? $sub : (string)preg_replace('/\s+/u', ' ', $g('body')), 0, 160);
 $canon = clean_url(base_url() . '/index.php?' . http_build_query(['p' => 'lp', 'w' => $wid, 's' => $slug])); $rtl = is_rtl();
-pub_headers(true); header("Content-Security-Policy: default-src 'none'; font-src 'self'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'self'");
+pub_headers(true); header("Content-Security-Policy: default-src 'none'; font-src 'self'; img-src https: data:; style-src 'unsafe-inline'; script-src 'self' 'nonce-" . csp_nonce() . "'; frame-src 'self'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
-<html lang="<?= $rtl ? 'ar' : 'en' ?>" dir="<?= $rtl ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="<?= $rtl ? 'ar' : 'en' ?>" dir="<?= $rtl ? 'rtl' : 'ltr' ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="assets/acts.js?v=<?= asset_v('assets/acts.js') ?>"></script>
 <title><?= e($title . ($co !== '' && $co !== $title ? ' · ' . $co : '')) ?></title><meta name="description" content="<?= e($desc) ?>"><link rel="canonical" href="<?= e($canon) ?>"><meta name="theme-color" content="<?= e($color) ?>">
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($title) ?>"><meta property="og:description" content="<?= e($desc) ?>"><meta property="og:url" content="<?= e($canon) ?>"><meta property="og:locale" content="<?= $rtl ? 'ar_AR' : 'en_US' ?>"><?php if ($co !== ''): ?><meta property="og:site_name" content="<?= e($co) ?>"><?php endif; ?><?php if ($img): ?><meta property="og:image" content="<?= e($img) ?>"><meta name="twitter:card" content="summary_large_image"><?php endif; ?>
 <style>
@@ -48,13 +48,13 @@ pub_headers(true); header("Content-Security-Policy: default-src 'none'; font-src
 </style></head><body><main class="w">
 <?php if ($co !== ''): ?><header class="co"><?= pub_logo($wid, $co) ?><span dir="auto"><?= e($co) ?></span></header><?php endif; ?>
 <div<?= $has ? ' class="two"' : '' ?>>
-<div class="hero"><?php if ($img): ?><img src="<?= e($img) ?>" alt="" width="1200" height="675" referrerpolicy="no-referrer" fetchpriority="high" onerror="this.remove()"><?php endif; ?><div class="in">
+<div class="hero"><?php if ($img): ?><img src="<?= e($img) ?>" alt="" width="1200" height="675" referrerpolicy="no-referrer" fetchpriority="high" data-ux-err="rm"><?php endif; ?><div class="in">
 <h1 dir="auto"><?= e($title) ?></h1><?php if ($sub !== ''): ?><p class="sub" dir="auto"><?= e($sub) ?></p><?php endif; ?>
 <?php if ($g('body') !== ''): ?><div class="body" dir="auto"><?= e($g('body')) ?></div><?php endif; ?>
 <?php if ($has || $waUrl): ?><div class="cta"><?php if ($has): ?><a class="btn fo" href="#form"><?= e($g('cta', 60) ?: t('سجّل اهتمامك')) ?></a><?php endif; ?><?php if ($waUrl): ?><a class="btn wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener"><?= e(t('تواصل عبر واتساب')) ?></a><?php endif; ?></div><?php endif; ?>
 </div></div>
 <?php if ($has): ?><section class="form" id="form" aria-label="<?= e(t('نموذج التسجيل')) ?>"><iframe id="lf" src="<?= e($form) ?>" title="<?= e(t('نموذج التسجيل')) ?>"></iframe></section>
-<script>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';if(e.data.aipushLead)setTimeout(function(){document.getElementById('form').scrollIntoView({block:'start'});},60);});})();</script>
+<script<?= csp_nz() ?>>(function(){var f=document.getElementById('lf');window.addEventListener('message',function(e){if(e.source!==f.contentWindow||e.origin!==location.origin||!e.data)return;var h=+e.data.aipushFormH;if(h>100&&h<20000)f.style.height=Math.ceil(h)+'px';if(e.data.aipushLead)setTimeout(function(){document.getElementById('form').scrollIntoView({block:'start'});},60);});})();</script>
 <?php elseif (!$waUrl || $pick !== ''): ?><p class="sub" style="text-align:center;margin-top:24px"><?= e(t('التسجيل مغلق حاليًا.')) ?></p><?php endif; ?>
 </div>
 </main></body></html>

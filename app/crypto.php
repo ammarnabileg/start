@@ -23,6 +23,13 @@ function app_key2(): ?string
     return ($raw !== false && strlen($raw) === 32) ? $raw : null;
 }
 
+/** أثناء تدوير المفتاح (app/tools/key_rotate.php) يوجد مفتاح ثانٍ للقراءة فقط: القيم المشفرة به تبقى مقروءة حتى يُعاد تشفيرها */
+function app_key2_alt(): ?string
+{
+    $raw = base64_decode((string)(app_config()['app_key2_alt'] ?? ''), true);
+    return ($raw !== false && strlen($raw) === 32) ? $raw : null;
+}
+
 function new_app_key(): string
 {
     return base64_encode(random_bytes(32));
@@ -53,6 +60,7 @@ function decrypt_secret(?string $stored): string
         return '';
     }
     $plain = openssl_decrypt(substr($bin, 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($bin, 0, 12), substr($bin, 12, 16));
+    if ($plain === false && $ver === 'v2:' && ($k = app_key2_alt()) !== null) $plain = openssl_decrypt(substr($bin, 28), 'aes-256-gcm', $k, OPENSSL_RAW_DATA, substr($bin, 0, 12), substr($bin, 12, 16));
     return $plain === false ? '' : $plain;
 }
 

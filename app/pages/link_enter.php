@@ -25,7 +25,7 @@ if ($auto) {
       <p class="auth-lead"><?= e(t('ستدخل إلى «%s» باسم %s، من نظام %s.', $wn, $x['name'], $l['sys_name'])) ?></p>
       <?php if ($other): ?><div class="auth-alert auth-alert--warn" role="alert"><?= ui_icon('alert', 'auth-alert-i') ?><p><?= e(t('أنت داخل الآن بحساب آخر: %s. المتابعة تخرجك منه.', (string)$me['email'])) ?></p></div><?php endif; ?>
       <form method="post" action="<?= e(url('link_enter')) ?>" id="xl-go"><?= csrf_field() ?><input type="hidden" name="t" value="<?= e($t) ?>"><button class="btn-primary"><?= e(t('دخول')) ?></button></form>
-      <script>try { history.replaceState(null, '', location.pathname<?= clean_on() ? '' : " + '?p=link_enter'" ?>); } catch (e) {}<?php if (!$other): ?> document.getElementById('xl-go').submit();<?php endif; ?></script>
+      <script<?= csp_nz() ?>>try { history.replaceState(null, '', location.pathname<?= clean_on() ? '' : " + '?p=link_enter'" ?>); } catch (e) {}<?php if (!$other): ?> document.getElementById('xl-go').submit();<?php endif; ?></script>
     <?php }); return;
 }
 

@@ -13,6 +13,19 @@ function cfl_roles(int $n): string
     return 'Hook, Problem, then ' . ($n - 4) . ' separate Insight slides (one distinct idea each, never a repeat), Solution, CTA';
 }
 
+/** عنوان شريحة تغيّر بعد التوليد: تُطبع العناوين من جديد على الصور الخام بلا رصيد، أو يُقال لماذا بقيت الصور كما هي */
+function cfl_titles_changed(array $old, array $new): array
+{
+    if ($new['fmt'] !== 'carousel' || !$new['media_ids']) return [];
+    $c = function (array $it, string $k): array { return array_map(function ($s) use ($k) { return trim((string)($s[$k] ?? '')); }, array_values((array)$it['carousel'])); };
+    $p = cpl_plan((int)$new['plan_id']); if (!$p) return []; $tv = is_array($new['txt_opts']) ? $new['txt_opts'] : []; $ai = (string)(($tv['design_mode'] ?? null) ?: (cpl_opts($p)['design_mode'] ?? '')) === 'ai';
+    if ($c($old, 'title') === $c($new, 'title') && (!$ai || $c($old, 'body') === $c($new, 'body'))) return [];
+    if ($ai) return ['warn' => t('حُفظت الشرائح. صورها ما زالت بالنص السابق لأنه مرسوم داخلها، فأعد تصميم كل شريحة عدّلتها من قائمة الشرائح.')];
+    if (!empty($new['has_doc'])) return ['warn' => t('حُفظت الشرائح. للصور تصميم عدّلته بيدك، فبقيت كما هي.')];
+    try { $n = cpl_recompose((int)$new['id']); if ($n) return ['item' => $n + $new]; } catch (Throwable $e) { error_log('cfl_titles: ' . $e->getMessage()); }
+    return ['warn' => t('حُفظت الشرائح، وتعذّر تحديث صورها. أعد المحاولة بعد قليل.')];
+}
+
 /** صور الشرائح الجاهزة لمنشور، بترتيبها */
 function cfl_images(array $it): array
 {

@@ -88,7 +88,7 @@ render(t('الذكاء الاصطناعي'), 'assistant', function () use ($conn
         <!-- الاستهلاك والتكاليف -->
         <section data-space-panel="usage" id="aip-usage" role="tabpanel" aria-labelledby="ait-usage" hidden><?php ai_settings_render('usage'); ?></section>
       </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var panels = [].slice.call(document.querySelectorAll('[data-space-panel]'));
       var navs = [].slice.call(document.querySelectorAll('.ai-navbtn'));

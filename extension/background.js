@@ -5,7 +5,6 @@ const AR = (chrome.i18n.getUILanguage() || '').startsWith('ar'), T = (a, e) => A
 async function cfg() { const v = await chrome.storage.local.get(['token', 'server']); return { token: v.token || '', server: (/^https?:\/\/(www\.)?shohad\.com/i.test(v.server || '') ? DEF : v.server || DEF).replace(/\/+$/, '') }; }
 /** علامة على أيقونة الإضافة عند وجود إصدار أحدث، من الرد الذي يصل أصلًا بلا طلب إضافي */
 function mark(v) { const a = String(v).split('.').map(Number), b = chrome.runtime.getManifest().version.split('.').map(Number), i = [0, 1, 2].find(n => (a[n] || 0) !== (b[n] || 0)), on = i !== undefined && a[i] > (b[i] || 0); chrome.action.setBadgeText({ text: on ? '1' : '' }); if (on) chrome.action.setBadgeBackgroundColor({ color: '#0cd273' }); }
-chrome.runtime.onInstalled.addListener(async () => { const { apUpd: v } = await chrome.storage.local.get('apUpd'); if (!v) return; await chrome.storage.local.remove('apUpd'); if (v === chrome.runtime.getManifest().version) chrome.tabs.create({ url: 'update.html?ok=1' }); });
 /* تثبيت أو تحديث: صفحات ungiz.com المفتوحة تعرف الإصدار الجديد بلا إعادة تحميل. وزر «تحديث» فيها يفتح نافذة التحديث */
 chrome.runtime.onInstalled.addListener(async () => { for (const t of await chrome.tabs.query({ url: DEF + '/*' })) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['site.js'] }).catch(() => {}); });
 async function call(name, args) {

@@ -141,7 +141,7 @@ if ($fxd && is_file($fxd . '/bulk.json')) {
 } elseif ($z && function_exists('best_slots_local') && module_enabled('analytics')) {
     $ck = 'bulk_best_' . (int)ws('id');
     if (isset($_SESSION[$ck]) && $_SESSION[$ck]['t'] > time() - 3600) $best = $_SESSION[$ck]['d'];
-    else { try { $best = best_slots_local($z, 7); } catch (Throwable $e) { $best = []; } $_SESSION[$ck] = ['t' => time(), 'd' => $best]; }
+    else { $bn = null; try { $best = best_slots_local($z, 7, null, $bn); } catch (Throwable $e) { $best = []; } if ($bn !== null) $_SESSION[$ck] = ['t' => time(), 'd' => $best]; } // فشل القراءة لا يُحفظ
 }
 
 render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $bkAcc, $accErr, $best, $bqueues, $bkLang) {
@@ -388,6 +388,8 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
                   <span class="block text-xs text-ink-500 mt-0.5"><?= e($needAp ? t('يُرسل كل سطر سليم إلى المدير للموافقة، ثم يُزال من الجدول.') : t('يُجدول كل سطر سليم أو يُنشر، ثم يُزال من الجدول حتى لا يتكرر.')) ?></span></span></label>
             </div>
             <label id="bk-tt" class="hidden flex items-start gap-2 rounded-xl border border-ink-200 p-3 text-sm cursor-pointer"><input type="checkbox" id="bk-tt-ok" class="mt-1"><span><?= e(t('راجعت محتوى أسطر تيك توك، وأوافق على نشره للجميع مع السماح بالتعليقات والديو والاستيتش، وأؤكد حقي في استخدام الموسيقى والصور.')) ?></span></label>
+            <?php $bkD = array_filter(['youtube' => t('يوتيوب: يُنشر الفيديو عامًّا للكل، وغير مخصص للأطفال.'), 'tiktok' => t('تيك توك: يُنشر للكل، مع السماح بالتعليقات والديو والاستيتش.'), 'pinterest' => t('بنترست: يُحفظ في أول لوحة في الحساب.')], function ($k) use ($allPl) { return in_array($k, $allPl, true); }, ARRAY_FILTER_USE_KEY);
+            if ($bkD): ?><div class="rounded-xl bg-ink-50 p-3 text-xs text-ink-700" id="bk-defs"><b><?= e(t('إعدادات ثابتة في الرفع بالجملة:')) ?></b><ul class="mt-1 space-y-0.5"><?php foreach ($bkD as $x): ?><li><?= e($x) ?></li><?php endforeach; ?></ul><p class="mt-1 text-ink-500"><?= e(t('لإعدادات مختلفة أنشئ المنشور من «منشور جديد».')) ?></p></div><?php endif; ?>
             <div class="flex flex-wrap items-center gap-3">
               <button class="btn-primary" id="bk-go"><?= e(t('ابدأ')) ?></button>
               <span id="bk-go-hint" class="text-xs text-ink-500"></span>
@@ -507,7 +509,7 @@ render(t('رفع منشورات بالجملة'), 'bulk', function () use ($z, $
         </details>
       </aside>
     </div>
-    <script>window.BKX = <?= json_encode([
+    <script<?= csp_nz() ?>>window.BKX = <?= json_encode([
         'tz' => site_timezone(), 'url' => url('bulk'), 'csrf' => csrf_token(), 'cal' => url('calendar'), 'edit' => url('post_edit'),
         'platforms' => array_keys(platform_icons()), 'connected' => $allPl, 'accounts' => array_values($allAcc ?? []), 'qslots' => url('bulk', ['ajax' => 'qslots']), 'icons' => array_map(function ($i) { return $i; }, $icons),
         'rtl' => is_rtl(), 'lang' => lang(), 'media' => ['list' => url('media', ['ajax' => 'list']), 'post' => url('media'), 'thumb' => url('media', ['file' => '__ID__', 'thumb' => 1]), 'file' => url('media', ['file' => '__ID__']), 'canUp' => can('posts.create')], 'best' => $best, 'black' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: [], 'ws' => (int)ws('id'), 'brand' => (string)ws('name'),

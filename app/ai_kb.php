@@ -324,7 +324,8 @@ function kb_rules(array $k): array
     return $out;
 }
 
-function kb_compile(int $wid, string $query = '', bool $lean = false): string
+/** $focus: كتابة منشور عن $query: الأقسام العامة كاملة، ومن القوائم الطويلة ما يخص الموضوع وحده */
+function kb_compile(int $wid, string $query = '', bool $lean = false, bool $focus = false): string
 {
     // الذكاء البسيط: نكتفي بملف معلومات الشركة المثبّت بدل مراجعة القاعدة كاملة (أخف وأوفر).
     // يُطبَّق على القراءات الكاملة؛ الرد التلقائي (lean) يفضل يبحث بدقّة عشان الأسعار والمواعيد.
@@ -348,11 +349,12 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     if ($lean && !preg_match('/(خدمات|اسعار|أسعار|قائم|منيو|كل الباقات|الباقات|services|prices|price list|menu|packages)/iu', $query)) $rows = kb_top($rows, $query, 10, function ($r) { return ($r['name'] ?? '') . ' ' . ($r['desc'] ?? $r['details'] ?? ''); });
     if (!$want('services')) $rows = [];
     // كتالوج كبير (+1000): مانبعتش القايمة كلها في كل طلب (تكلفة ضخمة)؛ الأقرب للسؤال بس + ملاحظة إن فيه أكتر
-    $svcAll = count($rows); $svcCap = $lean ? 40 : 150; $svcNote = '';
+    $svcAll = count($rows); $svcCap = $lean ? 40 : ($focus ? 12 : 150); $svcNote = '';
     if ($svcAll > $svcCap) { $rows = kb_top($rows, $query, $svcCap, function ($r) { return ($r['name'] ?? '') . ' ' . ($r['details'] ?? ''); }); $svcNote = "\n(The catalogue has {$svcAll} items; only the " . count($rows) . " most relevant are listed. Ask the customer which product/category they need instead of listing everything, and never say an item is unavailable just because it is not listed here.)"; }
     if ($rows) $out[] = "## SERVICES & PRICES (only these prices are valid)\n" . implode("\n", array_map(function ($r) { return '- ' . trim($r['name']) . (trim((string)($r['price'] ?? '')) !== '' ? ' - ' . trim($r['price']) : '') . (trim((string)($r['details'] ?? '')) !== '' ? ': ' . trim($r['details']) : ''); }, $rows)) . $svcNote;
     $faq = array_filter((array)($k['faq']['rows'] ?? []), function ($r) { return trim((string)($r['q'] ?? '')) !== '' && trim((string)($r['a'] ?? '')) !== ''; });
     if ($lean) $faq = kb_top($faq, $query, $in && !in_array('policy', $in, true) ? 3 : 6, function ($r) { return $r['q'] . ' ' . $r['a']; });
+    if ($focus) $faq = kb_top($faq, $query, 6, function ($r) { return $r['q'] . ' ' . $r['a']; });
     if ($faq) $out[] = "## FAQ (approved answers)\n" . implode("\n", array_map(function ($r) { return 'Q: ' . trim($r['q']) . "\nA: " . trim($r['a']); }, $faq));
     $pos = [];
     if (!$lean) {
@@ -360,6 +362,7 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     if ($v = $fields('frame_ref')) $pos[] = "### Frame of reference (category we compete in)\n" . $v;
     foreach (['pod' => 'Point of difference vs competitors', 'rtb' => 'Reasons to believe (proof)'] as $pk => $pl) if ($v = trim((string)($k[$pk]['text'] ?? ''))) $pos[] = "### " . $pl . "\n" . $v;
     $po = array_filter((array)($k['pos_offers']['rows'] ?? []), function ($r) { return trim((string)($r['offer'] ?? '')) !== ''; });
+    if ($focus) $po = kb_top($po, $query, 4, function ($r) { return implode(' ', array_filter($r, 'is_scalar')); });
     if ($po) $pos[] = "### Per product/service positioning\n" . implode("\n", array_map(function ($r) { $l = '- ' . trim($r['offer']) . ':'; foreach (['audience' => 'audience', 'problem' => 'problem', 'frame' => 'category', 'pod' => 'difference', 'rtb' => 'proof'] as $c => $n) if (trim((string)($r[$c] ?? '')) !== '') $l .= ' ' . $n . ': ' . trim(preg_replace('/\s+/', ' ', $r[$c])) . ';'; return rtrim($l, ';'); }, $po));
     }
     if ($pos) $out[] = "## POSITIONING STATEMENT (use it to frame strategy, content and replies; never overclaim beyond the proof)\n" . implode("\n", $pos);
@@ -374,6 +377,14 @@ function kb_compile(int $wid, string $query = '', bool $lean = false): string
     if (!empty($GLOBALS['__kb_trace_on'])) kbs_trace(array_merge($rules, $out), $chunks, max($lean ? 6000 : 14000, mb_strlen($head) + 3002)); // «جرّب الرد»: ما أُرسل فعلًا
     // القص على البيانات وحدها، ويبقى لها 3000 حرف على الأقل مهما طالت القواعد
     return ltrim($head . "\n\n" . mb_substr($txt, 0, max(3000, ($lean ? 6000 : 14000) - mb_strlen($head) - 2)));
+}
+
+/** ملف فيه أرقام هواتف أشخاص: ينبَّه من رفعه، فنصه يُرسل إلى مزوّد الذكاء */
+function kb_phone_note(string $text): string
+{
+    preg_match_all('/(?<![\d.])(?:\+|00)?\d(?:[ \-]?\d){8,13}(?![\d.])/', strtr(mb_substr($text, 0, 300000), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']), $m);
+    $n = count(array_unique(array_filter(array_map(function ($x) { return str_replace([' ', '-'], '', $x); }, $m[0]), function ($x) { return preg_match('/^((\+|00)\d{9,14}|9665\d{8}|05\d{8}|01[0125]\d{8})$/', $x); })));
+    return $n >= 5 ? t('في الملف %s رقم هاتف. نص الملف يُرسل إلى مزوّد الذكاء الاصطناعي عند الكتابة والرد. إن كانت أرقام عملاء فاحذفها من الملف.', $n) : '';
 }
 
 /** بيقسم النص لأجزاء ~900 حرف على حدود الفقرات */

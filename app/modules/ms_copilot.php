@@ -71,7 +71,7 @@ function mc_ask(int $uid, string $conv, string $q, bool $web, int $wait = 100): 
 /** هل تُكتب رسائل هذا العضو بواسطة Copilot؟ فقط إن فعّله بنفسه في الشركة الحالية، حتى لا تصل بيانات شركة إلى Microsoft شركة أخرى */
 function mc_for_mail(int $uid): bool
 {
-    if ($uid <= 0 || !empty($_SESSION['impersonator']) || (defined('DEMO_MODE') && DEMO_MODE)) return false;
+    if ($uid <= 0 || imp_lim() || (defined('DEMO_MODE') && DEMO_MODE)) return false;
     $m = mc_get($uid); return $m && in_array((int)($m['ws'] ?? 0), [0, (int)ws('id')], true);
 }
 /** بديل ai_chat لكل ما يخص البريد وخدمات Microsoft: Copilot العضو إن كان مفعّلًا، وإلا مزود المنصة ($own).

@@ -195,7 +195,7 @@ function gmb_location_picker(array $options, ?array $current, string $page, bool
       <input type="hidden" name="p" value="<?= e($page) ?>">
       <?php foreach ($keep as $k => $v): if ($v === '' || $v === null) continue; ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?>
       <span class="label !mb-0"><?= e(t('الفرع:')) ?></span>
-      <select name="loc" class="input !mt-0 !w-auto max-w-full" aria-label="<?= e(t('الفرع:')) ?>" onchange="this.form.submit()">
+      <select name="loc" class="input !mt-0 !w-auto max-w-full" aria-label="<?= e(t('الفرع:')) ?>" data-ux-ch="go">
         <?php if ($allowAll): ?><option value=""><?= e(t('كل الحسابات والفروع')) ?></option><?php endif; ?>
         <?php foreach ($options as $o): ?>
           <option value="<?= e($o['key']) ?>" <?= $current && $o['key'] === $current['key'] ? 'selected' : '' ?>><?= e($o['label']) ?></option>

@@ -3,13 +3,13 @@
 $pdo = db();
 $me = current_user();
 
-$imp = !empty($_SESSION['impersonator']); // مدير المنصة داخل بحساب المستخدم: يرى ولا يغيّر شيئًا شخصيًا
+$imp = imp_lim(); $asAdm = !empty($_SESSION['impersonator']); // مالك المنصة داخل بحساب غيره: له كل الصلاحيات، ويؤكد بكلمة مروره هو. أي مدير آخر لا يفتحها
 if ($imp) { flash('error', t('صفحة الحساب الشخصية لا تُفتح أثناء الدخول بحساب آخر: فيها القنوات والأجهزة وسجل الدخول.')); redirect(url('dashboard')); }
 
 /** كلمة المرور الحالية صحيحة؟ بحد للمحاولات الخاطئة، مثل صفحة الدخول. null = صحيحة، وإلا رسالة الخطأ */
 $pwCheck = function (string $cur) use ($pdo, $me): ?string {
     if (too_many_attempts($pdo)) return t('محاولات كثيرة بكلمة مرور خاطئة. حاول بعد 15 دقيقة.');
-    $st = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $st->execute([$me['id']]);
+    $st = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $st->execute([pw_uid()]);
     if (password_verify($cur, (string)$st->fetchColumn())) return null;
     record_failed_attempt($pdo); return t('كلمة المرور الحالية غير صحيحة.');
 };
@@ -115,33 +115,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('account') . '#acx-dev');
     } elseif (strpos($action, 'tfa_') === 0) {
         $uid = (int)$me['id']; $on = tfa_on($uid); $er = null; $set = (array)($_SESSION['tfa_set'] ?? []);
-        if (!tfa_allowed($me)) flash('error', t('التحقق بخطوتين غير متاح لهذا الحساب.'));
+        if (!tfa_allowed($me)) flash('error', t('الدخول بتطبيق المصادقة غير متاح لهذا الحساب.'));
         elseif ($action === 'tfa_drop') unset($_SESSION['tfa_set']);
         elseif ($action === 'tfa_start') {
-            if ($on) flash('info', t('التحقق بخطوتين مفعّل بالفعل.'));
+            if ($on) flash('info', t('تطبيق المصادقة مرتبط بحسابك بالفعل.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             else $_SESSION['tfa_set'] = ['s' => encrypt_secret(b32_enc(random_bytes(20))), 'at' => time()];
         } elseif ($action === 'tfa_enable') {
             $sec = $set && time() - (int)$set['at'] < 900 ? decrypt_secret((string)$set['s']) : '';
-            if ($on || $sec === '') { unset($_SESSION['tfa_set']); flash('info', $on ? t('التحقق بخطوتين مفعّل بالفعل.') : t('انتهت مهلة التفعيل. ابدأ من جديد.')); }
+            if ($on || $sec === '') { unset($_SESSION['tfa_set']); flash('info', $on ? t('تطبيق المصادقة مرتبط بحسابك بالفعل.') : t('انتهت مهلة التفعيل. ابدأ من جديد.')); }
             elseif (throttle_count('tfaset', (string)$uid, 15) >= 10) flash('error', t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'));
             elseif (!($s = totp_match($sec, tfa_clean(in_str($_POST, 'code', 40))))) { throttle_hit('tfaset', (string)$uid); flash('error', t('الرمز غير صحيح. تأكد أن ساعة هاتفك مضبوطة تلقائيًا، ثم اكتب الرمز الظاهر الآن.')); }
             else {
-                $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !empty($_POST['app'])); unset($_SESSION['tfa_set']);
-                log_activity('account.tfa_on'); flash('success', t('فُعّل التحقق بخطوتين. احفظ الرموز الاحتياطية الآن.'));
-                sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+                $both = !empty($_POST['both']) || tfa_forced($uid) !== null; $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !$both); unset($_SESSION['tfa_set']);
+                log_activity('account.tfa_on'); flash('success', $both ? t('ارتبط التطبيق، وسنطلب كلمة المرور والرمز معًا. احفظ الرموز الاحتياطية الآن.') : t('ارتبط التطبيق. ادخل بكلمة المرور أو برمز التطبيق، أيهما شئت. احفظ الرموز الاحتياطية الآن.'));
+                if ($both) sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
+                else sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
             }
         } elseif ($action === 'tfa_off' || $action === 'tfa_codes' || $action === 'tfa_app') {
-            if (!$on) flash('info', t('التحقق بخطوتين غير مفعّل.'));
+            if (!$on) flash('info', t('تطبيق المصادقة غير مرتبط بحسابك.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             elseif (!tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
+            elseif (($action === 'tfa_off' || ($action === 'tfa_app' && in_str($_POST, 'to', 1) === '1')) && ($fw = tfa_forced($uid)) !== null) flash('error', t('شركة %s تُلزم أعضاءها بالتحقق بخطوتين، فلا يمكن إيقافه.', $fw));
             elseif ($action === 'tfa_app') {
                 $to = in_str($_POST, 'to', 1) === '1' ? 1 : 0; tfa_col(); $pdo->prepare('UPDATE user_2fa SET app_login = ? WHERE user_id = ?')->execute([$to, $uid]); log_activity($to ? 'account.app_on' : 'account.app_off');
-                flash('success', $to ? t('يمكنك الآن الدخول ببريدك ورمز التطبيق دون كلمة المرور.') : t('أُوقف الدخول بالرمز وحده. صار الدخول يحتاج كلمة المرور والرمز معًا.'));
+                flash('success', $to ? t('يكفي الآن واحد منهما للدخول: كلمة المرور أو رمز التطبيق.') : t('سنطلب كلمة المرور والرمز معًا عند كل دخول.'));
                 if ($to) sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
             } elseif ($action === 'tfa_off') {
-                tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُوقف التحقق بخطوتين. يكفي الآن بريدك وكلمة مرورك للدخول.'));
-                sec_mail($me, t('أُوقف التحقق بخطوتين في حسابك'), t('أُوقف التحقق بخطوتين في حسابك. إن لم تكن أنت من أوقفه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
+                tfa_disable($uid); log_activity('account.tfa_off'); flash('success', t('أُلغي ربط التطبيق. صار الدخول بكلمة المرور فقط.'));
+                sec_mail($me, t('أُلغي ربط تطبيق المصادقة بحسابك'), t('أُلغي ربط تطبيق المصادقة بحسابك. إن لم تكن أنت من ألغاه فغيّر كلمة مرورك فورًا وتواصل مع إدارة المنصة.'));
             } else {
                 [$ct, $ch] = tfa_new_codes($uid); $pdo->prepare('UPDATE user_2fa SET codes = ? WHERE user_id = ?')->execute([json_encode($ch), $uid]); $_SESSION['tfa_codes'] = $ct;
                 log_activity('account.tfa_codes'); flash('success', t('أُنشئت رموز احتياطية جديدة، وتوقفت القديمة عن العمل.'));
@@ -195,7 +197,7 @@ $devs = sess_list((int)$me['id']); $tfaRow = tfa_row((int)$me['id']); $tfaCan = 
 $tfaSet = ''; if (!$imp && !$tfaRow && !empty($_SESSION['tfa_set']) && time() - (int)$_SESSION['tfa_set']['at'] < 900) $tfaSet = decrypt_secret((string)$_SESSION['tfa_set']['s']); else unset($_SESSION['tfa_set']);
 $tfaCodes = $imp ? [] : (array)($_SESSION['tfa_codes'] ?? []); unset($_SESSION['tfa_codes']); // تُعرض مرة واحدة
 
-render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwAt, $mine, $imp, $devs, $tfaRow, $tfaCan, $tfaSet, $tfaCodes) {
+render(t('حسابي'), 'account', function () use ($asAdm, $me, $acts, $prevLogin, $pwAt, $mine, $imp, $devs, $tfaRow, $tfaCan, $tfaSet, $tfaCodes) {
     ?>
     <script src="<?= e(base_url() . '/assets/user-channels.js?v=' . asset_v('assets/user-channels.js')) ?>" defer></script>
     <?php
@@ -214,7 +216,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         <div class="ui-head">
           <div><h1><?= e(t('حسابي')) ?></h1><p><bdi id="ac-nm"><?= e($me['name']) ?></bdi> · <bdi dir="ltr"><?= e($me['email']) ?></bdi><?= ($me['role'] ?? '') === 'admin' ? ' · ' . e(t('مدير المنصة')) : '' ?> · <?= e(t('عضو منذ %s', fmt_date($me['created_at'] . 'Z', 'd/m/Y'))) ?></p></div>
         </div>
-        <?php if ($imp): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4" role="status"><?= e(t('أنت داخل بحساب مستخدم آخر: العرض فقط، ولا يمكن تغيير بياناته الشخصية أو كلمة مروره أو قنواته.')) ?></p><?php endif; ?>
+        <?php if ($asAdm): ?><p class="rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm p-3 mb-4" role="status"><?= e(t('هذا حساب مستخدم آخر. حين تُطلب كلمة المرور الحالية اكتب كلمة مرورك أنت.')) ?></p><?php endif; ?>
       </div>
 
       <nav class="stx-nav acx-nav" id="acx-nav" aria-label="<?= e(t('أقسام حسابك')) ?>"><?php foreach (array_filter(['me' => ['user', t('بياناتي')], 'ch' => ['plug', t('البريد وواتساب')], 'ms' => uc_ms_ready() ? ['grid', 'Microsoft 365'] : null, 'sec' => ['lock', t('الأمان')], 'ws' => ['building', t('شركاتي')], 'act' => ['clock', t('سجل النشاط')]]) as $k => [$i, $l]): ?>
@@ -245,7 +247,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
           <?php if ($tfaRow): ?><label class="block"><span class="label"><?= e(t('رمز التحقق أو رمز احتياطي')) ?></span><input name="code" required maxlength="20" autocomplete="one-time-code" class="input" dir="ltr"></label><?php endif; ?>
           <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('إرسال الرابطين')) ?></button></div></form></dialog>
-        <script>(function () { var d = document.getElementById('ec-dlg'); document.getElementById('ec-open').onclick = function () { d.showModal(); }; d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script><?php endif; ?>
+        <script<?= csp_nz() ?>>(function () { var d = document.getElementById('ec-dlg'); document.getElementById('ec-open').onclick = function () { d.showModal(); }; d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script><?php endif; ?>
 
         <section class="card acx-c" id="acx-look" data-s="me">
           <header><span><?= ui_icon('palette', 'w-5 h-5') ?></span><div><h2><?= e(t('اللغة والمظهر')) ?></h2><p><?= e(t('يخصّان حسابك وحدك، ولا يؤثران في فريقك.')) ?></p></div></header>
@@ -325,7 +327,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
         </section>
       </aside>
       </div>
-      <script>/* الأقسام: من الرابط، ثم آخر قسم فُتح. تعمل قبل الرسم الأول */
+      <script<?= csp_nz() ?>>/* الأقسام: من الرابط، ثم آخر قسم فُتح. تعمل قبل الرسم الأول */
       (function () { var r = document.getElementById('acx'), A = [].slice.call(document.querySelectorAll('#acx-nav a')), has = function (k) { return A.some(function (a) { return a.dataset.go === k; }); };
         function go(k, keep) { if (!has(k)) k = 'me'; r.dataset.on = k; try { sessionStorage.setItem('acx', k); } catch (e) {}
           [].forEach.call(r.querySelectorAll('[data-s]'), function (x) { x.classList.toggle('acx-off', x.dataset.s.split(' ').indexOf(k) < 0); });
@@ -372,7 +374,7 @@ render(t('حسابي'), 'account', function () use ($me, $acts, $prevLogin, $pwA
           <div class="flex items-center justify-between mb-2"><h2 class="font-bold text-lg" id="uc-wa-h"><?= e(t('ربط واتساب')) ?></h2><button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
           <div id="uc-wa-body" aria-live="polite"></div>
         </div></dialog>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var $ = function (i) { return document.getElementById(i); }, nm = $('ac-name'), sv = $('ac-save');
       nm.addEventListener('input', function () { var v = nm.value.trim(); $('ac-nm').textContent = v || '…'; sv.disabled = !v || v === nm.dataset.was; });

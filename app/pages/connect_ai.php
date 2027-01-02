@@ -1,6 +1,6 @@
 <?php
 /** ربط المساعد الخارجي: ChatGPT / Claude بالمنصة عبر MCP (رموز وتعليمات). */
-$wid = (int)ws('id'); $myId = (int)(current_user()['id'] ?? 0); $isOwner = is_ws_owner(); $imp = !empty($_SESSION['impersonator']);
+$wid = (int)ws('id'); $myId = (int)(current_user()['id'] ?? 0); $isOwner = is_ws_owner(); $imp = imp_lim();
 $SC = ['read' => t('قراءة فقط'), 'write' => t('قراءة وإعداد خطط'), 'publish' => t('نشر وجدولة'), 'admin' => t('إدارة كاملة')];
 // أعلى نطاق يسمح به دور هذا العضو: يُطبَّق عند كل استخدام، فلا نعرض ما لن يعمل
 $maxScope = mcp_cap_scope($wid, (string)(mcp_user_role($wid, $myId) ?? ''), 'admin');
@@ -210,7 +210,7 @@ render(t('المساعد الخارجي'), 'connect_ai', function () use ($token
       <a class="btn-primary shrink-0" href="<?= e(base_url() . '/assets/ungiz-extension.zip?v=' . asset_v('assets/ungiz-extension.zip')) ?>" download><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('تنزيل الإضافة')) ?></a>
       <a class="link text-sm shrink-0" href="<?= e(url('ext_privacy')) ?>" target="_blank" rel="noopener"><?= e(t('خصوصية الإضافة')) ?></a>
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var L = <?= json_encode(['ok' => t('نُسخ'), 'no' => t('تعذر النسخ التلقائي. حدّد النص وانسخه يدويًا.'), 'admT' => t('صلاحية إدارة كاملة'), 'admNew' => t('إنشاء الرمز'), 'admSave' => t('حفظ الصلاحية'), 'adm' => t('هذا الرمز سيطلق إعلانات بمصروف فعلي ويحذف المنشورات دون موافقة. هل تتابع؟')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       function toast(m, k) { if (window.fxToast) fxToast(m, k || 'success'); }

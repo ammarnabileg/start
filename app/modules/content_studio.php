@@ -5,7 +5,7 @@
 function cst_start(?array $p, array $it): array
 {
     if (!$p) return []; $o = cpl_opts($p); $tv = is_array($it['txt_opts'] ?? null) ? $it['txt_opts'] : []; $mode = (string)(($tv['design_mode'] ?? null) ?: ($o['design_mode'] ?? 'photo'));
-    $h = trim((string)(($tv['headline'] ?? '') ?: $it['headline'])); $raw = (int)(($it['media_raw'] ?: $it['media_ids'])[0] ?? 0);
+    $h = trim((string)(($tv['headline'] ?? '') ?: $it['headline'])); $raw = (int)(($it['media_raw'] ?: $it['media_ids'])[0] ?? 0); if ($mode === 'ai' && $raw && crf_of($raw)) $mode = 'photo';
     return ['mode' => $mode, 'layout' => $mode === 'layout' ? cst_layout($o, $tv, $h, $raw) : 'full', 'headline' => $h, 'font' => (string)($o['font'] ?? 'auto')];
 }
 
@@ -21,8 +21,7 @@ function cst_layout(array $o, array $tv, string $head, int $raw): string
 function cst_keep_doc(int $id): void
 {
     $q = db()->prepare('SELECT design_doc, design_doc_hist FROM cp_items WHERE id = ?'); $q->execute([$id]); $r = $q->fetch(); $d = trim((string)($r['design_doc'] ?? '')); if ($d === '') return;
-    $h = json_decode((string)($r['design_doc_hist'] ?? ''), true) ?: []; array_unshift($h, ['t' => time(), 'doc' => $d]);
-    db()->prepare('UPDATE cp_items SET design_doc_hist = ? WHERE id = ?')->execute([json_encode(array_slice($h, 0, 8), JSON_UNESCAPED_UNICODE), $id]);
+    db()->prepare('UPDATE cp_items SET design_doc_hist = ? WHERE id = ?')->execute([cpl_doc_hist($d, $r['design_doc_hist'] ?? null), $id]);
 }
 
 /** تغيّر العنوان بعد توليد الصورة: يُطبع من جديد حين نكتبه نحن، وإلا يُنبَّه المستخدم */
@@ -30,7 +29,7 @@ function cst_head_changed(array $old, array &$new): array
 {
     if ($old['headline'] === $new['headline'] || $new['fmt'] !== 'image' || !$new['media_ids']) return [];
     $p = cpl_plan($new['plan_id']); $tv = is_array($new['txt_opts']) ? $new['txt_opts'] : []; if (!$p) return [];
-    if ((string)(($tv['design_mode'] ?? null) ?: (cpl_opts($p)['design_mode'] ?? '')) === 'ai') return ['warn' => t('حُفظ العنوان. الصورة ما زالت بالعنوان السابق لأنه مرسوم داخلها، فأعد توليدها أو عدّلها من «صمّم».')];
+    if ((string)(($tv['design_mode'] ?? null) ?: (cpl_opts($p)['design_mode'] ?? '')) === 'ai' && !crf_of((int)($new['media_raw'][0] ?? 0))) return ['warn' => t('حُفظ العنوان. الصورة ما زالت بالعنوان السابق لأنه مرسوم داخلها، فأعد توليدها أو عدّلها من «صمّم».')];
     if (!empty($new['has_doc'])) return ['warn' => t('حُفظ العنوان. للصورة تصميم عدّلته بيدك، فغيّر العنوان فيه من «صمّم».')];
     if (isset($tv['headline'])) { unset($tv['headline']); db()->prepare('UPDATE cp_items SET txt_opts = ? WHERE id = ?')->execute([$tv ? json_encode($tv, JSON_UNESCAPED_UNICODE) : null, $new['id']]); }
     try { $n = cpl_recompose((int)$new['id']); if ($n) return ['item' => array_diff_key($n, []) + $new]; } catch (Throwable $e) { return ['warn' => t('حُفظ العنوان، وتعذّر تحديث الصورة. افتح «صمّم» واحفظه من هناك.')]; }

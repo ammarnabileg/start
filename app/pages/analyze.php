@@ -82,6 +82,6 @@ $list = function (array $p) { if (!$p[0]) return ''; $h = ''; foreach ($p[1] as 
   <?php endif; ?>
   </main>
 </div>
-<script>document.getElementById('an-f').addEventListener('submit', function () { this.querySelector('button').disabled = true; document.getElementById('an-w').hidden = false; }); addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });</script>
+<script<?= csp_nz() ?>>document.getElementById('an-f').addEventListener('submit', function () { this.querySelector('button').disabled = true; document.getElementById('an-w').hidden = false; }); addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });</script>
 </body></html>
 <?php exit;

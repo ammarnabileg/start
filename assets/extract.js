@@ -5,22 +5,25 @@
  * window.extractText(file, onProgress) => Promise<{text, method, pages}>
  */
 (function () {
-  var PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
-  var TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+  // المكتبات على خادمنا: لا يُحمَّل أي سكربت من موقع آخر. الإصدارات في app/vendor/versions.json
+  var me = document.currentScript, LIB = new URL('vendor/', me && me.src ? me.src : new URL('assets/extract.js', document.baseURI)).href, PDFJS = LIB + 'pdfjs-4.10.38/', TESS = LIB + 'tesseract-7.0.0/';
   var pdfjsP = null, tessP = null, worker = null;
 
   function loadPdf() {
-    if (!pdfjsP) pdfjsP = import(PDFJS + 'pdf.min.mjs').then(function (m) { m.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; return m; });
+    if (!pdfjsP) pdfjsP = import(PDFJS + 'pdf.min.js').then(function (m) { m.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return m; });
+    pdfjsP.catch(function () { pdfjsP = null; }); // انقطاع الشبكة لا يعطّل القراءة حتى تحديث الصفحة
     return pdfjsP;
   }
   function loadTess() {
-    if (!tessP) tessP = new Promise(function (ok, bad) { if (window.Tesseract) return ok(window.Tesseract); var s = document.createElement('script'); s.src = TESS; s.onload = function () { ok(window.Tesseract); }; s.onerror = bad; document.head.appendChild(s); });
+    if (!tessP) tessP = new Promise(function (ok, bad) { if (window.Tesseract) return ok(window.Tesseract); var s = document.createElement('script'); s.src = TESS + 'tesseract.min.js'; s.onload = function () { ok(window.Tesseract); }; s.onerror = bad; document.head.appendChild(s); });
     return tessP;
   }
+  // الفحص نفسه الذي تستعمله المكتبة: تعليمات SIMD أسرع، والمتصفح القديم يأخذ النسخة العادية
+  function simd() { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } }
   function ocrWorker(onProgress) {
     if (worker) return worker;
     worker = loadTess().then(function (T) {
-      return T.createWorker(['ara', 'eng'], 1, { logger: function (m) { if (m.status === 'recognizing text' && onProgress) onProgress(m.progress); } });
+      return T.createWorker(['ara', 'eng'], 1, { workerPath: TESS + 'worker.min.js', workerBlobURL: false, corePath: TESS + (simd() ? 'tesseract-core-simd-lstm.wasm.js' : 'tesseract-core-lstm.wasm.js'), langPath: TESS.slice(0, -1), logger: function (m) { if (m.status === 'recognizing text' && onProgress) onProgress(m.progress); } });
     });
     worker.catch(function () { worker = tessP = null; }); // انقطاع الشبكة لا يعطّل القراءة حتى تحديث الصفحة
     return worker;

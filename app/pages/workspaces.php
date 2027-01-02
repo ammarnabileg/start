@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // أثناء دخول مدير المنصة بحساب مستخدم: لا مغادرة ولا حذف ولا رد على دعوات باسمه
-    if (!empty($_SESSION['impersonator']) && in_array($action, ['cancel_request', 'accept', 'decline', 'leave', 'delete'], true)) {
+    if (imp_lim() && in_array($action, ['cancel_request', 'accept', 'decline', 'leave', 'delete'], true)) {
         flash('error', t('هذا الإجراء غير متاح أثناء الدخول بحساب مستخدم آخر.')); redirect(url('workspaces'));
     }
 
@@ -189,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             WHERE w.id = ? AND wu.user_id = ? AND wu.role = 'owner' AND wu.status = 'active' AND COALESCE(w.status, 'active') <> 'deleted'");
         $st->execute([$id, $me['id']]);
         $name = $st->fetchColumn();
-        $pwq = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $pwq->execute([$me['id']]);
+        $pwq = $pdo->prepare('SELECT password_hash FROM users WHERE id = ?'); $pwq->execute([pw_uid()]);
         if ($name === false) {
             flash('error', t('حذف الشركة متاح لمالكها فقط.'));
         } elseif (trim((string)($_POST['confirm'] ?? '')) !== trim((string)$name)) {
@@ -233,7 +233,7 @@ $xq = $pdo->prepare("SELECT w.id, w.name FROM workspace_users wu JOIN workspaces
 $old = (array)($_SESSION['ws_add_old'] ?? []); $oldErr = $old ? (string)($_SESSION['ws_add_err'] ?? '') : ''; unset($_SESSION['ws_add_old'], $_SESSION['ws_add_err']);
 
 render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expired, $cur, $members, $owners, $linkedW, $downW, $rolesW, $ccW, $people, $old, $oldErr) {
-    $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); $imp = !empty($_SESSION['impersonator']);
+    $cs = countries(); $meU = current_user(); $isAdmin = is_admin(); $imp = imp_lim();
     $nOwn = count(array_filter($list, function ($w) { return $w['my_role'] === 'owner'; })); ?>
     <div class="ui-head">
       <div><h1><?= e(t('شركاتي')) ?></h1><p><?= e(t('انتقل بين شركاتك، وتابع فرقها وحالة ربطها، وأنشئ شركة جديدة.')) ?></p></div>
@@ -361,7 +361,7 @@ render(t('شركاتي'), 'workspaces', function () use ($list, $invites, $expir
       <?php if (!$isAdmin): ?><label class="block"><span class="label"><?= e(t('نوع النشاط')) ?></span><input name="biz_type" value="<?= e($old['biz_type'] ?? '') ?>" maxlength="120" class="input !mt-0" placeholder="<?= e(t('مثال: تجارة تجزئة، عقارات، خدمات…')) ?>"></label><?php endif; ?>
       <button class="btn-primary w-full"><?= e($isAdmin ? t('إنشاء') : t('إرسال الطلب')) ?></button>
     </form></dialog>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var $ = function (i) { return document.getElementById(i); }, q = $('ws-q'), seg = $('ws-seg'), none = $('ws-none'), f = '';
       document.querySelectorAll('input[data-tz]').forEach(function (i) { try { i.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {} });

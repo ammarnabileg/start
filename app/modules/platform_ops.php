@@ -81,6 +81,7 @@ function po_banner(): array
     $o = []; $c = po_cron_state();
     if ($c['st'] === 'stop') $o[] = [t('التشغيل الدوري متوقف، ولا تعمل التقارير والتنبيهات والحملات المجدولة. الساعات منذ آخر جولة: %s', (int)floor($c['age'] / 3600)), '#jobs'];
     if (($s = po_spikes()) && ($_SESSION['po_seen'] ?? '') !== md5((string)json_encode(array_keys($s)) . gmdate('Y-m-d'))) $o[] = [t('ارتفاع غير معتاد في تكلفة الذكاء الاصطناعي: %s', implode(is_rtl() ? '، ' : ', ', array_column($s, 0))), '#aicost'];
+    if ($lb = libs_state()['bad']) $o[] = [t('نُشرت ثغرات في مكتبات تستخدمها المنصة: %s. التفاصيل في إعدادات المنصة، قسم الحماية.', count($lb)), '#jobs'];
     return $o;
 }
 function po_seen(): void { if ($s = po_spikes()) $_SESSION['po_seen'] = md5((string)json_encode(array_keys($s)) . gmdate('Y-m-d')); }
@@ -100,4 +101,25 @@ function po_support_log(int $wid): array
         $m = explode(' - ', (string)$r['details'], 2)[0]; if (isset($mem[$m])) $o[] = ['at' => $r['created_at'], 'by' => (string)$r['name'], 'why' => '', 'n' => null, 'as' => (string)$mem[$m]];
     }
     usort($o, function ($a, $b) { return strcmp((string)$b['at'], (string)$a['at']); }); return array_slice($o, 0, 30);
+}
+
+/* ---------- مكتبات مضمّنة: إصداراتها في app/vendor/versions.json، وreviewed ما رُوجع ولا يمسّنا ---------- */
+function libs_list(): array { static $l = null; return $l ?? ($l = json_decode((string)@file_get_contents(ROOT_DIR . '/app/vendor/versions.json'), true) ?: []); }
+function libs_state(): array { $j = json_decode((string)setting('libs_check', ''), true) ?: []; return ['at' => (int)($j['at'] ?? 0), 'bad' => (array)($j['bad'] ?? [])]; }
+/** يسأل قاعدة OSV العامة عن كل الإصدارات في طلب واحد. يرجع عدد الثغرات غير المراجعة، أو null إن تعذّر */
+function libs_check(): ?int
+{
+    $l = libs_list(); if (!$l) return null; $q = []; foreach ($l as $x) $q[] = ['package' => ['name' => $x['name'], 'ecosystem' => $x['eco']], 'version' => $x['v']];
+    $c = net_curl_init('https://api.osv.dev/v1/querybatch'); if (!$c) return null;
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['queries' => $q]), CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 6]);
+    $b = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE); curl_close($c);
+    $r = $code === 200 ? (json_decode((string)$b, true)['results'] ?? null) : null; if (!is_array($r) || count($r) !== count($l)) return null;
+    $bad = []; foreach ($l as $i => $x) foreach ((array)($r[$i]['vulns'] ?? []) as $v) { $id = (string)($v['id'] ?? ''); if (preg_match('/^[A-Za-z0-9-]{4,60}$/', $id) && !isset($x['reviewed'][$id])) $bad[] = ['n' => $x['name'], 'v' => $x['v'], 'id' => $id]; }
+    save_setting('libs_check', json_encode(['at' => time(), 'bad' => array_slice($bad, 0, 40)])); return count($bad);
+}
+/** من التشغيل الدوري: مرة في الأسبوع، ومحاولة واحدة في اليوم إن تعذّر الوصول */
+function libs_tick(): string
+{
+    if ((defined('DEMO_MODE') && DEMO_MODE) || time() - libs_state()['at'] < 7 * 86400 || time() - (int)setting('libs_try', '0') < 86400) return '';
+    save_setting('libs_try', (string)time()); $n = libs_check(); return $n === null ? 'libs=error' : 'libs vulns=' . $n;
 }
