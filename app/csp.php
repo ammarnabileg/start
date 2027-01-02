@@ -33,8 +33,8 @@ function security_headers(string $page): void
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('X-Content-Type-Options: nosniff');
     if (!$embed) header('X-Frame-Options: SAMEORIGIN');
-    // سنة للنطاق نفسه دون النطاقات الفرعية: لا نعرف إن كانت كلها تعمل بـ https
-    if (csp_https()) header('Strict-Transport-Security: max-age=31536000');
+    // نبدأ بيوم، ونرفعها إلى سنة بعد أسبوع بلا مشكلات. للنطاق نفسه دون الفرعية
+    if (csp_https()) header('Strict-Transport-Security: max-age=86400');
     header('Permissions-Policy: camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), clipboard-write=(self), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()');
     $p = csp_policy($embed);
     if (csp_mode() === 'enforce') header('Content-Security-Policy: ' . $p);
