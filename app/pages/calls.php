@@ -265,7 +265,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
             </div>
             <div role="status" class="call-out mt-3 text-sm leading-relaxed hidden"></div>
           </div>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var box = document.getElementById('call-ai'), out = box.querySelector('.call-out');
             box.addEventListener('click', function (e) {
@@ -281,7 +281,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
           </script>
           <?php endif; ?>
         </div>
-        <script>window.CLX = <?= json_encode(['copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد الرقم وانسخه يدويًا.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+        <script<?= csp_nz() ?>>window.CLX = <?= json_encode(['copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد الرقم وانسخه يدويًا.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
         <script src="assets/ui-calls.js?v=<?= asset_v('assets/ui-calls.js') ?>"></script>
         <?php
         return;
@@ -458,7 +458,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       </div>
     <?php endif; ?>
     <?php $days14 = []; for ($i = 13; $i >= 0; $i--) $days14[] = $dayOf('-' . $i . ' day'); ?>
-    <script>window.CLX = <?= json_encode(['copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد الرقم وانسخه يدويًا.'), 'days' => $days14, 'clear' => t('إلغاء تصفية اليوم'), 'chart' => t('المكالمات في آخر 14 يوم') . ($next || $before !== '' ? ' ' . t('(من المكالمات المعروضة)') : ''), 'in' => t('واردة'), 'out' => t('صادرة'), 'miss' => t('فايتة'),
+    <script<?= csp_nz() ?>>window.CLX = <?= json_encode(['copied' => t('اتنسخ'), 'copyFail' => t('تعذّر النسخ. حدّد الرقم وانسخه يدويًا.'), 'days' => $days14, 'clear' => t('إلغاء تصفية اليوم'), 'chart' => t('المكالمات في آخر 14 يوم') . ($next || $before !== '' ? ' ' . t('(من المكالمات المعروضة)') : ''), 'in' => t('واردة'), 'out' => t('صادرة'), 'miss' => t('فايتة'),
       'ago' => [t('دلوقتي'), t('من %s دقيقة'), t('من %s ساعة'), t('من %s يوم')], 'lang' => lang()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/ui-calls.js?v=<?= asset_v('assets/ui-calls.js') ?>"></script>
     <?php $clpT = ['close' => t('إغلاق'), 'newCall' => t('مكالمة جديدة'), 'howSub' => t('من رقم الشركة إلى العميل، ثم إلى جوالك'), 'stepCo' => t('رقم الشركة'), 'stepCust' => t('العميل'), 'stepYou' => t('جوالك'),
@@ -471,7 +471,7 @@ render(t('المكالمات'), 'calls', function () use ($fx, $z, $apiError, $n
       'another' => t('مكالمة أخرى'), 'done' => t('تم'), 'details' => t('تفاصيل المكالمة'), 'prev' => t('السابقة'), 'next' => t('التالية'), 'fullPage' => t('فتح في صفحة كاملة'), 'rec' => t('تسجيل المكالمة'), 'loadRec' => t('▶ تشغيل التسجيل'),
       'openLead' => t('افتح ملف العميل'), 'err' => t('تعذّر الاتصال. حاول مرة أخرى.'), 'noPerm' => t('المكالمات لصاحب الشركة فقط لأنها بتكلفة.')];
     $clpVoice = array_map(function ($n) { return ['n' => ph_e164((string)$n['phoneNumber']), 'fwd' => preg_match('/^tel:/', (string)($n['pstnForwardTo'] ?? '')) ? substr((string)$n['pstnForwardTo'], 4) : '']; }, $voice); ?>
-    <script>window.CLP = <?= json_encode(['url' => url('calls'), 'csrf' => csrf_token(), 'canCall' => $owner, 'uid' => (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id'), 'voice' => $clpVoice, 'phEx' => cx_phone(), 't' => $clpT], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script<?= csp_nz() ?>>window.CLP = <?= json_encode(['url' => url('calls'), 'csrf' => csrf_token(), 'canCall' => $owner, 'uid' => (int)(current_user()['id'] ?? 0) . '_' . (int)ws('id'), 'voice' => $clpVoice, 'phEx' => cx_phone(), 't' => $clpT], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/calls-pro.js?v=<?= asset_v('assets/calls-pro.js') ?>"></script>
     <?php
 });

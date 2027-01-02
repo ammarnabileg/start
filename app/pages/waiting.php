@@ -29,7 +29,7 @@ render(t('بانتظار ردّنا'), 'waiting', function () use ($z, $dm, $cm)
     <div id="wq-er" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-sm mb-3" role="alert"></div>
     <div id="wq-l" class="wq-l" aria-busy="true"><?php for ($i = 0; $i < 5; $i++): ?><div class="wq-r"><span class="fx-sk w-9 h-9 rounded-full"></span><span class="flex-1 space-y-2"><span class="fx-sk block h-3 w-1/3 rounded"></span><span class="fx-sk block h-3 rounded"></span></span></div><?php endfor; ?></div>
   </div>
-  <script>window.WQ = <?= json_encode(['csrf' => csrf_token(), 'dm' => t('رسالة'), 'cm' => t('تعليق'), 'on' => t('على: %s'), 'open' => t('ردّ الآن'), 'skip' => t('لا يحتاج ردًّا'), 'undo' => t('تراجع'), 'skipped' => t('أُزيل من القائمة. يعود إن كتب العميل من جديد.'), 'sug' => t('رد مقترح جاهز'),
+  <script<?= csp_nz() ?>>window.WQ = <?= json_encode(['csrf' => csrf_token(), 'dm' => t('رسالة'), 'cm' => t('تعليق'), 'on' => t('على: %s'), 'open' => t('ردّ الآن'), 'skip' => t('لا يحتاج ردًّا'), 'undo' => t('تراجع'), 'skipped' => t('أُزيل من القائمة. يعود إن كتب العميل من جديد.'), 'sug' => t('رد مقترح جاهز'),
       'late' => t('مرّت 24 ساعة: قد ترفض المنصة الرد الحر'), 'to' => t('مسندة إلى %s'), 'nt' => t('(بلا نص، مثل صورة أو ملصق)'), 'none' => t('لا شيء ينتظر الرد. أحسنتم.'), 'noneF' => t('لا نتائج بهذا الفلتر.'), 'load' => t('نفحص المحادثات والتعليقات...'), 'left' => t('بقي %s للفحص...'),
       'bad' => t('تعذّر فحص %s منها.'), 'plus' => t('قد توجد عناصر أقدم خارج هذا النطاق.'), 'err' => t('تعذّر التحميل. تحقق من اتصالك ثم اضغط «تحديث».')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
   <script src="assets/waiting.js?v=<?= asset_v('assets/waiting.js') ?>"></script>

@@ -310,6 +310,7 @@ else try {
         }
     } catch (Throwable $t) {}
     try { $pt = function_exists('partner_tick') ? partner_tick() : ''; if ($pt !== '') $out[] = $pt; } catch (Throwable $t) { $out[] = 'partners=error'; }
+    try { if (($lt = libs_tick()) !== '') $out[] = $lt; } catch (Throwable $t) { $out[] = 'libs=error'; } // ثغرات المكتبات المضمّنة، مرة في الأسبوع
     save_setting('cron_last_run', gmdate('Y-m-d H:i:s'));
     if (function_exists('po_jobs_record')) po_jobs_record($out, (int)(microtime(true) - $GLOBALS['cron_t0']));
 } finally {

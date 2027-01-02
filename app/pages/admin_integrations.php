@@ -122,7 +122,7 @@ render(t('تكاملات المنصة'), 'admin_integrations', function () use (
         <?php endif; ?></div>
     </aside>
     <?php endforeach; ?>
-    <script>window.IG = <?= json_encode(['csrf' => csrf_token(), 'ing' => t('جارٍ اختبار الاتصال…'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'at' => t('آخر فحص: %s'), 'ok' => t('متصل'), 'err' => t('يحتاج مراجعة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script<?= csp_nz() ?>>window.IG = <?= json_encode(['csrf' => csrf_token(), 'ing' => t('جارٍ اختبار الاتصال…'), 'net' => t('تعذّر الاتصال بالخادم. أعد المحاولة.'), 'at' => t('آخر فحص: %s'), 'ok' => t('متصل'), 'err' => t('يحتاج مراجعة')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/admin-intg.js?v=<?= asset_v('assets/admin-intg.js') ?>"></script>
     <?= adm_js() ?>
     <?php

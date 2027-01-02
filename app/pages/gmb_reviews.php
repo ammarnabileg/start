@@ -185,7 +185,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
         <p class="text-xs text-ink-500"><?= e(t('اطلب التقييم من كل العملاء بلا مقابل، فسياسة Google تمنع مكافأة التقييم أو طلبه من الراضين فقط.')) ?></p>
       </div>
     </div></dialog>
-    <script>window.GRL = <?= json_encode(['load' => t('نقرأ الرابط من Google...'), 'pick' => t('اختر الفرع أولًا.'), 'err' => t('تعذّر جلب الرابط. أعد المحاولة.'), 'ok' => t('نُسخ'), 'no' => t('تعذّر النسخ'), 'ask' => t('امسح الرمز وشاركنا رأيك على Google')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+    <script<?= csp_nz() ?>>window.GRL = <?= json_encode(['load' => t('نقرأ الرابط من Google...'), 'pick' => t('اختر الفرع أولًا.'), 'err' => t('تعذّر جلب الرابط. أعد المحاولة.'), 'ok' => t('نُسخ'), 'no' => t('تعذّر النسخ'), 'ask' => t('امسح الرمز وشاركنا رأيك على Google')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/vendor/qrcode-generator-1.4.4.js?v=1.4.4"></script><script src="assets/gmb-rlink.js?v=<?= asset_v('assets/gmb-rlink.js') ?>"></script>
     <?php endif;
     gmb_options_note($options);
@@ -321,7 +321,7 @@ render(t('تقييمات العملاء'), 'gmb_reviews', function () use ($z, $
     <?php if ($next): ?>
       <div class="text-center mt-4"><a class="btn-ghost" href="<?= e(url('gmb_reviews', array_filter(['cursor' => $next] + $keep, 'strlen'))) ?>"><?= e(t('تقييمات أقدم')) ?></a></div>
     <?php endif; ?>
-    <script>window.RVX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('gmb_reviews'), 'ws' => (int)ws('id'), 'canReply' => $canReply, 'tpls' => $tpls, 'canAi' => can('ai.use') && function_exists('ai_connection') && (bool)ai_connection(), 's' => [
+    <script<?= csp_nz() ?>>window.RVX = <?= json_encode(['csrf' => csrf_token(), 'url' => url('gmb_reviews'), 'ws' => (int)ws('id'), 'canReply' => $canReply, 'tpls' => $tpls, 'canAi' => can('ai.use') && function_exists('ai_connection') && (bool)ai_connection(), 's' => [
       'search' => t('ابحث في التقييمات...'), 'all' => t('الكل'), 'unreplied' => t('محتاج رد'), 'negative' => t('سلبية (1-2★)'), 'positive' => t('إيجابية (4-5★)'), 'photos' => t('فيها صور'), 'empty' => t('مفيش تقييمات مطابقة'),
       'replyRate' => t('نسبة الرد'), 'needReply' => t('محتاج رد'), 'oldest' => t('أقدم تقييم من غير رد: %s'), 'themes' => t('حلّل التقييمات بالذكاء الاصطناعي'), 'drafts' => t('اكتب مسودات ردود لكل اللي من غير رد'), 'working' => t('بيحلل...'), 'writing' => t('بيكتب المسودات...'),
       'praise' => t('العملاء بيحبوا'), 'complaints' => t('العملاء بيشتكوا من'), 'actions' => t('إجراءات مقترحة'), 'times' => t('%s تقييم'), 'draftsDone' => t('اتكتبت %s مسودة. راجع كل رد ودوس "رد" عليه - مفيش حاجة اتبعتت.'), 'aiErr' => t('ما قدرناش نكمل'),

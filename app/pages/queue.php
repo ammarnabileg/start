@@ -197,7 +197,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <ul class="mt-1 space-y-0.5"><?php foreach ($byD as $d => $ts): ksort($ts); ?><li><b><?= e($days[$d] ?? '') ?>:</b> <?= e(implode('، ', $ts)) ?></li><?php endforeach; ?></ul>
           <p class="mt-2"><?= e(t('نسختك هي الظاهرة في النموذج أدناه، ولم تُحفظ بعد.')) ?></p>
           <div class="flex flex-wrap gap-2 mt-3"><a class="btn-ghost" href="<?= e(url('queue', ['edit' => (string)$editing['_id']])) ?>"><?= e(t('خذ نسخة زميلك')) ?></a>
-            <button type="button" class="btn-primary" onclick="this.form.elements.force.value='<?= e(pub_queue_ver($editing)) ?>';this.form.requestSubmit()"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
+            <button type="button" class="btn-primary" data-ux="force" data-ux-v="<?= e(pub_queue_ver($editing)) ?>"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
         </section><?php endif; ?>
         <label class="block"><span class="label"><?= e(t('اسم الطابور')) ?></span>
           <input name="name" class="input" maxlength="80" value="<?= e($old['name'] ?? $editing['name'] ?? ($copy ? mb_substr(t('نسخة من %s', (string)($copy['name'] ?? '')), 0, 80) : '')) ?>" placeholder="<?= e(t('مثلًا: منشورات الصباح')) ?>" required></label>
@@ -246,7 +246,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
           <a href="<?= e(url('queue')) ?>" class="btn-ghost"><?= e(t('إلغاء')) ?></a>
         </div>
       </form>
-      <script>window.QSX = <?= json_encode(['days' => $days, 'init' => $init, 'work' => $work, 'dirty' => $old || $copy,
+      <script<?= csp_nz() ?>>window.QSX = <?= json_encode(['days' => $days, 'init' => $init, 'work' => $work, 'dirty' => $old || $copy,
           'off' => intdiv((new DateTime('now', new DateTimeZone($ftz)))->getOffset() - (new DateTime('now', new DateTimeZone($site)))->getOffset(), 60), 'black' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: [], 'nf' => pub_queue_nf(),
           'other' => array_values(array_map(function ($q) use ($qTz, $site) { return ['n' => (string)($q['name'] ?? ''), 'off' => intdiv((new DateTime('now', new DateTimeZone($qTz($q))))->getOffset() - (new DateTime('now', new DateTimeZone($site)))->getOffset(), 60), 's' => array_map(function ($s) { return [(int)($s['dayOfWeek'] ?? 0), (string)($s['time'] ?? '')]; }, (array)($q['slots'] ?? []))]; }, array_filter($queues, function ($q) use ($editing) { return (string)$q['_id'] !== (string)($editing['_id'] ?? '') && (!isset($q['active']) || $q['active']); }))),
           't' => ['dup2' => t('%s موجود أيضًا في طابور «%s»، فيُنشر منشوران في الدقيقة نفسها.'), 'blk' => t('%s يقع في وقت منعت الشركة النشر فيه.'), 'blkC' => t('وقت ممنوع'), 'more' => t('ومواعيد أخرى مثلها: %s.'), 'add' => t('أضف وقتًا'), 'none' => t('لا مواعيد بعد'), 'del' => t('احذف موعد %s'), 'need' => t('أضف موعدًا واحدًا على الأقل.'), 'dup' => t('هذا الموعد موجود بالفعل.'), 'save' => t('جارٍ الحفظ…')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
@@ -298,7 +298,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
               <div class="rounded-lg <?= $ts ? 'bg-brand-50' : 'bg-ink-50' ?> p-1 min-h-[3.5rem]">
                 <div class="q-dn font-semibold <?= $ts ? 'text-brand-700' : 'text-ink-500' ?>"><?= e(is_rtl() ? $days[$d] : mb_substr($days[$d], 0, 3)) ?></div>
                 <?php foreach ($ts as $ti => $tm): ?><div class="q-tm text-[10px] sm:text-[11px] text-ink-700 mt-0.5 leading-tight"<?= $ti > 5 ? ' hidden' : '' ?>><?= e(str_replace("\u{A0}", " ", $t12($tm))) ?></div><?php endforeach; ?>
-                <?php if (count($ts) > 6): ?><button type="button" class="q-more" aria-label="<?= e(t('اعرض كل مواعيد يوم %s', $days[$d])) ?>" onclick="this.parentNode.querySelectorAll('[hidden]').forEach(function(x){x.hidden=false});this.remove()">+<?= count($ts) - 6 ?></button><?php endif; ?>
+                <?php if (count($ts) > 6): ?><button type="button" class="q-more" aria-label="<?= e(t('اعرض كل مواعيد يوم %s', $days[$d])) ?>" data-ux="more" data-ux-to="parent">+<?= count($ts) - 6 ?></button><?php endif; ?>
               </div>
             <?php endforeach; ?>
           </div>
@@ -324,7 +324,7 @@ render(t('طوابير النشر'), 'queue', function () use ($z, $fx, $apiErro
         </article>
       <?php endforeach; ?>
     </div>
-    <script>(function () { var U = <?= json_encode(url('queue', ['ajax' => 'wait'])) ?>, P = <?= json_encode(can('posts.view') ? url('posts', ['status' => 'scheduled']) : '') ?>, L = <?= json_encode(['open' => t('افتحها'), 'bad' => t('تعذّر عدّ المنشورات المنتظرة الآن.'), 'pv' => t('تعذّر جلب المواعيد الفارغة الآن. الطابور نفسه يعمل.'), 'no' => t('لا مواعيد فارغة قريبة.'), 'pr' => t('تم %s من %s.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, all = document.querySelectorAll('[data-qw]');
+    <script<?= csp_nz() ?>>(function () { var U = <?= json_encode(url('queue', ['ajax' => 'wait'])) ?>, P = <?= json_encode(can('posts.view') ? url('posts', ['status' => 'scheduled']) : '') ?>, L = <?= json_encode(['open' => t('افتحها'), 'bad' => t('تعذّر عدّ المنشورات المنتظرة الآن.'), 'pv' => t('تعذّر جلب المواعيد الفارغة الآن. الطابور نفسه يعمل.'), 'no' => t('لا مواعيد فارغة قريبة.'), 'pr' => t('تم %s من %s.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>, all = document.querySelectorAll('[data-qw]');
       function bad() { all.forEach(function (x) { x.textContent = L.bad; }); document.querySelectorAll('[data-qp]').forEach(function (x) { fill(x, null); }); }
       function fill(x, l) { var u = x.querySelector('ul'); u.textContent = ''; (l && l.length ? l : [l ? L.no : L.pv]).forEach(function (v) { var i = document.createElement('li'); i.textContent = v; if (!l) i.className = 'text-amber-800'; u.appendChild(i); }); }
       var R = document.getElementById('q-rs'); if (R && R.dataset.s === 'run') { var n = 0, tick = function () { if (!R.isConnected) return; n++; fetch(U + (U.indexOf('?') < 0 ? '?' : '&') + 'rs=1', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { if (j.s && j.s !== 'run') location.reload(); else { var p = R.querySelector('[data-p]'); if (p && j.b) p.textContent = L.pr.replace('%s', j.a).replace('%s', j.b); setTimeout(tick, n < 40 ? 4000 : 10000); } }).catch(function () { setTimeout(tick, 8000); }); }; setTimeout(tick, 3000); }

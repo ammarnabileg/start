@@ -340,7 +340,7 @@ render(t('تفاصيل المنشور'), 'posts', function () use ($z, $fx, $id,
       </div>
     </div>
     <script src="assets/wall-clock.js?v=<?= asset_v('assets/wall-clock.js') ?>"></script>
-    <script>window.PEX = <?= json_encode(['tz' => site_timezone(), 'lim' => ps_text_limits(), 'dirty' => (bool)$old, 'draft' => $status === 'draft',
+    <script<?= csp_nz() ?>>window.PEX = <?= json_encode(['tz' => site_timezone(), 'lim' => ps_text_limits(), 'dirty' => (bool)$old, 'draft' => $status === 'draft',
         'names' => array_combine(array_keys(platform_icons()), array_map('platform_label', array_keys(platform_icons()))),
         't' => ['tags' => t('%s هاشتاج'), 'many' => t('إنستغرام يقبل 30 هاشتاجًا على الأكثر'), 'past' => t('هذا الموعد مضى'), 'in' => t('بعد %s'), 'd' => t('يوم/أيام'), 'h' => t('ساعة'), 'm' => t('دقيقة'), 'none' => $status === 'draft' ? t('مسودة بلا موعد') : t('بلا موعد جديد'), 'saving' => t('جارٍ الحفظ…'), 'slow' => t('ما زال المنشور قيد النشر. نعيد الفحص كل دقيقتين.'), 'noacc' => t('اختر حسابًا واحدًا على الأقل.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
     <script src="assets/post-edit.js?v=<?= asset_v('assets/post-edit.js') ?>"></script>

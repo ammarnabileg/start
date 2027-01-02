@@ -150,7 +150,7 @@ $hb = site_base(); $v = function (string $f) { return $f . '?v=' . asset_v($f); 
 <meta name="description" content="<?= e($desc) ?>">
 <?php if ($hb): ?><link rel="canonical" href="<?= e($hb . '/') ?>"><meta property="og:url" content="<?= e($hb . '/') ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($siteName . ' · ' . $title) ?>"><meta property="og:description" content="<?= e($desc) ?>">
-<script>document.documentElement.classList.add('js');</script>
+<script<?= csp_nz() ?>>document.documentElement.classList.add('js');</script>
 <link rel="stylesheet" href="<?= e($v('assets/home-new.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-3d.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-motion.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-scenes.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/motion.css')) ?>"><link rel="stylesheet" href="<?= e($v('assets/home-mobile.css')) ?>">
 <?= grow_picker_css() ?>
 <noscript><style>#studio,#sales,#inbox,#assistant,#journey{display:none}</style></noscript>

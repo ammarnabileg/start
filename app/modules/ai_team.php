@@ -198,7 +198,7 @@ function ai_team_svg(string $wsName, array $states): string
     // بنحمّله ونربطه بالحالة الحقيقية، والصورة بتُحمَّل كأصل خارجي.
     $sceneFile = ROOT_DIR . '/assets/ai_team_scene.html';
     if (!is_file($sceneFile)) return '';
-    $svg = str_replace('__VER__', e($ver), (string)file_get_contents($sceneFile));
+    $svg = str_replace(['__VER__', '<' . 'script>'], [e($ver), '<script' . csp_nz() . '>'], (string)file_get_contents($sceneFile));
 
     // الحالة المبدئية (أي وكيل شغّال دلوقتي حسب النشاط الحقيقي)
     $init = [];
@@ -258,8 +258,8 @@ html.dark #ai-workforce .aw-visual{background:radial-gradient(ellipse 72% 62% at
 </style>
 CSS;
 
-    $js = <<<JS
-<script>
+    $js = '<script' . csp_nz() . '>' . <<<JS
+
 (function(){
   var root=document.getElementById('ai-workforce'); if(!root)return;
   /* الصورة لا تُطلب والمشهد مطوي، والجوال يأخذ مقاسًا أصغر */

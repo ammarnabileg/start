@@ -299,7 +299,7 @@
             var ms = mediaList(r[ci]);
             extra = '<div class="flex flex-wrap items-center gap-1 px-1 pb-1">' + ms.slice(0, 4).map(function (u) {
               var m = /^lib:(\d+)$/.exec(u), src = m ? libUrl(m[1], true) : (/^https?:\/\//i.test(u) && !/\.(mp4|mov|webm)(\?|$)/i.test(u) ? u : '');
-              return src ? '<img src="' + esc(src) + '" alt="" loading="lazy" class="w-9 h-9 rounded object-cover bg-ink-100 border border-ink-200" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'w-9 h-9 rounded bg-ink-100 grid place-items-center text-[10px]\',innerHTML:uic(\'film\',\'w-4 h-4\')}))">' : '<span class="w-9 h-9 rounded bg-ink-100 grid place-items-center text-ink-500">' + uic('film', 'w-4 h-4') + '</span>';
+              return src ? '<img src="' + esc(src) + '" alt="" loading="lazy" class="w-9 h-9 rounded object-cover bg-ink-100 border border-ink-200" data-ux-err="film">' : '<span class="w-9 h-9 rounded bg-ink-100 grid place-items-center text-ink-500">' + uic('film', 'w-4 h-4') + '</span>';
             }).join('') + (ms.length > 4 ? '<span class="text-[10px] text-ink-500">+' + (ms.length - 4) + '</span>' : '') +
               '<button type="button" data-lib="' + ri + '" class="h-9 px-2 rounded border border-dashed border-sky-300 text-sky-700 text-[11px] hover:bg-sky-50" title="' + esc(S.pickrow) + '" aria-label="' + esc(S.pickrow + ' ' + (ri + 1)) + '">' + uic('image', 'w-4 h-4 inline-block align-[-3px]') + ' +</button></div>';
           }
@@ -751,7 +751,7 @@
     var txt = subst(r, (pls[0] && get('custom_content_' + pls[0])) || get('post_content'));
     $('#bk-pv-body').innerHTML = '<div class="p-4 flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-cyan-500 text-white grid place-items-center font-bold">' + esc((X.brand || '?').charAt(0)) + '</div><div class="min-w-0"><div class="font-semibold text-ink-900 truncate">' + esc(X.brand) + '</div><div class="text-xs text-ink-500" dir="auto">' + esc(when || '-') + '</div></div><div class="ms-auto flex gap-1">' + pls.map(ic).join('') + '</div></div>' +
       '<div class="px-4 pb-3 text-sm text-ink-900 whitespace-pre-wrap break-words max-h-72 overflow-auto" dir="auto">' + esc(txt).replace(/(#[\p{L}\p{N}_]+)/gu, '<span class="text-brand-700">$1</span>') + '</div>' +
-      (media ? (/\.(mp4|mov|webm)(\?|$)/i.test(media) ? '<video src="' + esc(media) + '" class="w-full max-h-72 bg-black" controls></video>' : '<img src="' + esc(media) + '" alt="" class="w-full max-h-72 object-cover bg-ink-100" onerror="this.style.display=\'none\'">') : '');
+      (media ? (/\.(mp4|mov|webm)(\?|$)/i.test(media) ? '<video src="' + esc(media) + '" class="w-full max-h-72 bg-black" controls></video>' : '<img src="' + esc(media) + '" alt="" class="w-full max-h-72 object-cover bg-ink-100" data-ux-err="hide">') : '');
     $('#bk-pv-n').textContent = f(S.pvof, ri + 1, rows.length);
     openM($('#bk-pv'));
   }

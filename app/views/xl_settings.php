@@ -12,7 +12,7 @@ $sy = array_values(array_filter(db()->query('SELECT id, name FROM xl_systems WHE
     <?php if ($l['status'] === 'rejected'): ?><p class="text-sm text-ink-600 mt-1"><?= e($l['note'] !== '' ? t('سبب الرفض: %s', $l['note']) : t('رفضت إدارة المنصة الطلب. يمكنك إرساله من جديد.')) ?></p><?php endif; ?>
     <?php if ($l['status'] === 'pending'): ?><p class="text-sm text-ink-600 mt-1"><?= e(t('وصل طلبك إلى إدارة المنصة، ولا يعمل شيء قبل موافقتها.')) ?></p><?php endif; ?>
     <?php if ($on): ?>
-      <label class="block mt-3 max-w-md"><span class="label"><?= e(t('رمز شركتك. ضعه في النظام الآخر')) ?></span><input class="input" dir="ltr" readonly value="<?= e($l['code']) ?>" onclick="this.select()"></label>
+      <label class="block mt-3 max-w-md"><span class="label"><?= e(t('رمز شركتك. ضعه في النظام الآخر')) ?></span><input class="input" dir="ltr" readonly value="<?= e($l['code']) ?>" data-ux="select"></label>
       <?php $us = db()->prepare("SELECT x.*, wu.role wrole FROM xl_users x LEFT JOIN workspace_users wu ON wu.user_id = x.user_id AND wu.workspace_id = ? AND wu.status = 'active' WHERE x.link_id = ? ORDER BY x.id LIMIT 200"); $us->execute([$xw, (int)$l['id']]); $us = $us->fetchAll(); ?>
       <h3 class="text-sm font-bold text-ink-900 mt-4 mb-1"><?= e(t('المستخدمون')) ?> <span class="text-ink-500 font-normal"><?= count($us) ?><?= $l['max_users'] !== null ? ' / ' . (int)$l['max_users'] : '' ?></span></h3>
       <?php if (!$us): ?><p class="text-sm text-ink-500"><?= e(t('لم يدخل أحد بعد. يظهر المستخدم هنا عند أول دخول.')) ?></p><?php endif; ?>

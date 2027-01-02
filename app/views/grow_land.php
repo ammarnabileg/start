@@ -86,7 +86,7 @@ $hb = site_base(); $gu = $hb ? $hb . '/index.php?p=grow' : ''; if ($gu !== '' &&
 <meta name="description" content="<?= e($desc) ?>">
 <?php if ($hb): ?><link rel="canonical" href="<?= e($gu) ?>"><meta property="og:url" content="<?= e($gu) ?>"><meta property="og:image" content="<?= e($hb . '/assets/icon-512.png') ?>"><?php endif; ?>
 <meta property="og:type" content="website"><meta property="og:title" content="<?= e($title . ' · ' . $siteName) ?>"><meta property="og:description" content="<?= e($desc) ?>">
-<script>document.documentElement.classList.add('js');</script>
+<script<?= csp_nz() ?>>document.documentElement.classList.add('js');</script>
 <?php foreach (['home-new', 'home-3d', 'home-motion', 'home-scenes', 'motion', 'grow-land'] as $f): ?><link rel="stylesheet" href="<?= e($v('assets/' . $f . '.css')) ?>"><?php endforeach; ?>
 
 <?= grow_picker_css() ?>

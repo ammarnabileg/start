@@ -406,17 +406,17 @@ function ads_range_form(array $keep, string $range, string $from, string $to): s
 {
     $on = ads_custom_range($range) !== null; $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); $h = '';
     foreach ($keep as $k => $v) if ($v !== '' && $v !== null) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
-    return '<details class="ads-cr"><summary class="' . ($on ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . ($on ? '<bdi dir="ltr">' . e($from . ' - ' . $to) . '</bdi>' : e(t('فترة محددة'))) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.r.value=a[0].value+\'_\'+a[1].value">' . $h
-        . '<input type="hidden" name="r" value=""><label>' . e(t('من')) . '<input type="date" id="rng-f" class="input" data-dp="start" data-dp-past data-dp-to="#rng-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="rng-t" class="input" data-dp="end" data-dp-past data-dp-from="#rng-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('عرض')) . '</button></form></details><script>window.DPICK = ' . json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script><script src="assets/date-pick.js?v=' . asset_v('assets/date-pick.js') . '"></script>';
+    return '<details class="ads-cr"><summary class="' . ($on ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . ($on ? '<bdi dir="ltr">' . e($from . ' - ' . $to) . '</bdi>' : e(t('فترة محددة'))) . '</span></summary><form method="get" data-ux-sub="range" data-ux-to="r">' . $h
+        . '<input type="hidden" name="r" value=""><label>' . e(t('من')) . '<input type="date" id="rng-f" class="input" data-dp="start" data-dp-past data-dp-to="#rng-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="rng-t" class="input" data-dp="end" data-dp-past data-dp-from="#rng-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('عرض')) . '</button></form></details><script' . csp_nz() . '>window.DPICK = ' . json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script><script src="assets/date-pick.js?v=' . asset_v('assets/date-pick.js') . '"></script>';
 }
 /** مقارنة بفترة يختارها العضو بدل السابقة. بلا فترة: العودة إلى السابقة */
 function ads_cmp_form(array $keep, string $cmp, string $from, string $to, string $reset): string
 {
     $now = (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d'); $h = '';
     foreach ($keep as $k => $v) if ($v !== '' && $v !== null) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
-    return '<details class="ads-cr"><summary class="' . ($cmp !== '' ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . e($cmp !== '' ? t('تغيير المقارنة') : t('قارن بفترة أخرى')) . '</span></summary><form method="get" onsubmit="var a=this.querySelectorAll(\'[type=date]\');this.c.value=a[0].value+\'_\'+a[1].value">' . $h
+    return '<details class="ads-cr"><summary class="' . ($cmp !== '' ? 'on' : '') . '">' . ui_icon('calendar', 'w-4 h-4') . '<span>' . e($cmp !== '' ? t('تغيير المقارنة') : t('قارن بفترة أخرى')) . '</span></summary><form method="get" data-ux-sub="range" data-ux-to="c">' . $h
         . '<input type="hidden" name="c" value=""><label>' . e(t('من')) . '<input type="date" id="cmp-f" class="input" data-dp="start" data-dp-past data-dp-to="#cmp-t" required max="' . $now . '" value="' . e($from) . '"></label><label>' . e(t('إلى')) . '<input type="date" id="cmp-t" class="input" data-dp="end" data-dp-past data-dp-from="#cmp-f" required max="' . $now . '" value="' . e($to) . '"></label><button class="btn-primary">' . e(t('قارن')) . '</button>'
-        . ($cmp !== '' ? '<a class="btn-ghost" href="' . e($reset) . '">' . e(t('الفترة السابقة')) . '</a>' : '') . '</form></details><script>window.DPick && DPick.enhance()</script>';
+        . ($cmp !== '' ? '<a class="btn-ghost" href="' . e($reset) . '">' . e(t('الفترة السابقة')) . '</a>' : '') . '</form></details><script' . csp_nz() . '>window.DPick && DPick.enhance()</script>';
 }
 function ads_date_presets(): array
 {
@@ -814,7 +814,7 @@ function ads_connect_buttons(?array $connections = null): void
         <label class="block max-w-md hidden" data-soc="<?= e($k) ?>"><span class="label"><?= e(t('اربط الإعلانات من خلال حساب')) ?></span><select class="input" name="account_id" disabled><?php foreach ($L as $a): ?><option value="<?= e((string)$a['_id']) ?>"><?= e(($a['displayName'] ?? $a['username'] ?? $a['_id']) . ' · ' . ads_platform_label((string)$a['platform'])) ?></option><?php endforeach; ?></select></label>
       <?php endforeach; ?>
       <button class="btn-primary adx-go"><?= e(t('ربط حساب إعلانات')) ?></button>
-      <script>(function(){var f=document.currentScript.closest('form');var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value;f.querySelectorAll('[data-soc]').forEach(function(l){var on=l.dataset.soc===p;l.classList.toggle('hidden',!on);l.querySelector('select').disabled=!on;});};
+      <script<?= csp_nz() ?>>(function(){var f=document.currentScript.closest('form');var up=function(){var p=(f.querySelector('[name=platform]:checked')||{}).value;f.querySelectorAll('[data-soc]').forEach(function(l){var on=l.dataset.soc===p;l.classList.toggle('hidden',!on);l.querySelector('select').disabled=!on;});};
       f.addEventListener('change',function(e){if(e.target.name==='platform')up();});up();})();</script>
     </form>
     <?php

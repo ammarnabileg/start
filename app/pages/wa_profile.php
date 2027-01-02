@@ -275,7 +275,7 @@ render(t('ملف واتساب للأعمال'), 'wa_profile', function () use ($
       </aside>
       <?php endif; ?>
     </div>
-    <script>window.WPX = <?= json_encode(['verticals' => $verticals, 'dirty' => (bool)$old, 'cur' => (string)($profile['vertical'] ?? ''), 'photo' => (string)($profile['profilePictureUrl'] ?? ''), 's' => [
+    <script<?= csp_nz() ?>>window.WPX = <?= json_encode(['verticals' => $verticals, 'dirty' => (bool)$old, 'cur' => (string)($profile['vertical'] ?? ''), 'photo' => (string)($profile['profilePictureUrl'] ?? ''), 's' => [
       'score' => t('اكتمال الملف'), 'hint' => t('الملف المكتمل يزيد ثقة العميل.'),
       'c_photo' => t('صورة'), 'c_about' => t('نبذة'), 'c_desc' => t('وصف أطول من 80 حرف'), 'c_addr' => t('عنوان النشاط'), 'c_email' => t('البريد الإلكتروني'), 'c_web' => t('موقع إلكتروني'), 'c_cat' => t('المجال'),
       'pv_about' => t('تظهر نبذتك هنا'), 'pv_info' => t('أضف الوصف والعنوان وموقعك، فتظهر هنا كما يراها العميل.'), 'jump' => t('إضافة: %s'),

@@ -119,7 +119,7 @@ function wr_box(string $code, string $state, string $poll, array $msg): void
         <p class="auth-wr-w" data-wr="wait"<?= $state === 'wait' ? '' : ' hidden' ?>><i aria-hidden="true"></i><?= e(t('ننتظر رسالتك. ستتحدّث هذه الصفحة وحدها.')) ?></p>
       </div>
       <script src="assets/vendor/qrcode-generator-1.4.4.js?v=<?= asset_v('assets/vendor/qrcode-generator-1.4.4.js') ?>"></script>
-      <script>(function () { 'use strict';
+      <script<?= csp_nz() ?>>(function () { 'use strict';
         var q = document.getElementById('wr-qr'); try { var r = window.qrcode(0, 'M'); r.addData(q.dataset.u); r.make(); q.innerHTML = r.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { q.hidden = true; }
         var s = <?= json_encode($state) ?>, end = Date.now() + 36e5, busy = 0, main = document.querySelector('[data-wr-main]');
         function show(n) { s = n; document.querySelectorAll('[data-wr]').forEach(function (x) { x.hidden = x.dataset.wr !== n; }); main.hidden = n === 'sent' || n === 'expired'; }

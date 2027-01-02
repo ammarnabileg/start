@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             elseif (throttle_count('tfaset', (string)$uid, 15) >= 10) flash('error', t('محاولات كثيرة برمز خاطئ. انتظر 15 دقيقة ثم حاول مرة أخرى.'));
             elseif (!($s = totp_match($sec, tfa_clean(in_str($_POST, 'code', 40))))) { throttle_hit('tfaset', (string)$uid); flash('error', t('الرمز غير صحيح. تأكد أن ساعة هاتفك مضبوطة تلقائيًا، ثم اكتب الرمز الظاهر الآن.')); }
             else {
-                $both = !empty($_POST['both']); $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !$both); unset($_SESSION['tfa_set']);
+                $both = !empty($_POST['both']) || tfa_forced($uid) !== null; $_SESSION['tfa_codes'] = tfa_enable($uid, $sec, $s, !$both); unset($_SESSION['tfa_set']);
                 log_activity('account.tfa_on'); flash('success', $both ? t('ارتبط التطبيق، وسنطلب كلمة المرور والرمز معًا. احفظ الرموز الاحتياطية الآن.') : t('ارتبط التطبيق. ادخل بكلمة المرور أو برمز التطبيق، أيهما شئت. احفظ الرموز الاحتياطية الآن.'));
                 if ($both) sec_mail($me, t('فُعّل التحقق بخطوتين في حسابك'), t('فُعّل التحقق بخطوتين في حسابك، وسيُطلب رمز من هاتفك عند كل دخول. إن لم تكن أنت من فعّله فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
                 else sec_mail($me, t('فُعّل الدخول برمز التطبيق في حسابك'), t('صار بالإمكان دخول حسابك ببريدك ورمز تطبيق المصادقة دون كلمة المرور. إن لم تكن أنت من فعّل ذلك فغيّر كلمة مرورك وتواصل مع إدارة المنصة.'));
@@ -136,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$on) flash('info', t('تطبيق المصادقة غير مرتبط بحسابك.'));
             elseif ($er = $pwCheck(in_pass('current'))) flash('error', $er);
             elseif (!tfa_verify($uid, strtolower((string)$me['email']), in_str($_POST, 'code', 40), $er)) flash('error', (string)$er);
+            elseif (($action === 'tfa_off' || ($action === 'tfa_app' && in_str($_POST, 'to', 1) === '1')) && ($fw = tfa_forced($uid)) !== null) flash('error', t('شركة %s تُلزم أعضاءها بالتحقق بخطوتين، فلا يمكن إيقافه.', $fw));
             elseif ($action === 'tfa_app') {
                 $to = in_str($_POST, 'to', 1) === '1' ? 1 : 0; tfa_col(); $pdo->prepare('UPDATE user_2fa SET app_login = ? WHERE user_id = ?')->execute([$to, $uid]); log_activity($to ? 'account.app_on' : 'account.app_off');
                 flash('success', $to ? t('يكفي الآن واحد منهما للدخول: كلمة المرور أو رمز التطبيق.') : t('سنطلب كلمة المرور والرمز معًا عند كل دخول.'));
@@ -246,7 +247,7 @@ render(t('حسابي'), 'account', function () use ($asAdm, $me, $acts, $prevLog
           <label class="block"><span class="label"><?= e(t('كلمة المرور الحالية')) ?></span><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
           <?php if ($tfaRow): ?><label class="block"><span class="label"><?= e(t('رمز التحقق أو رمز احتياطي')) ?></span><input name="code" required maxlength="20" autocomplete="one-time-code" class="input" dir="ltr"></label><?php endif; ?>
           <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('إرسال الرابطين')) ?></button></div></form></dialog>
-        <script>(function () { var d = document.getElementById('ec-dlg'); document.getElementById('ec-open').onclick = function () { d.showModal(); }; d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script><?php endif; ?>
+        <script<?= csp_nz() ?>>(function () { var d = document.getElementById('ec-dlg'); document.getElementById('ec-open').onclick = function () { d.showModal(); }; d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script><?php endif; ?>
 
         <section class="card acx-c" id="acx-look" data-s="me">
           <header><span><?= ui_icon('palette', 'w-5 h-5') ?></span><div><h2><?= e(t('اللغة والمظهر')) ?></h2><p><?= e(t('يخصّان حسابك وحدك، ولا يؤثران في فريقك.')) ?></p></div></header>
@@ -326,7 +327,7 @@ render(t('حسابي'), 'account', function () use ($asAdm, $me, $acts, $prevLog
         </section>
       </aside>
       </div>
-      <script>/* الأقسام: من الرابط، ثم آخر قسم فُتح. تعمل قبل الرسم الأول */
+      <script<?= csp_nz() ?>>/* الأقسام: من الرابط، ثم آخر قسم فُتح. تعمل قبل الرسم الأول */
       (function () { var r = document.getElementById('acx'), A = [].slice.call(document.querySelectorAll('#acx-nav a')), has = function (k) { return A.some(function (a) { return a.dataset.go === k; }); };
         function go(k, keep) { if (!has(k)) k = 'me'; r.dataset.on = k; try { sessionStorage.setItem('acx', k); } catch (e) {}
           [].forEach.call(r.querySelectorAll('[data-s]'), function (x) { x.classList.toggle('acx-off', x.dataset.s.split(' ').indexOf(k) < 0); });
@@ -373,7 +374,7 @@ render(t('حسابي'), 'account', function () use ($asAdm, $me, $acts, $prevLog
           <div class="flex items-center justify-between mb-2"><h2 class="font-bold text-lg" id="uc-wa-h"><?= e(t('ربط واتساب')) ?></h2><button type="button" class="mk-x" data-close aria-label="<?= e(t('إغلاق')) ?>"><?= ui_icon('x', 'w-5 h-5') ?></button></div>
           <div id="uc-wa-body" aria-live="polite"></div>
         </div></dialog>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var $ = function (i) { return document.getElementById(i); }, nm = $('ac-name'), sv = $('ac-save');
       nm.addEventListener('input', function () { var v = nm.value.trim(); $('ac-nm').textContent = v || '…'; sv.disabled = !v || v === nm.dataset.was; });

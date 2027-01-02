@@ -103,9 +103,9 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
             <input type="radio" name="period" value="custom" class="w-4 h-4 accent-brand-600" id="rp-custom">
             <span class="text-sm text-ink-800"><?= e(t('فترة مخصصة')) ?></span>
             <span class="flex w-full sm:w-auto items-center gap-2 sm:ms-auto">
-              <input type="date" name="from" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['from']) ?>" max="<?= e($cm['today']) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('من')) ?>">
+              <input type="date" name="from" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['from']) ?>" max="<?= e($cm['today']) ?>" data-ux-focus="#rp-custom" aria-label="<?= e(t('من')) ?>">
               <span class="text-ink-500">-</span>
-              <input type="date" name="to" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['to']) ?>" max="<?= e($cm['today']) ?>" onfocus="document.getElementById('rp-custom').checked=true" aria-label="<?= e(t('إلى')) ?>">
+              <input type="date" name="to" class="input py-1.5 w-auto min-w-0 flex-1" value="<?= e($w['to']) ?>" max="<?= e($cm['today']) ?>" data-ux-focus="#rp-custom" aria-label="<?= e(t('إلى')) ?>">
             </span>
           </label>
           <div class="flex flex-wrap items-center gap-1.5 pt-1" id="rp-quick">
@@ -230,7 +230,7 @@ $__sec = function () use ($wid, $accounts, $accErr, $sched, $token, $canManage, 
         <?php endif; ?>
       </div>
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var f = document.getElementById('rp-form'); if (!f) return;
       var from = f.querySelector('[name=from]'), to = f.querySelector('[name=to]'), cus = document.getElementById('rp-custom'), days = document.getElementById('rp-days');

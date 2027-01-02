@@ -51,7 +51,7 @@ $wsName = (string)$wsRow['name'];
 $title = $base !== '' ? basename($base) : t('ملفات مشتركة');
 $u = function (array $q) use ($tok) { return url('share', ['t' => $tok] + $q); };
 $groups = []; foreach ($files as $r) { $rel = $only !== null ? '' : ($base !== '' ? ltrim(substr((string)$r['folder'], strlen($base)), '/') : (string)$r['folder']); $groups[$rel][] = $r; }
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" . csp_nonce() . "'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <?= html_open() ?>
 <head><meta name="robots" content="noindex,nofollow">

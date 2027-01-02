@@ -232,7 +232,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
       <div id="wa-risk" class="hidden rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-3 text-sm" role="status"><b class="block mb-1"><?= e(t('قد ترفض Meta القالب للأسباب التالية')) ?></b><ul class="list-disc ps-5 space-y-1"></ul></div>
       <button class="btn-primary"><?= e(t('إرسال القالب للمراجعة')) ?></button>
     </form>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var EMPTY = <?= json_encode(t('اكتب نص الرسالة لترى شكلها هنا.'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
       var f = document.getElementById('wa-tform'), v = function (n) { return f.elements[n].value; }, pv = document.getElementById('wa-tpv');
@@ -324,7 +324,7 @@ render(t('قوالب واتساب'), 'wa_templates', function () use ($z, $accou
     <div class="text-center mt-4"><button type="button" id="wa-more" class="btn-ghost" hidden><?= e(t('عرض المزيد')) ?></button></div>
     <div id="wa-tempty" class="hidden card p-8 text-center text-sm text-ink-500"><?= e(t('لا توجد نتائج. غيّر البحث أو التصفية.')) ?></div>
     <?php if ($sb && $templates): ?></details><?php endif; ?>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var CP = <?= json_encode([t('نُسخ'), t('تعذّر النسخ')], JSON_UNESCAPED_UNICODE) ?>;
       var q = document.getElementById('wa-q'), lang = document.getElementById('wa-lang'), lim = 12, cat = '', cards = [].slice.call(document.querySelectorAll('.wa-tcard'));

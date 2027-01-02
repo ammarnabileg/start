@@ -192,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 render(t('مكتبة الوسائط'), 'media', function () {
     ?>
     <div id="media-page" data-media-page="1" class="min-h-[60vh]"><div class="card p-8 text-center text-sm text-ink-500"><?= e(t('بيحمّل...')) ?></div></div>
-    <script>document.addEventListener('DOMContentLoaded', function () { var box = document.getElementById('media-page'), go = function () { window.mediaLoad(function () { window.Media.page(box); }, function () {
+    <script<?= csp_nz() ?>>document.addEventListener('DOMContentLoaded', function () { var box = document.getElementById('media-page'), go = function () { window.mediaLoad(function () { window.Media.page(box); }, function () {
         box.innerHTML = '<div class="card p-8 text-center text-sm text-ink-600"><p role="alert"></p><button type="button" class="btn-ghost text-sm mt-3"></button></div>'; box.querySelector('p').textContent = window.MEDIA.s.loadErr; var b = box.querySelector('button'); b.textContent = window.MEDIA.s.retry; b.onclick = go; }); }; go(); });</script>
     <?php
 }, ['full' => true]);

@@ -40,5 +40,5 @@ render($T($name), 'market_party', function () use ($D, $T, $k, $name, $isCo, $ca
       <h3 class="font-bold text-lg" id="mp-dt"><?= e(t('تابعها كمنافس')) ?></h3><p class="text-sm text-ink-500"><?= e(t('نحتاج موقعها الإلكتروني لمتابعة تغييراته.')) ?></p>
       <label class="block"><span class="label"><?= e(t('الموقع الإلكتروني')) ?></span><input class="input" name="url" dir="ltr" required placeholder="company.com"></label>
       <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" id="mp-x"><?= e(t('إلغاء')) ?></button><button class="btn-primary" name="action" value="rival"><?= e(t('إضافة')) ?></button></div></form></dialog>
-    <script>(function () { var d = document.getElementById('mp-d'); document.getElementById('mp-r').onclick = function () { d.showModal(); }; document.getElementById('mp-x').onclick = function () { d.close(); }; })();</script><?php endif;
+    <script<?= csp_nz() ?>>(function () { var d = document.getElementById('mp-d'); document.getElementById('mp-r').onclick = function () { d.showModal(); }; document.getElementById('mp-x').onclick = function () { d.close(); }; })();</script><?php endif;
 });

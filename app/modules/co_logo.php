@@ -42,5 +42,5 @@ function co_logo_send(string $dom): void
 function co_logo_img(int $id, ?string $dom): string
 {
     $d = tg_domain((string)$dom); if ($d === '') return ''; $f = co_logo_file($d); if (@filesize($f) === 0 && filemtime($f) > time() - 7 * 86400) return ''; // بحثنا قبل أيام ولم نجد شعارًا
-    return '<img class="co-lg" src="' . e(co_logo_url($f) ?: url('vendors', ['ajax' => 'logo', 'id' => $id])) . '" alt="" loading="lazy" decoding="async" width="40" height="40" onload="this.parentNode.classList.add(\'has-lg\')" onerror="this.remove()">';
+    return '<img class="co-lg" src="' . e(co_logo_url($f) ?: url('vendors', ['ajax' => 'logo', 'id' => $id])) . '" alt="" loading="lazy" decoding="async" width="40" height="40" data-ux-ok="has-lg" data-ux-err="rm">';
 }
