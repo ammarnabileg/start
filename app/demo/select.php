@@ -60,7 +60,7 @@ h1{font-size:clamp(28px,4vw,44px);margin:0 0 10px;letter-spacing:-.02em}
   </div>
   <p class="note"><?= $ar ? 'كل الشركات والأشخاص والأرقام افتراضية بالكامل. الأرقام المعروضة أعلاه أهداف القالب، وأرقام المنصة الفعلية تُحسب من السجلات داخل التجربة. لا تُدخل بيانات شخصية أو حساسة حقيقية.' : 'All companies, people and numbers are entirely fictional. Card figures are template targets; in-app numbers are computed from the demo records. Do not enter real personal or sensitive data.' ?></p>
 </div>
-<script>
+<script<?= csp_nz() ?>>
 document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var u=b.getAttribute('data-copy');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='✓';setTimeout(function(){b.textContent='🔗'},1500)},function(){prompt('',u)})})});
 </script>
 </body></html>

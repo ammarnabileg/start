@@ -153,7 +153,7 @@ render($mine ? t('واتساب الشخصي') : t('محادثات واتساب')
         <?php if (count($myLs) > 1): ?><nav class="wx-my" aria-label="<?= e(t('أرقامك')) ?>"><?php foreach ($myLs as $x): ?><a href="<?= e(url('my_wa', ['l' => $x['id']])) ?>" dir="ltr" class="<?= $x['id'] === $line ? 'on' : '' ?>"<?= $x['id'] === $line ? ' aria-current="page"' : '' ?>><?= $x['main'] ? '<i title="' . e(t('الرئيسي')) . '">★</i>' : '' ?>+<?= e($x['number']) ?></a><?php endforeach; ?></nav><?php endif; ?>
         <div class="wx-sh-t"><div><h2><?= e(t('المحادثات')) ?></h2><small><?= e($curLine ? $curLine['name'] . ($curLine['ws'] ? ' · ' . $curLine['ws'] : '') : 'ungiz.com') ?><?php $nn = $curLine ? $curLine['number'] : $cfg['number']; if ($nn): ?> · <span dir="ltr">+<?= e($nn) ?></span><?php endif; ?></small></div>
           <?php if ($unreadAll): ?><span class="wx-badge"><?= (int)$unreadAll ?></span><?php endif; ?></div>
-        <form class="wx-search" method="get" onsubmit="return false">
+        <form class="wx-search" method="get" data-ux-sub="stop">
           <?= ui_icon('search', 'w-4 h-4') ?><input id="wx-q" aria-label="<?= e(t('بحث بالاسم أو الرقم')) ?>" value="<?= e($q) ?>" placeholder="<?= e(t('بحث بالاسم أو الرقم')) ?>" autocomplete="off">
         </form>
         <div class="wx-tabs">

@@ -223,7 +223,7 @@ render(t('صور جوجل بيزنس'), 'gmb_media', function () use ($z, $accou
       <div id="gm-lb-meta" class="px-4 py-3 text-center text-sm text-white/80"></div>
     </div>
 
-    <script>window.GMX = <?= json_encode(['csrf' => csrf_token(), 'post' => url('gmb_media'), 'loc' => $loc['key'], 'canDel' => $canDel, 'items' => $list, 'total' => $total, 'cats' => $cats, 's' => [
+    <script<?= csp_nz() ?>>window.GMX = <?= json_encode(['csrf' => csrf_token(), 'post' => url('gmb_media'), 'loc' => $loc['key'], 'canDel' => $canDel, 'items' => $list, 'total' => $total, 'cats' => $cats, 's' => [
       'covPart' => t('محسوبة من %s صورة معروضة من أصل %s.'), 'askN' => t('ستُرفع %s صورة على %s فروع. هل تريد المتابعة؟'), 'retry' => t('أعد المحاولة'), 'unknown' => t('لم تصل النتيجة. حدّث الصفحة وتأكد قبل رفعها مرة أخرى.'), 'video' => t('فيديو'), 'photo' => t('صورة'), 'delB' => t('حذف من جوجل'),
       'all' => t('الكل'), 'cov' => t('تغطية الصور'), 'covHint' => t('جوجل بيقول إن الفروع اللي فيها صور كتير ومتنوعة بتاخد طلبات اتجاهات وزيارات أكتر.'), 'covDone' => t('%s من %s'), 'uploadHere' => t('ارفع هنا'),
       'empty' => t('مفيش صور في القسم ده لسه.'), 'emptyAll' => t('مفيش صور على الفرع ده. ابدأ بالغلاف واللوجو.'), 'views' => t('%s مشاهدة'),

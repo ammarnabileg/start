@@ -152,7 +152,7 @@ function adt_html(string $cid): string
           <ul class="adt-l" id="adt-n"></ul></div>
       </div>
     </section>
-    <script>window.ADT = <?= json_encode(['d' => $d, 'T' => ['untag' => t('أزل الوسم «%s»'), 'noT' => t('لا مهام على هذه الحملة.'), 'noN' => t('لا ملاحظات بعد.'), 'late' => t('متأخرة'), 'due' => t('حتى %s'), 'to' => t('إلى %s'), 'del' => t('حذف'), 'delQ' => t('حذف «%s»؟'), 'done' => t('أنهِ المهمة'), 'open' => t('أعد فتح المهمة'), 'on' => t('على يوم %s'), 'err' => t('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+    <script<?= csp_nz() ?>>window.ADT = <?= json_encode(['d' => $d, 'T' => ['untag' => t('أزل الوسم «%s»'), 'noT' => t('لا مهام على هذه الحملة.'), 'noN' => t('لا ملاحظات بعد.'), 'late' => t('متأخرة'), 'due' => t('حتى %s'), 'to' => t('إلى %s'), 'del' => t('حذف'), 'delQ' => t('حذف «%s»؟'), 'done' => t('أنهِ المهمة'), 'open' => t('أعد فتح المهمة'), 'on' => t('على يوم %s'), 'err' => t('تعذّر الحفظ. تحقق من الاتصال وحاول مرة أخرى.')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
     window.DPICK = window.DPICK || <?= json_encode(['now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'tz' => ab_tz_label()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
     <script src="assets/date-pick.js?v=<?= asset_v('assets/date-pick.js') ?>"></script>
     <?php return (string)ob_get_clean();

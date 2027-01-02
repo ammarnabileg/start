@@ -816,7 +816,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <p class="mt-2 whitespace-pre-wrap break-words max-h-48 overflow-auto rounded-lg bg-white/60 p-2" dir="auto"><?= e((string)($editPost['content'] ?? '')) ?></p>
           <p class="mt-2"><?= e(t('نسختك هي الظاهرة في النموذج أدناه، ولم تُحفظ بعد.')) ?></p>
           <div class="flex flex-wrap gap-2 mt-3"><a class="btn-ghost" href="<?= e(url('compose', ['edit' => $editId] + ($cpRet !== '' ? ['ret' => $cpRet] : []))) ?>"><?= e(t('خذ نسخة زميلك')) ?></a>
-            <button type="button" class="btn-primary" onclick="this.form.elements.force.value='<?= e(pub_post_ver((array)$editPost)) ?>';this.form.requestSubmit()"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
+            <button type="button" class="btn-primary" data-ux="force" data-ux-v="<?= e(pub_post_ver((array)$editPost)) ?>"><?= e(t('احفظ نسختي بدلها')) ?></button></div>
         </section><?php endif; ?>
         <?php if ($editId !== ''): ?><div class="rounded-2xl border border-brand-200 bg-brand-50 text-brand-900 px-4 py-3 text-sm flex flex-wrap items-center gap-2"><?= ui_icon('edit', 'w-4 h-4') ?><b><?= e(t('أنت تعدّل منشورًا موجودًا')) ?></b><span class="text-brand-700"><?= e(t('عند الحفظ يُحدَّث المنشور نفسه ولا يُنشأ منشور جديد.')) ?></span><a class="link ms-auto" href="<?= e($cpRet !== '' ? $cpRet : url('posts')) ?>"><?= e(t('إلغاء التعديل')) ?></a><?php if (($editPost['status'] ?? '') === 'failed'): ?><p class="w-full text-xs text-brand-700"><?= e(t('فشل نشر هذا المنشور. أصلح السبب، ثم اختر موعدًا جديدًا أو «نشر فوري».')) ?></p><?php endif; ?><?php if ($editQueued): ?><p class="w-full text-xs text-brand-700"><?= e(t('أخذ هذا المنشور موعده من الطابور. إن غيّرت الموعد، يُنشر في الموعد الجديد ويبقى موعد الطابور فارغًا لغيره.')) ?></p><?php endif; ?></div><?php endif; ?>
         <div class="card p-5 space-y-4">
@@ -857,7 +857,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             <div class="flex items-center gap-2"><button type="button" id="cp-auto-go" class="btn-primary !py-1.5 !text-xs"><?= e(t('فعّل على الحسابات المختارة')) ?></button><span id="cp-auto-msg" class="text-xs"></span></div>
           </div>
           <?php endif; ?>
-          <script>(function () { var cb = document.getElementById('cp-cta-btn'), cp = document.getElementById('cp-cta'); if (cb) { cb.addEventListener('click', function (e) { e.stopPropagation(); var o = cp.classList.toggle('hidden'); cb.setAttribute('aria-expanded', o ? 'false' : 'true'); }); document.addEventListener('click', function (e) { if ((!cp.contains(e.target) && !e.target.closest('#cp-cta-btn')) || e.target.closest('[data-cta]')) { cp.classList.add('hidden'); cb.setAttribute('aria-expanded', 'false'); } }); cp.querySelectorAll('.chip').forEach(function (x) { x.className = 'text-start rounded-xl px-3 py-2 text-sm text-ink-800 hover:bg-brand-50'; }); } })();
+          <script<?= csp_nz() ?>>(function () { var cb = document.getElementById('cp-cta-btn'), cp = document.getElementById('cp-cta'); if (cb) { cb.addEventListener('click', function (e) { e.stopPropagation(); var o = cp.classList.toggle('hidden'); cb.setAttribute('aria-expanded', o ? 'false' : 'true'); }); document.addEventListener('click', function (e) { if ((!cp.contains(e.target) && !e.target.closest('#cp-cta-btn')) || e.target.closest('[data-cta]')) { cp.classList.add('hidden'); cb.setAttribute('aria-expanded', 'false'); } }); cp.querySelectorAll('.chip').forEach(function (x) { x.className = 'text-start rounded-xl px-3 py-2 text-sm text-ink-800 hover:bg-brand-50'; }); } })();
           (function () { var wi = document.getElementById('cp-word'), wb = document.querySelector('#cp-cta [data-k="word"]'), ah = document.querySelector('#cp-auto .font-medium'); if (!wi || !wb) return;
             function paint(w) { wb.dataset.cta = wb.dataset.xt.replace('%s', w); wb.title = wb.dataset.cta; wb.querySelector('span').textContent = wb.dataset.lt.replace('%s', w); if (ah) ah.textContent = <?= json_encode(t('رد أوتوماتيك على «%s»'), JSON_UNESCAPED_UNICODE) ?>.replace('%s', w); }
             function save(w) { w = w.trim(); if (!w) return; var old = wb.dataset.cta, ta = document.getElementById('content'); paint(w); if (ta.value.indexOf(old) > -1) { ta.value = ta.value.replace(old, wb.dataset.cta); ta.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -908,9 +908,9 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             <input type="file" name="media[]" id="mediaInput" multiple accept="image/*,video/*,application/pdf" class="input"></label>
           <div id="mediaPreview" class="flex flex-wrap gap-2 mt-3"></div>
           <div class="mt-3 flex flex-wrap items-center gap-1.5" id="cp-mtools"><button type="button" id="libPick" class="cp-tool"><svg class="w-4 h-4 inline-block align-[-3px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z"/></svg> <?= e(t('اختار من مكتبة الوسائط')) ?></button></div></div>
-          <div id="libMedia" class="flex flex-wrap gap-2 mt-2"><?php foreach ($editMedia as $em): $isV = ($em['type'] ?? '') === 'video'; ?><div class="relative w-20 h-20 rounded-xl overflow-hidden border border-ink-200 bg-ink-100" data-keep><?php if ($isV): ?><video muted preload="metadata" class="w-full h-full object-cover" src="<?= e((string)$em['url']) ?>#t=0.5"></video><?php else: ?><img alt="" class="w-full h-full object-cover" src="<?= e((string)($em['thumbnail'] ?? $em['url'])) ?>"><?php endif; ?><input type="hidden" name="keep_media[]" value="<?= e(json_encode($em, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>"><button type="button" onclick="this.parentNode.remove()" class="absolute top-1 end-1 w-9 h-9 sm:w-6 sm:h-6 grid place-items-center rounded-full bg-ink-900/70 text-white text-xs" aria-label="<?= e(t('إزالة')) ?>">✕</button></div><?php endforeach; ?></div>
+          <div id="libMedia" class="flex flex-wrap gap-2 mt-2"><?php foreach ($editMedia as $em): $isV = ($em['type'] ?? '') === 'video'; ?><div class="relative w-20 h-20 rounded-xl overflow-hidden border border-ink-200 bg-ink-100" data-keep><?php if ($isV): ?><video muted preload="metadata" class="w-full h-full object-cover" src="<?= e((string)$em['url']) ?>#t=0.5"></video><?php else: ?><img alt="" class="w-full h-full object-cover" src="<?= e((string)($em['thumbnail'] ?? $em['url'])) ?>"><?php endif; ?><input type="hidden" name="keep_media[]" value="<?= e(json_encode($em, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?>"><button type="button" data-ux="drop" class="absolute top-1 end-1 w-9 h-9 sm:w-6 sm:h-6 grid place-items-center rounded-full bg-ink-900/70 text-white text-xs" aria-label="<?= e(t('إزالة')) ?>">✕</button></div><?php endforeach; ?></div>
           <div id="cp-order" class="mt-3 hidden" role="group" aria-labelledby="cp-order-h"><p class="text-xs text-ink-600 mb-2"><b id="cp-order-h" class="text-ink-900"><?= e(t('ترتيب الظهور')) ?></b> · <?= e(t('الأول هو الغلاف. اسحب لتغيير الترتيب أو استخدم السهمين.')) ?></p><ol class="flex flex-wrap gap-2 list-none p-0 m-0"></ol><p class="sr-only" role="status" aria-live="polite"></p></div>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var box = document.getElementById('libMedia'), btn = document.getElementById('libPick'); if (!btn || !window.mediaPick) return;
             var form = btn.closest('form');
@@ -978,7 +978,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
                 <button type="button" data-pst-x class="btn-ghost"><?= e(t('خروج')) ?></button></div>
             </div>
           </dialog>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var dlg = document.getElementById('pst'); if (!dlg || dlg.dataset.on) return; dlg.dataset.on = 1;
             var $ = function (id) { return document.getElementById(id); }, refs = [], file = null, busy = false, csrf = document.querySelector('meta[name=csrf-token]').content;
@@ -1008,7 +1008,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           })();
           </script>
           <?php endif; ?>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var btn = document.getElementById('mai-btn'), pop = document.getElementById('mai-pop'); if (!btn) return;
             function firstImage() { var f = [].slice.call((document.getElementById('mediaInput') || {}).files || []).filter(function (x) { return /^image\//.test(x.type); })[0]; if (f) return f;
@@ -1036,7 +1036,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             <?php endforeach; ?>
             <span class="text-[11px] text-ink-400"><?= e(t('يستخدم أول صورة مختارة. يحتاج موديلًا يدعم الصور.')) ?></span>
           </div>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var box = document.getElementById('vis-box'); if (!box) return;
             function shrink(file) {
@@ -1082,7 +1082,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             </div>
             <p class="text-[11px] text-ink-400 mt-2"><?= e(t('اضغط على الصورة لإضافتها للمنشور. التوليد يستهلك من رصيد Higgsfield.')) ?></p>
           </div>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var go = document.getElementById('hf-go'), pr = document.getElementById('hf-prompt'), st = document.getElementById('hf-status'), res = document.getElementById('hf-results'), form = go.closest('form');
             var csrf = document.querySelector('meta[name=csrf-token]').content, label = go.textContent, pending = 0;
@@ -1269,14 +1269,14 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             </div></div></details>
             <?php $nb = (module_enabled('analytics') && function_exists('next_best_time')) ? next_best_time($z) : null; if ($nb): ?>
               <button type="button" class="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-lime-300 bg-lime-50 text-lime-700 px-3 py-2 text-sm hover:bg-lime-100 transition"
-                onclick="var w=document.getElementById('whenInput');w.value='<?= e($nb->format('Y-m-d\TH:i')) ?>';w.dispatchEvent(new Event('input',{bubbles:true}))">
+                data-ux="set" data-ux-to="#whenInput" data-ux-v="<?= e($nb->format('Y-m-d\TH:i')) ?>">
                 <?= ui_icon('zap', 'w-4 h-4 text-amber-600 inline') ?> <?= e(t('انشر في أحسن وقت: %s', weekday_name((int)$nb->format('w')) . ' ' . cp_hm($nb))) ?>
               </button>
               <p class="text-[11px] text-ink-400 mt-1"><?= e(t('محسوب من تفاعل منشوراتك اللي فاتت.')) ?></p>
             <?php endif; ?>
             <?php if (module_enabled('analytics') && function_exists('next_best_time')): ?>
             <div id="cp-best" class="hidden mt-2 rounded-xl border border-lime-200 bg-lime-50/50 p-2 space-y-1 text-xs"><div class="text-[11px] text-ink-500">⚡ <?= e(t('أفضل وقت لكل حساب على حدة:')) ?></div><div id="cp-best-l" class="flex flex-wrap gap-1.5"></div><p id="cp-best-f" class="text-[11px] text-ink-600" hidden></p></div>
-            <script>(function () {
+            <script<?= csp_nz() ?>>(function () {
               var box = document.getElementById('cp-best'), lst = document.getElementById('cp-best-l'), tmr = null, names = {};
               document.querySelectorAll('input[name="accounts[]"]').forEach(function (c) { var l = c.closest('label'); var ls = l ? l.innerText.split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }) : []; names[c.value] = (c.dataset.plat ? c.dataset.plat.charAt(0).toUpperCase() + c.dataset.plat.slice(1) + ' · ' : '') + (ls[0] || '').slice(0, 24); });
               function load() {
@@ -1359,7 +1359,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
         <div id="cp-bank-list" class="p-4 grid sm:grid-cols-2 gap-3 overflow-y-auto"></div>
       </div>
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
     (function () {
       var modal = document.getElementById('cp-bank'), btn = document.getElementById('cp-bank-btn'), listEl = document.getElementById('cp-bank-list'), q = document.getElementById('cp-bank-q'); document.body.appendChild(modal); // فوق الشريط العلوي والقائمة
       if (!btn || !modal) return;
@@ -1433,7 +1433,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
     })();
     </script>
     <?php $cpPlats = array_values(array_unique(array_map(function ($a) { return (string)($a['platform'] ?? ''); }, $accounts))); ?>
-    <script>window.CPX = <?= json_encode(['rowT' => t('النشر على'), 'rowAll' => t('كل الحسابات (%s)'), 'edit' => $editId, 'refill' => $cpRefill, 'order' => $posted ? array_slice(array_values(array_filter((array)($_POST['media_order'] ?? []), 'is_string')), 0, 40) : [], 'ordT' => ['up' => t('قدّم الملف %s'), 'down' => t('أخّر الملف %s'), 'now' => t('أصبح الملف في الموضع %1$s من %2$s.'), 'doc' => t('ملف')], 'nowLocal' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'), 'repQ' => t('سيُستبدل التكرار بالمواعيد الإضافية الحالية. هل تتابع؟'), 'vidType' => t('صيغة الفيديو غير مدعومة. استخدم MP4 أو MOV أو WebM.'), 'vidDup' => t('هذا الفيديو مضاف من قبل.'), 'ws' => (int)ws('id'), 'uid' => (int)(current_user()['id'] ?? 0),
+    <script<?= csp_nz() ?>>window.CPX = <?= json_encode(['rowT' => t('النشر على'), 'rowAll' => t('كل الحسابات (%s)'), 'edit' => $editId, 'refill' => $cpRefill, 'order' => $posted ? array_slice(array_values(array_filter((array)($_POST['media_order'] ?? []), 'is_string')), 0, 40) : [], 'ordT' => ['up' => t('قدّم الملف %s'), 'down' => t('أخّر الملف %s'), 'now' => t('أصبح الملف في الموضع %1$s من %2$s.'), 'doc' => t('ملف')], 'nowLocal' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i:s'), 'repQ' => t('سيُستبدل التكرار بالمواعيد الإضافية الحالية. هل تتابع؟'), 'vidType' => t('صيغة الفيديو غير مدعومة. استخدم MP4 أو MOV أو WebM.'), 'vidDup' => t('هذا الفيديو مضاف من قبل.'), 'ws' => (int)ws('id'), 'uid' => (int)(current_user()['id'] ?? 0),
       'icons' => array_combine($cpPlats, array_map(function ($p) { return platform_icon($p, 'w-3.5 h-3.5'); }, $cpPlats)),
       'plat' => array_combine($cpPlats, array_map('platform_label', $cpPlats)),
       'tooLong' => t('تجاوز الحد المسموح. الأحرف الزائدة: %s'), 'tags' => t('%s هاشتاج'), 'emoji' => t('إيموجي'), 'hashtag' => t('هاشتاج'), 'line' => t('سطر جديد'), 'tools' => t('الأدوات'), 'aiMenu' => t('الذكاء الاصطناعي'),
@@ -1469,7 +1469,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             'brandT' => t('هوية الصورة'), 'brandHint' => t('بيتطبق على الصور اللي رفعتها من جهازك قبل النشر. الإعدادات بتتحفظ للمرة الجاية.'), 'logo' => t('اللوجو'), 'pos' => t('المكان'), 'wm' => t('علامة مائية (نص)'), 'frame' => t('إطار بلون الشركة'), 'apply' => t('طبّق على الصور'), 'applied' => t('اتطبقت على %s صورة ✓'),
             'posBR' => t('تحت يمين'), 'posBL' => t('تحت شمال'), 'posTR' => t('فوق يمين'), 'posTL' => t('فوق شمال'), 'size' => t('الحجم')], 'canAi' => can('ai.use') && (bool)ai_connection(), 'black' => json_decode((string)setting('ps_blackout_' . (int)ws('id'), '[]'), true) ?: []], ['csrf', 'ptags', 'sigs', 'sig', 'mine', 'tags', 'ver', 'black', 'canAi']) /* القوالب والنصوص في ملف محفوظ، وبيانات الشركة في الصفحة */ ?>
     <script src="assets/compose-tools.js?v=<?= asset_v('assets/compose-tools.js') ?>"></script>
-    <script>
+    <script<?= csp_nz() ?>>
       (function () {
         function sync() {
           var any = false;

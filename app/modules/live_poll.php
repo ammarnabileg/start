@@ -19,7 +19,7 @@ function live_poll_reply(string $html): bool
     }
     if (!isset($p['list'])) return false;
     $out = '<div data-live-root' . $r[1] . '><div data-live="list">' . $p['list'] . '</div>' . (isset($p['thread']) ? '<div id="thread">' . $p['thread'] . '</div>' : '') . '</div>';
-    $out = clean_links($out); $tag = md5($out);
+    $out = clean_links($out); $tag = md5(csp_bare($out)); // رمز السكربت يتغير مع كل طلب، فلا يدخل في البصمة
     header('Cache-Control: no-store'); header('X-Live-Tag: ' . $tag);
     if (hash_equals($tag, (string)$_SERVER['HTTP_X_LIVE_POLL'])) { http_response_code(204); return true; }
     header('Content-Type: text/html; charset=utf-8'); echo $out;

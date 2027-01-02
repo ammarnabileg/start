@@ -240,7 +240,7 @@ render(t('الأهداف الشهرية'), 'goals', function () use ($metrics, $
             <button class="btn-primary"><?= e(t('حفظ الأهداف')) ?></button>
           </form>
           <?php if ($goals): ?></details><?php if ($nextM <= $maxMonth): ?><form method="post" class="mt-2" data-fx-reload><?= csrf_field() ?><input type="hidden" name="action" value="copy"><input type="hidden" name="month" value="<?= e($month) ?>"><button class="btn-ghost"><?= ui_icon('copy', 'w-4 h-4') ?> <?= e(t('انسخ الأهداف إلى %s', $mLabel($nextM))) ?></button></form><?php endif; ?><?php endif; ?>
-          <script>
+          <script<?= csp_nz() ?>>
           (function () {
             var form = document.getElementById('gl-form'), ins = form.querySelectorAll('.gl-in'), dirty = false;
             form.querySelectorAll('.gl-up').forEach(function (b) {

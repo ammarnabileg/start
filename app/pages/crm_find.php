@@ -138,7 +138,7 @@ render(t('ابحث عن أشخاص'), 'crm_find', function () use ($icp, $senior
         <div class="flex justify-center gap-2 mt-3"><button type="button" id="fd-prev" class="btn-ghost hidden" aria-label="<?= e(t('السابق')) ?>">‹</button><span id="fd-page" class="text-sm text-ink-500 self-center"></span><button type="button" id="fd-next" class="btn-ghost hidden" aria-label="<?= e(t('التالي')) ?>">›</button></div>
       </div>
     </div>
-    <script>window.FD = <?= json_encode(['searches' => crm_searches(), 'url' => url('crm_find'), 'csrf' => csrf_token(), 'leads' => url('prospects', ['lead' => 0]), 'store' => 'fd-f-' . $wid . '-' . $uid, 'left' => $left, 'canReveal' => $canReveal,
+    <script<?= csp_nz() ?>>window.FD = <?= json_encode(['searches' => crm_searches(), 'url' => url('crm_find'), 'csrf' => csrf_token(), 'leads' => url('prospects', ['lead' => 0]), 'store' => 'fd-f-' . $wid . '-' . $uid, 'left' => $left, 'canReveal' => $canReveal,
         'tr' => ['hPerson' => t('الشخص'), 'hCompany' => t('الشركة'), 'hPlace' => t('الموقع الجغرافي'), 'hData' => t('البيانات المتاحة'), 'total' => t('%s شخص'), 'none' => t('لا توجد نتائج. وسّع الفلاتر.'), 'reveal' => t('كشف %s وإضافتهم إلى العملاء'), 'revealing' => t('جارٍ الكشف…'), 'inLeads' => t('ضمن عملائك'),
             'email' => t('إيميل'), 'phone' => t('رقم'), 'done' => t('كُشف %s وأُضيفوا إلى العملاء. قد يستغرق وصول الأرقام بضع دقائق.'), 'err' => t('حدث خطأ. حاول مرة أخرى.'), 'searching' => t('جارٍ البحث…'),
             'plan' => t('خطة Apollo الحالية لا تسمح بهذا البحث. تأكد من ترقية الخطة ومن أن المفتاح Master Key.'), 'emp' => t('موظف'), 'confirm' => t('سيُستهلك حتى %s من رصيد Apollo. هل تريد المتابعة؟'),

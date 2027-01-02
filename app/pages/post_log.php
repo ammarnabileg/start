@@ -136,7 +136,7 @@ render(t('سجل النشر'), 'post_log', function () use ($gone, $may, $rows, 
     <?php if ($qs): ?><a href="<?= e(url('post_log')) ?>" class="link text-xs whitespace-nowrap"><?= e(t('مسح الفلاتر')) ?></a><?php endif; ?>
     <?php if (count($sum['by']) > 1): ?><div class="w-full flex flex-wrap gap-1.5 text-xs pt-1"><span class="text-ink-500"><?= e(t('منشورات كل عضو:')) ?></span><?php foreach (array_slice($sum['by'], 0, 8, true) as $n => $c): ?><span class="rounded-full bg-ink-100 px-2 py-0.5 text-ink-700"><?= e($n) ?> · <b><?= (int)$c ?></b></span><?php endforeach; ?></div><?php endif; ?>
   </form>
-  <script>document.getElementById('pl-f').addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') this.submit(); });
+  <script<?= csp_nz() ?>>document.getElementById('pl-f').addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') this.submit(); });
     document.querySelector('[data-adx]').addEventListener('click', function () { var on = document.getElementById('pl-more').classList.toggle('on'); this.setAttribute('aria-expanded', on ? 'true' : 'false'); });</script>
 
   <?php if (!$rows): ?>

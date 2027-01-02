@@ -46,6 +46,7 @@ $empty = !empty($R['cur']['errors']['all']);
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="assets/acts.js?v=<?= asset_v('assets/acts.js') ?>"></script>
 <title><?= e($R['ws'] . ' - ' . t('تقرير الأداء') . (!empty($R['accName']) ? ' - ' . $R['accName'] : '') . ' ' . $per['from'] . ' ' . $per['to']) ?></title>
 <style>
   :root { --bg: #DDE5E0; --bar: #ffffff; --bar-text: #081510; --bar-border: #CCD7D0; }
@@ -83,12 +84,12 @@ $empty = !empty($R['cur']['errors']['all']);
     <?php if (!$empty): ?><span class="acts">
       <button type="button" class="ghost" id="rp-note-btn"><?= e(t('+ ملاحظة للمدير')) ?></button>
       <button type="button" class="ghost" id="rp-copy"><?= e(t('انسخ الملخص')) ?></button>
-      <button type="button" onclick="window.print()"><?= e(t('طباعة / حفظ PDF')) ?></button>
+      <button type="button" data-ux="print"><?= e(t('طباعة / حفظ PDF')) ?></button>
     </span><?php endif; ?>
   </div>
   <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0"><?= e($R['ws'] . ' - ' . t('تقرير الأداء')) ?></h1>
   <main class="sheet"><?= $body ?></main>
-  <script>
+  <script<?= csp_nz() ?>>
   (function () {
     var T = <?= json_encode(['note' => t('ملاحظات'), 'ph' => t('اكتب هنا ملخصك أو توصياتك… بتتطبع مع التقرير'), 'copied' => t('اتنسخ'), 'hide' => t('اخفي/اظهر الأقسام قبل الطباعة:'), 'copy' => t('انسخ النص يدويًا:'), 'fail' => t('تعذّر حفظ الملاحظة على هذا المتصفح.')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
     var sheet = document.querySelector('.sheet'), root = sheet.firstElementChild && sheet.children.length === 1 ? sheet.firstElementChild : sheet;

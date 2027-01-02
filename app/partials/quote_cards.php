@@ -73,7 +73,7 @@ $qcFonts = ['Aref Ruqaa' => 'Aref+Ruqaa:wght@400;700', 'Amiri' => 'Amiri:wght@40
     <div class="qc-ft"><button type="button" id="qc-go" class="btn-primary" disabled><?= e(t('ارفع الصور وأضفها للجدول')) ?></button><button type="button" class="btn-ghost" data-qcx><?= e(t('إلغاء')) ?></button></div>
   </div>
 </div>
-<script>
+<script<?= csp_nz() ?>>
 (function () {
   var Q = <?= json_encode(['csrf' => csrf_token(), 'post' => url('media'), 's' => [
       'n' => t('%s بطاقة'), 'up' => t('جارٍ رفع %s من %s…'), 'fail' => t('تعذر رفع بعض الصور: %s'), 'none' => t('لم نجد نصوصًا في الملف.'), 'max' => t('الحد الأقصى 100 بطاقة؛ أخذنا أول 100.'), 'font' => t('تعذر تحميل ملف الخط.'),

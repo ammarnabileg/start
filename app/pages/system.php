@@ -3,7 +3,7 @@
 admin_only(); $intg = !empty($intg); $here = $intg ? 'admin_integrations' : 'system'; // الصفحتان تشتركان في المعالجة: الإعدادات هنا، والخدمات الخارجية في «تكاملات المنصة»
 
 // بصمة كل قسم: من فتح الصفحة قبل تعديل مدير آخر لا يمسح تعديله
-$sysKeys = ['brand' => ['site_name', 'app_icon', 'app_icon_v', 'default_lang', 'default_theme'], 'access' => ['allow_signup', 'login_link', 'maintenance', 'maintenance_message'], 'announce' => ['announcement', 'announcement_type', 'announcement_until'], 'grow' => ['grow_on', 'grow_ai', 'grow_ai_daily', 'grow_ip', 'grow_apollo_daily', 'grow_ws']];
+$sysKeys = ['brand' => ['site_name', 'app_icon', 'app_icon_v', 'default_lang', 'default_theme'], 'csp' => ['csp_mode'], 'access' => ['allow_signup', 'login_link', 'maintenance', 'maintenance_message'], 'announce' => ['announcement', 'announcement_type', 'announcement_until'], 'grow' => ['grow_on', 'grow_ai', 'grow_ai_daily', 'grow_ip', 'grow_apollo_daily', 'grow_ws']];
 $sysRev = function (string $s) use ($sysKeys): string { return substr(sha1((string)json_encode(array_map(function ($k) { return (string)setting($k, ''); }, $sysKeys[$s] ?? []))), 0, 12); };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -42,6 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             save_setting('allow_signup', $su); save_setting('login_link', isset($_POST['login_link']) ? '1' : '0'); save_setting('maintenance', $m); save_setting('maintenance_message', in_str($_POST, 'maintenance_message', 500));
             $log = t('التسجيل: %s · الصيانة: %s', $su === '1' ? t('مفتوح') : t('مغلق'), $m === '1' ? t('مفعّلة') : t('متوقفة'));
             if ($m === '1') $msg = t('حُفظت الإعدادات، والمنصة الآن مغلقة أمام الجميع ما عدا مديري المنصة.');
+            break;
+        case 'csp': case 'csp_clear': case 'libs': $sec = 'csp';
+            if ($a === 'csp_clear') { save_setting('csp_log', ''); $msg = t('مُسح السجل.'); }
+            elseif ($a === 'libs') { $lr = libs_check(); if ($lr === null) $err = t('تعذّر الوصول إلى قاعدة الثغرات. حاول لاحقًا.'); else $msg = $lr ? t('وُجدت ثغرات منشورة: %s', $lr) : t('لا ثغرات منشورة في إصداراتنا.'); }
+            else { $cm = in_str($_POST, 'csp_mode', 10) === 'enforce' ? 'enforce' : 'report'; save_setting('csp_mode', $cm); $log = $cm; }
             break;
         case 'links': $sec = 'links'; $on = isset($_POST['clean_urls']) ? '1' : '0';
             save_setting('clean_urls', $on); $log = $on === '1' ? t('مفعّلة') : t('متوقفة');
@@ -127,7 +132,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
     $sec = function (string $n, string $l, bool $has) { return '<div><label class="block"><span class="label">' . e($l) . '</span><input name="' . $n . '" type="password" dir="ltr" autocomplete="new-password" class="input" placeholder="' . e($has ? t('محفوظ. اتركه فارغًا للإبقاء عليه') : t('غير محفوظ')) . '"></label>' . ($has ? '<label class="flex items-center gap-1.5 text-xs text-ink-500 mt-1"><input type="checkbox" name="' . $n . '_del" value="1"> ' . e(t('حذف القيمة المحفوظة')) . '</label>' : '') . '</div>'; };
     $open = function (string $id, string $title, string $p, string $extra = '') use ($sysKeys, $sysRev) { echo '<form method="post" id="' . $id . '" class="card p-6 space-y-4 scroll-mt-24 adx-f" aria-labelledby="' . $id . '-h" ' . $extra . '>' . csrf_field() . (isset($sysKeys[$id]) ? '<input type="hidden" name="_rev" value="' . $sysRev($id) . '">' : '') . '<div><h2 id="' . $id . '-h" class="font-bold text-ink-900">' . e($title) . '</h2><p class="text-sm text-ink-500 mt-1">' . e($p) . '</p></div>'; };
     $save = function (string $a) { return '<button name="action" value="' . $a . '" class="btn-primary">' . e(t('حفظ')) . '</button>'; };
-    $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'links' => t('الروابط'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
+    $secs = ['brand' => t('الهوية'), 'access' => t('الدخول والصيانة'), 'csp' => t('الحماية'), 'links' => t('الروابط'), 'announce' => t('رسالة عامة'), 'grow' => t('أداة النمو')];
     ?>
     <header class="ui-head"><div><h1><?= e(t('إعدادات المنصة')) ?></h1><p><?= e(t('تسري على كل الشركات. لكل قسم زر حفظ خاص به.')) ?></p></div><div><a href="setup.php" class="btn-ghost"><?= e(t('صفحة تحديث المنصة')) ?></a></div></header>
     <nav class="ui-tabs mb-5" aria-label="<?= e(t('أقسام الإعدادات')) ?>"><?php foreach ($secs as $k => $l): ?><a href="#<?= $k ?>"><?= e($l) ?></a><?php endforeach; ?></nav>
@@ -147,6 +152,17 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
         <label class="flex items-start gap-3"><input type="checkbox" name="<?= $n ?>" value="1" <?= $S($n, $df) === '1' ? 'checked' : '' ?> class="mt-1"><span><span class="font-medium text-sm"><?= e($l) ?></span><span class="block text-xs text-ink-500"><?= e($h) ?></span></span></label><?php endforeach; ?>
       <?= $in('maintenance_message', t('رسالة الصيانة (اختيارية)'), $S('maintenance_message'), 'maxlength="500" placeholder="' . e(t('المنصة في وضع الصيانة دلوقتي. جرب بعد شوية.')) . '"') . $save('access') ?></form>
 
+    <?php $cl = csp_log(); $lb = libs_state(); $open('csp', t('الحماية من السكربتات الدخيلة'), t('لا يعمل في الصفحات إلا ما تكتبه المنصة. راقب أسبوعًا، ثم فعّل المنع إن بقي السجل خاليًا.'), csp_mode() === 'enforce' ? '' : 'data-confirm="' . e(t('تفعيل المنع؟ أي سكربت غير معروف سيتوقف فورًا عند كل المستخدمين. يمكنك العودة إلى المراقبة في أي وقت.')) . '" data-confirm-if="[name=csp_mode][value=enforce]:checked"'); ?>
+      <?php foreach (['report' => [t('مراقبة'), t('تُسجَّل المخالفة هنا ولا يتوقف شيء.')], 'enforce' => [t('منع'), t('يوقف المتصفح كل سكربت مخالف ويسجّله.')]] as $k => [$l, $h]): ?><label class="flex items-start gap-3"><input type="radio" name="csp_mode" value="<?= $k ?>" <?= csp_mode() === $k ? 'checked' : '' ?> class="mt-1"><span><span class="font-medium text-sm"><?= e($l) ?></span><span class="block text-xs text-ink-500"><?= e($h) ?></span></span></label><?php endforeach; ?>
+      <?= $save('csp') ?>
+      <div><h3 class="font-semibold text-sm text-ink-900"><?= e(t('المخالفات المسجلة')) ?> <?php if ($cl): ?><bdi>(<?= count($cl) ?>)</bdi><?php endif; ?></h3>
+      <?php if (!$cl): ?><p class="text-sm text-ink-500 mt-1"><?= e(t('لا مخالفات مسجلة.')) ?></p><?php else: ?><ul class="divide-y divide-ink-100 max-h-72 overflow-y-auto mt-1"><?php foreach ($cl as $r): ?>
+        <li class="py-2 text-xs"><div class="flex gap-2"><bdi dir="ltr" class="font-medium text-ink-800 break-all flex-1"><?= e($r['d'] . ' · ' . $r['b']) ?></bdi><bdi class="text-ink-500">×<?= (int)$r['n'] ?></bdi></div><div class="text-ink-500"><?= e(t('الصفحة')) ?>: <bdi dir="ltr"><?= e($r['p']) ?></bdi><?php if ($r['s'] !== ''): ?> · <bdi dir="ltr" class="break-all"><?= e($r['s']) ?></bdi><?php endif; ?> · <?= e(act_ago(gmdate('Y-m-d H:i:s', (int)$r['at']))) ?></div></li><?php endforeach; ?></ul><button name="action" value="csp_clear" class="btn-ghost text-sm mt-2"><?= e(t('مسح السجل')) ?></button><?php endif; ?></div>
+      <div><h3 class="font-semibold text-sm text-ink-900"><?= e(t('ثغرات المكتبات البرمجية')) ?></h3>
+        <p class="text-xs text-ink-500 mt-1"><?= e(t('عدد المكتبات: %s. تُفحص كل أسبوع في قاعدة ثغرات عامة، ولا يُرسل إليها إلا اسم المكتبة وإصدارها.', count(libs_list()))) ?> <?= e($lb['at'] ? t('آخر فحص: %s', act_ago(gmdate('Y-m-d H:i:s', $lb['at']))) : t('لم تُفحص بعد.')) ?></p>
+        <?php if ($lb['bad']): ?><ul class="mt-2 space-y-1"><?php foreach ($lb['bad'] as $b): ?><li class="text-sm text-red-700"><bdi dir="ltr"><?= e($b['n'] . ' ' . $b['v']) ?></bdi>: <a class="underline" target="_blank" rel="noopener" href="https://osv.dev/vulnerability/<?= e($b['id']) ?>"><bdi dir="ltr"><?= e($b['id']) ?></bdi></a></li><?php endforeach; ?></ul><?php elseif ($lb['at']): ?><p class="text-sm text-brand-700 mt-1"><?= e(t('لا ثغرات منشورة في إصداراتنا.')) ?></p><?php endif; ?>
+        <button name="action" value="libs" class="btn-ghost text-sm mt-2"><?= e(t('افحص الآن')) ?></button></div></form>
+
     <?php $cu = $S('clean_urls', '0') === '1'; $host = preg_replace('#^https?://#', '', base_url());
     $open('links', t('شكل الروابط'), t('يظهر في شريط العنوان وفي كل الروابط التي ينسخها المستخدمون.'), 'data-fx-reload'); ?>
       <input type="hidden" name="action" value="links">
@@ -154,7 +170,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
       <dl class="text-sm space-y-1.5"><?php foreach ([[t('قبل'), '/index.php?p=tenders'], [t('بعد'), '/tenders']] as [$l, $x]): ?><div class="flex gap-3"><dt class="w-10 shrink-0 text-ink-500"><?= e($l) ?></dt><dd class="min-w-0 break-all"><bdi dir="ltr"><?= e($host . $x) ?></bdi></dd></div><?php endforeach; ?></dl>
       <p id="sys-cu-m" class="text-sm text-red-700" role="alert" hidden><?= e(t('خادمك لا يقبل الروابط المختصرة، فلم يُفعَّل الخيار. فعّل mod_rewrite وملف .htaccess ثم أعد المحاولة.')) ?></p>
       </form>
-    <script>(function () { // نتأكد أن الخادم يقبل الشكل المختصر قبل السماح بتفعيله
+    <script<?= csp_nz() ?>>(function () { // نتأكد أن الخادم يقبل الشكل المختصر قبل السماح بتفعيله
       var c = document.getElementById('sys-cu'), m = document.getElementById('sys-cu-m'), save = function () { c.form.requestSubmit(); };
       c.addEventListener('change', function () { m.hidden = true; if (!c.checked) return save();
         fetch('clean_check?k=1', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (x) { if (x !== 'clean-ok') throw 0; save(); }).catch(function () { c.checked = false; m.hidden = false; }); });
@@ -166,7 +182,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
       <?php $au = (int)$S('announcement_until'); ?><label class="block"><span class="label"><?= e(t('مدة العرض')) ?></span><select name="announcement_for" class="input"><?php if ($au > 0): ?><option value="keep" selected><?= e($au > time() ? t('كما هي: حتى %s', fmt_date('@' . $au, 'd/m/Y H:i')) : t('انتهت في %s', fmt_date('@' . $au, 'd/m/Y H:i'))) ?></option><?php endif; ?><?php foreach (['' => t('حتى أحذفها'), '1' => t('يوم'), '3' => t('3 أيام'), '7' => t('أسبوع'), '30' => t('شهر')] as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></label>
       <?= $save('announce') ?></form>
 
-    <?php if ($wsMany): ?><script>document.addEventListener('DOMContentLoaded', function () { var q = document.getElementById('gw-q'), s = document.getElementById('gw-s'), t, n = 0; if (!q) return; var k = [].slice.call(s.options);
+    <?php if ($wsMany): ?><script<?= csp_nz() ?>>document.addEventListener('DOMContentLoaded', function () { var q = document.getElementById('gw-q'), s = document.getElementById('gw-s'), t, n = 0; if (!q) return; var k = [].slice.call(s.options);
       q.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
       q.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { var m = ++n; fetch(<?= json_encode(url('system')) ?> + '&wsq=' + encodeURIComponent(q.value.trim())).then(function (r) { return r.json(); }).then(function (j) { if (m !== n) return; var c = s.value; s.textContent = ''; k.forEach(function (o) { s.appendChild(o); }); j.w.forEach(function (w) { if (![].some.call(s.options, function (o) { return +o.value === w[0]; })) s.appendChild(new Option(w[1], w[0])); }); s.value = c; if (j.w.length === 1) s.value = j.w[0][0]; s.size = 1; }).catch(function () {}); }, 250); }); });</script><?php endif; ?>
     <?php $open('grow', t('أداة خطة النمو المجانية للزوار'), t('أداة عامة على الصفحة الرئيسية، ولها حدود يومية للتحكم في التكلفة.')); ?>
@@ -179,7 +195,7 @@ render(t('إعدادات المنصة'), 'system', function () use ($wsList, $sy
       <div class="flex gap-3"><?= $save('grow') ?><a href="<?= e(url('grow')) ?>" target="_blank" rel="noopener" class="btn-ghost"><?= e(t('فتح الأداة')) ?></a></div></form>
 
     </div>
-    <script>
+    <script<?= csp_nz() ?>>
       (function () { var l = document.querySelectorAll('.ui-tabs a[href^="#"]'); function s() { l.forEach(function (a) { var on = a.hash === (location.hash || '#brand'); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); } addEventListener('hashchange', s); s();
         // التبويب يتبع القسم الظاهر عند التمرير
         if (window.IntersectionObserver && !matchMedia('(min-width:1280px)').matches) { var io = new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting) l.forEach(function (a) { var on = a.hash === '#' + x.target.id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); }); }, { rootMargin: '-20% 0px -70% 0px' }); l.forEach(function (a) { var f = document.querySelector(a.hash); if (f) io.observe(f); }); }

@@ -574,7 +574,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           </div>
           <p class="px-5 py-3 text-xs text-ink-500 border-t border-ink-100"><?= e(t('إن ظهر بريد في تسريب: غيّر كلمة مرور هذا الحساب في كل موقع استُخدمت فيه، وفعّل التحقق بخطوتين.')) ?></p>
         </div>
-        <script>
+        <script<?= csp_nz() ?>>
         (function () {
           var go = document.getElementById('tm-br-go'); if (!go) return;
           var T = <?= json_encode(['csrf' => csrf_token(), 'url' => url('team'), 'wait' => t('جارٍ الفحص…'), 'clean' => t('✓ لم يظهر في أي تسريب'), 'hit' => mb_substr(t('⚠ ظهر في تسريبات عددها: %s'), 2), 'err' => t('تعذر الفحص'), 'ask' => t('سيُرسل بريد كل عضو (العنوان فقط، بلا كلمات مرور) إلى خدمة XposedOrNot الخارجية للفحص. هل تتابع؟'), 'askOk' => t('افحص'), 'stopped' => t('أُوقف')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
@@ -804,7 +804,7 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
           <?= csrf_field() ?><input type="hidden" name="action" value="invite_link">
           <?php if (!preg_match('/<option[^>]* value="r|<option value="r/', $sl = $select(true, true))): ?><p class="text-sm text-ink-600" role="note"><?= e(!preg_match('/<option[^>]* value="r/', $select(true)) ? $noRole : t('لا يوجد دور يصلح لرابط عام: كلها تتضمن صلاحيات إدارية. ادعُ العضو بالبريد.')) ?></p><?php else: echo $sl; ?>
           <p class="tm-rdesc text-[11px] text-ink-500"></p>
-          <?php if (strpos($sl, '(' . e(t('بالبريد فقط')) . ')') !== false): ?><p class="text-xs text-ink-600" role="note"><?= e(t('الأدوار التي تدير الفريق أو إعدادات الشركة لا تُمنح برابط عام، لأن أي شخص يصله الرابط سيصبح مديرًا.')) ?> <button type="button" class="font-semibold text-brand-700 underline" onclick="document.querySelector('#tmx-iseg [data-i=e]').click()"><?= e(t('ادعُه بالبريد')) ?></button></p><?php endif; ?>
+          <?php if (strpos($sl, '(' . e(t('بالبريد فقط')) . ')') !== false): ?><p class="text-xs text-ink-600" role="note"><?= e(t('الأدوار التي تدير الفريق أو إعدادات الشركة لا تُمنح برابط عام، لأن أي شخص يصله الرابط سيصبح مديرًا.')) ?> <button type="button" class="font-semibold text-brand-700 underline" data-ux="tap" data-ux-to="#tmx-iseg [data-i=e]"><?= e(t('ادعُه بالبريد')) ?></button></p><?php endif; ?>
           <select name="days" class="input" aria-label="<?= e(t('مدة صلاحية الرابط')) ?>">
             <option value="1"><?= e(t('صالح يوم واحد')) ?></option><option value="3"><?= e(t('صالح 3 أيام')) ?></option><option value="7" selected><?= e(t('صالح أسبوع')) ?></option><option value="14"><?= e(t('صالح أسبوعين')) ?></option><option value="30"><?= e(t('صالح شهر')) ?></option>
           </select>
@@ -823,20 +823,20 @@ render(t('فريق %s', $w['name']), 'team', function () use ($members, $links, 
       <h3 class="font-bold text-lg" id="tm-acc-t"><?= e(t('الحسابات المسموحة')) ?> · <bdi id="tm-acc-n"></bdi></h3><?php $accBox(); ?>
       <div class="flex justify-end gap-2"><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('حفظ')) ?></button></div></form></dialog>
     <?php endif; ?>
-    <script>window.TMACC = <?= json_encode(['l' => $al ?? [], 'ic' => $ic ?? (object)[], 'every' => t('كل الحسابات'), 'n' => t('محدد: %s'), 'pick' => t('اختر حسابًا واحدًا على الأقل، أو اختر «كل الحسابات».'), 'many' => t('أعضاء محددون: %s'), 'role' => t('تغيير دور الأعضاء المحددين (%1) إلى «%2»؟ يسري التغيير فورًا.'), 'go' => t('تغيير')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script><script src="assets/team-acc.js?v=<?= asset_v('assets/team-acc.js') ?>"></script>
+    <script<?= csp_nz() ?>>window.TMACC = <?= json_encode(['l' => $al ?? [], 'ic' => $ic ?? (object)[], 'every' => t('كل الحسابات'), 'n' => t('محدد: %s'), 'pick' => t('اختر حسابًا واحدًا على الأقل، أو اختر «كل الحسابات».'), 'many' => t('أعضاء محددون: %s'), 'role' => t('تغيير دور الأعضاء المحددين (%1) إلى «%2»؟ يسري التغيير فورًا.'), 'go' => t('تغيير')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script><script src="assets/team-acc.js?v=<?= asset_v('assets/team-acc.js') ?>"></script>
     <dialog id="tm-rt" class="mk-dlg" aria-labelledby="tm-rt-t"><form method="post" data-no-ajax class="p-6 grid gap-4"><?= csrf_field() ?><input type="hidden" name="user_id">
       <div><h3 class="font-bold text-lg" id="tm-rt-t"><?= e(t('دور مؤقت')) ?> · <bdi id="tm-rt-n"></bdi></h3><p class="text-sm text-ink-500 mt-1"><?= e(t('يعمل العضو بهذا الدور حتى نهاية اليوم المختار، ثم يعود إلى دوره الأصلي وحده ويصله إشعار.')) ?></p></div>
       <label class="block"><span class="label"><?= e(t('الدور المؤقت')) ?></span><select name="role" class="input" required><option value=""><?= e(t('اختر')) ?></option><?php foreach (role_options() as $rk => $rl): if ($rk === 'owner' || $aboveV((string)$rk)) continue; ?><option value="<?= e($rk) ?>"><?= e($rl) ?></option><?php endforeach; ?></select></label>
       <label class="block" for="tm-rt-u"><span class="label"><?= e(t('آخر يوم')) ?></span><input id="tm-rt-u" type="date" name="until" class="input" min="<?= e(fmt_date(gmdate('Y-m-d H:i:s') . 'Z', 'Y-m-d')) ?>" max="<?= e(fmt_date(gmdate('Y-m-d H:i:s', time() + 365 * 86400) . 'Z', 'Y-m-d')) ?>"></label>
       <div class="flex flex-wrap justify-end gap-2"><button class="btn-ghost text-red-600 me-auto" name="action" value="role_temp_end" formnovalidate id="tm-rt-e"><?= e(t('إنهاؤه الآن')) ?></button><button type="button" class="btn-ghost" data-x><?= e(t('إلغاء')) ?></button><button class="btn-primary" name="action" value="role_temp"><?= e(t('حفظ')) ?></button></div></form></dialog>
-    <script>(function () { var d = document.getElementById('tm-rt'); if (!d) return; var f = d.querySelector('form'), u = document.getElementById('tm-rt-u');
+    <script<?= csp_nz() ?>>(function () { var d = document.getElementById('tm-rt'); if (!d) return; var f = d.querySelector('form'), u = document.getElementById('tm-rt-u');
       document.querySelectorAll('[data-rt]').forEach(function (b) { b.onclick = function () { f.user_id.value = b.dataset.rt; document.getElementById('tm-rt-n').textContent = b.dataset.n; [].forEach.call(f.role.options, function (o) { o.disabled = !!o.value && o.value === b.dataset.b; }); f.role.value = b.dataset.c; u.value = b.dataset.u; u.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('tm-rt-e').style.display = b.dataset.c ? '' : 'none'; d.showModal(); }; });
       d.querySelector('[data-x]').onclick = function () { d.close(); }; })();</script>
     <dialog id="tm-own" class="card p-5" style="max-width:420px;width:92vw" aria-labelledby="tm-own-t"><form method="post" class="grid gap-3"><?= csrf_field() ?><input type="hidden" name="action" value="role"><input type="hidden" name="role" value="owner"><input type="hidden" name="user_id" value="">
       <h2 id="tm-own-t" class="font-bold text-ink-900"><?= e(t('منح ملكية الشركة')) ?></h2><p class="text-sm text-ink-600" data-n></p>
       <label class="text-sm text-ink-700"><?= e(t('كلمة مرورك للتأكيد')) ?><input type="password" name="current" required autocomplete="current-password" class="input" dir="ltr"></label>
-      <div class="flex gap-2 justify-end"><button type="button" class="btn-ghost" onclick="this.closest('dialog').close()"><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('منح الملكية')) ?></button></div></form></dialog>
-    <script>
+      <div class="flex gap-2 justify-end"><button type="button" class="btn-ghost" data-ux="close"><?= e(t('إلغاء')) ?></button><button class="btn-primary"><?= e(t('منح الملكية')) ?></button></div></form></dialog>
+    <script<?= csp_nz() ?>>
     (function () {
       var q = document.getElementById('tm-q'), rl = document.getElementById('tm-role'), RC = <?= json_encode($rc, JSON_UNESCAPED_UNICODE) ?>;
       var TM = <?= json_encode(['role' => t('تغيير دور %1 إلى «%2»؟ يسري التغيير فورًا.'), 'selfRole' => t('ستغيّر دورك أنت إلى «%2»، وقد تفقد الوصول إلى هذه الصفحة وإلى صلاحيات أخرى. هل تتابع؟'), 'ownerWarn' => t('سيملك كل الصلاحيات، ومنها إزالتك.'), 'change' => t('تغيير')], JSON_UNESCAPED_UNICODE) ?>;

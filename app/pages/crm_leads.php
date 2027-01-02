@@ -560,7 +560,7 @@ if (!crm_sees_all()) { $where .= ' AND (owner_id = ?' . crm_free_sql('owner_id')
 // الصفحة اتدمجت في "العملاء المستهدفين": أي رابط قديم (#lead-ID أو ?lead= أو طابور الاتصال) بيفتح نفس العميل هناك
 if (($_GET['export'] ?? '') !== 'csv') {
     $to = url('prospects'); header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><script>var u=' . json_encode($to) . ',m=location.hash.match(/^#lead-(\\d+)/),q=new URLSearchParams(location.search);'
+    echo '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><script' . csp_nz() . '>var u=' . json_encode($to) . ',m=location.hash.match(/^#lead-(\\d+)/),q=new URLSearchParams(location.search);'
         . 'if(m)u+="&lead="+m[1];else if(q.get("lead"))u+="&lead="+encodeURIComponent(q.get("lead"));if(q.get("go")==="queue")u+="&queue=1";location.replace(u);</script><noscript><a href="' . e($to) . '">' . e(t('العملاء المستهدفين')) . '</a></noscript>';
     exit;
 }

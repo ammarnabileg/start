@@ -19,13 +19,13 @@ $bot = (bool)preg_match('~bot|crawl|spider|preview|whatsapp|facebookexternalhit|
 if (!$bot && !$mine) {
 if (empty($_SESSION['arl_seen'][$l['id']])) { $_SESSION['arl_seen'][$l['id']] = 1; db()->prepare('UPDATE ad_report_links SET views = views + 1 WHERE id = ?')->execute([$l['id']]); }
 db()->prepare('UPDATE ad_report_links SET last_view_at = NOW() WHERE id = ?')->execute([$l['id']]); }
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" . csp_nonce() . "'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 ?><!doctype html>
 <?= html_open() ?>
 <head><meta name="robots" content="noindex,nofollow">
 <?php page_head($l['title'] . ' · ' . $w['name']); ?>
 </head>
 <body class="font-sans bg-ink-50 min-h-screen">
-  <main class="max-w-5xl mx-auto px-4 py-6"><div class="flex items-center justify-end gap-2 mb-4"><?= pref_switch('ad_share', ['t' => $tok]) ?><button type="button" class="btn-ghost" onclick="window.print()"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button></div><h1 class="sr-only"><?= e($l['title']) ?></h1><?= $html ?><?php if (!ads_custom_range((string)$l['rng'])): ?><p class="text-center text-xs text-ink-600 mt-4"><?= e(t('تتقدم فترة هذا التقرير تلقائيًا، فقد تختلف الأرقام بين زيارة وأخرى.')) ?></p><?php endif; ?><p class="text-center text-xs text-ink-600 mt-4"><?= e(t('هذا الرابط سارٍ حتى %s.', fmt_date((string)$l['expires_at'], 'd/m/Y'))) ?></p></main>
+  <main class="max-w-5xl mx-auto px-4 py-6"><div class="flex items-center justify-end gap-2 mb-4"><?= pref_switch('ad_share', ['t' => $tok]) ?><button type="button" class="btn-ghost" data-ux="print"><?= ui_icon('download', 'w-4 h-4') ?><?= e(t('طباعة أو حفظ PDF')) ?></button></div><h1 class="sr-only"><?= e($l['title']) ?></h1><?= $html ?><?php if (!ads_custom_range((string)$l['rng'])): ?><p class="text-center text-xs text-ink-600 mt-4"><?= e(t('تتقدم فترة هذا التقرير تلقائيًا، فقد تختلف الأرقام بين زيارة وأخرى.')) ?></p><?php endif; ?><p class="text-center text-xs text-ink-600 mt-4"><?= e(t('هذا الرابط سارٍ حتى %s.', fmt_date((string)$l['expires_at'], 'd/m/Y'))) ?></p></main>
 </body></html>
 <?php exit;

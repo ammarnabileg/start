@@ -569,7 +569,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <?php if ($chart['part']): ?><p class="text-[11px] text-ink-500 mt-1"><?= e(t('الخط المتقطع في آخر الرسم: اليوم لم يكتمل بعد.')) ?></p><?php endif; ?>
               <p class="text-[11px] text-ink-400 mt-1"><?= e(t('عدّي بالماوس على أي يوم عشان تشوف أرقامه، أو استخدم الأسهم بعد ما تختار الرسم.')) ?></p>
               <script type="application/json" id="an-daily-data"><?= json_encode($chart, $jsonFlags) ?></script>
-              <script>
+              <script<?= csp_nz() ?>>
                 (function () {
                   var cfg = JSON.parse(document.getElementById('an-daily-data').textContent);
                   cfg.aria = <?= json_encode(t('رسم الأداء اليومي'), $jsonFlags) ?>;
@@ -654,7 +654,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               <p class="text-xs text-ink-500 -mt-2 mb-3"><?= e(t('الترتيب بعدد التفاعلات، لا بنسبتها.')) ?></p>
               <?php if ($E['top']): ?><?= an_notice($E['top']) ?>
               <?php elseif (!$topList): ?><?= an_empty(t('مفيش منشورات في الفترة دي.')) ?>
-              <?php else: ?><ol class="space-y-3 an-top"><?php foreach ($topList as $i => $p) $postItem($p, $i, true); ?></ol><?php if (count($topList) > 5): ?><button type="button" class="an-more" onclick="this.previousElementSibling.classList.add('all');this.remove()"><?= e(t('اعرض الكل (%s)', count($topList))) ?></button><?php endif; ?><?php endif; ?>
+              <?php else: ?><ol class="space-y-3 an-top"><?php foreach ($topList as $i => $p) $postItem($p, $i, true); ?></ol><?php if (count($topList) > 5): ?><button type="button" class="an-more" data-ux="all"><?= e(t('اعرض الكل (%s)', count($topList))) ?></button><?php endif; ?><?php endif; ?>
             </section>
             <section class="card p-5"<?= !empty($nil) ? ' hidden' : '' ?>>
               <h2 class="font-bold text-ink-900 mb-3"><?= e(t('أضعف 5 منشورات')) ?></h2>
@@ -813,7 +813,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
               </div>
               <div class="text-center mt-3"><button type="button" class="btn-ghost text-sm hidden" id="an-more"></button></div>
               <script type="application/json" id="an-posts-data"><?= json_encode(['rows' => $rows, 'L' => $L, 'detailUrl' => url('analytics', ['detail' => '__ID__']), 'csrf' => csrf_token(), 'back' => $q(), 'tagsOk' => an_tags_available() && (can('posts.manage') || can('posts.create'))], $jsonFlags) ?></script>
-              <script>
+              <script<?= csp_nz() ?>>
               (function () {
                 var D = JSON.parse(document.getElementById('an-posts-data').textContent), L = D.L, rows = D.rows;
                 var sel = {};
@@ -1100,7 +1100,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     </div>
                     <?php if (count($vals) > 1): ?>
                       <div class="mt-3" id="an-fol-<?= (int)$i ?>"></div>
-                      <script>
+                      <script<?= csp_nz() ?>>
                         AnCharts.line(document.getElementById('an-fol-<?= (int)$i ?>'), {height: 120, aria: <?= json_encode(t('نمو المتابعين'), $jsonFlags) ?>, labels: <?= json_encode($labels, $jsonFlags) ?>,
                           series: [{key: 'f', label: <?= json_encode(t('متابعين'), $jsonFlags) ?>, color: 'rgb(var(--brand-600))', values: <?= json_encode($vals) ?>}]});
                       </script>
@@ -1355,7 +1355,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     'extra' => [['label' => t('منشورات'), 'values' => array_map(function ($x) { return (int)($x['post_count'] ?? 0); }, $b)]]];
                 ?>
                 <div id="an-decay"></div>
-                <script>
+                <script<?= csp_nz() ?>>
                   (function () {
                     var cfg = <?= json_encode($cfg, $jsonFlags) ?>;
                     cfg.height = 200; cfg.aria = <?= json_encode(t('عمر المحتوى'), $jsonFlags) ?>;
@@ -1694,7 +1694,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     <input type="hidden" name="p" value="analytics"><input type="hidden" name="tab" value="platforms"><input type="hidden" name="sec" value="youtube">
                     <?php if ($acc !== ''): ?><input type="hidden" name="a" value="<?= e($acc) ?>"><?php endif; ?>
                     <?php if ($per['custom']): ?><input type="hidden" name="from" value="<?= e($per['from']) ?>"><input type="hidden" name="to" value="<?= e($per['to']) ?>"><?php else: ?><input type="hidden" name="d" value="<?= (int)$per['days'] ?>"><?php endif; ?>
-                    <select name="v" class="input py-1.5 max-w-xs" onchange="this.form.submit()" aria-label="<?= e(t('اختار فيديو')) ?>">
+                    <select name="v" class="input py-1.5 max-w-xs" data-ux-ch="go" aria-label="<?= e(t('اختار فيديو')) ?>">
                       <?php foreach ($D['videos'] as $vid => $title): ?><option value="<?= e($vid) ?>" <?= $vid === $D['video'] ? 'selected' : '' ?>><?= e($title) ?></option><?php endforeach; ?>
                     </select>
                     <noscript><button class="btn-ghost"><?= e(t('عرض')) ?></button></noscript>
@@ -1712,7 +1712,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     <?php elseif (count($rc) < 2): ?><?= an_empty(t('يوتيوب لسه مارجعش منحنى الاحتفاظ للفيديو ده.')) ?>
                     <?php else: ?>
                       <div id="an-ret"></div>
-                      <script>AnCharts.line(document.getElementById('an-ret'), {height: 200, aria: <?= json_encode(t('منحنى الاحتفاظ بالمشاهدين'), $jsonFlags) ?>,
+                      <script<?= csp_nz() ?>>AnCharts.line(document.getElementById('an-ret'), {height: 200, aria: <?= json_encode(t('منحنى الاحتفاظ بالمشاهدين'), $jsonFlags) ?>,
                         labels: <?= json_encode(array_map(function ($r) { return round((float)($r['elapsedVideoTimeRatio'] ?? 0) * 100) . '%'; }, $rc)) ?>,
                         fmt: function (v) { return Math.round(v) + '%'; },
                         series: [{key: 'r', label: <?= json_encode(t('مكمّلين مشاهدة'), $jsonFlags) ?>, color: 'rgb(var(--red-500))', values: <?= json_encode(array_map(function ($r) { return round((float)($r['audienceWatchRatio'] ?? 0) * 100, 1); }, $rc)) ?>}]});</script>
@@ -1727,7 +1727,7 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
                     <?php else: ?>
                       <p class="text-2xl font-bold text-ink-900 tabular-nums mb-2"><?= e(an_num($D['dviews']['totalViews'] ?? array_sum(array_column($dv, 'views')))) ?> <span class="text-xs font-normal text-ink-500"><?= e(t('مشاهدة')) ?></span></p>
                       <div id="an-dv"></div>
-                      <script>AnCharts.line(document.getElementById('an-dv'), {height: 170, aria: <?= json_encode(t('المشاهدات اليومية'), $jsonFlags) ?>,
+                      <script<?= csp_nz() ?>>AnCharts.line(document.getElementById('an-dv'), {height: 170, aria: <?= json_encode(t('المشاهدات اليومية'), $jsonFlags) ?>,
                         labels: <?= json_encode(array_map(function ($r) { return date('d/m', (int)strtotime((string)($r['date'] ?? ''))); }, $dv)) ?>,
                         series: [{key: 'v', label: <?= json_encode(t('مشاهدات'), $jsonFlags) ?>, color: 'rgb(var(--brand-600))', values: <?= json_encode(array_map(function ($r) { return (int)($r['views'] ?? 0); }, $dv)) ?>},
                                  {key: 'm', label: <?= json_encode(t('دقائق المشاهدة'), $jsonFlags) ?>, color: 'rgb(var(--cyan-500))', values: <?= json_encode(array_map(function ($r) { return round((float)($r['estimatedMinutesWatched'] ?? 0), 1); }, $dv)) ?>}]});</script>
@@ -1775,15 +1775,15 @@ render(t('التحليلات'), 'analytics', function () use ($z, $tabs, $tab, $
       </section>
       <?php endforeach; endif; ?>
     </div>
-    <?php if (!$solo): ?><script>window.ANL = <?= json_encode(['nav' => $merged ? implode('', array_map(function ($k) use ($tabs) { return '<a href="#an-s-' . $k . '" data-k="' . $k . '">' . e($tabs[$k]) . '</a>'; }, array_keys($tabs))) : '', 'navL' => t('أقسام التحليلات'), 'reset' => url('analytics', ['action' => 'fresh']), 'fail' => t('تعذّر تحميل هذا القسم.'), 'retry' => t('إعادة المحاولة'),
+    <?php if (!$solo): ?><script<?= csp_nz() ?>>window.ANL = <?= json_encode(['nav' => $merged ? implode('', array_map(function ($k) use ($tabs) { return '<a href="#an-s-' . $k . '" data-k="' . $k . '">' . e($tabs[$k]) . '</a>'; }, array_keys($tabs))) : '', 'navL' => t('أقسام التحليلات'), 'reset' => url('analytics', ['action' => 'fresh']), 'fail' => t('تعذّر تحميل هذا القسم.'), 'retry' => t('إعادة المحاولة'),
       'now' => t('حُدّثت الآن'), 'min' => t('حُدّثت قبل %s د'), 'hour' => t('حُدّثت قبل %s س'), 'busy' => t('جارٍ التحديث')], $jsonFlags) ?>;</script>
     <script src="assets/analytics-load.js?v=<?= asset_v('assets/analytics-load.js') ?>"></script><?php endif; ?>
-    <script>
+    <script<?= csp_nz() ?>>
       // يقفل قايمة الحسابات لما تدوس برّاها
       document.addEventListener('click', function (ev) { ['an-acc', 'an-custom'].forEach(function (id) { var d = document.getElementById(id); if (d && d.open && !d.contains(ev.target)) d.open = false; }); });
       document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') ['an-acc', 'an-custom'].forEach(function (id) { var d = document.getElementById(id); if (d && d.open) { d.open = false; d.querySelector('summary').focus(); } }); });
     </script>
-    <script>window.ANX = <?= json_encode(['tabs' => array_map(function ($k) use ($q) { return $q(['tab' => $k]); }, array_keys($tabs)), 'tab' => array_search($tab, array_keys($tabs), true),
+    <script<?= csp_nz() ?>>window.ANX = <?= json_encode(['tabs' => array_map(function ($k) use ($q) { return $q(['tab' => $k]); }, array_keys($tabs)), 'tab' => array_search($tab, array_keys($tabs), true),
       'presets' => [[t('الشهر ده'), 'month'], [t('الشهر اللي فات'), 'lastmonth'], [t('السنة دي'), 'year']], 'date' => t('التاريخ'), 'keysTitle' => t('اختصارات الكيبورد'),
       'now' => (new DateTime('now', new DateTimeZone(site_timezone())))->format('Y-m-d\TH:i'), 'period' => $per['from'] . '_' . $per['to'], 'close' => t('اقفل'), 'prevLabel' => t('مرات الظهور في الفترة السابقة'),
       'keys' => [['1 2 3', t('آخر 7 / 30 / 90 يوم')], ['[ ]', t('القسم السابق / التالي')], ['⇧1-7', t('فتح القسم رقم')], ['a', t('اختيار الحساب')], ['?', t('الاختصارات')]], 'chart' => t('الأداء يومًا بيوم'), 'compose' => can('posts.create') ? url('compose') : null, 'keysOff' => t('إيقاف الاختصارات على هذا المتصفح'), 'schedHint' => t('اضغط عشان تجدول منشور في الوقت ده')], $jsonFlags) ?>;</script>
