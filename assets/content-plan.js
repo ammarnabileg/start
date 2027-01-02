@@ -516,7 +516,7 @@
     var cur = (card.tab || {})[it.id] || 'linkedin'; if (!tabs.some(function (x) { return x[0] === cur; })) cur = tabs[0] ? tabs[0][0] : 'linkedin';
     if (lz(it, cur) === '…') lzGet(it);
     var media = mediaHtml(it), ms = it.media_ids || [];
-    var prev = ms.length && it.fmt !== 'video' ? '<a href="' + esc(murl(ms[0])) + '" target="_blank" class="cpx-prev"><img src="' + esc(murl(ms[0], 1)) + '" alt=""></a>'
+    var prev = ms.length && it.fmt !== 'video' ? '<a href="' + esc(murl(ms[0])) + '" target="_blank" class="cpx-prev" aria-label="' + esc(T.openImg + ': ' + (t.title || it.seq)) + '"><img src="' + esc(murl(ms[0], 1)) + '" alt=""></a>'
       : ms.length ? '<div class="cpx-prev"><video src="' + esc(murl(ms[0])) + '" controls preload="metadata" playsinline></video></div>'
       : '<div class="cpx-prev cpx-ph"><span dir="auto">' + esc(String(it.headline || t.title || '').replace(/[«»]/g, '')) + '</span><small>' + esc(T.img) + '</small></div>';
     h += '<div class="cpx-body"><aside class="cpx-side">' + prev + '</aside><div class="cpx-main">'
@@ -571,7 +571,7 @@
       + (canTxt || canLogo || canNo ? '<span class="flex-1"></span>' : '')
       + (canTxt ? '<button type="button" data-itxt-open class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold bg-brand-600 text-[#fff] hover:bg-brand-700">' + esc(T.itAdj) + '</button>' : '')
       + (canLogo ? '<button type="button" data-ilogo-open ' + pb + esc(T.ilOpen) + '</button>' : '') + (canNo ? '<button type="button" data-notext ' + pb + esc(T.noImg) + '</button>' : '') + '</div>' + bad
-      + (ms.length > 1 ? '<div class="flex flex-wrap gap-2' + (ms.length > 2 ? ' cpx-th' : '') + '">' + ms.map(function (m) { return it.fmt === 'video' ? '<video src="' + esc(murl(m)) + '" controls preload="metadata" playsinline class="w-36 h-48 rounded-lg bg-ink-900 border border-ink-200 object-cover"></video>' : '<a href="' + esc(murl(m)) + '" target="_blank"><img src="' + esc(murl(m, 1)) + '" class="w-24 h-32 object-cover rounded-lg border border-ink-200" alt=""></a>'; }).join('') + '</div>' : '') + '</div>';
+      + (ms.length > 1 ? '<div class="flex flex-wrap gap-2' + (ms.length > 2 ? ' cpx-th' : '') + '">' + ms.map(function (m, mi) { return it.fmt === 'video' ? '<video src="' + esc(murl(m)) + '" controls preload="metadata" playsinline class="w-36 h-48 rounded-lg bg-ink-900 border border-ink-200 object-cover"></video>' : '<a href="' + esc(murl(m)) + '" target="_blank" aria-label="' + esc(T.openImg + ' ' + (mi + 1)) + '"><img src="' + esc(murl(m, 1)) + '" class="w-24 h-32 object-cover rounded-lg border border-ink-200" alt=""></a>'; }).join('') + '</div>' : '') + '</div>';
   }
   var fl = $('#cp-float');
   function genLoop() { if (genLoop.on) return; genLoop.on = true;

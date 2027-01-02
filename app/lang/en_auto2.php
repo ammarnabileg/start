@@ -14841,4 +14841,6 @@ Here is your quote: %s
     "ارفع كراسة الشروط لأستخرج شروطها الإلزامية وأعطيك رأيي في الدخول." => "Upload the tender booklet and I will extract its mandatory requirements and tell you whether to bid.",
     "أستخرج الشروط وأراجعها على ملف شركتك. قد يستغرق ذلك دقيقة." => "Extracting the requirements and checking them against your company profile. This can take a minute.",
     "وُجدت %s من الشروط. حدد المتوفر لديكم منها ليكتمل القرار." => "Requirements found: %s. Mark the ones you have to complete the decision.",
+    'امسح البحث والفلاتر' => 'Clear search and filters',
+    'افتح الصورة' => 'Open image',
 ];

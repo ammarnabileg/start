@@ -1221,17 +1221,17 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
           <div class="space-y-2 grid grid-cols-3 gap-2 !space-y-0 max-h-96 overflow-auto p-1 -m-1">
             <?php foreach ($accounts as $a): ?>
               <label class="cp-acc">
-                <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" <?= in_array($a['_id'], $old['accounts'], true) ? 'checked' : '' ?> class="acc sr-only" data-plat="<?= e($a['platform'] ?? '') ?>" data-name="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" data-user="<?= e($a['username'] ?? '') ?>" data-pic="<?= e(acc_pic($a)) ?>">
+                <input type="checkbox" name="accounts[]" value="<?= e($a['_id']) ?>" <?= in_array($a['_id'], $old['accounts'], true) ? 'checked' : '' ?> class="acc sr-only" data-plat="<?= e($a['platform'] ?? '') ?>" data-pl="<?= e(platform_label($a['platform'] ?? '')) ?>" data-name="<?= e($a['displayName'] ?? $a['username'] ?? '') ?>" data-user="<?= e($a['username'] ?? '') ?>" data-pic="<?= e(acc_pic($a)) ?>">
                 <span class="cp-ok" aria-hidden="true">✓</span>
                 <span class="relative"><?= avatar(acc_pic($a), $a['displayName'] ?? $a['username'] ?? '', 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
-                <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 truncate"><?= e($a['displayName'] ?? $a['username'] ?? '') ?></span>
+                <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 line-clamp-2 break-words" dir="auto"><?= e($a['displayName'] ?? $a['username'] ?? '') ?></span>
                   <span class="block text-[11px] text-ink-500 truncate"><?= e(platform_label($a['platform'])) ?></span></span>
               </label>
             <?php endforeach; ?>
             <?php foreach ($accDown as $a): $anm = (string)($a['displayName'] ?? $a['username'] ?? ''); ?>
               <a class="cp-acc cp-acc-off" href="<?= e(url('accounts')) ?>" title="<?= e(t('أعد ربط %s', $anm)) ?>">
                 <span class="relative"><?= avatar(acc_pic($a), $anm, 'w-11 h-11') ?><span class="absolute -bottom-1 -end-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow ring-1 ring-ink-100"><?= platform_icon($a['platform'] ?? '', 'w-3.5 h-3.5') ?></span></span>
-                <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 truncate"><?= e($anm) ?></span><span class="block text-[11px] text-amber-800"><?= e(t('يحتاج إعادة ربط')) ?></span></span>
+                <span class="text-xs leading-tight min-w-0 w-full"><span class="block font-semibold text-ink-900 line-clamp-2 break-words" dir="auto"><?= e($anm) ?></span><span class="block text-[11px] text-amber-800"><?= e(t('يحتاج إعادة ربط')) ?></span></span>
               </a>
             <?php endforeach; ?>
           </div>
@@ -1278,7 +1278,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
             <div id="cp-best" class="hidden mt-2 rounded-xl border border-lime-200 bg-lime-50/50 p-2 space-y-1 text-xs"><div class="text-[11px] text-ink-500">⚡ <?= e(t('أفضل وقت لكل حساب على حدة:')) ?></div><div id="cp-best-l" class="flex flex-wrap gap-1.5"></div><p id="cp-best-f" class="text-[11px] text-ink-600" hidden></p></div>
             <script<?= csp_nz() ?>>(function () {
               var box = document.getElementById('cp-best'), lst = document.getElementById('cp-best-l'), tmr = null, names = {};
-              document.querySelectorAll('input[name="accounts[]"]').forEach(function (c) { var l = c.closest('label'); var ls = l ? l.innerText.split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 2; }) : []; names[c.value] = (c.dataset.plat ? c.dataset.plat.charAt(0).toUpperCase() + c.dataset.plat.slice(1) + ' · ' : '') + (ls[0] || '').slice(0, 24); });
+              document.querySelectorAll('input[name="accounts[]"]').forEach(function (c) { names[c.value] = (c.dataset.pl ? c.dataset.pl + ' · ' : '') + (c.dataset.name || '').slice(0, 24); });
               function load() {
                 var acc = Array.prototype.map.call(document.querySelectorAll('input[name="accounts[]"]:checked'), function (c) { return c.value; });
                 if (acc.length < 1) { box.classList.add('hidden'); return; }
@@ -1334,6 +1334,7 @@ render($editId !== '' ? t('تعديل المنشور') : t('منشور جديد'
 
       <div id="cp-bar" class="lg:col-span-2 sticky bottom-3 z-30">
         <div class="rounded-2xl border border-ink-200 bg-white/90 backdrop-blur-md shadow-[0_12px_40px_-12px_rgba(8,21,16,.35)] px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div id="cp-iss"></div>
           <ol class="flex items-center gap-1.5 text-xs" id="cp-steps" aria-label="<?= e(t('الخطوات')) ?>">
             <li><button type="button" data-go="acc" class="cp-st inline-flex items-center gap-1 rounded-full border px-2.5 py-1"><span class="cp-ic">1</span><?= e(t('الحسابات')) ?></button></li>
             <li><button type="button" data-go="txt" class="cp-st inline-flex items-center gap-1 rounded-full border px-2.5 py-1"><span class="cp-ic">2</span><?= e(t('المحتوى')) ?></button></li>

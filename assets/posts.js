@@ -68,6 +68,8 @@
   // البحث أثناء الكتابة في المعروض، وEnter أو الزر يبحث في كل المنشورات
   function deepSearch() { var v = q ? q.value.trim() : ''; if (!v) return; var u = new URL(location.href); u.searchParams.set('q', v); u.searchParams.set('deep', '1'); u.searchParams.delete('n'); location.href = u.toString(); }
   if (q) q.addEventListener('input', apply);
+  var cq = $('#ps-clrq'); if (cq) cq.onclick = function () { if (q) q.value = ''; [['#ps-pf [data-pf]', 'pf', pf], ['#ps-af [data-tag]', 'tag', ftag], ['#ps-af [data-acc]', 'acc', facc]].forEach(function (x) { if (x[2] !== null) $$(x[0]).forEach(function (b) { if (b.dataset[x[1]] === x[2]) b.click(); }); }); apply(); if (q) q.focus(); };
+  var bt = $('#ps-btag'), bm = $('#ps-bmore'); if (bt && bm && window.matchMedia('(max-width:640px)').matches) bm.prepend(bt.closest('.ps-bg')); // على الجوال: التأجيل والحذف ظاهران، والباقي في «المزيد»
   if (q && X.view === 'list') q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && (X.more || X.deep)) { e.preventDefault(); deepSearch(); } });
   var dpb = $('#ps-deep'); if (dpb) dpb.onclick = deepSearch;
   var sel = new Set();
