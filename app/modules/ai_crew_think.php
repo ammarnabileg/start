@@ -3,7 +3,7 @@
  * تفكير فريق «أنجزها لي»: كل قرار يُبنى على السجل نفسه. يقرأ الوكيل المنافسة أو المحادثة أو ملفات الموردين، ويعيد ما استنتجه وسببه.
  * للقراءة فقط: لا يُحفظ ولا يُرسل شيء. وما لا وجود له في بيانات الشركة (خدمة أو مورد أو منافسة) يُحذف من الرد قبل أن يصل إلى المتصفح.
  */
-const CREW_THINK = ['tpick' => 'rfq', 'need' => 'rfq', 'vpick' => 'rfq', 'convs' => 'quote', 'talk' => 'quote'];
+const CREW_THINK = ['tpick' => 'rfq', 'need' => 'rfq', 'reqs' => 'rfq', 'vpick' => 'rfq', 'convs' => 'quote', 'talk' => 'quote'];
 
 /** طلب واحد بصيغة JSON، ومحاولة ثانية إن لم يُفهم الرد. يعيد [الرد، التكلفة، النموذج] */
 function crew_ask(string $sys, string $user, int $max, string $need, string $tier = 'fast'): array
@@ -86,6 +86,15 @@ function crew_client(int $id): string
     return mb_substr(implode("\n", $L), 0, 2200);
 }
 
+/** قرار الدخول: حساب بلا ذكاء اصطناعي. لا يُحفظ شيء إلا عندما يضغط المستخدم «ندخل» */
+function crew_gate(array $in, int $wid): array
+{
+    $t = crew_tender((int)$in['tid']); if (!$t) throw new AiException(t('هذه المنافسة لم تعد موجودة.'), 422); $d = (int)$in['doc']; $l = [];
+    if ($d) { $o = mi_cache_get(trq_key($wid, (int)$t['id'], $d), 86400 * 7); if (!is_array($o)) throw new AiException(t('انتهت صلاحية قراءة الشروط. ارفع الكراسة من جديد.'), 422); $l = trq_apply((array)$o['l'], (array)json_decode($in['text'], true)); }
+    $all = crew_svcs($wid); $sv = []; foreach ((array)json_decode($in['svc'], true) as $x) if (is_scalar($x) && ($n = $all[mb_strtolower(trim((string)$x))] ?? '') !== '') $sv[] = $n;
+    $g = trq_gate($wid, $t, $l, array_slice(array_values(array_unique($sv)), 0, 6), $d > 0); if ($in['idea'] === 'save') $g['saved'] = tw_reqs_save((int)$t['id'], $l, is_ws_owner() || can('tenders.manage')) ? 1 : 0; return $g;
+}
+
 /** ينفّذ التفكير المطلوب. $in نصوص محدودة الطول من الطلب */
 function crew_think(string $op, array $in, int $wid): array
 {
@@ -108,6 +117,7 @@ function crew_think(string $op, array $in, int $wid): array
         return ['ideas' => array_slice(array_values($o), 0, 3), 'n' => count($l), 'c' => $c];
     }
     if ($op === 'need') { $o = crew_need($wid, (int)$in['tid'], $in['note']); unset($o['sig']); return $o; }
+    if ($op === 'reqs') { $o = trq_read($wid, (int)$in['tid'], (int)$in['doc']); $o['l'] = trq_show($o['l']); return $o; }
     if ($op === 'vpick') {
         $N = crew_need($wid, (int)$in['tid']); $all = crew_svcs($wid); $sv = []; foreach ((array)json_decode($in['svc'], true) as $x) if (is_scalar($x) && ($n = $all[mb_strtolower(trim((string)$x))] ?? '') !== '') $sv[] = $n; $sv = array_slice(array_values(array_unique($sv)), 0, 6);
         if (!$sv) throw new AiException(t('اختر خدمة واحدة على الأقل.'), 422); $L = vendors_rfq_by_svc($wid, $sv); $n = count($L); if (!$L) return ['v' => [], 'n' => 0, 'gap' => $sv, 'items' => $N['items'], 'c' => $N['c']];
