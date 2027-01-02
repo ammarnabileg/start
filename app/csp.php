@@ -18,7 +18,7 @@ function csp_https(): bool { return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTP
 
 function csp_policy(bool $embed): string
 {
-    return "default-src 'self'; script-src 'self' 'nonce-" . csp_nonce() . "'; script-src-attr 'none'"
+    return "default-src 'self'; script-src 'self' 'nonce-" . csp_nonce() . "' 'report-sample'; script-src-attr 'none'"
         . "; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
         . "; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:" // صور المنشورات والإعلانات من خوادم المنصات
         . "; connect-src 'self' blob: data: https:" // الرفع المباشر إلى روابط يحددها مزوّد النشر، والمكالمات الصوتية
@@ -44,7 +44,7 @@ function security_headers(string $page): void
 /* ---------- سجل المخالفات ---------- */
 
 const CSP_LOG_MAX = 40;
-/** يصل من المتصفح عند كل مخالفة. يُحفظ النوع والمصدر والصفحة فقط، بلا عنوان كامل: قد يحمل الرابط رمزًا أو بيانات عميل */
+/** يصل من المتصفح عند كل مخالفة. يُحفظ النوع والمصدر والصفحات وأول 40 حرفًا من السكربت (وبها يُعرف صاحبه)، بلا عنوان كامل: قد يحمل الرابط رمزًا أو بيانات عميل */
 function csp_report(): void
 {
     $end = function () { http_response_code(204); header('Cache-Control: no-store'); exit; };
@@ -53,13 +53,14 @@ function csp_report(): void
     $s = function (string $k) use ($r): string { return is_string($r[$k] ?? null) ? $r[$k] : ''; };
     $own = (string)parse_url(base_url(), PHP_URL_HOST); $doc = $s('document-uri'); if (strcasecmp((string)parse_url($doc, PHP_URL_HOST), $own) !== 0) $end(); // ليست صفحة من عندنا
     $row = csp_row($s('effective-directive') ?: $s('violated-directive'), $s('blocked-uri'), $s('source-file'), (int)($r['line-number'] ?? 0), $doc, $own); if (!$row) $end();
+    $row[4] = mb_substr(trim((string)preg_replace('/[\p{C}\s]+/u', ' ', $s('script-sample'))), 0, 40);
     try {
         if (throttle_count('csp', client_ip(), 10) >= 20) $end(); throttle_hit('csp', client_ip());
         setting_json_edit('csp_log', function ($l) use ($row) {
-            $k = substr(sha1($row[0] . '|' . $row[1] . '|' . $row[2]), 0, 12); $l = (array)$l;
-            if (isset($l[$k])) { $l[$k]['n'] = min(99999, (int)$l[$k]['n'] + 1); $l[$k]['at'] = time(); $l[$k]['p'] = $row[3]; return $l; }
+            $k = substr(sha1($row[0] . '|' . $row[1] . '|' . $row[2] . '|' . $row[4]), 0, 12); $l = (array)$l;
+            if (isset($l[$k])) { $l[$k]['n'] = min(99999, (int)$l[$k]['n'] + 1); $l[$k]['at'] = time(); $l[$k]['p'] = implode(', ', array_slice(array_unique(array_merge([$row[3]], explode(', ', (string)$l[$k]['p']))), 0, 8)); return $l; }
             if (count($l) >= CSP_LOG_MAX) { uasort($l, function ($a, $b) { return $a['at'] <=> $b['at']; }); array_shift($l); }
-            $l[$k] = ['d' => $row[0], 'b' => $row[1], 's' => $row[2], 'p' => $row[3], 'n' => 1, 'at' => time()]; return $l;
+            $l[$k] = ['d' => $row[0], 'b' => $row[1], 's' => $row[2], 'p' => $row[3], 'x' => $row[4], 'n' => 1, 'at' => time()]; return $l;
         });
     } catch (Throwable $e) { error_log('csp_report: ' . $e->getMessage()); }
     $end();
